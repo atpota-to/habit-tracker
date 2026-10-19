@@ -1,0 +1,156 @@
+// The other hosts the app reaches, answered consistently with the social
+// fixture (shoot.mjs --social; the identity half alone for --referral):
+//
+//   the public Bluesky AppView (utils/appViewService.js, public.api.bsky.app)
+//     app.bsky.actor.getProfiles, app.bsky.actor.getProfile,
+//     app.bsky.actor.searchActorsTypeahead, com.atproto.identity.resolveHandle
+//   the PLC directory (utils/plcDirectoryService.js, plc.directory)
+//     GET /<did> -> a DID document whose #atproto_pds is the fake PDS
+//   that fake PDS (socialFixture.mjs#SOCIAL_PDS), everyone's public repo
+//     com.atproto.repo.getRecord, listRecords (newest first, as a PDS pages
+//     them), describeRepo; Alex's own repo is the harness's live in-memory
+//     one, so a write made during a click path reads back here too
+//
+// Anything else returns null and falls through to shoot.mjs#stubExternal
+// (images there stay a 1x1 GIF). Every answer carries
+// Access-Control-Allow-Origin, as the real hosts do.
+
+import { BLOCKED } from './fixture.mjs'
+import { SOCIAL_PDS } from './socialFixture.mjs'
+
+const APPVIEW_HOST = 'public.api.bsky.app'
+const PLC_HOST = 'plc.directory'
+const PDS_HOST = new URL(SOCIAL_PDS).host
+
+const answer = (body, status = 200) => ({
+  status,
+  contentType: 'application/json',
+  headers: { 'access-control-allow-origin': '*', 'cache-control': 'no-store' },
+  body: JSON.stringify(body),
+})
+const lower = (s) => String(s || '').trim().toLowerCase().replace(/^@/, '')
+
+/**
+ * `directory`: Map did -> person (socialFixture.mjs#buildDirectory).
+ * `repos`: the social fixture's repos, or null for identity only.
+ * `liveRepo`: the harness's own repo for `did` (makeRepo in shoot.mjs).
+ * `counts(did)`: { followers, follows } for a profile view, optional.
+ */
+export function makeSocialNet({ directory, repos = null, liveRepo = null, did = null, counts = null }) {
+  const people = new Map(directory)
+  for (const b of BLOCKED) if (!people.has(b.did)) people.set(b.did, { key: b.did, did: b.did, handle: b.handle, displayName: '', description: '' })
+  const byHandle = new Map([...people.values()].map((p) => [lower(p.handle), p]))
+  const find = (actor) => people.get(actor) || byHandle.get(lower(actor)) || null
+
+  const profileView = (p) => ({
+    did: p.did,
+    handle: p.handle,
+    displayName: p.displayName || undefined,
+    description: p.description || undefined,
+    followersCount: counts ? counts(p.did).followers : 0,
+    followsCount: counts ? counts(p.did).follows : 0,
+    postsCount: 0,
+    indexedAt: '2026-01-01T00:00:00.000Z',
+  })
+
+  function appView(method, q) {
+    switch (method) {
+      case 'app.bsky.actor.getProfiles':
+        return answer({ profiles: q.getAll('actors').map(find).filter(Boolean).map(profileView) })
+      case 'app.bsky.actor.getProfile': {
+        const p = find(q.get('actor'))
+        return p ? answer(profileView(p)) : answer({ error: 'InvalidRequest', message: 'Profile not found' }, 400)
+      }
+      case 'com.atproto.identity.resolveHandle': {
+        const p = byHandle.get(lower(q.get('handle')))
+        return p ? answer({ did: p.did }) : answer({ error: 'InvalidRequest', message: 'Unable to resolve handle' }, 400)
+      }
+      case 'app.bsky.actor.searchActorsTypeahead': {
+        const term = lower(q.get('q') || q.get('term'))
+        const limit = Math.max(1, Math.min(100, Number(q.get('limit')) || 10))
+        if (!term) return answer({ actors: [] })
+        const score = (p) => {
+          const h = lower(p.handle)
+          const words = lower(p.displayName).split(/\s+/)
+          if (h.startsWith(term)) return 0
+          if (words.some((w) => w.startsWith(term)) || lower(p.displayName).startsWith(term)) return 1
+          if (h.includes(term) || lower(p.displayName).includes(term)) return 2
+          return -1
+        }
+        const hits = []
+        for (const p of people.values()) {
+          const s = score(p)
+          if (s >= 0) hits.push({ p, s: s + (p.crowd ? 10 : 0) })
+        }
+        hits.sort((a, b) => a.s - b.s)
+        return answer({ actors: hits.slice(0, limit).map(({ p }) => profileView(p)) })
+      }
+      default:
+        return null
+    }
+  }
+
+  // The rows of one collection in someone's repo, as { uri, cid, value }.
+  const rowsOf = (repoDid, collection) => {
+    if (repoDid === did && liveRepo) return liveRepo.list(collection)
+    return repos?.[repoDid]?.[collection] || []
+  }
+  const collectionsOf = (repoDid) => {
+    if (repoDid === did && liveRepo) return liveRepo.collections()
+    return Object.entries(repos?.[repoDid] || {})
+      .filter(([, rows]) => rows.length)
+      .map(([c]) => c)
+  }
+
+  function pds(method, q) {
+    const p = find(q.get('repo') || '')
+    if (!p) return answer({ error: 'InvalidRequest', message: `Could not find repo: ${q.get('repo')}` }, 400)
+    switch (method) {
+      case 'com.atproto.repo.getRecord': {
+        const rkey = q.get('rkey')
+        const row = rowsOf(p.did, q.get('collection')).find((r) => r.uri.split('/').pop() === rkey)
+        return row ? answer({ uri: row.uri, cid: row.cid, value: row.value }) : answer({ error: 'RecordNotFound', message: `Could not locate record: at://${p.did}/${q.get('collection')}/${rkey}` }, 400)
+      }
+      case 'com.atproto.repo.listRecords': {
+        const limit = Math.max(1, Math.min(100, Number(q.get('limit')) || 50))
+        const reverse = q.get('reverse') === 'true'
+        const key = (r) => r.uri.split('/').pop()
+        const sorted = [...rowsOf(p.did, q.get('collection'))].sort((a, b) => (key(a) < key(b) ? 1 : key(a) > key(b) ? -1 : 0))
+        if (reverse) sorted.reverse()
+        const cursor = q.get('cursor')
+        const from = cursor ? sorted.filter((r) => (reverse ? key(r) > cursor : key(r) < cursor)) : sorted
+        const page = from.slice(0, limit)
+        return answer({ records: page.map((r) => ({ uri: r.uri, cid: r.cid, value: r.value })), ...(from.length > limit ? { cursor: key(page[page.length - 1]) } : {}) })
+      }
+      case 'com.atproto.repo.describeRepo':
+        return answer({ did: p.did, handle: p.handle, didDoc: didDoc(p), collections: collectionsOf(p.did), handleIsCorrect: true })
+      default:
+        return null
+    }
+  }
+
+  const didDoc = (p) => ({
+    '@context': ['https://www.w3.org/ns/did/v1'],
+    id: p.did,
+    alsoKnownAs: [`at://${p.handle}`],
+    verificationMethod: [],
+    service: [{ id: '#atproto_pds', type: 'AtprotoPersonalDataServer', serviceEndpoint: SOCIAL_PDS }],
+  })
+
+  /** A response for `url`, or null to let the default stub answer. */
+  function handle(url, resourceType) {
+    if (resourceType === 'image' || resourceType === 'stylesheet' || resourceType === 'font') return null
+    const xrpc = url.pathname.startsWith('/xrpc/') ? url.pathname.slice('/xrpc/'.length) : null
+    if (url.host === APPVIEW_HOST && xrpc) return appView(xrpc, url.searchParams)
+    if (!repos) return null // --referral alone: identity only
+    if (url.host === PLC_HOST) {
+      const id = decodeURIComponent(url.pathname.slice(1))
+      const p = people.get(id)
+      return p && !id.includes('/') ? answer(didDoc(p)) : answer({ message: `DID not registered: ${id}` }, 404)
+    }
+    if (url.host === PDS_HOST && xrpc) return pds(xrpc, url.searchParams)
+    return null
+  }
+
+  return { handle, find }
+}

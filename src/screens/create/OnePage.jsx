@@ -7,7 +7,7 @@ import { Section } from '../../ui'
 import { kindOf } from '../../utils/trackerForm.js'
 import { KindGrid, folderProps } from './Steps.jsx'
 import { Body, CheckinsSection, DetailsSection, GoalSection, InputSection } from '../tracker/settings/Sections.jsx'
-import { EngagementChoice, VisibilityChoice } from '../tracker/settings/WhoFields.jsx'
+import { ENGAGEMENT_SPACE_REASON, EngagementChoice, VisibilityChoice } from '../tracker/settings/WhoFields.jsx'
 import s from './Create.module.css'
 
 export default function OnePage({ c, isMobile, tried = false }) {
@@ -45,7 +45,7 @@ export default function OnePage({ c, isMobile, tried = false }) {
                 spaceUri={c.spaceUri}
                 onSpace={c.setSpaceUri}
               />
-              {!c.inSpace && <EngagementChoice value={c.draft.engagement} onChange={(engagement) => c.patch({ engagement })} defaultEngagement={c.defaultEngagement} />}
+              <EngagementChoice value={c.draft.engagement} onChange={(engagement) => c.patch({ engagement })} defaultEngagement={c.defaultEngagement} blocked={c.inSpace ? ENGAGEMENT_SPACE_REASON : ''} />
             </Body>
           </Section>
         </>

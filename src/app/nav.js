@@ -157,7 +157,9 @@ export function tabForPath(pathname, me) {
   if (first === 'space') {
     const rr = parseRecordRoute(p)
     const kind = rr && recordKind(rr.nsid)
-    return kind === 'challenge' || kind === 'entry' ? 'friends' : 'trackers'
+    if (kind === 'challenge' || kind === 'entry') return 'friends'
+    // Another member's tracker in a group is a friend's, as on a profile.
+    return !myDid || !rr || isMe(rr.actor, me) ? 'trackers' : 'friends'
   }
   if (first === 'profile') {
     if (p === YOU_PATH || p === '/profile/edit') return 'you'

@@ -1,0 +1,31 @@
+/*
+ * New group (not drawn): Start something together's frame
+ * (NewChallenge.module.css) without the step list, so on desktop the form
+ * (at most 520px) and its preview (360px) sit centred on the canvas. Phone:
+ * the title, the fields with the 16px gutter, the flow foot with the primary.
+ */
+
+/* Two classes, so this wins over the frame's own flex-start whatever order
+   the two modules load in. */
+@media (min-width: 1000px) {
+  .centred.centred {
+    justify-content: center;
+  }
+}
+
+.note {
+  margin: 0 var(--s-1);
+}
+
+/* The foot's live line stays mounted while empty (a live region that arrives
+   with its words is often not read), out of the layout. */
+.why:empty {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}

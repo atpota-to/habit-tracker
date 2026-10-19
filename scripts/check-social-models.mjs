@@ -703,13 +703,15 @@ group('shareText · compose payloads', () => {
   ok(challengeInviteText({}).includes('league'), 'the kept challengeInviteText is untouched')
   const r = reportSharePayload({ title: 'Autumn', widgetCount: 3, session })
   const og = { kind: 'log', title: 'Autumn', subtitle: pluralize(3, 'chart'), handle: 'alex.test' }
-  const link = shareUrl({ ...og, ref: 'alex.test', to: '/trackers/board' })
-  ok(same(r, { kind: 'log', message: widgetPostText({ title: 'Autumn', sublabel: '3 charts' }), embed: widgetCardEmbed({ link, title: 'Autumn', valueText: '3 charts' }), link, ogImageUrl: ogImageUrl(og) }), 'a board, as InsightsView built it, landing on Trackers, board')
+  // A shared link is opened by someone else, so it lands on your public profile, never your own Board (P6.14).
+  const link = shareUrl({ ...og, ref: 'alex.test', to: '/profile/alex.test' })
+  ok(same(r, { kind: 'log', message: widgetPostText({ title: 'Autumn', sublabel: '3 charts' }), embed: widgetCardEmbed({ link, title: 'Autumn', valueText: '3 charts' }), link, ogImageUrl: ogImageUrl(og) }), 'a board, as InsightsView built it, landing on your profile')
   ok(reportSharePayload({}).message === 'Untitled board (0 charts)', 'an untitled board is a board')
   const w = widgetSharePayload({ heading: 'Run', headline: { value: '22.6', unit: 'km', sublabel: 'this week' }, session: { did: DID } })
   const wog = { kind: 'log', title: 'Run', value: '22.6 km', subtitle: 'this week', handle: undefined }
-  const wlink = shareUrl({ ...wog, ref: DID, to: '/trackers/board' })
-  ok(same(w, { kind: 'log', message: 'Run: 22.6 km (this week)', embed: widgetCardEmbed({ link: wlink, title: 'Run', valueText: '22.6 km' }), link: wlink, ogImageUrl: ogImageUrl(wog) }), 'a chart, as DashboardWidget built it, landing on the board (the DID refers when there is no handle)')
+  // No tracker given: it lands on your profile (with one, its public permalink: check-sharing.mjs).
+  const wlink = shareUrl({ ...wog, ref: DID, to: `/profile/${DID}` })
+  ok(same(w, { kind: 'log', message: 'Run: 22.6 km (this week)', embed: widgetCardEmbed({ link: wlink, title: 'Run', valueText: '22.6 km' }), link: wlink, ogImageUrl: ogImageUrl(wog) }), 'a chart, as DashboardWidget built it, landing on your profile (the DID refers when there is no handle)')
   ok(widgetSharePayload({ heading: 'Run' }) === null, 'no headline, nothing to share')
 })
 

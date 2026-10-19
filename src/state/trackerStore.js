@@ -26,7 +26,8 @@ import * as outbox from './outbox.js'
 import * as shareStore from './shareStore.js'
 import { openBskyCompose } from './uiStore.js'
 import { sendComposedPost } from '../services/postService.js'
-import { logPostText, logCardEmbed } from '../utils/shareText.js'
+import { accountabilityPost } from '../utils/shareText.js'
+import { logShareFigure } from '../utils/shareLog.js'
 import { getPendingRef, clearPendingRef } from '../services/referralService.js'
 import { spaceOfUri, parseSpaceUri, buildSpaceRecordUri, isSpaceUri } from '../utils/spaceUri.js'
 import { challengeProgressFor } from '../utils/challenge.js'
@@ -1173,73 +1174,26 @@ function refuseArchived(tracker) {
 // Compose the message + link-card embed for a tracker's accountability post.
 // `event` selects the framing ('log' | 'goal' | 'record' | 'streak'); an explicit
 // `valueScaled` overrides the auto-derived value text (used for a record's value).
-function logShareContent(tracker, { note, event = 'log', valueScaled } = {}) {
+// The figure comes from the pure utils/shareLog.js#logShareFigure (a summed
+// goal reads in its own window, "Run this week: 14.1 of 20 km"), and the
+// words, card and link from utils/shareText.js#accountabilityPost, which
+// leaves every figure out when "Include the figure" is off. `share` (a draft
+// of the share config, for Preview) stands in for the stored one.
+function logShareContent(tracker, { note, event = 'log', valueScaled, share } = {}) {
   const cur = currentTracker(tracker.uri) || tracker
   const v = cur.value || {}
-  const substrate = substrateOf(cur)
-  const goal = goalOf(cur)
-  const scale = v.scale || 0
-  const unit = v.unit || ''
   const entries = state.entriesByTracker[tracker.uri] || []
-  const withUnit = (scaled) => `${formatNum(fromStored(scaled, scale))}${unit ? ` ${unit}` : ''}`
-  let valueText = ''
-  let streak = 0
-  // Derive the shared value/label from the tracker's GOAL (substrate model). A
-  // streak goal drives the streak count; a reach goal drives the value text via
-  // its aggregation; open (no-goal) number trackers fall back to the derived
-  // current reading. List/dataset carry no numeric value (the note snippet does).
-  if (substrate === 'number') {
-    const gt = goal?.type
-    if (gt === 'streak') {
-      streak = habitStreak(entries, habitPeriod(cur), habitTarget(cur))
-    } else if (gt === 'reach') {
-      valueText =
-        goal.aggregation === 'mean'
-          ? `${withUnit(meanScaled(entries))} avg`
-          : withUnit(targetCurrentScaled(entries, goal.aggregation, goal.startValue || 0))
-    } else {
-      const s = deriveGoalStatus(cur, entries)
-      if (s && s.current != null) valueText = `${formatNum(s.current)}${unit ? ` ${unit}` : ''}`
-    }
-  } else if (substrate === 'time') {
-    // Time sessions: the shared value is today's SUMMED duration (the day total
-    // reads better than one session). Streaks count SESSIONS PER DAY
-    // (dailyItemCounts) to match goals.js deriveStreak — feeding summed seconds
-    // to habitStreak would over-count against a timesPerPeriod > 1 target.
-    const daily = dailyDurationTotals(entries)
-    if (goal?.type === 'streak') {
-      streak = habitStreak(dailyItemCounts(entries), habitPeriod(cur), habitTarget(cur))
-    }
-    const todayKey = svc.todayLocalDate()
-    const todaySecs = daily.find((e) => e.value?.date === todayKey)?.value?.value || 0
-    if (todaySecs > 0) valueText = formatDuration(todaySecs)
-  }
-  if (valueScaled != null) {
-    valueText = substrate === 'time' ? formatDuration(valueScaled) : withUnit(valueScaled)
-  }
-  // Build the OG card params + a /s landing link (unfurls anywhere, carries the
-  // referral code, and doubles as the card image uploaded to the Bluesky embed).
-  const og = { kind: event, title: v.name || 'My tracker', handle: myHandle, subtitle: 'Public accountability on the AT Protocol' }
-  if (event === 'streak') {
-    og.value = String(streak)
-    og.unit = 'days'
-  } else if (valueText) {
-    og.value = valueText
-  }
-  const link = shareUrl({ ...og, ref: myHandle || did, to: '/' })
-  const ogImage = ogImageUrl(og)
-  const message = logPostText({
-    trackerName: v.name,
-    kind: substrate,
-    valueText,
-    streak,
-    note,
+  const figure = logShareFigure(cur, entries, { valueScaled: valueScaled ?? null })
+  return accountabilityPost({
+    name: v.name,
+    substrate: substrateOf(cur),
     event,
-    custom: v.share?.message,
-    includeStreak: v.share?.includeStreak !== false,
+    figure,
+    note,
+    share: share || v.share || null,
+    handle: myHandle,
+    ref: myHandle || did,
   })
-  const embed = logCardEmbed({ link, trackerName: v.name, event, valueText, streak })
-  return { message, embed, link, ogImageUrl: ogImage }
 }
 
 // Decide whether a fresh log should publish, based on the tracker's chosen
@@ -1343,12 +1297,15 @@ async function maybeAutoShareMilestone(tracker) {
       fire = shareStore.bumpAndShouldShare(did, tracker.uri, every).fire
     }
     if (!fire) return
-    const valueText = `${pct}% complete`
-    const og = { kind: event, title: cur.value?.name || 'My project', value: valueText, handle: myHandle, subtitle: 'Public accountability on the AT Protocol' }
-    const link = shareUrl({ ...og, ref: myHandle || did, to: '/' })
-    const ogImage = ogImageUrl(og)
-    const message = logPostText({ trackerName: cur.value?.name, kind: 'project', valueText, event, custom: share.message })
-    const embed = logCardEmbed({ link, trackerName: cur.value?.name, event, valueText })
+    const { message, embed, link, ogImageUrl: ogImage } = accountabilityPost({
+      name: cur.value?.name || 'My project',
+      substrate: 'project',
+      event,
+      figure: { valueText: `${pct}% complete` },
+      share,
+      handle: myHandle,
+      ref: myHandle || did,
+    })
     if (!shareStore.hasSharedBefore(did, tracker.uri)) {
       openBskyCompose({ kind: 'log', trackerUri: tracker.uri, firstRun: true, message, embed, link, ogImageUrl: ogImage })
       return
@@ -1365,8 +1322,9 @@ async function maybeAutoShareMilestone(tracker) {
 export function saveShareConfig(tracker, cfg) {
   return updateTracker(tracker, { share: cfg && cfg.enabled ? cfg : { ...(cfg || {}), enabled: false } })
 }
-// The compose sheet calls this after the user confirms a tracker's first
-// auto-post, so subsequent posts for that tracker go out silently.
+// The composer calls this once the user has POSTED a tracker's first
+// auto-post (never on Not now, Esc or the scrim: those skip that one post),
+// so subsequent posts for that tracker go out silently.
 export function markTrackerShared(trackerUri) {
   shareStore.markSharedBefore(did, trackerUri)
 }
@@ -1382,10 +1340,18 @@ export function setHaptics(enabled) {
   return savePreferences({ haptics: !!enabled })
 }
 // Open the composer with a sample accountability post for this tracker (so the
-// user can see/tweak/publish it now). Doesn't touch the auto-post cadence.
-export function previewTrackerShare(tracker) {
-  const content = logShareContent(tracker, {})
-  openBskyCompose({ kind: 'log', message: content.message, embed: content.embed, link: content.link, ogImageUrl: content.ogImageUrl })
+// user can see/tweak/publish it now). Doesn't touch the auto-post cadence or
+// the first-run flag. `share` is the settings' draft (the message and
+// "Include the figure" as they are on screen, saved or not); `subject` names
+// the tracker so the composer can say when it is off your profile, and
+// `visibility` (the draft's, saved or not) tells it which way it is set now.
+export function previewTrackerShare(tracker, { share, visibility } = {}) {
+  const content = logShareContent(tracker, { share })
+  // trackerUri (without firstRun): posting from a preview counts as the
+  // tracker's first post, so the next auto-share doesn't preview again.
+  const payload = { kind: 'log', subject: tracker?.uri, trackerUri: tracker?.uri, message: content.message, embed: content.embed, link: content.link, ogImageUrl: content.ogImageUrl }
+  if (visibility === 'public' || visibility === 'unlisted') payload.visibility = visibility
+  openBskyCompose(payload)
 }
 
 // ---- Number entry mutations (deterministic day rkey; one datapoint per day) ----

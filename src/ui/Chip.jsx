@@ -21,6 +21,9 @@
 //               "Remove <text>" when the children are a string)
 //   outline     for an editable chip on the desktop canvas (DD4)
 //   removeRef   a ref to the remove button
+//   removeDisabled  keeps the chip editable-shaped but its remove button
+//               inert (aria-disabled, presses ignored), so nothing moves
+//               while a form is busy
 //
 // The ref is the chip's root. When a chip is removed its focused remove
 // button goes with it: the screen moves focus to the next chip's remove
@@ -45,6 +48,7 @@ const Chip = forwardRef(function Chip({
   removeLabel,
   outline = false,
   removeRef,
+  removeDisabled = false,
   className,
   children,
   ...rest
@@ -55,7 +59,14 @@ const Chip = forwardRef(function Chip({
     return (
       <Tag ref={ref} className={cx(s.chip, s.removable, outline && s.outline, className)} data-label={labelAttr(color, 'Chip')} {...rest}>
         <span className={s.words}>{children}</span>
-        <button ref={removeRef} type="button" className={s.remove} aria-label={name} onClick={onRemove}>
+        <button
+          ref={removeRef}
+          type="button"
+          className={s.remove}
+          aria-label={name}
+          aria-disabled={removeDisabled ? 'true' : undefined}
+          onClick={removeDisabled ? undefined : onRemove}
+        >
           <Icons.close size={14} strokeWidth={2.6} />
         </button>
       </Tag>

@@ -1,19 +1,36 @@
-// Someone else's public tracker at its permalink (data-map §6.6): read off its
-// owner's PDS (hooks/useRemoteRecord; never a record in a space, which is not
-// on a public endpoint), shown read only, with "Track this too" to make your
-// own copy (copyTracker: the same setup, none of their entries, your default
-// visibility, D-20). No edit controls: it is not yours.
-import { useId, useState } from 'react'
+// Someone else's tracker at its permalink (data-map §6.6), shown read only,
+// with "Track this too" to make your own copy (copyTracker: the same setup,
+// none of their entries, your default visibility, D-20). No edit controls:
+// it is not yours.
+//
+// A public one is read off its owner's PDS (hooks/useRemoteRecord). One in a
+// space (plan P6.10) is never on a public endpoint: another group member's
+// tracker is read through the backend's space credential
+// (hooks/useSpaceRecord, POST /spaces/read, that member's repo only), and
+// shown with the same body plus who can see it and the not-encrypted
+// sentence. Its copy stays in the same space (copyTracker's `space`), so
+// nothing about it reaches the public network (the leak rule). Where it
+// can't be read (spaces off here, someone's own private space, offline, not
+// a member, a lapsed sign-in, gone) the page says which, in one line. A
+// member's tracker in one of your groups is reached from the group's
+// standings, so its way back is the group (by name), not the member's
+// public profile, which never lists it.
+import { useEffect, useId, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { Button, Empty, List, ListRow, Loading, PageBody, SkeletonText, SolidHero, SolidPanel } from '../../ui'
+import { Button, Empty, List, ListRow, Loading, PageBody, PrivacyNote, SkeletonText, SolidHero, SolidPanel } from '../../ui'
 import { Screen, ScreenHeader } from '../../app/Screen.jsx'
-import { FRIENDS_PATH, profilePath, trackerPath, useBack } from '../../app/nav.js'
+import { FRIENDS_PATH, GROUPS_PATH, profilePath, trackerPath, useBack } from '../../app/nav.js'
 import { copyTracker, getDefaultVisibility } from '../../state/trackerStore.js'
+import { loadSpaceLabel, useSpaces } from '../../state/spaceStore.js'
 import { useSync } from '../../state/syncStore.js'
 import { pushToast } from '../../state/toastStore.js'
 import { useRemoteRecord } from '../../hooks/useRemoteRecord.js'
+import { useSpaceRecord } from '../../hooks/useSpaceRecord.js'
 import { TRACKER_COLLECTIONS } from '../../services/trackerService.js'
+import { SPACE_COPY, SPACE_TYPES, spaceAcceptsCollection } from '../../constants/spaces.js'
 import { splitAtUri } from '../../utils/permalinks.js'
+import { spaceOfUri } from '../../utils/spaceUri.js'
+import { remoteSpaceWhy } from '../../utils/spacesView.js'
 import { foreignCopy, goalRowWords } from '../../utils/trackerPage.js'
 import { INPUT_WORDS } from '../../utils/goalText.js'
 import { TrackerGlyph, colorOf } from './TrackerIcon.jsx'
@@ -21,30 +38,46 @@ import s from './Tracker.module.css'
 
 const substrateForNsid = (nsid) => Object.keys(TRACKER_COLLECTIONS).find((k) => TRACKER_COLLECTIONS[k] === nsid) || null
 const KIND_WORDS = { time: 'a timer', list: 'notes', dataset: 'rows of fields', game: 'games and matches', project: 'steps' }
+const groupPagePath = (uri) => `${GROUPS_PATH}?group=${encodeURIComponent(uri)}`
 
 export default function RemoteTracker({ uri }) {
   const titleId = useId()
   const navigate = useNavigate()
   const p = splitAtUri(uri)
-  const back = useBack(p?.did ? profilePath(p.did) : FRIENDS_PATH, p?.did ? 'Profile' : 'Friends')
-  const { record, status } = useRemoteRecord(p?.did, p?.collection, p?.rkey, { space: p?.space || null })
+  const space = p?.space ? spaceOfUri(uri) : null
+  const sp = useSpaces()
+  // In one of your groups, the way back is the group (by its name).
+  const group = space ? (sp.groups || []).find((g) => g.uri === space) || null : null
+  const groupName = group ? sp.labelsBySpace?.[space] || '' : ''
+  const back = useBack(
+    group ? groupPagePath(space) : p?.did ? profilePath(p.did) : FRIENDS_PATH,
+    group ? groupName || 'Group' : p?.did ? 'Profile' : 'Friends',
+  )
+  // `space` as its string: splitAtUri's object is new on every render.
+  const pub = useRemoteRecord(p?.did, p?.collection, p?.rkey, { space })
+  const priv = useSpaceRecord(space ? uri : null)
   const [busy, setBusy] = useState(false)
   const { online } = useSync()
   const substrate = substrateForNsid(p?.collection)
+  // A group's name, read once (spaceStore caches it), for "Who can see it".
+  const memberOf = !!group
+  useEffect(() => {
+    if (memberOf) loadSpaceLabel(space).catch(() => {})
+  }, [memberOf, space])
+  const record = space ? priv.record : pub.record
+  const status = space ? (priv.status === 'unavailable' ? 'missing' : priv.status) : pub.status
 
   if (status !== 'ready' || !record?.value || !substrate) {
     const loading = status === 'loading' || status === 'idle'
-    // A record in a space is never on a public endpoint, so this page can't
-    // read it (members included); a public one may just need the network.
     let why = 'It may have been deleted, or its owner’s server did not answer. Try again later.'
-    if (p?.space) why = 'It is kept in a private space, and this page can’t open a tracker from a space yet.'
+    if (space) why = remoteSpaceWhy(priv.reason)
     else if (!online) why = 'It needs a connection to load. Try again once you are back online.'
     return (
       <Screen name="tracker" labelledBy={titleId}>
         <ScreenHeader back={back} title="Tracker" titleId={titleId} />
         <PageBody className={s.state}>
           <div className={s.stateInner}>
-            {loading && !p?.space ? (
+            {loading ? (
               <Loading label="Loading the tracker">
                 <SkeletonText lines={3} />
               </Loading>
@@ -59,17 +92,20 @@ export default function RemoteTracker({ uri }) {
     )
   }
 
-  const tracker = { uri, substrate, value: record.value }
+  const tracker = { uri, substrate, space, value: record.value }
   const v = record.value
   const name = v.name || 'Untitled'
   const what = substrate === 'number' ? INPUT_WORDS[v.inputMethod] || 'an amount' : KIND_WORDS[substrate] || ''
   const goal = goalRowWords(tracker)
+  // In a space, a copy goes into the same group (never out of it), so only
+  // where you can write there: a group you're in whose type takes trackers.
+  const canCopy = !space || (!!group && spaceAcceptsCollection(SPACE_TYPES.group, p.collection))
 
   const trackToo = async () => {
-    if (busy) return
+    if (busy || !canCopy) return
     setBusy(true)
     try {
-      const copy = await copyTracker(substrate, foreignCopy(v), { uri, did: p.did }, { visibility: getDefaultVisibility() })
+      const copy = await copyTracker(substrate, foreignCopy(v), { uri, did: p.did }, space ? { space } : { visibility: getDefaultVisibility() })
       if (copy?.uri) {
         pushToast(`${name} is in your trackers now`, 'success', 3000)
         navigate(trackerPath(copy.uri))
@@ -96,14 +132,35 @@ export default function RemoteTracker({ uri }) {
             <List label="About this tracker">
               {what && <ListRow size="md" title="What it tracks" value={what[0].toUpperCase() + what.slice(1)} />}
               {goal != null && <ListRow size="md" title="Goal" value={goal} />}
+              {space && (
+                <ListRow
+                  size="md"
+                  title="Who can see it"
+                  subtitle={groupName || undefined}
+                  value="A private space"
+                  href={group ? groupPagePath(space) : undefined}
+                  linkAs={group ? Link : undefined}
+                />
+              )}
               <ListRow size="md" title="Whose it is" value="See their profile" href={profilePath(p.did)} linkAs={Link} />
             </List>
-            <p className={s.note}>Track this too makes your own copy: the same setup, none of their entries.</p>
-            <div className={s.copyRow}>
-              <Button busy={busy} busyLabel="Copying" icon={undefined} onClick={trackToo}>
-                Track this too
-              </Button>
-            </div>
+            {space && (
+              <PrivacyNote kind="space" notEncrypted={SPACE_COPY.notEncrypted} className={s.note}>
+                Only the group’s members can ask for it.
+              </PrivacyNote>
+            )}
+            {canCopy && (
+              <>
+                <p className={s.note}>
+                  {space ? 'Track this too makes your own copy in this group: the same setup, none of their entries.' : 'Track this too makes your own copy: the same setup, none of their entries.'}
+                </p>
+                <div className={s.copyRow}>
+                  <Button busy={busy} busyLabel="Copying" icon={undefined} onClick={trackToo}>
+                    Track this too
+                  </Button>
+                </div>
+              </>
+            )}
           </div>
         </SolidPanel>
       </div>

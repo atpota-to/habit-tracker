@@ -10,6 +10,7 @@ node scripts/preview/shoot.mjs / /trackers detail:Run
 node scripts/preview/shoot.mjs --size both --theme both /friends
 node scripts/preview/shoot.mjs --all --out /tmp/shots
 node scripts/preview/shoot.mjs / --logged-out --theme both
+node scripts/preview/shoot.mjs --social /friends person:Mira --size both --theme both
 ```
 
 Writes `scripts/preview/out/<name>-<size>-<theme>.png` and exits 1 if anything
@@ -21,12 +22,18 @@ on the page went wrong (see "Failure checks").
 |---|---|
 | `shoot.mjs` | Starts the dev server, fakes the BFF and the PDS, seeds storage, pins the clock, drives Chromium, checks the DOM contract, writes PNGs. |
 | `fixture.mjs` | `buildFixture(did, now, { theme, variant })` → `{ records, snapshot, storage, device }`: a whole fake repo dated **relative to `now`**, plus the device-local check-in settings to seed. `buildSpaceFixture(did, now)` is the permissioned side for `--spaces`. Deterministic: same `did`, `now` and `variant` give identical output. |
+| `socialFixture.mjs` | `--social`: `buildSocialFixture(base, now, { stripe, bskyBio })` → the people around Alex (`directory`), each one's public repo (`repos`, Alex's is the base fixture's), the supporters, the notification read mark. `buildDirectory(base)` is the people alone (`--referral`); `socialPath` and `socialNames` serve the targets. |
+| `appview.mjs` | `--social`: `buildAppView(social)` indexes every repo with the consumer's own registry and row mapper (`jetstream-consumer/src/collections.js`, `mapper.js`), works out the four views the way the SQL does, and answers PostgREST (`handle({ method, url, headers })`). |
+| `socialNet.mjs` | `--social` (identity alone for `--referral`): the public Bluesky AppView, the PLC directory and the people's PDS, answered from the same fixture. |
+| `flags.mjs` | The run-wide flags' file-name suffix, the BFF answers they own (Stripe, blob uploads), the `--verbose` write log and the `choose:` step. |
 
 Nothing under `src/`, `backend/` or `lexicons/` is touched: the harness works
 entirely from outside the app. It imports one app module, the framework-free
-`src/app/theme.js`, for the theme key it seeds. The type is self-hosted
-(`src/ui/fonts.css`, `@fontsource`), so shots show the real Gabarito and
-Rethink Sans with no font cache to fetch.
+`src/app/theme.js`, for the theme key it seeds (and, for `--social`, the
+consumer's registry and mapper, so the fake AppView's rows are the real
+consumer's). `scripts/check-preview-social.mjs` checks the social side. The
+type is self-hosted (`src/ui/fonts.css`, `@fontsource`), so shots show the
+real Gabarito and Rethink Sans with no font cache to fetch.
 
 ## How it works
 
@@ -48,11 +55,18 @@ Rethink Sans with no font cache to fetch.
      fixture reuses the app's `deterministicEntryRkey`, so re-logging a day
      upserts the fixture's own entry. A new collection needs no harness
      change: add its rows to `fixture.records`.
-   - `/spaces/read`, `/oauth/upload-blob`, `/oauth/logout`, Stripe and
-     moderation stubs; anything else under `/__bff/` → an empty success.
+   - `/spaces/read`, `/oauth/upload-blob` (a blob ref with a CID of its own
+     per upload), `/oauth/logout`, `/moderation/report` (accepted, with a
+     report id), the Stripe hand-offs (`/api/stripe/create-checkout-session`
+     and `create-portal-session` answer 204, so the form POST leaves the page
+     where it is; `--verbose` prints the dummy Stripe URL it would have gone
+     to), `/api/stripe/status` with `--stripe`; anything else under
+     `/__bff/` → an empty success. With `--verbose` every write the app makes
+     (create, put, delete, an upload, a report, a Stripe hand-off) is printed.
    Every request to another host (Supabase, `public.api.bsky.app`,
    `plc.directory`, …) gets a harmless empty answer of the right type
-   (images a 1×1 GIF, other DIDs resolve to nothing).
+   (images a 1×1 GIF, other DIDs resolve to nothing), unless `--social`
+   answers it (below).
 3. **Seeded storage.** Before any page script runs, an init script writes
    `tracker-had-session`, `tracker-backend-did`,
    `tracker-backend-session-<did>`, the `tracker-cache-v2-<did>` store
@@ -74,8 +88,11 @@ Rethink Sans with no font cache to fetch.
    then for `main#main[data-screen]` to be the route's screen rather than the
    lazy-load fallback (`data-screen="loading"`) or the boot screen, then for
    the fake BFF to go quiet (no request in flight for 350 ms), so the store's
-   load against the fake PDS has landed. Then the steps, `--wait`, the checks
-   and the shot.
+   load against the fake PDS has landed. With `--social` the fake AppView and
+   the other hosts count as well, and the page gets another second (and quiet
+   again) so what their answers set off settles (Notifications marks itself
+   read 800 ms after its read). Then the steps, `--wait`, the checks and the
+   shot.
 6. **Contexts.** One browser context per scenario × size × theme (the seeds
    and the fake PDS are per context, so a click path that writes on one pass
    never leaks into the next), up to `--jobs` (4) at a time.
@@ -124,7 +141,9 @@ A failed target is still shot, so the PNG shows what went wrong. A region left
 --click <text>       after load, click the control with that accessible name: button, link,
                      tab, radio, checkbox, switch, option, menuitem(radio|checkbox); exact name
                      first, then substring, then any visible text. Repeatable, in order.
-                     sel:<css> clicks a selector, nth:<n>:<text> the n-th match (0-based)
+                     sel:<css> clicks a selector, nth:<n>:<text> the n-th match (0-based),
+                     choose:<label>=<option> picks an option (its text, else its value) in
+                     the native <select> with that label
 --type <text>        type into the focused element
 --press <key>        press a key (Enter, Escape, Space, n, /)
 --tag <suffix>       appended to the name: <name>-<tag>-<size>-<theme>.png
@@ -136,6 +155,13 @@ A failed target is still shot, so the PNG shows what went wrong. A region left
 --logged-out         nobody signed in (below)
 --booting            the boot screen (below)
 --spaces             serve atproto Spaces (below)
+--social             light the AppView up with the social fixture (below)
+--referral <who>     a pending referral from one of the fixture people: a key (mira), a
+                     name, a handle or a DID; as if the app was opened with ?ref=<handle>
+--stripe <mode>      what the fake BFF's /api/stripe/status says: off (not configured),
+                     configured (no subscription) or supporter (an active one)
+--bsky-profile       an app.bsky.actor.profile record in the account's own repo
+--offline            the browser goes offline once the app has booted and loaded
 --no-shortcuts       turn this device's keyboard shortcuts off (tracker-keyboard-shortcuts = 0)
 --jobs <n>           browser contexts in parallel (default 4, max 8)
 --out <dir>          default scripts/preview/out (use your own when several people shoot at once)
@@ -176,6 +202,20 @@ challenge:"Autumn kilometres"     /challenge/<did>/<rkey>
 person:Mira  person:Mira/people   /profile/<Mira's did>[/people]
 folder:Body                  the folder permalink (redirects to /trackers?group=folder)
 space:"Resting pulse"        the record in the personal space (with --spaces)
+board:"Weekly review"        /trackers/board?board=<rkey> (with --variant dashboards)
+```
+
+These look names up in the fixture the targets are shot against, so
+`--variant journal detail:Sky` and `--variant connected settings:Posts` work
+(a record only a variant has keeps its rkey in the file name, as before).
+With `--social`, a shortcut can name someone else:
+
+```
+activity:Mira                the lead of her newest card (D11's Run, where the likes hang)
+activity:Mira/Reading        her newest entry on that tracker
+detail:Mira/Run              her tracker's page (read off her PDS)
+person:Rowan[/<tab>]         anyone named in the social fixture, the group members too
+challenge:"100 km in November"   a challenge someone else made (Alex's resolve as above)
 ```
 
 The legacy `sheet:` targets are gone: every flow is a path (`/trackers/new`,
@@ -185,28 +225,31 @@ are opened with `--click` from the screen that owns them.
 A non-default scenario renames the file, so shots never overwrite each
 other: `--logged-out` gives `sign-in` (`/`), `sign-in-<name>` (any other
 path) and `create-account`; `--booting` gives `booting`; a variant is appended
-(`home-evening-2`), and so is `spaces`.
+(`home-evening-2`), and so is `spaces`. The run-wide flags add theirs, in this
+order: `-social`, `-referral`, `-stripe-<mode>`, `-bsky-profile`, `-offline`
+(`friends-social-phone-light.png`, `settings-stripe-supporter-phone-light.png`).
 
 ## `--all`
 
 Every row of the route table (`src/app/routes.jsx`, spec §6), at phone and
-desktop in light and dark (204 shots in about three minutes). Each target is
+desktop in light and dark (220 shots in about three minutes). Each target is
 checked against the screen key it must land on, and each redirect against the
 address it must end at:
 
 | What | Paths | Screen |
 |---|---|---|
 | the places and sub-pages | `/`, `/check-ins`, `/check-ins/evening`, `/check-ins/new`, `/trackers`, `/trackers/board`, `/friends`, `/friends/groups`, `/challenge/…`, `/activity/…`, `/profile`, `/profile/edit`, `/profile/<mira>`, `/profile/<mira>/people`, `/settings`, `/settings/blocked`, `/notifications`, `/achievements`, `/leaderboard` | their own keys |
-| the flows (FocusLayout) | `/check-in/evening`, `/check-in/morning/done`, `/trackers/new` | `checkin`, `checkin-done`, `create` |
+| the flows (FocusLayout) | `/check-in/evening`, `/check-in/morning/done`, `/trackers/new`, `/friends/groups/new`, `/friends/groups/new-group` | `checkin`, `checkin-done`, `create`, `new-challenge`, `new-group` |
 | record permalinks | Run, `/log`, `/history`, `/edit`, `/edit/goal`; the challenge and entry permalinks; the folder permalink; an unknown suffix and an unknown nsid; Resting pulse and its `/edit` in the personal space (with the space fakes on) | `tracker`, `tracker-history`, `tracker-settings`, `challenge`, `activity`, `trackers` (at `/trackers?group=folder`), `not-found` |
-| legacy addresses | `/feed`, `/challenges`, `/challenges/new`, `/insights`, `/folder/new`, `/log`, `/quick-log`, `/record`, `/sign-in` and `/create-account` while signed in | the redirect targets |
+| legacy addresses | `/feed`, `/challenges`, `/challenges/new` (to `/friends/groups/new`), `/insights`, `/folder/new`, `/log`, `/quick-log`, `/record`, `/sign-in` and `/create-account` while signed in | the redirect targets |
 | not found | `/timer/reconcile`, `/compose` | `not-found` |
 | the gate | `/` and `/trackers/board` signed out, `/create-account` signed out, `/` on the `first-run` variant, `/` with the session held | `sign-in`, `create-account`, `first-run`, `booting` |
 
 `--all` takes `--size`, `--theme`, `--os`, `--now`, `--clock`, `--tz`,
-`--out`, `--wait`, `--full`, `--jobs`, `--safe-area`, `--no-shortcuts` and
-`--tag`; it refuses targets, steps and the scenario flags, which it sets per
-row itself. When a screen lands, add its route here if it has a new address.
+`--out`, `--wait`, `--full`, `--jobs`, `--safe-area`, `--no-shortcuts`,
+`--tag` and the run-wide flags (`--social`, `--referral`, `--stripe`,
+`--bsky-profile`, `--offline`, which then apply to every row); it refuses
+targets, steps and the scenario flags, which it sets per row itself. When a screen lands, add its route here if it has a new address.
 
 ## `--logged-out` (the sign-in)
 
@@ -265,6 +308,136 @@ ordinary load (`trackerStore.mergeSpaceData`).
 
 ```
 node scripts/preview/shoot.mjs --spaces --size both "space:Resting pulse" /settings
+```
+
+## `--social` (the AppView lit up)
+
+The default run keeps the AppView dark on purpose (`VITE_SUPABASE_URL` unset:
+every social surface says it is coming online), because that is the app's
+real state until the consumer deploys. `--social` lights it up:
+
+- **The dev server** is started with `VITE_SUPABASE_URL=<origin>/__appview`
+  (same origin, so no CORS) and a dummy anon key, so `src/services/supabase.js`
+  builds a real client. With `PREVIEW_URL`, start your server that way yourself.
+- **The fake AppView** (`appview.mjs`) answers `<origin>/__appview/rest/v1/…`
+  from tables indexed out of every repo in the social fixture by the
+  consumer's own registry and row mapper: `trackerapp_tracker_records`,
+  `_entry_records` (with `record` jsonb), `_follow_records`, `_like_records`,
+  `_comment_records`, `_block_records`, `_challenge_records`,
+  `_challenge_participant_records`, `_folder_records`, `_progress_records`,
+  `_referral_records`, `trackerapp_notifications` (derived by the consumer's
+  notify() hooks), `trackerapp_supporters`, and the views worked out as the SQL
+  defines them: `trackerapp_levels` (sql/023's sum; the named people carry
+  their artboard level, Alex's is the sum over Alex's own indexed rows, which
+  is exactly `deriveLeveling`, 4160), `trackerapp_challenge_leaderboard`
+  (sql/020, number and list only, allowlists enforced),
+  `trackerapp_tracker_discovery` (public, not archived, `save_count` from the
+  copies' `source_uri`) and `trackerapp_referrals`. It reads what supabase-js
+  sends: `select` (columns, `alias:col`, casts, json arrows; an embedded
+  resource answers null), `eq neq gt gte lt lte like ilike match imatch is in
+  cs cd ov` with `not.`, `or=(…)`/`and=(…)` trees, `order` (several keys,
+  nulls first/last), `limit`, `offset`, a `Range` header, `Prefer:
+  count=exact` (a `Content-Range` total, `HEAD` for a count alone) and the
+  single-object `Accept`. An unknown table or view, an rpc, a write: `[]`,
+  printed once with `--verbose`. The tables are a snapshot: what the app
+  writes during a shot goes to the fake PDS, not here (the consumer hasn't
+  indexed it yet, which is the app's honest situation too).
+- **The other hosts** (`socialNet.mjs`): the public Bluesky AppView answers
+  `getProfiles`, `getProfile`, `searchActorsTypeahead` and `resolveHandle` for
+  everyone in the fixture (initials avatars, as the artboards draw them); the
+  PLC directory gives each of them a DID document pointing at the fake PDS
+  `https://pds.preview.test`, which serves their repos (`getRecord`,
+  `listRecords` newest first with a cursor, `describeRepo`). Alex's own repo
+  there is the harness's live one, so a write in a click path reads back.
+- **Notifications**: `tracker-notif-seen-<did>` is seeded at yesterday 21:00,
+  so last night's and today's five are new and the rest read.
+
+The people and their week (`socialFixture.mjs`, dated relative to `now`; the
+names fit the artboard moment):
+
+| Who | What the screens show |
+|---|---|
+| **Mira Okafor** `miraokafor.bsky.social` | today 20:06 to 20:12: Run 8.4 km ("Canal loop, finally dry."), Water 8 of 8, Meditate, Reading 40m; 3 likes (Jonas, Sam, Ana) and Sam's reply "Dry at last. Same loop tomorrow?" on her Run; this week Run 32.1 km, Reading 5h 05m, Sleep averaging 7h 20m, the garden note "Picked chard. Last of the tomatoes are on the sill."; her own profile record ("Runner, slow gardener, reads on the bus."); Level 14 Dedicated, 212 followers, 180 following, a supporter; referred 5 |
+| **Sam Lee** `samlee.bsky.social` | today 19:15: Reading 1h 10m, Water 6 of 8; Run 22.4 km in October; replies on Alex's Thursday run |
+| **Jonas Berg** `jonasberg.bsky.social` | today's morning check-in 07:40: Run 12.0 km, Sleep 6h 50m, Stretch; Run 58.3 km in October; shows his check-in streak (22 days; preferences, check-ins and their occurrences on his PDS); Level 16; his invite-only, unlisted **Sunday long runs** (Alex, Mira and Sam on the list) |
+| **Ana Ruiz** | Run 31.0 km in October, push-ups (only people she follows can reply); made **100 km in November** (starts on the 1st, 214 in, Jonas among them); follows Alex since Thursday |
+| **Tomas Kral** | Couch to 5k, Run 9.8 km in October, steps (only his followers can reply, so Alex reads "Only followers can respond here."); followed Alex this morning |
+| **Priya Nair** | Climbing rows (a dataset: route, grade, attempts, sent), sleep; made **8 glasses, 30 days** (running, 1,204 in: "1.2k"); a supporter |
+| **Ben Ortiz** | guitar practice sessions (Scales, Songs) |
+| **Rowan**, **Imani** | the group members from `--spaces`: a public tracker each, a level |
+| the crowd | 1,300 generated accounts behind the big counts (Mira's followers, the challenge fields, Track this too copies); they log nothing, so feeds stay the people above |
+
+Alex follows Mira, Jonas and Sam (the base fixture); Mira, Jonas, Sam, Ana and
+Tomas follow back. Nobody in it is blocked (Alex's own two blocks are indexed,
+as the consumer would). **Autumn kilometres** ranks Jonas 58.3, Mira 52.0,
+Alex 47.6, Ana 31.0, Sam 22.4, Tomas 9.8 (D13); Mira and Sam joined **Read
+every day**. Alex's notifications: likes and replies on the Thursday and
+Saturday runs, the Thursday garden note and today's reading, follows, the
+invite, the joins. The leaderboard: Jonas, Mira, Priya, Ana, then Alex
+(4,160). Discovery: everyone's public trackers, most saved first (Jonas's Run,
+31). Alex has no referrals and is no supporter (D16's level and rows stay as
+drawn); `--stripe supporter` adds Alex to the supporters too.
+
+```
+node scripts/preview/shoot.mjs --social / /friends /friends/groups /notifications /leaderboard --size both --theme both
+node scripts/preview/shoot.mjs --social /friends --click All --tag all
+node scripts/preview/shoot.mjs --social /friends --click Discover --click "choose:Kind=Time spent" --tag discover
+node scripts/preview/shoot.mjs --social person:Mira person:Mira/check-ins person:Mira/followers person:Jonas
+node scripts/preview/shoot.mjs --social activity:Mira "challenge:Autumn kilometres" "challenge:100 km in November" detail:Mira/Run
+node scripts/preview/shoot.mjs --social --verbose activity:Mira --click "Like, 3 likes"
+```
+
+`--social` combines with everything else (`--spaces`, `--variant`, `--all`).
+
+## `--referral <who>` (an invite)
+
+Seeds `tracker-pending-ref` with that person's handle (a DID stays a DID),
+which is what `?ref=<handle>` leaves behind, signed in or out, and answers who
+they are (profiles and `resolveHandle`) even without `--social`. The store
+resolves it after the load, so first run asks "Did Mira Okafor invite you?"
+and Settings shows "You were invited".
+
+```
+node scripts/preview/shoot.mjs --referral mira --variant first-run / --click Running --click Next --tag invite
+node scripts/preview/shoot.mjs --referral miraokafor.bsky.social /settings --full
+```
+
+## `--stripe <off|configured|supporter>`
+
+What `/api/stripe/status` says (without the flag it answers an empty success,
+which the app reads as "unknown", as before): `off` (Stripe isn't set up: the
+Support row goes), `configured` (no subscription: Monthly and Yearly),
+`supporter` (an active monthly one: "Supporter", Manage). Checkout and the
+billing portal are form POSTs; the fake BFF answers them 204, so the page
+stays put, and `--verbose` prints the Stripe URL it would have opened.
+
+```
+node scripts/preview/shoot.mjs --stripe supporter /settings --full
+node scripts/preview/shoot.mjs --stripe configured --verbose /settings --click "Support the app" --click Monthly --tag checkout
+```
+
+## `--bsky-profile`
+
+Puts an `app.bsky.actor.profile` record (rkey `self`: "Alex Rivera", a bio,
+no pictures) in the account's own repo, so first run's profile step offers
+Use Bluesky and Import and edit; with `--social` the public profile carries
+the same bio.
+
+```
+node scripts/preview/shoot.mjs --bsky-profile --variant first-run / --click Running --click Next --tag profile
+```
+
+## `--offline`
+
+The app boots and loads online (the dev server can't serve it offline: there
+is no service worker in dev), then the browser context goes offline before
+the steps and the shot (`navigator.onLine` false, every request fails), so the
+offline words and queued writes can be shot. Each target goes back online to
+load.
+
+```
+node scripts/preview/shoot.mjs --offline / /friends --social
+node scripts/preview/shoot.mjs --offline --social /friends --click "Like, 0 likes" --tag queued   # "Offline · 1 change to sync"
 ```
 
 ## The fixture
@@ -352,9 +525,9 @@ states the artboards draw; comma-separate to combine.
 | `legacy-extra` | plus the Cribbage scorecard and a running clock on Reading (Fiction, 42 minutes) | P6.4, P6.6 |
 | `depth` | plus **Game night** (points, against Sam, a match in play) and **Darts** (cricket, against Jonas, a match in play), and three linked steps on Kitchen reno (to Run, to Meditate, and one whose tracker is gone). Combine with `legacy-extra` for the running clock | P6.5, P6.6 |
 | `double-stop` | plus a double stop on today's Reading (one clock from 19:05, stopped on two devices at 19:40 and 19:52): the card on its page and the "stopped on two devices" toast | P6.4 |
-| `journal` | Garden log's Tuesday entry gets a title ("Bean rows") and two photos, the 9th one photo (blob refs with alt text; the harness serves no bytes, so the journal shows the words in their place), the newest Strength row one photo (so History's delete asks first), plus **Sky**, a pick-a-word list (Clear, Cloudy, Rain, Fog, Frost) with a week of picks. Shortcuts look names up in the default fixture, so reach Sky by its path | P6.7 |
-| `dashboards` | two custom boards: **Weekly review** (Run weekly bars with the goal, Mood line, Water calendar, Reading time figure, Strength volume bars) and **Garden** (a Garden log calendar). Open one with `/trackers/board?board=<rkey>` (the rkeys follow `--now`; at the default moment `3mwm7gqbxpwk2` and `3mxfe3wvhpwk2`) | P6.8 |
-| `connected` | records from other apps in the repo (Bluesky posts, some with a link card, likes and follows; teal.fm plays with `artistName` and `playedTime`; the Bluesky profile, which the picker hides; and `xyz.statusphere.status`, an app it can't name), plus **Posts**, a number tracker counting the posts since it was connected 12 days ago, with the entries the sync writes, and **Links shared**, a count with nothing logged yet (its settings can connect it). Shortcuts look names up in the default fixture, so reach them by path (at the default moment Posts is `/profile/did:plc:preview7harness7fixturez/to.atpota.tracker.number/3mx72wnal22k2`, Links shared `…/3mxqo73ht22k2`) | P6.9 |
+| `journal` | Garden log's Tuesday entry gets a title ("Bean rows") and two photos, the 9th one photo (blob refs with alt text; the harness serves no bytes, so the journal shows the words in their place), the newest Strength row one photo (so History's delete asks first), plus **Sky**, a pick-a-word list (Clear, Cloudy, Rain, Fog, Frost) with a week of picks. Reach Sky with `--variant journal detail:Sky` | P6.7 |
+| `dashboards` | two custom boards: **Weekly review** (Run weekly bars with the goal, Mood line, Water calendar, Reading time figure, Strength volume bars) and **Garden** (a Garden log calendar). Open one with `--variant dashboards "board:Weekly review"` (or `/trackers/board?board=<rkey>`) | P6.8 |
+| `connected` | records from other apps in the repo (Bluesky posts, some with a link card, likes and follows; teal.fm plays with `artistName` and `playedTime`; the Bluesky profile, which the picker hides; and `xyz.statusphere.status`, an app it can't name), plus **Posts**, a number tracker counting the posts since it was connected 12 days ago, with the entries the sync writes, and **Links shared**, a count with nothing logged yet (its settings can connect it). Reach them with `--variant connected detail:Posts` and `detail:"Links shared"` | P6.9 |
 
 ```
 node scripts/preview/shoot.mjs / --variant evening:2 --size both
@@ -368,14 +541,17 @@ are the label ids every tracker's `color` field stores, resolved through
 
 ## Known limits
 
-- **The AppView is dark, on purpose.** `VITE_SUPABASE_URL` is left unset, so
-  `src/services/supabase.js` exports `null` and every social read degrades to
-  empty: friends' activity, standings, cross-user notifications and follower
-  counts are blank. That is the app's genuine state until the jetstream
-  consumer is deployed. A `--social` flag (a fake PostgREST plus friends'
-  profiles and records, data-map §10.3) is not built yet. Set
-  `VITE_SUPABASE_URL` / `VITE_SUPABASE_ANON_KEY` if you want the client
-  constructed; requests to `*.supabase.co` are stubbed to `[]` either way.
+- **The AppView is dark by default, on purpose.** `VITE_SUPABASE_URL` is left
+  unset, so `src/services/supabase.js` exports `null` and every social read
+  degrades to empty: friends' activity, standings, cross-user notifications
+  and follower counts are blank. That is the app's genuine state until the
+  jetstream consumer is deployed. `--social` lights it up with the social
+  fixture (above). Set `VITE_SUPABASE_URL` / `VITE_SUPABASE_ANON_KEY` yourself
+  if you want the client built against nothing; requests to `*.supabase.co`
+  are stubbed to `[]` either way.
+- **The fake AppView is a snapshot.** It is indexed when the browser context
+  starts; likes, replies and follows made in a click path land in the fake
+  PDS (and read back from it) but not in the AppView's tables.
 - **A cold page has no opener hint.** A screen handed a payload through
   `location.state.hint` (a profile header, a feed row) shows its plain state
   when loaded by URL. Reach those with `--click` steps from the opener.

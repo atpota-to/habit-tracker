@@ -10,7 +10,7 @@ import { Suspense, lazy, useEffect, useState } from 'react'
 import { useLocation } from 'react-router-dom'
 import { setBskyComposeHandler } from '../state/uiStore.js'
 import { closeOverlay, composeHandler, getOverlays, holdsCompose, releaseHeld, useOverlays } from './overlays.js'
-import ComposePreview from './ComposePreview.jsx'
+import Composer from './Composer.jsx'
 
 const LogSheet = lazy(() => import('../screens/log/LogSheet.jsx'))
 const ReportSheet = lazy(() => import('../screens/moderation/ReportSheet.jsx'))
@@ -20,7 +20,7 @@ const EXIT_MS = 260
 
 // What each overlay kind draws: ({ open, payload, onClose }) => node.
 const KINDS = {
-  compose: ({ open, payload, onClose }) => <ComposePreview open={open} payload={payload} onClose={onClose} />,
+  compose: ({ open, payload, onClose }) => <Composer open={open} payload={payload} onClose={onClose} />,
   log: ({ open, payload, onClose }) => (
     <Suspense fallback={null}>
       <LogSheet open={open} {...payload} onClose={onClose} />

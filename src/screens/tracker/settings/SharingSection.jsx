@@ -1,12 +1,17 @@
 // Sharing (a tracker's settings): who can see it, who can like and reply,
 // and posting to Bluesky as you log. A tracker in a space gets the hard stop
 // printed instead of the controls: it never posts, and its likes and replies
-// stay off (data-map §2.15, §2.19, the leak rule).
+// stay off (data-map §2.15, §2.19, the leak rule). Off your profile, the
+// opt-in says its posts are public on Bluesky anyway. Preview a post builds
+// the post from the settings on screen (the Message and Include the figure
+// as they are now, saved or not), and the composer's privacy sentence reads
+// the visibility chosen here, saved or not.
 import { Button, Checkbox, Field, Select, Stepper } from '../../../ui'
 import { previewTrackerShare } from '../../../state/trackerStore.js'
 import { ENGAGEMENT_OPTIONS, engagementLabel } from '../../../utils/engagement.js'
 import { hasConnection } from '../../../utils/connection.js'
 import { clampEvery, shareUnitWords, triggersFor } from '../../../utils/shareTriggers.js'
+import { autoShareWords } from '../../../utils/shareCompose.js'
 import { substrateOf } from '../../../constants/kinds.js'
 import { SpaceVisibility, VisibilityChoice } from './WhoFields.jsx'
 import { SECTION_TITLES, SectionWrap } from './Sections.jsx'
@@ -54,7 +59,7 @@ export default function SharingSection({ tracker, draft, patch, share, setShare,
           <div className={s.tight}>
             <Checkbox
               label="Post to Bluesky as you log"
-              description={share.enabled ? 'Public, on your Bluesky account. The first post opens for you to check before it goes out.' : 'Public, on your own Bluesky account.'}
+              description={autoShareWords({ enabled: !!share.enabled, offProfile: draft.visibility !== 'public' })}
               checked={!!share.enabled}
               onChange={(e) => set({ enabled: e.target.checked })}
             />
@@ -80,8 +85,8 @@ export default function SharingSection({ tracker, draft, patch, share, setShare,
                 <Field label="Message" note="optional" value={share.message || ''} maxLength={SHARE_MESSAGE_MAX} placeholder="Keeping myself honest." onChange={(e) => set({ message: e.target.value })} />
                 <div className={s.tight}>
                   <div>
-                    {/* The post as the saved settings would word it (the store reads the stored tracker); it opens the composer, which posts only when asked. */}
-                    <Button variant="secondary" size="sm" onClick={() => previewTrackerShare(tracker)}>
+                    {/* The post as these settings word it (the draft's message, figure and visibility, saved or not); it opens the composer, which posts only when asked. */}
+                    <Button variant="secondary" size="sm" onClick={() => previewTrackerShare(tracker, { share, visibility: draft.visibility === 'public' ? 'public' : 'unlisted' })}>
                       Preview a post
                     </Button>
                   </div>

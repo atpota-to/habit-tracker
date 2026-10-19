@@ -9,6 +9,7 @@
 //   New trackers start as · Off your profile        (D-6, D-20)
 //   Who can like and reply · People you follow      (and for every tracker)
 //   Show my streak on my profile · Off              (D-10, D-16) + the one honest line
+//   Private spaces · Just you     (P6.10: Not available, Just you or 2 groups)
 //   Theme · System                (D-5; applies at once, synced)
 //   Keyboard shortcuts · On       (spec §8, D-17; this device)
 //   Notifications · 2 new, Blocked accounts · 2
@@ -27,7 +28,7 @@
 import { useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Button, List, ListRow, ResponsiveSheet, Section } from '../../ui'
-import { CHECKINS_PATH } from '../../app/nav.js'
+import { CHECKINS_PATH, SPACES_PATH } from '../../app/nav.js'
 import { useAuth } from '../../hooks/useAuth.js'
 import { useMinute } from '../../hooks/useMinute.js'
 import { useProfiles } from '../../hooks/useProfiles.js'
@@ -52,6 +53,8 @@ import { pushToast } from '../../state/toastStore.js'
 import { exportAllJson } from '../../utils/exportData.js'
 import { isHapticsSupported } from '../../utils/haptics.js'
 import { isSpaceUri } from '../../utils/spaceUri.js'
+import { spacesRowValue } from '../../utils/spacesView.js'
+import { useSpaces } from '../../state/spaceStore.js'
 import { checkForUpdates, getVersionInfo } from '../../utils/versionService.js'
 import {
   STREAK_HONESTY,
@@ -115,6 +118,7 @@ function useRows({ full, open, invite, theme, referrerName }) {
   const config = useCheckinConfig()
   const known = useCheckinsKnown()
   const { keyboardShortcuts } = useCheckinDevice()
+  const spaces = useSpaces()
   const { items, lastSeen } = useNotifications()
   const support = useSupportInfo()
   const now = useMinute()
@@ -143,6 +147,10 @@ function useRows({ full, open, invite, theme, referrerName }) {
           onClick: () => open('streak'),
         }
       : null,
+    // Private spaces (P6.10): whether they work here, else how many groups.
+    // On You's short list only where they work (D16 draws no dead end);
+    // Settings always has it, so the reason stays reachable.
+    full || spaces.supported ? { id: 'spaces', group: 'sharing', title: 'Private spaces', value: spacesRowValue(spaces), href: SPACES_PATH } : null,
     full ? { id: 'autoShare', group: 'sharing', title: 'Post to Bluesky as you log', value: when(p?.autoShareEnabled === false ? 'Paused' : 'On'), onClick: () => open('autoShare') } : null,
     { id: 'theme', group: 'device', title: 'Theme', value: themeWord(theme), onClick: () => open('theme') },
     { id: 'keys', group: 'device', title: 'Keyboard shortcuts', value: onOffWord(keyboardShortcuts), onClick: () => open('keys') },

@@ -122,8 +122,19 @@
   color: var(--dim);
 }
 
+/* The ring stays inside the chip: drawn outside the button it would cross
+   the last letter of the words before it. */
+.remove:focus-visible {
+  outline-offset: calc(-1 * var(--focus-w) - 2px);
+}
+
+.remove[aria-disabled='true'] {
+  color: var(--icon-dim);
+  cursor: not-allowed;
+}
+
 @media (hover: hover) {
-  .remove:hover {
+  .remove:not([aria-disabled='true']):hover {
     color: var(--ink);
   }
 }

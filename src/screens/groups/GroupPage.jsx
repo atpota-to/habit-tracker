@@ -3,25 +3,40 @@
 // challenges (every group row leads somewhere, as D12's chevrons say).
 //
 //   - Challenges: every challenge in the group, read across its members
-//     (useGroups#useGroup), each opening its page; the owner can start one
-//     in the group (New challenge opens with the group chosen);
+//     (useGroups#useGroup), each opening its page, with its standings
+//     assembled from the members' repos (useGroups#useGroupBoard: your place
+//     in the row, ranked rows under it, ranks not names in the words) and
+//     the group's combined total without a target (decision D-9, "103 km
+//     together"); a member's row opens their tracker in the group (the space
+//     case of RemoteTracker), else their profile. Running and upcoming ones
+//     read their standings as the page opens; an ended one only when asked
+//     (See how it ended), so a long-lived group doesn't read every old
+//     league each time. The owner can start one in the group (New challenge
+//     opens with the group chosen);
 //   - Members: who is in it (spaceStore#loadMembers; a member who isn't the
 //     owner may be refused the list, and the page says so). The owner adds
 //     people (the people picker) and removes them, each with a confirm;
-//   - the owner deletes the group, after a confirm that says copies already
-//     synced can't be recalled;
+//   - a group of yours without a name (New group stopped before writing it)
+//     gets Name it, with the name you typed ready (spaceStore#nameGroup);
+//     coming from that New group, the people it didn't add wait in Add
+//     people (location state { add, name });
+//   - the owner deletes the group, after a confirm that names what goes with
+//     it: your trackers in it and their entries (they can't come back), and
+//     everything the others keep there; copies already synced can't be
+//     recalled;
 //   - the not-encrypted sentence, verbatim (decision D-8).
 //
 // Changing who is in it is NET (spaceStore toasts its own failures): offline
 // the buttons are off and a line says why. Leaving a group you don't own has
 // no call yet (atproto Spaces has no "leave"), so it isn't offered.
 import { useId, useRef, useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
 import {
   Avatar,
   Button,
   Card,
   Empty,
+  Field,
   Icons,
   List,
   ListRow,
@@ -34,11 +49,12 @@ import {
   RowIcon,
   Section,
   SkeletonText,
+  Standings,
 } from '../../ui'
 import { Screen, ScreenBody, ScreenHeader } from '../../app/Screen.jsx'
-import { GROUPS_PATH, NEW_CHALLENGE_PATH, challengePath, profilePath, useBack } from '../../app/nav.js'
+import { GROUPS_PATH, NEW_CHALLENGE_PATH, challengePath, profilePath, trackerPath, useBack } from '../../app/nav.js'
 import { spaceOf, useTrackers } from '../../state/trackerStore.js'
-import { addMember, deleteGroup, removeMember } from '../../state/spaceStore.js'
+import { addMember, deleteGroup, nameGroup, removeMember } from '../../state/spaceStore.js'
 import { pushToast } from '../../state/toastStore.js'
 import { useSync } from '../../state/syncStore.js'
 import { SPACE_COPY } from '../../constants/spaces.js'
@@ -46,17 +62,97 @@ import { useAuth } from '../../hooks/useAuth.js'
 import { useIsMobile } from '../../hooks/useIsMobile.js'
 import { useMinute } from '../../hooks/useMinute.js'
 import { useProfiles } from '../../hooks/useProfiles.js'
-import { useGroup } from '../../hooks/useGroups.js'
+import { useGroup, useGroupBoard } from '../../hooks/useGroups.js'
 import { isTouchDevice } from '../../utils/device.js'
 import { parseSpaceUri } from '../../utils/spaceUri.js'
-import { challengeColor, colorTrackerFor, memberWords, rowSubtitle } from '../../utils/groups.js'
+import { challengeColor, colorTrackerFor, memberWords, phaseOf, rowSubtitle } from '../../utils/groups.js'
+import { GROUP_NAME_MAX, boardLine, deleteGroupWords, groupBoardRows, groupPlace, trackersInSpace } from '../../utils/spacesView.js'
 import ChallengeIcon from './ChallengeIcon.jsx'
 import PeoplePicker from './PeoplePicker.jsx'
 import s from './Groups.module.css'
+import g from './GroupPage.module.css'
 
 const personName = (p) => p?.displayName || (p?.handle ? `@${p.handle}` : 'A member')
+// A member's row opens their tracker in the group where the board knows it.
+const memberHref = (did, r) => (r?.trackerUri ? trackerPath(r.trackerUri) : profilePath(did))
 
-function ChallengesBlock({ group, now, owner, desk }) {
+/**
+ * One of the group's challenges: its row (opening its page, your place on
+ * the right), then its standings as the members' repos have them, and the
+ * line under them (the combined total, D-9; what the figures are; a member
+ * whose server didn't answer).
+ */
+function GroupChallenge({ challenge, myDid, now, trackers }) {
+  const v = challenge.value || {}
+  // An ended one reads its standings only when asked (See how it ended).
+  const ended = phaseOf(v, now) === 'ended'
+  const [asked, setAsked] = useState(false)
+  const reading = !ended || asked
+  const board = useGroupBoard(challenge, myDid, reading)
+  const name = v.name || 'Challenge'
+  const color = challengeColor(challenge, colorTrackerFor(challenge, null, trackers, spaceOf))
+  const rows = groupBoardRows(board.ranked, v, { hrefFor: memberHref })
+  const place = groupPlace(board.ranked)
+  const unit = v.substrate === 'time' ? '' : String(v.template?.unit || '').trim()
+  const counted = rows.some((r) => r.value)
+  let foot
+  if (!reading) {
+    foot = (
+      <div className={g.ask}>
+        <Button variant="text" size="sm" onClick={() => setAsked(true)} aria-label={`See how ${name} ended`}>
+          See how it ended
+        </Button>
+      </div>
+    )
+  } else if (board.loading && !rows.length) {
+    foot = (
+      <Loading label={`Loading the standings for ${name}`}>
+        <SkeletonText lines={2} />
+      </Loading>
+    )
+  } else if (!rows.length) {
+    foot = <p className={g.line}>{board.error ? 'Its standings couldn’t be read just now. They need a connection.' : 'Nobody in the group has joined it yet.'}</p>
+  } else {
+    const shown = rows.length > 1 && counted
+    const line = shown
+      ? boardLine(board.ranked, v)
+      : rows.length === 1
+        ? rows[0].you
+          ? 'Only you so far. The standings show once someone else joins.'
+          : 'One member has joined so far.'
+        : 'Nobody has logged anything for it yet.'
+    foot = (
+      <>
+        {shown && <Standings rows={rows} color={color} unit={unit || undefined} compact linkAs={Link} ariaLabel={`Standings, ${name}`} />}
+        <p className={g.line}>{line}</p>
+        {board.partial && <p className={g.line}>Some members’ servers didn’t answer, so someone may be missing.</p>}
+      </>
+    )
+  }
+  return (
+    <li className={g.challenge}>
+      <ListRow
+        as="div"
+        title={name}
+        subtitle={<span className={s.oneLine}>{rowSubtitle(v, now)}</span>}
+        leading={<RowIcon color={color} icon={<ChallengeIcon challenge={challenge} />} />}
+        value={
+          place ? (
+            <>
+              <strong>{place.strong}</strong> {place.rest}
+            </>
+          ) : undefined
+        }
+        chevron={!place}
+        href={challengePath(challenge.uri)}
+        linkAs={Link}
+      />
+      <div className={g.board}>{foot}</div>
+    </li>
+  )
+}
+
+function ChallengesBlock({ group, now, owner, desk, myDid }) {
   const { trackers } = useTrackers()
   const list = group.challenges || []
   const start = owner ? (
@@ -79,18 +175,11 @@ function ChallengesBlock({ group, now, owner, desk }) {
     )
   } else {
     body = (
-      <List label="The group’s challenges">
+      <ul className={g.challenges} role="list" aria-label="The group’s challenges">
         {list.map((c) => (
-          <ListRow
-            key={c.uri}
-            title={c.value?.name || 'Challenge'}
-            subtitle={<span className={s.oneLine}>{rowSubtitle(c.value, now)}</span>}
-            leading={<RowIcon color={challengeColor(c, colorTrackerFor(c, null, trackers, spaceOf))} icon={<ChallengeIcon challenge={c} />} />}
-            href={challengePath(c.uri)}
-            linkAs={Link}
-          />
+          <GroupChallenge key={c.uri} challenge={c} myDid={myDid} now={now} trackers={trackers} />
         ))}
-      </List>
+      </ul>
     )
   }
   const inner = (
@@ -177,9 +266,10 @@ function MembersBlock({ group, owner, authority, myDid, online, loaded, onAdd, o
   )
 }
 
-function AddSheet({ open, onClose, group }) {
+function AddSheet({ open, onClose, group, initial = null }) {
   const { online } = useSync()
-  const [people, setPeople] = useState([])
+  // People New group couldn't add, waiting here (location state `add`).
+  const [people, setPeople] = useState(() => (Array.isArray(initial) ? initial.filter((p) => p?.did) : []))
   const [busy, setBusy] = useState(false)
   const [touch] = useState(() => isTouchDevice())
   const searchRef = useRef(null)
@@ -228,10 +318,74 @@ function AddSheet({ open, onClose, group }) {
   )
 }
 
+/** Name a group of yours that has none (New group stopped before writing it). */
+function NameSheet({ open, onClose, uri, initial = '' }) {
+  const { online } = useSync()
+  const [value, setValue] = useState(initial)
+  const [tried, setTried] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [touch] = useState(() => isTouchDevice())
+  const fieldRef = useRef(null)
+  const clean = value.trim()
+  const save = async (e) => {
+    e?.preventDefault?.()
+    if (busy) return
+    if (!clean) {
+      setTried(true)
+      fieldRef.current?.focus()
+      return
+    }
+    setBusy(true)
+    try {
+      if (await nameGroup(uri, { name: clean.slice(0, GROUP_NAME_MAX) })) {
+        pushToast(`It’s called ${clean} now.`)
+        onClose?.()
+      }
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <ResponsiveSheet
+      open={open}
+      onClose={onClose}
+      title="Name the group"
+      initialFocus={touch ? undefined : fieldRef}
+      footer={
+        <>
+          <Button variant="secondary" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button full onClick={save} busy={busy} busyLabel="Saving" disabled={!online}>
+            Save the name
+          </Button>
+        </>
+      }
+    >
+      <form className={s.sheetBody} onSubmit={save} noValidate>
+        <Field
+          ref={fieldRef}
+          label="Name"
+          value={value}
+          maxLength={GROUP_NAME_MAX}
+          placeholder="Morning run crew"
+          autoComplete="off"
+          error={tried && !clean ? 'Give the group a name.' : undefined}
+          onChange={(e) => setValue(e.target.value)}
+        />
+        {!online && <p className={s.line}>Naming it needs a connection.</p>}
+      </form>
+    </ResponsiveSheet>
+  )
+}
+
 export default function GroupPage({ uri }) {
   const titleId = useId()
   const back = useBack(GROUPS_PATH, 'Groups and challenges')
   const navigate = useNavigate()
+  const location = useLocation()
+  // From a New group that stopped part way: who it didn't add, and the name.
+  const [handoff] = useState(() => ({ add: Array.isArray(location.state?.add) ? location.state.add : [], name: String(location.state?.name || '') }))
   const phone = useIsMobile()
   const now = useMinute()
   const { session } = useAuth()
@@ -240,7 +394,9 @@ export default function GroupPage({ uri }) {
   const { group, status, membersLoaded } = useGroup(uri, now)
   const authority = parseSpaceUri(uri)?.authority || null
   const owner = !!myDid && authority === myDid
-  const [adding, setAdding] = useState(false)
+  const { trackers, entriesByTracker, folders, status: storeStatus } = useTrackers()
+  const [adding, setAdding] = useState(() => owner && handoff.add.length > 0)
+  const [naming, setNaming] = useState(false)
   const [confirm, setConfirm] = useState(null) // { kind: 'remove', did, name } | { kind: 'delete' }
   const [busy, setBusy] = useState(false)
   const desk = !phone
@@ -273,7 +429,15 @@ export default function GroupPage({ uri }) {
     )
   }
 
-  const name = group.name || 'A private group'
+  // The owner's descriptor folder is in their own repo in the space, so the
+  // store holds it: its name stands in until the label read lands, and no
+  // descriptor at all means the group never got its name.
+  const descriptor = owner ? (folders || []).find((f) => spaceOf(f) === uri && f.value?.name) : null
+  const name = group.name || descriptor?.value?.name || 'A private group'
+  const unnamed = owner && !group.name && !descriptor && storeStatus === 'ready'
+  // What deleting it takes: your trackers in it and their entries.
+  const mineInIt = trackersInSpace(trackers, uri, spaceOf).map((t) => ({ name: t.value?.name, entries: (entriesByTracker?.[t.uri] || []).length }))
+  const deleting = deleteGroupWords({ trackers: mineInIt })
   const doConfirm = async () => {
     if (busy || !confirm) return
     setBusy(true)
@@ -293,7 +457,7 @@ export default function GroupPage({ uri }) {
     }
   }
 
-  const challenges = <ChallengesBlock group={group} now={now} owner={owner} desk={desk} />
+  const challenges = <ChallengesBlock group={group} now={now} owner={owner} desk={desk} myDid={myDid} />
   const members = (
     <MembersBlock
       group={group}
@@ -320,7 +484,19 @@ export default function GroupPage({ uri }) {
 
   return (
     <Screen name="groups" labelledBy={titleId}>
-      <ScreenHeader back={back} kicker={group.members ? `Private group · ${memberWords(group.members)}` : 'Private group'} title={name} titleId={titleId} />
+      <ScreenHeader
+        back={back}
+        backActions={
+          unnamed ? (
+            <Button variant="secondary" size="sm" onClick={() => setNaming(true)} disabled={!online}>
+              Name it
+            </Button>
+          ) : undefined
+        }
+        kicker={group.members ? `Private group · ${memberWords(group.members)}` : 'Private group'}
+        title={name}
+        titleId={titleId}
+      />
       <ScreenBody className={s.body}>
         <PageColumns>
           <MainColumn className={s.main}>
@@ -339,23 +515,20 @@ export default function GroupPage({ uri }) {
           )}
         </PageColumns>
       </ScreenBody>
-      <AddSheet open={adding} onClose={() => setAdding(false)} group={group} />
+      <AddSheet open={adding} onClose={() => setAdding(false)} group={{ ...group, name: group.name || descriptor?.value?.name || '' }} initial={handoff.add} />
+      {unnamed && <NameSheet open={naming} onClose={() => setNaming(false)} uri={uri} initial={handoff.name} />}
       <ResponsiveSheet
         open={!!confirm}
         onClose={() => setConfirm(null)}
         title={confirm?.kind === 'delete' ? `Delete ${name}?` : `Remove ${confirm?.name || 'them'} from ${name}?`}
-        description={
-          confirm?.kind === 'delete'
-            ? 'Everyone loses access to it and its challenges. What their apps have already synced can’t be recalled.'
-            : 'They can’t open the group any more. What their apps have already synced can’t be recalled.'
-        }
+        description={confirm?.kind === 'delete' ? deleting.description : 'They can’t open the group any more. What their apps have already synced can’t be recalled.'}
         footer={
           <>
             <Button variant="secondary" onClick={() => setConfirm(null)}>
               {confirm?.kind === 'delete' ? 'Keep it' : 'Keep them'}
             </Button>
             <Button full onClick={doConfirm} busy={busy} busyLabel={confirm?.kind === 'delete' ? 'Deleting' : 'Removing'} disabled={!online}>
-              {confirm?.kind === 'delete' ? 'Delete' : 'Remove'}
+              {confirm?.kind === 'delete' ? deleting.button : 'Remove'}
             </Button>
           </>
         }

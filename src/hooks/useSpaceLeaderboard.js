@@ -1,6 +1,6 @@
 import { useState, useEffect, useMemo, useRef } from 'react'
 import { useAuth } from './useAuth.js'
-import { loadSpaceChallengeField } from '../services/spaceService.js'
+import { loadSpaceFieldShared } from './useSpaceField.js'
 import { challengeProgressFor, rankParticipants } from '../utils/challenge.js'
 import { substrateOf } from '../constants/kinds.js'
 import { deriveGoalStatus } from '../utils/goals.js'
@@ -87,7 +87,8 @@ export function useSpaceLeaderboard(challenge) {
     readWith.current = signature
     setState((s) => ({ ...s, loading: true, error: null }))
 
-    loadSpaceChallengeField(oauthClient, space, substrate)
+    // Boards of the same (space, substrate) that mount together share one read.
+    loadSpaceFieldShared(oauthClient, space, substrate)
       .then((field) => {
         if (alive) setState({ field, loading: false, partial: field.partial, error: null })
       })

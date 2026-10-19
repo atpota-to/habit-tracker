@@ -1379,6 +1379,10 @@ export function buildFixture(did = PREVIEW_DID, now = new Date(), opts = {}) {
 
 export default buildFixture
 
+// The rkey, cid and date helpers, for the social fixture (socialFixture.mjs),
+// so its records are made exactly the way these are.
+export { tidAt, fakeCid, dateKey, dayOf, at, plusMin, rng }
+
 // --------------------------------------------------------- atproto Spaces
 
 // A second, OPT-IN fixture: the permissioned side of the app (docs/SPACES.md),

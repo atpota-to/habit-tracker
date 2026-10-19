@@ -4,11 +4,22 @@
 // how long, how a bar adds up, what a dataset chart reads, the goal line,
 // and an optional name. A live picture of the chart sits at the top. Every
 // write is the store's (createWidget, updateWidget, deleteWidget), offline
-// first. A tracker in a private space is listed but can't go on this board,
-// and the sheet says why (the sameRepo rule).
+// first. A saved chart of a public tracker can be shared to Bluesky (P6.14:
+// its figure as the tile shows it, through the composer, linking to the
+// tracker's public page). Share to Bluesky sits under the live picture, and
+// while the sheet holds changes it waits with its reason (save first): the
+// post is always the saved chart, so nothing unsaved is dropped and nothing
+// you aren't looking at is posted. A chart of a tracker off your profile
+// says why it can't be shared; one in a space can't be on the board at all.
+// A tracker in a private space is listed but can't go on this board, and
+// the sheet says why (the sameRepo rule).
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { Button, Checkbox, Field, FieldLabel, Icons, PrivacyNote, ResponsiveSheet, Segmented, Select } from '../../ui'
 import { createWidget, updateWidget, useTrackers } from '../../state/trackerStore.js'
+import { openBskyCompose } from '../../state/uiStore.js'
+import { useAuth } from '../../hooks/useAuth.js'
+import { chartSharePayload } from '../../utils/shareBoard.js'
+import { inSpace, shareableTracker } from '../../utils/shareText.js'
 import { SPACE_COPY } from '../../constants/spaces.js'
 import { substrateOf } from '../../constants/kinds.js'
 import {
@@ -47,9 +58,11 @@ export default function ChartSheet({ open, onClose, dashboard, widget = null, ph
   })
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const { session } = useAuth()
   const kindId = useId()
   const periodId = useId()
   const reasonId = useId()
+  const shareReasonId = useId()
 
   // A sheet opened again (a different chart, or Add after Edit) starts from that chart.
   const key = `${open}|${widget?.uri || ''}`
@@ -80,6 +93,20 @@ export default function ChartSheet({ open, onClose, dashboard, widget = null, ph
 
   const fields = tracker ? draftFields(draft, tracker) : null
   const previewWidget = fields ? { uri: 'preview', value: { ...fields, dashboard: dashboard?.uri } } : null
+
+  // The saved chart (not the draft) is what a post shares, so Share waits
+  // while the sheet holds changes: closing for the composer would drop them.
+  const savedTracker = widget ? trackerById(widget.value?.tracker) : null
+  const share = editing && savedTracker ? chartSharePayload({ widget, tracker: savedTracker, entries: store.entriesByTracker[savedTracker.uri] || [], session }) : null
+  const changed = !!(editing && share && JSON.stringify(draft) !== JSON.stringify(draftFromWidget(widget, savedTracker)))
+  // Off your profile: it can't be posted, and the sheet says why (a space can't be on the board at all).
+  const shareLocked = editing && savedTracker && !inSpace(savedTracker) && !shareableTracker(savedTracker)
+  const shareChart = () => {
+    if (!share || changed) return
+    onClose()
+    // Once the sheet has handed focus back to the chart's Edit, so the composer returns it there.
+    setTimeout(() => openBskyCompose(share), 60)
+  }
 
   const save = async () => {
     if (!tracker || refusal || busy) return
@@ -115,6 +142,26 @@ export default function ChartSheet({ open, onClose, dashboard, widget = null, ph
             <WidgetTile as="div" preview widget={previewWidget} tracker={tracker} entries={entries} phone={phone} />
           </div>
         )}
+        {share && (
+          <div className={s.shareRow}>
+            <Button
+              variant="secondary"
+              size="sm"
+              icon={<Icons.share size={16} />}
+              onClick={shareChart}
+              aria-disabled={changed ? 'true' : undefined}
+              aria-describedby={changed ? shareReasonId : undefined}
+            >
+              Share to Bluesky
+            </Button>
+            {changed && (
+              <p id={shareReasonId} className={s.shareNote}>
+                Save the chart first, then share it.
+              </p>
+            )}
+          </div>
+        )}
+        {shareLocked && <p className={s.shareNote}>{`${savedTracker.value?.name || 'This tracker'} is off your profile, so this chart isn’t shared to Bluesky.`}</p>}
         <div className={s.tight}>
           <FieldLabel as="span">Tracker</FieldLabel>
           <Select look="sunken" label="Tracker" value={draft.trackerUri} onChange={pickTracker} options={options} aria-describedby={refusal ? reasonId : undefined} />

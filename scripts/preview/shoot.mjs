@@ -15,7 +15,9 @@
 //      account in, /oauth/proxy is an in-memory PDS (reads, and writes that
 //      land and read back), /spaces/read and com.atproto.space.* serve the
 //      permissioned side under --spaces; every other host gets a harmless
-//      empty answer;
+//      empty answer, unless --social lights the AppView up (appview.mjs, a
+//      fake PostgREST on <origin>/__appview over socialFixture.mjs, and
+//      socialNet.mjs for the people's profiles, DIDs and PDS repos);
 //   3. seeds localStorage before any page script runs: the session, the
 //      store snapshot, the theme choice ('ui-theme', src/app/theme.js) and
 //      this device's check-in times (fixture.storage);
@@ -53,6 +55,12 @@ import {
 // Framework-free and importable from Node (check-tokens.mjs does the same):
 // the harness seeds exactly the key the app reads.
 import { THEME_KEY } from '../../src/app/theme.js'
+// --social and the other run-wide flags (README.md): the fake AppView, the
+// social fixture, the other hosts, and the BFF answers and steps they add.
+import { APPVIEW_ANON_KEY, APPVIEW_PATH, buildAppView } from './appview.mjs'
+import { buildDirectory, buildSocialFixture, referrerRef, socialNames, socialPath } from './socialFixture.mjs'
+import { makeSocialNet } from './socialNet.mjs'
+import { BSKY_BIO, STRIPE_MODES, bffExtra, bskyProfileRecord, chooseOption, describeWrite, flagSuffix } from './flags.mjs'
 
 const HERE = dirname(fileURLToPath(import.meta.url))
 const ROOT = resolve(HERE, '../..')
@@ -116,6 +124,9 @@ Targets (paths; the file is named from the path, e.g. /trackers/board -> tracker
   detail:<Tracker>  history:<Tracker>  log:<Tracker>  settings:<Tracker>[/<section>]
   activity:<Tracker> (its latest entry)  checkin:<id>  done:<id>  checkins:<id>|new
   challenge:<Name>  person:<Name>[/<tab>]  folder:<Name>  space:<Tracker> (with --spaces)
+  board:<Title> (a dashboard, --variant dashboards)
+  With --social: activity:<Person>[/<Tracker>]  detail:<Person>/<Tracker>  challenge:<their challenge>
+  (detail:, settings: and the rest look names up in the --variant fixture)
 
 Flags
   --all                every route in the route table (shell, flows, record permalinks,
@@ -140,7 +151,8 @@ Flags
   --click <text>       after load, click the button/link/tab/radio/checkbox/switch/option/
                        menuitem with that accessible name (else the first visible text
                        match); repeatable, in order. sel:<css> clicks a selector,
-                       nth:<n>:<text> the n-th match (0-based)
+                       nth:<n>:<text> the n-th match (0-based), choose:<label>=<option>
+                       picks an option in the native <select> with that label
   --type <text>        type into the focused element
   --press <key>        press a key (Enter, Escape, Space, n, /)
   --tag <suffix>       appended to the name: <name>-<tag>-<size>-<theme>.png
@@ -151,6 +163,14 @@ Flags
   --logged-out         nobody signed in: any path shows the sign-in (create-account its own)
   --booting            hold /oauth/session open and shoot the boot screen in the shell
   --spaces             serve atproto Spaces (the space: grant, two spaces, /spaces/read)
+  --social             light the AppView up: a fake PostgREST with the social fixture (friends'
+                       check-ins, likes, replies, follows, notifications, levels, standings,
+                       discovery, supporters, referrals) and their profiles, DIDs and PDS repos
+  --referral <who>     a pending referral from one of the fixture people (key, name, handle or
+                       DID), as if the app was opened with ?ref=<handle>
+  --stripe <mode>      the fake BFF's /api/stripe/status: off | configured | supporter
+  --bsky-profile       an app.bsky.actor.profile record in the account's own repo
+  --offline            take the browser offline once the app has booted and loaded
   --no-shortcuts       turn the device's keyboard shortcuts off (tracker-keyboard-shortcuts)
   --jobs <n>           browser contexts in parallel (default 4)
   --out <dir>          default scripts/preview/out
@@ -159,7 +179,8 @@ Flags
 
 Env
   PREVIEW_URL   reuse an already-running dev server instead of spawning one. It MUST have
-                been started with VITE_BACKEND_URL=<that origin>/__bff
+                been started with VITE_BACKEND_URL=<that origin>/__bff (and, for --social,
+                VITE_SUPABASE_URL=<that origin>/__appview and any VITE_SUPABASE_ANON_KEY)
 `.trim()
 
 function splitWords(value, words, valid, flag) {
@@ -191,6 +212,11 @@ function parseArgs(argv) {
     tz: null,
     expect: null,
     spaces: false,
+    social: false,
+    referral: null,
+    stripe: null,
+    bskyProfile: false,
+    offline: false,
     loggedOut: false,
     booting: false,
     shortcuts: true,
@@ -236,6 +262,13 @@ function parseArgs(argv) {
         o.safeArea = { top: Number(m[1]), bottom: Number(m[2]) }
       } else o.safeArea = { top: 59, bottom: 34 }
     } else if (a === '--spaces') o.spaces = true
+    else if (a === '--social') o.social = true
+    else if (a === '--referral') o.referral = val()
+    else if (a === '--stripe') {
+      o.stripe = val()
+      if (!STRIPE_MODES.includes(o.stripe)) throw new Error(`--stripe must be ${STRIPE_MODES.join(' | ')}`)
+    } else if (a === '--bsky-profile') o.bskyProfile = true
+    else if (a === '--offline') o.offline = true
     else if (a === '--logged-out') o.loggedOut = true
     else if (a === '--booting') o.booting = true
     else if (a === '--no-shortcuts') o.shortcuts = false
@@ -300,7 +333,7 @@ async function waitForServer(url, timeoutMs = 90_000) {
   return false
 }
 
-async function startDevServer(port, { keep = false } = {}) {
+async function startDevServer(port, { keep = false, social = false } = {}) {
   const origin = `http://127.0.0.1:${port}`
   // Vite itself, not `npm run dev`: npm would sit between us and vite, and
   // killing npm leaves vite running (re-parented to init, holding its port).
@@ -318,9 +351,10 @@ async function startDevServer(port, { keep = false } = {}) {
       // Supabase stays UNSET on purpose: src/services/supabase.js then exports
       // null and every AppView read degrades to empty, which is exactly the
       // app's real "consumer not deployed yet" state. (Requests to *.supabase.co
-      // are stubbed too, in case someone sets these.)
-      VITE_SUPABASE_URL: process.env.VITE_SUPABASE_URL || '',
-      VITE_SUPABASE_ANON_KEY: process.env.VITE_SUPABASE_ANON_KEY || '',
+      // are stubbed too, in case someone sets these.) --social points it at
+      // the fake AppView on this same origin (appview.mjs).
+      VITE_SUPABASE_URL: social ? `${origin}${APPVIEW_PATH}` : process.env.VITE_SUPABASE_URL || '',
+      VITE_SUPABASE_ANON_KEY: social ? APPVIEW_ANON_KEY : process.env.VITE_SUPABASE_ANON_KEY || '',
       VITE_PATREON_URL: '',
       BROWSER: 'none',
     },
@@ -598,8 +632,11 @@ function handleXrpc(repo, fixture, method, params, body, spaces) {
   }
 }
 
-function handleBff(repo, fixture, pathname, searchParams, method, postData, spaces, loggedOut = false) {
+function handleBff(repo, fixture, pathname, searchParams, method, postData, spaces, loggedOut = false, extra = null) {
   const route = pathname.slice(BFF_PATH.length) || '/'
+  // Stripe (--stripe, and the checkout hand-off), blob uploads: flags.mjs.
+  const own = extra && bffExtra(route, { http: method.http, postData, stripe: extra.stripe, state: extra.state })
+  if (own) return own
   if (route === '/oauth/session') {
     // --logged-out: what the real BFF says to a browser with no session, so
     // the gate goes to signed-out and any path renders the sign-in.
@@ -640,7 +677,7 @@ function handleBff(repo, fixture, pathname, searchParams, method, postData, spac
     return handleXrpc(repo, fixture, xrpc, params, body, spaces)
   }
   if (route.startsWith('/stripe/')) return json({ success: true, data: { configured: false } })
-  if (route.startsWith('/moderation/')) return json({ success: true })
+  if (route.startsWith('/moderation/')) return json({ success: true, report: { id: 'preview-report' } })
   return ok({})
 }
 
@@ -790,12 +827,15 @@ function nameForPath(path, names) {
 
 // A target string -> its path. A path is itself; a fixture shortcut looks the
 // generated rkey up. The legacy sheet: targets are gone (every flow is a path).
-function resolvePath(raw, fixture, spaceFixture) {
+function resolvePath(raw, fixture, spaceFixture, social = null) {
   if (raw.startsWith('/')) return raw
   const i = raw.indexOf(':')
   if (i < 0) throw new Error(`Target "${raw}" must be a path starting with "/" or a shortcut like detail:Run (see --help)`)
   const head = raw.slice(0, i)
   const arg = raw.slice(i + 1)
+  // --social: a shortcut that names someone else (activity:Mira, detail:Mira/Run).
+  const theirs = socialPath(head, arg, social)
+  if (theirs) return theirs
   const [label, ...rest] = arg.split('/')
   const tail = rest.join('/')
   const tracker = () => byName(fixture.snapshot.trackers, label, 'tracker')
@@ -830,6 +870,12 @@ function resolvePath(raw, fixture, spaceFixture) {
     }
     case 'folder':
       return recordPath(byName(fixture.snapshot.folders, arg, 'folder').uri)
+    case 'board': {
+      const boards = fixture.snapshot.dashboards || []
+      const b = boards.find((x) => lower(x.value?.title) === lower(arg))
+      if (!b) throw new Error(`No board titled "${arg}" in the fixture${boards.length ? `. Have: ${boards.map((x) => x.value?.title).join(', ')}` : ' (boards come with --variant dashboards)'}`)
+      return `/trackers/board?board=${b.rkey}`
+    }
     case 'space': {
       if (!spaceFixture) throw new Error('space:<Tracker> needs --spaces')
       return recordPath(byName(spaceTrackers(spaceFixture), label, 'space tracker').uri, tail || undefined)
@@ -856,6 +902,10 @@ const scenarioKey = (sc) => JSON.stringify([!!sc.loggedOut, !!sc.booting, sc.var
 // A target's file name under a scenario, so shots of the same path in
 // different states never overwrite each other.
 function scenarioName(name, path, sc) {
+  // The run-wide flags (--social, --offline, …) add their own suffix.
+  return baseScenarioName(name, path, sc) + flagSuffix(sc)
+}
+function baseScenarioName(name, path, sc) {
   if (sc.loggedOut) return path === '/create-account' ? 'create-account' : path === '/' ? 'sign-in' : `sign-in-${name}`
   if (sc.booting) return path === '/' ? 'booting' : `booting-${name}`
   let n = name
@@ -905,6 +955,8 @@ function allJobs(fixture, spaceFixture) {
     job('/check-in/evening', 'checkin'),
     job('/check-in/morning/done', 'checkin-done'),
     job('/trackers/new', 'create'),
+    job('/friends/groups/new', 'new-challenge'),
+    job('/friends/groups/new-group', 'new-group'),
     // the record permalinks (app/RecordRoute.jsx)
     job(recordPath(run.uri), 'tracker'),
     job(recordPath(run.uri, 'log'), 'tracker'),
@@ -921,7 +973,7 @@ function allJobs(fixture, spaceFixture) {
     // legacy addresses
     job('/feed', 'friends', { expectPath: '/friends' }),
     job('/challenges', 'groups', { expectPath: '/friends/groups' }),
-    job('/challenges/new', 'groups', { expectPath: '/friends/groups' }),
+    job('/challenges/new', 'new-challenge', { expectPath: '/friends/groups/new' }),
     job('/insights', 'trackers-board', { expectPath: '/trackers/board' }),
     job('/folder/new', 'trackers', { expectPath: '/trackers' }),
     job('/log', 'home', { expectPath: '/' }),
@@ -981,13 +1033,20 @@ async function main() {
   const baseFixture = buildFixture(PREVIEW_DID, now)
   const baseSpaces = buildSpaceFixture(PREVIEW_DID, now)
   const names = recordNames(baseFixture, baseSpaces)
+  // Shortcuts look names up in the fixture the targets are shot against
+  // (--variant), and with --social in the people's records too.
+  const targetFixture = opts.variant ? buildFixture(PREVIEW_DID, now, { variant: opts.variant }) : baseFixture
+  const baseSocial = opts.social ? buildSocialFixture(targetFixture, now, { stripe: opts.stripe }) : null
+  if (baseSocial) for (const [k, v] of socialNames(baseSocial)) if (!names.has(k)) names.set(k, v)
+  const referrer = opts.referral ? referrerRef(opts.referral, baseFixture) : null
+  const runFlags = { social: opts.social, referral: !!referrer, stripe: opts.stripe, bskyProfile: opts.bskyProfile, offline: opts.offline }
 
   const cliScenario = { loggedOut: opts.loggedOut, booting: opts.booting, variant: opts.variant || 'artboard', spaces: opts.spaces }
   const jobs = opts.all
     ? allJobs(baseFixture, baseSpaces)
-    : opts.targets.map((raw) => ({ path: resolvePath(raw, baseFixture, opts.spaces ? baseSpaces : null), screen: opts.expect, scenario: cliScenario }))
+    : opts.targets.map((raw) => ({ path: resolvePath(raw, targetFixture, opts.spaces ? baseSpaces : null, baseSocial), screen: opts.expect, scenario: cliScenario }))
   for (const j of jobs) {
-    j.scenario = { loggedOut: false, booting: false, variant: 'artboard', spaces: false, ...j.scenario }
+    j.scenario = { loggedOut: false, booting: false, variant: 'artboard', spaces: false, ...j.scenario, ...runFlags }
     j.name = scenarioName(j.name || nameForPath(j.path, names), j.path, j.scenario) + (opts.tag ? `-${opts.tag}` : '')
   }
 
@@ -1011,7 +1070,7 @@ async function main() {
     origin = origin.replace(/\/+$/, '')
     if (!(await waitForServer(origin, 10_000))) throw new Error(`PREVIEW_URL ${origin} is not answering`)
   } else {
-    server = await startDevServer(await freePort(), { keep: opts.keep })
+    server = await startDevServer(await freePort(), { keep: opts.keep, social: opts.social })
     origin = server.origin
   }
   const originHost = new URL(origin).host
@@ -1045,6 +1104,18 @@ async function main() {
     const spaceProfiles = scenario.spaces ? [{ did: fixture.did, handle: fixture.handle, displayName: fixture.displayName }, ...SPACE_MEMBERS] : null
     const repo = makeRepo(fixture)
     const spaces = makeSpaceRepo(spaceFixture)
+    // --bsky-profile: the account's own Bluesky profile record (first run's Use Bluesky).
+    if (opts.bskyProfile) repo.put('app.bsky.actor.profile', 'self', bskyProfileRecord(fixture))
+    // --social: the people, their repos and the AppView over them, built from
+    // this context's own fixture; --referral alone answers who they are.
+    const bskyBio = opts.bskyProfile ? BSKY_BIO : ''
+    const social = opts.social ? buildSocialFixture(fixture, now, { stripe: opts.stripe, bskyBio }) : null
+    const appview = social ? buildAppView(social, { log: opts.verbose ? (m) => console.log(`    ${label} [appview] ${m}`) : null }) : null
+    const net =
+      social || referrer
+        ? makeSocialNet({ directory: social ? social.directory : buildDirectory(fixture, { bskyBio }), repos: social?.repos || null, liveRepo: repo, did: fixture.did, counts: appview?.followCounts })
+        : null
+    const bffState = { blobs: 0 }
 
     const context = await browser.newContext({
       viewport: size.viewport,
@@ -1065,8 +1136,10 @@ async function main() {
     // it. Signed out, only the device keys a stranger's browser could hold
     // land: the theme choice and the shortcuts setting.
     await context.addInitScript(
-      ({ did, token, snapshot, storage, themeKey, theme, signedIn, seen, shortcutsKey, shortcutsOff }) => {
+      ({ did, token, snapshot, storage, themeKey, theme, signedIn, seen, shortcutsKey, shortcutsOff, always }) => {
         try {
+          // Device keys any browser could hold (--referral's pending invite).
+          for (const [k, v] of Object.entries(always || {})) localStorage.setItem(k, v)
           if (signedIn) {
             localStorage.setItem('tracker-had-session', '1')
             localStorage.setItem('tracker-backend-did', did)
@@ -1087,9 +1160,11 @@ async function main() {
         themeKey: THEME_KEY,
         theme,
         signedIn: !scenario.loggedOut,
-        seen: (clock || now).getTime(),
+        // --social: read up to last night, so the evening's and today's are new.
+        seen: social ? social.notifSeen : (clock || now).getTime(),
         shortcutsKey: CHECKIN_DEVICE_KEYS.shortcuts,
         shortcutsOff: !opts.shortcuts,
+        always: referrer ? { 'tracker-pending-ref': referrer } : {},
       },
     )
 
@@ -1106,7 +1181,11 @@ async function main() {
       activity.last = Date.now()
       try {
         if (held) await held.promise
-        const res = handleBff(repo, fixture, url.pathname, url.searchParams, { http: req.method(), header: req.headers()['x-xrpc-method'] }, req.postData(), spaces, scenario.loggedOut)
+        const xrpc = req.headers()['x-xrpc-method']
+        const res = handleBff(repo, fixture, url.pathname, url.searchParams, { http: req.method(), header: xrpc }, req.postData(), spaces, scenario.loggedOut, { stripe: opts.stripe, state: bffState })
+        // Every write the app makes lands in the fake PDS (and is echoed with --verbose).
+        const wrote = opts.verbose && describeWrite(url.pathname.slice(BFF_PATH.length), { http: req.method(), xrpc, postData: req.postData() })
+        if (wrote) console.log(`    ${label} ${currentPath} wrote ${wrote}`)
         await route.fulfill(res)
       } catch {
         // The page moved on (or the context closed) while a request was held.
@@ -1115,12 +1194,37 @@ async function main() {
         activity.last = Date.now()
       }
     })
-    // … and everything that isn't this dev server.
+    // --social: the fake AppView (PostgREST) on this same origin, counted
+    // like the BFF so a shot waits for its reads too.
+    if (appview) {
+      await context.route(`**${APPVIEW_PATH}/**`, async (route) => {
+        const req = route.request()
+        activity.inflight++
+        activity.last = Date.now()
+        try {
+          await route.fulfill(appview.handle({ method: req.method(), url: new URL(req.url()), headers: req.headers() }))
+        } catch {
+          // The page moved on.
+        } finally {
+          activity.inflight--
+          activity.last = Date.now()
+        }
+      })
+    }
+    // … and everything that isn't this dev server (the people's profiles,
+    // DIDs and PDS repos first, with --social or --referral).
     await context.route(
       (u) => u.host !== originHost,
       async (route) => {
         const req = route.request()
-        await route.fulfill(stubExternal(new URL(req.url()), req.resourceType(), spaceProfiles)).catch(() => {})
+        const u = new URL(req.url())
+        const theirs = net && net.handle(u, req.resourceType())
+        if (theirs) activity.inflight++
+        await route.fulfill(theirs || stubExternal(u, req.resourceType(), spaceProfiles)).catch(() => {})
+        if (theirs) {
+          activity.inflight--
+          activity.last = Date.now()
+        }
       },
     )
 
@@ -1149,8 +1253,20 @@ async function main() {
         if (scenario.booting) hold = deferred()
         const file = join(outDir, `${job.name}-${sizeName}-${themeLabel}.png`)
         try {
+          if (opts.offline) await context.setOffline(false)
           await page.goto(origin + job.path, { waitUntil: 'domcontentloaded' })
           await waitForApp(page, phase, activity, { quiet: !scenario.booting })
+          // --social: what the AppView's answers set off settles too (the
+          // notifications page marks them read 800 ms after its read).
+          if (opts.social) {
+            await page.waitForTimeout(1000)
+            await waitQuiet(activity)
+          }
+          // --offline: the app has booted and loaded; now the network goes.
+          if (opts.offline) {
+            await context.setOffline(true)
+            await page.waitForTimeout(400)
+          }
           if (opts.safeArea) await setSafeArea(page, opts.safeArea)
           for (const step of opts.steps) {
             try {
@@ -1310,6 +1426,11 @@ async function runStep(page, step) {
     const m = /^nth:(\d+):(.*)$/.exec(step.arg)
     const nth = m ? Number(m[1]) : 0
     const text = m ? m[2] : step.arg
+    if (text.startsWith('choose:')) {
+      await chooseOption(page, text.slice('choose:'.length), nth)
+      await page.waitForTimeout(350)
+      return
+    }
     let loc
     if (text.startsWith('sel:')) loc = page.locator(text.slice(4)).nth(nth)
     else {

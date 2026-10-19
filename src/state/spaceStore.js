@@ -12,7 +12,9 @@
 import { useSyncExternalStore } from 'react'
 import * as spaces from '../services/spaceService.js'
 import { SPACE_TYPES } from '../constants/spaces.js'
-import { parseSpaceUri } from '../utils/spaceUri.js'
+import { buildSpaceUri, parseSpaceUri } from '../utils/spaceUri.js'
+import { runGroupSteps } from '../utils/spacesCreate.js'
+import { generateTid } from '../utils/tid.js'
 import { pushToast } from './toastStore.js'
 
 const CACHE_PREFIX = 'tracker-spaces-'
@@ -38,6 +40,10 @@ let state = {
   labelsBySpace: {}, // uri -> the group's human name, from its descriptor record
   busy: false,
   error: null,
+  // The HTTP status of the last failed probe or listing, when it had one: a
+  // 401/403 there is a refusal (a lapsed session, a grant the host turned
+  // down), which signing out and back in can fix.
+  errorStatus: null,
 }
 
 const listeners = new Set()
@@ -128,27 +134,34 @@ export function resetSpaces({ forgetCache = false } = {}) {
   did = null
   oauthClient = null
   spaces.resetSupportCache()
-  set({ status: 'idle', supported: false, reason: null, personal: null, groups: [], membersBySpace: {}, labelsBySpace: {}, busy: false, error: null })
+  set({ status: 'idle', supported: false, reason: null, personal: null, groups: [], membersBySpace: {}, labelsBySpace: {}, busy: false, error: null, errorStatus: null })
 }
 
-/** Re-probe support and re-list the account's spaces. */
+/**
+ * Re-probe support and re-list the account's spaces. Resolves to what it
+ * found: `{ answered, listed }`. `answered` is false when the probe got no
+ * answer (offline, a server error, a refusal), which is not a "no";
+ * `listed` is true only when the spaces were listed afresh, so a caller can
+ * tell "it isn't there" from "couldn't look" (New group after a failed create).
+ */
 export async function refreshSpaces({ force = false } = {}) {
-  if (!agent || !did) return
+  if (!agent || !did) return { answered: false, listed: false }
   const g = gen
   const probe = await spaces.probeSupport(oauthClient, { force })
-  if (g !== gen) return
+  if (g !== gen) return { answered: false, listed: false }
   if (!probe.supported) {
+    const errorStatus = probe.error?.status ?? null
     // No answer (offline, a 5xx, an expired session) isn't a "no". If spaces
     // were known to work, keep saying so: flipping to unsupported here would
     // make the next load drop every space record from the store and the
     // snapshot until a later probe happened to succeed.
     if (probe.reason == null && state.supported) {
-      set({ error: probe.error?.message || null })
-      return
+      set({ error: probe.error?.message || null, errorStatus })
+      return { answered: false, listed: false }
     }
-    set({ status: 'unsupported', supported: false, reason: probe.reason, error: null })
+    set({ status: 'unsupported', supported: false, reason: probe.reason, error: probe.reason == null ? probe.error?.message || null : null, errorStatus: probe.reason == null ? errorStatus : null })
     writeCache()
-    return
+    return { answered: probe.reason != null, listed: false }
   }
 
   try {
@@ -162,13 +175,15 @@ export async function refreshSpaces({ force = false } = {}) {
       if (p.type === SPACE_TYPES.personal && p.authority === did) personal = uri
       else if (p.type === SPACE_TYPES.group) groups.push({ uri, authority: p.authority, skey: p.skey, mine: p.authority === did })
     }
-    set({ status: 'ready', supported: true, reason: null, personal, groups, error: null })
+    set({ status: 'ready', supported: true, reason: null, personal, groups, error: null, errorStatus: null })
     writeCache()
+    return { answered: true, listed: true }
   } catch (e) {
-    if (g !== gen) return
+    if (g !== gen) return { answered: false, listed: false }
     // Support is real but the listing failed — keep what we had rather than
     // blanking the UI on one bad round-trip.
-    set({ status: 'ready', supported: true, error: e.message })
+    set({ status: 'ready', supported: true, error: e.message, errorStatus: e?.status ?? null })
+    return { answered: true, listed: false }
   }
 }
 
@@ -218,6 +233,64 @@ export async function createGroup({ name, description, members = [] } = {}) {
     set({ busy: false, error: e.message })
     pushToast('Couldn’t create the group space.', 'error')
     return null
+  }
+}
+
+/**
+ * createGroup, step by step, saying where it stopped (utils/spacesCreate.js
+ * #runGroupSteps): `{ uri, failed: null | 'space' | 'members' | 'name',
+ * pending, named, error }`. Pass an earlier result as `resume` to carry on
+ * with the steps that are left (the same draft: its name, its people).
+ *
+ * Unlike createGroup it never toasts (the caller says what happened, and a
+ * "Couldn't create" toast over a group that exists would be wrong), and a
+ * space that was made is put in the list at once, finished or not, so it
+ * can be opened. Its name is cached once written.
+ */
+export async function createGroupSteps({ name, description, members = [] } = {}, resume = null) {
+  if (!agent || !did || !state.supported) return { uri: resume?.uri || null, failed: 'space', pending: resume?.pending || [], named: !!resume?.named, error: null, unsupported: true }
+  const g = gen
+  const me = did
+  const a = agent
+  set({ busy: true })
+  const r = await runGroupSteps({ owner: me, members, name }, resume, {
+    createSpace: async () => {
+      const skey = generateTid()
+      return (await spaces.createSpace(a, SPACE_TYPES.group, { skey })) || buildSpaceUri(me, SPACE_TYPES.group, skey)
+    },
+    putMember: (uri, m) => spaces.putMember(a, uri, m, { read: true, write: true }),
+    writeName: (uri) => spaces.writeSpaceDescriptor(a, me, uri, { name, description }),
+  })
+  if (g !== gen) return { ...r, stale: true }
+  const p = r.uri ? parseSpaceUri(r.uri) : null
+  set({
+    groups: p && !state.groups.some((x) => x.uri === r.uri) ? [{ uri: r.uri, authority: p.authority, skey: p.skey, mine: true }, ...state.groups] : state.groups,
+    labelsBySpace: r.uri && r.named && name ? { ...state.labelsBySpace, [r.uri]: name } : state.labelsBySpace,
+    busy: false,
+    error: r.error ? r.error.message || null : null,
+  })
+  writeCache()
+  return r
+}
+
+/**
+ * Name a group of yours that has no name (its descriptor record was never
+ * written: a create that stopped part way). True once it's written; a
+ * failure toasts, as the other membership writers do.
+ */
+export async function nameGroup(space, { name, description } = {}) {
+  const clean = String(name || '').trim()
+  if (!agent || !did || !space || !clean) return false
+  const g = gen
+  try {
+    await spaces.writeSpaceDescriptor(agent, did, space, { name: clean, description })
+    if (g !== gen) return false
+    set({ labelsBySpace: { ...state.labelsBySpace, [space]: clean } })
+    writeCache()
+    return true
+  } catch (e) {
+    pushToast('Couldn’t name the group.', 'error')
+    return false
   }
 }
 

@@ -11,7 +11,9 @@
 // connection, and says so offline; the status line stays in the page while
 // empty, so what it says next is announced. Accounts you blocked, or who
 // blocked you, are left out. `inputRef` reaches the search field (a sheet's
-// initialFocus).
+// initialFocus). Enter in the search adds the top match and never submits
+// the form the picker sits in (making a group or a challenge is the page's
+// own button, never a side effect of finding someone).
 import { useId, useRef, useState } from 'react'
 import { Avatar, Chip, FieldLabel, List, ListRow, SearchField } from '../../ui'
 import { useActorSearch } from '../../hooks/useActorSearch.js'
@@ -96,6 +98,11 @@ export default function PeoplePicker({ value = [], onChange, label = 'Invite peo
         value={query}
         onChange={(e) => setQuery(e.target.value)}
         onClear={() => setQuery('')}
+        onKeyDown={(e) => {
+          if (e.key !== 'Enter' || e.nativeEvent?.isComposing) return
+          e.preventDefault()
+          if (online && query.trim() && results.length) add(results[0])
+        }}
         disabled={full}
         aria-describedby={[hint ? `${id}-h` : '', status ? `${id}-s` : ''].filter(Boolean).join(' ') || undefined}
         autoComplete="off"

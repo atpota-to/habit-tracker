@@ -15,7 +15,9 @@
 // toasts are announced. It renders straight into <body> (marked
 // data-toast-region, which an open Sheet or Dialog leaves out of its inert
 // sweep, so a toast stays live over a sheet). It sits above the tab bar on a
-// phone and at the bottom right on desktop; inline draws it in place.
+// phone (at the top while a sheet is open, so it never covers the sheet's
+// last lines) and at the bottom right on desktop (narrowed to the band
+// beside the centred dialog while one is open); inline draws it in place.
 //
 // Toast props: children (the message), tone 'default' | 'error', icon
 // (overrides the error icon), action { label, onClick }, onDismiss

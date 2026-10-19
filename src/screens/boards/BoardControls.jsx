@@ -1,15 +1,21 @@
 // The Board Select and what goes with it (plan P6.8, D-4): which board the
 // Board screen shows ("Your trackers" or one of yours), New board, and, on
-// one of yours, Rename and Delete behind its ⋯. The screen places the pieces
-// in its tools row; the sheets render wherever `sheets` is put.
+// one of yours, Rename, Share to Bluesky (P6.14: its name and each public
+// chart's figure as its tile shows it, through the composer, linking to
+// your profile; offered only while a chart on it may be posted) and Delete
+// behind its ⋯. The screen places the pieces in its tools row; the sheets
+// render wherever `sheets` is put.
 //
 //   const board = useDashboardBoard()
 //   const c = useBoardControls({ phone, board })
 //   <div>{c.select}{c.newButton}{c.menu}</div>{c.sheets}
-import { useCallback, useRef, useState } from 'react'
+import { useCallback, useMemo, useRef, useState } from 'react'
 import { Button, Icons, Menu, Select } from '../../ui'
 import { useTrackers } from '../../state/trackerStore.js'
+import { openBskyCompose } from '../../state/uiStore.js'
+import { useAuth } from '../../hooks/useAuth.js'
 import { boardCharts, boardName, boardOptions } from '../../utils/dashboard.js'
+import { boardSharePayload } from '../../utils/shareBoard.js'
 import { BoardNameSheet, DeleteBoardSheet } from './BoardSheets.jsx'
 import { dropUndo } from './undoToast.js'
 
@@ -17,7 +23,8 @@ import { dropUndo } from './undoToast.js'
 const later = (fn) => setTimeout(fn, 60)
 
 export function useBoardControls({ phone, board }) {
-  const { widgets } = useTrackers()
+  const { widgets, trackers, entriesByTracker } = useTrackers()
+  const { session } = useAuth()
   const [sheet, setSheetState] = useState(null) // 'new' | 'rename' | { del: dashboard, count }
   const selectRef = useRef(null)
   const close = useCallback(() => setSheetState(null), [])
@@ -48,11 +55,27 @@ export function useBoardControls({ phone, board }) {
     </Button>
   )
 
+  // Null when no chart on it may be posted (each one off your profile, in a space, or without a figure).
+  const share = useMemo(
+    () => (dashboard ? boardSharePayload({ dashboard, widgets, trackers, entriesByTracker, session }) : null),
+    [dashboard, widgets, trackers, entriesByTracker, session],
+  )
   const menu = dashboard ? (
     <Menu
       label={`More for ${boardName(dashboard)}`}
       items={[
         { label: 'Rename the board', onSelect: () => setSheet('rename') },
+        ...(share
+          ? [
+              {
+                label: 'Share to Bluesky',
+                onSelect: () => {
+                  dropUndo()
+                  openBskyCompose(share)
+                },
+              },
+            ]
+          : []),
         { label: 'New board', onSelect: () => setSheet('new') },
         {
           label: 'Delete the board',

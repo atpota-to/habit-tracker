@@ -14,6 +14,18 @@
   pointer-events: none;
 }
 
+/* On a phone a sheet fills the bottom of the screen, its foot where the tab
+   bar was: a toast there would cover the sheet's last lines (often its one
+   privacy sentence) and the controls just above its foot. While a sheet is
+   open (not one on its way out, ui/Sheet.jsx), toasts sit at the top, over
+   the scrim. */
+@media (max-width: 999.98px) {
+  :global(body):has(> [data-overlay]:not([data-overlay='closing'])) .region {
+    top: calc(var(--safe-top) + var(--s-2));
+    bottom: auto;
+  }
+}
+
 @media (min-width: 1000px) {
   .region {
     left: auto;
@@ -21,6 +33,14 @@
     bottom: var(--s-6);
     width: min(420px, calc(100vw - 2 * var(--s-6)));
     align-items: stretch;
+  }
+
+  /* On desktop a sheet is the dialog, centred and at most --dialog-max wide:
+     under about 1440px a toast at full width would cover its bottom right
+     corner (often Post). While one is open (not one on its way out), toasts
+     keep to the band beside it, a --s-4 gap from its edge. */
+  :global(body):has(> [data-overlay]:not([data-overlay='closing'])) .region {
+    width: min(420px, calc((100vw - var(--dialog-max)) / 2 - var(--s-6) - var(--s-4)));
   }
 }
 

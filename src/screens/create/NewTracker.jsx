@@ -47,6 +47,15 @@ export default function NewTracker() {
   // another app, already chosen.
   const [initial] = useState(() => (new URLSearchParams(location.search).get('kind') === 'auto' ? pickKind(null, 'auto') : undefined))
   const c = useCreateTracker(initial)
+  // ?in=personal (Settings → Private spaces, "Just you"): who can see it
+  // starts on your own private space, still changeable on the who step.
+  const [startIn] = useState(() => new URLSearchParams(location.search).get('in'))
+  const { setVisibility, setSpaceUri } = c
+  useEffect(() => {
+    if (startIn !== 'personal') return
+    setVisibility('space')
+    setSpaceUri('')
+  }, [startIn, setVisibility, setSpaceUri])
   const reveal = useTrackerSettingsReveal()
   const titleId = useId()
   const previewId = useId()

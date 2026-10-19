@@ -608,22 +608,35 @@ in `main.jsx` before the router. Ladder: §3.6.
 |---|---|
 | `saveShareConfig(t, cfg)` | `share: { enabled, every, includeStreak, message, trigger }` |
 | `setAutoShareEnabled(bool)`, `isAutoShareEnabled()` | account-wide switch |
-| `previewTrackerShare(t)` | builds a post and calls `openBskyCompose(payload)` (§8) |
-| `markTrackerShared(trackerUri)` | call after a first-run preview posts, or every later auto-post previews again |
-| auto-share (private) | fires after a new number day, every time session, list entry, row, finished match and completed milestone. Stops when: share is off, the account switch is off, connected, archived, **in a space**. The first post per tracker per device opens the composer; later ones post silently (NET, not the outbox; offline fails silently) and toast "Shared to Bluesky" |
+| `previewTrackerShare(t, { share?, visibility? })` | builds a post and calls `openBskyCompose(payload)` (§8); `share` is the settings' draft (Message, Include the figure), so the preview is what those settings would post; the payload names the tracker in `subject` and carries the draft's `visibility`, so the composer's privacy sentence reads the choice on screen, saved or not |
+| `markTrackerShared(trackerUri)` | the composer's hook calls it only after a first-run preview **posts**. Not now, Esc, the scrim and the close button skip that one post and record nothing, so the next one previews again (P6.14) |
+| auto-share (private) | fires after a new number day, every time session, list entry, row, finished match and completed milestone. Stops when: share is off, the account switch is off, connected, archived, **in a space**. Until a tracker's first preview is posted on this device, each post opens the composer; after that they post silently (NET, not the outbox; offline fails silently) and toast "Shared to Bluesky" |
 
 `openBskyCompose` payload: `{ kind: 'log' | 'challenge' | 'invite', message,
-mentions?: [{ did, handle }], embed?: { $type, external: { uri, title,
-description, thumb? } }, link?, ogImageUrl?, trackerUri?, firstRun? }`.
+mentions?: [{ did, handle, displayName? }], embed?: { $type, external: { uri,
+title, description, thumb? } }, link?, ogImageUrl?, trackerUri?, firstRun?,
+subject?, visibility?, omitted?, omittedAll? }`. `subject` is the at-uri of
+what is shared (a challenge, a board, a tracker): the composer refuses
+anything in a space a second time and says when a tracker is off your
+profile (by `visibility` when a settings preview passes its draft's, else the
+saved one: `utils/shareCompose.js#offProfileName`). `omitted` names the
+trackers a summary or a board left out, `omittedAll` says none of a
+summary's answers went in; the composer's one privacy sentence says why
+(`utils/shareCompose.js#composerPrivacy`). The builders are
+`utils/shareText.js` (challenge invite, the summary, the referral invite,
+`accountabilityPost`), `utils/shareBoard.js` (a board, a chart) and
+`utils/shareLog.js#logShareFigure` (an auto-share's figure: a summed goal in
+its own window, "Run this week: 14.1 of 20 km"); with Include the figure off,
+no figure goes in the text, the card or the OG image. Every link is public:
+a challenge's or a tracker's permalink, else your profile, never the Board.
 Triggers per tracker: salvaged `utils/shareTriggers.js#triggersFor(tracker)`,
 which must match the store's trigger evaluation. Pacing is device-local in
 `state/shareStore.js` (`tracker-share-<did>`: the every-N counter, the
 "shared before" flag, the once-per-milestone latches); none of it syncs, so a
 second device previews its first post again and restarts the count. The
-legacy compose page calls `markTrackerShared` whenever its payload carries a
-`trackerUri` and toasts "Posted to Bluesky" itself. The first-run preview opens
-from inside the store mid-flow; during a check-in, hold it until the summary
-(decide in P6.14).
+first-run preview opens from inside the store mid-flow; during a check-in
+`app/overlays.js#holdsCompose` holds it until the summary (decided in P6.14),
+where it opens over D3.
 
 ### 2.20 Spaces (`state/spaceStore.js`)
 
@@ -1266,7 +1279,7 @@ lives before deleting its legacy screen.
 | Archived trackers reachable (collapsed) | salvaged `archivedTracks` | |
 | Board tiles (seven drawings) and inspector (desktop) | `analytics.*`, `metrics.lastNPeriods`, `deriveGoalStatus`, salvaged `charts.js` | OFF |
 | Custom dashboards as extra boards (D-4); add, edit, reorder, delete charts | §2.21; salvaged `widgetModel`, `CHARTABLE`, `TYPE_WORDS` | OFF |
-| Share a board or a chart to Bluesky (not built: deferred to P6.14, with the composer) | `openBskyCompose` with salvaged widget payloads; `utils/og.js` | NET |
+| Share a board or a chart to Bluesky (P6.14): a board from its ⋯ (the public charts' figures, landing on your profile; offered while one may be posted), a chart from its sheet (under the picture; waits while the sheet holds changes) | `openBskyCompose` with `utils/shareBoard.js#boardSharePayload`, `chartSharePayload`; `utils/og.js` | NET |
 | Folder create, rename, reorder members, delete (**gap**: D-13 gives no screen) | §2.6 | OFF |
 | Pull to refresh | `refresh()` | NET |
 | Empty: no trackers yet, with "Not sure" replaying first run | `openOnboarding()` | |
@@ -1450,7 +1463,7 @@ lives before deleting its legacy screen.
 | Goal-met and streak celebrations | §5.3 | |
 | Sync status | `useSync` | |
 | Report and block from any person, tracker, entry or challenge (P6.12) | `openReport` target `{ type, did, uri?, collection?, handle?, label? }`, `submitReport`, `blockUser` | BFF, OFF |
-| Bluesky composer: edit message, remove mentions, link card, copy link, post, skip on first run (P6.14) | `sendComposedPost`, `markTrackerShared`; salvaged grapheme budget, `hostOf` | NET |
+| Bluesky composer: edit message, remove mentions, link card, copy link, post, skip on first run (skips that one post only; only a post marks the tracker shared) (P6.14) | `sendComposedPost`, `markTrackerShared`; salvaged grapheme budget, `hostOf`; `utils/shareCompose.js` | NET |
 | Empty, loading, error, offline, syncing states (P6.18) | `status`, `useSync`, `!!supabase` | |
 
 ---

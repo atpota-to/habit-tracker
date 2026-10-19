@@ -9,7 +9,9 @@
 //     (decision D-9: "268 km together"), then the not-encrypted sentence,
 //     verbatim (decision D-8 is still open, so it is the one constant).
 //     Each group opens its page (GroupPage.jsx, `?group=<space uri>` on this
-//     address): its challenges, its members (add, remove), delete.
+//     address): its challenges and their standings, its members (add,
+//     remove), delete. New group (the section's action) makes one without a
+//     challenge (NewGroup.jsx).
 //   - Starting soon: public challenges you could join, from the AppView;
 //     hidden while it has none (never sample data).
 //   - Start something together, the one primary: the phone's foot, the
@@ -22,7 +24,7 @@ import { useId } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { Button, Card, Empty, Icons, List, ListRow, MainColumn, PageColumns, PrivacyNote, Rail, RowIcon, Section, SkeletonRow } from '../../ui'
 import { Screen, ScreenBody, ScreenHeader } from '../../app/Screen.jsx'
-import { FRIENDS_PATH, GROUPS_PATH, NEW_CHALLENGE_PATH, challengePath, useBack } from '../../app/nav.js'
+import { FRIENDS_PATH, GROUPS_PATH, NEW_CHALLENGE_PATH, NEW_GROUP_PATH, challengePath, useBack } from '../../app/nav.js'
 import { entriesFor, spaceOf, useTrackers } from '../../state/trackerStore.js'
 import { useSync } from '../../state/syncStore.js'
 import { SPACE_COPY } from '../../constants/spaces.js'
@@ -154,6 +156,8 @@ function GroupRow({ group, myDid, now }) {
 }
 
 function PrivateGroups({ groups, myDid, now, desk }) {
+  // A group without a challenge (P6.10): its own short flow.
+  const action = { label: 'New group', href: NEW_GROUP_PATH, linkAs: Link }
   const body = (
     <>
       {groups.length ? (
@@ -171,11 +175,11 @@ function PrivateGroups({ groups, myDid, now, desk }) {
     </>
   )
   return desk ? (
-    <Card title="Private groups" pad="list" className={s.groupsCard}>
+    <Card title="Private groups" pad="list" action={action} className={s.groupsCard}>
       {body}
     </Card>
   ) : (
-    <Section title="Private groups" className={s.section}>
+    <Section title="Private groups" action={action} className={s.section}>
       {body}
     </Section>
   )

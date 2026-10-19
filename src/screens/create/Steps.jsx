@@ -12,7 +12,7 @@ import { KindConfig, UnitPrecision } from '../tracker/settings/InputFields.jsx'
 import PicksEditor from '../tracker/settings/PicksEditor.jsx'
 import { ConnectionDraftFields } from '../tracker/settings/ConnectionFields.jsx'
 import GoalFields from '../tracker/settings/GoalFields.jsx'
-import { CheckinChoice, EngagementChoice, FolderChoice, VisibilityChoice } from '../tracker/settings/WhoFields.jsx'
+import { CheckinChoice, ENGAGEMENT_SPACE_REASON, EngagementChoice, FolderChoice, VisibilityChoice } from '../tracker/settings/WhoFields.jsx'
 import { PreviewCard } from './Preview.jsx'
 import s from './Create.module.css'
 
@@ -153,7 +153,7 @@ export function WhoStep({ c }) {
         spaceUri={c.spaceUri}
         onSpace={c.setSpaceUri}
       />
-      {!c.inSpace && <EngagementChoice value={c.draft.engagement} onChange={(engagement) => c.patch({ engagement })} defaultEngagement={c.defaultEngagement} />}
+      <EngagementChoice value={c.draft.engagement} onChange={(engagement) => c.patch({ engagement })} defaultEngagement={c.defaultEngagement} blocked={c.inSpace ? ENGAGEMENT_SPACE_REASON : ''} />
       <FolderChoice {...folderProps(c)} />
     </>
   )

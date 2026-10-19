@@ -16,6 +16,9 @@ import { buildRichText, clampPostText } from '../utils/richtext.js'
 const BSKY_POST = 'app.bsky.feed.post'
 // Bluesky PDS blob limit is ~1 MB; stay comfortably under it.
 const MAX_THUMB_BYTES = 976 * 1024
+// The card image is best effort: a slow or missing OG function never holds a
+// post back longer than this.
+const THUMB_WAIT_MS = 5000
 
 // Best-effort: fetch a (same-origin) OG image and upload it as a blob so it can
 // be a card thumbnail. Returns a blob ref or null (any failure → no thumb).
@@ -62,19 +65,25 @@ export async function createBskyPost(agent, did, { text, facets, embed, langs } 
 // and uploaded as the card image — best-effort, never blocks the post.
 export async function sendComposedPost(agent, did, { message, mentions = [], embed, ogImageUrl, langs } = {}) {
   const clean = (mentions || []).filter((m) => m && m.did && m.handle)
-  const reserve = clean.length ? 40 + clean.reduce((n, m) => n + m.handle.length + 2, 0) : 0
+  // The mention line as utils/richtext.js#postBudget counts it (the
+  // composer's "N left"), so a message the composer accepts is never cut.
+  const reserve = clean.length ? 2 + clean.reduce((n, m) => n + m.handle.length + 2, 0) : 0
   const body = clampPostText(String(message || '').trim(), Math.max(60, 300 - reserve))
   const segments = []
   if (clean.length) {
     segments.push({ text: body ? `${body}\n\n` : '' })
-    clean.forEach((m, i) => segments.push({ text: `${i ? ' ' : ''}@${m.handle}`, mention: m.did }))
+    // The space between mentions is plain text, so each facet spans exactly "@handle".
+    clean.forEach((m, i) => {
+      if (i) segments.push(' ')
+      segments.push({ text: `@${m.handle}`, mention: m.did })
+    })
   } else {
     segments.push({ text: body })
   }
   const { text, facets } = buildRichText(segments)
   let finalEmbed = embed
   if (ogImageUrl && embed?.external && !embed.external.thumb) {
-    const thumb = await uploadImageFromUrl(agent, ogImageUrl)
+    const thumb = await Promise.race([uploadImageFromUrl(agent, ogImageUrl), new Promise((r) => setTimeout(() => r(null), THUMB_WAIT_MS))])
     if (thumb) finalEmbed = { ...embed, external: { ...embed.external, thumb } }
   }
   return createBskyPost(agent, did, { text, facets, embed: finalEmbed, langs })

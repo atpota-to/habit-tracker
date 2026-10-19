@@ -9,8 +9,15 @@
 // ended the flow keeps its undo strip here (spec §2.2): its Undo goes back to
 // that card with the plan (hooks/useCheckinFlow.js reverts it there).
 // Auto-share previews held during the check-in (app/overlays.js) open here,
-// since this route isn't the cards. D3's "Share to Bluesky" waits for the
-// composer (plan P6.14).
+// since this route isn't the cards. D3's "Share to Bluesky" beside Done opens
+// the composer (plan P6.14) with only the answers from public trackers
+// (utils/shareText.js#checkinSummaryPayload): never one off your profile or
+// in a space, and the streak only when you show it on your profile (D-10).
+// A dataset answer posts what its rows are ("Squat, Bench press"), not the
+// row's comparison with last time. When nothing public was answered it is
+// still offered, as the check-in alone, and the composer says your answers
+// are left out. It isn't offered when nothing was answered, nor while
+// questions are still to ask (Carry on takes its place).
 import { useCallback, useId, useMemo, useState } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { Screen } from '../../app/Screen.jsx'
@@ -18,6 +25,9 @@ import SyncStatus from '../../app/SyncStatus.jsx'
 import { CHECKINS_PATH, HOME_PATH, challengePath, checkinPath } from '../../app/nav.js'
 import { useShortcuts } from '../../app/keyboard.js'
 import { useTrackers, challengeSelfProgress } from '../../state/trackerStore.js'
+import { openBskyCompose } from '../../state/uiStore.js'
+import { useAuth } from '../../hooks/useAuth.js'
+import { checkinSummaryPayload } from '../../utils/shareText.js'
 import { useCheckinDevice, deviceSettingsFor, laterFor } from '../../state/checkinDevice.js'
 import { useChallengeRecord } from '../../hooks/useChallengeRecord.js'
 import { useMinute } from '../../hooks/useMinute.js'
@@ -37,6 +47,7 @@ import {
   occurrenceEntries,
   privacySentence,
   sequenceFor,
+  sessionRows,
   streakWords,
   summaryLine,
   summaryOccurrence,
@@ -161,6 +172,8 @@ function Summary({ id, checkin, occ, o, items, st, now, today, layout, lastAnswe
   })
   const streakText = streakWords(checkin, result)
   const privacy = privacySentence(answered.map((x) => x.tracker))
+  const { session } = useAuth()
+  const share = summarySharePayload({ checkin, occ, answered, st, date, today, streakText, session })
 
   // A challenge one of these answers counts in: the first active one whose
   // bound tracker was answered (your own figure; standings need the AppView).
@@ -235,10 +248,16 @@ function Summary({ id, checkin, occ, o, items, st, now, today, layout, lastAnswe
           </div>
         )}
         <div className={s.footInner}>
-          {open.length > 0 && (
+          {open.length > 0 ? (
             <Button variant="secondary" onClick={onCarryOn}>
               Carry on
             </Button>
+          ) : (
+            share && (
+              <Button variant="secondary" onClick={() => openBskyCompose(share)}>
+                Share to Bluesky
+              </Button>
+            )
           )}
           <Button full onClick={onDone}>
             Done
@@ -313,4 +332,40 @@ function challengeLine(challenge, part, st) {
     subtitle: reading ? `${reading} ${challengePeriodWords(challenge.value?.startDate, challenge.value?.endDate)}` : undefined,
     color: labelOf(tracker) || 'grey',
   }
+}
+
+// The summary's Bluesky post (D3 "Share to Bluesky"): each answer's reading as
+// its row shows it, and the streak when you show it on your profile (D-10).
+// A dataset's row reads "Same as Thursday", which means nothing to someone on
+// Bluesky, so its line is what the rows are ("Squat, Bench press").
+// checkinSummaryPayload keeps only the public answers (the check-in alone
+// when none is); null when nothing was answered.
+function summarySharePayload({ checkin, occ, answered, st, date, today, streakText, session }) {
+  const answers = answered.map((x) => {
+    const t = x.tracker
+    const kind = cardKindFor(t)
+    const entries = st.entriesByTracker[t.uri] || []
+    const mine = occurrenceEntries(occ, t, entries)
+    if (substrateOf(t) === 'dataset') {
+      const names = [...new Set(sessionRows(t, mine).map((r) => r.name))]
+      return { tracker: t, text: names.join(', '), entries: mine }
+    }
+    const r = answerReading(t, kind, {
+      status: 'answered',
+      entries: mine,
+      allEntries: entries,
+      previous: null,
+      running: clockOnCard(st.runningTimer, t.uri, date),
+      date,
+      today,
+    })
+    return { tracker: t, text: typeof r.value === 'string' ? r.value : '', entries: mine }
+  })
+  return checkinSummaryPayload({
+    name: `${checkin?.name || 'Your'} check-in`,
+    dateLabel: date === today ? '' : longDate(date),
+    answers,
+    streak: st.preferences?.value?.showStreak === true && streakText ? streakText.value : '',
+    session,
+  })
 }

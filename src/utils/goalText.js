@@ -85,6 +85,7 @@ export const INPUT_WORDS = {
 }
 
 const CADENCE_WORD = { daily: 'a day', weekly: 'a week', monthly: 'a month', yearly: 'a year' }
+const SCOPE_WORD = { day: 'a day', week: 'a week', month: 'a month', year: 'a year' }
 const PERIOD_WORD = { daily: 'day', weekly: 'week', monthly: 'month', yearly: 'year' }
 
 /**
@@ -126,9 +127,19 @@ export function goalClause(tracker) {
   }
   if (g.type === 'range') return `goal ${amount(g.min ?? 0)} to ${amount(g.max ?? 0)}`
   if (g.type === 'limit') return `goal under ${amount(g.targetValue ?? 0)} ${CADENCE_WORD[freq] || 'a day'}`
-  // reach: a sum or a mean spreads over its cadence; only `latest` stands alone.
+  // reach: a sum or a mean spreads over its period (the window the goal
+  // engine counts, `scope: 'current'` + `period`), else its cadence; only
+  // `latest` stands alone. With neither, a sum is a total over all time
+  // ("400 km in all", a challenge's cloned goal) and a mean an average.
   const head = `goal ${amount(g.targetValue ?? 0)}`
-  return g.aggregation === 'latest' ? head : `${head} ${CADENCE_WORD[freq] || 'a day'}`
+  // As the engine reads it (goals.js#deriveReach): a count sums, and no
+  // aggregation is a latest reading.
+  const agg = g.basis === 'count' ? 'sum' : g.aggregation || 'latest'
+  if (agg === 'latest') return head
+  const scoped = g.scope === 'current' ? SCOPE_WORD[g.period] : ''
+  if (scoped) return `${head} ${scoped}`
+  if (g.cadence?.frequency) return `${head} ${CADENCE_WORD[freq] || 'a day'}`
+  return `${head} ${agg === 'mean' ? 'on average' : 'in all'}`
 }
 
 /**

@@ -15,7 +15,9 @@
 //   labelled by its title and described by its description.
 // - On open, focus moves to initialFocus (a ref) or to the panel itself (so a
 //   screen reader starts at the title); on close it goes back to whatever had
-//   it before, usually the button that opened it.
+//   it before, usually the button that opened it. A sheet opened from a
+//   sheet that is closing (its button opened this one as it went) gives
+//   focus back to that sheet's own opener instead.
 // - Tab and Shift+Tab cycle inside it. Esc and a press on the scrim call
 //   onClose. Everything else on <body> is inert while it is open, and the
 //   page behind does not scroll. Sheets stack: the topmost one owns Esc.
@@ -26,7 +28,9 @@
 //   open, onClose          controlled; onClose runs on Esc, scrim, the close button
 //   title, description     the heading (h2) and the line under it
 //   leading                a node before the title (the tracker's RowIcon, D4b)
-//   showClose              the round close button (default true); closeLabel
+//   showClose              the round close button (default true); closeLabel;
+//                          closeDisabled keeps it in place but inert
+//                          (aria-disabled), e.g. while a post is on its way
 //   footer                 the actions row at the foot (Cancel + the primary)
 //   initialFocus           a ref to focus on open
 //   labelledBy             label it by another element instead of the title
@@ -52,6 +56,11 @@ const KINDS = { sheet: s.sheet, dialog: s.dialog, responsive: s.responsive }
 const stack = []
 let lockCount = 0
 let savedOverflow = ''
+// Each modal's host → { active, opener }: when one opens as another closes
+// (a sheet whose button opens the next sheet as it goes), focus is still on
+// the closing one's button, which is about to leave the page. The new one
+// hands focus back to where the closing one would have.
+const modals = new WeakMap()
 
 const FOCUSABLE = [
   'a[href]',
@@ -100,6 +109,7 @@ export function Modal({
   leading,
   showClose = true,
   closeLabel = 'Close',
+  closeDisabled = false,
   footer,
   initialFocus,
   labelledBy,
@@ -137,6 +147,11 @@ export function Modal({
     document.body.appendChild(host)
     return () => host.remove()
   }, [host, mounted])
+  // data-overlay="closing" while the exit plays, so page-level CSS (toasts
+  // over an open sheet, ui/Toast.module.css) can tell a sheet on its way out.
+  useLayoutEffect(() => {
+    if (host && mounted) host.setAttribute('data-overlay', closing ? 'closing' : '')
+  }, [host, mounted, closing])
 
   // While active: inert the rest of the page, lock scroll, move focus in;
   // on the way out, undo all three and give focus back.
@@ -152,8 +167,13 @@ export function Modal({
     activeRef.current = true
     stack.push(me)
     const had = document.activeElement
-    if (had && had !== document.body && !(host && host.contains(had))) openerRef.current = had
+    if (had && had !== document.body && !(host && host.contains(had))) {
+      const owner = had.closest?.('[data-overlay]')
+      const info = owner && owner !== host ? modals.get(owner) : null
+      openerRef.current = info && !info.active && info.opener ? info.opener : had
+    }
     const previous = openerRef.current
+    if (host) modals.set(host, { active: true, opener: previous })
     const madeInert = []
     for (const el of document.body.children) {
       if (el === host || el.inert || el.hasAttribute('data-toast-region')) continue
@@ -205,6 +225,8 @@ export function Modal({
       for (const el of madeInert) el.inert = false
       if (--lockCount === 0) document.documentElement.style.overflow = savedOverflow
       activeRef.current = false
+      const info = host ? modals.get(host) : null
+      if (info) info.active = false
       // Give focus back after the commit: React puts focus back where it was
       // before a commit (the panel), which would undo a move made here. Skip
       // it if this sheet is active again (StrictMode re-runs the effect) or
@@ -269,7 +291,17 @@ export function Modal({
                 </p>
               )}
             </div>
-            {showClose && <IconButton className={s.close} label={closeLabel} icon={<Icons.close size={18} />} onClick={() => onCloseRef.current?.()} />}
+            {showClose && (
+              <IconButton
+                className={s.close}
+                label={closeLabel}
+                icon={<Icons.close size={18} />}
+                aria-disabled={closeDisabled ? 'true' : undefined}
+                onClick={() => {
+                  if (!closeDisabled) onCloseRef.current?.()
+                }}
+              />
+            )}
           </div>
         )}
         <div className={s.body}>{children}</div>

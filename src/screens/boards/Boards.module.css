@@ -212,6 +212,23 @@
   min-width: 0;
 }
 
+/* Share to Bluesky under the live picture, and why it waits. */
+.shareRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-2) var(--s-3);
+  margin-top: calc(-1 * var(--s-2));
+}
+
+.shareNote {
+  margin: 0;
+  font-size: var(--fs-secondary);
+  line-height: var(--lh-secondary);
+  font-weight: var(--fw-semibold);
+  color: var(--dim);
+}
+
 .line {
   margin: 0;
   font-size: var(--fs-secondary);

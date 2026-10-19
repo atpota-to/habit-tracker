@@ -64,14 +64,20 @@ export function CheckinChoice({ checkins = [], device, value = [], onChange, blo
   )
 }
 
+/** A private space's words when your own space is the only one (no groups yet, P6.10). */
+export const SPACE_ONLY_YOU = "Only you. It can't be moved out later."
+
 /**
  * Who can see it. `value` is 'public', 'unlisted' or 'space'; `fallback` is
  * the account default (D-6), which carries the "Default" badge. A space is
  * offered only where Spaces work (`spaces`: [{ value: uri, label }]), always
- * with the not-encrypted sentence, and is chosen per tracker.
+ * with the not-encrypted sentence, and is chosen per tracker: with groups,
+ * which space is a Select; with your own space alone, the card says only you
+ * (there is no group to pick).
  */
 export function VisibilityChoice({ value, onChange, fallback = 'unlisted', spaces = null, spaceUri = '', onSpace, legend = 'Who can see it', hideLegend = false }) {
-  const spaceDesc = `${VISIBILITY.space.description} ${SPACE_COPY.notEncrypted}`
+  const only = !!spaces && spaces.length === 1
+  const spaceDesc = `${only ? SPACE_ONLY_YOU : VISIBILITY.space.description} ${SPACE_COPY.notEncrypted}`
   return (
     <ChoiceGroup legend={legend} hideLegend={hideLegend} value={value} onChange={onChange}>
       {['public', 'unlisted'].map((v) => (
@@ -79,9 +85,7 @@ export function VisibilityChoice({ value, onChange, fallback = 'unlisted', space
       ))}
       {spaces && (
         <ChoiceCard value="space" title={VISIBILITY.space.title} description={spaceDesc}>
-          {value === 'space' && spaces.length > 1 ? (
-            <Select label="Which space" lead="In" look="outline" value={spaceUri} options={spaces} onChange={onSpace} />
-          ) : null}
+          {value === 'space' && spaces.length > 1 ? <Select label="Which space" lead="In" look="outline" value={spaceUri} options={spaces} onChange={onSpace} /> : null}
         </ChoiceCard>
       )}
     </ChoiceGroup>
@@ -103,8 +107,23 @@ export function SpaceVisibility({ label }) {
   )
 }
 
-/** Who can like and reply: the account default (named) or a mode (data-map §2.4, §6.8). */
-export function EngagementChoice({ value = '', onChange, defaultEngagement = 'everyone' }) {
+/** Why a tracker in a space has no likes or replies (New tracker's who step, P6.10). */
+export const ENGAGEMENT_SPACE_REASON = "A tracker in a space can't be liked or replied to."
+
+/**
+ * Who can like and reply: the account default (named) or a mode (data-map
+ * §2.4, §6.8). `blocked`: why there is no choice (a tracker in a space),
+ * shown instead of it.
+ */
+export function EngagementChoice({ value = '', onChange, defaultEngagement = 'everyone', blocked = '' }) {
+  if (blocked) {
+    return (
+      <div className={s.group}>
+        <span className={s.legendLike}>Who can like and reply</span>
+        <p className={s.note}>{blocked}</p>
+      </div>
+    )
+  }
   return (
     <Select
       label="Who can like and reply"
