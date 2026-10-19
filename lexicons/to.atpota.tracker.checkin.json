@@ -1,0 +1,63 @@
+{
+  "lexicon": 1,
+  "id": "to.atpota.tracker.checkin",
+  "defs": {
+    "main": {
+      "type": "record",
+      "description": "One occurrence of a check-in (decision D-2): which trackers were answered and which got a real no ('No run today'). Streaks and 'done' read from these records; entries, aggregations, XP and feeds are untouched, because the answers themselves are ordinary to.atpota.tracker.entry records and a skip is never an entry. The rkey is deterministic, '<checkinId>-<YYYY-MM-DD>-<n>', so two devices starting the same occurrence write the same record and the later write wins (nothing logged is lost: answers are entries). 'Later' is device-local and never stored. Public like every PDS record: it shows when the user checked in and what they said no to. Personal record: the AppView/consumer ignores this collection.",
+      "key": "any",
+      "record": {
+        "type": "object",
+        "required": ["checkin", "date", "n", "startedAt", "createdAt"],
+        "properties": {
+          "checkin": {
+            "type": "string",
+            "maxLength": 32,
+            "description": "The #checkin.id (in the to.atpota.tracker.checkins singleton) this is an occurrence of. Not a URI. An occurrence whose check-in no longer exists is kept as history."
+          },
+          "date": {
+            "type": "string",
+            "maxLength": 10,
+            "description": "YYYY-MM-DD, the local civil day the occurrence belongs to (same convention as entry.date). A weekly `count` check-in still keys by the day it happened."
+          },
+          "n": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 99,
+            "description": "1-based occurrence number within that day. 1 for a check-in that runs once a day; for times/random the index of the device-local slot or draw; for count/anytime one more than that day's existing occurrences."
+          },
+          "answered": {
+            "type": "array",
+            "maxLength": 64,
+            "description": "AT-URIs of the trackers answered in this occurrence (an entry was logged, or for yes/no a recorded miss, D-21). Absent = none.",
+            "items": { "type": "string", "format": "at-uri" }
+          },
+          "skipped": {
+            "type": "array",
+            "maxLength": 64,
+            "description": "AT-URIs of the trackers given a real no ('No run today'). Never an entry, never a 0. Absent = none.",
+            "items": { "type": "string", "format": "at-uri" }
+          },
+          "entries": {
+            "type": "array",
+            "maxLength": 128,
+            "description": "AT-URIs of the to.atpota.tracker.entry records this occurrence wrote for time, list, dataset and game answers (decision D-19), so the summary can edit or delete exactly that entry: those substrates append with fresh rkeys, so a tracker URI alone doesn't say which one. Number answers are found by their deterministic per-day rkey and aren't listed. Absent = none.",
+            "items": { "type": "string", "format": "at-uri" }
+          },
+          "startedAt": {
+            "type": "string",
+            "format": "datetime",
+            "description": "When the occurrence was started."
+          },
+          "finishedAt": {
+            "type": "string",
+            "format": "datetime",
+            "description": "When the last card was answered or skipped. Absent = still in progress (or abandoned)."
+          },
+          "createdAt": { "type": "string", "format": "datetime" },
+          "updatedAt": { "type": "string", "format": "datetime" }
+        }
+      }
+    }
+  }
+}

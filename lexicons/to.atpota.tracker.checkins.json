@@ -1,0 +1,115 @@
+{
+  "lexicon": 1,
+  "id": "to.atpota.tracker.checkins",
+  "defs": {
+    "main": {
+      "type": "record",
+      "description": "The signed-in user's check-in setup, kept as a singleton record (rkey 'self'). Each check-in is a guided run through an ordered list of trackers, asked one card at a time. This record holds only each check-in's id, name, ordered trackers and the SHAPE of its schedule (decisions D-1, D-11). Clock times, random windows and reminder choices are deliberately NOT stored here: they stay on each device, because every PDS record is world-readable and times would publish the user's routine. Personal UI record: the AppView/consumer ignores this collection. Edits are a read-merge-write putRecord of the whole record (like preferences), so two offline devices editing different check-ins are last-write-wins for the whole record.",
+      "key": "literal:self",
+      "record": {
+        "type": "object",
+        "required": ["checkins", "createdAt"],
+        "properties": {
+          "checkins": {
+            "type": "array",
+            "maxLength": 32,
+            "description": "Every check-in, in the order the user arranged them. May be empty (someone with no check-ins has a complete app, D-15).",
+            "items": { "type": "ref", "ref": "#checkin" }
+          },
+          "pausedUntil": {
+            "type": "string",
+            "format": "datetime",
+            "description": "'Pause check-ins' for the whole account: no check-in is due before this instant. Absent or in the past = not paused. Per-check-in pausing is #checkin.paused."
+          },
+          "pauses": {
+            "type": "array",
+            "maxLength": 64,
+            "description": "The account-wide pauses, oldest first, current one included, so the days inside one stay out of every streak after the pause ends (a streak only reads occurrence records, which can't tell a paused day from a missed one). Resuming early ends the current one at that moment. At most 64: the oldest go first. Absent = none recorded; a pausedUntil no pause here explains is read as covering the gap before it.",
+            "items": { "type": "ref", "ref": "#pause" }
+          },
+          "createdAt": { "type": "string", "format": "datetime" },
+          "updatedAt": { "type": "string", "format": "datetime" }
+        }
+      }
+    },
+    "checkin": {
+      "type": "object",
+      "description": "One check-in: a named, ordered set of trackers plus the shape of when it runs.",
+      "required": ["id", "name", "trackers", "schedule"],
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 32,
+          "description": "Stable id, unique within this record and never reused (not even after the check-in is deleted). It is the prefix of every to.atpota.tracker.checkin occurrence rkey (<id>-<YYYY-MM-DD>-<n>), so it must be record-key safe: lowercase a-z, 0-9 and '-', starting with a letter or digit (e.g. 'morning', 'evening', or a TID for user-created ones). Renaming a check-in changes `name`, never `id`."
+        },
+        "name": {
+          "type": "string",
+          "maxLength": 640,
+          "maxGraphemes": 64,
+          "description": "Display name, e.g. 'Morning', 'Evening', 'Weekend review'."
+        },
+        "trackers": {
+          "type": "array",
+          "maxLength": 64,
+          "description": "AT-URIs of the trackers this check-in asks about, in the order it asks. A tracker may appear in several check-ins, or in none. Public-repo trackers only: a tracker in a space must not be listed here (a public record holding a space URI leaks it; see utils/spaceUri.js#sameRepo). Deleting a tracker in the app removes it from every check-in; any other missing or archived target is skipped at read time, never pruned silently.",
+          "items": { "type": "string", "format": "at-uri" }
+        },
+        "schedule": {
+          "type": "ref",
+          "ref": "#schedule"
+        },
+        "paused": {
+          "type": "boolean",
+          "default": false,
+          "description": "This one check-in is paused (not due, not counted against its streak)."
+        },
+        "pauses": {
+          "type": "array",
+          "maxLength": 64,
+          "description": "When this check-in was paused, oldest first: the current pause (while `paused`) has no `end`, and resuming sets it. The days inside one never count against the streak, during the pause or after it. At most 64: the oldest go first. Absent = none recorded; a `paused` check-in with no open pause here is read as paused since its last kept day.",
+          "items": { "type": "ref", "ref": "#pause" }
+        }
+      }
+    },
+    "pause": {
+      "type": "object",
+      "description": "One stretch of time a check-in (or every check-in) was paused. Public like the rest of this record: it shows when the user took a break, never their clock times.",
+      "required": ["start"],
+      "properties": {
+        "start": { "type": "string", "format": "datetime", "description": "When the pause began." },
+        "end": { "type": "string", "format": "datetime", "description": "When it ended (resumed, or the pausedUntil it ran to). Absent = still paused." }
+      }
+    },
+    "schedule": {
+      "type": "object",
+      "description": "The shape of a check-in's schedule (D-11), never its clock times. anytime = no schedule, the user starts it; times = at set times on chosen days (count = times per day; the times themselves are device-local); random = `count` times a day at random within a device-local window, on chosen days; count = `count` times per `period`, whenever the user likes.",
+      "required": ["kind"],
+      "properties": {
+        "kind": {
+          "type": "string",
+          "knownValues": ["anytime", "times", "random", "count"],
+          "description": "An open set, so a later kind doesn't make older validators reject the record. Clients treat an unknown kind as 'anytime'."
+        },
+        "count": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 24,
+          "default": 1,
+          "description": "times: occurrences per day (one per device-local time); random: draws per day; count: occurrences per `period`. Ignored for anytime."
+        },
+        "period": {
+          "type": "string",
+          "knownValues": ["day", "week"],
+          "default": "day",
+          "description": "count only: the window `count` applies to. A week starts on Monday (D-18). Unknown values read as 'day'."
+        },
+        "days": {
+          "type": "array",
+          "maxLength": 7,
+          "description": "times and random only: the ISO-8601 weekdays it runs on, 1 = Monday ... 7 = Sunday (NOT the 0-6 Sunday-first daysOfWeek of the tracker #reminder def). Absent or empty = every day.",
+          "items": { "type": "integer", "minimum": 1, "maximum": 7 }
+        }
+      }
+    }
+  }
+}

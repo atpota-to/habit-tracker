@@ -112,6 +112,10 @@ export function exportAllJson(state) {
     dashboards: state.dashboards,
     widgets: state.widgets,
     preferences: state.preferences,
+    // The check-in setup singleton and every occurrence record. This device's
+    // times, windows and Later aren't account data and stay out of it.
+    checkins: state.checkins,
+    checkinRecords: state.checkinRecords,
   }
   downloadFile('tracker-data.json', 'application/json', JSON.stringify(doc, null, 2))
 }

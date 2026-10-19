@@ -21,6 +21,9 @@ let agent = null
 let did = null
 let oauthClient = null
 let loadedFor = null
+// Bumped on reset (sign-out), so a probe or listing still in flight for the
+// previous account can't land in the next one's state.
+let gen = 0
 
 let state = {
   // 'idle' | 'checking' | 'ready' | 'unsupported'
@@ -109,7 +112,17 @@ export async function initSpaces(client, didArg) {
   await refreshSpaces()
 }
 
-export function resetSpaces() {
+// Sign-out: forget the account. Anything still in flight for it is dropped
+// when it lands (see `gen`). `forgetCache: true` also deletes this device's
+// cache of the account's spaces: their URIs, and group names read from inside
+// them.
+export function resetSpaces({ forgetCache = false } = {}) {
+  if (forgetCache && did) {
+    try {
+      localStorage.removeItem(CACHE_PREFIX + did)
+    } catch {}
+  }
+  gen++
   loadedFor = null
   agent = null
   did = null
@@ -121,8 +134,18 @@ export function resetSpaces() {
 /** Re-probe support and re-list the account's spaces. */
 export async function refreshSpaces({ force = false } = {}) {
   if (!agent || !did) return
+  const g = gen
   const probe = await spaces.probeSupport(oauthClient, { force })
+  if (g !== gen) return
   if (!probe.supported) {
+    // No answer (offline, a 5xx, an expired session) isn't a "no". If spaces
+    // were known to work, keep saying so: flipping to unsupported here would
+    // make the next load drop every space record from the store and the
+    // snapshot until a later probe happened to succeed.
+    if (probe.reason == null && state.supported) {
+      set({ error: probe.error?.message || null })
+      return
+    }
     set({ status: 'unsupported', supported: false, reason: probe.reason, error: null })
     writeCache()
     return
@@ -130,6 +153,7 @@ export async function refreshSpaces({ force = false } = {}) {
 
   try {
     const uris = await spaces.listSpaces(agent)
+    if (g !== gen) return
     let personal = null
     const groups = []
     for (const uri of uris) {
@@ -141,6 +165,7 @@ export async function refreshSpaces({ force = false } = {}) {
     set({ status: 'ready', supported: true, reason: null, personal, groups, error: null })
     writeCache()
   } catch (e) {
+    if (g !== gen) return
     // Support is real but the listing failed — keep what we had rather than
     // blanking the UI on one bad round-trip.
     set({ status: 'ready', supported: true, error: e.message })
@@ -156,9 +181,11 @@ export async function refreshSpaces({ force = false } = {}) {
 export async function ensurePersonalSpace() {
   if (!agent || !did || !state.supported) return null
   if (state.personal) return state.personal
+  const g = gen
   set({ busy: true })
   try {
     const uri = await spaces.ensurePersonalSpace(agent, did)
+    if (g !== gen) return null
     set({ personal: uri, busy: false })
     writeCache()
     return uri
@@ -174,9 +201,11 @@ export async function ensurePersonalSpace() {
 /** A new group space under this account, with `members` (DIDs) invited. */
 export async function createGroup({ name, description, members = [] } = {}) {
   if (!agent || !did || !state.supported) return null
+  const g = gen
   set({ busy: true })
   try {
     const uri = await spaces.createGroupSpace(agent, did, { name, description, members })
+    if (g !== gen) return null
     const p = parseSpaceUri(uri)
     set({
       groups: [{ uri, authority: p.authority, skey: p.skey, mine: true }, ...state.groups],
@@ -203,8 +232,10 @@ export async function loadSpaceLabel(space) {
   if (!space || !oauthClient || state.labelsBySpace[space] !== undefined) return state.labelsBySpace[space] || null
   // Mark it in flight so concurrent rows don't all fire the same read.
   set({ labelsBySpace: { ...state.labelsBySpace, [space]: null } })
+  const g = gen
   try {
     const name = await spaces.loadSpaceLabel(oauthClient, space)
+    if (g !== gen) return null
     set({ labelsBySpace: { ...state.labelsBySpace, [space]: name || null } })
     writeCache()
     return name
@@ -215,11 +246,14 @@ export async function loadSpaceLabel(space) {
 
 export async function loadMembers(space) {
   if (!agent || !space) return []
+  const g = gen
   try {
     const members = await spaces.listMembers(agent, space)
+    if (g !== gen) return []
     set({ membersBySpace: { ...state.membersBySpace, [space]: members } })
     return members
   } catch (e) {
+    if (g !== gen) return []
     // listMembers needs read access; a member who isn't the authority may well
     // be refused. An empty list is the honest answer, not an error banner.
     set({ membersBySpace: { ...state.membersBySpace, [space]: [] } })

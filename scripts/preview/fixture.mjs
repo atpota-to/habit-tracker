@@ -9,13 +9,23 @@
 //   list    → many per day, TID rkey, value = 1, text in `note`
 //   dataset → many per day, TID rkey, NO `value`, row data in `fields[]`
 //   project → no entries at all; milestones are embedded in the record
+// and the check-in records from lexicons/to.atpota.tracker.checkin{s,}.json:
+//   checkins → the setup singleton (rkey `self`): ids, names, ordered trackers,
+//              schedule SHAPES; never a clock time (decision D-1)
+//   checkin  → one per occurrence, rkey `<id>-<YYYY-MM-DD>-<n>` (D-2)
+// The clock times, the random window and Later live on the device, so they are
+// returned as `storage` (localStorage key → string) for the harness to seed.
 //
-// Sample content mirrors docs/multitrack/artboards/{Week,Log,Solo-Time,
-// Solo-Project,Solo-Dataset}.dc.html. In those boards "now" is Sat 19 Sep 14:32,
-// so every figure below is expressed as a whole-day offset back from `now`
-// (today = 0, yesterday = 1 …) with the week running Mon(5) … Sat(0).
+// Sample content mirrors the Concept D artboards (docs/design/artboards/, and
+// the table in docs/design/data-map.md §10.4): Alex Rivera's week. Their "now"
+// is Sunday 18 October 2026, 20:20, ten minutes before the evening check-in
+// asks, so every figure below is a whole-day offset back from `now` (today = 0,
+// yesterday = 1 …) with the week running Mon(6) … Sun(0). The figures only
+// read as the artboards do when `now` is a Sunday evening; on any other day the
+// same data slides under different weekday labels.
 //
-// Everything is deterministic: same `did` + same `now` ⇒ byte-identical output.
+// Everything is deterministic: same `did` + same `now` (+ same `variant`) ⇒
+// byte-identical output.
 
 import { createHash } from 'node:crypto'
 
@@ -42,12 +52,57 @@ export const C = {
   referral: `${NS}.referral`,
   profile: `${NS}.profile`,
   timer: `${NS}.timer`,
+  checkins: `${NS}.checkins`,
+  checkin: `${NS}.checkin`,
 }
 
 // The identity the harness signs in as. Not a real DID — nothing resolves it.
+// The handle and name are the artboards' account.
 export const PREVIEW_DID = 'did:plc:preview7harness7fixturez'
-export const PREVIEW_HANDLE = 'preview.tracker.test'
-export const PREVIEW_DISPLAY_NAME = 'Preview'
+export const PREVIEW_HANDLE = 'alexrivera.bsky.social'
+export const PREVIEW_DISPLAY_NAME = 'Alex Rivera'
+
+// The people around Alex in the artboards (D1, D11, D13, D15, DD1, DD5). Not
+// real DIDs. The account follows the first three; the rest are in the Autumn
+// kilometres standings or suggested from Bluesky. Their own records are not
+// served (the AppView is dark in the default harness), so this list is what a
+// social fixture would build on.
+export const FRIENDS = [
+  { key: 'mira', did: 'did:plc:preview7friend7mira', handle: 'miraokafor.bsky.social', displayName: 'Mira Okafor' },
+  { key: 'jonas', did: 'did:plc:preview7friend7jonas', handle: 'jonasberg.bsky.social', displayName: 'Jonas Berg' },
+  { key: 'sam', did: 'did:plc:preview7friend7sam', handle: 'samlee.bsky.social', displayName: 'Sam Lee' },
+  { key: 'ana', did: 'did:plc:preview7friend7ana', handle: 'anaruiz.bsky.social', displayName: 'Ana Ruiz' },
+  { key: 'tomas', did: 'did:plc:preview7friend7tomas', handle: 'tomaskral.bsky.social', displayName: 'Tomas Kral' },
+  { key: 'priya', did: 'did:plc:preview7friend7priya', handle: 'priyanair.bsky.social', displayName: 'Priya Nair' },
+  { key: 'ben', did: 'did:plc:preview7friend7ben', handle: 'benortiz.bsky.social', displayName: 'Ben Ortiz' },
+]
+export const FOLLOWING = ['mira', 'jonas', 'sam']
+// "Blocked accounts 2" (D16).
+export const BLOCKED = [
+  { did: 'did:plc:preview7blocked7one', handle: 'blocked-one.preview.test' },
+  { did: 'did:plc:preview7blocked7two', handle: 'blocked-two.preview.test' },
+]
+
+// The localStorage keys src/state/checkinDevice.js reads (CHECKIN_DEVICE_KEYS
+// there). A copy, not an import: this file stays plain Node with no app or
+// React imports. Keep the two in step.
+export const CHECKIN_DEVICE_KEYS = {
+  settings: (did) => `tracker-checkin-device-${did}`,
+  later: (did) => `tracker-checkin-later-${did}`,
+}
+
+// What `opts.variant` accepts (comma-separate to combine, e.g.
+// 'random-due,count'). data-map.md §10.4 says which artboard each one shoots.
+//   artboard      the default: Sunday 20:20, morning done, the evening to do
+//   evening:<k>   tonight's evening started 20:31, the first k (0-6) answered,
+//                 not finished (DD2 is k = 2, D2b k = 3, D2c k = 4)
+//   evening:done  five answered, finished 21:14, Garden log put off for Later (D3, D1b)
+//   no-checkins   no check-ins record and no occurrences
+//   random-due    the random Mood check-in is not paused
+//   count         plus a "Weigh in" check-in, twice a week, done once this week
+//   first-run     no onboardedAt and nothing else: the first-run flow (D0a, D0b)
+//   legacy-extra  plus the Cribbage scorecard and a running clock on Reading
+export const FIXTURE_VARIANTS = ['artboard', 'evening:<0-6>', 'evening:done', 'no-checkins', 'random-due', 'count', 'first-run', 'legacy-extra']
 
 // ---------------------------------------------------------------- rkeys / cids
 
@@ -89,6 +144,11 @@ const sha = (s) => new Uint8Array(createHash('sha256').update(String(s)).digest(
 export function deterministicEntryRkey(trackerUri, date) {
   return base32(sha(`${trackerUri}|${date}`)).slice(0, 13)
 }
+// …and src/utils/tid.js#deterministicRkey, which follows and blocks key on
+// (`${did}|${subject}`), so unfollowing in a preview deletes the fixture's row.
+export function deterministicRkey(input) {
+  return base32(sha(input)).slice(0, 13)
+}
 const fakeCid = (seed) => `bafyrei${base32(sha(seed)).slice(0, 52)}`
 
 // ------------------------------------------------------------------ date maths
@@ -98,16 +158,19 @@ const dateKey = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getD
 
 // Local midnight, `off` whole days before `now`.
 const dayOf = (now, off) => new Date(now.getFullYear(), now.getMonth(), now.getDate() - off)
-// A local wall-clock moment: `off` days back, at `hour` expressed as a float
-// (12.17 = 12:10), which is how the artboards encode their times.
-function at(now, off, hour) {
-  const d = dayOf(now, off)
-  d.setHours(0, 0, 0, 0)
-  d.setMilliseconds(Math.round(hour * 3600 * 1000))
-  return d
+// A local wall-clock moment `off` days back. `at(now, 1, 20, 31)` is yesterday
+// 20:31; a float hour with no minute (9.1 = 09:06) still works, as the space
+// fixture writes them. Built from calendar fields, so a DST day keeps its
+// wall-clock times; minutes past 59 roll over.
+function at(now, off, hour, minute) {
+  const h = Math.floor(hour)
+  const m = minute ?? Math.round((hour - h) * 60)
+  return new Date(now.getFullYear(), now.getMonth(), now.getDate() - off, h, m)
 }
+const plusMin = (d, min) => new Date(d.getTime() + min * 60 * 1000)
 
-// Small LCG so the older filler history is varied but identical run to run.
+// Small LCG so the older filler history is varied but identical run to run
+// (the same constants as utils/checkin.js#lcg; check-checkin.mjs asserts it).
 function rng(seed) {
   let s = seed >>> 0
   return () => {
@@ -116,15 +179,36 @@ function rng(seed) {
   }
 }
 
+function parseVariant(variant) {
+  const flags = new Set(
+    String(variant || 'artboard')
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean),
+  )
+  let evening = null
+  for (const f of flags) {
+    const m = /^evening:(done|[0-6])$/.exec(f)
+    if (m) evening = m[1] === 'done' ? 'done' : Number(m[1])
+    else if (!['artboard', 'no-checkins', 'random-due', 'count', 'first-run', 'legacy-extra'].includes(f)) {
+      throw new Error(`Unknown fixture variant "${f}". Have: ${FIXTURE_VARIANTS.join(', ')}`)
+    }
+  }
+  return { flags, evening }
+}
+
 // -------------------------------------------------------------------- builders
 
 export function buildFixture(did = PREVIEW_DID, now = new Date(), opts = {}) {
   // `theme` rides the preferences record so `shoot.mjs --theme dark` is not undone
   // by SettingsSync applying a light record to the DOM after boot.
   const themePref = opts.theme === 'dark' ? 'dark' : 'light'
+  const variant = parseVariant(opts.variant)
+  const has = (f) => variant.flags.has(f)
   const nowMs = now.getTime()
   const iso = (d) => new Date(d).toISOString()
   const uriOf = (collection, rkey) => `at://${did}/${collection}/${rkey}`
+  const today = dateKey(dayOf(now, 0))
 
   const records = {}
   for (const nsid of Object.values(C)) records[nsid] = []
@@ -136,6 +220,8 @@ export function buildFixture(did = PREVIEW_DID, now = new Date(), opts = {}) {
   }
 
   // A tracker record + its { substrate, uri, cid, rkey, value } store row.
+  // No tracker sets its own `engagement`: they inherit the account default
+  // (preferences.defaultEngagement, "People you follow" in D16).
   const trackers = []
   function tracker(substrate, createdOff, value) {
     const created = at(now, createdOff, 9)
@@ -155,16 +241,16 @@ export function buildFixture(did = PREVIEW_DID, now = new Date(), opts = {}) {
   const entriesByTracker = {}
   function entry(trackerUri, rkey, value) {
     const row = push(C.entry, rkey, { $type: C.entry, tracker: trackerUri, ...value })
-    ;(entriesByTracker[trackerUri] ||= []).push({ uri: row.uri, cid: row.cid, rkey, value: row.value })
-    return row
+    const e = { uri: row.uri, cid: row.cid, rkey, value: row.value }
+    ;(entriesByTracker[trackerUri] ||= []).push(e)
+    return e
   }
 
   // -- number: one datapoint per day, deterministic rkey ---------------------
-  function numberEntry(t, off, real, { hour = 9, note } = {}) {
+  function numberEntry(t, when, real, { note } = {}) {
     const scale = t.value.scale || 0
-    const when = at(now, off, hour)
     const date = dateKey(when)
-    entry(t.uri, deterministicEntryRkey(t.uri, date), {
+    return entry(t.uri, deterministicEntryRkey(t.uri, date), {
       trackerKind: 'number',
       date,
       value: Math.round(real * 10 ** scale),
@@ -180,13 +266,12 @@ export function buildFixture(did = PREVIEW_DID, now = new Date(), opts = {}) {
   const LANE = { time: 0, list: 200, dataset: 400, game: 600 }
 
   // -- time: a session, value = whole seconds, category in `choice` ----------
-  function session(t, off, startHour, durHours, category, seq) {
-    const start = at(now, off, startHour)
-    const end = new Date(start.getTime() + durHours * 3600 * 1000)
-    entry(t.uri, tidAt(start.getTime(), LANE.time + seq), {
+  function session(t, start, minutes, category, seq = 0) {
+    const end = plusMin(start, minutes)
+    return entry(t.uri, tidAt(start.getTime(), LANE.time + seq), {
       trackerKind: 'time',
       date: dateKey(start), // a session belongs wholly to startedAt's local day
-      value: Math.round(durHours * 3600),
+      value: Math.round(minutes * 60),
       startedAt: iso(start),
       endedAt: iso(end),
       choice: category,
@@ -196,9 +281,8 @@ export function buildFixture(did = PREVIEW_DID, now = new Date(), opts = {}) {
   }
 
   // -- list: a page, value always 1, text in `note` --------------------------
-  function note(t, off, hour, text, seq) {
-    const when = at(now, off, hour)
-    entry(t.uri, tidAt(when.getTime(), LANE.list + seq), {
+  function note(t, when, text, seq = 0) {
+    return entry(t.uri, tidAt(when.getTime(), LANE.list + seq), {
       trackerKind: 'list',
       date: dateKey(when),
       value: 1,
@@ -209,9 +293,15 @@ export function buildFixture(did = PREVIEW_DID, now = new Date(), opts = {}) {
   }
 
   // -- dataset: a row, NO `value`, data in `fields[]` ------------------------
-  function row(t, off, hour, fields, seq) {
-    const when = at(now, off, hour)
-    entry(t.uri, tidAt(when.getTime(), LANE.dataset + seq), {
+  // One lift per row: [exercise, sets, reps, kg]; kg null = bodyweight.
+  function lift(t, when, [ex, sets, reps, kg], seq = 0) {
+    const fields = [
+      { key: 'exercise', text: ex },
+      { key: 'sets', value: sets },
+      { key: 'reps', value: reps },
+    ]
+    if (kg != null) fields.push({ key: 'weight', value: Math.round(kg * 10) })
+    return entry(t.uri, tidAt(when.getTime(), LANE.dataset + seq), {
       trackerKind: 'dataset',
       date: dateKey(when),
       fields,
@@ -220,73 +310,68 @@ export function buildFixture(did = PREVIEW_DID, now = new Date(), opts = {}) {
     })
   }
 
-  // ======================================================== 1. Reading (time)
-  const reading = tracker('time', 240, {
-    name: 'Reading time',
-    description: 'Fiction, papers, and twenty minutes with the kid.',
-    inputMethod: 'clock',
-    categories: ['Fiction', 'Papers', 'With kid'],
+  // ================================================================ trackers
+  // The ten of D4/D5 (D4's "10 trackers" counts Kitchen reno, which is only on
+  // the board). Most are two or three months old; Strength, Stretch and
+  // Meditate are newer, and their history starts when they were made.
+
+  const water = tracker('number', 92, {
+    name: 'Water',
+    prompt: 'How many glasses of water today?',
+    inputMethod: 'counter',
+    unit: 'glasses',
+    scale: 0,
     color: 'slate',
-    icon: '📖',
-    // 30 minutes a day. `mean` is the per-day benchmark form (a reach on the
-    // daily-total series), which is what makes an under-target day read
-    // `partial` on the home band.
+    icon: '💧',
+    // A per-day benchmark ("5 of 8 glasses"): the latest reading against 8.
     goal: {
       type: 'reach',
       basis: 'value',
-      aggregation: 'mean',
+      aggregation: 'latest',
       direction: 'increase',
-      targetValue: 30 * 60, // time targets are raw seconds, scale 0
+      targetValue: 8,
       cadence: { frequency: 'daily' },
     },
-    engagement: 'everyone',
     visibility: 'public',
   })
 
-  // This week, straight off Solo-Time.dc.html (Sun 13 → Sat 19 = off 6 → 0).
-  // The board's last clip (today 13:50, 0:42) is the RUNNING clock, so it is a
-  // timer singleton below rather than a finished session.
-  const READING_WEEK = [
-    [6, 7.3, 0.5, 'Fiction'],
-    [6, 21.0, 0.6, 'Fiction'],
-    [5, 12.1, 0.33, 'Papers'],
-    [4, 7.4, 0.4, 'Fiction'],
-    [4, 20.5, 0.2, 'With kid'],
-    [3, 12.2, 0.5, 'Papers'],
-    [2, 7.2, 0.37, 'Fiction'],
-    [1, 12.17, 0.58, 'Papers'],
-    [0, 7.33, 0.42, 'Fiction'],
-    [0, 12.08, 0.42, 'With kid'],
-  ]
-  READING_WEEK.forEach(([off, h, dur, cat], i) => session(reading, off, h, dur, cat, i))
-  // Depth behind the week so charts and streaks have something to draw.
-  {
-    const r = rng(11)
-    const cats = ['Fiction', 'Papers', 'With kid']
-    for (let off = 7; off <= 55; off++) {
-      if (r() < 0.18) continue // a few empty days
-      const n = r() < 0.3 ? 2 : 1
-      for (let k = 0; k < n; k++) {
-        session(reading, off, 7 + Math.round(r() * 14), 0.2 + Math.round(r() * 8) / 10, cats[Math.floor(r() * 3)], k)
-      }
-    }
-  }
+  const stretch = tracker('number', 34, {
+    name: 'Stretch',
+    prompt: 'Did you stretch today?',
+    inputMethod: 'toggle',
+    scale: 0,
+    color: 'moss',
+    icon: '🤸',
+    goal: { type: 'streak', cadence: { frequency: 'daily' } },
+    visibility: 'public',
+  })
 
-  // =========================================================== 2. Run (number)
-  const run = tracker('number', 232, {
+  const mood = tracker('number', 91, {
+    name: 'Mood',
+    prompt: 'How was today, overall?',
+    inputMethod: 'rating',
+    scale: 0,
+    rating: { min: 1, max: 5, labels: ['Awful', 'Low', 'Okay', 'Good', 'Great'] },
+    color: 'plum',
+    icon: '🙂',
+    // Open: no goal. "Off your profile" in the artboards.
+    visibility: 'unlisted',
+  })
+
+  const run = tracker('number', 90, {
     name: 'Run',
     description: 'Road and trail. Distance only.',
+    prompt: 'How far did you run?',
     inputMethod: 'value',
     unit: 'km',
     scale: 1,
     color: 'brick',
     icon: '🏃',
     presets: [
-      { id: 'easy', label: '5 k', value: 50, op: 'set' },
-      { id: 'long', label: '10 k', value: 100, op: 'set' },
+      { id: 'easy', label: '5 km', value: 50, op: 'set' },
+      { id: 'long', label: '10 km', value: 100, op: 'set' },
     ],
-    // 20 km a week. NOTE the current app's deriveReach ignores goal.scope for
-    // aggregation:'sum' (see README known limits) — the intent is the week.
+    // 20 km a week: a summed reach narrowed to the current Monday-start week.
     goal: {
       type: 'reach',
       basis: 'value',
@@ -297,80 +382,15 @@ export function buildFixture(did = PREVIEW_DID, now = new Date(), opts = {}) {
       scope: 'current',
       cadence: { frequency: 'weekly' },
     },
-    engagement: 'everyone',
     visibility: 'public',
   })
-  // Week 38 from Week.dc.html: 8.0 on Wed (off 3), 6.1 on Fri (off 1). The ten
-  // together are 61.1 km — the artboard's month total — and they are ALL the
-  // runs there are, so the all-time sum the current deriveReach shows is the
-  // month figure too (see the README's note on goal.scope).
-  const RUNS = [
-    [1, 6.1], [3, 8.0], [7, 5.4], [9, 7.2], [11, 4.9],
-    [14, 10.2], [16, 5.8], [18, 6.6], [21, 3.9], [23, 3.0],
-  ]
-  RUNS.forEach(([off, km]) => numberEntry(run, off, km, { hour: 7.52 }))
 
-  // ========================================================= 3. Water (number)
-  const water = tracker('number', 228, {
-    name: 'Water',
-    inputMethod: 'counter',
-    unit: 'glasses',
-    scale: 0,
-    color: 'mustard',
-    icon: '💧',
-    goal: {
-      type: 'reach',
-      basis: 'value',
-      aggregation: 'latest', // a per-day benchmark → draws a notch on the row
-      direction: 'increase',
-      targetValue: 8,
-      cadence: { frequency: 'daily' },
-    },
-    engagement: 'everyone',
-    visibility: 'public',
-  })
-  // Week.dc.html water = [7,8,8,7,8,3] for Mon…Sat, i.e. off 5 → 0.
-  const WATER_WEEK = { 5: 7, 4: 8, 3: 8, 2: 7, 1: 8, 0: 3 }
-  for (const [off, n] of Object.entries(WATER_WEEK)) numberEntry(water, Number(off), n, { hour: 7.08 })
-  {
-    const r = rng(23)
-    for (let off = 6; off <= 55; off++) {
-      if (r() < 0.08) continue
-      numberEntry(water, off, 5 + Math.floor(r() * 4), { hour: 7.08 })
-    }
-  }
-
-  // ===================================================== 4. Garden log (list)
-  const garden = tracker('list', 300, {
-    name: 'Garden log',
-    description: 'What went in, what came out, what the slugs got.',
-    inputMethod: 'note',
-    color: 'moss',
-    icon: '🌱',
-    engagement: 'everyone',
-    visibility: 'public',
-  })
-  // Week.dc.html flags: Wed "Mulched", Fri "Staked" (+ one on Mon = 3 notes/wk).
-  note(garden, 5, 17.5, 'Sowed winter lettuce under the cloche', 0)
-  note(garden, 3, 16.75, 'Mulched the beds', 0)
-  note(garden, 1, 18.67, 'Staked tomatoes', 0)
-  const OLD_NOTES = [
-    [8, 'Second sowing of radish'],
-    [12, 'Netted the brassicas — pigeons again'],
-    [17, 'First courgette. Enormous.'],
-    [23, 'Pruned the espalier'],
-    [31, 'Compost turned'],
-    [40, 'Potted on the chillies'],
-    [52, 'Beans in, 40 cm apart'],
-  ]
-  OLD_NOTES.forEach(([off, text], i) => note(garden, off, 17, text, i))
-
-  // ================================================= 5. Strength log (dataset)
-  const strength = tracker('dataset', 210, {
-    name: 'Strength log',
+  const strength = tracker('dataset', 42, {
+    name: 'Strength',
     description: 'Exercise, sets, reps, weight. Volume is computed.',
+    prompt: 'Did you train today?',
     inputMethod: 'form',
-    color: 'plum',
+    color: 'kraft',
     icon: '🏋️',
     fields: [
       { key: 'exercise', label: 'Exercise', type: 'text', required: true },
@@ -379,58 +399,56 @@ export function buildFixture(did = PREVIEW_DID, now = new Date(), opts = {}) {
       { key: 'weight', label: 'Weight', type: 'number', unit: 'kg', scale: 1 },
     ],
     rollups: [{ key: 'volume', label: 'Volume', expr: 'sets * reps * weight', unit: 'kg', scale: 0 }],
-    engagement: 'everyone',
+    // Three sessions a week ("2 of 3"): a weekly streak on days with rows.
+    goal: { type: 'streak', basis: 'count', cadence: { frequency: 'weekly', timesPerPeriod: 3 } },
     visibility: 'public',
   })
-  // Solo-Dataset.dc.html: sessions on Mon (off 5), Wed (off 3), Fri (off 1).
-  const LIFTS = [
-    [5, [['Squat', 3, 5, 80], ['Press', 3, 5, 45], ['Row', 3, 8, 60]]],
-    [3, [['Bench', 3, 5, 70], ['Row', 3, 8, 60]]],
-    [1, [['Deadlift', 1, 5, 120], ['Squat', 3, 5, 82.5], ['Chin-up', 3, 6, null]]],
-    [8, [['Squat', 3, 5, 77.5], ['Bench', 3, 5, 67.5], ['Row', 3, 8, 57.5]]],
-    [10, [['Deadlift', 1, 5, 115], ['Press', 3, 5, 42.5]]],
-    [12, [['Squat', 3, 5, 75], ['Bench', 3, 5, 65], ['Chin-up', 3, 6, null]]],
-    [15, [['Deadlift', 1, 5, 110], ['Press', 3, 5, 40], ['Row', 3, 8, 55]]],
-    [17, [['Squat', 3, 5, 72.5], ['Bench', 3, 5, 62.5]]],
-    [19, [['Deadlift', 1, 5, 105], ['Squat', 3, 5, 70], ['Row', 3, 8, 52.5]]],
-  ]
-  for (const [off, rows] of LIFTS) {
-    rows.forEach(([ex, sets, reps, weight], i) => {
-      const fields = [
-        { key: 'exercise', text: ex },
-        { key: 'sets', value: sets },
-        { key: 'reps', value: reps },
-      ]
-      if (weight != null) fields.push({ key: 'weight', value: Math.round(weight * 10) })
-      row(strength, off, 20.25 + i * 0.05, fields, i)
-    })
-  }
 
-  // ========================================================= 6. Mood (number)
-  const mood = tracker('number', 220, {
-    name: 'Mood',
-    inputMethod: 'rating',
+  const garden = tracker('list', 87, {
+    name: 'Garden log',
+    description: 'What went in, what came out, what the slugs got.',
+    prompt: 'Anything from the garden today?',
+    inputMethod: 'note',
+    color: 'mustard',
+    icon: '🌱',
+    visibility: 'public',
+  })
+
+  const meditate = tracker('number', 24, {
+    name: 'Meditate',
+    prompt: 'Did you meditate this morning?',
+    inputMethod: 'toggle',
     scale: 0,
-    rating: { min: 1, max: 5, labels: ['awful', 'low', 'okay', 'good', 'great'] },
-    // Mood is the one tracker with no colour tape and no goal — an open reading.
-    engagement: 'everyone',
+    color: 'moss',
+    icon: '🧘',
+    goal: { type: 'streak', cadence: { frequency: 'daily' } },
     visibility: 'public',
   })
-  // Week.dc.html mood = [3,4,2,3,4] Mon…Fri (off 5 → 1); nothing logged today
-  // yet ("Not yet today: Run · Strength · Garden · Mood" — Log.dc.html).
-  const MOOD_WEEK = { 5: 3, 4: 4, 3: 2, 2: 3, 1: 4 }
-  for (const [off, n] of Object.entries(MOOD_WEEK)) numberEntry(mood, Number(off), n, { hour: 21.5 })
-  {
-    const r = rng(37)
-    for (let off = 6; off <= 55; off++) {
-      if (r() < 0.14) continue
-      numberEntry(mood, off, 2 + Math.floor(r() * 4), { hour: 21.5 })
-    }
-  }
 
-  // ==================================================== 7. Kitchen (project)
-  // Solo-Project.dc.html, with the board's Jun 14 → Oct 30 span re-expressed as
-  // day offsets around today (the board's "now" is Sep 19).
+  const weight = tracker('number', 85, {
+    name: 'Weight',
+    prompt: 'What did you weigh this morning?',
+    inputMethod: 'value',
+    unit: 'kg',
+    scale: 1,
+    // No `color`: grey. No goal: an open reading.
+    icon: '⚖️',
+    visibility: 'public',
+  })
+
+  const reading = tracker('time', 84, {
+    name: 'Reading',
+    description: 'Fiction on the bus, non-fiction at lunch.',
+    prompt: 'How long did you read?',
+    inputMethod: 'clock',
+    categories: ['Fiction', 'Non-fiction'],
+    color: 'mustard',
+    icon: '📖',
+    visibility: 'public',
+  })
+
+  // Solo-Project's span re-expressed as day offsets around today: 9 steps,
+  // 5 done, "Next: splashback" (D5).
   const MILESTONES = [
     ['Demo', -97, true],
     ['Electrics', -76, true],
@@ -460,57 +478,319 @@ export function buildFixture(did = PREVIEW_DID, now = new Date(), opts = {}) {
         ...(done ? { done: true, doneAt: iso(due) } : { done: false }),
       }
     }),
-    engagement: 'everyone',
     visibility: 'public',
   })
 
-  // ====================================================== 8. Cribbage (game)
-  // A versus scorecard so the game solo has something to draw: three matches
-  // this week, points summed over the rounds, the result derived.
-  const cribbage = tracker('game', 120, {
-    name: 'Cribbage',
-    description: 'Friday nights, 121 up.',
-    inputMethod: 'scorecard',
-    format: 'versus',
-    entryMode: 'generic',
-    color: 'plum',
-    icon: '\u{1F0A1}',
-    roundFields: [{ key: 'points', label: 'Points', type: 'number', scale: 0 }],
-    scoring: { key: 'points', aggregation: 'sum', direction: 'high' },
-    resultMode: 'derived',
-    engagement: 'everyone',
-    visibility: 'public',
-  })
-  // [dayOffset, opponent, [[mine, theirs], ...]]
-  const MATCHES = [
-    [4, 'Ada', [[24, 18], [31, 27], [30, 22], [36, 41]]],
-    [2, 'Ada', [[19, 28], [22, 33], [27, 30], [24, 35]]],
-    [0, 'Sam', [[28, 21], [33, 24], [29, 31], [31, 26]]],
-  ]
-  MATCHES.forEach(([off, opp, hands], m) => {
-    const start = at(now, off, 20)
-    const end = new Date(start.getTime() + 55 * 60 * 1000)
-    const mine = hands.reduce((n, h) => n + h[0], 0)
-    const theirs = hands.reduce((n, h) => n + h[1], 0)
-    entry(cribbage.uri, tidAt(start.getTime(), LANE.game + m), {
-      trackerKind: 'game',
-      date: dateKey(start),
-      rounds: hands.map(([a, b], i) => ({
-        index: i,
-        fields: [{ key: 'points', value: a }],
-        oppFields: [{ key: 'points', value: b }],
-      })),
-      startedAt: iso(start),
-      endedAt: iso(end),
-      opponent: opp,
-      result: mine > theirs ? 'win' : mine < theirs ? 'loss' : 'draw',
-      value: mine,
-      visibility: cribbage.value.visibility,
-      createdAt: iso(end),
+  // ================================================================ the data
+  // Evening check-in history reaches back HISTORY days. Three days AWAY in the
+  // middle have no check-in at all: three missed days in a row always cost
+  // two days of one Monday-start week, so they break the run whatever weekday
+  // `now` is (utils/checkin.js#streak forgives one a week). That gives the
+  // evening its 23-day run (off 1 … 23) and its longest, 31 (off 27 … 57).
+  // The morning check-in was set up while away, so its history starts the
+  // morning after (off 23 … 0): "24-day streak" on Monday (D1b).
+  const HISTORY = 57
+  const MORNING_FROM = 23
+  const AWAY = new Set([24, 25, 26])
+  const checkedIn = (off) => off >= 0 && off <= HISTORY && !AWAY.has(off)
+  const trackerExists = (t, off) => Date.parse(t.value.createdAt) < at(now, off, 0).getTime()
+
+  // ---- Water: 8, 7, 8, 6, 8, 8 Mon … Sat, 5 so far today ("5 of 8").
+  const WATER = { 6: 8, 5: 7, 4: 8, 3: 6, 2: 8, 1: 8, 0: 5 }
+  {
+    const r = rng(23)
+    for (let off = 7; off <= HISTORY; off++) if (checkedIn(off)) WATER[off] = [5, 6, 7, 7, 8, 8, 8, 9][Math.floor(r() * 8)]
+  }
+
+  // ---- Stretch: a recorded miss on Monday (D-21: "No" on a yes/no card is a
+  // 0, and answered), then done Tue … Sat: "5-day streak".
+  const STRETCH = { 6: 0, 5: 1, 4: 1, 3: 1, 2: 1, 1: 1 }
+  {
+    const r = rng(29)
+    for (let off = 7; off <= HISTORY; off++) if (checkedIn(off) && trackerExists(stretch, off)) STRETCH[off] = r() < 0.8 ? 1 : 0
+  }
+
+  // ---- Mood: 3, 4, 2, 3, 4, 4 Mon … Sat ("Average 3.3"); not rated today.
+  const MOOD = { 6: 3, 5: 4, 4: 2, 3: 3, 2: 4, 1: 4 }
+  const MOOD_NOTES = { 1: 'Long day, good dinner with Sam.' }
+  {
+    const r = rng(37)
+    for (let off = 7; off <= HISTORY; off++) if (checkedIn(off)) MOOD[off] = 2 + Math.floor(r() * 4)
+  }
+
+  // ---- Run: October is D6's calendar (the 2nd, 4th, 7th, 9th, 11th, 15th
+  // and 17th: "47.6 km · 7 runs"), this week Thu 8.0 and Sat 6.1 ("14.1 of
+  // 20 km"). September before it, every two or three days.
+  const RUN = { 16: 6.2, 14: 7.5, 11: 5.8, 9: 6.4, 7: 7.6, 3: 8.0, 1: 6.1 }
+  const RUN_NOTES = { 3: 'Hill repeats. Legs gone.' }
+  {
+    const r = rng(41)
+    for (const off of [19, 21, 23, 28, 30, 33, 35, 37, 40, 42, 44, 47, 49, 51, 54, 56]) RUN[off] = Math.round(40 + r() * 60) / 10
+  }
+
+  // ---- Strength: this week Mon and Thu ("2 of 3"); Thursday is D2c's "Same
+  // as Thursday?" pair. Three sessions a week before that.
+  const STRENGTH = {
+    6: [['Squat', 5, 5, 77.5], ['Bench', 5, 5, 52.5]],
+    3: [['Squat', 5, 5, 80], ['Bench', 5, 5, 55]],
+  }
+  {
+    const A = (kg) => [['Squat', 5, 5, kg], ['Bench', 5, 5, kg - 25], ['Row', 3, 8, kg - 20]]
+    const B = (kg) => [['Deadlift', 1, 5, kg + 30], ['Press', 5, 5, kg - 42.5], ['Chin-up', 3, 6, null]]
+    const OLDER = [8, 10, 13, 15, 17, 20, 22, 27, 29, 31, 34, 36, 38, 41, 43, 45, 48, 50, 52, 55, 57]
+    OLDER.forEach((off, i) => {
+      // Older sessions are lighter: 2.5 kg less every fortnight back.
+      const kg = 77.5 - Math.floor((off - 6) / 14) * 2.5
+      STRENGTH[off] = i % 2 ? B(kg) : A(kg)
     })
-  })
+  }
+
+  // ---- Garden log: Tue and Thu this week ("2 notes", "Last note Thursday").
+  const GARDEN = {
+    5: 'Cleared the bean rows and saved seed from the best plants.',
+    3: 'Garlic in, bed three. Mulched with the last of the straw.',
+    9: 'Last of the tomatoes are on the sill.',
+    12: 'Lifted the maincrop potatoes.',
+    16: 'Netted the brassicas. Pigeons again.',
+    19: 'Sowed broad beans for spring.',
+    23: 'Squash curing in the shed.',
+    29: 'Compost turned.',
+    33: 'Picked the last courgette. Enormous.',
+    37: 'Pruned the raspberries.',
+    40: 'Potted on the chillies.',
+    44: 'Planted onion sets.',
+    47: 'Leaf bins built from old pallets.',
+    51: 'First frost warning. Fleeced the chard.',
+    55: 'Beans in, 40 cm apart.',
+  }
+
+  // ---- Meditate: every morning off 0 … 12 ("13-day streak", today 07:12),
+  // skipped off 13, and every morning before that.
+  const meditated = (off) => off !== 13
+
+  // ---- Weight: 71.8, 71.9, 71.7, 71.6, 71.6, 71.5, 71.4 Mon … today (07:05),
+  // 72.0 on the 1st of the month (off 17): "−0.6 kg this month", "−0.4 kg"
+  // this week. Every morning check-in; before it, once a week on its own.
+  const WEIGHT = {
+    6: 71.8, 5: 71.9, 4: 71.7, 3: 71.6, 2: 71.6, 1: 71.5, 0: 71.4,
+    7: 71.9, 8: 72.0, 9: 71.8, 10: 72.0, 11: 72.1, 12: 71.9, 13: 72.0, 14: 72.2, 15: 72.1,
+    16: 72.1, 17: 72.0, 18: 72.3, 19: 72.2, 20: 72.4, 21: 72.3, 22: 72.5, 23: 72.4,
+  }
+  const WEIGHT_BEFORE = { 28: 72.6, 35: 72.8, 42: 72.7, 49: 73.0, 56: 73.1 }
+
+  // ---- Reading (not in a check-in): 40m, none, 55m, 30m, none, 1h 20m and
+  // 1h 06m today = "4h 31m" (DD1), about 58% fiction (D5).
+  // [off, startHour, startMinute, minutes, category]
+  const READING_WEEK = [
+    [6, 21, 5, 40, 'Fiction'],
+    [4, 12, 40, 55, 'Non-fiction'],
+    [3, 21, 30, 30, 'Fiction'],
+    [1, 15, 10, 50, 'Fiction'],
+    [1, 22, 0, 30, 'Non-fiction'],
+    [0, 12, 35, 29, 'Non-fiction'],
+    [0, 17, 30, 37, 'Fiction'],
+  ]
+
+  // ============================================================ the entries
+  // The morning and evening answers are written inside their occurrences, so
+  // each entry's createdAt falls between the occurrence's startedAt and
+  // finishedAt. Occurrences are generated FROM the entries: a tracker with an
+  // entry that day is answered, one without is skipped (a real "No run today").
+  const MORNING = [meditate, weight]
+  const EVENING = [water, stretch, mood, run, strength, garden]
+  const occurrences = []
+  const occurrence = (id, off, { answered, skipped, entries, startedAt, finishedAt }) => {
+    const date = dateKey(dayOf(now, off))
+    const rkey = `${id}-${date}-1`
+    const value = {
+      $type: C.checkin,
+      checkin: id,
+      date,
+      n: 1,
+      ...(answered.length ? { answered } : {}),
+      ...(skipped.length ? { skipped } : {}),
+      ...(entries.length ? { entries } : {}),
+      startedAt: iso(startedAt),
+      ...(finishedAt ? { finishedAt: iso(finishedAt) } : {}),
+      createdAt: iso(startedAt),
+      updatedAt: iso(finishedAt || startedAt),
+    }
+    const row = push(C.checkin, rkey, value)
+    occurrences.push({ uri: row.uri, cid: row.cid, rkey, value })
+  }
+
+  // ---- mornings: Meditate, then Weight, a few minutes after seven. Today is
+  // D1's "Weight 71.4 kg · 07:05" and "Meditate Done · 07:12", finished 07:12.
+  {
+    const r = rng(61)
+    for (const [off, kg] of Object.entries(WEIGHT_BEFORE)) numberEntry(weight, at(now, Number(off), 7, 30), kg)
+    for (let off = MORNING_FROM; off >= 0; off--) {
+      const start = off === 0 ? at(now, 0, 7, 4) : at(now, off, 6, 55 + Math.floor(r() * 15))
+      const weighedAt = plusMin(start, 1)
+      const satAt = off === 0 ? at(now, 0, 7, 12) : plusMin(start, 8 + Math.floor(r() * 4))
+      const answered = []
+      const skipped = []
+      if (meditated(off)) {
+        numberEntry(meditate, satAt, 1)
+        answered.push(meditate.uri)
+      } else skipped.push(meditate.uri)
+      numberEntry(weight, weighedAt, WEIGHT[off])
+      answered.push(weight.uri)
+      occurrence('morning', off, { answered, skipped, entries: [], startedAt: start, finishedAt: satAt })
+    }
+  }
+
+  // ---- evenings: Water, Stretch, Mood, Run, Strength, Garden log, from
+  // about 20:30. Tonight (off 0) has no occurrence yet: "6 to go".
+  {
+    const r = rng(67)
+    for (let off = HISTORY; off >= 1; off--) {
+      if (!checkedIn(off)) continue
+      const start = at(now, off, 20, 30 + Math.floor(r() * 10))
+      let t = start
+      const answered = []
+      const skipped = []
+      const entries = []
+      const tick = () => (t = plusMin(t, 1 + Math.floor(r() * 3)))
+      for (const tr of EVENING) {
+        if (!trackerExists(tr, off)) continue
+        tick()
+        let wrote = []
+        if (tr === water) wrote = [numberEntry(water, t, WATER[off])]
+        else if (tr === stretch && STRETCH[off] != null) wrote = [numberEntry(stretch, t, STRETCH[off])]
+        else if (tr === mood) wrote = [numberEntry(mood, t, MOOD[off], { note: MOOD_NOTES[off] })]
+        else if (tr === run && RUN[off] != null) wrote = [numberEntry(run, t, RUN[off], { note: RUN_NOTES[off] })]
+        else if (tr === strength && STRENGTH[off]) wrote = STRENGTH[off].map((l, i) => lift(strength, plusMin(t, i), l, i))
+        else if (tr === garden && GARDEN[off]) wrote = [note(garden, t, GARDEN[off])]
+        if (wrote.length) {
+          answered.push(tr.uri)
+          // Only many-per-day answers are listed (D-19); a number answer is
+          // found by its per-day rkey.
+          if (tr.substrate !== 'number') entries.push(...wrote.map((e) => e.uri))
+        } else skipped.push(tr.uri)
+      }
+      occurrence('evening', off, { answered, skipped, entries, startedAt: start, finishedAt: tick() })
+    }
+    // Today's water so far, logged outside the check-in (a counter is still
+    // asked tonight: utils/checkin.js#asksAgainAfterLogging).
+    numberEntry(water, at(now, 0, 18, 40), WATER[0])
+  }
+
+  // ---- Reading sessions: this week from DD1, and READING_DAYS_BEFORE days
+  // before it, newest first (two sessions a day while away). The count is
+  // what brings the fixture's XP to 4160 (see the singletons).
+  READING_WEEK.forEach(([off, h, m, min, cat], i) => session(reading, at(now, off, h, m), min, cat, i))
+  {
+    const READING_DAYS_BEFORE = 32
+    const r = rng(11)
+    let days = 0
+    for (let off = 7; off <= HISTORY && days < READING_DAYS_BEFORE; off++) {
+      if (!AWAY.has(off) && r() < 0.3) continue // a few empty days
+      days++
+      const n = AWAY.has(off) ? 2 : 1
+      for (let k = 0; k < n; k++) {
+        const start = at(now, off, k ? 15 : 21, Math.floor(r() * 50))
+        session(reading, start, 20 + Math.floor(r() * 50), r() < 0.6 ? 'Fiction' : 'Non-fiction', k)
+      }
+    }
+  }
+
+  // ============================================== variants: tonight's evening
+  // DD2, D2b, D2c and D3 are tonight's evening part-way through or done. The
+  // answers are the artboards': Water to 8, Stretch done, Mood Good, Run 5.9 km
+  // (the pick that reaches 20), Strength the same as Thursday, a garden note.
+  let later = {}
+  if (variant.evening != null) {
+    const done = variant.evening === 'done'
+    const k = done ? 5 : variant.evening
+    const start = at(now, 0, 20, 31)
+    // Done: answered over the evening and finished at 21:14 (D3, D1b).
+    const times = done ? [32, 41, 47, 58, 73, 84] : [32, 33, 34, 36, 38, 40]
+    const when = (i) => at(now, 0, 20, times[i])
+    const answered = []
+    const entries = []
+    const TONIGHT = [
+      () => {
+        const e = entriesByTracker[water.uri].find((x) => x.value.date === today)
+        e.value.value = 8 // the same per-day rkey: 5 so far becomes 8
+        return []
+      },
+      () => (numberEntry(stretch, when(1), 1), []),
+      () => (numberEntry(mood, when(2), 4), []),
+      () => (numberEntry(run, when(3), 5.9), []),
+      () => STRENGTH[3].map((l, i) => lift(strength, plusMin(when(4), i), l, i).uri),
+      () => [note(garden, when(5), 'Lifted the last of the beetroot.').uri],
+    ]
+    for (let i = 0; i < k; i++) {
+      entries.push(...TONIGHT[i]())
+      answered.push(EVENING[i].uri)
+    }
+    occurrence('evening', 0, { answered, skipped: [], entries, startedAt: start, finishedAt: done ? at(now, 0, 21, 14) : null })
+    // Garden log put off for Later: open until noon tomorrow (D3, D1b).
+    if (done) later = { [`evening|${today}`]: [garden.uri] }
+  }
+
+  // ==================================================== legacy-extra only
+  // A versus scorecard (the game solo) and a running clock, which the Concept D
+  // artboards don't have (D4 lists Reading with "Start", not a clock).
+  let runningTimer = null
+  if (has('legacy-extra')) {
+    const cribbage = tracker('game', 80, {
+      name: 'Cribbage',
+      description: 'Friday nights, 121 up.',
+      inputMethod: 'scorecard',
+      format: 'versus',
+      entryMode: 'generic',
+      color: 'plum',
+      icon: '\u{1F0A1}',
+      roundFields: [{ key: 'points', label: 'Points', type: 'number', scale: 0 }],
+      scoring: { key: 'points', aggregation: 'sum', direction: 'high' },
+      resultMode: 'derived',
+      visibility: 'public',
+    })
+    // [dayOffset, opponent, [[mine, theirs], ...]]
+    const MATCHES = [
+      [4, 'Ada', [[24, 18], [31, 27], [30, 22], [36, 41]]],
+      [2, 'Ada', [[19, 28], [22, 33], [27, 30], [24, 35]]],
+      [0, 'Sam', [[28, 21], [33, 24], [29, 31], [31, 26]]],
+    ]
+    MATCHES.forEach(([off, opp, hands], m) => {
+      const start = at(now, off, 20)
+      const end = plusMin(start, 55)
+      const mine = hands.reduce((n, h) => n + h[0], 0)
+      const theirs = hands.reduce((n, h) => n + h[1], 0)
+      entry(cribbage.uri, tidAt(start.getTime(), LANE.game + m), {
+        trackerKind: 'game',
+        date: dateKey(start),
+        rounds: hands.map(([a, b], i) => ({
+          index: i,
+          fields: [{ key: 'points', value: a }],
+          oppFields: [{ key: 'points', value: b }],
+        })),
+        startedAt: iso(start),
+        endedAt: iso(end),
+        opponent: opp,
+        result: mine > theirs ? 'win' : mine < theirs ? 'loss' : 'draw',
+        value: mine,
+        visibility: cribbage.value.visibility,
+        createdAt: iso(end),
+      })
+    })
+
+    // The running clock (42 m): the to.atpota.tracker.timer singleton.
+    const startedAt = new Date(nowMs - 42 * 60 * 1000)
+    push(C.timer, 'self', {
+      $type: C.timer,
+      tracker: reading.uri,
+      startedAt: iso(startedAt),
+      category: 'Fiction',
+      createdAt: iso(startedAt),
+    })
+    runningTimer = { trackerUri: reading.uri, startedAt: iso(startedAt), category: 'Fiction', note: null }
+  }
 
   // ------------------------------------------------------------------ folders
+  // D-13 keeps folders as the second grouping on Trackers.
   const folders = []
   function folder(name, icon, members, createdOff) {
     const created = at(now, createdOff, 10)
@@ -527,11 +807,49 @@ export function buildFixture(did = PREVIEW_DID, now = new Date(), opts = {}) {
     const r = push(C.folder, rkey, value)
     folders.push({ uri: r.uri, cid: r.cid, rkey, value })
   }
-  folder('Body', '🫀', [reading.uri, run.uri, water.uri, mood.uri], 200)
-  folder('Home', '🏠', [garden.uri, strength.uri, kitchen.uri], 199)
+  folder('Body', '🫀', [run.uri, strength.uri, stretch.uri, water.uri, meditate.uri, weight.uri, mood.uri], 60)
+  folder('Home', '🏠', [garden.uri, kitchen.uri, reading.uri], 59)
+
+  // ---------------------------------------------------------------- check-ins
+  // The setup singleton (D-1): ids, names, ask order and schedule shapes. The
+  // times are this device's, in `storage` below.
+  const setupCreated = at(now, HISTORY + 1, 21)
+  const checkinList = [
+    { id: 'morning', name: 'Morning', trackers: MORNING.map((t) => t.uri), schedule: { kind: 'times', count: 1 } },
+    { id: 'evening', name: 'Evening', trackers: EVENING.map((t) => t.uri), schedule: { kind: 'times', count: 1 } },
+    // Paused: live, it would ask for Mood by day and contradict D4's "Not
+    // rated yet". Mood stays in the evening too.
+    {
+      id: 'mood-sample',
+      name: 'Mood',
+      trackers: [mood.uri],
+      schedule: { kind: 'random', count: 3 },
+      ...(has('random-due') ? {} : { paused: true }),
+    },
+  ]
+  if (has('count')) {
+    checkinList.push({ id: 'weigh-in', name: 'Weigh in', trackers: [weight.uri], schedule: { kind: 'count', count: 2, period: 'week' } })
+    // Once this week already ("1 of 2"), Tuesday after the morning.
+    occurrence('weigh-in', 5, { answered: [weight.uri], skipped: [], entries: [], startedAt: at(now, 5, 7, 20), finishedAt: at(now, 5, 7, 21) })
+  }
+  const checkinsValue = {
+    $type: C.checkins,
+    checkins: checkinList,
+    createdAt: iso(setupCreated),
+    updatedAt: iso(has('count') ? at(now, 6, 9) : setupCreated),
+  }
+  const checkinsRow = push(C.checkins, 'self', checkinsValue)
+
+  // This device (checkinDevice.js): Morning at 07:00, Evening at 20:30, both
+  // reminding; the Mood draws inside 10:00 to 20:00.
+  const deviceSettings = {
+    morning: { times: ['07:00'], remind: true },
+    evening: { times: ['20:30'], remind: true },
+    'mood-sample': { window: { from: '10:00', to: '20:00' } },
+  }
 
   // --------------------------------------------------------------- singletons
-  const prefsCreated = at(now, 240, 9)
+  const prefsCreated = at(now, 95, 9)
   const preferencesValue = {
     $type: C.preferences,
     hand: 'right',
@@ -539,7 +857,11 @@ export function buildFixture(did = PREVIEW_DID, now = new Date(), opts = {}) {
     scheme: 'sky',
     uiStyle: 'default',
     navOrder: ['insights', 'challenges', 'feed', 'profile', 'trackers'],
-    defaultEngagement: 'everyone',
+    // D16: "Who can like and reply · People you follow", "New trackers start
+    // as · Off your profile", "Show my check-in streak · Only me".
+    defaultEngagement: 'following',
+    defaultVisibility: 'unlisted',
+    showStreak: false,
     haptics: false, // no vibration API noise in headless Chromium
     autoShareEnabled: false, // never open the Bluesky composer from a preview
     onboardedAt: iso(prefsCreated),
@@ -548,7 +870,7 @@ export function buildFixture(did = PREVIEW_DID, now = new Date(), opts = {}) {
   const prefsRow = push(C.preferences, 'self', preferencesValue)
 
   // claimedLevel is deliberately high so LevelWatcher never fires a level-up
-  // sheet over a screenshot. The displayed level is derived, not this number.
+  // toast over a screenshot. The displayed level is derived, not this number.
   const progressRow = push(C.progress, 'self', {
     $type: C.progress,
     claimedLevel: 99,
@@ -558,33 +880,17 @@ export function buildFixture(did = PREVIEW_DID, now = new Date(), opts = {}) {
   const profileRow = push(C.profile, 'self', {
     $type: C.profile,
     displayName: PREVIEW_DISPLAY_NAME,
-    description: 'Headless preview harness fixture. Nothing here is real.',
+    description: 'Runs before work, lifts after it, gardens badly at weekends.',
     createdAt: iso(prefsCreated),
   })
 
-  // ------------------------------------------------- the running clock (42 m)
-  const startedAt = new Date(nowMs - 42 * 60 * 1000)
-  push(C.timer, 'self', {
-    $type: C.timer,
-    tracker: reading.uri,
-    startedAt: iso(startedAt),
-    category: 'Papers',
-    createdAt: iso(startedAt),
-  })
-  const runningTimer = {
-    trackerUri: reading.uri,
-    startedAt: iso(startedAt),
-    category: 'Papers',
-    note: null,
-  }
-
-  // ------------------------------------------------------------ two leagues
+  // ------------------------------------------------------------ two challenges
   // Challenges live in the user's own repo (loadChallenges reads the own
-  // collection), so a fixture can only seed leagues this account created. One
-  // running league the account has also joined with Run, one that has ended.
+  // collection), so a fixture can only seed ones this account created. Both
+  // run through October and Alex is in both, with Run and with Reading.
   const challenges = []
   const participations = []
-  function league(createdOff, value) {
+  function challenge(createdOff, value) {
     const created = at(now, createdOff, 10)
     const rkey = tidAt(created.getTime())
     const record = { $type: C.challenge, ...value, createdAt: iso(created), updatedAt: iso(created) }
@@ -593,25 +899,14 @@ export function buildFixture(did = PREVIEW_DID, now = new Date(), opts = {}) {
     challenges.push(c)
     return c
   }
-  const dayKeyOff = (off) => at(now, off, 12).toISOString().slice(0, 10)
-  const autumnKm = league(10, {
-    name: 'Autumn kilometres',
-    description: 'A hundred kilometres between us before the clocks change.',
-    substrate: 'number',
-    goal: { type: 'reach', basis: 'value', aggregation: 'sum', direction: 'increase', targetValue: 1000 },
-    template: { inputMethod: 'value', unit: 'km', scale: 1 },
-    startDate: dayKeyOff(10),
-    endDate: dayKeyOff(-20),
-    visibility: 'public',
-  })
-  {
-    const created = at(now, 9, 18)
+  function join(c, t, createdOff) {
+    const created = at(now, createdOff, 18)
     const rkey = tidAt(created.getTime())
     const record = {
       $type: C.challengeParticipant,
-      challenge: autumnKm.uri,
-      tracker: run.uri,
-      trackerKind: 'number',
+      challenge: c.uri,
+      tracker: t.uri,
+      trackerKind: t.substrate,
       joinedVia: 'bind',
       displayName: PREVIEW_DISPLAY_NAME,
       createdAt: iso(created),
@@ -619,19 +914,75 @@ export function buildFixture(did = PREVIEW_DID, now = new Date(), opts = {}) {
     const row = push(C.challengeParticipant, rkey, record)
     participations.push({ uri: row.uri, cid: row.cid, rkey, value: record })
   }
-  league(44, {
-    name: 'September pages',
-    description: 'Ten hours of reading in the month. Ended.',
-    substrate: 'time',
-    goal: { type: 'reach', basis: 'value', aggregation: 'sum', direction: 'increase', targetValue: 36000 },
-    template: { inputMethod: 'clock', categories: ['Fiction', 'Papers'] },
-    startDate: dayKeyOff(44),
-    endDate: dayKeyOff(14),
+  // Local noon, so the date part reads as the same local day in any time zone
+  // (utils/challenge.js slices the first ten characters).
+  const noonOff = (off) => iso(at(now, off, 12))
+  // The 1st of the month is 17 days back and the 31st 13 ahead: "13 days left".
+  const autumnKm = challenge(20, {
+    name: 'Autumn kilometres',
+    description: 'Most km in October.',
+    substrate: 'number',
+    // Ranked on the sum with no target: "Most km".
+    goal: { type: 'reach', basis: 'value', aggregation: 'sum', direction: 'increase' },
+    template: { inputMethod: 'value', unit: 'km', scale: 1 },
+    startDate: noonOff(17),
+    endDate: noonOff(-13),
     visibility: 'public',
   })
+  join(autumnKm, run, 19)
+  const readEveryDay = challenge(21, {
+    name: 'Read every day',
+    description: '20 minutes a day in October.',
+    substrate: 'time',
+    goal: { type: 'streak', cadence: { frequency: 'daily' } },
+    template: { inputMethod: 'clock', categories: ['Fiction', 'Non-fiction'] },
+    startDate: noonOff(17),
+    endDate: noonOff(-13),
+    visibility: 'public',
+  })
+  join(readEveryDay, reading, 18)
+
+  // ----------------------------------------------------- follows and blocks
+  // Deterministic rkeys, exactly as trackerStore.followUser / blockUser write.
+  const follows = []
+  FOLLOWING.forEach((key, i) => {
+    const subject = FRIENDS.find((f) => f.key === key).did
+    const rkey = deterministicRkey(`${did}|${subject}`)
+    const value = { $type: C.follow, subject, createdAt: iso(at(now, 70 - i * 9, 19)) }
+    const row = push(C.follow, rkey, value)
+    follows.push({ uri: row.uri, cid: row.cid, rkey, value })
+  })
+  const blocks = []
+  BLOCKED.forEach(({ did: subject }, i) => {
+    const rkey = deterministicRkey(`${did}|${subject}`)
+    const value = { $type: C.block, subject, createdAt: iso(at(now, 50 - i * 38, 22)) }
+    const row = push(C.block, rkey, value)
+    blocks.push({ uri: row.uri, cid: row.cid, rkey, value })
+  })
+
+  // ---------------------------------------------------- variants: take away
+  let checkins = { uri: checkinsRow.uri, cid: checkinsRow.cid, rkey: 'self', value: checkinsRow.value }
+  if (has('no-checkins')) {
+    records[C.checkins] = []
+    records[C.checkin] = []
+    occurrences.length = 0
+    checkins = null
+  }
+  if (has('first-run')) {
+    // Only the preferences (without onboardedAt) and the progress singleton:
+    // what a brand new account has once the app has stamped its defaults.
+    delete preferencesValue.onboardedAt
+    for (const nsid of Object.keys(records)) if (nsid !== C.preferences && nsid !== C.progress) records[nsid] = []
+    for (const list of [trackers, folders, challenges, participations, follows, blocks, occurrences]) list.length = 0
+    for (const uri of Object.keys(entriesByTracker)) delete entriesByTracker[uri]
+    checkins = null
+    later = {}
+    runningTimer = null
+  }
 
   // ------------------------------------------------------------------- tidy up
-  // trackerService sorts trackers newest-first and entries by (date, createdAt).
+  // trackerService sorts trackers newest-first and entries by (date, createdAt);
+  // occurrences sort by (date, startedAt, rkey) (trackerService.byOccurrence).
   trackers.sort((a, b) =>
     String(b.value.updatedAt || b.value.createdAt).localeCompare(String(a.value.updatedAt || a.value.createdAt)),
   )
@@ -643,25 +994,40 @@ export function buildFixture(did = PREVIEW_DID, now = new Date(), opts = {}) {
     )
   }
   records[C.entry].sort((a, b) => a.uri.localeCompare(b.uri))
+  occurrences.sort(
+    (a, b) =>
+      String(a.value.date).localeCompare(String(b.value.date)) ||
+      String(a.value.startedAt).localeCompare(String(b.value.startedAt)) ||
+      a.rkey.localeCompare(b.rkey),
+  )
+
+  // What the harness writes to localStorage before the app boots (the keys
+  // checkinDevice.js reads). Later is left out when it is empty.
+  const firstRun = has('first-run')
+  const storage = {}
+  if (checkins) storage[CHECKIN_DEVICE_KEYS.settings(did)] = JSON.stringify(deviceSettings)
+  if (Object.keys(later).length) storage[CHECKIN_DEVICE_KEYS.later(did)] = JSON.stringify(later)
 
   // The localStorage snapshot trackerStore paints from before its first read
-  // (key `tracker-cache-v2-<did>`; see trackerStore §4.2 — exactly these keys).
+  // (key `tracker-cache-v2-<did>`; exactly the keys of trackerStore.persist()).
   const snapshot = {
     trackers,
     entriesByTracker,
     folders,
     challenges,
     participations,
-    follows: [],
+    follows,
     likes: [],
-    blocks: [],
+    blocks,
     dashboards: [],
     widgets: [],
     preferences: { uri: prefsRow.uri, cid: prefsRow.cid, rkey: 'self', value: prefsRow.value },
     progress: { uri: progressRow.uri, cid: progressRow.cid, rkey: 'self', value: progressRow.value },
     referral: null,
-    profile: { uri: profileRow.uri, cid: profileRow.cid, rkey: 'self', value: profileRow.value },
+    profile: firstRun ? null : { uri: profileRow.uri, cid: profileRow.cid, rkey: 'self', value: profileRow.value },
     runningTimer,
+    checkins,
+    checkinRecords: occurrences,
   }
 
   return {
@@ -669,8 +1035,12 @@ export function buildFixture(did = PREVIEW_DID, now = new Date(), opts = {}) {
     handle: PREVIEW_HANDLE,
     displayName: PREVIEW_DISPLAY_NAME,
     now: iso(now),
+    variant: [...variant.flags].join(',') || 'artboard',
     records,
     snapshot,
+    storage,
+    // The same values, parsed: { settings, later } as checkinDevice.js keeps them.
+    device: checkins ? { settings: deviceSettings, later } : { settings: {}, later: {} },
     // Handy for assertions / waiting on the real UI.
     trackerNames: trackers.map((t) => t.value.name),
   }
@@ -722,32 +1092,33 @@ export function buildSpaceFixture(did = PREVIEW_DID, now = new Date()) {
     return `${space}/${repo}/${collection}/${rkey}`
   }
 
-  // ---- the private space: one number track, logged for the last few days
-  const weightRkey = tidAt(at(now, 26, 8).getTime())
-  const weightUri = put(personalUri, did, C.number, weightRkey, {
+  // ---- the private space: one number track, logged for the last few days.
+  //      Not "Weight": the public account already has a Weight tracker.
+  const pulseRkey = tidAt(at(now, 26, 8).getTime())
+  const pulseUri = put(personalUri, did, C.number, pulseRkey, {
     $type: C.number,
-    name: 'Weight',
+    name: 'Resting pulse',
     description: 'Off the public network.',
     inputMethod: 'value',
-    unit: 'kg',
-    scale: 1,
+    unit: 'bpm',
+    scale: 0,
     color: 'plum',
     visibility: 'unlisted',
     createdAt: iso(at(now, 26, 8)),
     updatedAt: iso(at(now, 1, 8)),
   })
-  const WEIGHTS = [
-    [4, 781],
-    [3, 779],
-    [2, 780],
-    [1, 776],
+  const PULSES = [
+    [4, 58],
+    [3, 57],
+    [2, 59],
+    [1, 56],
   ]
-  for (const [off, value] of WEIGHTS) {
+  for (const [off, value] of PULSES) {
     const when = at(now, off, 7.5)
     const date = dateKey(dayOf(now, off))
-    put(personalUri, did, C.entry, deterministicEntryRkey(weightUri, date), {
+    put(personalUri, did, C.entry, deterministicEntryRkey(pulseUri, date), {
       $type: C.entry,
-      tracker: weightUri,
+      tracker: pulseUri,
       trackerKind: 'number',
       date,
       value,

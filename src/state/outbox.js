@@ -1,7 +1,9 @@
 // Durable offline write queue (IndexedDB). Each op is a pending PDS write
 // (put or delete of one record). The key is did::collection::rkey, so a newer
 // op on the same record overwrites the older one — automatic coalescing with
-// last-write-wins semantics (e.g. ten rapid milestone toggles → one op).
+// last-write-wins semantics (e.g. ten rapid milestone toggles → one op). Each
+// op also carries a unique `id`, so the drain can tell the op it wrote from a
+// newer one that replaced it mid-write (deleteOpIf).
 //
 // Substrate-recut cutover: the DB name is bumped to `-v2` so the fresh DB starts
 // empty. The outbox is keyed only by `did`; a code deploy alone never drains it,
@@ -67,6 +69,25 @@ export async function addOps(ops) {
 
 export async function deleteOp(key) {
   await withStore('readwrite', (s) => s.delete(key))
+}
+
+// Delete the op under `key` only if it is still the one the caller drained.
+// A drain writes a SNAPSHOT of the queue; if the record was edited again while
+// that write was in flight, the newer op has replaced the old one under the
+// same key, and a plain deleteOp would throw the newer edit away (it would
+// never sync, and the next load would revert it). Ops carry an `id`; ones
+// queued before ids existed are matched on `ts`. Get and delete share one
+// readwrite transaction, so no enqueue can land between them.
+export async function deleteOpIf(key, op) {
+  await withStore('readwrite', (s) => {
+    const req = s.get(key)
+    req.onsuccess = () => {
+      const cur = req.result
+      if (!cur) return
+      const same = op?.id != null || cur.id != null ? cur.id === op?.id : cur.ts === op?.ts
+      if (same) s.delete(key)
+    }
+  })
 }
 
 export async function getOps(did) {

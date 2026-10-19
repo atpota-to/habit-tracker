@@ -25,6 +25,12 @@
             "maxLength": 2000,
             "maxGraphemes": 1000
           },
+          "prompt": {
+            "type": "string",
+            "maxLength": 1200,
+            "maxGraphemes": 120,
+            "description": "The question a check-in asks for this tracker, e.g. 'How far did you run?' (decision D-1). Optional; absent means the client words a question from the name. Public like the rest of the record, and editable anytime (it re-interprets nothing)."
+          },
           "inputMethod": {
             "type": "string",
             "enum": [

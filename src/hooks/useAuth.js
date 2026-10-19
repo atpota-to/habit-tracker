@@ -2,8 +2,18 @@
 // Picks the OAuth client by VITE_USE_BACKEND_OAUTH (only the BFF client ships
 // today; a browser client can slot in behind the same flag later — callers only
 // ever touch oauthClient.agent.* so nothing downstream changes).
+//
+// Beyond signed in / signed out, two flags the shell shows (neither drops the
+// offline outbox; see oauth-client-backend.js):
+//   - `offline`: signed in on the saved session because the backend couldn't
+//     be reached at launch. Rechecked when the network or the app comes back.
+//   - `needsSignIn` (+ `signInReason` 'expired' | 'reauth'): the session is
+//     over. Writes keep queuing; prompt `login(session.handle || session.did)`.
 import { useEffect, useState } from 'react'
 import { BackendOAuthClient } from '../../oauth-client-backend.js'
+import { resetTrackers, settleLocalClock } from '../state/trackerStore.js'
+import { resetSpaces, refreshSpaces } from '../state/spaceStore.js'
+import { pushToast } from '../state/toastStore.js'
 
 const useBackend = import.meta.env.VITE_USE_BACKEND_OAUTH !== 'false'
 
@@ -28,8 +38,17 @@ function rememberSession(authed) {
 }
 
 let _client = null
-let _state = { isReady: false, isAuthenticated: false, session: null, authError: null }
+let _state = {
+  isReady: false,
+  isAuthenticated: false,
+  session: null,
+  authError: null,
+  offline: false,
+  needsSignIn: false,
+  signInReason: null,
+}
 let _initPromise = null
+let _watching = false
 const _subs = new Set()
 
 function setState(patch) {
@@ -47,10 +66,36 @@ function getClient() {
   return _client
 }
 
+// Mirror the client's offline / needs-sign-in flags, and recheck an offline
+// session when the network or the app comes back. Attached once.
+function watchClient(client) {
+  if (_watching) return
+  _watching = true
+  client.onChange((s) => {
+    if (!_state.isAuthenticated) return
+    const wasOffline = _state.offline
+    setState({ offline: s.offline, needsSignIn: s.needsSignIn, signInReason: s.signInReason, session: s.session || _state.session })
+    // Back from an offline launch: the spaces probe ran without the backend
+    // (or on cached capabilities), so ask again now that it can answer.
+    if (wasOffline && !s.offline) refreshSpaces().catch(() => {})
+  })
+  if (typeof window === 'undefined') return
+  const recheck = () => {
+    if (_state.isAuthenticated && _state.offline) client.revalidate().catch(() => {})
+  }
+  window.addEventListener('online', recheck)
+  if (typeof document !== 'undefined') {
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible') recheck()
+    })
+  }
+}
+
 async function ensureInit() {
   if (_initPromise) return _initPromise
   _initPromise = (async () => {
     const client = getClient()
+    watchClient(client)
     try {
       const { authenticated, session } = await client.initialize()
       rememberSession(authenticated)
@@ -59,13 +104,54 @@ async function ensureInit() {
         isAuthenticated: authenticated,
         session,
         authError: client.authError || null,
+        offline: authenticated && client.offline,
+        needsSignIn: authenticated && client.needsSignIn,
+        signInReason: authenticated ? client.signInReason : null,
       })
     } catch (e) {
       rememberSession(false)
-      setState({ isReady: true, isAuthenticated: false, session: null, authError: e.message })
+      setState({ isReady: true, isAuthenticated: false, session: null, authError: e.message, offline: false, needsSignIn: false, signInReason: null })
     }
   })()
   return _initPromise
+}
+
+/**
+ * Sign out, then leave nothing of the account behind in this tab: the tracker
+ * store (and on this device its snapshot and the check-in times) and the
+ * spaces store (and its cache) are reset, and the page reloads to '/', which
+ * also clears every module cache that has no reset of its own (notifications,
+ * levels, profiles). Queued writes stay in the outbox, keyed by DID, and sync
+ * the next time this account signs in: they are unsynced work, space records
+ * included.
+ *
+ * A clock running on a space tracker exists only in this device's store, so
+ * its session is committed first. When it can't be (its tracker hasn't
+ * loaded, or is archived), the first call refuses and says so, and a second
+ * within a minute (or `{ discardClock: true }`) signs out and loses it.
+ * `{ reload: false }` skips the reload (tests; nothing in the app needs it).
+ * Resolves { ok }.
+ */
+const DISCARD_CLOCK_WINDOW_MS = 60 * 1000
+let _clockWarnedAt = 0
+async function signOutEverywhere(opts) {
+  const reload = opts?.reload !== false
+  if (!(await settleLocalClock())) {
+    const confirmed = opts?.discardClock === true || Date.now() - _clockWarnedAt < DISCARD_CLOCK_WINDOW_MS
+    if (!confirmed) {
+      _clockWarnedAt = Date.now()
+      pushToast('The running clock is only on this device and can’t be saved yet. Sign out again to discard it.', 'info', 6000)
+      return { ok: false, reason: 'clock' }
+    }
+  }
+  _clockWarnedAt = 0
+  await getClient().signOut()
+  resetTrackers({ forgetSnapshot: true })
+  resetSpaces({ forgetCache: true })
+  rememberSession(false)
+  setState({ isAuthenticated: false, session: null, offline: false, needsSignIn: false, signInReason: null })
+  if (reload && typeof window !== 'undefined') window.location.replace('/')
+  return { ok: true }
 }
 
 export function useAuth() {
@@ -79,16 +165,17 @@ export function useAuth() {
   }, [])
 
   const login = (handle) => getClient().signIn(handle)
-  const logout = async () => {
-    await getClient().signOut()
-    rememberSession(false)
-    setState({ isAuthenticated: false, session: null })
-  }
+  // Legacy callers pass the click event (onClick={logout}); it has no
+  // `reload` or `discardClock`, so it behaves like the default.
+  const logout = (opts) => signOutEverywhere(opts)
+  // Ask the backend about the session now (the shell's Retry, or a resync).
+  const revalidate = () => getClient().revalidate()
 
   return {
     ..._state,
     oauthClient: getClient(),
     login,
     logout,
+    revalidate,
   }
 }

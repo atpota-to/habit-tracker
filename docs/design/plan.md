@@ -54,13 +54,13 @@ new shell and sign-in exist (P2.11), and features come back as they're rebuilt.
 
 ## Phase 1 · Check-in data (D-1, D-2, D-11 decided)
 
-- [ ] **P1.1** Lexicons (additive): an optional `prompt` on the tracker
+- [x] **P1.1** Lexicons (additive): an optional `prompt` on the tracker
   lexicons; `to.atpota.tracker.checkins` (singleton, rkey `self`: each
   check-in's id, name, ordered trackers and schedule shape, never clock times);
   `to.atpota.tracker.checkin` (one record per check-in occurrence, rkey
   `<checkinId>-<YYYY-MM-DD>-<n>`). Shapes in `decisions.md` D-1, D-2, D-11.
   Run `npm run lint:lexicons`; add the NSIDs to `TRACKER_COLLECTIONS`.
-- [ ] **P1.2** `utils/checkin.js` (pure), with `scripts/check-checkin.mjs`
+- [x] **P1.2** `utils/checkin.js` (pure), with `scripts/check-checkin.mjs`
   asserting it (like `check-timeline.mjs`):
   - occurrences for a day or week from a schedule (`anytime`, `times`,
     `random`, `count`) plus this device's times and windows;
@@ -72,22 +72,22 @@ new shell and sign-in exist (P2.11), and features come back as they're rebuilt.
     until noon);
   - the streak per schedule period: daily check-ins allow one missed day a
     week; `count` check-ins count periods that met the count.
-- [ ] **P1.3** Store: load and save the check-ins record; this device's times,
+- [x] **P1.3** Store: load and save the check-ins record; this device's times,
   windows and reminder choices in local storage (keyed by DID); occurrence
   records, answers and skips through the outbox. Later stays on the device.
-- [ ] **P1.4** `preferences.defaultVisibility` (D-6), stamped onto new trackers.
-- [ ] **P1.5** Preview fixture (`scripts/preview/fixture.mjs`): morning and
+- [x] **P1.4** `preferences.defaultVisibility` (D-6), stamped onto new trackers.
+- [x] **P1.5** Preview fixture (`scripts/preview/fixture.mjs`): morning and
   evening `times` check-ins, a `random` mood check-in, and a week of occurrence
   records matching the artboards' sample week (Alex Rivera, Run 14.1 of 20 km,
   and so on).
-- [ ] **P1.6** Consumer: make sure both new collections are ignored (they're
+- [x] **P1.6** Consumer: make sure both new collections are ignored (they're
   personal, like `preferences`); no SQL.
-- [ ] **P1.7** Fix the space leaks the mapping found (`data-map.md`, store
+- [x] **P1.7** Fix the space leaks the mapping found (`data-map.md`, store
   risks): project milestone edits on a space project are written to the
   public repo; the running-timer singleton stores a space tracker's URI in
   public; likes and comments on space entries land in public with the space
   URI. Each write must follow its subject into the space, or be refused.
-- [ ] **P1.8** Auth and sync robustness the new shell relies on
+- [x] **P1.8** Auth and sync robustness the new shell relies on
   (`data-map.md` §5.2): an offline cold launch with a saved session stays
   signed in and paints the snapshot; session expiry prompts sign-in instead of
   dropping the outbox; sign-out resets the stores; the onboarding gate waits
@@ -243,5 +243,6 @@ session should know.
 
 | Date | PR | Items | Notes |
 |---|---|---|---|
+| 2026-10-19 | claude/concept-d-build | P1.1–P1.8 | Check-in records, store actions, `utils/checkin.js` (491 assertions), leak fixes, offline and session robustness, fixture. Left for the shell: mount `useForegroundResync`, show `useAuth().needsSignIn`, gate first run with `utils/onboarding.js#needsOnboarding`. Open edge: a transient space read failure can make a space clock look orphaned (`localClockOrphaned`). |
 | 2026-10-19 | #155 | P0.4 | Owner accepted the recommendations, with changes: hard swap (no users yet), any number of check-ins with four schedule kinds, Trackers kept as a complete direct path, a one-page create. D-8 still open. |
 | 2026-10-19 | #155 | P0.1–P0.3 | Design docs, artboards and renderer committed; CLAUDE.md updated. |
