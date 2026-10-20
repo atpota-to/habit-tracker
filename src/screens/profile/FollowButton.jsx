@@ -8,16 +8,22 @@
 // never offers Follow to someone you may follow: busy while the load is on
 // its way; after one that failed, or offline with nothing loaded, it stays in
 // reach, aria-disabled, and a press says why (architecture rule 8).
+//
+// Signed out (a public page, P6.19) there is no account to follow from, so
+// there is no button.
 import { Button } from '../../ui'
 import { followUser, isBlocked, isFollowing, unfollowUser, useTrackers } from '../../state/trackerStore.js'
 import { pushToast } from '../../state/toastStore.js'
 import { useOwnRecords } from '../../hooks/useOwnRecords.js'
+import { useSignedOut } from '../../hooks/useSignedOut.js'
 import { FOLLOW_WAITS } from '../../utils/engagement.js'
 
 /** `name` is what the button's accessible name calls them; without one it says "this account". */
 export default function FollowButton({ did, name, size = 'lg', full = false, variant, className }) {
   useTrackers() // re-render when follows or blocks change
   const own = useOwnRecords()
+  const signedOut = useSignedOut()
+  if (signedOut) return null
   const blocked = isBlocked(did)
   const following = !blocked && isFollowing(did)
   const who = name || 'this account'

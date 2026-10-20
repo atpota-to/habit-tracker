@@ -3,7 +3,12 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-    <meta name="description" content="Track habits, goals, and data on the AT Protocol. Works offline." />
+    <!--
+      The description, the title and apple-mobile-web-app-title are filled in
+      from src/constants/app.js by vite.config.js (appWords), in dev and in the
+      build. The name is decision D-14: one edit there.
+    -->
+    <meta name="description" content="%APP_DESCRIPTION%" />
     <!--
       The page colour per scheme (--page in src/ui/tokens.css, written as
       rgb() so hex lives only in the tokens file). The pre-paint script below
@@ -19,10 +24,10 @@
     <!-- installable PWA / iOS standalone -->
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
-    <meta name="apple-mobile-web-app-title" content="tracker" />
+    <meta name="apple-mobile-web-app-title" content="%APP_NAME%" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
 
-    <title>tracker</title>
+    <title>%APP_NAME%</title>
 
     <!--
       Pre-paint theme: src/app/theme.js PREPAINT_SCRIPT, copied verbatim

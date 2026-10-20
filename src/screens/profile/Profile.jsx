@@ -29,6 +29,17 @@
 // Your own DID or handle goes to You (/profile), which another group builds;
 // your own followers and following lists (/profile/<you>/followers) stay
 // here, so You can link to them.
+//
+// Signed out (a shared link, P6.19, D-22: app/PublicLayout draws the way in)
+// the page reads the same public data and writes nothing: no Follow (in the
+// head or on the people lists), no Track this too and no tile menus
+// (PublicTiles), the cards read only (FriendCard, with no block menu), and
+// More holds only Open on Bluesky. Share stays (the share sheet or the
+// clipboard) and moves up beside More, as Follow's row is gone. A
+// profile is the root of a shared link: Back is nav.js#usePublicBack (on a
+// phone "What is [App name]?" to the landing, on desktop none). Any DID or
+// handle is just a profile, yours too. The tab names the page ("Mira Okafor ·
+// [App name]").
 import { forwardRef, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { Link, Navigate, useLocation, useParams } from 'react-router-dom'
 import {
@@ -54,8 +65,10 @@ import {
 } from '../../ui'
 import { Screen, ScreenBody, ScreenHeader } from '../../app/Screen.jsx'
 import SyncStatus from '../../app/SyncStatus.jsx'
-import { FRIENDS_PATH, NEW_CHALLENGE_PATH, YOU_PATH, go, isMe, profilePath, useBack } from '../../app/nav.js'
+import { FRIENDS_PATH, NEW_CHALLENGE_PATH, YOU_PATH, go, isMe, profilePath, useBack, usePublicBack } from '../../app/nav.js'
 import { useAuth } from '../../hooks/useAuth.js'
+import { useSignedOut } from '../../hooks/useSignedOut.js'
+import { useDocumentTitle } from '../../hooks/useDocumentTitle.js'
 import { useIsMobile } from '../../hooks/useIsMobile.js'
 import { useMinute } from '../../hooks/useMinute.js'
 import { usePeopleActor } from '../../hooks/usePeopleActor.js'
@@ -85,6 +98,7 @@ import FollowButton from './FollowButton.jsx'
 import { useModeration, personWords } from './Moderation.jsx'
 import { reportItem } from '../moderation/items.jsx'
 import { splitAtUri } from '../../utils/permalinks.js'
+import { APP_NAME } from '../auth/Brand.jsx'
 import s from './Profile.module.css'
 
 export { FollowButton }
@@ -138,12 +152,17 @@ function NoSuchPage({ actor }) {
 
 function Missing({ actor, resolving }) {
   const titleId = useId()
-  const back = useBack(FRIENDS_PATH, 'Friends')
+  const signedOut = useSignedOut()
+  const appBack = useBack(FRIENDS_PATH, 'Friends')
+  const publicBack = usePublicBack(null)
+  const back = signedOut ? publicBack : appBack
   const { online } = useSync()
   const who = actor ? `@${String(actor).replace(/^@/, '')}` : 'This account'
+  const title = resolving ? who : 'Can’t find this account'
+  useDocumentTitle(signedOut ? `${title} · ${APP_NAME}` : null)
   return (
     <Screen name="profile" labelledBy={titleId}>
-      <ScreenHeader back={back} title={resolving ? who : 'Can’t find this account'} titleId={titleId} />
+      <ScreenHeader back={back} title={title} titleId={titleId} />
       <ScreenBody>
         {resolving ? (
           <Loading label="Finding the account">
@@ -286,8 +305,12 @@ function ProfileTabs({ actor, tab }) {
 
 function Head({ did, actor, p, titleId, level, levelLoading = false, iBlocked = false, streak, mod, desktop, avState, hidden = false }) {
   const { session } = useAuth()
+  const signedOut = useSignedOut()
   useTrackers() // the follow the counts are checked against
-  const back = useBack(FRIENDS_PATH, 'Friends')
+  const appBack = useBack(FRIENDS_PATH, 'Friends')
+  // Signed out there is no Friends: the profile is the root of a shared link.
+  const publicBack = usePublicBack(null)
+  const back = signedOut ? publicBack : appBack
   const displayName = p.effective.displayName || ''
   const handle = p.handle
   const name = displayName || (handle ? `@${handle}` : 'An account')
@@ -309,36 +332,46 @@ function Head({ did, actor, p, titleId, level, levelLoading = false, iBlocked = 
   const following = countWords(followingCount, live && p.countsKnown.following, 'following')
   const chip = levelChip(level)
   const streakText = streakWords(streak)
-  const report = reportItem({ type: 'account', did, handle, name: displayName || undefined }, session?.did || null, `Report ${personWords(person)}`)
-  const items = [
-    ...(report ? [report] : []),
-    iBlocked
-      ? { label: `Unblock ${personWords(person)}`, icon: <Icons.block size={18} />, onSelect: () => unblockAccount(session?.did || null, did) }
-      : { label: `Block ${personWords(person)}`, icon: <Icons.block size={18} />, onSelect: () => mod.block(person) },
-    ...(!hidden
-      ? [
-          {
-            label: 'Invite to a challenge',
-            icon: <Icons.trophy size={18} />,
-            // The new challenge's invite step reads this list (location.state.invite).
-            onSelect: () => go(NEW_CHALLENGE_PATH, { state: { invite: [{ did, handle: handle || undefined, displayName: displayName || undefined, avatar: p.effective.bskyAvatarUrl || undefined }] } }),
-          },
-        ]
-      : []),
-    { label: 'Open on Bluesky', icon: <Icons.globe size={18} />, separated: true, onSelect: () => window.open(`https://bsky.app/profile/${encodeURIComponent(handle || did)}`, '_blank', 'noopener') },
-  ]
+  const bluesky = { label: 'Open on Bluesky', icon: <Icons.globe size={18} />, onSelect: () => window.open(`https://bsky.app/profile/${encodeURIComponent(handle || did)}`, '_blank', 'noopener') }
+  // Signed out, Report, Block and Invite need an account: Open on Bluesky is all that's left.
+  const report = signedOut ? null : reportItem({ type: 'account', did, handle, name: displayName || undefined }, session?.did || null, `Report ${personWords(person)}`)
+  const items = signedOut
+    ? [bluesky]
+    : [
+        ...(report ? [report] : []),
+        iBlocked
+          ? { label: `Unblock ${personWords(person)}`, icon: <Icons.block size={18} />, onSelect: () => unblockAccount(session?.did || null, did) }
+          : { label: `Block ${personWords(person)}`, icon: <Icons.block size={18} />, onSelect: () => mod.block(person) },
+        ...(!hidden
+          ? [
+              {
+                label: 'Invite to a challenge',
+                icon: <Icons.trophy size={18} />,
+                // The new challenge's invite step reads this list (location.state.invite).
+                onSelect: () => go(NEW_CHALLENGE_PATH, { state: { invite: [{ did, handle: handle || undefined, displayName: displayName || undefined, avatar: p.effective.bskyAvatarUrl || undefined }] } }),
+              },
+            ]
+          : []),
+        { ...bluesky, separated: true },
+      ]
   // The button's name says every choice behind it.
-  const menuLabel = `More for ${personWords(person)}: ${orWords([report && 'report', iBlocked ? 'unblock' : 'block', !hidden && 'invite to a challenge', 'open on Bluesky'].filter(Boolean))}`
+  const menuLabel = signedOut
+    ? `More for ${personWords(person)}: open on Bluesky`
+    : `More for ${personWords(person)}: ${orWords([report && 'report', iBlocked ? 'unblock' : 'block', !hidden && 'invite to a challenge', 'open on Bluesky'].filter(Boolean))}`
   const share = () => shareLink({ url: profileLink({ did, handle, name: displayName || undefined }, session), title: displayName || (handle ? `@${handle}` : 'A profile') }, 'Profile link')
   const naming = p.loading && !displayName && !handle
   return (
     <header className={s.head}>
       <div className={s.backRow}>
-        <BackLink href={back.href} linkAs={Link} onClick={back.onClick}>
-          {back.label}
-        </BackLink>
+        {back && (
+          <BackLink href={back.href} linkAs={Link} onClick={back.onClick} state={back.state} plain={back.plain}>
+            {back.label}
+          </BackLink>
+        )}
         <span className={s.backTools}>
           {!desktop && <SyncStatus layout="phone" />}
+          {/* Signed out there is no Follow, so Share moves up beside More. */}
+          {signedOut && !hidden && <IconButton label="Share profile" icon={<Icons.share size={20} />} variant="bare" onClick={share} />}
           <Menu label={menuLabel} items={items} />
         </span>
       </div>
@@ -392,7 +425,7 @@ function Head({ did, actor, p, titleId, level, levelLoading = false, iBlocked = 
             </span>
           </div>
         )}
-        {!hidden && (
+        {!hidden && !signedOut && (
           <div className={s.actions}>
             <FollowButton did={did} name={sayName} full size="md" />
             <IconButton label="Share profile" icon={<Icons.share size={20} />} size="md" className={s.share} onClick={share} />
@@ -409,6 +442,8 @@ function Head({ did, actor, p, titleId, level, levelLoading = false, iBlocked = 
 
 function TrackersTab({ did, p, now, who, avState, held = false, blockFailed = false, blockBusy = false, retry }) {
   const { session } = useAuth()
+  // Signed out a tile has no Track this too (PublicTiles) and no More.
+  const signedOut = useSignedOut()
   const { trackers } = useTrackers()
   const week = usePeopleWeek(did, { now, active: !p.blocked && !held })
   const copies = useMemo(() => {
@@ -424,7 +459,7 @@ function TrackersTab({ did, p, now, who, avState, held = false, blockFailed = fa
     return (
       // The tiles' own grid (PublicTiles' Board), so nothing reflows when they land.
       <Loading label="Loading their trackers">
-        <Board as="div" min={200} className={`${s.board} ${s.tileSkeletons}`}>
+        <Board as="div" min={200} className={`${s.board} ${s.tileSkeletons}${signedOut ? ` ${s.tileSkeletonsBare}` : ''}`}>
           {[0, 1, 2, 3].map((i) => (
             <Skeleton key={i} radius={24} height="var(--tile-skeleton-h)" />
           ))}
@@ -439,7 +474,10 @@ function TrackersTab({ did, p, now, who, avState, held = false, blockFailed = fa
         avState={avState}
         failed={blockFailed || p.failed.trackers ? { title: 'Couldn’t load their trackers', retry, busy: p.loading || blockBusy } : null}
         words={{
-          dark: { title: 'Their trackers are coming online', text: 'Public trackers show here once the social feed is switched on, each one ready to track too.' },
+          dark: {
+            title: 'Their trackers are coming online',
+            text: signedOut ? 'Public trackers show here once the social feed is switched on.' : 'Public trackers show here once the social feed is switched on, each one ready to track too.',
+          },
           offline: OFFLINE('Their public trackers'),
           unknown: { title: 'No public trackers to show', text: HEDGE },
           live: { title: 'No public trackers yet', text: who ? `When ${who} makes a tracker public, it shows here.` : 'When they make a tracker public, it shows here.' },
@@ -452,12 +490,14 @@ function TrackersTab({ did, p, now, who, avState, held = false, blockFailed = fa
   const tiles = p.publicTrackers.map((row, i) => {
     const entries = row.kind === 'list' ? [...(week.byTracker[row.uri] || []), ...(recent[row.uri] || [])] : week.byTracker[row.uri] || []
     const tile = trackerTile(row, entries, now, { partial: week.partial })
-    // Report a tracker from its tile's More menu (never your own).
-    const report = reportItem(
-      { type: 'tracker', uri: row.uri, did, collection: splitAtUri(row.uri)?.collection || undefined, handle: p.handle || undefined, name: p.effective.displayName || undefined, label: tile.title },
-      session?.did || null,
-      'Report this tracker',
-    )
+    // Report a tracker from its tile's More menu (never your own; signed out, none).
+    const report = signedOut
+      ? null
+      : reportItem(
+          { type: 'tracker', uri: row.uri, did, collection: splitAtUri(row.uri)?.collection || undefined, handle: p.handle || undefined, name: p.effective.displayName || undefined, label: tile.title },
+          session?.did || null,
+          'Report this tracker',
+        )
     const meta = report ? <Menu label={`More: report ${names[i]}`} items={[report]} /> : undefined
     return { row, tile, copy: copies.get(row.uri) || null, meta, name: names[i] }
   })
@@ -473,6 +513,8 @@ function TrackersTab({ did, p, now, who, avState, held = false, blockFailed = fa
 
 function CheckinsTab({ did, p, now, desktop, mod, avState, held = false, blockFailed = false, blockBusy = false, retry }) {
   const { session } = useAuth()
+  // Signed out a card has no block menu (and the card reads only: FriendCard).
+  const signedOut = useSignedOut()
   const { online } = useSync()
   const viewer = session?.did || null
   const { follows } = useTrackers()
@@ -559,7 +601,7 @@ function CheckinsTab({ did, p, now, desktop, mod, avState, held = false, blockFa
               onToggleThread={toggle}
               threadCount={counts[c.id]}
               onThreadCount={(n) => setCounts((m) => (m[c.id] === n ? m : { ...m, [c.id]: n }))}
-              mod={mod}
+              mod={signedOut ? null : mod}
             />
           </li>
         ))}
@@ -664,6 +706,10 @@ function ProfileView({ did, actor, tab, hint }) {
   // Who a sentence names: their first name, else their handle, else nobody
   // (the sentence then says "they").
   const who = displayName ? displayName.split(' ')[0] : p.handle ? `@${p.handle}` : ''
+  // Signed out the tab names the page as its h1 does (Head), once it can.
+  const h1 = displayName || (p.handle ? `@${p.handle}` : p.loading ? '' : 'An account')
+  const signedOut = useSignedOut()
+  useDocumentTitle(signedOut && h1 ? `${h1} · ${APP_NAME}` : null)
 
   // The block read pending holds the tabs; failed, they say so (Try again reads it all again).
   const held = !by.known && !by.failed
@@ -715,6 +761,8 @@ function ProfileView({ did, actor, tab, hint }) {
 function PeopleList({ did, actor, tab, hint }) {
   const titleId = useId()
   const { session } = useAuth()
+  // Signed out the rows have no Follow. Back already goes to the profile, a public page.
+  const signedOut = useSignedOut()
   const { follows } = useTrackers()
   const viewer = session?.did || null
   const mine = !!viewer && did === viewer
@@ -749,6 +797,8 @@ function PeopleList({ did, actor, tab, hint }) {
   const dids = all.filter((d) => !exclude.has(d))
   const rows = useProfiles(dids)
   const title = tab === 'following' ? 'Following' : 'Followers'
+  // The tab says whose list it is, as the line under the h1 does: "Followers · Mira Okafor · [App name]".
+  useDocumentTitle(signedOut ? [title, known, APP_NAME].filter(Boolean).join(' · ') : null)
   const avState = useAvState(p.followerDids.length > 0 || p.followingDids.length > 0)
 
   const failedTitle = tab === 'followers' ? (mine ? 'Couldn’t load your followers' : 'Couldn’t load their followers') : 'Couldn’t load who they follow'
@@ -811,7 +861,7 @@ function PeopleList({ did, actor, tab, hint }) {
               href={me ? YOU_PATH : profilePath(d)}
               linkAs={Link}
               chevron={false}
-              trailing={me ? undefined : <FollowButton did={d} name={named || undefined} size="sm" variant="secondary" />}
+              trailing={me || signedOut ? undefined : <FollowButton did={d} name={named || undefined} size="sm" variant="secondary" />}
             />
           )
         })}

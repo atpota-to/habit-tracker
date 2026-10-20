@@ -10,6 +10,7 @@ node scripts/preview/shoot.mjs / /trackers detail:Run
 node scripts/preview/shoot.mjs --size both --theme both /friends
 node scripts/preview/shoot.mjs --all --out /tmp/shots
 node scripts/preview/shoot.mjs / --logged-out --theme both
+node scripts/preview/shoot.mjs --logged-out person:Mira detail:Mira/Run --size both --theme both
 node scripts/preview/shoot.mjs --social /friends person:Mira --size both --theme both
 ```
 
@@ -22,16 +23,17 @@ on the page went wrong (see "Failure checks").
 |---|---|
 | `shoot.mjs` | Starts the dev server, fakes the BFF and the PDS, seeds storage, pins the clock, drives Chromium, checks the DOM contract, writes PNGs. |
 | `fixture.mjs` | `buildFixture(did, now, { theme, variant })` → `{ records, snapshot, storage, device }`: a whole fake repo dated **relative to `now`**, plus the device-local check-in settings to seed. `buildSpaceFixture(did, now)` is the permissioned side for `--spaces`. Deterministic: same `did`, `now` and `variant` give identical output. |
-| `socialFixture.mjs` | `--social`: `buildSocialFixture(base, now, { stripe, bskyBio })` → the people around Alex (`directory`), each one's public repo (`repos`, Alex's is the base fixture's plus `own`), what `--social` adds to Alex's live repo (`own`) and cold paint (`snapshot`), the like the levels view leaves out (`levelsExempt`), the supporters, the Notifications read mark. Nothing is dated after `now`. `buildDirectory(base)` is the people alone (`--referral`); `socialPath` and `socialNames` serve the targets. |
+| `socialFixture.mjs` | `--social` and `--logged-out`: `buildSocialFixture(base, now, { stripe, bskyBio })` → the people around Alex (`directory`), each one's public repo (`repos`, Alex's is the base fixture's plus `own`), what `--social` adds to Alex's live repo (`own`) and cold paint (`snapshot`), the like the levels view leaves out (`levelsExempt`), the supporters, the Notifications read mark. Nothing is dated after `now`. `buildDirectory(base)` is the people alone (`--referral`); `socialPath` and `socialNames` serve the targets. |
 | `appview.mjs` | `--social`: `buildAppView(social, { log, warn, mode })` indexes every repo with the consumer's own registry and row mapper (`jetstream-consumer/src/collections.js`, `mapper.js`), works out the four views the way the SQL does, and answers PostgREST (`handle({ method, url, headers })`, which never throws), as strict about columns as PostgREST (`sqlColumns()` reads them from `sql/*.sql`). `mode` is `--appview`'s. |
-| `socialNet.mjs` | `--social` (identity alone for `--referral`): the public Bluesky AppView (profiles, at most 25 a call; Bluesky follows), the PLC directory and the people's PDS, answered from the same fixture. |
-| `flags.mjs` | The run-wide flags' file-name suffix, the BFF answers they own (Stripe, blob uploads, `--fail-writes`, `--report`, `--first-load`), the `--verbose` write log, the `choose:` and `--goto` steps, `--preload`'s lazy modules, and the `PREVIEW_URL` server check. |
+| `socialNet.mjs` | `--social` and `--logged-out` (identity alone for `--referral`): the public Bluesky AppView (profiles, at most 25 a call; Bluesky follows), the PLC directory and the people's PDS, answered from the same fixture. |
+| `flags.mjs` | The run-wide flags' file-name suffix, the BFF answers they own (Stripe, blob uploads, `--fail-writes`, `--report`, `--first-load`), the `--verbose` write log, the `choose:` and `--goto` steps, `--preload`'s lazy modules, the `PREVIEW_URL` server check, and signed out (`--logged-out`): the shot names, the screen key and address a page must land on, the BFF's 401s, and the fake `/oauth/login`. |
 
 Nothing under `src/`, `backend/` or `lexicons/` is touched: the harness works
-entirely from outside the app. It imports one app module, the framework-free
-`src/app/theme.js`, for the theme key it seeds (and, for `--social`, the
-consumer's registry and mapper, so the fake AppView's rows are the real
-consumer's). `scripts/check-preview-social.mjs` checks the social side. The
+entirely from outside the app. It imports three framework-free app modules:
+`src/app/theme.js` for the theme key it seeds, and `src/app/gate.js#signedOutView`
+and `src/app/nav.js#publicPageOf`, which say what a signed-out address draws,
+so its names and checks follow the gate (and, for `--social`, the consumer's
+registry and mapper, so the fake AppView's rows are the real consumer's). `scripts/check-preview-social.mjs` checks the social side. The
 type is self-hosted (`src/ui/fonts.css`, `@fontsource`), so shots show the
 real Gabarito and Rethink Sans with no font cache to fetch.
 
@@ -51,7 +53,14 @@ real Gabarito and Rethink Sans with no font cache to fetch.
    run.
 2. **Fake BFF.** A Playwright route on `**/__bff/**`:
    - `/oauth/session` → `{authenticated: true, user: {did, handle, displayName}}`
-     (`{authenticated: false}` under `--logged-out`; held open under `--booting`)
+     (under `--logged-out`, the real backend's 401 unless the request carries
+     the token the fake `/oauth/login` handed back; held open under `--booting`)
+   - `/oauth/login` → 302 straight back to its `redirect_uri` with
+     `?session=<token>&did=<the fixture DID>`, as the backend's callback
+     redirects (the account's host is left out; any handle signs in as the
+     fixture account), so a sign-in from a step comes back signed in. A
+     `redirect_uri` on another origin, or one carrying `ref` or the trip's
+     own params, is a failure (see "`--logged-out`")
    - `/oauth/proxy` → a tiny in-memory PDS reading the `X-XRPC-Method` header:
      `com.atproto.repo.listRecords` (paged), `getRecord`, `describeRepo`,
      `putRecord`, `createRecord`, `deleteRecord`, `uploadBlob`,
@@ -70,8 +79,8 @@ real Gabarito and Rethink Sans with no font cache to fetch.
      (create, put, delete, an upload, a report, a Stripe hand-off) is printed.
    Every request to another host (Supabase, `public.api.bsky.app`,
    `plc.directory`, …) gets a harmless empty answer of the right type
-   (images a 1×1 GIF, other DIDs resolve to nothing), unless `--social`
-   answers it (below).
+   (images a 1×1 GIF, other DIDs resolve to nothing), unless `--social` or
+   `--logged-out` answers it (below).
 3. **Seeded storage.** Before any page script runs, an init script writes
    `tracker-had-session`, `tracker-backend-did`,
    `tracker-backend-session-<did>`, the `tracker-cache-v2-<did>` store
@@ -80,7 +89,10 @@ real Gabarito and Rethink Sans with no font cache to fetch.
    `tracker-checkin-device-<did>`, and Later, `tracker-checkin-later-<did>`,
    when it holds something). The app therefore boots **signed in and already
    painted**, then confirms itself against the fake PDS. Signed out, only
-   the theme (and `--no-shortcuts`) land. With `--cold` (and `--first-load`)
+   the theme (and `--no-shortcuts`, `--referral`'s pending invite) land, and
+   what an earlier target's sign-in round trip or `?ref=` left (the token,
+   the session hint, the snapshot, the pending invite) is cleared, so every
+   target starts as a stranger's browser. With `--cold` (and `--first-load`)
    the snapshot is not seeded, and one an earlier target's load left behind
    is removed, so every target starts as a new device.
 4. **The clock.** The fixture is built at a moment and the browser clock is
@@ -101,7 +113,10 @@ real Gabarito and Rethink Sans with no font cache to fetch.
    `/notifications` gets another second (and quiet again), because it marks
    itself read 800 ms after its read; the reads `--first-load hold` holds
    don't count either. Then `--preload`, `--offline`, the steps, `--wait`,
-   the checks and the shot.
+   the checks and the shot. A step that leaves the document (a sign-in
+   through the fake `/oauth/login`, a reload) waits for all of this again on
+   the new page, for `ready` when it came back signed in. On a public page
+   signed out the `aria-busy` wait is 6 s, not 3.
 6. **Contexts.** One browser context per scenario × size × theme (the seeds
    and the fake PDS are per context, so a click path that writes on one pass
    never leaks into the next), up to `--jobs` (4) at a time.

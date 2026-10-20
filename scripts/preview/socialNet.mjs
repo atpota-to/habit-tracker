@@ -1,5 +1,7 @@
 // The other hosts the app reaches, answered consistently with the social
-// fixture (shoot.mjs --social; the identity half alone for --referral):
+// fixture (shoot.mjs --social, and --logged-out, whose visitor reads public
+// pages off the owner's PDS with the AppView dark; the identity half alone
+// for --referral):
 //
 //   the public Bluesky AppView (utils/appViewService.js, public.api.bsky.app)
 //     app.bsky.actor.getProfiles (25 actors at most, as Bluesky enforces),
@@ -38,7 +40,8 @@ const lower = (s) => String(s || '').trim().toLowerCase().replace(/^@/, '')
  * `directory`: Map did -> person (socialFixture.mjs#buildDirectory).
  * `repos`: the social fixture's repos, or null for identity only.
  * `liveRepo`: the harness's own repo for `did` (makeRepo in shoot.mjs).
- * `counts(did)`: { followers, follows } for a profile view, optional.
+ * `counts(did)`: { followers, follows } for a profile view, optional (0
+ * without: --logged-out with the AppView dark has no graph to count).
  */
 export function makeSocialNet({ directory, repos = null, liveRepo = null, did = null, counts = null }) {
   const people = new Map(directory)

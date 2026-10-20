@@ -13,15 +13,21 @@
 // stays, its name says why it holds, and a press says so (trackToo.js). It
 // looks it too: busy while your trackers load, held (dimmed) when they
 // couldn't or wait on a connection.
+//
+// Signed out (a public page, P6.19) a tile has no action: there is no
+// account to copy it into. The profile's loading tiles take the height of
+// one without it (Profile.module.css .tileSkeletonsBare).
 import { Board, Icons, Tile } from '../../ui'
 import { openTracker } from '../../app/nav.js'
 import { useOwnRecords } from '../../hooks/useOwnRecords.js'
+import { useSignedOut } from '../../hooks/useSignedOut.js'
 import { TRACK_TOO_WAITS, trackThisToo } from '../friends/trackToo.js'
 import s from './Profile.module.css'
 
 export function PublicTile({ row, tile, copy, meta, caption, note, name }) {
   const named = name || tile.title
   const own = useOwnRecords()
+  const signedOut = useSignedOut()
   const waits = copy ? null : TRACK_TOO_WAITS[own]
   // Once you track it, the action is a way to your copy, not a toggle (it
   // can't be un-pressed): a plain button named for where it goes.
@@ -48,7 +54,7 @@ export function PublicTile({ row, tile, copy, meta, caption, note, name }) {
       // action keeps the foot to itself.
       note={note !== undefined ? note : tile.quote ? `“${tile.quote.text}”` : tile.note || undefined}
       caption={caption}
-      action={action}
+      action={signedOut ? undefined : action}
       size="auto"
       className={tile.quote && note === undefined ? `${s.tile} ${s.quoteTile}` : s.tile}
     />

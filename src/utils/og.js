@@ -22,8 +22,9 @@ function qs(params = {}) {
   return usp.toString()
 }
 
-// A dynamic OG card image URL. `kind` drives the layout/icon; the rest are the
-// display fields (title, subtitle, value, unit, handle, hue).
+// A dynamic OG card image URL. `kind` picks the card's label; the rest are
+// the display fields (title, subtitle, value, unit, handle). api/og.js still
+// accepts and ignores `hue` from older links.
 export function ogImageUrl(params = {}) {
   return `${appOrigin()}/api/og?${qs(params)}`
 }

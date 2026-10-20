@@ -46,7 +46,7 @@ export default function PageHeader({
   const sub = !!back
   const backNode =
     back && typeof back === 'object' && !('$$typeof' in back) ? (
-      <BackLink href={back.href} onClick={back.onClick} linkAs={back.linkAs} plain={!!back.plain} {...(back.state ? { state: back.state } : {})}>
+      <BackLink href={back.href} onClick={back.onClick} linkAs={back.linkAs} plain={!!back.plain} state={back.state}>
         {back.label}
       </BackLink>
     ) : (

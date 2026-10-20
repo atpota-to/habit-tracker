@@ -10,13 +10,16 @@
  * (--first-load, --cold and --preload's lazy screens among them), --goto's
  * wait for the new screen (in a bare browser page; skipped without one), the
  * P6.18 fixture variants (no-trackers, all-archived, reminders-off), the
- * friends' check-in occurrences, nothing dated after `now`, and determinism.
+ * friends' check-in occurrences, nothing dated after `now`, and determinism;
+ * and signed out (P6.19, --logged-out): the names, the screen keys and the
+ * addresses a public page stays at, the BFF's 401s, the fake /oauth/login's
+ * round trip, and the network a visitor reads with the AppView dark.
  *
  * The records that must stay hidden (an unlisted tracker, both directions
  * of a block, a closed reply gate) are checked by driving the app's OWN
  * services (src/services/feedService.js, notificationService.js, bundled
  * with esbuild against the fake AppView), so a regression in a read rule
- * fails here, not only in a shot.
+ * fails here, not only in a shot. So is what a stranger (no viewer) reads.
  *
  * `gap` checks set what the app works out, through its own pure code and
  * the queries its hooks send to this fixture (D15's Sleep tile, the
@@ -409,6 +412,24 @@ await check("HIDDEN: All, Following and Mira's profile never show her unlisted M
   eq([...new Set(data.map((e) => `${e.did === MIRA ? 'mira' : e.did === BLOCKER ? 'blocker' : 'blocked-one'} ${e.visibility}`))].sort(), ['blocked-one public', 'blocker public', 'mira unlisted'])
 })
 
+// A stranger (signed out, P6.19): no viewer, so nobody's blocks are theirs.
+// What a public page reads, through the app's own services: Mira's
+// check-ins without her unlisted Mood, and her lead's every like and reply
+// (blocked-one's among them: Alex's blocks are not the stranger's), none of
+// them the viewer's.
+await check("a stranger (no viewer): Mira's check-ins without Mood; her lead's 4 likes and 2 replies, none liked by them; no blocks, no follow edges", async () => {
+  const mood = trackerOf('mira', 'Mood')
+  const hers = await feed.loadUserFeed({ did: MIRA, viewerDid: null, blockedDids: [], limit: 60 })
+  ok(hers.some((i) => i.uri === miraLead().uri), "her lead is there")
+  eq(hers.filter((i) => i.trackerUri === mood.uri).map((i) => i.name), [], 'no Mood')
+  const e = await feed.loadEngagement(miraLead().uri, null, [])
+  eq([e.likeCount, e.likedByMe], [4, false], 'likes')
+  eq(e.comments.map((c) => c.text).sort(), ['Dry at last. Same loop tomorrow?', 'Saw you on the canal.'], 'replies')
+  eq([...(await feed.loadBlockExclusion(null, []))], [], 'block exclusion')
+  eq(await feed.loadRelationship(null, MIRA), { viewerFollowsOwner: null, ownerFollowsViewer: null }, 'relationship')
+  eq((await feed.loadPublicTrackers(MIRA)).filter((t) => t.name === 'Mood'), [], 'her trackers')
+})
+
 await check("HIDDEN rule, other way: Sam's unlisted Run still counts on Autumn kilometres (enrolment is the grant)", async () => {
   const run = trackerOf('sam', 'Run')
   eq(run.value.visibility, 'unlisted', 'unlisted')
@@ -580,6 +601,59 @@ await check("targets: activity:Mira is her newest card's lead (Run), detail:Mira
   eq(S.socialPath('person', 'rowan/following', social), `/profile/${did('rowan')}/following`)
   eq(S.referrerRef('mira', base), 'miraokafor.bsky.social')
   eq(S.referrerRef(MIRA, base), MIRA)
+})
+
+await check('targets, signed out too: challenge-link, activity-link, history:/log:/settings: on someone else’s tracker', () => {
+  const nov = social.challenges.find((c) => c.value.name === '100 km in November')
+  eq(S.socialPath('challenge-link', '100 km in November', social), `/profile/${did('ana')}/to.atpota.tracker.challenge/${nov.rkey}`, 'challenge-link')
+  eq(S.socialPath('activity-link', 'Mira', social), `/profile/${MIRA}/${ENTRY}/${miraLead().uri.split('/').pop()}`, 'activity-link')
+  const run = S.socialPath('detail', 'Mira/Run', social)
+  eq([S.socialPath('history', 'Mira/Run', social), S.socialPath('log', 'Mira/Run', social), S.socialPath('settings', 'Mira/Run/goal', social)], [`${run}/history`, `${run}/log`, `${run}/edit/goal`])
+  eq([S.socialPath('history', 'Run', social), S.socialPath('settings', 'Run/goal', social), S.socialPath('toString', 'Mira/Run', social)], [null, null, null], "Alex's own and unknown heads resolve the usual way")
+})
+
+await check('signed out (P6.19): names, screens, the addresses a page stays at, the 401s, the login round trip', () => {
+  // Names: the landing, the two auth pages, public-<name> on a public page, sign-in-<name> elsewhere.
+  const n = (path, name = 'x', explicit = false) => F.signedOutName(name, path, { explicit })
+  eq([n('/'), n('/sign-in'), n('/create-account'), n('/?ref=a', 'ref-a'), n(`/profile/${MIRA}`, 'profile-mira'), n(`/profile/${MIRA}/followers`), n('/friends', 'friends'), n('/profile', 'profile'), n(`/profile/${MIRA}`, 'mine', true)], ['landing', 'sign-in', 'create-account', 'landing-ref-a', 'public-profile-mira', 'public-x', 'sign-in-friends', 'sign-in-profile', 'mine'])
+  const run = S.socialPath('detail', 'Mira/Run', social)
+  const lead = S.socialPath('activity', 'Mira', social)
+  const autumn = base.snapshot.challenges.find((c) => c.value.name === 'Autumn kilometres')
+  eq(
+    [`/profile/${MIRA}`, `/profile/miraokafor.bsky.social/check-ins?ref=x`, run, `${run}/history`, `${run}/log`, `${run}/edit`, lead, `/challenge/${PREVIEW_DID}/${autumn.rkey}`, `/profile/${PREVIEW_DID}/to.atpota.tracker.challenge/${autumn.rkey}`, '/', '/create-account', '/friends', '/profile/edit'].map(F.signedOutScreen),
+    ['profile', 'profile', 'tracker', 'tracker', 'sign-in', 'sign-in', 'activity', 'challenge', 'challenge', 'landing', 'create-account', 'sign-in', 'sign-in'],
+  )
+  eq([F.landingAddress('/profile/x?ref=mira&tab=1'), F.landingAddress('/profile/x?ref=mira'), F.landingAddress('/profile/did%3Aplc%3Ax')], ['/profile/x?tab=1', '/profile/x', '/profile/did%3Aplc%3Ax'], 'less ref only')
+  eq([F.bearerOf({ authorization: 'Bearer abc' }), F.bearerOf({}), F.bearerOf({ authorization: 'Basic abc' })], ['abc', null, null])
+  eq(['GET', 'HEAD', 'OPTIONS', 'POST', 'PATCH', 'DELETE'].map(F.isWriteMethod), [false, false, false, true, true, true])
+  // The routes that need a session: 401 as the real backend says it; the rest are left to the fake BFF.
+  const refusal = (route, http = 'GET') => F.signedOutRefusal(route, { http, xrpc: 'com.atproto.repo.listRecords' })
+  for (const [route, http] of [['/oauth/proxy', 'GET'], ['/oauth/proxy', 'POST'], ['/oauth/upload-blob', 'POST'], ['/moderation/report', 'POST'], ['/spaces/read', 'POST'], ['/api/stripe/status', 'GET'], ['/api/stripe/create-checkout-session', 'POST'], ['/push/subscription', 'PUT'], ['/push/config', 'POST']]) {
+    const r = refusal(route, http)
+    ok(r && r.response.status === 401 && r.what.includes(route), `${http} ${route} is refused`)
+  }
+  eq(JSON.parse(refusal('/oauth/proxy').response.body), { success: false, error: 'Missing or invalid authorization header' }, "the proxy's words")
+  eq([refusal('/push/config'), refusal('/oauth/login'), refusal('/oauth/session'), refusal('/oauth/logout')], [null, null, null, null], 'the public routes')
+  // The fake /oauth/login: 302 straight back with the session; another origin, no handle or the trip's params are problems.
+  const origin = 'http://127.0.0.1:3000'
+  const login = (q) => F.loginAnswer(new URLSearchParams(q), { origin, token: 'tok', did: PREVIEW_DID })
+  const back = login({ handle: 'alexrivera.bsky.social', redirect_uri: `${origin}/profile/${MIRA}?tab=badges` })
+  eq([back.response.status, back.response.headers.location, back.redirect, back.problem], [302, `${origin}/profile/${MIRA}?tab=badges&session=tok&did=${encodeURIComponent(PREVIEW_DID)}`, `/profile/${MIRA}?tab=badges`, null])
+  eq([login({ handle: 'a', redirect_uri: 'https://elsewhere.test/x' }).response.status, login({ redirect_uri: `${origin}/` }).response.status], [400, 400], 'refused')
+  ok(login({ handle: 'a', redirect_uri: `${origin}/x?ref=mira` }).problem.includes('ref'), 'a ref on the way back is a problem')
+  eq([F.addressProblem('/x', { want: '/x' }), F.addressProblem('/x?session=t', { want: '/x?session=t', roundTrip: true }) !== null, F.addressProblem('/y', { want: '/x' }) !== null, F.addressProblem('/y', {})], [null, true, true, null])
+})
+
+await check('signed out, the network as shoot.mjs builds it: DID documents and the people’s repos answer with no AppView; Alex’s repo is the live one', () => {
+  const live = { list: (c) => base.records[c] || [], collections: () => Object.keys(base.records) }
+  const net = makeSocialNet({ directory: social.directory, repos: social.repos, liveRepo: live, did: PREVIEW_DID })
+  const get = (u) => JSON.parse(net.handle(new URL(u), 'fetch').body)
+  eq(get(`https://plc.directory/${MIRA}`).service[0].serviceEndpoint, S.SOCIAL_PDS, "Mira's PDS")
+  const run = trackerOf('mira', 'Run')
+  eq(get(`${S.SOCIAL_PDS}/xrpc/com.atproto.repo.getRecord?repo=${MIRA}&collection=to.atpota.tracker.number&rkey=${run.uri.split('/').pop()}`).value.name, 'Run', 'her Run')
+  eq(get(`https://public.api.bsky.app/xrpc/app.bsky.actor.getProfiles?actors=${MIRA}`).profiles[0].followersCount, 0, 'no graph to count')
+  const likes = get(`${S.SOCIAL_PDS}/xrpc/com.atproto.repo.listRecords?repo=${PREVIEW_DID}&collection=to.atpota.tracker.like`).records
+  eq(likes.length, 0, "Alex's live repo, without --social's like")
 })
 
 await check('flags: file suffixes, the Stripe answers, unique blob refs, the write log', () => {

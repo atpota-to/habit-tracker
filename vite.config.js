@@ -3,6 +3,7 @@ import react from '@vitejs/plugin-react'
 import { VitePWA } from 'vite-plugin-pwa'
 import { readFileSync } from 'node:fs'
 import { execSync } from 'node:child_process'
+import { APP_NAME, APP_SHORT_NAME, APP_DESCRIPTION } from './src/constants/app.js'
 
 const pkg = JSON.parse(readFileSync(new URL('./package.json', import.meta.url)))
 
@@ -25,6 +26,22 @@ function buildInfo() {
   }
 }
 
+// index.html can't import, so its <title>, apple-mobile-web-app-title and
+// description say %APP_NAME% and %APP_DESCRIPTION%, and this fills them in
+// from src/constants/app.js in dev and in the build. It runs before Vite's own
+// %ENV% replacement, which leaves names it doesn't know alone.
+function appWords() {
+  const words = { APP_NAME, APP_DESCRIPTION }
+  const esc = (v) => String(v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
+  return {
+    name: 'app-words',
+    transformIndexHtml: {
+      order: 'pre',
+      handler: (html) => html.replace(/%(APP_NAME|APP_DESCRIPTION)%/g, (_, key) => esc(words[key])),
+    },
+  }
+}
+
 // https://vitejs.dev/config/
 export default defineConfig({
   define: {
@@ -33,19 +50,28 @@ export default defineConfig({
   },
   plugins: [
     react(),
+    appWords(),
     VitePWA({
       registerType: 'autoUpdate',
       includeAssets: ['favicon.svg', 'apple-touch-icon.png'],
       manifest: {
-        name: 'tracker: habits, goals, and data',
-        short_name: 'tracker',
-        description: 'Track habits, goals, and data on the AT Protocol. Works offline.',
-        // The light page colour (--page in src/ui/tokens.css): one static
-        // value for the splash and the install sheet. index.html's two
-        // theme-color metas and src/app/theme.js paint the live bar per theme;
-        // P7.2 finishes the manifest's colours and icons.
-        theme_color: '#FFFFFF',
-        background_color: '#FFFFFF',
+        // The name is D-14's (src/constants/app.js), still the placeholder.
+        name: APP_NAME,
+        short_name: APP_SHORT_NAME,
+        description: APP_DESCRIPTION,
+        // The splash and the window before the page paints. A manifest takes
+        // one value, so it is the check-in ink (--checkin #17161D in
+        // src/ui/tokens.css), not the light --page #FFFFFF: on a dark device
+        // the ink splash runs into the dark page (#131218) with no white flash,
+        // and on a light device it is a beat of the app's own dark surface
+        // (the Home hero, the check-in) before white, the smaller jump of the
+        // two. The splash icon is then the tile on its own colour, which reads
+        // as the white dot and its halo: the mark at splash size. theme_color
+        // matches it so the status bar over the splash does too; once the page
+        // loads, index.html's two theme-color metas and src/app/theme.js paint
+        // the bar per theme.
+        theme_color: '#17161D',
+        background_color: '#17161D',
         display: 'standalone',
         orientation: 'portrait',
         start_url: '/',

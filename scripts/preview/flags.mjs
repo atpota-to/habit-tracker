@@ -7,6 +7,12 @@ import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { dirname, join, relative, resolve, sep } from 'node:path'
 
+// Which addresses a visitor who isn't signed in can read: the app's own
+// predicates (P6.19, D-22), framework-free and importable from Node, so the
+// harness names, expects and checks exactly what the gate draws.
+import { signedOutView } from '../../src/app/gate.js'
+import { publicPageOf } from '../../src/app/nav.js'
+
 /** --stripe <mode>: what the fake BFF's /api/stripe/status says. */
 export const STRIPE_MODES = ['off', 'configured', 'supporter']
 
@@ -121,6 +127,144 @@ export function firstLoadAction(route, { xrpc, params, did, mode, seen }) {
 /** The fake BFF's answer to a read --first-load fail fails: a PDS that didn't answer. */
 export function firstLoadFailure() {
   return json({ success: false, error: 'The PDS did not answer (preview --first-load fail)', code: 'UpstreamFailure' }, 503)
+}
+
+// ------------------------------------------------------------- signed out
+
+/**
+ * --logged-out: a shot's base name. `/` is the landing (`landing-<query>`
+ * with a query), `/sign-in` and `/create-account` their own pages, a public
+ * page (app/gate.js#signedOutView says 'public': a profile, a tracker, a
+ * challenge, a check-in) is `public-<name>`, and every other address, which
+ * draws the sign-in there, `sign-in-<name>`. A name the target gave itself
+ * (an --all row's) is kept as it is.
+ */
+export function signedOutName(name, path, { explicit = false } = {}) {
+  if (explicit) return name
+  if (path === '/') return 'landing'
+  if (path === '/sign-in' || path === '/create-account') return path.slice(1)
+  const view = signedOutView(path)
+  return `${view === 'public' ? 'public' : view === 'landing' ? 'landing' : 'sign-in'}-${name}`
+}
+
+/**
+ * The screen key an address must land on signed out
+ * (main[data-screen]): the landing, Create an account, the public page's own
+ * (app/nav.js#publicPageOf: 'profile', 'tracker', 'challenge', 'activity'),
+ * or the sign-in.
+ */
+export function signedOutScreen(path) {
+  const view = signedOutView(path)
+  return view === 'public' ? publicPageOf(path) : view
+}
+
+/** Is `path` a page a visitor reads signed out (not the landing, Create an account or the sign-in)? */
+export const isPublicPath = (path) => signedOutView(path) === 'public'
+
+/**
+ * Where a page loaded at `path` stays signed out, as
+ * location.pathname + location.search: the same address less `ref`, which
+ * the app takes off at boot (services/referralService.js#captureRefFromUrl).
+ * A signed-out page never redirects.
+ */
+export function landingAddress(path) {
+  const u = new URL(path, 'http://preview.invalid')
+  u.searchParams.delete('ref')
+  return u.pathname + u.search
+}
+
+/** The session token an Authorization header carries ('Bearer <token>'), or null. */
+export function bearerOf(headers = {}) {
+  const h = headers.authorization || headers.Authorization || ''
+  const m = /^Bearer\s+(\S+)$/.exec(String(h))
+  return m ? m[1] : null
+}
+
+/** Is an HTTP method a write (anything but GET, HEAD and a preflight's OPTIONS)? */
+export const isWriteMethod = (http) => !['GET', 'HEAD', 'OPTIONS'].includes(String(http || 'GET').toUpperCase())
+
+const unauthorized = (body) => json(body, 401)
+
+/**
+ * What the real backend says to a request with no session, for the BFF
+ * routes that need one, or null for a route that doesn't (/oauth/login,
+ * /oauth/session, /oauth/logout, GET /push/config, which is public). Signed
+ * out, a public page reads the owner's PDS and the AppView directly and
+ * never needs these, so shoot.mjs answers with this AND records a problem:
+ *   /oauth/proxy, /oauth/upload-blob          backend/api/oauth/*.js
+ *   /moderation/report                        backend/api/moderation/report.js
+ *   /spaces/read                              backend/api/spaces/read.js
+ *   /api/stripe/*                             backend/api/stripe/*.js
+ *   /push/* (not GET /push/config)            backend/api/push/*.js
+ * `{ response, what }`: the 401 and a few words naming the call.
+ */
+export function signedOutRefusal(route, { http = 'GET', xrpc = '' } = {}) {
+  const verb = String(http || 'GET').toUpperCase()
+  if (route === '/oauth/proxy' || route === '/oauth/upload-blob') {
+    return { response: unauthorized({ success: false, error: 'Missing or invalid authorization header' }), what: `${route}${xrpc ? ` (${xrpc})` : ''}` }
+  }
+  if (route === '/moderation/report' || route === '/spaces/read' || route === '/api/stripe/status' || (route.startsWith('/push/') && !(route === '/push/config' && verb === 'GET'))) {
+    return { response: unauthorized({ success: false, authenticated: false, error: 'Missing authorization' }), what: `${verb} ${route}` }
+  }
+  if (route.startsWith('/api/stripe/')) return { response: unauthorized({ error: 'Missing session token' }), what: `${verb} ${route}` }
+  return null
+}
+
+// The params the OAuth trip itself puts on the way back (and `ref`, which the
+// app takes off at boot): a redirect_uri the app sends carries none of them
+// (screens/auth/authWords.js#returnPathFor).
+export const TRIP_PARAMS = ['ref', 'session', 'did', 'error']
+
+/**
+ * The fake /oauth/login: the sign-in round trip with no account's host in
+ * between. The real one sends the browser to the account's host and its
+ * callback back to `redirect_uri` with `?session=&did=`
+ * (backend/api/oauth/callback.js); this answers 302 to that address at once,
+ * as the fixture account (any handle, or a host for Create an account, signs
+ * in as it). `redirect_uri` must be on `origin`, as the backend's
+ * isAllowedFrontend insists.
+ * `{ response, problem, redirect }`: `problem` is a sentence when the request
+ * is one the real backend would refuse (no handle, another origin) or the
+ * app shouldn't send (a redirect_uri that carries `ref` or the trip's own
+ * params); `redirect` is the path + query the app asked to come back to.
+ */
+export function loginAnswer(params, { origin, token, did }) {
+  const get = (k) => (typeof params?.get === 'function' ? params.get(k) : params?.[k]) || ''
+  const handle = get('handle')
+  const raw = get('redirect_uri') || get('redirect_url')
+  const refuse = (problem) => ({ response: json({ success: false, error: problem }, 400), problem, redirect: null })
+  if (!handle) return refuse('the fake /oauth/login was sent no handle')
+  let back
+  try {
+    back = new URL(raw)
+  } catch {
+    return refuse(`the fake /oauth/login was sent no usable redirect_uri (${JSON.stringify(raw)})`)
+  }
+  if (back.origin !== origin) return refuse(`the fake /oauth/login was sent a redirect_uri on another origin (${back.origin}, not ${origin})`)
+  const redirect = back.pathname + back.search
+  const carried = TRIP_PARAMS.filter((k) => back.searchParams.has(k))
+  back.searchParams.set('session', token)
+  back.searchParams.set('did', did)
+  return {
+    response: { status: 302, contentType: 'text/plain', headers: { location: back.toString(), 'cache-control': 'no-store' }, body: '' },
+    problem: carried.length ? `sign-in asked to come back to ${redirect}, which carries ${carried.join(', ')} (returnPathFor drops them)` : null,
+    redirect,
+    handle,
+  }
+}
+
+/**
+ * --expect-path: why the address a page ended at is wrong, or null. `want`
+ * is the address it must end at (pathname + search); after a sign-in round
+ * trip none of TRIP_PARAMS may be left on it either.
+ */
+export function addressProblem(at, { want = null, roundTrip = false } = {}) {
+  if (roundTrip) {
+    const left = TRIP_PARAMS.filter((k) => new URL(at, 'http://preview.invalid').searchParams.has(k))
+    if (left.length) return `back from signing in at ${at}, which still carries ${left.join(', ')}`
+  }
+  if (want != null && at !== want) return `ended at ${at}, wanted ${want}${roundTrip ? ' (back from signing in)' : ''}`
+  return null
 }
 
 /**

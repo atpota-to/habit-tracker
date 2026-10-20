@@ -70,9 +70,9 @@ export const ARTBOARD_NOW = '2026-10-18T20:20'
 
 // The people around Alex in the artboards (D1, D11, D13, D15, DD1, DD5). Not
 // real DIDs. The account follows the first three; the rest are in the Autumn
-// kilometres standings or suggested from Bluesky. Their own records are not
-// served (the AppView is dark in the default harness), so this list is what a
-// social fixture would build on.
+// kilometres standings or suggested from Bluesky. Their own records are
+// served only with --social or --logged-out (socialFixture.mjs builds on this
+// list); the default harness keeps the AppView dark and their repos unread.
 export const FRIENDS = [
   { key: 'mira', did: 'did:plc:preview7friend7mira', handle: 'miraokafor.bsky.social', displayName: 'Mira Okafor' },
   { key: 'jonas', did: 'did:plc:preview7friend7jonas', handle: 'jonasberg.bsky.social', displayName: 'Jonas Berg' },
