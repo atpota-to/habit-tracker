@@ -16,7 +16,7 @@
 //
 // Before the first load lands (a new device, no snapshot) the store is empty,
 // so the page would read "Level 1" and "No badges yet": it holds the shapes
-// instead, as You does (P6.18). Its way back names where it was opened from
+// instead, and says so when that load failed, as You does (P6.18). Its way back names where it was opened from
 // (You, or anywhere else: hooks/useYouBack).
 import { useId, useRef } from 'react'
 import { Link } from 'react-router-dom'
@@ -46,6 +46,7 @@ import { equipBadge, useTrackers } from '../../state/trackerStore.js'
 import { pushToast } from '../../state/toastStore.js'
 import { badgeGallery, levelCardProps, levelNote, xpDifferenceWords, xpRows, xpRowsTotal } from '../../utils/youSettings.js'
 import { BadgeIcon } from '../you/BadgeIcon.jsx'
+import LoadFailed from '../you/LoadFailed.jsx'
 import s from './Achievements.module.css'
 
 // The value no card has: a lost badge leaves None unchecked, so choosing
@@ -134,8 +135,18 @@ function Earned({ leveling }) {
   )
 }
 
-/** The page's shapes while the account's first load is still on its way. */
-function Holding({ back }) {
+/**
+ * The page's shapes while the account's first load is still on its way, or,
+ * once it has failed (`failed`), what happened in their place.
+ */
+function Holding({ back, failed = false }) {
+  if (failed) {
+    return (
+      <Page name="achievements" title="Achievements" back={back}>
+        <LoadFailed />
+      </Page>
+    )
+  }
   return (
     <Page name="achievements" title="Achievements" back={back}>
       <Loading label="Loading your level and badges">
@@ -160,7 +171,7 @@ export default function Achievements() {
   const back = useYouBack('you')
   const { status } = useTrackers()
   const leveling = useLeveling()
-  if (status !== 'ready') return <Holding back={back} />
+  if (status !== 'ready') return <Holding back={back} failed={status === 'error'} />
   const card = levelCardProps(leveling)
   const { earned, locked, wearing, lost } = badgeGallery(leveling.earnedIds, leveling.equippedBadge)
 

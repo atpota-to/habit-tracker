@@ -45,6 +45,7 @@ import { effectiveProfile } from '../../utils/profile.js'
 import { badgeGallery, badgesWord, levelCardProps, stackOrder, streakNote, youName } from '../../utils/youSettings.js'
 import SettingsRows from '../settings/SettingsRows.jsx'
 import { BadgeIcon, BadgeStack } from './BadgeIcon.jsx'
+import LoadFailed from './LoadFailed.jsx'
 import SupporterBadge from './SupporterBadge.jsx'
 import s from './You.module.css'
 
@@ -102,7 +103,14 @@ function Progress({ leveling, earned, wearing }) {
   const streak = useYouStreak()
   // Before the first load lands (a new device, no snapshot) the store is
   // empty, so the level would read "Level 1" and "No badges yet": hold the
-  // shapes instead.
+  // shapes instead; if that load failed, say so (they would never fill).
+  if (status === 'error') {
+    return (
+      <div className={s.progress}>
+        <LoadFailed />
+      </div>
+    )
+  }
   if (status !== 'ready') {
     return (
       <div className={s.progress}>
