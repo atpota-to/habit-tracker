@@ -1067,6 +1067,34 @@ What was last sent per check-in is remembered per account
 times or window and time zone (D-1's note): a private backend table, never the
 PDS. Pure parts: `utils/reminders.js`; design: `docs/design/reminders.md`.
 
+### 3.17 `services/challengeService.js` (AV; never throws)
+
+A public challenge's cross-user board and who is in it, read from the
+`trackerapp_challenge_leaderboard` view (`sql/022`) and the indexed challenge
+and participant rows. Each answers empty when the AppView is dark and says
+whether it answered, so a screen can tell "nobody yet" from "not on yet" and
+from "couldn't read it": `loadChallengeStandings(uri, { limit = 200 })` →
+`{ rows, answered, failed }`, `countChallengePeople(uri)` → `{ count,
+answered, failed }`, `loadOpenChallenges({ exclude, blocked, viewerDid,
+limit = 6, page = 24, now })` → `{ items, answered, failed }` (the public
+challenges you could join), `firstFollowedIn(uri, dids)` → did \| null,
+`challengeReadsConfigured()` (`!!supabase`). A challenge in a space always
+answers as dark (its board comes from the members' repos, §2.14). Through
+`hooks/useChallengeStandings.js`, `useChallengeBoard.js`,
+`useChallengePeople.js`, `useChallengeDiscovery.js` and
+`useFeaturedChallenge.js`.
+
+### 3.18 `services/friendsService.js` (PDS and AV; never throws)
+
+The "You follow them on Bluesky" card on Friends (DD5):
+`loadBskyFollows(did, { max = 200 })` → `{ follows: [{ did, handle,
+displayName, avatar }], answered }` (who you follow on Bluesky, newest first,
+from the public Bluesky AppView) and `loadPublicTrackerNames(dids)` → `{
+byDid: Map<did, [{ name, createdAt }]>, answered }` (which of them have public
+trackers here, from the app's AppView). `answered` false keeps the card
+hidden rather than claim nobody you follow is here. Through
+`hooks/useFriendsBluesky.js` over `utils/friendsBluesky.js#blueskySuggestions`.
+
 ---
 
 ## 4. Pure utils
