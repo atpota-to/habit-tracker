@@ -6,8 +6,10 @@
  * builder (@supabase/postgrest-js, the client src/services/supabase.js
  * wraps), the SQL views it works out (levels, the challenge board,
  * discovery, referrals), its strictness about columns, the other hosts
- * (Bluesky AppView, PLC, PDS), the target shortcuts, the run-wide flags,
- * nothing dated after `now`, and determinism.
+ * (Bluesky AppView, PLC, PDS), the target shortcuts, the run-wide flags
+ * (--first-load, --cold and --preload's lazy screens among them), the
+ * P6.18 fixture variants (no-trackers, all-archived, reminders-off), the
+ * friends' check-in occurrences, nothing dated after `now`, and determinism.
  *
  * The records that must stay hidden (an unlisted tracker, both directions
  * of a block, a closed reply gate) are checked by driving the app's OWN
@@ -18,7 +20,9 @@
  * `gap` checks set what the app works out, through its own pure code and
  * the queries its hooks send to this fixture (D15's Sleep tile, the
  * Autumn kilometres rank on Friends and Home, D14's head count, DD5's
- * featured card, D12's "Start any day"), beside what the artboard draws:
+ * featured card, the Friends cards' check-in heads in D11 and DD5, read off
+ * the people's PDS as useFriendsOccurrences reads them, D12's "Start any
+ * day"), beside what the artboard draws:
  * `ok` when they agree, else a `gap` line, reported, not failed, since the
  * fix belongs to that screen's owner (or, for D12, to the lexicon).
  * README.md "Known gaps" lists the ones still open.
@@ -52,6 +56,9 @@ const { challengeEntries, featuredChallenge, featuredFromDiscovery, featuredKick
 const { CHALLENGE_SUBSTRATES } = await import('../src/utils/challenge.js')
 const { rankLine } = await import('../src/utils/homeModel.js')
 const { fromStored } = await import('../src/utils/scale.js')
+const { occurrenceIndex } = await import('../src/utils/friendsFeed.js')
+const { checkinIds, occurrenceCursor, pageFor } = await import('../src/utils/friendsOccurrences.js')
+const { existsSync, readFileSync } = await import('node:fs')
 
 let failed = 0
 let passed = 0
@@ -254,7 +261,7 @@ await gap("D11, DD5: Autumn kilometres card and rail row '3rd of 6'; DD1's rail 
   const ranked = await publicBoard(autumn)
   const st = standingFor({ v, board: ranked.length > 1 ? ranked : null })
   const top = ranked.slice(0, 3).map((r) => [r.rank, r.you ? 'You' : personOf(r.did)?.displayName, fmtFor(v, 'reach')(r.current)])
-  const gapLine = rankLine(ranked.map((r) => ({ you: r.you, current: r.current })), fmtFor(v, 'reach'), 'km')
+  const gapLine = rankLine(ranked, v, fmtFor(v, 'reach'), 'km')
   return {
     got: [`${st.strong} ${st.rest}`, top, gapLine],
     want: ['3rd of 6', [[1, 'Jonas Berg', '58.3'], [2, 'Mira Okafor', '52.0'], [3, 'You', '47.6']], '4.4 km to 2nd.'],
@@ -610,6 +617,114 @@ await check('--fail-writes: 5xx keeps an op queued, 4xx drops it; a collection n
   ok(threw, 'a bad spec is refused')
   eq(F.flagSuffix({ social: true, appview: 'hold', failWrites: fourPost }), '-social-appview-hold-fail-writes-4xx-app-bsky-feed-post')
   eq(F.flagSuffix({ social: true, unread: true }), '-social-unread')
+})
+
+// ------------------------------------------------- friends' check-ins (D11, DD5)
+
+// Each person's card head as the app works it out: their check-ins and
+// occurrences read off their PDS the way hooks/useFriendsOccurrences reads
+// them (the singleton, then a page per check-in from the day after their
+// newest entry), matched to their newest public entry by
+// utils/friendsFeed.js#occurrenceIndex. "<check-in> · HH:MM", or null.
+const pad2 = (n) => String(n).padStart(2, '0')
+function cardHead(sf, key, at = now) {
+  const net = makeSocialNet({ directory: sf.directory, repos: sf.repos, did: PREVIEW_DID })
+  const who = sf.byKey.get(key).did
+  const list = (collection, q = '') => JSON.parse(net.handle(new URL(`${S.SOCIAL_PDS}/xrpc/com.atproto.repo.listRecords?repo=${who}&collection=${collection}${q}`), 'fetch').body).records
+  const entries = (sf.repos[who][ENTRY] || []).filter((e) => e.value.visibility === 'public' && Date.parse(e.value.createdAt) <= at.getTime())
+  const lead = entries.sort((a, b) => a.value.createdAt.localeCompare(b.value.createdAt)).at(-1)
+  if (!lead) return null
+  const config = list('to.atpota.tracker.checkins', '&limit=1').find((r) => r.uri.endsWith('/self')) || null
+  const records = checkinIds(config).flatMap((id) => pageFor(id, list('to.atpota.tracker.checkin', `&limit=40&cursor=${occurrenceCursor(id, lead.value.date)}`)))
+  const substrate = Object.entries(sf.repos[who]).find(([, rows]) => rows.some((r) => r.uri === lead.value.tracker))?.[0].split('.').pop()
+  const occ = occurrenceIndex(records, config)({ uri: lead.uri, trackerUri: lead.value.tracker, substrate, createdAt: lead.value.createdAt, date: lead.value.date, startedAt: lead.value.startedAt, endedAt: lead.value.endedAt })
+  if (!occ) return null
+  const d = new Date(occ.at)
+  return `${occ.name} · ${pad2(d.getHours())}:${pad2(d.getMinutes())}`
+}
+
+await gap("D11, DD5: the Friends cards read 'Evening check-in · 20:12' (Mira), 'Evening check-in · 19:15' (Sam), 'Morning check-in · 07:40' (Jonas) (useFriendsOccurrences, friendsFeed.occurrenceIndex)", () => ({
+  got: ['mira', 'sam', 'jonas'].map((k) => cardHead(social, k)),
+  want: ['Evening check-in · 20:12', 'Evening check-in · 19:15', 'Morning check-in · 07:40'],
+}))
+
+await check("friends' evening check-ins: what each one asked, skipped and listed; Mira's Mood stays out; in progress at 20:10; none of today's at noon", () => {
+  const occ = (sf, key, date) => (sf.repos[did(key)]['to.atpota.tracker.checkin'] || []).find((r) => r.uri.endsWith(`/evening-${date}-1`))?.value || null
+  const mira = occ(social, 'mira', '2026-10-18')
+  eq([mira.startedAt.slice(11, 16), mira.finishedAt.slice(11, 16), mira.answered.length, mira.skipped.length, mira.entries.length], [new Date('2026-10-18T20:05').toISOString().slice(11, 16), new Date('2026-10-18T20:12').toISOString().slice(11, 16), 4, 1, 1], 'Mira tonight: four answered, Garden log skipped, the session listed')
+  const asked = social.repos[MIRA]['to.atpota.tracker.checkins'][0].value.checkins[0].trackers
+  ok(!asked.includes(trackerOf('mira', 'Mood').uri), 'Mood (unlisted) is not in her check-in')
+  ok(!JSON.stringify(social.repos[MIRA]['to.atpota.tracker.checkin']).includes(trackerOf('mira', 'Mood').uri), 'nor in any occurrence')
+  const sam = occ(social, 'sam', '2026-10-18')
+  eq([sam.answered.length, sam.entries.length, !!sam.skipped], [2, 1, false], 'Sam tonight: Reading and Water')
+  const at = (t) => new Date(`2026-10-18T${t}`)
+  const ten = S.buildSocialFixture(base, at('20:10'))
+  const open = occ(ten, 'mira', '2026-10-18')
+  eq([open.answered.length, 'finishedAt' in open, 'skipped' in open, Date.parse(open.updatedAt) <= at('20:10').getTime()], [3, false, false, true], 'Mira at 20:10: three in, still going')
+  eq(cardHead(ten, 'mira', at('20:10')), `Evening check-in · 20:05`, 'an open check-in reads its start')
+  const noon = S.buildSocialFixture(base, at('12:00'))
+  eq([occ(noon, 'mira', '2026-10-18'), occ(noon, 'sam', '2026-10-18')], [null, null], 'nothing of tonight at noon')
+  ok(occ(noon, 'mira', '2026-10-17'), "last night's is there")
+})
+
+// ------------------------------------------------ the P6.18 variants and flags
+
+await check('fixture variants: no-trackers, all-archived and reminders-off, and the ones they refuse', () => {
+  const v = (variant) => buildFixture(PREVIEW_DID, now, { variant })
+  const empty = v('no-trackers')
+  eq([empty.snapshot.trackers.length, empty.records[ENTRY].length, empty.snapshot.checkinRecords.length, empty.snapshot.folders.length, empty.snapshot.challenges.length], [0, 0, 0, 0, 0], 'nothing to track')
+  ok(empty.snapshot.preferences.value.onboardedAt, 'onboarded: first run does not open')
+  eq(empty.snapshot.checkins.value.checkins.map((c) => [c.id, c.trackers.length]), [['morning', 0], ['evening', 0], ['mood-sample', 0]], 'the check-ins name no trackers')
+  eq(JSON.parse(empty.storage[`tracker-checkin-device-${PREVIEW_DID}`]).evening.times, ['20:30'], 'this device keeps its times')
+  eq([empty.snapshot.follows.length, empty.snapshot.blocks.length], [3, 2], 'follows and blocks stay')
+  const archived = v('all-archived')
+  ok(archived.snapshot.trackers.length === 10 && archived.snapshot.trackers.every((t) => t.value.archivedAt && t.value.archivedAt === t.value.updatedAt), 'every tracker archived')
+  const firstArchive = Math.min(...archived.snapshot.trackers.map((t) => Date.parse(t.value.archivedAt)))
+  ok(firstArchive <= now.getTime() && archived.records[ENTRY].every((e) => Date.parse(e.value.createdAt) < firstArchive), 'archived after the last entry, before now')
+  const quiet = v('reminders-off')
+  const device = JSON.parse(quiet.storage[`tracker-checkin-device-${PREVIEW_DID}`])
+  ok(Object.values(device).every((s) => s.remind === false), 'no check-in reminds')
+  eq(JSON.stringify(quiet.records), JSON.stringify(base.records), 'the records are the default ones')
+  const plain = buildFixture(PREVIEW_DID, now)
+  ok(!plain.snapshot.trackers.some((t) => t.value.archivedAt) && JSON.parse(plain.storage[`tracker-checkin-device-${PREVIEW_DID}`]).evening.remind === true, 'the default is untouched')
+  for (const bad of ['no-trackers,first-run', 'no-trackers,evening:2', 'no-trackers,depth', 'all-archived,evening:done', 'all-archived,no-trackers']) {
+    let threw = false
+    try {
+      v(bad)
+    } catch {
+      threw = true
+    }
+    ok(threw, `${bad} is refused`)
+  }
+  ok(v('no-trackers,connected').records['app.bsky.feed.post'].length > 0 && v('no-trackers,reminders-off,no-checkins').snapshot.checkins === null, 'and combines with the rest')
+})
+
+await check('--first-load, --cold, --preload: each collection’s first read fails once, hold holds them all, only the own repo; file suffixes; the lazy screens', () => {
+  const read = (collection, repo = PREVIEW_DID) => new URLSearchParams({ repo, collection, limit: '100' })
+  const seen = new Set()
+  const act = (params, mode, xrpc = 'com.atproto.repo.listRecords', route = '/oauth/proxy') => F.firstLoadAction(route, { xrpc, params, did: PREVIEW_DID, mode, seen })
+  eq([act(read(ENTRY), 'fail'), act(read(ENTRY), 'fail'), act(read('to.atpota.tracker.number'), 'fail')], ['fail', null, 'fail'], 'once per collection')
+  eq(act(read(ENTRY, MIRA), 'fail'), null, "someone else's repo")
+  eq(act(read(ENTRY), 'fail', 'com.atproto.repo.getRecord'), null, 'only listRecords')
+  eq([act(read(ENTRY), 'hold'), act(read(ENTRY), 'hold')], ['hold', 'hold'], 'hold holds every read')
+  eq(act(read(ENTRY), null), null, 'off')
+  eq([F.firstLoadFailure().status, JSON.parse(F.firstLoadFailure().body).success], [503, false])
+  eq(F.parseFirstLoad('hold'), 'hold')
+  let threw = false
+  try {
+    F.parseFirstLoad('slow')
+  } catch {
+    threw = true
+  }
+  ok(threw, 'a bad mode is refused')
+  eq([F.flagSuffix({ cold: true }), F.flagSuffix({ cold: true, firstLoad: 'fail' }), F.flagSuffix({ cold: false, firstLoad: 'hold' })], ['-cold', '-first-load-fail', '-first-load-hold-warm'])
+  eq(F.flagSuffix({ social: true, offline: true, cold: true, firstLoad: 'fail', failWrites: F.parseFailWrites('5xx') }), '-social-offline-first-load-fail-fail-writes-5xx')
+  const root = fileURLToPath(new URL('..', import.meta.url))
+  const urls = F.lazyModuleUrls(root)
+  const loaders = (readFileSync(`${root}/src/app/screens.jsx`, 'utf8').match(/import\('\.\.\/screens\//g) || []).length
+  ok(loaders > 20 && urls.length === loaders + 3, `every LOADERS screen and the three other lazies (${urls.length} of ${loaders} + 3)`)
+  ok(['/src/screens/create/NewTracker.jsx', '/src/screens/log/LogSheet.jsx', '/src/screens/landing/Landing.jsx'].every((u) => urls.includes(u)), 'NewTracker, the log sheet, the landing')
+  ok(urls.every((u) => existsSync(`${root}${u}`)), 'each one exists')
 })
 
 await check('PREVIEW_URL: a reused server is refused when its VITE_* settings do not fit the run', () => {

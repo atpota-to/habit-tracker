@@ -143,8 +143,10 @@ Flags
   --os light|dark      the device's prefers-color-scheme for --theme system (default light);
                        the file name says system-light or system-dark
   --variant <v>        a fixture variant (fixture.mjs FIXTURE_VARIANTS): evening:<0-6>,
-                       evening:done, no-checkins, random-due, count, first-run, legacy-extra;
-                       comma-separate to combine. first-run expects data-app="onboarding"
+                       evening:done, no-checkins, random-due, count, first-run, legacy-extra,
+                       depth, double-stop, journal, dashboards, connected, no-trackers (onboarded,
+                       nothing to track), all-archived, reminders-off (no check-in reminds on this
+                       device); comma-separate to combine. first-run expects data-app="onboarding"
   --now <iso>          the fixture's moment AND the browser clock (default: the artboards'
                        ${ARTBOARD_NOW}; \`now\` is the real time; a bare date means local noon)
   --clock <iso|live>   the browser clock only (default: pinned to --now). \`live\` lets it run
@@ -157,6 +159,9 @@ Flags
                        picks an option in the native <select> with that label
   --type <text>        type into the focused element
   --press <key>        press a key (Enter, Escape, Space, n, /)
+  --goto <path>        a step: move the loaded app to <path> (or a shortcut, checkin:evening)
+                       without a reload, through the app's router (app/nav.js#go, else pushState
+                       and popstate); in order with --click/--type/--press
   --tag <suffix>       appended to the name: <name>-<tag>-<size>-<theme>.png
   --wait <ms>          extra settle time before the shot
   --full               full-page screenshot
@@ -187,7 +192,17 @@ Flags
   --report <mode>      the fake BFF's /moderation/report: sent (default) | not-set-up | signed-out
                        | rate-limited | error | hold (no answer before the shot: Send stays busy)
   --bsky-profile       an app.bsky.actor.profile record in the account's own repo
-  --offline            take the browser offline once the app has booted and loaded
+  --offline            take the browser offline once the app has booted and loaded (implies
+                       --preload)
+  --preload            once loaded, import every lazy screen the route table uses (and the log
+                       sheet, report sheet, landing), as the PWA precache would have them
+  --no-preload         don't, even with --offline (a step to an unloaded screen meets the route error)
+  --cold               no store snapshot seeded (tracker-cache-v2-<did>): the app waits for its
+                       first load
+  --first-load <mode>  the account's first load goes wrong: fail (each of its collections' first
+                       listRecords answers 503; Try again then loads) | hold (its reads held until
+                       the shot). Implies --cold
+  --no-cold            keep the snapshot under --first-load
   --no-shortcuts       turn the device's keyboard shortcuts off (tracker-keyboard-shortcuts)
   --jobs <n>           browser contexts in parallel (default 4)
   --out <dir>          default scripts/preview/out
@@ -358,7 +373,7 @@ function parseArgs(argv) {
   if (o.all) {
     const clash = [
       o.targets.length && 'targets',
-      o.steps.length && '--click/--type/--press',
+      o.steps.length && '--click/--type/--press/--goto',
       o.variant && '--variant',
       o.loggedOut && '--logged-out',
       o.booting && '--booting',
