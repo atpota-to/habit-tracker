@@ -541,6 +541,14 @@ export function agentTrackersWords(n) {
   return c === 1 ? 'They name the one tracker you log by hand.' : `They name the ${c} trackers you log by hand.`
 }
 
+/** The sheet's line for the trackers left out because they are in a space, or '' (none). */
+export function agentSpaceWords(n) {
+  const c = Math.max(0, Math.floor(Number(n) || 0))
+  if (!c) return ''
+  const which = c === 1 ? 'Your tracker in a space isn’t' : `Your ${c} trackers in a space aren’t`
+  return `${which} in them, because what an agent logs is public.`
+}
+
 /** The toast after "Check for a new version": true found, false none, null couldn't check. */
 export function updateCheckWords(found) {
   if (found === true) return 'A new version is ready. It opens the next time you come back to the app.'

@@ -13,60 +13,49 @@
 //   says it once: give its Empty `live`. `attempt` counts the retries that
 //   came back; keyed by it, the card says it again when one fails again.
 // - `retry` reads again (the store's refresh, or `retry`); `busy` while it
-//   does, so the card keeps its button and the button keeps focus.
+//   does, and while the store's own load runs again after a failed first
+//   load (its `retrying`: Try again pressed elsewhere, or the reconnect and
+//   foreground resyncs), so the card keeps its button and the button keeps
+//   focus.
 // - Focus after it (spec §8): a read that lands takes the card away, and
 //   focus goes to `target()` (default <main>) rather than falling to <body>;
-//   one that fails again leaves it on Try again. If the screen was swapped
-//   out meanwhile (the gate's boot screen) the press is kept for that card on
-//   that path, and the screen coming back settles focus the same way.
+//   one that fails again leaves it on Try again.
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { refresh } from '../state/trackerStore.js'
+import { refresh, useTrackers } from '../state/trackerStore.js'
 import { useLoadErrorCard } from '../state/loadErrorStore.js'
 
 const main = () => document.getElementById('main')
-const here = () => (typeof window === 'undefined' ? '' : window.location.pathname)
 // Focus with nowhere to be: the button it was on went with the card.
 const lost = () => {
   const at = document.activeElement
   return !at || at === document.body || at.id === 'main'
 }
 
-// A press whose screen unmounted before its read came back: { key, path, at }.
-let pending = null
-const PENDING_MS = 30 * 1000
-
 export function useLoadRetry(key, shown, { retry = refresh, target = main } = {}) {
   const ref = useRef(null)
-  const [busy, setBusy] = useState(false)
+  const [pressing, setPressing] = useState(false)
   const [attempt, setAttempt] = useState(0)
   const pressed = useRef(false)
+  const { retrying } = useTrackers()
+  const busy = pressing || retrying
   useLoadErrorCard(!!shown || busy)
 
   const press = useCallback(() => {
     pressed.current = true
-    pending = { key, path: here(), at: Date.now() }
-    setBusy(true)
+    setPressing(true)
     Promise.resolve()
       .then(() => retry())
       .catch(() => {})
       .finally(() => {
-        setBusy(false)
+        setPressing(false)
         setAttempt((n) => n + 1)
       })
-  }, [key, retry])
-
-  // Back after the gate swapped this screen out mid-read.
-  useEffect(() => {
-    if (pending?.key === key && pending.path === here() && Date.now() - pending.at < PENDING_MS) pressed.current = true
-    // On mount only.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
+  }, [retry])
 
   useEffect(() => {
     if (!pressed.current) return undefined
     const settle = () => {
       pressed.current = false
-      if (pending?.key === key) pending = null
     }
     // The card went (the read landed, or the screen moved on).
     if (!shown) {

@@ -104,7 +104,8 @@ function useCountAgain(stats) {
 function Joined({ m, stats, again }) {
   const { reading } = m
   const failed = stats.failed && stats.online && (!stats.loading || again.busy)
-  let body
+  let body = null
+  let countAgain = false
   if (stats.loading && !again.busy && stats.state !== 'dark') {
     body = (
       <Loading label="Counting who joined through your link">
@@ -114,13 +115,7 @@ function Joined({ m, stats, again }) {
       </Loading>
     )
   } else if (failed) {
-    body = (
-      <div className={s.actions}>
-        <Button variant="secondary" size="sm" busy={again.busy} busyLabel="Counting" onClick={again.press}>
-          Count again
-        </Button>
-      </div>
-    )
+    countAgain = true
   } else if (reading.figure) {
     body = (
       <>
@@ -132,19 +127,11 @@ function Joined({ m, stats, again }) {
     )
   } else {
     body = (
-      <>
-        <p ref={again.reading} tabIndex={-1} className={s.line}>
-          {reading.line}
-        </p>
-        {stats.state === 'unknown' && stats.online && (
-          <div className={s.actions}>
-            <Button variant="secondary" size="sm" busy={again.busy} busyLabel="Counting" onClick={again.press}>
-              Count again
-            </Button>
-          </div>
-        )}
-      </>
+      <p ref={again.reading} tabIndex={-1} className={s.line}>
+        {reading.line}
+      </p>
     )
+    countAgain = stats.state === 'unknown' && stats.online
   }
   return (
     <Section title="Joined through your link" className={s.panel}>
@@ -158,6 +145,16 @@ function Joined({ m, stats, again }) {
         )}
       </div>
       {body}
+      {/* One Count again in one place, so a failed count that comes back
+          hedged (a 0 the AppView hasn't proved) keeps the same button, and
+          focus on it. */}
+      {countAgain && (
+        <div className={s.actions}>
+          <Button variant="secondary" size="sm" busy={again.busy} busyLabel="Counting" onClick={again.press}>
+            Count again
+          </Button>
+        </div>
+      )}
     </Section>
   )
 }

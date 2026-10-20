@@ -146,6 +146,8 @@ check('no em dashes and no exclamation marks in any copy', () => {
     Y.xpDifferenceWords(4160, 4000),
     Y.AGENT_ACCESS_WORDS,
     Y.agentTrackersWords(7),
+    Y.agentSpaceWords(1),
+    Y.agentSpaceWords(2),
   ]
   for (const t of texts) {
     ok(!/[—!]/.test(t), `"${t}"`)
@@ -347,6 +349,9 @@ check('agent access names how many trackers the instructions cover', () => {
   eq(Y.agentTrackersWords(7), 'They name the 7 trackers you log by hand.')
   eq(Y.agentTrackersWords(1), 'They name the one tracker you log by hand.')
   eq(Y.agentTrackersWords(0), '', 'none: no reading')
+  eq(Y.agentSpaceWords(2), 'Your 2 trackers in a space aren’t in them, because what an agent logs is public.')
+  eq(Y.agentSpaceWords(1), 'Your tracker in a space isn’t in them, because what an agent logs is public.')
+  eq(Y.agentSpaceWords(0), '', 'none in a space: no line')
 })
 
 check('agent access never names a tracker in a space (its recipe writes public entries)', () => {
@@ -357,6 +362,8 @@ check('agent access never names a tracker in a space (its recipe writes public e
     { substrate: 'list', uri: 'at://did:plc:x/to.atpota.tracker.list/c', space, value: { name: 'Group notes' } },
   ]
   eq(AI.loggableTrackers(ts).map((t) => t.value.name).join(','), 'Water', 'only the public repo’s tracker')
+  eq(AI.spaceTrackersLeftOut(ts).map((t) => t.value.name).join(','), 'Resting pulse,Group notes', 'the two left out for their space, so the sheet can say so')
+  eq(AI.spaceTrackersLeftOut([{ ...ts[1], value: { ...ts[1].value, archivedAt: '2026-10-01' } }]).length, 0, 'an archived one would be left out anyway')
   const doc = AI.buildSkillFile({ handle: 'x.test', did: 'did:plc:x', trackers: ts })
   ok(doc.includes('Water') && !doc.includes('Resting pulse') && !doc.includes('Group notes') && !doc.includes('/space/'), 'the file names neither of them nor any space URI')
 })

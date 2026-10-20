@@ -198,6 +198,7 @@ check('friends: quiet words never claim a quiet day the AppView can’t see', ()
   eq(H.friendsQuiet(base), 'Friends’ check-ins are coming online.', 'configured but dark reads the same as empty')
   eq(H.friendsQuiet({ ...base, live: true }), 'No one you follow has checked in today.')
   eq(H.friendsQuiet({ ...base, people: [{ did: 'x' }] }), '')
+  eq(H.friendsQuiet({ ...base, online: false, people: [{ did: 'x' }] }), '', 'offline, people already read stay')
   // A read that didn't come back says so, not "coming online"; offline first.
   eq(H.friendsQuiet({ ...base, failed: true }), H.FRIENDS_FAILED)
   eq(H.friendsQuiet({ ...base, failed: true, live: true }), 'Friends’ check-ins didn’t load just now.')

@@ -117,7 +117,9 @@ export default function Checkin() {
 
   // One <main> for every phase (loading, the cards, the states with nothing
   // to ask), so the focus the route gave it on arrival stays when the
-  // occurrence opens (spec §8): only its children change.
+  // occurrence opens (spec §8): only its children change. Each is drawn on
+  // the check-in's page, as its boot screen is, so one that can't open (a
+  // failed first load) doesn't flip to a light page.
   const asking = flow.phase === 'ready' && !!flow.current
   const waiting = !asking && (flow.phase === 'loading' || flow.phase === 'ready')
   let screen
@@ -132,8 +134,8 @@ export default function Checkin() {
       className: s.screen,
       bodyClassName: s.flowBody,
     }
-  } else if (waiting) screen = { surface: 'checkin', label: name }
-  else screen = { labelledBy: titleId }
+  } else if (waiting) screen = { surface: 'checkin', label: name, bodyClassName: s.loadingBody }
+  else screen = { surface: 'checkin', labelledBy: titleId }
 
   return (
     <FocusScreen name="checkin" exit={exit} title={name} {...screen}>

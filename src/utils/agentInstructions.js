@@ -36,15 +36,17 @@ const LOGGABLE_SUBSTRATES = ['number', 'time', 'list', 'dataset']
 // space: the recipe below writes public entries to the public repo, and a
 // public record naming a space record's URI publishes the space (CLAUDE.md,
 // the leak rule); the doc also calls every record world-readable.
+const loggable = (t) => LOGGABLE_SUBSTRATES.includes(substrateOf(t)) && !t.value?.archivedAt && !t.value?.connection
+const inSpace = (t) => !!t.space || isSpaceUri(t.uri)
+
 export function loggableTrackers(trackers = []) {
-  return (trackers || []).filter(
-    (t) =>
-      LOGGABLE_SUBSTRATES.includes(substrateOf(t)) &&
-      !t.value?.archivedAt &&
-      !t.value?.connection &&
-      !t.space &&
-      !isSpaceUri(t.uri),
-  )
+  return (trackers || []).filter((t) => loggable(t) && !inSpace(t))
+}
+
+// The trackers loggableTrackers leaves out only because they are in a space,
+// so Agent access can say they aren't named rather than drop them silently.
+export function spaceTrackersLeftOut(trackers = []) {
+  return (trackers || []).filter((t) => loggable(t) && inSpace(t))
 }
 
 // One-line description of what to write for a tracker's entry, so the agent

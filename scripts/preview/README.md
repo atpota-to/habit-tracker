@@ -666,13 +666,16 @@ the paragraph on `-warm` below for what that shows):
   own collections answers 503 (`{ success: false, code: 'UpstreamFailure' }`,
   as the BFF relays a PDS that didn't answer), so the store's first load
   fails (`status: 'error'`, its entries read throws) and the gate opens on an
-  empty account: Home's "Your trackers didn't load" with Try again, the
-  Trackers list's error, the same card with Try again in the level card's place
-  on You and Achievements ("Your level and badges come from them":
-  `screens/you/LoadFailed.jsx`), the log sheet's picker, and LoadErrorPrompt's
-  toast (Try again) where no screen draws its own card (a card holds it back
-  through `state/loadErrorStore.js#useLoadErrorCard`; Home's doesn't yet, so
-  Home's shots show the card and the toast). Every later read goes
+  empty account. A screen that draws its own card for it says it there, with
+  Try again, and LoadErrorPrompt's toast stands aside while the card is up
+  (`state/loadErrorStore.js#useLoadErrorCard`, through `hooks/useLoadRetry`
+  on most): Home's card ("Your trackers didn't load"), the check-in's, the
+  summary's, the check-ins list's and setup's, the log sheet's picker, the
+  Trackers list's and board's error, the card in the level card's place on
+  You and Achievements ("Your level and badges come from them":
+  `screens/you/LoadFailed.jsx`), and Friends' and Groups' "Couldn't load your
+  challenges." (`screens/groups/OwnUnknown.jsx`). The toast (Try again)
+  shows where no screen says it (Settings, for one). Every later read goes
   through, so `--click "Try again"` (the store's refresh) loads the account and
   the recovery can be shot. Reads of other repos and `getRecord` are left alone.
 - `hold`: every `listRecords` of the account's collections is held open until
@@ -692,12 +695,20 @@ snapshot keeps painting it when the load fails (`state/trackerStore.js#load`
 leaves `status: 'ready'` and only stamps `settledAt`), and LoadErrorPrompt
 speaks only for `status: 'error'`, so a screen drawn from what the snapshot
 holds shoots the same PNG as the default run (Home, Trackers, You, Friends
-and the challenge pages do). A link to one of your records that the snapshot
-doesn't hold is the exception: with no whole load behind it, its absence
-proves nothing (`utils/trackerPage.js#missingState`). Where the default run
-reads it as gone (the tracker page and its settings say so; a board in
-`?board=` falls back to the default board), `fail --no-cold` says it didn't
-load, with Try again, and `hold --no-cold` draws the loading shapes.
+and a challenge you are in do). A screen that reads an absence is the
+exception: with no whole load behind it, an absence proves nothing
+(`utils/trackerPage.js#missingState`). A link to one of your records that the
+snapshot doesn't hold: where the default run reads it as gone (the tracker
+page and its settings say so; a board in `?board=` falls back to the default
+board), `fail --no-cold` says it didn't load, with Try again, and
+`hold --no-cold` draws the loading shapes. Not being in a challenge or not
+following someone (`utils/ownRecords.js#ownRecordsState`, through
+`hooks/useOwnRecords`): with `--social`, a challenge you haven't joined
+(`challenge:"100 km in November"`) says your challenges couldn't be loaded,
+with Try again in Join's place; Groups (`/friends/groups`) leaves Starting
+soon out; and on someone you don't follow (`person:Rowan`) Follow and Track
+this too are held (aria-disabled; a press says why). `hold --no-cold` makes
+them wait (busy, or a row's shape).
 
 `--verbose` prints each read `fail` refused. `--first-load` doesn't go with
 `--logged-out`, `--booting` or `--all`.
@@ -880,9 +891,12 @@ or answer trackers); `all-archived` refuses `first-run`, `no-trackers` and
 
 "This device will remind you" also needs reminders live on the device (web
 push supported, the server set up, notifications allowed:
-`hooks/useRemindersLive.js`), which the harness doesn't fake, so the default
-shots don't print it either; `reminders-off` is for the copy that reads the
-device flag alone, and for when the harness learns to.
+`hooks/useRemindersLive.js`), so the default shots don't print it. Add
+`?push=granted` to the path for it: in dev, `src/services/pushService.js`
+answers as a device with all three (`?push=default`, `denied`, `ios` and
+`unsupported` stand in for the others), so `"/?push=granted" --now
+2026-10-18T17:00` shoots the hero's "This device will remind you, or start
+it early". `reminders-off` is for the copy that reads the device flag alone.
 
 ```
 node scripts/preview/shoot.mjs / --variant evening:2 --size both
@@ -928,6 +942,12 @@ are the label ids every tracker's `color` field stores, resolved through
 - **No images.** Entry image blobs are not in the fixture; `getBlob` would
   have to be stubbed with real bytes. Avatar and banner are omitted from the
   profile record for the same reason.
+- **Some failures can't be shot.** A failed older page (Show older on the
+  feeds, a profile's activity or Notifications: `--appview error` fails the
+  first page too), a failing people search (the public Bluesky AppView's
+  `searchActorsTypeahead`, which no flag fails) and a Bluesky post held in
+  flight (`--fail-writes` refuses one; nothing holds it). Check those by
+  reading the code.
 - **Dev server, not a production build.** Screens are rendered by `vite` in
   dev mode (no service worker, no minification). Layout is identical.
 - `scripts/preview/out/` is git-ignored.

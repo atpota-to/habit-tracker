@@ -59,7 +59,7 @@ const { rankLine } = await import('../src/utils/homeModel.js')
 const { fromStored } = await import('../src/utils/scale.js')
 const { occurrenceIndex } = await import('../src/utils/friendsFeed.js')
 const { checkinIds, occurrenceCursor, pageFor } = await import('../src/utils/friendsOccurrences.js')
-const { existsSync, readFileSync } = await import('node:fs')
+const { existsSync, readFileSync, statSync } = await import('node:fs')
 
 let failed = 0
 let passed = 0
@@ -730,30 +730,76 @@ await check('--first-load, --cold, --preload: each collection’s first read fai
 
 // The README's --first-load section says two things about the screens rather
 // than the harness: which failed-load cards hold LoadErrorPrompt's toast back
-// (Home's doesn't yet), and that under -warm only a link to a record the
-// snapshot lacks differs from the default run (utils/trackerPage.js#
-// missingState). Both are read off the code here, so the README is told when
-// a screen moves.
-await check("README's --first-load notes fit the screens: Home's card beside the toast, -warm's absent records", () => {
+// (each calls state/loadErrorStore.js#useLoadErrorCard, itself or through a
+// hook it imports: hooks/useLoadRetry), and that under -warm only a screen
+// that reads an absence differs from the default run: a link to a record the
+// snapshot lacks (utils/trackerPage.js#missingState), and not being in a
+// challenge or not following someone (utils/ownRecords.js#ownRecordsState,
+// through hooks/useOwnRecords). Both are read off the code here, so the
+// README is told when a screen moves.
+await check("README's --first-load notes fit the screens: the cards that hold the toast back, -warm's absences", () => {
   const root = fileURLToPath(new URL('..', import.meta.url))
   const readme = readFileSync(`${root}/scripts/preview/README.md`, 'utf8')
   const from = readme.indexOf('## `--cold` and `--first-load')
   const to = readme.indexOf('\n## ', from + 1)
   ok(from >= 0 && to > from, 'the README has its --first-load section')
-  const section = readme.slice(from, to)
+  // One line, so words that wrap still match.
+  const section = readme.slice(from, to).replace(/\s+/g, ' ')
   const src = (rel) => readFileSync(`${root}/src/${rel}`, 'utf8')
-  const homeHolds = /useLoadErrorCard\(/.test(src('screens/home/Home.jsx'))
-  const saysHomeDoesnt = section.includes("Home's doesn't yet")
+  // Does `rel` call `fn(`, itself or through one hook or module it imports
+  // that does (and that it calls)? One import level, relative imports only.
+  const calls = (rel, fn) => {
+    const code = src(rel)
+    if (new RegExp(`\\b${fn}\\(`).test(code)) return true
+    const dir = rel.split('/').slice(0, -1)
+    for (const m of code.matchAll(/import\s+([\w$]+)?\s*,?\s*(?:\{([^}]*)\})?\s*from\s*'(\.[^']+)'/g)) {
+      const names = [m[1], ...(m[2] || '').split(',').map((n) => n.trim().split(/\s+as\s+/).pop())].filter(Boolean)
+      const parts = [...dir]
+      for (const seg of m[3].split('/')) {
+        if (seg === '..') parts.pop()
+        else if (seg !== '.') parts.push(seg)
+      }
+      const base = parts.join('/')
+      const dep = [base, `${base}.js`, `${base}.jsx`, `${base}/index.js`].find((f) => existsSync(`${root}/src/${f}`) && statSync(`${root}/src/${f}`).isFile())
+      if (!dep || !new RegExp(`\\b${fn}\\(`).test(src(dep))) continue
+      if (names.some((n) => new RegExp(`\\b${n.replace(/\$/g, '\\$')}\\(`).test(code))) return true
+    }
+    return false
+  }
+  // The cards the `fail` bullet names, each by the words it uses.
+  const cards = [
+    ["Home's card", 'screens/home/Home.jsx'],
+    ["the check-in's", 'screens/checkin/Checkin.jsx'],
+    ["the summary's", 'screens/checkin/CheckinDone.jsx'],
+    ["the check-ins list's", 'screens/checkins/Checkins.jsx'],
+    ["setup's", 'screens/checkins/CheckinSetup.jsx'],
+    ["the log sheet's picker", 'screens/log/LogSheet.jsx'],
+    ["Trackers list's", 'screens/trackers/Trackers.jsx'],
+    ["board's error", 'screens/trackers/Board.jsx'],
+    ['You and Achievements', 'screens/you/You.jsx'],
+    ['You and Achievements', 'screens/achievements/Achievements.jsx'],
+    ['screens/groups/OwnUnknown.jsx', 'screens/groups/OwnUnknown.jsx'],
+  ]
+  for (const [words, file] of cards) {
+    ok(calls(file, 'useLoadErrorCard'), `${file} holds the toast back (useLoadErrorCard, itself or through a hook it imports)`)
+    ok(section.includes(words), `the README's \`fail\` bullet names it ("${words}")`)
+  }
+  ok(!/doesn't yet|doesn’t yet/.test(section), "the README doesn't say a card still lets the toast through")
+  const absent = ['screens/tracker/Tracker.jsx', 'screens/tracker/TrackerSettings.jsx', 'hooks/useDashboardBoard.js', 'utils/ownRecords.js']
+  eq(absent.filter((f) => existsSync(`${root}/src/${f}`) && /missingState\(/.test(src(f))), absent, "what reads an absent record through missingState (the README's -warm paragraph)")
+  const own = [
+    ['screens/challenge/Challenge.jsx', 'Join'],
+    ['screens/groups/Groups.jsx', 'Starting soon'],
+    ['screens/profile/FollowButton.jsx', 'Follow'],
+  ]
+  for (const [file, words] of own) {
+    ok(calls(file, 'ownRecordsState'), `${file} reads ownRecordsState (through hooks/useOwnRecords)`)
+    ok(section.includes(words), `the README's -warm paragraph names it ("${words}")`)
+  }
   ok(
-    homeHolds !== saysHomeDoesnt,
-    homeHolds
-      ? "Home's card holds the toast back now (useLoadErrorCard): take \"Home's doesn't yet…\" out of the README's `fail` bullet"
-      : "Home's card doesn't hold the toast back: the README's `fail` bullet should say Home's shots show the card and the toast",
+    section.includes('utils/trackerPage.js#missingState') && section.includes('utils/ownRecords.js#ownRecordsState') && section.includes('`-warm` shows only where a screen reads an absence'),
+    "the README's -warm paragraph names missingState and ownRecordsState",
   )
-  const readers = ['screens/tracker/Tracker.jsx', 'screens/tracker/TrackerSettings.jsx', 'hooks/useDashboardBoard.js']
-  const reading = readers.filter((f) => existsSync(`${root}/src/${f}`) && /missingState\(/.test(src(f)))
-  eq(reading, readers, 'the screens that read an absent record through missingState (the README\'s -warm paragraph names them)')
-  ok(section.includes('utils/trackerPage.js#missingState') && section.includes('`-warm` shows only where a screen reads an absence'), "the README's -warm paragraph names missingState")
 })
 
 // --goto (flags.mjs#gotoPath) against a page that does what the app's router
