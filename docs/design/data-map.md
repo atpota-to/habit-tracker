@@ -90,6 +90,8 @@ re-renders every subscriber. For heavy screens add a selector hook in
 | `status` | `'idle' \| 'loading' \| 'ready' \| 'error'` | `ready` at once when a snapshot exists; `error` only if the first load fails with no snapshot, and it stays `error` while a load runs again (`retrying` below); an offline cold start with no snapshot stays `loading` (the gate shows the offline boot screen) |
 | `retrying` | boolean | a load is running again after the first one failed (`status` `error`): the gate keeps the app up, so an open flow keeps its draft; a Try again reads it to show itself busy |
 | `error` | string \| null | first-load failure message |
+| `loadedAt`, `settledAt` | ms \| null | `loadedAt`: the last `load()` this session came back with every read intact (never from the snapshot). `settledAt`: the last one came back at all (whole, partial or failed). An own record missing from the store is gone only once `loadedAt` is set (`utils/trackerPage.js#missingState`: `wait`, `offline`, `failed`, `gone`) |
+| `refused` | at-uri[] | trackers whose put the server refused for good this session (the six tracker collections only); a new array on each change. Cleared on sign-out; a later put to the same key that lands takes it off |
 | `trackers` | `Tracker[]` | all six substrates, public and space, newest `updatedAt` (or `createdAt`) first, **archived included** (`value.archivedAt`) |
 | `entriesByTracker` | `{ [trackerUri]: Entry[] }` | ascending by `value.date`, then `createdAt` (`trackerService.byEntryTime`); no key for a tracker without entries |
 | `folders` | `Record[]` | `value.members` = ordered URIs (trackers and challenges). Also holds the **descriptor folder** of every group space you created (`space` set, `members: []`, written by `spaceService.writeSpaceDescriptor`: it is the group's name). Filter those out of any folder grouping; the legacy `homeView.folderWords` hid them only because it drops empty folders |
@@ -113,7 +115,10 @@ Non-reactive selectors (read current state, subscribe to nothing):
 `foldersContaining(uri)`, `participationForChallenge(challengeUri)`,
 `isFollowing(did)`, `isLiked(uri)`, `isBlocked(did)`, `blockedDids()`,
 `getDefaultEngagement()`, `isAutoShareEnabled()`, `spaceOf(record)`,
-`widgetsForDashboard(uri)`, `dashboardByUri(uri)`.
+`widgetsForDashboard(uri)`, `dashboardByUri(uri)`, `wasRefused(uri)`.
+`claimRefused(uri)` (and `useClaimRefused(uri, active)`, which claims each
+refusal while `active`) is for a screen that says itself a tracker wasn't
+saved: the dropped-write toast then counts it out (§2.1).
 
 ### 1.3 Other hooks and small stores
 
@@ -124,7 +129,9 @@ Non-reactive selectors (read current state, subscribe to nothing):
 | `useSync()` (`state/syncStore.js`) | `{ online, pending, syncing, waited }` | written only by trackerStore; feeds the sync status slot (spec §10.5). `waited`: changes have waited 3 s without a break (the store's own timer) |
 | `useLeveling()` (`hooks/useLeveling.js`) | `{ stats, xp, sources, level, progress, title, earnedIds, earnedBadges, source: 'appview'\|'local', status, referrals, referralPerks, equippedBadge, claimedLevel, hasProgressRecord }` | local `deriveLeveling`, with the AppView XP swapped in when it loads (AV, falls back to local) |
 | `useUserLevel(did)` | `{ did, handle, xp, equippedBadge } \| null` | someone else's level (AV, module cache primed by feedService); level and title via `utils/leveling.js#levelingFromXp(xp)` |
-| `useNotifications()` (`state/notificationStore.js`) | `{ items, lastSeen, loading }` | with `unreadCount(items, lastSeen)`, `refreshNotifications()`, `markAllRead()`, `tsOf(n)`; read state is per device |
+| `useOwnRecords()` (`hooks/useOwnRecords.js`) | `'known' \| 'wait' \| 'offline' \| 'failed'` | whether the store's lists of your own challenges, participations, follows, likes and blocks are the whole of them (`utils/ownRecords.js#ownRecordsState`: a whole load this session, or a snapshot painted offline with no load yet). Offer Join, Follow, Track this too or "none" on an absence only when `known`. One answer for every list: after a partial load it can't say which read failed. `ownRecordsNow()` outside React; `ownBlockRead()` → `{ blockedDids, localOutgoing }` for the AppView reads (§3.2) |
+| `useLoadRetry(key, shown, { retry, target })` (`hooks/useLoadRetry.js`) | `{ ref, busy, attempt, retry }` | Try again on a screen's own "didn't load" card: holds the load-error toast back while `shown` or busy (§5.3), busy while it reads and while the store's `retrying`, focus to `target()` (default `<main>`) when the card goes and back to Try again when it fails again; key the card's `Empty live` by `attempt` |
+| `useNotifications()` (`state/notificationStore.js`) | `{ items, lastSeen, loading, failed }` | with `unreadCount(items, lastSeen)`, `refreshNotifications()`, `markAllRead()`, `tsOf(n)`; read state is per device; `failed`: the last read didn't answer (a failed block read too), and the items already shown stay |
 | `useSpaces()` (`state/spaceStore.js`) | `{ status: 'idle'\|'checking'\|'ready'\|'unsupported', supported, reason: 'backend'\|'pds'\|null, personal, groups: [{ uri, authority, skey, mine }], membersBySpace, labelsBySpace, busy, error }` | §2.20 |
 | `useSpaceLeaderboard(challenge)` | `{ rows: [{ did, displayName, trackerUri, status }], loading, partial, error }` | private group standings, BFF `/spaces/read`, NET |
 | `useToasts()`, `pushToast(message, type = 'info', ttl = 3500, action = null)`, `dismissToast(id)` (`state/toastStore.js`) | `toasts[]` | `type` info, success, error; `action = { label, onAction }`; `ttl` 0 is sticky |
@@ -132,7 +139,7 @@ Non-reactive selectors (read current state, subscribe to nothing):
 | `useOnboarding()`, `openOnboarding()`, `closeOnboarding()` | `{ open }` | manual replay latch |
 | `useIsMobile()` | bool | `(max-width: 999px)`: the spec's 1000px breakpoint |
 | `useResolvedDid(actor)` | DID \| null | PDS when `actor` is a handle; null while resolving or on failure |
-| `useRecordUri()` | at-uri \| null | from `/profile/:actor/:nsid/:rkey` or `/space/:authority/:type/:skey/:did/:nsid/:rkey` params (imports legacy `sheetRoutes`, §8) |
+| `useRecordUri()` | at-uri \| null | from `/profile/:actor/:nsid/:rkey` or `/space/:authority/:type/:skey/:did/:nsid/:rkey` params. `useRecordUriState()` → `{ uri, status, retry }` adds why there is none yet (`ready`, `resolving`, `missing`, `offline`, `failed`, from `useResolvedActor`) |
 | `useAvatarUrl(did, blob, fallback)` | URL | NET (`utils/images.js#resolveImageUrl`, cached per DID) |
 | `useWakeLock(active)` | | keeps the screen on (scorecard) |
 | `useKeyboardInset()` | sets `--kb` on `<html>` | optional |
@@ -236,7 +243,7 @@ means it returns a Promise. Every write is OFF unless marked NET.
 | `initTrackers(agent, did, handle?)` | paints the snapshot `tracker-cache-v2-<did>`, attaches online and offline listeners, counts the outbox, then flush and load. Idempotent per DID | the shell calls it once (§5) |
 | `load()` async | reads every collection in parallel and replaces state wholesale, merges space bundles, then resolves a pending referrer and forward-syncs connected trackers | NET (no-op offline) |
 | `refresh()` async | flush, then load (pull to refresh) | NET |
-| `flush()` → Promise | drains the outbox oldest `ts` first; a concurrent caller gets the in-flight promise, so `await flush()` really waits. A retryable error (offline, no status, 5xx, 408, 429, or the codes `OAUTH_SESSION_MISSING` and `VALIDATION_TRANSIENT_ERROR`) stops the drain and leaves the rest queued; any other error drops the op: dropped **puts** are said in one toast ("A change couldn't be saved and was reverted.", or "N changes couldn't be saved and were reverted.": a pass that drops more while it is up replaces it with the running count) and reload once the pass ends, a dropped **delete** goes silently | NET |
+| `flush()` → Promise | drains the outbox oldest `ts` first; a concurrent caller gets the in-flight promise, so `await flush()` really waits. A retryable error (offline, no status, 5xx, 408, 429, or the codes `OAUTH_SESSION_MISSING` and `VALIDATION_TRANSIENT_ERROR`) stops the drain and leaves the rest queued; any other error drops the op: dropped **puts** are said in one toast ("A change couldn't be saved and was reverted.", or "N changes couldn't be saved and were reverted.": a pass that drops more while it is up replaces it with the running count) and reload once the pass ends, a dropped **delete** goes silently. A dropped put of a tracker record is noted in `refused` (§1.2); a refusal a screen has claimed (`claimRefused`) is left out of the toast's count | NET |
 | `syncConnectedTracker(t, { history = false })` async → `{ ok, capped?, changed? }` | the connection reconcile behind `refreshConnection` and `backfillConnectedTracker` (§2.13); `load()` runs it forward for every connected tracker | NET |
 
 Risks to design around: a load replaces arrays wholesale, so a record written
@@ -307,7 +314,7 @@ way (D-2). "No run today" on an amount is a skip on the occurrence, never a 0.
 | `deleteListEntry(t, entry)` async | |
 | `editRow(t, entry, { fields?, note? })`, `deleteRow(t, entry)` async | |
 | `deleteGameSession(t, session)` async (alias `cancelGameSession`) | |
-| `restoreEntry(t, entry)` async | Undo for any delete (an rkey-addressed re-put); also undoes a number `clearDay`. Sorts by `createdAt` or rkey, so a restored past entry can sit out of order until the next load. Not for an entry with photos: the PDS drops a deleted record's unreferenced blobs, so the re-put is refused. `entryActions.deleteEntry` offers no Undo for one (`photoCount`; its toast names the photos) and takes a `confirm` to ask first, which the journal and History do (`journal/DeletePhotosSheet.jsx`) |
+| `restoreEntry(t, entry)` async | Undo for any delete (an rkey-addressed re-put); also undoes a number `clearDay`. Sorts by `createdAt` or rkey, so a restored past entry can sit out of order until the next load. Not for an entry with photos: the PDS drops a deleted record's unreferenced blobs, so the re-put is refused. `entryActions.deleteEntry` offers no Undo for one (`photoCount`; its toast names the photos) and deletes it only after its `confirm` resolves true (the journal, History and a friend card ask with `journal/DeletePhotosSheet.jsx`); without a `confirm` it refuses (false, nothing written) |
 | `setEntryVisibility(t, entry, 'public' \| 'unlisted')` async → `{ ok }` | per-entry discoverability |
 
 One dispatch by substrate (salvage to `utils/entryActions.js`; copy the legacy
@@ -562,10 +569,16 @@ denies), `effectiveEngagement(t)` (the tracker's own mode, else everyone: viewer
 can't read the owner's default), `engagementToSave(mode)`, `engagementOptions(defaultMode)`
 (the five modes, the default marked), `needsOwnerEdge(mode)` (then
 `feedService.loadRelationship`, AV), `engagementBlockedReason(mode)`,
-`ENGAGEMENT_OPTIONS`, `engagementLabel`. A feed item's `engagement: null`
+`ENGAGEMENT_OPTIONS`, `engagementLabel`. Until `useOwnRecords()` is
+`known`, a gate that `needsViewerEdge(mode)` and doesn't find your follow
+still denies, saying `FOLLOWS_UNKNOWN[own]` instead of its reason, and Follow
+toasts `FOLLOW_WAITS[own]` (both `failed` and `offline`; `wait` says
+nothing). A feed item's `engagement: null`
 means "everyone" to other viewers. Like count including your own fresh tap:
-`max(0, item.likeCount + (likedLocal ? 1 : 0) - (item.likedByMe ? 1 : 0))`
-(salvage as `utils/engagement.js#likeCountWithLocal`). While the AppView is
+`utils/engagement.js#likeCountWithLocal(item, likes, uri, { known, unliked })`
+→ `{ liked, count }`, `max(0, item.likeCount + (liked ? 1 : 0) - (item.likedByMe ? 1 : 0))`;
+until your likes are known (`useOwnRecords()`) it takes the AppView's
+`likedByMe` as yours unless you unliked it this session. While the AppView is
 dark, following and mutuals gates deny everyone but the owner.
 
 Leak: `likeSubject` on a space entry and `postComment` on a personal-space
@@ -734,35 +747,47 @@ and BFF extras.
 returns it or throws; nothing calls it). `!!supabase` means
 **configured**, not deployed: with the consumer dark every table is empty and
 looks the same as "no activity yet", so "coming online" copy can't be keyed on
-empty data alone. Never hardcode `plc.directory` or the AppView; go through the
-two URL helpers.
+empty data alone: `hooks/useFriendsAppView()` → `{ configured, live, state:
+'dark' | 'unknown' | 'live' }` is `live` once any AppView read this session
+came back with rows (`markAppViewLive()`), and only then is an empty answer
+printed as a fact. Never hardcode `plc.directory` or the AppView; go through
+the two URL helpers.
 
 ### 3.2 `services/feedService.js` (AV; never throws)
 
+Every read but `loadRelationship` and `loadSupporterSet` takes an optional
+`onError` (in its options object): a read that failed still answers empty
+and `onError` hears it, so a screen can tell "couldn't load" from "nothing
+yet". The feeds and `loadEngagement` read the blocks first, with
+`blockedDids` and `localOutgoing` from `ownBlockRead()` (§1.3); a block read
+that failed fails the read it guards, since it can't say whom to leave out.
+
 | Call | Returns | Dark |
 |---|---|---|
-| `loadGlobalFeed({ viewerDid, blockedDids = [], limit = 40, before = null })` | `FeedItem[]`, public, non-backfill, newest `indexed_at` first, blocked authors removed | `[]` |
-| `loadFollowingFeed({ did, followees = null, blockedDids = [], limit = 40, before = null })` | `{ items, followingCount }` (pass `follows.map(f => f.value.subject)`) | `{ items: [], followingCount: followees.length }` |
-| `loadUserFeed({ did, viewerDid, blockedDids, limit = 30, before })` | `FeedItem[]` (`[]` if blocked either way) | `[]` |
-| `loadEngagement(subjectUri, viewerDid, blockedDids)` | `{ likeCount, likedByMe, comments: [{ uri, did, handle, text, createdAt }] }` | zeros |
+| `loadGlobalFeed({ viewerDid, blockedDids = [], localOutgoing, limit = 40, before = null, onError })` | `FeedItem[]`, public, non-backfill, newest `indexed_at` first, blocked authors removed | `[]` |
+| `loadFollowingFeed({ did, followees = null, blockedDids = [], localOutgoing, limit = 40, before = null, onError })` | `{ items, followingCount }` (pass `follows.map(f => f.value.subject)`) | `{ items: [], followingCount: followees.length }` |
+| `loadUserFeed({ did, viewerDid, blockedDids, localOutgoing, limit = 30, before, onError })` | `FeedItem[]` (`[]` if blocked either way) | `[]` |
+| `loadEngagement(subjectUri, viewerDid, blockedDids, { localOutgoing, onError })` | `{ likeCount, likedByMe, comments: [{ uri, did, handle, text, createdAt }] }` | zeros |
 | `loadRelationship(viewerDid, ownerDid)` | `{ viewerFollowsOwner, ownerFollowsViewer }` (bool \| null) | both null (deny) |
-| `loadFollowCounts(did)` | `{ followers, following }` | `{ 0, 0 }`: show "Not available yet" rather than a false 0 |
-| `loadFollowerDids(did, limit = 200)`, `loadFollowingDids(did)` | DID[] | `[]` |
-| `loadPublicTrackers(did, limit = 30)` | discovery rows (§3.15) | `[]` |
+| `loadFollowCounts(did, { onError })` | `{ followers, following }` | `{ 0, 0 }`: show "Not available yet" rather than a false 0 |
+| `loadFollowerDids(did, limit = 200, { onError })`, `loadFollowingDids(did, { onError })` | DID[] | `[]` |
+| `loadPublicTrackers(did, limit = 30, { onError })` | discovery rows (§3.15) | `[]` |
 | `loadSupporterSet(dids)` | `Set<did>` | empty Set |
-| `loadBlockExclusion(viewerDid, extra = [], { localOutgoing = false })` | `Set<did>` (blocks both ways; with `localOutgoing` only who blocked you, since your own come from the store and an Unblock must count at once). `hooks/useChallengeBlocks(viewerDid)` is the cached both-ways set screens use | `Set(extra)` |
+| `loadBlockEdges(viewerDid, { onError })` | `{ outgoing, incoming }`, Sets of DIDs (who you blocked, who blocked you) | both empty |
+| `loadBlockExclusion(viewerDid, extra = [], { localOutgoing = false, onError })` | `Set<did>` (blocks both ways; with `localOutgoing` only who blocked you, since your own come from the store and an Unblock must count at once; until the store's blocks are known the AppView's outgoing rows count too). `hooks/useChallengeBlocks(viewerDid)` is the cached both-ways set screens use; `useBlockedBy(viewerDid, owner)` → `{ known, blocked, iBlocked, failed, busy, retry }` is one account's side of it (`blocked`: they blocked you; `iBlocked`: the AppView's row of your block, counted only while the store's aren't known; `busy` while the read runs, a Try again after a failure included). A screen about someone else (their profile, their tracker) shows nothing of theirs until `known`, and fails closed when `failed` (owner, 2026-10-20) | `Set(extra)` |
 | `FEED_SUBJECT_COLLECTION` | `TRACKER_COLLECTIONS.entry` | |
 
 Paging: page size N; `hasMore = page.length === N`; next
 `before = items.at(-1).indexedAt`; dedupe appended items by `id`. Always pass
-`blockedDids: blockedDids()` (the store's local blocks). The Following feed
+`...ownBlockRead()` (the store's blocks, and whether they are the whole of
+them). The Following feed
 puts every followee DID in a GET URL; very large follow sets can exceed URL
 limits.
 
 ### 3.3 `services/levelingService.js` (AV)
 
-`loadLevel(did)` → `{ did, handle, xp, equippedBadge } | null`;
-`loadLevels(dids)` → `Map`; `loadLeaderboard({ limit = 50 })` →
+`loadLevel(did, { onError })` → `{ did, handle, xp, equippedBadge } | null`;
+`loadLevels(dids)` → `Map`; `loadLeaderboard({ limit = 50, onError })` →
 level rows by XP (xp > 0 only), dark `[]`. Join names with `getProfiles`.
 Paging is client-side over the 50.
 
@@ -784,11 +809,12 @@ only (`ilike`), not the description.
 `markAllRead()`, `useNotifications()`, `unreadCount(items, lastSeen)`. The
 service is `notificationService.loadNotifications(did, limit = 50,
 blockedDids = [])` (newest 50, blocked actors removed both ways); the store
-passes `trackerStore.blockedDids()`. Rows: `{ id, key, recipient_did, type,
-actor_did, actor_handle, subject_uri, subject_collection, reason_uri, record,
-indexed_at, created_at }`, `type` one of `challenge_invite challenge_join
-comment follow like referral`. No polling and no paging: it loads at init and
-on refresh. Read state is per device (`tracker-notif-seen-<did>`). AV, dark `[]`.
+passes `trackerStore.blockedDids()` to `loadNotificationsResult`, which also
+says when the read (or its block read) failed (`useNotifications().failed`).
+Rows: `{ id, key, recipient_did, type, actor_did, actor_handle, subject_uri,
+subject_collection, reason_uri, record, indexed_at, created_at }`, `type` one
+of `challenge_invite challenge_join comment follow like referral`. No polling
+and no paging: it loads at init and on refresh. Read state is per device (`tracker-notif-seen-<did>`). AV, dark `[]`.
 
 ### 3.6 `services/referralService.js`
 
@@ -953,7 +979,7 @@ PDS. Pure parts: `utils/reminders.js`; design: `docs/design/reminders.md`.
 | `utils/feed.js` | `buildFeed(trackers, entriesByTracker)` → `[{ date, items }]` | excludes backfill but not unlisted |
 | `utils/haptics.js` (`haptic(kind)`, `setHapticsEnabled`, `isHapticsSupported`), `utils/geom.js` (`prefersReducedMotion`; `haptics.js` imports it), `utils/device.js` (`isTouchDevice`, `isWakeLockSupported`), `utils/mobileAutofocus.js` (`initMobileAutofocusGuard`) | | haptics exist only where the Vibration API does (not iOS) |
 | `utils/versionService.js` | `init`, `onUpdate`, `getVersionInfo`, `checkForUpdates`, `setBusy`, `applyPendingReload` | busy flag: §5.5 |
-| `utils/agentInstructions.js` | `loggableTrackers`, `buildAgentInstructions`, `buildSkillFile` | excludes game |
+| `utils/agentInstructions.js` | `loggableTrackers`, `spaceTrackersLeftOut`, `buildAgentInstructions`, `buildSkillFile` | excludes game, archived and connected trackers, and any in a space (the leak rule: an agent writes public entries) |
 | `utils/didResolver.js`, `plcDirectoryService.js` (`getPlcDirectoryUrl`, `setPlcDirectoryUrl`, `buildPlcDirectoryUrl`, `fetchFromPlcDirectory`), `appViewService.js` (`getAppViewUrl`, `setAppViewUrl`, `buildXrpcUrl`, `getAppViewProxyHeader`) | §3.8 | `getAppViewProxyHeader()` is hardcoded to Bluesky; the two setters write `tracker-appview-url` / `tracker-plc-directory-url` and no screen calls them (no settings row exists) |
 | `utils/landingSample.js`, `utils/landingModel.js` | `buildLandingWeek(now)`, `landingMoment(now)`, `LANDING_WEEK_DID`, `LANDING_TIME`; `landingModel(now)` (`LANDING_TILES`, `LANDING_CHALLENGE`) | `dayKey` comes from `dates.js` |
 | `constants/kinds.js` | `SUBSTRATES` (`NUMBER` … `PROJECT`), `SUBSTRATE_ORDER` (six, game included), `SUBSTRATE_META`, `INPUT_METHODS`, `INPUT_METHOD_META`, `GOAL_TYPES`, `GOALS_FOR_INPUT`, `REACH_AGG_FOR_INPUT`, `PRESET_CATALOG`, `substrateOf`, `inputMethodOf`, `goalOf`, `hasActiveGoal`, `usesDayRkey`, `usesTidRkey`, `isConnectable`, `isChallengeEligible`, `canAttachImages`, `goalsForInput` | `PRESET_CATALOG` has no list-note preset (salvage `NOTE_PRESET`); `isChallengeEligible` admits `game`, which the challenge lexicons don't (§2.14); `goalsForInput('project')` is `[]`, and an unknown pair is `['none']` |
@@ -1082,7 +1108,16 @@ Fixes the new shell should make:
 7. **OAuth landing path.** The callback returns to the path sign-in started
    from (`origin + pathname`, the query dropped). `/sign-in` and
    `/create-account` already redirect to `/` when signed in (`AppRoutes`);
-   keep that in `app/routes.jsx`, and keep deep paths working.
+   keep that in `app/routes.jsx`, and keep deep paths working. As built,
+   `screens/auth/authWords.js#returnPathFor` keeps the deep link's query
+   (less `ref`, `session`, `did` and `error`), so a group page's `?group=`
+   survives sign-in and first run.
+
+A flow's address boots by `app/gate.js#flowBootShape`: `'flow'` (BootScreen
+inside FocusLayout) once the session has resolved or `hadSession()`,
+`'neutral'` (a plain page) before that, `null` offline or for any other
+address. First run's lazy fallback is `<Lazy bootShape="first-run">`
+(spec §10.5).
 
 ### 5.3 Global effects the shell must re-create
 
@@ -1103,7 +1138,8 @@ the `hadSession()` boot skeleton. So they run during the skeleton, but not on
 | `GoalWatcher` | celebrates goal met, project 100%, toggle streak milestones, only on a real false-to-true change (first observation is silent) | `app/effects/GoalWatcher.jsx` (pure diff in `utils/completions.js`) |
 | `ReconcileTimerWatcher` | one toast per conflict key `trackerUri::startedAt` ("A timer was stopped on two devices", 8 s), action Resolve | `app/effects/ReconcileTimerWatcher.jsx` |
 | `CelebrationOverlay` | `haptic('celebrate')`, clears after 1900 ms (1300 ms reduced motion), never blocks taps; give it an `aria-live` region | `app/effects/` + `ui/Toast` |
-| `Toaster` | `role="status" aria-live="polite"`, tap to dismiss, one action button, error tone; a pressed toast puts focus on `<main>` (an open sheet keeps it). Above the tab bar on a phone, bottom right on desktop; at the top while a sheet is open on a phone; while the check-in's card is up, under its bar on a phone and top right beside its column on desktop | `app/effects/Toaster.jsx` + `ui/Toast` |
+| `Toaster` | `role="status" aria-live="polite"`, tap to dismiss, one action button, error tone; a pressed toast puts focus on `<main>` (an open sheet keeps it). Above the tab bar on a phone, bottom right on desktop; at the top while a sheet is open on a phone; on the check-in's page, under its bar on a phone and top right beside its column on desktop. A toast pushed with `{ dismissible: false }` (`effects/useStateToast.js`: `SignInPrompt`, `LoadErrorPrompt`) has no close button and stays; while one is up the Toaster publishes their height plus the region's gap on `<html>` as `--toast-hold`, which moves the check-in's card down on a phone (spec §10.5) | `app/effects/Toaster.jsx` + `ui/Toast` |
+| `LoadErrorPrompt` | a failed first load with nothing on the device: a toast that stays, with Try again (`refresh()`). It stands aside while a screen draws its own "didn't load" card (`state/loadErrorStore.js#useLoadErrorCard(shown)`), and that card is announced (`Empty live`). Cards built on `hooks/useLoadRetry` (Home, the check-in, its summary, the check-ins list and setup, the log sheet's picker, You's and Achievements' level card, Blocked accounts, Settings' Your data and Agent access) and `screens/shared/MissingRecord#TryAgainButton` show Try again busy while the store's `retrying` | `app/effects/LoadErrorPrompt.jsx` |
 | `RunningClockChip` | 1 s tick while a clock runs, Stop then "Logged 42m", name opens the tracker | `app/RunningClock.jsx` (P6.4) |
 | `useAppUpdater` | `setBusy(!isReady \|\| isFlowPath(pathname))`, `applyPendingReload()` on path change | the shell, with `isFlowPath` re-keyed and open overlays with drafts reported as busy (§5.5) |
 | sync status (`mt/Status`) | offline / `offline · n` / syncing / `syncing · n` / `queued · n` / nothing | `app/SyncStatus.jsx`, under the account in the sidebar; on a phone its own line under a tab page's title (in the back row on a sub-page), and under a flow's bar at both sizes. Those in-page placements draw offline and unreachable at once and the online words only once `waited`, so a write that lands never moves the page (spec §10.5) |
@@ -1185,6 +1221,12 @@ New routes (spec §6; proposals until a screen lands):
 | `/space/:authority/:type/:skey/:did/:nsid/:rkey[…]` | the same pages in a space | keep |
 | `/activity/:did/:rkey` | one logged entry with its thread | keep |
 | `/sign-in`, `/create-account` | auth; redirect to `/` when signed in | keep (OAuth lands here) |
+
+`app/RecordRoute.jsx` hands every record screen `uri`, `uriStatus` and
+`retryUri` (`useRecordUriState`, §1.3): a challenge or an activity whose
+handle is missing, offline or failed renders
+`screens/friends/UnresolvedLink.jsx`; a tracker and its settings read the
+same state themselves.
 
 Legacy paths and what to do with them:
 
@@ -1291,12 +1333,12 @@ lives before deleting its legacy screen.
 | Search name and description, empty-search state | salvaged `matchesQuery` | |
 | Archived trackers reachable (collapsed) | salvaged `archivedTracks` | |
 | Board tiles (seven drawings) and inspector (desktop) | `analytics.*`, `metrics.lastNPeriods`, `deriveGoalStatus`, salvaged `charts.js` | OFF |
-| Custom dashboards as extra boards (D-4); add, edit, reorder, delete charts | §2.21; salvaged `widgetModel`, `CHARTABLE`, `TYPE_WORDS` | OFF |
+| Custom dashboards as extra boards (D-4); add, edit, reorder, delete charts. A linked board (`?board=<rkey>`) falls back to the default only after a whole load came back without it | §2.21; salvaged `widgetModel`, `CHARTABLE`, `TYPE_WORDS`; `hooks/useDashboardBoard()` → `{ boards, dashboard, boardUri, setBoard, pending }`, `pending` the reason it isn't shown yet (`wait`, `offline`, `failed`) or null | OFF |
 | Share a board or a chart to Bluesky (P6.14): a board from its ⋯ (the public charts' figures, landing on your profile; offered while one may be posted), a chart from its sheet (under the picture; waits while the sheet holds changes) | `openBskyCompose` with `utils/shareBoard.js#boardSharePayload`, `chartSharePayload`; `utils/og.js` | NET |
 | Folder create, rename, reorder members, delete, on the list grouped by folder (`FolderTools`: New folder, a folder's ⋯ Edit and Delete) | §2.6; `utils/boardGroups.js#folderPickList`, `moveMember`, `folderMembersToSave` | OFF |
 | Pull to refresh | `refresh()` | NET |
 | Empty: no trackers yet, with "Not sure" replaying first run | `openOnboarding()` | |
-| Loading skeleton, error with retry | `status`, `error`, `refresh()` | |
+| Loading skeleton, error with retry, the out-of-date line after a refresh that failed (spec §10.5) | `status`, `error`, `refresh()`; `screens/shared/LoadNotice.jsx#loadNotice({ ...store, total, online, stale })` (`null` when there is nothing to say) | |
 | Start the last clock (the legacy Record transport) | salvaged `useArmedClock` (running → last used → only time tracker), `startClock` | OFF |
 
 ### 6.6 A tracker's page (P4.3; also P6.4 to P6.7 for the substrates)
@@ -1317,7 +1359,8 @@ lives before deleting its legacy screen.
 | Running clock: start, stop, category, discard, "running on another tracker: start here" | §2.8 | OFF |
 | Connected: "Tracked automatically from …", no log actions | `hasConnection` | |
 | Archived: "Unarchive to log" | `toggleArchive` | OFF |
-| Someone else's tracker (read-only) and Track this too | `getRecordFromPds(did, nsid, rkey)` (PDS; never for space records); `copyTracker` | PDS |
+| Someone else's tracker (read-only) and Track this too | `hooks/useRemoteRecord` (`getRecordFromPds`, never for space records) → `{ record, status, busy, retry }`, status `idle`, `loading`, `ready`, `missing` (an answer of no), `offline` or `failed` (no answer; `retry` reads again, `busy` meanwhile); `useBlockedBy` holds the page until `known` and fails it closed when `failed` (§3.2); `copyTracker`. Track this too holds until `useOwnRecords()` is `known` (busy while `wait`; held with its reason, `screens/friends/trackToo.js#TRACK_TOO_WAITS`, when `failed` or `offline`); with a copy (`value.source.uri`) it is "Tracking it", which opens your copy | PDS, AV |
+| Your tracker missing from the store: gone, didn't load, offline, or refused | `missingState(store, online)`; `wasRefused(uri)` (§1.2); `screens/shared/MissingRecord.jsx`, whose `useRefusedCard(uri, active)` claims the refusal (`useClaimRefused`) and dismisses the made toast that New tracker, Duplicate or Track this too passed as navigation state (`madeState(toastId)`) | OFF |
 | Keep awake and focus (legacy `screenStore`) | `useWakeLock`; focus mode dropped | |
 
 ### 6.7 Tracker settings (P4.5; the one-page create reuses the rows)
@@ -1332,7 +1375,7 @@ lives before deleting its legacy screen.
 | Rating: range (fixed once you log), step names | `updateTracker({ rating })`; salvaged `cleanRating` | OFF |
 | Timer categories: add, rename, remove, reorder, this week's split | `updateTracker({ categories })`; salvaged category rules, `categoryRows` | OFF |
 | Choice words | `updateTracker({ vocabulary })` | OFF |
-| Dataset fields and rollups (type and precision fixed once you log; at least one field) | `updateTracker({ fields, rollups })`; salvaged `utils/dataset.js` | OFF |
+| Dataset fields and rollups (type and precision fixed once you log; at least one field) | `updateTracker({ fields, rollups })`; salvaged `utils/dataset.js`. Reading the stored tracker again keeps the column rows' ids (`utils/trackerForm.js#keepRowIds`), so a stored change doesn't remount the rows or move focus (games' columns too) | OFF |
 | Game settings (**gap**: none after create today) | `updateTracker` | OFF |
 | Goal: add, change, remove; last periods; Save only when changed | §2.5 | OFF |
 | Who can see it (Public, Off your profile; a space shows the not-encrypted sentence and locks it) | `setVisibility` | OFF |
@@ -1375,10 +1418,10 @@ lives before deleting its legacy screen.
 | Like and unlike with your tap counted at once | `likeSubject`, `unlikeSubject`, `likeCountWithLocal` | OFF |
 | Replies (inline on desktop): read, post, keep yours until indexed | `loadEngagement`, `postComment`; salvaged `hooks/useThread.js` | AV, OFF |
 | Engagement gate and its reason | `canEngage`, `loadRelationship` when `needsOwnerEdge` | AV |
-| Older activity | paging by `indexedAt` | AV |
+| Older activity | paging by `indexedAt`; `useFeed` and `useFriendsFeed` return `failed` (the first page) and `moreFailed` (an older one) | AV |
 | Pull to refresh | refetch | AV |
 | You follow nobody: people search with Follow | `useActorSearch`, `followUser` | PDS, OFF |
-| Discover: search, filter by kind, popular or recent, Track this too, report | `loadDiscoverTrackers`, `copyTracker`, `openReport` | AV |
+| Discover: search, filter by kind, popular or recent, Track this too (held as on a tracker's page, §6.6), report | `loadDiscoverTrackers`, `screens/friends/trackToo.js#trackThisToo`, `openReport` | AV |
 | Your own items while the AppView is dark | salvaged `myFeedItems(trackers.filter(t => !spaceOf(t)), …)` (exclude unlisted too: it doesn't today) | OFF |
 | Your own logged entry: Public or Off your profile, delete with Undo | `setEntryVisibility`, delete per §2.3 | OFF |
 | Activity permalink `/activity/:did/:rkey` (cold: entry, its tracker, profile from the PDS) | salvaged `feedItemFromRecords`, `hooks/useActivityItem.js`; `getRecordFromPds` ×2, `getProfiles` | PDS |
@@ -1394,9 +1437,9 @@ lives before deleting its legacy screen.
 | Activity, paged | `loadUserFeed` | AV |
 | Their public trackers, Track this too | `loadPublicTrackers`, `copyTracker` | AV |
 | Invite to a challenge | the challenge create flow with the invitee | |
-| Report, block, unblock; blocked state hides everything | `openReport`, `blockUser`, `unblockUser`, `blocks` | OFF, BFF |
+| Report, block, unblock; blocked state hides everything. Someone who blocked you: "This profile isn't available", and their week, streak and level aren't read; a block read that failed holds every part on its failed state, with Try again | `openReport`, `blockUser`, `unblockUser`, `blocks`; `useBlockedBy(viewerDid, owner)` (§3.2) | OFF, BFF, AV |
 | View on Bluesky | `https://bsky.app/profile/<handle>` | |
-| Load all of it in one place | salvaged `hooks/useUserProfile.js`, `hooks/useProfiles.js` | |
+| Load all of it in one place | salvaged `hooks/useUserProfile.js` (adds `failed: { counts, feed, trackers, people }`, `retry()`, `olderFailed`), `hooks/useProfiles.js` | |
 
 ### 6.11 Groups and challenges (P5.3, P5.4, P6.10)
 
@@ -1404,7 +1447,7 @@ lives before deleting its legacy screen.
 |---|---|---|
 | List: all, mine, joined; lifecycle, what it ranks, goal, window, days left, your standing, your tracker | `challenges`, `participations`, `getRecordFromPds` for joined, `challengeLifecycle`, `rankDescriptor`, `challengeSelfProgress`; salvaged `challengeView.js`, `goalLine` | OFF, PDS |
 | A challenge: head, your standing and pace, the field | `challengeSelfProgress`, `useSpaceLeaderboard` (groups); public standings dark (no reader) | OFF, NET |
-| Join: your compatible tracker by default, or a copy (D-3) | `joinChallenge`, `joinChallengeByClone`, `compatibleTrackers` | OFF |
+| Join: your compatible tracker by default, or a copy (D-3); offered only once `useOwnRecords()` is `known` (else whether you're in it isn't known) | `joinChallenge`, `joinChallengeByClone`, `compatibleTrackers` | OFF |
 | Leave, edit (owner), delete (owner) | `leaveChallenge`, `updateChallenge`, `deleteChallenge` | OFF |
 | Invite on Bluesky (public) or add members (space) | salvaged `challengeInvitePayload`, `resolveDidToHandle`, `openBskyCompose`; `addMember` | NET |
 | Invited people with their level | `resolveDidToHandle`, `useUserLevel` | PDS, AV |
@@ -1418,11 +1461,11 @@ lives before deleting its legacy screen.
 
 | Capability | Calls | Mode |
 |---|---|---|
-| Profile head, edit profile (photo, name, bio, import from Bluesky) | `effectiveProfile`, `saveProfile`, `uploadBlobImage` (NET), `importBskyProfile` (NET); salvaged `hooks/useProfileDraft.js` | OFF, NET |
+| Profile head, edit profile (picture, name, About you, import from Bluesky) | `effectiveProfile`, `saveProfile`, `uploadBlobImage` (NET), `importBskyProfile` (NET); salvaged `hooks/useProfileDraft.js` | OFF, NET |
 | Your own supporter badge beside your name | `loadSupporterSet([did])` | AV |
 | Your week (one row per tracker) and Recent (your latest entries, newest first, the running clock live) | legacy `profileView.ownTracks` (mark geometry: drop) and `recentOwnLines` (salvage into `readings.js` if You keeps it) | OFF |
 | Level card, XP to next, badges, equip, how XP was earned (achievements) | `useLeveling`, `levelWords` (salvaged), `equipBadge`, `BADGES` | OFF |
-| Followers and following counts | `loadFollowCounts`, `follows.length` | AV |
+| Followers and following, under the name and handle, each linking to `/profile/<you>/followers` or `/following` | `hooks/useYouFollows()`: following is `follows.length` (a 0 only once `useOwnRecords()` is `known`); followers is `loadFollowCounts` less `loadFollowerDids` in the block set, printed only once the AppView is proven live or the count is above 0, else the bare noun | OFF, AV |
 | Notifications: list by day, mark all read, open the subject, unread badge (P6.11) | §3.5; salvaged `utils/notifications.js` (`textFor`, `targetFor`, `groupByDay`) | AV |
 | Leaderboard (P6.16) | `loadLeaderboard`, `getProfiles` | AV |
 | Check-ins · N (spec §10.9), pause check-ins | §6.3 | OFF |
@@ -1432,13 +1475,13 @@ lives before deleting its legacy screen.
 | Keyboard shortcuts on or off (spec §8) | storage open (§9.6) | |
 | Theme: System, Light, Dark | `setTheme`, `savePreferences({ theme })` | OFF |
 | Haptics (where supported) | `setHaptics`, `isHapticsSupported` | OFF |
-| Blocked accounts | `blocks`, `getProfiles`, `unblockUser` | OFF |
+| Blocked accounts (a row's shape while a snapshot's load is on its way and it holds no blocks; "Your blocks didn't load" after a failed load) | `blocks`, `getProfiles`, `unblockUser`, `useOwnRecords` | OFF |
 | Private spaces and groups (status, create personal, check again, new group, members) | §2.20 | NET |
 | Auto-share switch for every tracker | `setAutoShareEnabled` | OFF |
 | Supporters: monthly or yearly checkout, manage, Patreon, status, return toast (P6.15) | §3.11 | BFF |
 | Referrals: copy link, post the invite, ladder, accept or decline an invite (P6.15) | `shareUrl`, `openBskyCompose`, `referralTier`, `nextReferralReward`, `acceptReferral`, `declineReferral`, `followUser` | NET, OFF |
 | Download my data (P6.17) | `exportAllJson(state)`, `downloadFile` (fix the gaps, §4.2) | |
-| Agent access: MCP instructions, `SKILL.md` | `resolvePdsEndpoint`, `buildAgentInstructions`, `buildSkillFile`, `loggableTrackers` | PDS |
+| Agent access, a row on the Settings page opening `screens/settings/AgentSheet.jsx`: copy the instructions, download `SKILL.md`, how many trackers they name (never one in a space; the note says how many are left out) | `buildAgentInstructions`, `buildSkillFile` through `downloadFile`, `loggableTrackers`, `spaceTrackersLeftOut` with `utils/youSettings.js#agentSpaceWords`; `resolvePdsEndpoint` best effort, capped at 4 s (without it the file says how to resolve the PDS) | PDS |
 | About: version, updated, check for a new version | `getVersionInfo`, `relativeTime`, `checkForUpdates` | |
 | Replay first run | `openOnboarding()` | |
 | Signed in as, sign out | `session`, `logout` (+ §5.2 reset) | |
@@ -1449,7 +1492,7 @@ lives before deleting its legacy screen.
 | Capability | Calls | Mode |
 |---|---|---|
 | Welcome, with the referral prompt when invited | `pendingReferrer`, `acceptReferral`, `declineReferral`, `getProfiles` | OFF |
-| How your data works (rewrite: Spaces exist, so no "coming soon"; spec §7 words) | copy | |
+| Who sees what: D0b's "Who can see each one", no more (no "How your data works" disclosure); the three visibility words with the not-encrypted sentence are the landing's alone (`screens/landing/DataLevels.jsx`) | copy | |
 | Profile: use Bluesky, import and edit, or start fresh | `getBskyProfileRecord` (NET), `saveProfile`, `uploadBlobImage` (NET) | |
 | Ideas (personas, essentials) and recommended trackers, as folders | `PERSONAS`, `ESSENTIALS`, `buildPresetFields`, salvaged `buildGroups`; `seedOnboarding` | OFF |
 | Morning and Evening check-ins from D0b (new) | `saveCheckins`, device times | OFF |
@@ -1502,7 +1545,7 @@ imported by kept code, so the app breaks without them.
 | `trackerDraft.js` | `EMPTY_DRAFT`, `buildFields(draft)` (**the only producer of `createTracker` fields**), `blockerFor`, `withDefaultGoal`, `presetFor`, the apply-preset rule, `draftFromSpec`, `specReadBack`, `emptyPreset`, `serializePresets`, `deserializePresets`, `cleanRating` (max 16 named steps), `serializeMilestones` (linked rows never carry `done`), category rules (max 64, 40 code points, unique, no blank), `NOTE_PRESET`, `OPTION_GROUPS` (minus `mark`), `optionForPreset`, `summaryLine`, `previewReading`, `namePlaceholder`, `previewPace` (keep `pace` and `label`, drop `y`), the all-time-goal rule | `CreateTrackerSheet.jsx`, `PresetEditor.jsx`, `RatingRangeEditor.jsx`, `ProjectMilestoneBuilder.jsx`, `TimeInputConfig.jsx`, `TimeConfigSettings.jsx`, `createView.js`. Later merge with `buildPresetFields` |
 | `dataset.js` | schema: `FIELD_TYPES`, `newField` (the draft row `gamePresets` emits), `slug`, `serializeFields`, `numericFieldKeys`, `detailOf`, `fieldsToRows`, `rollupsToRows`, `isValidExpr`, `serializeRollups`, `ratingOptions`, `SELECT_AT` (12); rows: `draftToFields`, `rowToDraft`, `blankDraft`, `fieldDisplay`, `fieldFigure`, `fieldHead`, `fieldKeyLine`, `rowLine`, `namingField`, `rollupAstsFor`, `astVars`, `rowRollup`, `bestPerField`, `bestByName`, `newestFirst`, `NUMERIC_FIELD_TYPES` (settle `toggle`), weekly volume and headline measure, table vs line (4 columns) | `StructuredFieldBuilder.jsx`, `RollupEditor.jsx`, `StructuredSchemaSettings.jsx`, `FormComposerSheet.jsx`, `soloBodyView.js`, `StructuredDetail.jsx`. Add required-field validation |
 | `spec.js` | `serializeSpec`, `specItems`, `parseSpec` (only if paste-a-spec survives; known lossy for games, projects, share and guardrails) | `components/mt/spec.js` |
-| `entryActions.js` | `editTargetFor(tracker, entry)`, `deleteEntry(tracker, entry)` with Undo (none for an entry with photos, which can ask first through `confirm`), `readingOf(entry)`, live-entry lookup (rkey for TID substrates, date for number) | `LogEntryActions.jsx` (the correct copy), `LogDetailSheet.jsx` |
+| `entryActions.js` | `editTargetFor(tracker, entry)`, `deleteEntry(tracker, entry)` with Undo (none for an entry with photos, which it deletes only once `confirm` says yes, and refuses without one), `readingOf(entry)`, live-entry lookup (rkey for TID substrates, date for number) | `LogEntryActions.jsx` (the correct copy), `LogDetailSheet.jsx` |
 | `timeEntry.js` | `fmtMin`, `parseMin`, `seedFor`, `dayBefore`, midnight wrap, `timeLocked` | `TimeEntrySheet.jsx` |
 | `game.js` | `liveMatchRkey`, record figures (W-L-D, % won, best by direction), `scoreWord`, `readingOf`, result-mode default, `scoreScale`, end-button label and derived result | `GameDetail.jsx`, `GameScorecardSheet.jsx` |
 | `project.js` | `linkedNote(milestone, trackers)`, the month-window rule | `ProjectDetail.jsx` |
@@ -1539,9 +1582,9 @@ imported by kept code, so the app breaks without them.
 | `useProfileDraft()` | avatar draft (`File`, `'remove'`, unchanged), preview URL lifecycle, upload on save, then `saveProfile` with null clears | `EditProfileSheet.jsx`, `onboarding/ProfileStep.jsx` |
 | `useImageDrafts()` | `image/*` filter, cap 4 with a toast, object URLs created and revoked, alt text, online and agent gate | `LogComposerSheet.jsx`, `FormComposerSheet.jsx` |
 | `useSupportReturn()`, `useSupportInfo()` | `?support=` toast and strip; status with a 3 s re-check | `SupporterSection.jsx` |
-| `useRemoteRecord(did, nsid, rkey)` | someone else's record, idle/loading/ready/missing, never for spaces | `RecordView.jsx` |
+| `useRemoteRecord(did, nsid, rkey)` | someone else's record, idle/loading/ready/missing/offline/failed with `retry` and `busy` (§6.6), never for spaces (`useSpaceRecord(uri)` has `retry` and `busy` too) | `RecordView.jsx` |
 | `useChallengeRecord(uri)` | local or `getRecordFromPds` | `ChallengeDetailSheet.jsx`, `ChallengesView.jsx` |
-| `useLeaderboard()` | `loadLeaderboard` and `getProfiles` | `LeaderboardView.jsx` |
+| `useLeaderboard()` | `loadLeaderboard` and `getProfiles`; returns `failed` and `settled` | `LeaderboardView.jsx` |
 | `useBskyCompose(payload)` | budget, mention removal, `sendComposedPost`, then `markTrackerShared` | `BskyComposeSheet.jsx` |
 | `useTrackerDraft()` | patch, patchConfig, pickPreset, startConnect, submit (folder filing by `sameRepo`, refresh vs import) | `CreateTrackerSheet.jsx` |
 | `useGoalForm(ctx)` | re-init on `type`, `basis`, `key`, `scale`; every edit emits a whole goal | `GoalParamsForm.jsx` |
@@ -1591,7 +1634,6 @@ that list once a screen imports it.
 | `hooks/useSpaceLeaderboard.js` | P6.10 (private group standings) |
 | `hooks/useWakeLock.js` | P6.6 (the scorecard) |
 | `services/discoveryService.js` | P5.1 (Discover), P5.2 |
-| `utils/agentInstructions.js` | P5.5 (agent access in settings) |
 | `utils/exportData.js` | P6.17 |
 | `utils/pace.js` | P4.3 (the pace line on a tracker's page) |
 

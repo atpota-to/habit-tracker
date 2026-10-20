@@ -186,12 +186,24 @@ hides each account's content from the other **on this app's surfaces only**.
   ago counts, and so does an Unblock, before the AppView indexes either; an
   AppView row you wrote can be stale after an Unblock), and only the incoming
   half (`subject_did = viewer`) is read from the AppView. Every surface passes
-  the store's list with `localOutgoing`: the global, following and profile
-  feeds, engagement counts and threads, notifications, and the challenge
-  surfaces (`hooks/useChallengeBlocks`: the public board, Starting soon, the
-  leaderboard, the people picker, and Discover). A thread and a challenge's
-  notes also drop someone the moment you block them from a reply's or note's
-  More menu. A blocked pair never sees each other.
+  the store's list, with `localOutgoing` once the store's blocks are known
+  (`hooks/useOwnRecords#ownBlockRead`; until then, after a failed first load,
+  the AppView's rows of who you blocked count too): the global, following
+  and profile feeds, engagement counts and threads, notifications, and the
+  challenge surfaces (`hooks/useChallengeBlocks`: the public board, Starting
+  soon, the leaderboard, the people picker, and Discover). A thread and a
+  challenge's notes also drop someone the moment you block them from a
+  reply's or note's More menu. A blocked pair never sees each other.
+- **A block check that fails fails closed** (owner, 2026-10-20). A read that
+  leaves blocked accounts out can't say whom to leave out when its block read
+  fails, so it fails too (`feedService` hands the failure to `onError`): the
+  feeds, threads and notifications say they couldn't load instead of showing
+  everyone. Someone else's profile and tracker show nothing of theirs until
+  the block read has answered (`hooks/useChallengeBlocks#useBlockedBy`), and
+  when it fails they say they didn't load, with Try again. So an AppView
+  outage hides other people's profiles and trackers until it answers; an
+  unconfigured (dark) AppView counts as an answer, so nothing changes until
+  one is configured.
 - UI: Block from a profile, a feed card, a reply, a note and someone else's
   tracker asks first (`profile/Moderation.jsx#useModeration`); the report
   sheet's Block, once a report is sent (or where reporting isn't available),
@@ -202,8 +214,8 @@ hides each account's content from the other **on this app's surfaces only**.
   the button you pressed with it, stays while it holds focus or the pointer,
   and hands focus to the screen when it goes (`screens/moderation/block.js`).
   The profile of someone you blocked shows only that, with Unblock (as do
-  their check-in's page and their tracker's page; a tracker whose owner
-  blocked you says it isn't available); Settings, **Blocked accounts**
+  their check-in's page and their tracker's page; a profile or tracker whose
+  owner blocked you says it isn't available); Settings, **Blocked accounts**
   (`/settings/blocked`) lists them with Unblock, each with Undo.
 
 ## Honest limits

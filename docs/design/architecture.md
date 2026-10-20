@@ -24,7 +24,9 @@ src/
     nav.js              paths and navigation helpers (the replacements for uiStore open*)
     overlays.js         app-wide sheet/dialog state (the composer; the log sheet next)
     keyboard.js         the shortcut layer (its on/off setting is state/checkinDevice.js)
-    useRouteFocus.js    focus <main> after a route change
+    useRouteFocus.js    focus <main> after a route change; on a POP (Back, Esc
+                        out of a flow) the control that opened the page left
+                        takes it back, else <main>
     theme.js            System/Light/Dark: resolve, apply, persist
   ui/                   presentational primitives; no imports from state/ or services/
     tokens.css          every colour, size and font token, light and dark
@@ -71,6 +73,11 @@ timeline engine) was deleted at the swap (plan P2.11). Nothing in `app/`,
 8. **Offline stays offline.** Use the store's optimistic actions. Anything that
    needs the network (image upload, AppView reads, Bluesky posts) says so in
    the UI when offline instead of failing silently.
+9. **A failed load is never read as none.** An own record or list the store
+   doesn't hold is gone, empty or "not yours" only after a whole load this
+   session (`utils/trackerPage.js#missingState`, `hooks/useOwnRecords`,
+   data-map §1.2 and §1.3); until then the screen waits, or says it didn't
+   load. States as built: spec §10.5.
 
 ## Theme
 

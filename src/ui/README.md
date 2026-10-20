@@ -204,7 +204,7 @@ Then read the PNGs and compare them with `docs/design/artboards/png/`.
 | `13-Lists` | Avatar, Chip (editable, with the focus hand-off), ListRow, Section, PageHeader, SolidHero and SolidPanel, BackLink, Empty, Skeleton |
 | `14-Overlays` | Toast, Sheet (D4b built from DayPicker, AmountInput and PrivacyNote), Dialog, ResponsiveSheet, Menu (live and inline) |
 | `20-Data` | MiniBars, MiniLine, DayBoxes, Ring, TrendLine, MonthGrid, HBar, ProgressBar |
-| `21-Tiles` | Tile on a Board (phone and desktop, with Select tools and the Inspector), Ledger in a Card, TrackerRow, Disclosure |
+| `21-Tiles` | Tile on a Board (phone and desktop, with Select tools and the Inspector), Tile actions held and busy, Ledger in a Card, TrackerRow, Disclosure |
 | `22-Checkin` | Progress, CheckinHero (every state), CheckinCatchUp, CheckinCard with each input, the DD2 desktop check-in with CheckinQueue and CheckinPanel, the inputs on a page, UndoStrip |
 | `23-Social` | FeedCard (with a Menu), FeedReplies, Standings, LevelCard (link and button), Card |
 | `24-Shell` | TabBar, Sidebar, PageBody with PageColumns, MainColumn, Rail and Cards, FocusBar, StepList |
