@@ -154,14 +154,12 @@ surfaces. It is **not encryption**; the records stay world-readable.
 - UI: a tracker's settings, Sharing; New tracker's who step; and the account
   default in Settings ("Who can like and reply", with "Use it for all N
   trackers").
-- **Open (owner decision).** D16 draws the You and Settings row as "Who can
-  like and reply · People you follow" (`screens/settings/SettingsRows.jsx`,
+- **Decided (owner, 2026-10-20).** D16 draws the You and Settings row as "Who
+  can like and reply · People you follow" (`screens/settings/SettingsRows.jsx`,
   `utils/youSettings.js#engagementWord`), which on its own reads as
-  account-wide, though the default only reaches new trackers (the sheet behind
-  it says so: "New trackers start with this…"). Three ways out: title the row
-  for new trackers, like "New trackers start as" above it; keep D16's words
-  with a line under the row ("For new trackers"); or make the default reach
-  viewers (the consumer would index `preferences`, which it ignores today).
+  account-wide, though the default only reaches new trackers. The row keeps
+  D16's words with a line under it, "For new trackers"; the sheet behind it
+  says the rest ("New trackers start with this…").
 
 ## 3. Account blocks
 

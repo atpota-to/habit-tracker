@@ -38,11 +38,14 @@ main except P6.18. What's left, in order:
    spot checks, contrast; `shoot.mjs --all --size both --theme both`, plus
    `--social`, `--offline` and `--spaces` runs.
 
-**Decisions waiting on the owner** (`decisions.md`): D-8 (the not-encrypted
-sentence; the shipped constant has an em dash and says "PDS"), D-14 (the app
-name; the UI shows `[App name]`), D-22 (signed-out visitors on shared links),
-D-23 (what the referral ladder promises), and the wording of the
-"who can like and reply" default row (`docs/MODERATION.md` §2).
+**Decisions.** The owner settled the waiting ones on 2026-10-20, each to its
+recommendation: D-8 (the not-encrypted sentence, now in `SPACE_COPY`), D-22
+(read-only public pages for signed-out visitors: P6.19), D-23 (the referral
+ladder shows only what exists), the "who can like and reply" row keeps D16's
+words with "For new trackers" under it (`docs/MODERATION.md` §2), amounts
+outside a check-in stay as built (spec §5 and §6 now agree), and a tracker's
+main action stays "Log <name>" (spec §5). D-14 (the app name) stays deferred:
+the UI shows `[App name]`.
 
 **Deploy steps nothing in the code can do:** apply the SQL migrations through
 `sql/024_push_reminders.sql`; set the VAPID keys and `CRON_SECRET` for
@@ -277,6 +280,12 @@ straight from the primitives if it's just rows. Note which in the PR.
 - [x] **P6.16** Leaderboard.
 - [x] **P6.17** Export and "Download my data".
 - [ ] **P6.18** Empty, loading, error, offline and syncing states everywhere.
+- [ ] **P6.19** Read-only public pages for signed-out visitors (D-22): a
+  profile, a tracker, a challenge and an activity page render without a
+  session from the public AppView and PDS, with one bar offering Sign in or
+  Create an account and nothing that writes; the gate gains a signed-out
+  branch for those routes, and signing in from the bar lands back on the page.
+  Needs: P6.18.
 
 ## Phase 7 · Cleanup
 

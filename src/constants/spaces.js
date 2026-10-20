@@ -93,7 +93,7 @@ export const SPACE_COPY = {
   groupSub: 'Only members of the group can read it.',
   // The one sentence that must appear wherever "private" is offered.
   notEncrypted:
-    'A space limits who can ask for the data — it is not encryption. Your PDS, and any app you sign in to, can still read it.',
+    'A space limits who can ask for the data. It isn’t encrypted: the server that hosts your account, and any app you sign in to, can still read it.',
   alpha:
     'Spaces are alpha software on the AT Protocol side. Treat anything you put in one as testable, not durable.',
   unsupported:

@@ -318,6 +318,9 @@ new folder (the plan proposes `src/ui/`). Each entry names its artboard.
 **Actions**
 - `Button`: `primary` (ink), `secondary` (`--fill`), `label` (a tracker's
   solid, e.g. "Log a run"), `on-dark` (white on night, e.g. Start), `text`.
+  A tracker's main action reads "Log" and its name as typed ("Log Run",
+  "Log Water"), not the artboards' verb phrase: a free-text name doesn't
+  make one (owner, 2026-10-20).
   Heights 56 / 52 / 44.
 - `IconButton`: 44px round, `--fill` or bare. Always has an `aria-label`.
 - `Pick`: a quick-pick button (`5 km`, `5.9 km reaches 20`); on a card it is a
@@ -377,12 +380,14 @@ new folder (the plan proposes `src/ui/`). Each entry names its artboard.
     reaches the goal ("5.9 km reaches 20"), and a primary "Log 5.9 km". D2b.
     On an empty day the card opens on that pick. A 0 is never logged: the
     real no is the no.
-  - **The day's total, never a delta** (data-map §2.2's sum-goal rule): every
-    path that logs an amount (the check-in, a quick pick on Trackers, a
-    tracker's page, the log sheet: P3.8, P4.3) writes it as the day's total,
-    with or without a sum goal. An empty day is logged with it; a day already
-    logged is rewritten in place with `editDay` (Back, the summary, editing
-    history), never added to. A counter's + stays a step (`stepCounter`).
+  - **In a check-in, the day's total, never a delta** (data-map §2.2's
+    sum-goal rule): the card asks about the day, so its amount is the day's
+    figure, with or without a sum goal. An empty day is logged with it; a day
+    already logged is rewritten in place with `editDay` (Back, the summary,
+    editing history), never added to. Outside a check-in (the log sheet, a
+    tracker's page and its quick picks) an amount logs an event, so a sum goal
+    adds it to the day: "Amounts outside a check-in" in §6 (owner, 2026-10-20).
+    A counter's + stays a step (`stepCounter`).
   - **Workout (dataset):** "Same as Thursday?" with last session's rows,
     "Log the same again" or "Change it first". D2c.
   - **Yes/no, count, note, clock:** not drawn. Build them from the same
@@ -446,7 +451,8 @@ mode.
 goal adds up (a sum goal, such as 20 km a week), logging an amount adds it to
 the day; every other number sets the day's value and the sheet says "Saving
 changes it". Editing a day from History always sets. The check-in's amount
-card (D2b) follows the same rule.
+card (D2b) is the exception: it asks about the day, so it always writes the
+day's total (§5; owner, 2026-10-20).
 
 **New tracker and settings addresses:** `/trackers/new`, `/trackers/new/details`,
 `/trackers/new/goal`, `/trackers/new/who` and `/trackers/new/all` (every
