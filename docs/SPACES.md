@@ -153,14 +153,18 @@ granted, so flipping the flag requires signing out and back in.
 **2. The account's PDS must serve Spaces.** `spaceService.probeSupport` calls
 `listSpaces` once and caches the answer in `localStorage`. Today this means the
 alpha sandbox PDS; sign-up needs an invite code and the data is wiped after the
-alpha. Settings → Private spaces shows which gate failed and offers a re-check.
+alpha. Settings → Private spaces (`/settings/spaces`) says which gate failed and
+offers Check again, except for gate 1, where only signing out and back in once
+the backend has it on will help.
 
 ## What's deferred
 
-- **Insights on private trackers.** A widget is a public record storing the
-  charted tracker's URI, so charting a space tracker would publish the space.
-  The fix is dashboards and widgets that live in the space; until then the
-  picker excludes them and `createWidget` refuses.
+- **Charts of private trackers.** A chart on a board is a `dashboard.widget`,
+  a public record storing the charted tracker's URI, so charting a space
+  tracker would publish the space. The fix is boards and charts that live in
+  the space; until then the chart sheet (`screens/boards/ChartSheet.jsx`)
+  lists a space tracker but says it can't go on the board, and `createWidget`
+  refuses.
 - **Photos on private entries.** A photo is a blob uploaded to the *public*
   repo (`com.atproto.repo.uploadBlob` through `/oauth/upload-blob`, which has
   no space path) and shown through the unauthenticated

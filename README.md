@@ -3,24 +3,32 @@
 A social habit, goal, and general-data tracker built on the **AT Protocol** — a
 mix of quantified-self, habit tracking, and Strava-like public accountability,
 for *arbitrary* data. You track things; the records live in **your own PDS** as
-custom lexicons; later you'll be able to follow others, join challenges, and hold
-yourself publicly accountable.
+custom lexicons; you can follow others, join challenges, and hold yourself
+publicly accountable (reading other people's activity waits on the AppView
+consumer, see Status).
 
-> **No final name/theme yet.** Everything is intentionally generic. The lexicon
-> namespace is a placeholder, `to.atpota.tracker.*`, chosen so it can be renamed
-> before launch (no real records exist yet).
+> **No final name yet** (decision D-14). Everything is intentionally generic.
+> The lexicon namespace is a placeholder, `to.atpota.tracker.*`, chosen so it can
+> be renamed before launch (no real records exist yet).
 
-## The four tracker types
+## The tracker types
+
+A tracker's type is its **substrate**, what an entry is; how you log it is its
+**input method**; a goal is optional (`src/constants/kinds.js`,
+`docs/tracker-framework.md`).
 
 | Type | What it is |
 |------|-----------|
-| **habit** | Good/bad habit, logged Yes/No each day. Flexible schedule + reminders. |
-| **target** | Reach a goal value by a date. Log any number. Pace line. |
-| **average** | Track an average over a period or a rolling window. Current or overall. |
-| **project** | Milestones / checklist. Percent complete. Dates with a pace line. |
+| **number** | A number a day: yes or no, a count, an amount or a rating. |
+| **time** | Start/stop clock sessions, each in a category. |
+| **list** | A running log: quick notes, journal entries with photos, or picks from a fixed list. |
+| **dataset** | Rows of typed fields (a workout: exercise, sets, reps, weight), with computed rollups. |
+| **game** | Scorecards: matches and their scores. |
+| **project** | Steps to a finish line, with an optional finish-by date. |
 
-habit/target/average store daily datapoints as shared `to.atpota.tracker.entry`
-records; project milestones are embedded in the project record.
+Every type but project can carry a goal (streak, reach, range or limit, as the
+input allows). Entries are shared `to.atpota.tracker.entry` records; project
+steps are embedded in the project record (as `milestones`).
 
 ## Architecture
 
@@ -47,8 +55,10 @@ src/app/, src/screens/ the shell and the screens; src/ui/ the primitives (src/ui
 
 - **Numbers are scaled integers.** ATProto has no float type, so a value is stored
   as `round(real * 10^scale)` with `scale` on the tracker (`utils/scale.js`).
-- **Entries upsert per day.** An entry's rkey is derived deterministically from
-  `(trackerUri, date)`, so re-logging a day overwrites instead of duplicating.
+- **Number entries upsert per day.** A number entry's rkey is derived
+  deterministically from `(trackerUri, date)`, so re-logging a day overwrites
+  instead of duplicating. Time, list, dataset and game entries append with
+  fresh TID rkeys, many a day.
 - **Tracker references are durable `at-uri` strings**, not version-pinned
   strongRefs (trackers are mutable).
 
@@ -57,11 +67,15 @@ src/app/, src/screens/ the shell and the screens; src/ui/ the primitives (src/ui
 **Anything you track is stored in your public AT Protocol repo and is technically
 world-readable.** Every record on a PDS can be fetched unauthenticated and is
 broadcast on the firehose the moment it's written. A tracker's `visibility` can be
-`public` or `unlisted`: `unlisted` keeps it out of *this app's* social features
-(the AppView consumer skips it), **but it is not encryption and not hidden from
-someone determined to read your repo. Do not track anything you'd consider a
-secret.** (Truly-private tracking would require client-side encryption — a
-possible far-future feature.)
+`public` or `unlisted` (**Off your profile** in the app): `unlisted` keeps it off
+*this app's* feeds and your profile, but the AppView still indexes it, **and it
+is not encryption and not hidden from someone determined to read your repo. Do
+not track anything you'd consider a secret.**
+
+A tracker can instead go in a **private space** (atproto Spaces, alpha; see
+[docs/SPACES.md](docs/SPACES.md)), which keeps it off the firehose so no relay
+or AppView sees it. That is access control, not encryption: your PDS and every
+app a member signs in to read it in clear.
 
 ## Quick start
 
@@ -98,17 +112,17 @@ desktop, under the page title on a phone) shows `Offline · N changes to sync`
 while changes are queued and `Syncing` while they flush. The app shell is precached so
 it launches offline, and your data is read from a local cache.
 
-**Thumb-first.** The controls you use to enter and save data sit in sticky
-**bottom** bars (the detail sheet's per-kind log bar, the create sheet's save
-button, the + button) so they're easy to reach one-handed on a phone.
+**Thumb-first.** On a phone the tabs sit at the bottom, and a flow (a check-in,
+New tracker), a tracker's page and every sheet keep their main action in a bar
+at the foot, so it's easy to reach one-handed (spec §4.1, §6).
 
-## Status — foundation pass
+## Status
 
-**Done:** lexicons (data model), frontend scaffold + theme, BFF OAuth backend,
-Supabase schema (session + AppView), Jetstream consumer (authored), and a minimal
-placeholder UI that creates/logs/lists each tracker type end-to-end.
+**Done:** lexicons (data model), BFF OAuth backend, Supabase schema (session +
+AppView), Jetstream consumer (authored), the offline-first data layer, and the
+Concept D UI (`docs/design/plan.md` tracks what's left). Check-in reminders by
+web push are built and env-gated (`docs/SETUP.md` §8).
 
-**Deferred to later passes:** polished tracker UIs (swipe, charts, pace-line
-visuals, calendar heatmaps); social (follow, activity feed, challenges,
-leaderboards); deploying the consumer; reminders / web-push; final name, theme,
-and brand.
+**Deferred:** deploying the consumer (the social surfaces that read the AppView
+stay dark until then: Friends' feeds, the public leaderboards, notifications
+from other people); the final name and brand (decision D-14).

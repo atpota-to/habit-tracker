@@ -51,8 +51,8 @@ export function hoursMins(seconds) {
 }
 
 // Seconds → '42 min', '2 h', '1 h 06', rounded to the minute: the legacy
-// Multitrack goal voice (salvaged from the timeline engine, data-map §7.1,
-// for the legacy `mt/spec.js#goalLine` until the swap). New copy uses
+// goal voice (salvaged from the timeline engine, data-map §7.1). No screen
+// uses it; check-tracker-models still pins it. New copy uses
 // `formatDurationPadded` ('1h 06m', spec §7).
 export function hoursSpaced(seconds) {
   const m = Math.max(0, Math.round((Number(seconds) || 0) / 60))

@@ -22,11 +22,12 @@ const FOCUSABLE = `input${NO_KEYBOARD.map((t) => `:not([type="${t}"])`).join('')
 // A text field is "auto-focused" if it (or a descendant) mounted as the active
 // element. We blur it so the keyboard only opens on a deliberate tap.
 //
-// The one exception is a field the user's own tap brought into being — the
-// `+ Add a …` row that becomes the field when pressed (mt/AddRow.jsx), a
-// row's rename opened by its Edit word: there the tap IS the deliberate act,
-// and blurring would make the person tap twice. Such a field carries
-// `data-tap-focus` and is left alone.
+// The one exception is a field the user's own tap brought into being: the
+// note a press on Add a note opens, the name field of New board or Rename, the
+// search Find people opens, the Field of a condition Add a condition just
+// made. There the tap IS the deliberate act, and blurring
+// would make the person tap twice. Such a field carries `data-tap-focus` and
+// is left alone.
 const TAP_FOCUS = '[data-tap-focus]'
 
 function blurIfAutoFocused(node) {

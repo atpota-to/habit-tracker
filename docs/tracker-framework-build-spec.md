@@ -2,6 +2,24 @@
 
 Single source of truth for downstream implementation agents. Supersedes all drafts and the earlier synthesis. Grounded against the tree at `/home/user/habit-tracker` (lexicons 15/15 lint green; old-kind lexicons already deleted). Design authority: `docs/tracker-framework.md`. This edition folds in every blocker/major from adversarial review (offline-first, lexicon, UX/goal-model, and file-ownership lenses).
 
+> **Status (2026-10-20): built; the UI it names is gone.** The data-layer
+> parts are still the reference for the rules and names the code follows: the
+> lexicons (§1), the service, constants, goal engine and store API (§2; the
+> store functions it pins all still exist in `src/state/trackerStore.js`,
+> `putProject` and `resync` as internals, `resync` exported as `refresh`),
+> and the consumer, SQL, MCP, analytics and onboarding notes (§4a to §4f).
+> Details have moved on since:
+> `time` and `game` joined the substrates, there are more lexicons than the 15
+> counted here, and `SUBSTRATE_META` carries no colour or icon
+> (`src/constants/kinds.js`; a tracker's colour is its own label, spec §3.3).
+> Every UI file named here (§3, the theme note in §4g, the
+> component and CSS waves in §5, the create and detail steps in §6) was the
+> legacy UI, deleted at the Concept D swap (plan P2.11) with
+> `src/components/`, `src/styles/main/` and `public/theme.css`; those sections
+> stay as the record of the recut. The screens now live in `src/screens/`
+> (`docs/design/architecture.md`; what each reads and calls:
+> `docs/design/data-map.md`).
+
 ## 0. Contradictions resolved (read first)
 
 | # | Conflict | Decision | Why |
@@ -314,6 +332,10 @@ seedOnboarding(items = [], groups = [])   // items = [{ id, substrate, fields }]
 ---
 
 ## 3. Component create / edit / delete list
+History: every component below was the legacy UI and is gone (see Status at
+the top). Of the files listed, only the last three EDIT rows remain
+(`src/utils/quicklog.js`, `src/utils/pace.js`, `src/state/uiStore.js`);
+today's `screens/shared/TrackerGlyph.jsx` is a new file with the old name.
 Store deps use the §2e canonical names.
 
 ### CREATE (new files)
@@ -447,6 +469,11 @@ Replace the 5 tracker defs with 4; `mapper.js`/`db.js` need **no code change** (
 ---
 
 ## 5. File-ownership partition (parallel build; **no two agents share a file, including CSS**)
+
+History: the Wave 2 components (`*.jsx`), the Wave 2-CSS stylesheets
+(`src/styles/main/`, with `scripts/build-main-css.js`) and Wave 1's
+`public/theme.css` were the legacy UI and are gone (see Status at the top).
+The services, utils, constants and state files named here remain.
 
 Each file appears under exactly one owner. **Import-only ≠ edit.** Interfaces pinned by §1–§4.
 

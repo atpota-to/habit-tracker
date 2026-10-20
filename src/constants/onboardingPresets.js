@@ -443,11 +443,12 @@ export const ESSENTIALS = {
   presetIds: ['gen-water', 'gen-sleep', 'gen-mood', 'gen-meditate', 'gen-steps'],
 }
 
-// ---- tape labels -----------------------------------------------------------
-// A seeded track carries a label like any other (§A.2): they cycle through the
-// six within each persona, so a persona's set reads as a set and no board comes
-// out all grey. The first persona that names a shared preset gives it its
-// label, so the same essential is the same colour whoever picked it.
+// ---- labels ----------------------------------------------------------------
+// A seeded tracker carries a label like any other (spec §3.3): they cycle
+// through the six within each persona, so a persona's set reads as a set and
+// no board comes out all grey. The first persona that names a shared preset
+// gives it its label, so the same essential is the same colour whoever
+// picked it.
 const PRESET_COLOR = (() => {
   const out = {}
   for (const group of [...PERSONAS, ESSENTIALS]) {
@@ -458,7 +459,7 @@ const PRESET_COLOR = (() => {
   return out
 })()
 
-// Freeze each preset with its own id and its tape label baked in.
+// Freeze each preset with its own id and its label baked in.
 export const PRESETS = Object.fromEntries(
   Object.entries(RAW_PRESETS).map(([id, p]) => [id, { id, color: PRESET_COLOR[id] || '', ...p }]),
 )

@@ -133,13 +133,13 @@ surfaces. It is **not encryption**; the records stay world-readable.
   narrower mode is chosen.
 - **Settings stamp a real mode.** A tracker's Sharing section
   (`screens/tracker/settings/SharingSection.jsx`) and New tracker use the one
-  control, `WhoFields#EngagementChoice`: the five modes with the account
-  default marked ("Followers · your default"), shown and named as "Likes and
-  replies from" (the visible words are its accessible name). Save writes the mode chosen
-  (`engagementToSave`), never "inherit"; before P6.12 "Your default" saved
-  `undefined`, which left a tracker open to everyone whatever the default
-  said. A tracker in a space can't be liked or replied to and says so instead
-  of the control.
+  control, `WhoFields#EngagementChoice`: the five modes with the account default
+  marked ("Followers · your default"), shown and named as "Who can like and
+  reply" (the visible words are its accessible name). Save writes the mode
+  chosen (`engagementToSave`), never "inherit"; before P6.12 "Your default"
+  saved `undefined`, which left a tracker open to everyone whatever the default
+  said. A tracker in a space can't be liked or replied to and says so instead of
+  the control.
 - Enforcement (pure `utils/engagement.js#canEngage`): the owner can always
   respond to their own tracker; `everyone` allows, `nobody` denies; `followers`
   uses the viewer-to-owner edge (known from the local follow store);
@@ -206,7 +206,7 @@ hides each account's content from the other **on this app's surfaces only**.
   unconfigured (dark) AppView counts as an answer, so nothing changes until
   one is configured.
 - UI: Block from a profile, a feed card, a reply, a note and someone else's
-  tracker asks first (`profile/Moderation.jsx#useModeration`); the report
+  tracker asks first (`screens/profile/Moderation.jsx#useModeration`); the report
   sheet's Block, once a report is sent (or where reporting isn't available),
   doesn't, with its line beside it. Every one of them shows the same words
   (`utils/moderation.js#blockWords`): what a block does, "you'll stop following

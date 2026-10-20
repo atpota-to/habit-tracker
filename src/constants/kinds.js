@@ -2,14 +2,15 @@
 // (Filename kept as kinds.js by design decision R1 — export names replaced.)
 //
 // A tracker is now: substrate · input method · optional goal.
-//   - substrate: what shape the data has (number | list | dataset | project)
+//   - substrate: what shape the data has (number | time | list | dataset |
+//     game | project)
 //   - inputMethod: how you record it (per-substrate)
 //   - goal: an optional embedded #goal object (streak | reach | range | limit)
 //
-// NO COLOUR AND NO ICONS LIVE HERE. Multitrack retires per-substrate colour
-// (docs/multitrack.md §J): colour names the TRACK, via the six tape labels in
-// `utils/labels.js`, and a substrate is told apart by the MARK it draws — a
-// bar, a clip, a flag, a stack, a region. Icons are words.
+// No colour and no icons live here. A tracker's colour is its own `color`
+// label id (`utils/labels.js`, spec §3.3), and its glyph is chosen by
+// `utils/trackerGlyph.js` (its emoji, its name, how it is logged, then its
+// substrate).
 
 export const SUBSTRATES = {
   NUMBER: 'number',
@@ -60,7 +61,7 @@ export const INPUT_METHODS = {
 }
 
 // Per-input presentation metadata — keyed by input-method name (unique across
-// substrates). Drives the Step-1/Step-2 grids: a label and a blurb, both words.
+// substrates): its substrate, a label and a blurb, both words.
 export const INPUT_METHOD_META = {
   toggle: {
     substrate: 'number',
@@ -138,8 +139,9 @@ export const GOALS_FOR_INPUT = {
   project: [],
 }
 
-// Reach aggregation allowed per input method (drives GoalParamsForm segmented
-// control). List keys 'list' (basis=count, no agg picker); dataset keys 'dataset'.
+// Reach aggregation allowed per input method (the goal form's choice, read
+// through utils/goalForm.js#reachAggFor). List keys 'list' (basis=count, no agg
+// picker); dataset keys 'dataset'.
 export const REACH_AGG_FOR_INPUT = {
   'number:toggle': ['sum'],
   'number:counter': ['latest', 'sum', 'mean'],
@@ -151,9 +153,10 @@ export const REACH_AGG_FOR_INPUT = {
   game: ['count'], // basis=count (matches played), no agg picker — like list
 }
 
-// Step-1 preset tiles: recognizable starting points that pre-fill
-// (substrate, inputMethod) + a `defaults` bag merged into the create draft's
-// config. The `icon` strings are inert (Multitrack draws marks, not icons).
+// The presets New tracker's kinds apply (utils/trackerForm.js#KINDS, each
+// found through utils/trackerDraft.js#presetFor, whose OPTION_GROUPS hold all
+// of these but `textlog`, plus a Note of its own): each pre-fills (substrate,
+// inputMethod) + a `defaults` bag merged into the draft's config.
 export const PRESET_CATALOG = [
   {
     id: 'yesno',
@@ -225,8 +228,9 @@ export const PRESET_CATALOG = [
     blurb: 'Darts, tennis, golf…',
     substrate: 'game',
     inputMethod: 'scorecard',
-    // A blank scorecard; the create sheet offers ready-made game templates
-    // (darts / racket / 2-player / golf) that pre-fill these on top.
+    // A blank scorecard; New tracker offers ready-made game templates
+    // (constants/gamePresets.js: darts, racket sports, card and board games,
+    // golf) that pre-fill these on top.
     defaults: {
       format: 'versus',
       roundFields: [{ key: 'score', label: 'Score', type: 'number', scale: 0 }],

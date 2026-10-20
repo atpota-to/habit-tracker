@@ -8,39 +8,91 @@ follows. `data-map.md` lists the store, service and util calls a screen makes.
 
 ```
 src/
-  main.jsx              boot: ?ref= capture, theme, the data router; nothing visual
+  main.jsx              boot: the three global stylesheets, ?ref= capture, the
+                        theme, the mobile autofocus guard and the update
+                        check, then the data router; nothing visual
   app/                  the shell and app-wide behaviour
     routes.jsx          the one route table (createBrowserRouter)
     AppRoot.jsx         the root route: the app-wide effects, then the gate
-                        (html[data-app] = booting | signed-out | onboarding | ready)
-    screens.jsx         every screen as a React.lazy chunk, and the Suspense wrapper
+    gate.js             the gate's phase, pure (html[data-app] = booting |
+                        signed-out | onboarding | ready)
+    screens.jsx         every screen as a React.lazy chunk (S), the Suspense
+                        wrapper (Lazy) and preloadScreen
     Shell.jsx           the four places: TabBar (phone) or Sidebar (desktop), the outlet
     FocusLayout.jsx     the layout for flows (check-in, create, first run), FocusScreen
     Screen.jsx          Screen (<main id="main" data-screen>), ScreenHeader, ScreenBody, Page
     RecordRoute.jsx     the record permalinks: a tracker, a challenge or an entry
-    SyncStatus.jsx  RunningClock.jsx  BootScreen.jsx  RouteError.jsx  SkipLink.jsx
-    OverlayHost.jsx     draws app/overlays.js (the composer preview today)
-    effects/            global side effects the root mounts (one file each)
-    nav.js              paths and navigation helpers (the replacements for uiStore open*)
-    overlays.js         app-wide sheet/dialog state (the composer; the log sheet next)
+    OverlayHost.jsx     draws app/overlays.js: the composer, the log sheet and
+                        the report sheet, each in an error boundary
+    Composer.jsx        the Bluesky composer, drawn by OverlayHost
+    SyncStatus.jsx      the offline and syncing words; syncWords.js picks them, pure
+    RunningClock.jsx    the strip for the one running clock
+    BootScreen.jsx  RouteError.jsx  SkipLink.jsx
+    effects/            the root's global effects, one file each: RouterBridge,
+                        PreferencesSync, Toaster, LevelWatcher, GoalWatcher,
+                        ReconcileTimerWatcher, Celebration, SignInPrompt,
+                        LoadErrorPrompt; and two hooks, useBoot (the init
+                        calls) and useStateToast (a toast that stands for a state)
+    nav.js              paths (trackerPath, profilePath, ...), the route helpers
+                        (tabForPath, flowOf, recordTarget), the open* movers
+                        that replaced uiStore's, and goBack / useBack
+    overlays.js         app-wide sheet and dialog state: the composer (held
+                        during a check-in), the log sheet, the report sheet
     keyboard.js         the shortcut layer (its on/off setting is state/checkinDevice.js)
     useRouteFocus.js    focus <main> after a route change; on a POP (Back, Esc
                         out of a flow) the control that opened the page left
                         takes it back, else <main>
-    theme.js            System/Light/Dark: resolve, apply, persist
-  ui/                   presentational primitives; no imports from state/ or services/
+    theme.js            System/Light/Dark: resolve, apply, persist; PREPAINT_SCRIPT
+  ui/                   presentational primitives; no imports from state/, services/ or app/
+    fonts.css           the self-hosted fonts (@fontsource)
     tokens.css          every colour, size and font token, light and dark
-    base.css            reset, fonts, focus ring, reduced motion
+    base.css            reset, type defaults, focus ring, data-surface,
+                        reduced motion, the .sr and .sr-focusable utilities
     <Name>.jsx + <Name>.module.css
+    icons.jsx  labels.js  useIsoLayoutEffect.js
+    charts/             the chart primitives (MiniBars, Ring, MonthGrid, ...)
+    shell/              TabBar, Sidebar, FocusBar, navIcons.jsx
+    gallery/            the dev-only gallery behind ui-gallery.html
     index.js            barrel export
     README.md           the primitives' props, states and a11y notes
-  screens/              one folder per place or flow
-    home/ checkin/ trackers/ tracker/ create/ checkins/ friends/ profile/
-    groups/ you/ settings/ onboarding/ auth/ ...
-  hooks/                kept hooks plus new view hooks (useCheckins, useHomeModel, ...)
-  utils/                kept pure logic plus new pure models (checkin.js, ...)
-  state/ services/ constants/   kept data layer
+  screens/              one folder per place or flow, plus shared/
+    home/ checkin/ checkins/ trackers/ tracker/ boards/ create/ log/
+    friends/ groups/ challenge/ profile/ you/ settings/ notifications/
+    achievements/ leaderboard/ moderation/ onboarding/ auth/ landing/ notfound/
+    tracker/            also game/ journal/ project/ time/ (the parts of a page
+                        that fit what it tracks) and settings/ (its rows)
+    shared/             pieces several areas draw: MissingRecord, LoadNotice, TrackerGlyph
+  hooks/                kept hooks plus new view hooks (useHomeModel,
+                        useCheckinFlow, useNextCheckin, useOwnRecords,
+                        useLoadRetry, ...)
+  utils/                kept logic plus new pure models (checkin.js,
+                        homeModel.js, trackerGlyph.js, trackerPage.js,
+                        ownRecords.js, ...); a few kept modules touch the
+                        device or the network (images.js, versionService.js,
+                        didResolver.js, plcDirectoryService.js, haptics.js, ...)
+  state/                the store (trackerStore.js) and its outbox, and small
+                        stores: syncStore, toastStore, checkinDevice,
+                        celebrationStore, loadErrorStore, notificationStore,
+                        onboardingStore, shareStore, spaceStore; router.js (the
+                        navigate bridge) and uiStore.js (the composer hand-off)
+  services/             the PDS, AppView and backend calls (data-map §3)
+  constants/            the kept vocabulary and presets (kinds.js, schemes.js,
+                        spaces.js, ...) and app.js: the app's name, short
+                        name, tagline and description (D-14)
+  config/               pdsHosts.js, the hosts Create an account offers
 ```
+
+<!-- P6.19: the public layout's files belong in the app/ tree above (beside Shell.jsx). -->
+
+Outside `src/`: `index.html` (the pre-paint theme script; its title,
+`apple-mobile-web-app-title` and description are `%APP_NAME%` and
+`%APP_DESCRIPTION%`, which `vite.config.js`'s `appWords` plugin fills in from
+`constants/app.js`), `vite.config.js` (also the PWA manifest),
+`ui-gallery.html` (the dev-only gallery), `public/` (`favicon.svg`, the PNG
+icons that `scripts/icons/render-icons.mjs` renders from `scripts/icons/*.svg`,
+and `sw-push.js`) and two Vercel functions, `api/og.js` (the share card) and
+`api/share.js` (the `/s` page). Naming the app (D-14) is an edit to
+`constants/app.js`.
 
 The legacy UI (`src/components/**`, `src/styles/main/`, `public/theme.css`,
 `chromeStore`, `useChrome`, `PageFrame`, `sheetRoutes`, `timelineStore`, the
@@ -50,26 +102,44 @@ timeline engine) was deleted at the swap (plan P2.11). Nothing in `app/`,
 ## Rules
 
 1. **Primitives are presentational.** `src/ui/` never imports from `state/`,
-   `services/` or `app/`. It takes props and calls callbacks.
+   `services/` or `app/`, and never imports react-router (a router link comes
+   in as `linkAs`). It takes props and calls callbacks. The dev-only gallery
+   (`src/ui/gallery/`) may import `app/theme.js` for its theme switch.
+   `check-tokens.mjs` enforces the folder imports.
 2. **Screens own data access.** A screen reads the store with its hooks
    (`useTrackers()` and friends) and calls store actions and services. Pure
    derivations that are more than a few lines go in `src/utils/<name>.js`
    (testable with a check script) or a hook in `src/hooks/`.
-3. **No hex outside `tokens.css`.** Components use `var(--token)`. A tracker's
-   colour comes from its label id via `utils/labels.js#labelOf`, applied as
-   `data-label="<id>"` on the element; `tokens.css` maps `[data-label=…]` to
-   `--l-solid`, `--l-tint`, `--l-ink`, `--l-dot` so components write
-   `background: var(--l-tint)`.
-4. **CSS Modules.** Each component has `Name.module.css` beside it. Global CSS
-   is only `tokens.css` and `base.css`. No inline style objects except for
-   computed geometry (a bar's width, a chart's points).
+3. **No hex in `src/` outside `tokens.css`.** Components use `var(--token)`.
+   A tracker's colour comes from its label id via
+   `utils/trackerGlyph.js#colorIdOf` (`utils/labels.js#labelOf`, else
+   `'grey'`, so a tracker with no label never takes an ancestor's colour).
+   Pass it to a primitive as `color`, which puts it on `data-label`
+   (`ui/labels.js#labelAttr`); `tokens.css` maps `[data-label=…]` to the
+   `--l-*` roles (`src/ui/README.md`, "Label colours"), so components write
+   `background: var(--l-tint)`. A tracker's glyph is
+   `screens/shared/TrackerGlyph.jsx` (`utils/trackerGlyph.js#glyphNameFor`).
+   Outside `src/`, where no token can be read, a value is copied with its
+   token named beside it: the manifest colour in `vite.config.js`,
+   `api/og.js`, `api/share.js`, `public/favicon.svg` and the icon sources in
+   `scripts/icons/` (the notification badge, `badge.svg`, is an alpha mask
+   in plain white and black).
+4. **CSS Modules.** Each primitive that draws has `Name.module.css` beside
+   it (Dialog's styles live in `Sheet.module.css`); a screen folder may share
+   one module (`screens/friends/Friends.module.css`). Global CSS is only
+   `fonts.css`, `tokens.css` and `base.css`, which `main.jsx` imports once in
+   that order; `base.css`'s `.sr` and `.sr-focusable` are the shared utility
+   classes. No inline style objects except computed geometry: a size or a
+   position, a custom property carrying a computed count or size (`--n`,
+   `--cols`, `--tabs`, `--weeks`), and AvatarStack's stacking order.
 5. **Both themes, always.** Never branch on the theme in JS. Every screen is
    shot in light and dark.
 6. **Accessibility is part of done.** Spec §8. Native elements first; 44px
    targets; `:focus-visible`; one `h1` per screen; `aria-current`; dialogs
    trap focus and restore it; visual-only marks carry text.
 7. **Copy follows spec §7.** Plain, sentence case, no em dashes in UI copy, the
-   three visibility words exactly, one privacy sentence per screen.
+   three visibility words exactly, one privacy sentence per screen. Keep copy
+   that changes what you do; cut copy that explains the design.
 8. **Offline stays offline.** Use the store's optimistic actions. Anything that
    needs the network (image upload, AppView reads, Bluesky posts) says so in
    the UI when offline instead of failing silently.
@@ -77,55 +147,138 @@ timeline engine) was deleted at the swap (plan P2.11). Nothing in `app/`,
    doesn't hold is gone, empty or "not yours" only after a whole load this
    session (`utils/trackerPage.js#missingState`, `hooks/useOwnRecords`,
    data-map §1.2 and §1.3); until then the screen waits, or says it didn't
-   load. States as built: spec §10.5.
+   load. A failed first load is said once: by a screen's own card
+   (`hooks/useLoadRetry.js`, with Try again) or, where no screen draws one, by
+   the app-wide toast (`app/effects/LoadErrorPrompt.jsx`,
+   `state/loadErrorStore.js`). The lists of your own social records (the
+   challenges you made and joined, follows, blocks) read
+   `utils/ownRecords.js#ownRecordsState`; a missing record says why with
+   `screens/shared/MissingRecord.jsx`, which also says when the server
+   refused a new tracker for good (the store's `refused`). States as built:
+   spec §10.5.
+10. **The data layer never imports the app.** `state/`, `services/` and
+    `utils/` never import `app/` or `screens/`, and `utils/` imports none of
+    `state/`, `hooks/` or `ui/` either. Where the store needs the UI (the
+    composer for a share preview), it calls `state/uiStore.js#openBskyCompose`,
+    a registry in `state/` that the root fills (`app/OverlayHost.jsx`
+    registers the handler with `setBskyComposeHandler`). Code outside a
+    component navigates through `state/router.js`, which
+    `app/effects/RouterBridge.jsx` fills.
 
 ## Theme
 
 - `tokens.css` declares light values on `:root` and dark values on
   `:root[data-theme="dark"]`.
 - `app/theme.js` resolves System/Light/Dark (System follows
-  `prefers-color-scheme` and listens for changes), sets `data-theme` on
-  `<html>`, updates `<meta name="theme-color">`, and caches the choice in
-  local storage. The synced source of truth is `preferences.theme`. While the
-  check-in's dark page is up, `FocusScreen` points the meta at
+  `prefers-color-scheme` and listens for changes), sets `data-theme` and
+  `color-scheme` on `<html>`, sets every `<meta name="theme-color">` to the
+  live `--page` (`PAGE_COLORS` before the stylesheet has loaded: the same two
+  colours, which check-tokens holds to `--page`), and caches the choice in
+  local storage (`ui-theme`). The synced source of truth is
+  `preferences.theme`, applied by `app/effects/PreferencesSync.jsx`. While
+  the check-in's dark page is up, `FocusScreen` points the metas at
   `--checkin-page` (`setChromeColor`), so the browser chrome matches it.
-- `index.html` carries a tiny inline script that reads the cached choice and
-  sets `data-theme` before first paint, so there is no flash.
+- `index.html` ships two theme-color metas, one per `prefers-color-scheme`,
+  and carries `theme.js`'s `PREPAINT_SCRIPT` verbatim (check-tokens fails if
+  it drifts). The script reads the cached choice and sets `data-theme`,
+  `color-scheme` and both metas before first paint, so there is no flash.
+- The installed app's splash takes one colour for both themes: the manifest's
+  `theme_color` and `background_color` are the check-in ink (`vite.config.js`),
+  so a dark device doesn't flash white. Once the page loads, the metas and
+  `theme.js` paint the bar per theme.
 
 ## Routing and navigation
 
 - The data router (`createBrowserRouter`) lives in `main.jsx`; the table is
-  `app/routes.jsx`. Routes in spec §6. Public permalinks keep their paths:
-  `/profile/:actor`, `/profile/:actor/:nsid/:rkey` (and its `/space/…` form),
-  `/activity/:did/:rkey`, `/trackers/new`, the `/s` share route (served by
-  `api/share.js`), `?ref=` capture and the OAuth callback paths.
-- `app/nav.js` exports navigation helpers. Where kept code (the store) calls
-  a legacy `uiStore` `open*` helper, `nav.js` provides the same name so the
-  store does not change shape; the helper navigates or opens an overlay.
-- Flows (the check-in, creating a tracker, first run) use `FocusLayout`.
-  Everything else uses `Shell`.
+  `app/routes.jsx` (`SHELL_ROUTES` under Shell, `FOCUS_ROUTES` under
+  FocusLayout). Routes in spec §6. Public permalinks keep their paths:
+  `/profile`, `/profile/:actor[/:tab]`, `/profile/:actor/:nsid/:rkey[/…]` and
+  its space form `/space/:authority/:type/:skey/:did/:nsid/:rkey[/…]`
+  (`app/RecordRoute.jsx` sends a record to its screen through
+  `nav.js#recordTarget`: a tracker, its history, its log sheet or its
+  settings, a challenge, an entry, and a folder to Trackers),
+  `/activity/:did/:rkey`, `/trackers/new`, `/settings` (Stripe's return),
+  `/sign-in` and `/create-account` (signed in, both go to `/`), the `/s`
+  share route (served by `api/share.js` before the app loads) and `?ref=`
+  capture. There is no OAuth callback path: the backend returns to the
+  address the sign-in gave it (by default the page it started from) with
+  `?session=&did=` (`oauth-client-backend.js#signIn`). Legacy paths
+  (`/feed`, `/challenges`, `/insights`, `/log`, …) redirect (`routes.jsx`
+  `REDIRECTS`); any other unknown path is Not found.
+- `app/nav.js` exports the paths and the `open*` movers, which navigate
+  through the `navigate()` that `app/effects/RouterBridge.jsx` registers in
+  `state/router.js`, so a store callback or a toast's action can move.
+  `goBack` and `useBack` are the way out of a sub-page: back in history when
+  the app pushed the page, else replace it with the parent, so a page opened
+  cold from a shared link still leads into the app. The one legacy opener
+  the store still calls, `openBskyCompose`, stays in `state/uiStore.js`
+  (rule 10). The other legacy names (`openDetail`, `openHistory`,
+  `openChallengeDetail`, `openUserProfile`, `closeSheet`) are kept as aliases
+  in `nav.js`; nothing imports them now.
+- Flows (a check-in and its summary, New tracker, New challenge and New
+  group: `FOCUS_ROUTES`) use `FocusLayout`, and so does first run, which the
+  gate draws. `nav.js#flowOf` names the flow routes, so for someone who may
+  be signed in a flow's address boots in FocusLayout, never inside the tabs.
+  Everything else signed in uses `Shell`. Signed out, the gate draws the
+  landing at `/` and Create an account at `/create-account`, in neither
+  layout (`app/gate.js#signedOutView`).
+  <!-- P6.19: the other signed-out addresses (the sign-in, and the public pages Shell draws in PublicLayout). -->
 - The DOM contract the preview harness relies on: `<html data-app>` says
   which side of the gate is showing; every screen's root is one
   `<main id="main" data-screen="<route-key>" tabIndex={-1}>` holding exactly
-  one `h1` (`app/Screen.jsx` and `FocusScreen` render it); `[data-shell="app"]`
-  marks Shell and FocusLayout, `[data-shell="signin"]` the signed-out pages;
-  a screen still loading is `data-screen="loading"`.
-- Each screen is its own lazy chunk under a per-layout `errorElement`, so one
-  broken screen shows an error inside the layout and the rest keeps working.
+  one `h1` (`app/Screen.jsx` and `FocusScreen` render it for most screens;
+  first run and `RootError` render their own to the same contract);
+  `[data-shell="app"]` marks Shell and FocusLayout, `[data-layout="focus"]`
+  FocusLayout alone, and `[data-shell="signin"]` the landing, the sign-in
+  and Create an account; a screen still loading is `data-screen="loading"`,
+  the boot screen `data-screen="booting"` and an error page
+  `data-screen="error"`.
+  <!-- P6.19: the public layout's data-shell. -->
+- Each screen is its own lazy chunk under a per-layout `errorElement`
+  (`ScreenError`), so one broken screen shows an error inside the layout and
+  the rest keeps working; `RootError` covers the root itself. A screen whose
+  chunk vanished after a deploy reloads once (at most once per address in 30
+  seconds); offline, its card says it opens once the device is back online,
+  and it reloads then (`app/RouteError.jsx`).
 
 ## Overlays
 
 Sheets (phone) and dialogs (desktop) are real overlays rendered in a portal
-(`ui/Sheet`, `ui/Dialog`), not routes. App-wide ones (the log sheet, the Bluesky
-composer preview) are opened through `app/overlays.js`; local ones are local
-state in their screen. Toasts go through the kept `state/toastStore.js`.
+(`ui/Sheet`, `ui/Dialog`), not routes; a tracker's `…/log` permalink opens its
+page with the log sheet. App-wide ones are held in `app/overlays.js` and drawn
+by `app/OverlayHost.jsx`, which the root mounts above the gate: the log sheet
+(`openLogSheet`, `screens/log/LogSheet.jsx`), the report sheet (`openReport`,
+`screens/moderation/ReportSheet.jsx`) and the Bluesky composer
+(`app/Composer.jsx`). The store asks for the composer through
+`state/uiStore.js#openBskyCompose` (rule 10); one that arrives during a
+check-in or over another overlay is held until nothing holds it
+(`holdsCompose`). Each overlay sits in an error boundary, so one that fails to
+load or draw closes with a toast instead of taking the page to its error. An
+overlay holding a draft calls `setOverlayBusy`, which defers a pending app
+update. Local sheets (adding people to a group, a screen's own confirm) are
+local state in their screen; the double-stop resolver is not a sheet but a
+card on the tracker's page (`screens/tracker/time/ReconcileCard.jsx`). Toasts
+go through the kept `state/toastStore.js`, drawn by the one
+`app/effects/Toaster.jsx`; a toast that stands for a state (the session over,
+a failed first load) uses `app/effects/useStateToast.js`.
+
+<!-- P6.19: what OverlayHost does with the kinds that need an account while signed out. -->
 
 ## Verification
 
 - `npm run build` must pass.
-- `node scripts/check-checkin.mjs` (new, Phase 1) and the other check scripts
-  pass.
-- `node scripts/design/check-tokens.mjs` (new, P2.1): contrast of every token
-  pair in both themes, and no hex outside `tokens.css`.
-- The preview harness (`scripts/preview/shoot.mjs`) shoots each screen at phone
-  and desktop sizes in light and dark; compare with `docs/design/artboards/png/`.
+- The check scripts that cover what you touched pass (`node
+  scripts/check-*.mjs`: the check-in, its flow and setup, the shell, Home,
+  Trackers, the tracker models and form, Friends, groups, the social models,
+  the glyphs and the rest, by name).
+- `node scripts/design/check-tokens.mjs`: contrast of every declared token
+  pair in both themes, no hex in `src/` outside `tokens.css`, rule 1's
+  imports, no import of the deleted legacy UI from `app/`, `screens/` or
+  `main.jsx`, every `var()` defined, and `index.html`'s pre-paint script and
+  theme-color metas.
+- `node scripts/design/check-controls.mjs` and
+  `scripts/design/shoot-gallery.mjs` for the primitives (`src/ui/README.md`,
+  Checks).
+- The preview harness (`scripts/preview/shoot.mjs`, flags in
+  `scripts/preview/README.md`) shoots each screen at phone and desktop sizes
+  in light and dark; compare with `docs/design/artboards/png/`.
