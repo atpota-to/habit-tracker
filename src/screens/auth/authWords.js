@@ -29,16 +29,29 @@ export function signInErrorWords(raw) {
   return SIGN_IN_WORDS.generic
 }
 
+// Query parameters that belong to the trip, not the page: the referral
+// code (kept on the device at boot) and the OAuth callback's own.
+const TRIP_PARAMS = ['ref', 'session', 'did', 'error']
+
 /**
  * The address a signed-out page should return to after sign-in: the deep
  * link the visitor arrived on, never the sign-in pages themselves ('/'
- * then). `path` is a pathname; anything that isn't a same-origin path is '/'.
+ * then). `path` is a pathname with its query, if any (a group's page is
+ * /friends/groups?group=…; OAuth returns to the whole address); anything
+ * that isn't a same-origin path is '/'. The hash is dropped.
  */
 export function returnPathFor(path) {
   const p = typeof path === 'string' ? path : ''
   if (!/^\/(?!\/)/.test(p)) return '/'
-  if (/^\/(sign-in|create-account)\/?$/.test(p)) return '/'
-  return p
+  let url
+  try {
+    url = new URL(p, 'https://app.invalid')
+  } catch {
+    return '/'
+  }
+  if (/^\/(sign-in|create-account)\/?$/.test(url.pathname)) return '/'
+  for (const k of TRIP_PARAMS) url.searchParams.delete(k)
+  return url.pathname + url.search
 }
 
 /** A typed handle as login() takes it: trimmed, no leading "@", lower case. */

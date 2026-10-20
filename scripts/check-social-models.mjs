@@ -110,6 +110,7 @@ import { ogImageUrl, shareUrl } from '../src/utils/og.js'
 import { pluralize } from '../src/utils/format.js'
 import { formatDuration, formatDurationPadded } from '../src/utils/duration.js'
 import { formatNum } from '../src/utils/format.js'
+import { ownRecordsState } from '../src/utils/ownRecords.js'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 
@@ -810,6 +811,16 @@ group('presetShape · pinned', () => {
   ok(personaShape({ presetIds: ['a'] }, () => ({ substrate: 'number', inputMethod: 'toggle' })) === 'yesno', 'all yes/no reads yes/no')
 })
 
+group('ownRecords · an empty list is none only once the store has read it', () => {
+  ok(ownRecordsState({ status: 'ready', loadedAt: 1, settledAt: 1 }, true) === 'known', 'a load this session came back complete')
+  ok(ownRecordsState({ status: 'error', settledAt: 1 }, true) === 'failed' && ownRecordsState({ status: 'error', settledAt: 1 }, false) === 'offline', 'a failed first load: failed, or offline')
+  ok(ownRecordsState({ status: 'loading' }, true) === 'wait' && ownRecordsState({ status: 'idle' }, true) === 'wait', 'still loading')
+  ok(ownRecordsState({ status: 'ready', loadedAt: null, settledAt: null }, true) === 'wait', 'a snapshot whose load is on its way')
+  ok(ownRecordsState({ status: 'ready', loadedAt: null, settledAt: null }, false) === 'known', 'a snapshot offline with no load yet stands (offline first)')
+  ok(ownRecordsState({ status: 'ready', loadedAt: null, settledAt: 5 }, true) === 'failed' && ownRecordsState({ status: 'ready', loadedAt: null, settledAt: 5 }, false) === 'offline', 'a partial load proves nothing')
+  ok(ownRecordsState({ status: 'ready', loadedAt: 3, settledAt: 5 }, false) === 'known', 'a later partial load keeps a complete one')
+})
+
 /* ==========================================================================
    reportService.SUBJECT_LABEL
    ========================================================================== */
@@ -839,6 +850,7 @@ const PURE = [
   'src/utils/connection.js',
   'src/utils/onboarding.js',
   'src/utils/presetShape.js',
+  'src/utils/ownRecords.js',
 ]
 const HOOKS = [
   'useActorSearch',

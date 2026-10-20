@@ -91,7 +91,7 @@ export default function SignIn() {
             Back
           </BackLink>
         ) : (
-          <Button variant="text" size="sm" href="/" linkAs={Link} state={{ from: returnTo }}>
+          <Button variant="text" size="sm" href="/" linkAs={Link} state={{ from: returnTo }} className={s.topText}>
             What is {APP_NAME}?
           </Button>
         )
