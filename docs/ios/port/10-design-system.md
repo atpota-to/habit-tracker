@@ -1166,3 +1166,699 @@ handedness).
 - **Visual-only marks carry text**: ledger cells, day boxes, rings, bars,
   lines, month grids (each primitive below names its text).
 - **Smart Invert**: mark avatars and images with `.accessibilityIgnoresInvertColors()`.
+
+---
+
+## 9. The primitives
+
+Conventions for every primitive below:
+
+- **Presentational.** Values and closures in; no store, no services, no
+  router. A `color: TrackerLabel?` parameter applies `.trackerLabel(color)` on
+  the root (nil inherits). Words a reader hears are `label`/`title` Strings.
+- **Callbacks.** As on the web: a custom control calls
+  `onChange(value)` with the value (Segmented, PickGroup, Swatches, Select,
+  ChipRadioGroup, ChoiceGroup, Stepper, AmountInput, CountInput, RatingInput,
+  NoteInput, FeedReplies, ChipToggle). Bindings are the Swift-native form: a
+  primitive may take `Binding<Value>` instead of `value` + `onChange` where the
+  caller holds the state (fields, toggles); for writes that go to the store
+  (a rating that logs on tap) keep the explicit `onChange` closure. Opening the
+  thing a row stands for is `onOpen`; choosing in place is `onSelect`; other
+  actions are verbs (`onLog`, `onEdit`, `onUndo`, `onLater`).
+- **href → `ActionTarget`.** The web's `LinkOrButton` decides between a link
+  and a button. In Swift:
+
+  ```swift
+  enum ActionTarget { case perform(() -> Void); case navigate(AnyHashable) }
+  struct ActionLink<Label: View>: View {   // LinkOrButton
+      let target: ActionTarget; @ViewBuilder let label: () -> Label
+      var body: some View {
+          switch target {
+          case .perform(let f): Button(action: f, label: label)
+          case .navigate(let v): NavigationLink(value: v, label: label)
+          }
+      }
+  }
+  ```
+  Primitives that take `href`/`onClick` on the web take `target:
+  ActionTarget?` in Swift (nil renders static content). Screens register
+  `navigationDestination(for:)` for their values (the router lives in the shell
+  port file).
+- **Heading level** (`headingLevel`) maps to `.accessibilityHeading(.h2)` etc.
+  plus `.isHeader`.
+- **Layout** (`layout: LayoutMode? = nil`) falls back to the environment
+  (§6.1).
+- **Disabled at a limit** (web: `aria-disabled`, keeps focus): `.disabled(true)`
+  and no press feedback. Nudges at min/max, "Log" with an empty note, "Reply"
+  with nothing typed.
+
+### 9.1 Foundations
+
+#### ActionLink (`LinkOrButton.jsx`)
+Above. File: `DesignSystem/Foundations/ActionLink.swift`.
+
+#### TrackerLabel, LABEL_IDS, LABEL_NAMES, labelAttr (`labels.js`)
+`TrackerLabel` (TrackerKit) replaces `LABEL_IDS`/`LABEL_NAMES`; the web's
+dev warning for an unknown id ("is not a label id … it draws as grey") becomes
+a type error (the enum cannot hold an unknown id) plus `labelOf(_:)` for raw
+record values (absent, empty, `grey`, `gray`, `none` → grey; legacy hex →
+nearest hue; low saturation or near black/white → grey).
+
+#### KbdHint (`Kbd.jsx`)
+A key hint ("N", "/", "Esc", "Enter", "←", "L", "U", "Space").
+- Swift: `KbdHint(_ key: String)`; `DesignSystem/Foundations/KbdHint.swift`.
+- Geometry: min width 22, height 22, padding 0 6, radius 6, a 1pt bottom edge
+  (`kbdEdge`, drawn as a 1pt line inside the bottom), text 12pt Rethink 700,
+  tracking 0, no wrap. Colours from the surface: page `kbdBg`/`kbdEdge`/
+  `kbdInk`; check-in `checkinKey`/clear/`checkinKbdInk`; on an ink button
+  `mix(onInk 16%, ink)`/clear/`onInk`; on a label solid
+  `onSolidWash`/clear/`l.onSolid`; on a check-in card `checkinKey`/clear/
+  `checkinKbdInk`.
+- Visibility: only when `keyboardHintsVisible` (iPad, hardware keyboard,
+  shortcuts on). Always `.accessibilityHidden(true)`.
+
+#### useRovingRadio, useIsoLayoutEffect
+Web-only mechanics. VoiceOver navigation of grouped buttons is native. For
+hardware-keyboard arrows on custom radio groups (Segmented radio, PickGroup,
+Swatches, RatingInput), use `.focusable()` + `.onKeyPress(.leftArrow/.rightArrow
+/.upArrow/.downArrow/.home/.end)` (iOS 17) on the group: arrows move and choose
+with wrap, Home/End jump, skipping disabled items (RatingInput moves without
+choosing, §9.11).
+
+### 9.2 Layout
+
+PageBody, PageColumns, MainColumn, Rail: §6.4.
+
+#### Card (`Card.jsx`)
+A panel: DD1 "This week", "Friends today", DD5 rail cards, D3 stat cards, a
+promo on the tint.
+- Swift: `ConceptCard(title: String? = nil, headingLevel: 2, meta: String? = nil,
+  action: SectionAction? = nil, tone: .surface | .sunken | .tint(TrackerLabel),
+  pad: .md | .lg | .list) { content }`; `DesignSystem/Layout/Card.swift`.
+- Geometry: radius 26; padding md 20, lg 22/24/16 (top/sides/bottom), list
+  20/20/8 (rows run to the foot); `surface` = `Palette.surface` with a 1pt
+  `fill2` inner ring; `sunken` = `sunken`, no ring; `tint` = `l.tint`, no ring.
+  With a title it renders a `SectionBlock` head inside (the head is pulled up
+  10pt and has 4pt below).
+- Accessibility: with a title the card is a container labelled by its title
+  (`.accessibilityElement(children: .contain)`); the action's name gets the
+  title appended ("See all, Friends today").
+
+#### Board (`Board.jsx`)
+The tile grid. D5 phone: two columns, 10pt apart. DD3 iPad: as many ≥220pt
+columns as fit, 14pt apart. A board is never fewer than two across
+(`min(220, half)`), and a `span = 2` tile takes two columns.
+- Swift: `Board(label: String, minColumn: CGFloat = 220) { tiles }` built on a
+  custom `Layout` (`BoardLayout`) that supports spans via a `LayoutValueKey`
+  (`.boardSpan(2)`); `LazyVGrid` cannot span. Columns:
+  `count = max(2, floor((width + gap) / (min(minColumn, (width − gap)/2) + gap)))`.
+  `DesignSystem/Layout/Board.swift`.
+- Accessibility: a container labelled by `label` (usually the section heading);
+  each tile is one element.
+
+#### Inspector (`Inspector.jsx`)
+The iPad panel for the selected tracker (DD3).
+- Swift: content of `.inspector(isPresented:)` with
+  `.inspectorColumnWidth(340)`; the chrome is `InspectorPanel(title:,
+  headingLevel: 2, icon: some View, titleFocusable: Bool, actions:, onClose:,
+  closeLabel: "Close panel", foot:) { body }`; `DesignSystem/Layout/Inspector.swift`.
+- Geometry: 340 wide on `surface` with a 1pt `rule` on its left; padding
+  28/24/24; head: icon (a RowIcon), title 26/30 display 800, actions (an Edit
+  `secondary sm` button), a 44pt bare close; the body scrolls; the foot
+  (`HStack(spacing: 8)`, 16 above) stays pinned: "5 km" `Pick lg` beside a
+  `label`-variant `md` Button "Log a run" (full).
+- States: open with a tracker; closing returns selection to the board (the
+  screen moves VoiceOver focus back to the tile that opened it).
+- Accessibility: container labelled by the title; `titleFocusable` →
+  `@AccessibilityFocusState` on the title when the panel opens.
+- Under compact width there is no inspector: a tile opens the tracker's page.
+
+### 9.3 Actions
+
+#### Button (`Button.jsx`) → `ConceptButtonStyle`
+The one button. D1, D4b, D7 to D16, DD4, DD5.
+
+- Swift (idiomatic: a `ButtonStyle`, so `Button` keeps native semantics):
+
+  ```swift
+  Button("Next") { … }.buttonStyle(.concept(.primary))                  // 56pt ink
+  Button { … } label: { ButtonLabel("Log 5.9 km") }
+      .buttonStyle(.concept(.label, size: .lg, full: true)).trackerLabel(.brick)
+  Button { … } label: { ButtonLabel("First check-in", sub: "4 questions, about a minute") }
+      .buttonStyle(.concept(.primary))
+  Button("Start") { … }.buttonStyle(.concept(.onDark, iconEnd: .arrowRight, full: true))
+  ```
+  `ConceptButtonStyle(variant:, size: .lg | .md | .sm, full: Bool, pill: Bool,
+  icon: ConceptIcon?, iconEnd: ConceptIcon?, kbd: String?, busy: Bool,
+  busyLabel: String?)`. `ButtonLabel(_ title:, sub: String? = nil)` for the
+  two-line form. File: `DesignSystem/Actions/ConceptButtonStyle.swift`.
+- Variants:
+
+  | Variant | Fill | Text | Ring | Used for |
+  |---|---|---|---|---|
+  | `primary` | `ink` | `onInk` | | the one per screen (Next, Join, Start on a light page) |
+  | `secondary` | `fill` | `ink` (lg/md at 18pt, 700) | | Back, Cancel, Invite |
+  | `label` | `l.solid` | `l.onSolid` | `solidRing` | "Log a run", "Log 5.9 km" on a page, Join on a promo |
+  | `onDark` | `checkinOn` (white) | `checkinOnInk` | | Start on the check-in |
+  | `onSolid` | `white` | `l.onWhite` | | D2b "Log 5.9 km" on a card |
+  | `onSolidOutline` | clear | `l.onSolid` (text face) | 1.5pt `l.onSolidLine` inner | D2c "Change it first" |
+  | `outline` | `surface` | `ink` (lg/md 18pt 700) | 1.5pt `lineField` inner | a secondary on the iPad canvas (DD4) |
+  | `text` | clear | inherits (`foregroundStyle`) | | "See all", "Edit", text links |
+
+- Sizes: `lg` 56 high, radius 20, padding 22, display 20/24 at 800; `md` 52,
+  radius 18, padding 20, display 18/22; `sm` 44, radius 14, padding 16, text
+  face 15/20 at 800 (`text` sm 14/20 at 700); `pill` radius full. Min width
+  44. Icon 8pt before the words (`sm` 6; an `sm` with an icon pads 12 on the
+  icon side); `iconEnd` 10pt after. `sub`: 60 high, padding 8 vertical, the
+  words at 18/22 over a 12/16 line at 600, 82% opacity, both in the
+  accessible name ("First check-in, 4 questions, about a minute").
+- `full`: `.frame(maxWidth: .infinity)`; any non-full sibling keeps its natural
+  width (`.fixedSize(horizontal: true, vertical: false)`), so "Cancel" stays
+  22 + words + 22 as D4b and D14 draw it. A lone long button may wrap its
+  words.
+- States: rest; hover 8% / pressed 14% foreground layer and 0.98 scale (§5.6);
+  disabled: `primary`/`label` become `fillOn` with `dim` text and no ring,
+  `secondary`/`outline` get `dim` text, `onSolid`/`onSolidOutline`/`text` 60%
+  opacity, `onDark` becomes `checkinChip` with `checkinDim` text; busy: the
+  label hides (opacity 0, keeps its size), a centred spinner shows
+  (`ProgressView().tint(foreground)`), presses are ignored, VoiceOver keeps the
+  name and adds `busyLabel` ("Saving") and the `.updatesFrequently`-free
+  "busy" state via `.accessibilityValue(busyLabel)`.
+- Accessibility: a native `Button`; icons hidden; the `kbd` hint hidden. Haptic
+  `.impact(.light)` on primary log actions (the screen decides).
+
+#### IconButton (`IconButton.jsx`)
+A round button with an icon and no words. D1 bell, D11 search and invite, D4b
+close, D9 minus/plus, D13 share and more, D15.
+- Swift: `IconButton(label: String, icon: ConceptIcon, variant: .fill | .bare |
+  .wash | .outline, size: .sm | .md | .lg, badge: Bool = false, pressed:
+  Bool? = nil, action:)`; a `navigate` target variant too.
+  `DesignSystem/Actions/IconButton.swift`.
+- Geometry: `sm` 44, `md` 48, `lg` 52 circles. `fill` = `fill` background, ink
+  icon; `bare` = clear, inherits colour (right on a solid card or the dark
+  check-in); `wash` = `onSolidWash`, inherits colour; `outline` = `surface`
+  with a 1pt `lineField` inner ring. `pressed == true`: `fillOn` (bare:
+  `fill`). Badge: a 9pt dot in the icon colour at top 9, right 10, ringed 2pt
+  in the button's own fill (bare: the page colour) so it reads as cut out.
+  Disabled (or at a limit): icon `iconDim`, no state layer.
+- `label` is required (the type makes it non-optional). Put a badge's count in
+  the label: "Notifications, 2 new".
+- Accessibility: `.accessibilityLabel(label)`; `pressed` adds `.isToggle` and
+  `.isSelected`. iOS idiom: in a navigation bar prefer a `ToolbarItem` with
+  the same `IconButton` look (or a plain toolbar button, which iOS 26 draws in
+  glass; choose per screen).
+
+#### Pick, PickGroup (`Pick.jsx`)
+A quick-pick button ("5 km", "5.9 km reaches 20"). D2b, D4b, D6, D8, DD3.
+- Swift: `Pick(_ title:, sub: String? = nil, onCard: Bool = false, size: .md |
+  .lg, selected: Bool? = nil, action:)`; `PickGroup<V: Hashable>(label:,
+  options: [PickOption<V>], selection: V?, onChange: (V) -> Void, onCard:,
+  size:, columns: Int?)` with `PickOption(value:, title:, sub:, disabled:)`.
+  `DesignSystem/Actions/Pick.swift`, `PickGroup.swift`.
+- On a page: min height 52 (`lg` 56, radius 20, padding 0 20), radius 16,
+  `l.tint` with `l.ink` text, display 16/20 at 800; chosen: a 2pt `l.ink`
+  inner ring. On a card (`onCard`): min height 60, radius 18, `l.glass` with
+  `l.onSolid`, display 18/22; chosen: `white` with `l.onWhite`. `sub` line:
+  text 12/16 at 700, no wrap. Padding 0 12, 4 vertical; a long label
+  ("Non-fiction", "Same as Thursday") wraps inside the pick (centred,
+  hyphenated) and the pick grows. Disabled: 55% opacity.
+- PickGroup: a grid of `columns` (default the option count) equal columns, 8
+  apart; each pick fills its cell. Tapping the chosen pick does nothing.
+- Accessibility: a lone `Pick` with `selected` is a toggle (`.isToggle`,
+  `.isSelected`). A PickGroup is a labelled container whose buttons carry
+  `.isSelected` on the chosen one ("5.9 km, reaches 20, selected").
+  Haptic `.selection` on change.
+
+### 9.4 Choosing
+
+#### Segmented (`Segmented.jsx`)
+A track with a raised selected segment; one look, three semantics. D4 (List |
+Board), D8 (How precise 5 | 5.2 | 5.25), D9 (a day | a week | a month; in
+total | on average | latest one), D11 (Following | All | Discover), D15, DD3,
+DD5.
+- Swift: `Segmented<V: Hashable>(kind: .nav | .filter | .radio, items:
+  [SegmentItem<V>], selection: V, onChange: (V) -> Void, label: String,
+  stretch: Bool = true, surface: .page | .sunken)`; `SegmentItem(value:,
+  title:, disabled:)`. `DesignSystem/Choosing/Segmented.swift`.
+- Geometry: track padding 4 and gap 4; phone: track `fill`, radius 18,
+  segments radius 14, unselected words `dim`, display 16/22 at 700; iPad:
+  track `fill2`, radius 16, segments radius 12, unselected words `ink3`,
+  15/20. `surface: .sunken` (inside a chosen ChoiceCard, D9): track `fill3`,
+  unselected `ink3`, words 15/20. Segments min 44×44, padding 0 12 (a track
+  narrower than 360pt: 0 4); `stretch == false` sizes segments to their words
+  (iPad headers: padding 0 18) and the track hugs its content. Selected: the
+  `raised` fill with `shadow-raised` (soft shadow plus a 1pt `line` ring), words
+  `ink` at 800. Words that do not fit wrap to a second line inside the segment
+  (never clipped). Disabled: 55%.
+- Semantics in Swift (spec §5 says three roles, three semantics):
+  - `.nav` (switching views, e.g. List | Board): buttons; selected gets
+    `.isSelected`; the screen switches its content (on iOS a view switch, not
+    a route).
+  - `.filter` (Following | All | Discover): buttons with `.isToggle` semantics
+    is wrong for one-of-many; use `.isSelected` on the active one and a
+    container labelled "Show check-ins from".
+  - `.radio` (a form value, How precise): `.accessibilityRepresentation {
+    Picker(label, selection:) { … }.pickerStyle(.segmented) }` so VoiceOver
+    reads it as a native segmented control (adjustable).
+- Why not the native `Picker(.segmented)` for drawing: its 32pt height, system
+  font and fixed look miss the 44pt segments and the Gabarito words; draw it
+  custom, expose it natively. Haptic `.selection`. Animate the raised segment
+  between positions with `matchedGeometryEffect` (fade under reduce motion).
+- Known gap carried over: the raised segment on its track is low contrast
+  (1.13:1 light, 1.29:1 dark); the other cues are weight 800 and `dim`→`ink`.
+  Owner decision pending (§12).
+
+#### ChoiceCard, ChoiceGroup (`ChoiceCard.jsx`)
+A radio or checkbox inside a light card; the one selection style for cards.
+D7 (kinds), D9 (goals), D10, D14 (Count it with), DD4.
+- Swift: `ChoiceCard(type: .radio | .checkbox, layout: .row | .tile | .wide,
+  title:, description: String?, badge: String?, icon: ConceptIcon?, color:
+  TrackerLabel?, outline: Bool, align: .start | .center, isOn: Bool,
+  disabled: Bool, action: () -> Void) { optional settings content }`;
+  `ChoiceGroup(legend:, hideLegend:, hint:, layout: .stack | .grid) { cards }`
+  plus a managed form `ChoiceGroup(legend:, selection: Binding<V>)` /
+  `(selection: Binding<Set<V>>)` that drives its cards by value.
+  `DesignSystem/Choosing/ChoiceCard.swift`, `ChoiceGroup.swift`.
+- Row layout (D9, D10, D14): `sunken`, radius 22, min height 62, padding 12/16,
+  gap 12; a 22pt radio (ring 2pt `faint` on `surface`; chosen: a 7pt `ink`
+  ring = filled dot) or a 22pt checkbox (ink); title 16/22 at 800 (with an
+  optional icon: in a 22pt `l.solid` rounded square, radius 7, icon 13pt
+  `l.onSolid`, with `solidRing`, D14 "Your Run tracker"; or plain ink); badge
+  ("Default", D10): 22 high pill, `fill3`, 12pt 700; description 13/18 at 500
+  `dim` (`ink2` when chosen). Chosen card: a 2pt `ink` inner ring.
+- Tile layout (D7 kinds): min height 92, padding 12/14, icon on top, title and
+  description at the foot; chosen: the 2pt ring and a 22pt `ink` check badge
+  (12pt white check) at top 10, right 10. In a grid on iPad, descriptions keep
+  two lines' height so titles line up.
+- Wide layout (D7 "From another app"): icon leading, min height 64, padding
+  8/44/8/16, check badge vertically centred at right 14. `outline`: no fill,
+  a 1.5pt `lineField` inner ring.
+- Children (settings inside the chosen card, D9 "Reach an amount": Stepper +
+  two Segmented `sunken`): a `VStack(spacing: 10)` padded 0/16/16, only when
+  chosen; it is a group named by the title.
+- ChoiceGroup: legend 14/20 at 800 with 4/8 margins; stack 8 apart; grid
+  `adaptive(minimum: min(150, width))`, 10 apart; hint 13/18 at 500 `dim`, 6
+  above.
+- States: unchecked, checked, disabled (title and description `dim`), focus
+  (the ring round the whole card).
+- Accessibility: one element per card: label = title, hint/value =
+  description; radio: `.isButton` + `.isSelected` when chosen inside a
+  container labelled by the legend; checkbox: built on `Toggle` (`.isToggle`).
+  Spoken: "Reach an amount, 20 km a week, in total, selected".
+
+#### Checkbox, CheckboxList (`Checkbox.jsx`)
+A 22pt checkbox in ink. D0b, D10.
+- Swift: `Toggle(isOn:) { CheckboxLabel(title:, description:) }
+  .toggleStyle(.conceptCheckbox(row: Bool, trailing: AnyView?))` with
+  `CheckboxToggleStyle` (iOS has no checkbox style; draw a 22pt rounded square,
+  1.5pt `lineField` border off, `ink` fill with a white check on);
+  `CheckboxList(legend:, hideLegend:, hint:) { rows }`.
+  `DesignSystem/Choosing/CheckboxToggleStyle.swift`.
+- Geometry: inline: min height 44, gap 12, label 16/22 at 600, description
+  13/18 at 500 `dim`, trailing 14/20 at 600 `dim` (a value like "20:30" or a
+  control such as a compact `DatePicker` for D0b's time). Row (D10): 54pt,
+  padding 0 16, label turns 800 when on, `dim` when disabled. CheckboxList: a
+  `sunken` box radius 22 with 1pt `line` rules between rows; legend and hint
+  as ChoiceGroup.
+- Accessibility: native `Toggle`; trailing control is a separate element.
+
+#### Swatches (`Swatches.jsx`)
+The tracker colour picker: seven 44pt circles. D8, DD4.
+- Swift: `Swatches(selection: TrackerLabel, onChange:, label: String = "Colour",
+  options: [TrackerLabel] = TrackerLabel.allCases, names: [TrackerLabel:
+  String] = [:], surface: .page | .canvas | .surface | .sunken, spread: Bool =
+  true)`. `DesignSystem/Choosing/Swatches.swift`.
+- Geometry: 44pt circles of `l.solid` with `solidRing` (mustard's outline in
+  light). Selected: a 3pt gap in the surface colour (`surface` param picks
+  `page`, `canvas`, `surface` or `sunken`) then a 2pt `ink` ring (an outer
+  ring at radius +5). Phone with `spread`: spaced across the row
+  (`HStack` with flexible spacers, wrapping only when narrower than 7×44);
+  iPad: packed left, 10 apart.
+- Accessibility: each swatch a button named "Brick" … "Grey" with
+  `.isSelected`, in a container labelled "Colour" (or the FieldLabel above);
+  `.help(name)` for the pointer tooltip. Haptic `.selection`.
+
+#### ChipToggle, ChipToggleGroup (`ChipToggle.jsx`)
+Multi-select idea chips. D0a.
+- Swift: `ChipToggle(title:, note: String? = nil, isOn: Binding<Bool>)` built
+  as `Toggle(...).toggleStyle(ChipToggleStyle())`; `ChipToggleGroup<V>(label:,
+  options: [ChipOption<V>], selection: Binding<[V]>)` (keeps option order when
+  rebuilding the array, as the web does). Wrapping layout: a flow `Layout`
+  (`FlowLayout(spacing: 8)`). `DesignSystem/Choosing/ChipToggle.swift`.
+- Geometry: min height 44, radius 14, padding 0 14, `sunken`, `ink`, 15/20 at
+  700, gap 6. On: padding-left 10, a 2pt `ink` inner ring, weight 800, a 16pt
+  check before the words (never colour alone). `note` ("counts itself"):
+  12/16 at 700 `dim`. Disabled: `dim` text.
+- Accessibility: native `Toggle` (`.isToggle`), label "Bluesky posts, counts
+  itself"; group labelled by the heading.
+
+#### Select (`Select.jsx`) → `SelectMenu`
+One choice from a short list, showing its value and a chevron. D0b (each row's
+visibility "Public ⌄"), D4 "Grouped by check-in ⌄", D5 "This week ⌄", DD3
+"Group by Check-in ⌄", "Show This week ⌄".
+- Swift: `SelectMenu<V: Hashable>(label: String, lead: String? = nil, look:
+  .sunken | .outline | .bare | .field, size: .md | .sm, options:
+  [SelectOption<V>], selection: Binding<V>, disabled: Bool)` built as `Menu {
+  Picker(label, selection:) { ForEach … Text(title).tag(value) } } label: {
+  face }` so iOS supplies the menu, the checkmark, keyboard and VoiceOver.
+  `DesignSystem/Choosing/SelectMenu.swift`.
+- Faces: `sunken` 40 high (44 target), radius 12, `sunken`, padding 0 10 0
+  12, 14/20 at 700, 4 gap, chevron 14; `outline` `surface` with a 1pt `line`
+  ring, the `lead` word ("Group by", "Show") at 600 `dim` then the value, 6
+  gap; `bare` words and chevron only, 44 high, padding 0 6 0 8, 14 at 800;
+  `field` full width, 52 high, radius 16, `surface`, 1pt `lineField` (2pt
+  `ink` while the menu is open), 16/22 at 600, the value filling. `sm`: 13/18.
+  Disabled: 55%. Hover: `fill` (field: stays `surface`).
+- Accessibility: `.accessibilityLabel(label)` (required, includes the lead
+  word), `.accessibilityValue(current title)`; VoiceOver says "Group by,
+  Check-in, pop-up button".
+
+#### ChipRadio, ChipRadioGroup (`ChipRadio.jsx`)
+A single choice as separate chips with a check badge. D4b's "Today ·
+Yesterday · Pick a day".
+- Swift: `ChipRadioGroup<V>(legend:, hideLegend:, options: [ChipOption<V>],
+  selection: Binding<V>, wrap: Bool = true)`.
+  `DesignSystem/Choosing/ChipRadio.swift`.
+- Geometry: min 44×44, radius 14, padding 0 14, `chipFill` (sunken in light,
+  lifted in dark), `ink`, 15/20 at 700. Chosen: weight 800, a 2pt `ink` inner
+  ring, padding-right 30 and a 16pt `ink` disc with a 10pt white check at
+  right 8. Disabled 55%. Row gap 8, wraps. Legend 13/18 at 700 `dim` (hidden
+  in D4b, where the sheet title says it).
+- Accessibility: buttons with `.isSelected` in a container labelled by the
+  legend; or `.accessibilityRepresentation` with a `Picker`.
+
+#### DayPicker (`DayPicker.jsx`)
+Which day an entry is for, outside a check-in (D4b, spec §6 "Log something").
+- Swift: `DayPicker(day: Binding<DayChoice>, date: Binding<Date>, range:
+  ClosedRange<Date>, legend: "Day", labels: (today: "Today", yesterday:
+  "Yesterday", pick: "Pick a day", field: "Which day"), dateHint: String?)`;
+  `enum DayChoice { case today, yesterday, pick }`.
+  `DesignSystem/Choosing/DayPicker.swift`.
+- Anatomy: a ChipRadioGroup of the three, 12 above a
+  `DatePicker("Which day", selection:, in: …today, displayedComponents:
+  .date).datePickerStyle(.compact)` shown only for `pick` (max width 240),
+  with the hint under it. The screen turns the choice into a date (TrackerKit
+  `dayKey`).
+- Accessibility: native DatePicker; the field is labelled "Which day".
+
+#### Stepper (`Stepper.jsx`) → `ConceptStepper`
+A compact amount in a form, "− 20 km +" (D9's goal amount; any numeric
+setting).
+- Swift: `ConceptStepper(value: Binding<Double>, step: Double = 1, range:
+  ClosedRange<Double>? (min 0), unit: String?, label: String, lessLabel:,
+  moreLabel:, format: ((Double) -> String)?, surface: .sunken | .page)`.
+  Named to avoid clashing with SwiftUI's `Stepper`.
+  `DesignSystem/Choosing/Stepper.swift`.
+- Geometry: two 48pt circular nudges (`sunken` surface: `surface` fill with a
+  1pt `lineField` ring; `page`: `fill`, no ring) with 18pt minus/plus, `ink`;
+  between them the figure as a `TextField` (display 44/46 at 800, centred,
+  min height 44, radius 12, width hugging its text) and the unit 16/22 at 700
+  `dim`, 6 apart, baseline-aligned. Nudge at a limit: 45% opacity, disabled.
+- Behaviour: a nudge steps by `step`; typing commits on return or leaving the
+  field (`.onSubmit`, focus loss), escape (hardware keyboard) reverts; decimals
+  allowed when `step` has decimals (`keyboardType(.decimalPad)`, else
+  `.numberPad`); the value is clamped to the range and rounded to the step
+  without float drift (TrackerKit `StepValue`, §13). Default nudge names
+  "1 km less" / "1 km more" (`"\(format(step)) \(unit) less"`).
+- Accessibility: the figure is adjustable (`.accessibilityAdjustableAction`)
+  with label `label` ("Goal in km") and value "20 km"; the nudges are buttons
+  with their names.
+
+### 9.5 Fields
+
+#### Field, FieldLabel, FieldMessages, AlertIcon (`Field.jsx`)
+A label above a 52pt input. D4b, D8, DD4; the outline per spec §10.1.
+- Swift: `ConceptField(label: String, note: String? = nil, hideLabel: Bool =
+  false, text: Binding<String>, prompt: String? = nil, hint: String? = nil,
+  error: String? = nil, unit: String? = nil, kind: .text | .number | .email |
+  .url, leading: ConceptIcon? = nil, trailing: some View, active: Bool = false,
+  disabled: Bool = false, readOnly: Bool = false, focus: FocusState<…>.Binding?)`;
+  `FieldLabel(_ text:, note:)` for a non-text control's label (a Segmented, the
+  Swatches); `FieldMessages(hint:, error:)`. `DesignSystem/Fields/Field.swift`.
+- Geometry: a `VStack(spacing: 6)`: the label 13/18 at 700 `dim`, inset 4 (a
+  note follows after " · " at 500: "How precise · fixed once you log");
+  the box min height 52, padding 0 16, radius 16, `surface`, a 1pt `lineField`
+  inner ring (3:1); focused (`@FocusState`) or `active`: a 2pt `ink` inner ring
+  (the box draws focus, never the text field); error: the 2pt `ink` ring too;
+  read-only (a locked setting): `sunken` fill, 1pt `line` ring (2pt `lineField`
+  when focused), value stays `ink`; disabled: `sunken`, 1pt `line`, value
+  `dim`. Value 16pt Rethink 600 `ink`; prompt (placeholder) 400 `placeholder`.
+  Leading icon `dim`; unit 16/22 at 700 `dim` after the text; trailing slot for
+  a control. A tap anywhere in the box focuses the field (`.contentShape` +
+  `onTapGesture { focus = … }`).
+- Messages: hint 13/18 at 500 `dim`, inset 4; error: a 16pt `alert` icon and
+  the words, 13/18 at 700 `ink` (never red), 6 apart.
+- `kind: .number`: a text field with `.keyboardType(.decimalPad)`,
+  `.autocorrectionDisabled()`, `.textInputAutocapitalization(.never)`; the
+  caller parses (accept both "," and "." as the decimal separator; TrackerKit
+  `parseDecimal`). `.email`/`.url` set the matching keyboard and content type.
+- Accessibility: the `TextField` is labelled by `label` (also when hidden);
+  `.accessibilityHint` joins the unit, error and hint (in that order, as the
+  web's describedby); an error additionally announces when it appears. Return
+  key: `.submitLabel(.next/.done)` per screen.
+
+#### TextArea, CharCount (`TextArea.jsx`)
+A Field for more than a line: a note, a bio, a journal entry.
+- Swift: `ConceptTextArea(label:, note:, hideLabel:, text: Binding<String>,
+  prompt:, hint:, error:, minLines: Int = 3, maxLength: Int? = nil, showCount:
+  Bool = false, active:, disabled:, readOnly:)` using `TextField(_, text:,
+  axis: .vertical).lineLimit(minLines...)`; `CharCount(length:, max:, always:)`.
+  `DesignSystem/Fields/TextArea.swift`, `CharCount.swift`.
+- Geometry: the Field box grown: padding 12/16, min height 3 × 21 (body line);
+  text 16/22 at **400** (notes are body text, not values).
+- CharCount: shows when `always`, or when `max − length ≤ ceil(max × 0.2)`
+  (the last 20%). Text: **"1 character left"** / **"N characters left"**,
+  12/16 at 700 `dim`, right-aligned under the box. Enforce `maxLength` by
+  trimming in `onChange` (SwiftUI has no `maxLength`). While in the last 20%
+  announce politely when the count changes by a step worth hearing (each 10,
+  then each one under 10) so VoiceOver is not flooded.
+- Accessibility: as Field; the count is in the hint while it shows.
+
+#### SearchField (`SearchField.jsx`)
+A search box with its icon and an optional key hint. D7 ("Or search ideas:
+water, sleep, guitar"), DD3 ("Search trackers" with "/"), DD5 ("Find people by
+name or handle").
+- iOS idiom first: a **page-level** search (Trackers, Friends) is the native
+  `.searchable(text:, placement:, prompt:)` on the screen's `NavigationStack`
+  (it brings the search field, Cancel, the keyboard search key and the
+  "/" focus on iPad via `.searchFocused`). Use the custom field only inside
+  content (D7's idea search inside the New tracker flow).
+- Swift (custom): `ConceptSearchField(label: String = "Search", text:
+  Binding<String>, prompt: String?, size: .md | .sm, kbd: String? = nil,
+  onClear: (() -> Void)?)`. `DesignSystem/Fields/SearchField.swift`.
+- Geometry: `md` min 52, padding 0 16, gap 10, radius 18, 20pt icon; `sm` min
+  44, padding 0 8 0 14, gap 8, radius 14, 18pt icon, text 15. `surface` with a
+  1pt `lineField` ring; focused: 2pt `ink`. Icon `dim`. Text 16 at 400. The
+  `kbd` hint hides while focused, with a value, and on iPhone. With `onClear`
+  and a value: a 44pt Clear button (`xmark`, 16, `dim`; `ink` on hover) that
+  keeps focus in the field.
+- Accessibility: labelled by `label`, never the prompt; `.isSearchField`;
+  Clear named **"Clear search"**; `.submitLabel(.search)`.
+
+### 9.6 Lists, headers and states
+
+#### Avatar, AvatarStack, initialsOf (`Avatar.jsx`)
+Initials on `avatar` in `ink2`, never coloured. D1, D11, D13, D15, D16.
+- Swift: `Avatar(name: String, initials: String? = nil, size: AvatarSize =
+  .s40, imageURL: URL? = nil, label: String? = nil, tone: .neutral | .ink)`;
+  `AvatarSize` is exactly `.s32, .s36, .s40, .s44, .s60, .s76` (the web warns
+  on any other and draws 40; the enum makes other sizes impossible);
+  `AvatarStack(names: [String], size: .s32, max: 3)`.
+  `DesignSystem/Lists/Avatar.swift`.
+- Geometry: a circle; initials 32: 12pt, 36: 13, 40: 14, 44: 15 (Rethink 800),
+  60: Gabarito 21, 76: Gabarito 26 (800); tracking 0. `tone: .ink` (your row in
+  Standings, D13): `ink` fill, `onInk` text ("You" at 11pt). Image: `AsyncImage`
+  filling the circle (`.scaledToFill()`), the initials underneath while it
+  loads and if it fails (remember failure per URL so it does not retry in a
+  loop). Stack: 32pt faces overlapping by 8, each ringed 2pt in `page`, earlier
+  faces on top (`zIndex(count − i)`).
+- Initials (TrackerKit `initials(of:)`): strip a leading "@", split on
+  whitespace; first letter of the first word plus first letter of the last
+  word, or the first two letters of a single word; uppercased; grapheme-safe
+  ("Mira Okafor" → "MO", "alexrivera.bsky.social" → "AL").
+- Accessibility: hidden unless `label` is given (then an image element named
+  `label`); a stack is always hidden (the words beside it carry the count).
+  `.accessibilityIgnoresInvertColors()` on images.
+
+#### Chip (`Chip.jsx`)
+A display chip, not a control. D1 queue chips, D2 pill, D8 editable chips,
+D10 badge, D11 logged chips, D15 level chip.
+- Swift: `Chip(_ text:, tone: .tint | .dark | .neutral | .badge | .onSolid,
+  color: TrackerLabel? = nil, size: .md | .sm | .lg, dot: Bool? = nil, icon:
+  ConceptIcon? = nil)` and `RemovableChip(_ text:, removeLabel: String? = nil,
+  outline: Bool = false, removeDisabled: Bool = false, onRemove:)`.
+  `DesignSystem/Lists/Chip.swift`.
+- Tones: `tint` `l.tint`/`l.ink` (D11 "Run 8.4 km"); `dark` capsule on
+  `checkinChip`, `checkinInk`, with a 10pt `l.dot` dot (padding 0 12 0 9, gap 7);
+  `neutral` `fill`/`ink` at 800 (D15 "Level 14 · Dedicated"); `badge` 22 high
+  capsule on `fill3`, 12pt (D10 "Default"); `onSolid` capsule on
+  `onSolidWash2`, inherits colour, 13pt (the "Off your profile" pill with an
+  eye-slash). Sizes: `md` 32 high, padding 0 11, radius 12, 14pt; `sm` 28,
+  capsule, padding 0 10, 13pt; `lg` 44, radius 14, padding 0 14, 15pt. Text
+  Rethink 700, one line, truncating.
+- Removable (D8 "5 km ×"): 44 high, radius 14, padding-left 14, `sunken`
+  (`outline`: `surface` with a 1.5pt `lineField` ring, DD4), 15pt `ink`, and a
+  44pt remove button (`xmark` 14, `dim`) named **"Remove 5 km"** (or
+  `removeLabel`, or "Remove"). After a removal the screen moves focus to the
+  next chip's remove button or to Add (`@AccessibilityFocusState`).
+- Accessibility: plain text; in a list of chips use a container labelled
+  ("Logged"). iOS idiom: chips that are a list can be a `FlowLayout`.
+
+#### ListRow, List, RowIcon (`ListRow.jsx`)
+A row in a list, 50 to 64pt. D1 ("So far today"), D12, D16 (settings), DD3.
+- Swift: `ListRow(title:, subtitle: String? = nil, value: ListRowValue? = nil,
+  leading: some View, trailing: some View, chevron: Bool? = nil, target:
+  ActionTarget? = nil, size: .auto | .sm | .md | .lg, current: Bool = false,
+  variant: .plain | .card)`; `ListRowValue` is plain text or a
+  rich value with a strong part (`"3rd"` + `" of 6"`); `RowIcon(icon:, color:,
+  size: 32 | 40, tone: .solid | .neutral)`; `ConceptList(label:) { rows }`
+  draws rules between rows. `DesignSystem/Lists/ListRow.swift`, `RowIcon.swift`.
+- Geometry: `auto` = 64 with a subtitle, else 50; `sm` 50, `md` 56, `lg` 64.
+  Inner padding 0 6, gap 12 (row gap 8 to a trailing control). Title 16/22 at
+  700 (800 with a subtitle); subtitle 13/18 at 500 `dim`; value 15/20 at 600
+  `dim`, right-aligned, at most 55% of the row, its strong part `ink` at 800
+  ("**3rd** of 6"); chevron 16pt `iconDim` (default on for an interactive row
+  without trailing). Rules: 1pt `rule` under each row but the last. Hover
+  `sunken`; `current` (the tracker in the inspector) `fillOn` and `.isSelected`.
+  Card variant (D1 "3 people checked in today", D16 "12 badges"): radius 20, a
+  1.5pt `line` inner ring, min 56, padding 0 14, title 15 at 600.
+- RowIcon: 40 (radius 12) or 32 (radius 10); `solid` = `l.solid` with
+  `l.onSolid` icon and `solidRing`; `neutral` = `avatar` with `ink` icon (D12's
+  groups). Hidden from accessibility.
+- iOS idiom: settings-style lists (You, a tracker's settings) may use a native
+  `List` with `.listStyle(.plain)`, `.listRowSeparatorTint(Palette.rule)` and
+  `.listRowInsets(…)`, which brings `.swipeActions` and native navigation
+  chevrons (then pass `chevron: false` so there is one chevron, not two).
+  Elsewhere a `VStack` of rows is fine.
+- Accessibility: one element per row: label title, value subtitle and value
+  ("Weight, 71.4 kg · 07:05"); a navigating row has `.isButton`; `trailing`
+  (a Follow button) is a separate element.
+
+#### Section → `SectionBlock` (`Section.jsx`)
+A heading, an optional action and its content. D1, D11, D12, D16, DD3, DD5.
+- Swift: `SectionBlock(title:, headingLevel: 2, meta: String? = nil, action:
+  SectionAction? = nil) { content }` with `SectionAction(label:, target:)`.
+  Named to avoid SwiftUI's `Section`. `DesignSystem/Lists/SectionBlock.swift`.
+- Geometry: head min 44, padding-left 6 (the heading sits at 22 inside the 16
+  gutter), 2 below; title display 19/24 at 800; meta after it, Rethink 14/20 at
+  600 `dim`, 10 apart, inside the heading ("Evening check-in 20:30 · 6 to go");
+  action a 44pt text button 14/20 at 700 `ink`, padding 0 8, trailing margin −4.
+- Accessibility: the title is a header; the action's label appends the title:
+  **"See all, Groups and challenges"**.
+
+#### Disclosure (`Disclosure.jsx`)
+A group that folds into one row. D4: "✓ Morning check-in · Done 07:12 · 2 ⌄".
+- Swift: `ConceptDisclosure(title:, meta:, icon: ConceptIcon?, headingLevel: 2,
+  isExpanded: Binding<Bool>) { content }` (a `DisclosureGroup` with a custom
+  `DisclosureGroupStyle` is the native route and gives VoiceOver
+  expanded/collapsed for free). `DesignSystem/Lists/Disclosure.swift`.
+- Geometry: a 52pt `sunken` row, radius 16, padding 0 12 0 14, gap 10: icon,
+  title 15/20 at 800, meta 13/18 at 600 `dim`, a 16pt chevron that turns 180°
+  when open. Content 8 below, rendered only while open. Hover `fill`.
+- Accessibility: a header button; value Expanded/Collapsed.
+
+#### PageHeader (`PageHeader.jsx`)
+The top of a page and its one `h1`. D1, D4, D11, D12, D15, D16, DD3, DD5.
+- Swift: `PageHeader(title:, kicker: String? = nil, description: String? = nil,
+  headingLevel: 1) { actions }` and the sub-page form `PageHeader(title:,
+  back: BackTarget?, …) { backActions }`. `DesignSystem/Lists/PageHeader.swift`.
+- Tab page (phone): padding top 12 (below the safe area), sides 16 right / 22
+  left; title display 34/40 at 800, −0.02em; kicker 14/20 at 600 `dim` 2 above
+  ("Sunday 18 October"); description 15/21 at 500 `dim`; actions (up to two
+  44pt IconButtons or a small Button) on the right, 8 apart, aligned to the
+  title's foot when there is a kicker. iPad: no gutters (the page pads), title
+  42/48.
+- Sub-page: the back row (44 high) with the page's own buttons on its right
+  (a Menu, Edit, Share), then the title 28/32 (34/40 on iPad) 6 below at 22.
+  On iOS, prefer the native back button on pushed pages (§6.2); then omit
+  `back` and keep only the title block.
+- Accessibility: the title is `.h1`; the header is the screen's first element.
+
+#### SolidHero, SolidPanel (`SolidHero.jsx`)
+The top of a tracker's or a challenge's page in its colour. D6 ("Run · This
+week 14.1 of 20 km"), D13 ("Autumn kilometres · 3rd").
+- Swift: `SolidHero(color:, back: BackTarget?, eyebrow: String?, eyebrowIcon:
+  ConceptIcon?, icon: ConceptIcon?, title:, headingLevel: 1, description:,
+  figureLabel:, value:, unit:, aside: SolidHeroAside?, progress: (value:
+  Double, max: Double)?, note:) { backActions }`; `SolidPanel { body }`.
+  `DesignSystem/Lists/SolidHero.swift`.
+- Band (phone): `l.solid` with `l.onSolid` words, padding top 8 (below the
+  safe area, extending the solid under the status bar with
+  `.ignoresSafeArea(edges: .top)` on the background), 20 right, 44 bottom, 22
+  left; `SurfaceTone.solid`. Back row 44 high (BackLink "‹ Trackers" in
+  on-solid, and buttons: Edit `text`, share and more `bare`). Eyebrow 13/18 at
+  700 with a 14pt icon ("Public challenge · 6 people"), 12 above. Title row 10
+  below (4 after an eyebrow): a 44pt circle of `onSolid @ 16%` holding the
+  icon, then the title 28/32 at 800, −0.02em. Description 15/21 at 600.
+  Figure block 18 below (28 with `aside`): label 14/20 at 700 ("This week"),
+  value 56/60 (iPad 62/62) display 800 −0.03em, unit 18/22 at 700 ("of 20
+  km"), or `aside` (a column: strong 17/22 at 800 "47.6 km" over 14/20 at 600
+  "4.4 km to 2nd"), aligned to the figure's foot, 14 apart. ProgressBar
+  `onSolid` 8 below (decorative). Note 15/21 at 600, 10 below ("5.9 km to go
+  this week.").
+- SolidPanel: the page body in a `page` panel with a 32pt top radius rising
+  24pt over the band, padding 22/16/0. On iPad the band is a rounded card
+  (radius 30, padding 22/32/28), the title 30/36, and the panel does not
+  overlap (padding top 24, no background).
+- iOS idiom: hide the navigation bar on this page (the band carries back and
+  actions) or use a transparent toolbar with on-solid tinted items; either way
+  `.toolbarColorScheme` must match the solid (dark for every label but
+  mustard, whose on-solid is ink).
+- Accessibility: the title is `.h1`; the figure reads "This week, 14.1 of 20
+  km"; the progress bar hidden.
+
+#### BackLink (`BackLink.jsx`)
+"‹ Friends", the way up from a sub-page. D0b, D12, D13, D15, DD3.
+- Swift: `BackLink(_ parent: String, plain: Bool = false, action:)`.
+  `DesignSystem/Lists/BackLink.swift`.
+- Geometry: 44 high, padding 0 8, gap 2, `chevron.left` 22pt (stroke 2.4), the
+  word 16/22 at 700; inherits colour (works on a solid header).
+- Accessibility: named **"Back to Friends"** (visible word kept, WCAG 2.5.3);
+  `plain` when the words already say Back. Prefer the native back button where
+  the page has a navigation bar.
+
+#### Empty → `EmptyState` (`Empty.jsx`)
+An empty, error or offline state (spec §10.5, not drawn).
+- Swift: `EmptyState(title:, message: String?, icon: ConceptIcon?, tone: .card |
+  .plain, headingLevel: 2, live: Bool = false) { action }`.
+  (`ContentUnavailableView` is the native idea, but its look is SF and
+  system-sized; draw Concept D's and keep the semantics.)
+  `DesignSystem/Lists/EmptyState.swift`.
+- Geometry: centred column, gap 6; `card`: `sunken`, radius 24, padding 32/24;
+  `plain`: padding 40/16. Icon in a 48pt circle (`fill3` on the card, `fill`
+  plain), `ink3`, 8 below it. Title display 19/24 at 800. Message 14/20 at 500
+  `dim`, max ~34 characters wide. Actions 12 below, centred, wrapping, 8 apart;
+  on the card secondary buttons use `fill3`.
+- Copy rule: the title says what is missing, one line says what to do, at most
+  one action. Errors are ink with the `alert` icon, never red.
+- Accessibility: title is a header. `live` (a state that replaces content in
+  place, e.g. a search with no results): post an announcement "Title. Message."
+  once, just after it appears.
+
+#### Skeleton, SkeletonText, SkeletonRow, Loading (`Skeleton.jsx`)
+Loading blocks (spec §10.5).
+- Swift: `SkeletonBlock(width:, height: 14, radius: 7, circle: Bool)`,
+  `SkeletonText(lines: 2, widths:)` (12pt lines, 8 apart, the last 60% when
+  more than one), `SkeletonRow(subtitle: true)` (a 40pt radius-12 block, then
+  55% × 14 and 35% × 12 lines, min height 64, padding 0 6, gap 12),
+  `LoadingRegion(label: "Loading") { blocks }`. `DesignSystem/Lists/Skeleton.swift`.
+  `.redacted(reason: .placeholder)` on real rows is the native alternative;
+  either is fine, the look is `fill2` blocks.
+- Motion: an `ink @ 6%` band sweeps left to right every 1.4s (ease-in-out);
+  none under reduce motion.
+- Accessibility: blocks hidden; `LoadingRegion` posts its label ("Loading
+  trackers") once, shortly after appearing; never mark it busy.
+
+#### PrivacyNote (`PrivacyNote.jsx`)
+The one privacy sentence on a screen (spec §2.4, §7). D3, D4b, D14 (globe),
+DD1 (eye-slash).
+- Swift: `PrivacyNote(kind: .public | .offProfile | .space(notEncrypted:
+  String), size: .sm | .md, tone: .dim | .ink) { Text }`.
+  `DesignSystem/Lists/PrivacyNote.swift`.
+- Geometry: a leading icon (`globe`, `eye.slash`, `lock`; 14pt `sm`, 16pt `md`,
+  2pt from the top) and the sentence; `sm` 13/18 at 600, gap 6; `md` 14/20 at
+  500, gap 8; `dim` or `ink2`.
+- Rule: a `.space` note always ends with the not-encrypted sentence
+  (`SPACE_COPY.notEncrypted`, the one constant; the type requires it).
+- Accessibility: plain text, icon hidden. Keep it visible next to the control
+  it is about (do not move it into a hint).
