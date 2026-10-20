@@ -2533,7 +2533,7 @@ last entry of today); `withUnit(s, unit) = `${s}${unit ? ` ${unit}` : ''}``.
 - `typedStored(text, scale)`: `parseFloat(String(text ?? '').replace(/[^0-9.eE+-]/g, ''))`
   finite → `toStored(n, scale)` else null (`'5.25 km'` at 2 → 525). Swift:
   strip the same characters, then a `parseFloat`-like prefix parse (longest
-  valid prefix: `'1.2.3'` → 1.2, `'12e'` → 12, `'-'` → NaN).
+  valid prefix: `'1.2.3'` → 1.2, `'12e'` → 12, `'1e3'` → 1000, `'-'` → NaN; so `typedStored('1.2.3', 0)` = 1).
 - `nextCeiling(value, max)`: `value > max ? Math.round(value * 1.25) : 0`.
 - `numberWrite(tracker, entries, value, now)`: reach + `sum` →
   `{ value: value - (today || 0), op: 'add' }`; else `{ value, op: 'set' }`.
