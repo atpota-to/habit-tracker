@@ -149,6 +149,13 @@ check('rank line names ranks, not people', () => {
   eq(line(km, [{ current: 5 }], 'km'), '', 'not on the board')
   // Two tied above you share 1st: the gap is to 1st, never a 2nd nobody holds.
   eq(line(km, [{ current: 10 }, { current: 10 }, { you: true, current: 7 }], 'km'), '3.0 km to 1st.')
+  // Sharing 1st with the only other person: level with 1st, not a 2nd.
+  eq(line(km, [{ you: true, current: 10 }, { current: 10 }], 'km'), 'Level with 1st.')
+  eq(line(km, [{ you: true, current: 10 }, { current: 10 }, { current: 4 }], 'km'), '6.0 km ahead of 3rd.')
+  // A board counted in days: the figure is days, never the template's unit.
+  const run = { substrate: 'number', template: { unit: 'km', scale: 1 }, goal: { type: 'streak' } }
+  eq(H.rankLine(rankRows([{ current: 7 }, { you: true, current: 5 }], run), run, H.daysFmt, ''), '2 days to 1st.')
+  eq(H.rankLine(rankRows([{ current: 6 }, { you: true, current: 5 }], run), run, H.daysFmt, ''), '1 day to 1st.')
   // A limit with a target: the least ranks first, so more is behind, not level.
   const coffee = { substrate: 'number', template: { unit: 'coffees' }, goal: { type: 'limit', targetValue: 2, cadence: { frequency: 'daily' } } }
   eq(line(coffee, [{ you: true, current: 5 }, { current: 3 }], 'coffees'), '2 coffees to 1st.')

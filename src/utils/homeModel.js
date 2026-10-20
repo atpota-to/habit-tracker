@@ -1056,6 +1056,9 @@ export function pickChallenge(participations, challengeOf, lifecycleOf) {
   return active[0] || null
 }
 
+/** A figure counted in days, as words: "1 day", "5 days" (a streak, a board of days logged). */
+export const daysFmt = (n) => plural(Math.round(Number(n) || 0), 'day', 'days')
+
 /**
  * The words around a challenge's standings, ranks not names (spec 2.5):
  * "4.4 km to 2nd.", "6.3 km ahead of 2nd.", "Level with 2nd.". `ranked` is
@@ -1063,9 +1066,13 @@ export function pickChallenge(participations, challengeOf, lifecycleOf) {
  * ties sharing a rank), `v` the challenge record (its goal decides whether
  * lower is better), `fmt` formats a figure. The words are
  * utils/groups.js#gapWords, which the challenge's page uses, with the rail's
- * full stop, so the two never disagree.
+ * full stop, so the two never disagree; a 1st everyone on the board shares
+ * is "Level with 1st.".
  */
 export function rankLine(ranked, v, fmt, unit = '') {
+  // Level at the top with everyone on the board: a 1st shared, never a 2nd nobody holds.
+  const rows = ranked || []
+  if (rows.length > 1 && rows.some((r) => r.you) && rows.every((r) => r.rank === 1)) return 'Level with 1st.'
   const words = gapWords(ranked, v, fmt, unit)
   return words ? `${words}.` : ''
 }
