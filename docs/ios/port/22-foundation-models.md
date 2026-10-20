@@ -39,10 +39,12 @@ adapter-toolkit page. Sources are in §19.
    in prompts (`Attachment`) [27], gated by the `.vision` capability [27].
    It is still free, offline and unmetered.
 2. **Context is small and device-dependent.** The docs say 4,096 tokens per
-   session. A WWDC26 code listing says `contextSize` is 8,192 "on 27.0 (newer
-   devices)" [wwdc26]. The two conflict, so **read `contextSize` at runtime
-   and budget with `tokenCount(for:)`** [26.4, back-deployed]. Design every
-   prompt for 4,096.
+   session. Two WWDC26 code listings say 8,192: session 319 (`// 8192 on 27.0
+   (newer devices)`) and session 241 (`print(model.contextSize) // 8192`)
+   [wwdc26]. The sources conflict, so **read `contextSize` at runtime
+   (`@backDeployed` to 26.0) and budget with `tokenCount(for:)`** [26.4; not
+   back-deployed, which doesn't matter at a 27.0 deployment target]. Design
+   every prompt for 4,096.
 3. **Errors were re-cut.** `LanguageModelSession.GenerationError` is
    [deprecated] in 27. Apps built with Xcode 27 receive `LanguageModelError`
    (model errors), `SystemLanguageModel.Error` (`.assetsUnavailable`) and
@@ -106,8 +108,8 @@ for availability:
 | API | Avail. | What it does | Use here |
 |---|---|---|---|
 | New on-device model; `SystemLanguageModel.variant`, `Variant.core3`, `.coreAdvanced3`, `displayName` | [27] | Third model version (26.0-26.3, 26.4, 27.0). Two on-device variants | Read `variant` for logging and evals only |
-| `Attachment<Content>`, `init(_ cgImage:orientation:)` (+ `CIImage`, `CVPixelBuffer`, `UIImage`, `NSImage`), `init(imageURL:orientation:)`, `.label(_:)`; `ImageReference` for tool arguments; `Transcript.ImageAttachment` | [27] | Images in prompts and instructions | Alt text (§11.6), later photo-to-row |
-| `LanguageModelCapabilities` (`.toolCalling`, `.guidedGeneration`, `.reasoning`, `.vision`), `LanguageModel.capabilities` | [27] | What a model supports | Gate image features on `.vision` |
+| `Attachment<Content>`, `init(_ cgImage:orientation:)` (+ `CIImage`, `CVPixelBuffer`, `NSImage`; `UIImage` takes `orientation: UIImage.Orientation?`), `init(imageURL:orientation:)`, `.label(_:)`; `ImageReference` for tool arguments; `Transcript.ImageAttachment`. (`Attachment.init(_ content:)` for `DataAttachmentRepresentable` data is [27.2], not 27.0) | [27] | Images in prompts and instructions | Alt text (§11.6), later photo-to-row |
+| `LanguageModelCapabilities` with `contains(_:)`; the values are statics on `LanguageModelCapabilities.Capability` (`.toolCalling`, `.guidedGeneration`, `.reasoning`, `.vision`); `LanguageModel.capabilities` (sync `{ get }`) | [27] | What a model supports | Gate image features on `.vision` |
 | `LanguageModelError` (`.contextSizeExceeded`, `.rateLimited`, `.refusal`, `.timeout`, `.guardrailViolation`, `.unsupportedCapability`, `.unsupportedTranscriptContent`, `.unsupportedGenerationGuide`, `.unsupportedLanguageOrLocale`), each with a payload struct | [27] | Replaces `GenerationError` | §8 |
 | `SystemLanguageModel.Error.assetsUnavailable(_:)` | [27] | Model assets missing | §8 |
 | `LanguageModelSession.Error` (`.concurrentRequests`, `.transcriptMutationWhileResponding`) | [27] | Misuse of a session | Programmer errors |
@@ -115,8 +117,8 @@ for availability:
 | `ContextOptions(includeSchemaInPrompt:reasoningLevel:)`, `ReasoningLevel` (`.light/.moderate/.deep/.custom`) and `respond(to:options:contextOptions:metadata:)` overloads | [27] | Reasoning effort (models that reason, i.e. PCC) | Not v1 |
 | `LanguageModelSession.Usage` (`input.totalTokenCount`, `input.cachedTokenCount`, `output.totalTokenCount`, `output.reasoningTokenCount`), `session.usage`, `response.usage` | [27] | Token accounting | Debug logging and evals |
 | `transcript { get set }`, `transcriptErrorHandlingPolicy`, `TranscriptErrorHandlingPolicy.preserveTranscript/.revertTranscript` | [27] | Edit history; keep or roll back on error | Not needed (single-turn sessions) |
-| `Transcript.Entry.data(_:)`, `.reasoning(_:)`; `Transcript.history` | [27] | New entry kinds | `@unknown default` in any switch |
-| `DynamicInstructions`, `LanguageModelSession.DynamicProfile`, `Profile`, modifiers (`.model`, `.temperature`, `.samplingMode`, `.reasoningLevel`, `.maximumResponseTokens`, `.toolCallingMode`, `.historyTransform`, `.transcriptErrorHandlingPolicy`, `.onActivate/.onDeactivate/.onPrompt/.onReasoning/.onResponse/.onToolCall/.onToolOutput`), `@SessionProperty`, `@SessionPropertyEntry`, `init(profile:history:)`, `init(model:dynamicInstructions:history:)` | [27] | Declarative multi-mode sessions | Only `.onToolCall` as a guard, if ever (§6) |
+| `Transcript.Entry.reasoning(_:)` [27], `.data(_:)` [**27.2**]; `Transcript.history` [27] | [27] / [27.2] | New entry kinds | `@unknown default` in any switch |
+| `DynamicInstructions`, `LanguageModelSession.DynamicProfile`, `Profile`, modifiers (`.model`, `.temperature`, `.samplingMode`, `.reasoningLevel`, `.maximumResponseTokens`, `.toolCallingMode`, `.historyTransform`, `.transcriptErrorHandlingPolicy`, `.onActivate/.onDeactivate/.onPrompt/.onReasoning/.onResponse/.onToolCall/.onToolOutput`), `@SessionProperty` (the `LanguageModelSession.SessionProperty` property wrapper), `@SessionPropertyEntry` (macro), `init(profile:history:)`, `init(model:dynamicInstructions:history:)` | [27] | Declarative multi-mode sessions | Only `.onToolCall` as a guard, if ever (§6) |
 | `LanguageModel` protocol; `PrivateCloudComputeLanguageModel` (+ `availability`, `quotaUsage`, `.Error.quotaLimitReached/.networkFailure/.serviceUnavailable`); entitlement `com.apple.developer.private-cloud-compute` | [27] | Swap the model behind a session | §2.7, not v1 |
 | `@Generable(name:description:representNilExplicitlyInGeneratedContent:)` | [27] (the 2-arg form is [26.4]) | Name a generated type; emit explicit nulls | Not needed |
 | Vision `OCRTool`, `BarcodeReaderTool` | [27] | Built-in image tools (`OCRTool` is not in Simulator) | Later: photo-to-row |
@@ -177,7 +179,8 @@ var isAvailable: Bool { get }
 final var contextSize: Int { get }                                // @backDeployed(before: iOS 26.4)
 final var supportedLanguages: Set<Locale.Language> { get }
 final func supportsLocale(_ locale: Locale = Locale.current) -> Bool
-final var variant: SystemLanguageModel.Variant { get }            // [27]
+final var variant: SystemLanguageModel.Variant { get }            // [27]; Variant is a struct (.core3, .coreAdvanced3, displayName)
+var capabilities: LanguageModelCapabilities { get }               // [27], LanguageModel requirement
 nonisolated(nonsending) final func tokenCount(for instructions: Instructions) async throws -> Int
 //  also: (for prompt: some PromptRepresentable), (for schema: GenerationSchema),
 //        (for tools: [any Tool]), (for transcriptEntries: some Collection<Transcript.Entry>)   [26.4]
@@ -217,11 +220,16 @@ polls while `.modelNotReady`.
   variant is not documented [unverified].
 - `contextSize`: the "Managing the context window" article and TN3193 say
   4,096. Session 319's listing says `// 4096 on 26.0`, `// 8192 on 27.0
-  (newer devices)`, and PCC `// 32768`. Session 241 says to use these APIs
-  "to adapt your app to the hardware it's running on". **Rule:** budgets are
+  (newer devices)`, and PCC `// 32768`; session 241's listing prints
+  `// 8192`. Session 241 says to use these APIs
+  "to adapt your app to the hardware it's running on". Apple's research
+  post says AFM 3 Core Advanced "is unlocked by and optimized for our most
+  capable Apple silicon systems". **Rule:** budgets are
   fractions of `model.contextSize` with a 4,096 floor in tests. Never
-  hard-code 8,192. The property's doc notes it can fail "due to the model not
-  being available", so read it only after `.available`.
+  hard-code 8,192. The property is declared `{ get }` (not `throws`), yet its
+  doc page has a "Throws" note: "Typically this is due to the model not
+  being available or Apple Intelligence is disabled". Read it only after
+  `.available`.
 - Count before sending: `tokenCount(for: schema)` decides between one-pass and
   two-pass logging (§11.1), and `tokenCount(for: prompt)` trims journal notes
   for the reflection (§11.3).
@@ -262,9 +270,12 @@ adapters as of OS 27". The iOS 27 `SystemLanguageModel` page lists no
 ```swift
 final class PrivateCloudComputeLanguageModel          // [27], LanguageModel, Observable, Sendable
 convenience init()
-var availability: PrivateCloudComputeLanguageModel.Availability   // .available / .unavailable(.deviceNotEligible | .systemNotReady)
-var quotaUsage: QuotaUsage   // isLimitReached, status (.belowLimit(info: isApproachingLimit) / .limitReached), resetDate, limitIncreaseSuggestion?.show()
-var contextSize: Int         // 32,768 per session 319
+var isAvailable: Bool { get }
+var availability: PrivateCloudComputeLanguageModel.Availability   // @frozen: .available / .unavailable(.deviceNotEligible | .systemNotReady)
+final var quotaUsage: PrivateCloudComputeLanguageModel.QuotaUsage { get }
+//   isLimitReached, status (.belowLimit(BelowLimit) with .isApproachingLimit / .limitReached(LimitReached)),
+//   resetDate: Date?, limitIncreaseSuggestion: LimitIncreaseSuggestion? with show()
+nonisolated(nonsending) final var contextSize: Int { get async throws }   // NOTE async throws, unlike the on-device one; 32,768 per session 319
 ```
 
 Facts:
@@ -315,8 +326,9 @@ convenience init(model: SystemLanguageModel = .default, tools: [any Tool] = [], 
 convenience init(model: some LanguageModel, tools: [any Tool] = [], transcript: Transcript)               // [27]
 convenience init(profile: sending some LanguageModelSession.DynamicProfile,
                  history: some Collection<Transcript.Entry> = [])                                          // [27]
-convenience init(model: some LanguageModel, dynamicInstructions: sending some DynamicInstructions,
-                 history: some Collection<Transcript.Entry>)                                                // [27]
+convenience init(model: some LanguageModel = SystemLanguageModel.default,
+                 dynamicInstructions: sending some DynamicInstructions,
+                 history: some Collection<Transcript.Entry> = [])                                           // [27]
 ```
 
 **Single-turn sessions everywhere** [design]. Apple: "For a single-turn
@@ -344,7 +356,12 @@ final func respond(to prompt: String, schema: GenerationSchema, includeSchemaInP
     options: GenerationOptions = GenerationOptions()) async throws -> LanguageModelSession.Response<GeneratedContent>
 // Builder forms: respond(options:prompt:), respond(generating:includeSchemaInPrompt:options:prompt:),
 //                respond(schema:includeSchemaInPrompt:options:prompt:)  (prompt: () throws -> Prompt)
-// [27] forms add contextOptions: ContextOptions = ContextOptions(), metadata: [String: any ConvertibleToGeneratedContent] = [:]
+// [27] "with metadata" forms DROP includeSchemaInPrompt and take instead
+//   contextOptions: ContextOptions = ContextOptions(includeSchemaInPrompt: true),
+//   metadata: [String: any ConvertibleToGeneratedContent] = [:]
+//   e.g. respond(to:generating:options:contextOptions:metadata:), respond(to:schema:options:contextOptions:metadata:)
+// A call that passes neither (as every snippet here does) matches both families; Swift 6.4.1
+// resolved it without ambiguity against a mock with the exact declarations.
 final func streamResponse<Content: Generable>(to prompt: String, generating type: Content.Type = Content.self,
     includeSchemaInPrompt: Bool = true, options: GenerationOptions = GenerationOptions())
     -> sending LanguageModelSession.ResponseStream<Content>
@@ -353,8 +370,11 @@ final func streamResponse<Content: Generable>(to prompt: String, generating type
 - `Response<Content>` has `content`, `rawContent: GeneratedContent`,
   `usage` [27] and `transcriptEntries`.
 - `ResponseStream` is an `AsyncSequence` of `Snapshot` (`content:
-  Content.PartiallyGenerated`, `rawContent`, `usage` [27]) with
-  `collect() async throws -> sending Response<Content>`.
+  Content.PartiallyGenerated`, `rawContent`, `transcriptEntries`, `usage`
+  [27]) with `nonisolated(nonsending) collect() async throws -> sending
+  Response<Content>`. `ResponseStream` is **not** `Sendable` (only
+  `AsyncSequence`); `Response` is `Sendable`. Iterate the stream where it
+  was created.
 - Apple: "If running in the background, use the non-streaming respond … to
   reduce the likelihood of encountering `rateLimited`."
 - `isResponding` is true while a request runs. A second concurrent call throws
@@ -364,11 +384,11 @@ final func streamResponse<Content: Generable>(to prompt: String, generating type
 
 ```swift
 init(samplingMode: GenerationOptions.SamplingMode? = nil, temperature: Double? = nil,
-     maximumResponseTokens: Int? = nil)                                            // [26], back-deployed
+     maximumResponseTokens: Int? = nil)                                            // @backDeployed(before: iOS 27.0), usable from 26.0
 init(samplingMode: GenerationOptions.SamplingMode? = nil, temperature: Double? = nil,
-     maximumResponseTokens: Int? = nil, toolCallingMode: GenerationOptions.ToolCallingMode?)   // [27]
-// SamplingMode: .greedy, .random(top: Int, seed: UInt64?), .random(probabilityThreshold: Double, seed: UInt64?)
-// ToolCallingMode: .allowed (default), .required, .disallowed
+     maximumResponseTokens: Int? = nil, toolCallingMode: GenerationOptions.ToolCallingMode?)   // [27]; toolCallingMode has NO default
+// SamplingMode (struct, statics): .greedy, .random(top k: Int, seed: UInt64? = nil), .random(probabilityThreshold: Double, seed: UInt64? = nil)
+// ToolCallingMode (struct, statics): .allowed ("This is the default"), .required, .disallowed
 ```
 
 - `temperature` "must be a number between 0 and 1 inclusive" (27 docs).
@@ -420,8 +440,10 @@ Rules that shape the types in §11:
 
 - Supported leaf types are `String`, `Bool`, `Int`, `Float`, `Double`,
   `Decimal`, arrays, optionals, nested `@Generable` structs, and enums
-  (including enums with associated values). **`Date` is not supported.**
-  Dates are therefore a `today | yesterday` choice, converted in code.
+  (including enums with associated values). **`Date` is not among the
+  documented `Generable` types** (the guided-generation article lists only
+  the types above). Dates are therefore a `today | yesterday` choice,
+  converted in code.
 - "The model generates `Generable` properties in the order they're
   declared." Put the routing fields first (tracker, kind) and the free text
   last.
@@ -444,10 +466,14 @@ Rules that shape the types in §11:
   - `init(arrayOf:minimumElements:maximumElements:)`
   - `init(type:guides:)`
   - `init(referenceTo:)`
-  - `.null`
-  - `Property(name:description:schema:isOptional:)`
+  - `init(name:description:representNilExplicitlyInGeneratedContent:properties:)` [26.4]
+  - `.null` [26.4]
+  - `Property(name:description:schema:isOptional:)` (`isOptional` defaults to `false`)
   - `GenerationSchema(root:dependencies:) throws` throws on "conflicting
-    property names, undefined references, or duplicate types". Give every
+    property names, undefined references, or duplicate types". The thrown
+    type is `GenerationSchema.SchemaError` (`@nonexhaustive`): cases
+    `duplicateProperty`, `duplicateType`, `emptyTypeChoices` (an `anyOf`
+    with no choices) and `undefinedReferences`. Give every
     named schema a unique name and share repeated enums through
     `dependencies` plus `referenceTo:`.
   - Read results with `GeneratedContent.value(_:forProperty:)`.
@@ -483,7 +509,10 @@ protocol Tool<Arguments, Output>: Sendable {                    // [26]
   (`tool`, `underlyingError`) and, by default, reverts the transcript.
   Returning a short string ("No tracker matches swim.") lets the model
   continue instead.
-- Since iOS 26.4 (back-deployed) or 27, tool output can be `@Generable`.
+- `Output` is any `PromptRepresentable`, which `Generable` (through
+  `ConvertibleToGeneratedContent`) and `GeneratedContent` have satisfied
+  since 26.0, so tool output can be a `@Generable` type on any supported
+  OS. Apple: "Typically, `Output` is a `String` or any `Generable` types."
   Strings are the most compact.
 - `ToolCallingMode.disallowed` on requests that pass tools but shouldn't
   call them saves a wasted call [27].
@@ -512,7 +541,9 @@ So:
 
 ### 5.3 Built-in Vision tools [27]
 
-`OCRTool()` / `OCRTool(name:description:)` and `BarcodeReaderTool`. Pass
+`OCRTool()` / `OCRTool(name:description:)` (one `init(name: String? = nil,
+description: String? = nil)`; iOS 27, not watchOS) and `BarcodeReaderTool`
+(same init; iOS and watchOS 27). Pass
 labelled attachments (`Attachment(image).label("photo-1")`) so the model can
 name the image in a tool call. `OCRTool` "isn't available in Simulator".
 These are candidates for a later photo-to-row feature (treadmill display,
@@ -536,12 +567,16 @@ let session = LanguageModelSession(tools: [tool], instructions: "Answer only fro
 The type's own doc says: "By default, `SpotlightSearchTool` uses the
 `complete` option which works best with Private Cloud Compute". The iOS 27
 known issue says a default-configured tool exceeds the on-device context
-before any prompt. The workaround, `guide: .focused()`, also accepts the domains
-`.communications/.calendar/.documents/.visualMedia/.audio`. The
-`Configuration` init's full form is
-`init(sources:guide:contactResolver:customStages:maximumResponseSize:)`. Its
-default argument values are [unverified]. Results also stream to the app
-through `tool.searchResults`.
+before any prompt. The workaround is `guide: .focused()`: the declaration is
+`static func focused(_ domain: SpotlightSearchTool.ContentDomain = .items)`,
+and the domains are `.items` (the default), `.communications`, `.calendar`,
+`.documents`, `.visualMedia` and `.audio`. The `Configuration` init is
+`init(sources: [SearchSource] = [], guide: SpotlightSearchTool.Guide? = nil,
+contactResolver: (any ContactResolver)? = nil, customStages: [any CustomStage] = [],
+maximumResponseSize: Int? = nil)`, and the tool's own default is
+`init(configuration: Configuration = Configuration(sources: [.coreSpotlight]))`.
+Results also stream to the app through `tool.searchResults` (`some
+AsyncSequence<SpotlightSearchTool.SearchReply, Never>`).
 
 Use here: "Ask your journal" (§11.8) is **not v1**. It only makes sense once
 list entries are donated to Spotlight, and every such donation stays on the
@@ -558,9 +593,11 @@ plain sessions. Two pieces are worth knowing:
 
 - `.onToolCall { call in … }` runs **before** the tool executes, and
   throwing blocks it. This is the deterministic place for a confirmation
-  gate if a side-effecting tool is ever added. Signature:
-  `onToolCall(perform: nonisolated(nonsending) sending @escaping (Transcript.ToolCall) async throws -> Void)`.
-- `.historyTransform { entries in … }` can wrap tool output in "untrusted"
+  gate if a side-effecting tool is ever added (session 347: "the tool is
+  never executed" if it throws). Signatures (two overloads):
+  `onToolCall(perform: nonisolated(nonsending) sending @escaping (Transcript.ToolCall) async throws -> Void)`
+  and a no-argument `() async throws -> Void` form.
+- `.historyTransform { entries in … }` (`([Transcript.Entry]) -> [Transcript.Entry]`, synchronous) can wrap tool output in "untrusted"
   delimiters ("spotlighting") or redact text before each inference. Its
   effects are per request.
 
@@ -569,8 +606,10 @@ confuse the model (sessions 242 and 347). One more reason to stay
 single-turn.
 
 The open-source "Foundation Models framework utilities" package
-(`FoundationModelsUtilities`: `.rollingWindow(size:)`,
-`.droppingCompletedToolCalls()`, `Skills`) is not needed [design].
+(github.com/apple/foundation-models-utilities, product
+`FoundationModelsUtilities`: `.rollingWindow(entries:)`,
+`.droppingCompletedToolCalls()`, `.summarizeHistory(entryThreshold:model:)`,
+`Skills`) is not needed [design].
 
 ---
 
@@ -667,13 +706,27 @@ public func classify(_ error: any Error) -> IntelligenceFailure {
 
 1. **Where types live.** `@Generable` types conform to
    `ConvertibleFromGeneratedContent: SendableMetatype`, and `Tool:
-   Sendable`. In an app target with Xcode's default `MainActor` isolation,
-   an unannotated `struct` becomes `@MainActor`, and its conformance becomes
-   an isolated conformance, which a `SendableMetatype`/`Sendable` protocol
-   can't accept. Put all `@Generable` types and tools in the
-   `TrackerIntelligence` package target, which defaults to nonisolated. If one
-   must sit in the app target, declare it `nonisolated struct`. Exact
-   diagnostics are [unverified], as in doc 21 §4.
+   Sendable`. The `@Generable` macro adds its conformance **in an
+   extension** (`@attached(extension, conformances: Generable, …)`). In an
+   app target with Xcode's default `MainActor` isolation, that extension is
+   main-actor isolated, so the conformance is inferred isolated, which a
+   `SendableMetatype` protocol rejects. Checked with Swift 6.4.1 against a
+   mock module (`-default-isolation MainActor`, `InferIsolatedConformances`,
+   `NonisolatedNonsendingByDefault`), using a hand-written extension
+   conformance that declares `init(_ content: GeneratedContent)` in the
+   extension, as the macro's extension does:
+   `error: conformance of 'X' to protocol 'ConvertibleFromGeneratedContent'
+   crosses into main actor-isolated code and can cause data races` with
+   `note: main actor-isolated initializer 'init(_:)' cannot satisfy
+   nonisolated requirement`. It **still fails with `nonisolated struct X`**;
+   only a `nonisolated extension X: Generable` (or `nonisolated init`)
+   compiled. A conformance written in the primary declaration
+   (`struct FindTrackersTool: Tool { … }`, Apple's own pattern) is inferred
+   nonisolated and compiles. Since you can't annotate the macro's extension,
+   put all `@Generable` types and tools in the `TrackerIntelligence` package
+   target, which defaults to nonisolated. Whether a `nonisolated struct`
+   with `@Generable` compiles in a default-MainActor target with the real
+   macro is [unverified]; don't rely on it.
 2. **Mark generated types `Sendable`.** They are value types, so it is free,
    and it lets results cross into `@MainActor` view models without
    `sending` gymnastics.
@@ -694,9 +747,15 @@ public func classify(_ error: any Error) -> IntelligenceFailure {
    `.transcriptMutationWhileResponding`. We never mutate it.
 8. **Enums to switch with `@unknown default`:**
    - `LanguageModelError` (`@nonexhaustive`);
-   - `Transcript.Entry` (`@nonexhaustive`, gained `.data` and `.reasoning`);
+   - `Transcript.Entry` (`@nonexhaustive`, gained `.reasoning` [27] and
+     `.data` [27.2]);
+   - `GenerationSchema.SchemaError` (`@nonexhaustive`);
    - `UnavailableReason`, `SystemLanguageModel.Error` and the PCC enums
-     (not frozen).
+     (not frozen). `SystemLanguageModel.Availability` itself is `@frozen`.
+   - `SystemLanguageModel.Variant`, `GenerationOptions.ToolCallingMode` and
+     `LanguageModelCapabilities.Capability` are **structs with static
+     values**, not enums: compare with `==` (they are `Equatable`), don't
+     `switch` on them expecting exhaustiveness.
 9. **No global mutable state for runtime schemas.** Tracker names are
    per-account and change at runtime. Don't feed them through a `static var`
    into `@Guide(.anyOf(...))`, which is a Swift 6 error and also stale.
@@ -794,7 +853,7 @@ public final class IntelligenceService {
 | Image Playground | None (`supportsImagePlayground` environment value gates it) |
 | `NSPhotoLibraryUsageDescription` | Not for `PhotosPicker` (out of process). Alt text works on images the person already attached |
 | `NSCameraUsageDescription` | Only if a camera capture is added (photo-to-row, later) |
-| Dictation into "Log in words" | None with the system keyboard's dictation key. A custom `SpeechAnalyzer` flow would need `NSSpeechRecognitionUsageDescription` and `NSMicrophoneUsageDescription`. Don't build one |
+| Dictation into "Log in words" | None with the system keyboard's dictation key. A custom `SpeechAnalyzer` flow would need `NSMicrophoneUsageDescription` (and possibly `NSSpeechRecognitionUsageDescription` [unverified] for `SpeechAnalyzer`). Don't build one |
 | Privacy manifest | Nothing new for this layer |
 
 Xcode: the scheme's Run, Options, "Simulated Apple Foundation Models
@@ -975,7 +1034,14 @@ struct LogSchema {
 - `fields`, with their `min/max` turned to real values through `scale`.
 
 An empty vocabulary falls back to `.note`, because an `anyOf` with no
-choices is invalid.
+choices is invalid (`GenerationSchema.SchemaError.emptyTypeChoices`). The
+same applies to the whole union: with zero loggable trackers the `Log`
+`anyOf` is empty, so `propose` must not build the schema at all (go
+straight to the "Not logged" path). A form field `.choice([])` falls back to
+`.text`. Form field keys share one object with `tracker` and `day`, so a
+field keyed `tracker`/`day` would throw `duplicateProperty`: prefix field
+keys (for example `f_\(key)`) in the schema and strip the prefix in
+`LogDecoder`, or reject such catalogs in `LogCatalog.build`.
 
 **Session and prompt.**
 
@@ -985,9 +1051,11 @@ import FoundationModels
 import TrackerKit
 
 public struct LogInWords: Sendable {
-    let catalog: LogCatalog
+    let catalog: LogCatalog                       // LogCatalog, LogPlanDraft, ProposedLog, RowValue must be Sendable
 
+    // Nonisolated async: runs off the main actor; the result crosses back, hence Sendable above.
     public func propose(_ text: String) async throws -> LogPlanDraft {
+        guard !catalog.trackers.isEmpty else { return LogPlanDraft(logs: [], unmatched: [text]) }  // empty anyOf throws
         let schema = try LogSchema(catalog: catalog).generationSchema()
         let session = LanguageModelSession(instructions: Instructions {
             "You turn a short note about the person's day into logs for their trackers."
@@ -1580,11 +1648,13 @@ All use `’` (doc 12 §12.3 item 2), no exclamation marks and no em dashes.
    `contextSize` with each run so 4K and 8K devices can be compared.
 
    Port the suite to the **Evaluations framework** [27, Xcode 27]. Its shape,
-   from WWDC26-298 [wwdc26 for exact signatures]:
+   from WWDC26-298 (the types below exist on the Evaluations symbol pages;
+   the `info:` argument of `.evaluates` is only in the 298 listing [wwdc26]):
    - a type conforming to `Evaluation`;
    - a dataset as `ArrayLoader(samples: [ModelSample(prompt:expected:)])`;
    - `Evaluator { _, subject in metric.passing() | .failing(rationale:) }`;
-   - aggregation through `MetricsAggregator`;
+   - aggregation through `aggregateMetrics(using aggregator: inout MetricsAggregator)`
+     (`computeMean(of:)`, `group(_:_:)`, …);
    - in Swift Testing, `@Test(..., .evaluates(evaluation, info:))` reading
      `EvaluationContext.current.result.aggregateValue(.mean(of: metric))`.
 
@@ -1646,7 +1716,11 @@ All use `’` (doc 12 §12.3 item 2), no exclamation marks and no em dashes.
    of `@Generable` enum associated values (`streak(times:per:)`) appear in
    the schema.
 6. **Default-MainActor diagnostics** for `@Generable` and `Tool`
-   conformances declared in an app target.
+   conformances declared in an app target. Partly checked (§9.1): with
+   Swift 6.4.1 and a mock module, an extension conformance to
+   `Generable` fails even on a `nonisolated struct`; a primary-declaration
+   `Tool` conformance compiles. What the real `@Generable` macro emits
+   (plain or `nonisolated` extension) is still unknown.
 7. **Whether the Core AI background-ANE restriction and its new entitlement**
    (`com.apple.developer.background-tasks.continued-processing.inference`)
    apply to `SystemLanguageModel`. Irrelevant if no background calls are
@@ -1656,12 +1730,14 @@ All use `’` (doc 12 §12.3 item 2), no exclamation marks and no em dashes.
 9. **The Image Playground environment value name.** The docs have
    `supportsImagePlayground` [18.1]. Session 375 says `supportsImageGeneration`.
 10. **Exact Evaluations framework signatures** beyond the WWDC26-298
-    listings.
+    listings (the type names in §16 exist on the symbol pages; the
+    `.evaluates(_:info:)` trait signature does not appear there).
 11. **The Xcode 27 scheme's on-device availability simulation items.** The
     PCC quota items are documented.
-12. **`SpotlightSearchTool.Configuration` defaults**, and whether
-    `Guide.focused()` takes an argument. The release notes show
-    `.focused()`; the symbol page shows `focused(_ domain:)`.
+12. ~~`SpotlightSearchTool.Configuration` defaults, and whether
+    `Guide.focused()` takes an argument.~~ Resolved: `focused(_ domain:
+    ContentDomain = .items)`, so `.focused()` and `.focused(.documents)`
+    both compile; the `Configuration` defaults are in §5.4.
 13. **Whether one `streamResponse` can be iterated and then `collect()`ed.**
     §11.3 avoids the question by rebuilding the value from the last
     `rawContent` with the macro-generated `init(_:)`.
@@ -1736,3 +1812,124 @@ actions), `11-screens-home-checkin.md`, `12-screens-trackers.md`,
 `13-screens-social-you.md` and `21-appintents-siri.md` (native-addition hooks,
 package layout); `lexicons/*.json`; `src/utils/spec.js`, `trackerDraft.js`,
 `agentInstructions.js`, `constants/kinds.js`; `docs/design/spec.md` §7.
+
+---
+
+## Verification log
+
+Adversarial pass, 2026-10-20. Sources: Apple DocC JSON
+(`developer.apple.com/tutorials/data/documentation/…json`, read for
+declarations, `otherDeclarations`, platforms/introducedAt/deprecatedAt and
+relationship sections), the WWDC26 session pages 241, 242, 237, 246, 298,
+310, 319, 347 and 375 (transcripts and code listings), the iOS & iPadOS 27
+and Xcode 27 release notes, TN3193, the FM articles cited in §19, the HIG
+generative-AI page, Apple's ML research post, the adapter-toolkit page,
+forum threads 831314 and 831208, and the `apple/foundation-models-utilities`
+README. Every Swift snippet in §8.2, §10.2, §11.1 (`LogSchema`,
+`LogInWords`, `LogDecoder`, `apply`, `FindTrackersTool`), §11.3
+(`WeeklyReflectionModel`) and §11.6 (`describe`) was compiled with Swift
+6.4.1 (Linux, Swift 6 language mode) against a mock `FoundationModels`
+module built from the exact DocC declarations, including both the 26 and
+27 `respond`/`streamResponse` overload families, and with `@Generable`
+expanded by hand. They compiled. A `@MainActor` call site for `propose`
+and `describe` compiled too (`CGImage` is `Sendable`). A second mock target
+with `-default-isolation MainActor`, `InferIsolatedConformances` and
+`NonisolatedNonsendingByDefault` was used for §9.1.
+
+**Claims checked: 72.** Wrong or imprecise: 12, all fixed in place.
+
+Corrections (old -> new):
+
+1. §0.2 `tokenCount(for:)` "[26.4, back-deployed]" -> [26.4], not
+   back-deployed (`contextSize` is the `@backDeployed(before: iOS 26.4)`
+   one). Added that session 241's listing also prints `8192`.
+2. §1 `LanguageModelCapabilities (.toolCalling, …)` -> the values are
+   statics on `LanguageModelCapabilities.Capability`; the set exposes
+   `contains(_:)`.
+3. §1 / §9.8 `Transcript.Entry.data(_:)` [27] -> [27.2] (`.reasoning` is
+   [27]). Also noted `Attachment.init(_ content:)` for data is [27.2].
+4. §1 `Attachment` `UIImage` init -> takes `orientation: UIImage.Orientation?`
+   (the others take `CGImagePropertyOrientation?`).
+5. §2.7 PCC `var contextSize: Int` -> `nonisolated(nonsending) final var
+   contextSize: Int { get async throws }`; `quotaUsage` status cases spelled
+   as `.belowLimit(BelowLimit)` / `.limitReached(LimitReached)`; added
+   `isAvailable`.
+6. §3.1 `init(model:dynamicInstructions:history:)` -> `model` defaults to
+   `SystemLanguageModel.default` and `history` defaults to `[]`.
+7. §3.2 "[27] forms add `contextOptions: ContextOptions = ContextOptions()`"
+   -> the [27] "with metadata" forms **replace** `includeSchemaInPrompt` with
+   `contextOptions: ContextOptions = ContextOptions(includeSchemaInPrompt:
+   true)` plus `metadata`.
+8. §4 `DynamicGenerationSchema.null` [26] -> [26.4]; added the [26.4]
+   `init(name:description:representNilExplicitlyInGeneratedContent:properties:)`
+   and the `GenerationSchema.SchemaError` cases.
+9. §5.1 "Since iOS 26.4 (back-deployed) or 27, tool output can be
+   `@Generable`" -> `Output: PromptRepresentable`, which `Generable` has
+   satisfied since 26.0.
+10. §5.4 / §18.12 Spotlight: domain list missing `.items` (the default of
+    `focused(_:)`); `Configuration` defaults "[unverified]" -> verified and
+    written out; open item 12 resolved.
+11. §6 `FoundationModelsUtilities` `.rollingWindow(size:)` ->
+    `.rollingWindow(entries:)`; added `.summarizeHistory(entryThreshold:model:)`.
+12. §9.1 mechanism: "If one must sit in the app target, declare it
+    `nonisolated struct`" -> in a default-MainActor target an extension
+    conformance to `Generable` (which the macro emits) failed even on a
+    `nonisolated struct`; only a `nonisolated extension` or `nonisolated`
+    members compiled. Primary-declaration `Tool` conformances compile.
+
+Added (bugs the snippets would hit at run time, not compile time):
+
+- §11.1 `propose` now returns early for an empty catalog: an `anyOf` with
+  zero variants throws `SchemaError.emptyTypeChoices`.
+- §11.1 note: a form field keyed `tracker` or `day` collides with the
+  variant's own properties (`duplicateProperty`); an empty field
+  vocabulary needs the same fallback as an empty tracker vocabulary.
+- §3.2 `ResponseStream` is not `Sendable` (iterate where created);
+  `Snapshot` also has `transcriptEntries`.
+- §3.3 the [27] `GenerationOptions` init's `toolCallingMode` has no default;
+  `SamplingMode`/`ToolCallingMode` are structs with statics.
+- §9.8 `Variant`, `ToolCallingMode` and `Capability` are structs, not enums;
+  `SchemaError` is `@nonexhaustive`.
+
+Softened or newly marked:
+
+- §4 "`Date` is not supported" -> "not among the documented `Generable`
+  types" (no page states it outright).
+- §10.3 the `SpeechAnalyzer` speech-recognition usage key -> [unverified].
+- §16 the Evaluations types are confirmed on symbol pages; only
+  `.evaluates(_:info:)` rests on the 298 listing.
+
+Confirmed unchanged (sample): `SystemLanguageModel` conformances and
+members; `UnavailableReason` cases; `GenerationError` deprecated in 27 with
+the quoted note; every `LanguageModelError` case and payload field;
+`LanguageModelSession.Error` cases; `ToolCallError.underlyingError: any
+Error`; `Tool` requirements and `@concurrent call`; `respond`/`tokenCount`/
+`collect` are `nonisolated(nonsending)`; `streamResponse` returns `sending`;
+temperature 0 to 1; `.allowed` is the default and `.required` loops;
+`prewarm` "at least 1 second"; `onToolCall` runs before the tool (session
+347); `GenerationGuide` statics and macro signatures; `Generable(name:…)`
+[27] and the two-argument form [26.4]; PCC entitlement, 2M-download cap,
+iCloud+ limits, scheme quota items; ImageCreator deprecated in 27,
+`imagePlaygroundSheet` and option modifiers with their versions,
+`supportsImagePlayground` [18.1]; `WritingToolsBehavior` cases; the iOS 27
+release-note items (177748926, 177899620, `onPrompt` fixes, the Spotlight
+known issue, the Core AI ANE entitlement); the adapter-toolkit sentence and
+the forum reply; TN3193 and the article's 4096; HIG quotes; App Intents
+`allowedExecutionTargets` (`.main`) [27] and snippet `requestConfirmation`.
+
+Residual concerns:
+
+- Overload resolution between the 26 and 27 `respond`/`streamResponse`
+  families compiled cleanly against the mock. The real SDK may add
+  `@_disfavoredOverload` or other attributes that the DocC JSON doesn't
+  show; confirm in Xcode 27.
+- The `@Generable` macro was not run (macros are Apple-only), so its
+  expansion, its access levels on `public` types and its behaviour in a
+  default-MainActor target remain [unverified].
+- That `[GeneratedContent]` and `[String]` are `ConvertibleFromGeneratedContent`
+  (Array's conditional `Generable` conformance) is inferred from the
+  documented `maximumCount` on array properties. No symbol page lists it.
+- On-device `contextSize` (4,096 in docs vs 8,192 in two WWDC listings),
+  per-device variant assignment and `.vision` on `core3` all remain open.
+- The `supportsImageGeneration` name from session 375 has no DocC page;
+  only `supportsImagePlayground` [18.1] is documented.
