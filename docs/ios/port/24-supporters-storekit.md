@@ -2326,7 +2326,6 @@ public enum SupportWords {
     // Toasts.
     public static let thankYouToast = "Thank you for supporting the app. Your badge shows once the payment is confirmed."
     public static let approvedToast = "You’re a supporter. Thank you."
-    public static let signInFirst = "Sign in first to become a supporter."
     public static let nothingToRestore = "There’s no support to restore on this Apple Account."
     public static let restoreFailed = "Couldn’t restore. Try again."
     public static let networkFailed = "Couldn’t reach the App Store. Try again."
@@ -3017,10 +3016,10 @@ is on the button only, the renewal date in the reading only.
 | Restore found nothing | `There’s no support to restore on this Apple Account.` | info |
 | Restore failed | `Couldn’t restore. Try again.` | error |
 | Manage sheet failed | `Couldn’t open your subscriptions. Try again.` | error |
-| Tapped while signed out (not reachable on iOS; kept for parity) | `Sign in first to become a supporter.` (web) | info, 3 s |
 
-The web's `Checkout cancelled. Nothing was charged.` has no iOS counterpart:
-Apple's sheet closing already says it.
+The web's `Checkout cancelled. Nothing was charged.` has no iOS counterpart
+(Apple's sheet closing already says it), nor does `Sign in first to become a
+supporter.` (the sheet exists only signed in).
 
 ### 8.5 The badge elsewhere
 
