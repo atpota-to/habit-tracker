@@ -2,7 +2,8 @@
 /**
  * check-groups — asserts utils/groups.js, the words and decisions behind
  * Groups and challenges (D12), a challenge (D13), joining one (D14) and
- * starting one (plan P5.3, P5.4, P6.10).
+ * starting one (plan P5.3, P5.4, P6.10), and utils/challengeEdit.js, the
+ * owner's edit with its locks and leaving with your copy (P6.18).
  *
  * Runs against the preview fixture (scripts/preview/fixture.mjs, Alex
  * Rivera's week) at the artboards' moment, Sunday 18 October 2026, 20:20, so
@@ -28,6 +29,7 @@ if (process.env.CHECK_GROUPS_CHILD !== '1') {
 
 const { buildFixture, ARTBOARD_NOW, PREVIEW_DID } = await import('./preview/fixture.mjs')
 const G = await import('../src/utils/groups.js')
+const E = await import('../src/utils/challengeEdit.js')
 const { challengeProgressFor } = await import('../src/utils/challenge.js')
 const { deriveGoalStatus } = await import('../src/utils/goals.js')
 const { substrateOf } = await import('../src/constants/kinds.js')
@@ -547,6 +549,87 @@ check('notes: each once, oldest first, yours marked', () => {
   eq(N.notesPrivacy({ visibility: 'public' }), 'Notes are public, like the challenge.')
   eq(N.notesPrivacy({ visibility: 'unlisted' }), 'Notes show to anyone who opens the challenge.')
   eq(N.notesPrivacy({ visibility: 'unlisted' }, { space: true }), '', 'a group says it under its standings')
+})
+
+
+/* ---- the owner's edit and leaving (utils/challengeEdit.js) ---- */
+
+check('who else is in it: everyone less you, unknown stays unknown', () => {
+  eq(E.othersJoined(6, true), 5)
+  eq(E.othersJoined(1, true), 0)
+  eq(E.othersJoined(0, false), 0)
+  eq(E.othersJoined(null, true), null)
+})
+
+check('edit locks: before it starts and nobody else is in, everything moves', () => {
+  const m = E.editModel(november, { now, others: 0 })
+  eq([m.start.editable, m.end.editable, m.target.editable], [true, true, true])
+  eq(m.start.min, '2026-10-18', 'never in the past')
+  eq(m.target, { kind: 'amount', value: 100, unit: 'km', step: 0.1, editable: true, reason: '' })
+})
+
+check('edit locks: someone else joined, so the start and target stay and the end only moves later', () => {
+  const m = E.editModel(november, { now, others: 213 })
+  eq([m.start.editable, m.start.reason], [false, E.LOCK.joined])
+  eq([m.target.editable, m.target.reason], [false, E.LOCK.joined])
+  eq([m.end.editable, m.end.reason, m.end.min], [true, E.LOCK.laterOnly, '2026-11-30'])
+  const unknown = E.editModel(november, { now, others: null })
+  eq([unknown.start.reason, unknown.target.reason], [E.LOCK.unknown, E.LOCK.unknown], 'while who joined can’t be read')
+})
+
+check('edit locks: running, the start is fixed and the end never goes into the past', () => {
+  const m = E.editModel(autumn, { now, others: 0 })
+  eq([m.start.editable, m.start.reason], [false, E.LOCK.started])
+  eq([m.end.editable, m.end.min], [true, '2026-10-18'])
+  eq(m.target, null, 'a race to the most has no target to edit')
+  const done = E.editModel(autumn, { now: new Date('2026-11-03T10:00'), others: 0 })
+  eq([done.start.editable, done.end.editable], [false, false])
+})
+
+check('edit fields: only what changed, the target stored at the template scale', () => {
+  const m = E.editModel(november, { now, others: 0 })
+  const draft = { name: '  120 km in November ', about: 'Canal loop counts.', start: '2026-11-01', end: '2026-11-30', target: '120' }
+  const { fields, problem } = E.editFields(november, draft, m)
+  eq(problem, null)
+  eq(fields.name, '120 km in November')
+  eq(fields.description, 'Canal loop counts.')
+  eq(fields.startDate, undefined, 'unchanged dates are not written')
+  eq(fields.goal.targetValue, 1200, 'km at scale 1')
+  eq(fields.goal.type, november.value.goal.type, 'the kind of goal stays')
+  const moved = E.editFields(november, { ...draft, start: '2026-11-02', end: '2026-12-02' }, m).fields
+  eq([moved.startDate, moved.endDate], [G.dayIso('2026-11-02'), G.dayIso('2026-12-02')])
+})
+
+check('edit fields: problems name their field', () => {
+  const m = E.editModel(november, { now, others: 0 })
+  const base = { name: 'x', about: '', start: '2026-11-01', end: '2026-11-30', target: '100' }
+  eq(E.editFields(november, { ...base, name: '  ' }, m).problem.field, 'name')
+  eq(E.editFields(november, { ...base, end: '2026-10-30' }, m).problem.field, 'end')
+  eq(E.editFields(november, { ...base, start: '2026-10-01' }, m).problem.field, 'start')
+  eq(E.editFields(november, { ...base, target: '0' }, m).problem.field, 'target')
+  const joined = E.editModel(november, { now, others: 3 })
+  eq(E.editFields(november, { ...base, end: '2026-11-20' }, joined).problem.message, E.LOCK.laterOnly, 'only later once people joined')
+  const locked = E.editFields(november, { ...base, target: '500', start: '2026-11-05' }, joined)
+  eq([locked.problem, locked.fields.goal, locked.fields.startDate], [null, undefined, undefined], 'locked fields are never written')
+})
+
+check('targets: hours for time, whole entries for a list', () => {
+  const t = { value: { substrate: 'time', goal: { type: 'reach', targetValue: 36000 } } }
+  eq(E.targetField(t.value).value, 10)
+  eq(E.targetToStored(t.value, 12.5), 45000)
+  const l = { value: { substrate: 'list', goal: { type: 'reach', basis: 'count', targetValue: 30 } } }
+  eq([E.targetField(l.value).kind, E.targetField(l.value).unit], ['count', 'entries'])
+  eq(E.targetToStored(l.value, 31.7), 31)
+})
+
+check('leaving: only a copy made for it may go too, with the honest count', () => {
+  const clone = { value: { challenge: november.uri, joinedVia: 'clone' } }
+  const copy = { uri: 'at://me/to.atpota.tracker.number/c', value: { name: '100 km in November', source: { uri: november.uri } } }
+  eq(E.leaveModel({ challenge: november, participation: clone, tracker: copy, entries: new Array(12).fill({}) }), { copy: true, entries: 12, label: 'Also delete my copy (12 entries)' })
+  eq(E.leaveModel({ challenge: november, participation: clone, tracker: copy, entries: [{}] }).label, 'Also delete my copy (1 entry)')
+  eq(E.leaveModel({ challenge: november, participation: clone, tracker: copy, entries: [] }).label, 'Also delete my copy (nothing logged yet)')
+  eq(E.leaveModel({ challenge: autumn, participation: { value: { joinedVia: 'bind' } }, tracker: run, entries: [] }).copy, false, 'your own tracker is never offered')
+  eq(E.leaveModel({ challenge: november, participation: clone, tracker: { value: { source: { uri: 'at://else' } } } }).copy, false, 'a copy of something else stays')
 })
 
 console.log(`\n${passed} passed, ${failed} failed`)

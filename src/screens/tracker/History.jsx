@@ -24,7 +24,7 @@ import { substrateOf } from '../../constants/kinds.js'
 import { deleteEntry } from '../../utils/entryActions.js'
 import { photosOf } from '../../utils/journal.js'
 import { hasConnection } from '../../utils/connection.js'
-import { historyItems } from '../../utils/trackerPage.js'
+import { historyItems, listWords } from '../../utils/trackerPage.js'
 import { refusalFor } from '../../utils/trackerPageLog.js'
 import { splitAtUri } from '../../utils/permalinks.js'
 import EntryImages from './EntryImages.jsx'
@@ -162,7 +162,7 @@ export default function History({ tracker, entries, now, compact = false, headin
       {items.length ? (
         <HistoryList tracker={tracker} items={items} compact={compact} />
       ) : (
-        <p className={s.note}>{list ? 'Nothing written yet.' : 'Nothing logged yet.'}</p>
+        <p className={s.note}>{list ? (listWords(tracker).one === 'pick' ? 'Nothing picked yet.' : 'Nothing written yet.') : 'Nothing logged yet.'}</p>
       )}
     </Section>
   )

@@ -15,7 +15,7 @@ import { useId } from 'react'
 import { Button, Empty, Icons, Loading, Menu, SearchField, Select, Skeleton } from '../../ui'
 import { useFriendsDiscover } from '../../hooks/useFriendsDiscover.js'
 import { useFriendsAppView } from '../../hooks/useFriendsAppView.js'
-import { DISCOVER_KINDS, discoverLine, trackerTile } from '../../utils/friendsProfile.js'
+import { DISCOVER_KINDS, discoverLine, tileNames, trackerTile } from '../../utils/friendsProfile.js'
 import { splitAtUri } from '../../utils/permalinks.js'
 import PublicTiles from '../profile/PublicTiles.jsx'
 import { reportItem } from '../moderation/items.jsx'
@@ -102,12 +102,14 @@ export default function Discover({ now, mod, filters = DISCOVER_DEFAULTS, onFilt
       </Empty>
     )
   } else {
-    const tiles = d.items.map((row) => {
+    // Several people's Run side by side: each button names whose it is.
+    const names = tileNames(d.items, { ownerOf: (row) => (row.handle ? `@${row.handle}` : '') })
+    const tiles = d.items.map((row, i) => {
       const tile = trackerTile(row, [], now)
       const collection = splitAtUri(row.uri)?.collection || undefined
       const report = mod ? reportItem({ type: 'tracker', uri: row.uri, did: row.did, collection, handle: row.handle, label: tile.title }, viewerDid, 'Report this tracker') : null
-      const meta = report ? <Menu label={`More: report ${tile.title}`} items={[report]} /> : undefined
-      return { row, tile, copy: d.savedCopy(row.uri), meta, note: <TileWords row={row} /> }
+      const meta = report ? <Menu label={`More: report ${names[i]}`} items={[report]} /> : undefined
+      return { row, tile, copy: d.savedCopy(row.uri), meta, note: <TileWords row={row} />, name: names[i] }
     })
     content = (
       <>

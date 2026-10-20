@@ -528,6 +528,42 @@ export function Section() {
               startKey="Space"
               onStart={noop}
             />
+            <CheckinHero
+              headingLevel={4}
+              layout="desktop"
+              name="Mood check-in"
+              state="waiting"
+              remaining={1}
+              line="A moment came at 14:28. Under a minute."
+              streak="9-day streak"
+              queue={[{ id: 'mood', name: 'Mood', color: 'plum' }]}
+              startKey="Space"
+              onStart={noop}
+            />
+            <CheckinHero
+              headingLevel={4}
+              layout="desktop"
+              name="Evening check-in"
+              state="upcoming"
+              nextTime="20:30"
+              line="6 trackers, about 2 minutes. You can start it early."
+              streak="23-day streak"
+              queue={EVENING}
+              startKey="Space"
+              onStart={noop}
+            />
+            <CheckinHero
+              headingLevel={4}
+              layout="desktop"
+              name="Evening check-in"
+              state="catchup"
+              remaining={1}
+              line="Open until noon, and dated Sunday."
+              streak="23-day streak"
+              queue={[{ id: 'garden', name: 'Garden log', color: 'mustard' }]}
+              startKey="Space"
+              onStart={noop}
+            />
           </div>
         </Spec>
       </Group>

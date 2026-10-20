@@ -39,6 +39,7 @@ import {
   statOptions,
 } from '../../utils/dashboard.js'
 import WidgetTile from './WidgetTile.jsx'
+import { useMinute } from '../../hooks/useMinute.js'
 import s from './Boards.module.css'
 
 /**
@@ -48,6 +49,7 @@ import s from './Boards.module.css'
  */
 export default function ChartSheet({ open, onClose, dashboard, widget = null, phone = false, onSaved, onRemove }) {
   const store = useTrackers()
+  const now = useMinute()
   const list = useMemo(() => chartPickList(store.trackers), [store.trackers])
   const editing = !!widget
   const trackerById = (uri) => store.trackers.find((t) => t.uri === uri) || null
@@ -82,7 +84,7 @@ export default function ChartSheet({ open, onClose, dashboard, widget = null, ph
   const entries = (tracker && store.entriesByTracker[tracker.uri]) || []
   const isDataset = substrateOf(tracker) === 'dataset'
   const type = draft.type
-  const goalLine = !!tracker && hasGoalLine(tracker, entries) && (type === 'line' || type === 'area' || type === 'bar')
+  const goalLine = !!tracker && hasGoalLine(tracker, entries, now) && (type === 'line' || type === 'area' || type === 'bar')
   const patch = (p) => setDraft((d) => ({ ...d, ...p }))
 
   // Picking another tracker starts from what fits it, keeping a name already typed.

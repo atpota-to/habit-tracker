@@ -30,6 +30,7 @@ import { useAuth } from '../../hooks/useAuth.js'
 import { checkinSummaryPayload } from '../../utils/shareText.js'
 import { useCheckinDevice, deviceSettingsFor, laterFor } from '../../state/checkinDevice.js'
 import { useChallengeRecord } from '../../hooks/useChallengeRecord.js'
+import { useChallengeBoard } from '../../hooks/useChallengeBoard.js'
 import { useMinute } from '../../hooks/useMinute.js'
 import { substrateOf } from '../../constants/kinds.js'
 import { colorIdOf } from '../../utils/trackerGlyph.js'
@@ -46,6 +47,8 @@ import {
   longDate,
   occurrenceEntries,
   privacySentence,
+  raceRank,
+  raceTitle,
   sequenceFor,
   sessionRows,
   streakWords,
@@ -53,7 +56,7 @@ import {
   summaryOccurrence,
   weekdayName,
 } from '../../utils/checkinFlow.js'
-import { Button, Empty, Icons, List, ListRow, Loading, PrivacyNote, RowIcon, UndoStrip } from '../../ui'
+import { Button, Empty, Icons, List, ListRow, Loading, PrivacyNote, RowIcon, Skeleton, SkeletonRow, UndoStrip } from '../../ui'
 import { useIsMobile } from '../../hooks/useIsMobile.js'
 import { TrackerGlyph } from '../shared/TrackerGlyph.jsx'
 import ChallengeIcon from '../groups/ChallengeIcon.jsx'
@@ -102,7 +105,15 @@ export default function CheckinDone() {
         <h1 id={titleId} className="sr">
           {name}
         </h1>
-        <Loading label="Opening the summary" className={s.loading} />
+        <div className={s.column}>
+          <Loading label="Opening the summary" className={s.loading}>
+            <Skeleton width={150} height={14} />
+            <Skeleton width={240} height={38} />
+            <SkeletonRow subtitle={false} />
+            <SkeletonRow subtitle={false} />
+            <SkeletonRow subtitle={false} />
+          </Loading>
+        </div>
       </Screen>
     )
   }
@@ -176,11 +187,17 @@ function Summary({ id, checkin, occ, o, items, st, now, today, layout, lastAnswe
   const share = summarySharePayload({ checkin, occ, answered, st, date, today, streakText, session })
 
   // A challenge one of these answers counts in: the first active one whose
-  // bound tracker was answered (your own figure; standings need the AppView).
+  // bound tracker was answered, with your own figure, and where you stand
+  // ("Now 2nd in …") when its board has someone else on it: the public
+  // standings the AppView serves, or a group's from its members' repos.
+  // Unknown (the AppView dark, a board with only you) says nothing.
   const answeredUris = new Set(answered.map((x) => x.uri))
   const part = (st.participations || []).find((p) => answeredUris.has(p.value?.tracker))
   const { challenge } = useChallengeRecord(part?.value?.challenge || null)
-  const race = challenge && challengeLifecycle(challenge.value, now) === 'active' ? challengeLine(challenge, part, st) : null
+  const active = !!challenge && challengeLifecycle(challenge.value, now) === 'active'
+  const raceTracker = active ? st.trackers.find((t) => t.uri === part?.value?.tracker) || null : null
+  const board = useChallengeBoard(active ? challenge : null, { myDid: session?.did || null, joined: true, tracker: raceTracker, active, now })
+  const race = active ? challengeLine(challenge, part, st, raceRank(board.ranked)) : null
 
   return (
     <Screen name="checkin-done" labelledBy={titleId} className={s.screen}>
@@ -319,16 +336,15 @@ function AnswerRow({ item, checkin, occ, st, date, today, onChange }) {
   )
 }
 
-// Your own figure in the challenge (D3 "53.5 km in October"). D3's "Now 2nd
-// in …" needs the standings, which the AppView doesn't serve yet, so the
-// title is the challenge's name until it does.
-function challengeLine(challenge, part, st) {
+// Your own figure in the challenge (D3 "53.5 km in October"), titled with
+// where you stand when the board knows ("Now 2nd in Autumn kilometres"),
+// else with the challenge's name.
+function challengeLine(challenge, part, st, rank = null) {
   const status = challengeSelfProgress(challenge)
   const tracker = st.trackers.find((t) => t.uri === part?.value?.tracker)
   const reading = status ? readingText(status, valueFormatter(challenge.value?.substrate, status)) : ''
-  const name = String(challenge.value?.name || '').trim() || 'A challenge'
   return {
-    title: <span className={s.raceTitle}>{name}</span>,
+    title: <span className={s.raceTitle}>{raceTitle(challenge.value?.name, rank)}</span>,
     subtitle: reading ? `${reading} ${challengePeriodWords(challenge.value?.startDate, challenge.value?.endDate)}` : undefined,
     color: colorIdOf(tracker),
     tracker,

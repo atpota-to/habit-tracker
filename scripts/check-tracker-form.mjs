@@ -446,5 +446,21 @@ group('the preview tile and row (second review)', () => {
   ok(st.kind === 'session' && st.chart.rows.length === 1, `a workout with rows shows its last session (${st.kind})`)
 })
 
+group('from another app: the rail draws the preview\'s figures (P6.18)', () => {
+  const posts = { collection: 'app.bsky.feed.post', metric: 'count' }
+  const facts = { records: 40, capped: false, days: 11, total: 21, past: 9, today: 2, last7: [1, null, 3, 2, 2, 1, 2], dates: [], firstDate: '' }
+  const withPast = F.autoPreviewTile(facts, { connection: posts, importPast: true })
+  ok(withPast && withPast.value === '2' && withPast.unit === 'posts', `today's figure: ${JSON.stringify(withPast)}`)
+  ok(withPast.note === 'Today. 11 posts in the last 7 days' && withPast.values.join(',') === '1,,3,2,2,1,2', `with an import, the last seven days: ${withPast.note} ${withPast.values}`)
+  ok(withPast.subtitle === '2 posts today · automatic', `the row's line: ${withPast.subtitle}`)
+  const fromToday = F.autoPreviewTile({ ...facts, today: 1, last7: [1, null, 3, 2, 2, 1, 1] }, { connection: posts })
+  ok(fromToday.unit === 'post' && fromToday.note === 'Today, its first day', `without one, it counts from today: ${fromToday.unit} ${fromToday.note}`)
+  ok(fromToday.values.slice(0, 6).every((v) => v == null) && fromToday.values[6] === 1, 'and only today has a bar')
+  const artists = F.autoPreviewTile({ ...facts, today: 3 }, { connection: { collection: 'fm.teal.alpha.feed.play', metric: 'distinct', field: 'artistName' }, unit: 'artists', importPast: true })
+  ok(artists.unit === 'artists' && /^Today\. 11 artists/.test(artists.note), `a distinct count in its unit: ${artists.unit} ${artists.note}`)
+  ok(F.autoPreviewTile(null) === null && F.autoPreviewTile({ ...facts, records: 0 }) === null && F.autoPreviewTile({ ...facts, days: 0 }) === null, 'nothing to draw: the tile says it fills in once made')
+  ok([withPast.note, fromToday.note, withPast.subtitle].every((w) => !w.includes('—')), 'no em dashes')
+})
+
 console.log(`\n${checks - failures} of ${checks} checks passed`)
 if (failures) process.exit(1)

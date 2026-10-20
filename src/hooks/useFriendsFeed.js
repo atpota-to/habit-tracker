@@ -2,8 +2,16 @@
 // one per person per check-in session (utils/friendsFeed.js).
 //
 //   const feed = useFriendsFeed('following')   // 'following' | 'all'
-//   { cards, loading, loadingMore, hasMore, loadMore, configured, live,
-//     followingCount, ownOnly, online, refresh }
+//   { cards, loading, settled, failed, loadingMore, hasMore, loadMore,
+//     configured, live, followingCount, ownOnly, online, refresh }
+//
+// - `settled` is false until the scope's first AppView read has come back
+//   (`loading` is the same thing, kept for callers): until then the screen
+//   shows its loading state, not your own cards alone with "Only your own
+//   check-ins show here so far", which would be a guess. A refresh later
+//   (pull to refresh, a new follow) keeps the cards it has. `failed`: the
+//   AppView answered that read with an error (useFeed#failed), which is not
+//   the same as nothing to show.
 //
 // - Following and All read the AppView through hooks/useFeed (paged by
 //   `indexedAt`, your blocks and follows in the key). It degrades to empty
@@ -28,6 +36,11 @@
 //   (a counter's daily target, "Water 8 of 8"; `decorateAppItem`).
 // - A card with nothing worth showing (only a recorded "No" on a yes/no) is
 //   left out, so nobody is invited to like a "No".
+// - Everyone's cards name the check-in they were answered in ("Evening
+//   check-in · 20:12"): yours from the store's occurrence records, anyone
+//   else's from theirs, read off their PDS (hooks/useFriendsOccurrences);
+//   until those land, or for someone with no check-ins, a card groups by
+//   time ("Run · 20:12").
 // - `refresh()` reads the first page again (pull to refresh).
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useAuth } from './useAuth.js'
@@ -41,6 +54,7 @@ import { myFeedItems } from '../utils/feedItem.js'
 import { effectiveProfile } from '../utils/profile.js'
 import { cardGate, cardWords, clusterItems, decorateAppItem, decorateOwnItem, itemTime, mergeOwnItems, occurrenceIndex } from '../utils/friendsFeed.js'
 import { markAppViewLive, useFriendsAppView } from './useFriendsAppView.js'
+import { useFriendsOccurrences } from './useFriendsOccurrences.js'
 
 const DAY = 86400000
 /** How far back your own entries reach before "Show older" (days). */
@@ -98,8 +112,12 @@ export function useFriendsFeed(scope = 'following', { now = new Date() } = {}) {
   const configured = !!supabase
   const all = scope === 'all'
   const active = scope === 'all' || scope === 'following'
-  const feed = useFeed(configured && active ? (all ? 'global' : 'following') : 'none')
+  const readKey = configured && active ? (all ? 'global' : 'following') : 'none'
+  const feed = useFeed(readKey)
   const av = useFriendsAppView()
+  // The scope's first read has come back (useFeed#settled): until then the
+  // page shows its loading state (a switch of scope starts over).
+  const settled = readKey === 'none' || feed.settled
   const anything = (feed.items || []).length > 0
   useEffect(() => {
     if (anything) markAppViewLive()
@@ -113,7 +131,8 @@ export function useFriendsFeed(scope = 'following', { now = new Date() } = {}) {
   const blocked = useMemo(() => new Set((blocks || []).map((b) => b.value?.subject).filter(Boolean)), [blocks])
 
   const { items, ownOlder } = useMemo(() => {
-    const app = (feed.items || []).filter((i) => !blocked.has(i.actorDid)).map(decorateAppItem)
+    // A page held from the scope before is not this scope's.
+    const app = settled ? (feed.items || []).filter((i) => !blocked.has(i.actorDid)).map(decorateAppItem) : []
     if (!all) return { items: app, ownOlder: false }
     // Your own entries reach as far back as the AppView's pages do (so no gap
     // opens between them), else the last `ownDays` days.
@@ -122,12 +141,14 @@ export function useFriendsFeed(scope = 'following', { now = new Date() } = {}) {
     const cutoff = feed.hasMore && appOldest != null ? appOldest : Math.min(floor, appOldest ?? floor)
     const mine = own.filter((i) => (itemTime(i) ?? 0) >= cutoff)
     return { items: mergeOwnItems(app, mine), ownOlder: !feed.hasMore && own.some((i) => (itemTime(i) ?? 0) < cutoff) }
-  }, [feed.items, feed.hasMore, blocked, all, own, ownDays, nowMs])
+  }, [feed.items, feed.hasMore, blocked, all, own, ownDays, nowMs, settled])
 
+  // Other people's check-ins, off their own PDSes (the AppView has none).
+  const theirs = useFriendsOccurrences(items, { viewerDid: viewer, enabled: settled })
   const occurrenceOf = useMemo(() => {
     const idx = occurrenceIndex(checkinRecords || [], checkins)
-    return (item) => (viewer && item.actorDid === viewer ? idx(item) : null)
-  }, [checkinRecords, checkins, viewer])
+    return (item) => (viewer && item.actorDid === viewer ? idx(item) : theirs(item))
+  }, [checkinRecords, checkins, viewer, theirs])
 
   // The leads already shown keep their cards (utils/friendsFeed.js): Show
   // older or a refresh never moves a card's like target or its thread.
@@ -183,16 +204,19 @@ export function useFriendsFeed(scope = 'following', { now = new Date() } = {}) {
 
   return {
     cards,
-    loading: configured && active ? feed.loading : false,
+    // Only the first read: a refresh keeps the cards it has.
+    loading: !settled,
+    settled,
     loadingMore: feed.loadingMore,
-    hasMore: (configured && feed.hasMore) || ownOlder,
+    hasMore: settled && ((configured && feed.hasMore) || ownOlder),
     loadMore,
     configured,
     live: av.live,
     followingCount: configured ? feed.followingCount : (follows || []).length,
-    // Not while the AppView's read is still out: an empty page so far is not
-    // "only yours".
-    ownOnly: all && (!configured || (!feed.loading && !(feed.items || []).length)),
+    // Not while the AppView's first read is still out: an empty page so far
+    // is not "only yours".
+    ownOnly: all && settled && !feed.failed && (!configured || !(feed.items || []).length),
+    failed: settled && !!feed.failed,
     online: online !== false,
     refresh,
   }

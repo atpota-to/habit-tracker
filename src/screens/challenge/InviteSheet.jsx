@@ -7,7 +7,8 @@
 //   - a private group's challenge (you made the group): they become members
 //     of the group's space (spaceStore#addMember). Nothing is posted: a post
 //     would name the group in public.
-// Both need a connection. An invite-only challenge someone else made counts
+// Both need a connection (offline the people picker says so). An
+// invite-only challenge someone else made counts
 // only the people its maker invites, so the sheet says the people you
 // mention can't count unless the maker adds them.
 //

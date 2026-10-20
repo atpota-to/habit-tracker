@@ -2,10 +2,13 @@
 // from the AppView (AV), for D13. The consumer indexes every participant
 // record and entry, and `trackerapp_challenge_leaderboard` (sql/020) sums
 // each participant's entries inside the window and counts the days logged.
-// Names come from Bluesky.
+// The read is services/challengeService.js#loadChallengeStandings, which
+// owns the dark state; names come from Bluesky.
 //
-//   const { rows, configured, loading, measure } = useChallengeStandings(challenge, { enabled, blocked })
+//   const { rows, configured, loading, measure, answered, failed } = useChallengeStandings(challenge, { enabled, blocked })
 //   rows: [{ did, handle, name, current }]   current is a real number (km, days, entries)
+//   answered: the AppView answered this read (an empty board is then true)
+//   failed: it is set up but the read didn't come back
 //
 // It reads only where the view measures what this app scores you by
 // (utils/groups.js#boardMeasure): a reach that adds up (number, list) as the
@@ -18,14 +21,11 @@
 // challenge in a space never reaches the AppView (it is off the firehose):
 // pass `enabled: false` and use hooks/useSpaceLeaderboard instead. Never throws.
 import { useEffect, useMemo, useState } from 'react'
-import { supabase } from '../services/supabase.js'
+import { challengeReadsConfigured, loadChallengeStandings } from '../services/challengeService.js'
 import { getProfiles } from '../services/bskyService.js'
 import { fromStored } from '../utils/scale.js'
 import { isSpaceUri } from '../utils/spaceUri.js'
 import { boardMeasure } from '../utils/groups.js'
-
-const VIEW = 'trackerapp_challenge_leaderboard'
-const LIMIT = 200
 
 /** One leaderboard row → a real-valued figure, by the board's measure. */
 export function standingValue(row, v) {
@@ -41,34 +41,34 @@ export function useChallengeStandings(challenge, { enabled = true, blocked = nul
   const uri = challenge?.uri || null
   const v = challenge?.value || null
   const measure = boardMeasure(v)
-  const on = !!(enabled && uri && supabase && !isSpaceUri(uri) && measure)
-  const [state, setState] = useState({ rows: [], loading: on })
+  const on = !!(enabled && uri && challengeReadsConfigured() && !isSpaceUri(uri) && measure)
+  const [state, setState] = useState({ rows: [], loading: on, answered: false, failed: false })
 
   useEffect(() => {
     if (!on) {
-      setState({ rows: [], loading: false })
+      setState({ rows: [], loading: false, answered: false, failed: false })
       return undefined
     }
     let alive = true
     setState((s) => ({ ...s, loading: true }))
     ;(async () => {
+      const res = await loadChallengeStandings(uri)
+      if (!alive) return
+      if (!res.answered || !res.rows.length) {
+        setState({ rows: [], loading: false, answered: res.answered, failed: res.failed })
+        return
+      }
       try {
-        const { data, error } = await supabase.from(VIEW).select('participant_did,participant_handle,total,days_logged,rank_by').eq('challenge_uri', uri).limit(LIMIT)
+        const profiles = await getProfiles(res.rows.map((r) => r.participant_did))
         if (!alive) return
-        if (error || !Array.isArray(data)) {
-          setState({ rows: [], loading: false })
-          return
-        }
-        const profiles = await getProfiles(data.map((r) => r.participant_did))
-        if (!alive) return
-        const rows = data.map((r) => {
+        const rows = res.rows.map((r) => {
           const p = profiles.get(r.participant_did) || {}
           const handle = p.handle || r.participant_handle || ''
           return { did: r.participant_did, handle, name: p.displayName || handle || 'Someone', current: standingValue(r, v) }
         })
-        setState({ rows, loading: false })
+        setState({ rows, loading: false, answered: true, failed: false })
       } catch {
-        if (alive) setState({ rows: [], loading: false })
+        if (alive) setState({ rows: [], loading: false, answered: false, failed: true })
       }
     })()
     return () => {
@@ -78,7 +78,7 @@ export function useChallengeStandings(challenge, { enabled = true, blocked = nul
   }, [on, uri]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const rows = useMemo(() => (blocked && blocked.size ? state.rows.filter((r) => !blocked.has(r.did)) : state.rows), [state.rows, blocked])
-  return { rows, loading: state.loading, configured: !!supabase, measure: on ? measure : null }
+  return { rows, loading: state.loading, configured: challengeReadsConfigured(), measure: on ? measure : null, answered: on && state.answered, failed: on && state.failed }
 }
 
 export default useChallengeStandings

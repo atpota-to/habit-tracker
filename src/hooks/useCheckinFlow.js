@@ -124,7 +124,7 @@ export function useCheckinFlow(id, { initial = null, onDone, onSummary } = {}) {
 
   const checkin = useMemo(() => (st.checkins?.value?.checkins || []).find((c) => c?.id === id) || null, [st.checkins, id])
 
-  const [phase, setPhase] = useState('loading') // loading | missing | empty | none | ready
+  const [phase, setPhase] = useState('loading') // loading | missing | empty | none | ready | lost
   const [none, setNone] = useState(null)
   const [rkey, setRkey] = useState(null)
   const [view, setView] = useState(initial?.card || null)
@@ -217,6 +217,31 @@ export function useCheckinFlow(id, { initial = null, onDone, onSummary } = {}) {
 
   const occ = rkey ? st.checkinRecords.find((r) => r.rkey === rkey) || null : null
   const occValue = readOccurrence(occ)
+
+  // The occurrence was here and is gone: the server turned its write down
+  // for good (a 4xx: the outbox drops it, says so and reloads). A load never
+  // drops it otherwise (the store lays local writes over what it reads), so
+  // say it couldn't be saved instead of waiting on nothing. Try again
+  // (`retry`) opens it afresh; it is never retried by itself, so a write the
+  // server keeps refusing can't loop.
+  const hadOcc = useRef(false)
+  useEffect(() => {
+    if (phase !== 'ready' || !rkey) return
+    if (occ) hadOcc.current = true
+    else if (hadOcc.current && st.status === 'ready') {
+      hadOcc.current = false
+      setRkey(null)
+      setPhase('lost')
+    }
+  }, [phase, rkey, occ, st.status])
+  const retry = useCallback(() => {
+    resolved.current = false
+    startedHere.current = false
+    finishing.current = false
+    setView(null)
+    setLast(null)
+    setPhase('loading')
+  }, [])
   const date = occValue?.date || null
   const today = dayKey(now)
   // Later on this device for this occurrence's day (the snapshot `device`
@@ -761,6 +786,7 @@ export function useCheckinFlow(id, { initial = null, onDone, onSummary } = {}) {
     show,
     noteOf,
     saveNote,
+    retry,
     pendingNotes: notes,
   }
 }

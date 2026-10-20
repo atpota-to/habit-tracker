@@ -9,11 +9,20 @@
 
 import { clockFor } from './notifications.js'
 
-const who = (n) => (n?.actor_handle ? `@${n.actor_handle}` : 'Someone')
+const who = (n, name) => {
+  const named = String(name || '').trim()
+  if (named) return named
+  return n?.actor_handle ? `@${n.actor_handle}` : 'Someone'
+}
 
-/** The row's title: "@sam replied", "@mira invited you to “Autumn kilometres”". */
-export function notificationTitle(n) {
-  const w = who(n)
+/**
+ * The row's title: "Sam Lee replied", "Mira Okafor invited you to “Autumn
+ * kilometres”". `name` is the actor's display name when the screen has it
+ * (Bluesky's, as every other screen names people); without one the row
+ * names them by handle ("@sam replied").
+ */
+export function notificationTitle(n, name = '') {
+  const w = who(n, name)
   if (n?.type === 'challenge_invite') return `${w} invited you to “${n.record?.name || 'a challenge'}”`
   if (n?.type === 'challenge_join') return `${w} joined your challenge`
   if (n?.type === 'follow') return `${w} followed you`

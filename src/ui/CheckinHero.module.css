@@ -103,6 +103,8 @@
   line-height: var(--lh-body);
   font-weight: var(--fw-medium);
   color: var(--checkin-dim);
+  /* No one-word last line ("or answer / now."). */
+  text-wrap: pretty;
 }
 
 .hero[data-layout='wide'] .words {
@@ -148,14 +150,25 @@
 }
 
 .middle .words {
-  flex: 1 1 320px;
+  flex: 999 1 320px;
 }
 
+/* Beside the words, Start keeps its own width (the words take the free
+   space: 999 to 1). When the words and Start no longer fit side by side
+   (a long headline such as "One is waiting", or a hero narrower than a
+   desktop main column), Start wraps onto its own row and, alone there,
+   takes the whole width, as the phone hero's Start does (D1), with the
+   key hint centred under it. */
 .go {
+  flex: 1 0 auto;
   display: flex;
   flex-direction: column;
-  align-items: center;
+  align-items: stretch;
   gap: 8px;
+}
+
+.go .press {
+  align-self: center;
 }
 
 .press {

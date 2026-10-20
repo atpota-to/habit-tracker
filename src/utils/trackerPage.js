@@ -31,7 +31,7 @@ import { goalClause } from './goalText.js'
 import { fmtReal, fmtShort, figureFor, weekNumberFigures } from './readings.js'
 import { countsRecords, hasConnection, knownSource, unitFor } from './connection.js'
 import { isSpaceUri } from './spaceUri.js'
-import { resolveMilestones } from './project.js'
+import { resolveMilestones, stepsInOrder } from './project.js'
 import { lastSession, namingField, fieldDisplay } from './dataset.js'
 import { liveMatchRkey, matchReading, matchWho } from './game.js'
 
@@ -96,10 +96,12 @@ export function goalRowWords(tracker) {
 
 /**
  * The check-ins that ask for this tracker, in the user's order:
- * `{ list: [{ id, name }], words, href: id | null }`. `words` is the row's
- * value ("Evening check-in", "Evening and Morning", "3 check-ins",
+ * `{ list: [{ id, name }], words, href: id | null, never }`. `words` is the
+ * row's value ("Evening check-in", "Evening and Morning", "3 check-ins",
  * "Not in a check-in"); `href` names the one check-in to open, or null for
- * the list of check-ins.
+ * the list of check-ins. `never` is true for a tracker no check-in can ever
+ * ask (one that logs itself, one in a space: check-ins are public records),
+ * which has no "Asked in" row at all (`words` is then '').
  *
  * @param {Array} checkins  the check-ins (state.checkins.value.checkins)
  */
@@ -112,13 +114,14 @@ export function askedIn(tracker, checkins = []) {
   const asking = active.length ? active : list
   const paused = !active.length && list.length > 0
   let words = 'Not in a check-in'
-  // A check-in skips one that logs itself, whatever lists it (checkin.js);
-  // the page's foot says why (mainAction's reason), so the row doesn't.
-  if (hasConnection(tracker)) return { list, words: 'Not asked', href: null }
+  // A check-in skips one that logs itself, whatever lists it (checkin.js),
+  // and one in a space can't be in one: the page's foot (mainAction's
+  // reason) and the settings say why, so the page has no row for it.
+  if (hasConnection(tracker) || inSpace(tracker)) return { list, words: '', href: null, never: true }
   if (asking.length === 1) words = `${asking[0].name ? `${asking[0].name} check-in` : 'A check-in'}${paused ? ', paused' : ''}`
   else if (asking.length === 2 && !paused && asking.every((c) => c.name)) words = `${asking[0].name} and ${asking[1].name}`
   else if (asking.length > 1) words = `${asking.length} ${paused ? 'paused check-ins' : 'check-ins'}`
-  return { list, words, href: asking.length === 1 ? asking[0].id : null }
+  return { list, words, href: asking.length === 1 ? asking[0].id : null, never: false }
 }
 
 // "Morning check-in" and "Morning" both name the Morning check-in.
@@ -151,6 +154,19 @@ export function foreignCopy(record) {
 /* ==========================================================================
    The head
    ========================================================================== */
+
+/**
+ * What a list's entries are called, by how it is logged: a note a line
+ * ("2 notes", "Last note Thursday"), a journal's entries ("Last entry
+ * Tuesday"), a pick-a-word list's picks ("5 picks", "Last pick today").
+ * `{ one, many, none }`, `none` the sentence for a list with nothing yet.
+ */
+export function listWords(tracker) {
+  const input = inputMethodOf(tracker) || 'note'
+  if (input === 'choice') return { one: 'pick', many: 'picks', none: 'Nothing picked yet.' }
+  if (input === 'composer') return { one: 'entry', many: 'entries', none: 'No entries yet.' }
+  return { one: 'note', many: 'notes', none: 'No notes yet.' }
+}
 
 const SCOPE_LABEL = { day: 'Today', week: 'This week', month: 'This month', year: 'This year' }
 const SCOPE_WORDS = { day: 'today', week: 'this week', month: 'this month', year: 'this year' }
@@ -233,10 +249,10 @@ export function heroModel(tracker, entries = [], { now = new Date(), ctx, liveSe
   const empty = { label: '', value: null, unit: '', progress: null, note: '' }
 
   if (substrate === 'project') {
-    const rows = resolveMilestones(tracker, ctx?.trackers || [], ctx?.entriesByTracker || {})
+    const rows = resolveMilestones(tracker, ctx?.trackers || [], ctx?.entriesByTracker || {}, now)
     if (!rows.length) return { ...empty, label: 'Steps', note: 'No steps yet.' }
     const done = rows.filter((m) => m.done).length
-    const sorted = [...rows].sort((a, b) => (a.order ?? 0) - (b.order ?? 0))
+    const sorted = stepsInOrder(rows)
     const next = sorted.find((m) => !m.done)
     const due = next?.dueDate ? `, due ${shortDate(isoToDate(next.dueDate))}` : ''
     return {
@@ -269,13 +285,14 @@ export function heroModel(tracker, entries = [], { now = new Date(), ctx, liveSe
 
   if (substrate === 'list') {
     const n = week.length
+    const w = listWords(tracker)
     const last = (entries || []).reduce((m, e) => (e?.value?.date && e.value.date > m ? e.value.date : m), '')
     return {
       label: 'This week',
       value: String(n),
-      unit: n === 1 ? 'note' : 'notes',
+      unit: n === 1 ? w.one : w.many,
       progress: null,
-      note: last ? `Last note ${lastDayWord(last, now)}.` : 'No notes yet.',
+      note: last ? `Last ${w.one} ${lastDayWord(last, now)}.` : w.none,
     }
   }
 
@@ -495,7 +512,10 @@ function monthMeta(tracker, inMonth, logged, dayCount) {
     const secs = inMonth.reduce((n, e) => n + (Number(e.value?.value) || 0), 0)
     return dayCount ? `${formatDurationPadded(secs)} · ${plural(dayCount, 'day', 'days')}` : 'Nothing yet'
   }
-  if (substrate === 'list') return inMonth.length ? plural(inMonth.length, 'note', 'notes') : 'No notes yet'
+  if (substrate === 'list') {
+    const w = listWords(tracker)
+    return inMonth.length ? plural(inMonth.length, w.one, w.many) : w.none.replace(/\.$/, '')
+  }
   if (substrate === 'dataset') return dayCount ? plural(dayCount, 'session', 'sessions') : 'No sessions yet'
   if (substrate === 'game') return inMonth.length ? `${inMonth.length} played` : 'No matches yet'
   if (substrate === 'project') return ''
@@ -510,9 +530,10 @@ function monthMeta(tracker, inMonth, logged, dayCount) {
     const mean = vals.reduce((a, b) => a + b, 0) / (vals.length || 1)
     return `Average ${formatNum(Math.round(mean * 10) / 10)} · ${plural(dayCount, 'day', 'days')}`
   }
-  if (input === 'counter' || (g?.type === 'reach' && g.aggregation === 'sum')) {
+  // A count (and one that counts records from another app) adds up, as a summing goal does.
+  if (input === 'counter' || countsRecords(tracker) || (g?.type === 'reach' && g.aggregation === 'sum')) {
     const sum = vals.reduce((a, b) => a + b, 0)
-    return `${withUnit(fmtReal(sum, scale), unit)} · ${plural(dayCount, 'day', 'days')}`
+    return `${withUnit(fmtReal(sum, scale), unitFor(tracker, sum))} · ${plural(dayCount, 'day', 'days')}`
   }
   const mean = vals.reduce((a, b) => a + b, 0) / (vals.length || 1)
   return `Average ${withUnit(fmtShort(Math.round(mean * 10 ** Math.max(scale, 1)) / 10 ** Math.max(scale, 1), Math.max(scale, 1)), unit)} · ${plural(dayCount, 'day', 'days')}`
@@ -554,7 +575,9 @@ export function weekStats(tracker, entries = [], now = new Date()) {
     ]
   }
   const g = goalOf(tracker)
-  const sums = input === 'counter' || (g?.type === 'reach' && g.aggregation === 'sum') || g?.type === 'limit'
+  // A count, one that counts records from another app ("2 posts", never a
+  // measurement: data-map §2.13), a summing goal and a limit add up.
+  const sums = input === 'counter' || countsRecords(tracker) || (g?.type === 'reach' && g.aggregation === 'sum') || g?.type === 'limit'
   if (!sums) {
     // A measurement (a weight, a temperature): it does not add up.
     const scale = scaleOf(tracker)
@@ -565,8 +588,13 @@ export function weekStats(tracker, entries = [], now = new Date()) {
     rows.push({ label: 'Days logged', value: `${logged} of ${f.days}` })
     return rows
   }
-  const rows = [{ label: 'Total', value: f.total }]
-  if (f.best) rows.push({ label: 'Best day', value: f.best })
+  // The figures in words, the unit singular for one ("1 post", connection.js#unitFor).
+  const scale = scaleOf(tracker)
+  const vals = week.map((e) => realOf(e, scale)).filter((x) => x != null)
+  const total = vals.reduce((a, b) => a + b, 0)
+  const amount = (n) => withUnit(fmtReal(n, scale), unitFor(tracker, n))
+  const rows = [{ label: 'Total', value: amount(total) }]
+  if (vals.length) rows.push({ label: 'Best day', value: amount(Math.max(...vals)) })
   rows.push({ label: 'Days logged', value: `${logged} of ${f.days}` })
   return rows
 }
@@ -720,8 +748,8 @@ export function mainAction(tracker, entries = [], running = null, { ctx, now = n
   }
   if (substrate === 'game') return { main: { kind: 'sheet', label: 'Log a match' }, quick: null, reason: '' }
   if (substrate === 'project') {
-    const rows = resolveMilestones(tracker, ctx?.trackers || [], ctx?.entriesByTracker || {})
-    const next = [...rows].sort((a, b) => (a.order ?? 0) - (b.order ?? 0)).find((m) => !m.done && !m.linked)
+    const rows = resolveMilestones(tracker, ctx?.trackers || [], ctx?.entriesByTracker || {}, now)
+    const next = stepsInOrder(rows).find((m) => !m.done && !m.linked)
     return next
       ? { main: { kind: 'milestone', label: `Mark ${next.title || 'the next step'} done`, milestoneId: next.id }, quick: null, reason: '' }
       : { ...none, reason: rows.length ? '' : 'Add steps in settings.' }

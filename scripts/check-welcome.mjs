@@ -33,7 +33,8 @@ const A = await import('../src/screens/auth/authWords.js')
 const P = await import('../src/utils/firstRunProfile.js')
 const { habitStreak, periodProgress } = await import('../src/utils/metrics.js')
 const { PRESETS } = await import('../src/constants/onboardingPresets.js')
-const { dayKey } = await import('../src/utils/dates.js')
+const { dayKey, weekWindow } = await import('../src/utils/dates.js')
+const R = await import('../src/utils/readings.js')
 const { readOccurrence } = await import('../src/utils/checkin.js')
 
 let failed = 0
@@ -91,6 +92,28 @@ group('landing week · the store’s own shapes, nothing after now', () => {
     ok(!w.checkinRecords.some((r) => r.value.checkin === 'evening' && r.value.date === dayKey(now)), `${label}: tonight's evening hasn't happened`)
     ok(JSON.stringify(w).indexOf('times') > 0 && !JSON.stringify(w.checkins).includes('20:30'), `${label}: clock times stay on the device, never on the record (D-1)`)
   }
+})
+
+// Moved from check-checkin.mjs (whose group pinned the legacy all-substrates
+// buildLandingSample, now deleted): the week the landing really draws, at the
+// moment it draws it (landingMoment).
+group('landing week · deterministic for its moment, a whole fortnight, a reading each', () => {
+  const readings = R
+  for (const [label, visit] of MOMENTS) {
+    const at = L.landingMoment(visit)
+    const w = L.buildLandingWeek(at)
+    ok(JSON.stringify(L.buildLandingWeek(L.landingMoment(visit))) === JSON.stringify(w), `${label}: the same sample every time for the same visit`)
+    const win = weekWindow(at, at)
+    const lastMonday = dayKey(new Date(win.start.getFullYear(), win.start.getMonth(), win.start.getDate() - 7))
+    const all = Object.values(w.entriesByTracker).flat()
+    ok(all.every((e) => e.value.date >= lastMonday && e.value.date <= dayKey(at)), `${label}: every entry is dated within last week or this one, up to the sample's day`)
+    ok(all.some((e) => e.value.date < dayKey(win.start)), `${label}: last week is there`)
+    for (const t of w.trackers) ok(typeof readings.trackerReading(t, w.entriesByTracker[t.uri] || [], at, w) === 'string', `${label}: ${t.value.name} has a reading`)
+    const run = w.trackers.find((t) => t.value.name === 'Run')
+    const reading = readings.trackerReading(run, w.entriesByTracker[run.uri], at, w)
+    ok(reading === '14.1 of 20 km', `${label}: the week's run reads as D1 draws it: ${reading}`)
+  }
+  ok(JSON.stringify(L.buildLandingWeek(MOMENTS[0][1])) !== JSON.stringify(L.buildLandingWeek(MOMENTS[3][1])), 'another moment, another sample')
 })
 
 /* ---- what the landing draws ------------------------------------------- */

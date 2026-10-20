@@ -5,7 +5,9 @@
 // figure and takes its one-tap action; the row opens the tracker's page.
 // Search matches names and descriptions; archived trackers wait, folded, at
 // the foot. This is the direct path (D-15): someone with no check-ins has the
-// whole app here.
+// whole app here. Grouped by folder, the list is where folders are made and
+// changed (FolderTools: New folder, and each folder's Edit and Delete), so an
+// empty folder keeps its heading here.
 import { useId, useMemo, useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import { Button, Disclosure, Empty, Icons, Loading, PageBody, Select, SkeletonRow } from '../../ui'
@@ -13,35 +15,26 @@ import { Screen } from '../../app/Screen.jsx'
 import { NEW_TRACKER_PATH } from '../../app/nav.js'
 import { refresh, useTrackers } from '../../state/trackerStore.js'
 import { openOnboarding } from '../../state/onboardingStore.js'
+import { useSync } from '../../state/syncStore.js'
 import { useIsMobile } from '../../hooks/useIsMobile.js'
 import { useMinute } from '../../hooks/useMinute.js'
 import { useTrackerGroups } from '../../hooks/useTrackerGroups.js'
 import { useTrackerClock } from '../../hooks/useTrackerClock.js'
 import { countTrackers, filterGroups } from '../../utils/boardGroups.js'
-import { archivedTracks, matchesQuery, trackerFolders } from '../../utils/trackers.js'
+import { archivedTracks, matchesQuery } from '../../utils/trackers.js'
 import { TrackersHeader, TrackersPhoneTop } from './TrackersTop.jsx'
 import TrackerListRow from './TrackerListRow.jsx'
-import FolderMenu from './FolderTools.jsx'
+import FolderMenu, { NewFolderButton } from './FolderTools.jsx'
 import { useTrackersView } from './useTrackersView.js'
 import s from './Trackers.module.css'
 
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`
 
-/** Does the account have a folder that groups trackers (descriptors and empty ones aside)? */
-export function useHasFolders() {
-  const { folders } = useTrackers()
-  return useMemo(() => trackerFolders(folders).length > 0, [folders])
-}
-
 /**
- * How the trackers are grouped. "Folder" is offered once there is a folder
- * to group by (one is made from a tracker's settings or New tracker), and
- * while the address asks for it.
+ * How the trackers are grouped (D-13: "Group by: Check-in | Folder"). Folder
+ * is always offered: grouped by folder, the list makes the first one.
  */
 export function GroupSelect({ phone, group, setGroup }) {
-  const hasFolders = useHasFolders()
-  const folder = hasFolders || group === 'folder'
-  if (!folder) return null
   return phone ? (
     <Select
       look="bare"
@@ -69,8 +62,13 @@ export function GroupSelect({ phone, group, setGroup }) {
   )
 }
 
-/** The states before there is a list: loading, the first load failed, nothing yet, nothing matches. */
-export function ListState({ status, error, total, query, onClear }) {
+/**
+ * The states before there is a list: loading, the first load failed (with
+ * nothing kept on this device), nothing yet, nothing matches. An error is
+ * said in plain words (spec §10.5), never the exception's: offline, it waits
+ * for the connection; online, Try again.
+ */
+export function ListState({ status, total, query, onClear, online = true }) {
   if (status === 'error') {
     return (
       <Empty
@@ -79,12 +77,14 @@ export function ListState({ status, error, total, query, onClear }) {
         title="Your trackers didn't load"
         live
         action={
-          <Button variant="secondary" onClick={() => refresh()}>
-            Try again
-          </Button>
+          online ? (
+            <Button variant="secondary" onClick={() => refresh()}>
+              Try again
+            </Button>
+          ) : undefined
         }
       >
-        {error ? `${error}.` : 'Check your connection and try again.'}
+        {online ? 'The server didn’t answer. Check your connection and try again.' : 'You’re offline, and they aren’t saved on this device yet. They load once you’re back online.'}
       </Empty>
     )
   }
@@ -159,7 +159,8 @@ export default function Trackers() {
   const location = useLocation()
   const [searchOpen, setSearchOpen] = useState(false)
   const store = useTrackers()
-  const groups = useTrackerGroups(view.group)
+  const { online } = useSync()
+  const groups = useTrackerGroups(view.group, { withEmpty: true })
   const now = useMinute()
   const { running, liveFor } = useTrackerClock()
 
@@ -171,9 +172,11 @@ export default function Trackers() {
   const searching = !!view.query.trim()
   const folds = (g) => g.state === 'done' && !searching
   const ordered = [...shown.filter(folds), ...shown.filter((g) => !folds(g))]
-  const blocked = ListState({ status: store.status, error: store.error, total: total + archived.length, query: '', onClear: null })
+  const blocked = ListState({ status: store.status, total: total + archived.length, query: '', onClear: null, online })
   const noMatch = !blocked && view.query && !shown.length && !archived.length
   const rowProps = { store, now, running, liveFor }
+  // Grouped by folder, New folder: in the tools row on desktop, at the list's end on a phone.
+  const byFolder = view.group === 'folder'
 
   return (
     <Screen name="trackers" labelledBy={titleId}>
@@ -205,7 +208,10 @@ export default function Trackers() {
                 <span className={s.count} role="status">
                   {searching ? plural(countTrackers(shown) + archived.length, 'match', 'matches') : plural(total, 'tracker', 'trackers')}
                 </span>
-                <GroupSelect phone={phone} group={view.group} setGroup={view.setGroup} />
+                <span className={s.toolsEnd}>
+                  {byFolder && !phone && <NewFolderButton />}
+                  <GroupSelect phone={phone} group={view.group} setGroup={view.setGroup} />
+                </span>
               </div>
               {noMatch ? (
                 <ListState status="ready" total={1} query={view.query} onClear={() => view.setQuery('')} />
@@ -239,12 +245,17 @@ export default function Trackers() {
                             )}
                           </div>
                         )}
-                        <ul role="list" className={s.rows}>
-                          <Rows list={g.trackers} {...rowProps} />
-                        </ul>
+                        {g.trackers.length ? (
+                          <ul role="list" className={s.rows}>
+                            <Rows list={g.trackers} {...rowProps} />
+                          </ul>
+                        ) : (
+                          <p className={s.groupEmpty}>{g.empty || 'Nothing in it yet.'}</p>
+                        )}
                       </section>
                     ),
                   )}
+                  {byFolder && phone && !searching && <NewFolderButton className={s.addBelow} />}
                   {archived.length > 0 && (
                     <Disclosure
                       key={searching ? 'archived-search' : 'archived'}

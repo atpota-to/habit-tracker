@@ -51,7 +51,7 @@ export default function ReconcileCard({ tracker, conflict, headingLevel = 2, com
   }
 
   return (
-    <Card title="Stopped on two devices" headingLevel={headingLevel} pad={compact ? 'md' : 'lg'}>
+    <Card title="Stopped on two devices" headingLevel={headingLevel} pad={compact ? 'md' : 'lg'} data-reconcile="">
       <div className={t.reconcileBody}>
         <p className={t.reconcileText}>{c.text}</p>
         <ChoiceGroup legend={`Which stop is right for the ${c.startText} session?`} hideLegend value={chosen ? keep : null} onChange={setKeep}>

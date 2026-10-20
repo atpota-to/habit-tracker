@@ -262,58 +262,6 @@
   padding: 0;
 }
 
-.invite {
-  min-width: 0;
-}
-
-.inviteBody {
-  display: flex;
-  flex-direction: column;
-  gap: var(--s-3);
-}
-
-.inviteHead {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.inviteHandle {
-  margin: 0;
-  font-size: var(--fs-caption);
-  line-height: var(--lh-caption);
-  font-weight: var(--fw-semibold);
-  color: var(--dim);
-  overflow-wrap: anywhere;
-}
-
-.inviteTitle {
-  margin: 0;
-  font-family: var(--font-display);
-  font-size: 18px;
-  line-height: 24px;
-  font-weight: var(--fw-heavy);
-  overflow-wrap: anywhere;
-}
-
-.inviteText {
-  margin: 0;
-  font-size: var(--fs-secondary);
-  line-height: var(--lh-secondary);
-  font-weight: var(--fw-medium);
-  color: var(--ink-2);
-}
-
-.inviteText:empty {
-  display: none;
-}
-
-.inviteActions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--s-2);
-}
-
 /* A Bluesky profile that couldn't be checked: the words, and Try again. */
 .retry {
   display: flex;

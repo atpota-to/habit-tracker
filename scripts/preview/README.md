@@ -134,7 +134,10 @@ A failed target is still shot, so the PNG shows what went wrong. A region left
                      both sizes and both themes unless --size / --theme say otherwise
 --size <s>           phone (390x844 @2x, touch, isMobile) | desktop (1280x800 @1x) |
                      wide or 1440 (1440x960 @1x, full page: the DD artboard renders) |
-                     both (phone, desktop) | all; comma lists work. Default phone
+                     both (phone, desktop) | all | a width <w> or <w>x<h> (320 to 2560;
+                     1x, no touch, 800 tall unless given: the layouts between 1000 and
+                     1280, e.g. --size 1000,1100,1180); comma lists work. Default phone.
+                     The file name carries the width: profile-1100-light.png
 --theme <t>          light | dark | system | both (light, dark) | all; comma lists work.
                      Default light. Seeds 'ui-theme' and the fixture's preferences.theme (so
                      PreferencesSync agrees once the store loads); the file name carries it
@@ -171,6 +174,12 @@ A failed target is still shot, so the PNG shows what went wrong. A region left
                      :<collection> (4xx:app.bsky.feed.post fails the composer's post alone)
 --referral <who>     a pending referral from one of the fixture people: a key (mira), a
                      name, a handle or a DID; as if the app was opened with ?ref=<handle>
+--referrals <n>      n people (1 to 100) joined through the account's own link: rows in
+                     trackerapp_referrals (implies --social), so the invites page's count
+                     and the ladder's reached steps can be shot (below)
+--share <T>[:trig]   tracker T posts to Bluesky as you log (its share config on, every log)
+                     and preferences.autoShareEnabled is true, so logging it opens the first
+                     post's preview; trig is cadence (default) | goal | record | streak (below)
 --stripe <mode>      what the fake BFF's /api/stripe/status says: off (not configured),
                      configured (no subscription) or supporter (an active one)
 --report <mode>      what the fake BFF's /moderation/report answers (below): sent (default) |
@@ -247,15 +256,15 @@ The legacy `sheet:` targets are gone: every flow is a path (`/trackers/new`,
 are opened with `--click` from the screen that owns them.
 
 A non-default scenario renames the file, so shots never overwrite each
-other: `--logged-out` gives `sign-in` (`/`), `sign-in-<name>` (any other
-path) and `create-account`; `--booting` gives `booting`; a variant is appended
+other: `--logged-out` gives `landing` (`/`), `sign-in` (`/sign-in`),
+`sign-in-<name>` (any other path) and `create-account`; `--booting` gives `booting`; a variant is appended
 (`home-evening-2`), and `--spaces` adds `-with-spaces` (`settings-with-spaces`;
 `/settings/spaces` is `settings-spaces` without the flag and
 `settings-spaces-with-spaces` with it; a space record's own name already
 starts `space-`). The run-wide flags add theirs, in this
-order: `-social`, `-appview-<mode>`, `-unread`, `-referral`, `-stripe-<mode>`,
-`-bsky-profile`, `-offline`, `-fail-writes-<kind>[-<collection>]`,
-`-report-<mode>` (`friends-social-phone-light.png`, `settings-stripe-supporter-phone-light.png`,
+order: `-social`, `-appview-<mode>`, `-unread`, `-referral`, `-referrals-<n>`,
+`-stripe-<mode>`, `-bsky-profile`, `-offline`, `-fail-writes-<kind>[-<collection>]`,
+`-report-<mode>`, `-share-<tracker>[-<trigger>]` (`friends-social-phone-light.png`, `settings-stripe-supporter-phone-light.png`,
 `friends-social-fail-writes-4xx-app-bsky-feed-post-phone-light.png`).
 
 ## `--all`
@@ -272,24 +281,27 @@ address it must end at:
 | record permalinks | Run, `/log`, `/history`, `/edit`, `/edit/goal`; the challenge and entry permalinks; the folder permalink; an unknown suffix and an unknown nsid; Resting pulse and its `/edit` in the personal space (with the space fakes on) | `tracker`, `tracker-history`, `tracker-settings`, `challenge`, `activity`, `trackers` (at `/trackers?group=folder`), `not-found` |
 | legacy addresses | `/feed`, `/challenges`, `/challenges/new` (to `/friends/groups/new`), `/insights`, `/folder/new`, `/log`, `/quick-log`, `/record`, `/sign-in` and `/create-account` while signed in | the redirect targets |
 | not found | `/timer/reconcile`, `/compose` | `not-found` |
-| the gate | `/` and `/trackers/board` signed out, `/create-account` signed out, `/` on the `first-run` variant, `/` with the session held | `sign-in`, `create-account`, `first-run`, `booting` |
+| the gate | `/` signed out (the landing), `/trackers/board` signed out (the sign-in at a deep link), `/create-account` signed out, `/` on the `first-run` variant, `/` with the session held | `landing`, `sign-in`, `create-account`, `first-run`, `booting` |
 
 `--all` takes `--size`, `--theme`, `--os`, `--now`, `--clock`, `--tz`,
 `--out`, `--wait`, `--full`, `--jobs`, `--safe-area`, `--no-shortcuts`,
-`--tag` and the run-wide flags (`--social`, `--referral`, `--stripe`,
-`--bsky-profile`, `--offline`, which then apply to every row); it refuses
+`--tag` and the run-wide flags (`--social`, `--referral`, `--referrals`,
+`--stripe`, `--bsky-profile`, `--offline`, `--share`, which then apply to every
+row; `--share` leaves the first-run row, which has no trackers, as it is); it refuses
 targets, steps and the scenario flags, which it sets per row itself. When a screen lands, add its route here if it has a new address.
 
 ## `--logged-out` (the sign-in)
 
 The page a stranger sees. The fake BFF answers `/oauth/session` with
 `{authenticated: false}` and only the theme is seeded (no session hint, no
-token, no cache), so the gate settles on `data-app="signed-out"`: any path
-renders the sign-in (`data-screen="sign-in"`, inside `[data-shell="signin"]`)
-and returns there after OAuth; `/create-account` renders Create an account.
+token, no cache), so the gate settles on `data-app="signed-out"`: `/` renders
+the landing (`data-screen="landing"`), any other path the sign-in
+(`data-screen="sign-in"`, and returns there after OAuth), `/create-account`
+Create an account (`data-screen="create-account"`), all inside
+`[data-shell="signin"]`.
 
 ```
-node scripts/preview/shoot.mjs / /create-account --logged-out --size both --theme both
+node scripts/preview/shoot.mjs / /sign-in /create-account --logged-out --size both --theme both
 node scripts/preview/shoot.mjs / --logged-out --click "Create an account" --tag hosts
 ```
 
@@ -480,6 +492,7 @@ draws for D15's Sleep tile, the Autumn kilometres rank on Friends and Home
 | D16 | "12 badges" | "7 badges" | the badges this fixture earns (`BADGES` tested against the derived stats) |
 | D16 | "Check-in times · 07:00 · 20:30" | "Check-ins · 3" | `utils/youSettings.js`: the row counts the check-ins (spec §10.9) |
 | D16 | "Show my check-in streak · Only me" | "Show my streak on my profile · Off", with "Check-in records stay public." under it | `utils/youSettings.js` (D-10's words) |
+| D16 | "Who can like and reply · People you follow" | the same, with "For new trackers" under it | `utils/youSettings.js#ENGAGEMENT_SCOPE`: the default only reaches new trackers (docs/MODERATION.md §2) |
 | D16 | Settings ends at Your data | also Theme, Keyboard shortcuts, Notifications, All settings, Support the app, Invite friends, Sign out | `screens/you/You.jsx` (every settings row, data-map §6.12) |
 
 `--social` combines with everything else (`--spaces`, `--variant`, `--all`).
@@ -495,6 +508,38 @@ and Settings shows "You were invited".
 ```
 node scripts/preview/shoot.mjs --referral mira --variant first-run / --click Running --click Next --tag invite
 node scripts/preview/shoot.mjs --referral miraokafor.bsky.social /settings --full
+```
+
+## `--referrals <n>` (people who joined through your link)
+
+Puts a `to.atpota.tracker.referral` record naming the fixture account in `n`
+crowd accounts' repos (1 to 100, dated days back), which the fake AppView
+indexes with the consumer's own mapper, so `trackerapp_referrals` counts `n`
+for Alex. It implies `--social` (only the fake AppView answers the count). The
+invites page then reads "4 people" and marks the ladder's steps Reached up to
+where you are; the levels view adds 100 XP per person, as `sql/018` does, so
+You's level moves with it. The file name gains `-referrals-<n>`.
+
+```
+node scripts/preview/shoot.mjs --referrals 4 /settings/invites --size both --theme both
+node scripts/preview/shoot.mjs --referrals 10 /settings/invites --tag ambassador
+```
+
+## `--share <Tracker>[:trigger]` (posting to Bluesky as you log)
+
+Turns that tracker's auto-share on (`share: { enabled: true, every: 1,
+includeStreak: true }`, plus `trigger` for goal, record or streak) and sets
+`preferences.autoShareEnabled` to true, in the fake PDS and the cold paint
+alike, so a log through any path reaches `state/trackerStore.js#maybeAutoShare`.
+The first post per tracker on a device opens the composer as a preview (Post
+or Not now) instead of posting. Logging is a step: the Trackers list's one-tap
+action is named for it ("Mark Stretch done today", "Log Run"). The file name
+gains `-share-<tracker>[-<trigger>]`; a name the fixture doesn't have fails
+before anything is shot.
+
+```
+node scripts/preview/shoot.mjs --share Stretch /trackers --click "Mark Stretch done today" --wait 1200 --size both --theme both
+node scripts/preview/shoot.mjs --share Run:goal log:Run --click "Log 5.9 km" --tag goal
 ```
 
 ## `--stripe <off|configured|supporter>`

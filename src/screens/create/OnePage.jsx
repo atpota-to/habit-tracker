@@ -10,9 +10,10 @@ import { Body, CheckinsSection, DetailsSection, GoalSection, InputSection } from
 import { ENGAGEMENT_SPACE_REASON, EngagementChoice, VisibilityChoice } from '../tracker/settings/WhoFields.jsx'
 import s from './Create.module.css'
 
-export default function OnePage({ c, isMobile, tried = false }) {
-  // `tried`: Create was pressed while blocked, so the connection form shows its errors.
-  const form = { ...c.form, surface: isMobile ? 'page' : 'canvas', tried }
+export default function OnePage({ c, isMobile, tried = false, onPreview }) {
+  // `tried`: Create was pressed while blocked, so the connection form shows its
+  // errors; `onPreview` takes its preview's figures to "How it will look".
+  const form = { ...c.form, surface: isMobile ? 'page' : 'canvas', tried, onPreview }
   const kind = kindOf(c.draft)
   const { seedGoal } = c
   // A yes or no starts on its habit goal here too (the steps seed it as the

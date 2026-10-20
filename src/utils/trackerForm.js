@@ -27,7 +27,7 @@ import { formatNum } from './format.js'
 import { fromStored, toStored } from './scale.js'
 import { labelOf } from './labels.js'
 import { isoToDate } from './dates.js'
-import { connectionBlocker, sourceOf } from './connectionForm.js'
+import { connectionBlocker, recordsWords, sourceOf } from './connectionForm.js'
 import { sameRepo } from './spaceUri.js'
 import { fieldsToRows, isValidExpr, numericFieldKeys, rollupsToRows, serializeFields, serializeRollups, slug } from './dataset.js'
 import {
@@ -623,6 +623,41 @@ export function previewModel(d, { subtitle = 'No goal yet' } = {}) {
     tile = { value: String(done), unit: `of ${steps.length} steps`, chart: 'steps', steps: steps.length, done }
   }
   return { name, color, question, card, row: { subtitle, action }, tile }
+}
+
+/**
+ * New tracker's board tile and list row for one that will log itself, from
+ * its connection's preview (connectionForm.previewFacts), so "How it will
+ * look" shows what it will count instead of a blank: today's figure, the
+ * last seven days as bars, and the row's line ("2 posts today ·
+ * automatic"). Without an import it starts counting today (the days before
+ * arrive only with "Bring in past history"), so only today's bar is drawn
+ * and the note says so. null with no facts yet, or nothing that counts
+ * (the tile then says it fills in once it's made).
+ *
+ * @param {object|null} facts  previewFacts(...)
+ * @param {{ connection?: object, unit?: string, importPast?: boolean }} [opts]
+ * @returns {null | { value, unit, note, values: (number|null)[], subtitle, summary }}
+ */
+export function autoPreviewTile(facts, { connection = null, unit = '', importPast = false } = {}) {
+  if (!facts || !facts.records || !facts.days) return null
+  const metric = connection?.metric || 'count'
+  const source = sourceOf(connection?.collection)
+  const words = (n) => (metric === 'count' ? recordsWords(n, source) : `${formatNum(n)}${unit ? ` ${unit}` : ''}`)
+  const today = Number(facts.today) || 0
+  const last = (facts.last7 || []).length - 1
+  const values = (facts.last7 || []).map((v, i) => (importPast || i === last ? (v == null ? null : Number(v) || 0) : null))
+  const week = values.reduce((n, v) => n + (v || 0), 0)
+  const todayWords = words(today)
+  const unitWord = todayWords.replace(/^[\d,.\s]+/, '')
+  return {
+    value: formatNum(today),
+    unit: unitWord,
+    note: importPast ? `Today. ${words(week)} in the last 7 days` : 'Today, its first day',
+    values,
+    subtitle: `${todayWords} today · automatic`,
+    summary: importPast ? `${todayWords} today, ${words(week)} in the last 7 days` : `${todayWords} today`,
+  }
 }
 
 /** A project's line in your list: "9 steps", "5 of 9 steps done", "No steps yet" (its goal is its steps). */

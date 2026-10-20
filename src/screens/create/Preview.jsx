@@ -174,7 +174,7 @@ function LiveChart({ model }) {
  * would save: the glyph follows the name and the emoji as they are typed);
  * `as` 'div' inside a Rail.
  */
-export default function Preview({ as: Tag = 'aside', draft, offProfile = false, headingId, always = false, checkin = true, live = null }) {
+export default function Preview({ as: Tag = 'aside', draft, offProfile = false, headingId, always = false, checkin = true, live = null, auto = null }) {
   if (!draft?.substrate) {
     return (
       <Tag className={s.preview} data-always={always || undefined} aria-labelledby={Tag === 'aside' ? headingId : undefined}>
@@ -189,7 +189,8 @@ export default function Preview({ as: Tag = 'aside', draft, offProfile = false, 
   // glasses a day"); a project's goal is its steps. A tracker's settings
   // read its own line from the list ("5 of 8 glasses").
   const goalWords = kindOf(draft) === 'project' ? projectStepsWords(draft) : draft.goal?.type ? goalLineFor(draft.goal, shapeOf(draft)) || 'No goal yet' : 'No goal yet'
-  const subtitle = live?.subtitle || goalWords
+  // One that will log itself reads its connection preview's figures (trackerForm.autoPreviewTile).
+  const subtitle = live?.subtitle || auto?.subtitle || goalWords
   const base = previewModel(draft, { subtitle })
   // Settings: the card opens on tonight's figure, as the check-in will.
   const m = live?.cardValue != null && base.card.value != null ? { ...base, card: { ...base.card, value: live.cardValue } } : base
@@ -201,7 +202,7 @@ export default function Preview({ as: Tag = 'aside', draft, offProfile = false, 
         : null
   const t = live?.tile
   const glyphOf = live?.tracker || draftAsTracker(draft)
-  const board = t ? t.summary : [m.tile.value, m.tile.unit, m.tile.note].filter(Boolean).join(' ')
+  const board = t ? t.summary : auto ? auto.summary : [m.tile.value, m.tile.unit, m.tile.note].filter(Boolean).join(' ')
   const words = [`${m.name}.`, checkin ? `In the check-in it asks: ${m.question}` : '', `In your list: ${subtitle}.`, `On your board: ${board}.`].filter(Boolean).join(' ')
   return (
     <Tag className={s.preview} data-always={always || undefined} aria-labelledby={Tag === 'aside' ? headingId : undefined}>
@@ -233,6 +234,10 @@ export default function Preview({ as: Tag = 'aside', draft, offProfile = false, 
             caption={t.caption || undefined}
           >
             <LiveChart model={t} />
+          </Tile>
+        ) : auto ? (
+          <Tile className={s.previewTile} color={m.color} title={m.name} offProfile={offProfile} value={auto.value} unit={auto.unit || undefined} note={auto.note} valueSize="sm">
+            <MiniBars values={auto.values} height={36} label={auto.summary} />
           </Tile>
         ) : (
           <Tile className={s.previewTile} color={m.color} title={m.name} offProfile={offProfile} value={m.tile.value || undefined} unit={m.tile.unit} note={m.tile.note || undefined} valueSize="sm">

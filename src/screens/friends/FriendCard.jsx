@@ -8,8 +8,10 @@
 //   (the card's earliest entry, which "Show older" and a refresh never move:
 //   utils/friendsFeed.js clusterItems). It toggles at once through the
 //   offline-first store.
-// - The figures beside like and replies print only where the app knows them
-//   (`cardFigures`): not while the AppView hasn't answered this session
+// - The figures beside like and replies print only where the app knows them,
+//   and only above 0 (D11 and DD5 draw a card nobody has answered without
+//   figures; the buttons stay, named "Like" and "Replies") (`cardFigures`):
+//   not while the AppView hasn't answered this session
 //   (other people's likes can't be read then, so a 0 would be made up), and
 //   on the activity page not before its thread and the other entries' counts
 //   (`countsReady`) have come back.
@@ -141,7 +143,9 @@ export default function FriendCard({ card, viewerDid, now, layout = 'phone', hea
     if (liked) fig.likedUris.forEach((u) => unlikeSubject(u))
     else likeSubject({ subjectUri: lead.uri, subjectDid: card.actorDid, subjectCollection: FEED_SUBJECT_COLLECTION })
   }
-  const replyCount = fig.replies
+  // Nothing to count reads as no figure (D11, DD5), never a 0.
+  const replyCount = fig.replies || null
+  const likeCount = fig.likes || null
   const threadId = `thread-${String(card.id).replace(/[^a-zA-Z0-9_-]/g, '')}`
   const focusReply = () => document.getElementById(threadId)?.querySelector('input, textarea')?.focus()
   const replies =
@@ -238,7 +242,7 @@ export default function FriendCard({ card, viewerDid, now, layout = 'phone', hea
       meta={words.meta}
       items={words.chips}
       notes={words.notes}
-      likes={answerable && allowed ? { count: fig.likes, pressed: liked, onToggle: toggleLike } : undefined}
+      likes={answerable && allowed ? { count: likeCount, pressed: liked, onToggle: toggleLike } : undefined}
       replies={answerable && allowed ? replies : undefined}
       more={more}
     >

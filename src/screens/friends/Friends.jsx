@@ -21,9 +21,15 @@
 // "/" focuses Find people (spec §8): the header's field on desktop, and on
 // a phone it opens the search row under the title.
 //
-// "You follow them on Bluesky" (DD5's last rail card) needs a reader for
-// your Bluesky follows that aren't on the app yet; there is none, so the
-// card is left out until one exists.
+// "You follow them on Bluesky" (DD5's last rail card, BlueskyCard.jsx):
+// people you follow on Bluesky who use the app and whom you don't follow
+// here yet, each with Follow; hidden while the AppView can't say who uses it.
+//
+// Every card names the check-in it was answered in ("Evening check-in ·
+// 20:12"): yours from the store, anyone else's off their PDS
+// (hooks/useFriendsFeed). Until a scope's first read comes back the feed
+// shows its loading state, never your own cards alone as if they were all
+// there is.
 import { useEffect, useId, useRef, useState } from 'react'
 import { Button, Empty, IconButton, Icons, Loading, MainColumn, Menu, PageColumns, Rail, Segmented, Skeleton } from '../../ui'
 import { Screen, ScreenBody, ScreenHeader } from '../../app/Screen.jsx'
@@ -38,6 +44,7 @@ import { useModeration } from '../profile/Moderation.jsx'
 import FriendCard from './FriendCard.jsx'
 import PeopleSearch from './PeopleSearch.jsx'
 import FindPeople from './FindPeople.jsx'
+import BlueskyCard from './BlueskyCard.jsx'
 import Discover, { DISCOVER_DEFAULTS } from './Discover.jsx'
 import { FeaturedChallenge, GroupsCard, GroupsCarousel } from './GroupsStrip.jsx'
 import { canShare, copyLink, inviteLink, shareLink } from './share.js'
@@ -112,6 +119,23 @@ function FeedEmpty({ scope, feed, onFind }) {
     return (
       <Empty icon={<Icons.offline size={22} />} title="You’re offline" live>
         Friends’ check-ins load when you’re back online.
+      </Empty>
+    )
+  }
+  // The AppView answered with an error: say so, never "nothing yet".
+  if (feed.failed) {
+    return (
+      <Empty
+        icon={<Icons.alert size={22} />}
+        title="Couldn’t load check-ins"
+        live
+        action={
+          <Button variant="secondary" size="sm" onClick={() => feed.refresh()}>
+            Try again
+          </Button>
+        }
+      >
+        The social feed didn’t answer just now.
       </Empty>
     )
   }
@@ -199,7 +223,17 @@ function Feed({ scope, now, desktop, viewerDid, mod, onFind }) {
       {feed.ownOnly && cards.length > 0 && (
         <p className={s.feedNote}>{feed.configured ? 'Only your own check-ins show here so far.' : 'Only your own public check-ins show here until the social feed comes online.'}</p>
       )}
-      {feed.loading && !cards.length ? (
+      {feed.failed && cards.length > 0 && (
+        <div className={`${s.feedNote} ${s.feedRetry}`} role="status">
+          {feed.online ? 'Other people’s check-ins didn’t load just now.' : 'You’re offline. These are from earlier.'}{' '}
+          {feed.online && (
+            <Button variant="text" size="sm" onClick={() => feed.refresh()}>
+              Try again
+            </Button>
+          )}
+        </div>
+      )}
+      {!feed.settled ? (
         <FeedSkeleton />
       ) : cards.length ? (
         <ul role="list" className={s.feed}>
@@ -294,7 +328,8 @@ export default function Friends() {
     scope === 'discover' ? (
       <Discover now={now} mod={mod} filters={discover} onFilters={setDiscover} />
     ) : (
-      <Feed scope={scope} now={now} desktop={desktop} viewerDid={viewerDid} mod={mod} onFind={onFind} />
+      // One feed per scope: a switch starts from its own first read.
+      <Feed key={scope} scope={scope} now={now} desktop={desktop} viewerDid={viewerDid} mod={mod} onFind={onFind} />
     )
 
   if (desktop) {
@@ -318,6 +353,7 @@ export default function Friends() {
             <Rail label="Groups and challenges" className={s.rail}>
               <GroupsCard entries={groups.entries} groups={groups.groups} />
               <FeaturedChallenge entry={groups.featured} />
+              <BlueskyCard />
             </Rail>
           </PageColumns>
         </ScreenBody>

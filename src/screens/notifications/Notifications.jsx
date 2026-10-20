@@ -1,11 +1,13 @@
 // Notifications (/notifications; plan P6.11; not drawn, built from rows):
 // newest first, grouped by day (Today, Yesterday, then the date), each line
-// saying who did what ("@sam replied"), a reply's own words under it at body
+// saying who did what ("Sam Lee replied": their name, as every other screen
+// names people, else their handle), a reply's own words under it at body
 // weight, then when ("New · 18:50"), and opening it: a profile for a follow
 // or an invite that worked, the challenge for an invite or a join, the
 // entry's thread for a like or a reply (utils/notifications.js#targetFor,
 // utils/youNotifications.js for the words). Avatars are the actors' own
-// pictures when Bluesky answers, else neutral initials.
+// pictures and initials when Bluesky answers, else neutral initials from the
+// handle.
 //
 // Opening the page reads the list again (not while offline; a read that
 // fails keeps what was already loaded, state/notificationStore.js) and, a
@@ -60,13 +62,14 @@ function pathFor(n) {
   return recordPathForUri(t.uri) || ''
 }
 
-function Line({ n, isNew, avatar }) {
+function Line({ n, isNew, profile }) {
   const href = pathFor(n)
   const quote = notificationQuote(n)
   const clock = notificationMeta(n, false)
+  const name = profile?.displayName || ''
   return (
     <ListRow
-      title={notificationTitle(n)}
+      title={notificationTitle(n, name)}
       subtitle={
         quote || clock || isNew ? (
           <>
@@ -79,7 +82,7 @@ function Line({ n, isNew, avatar }) {
           </>
         ) : undefined
       }
-      leading={<Avatar name={n.actor_handle || ''} initials={n.actor_handle ? undefined : actorInitials(n)} src={avatar || undefined} size={40} />}
+      leading={<Avatar name={name || n.actor_handle || ''} initials={name || n.actor_handle ? undefined : actorInitials(n)} src={profile?.avatar || undefined} size={40} />}
       href={href || undefined}
       linkAs={href ? Link : undefined}
     />
@@ -98,7 +101,7 @@ export default function Notifications() {
   const groups = useMemo(() => groupByDay(items, now), [items, now])
   const actorDids = useMemo(() => [...new Set(items.map((n) => n.actor_did).filter(Boolean))], [items])
   const profiles = useProfiles(actorDids)
-  const avatarOf = useMemo(() => new Map(profiles.map((p) => [p.did, p.avatar])), [profiles])
+  const profileOf = useMemo(() => new Map(profiles.filter((p) => p?.did).map((p) => [p.did, p])), [profiles])
 
   let body
   if (!supabase) {
@@ -154,7 +157,7 @@ export default function Notifications() {
                   key={n.id || n.key || `${n.type}-${tsOf(n)}-${n.actor_did}`}
                   n={n}
                   isNew={tsOf(n) > seenAtOpen.current}
-                  avatar={avatarOf.get(n.actor_did)}
+                  profile={profileOf.get(n.actor_did)}
                 />
               ))}
             </List>

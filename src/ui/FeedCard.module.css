@@ -252,13 +252,17 @@
   outline: none;
 }
 
+/* The button's own box is the 44px target (spec §8); DD5's 36px pill is
+   drawn inside it, so the look is unchanged and the box itself, not only a
+   stretched hit area, meets the size. The focus ring hugs the pill. */
 .send {
   flex: none;
   position: relative;
-  height: 36px;
+  isolation: isolate;
+  min-height: var(--target);
   padding: 0 14px;
   border-radius: var(--r-segment);
-  background: var(--ink);
+  background: none;
   color: var(--on-ink);
   font-size: var(--fs-secondary);
   font-weight: var(--fw-heavy);
@@ -267,12 +271,27 @@
 .send::before {
   content: '';
   position: absolute;
-  inset: -4px 0;
+  inset: 4px 0;
+  z-index: -1;
+  border-radius: var(--r-segment);
+  background: var(--ink);
+}
+
+.send:focus-visible {
+  outline: none;
+}
+
+.send:focus-visible::before {
+  outline: var(--focus-w) solid var(--focus);
+  outline-offset: var(--focus-offset);
 }
 
 .send[aria-disabled='true'] {
-  background: var(--fill-on);
   color: var(--dim);
+}
+
+.send[aria-disabled='true']::before {
+  background: var(--fill-on);
 }
 
 .replyNote {

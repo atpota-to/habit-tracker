@@ -325,5 +325,72 @@ await group('one figure everywhere (review fixes)', () => {
   ok(!('share' in foreign) && !('engagement' in foreign) && !foreign.milestones[0].trackerUri && foreign.milestones[0].done === false && foreign.milestones[0].title === 'Step', `a foreign copy: ${JSON.stringify(foreign)}`)
 })
 
+await group('states and loose ends (P6.18)', async () => {
+  // A connected count reads as a count: totals, never a measurement's average
+  // (data-map §2.13), and one record is singular.
+  const fc = await buildFixture(undefined, now, { variant: 'connected' })
+  const C = fc.snapshot
+  const posts = C.trackers.find((t) => t.value.name === 'Posts')
+  const pe = C.entriesByTracker[posts.uri] || []
+  const ws = tp.weekStats(posts, pe, now)
+  eq(ws.map((r) => r.label).join(','), 'Total,Best day,Days logged', 'a connected count totals its week')
+  eq(ws[0].value, '12 posts', 'its week, in posts')
+  eq(tp.monthModel(posts, pe, now, now).meta, '20 posts · 11 days', 'its month adds up too')
+  const one = [{ value: { date: '2026-10-18', value: 1, auto: true } }]
+  eq(tp.weekStats(posts, one, now)[0].value, '1 post', 'one post, singular (week)')
+  eq(tp.weekStats(posts, one, now)[1].value, '1 post', 'one post, singular (best day)')
+  eq(tp.monthModel(posts, one, now, now).meta, '1 post · 1 day', 'one post, singular (month)')
+  eq(tp.historyItems(posts, one, { now })[0].reading, '1 post', 'one post, singular (history)')
+  const h = tp.heroModel(posts, one, { now, ctx })
+  eq(`${h.value} ${h.unit} · ${h.note}`, '1 post · 1 post this week.', 'one post, singular (the head)')
+  // A tracker that can never be asked has no "Asked in" row.
+  ok(tp.askedIn(posts, C.checkins?.value?.checkins || []).never === true, 'one that logs itself is never asked')
+  ok(tp.askedIn({ uri: 'at://did:plc:x/space/to.atpota.tracker.personal/self/did:plc:x/to.atpota.tracker.number/1', substrate: 'number', value: {} }, []).never === true, 'nor one in a space')
+  ok(tp.askedIn(T('Reading'), S.checkins.value.checkins).never === false, 'one that could be is')
+
+  // A list's entries by how it is logged: notes, a journal's entries, picks.
+  const fj = await buildFixture(undefined, now, { variant: 'journal' })
+  const J = fj.snapshot
+  const sky = J.trackers.find((t) => t.value.name === 'Sky')
+  const se = J.entriesByTracker[sky.uri] || []
+  const hs = tp.heroModel(sky, se, { now })
+  ok(hs.unit === 'picks' && /^Last pick /.test(hs.note), `a pick-a-word list says picks: ${hs.unit} · ${hs.note}`)
+  ok(/picks$/.test(tp.monthModel(sky, se, now, now).meta), 'and so does its month')
+  ok(/^Last pick /.test(bt.rowReading(sky, se, { now })), 'and its row')
+  ok(/picks this week$/.test(bt.tileModel(sky, se, { now }).meta), 'and its tile')
+  eq(tp.heroModel(T('Garden log'), E('Garden log'), { now }).unit, 'notes', 'a note list still says notes')
+  const journal = { ...T('Garden log'), value: { ...T('Garden log').value, inputMethod: 'composer' } }
+  eq(tp.heroModel(journal, [], { now }).note, 'No entries yet.', 'a journal says entries')
+  eq(tp.listWords({ substrate: 'list', value: { inputMethod: 'choice' } }).none, 'Nothing picked yet.', 'nothing picked')
+
+  // Folders: an empty folder keeps its heading on the list (where it is edited), never on the board.
+  const folders = [
+    ...S.folders,
+    { uri: 'at://did:plc:x/to.atpota.tracker.folder/empty', value: { name: 'Later', members: [] } },
+    { uri: 'at://did:plc:x/to.atpota.tracker.folder/old', value: { name: 'Old', members: [`${T('Run').uri}-archived`] } },
+  ]
+  const withArchived = [...S.trackers.filter((t) => t.value.name !== 'Weight'), { uri: `${T('Run').uri}-archived`, substrate: 'number', value: { name: 'Old run', archivedAt: '2026-10-01T00:00:00Z' } }]
+  const board = bg.folderGroups(withArchived, folders)
+  ok(!board.some((g) => g.title === 'Later' || g.title === 'Old'), 'the board leaves empty folders out')
+  const list = bg.folderGroups(withArchived, folders, { withEmpty: true })
+  const later = list.find((g) => g.title === 'Later')
+  ok(later && later.trackers.length === 0 && later.empty === 'Nothing in it yet.', `an empty folder keeps its place: ${JSON.stringify(later)}`)
+  eq(list.find((g) => g.title === 'Old')?.empty, 'Its trackers are archived.', 'one holding only archived trackers says so')
+  eq(list.map((g) => g.title).join(','), 'Body,Home,Later,Old', 'in folder order')
+  const loose = bg.folderGroups([...S.trackers, { uri: 'at://did:plc:x/to.atpota.tracker.number/loose', substrate: 'number', value: { name: 'Loose' } }], folders, { withEmpty: true })
+  ok(loose[loose.length - 1].kind === 'none' && loose[loose.length - 1].title === 'In no folder', 'In no folder stays last')
+  eq(bg.folderGroups(S.trackers, [], { withEmpty: true })[0].title, null, 'no folders: one untitled group')
+  const twice = [...S.folders, { uri: 'at://did:plc:x/to.atpota.tracker.folder/mind', value: { name: 'Mind', members: [T('Meditate').uri, T('Mood').uri] } }]
+  eq(bg.countTrackers(bg.folderGroups(S.trackers, twice)), S.trackers.filter((t) => !t.value.archivedAt).length, 'a tracker in two folders counts once')
+  // The folder sheet keeps what it didn't offer, and moves one place at a time.
+  const pickList = bg.folderPickList([...S.trackers, { uri: 'at://did:plc:x/space/to.atpota.tracker.personal/self/did:plc:x/to.atpota.tracker.number/9', space: 's', value: { name: 'Pulse' } }])
+  ok(!pickList.some((t) => t.value.name === 'Pulse') && !pickList.some((t) => t.value.archivedAt), 'a folder offers public, live trackers only')
+  eq(bg.folderMembersToSave(['c1', 'a', 'chal', 'b'], ['b', 'a', 'n'], ['a', 'b', 'n']).join(','), 'b,a,n,c1,chal', 'chosen first in order, then what it held unlisted')
+  eq(bg.folderMembersToSave([], ['a', 'a', ''], ['a']).join(','), 'a', 'no repeats, no blanks')
+  eq(bg.moveMember(['a', 'b', 'c'], 'c', -1).join(','), 'a,c,b', 'up one')
+  const same = ['a', 'b']
+  ok(bg.moveMember(same, 'a', -1) === same, 'at an end it stays')
+})
+
 console.log(`\n${checks - failures} of ${checks} checks passed`)
 process.exit(failures ? 1 : 0)

@@ -101,14 +101,14 @@ export function KindStep({ c, onIdea }) {
 }
 
 /** Step 2 (D8, DD4): name, question, how precise, colour, quick picks, the kind's own settings. */
-export function DetailsStep({ c, isMobile, nameRef, tried = false }) {
+export function DetailsStep({ c, isMobile, nameRef, tried = false, onPreview }) {
   const { form } = c
   // From another app: where it counts from comes first (it names the
   // tracker), then the name, the unit and the colour (P6.9).
   if (kindOf(c.draft) === 'auto') {
     return (
       <>
-        <ConnectionDraftFields form={form} tried={tried} />
+        <ConnectionDraftFields form={{ ...form, onPreview }} tried={tried} />
         <NameField form={form} inputRef={nameRef} />
         <UnitPrecision form={form} />
         <ColourField form={{ ...form, surface: isMobile ? 'page' : 'canvas' }} />

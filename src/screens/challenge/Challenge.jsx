@@ -4,7 +4,11 @@
 //
 //   - the head in the challenge's colour: back, Share (public only: a post
 //     would name a group in public) and More (edit and delete when it is
-//     yours, leave when you are in it), "Public challenge · 6 people" (the
+//     yours, leave when you are in it; leaving one you joined with a copy
+//     made for it offers "Also delete my copy (12 entries)", off by default;
+//     the owner's edit changes the name, what it's about, the dates and the
+//     target, each locked with its reason once it starts or someone else
+//     joins: utils/challengeEdit.js), "Public challenge · 6 people" (the
 //     board's field, or the people in it from the AppView,
 //     hooks/useChallengePeople, before anyone has logged: D14's "214
 //     people"), the name, the rule and the end, and your rank big ("3rd")
@@ -12,8 +16,9 @@
 //   - Standings (hooks/useChallengeBoard): a private group's board,
 //     assembled from the members' repos (works today); a public challenge's
 //     cross-user board from the AppView once it is online, and until then
-//     your own figure with an honest note (online, an empty board says the
-//     standings start with the challenge, or that nobody has logged yet);
+//     your own figure with an honest note (one still to start says its
+//     standings start when it does; online, an empty board says nobody has
+//     logged yet; a read that failed says so);
 //   - the people it invites, for an invite-only public challenge;
 //   - the foot: Invite and the main log action for the tracker you count it
 //     with, named for it ("Log Run", "Start Reading"; the log sheet, or the
@@ -34,6 +39,7 @@ import {
   Avatar,
   Button,
   Card,
+  Checkbox,
   Empty,
   Field,
   IconButton,
@@ -57,10 +63,12 @@ import {
   TextArea,
 } from '../../ui'
 import { Screen, ScreenHeader } from '../../app/Screen.jsx'
+import SyncStatus from '../../app/SyncStatus.jsx'
 import { GROUPS_PATH, profilePath, trackerPath, useBack } from '../../app/nav.js'
 import { openLogSheet } from '../../app/overlays.js'
 import {
   deleteChallenge,
+  deleteTracker,
   entriesFor,
   joinChallenge,
   leaveChallenge,
@@ -68,6 +76,7 @@ import {
   toggleArchive,
   toggleMilestone,
   updateChallenge,
+  updateTracker,
   useTrackers,
 } from '../../state/trackerStore.js'
 import { openBskyCompose } from '../../state/uiStore.js'
@@ -90,12 +99,12 @@ import { splitAtUri } from '../../utils/permalinks.js'
 import { challengeInvitePayload } from '../../utils/shareText.js'
 import { levelingFromXp } from '../../utils/leveling.js'
 import { isTouchDevice } from '../../utils/device.js'
+import { editFields, editModel, leaveModel, othersJoined } from '../../utils/challengeEdit.js'
 import {
   actionWords,
   boardNote,
   challengeColor,
   colorTrackerFor,
-  dayIso,
   dayOf,
   eyebrowFor,
   fmtFor,
@@ -183,6 +192,7 @@ function StandingsBlock({ challenge, board, joined, tracker, trackerGone, counte
   const space = spaceOf(challenge)
   const unit = unitWords(v)
   const days = board.measure === 'days'
+  const upcoming = phaseOf(v, now) === 'upcoming'
   const rows = boardRows(board.ranked, v, { days })
   let body
   if (board.loading && !rows.length) {
@@ -201,7 +211,8 @@ function StandingsBlock({ challenge, board, joined, tracker, trackerGone, counte
       </>
     )
   } else {
-    const mine = trackerGone ? null : standingFor({ v, status: board.status, entries: tracker ? entriesFor(tracker.uri) : null, now })
+    // Before it starts there is nothing of yours to count yet.
+    const mine = trackerGone || upcoming ? null : standingFor({ v, status: board.status, entries: tracker ? entriesFor(tracker.uri) : null, now })
     body = (
       <>
         {joined && mine && (
@@ -227,19 +238,26 @@ function StandingsBlock({ challenge, board, joined, tracker, trackerGone, counte
             : space
               ? board.error
                 ? 'The group’s standings couldn’t be read just now. They need a connection.'
-                : 'Nobody in the group has joined yet.'
+                : upcoming
+                  ? 'The standings start when the challenge does.'
+                  : 'Nobody in the group has joined yet.'
               : joined && !counted
                 ? 'It counts only the people it invites, so its board leaves you out.'
-                : live && board.measure
-                  ? // The AppView answered: its board (sql/022) only has people who logged inside the window.
-                    phaseOf(v, now) === 'upcoming'
-                    ? 'The standings start when the challenge does.'
-                    : joined && mine
+                : upcoming
+                  ? // Nothing counts before the first day, whoever is in.
+                    'The standings start when the challenge does.'
+                  : (live || board.answered) && board.measure
+                    ? // The AppView answered: its board (sql/022) only has people who logged inside the window.
+                      joined && mine
                       ? 'Nobody else has logged anything for it yet.'
                       : 'Nobody has logged anything for it yet.'
-                  : joined
-                    ? `Everyone’s standings show here once they’re online. Until then this is your own figure, from ${tracker?.value?.name || 'your tracker'}.`
-                    : 'Everyone’s standings show here once they’re online.'}
+                    : board.error === 'failed'
+                      ? joined
+                        ? `Everyone’s standings couldn’t be read just now. This is your own figure, from ${tracker?.value?.name || 'your tracker'}.`
+                        : 'Everyone’s standings couldn’t be read just now.'
+                      : joined
+                        ? `Everyone’s standings show here once they’re online. Until then this is your own figure, from ${tracker?.value?.name || 'your tracker'}.`
+                        : 'Everyone’s standings show here once they’re online.'}
         </p>
       </>
     )
@@ -316,44 +334,59 @@ function Invited({ challenge, myDid, desk }) {
   )
 }
 
-/** The owner's edit: name, description and the end (what it counts and how stay fixed). */
-function EditSheet({ open, onClose, challenge }) {
+/**
+ * The owner's edit (utils/challengeEdit.js): the name and what it's about,
+ * the dates and the target, each locked with its reason once it starts or
+ * someone else joins (`others`: people other than you in it, null while
+ * that can't be read). What it counts and how it's won stay fixed. A copy
+ * of yours made for it (`copy`) takes a new target too, so you aim where
+ * everyone does.
+ */
+function EditSheet({ open, onClose, challenge, others, copy }) {
   const v = challenge.value || {}
-  const start = dayOf(v.startDate)
-  const [name, setName] = useState('')
-  const [about, setAbout] = useState('')
-  const [end, setEnd] = useState('')
-  const [tried, setTried] = useState(false)
+  const now = useMinute()
+  const model = editModel(challenge, { now, others })
+  const blank = { name: '', about: '', start: '', end: '', target: '' }
+  const [draft, setDraft] = useState(blank)
+  const [problem, setProblem] = useState(null)
+  const [busy, setBusy] = useState(false)
   const nameRef = useRef(null)
+  const refs = { name: nameRef, start: useRef(null), end: useRef(null), target: useRef(null) }
   // A touch screen blurs a field focused on open (utils/mobileAutofocus.js, so
   // the keyboard doesn't jump up), which would leave focus on <body>: there
   // the sheet's panel takes it, as InviteSheet's does.
   const [touch] = useState(() => isTouchDevice())
   useEffect(() => {
     if (!open) return
-    setName(v.name || '')
-    setAbout(v.description || '')
-    setEnd(dayOf(v.endDate))
-    setTried(false)
+    const t = model.target
+    setDraft({ name: v.name || '', about: v.description || '', start: dayOf(v.startDate), end: dayOf(v.endDate), target: t ? String(t.value) : '' })
+    setProblem(null)
+    setBusy(false)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open])
-  const nameError = tried && !name.trim() ? 'Give it a name.' : undefined
-  const endError = tried && (!/^\d{4}-\d{2}-\d{2}$/.test(end) ? 'Pick an end.' : start && end < start ? 'The end is before the start.' : undefined)
+  const set = (k) => (e) => setDraft((d) => ({ ...d, [k]: e.target.value }))
+  const err = (k) => (problem?.field === k ? problem.message : undefined)
+
   const save = async () => {
-    setTried(true)
-    if (!name.trim()) {
-      nameRef.current?.focus()
+    if (busy) return
+    const res = editFields(challenge, draft, model)
+    if (res.problem) {
+      setProblem(res.problem)
+      refs[res.problem.field]?.current?.focus()
       return
     }
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(end) || (start && end < start)) return
-    const fields = { name: Array.from(name.trim()).slice(0, 100).join('') }
-    const text = about.trim()
-    fields.description = text ? Array.from(text).slice(0, 1500).join('') : undefined
-    if (end !== dayOf(v.endDate)) fields.endDate = dayIso(end)
-    await updateChallenge(challenge, fields)
-    pushToast(`${fields.name} is saved.`)
-    onClose?.()
+    setBusy(true)
+    try {
+      await updateChallenge(challenge, res.fields)
+      // Your copy made for it aims where everyone does.
+      if (res.fields.goal && copy) await updateTracker(copy, { goal: res.fields.goal })
+      pushToast(`${res.fields.name} is saved.`)
+      onClose?.()
+    } finally {
+      setBusy(false)
+    }
   }
+  const t = model.target
   return (
     <ResponsiveSheet
       open={open}
@@ -366,16 +399,50 @@ function EditSheet({ open, onClose, challenge }) {
           <Button variant="secondary" onClick={onClose}>
             Cancel
           </Button>
-          <Button full onClick={save}>
+          <Button full onClick={save} busy={busy} busyLabel="Saving">
             Save
           </Button>
         </>
       }
     >
       <div className={s.sheetBody}>
-        <Field ref={nameRef} label="Name" value={name} maxLength={200} onChange={(e) => setName(e.target.value)} error={nameError} />
-        <TextArea label="About it" note="optional" rows={3} maxLength={3000} value={about} onChange={(e) => setAbout(e.target.value)} />
-        <Field label="Ends" type="date" value={end} min={start || undefined} onChange={(e) => setEnd(e.target.value)} error={endError} />
+        <Field ref={nameRef} label="Name" value={draft.name} maxLength={200} onChange={set('name')} error={err('name')} />
+        <TextArea label="About it" note="optional" rows={3} maxLength={3000} value={draft.about} onChange={set('about')} />
+        <Field
+          ref={refs.start}
+          label="Starts"
+          type="date"
+          value={draft.start}
+          min={model.start.editable ? model.start.min : undefined}
+          readOnly={!model.start.editable}
+          hint={model.start.reason || undefined}
+          onChange={set('start')}
+          error={err('start')}
+        />
+        <Field
+          ref={refs.end}
+          label="Ends"
+          type="date"
+          value={draft.end}
+          min={model.end.min || undefined}
+          readOnly={!model.end.editable}
+          hint={model.end.reason || undefined}
+          onChange={set('end')}
+          error={err('end')}
+        />
+        {t && (
+          <Field
+            ref={refs.target}
+            label="Target"
+            type="number"
+            unit={t.unit || undefined}
+            value={draft.target}
+            readOnly={!t.editable}
+            hint={t.reason || (copy ? 'Your copy takes the new target too.' : undefined)}
+            onChange={set('target')}
+            error={err('target')}
+          />
+        )}
       </div>
     </ResponsiveSheet>
   )
@@ -445,7 +512,19 @@ function Page({ challenge }) {
   const [editOpen, setEditOpen] = useState(false)
   const [confirm, setConfirm] = useState(null) // 'leave' | 'delete'
   const [busy, setBusy] = useState(false)
+  // Leaving one you joined with a copy made for it may take the copy too (off by default).
+  const [dropCopy, setDropCopy] = useState(false)
   const leftToast = useRef(null)
+  const leaving = leaveModel({ challenge, participation, tracker, entries: tracker ? store.entriesByTracker?.[tracker.uri] || [] : [] })
+  // Who else is in it, for the owner's edit: a group's board, else the
+  // AppView's count of participant records (null while neither can say).
+  const others = space
+    ? board.loading || board.error || board.partial
+      ? null
+      : ranked.filter((r) => !r.you).length
+    : people.answered
+      ? othersJoined(people.count, joined)
+      : null
 
   const openJoin = () => {
     // The leave toast would sit over the sheet's privacy sentence.
@@ -477,7 +556,8 @@ function Page({ challenge }) {
         {gap && <span>{gap}</span>}
       </>
     )
-  } else if (joined && !trackerGone) {
+  } else if (joined && !trackerGone && phase !== 'upcoming') {
+    // Before it starts nothing counts yet: the head says when it starts.
     const mine = standingFor({ v, status, entries: tracker ? entriesFor(tracker.uri) : null, now })
     if (mine) {
       value = mine.strong
@@ -505,7 +585,18 @@ function Page({ challenge }) {
       )
   const menuItems = [
     ...(owner ? [{ label: 'Edit the challenge', icon: <Icons.edit size={18} />, onSelect: () => setEditOpen(true) }] : []),
-    ...(joined ? [{ label: 'Leave the challenge', icon: <Icons.leave size={18} />, onSelect: () => setConfirm('leave') }] : []),
+    ...(joined
+      ? [
+          {
+            label: 'Leave the challenge',
+            icon: <Icons.leave size={18} />,
+            onSelect: () => {
+              setDropCopy(false)
+              setConfirm('leave')
+            },
+          },
+        ]
+      : []),
     ...(owner ? [{ label: 'Delete the challenge', icon: <Icons.close size={18} />, onSelect: () => setConfirm('delete'), separated: true }] : []),
     ...(report ? [report] : []),
   ]
@@ -517,9 +608,15 @@ function Page({ challenge }) {
     setBusy(true)
     try {
       if (confirm === 'leave') {
+        const drop = leaving.copy && dropCopy && tracker
         await leaveChallenge(challenge.uri)
+        if (drop) await deleteTracker(tracker)
         leftToast.current = pushToast(
-          trackerGone ? `You left ${v.name || 'the challenge'}.` : `You left ${v.name || 'the challenge'}. ${name} and everything in it stay yours.`,
+          trackerGone
+            ? `You left ${v.name || 'the challenge'}.`
+            : drop
+              ? `You left ${v.name || 'the challenge'}. Your copy is deleted.`
+              : `You left ${v.name || 'the challenge'}. ${name} and everything in it stay yours.`,
         )
         setConfirm(null)
       } else if (confirm === 'delete') {
@@ -538,7 +635,18 @@ function Page({ challenge }) {
 
   const backActions = (
     <>
-      {!space && <IconButton variant="bare" label="Share this challenge" icon={<Icons.share size={20} />} onClick={share} disabled={!online} />}
+      {/* The sync status on a phone (spec 10.5); desktop has it in the sidebar. */}
+      {phone && <SyncStatus layout="phone" surface="solid" />}
+      {!space && (
+        <IconButton
+          variant="bare"
+          label={online ? 'Share this challenge' : 'Share this challenge (needs a connection)'}
+          icon={<Icons.share size={20} />}
+          // Offline it stays in reach and says why it can't post (architecture rule 8).
+          aria-disabled={!online || undefined}
+          onClick={online ? share : () => pushToast('Sharing to Bluesky needs a connection.', 'info')}
+        />
+      )}
       {menuItems.length > 0 && <Menu label={menuLabel} items={menuItems} />}
     </>
   )
@@ -607,7 +715,7 @@ function Page({ challenge }) {
       </div>
       <JoinSheet open={joinOpen} onClose={() => setJoinOpen(false)} challenge={challenge} displayName={session?.displayName || undefined} color={color} />
       <InviteSheet open={inviteOpen} onClose={() => setInviteOpen(false)} challenge={challenge} session={session} mine={owner} />
-      {owner && <EditSheet open={editOpen} onClose={() => setEditOpen(false)} challenge={challenge} />}
+      {owner && <EditSheet open={editOpen} onClose={() => setEditOpen(false)} challenge={challenge} others={others} copy={leaving.copy ? tracker : null} />}
       <ResponsiveSheet
         open={!!confirm}
         onClose={() => setConfirm(null)}
@@ -617,7 +725,9 @@ function Page({ challenge }) {
             ? 'It goes for everyone. The trackers people joined with stay theirs.'
             : trackerGone
               ? 'You come off the board and it leaves your list.'
-              : `You come off the board. ${name} and everything in it stay yours.`
+              : leaving.copy && dropCopy
+                ? 'You come off the board, and the copy made for it is deleted with everything logged in it. That can’t be undone.'
+                : `You come off the board. ${name} and everything in it stay yours.`
         }
         footer={
           <>
@@ -625,11 +735,17 @@ function Page({ challenge }) {
               {confirm === 'delete' ? 'Keep it' : 'Stay in'}
             </Button>
             <Button full onClick={doConfirm} busy={busy} busyLabel={confirm === 'delete' ? 'Deleting' : 'Leaving'}>
-              {confirm === 'delete' ? 'Delete' : 'Leave'}
+              {confirm === 'delete' ? 'Delete' : leaving.copy && dropCopy ? 'Leave and delete' : 'Leave'}
             </Button>
           </>
         }
-      />
+      >
+        {confirm === 'leave' && leaving.copy && !trackerGone && (
+          <div className={s.sheetBody}>
+            <Checkbox label={leaving.label} checked={dropCopy} onChange={(e) => setDropCopy(e.target.checked)} />
+          </div>
+        )}
+      </ResponsiveSheet>
     </Screen>
   )
 }

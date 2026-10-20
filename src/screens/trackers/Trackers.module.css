@@ -228,3 +228,73 @@
     display: flex;
   }
 }
+
+/* ---- folders (D-13) ----------------------------------------------------- */
+
+/* A folder with nothing live in it, kept in its place so it can be edited. */
+.groupEmpty {
+  margin: 0;
+  padding: 6px 6px 10px;
+  font-size: var(--fs-caption);
+  line-height: var(--lh-caption);
+  font-weight: var(--fw-semibold);
+  color: var(--dim);
+}
+
+/* New folder at the list's end on a phone (the tools row has no room). */
+.addBelow {
+  margin-top: var(--s-3);
+}
+
+.folderForm {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-5);
+}
+
+.sheetNote {
+  margin: 0;
+  font-size: var(--fs-secondary);
+  line-height: var(--lh-secondary);
+  color: var(--dim);
+}
+
+.folderOrderTitle {
+  margin: 0 0 var(--s-2);
+  font-size: var(--fs-caption);
+  line-height: var(--lh-caption);
+  font-weight: var(--fw-bold);
+  color: var(--dim);
+}
+
+.orderList {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.orderRow {
+  min-height: 52px;
+  padding: 4px 0;
+  display: flex;
+  align-items: center;
+  gap: var(--s-3);
+  box-shadow: var(--shadow-hairline);
+}
+
+.orderRow:last-child {
+  box-shadow: none;
+}
+
+.orderName {
+  flex: 1;
+  min-width: 0;
+  font-size: var(--fs-row);
+  line-height: var(--lh-row);
+  font-weight: var(--fw-bold);
+  overflow-wrap: anywhere;
+}
+
+.up {
+  transform: rotate(180deg);
+}

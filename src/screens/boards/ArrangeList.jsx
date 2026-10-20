@@ -5,6 +5,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Button, IconButton, Icons, RowIcon } from '../../ui'
 import { moveChart, widgetTile } from '../../utils/dashboard.js'
+import { useMinute } from '../../hooks/useMinute.js'
 import { TrackerGlyph } from '../shared/TrackerGlyph.jsx'
 import { colorIdOf } from '../../utils/trackerGlyph.js'
 import s from './Boards.module.css'
@@ -15,6 +16,7 @@ import s from './Boards.module.css'
  */
 export default function ArrangeList({ charts = [], trackers = [], entriesByTracker = {}, name, onOrder, onEdit }) {
   const listRef = useRef(null)
+  const now = useMinute()
   const [said, setSaid] = useState('')
   const [keep, setKeep] = useState(null) // { uri, dir } to refocus after a move
   const order = charts.map((w) => w.uri)
@@ -41,7 +43,7 @@ export default function ArrangeList({ charts = [], trackers = [], entriesByTrack
       <ol className={s.arrange} ref={listRef} aria-label={`Charts on ${name}, in order`}>
         {charts.map((w, i) => {
           const t = trackers.find((x) => x.uri === w.value?.tracker) || null
-          const m = widgetTile(w, t, (t && entriesByTracker[t.uri]) || [])
+          const m = widgetTile(w, t, (t && entriesByTracker[t.uri]) || [], now)
           const first = i === 0
           const last = i === charts.length - 1
           return (

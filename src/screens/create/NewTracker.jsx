@@ -21,7 +21,7 @@ import { useCreateTracker } from '../../hooks/useCreateTracker.js'
 import { useTrackerSettingsReveal } from '../../hooks/useTrackerSettingsReveal.js'
 import { pushToast } from '../../state/toastStore.js'
 import { Button, ResponsiveSheet, StepList } from '../../ui'
-import { ONE_PAGE, STEPS, kindOf, pathForStep, pickKind, reachableStep, stepBlocker, stepForPath, stepValue } from '../../utils/trackerForm.js'
+import { ONE_PAGE, STEPS, autoPreviewTile, kindOf, pathForStep, pickKind, reachableStep, stepBlocker, stepForPath, stepValue } from '../../utils/trackerForm.js'
 import { connectionBlocker } from '../../utils/connectionForm.js'
 import { DetailsStep, GoalStep, KindStep, WhoStep } from './Steps.jsx'
 import OnePage from './OnePage.jsx'
@@ -91,6 +91,8 @@ export default function NewTracker() {
   }, [hasDraft])
   // Why Next did nothing, shown once it has been pressed (not before).
   const [tried, setTried] = useState(false)
+  // From another app: its connection preview's figures, for "How it will look".
+  const [autoFacts, setAutoFacts] = useState(null)
   useEffect(() => setTried(false), [step])
 
   const exit = useCallback(() => {
@@ -206,10 +208,10 @@ export default function NewTracker() {
               c.setDraft(d)
               go('details')
             }} />}
-            {step === 'details' && <DetailsStep c={c} isMobile={isMobile} nameRef={nameRef} tried={tried} />}
+            {step === 'details' && <DetailsStep c={c} isMobile={isMobile} nameRef={nameRef} tried={tried} onPreview={setAutoFacts} />}
             {step === 'goal' && <GoalStep c={c} />}
             {step === 'who' && <WhoStep c={c} />}
-            {onePage && <OnePage c={c} isMobile={isMobile} tried={tried} />}
+            {onePage && <OnePage c={c} isMobile={isMobile} tried={tried} onPreview={setAutoFacts} />}
             <div className={s.phoneOnly}>{onePageLink}</div>
           </div>
           <div className={s.foot}>
@@ -230,7 +232,15 @@ export default function NewTracker() {
             </div>
           </div>
         </form>
-        {!isMobile && <Preview draft={c.draft} offProfile={c.visibility === 'unlisted'} checkin={!c.checkinsBlocked} headingId={previewId} />}
+        {!isMobile && (
+          <Preview
+            draft={c.draft}
+            offProfile={c.visibility === 'unlisted'}
+            checkin={!c.checkinsBlocked}
+            headingId={previewId}
+            auto={kindOf(c.draft) === 'auto' ? autoPreviewTile(autoFacts, { connection: c.draft.connection, unit: c.draft.config?.unit || '', importPast: !!c.draft.connectionBackfill }) : null}
+          />
+        )}
       </div>
       <ResponsiveSheet
         open={leaveGuard.state === 'blocked'}

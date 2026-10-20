@@ -976,15 +976,13 @@ if (typeof fixture?.deterministicEntryRkey === 'function') {
 }
 
 /* ==========================================================================
-   Labels and the landing sample's determinism (moved from check-timeline,
-   which the swap deletes with the engine: data-map §8). Engine-free: the
-   week comes from utils/dates.js and the reading from utils/readings.js.
+   Labels (moved from check-timeline, which the swap deleted with the engine:
+   data-map §8). The landing sample's determinism group moved to
+   check-welcome.mjs with buildLandingWeek; the legacy buildLandingSample is
+   gone.
    ========================================================================== */
 
 const labels = await import('../src/utils/labels.js')
-const { buildLandingSample } = await import('../src/utils/landingSample.js')
-const dates = await import('../src/utils/dates.js')
-const readings = await import('../src/utils/readings.js')
 
 group('labels · a tracker’s colour', () => {
   ok(labels.labelOf({ value: { color: 'brick' } }) === 'brick', 'a label id passes through')
@@ -999,46 +997,6 @@ group('labels · a tracker’s colour', () => {
   // data-map §4.2: the Multitrack token helpers went with public/theme.css;
   // the UI applies data-label and tokens.css maps it to the --l-* roles.
   ok(['labelVar', 'labelHex', 'tintFor', 'TINTS'].every((k) => !(k in labels)), 'no colour helpers: a label is a data-label id, never a CSS value')
-})
-
-group('landing sample · deterministic for its moment', () => {
-  const SUBSTRATES = ['number', 'time', 'list', 'dataset', 'game', 'project']
-  const plus = (d, n) => {
-    const x = new Date(d)
-    x.setDate(x.getDate() + n)
-    return x
-  }
-  // The artboards' moment, a Monday at breakfast (an almost empty week) and a
-  // Sunday at bedtime (the fullest week the sample can draw).
-  const moments = [
-    ['Sat 14:32', new Date(2026, 8, 19, 14, 32)],
-    ['Mon 07:00', new Date(2026, 8, 14, 7, 0)],
-    ['Sun 23:30', new Date(2026, 8, 20, 23, 30)],
-  ]
-  for (const [label, when] of moments) {
-    const s = buildLandingSample(when)
-    const win = dates.weekWindow(when, when)
-    ok(JSON.stringify(buildLandingSample(when)) === JSON.stringify(s), `${label}: the same sample every time for the same now`)
-    ok(s.trackers.length === 7, `${label}: seven trackers`)
-    const subs = new Set(s.trackers.map((t) => t.substrate))
-    ok(SUBSTRATES.every((k) => subs.has(k)), `${label}: one of every substrate`)
-    const all = Object.values(s.entriesByTracker).flat()
-    ok(all.every((e) => Date.parse(e.value.createdAt) <= when.getTime()), `${label}: nothing is dated after now`)
-    ok(all.every((e) => e.value.date >= dates.dayKey(plus(win.start, -7)) && e.value.date <= dates.dayKey(when)), `${label}: every entry is dated within last week or this one, up to today`)
-    ok(all.some((e) => e.value.date < dates.dayKey(win.start)), `${label}: last week is there`)
-    ok(all.every((e) => e.value.tracker && e.rkey && e.uri), `${label}: entries carry uri, rkey and tracker`)
-    for (const t of s.trackers) ok(typeof readings.trackerReading(t, s.entriesByTracker[t.uri] || [], when, s) === 'string', `${label}: ${t.value.name} has a reading`)
-    const reading = s.trackers.find((t) => t.value.name === 'Reading')
-    ok(s.runningTimer.trackerUri === reading.uri && Date.parse(s.runningTimer.startedAt) === when.getTime() - 42 * 60 * 1000, `${label}: the clock started 42 minutes ago, on Reading`)
-  }
-  const sun = buildLandingSample(moments[2][1])
-  const run = sun.trackers.find((t) => t.value.name === 'Run')
-  const sunday = readings.trackerReading(run, sun.entriesByTracker[run.uri], moments[2][1], sun)
-  ok(sunday === '20.0 of 20 km', `on Sunday night the week's run lands on its target: ${sunday}`)
-  const mon = buildLandingSample(moments[1][1])
-  const monWeek = dates.weekWindow(moments[1][1], moments[1][1]).cols[0].key
-  ok(Object.values(mon.entriesByTracker).flat().every((e) => e.value.date < monWeek), 'a Monday at 07:00 has nothing logged this week yet, only the clock')
-  ok(JSON.stringify(buildLandingSample(moments[0][1])) !== JSON.stringify(buildLandingSample(moments[2][1])), 'another moment, another sample')
 })
 
 console.log('')

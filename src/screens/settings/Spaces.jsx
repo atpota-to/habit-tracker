@@ -20,14 +20,16 @@
 //     verbatim, once (decision D-8 is open: SPACE_COPY is the one place).
 //
 // Making the space and re-checking are NET: offline the buttons are off and
-// say why. spaceStore toasts its own failures.
+// say why. spaceStore toasts its own failures. Opened from You or from
+// Settings, its way back names which (hooks/useYouBack).
 import { useId } from 'react'
 import { Link } from 'react-router-dom'
 import { Button, Empty, Icons, List, ListRow, Loading, PrivacyNote, RowIcon, Section, SkeletonRow } from '../../ui'
 import { Screen, ScreenBody, ScreenHeader } from '../../app/Screen.jsx'
-import { GROUPS_PATH, NEW_GROUP_PATH, NEW_TRACKER_PATH, SETTINGS_PATH, TRACKERS_PATH, trackerPath, useBack } from '../../app/nav.js'
+import { GROUPS_PATH, NEW_GROUP_PATH, NEW_TRACKER_PATH, TRACKERS_PATH, trackerPath } from '../../app/nav.js'
 import { SPACE_COPY } from '../../constants/spaces.js'
 import { useSpaceSettings } from '../../hooks/useSpaceSettings.js'
+import { useYouBack } from '../../hooks/useYouBack.js'
 import { groupRowWords } from '../../utils/spacesView.js'
 import { TrackerGlyph } from '../shared/TrackerGlyph.jsx'
 import { colorIdOf } from '../../utils/trackerGlyph.js'
@@ -175,7 +177,7 @@ function Off({ m }) {
 }
 
 export default function Spaces() {
-  const back = useBack(SETTINGS_PATH, 'Settings')
+  const back = useYouBack('settings')
   const titleId = useId()
   const m = useSpaceSettings()
   return (

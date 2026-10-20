@@ -54,6 +54,7 @@ import { usePeopleActor } from '../../hooks/usePeopleActor.js'
 import { usePeopleStreak } from '../../hooks/usePeopleStreak.js'
 import { usePeopleWeek } from '../../hooks/usePeopleWeek.js'
 import { markAppViewLive, useFriendsAppView } from '../../hooks/useFriendsAppView.js'
+import { useFriendsOccurrences } from '../../hooks/useFriendsOccurrences.js'
 import { useUserProfile } from '../../hooks/useUserProfile.js'
 import { useUserLevel } from '../../hooks/useUserLevel.js'
 import { useProfiles } from '../../hooks/useProfiles.js'
@@ -64,7 +65,7 @@ import { BADGES_BY_ID, levelingFromXp } from '../../utils/leveling.js'
 import { levelWords } from '../../utils/levelText.js'
 import { entriesFromItems } from '../../utils/feedItem.js'
 import { cardGate, cardWords, clusterItems, decorateAppItem } from '../../utils/friendsFeed.js'
-import { PROFILE_TABS, countWords, isPeopleTab, levelChip, profileTab, streakWords, trackerTile } from '../../utils/friendsProfile.js'
+import { PROFILE_TABS, countWords, isPeopleTab, levelChip, profileTab, streakWords, tileNames, trackerTile } from '../../utils/friendsProfile.js'
 import FriendCard from '../friends/FriendCard.jsx'
 import { profileLink, shareLink } from '../friends/share.js'
 import PublicTiles from './PublicTiles.jsx'
@@ -282,28 +283,36 @@ function Head({ did, actor, p, titleId, level, streak, mod, desktop, avState }) 
         {handle ? <p className={s.handle}>@{handle}</p> : naming ? <Skeleton width={150} height={14} className={s.handleSkeleton} /> : <p className={s.handle}>{did}</p>}
         {p.effective.description && !p.blocked && <p className={s.bio}>{p.effective.description}</p>}
         {!p.blocked && (
+          // Two groups that wrap whole (the chips, then the counts), so a
+          // phone never leaves "180 following" alone on a line.
           <div className={s.meta}>
-            {chip && (
-              <Chip tone="neutral" size="sm" className={s.levelChip}>
-                {chip}
-              </Chip>
+            {(chip || streakText || p.supporter) && (
+              <span className={s.chips}>
+                {chip && (
+                  <Chip tone="neutral" size="sm" className={s.levelChip}>
+                    {chip}
+                  </Chip>
+                )}
+                {streakText && (
+                  <Chip tone="neutral" size="sm" className={s.levelChip}>
+                    {streakText}
+                  </Chip>
+                )}
+                {p.supporter && (
+                  <Chip tone="neutral" size="sm" icon={<Icons.heart size={14} />} className={s.levelChip}>
+                    Supporter
+                  </Chip>
+                )}
+              </span>
             )}
-            {streakText && (
-              <Chip tone="neutral" size="sm" className={s.levelChip}>
-                {streakText}
-              </Chip>
-            )}
-            {p.supporter && (
-              <Chip tone="neutral" size="sm" icon={<Icons.heart size={14} />} className={s.levelChip}>
-                Supporter
-              </Chip>
-            )}
-            <Link to={profilePath(actor, 'followers')} className={s.count}>
-              {followers.figure && <strong>{followers.figure}</strong>} {followers.noun}
-            </Link>
-            <Link to={profilePath(actor, 'following')} className={s.count}>
-              {following.figure && <strong>{following.figure}</strong>} {following.noun}
-            </Link>
+            <span className={s.counts}>
+              <Link to={profilePath(actor, 'followers')} className={s.count}>
+                {followers.figure && <strong>{followers.figure}</strong>} {followers.noun}
+              </Link>
+              <Link to={profilePath(actor, 'following')} className={s.count}>
+                {following.figure && <strong>{following.figure}</strong>} {following.noun}
+              </Link>
+            </span>
           </div>
         )}
         {!p.blocked && (
@@ -357,7 +366,9 @@ function TrackersTab({ did, p, now, who, avState }) {
       />
     )
   }
-  const tiles = p.publicTrackers.map((row) => {
+  // Two of their trackers with one name still read apart ("Run (2)").
+  const names = tileNames(p.publicTrackers)
+  const tiles = p.publicTrackers.map((row, i) => {
     const entries = row.kind === 'list' ? [...(week.byTracker[row.uri] || []), ...(recent[row.uri] || [])] : week.byTracker[row.uri] || []
     const tile = trackerTile(row, entries, now, { partial: week.partial })
     // Report a tracker from its tile's More menu (never your own).
@@ -366,8 +377,8 @@ function TrackersTab({ did, p, now, who, avState }) {
       session?.did || null,
       'Report this tracker',
     )
-    const meta = report ? <Menu label={`More: report ${tile.title}`} items={[report]} /> : undefined
-    return { row, tile, copy: copies.get(row.uri) || null, meta }
+    const meta = report ? <Menu label={`More: report ${names[i]}`} items={[report]} /> : undefined
+    return { row, tile, copy: copies.get(row.uri) || null, meta, name: names[i] }
   })
   return (
     <section aria-labelledby={headId}>
@@ -399,14 +410,16 @@ function CheckinsTab({ did, p, now, desktop, mod, avState }) {
       alive = false
     }
   }, [needsEdge, viewer, did])
+  // Their cards name the check-in they were answered in, off their PDS.
+  const occurrenceOf = useFriendsOccurrences(p.feed, { viewerDid: viewer })
   const cards = useMemo(
     () =>
-      clusterItems(p.feed.map(decorateAppItem), { leads: leads.current })
+      clusterItems(p.feed.map(decorateAppItem), { leads: leads.current, occurrenceOf })
         .filter((c) => cardWords(c, now).shown)
         .map((c) => ({ ...c, gate: cardGate(c, { viewerDid: viewer, follows: isFollowing, edge }) })),
     // follows re-runs the local half of the gate
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [p.feed, viewer, edge, follows],
+    [p.feed, viewer, edge, follows, occurrenceOf],
   )
   useEffect(() => {
     for (const c of cards) if (c.lead?.uri) leads.current.add(c.lead.uri)

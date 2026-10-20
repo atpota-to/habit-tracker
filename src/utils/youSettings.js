@@ -66,6 +66,16 @@ export function engagementChoices() {
   return ENGAGEMENT_OPTIONS.map((o) => ({ value: o.value, title: o.label, description: lines[o.value] || o.help }))
 }
 
+/**
+ * The account default for who can like and reply is only what a NEW tracker
+ * is stamped with (docs/MODERATION.md §2): a viewer reads each tracker's own
+ * mode, never this preference, and "Use it for all" stamps every tracker
+ * explicitly. So the row carries its scope under D16's words, and the sheet
+ * says what it reaches; neither reads as account-wide.
+ */
+export const ENGAGEMENT_SCOPE = 'For new trackers'
+export const ENGAGEMENT_SHEET_WORDS = 'New trackers start with this. Each tracker can change it in its own settings.'
+
 /** Show my streak on my profile (D-10, D-16): absent is off. */
 export const showStreakOf = (preferences) => preferences?.showStreak === true
 export const onOffWord = (on) => (on ? 'On' : 'Off')

@@ -6,7 +6,7 @@ import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Button, ResponsiveSheet } from '../../../ui'
 import { TRACKERS_PATH, trackerPath } from '../../../app/nav.js'
-import { copyTracker, deleteTracker, spaceOf, toggleArchive } from '../../../state/trackerStore.js'
+import { copyTracker, deleteTracker, spaceOf, toggleArchive, useTrackers } from '../../../state/trackerStore.js'
 import { pushToast } from '../../../state/toastStore.js'
 import { substrateOf } from '../../../constants/kinds.js'
 import { exportTrackerCsv, exportTrackerJson } from '../../../utils/exportData.js'
@@ -22,6 +22,8 @@ import s from './Form.module.css'
  */
 export default function MoreSection({ tracker, entries = [], onLeave, headingLevel = 2, bare = false }) {
   const navigate = useNavigate()
+  // A project's linked steps are done when their tracker's goal is (derived, never stored).
+  const { trackers, entriesByTracker } = useTrackers()
   const [confirm, setConfirm] = useState(false)
   const [busy, setBusy] = useState(false)
   const v = tracker.value || {}
@@ -83,7 +85,7 @@ export default function MoreSection({ tracker, entries = [], onLeave, headingLev
         {archived && <p className={s.note}>Archived: kept with its history, out of your lists and check-ins, and nothing can be logged until it is back.</p>}
         <div className={s.tight}>
           <div className={s.actions}>
-            <Button variant="secondary" size="sm" disabled={!exportable} onClick={() => exportTrackerCsv(tracker, entries)}>
+            <Button variant="secondary" size="sm" disabled={!exportable} onClick={() => exportTrackerCsv(tracker, entries, { trackers, entriesByTracker })}>
               Export CSV
             </Button>
             <Button variant="secondary" size="sm" disabled={!exportable} onClick={() => exportTrackerJson(tracker, entries)}>

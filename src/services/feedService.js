@@ -84,7 +84,9 @@ function excludeAuthors(query, excludeSet) {
 
 // Global feed: everyone's public activity, newest first. `before` is an
 // indexed_at cursor (the last item of the previous page) for older pages.
-export async function loadGlobalFeed({ viewerDid = null, blockedDids = [], limit = 40, before = null } = {}) {
+// `onError` (optional) hears a read that failed, which still answers empty,
+// so a screen can tell "couldn't load" from "nothing yet".
+export async function loadGlobalFeed({ viewerDid = null, blockedDids = [], limit = 40, before = null, onError = null } = {}) {
   if (!supabase) return []
   try {
     const exclude = await loadBlockExclusion(viewerDid, blockedDids, { localOutgoing: true })
@@ -98,9 +100,13 @@ export async function loadGlobalFeed({ viewerDid = null, blockedDids = [], limit
     q = excludeAuthors(q, exclude)
     if (before) q = q.lt('indexed_at', before)
     const { data, error } = await q
-    if (error) return []
+    if (error) {
+      onError?.(error)
+      return []
+    }
     return enrichEntries(data || [], viewerDid, exclude)
-  } catch {
+  } catch (e) {
+    onError?.(e)
     return []
   }
 }
@@ -110,7 +116,8 @@ export async function loadGlobalFeed({ viewerDid = null, blockedDids = [], limit
 // counts immediately, instead of waiting for the follow record to be indexed;
 // falls back to the AppView graph. Returns { items, followingCount } so the
 // caller can tell "you follow nobody" from "your follows haven't logged yet".
-export async function loadFollowingFeed({ did, followees = null, blockedDids = [], limit = 40, before = null } = {}) {
+// `onError` as for loadGlobalFeed.
+export async function loadFollowingFeed({ did, followees = null, blockedDids = [], limit = 40, before = null, onError = null } = {}) {
   if (!supabase) return { items: [], followingCount: (followees || []).filter(Boolean).length }
   try {
     const exclude = await loadBlockExclusion(did, blockedDids, { localOutgoing: true })
@@ -130,10 +137,14 @@ export async function loadFollowingFeed({ did, followees = null, blockedDids = [
       .limit(limit)
     if (before) q = q.lt('indexed_at', before)
     const { data, error } = await q
-    if (error) return { items: [], followingCount: targets.length }
+    if (error) {
+      onError?.(error)
+      return { items: [], followingCount: targets.length }
+    }
     const items = await enrichEntries(data || [], did, exclude)
     return { items, followingCount: targets.length }
-  } catch {
+  } catch (e) {
+    onError?.(e)
     return { items: [], followingCount: 0 }
   }
 }

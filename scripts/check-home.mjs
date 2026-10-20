@@ -379,7 +379,8 @@ check('nothing due: the evening at 20:30 as the smaller upcoming hero at 14:00',
   const u = m.checkins.upcoming
   eq(u.state, 'upcoming')
   eq(u.headline, 'Next at 20:30')
-  eq(u.line, '6 trackers, about 2 minutes. You can start it early.')
+  // The fixture's device reminds about the evening (P6.3), so the line says so.
+  eq(u.line, '6 trackers, about 2 minutes. This device will remind you, or start it early.')
   eq(u.startable, true)
   eq(u.streak, '23-day streak')
   eq(names(m.today.todo), ['Stretch', 'Mood', 'Run', 'Strength', 'Garden log'])
@@ -391,9 +392,36 @@ check('done for the day: tomorrow morning as a quiet card', () => {
   eq(m.checkins.hero, null)
   eq(m.checkins.upcoming.headline, 'Tomorrow at 07:00')
   eq(m.checkins.upcoming.startable, false)
-  eq(m.checkins.upcoming.line, '2 trackers, under a minute.')
+  eq(m.checkins.upcoming.line, '2 trackers, under a minute. This device will remind you.')
   eq(m.checkins.pending.size, 0)
   assert.ok(!m.ledger.footnote.includes('Dashed'), 'nothing dashed when nothing is to come')
+})
+
+check('reminders: the words say so only when this device reminds (spec §10.10)', () => {
+  const at = (variant, built, now, devPatch) => {
+    const st = stateOf(variant, built, now)
+    const base = st.deviceFor
+    return modelOf({ ...st, deviceFor: (id) => (devPatch[id] === undefined ? base(id) : devPatch[id]) })
+  }
+  // Reminders off on this device: nothing promises one.
+  const off = at('artboard', '2026-10-18T20:20', '2026-10-18T14:00', { evening: { times: ['20:30'] }, morning: { times: ['07:00'] } })
+  eq(off.checkins.upcoming.line, '6 trackers, about 2 minutes. You can start it early.')
+  const offDone = at('evening:done', '2026-10-18T21:14', '2026-10-18T21:40', { evening: { times: ['20:30'] }, morning: { times: ['07:00'] } })
+  eq(offDone.checkins.upcoming.line, '2 trackers, under a minute.')
+  // On, but no time here for it: it can't remind, so nothing says it will.
+  const noTime = at('artboard', '2026-10-18T20:20', '2026-10-18T14:00', { evening: { remind: true }, morning: { times: ['07:00'] } })
+  assert.ok(!JSON.stringify(noTime.checkins).includes('remind'), 'no time here: no reminder words')
+  // A random check-in, its moment still to come today.
+  const rnd = at('random-due', '2026-10-18T09:00', '2026-10-18T09:00', { 'mood-sample': { window: { from: '10:00', to: '20:00' }, remind: true } })
+  const mood = [rnd.checkins.hero, rnd.checkins.upcoming, ...rnd.checkins.others].find((d) => d && d.id === 'mood-sample')
+  assert.ok(mood, 'the mood check-in shows')
+  assert.ok(/^This device reminds you between \d\d:\d\d and \d\d:\d\d, or answer now\.$/.test(mood.line || ''), `random, reminding: ${mood.line}`)
+  const rndOff = at('random-due', '2026-10-18T09:00', '2026-10-18T09:00', { 'mood-sample': { window: { from: '10:00', to: '20:00' } } })
+  const moodOff = [rndOff.checkins.hero, rndOff.checkins.upcoming, ...rndOff.checkins.others].find((d) => d && d.id === 'mood-sample')
+  assert.ok(/^The first moment comes between/.test(moodOff.line || ''), `random, not reminding: ${moodOff.line}`)
+  eq(H.remindsHere({ schedule: { kind: 'count', count: 2, period: 'week' } }, { remind: true }), false, 'a count check-in has no moment to remind at')
+  eq(H.remindsHere({ schedule: { kind: 'times', count: 1 } }, { remind: true, times: ['07:00'] }), true)
+  eq(H.remindsHere({ schedule: { kind: 'times', count: 1 } }, { times: ['07:00'] }), false)
 })
 
 check('a random moment waiting gets the hero; the evening is a row', () => {

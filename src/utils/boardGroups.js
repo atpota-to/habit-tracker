@@ -4,8 +4,14 @@
 //   checkinGroups(input)   by check-in: each check-in a group with its time
 //                          and state ("20:30 · 6 to go", "Done 07:12"), then
 //                          "Not in a check-in"
-//   folderGroups(...)      by folder (group space descriptors left out)
+//   folderGroups(...)      by folder (group space descriptors left out; the
+//                          list keeps an empty folder, so it can be edited)
 //   filterGroups(...)      the groups with only the trackers a search matches
+//   folderPickList(...)    the trackers a folder can hold (live, same repo)
+//   folderMembersToSave()  a folder's members after the folder sheet: the
+//                          chosen trackers in their order, and what it held
+//                          that the sheet didn't list (challenges, archived)
+//   moveMember(...)        one tracker a place up or down in a folder
 //
 // A tracker asked by several check-ins is drawn once, under the first one
 // that still asks today (then the finished ones, then the paused ones).
@@ -13,7 +19,8 @@
 // (scripts/check-trackers.mjs).
 
 import { nextOccurrence, slotProgress, progressFor, isPaused, hhmm, dayKey, addDays } from './checkin.js'
-import { groupTracks, matchesQuery } from './trackers.js'
+import { groupTracks, isSpaceDescriptor, matchesQuery } from './trackers.js'
+import { isSpaceUri } from './spaceUri.js'
 import { weekdayName } from './dates.js'
 
 const live = (trackers) => (trackers || []).filter((t) => t?.uri && !t.value?.archivedAt)
@@ -115,14 +122,18 @@ export function checkinGroups({ trackers, checkins, records = [], entriesByTrack
 }
 
 /**
- * The live trackers grouped by folder (D-13), group space descriptors and
- * empty folders left out: `[{ key, kind: 'folder' | 'none', title, meta,
- * trackers }]`. The trackers in no folder come last as "In no folder"; with
- * no folders at all the one group is titled null.
+ * The live trackers grouped by folder (D-13), group space descriptors left
+ * out: `[{ key, kind: 'folder' | 'none', title, meta, trackers, empty? }]`.
+ * The trackers in no folder come last as "In no folder"; with no folders at
+ * all the one group is titled null. A folder with no live tracker of its own
+ * is left out, unless `withEmpty` (the list, where folders are edited): then
+ * it keeps its place with no trackers and `empty` says why in a line ("Nothing
+ * in it yet.", "Its trackers are archived."). A tracker in two folders shows
+ * in both.
  */
-export function folderGroups(trackers, folders) {
-  const groups = groupTracks(live(trackers), folders)
-  return groups.map((g) => ({
+export function folderGroups(trackers, folders, { withEmpty = false } = {}) {
+  const pool = live(trackers)
+  const groups = groupTracks(pool, folders).map((g) => ({
     key: g.key,
     kind: g.key === 'ungrouped' ? 'none' : 'folder',
     checkinId: null,
@@ -133,6 +144,70 @@ export function folderGroups(trackers, folders) {
     toGo: 0,
     trackers: g.tracks,
   }))
+  if (!withEmpty) return groups
+  const all = (folders || []).filter((f) => f?.uri && !isSpaceDescriptor(f))
+  const shown = new Set(groups.map((g) => g.key))
+  if (!all.some((f) => !shown.has(f.uri))) return groups
+  // Rebuild in folder order, with the empty ones in their places and "In no folder" last.
+  const byKey = new Map(groups.map((g) => [g.key, g]))
+  const liveUris = new Set(pool.map((t) => t.uri))
+  const allUris = new Set((trackers || []).map((t) => t?.uri).filter(Boolean))
+  const out = []
+  for (const f of all) {
+    if (byKey.has(f.uri)) {
+      out.push(byKey.get(f.uri))
+      continue
+    }
+    // groupTracks draws every folder with a live tracker in it, so this one has none.
+    const members = f.value?.members || []
+    const empty = members.some((u) => allUris.has(u) && !liveUris.has(u)) ? 'Its trackers are archived.' : 'Nothing in it yet.'
+    out.push({ key: f.uri, kind: 'folder', checkinId: null, title: f.value?.name || 'Folder', state: 'folder', meta: 'Empty', doneAt: '', toGo: 0, trackers: [], empty })
+  }
+  const rest = groups.find((g) => g.kind === 'none')
+  if (rest) out.push({ ...rest, title: 'In no folder' })
+  return out
+}
+
+/** The trackers a folder can hold, in the store's order: live ones in the public repo (a folder is a public record, so a tracker in a space never goes in one). */
+export function folderPickList(trackers) {
+  return live(trackers).filter((t) => !t.space && !isSpaceUri(t.uri))
+}
+
+/**
+ * A folder's members after its sheet is saved: the chosen trackers in the
+ * order chosen, then whatever it held that the sheet didn't list (a
+ * challenge, an archived tracker, one this device doesn't know), in their
+ * old order, so saving never drops them (data-map §2.6).
+ *
+ * @param {string[]} before   the folder's members now ([] for a new folder)
+ * @param {string[]} chosen   the ticked trackers, in order
+ * @param {string[]} listed   every tracker the sheet offered
+ */
+export function folderMembersToSave(before = [], chosen = [], listed = []) {
+  const offered = new Set(listed)
+  const seen = new Set()
+  const out = []
+  for (const u of chosen) {
+    if (!u || seen.has(u)) continue
+    seen.add(u)
+    out.push(u)
+  }
+  for (const u of before || []) {
+    if (!u || offered.has(u) || seen.has(u)) continue
+    seen.add(u)
+    out.push(u)
+  }
+  return out
+}
+
+/** `list` with `uri` moved one place up (-1) or down (+1); the same list at an end. */
+export function moveMember(list = [], uri, dir) {
+  const i = list.indexOf(uri)
+  const j = i + dir
+  if (i < 0 || j < 0 || j >= list.length) return list
+  const next = [...list]
+  ;[next[i], next[j]] = [next[j], next[i]]
+  return next
 }
 
 /** The groups with only the trackers whose name or description holds every word of `query`; empty groups dropped. */
@@ -142,7 +217,9 @@ export function filterGroups(groups, query) {
   return groups.map((g) => ({ ...g, trackers: g.trackers.filter((t) => matchesQuery(t, q)) })).filter((g) => g.trackers.length)
 }
 
-/** How many trackers the groups hold. */
+/** How many trackers the groups hold, each once (a tracker in two folders shows in both). */
 export function countTrackers(groups) {
-  return (groups || []).reduce((n, g) => n + g.trackers.length, 0)
+  const seen = new Set()
+  for (const g of groups || []) for (const t of g.trackers || []) seen.add(t?.uri || t)
+  return seen.size
 }

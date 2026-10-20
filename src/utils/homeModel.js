@@ -52,6 +52,7 @@ import { weekWindow, dayName } from './dates.js'
 import { ledgerRows, weekSummary } from './kept.js'
 import { trackerReading } from './readings.js'
 import { colorIdOf, glyphNameFor } from './trackerGlyph.js'
+import { reminderEligibility } from './reminders.js'
 
 /** An upcoming check-in this close (minutes) reads as the hero's "6 to go" (D1 at 20:20, asking at 20:30). */
 export const SOON_MINUTES = 60
@@ -80,6 +81,17 @@ export function partOfDay(now) {
   if (h < 12) return 'morning'
   if (h < 18) return 'afternoon'
   return 'evening'
+}
+
+/**
+ * Does this device remind you about this check-in (plan P6.3)? Its switch
+ * is on here (`device.remind`, which useAppReminders turns off when the
+ * browser blocks notifications or the server says reminders are off) and the
+ * check-in has moments to remind at: a `times` one with a time on this
+ * device, or a `random` one. Copy mentions a reminder only then (spec §10.10).
+ */
+export function remindsHere(checkin, device) {
+  return device?.remind === true && reminderEligibility(checkin, device) === 'ok'
 }
 
 /** "Good morning", "Good afternoon", "Good evening" by local time. */
@@ -231,6 +243,9 @@ function describe(r, ctx) {
   const words = timeWords(progress.seconds)
   const weekly = sched.kind === 'count' && sched.period === 'week'
   const periodWord = weekly ? 'this week' : 'today'
+  // This device reminds you about it (plan P6.3: web push, switched on in
+  // the check-in's setup): only then may the words say so (spec §10.10).
+  const reminds = remindsHere(checkin, device)
 
   let state = null
   let actionable = true
@@ -279,17 +294,17 @@ function describe(r, ctx) {
       const isToday = next.date === today
       if (sched.kind === 'random') {
         const stretch = randomStretch(device?.window, sched.count, next.slot)
+        const between = `between ${stretch.from} and ${stretch.to}`
         if (isToday && slots?.done > 0) {
           state = 'partial'
-          line = `The next moment comes between ${stretch.from} and ${stretch.to}, or answer now.`
+          line = reminds ? `This device reminds you next ${between}, or answer now.` : `The next moment comes ${between}, or answer now.`
           subtitle = `${slots.done} of ${slots.total} today`
         } else {
           actionable = false
           state = 'upcoming'
           headline = isToday ? 'Later today' : next.date === addDays(today, 1) ? 'Tomorrow' : weekdayOf(next.date)
-          line = isToday
-            ? `The first moment comes between ${stretch.from} and ${stretch.to}, or answer now.`
-            : `Between ${stretch.from} and ${stretch.to}.`
+          if (reminds) line = isToday ? `This device reminds you ${between}, or answer now.` : `This device reminds you ${between}.`
+          else line = isToday ? `The first moment comes ${between}, or answer now.` : `Between ${stretch.from} and ${stretch.to}.`
           subtitle = `Between ${stretch.from} and ${stretch.to}`
         }
       } else if (isToday && minsAway != null && minsAway <= SOON_MINUTES) {
@@ -305,7 +320,9 @@ function describe(r, ctx) {
         if (isToday) headline = when ? `Next at ${when}` : 'Later today'
         else if (next.date === addDays(today, 1)) headline = when ? `Tomorrow at ${when}` : 'Tomorrow'
         else headline = when ? `${weekdayOf(next.date)} at ${when}` : weekdayOf(next.date)
-        line = `${plural(progress.toGo, 'tracker', 'trackers')}, ${lowerFirst(words)}.${isToday && startable ? ' You can start it early.' : ''}`
+        const early = isToday && startable
+        const tail = reminds ? (early ? ' This device will remind you, or start it early.' : ' This device will remind you.') : early ? ' You can start it early.' : ''
+        line = `${plural(progress.toGo, 'tracker', 'trackers')}, ${lowerFirst(words)}.${tail}`
         subtitle = headline
       }
       break

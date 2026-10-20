@@ -105,6 +105,15 @@
   min-width: 0;
 }
 
+/* What they logged stays on its one line, cut with an ellipsis as DD1 cuts
+   "Run 8.4 km, Water, Medit…" (the link still reads it whole). */
+.oneLine {
+  display: block;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
 /* "Set up a check-in": quiet, at the foot of the day (D-15). On a phone its
    word lines up with the headings (22px in, the gutter plus 6); the text
    button brings 8px of its own padding. */

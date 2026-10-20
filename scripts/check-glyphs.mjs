@@ -111,11 +111,11 @@ const EXPECT = {
   Steps: 'count',
   Climbing: 'form',
   '100 km in November': 'amount',
-  Cycling: 'amount',
+  Cycling: 'run', // a name word since the run words learned cycling, swimming and walking
   Yoga: 'stretch',
   '8 glasses, 30 days': 'count',
   'Cold plunges': 'yesNo',
-  'Night walks': 'amount',
+  'Night walks': 'run',
 }
 
 const TRACKER_NSIDS = new Map([C.number, C.time, C.list, C.dataset, C.game, C.project].filter(Boolean).map((nsid) => [nsid, nsid.split('.').pop()]))
@@ -341,7 +341,8 @@ check("a tracker's settings preview wears the glyph its page does", () => {
   const run = byName.get('Run')[0]
   // An edit to the name or the emoji shows before Save.
   eq(G.glyphNameFor(previewTracker(run, draftFromTracker(run), { icon: '📖' })), 'book', 'a new emoji')
-  eq(G.glyphNameFor(previewTracker(run, draftFromTracker(run), { name: 'Evening walk', icon: undefined })), 'amount', 'a new name, the emoji cleared')
+  eq(G.glyphNameFor(previewTracker(run, draftFromTracker(run), { name: 'Evening walk', icon: undefined })), 'run', 'a new name (a walk), the emoji cleared')
+  eq(G.glyphNameFor(previewTracker(run, draftFromTracker(run), { name: 'Evening distance', icon: undefined })), 'amount', 'a new name with no word, the emoji cleared')
 })
 
 // The glyph each onboarding preset (constants/onboardingPresets.js PRESETS)
@@ -433,6 +434,19 @@ check('2. a word in the name beats how it is logged', () => {
   eq(G.glyphNameFor(T({ name: 'Already', inputMethod: 'toggle' })), 'yesNo')
   // An emoji the table doesn't know falls through to the name.
   eq(G.glyphNameFor(T({ name: 'Morning run', icon: '🦄' })), 'run')
+  // Getting about on your own steam wears the run glyph, as 🚴 🏊 🚶 do,
+  // so these never read as an amount (their input method's glyph).
+  for (const name of ['Cycling', 'Cycle to work', 'Cyclists', 'Bike rides', 'Biking', 'Swimming', 'Swims', 'Night walks', 'Walk the dog', 'Walking', 'Hiking', 'Hikes', 'Hike miles']) {
+    eq(G.glyphNameFor(T({ name, inputMethod: 'value' })), 'run', name)
+  }
+  eq(G.glyphNameFor(T({ name: 'Night walks', inputMethod: 'value' })), G.glyphNameFor(T({ name: 'Run', icon: '🚶' })), 'a walk by its name or by its emoji')
+  // ... but not a cycle that is a sleep's, a period's or a phase, nor a walkthrough.
+  eq(G.glyphNameFor(T({ name: 'Sleep cycles', inputMethod: 'value' })), 'sleep')
+  eq(G.glyphNameFor(T({ name: 'Cycle tracking', inputMethod: 'toggle' })), 'yesNo')
+  eq(G.glyphNameFor(T({ name: 'Menstrual cycle', inputMethod: 'toggle' })), 'yesNo')
+  eq(G.glyphNameFor(T({ name: 'Cycle day', inputMethod: 'counter' })), 'count')
+  eq(G.glyphNameFor(T({ name: 'Walkthroughs', inputMethod: 'counter' })), 'count')
+  eq(G.glyphNameFor(T({ name: 'Swimwear', inputMethod: 'value' })), 'amount')
 })
 
 check('3. how it is logged: the plug, then the input method, then the card kind', () => {
@@ -511,7 +525,7 @@ check('ZWJ sequences: read part by part', () => {
   eq(E('👩‍🌾'), 'garden')
   eq(E('👩‍🍳'), 'amount', 'cook: nothing in the table, so the input method')
   eq(E('👩‍🍳', 'Bread baking'), 'amount')
-  eq(E('👨‍👩‍👧', 'Family walk'), 'amount', 'a family: no part answers, the name has no word either')
+  eq(E('👨‍👩‍👧', 'Family dinner'), 'amount', 'a family: no part answers, the name has no word either')
   eq(E('👨‍👩‍👧', 'Family run'), 'run', 'then the name')
   eq(G.emojiParts('🧑‍🌾'), ['🧑', '🌾'])
 })

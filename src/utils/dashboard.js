@@ -332,10 +332,10 @@ export function rateFigure(tracker, entries = NO_ENTRIES, now = new Date()) {
 }
 
 /** Does the tracker have a goal a chart can draw as a line (a target to reach or keep under)? */
-export function hasGoalLine(tracker, entries = NO_ENTRIES) {
+export function hasGoalLine(tracker, entries = NO_ENTRIES, now = new Date()) {
   const g = goalOf(tracker)
   if (!g || !['reach', 'limit'].includes(g.type)) return false
-  const st = deriveGoalStatus(tracker, entries || [])
+  const st = deriveGoalStatus(tracker, entries || [], { now })
   return !!st && st.type !== 'none' && st.target != null
 }
 
@@ -499,7 +499,7 @@ export function heatmapColumns(cells = []) {
  * (Arrange: "Bars, each week", "Calendar", "Figure").
  */
 export function widgetTile(widget, tracker, entries = NO_ENTRIES, now = new Date()) {
-  const m = widgetModel(widget, tracker, entries)
+  const m = widgetModel(widget, tracker, entries, now)
   const type = widget?.value?.type || 'line'
   const cfg = widget?.value?.config || {}
   if (m.missing) {
@@ -526,13 +526,13 @@ export function widgetTile(widget, tracker, entries = NO_ENTRIES, now = new Date
   const raw = entries || NO_ENTRIES
   const projected = projectSeries(substrate, raw, tracker, cfg)
   const range = type === 'stat' || type === 'distribution' ? 0 : Number(cfg.rangeDays) || 0
-  const pts = withinRange(projected.entries, range)
+  const pts = withinRange(projected.entries, range, now)
   const streakEntries = isTime ? dailyItemCounts(raw) : projected.entries
   const stat = leadStat(tracker, type, cfg)
   // An average reads to one decimal ("3.3"), a total as logged.
   const statFmt = stat === 'average' && !isTime ? (v) => formatNum(Math.round(v * 10) / 10) : fmt
   // How often the goal was met is the goal engine's, per period, never a count of days with anything logged.
-  const head = stat === 'rate' ? rateFigure(tracker, raw, now) : computeStat(stat, pts, projected.scale, unitOf(projected.unit), tracker, statFmt, streakEntries)
+  const head = stat === 'rate' ? rateFigure(tracker, raw, now) : computeStat(stat, pts, projected.scale, unitOf(projected.unit), tracker, statFmt, streakEntries, now)
   const scope = RANGE_WORD(range)
   let note
   if (stat === 'streak') note = head.sublabel

@@ -117,12 +117,15 @@ function AboutRows({ tracker, editable }) {
   return (
     <>
       <List label="About this tracker">
-        <ListRow
-          size="md"
-          title="Asked in"
-          value={asked.words}
-          {...link(asked.href ? checkinSetupPath(asked.href) : CHECKINS_PATH)}
-        />
+        {/* One that logs itself, or one in a space, can never be asked: no row, and no way to check-ins (the foot or the space line says why). */}
+        {!asked.never && (
+          <ListRow
+            size="md"
+            title="Asked in"
+            value={asked.words}
+            {...link(asked.href ? checkinSetupPath(asked.href) : CHECKINS_PATH)}
+          />
+        )}
         {goal != null && <ListRow size="md" title="Goal" value={goal} {...link(trackerSettingsPath(tracker.uri, 'goal'))} />}
         {finishBy && (finishBy.set || editable) && (
           <ListRow size="md" title="Finish by" value={finishBy.value} {...link(trackerSettingsPath(tracker.uri, 'input'))} />

@@ -12,14 +12,19 @@
 // `equippedBadge`, through the offline-first outbox (equipBadge). A badge
 // you wore and then lost (a streak badge, once the streak breaks) is still
 // named by the record, so the page says so and offers to take it off.
+//
+// Before the first load lands (a new device, no snapshot) the store is empty,
+// so the page would read "Level 1" and "No badges yet": it holds the shapes
+// instead, as You does (P6.18). Its way back names where it was opened from
+// (You, or anywhere else: hooks/useYouBack).
 import { useRef } from 'react'
 import { Link } from 'react-router-dom'
-import { Button, ChoiceCard, ChoiceGroup, Empty, Icons, LevelCard, List, ListRow, MainColumn, PageColumns, Rail, Section } from '../../ui'
+import { Button, ChoiceCard, ChoiceGroup, Empty, Icons, LevelCard, List, ListRow, Loading, MainColumn, PageColumns, Rail, Section, Skeleton, SkeletonRow } from '../../ui'
 import { Page } from '../../app/Screen.jsx'
-import { YOU_PATH, useBack } from '../../app/nav.js'
 import { useLeveling } from '../../hooks/useLeveling.js'
+import { useYouBack } from '../../hooks/useYouBack.js'
 import { supabase } from '../../services/supabase.js'
-import { equipBadge } from '../../state/trackerStore.js'
+import { equipBadge, useTrackers } from '../../state/trackerStore.js'
 import { pushToast } from '../../state/toastStore.js'
 import { badgeGallery, levelCardProps, levelNote, xpRows, xpRowsTotal } from '../../utils/youSettings.js'
 import { BadgeIcon } from '../you/BadgeIcon.jsx'
@@ -104,9 +109,33 @@ function Earned({ leveling }) {
   )
 }
 
+/** The page's shapes while the account's first load is still on its way. */
+function Holding({ back }) {
+  return (
+    <Page name="achievements" title="Achievements" back={back}>
+      <Loading label="Loading your level and badges">
+        <div className={s.levelPanel}>
+          <div className={s.levelSkeleton}>
+            <Skeleton width="55%" height={26} />
+            <Skeleton height={8} radius={4} />
+            <Skeleton width="40%" height={13} />
+          </div>
+        </div>
+        <div className={s.panelSkeleton}>
+          <Skeleton width="45%" height={18} />
+          <SkeletonRow />
+          <SkeletonRow />
+        </div>
+      </Loading>
+    </Page>
+  )
+}
+
 export default function Achievements() {
-  const back = useBack(YOU_PATH, 'You')
+  const back = useYouBack('you')
+  const { status } = useTrackers()
   const leveling = useLeveling()
+  if (status !== 'ready') return <Holding back={back} />
   const card = levelCardProps(leveling)
   const { earned, locked, wearing, lost } = badgeGallery(leveling.earnedIds, leveling.equippedBadge)
 

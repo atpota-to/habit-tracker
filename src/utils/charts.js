@@ -203,7 +203,7 @@ export function projectSeries(substrate, rawEntries, tracker, cfg = NO_CONFIG) {
  * value-bearing stats (a duration for time); `streakEntries` is the series a
  * streak and a rate count over (a time tracker's sessions per day).
  */
-export function computeStat(stat, entries, scale, unit, tracker, fmt = formatNum, streakEntries = entries) {
+export function computeStat(stat, entries, scale, unit, tracker, fmt = formatNum, streakEntries = entries, now = new Date()) {
   const pts = series(entries, { scale })
   const vals = pts.map((p) => p.value)
   const sum = vals.reduce((s, v) => s + v, 0)
@@ -217,7 +217,8 @@ export function computeStat(stat, entries, scale, unit, tracker, fmt = formatNum
     case 'days':
       return { value: formatNum(new Set(pts.map((p) => p.key)).size), unit: '', sublabel: 'days logged' }
     case 'streak': {
-      const s = habitStreak(streakEntries, habitPeriod(tracker), habitTarget(tracker))
+      // As of `now`, never the real clock (a streak still running today counts today).
+      const s = habitStreak(streakEntries, habitPeriod(tracker), habitTarget(tracker), now)
       return { value: formatNum(s), unit: '', sublabel: `${habitPeriod(tracker)} streak` }
     }
     case 'rate': {
@@ -288,7 +289,7 @@ export function goalLineOf(status) {
  * @param {object|null} tracker
  * @param {Array} entries  the tracker's raw entries
  */
-export function widgetModel(widget, tracker, entries = NO_ENTRIES) {
+export function widgetModel(widget, tracker, entries = NO_ENTRIES, now = new Date()) {
   const cfg = widget?.value?.config || NO_CONFIG
   const type = widget?.value?.type || 'line'
   const substrate = substrateOf(tracker)
@@ -328,21 +329,21 @@ export function widgetModel(widget, tracker, entries = NO_ENTRIES) {
   const streakEntries = isTime ? dailyItemCounts(raw) : points
   const isCount = substrate === 'list' || (substrate === 'dataset' && (cfg.basis || 'count') === 'count')
   const emptyDay = isCount || isTime ? 0 : emptyDayValue(tracker)
-  const status = deriveGoalStatus(tracker, raw)
+  const status = deriveGoalStatus(tracker, raw, { now })
   const goalLine = goalLineOf(status)
 
   const statKind = type === 'stat' ? cfg.stat || 'total' : goalOf(tracker)?.type === 'streak' ? 'streak' : 'total'
-  const headline = computeStat(statKind, points, scale, projected.unit, tracker, fmt, streakEntries)
+  const headline = computeStat(statKind, points, scale, projected.unit, tracker, fmt, streakEntries, now)
   const share = { valueText: `${headline.value}${headline.unit ? ` ${headline.unit}` : ''}`.trim(), sublabel: headline.sublabel || '' }
 
   let body = null
   if (type === 'distribution') {
     body = isTime
-      ? { kind: 'distribution', data: durationByCategory(raw), valueKey: 'seconds', format: formatDurationPadded }
+      ? { kind: 'distribution', data: durationByCategory(raw, { now }), valueKey: 'seconds', format: formatDurationPadded }
       : { kind: 'distribution', data: distributionByChoice(raw), valueKey: 'count', format: formatNum }
   } else if (type === 'heatmap') {
     const weeks = cfg.rangeDays ? Math.max(4, Math.ceil(cfg.rangeDays / 7)) : 26
-    body = { kind: 'heatmap', cells: calendarCells(points, { weeks, scale }), weeks }
+    body = { kind: 'heatmap', cells: calendarCells(points, { weeks, scale, now }), weeks }
   } else if (type === 'bar') {
     const agg = cfg.aggregation || 'sum'
     const bars = buckets(points, {
@@ -352,12 +353,13 @@ export function widgetModel(widget, tracker, entries = NO_ENTRIES) {
       scale,
       fill: true,
       empty: agg === 'count' ? 0 : agg === 'sum' ? emptyDay : null,
+      now,
     })
     body = hasReading(bars)
       ? { kind: 'bars', bars, period: cfg.period || 'week', goal: cfg.showGoal ? goalLine : null }
       : { kind: 'empty', text: 'Nothing logged yet.' }
   } else if (type !== 'stat') {
-    const pts = series(points, { rangeDays: cfg.rangeDays || 0, scale, fill: true, empty: emptyDay })
+    const pts = series(points, { rangeDays: cfg.rangeDays || 0, scale, fill: true, empty: emptyDay, now })
     body = hasReading(pts)
       ? { kind: 'days', points: pts, area: type === 'area', goal: cfg.showGoal ? goalLine : null }
       : { kind: 'empty', text: 'Nothing logged yet.' }

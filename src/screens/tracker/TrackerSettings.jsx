@@ -21,6 +21,8 @@ import { useCheckinConfig, useTrackers } from '../../state/trackerStore.js'
 import { useCheckinDevice } from '../../state/checkinDevice.js'
 import { useSpaces } from '../../state/spaceStore.js'
 import { useSync } from '../../state/syncStore.js'
+import { useAuth } from '../../hooks/useAuth.js'
+import { splitAtUri } from '../../utils/permalinks.js'
 import { isConnectable } from '../../constants/kinds.js'
 import { hasConnection } from '../../utils/connection.js'
 import { formatDurationPadded } from '../../utils/duration.js'
@@ -101,15 +103,25 @@ function Settings({ tracker, entries, section }) {
   // Save) counts too.
   const bypass = useRef(false)
   const [connDirty, setConnDirty] = useState(false)
-  const connOnly = connDirty && !st.dirty
+  // Which question a blocked move asks: the connection's (its form keeps its
+  // draft only while it is on screen, so even a move to another section of
+  // these settings would drop it) or the page's (one draft across sections).
+  const blockedFor = useRef('page')
   const dirty = st.dirty || connDirty
   const blocker = useBlocker(
     useCallback(
-      ({ currentLocation, nextLocation }) =>
-        dirty && !bypass.current && !(isEdit(nextLocation.pathname) && editBase(nextLocation.pathname) === editBase(currentLocation.pathname)),
-      [dirty],
+      ({ currentLocation, nextLocation }) => {
+        if (bypass.current) return false
+        const within = isEdit(nextLocation.pathname) && editBase(nextLocation.pathname) === editBase(currentLocation.pathname)
+        const conn = connDirty && nextLocation.pathname !== currentLocation.pathname
+        const page = st.dirty && !within
+        blockedFor.current = conn && (within || !st.dirty) ? 'conn' : 'page'
+        return conn || page
+      },
+      [connDirty, st.dirty],
     ),
   )
+  const connOnly = blockedFor.current === 'conn'
   useEffect(() => {
     if (!dirty) return undefined
     const onUnload = (e) => {
@@ -170,7 +182,10 @@ function Settings({ tracker, entries, section }) {
           {show('input') && <InputSection form={form} linkedName={linkedName} bare={!!section} />}
           {show('goal') && !project && <GoalSection draft={st.draft} goal={st.goal} onChange={st.setGoal} onNormalize={st.normalizeGoal} note={goalNote} bare={!!section} />}
           {section === 'goal' && project && <p className={f.note}>A project's goal is to finish its steps, so it needs no other. Change them under Steps.</p>}
-          {show('checkins') && <CheckinsSection checkins={checkins} device={device} value={st.checkinIds} onChange={st.setCheckinIds} blocked={blockedCheckins} bare={!!section} />}
+          {/* One that logs itself is never asked: on the whole page its From another app section says so, so no Check-ins section repeats it (its own address still answers). */}
+          {show('checkins') && !(hasConnection(tracker) && !section) && (
+            <CheckinsSection checkins={checkins} device={device} value={st.checkinIds} onChange={st.setCheckinIds} blocked={blockedCheckins} bare={!!section} />
+          )}
           {show('sharing') && (
             <SharingSection
               tracker={tracker}
@@ -296,24 +311,37 @@ function Settings({ tracker, entries, section }) {
 }
 
 export default function TrackerSettings({ uri, section }) {
-  const { trackers, entriesByTracker, status } = useTrackers()
+  const { trackers, entriesByTracker, status, settledAt } = useTrackers()
+  const { online } = useSync()
+  const { session } = useAuth()
   const name = useTrackerName(uri)
   const tracker = uri ? trackers.find((t) => t.uri === uri) : null
   const sectionId = SECTION_IDS.includes(section) ? section : null
   const back = useBack(sectionId ? trackerSettingsPath(uri) : uri ? trackerPath(uri) : TRACKERS_PATH, sectionId ? 'Settings' : name)
   const title = sectionId === 'input' && tracker?.substrate === 'project' ? 'Steps' : sectionId ? SECTION_TITLES[sectionId] : 'Settings'
 
+  // As the tracker's page does (Tracker.jsx): a cached snapshot makes the
+  // store ready at once, so "not here" waits for this session's load; offline,
+  // one of yours that isn't on this device yet says what it needs.
+  const mine = !!session?.did && splitAtUri(uri)?.did === session.did
+  const waiting = !tracker && (status === 'loading' || status === 'idle' || !uri || (mine && status === 'ready' && !settledAt && online))
   let body
-  if (!tracker && (status === 'loading' || status === 'idle' || !uri)) {
+  if (waiting) {
     body = (
       <Loading label="Loading the settings">
         <SkeletonText lines={6} />
       </Loading>
     )
+  } else if (!tracker && mine && !online && !settledAt) {
+    body = (
+      <Empty title="This tracker isn’t on this device yet" icon={<Icons.offline size={22} />} live action={<Button variant="secondary" href={TRACKERS_PATH} linkAs={Link} size="sm">Your trackers</Button>}>
+        Its settings need a connection to load. They open once you’re back online.
+      </Empty>
+    )
   } else if (!tracker) {
     body = (
       <Empty title="These settings aren’t here" icon={<Icons.alert size={22} />} action={<Button variant="secondary" href={TRACKERS_PATH} linkAs={Link} size="sm">Your trackers</Button>}>
-        Only your own trackers have settings, and this one isn’t in your account. It may have been deleted.
+        {mine ? 'This tracker isn’t in your account any more. It may have been deleted, here or on another device.' : 'Only your own trackers have settings, and this one isn’t yours.'}
       </Empty>
     )
   } else {

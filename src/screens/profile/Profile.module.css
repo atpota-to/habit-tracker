@@ -105,6 +105,24 @@
   color: var(--dim);
 }
 
+/* The chips wrap among themselves; the two counts stay together (they wrap
+   onto the next line as a pair, never one alone). */
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.counts {
+  display: inline-flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  column-gap: 14px;
+  white-space: nowrap;
+}
+
 .levelChip {
   font-size: var(--fs-caption);
   font-weight: var(--fw-heavy);

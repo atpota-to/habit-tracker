@@ -4,20 +4,22 @@
 // answers; otherwise the row, its button and its toast name the handle or
 // the short DID, so no two read alike. Undo puts the row back and focus on
 // its Unblock. Blocks are public records, as on Bluesky, and the page says
-// so once.
+// so once. Opened from You or from Settings, its way back names which
+// (hooks/useYouBack).
 import { useEffect, useId, useMemo, useRef } from 'react'
 import { Link } from 'react-router-dom'
 import { Avatar, Button, Empty, Icons, List, ListRow, Loading, PrivacyNote, SkeletonRow } from '../../ui'
 import { Screen, ScreenBody, ScreenHeader } from '../../app/Screen.jsx'
-import { SETTINGS_PATH, profilePath, useBack } from '../../app/nav.js'
+import { profilePath } from '../../app/nav.js'
 import { useProfiles } from '../../hooks/useProfiles.js'
+import { useYouBack } from '../../hooks/useYouBack.js'
 import { blockUser, unblockUser, useTrackers } from '../../state/trackerStore.js'
 import { pushToast } from '../../state/toastStore.js'
 import { blockedAccountWords } from '../../utils/youSettings.js'
 import s from './Settings.module.css'
 
 export default function Blocked() {
-  const back = useBack(SETTINGS_PATH, 'Settings')
+  const back = useYouBack('settings')
   const titleId = useId()
   const listId = useId()
   const { blocks, status } = useTrackers()

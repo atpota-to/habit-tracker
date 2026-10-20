@@ -486,17 +486,21 @@ export function countPicks(tracker) {
  * Where an amount card starts: the answer being changed; else, on a day with
  * nothing logged, the pick that reaches a weekly goal (D2b opens on "5.9 km
  * reaches 20", chosen); else the last value logged before `date` (a weight
- * reads as yesterday's); else 0.
+ * reads as yesterday's); else, with nothing logged yet, its first quick pick
+ * (spec §5: an empty day opens on a pick, never on "Log 0 km"); else 0 (no
+ * picks and no history: the card won't log a 0).
  */
 export function amountStart(tracker, entries, date) {
   const today = realValue(tracker, dayEntry(entries, date))
   if (today != null) return today
-  const reach = amountPicks(tracker, entries, date).find((p) => p.sub)
+  const picks = amountPicks(tracker, entries, date)
+  const reach = picks.find((p) => p.sub)
   if (reach) return reach.value
   const before = (entries || []).filter((e) => e?.value?.date && e.value.date < date)
   const last = before.length ? before[before.length - 1] : null
   const v = realValue(tracker, last)
-  return v != null && v > 0 ? round(v, scaleOf(tracker)) : 0
+  if (v != null && v > 0) return round(v, scaleOf(tracker))
+  return picks.length ? picks[0].value : 0
 }
 
 /* ==========================================================================
@@ -958,6 +962,35 @@ export function challengePeriodWords(startDate, endDate, locale) {
   if (!/^\d{4}-\d{2}$/.test(a) || a !== b) return 'so far'
   const d = parseDay(`${a}-01`)
   return d ? `in ${d.toLocaleDateString(locale, { month: 'long' })}` : 'so far'
+}
+
+const ORDINAL = (n) => {
+  const i = Math.trunc(Number(n))
+  const t = i % 100
+  const last = i % 10
+  return `${i}${t >= 11 && t <= 13 ? 'th' : last === 1 ? 'st' : last === 2 ? 'nd' : last === 3 ? 'rd' : 'th'}`
+}
+
+/**
+ * Where you stand in a challenge an answer counted in (D3 "Now 2nd in Autumn
+ * kilometres"), from a ranked board (hooks/useChallengeBoard: the public
+ * standings the AppView serves, or a group's from its members' repos), whose
+ * rows carry `rank` (ties share one) and `you`. Only a board with someone
+ * else on it gives a rank; anything else (no board yet, only you, you not on
+ * it) says nothing, so the row reads the challenge's name alone.
+ *   raceRank(ranked) → 2 | null;  raceTitle('Autumn kilometres', 2) → 'Now 2nd in Autumn kilometres'
+ */
+export function raceRank(ranked) {
+  const rows = Array.isArray(ranked) ? ranked : []
+  if (rows.length < 2) return null
+  const me = rows.find((r) => r && r.you)
+  const n = Number(me?.rank)
+  return Number.isInteger(n) && n > 0 ? n : null
+}
+
+export function raceTitle(name, rank) {
+  const words = String(name || '').trim() || 'A challenge'
+  return Number.isInteger(rank) && rank > 0 ? `Now ${ORDINAL(rank)} in ${words}` : words
 }
 
 /** How long a Later card stays open (D3 "Later, open till noon"). */

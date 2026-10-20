@@ -18,9 +18,8 @@ import { useChallengeBoard } from '../../hooks/useChallengeBoard.js'
 import { challengeSelfProgress, spaceOf, trackerByUri, useTrackers } from '../../state/trackerStore.js'
 import { challengeLifecycle } from '../../utils/challenge.js'
 import { challengeWindow, valueFormatter, whenText } from '../../utils/challengeView.js'
-import { fmtFor, rankOrder } from '../../utils/groups.js'
+import { challengeColor, fmtFor, rankOrder } from '../../utils/groups.js'
 import { pickChallenge, rankLine, whenAsked } from '../../utils/homeModel.js'
-import { colorIdOf } from '../../utils/trackerGlyph.js'
 import ChallengeIcon from '../groups/ChallengeIcon.jsx'
 import { challengePath } from '../../app/nav.js'
 import s from './Home.module.css'
@@ -43,7 +42,7 @@ export default function HomeChallenge({ picked, now, pendingAt, spaceNote = true
   const { challenge, participation } = picked
   const v = challenge.value || {}
   const tracker = trackerByUri(participation.value?.tracker)
-  const color = colorIdOf(tracker)
+  const color = challengeColor(challenge, tracker)
   const status = challengeSelfProgress(challenge)
   const fmt = valueFormatter(v.substrate, status)
   const unit = status?.unit || v.template?.unit || ''
@@ -81,7 +80,9 @@ export default function HomeChallenge({ picked, now, pendingAt, spaceNote = true
   const counts = asked ? `${asked}’s check-in asks for ${tracker.value?.name || 'it'}, and it counts.` : ''
   // No board: a space has nobody else on it yet; a public one has none until
   // the AppView is up, or (up) until someone logs inside the window.
-  const waiting = space || rows.length || (supabase && board.measure) ? '' : 'Standings come online soon.'
+  // A read that didn't come back says so, rather than passing for an empty board.
+  const failed = !space && !rows.length && board.error === 'failed'
+  const waiting = failed ? 'The standings didn’t load just now.' : space || rows.length || (supabase && board.measure) ? '' : 'Standings come online soon.'
   const note = [gap || waiting, counts].filter(Boolean).join(' ')
 
   return (

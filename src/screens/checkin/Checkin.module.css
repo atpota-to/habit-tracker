@@ -156,6 +156,19 @@
 .loading {
   margin: auto;
   color: var(--checkin-dim);
+  display: flex;
+  justify-content: center;
+  width: 100%;
+  padding: var(--s-4);
+}
+
+/* The card's place while the occurrence opens: the check-in's raised grey,
+   the card's shape, no motion. */
+.loadingCard {
+  width: min(100%, 640px);
+  height: min(62vh, 560px);
+  border-radius: var(--r-checkin-card);
+  background: var(--checkin-raised);
 }
 
 .none {

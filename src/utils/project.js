@@ -22,8 +22,10 @@ import { deriveGoalStatus } from './goals.js'
  * @param {Array} trackers  every tracker the linked steps may point at
  * @param {object} entriesByTracker  `{ [trackerUri]: Entry[] }`
  */
-export function resolveMilestones(project, trackers = [], entriesByTracker = {}) {
+export function resolveMilestones(project, trackers = [], entriesByTracker = {}, now = undefined) {
   const ms = project?.value?.milestones || []
+  // `now` (optional) is the moment a linked goal is judged at; absent, the goal engine's own clock.
+  const opts = now ? { now } : undefined
   return ms.map((m) => {
     if (!m.trackerUri) {
       return { ...m, done: !!m.done, linked: false, goalStatus: null, broken: false, indeterminate: false }
@@ -32,12 +34,30 @@ export function resolveMilestones(project, trackers = [], entriesByTracker = {})
     if (!linkedTracker) {
       return { ...m, done: false, linked: true, goalStatus: null, broken: true, indeterminate: false }
     }
-    const goalStatus = deriveGoalStatus(linkedTracker, entriesByTracker?.[m.trackerUri])
+    const goalStatus = deriveGoalStatus(linkedTracker, entriesByTracker?.[m.trackerUri], opts)
     const indeterminate = !!goalStatus?.indeterminate
     const met = goalStatus?.met === true
     const broken = !indeterminate && goalStatus?.met == null
     return { ...m, done: met, linked: true, goalStatus, broken, indeterminate }
   })
+}
+
+/**
+ * A project's steps in the order they are drawn: by `order`, a step without
+ * one at its place in the array, ties by the array. The one order every
+ * reader (the page, the head, the next step) and every move in the store
+ * (trackerStore.moveMilestone, moveMilestoneTo, reorderMilestones) uses, so
+ * "move up" moves the step you see above. Returns a new array of the same
+ * objects.
+ *
+ * @param {Array} milestones  the stored (or resolved) steps
+ */
+export function stepsInOrder(milestones = []) {
+  const rank = (m, i) => (Number.isFinite(Number(m?.order)) && m?.order !== null && m?.order !== '' ? Number(m.order) : i)
+  return (milestones || [])
+    .map((m, i) => ({ m, i, r: rank(m, i) }))
+    .sort((a, b) => a.r - b.r || a.i - b.i)
+    .map((x) => x.m)
 }
 
 // Callers that left out the trackers, warned once each (see projectSteps).

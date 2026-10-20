@@ -30,15 +30,79 @@ export function bskyProfileRecord(fixture) {
 }
 
 /**
+ * --referrals <n>: how many people joined through the fixture account's link
+ * (rows in trackerapp_referrals, from referral records in n crowd repos), so
+ * the invites ladder's reached steps can be shot. 1 to REFERRALS_MAX.
+ */
+export const REFERRALS_MAX = 100
+export function parseReferrals(spec) {
+  const n = Number(String(spec || '').trim())
+  if (!Number.isInteger(n) || n < 1 || n > REFERRALS_MAX) throw new Error(`--referrals ${spec}: want a whole number from 1 to ${REFERRALS_MAX}`)
+  return n
+}
+
+/**
+ * --share <Tracker>[:<trigger>]: that tracker posts to Bluesky as you log
+ * (its `share` config on, every log, with the figure) and
+ * preferences.autoShareEnabled is true, so the first auto-post's preview
+ * (state/trackerStore.js#maybeAutoShare opens the composer before posting)
+ * can be shot after logging it. The trigger is one of SHARE_TRIGGERS
+ * (default cadence: every log).
+ */
+export const SHARE_TRIGGERS = ['cadence', 'goal', 'record', 'streak']
+export function parseShare(spec) {
+  const text = String(spec || '').trim()
+  const m = /^(.*?)(?::([a-z]+))?$/.exec(text)
+  const name = (m?.[1] || '').trim()
+  const trigger = m?.[2] || 'cadence'
+  if (!name || !SHARE_TRIGGERS.includes(trigger)) throw new Error(`--share ${spec}: want <Tracker>[:${SHARE_TRIGGERS.join('|')}] (--share Run, --share Run:goal)`)
+  return { name, trigger }
+}
+
+/**
+ * Applies --share to a freshly built fixture, in place: the tracker's record
+ * (the fake PDS's row and the cold paint share the value object) gets
+ * `share: { enabled, every: 1, includeStreak, trigger? }` (no `trigger` for
+ * cadence, which is what the app reads as absent), and the preferences
+ * singleton `autoShareEnabled: true`. Throws when the fixture has no tracker
+ * of that name (the first-run variant has none).
+ */
+export function applyShare(fixture, share) {
+  if (!share) return null
+  const lower = (x) => String(x || '').trim().toLowerCase()
+  const trackers = fixture?.snapshot?.trackers || []
+  const t = trackers.find((x) => lower(x.value?.name) === lower(share.name))
+  if (!t) throw new Error(`--share: no tracker named "${share.name}" in the fixture${trackers.length ? `. Have: ${trackers.map((x) => x.value?.name).join(', ')}` : ' (this variant has no trackers)'}`)
+  t.value.share = { enabled: true, every: 1, includeStreak: true, ...(share.trigger !== 'cadence' ? { trigger: share.trigger } : {}) }
+  const prefs = fixture.snapshot.preferences?.value
+  if (prefs) prefs.autoShareEnabled = true
+  return t
+}
+
+/**
  * What a run-wide flag appends to a file name, so shots with and without it
  * never overwrite each other: -social, -appview-<mode>, -unread, -referral,
- * -stripe-<mode>, -bsky-profile, -offline, -fail-writes-<kind>[-<collection>],
- * -report-<mode> (any but the default, sent). '' when none is on.
+ * -referrals-<n>, -stripe-<mode>, -bsky-profile, -offline,
+ * -fail-writes-<kind>[-<collection>], -report-<mode> (any but the default,
+ * sent), -share-<tracker>[-<trigger>]. '' when none is on.
  */
 export function flagSuffix(sc = {}) {
   const fail = sc.failWrites && ['fail-writes', sc.failWrites.kind, sc.failWrites.collection && sc.failWrites.collection.replace(/[^A-Za-z0-9]+/g, '-')].filter(Boolean).join('-')
   const report = sc.report && sc.report !== 'sent' && `report-${sc.report}`
-  return [sc.social && 'social', sc.appview && `appview-${sc.appview}`, sc.unread && 'unread', sc.referral && 'referral', sc.stripe && `stripe-${sc.stripe}`, sc.bskyProfile && 'bsky-profile', sc.offline && 'offline', fail, report]
+  const share = sc.share && ['share', sc.share.name.replace(/[^A-Za-z0-9]+/g, '-').replace(/^-+|-+$/g, '').toLowerCase(), sc.share.trigger !== 'cadence' && sc.share.trigger].filter(Boolean).join('-')
+  return [
+    sc.social && 'social',
+    sc.appview && `appview-${sc.appview}`,
+    sc.unread && 'unread',
+    sc.referral && 'referral',
+    sc.referrals && `referrals-${sc.referrals}`,
+    sc.stripe && `stripe-${sc.stripe}`,
+    sc.bskyProfile && 'bsky-profile',
+    sc.offline && 'offline',
+    fail,
+    report,
+    share,
+  ]
     .filter(Boolean)
     .map((w) => `-${w}`)
     .join('')

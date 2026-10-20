@@ -22,7 +22,7 @@
 // language).
 import { useId } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
-import { Button, Card, Empty, Icons, List, ListRow, MainColumn, PageColumns, PrivacyNote, Rail, RowIcon, Section, SkeletonRow } from '../../ui'
+import { Button, Card, Empty, Icons, List, ListRow, MainColumn, PageColumns, PrivacyNote, Rail, RowIcon, Section, Skeleton, SkeletonRow } from '../../ui'
 import { Screen, ScreenBody, ScreenHeader } from '../../app/Screen.jsx'
 import { FRIENDS_PATH, GROUPS_PATH, NEW_CHALLENGE_PATH, NEW_GROUP_PATH, challengePath, useBack } from '../../app/nav.js'
 import { entriesFor, spaceOf, useTrackers } from '../../state/trackerStore.js'
@@ -71,7 +71,11 @@ function ChallengeRow({ item, now, myDid }) {
       subtitle={<span className={s.oneLine}>{rowSubtitle(v, now)}</span>}
       leading={<RowIcon color={color} icon={<ChallengeIcon challenge={challenge} tracker={tracker} />} />}
       value={
-        standing ? (
+        // The board is still being read: no figure yet, rather than your own
+        // that turns into a rank a moment later.
+        participation && board.loading ? (
+          <Skeleton width={56} height={14} />
+        ) : standing ? (
           <>
             <strong>{standing.strong}</strong> {standing.rest}
           </>
@@ -79,7 +83,7 @@ function ChallengeRow({ item, now, myDid }) {
           'Not joined'
         )
       }
-      chevron={!standing && !!participation}
+      chevron={!standing && !!participation && !board.loading}
       href={challengePath(challenge.uri)}
       linkAs={Link}
     />

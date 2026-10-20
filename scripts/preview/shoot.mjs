@@ -61,7 +61,7 @@ import { THEME_KEY } from '../../src/app/theme.js'
 import { APPVIEW_ANON_KEY, APPVIEW_MODES, APPVIEW_PATH, buildAppView } from './appview.mjs'
 import { buildDirectory, buildSocialFixture, referrerRef, socialNames, socialPath } from './socialFixture.mjs'
 import { makeSocialNet } from './socialNet.mjs'
-import { BSKY_BIO, REPORT_MODES, STRIPE_MODES, bffExtra, bskyProfileRecord, chooseOption, describeWrite, flagSuffix, parseFailWrites, serverEnv, serverEnvProblems } from './flags.mjs'
+import { BSKY_BIO, REPORT_MODES, STRIPE_MODES, applyShare, bffExtra, bskyProfileRecord, chooseOption, describeWrite, flagSuffix, parseFailWrites, parseReferrals, parseShare, serverEnv, serverEnvProblems } from './flags.mjs'
 
 const HERE = dirname(fileURLToPath(import.meta.url))
 const ROOT = resolve(HERE, '../..')
@@ -131,12 +131,13 @@ Targets (paths; the file is named from the path, e.g. /trackers/board -> tracker
 
 Flags
   --all                every route in the route table (shell, flows, record permalinks,
-                       redirects, not-found, sign-in, create account, first run, booting),
+                       redirects, not-found, landing, sign-in, create account, first run, booting),
                        each checked against the screen key it must land on; both sizes and
                        both themes unless --size / --theme say otherwise
   --size <s>           phone (390x844 @2x, touch) | desktop (1280x800 @1x) |
-                       wide or 1440 (1440x960 @1x, full page) | both | all; comma lists work.
-                       Default phone
+                       wide or 1440 (1440x960 @1x, full page) | both | all | a width <w>
+                       or <w>x<h> (1x, no touch; 800 tall by default: 1000,1100,1180);
+                       comma lists work. Default phone
   --theme <t>          light | dark | system | both | all; comma lists work. Default light.
                        Seeds 'ui-theme' and preferences.theme; the file name carries it
   --os light|dark      the device's prefers-color-scheme for --theme system (default light);
@@ -161,7 +162,8 @@ Flags
   --full               full-page screenshot
   --safe-area [t,b]    stand in for a notch phone: sets --safe-top/--safe-bottom (default 59,34)
                        and tints the two bands iOS would cover
-  --logged-out         nobody signed in: any path shows the sign-in (create-account its own)
+  --logged-out         nobody signed in: / shows the landing, any other path the sign-in
+                       (create-account its own)
   --booting            hold /oauth/session open and shoot the boot screen in the shell
   --spaces             serve atproto Spaces (the space: grant, two spaces, /spaces/read)
   --social             light the AppView up: a fake PostgREST with the social fixture (friends'
@@ -176,6 +178,11 @@ Flags
                        (4xx:app.bsky.feed.post fails the composer's post alone)
   --referral <who>     a pending referral from one of the fixture people (key, name, handle or
                        DID), as if the app was opened with ?ref=<handle>
+  --referrals <n>      n people joined through the account's link (rows in trackerapp_referrals;
+                       implies --social), so the invites page's count and ladder can be shot
+  --share <T>[:trig]   tracker T posts to Bluesky as you log (its share config on, every log;
+                       trig: cadence (default) | goal | record | streak) and preferences.
+                       autoShareEnabled is true, so logging it opens the first post's preview
   --stripe <mode>      the fake BFF's /api/stripe/status: off | configured | supporter
   --report <mode>      the fake BFF's /moderation/report: sent (default) | not-set-up | signed-out
                        | rate-limited | error | hold (no answer before the shot: Send stays busy)
@@ -194,6 +201,21 @@ Env
                 without --social, not that one). The run reads them back and refuses a
                 server that doesn't match.
 `.trim()
+
+// --size <w> or <w>x<h> (a width other than the named ones, 320 to 2560):
+// a desktop-like context (1x, no touch) at that width, 800 tall unless given.
+// The file name says the width (profile-1100-light.png). Registered as the
+// flags are read, so splitWords sees it as a size like any other.
+function addCustomSizes(value) {
+  for (const w of String(value || '').split(',').map((x) => x.trim())) {
+    const m = /^(\d{3,4})(?:x(\d{3,4}))?$/.exec(w)
+    if (!m || SIZE_WORDS[w] || SIZES[w]) continue
+    const width = Number(m[1])
+    const height = Number(m[2] || 800)
+    if (width < 320 || width > 2560 || height < 320 || height > 2560) throw new Error(`--size ${w}: a width (and height) from 320 to 2560`)
+    SIZES[w] = { viewport: { width, height }, deviceScaleFactor: 1, isMobile: false, hasTouch: false }
+  }
+}
 
 function splitWords(value, words, valid, flag) {
   const out = []
@@ -229,6 +251,8 @@ function parseArgs(argv) {
     failWrites: null,
     unread: false,
     referral: null,
+    referrals: 0,
+    share: null,
     stripe: null,
     report: null,
     bskyProfile: false,
@@ -250,7 +274,11 @@ function parseArgs(argv) {
       return String(v)
     }
     if (a === '--all') o.all = true
-    else if (a === '--size') o.sizes = splitWords(val(), SIZE_WORDS, Object.keys(SIZES), '--size')
+    else if (a === '--size') {
+      const v = val()
+      addCustomSizes(v)
+      o.sizes = splitWords(v, SIZE_WORDS, Object.keys(SIZES), '--size')
+    }
     else if (a === '--theme') o.themes = splitWords(val(), THEME_WORDS, THEMES, '--theme')
     else if (a === '--os') {
       o.os = val()
@@ -286,6 +314,10 @@ function parseArgs(argv) {
     } else if (a === '--fail-writes') o.failWrites = parseFailWrites(val())
     else if (a === '--unread') o.unread = true
     else if (a === '--referral') o.referral = val()
+    else if (a === '--referrals') {
+      o.referrals = parseReferrals(val())
+      o.social = true // the count is an AppView read: only the fake one answers it
+    } else if (a === '--share') o.share = parseShare(val())
     else if (a === '--stripe') {
       o.stripe = val()
       if (!STRIPE_MODES.includes(o.stripe)) throw new Error(`--stripe must be ${STRIPE_MODES.join(' | ')}`)
@@ -664,7 +696,7 @@ function handleBff(repo, fixture, pathname, searchParams, method, postData, spac
   if (own) return own
   if (route === '/oauth/session') {
     // --logged-out: what the real BFF says to a browser with no session, so
-    // the gate goes to signed-out and any path renders the sign-in.
+    // the gate goes to signed-out: / renders the landing, any other path the sign-in.
     if (loggedOut) return json({ authenticated: false })
     return json({
       authenticated: true,
@@ -935,7 +967,8 @@ function scenarioName(name, path, sc) {
   return baseScenarioName(name, path, sc) + flagSuffix(sc)
 }
 function baseScenarioName(name, path, sc) {
-  if (sc.loggedOut) return path === '/create-account' ? 'create-account' : path === '/' ? 'sign-in' : `sign-in-${name}`
+  // Signed out, / is the landing; /sign-in and /create-account are their own pages.
+  if (sc.loggedOut) return path === '/' ? 'landing' : path === '/sign-in' || path === '/create-account' ? path.slice(1) : `sign-in-${name}`
   if (sc.booting) return path === '/' ? 'booting' : `booting-${name}`
   let n = name
   if (sc.variant && sc.variant !== 'artboard' && !n.includes(slug(sc.variant))) n += `-${slug(sc.variant)}`
@@ -1015,7 +1048,7 @@ function allJobs(fixture, spaceFixture) {
     job('/timer/reconcile', 'not-found'),
     job('/compose', 'not-found'),
     // the gate
-    job('/', 'sign-in', { scenario: { loggedOut: true } }),
+    job('/', 'landing', { scenario: { loggedOut: true } }),
     job('/trackers/board', 'sign-in', { scenario: { loggedOut: true } }),
     job('/create-account', 'create-account', { scenario: { loggedOut: true } }),
     job('/', 'first-run', { scenario: { variant: 'first-run' }, name: 'first-run' }),
@@ -1067,10 +1100,12 @@ async function main() {
   // Shortcuts look names up in the fixture the targets are shot against
   // (--variant), and with --social in the people's records too.
   const targetFixture = opts.variant ? buildFixture(PREVIEW_DID, now, { variant: opts.variant }) : baseFixture
-  const baseSocial = opts.social ? buildSocialFixture(targetFixture, now, { stripe: opts.stripe }) : null
+  const baseSocial = opts.social ? buildSocialFixture(targetFixture, now, { stripe: opts.stripe, referrals: opts.referrals }) : null
   if (baseSocial) for (const [k, v] of socialNames(baseSocial)) if (!names.has(k)) names.set(k, v)
   const referrer = opts.referral ? referrerRef(opts.referral, baseFixture) : null
-  const runFlags = { social: opts.social, appview: opts.appview, unread: opts.social && opts.unread, referral: !!referrer, stripe: opts.stripe, bskyProfile: opts.bskyProfile, offline: opts.offline, failWrites: opts.failWrites, report: opts.report }
+  // --share names a tracker: say so now if the fixture has none by that name.
+  if (opts.share) applyShare(buildFixture(PREVIEW_DID, now, { variant: opts.variant || 'artboard' }), opts.share)
+  const runFlags = { social: opts.social, appview: opts.appview, unread: opts.social && opts.unread, referral: !!referrer, referrals: opts.referrals, stripe: opts.stripe, bskyProfile: opts.bskyProfile, offline: opts.offline, failWrites: opts.failWrites, report: opts.report, share: opts.share }
 
   const cliScenario = { loggedOut: opts.loggedOut, booting: opts.booting, variant: opts.variant || 'artboard', spaces: opts.spaces }
   const jobs = opts.all
@@ -1134,6 +1169,11 @@ async function main() {
     }${scenario.spaces ? ' spaces' : ''}]`
 
     const fixture = buildFixture(PREVIEW_DID, now, { theme, variant: scenario.variant })
+    // --share: one tracker posts as you log, and posting isn't paused (before
+    // the repo, the snapshot and the social fixture read the records). A
+    // fixture with no trackers (--all's first-run row) is left as it is; the
+    // name was checked against the targets' fixture before the run.
+    if (opts.share && fixture.snapshot.trackers.length) applyShare(fixture, opts.share)
     // The permissioned side, only when asked for. Off, the app sees a backend
     // with no `space:` grant, which is every deployment today.
     const spaceFixture = scenario.spaces ? buildSpaceFixture(PREVIEW_DID, now) : null
@@ -1146,7 +1186,7 @@ async function main() {
     // --social: the people, their repos and the AppView over them, built from
     // this context's own fixture; --referral alone answers who they are.
     const bskyBio = opts.bskyProfile ? BSKY_BIO : ''
-    const social = opts.social ? buildSocialFixture(fixture, now, { stripe: opts.stripe, bskyBio }) : null
+    const social = opts.social ? buildSocialFixture(fixture, now, { stripe: opts.stripe, bskyBio, referrals: opts.referrals }) : null
     // --social adds Alex's own few (the like on Mira's Run, two Bluesky follows).
     if (social) for (const o of social.own) repo.put(o.collection, o.rkey, o.value)
     const appview = social

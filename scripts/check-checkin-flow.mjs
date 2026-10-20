@@ -56,6 +56,8 @@ import {
   privacySentence,
   questionFor,
   queueTitle,
+  raceRank,
+  raceTitle,
   ratingOptions,
   ratingWeekNote,
   resolveOccurrence,
@@ -217,6 +219,9 @@ group('quick picks and where an amount starts (D2b)', () => {
   eq(amountStart(weight, A.entries(weight), '2026-10-19'), 71.4, 'a weight starts at the last weigh-in')
   const fresh = { substrate: 'number', uri: 'at://x/n/new', value: { name: 'Swim', inputMethod: 'value', unit: 'km', scale: 1 } }
   eq(amountStart(fresh, [], TODAY), 0, 'no history and no goal: 0 (the card won’t log it)')
+  const picked = { ...fresh, value: { ...fresh.value, presets: [{ id: 'b', label: '2 km', value: 20, op: 'set' }, { id: 'a', label: '1 km', value: 10, op: 'set' }] } }
+  eq(amountStart(picked, [], TODAY), 1, 'picks and nothing logged yet: it opens on the first pick, never on 0 (spec §5)')
+  eq(amountStart(picked, [{ value: { date: '2026-10-12', value: 15 } }], TODAY), 1.5, 'picks and a value before: the last value')
   const D = load('evening:done')
   eq(amountStart(D.byName('Run'), D.entries(D.byName('Run')), TODAY), 5.9, 'a changed answer starts at the answer')
   eq(amountPicks(D.byName('Run'), D.entries(D.byName('Run')), TODAY)[1], { value: 5.9, label: '5.9 km', sub: 'reaches 20' }, 'the reaching pick leaves today out')
@@ -510,6 +515,16 @@ group('the summary’s words (D3)', () => {
   eq(challengePeriodWords('2026-10-01T12:00:00.000Z', '2026-10-31T12:00:00.000Z', 'en-GB'), 'in October', 'D3 "53.5 km in October"')
   eq(challengePeriodWords('2026-10-20', '2026-11-20'), 'so far', 'across months')
   eq(challengePeriodWords(null, null), 'so far', 'no dates')
+  // D3 "Now 2nd in Autumn kilometres": the rank from the board, else the name alone.
+  const board = [{ rank: 1, current: 58.3 }, { rank: 2, current: 53.5, you: true }, { rank: 3, current: 52 }]
+  eq(raceRank(board), 2, 'your rank on the board')
+  eq(raceTitle('Autumn kilometres', raceRank(board)), 'Now 2nd in Autumn kilometres', 'D3')
+  eq(raceRank([{ rank: 1, current: 9, you: true }]), null, 'only you on it: no rank')
+  eq(raceRank([]), null, 'no board yet (the AppView dark): nothing')
+  eq(raceRank([{ rank: 1 }, { rank: 2 }]), null, 'you not on it: nothing')
+  eq(raceRank([{ rank: 1, current: 5 }, { rank: 1, current: 5, you: true }]), 1, 'a tie shares the rank')
+  eq(raceTitle('Autumn kilometres', null), 'Autumn kilometres', 'unknown: the name alone')
+  eq(raceTitle('', 11), 'Now 11th in A challenge', '11th, and a nameless challenge')
   eq(numberWord(10), 'ten', 'words to ten')
   eq(numberWord(12), '12', 'digits after')
   eq(laterWords(A.checkin('evening')), 'Later, open till noon', 'D3, a times check-in')

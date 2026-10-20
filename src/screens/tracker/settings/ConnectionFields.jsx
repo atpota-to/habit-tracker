@@ -611,8 +611,17 @@ export default function ConnectionFields({
   mode = 'create',
   tried = false,
   headingLevel = 2,
+  onPreview,
 }) {
   const form = useConnectionForm({ connection, scale, connectedAt })
+  // New tracker's "How it will look" draws the preview's figures (trackerForm.autoPreviewTile).
+  const previewRef = useRef(onPreview)
+  previewRef.current = onPreview
+  const facts = form.preview.status === 'ready' ? form.preview.facts : null
+  useEffect(() => {
+    previewRef.current?.(facts)
+  }, [facts])
+  useEffect(() => () => previewRef.current?.(null), [])
   const datalistId = useId()
   // Field suggestions ride a native <datalist> once a sample is read.
   const listId = form.sample.status === 'ready' ? datalistId : undefined
@@ -701,6 +710,7 @@ export function ConnectionDraftFields({ form, tried = false, headingLevel = 2 })
       onImportPast={(on) => setDraft((d) => ({ ...d, connectionBackfill: on }))}
       tried={tried}
       headingLevel={headingLevel}
+      onPreview={form.onPreview}
     />
   )
 }

@@ -13,7 +13,7 @@
 // only photos need the network now (useImageDrafts says so offline).
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Button, DayPicker, Field, Icons, List, ListRow, PrivacyNote, ResponsiveSheet, RowIcon } from '../../ui'
+import { Button, DayPicker, Field, Icons, List, ListRow, Loading, PrivacyNote, ResponsiveSheet, RowIcon, SkeletonRow } from '../../ui'
 import {
   addListEntry,
   addRow,
@@ -29,7 +29,8 @@ import {
   useTrackers,
 } from '../../state/trackerStore.js'
 import { pushToast } from '../../state/toastStore.js'
-import { trackerPath } from '../../app/nav.js'
+import { useSync } from '../../state/syncStore.js'
+import { NEW_TRACKER_PATH, trackerPath } from '../../app/nav.js'
 import { useImageDrafts } from '../../hooks/useImageDrafts.js'
 import { useJournalPhotos } from '../../hooks/useJournalPhotos.js'
 import { splitAtUri } from '../../utils/permalinks.js'
@@ -67,9 +68,21 @@ const NUMBER_KINDS = ['amount', 'count', 'rating', 'yesno']
 const STORE = { logNumber, editDay }
 
 /** The tracker picker: every tracker that takes an entry by hand. */
-function Picker({ trackers, entriesByTracker, now, onPick }) {
+function Picker({ trackers, entriesByTracker, now, onPick, ready = true, unloaded = false }) {
   const list = loggableTrackers(trackers)
-  if (!list.length) return <p className={s.line}>No tracker takes an entry by hand yet.</p>
+  // Offline before this device has ever loaded them: they may well exist.
+  if (!list.length && unloaded) return <p className={s.line}>Your trackers haven’t loaded on this device yet. Connect once to load them.</p>
+  // The first load hasn't landed (an empty snapshot): rows will come.
+  if (!list.length && !ready) {
+    return (
+      <Loading label="Loading your trackers">
+        <SkeletonRow />
+        <SkeletonRow />
+        <SkeletonRow />
+      </Loading>
+    )
+  }
+  if (!list.length) return <p className={s.line}>No tracker takes an entry by hand yet. Make one, then log it here.</p>
   return (
     <List label="Trackers" className={s.pickList}>
       {list.map((t) => (
@@ -87,6 +100,7 @@ function Picker({ trackers, entriesByTracker, now, onPick }) {
 
 export default function LogSheet({ open, onClose, trackerUri = null, date: initialDate = null, rkey = null, edit = false }) {
   const store = useTrackers()
+  const { online } = useSync()
   const now = useMinute()
   const [uri, setUri] = useState(trackerUri)
   const tracker = uri ? store.trackers.find((t) => t.uri === uri) || null : null
@@ -298,12 +312,26 @@ export default function LogSheet({ open, onClose, trackerUri = null, date: initi
   let leading = null
   let body
   let footer
+  // The picker before the first load (an empty snapshot) waits; offline it
+  // says the trackers haven't loaded rather than that there are none.
+  const loadedOnce = !!store.settledAt || !!store.loadedAt || store.trackers.length > 0
+  const pickerUnloaded = !loadedOnce && online === false
+  const pickerReady = store.status === 'ready' && (loadedOnce || online === false)
   if (!uri) {
-    body = <Picker trackers={store.trackers} entriesByTracker={store.entriesByTracker} now={now} onPick={setUri} />
+    body = <Picker trackers={store.trackers} entriesByTracker={store.entriesByTracker} now={now} onPick={setUri} ready={pickerReady} unloaded={pickerUnloaded} />
+    // Nothing to pick: the way on is a tracker of your own.
+    const none = !loggableTrackers(store.trackers).length
     footer = (
-      <Button variant="secondary" onClick={onClose}>
-        Cancel
-      </Button>
+      <>
+        <Button variant="secondary" onClick={onClose}>
+          Cancel
+        </Button>
+        {none && pickerReady && !pickerUnloaded && (
+          <Button full href={NEW_TRACKER_PATH} linkAs={Link} onClick={onClose} icon={<Icons.plus size={18} />}>
+            New tracker
+          </Button>
+        )}
+      </>
     )
   } else if (!tracker) {
     headTitle = 'Log something'

@@ -5,18 +5,21 @@
 //
 // A caller may replace the tile's words under its title (`note`, Discover's
 // "what it tracks" and "By @handle") and put a control in its head (`meta`,
-// Discover's More menu).
+// Discover's More menu). `name` is what the action's accessible name calls
+// the tracker when its title alone wouldn't tell it apart from the next
+// tile's (utils/friendsProfile.js#tileNames: "Run by @jonasberg.bsky.social").
 import { Board, Icons, Tile } from '../../ui'
 import { openTracker } from '../../app/nav.js'
 import { trackThisToo } from '../friends/trackToo.js'
 import s from './Profile.module.css'
 
-export function PublicTile({ row, tile, copy, meta, caption, note }) {
+export function PublicTile({ row, tile, copy, meta, caption, note, name }) {
+  const named = name || tile.title
   // Once you track it, the action is a way to your copy, not a toggle (it
   // can't be un-pressed): a plain button named for where it goes.
   const action = copy
-    ? { label: `Tracking it. Open your ${tile.title}`, icon: <Icons.check size={16} strokeWidth={2.6} />, text: 'Tracking it', onClick: () => openTracker(copy.uri) }
-    : { label: `Track this too: ${tile.title}`, icon: <Icons.plus size={14} strokeWidth={2.8} />, text: 'Track this too', onClick: () => trackThisToo(row) }
+    ? { label: `Tracking it. Open your copy of ${named}`, icon: <Icons.check size={16} strokeWidth={2.6} />, text: 'Tracking it', onClick: () => openTracker(copy.uri) }
+    : { label: `Track this too: ${named}`, icon: <Icons.plus size={14} strokeWidth={2.8} />, text: 'Track this too', onClick: () => trackThisToo(row) }
   return (
     <Tile
       as="li"

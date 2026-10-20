@@ -15,6 +15,7 @@ import { checkGuardrail } from '../utils/guardrails.js'
 import { todayValueScaled, habitStreak, habitPeriod, habitTarget, targetCurrentScaled, meanScaled, goalReached, allTimeMaxScaled, streakMilestone } from '../utils/metrics.js'
 import { substrateOf, usesDayRkey, usesTidRkey, isConnectable, goalOf } from '../constants/kinds.js'
 import { deriveGoalStatus } from '../utils/goals.js'
+import { stepsInOrder } from '../utils/project.js'
 import { dailyDurationTotals, dailyItemCounts, findSessionConflicts, gameSessionTotal, deriveGameResult } from '../utils/analytics.js'
 import { cricketState, deriveCricketResult } from '../utils/cricket.js'
 import { formatDuration } from '../utils/duration.js'
@@ -2366,10 +2367,12 @@ export function renameMilestone(tracker, milestoneId, title) {
   return putProject(cur, ms)
 }
 // Move a milestone one slot up (-1) or down (+1), rewriting `order` to match
-// the new array positions so the lexicon's order field stays truthful.
+// the new array positions so the lexicon's order field stays truthful. The
+// slots are the steps as drawn (utils/project.js#stepsInOrder: by `order`),
+// not the record's array, which another client may have written out of order.
 export function moveMilestone(tracker, milestoneId, dir) {
   const cur = currentTracker(tracker.uri) || tracker
-  const ms = [...(cur.value.milestones || [])]
+  const ms = stepsInOrder(cur.value.milestones || [])
   const i = ms.findIndex((m) => m.id === milestoneId)
   const j = i + dir
   if (i < 0 || j < 0 || j >= ms.length) return Promise.resolve()
@@ -2382,7 +2385,7 @@ export function moveMilestone(tracker, milestoneId, dir) {
 // putProject chokepoint moveMilestone uses. A slot past either end means that end.
 export function moveMilestoneTo(tracker, milestoneId, toIndex) {
   const cur = currentTracker(tracker.uri) || tracker
-  const ms = [...(cur.value.milestones || [])]
+  const ms = stepsInOrder(cur.value.milestones || [])
   const from = ms.findIndex((m) => m.id === milestoneId)
   if (from < 0 || !Number.isFinite(toIndex)) return Promise.resolve()
   const to = Math.max(0, Math.min(ms.length - 1, Math.trunc(toIndex)))
@@ -2407,7 +2410,7 @@ export function reorderMilestones(tracker, orderedIds) {
       seen.add(id)
     }
   }
-  for (const m of ms) if (!seen.has(m.id)) next.push(m)
+  for (const m of stepsInOrder(ms)) if (!seen.has(m.id)) next.push(m)
   if (next.length !== ms.length) return Promise.resolve()
   return putProject(cur, next.map((m, k) => ({ ...m, order: k })))
 }

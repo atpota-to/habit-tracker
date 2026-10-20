@@ -17,6 +17,9 @@ import * as G from '../src/utils/gameScorecard.js'
 import * as F from '../src/utils/trackerForm.js'
 import * as GM from '../src/utils/game.js'
 import { buildFields, serializeMilestones } from '../src/utils/trackerDraft.js'
+import { stepsInOrder } from '../src/utils/project.js'
+import { trackerCsv } from '../src/utils/exportData.js'
+import { readFileSync } from 'node:fs'
 
 let failures = 0
 let checks = 0
@@ -382,6 +385,77 @@ group('copy: plain words, no em dashes', () => {
   ]
   ok(words.every(NO_DASH), 'no em dash anywhere')
   ok(words.every((w) => !/\b(substrate|scorecard|milestone|inputMethod)\b/i.test(w)), 'no implementation words')
+})
+
+/* ------------------------------------------- steps: one order, page and store */
+
+// The store's three moves, lifted out of state/trackerStore.js and run over
+// stand-ins for its private helpers, so the check runs the real code.
+function storeMoves() {
+  const src = readFileSync(new URL('../src/state/trackerStore.js', import.meta.url), 'utf8')
+  const grab = (name) => {
+    const at = src.indexOf(`export function ${name}(`)
+    if (at < 0) throw new Error(`no ${name} in the store`)
+    let i = src.indexOf('{', src.indexOf(')', at))
+    let depth = 0
+    for (; i < src.length; i++) {
+      if (src[i] === '{') depth++
+      else if (src[i] === '}' && --depth === 0) break
+    }
+    return src.slice(at, i + 1).replace(/^export /, '')
+  }
+  const body = ['moveMilestone', 'moveMilestoneTo', 'reorderMilestones'].map(grab).join('\n')
+  const written = []
+  // eslint-disable-next-line no-new-func
+  const make = new Function('currentTracker', 'putProject', 'stepsInOrder', `${body}\nreturn { moveMilestone, moveMilestoneTo, reorderMilestones }`)
+  const fns = make(
+    () => null,
+    (t, ms) => {
+      written.push(ms)
+      return Promise.resolve()
+    },
+    stepsInOrder,
+  )
+  return { ...fns, written }
+}
+
+group('projects: the store moves the steps the page draws (one order)', () => {
+  const step = (id, order) => ({ id, title: id, ...(order === undefined ? {} : { order }) })
+  // Written out of order by another client: the array says A, B, C; `order` says B, C, A.
+  const project = { uri: 'at://did:plc:x/to.atpota.tracker.project/p', substrate: 'project', value: { name: 'P', milestones: [step('A', 2), step('B', 0), step('C', 1)] } }
+  const drawn = P.stepsModel(project, { trackers: [], entriesByTracker: {} }).rows.map((m) => m.id).join('')
+  ok(drawn === 'BCA', `the page draws by order: ${drawn}`)
+  ok(stepsInOrder(project.value.milestones).map((m) => m.id).join('') === drawn, 'stepsInOrder is the page order')
+  const S = storeMoves()
+  S.moveMilestone(project, 'C', -1)
+  ok(stepsInOrder(S.written.at(-1)).map((m) => m.id).join('') === 'CBA', `Move up moves the step drawn above it: ${stepsInOrder(S.written.at(-1)).map((m) => m.id).join('')}`)
+  ok(same(S.written.at(-1).map((m) => m.order), [0, 1, 2]), 'and rewrites order to the new places')
+  S.moveMilestoneTo(project, 'A', 0)
+  ok(S.written.at(-1).map((m) => m.id).join('') === 'ABC', `a drop at the top lands there: ${S.written.at(-1).map((m) => m.id).join('')}`)
+  const before = S.written.length
+  S.moveMilestone(project, 'B', -1)
+  ok(S.written.length === before, 'the first step drawn can go no higher')
+  S.reorderMilestones(project, ['A'])
+  ok(S.written.at(-1).map((m) => m.id).join('') === 'ABC', `a short list keeps the rest in the page's order: ${S.written.at(-1).map((m) => m.id).join('')}`)
+  // A step with no order keeps its place in the array; ties keep the array's order.
+  ok(stepsInOrder([step('x'), step('y', 0), step('z')]).map((m) => m.id).join('') === 'xyz', 'no order: its array place (x at 0 ties y at 0, the array first)')
+  ok(stepsInOrder([step('x', 5), step('y'), step('z', null)]).map((m) => m.id).join('') === 'yzx', 'a null order is no order')
+  ok(stepsInOrder([step('x', 1), step('y', 1), step('z', 0)]).map((m) => m.id).join('') === 'zxy', 'ties by the array')
+})
+
+group('projects: the CSV reads a linked step as the page does', () => {
+  const linkedTo = { uri: 'at://did:plc:x/to.atpota.tracker.number/run', substrate: 'number', value: { name: 'Run', inputMethod: 'value', scale: 0, goal: { type: 'reach', targetValue: 5, aggregation: 'sum', period: 'week', scope: 'current' } } }
+  const project = {
+    uri: 'at://did:plc:x/to.atpota.tracker.project/p',
+    substrate: 'project',
+    value: { name: 'P', milestones: [{ id: 'b', title: 'Second', order: 1, done: true }, { id: 'a', title: 'Run 5 a week', order: 0, trackerUri: linkedTo.uri }] },
+  }
+  const entries = { [linkedTo.uri]: [{ value: { date: '2026-10-18', value: 6 } }] }
+  const lines = trackerCsv(project, [], { trackers: [linkedTo], entriesByTracker: entries, now: NOW }).split('\n')
+  ok(lines[1] === `Run 5 a week,true,${linkedTo.uri}`, `the linked step is done, derived from its goal: ${lines[1]}`)
+  ok(lines[2] === 'Second,true,', `in the page's order: ${lines[2]}`)
+  const bare = trackerCsv(project, []).split('\n')
+  ok(bare[1].startsWith('Run 5 a week,,'), 'without the trackers, a linked step stores no done (as before)')
 })
 
 console.log(`\n${checks - failures} of ${checks} checks passed`)

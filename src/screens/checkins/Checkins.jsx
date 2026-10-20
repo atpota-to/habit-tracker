@@ -5,21 +5,97 @@
 // has reminders on, the times also reach this app's server, so the line
 // drops that clause: utils/reminders.js#deviceReminds) and Pause
 // check-ins with a date. Reached from You and from a tracker's page ("Asked
-// in"). Everything here writes through the store's offline-first actions. A
+// in"). Change the order turns the rows into a list you rearrange with Move
+// up and Move down (said aloud, focus kept on the button that moved), which
+// is the order the record keeps them in, so Trackers groups by it too.
+// Everything here writes through the store's offline-first actions. A
 // record that couldn't be read says so, never "No check-ins yet".
-import { useId, useMemo, useState } from 'react'
+import { useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { pauseCheckins, refresh, resumeCheckins, useCheckinConfig, useCheckinsKnown, useTrackers } from '../../state/trackerStore.js'
+import { pauseCheckins, refresh, reorderCheckins, resumeCheckins, useCheckinConfig, useCheckinsKnown, useTrackers } from '../../state/trackerStore.js'
 import { deviceSettingsFor, useCheckinDevice } from '../../state/checkinDevice.js'
 import { useSync } from '../../state/syncStore.js'
 import { pushToast } from '../../state/toastStore.js'
-import { Button, Empty, Field, Icons, List, ListRow, Loading, PrivacyNote, Section, SkeletonRow } from '../../ui'
+import { Button, Empty, Field, IconButton, Icons, List, ListRow, Loading, PrivacyNote, Section, SkeletonRow } from '../../ui'
 import { Screen, ScreenBody, ScreenHeader } from '../../app/Screen.jsx'
 import { YOU_PATH, checkinSetupPath, useBack } from '../../app/nav.js'
 import { useMinute } from '../../hooks/useMinute.js'
 import { PRIVACY_LINE_REMINDING, deviceReminds } from '../../utils/reminders.js'
-import { MAX_CHECKINS, PRIVACY_LINE, checkinRow, dayAfter, pauseEndFor, pauseState, untilWords } from '../../utils/checkinSetup.js'
+import { MAX_CHECKINS, PRIVACY_LINE, checkinRow, dayAfter, moveIn, movedWords, pauseEndFor, pauseState, untilWords } from '../../utils/checkinSetup.js'
 import s from './Checkins.module.css'
+
+/**
+ * The check-ins as rows: links to each one's setup, or, while the order is
+ * being changed, static rows with Move up and Move down. A move writes the
+ * new order at once (reorderCheckins, offline first), keeps focus on the
+ * button that made it and says where the row went.
+ */
+function CheckinRows({ rows, labelledBy, ordering }) {
+  const [said, setSaid] = useState('')
+  const refs = useRef(new Map())
+  const focusAfter = useRef(null)
+  // The store writes the new order a moment later, and moving the row's
+  // node takes focus off its button: put it back once the row is in its new
+  // place.
+  useLayoutEffect(() => {
+    const f = focusAfter.current
+    if (!f || rows.findIndex((x) => x.id === f.id) !== f.index) return
+    focusAfter.current = null
+    const el = refs.current.get(f.key)
+    if (el && document.activeElement !== el) el.focus({ preventScroll: true })
+    el?.closest('li')?.scrollIntoView({ block: 'nearest' })
+  })
+  const move = (r, dir) => {
+    const res = moveIn(rows.map((x) => x.id), r.id, dir)
+    if (!res) return
+    focusAfter.current = { key: `${r.id}|${dir}`, id: r.id, index: res.index }
+    reorderCheckins(res.list)
+    setSaid(movedWords(r.title, dir, res.index, res.total))
+  }
+  const setRef = (key) => (el) => (el ? refs.current.set(key, el) : refs.current.delete(key))
+  return (
+    <>
+      <List labelledBy={labelledBy}>
+        {rows.map((r, i) => {
+          const subtitle = r.paused ? `Paused · ${r.subtitle}` : r.subtitle
+          if (!ordering) return <ListRow key={r.id} title={r.title} subtitle={subtitle} href={checkinSetupPath(r.id)} linkAs={Link} />
+          const first = i === 0
+          const last = i === rows.length - 1
+          return (
+            <ListRow
+              key={r.id}
+              title={r.title}
+              subtitle={subtitle}
+              trailing={
+                <span className={s.moves}>
+                  <IconButton
+                    ref={setRef(`${r.id}|-1`)}
+                    className={s.move}
+                    label={`Move ${r.title} up`}
+                    icon={<Icons.chevronDown size={20} className={s.up} />}
+                    aria-disabled={first || undefined}
+                    onClick={() => !first && move(r, -1)}
+                  />
+                  <IconButton
+                    ref={setRef(`${r.id}|1`)}
+                    className={s.move}
+                    label={`Move ${r.title} down`}
+                    icon={<Icons.chevronDown size={20} />}
+                    aria-disabled={last || undefined}
+                    onClick={() => !last && move(r, 1)}
+                  />
+                </span>
+              }
+            />
+          )
+        })}
+      </List>
+      <p className="sr" role="status" aria-live="polite">
+        {said}
+      </p>
+    </>
+  )
+}
 
 function PauseAll({ config, now }) {
   const { paused, until } = pauseState(config, now)
@@ -102,6 +178,7 @@ export default function Checkins() {
   const back = useBack(YOU_PATH, 'You')
   const titleId = useId()
   const listId = useId()
+  const [ordering, setOrdering] = useState(false)
 
   const byUri = useMemo(() => new Map((trackers || []).map((t) => [t.uri, t])), [trackers])
   const rows = useMemo(
@@ -170,18 +247,20 @@ export default function Checkins() {
             Your check-ins
           </h2>
           <div className={`${s.panel} ${s.list}`}>
-            <List labelledBy={listId}>
-              {rows.map((r) => (
-                <ListRow key={r.id} title={r.title} subtitle={r.paused ? `Paused · ${r.subtitle}` : r.subtitle} href={checkinSetupPath(r.id)} linkAs={Link} />
-              ))}
-            </List>
+            <CheckinRows rows={rows} labelledBy={listId} ordering={ordering && rows.length > 1} />
           </div>
           <PrivacyNote kind="public">{privacyLine}</PrivacyNote>
         </div>
-        {rows.length >= MAX_CHECKINS ? (
-          <p className={s.line}>You have {MAX_CHECKINS} check-ins, the most there can be. Delete one to make another.</p>
-        ) : (
-          <div className={s.actions}>{newButton}</div>
+        {rows.length >= MAX_CHECKINS && <p className={s.line}>You have {MAX_CHECKINS} check-ins, the most there can be. Delete one to make another.</p>}
+        {(rows.length < MAX_CHECKINS || rows.length > 1) && (
+          <div className={s.actions}>
+            {rows.length < MAX_CHECKINS && !ordering && newButton}
+            {rows.length > 1 && (
+              <Button variant={ordering ? 'primary' : 'secondary'} onClick={() => setOrdering((o) => !o)}>
+                {ordering ? 'Done' : 'Change the order'}
+              </Button>
+            )}
+          </div>
         )}
         <PauseAll config={config} now={now} />
       </div>

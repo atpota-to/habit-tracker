@@ -23,10 +23,11 @@ import { useShortcuts } from '../../app/keyboard.js'
 import { useIsMobile } from '../../hooks/useIsMobile.js'
 import { useCheckinFlow } from '../../hooks/useCheckinFlow.js'
 import { useClock, entriesFor, trackerByUri } from '../../state/trackerStore.js'
-import { useCheckinDevice } from '../../state/checkinDevice.js'
+import { deviceSettingsFor, useCheckinDevice } from '../../state/checkinDevice.js'
 import { holdCelebrations } from '../../state/celebrationStore.js'
 import { colorIdOf } from '../../utils/trackerGlyph.js'
 import { addDays, dayKey, hhmm } from '../../utils/checkin.js'
+import { remindsHere } from '../../utils/homeModel.js'
 import {
   answerReading,
   cardKindFor,
@@ -49,7 +50,7 @@ import {
   weekSeries,
   weekdayName,
 } from '../../utils/checkinFlow.js'
-import { Button, CheckinCard, CheckinPanel, CheckinQueue, Empty, Loading, MiniBars, MiniLine, UndoStrip } from '../../ui'
+import { Button, CheckinCard, CheckinPanel, CheckinQueue, Empty, Icons, Loading, MiniBars, MiniLine, UndoStrip } from '../../ui'
 import CardInput from './CardInput.jsx'
 import NoteSheet from './NoteSheet.jsx'
 import { TrackerGlyph } from '../shared/TrackerGlyph.jsx'
@@ -107,14 +108,25 @@ function NotAsking({ id, name, flow, exit }) {
         <h1 id={titleId} className="sr">
           {name}
         </h1>
-        <Loading label={`Opening ${name.toLowerCase()}`} className={s.loading} />
+        {/* Where the card will be, so a slow first load isn't an empty page. */}
+        <Loading label={`Opening ${name.toLowerCase()}`} className={s.loading}>
+          <div className={s.loadingCard} aria-hidden="true" />
+        </Loading>
       </FocusScreen>
     )
   }
   let title
   let text
   let action
-  if (flow.phase === 'missing') {
+  let icon
+  if (flow.phase === 'lost') {
+    // The server turned the occurrence down for good and the store undid it
+    // (its toast says so too): nothing to wait for. Try again opens it afresh.
+    title = 'This check-in couldn’t be saved'
+    text = 'The server turned it down, so it was undone on this device. Try again, or leave and come back to it later.'
+    icon = <Icons.alert size={22} />
+    action = <Button onClick={flow.retry}>Try again</Button>
+  } else if (flow.phase === 'missing') {
     title = 'This check-in isn’t here'
     text = 'It may have been deleted. Your check-ins are listed in You.'
     action = (
@@ -147,7 +159,9 @@ function NotAsking({ id, name, flow, exit }) {
       const day = dayKey(at)
       const today = dayKey(new Date())
       const when = day === today ? '' : day === addDays(today, 1) ? ' tomorrow' : ` on ${weekdayName(day)}`
-      text = `It asks next at ${hhmm(at)}${when}.`
+      // A reminder is mentioned only when this device has one on (spec §10.10).
+      const remind = remindsHere(flow.checkin, deviceSettingsFor(id)) ? ' This device will remind you.' : ''
+      text = `It asks next at ${hhmm(at)}${when}.${remind}`
     }
     action = (
       <Button href={HOME_PATH} linkAs={Link}>
@@ -160,7 +174,7 @@ function NotAsking({ id, name, flow, exit }) {
       <h1 id={titleId} className="sr">
         {name}
       </h1>
-      <Empty title={title} action={action} tone="plain" className={s.none}>
+      <Empty title={title} icon={icon} action={action} tone="plain" live={flow.phase === 'lost'} className={s.none}>
         {text}
       </Empty>
     </FocusScreen>

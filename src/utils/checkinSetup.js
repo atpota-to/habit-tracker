@@ -16,7 +16,7 @@
 import { DEFAULT_RANDOM_WINDOW, MAX_COUNT, SCHEDULE_KINDS, parseClock } from './checkin.js'
 import { hasConnection } from './connection.js'
 import { isSpaceUri } from './spaceUri.js'
-import { labelOf } from './labels.js'
+import { colorIdOf } from './trackerGlyph.js'
 import { sourceName } from './trackerPage.js'
 
 /** Monday first (D-18). */
@@ -574,7 +574,7 @@ export function trackerChoices(trackers, included = []) {
     if (archived && !on) continue
     const connected = hasConnection(t)
     const blocked = inSpace(t) ? 'space' : connected && !on ? 'connected' : null
-    rows.push({ uri: t.uri, name: String(t.value?.name || '').trim() || 'Untitled', color: labelOf(t) || 'grey', included: on, blocked, archived, connected, why: notAskedWhy(t) })
+    rows.push({ uri: t.uri, name: String(t.value?.name || '').trim() || 'Untitled', color: colorIdOf(t), included: on, blocked, archived, connected, why: notAskedWhy(t) })
   }
   return rows.sort((a, b) => (a.blocked ? 1 : 0) - (b.blocked ? 1 : 0) || a.name.localeCompare(b.name, 'en', { sensitivity: 'base' }) || a.uri.localeCompare(b.uri))
 }
@@ -592,7 +592,7 @@ export function orderRows(list, trackersByUri) {
     if (!t || inSpace(t) || out.some((r) => r.uri === uri)) continue
     const archived = !!t.value?.archivedAt
     const connected = hasConnection(t)
-    out.push({ uri, tracker: t, name: String(t.value?.name || '').trim() || 'Untitled', color: labelOf(t) || 'grey', archived, connected, asked: canAsk(t), why: notAskedWhy(t) })
+    out.push({ uri, tracker: t, name: String(t.value?.name || '').trim() || 'Untitled', color: colorIdOf(t), archived, connected, asked: canAsk(t), why: notAskedWhy(t) })
   }
   return out
 }

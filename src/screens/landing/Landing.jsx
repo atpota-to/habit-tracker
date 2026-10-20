@@ -19,8 +19,8 @@
 // sign-in's words. The tab reads "[App name] · Check in once or twice a day".
 //
 // No route of its own: the root's gate draws it at / while nobody is signed
-// in (app/AppRoot.jsx), so the main keeps the signed-out entry's screen key,
-// "sign-in" (the preview harness's contract), with data-view="landing".
+// in (app/AppRoot.jsx). Its main is data-screen="landing", in the signed-out
+// shell (data-shell="signin"), so the harness tells it from the sign-in page.
 import { useId, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import {
@@ -225,7 +225,7 @@ export default function Landing() {
   return (
     <div className={s.frame} data-shell="signin">
       <SkipLink />
-      <Screen name="sign-in" labelledBy={titleId} className={s.screen} data-view="landing">
+      <Screen name="landing" labelledBy={titleId} className={s.screen}>
         <header className={s.top}>
           <Brand />
           {!phone && <WayIn size="sm" quiet className={s.topWay} />}
@@ -321,8 +321,8 @@ export default function Landing() {
           <section className={s.data}>
             <h2 className={s.h2}>How your data works</h2>
             <p className={s.dataLede}>
-              Your account lives on a host you choose, called a PDS: Bluesky runs one, so do others, and you can run your own. Every tracker and every
-              entry is a record in that account, readable by any app on the AT Protocol, and it moves with you if you change hosts.
+              Your account lives on a host you choose: Bluesky runs one, so do others, and you can run your own. Every tracker and every entry is a
+              record in that account, readable by any app on the AT Protocol, and it moves with you if you change hosts.
             </p>
             <DataLevels layout="landing" />
           </section>

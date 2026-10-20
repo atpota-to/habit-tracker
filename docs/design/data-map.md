@@ -1257,6 +1257,7 @@ lives before deleting its legacy screen.
 | Capability | Calls | Mode |
 |---|---|---|
 | List check-ins, create, rename, delete | `saveCheckins` | OFF |
+| Their order on the list (Change the order: Move up, Move down; Trackers groups by it) | `reorderCheckins(orderedIds)`, the record's own array order (no new field) | OFF |
 | Trackers in a check-in and their order (public-repo trackers only) | `saveCheckins`; filter with `sameRepo`/`isSpaceUri` and say why a space tracker can't be added | OFF |
 | Schedule kind and count, days | `saveCheckins` | OFF |
 | This device's times or window | device keys (P1.3) | device |

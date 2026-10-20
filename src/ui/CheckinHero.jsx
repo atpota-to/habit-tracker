@@ -33,8 +33,8 @@ const START = { due: 'Start', upcoming: 'Start now', waiting: 'Answer now', part
  *   headline      overrides the big line; `line`: the time line under it
  *                 ("About 2 minutes", or on desktop "About 2 minutes. It
  *                 asks at 20:30, or start now."). The caller writes it;
- *                 copy for times and random schedules must not promise a
- *                 reminder (spec 10.10).
+ *                 copy for times and random schedules mentions a reminder
+ *                 only when this device has one on (spec 10.10).
  *   streak        "23-day streak"; streakHref / onStreak make it a link
  *   queue         [{ id, name, color }] in the order it will ask
  *   queueLabel    the list's name ("In the order it will ask")

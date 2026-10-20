@@ -33,6 +33,7 @@ import { useLeveling } from '../../hooks/useLeveling.js'
 import { useSupportInfo } from '../../hooks/useSupportInfo.js'
 import { useIsSupporter } from '../../hooks/useSupporters.js'
 import { useYouRail } from '../../hooks/useYouRail.js'
+import { FromYouLink } from '../../hooks/useYouBack.js'
 import { useYouStreak } from '../../hooks/useYouStreak.js'
 import { useTrackers } from '../../state/trackerStore.js'
 import { effectiveProfile } from '../../utils/profile.js'
@@ -117,7 +118,7 @@ function Progress({ leveling, earned, wearing }) {
         label={card.label}
         note={note || undefined}
         href="/achievements"
-        linkAs={Link}
+        linkAs={FromYouLink}
       />
       <ListRow
         as="div"
@@ -126,7 +127,7 @@ function Progress({ leveling, earned, wearing }) {
         title={<span className={s.badgesTitle}>{badgesWord(earned.length)}</span>}
         leading={earned.length ? <BadgeStack ids={stackOrder(earned, wearing)} /> : <BadgeIcon id="firstSteps" locked />}
         href="/achievements"
-        linkAs={Link}
+        linkAs={FromYouLink}
       />
     </div>
   )

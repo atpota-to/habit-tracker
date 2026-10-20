@@ -21,9 +21,14 @@ export const FEED_PAGE = 40
  * - An answer for a scope you have since left is dropped.
  *
  * Returns `{ items, loading, loadingMore, hasMore, followingCount, refresh,
- * loadMore }`. `followingCount` is how many accounts the Following scope
- * read (0 means you follow nobody yet). The AppView degrades to empty, so
- * `items` is `[]` while it is dark.
+ * loadMore, settled }`. `followingCount` is how many accounts the Following
+ * scope read (0 means you follow nobody yet). The AppView degrades to empty,
+ * so `items` is `[]` while it is dark. `settled` is true once a read for the
+ * current scope has come back (a switch of scope starts over; a refresh of
+ * the same scope keeps it), so a screen can show its loading state rather
+ * than the last scope's items or an empty page that is only a guess.
+ * `failed` is true when the last first-page read didn't come back (the
+ * AppView answered with an error); a failed refresh keeps the items it had.
  */
 export function useFeed(scope = 'global', { pageSize = FEED_PAGE } = {}) {
   const { session } = useAuth()
@@ -44,14 +49,16 @@ export function useFeed(scope = 'global', { pageSize = FEED_PAGE } = {}) {
   const [loadingMore, setLoadingMore] = useState(false)
   const [hasMore, setHasMore] = useState(false)
   const [followingCount, setFollowingCount] = useState(0)
+  const [settledScope, setSettledScope] = useState(null)
+  const [failed, setFailed] = useState(false)
   const req = useRef(0)
   const moreBusy = useRef(false)
 
   const fetchPage = useCallback(
-    async (before) => {
+    async (before, onError) => {
       const { followees: fl, blocked: bl } = latest.current
       if (scope === 'global') {
-        return { page: await loadGlobalFeed({ viewerDid: did, blockedDids: bl, limit: pageSize, before }) }
+        return { page: await loadGlobalFeed({ viewerDid: did, blockedDids: bl, limit: pageSize, before, onError }) }
       }
       const { items: page, followingCount: n } = await loadFollowingFeed({
         did,
@@ -59,6 +66,7 @@ export function useFeed(scope = 'global', { pageSize = FEED_PAGE } = {}) {
         blockedDids: bl,
         limit: pageSize,
         before,
+        onError,
       })
       return { page, followingCount: n }
     },
@@ -72,19 +80,29 @@ export function useFeed(scope = 'global', { pageSize = FEED_PAGE } = {}) {
       setItems([])
       setHasMore(false)
       setLoading(false)
+      setFailed(false)
+      setSettledScope(scope)
       return
     }
     setLoading(true)
+    let failedRead = false
     try {
-      const { page, followingCount: n } = await fetchPage(null)
+      const { page, followingCount: n } = await fetchPage(null, () => {
+        failedRead = true
+      })
       if (id !== req.current) return
-      setItems(page)
-      setHasMore(page.length === pageSize)
+      // A failed read keeps what was shown (a refresh that didn't come back).
+      setItems((prev) => (failedRead && prev.length ? prev : page))
+      setHasMore((prev) => (failedRead ? prev : page.length === pageSize))
       if (n != null) setFollowingCount(n)
+      setFailed(failedRead)
     } finally {
-      if (id === req.current) setLoading(false)
+      if (id === req.current) {
+        setLoading(false)
+        setSettledScope(scope)
+      }
     }
-  }, [active, fetchPage, pageSize])
+  }, [active, fetchPage, pageSize, scope])
 
   const loadMore = useCallback(async () => {
     const cursor = items[items.length - 1]?.indexedAt
@@ -110,5 +128,5 @@ export function useFeed(scope = 'global', { pageSize = FEED_PAGE } = {}) {
     refresh()
   }, [refresh])
 
-  return { items, loading, loadingMore, hasMore, followingCount, refresh, loadMore }
+  return { items, loading, loadingMore, hasMore, followingCount, refresh, loadMore, settled: settledScope === scope, failed: settledScope === scope && failed }
 }

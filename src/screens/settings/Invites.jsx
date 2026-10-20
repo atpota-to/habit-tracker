@@ -30,12 +30,14 @@
 //                    schemes (the app has System, Light and Dark only) and
 //                    free supporter perks (none exist yet).
 //   One privacy sentence: who joined through your link is public.
+// Opened from You or from Settings, its way back names which
+// (hooks/useYouBack).
 import { useId } from 'react'
 import { Button, Card, Icons, List, ListRow, Loading, PrivacyNote, ProgressBar, Section, Skeleton } from '../../ui'
 import { Screen, ScreenBody, ScreenHeader } from '../../app/Screen.jsx'
-import { SETTINGS_PATH, useBack } from '../../app/nav.js'
 import { useAuth } from '../../hooks/useAuth.js'
 import { useReferralStats } from '../../hooks/useReferralStats.js'
+import { useYouBack } from '../../hooks/useYouBack.js'
 import { openBskyCompose } from '../../state/uiStore.js'
 import { referralInvitePayload } from '../../utils/shareText.js'
 import { INVITES_PUBLIC, invitesModel } from '../../utils/referrals.js'
@@ -149,7 +151,7 @@ function Ladder({ m }) {
 }
 
 export default function Invites() {
-  const back = useBack(SETTINGS_PATH, 'Settings')
+  const back = useYouBack('settings')
   const titleId = useId()
   const { session } = useAuth()
   const stats = useReferralStats()

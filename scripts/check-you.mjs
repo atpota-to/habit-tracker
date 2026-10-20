@@ -3,7 +3,8 @@
  * check-you — asserts utils/youSettings.js (the words and choices behind You,
  * settings and achievements: D16, plan P5.5, P6.13),
  * utils/youNotifications.js (how a notification row reads, P6.11) and
- * utils/exportData.js (Download my data and one tracker's CSV, P6.17).
+ * utils/exportData.js (Download my data and one tracker's CSV, P6.17) and
+ * hooks/useYouBack.js#backParent (where a page under You says Back goes).
  *
  * Runs against the preview fixture (scripts/preview/fixture.mjs, Alex
  * Rivera's account) at the artboards' moment, Sunday 18 October 2026, 20:20,
@@ -23,11 +24,33 @@ if (process.env.CHECK_YOU_CHILD !== '1') {
   process.exit(r.status ?? 1)
 }
 
+// The clock is pinned to the artboards' moment, as the preview harness pins
+// the browser's: kept utils that read the real clock (utils/leveling.js asks
+// utils/metrics.js#habitStreak for today's streaks with no \`now\`, so the
+// streak badges depend on it) then read the fixture's week, on any day this
+// runs. The moment is checked against the fixture's own below.
+const PINNED_AT = '2026-10-18T20:20'
+{
+  const RealDate = Date
+  const pinned = new RealDate(PINNED_AT).getTime()
+  class PinnedDate extends RealDate {
+    constructor(...args) {
+      super(...(args.length ? args : [pinned]))
+    }
+    static now() {
+      return pinned
+    }
+  }
+  globalThis.Date = PinnedDate
+}
+
 const { buildFixture, ARTBOARD_NOW, PREVIEW_DID } = await import('./preview/fixture.mjs')
+if (ARTBOARD_NOW !== PINNED_AT) throw new Error(`check-you pins the clock at ${PINNED_AT}, but the fixture's moment is ${ARTBOARD_NOW}: update PINNED_AT`)
 const Y = await import('../src/utils/youSettings.js')
 const { deriveLeveling, levelingFromXp, BADGES } = await import('../src/utils/leveling.js')
 const { exportDocument, trackerCsv } = await import('../src/utils/exportData.js')
 const N = await import('../src/utils/youNotifications.js')
+const B = await import('../src/hooks/useYouBack.js')
 
 let failed = 0
 let passed = 0
@@ -106,6 +129,8 @@ check('no em dashes and no exclamation marks in any copy', () => {
     ...BADGES.flatMap((b) => [Y.badgeLook(b.id).name, Y.badgeLook(b.id).how]),
     Y.STREAK_HONESTY,
     Y.STREAK_HONESTY_FULL,
+    Y.ENGAGEMENT_SCOPE,
+    Y.ENGAGEMENT_SHEET_WORDS,
     Y.signOutWarning(1),
     Y.signOutWarning(3),
     Y.signOutMessage(2, true),
@@ -191,6 +216,23 @@ check('the streak note is the streak alone: who sees it is the row\'s (one priva
   ok(!/profile|only you/i.test(Y.streakNote({ length: 3, unit: 'day' })), 'no visibility words in the note')
   ok(Y.STREAK_HONESTY.length <= 32, 'the row line fits one line at phone width')
   ok(/public/.test(Y.STREAK_HONESTY) && /public/.test(Y.STREAK_HONESTY_FULL), 'both forms say the records are public (D-10)')
+})
+
+check('who can like and reply says it reaches new trackers only (docs/MODERATION.md §2)', () => {
+  ok(/new trackers/i.test(Y.ENGAGEMENT_SCOPE), 'the row names its scope')
+  ok(Y.ENGAGEMENT_SCOPE.length <= 32, 'the row line fits one line at phone width')
+  ok(/^New trackers start with this\./.test(Y.ENGAGEMENT_SHEET_WORDS) && /its own settings/.test(Y.ENGAGEMENT_SHEET_WORDS), 'the sheet says what the default reaches and where each tracker changes it')
+  ok(!/\b(all|every) (your )?trackers\b/i.test(Y.ENGAGEMENT_SCOPE + Y.ENGAGEMENT_SHEET_WORDS), 'neither claims to reach every tracker')
+})
+
+check('a page under You names where its way back goes (hooks/useYouBack)', () => {
+  const at = (from, key = 'k1') => B.backParent({ key, state: from ? { from } : null }, 'settings')
+  eq(at('you'), { parent: { href: '/profile', label: 'You' }, pushed: true }, 'opened from You: back to You, by history')
+  eq(at('settings'), { parent: { href: '/settings', label: 'Settings' }, pushed: true }, 'opened from Settings: back to Settings')
+  eq(at(null), { parent: { href: '/settings', label: 'Settings' }, pushed: false }, 'opened from anywhere else: a plain link up to its parent')
+  eq(at('you', 'default'), { parent: { href: '/profile', label: 'You' }, pushed: false }, 'a reload keeps the words but links up instead of popping')
+  eq(B.backParent({ key: 'k', state: { from: 'toString' } }, 'you').parent.label, 'You', 'only the known parents count')
+  eq(B.backParent({ key: 'k', state: { from: 'friends' } }, 'you'), { parent: { href: '/profile', label: 'You' }, pushed: false }, 'Achievements from a toast elsewhere reads You and goes there')
 })
 
 // ---------------------------------------------------------------- badges

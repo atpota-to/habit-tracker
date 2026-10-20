@@ -8,21 +8,18 @@
 // still to start that you could join, from the AppView
 // (hooks/useChallengeDiscovery: not yours, not one you're in, not invite only
 // without you, nobody you blocked or who blocked you), carrying how many are
-// in and the first person you follow among them, so the card reads "214
+// in and the first person you follow among them
+// (services/challengeService.js#firstFollowedIn), so the card reads "214
 // people in, including Jonas". `entries` are useFriendsGroups' (every
 // challenge you can see). Until the AppView answers, and while it is dark,
 // there is no public one: null, never sample data. Never throws.
 import { useEffect, useMemo, useState } from 'react'
-import { supabase } from '../services/supabase.js'
+import { firstFollowedIn } from '../services/challengeService.js'
 import { getProfiles } from '../services/bskyService.js'
 import { useTrackers } from '../state/trackerStore.js'
 import { useAuth } from './useAuth.js'
 import { useChallengeDiscovery } from './useChallengeDiscovery.js'
 import { featuredChallenge, featuredFromDiscovery, firstName } from '../utils/friendsGroups.js'
-
-const PARTICIPANTS = 'trackerapp_challenge_participant_records'
-// A follow list goes in the query string; past this it is read in part.
-const MAX_FOLLOWS = 100
 
 export function useFeaturedChallenge(entries = [], now = new Date()) {
   const own = featuredChallenge(entries)
@@ -42,20 +39,15 @@ export function useFeaturedChallenge(entries = [], now = new Date()) {
 
   const uri = found?.uri || null
   useEffect(() => {
-    if (!uri || !supabase || !followKey) return undefined
+    if (!uri || !followKey) return undefined
     let alive = true
     ;(async () => {
-      try {
-        const dids = followKey.split(' ').slice(0, MAX_FOLLOWS)
-        const { data, error } = await supabase.from(PARTICIPANTS).select('did,created_at').eq('challenge_uri', uri).in('did', dids).order('created_at', { ascending: true }).limit(1)
-        if (!alive || error || !Array.isArray(data) || !data.length) return
-        const profiles = await getProfiles([data[0].did])
-        if (!alive) return
-        const name = firstName(profiles.get(data[0].did) || {})
-        if (name) setIncluding({ uri, name })
-      } catch {
-        // The card reads without "including …".
-      }
+      const did = await firstFollowedIn(uri, followKey.split(' '))
+      if (!alive || !did) return
+      const profiles = await getProfiles([did])
+      if (!alive) return
+      const name = firstName(profiles.get(did) || {})
+      if (name) setIncluding({ uri, name })
     })()
     return () => {
       alive = false

@@ -19,8 +19,12 @@
 import { TRACKER_COLLECTIONS as C } from '../services/trackerService.js'
 import { buildSpaceRecordUri, buildSpaceUri, isSpaceUri, parseSpaceUri } from './spaceUri.js'
 
-// Profile sub-sections reachable as `/profile/:actor/:tab`.
-const PROFILE_TABS = new Set(['activity', 'trackers', 'people'])
+// Profile sub-sections reachable as `/profile/:actor/:tab`: the profile's
+// three views and its two people lists (utils/friendsProfile.js#PROFILE_TABS
+// and PEOPLE_TABS, which scripts/check-friends.mjs holds this list to), plus
+// the names older links used (`activity`, `people`, `checkins`), which the
+// profile maps onto today's tabs.
+export const PROFILE_TABS = new Set(['trackers', 'check-ins', 'badges', 'followers', 'following', 'activity', 'people', 'checkins'])
 
 /**
  * at://did/collection/rkey → `{ did, collection, rkey, space }` (or null if

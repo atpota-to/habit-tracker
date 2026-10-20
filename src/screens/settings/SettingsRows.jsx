@@ -7,7 +7,9 @@
 //   Check-ins · 3                 the list of check-ins (spec §10.9)
 //   Pause check-ins · Off         until when (D-1 pausedUntil)
 //   New trackers start as · Off your profile        (D-6, D-20)
-//   Who can like and reply · People you follow      (and for every tracker)
+//   Who can like and reply · People you follow      "For new trackers" under it: the
+//                                 default only stamps new trackers (docs/MODERATION.md
+//                                 §2); its sheet says so and offers "Use it for all"
 //   Show my streak on my profile · Off              (D-10, D-16) + the one honest line
 //   Private spaces · Just you     (P6.10: Not available, Just you or 2 groups)
 //   Theme · System                (D-5; applies at once, synced)
@@ -31,11 +33,11 @@
 // device that can vibrate), posting to Bluesky, Replay first run and the
 // app's version.
 import { useMemo, useRef, useState } from 'react'
-import { Link } from 'react-router-dom'
 import { Button, List, ListRow, ResponsiveSheet, Section } from '../../ui'
 import { CHECKINS_PATH, INVITES_PATH, SPACES_PATH } from '../../app/nav.js'
 import { useMinute } from '../../hooks/useMinute.js'
 import { useReferralInvite } from '../../hooks/useReferralInvite.js'
+import { FromSettingsLink, FromYouLink } from '../../hooks/useYouBack.js'
 import { useSettingsTheme } from '../../hooks/useSettingsTheme.js'
 import { useSupportInfo } from '../../hooks/useSupportInfo.js'
 import {
@@ -62,6 +64,8 @@ import { spacesRowValue } from '../../utils/spacesView.js'
 import { useSpaces } from '../../state/spaceStore.js'
 import { checkForUpdates, getVersionInfo } from '../../utils/versionService.js'
 import {
+  ENGAGEMENT_SCOPE,
+  ENGAGEMENT_SHEET_WORDS,
   STREAK_HONESTY,
   STREAK_HONESTY_FULL,
   YOUR_DATA_WORDS,
@@ -129,7 +133,15 @@ function useRows({ full, open, theme, referrerName, supporterInHead }) {
     // Pausing with nothing to pause means nothing; the row comes with the first check-in.
     count || pause.paused ? { id: 'pause', group: 'checkins', title: 'Pause check-ins', value: pauseWord(pause, now), onClick: () => open('pause') } : null,
     { id: 'visibility', group: 'sharing', title: 'New trackers start as', value: when(visibilityWord(defaultVisibilityOf(p))), onClick: () => open('visibility') },
-    { id: 'engagement', group: 'sharing', title: 'Who can like and reply', value: when(engagementWord(engagementOf(p))), onClick: () => open('engagement') },
+    // The default reaches new trackers only (docs/MODERATION.md §2), so the row says its scope.
+    {
+      id: 'engagement',
+      group: 'sharing',
+      title: 'Who can like and reply',
+      subtitle: ENGAGEMENT_SCOPE,
+      value: when(engagementWord(engagementOf(p))),
+      onClick: () => open('engagement'),
+    },
     // With no check-ins there is no streak to show; the row comes with the first one.
     !checkinsKnown || count
       ? {
@@ -178,7 +190,7 @@ const GROUPS = [
   { id: 'about', title: 'About' },
 ]
 
-function Rows({ rows, label, labelledBy }) {
+function Rows({ rows, label, labelledBy, linkAs }) {
   return (
     <List label={label} labelledBy={labelledBy}>
       {rows.map((r) => (
@@ -189,7 +201,7 @@ function Rows({ rows, label, labelledBy }) {
           subtitle={r.subtitle}
           value={r.value || undefined}
           href={r.href}
-          linkAs={r.href ? Link : undefined}
+          linkAs={r.href ? linkAs : undefined}
           onClick={r.onClick}
           size="sm"
           data-row={r.id}
@@ -237,6 +249,8 @@ function About() {
  *   are one (You), so the Support row prints no value (one fact, one place)
  */
 export default function SettingsRows({ layout = 'list', full = false, labelledBy, supporterInHead = false }) {
+  // A page a row opens names where it was opened from (hooks/useYouBack).
+  const rowLink = layout === 'sections' ? FromSettingsLink : FromYouLink
   const [sheet, setSheet] = useState(null)
   const close = () => setSheet(null)
   const { online } = useSync()
@@ -293,13 +307,13 @@ export default function SettingsRows({ layout = 'list', full = false, labelledBy
         <div className={s.sections}>
           {grouped.map((g) => (
             <Section key={g.id} title={g.title} className={s.panel}>
-              <Rows rows={g.rows} label={g.title} />
+              <Rows rows={g.rows} label={g.title} linkAs={rowLink} />
               {g.id === 'about' && <About />}
             </Section>
           ))}
         </div>
       ) : (
-        <Rows rows={rows} labelledBy={labelledBy} label={labelledBy ? undefined : 'Settings'} />
+        <Rows rows={rows} labelledBy={labelledBy} label={labelledBy ? undefined : 'Settings'} linkAs={rowLink} />
       )}
 
       <SignOut />
@@ -320,7 +334,7 @@ export default function SettingsRows({ layout = 'list', full = false, labelledBy
         open={sheet === 'engagement'}
         onClose={close}
         title="Who can like and reply"
-        description="New trackers start with this. Each tracker can change it in its own settings."
+        description={ENGAGEMENT_SHEET_WORDS}
         options={engagementChoices()}
         value={engagement}
         onChange={(v) => setDefaultEngagement(v)}

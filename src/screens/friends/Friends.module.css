@@ -235,6 +235,14 @@
   color: var(--dim);
 }
 
+/* The note when a read failed, with its Try again (a 44px text button). */
+.feedRetry {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: var(--s-1);
+}
+
 /* Who can respond, where the owner limits it: a quiet line in place of the
    like and reply buttons. */
 .gateNote {

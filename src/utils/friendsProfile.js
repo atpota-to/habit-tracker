@@ -373,3 +373,27 @@ export function tileLabel(tile) {
   const fig = [tile.value, tile.unit, tile.note].filter(Boolean).join(' ')
   return fig ? `${tile.title}, ${fig}` : tile.title
 }
+
+/**
+ * Names that tell tiles apart for a screen reader (the Track this too and
+ * More buttons carry them): each tile's title, with whose it is when
+ * `ownerOf(row)` gives words ("Run by @jonasberg.bsky.social", for Discover,
+ * where four people's Run sit side by side), then a count where two still
+ * read the same ("Run (2)"). Aligned with `rows`.
+ */
+export function tileNames(rows = [], { titleOf = (r) => r?.record?.name || r?.name || 'A tracker', ownerOf = null } = {}) {
+  const base = (rows || []).map((r) => {
+    const title = String(titleOf(r) || 'A tracker').trim() || 'A tracker'
+    const owner = ownerOf ? String(ownerOf(r) || '').trim() : ''
+    return owner ? `${title} by ${owner}` : title
+  })
+  const total = new Map()
+  for (const n of base) total.set(n, (total.get(n) || 0) + 1)
+  const seen = new Map()
+  return base.map((n) => {
+    if (total.get(n) < 2) return n
+    const k = (seen.get(n) || 0) + 1
+    seen.set(n, k)
+    return k === 1 ? n : `${n} (${k})`
+  })
+}

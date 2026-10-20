@@ -12,6 +12,7 @@
 import { useId, useRef, useState } from 'react'
 import { Button, Chip, Menu, Section } from '../../../ui'
 import { deleteListEntry, entriesFor, restoreEntry } from '../../../state/trackerStore.js'
+import { listWords } from '../../../utils/trackerPage.js'
 import { pushToast } from '../../../state/toastStore.js'
 import { openOverlay } from '../../../app/overlays.js'
 import { usePhotoUrl } from '../../../hooks/useJournalPhotos.js'
@@ -156,9 +157,12 @@ export default function Journal({ tracker, entries = [], now = new Date(), headi
   const open = viewer ? j.days.flatMap((d) => d.items).find((it) => it.rkey === viewer.rkey) : null
   const dayOf = (item) => j.days.find((d) => d.date === item.date)?.heading || ''
 
-  const title = full ? `${j.total} ${j.total === 1 ? 'entry' : 'entries'}` : 'Journal'
+  // Its entries in the words its page uses: notes, a journal's entries, picks (trackerPage.listWords).
+  const w = listWords(tracker)
+  const counted = `${j.total} ${j.total === 1 ? w.one : w.many}`
+  const title = full ? counted : 'Journal'
   return (
-    <Section id={`${baseId}-head`} title={title} headingLevel={headingLevel} meta={!full && j.total ? `${j.total} ${j.total === 1 ? 'entry' : 'entries'}` : undefined}>
+    <Section id={`${baseId}-head`} title={title} headingLevel={headingLevel} meta={!full && j.total ? counted : undefined}>
       {j.days.length ? (
         <div className={s.days} ref={listRef}>
           {j.days.map((day) => {
@@ -190,11 +194,11 @@ export default function Journal({ tracker, entries = [], now = new Date(), headi
           })}
         </div>
       ) : (
-        <p className={s.empty}>{`Nothing written in ${name} yet.`}</p>
+        <p className={s.empty}>{`Nothing ${w.one === 'pick' ? 'picked' : 'written'} in ${name} yet.`}</p>
       )}
       {j.more && (
         <Button variant="secondary" size="sm" className={s.more} onClick={() => setShown((n) => n + JOURNAL_PAGE)}>
-          Show older entries
+          {`Show older ${w.many}`}
         </Button>
       )}
       <PhotoViewer

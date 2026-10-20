@@ -9,6 +9,7 @@ import { Board as Grid, Button, Empty, Icons } from '../../ui'
 import { createWidget, dashboardByUri, deleteWidget, reorderWidgets, useTrackers } from '../../state/trackerStore.js'
 import { pushToast, useToasts } from '../../state/toastStore.js'
 import { BOARD_MAX_CHARTS, boardCharts, boardName, phoneSpans, placeChart, widgetTile } from '../../utils/dashboard.js'
+import { useMinute } from '../../hooks/useMinute.js'
 import ArrangeList from './ArrangeList.jsx'
 import ChartSheet from './ChartSheet.jsx'
 import WidgetTile from './WidgetTile.jsx'
@@ -37,6 +38,7 @@ const editIn = (row) => row?.querySelector('button[aria-label^="Edit"]') || row?
 export default function DashboardView({ dashboard, phone, controls, query = '', onClearQuery }) {
   const store = useTrackers()
   const toasts = useToasts()
+  const now = useMinute()
   const [arrange, setArrange] = useState(false)
   // The chart sheet: { open, widget } (widget null adds one). Kept after close so the sheet's exit still shows its chart.
   const [sheet, setSheet] = useState({ open: false, widget: null })
@@ -127,7 +129,7 @@ export default function DashboardView({ dashboard, phone, controls, query = '', 
     </Button>
   )
 
-  const spans = phone ? phoneSpans(shown.map((w) => widgetTile(w, trackerOf(w), entriesOf(trackerOf(w))).wide)) : null
+  const spans = phone ? phoneSpans(shown.map((w) => widgetTile(w, trackerOf(w), entriesOf(trackerOf(w)), now).wide)) : null
 
   let body
   if (!charts.length) {

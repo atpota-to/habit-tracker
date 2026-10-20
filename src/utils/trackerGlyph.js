@@ -91,8 +91,15 @@ export const EMOJI_GLYPH = Object.freeze(
 // D2c's workout form (exercise, sets, reps, weight) wears the strength glyph.
 // Beds in the plural, and a flower or raised bed, are a garden's (tried
 // before sleep); a bed is sleep's ("In bed by 11"), but not one you make.
+// The run glyph is any way of getting about on your own steam, as its
+// emoji are (🚴 🏊 🚶): "Cycling", "Swims", "Night walks", "Hiking", but
+// not a cycle that is a sleep, a period or a moon's ("Sleep cycles" is
+// sleep), nor "Walkthrough" or "Bikes sold".
 export const NAME_GLYPH = Object.freeze([
-  [/\b(run|runs|running|runner|runners|jog\w*|marathon\w*|5k|10k)\b/i, 'run'],
+  [
+    /\b(run|runs|running|runner|runners|jog\w*|marathon\w*|5k|10k|walk|walks|walking|walked|walker|walkers|hike|hikes|hiked|hiker|hikers|hiking|swim|swims|swimming|swimmer|swimmers|bike ride\w*|biking)\b|(?<!\b(?:sleep|menstrual|period|moon|life|spin|wash)\s)\bcycl(?:e|es|ed|ing|ist|ists)\b(?!\s+(?:track\w*|length\w*|day\w*|phase\w*|sync\w*))/i,
+    'run',
+  ],
   [/\b(water|hydrat\w*|drink\w*)\b/i, 'water'],
   [/\b(mood\w*|feel\w*|happiness)\b/i, 'mood'],
   [/\b(stretch\w*|yoga|mobility)\b/i, 'stretch'],

@@ -15,7 +15,7 @@
 
 import { hasActiveGoal, substrateOf } from '../constants/kinds.js'
 import { spaceOfUri } from './spaceUri.js'
-import { resolveMilestones, linkedNote, projectProgress } from './project.js'
+import { resolveMilestones, linkedNote, projectProgress, stepsInOrder } from './project.js'
 import { goalRowWords } from './trackerPage.js'
 import { runOut } from './goalText.js'
 import { projectPace } from './pace.js'
@@ -38,7 +38,6 @@ export function clampStepTitle(s) {
   return clampText(String(s ?? '').trim(), STEP_TITLE_MAX, STEP_TITLE_MAX_BYTES).trim()
 }
 
-const byOrder = (a, b) => (a.order ?? 0) - (b.order ?? 0)
 
 /** Can a record kept in `dest` (a space URI or null) name `uri`? The store's own rule. */
 export function canLinkFrom(dest, uri) {
@@ -103,9 +102,8 @@ export function stepNote(m, trackers = []) {
  */
 export function stepsModel(project, ctx = {}) {
   const trackers = ctx.trackers || []
-  const rows = resolveMilestones(project, trackers, ctx.entriesByTracker || {})
-    .slice()
-    .sort(byOrder)
+  // The store's moves read the same order (utils/project.js#stepsInOrder).
+  const rows = stepsInOrder(resolveMilestones(project, trackers, ctx.entriesByTracker || {}, ctx.now))
     .map((m) => ({
       ...m,
       note: stepNote(m, trackers),

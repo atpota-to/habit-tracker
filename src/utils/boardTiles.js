@@ -25,10 +25,10 @@ import { durationByCategory } from './analytics.js'
 import { fmtReal, fmtShort } from './readings.js'
 import { paceFor } from './kept.js'
 import { countsRecords, hasConnection, unitFor } from './connection.js'
-import { resolveMilestones } from './project.js'
+import { resolveMilestones, stepsInOrder } from './project.js'
 import { lastSession } from './dataset.js'
 import { matchRecord, recordLine } from './game.js'
-import { visibilityOf, rowWords, goalScopeOf, latestPerDay, scopeWords } from './trackerPage.js'
+import { visibilityOf, rowWords, goalScopeOf, latestPerDay, scopeWords, listWords } from './trackerPage.js'
 
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`
 const withUnit = (s, unit) => `${s}${unit ? ` ${unit}` : ''}`
@@ -106,7 +106,7 @@ export function tileModel(tracker, entries = [], { now = new Date(), weekOffset 
   const todayKey = dayKey(now)
 
   if (substrate === 'project') {
-    const rows = resolveMilestones(tracker, ctx?.trackers || [], ctx?.entriesByTracker || {}).sort((a, b) => (a.order ?? 0) - (b.order ?? 0))
+    const rows = stepsInOrder(resolveMilestones(tracker, ctx?.trackers || [], ctx?.entriesByTracker || {}, now))
     if (!rows.length) return { ...base, note: 'No steps yet', summary: `${name}, no steps yet` }
     const done = rows.filter((m) => m.done).length
     const next = rows.find((m) => !m.done)
@@ -157,15 +157,18 @@ export function tileModel(tracker, entries = [], { now = new Date(), weekOffset 
   if (substrate === 'list') {
     const sorted = [...(entries || [])].filter((e) => e?.value?.date).sort((a, b) => String(a.value.createdAt || a.value.date).localeCompare(String(b.value.createdAt || b.value.date)))
     const last = sorted[sorted.length - 1]
-    if (!last) return { ...base, note: 'No notes yet', summary: `${name}, no notes yet` }
-    const text = last.value.title || last.value.note || last.value.choice || 'A note'
+    // A pick-a-word list's entries are picks, a journal's entries (trackerPage.listWords).
+    const w = listWords(tracker)
+    const none = w.none.replace(/\.$/, '')
+    if (!last) return { ...base, note: none, summary: `${name}, ${none.toLowerCase()}` }
+    const text = last.value.title || last.value.note || last.value.choice || `A ${w.one}`
     const when = capWord(dayWord(last.value.date, now))
     return {
       ...base,
       kind: 'quote',
-      meta: week.length ? `${plural(week.length, 'note', 'notes')} ${scope}` : '',
+      meta: week.length ? `${plural(week.length, w.one, w.many)} ${scope}` : '',
       chart: { text: text.length > 140 ? `${text.slice(0, 139)}…` : text, when },
-      summary: `${name}, last note ${dayWord(last.value.date, now)}: ${text}`,
+      summary: `${name}, last ${w.one} ${dayWord(last.value.date, now)}: ${text}`,
     }
   }
 
@@ -423,7 +426,7 @@ function rowFigure(tracker, entries, { now, ctx, running, liveSeconds }) {
   const week = weekEntries(entries, win)
 
   if (substrate === 'project') {
-    const rows = resolveMilestones(tracker, ctx?.trackers || [], ctx?.entriesByTracker || {})
+    const rows = resolveMilestones(tracker, ctx?.trackers || [], ctx?.entriesByTracker || {}, now)
     return rows.length ? `${rows.filter((m) => m.done).length} of ${rows.length} steps` : 'No steps yet'
   }
   if (substrate === 'time') {
@@ -435,7 +438,8 @@ function rowFigure(tracker, entries, { now, ctx, running, liveSeconds }) {
   }
   if (substrate === 'list') {
     const last = (entries || []).reduce((m, e) => (e?.value?.date && e.value.date > m ? e.value.date : m), '')
-    return last ? `Last note ${dayWord(last, now)}` : 'No notes yet'
+    const w = listWords(tracker)
+    return last ? `Last ${w.one} ${dayWord(last, now)}` : w.none.replace(/\.$/, '')
   }
   if (substrate === 'dataset') {
     const sessions = new Set(week.map((e) => e.value?.date)).size

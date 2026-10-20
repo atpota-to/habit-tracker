@@ -420,5 +420,24 @@ group('charts: goal geometry', () => {
   console.log(`${failures === before ? '✓' : '✗'} ${name}`)
 }
 
+group('charts: a figure is as of the moment given, never the real clock (P6.18)', () => {
+  // Meditate-like: done every day for the last 5 days up to NOW.
+  const daily = T('number', 'Sit', { inputMethod: 'toggle', scale: 0, goal: { type: 'streak', cadence: { frequency: 'daily' } } })
+  const done = [4, 3, 2, 1, 0].map((n) => ({ rkey: `s${n}`, value: { date: key(ago(n)), value: 1, createdAt: ago(n).toISOString() } }))
+  const w = { value: { type: 'stat', tracker: daily.uri, config: { stat: 'streak' } } }
+  const today = D.widgetTile(w, daily, done, NOW)
+  ok(today.value === '5', `a streak today: ${today.value}`)
+  // A week on, the same entries make no running streak: the moment given decides.
+  const later = new Date(NOW.getFullYear(), NOW.getMonth(), NOW.getDate() + 7, 12)
+  const after = D.widgetTile(w, daily, done, later)
+  ok(after.value === '0', `a week later the streak has run out: ${after.value}`)
+  // Two days back it was 3, and the chart says so with nothing after that day.
+  const back = new Date(NOW.getFullYear(), NOW.getMonth(), NOW.getDate() - 2, 21)
+  ok(D.widgetTile(w, daily, done, back).value === '3', 'two days back it was three')
+  // A day series ends on the moment given: a 7-day line a week on is all gap.
+  const lineLater = D.widgetTile({ value: { type: 'line', tracker: daily.uri, config: { rangeDays: 7 } } }, daily, done, later)
+  ok(lineLater.note === 'Nothing logged yet.' || /Nothing/.test(lineLater.alt || lineLater.note), `a week on, the last 7 days have nothing: ${lineLater.note} / ${lineLater.alt}`)
+})
+
 console.log(`\n${checks - failures} of ${checks} checks passed`)
 if (failures) process.exit(1)

@@ -5,6 +5,7 @@ import { fromStored } from './scale.js'
 import { substrateOf } from '../constants/kinds.js'
 import { gameSessionTotal } from './analytics.js'
 import { cricketState } from './cricket.js'
+import { resolveMilestones, stepsInOrder } from './project.js'
 
 export function downloadFile(filename, mime, content) {
   const blob = new Blob([content], { type: mime })
@@ -48,8 +49,10 @@ function gameScale(v) {
 // fields into dynamic columns (each unscaled by its own field scale); Game is
 // one row per match (who against, the result, both scores as real values
 // from the rounds, the round count); Project lists its milestones (there are
-// no entries — the milestones ARE the data). Pure: returns the CSV text.
-export function trackerCsv(tracker, entries) {
+// no entries — the milestones ARE the data), in the order they are drawn, a
+// linked step's `done` derived from its tracker's goal (never stored) when
+// `ctx` ({ trackers, entriesByTracker }) is given. Pure: returns the CSV text.
+export function trackerCsv(tracker, entries, ctx = null) {
   const substrate = substrateOf(tracker)
   const v = tracker.value || {}
   let head
@@ -106,7 +109,9 @@ export function trackerCsv(tracker, entries) {
     })
   } else if (substrate === 'project') {
     head = ['title', 'done', 'linkedTrackerUri']
-    rows = (v.milestones || []).map((m) => [m.title || '', m.done ? 'true' : '', m.trackerUri || ''])
+    // A linked step stores no `done` (the store strips it): read it as the page does.
+    const steps = ctx ? resolveMilestones(tracker, ctx.trackers || [], ctx.entriesByTracker || {}, ctx.now) : v.milestones || []
+    rows = stepsInOrder(steps).map((m) => [m.title || '', m.done ? 'true' : '', m.trackerUri || ''])
   } else {
     // number
     const scale = v.scale || 0
@@ -120,9 +125,9 @@ export function trackerCsv(tracker, entries) {
   return [head, ...rows].map((r) => r.map(csvCell).join(',')).join('\n')
 }
 
-// The one-tracker spreadsheet download (tracker settings, More).
-export function exportTrackerCsv(tracker, entries) {
-  downloadFile(`${slug(tracker?.value?.name)}.csv`, 'text/csv;charset=utf-8', trackerCsv(tracker, entries))
+// The one-tracker spreadsheet download (tracker settings, More). `ctx` as trackerCsv's.
+export function exportTrackerCsv(tracker, entries, ctx = null) {
+  downloadFile(`${slug(tracker?.value?.name)}.csv`, 'text/csv;charset=utf-8', trackerCsv(tracker, entries, ctx))
 }
 
 // The raw records (tracker + entries) exactly as they live in the PDS.

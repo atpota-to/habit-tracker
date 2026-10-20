@@ -46,6 +46,24 @@
   color: var(--ink-3);
 }
 
+/* The shapes held before the first load: the level card, then a section. */
+.levelSkeleton {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 16px 20px;
+  border-radius: var(--r-card);
+  background: var(--sunken);
+}
+
+.panelSkeleton {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-3);
+  margin-top: var(--s-5);
+  padding: 0 6px;
+}
+
 /* The sections sit a little further apart than MainColumn's 16px. */
 .panel + .panel {
   margin-top: var(--s-4);
@@ -69,5 +87,12 @@
 
   .panel + .panel {
     margin-top: 0;
+  }
+
+  .panelSkeleton {
+    padding: var(--s-4) var(--s-5) var(--s-5);
+    border-radius: var(--r-card-lg);
+    background: var(--surface);
+    box-shadow: inset 0 0 0 1px var(--fill-2);
   }
 }

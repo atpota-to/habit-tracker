@@ -5,17 +5,19 @@
 // utils/groups.js#standingFor): a group's members' board (works without the
 // AppView) or a public challenge's AppView board, so it can print your rank,
 // "3rd of 6", a rank, never a name; with no board, your own figure
-// ("17 of 18 days", "47.6 km").
+// ("17 of 18 days", "47.6 km"). A challenge wears the colour every surface
+// gives it (utils/groups.js#challengeColor: its own, its template's, then
+// the tracker you count it with), and its icon the counted tracker's glyph
+// when it is a streak (ChallengeIcon).
 import { useId } from 'react'
 import { Link } from 'react-router-dom'
-import { Button, Card, Icons, List, ListRow, PrivacyNote, RowIcon } from '../../ui'
+import { Button, Card, Icons, List, ListRow, PrivacyNote, RowIcon, Skeleton } from '../../ui'
 import { GROUPS_PATH, NEW_CHALLENGE_PATH, challengePath } from '../../app/nav.js'
 import { entriesFor, spaceOf, trackerByUri, useTrackers } from '../../state/trackerStore.js'
 import { SPACE_COPY } from '../../constants/spaces.js'
 import { useAuth } from '../../hooks/useAuth.js'
 import { useMinute } from '../../hooks/useMinute.js'
 import { useChallengeBoard } from '../../hooks/useChallengeBoard.js'
-import { colorIdOf } from '../../utils/trackerGlyph.js'
 import { challengeColor, colorTrackerFor, standingFor } from '../../utils/groups.js'
 import { featuredKicker, featuredLine, membersText } from '../../utils/friendsGroups.js'
 import ChallengeIcon from '../groups/ChallengeIcon.jsx'
@@ -23,9 +25,11 @@ import s from './Friends.module.css'
 
 const cx = (...a) => a.filter(Boolean).join(' ')
 
-/** A challenge's colour: the tracker you count it with, else grey. */
-function colorOf(entry) {
-  return colorIdOf(entry?.participation ? trackerByUri(entry.participation.value?.tracker) : null)
+/** A challenge's colour, by the one rule every surface uses (utils/groups.js#challengeColor). */
+function useColorOf(entry) {
+  const { trackers } = useTrackers()
+  const tracker = entry?.participation ? trackerByUri(entry.participation.value?.tracker) : null
+  return challengeColor(entry.challenge, colorTrackerFor(entry.challenge, tracker, trackers, spaceOf))
 }
 
 /** Your standing in one challenge, as the figure its card prints (the Groups row's rule). */
@@ -36,6 +40,9 @@ function useFigure(entry) {
   const tracker = entry.participation ? trackerByUri(entry.participation.value?.tracker) : null
   const board = useChallengeBoard(entry.challenge, { myDid: session?.did || null, joined: entry.joined, tracker, active: entry.joined, now })
   if (!entry.joined) return null
+  // The board is still being read: no figure yet, rather than your own
+  // figure that turns into a rank a moment later.
+  if (board.loading) return { loading: true }
   const entries = tracker ? entriesByTracker?.[tracker.uri] || entriesFor(tracker.uri) : null
   const standing = standingFor({ v: entry.challenge.value || {}, status: board.status, board: board.ranked.length > 1 ? board.ranked : null, entries, now })
   return standing ? { big: standing.strong, small: standing.rest || '' } : null
@@ -43,7 +50,7 @@ function useFigure(entry) {
 
 function ChallengeTile({ entry }) {
   const fig = useFigure(entry)
-  const color = colorOf(entry)
+  const color = useColorOf(entry)
   const kicker = [entry.space ? 'Group' : entry.kind, entry.when].filter(Boolean).join(' · ')
   return (
     <li className={s.gcItem}>
@@ -52,10 +59,16 @@ function ChallengeTile({ entry }) {
       <Link to={challengePath(entry.uri)} className={s.gcCard} data-tone="solid" data-label={color}>
         <span className={s.gcKicker}>{kicker}</span>
         <span className={s.gcName}>{entry.name}</span>
-        {fig && (
-          <span className={s.gcFigure}>
-            {fig.big} {fig.small && <span className={s.gcSmall}>{fig.small}</span>}
+        {fig?.loading ? (
+          <span className={s.gcFigure} aria-hidden="true">
+            <Skeleton width={72} height={28} radius={8} />
           </span>
+        ) : (
+          fig && (
+            <span className={s.gcFigure}>
+              {fig.big} {fig.small && <span className={s.gcSmall}>{fig.small}</span>}
+            </span>
+          )
         )}
       </Link>
     </li>
@@ -123,14 +136,17 @@ export function GroupsCarousel({ entries, groups }) {
 
 function ChallengeRow({ entry }) {
   const fig = useFigure(entry)
-  const color = colorOf(entry)
+  const color = useColorOf(entry)
   return (
     <ListRow
       title={entry.name}
-      subtitle={[entry.space ? 'Group challenge' : '', entry.when].filter(Boolean).join(' · ') || undefined}
+      // DD5's rows: the name and your standing; a group's says it is one.
+      subtitle={entry.space ? 'Group challenge' : undefined}
       leading={<RowIcon size={32} color={color} icon={<ChallengeIcon challenge={entry.challenge} tracker={entry.participation ? trackerByUri(entry.participation.value?.tracker) : null} size={18} />} />}
       value={
-        fig ? (
+        fig?.loading ? (
+          <Skeleton width={56} height={14} />
+        ) : fig ? (
           <>
             <strong>{fig.big}</strong> {fig.compact || fig.small}
           </>
@@ -188,10 +204,13 @@ export function GroupsCard({ entries, groups }) {
  */
 export function FeaturedChallenge({ entry }) {
   const titleId = useId()
-  const { trackers } = useTrackers()
   if (!entry) return null
+  return <Featured entry={entry} titleId={titleId} />
+}
+
+function Featured({ entry, titleId }) {
   const v = entry.challenge.value || {}
-  const color = entry.participation ? colorOf(entry) : challengeColor(entry.challenge, colorTrackerFor(entry.challenge, null, trackers, spaceOf))
+  const color = useColorOf(entry)
   const line = featuredLine(entry)
   return (
     <Card tone="tint" color={color} as="section" aria-labelledby={titleId} className={s.featured}>

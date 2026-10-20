@@ -9,8 +9,11 @@ import { deviceSettingsFor, laterFor, useCheckinDevice } from '../state/checkinD
 import { checkinGroups, folderGroups } from '../utils/boardGroups.js'
 import { useMinute } from './useMinute.js'
 
-/** @param {'checkin' | 'folder'} by */
-export function useTrackerGroups(by = 'checkin') {
+/**
+ * @param {'checkin' | 'folder'} by
+ * @param {{ withEmpty?: boolean }} [opts]  by folder: keep an empty folder in its place (the list, where folders are edited)
+ */
+export function useTrackerGroups(by = 'checkin', { withEmpty = false } = {}) {
   const { trackers, entriesByTracker, folders } = useTrackers()
   const config = useCheckinConfig()
   const records = useCheckinOccurrences()
@@ -19,11 +22,11 @@ export function useTrackerGroups(by = 'checkin') {
   return useMemo(
     () =>
       by === 'folder'
-        ? folderGroups(trackers, folders)
+        ? folderGroups(trackers, folders, { withEmpty })
         : checkinGroups({ trackers, checkins: config, records, entriesByTracker, now, device: deviceSettingsFor, later: laterFor }),
     // `device` is the snapshot deviceSettingsFor and laterFor read.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [by, trackers, entriesByTracker, folders, config, records, device, now],
+    [by, withEmpty, trackers, entriesByTracker, folders, config, records, device, now],
   )
 }
 

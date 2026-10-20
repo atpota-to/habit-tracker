@@ -4,7 +4,11 @@
 // chip and note words, the engagement gate, your own items merged in),
 // src/utils/friendsProfile.js (the tabs, the head's words, the tiles, the
 // streak only when shown) and src/utils/friendsGroups.js (the challenge
-// list's order and figures). Uses the preview fixture
+// list's order and figures), src/utils/friendsOccurrences.js (reading other
+// people's check-ins off their PDS, so their cards name them),
+// src/utils/friendsBluesky.js (DD5's "You follow them on Bluesky"), the
+// profile tabs utils/permalinks.js routes, and the notification titles'
+// names. Uses the preview fixture
 // (scripts/preview/fixture.mjs) at the artboards' moment, Sunday 18 October
 // 2026, 20:20, for your own check-ins, and hand-made AppView rows for other
 // people's. Pure Node: `node scripts/check-friends.mjs`.
@@ -15,6 +19,10 @@ import * as P from '../src/utils/friendsProfile.js'
 import * as G from '../src/utils/friendsGroups.js'
 import { myFeedItems } from '../src/utils/feedItem.js'
 import { TRACKER_COLLECTIONS, buildAtUri } from '../src/services/trackerService.js'
+import * as O from '../src/utils/friendsOccurrences.js'
+import * as B from '../src/utils/friendsBluesky.js'
+import { PROFILE_TABS as ROUTED_TABS, parseRecordRoute } from '../src/utils/permalinks.js'
+import { notificationTitle } from '../src/utils/youNotifications.js'
 
 let passed = 0
 let failed = 0
@@ -563,6 +571,130 @@ check('ordinals, members, your rank', () => {
   eq([G.membersText(5), G.membersText(1), G.membersText(null)], ['5 members', '1 member', ''])
   eq(G.rankOf([{ you: false }, { you: false }, { you: true }, {}]), { at: 3, of: 4 })
   eq(G.rankOf([{}, {}]), null)
+})
+
+
+// ---------------------------------------------------------------- others' check-ins
+
+check('occurrence reads: the cursor starts the day after the newest card, one id at a time', () => {
+  eq(O.dayAfter('2026-10-18'), '2026-10-19')
+  eq(O.dayAfter('2026-10-31'), '2026-11-01')
+  eq(O.dayAfter('2026-12-31'), '2027-01-01')
+  eq(O.dayAfter('nope'), '')
+  eq(O.occurrenceCursor('morning', '2026-10-18'), 'morning-2026-10-19')
+  // The cursor sorts above that day's own occurrences; listing down from it
+  // reaches every earlier day of that id before any other id's (pageFor
+  // drops those).
+  ok('morning-2026-10-19' > 'morning-2026-10-18-1')
+  ok('morning-2026-10-01-1' > 'evening-2026-10-18-1')
+  eq(O.isOccurrenceOf('morning-2026-10-18-1', 'morning'), true)
+  eq(O.isOccurrenceOf('mood-sample-2026-10-18-1', 'mood'), false, 'another id that starts the same')
+  eq(O.isOccurrenceOf('evening-2026-10-18-1', 'morning'), false)
+  eq(O.checkinIds({ value: { checkins: [{ id: 'morning' }, { id: 'Bad id' }, { id: 'morning' }, { id: 'evening' }] } }), ['morning', 'evening'])
+  const page = [
+    { uri: 'at://x/to.atpota.tracker.checkin/morning-2026-10-18-1' },
+    { uri: 'at://x/to.atpota.tracker.checkin/morning-2026-10-17-1' },
+    { uri: 'at://x/to.atpota.tracker.checkin/evening-2026-10-18-1' },
+  ]
+  eq(O.pageFor('morning', page).length, 2)
+})
+
+check('who needs reading: everyone but you, up to their newest day', () => {
+  const items = [
+    { actorDid: 'did:a', date: '2026-10-17' },
+    { actorDid: 'did:a', date: '2026-10-18' },
+    { actorDid: 'did:me', date: '2026-10-18' },
+    { actorDid: 'did:b', createdAt: '2026-10-16T07:40:00' },
+    { actorDid: '', date: '2026-10-18' },
+  ]
+  const m = O.authorsToRead(items, { viewerDid: 'did:me' })
+  eq([...m.entries()], [['did:a', '2026-10-18'], ['did:b', '2026-10-16']])
+})
+
+check('someone else\'s card names their check-in (D11 "Morning check-in · 07:40")', () => {
+  const config = { uri: `at://${jonas.did}/to.atpota.tracker.checkins/self`, value: { checkins: [{ id: 'morning', name: 'Morning', trackers: [] }] } }
+  const run = `at://${jonas.did}/to.atpota.tracker.number/run`
+  const stretch = `at://${jonas.did}/to.atpota.tracker.number/stretch`
+  const occ = {
+    uri: `at://${jonas.did}/to.atpota.tracker.checkin/morning-2026-10-18-1`,
+    value: { checkin: 'morning', date: '2026-10-18', n: 1, answered: [run, stretch], startedAt: new Date('2026-10-18T07:29:00').toISOString(), finishedAt: new Date('2026-10-18T07:40:00').toISOString() },
+  }
+  const idx = F.occurrenceIndex([occ], config)
+  const items = [
+    row(jonas, { name: 'Run', color: 'brick', value: 120, unit: 'km', scale: 1, at: '2026-10-18T07:30:00', trackerUri: run }),
+    row(jonas, { name: 'Stretch', color: 'moss', inputMethod: 'toggle', value: 1, at: '2026-10-18T07:40:00', trackerUri: stretch }),
+  ]
+  const cards = F.clusterItems(items, { occurrenceOf: idx })
+  eq(cards.length, 1)
+  eq(F.cardWords(cards[0], NOW).meta, 'Morning check-in · 07:40')
+})
+
+// ---------------------------------------------------------------- DD5: on Bluesky
+
+check('"You follow them on Bluesky": app users you don\'t follow here, the most tracked first', () => {
+  eq(B.midSentence('Sleep'), 'sleep')
+  eq(B.midSentence('Guitar practice'), 'guitar practice')
+  eq(B.midSentence('BJJ rolls'), 'BJJ rolls')
+  eq(B.midSentence('MyFitnessPal steps'), 'MyFitnessPal steps')
+  eq(B.tracksLine([{ name: 'Climbing' }, { name: 'Sleep' }, { name: '8 glasses, 30 days' }]), 'Tracks climbing, sleep')
+  eq(B.tracksLine([{ name: 'Sleep' }, { name: 'sleep' }]), 'Tracks sleep', 'a name once')
+  eq(B.tracksLine([]), '')
+  const follows = [
+    { did: 'did:ben', handle: 'ben.bsky.social', displayName: 'Ben Ortiz' },
+    { did: 'did:priya', handle: 'priya.bsky.social', displayName: 'Priya Nair' },
+    { did: 'did:mira', handle: 'mira.bsky.social', displayName: 'Mira Okafor' },
+    { did: 'did:nobody', handle: 'nobody.bsky.social' },
+    { did: 'did:blocked', handle: 'blocked.bsky.social' },
+    { did: 'did:me' },
+  ]
+  const trackersByDid = new Map([
+    ['did:ben', [{ name: 'Guitar practice' }]],
+    ['did:priya', [{ name: 'Climbing' }, { name: 'Sleep' }, { name: '8 glasses, 30 days' }]],
+    ['did:mira', [{ name: 'Run' }]],
+    ['did:blocked', [{ name: 'Cold plunges' }]],
+    ['did:me', [{ name: 'Run' }]],
+  ])
+  const list = B.blueskySuggestions({ follows, trackersByDid, viewerDid: 'did:me', following: new Set(['did:mira']), blocked: new Set(['did:blocked']) })
+  eq(list.map((p) => [p.displayName, p.line]), [
+    ['Priya Nair', 'Tracks climbing, sleep'],
+    ['Ben Ortiz', 'Tracks guitar practice'],
+  ])
+  eq(B.blueskySuggestions({ follows, trackersByDid: new Map(), viewerDid: 'did:me' }), [], 'nobody shown to use the app: no card')
+})
+
+// ---------------------------------------------------------------- names and tabs
+
+check('Discover names each tile apart (four people\'s Run)', () => {
+  const rows = [
+    { record: { name: 'Run' }, handle: 'jonas.bsky.social' },
+    { record: { name: 'Run' }, handle: 'ana.bsky.social' },
+    { record: { name: 'Reading' }, handle: 'sam.bsky.social' },
+    { record: { name: 'Run' }, handle: 'jonas.bsky.social' },
+  ]
+  const names = P.tileNames(rows, { ownerOf: (r) => `@${r.handle}` })
+  eq(names, ['Run by @jonas.bsky.social', 'Run by @ana.bsky.social', 'Reading by @sam.bsky.social', 'Run by @jonas.bsky.social (2)'])
+  eq(new Set(names).size, names.length, 'no two alike')
+  eq(P.tileNames([{ record: { name: 'Run' } }, { record: { name: 'Run' } }, { name: 'Sleep' }]), ['Run', 'Run (2)', 'Sleep'])
+})
+
+check('the routes know every profile tab the profile draws', () => {
+  for (const t of [...P.PROFILE_TABS.map((x) => x.value), ...P.PEOPLE_TABS]) {
+    ok(ROUTED_TABS.has(t), `${t} is routed`)
+    eq(parseRecordRoute(`/profile/${mira.did}/${t}`), { kind: 'profile', actor: mira.did, tab: t })
+  }
+  // Older links still land on a profile, and the profile maps them.
+  for (const t of ['activity', 'people', 'checkins']) {
+    eq(parseRecordRoute(`/profile/${mira.did}/${t}`).kind, 'profile')
+    ok(P.profileTab(t), `${t} maps to a tab`)
+  }
+})
+
+check('notifications name people as every other screen does', () => {
+  const n = { type: 'comment', actor_handle: 'miraokafor.bsky.social' }
+  eq(notificationTitle(n, 'Mira Okafor'), 'Mira Okafor replied')
+  eq(notificationTitle(n), '@miraokafor.bsky.social replied', 'no name: the handle')
+  eq(notificationTitle({ type: 'challenge_invite', actor_handle: 'jonas.bsky.social', record: { name: 'Sunday long runs' } }, 'Jonas Berg'), 'Jonas Berg invited you to “Sunday long runs”')
+  eq(notificationTitle({ type: 'follow' }, ''), 'Someone followed you')
 })
 
 console.log(`check-friends: ${passed} passed, ${failed} failed`)

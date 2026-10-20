@@ -49,7 +49,7 @@ export function FriendsCard(friends) {
             <ListRow
               key={p.did}
               title={p.name}
-              subtitle={p.what}
+              subtitle={p.what ? <span className={s.oneLine}>{p.what}</span> : undefined}
               value={p.time}
               leading={<Avatar name={p.name} src={p.avatar || undefined} size={36} />}
               href={profilePath(p.did)}

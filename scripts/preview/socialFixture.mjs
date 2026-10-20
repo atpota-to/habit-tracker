@@ -204,7 +204,8 @@ export function referrerRef(value, base) {
  *     artboards draw the badge-free tab bar);
  *   - `challenges`: the other people's challenges `[{ uri, did, rkey, value }]`.
  *
- * `opts`: `{ stripe, bskyBio }`.
+ * `opts`: `{ stripe, bskyBio, referrals }` (referrals: how many people joined
+ * through Alex's link, --referrals).
  */
 export function buildSocialFixture(base, now, opts = {}) {
   const iso = (d) => new Date(d).toISOString()
@@ -764,6 +765,11 @@ export function buildSocialFixture(base, now, opts = {}) {
   referral(P.tomas, byKey.get('jonas').did, 80)
   referral(P.ana, byKey.get('jonas').did, 90)
   for (const i of [1100, 1101, 1102]) referral(crowdRepo(i), byKey.get('mira').did, 40 + (i % 7))
+  // --referrals <n>: n crowd accounts (1150 on, past every other crowd use
+  // but the challenge fields) joined through Alex's link, days back, so the
+  // invites page's count and the ladder's reached steps can be shot. Each is
+  // 100 XP in the levels view, as sql/018 counts it.
+  for (let k = 0; k < (Number(opts.referrals) || 0); k++) referral(crowdRepo(1150 + k), me.did, 3 + (k % 40))
 
   // ================================================= Track this too copies
   // Who saved whose tracker (the discovery view's save_count counts these).

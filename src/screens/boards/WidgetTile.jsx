@@ -8,6 +8,7 @@ import { Link } from 'react-router-dom'
 import { Icons, Tile } from '../../ui'
 import { trackerPath } from '../../app/nav.js'
 import { widgetTile } from '../../utils/dashboard.js'
+import { useMinute } from '../../hooks/useMinute.js'
 import { visibilityOf } from '../../utils/trackerPage.js'
 import { colorIdOf } from '../../utils/trackerGlyph.js'
 import ChartPicture from './ChartPicture.jsx'
@@ -19,7 +20,9 @@ import s from './Boards.module.css'
  *   `span` overrides the tile's own width (DashboardView pairs figures on a phone).
  */
 export default function WidgetTile({ widget, tracker, entries, phone, onEdit, as = 'li', preview = false, span }) {
-  const m = widgetTile(widget, tracker, entries)
+  // The figure as of this minute (a streak still running today counts today).
+  const now = useMinute()
+  const m = widgetTile(widget, tracker, entries, now)
   const name = tracker?.value?.name || 'the tracker'
   const linked = !preview && !!tracker
   const width = span || ((phone ? m.wide : m.deskWide) ? 2 : 1)

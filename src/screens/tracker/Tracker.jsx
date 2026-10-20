@@ -7,11 +7,16 @@
 // with `uri` (null while a handle in the link resolves) and the old suffix:
 // 'history' (the whole history) or 'log' (the page with the log sheet open).
 // Someone else's public tracker at the same address is read only, with
-// "Track this too" (RemoteTracker).
+// "Track this too" (RemoteTracker). On a phone the sync words (spec §10.5)
+// sit in the head's back row, since the page has no ScreenHeader to carry
+// them (as RemoteTracker does); on desktop they are in the sidebar. Arriving
+// from the "stopped on two devices" toast (`state.focus = 'reconcile'`,
+// app/effects/ReconcileTimerWatcher), focus goes to that card.
 import { useEffect, useId, useRef } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { Button, Empty, Loading, PageBody, SkeletonText, SolidHero, SolidPanel } from '../../ui'
 import { Screen, ScreenHeader } from '../../app/Screen.jsx'
+import SyncStatus from '../../app/SyncStatus.jsx'
 import { TRACKERS_PATH, trackerPath, trackerSettingsPath, useBack } from '../../app/nav.js'
 import { openLogSheet } from '../../app/overlays.js'
 import { useTrackers } from '../../state/trackerStore.js'
@@ -118,8 +123,38 @@ function useFootHeight(ref, on) {
   }, [ref, on])
 }
 
+// The arrivals already handed to the reconcile card, by location key, so a
+// re-render (or the card's own refocus after Keep) never pulls focus back.
+const reconcileArrivals = new Set()
+
+/** Arriving with `state.focus = 'reconcile'`: focus the double stop's card heading once it is drawn. */
+function useReconcileArrival() {
+  const location = useLocation()
+  useEffect(() => {
+    if (location.state?.focus !== 'reconcile' || reconcileArrivals.has(location.key)) return undefined
+    let tries = 0
+    let raf = 0
+    const go = () => {
+      const heading = document.querySelector('#main [data-reconcile] h2, #main [data-reconcile] h3')
+      // Marked done only once it happens (or gives up), so StrictMode's second run still does it.
+      if (heading || tries >= 60) reconcileArrivals.add(location.key)
+      if (heading) {
+        heading.setAttribute('tabindex', '-1')
+        heading.focus({ preventScroll: true })
+        heading.closest('[data-reconcile]')?.scrollIntoView?.({ block: 'nearest' })
+        return
+      }
+      // The store may still be reading the sessions: try for about a second.
+      if (tries++ < 60) raf = requestAnimationFrame(go)
+    }
+    raf = requestAnimationFrame(go)
+    return () => cancelAnimationFrame(raf)
+  }, [location.key, location.state])
+}
+
 function Page({ tracker }) {
   const titleId = useId()
+  useReconcileArrival()
   const phone = useIsMobile()
   const store = useTrackers()
   const now = useMinute()
@@ -144,9 +179,12 @@ function Page({ tracker }) {
           color={colorIdOf(tracker)}
           back={back}
           backActions={
-            <Button variant="text" size="sm" href={trackerSettingsPath(tracker.uri)} linkAs={Link} aria-label={`Edit ${name}`}>
-              Edit
-            </Button>
+            <>
+              {phone && <SyncStatus layout="phone" surface="solid" />}
+              <Button variant="text" size="sm" href={trackerSettingsPath(tracker.uri)} linkAs={Link} aria-label={`Edit ${name}`}>
+                Edit
+              </Button>
+            </>
           }
           icon={<TrackerGlyph tracker={tracker} size={24} />}
           title={name}
