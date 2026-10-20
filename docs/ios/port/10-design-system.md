@@ -98,8 +98,8 @@ Rules carried over verbatim from the web (they are what makes it Concept D):
 ios/
   TrackerKit/                         Swift package (builds and tests on Linux)
     Sources/TrackerKit/DesignTokens/
-      RGBA.swift                      a plain RGBA value, hex init, over(), mix()
-      ThemedColor.swift               { light: RGBA, dark: RGBA }
+      RGBA.swift                      public struct RGBA: Sendable, Hashable (r, g, b 0…255 and a 0…1, all Double), hex init, over(), mix()
+      ThemedColor.swift               public struct ThemedColor: Sendable, Hashable { light: RGBA, dark: RGBA }
       NeutralTokens.swift             every non-label colour token (§3.2), raw
       LabelTokens.swift               TrackerLabel × role × theme (§3.3), raw
       Contrast.swift                  WCAG luminance and ratio
@@ -238,6 +238,12 @@ extension Color {
 }
 enum Palette { static let page = Color(NeutralTokens.page) … }
 ```
+
+Swift 6: the `UIColor(dynamicProvider:)` closure is `@Sendable` and captures
+`t`, so `RGBA` and `ThemedColor` must be declared `Sendable` explicitly (they
+are public types in TrackerKit, and public types get no implicit `Sendable`
+across a module boundary). `c.r / 255` is a `Double`; the implicit
+`Double`→`CGFloat` conversion makes the `UIColor(red:…)` call compile.
 
 An asset catalog with Any/Dark appearances is an acceptable alternative, but
 the code form keeps one source of truth with TrackerKit (where the contrast
@@ -441,7 +447,11 @@ place a value, not a colour, depends on the appearance). Apply it to every
 solid that sits on a surface: swatches, RowIcon, TrackerRow icon, Button
 `label`, ledger dot, MonthGrid done day, standings "you" fill, ProgressBar
 `label` fill, Tile pressed action, HBar surface fill, RatingInput/YesNo logged
-answer on a page, Sidebar mark (`solidRing` token), CheckinCard and its peek.
+answer on a page, Sidebar mark (`solidRing` token), CheckinCard and its peek,
+the ChoiceCard title swatch (D14), TrackerRow's `solid` action, and the
+page-surface primaries that sit on `l.solid` (AmountInput, CountInput and
+NoteInput Log, ClockFace Start, RepeatForm "Log the same again"). On a card
+(the check-in) those primaries are `white` and take no ring.
 
 Label names (Swatches and VoiceOver): Brick, Slate, Mustard, Moss, Plum,
 Kraft, Grey. `utils/labels.js#labelName` returns "None" for grey in legacy
@@ -454,7 +464,10 @@ The CSS modules mix colours in a few places. In Swift use
 same space as `color-mix(in srgb)`), or the precomputed opaque values below
 (generated; each depends only on the label and theme). Prefer the
 precomputed values where a contrast check depends on them (they are what
-`check-tokens.mjs` measured).
+`check-tokens.mjs` measured). Values are rounded half up per channel (JS
+`Math.round` on the exact mix, Swift `.rounded()`); about one cell in ten is
+an exact `.5` tie, so a Swift test comparing a computed composite against
+this table must allow ±1 per channel.
 
 **Light**
 
@@ -463,15 +476,15 @@ precomputed values where a contrast check depends on them (they are what
 | wash on solid (icon circle, nudges, pick on card, RepeatForm panel) | `#A83B28` | `#2255AA` | `#CB9835` | `#1E6847` | `#4F3EB5` | `#755F42` | `#5C5B65` |
 | wash-2 on solid (Off your profile pill) | `#A13928` | `#2252A3` | `#C29234` | `#1D6445` | `#4C3CAD` | `#715B40` | `#595862` |
 | glass on solid (unselected answer / pick on card) | `#A83B28` | `#2255AA` | `#F6CB75` | `#1E6847` | `#7261DC` | `#755F42` | `#5C5B65` |
-| on-solid-line on solid (outline button on card) | `#EEC7BF` | `#BED0EF` | `#6F5629` | `#BCD7CA` | `#CEC8F3` | `#DCD4C9` | `#D3D2D6` |
+| on-solid-line on solid (outline button on card) | `#EFC7BF` | `#BED0EF` | `#6F5629` | `#BCD7CB` | `#CEC8F3` | `#DCD4C9` | `#D3D2D6` |
 | on-solid 16% on solid (SolidHero icon circle) | `#D1614D` | `#487CD2` | `#CF9C35` | `#438F6C` | `#7564DD` | `#9D8667` | `#83828B` |
-| on-solid 25% on solid (ProgressBar on-solid track) | `#D67260` | `#5C8AD6` | `#BB8D33` | `#579B7C` | `#8475E0` | `#A79377` | `#908F98` |
+| on-solid 25% on solid (ProgressBar on-solid track) | `#D67260` | `#5C8AD7` | `#BB8D33` | `#579B7C` | `#8475E0` | `#A79377` | `#908F98` |
 | on-solid 12% over wash on solid (RepeatForm row) | `#B35242` | `#3D6AB4` | `#B58932` | `#397A5D` | `#6455BE` | `#867259` | `#6F6F78` |
-| miss-line: mark 78% + tint (DayBoxes missed outline) | `#D36652` | `#4E81D4` | `#BA9034` | `#499471` | `#7A6ADE` | `#A0896A` | `#888790` |
-| tint 85% + mark (TrackerRow tint action hover/pressed) | `#F2C9C1` | `#C4D6F3` | `#EFDDB1` | `#C0DDCF` | `#D4CDF5` | `#E0D5C5` | `#DADADF` |
+| miss-line: mark 78% + tint (DayBoxes missed outline) | `#D36652` | `#4E81D4` | `#BA9034` | `#499471` | `#7A6ADE` | `#A0896A` | `#888791` |
+| tint 85% + mark (TrackerRow tint action hover/pressed) | `#F2C9C1` | `#C4D6F3` | `#EFDDB1` | `#C1DDCF` | `#D4CDF5` | `#E0D5C5` | `#DADADF` |
 | tint 92% + mark (Tile hover/pressed) | `#F5D4CD` | `#D1DFF6` | `#F5E5BF` | `#CEE6D9` | `#DED8F8` | `#E7DDCF` | `#E4E3E8` |
-| tint 90% + ink (RatingInput cursor on a page) | `#F1D0C8` | `#CDDAF0` | `#EFE0BB` | `#CAE0D4` | `#D8D3F3` | `#E2D8CA` | `#DEDEE2` |
-| surface 65% on tint (TileSession row) | `#FDF4F2` | `#F4F8FD` | `#FEF9EE` | `#F3F9F6` | `#F7F6FE` | `#F9F7F2` | `#F9F9FA` |
+| tint 90% + ink (RatingInput cursor on a page) | `#F1D0C8` | `#CDDAF0` | `#EFE0BB` | `#CAE1D4` | `#D8D3F3` | `#E2D8CA` | `#DEDEE2` |
+| surface 65% on tint (TileSession row) | `#FDF5F2` | `#F4F8FD` | `#FEF9EE` | `#F3F9F6` | `#F7F6FE` | `#F9F7F2` | `#F9F9FA` |
 
 **Dark** (the first seven rows are identical to light because solids do not
 change)
@@ -482,7 +495,7 @@ change)
 | tint 85% + mark | `#542B24` | `#253759` | `#56431C` | `#1D4435` | `#383265` | `#483C2D` | `#393842` |
 | tint 92% + mark | `#482722` | `#21304D` | `#493A1A` | `#1A3C30` | `#312B5A` | `#3F3527` | `#32313B` |
 | tint 90% + ink | `#4E302C` | `#293752` | `#4C3E1F` | `#234337` | `#38325F` | `#453B2E` | `#393843` |
-| surface 65% on tint | `#271E21` | `#1C202C` | `#26221E` | `#1A2325` | `#211E31` | `#252122` | `#212028` |
+| surface 65% on tint | `#271E21` | `#1C202D` | `#27221E` | `#1A2325` | `#211E31` | `#252122` | `#212028` |
 
 Other mixes, not label-dependent (use `Color.mix` or opacity at the point of
 use):
@@ -588,6 +601,14 @@ stack `[a, b]` means `a` over `b` (bottom opaque).
 | `ink` | `l.tint` | 3 | each label: focus on a tile |
 | swatch: max(`l.solid`, `l.ring` over `l.solid`) | `page`, `surface`, `canvas` | 3 | each label |
 
+Expanded, the list is **260 checks per theme, 520 in all** (the number
+`node scripts/design/check-tokens.mjs` prints; assert the same count so a
+dropped pair fails): 51 neutral text pairs, 11 per label × 7 = 77 label text
+pairs, 27 check-in pairs, 21 neutral 3:1 pairs, 12 per label × 7 = 84 label
+3:1 pairs. A single translucent foreground is composited over the
+background it is measured on; the swatch row takes the larger of the solid's
+and the ring-over-solid's ratio.
+
 Also assert completeness (every role resolves for every label in both themes)
 and that `Palette.page` equals the launch-screen colour. Known values for a
 sanity check: ink on page 17.97:1 light / 16.58:1 dark; dim on fill2 5.70 /
@@ -657,12 +678,12 @@ by one modifier, `.type(_ role:, weight:)`.
 
 | Role (`TypeRole`) | CSS token | Size / line (pt) | Family | Default weight | Tracking | `relativeTo` | Where |
 |---|---|---|---|---|---|---|---|
-| `.heroXL` | `--fs-hero-xl` | 62 / 62 | display | 800 | −0.02em | `.largeTitle` | iPad hero number "6 to go", D13 "3rd", SolidHero figure on iPad |
+| `.heroXL` | `--fs-hero-xl` | 62 / 62 | display | 800 | −0.03em (SolidHero's value is the only primitive using it) | `.largeTitle` | the SolidHero figure on iPad (D6 "14.1", D13 "3rd"). Not the iPad CheckinHero number, which is a 60/62 literal at −0.02em (§4.3) |
 | `.hero` | `--fs-hero` | 48 / 50 | display | 800 | −0.02em | `.largeTitle` | phone hero number, iPad card question (line 52) |
 | `.question` | `--fs-question` | 40 / 44 | display | 800 | −0.02em | `.largeTitle` | phone card question; long hero headlines step down to it |
 | `.titleXL` | `--fs-title-xl` | 42 / 48 | display | 800 | −0.02em | `.largeTitle` | page title on iPad |
 | `.title` | `--fs-title` | 34 / 40 | display | 800 | −0.02em | `.largeTitle` | page title on phone; sub-page title on iPad |
-| `.subtitle` | `--fs-subtitle` | 28 / 32 | display | 800 | −0.02em | `.title` | sub-page title (phone), SolidHero title, Tile `sm` number |
+| `.subtitle` | `--fs-subtitle` | 28 / 32 | display | 800 | −0.02em | `.title` | sub-page title (phone), SolidHero title, Tile `sm` number (at tracking 0) |
 | `.sheet` | `--fs-sheet` | 26 / 30 | display | 800 | −0.01em | `.title2` | sheet title, Inspector title, LevelCard "Level 9" |
 | `.section` | `--fs-section` | 19 / 24 | display | 800 | 0 | `.title3` | section heading ("So far today", "Standings"), Empty title |
 | `.button` | `--fs-button` | 20 / 24 | display | 800 | 0 | `.title3` | primary button, Start, Log, YesNo "Yes" |
@@ -868,10 +889,16 @@ neighbours: `zIndex(1)`).
 | `--motion-slide` | 1, or 0 under reduced motion | `@Environment(\.accessibilityReduceMotion)` |
 
 - Card enter: insertion from 48pt to the right (`forward`) or left (`back`)
-  with opacity 0 → 1 over 220ms ease-out. Implement as a custom `Transition`
-  (iOS 17) so reduce motion swaps it for a 120ms fade:
-  `.transition(reduceMotion ? .opacity : .cardSlide(edge))`. Exit animation is
-  the screen's (the web has none; on iOS the outgoing card may fade).
+  with opacity 0 → 1 over 220ms ease-out. Implement it as an `AnyTransition`
+  so reduce motion can swap it for a 120ms fade in one expression (a ternary
+  between two different concrete `Transition` types does not type-check):
+  `extension AnyTransition { static func cardSlide(_ e: Edge) -> AnyTransition
+  { .asymmetric(insertion: .offset(x: e == .trailing ? 48 : -48)
+  .combined(with: .opacity), removal: .opacity) } }`, then
+  `.transition(reduceMotion ? AnyTransition.opacity : .cardSlide(edge))`, with
+  the swap wrapped in `withAnimation(reduceMotion ? .easeOut(duration: 0.12) :
+  .timingCurve(0.2, 0.8, 0.2, 1, duration: 0.22))`. Exit animation is the
+  screen's (the web has none; on iOS the outgoing card may fade).
 - Dialog (iPad, if custom): from 12pt down and scale 0.98; exit fade 120ms.
 - Toast: rises 12pt with a fade over 240ms. Menu: 4pt drop, 120ms (native Menu
   does its own).
@@ -899,7 +926,9 @@ the state layer for large ones.
 
 Keyboard focus (iPad with a keyboard, Full Keyboard Access): rely on the
 system focus effect, tinted by `.tint` (ink app-wide, white on the check-in,
-on-solid on a solid). Where the web draws the ring round a larger element
+on-solid on a solid). It replaces the web's ring (`--focus-w` 3px solid
+`--focus` at `--focus-offset` 2px, 5px outside the control, `:focus-visible`
+only), so `focusW`/`focusOffset` need no Swift constant. Where the web draws the ring round a larger element
 than the control (Tile, Standings row, FeedCard name, ChoiceCard, ChipRadio),
 make the larger element the focusable one (`.focusable()` on the container,
 inner buttons `.focusable(false)`) so the system halo lands where the web's
@@ -907,9 +936,14 @@ ring does.
 
 ### 5.7 Haptics
 
-The web has a `haptics.js` vocabulary (Android only). iOS gets it properly, via
-`.sensoryFeedback(_:trigger:)`; never as a colour substitute, never a long
-buzz, and respecting a Haptics on/off preference if the You port adds one:
+The web has a `haptics.js` vocabulary (`navigator.vibrate`, so Android only).
+iOS gets it properly, via `.sensoryFeedback(_:trigger:)`; never as a colour
+substitute, never a long buzz. It respects the existing synced preference:
+`preferences.haptics` (absent ⇒ on; `PreferencesSync` applies it with
+`setHapticsEnabled`), which the web's Settings page exposes as **"Vibrate on a
+tap"** only where the device can vibrate. Every iPhone can, so the iOS
+Settings page shows that row on iPhone (iPad: §12 Q7) and every haptic below
+checks it.
 
 | Intent (`utils/haptics.js`) | iOS feedback | When |
 |---|---|---|
@@ -919,7 +953,11 @@ buzz, and respecting a Haptics on/off preference if the You port adds one:
 | `heavy` | `.impact(weight: .heavy)` | a commit (Start, Stop) |
 | `success` | `.success` | goal met, milestone complete, check-in finished |
 | `warning` | `.warning` | a destructive reveal (Delete row, Leave group) |
-| `celebrate` | `.success` then `.impact(.light)` | level up, streak burst |
+| `celebrate` | `.success` then `.impact(weight: .light)` | level up, streak burst |
+
+`SensoryFeedback` has no `.impact(.light)` shorthand: the case is
+`.impact(weight: .light)` (or `.impact(weight:intensity:)`), everywhere this
+file names a haptic.
 
 ---
 
@@ -1155,12 +1193,23 @@ handedness).
   Home; N opens New tracker elsewhere; / focuses search. Implement with
   `.keyboardShortcut(KeyEquivalent("1"), modifiers: [])` etc. Single-key
   shortcuts **must be switchable off** (WCAG 2.1.4): a "Keyboard shortcuts"
-  row in You, stored per device (D-17, `@AppStorage`), default on. They never
-  fire while a text field has focus (SwiftUI routes keys to the field first;
-  verify for unmodified letters). Key hints (`KbdHint`, §9.3) show only on iPad
-  with a hardware keyboard connected (`GCKeyboard.coalesced != nil`) and
-  shortcuts on; never on iPhone (the web hides them on touch).
-- **Reduced motion** respected everywhere (§5.5). **Reduce Transparency**: the
+  row in You, stored per device (D-17, `@AppStorage`), default on. The setting
+  gates only the character keys (letters, digits, "/", Space); **Esc and the
+  arrow keys are not character keys and stay on** (`app/keyboard.js`). Nothing
+  fires with Ctrl, Cmd or Alt held, while a modal sheet is open (the sheet owns
+  Esc), or while a text field has focus (SwiftUI routes keys to the field
+  first; verify for unmodified letters); character keys never reach into a
+  menu or a radio group, which own their typeahead and digits. Key hints
+  (`KbdHint`, §9.1) show only on iPad with a hardware keyboard connected
+  (`GCKeyboard.coalesced != nil`) and shortcuts on; never on iPhone (the web
+  hides them on touch).
+- **Links in running text are underlined** (base.css `a:not([class])`, colour
+  alone never marks a link): in `Text(markdown)` or an `AttributedString`, give
+  link runs `.underlineStyle(.single)` as well as the accent colour.
+- **Reduced motion** respected everywhere (§5.5), including programmatic
+  scrolling: `withAnimation(reduceMotion ? nil : .default) { proxy.scrollTo(…) }`
+  (base.css turns smooth scrolling off and caps every animation at one run).
+  **Reduce Transparency**: the
   translucent label glass and washes are drawn over opaque solids, so they
   already composite to opaque colours; nothing else is translucent.
 - **Differentiate Without Colour**: Concept D already never uses colour alone
@@ -1224,7 +1273,19 @@ Above. File: `DesignSystem/Foundations/ActionLink.swift`.
 dev warning for an unknown id ("is not a label id … it draws as grey") becomes
 a type error (the enum cannot hold an unknown id) plus `labelOf(_:)` for raw
 record values (absent, empty, `grey`, `gray`, `none` → grey; legacy hex →
-nearest hue; low saturation or near black/white → grey).
+nearest hue; low saturation or near black/white → grey). The exact rules
+(`src/utils/labels.js`, the util port owns the function and its test
+vectors): the raw value is a tracker's `value.color` or a string; it is
+trimmed and an id matches case-insensitively (`" MOSS "` → moss); any other
+string that is not a 3- or 6-digit hex (`#` optional; 4- and 8-digit alpha
+hexes are rejected) is grey; a hex converts to HSL and is grey when `s <
+0.12`, `l < 0.08` or `l > 0.94`, else it takes the label whose hue is
+nearest on the circle: brick 10°, slate 212°, mustard 46°, moss 78°, plum
+313°, kraft 35° (first wins a tie, in that order). Vectors run against the JS:
+`#3E6CA0` → slate, `#abc` → slate, `#C8432B` → brick, `#888888`/`#fff`/`#000`/
+`#c8432b80`/`teal` → grey. Note the web's `labelAttr` passes an unknown id
+through to `data-label`, which then draws grey (`[data-label]` defaults every
+role to grey); it never inherits the ancestor's label.
 
 #### KbdHint (`Kbd.jsx`)
 A key hint ("N", "/", "Esc", "Enter", "←", "L", "U", "Space").
@@ -1240,7 +1301,9 @@ A key hint ("N", "/", "Esc", "Enter", "←", "L", "U", "Space").
   shortcuts on). Always `.accessibilityHidden(true)`.
 
 #### useRovingRadio, useIsoLayoutEffect
-Web-only mechanics. VoiceOver navigation of grouped buttons is native. For
+Web-only mechanics, as are `useFieldIds` (Field's id and `aria-describedby`
+plumbing; SwiftUI labels by composition) and `tabbables` (the Sheet's focus
+trap; native presentations confine focus). VoiceOver navigation of grouped buttons is native. For
 hardware-keyboard arrows on custom radio groups (Segmented radio, PickGroup,
 Swatches, RatingInput), use `.focusable()` + `.onKeyPress(.leftArrow/.rightArrow
 /.upArrow/.downArrow/.home/.end)` (iOS 17) on the group: arrows move and choose
@@ -1261,7 +1324,8 @@ promo on the tint.
   20/20/8 (rows run to the foot); `surface` = `Palette.surface` with a 1pt
   `fill2` inner ring; `sunken` = `sunken`, no ring; `tint` = `l.tint`, no ring.
   With a title it renders a `SectionBlock` head inside (the head is pulled up
-  10pt and has 4pt below).
+  10pt, has 4pt below, and drops SectionBlock's 6pt leading inset: the heading
+  sits at the card's own padding).
 - Accessibility: with a title the card is a container labelled by its title
   (`.accessibilityElement(children: .contain)`); the action's name gets the
   title appended ("See all, Friends today").
@@ -1347,7 +1411,7 @@ The one button. D1, D4b, D7 to D16, DD4, DD5.
   name and adds `busyLabel` ("Saving") and the `.updatesFrequently`-free
   "busy" state via `.accessibilityValue(busyLabel)`.
 - Accessibility: a native `Button`; icons hidden; the `kbd` hint hidden. Haptic
-  `.impact(.light)` on primary log actions (the screen decides).
+  `.impact(weight: .light)` on primary log actions (the screen decides).
 
 #### IconButton (`IconButton.jsx`)
 A round button with an icon and no words. D1 bell, D11 search and invite, D4b
@@ -1451,7 +1515,8 @@ D7 (kinds), D9 (goals), D10, D14 (Count it with), DD4.
   `dim` (`ink2` when chosen). Chosen card: a 2pt `ink` inner ring.
 - Tile layout (D7 kinds): min height 92, padding 12/14, icon on top, title and
   description at the foot; chosen: the 2pt ring and a 22pt `ink` check badge
-  (12pt white check) at top 10, right 10. In a grid on iPad, descriptions keep
+  (a 12pt `onInk` check, stroke 3.6: white in light, `#17161D` in dark) at top
+  10, right 10. In a grid on iPad, descriptions keep
   two lines' height so titles line up.
 - Wide layout (D7 "From another app"): icon leading, min height 64, padding
   8/44/8/16, check badge vertically centred at right 14. `outline`: no fill,
@@ -1474,7 +1539,8 @@ A 22pt checkbox in ink. D0b, D10.
 - Swift: `Toggle(isOn:) { CheckboxLabel(title:, description:) }
   .toggleStyle(.conceptCheckbox(row: Bool, trailing: AnyView?))` with
   `CheckboxToggleStyle` (iOS has no checkbox style; draw a 22pt rounded square,
-  1.5pt `lineField` border off, `ink` fill with a white check on);
+  1.5pt `lineField` border off, `ink` fill with an `onInk` check on: the web's
+  native checkbox with `accent-color: ink`, so the check is dark in dark mode);
   `CheckboxList(legend:, hideLegend:, hint:) { rows }`.
   `DesignSystem/Choosing/CheckboxToggleStyle.swift`.
 - Geometry: inline: min height 44, gap 12, label 16/22 at 600, description
@@ -1511,7 +1577,8 @@ Multi-select idea chips. D0a.
 - Geometry: min height 44, radius 14, padding 0 14, `sunken`, `ink`, 15/20 at
   700, gap 6. On: padding-left 10, a 2pt `ink` inner ring, weight 800, a 16pt
   check before the words (never colour alone). `note` ("counts itself"):
-  12/16 at 700 `dim`. Disabled: `dim` text.
+  12/16 at 700 `dim`. Disabled: `dim` text. Its state layer is 6% on hover
+  with no pressed layer (the one exception to §5.6's 8%/14%).
 - Accessibility: native `Toggle` (`.isToggle`), label "Bluesky posts, counts
   itself"; group labelled by the heading.
 
@@ -1544,8 +1611,8 @@ Yesterday · Pick a day".
   `DesignSystem/Choosing/ChipRadio.swift`.
 - Geometry: min 44×44, radius 14, padding 0 14, `chipFill` (sunken in light,
   lifted in dark), `ink`, 15/20 at 700. Chosen: weight 800, a 2pt `ink` inner
-  ring, padding-right 30 and a 16pt `ink` disc with a 10pt white check at
-  right 8. Disabled 55%. Row gap 8, wraps. Legend 13/18 at 700 `dim` (hidden
+  ring, padding-right 30 and a 16pt `ink` disc with a 10pt `onInk` check
+  (stroke 4) at right 8. Hover (not chosen): `mix(chipFill, ink 6%)`. Disabled 55%. Row gap 8, wraps. Legend 13/18 at 700 `dim` (hidden
   in D4b, where the sheet title says it).
 - Accessibility: buttons with `.isSelected` in a container labelled by the
   legend; or `.accessibilityRepresentation` with a `Picker`.
@@ -1581,8 +1648,11 @@ setting).
   field (`.onSubmit`, focus loss), escape (hardware keyboard) reverts; decimals
   allowed when `step` has decimals (`keyboardType(.decimalPad)`, else
   `.numberPad`); the value is clamped to the range and rounded to the step
-  without float drift (TrackerKit `StepValue`, §13). Default nudge names
-  "1 km less" / "1 km more" (`"\(format(step)) \(unit) less"`).
+  without float drift (TrackerKit `StepValue`, §13). Keyboard on the figure:
+  ↑/↓ one step, Page Up/Page Down ten steps, Home/End jump to min/max (only
+  when that bound is set); typing filters to digits (and `.` `,` for a decimal
+  step). Default nudge names "1 km less" / "1 km more":
+  `"\(format(step))\(unit.map { " " + $0 } ?? "") less"` (no unit: "1 less").
 - Accessibility: the figure is adjustable (`.accessibilityAdjustableAction`)
   with label `label` ("Goal in km") and value "20 km"; the nudges are buttons
   with their names.
@@ -1675,10 +1745,16 @@ Initials on `avatar` in `ink2`, never coloured. D1, D11, D13, D15, D16.
   loads and if it fails (remember failure per URL so it does not retry in a
   loop). Stack: 32pt faces overlapping by 8, each ringed 2pt in `page`, earlier
   faces on top (`zIndex(count − i)`).
-- Initials (TrackerKit `initials(of:)`): strip a leading "@", split on
-  whitespace; first letter of the first word plus first letter of the last
-  word, or the first two letters of a single word; uppercased; grapheme-safe
-  ("Mira Okafor" → "MO", "alexrivera.bsky.social" → "AL").
+- Initials (TrackerKit `initials(of:)`): strip one leading "@" (before
+  trimming), trim, split on whitespace; first character of the first word
+  plus first character of the last word, or the first two characters of a
+  single word; uppercased; empty input gives "". Vectors (run against the JS):
+  "Mira Okafor" → "MO", "alexrivera.bsky.social" → "AL", "@sam" → "SA",
+  "Jean-Luc Picard Jr" → "JJ", "é" → "É", "   " → "". The web splits by
+  Unicode **code point** (`Array.from`), so "👍🏽 Bob" gives "👍B" (the skin-tone
+  modifier dropped); Swift `Character` is a grapheme and gives "👍🏽B". Prefer the
+  grapheme form (it never splits a character) and treat that one difference
+  as intended.
 - Accessibility: hidden unless `label` is given (then an image element named
   `label`); a stack is always hidden (the words beside it carry the count).
   `.accessibilityIgnoresInvertColors()` on images.
@@ -1871,8 +1947,13 @@ DD1 (eye-slash).
 #### Toast, ToastRegion → `ToastView`, `ToastCenter`
 One toast, drawn (spec §10.5); the queue and timing are the store's
 (`state/toastStore.js`: `pushToast(message, type = 'info', ttl = 3500, action,
-{ dismissible })`, types `info` | `success` | `error`; an action toast gets a
-longer ttl; `dismissible: false` stands for a state and has no close button).
+{ dismissible })`, types `info` | `success` | `error`, `action` is `{ label,
+onAction }`; it returns the toast's id; a falsy `ttl` (0 or null) never
+auto-dismisses; the store does **not** lengthen an action toast's ttl, the
+caller passes a longer one (the "Undo" call sites do); `dismissible: false`
+stands for a state and has no close button). The app's Toaster maps `error`
+to the error tone and every other type to default, and an action runs, then
+the toast is dismissed (even if the action throws).
 - Swift: `ToastView(message:, tone: .default | .error, icon: ConceptIcon?,
   action: (label: String, run: () -> Void)?, onDismiss: (() -> Void)?,
   dismissLabel: "Dismiss")`; `ToastCenter` (an `@Observable` in the app, fed by
@@ -1895,8 +1976,10 @@ longer ttl; `dismissible: false` stands for a state and has no close button).
   form sheet is open, kept to the band beside it.
 - Motion: rises 12pt with a fade over 240ms (fade only under reduce motion).
 - Accessibility: post `AccessibilityNotification.Announcement(message)` when a
-  toast appears (polite; errors with high priority); the toast itself is a
-  container whose action and dismiss are reachable; it does not steal focus.
+  toast appears (polite; errors with high priority, an iOS choice: the web's
+  one region is a polite `role="status"` named "Notifications" and announces
+  errors politely too); the toast itself is a container whose action and
+  dismiss are reachable; it does not steal focus.
 
 #### Sheet, ResponsiveSheet, Dialog, Modal → native presentations + `SheetScaffold`
 The phone bottom sheet (D4b, D14), and the iPad centred dialog (spec §10.4).
@@ -1971,8 +2054,11 @@ A week of amounts as bars. D5 and DD3 "Run".
   (.none | .half | .amount(Double)), max: Double? = nil, height: 56, fill:
   Bool = false, tone: .tint | .solid | .dark, label: String? = nil, format:
   (Double) -> String)`. `DesignSystem/Charts/MiniBars.swift`.
+- `todayIndex: nil` means the last index (`values.count − 1`), in every chart
+  that takes it (MiniBars, MiniLine).
 - Geometry: one equal column per value, 5 apart, bottom-aligned in `height`
-  (BoardTile uses 52 on a phone half tile, 72 in D5's wide Run row). A value
+  (BoardTile uses 72 in D5's wide Run row on a phone, 52 on iPad; a `bars`
+  tile on a phone is always the wide row, never a half tile). A value
   bar: height `max(8, v/top × height)`, radius 6. An empty day (nil or ≤ 0): a
   4pt stub, radius 2 (never a gap). Today empty with `pending`: a dashed 2pt
   outline bar, radius 6, height half (`.half`) or `max(10, amount/top ×
@@ -1984,7 +2070,9 @@ A week of amounts as bars. D5 and DD3 "Run".
   `checkinFaint`, today `checkinInk`. The pending outline uses the bar colour.
 - Text alternative (default): each day "Monday 8" / "Monday nothing" /
   "Sunday not yet" (today empty with pending), joined with ", "; day names
-  from `longLabels`, else `labels`, else "Day 1"….
+  from `longLabels`, else `labels`, else "Day 1"…; a value is printed with
+  `format` (default: the number as JS `String(v)` prints it, "8" not "8.0").
+  In MiniBars a 0 is "nothing" (empty is nil **or ≤ 0**).
 
 #### MiniLine (`charts/MiniLine.jsx`)
 Ratings or scores as a line with dots. D2 card context, D5 and DD3 "Mood",
@@ -1995,20 +2083,23 @@ DD2 side panel.
 - Geometry: x at the centre of each column (`(i + 0.5)/n`); y with a 12%
   padding top and bottom: `pad + (1 − t) × (100 − 2·pad)` in a 0…100 space,
   `t = (v − min)/(max − min)` clamped (0.5 when max == min). The line is a
-  polyline per run of non-nil values (nil breaks it), stroke 3 (2.5 on solid
-  and dark), round caps and joins, constant width (draw in view space, not a
-  scaled path). Dots 9pt circles at each value; on solid/dark the last dot is
-  11pt in the "last" colour. `baseline`: a dashed 1.5pt line (dash 3, gap 5)
+  polyline per run of non-nil values (nil breaks it; a run of one value draws
+  only its dot), stroke 3 (2.5 on solid and dark), round caps and joins,
+  constant width (draw in view space, not a scaled path). Dots 9pt circles at
+  each value; on solid/dark the last non-nil dot is 11pt in the "last" colour
+  (on a tint it stays 9pt). The pending circle shows only when `pending` and
+  today's value is nil (or `todayIndex` is past the end). `baseline`: a dashed 1.5pt line (dash 3, gap 5)
   across the plot at its y. Today pending: a 13pt dashed (2pt) hollow circle
   at today's x, at the baseline's y or the middle. Day letters 12/16 at 700.
   BoardTile height 56 (phone), 70 (iPad).
 - Colours: tint: line and dots `l.mark`, hollow `l.tint`, pending `l.mark`,
   baseline `l.soft`, letters `l.ink`/today `ink`; solid: line `l.onSolid` at
-  55% opacity, dots `l.onSolid`, hollow clear, baseline `onSolid @ 35%`,
-  letters `l.onSolidDim`/`l.onSolid`; dark: line and dots `l.bright`, last dot
-  `checkinInk`, pending `iconDim`, baseline `checkinTrack`, letters
-  `checkinFaint`/`checkinInk`.
-- Text alternative: as MiniBars ("Monday 3, Tuesday 4, …, Sunday not yet").
+  55% opacity, dots and last dot `l.onSolid`, pending `l.onSolid`, hollow
+  clear, baseline `onSolid @ 35%`, letters `l.onSolidDim`/`l.onSolid`; dark:
+  line and dots `l.bright`, last dot `checkinInk`, pending `iconDim`, hollow
+  clear, baseline `checkinTrack`, letters `checkinFaint`/`checkinInk`.
+- Text alternative: as MiniBars ("Monday 3, Tuesday 4, …, Sunday not yet"),
+  except that only nil is "nothing": a 0 is a value here ("Monday 0").
 
 #### DayBoxes (`charts/DayBoxes.jsx`)
 A yes/no streak as day boxes. D5 "Meditate", DD3 "Stretch"; project steps with
@@ -2022,11 +2113,14 @@ A yes/no streak as day boxes. D5 "Meditate", DD3 "Stretch"; project steps with
 - States: done filled `l.mark`; missed a 2pt inner outline in the miss-line
   colour (mark 78% into the tint, §3.4; D5's weight, visible in dark); pending
   a 2pt dashed outline in `l.mark`; future a 1.5pt `l.soft` outline at 60%
-  opacity; todo filled `l.soft`. On a solid: done `l.onSolid`, todo
-  `onSolid @ 40%`, missed outline `onSolid @ 55%`.
-- Text alternative: "5 of 6 days done" (+ ", today not yet" when one is
-  pending); the noun is "steps" when any box is todo; future boxes are not
-  counted in the total.
+  opacity; todo filled `l.soft`. On a solid: done and the pending dash
+  `l.onSolid`, todo and the future outline `onSolid @ 40%`, missed outline
+  `onSolid @ 55%`.
+- Text alternative: `"\(done) of \(days.count − future) \(noun) done"` (+ ",
+  today not yet" when any box is pending); `noun` defaults to "steps" when any
+  box is todo, else "days"; future boxes are not counted in the total. (On the
+  web an unknown state string draws as future but *is* counted in the total;
+  the Swift enum cannot hold one.)
 
 #### Ring (`charts/Ring.jsx`)
 A daily count against its target, "5/8". D5 and DD3 "Water".
@@ -2036,17 +2130,23 @@ A daily count against its target, "5/8". D5 and DD3 "Water".
   on iPad): radius 33, stroke 8; the track a full `l.soft` circle; the arc
   `l.mark`, round cap, from 12 o'clock clockwise
   (`Circle().trim(from: 0, to: frac).stroke(…).rotationEffect(.degrees(-90))`);
-  no arc at 0; a full circle at ≥ 1. Centre: "5" display 22 at 800 `ink` with
-  "/8" at 14 in `l.ink`.
+  no arc at 0; a full circle at ≥ 1; `frac = max > 0 ? clamp(value/max, 0, 1) :
+  0`. Centre: "5" display 22 at 800 `ink` with "/8" at 14 in `l.ink`.
 - Text alternative: "5 of 8 today" (with a unit: "5 of 8 glasses today").
+  The centre and the composed text print the raw numbers as JS does ("5", not
+  "5.0"; "2.5" stays "2.5"): format a `Double` with no trailing `.0`.
+  BoardTile passes its own `label` (from the tile model), so the composed form
+  is only a fallback.
 
 #### TrendLine (`charts/TrendLine.jsx`)
 A measurement as one plain line, no dots. DD3 "Weight".
 - Swift: `TrendLine(values: [Double?], min: Double? = nil, max: Double? = nil,
   height: 34, tone: .tint | .solid | .surface, label:, format:)`.
   `DesignSystem/Charts/TrendLine.swift`.
-- Geometry: nils skipped (the line joins across them); x spread from first to
-  last index over the full width; y with a 10% pad (`pad + (1 − (v − lo)/(hi −
+- Geometry: nils skipped (the line joins across them); x by the value's
+  **original index** over the whole array, `x = i / max(1, values.count − 1)`,
+  so leading or trailing nils leave their slots empty; `lo`/`hi` default to
+  the non-nil values' min and max; y with a 10% pad (`pad + (1 − (v − lo)/(hi −
   lo)) × (100 − 2·pad)`, 50 when flat); stroke 2.5, round caps and joins; no
   line with fewer than two points. Colour: `l.mark` (tint and surface; on a
   page it is the 3:1 mark), `l.onSolid` on a solid.
@@ -2063,7 +2163,8 @@ A month as a calendar. D6, the DD3 inspector.
   in `dim`; leading blanks for the first weekday; day cells 30 high radius 9
   (`sm` 26, radius 8), day numbers 12 (`sm` 11) at 700 centred.
 - States: done `l.solid` with `l.onSolid` number and `solidRing`; today-and-done
-  the same plus a 2pt `surface` gap and a 2pt `ink` outer ring; past
+  the same fill and number with a 2pt `surface` gap and a 2pt `ink` outer ring
+  instead of the `solidRing` (the web's box-shadow replaces it); past
   (no entry) `sunken` with `dim`; today (no entry) a 2pt `ink` inner ring,
   `ink` number; future a 1.5pt `rule` inner outline, `faint` number.
 - Text alternative, exactly as the web composes it: **"October: entries on
@@ -2081,7 +2182,9 @@ and choice distributions (rows).
 - Stacked: one 12pt bar, radius 6, clipped; segments proportional to value
   (min 4pt each), 2pt gaps, shades cycling `l.mark` (`l.solid` on a surface),
   `l.mid`, `l.soft`. Text alternative: "Fiction 58%, Non-fiction 30%, Articles
-  12%" (shares rounded against `total` or the sum).
+  12%" (`share = sum > 0 ? jsRound(value / sum × 100) : 0`, `sum` = `total`
+  or the sum of the values; the shares need not add to 100). A segment of 0
+  still draws its 4pt minimum.
 - Rows: a `Grid` with three columns (name, bar, value) so names and bars line
   up; row gap 10, column gap 12; name 14/20 at 700, value 14/20 at 800
   right-aligned (`display` or the value); the bar a 10pt track (`l.soft`;
@@ -2114,19 +2217,23 @@ A board tile on the label's tint, drawn to fit what it tracks. D5, DD3, D15.
   `TileSession(when:, rows: [String])`; `TileQuote(text:, when:)`.
   `DesignSystem/Data/Tile.swift`, `TileSession.swift`, `TileQuote.swift`.
 - Geometry: `l.tint`, `ink` text. iPad: radius 24, padding 16/18, min height
-  140 (`lg` 164, `auto` none). Phone: radius 26, a half tile padding 14/16, min
-  height 150 (`md`). `layout: .row` (D5's wide Run): words on the left
+  140 (`lg` 164, `auto` none). Phone: radius 26; a half tile (span 1, column
+  layout) pads 14/16 while a span-2 or row tile keeps 16/18; a column tile at
+  `md` is min 150 high (a row tile at `md` stays 140). `layout: .row` (D5's
+  wide Run): words on the left
   (head, then figure and note at the foot), the chart filling the right,
   aligned to the bottom, 12 apart. Head: the title 15/20 at 800 (wraps), an
   eye-slash 14pt in `l.ink` when off the profile; `meta` at the right 13/18 at
   700 `l.ink`, max 60% ("Average 3.3 · not rated today", "2 of 3 this week",
-  "-0.6 kg this month"). Figure 2 below: the number display 800, −0.02em: `xl`
-  44/44, `lg` 38/40 (tracking 0), `md` 34/36, `sm` 28/32 (4 below); the unit
+  "-0.6 kg this month"). Figure 2 below (only when `value` is non-empty): the
+  number display 800, `xl` 44/44 and `md` 34/36 at −0.02em, `lg` 38/40 and
+  `sm` 28/32 (4 below) at tracking 0; the unit
   14/20 at 700 `l.inkDeep` ("/ 20 km", "of 20 km", "days running"), 4 apart,
   baseline-aligned, wrapping. Note 13/18 at 600 `l.inkDeep`, 4 below ("5.9 to
   go tonight"). Foot at the bottom (8 above): the chart, and the action beside
   it when there is one (12 apart, the chart taking the rest). Caption 12/16 at
-  700 `l.ink`, 6 below ("Next: splashback").
+  700 `l.ink`, 6 below ("Next: splashback"). The row layout draws no caption,
+  and puts the action (if any) under the chart on the right.
 - Action: one round 44pt `surface` button above the tile's own hit area,
   `l.ink` icon ("+" for a counter, named "Add 1 to Water"), or worded (wraps
   inside the tile, never overflowing: D15 "Track this too"); pressed: `l.solid`
@@ -2147,10 +2254,10 @@ model; the design system must support each drawing:
 
 | Kind | Chart | What it tracks (example) | Phone | iPad |
 |---|---|---|---|---|
-| `bars` | `MiniBars` (day letters on phone only) | a weekly amount: Run "14.1" "/ 20 km", note "5.9 to go tonight" | wide row tile, `span 2`, `layout .row`, `valueSize .xl`, bars height 72 | column tile, height 52 bars, `size .lg` |
+| `bars` | `MiniBars` (day letters on phone only) | a weekly amount: Run "14.1" "/ 20 km", note "5.9 to go tonight"; also a counter with no daily pace (then with the "+" action) | wide row tile, `span 2`, `layout .row`, `valueSize .xl`, bars height 72 | column tile, height 52 bars |
 | `ring` | `Ring` (80 / 84) + a "+" action | a daily count: Water "5/8" | half tile | tile |
 | `boxes` | `DayBoxes` (`sm` / `md`) | a yes/no streak: Meditate "13" "days", Stretch "5" "days running" (`valueSize .lg`) | half tile | tile |
-| `steps` | `DayBoxes` with `todo`, noun "steps" | a project: Kitchen reno "5 of 9", caption "Next: splashback" | half tile | tile |
+| `steps` | `DayBoxes` with `todo`, noun "steps", the model's `columns`, always `sm` | a project: Kitchen reno "5 of 9", caption "Next: splashback" | half tile | tile |
 | `line` | `MiniLine` (56 / 70) with baseline | a rating: Mood, meta "Average 3.3 · not rated today" | wide (`span 2`, `size .auto`) | tile |
 | `trend` | `TrendLine` | a measurement: Weight "71.4" "kg", meta "-0.6 kg this month" | half tile | tile |
 | `split` | `HBar` stacked | time or choices by category: Reading "4h 10m" | half tile | tile |
@@ -2158,8 +2265,18 @@ model; the design system must support each drawing:
 | `quote` | `TileQuote` | a list/journal: Garden log "“Garlic in, bed three…”" "Thursday" | half tile | tile |
 | `text` | none | anything else (value and note only), e.g. "No steps yet" | half tile | tile |
 
-A half tile on a phone shows no long meta and may use the model's compact
-value; a value longer than six characters steps down to `valueSize .sm`.
+How BoardTile maps the model (`screens/trackers/BoardTile.jsx`): every iPad
+tile is `size .lg` (min 164) and `span 1`; on a phone `bars` and `line` are
+wide (`span 2`), `bars` as the row layout at `size .md`, `line` as a column
+at `size .auto`, everything else a half tile at `size .md`. A half tile on a
+phone shows **no meta at all** (a wide phone tile shows `meta`, iPad
+`metaShort ?? meta`); when the model has a `compact` form, a half tile shows
+its value, unit and caption and **draws no chart**. The note is `note` on a
+phone and `deskNote ?? note` on iPad. `valueSize`: `.xl` for the phone row,
+`.lg` for `boxes`, `.sm` when the value is longer than six characters, else
+`.md`. The "+" action exists only for a counter tracker that is not connected,
+in the current week and not archived; it is named "Add 1 to Water" (`Add
+<step> to <name>`).
 
 - TileSession: "when" 12/16 at 700 `l.ink`, then rows 6 apart: min 30, padding
   5/10, radius 10, `surface @ 65%` on the tint (§3.4), 13/18 at 700.
@@ -2231,7 +2348,7 @@ A tracker with its one-tap action on the right. D4.
   and the action ("Add a glass of water"; a toggle has `.isToggle` and
   `.isSelected` when done). iOS idioms: in a `List`, `.swipeActions(edge:
   .trailing)` offering the same one-tap action and "Log a past day" (the log
-  sheet), and `.contextMenu` with Open, Log, Edit. Haptic `.impact(.light)` on
+  sheet), and `.contextMenu` with Open, Log, Edit. Haptic `.impact(weight: .light)` on
   the action; `.success` when a toggle completes a goal (the screen decides).
 
 ### 9.10 Friends and You
@@ -2263,15 +2380,18 @@ A friend's check-in in the feed. D11 (phone), DD5 (iPad, thread inline).
   that tracker, 0.45em before the text ("On Run Canal loop, finally dry.").
 - Actions (−8 leading, 4 apart): like: 44 min, capsule, padding 0 10, 14 at
   700; a heart (outline `ink3`; pressed: filled in **brick**'s `l.mark`,
-  always brick whatever the trackers' colours) and the count; replies: a
-  `bubble.left` 18 in `ink3` and the count. Hover `fill`.
+  always brick whatever the trackers' colours) and the count in `ink`; replies:
+  a `bubble.left` 18 and the count, both `ink3`. A nil count prints no figure
+  (the button stays a 44pt target). Hover `fill`.
 - Thread (iPad inline, under a hairline top, −8 sides, padding 12/8/4):
   `FeedRepliesView`: each reply an avatar 32 and "**Sam Lee** Dry at last. Same
   loop tomorrow?" 14/20 (6 down), an optional more menu at the end; the compose
   row: min 48, padding 0 6 0 14, radius 16, `sunken` with a 1pt `lineField`
   ring (2pt `ink` while focused), a text field 15pt, and a **"Reply"** button:
-  an `ink` 36pt pill inside a 44pt target, `onInk` 14 at 800 (disabled while
-  empty: `fillOn` with `dim`); under it the note 12/16 at 600 `dim`:
+  an `ink` rounded rectangle 36pt high (radius 12, padding 0 14; not a
+  capsule) drawn inside a 44pt target, `onInk` 14 at 800 (disabled while the
+  trimmed text is empty: `fillOn` with `dim`; a submit then does nothing);
+  under it the note 12/16 at 600 `dim`:
   **"Replies are public, like the check-in."** `readOnly` shows replies only.
 - Strings and names: like button **"Like"** (unknown count), **"Like, 1 like"**,
   **"Like, 3 likes"**; replies **"Replies"**, **"Replies, 1"**; more default
@@ -2316,8 +2436,14 @@ Your level on You. D16. Titles come from TrackerKit's port of
   (the only ink on the card, decorative). Note 13/18 at 600 `ink3` ("23 days
   checked in · only you see this"). Pressed/hover `fill`.
 - Accessibility: one element; label (default) **"Level 9, Committed. 340 XP to
-  level 10"** plus the note ("… 23 days checked in · only you see this.") when
-  it is a link; static: the same summary as the container label.
+  level 10"** plus the note when it is a link; static: the same summary as the
+  container label. Exact composition (TrackerKit `levelSummary`):
+  `summary = "Level \(level)" + (title.map { ", \($0)" } ?? "") + "."`, then,
+  when `xpToNext` is set, `" \(xpToNext) XP to level \(nextLevel ?? level + 1)"`
+  (no closing period); the link's name is `summary + (note.map { " \($0)." }
+  ?? "")`, so "Level 9, Committed. 340 XP to level 10 23 days checked in · only
+  you see this." (no separator before the note, as on the web). The drawn
+  "340 XP to 10" also falls back to `level + 1`.
 
 ### 9.11 The check-in
 
@@ -2368,7 +2494,9 @@ The next check-in on Home, the one dark thing on the page. D1, D1b, DD1.
   10 apart, full width, 2 above.
 - iPad (DD1): radius 30, padding 26/32/28, gap 18. The name 15; streak 14. The
   middle row: words (number 60/62; waiting, catchup and upcoming at 48/50;
-  catchup/upcoming 40/44 when the hero is narrower than 520) and line 16/22,
+  when the hero itself is narrower than 520 the phone sizes return: the
+  number 48/50 and catchup/upcoming 40/44, measured on the hero's own width,
+  e.g. with `onGeometryChange`) and line 16/22, gap 4,
   then Start (padding 0 34, natural width) with **"or press Space"** (13/18 at
   600 `checkinDim`, a `KbdHint("Space")`) centred under it; when they no
   longer fit side by side (a long headline, a narrow hero) Start wraps to its
@@ -2378,7 +2506,12 @@ The next check-in on Home, the one dark thing on the page. D1, D1b, DD1.
   12/16, gap 10; title 16/22 Rethink 800; text 14/20 at 500 `l.inkDeep`
   ("Garden log is open until noon, and will be dated Sunday."); actions:
   "Answer it now" (44 min, padding 0 16, radius 14, `surface` with a 1.5pt
-  `lineField` ring, 15 at 800) and "Let it go" (text, 15 at 700).
+  `lineField` ring, 15 at 800) and "Let it go" (text, 15 at 700, padding 0 12;
+  drawn only when `onLetGo` is given), 8 apart, wrapping.
+- Headline counting rules (TrackerKit `heroHeadline`): `waiting` and
+  `catchup` use the singular words for any `remaining` ≤ 1 (0 too: "One is
+  waiting"); `partial` prints `done` and `total` as given; a caller's
+  `headline` replaces the default for every state.
 - Accessibility: the hero is a container labelled by its name (`.h2`) and
   described by the big line; the queue a list labelled "In the order it will
   ask" (each chip "Water"); Start a button "Start" (VoiceOver reads the
@@ -2471,10 +2604,17 @@ One big value you drag or type, with nudges, quick picks and a primary "Log
   page `dim`) ("Drag the number, or tap it to type"), the PickGroup (on a card:
   `onCard`), and the Log button: 60 high (page 56), radius 20, `white` with
   `l.onWhite` on a card, `l.solid` with `l.onSolid` and `solidRing` on a page,
-  display 20/24 at 800, **"Log 5.9 km"** by default (`"Log \(format(value))
-  \(unit)"`). `showLog = false` leaves Log to a sheet's foot (D4b).
+  display 20/24 at 800, **"Log 5.9 km"** by default (`"Log \(format(value))" +
+  (unit.map { " " + $0 } ?? "")`, so "Log 5.9" with no unit). Log is drawn
+  only when `showLog` **and** `onLog` is given; `showLog = false` leaves Log to
+  a sheet's foot (D4b). `format` defaults to the value with the step's
+  decimals (`toFixed(decimals(ofStep:))`: step 0.1 shows "5.0", step 1 "5").
+  The PickGroup marks a pick chosen only when its value equals the current
+  value exactly, and has one column per pick.
 - Behaviour: drag the number sideways (one step per 8pt, after 4pt of movement)
-  with `DragGesture(minimumDistance: 4)`; a tap swaps in a `TextField`
+  with `DragGesture(minimumDistance: 4)`: the value is `start +
+  jsRound(dx / 8) × step` from the value at the drag's start, then rounded
+  and clamped (§13), so dragging back returns to the start; a tap swaps in a `TextField`
   (`.decimalPad`, the current value selected so typing replaces it; on a
   hardware keyboard a digit starts a new value with that digit); Return or
   leaving keeps it (rounded to the step, clamped), Esc reverts. Nudges step by
@@ -2484,8 +2624,10 @@ One big value you drag or type, with nudges, quick picks and a primary "Log
 - Accessibility: the number is adjustable: label `label` ("Distance in km"),
   value **"5.9 km"**, increment/decrement one step; the hint is its
   `accessibilityHint`. Nudge names default **"0.1 km less"** / **"0.1 km
-  more"** (`"\(format(step)) \(unit) less"`). The editing field is labelled the
-  same.
+  more"** (`"\(format(step))" + (unit.map { " " + $0 } ?? "") + " less"`). The
+  editing field is labelled the same. Hardware keyboard on the number: ←/↓ and
+  →/↑ one step, Page Up/Page Down ten, Home/End to min/max (when set), Return or
+  Space opens the field, a digit, "." or "," opens it seeded with that key.
 - Logging rule (spec §5, data-map §2.2, TrackerKit): every path logs the day's
   **total**, never a delta; a 0 is never logged (the real no is the no).
 
@@ -2516,7 +2658,7 @@ Two large buttons, Yes and the real no (spec §10.3, not drawn).
   Card: `l.glass`/`l.onSolid`; the answer already logged: `white`/`l.onWhite`.
   Page: `l.tint`/`l.ink`; logged `l.solid`/`l.onSolid` with ring.
 - Behaviour: a tap logs and the screen moves on (D-21: "No" writes a recorded
-  miss for a yes/no tracker). Haptic `.impact(.light)`.
+  miss for a yes/no tracker). Haptic `.impact(weight: .light)`.
 - Accessibility: a container labelled by the question; two toggles-as-buttons
   with `.isSelected` on an answer already logged when you come back. Focus
   lands on the logged answer, else Yes.
@@ -2531,11 +2673,15 @@ The number with minus and plus (spec §10.3, not drawn).
 - Geometry: as AmountInput's dial, but the number is a `TextField`
   (`.numberPad`, or `.decimalPad` with a decimal step) styled 96/100 (page
   76/80), transparent, a wash (`onSolidWash`; page `sunken`) while focused;
-  under it the unit line 18/22 at 700 ("glasses of 8"). Picks and an optional
-  Log (**"Log 6 glasses"** by default; omit `onLog` when a tap on plus is the
-  log).
+  under it the unit line 18/22 at 700 ("glasses of 8": `unit` and `target`
+  joined with a space, either may be absent). Picks and an optional Log
+  (**"Log 6 glasses"** by default, `"Log \(shown)" + (unit.map { " " + $0 } ??
+  "")`, the target not included; omit `onLog` when a tap on plus is the log).
+  `shown` is the value with the step's decimals for a decimal step, else the
+  integer as is.
 - Accessibility: the field is adjustable (label "Glasses of water today", value
-  "6 glasses"); nudges **"One less"** / **"One more"**, disabled at a limit.
+  "6 glasses"; with no unit the web gives no value text, so read the bare
+  number); nudges **"One less"** / **"One more"**, disabled at a limit.
 
 #### NoteInput (`NoteInput.jsx`)
 A text area with Log (spec §10.3), also the "Add a note" field.
@@ -2583,7 +2729,7 @@ clock (the running timer singleton lives in the store).
   "0 seconds" for zero.
 - Accessibility: the time is one element labelled **"Reading, 1 hour 6
   minutes"** (`"\(timerLabel), \(spoken)"`) with `.updatesFrequently`; it is
-  never announced each second. Haptic `.impact(.heavy)` on Start and Stop. Live
+  never announced each second. Haptic `.impact(weight: .heavy)` on Start and Stop. Live
   Activity / Dynamic Island for a running clock is a separate feature (see the
   clock and widgets port files), not this primitive.
 
@@ -2619,7 +2765,11 @@ The iPad check-in's left column: the queue in the order it asks. DD2
   to come: the 10pt `l.dot`, `checkinFaint`.
 - Accessibility: a container labelled by the title; the current row
   `.isSelected` with value "Now"; a done item with `onSelect` is a button named
-  **"Water, 8 of 8. Change it"**; a done item without it reads "Water, done".
+  **"Water, 8 of 8. Change it"** (`"\(name), \(reading). \(selectLabel ??
+  "Change it")"`, `reading` defaulting to `doneLabel`); a done item without
+  it reads its name, its reading and then ", done" ("Water 8 of 8, done";
+  with no reading "Water Done, done" on the web, so compose "Water, done" when
+  the reading is the default).
 
 #### CheckinPanel (`CheckinPanel.jsx`)
 A context panel in the iPad check-in's right column. DD2 "Mood, this week",
@@ -2725,12 +2875,15 @@ When and who.
 - Geometry: rows min 60, padding 8/10, radius 16, gap 12, 4 apart: a 30pt disc
   (to come: a 1.5pt `lineField` ring with the number in `dim`, 14 at 800; done:
   `fillOn` with a 14pt check in `ink`; current: `ink` with `onInk` number), the
-  title 15/20 (700; 800 when done or current) and the chosen value 13/18 at 500
-  `dim` under it ("An amount"). Current: a `surface` card with a 2pt `ink`
-  inner ring. Done rows with `onSelect` are buttons (hover/focus `fill`).
-- Accessibility: a container labelled **"Steps"**; each step "Step 1, done:
-  What kind"; a done step that goes back is named **"What kind: An amount.
-  Change it"**; the current step `.isSelected`.
+  title 15/20 (to come: 700 in `dim`; done and current: 800 in `ink`) and the
+  chosen value 13/18 at 500 `dim` under it ("An amount"). Current: a `surface`
+  card with a 2pt `ink` inner ring. Done rows with `onSelect` are buttons
+  (hover/focus `fill`); the done check is 14pt at stroke 3.2.
+- Accessibility: a container labelled **"Steps"**; each step reads
+  `"Step \(n)" + (done ? ", done" : "") + ": " + title` ("Step 1, done: What
+  kind", "Step 2: Details"); a done step that goes back is named
+  `"\(title)" + (value.map { ": \($0)" } ?? "") + ". \(changeLabel)"`
+  (**"What kind: An amount. Change it"**); the current step `.isSelected`.
 
 ---
 
@@ -2747,8 +2900,9 @@ they are never retyped. `•` marks text a reader hears but that is not drawn.
 | Swatches | Colour | the group's default name |
 | Swatches | Brick, Slate, Mustard, Moss, Plum, Kraft, Grey | each swatch's name and tooltip |
 | PickGroup, AmountInput, CountInput | Quick picks | the picks group's name |
-| AmountInput | Log 5.9 km | default Log label (`Log <value> <unit>`) |
-| AmountInput, Stepper | 0.1 km less • / 0.1 km more • | default nudge names (`<step> <unit> less/more`), e.g. "1 km less" |
+| AmountInput | Log 5.9 km | default Log label (`Log <value>[ <unit>]`) |
+| AmountInput, Stepper | 0.1 km less • / 0.1 km more • | default nudge names (`<step>[ <unit>] less/more`), e.g. "1 km less", "1 less" with no unit |
+| AmountInput, CountInput, Stepper | 5.9 km • | the adjustable value (`<value>[ <unit>]`; CountInput has none without a unit) |
 | CountInput | One less • / One more • | nudge names |
 | CountInput | Log 6 glasses | default Log label |
 | DayPicker | Day • | the legend (hidden) |
@@ -2762,11 +2916,12 @@ they are never retyped. `•` marks text a reader hears but that is not drawn.
 | Section | See all, Groups and challenges • | the action's name gets ", <title>" |
 | BackLink | Back to Friends • | the back link's name ("Back to " + the visible word) |
 | Skeleton | Loading • | default LoadingRegion announcement |
+| Empty (`live`) | No trackers yet. Make one, or pick from the ideas • | the announcement: title and message joined with ". " (the message only when it is plain text) |
 | Toast | Dismiss • | the close button |
 | Toast | Error: • | before an error toast's message |
 | Toast region | Notifications • | the region's name |
 | Sheet | Close • | the close button |
-| Menu | More • | a plain more button's default name (screens pass "More: mute or report", "More: report or block Sam") |
+| FeedCard (a plain `more` button) | More • | its default name; `Menu` itself has no default label, screens always pass one ("More: mute or report", "More: report or block Sam") |
 | MiniBars, MiniLine | Monday 8, Tuesday nothing, Sunday not yet • | composed chart text; "Day 1" when no names |
 | DayBoxes | 5 of 6 days done, today not yet • | composed text; "steps" when any box is todo |
 | Ring | 5 of 8 today • | composed text; with a unit "5 of 8 glasses today" |
@@ -2843,8 +2998,10 @@ unless noted):
    hero's upcoming, waiting, partial and catch-up states (built from spec §5
    and §10.3).
 2. **Selected and current states rest on low-contrast fills** (WCAG 1.4.11):
-   Segmented's raised segment on its track (1.13:1 light, 1.29:1 dark); the
-   other cues are weight 800 and `dim`→`ink` (2.66:1, 2.11:1). Owner to decide:
+   Segmented's raised segment on its track (1.13:1 light, 1.29:1 dark on the
+   phone's `fill` track; 1.19:1 and 1.22:1 on iPad's `fill2`); the other cues
+   are weight 800 and `dim`→`ink` on phone (2.66:1, 2.11:1; iPad's `ink3`→`ink`
+   is 2.03:1, 1.56:1). Owner to decide:
    a 2pt ink ring or underline on the selected segment, or accept weight plus
    colour as a spec §10 override. (The TabBar and Sidebar pills are moot on iOS:
    native TabView and sidebar selection.)
@@ -2890,9 +3047,12 @@ Open questions for the owner (iOS-specific; the coordinator should not guess):
    wording: "A space limits who can ask for the data. It isn't encrypted: the
    server that hosts your account, and any app you sign in to, can still read
    it." Use whatever the constant says at build time.
-7. **Haptics setting.** The legacy web app had a haptics toggle; Concept D's
-   You screen has none. Recommendation: a "Haptics" row in You on iOS (default
-   on), or follow the system setting only.
+7. **Haptics setting.** Concept D's Settings page already has it: **"Vibrate
+   on a tap"** (`screens/settings/SettingsRows.jsx`, the full Settings page
+   only, and only where the device can vibrate), stored in the synced
+   `preferences.haptics` (absent ⇒ on). Recommendation: show the same row on
+   iOS (every iPhone can) and gate every `.sensoryFeedback` on it (§5.7). Open
+   only whether the iPad, which has no haptics, hides the row.
 8. **Font verification.** Confirm the static instances' PostScript names and
    that Gabarito carries tabular figures (`tnum`); if not, decide whether big
    numbers may use Rethink Sans figures or accept proportional digits.
@@ -2926,13 +3086,30 @@ unit tests. Views call it; it never calls views.
 - `glyphNameFor(tracker:, kind:) -> ConceptIconName` (port of
   `utils/trackerGlyph.js`: emoji code points, name words in fixed order, input
   method, substrate, fallback `amount`) and `colorIdOf(tracker:)`.
+  `ConceptIconName` is a TrackerKit `String`-backed enum of the 20 tracker
+  glyph names (§7, `run` … `plug`); TrackerKit cannot see the app's
+  `ConceptIcon` (which owns `Image`), so the app maps
+  `ConceptIcon(rawValue: name.rawValue)!` and a test asserts every
+  `ConceptIconName` case has a `ConceptIcon`.
 
 **Text that primitives compose** (`A11yText`, `DesignStrings`)
 - `initials(of:)` (Avatar).
-- `formatElapsed(seconds:)` and `spokenDuration(seconds:)` (ClockFace).
+- `formatElapsed(seconds:)` and `spokenDuration(seconds:)` (ClockFace): both
+  take `max(0, floor(seconds))` (nil/NaN → 0). Vectors (run against the JS):
+  0 → "0:00" / "0 seconds"; 42 → "0:42" / "42 seconds"; 725 → "12:05" / "12
+  minutes 5 seconds"; 3972 → "1:06:12" / "1 hour 6 minutes 12 seconds"; 3600 →
+  "1:00:00" / "1 hour"; 59.9 → "0:59"; −5 → "0:00"; 86399 → "23:59:59" / "23
+  hours 59 minutes 59 seconds" (singular "hour"/"minute"/"second" only for 1).
 - `charCountText(length:, max:)`, `countShows(length:, max:, always:)`
-  (TextArea, NoteInput).
-- `badgeText(n)` ("99+") and `badgeWords(n)` ("3 new") (TabBar, Sidebar).
+  (TextArea, NoteInput): `countShows` is false without a `max` (nil or 0),
+  else `always || max − length ≤ ceil(max × 0.2)`; the text uses
+  `max(0, max − length)`. Vectors: (39, 40) and (32, 40) show, (31, 40) does
+  not; (4, 5) shows, (3, 5) does not. `length` is the JS string length
+  (UTF-16 units: `text.utf16.count`), as `maxLength` on the web counts.
+- `badgeText(n)` ("99+") and `badgeWords(n)` ("3 new") (TabBar, Sidebar):
+  `badgeText` is `n > 99 ? "99+" : "\(n)"`; `badgeWords` is `"\(n) new"` for
+  `n > 0`, else ""; a badge shows only for `n > 0` and its words follow the
+  item's name after ", ".
 - `likeLabel(count:)`, `repliesLabel(count:)` (FeedCard).
 - `levelSummary(level:, title:, xpToNext:, nextLevel:)` (LevelCard).
 - `heroHeadline(state:, remaining:, done:, total:, nextTime:)` and
@@ -2942,7 +3119,13 @@ unit tests. Views call it; it never calls views.
 - `stepAccessibilityName(title:, value:, changeLabel:)` and the "Step 1, done:"
   prefix (StepList); `queueDoneLabel(name:, reading:, selectLabel:)`
   (CheckinQueue).
-- `ordinal(_ n:)` and `monthGridText(monthName:, done:, today:)` (MonthGrid).
+- `ordinal(_ n:)` and `monthGridText(monthName:, done:, today:)` (MonthGrid):
+  `n % 100` in 11…13 → "th", else by `n % 10` (1 "st", 2 "nd", 3 "rd", other
+  "th"). Vectors: 1st 2nd 3rd 4th 11th 12th 13th 21st 22nd 23rd 101st 111th
+  112th. `done` is de-duplicated and sorted ascending first: ("October",
+  [7, 2, 4], 18) → "October: entries on the 2nd, 4th, 7th. Today is the 18th";
+  (nil, [], 0) → "no entries yet"; ("October", [], nil) → "October: no entries
+  yet".
 - `barsText(values:, labels:, today:, pending:, format:)` (MiniBars, MiniLine),
   `dayBoxesText(days:, noun:)`, `ringText(value:, max:, unit:)`,
   `trendText(values:, format:)`, `hbarText(segments:, total:)`.
@@ -2950,9 +3133,27 @@ unit tests. Views call it; it never calls views.
   defaults.
 
 **Geometry and values**
-- `StepValue`: `decimals(ofStep:)`, `round(_:toStep:range:)` without float
-  drift (`7.35 / 0.1`), `parseDecimal(_:)` accepting "," and "." (AmountInput,
-  CountInput, Stepper).
+- `StepValue` (AmountInput, CountInput, Stepper; the three copy one
+  algorithm on the web):
+  - `decimals(ofStep:)`: the digits after the point of the step as JS
+    `String(step)` prints it, or the exponent of an `e-` form (`0.1` → 1,
+    `0.25` → 2, `1` → 0, `1e-7` → 7). Swift's `"\(step)"` differs ("1.0",
+    "1e-07"), so strip a trailing ".0" and read the digits after "e-".
+  - `round(_ v:, toStep:, min: = 0, max: = nil)`: `q = Double(String(format:
+    "%.6f", v / step))`, `x = jsRound(q) * step` where `jsRound(t) = (t +
+    0.5).rounded(.down)` (JS `Math.round` rounds a tie toward +∞; Swift
+    `.rounded()` rounds it away from zero, which differs below 0), then `x =
+    Double(String(format: "%.\(decimals)f", x))`, then clamp to `min` and `max`
+    when set. The grid starts at 0, not at `min`. Vectors (run against the JS):
+    (7.35, 0.1) → 7.4; (7.349999, 0.1) → 7.3; (0.30000000000000004, 0.1) →
+    0.3; (5.25, 0.5) → 5.5; (2.5, 1) → 3; (3.5, 1) → 4; (−2, 1) → 0 (min 0);
+    (1e-7, 1e-7) → 1e-7. A set that leaves the value unchanged calls nothing.
+  - `parseDecimal(_:)`: trim, replace the **first** "," with ".", then parse
+    as a decimal number; empty or non-finite is "no value" (the field reverts).
+    "5." → 5, ".5" → 0.5, "1,5" → 1.5, "1,5,3" → nil. Stepper and CountInput
+    first strip every character but digits (and "." "," for a decimal step);
+    AmountInput does not filter, so trim before `Double(_:)` (which rejects
+    surrounding spaces).
 - `MiniBarsGeometry`: `top`, bar height fractions with the 8pt minimum, stub,
   pending height (half or amount), today index default (last).
 - `MiniLineGeometry`: x per column, y with 12% padding, runs split at nil, last
@@ -3036,3 +3237,186 @@ summary), `rowReading` (TrackerRow subtitles), the ledger model for Home, and
 | `shell/FocusBar` | toolbar items + `FocusBar` | `Shell/FocusBar.swift` |
 | `StepList` | `StepList` | `Shell/StepList.swift` |
 | `gallery/*` | `DesignGallery` (DEBUG) + `#Preview`s | `Gallery/DesignGallery.swift` |
+
+---
+
+## Verification log
+
+Adversarial pass against the source (2026-10-20). Everything below was checked
+against `src/ui/tokens.css`, `base.css`, `fonts.css`, every primitive and its
+CSS module in `src/ui/`, `src/ui/charts/`, `src/ui/shell/`, `src/ui/README.md`,
+`src/ui/index.js`, `docs/design/spec.md` §3, §4, §8, `scripts/design/check-tokens.mjs`,
+`src/utils/boardTiles.js` with `src/screens/trackers/BoardTile.jsx`, and, where
+the spec leans on them, `src/utils/labels.js`, `src/utils/haptics.js`,
+`src/app/theme.js`, `src/app/keyboard.js`, `src/app/effects/PreferencesSync.jsx`,
+`src/state/toastStore.js`, `src/app/effects/Toaster.jsx`,
+`src/screens/settings/SettingsRows.jsx`, `src/constants/spaces.js`.
+
+### What was checked (counts by category)
+
+| Category | Checked | How |
+|---|---|---|
+| Neutral tokens (§3.2) | 61 tokens × 2 themes = 122 values, plus the 61 Swift names | script: parsed `tokens.css` with `check-tokens.mjs`'s own resolver and compared every table cell |
+| Label palette (§3.3) | 15 roles × 7 labels × 2 themes = 210 values | same script |
+| Composites (§3.4) | 12 light + 5 dark rows × 7 labels = 119 values, and the "dark equals light" claim for the first 7 rows | script: `over()` / premultiplied `color-mix(in srgb)` from the module CSS formulas |
+| Contrast (§3.7) | the 24 pair rows against `check-tokens.mjs`, the 5 sanity ratios, the pair count (ran the web script: 520 checks, all pass), the Segmented/pill ratios in §12 | script + reading |
+| Shadows, rings, other mixes (§3.4, §3.5) | 10 shadow/scrim values, 15 "other mixes" | reading the CSS |
+| Typography (§4) | 16 scale rows (size/line/weight), every tracking claim (grep of `letter-spacing` in `src/ui`), 15 literal-size rows, the 7 font weights and the `@fontsource` versions in `package.json`/lock | reading |
+| Shape, space, sizes, motion (§5) | 16 radius tokens and 22 literal radii, 12 space steps, 21 size tokens and 25 literal sizes, 6 motion tokens, the haptic vocabulary | reading |
+| Icons (§7) | all 52 `Icons.*` keys and default stroke widths, the four nav icons (stroke 2 / 2.2) | reading `icons.jsx`, `navIcons.jsx` |
+| Primitives (§9) | all 105 named exports of `src/ui/index.js` (every one has a section or is web-only mechanics: `useRovingRadio`, `useFieldIds`, `tabbables`, `LinkOrButton`; plus `countShows`, `badgeText`, `badgeWords`), about 350 geometry, colour, state and accessibility claims, each against its JSX and module CSS | reading |
+| Strings (§9, §10) | 76 default strings and composed texts | reading |
+| Algorithms and vectors | `formatElapsed`/spoken (9 inputs), `initialsOf` (7), ordinals (13), MonthGrid text (3), `countShows` (7), the step rounding (8, in JS **and** in Swift 6), `labelOf` (18), MiniBars/MiniLine/DayBoxes/Ring/TrendLine/HBar text and geometry rules, Board columns, Progress segment states, Stepper/Amount/Count clamping | node scripts on copies of the pure functions (no repo writes) |
+| Tile kinds | all 10 `tileModel` kinds and BoardTile's mapping (size, span, layout, height, valueSize, meta, compact, action) | reading `boardTiles.js`, `BoardTile.jsx` |
+| Swift sanity | TrackerKit snippet (`RGBA`, `ThemedColor`, `TrackerLabel.displayName` via `capitalized`, step rounding) compiled and run with `/usr/local/bin/swiftc -swift-version 6` on Linux; 12 SwiftUI snippets reviewed by eye (SwiftUI does not build on Linux) | compiler + reading |
+
+Roughly 1,000 individual values and about 470 prose claims in all.
+
+### Corrections made (old → new)
+
+1. §3.4 light, on-solid-line on solid, brick: `#EEC7BF` → `#EFC7BF` (an exact
+   .5 tie, rounded half up as JS `Math.round` and Swift `.rounded()` do).
+2. §3.4 light, on-solid-line on solid, moss: `#BCD7CA` → `#BCD7CB` (tie).
+3. §3.4 light, on-solid 25% on solid, slate: `#5C8AD6` → `#5C8AD7` (tie).
+4. §3.4 light, miss-line, grey: `#888790` → `#888791` (tie).
+5. §3.4 light, tint 85% + mark, moss: `#C0DDCF` → `#C1DDCF` (tie).
+6. §3.4 light, tint 90% + ink, moss: `#CAE0D4` → `#CAE1D4` (tie).
+7. §3.4 light, surface 65% on tint, brick: `#FDF4F2` → `#FDF5F2` (tie).
+8. §3.4 dark, surface 65% on tint, slate: `#1C202C` → `#1C202D` (tie).
+9. §3.4 dark, surface 65% on tint, mustard: `#26221E` → `#27221E` (tie).
+   All 119 composite cells now match the script; a ±1 tolerance note was added.
+10. §4.2 `.heroXL` "iPad hero number "6 to go", D13 "3rd", SolidHero figure on
+    iPad" at −0.02em → only the SolidHero figure on iPad, at −0.03em (`--fs-hero-xl`
+    is used by `SolidHero.module.css` alone; the iPad CheckinHero number is a
+    60/62 literal).
+11. §4.2 `.subtitle` "Tile `sm` number" (implied −0.02em) → at tracking 0.
+12. §9.9 Tile figure "the number display 800, −0.02em: … `sm` 28/32" → `xl`
+    and `md` at −0.02em, `lg` and `sm` at tracking 0.
+13. §5.5 `.transition(reduceMotion ? .opacity : .cardSlide(edge))` with a
+    custom iOS 17 `Transition` (a ternary over two concrete `Transition` types
+    does not type-check) → an `AnyTransition.cardSlide(_:)` and
+    `reduceMotion ? AnyTransition.opacity : .cardSlide(edge)`.
+14–18. `.impact(.light)` (§5.7 celebrate, §9.3 Button, §9.9 TrackerRow, §9.11
+    YesNoInput) and `.impact(.heavy)` (§9.11 ClockFace) → `.impact(weight:
+    .light)` / `.impact(weight: .heavy)` (`SensoryFeedback` has no unlabelled
+    form).
+19. §5.7 "respecting a Haptics on/off preference if the You port adds one" →
+    the preference exists: synced `preferences.haptics` (absent ⇒ on), shown as
+    "Vibrate on a tap" in Settings where the device can vibrate.
+20. §12 Q7 "Concept D's You screen has none [haptics toggle]" → Settings has
+    "Vibrate on a tap" (`SettingsRows.jsx`); the open question is now only the iPad.
+21. §8.2 "Key hints (`KbdHint`, §9.3)" → §9.1.
+22. §9.4 ChoiceCard tile badge "12pt white check" → a 12pt `onInk` check
+    (dark in dark mode), stroke 3.6.
+23. §9.4 Checkbox "ink fill with a white check" → an `onInk` check.
+24. §9.4 ChipRadio "a 10pt white check" → a 10pt `onInk` check, stroke 4.
+25. §9.4 Stepper nudge names `"\(format(step)) \(unit) less"` → the unit only
+    when given ("1 less" without one).
+26. §9.11 AmountInput Log label `"Log \(format(value)) \(unit)"` → the unit only
+    when given; Log drawn only with `showLog` **and** `onLog`.
+27. §9.11 AmountInput nudge names, same fix as 25.
+28. §9.6 Avatar initials "grapheme-safe" → the web splits by code point
+    (`Array.from`); the grapheme behaviour is an intended Swift difference.
+29. §9.7 Toast "an action toast gets a longer ttl" → the store does not; the
+    caller passes it; a falsy ttl never auto-dismisses.
+30. §9.8 MiniBars "BoardTile uses 52 on a phone half tile" → 52 on iPad; on a
+    phone a `bars` tile is always the 72pt row tile.
+31. §9.8 MiniLine text "as MiniBars" → only nil is "nothing" (a 0 is a value),
+    unlike MiniBars where ≤ 0 is nothing.
+32. §9.8 MiniLine / DayBoxes on a solid: pending colour (unstated, implied
+    `l.mark`) → `l.onSolid`; DayBoxes' future outline on a solid `onSolid @ 40%`.
+33. §9.8 TrendLine "x spread from first to last index" → by original index,
+    `i / max(1, count − 1)`, nils keep their slots.
+34. §9.8 MonthGrid today-and-done "the same plus a 2pt surface gap and a 2pt
+    ink outer ring" → the gap and ring replace the `solidRing`.
+35. §9.9 Tile kinds "A half tile on a phone shows no long meta" → no meta at
+    all; a `compact` model also drops the chart; every iPad tile is `size .lg`
+    (the table said so only for `bars`).
+36. §9.10 FeedReplies "an `ink` 36pt pill" → a 36pt-high rounded rectangle,
+    radius 12 (the CSS uses `--r-segment`, not a capsule).
+37. §9.11 CheckinHero iPad "catchup/upcoming 40/44 when the hero is narrower
+    than 520" → under 520 the number also returns to 48/50 (the phone sizes).
+38. §9.11 CheckinQueue "a done item without it reads "Water, done"" → the web
+    reads name, reading, ", done" ("Water 8 of 8, done").
+39. §10 "Menu | More •" → the default belongs to FeedCard's plain more button;
+    `Menu` has no default label.
+
+### Added (missing before)
+
+- §2 and §3.1: `RGBA`/`ThemedColor` must be `Sendable` (Swift 6: the
+  `@Sendable` dynamic-colour closure captures them), and the Double→CGFloat note.
+- §3.3: the `solidRing` list now includes the ChoiceCard swatch, TrackerRow's
+  `solid` action and the page-surface primaries.
+- §3.4: rounding rule and ±1 test tolerance. §3.7: the 520-check count and its
+  breakdown per theme.
+- §5.6: the web focus ring (3px at 2px offset) the system halo replaces.
+- §8.2: which keys the shortcuts setting gates (Esc and arrows stay on), modal
+  and modifier rules, underlined running-text links, reduced-motion scrolling.
+- §9.1: `labelOf`'s exact rules (trim, case-insensitive ids, 3/6-digit hex
+  only, HSL thresholds 0.12 / 0.08 / 0.94, the six hue angles, tie order) with
+  vectors run against the JS; `labelAttr` with an unknown id draws grey.
+- §9.2 Card head drops the 6pt inset. ChipToggle's 6% hover / no pressed layer;
+  ChipRadio's hover mix. Stepper and AmountInput hardware-keyboard keys.
+- §9.8: `todayIndex` default, value formatting, MiniLine one-value runs and the
+  pending condition, Ring `frac` and JS-style number printing, HBar share formula.
+- §9.9: how BoardTile maps the model (size, span, layout, meta, compact chart,
+  note, valueSize, the "+" action's conditions and name), Tile row layout has
+  no caption, phone padding and min-height rules.
+- §9.10/§9.11: FeedCard count colours and nil counts; LevelCard's exact label
+  composition; CheckinHero headline counting rules; CatchUp "Let it go" only
+  with `onLetGo`; AmountInput `format` default, pick selection, drag formula;
+  CountInput unit line, Log label and value text; StepList colours and the
+  exact accessible names.
+- §10: the adjustable value text row and Empty's live announcement.
+- §13: `StepValue` (decimals, JS-compatible rounding with `jsRound`, clamp,
+  vectors verified in both JS and Swift 6), `parseDecimal` semantics,
+  `formatElapsed`/spoken vectors, `countShows` vectors and UTF-16 length, badge
+  rules, ordinal and MonthGrid vectors, and how `ConceptIconName` (TrackerKit)
+  maps to the app's `ConceptIcon`.
+
+### Cross-spec conflicts (noted, not resolved)
+
+- **TrackerKit location.** This file uses `ios/TrackerKit/`; `01`–`06` and `23`
+  use `ios/Packages/TrackerKit/Sources/TrackerKit/`.
+- **App-target folder for primitives.** This file (and `11`, `12`) use
+  `ios/Tracker/DesignSystem/`; `23-swiftui-xcode27.md` §3 lists the app's
+  synchronized folders as `App/, Screens/, UI/, Platform/, Resources/` (no
+  `DesignSystem/`).
+- **Label type.** This file: `TrackerLabel` (seven cases incl. `grey`),
+  `labelOf(_:) -> TrackerLabel` in `TrackerKit/Labels/TrackerLabel.swift`.
+  `04-utils-core.md`: `LabelID` (six cases, no grey) and
+  `TrackerLabels.labelOf(_:) -> LabelID?` in `Util/Labels.swift`. `23` uses
+  `TrackerLabel`.
+- **Glyph API.** This file §13: `glyphNameFor(tracker:kind:) -> ConceptIconName`
+  and `colorIdOf(tracker:)`; `05-utils-trackers.md`: `TrackerGlyph.name(for:kind:)`
+  returning `GlyphName`, `TrackerGlyph.colorId(of:)`; `11` has a
+  `Screens/Shared/TrackerGlyph` view.
+- **ToastCenter ownership.** This file: `ToastCenter` an app-side `@Observable`
+  in `DesignSystem/Overlays/ToastCenter.swift` drawn in an overlay window.
+  `02-store.md` and `11`: `ToastCenter` is TrackerKit's `@MainActor @Observable
+  public final class` (the store pushes into it), drawn by
+  `App/Toasts/ToastHost.swift`.
+- **Sidebar.** This file: `SidebarColumn` in `DesignSystem/Shell/SidebarColumn.swift`,
+  `.navigationSplitViewColumnWidth(232)`. `11`: `App/AppSidebar.swift` with
+  `.navigationSplitViewColumnWidth(min: 220, ideal: 232, max: 260)`.
+- **Shell files.** This file names `App/RootView.swift` for the TabView; `11`
+  has `App/PhoneShell.swift`/`PadShell.swift` and `App/ThemeController.swift`.
+- **Progress name.** This file: `SegmentedProgress`; `11` lists the primitive as
+  `Progress` when naming what it uses.
+
+### Residual concerns
+
+- Font PostScript names (`Gabarito-Bold`, `RethinkSans-SemiBold`, …) and
+  whether Gabarito carries `tnum` could not be verified offline; §4.1's DEBUG
+  assertion stays the safety net.
+- SwiftUI snippets (`@Entry` defaults, `UIColor(dynamicProvider:)` being
+  `@Sendable` in the iOS 27 SDK, `presentationSizing`, `Tab(_:systemImage:value:)`)
+  were reviewed by eye only; SwiftUI does not build on Linux.
+- The artboard PNGs were not re-inspected in this pass; geometry was checked
+  against the CSS, which is the implemented truth.
+- The composite table's ties mean a browser's own quantisation may differ by 1
+  from both the table and Swift; keep the ±1 tolerance.
+- `spec.md` §3.5 says unselected answers use a dark wash "except on plum";
+  the tokens (which win) also give mustard white glass; this file follows the
+  tokens.
+- §12 Q7 (iPad haptics row) and the open owner questions in §12 remain open.

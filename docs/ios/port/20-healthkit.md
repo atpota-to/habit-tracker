@@ -27,9 +27,10 @@ Tags used throughout:
    `HKAnchoredObjectQueryDescriptor` gives the change feed, deletions included. `HKObserverQuery` with
    `enableBackgroundDelivery` wakes the app. All of these are **[old]** and unchanged in iOS 27.
 3. **Make writes idempotent.** Every sample we save carries `HKMetadataKeySyncIdentifier`, which is
-   derived from the AT-URI of the entry or the tracker-day. It also carries a monotonic
-   `HKMetadataKeySyncVersion`. Re-saving replaces the earlier sample, so retries,
-   two devices and re-syncs never duplicate. `HKDeletedObject.metadata` keeps those two keys,
+   derived from the AT-URI of the entry or the tracker-day. It also carries a
+   `HKMetadataKeySyncVersion`: the save time in ms, because entry records keep their `createdAt` across
+   edits and have no `updatedAt` (§6.1). Re-saving with a greater version replaces the earlier sample, so
+   retries, two devices and re-syncs never duplicate. `HKDeletedObject.metadata` keeps those two keys,
    so a deletion in Apple Health maps back to our record.
 4. **Echo loops can't happen by construction.** We only ever write *user-originated* input
    to Health. A value computed from Health is never written back. Every entry derived from Health is
@@ -76,11 +77,15 @@ Use the collection query only for long history imports, and treat a nil bucket a
 - **26.0:** `HKWorkoutSession` and `HKLiveWorkoutBuilder` run on iPhone, and `recoverActiveWorkoutSession(completion:)`.
   A time-tracker clock can optionally drive a live workout session.
 - **26.1:** the permission sheet shows **one Blood Pressure switch**. "The API is unchanged and apps should request
-  for both types in code" (`bloodPressureSystolic` and `bloodPressureDiastolic`). Also fixed: an `HKCorrelation`
-  of type `.bloodPressure` must contain exactly one systolic and one diastolic sample.
+  for both types in code" (`bloodPressureSystolic` and `bloodPressureDiastolic`). The 26.1 notes also list as
+  *fixed* a bug where a `.bloodPressure` `HKCorrelation` failed to save with `errorInvalidArgument` if it didn't
+  hold exactly one systolic and one diastolic sample. That's a bug fix, not a new rule. We still write exactly one
+  of each, which is what the `HKCorrelation` page describes ("Blood pressure correlations always include two
+  quantity samples").
 - **26.2:** `HKCategoryTypeIdentifier.hypertensionEvent`, read-only notifications from Apple Watch.
 - **26.4:** `HKHealthStore.HKUserPreferencesDidChangeMessage`, a typed `NotificationCenter.MainActorMessage`
-  for preferred-unit changes. It replaces observing the `HKUserPreferencesDidChange` name.
+  for preferred-unit changes. It's a typed alternative to observing the `HKUserPreferencesDidChange` name, which
+  is still documented and not deprecated. (DocC lists it at iOS 26.4. The 26.4 release notes have no HealthKit section.)
 - **26.6:** the permission screen now appears for BP types, and temporally weighted averages
   (resting HR, for example) no longer come out inflated when samples overlap.
 
@@ -92,7 +97,7 @@ Use the collection query only for long history imports, and treat a nil bucket a
 | `HKWorkout.totalEnergyBurned` / `.totalDistance` / `.totalFlightsClimbed` / `.totalSwimmingStrokeCount` | `workout.statistics(for: HKQuantityType(...))` / `allStatistics` |
 | `HKCategoryValueMenstrualFlow` (deprecated since iOS 18) | `HKCategoryValueVaginalBleeding` for `menstrualFlow` and the bleeding types |
 | `HKStatisticsOptions.discreteMostRecent` | `.mostRecent` |
-| `HKQuery.predicateForCategorySamples(with:value:)` | `HKCategoryValueSleepAnalysis.predicateForSamples(equalTo:)` and others (`HKCategoryValuePredicateProviding`, iOS 16) |
+| `HKQuery.predicateForCategorySamples(with:value:)` (DocC: deprecated in **iOS 27.2**, so the warning appears with the 27.2 SDK) | `HKCategoryValuePredicateProviding` (iOS 16): `predicateForSamples(_:value:)`, which DocC names as the replacement, or `predicateForSamples(equalTo:)`, for example `HKCategoryValueSleepAnalysis.predicateForSamples(equalTo:)` |
 | `HKHealthStore.add(_:to:completion:)`, `start(_:)`/`end(_:)` sessions, `splitTotalEnergy`, `dateOfBirth()` | Builder APIs and `dateOfBirthComponents()` |
 | `HKCategoryValueSleepAnalysis.asleep` | `.asleepUnspecified`/`.asleepCore`/`.asleepDeep`/`.asleepREM`, and `allAsleepValues` |
 
@@ -103,7 +108,7 @@ Use the collection query only for long history imports, and treat a nil bucket a
 ### Capability and entitlements
 
 In Xcode, add the HealthKit capability to the app target. Leave "Clinical Health Records"
-unchecked: App Review rejects it when unused. Then add Background Delivery. The resulting
+unchecked: App Review "may reject" apps that enable it without using it. Then add Background Delivery. The resulting
 `.entitlements`:
 
 ```xml
@@ -164,26 +169,31 @@ The "Conforms To" sections of today's docs give these conformances:
 
 | Sendable | **Not** Sendable |
 |---|---|
-| `HKHealthStore`, `HKObject`/`HKSample`/`HKQuantitySample`/`HKCategorySample`/`HKWorkout`/`HKStateOfMind`, `HKDeletedObject`, `HKQuantity`, `HKUnit`, `HKQueryAnchor`, `HKStatistics`, `HKStatisticsCollection`, `HKSource`, `HKDevice`, `HKObjectType` and subclasses, `HKQueryDescriptor`, `HKObserverQuery`, `HKWorkoutBuilder`, `HKSamplePredicate`, `HKSampleQueryDescriptor`, `HKAnchoredObjectQueryDescriptor` | `HKStatisticsCollectionQueryDescriptor` (create it and run it inside one function), `HKWorkoutConfiguration` (create it right before the builder), metadata `[String: Any]`, and **`HKObserverQueryCompletionHandler`**, which is imported as plain `() -> Void` |
+| `HKHealthStore`, `HKObject`/`HKSample`/`HKQuantitySample`/`HKCategorySample`/`HKWorkout`/`HKStateOfMind`, `HKDeletedObject`, `HKQuantity`, `HKUnit`, `HKQueryAnchor`, `HKStatistics`, `HKStatisticsCollection`, `HKSource`, `HKDevice`, `HKObjectType` and subclasses, `HKQueryDescriptor`, `HKObserverQuery`, `HKWorkoutBuilder`, `HKSamplePredicate`, `HKSampleQueryDescriptor`, `HKAnchoredObjectQueryDescriptor` | `HKStatisticsCollectionQueryDescriptor` and `HKStatisticsQueryDescriptor` (create each and run it inside one function), `HKActivitySummaryQueryDescriptor` and `HKUserAnnotatedMedicationQueryDescriptor` (same rule), `HKWorkoutConfiguration` (create it right before the builder), metadata `[String: Any]`, and **`HKObserverQueryCompletionHandler`**, which is imported as plain `() -> Void` |
 
 Pitfalls, with fixes:
 
 - **The observer completion handler isn't Sendable.** The update handler itself is `@Sendable`, but the
   `completionHandler` it receives is `HKObserverQueryCompletionHandler = () -> Void`. Capturing it in a
-  `Task {}` is an error in Swift 6 mode. Box it (`ObserverAck` in §5.4). HealthKit lets you call it from any
-  thread.
+  `Task {}` is an error in Swift 6 mode (region isolation: "passing closure as a 'sending' parameter risks
+  causing data races", reproduced with Swift 6.4.1 on a mock of the same signature). Box it (`ObserverAck` in
+  §5.4). That it may be called from any thread is assumed: the docs name no thread requirement **[unverified]**.
 - **Every HealthKit callback runs on a background queue.** That includes
   `.healthDataAccessRequest`'s completion, which "HealthKit calls … on a background queue". Apple's
   sample code mutates `@State` right inside that closure. Under Swift 6 that is a main-actor isolation
   error, so hop with `Task { @MainActor in … }`.
-- **Non-Sendable query descriptors.** Calling `result(for:)` on `HKStatisticsCollectionQueryDescriptor` from
-  inside an actor compiles, because the local is in a disconnected region and is used once. Don't store
-  one in actor state or pass it between tasks.
+- **Non-Sendable query descriptors.** Calling `result(for:)` on `HKStatisticsCollectionQueryDescriptor` or
+  `HKStatisticsQueryDescriptor` from inside an actor compiles, because the local is in a disconnected region
+  and is used once (checked on a Linux mock with the SDK's conformances, both with the default nonisolated
+  isolation and with `-default-isolation MainActor` plus `NonisolatedNonsendingByDefault`). Don't store one in
+  actor state or pass it between tasks.
 - **Metadata dictionaries.** Build `[String: Any]` inline at the call site. Region isolation then lets you
   pass it to `HKWorkoutBuilder.addMetadata(_:) async`. Never keep one in shared state.
 - **Actor reentrancy.** An observer wake and a foreground sync can interleave on the same actor. The design
   makes every step idempotent: anchored changes only mark days dirty, and those days are recomputed from
-  Health and diffed. Interleaving therefore can't double-count.
+  Health and diffed. Interleaving therefore can't double-count. Two interleaved drains of one type can both
+  start from the same saved anchor (it's committed only after processing, §5.4), so a batch may be processed
+  twice and an older anchor may be committed last. Both cases only replay idempotent work.
 
 ---
 
@@ -288,8 +298,9 @@ actor HealthSync {
 
     enum Direction: String, Codable, Sendable { case read, write, both }
 
-    /// Ask for exactly what one tracker link needs. Throws if Health is unavailable or the
-    /// usage strings are missing. A denial doesn't throw: a denied read is undetectable.
+    /// Ask for exactly what one tracker link needs. Throws if Health is unavailable. Missing
+    /// NSHealth*UsageDescription strings crash the app instead ("You must set the usage keys,
+    /// or your app crashes"). A denial doesn't throw: a denied read is undetectable.
     func requestAccess(for metric: HealthMetric, direction: Direction) async throws -> [HKObjectType: Date] {
         guard HKHealthStore.isHealthDataAvailable() else { throw HealthSyncError.unavailable }
         let read: Set<HKObjectType> = direction == .write ? [] : Set(metric.readTypes)
@@ -303,7 +314,9 @@ actor HealthSync {
     }
 
     func canWrite(_ metric: HealthMetric) -> Bool {
-        metric.shareTypes.allSatisfy { store.authorizationStatus(for: $0) == .sharingAuthorized }
+        // Guard the empty case: allSatisfy on [] is true, which would report steps or sleep as writable.
+        !metric.shareTypes.isEmpty
+            && metric.shareTypes.allSatisfy { store.authorizationStatus(for: $0) == .sharingAuthorized }
     }
 }
 
@@ -430,6 +443,7 @@ extension HealthSync {
         guard let end = calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: last)) else { return [] }
 
         var predicate: NSPredicate = HKQuery.predicateForSamples(withStart: start, end: end)
+        // By source: this drops *every* sample this app wrote (contributions and preset taps alike).
         if excludingOwnSamples {
             predicate = NSCompoundPredicate(andPredicateWithSubpredicates: [
                 predicate,
@@ -553,7 +567,8 @@ handler.
 import HealthKit
 
 /// HKObserverQueryCompletionHandler is imported as a plain () -> Void (not @Sendable).
-/// HealthKit lets you call it from any thread; the box only satisfies the Swift 6 checker.
+/// The box only satisfies the Swift 6 checker. Calling it from another thread is assumed safe;
+/// the docs don't state a thread requirement [unverified].
 nonisolated struct ObserverAck: @unchecked Sendable {
     private let handler: HKObserverQueryCompletionHandler
     init(_ handler: @escaping HKObserverQueryCompletionHandler) { self.handler = handler }
@@ -600,11 +615,15 @@ extension HealthSync {
     func handleChanges(in types: Set<HKSampleType>) async {
         for type in types {
             do {
-                let changes = try await drainChanges(for: type)
+                let (changes, newAnchor) = try await drainChanges(for: type)
                 await processChanges(type: type, changes: changes)   // dirty days → recompute → diff → outbox
+                // Commit the anchor only once the outbox holds the ops. If the app is killed in
+                // between, the next drain replays these changes instead of losing them.
+                anchors[type.identifier] = newAnchor
+                try anchorStore.save(anchors)
             } catch {
-                // errorDatabaseInaccessible: device locked, Health store encrypted. Keep the anchor
-                // and retry on the next delivery or in the foreground.
+                // errorDatabaseInaccessible: device locked, Health store encrypted. The saved anchor
+                // is untouched; retry on the next delivery or in the foreground.
             }
         }
     }
@@ -614,9 +633,15 @@ extension HealthSync {
         var deleted: [HKDeletedObject] = []
     }
 
-    /// Drains every change since the saved anchor, in batches.
-    /// (Apple's sample loop uses `&&` between the two non-empty checks; the stop condition is "both empty".)
-    func drainChanges(for type: HKSampleType, batch: Int = 500) async throws -> Changes {
+    /// Drains every change since the saved anchor, in batches, and returns the new anchor
+    /// without saving it (the caller commits it after processing).
+    /// (Apple's sample in "Running Queries with Swift Concurrency" loops
+    /// `while (results.addedSamples != []) && (results.deletedObjects != [])`, which stops as soon as
+    /// either list is empty; the stop condition here is "both empty".)
+    /// With no saved anchor, the first drain returns the type's whole history (Apple: "Pass nil to
+    /// receive all the matching samples"). Run that first drain at link time in the foreground, not
+    /// in a background wake.
+    func drainChanges(for type: HKSampleType, batch: Int = 500) async throws -> (Changes, HKQueryAnchor?) {
         var changes = Changes()
         var anchor = anchors[type.identifier]
         while true {
@@ -630,9 +655,7 @@ extension HealthSync {
             anchor = result.newAnchor
             if result.addedSamples.isEmpty && result.deletedObjects.isEmpty { break }
         }
-        anchors[type.identifier] = anchor
-        try anchorStore.save(anchors)
-        return changes
+        return (changes, anchor)
     }
 
     func processChanges(type: HKSampleType, changes: Changes) async {
@@ -767,15 +790,16 @@ Every sample we save carries these keys:
 | Key | Value | Why |
 |---|---|---|
 | `HKMetadataKeySyncIdentifier` | `to.atpota.tracker:` + the **entry AT-URI** (events: time sessions, dataset rows, moods), or + `<tracker AT-URI>\|<YYYY-MM-DD>` (the one-per-day number contribution) | Saving an object whose sync id matches an existing one replaces it **if the new version is greater**. Workouts and correlations that contain it are updated too. This is the upsert. |
-| `HKMetadataKeySyncVersion` | `Int` milliseconds of the record's last edit (from `createdAt`/`updatedAt`) | Required whenever a sync id is set. It's deterministic across devices, so two devices writing the same edit converge. |
+| `HKMetadataKeySyncVersion` | `Int` milliseconds since 1970 of the **moment this device saves the changed sample** (`Date.now`), stored as an `NSNumber` | Required whenever a sync id is set, and HealthKit replaces only on a **greater** version. It can't come from the record: `…entry` has only `createdAt` (no `updatedAt`), and `trackerStore` *keeps* the original `createdAt` on every edit, so a version derived from it never grows and an edit would never replace the old sample. Wall-clock versions mean the latest save wins. Clock skew between two devices can let the older edit win **[accepted risk]**. Adding an optional `updatedAt` to the entry lexicon would make versions deterministic again (a proposal, §10). |
 | `HKMetadataKeyWasUserEntered` | `true` | The person typed or tapped it. This keeps Apple's device data separate from manual data. |
 | `HKMetadataKeyTimeZone` | `TimeZone.autoupdatingCurrent.identifier` | Exact local-day attribution later. Apple recommends it for sleep. |
 | `to.atpota.tracker.tracker` (custom) | the tracker AT-URI | The echo filter for event imports (§7) and bulk delete on unlink. |
 | `to.atpota.tracker.entry` (custom) | the entry AT-URI, when there is one | A direct back-reference. |
 
 `HKMetadataKeyExternalUUID` is optional. It's a string the source assigns, independent of the store's
-UUID, and it doesn't deduplicate. Only the sync id does, so we don't rely on it. Custom keys must not
-start with `HK`. Values may be `String`, `NSNumber` or `Date`.
+UUID, and it doesn't deduplicate. Only the sync id does, so we don't rely on it. Values may be `NSString`,
+`NSNumber` or `NSDate` (the `HKObject.metadata` page). Don't start custom keys with `HK`: the prefix is
+believed reserved, though the current pages don't say so **[unverified]**.
 
 ```swift
 import HealthKit
@@ -784,7 +808,8 @@ nonisolated enum HealthSyncID {
     static let prefix = "to.atpota.tracker:"
     static func entry(_ entryURI: String) -> String { prefix + entryURI }
     static func day(trackerURI: String, day: String) -> String { prefix + trackerURI + "|" + day }
-    static func version(_ editedAt: Date) -> Int { Int((editedAt.timeIntervalSince1970 * 1000).rounded(.down)) }
+    /// Pass the save time (`.now`), not the record's createdAt: edits keep createdAt (§6.1).
+    static func version(_ savedAt: Date) -> Int { Int((savedAt.timeIntervalSince1970 * 1000).rounded(.down)) }
 }
 
 nonisolated enum HealthMetadata {
@@ -806,7 +831,10 @@ nonisolated enum HealthMetadata {
 ```
 
 What happens on a save with an equal or lower version (ignored or an error) isn't documented
-**[unverified]**. Only bump the version when the record actually changed.
+**[unverified]**. Only save, and so only bump the version, when the record actually changed. Keep a
+device-local map of sync id → (content hash, last version) next to the anchors. The mirror pass then skips
+unchanged records, which keeps "running any sync twice changes nothing" true even with wall-clock versions.
+The `editedAt:` parameters in the snippets below take that save time.
 
 ### 6.2 Quantity: water, caffeine, weight, body fat, drinks
 
@@ -872,13 +900,16 @@ extension HealthSync {
 `menstrualFlow` values come from `HKCategoryValueVaginalBleeding` (`.unspecified/.light/.medium/.heavy/.none`).
 Every sample **must** carry `HKMetadataKeyMenstrualCycleStart` (Bool). Ask the person whether it's the
 first day of their period. Inferring it would be writing inaccurate data. `toothbrushingEvent` and
-`handwashingEvent` use `HKCategoryValue.notApplicable`. Check a type's `isMaximumDurationRestricted` /
-`maximumAllowedDuration` before saving long intervals, or the save fails with `errorInvalidArgument`.
+`handwashingEvent` use `HKCategoryValue.notApplicable`. Check a type's `isMaximumDurationRestricted` before
+saving long intervals, and read `maximumAllowedDuration` only when it's `true`: the docs say the getter
+"throws an exception" otherwise, which is an Objective-C exception that Swift can't catch. An over-long
+sample fails to save with `errorInvalidArgument`.
 
 ### 6.4 State of mind ↔ rating (iOS 18 API, still current)
 
-`HKStateOfMind(date:kind:valence:labels:associations:metadata:)`, where valence ∈ [−1, 1].
-`HKStateOfMind.ValenceClassification(valence:)` gives Apple's seven bands, so don't hard-code thresholds.
+`HKStateOfMind(date:kind:valence:labels:associations:metadata:)`, where valence ∈ [−1, 1] (`metadata`
+defaults to `[:]`). `HKStateOfMind.ValenceClassification(valence:)` is a **failable** `init?` that gives
+Apple's seven bands (`veryUnpleasant` … `veryPleasant`), so don't hard-code thresholds.
 
 ```swift
 /// Pure; it belongs in TrackerKit. Rating lo...hi maps linearly onto [-1, 1]: 1...5 → −1, −0.5, 0, 0.5, 1.
@@ -910,8 +941,8 @@ extension HealthSync {
 ```
 
 Two points are **[unverified]**: that empty `labels` are accepted, and that sync-id replacement applies to
-`HKStateOfMind`. It's an `HKSample`, so it should. Test both. On the reverse path, a 7-point valence read
-into a 1–5 rating loses resolution. That's acceptable, and it round-trips our own writes exactly.
+`HKStateOfMind`. It's an `HKSample`, so it should. Test both. On the reverse path, a continuous valence
+(other apps can write any value in [−1, 1]) read into a 1–5 rating loses resolution. That's acceptable, and it round-trips our own writes exactly.
 
 ### 6.5 Workouts (from time sessions)
 
@@ -949,7 +980,8 @@ extension HealthSync {
                                    quantity: HKQuantity(unit: mmHg, doubleValue: systolic), start: time, end: time)
         let dia = HKQuantitySample(type: HKQuantityType(.bloodPressureDiastolic),
                                    quantity: HKQuantity(unit: mmHg, doubleValue: diastolic), start: time, end: time)
-        // Exactly one systolic and one diastolic (iOS 26.1). The sync id goes on the correlation.
+        // Exactly one systolic and one diastolic ("Blood pressure correlations always include two
+        // quantity samples"). The sync id goes on the correlation.
         let reading = HKCorrelation(type: HKCorrelationType(.bloodPressure), start: time, end: time,
                                     objects: [sys, dia],
                                     metadata: HealthMetadata.make(syncID: HealthSyncID.entry(entryURI), editedAt: editedAt,
@@ -961,7 +993,11 @@ extension HealthSync {
 
 Authorize the two **quantity** types, not the correlation type. The 26.1 notes say to "request for both
 types in code". Whether putting `HKCorrelationType(.bloodPressure)` in an auth set throws is **[unverified]**,
-so leave it out.
+so leave it out. The `HKCorrelationType` overview says correlation types can be used to "Request permission to
+read or write matching quantity samples", while developers report an exception when one is passed to
+`requestAuthorization`. Requesting the two quantity types is safe under either reading. Background delivery
+doesn't support `HKCorrelationType` at all (the `enableBackgroundDelivery` parameter docs), so observe the two
+quantity types.
 
 ### 6.7 Deleting our own samples
 
@@ -1023,15 +1059,19 @@ permission off: show the reason on the link row, LOCKED style, and stop writing)
    `sample.metadata?[HealthMetadata.trackerKey] as? String != trackerURI`.
 5. **Number substrate in `both` mode derives the day from the ledger.** For cumulative types:
    `day = statistics(all sources)`. Our contribution sample is part of it. When the person types a new day
-   total `T`, compute `others` with `excludingOwnSamples: true` and upsert our contribution as `T − others`.
-   If that's negative, Health already holds more than `T` from other apps. Say so, and change nothing. For
-   discrete types (weight), upsert our day sample and derive the day as `latest`/`mean` over all sources.
+   total `T`, read the day total over all sources `D` (`dailyValues`/`dayValue`) and our current contribution
+   `c` (a sample query on its sync id, 0 if absent), then upsert the contribution as `c + (T − D)`. The day
+   then sums to `T`. Don't use `T − others` with `excludingOwnSamples: true`: that filter is by *source*, so it
+   also drops our own preset-tap event samples (the water "+250 mL" taps), and the day would end up at `T` plus
+   those taps. If `c + (T − D)` is negative, Health already holds more than `T` from other apps or earlier
+   taps. Say so, and change nothing. For discrete types (weight), upsert our day sample and derive the day
+   as `latest`/`mean` over all sources.
 6. **Everything is idempotent.** Derived rkeys are deterministic. Number entries use
    `deterministicEntryRkey(trackerUri, date)`, as on the web. Event entries use
    `deterministicRkey("\(trackerUri)|hk|\(sample.uuid)")`. A deleted Health sample then maps straight to its
    entry from `HKDeletedObject.uuid`, with no local lookup table. Sample sync ids come from the entry URI or
-   the tracker-day, and their versions come from the record's edit time. Running any sync twice changes
-   nothing.
+   the tracker-day. Their versions are the save time, and a sample is re-saved only when its record's content
+   changed (the device-local hash map, §6.1). Running any sync twice changes nothing.
 
 Number entries have one datapoint per day, and Health can't represent "a day total" without a
 synthetic sample. That's why number `both` is derived (invariant 5), while event substrates in `both`
@@ -1107,8 +1147,10 @@ take over with one tap. Keep this device-local (UserDefaults), not in the record
 This tracker's data model publishes. All PDS records are world-readable and on the firehose. A space
 is access control, **not encryption** (`SPACE_COPY.notEncrypted`). Apple's rules for HealthKit data:
 
-- **App Review 5.1.3(i):** no use or disclosure of HealthKit data "to third parties" for advertising,
-  marketing or data mining. "You must disclose the specific health data that you are collecting."
+- **App Review 5.1.3(i):** no use or disclosure of HealthKit data "to third parties" for "advertising,
+  marketing, or other use-based data mining purposes other than improving health management, or for the
+  purpose of health research, and then only with permission." "You must disclose the specific health data
+  that you are collecting from the device."
 - **HealthKit "Protecting user privacy":** "You must not disclose any information gained through HealthKit to a
   third party without express permission from the user. Even with permission, you can only share information
   to a third party if they also provide a health or fitness service to the user." Also: "You must clearly
@@ -1153,7 +1195,7 @@ R = Health → tracker, W = tracker → Health, B = both (ledger).
 | Walk + run distance | `.distanceWalkingRunning` | cumulative | `meterUnit(with: .kilo)` or `mile()` → km/mi (2) | number / value | sum | R | Pick the unit from `preferredUnits(for:)` at link time. |
 | Active energy | `.activeEnergyBurned` | cumulative | `kilocalorie()` → kcal (0) | number / value | sum | R | Watch-recorded. |
 | Exercise minutes | `.appleExerciseTime` | cumulative | `minute()` → min (0) | number / value | sum | R | Apple-computed ring metric. Share auth is believed disallowed **[unverified]**. Alternative: `HKActivitySummaryQueryDescriptor`. |
-| Stand hours | `HKCategoryType(.appleStandHour)` | category (`.stood`/`.idle`) | count → hours (0) | number / counter | count of `.stood` samples whose start is that day | R | Or `HKActivitySummary.appleStandHours`. The unit reads as roll hours when `wheelchairUse() == .yes`. |
+| Stand hours | `HKCategoryType(.appleStandHour)` | category (`.stood`/`.idle`) | count → hours (0) | number / counter | count of `.stood` samples whose start is that day | R | Or `HKActivitySummary.appleStandHours`. The unit reads as roll hours when `try store.wheelchairUse().wheelchairUse == .yes` (`wheelchairUse()` throws and returns an `HKWheelchairUseObject`). |
 | Flights climbed | `.flightsClimbed` | cumulative | `count()` → flights (0) | number / counter | sum | R | |
 | Time in daylight | `.timeInDaylight` (iOS 17) | cumulative | `minute()` → min (0) | number / value | sum | R | Watch-recorded. |
 | Weight | `.bodyMass` | discrete arithmetic | `gramUnit(with: .kilo)` or `pound()` → kg/lb (1) | number / value; goal `reach` with `latest` | `.mostRecent` (or `.discreteAverage` for a mean goal) | B | Write: one instant sample per day, sync id `tracker\|day`. Smart scales stay the authority. |
@@ -1163,7 +1205,7 @@ R = Health → tracker, W = tracker → Health, B = both (ledger).
 | HRV (SDNN) | `.heartRateVariabilitySDNN` | discrete | `secondUnit(with: .milli)` → ms (0) | number / value | `.discreteAverage` | R | Apple Watch measures it. |
 | HRV (RMSSD) **[27]** | `.heartRateVariabilityRMSSD` | discrete **[unverified]** | ms **[unverified]** | number / value | mean | R | A different statistic from SDNN, so never mix them in one tracker. With an iOS 27 deployment target the type always exists. Offer it only once it has data. |
 | Blood pressure | `HKCorrelationType(.bloodPressure)` = `.bloodPressureSystolic` + `.bloodPressureDiastolic` | discrete (each) | `millimeterOfMercury()` → mmHg (0) | **dataset** with fields `systolic`, `diastolic` (number) | one row per reading (no daily aggregate) | B | Row ↔ correlation, sync id = entry URI. A number tracker can read only systolic (`.discreteAverage`). |
-| Water | `.dietaryWater` | cumulative | `literUnit(with: .milli)` / `fluidOunceUS()` / `cupUS()` → mL, fl oz or cups (0–1) | number / value with presets ("+250 mL") | sum | B | A preset tap = one event sample. A typed total = our day contribution `T − others`. Avoid a scale-0 counter in "cups" when reading other apps' mL. |
+| Water | `.dietaryWater` | cumulative | `literUnit(with: .milli)` / `fluidOunceUS()` / `cupUS()` → mL, fl oz or cups (0–1) | number / value with presets ("+250 mL") | sum | B | A preset tap = one event sample. A typed total = our day contribution re-set to `c + (T − D)` (invariant 5). Avoid a scale-0 counter in "cups" when reading other apps' mL. |
 | Caffeine | `.dietaryCaffeine` | cumulative | `gramUnit(with: .milli)` → mg (0) | number / value with presets ("+95 mg espresso") | sum | B | Same as water. |
 | Alcoholic drinks | `.numberOfAlcoholicBeverages` (iOS 15) | cumulative | `count()` → drinks (0) | number / counter | sum | B | A counter works here because the unit is a count. One tap = one sample. A limit goal fits. |
 | Calories eaten | `.dietaryEnergyConsumed` (+ protein etc.) | cumulative | `kilocalorie()` → kcal (0) | dataset "Food log" (item, kcal) → number rollup | sum of rows | W (rows → samples) / R into a number tracker | Each row writes a sample at its `createdAt` (sync id = entry URI). |
@@ -1221,8 +1263,10 @@ This is a `#healthLink` object on `number`, `time`, `list` and `dataset`, mutual
 
 Open questions for the owner: whether the link belongs on the public record at all (it reveals
 "weight is fed from Apple Health", which the name usually reveals anyway), or local-only (then the web can't
-disable manual logging); and whether `auto` Health entries should be kept off the activity feed the way
-`backfill` is.
+disable manual logging); whether `auto` Health entries should be kept off the activity feed the way
+`backfill` is; and whether `…entry` should gain an optional `updatedAt` (stamped on every edit, as tracker
+records already do). With it, `HKMetadataKeySyncVersion` could be derived from the record and be identical
+on every device (§6.1).
 
 ---
 
@@ -1264,9 +1308,13 @@ disable manual logging); and whether `auto` Health entries should be kept off th
     `HKStatisticsQueryDescriptor` runs the way the collection query does.
 11. Apple Health's own convention for which day a night of sleep belongs to (we use 18:00 → 18:00, ending on the wake day).
 12. Whether Swift 6.4 / SE-0463 imports `HKObserverQueryCompletionHandler` as `@Sendable` in any context.
-    The `ObserverAck` box is harmless either way.
+    The `ObserverAck` box is harmless either way. Also whether the handler may be called from a thread other
+    than the update handler's (assumed, not documented).
 13. **App Review's stance on publishing HealthKit-derived values to a world-readable PDS**, even with
     consent. This is the largest risk (§8), and an owner decision.
+14. Whether custom metadata keys starting with `HK` are rejected (believed reserved, not stated on the current pages).
+15. Whether the 26.1 blood-pressure fix lets a `.bloodPressure` correlation with other than one systolic and one
+    diastolic sample save (the note reads as a bug fix; we always write exactly one of each).
 
 ---
 
@@ -1313,3 +1361,111 @@ Repo context used: `lexicons/to.atpota.tracker.number.json` (`#connection`, `#ra
 `lexicons/to.atpota.tracker.time.json` (`categories`), `lexicons/to.atpota.tracker.dataset.json` (`#field`),
 `src/utils/tid.js` (`deterministicEntryRkey`, `deterministicRkey`), and the CLAUDE.md descriptions of
 `syncConnectedTracker` and the outbox.
+
+---
+
+## Verification log
+
+Adversarial pass on 2026-10-20 against Apple's DocC JSON (`developer.apple.com/tutorials/data/documentation/…`),
+the iOS & iPadOS 26, 26.1–26.6, 27 and 27.2 RC release notes, the Xcode 27 release notes, the WWDC24 10109 /
+WWDC25 321 / WWDC26 207 session pages, the App Review Guidelines, the HIG (HealthKit) JSON, and forum threads
+838450 and 842499. Swift checks used `swiftc` 6.4.1 on Linux.
+
+**Counts.** 63 claims checked (every type, method, initializer and modifier in the snippets, with signatures,
+optionality and availability, plus entitlements, Info.plist keys, deprecations, release notes, quotes and
+Sendable conformances). 14 were wrong or overstated and are fixed in place. 3 more are now marked
+**[unverified]**.
+
+**Confirmed (selection).** `earliestAuthorizedSampleDate(for: Set<HKObjectType>) async throws -> [HKObjectType : Date]`
+and the completion form (iOS 27.0), the limited-history quotes and the end-date boundary, release note 172310874.
+`heartRateVariabilityRMSSD`, `menopausalState`, `HKCategoryValueMenopausalState` (`.menopause/.perimenopause/.none`),
+`bleedingAfterMenopause` and every workout-zone symbol are iOS 27.0, including
+`setCustomZoneConfiguration(_:for:) async throws`, `zoneConfiguration(for:) async throws -> …?`,
+`zoneGroup(for:) -> …?`, `zoneGroupsByType: [HKQuantityType : HKWorkoutZoneGroup]?` and
+`workoutBuilder(_:didUpdateWorkoutZone:)`. `hypertensionEvent` is 26.2,
+`HKUserPreferencesDidChangeMessage` (a `MainActorMessage`) is 26.4, and the medications API and
+`recoverActiveWorkoutSession` are 26.0. All descriptor initializers and `result(for:)` return types match
+(`HKStatisticsQueryDescriptor.result` returns `HKStatistics?`; `newAnchor` is non-optional), as do all
+`HKSamplePredicate` builders, `HKQuery` predicates (`predicateForSamples(withStart:end:options: = [])`),
+`HKStatistics` accessors, the `HKUnit` factories (all 20), and the `HKWorkoutBuilder` async forms
+(`beginCollection(at:)`, `endCollection(at:)`, `finishWorkout() -> HKWorkout?`). The `HKStateOfMind`
+initializer matches, and both `healthDataAccessRequest` declarations match verbatim. Also confirmed:
+`backgroundTask(_:action: @escaping @Sendable (D) async -> R)`, the entitlement keys,
+`UIRequiredDeviceCapabilities` `healthkit`, the locked-device cache-and-merge behavior, the three-missed-acks
+rule, the sync-id replacement rule, `HKDeletedObject.metadata` keeping only the two sync keys, the 24-hour
+sample advice, the HIG quotes, the 5.1.3 and "Protecting user privacy" quotes, and the Sendable list in §3
+(every class listed conforms to `Sendable`; `HKWorkoutConfiguration` and `HKStatisticsCollectionQueryDescriptor`
+don't).
+
+**Compiled.** The pure TrackerKit parts (`LocalDay`, `Intervals`, `MoodMapping`, `HealthSyncID`, `DerivedEntry`/
+`EntryOp`/`reconcile`, `DayValue`) compile in `-swift-version 6` and pass the spot checks again: a 25-hour London
+day, a 25-hour 18:00 window across the October change, 1…5 ↔ −1…1 round-trips, and the reconcile put/delete set.
+The §5.4 concurrency shape (the actor with a `nonisolated let` `Mutex`, the `@Sendable` update handler,
+`ObserverAck`, `Task` hops, the revised drain/commit, a non-Sendable descriptor run from the actor, a `[String: Any]`
+passed to an async method) compiles against a mock module that reproduces the SDK's conformances and
+signatures. It compiles both with the default isolation and with `-default-isolation MainActor` plus
+`NonisolatedNonsendingByDefault`. Capturing the raw completion handler in `Task {}` fails with "passing closure
+as a 'sending' parameter risks causing data races", which confirms the box is needed. Note: these diagnostics
+appear only with `-emit-sil` or a full build; `-typecheck` misses them. The SwiftUI and real HealthKit
+snippets still need an Xcode 27 build.
+
+**Corrections (old → new).**
+
+1. §1, 26.1: "an `HKCorrelation` of type `.bloodPressure` must contain exactly one systolic and one diastolic
+   sample" → the note lists as *fixed* a save failure for correlations that don't hold exactly one of each. It's a
+   bug fix, not a rule. One of each is still what we write (§6.6 snippet comment updated to match).
+2. §1, 26.4: the message "replaces observing the `HKUserPreferencesDidChange` name" → it's a typed alternative;
+   the name isn't deprecated.
+3. §1 deprecations: `predicateForCategorySamples(with:value:)` had no version and a replacement Apple doesn't name
+   → deprecated in iOS 27.2; DocC's replacement is `predicateForSamples(_:value:)` (or `predicateForSamples(equalTo:)`).
+4. §2: "App Review rejects it when unused" → "may reject" (Apple's wording).
+5. §3 table: the not-Sendable column omitted `HKStatisticsQueryDescriptor` (used in `dayValue`),
+   `HKActivitySummaryQueryDescriptor` and `HKUserAnnotatedMedicationQueryDescriptor` → added.
+6. §3 and §5.4: "HealthKit lets you call it from any thread" (stated as fact) → **[unverified]**: the docs name no
+   thread requirement.
+7. §4 `requestAccess` doc comment: "Throws if … the usage strings are missing" → missing usage strings *crash*
+   (Apple's warning). Only unavailability throws.
+8. §4 `canWrite`: `allSatisfy` on an empty `shareTypes` returned `true`, reporting steps and sleep as writable →
+   guarded with `!metric.shareTypes.isEmpty`.
+9. §5.4 `drainChanges` saved the anchor **before** `processChanges` ran, so a kill in between lost the changes
+   for good → `drainChanges` returns `(Changes, HKQueryAnchor?)`, and `handleChanges` commits after
+   processing. Also added a note that a nil anchor drains the whole history (Apple: "Pass nil to receive all the
+   matching samples"), so do the first drain at link time. The "Apple's loop uses `&&`" remark is now confirmed
+   and quoted.
+10. §6.1 `HKMetadataKeySyncVersion` "from `createdAt`/`updatedAt` … deterministic across devices" → `…entry` has
+    no `updatedAt`, and `trackerStore` preserves `createdAt` on edit (`existing?.value?.createdAt || nowIso()`),
+    so that version never grows and HealthKit (which replaces only on a *greater* version) would ignore every
+    edit. Now: the save time in ms, plus a device-local content-hash map so unchanged records aren't re-saved.
+    Clock skew is an accepted risk, and an optional entry `updatedAt` is proposed in §10. Summary point 3,
+    invariant 6 and the `HealthSyncID.version` parameter were updated to match.
+11. §7.2 invariant 5 (and the §9 water row): "upsert our contribution as `T − others`" with
+    `excludingOwnSamples: true` → wrong whenever preset-tap event samples exist. The source filter drops them,
+    so the day would total `T` plus the taps. Now `c + (T − D)`, with `D` the all-source day total and `c` our
+    current contribution.
+12. §9 stand hours: `wheelchairUse() == .yes` (wouldn't compile: the method throws and returns an
+    `HKWheelchairUseObject`) → `try store.wheelchairUse().wheelchairUse == .yes`.
+13. §6.4: `ValenceClassification(valence:)` presented as total → it's a failable `init?`. "A 7-point valence"
+    → valence is continuous in [−1, 1]; the seven bands are the classification.
+14. §6.1: "Custom keys must not start with `HK`" (stated as fact) → **[unverified]**. The `HKObject.metadata`
+    page lists the value types (`NSString`/`NSNumber`/`NSDate`) but doesn't mention a reserved prefix.
+
+Additions: §6.3 now warns that `maximumAllowedDuration` raises an Objective-C exception when
+`isMaximumDurationRestricted` is false. §6.6 notes that `HKCorrelationType`'s overview mentions using
+correlation types to request permission, and that background delivery rejects correlation types. §8 quotes 5.1.3(i)
+in full. §12 gains items 14 and 15.
+
+**Residual concerns.**
+
+- No iOS SDK here. `LinkHealthButton`, `TrackerApp`/`AppDelegate`, `AnchorStore` (`.completeFileProtectionUntilFirstUserAuthentication`)
+  and the real HealthKit calls were checked against DocC signatures, not compiled. The claim that Apple's sample
+  (mutating `@State` in the `@Sendable` completion) is a Swift 6 error is reasoned, not compiled.
+- Whether `HKStatisticsCollectionQueryDescriptor.result(for:)` is `nonisolated(nonsending)` or concurrent in the
+  shipped overlay isn't visible in DocC. The pattern compiles either way on the mock.
+- The 18:00 sleep window, equal-version save behavior, sync-id replacement for `HKWorkout`/`HKStateOfMind`,
+  empty `labels`, share-disallowed types, registration persistence and the forum-838450 regression stay
+  open (§12). The forum thread now also carries a user report that choosing "Limited access" avoids the empty
+  buckets while "Full access" still fails.
+- Cumulative-sum de-duplication across sources could, in principle, merge an instant water sample of ours with
+  another app's sample at the same instant. Not documented either way **[unverified]**.
+- With wall-clock sync versions, two devices that edit the same entry within clock-skew distance can let the
+  older edit win in Health. The owner should decide on the entry `updatedAt` proposal (§10).

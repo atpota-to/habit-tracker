@@ -188,7 +188,8 @@ check-you child processes).
     per-day figure.
 18. **`parseSpec` runs the duration rewrite on every goal**, whatever the
     substrate: `reach 5 m` on a number tracker reads 300, `reach 2.5 h` reads
-    `2.18000` → 2.18, `range 7-9 h` reads max 32400. Reproduce the three
+    `2.18000` → the real 2.18, stored `toStored(2.18, scale)` (2 at scale 0,
+    22 at scale 1, 218 at scale 2), `range 7-9 h` reads max 32400. Reproduce the three
     regexes exactly (section 2.8.4); do not "fix" them.
 19. **Words are part of the contract.** Every string in this scope is spec
     §7 copy (no em dashes, sentence case, "Off your profile", "A private
@@ -197,7 +198,11 @@ check-you child processes).
     section 5 pins most of them.
 20. **Nothing here reads the clock except where JS defaults `now = new Date()`
     or calls a helper that does (`metrics.todayValueScaled`,
-    `exportTrackerJson`, `onboardingPresets.buildPresetFields`).** Swift takes
+    `exportTrackerJson`, `onboardingPresets.buildPresetFields`,
+    `analytics.buckets` inside `trackerSettings.goalPeriods`, and
+    `connectionForm`'s private `rowId()`, which stamps condition-row ids
+    with `Date.now()`; `landingMoment` falls back to the real clock only for
+    an invalid `now`).** Swift takes
     `now: Date` (and the calendar/time zone through `JSCalendar`) everywhere,
     with a `Date()` default where the JS has one.
 
@@ -899,7 +904,7 @@ the same patterns as `Intl.DateTimeFormat` for the same options):
 |---|---|---|
 | `{ month: 'short', day: 'numeric' }` (`firstEntryDay`) | `MMMd` | `2 Jun` (en-US `Jun 2`) |
 | `{ weekday: 'long', day: 'numeric', month: 'long' }` (`dateLine`, `longDay`) | `EEEEdMMMM` | `Sunday 18 October` |
-| `+ year: 'numeric'` | `yEEEEdMMMM` | `Sunday 4 January 2027` |
+| `+ year: 'numeric'` | `yEEEEdMMMM` | `Monday, 4 January 2027` (the locale adds the comma once a year is in) |
 | `{ weekday: 'short', day: 'numeric', month: 'short' }` (`shortDay`) | `EEEdMMM` | `Mon 26 Oct` |
 | `+ year: 'numeric'` | `yEEEdMMM` | `Mon, 4 Jan 2027` (the locale adds the comma) |
 
@@ -2557,7 +2562,8 @@ for [label, op] of FILTER_LABELS: at = raw.toLowerCase().indexOf(` ${label}`)   
 The label search is a substring search: `'a.b is not x y'` → `neq` `'x y'`;
 `'text is'` → `eq` `''`; `'is x'` (no leading space before `is`) → fallback
 `{ path: 'is', op: 'eq', equals: 'x' }`; a path that itself contains
-`" is"` (`'this is x'`) matches early. Keep.
+`" is"` matches early (`'my isbn is x'` → `{ path: 'my', op: 'eq', equals: 'bn is x' }`;
+`'this is x'` is an ordinary match, `{ path: 'this', op: 'eq', equals: 'x' }`). Keep.
 
 `parseConnection(text, errors)`: words split on whitespace; none → null;
 `collection = words[0]`; not `/^[a-z][a-z0-9-]*(\.[a-z][a-z0-9-]*){2,}$/i` →
@@ -3626,7 +3632,9 @@ stripped too, open question 6).
   `{ mark: 'figure', figure, text: `${word ? `${word} · ` : ''}${figure}` }`;
   else `{ mark: 'figure', figure, text: withUnit(figure, unit) }`.
 - `windowKeys(window)`: `for (d = new Date(start); d < end; d.setDate(+1)) keys.push(dayKey(d))`
-  (`weekWindow`'s `end` is the next Monday's midnight, 7 keys).
+  (`weekWindow`'s `end` is the next Monday's midnight, 7 keys). A window
+  without `start` or `end` gives `[]` (so `ledgerDays` is `[]` and every
+  `ledgerRows` row has no cells).
 - `dailyRun(tracker, entries, now, ctx)`: `d = now`; not kept today → step
   back a day; `first` = min entry date (from `dayKey(d)`); count back while
   `dayKey(d) >= first && keptOnDate(...)`.
@@ -4168,8 +4176,12 @@ header row also goes through `csvCell`. Vectors in section 5.11.
   (it is a download, not a record). Prefer `.sortedKeys` off, keys in this
   order (write the top level by hand).
 - `exportTrackerJson(tracker, entries)`: `{ exportedAt: new Date().toISOString(), tracker: { uri, value }, entries: entries.map(e => ({ rkey, value })) }`
-  → `<slug>.json`. `exportTrackerCsv` → `<slug>.csv` with MIME
-  `text/csv;charset=utf-8`. `exportAllJson` → `tracker-data.json`.
+  → `<slug>.json` (MIME `application/json`, `JSON.stringify(doc, null, 2)`).
+  `exportTrackerCsv(tracker, entries, ctx = null)` → `<slug>.csv` with MIME
+  `text/csv;charset=utf-8`. `exportAllJson(state)` → `tracker-data.json`
+  (MIME `application/json`, `exportDocument(state)` with the real clock,
+  2-space indent). `<slug>` is `slug(tracker.value.name)` above (`tracker`
+  for a blank or symbol-only name).
 
 ### 2.24 `folders.js`
 
@@ -4441,7 +4453,9 @@ carries no icon.) The seeded fields of every idea are in section 5.13.
 - `profileWrite(mode, draft = {}, typed = {})`: `sync` →
   `{ displayName: '', description: '' }`; `import` →
   `{ displayName: draft.displayName || '', description: draft.description || '' }`;
-  else (`fresh`) → each field only when `typed.name` / `typed.bio`.
+  else (`fresh`) → `{ displayName: typed.name ? draft.displayName || '' : '', description: typed.bio ? draft.description || '' : '' }`
+  (both keys always present; an untyped field is `''`; the JS doc: "an
+  untouched field keeps following Bluesky").
 
 ### 2.30 `onboarding.js`
 
@@ -4623,7 +4637,7 @@ notificationTitle(n, name = ''):
   comment → `${w} replied`; referral → `${w} joined through your invite`; else `${w} sent you a notification`
 notificationQuote(n) = comment ? String(n.record?.text || '').replace(/\s+/g, ' ').trim() : ''
 notificationMeta(n, isNew) = [isNew ? 'New' : '', clockFor(n)].filter(Boolean).join(' · ')     // clockFor: local HH:MM of the notification time (03/13)
-actorInitials(n): h = actor_handle without '@' → h.slice(0, 2).toUpperCase(); else did.split(':').pop().slice(0, 2).toUpperCase() || '?'
+actorInitials(n): h = String(n.actor_handle || '') without a leading '@' → h.slice(0, 2).toUpperCase(); else String(n.actor_did || '').split(':').pop().slice(0, 2).toUpperCase() || '?'
 ```
 
 ### 2.32 `landingSample.js` and `landingModel.js`
@@ -4728,7 +4742,7 @@ hero: evening = the 'evening' check-in; today = dayKey(at)
 mood: the Mood tracker; labels = rating labels as strings
    for o = 6 ... 0: d = at at local noon minus o days; e = entry dated dayKey(d)
      values.push(o === 0 ? null : e ? Number(e.value.value) : null); letters.push(o === 0 ? 'Today' : 'SMTWTFS'[getDay()]); long.push(o === 0 ? 'Today' : long weekday)
-   past = first six non-null; last = values[5]; word = last != null ? labels[last - 1] || String(last) : null
+   past = values.slice(0, 6).filter(v => v != null) (the non-null ones among the first six); last = values[5]; word = last != null ? labels[last - 1] || String(last) : null
    { tracker, color, name, question: prompt, offProfile: visibility !== 'public', options: labels.map((label, i) => ({ value: i + 1, label })),
      values, labels: letters, longLabels: long, chartLabel: `The last six days: ${past.join(', ')}.${word ? ` Yesterday was ${word}.` : ''}` }
 tiles = LANDING_TILES → trackers by name → { tracker, model: shortMeta(tileModel(t, entries, { now: at, ctx })) }
@@ -4865,7 +4879,7 @@ Notes on the table: `input` blank means the preset omits `inputMethod` and the s
 | `gamer` | Gamer | 🎮 | Play, scores & backlog | `games-backlog`, `games-score`, `games-playtime` |
 | `essentials` | Essentials | ✨ | A simple starter set | `gen-water`, `gen-sleep`, `gen-mood`, `gen-meditate`, `gen-steps` |
 
-`ESSENTIALS` is not part of `PERSONAS` (a separate export; `getPersona(id)` searches `PERSONAS` only and returns `null` for `"essentials"` or any unknown id; `getPreset(id)` returns the frozen preset or `null`). Shared presets (`gen-sleep`, `gen-mood`, `gen-water`) appear in several personas and dedupe in `onboarding.js#buildGroups` (section 2.30): Essentials first when on, then personas in catalogue order (never pick order), each preset assigned to the first chooser naming it, empty groups dropped. `PRESETS` entries are `{ id, color: PRESET_COLOR[id] || "", ...raw }` (a raw preset carrying its own `color` would win; none does).
+`ESSENTIALS` is not part of `PERSONAS` (a separate export; `getPersona(id)` searches `PERSONAS` only and returns `null` for `"essentials"` or any unknown id; `getPreset(id)` returns the preset or `null`; despite the source comment "Freeze each preset", nothing calls `Object.freeze`, so the JS objects are mutable and only convention keeps them unchanged; Swift `let` values are immutable anyway). Shared presets (`gen-sleep`, `gen-mood`, `gen-water`) appear in several personas and dedupe in `onboarding.js#buildGroups` (section 2.30): Essentials first when on, then personas in catalogue order (never pick order), each preset assigned to the first chooser naming it, empty groups dropped. `PRESETS` entries are `{ id, color: PRESET_COLOR[id] || "", ...raw }` (a raw preset carrying its own `color` would win; none does).
 
 #### 2.33.4 `presetFields(p)` output for every preset
 
@@ -5131,7 +5145,7 @@ outputs.
 | `Util/FirstRun/Onboarding.swift` | `onboarding.js` | `Onboarding` (`needsOnboarding`, `looksFirstRun`, `buildGroups`, `groupPresetIds`, `defaultFolderIds`, `folderDefsFor`, `seedItemsFor`; 11 calls `Onboarding.needsOnboarding/looksFirstRun`), `SuggestionGroup`, `FolderDef` |
 | `Model/OnboardingPresets.swift` | `constants/onboardingPresets.js` | `OnboardingPreset`, `Persona`, `OnboardingPresets` (`personas`, `essentials`, `all`, `preset(_:)`, `persona(_:)`); data in `Resources/onboarding-presets.json` |
 | `Util/Landing/Landing.swift` | `landingModel.js`, `landingSample.js` | `LandingSample` (`weekDid`, `time`, `moment(_:)`, `buildWeek(_:)`), `LandingModel` (`tiles`, `challenge`, `model(now:)`), `LandingWeek`, `LandingScreen` |
-| `Util/You/YouSettings.swift` | `youSettings.js` | `YouSettings` (all 50 exports; 13's name), `PauseChoice`, `PauseEnd`, `LevelCard`, `BadgeLook`, `BadgeGallery`, `XPRow`, `YouName`, `BlockedAccountWords`, `BackParent` |
+| `Util/You/YouSettings.swift` | `youSettings.js` | `YouSettings` (all 50 exports; 13's name), `PauseChoice`, `PauseEnd`, `LevelCard`, `BadgeLook`, `BadgeGallery`, `XPRow`, `YouName`, `BlockedAccountWords` (`BackParent` is NOT in `youSettings.js`: it ports `hooks/useYouBack.js#backParent`, outside this scope, owned by 13; check-you tests both) |
 | `Util/You/YouNotifications.swift` | `youNotifications.js` | `YouNotifications` (`title`, `quote`, `meta`, `actorInitials`) |
 | `Util/Agent/AgentInstructions.swift` | `agentInstructions.js` | `AgentInstructions` (`loggableTrackers`, `build(_:)`, `skillFile(_:)`; 13 calls `AgentInstructions.build`), `AgentContext` |
 | `Services/ImageService.swift` | `images.js` network half | `ImageService` (`uploadEntryImages`, `uploadBlobImage`, `resolveImageUrl(did:image:)`; 12's name; 13 writes `Images.uploadBlobImage`, the same function), `EntryImageDraft`, `PreparedImage` (protocol the app's `ImagePrep` output satisfies), `maxEntryImages = 4` |
@@ -5312,10 +5326,10 @@ public enum KindID: String, Sendable, CaseIterable {      // KINDS order, then A
 }
 public enum NoteStyle: String, Sendable, CaseIterable { case note, composer, choice }
 public enum FormStep: String, Sendable, CaseIterable { case kind, details, goal, who }   // STEPS; ONE_PAGE = "all"
-public struct Locks: Sendable, Hashable {                 // locksFor
+public struct Locks: Sendable, Hashable {                 // locksFor: exactly the keys of section 2.3.17
     public var count: Int
-    public var inputMethod, scale, rating, format, source: Bool   // the keys of section 2.3.17
-    public var storedFieldKeys: Set<String>
+    public var inputMethod: Bool, scale: Bool, ratingRange: Bool, game: Bool
+    public var fieldKeys: Set<String>                     // stored column keys (roundFields for a game)
 }
 public enum TrackerForm {
     public static let kinds: [KindDef]; public static let autoKind: KindDef
@@ -5573,9 +5587,11 @@ public enum ExportData {
 ```
 
 `exportDocument` must serialize with the JS key order (section 2.23 and
-vector 5.11), so encode it with an ordered encoder (01's
-`TrackerJSON.encoder` with `.sortedKeys` OFF and an ordered object type,
-or build the JSON text by hand); `JSONSerialization` would reorder.
+vector 5.11). 01's `JSONObject` is `[String: JSONValue]`, an unordered
+`Dictionary`, and neither `JSONEncoder` (with or without `.sortedKeys`) nor
+`JSONSerialization` keeps insertion order, so write the top level by hand
+(the 18 keys in the documented order, each value encoded with
+`TrackerJSON.encoder`) or carry an ordered `[(String, JSONValue)]` for it.
 `StoreSnapshot` is 02's offline snapshot type. The app shares an
 `ExportFile` through `ShareLink(item:)` (a `Transferable` wrapper) or
 `.fileExporter`.
@@ -5605,8 +5621,12 @@ public struct OnboardingPreset: Sendable, Hashable, Identifiable {
     public let raw: JSONObject      // every catalogue key as the JS has it (name, icon, color, inputMethod, unit, scale,
                                     // rating, presets, categories, vocabulary, fields, rollups, roundFields, scoring,
                                     // format, entryMode, resultMode, milestones, connection, goal, blurb, prompt ...)
-    public var name: String { get }; public var icon: String? { get }; public var color: String { get }
-    public var inputMethod: InputMethod? { get }; public var blurb: String? { get }
+    // computed accessors over `raw` (01's JSONValue accessors):
+    public var name: String { raw["name"]?.stringValue ?? "" }
+    public var icon: String? { raw["icon"]?.stringValue }
+    public var color: String { raw["color"]?.stringValue ?? "" }
+    public var inputMethod: InputMethod? { raw["inputMethod"]?.stringValue.flatMap(InputMethod.init(rawValue:)) }
+    public var blurb: String? { raw["blurb"]?.stringValue }
 }
 public struct Persona: Sendable, Hashable, Identifiable {
     public let id: String, label: String, emoji: String, blurb: String
@@ -7874,3 +7894,120 @@ what this spec recommends; none blocks starting the port.
     on) but Concept D's You screen has no row for it (10-design-system
     open question 7 recommends adding one on iOS). Swift honours the
     synced value either way.
+
+---
+
+## Verification log
+
+Adversarial pass over this file against the source at
+`/home/user/habit-tracker` (2026-10-20), every claim re-derived from the JS,
+not from this document. Throwaway scripts only under the session scratchpad;
+nothing in the repo changed except this file.
+
+### What was checked
+
+| Category | Count | How |
+|---|---|---|
+| Inventory completeness (exports per scoped module) | 41 modules, every export | `grep "^export"` per file against section 1; youSettings' 50 exports counted one by one against 2.31 |
+| Constants, enums and verbatim tables | 46 | read against the source: `EMPTY_DRAFT`, the limits, `NOTE_PRESET`, `OPTION_GROUPS`, the ten `PRESET_CATALOG` defaults (01's table), `INPUT_METHODS`, `KINDS`/`AUTO_KIND`/`NOTE_STYLES`/`NUMBER_INPUTS`/`STEPS`/`VISIBILITY`, `TRACKER_GLYPHS` (20), the 75 emoji code points (printed with Node), `NAME_GLYPH` (10), `INPUT_GLYPH` (18), `SUBSTRATE_GLYPH` (6), spec.js constants, charts/dashboard option tables, `KNOWN_SOURCES`, `FILTER_OPS`, `EXAMPLES`, image constants, emoji catalogue (9 category counts, 1914, `SUGGESTED_EMOJIS`, `STOP`, the scoring tiers), `CHECKIN_TIMES`, `IDEAS` (15), the landing data arrays, `LOOK` (13), `SOURCE_NOUNS`/`SOURCE_TITLES`, `TITLES`, `PATTERNS`, `PERSONAS`/`ESSENTIALS` |
+| Algorithms (pseudo-code read line by line against the JS) | 52 | `buildFields`, `clampText`, `cleanRating`, `serializeMilestones`, `draftFromSpec`, `draftFromPreset`/`presetGoal`, `previewPace`/`summaryLine`/`previewReading`, `pickKind`/`seedConfig`, `createBlocker`/`settingsBlocker`, `removedParts`, `setColumns`/`setTotals`, `setPolarity`, `searchIdeas`, `shapeOf`, `previewModel`, `autoPreviewTile`, `goalLineFor`, `defaultGoal`, `checkinWhen`, `draftFromTracker`, `locksFor`, `settingsPatch`, `previewTracker`, `draftChanged`, `mergeMilestones`, the trackerSettings readers (`goalPeriods`, `goalEquals`, `categoryRows`, ...), `heroModel`, `monthModel`/`monthMeta`, `weekStats`, `rowWords`, `historyItems`, `mainAction`, `amountPlan`/`numberWrite`/`presetWrite`/`logLabel`, `emojiParts`/`glyphNameFor`, `serializeSpec`/`parseSpec`/`parseColumn`/`parseFilter`/`secondsWords`/`parseGoal`/`parseShare`/`parseConnection`, `describe`/`homeCheckins`, the Home day/row/ledger/friends functions, `withLetGo`, `checkinGroups`/`folderGroups`, `tileModel`/`rowFigure`, `computeStat`/`widgetModel`, the dashboard board/rate/draft/tile functions, the kept functions, `oneTapFor`, quicklog, entryActions, guardrails, connection (`deriveEntries`, `flattenPaths`, `cleanConnection`, ...), connectionForm, exportData, folders, images, emojiSearch, firstRun, firstRunIdeas, firstRunProfile, onboarding, youSettings, youNotifications, landingSample/landingModel, onboardingPresets, agentInstructions, haptics/device/geom |
+| Test vectors re-run against the real JS (Node 22, `TZ=Europe/London` unless named) | 330+ | the 12 `buildFields` cases; all 70 `presetFields` lines of 2.33.4 (byte diff: identical); the 70-row preset table of 2.33.2 (substrate, input, name, icon, colour, unit/scale, goal, blurb: all identical); the 15 IDEAS rows of 5.13.1 with their seeded fields and glyphs (identical) and `ideaGroups`; the spec.js goal grammar (16), the 11 ordered errors, `serializeSpec(run/reading)`, round-trips, filters, rollups/presets; emoji search (12 queries) and suggestions (6); the three agentInstructions SHA-256 / lengths / line count and `loggableTrackers`; quicklog (12), guardrails (6), oneTap (3), the five CSVs and the export key order, `fieldDetail`/`firstEntryDay`/`plural`; pause/sign-out/blocked/level/XP rows of 5.14; `randomStretch` (4), `rankLine` (3), `ordinal` (13), `timeWords`; glyph names (11) and `emojiParts` (8); trackerForm/trackerSettings spot vectors (12); JS date leniency and the number-formatting row of 5.1 |
+| Benches re-run | 14 scripts | all green: check-tracker-form 209, check-trackers 207, check-connection 162, check-glyphs 29, check-welcome 522, check-tracker-models 759, check-social-models 233 (3 hook groups skipped: no esbuild), check-journalboard 233, check-friends 52, check-timeprojgame 139, check-sharing 26, check-spaces 58, and (with `react`/`react-router-dom` stubbed through a scratch Node loader, since the repo has no `node_modules`) check-home 45 and check-you 26 groups. check-preview-social needs `@supabase/postgrest-js` and was not run; its `rankLine` vector was re-run directly |
+| Verbatim user-visible strings | ~120 | compared character for character while reading each module (U+2019, U+201C/D, U+2212, U+00D7, U+2026, U+2014 in the agent document only) |
+| Swift sanity (Swift 6.4.1, Linux, `-swift-version 6`) | 4 compiles | the corrected `Locks`, `OnboardingPreset` accessors, `TrackerPageLog.Write` (`String??`, `Hashable`), `HapticsGate`; `DateFormatter.setLocalizedDateFormatFromTemplate` for the five templates of 2.0.5 in `en_GB` and `en_US` (output identical to Node's `Intl` for all ten); the ICU port of the `run` and `sleep` name regexes with explicit ASCII boundaries and bounded lookbehind (identical to JS on `Sleep  cycles`, `Sleep cycles`, `Cycling`, `Walkthrough`, `Bikes sold`, `Evening jog`, `Cycle tracking`, `Night walks`, `Make the bed`, `In bed by 11`, `Naps`), and ICU's own `\bwalk` failing on `Caféwalk` as 2.0.3 says |
+
+### Corrections made (old → new)
+
+1. Fact 18: "`reach 2.5 h` reads `2.18000` → 2.18" → the real 2.18 is
+   stored `toStored(2.18, scale)` (2 at scale 0, 22 at scale 1, 218 at
+   scale 2). Re-run: `targetValue` 2 at scale 0.
+2. 2.8.3 `parseFilter`: the "matches early" example `'this is x'` is an
+   ordinary match (`{ path: 'this', op: 'eq', equals: 'x' }`) → the early
+   match is shown with `'my isbn is x'` → `{ path: 'my', op: 'eq', equals: 'bn is x' }`.
+3. 2.29 `profileWrite('fresh')`: "each field only when `typed.name` /
+   `typed.bio`" → both keys always present, `''` for an untyped field.
+4. 2.31.5 `actorInitials`: "`did.split(':')`" → `n.actor_did` (the field
+   the JS reads), with the `String(... || '')` guards.
+5. 2.32.2 `moodFor`: "past = first six non-null" → `values.slice(0, 6).filter(v => v != null)`.
+6. 2.33.3: "`getPreset(id)` returns the frozen preset" → not frozen (the
+   source comment says "Freeze" but no `Object.freeze` is called).
+7. 2.0.5 date table, `yEEEEdMMMM` en-GB example "Sunday 4 January 2027" →
+   "Monday, 4 January 2027" (4 January 2027 is a Monday, and en-GB adds a
+   comma once the year is in; verified in Node and in Swift on Linux).
+8. 3.3 `Locks` (would not have matched `locksFor`): fields
+   `inputMethod, scale, rating, format, source: Bool` +
+   `storedFieldKeys` → `inputMethod, scale, ratingRange, game: Bool` +
+   `fieldKeys: Set<String>` (the keys of 2.3.17 exactly).
+9. 3.3 `OnboardingPreset`: `public var name: String { get }` etc. (protocol
+   syntax, does not compile in a struct) → computed accessors over `raw`
+   using 01's `JSONValue.stringValue`.
+10. 3.3 `ExportData`: "encode with `TrackerJSON.encoder` with `.sortedKeys`
+    OFF and an ordered object type" → 01's `JSONObject` is an unordered
+    `Dictionary` and no Foundation encoder keeps insertion order; write the
+    18 top-level keys by hand (or carry ordered pairs).
+11. Fact 20: the list of clock readers was incomplete → adds
+    `analytics.buckets` inside `goalPeriods`, `connectionForm`'s
+    `rowId()` (`Date.now()`), and `landingMoment`'s fallback for an invalid
+    `now`.
+12. 3.1 `Util/You/YouSettings.swift` listed `BackParent` as a youSettings
+    type → it ports `hooks/useYouBack.js#backParent` (outside this scope,
+    13's); check-you tests both.
+
+Items 1, 5 and 11 were imprecise rather than wrong; 2, 3, 4, 6, 7, 8, 9,
+10 and 12 were wrong.
+
+### Added
+
+- 2.16 `windowKeys`: a window without `start`/`end` gives `[]`.
+- 2.23: the MIME types and indent of the two JSON downloads, the
+  `exportTrackerCsv` signature with `ctx`, and the `slug` fallback to
+  `tracker`.
+- This log.
+
+### Cross-spec conflicts (noted, not resolved)
+
+- `PRESET_CATALOG` row type: this file's `Drafts.preset(for:)` /
+  `applyPreset` take `CatalogPreset`; 01 (`Model/Kinds.swift`) names it
+  `PresetTile`.
+- Linked-milestone context: this file says `TrackerContext` "is 04's
+  `{ trackers, entriesByTracker }`"; 04 defines it as `ProjectContext`
+  (with an extra `now: Date?`).
+- Haptics: this file's `HapticIntent` (7 cases, TrackerKit) and
+  `Haptics.fire(_:)`; 02-store's store takes
+  `haptic: @MainActor (HapticKind) -> Void` with `HapticKind { light, medium }`;
+  11 calls `Haptics.tap()`.
+- Toasts: this file says `ToastKind`/`ToastAction` are 11's `ToastCenter`
+  types; 02-store defines both (`ToastKind { info, success, error }`,
+  `ToastAction { label, perform: @MainActor @Sendable () -> Void }`).
+- DID resolution: this file's `ImageService.init(repo:resolver: DidResolver)`
+  and section 4.1/4.2 name `DidResolver`; 03 defines the actor as
+  `IdentityResolver` (`resolvePdsEndpoint` returns `DidResolution`).
+- Filter op enum: this file's `FilterOp` vs 01's `ConnectionFilterOp` (this
+  file already says reuse 01's).
+- OneTap entry point: this file `OneTap.action(for:entries:running:now:)`,
+  11 `OneTap.action(for:entries:running:)` (no `now`), 12
+  `OneTap.oneTapFor(...)`.
+- 13 calls `ExportData.allJson(store)` and `EntryActions.delete`; this file
+  names them `ExportData.exportAllFile(_:now:)` / `exportDocument` and
+  `EntryActions.deleteEntry`.
+- Already raised in section 6 and still open: `Util/…` paths vs 12's
+  `Trackers/…`, `Forms/…` paths (3.1); `TrackerDraft` value vs 23's
+  `@Bindable` class (OQ 14); 01 `TrackerRef`/`RecordPatch` vs 02
+  `RepoRecord`/`PatchValue` (OQ 15); `Images` vs `ImageService` (OQ 16);
+  `EntryGuardrails` vs 22's `Guardrails` (OQ 18).
+
+### Residual concerns
+
+- `flattenPaths` order (OQ 8) cannot be met with 01's unordered
+  `JSONObject`; the field-suggestion order will differ from the web unless
+  03 keeps the sample records' key order.
+- The section 5 bench-derived vectors were confirmed by the benches
+  passing, not re-derived one by one; the benches that import React
+  (check-home, check-you) ran only with a stubbed `react`, which their
+  pure-model groups do not exercise but a hook-level change could.
+- check-preview-social was not run (missing `@supabase/postgrest-js`).
+- `goalPeriods` anchors `buckets` on the real clock (OQ 5); Swift tests
+  that pin `now` must build their entries the way check-tracker-form does
+  or accept the divergence.
+- The emoji keyword data is generated from npm packages pinned at build
+  time; a regenerated `emojis.js` changes the 5.12 vectors.

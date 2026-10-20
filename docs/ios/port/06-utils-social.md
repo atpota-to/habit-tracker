@@ -60,9 +60,14 @@ This spec builds on:
 - `03-services.md`: `FeedService` (whose `enrichEntries` makes the AppView
   `FeedItem` rows this file reads), `PostService.sendComposedPost` (which feeds
   `RichText.buildRichText`), `ReferralService` (`REFERRAL_TIERS`, `referralPerks`).
-- `12-screens-trackers.md`: `Dashboard.widgetTile`, `boardCharts`, `boardName`
-  (shareBoard reads them); `TrackerDraft.clampText` (graphemes + bytes) and
-  `TrackerDraft.buildFields`.
+- `05-utils-trackers.md` (which defines them; 12-screens-trackers only lists
+  them): `Dashboard.widgetTile`, `boardCharts`, `boardName` in
+  `Util/Boards/Dashboard.swift` (shareBoard reads them); the draft clamp and
+  field builder in `Util/Forms/TrackerDraft.swift`, which 05 declares as
+  `Drafts.clampText(_:graphemes:bytes:)` (graphemes + UTF-8 bytes) and
+  `Drafts.buildFields(_:now:) -> JSONObject`. This file writes them
+  `TrackerDraft.clampText` / `TrackerDraft.buildFields` below; read those as
+  the `Drafts` functions (naming conflict logged in the verification log).
 - `13-screens-social-you.md` §20: the screen side lists these modules by the
   TrackerKit type names used below (with three renames, section 6).
 
@@ -110,9 +115,11 @@ unmarked rows ran with the default `en-US` locale. Swift tests pin
    `Challenge.lifecycle` (`challenge.js`) compares **instants** (`now < start`,
    `now > end`, the stored datetimes as written). `Groups.phaseOf` compares
    **local day keys** against the **date part** of the stored datetime
-   (`dayOf`), so a challenge runs all of its last day. `friendsGroups`,
-   `challengeView.whenText` and `shareText` use the first; every `groups.js`
-   and `challengeEdit.js` function uses the second. Do not unify them.
+   (`dayOf`), so a challenge runs all of its last day. `friendsGroups`
+   (`challengeEntries`, which hands its lifecycle to `challengeView.whenText`)
+   uses the first (`shareText` uses neither: it only calls `rankDescriptor`);
+   every `groups.js` and `challengeEdit.js` function uses the second. Do not
+   unify them.
 6. **A challenge's window is the date part as written.** `dayOf(iso)` is
    `/^(\d{4}-\d{2}-\d{2})/` on the string, never a time-zone conversion;
    `dayIso(key)` writes `"<key>T12:00:00.000Z"` (noon UTC) and rejects keys that
@@ -131,10 +138,12 @@ unmarked rows ran with the default `en-US` locale. Swift tests pin
    `items` oldest first; its lead is the earliest item unless a previously shown
    lead (by URI) is on it.
 10. **Two number voices and one hidden pre-round.** `formatNum` (max 3
-    fraction digits, shortest-decimal half-up, grouping, 04 §2.0.2);
+    fraction digits, shortest decimal rounded half away from zero, grouping,
+    04 §2.0.2);
     `Number#toLocaleString(locale, {minimumFractionDigits: d, maximumFractionDigits: d})`
-    (fixed digits, shortest-decimal half-up: `1.005` → `"1.01"`, `-0.004` →
-    `"-0.00"`, grouping); and `friendsProfile.fmt`, which first does
+    (fixed digits, shortest decimal rounded half away from zero, ICU
+    `halfExpand`: `1.005` → `"1.01"`, `-1.005` → `"-1.01"` (not `"-1.00"`),
+    `-0.004` → `"-0.00"`, grouping); and `friendsProfile.fmt`, which first does
     `Math.round(n * 10^d) / 10^d` on the binary value (`1.005` → `1.00`) and
     then the fixed-digit locale format. Section 2.0.3 gives one Swift function
     for each.
@@ -484,8 +493,11 @@ file defines it with the rest of the string primitives the social modules use.
 - **JS whitespace** (`\s` in a regex, and what `trim`, `trimEnd`, `trimStart`
   strip): U+0009, U+000A, U+000B, U+000C, U+000D, U+0020, U+00A0, U+1680,
   U+2000 through U+200A, U+2028, U+2029, U+202F, U+205F, U+3000, U+FEFF. Not
-  U+0085, not U+180E. `CharacterSet.whitespacesAndNewlines` differs (it has
-  U+0085 and lacks U+FEFF): do not use it.
+  U+0085, not U+180E, not U+200B. `CharacterSet.whitespacesAndNewlines`
+  differs (on swift-corelibs-foundation it has U+0085 **and U+200B** and lacks
+  U+FEFF), and so does `Unicode.Scalar.Properties.isWhitespace` (has U+0085,
+  lacks U+FEFF): use neither. Implement the set above as a literal `switch`
+  on the scalar value.
 - `jsTrim(s)`, `jsTrimEnd(s)`: strip that set (by Unicode scalar).
 - `collapseWS(s)`: `s.replace(/\s+/g, ' ')`: every maximal run of JS whitespace
   scalars becomes one U+0020.
@@ -521,6 +533,9 @@ Where each length is used (exhaustive for this scope):
 | `spacesView.cleanGroupDraft` (`clampText(name, 100, 200)`, `clampText(about, 300, 600)`) | grapheme clusters + UTF-8 bytes |
 | `shareCompose.shortDid` (`length > 16`, `slice(0, 15)`) | UTF-16 (DIDs are ASCII) |
 | `friendsBluesky.midSentence` `charAt(0)` / `slice(1)` | UTF-16 (first unit lowercased; an astral first char is left as is because `toLowerCase` of a lone surrogate is itself) |
+| `feedItem.whoOf` cut DID `slice(0, 18)` | UTF-16 (DIDs are ASCII) |
+| `shareText.logPostText` list note `slice(0, 140)` (no ellipsis) | UTF-16 |
+| `friendsProfile.countWords` unknown noun `charAt(0).toUpperCase() + slice(1)` | UTF-16 (the nouns are ASCII) |
 | `groups.hashLabel` `for (const ch of key) ch.charCodeAt(0)` | per scalar, its **first UTF-16 unit** (a high surrogate for astral scalars) |
 
 #### 2.0.2 Numbers
@@ -1423,10 +1438,13 @@ else:   above = last row before i with rank < rows[i].rank; none → ''
   `UInt128`, available in the Swift 6 stdlib on Linux and iOS 18+); `ms =
   Double(n >> 10) / 1000`; finite and `> 0` → `floor(ms)`; else nil.
 - `groupChoices(groups)`: `base(g) = jsTrim(name) || 'A private group'`; when a
-  base occurs more than once and the group has a TID time (from `skey`, else
-  the URI's last segment) → `${base}, made ${local day + long month}`; then any
-  label still repeated is numbered `" (1)"`, `" (2)"` in order (all of them).
-  `[{ value: g.uri, label }]`.
+  base occurs more than once and the group has a TID time
+  (`tidTime(g.skey ?? lastSegment(g.uri))`: `??`, so an empty-string `skey`
+  does **not** fall back to the URI and reads as no time) →
+  `${base}, made ${new Date(t).toLocaleDateString(locale, { day: 'numeric', month: 'long' })}`
+  (the local day of the instant: en-GB `3 October`, en-US `October 3`); then
+  any label still repeated is numbered `" (1)"`, `" (2)"` in order (all of
+  them). `[{ value: g.uri, label }]`.
 - `groupLine({ members = null, together = '', running = '' })` =
   `[members ? memberWords(members) : '', together || running].filter(Boolean).join(' · ')`.
 
@@ -1776,7 +1794,13 @@ lastSpace = utf16LastIndex(of: ' ', in: cut)           // UTF-16 offset!
   parse: lowercase ASCII host, `:port` when a non-default port is given
   (defaults http 80, https 443, ws 80, wss 443, ftp 21), `''` for URLs without
   a host (`mailto:x@y`). Swift: `URLComponents(string:)` with a scheme →
-  `host?.lowercased()` + port rule; no scheme or parse failure → the input.
+  `(host ?? "").lowercased()` + port rule (`URLComponents` keeps the host's
+  case and reports `port 443` for `https://example.com:443/`, so both the
+  lowercasing and the default-port drop are Swift's job); no scheme or parse
+  failure → the input. One accepted deviation: WHATWG punycodes an IDN host
+  (`hostOf("http://bücher.de/")` → `"xn--bcher-kva.de"`) while
+  `URLComponents` returns `"bücher.de"`; the only callers show the app's own
+  share-link host, which is ASCII.
 
 ### 2.16 `shareText.js`
 
@@ -2213,6 +2237,11 @@ target editable && draft.target not undefined/null/'':
     stored !== Number(goal.targetValue) → fields.goal = { ...goal, targetValue: stored }
 ```
 
+  Swift: `ChallengeEditDraft.target` is the field's `String?` and
+  `targetToStored` takes a `Double?`, so `editFields` converts with
+  `jsNumber(draft.target)` (01-model) after the nil/empty test: `"abc"` →
+  NaN → nil → `Give it a target above 0.`; `" 12 "` → 12 (JS `Number` trims).
+
   `description: undefined` means "remove the key" (store `updateChallenge`).
 - `leaveModel({ challenge, participation, tracker, entries = [] })`: `copy` =
   tracker, `participation.value.joinedVia === 'clone'`, challenge uri, and
@@ -2229,7 +2258,10 @@ target editable && draft.target not undefined/null/'':
   invalid → `"Invalid Date"`.
 - `windowText(v, withYear)`: `[fmtDate(start), fmtDate(end)].filter(Boolean).join(' – ')` (U+2013).
 - `parseDay(iso)`: local noon of `iso.slice(0, 10)` or nil.
-- **`challengeWindow(v, now)`** (ms arithmetic, keep it):
+- **`challengeWindow(v, now)`** (ms arithmetic, keep it). `start =
+  parseDay(v.startDate)`, `end = parseDay(v.endDate)` (local noon of the date
+  part, so `'2026-11-01T00:00:00.000Z'` and `'2026-11-01'` give the same
+  `start`); `now` is the real instant (not a noon):
 
 ```
 startsInDays = start && now < start ? max(0, ceil((start - now) / 86400000)) : null
@@ -2330,11 +2362,20 @@ out(null, null)
   ` Everyone else loses access to the group, its challenges and what they keep in it. What their apps have already synced can’t be recalled.`;
   button `Delete it and ${plural(n, 'tracker')}`.
 - `groupBoardRows(ranked, v, { hrefFor })`: `order = rankOrder(v)`; `days =
-  streak`; `vals` finite currents; `top = vals ? (asc ? min : max) : 0`;
+  streak`; `vals = rows.map(r => Number(r.current)).filter(isFinite)`:
+  **`Number(null)` is 0, so a row whose `current` is `null` is in `vals` as
+  0** (only an absent/`undefined` current, `NaN`, is left out). The JS caller
+  (`hooks/useGroups.js`) always writes `current: r.status?.current ?? null`,
+  so in Swift a `nil` `current` counts as **0** in `vals` (an `asc` board
+  with an unread member then has `top = 0`), while `known` below still treats
+  it as unknown. `top = vals ? (asc ? min : max) : 0`;
   `fmt = fmtFor(v, days ? 'streak' : 'reach')`; per row: `known = current != null && finite`;
   `fraction = !known ? 0 : asc ? (cur > 0 ? top / cur : 1) : top > 0 ? cur / top : 0`,
   clamped 0...1; `{ id: r.id || r.did, rank, name: you ? 'You' : name || 'A member', value: known ? fmt(cur) : '', fraction, you, href: you || !did || !hrefFor ? nil : hrefFor(did, r) }`.
-  (With `asc` and a leader at 0, everyone else's bar is 0 and the 0 row's is 1: keep.)
+  (With `asc` and a leader at 0, or any member with a `null` current, everyone
+  else's bar is 0 and a 0 row's is 1: keep. Re-run: `[a 1, b 4 you, c null]`
+  on `{number s1, limit 5}` → fractions `[0, 0, 0]`; with c's `current`
+  absent (`undefined`) → `[1, 0.25, 0]`. Swift reproduces the first.)
 - `groupPlace(ranked)`: you on it, at least 2 rows, your current non-null →
   `{ strong: ordinal(rank), rest: `of ${n}` }`.
 - `boardLine(ranked, v)`: `together = togetherWords(ranked, v)`;
@@ -2395,7 +2436,7 @@ Tests under `ios/Packages/TrackerKit/Tests/TrackerKitTests/Social/`.
 | `Util/Social/Share/ShareBoard.swift` | `shareBoard.js` (12-screens lists `Boards/ShareBoard.swift`; one file, section 6) | `ShareBoard` |
 | `Util/Social/Share/ShareLog.swift` | `shareLog.js` | `ShareLog` |
 | `Util/Social/Share/ShareTriggers.swift` | `shareTriggers.js` | `ShareTriggers`, `TriggerOption` |
-| `Util/Social/Share/OG.swift` | `og.js`, `appLink.js` | `AppLinks` (origin), `OG.imageURL`, `OG.shareURL`, `AppLinks.buildAppLink` |
+| `Util/Social/Share/OG.swift` | `og.js`, `appLink.js` | `AppLinks` (origin; instance methods `ogImageURL(_:)`, `shareURL(_:ref:)`, `buildAppLink(ref:path:params:)`, as 3.10), `OGKind` |
 | `Util/Routing/Permalinks.swift` | `permalinks.js` | `Permalinks`, `SplitURI`, `SpaceAddress`, `RecordRoute`, `ComposerKind` |
 
 Conventions (as 04): value types, `Sendable`, no global mutable state, `now`
@@ -2425,6 +2466,10 @@ public enum JSText {
     /// JS String(x) of a JSON value (number → jsNumberString).
     public static func string(_ v: JSONValue?) -> String
 }
+// 2.0.1 and 02-store / 03-services call these by their JS-style names
+// (`jsTrim`, `jsTrimEnd`, `collapseWS`); the namespaced spelling here and the
+// free-function spelling there are one API under two names until the specs are
+// reconciled (verification log).
 
 // Util/Core/JSLocaleNumber.swift
 public enum JSLocaleNumber {
@@ -2557,6 +2602,17 @@ public enum FeedWords {
 `FeedService.enrichEntries` fills it (CodingKeys equal the JS keys, so the
 snapshot and the AppView row decode the same way).
 
+**Write `init(from:)` by hand.** Synthesized `Decodable` ignores a `var`'s
+default value and throws `keyNotFound` for every absent non-optional key
+(checked with Swift 6.4.1: `struct S: Codable { var id: String; var title =
+"" }` fails on `{"id":"a"}`). AppView rows, PDS reads and cached snapshots
+routinely omit `title`, `note`, `choice`, `images`, `type`, `mine`, `live`,
+`actorAvatar`, `name`, `icon`, `unit`, `scale`, so decode each defaulted
+property with `decodeIfPresent(...) ?? <default>` (a JSON `null` also reads
+as the default, matching the JS `|| ''`). `scale` and `value` may arrive as
+any JSON number; decode them through `JSONValue` and convert, never as `Int`
+directly.
+
 ### 3.4 Friends feed
 
 ```swift
@@ -2616,7 +2672,7 @@ public enum FriendsFeed {
     public static func cardGate(_ card: FeedCard?, viewerDid: String?, follows: (String?) -> Bool = { _ in false },
                                 edge: Bool? = nil) -> CardGate
     public static func mergeOwnItems(_ appItems: [FeedItem], _ ownItems: [FeedItem]) -> [FeedItem]
-    public static func dailyTarget(_ tracker: TrackerRef?) -> Double?
+    public static func dailyTarget(_ tracker: TrackerValue?) -> Double?     // the value: decorateAppItem has no TrackerRef to pass
     /// decorateOwnItem; `tracker` may be a synthetic value (decorateAppItem).
     public static func decorateOwnItem(_ item: FeedItem, tracker: TrackerValue?, defaultEngagement: String? = nil) -> FeedItem
     public static func decorateAppItem(_ item: FeedItem) -> FeedItem
@@ -2956,6 +3012,15 @@ public enum GroupsNotes {
 }
 ```
 
+**`Mention` must be `Hashable` for this to compile.** 03-services declares
+`public struct Mention: Sendable, Equatable, Codable` (no `Hashable`), so
+`ChallengeDraft: Hashable` (here, `invitees: [Mention]`) and `SharePayload:
+Hashable` (3.10, `mentions: [Mention]?`) fail synthesis. Synthesized
+`Hashable` can only be added in the file that declares the type, so the fix
+is in 03's declaration (`Sendable, Hashable, Codable`); until the specs are
+reconciled, do not drop `Hashable` from these two types (SwiftUI diffing and
+the tests rely on it). Logged as a cross-spec conflict.
+
 `ChallengeDraft.scale` is a `Double`: the JS keeps what the field typed
 (`scale: '1'` in check-groups) and `clamp6` coerces it with `Number`, so the
 screen converts the text with `jsNumber` (NaN → 0) before storing it;
@@ -2988,7 +3053,7 @@ public enum SpacesCreate {
 public struct SpaceGateInput: Sendable, Hashable {       // SpaceStore's state, as spaceGate reads it
     public var status: String?; public var supported: Bool; public var reason: String?
     public var error: String?; public var errorStatus: Int?; public var groupCount: Int
-    public init(_ store: SpaceStoreSnapshot)              // 02-store
+    public init(_ store: SpaceStoreSnapshot)              // 02-store (no such type there yet: 02 has `@MainActor @Observable final class SpaceStore`; see the verification log)
 }
 public enum SpaceGateState: String, Sendable { case checking, ready, off }
 public struct SpaceGate: Sendable, Hashable { public var state: SpaceGateState; public var reason: String?; public var title: String?; public var line: String?; public var after: String? }
@@ -3142,6 +3207,18 @@ public enum Referrals {
 (Tuples inside `Hashable` structs do not compile; use small named structs
 `ReferralBadge { id, name }` and `InvitesProgress { value, max, words }`. The
 sketches above show the shape.)
+
+**Two enum-case traps (checked with Swift 6.4.1).** `InviteAnswer` has cases
+named `none` and `self`. `answerWords(_ a: InviteAnswer?, …)` must not
+`switch a { case .none: … }`: on the optional that pattern is
+`Optional.none` (nil), so `InviteAnswer.none` falls to `default` and prints
+`''` instead of `That invite was already answered.` (the compiler only
+warns). Unwrap first (`guard let a else { return "" }`) or spell
+`InviteAnswer.none`. The `self` case must be written with backticks at every
+use (`` .`self` ``, `` InviteAnswer.`self` ``; plain `InviteAnswer.self` is the
+metatype). The same `none` caution applies to `FailedCreate.none` (3.8)
+wherever a `FailedCreate?` is switched; treat that warning as an error in
+review.
 
 ### 3.10 Sharing
 
@@ -3363,6 +3440,13 @@ answers; Foundation Models (22) must route any generated share text through
   `locale = Locale(identifier: "en_US")` unless the group says **en-GB**
   (`Locale(identifier: "en_GB")`); `words = DateWords(locale:, timeZone:)`;
   `links = AppLinks(origin: nil)` (origin `""`, so links read `/s?…`).
+- Where a vector feeds a JS string or junk to a parameter Swift types as a
+  number (`amountText("x", …)`, `joinedCount("x")`, `membersText("2")`,
+  `clampEvery("12")`, `metricOf(scale "9")`, `ordinal("x")`), the Swift test
+  passes `jsNumber(thatString)` (01-model: `"12"` → 12, `"x"` → NaN) and the
+  function must read NaN exactly as the JS reads it (`Number(x) || 0` → 0,
+  `Number.isFinite` → false); `undefined` is `nil`. Each function's 2.x
+  entry says which.
 - `NOW_SOCIAL` = `cal.make(2026, 9, 18, 20, 12)` (Sunday 18 October 2026 20:12
   London) for `check-social-models` groups; `NOW_FRIENDS` = `20:20` the same day
   (`ARTBOARD_NOW = '2026-10-18T20:20'`) for `check-friends`, `check-groups`,
@@ -3459,10 +3543,10 @@ trackers order: run, water, stretch, mood, read, garden, lifts, shed, secret
   `[{3,13, mention did:plc:mira}, {32,36, link https://x.test}, {37,41, tag "Run"}]`.
 - `buildRichText([.plain("a"), .plain("b")])` → `{ text: "ab" }` with **no** `facets` key.
 - One segment with mention, link and tag → one facet `[0,1)` with features in the order mention, link, tag.
-- Composed post: segments `[.plain("Run 🏃🏽‍♀️ go\n\n"), .rich("@mira.test", mention: "did:plc:mira"), .plain(" "), .rich("@jonas.test", mention: "did:plc:jonas")]`
+- Composed post: segments `[.plain("Run 🏃🏽‍♀️ go\n\n"), .rich(text: "@mira.test", mention: "did:plc:mira"), .plain(" "), .rich(text: "@jonas.test", mention: "did:plc:jonas")]`
   → text `"Run 🏃🏽‍♀️ go\n\n@mira.test @jonas.test"`, facets `[26,36)` and `[37,48)`; decoding
   `utf8[26..<36]` gives `"@mira.test"`, `utf8[37..<48]` gives `"@jonas.test"`.
-- Empty body with mentions: `[.plain(""), .rich("@a.b", mention: "did:a")]` → text `"@a.b"`, facet `[0,4)`.
+- Empty body with mentions: `[.plain(""), .rich(text: "@a.b", mention: "did:a")]` → text `"@a.b"`, facet `[0,4)`.
 - `clampPostText(String(repeating: "x", count: 301))` → 300 scalars ending `…` (299 `x` + `…`).
 - `clampPostText((0..<80).map { "word\($0)" }.joined(separator: " "))` → `"word0 word1 … word43…"`, 298 scalars
   (the cut at the last space after `word43`).
@@ -4280,10 +4364,165 @@ with `SPACE = at://<PREVIEW_DID>/space/to.atpota.tracker.personal/self`.
 9. **`dayAfter('2026-13-01')` rolls to `2027-01-02`**, `goalPhrase` reads a
    count-basis list reach as "a day", `trackerTile` writes "of 1 steps",
    `groupBoardRows` gives every non-zero row a 0 bar on an `asc` board led by
-   0. All are JS behaviours the port reproduces; listed so nobody "fixes" one
-   without the web.
+   0 (and on any `asc` board where a member's `current` is `null`, which
+   `Number(null)` reads as 0). All are JS behaviours the port reproduces;
+   listed so nobody "fixes" one without the web.
 10. **Foundation Models and App Intents** (22, 21) that compose or speak social
     text must call these functions (`ShareText` payload builders,
     `ShareCompose.composeBlocker`, `Engagement.canEngage`, `FeedItem.mine`'s
     privacy filter) instead of formatting their own; a generated post about a
     tracker in a space or off the profile must be refused by the same gates.
+
+---
+
+## Verification log
+
+Adversarial pass against the source (2026-10-20). Every scoped file in
+`src/utils/` (28 modules) was read in full and diffed against sections 0 to
+3; the export list of each module was matched against section 1 (all 320
+exports present; `SUGGEST_MAX`, `ENDED_KEEP_DAYS`, `NAME_MAX`, `NOTE_MAX`
+appear in sections 1 and 3 only, which is enough for constants). Vectors were
+recomputed by importing the real modules under Node 22 with `TZ=Europe/London`,
+once with the default `en-US` locale and once with `LC_ALL=en_GB.UTF-8`
+(throwaway harness in the session scratchpad; `services/supabase.js` and bare
+npm imports stubbed so `referrals.js` loads). Swift constructs were compiled
+with the Swift 6.4.1 toolchain on Linux in Swift 6 language mode.
+
+### What was checked (counts by category)
+
+| Category | Checked | Wrong or incomplete |
+|---|---|---|
+| Constants, enums and verbatim copy (ENGAGEMENT_OPTIONS, FAILURE_WORDS, LOCK, TRIGGERS, SCRATCH_KINDS, DISCOVER_KINDS, both PROFILE_TABS, LEGACY_TAB, PER, RATING_WORDS, RESULT_WORD, LABEL_IDS order, INPUT_FAMILY, DEFAULT_INPUT, TEMPLATE_KEYS, CHALLENGE_SUBSTRATES, REFERRAL_TIERS, OMITTED_REWARDS, remoteSpaceWhy, spaceGate lines, blockWords, TYPE_WORD, APP_NAME/TAGLINE/TAIL, paths, cardGate and composeBlocker reasons, halfMade/deleteGroup words, notes, join words) | 34 | 0 |
+| Algorithms read line by line (facets, clampPostText, postBudget, form encoding, toLocaleFixed, hashLabel, tidTime, rankRows, gapWords, clusterItems, occurrenceIndex, entryNames, both whenWords, windowDays, challengeWindow, dayIso, dayAfter, compatibleTrackers, goalForWin, editModel/editFields, groupBoardRows, canEngage, likeCountWithLocal, latestEntry, weekTile, goalPhrase, runGroupSteps, parseRecordRoute, isFlowPath, groupChoices, cardFigures, mergeOwnItems, logShareFigure, checkinSummaryPayload, accountabilityPost) | 38 | 3 (groupBoardRows, groupChoices, challengeWindow ambiguity) |
+| Cross-cutting facts and rules (section 0, 2.0.x) | 22 | 4 (facts 5 and 10, whitespace set, the "exhaustive" length table) |
+| Test vectors re-run against the JS (5.1 to 5.19: facets, clamp, budgets, hostOf, OG/share URLs, form encoding, toLocaleFixed, engagement truth table (49 cells), whenWords, amountText, itemReading, rowWords, entryNames, dailyTarget, dayAfter, authorsToRead, both ordinals, joinedCount, membersText, featuredKicker, challengeFigure, hash labels, tidTime, groupBoardRows, snippet, notification times and day groups (en-US and en-GB), goalPhrase (19 rows), kindWords, tileNames, countWords, tiles, midSentence, windowDays, group whenWords, rules (en-GB), whatWords, dayIso, rankRows, gapWords, ties, daysLogged, standingFor, togetherWords, goalForWin, emptyDraft, defaultDates, metricOf, groupChoices, editModel ×3, editFields, targetField, leaveModel, challengeEntries ordering, Crew rule sentences, spaceGate, recheckWords, halfMadeWords, runGroupSteps + resume, summary payload, fitPostLines, logPostText, logCardEmbed, blank-name accountability, inviteCardEmbed, composerPrivacy, mentionWords, invitesModel, stepWords, referral countWords, reportDetail, mergeNotes, words/whoOf, stampOf, goalPeriodWords, levelChip, widget share link, record/profile share paths, challengeWindow, paceLine, fmtDate, lifecycle, rankParticipants, clampEvery, parseRecordRoute, isFlowPath, bskyPostUrl, draftBudget, overWords, cleanMentions, report-share link, nextStep) | ~160 values | 0 (all section 5 values recomputed agree with the JS) |
+| Swift sanity (compiled): optional-parameter closure passed as `occurrenceOf`; `Sendable` struct holding `(any Error)?`; `UInt128` shift and `Double(UInt128)` on Linux; enum cases with defaulted associated values; `FieldChange<T>`; string-raw-value enums with sentences; `` case `public` ``; static tuple arrays in extensions under strict concurrency; synthesized `Codable` with defaulted `var`s; `Optional<InviteAnswer>` vs `case .none`; `URLComponents` host/port; `CharacterSet.whitespacesAndNewlines` and `isWhitespace` vs the JS set | 13 | 4 (FeedItem Codable, `Mention` not Hashable, `.rich(` labels in 5.2, `dailyTarget` parameter type) |
+| Cross-spec references (01, 02, 03, 04, 05, 12, 13) | 11 | 9 conflicts, listed below |
+
+The benches were also run: `check-moderation` 28 passed, `check-sharing` 26,
+`check-friends` 52, `check-groups` 39, `check-social-models` 233 (3 groups
+skipped: esbuild not installed); `check-spaces` and `check-referrals` do not
+start in this checkout (no `node_modules`), so their pure vectors were
+recomputed directly instead.
+
+### Corrections made (old → new)
+
+1. Fact 5: "`friendsGroups`, `challengeView.whenText` and `shareText` use the
+   first [instant lifecycle]" → `friendsGroups.challengeEntries` uses it (and
+   hands it to `whenText`); `shareText` uses neither (it only calls
+   `rankDescriptor`).
+2. Fact 10: both number voices "shortest-decimal half-up" → "rounded half
+   away from zero (ICU `halfExpand`)"; added `-1.005` → `"-1.01"` (half-up
+   toward +∞ would give `"-1.00"`).
+3. 2.0.1: "`CharacterSet.whitespacesAndNewlines` … has U+0085 and lacks
+   U+FEFF" → it also has **U+200B** on swift-corelibs-foundation, and
+   `Unicode.Scalar.Properties.isWhitespace` is wrong too (has U+0085, lacks
+   U+FEFF); added "not U+200B" to the JS set.
+4. 2.0.1 length table claimed "exhaustive" but missed three UTF-16 call
+   sites → added `feedItem.whoOf` (`slice(0, 18)`), `shareText.logPostText`
+   (`slice(0, 140)`), `friendsProfile.countWords` (`charAt(0)`).
+5. 2.8 `groupChoices`: "TID time (from `skey`, else the URI's last segment)"
+   → `tidTime(g.skey ?? lastSegment(uri))`: an empty-string `skey` does not
+   fall back (re-run: `skey: ''` gives `Crew (1)`, `Crew (2)`); the made-day
+   format and its locale spelled out.
+6. 2.27 `groupBoardRows`: "`vals` finite currents" → `Number(r.current)`, so
+   a `null` current counts as **0** in `vals` (the JS caller `useGroups`
+   always writes `null` for unknown); Swift `nil` counts as 0 there. Re-run:
+   `[1, 4 you, null]` on an `asc` board → fractions `[0, 0, 0]`, not
+   `[1, 0.25, 0]`. Open question 9 extended to match.
+7. 2.25 `challengeWindow`: the code block left `start`/`end` implicit →
+   stated `start = parseDay(startDate)`, `end = parseDay(endDate)` (local
+   noon), `now` the real instant.
+8. "This spec builds on": "`12-screens-trackers.md`: `Dashboard.widgetTile`
+   … `TrackerDraft.clampText` … `TrackerDraft.buildFields`" → defined in
+   `05-utils-trackers.md` (`Util/Boards/Dashboard.swift`;
+   `Util/Forms/TrackerDraft.swift` with the functions on `Drafts`).
+9. 3.1 `OG.swift` row "`OG.imageURL`, `OG.shareURL`" (contradicted 3.10) →
+   `AppLinks` instance methods `ogImageURL(_:)`, `shareURL(_:ref:)`,
+   `buildAppLink(ref:path:params:)`, plus `OGKind`.
+10. 3.3 "`CodingKeys` equal the JS keys, so the snapshot and the AppView row
+    decode the same way" (with synthesized `Codable`) → synthesized
+    `Decodable` throws `keyNotFound` for absent defaulted `var`s (compiled
+    proof); `FeedItem` needs a hand-written `init(from:)` with
+    `decodeIfPresent ?? default`.
+11. 3.4 `dailyTarget(_ tracker: TrackerRef?)` → `TrackerValue?` (the prose
+    and `decorateAppItem` only have a value; a `TrackerRef` cannot be
+    synthesized without a substrate and URI).
+12. 5.2 `.rich("@mira.test", mention: …)`, `.rich("@jonas.test", …)`,
+    `.rich("@a.b", …)` → `.rich(text: …)` (the case is declared
+    `rich(text:mention:link:tag:)`; the unlabeled form does not compile).
+13. 2.15 `hostOf` Swift: `host?.lowercased()` → `(host ?? "").lowercased()`
+    (a `mailto:` URL has no host and must read `""`), with the note that
+    `URLComponents` keeps case and reports port 443, so both the lowercasing
+    and the default-port drop are the port's job.
+
+### Added
+
+- 3.7: `Mention` must be `Hashable` for `ChallengeDraft` and `SharePayload`
+  to compile (03 declares it `Equatable` only; synthesis cannot be added
+  from another file).
+- 3.9: the `InviteAnswer.none` / `` `self` `` traps (compiled: `switch a {
+  case .none }` on `InviteAnswer?` matches nil, so `.none` prints `''`), and
+  the same caution for `FailedCreate.none`.
+- 2.24: `editFields` converts the draft's target text with `jsNumber`.
+- 2.15: the IDN (punycode) deviation of `hostOf`, accepted.
+- 5.0: how a Swift test passes the JS vectors that feed strings or junk to a
+  numeric parameter (`jsNumber`, NaN read as the JS reads it).
+- 3.2: the `JSText.trim` vs `jsTrim` naming note; 3.8: the missing
+  `SpaceStoreSnapshot` note.
+
+### Cross-spec conflicts (noted, not resolved)
+
+1. **`FeedItem` shape and home.** 03-services declares a placeholder in
+   `FeedService.swift` with `value/goal/rating/fields/fieldSchema/images` as
+   `JSONValue`; this file puts the real struct in
+   `Util/Social/Feed/FeedItem.swift` with typed fields (`Double?`, `Goal?`,
+   `RatingDef?`, `[FieldValue]?`, `[FieldDef]?`, `[EntryImage]`).
+2. **`Mention` conformance.** 03: `Sendable, Equatable, Codable`; 06 needs
+   `Hashable` (`ChallengeDraft`, `SharePayload`).
+3. **Draft helpers.** 05 names `Drafts.clampText(_:graphemes:bytes:)` and
+   `Drafts.buildFields(_:now:) -> JSONObject` (non-optional, takes `now`);
+   06 writes `TrackerDraft.clampText` and types the injected builder
+   `(TrackerDraft) -> JSONObject?` (`Challenge.templateFromDraft`,
+   `buildTemplate`).
+4. **`Dashboard` as a value.** 05 lists `Dashboard` ("every export") in
+   `Util/Boards/Dashboard.swift`, by all appearances a namespace; 06's
+   `ShareBoard` takes `dashboard: Dashboard` / `board: Dashboard` instances
+   "constructed with `now`, calendar and locale".
+5. **`SpaceStoreSnapshot`** (06 `SpaceGateInput.init`) does not exist in
+   02-store, which has `@MainActor @Observable final class SpaceStore`.
+6. **OG helpers.** 13-screens calls `OG.shareUrl(kind:title:…)` /
+   `ogImageUrl`; 06 has `AppLinks.shareURL(_:ref:)` / `ogImageURL(_:)`
+   instance methods on an injected origin.
+7. **`jsTrim`.** 02-store and 03-services call a free `jsTrim` they say lives
+   in 06's `JSText.swift`; 06 declares `JSText.trim`.
+8. **Renames already listed in section 6** (still open): 13's
+   `ChallengeView` vs 06 `ChallengeReadings`; 13's `Profile.effective` vs
+   `EffectiveProfile.resolve`; `Engagement` as enum / namespace / 03 struct;
+   `ShareBoard.swift` in 12 (`Boards/`) and here (`Share/`).
+9. **`RunningClock` declared twice** (01-model and 02-store, identical keys);
+   `FeedItem.running` takes it, so one of them must go.
+
+### Residual concerns
+
+- Fixture-dependent vectors (Run's 14.1 km tile, own check-in cards, the
+  Weekly review board, the space board) were not recomputed from
+  `scripts/preview/fixture.mjs` outputs here; they are covered by the
+  passing `check-friends`, `check-groups` and `check-sharing` runs, and the
+  fixture values restated in 5.0 (Autumn's `…T11:00:00.000Z` start from local
+  noon in BST, `…T12:00:00.000Z` end after the clocks change) were confirmed
+  against the fixture source.
+- `buildFeed`'s `localeCompare` on timestamps is ported as plain `<`
+  (02-store's rule). That is exact for the fixed ASCII formats the app
+  writes, but ICU orders `:` before digits where ASCII does not; a stored
+  offset form (`+01:00`) compared against a `Z` form could in principle sort
+  differently.
+- Lone-surrogate drops (`utf16Prefix`) and the `parseRecordRoute` URIError
+  → nil mapping remain owner decisions (section 6 items 3 and 4).
+- `hostOf` punycode deviation is accepted on the grounds that only the app's
+  own ASCII host is shown; a future caller showing arbitrary link hosts would
+  need IDNA.
+- While compiling Swift snippets this pass created a build directory in a
+  pre-existing scratch folder another task had used; the build files were
+  removed afterwards, but a scratch `main.swift` there may have been
+  replaced. Nothing in the repo was touched other than this file.

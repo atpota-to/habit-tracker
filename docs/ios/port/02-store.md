@@ -203,7 +203,7 @@ The two check-in NSIDs differ by one letter: always go through the constants.
 |---|---|---|
 | `status` | `'idle'\|'loading'\|'ready'\|'error'` | `ready` from a snapshot paint OR a landed load |
 | `trackers` | `TrackerRow[]` | `{ substrate, uri, cid, rkey, space?, value }`, sorted newest first (`byNewest`) |
-| `entriesByTracker` | `{ [trackerUri]: EntryRow[] }` | Each list sorted `byEntryTime`. A tracker with no entries has NO key. Optimistic rows are `{ rkey, value }` (no `uri`, no `cid`); loaded rows `{ uri, cid, rkey, value }` |
+| `entriesByTracker` | `{ [trackerUri]: EntryRow[] }` | Each list sorted `byEntryTime`. After a load a tracker with no entries has NO key (the overlay also deletes a key its deletes empty, and `deleteTracker` deletes the key), but the optimistic deletes (`clearDay`, `deleteTimeEntry`, `deleteListEntry`, `deleteRow`, `deleteGameSession`, a connected sync that removes every auto day) leave an empty array `[]` under the key until the next load. Readers must treat a missing key and `[]` alike. Optimistic rows are `{ rkey, value }` (no `uri`, no `cid`); loaded rows `{ uri, cid, rkey, value }` |
 | `folders`, `challenges`, `participations` | `Row[]` | `{ uri, cid, rkey, space?, value }`, newest first |
 | `follows`, `likes`, `blocks`, `dashboards`, `widgets` | `Row[]` | `{ uri, cid, rkey, value }`, newest first (public repo only) |
 | `preferences`, `progress`, `referral`, `profile`, `checkins` | `Row \| null` | rkey `'self'`; `null` = absent OR not read (see `known`) |
@@ -290,8 +290,8 @@ records `…/{skey}/{authorDid}/{collection}/{rkey}`; `isSpaceUri(u)` is
 | `backfillConnectedTracker` | `async (tracker)` | history sync; if ok → `updateTracker(tracker, { connection: { ...(current connection \|\| tracker.value.connection), backfilledAt: nowIso() } })` |
 | `backfillWithFeedback` | `async (tracker)` | toasts the result (§2.11) |
 | `previewConnection` | `(connection, scale = 0)` | no agent/did/collection → `null`; else `connSvc.previewConnection(agent, did, connection, scale)` → `{ records, entries, capped }` |
-| `fetchRepoCollections` | `()` | no agent → `[]`; else `connSvc.listRepoCollections` (null when the read failed) |
-| `fetchSampleFields` | `(collection)` | no agent/collection → `{ sample: null, fields: [] }` |
+| `fetchRepoCollections` | `()` | no agent or no did → `[]`; else `connSvc.listRepoCollections` (null when the read failed) |
+| `fetchSampleFields` | `(collection)` | no agent, did or collection → `{ sample: null, fields: [] }`; else `connSvc.fetchSampleFields(agent, did, collection)` |
 | `connectTracker` | `async (tracker, connection)` | §2.11 |
 | `disconnectTracker` | `async (tracker)` | `updateTracker(tracker, { connection: undefined })` (entries kept) |
 
@@ -319,7 +319,7 @@ through `enqueuePut(entry, rkey, record)` and so infers its space from
 
 | Export | Signature | Guards | Optimistic set | Outbox | After |
 |---|---|---|---|---|---|
-| `logNumber` | `async (tracker, value, opts = { op?, date?, note? }) → {ok}` | `!usesDayRkey` → `{ok:false}` silently; `refuseArchived`; connected → toast "It logs itself…" | upsert by date (`upsertEntryByDate`) of `{rkey, value: record}` | put `entry/<deterministicEntryRkey(uri,date)>` | `maybeAutoShare(tracker, {isNew: no prior entry that date, note, valueScaled: next, prevMaxScaled: allTimeMaxScaled(priorList)})` |
+| `logNumber` | `async (tracker, value, opts = { op?, date?, note? }) → {ok}` | `!usesDayRkey` → `{ok:false}` silently; `refuseArchived`; connected → toast "It logs itself…"; then (after computing the `op: 'add'` sum) `checkGuardrail` on the final value → toast its message, `{ok:false}`, nothing written | upsert by date (`upsertEntryByDate`) of `{rkey, value: record}` | put `entry/<deterministicEntryRkey(uri,date)>` | `maybeAutoShare(tracker, {isNew: no prior entry that date, note, valueScaled: next, prevMaxScaled: allTimeMaxScaled(priorList)})` |
 | `applyPreset` | `(tracker, preset, note) → Promise` | `!preset \|\| preset.value == null` → resolved | via `logNumber(tracker, preset.value, { op: preset.op === 'add' ? 'add' : 'set', note: trimmed note if non-blank else preset.note })` | | |
 | `clearDay` | `async (tracker, date?)` | `!usesDayRkey` → return; connected → return (silent) | remove the date's entry; `_counterState.delete(uri::d)` | delete `entry/<dayRkey>` (space = `spaceOf(tracker)`) | |
 | `editDay` | `async (tracker, date, value, opts = { note? }) → {ok}` | `!usesDayRkey` → `{ok:false}`; connected → toast + `{ok:false}`; guardrail. NO archived check | upsert | put day rkey | no auto-share |
@@ -372,7 +372,7 @@ through `enqueuePut(entry, rkey, record)` and so infers its space from
 | `keepReachableLinks` | private `(milestones, space)` | a row whose `trackerUri` can't be referenced from `space` → `{ ...rowWithoutTrackerUri, done: false }` |
 | `putProject` | private `(tracker, milestones)` | `record = { ...tracker.value, milestones: stripLinkedDone(keepReachableLinks(ms, spaceOf(tracker))), $type: project, updatedAt: nowIso() }`; replace tracker value in state; persist; `enqueuePut(project, tracker.rkey, record, spaceOf(tracker))` |
 | `refuseLink` | private `(project, trackerUri)` | can't reference → toast `LEAK_REFUSED.milestone` (`'error'`), true |
-| `toggleMilestone` | `(tracker, milestoneId) → Promise` | archived → `{ok:false}`; linked target → toast 'This milestone completes automatically from its linked tracker.' `{ok:false}`; `haptic(becomingDone ? 'medium' : 'light')`; flip `done`, `doneAt = !m.done ? nowIso() : undefined`; putProject; if becoming done → `maybeAutoShareMilestone(cur)` |
+| `toggleMilestone` | `(tracker, milestoneId) → Promise` | archived (`refuseArchived`, so it toasts `This tracker is archived. Unarchive it to log.`) → `{ok:false}`; an id that matches no row still rewrites the record unchanged (fresh `updatedAt`, haptic `'light'`); linked target → toast 'This milestone completes automatically from its linked tracker.' `{ok:false}`; `haptic(becomingDone ? 'medium' : 'light')`; flip `done`, `doneAt = !m.done ? nowIso() : undefined`; putProject; if becoming done → `maybeAutoShareMilestone(cur)` |
 | `addMilestone` | `(tracker, title)` | append `{ id: generateRkey(), title, done: false, order: ms.length }` (no trim, no archived check) |
 | `addLinkedMilestone` | `(tracker, { trackerUri, title })` | no trackerUri → `{ok:false}`; refuseLink → `{ok:false}`; append `{ id, title, trackerUri, order: ms.length }` |
 | `relinkMilestone` | `(tracker, milestoneId, trackerUri)` | trackerUri truthy and refused → `{ok:false}`; truthy → drop done/doneAt, set trackerUri; falsy → drop trackerUri, `done: false, doneAt: undefined` |
@@ -569,7 +569,7 @@ through `enqueuePut(entry, rkey, record)` and so infers its space from
 | `createGroup` | `async ({ name, description, members = [] }) → uri \| null` | supported; busy; `spaces.createGroupSpace`; prepend `{ uri, authority, skey, mine: true }`; label when name; failure → toast 'Couldn’t create the group space.' |
 | `createGroupSteps` | `async ({ name, description, members = [] }, resume = null) → { uri, failed, pending, named, error, unsupported?, stale? }` | §2.23 |
 | `nameGroup` | `async (space, { name, description }) → bool` | trimmed name required; `writeSpaceDescriptor`; label = trimmed; failure → toast 'Couldn’t name the group.' false |
-| `loadSpaceLabel` | `async (space) → name \| null` | cached (`!== undefined`) → cached `\|\| null`; mark `null` in flight; read; set `name \|\| null`; cache; errors → null (the null marker stays) |
+| `loadSpaceLabel` | `async (space) → name \| null` | no `space`, no `oauthClient` (not initialised), or cached (`!== undefined`) → cached `\|\| null`; mark `null` in flight; read; set `name \|\| null`; cache; errors → null (the null marker stays) |
 | `loadMembers` | `async (space) → members` | read → `membersBySpace[space]`; failure → `[]` stored, no toast |
 | `addMember` | `async (space, memberDid, access = { read: true, write: true }) → bool` | `putMember`; merge into list; failure → toast `e.message \|\| 'Couldn’t add that member.'` |
 | `removeMember` | `async (space, memberDid) → bool` | failure → toast `e.message \|\| 'Couldn’t remove that member.'` |
@@ -629,8 +629,9 @@ Snapshot `{ did, checkins: { [id]: { times?, window?, remind? } }, later: { '<id
 | `tsOf(n)` | `new Date(n?.indexed_at \|\| n?.created_at \|\| 0).getTime()` |
 | `initNotifications(did)` | falsy or same → no-op; set `_did`, `lastSeen = readSeen(did)`; `refreshNotifications()` |
 | `refreshNotifications()` | no did → return; offline → `failed: true`, return (items kept); `loading: true`; `res = await loadNotificationsResult(did, 50, blockedDids())`; DID changed → drop; ok → `{ items, loading: false, failed: false }`, else `{ loading: false, failed: true }` (items kept) |
-| `markAllRead()` | `newest = items.reduce((m, n) => Math.max(m, tsOf(n)), lastSeen)`; write; set |
+| `markAllRead()` | no DID bound → no-op; `newest = items.reduce((m, n) => Math.max(m, tsOf(n)), lastSeen)`; write; set |
 | `unreadCount(items, lastSeen)` | count `tsOf(n) > lastSeen` |
+| `useNotifications()` | hook: the whole `{ items, lastSeen, loading, failed }` state (Swift: the observed properties) |
 
 **`onboardingStore.js`**: `{ open: false }`; `openOnboarding()`, `closeOnboarding()`, `useOnboarding()`.
 
@@ -653,7 +654,12 @@ Snapshot `{ did, checkins: { [id]: { times?, window?, remind? } }, later: { '<id
 - **`Date.parse`** must accept every ISO form JS accepts in practice: the
   above, no fractional seconds, `+00:00` offsets, and the 6-digit fractional
   seconds Postgres returns (`notificationStore.tsOf`). An unparsable string is
-  `NaN`: every comparison with it is false (`Number.isFinite` guards).
+  `NaN`: every comparison with it is false (`Number.isFinite` guards). Two JS
+  traps the Swift parser must copy: a date-time WITHOUT an offset
+  (`2026-10-18T10:00:00`) is LOCAL time (in London BST that is
+  `2026-10-18T09:00:00.000Z`), while a date-only string (`2026-10-18`) is UTC
+  midnight. `new Date(x)` (addTimeEntry, editTimeEntry, pauseCheckins) and
+  `Date.parse(x)` follow the same rules. Use 01-model's `JSDate.parse`.
 - **Local day** `svc.todayLocalDate(d = new Date())` = local `YYYY-MM-DD` from
   `getFullYear/getMonth+1/getDate` (zero-padded). `connection.localDateOf(iso)`
   is the same for an ISO string (null for falsy/invalid). Swift: inject the
@@ -666,23 +672,33 @@ Snapshot `{ did, checkins: { [id]: { times?, window?, remind? } }, later: { '<id
 - **Integers**: scaled numbers, durations (seconds), counts, `n`, `order`,
   `claimedLevel` are JSON integers and must never encode as `1.0` (the PDS
   validates lexicon `integer`). The JSON value type must keep ints as ints.
-- **Comparisons** use `String.prototype.localeCompare` for sorting. Every string
-  so sorted is ASCII in a fixed format (ISO dates/times, TIDs, deterministic
-  rkeys, `id-date-n` rkeys), where ICU collation and plain code-unit order agree.
-  Swift: compare with plain `<` on `String` (`a < b` / `.utf8` lexicographic), do
-  NOT use `localizedCompare`. `String(x || '')` coerces missing to `''`, which
-  sorts first.
+- **Comparisons** use `String.prototype.localeCompare` (ICU root collation) for
+  sorting. The strings so sorted are ISO dates/times, TIDs, deterministic rkeys
+  and `id-date-n` rkeys; for those (same format, lowercase, digits, `-:.TZ`)
+  ICU order and plain code-unit order agree, so plain `<` on `.utf8` is
+  correct in practice. They are NOT the same order in general: ICU compares
+  letters case-insensitively first (`'a'.localeCompare('B') === -1`, while
+  `"a" < "B"` is false in code units), and an rkey written by another client
+  may be mixed case (`byOccurrence`'s and `restoreEntry`'s rkey tie-breaks).
+  For exact parity use 01-model's `jsLocaleCompare` in the shared comparators;
+  never `localizedCompare` (locale dependent). `String(x || '')` coerces
+  missing to `''`, which sorts first.
 - **`clampText(s, max)`** clamps by Unicode code points after `trim()`. JS
   `trim()` removes ECMAScript WhiteSpace + LineTerminator (incl. U+FEFF, U+00A0,
-  U+2028/9) but NOT U+0085. Swift `.whitespacesAndNewlines` differs on U+FEFF
-  and U+0085: write a `jsTrim` in Util (shared with the utils spec). Clamp with
+  U+2028/9) but NOT U+0085 or U+200B. Swift `.whitespacesAndNewlines` differs
+  on U+FEFF (JS strips it, Swift does not), U+0085 and U+200B (Swift strips
+  them, JS does not; checked against swift-corelibs-foundation): write a
+  `jsTrim` in Util (shared with the utils spec, 06-utils-social owns it). Clamp with
   `String(String.UnicodeScalarView(s.unicodeScalars.prefix(max)))`.
 - **`String(note || '').trim()`** is the universal "blank means absent" test in
   entry writers. `opts.note` in `logNumber`/counter is NOT trimmed (only
   truthiness); in `editDay`/`addTimeEntry`/list/dataset it is trimmed.
 - **`Math.round`** is round-half-up toward +∞ (`Math.round(-2.5) === -2`). Every
-  use here is on non-negative values then clamped with `Math.max(0, …)`, but use
-  `floor(x + 0.5)` to be exact.
+  use here is on durations then clamped with `Math.max(0, …)` (or compared with
+  `< 1`), so negative inputs end at 0 or "discard" either way. Use
+  `x.rounded(.toNearestOrAwayFromZero)`: it equals `Math.round` for every
+  non-negative `x`. Do NOT use `floor(x + 0.5)`: it is off by one for
+  `0.49999999999999994` (`Math.round` gives 0, the floor form gives 1).
 - Several actions call `nowIso()` more than once (e.g. `logGameSession` stamps
   `startedAt`, `endedAt`, `createdAt` separately; they can differ by 1 ms). Swift
   may take one `now` per action; nothing depends on the difference.
@@ -698,6 +714,19 @@ Snapshot `{ did, checkins: { [id]: { times?, window?, remind? } }, later: { '<id
 | `findSessionConflicts` | conflicts in `entriesByTracker` key order, then first-seen startedAt; sessions within a conflict by `endedAt` asc | `timerConflicts` |
 | `stepsInOrder(ms)` | numeric `order` (finite, not null/''), else array index; ties by array index | milestone moves |
 | outbox `getOps` | `ts` asc; ties keep IndexedDB primary-key (string) order | drain, `localWritesFor` |
+
+`findSessionConflicts` iterates `entriesByTracker` in JS object insertion order
+(the order trackers first appeared in the entries listing, then overlay/optimistic
+additions). A Swift `Dictionary` has no stable order, so the Swift port must make
+the conflict order deterministic: keep an insertion-ordered key list beside the
+dictionary, or sort conflicts by `(trackerUri, startedAt)` and document the
+change (the reconcile card shows the first conflict). 04-utils-core's Swift
+`Analytics.findSessionConflicts` already returns trackers in sorted-URI order;
+the store uses that function and inherits its order. It also does not filter by
+`trackerKind`: any entry carrying both `startedAt` and `endedAt` counts, so two
+game sessions (or a game and a time session on one tracker) with the same exact
+`startedAt` string would be reported too; keep that (it cannot happen in
+practice: game `startedAt` is a fresh `nowIso()`).
 
 JS `Array.prototype.sort` is stable; Swift's `sort` is NOT guaranteed stable.
 Use a stable sort (`enumerated()` + index tiebreak) everywhere the JS relies on
@@ -864,7 +893,17 @@ Gotchas:
 
 - The singleton loaders return `null` for an ABSENT record (`RecordNotFound`,
   404 or message `/could not locate record/i`) and THROW on any other failure.
-  A throw keeps the held value (never "absent").
+  A throw keeps the held value (never "absent"). A present record becomes the
+  row `{ uri: res.data.uri, cid: res.data.cid || null, rkey: 'self', value:
+  res.data.value || {} }` (a record with no value reads as `{}`).
+- The list loaders sort in the service, not the store: `loadAllTrackers`,
+  `loadFolders`, challenges, participations, follows, likes, blocks,
+  dashboards and widgets by `byNewest`; occurrences by `byOccurrence`; entry
+  lists by `byEntryTime`. The store relies on that order: the overlay replaces
+  a row in place or prepends a new one, and re-sorts only `trackers` (when an
+  op moved one) and `checkinRecords` (always). 03-services' Swift
+  `loadOwnCollection` is documented "unsorted", so the Swift store (or the
+  `StoreServices` adapter) must apply these sorts.
 - `loadAllTrackers` sorts the union `byNewest`; the space merge re-sorts it.
 - A load that is superseded (`seq < appliedLoadSeq`) returns WITHOUT touching
   `settledAt`; the newer one sets it.
@@ -1179,6 +1218,14 @@ return { trackers, entriesByTracker, folders, challenges, participations, partia
 A failing challenge/participant/entry read does not mark the load partial (only
 folder and tracker collections do), but still holds the old records.
 `SPACE_TRACKER_COLLECTIONS` = the six substrate NSIDs.
+
+`spaceService.loadSpaceBundle` itself never rejects: each of its reads is
+caught and named in `failed` (a failed tracker listing names all six substrate
+NSIDs; the list is de-duplicated, in order of failure). So the `'*'` streak only
+covers an unexpected throw. 03-services declares the Swift method non-throwing
+with `failed: [String]`; §3.3 below keeps `async throws` and a `Set`. Either
+works: with a non-throwing method the `'*'` branch is dead code, and the store
+only tests membership in `failed`.
 
 - **`subscribeSpaces` handler** (registered at module load, always on):
 
@@ -1803,14 +1850,21 @@ catch e: if g != gen: { false, false }
 
 ### 2.25 Faithful-port quirks (keep, but know they are there)
 
-1. `MAX_OCCURRENCE_ENTRIES = 128` while the lexicon and the merge cap the
-   `entries` list at 64: an occurrence with 65+ entries would fail PDS
-   validation (permanent 4xx, dropped with the "reverted" toast).
+1. `MAX_OCCURRENCE_ENTRIES = 128` matches the lexicon (`to.atpota.tracker.checkin`
+   `entries` has `maxLength: 128`; `answered`/`skipped` are 64), but the drain's
+   merge (`utils/checkinFlowMerge.js`, `MAX_LIST = 64`, whose comment wrongly
+   says the lexicon caps each list at 64) caps ALL three lists at 64. So when an
+   occurrence put finds a PDS copy to merge with, an `entries` list longer than
+   64 is silently cut to its first 64 in the written record (and then shown,
+   via `occurrenceFlushed`). With no PDS copy (first write) all 128 are written.
 2. `restoreEntry` sorts by `createdAt || rkey`, not `byEntryTime`.
 3. `addTimeEntry` does not recompute `timerConflicts`.
-4. `editDay`, `clearDay`, every rkey-addressed edit/delete, `addMilestone`,
+4. `editDay`, `clearDay`, every rkey-addressed edit/delete (including the game
+   round edits, `endGameSession`, `setGameResult`, `setGameOpponent`),
+   `restoreEntry`, `setEntryVisibility`, `addMilestone`, `addLinkedMilestone`,
    `relinkMilestone`, `removeMilestone`, `renameMilestone` and the moves do NOT
-   refuse an archived tracker (only new datapoints and `toggleMilestone` do).
+   refuse an archived tracker (only new datapoints, `startGameSession`,
+   `logGameSession` and `toggleMilestone` do).
 5. `logNumber`/`editDay` read guardrail/scale/visibility from the passed
    tracker object, `stepCounter`'s write reads visibility from the current one.
 6. `saveShareConfig`'s comment says it seeds the first-run flag; it doesn't.
@@ -1830,6 +1884,13 @@ catch e: if g != gen: { false, false }
     and `` `Over the daily cap of ${formatNum(fromStored(max, scale))}${…}` ``.
 15. `deleteTracker` leaves dashboard widgets, linked milestones, participations
     and past occurrences that name the tracker.
+16. `toggleMilestone` with an id that matches no row still writes the project
+    (unchanged milestones, fresh `updatedAt`) and fires haptic `'light'`;
+    `relinkMilestone`, `removeMilestone` and `renameMilestone` with an unknown
+    id likewise rewrite the record unchanged.
+17. Optimistic entry deletes leave `entriesByTracker[uri] = []` rather than
+    removing the key (§1.2); only a load, the overlay and `deleteTracker`
+    remove keys.
 
 ---
 
@@ -1956,7 +2017,9 @@ public enum HapticKind: String, Sendable { case light, medium }
 public struct OkResult: Sendable, Equatable { public var ok: Bool; public var rkey: String? = nil }
 public struct CounterResult: Sendable, Equatable { public var ok: Bool; public var value: Int64? }
 public struct ConnectionSyncResult: Sendable, Equatable { public var ok: Bool; public var capped: Bool? = nil; public var changed: Int? = nil }
-public enum ReferralReason: String, Sendable { case attributed, `self`, unconfirmed, signedOut, none }
+// `none` is NOT a case name: inside `ReferralReason?` the expression `.none` means nil
+// (swiftc only warns), so `res.reason == .none` would silently test for "no reason".
+public enum ReferralReason: String, Sendable { case attributed, `self`, unconfirmed, signedOut, noPending = "none" }
 public struct ReferralResult: Sendable, Equatable { public var ok: Bool; public var reason: ReferralReason? }
 public struct ProfileImportResult: Sendable, Equatable { public var ok: Bool; public var empty: Bool = false; public var refused: Bool = false }
 public struct LikeResult: Sendable, Equatable { public var ok: Bool; public var reason: String? }   // "space"
@@ -2110,7 +2173,8 @@ public final class TrackerStore {
   @discardableResult public func addTimeEntry(_ t: RepoRecord, startedAt: String, endedAt: String, category: String? = nil, note: String? = nil, durationSeconds: Double? = nil) -> OkResult
   @discardableResult public func editTimeEntry(_ t: RepoRecord, entry: RepoRecord, startedAt: String? = nil, endedAt: String? = nil, category: String?? = .none, note: String?? = .none) -> OkResult
   public func deleteTimeEntry(_ t: RepoRecord, entry: RepoRecord)
-  public func isLocalClock(_ running: RunningClock?) -> Bool          // default: runningTimer
+  public func isLocalClock(_ running: RunningClock?) -> Bool          // isSpaceUri(running?.trackerUri)
+  public func isLocalClock() -> Bool                                  // = isLocalClock(runningTimer); a default argument cannot read self
   public func settleLocalClock() -> Bool
   @discardableResult public func startClock(_ t: RepoRecord, category: String? = nil, note: String? = nil) -> OkResult?   // returns the prior stop result
   @discardableResult public func stopClock() -> OkResult?
@@ -2414,8 +2478,13 @@ an offline cold start can never show a pre-edit snapshot.
 ### 3.8 The other stores in Swift
 
 ```swift
+// @Observable rule: ONE stored property per `var` declaration. A multi-binding
+// declaration (`var a = 1, b = 2`) does not compile under the Observation macro
+// (swiftc 6.4: "declaration name '_b' is not covered by macro 'ObservationTracked'").
 @MainActor @Observable public final class SyncStatus {
-  public private(set) var online = true, pending = 0, syncing = false
+  public private(set) var online = true
+  public private(set) var pending = 0
+  public private(set) var syncing = false
   public func set(online: Bool? = nil, pending: Int? = nil, syncing: Bool? = nil)
 }
 
@@ -2431,13 +2500,17 @@ an offline cold start can never show a pre-edit snapshot.
 
 @MainActor @Observable public final class CelebrationCenter {
   public struct Pending: Sendable, Equatable { public let id: Int; public let payload: [String: String] }
-  public private(set) var pending: Pending?; public private(set) var held = false
+  public private(set) var pending: Pending?
+  public private(set) var held = false
   public func celebrate(_ payload: [String: String]); public func clear()
-  public func hold() -> () -> Void        // idempotent release
+  public func hold() -> @MainActor () -> Void        // idempotent release
 }
 
 @MainActor @Observable public final class NotificationStore {
-  public private(set) var items: [JSONObject] = [], lastSeen: Double = 0, loading = false, failed = false
+  public private(set) var items: [JSONObject] = []
+  public private(set) var lastSeen: Double = 0
+  public private(set) var loading = false
+  public private(set) var failed = false
   public func initialize(did: String); public func refresh() async; public func markAllRead()
   public static func ts(of n: JSONObject) -> Double; public static func unreadCount(_ items: [JSONObject], lastSeen: Double) -> Int
 }
@@ -2487,10 +2560,16 @@ an offline cold start can never show a pre-edit snapshot.
   public enum Reason: String, Sendable { case backend, pds }
   public struct Group: Codable, Sendable, Hashable { public var uri, authority, skey: String; public var mine: Bool }
   public struct Member: Codable, Sendable, Hashable { public var did: String; public var read, write: Bool }
-  public private(set) var status: Status = .idle, supported = false, reason: Reason? = nil
-  public private(set) var personal: String? = nil, groups: [Group] = [], membersBySpace: [String: [Member]] = [:]
+  public private(set) var status: Status = .idle
+  public private(set) var supported = false
+  public private(set) var reason: Reason? = nil
+  public private(set) var personal: String? = nil
+  public private(set) var groups: [Group] = []
+  public private(set) var membersBySpace: [String: [Member]] = [:]
   public private(set) var labelsBySpace: [String: String?] = [:]   // nil value = in flight / no name (JS null), absent key = unknown
-  public private(set) var busy = false, error: String? = nil, errorStatus: Int? = nil
+  public private(set) var busy = false
+  public private(set) var error: String? = nil
+  public private(set) var errorStatus: Int? = nil
   public var allSpaceUris: [String] { get }
   public func onChange(_ fn: @escaping @MainActor () -> Void)       // subscribeSpaces (TrackerStore registers once)
   public func initialize(did: String) async; public func reset(forgetCache: Bool = false)
@@ -2797,7 +2876,10 @@ record of check-in `night`, TID stub `3ktidtidtidaa`:
 `createCheckin` with 32 existing → toast `You can have up to 32 check-ins.`,
 `nil`. `startOccurrence("Evening", …)`, `("evening", "2026-1-1")`,
 `("evening", d, 0)`, `(…, 100)` → `nil`; `("evening", "2026-10-18", 1.9)` →
-rkey `evening-2026-10-18-1` (`Math.trunc`).
+rkey `evening-2026-10-18-1` (`Math.trunc`). The §3.4 Swift signature takes
+`n: Int`, so this last vector applies only if an `n: Double` overload (or a
+caller-side `Int(n.rounded(.towardZero))`) is kept; with `Int` alone, test
+`n: 1` and `n: 99` (accepted) instead.
 
 ### 5.10 Occurrence merge (`check-checkin-flow.mjs`, group "two devices, one occurrence")
 
@@ -3056,8 +3138,11 @@ value 3.
 3. **Overlay on cold start**: should `initialize` also lay queued outbox ops over
    the painted snapshot (a small improvement over JS, harmless) to cover a lost
    debounced snapshot write?
-4. **Lexicon cap mismatch**: occurrences allow 128 entry URIs in the store but
-   64 in the lexicon/merge. Keep 128 (parity) or fix to 64 in both apps?
+4. **Merge cap mismatch**: the store and the lexicon allow 128 entry URIs on an
+   occurrence, but `checkinFlowMerge.js` caps every merged list (entries
+   included) at 64, so a merged write can drop entries 65 to 128 (§2.25 #1).
+   Keep parity (port `MAX_LIST = 64` for all three lists) or raise the merge's
+   `entries` cap to 128 in both apps?
 5. **HealthKit writes**: should Health-sourced data materialise like connected
    trackers (`auto: true`, deterministic day rkey, never overwriting manual days,
    additive history import) through a generalised `ConnectionDiff`, and how is
@@ -3073,3 +3158,149 @@ value 3.
 9. **Push reminders**: the web drops a push subscription on sign-out; on iOS the
    equivalent is removing pending local notifications (and any APNs token on
    the backend). Which does the reminders spec own?
+
+---
+
+## Verification log
+
+Adversarial pass against `src/state/*.js` (all 12 files read in full, 5272
+lines), plus the helpers the spec restates (`services/trackerService.js`
+loaders and comparators, `services/connectionService.js#listForeignRecords`,
+`services/spaceService.js#loadSpaceBundle`, `utils/tid.js`,
+`utils/checkinFlowMerge.js`, `utils/spacesCreate.js`, `utils/project.js#stepsInOrder`,
+`utils/guardrails.js`, `utils/analytics.js#findSessionConflicts`,
+`constants/spaces.js`, `constants/kinds.js`, `oauth-client-backend.js#_failure`,
+`hooks/useAuth.js`, `app/effects/useBoot.js`, `app/gate.js`, `utils/onboarding.js`,
+`lexicons/to.atpota.tracker.checkin{,s}.json`).
+
+**How vectors were re-run.** `trackerStore.js` was bundled with esbuild (installed
+in the scratchpad, not the repo) with its private functions re-exported, React,
+Supabase, push, post, referral, DID-resolver, haptics and connection services
+stubbed, `fake-indexeddb` under the real `outbox.js`, an in-memory
+`localStorage`, a fixed clock where needed and `TZ=Europe/London`. Integration
+vectors drove the real store against an in-memory fake PDS agent (listRecords,
+getRecord, putRecord, deleteRecord with injectable failures). Repo check scripts
+run here: `check-sharing` (26 ok), `check-timeprojgame` (139 ok),
+`check-checkin-flow` (210 ok); `check-spaces`, `check-checkin`, `check-shell`,
+`check-referrals` need the repo's `node_modules` (absent), so their groups that
+§5 cites were read and matched by hand.
+
+**Checked, by category (≈ 470 claims):**
+
+| Category | Count | Result |
+|---|---|---|
+| Constants, enums, keys, regexes (§1.1, §1.17, NSIDs, space collections, checkinDevice keys) | 45 | all correct |
+| Verbatim user-visible strings (every `pushToast` in `src/state/`, LEAK_REFUSED, NOT_LOADED, backfill, sign-out) | 40 | all correct |
+| Export / action table rows (§1.3 to §1.17) against source | 175 | 6 wrong or incomplete (below) |
+| Algorithms and conventions vs source (drain, retryable, load, journal, overlay, resolveClock, mergeSpaceData, subscribeSpaces, connected sync, auto-share, counter, check-in normalisation, occurrence merge/flush, confirmSingleton, referral, refreshSpaces, runGroupSteps, device-store setters, §2.1 conventions, §2.25 quirks) | 30 | 5 wrong or incomplete (merge cap, trim set, rounding, collation, archived-refusal list) |
+| Test vectors re-run against the real JS (§5.1, 5.4 to 5.10, 5.16 to 5.20) | 140 | all reproduce |
+| Test vectors checked by reading the cited check script or code (§5.2, 5.3, 5.11 to 5.15, 5.21, 5.22) | 40 | all match |
+| Swift snippets type-checked with `swiftc` 6.4.1 `-swift-version 6` on Linux (core types, OutboxOp, Observable stores, clamp, ToastAction, ConnectivityProvider) | 5 files | 3 problems (below) |
+
+**Corrections made (old → new):**
+
+1. §1.2 `entriesByTracker`: "A tracker with no entries has NO key" → true after
+   a load (and the overlay/`deleteTracker` delete keys), but optimistic deletes
+   leave `[]` under the key (verified: `clearDay` left `[]`). Added §2.25 #17.
+2. §1.6 `fetchRepoCollections` "no agent → []" → "no agent or no did";
+   `fetchSampleFields` "no agent/collection" → "no agent, did or collection".
+3. §1.8 `logNumber` guards: the guardrail refusal (toast, `{ok:false}`, nothing
+   written) was missing from the row → added.
+4. §1.10 `toggleMilestone`: "archived → {ok:false}" → also toasts the archived
+   message (`refuseArchived`); an unknown id still rewrites the record (§2.25 #16).
+5. §2.1 trim: "Swift `.whitespacesAndNewlines` differs on U+FEFF and U+0085" →
+   also U+200B (swift-corelibs-foundation strips it, JS `trim` does not; both
+   tested).
+6. §2.1 rounding: "use `floor(x + 0.5)` to be exact" → wrong for
+   `0.49999999999999994` (JS 0, floor form 1); now
+   `x.rounded(.toNearestOrAwayFromZero)` (exact for every non-negative x).
+7. §2.1 comparisons: "ICU collation and plain code-unit order agree; use `<`" →
+   agree only for the fixed lowercase formats; ICU is case-insensitive first
+   (`'a'.localeCompare('B') === -1`), and foreign rkeys can be mixed case; use
+   01-model's `jsLocaleCompare` for exact parity.
+8. §2.25 #1: "the lexicon and the merge cap `entries` at 64, so 65+ fails PDS
+   validation" → the lexicon allows 128 (`maxLength: 128`); the merge's
+   `MAX_LIST = 64` silently truncates `entries` on a merged write. §6 Q4
+   reworded to match.
+9. §2.25 #4: archived-refusal list completed (`addLinkedMilestone`, game round
+   edits, `endGameSession`, `setGameResult`, `setGameOpponent`, `restoreEntry`,
+   `setEntryVisibility` don't refuse; `startGameSession`/`logGameSession` do).
+10. §3.2 `ReferralReason.none` → `noPending = "none"` (`.none` on an Optional
+    means nil; swiftc only warns, so `reason == .none` would test for nil).
+11. §3.4 `isLocalClock(_:)` "default: runningTimer" → an explicit
+    `isLocalClock()` overload (a default argument cannot read `self`).
+12. §3.8 multi-binding `var a = …, b = …` in `@Observable` classes
+    (`SyncStatus`, `NotificationStore`, `SpaceStore`; `CelebrationCenter`'s
+    one-line pair) → one property per declaration (swiftc: "declaration name
+    '_pending' is not covered by macro 'ObservationTracked'"); `hold()` now
+    returns `@MainActor () -> Void`. The corrected declarations type-check.
+13. §5.9 `startOccurrence(…, 1.9)` vector: noted it needs a `Double` overload
+    since §3.4 takes `n: Int`.
+
+**Added (missing from the spec):**
+
+- §1.17 `useNotifications()` (the only export not named anywhere);
+  `markAllRead` is a no-op without a DID; `loadSpaceLabel` also returns early
+  without `oauthClient`/`space`.
+- §2.1 the `Date.parse`/`new Date` traps: a date-time without an offset is
+  LOCAL time, a date-only string is UTC midnight (re-run in Node).
+- §2.2 `findSessionConflicts` order depends on JS object key order (Swift
+  `Dictionary` has none; 04-utils-core sorts by URI) and it does not filter by
+  `trackerKind`.
+- §2.5 the singleton row shape (`value: res.data.value || {}`, `cid || null`)
+  and that the list sorts happen in the service loaders (03-services' Swift
+  `loadOwnCollection` is unsorted, so the store/adapter must sort).
+- §2.10 `loadSpaceBundle` never rejects, so the `'*'` fail streak only covers an
+  unexpected throw.
+- §2.25 #16 (unknown milestone id still writes) and #17 (empty arrays).
+
+**Cross-spec conflicts noted (not resolved here):**
+
+1. `JSONValue.int`: `Int` in 01-model §4.2, `Int64` here (§3.2).
+2. `RecordPatch`: a struct (`values`, `removed`, `touches(_:)`) in 01-model §4.3;
+   `typealias RecordPatch = [String: PatchValue]` here.
+3. Record envelope: 01-model §4.4 `RecordRef<Value>` / `TrackerRef` (non-optional
+   `uri`, typed lens `value`) vs `RepoRecord` here (optional `uri`, optional
+   `substrate`, raw `JSONObject` value); 03-services' `TrackerService` and
+   `StoreServices` return `RepoRecord`.
+4. `RunningClock` is defined in both 01-model §4.4 and §3.2 here.
+5. `SessionConflict`: nested `Stop` (04-utils-core) vs `Session` (here), and
+   only this spec makes it `Codable`.
+6. File paths: `Model/JSONValue.swift`, `Model/RepoRecord.swift`,
+   `Util/ISOTime.swift` here vs 01-model's `Model/JSON/JSONValue.swift`,
+   `Model/Lens/RecordRef.swift` and `ISOTime` inside `Util/LocalDay.swift`;
+   `jsTrim` lives in 06-utils-social's `Util/Core/JSText.swift`.
+7. Error type: 01-model `XRPCErrorInfo` (`errorName`) vs 03-services
+   `XRPCError` (`status`, `code`, `message`), which this spec's `retryable`
+   needs.
+8. `StoreServices`: `loadSpaceBundle` `async throws` with `failed: Set<String>`
+   here vs non-throwing with ordered `[String]` in 03-services;
+   `loadOwnCollection` "sorted like the JS loader" here vs "unsorted" there;
+   `sendComposedPost(did:post: ComposedPost)` here vs
+   `sendComposedPost(did:message:mentions:embed:ogImageUrl:langs:) -> PostResult`
+   there.
+9. Store API names in screen specs: 11-screens-home-checkin calls
+   `store.initTrackers(agent:did:handle:)` (here: `initialize(did:handle:)`, the
+   agent lives in `services`); 13-screens-social-you calls
+   `store.getDefaultVisibility()` (here: the `defaultVisibility` property).
+10. 06-utils-social says `CharacterSet.whitespacesAndNewlines` differs from JS
+    only on U+0085/U+FEFF; on swift-corelibs-foundation it also contains U+200B.
+11. Sorting: 01-model §4.14 comparators use `jsLocaleCompare`; this spec used to
+    say plain `<` (now it recommends `jsLocaleCompare` for parity).
+
+**Residual concerns:**
+
+- The space paths of `load()` (`mergeSpaceData` with live bundles, fail
+  streaks, `localClockOrphaned` after a real space read) were verified by
+  reading only; the harness ran with the space store idle.
+- The Swift outbox is "durable on return" by an un-fsynced append: it survives
+  an app kill, not necessarily power loss (the JS IndexedDB guarantee is
+  similar but not identical).
+- Making local actions synchronous (§3.4) removes the JS `await` points before
+  many `set()`s (`deterministicEntryRkey`, the IndexedDB write). Every JS
+  guard re-reads state after those awaits, so behaviour should be the same, but
+  any screen spec that relied on the old interleaving (none found) would differ.
+- The merge cap (§2.25 #1) is a live data-loss quirk in both apps once an
+  occurrence lists more than 64 entries; flagged as §6 Q4.
+- `notificationStore.markAllRead` with an unparsable date leaves `lastSeen`
+  NaN in memory (0 after reload); §6 Q7 still open.

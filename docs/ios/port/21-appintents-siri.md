@@ -43,7 +43,8 @@ pages, the iOS 27 and Xcode 27 release notes, and the HIG. Sources are in §18.
 3. **Siri AI's other channels still work for us without a schema:**
    - Spotlight semantic index (`IndexedEntity` [18] + `IndexedEntityQuery` [27]).
    - Onscreen awareness: an entity that conforms to `Transferable`, annotated
-     with `appEntityIdentifier` [18.4].
+     with `appEntityIdentifier` (SwiftUI view modifiers [18.4],
+     `NSUserActivity.appEntityIdentifier` [18.2]).
    - Donations (`IntentDonationManager` [16]).
    - Cross-device continuation (`SyncableEntity` [27]). AT-URIs are already
      stable, so this needs no extra work.
@@ -65,8 +66,10 @@ pages, the iOS 27 and Xcode 27 release notes, and the HIG. Sources are in §18.
    `Button(intent:)`. A Control Center `ControlWidgetToggle` [18] drives the
    same intent through `SetValueIntent` [18].
 6. **Swift 6:**
-   - Every intent, entity, query and provider is `Sendable` (the protocols
-     inherit `Sendable` and `SendableMetatype`).
+   - Every intent, entity, query and `AppShortcutsProvider` is `Sendable` (the
+     protocols inherit `Sendable` and `SendableMetatype`). `AppIntentsPackage`,
+     `DynamicOptionsProvider` and WidgetKit's `AppIntentControlValueProvider`
+     do **not** (see §4.1).
    - Use `static let` for metadata, and make titles **literal constants**,
      because metadata is extracted at build time.
    - Keep the intents target on the package default, `nonisolated`, and hop to
@@ -90,7 +93,7 @@ each symbol's availability:
 | `OwnershipProvidingEntity` + `EntityOwnership` (`.public`, `.shared`, `.unknown`, OptionSet) | [27] | System asks for confirmation, with context, when acting on shared or public entities | `TrackerEntity` |
 | `IndexedEntityQuery` (`reindexEntities(for:indexDescription:)`, `reindexAllEntities(indexDescription:)`) | [27] | Spotlight can ask the query to re-donate | `TrackerEntityQuery` |
 | `IntentExecutionTargets` / `static var allowedExecutionTargets` (`.main`, `.appIntentsExtension`, `.widgetKitExtension`, `.default`) on `AppIntent` **and** `EntityQuery` | [27] | Pin which process runs an intent or query (the WWDC26 session calls it `ExecutionTargets`; that is a typealias on `AppIntent`) | Writes → `.main` |
-| `LongRunningIntent` + `performBackgroundTask(options:operation:onCancel:)`, `LongRunningTaskOptions` | [27] | Run past the 30 s background limit while reporting progress | Data export / backfill only |
+| `LongRunningIntent` (refines `ProgressReportingIntent`) + `performBackgroundTask(options:operation:)` / `performBackgroundTask(options:operation:onCancel:)`, `LongRunningTaskOptions` (`.requiresGPU`; default `[]`) | [27] | Run past the 30 s background limit while reporting progress. The `onCancel:` overload is constrained `where Self: CancellableIntent` | Data export / backfill only |
 | `CancellableIntent` + `withIntentCancellationHandler(operation:onCancel:isolation:)`, `IntentCancellationReason` (`.timeout`, `.userCancelled`) | [26.4] | Cleanup on cancel | Not needed v1 |
 | `EntityCollection<Entity>` | [27] | Parameter that carries ids only, without resolving entities | Not needed v1 |
 | `@UnionValue` + `AppUnionValue` / `AppUnionValueCasesProviding` metadata | macro [18], protocol [27] | One parameter of several types | Not needed v1 |
@@ -118,31 +121,40 @@ Still current from earlier releases and used below:
 **Deprecated (do not use):**
 
 - `openAppWhenRun`: use `supportedModes`.
-- `ForegroundContinuableIntent`: use `supportedModes` and `continueInForeground(_:alwaysConfirm:)`.
-- `LiveActivityStartingIntent`: use `LiveActivityIntent`.
-- `AudioStartingIntent`.
+- `ForegroundContinuableIntent` (deprecated 26.0): DocC says "include
+  '.foreground(.dynamic)' in the 'supportedModes'", then call
+  `continueInForeground(_:alwaysConfirm:)`.
+- `LiveActivityStartingIntent` (deprecated 17.0): use `LiveActivityIntent`.
+- `AudioStartingIntent` (deprecated 17.0): use `AudioPlaybackIntent`.
 - `@AssistantIntent/@AssistantEntity/@AssistantEnum(schema:)`.
 - `AppShortcut.init(intent:phrases:shortTitle:systemImageName:)` with
   *optional* title and image: use the non-optional overload.
 - `IntentParameter.requestValue(_:) -> any Error`: use the `async throws -> Value` overload.
 - `AppShortcutParameterPresentationTitle`.
-- `Activity.request(…startDate:)`: use `start:`.
+- `Activity.request(attributes:content:pushType:style:alertConfiguration:startDate:)`
+  (introduced and deprecated in 26.0): use the `…alertConfiguration:start:` overload.
 - Schema changes: `journal.search` is deprecated, and `calendar.deleteEvents`
   was renamed to `calendar.deleteEvent`.
 
 **iOS 27 release-note items that affect us:**
 
 - `AppEntity` instances have a **10 MB cumulative size limit** including child
-  properties; exceeding it can crash the app.
+  properties; exceeding it can crash the app ("the exception is logged"). The
+  notes file this under "Fixed" (181763422), but the limit itself stands.
 - *Known issue:* "Non-SF Symbol custom images for entities might not appear in
-  Siri results for third-party apps". **Use SF Symbols** in
-  `DisplayRepresentation` images.
+  Siri results for third-party apps" (177984074, still open; a related
+  175031314 is marked fixed). **Use SF Symbols** in `DisplayRepresentation`
+  images.
 - Fixed in 27: "Siri might not resolve some entity types when your app has
   provided only an `EntityStringQuery`".
 - Fixed in Xcode 27: an App Shortcut phrase with an App enum value could give
   unexpected Siri responses. We use one (`MoodLevel`).
-- Shortcuts known issue: intents using `Duration` can fail with "Describe a
-  change". We avoid `Duration` parameters and pass minutes as `Double`.
+- Shortcuts known issue: "If an app intent uses Duration or `LPLinkMetadata`,
+  creating a shortcut with that intent and then attempting to edit it with
+  'Describe a change' might fail." We avoid `Duration` parameters and pass
+  minutes as `Double`. Formatting a `Duration` inside `perform()` for the
+  dialog (§7.4) is not an intent *parameter* and should be unaffected
+  [unverified].
 
 **SiriKit:** the SiriKit docs now say SiriKit, Intents and IntentsUI "continue
 to provide legacy support … To … integrate your app with Apple Intelligence and
@@ -223,7 +235,7 @@ TrackerPackages/ (local SwiftPM package)
     ├─ Entities/  Queries/  Intents/  Snippets/  LiveActivity/  Focus/
 App target (Tracker.app)
     ├─ TrackerAppIntentsPackage: AppIntentsPackage (includedPackages: [TrackerIntentsPackage.self])
-    ├─ TrackerShortcuts: AppShortcutsProvider   ← must be here (one provider per app)
+    ├─ TrackerShortcuts: AppShortcutsProvider   ← here (exactly one provider per app; see §3.1)
     └─ registers AppDependencyManager dependency in App.init
 Widget extension (TrackerWidgets.appex)
     ├─ TrackerWidgetsIntentsPackage: AppIntentsPackage (includes TrackerIntentsPackage)
@@ -238,27 +250,34 @@ Widget extension (TrackerWidgets.appex)
 // swift-tools-version: 6.2
 import PackageDescription
 
+var products: [Product] = [.library(name: "TrackerKit", targets: ["TrackerKit"])]
+var targets: [Target] = [
+    // Foundation only. `swift build` / `swift test` on Linux.
+    .target(name: "TrackerKit"),
+    .testTarget(name: "TrackerKitTests", dependencies: ["TrackerKit"]),
+]
+#if !os(Linux)
+// Apple-only (imports AppIntents/ActivityKit). Kept out of the Linux package graph:
+// `swift test` builds every target in the package, not only the ones the tests depend on.
+products.append(.library(name: "TrackerIntents", targets: ["TrackerIntents"]))
+targets.append(.target(name: "TrackerIntents", dependencies: ["TrackerKit"]))
+#endif
+
 let package = Package(
     name: "TrackerPackages",
     platforms: [.iOS("27.0"), .macOS("27.0")],
-    products: [
-        .library(name: "TrackerKit", targets: ["TrackerKit"]),
-        .library(name: "TrackerIntents", targets: ["TrackerIntents"]),
-    ],
-    targets: [
-        // Foundation only. `swift build --target TrackerKit` / `swift test` on Linux.
-        .target(name: "TrackerKit"),
-        // Apple-only: never built on Linux (it imports AppIntents/ActivityKit).
-        .target(name: "TrackerIntents", dependencies: ["TrackerKit"]),
-        .testTarget(name: "TrackerKitTests", dependencies: ["TrackerKit"]),
-    ],
+    products: products,
+    targets: targets,
     swiftLanguageModes: [.v6]
 )
 ```
 
 Do **not** add `.defaultIsolation(MainActor.self)` to `TrackerIntents`; see §4.
 The string form `.iOS("27.0")` avoids relying on a `.v27` enum case in a given
-tools version.
+tools version. The `#if !os(Linux)` guard is evaluated on the host that
+resolves the manifest; with the unconditional form, `swift test` on Linux
+fails with "no such module 'AppIntents'" (checked with Swift 6.4.1 on Linux).
+`swift build --target TrackerKit` works either way.
 
 **Is a SwiftPM package OK for intents?**
 
@@ -281,22 +300,35 @@ tools version.
 import AppIntents
 public struct TrackerIntentsPackage: AppIntentsPackage {}
 
-// App target
+// App target. `AppIntentsPackage` does not inherit Sendable, so under the target's
+// default MainActor isolation this type would get a MainActor-isolated conformance;
+// `nonisolated` keeps it a plain nonisolated conformance (§4.3).
 import AppIntents
 import TrackerIntents
-struct TrackerAppIntentsPackage: AppIntentsPackage {
+nonisolated struct TrackerAppIntentsPackage: AppIntentsPackage {
     static var includedPackages: [any AppIntentsPackage.Type] { [TrackerIntentsPackage.self] }
 }
 
 // Widget extension: same shape, its own type name.
-struct TrackerWidgetsIntentsPackage: AppIntentsPackage {
+nonisolated struct TrackerWidgetsIntentsPackage: AppIntentsPackage {
     static var includedPackages: [any AppIntentsPackage.Type] { [TrackerIntentsPackage.self] }
 }
 ```
 
 The `AppShortcutsProvider` goes in the **app target**. A DTS engineer on the
 forums: "you should have an AppShortcutProvider declared in your main app
-target". WWDC25-244: "Your app should define a single provider".
+target". WWDC25-244: "Your app should define a single provider, containing all
+your App Shortcuts".
+
+**Conflict:** Apple's current "App Shortcuts" article
+(`/documentation/appintents/app-shortcuts`) says to "Include this type in your
+app, app extension, Swift package, or library that you use to manage your
+intents-related code … Define your shortcuts in the same place you define the
+app intents that those shortcuts use." So a provider inside `TrackerIntents`
+is documented too. We keep the app-target placement because that is the
+configuration DTS confirms works for metadata extraction. If the provider ever
+moves into the package, delete the app-target one: there must be exactly one.
+[unverified which placement Xcode 27's extractor prefers]
 
 ### 3.2 Entitlements, capabilities, Info.plist
 
@@ -309,7 +341,7 @@ target". WWDC25-244: "Your app should define a single provider".
 | App Info.plist | `NSUserActivityTypes` | `["to.atpota.tracker.viewTracker", "to.atpota.tracker.checkIn"]` for the onscreen `userActivity` types |
 | App Info.plist (optional) | `CFBundleIcons › CFBundlePrimaryIcon › NSAppIconActionTintColorName`, `NSAppIconComplementingColorNames` | Colours of the App Shortcuts platter (asset-catalog colour names) |
 | App Info.plist | `CFBundleDisplayName` | The spoken `\(.applicationName)`. Name is still TBD (working title) |
-| Siri capability (`com.apple.developer.siri`) | **not needed** for App Intents / App Shortcuts. It belongs to SiriKit `INIntent` handlers. [unverified: no Apple page states it outright; forum DTS replies tie the entitlement to `IntentHandler`] |
+| Siri capability (`com.apple.developer.siri`) | **not needed** for App Intents / App Shortcuts. The entitlement page says the App Store requires it "for iOS or watchOS apps containing Intents app extensions that handle any Siri requests other than shortcut requests", i.e. SiriKit `INIntent` handlers. No page says in so many words that App Intents never need it [unverified for that negative] |
 
 Spoken alternative app names: the SiriKit-era Info.plist key
 `INAlternativeAppNames` exists. Whether App Shortcut matching honours it on
@@ -469,6 +501,12 @@ public protocol TrackerIntentService: Sendable {
 }
 ```
 
+These structs are `public`, but Swift's synthesized memberwise initializers are
+`internal`. The app's store adapter (another module) builds `TrackerSnapshot`,
+`RunningClockSnapshot` and the rest, so each struct needs an explicit
+`public init(...)` in TrackerKit, or the adapter fails to compile with
+"initializer is inaccessible due to 'internal' protection level".
+
 ```swift
 // TrackerIntents/TrackerBackend.swift
 import AppIntents
@@ -501,8 +539,13 @@ struct TrackerApp: App {
 @main
 struct TrackerWidgets: WidgetBundle {
     init() {
-        // Read-mostly service over the App Group store (no network).
-        AppDependencyManager.shared.add(dependency: TrackerBackend(service: SharedStoreReader.service))
+        // Read-mostly service over the App Group store (no network). Build it first: the
+        // `dependency:` autoclosure is `@Sendable` and nonisolated, so it can't reference a
+        // MainActor-isolated static from this (MainActor-default) target. Writing
+        // `add(dependency: TrackerBackend(service: SharedStoreReader.service))` inline fails with
+        // "main actor-isolated static property 'service' can not be referenced from a Sendable closure".
+        let backend = TrackerBackend(service: SharedStoreReader.service)
+        AppDependencyManager.shared.add(dependency: backend)
     }
     var body: some Widget {
         TodayHabitsWidget()
@@ -522,10 +565,21 @@ generated from each parameter type's `suggestedEntities()`.
 
 ## 4. Swift 6 strict-concurrency rules for this layer
 
-1. **Everything is `Sendable` by protocol.** These all inherit `Sendable`
-   (and `SendableMetatype` in the 27 SDK): `AppIntent`, `AppEntity`,
-   `EntityQuery`, `AppShortcutsProvider`, `DynamicOptionsProvider` (via
-   `EntityQuery`) and `AppIntentsPackage`.
+1. **Most of it is `Sendable` by protocol.** These inherit `Sendable` and
+   `SendableMetatype` in the 27 SDK: `AppIntent` (and every refinement:
+   `SetValueIntent`, `LiveActivityIntent`, `ControlConfigurationIntent`,
+   `WidgetConfigurationIntent`, …), `AppEntity`, `AppEnum`, `EntityQuery` and its
+   refinements (`EntityStringQuery`, `EnumerableEntityQuery`,
+   `IndexedEntityQuery`) and `AppShortcutsProvider`. The property wrappers
+   `IntentParameter`, `EntityProperty` and `IntentParameterDependency` are
+   final classes declared `Sendable`.
+   - **Not** Sendable by protocol (DocC declarations): `AppIntentsPackage`
+     (`protocol AppIntentsPackage`, no inheritance), `DynamicOptionsProvider`
+     (`: _SupportsAppDependencies` only; `EntityQuery` inherits *it*, not the
+     other way round) and WidgetKit's `AppIntentControlValueProvider`. A
+     standalone options provider such as `TimeCategoryOptions` is therefore
+     only as Sendable as its stored properties; keep it stateless apart from
+     `@IntentParameterDependency`.
    - Keep entities as value types holding only Sendable values.
    - Never store a store reference or a `ModelContext` in an entity.
    - `SendableMetatype` also means **no `@MainActor`-isolated conformance**
@@ -544,16 +598,32 @@ generated from each parameter type's `suggestedEntities()`.
      `static var … { }` (fine; they're get-only).
 3. **Default isolation:**
    - Xcode 26+ app targets default to `MainActor` isolation (SE-0466 build
-     setting). Under it, an unannotated `struct LogValueIntent: AppIntent`
-     becomes `@MainActor` and its conformance turns into an isolated
-     conformance. That is not allowed for `Sendable`/`SendableMetatype`
-     protocols, so you get conformance errors.
+     setting). Under it, a type whose primary declaration conforms to a
+     protocol that inherits `SendableMetatype` (every `AppIntent`, `AppEntity`,
+     `EntityQuery`, `AppShortcutsProvider`, `ControlConfigurationIntent`) is
+     **inferred `nonisolated` as a whole**. There is no conformance error, but
+     every member, helpers included, is nonisolated, so a helper that touches
+     MainActor state synchronously fails with "call to main actor-isolated …
+     in a synchronous nonisolated context". (Checked with Swift 6.4.1 and
+     `-default-isolation MainActor`, with and without
+     `InferIsolatedConformances`/`NonisolatedNonsendingByDefault`, against mock
+     protocols shaped like the DocC declarations.)
+   - A type that conforms only to a protocol **without** `Sendable` stays
+     `@MainActor` and gets an inferred MainActor-isolated conformance. That
+     covers `AppIntentsPackage`, `AppIntentControlValueProvider`, WidgetKit's
+     `TimelineProvider`, and any plain `struct … : Sendable` helper whose
+     memberwise `init` then becomes MainActor-isolated. Using such a
+     conformance from nonisolated generic code is an error ("main
+     actor-isolated conformance of 'X' to 'P' cannot be used in nonisolated
+     context"). Declare these `nonisolated struct` (Swift 6.2+ allows
+     `nonisolated` on type declarations).
    - The package target defaults to `nonisolated`, which is one reason the
      intents live there.
-   - Anything App-Intents-shaped that must sit in the app target (the
-     `AppShortcutsProvider`, the `AppIntentsPackage`) should be declared
-     `nonisolated struct` (Swift 6.2+ allows `nonisolated` on type
-     declarations). [unverified: exact diagnostics in Xcode 27]
+   - So, in the app and widget targets: `nonisolated` is redundant (but
+     harmless) on the `AppShortcutsProvider` and on intents, and needed on
+     `AppIntentsPackage` types, control value providers, timeline providers
+     and the state structs they build. [unverified: exact Xcode 27 diagnostic
+     wording, since the check used mocks, not the real SDK]
 4. **`perform()` isolation.**
    - `perform()` is a nonisolated `async` requirement. Do store work through
      the `TrackerIntentService` protocol, whose implementation is an `actor`
@@ -568,13 +638,14 @@ generated from each parameter type's `suggestedEntities()`.
    outside it. If Xcode reports "sending … risks causing data races" on
    `await activity.end(…)`, either enable SE-0461
    `.enableUpcomingFeature("NonisolatedNonsendingByDefault")` on the target or
-   look the activity up by `id` inside the call. [unverified: whether Swift 6.4
-   region analysis accepts the plain loop; it should, since the value comes
-   from a nonisolated getter and is not used after the send]
+   look the activity up by `id` inside the call. A Swift 6.4.1 check against
+   a mock with the DocC shape (`class Activity<A>: Identifiable`, nonisolated
+   `async` `update`/`end`, nonisolated static `activities`) compiles the
+   §11.2 controller without diagnostics; the real SDK is [unverified].
 6. **Property wrappers.** `@Parameter` (`IntentParameter`) and `@Property`
-   (`EntityProperty`) are final classes that the framework vends as safe inside
-   Sendable types. Don't hand them to your own background tasks. Read the value
-   into a local `let` first (`let value = self.value`).
+   (`EntityProperty`) are final classes declared `Sendable`, safe inside
+   Sendable types. Still, don't hand them to your own background tasks. Read
+   the value into a local `let` first (`let value = self.value`).
 7. **Snapshots crossing into SwiftUI** (snippet views, widgets) are plain
    `Sendable` structs from `TrackerKit`. No reference types.
 8. **`@Dependency` resolution** happens on intent instantiation. Register before
@@ -742,17 +813,20 @@ extension TrackerEntity: Transferable {
 }
 ```
 
-`@Property(title:indexingKey:)` and `@ComputedProperty(title:)` /
-`@DeferredProperty` [26] exist. Expose the properties the **Shortcuts "Use
+`@Property(title:indexingKey:)` [18] and the macros `@ComputedProperty(title:)` /
+`@ComputedProperty(title:indexingKey:)` / `@DeferredProperty(title:)` [26]
+exist. Apple's guidance (WWDC25-275) is to prefer `@ComputedProperty` and fall
+back to `@DeferredProperty` only when the value is expensive. Expose the properties the **Shortcuts "Use
 Model" action** should see (WWDC26-310: the model only knows the properties you
 expose).
 
 ```swift
-// Add to TrackerEntity when the store can answer cheaply; @DeferredProperty only resolves
-// when a system feature (Shortcuts, Use Model) asks, but note Spotlight resolves it when indexing.
+// Add to TrackerEntity when the store can answer cheaply. @DeferredProperty only resolves
+// when a system feature (Shortcuts, Use Model) asks for it, and Spotlight does NOT index it:
+// "The system doesn't index it when you donate an IndexedEntity to a Spotlight index."
 @DeferredProperty(title: "Current streak")
 public var currentStreak: Int {
-    get async throws {
+    get async throws {                              // Apple's examples show `get async`; `throws` [unverified]
         @Dependency var backend: TrackerBackend    // [unverified] local @Dependency in an accessor;
         return try await backend.service.streak(trackerID: id, now: .now)  // else store a value at init
     }
@@ -1027,8 +1101,11 @@ public struct LogValueIntent: AppIntent {
   there's one rule in one place.
 - `@Parameter(title:description:kind:)` maps onto the documented
   `init(title:description:default:kind:requestValueDialog:inputConnectionBehavior:)`
-  family with defaults [unverified which trailing defaults Xcode 27 synthesizes;
-  fall back to the full label list if it doesn't].
+  [18], whose DocC declaration gives every argument after `title` a default
+  (`description: = nil`, `default: = nil`, `kind: = .dateTime`,
+  `requestValueDialog: = nil`, `inputConnectionBehavior: = .default`), so the
+  short form compiles. Argument **order** still matters: labels must follow
+  the declaration order.
 - `Double` and not `Measurement`: values are scaled ints per tracker scale
   (`utils/scale.js`), so the service converts.
 
@@ -1037,7 +1114,7 @@ public struct LogValueIntent: AppIntent {
 ```swift
 // In the app's log action (main actor), after the optimistic write:
 let intent = LogValueIntent(tracker: NumberTrackerEntity(snapshot: snapshot), value: value)
-Task { _ = try? await intent.donate() }              // AppIntent.donate() async throws [16]
+Task { _ = try? await intent.donate() }              // AppIntent.donate() async throws [16] (a sync overload also exists)
 ```
 
 ### 7.2 Mark a habit done (toggle): Siri, widget and Control in one type
@@ -1052,7 +1129,8 @@ public struct MarkHabitDoneIntent: SetValueIntent, UndoableIntent {
     public var habit: HabitEntity
 
     /// SetValueIntent's value: Controls/Toggles set it; Siri/Shortcuts default to true.
-    @Parameter(title: "Done", default: true)
+    /// `displayName` makes the summary read "Mark Water as done", not "… as true".
+    @Parameter(title: "Done", default: true, displayName: .init(true: "done", false: "not done"))
     public var value: Bool
 
     @Dependency private var backend: TrackerBackend
@@ -1076,9 +1154,13 @@ public struct MarkHabitDoneIntent: SetValueIntent, UndoableIntent {
 }
 ```
 
-`undoManager` is `UndoManager?`. It is main-actor-isolated in the SDK, hence
-the `await` (as in Apple's WWDC25 sample). The undo closure captures only
-Sendable values (`TrackerBackend`, `String`, `Bool`).
+`undoManager` is declared `@MainActor var undoManager: UndoManager? { get }`
+[26], hence the `await` (as in Apple's WWDC25-275 sample). `UndoManager` is a
+`@MainActor`, `Sendable` class, and `registerUndo(withTarget:handler:)` takes
+`TargetType: AnyObject` (a final class, so `TrackerBackend` qualifies) with an
+`@escaping @MainActor (TargetType) -> Void` handler. The handler captures only
+Sendable values (`TrackerBackend`, `HabitEntity`, `Bool`). This shape compiles
+under Swift 6.4.1 against a mock with those declarations.
 
 ### 7.3 Rate mood
 
@@ -1151,7 +1233,11 @@ public struct StartTimerIntent: LiveActivityIntent {
         await TimerActivityController.shared.show(change.started)        // @MainActor hop
         await SharedClockMirror.write(change.started)                    // App Group + reload control
         if let prev = change.stoppedPrevious {
-            return .result(dialog: "Stopped \(prev.trackerName) at \(Duration.seconds(prev.seconds).formatted(.time(pattern: .hourMinute))). \(tracker.name) is running.")
+            // A spoken duration, not "at 1:02", which reads as a clock time (and .hourMinute
+            // rounds 42 s to "0:01").
+            let spoken = Duration.seconds(prev.seconds)
+                .formatted(.units(allowed: [.hours, .minutes, .seconds], width: .wide, maximumUnitCount: 2))
+            return .result(dialog: "Stopped \(prev.trackerName) after \(spoken). \(tracker.name) is running.")
         }
         return .result(dialog: "\(tracker.name) is running.")
     }
@@ -1179,8 +1265,9 @@ public struct StopTimerIntent: LiveActivityIntent {
         guard let session = try await backend.service.stopClock() else { throw IntentFailure.noClock }
         await TimerActivityController.shared.end()
         await SharedClockMirror.write(nil)
+        // "20 seconds", "1 hour, 2 minutes". With [.hours, .minutes] alone a 20 s session reads "0 minutes".
         let spoken = Duration.seconds(session.seconds)
-            .formatted(.units(allowed: [.hours, .minutes], width: .wide))
+            .formatted(.units(allowed: [.hours, .minutes, .seconds], width: .wide, maximumUnitCount: 2))
         return .result(value: session.seconds, dialog: "Logged \(spoken) of \(session.trackerName).")
     }
 }
@@ -1213,7 +1300,8 @@ public struct ToggleTimerIntent: SetValueIntent, LiveActivityIntent {
 }
 ```
 
-`isDiscoverable` [16]: Apple's own sample uses `static let isDiscoverable = false`.
+`isDiscoverable` [17]: Apple's own sample ("Testing your App Intents code") uses
+`static let isDiscoverable = false`.
 
 ### 7.5 Add a journal note (list substrate)
 
@@ -1227,8 +1315,9 @@ public struct AddNoteIntent: AppIntent {
     @Parameter(title: "Tracker", requestValueDialog: "Which list?")
     public var tracker: ListTrackerEntity
 
-    @Parameter(title: "Text", requestValueDialog: "What should it say?",
-               inputOptions: String.IntentInputOptions(multiline: true))
+    // Labels in declaration order: `inputOptions:` comes BEFORE `requestValueDialog:`.
+    @Parameter(title: "Text", inputOptions: String.IntentInputOptions(multiline: true),
+               requestValueDialog: "What should it say?")
     public var text: String
 
     @Parameter(title: "Title") public var title: String?
@@ -1256,9 +1345,18 @@ public struct ListChoiceOptions: DynamicOptionsProvider {
 }
 ```
 
-- `String.IntentInputOptions(multiline:)` [16].
+- `String.IntentInputOptions(multiline:)` [16] compiles: the full init is
+  `init(keyboardType: = .asciiCapable, capitalizationType: = .sentences,
+  multiline: = false, autocorrect: = true, smartQuotes: = true, smartDashes: = true)`.
+  Note the `.asciiCapable` keyboard default when testing non-Latin input.
 - The `text`-with-`inputOptions` initializer is
-  `init(title:description:default:inputOptions:requestValueDialog:inputConnectionBehavior:)`.
+  `init(title:description:default:inputOptions:requestValueDialog:inputConnectionBehavior:)`
+  [16]; every argument after `title` has a default, but Swift requires them in
+  this order, so the original `requestValueDialog:, inputOptions:` order was a
+  compile error.
+- `choice` uses
+  `init(title:description:inputOptions:requestValueDialog:inputConnectionBehavior:optionsProvider:)`
+  [16] (`where OptionsProvider.DefaultValue.ValueType == String`).
 
 **Optional `.journal` schema variant.** It adds a standard "Create journal
 entry" Shortcuts action. It is Shortcuts-only and gives no Siri AI.
@@ -1313,9 +1411,12 @@ RootView()
 ```
 
 Apple: "The system runs your action closure shortly before foregrounding the
-app. Therefore, you can only read the parameter values from the intent." For
-multiple scenes, `TargetContentProvidingIntent.contentIdentifier` defaults to
-the intent's `persistentIdentifier` and pairs with `.handlesExternalEvents(matching:)`.
+app. Therefore, you can only read the parameter values from the intent." The
+`onAppIntentExecution(_:perform:)` [26] docs add that the closure runs "before
+the system calls the app intent's `perform()` method". For multiple scenes,
+`TargetContentProvidingIntent.contentIdentifier` [26] defaults to "the name of
+the app intent type". Route it with `.handlesExternalEvents(matching:)` on the
+`Scene` or `.handlesExternalEvents(preferring:allowing:)` on a view.
 
 Check-in reminder notifications get entity annotations [27], so "start this
 one" works from the notification:
@@ -1460,15 +1561,22 @@ public struct SearchTrackersIntent: ShowInAppSearchResultsIntent {
 - The Xcode templates (`system_open`, `system_searchInApp`) generate the
   required properties. With the schema macro, "Apple Intelligence only uses the
   properties that each schema defines".
-- Notes from the iOS 27 release notes:
-  - Fixed: "Siri might run the incorrect `OpenIntent` or `system.open` intent
-    when multiple intents targeting different entity types are available".
-    Keep **one** open intent per entity type.
-  - `ShowInAppSearchResultsIntent` is used by Spotlight when a query has more
-    than ten results.
+- From the iOS 27 release notes: Fixed: "Siri might run the incorrect
+  `OpenIntent` or `system.open` intent when multiple intents targeting
+  different entity types are available". Keep **one** open intent per entity
+  type.
+- From "Making app entities available in Spotlight" (not the release notes):
+  "When a search query yields more than ten results, Spotlight can use this
+  intent [`ShowInAppSearchResultsIntent`] to launch your app and display the
+  results".
+- `.system.search` is deprecated in 27 ("Use .system.searchInApp instead").
+  Both `.system.open` and `.system.searchInApp` list Siri and Shortcuts as the
+  supported experiences.
 - Annotating `perform()` `@MainActor` here is fine. It's a nonisolated
   requirement and an isolated witness of an `async` requirement is allowed
-  (the hop is automatic). [unverified: Swift 6.4 diagnostic-free]
+  (the hop is automatic). This compiles without diagnostics in Swift 6.4.1
+  against a mock `AppIntent` (Sendable protocol, nonisolated
+  `perform() async throws`); the real SDK is [unverified].
 
 ### 7.11 Test-only seed intent
 
@@ -1491,11 +1599,13 @@ public struct SeedFixtureIntent: AppIntent {
 These are the rules for every phrase, from WWDC25-244, the HIG and the docs:
 
 - **Each phrase must include `\(.applicationName)`.**
-- A phrase can include **at most one parameter**, which must be an
+- A phrase can include **at most one parameter** (HIG: "An App Shortcut can
+  include a single optional value, or parameter"), which must be an
   `AppEntity` or `AppEnum`. One App Shortcut is generated per enum case and per
   `suggestedEntities()` result.
-- An app can have **up to 10 App Shortcuts**. Apple's best practice is
-  "usually between two and five intents, and not more than ten".
+- An app can have **up to 10 App Shortcuts** (HIG: "Each app can include up to
+  10 App Shortcuts"). The "usually between two and five intents" best-practice
+  wording is [unverified]; it isn't in the current HIG page.
 - `shortTitle` and `systemImageName` are required (the optional overload is
   deprecated).
 - Use one provider per app, in the app target.
@@ -1507,6 +1617,7 @@ These are the rules for every phrase, from WWDC25-244, the HIG and the docs:
 import AppIntents
 import TrackerIntents
 
+// `nonisolated` is inferred anyway (AppShortcutsProvider inherits Sendable, §4.3); kept explicit.
 nonisolated struct TrackerShortcuts: AppShortcutsProvider {
     static var shortcutTileColor: ShortcutTileColor { .grayBrown }
 
@@ -1614,9 +1725,19 @@ Notes:
   "How much?".
 - **Collisions.** "Start a timer" / "Stop the timer" without the app name
   belong to the Clock app. Our phrases always carry the name, and
-  `negativePhrases` (`NegativeAppShortcutPhrases`) [16] can list phrases that
-  must never route to us [unverified initializer syntax; check the Xcode 27
-  docs before use].
+  `static var negativePhrases: NegativeAppShortcutPhrases { get }` [17] can list
+  phrases that "will completely bypass your app". The DocC initializer is
+  `NegativeAppShortcutPhrases(phrases: [NegativeAppShortcutPhrase])`, and
+  `NegativeAppShortcutPhrase` is `ExpressibleByStringInterpolation`:
+
+  ```swift
+  static var negativePhrases: NegativeAppShortcutPhrases {
+      NegativeAppShortcutPhrases(phrases: ["Start a timer", "Stop the timer"])
+  }
+  ```
+
+  [unverified: whether a negative phrase needs `\(.applicationName)`; the docs
+  don't say].
 - **Localization.** Phrases go in an `AppShortcuts.xcstrings` String Catalog
   (Xcode extracts them). Every phrase must still carry `\(.applicationName)`
   in each language.
@@ -1709,21 +1830,28 @@ struct TodayHabitsWidget: Widget {
 }
 ```
 
-`TodayProvider` is a `TimelineProvider` reading `SharedContainer`. The app calls
+`TodayProvider` is a `TimelineProvider` reading `SharedContainer`. Declare it
+(and its entry type) `nonisolated struct`, for the same reason as the control
+provider in §10.2 (§4.3). The app calls
 `WidgetCenter.shared.reloadTimelines(ofKind:)` after `load()` and after any
 log. A configurable variant uses `AppIntentConfiguration` with a
 `WidgetConfigurationIntent` (`@Parameter var folder: FolderEntity?`). WWDC26
 "WidgetKit foundations" covers App-Intent customization and dynamic styling:
 
-- use `.widgetAccentedRenderingMode(.fullColor)` for the label colour swatch;
-- `.systemExtraLargePortrait` is new on iOS 27 [unverified exact case name,
-  inferred from the transcript].
+- `.widgetAccentedRenderingMode(_:)` [18] is an **`Image`** modifier
+  (`Image.widgetAccentedRenderingMode(_ renderingMode: WidgetAccentedRenderingMode?)`),
+  not a general `View` modifier. It keeps an image full-colour in the accented
+  rendering mode (`.fullColor`). It can't be applied to a `Circle`/`Rectangle`
+  swatch, so draw the label swatch as an `Image` or accept the system tint;
+- `WidgetFamily.systemExtraLargePortrait` is new on iOS 27 [27] ("An
+  extra-large widget that uses a portrait orientation").
 
 A **launcher** button can use
 `Button(intent: RunSystemShortcutIntent(shortcut: entry.configuration.shortcut))`
-with a `@Parameter var shortcut: SystemShortcut` [27] in the configuration
-intent. That lets people put any App Shortcut (e.g. "Check In") on the widget.
-Optional.
+with a `@Parameter var shortcut: SystemShortcut` [27, iOS only] in the
+configuration intent. That lets people put any App Shortcut (e.g. "Check In")
+on the widget. Apple: "Only use `RunSystemShortcutIntent` to initialize a
+`Button` … and place the button in a widget". Optional.
 
 ### 10.2 Controls (Control Center, Lock Screen, Action button)
 
@@ -1733,21 +1861,25 @@ import SwiftUI
 import AppIntents
 import TrackerIntents
 
-/// Which time tracker the control drives. Intent-shaped types written in the widget target must be
-/// `nonisolated` (the Xcode 27 template defaults targets to MainActor isolation, §4.3) or, better,
-/// live in the TrackerIntents package next to the other intents.
+/// Which time tracker the control drives. ControlConfigurationIntent inherits Sendable, so this type
+/// is inferred nonisolated even in the MainActor-default widget target (§4.3); the explicit
+/// `nonisolated` is harmless. Better still, put it in the TrackerIntents package with the other intents.
 nonisolated struct SelectTimerControlIntent: ControlConfigurationIntent {
     static let title: LocalizedStringResource = "Choose Timer"
     @Parameter(title: "Tracker") var tracker: TimeTrackerEntity?   // optional: previews before configuration
     init() {}
 }
 
-struct TimerControlState: Sendable {
+/// `nonisolated` here IS needed: a plain `Sendable` struct in a MainActor-default target keeps a
+/// MainActor-isolated memberwise init, which the nonisolated provider below couldn't call.
+nonisolated struct TimerControlState: Sendable {
     var tracker: TimeTrackerEntity?
     var isRunning: Bool
 }
 
-struct TimerControlProvider: AppIntentControlValueProvider {
+/// AppIntentControlValueProvider does not inherit Sendable, so without `nonisolated` this would get a
+/// MainActor-isolated conformance ("cannot be used in nonisolated context" from generic code).
+nonisolated struct TimerControlProvider: AppIntentControlValueProvider {
     func previewValue(configuration: SelectTimerControlIntent) -> TimerControlState {
         TimerControlState(tracker: configuration.tracker, isRunning: false)
     }
@@ -1782,7 +1914,14 @@ MarkHabitDoneIntent(habit:))` and a `HabitEntity?` configuration.
 
 - **Reload:** when the clock changes from the app or from another device
   (picked up on `load()`), call
-  `ControlCenter.shared.reloadControls(ofKind: TimerControl.kind)` [18].
+  `ControlCenter.shared.reloadControls(ofKind:)` [18] with the kind string.
+  `TimerControl` lives in the widget extension, so the app can't reference
+  `TimerControl.kind`. Keep the kind strings as constants in `TrackerIntents`
+  (as `SharedClockMirror.write` does), and have `TimerControl.kind` read the
+  same constant.
+- **Provider protocol:** `currentValue(configuration:) async throws -> Value` and
+  `previewValue(configuration:) -> Value` (synchronous), per the WidgetKit
+  DocC. `AppIntentControlConfiguration(kind:provider:content:)` [18].
 - **Isolation:** `ControlWidget`, `ControlWidgetToggle`, `ControlWidgetButton`,
   `StaticControlConfiguration` and `AppIntentControlConfiguration` are
   `@MainActor @preconcurrency` [18]. Write them as ordinary SwiftUI-style
@@ -1835,8 +1974,9 @@ public final class TimerActivityController {
     public static let shared = TimerActivityController()
 
     /// Start or retarget. Allowed from the background ONLY inside a LiveActivityIntent's perform():
-    /// "you can't do this while your app is in the background, unless you … start the Live Activity
-    /// using a LiveActivityIntent".
+    /// "In general, your app needs to be in the foreground to start a Live Activity. … However, you
+    /// can start a Live Activity while your app is in the background by using an app intent that
+    /// conforms to LiveActivityIntent." (Displaying live data with Live Activities)
     public func show(_ clock: RunningClockSnapshot) async {
         let state = TimerActivityAttributes.ContentState(
             trackerID: clock.trackerID, trackerName: clock.trackerName,
@@ -1941,7 +2081,13 @@ struct CompactElapsed: View {
 
 - `Text(timerInterval:pauseTime:countsDown:showsHours:)` [16].
 - `.supplementalActivityFamilies(_:)` [18].
-- `.activityBackgroundTint(_:)` [16.1].
+- `.activityBackgroundTint(_:)` (DocC lists iOS 16.0; usable from ActivityKit's 16.1).
+- `Activity.request(attributes:content:pushType:)` [16.2],
+  `update(_:)` / `end(_:dismissalPolicy:)` [16.2] (both `async`), and
+  `ActivityContent(state:staleDate:relevanceScore:)` [16.2] (`relevanceScore` defaults to 0).
+- Limits are from "Displaying live data with Live Activities": "Static and dynamic
+  data … can't exceed a combined size of 4 KB", and eight hours active, then
+  "up to four additional hours" on the Lock Screen (12 h maximum).
 - Never hardcode a hex: `Color("Paper")` is an asset colour generated from the
   tokens (see the design-system port doc).
 - The Stop button runs `StopTimerIntent`. As a `LiveActivityIntent` it runs in
@@ -2004,16 +2150,24 @@ gives tasks 30 seconds"). Our log and timer intents do a local write and return
 in milliseconds, and the outbox flush is separate. Only these need more time:
 
 - **Export all data** (CSV/JSON, `utils/exportData.js`) as a Shortcuts action
-  returning an `IntentFile`. Make it a `LongRunningIntent` [27]:
+  returning an `IntentFile`. Make it a `LongRunningIntent` [27] that is also a
+  `CancellableIntent` [26.4], because it uses the `onCancel:` overload:
 
 ```swift
-public struct ExportDataIntent: LongRunningIntent {
+import AppIntents
+import UniformTypeIdentifiers                       // UTType.json for IntentFile(type:)
+
+/// `CancellableIntent` is REQUIRED for the `onCancel:` overload: its DocC declaration is
+/// `performBackgroundTask<T>(options:operation:onCancel:) … where Self : CancellableIntent`.
+/// With `LongRunningIntent` alone this is a compile error ("requires that 'ExportDataIntent'
+/// conform to 'CancellableIntent'"). WWDC26-345's sample adopts both.
+public struct ExportDataIntent: LongRunningIntent, CancellableIntent {
     public static let title: LocalizedStringResource = "Export My Data"
     public static var allowedExecutionTargets: IntentExecutionTargets { .main }
     @Dependency private var backend: TrackerBackend
     public init() {}
     public func perform() async throws -> some IntentResult & ReturnsValue<IntentFile> {
-        let file = try await performBackgroundTask(options: []) {        // LongRunningTaskOptions [27]
+        let file = try await performBackgroundTask(options: []) {        // LongRunningTaskOptions [27]; [] is the default
             progress.totalUnitCount = 100
             // … page through trackers/entries, update progress.completedUnitCount regularly
             // (the system may cancel the extension if progress stalls)
@@ -2027,10 +2181,13 @@ public struct ExportDataIntent: LongRunningIntent {
 }
 ```
 
-`LongRunningTaskOptions` exposes `.requiresGPU`. An empty option set `[]` is
-[unverified]; if it isn't `OptionSet`-literal-constructible, use the
-`performBackgroundTask { }` overload shown in Apple's sample, which takes no
-options.
+`LongRunningTaskOptions` is an `OptionSet` (`ExpressibleByArrayLiteral`) whose
+only documented member is `.requiresGPU`; `options: LongRunningTaskOptions = []`
+is the declared default, so `options: []` can simply be omitted. The
+`operation` closure is `@escaping () async throws -> T` (not `@Sendable`), and
+`onCancel` is `@escaping @Sendable (IntentCancellationReason) -> Void`
+(`.timeout`, `.userCancelled`). It runs instead of
+`withIntentCancellationHandler(operation:onCancel:isolation:)`.
 
 - **Connected-tracker history import** (backfill). Same pattern, phase 2.
 
@@ -2062,7 +2219,11 @@ link the app.
 import XCTest
 import AppIntentsTesting
 
-@MainActor                                        // XCUIApplication is main-actor isolated
+// XCUIApplication is main-actor isolated. Apple's own sample ("Testing your App Intents code")
+// writes the same class with no annotation, relying on the UI-test target's isolation; if Xcode
+// reports that `setUp()` "has different actor isolation from nonisolated overridden declaration",
+// drop this `@MainActor` and follow the sample. [unverified which one Xcode 27 accepts]
+@MainActor
 final class TrackerIntentsTests: XCTestCase {
     let app = XCUIApplication()
     var definitions: IntentDefinitions!
@@ -2103,14 +2264,23 @@ API facts:
 - `IntentDefinitions(bundleIdentifier:)`, with `.intents`, `.entities`,
   `.enums`, `.valueQueries` and `.transientEntities` collections subscripted by
   type name.
-- `AppIntentDefinition.makeIntent(…)` takes keyword arguments and returns
-  something you `.run()`, giving a `ResolvedIntentResult` (`@dynamicMemberLookup`).
-- `AppEntityDefinition.entities(matching:)`, `.makeReference(identifier:)`,
-  `spotlightQuery(_:)` and `viewAnnotations()`.
+- `AppIntentDefinition.makeIntent` is a property
+  (`var makeIntent: IntentValuePropertiesCallable<AnyAppIntent>`) that you call
+  with keyword arguments. `AnyAppIntent.run() async throws -> ResolvedIntentResult`,
+  and `ResolvedIntentResult` is `@dynamicMemberLookup`.
+- `AppEntityDefinition`: `entities(matching:) async throws -> [AnyAppEntity]`,
+  `entities(identifiers:)`, `suggestedEntities()`, `allEntities()`,
+  `makeReference(identifier:)`, `spotlightQuery(_: String?)` and
+  `viewAnnotations() async throws -> [ViewAnnotation]`
+  (`ViewAnnotation.entity: AnyAppEntity`, `.isSelected`).
 - `AppEnumDefinition.makeCase(_:)`.
 
-Reading a primitive `value` straight from the result (`let logged: Double`) is
-[unverified]. Apple's samples read properties (`result.value.title`).
+Reading a primitive `value` straight from the result (`let logged: Double`)
+follows the documented pattern: `ResolvedIntentResult` has a generic
+`subscript<T>(dynamicMember:) -> T`, and the article itself writes
+`XCTAssertEqual(try result.value, "Hello World")` and
+`let event: AnyAppEntity = try createResult.value`. `Double` specifically is
+[unverified].
 
 Then verify by hand:
 
@@ -2127,7 +2297,9 @@ Then verify by hand:
    context are on-device, but a tracker in a space is the one place the app
    promises the firehose can't see. Two options:
    - **(a)** index and expose them like any tracker (voice logging works);
-   - **(b)** keep them out (`IndexedEntity.hideInSpotlight = true`, and exclude
+   - **(b)** keep them out (implement the instance requirement
+     `var hideInSpotlight: Bool { inSpace }` [18.4] on `TrackerEntity`; it is
+     a get-only *instance* property, not a static you assign; and exclude
      them from `suggestedEntities()`) so they never appear in Siri suggestions.
 
    Recommend (a), with `ownership` correctly `[]` or `.shared`. Copy must never
@@ -2153,18 +2325,33 @@ Then verify by hand:
 - `IntentExecutionTargets.main` overriding "controls run their intent from the
   widget extension". Only the session example shows it; there is no doc
   statement.
-- `@Dependency` declared as a local inside a `@DeferredProperty` getter.
-- Reading a primitive `ReturnsValue` in AppIntentsTesting (`let v: Double = try result.value`).
-- `LongRunningTaskOptions` empty-set literal.
-- `NegativeAppShortcutPhrases` initializer syntax.
+- `@Dependency` declared as a local inside a `@DeferredProperty` getter, and a
+  `get async throws` accessor on `@DeferredProperty` (Apple shows `get async`).
+- Reading a primitive `ReturnsValue` in AppIntentsTesting as `Double`. The
+  generic-subscript pattern itself is documented.
+- Whether a negative App Shortcut phrase needs `\(.applicationName)`. The
+  initializer `NegativeAppShortcutPhrases(phrases:)` is DocC-verified.
 - Whether App Shortcut matching honours `INAlternativeAppNames`.
-- `com.apple.developer.siri` not being needed. Strongly implied (SiriKit-only),
-  but not stated on a doc page.
-- `.systemExtraLargePortrait` exact case name (transcript-derived).
-- Exact Swift 6.4 diagnostics for app-target App Intents types under default
-  `MainActor` isolation, and for `await activity.end(…)` from a `@MainActor`
-  controller.
-- `@Parameter(title:description:kind:)` short-form defaults.
+- `com.apple.developer.siri` never being needed for App Intents. The
+  entitlement page ties it to "Intents app extensions"; the negative isn't stated.
+- Concurrency checks were run with Swift 6.4.1 on Linux against **mock**
+  protocols shaped like the DocC declarations, not the real SDK: inferred
+  `nonisolated` for Sendable-protocol conformers under default `MainActor`
+  isolation, isolated conformances for `AppIntentsPackage` /
+  `AppIntentControlValueProvider`, `await activity.end(…)` from a `@MainActor`
+  controller, the `UndoableIntent` registration, and `@MainActor perform()`
+  witnesses. Re-run in Xcode 27.
+- `@MainActor` on the AppIntentsTesting `XCTestCase` subclass vs. Apple's
+  unannotated sample.
+- Placement of the single `AppShortcutsProvider` (app target per DTS, vs. the
+  App Shortcuts article allowing a package or library).
+- Whether `OwnershipProvidingEntity` returning `.public` (almost every tracker)
+  makes Siri add a confirmation step to intents that act on `TrackerEntity`.
+  The docs say the system prompts "when an intent acts on shared or publicly
+  accessible app entities" for "destructive or sensitive actions like
+  deleting or updating". Our writes take the typed entities (`NumberTrackerEntity`
+  and the rest), which don't adopt it, so logging should not prompt. Confirm on
+  device.
 - Siri AI device and region availability and any waitlist (third-party reports
   only). Also third-party: "Siri AI powered by Gemini" and "SiriKit
   deprecated". The SiriKit docs call it legacy, not deprecated.
@@ -2224,3 +2411,165 @@ Secondary (context only, not relied on for API facts):
 - dracode.dev on iOS 27 Siri: https://dracode.dev/blog/2026-06-08-09-wwdc-2026-siri-2-app-intents/
 - Kodeco WWDC26 roundup: https://www.kodeco.com/53131394-wwdc26-sessions-worth-your-time
 - Apple Developer Forums thread 759160 (AppIntentsPackage across modules): https://developer.apple.com/forums/thread/759160
+
+---
+
+## Verification log
+
+Adversarial pass on 2026-10-20 by reading Apple's DocC JSON directly
+(`developer.apple.com/tutorials/data/documentation/<framework>/<symbol>.json`
+for AppIntents, AppIntentsTesting, WidgetKit, SwiftUI, ActivityKit,
+CoreSpotlight, UserNotifications, Foundation, XCTest and BundleResources), the
+HIG App Shortcuts JSON, the iOS 27 and Xcode 27 release notes JSON, the WWDC26
+session pages 240/343/344/345/295/310/277/223 (titles confirmed; the 345
+transcript and code read) and the WWDC25-244/275 transcripts. Swift snippets
+were checked with Swift 6.4.1 on Linux. The pure parts were compiled and run:
+the TrackerKit facade, `SharedContainer`/`SharedClockMirror` against WidgetKit
+stubs, `MoodLevel.rating(in:)`, `symbol(for:)`, and the `Duration`, list and
+number formatting. The concurrency shapes were compiled against mock modules
+that copy the DocC declarations, with and without `-default-isolation
+MainActor`, `InferIsolatedConformances` and `NonisolatedNonsendingByDefault`.
+A throwaway SwiftPM package tested the manifest under `swift test`.
+
+**Counts:** 104 concrete claims checked (symbol names, signatures,
+availability, deprecations, Info.plist keys and entitlements, quotes, and
+compile behaviour). 22 were wrong or misleading and are corrected in place.
+7 earlier `[unverified]` items are now verified, and a few new ones are marked.
+
+### Corrections (old → new)
+
+1. **§0.6, §4.1 Sendable list.** Old: "`DynamicOptionsProvider` (via
+   `EntityQuery`) and `AppIntentsPackage`" inherit `Sendable`. New: DocC
+   declares `protocol AppIntentsPackage` (no inheritance) and
+   `protocol DynamicOptionsProvider : _SupportsAppDependencies`, and
+   `EntityQuery` inherits *it*. WidgetKit's `AppIntentControlValueProvider` is
+   not Sendable either.
+2. **§4.3 default isolation.** Old: an unannotated `struct …: AppIntent` in a
+   MainActor-default target "becomes `@MainActor` … so you get conformance
+   errors". New: in Swift 6.4, types conforming to a `SendableMetatype`-refining
+   protocol are inferred **nonisolated as a whole**, so there is no error,
+   but helpers become nonisolated too. The real hazard is the reverse: types
+   conforming only to **non-Sendable** protocols (`AppIntentsPackage`,
+   `AppIntentControlValueProvider`, `TimelineProvider`, plain `Sendable`
+   helper structs) stay `@MainActor`. That gives isolated conformances or
+   MainActor memberwise inits ("main actor-isolated conformance … cannot be
+   used in nonisolated context"). Mock-verified.
+3. **§3.1 manifest.** Old: an unconditional `TrackerIntents` target, with
+   "`swift test` on Linux" claimed to work. New: `swift test` builds every
+   target and failed on Linux with "no such module 'AppIntents'". The target
+   and product are now added under `#if !os(Linux)`; `swift test` passes
+   (tested).
+4. **§3.1 app/widget `AppIntentsPackage` types.** Old: `struct
+   TrackerAppIntentsPackage: AppIntentsPackage`. New: `nonisolated struct …`
+   (non-Sendable protocol; see 2).
+5. **§3.5 widget dependency registration.** Old:
+   `add(dependency: TrackerBackend(service: SharedStoreReader.service))`
+   inline. New: build `let backend` first. The `@Sendable` autoclosure can't
+   reference a MainActor-isolated static of the widget target (compile error
+   reproduced).
+6. **§3.5 TrackerKit facade.** Added: public structs need explicit
+   `public init`, because synthesized memberwise inits are internal and the
+   app's adapter can't construct them.
+7. **§6.2 `@DeferredProperty` comment.** Old: "Spotlight resolves it when
+   indexing". New: DocC says "The system doesn't index it when you donate an
+   IndexedEntity to a Spotlight index". `get async throws` is marked
+   [unverified]; Apple shows `get async`.
+8. **§16 `hideInSpotlight`.** Old: `IndexedEntity.hideInSpotlight = true`.
+   New: an instance requirement, `var hideInSpotlight: Bool { get }` [18.4],
+   implemented on the entity.
+9. **§7.5 `AddNoteIntent.text`.** Old:
+   `@Parameter(title:, requestValueDialog:, inputOptions:)`, a compile error
+   (argument order). New: `title:, inputOptions:, requestValueDialog:`, per
+   the DocC declaration order.
+10. **§7.4 `isDiscoverable`.** Old: [16]. New: [17].
+11. **§8 `negativePhrases`.** Old: [16] with the syntax unverified. New:
+    `static var negativePhrases: NegativeAppShortcutPhrases` [17], built with
+    `NegativeAppShortcutPhrases(phrases: [NegativeAppShortcutPhrase])`
+    (example added).
+12. **§13 `ExportDataIntent`.** Old: `LongRunningIntent` only, while calling
+    `performBackgroundTask(options:operation:onCancel:)`. New: adds
+    `CancellableIntent`, because the DocC overload is
+    `where Self : CancellableIntent` (the compile error was reproduced with a
+    mock). Also added `import UniformTypeIdentifiers`, and the "`[]` empty
+    set [unverified]" is now verified as the declared default.
+13. **§10.1 `.widgetAccentedRenderingMode(.fullColor)` "for the label colour
+    swatch".** New: it's an `Image` modifier only; a shape swatch can't use it.
+14. **§10.1 `.systemExtraLargePortrait`.** Old: [unverified]. New: verified
+    as `WidgetFamily.systemExtraLargePortrait` [27].
+15. **§10.2 control types.** Old: `struct TimerControlState: Sendable` and
+    `struct TimerControlProvider` with no isolation annotation. New: both are
+    `nonisolated struct`. The `SelectTimerControlIntent` comment is corrected
+    (nonisolated is inferred there). The app-side reload now uses a shared kind
+    constant, because the app can't see `TimerControl.kind`.
+16. **§7.6 `contentIdentifier`.** Old: defaults to `persistentIdentifier`.
+    New: per DocC, "the name of the app intent type". Also corrected: the
+    view-level modifier is `handlesExternalEvents(preferring:allowing:)`, and
+    `(matching:)` is on `Scene`.
+17. **§7.10.** Old: "ShowInAppSearchResultsIntent is used by Spotlight when a
+    query has more than ten results", listed under the iOS 27 release notes.
+    New: attributed to "Making app entities available in Spotlight". Added
+    that `.system.search` is deprecated in 27.
+18. **§7.4 dialogs.** Old: "Stopped X at \(… .time(pattern: .hourMinute))"
+    and `.units(allowed: [.hours, .minutes])`. Run on Linux Foundation, these
+    gave "at 1:02" (sounds like a clock time), "0:01" for 42 s, and "1 minute"
+    for 42 s. New: `.units(allowed: [.hours, .minutes, .seconds], width:
+    .wide, maximumUnitCount: 2)` → "42 seconds", "1 hour, 2 minutes".
+19. **§0.3.** `NSUserActivity.appEntityIdentifier` is [18.2] (the
+    SwiftUI modifiers are [18.4]).
+20. **§11.3.** `.activityBackgroundTint(_:)` [16.1] → DocC lists iOS 16.0.
+21. **§3 tree / §3.1 provider placement.** Old: the provider "must be" in the
+    app target. New: documented conflict. The current "App Shortcuts" article
+    allows the provider in "app, app extension, Swift package, or library".
+    The DTS placement is kept, and it must be exactly one provider.
+22. **§11.2 Live Activity quote.** Old: a non-verbatim paraphrase. New: the
+    verbatim text from "Displaying live data with Live Activities".
+
+Also tightened: §3.2 Siri entitlement (now quotes the entitlement page),
+§7.1 `@Parameter(title:description:kind:)` (verified [18] with defaults;
+[unverified] removed), §7.2 Bool `displayName:` added so the summary reads
+naturally (`Bool.IntentDisplayName(true:false:)` verified), §7.2 undo note
+(exact `UndoManager`/`registerUndo` declarations), §1 deprecations (exact
+versions and replacements), §1 LongRunningIntent row (constraint), §1
+release-note bullets (exact wording and radar numbers), §8 HIG quotes for the
+10-shortcut and one-parameter rules, §15 AppIntentsTesting signatures, and §17
+(resolved items removed, new ones added).
+
+### Verified as written (sample)
+
+`SyncableEntity`/`SyncableEntityIdentifier`, `OwnershipProvidingEntity`/`EntityOwnership`,
+`IndexedEntityQuery` + `CSSearchableIndexDescription`, `IntentExecutionTargets`
+and `AppIntent`/`EntityQuery.allowedExecutionTargets` [27];
+`AppIntentError(description:)`, `IntentSystemContext.isVoiceOnly`,
+`EntityCollection`, `AppUnionValue`, `RelevantEntities`, `RunSystemShortcutIntent`,
+`UNMutableNotificationContent.appEntityIdentifiers`, `isDynamicIslandLimitedInWidth`,
+`.system.open`/`.system.searchInApp`, `.notes.*`, `.clock.*` [27];
+`CancellableIntent`, `IntentValueRepresentation` [26.4]; `SnippetIntent`,
+`ShowsSnippetIntent`, `reload()`, `UndoableIntent`, `IntentModes`,
+`TargetContentProvidingIntent`, `onAppIntentExecution`, `requestChoice`,
+`@ComputedProperty`/`@DeferredProperty` [26]; `ControlWidgetToggle(isOn:action:label:valueLabel:)`
+(`Action: SetValueIntent, ValueType == Bool`), `AppIntentControlConfiguration(kind:provider:content:)`,
+`ControlCenter.reloadControls(ofKind:)`, `SetValueIntent`, `@UnionValue`,
+`indexAppEntities(_:priority:)`, `deleteAppEntities(identifiedBy:ofType:)`,
+`@Property(title:indexingKey:)` [18]; `Activity.request(attributes:content:pushType:)`,
+`end(_:dismissalPolicy:)` [16.2], `pushToStartToken` [17.2]; `AppDependencyManager.add`
+(`@autoclosure @escaping @Sendable`, `Dependency: Sendable`); the journal
+schema shapes (Shortcuts-only, `journal.search` deprecated); all eight WWDC26
+session titles and URLs.
+
+### Residual concerns
+
+- All concurrency conclusions come from Swift 6.4.1 on Linux against mocks of
+  the DocC declarations. Attributes DocC omits (for example `@preconcurrency`
+  or `@MainActor` on imported ObjC members) could change the diagnostics in
+  Xcode 27. Re-run §4.3, §4.5, §7.2, §10.2 and §15 in Xcode.
+- SwiftPM package vs. framework for metadata extraction is still a doc
+  conflict (runtime article vs. WWDC25-275).
+- Whether `.main` overrides "controls run their intent from the extension"
+  is still only shown in WWDC26-345, not on a doc page.
+- `OwnershipProvidingEntity` returning `.public` for nearly every tracker may
+  add confirmation prompts on update/delete intents over `TrackerEntity`. The
+  write intents use the typed entities, which don't adopt it.
+- AppIntentsTesting: `@MainActor` on the `XCTestCase` subclass, and reading a
+  `Double` result.
+- The "between two and five" App Shortcuts wording couldn't be found in the
+  current HIG or the WWDC25-244 transcript.

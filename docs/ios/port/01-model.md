@@ -53,8 +53,8 @@ needs an Apple-only framework.
 5. **Entry `value` is substrate-conditional (R15):** number = scaled int (toggle
    1/0); time = whole seconds (scale 0); list = always `1`; **dataset = key
    absent**; game = optional denormalized session total (absent when no
-   scoring/no data). A Swift writer must be able to *omit* the key, not write 0
-   or null.
+   scoring/no data; a `cricket` game always writes its points). A Swift writer
+   must be able to *omit* the key, not write 0 or null.
 6. **Scaled integers:** `stored = Math.round(real * 10^scale)`, `scale` clamped
    with `Number.isFinite → trunc → clamp 0...6`, else 0. `Math.round` rounds
    halves toward +infinity (`-1.5 → -1`), not away from zero; Swift's
@@ -64,13 +64,29 @@ needs an Apple-only framework.
    `Calendar.current`, which can be Buddhist/Japanese on iOS). Every datetime
    the app writes is `Date#toISOString()`: UTC, millisecond precision, exactly
    three fraction digits, `Z` suffix.
-8. **Absent is not default.** Lexicon defaults (visibility `unlisted`, scale 0,
-   basis `value`, weight 1, ...) are applied when *reading*; writers never
-   materialize them. A goal object with no `type` is an OPEN tracker, not a
-   goal. Removing a goal removes the key (`clearGoal`), it never writes `{}`.
-9. **Linked milestones never store `done`/`doneAt`.** Every project write
-   passes through `stripLinkedDone`. This is the one write chokepoint invariant
-   in this layer.
+8. **Absent is not default.** Lexicon defaults (scale 0, engagement
+   `everyone`, basis `value`, weight 1, ...) are applied when *reading*,
+   because any record (older, foreign, hand-edited) may lack them. The store
+   and service writers in this layer add no defaults of their own, **except
+   `visibility`**, which every create path writes explicitly (trackers: the
+   account default or `unlisted`; folders and dashboards `'unlisted'`;
+   challenges `'public'`; comments `'public'`; entries copy the tracker's).
+   Some *callers* also write default values on purpose: the create flow's
+   `trackerDraft.js#buildFields` always writes `inputMethod` (`clock`/`form`/
+   `scorecard` included), a number tracker's `scale` (`0` for
+   toggle/counter/rating), a game's `format` (`versus` when not solo) and
+   `scoring.aggregation`/`direction` (`sum`/`high`), and a time tracker's
+   `categories` (even `[]`). Port each writer exactly as its JS: neither add a
+   default it does not write nor drop one it does. A goal object with no
+   `type` is an OPEN tracker, not a goal. Removing a goal removes the key
+   (`clearGoal`), it never writes `{}`.
+9. **Linked milestones never store `done`/`doneAt`.** Every project *update*
+   (service `mutateProject`, store `putProject`, store `updateTracker` when the
+   patch carries `milestones`, `copyTracker`) passes through `stripLinkedDone`.
+   The store's `createTracker` does not call it (it applies only
+   `keepReachableLinks`): its callers pre-strip (`serializeMilestones`,
+   `copyTracker`), except `joinChallengeByClone`, which writes `done: false` on
+   every template milestone (see 7, item 8).
 10. **Spaces:** a permissioned record URI is
     `at://{authority}/space/{spaceType}/{skey}/{authorDid}/{collection}/{rkey}`,
     told apart from a public URI only by the literal second path segment
@@ -418,7 +434,7 @@ device-local; that is stale. The running clock is the `timer` singleton
 | `title` | string(640/200) | list | |
 | `note` | string(30000/3000) | number (opt), time, list, dataset | Bytes limit sized for 3000 multibyte graphemes. |
 | `images` | array(4) `#image` | list, dataset | Sliced to 4 by writers. |
-| `visibility` | enum[`public`,`unlisted`] default `unlisted` (R) | all | Copied from the tracker at write time (`tracker.value.visibility \|\| 'unlisted'`). |
+| `visibility` | enum[`public`,`unlisted`] default `unlisted` (R) | all | Copied from the tracker at write time (`tracker.value.visibility \|\| 'unlisted'`). Re-writes of an existing number day keep the held entry's: `editDay` uses `existing.visibility \|\| tracker.visibility \|\| 'unlisted'` and keeps `existing.createdAt`; `stepCounter` keeps `existing.createdAt`. |
 | `auto` | boolean | number (connected) | Derived by connection sync; `createdAt` of an auto entry is `${date}T12:00:00.000Z`. |
 | `backfill` | boolean | number (connected) | Imported history; written only when true; kept by `editDay`. |
 | `createdAt` | datetime (R) | all | |
@@ -495,6 +511,10 @@ enum[`trackers`,`feed`,`insights`,`challenges`,`profile`] (right-hand frame);
 `defaultVisibility` enum[`public`,`unlisted`] default `unlisted`;
 `showStreak` boolean default false; `haptics` boolean default true;
 `createdAt` (R), `updatedAt`. Off-lexicon: `autoShareEnabled` boolean.
+Exact JS reads (they are not plain "absent → default"): `haptics !== false`;
+`autoShareEnabled !== false` (absent = on); `showStreak === true`;
+`defaultVisibility === 'public' ? 'public' : 'unlisted'`;
+`defaultEngagement || 'everyone'`.
 
 **`#quickLog`**: `items` array of union [`#trackerItem`,`#folderItem`];
 `removed` array of at-uri. **Wire reality:** items are discriminated by a plain
@@ -579,7 +599,10 @@ The Swift model must read, write and preserve these exactly like the web app.
    `game`; `isChallengeEligible` allows game but new challenges exclude it
    (`CHALLENGE_SUBSTRATES`). Decode leniently; never write `game` there.
 3. `#template.inputMethod` omits `scorecard`. `joinChallengeByClone` falls back
-   to `tpl.inputMethod || (dataset ? 'form' : time ? 'clock' : 'value')`.
+   to `tpl.inputMethod || (dataset ? 'form' : time ? 'clock' : 'value')`, so a
+   template-less **list** challenge clones a list tracker with
+   `inputMethod: 'value'`, which the list lexicon's enum does not allow.
+   Mirror it (the lens keeps the raw string; `inputMethod` reads nil).
 4. number `inputMethod: 'timer'` is retired but legal; `goalsForInput('number','timer')` is `['none']`.
 5. `preferences.quickLog` declares a lexicon union but the wire uses `type`.
 6. Lexicon limits differ between copies: template `fields` 64 / `rollups` 32 /
@@ -587,6 +610,10 @@ The Swift model must read, write and preserve these exactly like the web app.
 7. `#goal` description in challenge says "number/list/dataset"; shape identical.
 8. The build spec lists 4 substrates and 15 lexicons; the tree has 6
    substrates (time, game added) and 25 files. The tree wins.
+9. The group descriptor folder (`spaceService.writeSpaceDescriptor`) cuts
+   `description` to 3000 UTF-16 code units, more than the folder lexicon's
+   `description` limit (2000 bytes / 1000 graphemes). Port the JS cut as is;
+   a long description may be refused by a validating PDS (see 7).
 
 ---
 
@@ -617,8 +644,11 @@ export const TRACKER_SUBSTRATES = ['number', 'time', 'list', 'dataset', 'game', 
 - Singleton collections: `preferences`, `progress`, `referral`, `profile`,
   `timer`, `checkins`. The store's `SINGLETON_SLICE` covers all but `timer`
   (resolved on its own).
-- `app.bsky.actor.profile` (rkey `self`) and `app.bsky.feed.post` are the only
-  foreign collections this layer reads or writes directly.
+- `trackerService.js` itself touches one foreign collection:
+  `app.bsky.actor.profile` (rkey `self`, `loadBskyProfileRecord`). Other
+  foreign collections belong to the services spec: `app.bsky.feed.post`
+  (`postService`, TID rkey) and a connected tracker's source collection
+  (`connectionService.listForeignRecords`).
 
 ### 3.2 `substrate` vs `trackerKind` vs `kind`
 
@@ -646,9 +676,10 @@ number-only, R7).
 | like | `deterministicRkey("${myDid}\|${subjectUri}")` | Same unlike rule. |
 | challengeParticipant | `deterministicRkey("${myDid}\|${challengeUri}")` | Re-joining upserts. |
 | preferences, progress, referral, profile, timer, checkins | `self` | |
-| checkin (occurrence) | `${checkinId}-${date}-${n}` | `checkinId` matches `^[a-z0-9][a-z0-9-]{0,31}$`, `date` matches `^\d{4}-\d{2}-\d{2}$`, `n` integer 1...99; else refused (null). |
+| checkin (occurrence) | `${checkinId}-${date}-${n}` | `checkinId` matches `^[a-z0-9][a-z0-9-]{0,31}$`, `date` matches `^\d{4}-\d{2}-\d{2}$`, `n` (after JS `Math.trunc(Number(n))`) integer 1...99; else refused (null). |
 | space skey | personal `self`, group TID | |
-| Ids inside records | TID | milestone `id`, preset `id`, quick-log folder `id`, generated check-in ids. |
+| Ids inside records | TID | milestone `id`, preset `id`, quick-log folder `id`. |
+| check-in `id` (`newCheckinId(wanted)`) | slug, TID fallback | `wanted` lowercased, every run of `[^a-z0-9-]` → `-`, runs of `-` collapsed, cut to 28 chars, leading/trailing `-` trimmed. Empty → TID. Unused (by any check-in in the setup **and** any occurrence's `checkin`) → the slug; else the first free `${slug}-2` ... `${slug}-999`; else TID. Ids are never reused. |
 
 **TID algorithm** (`generateTid`, byte-for-byte):
 
@@ -809,7 +840,10 @@ export function formatStored(stored, scale = 0) { const s = clampScale(scale); r
   `YYYY-MM-DD` as **UTC midnight**; `YYYY-MM-DDTHH:mm[:ss[.fraction]]` with no
   offset as **local time**; with `Z` or `±HH:MM` as that offset; fraction of
   any length truncated to milliseconds; `T12:00Z` (no seconds) and a lowercase
-  `z` are accepted; anything else → nil (JS NaN). An impossible calendar date
+  `z` are accepted; anything else → nil. That last rule is a Swift choice, not
+  JS: V8's legacy fallback parser also accepts e.g. `2026-10-20 12:00:00`
+  (space, local), `+0200` offsets and `+002026-10-20`; none is ever written by
+  this app (writers emit `toISOString()`), so nil is safe. An impossible calendar date
   (`2026-02-30`) rolls over to `2026-03-02` in V8 (Node, Chrome); engines
   differ here and no code path relies on it; Swift returns nil. Example
   (Europe/London, BST): `new Date('2026-10-20')` = `2026-10-20T00:00:00.000Z`
@@ -843,7 +877,9 @@ plus `note` when truthy. Service `appendEntry`:
 
 ### 3.8 Absent vs default; `undefined` vs `null`; stamping
 
-- Lexicon defaults are **never materialized** by writers. Readers apply them:
+- Lexicon defaults are **not materialized** by this layer's writers, except
+  `visibility` (always written at create, 3.11); the create flow's
+  `buildFields` writes a few on purpose (0.8). Readers apply them:
   visibility `unlisted` (trackers, entries, folders, dashboards) but `public`
   (challenge, comment); engagement `everyone`; scale 0; inputMethod `clock` /
   `form` / `scorecard` for time / dataset / game; `format` `versus`;
@@ -864,12 +900,20 @@ plus `note` when truthy. Service `appendEntry`:
 - `null` is a real JSON value and survives `JSON.stringify`. The model keeps
   any `null` it reads. `saveProfile` treats a `null` patch value as "remove"
   (`fields[k] == null`, i.e. null or undefined).
-- Every write stamps `$type`. Updates stamp it **after** the spread
-  (`{ ...cur.value, ...fields, $type, updatedAt: nowIso() }`, so a patch
-  cannot override it); creates put it **first** (`{ $type, ...fields, createdAt, updatedAt }`;
+- Every create stamps `$type`. Updates of trackers, folders, challenges,
+  dashboards, widgets, projects, singletons and occurrences stamp it **after**
+  the spread (`{ ...cur.value, ...fields, $type, updatedAt: nowIso() }`, so a
+  patch cannot override it); creates put it **first** (`{ $type, ...fields, createdAt, updatedAt }`;
   `copyTracker` strips a source `$type` so nothing overrides it in practice).
   Swift: always set `$type` last. Singletons keep
   `createdAt = cur.createdAt || nowIso()`.
+- **Entry edits are the exception:** `editTimeEntry`, `editListEntry`,
+  `editRow`, the game round/result/opponent edits, `setEntryVisibility` and
+  `restoreEntry` copy the held value (`{ ...entry.value }`) and change only
+  the touched keys. They neither re-stamp `$type` nor add `updatedAt` (the
+  entry lexicon declares no `updatedAt`; a Swift writer must never add one to
+  an entry). The number-day rewriters (`logNumber`, `editDay`, `stepCounter`,
+  connection sync) rebuild the record and so also carry no `updatedAt`.
 - A goal object whose `type` is absent or null is OPEN: `hasActiveGoal` is
   false. The goal engine returns the no-goal sentinel
   `{ type: 'none', met: null, progress: null, ... }` and **never `met: true`** (R12).
@@ -946,9 +990,26 @@ plus `note` when truthy. Service `appendEntry`:
 ### 3.11 Visibility and engagement stamping (create paths)
 
 - Store `createTracker`: `record = { $type, ...fields, createdAt: t0, updatedAt: t0 }`;
-  if `visibility` is undefined use `preferences.defaultVisibility` (absent →
-  `unlisted`, D-6); forced `unlisted` in a space; if `engagement` is undefined
-  and `preferences.defaultEngagement` is set and not `everyone`, stamp it.
+  if `visibility` is undefined use `getDefaultVisibility()` =
+  `preferences.defaultVisibility === 'public' ? 'public' : 'unlisted'` (D-6);
+  then `cleanPrompt(record)` (trim + 120 code points, removed when empty);
+  forced `unlisted` in a space; `source` deleted when `!canReference(space, source.uri)`;
+  `milestones` (if an array) through `keepReachableLinks(ms, space)`; if
+  `engagement` is undefined and `preferences.defaultEngagement` is set and not
+  `everyone`, stamp it. The order matters only in that the space rule runs
+  after the visibility default.
+- Store `createFolder`: `{ $type, visibility: 'unlisted', members: [], ...fields, createdAt: t0, updatedAt: t0 }`,
+  `members` then filtered by `reachableMembers(members, null)` (non-strings
+  and URIs the folder's repo cannot reference are dropped, with an error toast).
+  `createDashboard`: `{ $type, visibility: 'unlisted', widgets: [], ...fields, createdAt: t0, updatedAt: t0 }`.
+  `createChallenge`: `{ $type, visibility: 'public', ...fields, createdAt: t0, updatedAt: t0 }`,
+  template milestones through `keepReachableLinks`, `unlisted` in a space.
+  `createWidget`: `{ $type, dashboard, ...fields, createdAt: t0, updatedAt: t0 }`
+  (no visibility; refused when `fields.tracker` names a space).
+  `postComment`: `{ $type, subject, text: trim(text), visibility: space ? 'unlisted' : visibility /* param default 'public' */, createdAt }`
+  `+ subjectDid?, subjectCollection?`. Follow/block `{ $type, subject, createdAt }`;
+  like `{ $type, subject, createdAt, subjectDid?, subjectCollection? }`;
+  participant `{ $type, challenge, tracker, trackerKind, createdAt, joinedVia?, displayName? }`.
 - Service `createTracker`: `{ $type, visibility: 'unlisted', ...fields, createdAt, updatedAt }`.
 - `copyTracker`: drops `$type`, `createdAt`, `updatedAt`, `archivedAt`,
   `visibility` from the source; visibility from `opts.visibility` or the
@@ -959,8 +1020,10 @@ plus `note` when truthy. Service `appendEntry`:
   unlisted in a space; then `source: { uri: challengeUri }`.
 - Entries copy the tracker's visibility at write time; changing a tracker's
   visibility does not rewrite its entries.
-- Challenge default `visibility: 'public'`; comment default `'public'`;
-  folder and dashboard `'unlisted'`.
+- Challenge `visibility: 'public'`, comment `'public'`, folder and dashboard
+  `'unlisted'` are **written** at create, not left to the reader (folder,
+  dashboard, challenge: before the `fields` spread, so a caller's value wins;
+  comment: the `visibility` parameter, default `'public'`).
 
 ### 3.12 Strings
 
@@ -1706,7 +1769,8 @@ public struct PreferencesValue: LexiconRecord {  // .preferences, rkey self
     defaultEngagement: Engagement?; defaultVisibility: Visibility?; showStreak: Bool?; haptics: Bool?
     autoShareEnabled: Bool?                     // off-lexicon
     createdAt: String?; updatedAt: String?
-    // read defaults: .right, .system, .sky, .default, .everyone, .unlisted, false, true
+    // read defaults: .right, .system, .sky, .default, .everyone, .unlisted, false, true;
+    // autoShareEnabled: true unless exactly false (JS `!== false`). See 2.7 for the exact JS reads.
 }
 public struct QuickLogLayout: LexiconObject { items: [QuickLogItem]?; removed: [String]? }
 public enum QuickLogItem: JSONConvertible, Hashable, Sendable {
@@ -1844,6 +1908,10 @@ public enum AppAccess {
 public func policyLabel(_ policy: JSONObject?) -> String   // "Anyone" | "Members only" | "App-decided" | "Unknown"
 public enum SpaceCopy { public static let publicLabel, publicSub, personalLabel, personalSub, groupLabel, groupSub, notEncrypted, alpha, unsupported: String }  // 3.15 verbatim
 ```
+
+(Shorthand, here and in 4.9: a `static let` with no initializer does not
+compile. Write one `public static let notEncrypted = "…"` per key with the
+3.15 text, and give the `Kinds` tables their 3.14 values inline.)
 
 (`JSONValue` should conform to `ExpressibleByStringLiteral`,
 `ExpressibleByIntegerLiteral`, `ExpressibleByBooleanLiteral`,
@@ -2091,6 +2159,9 @@ public enum RecordBuilders {
         public var note: String?, title: String?, choice: String?
         public var fields: [FieldValue]?, images: [EntryImage]?
         public var visibility: Visibility = .unlisted
+        public init(trackerUri: String, substrate: Substrate, date: String, note: String? = nil, title: String? = nil,
+                    choice: String? = nil, fields: [FieldValue]? = nil, images: [EntryImage]? = nil,
+                    visibility: Visibility = .unlisted)   // explicit: a public struct's memberwise init is internal
     }
     /// svc appendEntry: value 1 iff list; title/note/choice iff non-empty; fields/images iff non-empty.
     public static func appendedEntry(_ input: AppendEntryInput, now: String) -> EntryValue
@@ -2130,6 +2201,7 @@ public enum TrackerServiceError: Error, Equatable { case unknownSubstrate(String
 public struct TrackerService: Sendable {
     public let client: any RepoClient
     public let clock: @Sendable () -> Date
+    public init(client: any RepoClient, clock: @escaping @Sendable () -> Date = Date.init)   // memberwise inits are internal
     public func createTracker(did: String, substrate: Substrate, fields: RecordPatch) async throws -> TrackerRef
     public func loadTrackers(did: String, substrate: Substrate) async throws -> [TrackerRef]   // loadTrackersOfKind
     public func loadAllTrackers(did: String, onError: (@Sendable (Substrate, any Error) -> [TrackerRef])? = nil) async -> [TrackerRef]
@@ -2158,7 +2230,9 @@ public struct TrackerService: Sendable {
     public func deleteEntry(did: String, rkey: String) async throws
     public func deleteEntryForDate(did: String, trackerUri: String, date: String) async throws
     public func mutateProject(did: String, rkey: String, space: String? = nil,
-                              _ mutator: @Sendable (inout TrackerValue) -> Void) async throws -> TrackerRef
+                              _ mutator: @escaping @Sendable (inout TrackerValue) -> Void) async throws -> TrackerRef
+    // @escaping is required: the mutator is captured by the ProjectWriteQueue
+    // closure (without it: "escaping closure captures non-escaping parameter").
     public func toggleMilestone(did: String, rkey: String, milestoneId: String, space: String? = nil) async throws -> TrackerRef
 }
 
@@ -2188,7 +2262,10 @@ until nil/empty. A listed record's `rkey` is the last `/` segment of its `uri`.
 - `String(format:)` is available on Linux Foundation (used only by `jsToFixed`).
 - Never use `NSRegularExpression` in hot paths; the regexes here are tiny and
   can be hand-written character checks (or Swift `Regex`, available on Linux
-  with Swift 5.7+).
+  with Swift 5.7+). **Caution:** JS `\d` (no `u` flag) is ASCII `0-9` only,
+  but Swift `Regex`'s `\d` matches every Unicode decimal digit (`٢٠٢٦-١٠-٢٠`
+  would pass `ISO_DATE_RE`). Use explicit `[0-9]` / `.asciiOnlyDigits()` or a
+  byte check over `utf8` for `LocalDay.isValid` and `occurrenceRkey`.
 
 ---
 
@@ -2329,6 +2406,12 @@ strictly increasing as strings.
 | `jsNumber(.null)` | 1 | 0 | |
 | `jsNumber(.string(""))` | 2 | 0 | |
 | `jsNumber(nil)` / `jsNumber("abc")` | 1 | nil (JS NaN) | |
+| 3.7 | `"2"` (a string scale) | 4 | `Number.isFinite("2")` is false → 0 |
+
+The `scale:` parameter of the Swift `toStored` is `Int?`, so the rows whose
+JS scale is not an integer (`NaN`, `2.9`, `-1`, `"2"`) are written as
+`toStored(3.7, scale: Scale.clamp(<that value as JSONValue/Double>))`; the
+same goes for `formatStored(15, scale 0.5)` below.
 
 `fromStored(stored, scale)`: (15,1) → 1.5; (2675,2) → 26.75; (-25,1) → -2.5;
 (5,0) → 5; (1234567,6) → 1.234567; (7,9) → 0.000007 (scale clamps to 6);
@@ -2547,7 +2630,9 @@ with `fields.visibility = "public"` → `visibility: "public"` (fields win).
    as `TrackerValue`. Typed: `name == "Run"`, `unit == "km"`, `scale == 1`,
    `share?.trigger == .goal`, `share?.every == 3`, `goal?.type == .reach`,
    `goal?.targetValue == 4000`, `goal?.isActive == true`. Set `unit = "mi"`;
-   re-encode with `.sortedKeys`: identical to the input except `"unit":"mi"`
+   re-encode with `.sortedKeys`: identical to the input (itself decoded and
+   re-encoded with `.sortedKeys`, since the literal above is not key-sorted)
+   except `"unit":"mi"`
    (the `null`, `futureField`, `futureShareKey`, `futureGoalKey` all present).
 2. **Mistyped value.** `"scale":"2"` → `scale == nil`, `effectiveScale == 0`,
    re-encode keeps `"scale":"2"`; after `scale = 3` it is `3`.
@@ -2599,9 +2684,15 @@ dataset, game, challenge; `SpaceType.*.collections` equal the space files.
 
 ### 6.15 Service behaviour with a fake `RepoClient` (`TrackerServiceTests`)
 
-- `loadPreferences`: fake throws `{status: 400, error: "RecordNotFound"}` →
-  nil; `{status: 404}` → nil; message `Could not locate record: at://…` → nil;
-  `{status: 500}` → **throws**; found with `value: nil` → `value.raw == [:]`.
+- `loadPreferences`: fake throws `{status: 400, errorName: "RecordNotFound"}` →
+  nil; `{status: 404}` → nil; `{status: 400, message: "Could not locate record: at://…"}` → nil;
+  `{status: 500}` → **throws**; `{status: 400, errorName: nil, message: "boom"}`
+  → **throws**; found with `value: nil` → `value.raw == [:]`.
+  (`errorName` is what JS reads as `e.code`: the BFF proxy answers
+  `{ success: false, error: <message>, code: <XRPC error name> }` and
+  `oauth-client-backend.js#_failure` sets `err.code = data.code`,
+  `err.status = res.status`, `err.message = data.error`. JS never looks at a
+  field called `error` on the thrown object.)
 - `loadBskyProfileRecord`: any error → nil.
 - `loadTrackers` follows `cursor` across 3 pages of 100/100/7 records → 207,
   `rkey` = last URI segment, `substrate` set.
@@ -2655,3 +2746,189 @@ dataset, game, challenge; `SpaceType.*.collections` equal the space files.
 7. **Bundling the lexicon JSON** into TrackerKit test resources (for 6.14)
    duplicates the files; alternatively the test reads `../../../lexicons` by
    relative path from the package. Pick one.
+8. **`joinChallengeByClone` and linked template milestones.** It maps every
+   template milestone to `{ ...m, done: false }` (dropping `done`/`doneAt`
+   first), and the store's `createTracker` never calls `stripLinkedDone`, so a
+   template milestone that carried `trackerUri` would be written as a linked
+   row with `done: false`, against the invariant in 0.9. Templates built by
+   `templateFromTracker` normally carry no linked rows; the port mirrors the
+   web unless the owner wants the clone to strip (one-line fix on both sides).
+9. **Descriptor folder description length** (2.11 item 9): the web cuts to
+   3000 code units, the lexicon allows 2000 bytes / 1000 graphemes. Mirror the
+   web, or clamp to the lexicon on both sides?
+
+---
+
+## Verification log
+
+Adversarial pass against the source on 2026-10-20 (`lexicons/*.json`,
+`src/constants/{kinds,spaces,features}.js`, `src/utils/{scale,tid,spaceUri}.js`,
+`src/services/trackerService.js`, `docs/tracker-framework-build-spec.md`, and
+the store/outbox/service/draft code this file describes: `trackerStore.js`,
+`outbox.js`, `spaceService.js`, `trackerDraft.js`, `quicklog.js`, `images.js`,
+`feedItem.js`, `charts.js`, `challenge.js`, `shareTriggers.js`,
+`oauth-client-backend.js`, `backend/api/oauth/proxy.js`). Throwaway scripts
+lived in the session scratchpad only; nothing in the repo besides this file
+changed.
+
+### What was checked (about 760 claims)
+
+| Category | Count | How | Wrong |
+|---|---|---|---|
+| Lexicon fields (sections 1.1, 1.2, 2.2-2.9): type, key rule, required set, every property's type, maxLength/maxGraphemes, min/max, enum/knownValues, defaults, blob accept/maxSize, array limits; shared-def shapes identical across copies | ~280 | Script dump of all 25 files compared row by row; `#goal`, `#cadence`, `#field`, `#rollup`, `#milestone`, `#rating`, `#share`, `#reminder`, `#source` compared with descriptions stripped (all identical); lexicon descriptions grepped for the device-local / weekday / createdAt claims | 0 |
+| Constants and enums (registry, `SUBSTRATE_*`, `INPUT_METHOD*`, `GOAL_TYPES`, `GOALS_FOR_INPUT`, `REACH_AGG_FOR_INPUT`, `PRESET_CATALOG`, `SPACE_*`, `POLICY`, `APP_ACCESS`, `DESTINATION`, `SHOW_PROFILE_BANNER`) | ~100 | Read in full; verbatim strings matched against the source by script (all 9 `SPACE_COPY` values, all labels/blurbs, U+2013 / U+2026 / U+2014 / U+2019 code points) | 0 |
+| Test vectors re-run against the real JS (node 22): SHA-256 (8), base32 (6), `deterministicEntryRkey` (5), `deterministicRkey` (5), TID encode (8) and generator (3), `toStored` (20), `fromStored` (7), `formatStored` (12), `Math.round` (8), `String(x)` (17), `toFixed` (16), `todayLocalDate` in 5 zones (20 + 3), `toISOString` (3), `Date.parse` (14), space URI table (13 rows x 6 columns + 13 extras), kinds predicates (8 x 5), `substrateOf`/`hasActiveGoal`/`goalsForInput` (19), `policyLabel` (6), `spaceAcceptsCollection` (5), `localeCompare` signs (16) and the ASCII order string, `byEntryTime`/`byOccurrence` sorts, `projectPercent` (9) | ~330 | `node` scripts importing the repo modules; date vectors with `TZ=` per zone | 0 |
+| Service behaviour with a fake agent (`createTracker` key order, visibility, error text; `logNumber`/`appendEntry` shapes for list/dataset/time; `updateTracker` merge + `$type` override; `mutateProject` FIFO, linked strip, space URI, failure isolation; `toggleMilestone`; `loadSingleton` error classification and empty value) | 17 | `node` with an in-memory agent | 1 (test-vector field name, 6.15) |
+| Store and caller behaviour the spec states (create/copy/clone shapes, entry writers per substrate, connection sync, timer singleton, referral/profile/preferences/progress/check-in/occurrence writers, follow/like/block/participant rkeys and un-action rkeys, leak-rule helpers, outbox drop rule, overlay key removal, descriptor folder, quick-log normalization, widget config, share trigger, BFF error mapping) | ~45 | Read against `trackerStore.js` and the files above | 8 |
+| Swift sanity (compiled with Swift 6.4.1 on Linux, Swift 6 language mode, `.iOS("18.0")`/`.macOS("15.0")`): `JSONValue` + Codable + accessors, `JSONConvertible`/`LexEnum`/`LexiconObject`/`merged(with:)`, a `TrackerValue` lens incl. `effectiveResultMode`, `TrackerCollection`/`Substrate` extensions, `Kinds.allowedKeys` (private static in a public extension), `SpacePolicy` literal, `SHA256`, `Base32`, `TID`, `TIDGenerator` (`Mutex`), `ProjectWriteQueue`, `stableSorted(by: byNewest)` with `some` parameters, `JSONDecoder` number decoding (`1.0`, `1e3`, `-0.0`, `0`, `true`, 2^64-ish), `%.80f` exactness, Swift `Regex` `\d` | 16 | `swift build` + run in the scratchpad; the Swift SHA/base32/TID output matched the JS vectors | 3 (non-escaping mutator, non-compiling `static let` shorthand, missing public inits) |
+
+### Corrections made (old -> new)
+
+1. **0.5** game `value`: "absent when no scoring/no data" -> adds "a `cricket`
+   game always writes its points" (`withGameTotal`).
+2. **0.8** "Lexicon defaults ... writers never materialize them" -> this
+   layer's writers add none **except `visibility`**, which every create path
+   writes (trackers, folders, dashboards, challenges, comments, entries); and
+   the create flow's `buildFields` writes `inputMethod` (incl. `clock`/`form`/
+   `scorecard`), number `scale` (0 for toggle/counter/rating), game `format`
+   and `scoring.aggregation`/`direction`, time `categories` (even `[]`) on
+   purpose. Port each writer exactly.
+3. **0.9** "Every project write passes through `stripLinkedDone`" -> every
+   project *update* does; the store's `createTracker` applies only
+   `keepReachableLinks`, and `joinChallengeByClone` writes `done: false` on
+   every template milestone (new open question 7.8).
+4. **2.4** entry `visibility` row: adds that `editDay` keeps the held entry's
+   visibility and `createdAt` and `stepCounter` keeps `createdAt`.
+5. **2.7** preferences: adds the exact JS reads (`haptics !== false`,
+   `autoShareEnabled !== false`, `showStreak === true`,
+   `defaultVisibility === 'public' ? ... : 'unlisted'`, `defaultEngagement || 'everyone'`);
+   4.7 `PreferencesValue` comment gains the `autoShareEnabled` default.
+6. **2.11 item 3** `joinChallengeByClone` fallback: adds that a template-less
+   list challenge clones with `inputMethod: 'value'`, outside the list enum.
+7. **3.1** "`app.bsky.actor.profile` and `app.bsky.feed.post` are the only
+   foreign collections this layer reads or writes" -> `trackerService.js`
+   touches only `app.bsky.actor.profile`; `app.bsky.feed.post` (postService)
+   and connection source collections (connectionService) are the services
+   spec's.
+8. **3.3** "Ids inside records: TID ... generated check-in ids" -> check-in ids
+   are a slug of the wanted name (`newCheckinId`: lowercase, `[^a-z0-9-]+` ->
+   `-`, collapse, 28 chars, trim dashes, `-2`...`-999` on collision with any
+   setup id or occurrence `checkin`), TID only as the fallback (new table row).
+   The occurrence row notes JS truncates `n` first.
+9. **3.6** "anything else → nil (JS NaN)" -> nil is a Swift choice; V8 also
+   accepts `2026-10-20 12:00:00`, `+0200`, `+002026-10-20`, none of which the
+   app writes.
+10. **3.8** "Every write stamps `$type`. Updates stamp it after the spread
+    (`..., $type, updatedAt`)" -> true for trackers/folders/challenges/
+    dashboards/widgets/projects/singletons/occurrences; **entry edits**
+    (`editTimeEntry`, `editListEntry`, `editRow`, game edits,
+    `setEntryVisibility`, `restoreEntry`) copy the held value and add neither
+    `$type` nor `updatedAt` (the entry lexicon has no `updatedAt`).
+11. **3.8** "Lexicon defaults are never materialized by writers" -> "not by
+    this layer's writers, except `visibility`".
+12. **3.11** store `createTracker`: adds `cleanPrompt` at create, the exact
+    `getDefaultVisibility` rule, the `source`/`keepReachableLinks` leak rule;
+    adds the create shapes of `createFolder`, `createDashboard`,
+    `createChallenge`, `createWidget`, `postComment`, follow/block, like and
+    participant records.
+13. **3.11** "Challenge default `visibility: 'public'`; comment default
+    `'public'`; folder and dashboard `'unlisted'`" -> these are **written** at
+    create (folder/dashboard/challenge before the `fields` spread; comment via
+    its parameter), not left to readers.
+14. **4.15** `mutateProject(..., _ mutator: @Sendable (inout TrackerValue) -> Void)`
+    -> `@escaping @Sendable`. Without `@escaping` Swift 6 rejects it:
+    "escaping closure captures non-escaping parameter 'mutator'" (reproduced).
+15. **4.15** adds explicit `public init`s to `TrackerService` and
+    `RecordBuilders.AppendEntryInput` (memberwise inits of public structs are
+    internal, so the app module could not build them).
+16. **4.10** adds a note that `public static let a, b: String` with no
+    initializer (here and in 4.9) is shorthand and does not compile.
+17. **4.16** adds: Swift `Regex` `\d` matches any Unicode decimal digit
+    (`٢٠٢٦-١٠-٢٠` passes, reproduced), JS `\d` only ASCII; use `[0-9]`,
+    `.asciiOnlyDigits()` or a byte check.
+18. **6.4** adds the string-scale row (`toStored(3.7, "2")` = 4) and a note
+    that non-`Int` JS scales are passed through `Scale.clamp` in Swift.
+19. **6.13 test 1**: "identical to the input" -> identical to the input
+    decoded and re-encoded with `.sortedKeys` (the literal is not sorted).
+20. **6.15** `{status: 400, error: "RecordNotFound"}` -> `{status: 400, errorName: "RecordNotFound"}`:
+    the JS reads `e.code` (the BFF sends the XRPC error name as `code`; with
+    only an `error` field and no matching message the JS **throws**, verified).
+    Adds a 400/"Could not locate record" vector and a 400/"boom" → throws vector.
+
+### Added
+
+- 2.11 item 9: the descriptor folder's 3000-code-unit description cut exceeds
+  the folder lexicon's limit.
+- 3.3 check-in id row; 3.11 create shapes for the non-tracker records.
+- Section 7 questions 8 (clone of linked template milestones) and 9
+  (descriptor description length).
+
+Everything else in the scope was found present: every export of the seven
+scoped JS files appears in 1.3/3.14/3.15/4.x, and every lexicon property
+appears in a lens (6.14 asserts it).
+
+### Residual concerns
+
+- **Per-module `clampScale` copies.** `utils/challenge.js` uses
+  `Math.max(0, Math.min(6, Number(s) || 0))` (coerces `"2"` to 2, no trunc),
+  `constants/onboardingPresets.js` uses `Math.trunc(Number(n) || 0)`, and many
+  call sites use `v.scale || 0` with `10 ** s`. So a mistyped `"scale": "2"` is
+  not uniformly 0 in the JS. `TrackerValue.effectiveScale` matches only
+  `scale.js`; the util specs must port each call site's own coercion.
+- `jsLocaleCompare` is an approximation for non-ASCII (diacritic folding); the
+  ASCII order and every vector in 6.10 match node, but name sorts in other
+  specs can still differ on exotic input.
+- `JSONDecoder` decoding `1.0` as `Int` was verified on Linux
+  (swift-corelibs/swift-foundation) only; 6.13 test 7 must also pass on Darwin.
+- `20-healthkit.md` writes `auto: true` on **time** sessions and adds a
+  tracker-level HealthKit config key; this file documents `auto` as
+  number-only. The lenses preserve both, but 2.4 / 2.10 should list them once
+  the HealthKit design is final.
+- The store tests that would pin correction 10 (no `updatedAt` on edited
+  entries) belong to the store spec; nothing in this file's section 6 tests
+  them.
+
+### Cross-spec conflicts (noted, not resolved)
+
+1. **`JSONValue.int` width:** `.int(Int)` here (4.2) vs `.int(Int64)` in
+   02-store 3.2; 03-services `logNumber(value: Int64)` and 02-store
+   `CounterResult.value: Int64?` vs `Int` here.
+2. **Record envelope:** `RecordRef<Value>` / `TrackerRef` with typed lens
+   values and non-optional `uri` (here; consumed by 04, 05, 06) vs
+   `RepoRecord { uri: String?, cid, rkey, substrate: Substrate?, space, value: JSONObject }`
+   in 02-store and 03-services.
+3. **Patch type:** `struct RecordPatch { values, removed }` (4.3) vs
+   `typealias RecordPatch = [String: PatchValue]` with `PatchValue.set/.remove`
+   (02-store 3.2).
+4. **XRPC errors:** `protocol XRPCErrorInfo { status, errorName, message }` +
+   free `isRecordNotFound(_:)` (4.15) vs `struct XRPCError { status, code, message }`
+   with an `isRecordNotFound` property (03-services `Net/XRPCError.swift`).
+5. **Network protocol:** `RepoClient` (4.15) vs 03-services `RepoAgent` /
+   `XRPCAgent` vs 02-store `StoreServices`.
+6. **TrackerService ownership and shape:** both 01 and 03 define
+   `Services/TrackerService.swift`; 01 returns typed refs with
+   `init(client:clock:)` and an `inout TrackerValue` mutator, 03 returns
+   `RepoRecord` with `init(agent:ids:clock:)` and a
+   `(JSONObject) -> JSONObject?` mutator. The write queue is
+   `ProjectWriteQueue` (01) vs `ProjectWriteChain` (03); `stripLinkedDone` and
+   `projectPercent` exist in both (01 `RecordBuilders`, 03 free functions).
+7. **Collection registry:** `Model/Collections.swift` with `trackerNS` and
+   `enum TrackerCollection` (01) vs `Services/TrackerCollections.swift` with
+   `TrackerNS.ns`, `enum TrackerCollections` static strings and `substrates`
+   (03).
+8. **Duplicate types:** `Substrate` (01 4.5 `LexEnum` vs 02 3.2 `Codable`
+   enum) and `RunningClock` (01 4.4 vs 02 `Store/Core/StoreTypes.swift`).
+9. **Comparators:** free `byEntryTime`/`byOccurrence`/`byNewest` +
+   `Array.stableSorted(by:)` in `Model/RecordOrder.swift` (01) vs
+   `enum TrackerSort` with a static `stableSorted(_:by:)` (03).
+10. **Local day / time files:** 03-services
+    `todayLocalDate(_:calendar: Calendar = .current)` contradicts this file's
+    "never `Calendar.current`" rule; 02-store names `Util/ISOTime.swift`,
+    this file puts `ISOTime` in `Util/LocalDay.swift`.
+11. **Leak-rule helpers** (`canReference`, `namesSpace`, `inferSpace`,
+    `spaceOf`, `opKey`): placed in `Util/SpaceURI.swift` here, specified again
+    inside the store (02-store 1.x tables, `OutboxOp.key(...)`).
+12. **Package manifest:** tools 6.0 with `.iOS("18.0")`/`.macOS("15.0")` here
+    vs tools 6.2 with iOS/macOS 27 (21-appintents-siri) vs tools 6.4 with
+    `.v27` (23-swiftui-xcode27).
+13. **`auto` entries:** number-only here vs time sessions too in 20-healthkit.

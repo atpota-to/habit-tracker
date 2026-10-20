@@ -10,6 +10,8 @@ Scope of this file, every one read in full:
   `projectSteps.js`, `completions.js`, `game.js`, `gameScorecard.js`,
   `cricket.js`, `journal.js`.
 - `src/constants/gamePresets.js`, `src/constants/schemes.js`.
+- `backend/lib/push-schedule.js` (the reminders' server twin, 2.5.1) and its
+  bench `backend/scripts/check-push.mjs`.
 - The benches that assert them: `scripts/check-checkin.mjs`,
   `scripts/check-checkin-flow.mjs`, `scripts/check-checkin-setup.mjs`,
   `scripts/check-reminders.mjs`, `scripts/check-tracker-models.mjs` (the groups
@@ -79,7 +81,7 @@ otherwise.
    weight is `0`); `dataset.rowRollup` returns `nil` when any field the
    expression reads is missing. Goals use the first, the dataset page the
    second. The parser is recursive descent (not shunting-yard); grammar in
-   2.8.6.
+   2.8.3.
 8. **Two different number voices.** `formatNum` is
    `Number#toLocaleString(locale, {maximumFractionDigits: 3})`: grouping,
    rounding half away from zero on the **shortest round-trip decimal**
@@ -317,6 +319,18 @@ Out-of-scope deps: `trackerGlyph.colorIdOf` (= `labelOf(t) ?? 'grey'`),
 | `reminderPrivacy` | `(kind) → string` | privacy sentence |
 | `deviceReminds` | `(deviceSnap) → bool` | any check-in with `remind: true` |
 | `reminderRow` | `(input) → {state, checked, disabled, description, showPrivacy}` | the switch row |
+
+`backend/lib/push-schedule.js` (the server twin, CommonJS; semantics in
+2.5.1): constants `MAX_COUNT`, `DEFAULT_RANDOM_WINDOW`, `CHECKIN_ID_RE`,
+`REMINDER_KINDS`, `STALE_MS` (30 min), `LOOKAHEAD_DAYS` (9), `PUSH_HOSTS`;
+functions `isDay`, `addDays`, `isoWeekday`, `parseClock`, `cleanClock`,
+`isValidTimeZone`, `offsetAt`, `localDay`, `zonedInstant`, `seedFor`, `lcg`,
+`windowMinutes`, `randomMinutes`, `normalizeScheduleInput`, `runsOn`,
+`momentsForDay`, `nextMoment`, `isMoment`, `isStale`, `keepDueMoment`,
+`isPausedAt`, `occurrenceRkey`, `reminderText`, `reminderPayload`,
+`scheduleFromRow`, `freshVeto`, `isPushEndpoint`, `readSubscriptionInput`.
+Only `reminderText`/`reminderPayload` (the notification's words and target)
+and the moment rules reach the native app; the rest is server-only.
 
 ### 1.6 `goals.js`
 
@@ -693,7 +707,7 @@ including their DST quirks):
   so it rounds the shortest decimal, not the binary value; then add the sign.
 - `toLocaleString()` with no options (levelText) is the same as `formatNum`
   for the integers it prints.
-- `formatCompact(n)`: `|n| < 1000` → `formatNum(n)`; else the first of
+- `formatCompact(n)`: `n == null || Number.isNaN(n)` → `'0'`; `|n| < 1000` → `formatNum(n)`; else the first of
   `1e9 'B'`, `1e6 'M'`, `1e3 'k'` with `|n| >= v`:
   `(n / v).toFixed(1).replace(/\.0$/, '') + suffix` (`1250` → `"1.3k"`,
   `12000` → `"12k"`, `1e21` → `"1000000000000B"`).
@@ -710,7 +724,7 @@ including their DST quirks):
 | `{ month: 'short', day: 'numeric' }` | `"MMMd"` | 20 Aug / Aug 20 |
 | `{ day: 'numeric', month: 'short' }` | `"dMMM"` | 31 Oct / Oct 31 |
 | `{ month: 'short', year: '2-digit' }` | `"MMMyy"` | Oct 26 / Oct 26 |
-| `{ weekday: 'short', month: 'short', day: 'numeric' }` | `"EEEMMMd"` | Mon 30 Jun / Mon, Jun 30 |
+| `{ weekday: 'short', month: 'short', day: 'numeric' }` | `"EEEMMMd"` | Tue 30 Jun / Tue, Jun 30 (30 June 2026 is a Tuesday) |
 | `toLocaleTimeString({ hour: 'numeric', minute: '2-digit' })` | `"jmm"` | 20:20 / 8:20 PM |
 
 Every formatter gets the injected `locale` and the injected `timeZone`
@@ -1065,7 +1079,14 @@ if put.length && done.length && t < until → { occurrence: done[done.length - 1
 null
 ```
 
-A paused check-in has no catch-up (its planned slots read `paused`).
+A paused check-in has no catch-up for a slot it never started (its planned
+slots read `paused`, which is neither `due` nor `in-progress`). An occurrence
+that was already **started** keeps its catch-up while paused: the record
+branch of `stateOf` runs before the pause check, so yesterday's started,
+unfinished `times` occurrence is `in-progress` with `catchUp: true` until the
+close, and `catchUpFor` returns it with reason `unfinished` (and `startTarget`
+resumes it). Verified: `{...evening, paused: true}` with yesterday n1 started
+20:31 unfinished, at `MON_AM` → `{ reason: 'unfinished', occurrence.state: 'in-progress' }`.
 
 #### 2.1.11 `nextOccurrence(checkin, device, records, now, opts)`
 
@@ -1222,7 +1243,7 @@ for k of kept.keys(): if judge(k) === 'met' && judge(k + step) !== 'met' → lon
 return { length: cur.length, unit, longest, thisPeriodMet: judge(current) === 'met', rested: cur.rested }
 ```
 
-Rules that follow (all asserted, section 5.1): one rest day per Monday-start
+Rules that follow (all asserted, section 5.3): one rest day per Monday-start
 week for `times`/`random`/`count per day`, none for `anytime` or a weekly
 count; a rest day does not add to the length; a weekday the schedule skips is
 `off` (neutral); a finished occurrence counts on its own `date` (a catch-up
@@ -1280,8 +1301,10 @@ capital letter keeps the word.)
   ${lower(name)} ${when}?`; project `Any progress on ${lower(name)}?`; others
   `${name} ${when}?`.
 
-`noLabelFor(tracker, kind, { day })`: amount/time `No ${lower(name)} ${when}`;
-workout `No training ${when}` if `isWorkout` else `No ${name} ${when}`; game
+`noLabelFor(tracker, kind, { day })` (here `name` is `lower(nameOf(tracker))`
+for every kind): amount/time `No ${name} ${when}`;
+workout `No training ${when}` if `isWorkout` else `No ${name} ${when}` (a
+dataset `Yoga` with no sets/reps field → `No yoga today`); game
 `No game ${when}`; note/choice/project `Nothing ${when}`; rating/yesno/count →
 null.
 
@@ -1858,6 +1881,101 @@ device, day).filter(o => o.at)` (the backend's `momentsForDay` equals it for
 21 consecutive days in the bench). Native local notifications must be
 scheduled from the same function.
 
+#### 2.5.1 The backend twin: `backend/lib/push-schedule.js`
+
+The server's copy of the reminder maths (no dependencies, no clock; asserted
+by `backend/scripts/check-push.mjs`, 38 599 checks, and compared with the
+app's model by `scripts/check-reminders.mjs`). TrackerKit does not port it
+whole (it reads Postgres rows and Web Push subscriptions), but it fixes what a
+reminder says and when it fires, and a native local notification must agree
+with it so the iPhone and a web device remind on the same moment with the same
+words.
+
+**Parity contract** (copies of `checkin.js`; change one, change the other):
+`seedFor`, `lcg`, the single warm-up, the stratified `randomMinutes`,
+`windowMinutes` (missing/malformed/equal/start ≥ 1440 → 10:00..20:00; `end <=
+start` runs past midnight and keeps the late moments on the start day),
+the `times` rule (the earliest `count` device times, sorted, deduplicated,
+`'24:00'` and malformed dropped), `runsOn` (empty `days` = every day), and
+wall time → instant exactly as `new Date(y, m, d, 0, minutes)` in the zone.
+Its civil-day helpers (`ymd`, `isDay`, `addDays`, `isoWeekday`) are zone-free
+(`Date.UTC` arithmetic), which gives the same answers as the app's local-noon
+versions.
+
+- `zonedInstant(day, minutes, tz)`: `t = Date.UTC(y, m0, d, 0, trunc(minutes))`;
+  `before = offsetAt(t - 86 400 000)`, `after = offsetAt(t + 86 400 000)`;
+  candidates `[t - before, t - after]` deduplicated, kept when
+  `offsetAt(u) === t - u`; the smallest, else `t - before`. Null for a non-day,
+  non-finite or negative minutes. `offsetAt` reads the zone through `Intl`
+  (whole seconds). This is the algorithm of 2.0.1: in Swift
+  `JSCalendar(timeZone: TimeZone(identifier: tz)!).make(y, m0, d, 0, minutes)`
+  serves both.
+- `momentsForDay(schedule, day)`: `[]` unless kind `times`/`random`, a valid
+  day, `runsOn`, and a valid zone; `count` an integer clamped 1..24 (else 1);
+  minutes = `timeMinutes(times).slice(0, count)` or
+  `randomMinutes(checkinId, day, count, window)`; instants by `zonedInstant`,
+  nulls dropped, sorted; `[{ date: day, n: i + 1, at }]`. Equal to
+  `occurrencesFor(...).filter(o => o.at)` (date, n, at ms).
+- `nextMoment(schedule, afterMs)`: `start` = the zone's civil day of `afterMs`
+  minus one; for `i = 0...9` (`LOOKAHEAD_DAYS`) take that day's moments with
+  `at > afterMs` (strictly), keep the earliest; after a day, stop when a best
+  exists, `i > 0` and the day is later than `best.date`. Null with no times,
+  for `count`/`anytime`, or a bad zone. Pauses are not looked at here.
+- `isMoment(schedule, date, n, atMs)`: a moment of that day with the same `n`
+  and `at`. `isStale(atMs, nowMs) = nowMs - atMs > STALE_MS` (30 minutes: a
+  reminder more than 30 minutes late is skipped, not sent).
+- `keepDueMoment(row, schedule, nowMs)`: the stored `next_due_at` when it is
+  at or before `nowMs`, not stale, `next_due_date` a day, `next_due_n` an
+  integer, and still `isMoment` of the new schedule → `{ at, date, n }`; else
+  null (a rename keeps it, a new time drops it).
+- `isPausedAt(schedule, atMs)`: `paused === true`, or `pausedUntil` parses and
+  is later than `atMs`. A pause is judged when the moment comes.
+- `freshVeto(fresh, schedule, moment)` (against the public check-ins record
+  read at send time; fresher data only ever skips): no fresh check-in → `''`;
+  `paused` → `'paused'`; account `pausedUntil > moment.at` → `'paused'`; the
+  fresh kind not `times`/`random` or not the device schedule's kind, `moment.n`
+  above the fresh count (clamped 1..24), or the moment's date not on the fresh
+  `days` (valid 1..7 only; empty = every day) → `'changed'`; else `''`.
+- `occurrenceRkey(id, date, n)`: the app's rule (`n` integer 1..99), null otherwise.
+- `reminderText(name)` → `{ title, body: '' }` (verbatim):
+  ```js
+  const base = String(name || '').trim().replace(/\s*check-?in$/i, '').trim()
+  const said = /^[A-Z][a-z]/.test(base) ? base[0].toLowerCase() + base.slice(1) : base
+  title = said ? `Time for your ${said} check-in` : 'Time for your check-in'
+  ```
+  (`checkinFlow.lower`'s rule: an acronym such as `AM meds` stays; only the
+  first letter is lowered, `Weekend Review` → `weekend Review`.)
+- `reminderPayload(schedule, moment)` → `{ v: 1, kind: 'checkin-reminder',
+  title, body, url: `/check-in/${encodeURIComponent(checkinId)}`, tag:
+  `checkin-${checkinId}`, checkinId, date: moment?.date || null, n:
+  moment?.n || null, at: moment?.at || null }`.
+- `normalizeScheduleInput(input)` → `{ ok: true, schedule }` or `{ ok: false,
+  error }`, errors verbatim and in this order: `A schedule is required`,
+  `Invalid check-in id`, `Only check-ins at set times or random moments can
+  remind`, `Invalid time zone` (an IANA zone `Intl` knows, ≤ 64 characters),
+  `A check-in at set times needs a time on this device`, `Invalid random
+  window`. On success: name = first 64 code points of the trimmed name;
+  `times` cleaned, deduplicated, sorted **and capped at 24** (the client's
+  `reminderSchedule` does not cap); `window` `{ from, to }` cleaned (two
+  different times) or null; `pausedUntil` re-serialized through
+  `toISOString()` (null when it does not parse).
+- `scheduleFromRow`, `PUSH_HOSTS` (`fcm.googleapis.com`,
+  `android.googleapis.com`, `updates.push.services.mozilla.com`,
+  `push.services.mozilla.com`, `web.push.apple.com`, `push.apple.com`,
+  `notify.windows.com`, host-suffix match), `isPushEndpoint` (https, no
+  credentials, ≤ 1024 characters) and `readSubscriptionInput` (`p256dh`
+  16..256 and `auth` 8..128 base64url characters): server-only, not ported.
+
+**Native mapping.** The iOS app plans `UNNotificationRequest`s itself:
+`content.title = reminderText(checkin.name).title` (empty body), the request
+identifier `occurrenceRkey(id, date, n)` (unique per moment), the
+`threadIdentifier` `checkin-<id>` (the web `tag`: one stack per check-in), and
+`userInfo` `{ checkinId, date, n }` opening `/check-in/<id>`. Because a local
+notification cannot be vetoed when it fires, the planner leaves out moments
+for which `isPausedAt` is true at planning time and re-plans whenever
+`paused`, `pausedUntil`, the schedule, the device times/window or the zone
+change (and at launch and midnight, within iOS's 64 pending requests; 3.11).
+
 ### 2.6 `goals.js` (the goal engine)
 
 #### 2.6.1 Return shape (R12)
@@ -1965,7 +2083,7 @@ label = `${disp(currentReal)} / ${disp(targetReal)} ${unit}`.trim()        // di
 - `targetFraction(current, start, target, direction)`:
   `denom = increase ? target - start : start - target`;
   `numer = increase ? current - start : start - current`;
-  `denom === 0 → (current === target ? 1 : 0)`; else `numer / denom`.
+  `!denom` (0 or NaN) `→ (current === target ? 1 : 0)`; else `numer / denom`.
   A `decrease` with no start uses start 0, so the denominator is negative:
   71.8 against 70 gives `-71.8 / -70 = 1.0257` → progress 1 while `met` is
   false (fact 5).
@@ -2138,8 +2256,9 @@ given (a project with a goal falls to the number-like branch).
   iterate trackers in a deterministic order, e.g. sorted by URI, and document
   it), group entries that have both `startedAt` and `endedAt` by the exact
   `startedAt` string; groups of 2+ → `{ trackerUri, startedAt, sessions: [{ rkey, endedAt, seconds }] }`
-  with sessions sorted by `String(endedAt)`. (No `trackerKind` check: any
-  entry with both stamps counts.)
+  with sessions sorted by `String(endedAt)`; within one tracker the groups
+  come in first-seen order of their `startedAt` (Map insertion order, not
+  sorted). (No `trackerKind` check: any entry with both stamps counts.)
 - `fieldSeries(entries, key, scale)`: per row with a date and a field value
   `!= null`: `{ value: { date, value: fromStored(Number(v) || 0, scale) } }`;
   sorted by date.
@@ -2254,7 +2373,9 @@ const BINDABLE = ['number', 'rating', 'duration', 'toggle']
 - `isCountCtx(ctx) = ctx.basis === 'count' || list || game`;
   `isTimeCtx = time`; `numStr(scaled, scale) = scaled == null || '' ? '' : String(fromStored(Number(scaled), scale))`
   (`String` = `jsNumberString`).
-- `goalFormFrom(goal, ctx)`: a goal of another type → `{}`; `secs` (time,
+- `goalFormFrom(goal, ctx)`: `g = goal && goal.type === ctx.type ? goal : {}`
+  (a goal of another type is read as `{}`, so the form is still fully built,
+  from the defaults below; the function never returns `{}`); `secs` (time,
   target present) = `max(0, floor(Number(target)) || 0)`;
   ```
   targetHours = secs != null ? String(floor(secs / 3600)) : ''
@@ -2479,7 +2600,7 @@ last entry of today); `withUnit(s, unit) = `${s}${unit ? ` ${unit}` : ''}``.
 | game | `${n} played ${word}` |
 | project | `${done} of ${total} steps` |
 | rating | `''` |
-| toggle | `${count > 0} of ${within.length || count} done ${word}` |
+| toggle | `${kept} of ${within.length || kept} done ${word}` where `kept` = number of in-period entries whose real value is `> 0` (non-finite values dropped first) |
 | reach with a target | `${fmtReal(cur)} of ${fmtShort(target)} ${word}` where `cur` = latest (last value or 0), mean (or 0) or sum, by `goal.aggregation` (no aggregation → sum) |
 | else | `${withUnit(fmtReal(cur), unit)} ${word}` |
 
@@ -2510,7 +2631,9 @@ last entry of today); `withUnit(s, unit) = `${s}${unit ? ` ${unit}` : ''}``.
 - `weekNumberFigures(tracker, entries, win, now)`: `days` = window columns up
   to today; values of entries on those days; `total`, `best` (max), `mean`;
   with a goal type: `kept = days.filter(keptOnDate(...)).length`, `short =
-  max(0, days - kept)`; `{ kept, short, days, total: withUnit(fmtReal(total)), best, mean: withUnit(fmtShort(round1(mean), max(scale, 1))), unit }`.
+  max(0, days - kept)`; `{ kept, short, days, total: withUnit(fmtReal(total)), best: withUnit(fmtReal(best)), mean: withUnit(fmtShort(round1(mean), max(scale, 1))), unit }`
+  (`days` here is the count of window columns up to today; `best` and `mean`
+  are null with no values in the window; `kept`/`short` null without a goal type).
 - `quickInputFor(tracker)`: null for none, archived, non-number, connected;
   `inputMethod || 'value'`, with `timer` read as `value`.
 - `pickerBounds(tracker, entries, { ceiling = 0, now })`:
@@ -2613,7 +2736,7 @@ hmsToSeconds({h, m, s}):  each floor(Number(x)) || 0; max(0, h*3600 + m*60 + s)
 - `relativeTime(iso)`: falsy → `''`; `s = floor((now - t) / 1000)`; `< 45`
   `now`; `< 3600` `${floor(s/60)}m`; `< 86400` `${floor(s/3600)}h`; days `< 7`
   `${d}d`; else localized `{ month: 'short', day: 'numeric' }`. Real clock in JS.
-- `timeLabel(iso)`: localized `{ hour: 'numeric', minute: '2-digit' }`.
+- `timeLabel(iso)`: falsy → `''`; else localized `{ hour: 'numeric', minute: '2-digit' }`.
 - `dayLabel(dateStr)`: real clock: today `Today`, yesterday `Yesterday`
   (`setDate(-1)`), else `{ weekday: 'short', month: 'short', day: 'numeric' }`
   of the local midnight.
@@ -3184,7 +3307,7 @@ deriveCricketResult(session):
    mineWins = mine.allClosed && mine.points >= opp.points; oppWins likewise
    only mine → 'win'; only opp → 'loss'; both → by points (equal 'draw')
    neither → points leader, equal 'draw'
-markGlyph(c) = c <= 0 ? '' : c === 1 ? '╱' : c === 2 ? '✕' : '⊘'
+markGlyph(count) = (c = max(0, floor(Number(count) || 0))) <= 0 ? '' : c === 1 ? '╱' : c === 2 ? '✕' : '⊘'
 ```
 
 `anyPlay` ignores marks below three: a match with only two marks on 20 reads
@@ -3259,7 +3382,9 @@ before that round's opponent marks.
   toggle → the label when `>= 1` else skip; else `formatNum(real)`; a part is
   `v` (plus ` ${unit}` when there is exactly one field) when the schema has one
   field or the field is a toggle, else `${label} ${v}`; joined `' · '`.
-- `roundRows(tracker, session)`: rounds sorted by `index ?? 0`;
+- `roundRows(tracker, session)`: `session.value.rounds` only (unlike
+  `cricketState`/`gameSessionTotal`, a bare `session.rounds` is not read),
+  sorted by `index ?? 0`;
   `{ index: r.index ?? i, n: i + 1, mine, opp, round }` with cricket rounds read
   by `cricketTurnWords`.
 - `matchTotals(tracker, session)`: cricket → points; scoring key or count →
@@ -3738,9 +3863,10 @@ public struct GoalEngine: Sendable {
 // Util/Goals/GoalForm.swift
 public struct GoalBinding: Sendable, Hashable { public var basis: GoalBasis; public var key: String?; public var scale: Int; public var unit: String }
 public struct GoalBindingOption: Sendable, Hashable { public var id: String; public var basis: GoalBasis; public var key: String?; public var label: String; public var scale: Int; public var unit: String }
+public struct RatingBounds: Sendable, Hashable { public var min: Double; public var max: Double }   // a tuple would break Hashable
 public struct GoalContext: Sendable, Hashable {
     public var type: GoalChoice; public var substrate: Substrate; public var inputMethod: InputMethod?
-    public var scale: Int; public var unit: String; public var bounds: (min: Double, max: Double)?   // use a small struct for Hashable
+    public var scale: Int; public var unit: String; public var bounds: RatingBounds?
     public var basis: GoalBasis?; public var bindKey: String?; public var needsBinding: Bool
 }
 public struct GoalFormDraft: Sendable, Hashable {     // every figure a REAL-valued string, as the JS form
@@ -3920,7 +4046,8 @@ public struct CategoryWeek: Sendable, Hashable { public var label: String; publi
 public struct SessionRow: Sendable, Hashable { public var id: String; public var rkey: String; public var entry: EntryRef; public var seconds: Double; public var title: String; public var subtitle: String?; public var value: String; public var label: String }
 public struct ClockModel: Sendable, Hashable { public var uri: String; public var name: String; public var category: String?; public var categories: [String]; public var seconds: Int; public var since: String; public var mine: Bool; public var known: Bool }
 public struct CategoryChoice: Sendable, Hashable { public var value: String; public var label: String }
-public struct ConflictChoice: Sendable, Hashable { public var id: String; public var startText: String; public var text: String; public var options: [(value: String, title: String, description: String)]; public func dropFor(_ keep: String) -> [String] }
+public struct ConflictOption: Sendable, Hashable { public var value: String; public var title: String; public var description: String }   // value = the session rkey
+public struct ConflictChoice: Sendable, Hashable { public var id: String; public var startText: String; public var text: String; public var options: [ConflictOption]; public func dropFor(_ keep: String) -> [String] }
 public struct RemovedCategory: Sendable, Hashable { public var list: [String]; public var removed: String?; public var index: Int }
 public struct TimeTracking: Sendable {
     public let cal: JSCalendar; public let dates: Dates
@@ -4482,7 +4609,9 @@ public struct CheckinSetup: Sendable {
 // Util/Checkin/Reminders.swift
 public enum ReminderEligibility: String, Sendable { case ok, kind, noTime = "no-time" }
 public struct ReminderSchedule: Sendable, Hashable, Codable {
-    public var checkinId: String; public var name: String; public var kind: ScheduleKind; public var count: Int; public var days: [Int]
+    // `kind` is the raw string ("times" | "random"): 01-model's `LexEnum` is not `Codable`, so a
+    // `ScheduleKind` stored property would stop `Codable` synthesis (verified with swiftc 6.4.1).
+    public var checkinId: String; public var name: String; public var kind: String; public var count: Int; public var days: [Int]
     public var times: [String]; public var window: CheckinWindow?; public var timezone: String; public var paused: Bool; public var pausedUntil: String?
 }
 public struct ReminderRowInput: Sendable { public var support: String?; public var eligibility: ReminderEligibility = .ok; public var config: String?
@@ -4500,6 +4629,12 @@ public enum Reminders {
     public static func privacy(kind: ScheduleKind?) -> String
     public static func deviceReminds(_ settings: [String: CheckinDevice]) -> Bool
     public static func row(_ i: ReminderRowInput) -> ReminderRow
+    // backend/lib/push-schedule.js twins the native planner needs (2.5.1)
+    public static let staleSeconds: TimeInterval = 30 * 60
+    public static func notificationTitle(_ name: String?) -> String           // reminderText(name).title
+    public static func notificationThread(_ checkinId: String) -> String      // "checkin-<id>" (the web tag)
+    public static func deepLink(_ checkinId: String) -> String                // "/check-in/" + percent-encoded id
+    public static func isPausedAt(paused: Bool, pausedUntil: String?, at: Date) -> Bool
 }
 ```
 
@@ -4699,7 +4834,8 @@ day; count/anytime ignore days. `isPaused(moodSample, NOW)` true;
 | `randomMinutes('a','2026-10-18',3,{from:'24:00',to:'10:00'})` | `[625, 901, 1061]` (start 1440 → default window) |
 | `occurrencesFor(moodLive, {window: 10-20}, TODAY)` | n 1..3 at `2026-10-18T10:41Z`, `13:28Z`, `17:35Z` (11:41, 14:28, 18:35 BST); rkeys `mood-sample-2026-10-18-<n>` |
 | same with window 22:00-02:00 | `2026-10-18T21:40Z`, `22:47Z`, `2026-10-19T00:26Z`, all `date == TODAY` |
-| `occurrencesFor(mood, {window: {start:'00:00', end:'06:00'}}, '2026-03-29')` | `00:14Z`, `02:03Z`, `04:10Z` (the 02:03 local draw moved past the gap) |
+| `occurrencesFor(moodLive /* id 'mood-sample' */, {window: {start:'00:00', end:'06:00'}}, '2026-03-29')` | draws `[14, 183, 310]` → `00:14Z`, `02:03Z`, `04:10Z` (00:14 GMT, 03:03 BST, 05:10 BST: no draw of this seed lands in the 01:00-02:00 gap) |
+| same schedule with id `'mood'` | draws `[101, 163, 272]` → `01:41Z`, `01:43Z`, `03:32Z`: the 101-minute draw (01:41, inside the gap) moves forward to 02:41 BST and lands two minutes before the 02:43 draw; n stays 1, 2, 3 in instant order |
 | `occurrencesFor(moodLive, nil | {window:{start:'nope'}} | {from:'09:00',to:'09:00'}, TODAY)` | the same three moments as the default |
 | thirty consecutive days from `2026-10-01` | thirty distinct draws |
 | `occurrencesFor({...moodLive, schedule: {random, 3, days: [1]}}, devR, TODAY)` | `[]` |
@@ -4886,8 +5022,11 @@ nil or an array → `{}`.
 
 ### 5.4 Check-in flow (`CheckinFlowTests`, from `check-checkin-flow.mjs`)
 
-Inline trackers (the fixture's): `Run` (presets 5 km = 50 set, 10 km = 100
-set; goal reach sum 200 period week scope current cadence weekly; scale 1 km);
+Inline trackers (the fixture's, `scripts/preview/fixture.mjs`): `Run`
+(presets `{ label: '5 km', value: 50, op: 'set' }`, `{ label: '10 km', value:
+100, op: 'set' }`: the labels are stored, an unlabelled preset would read
+`5.0 km` through `fmtReal(…, 1)`; goal reach sum 200 period week scope current
+cadence weekly; scale 1 km);
 `Water` (counter, glasses, goal reach latest 8 cadence daily); `Mood` (rating
 1..5 labels Awful, Low, Okay, Good, Great; unlisted); `Weight` (value kg scale
 1, no goal); `Stretch` (toggle, streak daily); `Strength` (dataset fields
@@ -5090,6 +5229,20 @@ phone = `{ …, answered: [], skipped: [], startedAt: '2026-10-18T20:20:00.000Z'
 | precedence: unsupported beats unconfigured beats …; ios beats kind; kind beats unconfigured; unconfigured beats denied; denied beats offline | |
 | `deviceReminds({checkins: {evening: {remind: true}}})` / none / `{}` / nil | true / false / false / false |
 | copy: every line sentence case, no `—`/`!`, no `PDS`/`substrate`/`VAPID`/`endpoint`/`push service`; privacy lines one sentence ending in `.` | |
+
+Backend twin (`backend/scripts/check-push.mjs`, `PushScheduleParityTests`;
+values re-run against `backend/lib/push-schedule.js`):
+
+| Call | Expected |
+|---|---|
+| `reminderText('Evening')`, `('Evening check-in')`, `('Weekend review')`, `('AM meds')`, `('PT with Sam')`, `('Weekend Review')` | `Time for your evening check-in`, `Time for your evening check-in`, `Time for your weekend review check-in`, `Time for your AM meds check-in`, `Time for your PT with Sam check-in`, `Time for your weekend Review check-in` |
+| `reminderText('')`, `(nil)`, `('Check-in')`, `('  morning Checkin ')` | `Time for your check-in` ×3, `Time for your morning check-in`; body `''` always |
+| `reminderPayload({checkinId 'evening', name 'Evening'}, {date TODAY, n 1, at 123})` | `{ v 1, kind 'checkin-reminder', title 'Time for your evening check-in', body '', url '/check-in/evening', tag 'checkin-evening', checkinId 'evening', date TODAY, n 1, at 123 }` |
+| `zonedInstant('2026-10-18', 1500, 'Europe/London')`, `('2026-03-29', 90, London)`, `('2026-10-25', 90, London)`, `('2026-02-30', 600, 'UTC')` | `2026-10-19T00:00:00.000Z`, `2026-03-29T01:30:00.000Z`, `2026-10-25T00:30:00.000Z`, nil |
+| `nextMoment({evening, times ['20:30'], count 1, London}, Date.parse('2026-10-18T19:20:00Z'))` | `{ date '2026-10-18', n 1, at 2026-10-18T19:30:00.000Z }`; from that `at` → the next day's; from `at - 1` → that `at` |
+| `nextMoment` with no times / kind count / zone `Nowhere/Land` | nil |
+| `isStale(at, at + 29 min)`, `(at, at + 31 min)` | false, true |
+| `isPausedAt({paused: true})`, `pausedUntil '2026-10-20T00:00:00Z'` at 18 Oct, `'2026-10-01T00:00:00Z'` | true, true, false |
 
 ### 5.8 Goal engine (`GoalEngineTests`)
 
@@ -5527,3 +5680,170 @@ local day of start).
 7. **`levelWords()` with no argument** returns head `'undefined'` in JS (the
    bench asserts it). Swift's non-optional `level` cannot produce it; drop that
    one assertion.
+
+---
+
+## Verification log
+
+Adversarial pass against the source (2026-10-20). Every scoped file was read
+in full: the 30 `src/utils/*.js` modules, `src/constants/gamePresets.js`,
+`src/constants/schemes.js`, `backend/lib/push-schedule.js`, plus the
+out-of-scope helpers this spec quotes (`kinds.goalOf`/`GOALS_FOR_INPUT`/
+`REACH_AGG_FOR_INPUT`, `kept.paceFor`, `connection.unitFor`/`hasConnection`,
+`trackerSettings.goalScaleOf`/`goalMeasure`, `trackerDraft.clampText`/
+`clampCategory`, `trackerPage.goalRowWords`). Values were re-run with Node
+22.22.0 under `TZ=Europe/London` (and `America/Santiago` for the skipped
+midnight) with throwaway scripts outside the repo; Swift snippets were
+type-checked and run with swiftc 6.4.1 (Linux, `-swift-version 6`).
+
+**Benches run:** `check-checkin-flow` 210/210, `check-checkin-setup` 33/33,
+`check-reminders` 281/281, `check-tracker-models` 759/759 (hooks group skipped:
+no esbuild), `check-timeprojgame` 139/139, `check-journalboard` 233/233,
+`backend/scripts/check-push` 38 599/38 599. `check-checkin` passes every model
+group, then stops at its last group on `import 'react'` from
+`src/state/checkinDevice.js` (no `node_modules` here), so its final
+store-facing assertions were not run.
+
+**Completeness:** every `export` of every scoped file (230+ names, including
+`APPENDING_KINDS`, `dailyCountEntries`, `BADGES_BY_ID`, `LAST_CLOCK_KEY`,
+`NO_CATEGORY`, `REMINDER_KINDS`, the `CATEGORY_MAX_CHARS`/`MAX_CATEGORIES`
+re-export) appears in sections 1 to 3. The one gap was
+`backend/lib/push-schedule.js`, which was in scope but only mentioned.
+
+**Claims checked (about 560), by category:**
+
+| Category | Checked | How |
+|---|---|---|
+| JS local time and DST (2.0.1, 5.1, fact 2) | 15 | node, both zones |
+| Check-in PRNG, seeds, LCG, random moments, slot instants | 32 | node + the Swift port run side by side (24-moment window past midnight identical) |
+| Check-in model rules (rkeys, days, schedules, states, catch-up, hero, start, queue, streak) | 30 | code reading + node |
+| Check-in flow words and vectors (5.4) | 48 | node |
+| Check-in setup words and validation (5.6) | 26 | node |
+| Reminders copy, row state machine, backend twin | 30 | code reading + node |
+| Goal engine rows (5.8) | 38 | node, every row re-derived |
+| Metrics (5.9) | 14 | node |
+| Analytics, rollup grammar and errors, game analytics (5.10) | 42 | node |
+| Goal form and goal words (5.14) | 46 | node |
+| Readings, format, num, duration, dates, labels (5.11, 5.12, 2.0.2, 2.0.3) | 92 | node (incl. de-DE/fr-FR U+202F, en-GB/en-US date words) |
+| Leveling, level words, schemes (5.13) | 47 | node |
+| Time tracking, time entry, pace, clock (5.15) | 36 | node |
+| Dataset (5.16) | 22 | node |
+| Projects, steps, completions (5.17) | 16 | node |
+| Games, scorecard, cricket, presets (5.18, 2.19.4) | 32 | node + verbatim catalog compare |
+| Journal (5.19) | 16 | node |
+| Swift mapping compiles (3.x) | 8 | swiftc 6.4.1 |
+
+**Corrections made (old → new):**
+
+1. Fact 7: rollup grammar "in 2.8.6" → "in 2.8.3" (2.8.6 does not exist).
+2. 2.1.10: "A paused check-in has no catch-up" → true only for slots never
+   started; a started, unfinished `times` occurrence stays `in-progress` with
+   `catchUp` while paused (the record branch of `stateOf` precedes the pause
+   check) and `catchUpFor` returns it (`reason: 'unfinished'`). Re-run in node.
+3. 2.1.16: "Rules that follow (all asserted, section 5.1)" → "section 5.3"
+   (5.1 is JSCalendar; the streak table is 5.3).
+4. 2.2.2 `noLabelFor`: workout fallback `No ${name} ${when}` → the name is
+   `lower(nameOf(tracker))` for every kind (`Yoga` → `No yoga today`).
+5. 2.0.3 date-words table: `Mon 30 Jun / Mon, Jun 30` → `Tue 30 Jun / Tue, Jun 30`
+   (30 June 2026 is a Tuesday; node prints the latter).
+6. 2.9 `goalFormFrom`: "a goal of another type → `{}`" (read as the return
+   value) → `g = goal.type === ctx.type ? goal : {}`, the form is still built
+   from the defaults.
+7. 2.11.4 `runningTotal` toggle row: `${count > 0} of …` (a boolean) →
+   `${kept} of ${within.length || kept} done ${word}`, `kept` = in-period real
+   values `> 0`.
+8. 2.6.5 `targetFraction`: `denom === 0` → `!denom` (0 or NaN both take the
+   `current === target ? 1 : 0` branch).
+9. 5.2 DST random vector: "(the 02:03 local draw moved past the gap)" was
+   wrong (`mood-sample` draws 14, 183, 310 minutes: 00:14 GMT, 03:03 BST,
+   05:10 BST; none is in the gap) → corrected, and added the `'mood'` id
+   vector whose 101-minute draw (01:41, in the gap) moves to 02:41 BST
+   (`01:41Z`, `01:43Z`, `03:32Z`).
+10. 5.4 fixture: `Run` "presets 5 km = 50 set, 10 km = 100 set" → the presets
+    carry `label: '5 km'` / `'10 km'` (`scripts/preview/fixture.mjs`); without
+    the labels `amountPicks` reads `5.0 km` / `10.0 km`, so the quoted
+    expected values were not reproducible from the stated fixture.
+11. 3.5 Swift: `GoalContext.bounds: (min: Double, max: Double)?` inside a
+    `Hashable` struct does not compile → `RatingBounds` struct (verified).
+12. 3.8 Swift: `ConflictChoice.options` tuple array inside a `Hashable`
+    struct → `ConflictOption` struct.
+13. 3.11 Swift: `ReminderSchedule: Codable` with `kind: ScheduleKind` does not
+    compile (01-model `LexEnum` is not `Codable`) → `kind: String` raw
+    (verified with swiftc).
+14. 2.19.1 `markGlyph(c)`: added the `max(0, floor(Number(count) || 0))`
+    normalization the code applies first.
+
+**Added (omissions, semantics read from the source):**
+
+- 2.5.1 and an inventory paragraph in 1.5 for `backend/lib/push-schedule.js`:
+  the parity contract, `zonedInstant` (= the 2.0.1 algorithm with an explicit
+  zone), `momentsForDay`, `nextMoment` (9-day lookahead, strict `>`),
+  `isMoment`, `isStale` (30 min), `keepDueMoment`, `isPausedAt`, `freshVeto`,
+  `reminderText` (verbatim regex and words), `reminderPayload` (`url
+  /check-in/<id>`, `tag checkin-<id>`), the `normalizeScheduleInput` error
+  strings and its 24-time cap, the server-only parts, and how the native
+  planner maps them onto `UNNotificationRequest` (title, identifier,
+  thread, user info, pause handled at planning time).
+- 3.11 `Reminders`: `staleSeconds`, `notificationTitle`, `notificationThread`,
+  `deepLink`, `isPausedAt`.
+- 5.7: a backend-twin table (reminderText ×10, reminderPayload, zonedInstant
+  ×4, nextMoment ×5, isStale ×2, isPausedAt ×3), every value re-run.
+- 2.8.1 `findSessionConflicts`: groups within one tracker come in first-seen
+  `startedAt` order (Map insertion order).
+- 2.12.3: `formatCompact(null | NaN)` → `'0'`; `timeLabel('')` → `''`.
+- 2.19.3 `roundRows` reads `session.value.rounds` only.
+- 2.11.5 `weekNumberFigures`: `best` is `withUnit(fmtReal(best))`; `best`,
+  `mean` null with no values; `kept`/`short` null without a goal type.
+- Scope list at the top: the backend twin and `check-push.mjs`.
+
+**Cross-spec conflicts (noted, not resolved):**
+
+- `SessionConflict` is declared twice in the TrackerKit module: 02-store
+  `Store/StoreTypes.swift` (`Codable`, nested `Session`) and this spec
+  `Util/Analytics/Analytics.swift` (nested `Stop`). One owner is needed. The
+  conflict order also differs: 02-store suggests sorting by
+  `(trackerUri, startedAt)`; this spec sorts trackers by URI and keeps the
+  JS first-seen `startedAt` order inside a tracker.
+- 05-utils-trackers names this spec's types `Format` (`formatNum`,
+  `formatReading`), `Duration` and `Goals` (`deriveGoalStatus`) in its
+  dependency list and section 2.0.1, but `JSFormat`, `DurationText` and
+  `GoalEngine` elsewhere (its section 4); this spec defines `JSFormat`,
+  `DurationText`, `GoalEngine`.
+- 06-utils-social expects `Rollup.rollupAstsFor` / `Rollup.astVars`; this spec
+  puts them at `DatasetSchema.rollupAsts` and `Rollup.vars`. It also calls
+  `DatasetSchema.fieldDisplay` as if static; here it is an instance method
+  (it needs a locale for `formatNum`).
+- `colorIdOf` (`trackerGlyph.js`) is specified by 05 (`labelOf(x) || 'grey'`)
+  and also declared here as `TrackerLabels.colorIdOf`; pick one home.
+- `RunningClock`, which `Clocks`, `TimeTracking` and `CheckinFlow` take, is
+  declared in both 01-model and 02-store (`StoreTypes.swift`); and 02-store
+  re-declares `Substrate` and `JSONValue` that 01-model owns.
+- 01-model types the goal lens (`Goal.type: GoalType?`, `targetValue: Int?`,
+  `Milestone.order: Int?`) while this spec needs the raw values (an unknown
+  goal type is echoed, `direction` is compared as a raw string, `order` may
+  be a string or `null`): the lens must expose `raw` (it does through
+  `LexiconObject.raw`) and the ports must read it there.
+- Open question 1 (one record envelope: `RecordRef<V>` vs 02-store's
+  `RepoRecord`) still stands.
+
+**Residual concerns:**
+
+- `check-checkin.mjs` could not finish here (React import), so its last
+  group was not re-run; the vectors of 5.2/5.3 were spot-checked (seeds, LCG,
+  moments, rkeys, schedules, the paused catch-up) rather than all re-derived.
+- The 5.2/5.3/5.11/5.17 rows that depend on the bench fixtures
+  (`RECORDS`, the readings and kitchen fixtures) were taken on trust from the
+  passing benches, not rebuilt; a Swift test author must port the fixtures
+  exactly (labels, scales, dates) or the strings will drift (correction 10
+  is an example).
+- Date words through Foundation on Linux (swift-corelibs ICU) can differ from
+  V8's ICU in punctuation (en-GB `Monday, 4 January 2027` vs
+  `Monday 4 January 2027`); the tests must keep the benches' tolerant regexes.
+- `formatNum`'s half-away-from-zero on the shortest decimal must be built by
+  hand or with `Decimal(string: jsNumberString(abs(n)))`; `NumberFormatter`
+  defaults would silently round half-even on the binary value.
+- Native reminders cannot run the server's fire-time `freshVeto`/`isPausedAt`;
+  the plan-time skip in 2.5.1 is a behaviour change for a pause set on
+  another device while this one is offline (the iPhone would still fire
+  until it next syncs). Open question 3 should decide whether the backend
+  keeps sending push to iOS too.

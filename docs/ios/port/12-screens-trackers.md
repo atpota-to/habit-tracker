@@ -296,7 +296,7 @@ Content scrolls under the large title; pull to refresh runs
   to 320) and the `List | Board` segmented sized to its words. **No** `New`
   button here: New tracker is the sidebar's (`N`).
 - The list column keeps a 760 pt measure; the groups sit on one `surface`
-  card (radius 26, padding 12/20/12, a 1 pt `fill2` ring).
+  card (radius 24 = `--r-card`, padding 12/20/12, a 1 pt `fill2` ring).
 - Tools row: the count at the left; at the right, grouped by folder, a text
   button `+ New folder` first, then `SelectMenu(look: .outline, label:
   "Group by", lead: "Group by")` with options `Check-in` and `Folder`.
@@ -335,8 +335,12 @@ the minute change. Pure (port `utils/boardGroups.js` exactly):
 
 ### 2.5 A row (`TrackerListRow` → `TrackerRow`)
 
-`TrackerRow(color: labelOf(tracker), icon: TrackerGlyph, name: name ??
-"Untitled", subtitle: rowReading(…), target: .open(tracker), action:)`.
+`TrackerRow(color: colorIdOf(tracker) (= labelOf(tracker) ?? "grey"),
+icon: TrackerGlyph, name: name ?? "Untitled", subtitle: rowReading(…),
+target: .open(tracker), action:)`. Note the two name fallbacks: the row
+(and its `sheet` labels) say `Untitled`, while `oneTapFor`'s own
+accessibility labels (`toggle`, `step`, `start`, `stop`, `open`) fall back
+to `this tracker`.
 
 **The reading** (`boardTiles.rowReading`, TrackerKit `RowReading`): a
 figure with its unit and scope, then ` · automatic` when connected, then
@@ -354,7 +358,7 @@ figure with its unit and scope, then ` · automatic` when connected, then
 | number · counter | `{n} of {target} {unit}` (a pace target), else `{n} {unit} today` |
 | number · toggle | `{n}-day streak` / `{n}-week streak` (streak goal, n > 0), else `Done today`, else `{k} of {d} days this week`, else `Not done yet` |
 | number · rating | `Not rated yet`, else `{word} · {n} today` (word from the rating labels) or `{n} today` |
-| number · amount, reach goal | `{x} of {target} {unit} today` (latest, per day); `Nothing logged yet` (latest, nothing logged); else `{x} of {target} {unit}` + ` on average` (+ ` this week`) / ` this week` (sum with a period) |
+| number · amount, reach goal | `{x} of {target} {unit} today` (latest, per day); `Nothing logged yet` (latest, nothing logged); else `{x} of {target} {unit}` (the engine's `current`) + ` on average` (+ ` {scope}`) for a mean, or ` {scope}` for a sum with a period, where `{scope}` is `scopeWords(goalScopeOf(goal))`: `today` / `this week` / `this month` (no tail for an all-time sum or a latest that is not per day) |
 | number · counts another app's records | `{n} {post|posts} today` (unit singular for one) |
 | number · amount, otherwise | `{71.4 kg} today` / `yesterday` / `{x} on {Thursday}`, else `Nothing logged yet` |
 
@@ -460,7 +464,7 @@ A sheet (`SheetScaffold`; centred form on iPad):
      settings.`
   3. With two or more chosen: a section `The order they show in` (13/18 at
      700 `dim`, `.isHeader` h3), an ordered list of the chosen trackers in
-     folder order, each row: a 32 pt `RowIcon`, the name (15 at 700), and two
+     folder order, each row (min 52 pt): a 32 pt `RowIcon`, the name (16/22 at 700), and two
      bare 44 pt buttons `Move {name} up` / `Move {name} down` (chevrons; the
      first/last stays focusable but inert at its end). A move announces
      `{name} moved to {i} of {n}.` (polite) and keeps focus on the pressed
@@ -516,14 +520,17 @@ iPad selecting a tile opens the inspector beside the board.
    - always: a row with the week select (`SelectMenu(look: .bare, label:
      "Show")`, options `This week` / `Last week`) and the group select
      (phone form, §2.2).
-3. The groups, 24 pt apart: each with a heading row (title display 18–20
-   at 800, `.isHeader`; meta beside it 14/20 at 600 `dim`, baseline-aligned,
+3. The groups, 24 pt apart: each with a heading row (title display 19/24
+   at 800 = `--fs-section`, `.isHeader`; meta beside it 14/20 at 600 `dim`, baseline-aligned,
    wrapping): a check-in group's meta (`20:30 · 6 to go`); a finished
    check-in reads `Done at {07:12}`; no heading for the single unnamed
    group (label `Your trackers`). Under each, a `Board` grid (two columns,
    10 pt apart) of tiles (§4.4).
 4. With **no custom boards yet**, `+ New board` sits at the end of the
    board instead of in the tools.
+5. Grouped by folder, the board calls `useTrackerGroups(group)` **without**
+   `withEmpty`: an empty folder is not drawn, and there is no folder `⋯`
+   and no `New folder` here (folders are made and changed on the list, §3).
 
 D5 also draws `Arrange` at the right of the tools on the default board; the
 build offers Arrange only on custom boards (the default board's order
@@ -582,9 +589,13 @@ Mapping rules (exactly as `BoardTile.jsx`):
   Open {name}"` (phone).
 - `size`: phone `.md` (or `.auto` for a wide non-row tile); iPad `.lg`.
 - On a phone the tile is a `NavigationLink(value: .tracker(uri))`; on iPad
-  a button that selects it (a Command-click / middle click opens the page
-  instead, matching the web's modifier check: `.onTapGesture` with
-  `EventModifiers.command` → `openTracker`).
+  a button that selects it (a Command-, Control- or Shift-click, or a
+  non-primary button, opens the page instead, matching the web's modifier
+  check `metaKey || ctrlKey || shiftKey || button > 0`). SwiftUI's
+  `.onTapGesture` takes no modifier filter: attach
+  `.simultaneousGesture(TapGesture().modifiers(.command).onEnded {
+  openTracker(uri) })` (and the same for `.control`/`.shift`) beside the
+  plain selecting action.
 
 The words the model produces (TrackerKit must reproduce these exactly; all
 from `boardTiles.js#tileModel`):
@@ -681,11 +692,17 @@ labelled by its heading. Charts carry their text alternatives (§6).
   falls back to the default board once this session's load has answered
   (`status == .ready && settledAt != nil`); until then the default board
   shows (`pending`).
-- Writes (all OFF, public repo): `createDashboard(title:)`,
-  `updateDashboard(d, title:)`, `deleteDashboard(d)` (its widgets go too),
-  `createWidget(dashboardUri, fields)` (returns nil and toasts `Trackers in
-  a private space can't be added to a dashboard yet.` for a space tracker),
-  `updateWidget(w, fields)`, `deleteWidget(w)`, `reorderWidgets(d, uris)`.
+- Writes (all OFF, public repo): `createDashboard(title:)` (stamps
+  `visibility: "unlisted"`, `widgets: []`, prepends to `store.dashboards`),
+  `updateDashboard(d, title:)`, `deleteDashboard(d)` (its widgets go too:
+  every widget the board lists or that names it),
+  `createWidget(dashboardUri, fields)` (appends the new widget's URI to the
+  board's `widgets`; returns nil and toasts, tone `error`, `Trackers in a
+  private space can’t be added to a dashboard yet.` (curly apostrophe) for
+  a space tracker), `updateWidget(w, fields)` (the **same** refusal and nil
+  when `fields.tracker` names a space tracker; returns nothing on success),
+  `deleteWidget(w)` (also drops it from the board's `widgets`),
+  `reorderWidgets(d, uris)` (= `updateDashboard(d, widgets: uris)`).
 
 ### 5.2 Board controls (`BoardControls.jsx`, `BoardSheets.jsx`)
 
@@ -734,8 +751,10 @@ board` (busy `Deleting`); after: back to `Your trackers`, focus the picker.
   - arranging: `ArrangeList` (§5.5);
   - else the charts as tiles on a `Board` grid labelled by the board's
     name; on a phone widths come from `phoneSpans` (lines, bars and
-    calendars take the row; figures pair up; a lone figure between wide
-    charts takes the row).
+    calendars take the row; figures pair up; the last of an odd run of
+    figures, including a lone one between wide charts, takes the row:
+    `[wide, fig, wide, fig, fig, fig]` → `[2, 2, 2, 1, 1, 2]`, verified with
+    node).
 - On a phone, `+ Add a chart` sits under the grid (not while arranging);
   `Add a chart` is disabled at 100 charts (`BOARD_MAX_CHARTS`).
 - Leaving a board (another key) resets Arrange and closes the chart sheet;
@@ -767,7 +786,10 @@ iPad)`.
 - `widgetTile` words: meta `Each day` (line) / `Each day|week|month|year`
   (bars) / `Categories` / `Choices` (split) / none (calendar, figure); note
   `latest`, `{total|average|best day|days logged}, {the last 30 days|the
-  last 6 months|the last year|all time}`, a streak's sublabel, a rate's
+  last 90 days|the last 6 months|the last year|all time}` (`RANGE_WORD`: 0
+  → `all time`, 365 → `the last year`, 180 → `the last 6 months`, any
+  other `n` → `the last {n} days`; a figure chart reads all time), a
+  streak's sublabel, a rate's
   sublabel `{met} of {of} {weeks} met`; nothing logged: note `Nothing logged
   yet.` and no value; a rate with no answer: `{name} has no goal. Edit the
   chart to pick another figure.` or `{name}’s goal is met once, not each day
@@ -780,7 +802,7 @@ iPad)`.
 
 An ordered list (label `Charts on {board}, in order`, max 760 pt) of rows
 (min 64): `RowIcon` (the tracker's, or a grey alert when deleted), the
-heading (15 at 800) over the kind word (`Line, each day`, `Bars, each
+heading (16/22 at 800) over the kind word (13/18 at 600 `dim`) (`Line, each day`, `Bars, each
 week`, `Calendar`, `Figure`, `Split`) plus ` · Tracker deleted`, then
 `Move {heading} up`, `Move {heading} down` (bare, inert at the ends) and
 `Edit` (secondary sm, label `Edit {heading}`). A move writes
@@ -843,7 +865,11 @@ Foot: editing: `Remove` (secondary, → §5.3 remove) and `Save` (primary
 full, busy `Saving`); adding: `Cancel` and `Add the chart` (busy `Adding`).
 Disabled with no tracker or a refusal. Save: `draftFields(draft, tracker)`;
 an edit that clears the name writes `title: ""` (the tracker's name shows).
-`createWidget` returning nil keeps the sheet open (the store toasted).
+`createWidget` or `updateWidget` returning nil keeps the sheet open (the
+store toasted). The sheet opens (each time `open`/the widget changes) on
+`draftFromWidget(widget, tracker)` when editing, else on
+`defaultDraft(first)` where `first` is the first listed tracker with no
+`chartRefusal`, else the first listed one.
 
 ### 5.7 `ChartPicture` and the calendar (`ChartPicture.jsx`, `Boards.module.css`)
 
@@ -873,9 +899,9 @@ file rely on, as read from the code:
 
 | Primitive | Inputs the screens pass | Text alternative when no `label` |
 |---|---|---|
-| `MiniBars` | `values: [Double?]` (nil or ≤0 = a 4 pt soft stub, never a gap), `labels` (letters, phone only), `longLabels` (full day names), `todayIndex` (default last), `pending: Bool or Double` (dashed outline on an empty today: a number draws its height in the same units, `true` half height), `max`, `height`, `tone`, `format` | `Monday 6.1, Tuesday nothing, …, Sunday not yet` (`{day} not yet` for a pending today) |
+| `MiniBars` | `values: [Double?]` (nil or ≤0 = a 4 pt soft stub, never a gap; a bar is at least 8 pt, a pending outline at least 10 pt), `labels` (letters, phone only), `longLabels` (full day names), `todayIndex` (default last), `pending: Bool or Double` (dashed outline on an empty today: a number draws its height in the same units, `true` half height), `max`, `height`, `tone`, `format` | `Monday 6.1, Tuesday nothing, …, Sunday not yet` (`{day} not yet` for a pending today) |
 | `MiniLine` | `values` (nil breaks the line), `labels`, `longLabels`, `todayIndex`, `min`/`max` (1…5), `pending` (dashed hollow point today at the baseline or mid-height), `baseline` (dashed reference at the mean), `height` | as MiniBars |
-| `DayBoxes` | `days: [.done, .missed, .pending, .future, .todo]`, `columns` (7), `size` (`.sm` 13 / `.md` 16), `noun` | `{done} of {n} {days|steps} done` + `, today not yet` |
+| `DayBoxes` | `days: [.done, .missed, .pending, .future, .todo]`, `columns` (7), `size` (`.sm` 13 radius 4 / `.md` 16 radius 5), `noun` | `{done} of {n} {days|steps} done` + `, today not yet`, where `{n}` = `days.count − future` and the noun is `steps` when any box is `.todo` (else `days`) unless `noun` is passed |
 | `Ring` | `value`, `max`, `size` (80/84), `label`, `unit` | `{value} of {max} {unit} today`; centre `5/8` (display 22 at 800, the `/8` 14 in `l.ink`); 8 pt stroke on an 80 unit box, track `l.soft`, arc `l.mark` round-capped from 12 o’clock |
 | `TrendLine` | `values`, `min`/`max` (default the data's range; flat = middle), `height` (34 default), `tone` (`tint`, `solid`, `surface`), `format` | `From {first} to {last}`, or `No entries yet` |
 | `MonthGrid` | `days`, `startWeekday` (0 = Monday), `done: [Int]`, `today` (day number; nil = a past month; 0 = a future month), `weekdays` letters, `size` (`.md` 30 pt cells radius 9; `.sm` 26 pt radius 8), `monthName` | `{October}: entries on the 2nd, 4th, 7th. Today is the 18th` / `no entries yet` |
@@ -1048,7 +1074,7 @@ A row (8 apart): the quick pick at its natural width, then the main action
 | number · rating | `Rate {name}` → log sheet | none | |
 | number · toggle | `Log {name}` → log sheet | `Mark done` / `Done` (`Pick`, `selected` = done today; label `Mark {name} done today` / `{name}, done today. Undo`) → `tapToggle` | |
 | number · counter | `Log {name}` | `+{step}` (label `Add {step} to {name}`) → `stepCounter(t, toStored(step, scale) || 1)` | |
-| number · amount with a preset | `Log {name}` | the first preset: its label, else `5 km` / `+5 km` (an `add` preset) → `presetWrite`: a summed reach goal (or an `add` preset) adds to today, else sets today; label `Add {5 km} to {name} today` / `Log {5 km} for {name} today` | |
+| number · amount (`value`, or a legacy `timer` input) with a preset | `Log {name}` | the first preset **that has a value** (`presets.first { $0.value != nil }`): its label, else `5 km` / `+5 km` (an `add` preset) → `presetWrite`: a summed reach goal (or an `add` preset) adds to today, else sets today; label `Add {5 km} to {name} today` / `Log {5 km} for {name} today` | |
 | number · amount without presets | `Log {name}` | none | |
 
 D6 draws the main action as "Log a run"; the build says `Log {name}`
@@ -1111,6 +1137,10 @@ milestone (file 10 §5.7).
   `Delete` (destructive role, same call and toast) and `Edit`; keep the
   `MoreMenu` for VoiceOver discoverability (or expose both as
   `.accessibilityActions`).
+- `editEntry(tracker, entry)` (exported by `History.jsx`, also used by
+  Today's sessions on a timer page) is exactly `openLogSheet(trackerUri:
+  uri, date: entry.date ?? nil, rkey: substrate == .number ? nil :
+  entry.rkey, edit: true)`.
 
 ### 7.6 The head (`heroModel`; TrackerKit `TrackerPage.heroModel`)
 
@@ -1141,11 +1171,12 @@ week."); the bar is hidden.
 
 ### 7.7 Photos on an entry (`EntryImagesView`)
 
-A list labelled `Photo` / `{n} photos` of 88 pt squares (radius 14,
-`sunken`, 8 apart, wrapping). Each loads its URL with
+A list labelled `Photo` / `{n} photos` of 88 pt squares (radius 12 =
+`--r-segment`, `sunken`, 8 apart, wrapping). Each loads its URL with
 `ImageService.resolveImageUrl(did:, image:)` (NET, cached per DID; TrackerKit
 `BlobURL`), `AsyncImage` with `.scaledToFill()`; while loading, offline or
-failed, the alt text stands in (12 at 600 `dim`, centred, or `A photo`).
+failed, the alt text stands in (12/16 regular `dim`, centred, 4 pt inset,
+or `A photo`).
 The image's accessibility label is its alt text (empty alt → hidden).
 
 ### 7.8 States on the page
@@ -1196,10 +1227,12 @@ The image's accessibility label is its alt text (empty alt → hidden).
      {21:06}` (success, 3 s); focus moves to what is left of the section.
 2. **Running here** (the clock is on this tracker): `SectionBlock(title:
    "Running now", meta: "Since {19:58}")` (no meta in the inspector) over a
-   `l.tint` card (radius 26): a 12 pt `l.solid` dot that pulses (opacity,
-   2 s ease-in-out; still under Reduce Motion), the elapsed (display
+   `l.tint` card (radius 24 = `--r-card`, text `l.inkDeep`, padding
+   16/16/16/20; 12/16 in the inspector): a 12 pt `l.solid` dot that pulses
+   (opacity 1 → 0.35 → 1, 2 s ease-in-out, repeating; still under Reduce
+   Motion), the elapsed (display
    40/44, 28/32 in the inspector; `0:42`, `1:06:12` via `formatElapsed`),
-   and a line (14/20 at 600): `{category}` or `No category`, plus ` · since
+   and a line (14/20 at 700): `{category}` or `No category`, plus ` · since
    {19:58}` in the inspector and ` · only on this device` for a clock that
    cannot sync (a space tracker's local clock, `isLocalClock`). The page
    (not the inspector) has `Discard` (text sm, close icon, label `Discard
@@ -1305,9 +1338,11 @@ dialog on iPad):
   right, full), each inert at its end; with one, `Close` (secondary full).
   Hardware ← / → step; each step announces `{Photo 2 of 3}: {alt or "no
   description"}` (polite).
-- Native: page between photos with a `TabView(.page(indexDisplayMode:
-  .never))`, pinch to zoom inside each page; keep Previous/Next for
-  VoiceOver and add `.accessibilityAdjustableAction` on the photo.
+- Native: page between photos with a `TabView(selection:)` styled
+  `.tabViewStyle(.page(indexDisplayMode: .never))` (the style is a
+  modifier, not a `TabView` initialiser argument), pinch to zoom inside
+  each page; keep Previous/Next for VoiceOver and add
+  `.accessibilityAdjustableAction` on the photo.
 
 The journal composer itself (title, words, picked word, photos with alt
 text, upload) is the log sheet's (file 11 §8.3); `useJournalPhotos` and
@@ -1534,7 +1569,9 @@ The foot's `Same again` repeats the last session (§7.4).
 Page only: `This week`, a list labelled `This week in figures` of
 `ListRow(size: .sm, title:, value:)`:
 
-- yes/no: `Days done` `{k} of {d}`; `Days missed` `{n}`;
+- yes/no: `Days done` `{k} of {d}`; `Days missed` `{n}` (= this week's
+  logged entries minus the done ones: a recorded miss, never a day with
+  nothing logged);
 - rating: `Average` `{3.3}` or `Nothing yet`; `Days rated` `{n} of {d}`;
 - a measurement: `Average` `{71.4 kg}` / `Nothing yet`; `Lowest to
   highest` `{70.8} to {71.9 kg}` (two readings or more); `Days logged`;
@@ -1552,11 +1589,21 @@ only, with **Track this too** (D15) to make your own copy.
 
 ### 9.1 Reading it
 
-- Public: `PublicRecordService.getRecordFromPds(did, nsid, rkey)` (PDS,
-  unauthenticated; status `idle → loading → ready | missing`).
-- In a space: `SpaceService.readMemberRecord(uri)` through the backend's
-  space credential (NET, `POST /spaces/read`); reasons `unsupported`,
-  `personal`, `offline`, `refused`, `signin`, `missing`, `partial`.
+- Public (`useRemoteRecord`): `IdentityResolver.getRecordFromPds(did,
+  collection: nsid, rkey:)` (03-services; the web's
+  `utils/didResolver.js#getRecordFromPds`; PDS, unauthenticated; status
+  `idle → loading → ready | missing`, any throw is `missing`; idle while
+  `space` is set).
+- In a space (`useSpaceRecord`): `SpaceService.readAcrossMembers(space:,
+  collections: [nsid], dids: [did])` (03-services; the backend's space
+  credential, NET, `POST /spaces/read`), then the one record whose `did`,
+  `rkey` and collection match. Status `idle | loading | ready |
+  unavailable` (the page treats `unavailable` as `missing`); reasons
+  `unsupported`, `personal`, `offline`, `refused`, `signin`, `missing`
+  (answered without it), `partial` (a member's server didn't answer),
+  `error` (anything else, via `spaceReadReason`). It never reads where it
+  can't work (spaces off, someone else's personal space, offline), and a
+  record already read stays shown through a later `partial` or `error`.
 - The way back: in one of your groups, the group (by its name, else
   `Group`); else the owner's profile (`Profile`); else Friends (`Friends`).
 
@@ -1652,9 +1699,10 @@ fixed once you log says why. Not drawn; built from D8 to D10 and the rows.
 
 ### 10.3 Layout
 
-- Phone: one column (a `ScrollView` of sections, 28 pt apart; not a
-  grouped `Form`, to keep Concept D's rows and fields), labelled `Settings
-  for {name}`. The rail is not shown.
+- Phone: one column (a `ScrollView` of sections, 32 pt apart = `--s-8`,
+  at most 640 pt wide; not a grouped `Form`, to keep Concept D's rows and
+  fields), labelled `Settings for {name}` (`this tracker` when nameless).
+  The rail is not shown.
 - iPad: `PageColumns`: the sections (main) and a rail titled `How it will
   look` with the live preview (§11.6, `always`, `live`: the tracker as Save
   would leave it, over its own entries).
@@ -1744,26 +1792,35 @@ In order:
      Curry, Salad, Soup)` (§10.5.2).
    - form: `FieldsEditor` (§10.5.3).
    - project: `StepsEditor` (§10.5.4) and `ConceptField(label: "Finish by",
-     note: "optional", type: date)` → a native `DatePicker(.compact)` with a
-     clear button.
+     note: "optional", type: date)` → a native `DatePicker(…,
+     displayedComponents: .date).datePickerStyle(.compact)` behind an
+     optional binding, with a clear button (`DatePicker` has no "none"
+     state, so `nil` is a separate `Not set` row/button).
    - game: `GameEditor` (§10.5.5).
    - from another app: New tracker only (`ConnectionDraftFields`, §10.9);
      in settings it is its own section.
 
 #### 10.5.1 `CategoryEditor` (timer categories)
 
-- Label `Categories`; a note: in New tracker `A session can go in one,
-  like Fiction or Non-fiction.`; in settings the last 7 days' split
-  (`Last 7 days: Fiction 1h 20m · Non-fiction 40m.`, `Nothing logged in the
-  last 7 days.`, `Nothing in a category in the last 7 days.`), plus, once
-  sessions exist, ` Renaming one keeps past sessions under the old name.`
+- Label `Categories`; a note: `A session can go in one, like Fiction or
+  Non-fiction.` (New tracker, and settings while the stored tracker has no
+  categories or no entries yet); otherwise in settings the last 7 days'
+  split (`categoryRows`: `Last 7 days: Fiction 1h 20m · Non-fiction 40m.`,
+  `Nothing logged in the last 7 days.`, `Nothing in a category in the last
+  7 days.`), plus, once sessions exist (settings only), ` Renaming one
+  keeps past sessions under the old name.`
 - An ordered list: per row `ConceptField(label: "Category {n}",
   placeholder: first unused of Fiction, Non-fiction, Practice, Work, else "A
   category")` with its error (`categoryIssues`): `Name it, or remove it.`,
   `{name} is there already.`, `Up to 40 characters.`; `Move {name} up`,
   `Move {name} down` (inert at the ends), `Remove {name}` (bare close).
-  Return on the last non-blank row adds the next. Remove → toast `Removed
-  {name}` (info, 6 s) with `Undo` (puts it back at its index).
+  The field takes up to 60 characters (40 + 20) so the `Up to 40
+  characters.` error can show; Save cleans the list (`cleanCategories`:
+  trimmed, clamped to 40 graphemes / 80 UTF-8 bytes, no blanks, no
+  repeats, at most 64). Return on the last non-blank row adds the next.
+  Remove → toast `Removed {name}` (info, 6 s) with `Undo` (puts it back at
+  its index unless one of that name is back), only for a non-blank row (a
+  blank row goes silently).
 - `+ Add a category` (outline sm) while fewer than 64, else `That's 64, the
   most a tracker holds.`
 - Stable row identity while typing (`useStableRowIds` → give each row a
@@ -1774,15 +1831,19 @@ In order:
 
 Label; the words as chips with `Remove {word}`; then `ConceptField(label:
 addLabel, placeholder: example, maxLength: 80)` with a trailing `+ Add`
-(inert while blank); Return adds; errors `{word} is already there.`, `That
-list is full.` (64). Removing a chip moves focus to the next chip's remove,
+(inert while blank); Return adds (never submits the page); the word is
+trimmed and clamped like a category (`addCategory`: 40 graphemes / 80
+bytes); errors `{word} is already there.`, `That list is full.` (64).
+The placeholder is the first example not already in the list
+(case-insensitive). Removing a chip moves focus to the next chip's remove,
 else the field.
 
 #### 10.5.3 `FieldsEditor` (a form's columns and totals; a game's score columns)
 
 - A list labelled `Columns` (`Scores` for a game) of sunken cards (radius
-  22, padding 12/16/16), each a group named by its heading (h3, `{name}` or
-  `Column {n}` / `Score {n}`):
+  22 = `--r-choice`, padding 12/16/16; on iPad a `surface` card with a 1 pt
+  inner `line` ring instead, since sunken barely shows on the canvas), each
+  a group named by its heading (h3, `{name}` or `Column {n}` / `Score {n}`):
   - `Remove` (text sm, close icon, label `Remove {name}`) while there is
     more than one, and never for a game's scored column once matches exist;
   - `ConceptField(label: "Name", maxLength: 64, placeholder: Exercise /
@@ -1808,7 +1869,8 @@ else the field.
   out as` (max 200, placeholder `{key1} * {key2}` or `sets * reps`,
   monospaced-free, no autocorrect) with the error `Use the number columns
   with + - * /, like {sets * reps * weight}.` while it doesn't parse
-  (`RollupParser.isValid`); `+ Add a total` while under 16.
+  (`RollupParser.isValid`); `+ Add a total` only while there is at least
+  one number column and fewer than 16 totals.
 
 #### 10.5.4 `StepsEditor` (a project's steps as a draft)
 
@@ -1842,11 +1904,18 @@ relink drops done; nameless saved steps read `Milestone`).
 3. Cricket: the note `Cricket keeps its own scorecard: 20 down to 15, and
    the bull. Three marks close a number.` Otherwise:
    - `FieldsEditor(noun: "Score", withTotals: false)`;
-   - with two or more number columns: `SelectMenu(label: "The score adds
-     up")` of them; once matches exist a read row `The score adds up` ·
-     `{column}` with the lock `Fixed once you play: {n} match is|matches are
-     scored with it.`;
-   - `Who wins`: `Highest score` / `Lowest score`.
+   - with two or more columns a score can add up (`scoreFieldOptions`:
+     type number, rating or duration): `SelectMenu(label: "The score adds
+     up", lead: "The score adds up")` of them; once matches exist (and the
+     scored column is a stored one, and there is more than one column) a
+     read row `The score adds up` · `{column}` with the lock `Fixed once
+     you play: {n} match is|matches are scored with it.`, and that column
+     loses its `Remove`;
+   - `Who wins` (only with at least one such column): `Highest score` /
+     `Lowest score`. Editing the columns keeps the scored key while it
+     survives, else re-points `scoring` at the first number-like
+     (non-toggle) column (`{aggregation: "sum", direction: "high", …,
+     key}`).
 4. `Who decides the result`: `The scores` / `I pick it` / `No result` (on
    my own: `I pick it` / `No result`); with matches the note `Past results
    stay as they were recorded.`
@@ -1866,10 +1935,16 @@ it needs no other. Change them under Steps.`).
   week, in total`) and its parameters open inside it. For a form with no
   number column, the measured kinds are disabled with `Add a number column
   to measure`. Picking another kind starts it on sensible figures
-  (`startGoal`/`defaultGoal`: a reach of 10 km a week, 8 a day for a count,
-  5 h a week for time, 10 entries for a list; a range 1 to 10; a limit of 2
-  a day, 0 for a yes/no to stop, 1 h for time; a streak daily, weekly for a
-  form or a game).
+  (`startGoal` → `defaultGoal(type, shape) ?? {type}`; figures are stored
+  scaled at the tracker's precision): reach: a sum of 10 a week for an
+  amount, 8 a day for a count, 5 a week for a yes/no, 5 h (18000 s) a week
+  for time, a count of 10 for a list or a game, none for a rating (the card
+  starts bare); range 1 to 10 (none for a rating); limit 2 a day, **0 a
+  day for any yes/no**, 1 h (3600 s) a day for time (none for a rating);
+  streak daily, weekly for a form or a game. A form's goal binds its first
+  `bindingOptions` entry: a row count of 10, or a summed 10 a week on a
+  field/total, a range 1 to 10, a limit of 10 a day (nothing when there is
+  nothing to bind).
 - **Streak**: `ConceptStepper(label: "How many times", 1…99, unit:
   "time"/"times", less: "1 time fewer", more: "1 time more")` and
   `Segmented(label: "Every")` `a day` · `a week` · `a month`.
@@ -2239,7 +2314,9 @@ starts at the first step still to do (`reachableStep`).
   idea(s)` / `No ideas match`, and a section headed `Ideas` (or `No ideas
   match. Pick a kind below.`) listing up to six presets (`searchIdeas` over
   the onboarding presets: name starts with, a word starts with, contains,
-  then unit/blurb/categories), each a row: a 40 pt `RowIcon` in the idea's
+  then unit/blurb/description/categories/vocabulary; accents folded,
+  case-insensitive; ties by shorter name, then alphabetical; each name
+  once), each a row: a 40 pt `RowIcon` in the idea's
   colour with its glyph, the name, `ideaWords` (`An amount · km`); tapping
   one takes its whole draft (`draftFromIdea`: name, colour, settings, goal)
   and goes to Details.
@@ -2322,11 +2399,12 @@ The iPad rail (and the settings rail): heading `How it will look`.
   `{Name}. In the check-in it asks: {question} In your list: {subtitle}. On
   your board: {board}.` (`Your tracker` when unnamed):
   1. **The check-in card** (skipped when no check-in can ask): the label's
-     solid, radius 24 at this size: head (a 16 pt glyph in a circle, the
+     solid, radius 28, padding 18/20: head (a 16 pt glyph in a circle, the
      name, `Preview` badge on D8), the question (the prompt or the worded
-     stand-in), and the input by kind: an amount or count `0.0` + unit and
-     up to two quick picks (`5 km`, `10 km`); yes/no `Yes` · `No, not
-     today`; a rating its words (or numbers); a timer `0:00` and `▸ Start`;
+     stand-in), and the input by kind: an amount `0` at its precision
+     (`0`, `0.0`, `0.00`) or a count `0`, + unit and up to two quick picks
+     (`5 km`, `10 km`); yes/no `Yes` · `No, not today`; a rating its words
+     (or numbers; at most 10); a timer `0:00` and `▸ Start`;
      a line `Write a line`; pick a word, a form, a game, a project their
      first items, else `Your words go here`, `Your columns go here`, `Your
      scores go here`, `Your steps go here`. In settings the card opens on
@@ -2340,7 +2418,8 @@ The iPad rail (and the settings rail): heading `How it will look`.
      `autoPreviewTile` (value today, note `Today. {12 posts} in the last 7
      days` or `Today, its first day`, bars); else placeholders: yes/no `0`
      `days in a row` (empty day boxes); count `0` `{glasses} today` (a ring
-     against the day's target, else bars); amount `0.0` `{km} this week`;
+     against the day's target, else bars); amount `0` at its precision
+     (`0`, `0.0`, …) + `{km} this week`;
      from another app before a preview `Fills in once it’s made`; rating
      `–` `this week` (line); timer `0m` `this week`; notes `Nothing written
      yet`; form `0` `this week` (`No rows yet`); game `0` `played`; project
@@ -2517,7 +2596,7 @@ projects, games), `check-journalboard.mjs` (journal, dashboards),
 | `Trackers/BoardTiles.swift` | `utils/boardTiles.js` | `boardWeek`, `tileModel` (kind, value, unit, meta, metaShort, note, deskNote, caption, chart props, action, summary, compact), `rowReading`; the day letters and long names |
 | `Trackers/TrackerPage.swift` | `utils/trackerPage.js` | `visibilityOf`, `inSpace`, `sourceName`, `goalRowWords`, `askedIn`, `foreignCopy`, `listWords`, `latestPerDay`, `goalScopeOf`, `scopeWords`, `heroModel`, `monthModel` (+ `monthMeta`), `shiftMonth`, `weekStats`, `rowWords`, `historyItems`, `mainAction` |
 | `Trackers/TrackerPageLog.swift` | `utils/trackerPageLog.js` (shared with the log sheet, file 11) | `refusalFor`, `loggableTrackers`, `logDateFor`, `presetWrite`, `logLabel`, `privacyFor`, `longDay` |
-| `Trackers/EntryActions.swift` | `utils/entryActions.js` | `editTargetFor`, `deleteActionFor`, `photoCount`, `deletedWords`, `deleteEntry` (store calls injected as a protocol; confirm as an async closure), `liveEntryFor`, `readingOf` |
+| `Trackers/EntryActions.swift` | `utils/entryActions.js` | `editTargetFor`, `deleteActionFor`, `photoCount`, `deletedWords`, `deleteEntry` (store calls injected as a `@MainActor protocol EntryDeleteActions` (05's name; `TrackerStore` is `@MainActor`, so a nonisolated protocol would not let it conform under Swift 6 strict concurrency); the photo confirm as a `@MainActor (Int) async -> Bool` closure; the toast as `(String, ToastKind, ttl, ToastAction?) -> Void`; it toasts `Entry deleted` (info, 6 s, `Undo` → `restoreEntry`) or, with photos and no Undo, `Entry and its photo deleted` / `Entry and its {n} photos deleted` (info, default ttl); a number entry is cleared by date (`clearDay(t, date)`), every other by rkey), `liveEntryFor`, `readingOf` |
 | `Time/TimeTracking.swift`, `Time/Clock.swift` | `utils/timeTracking.js`, `utils/clock.js`, the clock toasts of `useTrackerClock`/`useArmedClock` | `weekEntries`, `weekByCategory`, `todaySessions`, `clockModel`, `stopWords`, `categoryChoices`, `startCategory`, `segmentsFit`, `liveConflicts`, `conflictChoice`, `categoryIssues`, `renameCategory`, `removeCategory`, `restoreCategory`, `moveCategory`, `canAddCategory`, `NO_CATEGORY`; `elapsedSeconds`, `timeTrackers`, `armedClockTracker`, `LastClockStore` (per DID), `lastCategoryFor`, `ClockWords.stopped/startedOver` |
 | `Lists/Journal.swift` | `utils/journal.js` | `JOURNAL_LIMITS`, `JOURNAL_PAGE`, `newestEntries`, `dayHeading(date, now, locale)`, `photosOf`, `entryName`, `journalItem`, `journalDays`, `photoLabel`, `photoName`, `stepPhoto`, `keptPhotos`, `photoRoom`, `imagesForEdit`, `composerBlocker`, `choiceOptions`, `SPACE_PHOTOS`, `deleteEntryWords`, `savedWords` |
 | `Projects/ProjectSteps.swift`, `Projects/Project.swift`, `Pace.swift` | `utils/projectSteps.js`, `utils/project.js`, `utils/pace.js` | `resolveMilestones`, `stepsInOrder`, `linkedNote`, `projectProgress`, `clampStepTitle` (graphemes and UTF-8 bytes), `canLinkFrom`, `linkCandidates`, `linkedLine`, `stepNote`, `stepsModel`, `stepsMeta`, `finishByWords`, `paceLine`, the draft edits (`addStep`, `renameStep`, `removeStep`, `restoreStep`, `moveStep`, `linkStep`, `linkedTitle`, `untitled`), `projectPace` |
@@ -2528,11 +2607,11 @@ projects, games), `check-journalboard.mjs` (journal, dashboards),
 | `Forms/TrackerDraft.swift` | `utils/trackerDraft.js` | `EMPTY_DRAFT`, `buildFields` (the one producer of record fields), `blockerFor`, `applyPreset`, `presetFor`, `draftFromPreset`, `withConnection`, `withDefaultGoal`, `clampText(_:graphemes:bytes:)`, `cleanRating`, `cleanCategories`, `addCategory`, `clampCategory`, `emptyPreset`, `serializePresets`/`deserializePresets`, `namePlaceholder`, the limits (`MAX_RATING_LABELS`, `CATEGORY_MAX_CHARS`, `MAX_CATEGORIES`, …) |
 | `Forms/TrackerSettings.swift` | `utils/trackerSettings.js` | `lockNote`, `goalScaleOf`, `goalPeriods` (→ the "Met 3 of the last 4 weeks." note), `categoryRows`, `goalEquals`, `plural` |
 | `Forms/GoalForm.swift` | `utils/goalForm.js`, `GoalFields.startGoal`, `nudges` | `GOAL_KIND_WORDS`, `goalKindsFor`, `reachAggFor`, `defaultAgg`, `resolveBinding`, `bindingOptions`, `bindingId`, `goalContext`, `goalFormFrom`, `goalFromForm`, `goalFormSignature`, `goalTargetSpan`, `goalFormPace`, `goalFormDuration`, `startGoal`, the stepper nudge labels with the singular unit |
-| `Connections/ConnectionForm.swift`, `Connections/Connection.swift` | `utils/connectionForm.js`, `utils/connection.js` | `KNOWN_SOURCES`, `knownSource`, `usualDateField`, `countsRecords`, `unitFor`, `FILTER_OPS`, `looksLikeNsid`, `sourceOf`, `sourceChoices`, `typedError`, `hiddenWhy`, `namePlaceholderFor`, `metricOptions`, `metricTitle`, `needsField`, `fieldChoices`, `dateChoices`, the condition editors, `conditionError`, `connectionBlocker`, `readyConnection`, `refineMeta`, `followUnit`, `withSource`, `withMetric`, `chooseSource`, `chooseMetric`, `editableConnection`, `previewFacts`, `previewWords`, `last7Label`, `connectOffer`, `sourceLocked`, `changesSource`, `definitionChanged`, `metricChanged`, `keptDays`, `shapeScale`, `recountWords`, `checkinStopWords`, `summaryRows`, `autoUnitHint`, `CONNECTION_HONESTY`, `deriveEntries`, `cleanConnection` |
+| `Connections/ConnectionForm.swift`, `Connections/Connection.swift` | `utils/connectionForm.js`, `utils/connection.js` (`knownSource`, `usualDateField`, `looksLikeNsid`, `countsRecords`, `unitFor`, `FILTER_OPS`, `deriveEntries`, `cleanConnection` live in `connection.js`), plus two exports of the screen file `ConnectionFields.jsx` (`autoUnitHint`, `CONNECTION_HONESTY`) | `KNOWN_SOURCES`, `knownSource`, `usualDateField`, `countsRecords`, `unitFor`, `FILTER_OPS`, `looksLikeNsid`, `sourceOf`, `sourceChoices`, `typedError`, `hiddenWhy`, `namePlaceholderFor`, `metricOptions`, `metricTitle`, `needsField`, `fieldChoices`, `dateChoices`, the condition editors, `conditionError`, `connectionBlocker`, `readyConnection`, `refineMeta`, `followUnit`, `withSource`, `withMetric`, `chooseSource`, `chooseMetric`, `editableConnection`, `previewFacts`, `previewWords`, `last7Label`, `connectOffer`, `sourceLocked`, `changesSource`, `definitionChanged`, `metricChanged`, `keptDays`, `shapeScale`, `recountWords`, `checkinStopWords`, `summaryRows`, `autoUnitHint`, `CONNECTION_HONESTY`, `deriveEntries`, `cleanConnection` |
 | `Sharing/ShareTriggers.swift`, `Sharing/ShareCompose.swift` | `utils/shareTriggers.js`, `utils/shareCompose.js` | `TRIGGERS`, `triggersFor`, `triggerFor`, `clampEvery`, `shareUnitWords`, `everyText`, `autoShareWords` |
 | `Social/Engagement.swift` | `utils/engagement.js` | `ENGAGEMENT_OPTIONS`, `engagementOptions(default)`, `effectiveEngagement`, `engagementToSave`, `engagementLabel` |
 | `Spaces/SpacesView.swift`, `Moderation/Moderation.swift` | `utils/spacesView.js`, `utils/moderation.js` | `remoteSpaceWhy`, `personWords` |
-| `Export/ExportData.swift` | `utils/exportData.js` | `trackerCsv`, `trackerJson` as `Data` + a filename (the view shares it) |
+| `Export/ExportData.swift` | `utils/exportData.js` | `trackerCsv(tracker, entries, ctx)` (a project writes its steps) as `Data` + `{slug(name)}.csv` (`text/csv;charset=utf-8`); the JSON file has **no** pure builder on the web (it is built inline in `exportTrackerJson`): `{ exportedAt: ISO now, tracker: { uri, value }, entries: [{ rkey, value }] }`, pretty-printed (2-space), `{slug(name)}.json`, `application/json`; port it as `trackerJson(tracker, entries, now:)` (05 already names it) taking `now` instead of `new Date()` |
 | `Emoji/EmojiSearch.swift` | `utils/emojiSearch.js` | `suggestEmojis(name, limit)` |
 | shared, already in other files | `utils/goals.js`, `metrics.js`, `analytics.js`, `readings.js` (`fmtReal`, `fmtShort`, `figureFor`, `weekNumberFigures`), `kept.js` (`paceFor`), `dates.js`, `duration.js` (`formatDurationPadded`, `formatElapsed`), `format.js`, `scale.js`, `labels.js`, `trackerGlyph.js`, `constants/kinds.js`, `constants/gamePresets.js`, `constants/onboardingPresets.js`, `constants/spaces.js` | the engines the models above call |
 
@@ -2568,3 +2647,249 @@ reducers; the app-target view models only bind them to the store):
 - `GameMatchState` (busy serialisation, the one held discard Undo per
   tracker, the end toast words) and `CricketTurn`.
 - `PhotoViewerState` (index, step, the announcement words).
+
+### 13.1 Screen-file constants and helpers (exported by the scoped JSX, not by `utils/`)
+
+Port these with the view models (or into TrackerKit where noted); each was
+read from the source:
+
+| Name (web file) | Value / behaviour |
+|---|---|
+| `NAME_MAX`, `PROMPT_MAX`, `DESCRIPTION_MAX` (`settings/DetailsFields.jsx`) | 100, 120, 1000 (the Name, `What the check-in asks` and Description fields) |
+| `MAX_PICKS` (`settings/PicksEditor.jsx`) | 12 quick picks; a typed pick is rounded to the tracker's precision before the duplicate check |
+| `SHARE_MESSAGE_MAX` (`settings/SharingSection.jsx`) | 200 (the auto-share Message) |
+| `MAX_FIELDS`, `MAX_ROLLUPS` (`settings/FieldsEditor.jsx`, module-private) | 32 columns, 16 totals |
+| `blankColumn()` (`settings/FieldsEditor.jsx`) | `{ id: TID, key: "", label: "", type: "number", unit: "", scale: 0, rating: { min: 1, max: 5, labels: [] }, vocabulary: [], required: false }` |
+| `MAX_STEPS` (re-exported by `settings/StepsEditor.jsx` from `utils/projectSteps.js`) | 100 steps; titles 200 graphemes / 400 UTF-8 bytes |
+| Folder name (`trackers/FolderTools.jsx`, module-private `MAX_NAME`) | 64 (trimmed, then cut to 64); a folder made from a tracker's settings or New tracker is clamped to 100 graphemes / 200 bytes instead |
+| `SECTION_IDS`, `SECTION_TITLES` (`settings/Sections.jsx`) | `details input goal checkins sharing connection more` → `Details`, `How you log it` (`Steps` for a project), `Goal`, `Check-ins`, `Sharing`, `From another app`, `More`; the Goal section's meta is `Optional` |
+| `SPACE_ONLY_YOU` (`settings/WhoFields.jsx`) | `Only you. It can't be moved out later.` (the space card's words when your own space is the only one) |
+| `ENGAGEMENT_SPACE_REASON` (`settings/WhoFields.jsx`) | `A tracker in a space can't be liked or replied to.` |
+| `NEW_AUTO_TRACKER_PATH` (`settings/ConnectionSection.jsx`) | `/trackers/new?kind=auto` → `FlowRoute.newTracker(step: .kind, kind: .auto)` |
+| `isMine(uri, did)` (`tracker/Tracker.jsx`) | `splitAtUri(uri)?.did == did` (both non-nil): your repo, so a missing tracker is "gone", not someone else's |
+| `useTrackerName(uri)` (`tracker/useTrackerName.js`) | the store tracker's name, else `Tracker` (the settings page's back label) |
+| `focusTimeFoot()` / `focusGameFoot(delay)` (`time/TimeParts.jsx`, `game/GameFoot.jsx`) | after Discard / an end: focus the foot's primary (`Start` / `Start a match`), else the screen; `focusGameFoot` waits 320 ms after a sheet (`AFTER_SHEET_MS`) |
+| `editEntry(tracker, entry)` (`tracker/History.jsx`) | see §7.5 |
+| `useBoardControls({ phone, board })` (`boards/BoardControls.jsx`) | the board picker, `New board`, the board's `⋯` and their sheets (§5.2): `BoardControlsModel` in the app target |
+| `holdUndo(id)` / `dropUndo()` (`boards/undoToast.js`) | one held chart Undo toast at a time; holding a new one dismisses the old; any sheet over the board drops it (`BoardUndo`) |
+| `ARMED_MS` (`trackers/ViewSwitch.jsx`) | 5000 ms focus hand-off across the web's List/Board remount; **not ported** (one native screen, §1.3) |
+| `PREVIEW_DELAY` (`hooks/useConnectionForm.js`), `SHORT_LIST` (`settings/ConnectionFields.jsx`) | 450 ms preview debounce; 6 source choices before `Show all {n}` and the search field |
+| `segmentsFit` first paint (`hooks/useTimeCategoryFit.js`) | before the row is measured (or with no measurer) the answer is `labels.count <= 3`; measured with the display font at 700, 16 pt phone / 15 pt iPad |
+| `cardStart` (`hooks/useTrackerSettingsPreview.js`, module-private) | the settings preview card's opening figure: a count, today's value at the tracker's precision (`0` when none); an amount, `CheckinFlow.amountStart(t, entries, today)` at its precision; nil for every other kind |
+
+---
+
+## Verification log
+
+Adversarial pass over this file against `src/screens/{trackers,tracker,create,boards}/**`,
+`src/ui/charts/*`, the hooks they use (`useTrackerClock`, `useArmedClock`,
+`useMinute`, `useOneTap`, `useTrackerGroups`, `useDashboardBoard`,
+`useTrackerSettings`, `useTrackerSettingsPreview`, `useCreateTracker`,
+`useTrackerDraft`, `useProjectSteps`, `useGameMatch`, `useCricketTurn`,
+`useJournalPhotos`, `useConnectionEditor`, `useConnectionForm`,
+`useTimeCategoryFit`, `useRemoteRecord`, `useSpaceRecord`, `useWakeLock`)
+and the utils they call (`boardGroups`, `boardTiles`, `oneTap`,
+`trackerPage`, `trackerPageLog`, `entryActions`, `dashboard`, `charts`,
+`timeTracking`, `clock`, `journal`, `projectSteps`, `game`,
+`gameScorecard`, `trackerForm`, `trackerDraft`, `trackerSettings`,
+`goalForm`, `shareTriggers`, `shareCompose`, `engagement`, `spacesView`,
+`exportData`, `dates`), plus `app/routes.jsx`, `app/nav.js`,
+`app/RecordRoute.jsx`, `state/trackerStore.js` (dashboard/widget actions,
+leak refusals) and `src/ui/tokens.css`.
+
+**Checked (about 300 claims):**
+
+- Constants, enums and limits: 38 (every field `maxLength`, picks 12,
+  columns 32, totals 16, steps 100 and 200/400 B, categories 64 and 40/80 B,
+  rating labels 16, board/chart names 200, charts 100, journal page 25,
+  preview debounce 450 ms, six source choices, inspector 340 pt,
+  `tracker-last-clock`, `RANGES`, `PERIODS`, `AGGREGATIONS`, `STATS`,
+  `chartKinds`, `GOAL_KIND_WORDS`, `TRIGGERS`, `KINDS`, `AUTO_KIND`,
+  `STEPS`, `NUMBER_INPUTS`/`NOTE_STYLES`, `resultModes`, the game template
+  list (printed with node), `ENGAGEMENT_OPTIONS`, `VISIBILITY`, `CHARTABLE`).
+- Algorithms and models: 41 (`checkinGroups` ordering and claiming,
+  `folderGroups` with/without empty folders, `filterGroups`/`matchesQuery`,
+  `countTrackers`, `folderMembersToSave`, `rowReading` (every row of the
+  table), `tileModel` mapping and `BoardTile` sizing/`valueSize`/height
+  rules, `oneTapFor`, `heroModel` (every row), `monthModel`/`monthMeta`,
+  `weekStats`, `historyItems` day words, `mainAction`, `presetWrite`,
+  `askedIn`, `goalRowWords`, `widgetTile` notes/alt/kind words,
+  `phoneSpans`, `placeChart`, `lineGoalTop`/`barGoalTop`,
+  `heatmapColumns`, `ratePeriod`/`statOptions`, `defaultDraft`,
+  `segmentsFit`, `startCategory`, `categoryChoices`, `conflictChoice`,
+  `defaultGoal`/`startGoal`, `searchIdeas`, `reachableStep`/`stepValue`,
+  `copyName`, `mergeMilestones`, `linkedTitle`, `entryName`,
+  `deleteEntryWords`, `endButton`, `recordRows`).
+- Test vectors re-run with node against the real JS (scratch script
+  outside the repo): 24, all matching the spec after the corrections below
+  (e.g. Run 14.1 of 20 km: row `14.1 of 20 km this week`, tile note `5.9 km
+  to go`, hero note `5.9 km to go this week.`; a monthly sum reads `… this
+  month`; `phoneSpans([w,f,w,f,f,f]) = [2,2,2,1,1,2]`; `lineGoalTop(5,0,10)
+  = 50`, `barGoalTop(5,20) = 75`; `segmentsFit(360,[80,80,80]) = true`;
+  `precisionOptions(3)` adds `5.250`; `checkinWhen` random → `Twice between
+  10:00 and 20:00`; `linkedTitle` → `Run 20 km a week`; `copyName("")` →
+  `Tracker copy`; the toggle limit default is 0). Three of the helpers
+  (`clampText`, `phoneSpans`, `segmentsFit`) were also compiled and run as
+  Swift 6 with `/usr/local/bin/swift -swift-version 6` on Linux and gave
+  the same outputs, as did a `@MainActor protocol` for the injected delete
+  actions.
+- Verbatim user-visible strings: about 150 (list/board/states, folder and
+  board sheets, chart sheet refusals and labels, page Gone/Waiting, foot
+  labels and toasts, history and journal menus/toasts, reconcile card,
+  running clock and Discard, project steps, game sheets and toasts,
+  someone else's tracker and every `remoteSpaceWhy` line, settings
+  sections, blockers and leave sheets, connection section toasts, More,
+  New tracker titles, buttons, leave sheet and create toasts, preview
+  placeholders).
+- Layout values against CSS/tokens: 34.
+- Store actions, side effects and error paths: 26 (`createDashboard`,
+  `createWidget`/`updateWidget` refusals, `deleteDashboard`,
+  `deleteWidget`, `reorderWidgets`, folder writes and toasts,
+  `deleteEntry` toasts, `restoreEntry`, clock start/stop toasts,
+  `resolveTimerConflict`, `cancelClock`/`restoreClock`, game
+  start/end/discard/round Undo, `useProjectSteps.remove` Undo,
+  `useTrackerSettings.save` ordering, connection save toasts, create's
+  space and offline-import paths, Duplicate/Delete/Archive).
+- Navigation and routes: 12 (`routes.jsx` redirects, `RecordRoute`
+  suffixes, `trackerSettingsPath`, the movers, `/trackers/new` steps,
+  `?kind=auto`, `?in=personal`, `?board=`, `?group=folder`).
+
+**Corrections made (old → new):**
+
+1. §2.3 iPad list card radius `26` → `24` (`--r-card`).
+2. §2.5 `TrackerRow(color: labelOf(tracker)…)` → `colorIdOf(tracker)`
+   (`labelOf ?? "grey"`); added the two name fallbacks (`Untitled` in the
+   row, `this tracker` in `oneTapFor`'s labels).
+3. §2.5 reach-goal reading tail ` this week` (for every sum/mean) →
+   ` {scopeWords(goalScopeOf(goal))}`: `today` / `this week` / `this
+   month` (verified: a monthly sum reads `14.1 of 200 km this month`).
+4. §3.2 folder order row name `15 at 700` → `16/22 at 700` (min 52 pt).
+5. §4.2 board group title `display 18–20 at 800` → `display 19/24 at 800`
+   (`--fs-section`).
+6. §4.4 Command-click mapping `.onTapGesture` with
+   `EventModifiers.command` (no such overload) →
+   `.simultaneousGesture(TapGesture().modifiers(.command)…)`; the web's
+   check is meta, ctrl, shift or a non-primary button, not only Command.
+7. §5.1 widget refusal toast `can't` (straight) → `can’t` (curly), tone
+   `error`; `updateWidget` refuses the same way (was: only `createWidget`).
+8. §5.4 range words: added `the last 90 days` and the `RANGE_WORD` rule.
+9. §5.5 Arrange heading `15 at 800` → `16/22 at 800`.
+10. §5.6 "`createWidget` returning nil keeps the sheet open" →
+    `createWidget` **or** `updateWidget`; added how the sheet seeds its
+    draft.
+11. §6 `DayBoxes` alt `{done} of {n}` → `{n}` = days minus future; the
+    noun rule.
+12. §7.4 preset quick pick "the first preset" → the first preset that has
+    a value (also for the legacy `timer` input).
+13. §7.7 photo thumbnail radius `14` → `12` (`--r-segment`); alt text
+    `12 at 600` → `12/16 regular`.
+14. §8.1 running card radius `26` → `24`; its line `14/20 at 600` → `14/20
+    at 700`; the pulse is to 0.35 opacity.
+15. §8.2 `TabView(.page(indexDisplayMode: .never))` (not an initialiser) →
+    `.tabViewStyle(.page(indexDisplayMode: .never))`.
+16. §9.1 `PublicRecordService.getRecordFromPds` →
+    `IdentityResolver.getRecordFromPds(_:collection:rkey:)` (03);
+    `SpaceService.readMemberRecord(uri)` (does not exist) →
+    `SpaceService.readAcrossMembers(space:collections:dids:)` + match by
+    did/rkey/collection; added the `error` reason and the keep-what-was-read
+    rule.
+17. §10.3 settings sections `28 pt apart` → `32 pt` (`--s-8`), max 640 pt.
+18. §10.5 `DatePicker(.compact)` → `DatePicker(…).datePickerStyle(.compact)`
+    with an optional binding.
+19. §10.5.1 category note: the New-tracker sentence also shows in settings
+    until the stored tracker has categories and entries; the Remove toast
+    only for a non-blank row; the 60-character field and Save's cleaning.
+20. §10.5.3 Totals: `+ Add a total while under 16` → only with at least one
+    number column and under 16; iPad column card is `surface` + `line`
+    ring.
+21. §10.5.5 the score select "two or more number columns" → two or more
+    number, rating or duration columns; `Who wins` only with one; the
+    scored column loses Remove once locked.
+22. §10.6 default goals: "0 for a yes/no to stop" → 0 a day for **any**
+    yes/no limit; added the yes/no reach (5 a week), game reach (count 10),
+    rating (no reach/range/limit default) and a form's binding.
+23. §11.6 preview card radius `24` → `28` (padding 18/20); amount `0.0` →
+    zero at the tracker's precision (`0`, `0.0`, …), for the card and the
+    tile.
+24. §11.3 `searchIdeas` match fields and tie-break completed (description,
+    vocabulary; accents folded; shorter name, then alphabetical).
+25. §13 Export row: `trackerJson` does not exist on the web (the JSON is
+    built inline in `exportTrackerJson`); documented its exact shape,
+    filename and mime.
+26. §13 Connections row: `knownSource`, `usualDateField`, `looksLikeNsid`
+    come from `connection.js`; `autoUnitHint` and `CONNECTION_HONESTY` from
+    the screen file `ConnectionFields.jsx`.
+27. §13 EntryActions row: the injected store protocol must be
+    `@MainActor` for Swift 6 (`TrackerStore` is main-actor isolated); the
+    confirm closure `@MainActor`; the exact toasts.
+
+**Added:**
+
+- §4.2 item 5: grouped by folder, the board shows no empty folder, no
+  folder `⋯`, no `New folder`.
+- §5.1 the store side effects of each dashboard/widget write.
+- §5.3 `phoneSpans`' odd-run rule with a verified vector.
+- §6 `MiniBars` minimum bar (8 pt) and pending (10 pt) heights.
+- §7.5 `editEntry`'s exact call.
+- §8.6 what `Days missed` counts.
+- §10.5.2 the word clamp and placeholder rule.
+- §13.1, every constant and helper the scoped JSX exports that the spec
+  had not named (`NAME_MAX`, `PROMPT_MAX`, `DESCRIPTION_MAX`, `MAX_PICKS`,
+  `SHARE_MESSAGE_MAX`, `MAX_FIELDS`, `MAX_ROLLUPS`, `blankColumn`,
+  `MAX_STEPS`, the folder name limit, `SECTION_IDS`/`SECTION_TITLES`,
+  `SPACE_ONLY_YOU`, `ENGAGEMENT_SPACE_REASON`, `NEW_AUTO_TRACKER_PATH`,
+  `isMine`, `useTrackerName`, `focusTimeFoot`/`focusGameFoot`,
+  `useBoardControls`, `holdUndo`/`dropUndo`, `ARMED_MS`, the connection
+  form's delay and list size, `segmentsFit`'s first paint, `cardStart`).
+
+**Cross-spec conflicts (noted, not resolved):**
+
+- `useArmedClock`: this file (§1.4, §12.3 item 7, §13) ports it as
+  TrackerKit `ArmedClock` for App Intents; 11-screens-home-checkin (header
+  and its log item 27) calls it dead code with no port and removed
+  `ArmedClock`. 04-utils-core owns `clock.js` as `Util/Time/ClockMemory.swift`
+  (`ClockMemory`, `Clocks`), not this file's `Time/Clock.swift` +
+  `LastClockStore`.
+- `ClockWords`: 11 uses it for the duration/elapsed formatters; §13 here
+  uses `ClockWords.stopped/startedOver` for the clock toast words.
+- Toast API: this file writes `ToastCenter.push(message, tone:, ttl:
+  seconds, action:)`; 11 writes `push(message, type:, ttl:…)`; 02 writes
+  `push(_:_: ToastKind, ttl: Duration?…)`; 10 makes `ToastCenter` app-side
+  while 02/11 put it in TrackerKit.
+- First run replay: this file's `OnboardingCenter.open()` vs 11's
+  `OnboardingStore.open()`.
+- The Trackers tab root: this file's `TrackersScreen` vs 11's route table
+  `TrackersView`.
+- `FlowRoute.newTracker(step:)` (11) vs `.newTracker(step:, kind:,
+  startIn:)` here (11 already logs it).
+- TrackerKit paths: §13 here uses `Trackers/…`, `Lists/Journal.swift`,
+  `Datasets/…`, `Projects/…`, `Games/…`, `Time/…`, `Social/Engagement.swift`,
+  `Sharing/ShareTriggers.swift`; 04/05/06 own these modules under `Util/…`
+  (`Util/Journal.swift`, `Util/Dataset.swift`, `Util/Project/ProjectSteps.swift`,
+  `Util/Games/GameScorecard.swift`, `Util/Time/TimeTracking.swift`,
+  `Util/Social/Engagement.swift`, `Util/Social/Share/ShareTriggers.swift`).
+- One-tap entry point: here `OneTap.oneTapFor(tracker, entries, running)`;
+  05 `OneTap.action(for:entries:running:now:)`; 11 without `now`.
+- Export: 05 lists `ExportData.trackerJson` and `filename(for:)` as if
+  ported; the web has no `trackerJson` (see correction 25).
+
+**Residual concerns:**
+
+- `ConnectionFields.jsx` (716 lines) and `useConnectionForm`/
+  `useConnectionEditor` were spot-checked (about 30 strings, the six-choice
+  list, the 450 ms debounce, the save toasts), not read line by line; the
+  §10.9 preview and past-history sentences beyond those were not each
+  re-derived.
+- `Scorecard.jsx`'s cricket grid labels, `sideWords` and the
+  `cricketTurnWords` outputs were checked by name and shape, not with test
+  vectors.
+- Primitive-level geometry the screens rely on (the `Tile`, `SolidHero`,
+  `ChoiceCard`'s ring and badge, `InspectorPanel`) was taken from file 10
+  and not re-verified here.
+- `shortDate` and `dayHeading` use the device locale on the web
+  (`toLocaleDateString`); the examples (`12 Oct`, `Thursday 15 October`)
+  are en-GB. Swift must use `Date.FormatStyle` with the user's locale, so
+  test vectors need a fixed locale.
+- The web marks several copy strings with straight apostrophes (§12.3 item
+  2); this file prints them as the web does. The normalisation decision is
+  still the owner's.

@@ -311,7 +311,8 @@ Browser half: `pushSupport() => 'ok'|'unsupported'|'ios-home-screen'`,
 `deviceSubscription() => PushSubscription|null`,
 `subscribeDevice(publicKey) => { ok: true, subscription } | { ok: false, reason: 'denied'|'dismissed'|'no-worker'|'failed' }`,
 `dropDeviceSubscription()`.
-Backend half: `cachedPushConfig()`, `getPushConfig() => { status: 'configured'|'unconfigured'|'unknown', publicKey, said }`,
+Backend half: `cachedPushConfig() => { status: 'loading'|'configured'|'unconfigured', publicKey, said? }` (no request),
+`getPushConfig() => { status: 'configured'|'unconfigured'|'unknown', publicKey, said }` (a 404 reads unconfigured),
 `putReminder(oauthClient, subscription, schedule) => { nextDueAt }`,
 `deleteReminder(oauthClient, endpoint, checkinId = null) => { remaining }`,
 `reminderStatus(oauthClient, endpoint) => { subscribed, checkins }`.
@@ -386,13 +387,25 @@ Note the Stripe routes are NOT rewritten: the client calls `${BACKEND_URL}/api/s
    TAB, VT, FF, SP, NBSP U+00A0, ZWNBSP U+FEFF, any Zs, LF, CR, U+2028, U+2029).
    Use the shared `jsTrim` from the utils spec (02-store names it), not
    `.whitespacesAndNewlines` (that set adds U+0085 and misses U+FEFF).
-9. **Sorting is stable** in JS (ES2019+). Swift's `sort` is not documented as
-   stable: every comparator port uses a stable sort (decorate with the
-   original index as the final tiebreak). `localeCompare` on the app's own
-   values (ISO timestamps from `toISOString()`, `YYYY-MM-DD` days, lowercase
-   rkeys/TIDs, check-in ids `[a-z0-9-]`) agrees with Swift's ordinal `<` on
-   `String`; port `String(x || '').localeCompare(String(y || ''))` as ordinal
-   compare of the two strings with missing → `""`.
+9. **Sorting is stable** in JS (ES2019+). Swift's `sort(by:)`/`sorted(by:)`
+   is documented as stable too (the Swift 6.4.1 stdlib doc comment: "The
+   sorting algorithm is guaranteed to be stable"), so a plain `sorted(by:)`
+   with a STRICT `areInIncreasingOrder` (`<`, never `<=`; `>` for the
+   descending loaders) reproduces JS order, ties included. (`TrackerSort.stableSorted`
+   may still decorate with the index; it is harmless.) `localeCompare` on the
+   app's own values (ISO timestamps from `toISOString()`, `YYYY-MM-DD` days,
+   lowercase rkeys/TIDs, check-in ids `[a-z0-9-]`) agrees with Swift's
+   ordinal `<` on `String`; port `String(x || '').localeCompare(String(y || ''))`
+   as ordinal compare of the two strings with missing → `""`. This holds only
+   for same-format values: ICU collation is case-insensitive at the primary
+   level and orders ASCII punctuation differently from code points (`'.'`
+   before `'+'`, `'_'` before `'.'`, `"a"` before `"A"`, `"subjectid"` before
+   `"subjectURI"`), so a foreign timestamp `…00.000Z` vs `…00+00:00` may
+   diverge (tolerated), and any sort of USER/foreign strings (the
+   `fetchSampleFields` dot-paths, §2.8.3) must use
+   `a.compare(b, locale: Locale(identifier: "en")) == .orderedAscending`, which
+   matched node's `localeCompare` on all seven probe pairs tried (case,
+   `_` vs `.`, `$`, digits; swiftc 6.4.1 on Linux).
 
 ### 2.2 The BFF session lifecycle (state machine)
 
@@ -517,9 +530,12 @@ the proxy forwards status 400 and `code: 'RecordNotFound'`. Public PDS reads
 
 ### 2.4 The backend HTTP contract
 
-JSON responses carry `success` (except the Stripe POSTs' `{ error }` bodies). Every endpoint below except the callback,
-`/push/send` and the Stripe POSTs sets `Access-Control-Allow-Origin: *` and
-answers `OPTIONS` with 200 (CORS is irrelevant to a native client).
+JSON responses carry `success` (except the Stripe POSTs' `{ error }` bodies
+and the metadata/JWKS documents). `vercel.json` adds
+`Access-Control-Allow-Origin: *` to every route (`/api/*`, `/oauth/*`,
+`/moderation/*`, `/spaces/*`, `/push/*`) and most handlers also set it and
+answer `OPTIONS` with 200 (`/push/send` and `/api/stripe/webhooks` answer
+`OPTIONS` with 405). CORS is irrelevant to a native client.
 `vercel.json` gives every function `maxDuration: 30` s.
 
 #### 2.4.1 `GET /oauth/login`
@@ -539,9 +555,15 @@ the AS may honour e.g. `prompt`). Do not send stray params.
 - `Accept` contains `application/json` →
   `200 { success:true, authUrl, handle, message:'Visit the authUrl to complete authentication' }`;
   otherwise `302 Location: authUrl`.
-- failure (handle resolution, AS metadata, init error) →
-  `500 { success:false, error }` (message prefixed
-  `Failed to initiate OAuth flow: ` from `generateLoginUrl`).
+- failure (handle resolution, AS metadata, authorize error) →
+  `500 { success:false, error }`, the message prefixed
+  `Failed to initiate OAuth flow: ` by `generateLoginUrl` (the text after
+  the prefix is the library's or the backend resolver's message, e.g. its
+  DoH + `public.api.bsky.app` fallback throws `Failed to resolve identity: <handle>`;
+  show it as is, never parse it).
+  When the OAuth client itself failed to initialize (bad client metadata or
+  keys) the init error's message is sent UNprefixed (`ensureInitialized`
+  throws before the try).
 
 OAuth scope requested: `atproto transition:generic`, plus (only when
 `ENABLE_SPACES === 'true'`)
@@ -590,8 +612,12 @@ Header `Authorization: Bearer <token>`. Only GET (else `405 { success:false, err
 grant behind it could not be restored after 3 attempts (delays 800 ms, 1600 ms):
 the client sets `needsSignIn` with `'reauth'`. The profile comes from
 `agent.getProfile` (retried once after 1.2 s on an "Invalid token" race);
-missing profile → `user` is `{ did }` only. Worst case this endpoint takes
-~4–5 s, inside the client's 8 s timeout.
+missing profile → `user` is `{ did }` only. The fixed waits alone add up to
+4.5 s in the worst case (token validation 300 + 600 ms, restore 800 + 1600 ms,
+profile retry 1200 ms) before any I/O, and each restore can also wait up to
+6 s on the cross-instance refresh lock (§2.4.12), so a slow answer CAN
+exceed the client's 8 s timeout; the client then launches offline and
+`revalidate()` asks again (harmless, by design).
 
 #### 2.4.4 `POST /oauth/logout`
 
@@ -662,9 +688,9 @@ most 976 KB (post thumbs) / 950 KB (entry images).
 |---|---|---|
 | non-POST | 405 | `{ success:false, error:'Method not allowed' }` |
 | no header | 401 | `{ success:false, error:'Missing or invalid authorization header' }` |
-| invalid token | 401 | `{ success:false, error:'Invalid or expired session' }` (NO code: does not raise needsSignIn) |
+| invalid token, OR a transient session-store failure (this endpoint uses `validate()`, which collapses `validateWithDetails`' transient errors into "no DID") | 401 | `{ success:false, error:'Invalid or expired session' }` (NO code: does not raise needsSignIn) |
 | missing blob / encoding | 400 | `'Missing blob data'` / `'Missing encoding/content-type'` |
-| OAuth session not restorable (single try) | 401 | `{ …, code:'OAUTH_SESSION_MISSING' }` |
+| OAuth session not restorable (single try, no retry loop) | 401 | `{ success:false, error:'OAuth session not found or expired. Please re-authenticate.', code:'OAUTH_SESSION_MISSING' }` |
 | upload error message containing `expired`/`invalid`/`unauthorized` (lowercased) | 401 | `{ success:false, error:'Session expired. Please re-authenticate.', code:'SESSION_EXPIRED' }` |
 | other upload error | error.status or 500 | `{ success:false, error }` |
 | success | 200 | `{ success:true, data: { blob: { $type:'blob', ref: { $link: <cid> }, mimeType, size } } }` |
@@ -724,6 +750,20 @@ valid DID and NSID in the repo/collection slots, and `subjectDid`/
 `subjectCollection` (when sent) equal to them. The reporter is the session DID
 only (`reporter_handle` always null).
 
+`validateReport` error strings (the 400 `error`, checked in this order):
+`'Invalid subject type'`, `'Invalid reason'`, `'Invalid details'` (details
+present but not a string), `'Details are too long'` (trimmed details >
+1000 UTF-16 units), `'Invalid subject DID'`, `'Invalid subject collection'`,
+`'Invalid subject URI'` (length > 512, regex, wrong part count, or a bad
+DID/NSID slot), then for accounts `'Account report requires subjectDid'`,
+`'Account report takes no subjectUri'`, `'You cannot report yourself'`; for
+content `'Content report requires subjectUri'`, `'Subject DID does not match the URI'`,
+`'Subject collection does not match the URI'`. The stored row:
+`subject_did = subjectDid || <the URI's repo DID>`, `subject_collection` = the
+URI's NSID (null for accounts), `status: 'open'`. A duplicate's
+`report.id` may be `null`. Non-POST → `405 { success:false, error:'Method not allowed' }`;
+any thrown error → `500 { success:false, error:'Could not save report' }`.
+
 #### 2.4.9 `/push/*` (web push; not used by iOS, documented for completeness)
 
 `GET /push/config` → `200 { success:true, configured, publicKey|null }`
@@ -752,11 +792,14 @@ must be https on `fcm.googleapis.com`, `android.googleapis.com`,
   `cancel_url = ${FRONTEND_URL}/settings?support=cancelled` (always the WEB app).
   Metadata `{ user_did, user_handle, plan, source:'tracker-app' }` on the session and subscription.
 - `POST /api/stripe/create-portal-session` — token from `Authorization: Bearer`
-  or body `session_token`. `401 { error:'Missing session token' }`;
+  or body `session_token`. `503 { error:'Stripe is not configured on this backend.' }`
+  (checked first); `401 { error:'Missing session token' }`;
   `401 { error:'Invalid or expired session' }` (a transient validation failure
   also lands here); `503 { error:'Supporter status unavailable. Try again.' }`;
   `404 { error:'No Stripe customer on file for this account.' }`;
-  `303 Location: <portal URL>` (`return_url = ${FRONTEND_URL}/settings`).
+  `303 Location: <portal URL>` (`return_url = ${FRONTEND_URL}/settings`);
+  `500 { success:false, error }`. Both Stripe POSTs answer a non-POST with
+  `405 { error:'Method not allowed' }`.
 - `GET /api/stripe/status` — Bearer.
   `401 { success:false, authenticated:false, error:'Missing authorization' }`;
   `401`/`503 { success:false, authenticated:false }`;
@@ -946,14 +989,21 @@ service answers its dark value without a request. Schema `trackerapp`.
   `data: null`; 1 → the row; >1 → `error { code:'PGRST116', message:'JSON object requested, multiple (or no) rows returned' }`, status 406.
 - `.single()` is not used by the frontend.
 
-**Response handling** (never throws in the app's usage): 2xx → `data` = parsed
-JSON (empty body → null), `count` as above. Non-2xx → `error` = the parsed
-JSON body (`{ code, message, details, hint }`), `data: null`. A thrown fetch
-→ `error = { message: '<name>: <message>', code: '' }`, `status: 0`. GET/HEAD
-are retried up to 3 times on a fetch error or status 520/503 (delay
-`min(1000 * 2^attempt, 30000)` ms, or `Retry-After` seconds), header
-`X-Retry-Count: <n>` on retries. Every service checks `error` and maps to its
-own empty/failed answer.
+**Response handling** (never throws in the app's usage; re-verified against
+`postgrest-js@2.108.2` `processResponse`): 2xx → `data` = parsed JSON (empty
+body → null; a non-JSON 2xx body → `error = { message: <body> }`), `count` as
+above (only when the request carried `Prefer: count=…` AND the response has a
+`Content-Range` with a `/`; otherwise `count` stays null even with no error).
+Non-2xx → `error` = the parsed JSON body (`{ code, message, details, hint }`),
+`data: null`; a non-JSON error body → `error = { message: <body> }` (no code);
+two 404 special cases are NOT errors: a 404 whose body is a JSON ARRAY →
+`data: []`, `status: 200`; a 404 with an EMPTY body → `error: null`,
+`data: null`, `status: 204`. A thrown fetch → `error = { message: '<name>: <message>', code: '', details, hint }`,
+`status: 0`. GET/HEAD are retried up to 3 times (`DEFAULT_MAX_RETRIES`) on a
+fetch error (not an abort) or status 520/503: delay `min(1000 * 2^attempt, 30000)` ms
+(1 s, 2 s, 4 s), or for a STATUS retry `max(0, parseInt(Retry-After) || 0)`
+seconds when that header is present; header `X-Retry-Count: <n>` on retries.
+Every service checks `error` and maps to its own empty/failed answer.
 
 **Numbers.** `bigint` columns (`value`, `id`, counts) arrive as JSON numbers;
 `numeric` (`SUM(value)` → `total`) arrives as a JSON number; decode
@@ -1110,6 +1160,9 @@ occurrence. They differ by one letter: always use the keys.)
   `{ supported: false, reason: 'backend' }` (no request). Unless `force`, a
   cached answer: memory, else stored `{ v: true }` (forever) or
   `{ v: false, at }` younger than 24 h → `{ supported: cached, reason: cached ? null : 'pds' }`.
+  The in-memory value, once set (by a read of the stored probe or a probe),
+  has NO expiry for the process lifetime; only `resetSupportCache()` or
+  `force` clears or bypasses it. Both answers are stored as `{ v, at: Date.now() }`.
   Else `space.listSpaces({ limit: 1 })`: ok → cache true; `looksUnsupported`
   → cache false, `reason: 'pds'`; any other error (offline, 5xx, session) →
   `{ supported: false, reason: null, error }` and NOTHING cached.
@@ -1152,9 +1205,15 @@ occurrence. They differ by one letter: always use the keys.)
 - `previewConnection(agent, did, connection, scale)`: no `connection.collection`
   → `{ records: 0, entries: [], capped: false }`; else read (capped) and
   `deriveEntries(records, connection, scale)`; `records` is the COUNT.
-- `fetchSampleFields`: one page of 100; union of `flattenPaths(rec)` per path
-  keeping the first non-empty `preview`; sorted by `path` (`localeCompare`;
-  dot-paths are ASCII so ordinal); `{ sample: records[0] || null, fields, count }`.
+- `fetchSampleFields`: no `collection` → `{ sample: null, fields: [] }`
+  without a request (no `count`). Else one page of 100; union of
+  `flattenPaths(rec)` per path keeping the first non-empty `preview` (a later
+  record replaces an entry only when the stored preview is falsy and the new
+  one truthy; Map insertion order is irrelevant because of the sort); sorted
+  by `path` with `localeCompare`, which is NOT ordinal even for ASCII
+  dot-paths (case-insensitive primary level: `subjectid` < `subjectURI`;
+  `track_id` < `track.id`): sort with `a.path.compare(b.path, locale: Locale(identifier: "en")) == .orderedAscending`
+  (§2.1.9); `{ sample: records[0] || null, fields, count: records.length }`.
 
 #### 2.8.4 `postService`
 
@@ -1284,9 +1343,14 @@ Every call returns, never throws. `answered` = the AppView replied; `failed` = i
   error or non-array → `{ rows: [], answered: false, failed: true }`; else
   the raw rows `{ participant_did, participant_handle, total, days_logged, rank_by }`
   (scaled ints for number; seconds for time; UNORDERED: the caller ranks by `rank_by`).
-- `countChallengePeople(uri)`: HEAD count on participants; `n = Number(count)`;
-  error or not finite → `{ count: null, answered: false, failed: true }`;
+- `countChallengePeople(uri)`: dark → `{ count: null, answered: false, failed: false }`
+  (no request). HEAD count on participants (`select=challenge_uri`,
+  `Prefer: count=exact`, `challenge_uri=eq.<uri>`); `n = Number(res.count)`;
+  `res.error` or not finite → `{ count: null, answered: false, failed: true }`;
   else `{ count: Math.max(0, Math.trunc(n)), answered: true, failed: false }`.
+  NOTE `Number(null) === 0`: a successful answer WITHOUT a parsable
+  `Content-Range` (count null, no error) reads `{ count: 0, answered: true }`,
+  not a failure. Swift: `res.error != nil → failed; else count ?? 0`.
 - `loadOpenChallenges({ exclude = [], blocked = null, viewerDid = null, limit = 6, page = 24, now = new Date() })`:
   no AppView → `{ items: [], answered: false, failed: false }`.
   `nowIso = new Date(now).toISOString()`. `open(rows)` keeps a row when it has
@@ -1479,10 +1543,13 @@ Constants: `MAX_COUNT = 24`, `STALE_MS = 30 min`, `LOOKAHEAD_DAYS = 9`,
   its device times/window, `TimeZone.current.identifier`, pauses, and which
   occurrences are finished (an occurrence record with `finishedAt`, read
   from the store; the backend's PDS re-read becomes a local lookup).
-- Plan: walk `nextMoment` from `now` for each schedule up to a horizon (7
-  days), skip `isPausedAt`, skip finished occurrences, merge all schedules by
-  `at`, keep the earliest 60 (iOS allows 64 pending requests per app; leave
-  headroom). Re-plan on launch, foreground, a `BGAppRefreshTask`, a check-in
+- Plan: walk `nextMoment` from `now` for each schedule (each step from the
+  previous moment's `at`) while `at < now + horizonDays × 86 400 000` ms
+  (horizon 7 days), skip `isPausedAt(s, at)`, skip finished occurrences
+  (`isFinished(occurrenceRkey(id, date, n))`), merge all schedules by `at`
+  (ties by identifier), keep the earliest 60 (iOS allows 64 pending requests
+  per app; leave headroom). The §5.14 planner vectors assume exactly this
+  horizon rule. Re-plan on launch, foreground, a `BGAppRefreshTask`, a check-in
   save, a pause, an occurrence finishing, a time-zone change
   (`NSSystemTimeZoneDidChange`) and a permission change.
 - Requests: identifier `checkin.<id>.<date>.<n>`; one-shot
@@ -1801,7 +1868,10 @@ follows it exactly.
 App target:
 
 ```swift
-final class ASWebAuthenticator: NSObject, WebAuthenticator, ASWebAuthenticationPresentationContextProviding {
+@MainActor final class ASWebAuthenticator: NSObject, WebAuthenticator, ASWebAuthenticationPresentationContextProviding {
+  // @MainActor: the session and its presentation anchor are main-actor UI objects, and the
+  // isolation makes the class Sendable (WebAuthenticator: Sendable) under Swift 6.
+  // Keep a strong reference to the running ASWebAuthenticationSession until it completes.
   // ASWebAuthenticationSession(url:, callback: .customScheme(scheme), completionHandler:)
   // prefersEphemeralWebBrowserSession = false; presentationContextProvider = key window
   // ASWebAuthenticationSessionError.canceledLogin → WebAuthError.cancelled
@@ -1883,6 +1953,10 @@ public struct PostgRESTQuery: Sendable, Equatable {
   public func maybeSingle() -> Self
   public var queryString: String { get }                                 // form-encoded, param order as built
   public var method: HTTPMethod { get }                                  // HEAD when head
+  // Storage note: keep the params as `[QueryParam]` (`struct QueryParam: Sendable, Equatable { var name: String; var value: String }`),
+  // NOT `[(String, String)]`: tuples are not Equatable, so `Equatable` would not synthesize. `select`, `order`
+  // and `limit` REPLACE their key in place (postgrest-js `searchParams.set`, keeping the key's first position;
+  // `order` appends ",col.dir" to the existing value); every filter APPENDS a new pair (`searchParams.append`).
 }
 public struct PostgRESTError: Error, Sendable, Equatable { public var code: String; public var message: String; public var details: String?; public var hint: String? }
 public struct PostgRESTResponse: Sendable {
@@ -1980,7 +2054,7 @@ public struct TrackerService: Sendable {
   public func loadEntriesByTracker(did: String) async throws -> [String: [RepoRecord]]
   public func deleteEntry(did: String, rkey: String) async throws
   public func deleteEntryForDate(did: String, trackerUri: String, date: String) async throws
-  public func mutateProject(did: String, rkey: String, space: String? = nil, _ mutator: @Sendable (JSONObject) -> JSONObject?) async throws -> RepoRecord
+  public func mutateProject(did: String, rkey: String, space: String? = nil, _ mutator: @escaping @Sendable (JSONObject) -> JSONObject?) async throws -> RepoRecord   // @escaping: it is captured by ProjectWriteChain.run
   public func toggleMilestone(did: String, rkey: String, milestoneId: String, space: String? = nil) async throws -> RepoRecord
 }
 public enum TrackerSort {                                  // exported comparators (stable-sort helpers)
@@ -1991,7 +2065,24 @@ public enum TrackerSort {                                  // exported comparato
 }
 public func stripLinkedDone(_ milestones: [JSONValue]) -> [JSONValue]
 public func projectPercent(_ project: JSONObject?, resolveDone: ((JSONObject) -> Bool?)? = nil) -> Double
-actor ProjectWriteChain { static let shared; func run<T: Sendable>(_ op: @Sendable () async throws -> T) async throws -> T }
+// ONE module-global chain (JS `_projectWriteChain`). An actor alone does NOT serialize:
+// it is re-entrant at every `await`, so a plain `func run(op) { try await op() }`
+// interleaves two runs (verified with swiftc 6.4.1: a-read, b-read, b-write, a-write).
+// Chain each run on the previous run's task instead; a failed run never breaks the chain.
+actor ProjectWriteChain {
+  static let shared = ProjectWriteChain()
+  private var tail: Task<Void, Never>? = nil
+  func run<T: Sendable>(_ op: @escaping @Sendable () async throws -> T) async throws -> T {
+    let previous = tail
+    let task = Task { () async throws -> T in
+      await previous?.value          // wait for the run before this one (its outcome ignored)
+      return try await op()
+    }
+    tail = Task { _ = try? await task.value }
+    return try await task.value
+  }
+}
+// (compiled with -swift-version 6 -strict-concurrency=complete on Linux; two concurrent runs log a-read, a-write, b-read, b-write)
 
 // SpaceService.swift
 public enum SpaceProbeReason: String, Sendable { case backend, pds }
@@ -2099,6 +2190,10 @@ public actor UserLevelCache {          // hooks/useUserLevel.js module cache
   public func prime(_ levels: [String: UserLevel])
   public func cached(_ did: String) -> UserLevel?? // .none = unknown, .some(nil) = known none
   public func level(for did: String, loader: LevelingService) async -> UserLevel?
+  // JS parity (hooks/useUserLevel.js): prime() sets only the DIDs present in the map (a DID with
+  // no level row stays unknown); level(for:) caches whatever loadLevel answered, INCLUDING nil
+  // from a failed or dark read, for the process lifetime (no expiry, no retry). Not loaded at all
+  // when the AppView is dark (returns nil without caching).
 }
 
 // ChallengeService.swift
@@ -2238,6 +2333,16 @@ public enum ReminderMath {
   public static func reminderText(_ name: String?) -> (title: String, body: String)
   public static func payload(_ s: ReminderSchedule, _ m: ReminderMoment) -> JSONObject
   public static func normalizeScheduleInput(_ input: JSONValue?) -> Result<ReminderSchedule, ReminderInputError>
+}
+/// The refusals of push-schedule.js#normalizeScheduleInput, verbatim, in the order they are checked.
+public struct ReminderInputError: Error, Sendable, Equatable {
+  public var message: String
+  public static let noSchedule   = Self(message: "A schedule is required")          // not an object, or an array
+  public static let badId        = Self(message: "Invalid check-in id")             // !CHECKIN_ID_RE
+  public static let badKind      = Self(message: "Only check-ins at set times or random moments can remind")
+  public static let badZone      = Self(message: "Invalid time zone")
+  public static let noTimes      = Self(message: "A check-in at set times needs a time on this device")
+  public static let badWindow    = Self(message: "Invalid random window")           // from/to missing, malformed or equal
 }
 public struct PlannedReminder: Sendable, Equatable {
   public var identifier: String      // "checkin.<id>.<date>.<n>"
@@ -2427,6 +2532,10 @@ Responses (`AppViewClientTests`):
 - `listRepoCollections`: throw → `nil`; `{ collections: [] }` → `[]`; missing key → `[]`.
 - `previewConnection` with no `collection` → `{ records: 0, entries: [], capped: false }`, no request.
 - `fetchSampleFields` throw → `{ sample: nil, fields: [], count: nil }`.
+- `fetchSampleFields` order (node `localeCompare`, reproduced by Swift `compare(_:locale: Locale(identifier: "en"))` on Linux):
+  paths `["subjectURI","subjectid","track.id","track_id","$type","Zebra","apple"]` →
+  `["$type","apple","subjectid","subjectURI","track_id","track.id","Zebra"]` (ordinal `<` would give
+  `["$type","Zebra","apple","subjectURI","subjectid","track.id","track_id"]`: wrong).
 
 ### 5.8 `PostService` (from `scripts/check-sharing.mjs` + computed)
 
@@ -2555,3 +2664,155 @@ With `FRONTEND_URL=https://app.example`, `NATIVE_REDIRECT_URIS=tracker://oauth/c
 6. **Web origin on iOS**: invite links, `/s` share URLs and OG image URLs need the web app's public origin (`VITE_APP_URL`); confirm the production URL and whether those links should open the iOS app as universal links.
 7. **AppView/PLC overrides**: expose the custom AppView and PLC directory settings in iOS Settings (the web reads them from localStorage only)?
 8. **`or` filter quoting**: block exclusion embeds the viewer DID unquoted in `or=(did.eq.<did>,…)`; a `did:web` with dots may parse differently in PostgREST. Keep parity or quote?
+
+---
+
+## Verification log
+
+Adversarial pass against the source on 2026-10-20 (every scoped file read in
+full: `oauth-client-backend.js`, all 16 `src/services/*.js`, the four
+identity/host utils, every `backend/api/**` handler, `backend/lib/*.js`,
+`backend/vercel.json`, and the SQL objects the frontend reads in
+`sql/010`…`sql/024`; plus `src/hooks/useAuth.js`, `src/hooks/useUserLevel.js`,
+`src/state/trackerStore.js#retryable`, `src/utils/{tid,richtext,appLink,images,challenge}.js`
+for the contracts this file cites). Test vectors were re-run with node 22
+against the real modules (throwaway scripts in the session scratchpad only):
+the app's own `tid.js`, `richtext.js`, `postService.js`, `trackerService.js`,
+`appViewService.js`, `appLink.js`, `backend/lib/push-schedule.js`, and the
+lockfile-pinned `@supabase/postgrest-js@2.108.2` (driven with a fake `fetch`
+to capture URLs and to feed responses). `@supabase/supabase-js@2.108.2`
+(headers) and `@atproto/oauth-client@0.6.1` (`callback()` /
+`OAuthCallbackError.state`) were read at source. Swift snippets were compiled
+with `/usr/local/bin/swiftc` 6.4.1 (`-swift-version 6 -strict-concurrency=complete`, Linux).
+
+### What was checked (about 330 claims)
+
+| Category | Count | Result |
+|---|---|---|
+| Constants, enums, keys, defaults (storage keys, timeouts, page sizes, table/view names, OAuth scopes, config defaults, report limits/regexes, push limits, XP weights, referral ladder, `CHALLENGE_SUBSTRATES`, notification types, PostgREST retry constants) | 62 | all correct |
+| Algorithms / test vectors re-run in node (§5.1 encoding 9, §5.5 rkeys/TID/sorts/percent 13, §5.4 PostgREST query strings 7 + response handling 7, §5.8 post/facets/clamp 10, §5.12 invite links 2, §5.14 reminder maths 46, §5.15 native-redirect proposal 11) | 105 | all reproduce exactly |
+| Verbatim user-visible / error strings (every endpoint body, service throw, report reason copy, reminder titles) | 74 | correct; 20 missing ones added |
+| Endpoint, table, view and query contracts (16 routes, 14 AppView objects, column lists, filters, orders, limits) | 46 | 4 incomplete, fixed |
+| State machine / side effects / error paths (BFF `initialize`/`revalidate`/`signOut`/`_failure`/`_noteSuccess`, §5.2 rows, store `retryable`, singleton not-found rule, write chain, space probe cache) | 34 | 1 wrong (write chain), 1 incomplete (probe memory cache) |
+| Swift mapping compile checks (BFFClient actor + `nonisolated let` stream + single-flight Task, `@MainActor @Observable AuthSession` with `import Observation` on Linux, static `Duration`/tuple lets, `UserLevel??`, the write chain, `compare(_:locale:)` on Linux) | 9 | 3 would not compile or not behave; fixed |
+
+### Corrections made (old → new)
+
+1. §2.1.9 "Swift's `sort` is not documented as stable: decorate with the index"
+   → Swift 6.4.1's stdlib documents `sort`/`sorted(by:)` as "guaranteed to be
+   stable"; use a strict `<`/`>` comparator (decoration optional). Added the
+   limits of the localeCompare ≈ ordinal rule (ICU orders `.` before `+`, `_`
+   before `.`, case-insensitive primary) and the Swift
+   `compare(_:locale: Locale(identifier: "en"))` port for user strings.
+2. §2.8.3 `fetchSampleFields` "sorted by `path` (`localeCompare`; dot-paths are
+   ASCII so ordinal)" → NOT ordinal (`subjectid` < `subjectURI`, `track_id` <
+   `track.id` in node); port with `compare(_:locale:)`. Added the no-collection
+   early return and a §5.7 order vector (ordinal gives a different order).
+3. §2.4 intro "Every endpoint below except the callback, `/push/send` and the
+   Stripe POSTs sets ACAO * and answers OPTIONS 200" → `vercel.json` adds ACAO
+   to every route; `/push/send` and the Stripe webhook answer OPTIONS with 405.
+4. §2.4.1 login failure "message prefixed `Failed to initiate OAuth flow: `"
+   → prefixed only for authorize-time failures; an OAuth-client init failure
+   is sent unprefixed.
+5. §2.4.3 "Worst case this endpoint takes ~4–5 s, inside the client's 8 s
+   timeout" → the fixed waits alone are 4.5 s and each restore can wait ≤ 6 s
+   on the refresh lock, so it CAN exceed 8 s (the client then launches offline).
+6. §3.8 `actor ProjectWriteChain { static let shared; func run(_ op: @Sendable () async throws -> T) }`
+   → `static let shared;` does not compile, and an actor alone does not
+   serialize async work (re-entrant at `await`; swiftc 6.4.1 run printed
+   `a-read, b-read, b-write, a-write`). Replaced with a tail-`Task` chain
+   (compiled; prints `a-read, a-write, b-read, b-write`).
+7. §3.8 `TrackerService.mutateProject(…, _ mutator: @Sendable (JSONObject) -> JSONObject?)`
+   → `@escaping @Sendable` (the chain captures it; non-escaping would not compile).
+8. §3.4 `final class ASWebAuthenticator: NSObject, WebAuthenticator, …` →
+   `@MainActor final class …` (Swift 6 Sendable conformance for a class that
+   holds the running session; the presentation anchor is main-actor UI).
+9. §2.4.6 upload-blob "invalid token → 401 'Invalid or expired session'" → the
+   same 401 also answers a TRANSIENT session-store failure (`validate()`
+   collapses it); the OAuth-missing row now carries its verbatim message
+   `'OAuth session not found or expired. Please re-authenticate.'`.
+
+### Added
+
+- §2.4.8: every `validateReport` 400 message in check order, the stored-row
+  derivation, nullable duplicate id, 405 and the catch-all 500.
+- §2.4.10: portal `503 Stripe is not configured…` (checked first), its 500,
+  and both Stripe POSTs' 405.
+- §2.6: `postgrest-js` response edge cases (404 + JSON array → `data: []`
+  status 200; 404 + empty body → no error, status 204; non-JSON bodies →
+  `error.message = body`; `count` null without `Content-Range`); retry detail
+  (aborts not retried; `Retry-After` only on status retries).
+- §2.8.8 `countChallengePeople`: the dark answer, the exact HEAD request, and
+  the `Number(null) === 0` rule (no error + no count → `{ 0, answered }`).
+- §2.8.2 `probeSupport`: the in-memory answer never expires in-process; both
+  answers stored as `{ v, at }`.
+- §2.9 planner: the exact horizon rule (`at < now + horizonDays·24 h`), the
+  finished-occurrence lookup key and tie order (the §5.14 planner vectors
+  were recomputed by hand from `nextMoment` and agree: 14 / 11).
+- §3.6 `PostgRESTQuery` storage note (tuples are not `Equatable`; `select`/
+  `order`/`limit` replace in place, filters append), which is what makes the
+  §5.4 strings come out in the right order.
+- §3.8 `UserLevelCache` JS-parity semantics (failed reads cached as known-none).
+- §3.9 `ReminderInputError` with the six verbatim refusals (the type was
+  referenced but undefined).
+- §1.21 `cachedPushConfig` returns `'loading'` too; a `/push/config` 404 reads
+  unconfigured.
+
+### Residual concerns
+
+- §2.5's backend changes are a proposal: the allowlist logic and the URL
+  building were run in node (all §5.15 rows hold), and the `error`-param path
+  was checked against `@atproto/oauth-client@0.6.1` source
+  (`OAuthCallbackError(params, undefined, stateData.appState)`, message
+  `error_description || 'OAuth callback error'`), but nothing ran against a
+  deployed backend or a real AS.
+- `loadSpaceBundle`'s `failed` order is the order the concurrent reads reject
+  in JS (racy); the §5.6 vector must script that order. 02-store wants a
+  `Set` anyway (see conflicts).
+- upload-blob maps any upload error whose message contains `invalid`
+  (e.g. a PDS "Invalid …" validation error) to `401 SESSION_EXPIRED`. The
+  rules here (that code never raises needsSignIn and is dropped, not retried)
+  are right, but the user-facing copy should not say "signed out" for it.
+- The localeCompare ≈ ordinal rule for the app's own timestamps holds only
+  while every record uses `toISOString()`; a foreign record with an offset
+  timestamp can sort differently by a hair (tolerated, noted in §2.1.9).
+- Not re-run: the claims attributed to `scripts/check-preview-social.mjs`,
+  `check-sharing.mjs`, `check-moderation.mjs`, `check-referrals.mjs` were
+  checked against the service source, not by running those scripts.
+
+### Cross-spec conflicts (noted, not resolved)
+
+1. `JSONValue`: 01-model §4.2 `.int(Int)` + Codable in an extension vs 02-store
+   §3.2 `.int(Int64)`; this file uses `Int64` (`logNumber(value:)`,
+   `ReminderMoment.at`) and `JSONObject` from either.
+2. XRPC errors: 01-model `protocol XRPCErrorInfo { status, errorName, message }`
+   + free `isRecordNotFound(_:)` vs this file's `struct XRPCError { status, code, message }`
+   with an `isRecordNotFound` property in `Net/XRPCError.swift`. This file's
+   header also says `XRPCError` comes from 02-store §3.2, which does not
+   define it (02 §3.3 only describes its shape).
+3. Record I/O types: 01-model `FetchedRecord` / `PutRecordResult` /
+   `ListRecordsPage` vs this file's `GetRecordOutput` / `WriteOutput` /
+   `ListRecordsOutput` / `ListedRecord`.
+4. `StoreServices` (02-store §3.3) vs this file's services:
+   `loadSpaceBundle` `async throws` with `failed: Set<String>` vs `async`
+   (never throws) with an ordered `[String]`; `sendComposedPost(did:post: ComposedPost) async throws`
+   vs `sendComposedPost(did:message:mentions:embed:ogImageUrl:langs:) -> PostResult`;
+   `listForeignRecords(did:collection: String) -> (records: [JSONObject], capped)`
+   vs `(did:collection: String?, maxPages:) -> (records: [JSONValue], capped)`;
+   `fetchSampleFields -> (sample: JSONObject?, fields: [String])` vs
+   `SampleFields { sample: JSONValue?, fields: [FieldPath], count: Int? }`;
+   `getRecord -> JSONObject?` / `putRecord` → Void vs `RepoAgent.getRecord -> GetRecordOutput` /
+   `putRecord -> WriteOutput`.
+5. `Substrate`: 01-model `enum Substrate: String, LexEnum` vs 02-store
+   `String, Codable, Sendable, CaseIterable`; 01-model also defines
+   `TrackerServiceError.unknownSubstrate` for a case a Swift enum cannot reach.
+6. Auth: this file's `AuthSession` vs 11-screens-home-checkin §11 `AuthModel`
+   (11 already lists it as conflict 5).
+7. Reminders: this file's `LocalReminderPlanner` (one-shot triggers, earliest
+   60 in 7 days, `userInfo["url"]`, title from `reminderText`) vs 11 §7.4
+   `ReminderScheduler` (repeating per time × weekday for `times`, "under 64",
+   `userInfo["path"]`, other title words); and `ReminderMath` here vs
+   04-utils-core's port of the same `push-schedule.js` / `checkin.js` maths
+   (one implementation must own `seedFor`/`lcg`/`randomMinutes`/`zonedInstant`).
+8. `jsTrim`: this file says "the utils spec (02-store names it)"; 06-utils-social
+   `Util/Core/JSText.swift` owns it (consistent, but the pointer should name 06).
