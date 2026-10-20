@@ -17,8 +17,10 @@
 //     assembled from the members' repos (works today); a public challenge's
 //     cross-user board from the AppView once it is online, and until then
 //     your own figure with an honest note (one still to start says its
-//     standings start when it does; online, an empty board says nobody has
-//     logged yet; a read that failed says so);
+//     standings start when it does; an empty board says nobody has logged
+//     yet only once the AppView is known to be live, data-map §3.1, and the
+//     owner's edit keeps "nobody else has joined" locked until then; a read
+//     that failed says so);
 //   - the people it invites, for an invite-only public challenge;
 //   - the foot: Invite and the main log action for the tracker you count it
 //     with, named for it ("Log Run", "Start Reading"; the log sheet, or the
@@ -92,6 +94,8 @@ import { useUserLevel } from '../../hooks/useUserLevel.js'
 import { useChallengeRecord } from '../../hooks/useChallengeRecord.js'
 import { useChallengeBoard } from '../../hooks/useChallengeBoard.js'
 import { useChallengePeople } from '../../hooks/useChallengePeople.js'
+import { cachedChallenge } from '../../hooks/useChallengeRecord.js'
+import { useFriendsAppView } from '../../hooks/useFriendsAppView.js'
 import { forgetGroupChallenge } from '../../hooks/useGroups.js'
 import { startClockWithToast, stopClockWithToast, useTrackerClock } from '../../hooks/useTrackerClock.js'
 import { mainAction } from '../../utils/trackerPage.js'
@@ -246,8 +250,8 @@ function StandingsBlock({ challenge, board, joined, tracker, trackerGone, counte
                 : upcoming
                   ? // Nothing counts before the first day, whoever is in.
                     'The standings start when the challenge does.'
-                  : (live || board.answered) && board.measure
-                    ? // The AppView answered: its board (sql/022) only has people who logged inside the window.
+                  : live && board.measure
+                    ? // The AppView answered and is known to be live: its board (sql/022) only has people who logged inside the window.
                       joined && mine
                       ? 'Nobody else has logged anything for it yet.'
                       : 'Nobody has logged anything for it yet.'
@@ -515,14 +519,21 @@ function Page({ challenge }) {
   // Leaving one you joined with a copy made for it may take the copy too (off by default).
   const [dropCopy, setDropCopy] = useState(false)
   const leftToast = useRef(null)
-  const leaving = leaveModel({ challenge, participation, tracker, entries: tracker ? store.entriesByTracker?.[tracker.uri] || [] : [] })
+  // Another challenge the copy also counts for is named where this device knows it.
+  const nameOf = (uri) => ((store.challenges || []).find((c) => c.uri === uri) || cachedChallenge(uri, myDid))?.value?.name || ''
+  const leaving = leaveModel({ challenge, participation, tracker, entries: tracker ? store.entriesByTracker?.[tracker.uri] || [] : [], participations, nameOf })
+  // A configured AppView answers empty until the consumer runs (data-map
+  // §3.1), so an empty answer counts only once a read this session has come
+  // back with something (hooks/useFriendsAppView).
+  const av = useFriendsAppView()
+  const peopleKnown = av.live && people.answered
   // Who else is in it, for the owner's edit: a group's board, else the
   // AppView's count of participant records (null while neither can say).
   const others = space
     ? board.loading || board.error || board.partial
       ? null
       : ranked.filter((r) => !r.you).length
-    : people.answered
+    : peopleKnown
       ? othersJoined(people.count, joined)
       : null
 
@@ -692,7 +703,7 @@ function Page({ challenge }) {
           {phone ? (
             <>
               {reasonNote}
-              <StandingsBlock challenge={challenge} board={board} joined={joined} tracker={tracker} trackerGone={trackerGone} counted={counted} now={now} color={color} notes={canNote} live={people.answered} />
+              <StandingsBlock challenge={challenge} board={board} joined={joined} tracker={tracker} trackerGone={trackerGone} counted={counted} now={now} color={color} notes={canNote} live={av.live && (people.answered || board.answered)} />
               <Invited challenge={challenge} myDid={myDid} />
               <Notes challenge={challenge} canPost={canNote} readOnlyLine={noteLine} />
               {foot}
@@ -700,7 +711,7 @@ function Page({ challenge }) {
           ) : (
             <PageColumns>
               <MainColumn>
-                <StandingsBlock challenge={challenge} board={board} joined={joined} tracker={tracker} trackerGone={trackerGone} counted={counted} now={now} color={color} notes={canNote} live={people.answered} desk />
+                <StandingsBlock challenge={challenge} board={board} joined={joined} tracker={tracker} trackerGone={trackerGone} counted={counted} now={now} color={color} notes={canNote} live={av.live && (people.answered || board.answered)} desk />
                 <Notes challenge={challenge} canPost={canNote} readOnlyLine={noteLine} desk />
               </MainColumn>
               {(tracker || (!space && Array.isArray(v.allowlist) && v.allowlist.length > 0)) && (
@@ -742,7 +753,7 @@ function Page({ challenge }) {
       >
         {confirm === 'leave' && leaving.copy && !trackerGone && (
           <div className={s.sheetBody}>
-            <Checkbox label={leaving.label} checked={dropCopy} onChange={(e) => setDropCopy(e.target.checked)} />
+            <Checkbox label={leaving.label} description={leaving.note || undefined} checked={dropCopy} onChange={(e) => setDropCopy(e.target.checked)} />
           </div>
         )}
       </ResponsiveSheet>

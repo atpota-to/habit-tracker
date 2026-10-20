@@ -22,9 +22,10 @@ import { useEffect, useId, useMemo, useRef } from 'react'
 import { Link } from 'react-router-dom'
 import { Avatar, Button, Empty, Icons, List, ListRow, Loading, Section, SkeletonRow } from '../../ui'
 import { Screen, ScreenBody, ScreenHeader } from '../../app/Screen.jsx'
-import { YOU_PATH, activityPath, challengePath, profilePath, useBack } from '../../app/nav.js'
+import { activityPath, challengePath, profilePath } from '../../app/nav.js'
 import { useMinute } from '../../hooks/useMinute.js'
 import { useProfiles } from '../../hooks/useProfiles.js'
+import { useYouBack } from '../../hooks/useYouBack.js'
 import { markAllRead, refreshNotifications, tsOf, useNotifications } from '../../state/notificationStore.js'
 import { useSync } from '../../state/syncStore.js'
 import { supabase } from '../../services/supabase.js'
@@ -90,7 +91,9 @@ function Line({ n, isNew, profile }) {
 }
 
 export default function Notifications() {
-  const back = useBack(YOU_PATH, 'You')
+  // You's row and Settings' both open it: Back names the one it pops to
+  // (a cold open is a plain link up to You).
+  const back = useYouBack('you')
   const titleId = useId()
   const { items, lastSeen, loading, failed } = useNotifications()
   const { online } = useSync()

@@ -7,7 +7,8 @@
 //
 //   const { rows, configured, loading, measure, answered, failed } = useChallengeStandings(challenge, { enabled, blocked })
 //   rows: [{ did, handle, name, current }]   current is a real number (km, days, entries)
-//   answered: the AppView answered this read (an empty board is then true)
+//   answered: the AppView answered this read (an empty board is then true
+//             only once hooks/useFriendsAppView is live: rows make it so)
 //   failed: it is set up but the read didn't come back
 //
 // It reads only where the view measures what this app scores you by
@@ -26,6 +27,7 @@ import { getProfiles } from '../services/bskyService.js'
 import { fromStored } from '../utils/scale.js'
 import { isSpaceUri } from '../utils/spaceUri.js'
 import { boardMeasure } from '../utils/groups.js'
+import { markAppViewLive } from './useFriendsAppView.js'
 
 /** One leaderboard row → a real-valued figure, by the board's measure. */
 export function standingValue(row, v) {
@@ -58,6 +60,7 @@ export function useChallengeStandings(challenge, { enabled = true, blocked = nul
         setState({ rows: [], loading: false, answered: res.answered, failed: res.failed })
         return
       }
+      markAppViewLive()
       try {
         const profiles = await getProfiles(res.rows.map((r) => r.participant_did))
         if (!alive) return

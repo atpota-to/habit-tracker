@@ -9,6 +9,7 @@ import assert from 'node:assert/strict'
 import { buildFixture, PREVIEW_DID, CHECKIN_DEVICE_KEYS } from './preview/fixture.mjs'
 import * as H from '../src/utils/homeModel.js'
 import * as G from '../src/utils/trackerGlyph.js'
+import { fmtFor, rankRows } from '../src/utils/groups.js'
 
 let passed = 0
 let failed = 0
@@ -138,12 +139,27 @@ check('space sentence', () => {
 })
 
 check('rank line names ranks, not people', () => {
-  const fmt = (n) => String(Math.round(n * 10) / 10)
-  eq(H.rankLine([{ current: 58.3 }, { current: 52 }, { you: true, current: 47.6 }], fmt, 'km'), '4.4 km to 2nd.')
-  eq(H.rankLine([{ you: true, current: 60 }, { current: 52 }], fmt, 'km'), '8 km ahead of 2nd.')
-  eq(H.rankLine([{ current: 5 }, { you: true, current: 5 }], fmt), 'Level with 1st.')
-  eq(H.rankLine([{ you: true, current: 5 }], fmt), '')
-  eq(H.rankLine([{ current: 5 }], fmt), '')
+  // The rail's words are the challenge page's (utils/groups.js#gapWords) over
+  // a ranked board, with a full stop: the board's own order and ties decide.
+  const line = (v, rows, unit) => H.rankLine(rankRows(rows, v), v, fmtFor(v, 'reach'), unit)
+  const km = { substrate: 'number', template: { unit: 'km', scale: 1 }, goal: { type: 'reach', aggregation: 'sum', targetValue: 1000 } }
+  eq(line(km, [{ current: 52 }, { you: true, current: 47.6 }, { current: 58.3 }], 'km'), '4.4 km to 2nd.')
+  eq(line(km, [{ current: 52 }, { you: true, current: 60 }], 'km'), '8.0 km ahead of 2nd.')
+  eq(line(km, [{ you: true, current: 5 }], 'km'), '', 'alone on the board')
+  eq(line(km, [{ current: 5 }], 'km'), '', 'not on the board')
+  // Two tied above you share 1st: the gap is to 1st, never a 2nd nobody holds.
+  eq(line(km, [{ current: 10 }, { current: 10 }, { you: true, current: 7 }], 'km'), '3.0 km to 1st.')
+  // A limit with a target: the least ranks first, so more is behind, not level.
+  const coffee = { substrate: 'number', template: { unit: 'coffees' }, goal: { type: 'limit', targetValue: 2, cadence: { frequency: 'daily' } } }
+  eq(line(coffee, [{ you: true, current: 5 }, { current: 3 }], 'coffees'), '2 coffees to 1st.')
+  eq(line(coffee, [{ you: true, current: 3 }, { current: 5 }], 'coffees'), '2 coffees ahead of 2nd.')
+  // A reach that decreases ranks the least first too.
+  const weight = { substrate: 'number', template: { unit: 'kg', scale: 1 }, goal: { type: 'reach', direction: 'decrease', targetValue: 700 } }
+  eq(line(weight, [{ current: 80.2 }, { you: true, current: 78.5 }], 'kg'), '1.7 kg ahead of 2nd.')
+  eq(line(weight, [{ you: true, current: 81 }, { current: 78.5 }], 'kg'), '2.5 kg to 1st.')
+  // Time: a duration, no unit after it.
+  const time = { substrate: 'time', goal: { type: 'reach', aggregation: 'sum', targetValue: 36000 } }
+  eq(line(time, [{ current: 5400 }, { you: true, current: 3000 }], 'h'), '40m to 1st.')
 })
 
 check('friends today: today only, each tracker once, latest first, never you', () => {

@@ -12,7 +12,7 @@
 import { useId } from 'react'
 import { Link } from 'react-router-dom'
 import { Button, Card, Icons, List, ListRow, PrivacyNote, RowIcon, Skeleton } from '../../ui'
-import { GROUPS_PATH, NEW_CHALLENGE_PATH, challengePath } from '../../app/nav.js'
+import { GROUPS_PATH, NEW_CHALLENGE_PATH, challengePath, groupPagePath } from '../../app/nav.js'
 import { entriesFor, spaceOf, trackerByUri, useTrackers } from '../../state/trackerStore.js'
 import { SPACE_COPY } from '../../constants/spaces.js'
 import { useAuth } from '../../hooks/useAuth.js'
@@ -79,7 +79,7 @@ function GroupTile({ group }) {
   const members = membersText(group.members)
   return (
     <li className={s.gcItem}>
-      <Link to={GROUPS_PATH} className={s.gcCard} data-tone="neutral">
+      <Link to={groupPagePath(group.uri)} className={s.gcCard} data-tone="neutral">
         <span className={cx(s.gcKicker, s.gcKickerLock)}>
           <Icons.lock size={12} strokeWidth={2.6} />
           Private group
@@ -184,7 +184,7 @@ export function GroupsCard({ entries, groups }) {
               subtitle="Private group"
               leading={<RowIcon size={32} tone="neutral" icon={<Icons.lock size={16} />} />}
               value={membersText(g.members) || undefined}
-              href={GROUPS_PATH}
+              href={groupPagePath(g.uri)}
               linkAs={Link}
               chevron={false}
               className={s.railRow}

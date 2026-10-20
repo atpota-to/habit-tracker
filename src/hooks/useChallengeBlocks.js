@@ -5,6 +5,10 @@
 // with `localOutgoing`, read once per session per account). Returns a Set of
 // DIDs; used by the public board, Starting soon, the leaderboard and the
 // people picker.
+//
+// useBlockedBy(viewerDid, owner) is the incoming half for one account, from
+// the same read: `{ known, blocked }`, `known` false until the read has
+// answered, so a profile can hold its reads of them until it can say.
 import { useEffect, useMemo, useState } from 'react'
 import { blockedDids, useTrackers } from '../state/trackerStore.js'
 import { loadBlockExclusion } from '../services/feedService.js'
@@ -46,6 +50,23 @@ export function useChallengeBlocks(viewerDid) {
     for (const d of far || []) set.add(d)
     return set
   }, [key, far]) // eslint-disable-line react-hooks/exhaustive-deps
+}
+
+/** Has `owner` blocked you? `{ known, blocked }` (only the AppView can say; dark, it is known and no). */
+export function useBlockedBy(viewerDid, owner) {
+  const key = viewerDid && owner && viewerDid !== owner ? viewerDid : null
+  const [far, setFar] = useState(() => (key ? remote.get(key) || null : null))
+  useEffect(() => {
+    if (!key) return undefined
+    let alive = true
+    readRemote(key).then((set) => alive && setFar(set))
+    return () => {
+      alive = false
+    }
+  }, [key])
+  if (!key) return { known: true, blocked: false }
+  const set = far || remote.get(key) || null
+  return { known: !!set, blocked: !!set && set.has(owner) }
 }
 
 export default useChallengeBlocks

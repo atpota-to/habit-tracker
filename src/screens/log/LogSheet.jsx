@@ -114,6 +114,7 @@ export default function LogSheet({ open, onClose, trackerUri = null, date: initi
   const privacyId = useId()
   const inputRef = useRef(null)
   const noteRef = useRef(null)
+  const stepRef = useRef(null)
 
   // ---- which day
   const today = dayKey(now)
@@ -187,6 +188,28 @@ export default function LogSheet({ open, onClose, trackerUri = null, date: initi
     // Seed once per tracker, day and entry; later edits to the store don't reset what is typed.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [seedKey, !!tracker])
+
+  // Picking a tracker swaps the picker for its step, and the row that had
+  // focus goes with it: focus moves into the step (spec §8), to its input (the
+  // number, the rating, a journal's words), else to the dialog, so its new
+  // title is read.
+  const fromPicker = useRef(false)
+  const pick = (u) => {
+    fromPicker.current = true
+    setUri(u)
+  }
+  useEffect(() => {
+    if (!fromPicker.current || !tracker) return undefined
+    fromPicker.current = false
+    const raf = requestAnimationFrame(() => {
+      const own = refusal ? null : NUMBER_KINDS.includes(kind) ? inputRef.current : listKind ? noteRef.current : null
+      const target = own || stepRef.current?.closest('[role="dialog"]')
+      target?.focus({ preventScroll: true })
+    })
+    return () => cancelAnimationFrame(raf)
+    // Once, when the picked tracker's step has rendered.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [uri, !!tracker])
 
   // ---- the write
   const defs = tracker?.value?.fields || []
@@ -318,7 +341,7 @@ export default function LogSheet({ open, onClose, trackerUri = null, date: initi
   const pickerUnloaded = !loadedOnce && online === false
   const pickerReady = store.status === 'ready' && (loadedOnce || online === false)
   if (!uri) {
-    body = <Picker trackers={store.trackers} entriesByTracker={store.entriesByTracker} now={now} onPick={setUri} ready={pickerReady} unloaded={pickerUnloaded} />
+    body = <Picker trackers={store.trackers} entriesByTracker={store.entriesByTracker} now={now} onPick={pick} ready={pickerReady} unloaded={pickerUnloaded} />
     // Nothing to pick: the way on is a tracker of your own.
     const none = !loggableTrackers(store.trackers).length
     footer = (
@@ -349,7 +372,7 @@ export default function LogSheet({ open, onClose, trackerUri = null, date: initi
     leading = <RowIcon color={color} icon={<TrackerGlyph tracker={tracker} size={22} />} />
     if (refusal) {
       body = (
-        <div className={s.stack}>
+        <div ref={stepRef} className={s.stack}>
           <p className={s.line}>{refusal}</p>
           {kind === 'steps' && (
             <Button variant="secondary" href={trackerPath(tracker.uri)} linkAs={Link} onClick={onClose}>
@@ -379,7 +402,7 @@ export default function LogSheet({ open, onClose, trackerUri = null, date: initi
       // An amount asks how it went; a rating, a yes/no or a count just leaves room.
       const notePlace = kind === 'session' ? 'What was it?' : kind === 'amount' || kind === 'form' ? 'How did it go?' : 'Anything to add?'
       body = (
-        <div className={s.stack}>
+        <div ref={stepRef} className={s.stack}>
           {entry || edit ? (
             // Editing one entry keeps its day: a different day would be a new entry, not this one.
             <p className={s.line}>{longDay(entry ? entry.value?.date : date)}</p>

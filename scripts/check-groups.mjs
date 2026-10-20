@@ -625,11 +625,20 @@ check('targets: hours for time, whole entries for a list', () => {
 check('leaving: only a copy made for it may go too, with the honest count', () => {
   const clone = { value: { challenge: november.uri, joinedVia: 'clone' } }
   const copy = { uri: 'at://me/to.atpota.tracker.number/c', value: { name: '100 km in November', source: { uri: november.uri } } }
-  eq(E.leaveModel({ challenge: november, participation: clone, tracker: copy, entries: new Array(12).fill({}) }), { copy: true, entries: 12, label: 'Also delete my copy (12 entries)' })
+  eq(E.leaveModel({ challenge: november, participation: clone, tracker: copy, entries: new Array(12).fill({}) }), { copy: true, entries: 12, label: 'Also delete my copy (12 entries)', also: 0, note: '' })
   eq(E.leaveModel({ challenge: november, participation: clone, tracker: copy, entries: [{}] }).label, 'Also delete my copy (1 entry)')
   eq(E.leaveModel({ challenge: november, participation: clone, tracker: copy, entries: [] }).label, 'Also delete my copy (nothing logged yet)')
   eq(E.leaveModel({ challenge: autumn, participation: { value: { joinedVia: 'bind' } }, tracker: run, entries: [] }).copy, false, 'your own tracker is never offered')
   eq(E.leaveModel({ challenge: november, participation: clone, tracker: { value: { source: { uri: 'at://else' } } } }).copy, false, 'a copy of something else stays')
+  // The copy is public and set up like it, so another challenge may count with it too (D-3).
+  const other = { value: { challenge: 'at://ana/to.atpota.tracker.challenge/dec', tracker: copy.uri } }
+  const mineToo = [{ value: { ...clone.value, tracker: copy.uri } }, other, { value: { challenge: 'at://x/c/y', tracker: 'at://me/to.atpota.tracker.number/else' } }]
+  const named = E.leaveModel({ challenge: november, participation: clone, tracker: copy, participations: mineToo, nameOf: (u) => (u === other.value.challenge ? 'December climb' : '') })
+  eq([named.label, named.also, named.note], ['Also delete my copy (nothing logged yet)', 1, 'It also counts for December climb.'], 'a copy that counts elsewhere says where')
+  eq(E.leaveModel({ challenge: november, participation: clone, tracker: copy, participations: mineToo }).note, 'It also counts for another challenge.', 'unnamed: another challenge')
+  const two = [...mineToo, { value: { challenge: 'at://b/c/z', tracker: copy.uri } }]
+  eq(E.leaveModel({ challenge: november, participation: clone, tracker: copy, participations: two }).note, 'It also counts for 2 other challenges.')
+  eq(E.leaveModel({ challenge: november, participation: clone, tracker: copy, participations: [{ value: { ...clone.value, tracker: copy.uri } }] }).note, '', 'only this one: no note')
 })
 
 console.log(`\n${passed} passed, ${failed} failed`)
