@@ -6,10 +6,12 @@
 //   signInErrorWords('access_denied')   "Sign-in was cancelled. …"
 //   signInErrorWords('server_error')    "Couldn’t sign you in. Try again."
 
-// The app's name, the placeholder until decision D-14 picks one (spec 10.7):
-// the same words as Brand.jsx's APP_NAME, here for the pure code that words a
-// link with it (app/nav.js#usePublicBack's "What is [App name]?").
-export const APP_NAME = '[App name]'
+import { APP_NAME } from '../../constants/app.js'
+
+// The app's name (constants/app.js, the placeholder until decision D-14 picks
+// one), here for the pure code that words a link with it
+// (app/nav.js#usePublicBack's "What is [App name]?").
+export { APP_NAME }
 
 export const SIGN_IN_WORDS = {
   cancelled: 'Sign-in was cancelled. Try again when you’re ready.',

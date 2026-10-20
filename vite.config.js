@@ -61,15 +61,17 @@ export default defineConfig({
         description: APP_DESCRIPTION,
         // The splash and the window before the page paints. A manifest takes
         // one value, so it is the check-in ink (--checkin #17161D in
-        // src/ui/tokens.css), not the light --page #FFFFFF: on a dark device
-        // the ink splash runs into the dark page (#131218) with no white flash,
-        // and on a light device it is a beat of the app's own dark surface
-        // (the Home hero, the check-in) before white, the smaller jump of the
-        // two. The splash icon is then the tile on its own colour, which reads
-        // as the white dot and its halo: the mark at splash size. theme_color
-        // matches it so the status bar over the splash does too; once the page
-        // loads, index.html's two theme-color metas and src/app/theme.js paint
-        // the bar per theme.
+        // src/ui/tokens.css), not the light --page #FFFFFF. Either colour is
+        // a jump on one of the two themes (ink to the white page and white to
+        // the dark page #131218 are both about 18:1), so the choice is which
+        // jump: a white splash on a dark device is a glare in a dark room,
+        // where an ink one on a light device is a beat of the app's own dark
+        // surface (the Home hero, the check-in) before white. The splash icon
+        // is then the tile on its own colour, which reads as the white dot
+        // and its halo: the mark at splash size. theme_color matches it so the
+        // status bar over the splash does too; once the page loads,
+        // index.html's two theme-color metas and src/app/theme.js paint the
+        // bar per theme.
         theme_color: '#17161D',
         background_color: '#17161D',
         display: 'standalone',

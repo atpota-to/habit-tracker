@@ -1,8 +1,8 @@
 // Builders for the app's dynamic Open Graph surfaces (served by Vercel functions
-// at /api/og and /s — see api/og.js and api/share.js):
+// at /api/og and /s, in api/og.js and api/share.js):
 //
-//   • ogImageUrl(...)  → a PNG card (1200×630) for a challenge / progress / goal
-//                        / record / streak / referral / profile. Used both as the
+//   • ogImageUrl(...)  → a PNG card (1200×630) for a challenge / an invite / progress
+//                        / a goal / a record / a streak / a referral / a profile. Used as the
 //                        Bluesky embed thumbnail (uploaded as a blob) and as the
 //                        og:image on share landing pages.
 //   • shareUrl(...)    → a /s landing page that serves route-specific og:*/twitter:*

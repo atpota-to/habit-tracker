@@ -6,7 +6,10 @@
        dot (outer radius 1.6 times the dot's). Flat, no gradient.
        Transparent ground, 40px clear on each side: the tile is the icon, so
        it sits on a launcher, a taskbar or Chrome's install sheet in either
-       theme without a white or black square around it.
+       theme without a white or black square around it. On a ground about as
+       dark as the ink (#202124, 1.1:1) the tile's edge goes and the dot and
+       halo carry the mark; a PNG can't lift the tile in dark the way
+       Brand.module.css does, and a ring for dark would rim it in light.
        Source for pwa-192.png and pwa-512.png; see render-icons.mjs. -->
   <style>
     /* src/ui/tokens.css, light: the tile is --checkin #17161D, the dot

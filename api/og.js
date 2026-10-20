@@ -35,7 +35,9 @@ const KIND = {
   goal: 'Goal reached',
   record: 'Personal record',
   streak: 'Streak',
-  referral: 'Join me',
+  // A referral's title already says "Join @handle on …", so its label is the
+  // kind of card, as an invite's is, not a second "join".
+  referral: 'Invitation',
   profile: 'Profile',
 }
 
@@ -52,14 +54,16 @@ const HALO = 'rgba(255, 255, 255, 0.22)' // --checkin-on at 22%, the dot's halo
 // woff, which Satori reads (it can't read woff2). Each URL is a literal
 // relative to this file, the pattern Vercel's docs give for an edge
 // function's font and the one @vercel/og uses for its own fallback font, so
-// the bundler packs the files with the function. latin-ext carries the
-// accents latin lacks; Satori falls back glyph by glyph, and fetches what
-// neither has (emoji, other scripts) itself.
+// the bundler packs the files with the function. Satori keeps one file per
+// name and weight, so the latin-ext files (the accents latin lacks: Ł, ź, ą)
+// go in under names of their own and each face lists both, latin first;
+// Satori picks per glyph down the list, and fetches what neither has (emoji,
+// other scripts) itself.
 const FONT_FILES = [
   { name: 'Gabarito', weight: 800, url: new URL('../node_modules/@fontsource/gabarito/files/gabarito-latin-800-normal.woff', import.meta.url) },
-  { name: 'Gabarito', weight: 800, url: new URL('../node_modules/@fontsource/gabarito/files/gabarito-latin-ext-800-normal.woff', import.meta.url) },
+  { name: 'Gabarito Ext', weight: 800, url: new URL('../node_modules/@fontsource/gabarito/files/gabarito-latin-ext-800-normal.woff', import.meta.url) },
   { name: 'Rethink Sans', weight: 500, url: new URL('../node_modules/@fontsource/rethink-sans/files/rethink-sans-latin-500-normal.woff', import.meta.url) },
-  { name: 'Rethink Sans', weight: 500, url: new URL('../node_modules/@fontsource/rethink-sans/files/rethink-sans-latin-ext-500-normal.woff', import.meta.url) },
+  { name: 'Rethink Sans Ext', weight: 500, url: new URL('../node_modules/@fontsource/rethink-sans/files/rethink-sans-latin-ext-500-normal.woff', import.meta.url) },
 ]
 
 // Loaded once per instance. If a file can't be read the card still renders,
@@ -81,12 +85,18 @@ function loadFonts() {
   return fontsLoading
 }
 
-const DISPLAY = 'Gabarito'
-const TEXT = 'Rethink Sans'
+// A comma list, as CSS writes it (Satori takes a string, not an array).
+const DISPLAY = 'Gabarito, "Gabarito Ext"'
+const TEXT = '"Rethink Sans", "Rethink Sans Ext"'
 
+// At most n characters, cut at the last space before the limit when there is
+// one in its second half (so a figure never ends mid-word), else mid-word.
 const clamp = (s, n) => {
   const v = String(s || '')
-  return v.length > n ? `${v.slice(0, n - 1)}…` : v
+  if (v.length <= n) return v
+  const head = v.slice(0, n - 1)
+  const space = head.lastIndexOf(' ')
+  return `${(space > n / 2 ? head.slice(0, space) : head).trimEnd()}…`
 }
 
 // The brand mark at 56px: D0a's 30px tile scaled (corner radius and dot a
@@ -103,51 +113,152 @@ function mark() {
   ])
 }
 
+// Fitting the body. The card is 1200×630 with 72px sides and 64/72px top and
+// bottom padding; under the top row (56px) and a 38px gap that leaves the
+// body 400px. Each block's lines are estimated by filling lines word by word
+// at half an em a character (these faces average 0.44 to 0.50 in words), and
+// the first set of sizes whose blocks fit is drawn: the title steps down
+// first, then the subtitle gives up its second line, and the figure keeps
+// its size longest. No block can take more lines than it was given, so an
+// estimate that runs short (a run of W's) is cut instead of running off the
+// card, and a word too long for a line breaks.
+const WIDTH = 1056
+const BODY = 400
+const EM = 0.5
+const WIDEST = 0.9 // a run of W's
+const TITLE_SIZES = [76, 64, 56, 48]
+const FIGURE_SIZES = [116, 96, 80, 68, 56]
+const LABEL_H = 30 * 1.2 + 14
+const TITLE_LH = 1.06
+const FIGURE_LH = 1.04
+const SUB_SIZE = 32
+const SUB_LH = 1.3
+const UNIT_RATIO = 0.4 // the unit is set at 0.4 of the figure's size, 30px at least
+
+const wordsOf = (text) => String(text || '').split(/\s+/).filter(Boolean)
+
+function linesOf(text, size) {
+  const words = wordsOf(text)
+  if (!words.length) return 0
+  let lines = 1
+  let x = 0
+  for (const w of words) {
+    const ww = w.length * size * EM
+    if (x && x + size * EM + ww > WIDTH) {
+      lines += 1
+      x = ww
+    } else {
+      x += (x ? size * EM : 0) + ww
+    }
+    // A word wider than the line breaks across lines of its own.
+    while (x > WIDTH) {
+      lines += 1
+      x -= WIDTH
+    }
+  }
+  return lines
+}
+
+function layout({ label, title, value, unit, subtitle }) {
+  // A title size is taken only if its longest word (a handle in "Join
+  // @handle on …") fits a line whole, so it isn't split.
+  const longest = Math.max(...wordsOf(title).map((w) => w.length))
+  const titleSizes = TITLE_SIZES.filter((t, i) => i === TITLE_SIZES.length - 1 || longest * t * EM <= WIDTH)
+  const figures = value ? FIGURE_SIZES : [0]
+  const subLines = subtitle ? [Math.min(2, linesOf(subtitle, SUB_SIZE)), 1] : [0]
+  let pick = null
+  for (const f of figures) {
+    // The figure's lines, and whether the unit fits after it or wraps under.
+    const valueLines = linesOf(value, f)
+    const unitSize = Math.max(30, Math.round(f * UNIT_RATIO))
+    const unitW = unit ? unit.length * unitSize * EM + 16 : 0
+    const unitRow = unit && (valueLines > 1 || value.length * f * EM + unitW > WIDTH) ? 1 : 0
+    const figureH = value ? 22 + valueLines * f * FIGURE_LH + unitRow * unitSize * FIGURE_LH : 0
+    for (const s of subLines) {
+      const subH = s ? (value ? 18 : 22) + s * SUB_SIZE * SUB_LH : 0
+      for (const t of titleSizes) {
+        const titleLines = linesOf(title, t)
+        pick = { t, titleLines, f, valueLines, unitSize, s }
+        if ((label ? LABEL_H : 0) + titleLines * t * TITLE_LH + figureH + subH <= BODY) return pick
+      }
+    }
+  }
+  // Nothing fits at its estimate: the smallest sizes, one line of figure and
+  // subtitle, the title given what is left.
+  const rest = BODY - (label ? LABEL_H : 0)
+    - (value ? 22 + (pick.f + (unit ? pick.unitSize : 0)) * FIGURE_LH : 0)
+    - (subtitle ? (value ? 18 : 22) + SUB_SIZE * SUB_LH : 0)
+  return { ...pick, valueLines: value ? 1 : 0, s: subtitle ? 1 : 0, titleLines: Math.max(1, Math.floor(rest / (pick.t * TITLE_LH))) }
+}
+
+// A block of text that takes at most `lines` lines. Text of two lines or
+// more wraps balanced, in a box cut at `lines`; anything else stops there
+// with an ellipsis (Satori's lineClamp, which balancing can't share: it
+// narrows the block until the clamp cuts it). A word that could be too long
+// for a line at the widest glyphs breaks, and that block doesn't balance:
+// Satori (in @vercel/og 0.6.8) never returns from one that balances and
+// breaks words at once.
+function text(style, lines, children) {
+  const { marginTop = 0, ...type } = style
+  const words = wordsOf(children)
+  const breaks = words.some((w) => w.length * type.fontSize * WIDEST > WIDTH)
+  if (breaks || lines < 2 || words.length < 2) {
+    return el('div', { display: 'block', lineClamp: lines, ...(breaks ? { wordBreak: 'break-word' } : {}), ...style }, children)
+  }
+  return el('div', { display: 'flex', marginTop, maxHeight: Math.ceil(lines * type.fontSize * type.lineHeight), overflow: 'hidden' }, [
+    el('div', { display: 'block', textWrap: 'balance', ...type }, children),
+  ])
+}
+
 export default async function handler(req) {
   try {
     const { searchParams } = new URL(req.url)
     // An unknown kind reads as progress; no kind at all is the plain app
-    // card (the tagline, no label).
+    // card (the tagline, no label). Own keys only: `constructor` is no kind.
     const kindKey = searchParams.get('kind')
-    const label = kindKey ? KIND[kindKey] || KIND.log : ''
+    const label = kindKey ? (Object.hasOwn(KIND, kindKey) ? KIND[kindKey] : KIND.log) : ''
     const title = clamp(searchParams.get('title') || APP_TAGLINE, 80)
     const subtitle = clamp(searchParams.get('subtitle') || '', 120)
-    const value = clamp(searchParams.get('value') || '', 40)
+    const value = clamp(searchParams.get('value') || '', 64)
     const unit = clamp(searchParams.get('unit') || '', 16)
-    const handle = clamp(searchParams.get('handle') || '', 40)
-    // `hue` is read and discarded: older shared links still carry a colour
-    // scheme's hue, and the card has no colour to spend it on.
+    const handle = clamp(searchParams.get('handle') || '', 40).replace(/^@/, '')
+    // `hue` is ignored: older shared links still carry a colour scheme's
+    // hue, and the card has no colour to spend it on.
 
-    const long = title.length > 40
-    // A figure with its window ("14.1 of 20 km this week") steps down a size.
-    const wide = value.length > 14
+    const fit = layout({ label, title, value, unit, subtitle })
     const body = [
       // The kind, in the caption voice: dim, sentence case, no icon.
       label ? el('div', { display: 'flex', fontFamily: TEXT, fontWeight: 500, fontSize: 30, lineHeight: 1.2, color: DIM, marginBottom: 14 }, label) : null,
-      el('div', {
-        display: 'flex', fontFamily: DISPLAY, fontWeight: 800, color: INK,
-        fontSize: long ? 60 : 76, lineHeight: 1.06, letterSpacing: long ? -1.2 : -1.52, textWrap: 'balance',
-      }, title),
-      // The figure: derived, so it reads in ink. The unit after it, in dim.
+      text({
+        fontFamily: DISPLAY, fontWeight: 800, color: INK,
+        fontSize: fit.t, lineHeight: TITLE_LH, letterSpacing: -0.02 * fit.t,
+      }, fit.titleLines, title),
+      // The figure: derived, so it reads in ink. The unit after it, in dim,
+      // or under it when the figure takes the line.
       value
-        ? el('div', { display: 'flex', alignItems: 'baseline', marginTop: 22 }, [
-            el('div', { fontFamily: DISPLAY, fontWeight: 800, fontSize: wide ? 84 : 116, lineHeight: 1, letterSpacing: wide ? -2.52 : -3.48, color: INK }, value),
-            unit ? el('div', { fontFamily: DISPLAY, fontWeight: 800, fontSize: wide ? 40 : 46, color: DIM, marginLeft: 16 }, unit) : null,
+        ? el('div', { display: 'flex', flexWrap: 'wrap', alignItems: 'baseline', columnGap: 16, marginTop: 22 }, [
+            text({ fontFamily: DISPLAY, fontWeight: 800, fontSize: fit.f, lineHeight: FIGURE_LH, letterSpacing: -0.03 * fit.f, color: INK, maxWidth: WIDTH }, fit.valueLines, value),
+            unit ? text({ fontFamily: DISPLAY, fontWeight: 800, fontSize: fit.unitSize, lineHeight: FIGURE_LH, color: DIM }, 1, unit) : null,
           ].filter(Boolean))
         : null,
       subtitle
-        ? el('div', { display: 'flex', fontFamily: TEXT, fontWeight: 500, fontSize: 32, lineHeight: 1.3, color: DIM, marginTop: value ? 18 : 22, textWrap: 'balance' }, subtitle)
+        ? text({ fontFamily: TEXT, fontWeight: 500, fontSize: SUB_SIZE, lineHeight: SUB_LH, color: DIM, marginTop: value ? 18 : 22 }, fit.s, subtitle)
         : null,
     ].filter(Boolean)
 
     // D0a's top row: the mark and the name left, the reading (here the
-    // handle) right.
+    // handle) right, cut with an ellipsis before it reaches the name. Not
+    // when the title already names the handle (a referral's "Join @handle"):
+    // one fact, one place (spec §7).
+    const showHandle = handle && !title.toLowerCase().includes(`@${handle.toLowerCase()}`)
     const top = el('div', { display: 'flex', alignItems: 'center', justifyContent: 'space-between' }, [
-      el('div', { display: 'flex', alignItems: 'center' }, [
+      el('div', { display: 'flex', alignItems: 'center', flexShrink: 0 }, [
         mark(),
         el('div', { fontFamily: DISPLAY, fontWeight: 800, fontSize: 32, color: INK, marginLeft: 18 }, APP_NAME),
       ]),
-      handle ? el('div', { fontFamily: TEXT, fontWeight: 500, fontSize: 30, color: DIM }, `@${handle.replace(/^@/, '')}`) : null,
+      showHandle
+        ? el('div', { display: 'block', flexShrink: 1, minWidth: 0, marginLeft: 40, fontFamily: TEXT, fontWeight: 500, fontSize: 30, color: DIM, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }, `@${handle}`)
+        : null,
     ].filter(Boolean))
 
     const root = el('div', {

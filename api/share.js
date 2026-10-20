@@ -81,9 +81,13 @@ export default function handler(req) {
   const ogImage = `${origin}/api/og?${ogParams.toString()}`
 
   // Where a human lands in the app (ref preserved for attribution capture).
-  const dest = new URL(to.startsWith('/') ? to : '/', origin)
+  // Always a path on this origin: a `to` that resolves elsewhere ("/\\host")
+  // lands on Home, and leading slashes collapse to one, since a path that
+  // resolves to "//host/…" ("/x/..//host") is another site to a browser.
+  let dest = new URL(to.startsWith('/') ? to : '/', origin)
+  if (dest.origin !== origin) dest = new URL('/', origin)
   if (ref) dest.searchParams.set('ref', ref)
-  const destUrl = dest.pathname + (dest.search || '')
+  const destUrl = dest.pathname.replace(/^\/{2,}/, '/') + (dest.search || '')
 
   const ogTitle = title || APP_NAME
   const pageTitle = title ? `${title} · ${APP_NAME}` : APP_NAME

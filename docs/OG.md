@@ -29,26 +29,46 @@ page the welcome artboard (D0a) and the landing are drawn on.
 
 - **Top row**, as D0a's: the brand mark (the ink tile with the white dot and
   its halo, `src/screens/auth/Brand.jsx`) and the app's name on the left, the
-  `@handle` on the right.
-- **Body**, at the foot: the kind's label (`Streak`, `Personal record`, …;
-  none when no `kind` is given), the title, the figure (`value`, with `unit`
-  after it in dim) and the subtitle. A title over 40 characters and a figure
-  over 14 step down a size; both wrap balanced.
+  `@handle` on the right, cut with an ellipsis before it reaches the name.
+  The handle is left off when the title already names it (a referral's
+  "Join @handle on …"): one fact, one place.
+- **Body**, at the foot: the kind's label (`Streak`, `Personal record`,
+  `Invitation` for both `invite` and `referral`, …; an unknown kind reads
+  `Progress`, and there is none when no `kind` is given), the title, the
+  figure (`value`, with `unit` after it in dim, or under it when the figure
+  takes the line) and the subtitle.
+- **Fitting**: the body has 400px under the top row. Each block's lines are
+  estimated from its words, and the largest sizes that fit are drawn: the
+  title steps down first (76, 64, 56, 48px, and never to a size where its
+  longest word, a handle, would split), then the subtitle gives up its
+  second line, and the figure (116px down to 56) keeps its size longest. No
+  block takes more lines than it was given (an ellipsis, or a cut for a
+  balanced block), so nothing runs off the card, and a word too long for a
+  line breaks. Text of two lines or more wraps balanced, except a block that
+  must break a word: Satori (`@vercel/og` 0.6.8) never returns from a block
+  that balances and breaks words at once. A balanced block is cut by a box
+  of its lines' height, not by `lineClamp`: balancing a clamped block
+  narrows it until the clamp cuts it.
 - **Type**: Gabarito 800 for the name, the title and the figure; Rethink Sans
   500 for the rest (spec §3.4). The `.woff` files come from the
   `@fontsource/gabarito` and `@fontsource/rethink-sans` dependencies (Satori
   reads woff, not woff2), fetched with `new URL('../node_modules/…',
   import.meta.url)`, the pattern Vercel documents for an edge function's
-  font. If they can't be read the card still renders, in `@vercel/og`'s
-  bundled sans. Glyphs neither face has (emoji, other scripts) are fetched by
-  Satori itself.
+  font. Satori keeps one file per name and weight, so the latin-ext files
+  (Ł, ź, ą) are registered as `Gabarito Ext` and `Rethink Sans Ext` and each
+  face is a list, latin first. If the files can't be read the card still
+  renders, in `@vercel/og`'s bundled sans. Glyphs neither face has (emoji,
+  other scripts) are fetched by Satori itself.
 - **Colour**: ink and grey only, plus the mark. A tracker's colour and any
   status stay off the card; no gradients. The colours are literals that copy
   `src/ui/tokens.css`, each commented with its token.
 
 `api/share.js`'s page body (seen only for the moment before the redirect, or
 with scripts and meta refresh off) is the page colour, the mark and one link,
-"Continue to [App name]", in both themes by `prefers-color-scheme`.
+"Continue to [App name]", in both themes by `prefers-color-scheme`. Its
+redirect is always a path on the app's own origin: a `to` that resolves
+elsewhere lands on Home, and leading slashes collapse to one (a path that
+resolves to `//host/…` would be another site to the browser).
 
 ## The app's name
 
@@ -94,3 +114,7 @@ The handler runs in Node 22 with `@vercel/og`'s node entry: import `api/og.js`,
 call its default export with a `Request`, and write the response body to a
 PNG. Node's `fetch` can't read `file:` URLs, which the edge bundle serves, so
 shim that one case (read the file) or the card falls back to the bundled sans.
+Try the longest fields too (an 80-character title, a figure with its window,
+"1,234.5 of 2,000 km in the last 30 days", a 120-character subtitle, a
+40-character handle) and a run of W's; a render that never finishes is the
+Satori hang above.

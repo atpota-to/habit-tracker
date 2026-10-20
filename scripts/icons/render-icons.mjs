@@ -9,10 +9,12 @@
 // Outputs into public/:
 //   pwa-512.png, pwa-192.png   icon.svg, purpose 'any': the rounded tile on a
 //                              transparent ground (RGBA)
-//   pwa-maskable-512.png       icon-maskable.svg: the full-bleed tile
-//   apple-touch-icon.png       180, from the maskable art: iOS rounds the
-//                              corners itself and fills transparency with
-//                              black, so it gets the opaque full-bleed tile
+//   pwa-maskable-512.png       icon-maskable.svg: the full-bleed tile, the
+//                              dot sized for Android's crop
+//   apple-touch-icon.png       180, from icon-apple.svg: the opaque
+//                              full-bleed tile (iOS rounds the corners itself
+//                              and fills transparency with black) with the
+//                              dot sized for the whole square, which iOS shows
 //   pwa-badge-96.png           badge.svg: the white silhouette on transparent
 //                              that public/sw-push.js shows as BADGE
 //
@@ -33,7 +35,7 @@ const JOBS = [
   { svg: 'icon.svg', out: 'pwa-512.png', size: 512, transparent: true },
   { svg: 'icon.svg', out: 'pwa-192.png', size: 192, transparent: true },
   { svg: 'icon-maskable.svg', out: 'pwa-maskable-512.png', size: 512 },
-  { svg: 'icon-maskable.svg', out: 'apple-touch-icon.png', size: 180 },
+  { svg: 'icon-apple.svg', out: 'apple-touch-icon.png', size: 180 },
   { svg: 'badge.svg', out: 'pwa-badge-96.png', size: 96, transparent: true },
 ]
 

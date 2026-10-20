@@ -3,9 +3,10 @@
        launcher's mask (circle, squircle, rounded square) cuts its shape. The
        dot and halo sit inside the safe zone (the central circle of radius
        40%, 204.8px): the halo's outer radius is 118.4. The dot is sized for
-       what a mask leaves showing (about 87% of the side on Android, all of
-       it on iOS): 148px, about a third of that, as D0a's is of its tile.
-       Source for pwa-maskable-512.png and apple-touch-icon.png. -->
+       what Android's usual masks leave showing (about 87% of the side):
+       148px, about a third of that, as D0a's is of its tile.
+       Source for pwa-maskable-512.png. iOS shows the whole square, so
+       apple-touch-icon.png has its own master, icon-apple.svg. -->
   <style>
     /* src/ui/tokens.css, light: the tile is --checkin #17161D, the dot
        --checkin-on #FFFFFF and the halo --checkin-on at 22%. */
