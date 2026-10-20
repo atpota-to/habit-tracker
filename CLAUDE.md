@@ -50,6 +50,7 @@ feature, which carries over; the new screens live under `src/screens/`.
 - `scripts/` — `validate-lexicons.js`; the check scripts (`check-checkin.mjs`, `check-tracker-models.mjs`, `check-social-models.mjs`, `check-shell.mjs`); `design/` (`check-tokens.mjs` contrast and no-hex, `check-controls.mjs` keyboard/focus/targets over the gallery, `shoot-gallery.mjs`, `shoot-artboards.mjs`); `preview/` (the headless preview harness: `shoot.mjs` boots the app against a fake BFF with fixture data and screenshots any route at phone and desktop sizes in light and dark; `fixture.mjs` is the sample account from the artboards; `README.md` has the targets and flags).
 - `docs/design/` — the design (Concept D): `spec.md` (binding), `architecture.md`, `data-map.md`, `plan.md` (build plan, checkboxes), `decisions.md`, `artboards/` (reference `.dc.html` + `png/` renders).
 - `docs/SETUP.md` — deploy/config; `docs/SPACES.md` — atproto Spaces (private data); `docs/tracker-framework*.md` — the data model. `docs/multitrack*`, `docs/grain*`, `docs/observatory.md` — history only.
+- `docs/ios/` — the native iOS 27 SwiftUI port (specs only so far; the code will live in `ios/`): `README.md` (start here: setup, build plan, decisions), `port/00-conventions.md` (binding over the other specs), `port/01-23` (data layer, design system, screens, HealthKit, App Intents and Siri, Foundation Models, Xcode 27). The port reuses the BFF, lexicons and AppView unchanged except the native sign-in redirect.
 
 ## Commands
 
