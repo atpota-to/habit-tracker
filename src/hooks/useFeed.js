@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useAuth } from './useAuth.js'
 import { useTrackers } from '../state/trackerStore.js'
+import { useSync } from '../state/syncStore.js'
 import { loadGlobalFeed, loadFollowingFeed } from '../services/feedService.js'
+import { ownRecordsNow } from './useOwnRecords.js'
 
 /** Items per AppView page. */
 export const FEED_PAGE = 40
@@ -29,6 +31,9 @@ export const FEED_PAGE = 40
  * than the last scope's items or an empty page that is only a guess.
  * `failed` is true when the last first-page read didn't come back (the
  * AppView answered with an error); a failed refresh keeps the items it had.
+ * `moreFailed` is the same for the last older page: it keeps `hasMore`, so
+ * `loadMore()` can try that page again. Coming back online after a failed
+ * first page reads it again by itself.
  */
 export function useFeed(scope = 'global', { pageSize = FEED_PAGE } = {}) {
   const { session } = useAuth()
@@ -51,19 +56,23 @@ export function useFeed(scope = 'global', { pageSize = FEED_PAGE } = {}) {
   const [followingCount, setFollowingCount] = useState(0)
   const [settledScope, setSettledScope] = useState(null)
   const [failed, setFailed] = useState(false)
+  const [moreFailed, setMoreFailed] = useState(false)
   const req = useRef(0)
   const moreBusy = useRef(false)
 
   const fetchPage = useCallback(
     async (before, onError) => {
       const { followees: fl, blocked: bl } = latest.current
+      // Your blocks are the whole outgoing half only once the store has loaded them.
+      const localOutgoing = ownRecordsNow() === 'known'
       if (scope === 'global') {
-        return { page: await loadGlobalFeed({ viewerDid: did, blockedDids: bl, limit: pageSize, before, onError }) }
+        return { page: await loadGlobalFeed({ viewerDid: did, blockedDids: bl, localOutgoing, limit: pageSize, before, onError }) }
       }
       const { items: page, followingCount: n } = await loadFollowingFeed({
         did,
         followees: fl,
         blockedDids: bl,
+        localOutgoing,
         limit: pageSize,
         before,
         onError,
@@ -85,6 +94,7 @@ export function useFeed(scope = 'global', { pageSize = FEED_PAGE } = {}) {
       return
     }
     setLoading(true)
+    setMoreFailed(false)
     let failedRead = false
     try {
       const { page, followingCount: n } = await fetchPage(null, () => {
@@ -110,9 +120,15 @@ export function useFeed(scope = 'global', { pageSize = FEED_PAGE } = {}) {
     const id = req.current
     moreBusy.current = true
     setLoadingMore(true)
+    let failedPage = false
     try {
-      const { page } = await fetchPage(cursor)
+      const { page } = await fetchPage(cursor, () => {
+        failedPage = true
+      })
       if (id !== req.current) return
+      // A page that didn't come back keeps hasMore, to be asked for again.
+      setMoreFailed(failedPage)
+      if (failedPage) return
       setItems((prev) => {
         const seen = new Set(prev.map((i) => i.id))
         return [...prev, ...page.filter((i) => !seen.has(i.id))]
@@ -128,5 +144,14 @@ export function useFeed(scope = 'global', { pageSize = FEED_PAGE } = {}) {
     refresh()
   }, [refresh])
 
-  return { items, loading, loadingMore, hasMore, followingCount, refresh, loadMore, settled: settledScope === scope, failed: settledScope === scope && failed }
+  // Back online after a first page that failed: read it again.
+  const { online } = useSync()
+  const failedNow = settledScope === scope && failed
+  useEffect(() => {
+    if (online !== false && failedNow) refresh()
+    // Only the change back to online asks again.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [online])
+
+  return { items, loading, loadingMore, hasMore, followingCount, refresh, loadMore, settled: settledScope === scope, failed: settledScope === scope && failed, moreFailed: settledScope === scope && moreFailed }
 }

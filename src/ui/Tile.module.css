@@ -265,6 +265,13 @@
   text-align: left;
 }
 
+.actionContent {
+  min-width: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
 .actionIcon {
   display: inline-flex;
 }
@@ -273,6 +280,48 @@
   background: var(--l-solid);
   color: var(--l-on-solid);
   box-shadow: var(--l-ring-shadow);
+}
+
+/* Held, as Button's secondary is: the words dim, the surface stays. */
+.action[aria-disabled='true']:not([data-busy]) {
+  color: var(--dim);
+  box-shadow: none;
+  cursor: not-allowed;
+}
+
+/* Busy: Button's spinner over the words, which keep the button's size. */
+.action[data-busy] {
+  cursor: progress;
+}
+
+.action[data-busy] .actionContent {
+  opacity: 0;
+}
+
+.actionSpinner {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.actionSpinner svg {
+  animation: spin 0.8s linear infinite;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* base.css caps animations at one run under reduced motion; the arc then
+   stays still, which still reads as busy. */
+@media (prefers-reduced-motion: reduce) {
+  .actionSpinner svg {
+    animation: none;
+  }
 }
 
 /* TileSession */

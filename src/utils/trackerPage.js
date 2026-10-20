@@ -10,6 +10,7 @@
 //   weekStats(...)         a number tracker's week in figures
 //   historyItems(...)      every entry, newest first, as lines
 //   mainAction(...)        the foot: the main action and the quick pick
+//   missingState(...)      why one of your records isn't in the store yet
 //
 // The glyph and colour a tracker wears are utils/trackerGlyph.js's, as on
 // every other screen.
@@ -44,6 +45,51 @@ const nameOf = (t) => t?.value?.name || 'This tracker'
 const realOf = (e, scale) => {
   const v = Number(e?.value?.value)
   return Number.isFinite(v) ? fromStored(v, scale) : null
+}
+
+/* ==========================================================================
+   A record of yours the store doesn't hold
+   ========================================================================== */
+
+/**
+ * Why one of your own records (a tracker at its link, a board in `?board=`)
+ * isn't in the store, from the store's `status`, `loadedAt` and `settledAt`
+ * and whether the device is online:
+ *
+ *   'wait'     this session's load hasn't come back yet
+ *   'offline'  nothing whole has loaded on this device, and it's offline
+ *   'failed'   the load came back failed or partial, so its absence proves
+ *              nothing (Try again)
+ *   'gone'     a whole load came back without it
+ *
+ * A snapshot makes the store 'ready' at once with `loadedAt` null; only a
+ * load whose every read answered sets `loadedAt` (a failed or partial one
+ * sets only `settledAt`). A first load that fails with no snapshot is
+ * `status: 'error'`.
+ */
+export function missingState({ status, loadedAt = null, settledAt = null } = {}, online = true) {
+  if (status === 'error') return online === false ? 'offline' : 'failed'
+  if (status !== 'ready') return 'wait'
+  if (loadedAt) return 'gone'
+  if (online === false) return 'offline'
+  return settledAt ? 'failed' : 'wait'
+}
+
+/**
+ * Someone else's record whose public read threw: 'missing' when something
+ * answered no (its PDS has no such record, 400 or 404; the PLC directory
+ * has no such account or a tombstone, 404 or 410; a handle that no longer
+ * resolves; a DID this app can't resolve or one with no PDS), 'failed' when
+ * nothing answered (a network error, a server error, a timeout, a page that
+ * isn't JSON), so Try again can help. The resolver's own errors carry the
+ * HTTP status only in their message ("…: HTTP 404"), so it is read from there.
+ */
+export function remoteReadFailure(e) {
+  const status = Number(e?.status) || Number(/HTTP (\d{3})\b/.exec(String(e?.message || ''))?.[1]) || 0
+  if (status) return status >= 500 || status === 408 || status === 429 ? 'failed' : 'missing'
+  const name = e?.name || ''
+  if (name === 'TypeError' || name === 'AbortError' || name === 'TimeoutError' || name === 'SyntaxError') return 'failed'
+  return 'missing'
 }
 
 /* ==========================================================================
@@ -500,7 +546,8 @@ export function monthModel(tracker, entries = [], anchor = new Date(), now = new
     startWeekday: (first.getDay() + 6) % 7,
     done,
     today,
-    meta: monthMeta(tracker, inMonth, logged, done.length),
+    // Nothing ever logged: the head and the history say so, so the month doesn't too (one fact, one place).
+    meta: (entries || []).some((e) => e?.value?.date) ? monthMeta(tracker, inMonth, logged, done.length) : '',
     hasPrev: earliest.slice(0, 7) < key,
     hasNext: key < nowKey,
   }
@@ -750,9 +797,8 @@ export function mainAction(tracker, entries = [], running = null, { ctx, now = n
   if (substrate === 'project') {
     const rows = resolveMilestones(tracker, ctx?.trackers || [], ctx?.entriesByTracker || {}, now)
     const next = stepsInOrder(rows).find((m) => !m.done && !m.linked)
-    return next
-      ? { main: { kind: 'milestone', label: `Mark ${next.title || 'the next step'} done`, milestoneId: next.id }, quick: null, reason: '' }
-      : { ...none, reason: rows.length ? '' : 'Add steps in settings.' }
+    // Every step done or linked, or none yet (the page's Steps section adds the first): no foot.
+    return next ? { main: { kind: 'milestone', label: `Mark ${next.title || 'the next step'} done`, milestoneId: next.id }, quick: null, reason: '' } : none
   }
   // number
   const input = inputMethodOf(tracker) || 'value'

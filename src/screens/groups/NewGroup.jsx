@@ -31,7 +31,7 @@ import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { Link, useBlocker, useLocation, useNavigate } from 'react-router-dom'
 import { Button, Card, Field, Icons, List, ListRow, Loading, PrivacyNote, ResponsiveSheet, RowIcon, SkeletonText } from '../../ui'
 import { FocusScreen } from '../../app/FocusLayout.jsx'
-import { GROUPS_PATH, SPACES_PATH } from '../../app/nav.js'
+import { GROUPS_PATH, SPACES_PATH, groupPagePath } from '../../app/nav.js'
 import { createGroupSteps, getSpaceState, refreshSpaces, useSpaces } from '../../state/spaceStore.js'
 import { pushToast } from '../../state/toastStore.js'
 import { useSync } from '../../state/syncStore.js'
@@ -53,8 +53,6 @@ import { groupMembersToAdd } from '../../utils/spacesCreate.js'
 import PeoplePicker from './PeoplePicker.jsx'
 import c from './NewChallenge.module.css'
 import s from './NewGroup.module.css'
-
-const groupPagePath = (uri) => `${GROUPS_PATH}?group=${encodeURIComponent(uri)}`
 
 /** Desktop: the group's row as Groups and challenges will show it. */
 function Preview({ draft }) {

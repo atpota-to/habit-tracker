@@ -24,12 +24,14 @@ import { Screen } from '../../app/Screen.jsx'
 import SyncStatus from '../../app/SyncStatus.jsx'
 import { CHECKINS_PATH, HOME_PATH, challengePath, checkinPath } from '../../app/nav.js'
 import { useShortcuts } from '../../app/keyboard.js'
-import { useTrackers, challengeSelfProgress } from '../../state/trackerStore.js'
+import { useSync } from '../../state/syncStore.js'
+import { useTrackers, challengeSelfProgress, useCheckinsKnown } from '../../state/trackerStore.js'
 import { openBskyCompose } from '../../state/uiStore.js'
 import { useAuth } from '../../hooks/useAuth.js'
 import { checkinSummaryPayload } from '../../utils/shareText.js'
 import { useCheckinDevice, deviceSettingsFor, laterFor } from '../../state/checkinDevice.js'
-import { useChallengeRecord } from '../../hooks/useChallengeRecord.js'
+import { useJoinedChallenge } from '../../hooks/useJoinedChallenge.js'
+import { useLoadRetry } from '../../hooks/useLoadRetry.js'
 import { useChallengeBoard } from '../../hooks/useChallengeBoard.js'
 import { useMinute } from '../../hooks/useMinute.js'
 import { substrateOf } from '../../constants/kinds.js'
@@ -75,8 +77,10 @@ export default function CheckinDone() {
   const { checkin, name } = useCheckinName(id)
   const isMobile = useIsMobile()
   const st = useTrackers()
+  const checkinsKnown = useCheckinsKnown()
   const device = useCheckinDevice()
   const now = useMinute()
+  const { online } = useSync()
   const today = dayKey(now)
   const titleId = useId()
 
@@ -99,7 +103,58 @@ export default function CheckinDone() {
     [checkin, occ, st.trackers, st.entriesByTracker, later, date],
   )
 
-  if (st.status !== 'ready') {
+  // The first load failed with nothing cached (the gate lets the app run):
+  // nothing to sum up yet, and no skeleton that never resolves. Or the
+  // check-ins record couldn't be read, so whether this one is there isn't
+  // known: while a load is still out (a warm start from a snapshot without
+  // it) that is the loading shapes, once it came back (or offline, where
+  // none will) the card. The card says so (the app's toast stands aside
+  // while it is up), and its Try again stays, busy, while the account loads
+  // again; once it lands focus waits on <main> (hooks/useLoadRetry).
+  // Offline, Try again could only fail: it loads when the device is back
+  // online.
+  const failed = st.status === 'error'
+  const unknown = st.status === 'ready' && !checkin && !checkinsKnown
+  const unread = unknown && (!!st.settledAt || online === false)
+  const again = useLoadRetry('summary', failed || unread)
+  if (failed || unread) {
+    const offline = online === false
+    let text = offline ? 'They load when you’re back online.' : 'Check the connection and try again.'
+    if (unread) text = offline ? 'You’re offline, so this device can’t read them yet.' : 'This device couldn’t read them just now.'
+    return (
+      <Screen name="checkin-done" labelledBy={titleId} className={s.screen}>
+        <h1 id={titleId} className="sr">
+          {name}
+        </h1>
+        <div className={s.column}>
+          <Empty
+            key={again.attempt}
+            tone="plain"
+            className={s.empty}
+            icon={<Icons.alert size={22} />}
+            title={failed ? 'Your trackers didn’t load' : 'Your check-ins haven’t loaded yet'}
+            live
+            action={
+              <>
+                {!offline && (
+                  <Button ref={again.ref} busy={again.busy} busyLabel="Loading" onClick={again.retry}>
+                    Try again
+                  </Button>
+                )}
+                <Button variant={offline ? 'primary' : 'secondary'} href={HOME_PATH} linkAs={Link}>
+                  Home
+                </Button>
+              </>
+            }
+          >
+            {text}
+          </Empty>
+        </div>
+      </Screen>
+    )
+  }
+
+  if (st.status !== 'ready' || unknown) {
     return (
       <Screen name="checkin-done" labelledBy={titleId} className={s.screen}>
         <h1 id={titleId} className="sr">
@@ -141,7 +196,7 @@ export default function CheckinDone() {
               )
             }
           >
-            {checkin ? 'When you answer it, every answer shows here.' : 'It may have been deleted. Your check-ins are listed in You.'}
+            {checkin ? 'When you answer it, every answer shows here.' : 'It may have been deleted.'}
           </Empty>
         </div>
       </Screen>
@@ -186,14 +241,16 @@ function Summary({ id, checkin, occ, o, items, st, now, today, layout, lastAnswe
   const { session } = useAuth()
   const share = summarySharePayload({ checkin, occ, answered, st, date, today, streakText, session })
 
-  // A challenge one of these answers counts in: the first active one whose
-  // bound tracker was answered, with your own figure, and where you stand
-  // ("Now 2nd in …") when its board has someone else on it: the public
-  // standings the AppView serves, or a group's from its members' repos.
-  // Unknown (the AppView dark, a board with only you) says nothing.
-  const answeredUris = new Set(answered.map((x) => x.uri))
-  const part = (st.participations || []).find((p) => answeredUris.has(p.value?.tracker))
-  const { challenge } = useChallengeRecord(part?.value?.challenge || null)
+  // A challenge one of these answers counts in: of the challenges the
+  // answered trackers are bound to, the active one ending soonest (as Home's
+  // rail picks, hooks/useJoinedChallenge), with your own figure, and where
+  // you stand ("Now 2nd in …") when its board has someone else on it: the
+  // public standings the AppView serves, or a group's from its members'
+  // repos. Unknown (the AppView dark, a board with only you) says nothing.
+  const answeredUris = useMemo(() => new Set(answered.map((x) => x.uri)), [answered.map((x) => x.uri).join(' ')]) // eslint-disable-line react-hooks/exhaustive-deps
+  const picked = useJoinedChallenge(now, { trackers: answeredUris })
+  const part = picked?.participation || null
+  const challenge = picked?.challenge || null
   const active = !!challenge && challengeLifecycle(challenge.value, now) === 'active'
   const raceTracker = active ? st.trackers.find((t) => t.uri === part?.value?.tracker) || null : null
   const board = useChallengeBoard(active ? challenge : null, { myDid: session?.did || null, joined: true, tracker: raceTracker, active, now })

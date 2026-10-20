@@ -39,6 +39,7 @@ export const LOCK = {
   joined: 'Fixed once someone else has joined.',
   unknown: 'Fixed until who has joined can be read.',
   laterOnly: 'Someone else has joined, so it can only move later.',
+  laterUnknown: 'It can only move later until who has joined can be read.',
 }
 
 /**
@@ -102,7 +103,9 @@ export function editModel(challenge, { now = new Date(), others = null } = {}) {
   else {
     // Never into the past, never before it starts.
     const floor = [start, phase === 'active' ? today : ''].filter(Boolean).sort().pop() || today
-    endField = nobody ? { editable: true, reason: '', min: floor } : { editable: true, reason: LOCK.laterOnly, min: end && end > floor ? end : floor }
+    endField = nobody
+      ? { editable: true, reason: '', min: floor }
+      : { editable: true, reason: others == null ? LOCK.laterUnknown : LOCK.laterOnly, min: end && end > floor ? end : floor }
   }
 
   const field = targetField(v)
@@ -146,7 +149,7 @@ export function editFields(challenge, draft = {}, model = editModel(challenge)) 
   if (model.end.editable && end !== curEnd) {
     if (!DAY_RE.test(end)) return fail('end', 'Pick an end.')
     if (start && end < start) return fail('end', 'The end is before the start.')
-    if (model.end.min && end < model.end.min) return fail('end', model.end.reason === LOCK.laterOnly ? LOCK.laterOnly : 'It can’t end in the past.')
+    if (model.end.min && end < model.end.min) return fail('end', model.end.reason === LOCK.laterOnly || model.end.reason === LOCK.laterUnknown ? model.end.reason : 'It can’t end in the past.')
     fields.endDate = dayIso(end)
   } else if (start && curEnd && end < start) {
     return fail('start', 'The start is after the end.')
@@ -161,16 +164,32 @@ export function editFields(challenge, draft = {}, model = editModel(challenge)) 
 }
 
 /**
- * Leaving: `{ copy, entries, label }`. `copy` is true when the tracker you
- * count it with is the copy joining made for it (joined by clone, its
- * `source` the challenge), the only case where deleting it is offered;
- * `label` is the checkbox's words with the honest count.
+ * Leaving: `{ copy, entries, label, also, note }`. `copy` is true when the
+ * tracker you count it with is the copy joining made for it (joined by
+ * clone, its `source` the challenge), the only case where deleting it is
+ * offered; `label` is the checkbox's words with the honest count.
+ *
+ * A copy is public and set up like the challenge, so it is the tracker
+ * another challenge counting the same thing picks by default (D-3). `also`
+ * is how many of your other `participations` count with it, and `note` the
+ * line that says so under the checkbox ("It also counts for 100 km in
+ * November."), since deleting it takes it out of those too. `nameOf(uri)`
+ * names another challenge where it can ('' when it can't).
  */
-export function leaveModel({ challenge, participation, tracker, entries = [] } = {}) {
+export function leaveModel({ challenge, participation, tracker, entries = [], participations = [], nameOf = null } = {}) {
   const via = participation?.value?.joinedVia
   const src = tracker?.value?.source?.uri
   const copy = !!(tracker && via === 'clone' && challenge?.uri && src === challenge.uri)
   const n = Array.isArray(entries) ? entries.length : Math.max(0, Math.trunc(Number(entries) || 0))
   const count = n === 0 ? 'nothing logged yet' : n === 1 ? '1 entry' : `${n.toLocaleString()} entries`
-  return { copy, entries: n, label: copy ? `Also delete my copy (${count})` : '' }
+  const others = copy
+    ? [...new Set((participations || []).filter((p) => p?.value?.tracker === tracker.uri && p.value?.challenge && p.value.challenge !== challenge.uri).map((p) => p.value.challenge))]
+    : []
+  const name = others.length === 1 && typeof nameOf === 'function' ? String(nameOf(others[0]) || '').trim() : ''
+  const note = !others.length
+    ? ''
+    : others.length > 1
+      ? `It also counts for ${others.length} other challenges.`
+      : `It also counts for ${name || 'another challenge'}.`
+  return { copy, entries: n, label: copy ? `Also delete my copy (${count})` : '', also: others.length, note }
 }

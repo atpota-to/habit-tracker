@@ -12,6 +12,7 @@ import { useAuth } from '../../hooks/useAuth.js'
 import { useActorSearch } from '../../hooks/useActorSearch.js'
 import { useSync } from '../../state/syncStore.js'
 import FollowButton from '../profile/FollowButton.jsx'
+import ReadFailed from './ReadFailed.jsx'
 import s from './Friends.module.css'
 
 const MIN = 2
@@ -21,14 +22,18 @@ export default function FindPeople() {
   const [q, setQ] = useState('')
   const { session } = useAuth()
   const { online } = useSync()
-  const { results, loading, settled } = useActorSearch(q, { limit: 8, minLength: MIN })
+  const { results, loading, settled, failed, retry } = useActorSearch(q, { limit: 8, minLength: MIN })
   const typed = q.trim().replace(/^@/, '')
   const asked = typed.length >= MIN
+  // A search that didn't answer says so as every failed read does (ReadFailed,
+  // its own status), and stays while Try again asks.
+  const searchFailed = asked && failed && online !== false
 
   let status = ''
   if (asked) {
     if (online === false) status = 'Searching needs a connection.'
     else if (loading && !results.length) status = 'Searching…'
+    else if (failed) status = 'Couldn’t search just now.'
     else if (settled && !results.length) status = `No one on Bluesky matches “${typed}”.`
     else if (settled) status = `${results.length} ${results.length === 1 ? 'person' : 'people'} found`
   }
@@ -61,13 +66,20 @@ export default function FindPeople() {
           })}
         </List>
       )}
-      {status && !(settled && results.length) && (
-        <p className={s.finderNote} aria-hidden="true">
-          {status}
-        </p>
+      {searchFailed ? (
+        <ReadFailed onRetry={retry} busy={loading}>
+          Couldn’t search just now.
+        </ReadFailed>
+      ) : (
+        status &&
+        !(settled && results.length) && (
+          <p className={s.finderNote} aria-hidden="true">
+            {status}
+          </p>
+        )
       )}
       <span role="status" className="sr">
-        {status}
+        {searchFailed ? '' : status}
       </span>
     </section>
   )

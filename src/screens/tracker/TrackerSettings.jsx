@@ -8,25 +8,32 @@
 // asks first: save, discard or keep editing. A Save that would remove a
 // column or a total says so first. Archive, export, duplicate and delete
 // act at once (More). On desktop the rail shows how it will look, live.
+// Shown from this device's copy after a refresh that failed, it says the
+// settings may be out of date, with Try again (shared/LoadNotice).
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { Link, useBlocker } from 'react-router-dom'
 import { Button, Empty, Icons, Loading, MainColumn, PageColumns, Rail, ResponsiveSheet, SkeletonText } from '../../ui'
 import { Page } from '../../app/Screen.jsx'
-import { TRACKERS_PATH, trackerPath, trackerSettingsPath, useBack } from '../../app/nav.js'
+import { NEW_TRACKER_PATH, TRACKERS_PATH, trackerPath, trackerSettingsPath, useBack } from '../../app/nav.js'
 import { useIsMobile } from '../../hooks/useIsMobile.js'
 import { useTrackerSettings } from '../../hooks/useTrackerSettings.js'
+import { useRecordUriState } from '../../hooks/useRecordUri.js'
 import { useTrackerSettingsPreview } from '../../hooks/useTrackerSettingsPreview.js'
 import { useTrackerSettingsReveal } from '../../hooks/useTrackerSettingsReveal.js'
 import { useCheckinConfig, useTrackers } from '../../state/trackerStore.js'
 import { useCheckinDevice } from '../../state/checkinDevice.js'
 import { useSpaces } from '../../state/spaceStore.js'
 import { useSync } from '../../state/syncStore.js'
+import { useLoadErrorCard } from '../../state/loadErrorStore.js'
 import { useAuth } from '../../hooks/useAuth.js'
 import { splitAtUri } from '../../utils/permalinks.js'
 import { isConnectable } from '../../constants/kinds.js'
 import { hasConnection } from '../../utils/connection.js'
 import { formatDurationPadded } from '../../utils/duration.js'
 import { categoryRows, goalPeriods } from '../../utils/trackerSettings.js'
+import { missingState } from '../../utils/trackerPage.js'
+import MissingRecord, { useRefusedCard } from '../shared/MissingRecord.jsx'
+import LoadNotice, { loadNotice } from '../shared/LoadNotice.jsx'
 import Preview from '../create/Preview.jsx'
 import { CheckinsSection, DetailsSection, GoalSection, InputSection, SECTION_IDS, SECTION_TITLES } from './settings/Sections.jsx'
 import SharingSection from './settings/SharingSection.jsx'
@@ -82,9 +89,12 @@ function Settings({ tracker, entries, section }) {
   const isMobile = useIsMobile()
   const config = useCheckinConfig()
   const device = useCheckinDevice()
-  const { preferences, trackers } = useTrackers()
+  const store = useTrackers()
+  const { preferences, trackers } = store
   const spaces = useSpaces()
   const { online } = useSync()
+  // Only a refresh that failed: a failed first load is the app's toast.
+  const notice = store.status === 'ready' ? loadNotice({ ...store, total: 1, online, stale: 'These settings may be out of date.' }) : null
   const checkins = (config?.value?.checkins || []).filter((c) => c && typeof c.id === 'string')
   const st = useTrackerSettings(tracker, { entryCount: entries.length, checkins })
   // The rail's row and tile read the tracker's own entries, as Save would
@@ -161,6 +171,7 @@ function Settings({ tracker, entries, section }) {
   return (
     <PageColumns>
       <MainColumn>
+        <LoadNotice notice={notice} className={s.loadNote} />
         <form
           className={s.sections}
           onSubmit={(e) => {
@@ -180,7 +191,7 @@ function Settings({ tracker, entries, section }) {
             />
           )}
           {show('input') && <InputSection form={form} linkedName={linkedName} bare={!!section} />}
-          {show('goal') && !project && <GoalSection draft={st.draft} goal={st.goal} onChange={st.setGoal} onNormalize={st.normalizeGoal} note={goalNote} bare={!!section} />}
+          {show('goal') && !project && <GoalSection key={st.goalKey} draft={st.draft} goal={st.goal} onChange={st.setGoal} onNormalize={st.normalizeGoal} note={goalNote} bare={!!section} />}
           {section === 'goal' && project && <p className={f.note}>A project's goal is to finish its steps, so it needs no other. Change them under Steps.</p>}
           {/* One that logs itself is never asked: on the whole page its From another app section says so, so no Check-ins section repeats it (its own address still answers). */}
           {show('checkins') && !(hasConnection(tracker) && !section) && (
@@ -311,7 +322,7 @@ function Settings({ tracker, entries, section }) {
 }
 
 export default function TrackerSettings({ uri, section }) {
-  const { trackers, entriesByTracker, status, settledAt } = useTrackers()
+  const { trackers, entriesByTracker, status, loadedAt, settledAt, refused: refusedUris } = useTrackers()
   const { online } = useSync()
   const { session } = useAuth()
   const name = useTrackerName(uri)
@@ -320,27 +331,69 @@ export default function TrackerSettings({ uri, section }) {
   const back = useBack(sectionId ? trackerSettingsPath(uri) : uri ? trackerPath(uri) : TRACKERS_PATH, sectionId ? 'Settings' : name)
   const title = sectionId === 'input' && tracker?.substrate === 'project' ? 'Steps' : sectionId ? SECTION_TITLES[sectionId] : 'Settings'
 
-  // As the tracker's page does (Tracker.jsx): a cached snapshot makes the
-  // store ready at once, so "not here" waits for this session's load; offline,
-  // one of yours that isn't on this device yet says what it needs.
+  // As the tracker's page does (Tracker.jsx, utils/trackerPage.js#missingState):
+  // a cached snapshot makes the store ready at once, so "not here" waits for a
+  // whole load to come back without it; a load that failed says so, with Try
+  // again; offline, one of yours that isn't on this device yet says what it needs.
   const mine = !!session?.did && splitAtUri(uri)?.did === session.did
-  const waiting = !tracker && (status === 'loading' || status === 'idle' || !uri || (mine && status === 'ready' && !settledAt && online))
+  const why = missingState({ status, loadedAt, settledAt }, online)
+  // A failed first load is said here, so the app's toast stands aside.
+  useLoadErrorCard(!!uri && !tracker && mine && status === 'error')
+  // Not here after the server refused its write (the store's `refused`): it
+  // was never saved, which this page says in place of the dropped-write toast.
+  const refused = !!uri && !tracker && mine && (refusedUris || []).includes(uri)
+  useRefusedCard(uri, refused)
+  // A handle in the link that didn't resolve (no such account, offline, no answer) says so.
+  const target = useRecordUriState()
+  const unresolved = !uri && !target.uri && target.status !== 'resolving' && target.status !== 'ready' ? target.status : null
+  const waiting = !tracker && ((!uri && !unresolved) || status === 'loading' || status === 'idle' || (mine && why === 'wait'))
+  const yours = <Button variant="secondary" href={TRACKERS_PATH} linkAs={Link} size="sm">Your trackers</Button>
   let body
-  if (waiting) {
+  if (unresolved === 'offline') {
+    body = (
+      <MissingRecord why="offline" title="These settings need a connection" live>
+        They open once you’re back online.
+      </MissingRecord>
+    )
+  } else if (unresolved === 'failed') {
+    body = <MissingRecord why="failed" title="These settings didn’t load" live onRetry={target.retry} />
+  } else if (unresolved) {
+    body = (
+      <MissingRecord why="gone" title="No account has that handle" live action={yours}>
+        The link may be mistyped, or the handle may have changed.
+      </MissingRecord>
+    )
+  } else if (refused) {
+    body = (
+      <MissingRecord
+        why="refused"
+        title="This tracker wasn’t saved"
+        action={
+          <Button variant="secondary" href={NEW_TRACKER_PATH} linkAs={Link} size="sm">
+            New tracker
+          </Button>
+        }
+      >
+        The server refused it, so it isn’t in your account. Make it again.
+      </MissingRecord>
+    )
+  } else if (waiting) {
     body = (
       <Loading label="Loading the settings">
         <SkeletonText lines={6} />
       </Loading>
     )
-  } else if (!tracker && mine && !online && !settledAt) {
+  } else if (!tracker && mine && why === 'offline') {
     body = (
-      <Empty title="This tracker isn’t on this device yet" icon={<Icons.offline size={22} />} live action={<Button variant="secondary" href={TRACKERS_PATH} linkAs={Link} size="sm">Your trackers</Button>}>
+      <MissingRecord why="offline" title="This tracker isn’t on this device yet" action={yours}>
         Its settings need a connection to load. They open once you’re back online.
-      </Empty>
+      </MissingRecord>
     )
+  } else if (!tracker && mine && why === 'failed') {
+    body = <MissingRecord why="failed" title="These settings didn’t load" />
   } else if (!tracker) {
     body = (
-      <Empty title="These settings aren’t here" icon={<Icons.alert size={22} />} action={<Button variant="secondary" href={TRACKERS_PATH} linkAs={Link} size="sm">Your trackers</Button>}>
+      <Empty title="These settings aren’t here" icon={<Icons.alert size={22} />} action={yours}>
         {mine ? 'This tracker isn’t in your account any more. It may have been deleted, here or on another device.' : 'Only your own trackers have settings, and this one isn’t yours.'}
       </Empty>
     )

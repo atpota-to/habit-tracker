@@ -12,6 +12,13 @@
   max-width: 640px;
 }
 
+/* After a refresh that failed (shared/LoadNotice): over the sections, the
+   column's gap under it. */
+.loadNote {
+  max-width: 640px;
+  margin: 0 -4px 0 6px;
+}
+
 .save {
   position: sticky;
   bottom: calc(60px + max(24px, var(--safe-bottom)));

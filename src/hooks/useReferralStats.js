@@ -21,8 +21,10 @@ import { useSync } from '../state/syncStore.js'
  * state is 'unknown' whatever else has proved the AppView, and the page
  * hedges and offers to count again instead of printing "nobody".
  *
- * Returns `{ count, loading, failed, state, online, refresh }`; `state` is the
- * AppView's ('dark' | 'unknown' | 'live'), for utils/referrals.js#countWords.
+ * Returns `{ count, loading, failed, state, online, refresh, settled }`;
+ * `state` is the AppView's ('dark' | 'unknown' | 'live'), for
+ * utils/referrals.js#countWords; `settled` counts the reads that came back,
+ * so a Count again can tell when its own has.
  */
 export function useReferralStats() {
   const { session } = useAuth()
@@ -33,6 +35,7 @@ export function useReferralStats() {
   const [failed, setFailed] = useState(false)
   const [loading, setLoading] = useState(av.configured)
   const [run, setRun] = useState(0)
+  const [settled, setSettled] = useState(0)
 
   useEffect(() => {
     if (!av.configured || !did) {
@@ -51,6 +54,7 @@ export function useReferralStats() {
         // Couldn't ask (an error answer, a dropped connection): unknown, never 0.
         setFailed(true)
         setLoading(false)
+        setSettled((k) => k + 1)
         return
       }
       const c = n
@@ -62,7 +66,9 @@ export function useReferralStats() {
         const row = await loadLevel(did).catch(() => null)
         if (alive && row) markAppViewLive()
       }
-      if (alive) setLoading(false)
+      if (!alive) return
+      setLoading(false)
+      setSettled((k) => k + 1)
     })
     return () => {
       alive = false
@@ -73,7 +79,7 @@ export function useReferralStats() {
 
   const refresh = useCallback(() => setRun((n) => n + 1), [])
   const state = av.state !== 'dark' && failed ? 'unknown' : av.state
-  return { count: failed ? 0 : count, loading, failed: av.state !== 'dark' && failed, state, online: online !== false, refresh }
+  return { count: failed ? 0 : count, loading, failed: av.state !== 'dark' && failed, state, online: online !== false, refresh, settled }
 }
 
 export default useReferralStats

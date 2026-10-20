@@ -3,7 +3,9 @@
    the check-in page. */
 
 /* FocusLayout's column, widened and tightened for the card (the doubled
-   class wins over the layout's own .body whatever order the sheets load). */
+   class wins over the layout's own .body whatever order the sheets load).
+   Under a toast that stays on a phone, the sync line above it moves down,
+   and this column with it (app/FocusLayout.module.css). */
 .flowBody.flowBody {
   max-width: none;
   padding: 10px 12px calc(12px + var(--safe-bottom));
@@ -158,6 +160,7 @@
   color: var(--checkin-dim);
   display: flex;
   justify-content: center;
+  align-items: center;
   width: 100%;
   padding: var(--s-4);
 }
@@ -171,8 +174,59 @@
   background: var(--checkin-raised);
 }
 
+/* On a phone it fills the page under the bar at the card's own insets
+   (.flowBody, .cardCol) with the next card's peek, as the boot screen draws
+   it (app/BootScreen.module.css), so the card doesn't shrink and grow
+   again on a cold start. */
+@media (max-width: 999.98px) {
+  .loadingBody.loadingBody {
+    padding: 10px 12px calc(12px + var(--safe-bottom));
+    gap: 10px;
+  }
+
+  .loading {
+    flex: 1 0 auto;
+    margin: 0;
+    padding: 0 0 16px;
+    align-items: stretch;
+  }
+
+  .loadingCard {
+    flex: 1;
+    width: 100%;
+    height: auto;
+    min-height: 560px;
+  }
+}
+
+/* On desktop it is centred where the card is (.flowBody's insets, under the
+   strip's 44px place and over the keys line, each with its 16px gap), at
+   the card column's 560px, as the boot screen draws it: the card then
+   moves least when it lands (its own height is what it holds). */
+@media (min-width: 1000px) {
+  .loadingBody.loadingBody {
+    padding: 20px clamp(16px, 4vw, 40px) 20px;
+  }
+
+  .loading {
+    padding: 60px 0 36px;
+  }
+
+  .loadingCard {
+    height: 560px;
+  }
+}
+
+/* The states with nothing to ask are on the check-in's page too: the words,
+   the icon's circle and the buttons take its colours (a primary is the
+   white Start button's, a secondary a chip). */
 .none {
   margin-top: var(--s-10);
+  --ink: var(--checkin-ink);
+  --on-ink: var(--checkin-on-ink);
+  --ink-3: var(--checkin-dim);
+  --dim: var(--checkin-dim);
+  --fill: var(--checkin-chip);
 }
 
 /* ---- inputs that aren't a single primitive ---- */

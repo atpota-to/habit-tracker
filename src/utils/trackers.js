@@ -29,7 +29,7 @@ export function trackerFolders(folders) {
  * and needs no heading; once any folder group exists that run is named
  * "Everything else". With `folderUri` only that folder's trackers come back,
  * in one unnamed group (the filter already names it). A tracker in two
- * folders is drawn under the first.
+ * folders is drawn under both (boardGroups.js#countTrackers counts it once).
  */
 export function groupTracks(trackers, folders, folderUri = null) {
   const live = (trackers || []).filter((t) => !t.value?.archivedAt)

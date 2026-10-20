@@ -218,10 +218,17 @@
   overflow: hidden;
 }
 
+/* A tile's place while their trackers read: a landed tile's height (its
+   figure, words and Track this too: 182px in the phone's two columns, 186px
+   in the desktop Board's three), read by each block's height. */
 .tileSkeletons {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 10px;
+  --tile-skeleton-h: 182px;
+}
+
+@media (min-width: 1000px) {
+  .tileSkeletons {
+    --tile-skeleton-h: 186px;
+  }
 }
 
 .feedTab {
@@ -245,8 +252,28 @@
 
 .more {
   display: flex;
+  flex-wrap: wrap;
   justify-content: center;
   padding-top: var(--s-2);
+}
+
+/* An older page that didn't come back (ink with the alert icon, spec 10.5),
+   on its own line over the button that tries it again. Always in the page,
+   so what it says is announced; empty, it takes no room. */
+.moreNote {
+  flex: 1 0 100%;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: var(--s-1);
+  margin: 0 0 var(--s-2);
+  font-size: var(--fs-caption);
+  line-height: var(--lh-caption);
+  font-weight: var(--fw-semibold);
+  color: var(--ink);
+}
+.moreNote:empty {
+  margin: 0;
 }
 
 .badges {

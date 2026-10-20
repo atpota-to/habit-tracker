@@ -8,16 +8,20 @@
 //   an entry                              the activity screen (its thread)
 //   a folder                              no screen (D-13): Trackers, grouped by folder
 //   anything else, or an unknown suffix   not found
-// `uri` is the record's at-uri (null while a handle in the link resolves).
+// `uri` is the record's at-uri (null while a handle in the link resolves, or
+// when it didn't); `uriStatus` and `retryUri` say which
+// (hooks/useRecordUri#useRecordUriState), so a challenge or a check-in can
+// say a handle didn't resolve instead of loading forever (a tracker and its
+// settings read the same state themselves).
 import { Navigate, useLocation } from 'react-router-dom'
-import { useRecordUri } from '../hooks/useRecordUri.js'
+import { useRecordUriState } from '../hooks/useRecordUri.js'
 import { recordTarget } from './nav.js'
 import { Lazy, S } from './screens.jsx'
 
 export default function RecordRoute() {
   const { pathname } = useLocation()
-  const uri = useRecordUri()
+  const { uri, status, retry } = useRecordUriState()
   const target = recordTarget(pathname)
   if (target.redirect) return <Navigate to={target.redirect} replace />
-  return <Lazy key={target.screen} screen={S[target.screen]} uri={uri} {...(target.props || {})} />
+  return <Lazy key={target.screen} screen={S[target.screen]} uri={uri} uriStatus={status} retryUri={retry} {...(target.props || {})} />
 }

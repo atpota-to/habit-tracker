@@ -13,6 +13,7 @@ import { exportTrackerCsv, exportTrackerJson } from '../../../utils/exportData.j
 import { plural } from '../../../utils/trackerSettings.js'
 import { copyName } from '../../../utils/trackerForm.js'
 import { SECTION_TITLES, SectionWrap } from './Sections.jsx'
+import { madeState } from '../../shared/MissingRecord.jsx'
 import s from './Form.module.css'
 
 /**
@@ -48,9 +49,9 @@ export default function MoreSection({ tracker, entries = [], onLeave, headingLev
     try {
       const copy = await copyTracker(substrateOf(tracker), { ...v, name: copyName(v.name) }, undefined, { space: spaceOf(tracker) })
       if (copy) {
-        pushToast(`Made ${copy.value?.name || 'a copy'}.`)
+        const toast = pushToast(`Made ${copy.value?.name || 'a copy'}.`)
         // Unsaved edits here still ask before the page goes (the copy is of the saved tracker).
-        navigate(trackerPath(copy.uri), { replace: true })
+        navigate(trackerPath(copy.uri), { replace: true, state: madeState(toast) })
       }
     } finally {
       setBusy(false)

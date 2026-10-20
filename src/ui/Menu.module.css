@@ -1,5 +1,7 @@
 /* Not drawn. A raised surface like the toast: 16px radius, 6px padding,
-   44px items in 15 / 600, the focused item on --fill. */
+   44px items in 15 / 600, the focused item on --fill. A long item ("Take
+   Strength: Bench off your profile") wraps inside the menu's width rather
+   than running past its edge on a phone; one line still makes 44px. */
 .wrap {
   position: relative;
   display: inline-flex;
@@ -9,6 +11,9 @@
 .menu {
   position: absolute;
   z-index: var(--z-overlay);
+  /* As wide as its longest item up to the cap, not the trigger's width:
+     items wrap only past the cap. */
+  width: max-content;
   min-width: 200px;
   max-width: min(280px, calc(100vw - 2 * var(--gutter)));
   margin: 0;
@@ -51,14 +56,15 @@
   gap: 10px;
   width: 100%;
   min-height: var(--target);
-  padding: 0 var(--s-3);
+  padding: var(--s-2) var(--s-3);
   border-radius: var(--r-cell);
   color: var(--ink);
   font-size: var(--fs-row-sm);
   line-height: var(--lh-row-sm);
   font-weight: var(--fw-semibold);
   text-align: left;
-  white-space: nowrap;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 .item:focus,

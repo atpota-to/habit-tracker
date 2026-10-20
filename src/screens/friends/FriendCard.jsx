@@ -27,10 +27,12 @@
 //   sheet; "Report this check-in" when there is one) or block them, and each
 //   reply in the thread has its own (report it, block its author); on your
 //   own, for each of your entries on it, who can see it (Public or Off your
-//   profile) and Delete, with Undo. On a card of several entries each
+//   profile) and Delete, with Undo (an entry with photos asks first and has
+//   no Undo: the PDS lets go of the photos with the record, data-map §2.3).
+//   On a card of several entries each
 //   choice names its entry ("Take Water off your profile", "Delete Run
 //   8.4 km"); the lead comes first.
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { FeedCard, Icons, Menu } from '../../ui'
 import { YOU_PATH, activityPath, go, openProfile, profilePath } from '../../app/nav.js'
@@ -45,20 +47,22 @@ import {
   setEntryVisibility,
   spaceOf,
   toggleMilestone,
-  unlikeSubject,
   useTrackers,
 } from '../../state/trackerStore.js'
 import { pushToast } from '../../state/toastStore.js'
-import { useSync } from '../../state/syncStore.js'
 import { FEED_SUBJECT_COLLECTION } from '../../services/feedService.js'
 import { useFriendsAppView } from '../../hooks/useFriendsAppView.js'
+import { useOwnRecords } from '../../hooks/useOwnRecords.js'
+import { unlike, useUnliked } from '../../hooks/useUnliked.js'
 import { primeSupporters, useIsSupporter } from '../../hooks/useSupporters.js'
 import { deleteEntry } from '../../utils/entryActions.js'
+import { photosOf } from '../../utils/journal.js'
 import { cardFigures, cardWords, entryNames, hasCounts, listWords, offProfileWords } from '../../utils/friendsFeed.js'
 import { reportItem } from '../moderation/items.jsx'
 import { personWords } from '../../utils/moderation.js'
 import SupporterBadge from '../you/SupporterBadge.jsx'
 import FeedThread from './FeedThread.jsx'
+import DeletePhotosSheet from '../tracker/journal/DeletePhotosSheet.jsx'
 import s from './Friends.module.css'
 
 const modified = (e) => e && (e.defaultPrevented || e.button > 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey)
@@ -92,8 +96,17 @@ export function ownEntryOf(item, trackers, entriesByTracker) {
 export default function FriendCard({ card, viewerDid, now, layout = 'phone', headingLevel = 2, thread, expanded = false, onToggleThread, threadCount, onThreadCount, mod, onDeleted, countsReady = true }) {
   const { likes, trackers, entriesByTracker } = useTrackers()
   const av = useFriendsAppView()
-  const { online } = useSync()
   const [threadState, setThreadState] = useState(null)
+  // The entry with photos waiting on "Delete it?" (kept after close for the
+  // sheet's exit), and the answer deleteEntry is waiting for.
+  const [ask, setAsk] = useState({ open: false, item: null })
+  const answer = useRef(null)
+  const settle = (yes) => {
+    const resolve = answer.current
+    answer.current = null
+    setAsk((a) => ({ ...a, open: false }))
+    resolve?.(yes)
+  }
   const words = cardWords(card, now)
   const lead = card.lead
   const mine = !!viewerDid && card.actorDid === viewerDid
@@ -125,11 +138,16 @@ export default function FriendCard({ card, viewerDid, now, layout = 'phone', hea
 
   const { allowed, reason } = live ? { allowed: live.allowed, reason: live.reason } : card.gate || {}
   // The figures (utils/friendsFeed.js cardFigures). The thread's read is
-  // trusted once it has landed, and only online: a read that failed comes
-  // back as 0.
+  // trusted once it has landed, if it was made online and didn't fail (a
+  // read that failed comes back as 0); one made online stands offline after.
+  const own = useOwnRecords()
+  const unliked = useUnliked()
   const fig = cardFigures(card, likes, {
     known: av.live,
-    thread: threadOpen && threadState?.loaded && online !== false ? threadState : null,
+    // Until the store has read your likes, the AppView's word on yours stands.
+    likesKnown: own === 'known',
+    unliked,
+    thread: threadOpen && threadState?.loaded && !threadState.failed && threadState.readOnline ? threadState : null,
     needThread: mode === 'open' && !hasCounts(lead),
     countsReady,
     threadCount,
@@ -140,7 +158,7 @@ export default function FriendCard({ card, viewerDid, now, layout = 'phone', hea
       pushToast(reason || 'Responses are limited here.', 'info')
       return
     }
-    if (liked) fig.likedUris.forEach((u) => unlikeSubject(u))
+    if (liked) fig.likedUris.forEach((u) => unlike(u))
     else likeSubject({ subjectUri: lead.uri, subjectDid: card.actorDid, subjectCollection: FEED_SUBJECT_COLLECTION })
   }
   // Nothing to count reads as no figure (D11, DD5), never a 0.
@@ -186,7 +204,15 @@ export default function FriendCard({ card, viewerDid, now, layout = 'phone', hea
       icon: <Icons.close size={18} />,
       separated: i === 0,
       onSelect: async () => {
-        const done = await deleteEntry(o.tracker, o.entry, { actions: ACTIONS, toast: pushToast })
+        // Photos can't come back after the delete reaches the PDS: ask first.
+        const confirm = () => {
+          answer.current?.(false)
+          return new Promise((resolve) => {
+            answer.current = resolve
+            setAsk({ open: true, item: { title: o.entry.value?.title || '', photos: photosOf(o.entry) } })
+          })
+        }
+        const done = await deleteEntry(o.tracker, o.entry, { actions: ACTIONS, toast: pushToast, confirm })
         if (done && o.item.uri === lead.uri) onDeleted?.()
       },
     }))
@@ -230,24 +256,27 @@ export default function FriendCard({ card, viewerDid, now, layout = 'phone', hea
   )
 
   return (
-    <FeedCard
-      layout={layout}
-      headingLevel={headingLevel}
-      name={name}
-      badge={supporter ? <SupporterBadge size="xs" /> : undefined}
-      avatarSrc={card.actorAvatar || undefined}
-      nameHref={nameHref}
-      linkAs={Link}
-      onName={onName}
-      meta={words.meta}
-      items={words.chips}
-      notes={words.notes}
-      likes={answerable && allowed ? { count: likeCount, pressed: liked, onToggle: toggleLike } : undefined}
-      replies={answerable && allowed ? replies : undefined}
-      more={more}
-    >
-      {mode === 'open' ? threadEl : gateNote || (mode === 'toggle' && expanded && answerable && allowed ? threadEl : null)}
-    </FeedCard>
+    <>
+      <FeedCard
+        layout={layout}
+        headingLevel={headingLevel}
+        name={name}
+        badge={supporter ? <SupporterBadge size="xs" /> : undefined}
+        avatarSrc={card.actorAvatar || undefined}
+        nameHref={nameHref}
+        linkAs={Link}
+        onName={onName}
+        meta={words.meta}
+        items={words.chips}
+        notes={words.notes}
+        likes={answerable && allowed ? { count: likeCount, pressed: liked, onToggle: toggleLike } : undefined}
+        replies={answerable && allowed ? replies : undefined}
+        more={more}
+      >
+        {mode === 'open' ? threadEl : gateNote || (mode === 'toggle' && expanded && answerable && allowed ? threadEl : null)}
+      </FeedCard>
+      {ask.item && <DeletePhotosSheet open={ask.open} item={ask.item} onClose={() => settle(false)} onConfirm={() => settle(true)} />}
+    </>
   )
 }
 

@@ -1,7 +1,12 @@
 // Someone else's tracker at its permalink (data-map §6.6), shown read only,
 // with "Track this too" to make your own copy (copyTracker: the same setup,
 // none of their entries, your default visibility, D-20). No edit controls:
-// it is not yours.
+// it is not yours. Once you have a copy (it names this one as its `source`)
+// the action is "Tracking it", a way to your copy, never a second copy; and
+// until the store has loaded your trackers no copy proves nothing, so the
+// action holds, as Profile's and Discover's tiles do (screens/friends/
+// trackToo.js): busy while they load, held with the reason when they
+// couldn't or wait on a connection.
 //
 // A public one is read off its owner's PDS (hooks/useRemoteRecord). One in a
 // space (plan P6.10) is never on a public endpoint: another group member's
@@ -11,9 +16,11 @@
 // sentence. Its copy stays in the same space (copyTracker's `space`), so
 // nothing about it reaches the public network (the leak rule). Where it
 // can't be read (spaces off here, someone's own private space, offline, not
-// a member, a lapsed sign-in, gone) the page says which, in one line. A
-// member's tracker in one of your groups is reached from the group's
-// standings, so its way back is the group (by name), not the member's
+// a member, a lapsed sign-in, gone) the page says which, in one line; a
+// read that didn't answer is an error with Try again, and offline it reads
+// again once back online (useRemoteRecord, useSpaceRecord). A member's
+// tracker in one of your groups is reached from the group's standings, so
+// its way back is the group (by name), not the member's
 // public profile, which never lists it. On a phone the sync words (spec
 // §10.5: "Offline" while the held record shows) sit in the hero's back row,
 // since the page has no ScreenHeader to carry them; on desktop they are in
@@ -21,19 +28,22 @@
 // screens/moderation) and block its owner. A blocked pair never sees each
 // other: once you block the owner the page says so, with Unblock; if they
 // blocked you (once the AppView can say), it says the tracker isn't
-// available. Neither offers Track this too.
+// available. Neither offers Track this too. Until the AppView's block read
+// has answered the page stays loading, as a profile does (useBlockedBy), so a
+// blocked pair never sees the tracker meanwhile; a block read that failed is
+// a load that failed, with Try again.
 import { useEffect, useId, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { Button, Empty, Icons, List, ListRow, Loading, Menu, PageBody, PrivacyNote, SkeletonText, SolidHero, SolidPanel } from '../../ui'
+import { Button, Empty, Icons, List, ListRow, Menu, PageBody, PrivacyNote, SolidHero, SolidPanel } from '../../ui'
 import { Screen, ScreenHeader } from '../../app/Screen.jsx'
 import SyncStatus from '../../app/SyncStatus.jsx'
-import { FRIENDS_PATH, GROUPS_PATH, profilePath, trackerPath, useBack } from '../../app/nav.js'
+import { FRIENDS_PATH, groupPagePath, profilePath, trackerPath, useBack } from '../../app/nav.js'
 import { copyTracker, getDefaultVisibility, unblockUser, useTrackers } from '../../state/trackerStore.js'
 import { loadSpaceLabel, useSpaces } from '../../state/spaceStore.js'
-import { useSync } from '../../state/syncStore.js'
 import { pushToast } from '../../state/toastStore.js'
 import { useRemoteRecord } from '../../hooks/useRemoteRecord.js'
 import { useSpaceRecord } from '../../hooks/useSpaceRecord.js'
+import { useSync } from '../../state/syncStore.js'
 import { useIsMobile } from '../../hooks/useIsMobile.js'
 import { useAuth } from '../../hooks/useAuth.js'
 import { useProfiles } from '../../hooks/useProfiles.js'
@@ -45,16 +55,19 @@ import { remoteSpaceWhy } from '../../utils/spacesView.js'
 import { foreignCopy, goalRowWords } from '../../utils/trackerPage.js'
 import { INPUT_WORDS } from '../../utils/goalText.js'
 import { personWords } from '../../utils/moderation.js'
-import { useChallengeBlocks } from '../../hooks/useChallengeBlocks.js'
+import { useBlockedBy, useChallengeBlocks } from '../../hooks/useChallengeBlocks.js'
 import { reportItem } from '../moderation/items.jsx'
 import { useModeration } from '../profile/Moderation.jsx'
 import { TrackerGlyph } from '../shared/TrackerGlyph.jsx'
+import MissingRecord, { madeState } from '../shared/MissingRecord.jsx'
+import TrackerSkeleton from './TrackerSkeleton.jsx'
+import { TRACK_TOO_WAITS } from '../friends/trackToo.js'
+import { useOwnRecords } from '../../hooks/useOwnRecords.js'
 import { colorIdOf } from '../../utils/trackerGlyph.js'
 import s from './Tracker.module.css'
 
 const substrateForNsid = (nsid) => Object.keys(TRACKER_COLLECTIONS).find((k) => TRACKER_COLLECTIONS[k] === nsid) || null
 const KIND_WORDS = { time: 'a timer', list: 'notes', dataset: 'rows of fields', game: 'games and matches', project: 'steps' }
-const groupPagePath = (uri) => `${GROUPS_PATH}?group=${encodeURIComponent(uri)}`
 
 export default function RemoteTracker({ uri }) {
   const titleId = useId()
@@ -73,16 +86,18 @@ export default function RemoteTracker({ uri }) {
   const pub = useRemoteRecord(p?.did, p?.collection, p?.rkey, { space })
   const priv = useSpaceRecord(space ? uri : null)
   const [busy, setBusy] = useState(false)
-  const { online } = useSync()
   const phone = useIsMobile()
   // Report and block its owner (More, in the hero's back row).
   const mod = useModeration()
   const { session } = useAuth()
-  const { blocks } = useTrackers()
+  const { blocks, trackers } = useTrackers()
+  const own = useOwnRecords()
   const [ownerProfile] = useProfiles(p?.did ? [p.did] : [])
   // A blocked pair never sees each other (CLAUDE.md, Moderation): your
   // blocks (the store's) and, once the AppView can say, theirs of you.
   const blockSet = useChallengeBlocks(session?.did || null)
+  const by = useBlockedBy(session?.did || null, p?.did || null)
+  const { online } = useSync()
   const mine = !!session?.did && p?.did === session.did
   const substrate = substrateForNsid(p?.collection)
   // A group's name, read once (spaceStore caches it), for "Who can see it".
@@ -95,6 +110,11 @@ export default function RemoteTracker({ uri }) {
   const person = { did: p?.did, handle: ownerProfile?.handle || undefined, name: ownerProfile?.displayName || undefined }
   const blocked = !mine && !!p?.did && (blocks || []).some((b) => b.value?.subject === p.did)
   const blockedBy = !mine && !blocked && !!p?.did && blockSet.has(p.did)
+  // A tracker it could show waits for the block read: still out, the page
+  // stays loading; failed, it says it didn't load.
+  const showable = status === 'ready' && !!record?.value && !!substrate
+  const blockHeld = showable && !mine && !by.known && !by.failed
+  const blockFailed = showable && !mine && !by.known && !!by.failed
 
   if (blocked || blockedBy) {
     return (
@@ -126,25 +146,34 @@ export default function RemoteTracker({ uri }) {
     )
   }
 
-  if (status !== 'ready' || !record?.value || !substrate) {
-    const loading = status === 'loading' || status === 'idle'
-    let why = 'It may have been deleted, or its owner’s server did not answer. Try again later.'
-    if (space) why = remoteSpaceWhy(priv.reason)
-    else if (!online) why = 'It needs a connection to load. Try again once you are back online.'
+  if (!showable || blockHeld || blockFailed) {
+    const loading = status === 'loading' || status === 'idle' || blockHeld
+    // Why, in one line (spec §10.5): offline it waits and reads again once
+    // back; a read that didn't answer is an error with Try again; an answer
+    // without it is gone. In a space, utils/spacesView.js#remoteSpaceWhy.
+    const reason = space ? priv.reason : null
+    let why = 'gone'
+    if (blockFailed ? !online : space ? reason === 'offline' : status === 'offline') why = 'offline'
+    else if (blockFailed || (space ? reason === 'error' || reason === 'partial' : status === 'failed')) why = 'failed'
+    const titles = { offline: 'This tracker needs a connection', failed: 'This tracker didn’t load', gone: space ? 'This tracker can’t be shown' : 'This tracker is gone' }
+    let line = 'It may have been deleted, or the link is wrong.'
+    if (blockFailed) line = why === 'offline' ? 'It opens once you’re back online.' : undefined // else MissingRecord's own line
+    else if (space) line = remoteSpaceWhy(reason)
+    else if (why === 'offline') line = 'It opens once you’re back online.'
+    else if (why === 'failed') line = 'Its owner’s server didn’t answer. Try again in a moment.'
+    else if (status === 'ready') line = 'It isn’t a kind of tracker this app can show.'
+    if (loading) return <TrackerSkeleton back={back} remote />
+    // Try again reads again what didn't answer: the block read, or the record.
+    const retry = blockFailed ? () => by.retry?.() : space ? priv.retry : pub.retry
     return (
       <Screen name="tracker" labelledBy={titleId}>
         <ScreenHeader back={back} title="Tracker" titleId={titleId} />
         <PageBody className={s.state}>
           <div className={s.stateInner}>
-            {loading ? (
-              <Loading label="Loading the tracker">
-                <SkeletonText lines={3} />
-              </Loading>
-            ) : (
-              <Empty title="This tracker can't be shown" live>
-                {why}
-              </Empty>
-            )}
+            {/* Always after the loading page, so even 'gone' is announced. */}
+            <MissingRecord why={why} title={titles[why]} live onRetry={retry} busy={blockFailed ? !!by.busy : space ? priv.busy : pub.busy}>
+              {line}
+            </MissingRecord>
           </div>
         </PageBody>
       </Screen>
@@ -159,6 +188,10 @@ export default function RemoteTracker({ uri }) {
   // In a space, a copy goes into the same group (never out of it), so only
   // where you can write there: a group you're in whose type takes trackers.
   const canCopy = !space || (!!group && spaceAcceptsCollection(SPACE_TYPES.group, p.collection))
+  // Your copy of it, if you have one; without one, why Track this too holds.
+  const copy = (trackers || []).find((t) => t.value?.source?.uri === uri) || null
+  const waits = copy ? null : TRACK_TOO_WAITS[own] || null
+  const held = !!waits && own !== 'wait'
 
   // More: report it, and block whoever it belongs to. Never on your own.
   const report = reportItem(
@@ -170,13 +203,18 @@ export default function RemoteTracker({ uri }) {
   const more = mine ? null : <Menu label={`More: ${report ? `report ${name} or ` : ''}block ${personWords(person)}`} items={[report, blockRow].filter(Boolean)} />
 
   const trackToo = async () => {
-    if (busy || !canCopy) return
+    if (busy || !canCopy || copy) return
+    if (waits) {
+      pushToast(waits.toast, 'info')
+      return
+    }
     setBusy(true)
     try {
-      const copy = await copyTracker(substrate, foreignCopy(v), { uri, did: p.did }, space ? { space } : { visibility: getDefaultVisibility() })
-      if (copy?.uri) {
-        pushToast(`${name} is in your trackers now`, 'success', 3000)
-        navigate(trackerPath(copy.uri))
+      const made = await copyTracker(substrate, foreignCopy(v), { uri, did: p.did }, space ? { space } : { visibility: getDefaultVisibility() })
+      if (made?.uri) {
+        const toast = pushToast(`${name} is in your trackers now.`, 'success', 3000)
+        // If the server refuses it, its page says it wasn't saved, and this toast goes (madeState).
+        navigate(trackerPath(made.uri), { state: madeState(toast) })
       }
     } finally {
       setBusy(false)
@@ -225,13 +263,36 @@ export default function RemoteTracker({ uri }) {
                 Only the group’s members can ask for it.
               </PrivacyNote>
             )}
-            {canCopy && (
+            {copy && (
+              // Once you track it, a way to your copy (as Profile's tiles say it).
+              <div className={s.copyRow}>
+                <Button
+                  variant="secondary"
+                  icon={<Icons.check size={16} strokeWidth={2.6} />}
+                  href={trackerPath(copy.uri)}
+                  linkAs={Link}
+                  aria-label={`Tracking it. Open your copy of ${name}`}
+                >
+                  Tracking it
+                </Button>
+              </div>
+            )}
+            {canCopy && !copy && (
               <>
                 <p className={s.note}>
-                  {space ? 'Track this too makes your own copy in this group: the same setup, none of their entries.' : 'Track this too makes your own copy: the same setup, none of their entries.'}
+                  {held
+                    ? waits.toast
+                    : space
+                      ? 'Track this too makes your own copy in this group: the same setup, none of their entries.'
+                      : 'Track this too makes your own copy: the same setup, none of their entries.'}
                 </p>
                 <div className={s.copyRow}>
-                  <Button busy={busy} busyLabel="Copying" icon={undefined} onClick={trackToo}>
+                  <Button
+                    busy={busy || own === 'wait'}
+                    busyLabel={busy ? 'Copying' : 'Loading your trackers'}
+                    aria-disabled={held ? 'true' : undefined}
+                    onClick={trackToo}
+                  >
                     Track this too
                   </Button>
                 </div>

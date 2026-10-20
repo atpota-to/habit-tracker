@@ -22,6 +22,7 @@ import { refusalFor } from '../../../utils/trackerPageLog.js'
 import { splitAtUri } from '../../../utils/permalinks.js'
 import { colorIdOf } from '../../../utils/trackerGlyph.js'
 import DeletePhotosSheet from './DeletePhotosSheet.jsx'
+import { focusRowAt } from '../focusRow.js'
 import PhotoViewer from './PhotoViewer.jsx'
 import s from './Journal.module.css'
 
@@ -197,7 +198,17 @@ export default function Journal({ tracker, entries = [], now = new Date(), headi
         <p className={s.empty}>{`Nothing ${w.one === 'pick' ? 'picked' : 'written'} in ${name} yet.`}</p>
       )}
       {j.more && (
-        <Button variant="secondary" size="sm" className={s.more} onClick={() => setShown((n) => n + JOURNAL_PAGE)}>
+        <Button
+          variant="secondary"
+          size="sm"
+          className={s.more}
+          onClick={() => {
+            // The first older entry takes focus, so the last page's click doesn't drop it.
+            const at = rowsIn(listRef.current).length
+            setShown((n) => n + JOURNAL_PAGE)
+            focusRowAt(() => rowsIn(listRef.current), at)
+          }}
+        >
           {`Show older ${w.many}`}
         </Button>
       )}

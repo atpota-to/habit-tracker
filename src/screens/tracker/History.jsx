@@ -28,6 +28,7 @@ import { historyItems, listWords } from '../../utils/trackerPage.js'
 import { refusalFor } from '../../utils/trackerPageLog.js'
 import { splitAtUri } from '../../utils/permalinks.js'
 import EntryImages from './EntryImages.jsx'
+import { focusRowAt } from './focusRow.js'
 import MatchSheet from './game/MatchSheet.jsx'
 import DeletePhotosSheet from './journal/DeletePhotosSheet.jsx'
 import Journal from './journal/Journal.jsx'
@@ -171,14 +172,23 @@ export default function History({ tracker, entries, now, compact = false, headin
 /** The whole history, a page at a time (…/history). */
 export function FullHistory({ tracker, entries, now, headingLevel = 2 }) {
   const [shown, setShown] = useState(50)
+  const wrapRef = useRef(null)
   if (substrateOf(tracker) === 'list') return <Journal tracker={tracker} entries={entries} now={now} headingLevel={headingLevel} full />
   const all = historyItems(tracker, entries, { now })
   const items = all.slice(0, shown)
+  const more = () => {
+    setShown((n) => n + 50)
+    focusRowAt(() => [...(wrapRef.current?.querySelectorAll(':scope > ul > li') || [])], shown)
+  }
+  // No entries: the line alone (the page's title is History), not "0 entries" over it.
+  if (!all.length) return <p className={s.note}>Nothing logged yet.</p>
   return (
     <Section title={`${all.length} ${all.length === 1 ? 'entry' : 'entries'}`} headingLevel={headingLevel}>
-      {items.length ? <HistoryList tracker={tracker} items={items} /> : <p className={s.note}>Nothing logged yet.</p>}
+      <div ref={wrapRef}>
+        <HistoryList tracker={tracker} items={items} />
+      </div>
       {all.length > shown && (
-        <Button variant="secondary" size="sm" className={s.more} onClick={() => setShown((n) => n + 50)}>
+        <Button variant="secondary" size="sm" className={s.more} onClick={more}>
           Show older entries
         </Button>
       )}

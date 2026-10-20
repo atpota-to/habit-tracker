@@ -29,6 +29,7 @@ import {
   RANGES,
   boardName,
   chartKinds,
+  archivedChartable,
   chartPickList,
   chartRefusal,
   defaultDraft,
@@ -99,7 +100,7 @@ export default function ChartSheet({ open, onClose, dashboard, widget = null, ph
   // The saved chart (not the draft) is what a post shares, so Share waits
   // while the sheet holds changes: closing for the composer would drop them.
   const savedTracker = widget ? trackerById(widget.value?.tracker) : null
-  const share = editing && savedTracker ? chartSharePayload({ widget, tracker: savedTracker, entries: store.entriesByTracker[savedTracker.uri] || [], session }) : null
+  const share = editing && savedTracker ? chartSharePayload({ widget, tracker: savedTracker, entries: store.entriesByTracker[savedTracker.uri] || [], session, now }) : null
   const changed = !!(editing && share && JSON.stringify(draft) !== JSON.stringify(draftFromWidget(widget, savedTracker)))
   // Off your profile: it can't be posted, and the sheet says why (a space can't be on the board at all).
   const shareLocked = editing && savedTracker && !inSpace(savedTracker) && !shareableTracker(savedTracker)
@@ -121,8 +122,9 @@ export default function ChartSheet({ open, onClose, dashboard, widget = null, ph
       if (res === null) return // the store refused it and said why
       onSaved?.(editing ? widget : res)
       onClose()
-    } catch (e) {
-      setError(e?.message || 'That did not save. Try again.')
+    } catch {
+      // Plain words, never the exception's (spec §10.5).
+      setError('That didn’t save. Try again.')
     } finally {
       setBusy(false)
     }
@@ -135,7 +137,16 @@ export default function ChartSheet({ open, onClose, dashboard, widget = null, ph
 
   let body
   if (!list.length) {
-    body = <p className={s.line}>No tracker can be charted yet. Make one that logs a number, a time, a note or a row, and chart it here.</p>
+    // Every chartable one archived: unarchiving is the way, not making another.
+    const archivedOnly = archivedChartable(store.trackers) > 0
+    const allArchived = store.trackers.every((t) => t.value?.archivedAt)
+    body = archivedOnly ? (
+      <p className={s.line}>
+        {allArchived ? 'Every tracker is archived. Unarchive one to chart it.' : 'Your trackers that log a number, a time, a note or a row are archived. Unarchive one to chart it.'}
+      </p>
+    ) : (
+      <p className={s.line}>No tracker can be charted yet. Make one that logs a number, a time, a note or a row, and chart it here.</p>
+    )
   } else {
     body = (
       <div className={s.form}>
@@ -242,9 +253,12 @@ export default function ChartSheet({ open, onClose, dashboard, widget = null, ph
       <Button variant="secondary" onClick={onClose}>
         Cancel
       </Button>
-      <Button variant="primary" full busy={busy} busyLabel="Adding" disabled={!tracker || !!refusal} onClick={save}>
-        Add the chart
-      </Button>
+      {/* With nothing to chart, only the way out. */}
+      {list.length > 0 && (
+        <Button variant="primary" full busy={busy} busyLabel="Adding" disabled={!tracker || !!refusal} onClick={save}>
+          Add the chart
+        </Button>
+      )}
     </>
   )
 

@@ -18,6 +18,7 @@ import { useCheckinConfig, useCheckinOccurrences, useTrackers } from '../state/t
 import { deviceSettingsFor, laterFor, letGoSet, useCheckinDevice } from '../state/checkinDevice.js'
 import { hhmm, progressFor, soonestCheckin } from '../utils/checkin.js'
 import { withLetGo } from '../utils/homeLetGo.js'
+import { dueSoon } from '../utils/homeModel.js'
 import { useMinute } from './useMinute.js'
 
 /** The words for the next check-in, pure: null when there is nothing to start. */
@@ -28,8 +29,12 @@ export function nextCheckinSummary(config, devices, records, trackers, entriesBy
   const progress = progressFor(checkin, next.record || null, trackers, entriesByTracker, later(checkin.id, next.date), next.date)
   if (!progress.toGo) return null
   let text = `${progress.toGo} to go`
-  if (next.state === 'upcoming') text = next.at ? `Next at ${hhmm(next.at)}` : 'Not yet'
-  else if (next.state === 'waiting') text = 'One is waiting'
+  // Within the hour a set time reads as due, as Home's hero says it
+  // (utils/homeModel.js#dueSoon): "6 to go" at 20:20 for 20:30.
+  if (next.state === 'upcoming' && !dueSoon(checkin, next, now)) {
+    const at = next.at instanceof Date && !Number.isNaN(next.at.getTime()) ? next.at : null
+    text = at ? `Next at ${hhmm(at)}` : 'Not yet'
+  } else if (next.state === 'waiting') text = 'One is waiting'
   return {
     checkin,
     next,

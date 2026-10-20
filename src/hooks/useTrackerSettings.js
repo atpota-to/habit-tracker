@@ -6,6 +6,7 @@ import {
   checkinsWith,
   draftFromTracker,
   folderChoices,
+  keepRowIds,
   locksFor,
   membershipToggles,
   mergeMilestones,
@@ -47,6 +48,8 @@ const shareOf = (t) => {
  *   share, setShare
  *   blocker         what stops Save, in words ('' when nothing)
  *   removed         { columns, totals }: stored parts Save would remove
+ *   goalKey         changes when a load replaces the goal under the goal
+ *                   form (it keeps its own figures), so the form starts over
  *   dirty, saving, save(), reset()
  *   clearConnection()  forget the connection in the draft and its baseline
  *                      (after Disconnect wrote it), keeping other edits
@@ -65,16 +68,25 @@ export function useTrackerSettings(tracker, { entryCount = 0, checkins = [] } = 
   const [saving, setSaving] = useState(false)
   const { folders: allFolders } = useTrackers()
   const openedFor = useRef(tracker ? uri : null)
+  // The stored tracker the form was last loaded from, and the goal form's mount.
+  const loadedFrom = useRef(tracker || null)
+  const [goalKey, setGoalKey] = useState(0)
   // The stored goal object while the draft still holds it untouched: the
   // goal form's first read of it becomes the baseline (see normalizeGoal).
   const pristineGoal = useRef(tracker?.value?.goal || null)
   const draftRef = useRef(draft)
   draftRef.current = draft
 
-  // Open (or re-open) on the tracker once it is known; a later store write
-  // to the same tracker leaves the edit alone.
+  // Open (or re-open) on the tracker once it is known. A later store write to
+  // the same tracker (a write the server refused, then reverted; another
+  // device's edit) follows while nothing is unsaved, and leaves an edit alone.
   const load = useCallback((t) => {
-    const d = draftFromTracker(t)
+    const same = loadedFrom.current?.uri === t.uri
+    loadedFrom.current = t
+    // The same tracker read again keeps its column rows' ids (trackerForm#keepRowIds).
+    const d = same ? keepRowIds(draftRef.current, draftFromTracker(t)) : draftFromTracker(t)
+    // The goal form holds its own figures: a different goal starts it over.
+    if (!goalEquals(draftRef.current?.goal || null, d.goal || null)) setGoalKey((k) => k + 1)
     setInitial(d)
     setDraft(d)
     setGoalBase(t.value?.goal || null)
@@ -139,6 +151,17 @@ export function useTrackerSettings(tracker, { entryCount = 0, checkins = [] } = 
       Object.keys(fields).length > 0 || goalChanged || visChanged || engChanged || shareChanged || stepsChanged || toggles.length > 0 || folderToggles.length > 0 || !!newFolderName
     return { fields, goalChanged, visChanged, engChanged, shareChanged, stepsChanged, toggles, folderToggles, any }
   }, [tracker, initial, draft, locks, goalBase, share, shareBase, stored, checkinIds, storedFolders, folderIds, newFolderName])
+
+  const clean = !!changes && !changes.any
+  useEffect(() => {
+    if (!tracker || openedFor.current !== uri || !clean || saving || tracker === loadedFrom.current) return
+    // Every resync hands a new object: with the same stored content it only
+    // moves the baseline. A real change reads the form again, its column
+    // rows keeping their ids (keepRowIds), so focus stays where it was.
+    const was = loadedFrom.current
+    if (was && sameValue(was.value, tracker.value) && sameValue(was.space || null, tracker.space || null)) loadedFrom.current = tracker
+    else load(tracker)
+  }, [tracker, uri, clean, saving, load])
 
   const blocker = useMemo(() => (draft ? settingsBlocker(draft, { storedKeys }) : ''), [draft, storedKeys])
   const removed = useMemo(() => (tracker && draft ? removedParts(tracker, draft) : { columns: [], totals: [] }), [tracker, draft])
@@ -227,6 +250,7 @@ export function useTrackerSettings(tracker, { entryCount = 0, checkins = [] } = 
     setShare,
     blocker,
     removed,
+    goalKey,
     dirty: !!changes?.any,
     changes,
     saving,

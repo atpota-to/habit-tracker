@@ -9,6 +9,7 @@ import assert from 'node:assert/strict'
 import { buildFixture, PREVIEW_DID, CHECKIN_DEVICE_KEYS } from './preview/fixture.mjs'
 import * as H from '../src/utils/homeModel.js'
 import * as G from '../src/utils/trackerGlyph.js'
+import { fmtFor, rankRows } from '../src/utils/groups.js'
 
 let passed = 0
 let failed = 0
@@ -138,12 +139,34 @@ check('space sentence', () => {
 })
 
 check('rank line names ranks, not people', () => {
-  const fmt = (n) => String(Math.round(n * 10) / 10)
-  eq(H.rankLine([{ current: 58.3 }, { current: 52 }, { you: true, current: 47.6 }], fmt, 'km'), '4.4 km to 2nd.')
-  eq(H.rankLine([{ you: true, current: 60 }, { current: 52 }], fmt, 'km'), '8 km ahead of 2nd.')
-  eq(H.rankLine([{ current: 5 }, { you: true, current: 5 }], fmt), 'Level with 1st.')
-  eq(H.rankLine([{ you: true, current: 5 }], fmt), '')
-  eq(H.rankLine([{ current: 5 }], fmt), '')
+  // The rail's words are the challenge page's (utils/groups.js#gapWords) over
+  // a ranked board, with a full stop: the board's own order and ties decide.
+  const line = (v, rows, unit) => H.rankLine(rankRows(rows, v), v, fmtFor(v, 'reach'), unit)
+  const km = { substrate: 'number', template: { unit: 'km', scale: 1 }, goal: { type: 'reach', aggregation: 'sum', targetValue: 1000 } }
+  eq(line(km, [{ current: 52 }, { you: true, current: 47.6 }, { current: 58.3 }], 'km'), '4.4 km to 2nd.')
+  eq(line(km, [{ current: 52 }, { you: true, current: 60 }], 'km'), '8.0 km ahead of 2nd.')
+  eq(line(km, [{ you: true, current: 5 }], 'km'), '', 'alone on the board')
+  eq(line(km, [{ current: 5 }], 'km'), '', 'not on the board')
+  // Two tied above you share 1st: the gap is to 1st, never a 2nd nobody holds.
+  eq(line(km, [{ current: 10 }, { current: 10 }, { you: true, current: 7 }], 'km'), '3.0 km to 1st.')
+  // Sharing 1st with the only other person: level with 1st, not a 2nd.
+  eq(line(km, [{ you: true, current: 10 }, { current: 10 }], 'km'), 'Level with 1st.')
+  eq(line(km, [{ you: true, current: 10 }, { current: 10 }, { current: 4 }], 'km'), '6.0 km ahead of 3rd.')
+  // A board counted in days: the figure is days, never the template's unit.
+  const run = { substrate: 'number', template: { unit: 'km', scale: 1 }, goal: { type: 'streak' } }
+  eq(H.rankLine(rankRows([{ current: 7 }, { you: true, current: 5 }], run), run, H.daysFmt, ''), '2 days to 1st.')
+  eq(H.rankLine(rankRows([{ current: 6 }, { you: true, current: 5 }], run), run, H.daysFmt, ''), '1 day to 1st.')
+  // A limit with a target: the least ranks first, so more is behind, not level.
+  const coffee = { substrate: 'number', template: { unit: 'coffees' }, goal: { type: 'limit', targetValue: 2, cadence: { frequency: 'daily' } } }
+  eq(line(coffee, [{ you: true, current: 5 }, { current: 3 }], 'coffees'), '2 coffees to 1st.')
+  eq(line(coffee, [{ you: true, current: 3 }, { current: 5 }], 'coffees'), '2 coffees ahead of 2nd.')
+  // A reach that decreases ranks the least first too.
+  const weight = { substrate: 'number', template: { unit: 'kg', scale: 1 }, goal: { type: 'reach', direction: 'decrease', targetValue: 700 } }
+  eq(line(weight, [{ current: 80.2 }, { you: true, current: 78.5 }], 'kg'), '1.7 kg ahead of 2nd.')
+  eq(line(weight, [{ you: true, current: 81 }, { current: 78.5 }], 'kg'), '2.5 kg to 1st.')
+  // Time: a duration, no unit after it.
+  const time = { substrate: 'time', goal: { type: 'reach', aggregation: 'sum', targetValue: 36000 } }
+  eq(line(time, [{ current: 5400 }, { you: true, current: 3000 }], 'h'), '40m to 1st.')
 })
 
 check('friends today: today only, each tracker once, latest first, never you', () => {
@@ -175,6 +198,15 @@ check('friends: quiet words never claim a quiet day the AppView can’t see', ()
   eq(H.friendsQuiet(base), 'Friends’ check-ins are coming online.', 'configured but dark reads the same as empty')
   eq(H.friendsQuiet({ ...base, live: true }), 'No one you follow has checked in today.')
   eq(H.friendsQuiet({ ...base, people: [{ did: 'x' }] }), '')
+  eq(H.friendsQuiet({ ...base, online: false, people: [{ did: 'x' }] }), '', 'offline, people already read stay')
+  // A read that didn't come back says so, not "coming online"; offline first.
+  eq(H.friendsQuiet({ ...base, failed: true }), H.FRIENDS_FAILED)
+  eq(H.friendsQuiet({ ...base, failed: true, live: true }), 'Friends’ check-ins didn’t load just now.')
+  eq(H.friendsQuiet({ ...base, failed: true, online: false }), 'Friends’ check-ins load when you’re online.')
+  eq(H.friendsQuiet({ ...base, failed: true, people: [{ did: 'x' }] }), '', 'a failed refresh keeps what it had')
+  // Offline keeps what it had too, and so does a read running again.
+  eq(H.friendsQuiet({ ...base, online: false, people: [{ did: 'x' }] }), '', 'offline keeps the people already read')
+  eq(H.friendsQuiet({ ...base, loading: true, people: [{ did: 'x' }] }), '', 'a read running again keeps them')
 })
 
 check('pick challenge: active, ending soonest, joined first', () => {
@@ -422,6 +454,18 @@ check('reminders: the words say so only when this device reminds (spec §10.10)'
   eq(H.remindsHere({ schedule: { kind: 'count', count: 2, period: 'week' } }, { remind: true }), false, 'a count check-in has no moment to remind at')
   eq(H.remindsHere({ schedule: { kind: 'times', count: 1 } }, { remind: true, times: ['07:00'] }), true)
   eq(H.remindsHere({ schedule: { kind: 'times', count: 1 } }, { times: ['07:00'] }), false)
+  // On here, but a reminder can't reach this device (the server's setup
+  // unknown or off, notifications not allowed: hooks/useRemindersLive): the
+  // same words as off, as the setup row doesn't show it on either.
+  eq(H.remindsHere({ schedule: { kind: 'times', count: 1 } }, { remind: true, times: ['07:00'] }, false), false)
+  const dead = modelOf({ ...stateOf('artboard', '2026-10-18T20:20', '2026-10-18T14:00'), remindersLive: false })
+  eq(dead.checkins.upcoming.line, '6 trackers, about 2 minutes. You can start it early.')
+  const deadDone = modelOf({ ...stateOf('evening:done', '2026-10-18T21:14', '2026-10-18T21:40'), remindersLive: false })
+  eq(deadDone.checkins.upcoming.line, '2 trackers, under a minute.')
+  const rndSt = stateOf('random-due', '2026-10-18T09:00', '2026-10-18T09:00')
+  const deadRnd = modelOf({ ...rndSt, deviceFor: (id) => (id === 'mood-sample' ? { window: { from: '10:00', to: '20:00' }, remind: true } : rndSt.deviceFor(id)), remindersLive: false })
+  const deadMood = [deadRnd.checkins.hero, deadRnd.checkins.upcoming, ...deadRnd.checkins.others].find((d) => d && d.id === 'mood-sample')
+  assert.ok(/^The first moment comes between/.test(deadMood?.line || ''), `random, can't reach: ${deadMood?.line}`)
 })
 
 check('a random moment waiting gets the hero; the evening is a row', () => {
@@ -658,6 +702,24 @@ check('let go: kept on this device, read by the sidebar as by Home', () => {
   device.forgetCheckinDeviceAccount(PREVIEW_DID)
   eq(memory.has(device.CHECKIN_DEVICE_KEYS.letGo(PREVIEW_DID)), false, 'sign-out forgets it')
   device.initCheckinDevice(null)
+})
+
+check('due soon: the sidebar’s chip and Home’s hero say the same inside the hour', () => {
+  // hooks/useNextCheckin words the chip from soonestCheckin's next, asking
+  // dueSoon as Home's hero does: "6 to go" at 20:20 for 20:30, not "Next at".
+  const at = (now) => {
+    const st = stateOf('artboard', '2026-10-18T14:00', now)
+    return { st, top: soonestCheckin(st.config, st.deviceFor, st.records, st.now), home: H.homeCheckins(st) }
+  }
+  const soon = at('2026-10-18T20:20')
+  eq(soon.top.next.state, 'upcoming')
+  eq(H.dueSoon(soon.top.checkin, soon.top.next, soon.st.now), true)
+  eq([soon.home.hero?.id, soon.home.hero?.soon], [soon.top.checkin.id, true])
+  const later = at('2026-10-18T19:00')
+  eq(H.dueSoon(later.top.checkin, later.top.next, later.st.now), false, 'an hour and a half away: Next at 20:30')
+  eq(later.home.hero, null)
+  eq(later.home.upcoming.headline, 'Next at 20:30')
+  eq(H.dueSoon({ schedule: { kind: 'random', count: 2 } }, { state: 'upcoming', date: '2026-10-18', at: new Date('2026-10-18T20:30') }, new Date('2026-10-18T20:20')), false, 'a random moment never reads as due')
 })
 
 console.log(`check-home: ${passed} passed, ${failed} failed`)

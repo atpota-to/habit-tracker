@@ -22,7 +22,7 @@ import { formatDuration } from '../utils/duration.js'
 import { normalizeQuickLog, applyMode as qlApplyMode, modeFor as qlModeFor } from '../utils/quicklog.js'
 import { fromStored, toStored } from '../utils/scale.js'
 import { formatNum } from '../utils/format.js'
-import { pushToast } from './toastStore.js'
+import { dismissToast, pushToast, toastShowing } from './toastStore.js'
 import * as outbox from './outbox.js'
 import * as shareStore from './shareStore.js'
 import { openBskyCompose } from './uiStore.js'
@@ -59,7 +59,11 @@ let sessionGen = 0
 // in this session came back at all (complete, partial or failed), or null:
 // the gate holds an empty snapshot on the loading screen until it is set
 // (app/gate.js), so a partial or failed load can't hold it there forever.
-const INITIAL_STATE = { status: 'idle', trackers: [], entriesByTracker: {}, folders: [], challenges: [], participations: [], follows: [], likes: [], blocks: [], dashboards: [], widgets: [], preferences: null, progress: null, referral: null, profile: null, runningTimer: null, timerConflicts: [], pendingReferrer: null, checkins: null, checkinRecords: [], loadedAt: null, settledAt: null, error: null }
+// `retrying` is true while a load runs again after the first one failed
+// (status 'error', which it keeps meanwhile: see load()). `refused` is the
+// at:// URIs of trackers whose write the server turned down for good this
+// session (see the outbox flush): a new array whenever it changes.
+const INITIAL_STATE = { status: 'idle', trackers: [], entriesByTracker: {}, folders: [], challenges: [], participations: [], follows: [], likes: [], blocks: [], dashboards: [], widgets: [], preferences: null, progress: null, referral: null, profile: null, runningTimer: null, timerConflicts: [], pendingReferrer: null, checkins: null, checkinRecords: [], loadedAt: null, settledAt: null, error: null, retrying: false, refused: [] }
 let state = { ...INITIAL_STATE }
 // The 'self' singletons whose value the PDS confirmed (a record, or null for
 // absent): by a load this session, or by the one the snapshot was saved after.
@@ -227,6 +231,11 @@ export function resetTrackers({ forgetSnapshot = false } = {}) {
   _confirming.clear()
   _spaceTrackerReads = new Map()
   _spaceFailStreak = new Map()
+  _refused.clear()
+  _claimed.clear()
+  _deletedTrackers.clear()
+  _dropped = { id: 0, count: 0, uris: [] }
+  retries = 0
   initCheckinDevice(null)
   set({ ...INITIAL_STATE })
   setSync({ pending: 0, syncing: false })
@@ -434,6 +443,8 @@ function overlayLocalWrites(slices, local) {
 // that started earlier can't replace a later one's result with an older read.
 let loadSeq = 0
 let appliedLoadSeq = 0
+// Loads in flight that started from 'error' (`state.retrying` while any is).
+let retries = 0
 
 export async function load() {
   if (!agent || !did) return
@@ -442,7 +453,15 @@ export async function load() {
   // has never read empty and 'ready' (the first-run wizard would open over an
   // existing account). The reconnect resync loads it.
   if (!isOnline()) return
-  if (state.status !== 'ready') set({ status: 'loading', error: null })
+  // Once the first load has failed the app is up, empty, so a load after it
+  // (Try again, the reconnect and foreground resyncs) keeps 'error' and says
+  // `retrying`: 'loading' is the gate's booting, which would swap the app for
+  // the boot screen and lose an open flow's draft.
+  const retry = state.status === 'error'
+  if (retry) {
+    retries += 1
+    if (!state.retrying) set({ retrying: true })
+  } else if (state.status !== 'ready') set({ status: 'loading', error: null })
   const gen = sessionGen
   const seq = ++loadSeq
   const token = beginLoad()
@@ -547,6 +566,10 @@ export async function load() {
     else set({ settledAt: Date.now() })
   } finally {
     endLoad(token)
+    if (retry && gen === sessionGen) {
+      retries = Math.max(0, retries - 1)
+      if (!retries && state.retrying) set({ retrying: false })
+    }
   }
 }
 
@@ -920,6 +943,106 @@ function retryable(e) {
   return false
 }
 
+// The dropped-write toast, said once however many ops it was (spec §7: one
+// fact, one place): a pass counts its dropped puts, and a pass that drops
+// more while that toast is still up replaces it with the running count.
+// `uris` is the refused trackers it counts (claimRefused takes one back out).
+let _dropped = { id: 0, count: 0, uris: [] }
+const droppedWords = (count) => (count === 1 ? 'A change couldn’t be saved and was reverted.' : `${count} changes couldn’t be saved and were reverted.`)
+function sayDropped(n, uris = []) {
+  if (!n) return
+  const up = !!_dropped.id && toastShowing(_dropped.id)
+  const count = (up ? _dropped.count : 0) + n
+  if (up) dismissToast(_dropped.id)
+  _dropped = { id: pushToast(droppedWords(count), 'error'), count, uris: [...(up ? _dropped.uris : []), ...uris] }
+}
+
+// ---- refused writes ----
+// A put to one of the tracker collections that the server turned down for
+// good (a 4xx: the drain dropped it, then the reload put the server's copy
+// back), by outbox key → the tracker's at:// URI. A new tracker refused that
+// way is simply gone after the reload, so its page and its settings can say
+// it wasn't saved (state.refused, wasRefused) instead of that it may have
+// been deleted, and claim the toast for it so it isn't said twice
+// (claimRefused, useClaimRefused). Cleared on sign-out; a later put to the
+// same record that lands takes it off, and so does deleting the tracker
+// (forgetRefused: its page then says it's gone).
+const TRACKER_RECORD_COLLECTIONS = new Set(svc.TRACKER_SUBSTRATES.map((s) => svc.TRACKER_COLLECTIONS[s]))
+const _refused = new Map() // op key -> uri
+// Trackers deleted this session (uri). A put of one still in flight when it
+// was deleted, and refused after, stands for nothing: the tracker is gone
+// either way. Tracker rkeys are TIDs, never reused, so a uri can't come back.
+const _deletedTrackers = new Set()
+// The refusals a screen has claimed (uri): the drain leaves them out of the
+// dropped-write toast. A new refusal of the same uri needs a new claim.
+const _claimed = new Set()
+const opUri = (op) => (op.space ? buildSpaceRecordUri(op.space, op.did, op.collection, op.rkey) : svc.buildAtUri(op.did, op.collection, op.rkey))
+
+// The drain dropped `op` for good: note it if it was a tracker put. → its uri, or null.
+function noteRefused(op) {
+  if (op.type !== 'put' || !TRACKER_RECORD_COLLECTIONS.has(op.collection)) return null
+  const uri = opUri(op)
+  if (!uri || _deletedTrackers.has(uri)) return null
+  _refused.set(op.key, uri)
+  _claimed.delete(uri)
+  set({ refused: [...new Set(_refused.values())] })
+  return uri
+}
+// The drain wrote a put: a refusal noted for that record no longer stands.
+function clearRefused(op) {
+  const uri = _refused.get(op.key)
+  if (!uri) return
+  _refused.delete(op.key)
+  _claimed.delete(uri)
+  set({ refused: [...new Set(_refused.values())] })
+}
+
+// The tracker was deleted: a refusal noted for it no longer stands.
+function forgetRefused(uri) {
+  if (uri) _deletedTrackers.add(uri)
+  const keys = [..._refused].filter(([, u]) => u === uri).map(([key]) => key)
+  if (!keys.length) return
+  for (const key of keys) _refused.delete(key)
+  _claimed.delete(uri)
+  set({ refused: [...new Set(_refused.values())] })
+}
+
+/** Did the server turn down a write of this tracker for good this session? */
+export function wasRefused(uri) {
+  return !!uri && state.refused.includes(uri)
+}
+
+/**
+ * A screen that says itself that this tracker wasn't saved claims its
+ * refusal, so the dropped-write toast doesn't say it again: a toast already
+ * up counts one change fewer (and goes when that was the only one), and a
+ * pass still running leaves it out. Claim only while the screen says so.
+ * → true when `uri` stands refused.
+ */
+export function claimRefused(uri) {
+  if (!wasRefused(uri)) return false
+  _claimed.add(uri)
+  const i = _dropped.uris.indexOf(uri)
+  if (i < 0) return true
+  const uris = _dropped.uris.filter((_, j) => j !== i)
+  const count = _dropped.count - 1
+  if (!toastShowing(_dropped.id)) {
+    _dropped = { id: 0, count: 0, uris: [] }
+    return true
+  }
+  dismissToast(_dropped.id)
+  _dropped = count > 0 ? { id: pushToast(droppedWords(count), 'error'), count, uris } : { id: 0, count: 0, uris: [] }
+  return true
+}
+
+/** While `active` (the screen is saying this tracker wasn't saved), claim each refusal of `uri`. */
+export function useClaimRefused(uri, active = true) {
+  const refused = useSyncExternalStore(subscribe, () => state.refused)
+  useEffect(() => {
+    if (active) claimRefused(uri)
+  }, [uri, active, refused])
+}
+
 let _flushP = null
 let _flushTimer = null
 function scheduleFlush() {
@@ -960,6 +1083,17 @@ async function _drainOutbox() {
   setSync({ pending: ops.length, syncing: ops.length > 0, online: true })
   let reload = false
   let leaked = false
+  // The puts this pass threw away: a refused tracker's uri, else null.
+  const dropped = []
+  // What this pass threw away (sayDropped; less what a screen has claimed
+  // meanwhile), then the reload that puts the PDS copy back. Also on the way
+  // out when a later op stops the pass to retry.
+  const settle = () => {
+    const said = dropped.filter((uri) => !uri || !_claimed.has(uri))
+    sayDropped(said.length, said.filter(Boolean))
+    if (leaked) pushToast('A change that would have made private space data public wasn’t saved.', 'error')
+    if (reload) load()
+  }
   for (const op of ops) {
     if (gen !== sessionGen) return
     // The leak rule's backstop: every writer refuses to put a space URI in a
@@ -998,27 +1132,28 @@ async function _drainOutbox() {
       // replaced it under the same key and must stay queued.
       await outbox.deleteOpIf(op.key, op)
       journalFlushed(op)
+      if (op.type === 'put') clearRefused(op)
       if (occurrence) occurrenceFlushed(op, record)
       setSync({ pending: await outbox.countOps(did) })
     } catch (e) {
       if (gen !== sessionGen) return
       if (retryable(e)) {
         setSync({ online: isOnline(), syncing: false })
+        settle()
         return // leave this and the rest queued; we'll retry on reconnect
       }
       await outbox.deleteOpIf(op.key, op) // permanent: drop
       journalFlushed(op, true)
       if (op.type === 'put') {
         reload = true
-        pushToast('A change couldn’t be saved and was reverted.', 'error')
+        dropped.push(noteRefused(op))
       }
     }
   }
   const left = await outbox.countOps(did)
   if (gen !== sessionGen) return
-  if (leaked) pushToast('A change that would have made private space data public wasn’t saved.', 'error')
   setSync({ pending: left, syncing: false, online: true })
-  if (reload) load()
+  settle()
   // Every op this pass read was written or dropped, so what's left was queued
   // (or replaced, deleteOpIf) while it ran. The flush its enqueue scheduled may
   // have fired mid-drain and only joined this one (flush() hands back the
@@ -2629,6 +2764,7 @@ export async function deleteTracker(tracker) {
   delete nextE[tracker.uri]
   set({ trackers: state.trackers.filter((t) => t.uri !== tracker.uri), entriesByTracker: nextE })
   persist()
+  forgetRefused(tracker.uri)
   // A clock running on it has nowhere to commit: cancel it.
   if (state.runningTimer?.trackerUri === tracker.uri) await clearRunningTimer()
   await enqueueDelete(collection, tracker.rkey, space)

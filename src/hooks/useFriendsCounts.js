@@ -12,20 +12,21 @@
 //
 // - Read once per set of URIs through feedService.loadEngagement, which
 //   leaves blocked accounts out, as every count does.
-// - `ready` is false while a read is in flight, and offline (a failed read
-//   comes back as 0, which would be a figure the app doesn't know).
+// - `ready` is false while a read is in flight, offline, and after a read
+//   that failed (it comes back as 0, which would be a figure the app
+//   doesn't know).
 // - Any count above 0 proves the AppView answers (hooks/useFriendsAppView).
 // - With no AppView configured there is nothing to read: `ready` with no
 //   counts (the card prints no figure while the AppView is dark anyway).
 import { useEffect, useMemo, useState } from 'react'
 import { useAuth } from './useAuth.js'
-import { blockedDids } from '../state/trackerStore.js'
 import { useSync } from '../state/syncStore.js'
 import { supabase } from '../services/supabase.js'
 import { loadEngagement } from '../services/feedService.js'
 import { answerableItem, hasCounts } from '../utils/friendsFeed.js'
 import { isSpaceUri } from '../utils/spaceUri.js'
 import { markAppViewLive } from './useFriendsAppView.js'
+import { ownBlockRead } from './useOwnRecords.js'
 
 const NONE = new Map()
 
@@ -47,13 +48,18 @@ export function useFriendsCounts(items = []) {
     if (!key || !supabase || offline) return undefined
     let alive = true
     const uris = key.split(' ')
+    const { blockedDids, localOutgoing } = ownBlockRead()
+    let failed = false
+    const onError = () => {
+      failed = true
+    }
     Promise.all(
       uris.map((u) =>
-        loadEngagement(u, viewer, blockedDids()).then((e) => [u, { likeCount: e.likeCount || 0, likedByMe: !!e.likedByMe, commentCount: (e.comments || []).length }]),
+        loadEngagement(u, viewer, blockedDids, { localOutgoing, onError }).then((e) => [u, { likeCount: e.likeCount || 0, likedByMe: !!e.likedByMe, commentCount: (e.comments || []).length }]),
       ),
     )
       .then((rows) => {
-        if (!alive) return
+        if (!alive || failed) return
         setState({ key, viewer, counts: new Map(rows) })
         if (rows.some(([, c]) => c.likeCount > 0 || c.commentCount > 0)) markAppViewLive()
       })

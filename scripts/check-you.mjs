@@ -3,8 +3,10 @@
  * check-you — asserts utils/youSettings.js (the words and choices behind You,
  * settings and achievements: D16, plan P5.5, P6.13),
  * utils/youNotifications.js (how a notification row reads, P6.11) and
- * utils/exportData.js (Download my data and one tracker's CSV, P6.17) and
- * hooks/useYouBack.js#backParent (where a page under You says Back goes).
+ * utils/exportData.js (Download my data and one tracker's CSV, P6.17),
+ * utils/agentInstructions.js#loggableTrackers (which trackers Agent access
+ * names) and hooks/useYouBack.js#backParent (where a page under You says
+ * Back goes).
  *
  * Runs against the preview fixture (scripts/preview/fixture.mjs, Alex
  * Rivera's account) at the artboards' moment, Sunday 18 October 2026, 20:20,
@@ -25,10 +27,10 @@ if (process.env.CHECK_YOU_CHILD !== '1') {
 }
 
 // The clock is pinned to the artboards' moment, as the preview harness pins
-// the browser's: kept utils that read the real clock (utils/leveling.js asks
-// utils/metrics.js#habitStreak for today's streaks with no \`now\`, so the
-// streak badges depend on it) then read the fixture's week, on any day this
-// runs. The moment is checked against the fixture's own below.
+// the browser's: kept utils that read the real clock then read the fixture's
+// week, on any day this runs (utils/leveling.js reads streaks at the \`now\`
+// it is given, which is passed below, and at the real clock without one).
+// The moment is checked against the fixture's own below.
 const PINNED_AT = '2026-10-18T20:20'
 {
   const RealDate = Date
@@ -51,6 +53,7 @@ const { deriveLeveling, levelingFromXp, BADGES } = await import('../src/utils/le
 const { exportDocument, trackerCsv } = await import('../src/utils/exportData.js')
 const N = await import('../src/utils/youNotifications.js')
 const B = await import('../src/hooks/useYouBack.js')
+const AI = await import('../src/utils/agentInstructions.js')
 
 let failed = 0
 let passed = 0
@@ -78,7 +81,7 @@ const now = new Date(ARTBOARD_NOW)
 const fx = buildFixture(PREVIEW_DID, now)
 const state = fx.snapshot
 const prefs = state.preferences.value
-const leveling = deriveLeveling(state)
+const leveling = deriveLeveling({ ...state, now })
 
 // ---------------------------------------------------------------- D16 rows
 check('D16 rows read the fixture as the artboard prints them', () => {
@@ -138,6 +141,13 @@ check('no em dashes and no exclamation marks in any copy', () => {
     Y.updateCheckWords(true),
     Y.updateCheckWords(false),
     Y.updateCheckWords(null),
+    ...['everyone', 'followers', 'following', 'mutuals', 'nobody'].flatMap((m) => [Y.engagementAppliedWords(m, 1), Y.engagementAppliedWords(m, 10)]),
+    Y.xpDifferenceWords(4000, 4160),
+    Y.xpDifferenceWords(4160, 4000),
+    Y.AGENT_ACCESS_WORDS,
+    Y.agentTrackersWords(7),
+    Y.agentSpaceWords(1),
+    Y.agentSpaceWords(2),
   ]
   for (const t of texts) {
     ok(!/[—!]/.test(t), `"${t}"`)
@@ -265,6 +275,13 @@ check('the gallery splits earned and locked, and wears only an earned badge', ()
 })
 
 // ---------------------------------------------------------------- XP
+check('streak badges are read at the moment given, not the real clock', () => {
+  ok(leveling.stats.bestStreak > 0, `the fixture has a streak at its moment (${leveling.stats.bestStreak})`)
+  const later = deriveLeveling({ ...state, now: new Date(2027, 2, 1, 12) })
+  eq(later.stats.bestStreak, 0, 'months later, with nothing logged since, no streak is current')
+  eq(later.xp, leveling.xp, 'XP never depends on the clock (streaks feed badges only)')
+})
+
 check('the XP breakdown adds up to the total, biggest first', () => {
   const rows = Y.xpRows(leveling.sources)
   eq(Y.xpRowsTotal(rows), leveling.xp)
@@ -310,6 +327,45 @@ check('a blocked account is named by what resolves, never "that account"', () =>
   eq(bare.name, bare.who)
   eq(bare.initials, 'PR', 'initials from the DID')
   ok(Y.blockedAccountWords('did:plc:aaaaaaaaaaaaaaaaaaaaaaaaone', null).who !== Y.blockedAccountWords('did:plc:aaaaaaaaaaaaaaaaaaaaaaaatwo', null).who, 'two unknown accounts read differently')
+})
+
+check('"Use it for all" says a sentence for every mode, never the label dropped in', () => {
+  eq(Y.engagementAppliedWords('everyone', 10), 'Anyone can like and reply on all 10 trackers now.')
+  eq(Y.engagementAppliedWords('following', 1), 'Only people you follow can like and reply on your tracker now.')
+  eq(Y.engagementAppliedWords('nobody', 10), 'No one can like or reply on any of your 10 trackers now.')
+  eq(Y.engagementAppliedWords('nobody', 1), 'No one can like or reply on your tracker now.')
+  eq(Y.engagementAppliedWords('weird', 3), 'Anyone can like and reply on all 3 trackers now.', 'an unknown mode reads as the default')
+  for (const m of ['everyone', 'followers', 'following', 'mutuals', 'nobody']) ok(!/\b(use|uses)\b/.test(Y.engagementAppliedWords(m, 2)), `no "now use ${m}": ${Y.engagementAppliedWords(m, 2)}`)
+})
+
+check('the XP note gives the reason that fits which total is higher', () => {
+  eq(Y.xpDifferenceWords(4160, 4160), '', 'agreeing totals say nothing')
+  ok(/hasn’t counted your latest/.test(Y.xpDifferenceWords(4172, 4160)) && !/other people/.test(Y.xpDifferenceWords(4172, 4160)), 'the server behind: not counted yet')
+  ok(/other people’s records/.test(Y.xpDifferenceWords(4160, 4260)), 'the server ahead: what others add (invites)')
+  ok(Y.xpDifferenceWords(4172, 4160).startsWith('This device counts 4,172 XP. Your total, 4,160 XP,'), 'both figures, in the locale')
+})
+
+check('agent access names how many trackers the instructions cover', () => {
+  eq(Y.agentTrackersWords(7), 'They name the 7 trackers you log by hand.')
+  eq(Y.agentTrackersWords(1), 'They name the one tracker you log by hand.')
+  eq(Y.agentTrackersWords(0), '', 'none: no reading')
+  eq(Y.agentSpaceWords(2), 'Your 2 trackers in a space aren’t in them, because what an agent logs is public.')
+  eq(Y.agentSpaceWords(1), 'Your tracker in a space isn’t in them, because what an agent logs is public.')
+  eq(Y.agentSpaceWords(0), '', 'none in a space: no line')
+})
+
+check('agent access never names a tracker in a space (its recipe writes public entries)', () => {
+  const space = 'at://did:plc:x/space/to.atpota.tracker.personal/self'
+  const ts = [
+    { substrate: 'number', uri: 'at://did:plc:x/to.atpota.tracker.number/a', value: { name: 'Water' } },
+    { substrate: 'number', uri: `${space}/did:plc:x/to.atpota.tracker.number/b`, value: { name: 'Resting pulse' } },
+    { substrate: 'list', uri: 'at://did:plc:x/to.atpota.tracker.list/c', space, value: { name: 'Group notes' } },
+  ]
+  eq(AI.loggableTrackers(ts).map((t) => t.value.name).join(','), 'Water', 'only the public repo’s tracker')
+  eq(AI.spaceTrackersLeftOut(ts).map((t) => t.value.name).join(','), 'Resting pulse,Group notes', 'the two left out for their space, so the sheet can say so')
+  eq(AI.spaceTrackersLeftOut([{ ...ts[1], value: { ...ts[1].value, archivedAt: '2026-10-01' } }]).length, 0, 'an archived one would be left out anyway')
+  const doc = AI.buildSkillFile({ handle: 'x.test', did: 'did:plc:x', trackers: ts })
+  ok(doc.includes('Water') && !doc.includes('Resting pulse') && !doc.includes('Group notes') && !doc.includes('/space/'), 'the file names neither of them nor any space URI')
 })
 
 check('"Use it for all" leaves trackers in a space out', () => {

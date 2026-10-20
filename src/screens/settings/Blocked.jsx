@@ -5,14 +5,22 @@
 // the short DID, so no two read alike. Undo puts the row back and focus on
 // its Unblock. Blocks are public records, as on Bluesky, and the page says
 // so once. Opened from You or from Settings, its way back names which
-// (hooks/useYouBack).
+// (hooks/useYouBack). An empty list is "No one is blocked" only once the
+// store's lists are the whole of them (hooks/useOwnRecords 'known'): while a
+// painted snapshot's load is on its way, a row's shape; after a first load
+// that failed or came back partial (nothing on this device, or a read that
+// left the blocks unread), the page says the blocks didn't load, with Try
+// again online, and the app's toast stands aside.
 import { useEffect, useId, useMemo, useRef } from 'react'
 import { Link } from 'react-router-dom'
 import { Avatar, Button, Empty, Icons, List, ListRow, Loading, PrivacyNote, SkeletonRow } from '../../ui'
 import { Screen, ScreenBody, ScreenHeader } from '../../app/Screen.jsx'
 import { profilePath } from '../../app/nav.js'
+import { useLoadRetry } from '../../hooks/useLoadRetry.js'
+import { useOwnRecords } from '../../hooks/useOwnRecords.js'
 import { useProfiles } from '../../hooks/useProfiles.js'
 import { useYouBack } from '../../hooks/useYouBack.js'
+import { useSync } from '../../state/syncStore.js'
 import { blockUser, unblockUser, useTrackers } from '../../state/trackerStore.js'
 import { pushToast } from '../../state/toastStore.js'
 import { blockedAccountWords } from '../../utils/youSettings.js'
@@ -22,8 +30,13 @@ export default function Blocked() {
   const back = useYouBack('settings')
   const titleId = useId()
   const listId = useId()
-  const { blocks, status } = useTrackers()
+  const { blocks } = useTrackers()
+  const { online } = useSync()
+  const own = useOwnRecords()
   const dids = useMemo(() => (blocks || []).map((b) => b.value?.subject).filter(Boolean), [blocks])
+  const unloaded = !dids.length && (own === 'failed' || own === 'offline')
+  // The toast stands aside for the card; once a Try again lands, focus waits on <main>.
+  const again = useLoadRetry('blocked', unloaded)
   const profiles = useProfiles(dids)
   const byDid = useMemo(() => new Map(profiles.map((p) => [p.did, p])), [profiles])
 
@@ -62,11 +75,30 @@ export default function Blocked() {
   }
 
   let body
-  if (!dids.length && (status === 'loading' || status === 'idle')) {
+  if (unloaded) {
+    body = (
+      <Empty
+        key={again.attempt}
+        title="Your blocks didn’t load"
+        icon={<Icons.alert size={22} />}
+        live
+        action={
+          online === false ? undefined : (
+            <Button ref={again.ref} variant="secondary" busy={again.busy} busyLabel="Loading" onClick={again.retry}>
+              Try again
+            </Button>
+          )
+        }
+      >
+        {online === false ? 'They load when you’re back online.' : 'Check the connection and try again.'}
+      </Empty>
+    )
+  } else if (!dids.length && own === 'wait') {
     body = (
       <Loading label="Loading your blocks">
-        <SkeletonRow />
-        <SkeletonRow />
+        <div className={`${s.panel} ${s.blockedList}`}>
+          <SkeletonRow />
+        </div>
       </Loading>
     )
   } else if (!dids.length) {

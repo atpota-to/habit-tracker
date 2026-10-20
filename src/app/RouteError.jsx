@@ -1,7 +1,8 @@
 // Route errors. ScreenError replaces one screen inside its layout when it
 // fails to load or render (a stale chunk after a deploy, a bug), so the rest
 // of the app keeps working; RootError is the last resort when the root itself
-// fails. Neither reads the store. Errors are ink words with an icon, never
+// fails. Neither reads the tracker store (ScreenError reads only whether the
+// device is online, state/syncStore.js). Errors are ink words with an icon, never
 // red, and never the raw exception (it goes to the console).
 //
 // In the Shell the tabs and sidebar are the way out. In FocusLayout (a
@@ -14,8 +15,14 @@
 // waiting (versionService) or the import failed while online, the page
 // reloads at once, at most once per address in 30 seconds so a chunk that is
 // really missing can't loop.
+//
+// Offline, a screen that has never loaded on this device can't load at all,
+// and a reload could leave the app for the browser's offline page. So the
+// card says it opens when you're back online, offers no Reload, and the page
+// reloads (once, as above) when the connection returns.
 import { useEffect, useId } from 'react'
 import { useRouteError } from 'react-router-dom'
+import { useSync } from '../state/syncStore.js'
 import { hasPendingReload, reloadForUpdate } from '../utils/versionService.js'
 import { Button, Empty, Icons } from '../ui'
 import { Page } from './Screen.jsx'
@@ -58,35 +65,43 @@ function reloadOnce() {
 function useScreenError() {
   const error = useRouteError()
   const chunk = isChunkError(error)
+  const { online } = useSync()
   useEffect(() => {
     if (error) console.warn('[screen error]', error)
-    const online = typeof navigator === 'undefined' || navigator.onLine !== false
+  }, [error])
+  // Also when the connection comes back to a screen that couldn't load offline.
+  useEffect(() => {
     if (chunk && (hasPendingReload() || online)) reloadOnce()
-  }, [error, chunk])
-  return { error, chunk }
+  }, [chunk, online])
+  return { error, chunk, waiting: chunk && !online }
 }
 
-const WORDS = 'Your changes are kept. Reload to try again.'
+const WORDS = {
+  reload: 'Your changes are kept. Reload to try again.',
+  offline: 'It opens when you’re back online.',
+}
 
-function ReloadEmpty({ headingLevel = 2 }) {
+function ReloadEmpty({ waiting = false, headingLevel = 2 }) {
   return (
     <Empty
       icon={<Icons.alert size={22} />}
       title="This page didn’t load"
       headingLevel={headingLevel}
       action={
-        <Button size="sm" onClick={reload}>
-          Reload
-        </Button>
+        waiting ? undefined : (
+          <Button size="sm" onClick={reload}>
+            Reload
+          </Button>
+        )
       }
     >
-      {WORDS}
+      {waiting ? WORDS.offline : WORDS.reload}
     </Empty>
   )
 }
 
 export function ScreenError({ layout = 'shell' }) {
-  useScreenError()
+  const { waiting } = useScreenError()
   const leave = useGoBack(HOME_PATH)
   const titleId = useId()
   if (layout === 'focus') {
@@ -99,13 +114,13 @@ export function ScreenError({ layout = 'shell' }) {
         <h1 id={titleId} className={s.flowTitle}>
           Something went wrong
         </h1>
-        <ReloadEmpty />
+        <ReloadEmpty waiting={waiting} />
       </FocusScreen>
     )
   }
   return (
     <Page name="error" title="Something went wrong">
-      <ReloadEmpty />
+      <ReloadEmpty waiting={waiting} />
     </Page>
   )
 }

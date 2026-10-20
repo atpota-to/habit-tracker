@@ -154,14 +154,12 @@ surfaces. It is **not encryption**; the records stay world-readable.
 - UI: a tracker's settings, Sharing; New tracker's who step; and the account
   default in Settings ("Who can like and reply", with "Use it for all N
   trackers").
-- **Open (owner decision).** D16 draws the You and Settings row as "Who can
-  like and reply · People you follow" (`screens/settings/SettingsRows.jsx`,
+- **Decided (owner, 2026-10-20).** D16 draws the You and Settings row as "Who
+  can like and reply · People you follow" (`screens/settings/SettingsRows.jsx`,
   `utils/youSettings.js#engagementWord`), which on its own reads as
-  account-wide, though the default only reaches new trackers (the sheet behind
-  it says so: "New trackers start with this…"). Three ways out: title the row
-  for new trackers, like "New trackers start as" above it; keep D16's words
-  with a line under the row ("For new trackers"); or make the default reach
-  viewers (the consumer would index `preferences`, which it ignores today).
+  account-wide, though the default only reaches new trackers. The row keeps
+  D16's words with a line under it, "For new trackers"; the sheet behind it
+  says the rest ("New trackers start with this…").
 
 ## 3. Account blocks
 
@@ -188,12 +186,25 @@ hides each account's content from the other **on this app's surfaces only**.
   ago counts, and so does an Unblock, before the AppView indexes either; an
   AppView row you wrote can be stale after an Unblock), and only the incoming
   half (`subject_did = viewer`) is read from the AppView. Every surface passes
-  the store's list with `localOutgoing`: the global, following and profile
-  feeds, engagement counts and threads, notifications, and the challenge
-  surfaces (`hooks/useChallengeBlocks`: the public board, Starting soon, the
-  leaderboard, the people picker, and Discover). A thread and a challenge's
-  notes also drop someone the moment you block them from a reply's or note's
-  More menu. A blocked pair never sees each other.
+  the store's list, with `localOutgoing` once the store's blocks are known
+  (`hooks/useOwnRecords#ownBlockRead`; until then, after a failed first load,
+  the AppView's rows of who you blocked count too): the global, following
+  and profile feeds, engagement counts and threads, notifications, and the
+  challenge surfaces (`hooks/useChallengeBlocks`: the public board, Starting
+  soon, the leaderboard, the people picker, and Discover). A thread and a
+  challenge's notes also drop someone the moment you block them from a
+  reply's or note's More menu. A blocked pair never sees each other.
+- **A block check that fails fails closed** (owner, 2026-10-20). A read that
+  leaves blocked accounts out can't say whom to leave out when its block read
+  fails, so it fails too (`feedService` hands the failure to `onError`): the
+  feeds, threads and notifications say they couldn't load instead of showing
+  everyone. Someone else's profile (with its followers and following lists),
+  tracker and check-in show nothing of theirs until the block read has
+  answered (`hooks/useChallengeBlocks#useBlockedBy`), and when it fails they
+  say they didn't load, with Try again. So an AppView outage hides other
+  people's profiles, trackers and check-ins until it answers; an
+  unconfigured (dark) AppView counts as an answer, so nothing changes until
+  one is configured.
 - UI: Block from a profile, a feed card, a reply, a note and someone else's
   tracker asks first (`profile/Moderation.jsx#useModeration`); the report
   sheet's Block, once a report is sent (or where reporting isn't available),
@@ -204,8 +215,8 @@ hides each account's content from the other **on this app's surfaces only**.
   the button you pressed with it, stays while it holds focus or the pointer,
   and hands focus to the screen when it goes (`screens/moderation/block.js`).
   The profile of someone you blocked shows only that, with Unblock (as do
-  their check-in's page and their tracker's page; a tracker whose owner
-  blocked you says it isn't available); Settings, **Blocked accounts**
+  their check-in's page and their tracker's page; a profile or tracker whose
+  owner blocked you says it isn't available); Settings, **Blocked accounts**
   (`/settings/blocked`) lists them with Unblock, each with Undo.
 
 ## Honest limits

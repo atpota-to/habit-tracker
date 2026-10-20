@@ -390,6 +390,32 @@ await group('states and loose ends (P6.18)', async () => {
   eq(bg.moveMember(['a', 'b', 'c'], 'c', -1).join(','), 'a,c,b', 'up one')
   const same = ['a', 'b']
   ok(bg.moveMember(same, 'a', -1) === same, 'at an end it stays')
+  // A record of yours the store doesn't hold: an absence proves something only after a whole load.
+  const ms = tp.missingState
+  eq(ms({ status: 'loading' }), 'wait', 'the first load in flight: wait')
+  eq(ms({ status: 'error' }, true), 'failed', 'a failed first load with nothing kept: Try again')
+  eq(ms({ status: 'error' }, false), 'offline', 'and offline it waits for the connection')
+  eq(ms({ status: 'ready', loadedAt: null, settledAt: null }, true), 'wait', 'a snapshot, its load still out: wait')
+  eq(ms({ status: 'ready', loadedAt: null, settledAt: 5 }, true), 'failed', 'a snapshot whose load failed: not gone, Try again')
+  eq(ms({ status: 'ready', loadedAt: null, settledAt: null }, false), 'offline', 'a snapshot, offline: needs a connection')
+  eq(ms({ status: 'ready', loadedAt: 4, settledAt: 5 }, false), 'gone', 'a whole load came back without it: gone')
+  // Someone else's record whose read threw: an answer of no is missing, no answer is a retry.
+  const rf = tp.remoteReadFailure
+  const httpErr = (status) => Object.assign(new Error(`getRecord ${status}`), { status })
+  eq(rf(httpErr(400)), 'missing', 'the PDS has no such record (400)')
+  eq(rf(httpErr(404)), 'missing', 'or 404')
+  eq(rf(httpErr(502)), 'failed', 'its PDS erring: Try again')
+  eq(rf(new Error('PLC directory lookup failed: HTTP 404')), 'missing', 'no such account in the PLC directory')
+  eq(rf(new Error('PLC directory lookup failed: HTTP 410')), 'missing', 'a tombstoned account')
+  eq(rf(new Error('PLC directory lookup failed: HTTP 503')), 'failed', 'the PLC directory down: Try again')
+  eq(rf(new Error('Failed to resolve handle old.example.com: HTTP 400')), 'missing', 'a handle that no longer resolves')
+  eq(rf(new Error('Unsupported DID method: did:key:z6Mk')), 'missing', 'a DID this app can’t resolve')
+  eq(rf(new Error('No PDS endpoint found for did:plc:x (did:plc:x)')), 'missing', 'a DID with no PDS')
+  eq(rf(new TypeError('Failed to fetch')), 'failed', 'a network error: Try again')
+  eq(rf(new SyntaxError('Unexpected token <')), 'failed', 'an answer that isn’t JSON: Try again')
+  // A tracker with nothing logged: the month says nothing (the head and the history do).
+  eq(tp.monthModel(T('Run'), [], now, now).meta, '', 'nothing ever logged: no month words')
+  eq(tp.monthModel(T('Run'), [{ value: { date: '2026-09-02', value: 50 } }], now, now).meta, 'Nothing yet', 'an empty month of a tracker with history still says so')
 })
 
 console.log(`\n${checks - failures} of ${checks} checks passed`)

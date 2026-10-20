@@ -77,8 +77,9 @@ export function deletedWords(photos = 0) {
 /**
  * Delete one logged thing and offer Undo, which puts the exact record back.
  * A project step is un-ticked instead (no Undo: ticking it again is the undo).
- * An entry with photos has no Undo (photoCount); pass `confirm` to ask first:
- * it gets `{ photos }` and resolves true to go ahead.
+ * An entry with photos has no Undo (photoCount), so it is deleted only after
+ * `confirm` asks first: it gets `{ photos }` and resolves true to go ahead.
+ * Without a `confirm` such an entry is refused (false, nothing written).
  *
  * @param {object} tracker
  * @param {object|null} entry  the live record, kept BEFORE the delete
@@ -99,7 +100,7 @@ export async function deleteEntry(tracker, entry, { actions, toast = null, miles
   const name = deleteActionFor(tracker)
   if (!name || typeof actions[name] !== 'function') return false
   const photos = photoCount(entry)
-  if (photos && typeof confirm === 'function' && !(await confirm({ photos }))) return false
+  if (photos && (typeof confirm !== 'function' || !(await confirm({ photos })))) return false
   if (name === 'clearDay') await actions.clearDay(tracker, entry.value?.date || null)
   else await actions[name](tracker, entry)
   if (toast) {

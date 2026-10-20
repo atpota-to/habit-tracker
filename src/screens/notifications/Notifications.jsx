@@ -13,18 +13,23 @@
 // fails keeps what was already loaded, state/notificationStore.js) and, a
 // moment later, marks it all seen, so the unread badge on You clears; lines
 // that were new when the page opened stay marked New until you leave. Read
-// state is per device.
+// state is per device. Only that first read shows the loading shape: Try
+// again keeps the page it has (busy), and coming back online after a read
+// that failed reads it again.
 //
 // They come from the AppView, which is dark until the consumer deploys: with
 // no AppView configured the page says the feed is coming online; configured
 // but empty, "Nothing yet" still says it may be coming online, as Friends does.
-import { useEffect, useId, useMemo, useRef } from 'react'
+import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Avatar, Button, Empty, Icons, List, ListRow, Loading, Section, SkeletonRow } from '../../ui'
 import { Screen, ScreenBody, ScreenHeader } from '../../app/Screen.jsx'
-import { YOU_PATH, activityPath, challengePath, profilePath, useBack } from '../../app/nav.js'
+import { activityPath, challengePath, profilePath } from '../../app/nav.js'
 import { useMinute } from '../../hooks/useMinute.js'
 import { useProfiles } from '../../hooks/useProfiles.js'
+import { useYouBack } from '../../hooks/useYouBack.js'
+import { useRetryFocus } from '../../hooks/useRetryFocus.js'
+import ReadFailed from '../friends/ReadFailed.jsx'
 import { markAllRead, refreshNotifications, tsOf, useNotifications } from '../../state/notificationStore.js'
 import { useSync } from '../../state/syncStore.js'
 import { supabase } from '../../services/supabase.js'
@@ -90,7 +95,9 @@ function Line({ n, isNew, profile }) {
 }
 
 export default function Notifications() {
-  const back = useBack(YOU_PATH, 'You')
+  // You's row and Settings' both open it: Back names the one it pops to
+  // (a cold open is a plain link up to You).
+  const back = useYouBack('you')
   const titleId = useId()
   const { items, lastSeen, loading, failed } = useNotifications()
   const { online } = useSync()
@@ -98,6 +105,22 @@ export default function Notifications() {
   // What was unread when the page opened stays marked while you read.
   const seenAtOpen = useRef(lastSeen)
   useMarkNotificationsRead()
+  // This page's first read has come back: from then on a read keeps the page it has.
+  const [settled, setSettled] = useState(false)
+  const sawLoading = useRef(false)
+  useEffect(() => {
+    if (loading) sawLoading.current = true
+    else if (sawLoading.current) setSettled(true)
+  }, [loading])
+  // Back online after a read that failed: read it again.
+  useEffect(() => {
+    if (online !== false && failed) refreshNotifications().catch(() => {})
+    // Only the change back to online asks again.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [online])
+  // A Try again that brings lines back takes its button away: focus goes to <main>.
+  const wrap = useRetryFocus()
+  const retry = wrap(() => refreshNotifications().catch(() => {}))
   const groups = useMemo(() => groupByDay(items, now), [items, now])
   const actorDids = useMemo(() => [...new Set(items.map((n) => n.actor_did).filter(Boolean))], [items])
   const profiles = useProfiles(actorDids)
@@ -110,7 +133,7 @@ export default function Notifications() {
         When someone follows you, likes or replies to what you logged, or invites you to a challenge, it shows here once the social side is switched on.
       </Empty>
     )
-  } else if (loading && !items.length) {
+  } else if (loading && !items.length && !settled) {
     body = (
       <Loading label="Loading your notifications">
         <SkeletonRow />
@@ -123,12 +146,12 @@ export default function Notifications() {
     const couldnt = !offline && failed
     body = (
       <Empty
-        icon={<Icons.bell size={22} />}
+        icon={offline ? <Icons.offline size={22} /> : couldnt ? <Icons.alert size={22} /> : <Icons.bell size={22} />}
         title={offline ? 'You’re offline' : couldnt ? 'Couldn’t load your notifications' : 'Nothing yet'}
         live
         action={
           offline ? undefined : (
-            <Button variant="secondary" size="sm" onClick={() => refreshNotifications().catch(() => {})}>
+            <Button variant="secondary" size="sm" onClick={retry} busy={loading} busyLabel="Loading again">
               {couldnt ? 'Try again' : 'Check again'}
             </Button>
           )
@@ -137,7 +160,7 @@ export default function Notifications() {
         {offline
           ? 'Notifications need a connection. They show here when you’re back.'
           : couldnt
-            ? 'The server didn’t answer. Your notifications are safe; try again in a moment.'
+            ? 'The social feed didn’t answer just now.'
             : 'When someone follows you, likes or replies to what you logged, or invites you to a challenge, it shows here. The social side may still be coming online.'}
       </Empty>
     )
@@ -145,9 +168,9 @@ export default function Notifications() {
     body = (
       <div className={s.days}>
         {failed && (
-          <p className={s.stale} role="status">
-            {online === false ? 'You’re offline. These are from earlier.' : 'Couldn’t check for new ones. These are from earlier.'}
-          </p>
+          <ReadFailed onRetry={() => refreshNotifications().catch(() => {})} busy={loading} offline="You’re offline. These are from earlier." className={s.stale}>
+            Couldn’t check for new ones. These are from earlier.
+          </ReadFailed>
         )}
         {groups.map((g) => (
           <Section key={g.key} title={g.label} meta={<span className="sr">{g.countText}</span>} className={s.panel}>

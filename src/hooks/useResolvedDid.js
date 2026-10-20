@@ -1,27 +1,82 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useCallback } from 'react'
 import { resolveHandleToDid } from '../utils/didResolver.js'
+import { remoteReadFailure } from '../utils/trackerPage.js'
+import { useSync } from '../state/syncStore.js'
 
-// Resolve an `:actor` route param (a DID or a handle) to a DID. Returns null
-// while a handle is resolving or if resolution fails.
-export function useResolvedDid(actor) {
-  const [did, setDid] = useState(actor && actor.startsWith('did:') ? actor : null)
+// Resolve an `:actor` route param (a DID, or a handle with or without "@")
+// to a DID. useResolvedDid returns the DID, or null while a handle is
+// resolving or if it didn't resolve. useResolvedActor says which:
+// `{ did, status, retry }` with status 'ready' | 'resolving' | 'missing'
+// (the lookup answered without a DID: no account has that handle) |
+// 'offline' (no lookup while offline; it resolves once back online) |
+// 'failed' (the lookup didn't answer; `retry()` asks again). Resolved
+// handles are cached for the session, and a lookup in flight is shared, so a
+// route and its screen asking for the same handle make one request.
+
+const cache = new Map() // handle → did
+const inflight = new Map() // handle → Promise<did>
+
+const norm = (a) => String(a || '').trim().replace(/^@/, '')
+
+function lookup(handle) {
+  const k = handle.toLowerCase()
+  if (inflight.has(k)) return inflight.get(k)
+  const p = resolveHandleToDid(handle)
+    .then((d) => {
+      if (d && String(d).startsWith('did:')) cache.set(k, d)
+      return d
+    })
+    .finally(() => inflight.delete(k))
+  inflight.set(k, p)
+  return p
+}
+
+export function useResolvedActor(actor) {
+  const a = norm(actor)
+  const direct = a.startsWith('did:') ? a : cache.get(a.toLowerCase()) || null
+  const { online } = useSync()
+  const initial = () => (direct ? { key: a, did: direct, status: 'ready' } : { key: a, did: null, status: a ? 'resolving' : 'missing' })
+  const [state, setState] = useState(initial)
+  const [nonce, setNonce] = useState(0)
+
   useEffect(() => {
-    if (!actor) {
-      setDid(null)
-      return
+    if (!a) {
+      setState({ key: a, did: null, status: 'missing' })
+      return undefined
     }
-    if (actor.startsWith('did:')) {
-      setDid(actor)
-      return
+    if (direct) {
+      setState({ key: a, did: direct, status: 'ready' })
+      return undefined
+    }
+    if (!online) {
+      setState({ key: a, did: null, status: 'offline' })
+      return undefined
     }
     let alive = true
-    setDid(null)
-    resolveHandleToDid(actor)
-      .then((d) => alive && setDid(d || null))
-      .catch(() => alive && setDid(null))
+    setState({ key: a, did: null, status: 'resolving' })
+    lookup(a)
+      .then((d) => {
+        if (!alive) return
+        if (d && String(d).startsWith('did:')) setState({ key: a, did: d, status: 'ready' })
+        else setState({ key: a, did: null, status: 'missing' })
+      })
+      .catch((e) => {
+        if (!alive) return
+        // An answer of no (the lookup's 400) is missing; no answer waits or asks again.
+        const why = remoteReadFailure(e) === 'missing' ? 'missing' : typeof navigator !== 'undefined' && navigator.onLine === false ? 'offline' : 'failed'
+        setState({ key: a, did: null, status: why })
+      })
     return () => {
       alive = false
     }
-  }, [actor])
-  return did
+  }, [a, direct, online, nonce])
+
+  const retry = useCallback(() => setNonce((n) => n + 1), [])
+  // A render between a change of actor and its effect reads the new one.
+  if (state.key !== a) return { ...initial(), retry }
+  return { did: state.did, status: state.status, retry }
+}
+
+export function useResolvedDid(actor) {
+  return useResolvedActor(actor).did
 }

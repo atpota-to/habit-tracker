@@ -1,8 +1,9 @@
 // useHomeChallenges(uris): the challenges you joined but didn't create, read
 // publicly off their owners' PDSes (data-map §2.14; one read each, cached for
-// the session), so Home's rail can pick the active one ending soonest from
-// all of them, not only the latest joined. A challenge in a space the store
-// doesn't hold can't be read publicly and is left out.
+// the session), for Friends' groups (hooks/useFriendsGroups). A challenge in
+// a space the store doesn't hold can't be read publicly and is left out.
+// Home's rail and the check-in summary read theirs as a challenge's page
+// does instead (hooks/useJoinedChallenge), group challenges included.
 //
 //   const byUri = useHomeChallenges(['at://did/…challenge/…'])   // Map uri → { uri, value }
 import { useEffect, useState } from 'react'

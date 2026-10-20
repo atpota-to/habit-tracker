@@ -5,10 +5,13 @@
 // The read is services/challengeService.js#loadChallengeStandings, which
 // owns the dark state; names come from Bluesky.
 //
-//   const { rows, configured, loading, measure, answered, failed } = useChallengeStandings(challenge, { enabled, blocked })
+//   const { rows, configured, loading, measure, answered, failed, retry } = useChallengeStandings(challenge, { enabled, blocked })
 //   rows: [{ did, handle, name, current }]   current is a real number (km, days, entries)
-//   answered: the AppView answered this read (an empty board is then true)
-//   failed: it is set up but the read didn't come back
+//   answered: the AppView answered this read (an empty board is then true
+//             only once hooks/useFriendsAppView is live: rows make it so)
+//   failed: it is set up but the read didn't come back (offline, or the
+//           AppView not answering); `retry()` reads it again, and so does
+//           the device coming back online
 //
 // It reads only where the view measures what this app scores you by
 // (utils/groups.js#boardMeasure): a reach that adds up (number, list) as the
@@ -20,12 +23,14 @@
 // Until the consumer is deployed every table is empty, so `rows` is []. A
 // challenge in a space never reaches the AppView (it is off the firehose):
 // pass `enabled: false` and use hooks/useSpaceLeaderboard instead. Never throws.
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { challengeReadsConfigured, loadChallengeStandings } from '../services/challengeService.js'
 import { getProfiles } from '../services/bskyService.js'
 import { fromStored } from '../utils/scale.js'
 import { isSpaceUri } from '../utils/spaceUri.js'
 import { boardMeasure } from '../utils/groups.js'
+import { useSync } from '../state/syncStore.js'
+import { markAppViewLive } from './useFriendsAppView.js'
 
 /** One leaderboard row → a real-valued figure, by the board's measure. */
 export function standingValue(row, v) {
@@ -43,6 +48,15 @@ export function useChallengeStandings(challenge, { enabled = true, blocked = nul
   const measure = boardMeasure(v)
   const on = !!(enabled && uri && challengeReadsConfigured() && !isSpaceUri(uri) && measure)
   const [state, setState] = useState({ rows: [], loading: on, answered: false, failed: false })
+  const [nonce, setNonce] = useState(0)
+  const retry = useCallback(() => setNonce((n) => n + 1), [])
+  // Back online after a read that failed: read it again.
+  const { online } = useSync()
+  useEffect(() => {
+    if (online !== false && state.failed) retry()
+    // Only the change back to online asks again.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [online])
 
   useEffect(() => {
     if (!on) {
@@ -58,6 +72,7 @@ export function useChallengeStandings(challenge, { enabled = true, blocked = nul
         setState({ rows: [], loading: false, answered: res.answered, failed: res.failed })
         return
       }
+      markAppViewLive()
       try {
         const profiles = await getProfiles(res.rows.map((r) => r.participant_did))
         if (!alive) return
@@ -75,10 +90,10 @@ export function useChallengeStandings(challenge, { enabled = true, blocked = nul
       alive = false
     }
     // The figures depend on the substrate, goal and scale, which never change after create.
-  }, [on, uri]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [on, uri, nonce]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const rows = useMemo(() => (blocked && blocked.size ? state.rows.filter((r) => !blocked.has(r.did)) : state.rows), [state.rows, blocked])
-  return { rows, loading: state.loading, configured: challengeReadsConfigured(), measure: on ? measure : null, answered: on && state.answered, failed: on && state.failed }
+  return { rows, loading: state.loading, configured: challengeReadsConfigured(), measure: on ? measure : null, answered: on && state.answered, failed: on && state.failed, retry }
 }
 
 export default useChallengeStandings

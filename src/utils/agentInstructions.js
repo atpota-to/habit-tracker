@@ -20,6 +20,7 @@
 
 import { NS, TRACKER_COLLECTIONS } from '../services/trackerService.js'
 import { substrateOf, inputMethodOf } from '../constants/kinds.js'
+import { isSpaceUri } from './spaceUri.js'
 
 // Substrates that keep `entry` records: `number` (one per day, deterministic
 // rkey upsert), `time` (many clock sessions per day, TID rkey), `list` (many
@@ -31,14 +32,21 @@ const LOGGABLE_SUBSTRATES = ['number', 'time', 'list', 'dataset']
 // Trackers an agent should be pointed at: loggable, not archived, and not
 // auto-tracked from a connected lexicon (those entries are owned by the app's
 // sync — a hand-written entry would just get reconciled away). Connections are
-// Number-only, so only `number` trackers can carry one.
+// Number-only, so only `number` trackers can carry one. Never a tracker in a
+// space: the recipe below writes public entries to the public repo, and a
+// public record naming a space record's URI publishes the space (CLAUDE.md,
+// the leak rule); the doc also calls every record world-readable.
+const loggable = (t) => LOGGABLE_SUBSTRATES.includes(substrateOf(t)) && !t.value?.archivedAt && !t.value?.connection
+const inSpace = (t) => !!t.space || isSpaceUri(t.uri)
+
 export function loggableTrackers(trackers = []) {
-  return (trackers || []).filter(
-    (t) =>
-      LOGGABLE_SUBSTRATES.includes(substrateOf(t)) &&
-      !t.value?.archivedAt &&
-      !t.value?.connection,
-  )
+  return (trackers || []).filter((t) => loggable(t) && !inSpace(t))
+}
+
+// The trackers loggableTrackers leaves out only because they are in a space,
+// so Agent access can say they aren't named rather than drop them silently.
+export function spaceTrackersLeftOut(trackers = []) {
+  return (trackers || []).filter((t) => loggable(t) && inSpace(t))
 }
 
 // One-line description of what to write for a tracker's entry, so the agent

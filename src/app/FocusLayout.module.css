@@ -43,6 +43,18 @@
   margin-top: var(--s-3);
 }
 
+/* During a check-in on a phone a toast that stays (signed out) sits under
+   the bar (ui/Toast.module.css), where this line and the card's head would
+   be: both move down under it by its height and the gap (--toast-hold,
+   app/effects/Toaster.jsx), in every state of the check-in. A brief toast
+   lays over the head for its moment and moves nothing. */
+@media (max-width: 999.98px) {
+  .checkin[data-screen='checkin'] > .sync {
+    padding-top: var(--toast-hold, 0px);
+    transition: padding-top var(--dur-sheet) var(--ease-out);
+  }
+}
+
 /* The flow's column: the phone gutter, a readable measure on desktop. */
 .body {
   flex: 1;

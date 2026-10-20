@@ -2,15 +2,22 @@
 // Checks the new shell's pure parts (plan P2.8 to P2.11):
 //   app/nav.js        recordKind, the path builders, recordTarget (the
 //                     record permalink dispatch), tabForPath
-//   app/gate.js       gatePhase
+//   app/gate.js       gatePhase, flowBootShape
 //   app/overlays.js   the overlay store and holdsCompose (the composer never
 //                     interrupts a check-in)
 //   app/keyboard.js   keyName, isTextTarget, the layer stack (newest wins,
 //                     `false` passes down, character keys off with the setting)
-//   app/syncWords.js  the sync status words
+//   app/syncWords.js  the sync status words, and when a page draws them
+//   state/syncStore.js  busySince (when changes began waiting to sync)
+//   app/useRouteFocus.js  describeControl / findControl (Back puts focus on
+//                     the control that opened the page)
+//   state/celebrationStore.js  a celebration taken back (retractCelebration)
 //   screens/auth/authWords.js  plain words for OAuth errors, the return path
 //   state/uiStore.js  the composer registry (queue, drain in order, cap)
 //   utils/permalinks  isFlowPath for the new flows
+//   state/trackerStore.js  refused writes (state.refused, wasRefused,
+//                     claimRefused): bundled with esbuild, its outbox in
+//                     memory, run against a fake agent
 //
 //   node scripts/check-shell.mjs
 //
@@ -44,11 +51,14 @@ const nav = await load('src/app/nav.js')
 const gate = await load('src/app/gate.js')
 const overlays = await load('src/app/overlays.js')
 const keyboard = await load('src/app/keyboard.js')
-const { syncWords, connectionOf } = await load('src/app/syncWords.js')
+const { syncWords, syncShown, connectionOf } = await load('src/app/syncWords.js')
+const syncStore = await load('src/state/syncStore.js')
 const ui = await load('src/state/uiStore.js')
 const { isFlowPath } = await load('src/utils/permalinks.js')
 const device = await load('src/state/checkinDevice.js')
 const authWords = await load('src/screens/auth/authWords.js')
+const routeFocus = await load('src/app/useRouteFocus.js')
+const celebrations = await load('src/state/celebrationStore.js')
 
 const ME = 'did:plc:me'
 const NS = 'to.atpota.tracker'
@@ -150,6 +160,26 @@ await group('nav · tabForPath', () => {
   ok(nav.isMe('alexrivera.bsky.social', me) && !nav.isMe('mira.bsky.social', me) && !nav.isMe('x', null), 'isMe')
 })
 
+await group('nav · flowOf (the boot screen of a flow)', () => {
+  const cases = [
+    ['/check-in/evening', 'checkin'],
+    ['/check-in/evening/', 'checkin'],
+    ['/check-in/evening/done', 'summary'],
+    ['/trackers/new', 'form'],
+    ['/trackers/new/details', 'form'],
+    ['/friends/groups/new', 'form'],
+    ['/friends/groups/new-group', 'form'],
+    ['/', null],
+    ['/check-ins/evening', null],
+    ['/check-in', null],
+    ['/trackers', null],
+    ['/trackers/newer', null],
+    ['/friends/groups', null],
+    ['/profile/edit', null],
+  ]
+  for (const [p, want] of cases) ok(nav.flowOf(p) === want, `${p} → ${want}`)
+})
+
 await group('gate · gatePhase', () => {
   const ready = { status: 'ready', loadedAt: 1, trackers: [{}], folders: [], preferences: { value: { onboardedAt: 'x' } } }
   const empty = { status: 'ready', loadedAt: 1, trackers: [], folders: [], preferences: null }
@@ -161,6 +191,7 @@ await group('gate · gatePhase', () => {
   ok(G({ store: { status: 'loading' } }) === 'booting', 'signed in, the first load in flight')
   ok(G({}) === 'ready', 'signed in with data')
   ok(G({ store: { ...ready, status: 'error' } }) === 'ready', 'a failed first load still opens the app (app/effects/LoadErrorPrompt says so, with Try again)')
+  ok(G({ store: { ...ready, status: 'error', retrying: true } }) === 'ready', 'a load running again after it keeps the app up (an open flow keeps its draft)')
   ok(G({ store: empty }) === 'onboarding', 'a confirmed empty account')
   ok(G({ store: { ...empty, loadedAt: null } }) === 'booting', 'an empty snapshot waits for the first load (no Home flash before first run)')
   ok(G({ store: { ...empty, loadedAt: null, settledAt: 5 } }) === 'ready', 'empty from a snapshot after a partial load: not first run')
@@ -172,6 +203,15 @@ await group('gate · gatePhase', () => {
   ok(G({ store: { ...empty, preferences: { value: { onboardedAt: 'x' } } } }) === 'ready', 'onboarded already')
   ok(G({ onboardingOpen: true }) === 'onboarding', 'a replay')
   ok(gate.GATE_PHASES.length === 4, 'four phases')
+})
+
+await group('gate · flowBootShape', () => {
+  const F = (o) => gate.flowBootShape({ auth: { isReady: false }, isFlow: true, offline: false, hadSession: false, ...o })
+  ok(F({}) === 'neutral', 'a flow, nobody known yet: a plain page (the sign-in may be next)')
+  ok(F({ hadSession: true }) === 'flow', 'a flow, a session on this device: as the flow')
+  ok(F({ auth: { isReady: true, isAuthenticated: true } }) === 'flow', 'a flow, signed in: as the flow')
+  ok(F({ isFlow: false }) === null && F({ isFlow: false, hadSession: true }) === null, 'any other address: not a flow boot')
+  ok(F({ offline: true, hadSession: true }) === null, 'offline: BootScreen says why')
 })
 
 await group('overlays · store and holdsCompose', () => {
@@ -364,6 +404,31 @@ await group('syncWords', () => {
   ok(connectionOf({ online: true, unreachable: true }) === 'unreachable', 'connectionOf unreachable')
 })
 
+await group('syncShown · a page draws only what lasts at once', () => {
+  ok(syncShown({ online: false }), 'offline at once')
+  ok(syncShown({ online: false, pending: 2 }), 'offline with a queue at once')
+  ok(syncShown({ online: true, unreachable: true }), 'the server unreachable at once')
+  ok(!syncShown({ online: true, pending: 1, syncing: true }), 'a write just made: not yet (it lands in a moment)')
+  ok(syncShown({ online: true, pending: 1, waited: true }), 'changes that have waited')
+  ok(!syncShown(), 'nothing waiting')
+})
+
+await group('syncStore · waited', async () => {
+  syncStore.setSync({ pending: 0, syncing: false })
+  ok(syncStore.getSync().waited === false, 'nothing to sync: not waited')
+  syncStore.setSync({ pending: 1 })
+  ok(syncStore.getSync().waited === false, 'a change just queued: not waited yet')
+  syncStore.setSync({ pending: 0 })
+  ok(syncStore.getSync().waited === false, 'synced in a moment: never says so')
+  syncStore.setSync({ pending: 1 })
+  syncStore.setSync({ syncing: true })
+  syncStore.setSync({ online: false })
+  await new Promise((r) => setTimeout(r, syncStore.WAIT_MS + 50))
+  ok(syncStore.getSync().waited === true, 'still waiting after the wait (a flush, offline between): waited')
+  syncStore.setSync({ online: true, pending: 0, syncing: false })
+  ok(syncStore.getSync().waited === false, 'synced: cleared')
+})
+
 await group('permalinks · isFlowPath (the new flows)', () => {
   for (const p of [
     '/trackers/new',
@@ -399,6 +464,244 @@ await group('auth · signInErrorWords and returnPathFor', () => {
   ok(authWords.returnPathFor('/sign-in') === '/' && authWords.returnPathFor('/create-account/') === '/', 'the sign-in pages go Home')
   ok(authWords.returnPathFor('//evil.example') === '/' && authWords.returnPathFor('https://x') === '/' && authWords.returnPathFor(undefined) === '/', 'only same-origin paths')
 })
+
+// A tiny stand-in for a page's <main>: elements with a tag, attributes and
+// words; `hidden` ones are inside something hidden, `rects: 0` not drawn.
+function fakeMain(specs) {
+  const els = specs.map(({ tag, href = null, label = null, text = '', hidden = false, rects = 1 }) => ({
+    tagName: tag.toUpperCase(),
+    textContent: text,
+    getAttribute: (n) => (n === 'href' ? href : n === 'aria-label' ? label : null),
+    closest: () => (hidden ? {} : null),
+    getClientRects: () => ({ length: rects }),
+  }))
+  return {
+    els,
+    contains: (el) => els.includes(el),
+    querySelectorAll: (tag) => els.filter((e) => e.tagName === tag.toUpperCase()),
+  }
+}
+
+await group('useRouteFocus · describeControl and findControl', () => {
+  const { describeControl: describe, findControl: find } = routeFocus
+  const before = fakeMain([
+    { tag: 'a', href: '/check-ins', text: 'Check-ins 3' },
+    { tag: 'a', href: '/settings/blocked', text: 'Blocked accounts 2' },
+    { tag: 'button', text: 'Sign out' },
+    { tag: 'button', text: 'Remove' },
+    { tag: 'button', text: 'Remove' },
+  ])
+  const blocked = describe(before.els[1], before)
+  ok(eq(blocked, { tag: 'a', href: '/settings/blocked', words: 'Blocked accounts 2', byHref: 0, byWords: 0 }), 'a row link: tag, href, words')
+  const after = fakeMain([
+    { tag: 'a', href: '/check-ins', text: 'Check-ins 3' },
+    { tag: 'a', href: '/settings/blocked', text: 'Blocked accounts 2' },
+    { tag: 'button', text: 'Sign out' },
+  ])
+  ok(find(blocked, after) === after.els[1], 'found again on the remounted page')
+  const recount = fakeMain([{ tag: 'a', href: '/settings/blocked', text: 'Blocked accounts 1' }])
+  ok(find(blocked, recount) === recount.els[0], 'a link whose count changed is found by its href')
+  const second = describe(before.els[4], before)
+  ok(second.byWords === 1, 'the second of two buttons with the same words')
+  const twice = fakeMain([{ tag: 'button', text: 'Remove' }, { tag: 'button', text: 'Remove' }])
+  ok(find(second, twice) === twice.els[1], 'the same one of the two again')
+  const one = fakeMain([{ tag: 'button', text: 'Remove' }])
+  ok(find(second, one) === one.els[0], 'one fewer: the last of them')
+  ok(find(describe(before.els[2], before), fakeMain([{ tag: 'button', text: 'Sign in' }])) === null, 'a button whose words changed is gone (no href to go by)')
+  const hidden = fakeMain([
+    { tag: 'a', href: '/check-ins', text: 'Check-ins 3', rects: 0 },
+    { tag: 'a', href: '/check-ins', text: 'Check-ins 3', hidden: true },
+    { tag: 'a', href: '/check-ins', text: 'Check-ins 3' },
+  ])
+  ok(find(describe(before.els[0], before), hidden) === hidden.els[2], 'only a control that is drawn')
+  ok(describe(before.els[0], fakeMain([])) === null && describe(null, before) === null, 'nothing outside the page')
+  const labelled = fakeMain([{ tag: 'button', label: 'Close', text: '×' }])
+  ok(describe(labelled.els[0], labelled).words === 'Close', 'an aria-label names it')
+  ok(find(null, after) === null, 'no description, nothing found')
+})
+
+await group('celebrationStore · retractCelebration', () => {
+  const { celebrate, retractCelebration, getCelebration, holdCelebrations, clearCelebration } = celebrations
+  const a = celebrate({ title: 'Goal reached · Stretch', kind: 'goal' })
+  ok(typeof a === 'number', 'celebrate returns its id')
+  retractCelebration(a)
+  ok(getCelebration().pending === null, 'not said yet: dropped before it is said')
+  const b = celebrate({ title: 'Goal reached · Water', kind: 'goal' })
+  clearCelebration()
+  retractCelebration(b)
+  ok(getCelebration().retracted === b, 'already said: Celebration is told to take its toast down')
+  const release = holdCelebrations()
+  const c = celebrate({ title: 'Project complete', kind: 'project' })
+  retractCelebration(c)
+  release()
+  ok(getCelebration().pending === null && !getCelebration().held, 'held and taken back: never said')
+})
+
+// The store reads import.meta.env, so it is bundled (esbuild, as
+// check-social-models does) with its outbox in memory and its toasts
+// recorded. The fake agent answers every read empty; its writes go through
+// `write`, which the cases swap to take or refuse them.
+const OUTBOX_STUB = `
+const ops = new Map()
+export const opKey = (did, collection, rkey, space = null) => (space ? did + '::' + space + '::' + collection + '::' + rkey : did + '::' + collection + '::' + rkey)
+export async function addOp(op) { ops.set(op.key, op) }
+export async function addOps(list) { for (const op of list) ops.set(op.key, op) }
+export async function deleteOp(key) { ops.delete(key) }
+export async function deleteOpIf(key, op) { if (ops.get(key)?.id === op.id) ops.delete(key) }
+export async function getOps(did) { return [...ops.values()].filter((o) => o.did === did).sort((a, b) => a.ts - b.ts) }
+export async function getOp(key) { return ops.get(key) }
+export async function countOps(did) { return (await getOps(did)).length }
+`
+const TOAST_STUB = `
+const T = (globalThis.__checkToasts = [])
+let n = 0
+export function pushToast(message, type = 'info') { const id = ++n; T.push({ id, message, type }); return id }
+export function dismissToast(id) { const i = T.findIndex((t) => t.id === id); if (i >= 0) T.splice(i, 1) }
+export function toastShowing(id) { return T.some((t) => t.id === id) }
+export const useToasts = () => T
+`
+let esbuild = null
+try {
+  esbuild = await import('esbuild')
+} catch {
+  esbuild = null
+}
+if (!esbuild) console.log('trackerStore · refused writes  (skipped: esbuild is not installed)')
+else
+  await group('trackerStore · refused writes', async () => {
+    const custom = { 'src/state/outbox.js': OUTBOX_STUB, 'src/state/toastStore.js': TOAST_STUB }
+    const customAbs = Object.fromEntries(Object.entries(custom).map(([k, v]) => [path.join(ROOT, k), v]))
+    const out = await esbuild.build({
+      stdin: { contents: "export * from './trackerStore.js'", loader: 'js', resolveDir: path.join(ROOT, 'src/state'), sourcefile: 'check-store.js' },
+      bundle: true,
+      write: false,
+      format: 'esm',
+      platform: 'node',
+      logLevel: 'silent',
+      define: { 'import.meta.env': '{}', 'process.env.NODE_ENV': '"production"' },
+      plugins: [
+        {
+          name: 'store-stubs',
+          setup(build) {
+            build.onResolve({ filter: /^\./ }, async (args) => {
+              if (args.pluginData?.skip) return undefined
+              const r = await build.resolve(args.path, { resolveDir: args.resolveDir, kind: args.kind, importer: args.importer, pluginData: { skip: true } })
+              return customAbs[r.path] != null ? { path: r.path, namespace: 'custom' } : r
+            })
+            build.onLoad({ filter: /.*/, namespace: 'custom' }, (a) => ({ contents: customAbs[a.path], loader: 'js' }))
+          },
+        },
+      ],
+    })
+    const store = await import(`data:text/javascript;base64,${Buffer.from(out.outputFiles[0].text).toString('base64')}`)
+    const toasts = globalThis.__checkToasts
+    const nav0 = Object.getOwnPropertyDescriptor(globalThis, 'navigator')
+    Object.defineProperty(globalThis, 'navigator', { value: { onLine: true }, configurable: true, writable: true })
+    const settle = () => new Promise((r) => setTimeout(r, 30))
+    let write = async () => ({ data: {} })
+    const refuse = (status) => async () => {
+      throw Object.assign(new Error('refused'), { status })
+    }
+    const empty = async () => ({ data: { records: [], collections: [] } })
+    const none = async () => {
+      throw Object.assign(new Error('RecordNotFound'), { status: 400, error: 'RecordNotFound' })
+    }
+    const repo = { listRecords: empty, describeRepo: empty, getRecord: none, putRecord: (a) => write('put', a), deleteRecord: (a) => write('delete', a), createRecord: (a) => write('put', a) }
+    const agent = { com: { atproto: { repo, space: { putRecord: (a) => write('put', a), deleteRecord: (a) => write('delete', a) } } } }
+    const DROP1 = 'A change couldn’t be saved and was reverted.'
+    try {
+      store.initTrackers(agent, ME, 'me.test')
+      await settle()
+      await store.flush()
+      toasts.length = 0
+
+      // A new tracker the server refuses: noted, and said once.
+      write = refuse(400)
+      const run = await store.createTracker('number', { name: 'Run', inputMethod: 'value' })
+      await store.flush()
+      await settle()
+      ok(store.getTrackerState().refused.includes(run.uri), 'state.refused holds the refused tracker')
+      ok(store.wasRefused(run.uri) && !store.wasRefused(RUN) && !store.wasRefused(null), 'wasRefused: that tracker only')
+      ok(eq(toasts.map((t) => t.message), [DROP1]), `one dropped-write toast (${JSON.stringify(toasts.map((t) => t.message))})`)
+      ok(!store.getTrackerState().trackers.some((t) => t.uri === run.uri), 'the reload took it away')
+
+      // Its page claims it: the toast already up goes.
+      ok(store.claimRefused(run.uri) === true, 'claimRefused: true for a refused tracker')
+      ok(toasts.length === 0, 'the toast that counted only it goes')
+      ok(store.claimRefused(RUN) === false, 'claimRefused: false for one that was never refused')
+
+      // Two dropped in one pass, one of them a tracker: the claim leaves one.
+      toasts.length = 0
+      const walk = await store.createTracker('number', { name: 'Walk', inputMethod: 'value' })
+      await store.createFolder({ name: 'Mornings' })
+      await store.flush()
+      await settle()
+      ok(eq(toasts.map((t) => t.message), ['2 changes couldn’t be saved and were reverted.']), `two drops, one toast (${JSON.stringify(toasts.map((t) => t.message))})`)
+      ok(!store.getTrackerState().refused.some((u) => u.includes('.folder/')), 'a refused folder is not a refused tracker')
+      store.claimRefused(walk.uri)
+      ok(eq(toasts.map((t) => t.message), [DROP1]), `claimed: the toast counts the other one (${JSON.stringify(toasts.map((t) => t.message))})`)
+
+      // Claimed while the pass still runs (the screen saw state.refused first): left out.
+      toasts.length = 0
+      let first = null
+      write = async (kind, a) => {
+        if (a.collection.endsWith('.number')) throw Object.assign(new Error('refused'), { status: 400 })
+        store.claimRefused(first.uri)
+        throw Object.assign(new Error('refused'), { status: 400 })
+      }
+      first = await store.createTracker('number', { name: 'Swim', inputMethod: 'value' })
+      await store.createFolder({ name: 'Evenings' })
+      await store.flush()
+      await settle()
+      ok(eq(toasts.map((t) => t.message), [DROP1]), `claimed mid-pass: only the other change is said (${JSON.stringify(toasts.map((t) => t.message))})`)
+
+      // A later put to the same record that lands takes it off.
+      write = async () => ({ data: {} })
+      await store.updateTracker(first, { name: 'Swim again' })
+      await store.flush()
+      await settle()
+      ok(!store.wasRefused(first.uri), 'a put that lands clears the refusal')
+      ok(store.wasRefused(run.uri), 'the others stand')
+
+      // A transient failure is no refusal.
+      toasts.length = 0
+      write = refuse(503)
+      const row = await store.createTracker('number', { name: 'Row', inputMethod: 'value' })
+      await store.flush()
+      await settle()
+      ok(!store.wasRefused(row.uri) && toasts.length === 0, 'a 5xx stays queued, not refused')
+      write = async () => ({ data: {} })
+      await store.flush()
+
+      // A put still in flight when its tracker is deleted, refused after: nothing stands.
+      let release = null
+      write = (kind) =>
+        kind === 'put' && !release
+          ? new Promise((_, reject) => {
+              release = () => reject(Object.assign(new Error('refused'), { status: 400 }))
+            })
+          : Promise.resolve({ data: {} })
+      const gone = await store.createTracker('number', { name: 'Gone', inputMethod: 'value' })
+      const pass = store.flush()
+      await settle()
+      ok(typeof release === 'function', 'the put is in flight')
+      await store.deleteTracker(gone)
+      release?.()
+      await pass
+      await settle()
+      ok(!store.wasRefused(gone.uri), 'a put in flight when its tracker is deleted, refused after, stands for nothing')
+      write = async () => ({ data: {} })
+      await store.flush()
+
+      // Sign-out forgets them.
+      store.resetTrackers()
+      ok(eq(store.getTrackerState().refused, []) && !store.wasRefused(run.uri), 'sign-out clears them')
+    } finally {
+      store.resetTrackers()
+      if (nav0) Object.defineProperty(globalThis, 'navigator', nav0)
+      else delete globalThis.navigator
+    }
+  })
 
 if (failures.length) {
   console.error(failures.map((f) => `FAIL ${f}`).join('\n'))

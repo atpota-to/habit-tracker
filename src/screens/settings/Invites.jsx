@@ -16,9 +16,15 @@
 //                    and a plain noun ("4 people"; the heading says the
 //                    rest). Dark, it says counting comes online soon;
 //                    configured but not yet seen answering, a 0 is hedged; a
-//                    read that failed says so and offers to count again;
-//                    offline, it says it needs a connection. Never a made-up
-//                    figure.
+//                    read that failed says so (an error: ink with the alert
+//                    icon, in a polite region there from the start, so it is
+//                    announced, and again when a second count fails) and
+//                    offers to count again; offline, it says it needs a
+//                    connection. Never a made-up figure. While it first
+//                    counts, one line's shape: the common answer is a line.
+//                    Count again keeps its button, busy, while it counts
+//                    (the shape would take it, and focus, away); a count that
+//                    lands without one takes focus to what it reads.
 //   What it earns    the ladder (utils/referrals.js#invitesModel): the next
 //                    step and a bar toward it (how far you are is the bar's
 //                    value, "4 of 10", for a screen reader: the figure above
@@ -32,8 +38,8 @@
 //   One privacy sentence: who joined through your link is public.
 // Opened from You or from Settings, its way back names which
 // (hooks/useYouBack).
-import { useId } from 'react'
-import { Button, Card, Icons, List, ListRow, Loading, PrivacyNote, ProgressBar, Section, Skeleton } from '../../ui'
+import { useEffect, useId, useRef, useState } from 'react'
+import { AlertIcon, Button, Card, Icons, List, ListRow, Loading, PrivacyNote, ProgressBar, Section, Skeleton } from '../../ui'
 import { Screen, ScreenBody, ScreenHeader } from '../../app/Screen.jsx'
 import { useAuth } from '../../hooks/useAuth.js'
 import { useReferralStats } from '../../hooks/useReferralStats.js'
@@ -68,44 +74,87 @@ function YourLink({ session, payload }) {
   )
 }
 
-function Joined({ m, stats }) {
+/**
+ * Count again: `busy` from the press until that read comes back
+ * (`stats.settled` moves); then, if its button went with the answer, focus
+ * goes to `reading` (the figure, or the line said in its place).
+ */
+function useCountAgain(stats) {
+  const [at, setAt] = useState(null)
+  const busy = at != null && at === stats.settled && stats.online
+  const reading = useRef(null)
+  const was = useRef(false)
+  useEffect(() => {
+    if (busy) {
+      was.current = true
+      return
+    }
+    if (!was.current) return
+    was.current = false
+    const el = document.activeElement
+    if (!el || el === document.body) reading.current?.focus({ preventScroll: true })
+  }, [busy])
+  const press = () => {
+    setAt(stats.settled)
+    stats.refresh()
+  }
+  return { busy, press, reading }
+}
+
+function Joined({ m, stats, again }) {
   const { reading } = m
-  let body
-  if (stats.loading && stats.state !== 'dark') {
+  const failed = stats.failed && stats.online && (!stats.loading || again.busy)
+  let body = null
+  let countAgain = false
+  if (stats.loading && !again.busy && stats.state !== 'dark') {
     body = (
       <Loading label="Counting who joined through your link">
-        <div className={s.figureSkeleton}>
-          <Skeleton width={56} height={34} />
+        <div className={s.lineSkeleton}>
           <Skeleton width="60%" height={14} />
         </div>
       </Loading>
     )
+  } else if (failed) {
+    countAgain = true
   } else if (reading.figure) {
     body = (
       <>
-        <p className={s.reading}>
+        <p ref={again.reading} tabIndex={-1} className={s.reading}>
           <span className={s.figure}>{reading.figure}</span> <span className={s.noun}>{reading.noun}</span>
         </p>
-        <p className={s.line}>{`${m.xp.toLocaleString('en-GB')} XP toward your level so far.`}</p>
+        <p className={s.line}>{`${m.xp.toLocaleString()} XP toward your level so far.`}</p>
       </>
     )
   } else {
     body = (
-      <>
-        <p className={s.line}>{reading.line}</p>
-        {stats.state === 'unknown' && stats.online && (
-          <div className={s.actions}>
-            <Button variant="secondary" size="sm" onClick={stats.refresh}>
-              Count again
-            </Button>
-          </div>
-        )}
-      </>
+      <p ref={again.reading} tabIndex={-1} className={s.line}>
+        {reading.line}
+      </p>
     )
+    countAgain = stats.state === 'unknown' && stats.online
   }
   return (
     <Section title="Joined through your link" className={s.panel}>
+      <div role="status">
+        {/* Keyed by the reads that came back, so a second failure is said again. */}
+        {failed && (
+          <p key={stats.settled} className={s.failed}>
+            <AlertIcon />
+            <span>{reading.line}</span>
+          </p>
+        )}
+      </div>
       {body}
+      {/* One Count again in one place, so a failed count that comes back
+          hedged (a 0 the AppView hasn't proved) keeps the same button, and
+          focus on it. */}
+      {countAgain && (
+        <div className={s.actions}>
+          <Button variant="secondary" size="sm" busy={again.busy} busyLabel="Counting" onClick={again.press}>
+            Count again
+          </Button>
+        </div>
+      )}
     </Section>
   )
 }
@@ -155,7 +204,9 @@ export default function Invites() {
   const titleId = useId()
   const { session } = useAuth()
   const stats = useReferralStats()
-  const m = invitesModel({ count: stats.count, state: stats.state, online: stats.online, loading: stats.loading, failed: stats.failed })
+  const again = useCountAgain(stats)
+  // A Count again keeps saying what the last count did until its own lands.
+  const m = invitesModel({ count: stats.count, state: stats.state, online: stats.online, loading: stats.loading && !again.busy, failed: stats.failed })
   const payload = referralInvitePayload({ session })
   return (
     <Screen name="invites" labelledBy={titleId}>
@@ -164,7 +215,7 @@ export default function Invites() {
         <ScreenBody>
           <div className={s.sections}>
             <YourLink session={session} payload={payload} />
-            <Joined m={m} stats={stats} />
+            <Joined m={m} stats={stats} again={again} />
             <Ladder m={m} />
             <PrivacyNote kind="public" className={s.note}>
               {INVITES_PUBLIC}

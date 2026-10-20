@@ -9,10 +9,15 @@
 // gives it (utils/groups.js#challengeColor: its own, its template's, then
 // the tracker you count it with), and its icon the counted tracker's glyph
 // when it is a streak (ChallengeIcon).
+//
+// With none to show, each says "Start a challenge" only once the store has
+// loaded your own (`own`, hooks/useOwnRecords): until then a row's shape,
+// and after a failed load that it couldn't load them, with Try again
+// (groups/OwnUnknown.jsx).
 import { useId } from 'react'
 import { Link } from 'react-router-dom'
 import { Button, Card, Icons, List, ListRow, PrivacyNote, RowIcon, Skeleton } from '../../ui'
-import { GROUPS_PATH, NEW_CHALLENGE_PATH, challengePath } from '../../app/nav.js'
+import { GROUPS_PATH, NEW_CHALLENGE_PATH, challengePath, groupPagePath } from '../../app/nav.js'
 import { entriesFor, spaceOf, trackerByUri, useTrackers } from '../../state/trackerStore.js'
 import { SPACE_COPY } from '../../constants/spaces.js'
 import { useAuth } from '../../hooks/useAuth.js'
@@ -21,6 +26,7 @@ import { useChallengeBoard } from '../../hooks/useChallengeBoard.js'
 import { challengeColor, colorTrackerFor, standingFor } from '../../utils/groups.js'
 import { featuredKicker, featuredLine, membersText } from '../../utils/friendsGroups.js'
 import ChallengeIcon from '../groups/ChallengeIcon.jsx'
+import OwnUnknown from '../groups/OwnUnknown.jsx'
 import s from './Friends.module.css'
 
 const cx = (...a) => a.filter(Boolean).join(' ')
@@ -79,7 +85,7 @@ function GroupTile({ group }) {
   const members = membersText(group.members)
   return (
     <li className={s.gcItem}>
-      <Link to={GROUPS_PATH} className={s.gcCard} data-tone="neutral">
+      <Link to={groupPagePath(group.uri)} className={s.gcCard} data-tone="neutral">
         <span className={cx(s.gcKicker, s.gcKickerLock)}>
           <Icons.lock size={12} strokeWidth={2.6} />
           Private group
@@ -102,7 +108,7 @@ function SpaceNote({ entries, groups, className }) {
 }
 
 /** D11: the swipeable row of cards, with See all. */
-export function GroupsCarousel({ entries, groups }) {
+export function GroupsCarousel({ entries, groups, own = 'known' }) {
   const titleId = useId()
   const empty = !entries.length && !groups.length
   return (
@@ -115,7 +121,11 @@ export function GroupsCarousel({ entries, groups }) {
           See all<span className="sr">, groups and challenges</span>
         </Link>
       </div>
-      {empty ? (
+      {empty && own !== 'known' ? (
+        <div className={s.gcEmpty}>
+          <OwnUnknown own={own} className={s.gcUnknown} />
+        </div>
+      ) : empty ? (
         <div className={s.gcEmpty}>
           <ListRow as="div" variant="card" title="Start a challenge" subtitle="Run it with friends, in public or in a private group" href={NEW_CHALLENGE_PATH} linkAs={Link} />
         </div>
@@ -161,11 +171,13 @@ function ChallengeRow({ entry }) {
 }
 
 /** DD5: the rail's card, a row per challenge and group. */
-export function GroupsCard({ entries, groups }) {
+export function GroupsCard({ entries, groups, own = 'known' }) {
   const empty = !entries.length && !groups.length
   return (
     <Card title="Groups and challenges" pad="list" action={{ label: 'See all', href: GROUPS_PATH, linkAs: Link }}>
-      {empty ? (
+      {empty && own !== 'known' ? (
+        <OwnUnknown own={own} className={s.railUnknown} />
+      ) : empty ? (
         <p className={s.quiet}>
           No groups or challenges yet.{' '}
           <Link to={NEW_CHALLENGE_PATH} className={s.inlineLink}>
@@ -184,7 +196,7 @@ export function GroupsCard({ entries, groups }) {
               subtitle="Private group"
               leading={<RowIcon size={32} tone="neutral" icon={<Icons.lock size={16} />} />}
               value={membersText(g.members) || undefined}
-              href={GROUPS_PATH}
+              href={groupPagePath(g.uri)}
               linkAs={Link}
               chevron={false}
               className={s.railRow}

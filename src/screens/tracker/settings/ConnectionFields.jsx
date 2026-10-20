@@ -185,8 +185,9 @@ function SourcePicker({ form, connection, onSource, tried }) {
         )}
         {form.repo.status === 'error' && !all.length && (
           <div className={s.suggestRow}>
-            <p className={f.note} role="status">
-              Couldn't list what's in your account. Type a collection name, or try again.
+            <p className={f.error} role="status">
+              <AlertIcon />
+              <span>Couldn't list what's in your account. Type a collection name, or try again.</span>
             </p>
             <Button variant="secondary" size="sm" onClick={form.retryRepo}>
               Try again
@@ -302,8 +303,9 @@ function Suggestions({ form, source, options, value, onPick, label, none }) {
       </Button>
       {!form.online && <span className={f.note}>Needs a connection</span>}
       {sample.status === 'error' && (
-        <span className={f.note} role="status">
-          {`Couldn't read your ${source.many}. Try again.`}
+        <span className={f.error} role="status">
+          <AlertIcon />
+          <span>{`Couldn't read your ${source.many}. Try again.`}</span>
         </span>
       )}
     </div>
@@ -525,7 +527,10 @@ function Preview({ form, connection, source, unit, color, connectedAt, backfille
       {p.status === 'offline' && <p className={s.line}>The preview needs a connection. It counts once you're back online.</p>}
       {p.status === 'error' && (
         <div className={s.previewFoot}>
-          <p className={s.line}>{`Couldn't read your ${source.many}.`}</p>
+          <p className={f.error} role="status">
+            <AlertIcon />
+            <span>{`Couldn't read your ${source.many}.`}</span>
+          </p>
           <Button variant="secondary" size="sm" onClick={form.retry}>
             Try again
           </Button>

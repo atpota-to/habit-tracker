@@ -227,7 +227,12 @@ check('ties share a rank; the gap names the rank above', () => {
   const first = G.rankRows([{ id: 'y', current: 12, you: true }, { id: 'z', current: 5.7 }], autumn.value)
   eq(G.gapWords(first, autumn.value), '6.3 km ahead of 2nd')
   const level = G.rankRows([{ id: 'y', current: 5, you: true }, { id: 'z', current: 5 }], autumn.value)
-  eq(G.gapWords(level, autumn.value), 'Level with 2nd')
+  eq(G.gapWords(level, autumn.value), 'Level with 1st', 'a 1st everyone shares names 1st, not a rank nobody holds')
+  const allFirst = G.rankRows([{ id: 'x', current: 5 }, { id: 'y', current: 5, you: true }, { id: 'z', current: 5 }], autumn.value)
+  eq(allFirst.map((r) => r.rank), [1, 1, 1])
+  eq(G.gapWords(allFirst, autumn.value), 'Level with 1st', 'three level at 1st')
+  const sharedFirst = G.rankRows([{ id: 'x', current: 5 }, { id: 'y', current: 5, you: true }, { id: 'z', current: 2 }], autumn.value)
+  eq(G.gapWords(sharedFirst, autumn.value), '3.0 km ahead of 3rd', 'a shared 1st reads the gap to the next rank held')
   eq(G.gapWords([{ id: 'y', current: 5, you: true, rank: 1 }], autumn.value), '', 'alone')
 })
 
@@ -575,6 +580,9 @@ check('edit locks: someone else joined, so the start and target stay and the end
   eq([m.end.editable, m.end.reason, m.end.min], [true, E.LOCK.laterOnly, '2026-11-30'])
   const unknown = E.editModel(november, { now, others: null })
   eq([unknown.start.reason, unknown.target.reason], [E.LOCK.unknown, E.LOCK.unknown], 'while who joined can’t be read')
+  eq([unknown.end.editable, unknown.end.reason, unknown.end.min], [true, E.LOCK.laterUnknown, '2026-11-30'], 'the end only moves later, and says why without claiming anyone joined')
+  const base = { name: 'x', about: '', start: '2026-11-01', end: '2026-11-20', target: '' }
+  eq(E.editFields(november, base, unknown).problem.message, E.LOCK.laterUnknown, 'an earlier end says the same words')
 })
 
 check('edit locks: running, the start is fixed and the end never goes into the past', () => {
@@ -625,11 +633,20 @@ check('targets: hours for time, whole entries for a list', () => {
 check('leaving: only a copy made for it may go too, with the honest count', () => {
   const clone = { value: { challenge: november.uri, joinedVia: 'clone' } }
   const copy = { uri: 'at://me/to.atpota.tracker.number/c', value: { name: '100 km in November', source: { uri: november.uri } } }
-  eq(E.leaveModel({ challenge: november, participation: clone, tracker: copy, entries: new Array(12).fill({}) }), { copy: true, entries: 12, label: 'Also delete my copy (12 entries)' })
+  eq(E.leaveModel({ challenge: november, participation: clone, tracker: copy, entries: new Array(12).fill({}) }), { copy: true, entries: 12, label: 'Also delete my copy (12 entries)', also: 0, note: '' })
   eq(E.leaveModel({ challenge: november, participation: clone, tracker: copy, entries: [{}] }).label, 'Also delete my copy (1 entry)')
   eq(E.leaveModel({ challenge: november, participation: clone, tracker: copy, entries: [] }).label, 'Also delete my copy (nothing logged yet)')
   eq(E.leaveModel({ challenge: autumn, participation: { value: { joinedVia: 'bind' } }, tracker: run, entries: [] }).copy, false, 'your own tracker is never offered')
   eq(E.leaveModel({ challenge: november, participation: clone, tracker: { value: { source: { uri: 'at://else' } } } }).copy, false, 'a copy of something else stays')
+  // The copy is public and set up like it, so another challenge may count with it too (D-3).
+  const other = { value: { challenge: 'at://ana/to.atpota.tracker.challenge/dec', tracker: copy.uri } }
+  const mineToo = [{ value: { ...clone.value, tracker: copy.uri } }, other, { value: { challenge: 'at://x/c/y', tracker: 'at://me/to.atpota.tracker.number/else' } }]
+  const named = E.leaveModel({ challenge: november, participation: clone, tracker: copy, participations: mineToo, nameOf: (u) => (u === other.value.challenge ? 'December climb' : '') })
+  eq([named.label, named.also, named.note], ['Also delete my copy (nothing logged yet)', 1, 'It also counts for December climb.'], 'a copy that counts elsewhere says where')
+  eq(E.leaveModel({ challenge: november, participation: clone, tracker: copy, participations: mineToo }).note, 'It also counts for another challenge.', 'unnamed: another challenge')
+  const two = [...mineToo, { value: { challenge: 'at://b/c/z', tracker: copy.uri } }]
+  eq(E.leaveModel({ challenge: november, participation: clone, tracker: copy, participations: two }).note, 'It also counts for 2 other challenges.')
+  eq(E.leaveModel({ challenge: november, participation: clone, tracker: copy, participations: [{ value: { ...clone.value, tracker: copy.uri } }] }).note, '', 'only this one: no note')
 })
 
 console.log(`\n${passed} passed, ${failed} failed`)

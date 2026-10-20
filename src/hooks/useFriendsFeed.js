@@ -2,8 +2,9 @@
 // one per person per check-in session (utils/friendsFeed.js).
 //
 //   const feed = useFriendsFeed('following')   // 'following' | 'all'
-//   { cards, loading, settled, failed, loadingMore, hasMore, loadMore,
-//     configured, live, followingCount, ownOnly, online, refresh }
+//   { cards, loading, settled, failed, refreshing, loadingMore, hasMore,
+//     moreFailed, moreNeedsNet, loadMore, configured, live, followingCount,
+//     ownOnly, online, refresh }
 //
 // - `settled` is false until the scope's first AppView read has come back
 //   (`loading` is the same thing, kept for callers): until then the screen
@@ -11,7 +12,8 @@
 //   check-ins show here so far", which would be a guess. A refresh later
 //   (pull to refresh, a new follow) keeps the cards it has. `failed`: the
 //   AppView answered that read with an error (useFeed#failed), which is not
-//   the same as nothing to show.
+//   the same as nothing to show; `moreFailed`, the same for the last older
+//   page (Show older stays, to try it again).
 //
 // - Following and All read the AppView through hooks/useFeed (paged by
 //   `indexedAt`, your blocks and follows in the key). It degrades to empty
@@ -55,6 +57,7 @@ import { effectiveProfile } from '../utils/profile.js'
 import { cardGate, cardWords, clusterItems, decorateAppItem, decorateOwnItem, itemTime, mergeOwnItems, occurrenceIndex } from '../utils/friendsFeed.js'
 import { markAppViewLive, useFriendsAppView } from './useFriendsAppView.js'
 import { useFriendsOccurrences } from './useFriendsOccurrences.js'
+import { useOwnRecords } from './useOwnRecords.js'
 
 const DAY = 86400000
 /** How far back your own entries reach before "Show older" (days). */
@@ -115,6 +118,7 @@ export function useFriendsFeed(scope = 'following', { now = new Date() } = {}) {
   const readKey = configured && active ? (all ? 'global' : 'following') : 'none'
   const feed = useFeed(readKey)
   const av = useFriendsAppView()
+  const ownState = useOwnRecords()
   // The scope's first read has come back (useFeed#settled): until then the
   // page shows its loading state (a switch of scope starts over).
   const settled = readKey === 'none' || feed.settled
@@ -185,12 +189,12 @@ export function useFriendsFeed(scope = 'following', { now = new Date() } = {}) {
         .filter((c) => cardWords(c, now).shown)
         .map((c) => {
           const edge = viewer && c.actorDid ? (edges.has(`${viewer} ${c.actorDid}`) ? edges.get(`${viewer} ${c.actorDid}`) : null) : null
-          return { ...c, gate: cardGate(c, { viewerDid: viewer, follows: isFollowing, edge }) }
+          return { ...c, gate: cardGate(c, { viewerDid: viewer, follows: isFollowing, edge, own: ownState }) }
         }),
     // edgeTick re-reads the edge cache; follows re-runs the local half; the
     // minute (nowMs) only matters to `shown` through the card's words.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [clustered, viewer, edgeTick, follows],
+    [clustered, viewer, edgeTick, follows, ownState],
   )
 
   const loadMore = () => {
@@ -207,8 +211,13 @@ export function useFriendsFeed(scope = 'following', { now = new Date() } = {}) {
     // Only the first read: a refresh keeps the cards it has.
     loading: !settled,
     settled,
+    // A read of the first page again (Try again, pull to refresh) after the first.
+    refreshing: settled && !!feed.loading,
     loadingMore: feed.loadingMore,
+    moreFailed: settled && !!feed.moreFailed,
     hasMore: settled && ((configured && feed.hasMore) || ownOlder),
+    // The next older page is the AppView's (else your own, which reads offline).
+    moreNeedsNet: settled && configured && !!feed.hasMore,
     loadMore,
     configured,
     live: av.live,

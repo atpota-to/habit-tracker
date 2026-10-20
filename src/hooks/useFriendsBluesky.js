@@ -9,12 +9,14 @@
 // your Bluesky follows off the public Bluesky AppView, then which of them
 // have a public tracker in the app's AppView. While the AppView is dark
 // nobody can be shown to use the app, so `people` stays empty and the card
-// stays hidden (never a guess). Someone you follow from the card stays on
+// stays hidden (never a guess), as it does until the store has read your
+// own follows (hooks/useOwnRecords). Someone you follow from the card stays on
 // it for the visit, their button turned to Following, so focus never falls
 // out from under you; blocks either way leave them out.
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useAuth } from './useAuth.js'
 import { useChallengeBlocks } from './useChallengeBlocks.js'
+import { useOwnRecords } from './useOwnRecords.js'
 import { useTrackers } from '../state/trackerStore.js'
 import { supabase } from '../services/supabase.js'
 import { loadBskyFollows, loadPublicTrackerNames } from '../services/friendsService.js'
@@ -52,7 +54,9 @@ export function useFriendsBluesky({ enabled = true } = {}) {
   const { follows } = useTrackers()
   const blocked = useChallengeBlocks(enabled ? viewer : null)
   const followingKey = (follows || []).map((f) => f.value?.subject).filter(Boolean).sort().join(' ')
-  const on = !!(enabled && viewer && supabase)
+  // "Whom you don't follow here yet" holds only once the store has read your follows.
+  const own = useOwnRecords()
+  const on = !!(enabled && viewer && supabase && own === 'known')
   const [state, setState] = useState(() => (on && cache.has(viewer) ? { ...cache.get(viewer), ready: true } : { follows: [], byDid: new Map(), ready: !on }))
 
   useEffect(() => {

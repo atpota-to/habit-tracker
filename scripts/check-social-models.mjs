@@ -110,6 +110,7 @@ import { ogImageUrl, shareUrl } from '../src/utils/og.js'
 import { pluralize } from '../src/utils/format.js'
 import { formatDuration, formatDurationPadded } from '../src/utils/duration.js'
 import { formatNum } from '../src/utils/format.js'
+import { ownRecordsState } from '../src/utils/ownRecords.js'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 
@@ -733,6 +734,11 @@ group('engagement · likeCountWithLocal', () => {
   ok(same(likeCountWithLocal({ uri: ENTRY, likeCount: 0, likedByMe: true }, []), { liked: false, count: 0 }), 'never below 0')
   ok(same(likeCountWithLocal({ likeCount: 1 }, likes, ENTRY), { liked: true, count: 2 }), 'a separate subject URI (the thread)')
   ok(same(likeCountWithLocal(null, null), { liked: false, count: 0 }), 'nothing')
+  // Before the store has read your likes the AppView's stands, until you take it back.
+  const indexed = { uri: ENTRY, likeCount: 3, likedByMe: true }
+  ok(same(likeCountWithLocal(indexed, [], ENTRY, { known: false }), { liked: true, count: 3 }), 'not known: the AppView\'s like is yours')
+  ok(same(likeCountWithLocal(indexed, [], ENTRY, { known: false, unliked: new Set([ENTRY]) }), { liked: false, count: 2 }), 'not known: an unlike this session lets go')
+  ok(same(likeCountWithLocal(indexed, likes, ENTRY, { known: false, unliked: new Set([ENTRY]) }), { liked: true, count: 3 }), 'not known: liked again after it')
 })
 
 group('connection · the preview', () => {
@@ -810,6 +816,16 @@ group('presetShape · pinned', () => {
   ok(personaShape({ presetIds: ['a'] }, () => ({ substrate: 'number', inputMethod: 'toggle' })) === 'yesno', 'all yes/no reads yes/no')
 })
 
+group('ownRecords · an empty list is none only once the store has read it', () => {
+  ok(ownRecordsState({ status: 'ready', loadedAt: 1, settledAt: 1 }, true) === 'known', 'a load this session came back complete')
+  ok(ownRecordsState({ status: 'error', settledAt: 1 }, true) === 'failed' && ownRecordsState({ status: 'error', settledAt: 1 }, false) === 'offline', 'a failed first load: failed, or offline')
+  ok(ownRecordsState({ status: 'loading' }, true) === 'wait' && ownRecordsState({ status: 'idle' }, true) === 'wait', 'still loading')
+  ok(ownRecordsState({ status: 'ready', loadedAt: null, settledAt: null }, true) === 'wait', 'a snapshot whose load is on its way')
+  ok(ownRecordsState({ status: 'ready', loadedAt: null, settledAt: null }, false) === 'known', 'a snapshot offline with no load yet stands (offline first)')
+  ok(ownRecordsState({ status: 'ready', loadedAt: null, settledAt: 5 }, true) === 'failed' && ownRecordsState({ status: 'ready', loadedAt: null, settledAt: 5 }, false) === 'offline', 'a partial load proves nothing')
+  ok(ownRecordsState({ status: 'ready', loadedAt: 3, settledAt: 5 }, false) === 'known', 'a later partial load keeps a complete one')
+})
+
 /* ==========================================================================
    reportService.SUBJECT_LABEL
    ========================================================================== */
@@ -839,6 +855,7 @@ const PURE = [
   'src/utils/connection.js',
   'src/utils/onboarding.js',
   'src/utils/presetShape.js',
+  'src/utils/ownRecords.js',
 ]
 const HOOKS = [
   'useActorSearch',
@@ -934,6 +951,8 @@ export const unlikeSubject = () => {}
 export const postComment = async () => null
 export const isFollowing = (did) => (S().state.follows || []).some((f) => f.value?.subject === did)
 export const blockedDids = () => []
+export const getTrackerState = () => S().state
+export const unblockUser = async () => {}
 export const markTrackerShared = () => {}
 export const saveProfile = async () => {}
 export const importBskyProfile = async () => ({ ok: false })
@@ -1058,7 +1077,7 @@ export { React, renderToString }
         ok(html.includes('ok'), 'every hook renders')
         for (const h of HOOKS.map((x) => path.basename(x, '.js'))) ok(typeof H[h] === 'function', `${h} is exported`)
         ok(typeof H.useImageDraft === 'function' && typeof H.blobForDraft === 'function' && typeof H.commitOnboardingProfile === 'function' && H.FEED_PAGE === 40 && H.PROFILE_FEED_PAGE === 30, 'the helpers beside them')
-        ok(same(got.search0, { results: [], loading: false, settled: false }) && got.search1.settled === false, 'useActorSearch starts empty and unsettled')
+        ok(same(got.search0, { results: [], loading: false, settled: false, failed: false }) && got.search1.settled === false && typeof got.search0.retry === 'function', 'useActorSearch starts empty and unsettled')
         ok(got.feed.loading === true && same(got.feed.items, []) && got.feed.hasMore === false && typeof got.feed.loadMore === 'function', 'useFeed starts loading')
         ok(got.discover.loading === false, 'useFeed loads nothing for another scope')
         ok(got.threadMine.isMine && got.threadMine.allowed && got.threadMine.reason === '', 'your own entry is open to you')

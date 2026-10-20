@@ -1,7 +1,7 @@
 // useFriendsGroups(now): what Friends shows under "Groups and challenges"
 // (D11's carousel, DD5's rail and featured challenge; data-map §6.11).
 //
-//   { entries, groups, featured }
+//   { entries, groups, featured, own }
 //
 // - `entries`: every challenge you can see, ordered by utils/friendsGroups
 //   (running ending soonest, upcoming, recently ended): the ones you created
@@ -12,13 +12,19 @@
 //   (read once for a group you own; only the owner may list members).
 //   A group that runs a challenge you can see still lists once as a group.
 // - `featured`: the next upcoming challenge you haven't joined, yours or a
-//   public one from the AppView (hooks/useFeaturedChallenge), or null.
+//   public one from the AppView (hooks/useFeaturedChallenge), or null; null
+//   too until the store has loaded your challenges (`own`), so it never
+//   offers Join on one you are in.
+// - `own`: hooks/useOwnRecords's word on the store's lists ('known' |
+//   'wait' | 'offline' | 'failed'): an empty `entries` means none only once
+//   it is 'known'.
 import { useEffect, useMemo } from 'react'
 import { useTrackers } from '../state/trackerStore.js'
 import { loadMembers, loadSpaceLabel, useSpaces } from '../state/spaceStore.js'
 import { useHomeChallenges } from './useHomeChallenges.js'
 import { useFeaturedChallenge } from './useFeaturedChallenge.js'
 import { challengeEntries } from '../utils/friendsGroups.js'
+import { useOwnRecords } from './useOwnRecords.js'
 
 export function useFriendsGroups(now = new Date()) {
   const { challenges, participations } = useTrackers()
@@ -54,8 +60,9 @@ export function useFriendsGroups(now = new Date()) {
     members: Array.isArray(spaces.membersBySpace[g.uri]) ? spaces.membersBySpace[g.uri].length : null,
   }))
 
-  const featured = useFeaturedChallenge(entries, now)
-  return { entries, groups, featured }
+  const ownState = useOwnRecords()
+  const featured = useFeaturedChallenge(entries, now, { active: ownState === 'known' })
+  return { entries, groups, featured: ownState === 'known' ? featured : null, own: ownState }
 }
 
 export default useFriendsGroups

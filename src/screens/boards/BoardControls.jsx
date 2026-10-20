@@ -14,6 +14,7 @@ import { Button, Icons, Menu, Select } from '../../ui'
 import { useTrackers } from '../../state/trackerStore.js'
 import { openBskyCompose } from '../../state/uiStore.js'
 import { useAuth } from '../../hooks/useAuth.js'
+import { useMinute } from '../../hooks/useMinute.js'
 import { boardCharts, boardName, boardOptions } from '../../utils/dashboard.js'
 import { boardSharePayload } from '../../utils/shareBoard.js'
 import { BoardNameSheet, DeleteBoardSheet } from './BoardSheets.jsx'
@@ -25,6 +26,7 @@ const later = (fn) => setTimeout(fn, 60)
 export function useBoardControls({ phone, board }) {
   const { widgets, trackers, entriesByTracker } = useTrackers()
   const { session } = useAuth()
+  const now = useMinute()
   const [sheet, setSheetState] = useState(null) // 'new' | 'rename' | { del: dashboard, count }
   const selectRef = useRef(null)
   const close = useCallback(() => setSheetState(null), [])
@@ -57,8 +59,8 @@ export function useBoardControls({ phone, board }) {
 
   // Null when no chart on it may be posted (each one off your profile, in a space, or without a figure).
   const share = useMemo(
-    () => (dashboard ? boardSharePayload({ dashboard, widgets, trackers, entriesByTracker, session }) : null),
-    [dashboard, widgets, trackers, entriesByTracker, session],
+    () => (dashboard ? boardSharePayload({ dashboard, widgets, trackers, entriesByTracker, session, now }) : null),
+    [dashboard, widgets, trackers, entriesByTracker, session, now],
   )
   const menu = dashboard ? (
     <Menu

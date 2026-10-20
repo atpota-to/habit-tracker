@@ -27,13 +27,19 @@ function toLevel(row) {
 }
 
 // One DID's level row (the authoritative XP for that account), or null.
-export async function loadLevel(did) {
+// `onError` (optional) hears a read that failed, which still answers null, so
+// a screen can tell "couldn't load" from "no level yet".
+export async function loadLevel(did, { onError = null } = {}) {
   if (!supabase || !did) return null
   try {
     const { data, error } = await supabase.from(LEVELS_VIEW).select(COLS).eq('did', did).maybeSingle()
-    if (error) return null
+    if (error) {
+      onError?.(error)
+      return null
+    }
     return toLevel(data)
-  } catch {
+  } catch (e) {
+    onError?.(e)
     return null
   }
 }
@@ -55,7 +61,9 @@ export async function loadLevels(dids = []) {
 }
 
 // Top accounts by XP for the leaderboard, newest-first ties broken by DID.
-export async function loadLeaderboard({ limit = 50 } = {}) {
+// `onError` (optional) hears a read that failed, which still answers empty, so
+// the leaderboard can tell "couldn't load" from "not running yet".
+export async function loadLeaderboard({ limit = 50, onError = null } = {}) {
   if (!supabase) return []
   try {
     const { data, error } = await supabase
@@ -63,9 +71,13 @@ export async function loadLeaderboard({ limit = 50 } = {}) {
       .select(COLS)
       .order('xp', { ascending: false })
       .limit(limit)
-    if (error) return []
+    if (error) {
+      onError?.(error)
+      return []
+    }
     return (data || []).map(toLevel).filter((r) => r && r.xp > 0)
-  } catch {
+  } catch (e) {
+    onError?.(e)
     return []
   }
 }

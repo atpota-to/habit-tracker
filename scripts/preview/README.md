@@ -25,7 +25,7 @@ on the page went wrong (see "Failure checks").
 | `socialFixture.mjs` | `--social`: `buildSocialFixture(base, now, { stripe, bskyBio })` → the people around Alex (`directory`), each one's public repo (`repos`, Alex's is the base fixture's plus `own`), what `--social` adds to Alex's live repo (`own`) and cold paint (`snapshot`), the like the levels view leaves out (`levelsExempt`), the supporters, the Notifications read mark. Nothing is dated after `now`. `buildDirectory(base)` is the people alone (`--referral`); `socialPath` and `socialNames` serve the targets. |
 | `appview.mjs` | `--social`: `buildAppView(social, { log, warn, mode })` indexes every repo with the consumer's own registry and row mapper (`jetstream-consumer/src/collections.js`, `mapper.js`), works out the four views the way the SQL does, and answers PostgREST (`handle({ method, url, headers })`, which never throws), as strict about columns as PostgREST (`sqlColumns()` reads them from `sql/*.sql`). `mode` is `--appview`'s. |
 | `socialNet.mjs` | `--social` (identity alone for `--referral`): the public Bluesky AppView (profiles, at most 25 a call; Bluesky follows), the PLC directory and the people's PDS, answered from the same fixture. |
-| `flags.mjs` | The run-wide flags' file-name suffix, the BFF answers they own (Stripe, blob uploads, `--fail-writes`, `--report`), the `--verbose` write log, the `choose:` step, and the `PREVIEW_URL` server check. |
+| `flags.mjs` | The run-wide flags' file-name suffix, the BFF answers they own (Stripe, blob uploads, `--fail-writes`, `--report`, `--first-load`), the `--verbose` write log, the `choose:` and `--goto` steps, `--preload`'s lazy modules, and the `PREVIEW_URL` server check. |
 
 Nothing under `src/`, `backend/` or `lexicons/` is touched: the harness works
 entirely from outside the app. It imports one app module, the framework-free
@@ -80,7 +80,9 @@ real Gabarito and Rethink Sans with no font cache to fetch.
    `tracker-checkin-device-<did>`, and Later, `tracker-checkin-later-<did>`,
    when it holds something). The app therefore boots **signed in and already
    painted**, then confirms itself against the fake PDS. Signed out, only
-   the theme (and `--no-shortcuts`) land.
+   the theme (and `--no-shortcuts`) land. With `--cold` (and `--first-load`)
+   the snapshot is not seeded, and one an earlier target's load left behind
+   is removed, so every target starts as a new device.
 4. **The clock.** The fixture is built at a moment and the browser clock is
    pinned to it (`context.clock.setFixedTime`: `Date` stands still, timers
    still fire). The default moment is the artboards' own, **Sunday 18 October
@@ -89,15 +91,17 @@ real Gabarito and Rethink Sans with no font cache to fetch.
    moves both, `--clock` the browser only, `--tz` the zone.
 5. **Readiness.** For each target: wait for `<html data-app>` to reach the
    phase the scenario expects (`ready`; `signed-out` with `--logged-out`;
-   `onboarding` for the `first-run` variant; `booting` with `--booting`),
+   `onboarding` for the `first-run` variant; `booting` with `--booting`;
+   `booting` or `ready` with `--first-load hold` on a cold device),
    then for `main#main[data-screen]` to be the route's screen rather than the
    lazy-load fallback (`data-screen="loading"`) or the boot screen, then for
    the fake BFF to go quiet (no request in flight for 350 ms), so the store's
    load against the fake PDS has landed. With `--social` the fake AppView and
    the other hosts count as well (a read `--appview hold` holds does not), and
    `/notifications` gets another second (and quiet again), because it marks
-   itself read 800 ms after its read. Then the steps, `--wait`, the checks and
-   the shot.
+   itself read 800 ms after its read; the reads `--first-load hold` holds
+   don't count either. Then `--preload`, `--offline`, the steps, `--wait`,
+   the checks and the shot.
 6. **Contexts.** One browser context per scenario × size × theme (the seeds
    and the fake PDS are per context, so a click path that writes on one pass
    never leaks into the next), up to `--jobs` (4) at a time.
@@ -109,7 +113,7 @@ A run exits 1, listing every problem with its size, theme and path, when:
 - the page logs a `console.error` (React's StrictMode warnings print there,
   so the UI must be warning-free), throws a `pageerror`, shows the Vite error
   overlay, or leaves `#root` empty;
-- a `--click`/`--type`/`--press` step fails;
+- a `--click`/`--type`/`--press`/`--goto` step fails;
 - the **DOM contract** breaks: `html[data-app]` is not the phase expected;
   there is not exactly one `<main>`, it is not `main#main`, it has no
   `data-screen` or its `tabindex` is not `-1`; the route error screen
@@ -125,7 +129,8 @@ A run exits 1, listing every problem with its size, theme and path, when:
   the run is refused before anything is shot).
 
 A failed target is still shot, so the PNG shows what went wrong. A region left
-`aria-busy="true"` at the shot is printed as a note, not a failure.
+`aria-busy="true"` at the shot, and a module `--preload` couldn't import, are
+printed as notes, not failures.
 
 ## Flags
 
@@ -158,6 +163,10 @@ A failed target is still shot, so the PNG shows what went wrong. A region left
                      (the report sheet's Send offline) is pressed anyway, as a person can
 --type <text>        type into the focused element
 --press <key>        press a key (Enter, Escape, Space, n, /)
+--goto <path>        move the loaded app to <path> (or a shortcut: checkin:evening, detail:Run)
+                     without a reload, through the app's router (app/nav.js#go; a pushState and
+                     a popstate event if that can't be had), then wait for its screen. A step,
+                     in order with --click, --type and --press (below)
 --tag <suffix>       appended to the name: <name>-<tag>-<size>-<theme>.png
 --wait <ms>          extra settle time before the shot
 --full               full-page screenshot instead of the viewport
@@ -185,7 +194,20 @@ A failed target is still shot, so the PNG shows what went wrong. A region left
 --report <mode>      what the fake BFF's /moderation/report answers (below): sent (default) |
                      not-set-up | signed-out | rate-limited | error | hold
 --bsky-profile       an app.bsky.actor.profile record in the account's own repo
---offline            the browser goes offline once the app has booted and loaded
+--offline            the browser goes offline once the app has booted and loaded (and the lazy
+                     screens are preloaded: --preload)
+--preload            once the app has loaded, import every lazy screen module the route table
+                     uses (src/app/screens.jsx, plus the log and report sheets and the landing),
+                     as the PWA's precache has them in production; on with --offline
+--no-preload         don't (--offline then shows the route error for a screen not yet loaded)
+--cold               a device with no store snapshot (tracker-cache-v2-<did> is not seeded), so
+                     the app waits for its first load (below)
+--first-load <mode>  the account's first load goes wrong (below): fail (each of its collections'
+                     first read answers 503; Try again then loads) | hold (every read of its
+                     collections held until the shot). Implies --cold
+--no-cold            keep the snapshot under --first-load (a returning device whose load fails:
+                     the shots match the default ones, except a link to a record the snapshot
+                     lacks, which says it didn't load rather than gone)
 --no-shortcuts       turn this device's keyboard shortcuts off (tracker-keyboard-shortcuts = 0)
 --jobs <n>           browser contexts in parallel (default 4, max 8)
 --out <dir>          default scripts/preview/out (use your own when several people shoot at once)
@@ -193,8 +215,9 @@ A failed target is still shot, so the PNG shows what went wrong. A region left
 --verbose            echo every console message, page error and failed request, every write
                      the app makes (a record's visibility, engagement, source, space, subject
                      and subjectDid first and whole, the rest clipped at 600 characters; a
-                     write --fail-writes refused says so) and what the fake AppView couldn't
-                     answer (a 400 or 500 from it is printed, and noted, without --verbose too)
+                     write --fail-writes refused says so), where each --goto landed, and what
+                     the fake AppView couldn't answer (a 400 or 500 from it is printed, and
+                     noted, without --verbose too)
 -h, --help           usage
 ```
 
@@ -263,9 +286,11 @@ other: `--logged-out` gives `landing` (`/`), `sign-in` (`/sign-in`),
 `settings-spaces-with-spaces` with it; a space record's own name already
 starts `space-`). The run-wide flags add theirs, in this
 order: `-social`, `-appview-<mode>`, `-unread`, `-referral`, `-referrals-<n>`,
-`-stripe-<mode>`, `-bsky-profile`, `-offline`, `-fail-writes-<kind>[-<collection>]`,
+`-stripe-<mode>`, `-bsky-profile`, `-offline`, `-cold` (alone) or
+`-first-load-<mode>[-warm]` (`-warm` with `--no-cold`), `-fail-writes-<kind>[-<collection>]`,
 `-report-<mode>`, `-share-<tracker>[-<trigger>]` (`friends-social-phone-light.png`, `settings-stripe-supporter-phone-light.png`,
-`friends-social-fail-writes-4xx-app-bsky-feed-post-phone-light.png`).
+`friends-social-fail-writes-4xx-app-bsky-feed-post-phone-light.png`, `home-first-load-fail-phone-light.png`).
+`--preload` and the steps (`--goto` among them) add nothing: use `--tag`.
 
 ## `--all`
 
@@ -286,9 +311,9 @@ address it must end at:
 `--all` takes `--size`, `--theme`, `--os`, `--now`, `--clock`, `--tz`,
 `--out`, `--wait`, `--full`, `--jobs`, `--safe-area`, `--no-shortcuts`,
 `--tag` and the run-wide flags (`--social`, `--referral`, `--referrals`,
-`--stripe`, `--bsky-profile`, `--offline`, `--share`, which then apply to every
+`--stripe`, `--bsky-profile`, `--offline`, `--preload`, `--cold`, `--share`, which then apply to every
 row; `--share` leaves the first-run row, which has no trackers, as it is); it refuses
-targets, steps and the scenario flags, which it sets per row itself. When a screen lands, add its route here if it has a new address.
+targets, steps (`--goto` too), `--first-load` (its rows couldn't land) and the scenario flags, which it sets per row itself. When a screen lands, add its route here if it has a new address.
 
 ## `--logged-out` (the sign-in)
 
@@ -406,7 +431,7 @@ real state until the consumer deploys. `--social` lights it up:
 - **Alex's own repo** gains three records, under `--social` only: the like on
   Mira's Run (D11 and DD5 draw her heart filled) and `app.bsky.graph.follow`
   records for Priya and Ben, which `getFollows` answers from (DD5's "You follow
-  them on Bluesky" card, ready for when Friends reads it; the connection
+  them on Bluesky" card, which Friends draws from them; the connection
   picker now lists Bluesky follows in Alex's repo too). The like is in the
   store's cold paint as well. **The trade-off:** a like is 2 XP. The levels
   view leaves that one like out, so with the AppView answering (every
@@ -433,8 +458,8 @@ that differs from the artboard (see "Known gaps" below):
 
 | Who | What the screens show |
 |---|---|
-| **Mira Okafor** `miraokafor.bsky.social` | today 20:06 to 20:12: Run 8.4 km ("Canal loop, finally dry."), Water 8 of 8, Meditate, Reading 40m; 3 likes (Jonas, Sam and Alex: the filled heart) and Sam's reply "Dry at last. Same loop tomorrow?" on her Run; this week Run 32.1 km, Reading 5h 05m, the garden note "Picked chard. Last of the tomatoes are on the sill."; five nights of Sleep averaging 7h 20m under a mean goal (D15's tile, "7h 20m · average this week"); her own profile record ("Runner, slow gardener, reads on the bus."); Level 14 Dedicated, 212 followers, 180 following, the head on one line (no supporter chip, as D15 draws it); referred 5; an **unlisted** Mood she rates at 20:11, inside her card's window, which must never show |
-| **Sam Lee** `samlee.bsky.social` | today 19:15: Reading 1h 10m, Water 6 of 8; an **unlisted** Run, 22.4 km in October, that still counts on Autumn kilometres (and so stays off Discover and his profile); replies on Alex's Thursday run |
+| **Mira Okafor** `miraokafor.bsky.social` | today's evening check-in, 20:05 to 20:12 (D11, DD5 "Evening check-in · 20:12"): Run 8.4 km ("Canal loop, finally dry."), Water 8 of 8, Meditate, Reading 40m; her check-ins singleton (Evening: Run, Water, Meditate, Garden log, Reading) and an occurrence for every evening she logged since off 15, on her PDS (in progress, with no finish or skips, when `--now` falls inside it); 3 likes (Jonas, Sam and Alex: the filled heart) and Sam's reply "Dry at last. Same loop tomorrow?" on her Run; this week Run 32.1 km, Reading 5h 05m, the garden note "Picked chard. Last of the tomatoes are on the sill."; five nights of Sleep averaging 7h 20m under a mean goal (D15's tile, "7h 20m · average this week"); her own profile record ("Runner, slow gardener, reads on the bus."); Level 14 Dedicated, 212 followers, 180 following, the head on one line (no supporter chip, as D15 draws it); referred 5; an **unlisted** Mood she rates at 20:11, inside her card's window, which must never show |
+| **Sam Lee** `samlee.bsky.social` | today's evening check-in at 19:15 (DD5): Reading 1h 10m (18:00 to 19:10), Water 6 of 8, with his check-ins (Evening: Reading, Water) and occurrences on his PDS; an **unlisted** Run, 22.4 km in October, that still counts on Autumn kilometres (and so stays off Discover and his profile); replies on Alex's Thursday run |
 | **Jonas Berg** `jonasberg.bsky.social` | today's morning check-in 07:40: Run 12.0 km, Sleep 6h 50m, Stretch; Run 58.3 km in October; shows his check-in streak (22 days; preferences, check-ins and their occurrences on his PDS); Level 16; his invite-only, unlisted **Sunday long runs** (Alex, Mira and Sam on the list) |
 | **Ana Ruiz** | Run 31.0 km in October, push-ups (only people she follows can reply, and she follows Alex, so Alex may); made **100 km in November** (starts on the 1st, 214 in, Jonas among them, and his note on it: "Canal loop on the 1st, anyone?"); follows Alex since Thursday |
 | **Tomas Kral** | Couch to 5k, Run 9.8 km in October, steps (only his followers can reply, so Alex reads "Only followers can respond here."); followed Alex this morning |
@@ -469,25 +494,34 @@ node scripts/preview/shoot.mjs --social /friends --size wide                    
 node scripts/preview/shoot.mjs --social person:Mira person:Mira/check-ins person:Mira/followers person:Jonas
 node scripts/preview/shoot.mjs --social activity:Mira activity:Ben "challenge:Autumn kilometres" "challenge:100 km in November" detail:Mira/Run
 node scripts/preview/shoot.mjs --social --now 2026-10-18T12:00 /friends /notifications --tag noon
-node scripts/preview/shoot.mjs --social --verbose /friends --click "Like, 0 likes"
+node scripts/preview/shoot.mjs --social --verbose /friends --click Like   # Sam's card: no figure yet, so plain "Like"
 ```
+
+The Friends cards read the people's check-ins as the app does: their
+check-ins singleton and occurrences straight off their PDS
+(`hooks/useFriendsOccurrences.js`, through `socialNet.mjs`; the AppView
+doesn't index occurrences, D-2), so Mira's card heads "Evening check-in ·
+20:12", Sam's "Evening check-in · 19:15" and Jonas's "Morning check-in ·
+07:40", as D11 and DD5 draw them.
 
 ### Known gaps against the artboards
 
 What the `--social` shots show today that an artboard draws differently.
 `check-preview-social` sets what the app works out (its own pure code, over
-the queries its hooks send to the fake AppView) beside what the artboard
-draws for D15's Sleep tile, the Autumn kilometres rank on Friends and Home
-(D11, DD5, DD1), D14's head count and DD5's featured card, which now agree
-(`ok`), and for D12's "Start any day", which prints a `gap` line.
+the queries its hooks send to the fake AppView and the people's PDS) beside
+what the artboard draws for D15's Sleep tile, the Autumn kilometres rank on
+Friends and Home (D11, DD5, DD1), D14's head count, DD5's featured card and
+the Friends cards' check-in heads (D11, DD5), which now agree (`ok`), and for
+D12's "Start any day", which prints a `gap` line. Fixed and gone from the
+table: the Friends cards' check-in names (the fixture gives Mira and Sam
+their evening occurrences), DD5's "You follow them on Bluesky" (Friends
+builds it from `getFollows`), and Notifications, which names people
+("Mira Okafor replied", "MO") as every other screen does.
 
 | Artboard | Draws | Renders | Where |
 |---|---|---|---|
 | D12 | 8 glasses, 30 days "Start any day · 1.2k joined" | "74 days left · 1.2k joined" | the lexicon: a challenge requires `startDate` and `endDate`, so a rolling "start any day" window has no record to say it; the fixture runs it 1 October to 31 December |
 | D12, DD5 | Read every day "17 of 18 days" | "10 of 18 days" | the base fixture: Alex reads on 10 of October's 18 days (`READING_DAYS_BEFORE` skips about a third of the days before this week; more reading days would move the 4160 XP that D16 and the checks pin) |
-| D11, DD5 | "Evening check-in · 20:12", "Morning check-in · 07:40" | the time alone | Friends cards |
-| DD5 | "You follow them on Bluesky": Priya, Ben | not built (the harness answers `getFollows`) | `screens/friends/Friends.jsx` |
-| (every other screen) | "Mira Okafor", "MO" | Notifications names people by handle ("@miraokafor.bsky.social", "MI") | `screens/notifications/Notifications.jsx` |
 | D16 | "23 days checked in · only you see this" | "24 days checked in" | `utils/youSettings.js`: the longest current streak across your check-ins (the morning's 24, where D16 drew the evening's 23); "only you see this" left out on purpose (one privacy sentence per screen, the Show my streak row says it) |
 | D16 | "12 badges" | "7 badges" | the badges this fixture earns (`BADGES` tested against the derived stats) |
 | D16 | "Check-in times · 07:00 · 20:30" | "Check-ins · 3" | `utils/youSettings.js`: the row counts the check-ins (spec §10.9) |
@@ -595,9 +629,129 @@ the steps and the shot (`navigator.onLine` false, every request fails), so the
 offline words and queued writes can be shot. Each target goes back online to
 load.
 
+**`--preload`**, which `--offline` turns on: in production the PWA precaches
+every screen's chunk, but the dev server only serves a lazy screen when it is
+first asked for, so a step that moves offline to a screen not yet loaded would
+meet the route error ("This page didn't load"). Before going offline the run
+imports every lazy module the route table uses (`src/app/screens.jsx`'s
+`LOADERS`, plus `OverlayHost.jsx`'s log and report sheets and
+`AppRoot.jsx`'s landing; `flags.mjs#lazyModuleUrls` reads them off the
+source), into the page's own module map, so the app's `React.lazy()` finds
+them there. Nothing renders differently for it. `--no-preload` shoots the
+route error on purpose; `--preload` alone works online too. A module that
+won't import is a note.
+
 ```
 node scripts/preview/shoot.mjs --offline / /friends --social
-node scripts/preview/shoot.mjs --offline --social /friends --click "Like, 0 likes" --tag queued   # "Offline · 1 change to sync"
+node scripts/preview/shoot.mjs --offline --social /friends --click Like --tag queued   # "Offline · 1 change to sync"
+node scripts/preview/shoot.mjs --offline /trackers --click "New tracker" --size desktop --tag new   # New tracker, offline
+node scripts/preview/shoot.mjs --offline /trackers --click New --tag new                            # the same on a phone ("+ New")
+node scripts/preview/shoot.mjs --offline --no-preload /trackers --click "New tracker" --size desktop --tag new-nopreload   # the route error
+```
+
+## `--cold` and `--first-load <fail|hold>` (P6.18)
+
+A new device and its first load. `--cold` seeds no store snapshot
+(`tracker-cache-v2-<did>`; one an earlier target's load wrote is removed
+too), so the gate holds the boot screen until the first load against the fake
+PDS lands (`app/gate.js`), then the app paints from what it read. On its own
+the shots end as the default ones do (the file name gains `-cold`).
+
+`--first-load` makes that first load go wrong, so the loading and the
+failed-first-load states can be shot. It implies `--cold` (`--no-cold` keeps
+the snapshot: a returning device whose load fails, `-warm` in the name; see
+the paragraph on `-warm` below for what that shows):
+
+- `fail`: the first `com.atproto.repo.listRecords` of each of the account's
+  own collections answers 503 (`{ success: false, code: 'UpstreamFailure' }`,
+  as the BFF relays a PDS that didn't answer), so the store's first load
+  fails (`status: 'error'`, its entries read throws) and the gate opens on an
+  empty account. A screen that draws its own card for it says it there, with
+  Try again, and LoadErrorPrompt's toast stands aside while the card is up
+  (`state/loadErrorStore.js#useLoadErrorCard`, through `hooks/useLoadRetry`
+  on most): Home's card ("Your trackers didn't load"), the check-in's, the
+  summary's, the check-ins list's and setup's, the log sheet's picker, the
+  Trackers list's and board's error, the card in the level card's place on
+  You and Achievements ("Your level and badges come from them":
+  `screens/you/LoadFailed.jsx`), and Friends' and Groups' "Couldn't load your
+  challenges." (`screens/groups/OwnUnknown.jsx`). The toast (Try again)
+  shows where no screen says it (Settings, for one). Every later read goes
+  through, so `--click "Try again"` (the store's refresh) loads the account and
+  the recovery can be shot. Reads of other repos and `getRecord` are left alone.
+- `hold`: every `listRecords` of the account's collections is held open until
+  the shot (and answered after it), so the first load never lands. The gate
+  holds the boot screen (`data-app="booting"`, `data-screen="booting"`); the
+  run accepts `ready` too, should the app draw its own loading shapes instead.
+  The held reads don't count for the quiet wait.
+
+**What no mode reaches.** You's and Achievements' loading shapes (the level
+and badge skeletons) draw while the store's status is `idle` or `loading`,
+and the gate holds the boot screen for exactly those statuses
+(`app/gate.js#gatePhase`), so `hold` shoots the boot screen on `/profile` and
+`/achievements` too, and a Try again doesn't reach them while it runs either.
+
+**`-warm` shows only where a screen reads an absence.** A device with a
+snapshot keeps painting it when the load fails (`state/trackerStore.js#load`
+leaves `status: 'ready'` and only stamps `settledAt`), and LoadErrorPrompt
+speaks only for `status: 'error'`, so a screen drawn from what the snapshot
+holds shoots the same PNG as the default run (Home, Trackers, You, Friends
+and a challenge you are in do). A screen that reads an absence is the
+exception: with no whole load behind it, an absence proves nothing
+(`utils/trackerPage.js#missingState`). A link to one of your records that the
+snapshot doesn't hold: where the default run reads it as gone (the tracker
+page and its settings say so; a board in `?board=` falls back to the default
+board), `fail --no-cold` says it didn't load, with Try again, and
+`hold --no-cold` draws the loading shapes. Not being in a challenge or not
+following someone (`utils/ownRecords.js#ownRecordsState`, through
+`hooks/useOwnRecords`): with `--social`, a challenge you haven't joined
+(`challenge:"100 km in November"`) says your challenges couldn't be loaded,
+with Try again in Join's place; Groups (`/friends/groups`) leaves Starting
+soon out; and on someone you don't follow (`person:Rowan`) Follow and Track
+this too are held (aria-disabled; a press says why). `hold --no-cold` makes
+them wait (busy, or a row's shape).
+
+`--verbose` prints each read `fail` refused. `--first-load` doesn't go with
+`--logged-out`, `--booting` or `--all`.
+
+```
+node scripts/preview/shoot.mjs --first-load fail / /trackers /profile /achievements --size both --theme both
+node scripts/preview/shoot.mjs --first-load fail / --click "Try again" --tag retry   # the recovery: the account loads
+node scripts/preview/shoot.mjs --first-load fail / --click Log --tag log            # the log sheet's picker
+node scripts/preview/shoot.mjs --first-load hold / /profile --size both              # the boot screen, held
+node scripts/preview/shoot.mjs --first-load fail --no-cold "/trackers/board?board=gone" \
+  /profile/did:plc:preview7harness7fixturez/to.atpota.tracker.number/gone        # a link the snapshot lacks: didn't load, not gone
+node scripts/preview/shoot.mjs --cold / --size both                                   # a new device, once it has loaded
+```
+
+## `--goto <path>` (moving without a reload)
+
+A step, run in order with `--click`, `--type` and `--press`: it moves the
+loaded app to another path the way a link in the app does, through
+`app/nav.js#go` (the `navigate()` that `app/effects/RouterBridge.jsx`
+registers in `state/router.js`), falling back to `history.pushState` and a
+`popstate` event (which `createBrowserRouter` listens for) if that module
+can't be had, then waits for the new screen. Nothing reloads, so this
+device's state from the earlier steps (a let-go catch-up, a toast, an open
+draft, the offline store) carries over. The argument is a path or a shortcut
+(`checkin:evening`, `detail:Run`). Offline it needs the screen's module
+loaded, which `--preload` (on with `--offline`) sees to.
+
+The wait is more than a selector, because the router runs with
+`v7_startTransition` (`src/main.jsx`): while the next screen's chunk loads,
+React keeps the old screen up rather than the loading fallback, and the old
+`<main>` would pass at once. So it waits for the address to move (to the
+path, or anywhere else should the route redirect: `/feed` lands on
+`/friends`), then for every script the move asked the dev server for to load
+or fail, then for a new `<main>` (or a different `data-screen`) that isn't the
+fallback. A route that renders the screen already up keeps its `<main>`
+(`/check-ins/morning` to `/check-ins/evening`); with nothing left to load,
+that is taken as landed after 1.2 s. `--verbose` says how it went and where
+it landed (`--goto /check-in/evening: through the router, / (home) ->
+/check-in/evening (checkin)`).
+
+```
+node scripts/preview/shoot.mjs / --variant evening:2 --now 2026-10-18T20:40 --clock 2026-10-19T07:30 --click "Let it go" --goto /check-in/evening --tag letgo
+node scripts/preview/shoot.mjs --offline /trackers --goto checkin:evening --tag checkin   # opening it offline queues its occurrence: "1 change to sync"
 ```
 
 ## `--appview <hold|error|empty>` and `--fail-writes <5xx|4xx>[:<collection>]` (P6.18)
@@ -630,8 +784,8 @@ reaches:
 node scripts/preview/shoot.mjs --appview hold /friends /notifications
 node scripts/preview/shoot.mjs --appview error /notifications /friends --size both
 node scripts/preview/shoot.mjs --appview empty /friends
-node scripts/preview/shoot.mjs --social --fail-writes 5xx /friends --click "Like, 0 likes" --wait 1500   # "1 change to sync"
-node scripts/preview/shoot.mjs --social --fail-writes 4xx:to.atpota.tracker.like /friends --click "Like, 0 likes" --wait 1500
+node scripts/preview/shoot.mjs --social --fail-writes 5xx /friends --click Like --wait 1500   # "1 change to sync"
+node scripts/preview/shoot.mjs --social --fail-writes 4xx:to.atpota.tracker.like /friends --click Like --wait 1500
 ```
 
 ## The fixture
@@ -683,7 +837,8 @@ today"), and list and dataset answers list their entry URIs in `entries`.
 
 **This device** (`storage`, the keys `src/state/checkinDevice.js` reads, all
 seeded by the harness): `tracker-checkin-device-<did>` is
-`{ morning: { times: ['07:00'], remind: true }, evening: { times: ['20:30'], remind: true }, 'mood-sample': { window: { from: '10:00', to: '20:00' } } }`;
+`{ morning: { times: ['07:00'], remind: true }, evening: { times: ['20:30'], remind: true }, 'mood-sample': { window: { from: '10:00', to: '20:00' } } }`
+(every `remind` false with `--variant reminders-off`);
 `tracker-checkin-later-<did>` is only written when Later holds something. The
 clock times never go on a PDS record (decision D-1), which is why they are
 seeded here and not in `records`. The device-wide shortcuts setting
@@ -724,11 +879,33 @@ states the artboards draw; comma-separate to combine.
 | `journal` | Garden log's Tuesday entry gets a title ("Bean rows") and two photos, the 9th one photo (blob refs with alt text; the harness serves no bytes, so the journal shows the words in their place), the newest Strength row one photo (so History's delete asks first), plus **Sky**, a pick-a-word list (Clear, Cloudy, Rain, Fog, Frost) with a week of picks. Reach Sky with `--variant journal detail:Sky` | P6.7 |
 | `dashboards` | two custom boards: **Weekly review** (Run weekly bars with the goal, Mood line, Water calendar, Reading time figure, Strength volume bars) and **Garden** (a Garden log calendar). Open one with `--variant dashboards "board:Weekly review"` (or `/trackers/board?board=<rkey>`) | P6.8 |
 | `connected` | records from other apps in the repo (Bluesky posts, some with a link card, likes and follows; teal.fm plays with `artistName` and `playedTime`; the Bluesky profile, which the picker hides; and `xyz.statusphere.status`, an app it can't name), plus **Posts**, a number tracker counting the posts since it was connected 12 days ago, with the entries the sync writes, and **Links shared**, a count with nothing logged yet (its settings can connect it). Reach them with `--variant connected detail:Posts` and `detail:"Links shared"` | P6.9 |
+| `no-trackers` | onboarded (`onboardedAt` set, so first run doesn't open) with nothing to track: no trackers, entries, folders, boards, challenges, joins, occurrences or clock. Deleting a tracker takes it out of every check-in, so the check-ins record stays with Morning, Evening and Mood each naming none (the check-in route reads "Nothing to ask in this check-in", Check-ins "No trackers"), and this device keeps its times. Follows, blocks, the profile and the singletons stay; with `connected`, so do the other apps' records | P6.18: Home's "Nothing to track yet", the log sheet's empty picker, Trackers' "No trackers yet" list and board |
+| `all-archived` | every tracker archived (`archivedAt`, and `updatedAt` with it) a minute apart from 10 minutes before `now`, after their last entry at the default `--now` (the base fixture dates today's entries at set times whatever `--now` says, so at a morning `--now` some trackers are archived before entries later that day); the check-ins still name them, so none has anything to ask | P6.18: Home's "Every tracker is archived", the log sheet's empty picker, Trackers' archived section |
+| `reminders-off` | this device's check-in settings say `remind: false` for every check-in (the app reads it as it reads the key absent); the records are the default ones | P6.18: no "This device will remind you" (the setup's privacy line reads "the times stay on this device") |
+
+`no-trackers` refuses `first-run`, `all-archived`, `evening:*`, `count`,
+`legacy-extra`, `depth`, `double-stop`, `journal` and `dashboards` (which add
+or answer trackers); `all-archived` refuses `first-run`, `no-trackers` and
+`evening:*`. Everything else combines (`no-trackers,no-checkins`,
+`all-archived,depth`, `reminders-off,evening:2`).
+
+"This device will remind you" also needs reminders live on the device (web
+push supported, the server set up, notifications allowed:
+`hooks/useRemindersLive.js`), so the default shots don't print it. Add
+`?push=granted` to the path for it: in dev, `src/services/pushService.js`
+answers as a device with all three (`?push=default`, `denied`, `ios` and
+`unsupported` stand in for the others), so `"/?push=granted" --now
+2026-10-18T17:00` shoots the hero's "This device will remind you, or start
+it early". `reminders-off` is for the copy that reads the device flag alone.
 
 ```
 node scripts/preview/shoot.mjs / --variant evening:2 --size both
 node scripts/preview/shoot.mjs / --variant evening:done --now 2026-10-18T21:14 --clock 2026-10-19T07:30
 node scripts/preview/shoot.mjs / --variant first-run --theme both
+node scripts/preview/shoot.mjs --variant no-trackers / /trackers /trackers/board /check-in/evening --size both --theme both
+node scripts/preview/shoot.mjs --variant no-trackers / --click Log --tag log          # the log sheet's empty picker
+node scripts/preview/shoot.mjs --variant all-archived / /trackers --size both --theme both
+node scripts/preview/shoot.mjs --variant reminders-off /check-ins/evening --full
 ```
 
 The `color` values (`brick` / `slate` / `mustard` / `moss` / `plum` / `kraft`)
@@ -765,6 +942,12 @@ are the label ids every tracker's `color` field stores, resolved through
 - **No images.** Entry image blobs are not in the fixture; `getBlob` would
   have to be stubbed with real bytes. Avatar and banner are omitted from the
   profile record for the same reason.
+- **Some failures can't be shot.** A failed older page (Show older on the
+  feeds, a profile's activity or Notifications: `--appview error` fails the
+  first page too), a failing people search (the public Bluesky AppView's
+  `searchActorsTypeahead`, which no flag fails) and a Bluesky post held in
+  flight (`--fail-writes` refuses one; nothing holds it). Check those by
+  reading the code.
 - **Dev server, not a production build.** Screens are rendered by `vite` in
   dev mode (no service worker, no minification). Layout is identical.
 - `scripts/preview/out/` is git-ignored.

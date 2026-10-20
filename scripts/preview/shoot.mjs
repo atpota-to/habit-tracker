@@ -61,7 +61,7 @@ import { THEME_KEY } from '../../src/app/theme.js'
 import { APPVIEW_ANON_KEY, APPVIEW_MODES, APPVIEW_PATH, buildAppView } from './appview.mjs'
 import { buildDirectory, buildSocialFixture, referrerRef, socialNames, socialPath } from './socialFixture.mjs'
 import { makeSocialNet } from './socialNet.mjs'
-import { BSKY_BIO, REPORT_MODES, STRIPE_MODES, applyShare, bffExtra, bskyProfileRecord, chooseOption, describeWrite, flagSuffix, parseFailWrites, parseReferrals, parseShare, serverEnv, serverEnvProblems } from './flags.mjs'
+import { BSKY_BIO, REPORT_MODES, STRIPE_MODES, applyShare, bffExtra, bskyProfileRecord, chooseOption, describeWrite, firstLoadAction, firstLoadFailure, flagSuffix, gotoPath, lazyModuleUrls, parseFailWrites, parseFirstLoad, parseReferrals, parseShare, preloadModules, serverEnv, serverEnvProblems } from './flags.mjs'
 
 const HERE = dirname(fileURLToPath(import.meta.url))
 const ROOT = resolve(HERE, '../..')
@@ -143,8 +143,10 @@ Flags
   --os light|dark      the device's prefers-color-scheme for --theme system (default light);
                        the file name says system-light or system-dark
   --variant <v>        a fixture variant (fixture.mjs FIXTURE_VARIANTS): evening:<0-6>,
-                       evening:done, no-checkins, random-due, count, first-run, legacy-extra;
-                       comma-separate to combine. first-run expects data-app="onboarding"
+                       evening:done, no-checkins, random-due, count, first-run, legacy-extra,
+                       depth, double-stop, journal, dashboards, connected, no-trackers (onboarded,
+                       nothing to track), all-archived, reminders-off (no check-in reminds on this
+                       device); comma-separate to combine. first-run expects data-app="onboarding"
   --now <iso>          the fixture's moment AND the browser clock (default: the artboards'
                        ${ARTBOARD_NOW}; \`now\` is the real time; a bare date means local noon)
   --clock <iso|live>   the browser clock only (default: pinned to --now). \`live\` lets it run
@@ -157,6 +159,9 @@ Flags
                        picks an option in the native <select> with that label
   --type <text>        type into the focused element
   --press <key>        press a key (Enter, Escape, Space, n, /)
+  --goto <path>        a step: move the loaded app to <path> (or a shortcut, checkin:evening)
+                       without a reload, through the app's router (app/nav.js#go, else pushState
+                       and popstate); in order with --click/--type/--press
   --tag <suffix>       appended to the name: <name>-<tag>-<size>-<theme>.png
   --wait <ms>          extra settle time before the shot
   --full               full-page screenshot
@@ -187,12 +192,24 @@ Flags
   --report <mode>      the fake BFF's /moderation/report: sent (default) | not-set-up | signed-out
                        | rate-limited | error | hold (no answer before the shot: Send stays busy)
   --bsky-profile       an app.bsky.actor.profile record in the account's own repo
-  --offline            take the browser offline once the app has booted and loaded
+  --offline            take the browser offline once the app has booted and loaded (implies
+                       --preload)
+  --preload            once loaded, import every lazy screen the route table uses (and the log
+                       sheet, report sheet, landing), as the PWA precache would have them
+  --no-preload         don't, even with --offline (a step to an unloaded screen meets the route error)
+  --cold               no store snapshot seeded (tracker-cache-v2-<did>): the app waits for its
+                       first load
+  --first-load <mode>  the account's first load goes wrong: fail (each of its collections' first
+                       listRecords answers 503; Try again then loads) | hold (its reads held until
+                       the shot). Implies --cold
+  --no-cold            keep the snapshot under --first-load (only a link to a record the snapshot
+                       lacks shows it: it didn't load, rather than gone)
   --no-shortcuts       turn the device's keyboard shortcuts off (tracker-keyboard-shortcuts)
   --jobs <n>           browser contexts in parallel (default 4)
   --out <dir>          default scripts/preview/out
   --keep               keep the dev server running on exit (prints the URL)
-  --verbose            echo every console message, page error and failed request
+  --verbose            echo every console message, page error and failed request, every write,
+                       and where each --goto landed
 
 Env
   PREVIEW_URL   reuse an already-running dev server instead of spawning one. It MUST have
@@ -257,6 +274,9 @@ function parseArgs(argv) {
     report: null,
     bskyProfile: false,
     offline: false,
+    preload: null, // null: as --offline says
+    cold: null, // null: as --first-load says
+    firstLoad: null,
     loggedOut: false,
     booting: false,
     shortcuts: true,
@@ -297,6 +317,7 @@ function parseArgs(argv) {
     else if (a === '--click') o.steps.push({ kind: 'click', arg: val() })
     else if (a === '--type') o.steps.push({ kind: 'type', arg: val() })
     else if (a === '--press') o.steps.push({ kind: 'press', arg: val() })
+    else if (a === '--goto') o.steps.push({ kind: 'goto', arg: val() })
     else if (a === '--tag') o.tag = val().replace(/[^A-Za-z0-9_-]+/g, '-')
     else if (a === '--safe-area') {
       // A notch phone's insets: iPhone 15 Pro is 59pt above, 34pt below.
@@ -326,6 +347,11 @@ function parseArgs(argv) {
       if (!REPORT_MODES.includes(o.report)) throw new Error(`--report must be ${REPORT_MODES.join(' | ')}`)
     } else if (a === '--bsky-profile') o.bskyProfile = true
     else if (a === '--offline') o.offline = true
+    else if (a === '--preload') o.preload = true
+    else if (a === '--no-preload') o.preload = false
+    else if (a === '--cold') o.cold = true
+    else if (a === '--no-cold') o.cold = false
+    else if (a === '--first-load') o.firstLoad = parseFirstLoad(val())
     else if (a === '--logged-out') o.loggedOut = true
     else if (a === '--booting') o.booting = true
     else if (a === '--no-shortcuts') o.shortcuts = false
@@ -337,10 +363,19 @@ function parseArgs(argv) {
     else o.targets.push(a)
   }
   if (o.loggedOut && o.booting) throw new Error('--logged-out and --booting do not go together')
+  // --first-load is the signed-in account's first load: nothing to load
+  // signed out, and --booting never gets that far.
+  if (o.firstLoad && (o.loggedOut || o.booting)) throw new Error(`--first-load does not go with ${o.loggedOut ? '--logged-out' : '--booting'}`)
+  // --first-load implies --cold (no snapshot to paint) unless --no-cold;
+  // --offline implies --preload (the screens' chunks fetched while online)
+  // unless --no-preload.
+  if (o.cold == null) o.cold = !!o.firstLoad
+  if (o.preload == null) o.preload = o.offline
+  if (o.all && o.firstLoad) throw new Error('--all checks every route lands on its screen; --first-load keeps them from loading (shoot the routes you want instead)')
   if (o.all) {
     const clash = [
       o.targets.length && 'targets',
-      o.steps.length && '--click/--type/--press',
+      o.steps.length && '--click/--type/--press/--goto',
       o.variant && '--variant',
       o.loggedOut && '--logged-out',
       o.booting && '--booting',
@@ -950,13 +985,19 @@ function resolvePath(raw, fixture, spaceFixture, social = null) {
 
 // ------------------------------------------------------------------ scenarios
 
-// What the gate must settle on for a scenario (src/app/gate.js).
+// What the gate must settle on for a scenario (src/app/gate.js): a phase, or
+// the phases it may settle on.
 function phaseFor(sc) {
   if (sc.loggedOut) return 'signed-out'
   if (sc.booting) return 'booting'
   if (String(sc.variant || '').split(',').includes('first-run')) return 'onboarding'
+  // --first-load hold on a cold device: the gate holds the boot screen while
+  // the first load is out (gate.js), or the app draws its own loading shapes.
+  if (sc.firstLoad === 'hold' && sc.cold) return ['booting', 'ready']
   return 'ready'
 }
+const phaseOk = (app, phase) => (Array.isArray(phase) ? phase.includes(app) : app === phase)
+const phaseWords = (phase) => (Array.isArray(phase) ? phase.join('" or "') : phase)
 
 const scenarioKey = (sc) => JSON.stringify([!!sc.loggedOut, !!sc.booting, sc.variant || 'artboard', !!sc.spaces])
 
@@ -1105,7 +1146,11 @@ async function main() {
   const referrer = opts.referral ? referrerRef(opts.referral, baseFixture) : null
   // --share names a tracker: say so now if the fixture has none by that name.
   if (opts.share) applyShare(buildFixture(PREVIEW_DID, now, { variant: opts.variant || 'artboard' }), opts.share)
-  const runFlags = { social: opts.social, appview: opts.appview, unread: opts.social && opts.unread, referral: !!referrer, referrals: opts.referrals, stripe: opts.stripe, bskyProfile: opts.bskyProfile, offline: opts.offline, failWrites: opts.failWrites, report: opts.report, share: opts.share }
+  const runFlags = { social: opts.social, appview: opts.appview, unread: opts.social && opts.unread, referral: !!referrer, referrals: opts.referrals, stripe: opts.stripe, bskyProfile: opts.bskyProfile, offline: opts.offline, cold: opts.cold, firstLoad: opts.firstLoad, failWrites: opts.failWrites, report: opts.report, share: opts.share }
+  // --goto: a path or a shortcut (checkin:evening), looked up as a target is.
+  for (const step of opts.steps) if (step.kind === 'goto') step.path = resolvePath(step.arg, targetFixture, opts.spaces ? baseSpaces : null, baseSocial)
+  // --preload: the lazy screens' module URLs, read off the route table.
+  const lazyUrls = opts.preload ? lazyModuleUrls(ROOT) : []
 
   const cliScenario = { loggedOut: opts.loggedOut, booting: opts.booting, variant: opts.variant || 'artboard', spaces: opts.spaces }
   const jobs = opts.all
@@ -1233,7 +1278,9 @@ async function main() {
             localStorage.setItem('tracker-had-session', '1')
             localStorage.setItem('tracker-backend-did', did)
             localStorage.setItem('tracker-backend-session-' + did, token)
-            localStorage.setItem('tracker-cache-v2-' + did, snapshot)
+            // --cold: no snapshot, and none left by an earlier target's load.
+            if (snapshot == null) localStorage.removeItem('tracker-cache-v2-' + did)
+            else localStorage.setItem('tracker-cache-v2-' + did, snapshot)
             // --social: the Notifications page opens with last night's and
             // today's still new; everywhere else everything is read.
             const notif = seenNotifications != null && (unread || location.pathname.startsWith('/notifications')) ? seenNotifications : seen
@@ -1247,7 +1294,7 @@ async function main() {
       {
         did: fixture.did,
         token: SESSION_TOKEN,
-        snapshot: JSON.stringify(social ? social.snapshot : fixture.snapshot),
+        snapshot: opts.cold ? null : JSON.stringify(social ? social.snapshot : fixture.snapshot),
         storage: fixture.storage,
         themeKey: THEME_KEY,
         theme,
@@ -1267,17 +1314,26 @@ async function main() {
     // the shot is taken, and --report hold a report's POST.
     const activity = { inflight: 0, last: 0 }
     let hold = null
+    // --first-load fail: the collections whose first read has failed, per target.
+    const firstLoadSeen = new Set()
     await context.route(`**${BFF_PATH}/**`, async (route) => {
       const req = route.request()
       const url = new URL(req.url())
+      const xrpc = req.headers()['x-xrpc-method']
+      // --first-load: the account's own reads fail (each collection's first)
+      // or are held until the shot (all of them).
+      const firstLoad = firstLoadAction(url.pathname.slice(BFF_PATH.length), { xrpc, params: url.searchParams, did: fixture.did, mode: opts.firstLoad, seen: firstLoadSeen })
       const held =
-        (scenario.booting && url.pathname === `${BFF_PATH}/oauth/session`) || (opts.report === 'hold' && url.pathname === `${BFF_PATH}/moderation/report`) ? hold : null
+        (scenario.booting && url.pathname === `${BFF_PATH}/oauth/session`) || (opts.report === 'hold' && url.pathname === `${BFF_PATH}/moderation/report`) || firstLoad === 'hold' ? hold : null
       if (!held) activity.inflight++
       activity.last = Date.now()
       try {
         if (held) await held.promise
-        const xrpc = req.headers()['x-xrpc-method']
-        const res = handleBff(repo, fixture, url.pathname, url.searchParams, { http: req.method(), header: xrpc }, req.postData(), spaces, scenario.loggedOut, { stripe: opts.stripe, failWrites: opts.failWrites, report: opts.report, state: bffState })
+        if (firstLoad === 'fail' && opts.verbose) console.log(`    ${label} ${currentPath} --first-load fail: ${url.searchParams.get('collection')} answered 503`)
+        const res =
+          firstLoad === 'fail'
+            ? firstLoadFailure()
+            : handleBff(repo, fixture, url.pathname, url.searchParams, { http: req.method(), header: xrpc }, req.postData(), spaces, scenario.loggedOut, { stripe: opts.stripe, failWrites: opts.failWrites, report: opts.report, state: bffState })
         // Every write the app makes lands in the fake PDS (and is echoed with --verbose).
         const wrote = opts.verbose && describeWrite(url.pathname.slice(BFF_PATH.length), { http: req.method(), xrpc, postData: req.postData() })
         const refusedBy = url.pathname.endsWith('/moderation/report') ? '--report' : '--fail-writes'
@@ -1359,7 +1415,9 @@ async function main() {
     try {
       for (const job of unit.jobs) {
         currentPath = job.path
-        if (scenario.booting || opts.appview === 'hold' || opts.report === 'hold') hold = deferred()
+        if (scenario.booting || opts.appview === 'hold' || opts.report === 'hold' || opts.firstLoad === 'hold') hold = deferred()
+        // Every target's first load is a first load.
+        firstLoadSeen.clear()
         const file = join(outDir, `${job.name}-${sizeName}-${themeLabel}.png`)
         try {
           if (opts.offline) await context.setOffline(false)
@@ -1371,6 +1429,11 @@ async function main() {
             await page.waitForTimeout(1000)
             await waitQuiet(activity)
           }
+          // --preload (on with --offline): every lazy screen's module, while
+          // the dev server can still serve it, so a step can reach any screen.
+          if (opts.preload) {
+            for (const f of await preloadModules(page, lazyUrls)) notes.push(tag(`--preload: ${f.url} did not load (${f.error})`))
+          }
           // --offline: the app has booted and loaded; now the network goes.
           if (opts.offline) {
             await context.setOffline(true)
@@ -1379,7 +1442,7 @@ async function main() {
           if (opts.safeArea) await setSafeArea(page, opts.safeArea)
           for (const step of opts.steps) {
             try {
-              await runStep(page, step)
+              await runStep(page, step, opts.verbose ? (m) => console.log(`    ${tag(m)}`) : null)
             } catch (e) {
               problems.push(tag(`step ${step.kind} "${step.arg}" failed: ${String(e.message || e).split('\n')[0]}`))
               break
@@ -1452,16 +1515,22 @@ async function waitQuiet(activity, { idle = 350, max = 8000 } = {}) {
 // main[data-screen="loading"]), and the fake PDS went quiet, so the store's
 // first load against it has landed.
 async function waitForApp(page, phase, activity, { quiet = true } = {}) {
+  // `phase` may list the phases a scenario can settle on (--first-load hold).
+  const isPhase = (p) => {
+    const app = document.documentElement.getAttribute('data-app')
+    return Array.isArray(p) ? p.includes(app) : app === p
+  }
   try {
-    await page.waitForFunction((p) => document.documentElement.getAttribute('data-app') === p, phase, { timeout: 30_000 })
+    await page.waitForFunction(isPhase, phase, { timeout: 30_000 })
   } catch {
     const f = await pageFacts(page).catch(() => ({}))
     if (phase !== 'signed-out' && f.signin) throw new Error('the sign-in page rendered: the fake /oauth/session was not accepted')
-    throw new Error(`html[data-app] stayed "${f.app}" (wanted "${phase}"), main[data-screen="${f.screen}"]`)
+    throw new Error(`html[data-app] stayed "${f.app}" (wanted "${phaseWords(phase)}"), main[data-screen="${f.screen}"]`)
   }
-  const settled = phase === 'booting' ? '[data-screen="booting"]' : ':not([data-screen="loading"]):not([data-screen="booting"])'
+  const settledFor = (p) => (p === 'booting' ? '[data-screen="booting"]' : ':not([data-screen="loading"]):not([data-screen="booting"])')
+  const settledNow = async () => settledFor(Array.isArray(phase) ? await page.evaluate(() => document.documentElement.getAttribute('data-app')) : phase)
   try {
-    await page.waitForSelector(`main#main[data-screen]${settled}`, { state: 'attached', timeout: 30_000 })
+    await page.waitForSelector(`main#main[data-screen]${await settledNow()}`, { state: 'attached', timeout: 30_000 })
   } catch {
     const f = await pageFacts(page).catch(() => ({}))
     throw new Error(`no settled main#main[data-screen] (saw "${f.screen}", data-app "${f.app}")`)
@@ -1469,7 +1538,9 @@ async function waitForApp(page, phase, activity, { quiet = true } = {}) {
   if (quiet) await waitQuiet(activity)
   // A load can still move the gate (ready -> onboarding on a first run), so
   // hold out for the phase again, then for the type.
-  await page.waitForFunction((p) => document.documentElement.getAttribute('data-app') === p, phase, { timeout: 10_000 }).catch(() => {})
+  await page.waitForFunction(isPhase, phase, { timeout: 10_000 }).catch(() => {})
+  // Of several phases, the one it is in now may want another screen.
+  if (Array.isArray(phase)) await page.waitForSelector(`main#main[data-screen]${await settledNow()}`, { state: 'attached', timeout: 10_000 }).catch(() => {})
   await page.waitForFunction(() => !document.querySelector('main [aria-busy="true"]'), null, { timeout: 3_000 }).catch(() => {})
   await page.evaluate(() => document.fonts?.ready).catch(() => {})
   await page.waitForTimeout(200)
@@ -1505,7 +1576,7 @@ function contractProblems(f, { phase, screen, theme, expectPath, steps }) {
   const out = []
   if (f.overlay) out.push(`vite error overlay: ${f.overlay}`)
   if (f.rootEmpty) out.push('#root rendered nothing')
-  if (f.app !== phase) out.push(`html[data-app] is "${f.app}", wanted "${phase}"`)
+  if (!phaseOk(f.app, phase)) out.push(`html[data-app] is "${f.app}", wanted "${phaseWords(phase)}"`)
   if (!PHASES.includes(f.app)) out.push(`html[data-app] "${f.app}" is not one of ${PHASES.join(', ')}`)
   if (phase !== 'signed-out' && f.signin) out.push('the sign-in page is showing while signed in')
   if (!f.mainIsMain) out.push('no <main id="main">')
@@ -1528,8 +1599,13 @@ function contractProblems(f, { phase, screen, theme, expectPath, steps }) {
 // order. A click finds a control by its accessible name first (exact, then
 // substring, across the roles a control can have), then any visible text;
 // `sel:` prefixes a CSS selector; `nth:<n>:<text>` picks the n-th match.
-async function runStep(page, step) {
-  if (step.kind === 'press') await page.keyboard.press(step.arg)
+async function runStep(page, step, log = null) {
+  // --goto: the app moves on to another path, no reload (flags.mjs#gotoPath);
+  // --verbose says how and where it landed.
+  if (step.kind === 'goto') {
+    const g = await gotoPath(page, step.path || step.arg)
+    log?.(`--goto ${step.arg}: ${g.how === 'router' ? 'through the router' : 'pushState and popstate (app/nav.js could not be had)'}, ${g.from.at} (${g.from.screen}) -> ${g.to.at} (${g.to.screen})${g.same ? ', the same <main> in place' : ''}`)
+  } else if (step.kind === 'press') await page.keyboard.press(step.arg)
   else if (step.kind === 'type') await page.keyboard.type(step.arg, { delay: 10 })
   else {
     const m = /^nth:(\d+):(.*)$/.exec(step.arg)

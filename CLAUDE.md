@@ -27,8 +27,8 @@ Trackers · Friends · You), specified in `docs/design/`:
 - `docs/design/plan.md`: the phased build plan with checkboxes. Read its
   "Next session: start here" section first (what's left and in what order),
   then pick the next unchecked item, tick it and log the session in the same PR.
-- `docs/design/decisions.md`: product decisions D-1 to D-21 and the few still
-  open; ask the owner rather than guessing an open one.
+- `docs/design/decisions.md`: product decisions D-1 to D-23; only D-14 (the app
+  name) is still open. Ask the owner rather than guessing an open one.
 - `docs/design/artboards/*.dc.html` and `png/`: the reference artboards.
 
 The Multitrack UI was deleted in the swap (plan P2.11, a hard swap with no

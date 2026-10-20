@@ -79,7 +79,10 @@ export function checkinDonePath(id) {
 export function checkinSetupPath(id) {
   return `${CHECKINS_PATH}/${enc(id)}`
 }
-/** Someone's profile; `tab` is 'activity' | 'trackers' | 'people'. */
+/**
+ * Someone's profile; `tab` is 'check-ins' | 'badges' (none is Trackers,
+ * utils/friendsProfile.js#PROFILE_TABS) or a people list, 'followers' | 'following'.
+ */
 export function profilePath(actor, tab) {
   if (!actor) return YOU_PATH
   return `/profile/${enc(actor)}${tab ? `/${enc(tab)}` : ''}`
@@ -95,6 +98,10 @@ export function activityPath(didOrUri, rkey) {
   }
   if (!didOrUri || !rkey) return FRIENDS_PATH
   return `/activity/${enc(didOrUri)}/${enc(rkey)}`
+}
+/** A group's own page: the Groups screen with `?group=<space uri>`. */
+export function groupPagePath(uri) {
+  return uri ? `${GROUPS_PATH}?group=${encodeURIComponent(uri)}` : GROUPS_PATH
 }
 /** A challenge: `/challenge/:did/:rkey`, or its space permalink. */
 export function challengePath(uri) {
@@ -171,6 +178,22 @@ export function tabForPath(pathname, me) {
     if (kind === 'tracker' || kind === 'folder') return !myDid || isMe(rr.actor, me) ? 'trackers' : 'friends'
     return null
   }
+  return null
+}
+
+/**
+ * Which flow a path is, of the ones FocusLayout draws (routes.jsx
+ * FOCUS_ROUTES): 'checkin' (a check-in), 'summary' (its summary), 'form'
+ * (New tracker, a new challenge or group), or null. The boot screen takes
+ * its shape from it before the route mounts, so a flow never boots inside
+ * the tabs.
+ */
+export function flowOf(pathname) {
+  const p = `/${String(pathname || '').replace(/^\/+|\/+$/g, '')}`
+  if (/^\/check-in\/[^/]+$/.test(p)) return 'checkin'
+  if (/^\/check-in\/[^/]+\/done$/.test(p)) return 'summary'
+  if (p === NEW_TRACKER_PATH || p.startsWith(`${NEW_TRACKER_PATH}/`)) return 'form'
+  if (p === NEW_CHALLENGE_PATH || p === NEW_GROUP_PATH) return 'form'
   return null
 }
 

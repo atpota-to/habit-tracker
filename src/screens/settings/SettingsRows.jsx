@@ -16,6 +16,8 @@
 //   Keyboard shortcuts · On       (spec §8, D-17; this device)
 //   Notifications · 2 new, Blocked accounts · 2
 //   Your data · Download          (P6.17: the account as one JSON file)
+//   Agent access                  (Settings only: the instructions for an AI
+//                                 agent and SKILL.md, AgentSheet)
 //   Support the app · Supporter   (P6.15: Monthly, Yearly, Patreon; Manage
 //                                 once you are one; hidden when none of
 //                                 them is set up and you aren't one; no
@@ -23,10 +25,13 @@
 //   You were invited · Mira Okafor  while a ?ref= invite is unanswered: the
 //                                 same prompt as first run (ReferralSheet)
 //   Invite friends                the invites page (/settings/invites)
-//   Sign out                      (asks first when it would lose something)
+//   Sign out                      (asks first when it would lose something;
+//                                 "Signed in as" beside it, except on You,
+//                                 whose head prints the handle)
 //
 // Before the first load lands (a new device with no snapshot) the account
-// rows print no value rather than defaults that may not be yours (P6.18).
+// rows print no value rather than defaults that may not be yours (P6.18);
+// Blocked accounts says "None" only once a load has read them all.
 //
 // `layout="list"` is You's one list; `layout="sections"` (with `full`) is the
 // Settings page: the same rows under headings, plus Haptics (on a touch
@@ -35,7 +40,9 @@
 import { useMemo, useRef, useState } from 'react'
 import { Button, List, ListRow, ResponsiveSheet, Section } from '../../ui'
 import { CHECKINS_PATH, INVITES_PATH, SPACES_PATH } from '../../app/nav.js'
+import { useLoadRetry } from '../../hooks/useLoadRetry.js'
 import { useMinute } from '../../hooks/useMinute.js'
+import { useOwnRecords } from '../../hooks/useOwnRecords.js'
 import { useReferralInvite } from '../../hooks/useReferralInvite.js'
 import { FromSettingsLink, FromYouLink } from '../../hooks/useYouBack.js'
 import { useSettingsTheme } from '../../hooks/useSettingsTheme.js'
@@ -73,6 +80,7 @@ import {
   blockedWord,
   checkinsWord,
   defaultVisibilityOf,
+  engagementAppliedWords,
   engagementChoices,
   engagementOf,
   engagementTargets,
@@ -90,7 +98,9 @@ import {
   visibilityChoices,
   visibilityWord,
 } from '../../utils/youSettings.js'
+import AgentSheet from './AgentSheet.jsx'
 import ChoiceSheet from './ChoiceSheet.jsx'
+import NotLoadedNote from './NotLoadedNote.jsx'
 import PauseSheet from './PauseSheet.jsx'
 import ReferralSheet from './ReferralSheet.jsx'
 import SignOut from './SignOut.jsx'
@@ -120,6 +130,7 @@ function useRows({ full, open, theme, referrerName, supporterInHead }) {
   const { items, lastSeen } = useNotifications()
   const support = useSupportInfo()
   const now = useMinute()
+  const own = useOwnRecords()
   const p = preferences?.value
   // A first load with no snapshot: the account's own values aren't in yet.
   const ready = status === 'ready'
@@ -162,8 +173,10 @@ function useRows({ full, open, theme, referrerName, supporterInHead }) {
     { id: 'keys', group: 'device', title: 'Keyboard shortcuts', value: onOffWord(keyboardShortcuts), onClick: () => open('keys') },
     full && canVibrate() ? { id: 'haptics', group: 'device', title: 'Vibrate on a tap', value: when(onOffWord(p?.haptics !== false)), onClick: () => open('haptics') } : null,
     { id: 'notifications', group: 'account', title: 'Notifications', value: notificationsWord(unreadCount(items, lastSeen)), href: '/notifications' },
-    { id: 'blocked', group: 'account', title: 'Blocked accounts', value: when(blockedWord(blocks?.length)), href: '/settings/blocked' },
-    { id: 'data', group: 'account', title: 'Your data', value: 'Download', onClick: () => open('data') },
+    // "None" only once the blocks are known to be all of them (hooks/useOwnRecords).
+    { id: 'blocked', group: 'account', title: 'Blocked accounts', value: own === 'known' || blocks?.length ? blockedWord(blocks?.length) : '', href: '/settings/blocked' },
+    { id: 'data', group: 'account', title: 'Your data', value: when('Download'), onClick: () => open('data') },
+    full ? { id: 'agent', group: 'account', title: 'Agent access', onClick: () => open('agent') } : null,
     support.showStripe || support.patreonUrl || support.isSupporter
       ? {
           id: 'support',
@@ -243,12 +256,14 @@ function About() {
 }
 
 /**
- * @param {{ layout?: 'list' | 'sections', full?: boolean, labelledBy?: string, supporterInHead?: boolean }} props
+ * @param {{ layout?: 'list' | 'sections', full?: boolean, labelledBy?: string, supporterInHead?: boolean, handleInHead?: boolean }} props
  *   labelledBy: the heading that names the one list (You's "Settings")
  *   supporterInHead: the screen's head wears the Supporter badge whenever you
  *   are one (You), so the Support row prints no value (one fact, one place)
+ *   handleInHead: the screen's head prints your handle (You), so Sign out
+ *   doesn't say "Signed in as" it again
  */
-export default function SettingsRows({ layout = 'list', full = false, labelledBy, supporterInHead = false }) {
+export default function SettingsRows({ layout = 'list', full = false, labelledBy, supporterInHead = false, handleInHead = false }) {
   // A page a row opens names where it was opened from (hooks/useYouBack).
   const rowLink = layout === 'sections' ? FromSettingsLink : FromYouLink
   const [sheet, setSheet] = useState(null)
@@ -262,6 +277,9 @@ export default function SettingsRows({ layout = 'list', full = false, labelledBy
   const { rows, pause, now, preferences: p, trackers, support, ready, pendingReferrer } = useRows({ full, open: setSheet, theme, referrerName, supporterInHead })
   const [applying, setApplying] = useState(false)
   const supportRef = useRef(null)
+  // Your data's Try again (NotLoadedNote): once the trackers land, focus goes to Download.
+  const dataRef = useRef(null)
+  const dataAgain = useLoadRetry('data', sheet === 'data' && !ready, { target: () => dataRef.current })
   // Support that came through Patreon is changed there, not in Stripe's portal.
   const manageOnPatreon = support.isSupporter && support.supporter?.source === 'patreon' && !!support.patreonUrl
   // Whether the sheet has anything to press (a supporter with Stripe off has only Close).
@@ -282,7 +300,7 @@ export default function SettingsRows({ layout = 'list', full = false, labelledBy
     setApplying(true)
     try {
       const n = await applyEngagementToAll(engagement, { include: (t) => !inSpace(t) })
-      pushToast(`${plural(n, 'tracker')} now ${n === 1 ? 'uses' : 'use'} ${engagementWord(engagement).toLowerCase()}.`)
+      pushToast(engagementAppliedWords(engagement, n))
     } catch {
       pushToast('Couldn’t change every tracker. Try again.', 'error')
     } finally {
@@ -316,7 +334,7 @@ export default function SettingsRows({ layout = 'list', full = false, labelledBy
         <Rows rows={rows} labelledBy={labelledBy} label={labelledBy ? undefined : 'Settings'} linkAs={rowLink} />
       )}
 
-      <SignOut />
+      <SignOut handleInHead={handleInHead} />
 
       <PauseSheet open={sheet === 'pause'} onClose={close} pause={pause} now={now} />
 
@@ -373,6 +391,8 @@ export default function SettingsRows({ layout = 'list', full = false, labelledBy
         onChange={(v) => setAutoShareEnabled(v === 'on')}
       />
 
+      {full && <AgentSheet open={sheet === 'agent'} onClose={close} />}
+
       <ChoiceSheet open={sheet === 'theme'} onClose={close} title="Theme" options={themeChoices()} value={theme} onChange={chooseTheme} />
 
       <ChoiceSheet
@@ -408,18 +428,14 @@ export default function SettingsRows({ layout = 'list', full = false, labelledBy
             <Button variant="secondary" onClick={close}>
               Cancel
             </Button>
-            <Button full onClick={download} disabled={!ready}>
+            <Button ref={dataRef} full onClick={download} disabled={!ready}>
               Download
             </Button>
           </>
         }
       >
         <div className={s.sheetExtra}>
-          {!ready && (
-            <p className={s.sheetNote} role="status">
-              Your account is still loading. The file is ready once it has.
-            </p>
-          )}
+          {!ready && <NotLoadedNote what="the file" again={dataAgain} />}
           <p className={s.sheetNote}>For one tracker as a spreadsheet, export it from that tracker’s settings.</p>
         </div>
       </ResponsiveSheet>

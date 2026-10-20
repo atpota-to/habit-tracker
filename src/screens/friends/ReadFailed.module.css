@@ -1,0 +1,33 @@
+/* A read that didn't come back (spec 10.5): ink with the alert icon on one
+   line, its Try again (a 44px text button) beside it, wrapping under it on a
+   narrow column. */
+.line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: var(--s-2);
+  min-width: 0;
+}
+
+.center {
+  justify-content: center;
+  text-align: center;
+}
+
+.words {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--s-1);
+  min-width: 0;
+  margin: 0;
+  font-size: var(--fs-caption);
+  line-height: var(--lh-caption);
+  font-weight: var(--fw-semibold);
+  color: var(--ink);
+}
+
+/* The icon sits on the first line when the words wrap. */
+.words > svg {
+  flex: none;
+  margin-top: calc((var(--lh-caption) - 16px) / 2);
+}

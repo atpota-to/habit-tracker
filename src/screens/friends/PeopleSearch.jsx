@@ -30,7 +30,7 @@ const PeopleSearch = forwardRef(function PeopleSearch({ float = false, size = 'm
   const [open, setOpen] = useState(false)
   const [active, setActive] = useState(-1)
   const { online } = useSync()
-  const { results, loading, settled } = useActorSearch(q, { limit: 8, minLength: MIN })
+  const { results, loading, settled, failed } = useActorSearch(q, { limit: 8, minLength: MIN })
   const typed = q.trim().replace(/^@/, '')
   const expanded = open && typed.length >= MIN
   useEffect(() => setActive(-1), [q])
@@ -65,6 +65,7 @@ const PeopleSearch = forwardRef(function PeopleSearch({ float = false, size = 'm
   if (expanded) {
     if (online === false) status = 'Searching needs a connection.'
     else if (loading && !results.length) status = 'Searching…'
+    else if (failed) status = 'Couldn’t search just now.'
     else if (settled && !results.length) status = `No one on Bluesky matches “${typed}”.`
     else if (settled) status = `${results.length} ${results.length === 1 ? 'person' : 'people'} found`
   }

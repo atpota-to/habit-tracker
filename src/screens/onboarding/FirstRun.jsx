@@ -24,6 +24,10 @@
 // this device's times (only for a new check-in, or a `times` one whose time
 // was changed: utils/firstRun.js#deviceTimesWrite, re-sending a reminder the
 // device has on), then completeOnboarding, and opens the check-in or Home.
+// A first run that opened on a shared link (OAuth returns to it: SignIn,
+// Landing) ends on that link instead of Home, and "First check-in" opens the
+// check-in over it, so leaving the check-in lands there. A replay ends on
+// Home, as it always has.
 // A replay starts the boxes from the check-ins the account has
 // (utils/firstRun.js#startTimes).
 //
@@ -33,12 +37,14 @@
 // Everything rides the offline-first store, so it finishes offline too
 // (a picked picture is the one thing that needs a connection).
 //
-// Phone: D0a's top row (the mark, or Back, then "1 of 3" and Skip) and the
-// flow foot fixed at the bottom. Desktop: the light FocusBar (Skip · Welcome ·
+// Phone: D0a's top row (the mark, or Back, then the sync words while there
+// are any, "1 of 3" and Skip: spec 10.5's top right, so they never push the
+// title down; on a line of their own under the row when it can't hold them,
+// ./useSyncFit) and the flow foot fixed at the bottom. Desktop: the light FocusBar (Skip · Welcome ·
 // 1 of 3) over one centred surface panel on the canvas, the foot at its
 // bottom (DD1's card ring, as the sign-in pages and Settings do).
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useLocation } from 'react-router-dom'
 import { Button, FocusBar, Icons, ResponsiveSheet } from '../../ui'
 import { useShortcuts } from '../../app/keyboard.js'
 import { checkinPath, go } from '../../app/nav.js'
@@ -67,9 +73,12 @@ import {
   startVisibility,
 } from '../../utils/firstRun.js'
 import { customIdea, findIdea, ideaIndex } from '../../utils/firstRunIdeas.js'
+import { looksFirstRun } from '../../utils/onboarding.js'
 import { probeBskyProfile, profileWrite } from '../../utils/firstRunProfile.js'
+import { returnPathFor } from '../auth/authWords.js'
 import Brand, { APP_NAME } from '../auth/Brand.jsx'
 import { useDocumentTitle } from '../auth/useDocumentTitle.js'
+import { useSyncFit } from './useSyncFit.js'
 import IdeasStep from './IdeasStep.jsx'
 import ProfileStep from './ProfileStep.jsx'
 import SetupStep from './SetupStep.jsx'
@@ -79,6 +88,7 @@ export default function FirstRun() {
   const titleId = useId()
   const titleRef = useRef(null)
   const isMobile = useIsMobile()
+  const [topRef, syncBelow] = useSyncFit(isMobile)
   const { session, oauthClient } = useAuth()
   const store = useTrackers()
   const { online } = useSync()
@@ -88,6 +98,13 @@ export default function FirstRun() {
   useEffect(() => {
     openOnboarding()
   }, [])
+
+  // Where finishing goes when it opens no check-in: the address a first run
+  // opened on, its query too (a shared link survives sign-in: OAuth returns
+  // to the whole address; the sign-in pages are '/'), or Home on a replay.
+  const { pathname, search } = useLocation()
+  const arrivedAt = useRef(null)
+  if (arrivedAt.current === null) arrivedAt.current = looksFirstRun(store) ? returnPathFor(pathname + search) : '/'
 
   // What was picked, in pick order, the typed ideas, and what is still in
   // the "Something else?" field.
@@ -301,7 +318,10 @@ export default function FirstRun() {
       // 4. Done: it never shows again, here or on another device.
       await completeOnboarding()
       const target = open && first ? ids[first.id] || null : null
-      go(target ? checkinPath(target) : '/', { replace: true })
+      const landing = arrivedAt.current || '/'
+      // Over a shared link the check-in is pushed, so leaving it goes back to the link.
+      if (target) go(checkinPath(target), { replace: landing === '/' })
+      else go(landing, { replace: true })
     }, open ? 'checkin' : 'home')
 
   const next = () => {
@@ -468,7 +488,7 @@ export default function FirstRun() {
   return (
     <main id="main" data-screen="first-run" tabIndex={-1} aria-labelledby={titleId} className={s.screen}>
       {isMobile ? (
-        <header className={s.top}>
+        <header ref={topRef} className={s.top} data-sync={syncBelow ? 'below' : undefined}>
           {back ? (
             <button type="button" className={s.back} onClick={back}>
               <Icons.chevronLeft size={22} />
@@ -479,6 +499,9 @@ export default function FirstRun() {
               <Brand size="sm" />
             </span>
           )}
+          <span className={s.topSync} data-fit="sync">
+            <SyncStatus layout="phone" />
+          </span>
           <span className={s.topEnd}>
             <span className={s.step}>{count}</span>
             <Button variant="text" size="sm" className={s.skip} onClick={requestSkip} aria-label={exitLabel} busy={busy === 'skip'} disabled={!!busy && busy !== 'skip'}>
@@ -489,9 +512,11 @@ export default function FirstRun() {
       ) : (
         <FocusBar surface="light" layout="desktop" exit={{ label: 'Skip', ariaLabel: exitLabel, onClick: requestSkip, kbd: 'Esc' }} title="Welcome" step={count} linkAs={Link} />
       )}
-      <div className={s.sync}>
-        <SyncStatus layout="phone" />
-      </div>
+      {!isMobile && (
+        <div className={s.sync}>
+          <SyncStatus layout="phone" />
+        </div>
+      )}
       <div className={s.body}>
         <div className={s.content}>{stepBody}</div>
         <div className={s.foot}>{foot}</div>

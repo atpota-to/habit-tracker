@@ -5,13 +5,18 @@
 import { buildXrpcUrl, getAppViewUrl } from '../utils/appViewService.js'
 
 // Typeahead search as the user types a handle/name. Returns a small list of
-// { did, handle, displayName, avatar }. Never throws — returns [] on any error.
-export async function searchActorsTypeahead(query, limit = 8) {
+// { did, handle, displayName, avatar }. Never throws — returns [] on any error;
+// `onError` (optional) hears it, so a picker can tell "nobody matches" from
+// "the search didn't answer".
+export async function searchActorsTypeahead(query, limit = 8, { onError = null } = {}) {
   const q = (query || '').trim()
   if (!q) return []
   try {
     const res = await fetch(buildXrpcUrl('app.bsky.actor.searchActorsTypeahead', { q, limit }))
-    if (!res.ok) return []
+    if (!res.ok) {
+      onError?.(new Error(`HTTP ${res.status}`))
+      return []
+    }
     const data = await res.json()
     return (data?.actors || []).map((a) => ({
       did: a.did,
@@ -19,7 +24,8 @@ export async function searchActorsTypeahead(query, limit = 8) {
       displayName: a.displayName || '',
       avatar: a.avatar || '',
     }))
-  } catch {
+  } catch (e) {
+    onError?.(e)
     return []
   }
 }

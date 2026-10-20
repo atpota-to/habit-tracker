@@ -16,9 +16,10 @@
 //
 // The sum-goal rule (data-map §2.2): for a tracker whose goal sums (Run: 20 km
 // a week) the amount is ADDED to the day ("Log 5.9 km" on a day with 3 km
-// makes 8.9), matching the check-in's amount card (D2b); every other number
-// SETS the day, and a day already logged says "Saving changes it". Editing a
-// past day from History always sets it.
+// makes 8.9); every other number SETS the day, and a day already logged says
+// "Saving changes it". A check-in's amount card (D2b) writes the day's total
+// instead (the owner's call, 2026-10-20). Editing a past day from History
+// always sets it.
 //
 // Pure: `now` is an argument (scripts/check-trackers.mjs).
 
@@ -227,8 +228,9 @@ export function numberWrite(tracker, plan, date, real, note = '', { seededNote =
 /**
  * A quick pick's write (the page foot's "5 km", the inspector's): the
  * sum-goal rule again, so a pick on a tracker whose goal adds up ADDS to the
- * day, as the sheet and the check-in do; anything else follows the preset's
- * own op. `{ value, opts: { op, note } }` for logNumber (scaled value).
+ * day, as the log sheet does (a check-in writes the day's total instead);
+ * anything else follows the preset's own op. `{ value, opts: { op, note } }`
+ * for logNumber (scaled value).
  */
 export function presetWrite(tracker, preset) {
   const g = goalOf(tracker)

@@ -18,6 +18,8 @@
 //   laterFor(id, day) this device's Later list for an occurrence day
 //   letGo             Set of '<id>|<date>|<n>' keys: last night's unfinished
 //                     occurrences this device chose to let go
+//   remindersLive     reminders can reach this device now (hooks/useRemindersLive);
+//                     false keeps every "This device will remind you" out
 //   now               a Date
 
 import {
@@ -49,6 +51,7 @@ import { fromStored } from './scale.js'
 import { formatDurationPadded } from './duration.js'
 import { formatReading } from './format.js'
 import { weekWindow, dayName } from './dates.js'
+import { gapWords } from './groups.js'
 import { ledgerRows, weekSummary } from './kept.js'
 import { trackerReading } from './readings.js'
 import { colorIdOf, glyphNameFor } from './trackerGlyph.js'
@@ -66,6 +69,19 @@ export const EVENING_FROM = '17:00'
 const DAY_LONG = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`
 const validDate = (d) => d instanceof Date && !Number.isNaN(d.getTime())
+
+/**
+ * Does an upcoming occurrence read as due now? A set time later today
+ * within SOON_MINUTES (D1 at 20:20, asking at 20:30: "6 to go", "It asks at
+ * 20:30, or start now"); a random moment never does. `next` is
+ * utils/checkin.js#nextOccurrence's. Home's hero and the sidebar's chip
+ * (hooks/useNextCheckin) both ask this, so they say the same at 20:20.
+ */
+export function dueSoon(checkin, next, now) {
+  if (next?.state !== 'upcoming' || !validDate(now) || !validDate(next.at)) return false
+  if (normalizeSchedule(checkin?.schedule).kind === 'random') return false
+  return next.date === dayKey(now) && (next.at.getTime() - now.getTime()) / 60000 <= SOON_MINUTES
+}
 const msOf = (x) => (validDate(x) ? x.getTime() : typeof x === 'string' ? Date.parse(x) : NaN)
 const lowerFirst = (s) => (s ? s.charAt(0).toLowerCase() + s.slice(1) : s)
 const live = (t) => t && !t.value?.archivedAt
@@ -86,12 +102,15 @@ export function partOfDay(now) {
 /**
  * Does this device remind you about this check-in (plan P6.3)? Its switch
  * is on here (`device.remind`, which useAppReminders turns off when the
- * browser blocks notifications or the server says reminders are off) and the
- * check-in has moments to remind at: a `times` one with a time on this
- * device, or a `random` one. Copy mentions a reminder only then (spec §10.10).
+ * browser blocks notifications or the server says reminders are off), the
+ * check-in has moments to remind at (a `times` one with a time on this
+ * device, or a `random` one), and `live`: reminders can reach this device
+ * now (hooks/useRemindersLive: push supported, the server set up,
+ * notifications allowed; the setup row's conditions for "on"). Copy
+ * mentions a reminder only then (spec §10.10).
  */
-export function remindsHere(checkin, device) {
-  return device?.remind === true && reminderEligibility(checkin, device) === 'ok'
+export function remindsHere(checkin, device, live = true) {
+  return live === true && device?.remind === true && reminderEligibility(checkin, device) === 'ok'
 }
 
 /** "Good morning", "Good afternoon", "Good evening" by local time. */
@@ -239,13 +258,12 @@ function describe(r, ctx) {
   if (!progress.toGo) return null
   const slots = sched.kind === 'random' || sched.kind === 'count' ? slotProgress(checkin, device, recordsR, day, now, opts) : null
   const at = validDate(next.at) ? next.at : null
-  const minsAway = at ? (at.getTime() - now.getTime()) / 60000 : null
   const words = timeWords(progress.seconds)
   const weekly = sched.kind === 'count' && sched.period === 'week'
   const periodWord = weekly ? 'this week' : 'today'
   // This device reminds you about it (plan P6.3: web push, switched on in
   // the check-in's setup): only then may the words say so (spec §10.10).
-  const reminds = remindsHere(checkin, device)
+  const reminds = remindsHere(checkin, device, ctx.remindersLive)
 
   let state = null
   let actionable = true
@@ -307,7 +325,7 @@ function describe(r, ctx) {
           else line = isToday ? `The first moment comes ${between}, or answer now.` : `Between ${stretch.from} and ${stretch.to}.`
           subtitle = `Between ${stretch.from} and ${stretch.to}`
         }
-      } else if (isToday && minsAway != null && minsAway <= SOON_MINUTES) {
+      } else if (dueSoon(checkin, next, now)) {
         state = 'due'
         soon = true
         line = words
@@ -377,7 +395,7 @@ function describe(r, ctx) {
  *   pendingWord   'tonight' when all of it comes after EVENING_FROM, else 'today'
  *   allPaused     every check-in (or the account) is paused
  */
-export function homeCheckins({ config, deviceFor = () => null, records = [], trackers = [], entriesByTracker = {}, laterFor = () => [], letGo = new Set(), now }) {
+export function homeCheckins({ config, deviceFor = () => null, records = [], trackers = [], entriesByTracker = {}, laterFor = () => [], letGo = new Set(), remindersLive = true, now }) {
   const empty = { hasCheckins: false, hero: null, upcoming: null, others: [], catchUps: [], lastNight: null, pending: new Set(), pendingAt: new Map(), pendingWord: 'tonight', allPaused: false }
   if (!validDate(now)) return empty
   const { list, pausedUntil, pauses } = configOf(config)
@@ -388,7 +406,7 @@ export function homeCheckins({ config, deviceFor = () => null, records = [], tra
   // Nothing put off on a let-go day: its Later cards can't bring it back as a
   // "later" catch-up (the check-in route reads the same, homeLetGo.js).
   const laterR = laterWithLetGo(laterFor, letGo)
-  const ctx = { now, today, trackers, entriesByTracker, laterFor: laterR, recordsR, opts, deviceFor }
+  const ctx = { now, today, trackers, entriesByTracker, laterFor: laterR, recordsR, opts, deviceFor, remindersLive }
 
   const ranked = rankCheckins({ checkins: list, pausedUntil, pauses }, deviceFor, recordsR, now)
   const described = ranked.map((r) => describe(r, ctx)).filter(Boolean)
@@ -980,20 +998,27 @@ export function friendsToday(items, now, myDid = null) {
   return out.sort((a, b) => b.latest - a.latest)
 }
 
+/** What the friends strip and card say when the AppView's read failed (an error, with its icon). */
+export const FRIENDS_FAILED = 'Friends’ check-ins didn’t load just now.'
+
 /**
  * What the friends strip and card say when there are no rows, or '' when
- * there are rows to show, or null while loading. `configured` means the
+ * there are rows to show, or null while loading. People already read stay
+ * shown (offline, while a read runs again, after one that failed), as the
+ * challenge card beside them keeps its standings. `configured` means the
  * AppView is set up, not that it is deployed (data-map §3.1), so an empty
  * read only says "no one checked in" once `live` (a read in this session
- * came back with something); offline it says so first.
+ * came back with something); offline it says so first; a read that didn't
+ * come back (`failed`) says so (FRIENDS_FAILED), as the challenge card
+ * beside it does, rather than passing for a dark AppView.
  */
-export function friendsQuiet({ configured, following, loading, people, online = true, live = false }) {
+export function friendsQuiet({ configured, following, loading, people, online = true, live = false, failed = false }) {
   if (!configured) return 'Friends’ check-ins are coming online.'
   if (!following) return 'Follow people to see their check-ins here.'
+  if ((people || []).length) return ''
   if (!online) return 'Friends’ check-ins load when you’re online.'
   if (loading) return null
-  if (!(people || []).length) return live ? 'No one you follow has checked in today.' : 'Friends’ check-ins are coming online.'
-  return ''
+  return failed ? FRIENDS_FAILED : live ? 'No one you follow has checked in today.' : 'Friends’ check-ins are coming online.'
 }
 
 /** "3 people checked in today", "1 person checked in today". */
@@ -1031,22 +1056,21 @@ export function pickChallenge(participations, challengeOf, lifecycleOf) {
   return active[0] || null
 }
 
+/** A figure counted in days, as words: "1 day", "5 days" (a streak, a board of days logged). */
+export const daysFmt = (n) => plural(Math.round(Number(n) || 0), 'day', 'days')
+
 /**
  * The words around a challenge's standings, ranks not names (spec 2.5):
- * "4.4 km to 2nd.", "6.3 km ahead of 2nd.", "Level with 2nd.". `rows` are
- * ranked [{ you, current }] (real numbers), `fmt` formats a figure.
+ * "4.4 km to 2nd.", "6.3 km ahead of 2nd.", "Level with 2nd.". `ranked` is
+ * utils/groups.js#rankRows output ([{ you, current, rank }], real numbers,
+ * ties sharing a rank), `v` the challenge record (its goal decides whether
+ * lower is better), `fmt` formats a figure. The words are
+ * utils/groups.js#gapWords, which the challenge's page uses, with the rail's
+ * full stop, so the two never disagree (a 1st everyone on the board shares
+ * is "Level with 1st.").
  */
-export function rankLine(rows, fmt, unit = '') {
-  const i = rows.findIndex((r) => r.you)
-  if (i < 0) return ''
-  const mine = Number(rows[i].current) || 0
-  const u = unit ? ` ${unit}` : ''
-  if (i === 0) {
-    if (rows.length < 2) return ''
-    const gap = mine - (Number(rows[1].current) || 0)
-    return gap > 0 ? `${fmt(gap)}${u} ahead of 2nd.` : 'Level with 2nd.'
-  }
-  const gap = (Number(rows[i - 1].current) || 0) - mine
-  return gap > 0 ? `${fmt(gap)}${u} to ${ORDINAL(i)}.` : `Level with ${ORDINAL(i)}.`
+export function rankLine(ranked, v, fmt, unit = '') {
+  const words = gapWords(ranked, v, fmt, unit)
+  return words ? `${words}.` : ''
 }
 

@@ -69,11 +69,29 @@
   color: var(--ink-2);
 }
 
-.figureSkeleton {
+/* While it counts: one line's shape (the common answer, "Nobody yet."). */
+.lineSkeleton {
   display: flex;
-  flex-direction: column;
+  align-items: center;
+  min-height: var(--lh-secondary);
+  margin: var(--s-1) 6px 0;
+}
+
+/* A count that failed: ink words with the alert icon, never red (spec 10.5). */
+.failed {
+  margin: var(--s-1) 6px 0;
+  display: flex;
+  align-items: flex-start;
   gap: var(--s-2);
-  margin: var(--s-2) 6px 0;
+  font-size: var(--fs-secondary);
+  line-height: var(--lh-secondary);
+  font-weight: var(--fw-semibold);
+  color: var(--ink);
+}
+
+.failed svg {
+  flex: none;
+  margin-top: 2px;
 }
 
 /* ---- the ladder ---- */

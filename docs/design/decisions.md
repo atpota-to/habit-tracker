@@ -18,7 +18,7 @@ Status key: `open` · `decided` · `deferred`.
 | D-5 | Dark mode (required from the start) | P2.1, every screen | decided |
 | D-6 | A default-visibility preference | P1.4, P5.5 | decided |
 | D-7 | Cutover: parallel switch or hard swap | Phase 2 | decided |
-| D-8 | Wording of the not-encrypted sentence | P6.10 | open |
+| D-8 | Wording of the not-encrypted sentence | P6.10 | decided |
 | D-9 | Group shared targets | P5.3 | decided |
 | D-10 | Hiding the check-in streak | P5.5 | decided |
 | D-11 | How many check-ins, and how they're scheduled | P1.1, P1.2, P3.9 | decided |
@@ -32,11 +32,12 @@ Status key: `open` · `decided` · `deferred`.
 | D-19 | How the summary finds a list, time or dataset answer to change | P1.1, P3.7 | decided (rec) |
 | D-20 | Do copies follow the default visibility | P1.4 | decided (rec) |
 | D-21 | What "No" on a yes/no card writes | P3.6 | decided (rec) |
-| D-22 | What a signed-out visitor sees on a shared link | P6.14, P7.3 | open |
-| D-23 | What referral rewards promise | P6.15 | open |
+| D-22 | What a signed-out visitor sees on a shared link | P6.14, P6.19, P7.3 | decided |
+| D-23 | What referral rewards promise | P6.15 | decided |
 
 The owner accepted the recommendations on 2026-10-19, with the changes noted
-under D-7, D-11 and D-15.
+under D-7, D-11 and D-15, and decided D-8, D-22 and D-23 on 2026-10-20 (each
+to its recommendation).
 
 ---
 
@@ -179,7 +180,9 @@ still read it."
 dash. Either way there's one constant and every space surface shows it
 verbatim.
 
-**Decision.** _(open; needed by P6.10)_
+**Decision.** The proposed wording (owner, 2026-10-20). `SPACE_COPY.notEncrypted`
+now reads: "A space limits who can ask for the data. It isn’t encrypted: the
+server that hosts your account, and any app you sign in to, can still read it."
 
 ## D-9 · Group shared targets
 
@@ -306,7 +309,10 @@ on the page. Everything those pages show is already public on the network.
 the data is public either way, and the pages already degrade when the AppView
 is dark. It costs a signed-out mode for four screens and a gate change.
 
-**Decision.** _(open)_
+**Decision.** Option 2, read-only public pages (owner, 2026-10-20). Plan item
+P6.19 builds it: the profile, a tracker, a challenge and an activity page render
+signed out, with one bar offering Sign in or Create an account and nothing that
+writes.
 
 ## D-23 · What referral rewards promise
 
@@ -323,5 +329,8 @@ keep only the count.
 **Recommendation.** Show only what exists, and add rungs back when there is
 something real behind them.
 
-**Decision.** _(open; the invites page (P6.15) is built to the recommendation)_
+**Decision.** Show only what exists (owner, 2026-10-20): referral XP, the
+recruiter, evangelist and ambassador badges and the tier name. Rungs come back
+when there is something real behind them. The invites page (P6.15) is built
+this way.
 

@@ -17,11 +17,11 @@
 // while the AppView is dark, like every AppView read.
 import { useEffect, useState } from 'react'
 import { useAuth } from './useAuth.js'
-import { blockedDids } from '../state/trackerStore.js'
 import { loadUserFeed } from '../services/feedService.js'
 import { entriesFromItems } from '../utils/feedItem.js'
 import { weekWindow } from '../utils/dates.js'
 import { markAppViewLive } from './useFriendsAppView.js'
+import { ownBlockRead } from './useOwnRecords.js'
 
 export const WEEK_PAGE = 50
 export const WEEK_MAX_PAGES = 8
@@ -49,7 +49,7 @@ export function usePeopleWeek(did, { active = true, now = new Date() } = {}) {
       let before = null
       let partial = false
       for (let page = 0; page < WEEK_MAX_PAGES; page++) {
-        const got = await loadUserFeed({ did, viewerDid, blockedDids: blockedDids(), limit: WEEK_PAGE, before })
+        const got = await loadUserFeed({ did, viewerDid, ...ownBlockRead(), limit: WEEK_PAGE, before })
         if (!alive) return
         items.push(...got)
         const last = got[got.length - 1]

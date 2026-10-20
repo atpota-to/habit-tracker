@@ -204,7 +204,7 @@ Then read the PNGs and compare them with `docs/design/artboards/png/`.
 | `13-Lists` | Avatar, Chip (editable, with the focus hand-off), ListRow, Section, PageHeader, SolidHero and SolidPanel, BackLink, Empty, Skeleton |
 | `14-Overlays` | Toast, Sheet (D4b built from DayPicker, AmountInput and PrivacyNote), Dialog, ResponsiveSheet, Menu (live and inline) |
 | `20-Data` | MiniBars, MiniLine, DayBoxes, Ring, TrendLine, MonthGrid, HBar, ProgressBar |
-| `21-Tiles` | Tile on a Board (phone and desktop, with Select tools and the Inspector), Ledger in a Card, TrackerRow, Disclosure |
+| `21-Tiles` | Tile on a Board (phone and desktop, with Select tools and the Inspector), Tile actions held and busy, Ledger in a Card, TrackerRow, Disclosure |
 | `22-Checkin` | Progress, CheckinHero (every state), CheckinCatchUp, CheckinCard with each input, the DD2 desktop check-in with CheckinQueue and CheckinPanel, the inputs on a page, UndoStrip |
 | `23-Social` | FeedCard (with a Menu), FeedReplies, Standings, LevelCard (link and button), Card |
 | `24-Shell` | TabBar, Sidebar, PageBody with PageColumns, MainColumn, Rail and Cards, FocusBar, StepList |
@@ -438,7 +438,7 @@ The one privacy sentence on a screen (spec 2.4, 7). Artboards: D3, D4b, D14 (glo
 #### Toast, ToastRegion (`Toast.jsx`)
 One toast, drawn (spec 10.5, not drawn). Timing and the queue belong to `state/toastStore.js`.
 - Props: `Toast({ tone = 'default', icon, action, onDismiss, dismissLabel = 'Dismiss', className, children })` (`action` is `{ label, onClick }`); `ToastRegion({ urgent = false, inline = false, label = 'Notifications', className, children })`
-- States: default (ink on `--surface`, hairline, dialog shadow), error (a 1.5px ink outline, the alert icon and a hidden "Error:" prefix, never red text).
+- States: default (ink on `--surface`, hairline, dialog shadow), error (a 1.5px ink outline, the alert icon and a hidden "Error:" prefix, never red text). With no `onDismiss` the toast stands for a state and stays (`data-stays`): during a check-in on a phone those come first, and the card moves down under them by `--toast-hold` (app/effects/Toaster.jsx measures it); a brief toast lays over the card's head.
 - Accessibility: the region is a polite live region (assertive with `urgent`). Keep exactly one mounted, even when empty. Unless `inline` it portals into `<body>` with `data-toast-region`, which an open sheet leaves out of its inert sweep. Above the tab bar on phone, bottom right on desktop.
 
 #### Sheet, ResponsiveSheet, Modal, tabbables (`Sheet.jsx`)
@@ -456,7 +456,7 @@ The desktop centred dialog with the sheet's anatomy (spec 10.4). Styles live in 
 #### Menu (`Menu.jsx`)
 A small menu behind a "more" button (report, block, leave). Artboards: D13, D15, DD5 (the open menu is not drawn).
 - Props: `{ label, items: [{ label, onSelect?, icon?, disabled?, separated? }], icon, variant = 'bare', align = 'end', placement = 'below', defaultOpen = false, className }`
-- Use it wherever a ⋯ button opens choices, including FeedCard's `more` slot (`more={<Menu … />}`).
+- Use it wherever a ⋯ button opens choices, including FeedCard's `more` slot (`more={<Menu … />}`). The popup is as wide as its longest item, 200 to 280px; a longer item wraps (each line 20px, one line still 44px).
 - Accessibility: the APG menu button. The trigger has `aria-haspopup="menu"`, `aria-expanded` and `aria-controls`; Enter, Space or ArrowDown opens on the first item, ArrowUp on the last; arrows wrap and skip disabled items; Home, End and letter typeahead; Esc closes and returns focus (and is stopped, so a menu in a sheet closes only itself); Tab and a press outside close. Choosing returns focus to the trigger, then calls `onSelect`.
 
 ### Charts
@@ -511,9 +511,9 @@ A linear bar toward a goal. Artboards: D6 hero, DD3 inspector, D16 level.
 #### Tile, TileSession, TileQuote (`Tile.jsx`)
 A board tile on the label's tint, drawn to fit what it tracks. Artboards: D5, DD3, D15.
 - Props: `Tile({ as = 'div', color, title, offProfile = false, offProfileText = ', off your profile', meta, value, unit, valueSize = 'md', note, children, caption, action, href, linkAs, onSelect, linkLabel, selected = false, size = 'md', span = 1, layout = 'column', className, ...rest })`; `TileSession({ when, rows })` (the last workout); `TileQuote({ text, when })` (the last note)
-  - `children` is the one chart (MiniBars, Ring, DayBoxes, MiniLine, TrendLine, HBar, TileSession, TileQuote); `action` is `{ label, icon?, text?, onClick, pressed? }`, one 44px round button; `valueSize`: `'xl'` 44 (D5's wide Run) · `'lg'` 38 (D5's streak) · `'md'` 34 · `'sm'` 28; `size`: `'md'` (150 under 1000px as D5, 140 from 1000px as DD3) · `'lg'` 164 · `'auto'`; `span = 2` takes two grid columns (use a Board); `layout = 'row'` is a wide tile (D5 "Run"). Under 1000px tiles take D5's 26px radius and a half tile's 14px 16px padding. The unit is `--l-ink-deep` ("/ 20 km").
-- States: static, linked or selectable (hover), `selected` (a 2px canvas gap and a 4px ink ring: the tile in the inspector).
-- Accessibility: with `href` or `onSelect` the title becomes the link or button and its hit area stretches over the tile, so the action stays a separate control. The focus ring is drawn on the tile. `selected` sets `aria-current="true"` on the link. `offProfile` adds an eye-slash with hidden words.
+  - `children` is the one chart (MiniBars, Ring, DayBoxes, MiniLine, TrendLine, HBar, TileSession, TileQuote); `action` is `{ label, icon?, text?, onClick, pressed?, disabled?, busy? }`, one 44px round button; `valueSize`: `'xl'` 44 (D5's wide Run) · `'lg'` 38 (D5's streak) · `'md'` 34 · `'sm'` 28; `size`: `'md'` (150 under 1000px as D5, 140 from 1000px as DD3) · `'lg'` 164 · `'auto'`; `span = 2` takes two grid columns (use a Board); `layout = 'row'` is a wide tile (D5 "Run"). Under 1000px tiles take D5's 26px radius and a half tile's 14px 16px padding. The unit is `--l-ink-deep` ("/ 20 km").
+- States: static, linked or selectable (hover), `selected` (a 2px canvas gap and a 4px ink ring: the tile in the inspector). The action: pressed (the solid), held (`disabled`: its words in `--dim`, as Button's secondary) and `busy` (Button's spinner over its words, which keep the button's size).
+- Accessibility: with `href` or `onSelect` the title becomes the link or button and its hit area stretches over the tile, so the action stays a separate control. The focus ring is drawn on the tile. `selected` sets `aria-current="true"` on the link. `offProfile` adds an eye-slash with hidden words. A held action is `aria-disabled="true"` and stays focusable; a press still calls `onClick`, so the screen can say why it holds (put the reason in `label` too). A busy one is `aria-busy` and `aria-disabled`, keeps its name, and ignores presses.
 
 #### Ledger (`Ledger.jsx`)
 The week as a real table, one row per tracker grouped by check-in. Artboard: DD1 "This week".
@@ -672,9 +672,10 @@ The four places in order (`[{ id, label, href }]`: home `/`, trackers `/trackers
   accept weight plus colour and record it as a spec 10 override. Pick on a
   page already uses a 2px ink ring.
 - **Ledger row-name links are 37px tall**, the row pitch DD1 draws (32px cells
-  with 5px spacing), under spec 8's 44px; the hit area fills the pitch
-  without overlapping the next row. Making them 44 means 12px between rows.
-  Owner to choose (record in spec 10); check-controls lists it in `SMALL_OK`.
+  with 5px spacing), under spec 8's 44px: kept on purpose (owner,
+  2026-10-20). The week ledger is a desktop list read with a pointer, and
+  the hit area fills the whole pitch without overlapping the next row;
+  44px would mean 12px between rows. check-controls lists it in `SMALL_OK`.
 - **Composed, not primitives:** D0b's compact time field in a checkbox row
   (use `Field type="time"` as the Checkbox's `trailing`; a compact field size
   is not built), D16's "12 badges" stack of label-coloured badge icons

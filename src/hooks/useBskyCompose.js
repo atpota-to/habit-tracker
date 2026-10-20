@@ -37,7 +37,7 @@ import { bskyPostUrl, composeBlocker, copiedWords, draftBudget, draftChanged, po
  * - `dirty`: the draft has moved from what the payload opened with.
  */
 export function useBskyCompose(payload) {
-  const { session, oauthClient } = useAuth()
+  const { session, oauthClient, needsSignIn } = useAuth()
   const { online } = useSync()
   const p = payload || {}
   const seedMentions = (list) =>
@@ -95,7 +95,8 @@ export function useBskyCompose(payload) {
   const people = useMemo(() => postableMentions(mentions), [mentions])
   const { used, left, max, over } = useMemo(() => draftBudget(message, people), [message, people])
   const removeMention = useCallback((did) => setMentions((list) => list.filter((m) => m.did !== did)), [])
-  const signedIn = !!(session?.did && oauthClient?.agent)
+  // A session the backend has ended (needsSignIn) can't post either: say so, rather than fail.
+  const signedIn = !!(session?.did && oauthClient?.agent) && !needsSignIn
   const canPost = !!payload && !posting && (!!message.trim() || people.length > 0) && over === 0
   const blocker = payload ? composeBlocker({ payload, message, mentions: people, online, signedIn }) : null
   const dirty = draftChanged(payload, message, mentions)

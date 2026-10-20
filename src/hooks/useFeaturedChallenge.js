@@ -12,7 +12,9 @@
 // (services/challengeService.js#firstFollowedIn), so the card reads "214
 // people in, including Jonas". `entries` are useFriendsGroups' (every
 // challenge you can see). Until the AppView answers, and while it is dark,
-// there is no public one: null, never sample data. Never throws.
+// there is no public one: null, never sample data. `active` false reads
+// nothing (useFriendsGroups passes it until your own list is known). Never
+// throws.
 import { useEffect, useMemo, useState } from 'react'
 import { firstFollowedIn } from '../services/challengeService.js'
 import { getProfiles } from '../services/bskyService.js'
@@ -21,12 +23,13 @@ import { useAuth } from './useAuth.js'
 import { useChallengeDiscovery } from './useChallengeDiscovery.js'
 import { featuredChallenge, featuredFromDiscovery, firstName } from '../utils/friendsGroups.js'
 
-export function useFeaturedChallenge(entries = [], now = new Date()) {
+export function useFeaturedChallenge(entries = [], now = new Date(), { active = true } = {}) {
   const own = featuredChallenge(entries)
   const { follows } = useTrackers()
   const { session } = useAuth()
   const viewerDid = session?.did || null
-  const discovery = useChallengeDiscovery({ exclude: (entries || []).map((e) => e.uri), viewerDid, limit: 3 })
+  // `active` false (your own list isn't known yet) reads nothing: `exclude` would leave yours in.
+  const discovery = useChallengeDiscovery({ exclude: (entries || []).map((e) => e.uri), viewerDid, limit: 3, enabled: active })
   const dayKey = `${now.getFullYear()}-${now.getMonth()}-${now.getDate()}`
   const found = useMemo(
     () => (own ? null : featuredFromDiscovery(discovery.items, now)),

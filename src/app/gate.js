@@ -35,3 +35,15 @@ export function gatePhase({ auth, store, sync, onboardingOpen }) {
   if (awaitingFirstLoad({ auth, store, sync })) return 'booting'
   return 'ready'
 }
+
+/**
+ * How a flow's address (nav.js#flowOf: a check-in from its reminder, New
+ * tracker) boots: 'flow', as the flow in FocusLayout, once someone may be
+ * signed in (the session resolved, or this device had one); 'neutral', a
+ * plain page, while nobody is known, since the sign-in may well be next;
+ * null for any other address, or offline (BootScreen says why).
+ */
+export function flowBootShape({ auth, isFlow, offline, hadSession }) {
+  if (!isFlow || offline) return null
+  return auth.isReady || hadSession ? 'flow' : 'neutral'
+}

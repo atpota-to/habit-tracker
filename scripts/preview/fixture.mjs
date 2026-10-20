@@ -125,7 +125,24 @@ export const CHECKIN_DEVICE_KEYS = {
 //   connected     records from other apps in the repo (Bluesky posts, likes
 //                 and follows, teal.fm plays, a statusphere app) and "Posts",
 //                 a tracker counting the posts since 12 days ago: P6.9
-export const FIXTURE_VARIANTS = ['artboard', 'evening:<0-6>', 'evening:done', 'no-checkins', 'random-due', 'count', 'first-run', 'legacy-extra', 'depth', 'double-stop', 'journal', 'dashboards', 'connected']
+//   no-trackers   onboarded (first run doesn't open) with nothing to track:
+//                 no trackers, entries, folders, boards, challenges or
+//                 occurrences; the check-ins record stays, each check-in
+//                 naming no trackers (what deleting every tracker leaves),
+//                 and so do this device's times: P6.18
+//   all-archived  every tracker archived a few minutes before `now`: P6.18
+//   reminders-off this device's check-in settings say remind: false for
+//                 every check-in, so no "This device will remind you": P6.18
+export const FIXTURE_VARIANTS = ['artboard', 'evening:<0-6>', 'evening:done', 'no-checkins', 'random-due', 'count', 'first-run', 'legacy-extra', 'depth', 'double-stop', 'journal', 'dashboards', 'connected', 'no-trackers', 'all-archived', 'reminders-off']
+
+// The variants no-trackers and all-archived can't go with: ones that add or
+// answer trackers (no-trackers would strip them again), and each other.
+// evening:<k> and evening:done clash with both (tonight's answers need live
+// trackers). Everything else combines.
+const VARIANT_CLASHES = {
+  'no-trackers': ['first-run', 'all-archived', 'count', 'legacy-extra', 'depth', 'double-stop', 'journal', 'dashboards', 'evening'],
+  'all-archived': ['first-run', 'no-trackers', 'evening'],
+}
 
 // ---------------------------------------------------------------- rkeys / cids
 
@@ -213,9 +230,14 @@ function parseVariant(variant) {
   for (const f of flags) {
     const m = /^evening:(done|[0-6])$/.exec(f)
     if (m) evening = m[1] === 'done' ? 'done' : Number(m[1])
-    else if (!['artboard', 'no-checkins', 'random-due', 'count', 'first-run', 'legacy-extra', 'depth', 'double-stop', 'journal', 'dashboards', 'connected'].includes(f)) {
+    else if (!['artboard', 'no-checkins', 'random-due', 'count', 'first-run', 'legacy-extra', 'depth', 'double-stop', 'journal', 'dashboards', 'connected', 'no-trackers', 'all-archived', 'reminders-off'].includes(f)) {
       throw new Error(`Unknown fixture variant "${f}". Have: ${FIXTURE_VARIANTS.join(', ')}`)
     }
+  }
+  for (const [v, clashes] of Object.entries(VARIANT_CLASHES)) {
+    if (!flags.has(v)) continue
+    const bad = [...flags].filter((f) => clashes.includes(f.startsWith('evening:') ? 'evening' : f))
+    if (bad.length) throw new Error(`Fixture variant "${v}" doesn't go with ${bad.join(', ')}`)
   }
   return { flags, evening }
 }
@@ -1180,6 +1202,10 @@ export function buildFixture(did = PREVIEW_DID, now = new Date(), opts = {}) {
     evening: { times: ['20:30'], remind: true },
     'mood-sample': { window: { from: '10:00', to: '20:00' } },
   }
+  // reminders-off: no check-in reminds on this device. The app reads
+  // `remind: false` as it reads the key absent (checkinDevice.js keeps only
+  // remind === true); written out here so the variant says what it does.
+  if (has('reminders-off')) for (const s of Object.values(deviceSettings)) s.remind = false
 
   // --------------------------------------------------------------- singletons
   const prefsCreated = at(now, 95, 9)
@@ -1311,6 +1337,32 @@ export function buildFixture(did = PREVIEW_DID, now = new Date(), opts = {}) {
     checkins = null
     later = {}
     runningTimer = null
+  }
+  if (has('no-trackers')) {
+    // Onboarded, with nothing to track: every tracker and everything that
+    // hangs off one is gone (entries, folders, boards, the two challenges and
+    // their joins, occurrences, the clock). Records from other apps
+    // (`connected`), follows, blocks and the singletons stay. Deleting a
+    // tracker takes it out of every check-in, so the check-ins record stays
+    // with each check-in naming none, and this device keeps its times.
+    const GONE = [C.number, C.time, C.list, C.dataset, C.game, C.project, C.entry, C.folder, C.challenge, C.challengeParticipant, C.dashboard, C.dashboardWidget, C.checkin, C.timer]
+    for (const nsid of GONE) records[nsid] = []
+    for (const list of [trackers, folders, challenges, participations, occurrences, dashboards, widgets]) list.length = 0
+    for (const uri of Object.keys(entriesByTracker)) delete entriesByTracker[uri]
+    for (const c of checkinsValue.checkins) c.trackers = []
+    checkinsValue.updatedAt = iso(at(now, 2, 21))
+    later = {}
+    runningTimer = null
+  }
+  if (has('all-archived')) {
+    // Every tracker archived a few minutes ago, one a minute (archivedAt is
+    // what the app reads; Archive stamps updatedAt with it). The records and
+    // the snapshot share the value objects.
+    trackers.forEach((t, i) => {
+      const when = iso(plusMin(now, -(10 + i)))
+      t.value.archivedAt = when
+      t.value.updatedAt = when
+    })
   }
 
   // ------------------------------------------------------------------- tidy up

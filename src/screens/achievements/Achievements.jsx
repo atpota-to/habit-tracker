@@ -9,25 +9,45 @@
 // answers (it also counts invites, which only other people's records hold),
 // else from this device's records. Badges always come from this device.
 // The badge you wear is the one thing written: the progress record's
-// `equippedBadge`, through the offline-first outbox (equipBadge). A badge
+// `equippedBadge`, through the offline-first outbox (equipBadge), and a public
+// one, so its section says so (the page's one privacy sentence). A badge
 // you wore and then lost (a streak badge, once the streak breaks) is still
 // named by the record, so the page says so and offers to take it off.
 //
 // Before the first load lands (a new device, no snapshot) the store is empty,
 // so the page would read "Level 1" and "No badges yet": it holds the shapes
-// instead, as You does (P6.18). Its way back names where it was opened from
+// instead, and says so when that load failed, as You does (P6.18). Its way back names where it was opened from
 // (You, or anywhere else: hooks/useYouBack).
-import { useRef } from 'react'
+import { useId, useRef } from 'react'
 import { Link } from 'react-router-dom'
-import { Button, ChoiceCard, ChoiceGroup, Empty, Icons, LevelCard, List, ListRow, Loading, MainColumn, PageColumns, Rail, Section, Skeleton, SkeletonRow } from '../../ui'
+import {
+  Button,
+  ChoiceCard,
+  ChoiceGroup,
+  Empty,
+  Icons,
+  LevelCard,
+  List,
+  ListRow,
+  Loading,
+  MainColumn,
+  PageColumns,
+  PrivacyNote,
+  Rail,
+  Section,
+  Skeleton,
+  SkeletonRow,
+} from '../../ui'
 import { Page } from '../../app/Screen.jsx'
 import { useLeveling } from '../../hooks/useLeveling.js'
+import { useLoadRetry } from '../../hooks/useLoadRetry.js'
 import { useYouBack } from '../../hooks/useYouBack.js'
 import { supabase } from '../../services/supabase.js'
 import { equipBadge, useTrackers } from '../../state/trackerStore.js'
 import { pushToast } from '../../state/toastStore.js'
-import { badgeGallery, levelCardProps, levelNote, xpRows, xpRowsTotal } from '../../utils/youSettings.js'
+import { badgeGallery, levelCardProps, levelNote, xpDifferenceWords, xpRows, xpRowsTotal } from '../../utils/youSettings.js'
 import { BadgeIcon } from '../you/BadgeIcon.jsx'
+import LoadFailed from '../you/LoadFailed.jsx'
 import s from './Achievements.module.css'
 
 // The value no card has: a lost badge leaves None unchecked, so choosing
@@ -36,6 +56,7 @@ const LOST = '__lost__'
 
 function Wear({ earned, wearing, lost }) {
   const noneRef = useRef(null)
+  const noteId = useId()
   // The button goes with the note: focus lands on None, now chosen.
   const takeOff = () => {
     equipBadge('')
@@ -63,8 +84,18 @@ function Wear({ earned, wearing, lost }) {
           </div>
         </div>
       )}
+      {/* Wearing one writes the progress record, which anyone can read (spec 2.4): said before the choice. */}
+      <PrivacyNote kind="public" id={noteId} className={s.note}>
+        The badge you wear is public. It shows beside your name wherever your level does.
+      </PrivacyNote>
       {earned.length > 0 && (
-        <ChoiceGroup legend="Wear one beside your name" hideLegend value={wearing?.id || (lost ? LOST : '')} onChange={(id) => equipBadge(id)}>
+        <ChoiceGroup
+          legend="Wear one beside your name"
+          hideLegend
+          value={wearing?.id || (lost ? LOST : '')}
+          onChange={(id) => equipBadge(id)}
+          aria-describedby={noteId}
+        >
           <ChoiceCard ref={noneRef} value="" title="None" description="Just your name." />
           {earned.map((b) => (
             <ChoiceCard key={b.id} value={b.id} icon={<BadgeIcon id={b.id} size={24} />} title={b.name} description={b.how} />
@@ -88,8 +119,8 @@ function ToEarn({ locked }) {
 
 function Earned({ leveling }) {
   const rows = xpRows(leveling.sources)
-  const counted = xpRowsTotal(rows)
-  const differs = leveling.source === 'appview' && counted !== leveling.xp
+  // The server's total against this device's count: the reason fits which is higher.
+  const differs = leveling.source === 'appview' ? xpDifferenceWords(xpRowsTotal(rows), leveling.xp) : ''
   if (!rows.length) {
     return <p className={s.note}>Nothing yet. Logging, showing up each day and joining challenges all earn XP.</p>
   }
@@ -100,17 +131,23 @@ function Earned({ leveling }) {
           <ListRow key={r.key} title={r.title} subtitle={r.detail} value={<strong>{r.xpText}</strong>} size="lg" />
         ))}
       </List>
-      <p className={s.note}>
-        {differs
-          ? `This device counts ${counted.toLocaleString()} XP. Your total, ${leveling.xp.toLocaleString()} XP, comes from the server, which also sees what other people’s records add.`
-          : 'Streaks and boards earn badges, not XP.'}
-      </p>
+      <p className={s.note}>{differs || 'Streaks and boards earn badges, not XP.'}</p>
     </div>
   )
 }
 
-/** The page's shapes while the account's first load is still on its way. */
-function Holding({ back }) {
+/**
+ * The page's shapes while the account's first load is still on its way, or,
+ * once it has failed (`failed`), what happened in their place.
+ */
+function Holding({ back, failed = false, again }) {
+  if (failed) {
+    return (
+      <Page name="achievements" title="Achievements" back={back}>
+        <LoadFailed key={again.attempt} again={again} />
+      </Page>
+    )
+  }
   return (
     <Page name="achievements" title="Achievements" back={back}>
       <Loading label="Loading your level and badges">
@@ -135,7 +172,9 @@ export default function Achievements() {
   const back = useYouBack('you')
   const { status } = useTrackers()
   const leveling = useLeveling()
-  if (status !== 'ready') return <Holding back={back} />
+  // Here, not in the card, which goes when a Try again lands (focus: <main>).
+  const again = useLoadRetry('level', status === 'error')
+  if (status !== 'ready') return <Holding back={back} failed={status === 'error'} again={again} />
   const card = levelCardProps(leveling)
   const { earned, locked, wearing, lost } = badgeGallery(leveling.earnedIds, leveling.equippedBadge)
 

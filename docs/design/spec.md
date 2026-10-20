@@ -11,7 +11,7 @@ Read with:
 
 - `docs/design/plan.md`: the build plan, with checkboxes. Tick items as they land.
 - `docs/design/decisions.md`: the product decisions behind this spec (D-1 to
-  D-15) and the few still open.
+  D-23); only D-14, the app name, is still open.
 - `docs/design/artboards/*.dc.html`: the reference artboards (sources), and
   `docs/design/artboards/png/*.png` (renders of them, regenerate with
   `node scripts/design/shoot-artboards.mjs --out docs/design/artboards/png`).
@@ -318,6 +318,9 @@ new folder (the plan proposes `src/ui/`). Each entry names its artboard.
 **Actions**
 - `Button`: `primary` (ink), `secondary` (`--fill`), `label` (a tracker's
   solid, e.g. "Log a run"), `on-dark` (white on night, e.g. Start), `text`.
+  A tracker's main action reads "Log" and its name as typed ("Log Run",
+  "Log Water"), not the artboards' verb phrase: a free-text name doesn't
+  make one (owner, 2026-10-20).
   Heights 56 / 52 / 44.
 - `IconButton`: 44px round, `--fill` or bare. Always has an `aria-label`.
 - `Pick`: a quick-pick button (`5 km`, `5.9 km reaches 20`); on a card it is a
@@ -377,12 +380,14 @@ new folder (the plan proposes `src/ui/`). Each entry names its artboard.
     reaches the goal ("5.9 km reaches 20"), and a primary "Log 5.9 km". D2b.
     On an empty day the card opens on that pick. A 0 is never logged: the
     real no is the no.
-  - **The day's total, never a delta** (data-map §2.2's sum-goal rule): every
-    path that logs an amount (the check-in, a quick pick on Trackers, a
-    tracker's page, the log sheet: P3.8, P4.3) writes it as the day's total,
-    with or without a sum goal. An empty day is logged with it; a day already
-    logged is rewritten in place with `editDay` (Back, the summary, editing
-    history), never added to. A counter's + stays a step (`stepCounter`).
+  - **In a check-in, the day's total, never a delta** (data-map §2.2's
+    sum-goal rule): the card asks about the day, so its amount is the day's
+    figure, with or without a sum goal. An empty day is logged with it; a day
+    already logged is rewritten in place with `editDay` (Back, the summary,
+    editing history), never added to. Outside a check-in (the log sheet, a
+    tracker's page and its quick picks) an amount logs an event, so a sum goal
+    adds it to the day: "Amounts outside a check-in" in §6 (owner, 2026-10-20).
+    A counter's + stays a step (`stepCounter`).
   - **Workout (dataset):** "Same as Thursday?" with last session's rows,
     "Log the same again" or "Change it first". D2c.
   - **Yes/no, count, note, clock:** not drawn. Build them from the same
@@ -446,13 +451,52 @@ mode.
 goal adds up (a sum goal, such as 20 km a week), logging an amount adds it to
 the day; every other number sets the day's value and the sheet says "Saving
 changes it". Editing a day from History always sets. The check-in's amount
-card (D2b) follows the same rule.
+card (D2b) is the exception: it asks about the day, so it always writes the
+day's total (§5; owner, 2026-10-20).
 
 **New tracker and settings addresses:** `/trackers/new`, `/trackers/new/details`,
 `/trackers/new/goal`, `/trackers/new/who` and `/trackers/new/all` (every
 setting on one page); a tracker's settings at its permalink plus `/edit` and
 `/edit/:section` (`details`, `input`, `goal`, `checkins`, `sharing`,
 `connection`, `more`).
+
+**Decided while building (not drawn).** States are in §10.5.
+
+- **Log sheet.** A form's repeat fills the last session's first row: "Same
+  as Thursday" for a one-row session, "Same as Thursday's Squat" when it had
+  several. An empty picker says why: every tracker is archived (See archived
+  trackers), the rest log themselves or are projects, or there are none (New
+  tracker for both), or the first load failed (Try again).
+- **Check-ins list.** On a phone, New check-in and Change the order stack
+  full width in one column.
+- **Trackers.** With no trackers the empty card offers Show me ideas on a
+  phone (the header's New makes one) and New tracker beside it on desktop.
+  With every tracker archived the list says so above the Archived group,
+  opened, and the board keeps its Board select while boards exist (Group by,
+  Show and New board go). Add a chart with nothing to chart offers only
+  Cancel. An empty project page has no foot (the Steps add field is the way
+  on), and a tracker with nothing ever logged prints no words beside its
+  month.
+- **Groups and challenges.** On desktop (D12) the rail puts Start something
+  together above Starting soon, so Starting soon arriving never moves the
+  primary. A streak challenge counts days ("You 5 days", "2 days to 1st.").
+  Home's rail card for a public board the AppView answered empty says
+  "Standings come online soon." until a read this session proves the AppView
+  live, then the challenge page's "Nobody else has logged anything for it
+  yet."
+- **Landing.** On desktop the This week card keeps DD1's card width (786px),
+  left-aligned. On a phone Create an account and Sign in share the foot in
+  equal halves from 360px and stack below it. The private space adds "Spaces
+  are new, so you may not be able to make one yet.", since a signed-out page
+  can't know whether the visitor's host serves them. A shared link, its query
+  included, survives the landing, sign-in and first run, and first run ends
+  on it.
+- **Edit profile** uses first run's words: Picture, Choose a picture, About
+  you, and offline "A picture needs a connection to save. The rest saves now
+  and syncs later."
+- **Achievements** puts its one privacy sentence before the badge choice:
+  "The badge you wear is public. It shows beside your name wherever your
+  level does."
 
 ## 7. Copy
 
@@ -528,9 +572,105 @@ accessibility, product and privacy, a first-time user) led to:
 4. **Desktop dialog not drawn.** Use a centred dialog, max 520px wide, same
    anatomy as the phone sheet.
 5. **States not drawn.** Empty, loading (skeletons), error, offline and
-   syncing. The sync status (`state/syncStore.js`) needs a place: proposal, the
-   top right of the page header on phone and under the account in the sidebar.
-   Errors use ink text with an icon, never red text.
+   syncing, as built in P6.18. Errors use ink text with an icon, never red
+   text; offline takes the offline icon.
+   - **Sync status** (nothing when all is synced): under the account in the
+     desktop sidebar. On a phone, a tab page gives it a line of its own under
+     the title (the top right holds the page's icon buttons), a sub-page puts
+     it at the right of the back row (a tracker's hero too), and first run
+     keeps it in its top row beside the step count while the words fit whole,
+     else on a line under that row. A flow centres it under the FocusBar at
+     both sizes. In the page, Offline and "Can't reach the server" show at
+     once, but Syncing and "3 changes to sync" only once changes have waited
+     3s, so a write that lands at once never moves the page; the sidebar's
+     show at once. The offline loading screen shows it only for changes
+     still to sync, since its title already says offline.
+   - **Loading** is a skeleton of the page's first shape: Home's hero only at
+     `/`, any other place a title over rows, a sub-page with its back link's
+     place. A tracker's page is its hero band in the skeleton's neutrals (back
+     row, glyph, name, figure) over the panel's rows; someone else's has an
+     eyebrow line and no figure. A linked board loads as tiles. A thread and a
+     challenge's notes show a reply-shaped row while their first read loads.
+   - **A flow's address** (a check-in, its summary, New tracker, a new
+     challenge or group) boots as the flow, never inside the tabs, with a way
+     out that works (Esc too): a check-in or a form shows the FocusBar with
+     Leave or Cancel and no title or progress until the screen lands, the
+     summary its column with Done at the foot, going home. On a phone the
+     check-in's boot card has the card's own size and place. It does so only
+     once someone may be signed in (the session resolved, or this device had
+     one); before that the page is plain, since the sign-in may come next.
+     First run's loading has first run's shape.
+   - **A failed first load** with nothing on the device is a toast that
+     stays, with Try again; a screen that draws its own "didn't load" card
+     holds the toast back, and the card is announced instead. Offline there
+     is no Try again: it says they load when you're back online. Try again
+     stays up and busy while the account loads again, whoever started it;
+     when it lands focus goes to `<main>`, and when it fails again focus stays
+     on Try again and the card is announced again. Home on desktop then draws
+     no rail (the main card spans the page) until the account has loaded.
+     When trackers were made since, Trackers and its board show them under
+     the line "Your other trackers didn't load." (offline "Your other
+     trackers load once you're back online.").
+   - **An absence needs a whole load.** One of your own records the store
+     doesn't hold is gone ("This tracker is gone", "This check-in isn't
+     here") only after a load this session came back whole. After a failed
+     or partial load it didn't load, with Try again ("Your check-ins haven't
+     loaded yet" on the check-in and its summary); offline it waits for the
+     connection. A link whose handle no account has says "No account has
+     that handle" ("The link may be mistyped, or the handle may have
+     changed."). Your challenges, follows, likes and blocks follow the same
+     rule: until they are known, Join, Follow, Track this too, "No challenges
+     yet" and Starting soon wait or say the load failed. A like or reply gate
+     that needs your follow then reads "Likes and replies wait for who you
+     follow, which couldn't be loaded." (offline, "…, which loads when
+     you're back online."), and a pressed Follow says "Who you follow
+     couldn't be loaded." (offline, "Who you follow loads when you're back
+     online.").
+   - **A read that fails where content shows, or would,** is one ink line
+     with the alert icon and a text Try again; offline it is the offline
+     icon and the offline words, never a Try again. "Needs a connection" is
+     said only offline. Home's rail uses it (the phone strip shows the words
+     and leads to Friends), and so does a challenge's people count that failed
+     on its own: a line in Standings while the board has one row or none,
+     which the standings' Try again reads again.
+   - **Blocks fail closed** (owner, 2026-10-20). A feed, thread or
+     notifications read whose block read failed fails too: it can't say whom
+     to leave out. Someone else's profile (its followers and following
+     lists too), tracker or check-in shows nothing of theirs until the block
+     read answers, and says it didn't load, with Try again, when it fails
+     ("This tracker didn't load", "This check-in didn't load"). An AppView outage hides them
+     until it answers; a dark (unconfigured) AppView changes nothing.
+   - **Out of date.** After a refresh that failed, a line over what still
+     shows says so, with Try again: "These may be out of date. The server
+     didn't answer." on Trackers and its board, "These figures may be out of
+     date." on a tracker's page, "This history may be out of date." on its
+     History, "These settings may be out of date." over its settings. With
+     nothing to say it takes no room. Home and Friends show cached figures
+     without it (a known gap).
+   - **Changes the server refuses** get one toast: "A change couldn't be
+     saved and was reverted.", or "3 changes couldn't be saved and were
+     reverted.", the count running on while it is up. A new tracker the
+     server refused says so on its page and its settings instead ("This
+     tracker wasn't saved", "The server refused it, so it isn't in your
+     account. Make it again.", New tracker), and the toasts that said it was
+     made and reverted go.
+   - **Toasts** sit above the tab bar on a phone (at the top while a sheet is
+     open) and bottom right on desktop. On the check-in's page they sit at the
+     top: on a phone under the FocusBar, over the card's head; on desktop top
+     right, beside the card's column, at least 280px wide (between 1000 and
+     about 1240px one can cover the end of the progress and the step count,
+     never the card). On a phone a toast that stays (no close button: signed
+     out, the first load failed) comes first, and what is under the bar (the
+     sync words, then the card or the state) moves down under it; a brief
+     toast lays over the card's head for its 3.5s (owner, 2026-10-20). A pressed toast moves focus to `<main>`.
+   - **A page that didn't load** (its code), offline: "This page didn't
+     load. It opens when you're back online.", with no Reload; it reloads
+     once when the connection returns.
+   - **The check-in's own states** are drawn on its page in its colours (a
+     primary is the white button, a secondary a chip): your trackers didn't
+     load, your check-ins haven't loaded yet, couldn't be saved, isn't here,
+     nothing to ask in it, paused, nothing to ask right now. On a phone its
+     loading card fills the page at the card's insets, as the boot's does.
 6. **Dark mode not drawn.** It is required (D-5); §3.3a defines it. Shoot
    every screen in both themes.
 7. **App name.** The sidebar shows "[App name]".
@@ -548,3 +688,12 @@ accessibility, product and privacy, a first-time user) led to:
 11. **Streak wording.** D3 and D1 say "23-day streak" for a daily check-in.
     For a weekly `count` check-in say weeks ("6-week streak"). With several
     check-ins, Home's streak is the one for the check-in in the hero.
+12. **Ledger row names stay 37px** (owner, 2026-10-20). A row name in the
+    week ledger links to its tracker with a hit area that fills DD1's row
+    pitch (32px cells, 5px apart), under §8's 44px: the ledger is a desktop
+    list read with a pointer, and 44px would put 12px between rows.
+    `src/ui/README.md` (Known gaps) and check-controls' `SMALL_OK` list it.
+13. **You's followers and following** use D15's counts style (D16 doesn't
+    draw them), on a row of their own under the avatar's, so their 44px
+    targets and focus rings stay clear of the handle: about 17px under it on
+    a phone, against D15's 10px.

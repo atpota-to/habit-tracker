@@ -111,7 +111,25 @@
   margin-top: var(--s-4);
 }
 
+/* A load that failed over a list it didn't stop (shared/LoadNotice): under
+   the List · Board switch, its icon in line with the rows' text. */
+.loadNote {
+  margin: var(--s-5) -4px var(--s-4) 6px;
+}
+
 /* ---- the board ---------------------------------------------------------- */
+
+/* A linked board while it loads: tiles in the board's grid, a tile's height
+   (Skeleton draws its height inline, so it reads this). */
+.tileSkeleton {
+  --tile-skeleton-h: 150px;
+}
+
+@media (min-width: 1000px) {
+  .tileSkeleton {
+    --tile-skeleton-h: 140px;
+  }
+}
 
 /* The bare selects bring 8px of their own: -2px puts "This week" at 22px (D5). */
 .boardTools {

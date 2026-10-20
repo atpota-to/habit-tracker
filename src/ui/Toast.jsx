@@ -16,12 +16,17 @@
 // data-toast-region, which an open Sheet or Dialog leaves out of its inert
 // sweep, so a toast stays live over a sheet). It sits above the tab bar on a
 // phone (at the top while a sheet is open, so it never covers the sheet's
-// last lines) and at the bottom right on desktop (narrowed to the band
-// beside the centred dialog while one is open); inline draws it in place.
+// last lines, or while the check-in's card is up, so it never covers Log)
+// and at the bottom right on desktop (narrowed to the band beside the
+// centred dialog while one is open; at the top right beside the check-in's
+// card); inline draws it in place.
 //
 // Toast props: children (the message), tone 'default' | 'error', icon
 // (overrides the error icon), action { label, onClick }, onDismiss
-// (shows a close button, dismissLabel names it).
+// (shows a close button, dismissLabel names it). A toast with no onDismiss
+// stands for a state and stays while it holds (data-stays): during a
+// check-in on a phone those come first in the region, and the card moves
+// down under them (--toast-hold, app/effects/Toaster.jsx).
 import { createPortal } from 'react-dom'
 import IconButton from './IconButton.jsx'
 import { Icons } from './icons.jsx'
@@ -32,7 +37,7 @@ const cx = (...a) => a.filter(Boolean).join(' ')
 export default function Toast({ tone = 'default', icon, action, onDismiss, dismissLabel = 'Dismiss', className, children }) {
   const lead = icon ?? (tone === 'error' ? <Icons.alert size={20} /> : null)
   return (
-    <div className={cx(s.toast, tone === 'error' && s.error, className)}>
+    <div className={cx(s.toast, tone === 'error' && s.error, className)} data-stays={onDismiss ? undefined : ''}>
       {lead && (
         <span className={s.icon} aria-hidden="true">
           {lead}
