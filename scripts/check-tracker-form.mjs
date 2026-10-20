@@ -464,5 +464,38 @@ group('from another app: the rail draws the preview\'s figures (P6.18)', () => {
   ok([withPast.note, fromToday.note, withPast.subtitle].every((w) => !w.includes('—')), 'no em dashes')
 })
 
+group('settings: a stored change read again keeps the column rows (P6.18)', () => {
+  const strength = {
+    substrate: 'dataset',
+    uri: 'at://x/to.atpota.tracker.dataset/s',
+    value: {
+      name: 'Strength',
+      fields: [
+        { key: 'exercise', label: 'Exercise', type: 'text' },
+        { key: 'weight', label: 'Weight', type: 'number', unit: 'kg', scale: 1 },
+      ],
+      rollups: [{ key: 'volume', label: 'Volume', expr: 'weight * 2' }],
+    },
+  }
+  const shown = F.draftFromTracker(strength)
+  const fresh = F.draftFromTracker(strength)
+  ok(fresh.config.fields[0].id !== shown.config.fields[0].id, 'a read mints new row ids (why they must be kept)')
+  // Another device renamed a column and added one: the rows it didn't add keep their ids.
+  const edited = { ...strength, value: { ...strength.value, fields: [{ ...strength.value.fields[0], label: 'Lift' }, strength.value.fields[1], { key: 'reps', label: 'Reps', type: 'number' }] } }
+  const next = F.keepRowIds(shown, F.draftFromTracker(edited))
+  ok(next.config.fields[0].id === shown.config.fields[0].id && next.config.fields[1].id === shown.config.fields[1].id, 'each stored column keeps its row id, matched by key')
+  ok(next.config.fields[0].label === 'Lift', 'and takes the stored change')
+  ok(next.config.fields[2].id && !shown.config.fields.some((f) => f.id === next.config.fields[2].id), 'a new column gets a new id')
+  ok(next.config.rollups[0].id === shown.config.rollups[0].id, 'a total keeps its row id too')
+  ok(same(buildFields(next).fields, buildFields(F.draftFromTracker(edited)).fields), 'what it would save is unchanged')
+  const game = { substrate: 'game', uri: 'at://x/to.atpota.tracker.game/g', value: { name: 'Darts', inputMethod: 'scorecard', format: 'versus', roundFields: [{ key: 'score', label: 'Score', type: 'number', scale: 0 }] } }
+  const gShown = F.draftFromTracker(game)
+  const gNext = F.keepRowIds(gShown, F.draftFromTracker({ ...game, value: { ...game.value, name: 'Darts night' } }))
+  ok(gNext.config.roundFields[0].id === gShown.config.roundFields[0].id && gNext.name === 'Darts night', 'a game\'s round columns too, when another field changed')
+  const run = { substrate: 'number', uri: 'at://x/to.atpota.tracker.number/r', value: { name: 'Run', inputMethod: 'value', scale: 1, unit: 'km' } }
+  const rd = F.draftFromTracker(run)
+  ok(F.keepRowIds(rd, rd) === rd && F.keepRowIds(null, rd) === rd, 'nothing to keep: the draft as read')
+})
+
 console.log(`\n${checks - failures} of ${checks} checks passed`)
 if (failures) process.exit(1)

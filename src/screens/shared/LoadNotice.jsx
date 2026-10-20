@@ -20,11 +20,15 @@ export function loadNotice({ status, loadedAt, settledAt, total, online = true, 
   return null
 }
 
-/** loadNotice's line: always mounted, so its words are announced when they arrive. */
+/**
+ * loadNotice's line: always mounted, so its words are announced when they
+ * arrive. Saying nothing it takes no room (out of the flow, so no gap of the
+ * column it sits in falls around it).
+ */
 export default function LoadNotice({ notice, className }) {
   const Icon = notice?.offline ? Icons.offline : Icons.alert
   return (
-    <div className={notice ? [s.note, className].filter(Boolean).join(' ') : undefined}>
+    <div className={notice ? [s.note, className].filter(Boolean).join(' ') : 'sr'}>
       {notice && <Icon size={18} className={s.icon} />}
       <div className={notice ? s.body : undefined}>
         <p role="status" className={s.text}>

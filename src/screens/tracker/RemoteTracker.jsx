@@ -1,7 +1,12 @@
 // Someone else's tracker at its permalink (data-map §6.6), shown read only,
 // with "Track this too" to make your own copy (copyTracker: the same setup,
 // none of their entries, your default visibility, D-20). No edit controls:
-// it is not yours.
+// it is not yours. Once you have a copy (it names this one as its `source`)
+// the action is "Tracking it", a way to your copy, never a second copy; and
+// until the store has loaded your trackers no copy proves nothing, so the
+// action holds, as Profile's and Discover's tiles do (screens/friends/
+// trackToo.js): busy while they load, held with the reason when they
+// couldn't or wait on a connection.
 //
 // A public one is read off its owner's PDS (hooks/useRemoteRecord). One in a
 // space (plan P6.10) is never on a public endpoint: another group member's
@@ -54,9 +59,10 @@ import { useBlockedBy, useChallengeBlocks } from '../../hooks/useChallengeBlocks
 import { reportItem } from '../moderation/items.jsx'
 import { useModeration } from '../profile/Moderation.jsx'
 import { TrackerGlyph } from '../shared/TrackerGlyph.jsx'
-import MissingRecord from '../shared/MissingRecord.jsx'
+import MissingRecord, { madeState } from '../shared/MissingRecord.jsx'
 import TrackerSkeleton from './TrackerSkeleton.jsx'
-import { markMade } from '../create/madeHere.js'
+import { TRACK_TOO_WAITS } from '../friends/trackToo.js'
+import { useOwnRecords } from '../../hooks/useOwnRecords.js'
 import { colorIdOf } from '../../utils/trackerGlyph.js'
 import s from './Tracker.module.css'
 
@@ -84,7 +90,8 @@ export default function RemoteTracker({ uri }) {
   // Report and block its owner (More, in the hero's back row).
   const mod = useModeration()
   const { session } = useAuth()
-  const { blocks } = useTrackers()
+  const { blocks, trackers } = useTrackers()
+  const own = useOwnRecords()
   const [ownerProfile] = useProfiles(p?.did ? [p.did] : [])
   // A blocked pair never sees each other (CLAUDE.md, Moderation): your
   // blocks (the store's) and, once the AppView can say, theirs of you.
@@ -181,6 +188,10 @@ export default function RemoteTracker({ uri }) {
   // In a space, a copy goes into the same group (never out of it), so only
   // where you can write there: a group you're in whose type takes trackers.
   const canCopy = !space || (!!group && spaceAcceptsCollection(SPACE_TYPES.group, p.collection))
+  // Your copy of it, if you have one; without one, why Track this too holds.
+  const copy = (trackers || []).find((t) => t.value?.source?.uri === uri) || null
+  const waits = copy ? null : TRACK_TOO_WAITS[own] || null
+  const held = !!waits && own !== 'wait'
 
   // More: report it, and block whoever it belongs to. Never on your own.
   const report = reportItem(
@@ -192,13 +203,18 @@ export default function RemoteTracker({ uri }) {
   const more = mine ? null : <Menu label={`More: ${report ? `report ${name} or ` : ''}block ${personWords(person)}`} items={[report, blockRow].filter(Boolean)} />
 
   const trackToo = async () => {
-    if (busy || !canCopy) return
+    if (busy || !canCopy || copy) return
+    if (waits) {
+      pushToast(waits.toast, 'info')
+      return
+    }
     setBusy(true)
     try {
-      const copy = await copyTracker(substrate, foreignCopy(v), { uri, did: p.did }, space ? { space } : { visibility: getDefaultVisibility() })
-      if (copy?.uri) {
-        markMade(copy.uri, { toast: pushToast(`${name} is in your trackers now`, 'success', 3000) })
-        navigate(trackerPath(copy.uri))
+      const made = await copyTracker(substrate, foreignCopy(v), { uri, did: p.did }, space ? { space } : { visibility: getDefaultVisibility() })
+      if (made?.uri) {
+        const toast = pushToast(`${name} is in your trackers now`, 'success', 3000)
+        // If the server refuses it, its page says it wasn't saved, and this toast goes (madeState).
+        navigate(trackerPath(made.uri), { state: madeState(toast) })
       }
     } finally {
       setBusy(false)
@@ -247,13 +263,36 @@ export default function RemoteTracker({ uri }) {
                 Only the group’s members can ask for it.
               </PrivacyNote>
             )}
-            {canCopy && (
+            {copy && (
+              // Once you track it, a way to your copy (as Profile's tiles say it).
+              <div className={s.copyRow}>
+                <Button
+                  variant="secondary"
+                  icon={<Icons.check size={16} strokeWidth={2.6} />}
+                  href={trackerPath(copy.uri)}
+                  linkAs={Link}
+                  aria-label={`Tracking it. Open your copy of ${name}`}
+                >
+                  Tracking it
+                </Button>
+              </div>
+            )}
+            {canCopy && !copy && (
               <>
                 <p className={s.note}>
-                  {space ? 'Track this too makes your own copy in this group: the same setup, none of their entries.' : 'Track this too makes your own copy: the same setup, none of their entries.'}
+                  {held
+                    ? waits.toast
+                    : space
+                      ? 'Track this too makes your own copy in this group: the same setup, none of their entries.'
+                      : 'Track this too makes your own copy: the same setup, none of their entries.'}
                 </p>
                 <div className={s.copyRow}>
-                  <Button busy={busy} busyLabel="Copying" icon={undefined} onClick={trackToo}>
+                  <Button
+                    busy={busy || own === 'wait'}
+                    busyLabel={busy ? 'Copying' : 'Loading your trackers'}
+                    aria-disabled={held ? 'true' : undefined}
+                    onClick={trackToo}
+                  >
                     Track this too
                   </Button>
                 </div>

@@ -26,7 +26,7 @@ import { connectionBlocker } from '../../utils/connectionForm.js'
 import { DetailsStep, GoalStep, KindStep, WhoStep } from './Steps.jsx'
 import OnePage from './OnePage.jsx'
 import Preview from './Preview.jsx'
-import { markMade } from './madeHere.js'
+import { madeState } from '../shared/MissingRecord.jsx'
 import s from './Create.module.css'
 
 const TITLES = {
@@ -111,10 +111,9 @@ export default function NewTracker() {
     const t = made.tracker
     const name = t.value?.name || 'Your tracker'
     const toast = pushToast(made.deferredImport ? `${name} is ready. Bring in the past from its settings once you're back online.` : `${name} is ready.`)
-    // If the server refuses it, its page says it wasn't saved, and this toast goes (madeHere.js).
-    markMade(t.uri, { toast })
     done.current = true
-    navigate(trackerPath(t.uri), { replace: true })
+    // If the server refuses it, its page says it wasn't saved, and this toast goes (madeState).
+    navigate(trackerPath(t.uri), { replace: true, state: madeState(toast) })
   }, [c, navigate])
 
   if (step === null) return <Navigate to={NEW_TRACKER_PATH} replace />

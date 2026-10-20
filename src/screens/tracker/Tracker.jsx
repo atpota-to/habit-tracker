@@ -7,10 +7,12 @@
 // with `uri` (null while a handle in the link resolves, or when it didn't:
 // hooks/useRecordUri#useRecordUriState says which) and the old suffix:
 // 'history' (the whole history) or 'log' (the page with the log sheet open).
-// While it loads the page is its own shape (TrackerSkeleton). One made here
-// that the server refused says it wasn't saved (screens/create/madeHere.js).
-// Shown from this device's copy after a refresh that failed, the panel says
-// its figures may be out of date, with Try again (shared/LoadNotice).
+// While it loads the page is its own shape (TrackerSkeleton). One of yours
+// whose write the server refused for good (the store's `refused`) and that
+// isn't in your account says it wasn't saved (shared/MissingRecord).
+// Shown from this device's copy after a refresh that failed, the panel (and
+// the whole history) says it may be out of date, with Try again
+// (shared/LoadNotice).
 // Someone else's public tracker at the same address is read only, with
 // "Track this too" (RemoteTracker). On a phone the sync words (spec §10.5)
 // sit in the head's back row, since the page has no ScreenHeader to carry
@@ -41,10 +43,9 @@ import { substrateOf } from '../../constants/kinds.js'
 import { FullHistory } from './History.jsx'
 import RemoteTracker from './RemoteTracker.jsx'
 import TrackerSkeleton from './TrackerSkeleton.jsx'
-import { useMadeHereProof, useRefusedCard, wasMadeHere } from '../create/madeHere.js'
 import LoadNotice, { loadNotice } from '../shared/LoadNotice.jsx'
 import { TrackerGlyph } from '../shared/TrackerGlyph.jsx'
-import MissingRecord from '../shared/MissingRecord.jsx'
+import MissingRecord, { useRefusedCard } from '../shared/MissingRecord.jsx'
 import { colorIdOf } from '../../utils/trackerGlyph.js'
 import s from './Tracker.module.css'
 
@@ -69,8 +70,8 @@ const GONE_LINE = {
 
 /**
  * One of yours that isn't here (utils/trackerPage.js#missingState): offline,
- * a load that didn't finish, gone, or refused (made here, then turned down by
- * the server). `live` when it replaces the loading page.
+ * a load that didn't finish, gone, or refused (its write turned down by the
+ * server, so it was never saved). `live` when it replaces the loading page.
  */
 function Gone({ name, back, why = 'gone', live }) {
   const titleId = useId()
@@ -142,14 +143,18 @@ function Unresolved({ name, back, status, retry }) {
 function HistoryPage({ tracker }) {
   const titleId = useId()
   const store = useTrackers()
+  const { online } = useSync()
   const now = useMinute()
   const name = tracker.value?.name || 'Tracker'
   const back = useBack(trackerPath(tracker.uri), name)
+  // As on the tracker's page: only a refresh that failed.
+  const notice = store.status === 'ready' ? loadNotice({ ...store, total: 1, online, stale: 'This history may be out of date.' }) : null
   return (
     <Screen name="tracker-history" labelledBy={titleId}>
       <ScreenHeader back={back} title="History" titleId={titleId} />
       <PageBody className={s.state}>
         <div className={s.stateInner}>
+          <LoadNotice notice={notice} className={s.loadNote} />
           <FullHistory tracker={tracker} entries={store.entriesByTracker[tracker.uri] || []} now={now} />
         </div>
       </PageBody>
@@ -280,7 +285,7 @@ function Page({ tracker }) {
 
 export default function Tracker({ uri, suffix }) {
   const { session } = useAuth()
-  const { trackers, status, loadedAt, settledAt } = useTrackers()
+  const { trackers, status, loadedAt, settledAt, refused: refusedUris } = useTrackers()
   const { online } = useSync()
   const navigate = useNavigate()
   const back = useBack(TRACKERS_PATH, 'Trackers')
@@ -297,12 +302,12 @@ export default function Tracker({ uri, suffix }) {
   useLoadErrorCard(!!uri && !tracker && mine && status === 'error')
   // A cached snapshot makes the store ready at once, so "gone" waits for a
   // whole load to come back without it; a load that failed says so, with
-  // Try again; offline, it says what it needs. Gone after being made here
-  // is one the server refused, and the toast that said it was made goes.
+  // Try again; offline, it says what it needs. Not here after the server
+  // refused its write is one that was never saved, which this page says in
+  // place of the dropped-write toast.
   const why = uri && !tracker && mine ? missingState({ status, loadedAt, settledAt }, online) : null
-  const refused = why === 'gone' && wasMadeHere(uri)
+  const refused = !!why && (refusedUris || []).includes(uri)
   useRefusedCard(uri, refused)
-  useMadeHereProof()
 
   // …/log opens the log sheet over the page once, and the address becomes the page's.
   const opened = useRef(false)

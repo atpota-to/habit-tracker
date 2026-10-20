@@ -32,8 +32,7 @@ import { hasConnection } from '../../utils/connection.js'
 import { formatDurationPadded } from '../../utils/duration.js'
 import { categoryRows, goalPeriods } from '../../utils/trackerSettings.js'
 import { missingState } from '../../utils/trackerPage.js'
-import MissingRecord from '../shared/MissingRecord.jsx'
-import { useMadeHereProof, useRefusedCard, wasMadeHere } from '../create/madeHere.js'
+import MissingRecord, { useRefusedCard } from '../shared/MissingRecord.jsx'
 import LoadNotice, { loadNotice } from '../shared/LoadNotice.jsx'
 import Preview from '../create/Preview.jsx'
 import { CheckinsSection, DetailsSection, GoalSection, InputSection, SECTION_IDS, SECTION_TITLES } from './settings/Sections.jsx'
@@ -323,7 +322,7 @@ function Settings({ tracker, entries, section }) {
 }
 
 export default function TrackerSettings({ uri, section }) {
-  const { trackers, entriesByTracker, status, loadedAt, settledAt } = useTrackers()
+  const { trackers, entriesByTracker, status, loadedAt, settledAt, refused: refusedUris } = useTrackers()
   const { online } = useSync()
   const { session } = useAuth()
   const name = useTrackerName(uri)
@@ -340,10 +339,10 @@ export default function TrackerSettings({ uri, section }) {
   const why = missingState({ status, loadedAt, settledAt }, online)
   // A failed first load is said here, so the app's toast stands aside.
   useLoadErrorCard(!!uri && !tracker && mine && status === 'error')
-  // Made here, then refused by the server (screens/create/madeHere.js): it was never saved.
-  const refused = !tracker && mine && why === 'gone' && wasMadeHere(uri)
+  // Not here after the server refused its write (the store's `refused`): it
+  // was never saved, which this page says in place of the dropped-write toast.
+  const refused = !!uri && !tracker && mine && (refusedUris || []).includes(uri)
   useRefusedCard(uri, refused)
-  useMadeHereProof()
   // A handle in the link that didn't resolve (no such account, offline, no answer) says so.
   const target = useRecordUriState()
   const unresolved = !uri && !target.uri && target.status !== 'resolving' && target.status !== 'ready' ? target.status : null
@@ -364,20 +363,6 @@ export default function TrackerSettings({ uri, section }) {
         The link may be mistyped, or the handle may have changed.
       </MissingRecord>
     )
-  } else if (waiting) {
-    body = (
-      <Loading label="Loading the settings">
-        <SkeletonText lines={6} />
-      </Loading>
-    )
-  } else if (!tracker && mine && why === 'offline') {
-    body = (
-      <MissingRecord why="offline" title="This tracker isn’t on this device yet" action={yours}>
-        Its settings need a connection to load. They open once you’re back online.
-      </MissingRecord>
-    )
-  } else if (!tracker && mine && why === 'failed') {
-    body = <MissingRecord why="failed" title="These settings didn’t load" />
   } else if (refused) {
     body = (
       <MissingRecord
@@ -392,6 +377,20 @@ export default function TrackerSettings({ uri, section }) {
         The server refused it, so it isn’t in your account. Make it again.
       </MissingRecord>
     )
+  } else if (waiting) {
+    body = (
+      <Loading label="Loading the settings">
+        <SkeletonText lines={6} />
+      </Loading>
+    )
+  } else if (!tracker && mine && why === 'offline') {
+    body = (
+      <MissingRecord why="offline" title="This tracker isn’t on this device yet" action={yours}>
+        Its settings need a connection to load. They open once you’re back online.
+      </MissingRecord>
+    )
+  } else if (!tracker && mine && why === 'failed') {
+    body = <MissingRecord why="failed" title="These settings didn’t load" />
   } else if (!tracker) {
     body = (
       <Empty title="These settings aren’t here" icon={<Icons.alert size={22} />} action={yours}>

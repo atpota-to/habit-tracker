@@ -24,7 +24,6 @@ import { archivedTracks } from '../../utils/trackers.js'
 import { TrackersHeader, TrackersPhoneTop } from './TrackersTop.jsx'
 import { GroupSelect, ListState } from './Trackers.jsx'
 import LoadNotice, { loadNotice } from '../shared/LoadNotice.jsx'
-import { useMadeHereProof } from '../create/madeHere.js'
 import BoardTile from './BoardTile.jsx'
 import { useTrackersView } from './useTrackersView.js'
 import { useDashboardBoard } from '../../hooks/useDashboardBoard.js'
@@ -114,8 +113,6 @@ export default function Board() {
   const blocked = ListState({ status: store.status, total: total + archivedCount, query: '', onClear: null, online, phone })
   const notice = blocked ? null : loadNotice({ ...store, total: total + archivedCount, online })
   useLoadErrorCard(store.status === 'error')
-  // A tracker made here that a load brought back was saved (screens/create/madeHere.js).
-  useMadeHereProof()
   // Every tracker archived: nothing to group or chart, so only a way to boards already made.
   const allArchived = !total && !!archivedCount && !view.query.trim()
 

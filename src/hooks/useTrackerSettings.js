@@ -6,6 +6,7 @@ import {
   checkinsWith,
   draftFromTracker,
   folderChoices,
+  keepRowIds,
   locksFor,
   membershipToggles,
   mergeMilestones,
@@ -80,8 +81,10 @@ export function useTrackerSettings(tracker, { entryCount = 0, checkins = [] } = 
   // the same tracker (a write the server refused, then reverted; another
   // device's edit) follows while nothing is unsaved, and leaves an edit alone.
   const load = useCallback((t) => {
+    const same = loadedFrom.current?.uri === t.uri
     loadedFrom.current = t
-    const d = draftFromTracker(t)
+    // The same tracker read again keeps its column rows' ids (trackerForm#keepRowIds).
+    const d = same ? keepRowIds(draftRef.current, draftFromTracker(t)) : draftFromTracker(t)
     // The goal form holds its own figures: a different goal starts it over.
     if (!goalEquals(draftRef.current?.goal || null, d.goal || null)) setGoalKey((k) => k + 1)
     setInitial(d)
@@ -153,8 +156,8 @@ export function useTrackerSettings(tracker, { entryCount = 0, checkins = [] } = 
   useEffect(() => {
     if (!tracker || openedFor.current !== uri || !clean || saving || tracker === loadedFrom.current) return
     // Every resync hands a new object: with the same stored content it only
-    // moves the baseline, since a reload mints fresh column row ids and would
-    // remount a dataset's or a game's columns under the cursor.
+    // moves the baseline. A real change reads the form again, its column
+    // rows keeping their ids (keepRowIds), so focus stays where it was.
     const was = loadedFrom.current
     if (was && sameValue(was.value, tracker.value) && sameValue(was.space || null, tracker.space || null)) loadedFrom.current = tracker
     else load(tracker)

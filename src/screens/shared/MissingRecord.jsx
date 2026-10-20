@@ -9,19 +9,46 @@
 // 'failed' is an error (ink with the alert icon) whose first action is Try
 // again: the whole store loads again, and the button stays busy until it
 // answers (or, with `onRetry`, the caller's read, busy while `busy`); the
-// caller's `action` (a way on) follows it. 'offline' waits for the
-// connection, so it offers no Try again. 'refused' is one made here that the
-// server turned down (screens/create/madeHere.js): an error, with the
-// caller's action. 'failed', 'offline' and 'refused' replace what was on
-// screen, so they are announced; 'gone' is too when `live` says so (it
-// follows a loading state). When a Try again that held focus is replaced by
-// what the retry brought (the record, or an answer without it), focus moves
-// to the screen's heading rather than falling to the page.
-import { useLayoutEffect, useRef, useState } from 'react'
+// caller's `action` (a way on) follows it; it is busy too while the store
+// loads again on its own after a failed load (`retrying`). 'offline' waits
+// for the connection, so it offers no Try again. 'refused' is one whose write
+// the server turned down for good (the store's `refused`): an error, with the
+// caller's action; useRefusedCard claims it, so the dropped-write toast
+// doesn't say it again, and takes down the toast that said it was made.
+// 'failed', 'offline' and 'refused' replace what was on screen, so they are
+// announced; 'gone' is too when `live` says so (it follows a loading state).
+// When a Try again that held focus is replaced by what the retry brought (the
+// record, or an answer without it), focus moves to the screen's heading
+// rather than falling to the page.
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useLocation } from 'react-router-dom'
 import { Button, Empty, Icons } from '../../ui'
-import { refresh } from '../../state/trackerStore.js'
+import { refresh, useClaimRefused, useTrackers } from '../../state/trackerStore.js'
+import { dismissToast } from '../../state/toastStore.js'
 
 export const FAILED_LINE = 'The server didn’t answer. Check your connection and try again.'
+
+// The toast that said a tracker was made (New tracker, Duplicate, Track this
+// too) rides to its page in the navigation's state (madeState), so a "wasn't
+// saved" card there can take it down. Only from this page load: history keeps
+// the state across a reload, and toast ids start again.
+const LOADED_AT = Date.now()
+/** The navigation state for a new tracker's page: `toast` is the id pushToast gave the "made" toast. */
+export const madeState = (toast) => ({ madeToast: toast, madeAt: Date.now() })
+
+/**
+ * While a "wasn't saved" card is up (`active`): claim the store's refusal of
+ * `uri`, so the dropped-write toast doesn't say it again, and the toast that
+ * said it was made goes (one fact, one place).
+ */
+export function useRefusedCard(uri, active) {
+  useClaimRefused(uri, active)
+  const st = useLocation().state
+  const made = st?.madeAt >= LOADED_AT ? st.madeToast : null
+  useEffect(() => {
+    if (active && made) dismissToast(made)
+  }, [active, made])
+}
 
 /** After the commit that removed the focused Try again: the new screen's h1 (or #main) takes focus. */
 function handOffFocus() {
@@ -38,12 +65,17 @@ function handOffFocus() {
   }, 0)
 }
 
-/** Try again for a load that came back failed: refresh(), busy until it answers; or the caller's `onRetry`. */
+/**
+ * Try again for a load that came back failed: refresh(), busy until it
+ * answers, and while the store loads again on its own; or the caller's
+ * `onRetry`, busy while `busy`.
+ */
 export function TryAgainButton({ size, variant = 'secondary', onRetry, busy: busyProp = false }) {
   const [own, setOwn] = useState(false)
+  const { retrying } = useTrackers()
   const ref = useRef(null)
   const pressed = useRef(false)
-  const busy = onRetry ? busyProp : own
+  const busy = onRetry ? busyProp : own || retrying
   // Unmounted while it held focus after a press: the retry's answer replaced it.
   useLayoutEffect(
     () => () => {

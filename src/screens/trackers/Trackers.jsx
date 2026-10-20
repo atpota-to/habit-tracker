@@ -29,7 +29,6 @@ import FolderMenu, { NewFolderButton } from './FolderTools.jsx'
 import { useTrackersView } from './useTrackersView.js'
 import { TryAgainButton } from '../shared/MissingRecord.jsx'
 import LoadNotice, { loadNotice } from '../shared/LoadNotice.jsx'
-import { useMadeHereProof } from '../create/madeHere.js'
 import s from './Trackers.module.css'
 
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`
@@ -179,8 +178,6 @@ export default function Trackers() {
   const notice = blocked ? null : loadNotice({ ...store, total: total + archived.length, online })
   // The failed first load is said by this card, so the app's toast stands aside (one fact, one place).
   useLoadErrorCard(store.status === 'error')
-  // A tracker made here that a load brought back was saved (screens/create/madeHere.js).
-  useMadeHereProof()
   const noMatch = !blocked && view.query && !shown.length && !archived.length
   // Every tracker archived: nothing to group, so the page says so over the
   // Archived group, opened (Home's words, AllArchived).

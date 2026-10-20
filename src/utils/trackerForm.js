@@ -15,9 +15,10 @@
 //     check-in asks when the tracker has no prompt of its own;
 //   - a goal in one line for its card (D9 "20 km a week, in total"), the
 //     goal a kind starts on, and rescaling a goal when the precision changes;
-//   - settings: a stored tracker back into a draft, what is fixed once you
-//     log (spec §7), the `updateTracker` patch an edited draft makes, and
-//     the tracker that patch would leave (the settings preview reads it);
+//   - settings: a stored tracker back into a draft (read again, its column
+//     rows keep their ids), what is fixed once you log (spec §7), the
+//     `updateTracker` patch an edited draft makes, and the tracker that
+//     patch would leave (the settings preview reads it);
 //   - who can see it, in the three words (spec §7), and check-in membership.
 
 import { INPUT_METHODS, substrateOf } from '../constants/kinds.js'
@@ -862,6 +863,32 @@ export function draftFromTracker(tracker) {
     connection: v.connection || null,
     goal: v.goal || null,
   }
+}
+
+// A dataset's fields, a game's round fields and their totals: draft rows that
+// draftFromTracker gives a fresh id on every read (the stored record has none).
+const COLUMN_ROWS = ['fields', 'roundFields', 'rollups']
+
+/**
+ * `next` (a draft read again from the same tracker) with each column row that
+ * `prev` already showed keeping its id, matched by its stored key, so a real
+ * stored change (another device's edit, a reverted write) never remounts the
+ * rows it didn't touch, nor takes the focus out of one. A row `prev` didn't
+ * have gets the new id; nothing else changes.
+ */
+export function keepRowIds(prev, next) {
+  if (!prev?.config || !next?.config) return next
+  let config = null
+  for (const k of COLUMN_ROWS) {
+    const was = prev.config[k]
+    const now = next.config[k]
+    if (!Array.isArray(was) || !Array.isArray(now)) continue
+    const ids = new Map(was.filter((r) => r?.key && r.id).map((r) => [r.key, r.id]))
+    if (!ids.size) continue
+    config = config || { ...next.config }
+    config[k] = now.map((r) => (r?.key && ids.has(r.key) ? { ...r, id: ids.get(r.key) } : r))
+  }
+  return config ? { ...next, config } : next
 }
 
 /**
