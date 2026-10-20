@@ -416,9 +416,9 @@ function TrackersTab({ did, p, now, who, avState, held = false, blockFailed = fa
     return (
       // The tiles' own grid (PublicTiles' Board), so nothing reflows when they land.
       <Loading label="Loading their trackers">
-        <Board as="div" min={200} className={s.board}>
+        <Board as="div" min={200} className={`${s.board} ${s.tileSkeletons}`}>
           {[0, 1, 2, 3].map((i) => (
-            <Skeleton key={i} radius={24} className={s.tileSkeleton} />
+            <Skeleton key={i} radius={24} height="var(--tile-skeleton-h)" />
           ))}
         </Board>
       </Loading>

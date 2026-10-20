@@ -10,7 +10,7 @@ import {
 import { loadEngagement, loadRelationship, FEED_SUBJECT_COLLECTION } from '../services/feedService.js'
 import { pushToast } from '../state/toastStore.js'
 import { getSync, useSync } from '../state/syncStore.js'
-import { ownBlockRead } from './useOwnRecords.js'
+import { ownBlockRead, useOwnRecords } from './useOwnRecords.js'
 import { canEngage, needsOwnerEdge, engagementBlockedReason, likeCountWithLocal } from '../utils/engagement.js'
 import { isSpaceUri } from '../utils/spaceUri.js'
 
@@ -73,6 +73,7 @@ const BLOCKED = 'You blocked this account, so you can’t like or reply.'
 export function useThread(uri, item) {
   const { session } = useAuth()
   const { likes, blocks } = useTrackers()
+  const ownState = useOwnRecords()
   const viewerDid = session?.did || null
   const ownerDid = item?.actorDid || null
   const known = !!item && !!ownerDid
@@ -167,7 +168,8 @@ export function useThread(uri, item) {
             ? ''
             : engagementBlockedReason(mode) || LIMITED
 
-  const { liked, count: likeCount } = likeCountWithLocal(eng, likes, uri)
+  // Until the store has read your likes, the AppView's word on yours stands.
+  const { liked, count: likeCount } = likeCountWithLocal(eng, likes, uri, { known: ownState === 'known' })
 
   const indexed = new Set(eng.comments.map((c) => c.uri).filter(Boolean))
   // Someone you block from this thread (a reply's More menu) goes at once,

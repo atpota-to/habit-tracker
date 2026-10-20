@@ -331,8 +331,8 @@
 
 /* A reply's place while the thread reads (an avatar and a line), so the
    Reply field stays where it lands. */
-.replySkeleton {
-  display: flex;
+.replySkeleton.replySkeleton {
+  flex-direction: row;
   align-items: center;
   gap: 10px;
   min-height: 32px;

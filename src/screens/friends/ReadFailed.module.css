@@ -16,7 +16,7 @@
 
 .words {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: var(--s-1);
   min-width: 0;
   margin: 0;
@@ -26,6 +26,8 @@
   color: var(--ink);
 }
 
+/* The icon sits on the first line when the words wrap. */
 .words > svg {
   flex: none;
+  margin-top: calc((var(--lh-caption) - 16px) / 2);
 }

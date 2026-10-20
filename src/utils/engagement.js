@@ -110,9 +110,12 @@ export function engagementBlockedReason(mode) {
  * count adds it, or takes back the AppView's `likedByMe`, so a like or an
  * unlike shows at once and never counts twice. `item` carries the AppView's
  * `likeCount` and `likedByMe` (a feed item, or `loadEngagement`'s result).
+ * `known` false (the store hasn't read your likes yet: a failed first load
+ * holds none, hooks/useOwnRecords) takes the AppView's `likedByMe` as yours,
+ * rather than read a missing local like as an unlike.
  */
-export function likeCountWithLocal(item, likes, uri = item?.uri) {
-  const liked = !!uri && (likes || []).some((l) => l?.value?.subject === uri)
+export function likeCountWithLocal(item, likes, uri = item?.uri, { known = true } = {}) {
+  const liked = !!uri && ((likes || []).some((l) => l?.value?.subject === uri) || (!known && !!item?.likedByMe))
   const delta = (liked ? 1 : 0) - (item?.likedByMe ? 1 : 0)
   return { liked, count: Math.max(0, (Number(item?.likeCount) || 0) + delta) }
 }

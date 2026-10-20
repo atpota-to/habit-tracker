@@ -219,14 +219,15 @@
 }
 
 /* A tile's place while their trackers read: a tile's height (D15's 150px
-   on a phone, the desktop tile with its figure and action). */
-.tileSkeleton {
-  height: 150px;
+   on a phone, the desktop tile with its figure and action), read by each
+   block's height. */
+.tileSkeletons {
+  --tile-skeleton-h: 150px;
 }
 
 @media (min-width: 1000px) {
-  .tileSkeleton {
-    height: 186px;
+  .tileSkeletons {
+    --tile-skeleton-h: 186px;
   }
 }
 

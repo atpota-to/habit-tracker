@@ -332,13 +332,14 @@ function cardTime(card) {
  * counts at once); `count` adds each entry's likes with your tap folded in
  * (`likeCountWithLocal`); `likedUris` are the entries you like, which Unlike
  * clears. An entry with no URI (a project step, a running clock) counts nothing.
+ * `known` is likeCountWithLocal's (false until the store has read your likes).
  */
-export function cardLikes(card, likes = []) {
+export function cardLikes(card, likes = [], { known = true } = {}) {
   let count = 0
   const likedUris = []
   for (const it of card?.items || []) {
     if (!it?.uri || it.live || it.type === 'milestone') continue
-    const r = likeCountWithLocal(it, likes, it.uri)
+    const r = likeCountWithLocal(it, likes, it.uri, { known })
     count += r.count
     if (r.liked) likedUris.push(it.uri)
   }
@@ -390,13 +391,13 @@ export function withCounts(items = [], counts = null) {
  *   the lead's alone.
  * - `threadCount`: the replies an inline thread showed before it closed.
  */
-export function cardFigures(card, likes = [], { known = true, thread = null, needThread = false, countsReady = true, threadCount = 0 } = {}) {
-  const agg = cardLikes(card, likes)
+export function cardFigures(card, likes = [], { known = true, likesKnown = true, thread = null, needThread = false, countsReady = true, threadCount = 0 } = {}) {
+  const agg = cardLikes(card, likes, { known: likesKnown })
   const base = { liked: agg.liked, likedUris: agg.likedUris }
   if (!known) return { ...base, likes: null, replies: null }
   const lead = card?.lead
   if (thread && thread.loaded) {
-    const leadOwn = answerableItem(lead) ? likeCountWithLocal(lead, likes).count : 0
+    const leadOwn = answerableItem(lead) ? likeCountWithLocal(lead, likes, lead.uri, { known: likesKnown }).count : 0
     return {
       ...base,
       likes: countsReady ? Math.max(0, agg.count - leadOwn + (Number(thread.likeCount) || 0)) : null,

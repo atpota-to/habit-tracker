@@ -629,7 +629,7 @@ function Page({ challenge }) {
     value = (
       <>
         <span className="sr">Loading your place</span>
-        <Skeleton width={96} height={52} radius={12} />
+        <Skeleton width={96} height={52} radius={12} className={s.heroSkeleton} />
       </>
     )
   } else if (joined && !trackerGone && phase !== 'upcoming') {
