@@ -1,0 +1,2277 @@
+# 23 · Xcode 27, Swift 6.4 and SwiftUI on iOS 26/27: the toolchain and UI-API reference for the port
+
+Research date: **2026-10-20**. Scope: what Xcode and Swift the port targets, how to
+keep an iOS app project buildable when nobody runs Xcode in this container, and
+which SwiftUI APIs (with exact signatures, availability and Swift 6 concurrency
+notes) the screens in `11-*`, `12-*` and `13-*` should use. Data-layer, HealthKit and App
+Intents details live in `01-model.md`, `02-store.md`, `03-services.md`,
+`20-healthkit.md` and `21-appintents-siri.md`. This file only touches them where the
+project structure has to serve them (targets, entitlements, Info.plist keys, package
+layout).
+
+## 0. Verification legend
+
+Every API claim carries one tag.
+
+| Tag | Meaning |
+|---|---|
+| **[V27]** | Verified in Apple's current DocC data (`developer.apple.com/tutorials/data/documentation/...json`, fetched 2026-10-20, i.e. the Xcode 27.2 RC docs). Introduced in iOS 27.0. |
+| **[V27.1]** | Verified, introduced in iOS **27.1**. With a 27.0 deployment target it needs `if #available(iOS 27.1, *)`. |
+| **[V26]** | Introduced in iOS 26. Verified as still current and not deprecated in the 27.2 docs. |
+| **[Vold]** | iOS 18 or earlier. Verified as current. |
+| **[RN]** | Stated in Apple's Xcode 27 / iOS 27 release notes (primary source), but not checked symbol by symbol. |
+| **[L]** | Compiled, and where it says so run, **here on Linux with Swift 6.4.1** (only possible for non-UI Swift). |
+| **[X]** | The project file was produced or parsed by a real tool here (XcodeGen, tuist/XcodeProj, apple/xcode-project-format). |
+| **[?]** | Not verified. Inferred, or taken from a secondary source. Check it on a Mac. |
+
+Deprecation dates: where the docs show "deprecated 27.2", that is the SDK in the
+current Xcode 27.2 RC. Most of those APIs were soft-deprecated before.
+
+---
+
+## 1. Decisions (read this first)
+
+1. **Toolchain.** Build with **Xcode 27.1 (27A9275)**, released 2026-10-15, or Xcode 27.2
+   when it leaves RC. Both ship **Swift 6.4** and need **macOS Tahoe 26.6+ on Apple silicon**.
+   Language mode is **Swift 6** (`SWIFT_VERSION = 6.0`). The deployment target is
+   **iOS 27.0**. The iPhone Duo / vertical-bar APIs are **27.1**, so they go behind
+   `#available` (see §6.17).
+2. **Project file.** `ios/project.yml` (XcodeGen) is the source of truth. The generated
+   `ios/Tracker.xcodeproj` is **committed**, so a Mac user can open it without installing
+   XcodeGen. App code lives in **synchronized folders** (`PBXFileSystemSynchronizedRootGroup`,
+   objectVersion 77), so adding, moving or deleting `.swift` files never touches the project
+   file. XcodeGen builds and runs **on Linux here** **[X]**. Regenerating is deterministic:
+   two XcodeGen versions produced byte-identical output.
+3. **Fallbacks.** If XcodeGen is ever unwanted, §4.4 has a complete hand-written
+   `project.pbxproj` that tuist/XcodeProj 9.14.0 parses and re-serializes byte-for-byte **[X]**.
+   §4.6 has the same project in Xcode 27.2's new JSON `project.xcproj` format, validated
+   with Apple's own `xcode-project-format` 0.1.0 library **[X]**. That format is an option
+   for later, not now (reasons in §4.6).
+4. **Package shape.** One local package, `ios/Packages/TrackerKit`, with the Linux-safe
+   `TrackerKit` library plus iOS-only targets (`TrackerIntents` per doc 21). Every iOS-only
+   source file is wrapped in `#if canImport(<framework>)`. Without that guard, `swift test`
+   on Linux fails, because SwiftPM 6.4 (Swift Build) builds every target **[L]** (§4.8).
+5. **Concurrency defaults.** App and widget targets use `SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor`
+   plus `SWIFT_APPROACHABLE_CONCURRENCY = YES`. `TrackerKit` keeps the default
+   (nonisolated) isolation and turns on `NonisolatedNonsendingByDefault` and
+   `InferIsolatedConformances` in its manifest. Two pitfalls were verified on Linux and
+   must be designed around (§5.3). (a) `Codable` models declared in a MainActor-default
+   module cannot be decoded in `@concurrent` code. (b) Closures created in MainActor-default
+   code and handed to callback APIs **crash** if the API calls them off the main thread.
+6. **UI.** The four places (Home · Trackers · Friends · You) are a `TabView` with the
+   iOS 18+ `Tab` API and `.tabViewStyle(.sidebarAdaptable)`, with a `NavigationStack`
+   per tab driven by an `@Observable` router. System bars and sheets get Liquid Glass
+   automatically. **Building with the iOS 27 SDK ignores `UIDesignRequiresCompatibility`**
+   **[V27 doc]**, so the Concept D "paper" look must coexist with glass chrome; it cannot
+   opt out.
+
+---
+
+## 2. Toolchain facts
+
+### 2.1 Xcode versions (primary: Apple release notes, the Xcode support table, the developer releases feed)
+
+| Xcode | Build | Date | Swift | SDKs | Runs on |
+|---|---|---|---|---|---|
+| Xcode 27 | 27A266a | 2026-09-14 | 6.4 | iOS/iPadOS/tvOS/watchOS/macOS/visionOS 27 | macOS Tahoe 26.6+, Apple silicon only |
+| Xcode 27.1 beta | 27A9269 | 2026-09-18 | 6.4 | iOS 27.1 | same |
+| **Xcode 27.1** | **27A9275** | **2026-10-15** | **6.4** | **iOS 27.1**, others 27 | same |
+| Xcode 27.2 RC | 27B48 | 2026-10-19 | 6.4 | all 27.2 | same |
+
+All three Xcode 27 rows of Apple's support table give: deployment targets iOS 15–27;
+on-device debugging and Simulator need iOS 17 or later; compiler Swift 6.4; language
+modes 6, 5, 4.2 and 4. Xcode 27 is the first Xcode that runs **only on Apple silicon**
+**[RN]**.
+
+**Swift 6.4.1 on Linux vs Xcode.** The open-source tag `swift-6.4.1-RELEASE` was cut
+on 2026-10-07 (verified with `git ls-remote` / `git fetch` of `swiftlang/swift`). Apple
+labels every Xcode 27.x compiler "Swift 6.4" without a patch number. The closest match
+to the Linux 6.4.1 toolchain is **Xcode 27.1 or 27.2**. Whether 27.1 embeds exactly
+6.4.1 is **[?]**: check with `xcrun swift --version` on the Mac. Language features
+and diagnostics are identical across 6.4.x, so anything that compiles here in Swift 6
+mode compiles there.
+
+`swift-tools-version`: `.iOS(.v27)` / `.macOS(.v27)` need **`// swift-tools-version: 6.4`**.
+At 6.2 or 6.3 the compiler says `'v27' is unavailable` **[L]**. With an older tools
+version, use the string form `.iOS("27.0")` **[L]**. `.defaultIsolation(MainActor.self)`,
+`.treatWarning(_:as:)` and `.enableUpcomingFeature(...)` all need tools-version ≥ 6.2
+(PackageDescription docs **[Vold]**).
+
+### 2.2 Installing Xcode 27 (this cannot happen here)
+
+Xcode needs macOS on Apple silicon. This container is x86_64 Linux. The Apple SDK
+licence also confines the SDKs to Apple-branded hardware, so there is no supported way
+to compile SwiftUI or iOS code here. What runs here: XcodeGen, `swift build/test` of
+the Linux-safe package, and the project-file validators in §4.9.
+
+On the Mac (any of these):
+
+```bash
+# 1. Install: Mac App Store, or download the .xip from https://developer.apple.com/download/all/
+#    (or the xcodes CLI: `brew install xcodes && xcodes install 27.1`)  [the xcodes route is ?: tool name/flags not re-verified]
+sudo xcode-select --switch /Applications/Xcode.app      # or Xcode-27.1.app
+sudo xcodebuild -license accept
+xcodebuild -runFirstLaunch                               # installs system components
+xcodebuild -downloadPlatform iOS                         # iOS 27.x Simulator runtime
+xcodebuild -version                                      # expect: Xcode 27.1 / Build version 27A9275
+xcrun swift --version                                    # expect: Apple Swift version 6.4.x
+brew install xcodegen                                    # 2.46.0 (only if you edit project.yml on the Mac)
+```
+
+Build and test from the command line. No signing is needed for the Simulator:
+
+```bash
+cd ios
+xcodegen generate                       # only if project.yml changed (the result is committed anyway)
+xcodebuild -project Tracker.xcodeproj -scheme Tracker \
+  -destination 'generic/platform=iOS Simulator' build
+xcrun simctl list devices available     # pick one, then:
+xcodebuild -project Tracker.xcodeproj -scheme Tracker \
+  -destination 'platform=iOS Simulator,name=<device name from the list>' test
+# Device build without signing (CI smoke test):
+xcodebuild -project Tracker.xcodeproj -scheme Tracker -destination 'generic/platform=iOS' \
+  CODE_SIGNING_ALLOWED=NO build
+```
+
+CI: GitHub's `actions/runner-images` publishes `xcode-27` / `xcode-27-arm64` images. The
+newest release notes found (August 2026) still listed 27.0 betas, so whether there is a
+GA 27.1 image today is **[?]**.
+
+### 2.3 Xcode 27 changes that affect a new project (primary: Xcode 27 / iOS 27 release notes)
+
+| Change | Effect on the port |
+|---|---|
+| **`@State` is a macro** when you build with Xcode 27. A class stored in `@State` is created **once** per view lifetime. This back-deploys to iOS 17 **[RN][V27 doc `State()`]** | Good: `@State private var store = Store()` is now safe. Source breaks: (1) a `@State` that has a default value **and** is assigned in `init` no longer compiles, so drop the default; (2) when every stored member is `private`, the synthesized private memberwise init that `@State` used to allow is gone; (3) you cannot compose `@State` with other wrappers or macros. See §6.1. |
+| **`ContentBuilder`** = `typealias ContentBuilder = ViewBuilder`. It unifies the builders and type-checks faster with Xcode 27, for any deployment target **[V27 doc]** | Write `@ContentBuilder` (or keep `@ViewBuilder`; it is the same type). |
+| **`PreviewProvider` deprecated** in 27.0 ("Use `Preview(_:body:)` instead") **[V27 doc]** | Use `#Preview` only. `#Preview` bodies now run on the main actor **[RN]**. |
+| **ld64 removed.** `-ld_classic` / `-ld64` are no longer supported **[RN]** | Never add these to `OTHER_LDFLAGS`. |
+| **SE-0508 source break.** A computed property with an `init` accessor and an array or dictionary literal initial value fails to compile if the getter comes first **[RN]** | Declare `init` accessors before `get`. |
+| **The dependency scanner needs unique Clang module names** **[RN]** | Don't vendor a `module.modulemap` that redeclares an SDK module. |
+| **Launch screen required.** iOS 27 SDK apps must include `UILaunchScreen` / `UILaunchStoryboardName` (or the plural forms). Apps without one are rejected **[RN]** | `INFOPLIST_KEY_UILaunchScreen_Generation = YES` covers it. |
+| **Scene life cycle required.** Apps without it fail to launch **[RN]** | A SwiftUI `App` already has one (`INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES`). |
+| **`UIDesignRequiresCompatibility` is ignored** when you build for iOS 27+ **[V27 doc]** | Liquid Glass chrome is unconditional. |
+| **`canOpenURL:` deprecated** **[RN]** | Open the URL and handle the failure. |
+| **`TabView` enforces that its selection is a visible tab.** It may crash if the selection points at a hidden tab **[RN]** | The router must never select a tab that a size class or setting hides. |
+| **iPhone apps are resizable** (iPhone Mirroring on Mac, iPhone apps on iPad). Supported orientations become a preference **[WWDC26-278]** | Lay out by size class and available size, never by `userInterfaceIdiom`, orientation or `UIScreen.main` (§6.17). |
+| **Selectable `Text`** (`.textSelection(.enabled)`) now uses system selection UI and gestures **[RN]** | Add `.highPriorityGesture` to custom gestures on selectable text. |
+| **Control environment values** (`controlSize`, `buttonSizing`, `ButtonBorderShape`, …) **reset inside sheets and popovers** **[RN]** | Re-apply styling inside the sheet root. |
+| **`@Entry` warns** when an environment default is a class instance or a closure **[RN]** | Use value types or `Optional` defaults for `@Entry`. |
+| **Xcode 27.2: JSON project format** (`project.xcproj`). New projects default to it. Projects in it open in every Xcode 27 **[RN][V doc]** | §4.6. |
+| **Agents in Xcode 27**: the "SwiftUI Specialist" and "What's New in SwiftUI" skills ship with Xcode; export them with `xcrun agent skills export` **[WWDC26-269]**; the `xcrun mcp-server` preview **[RN]** | Useful on the Mac side; nothing to do here. |
+
+---
+
+## 3. Repository layout for the iOS project
+
+This matches the paths the sibling docs already use (`ios/Packages/TrackerKit`,
+`ios/Tracker/...`, `TrackerWidgets.appex`, the App Group `group.to.atpota.tracker`):
+
+```
+ios/
+  project.yml                        XcodeGen spec (source of truth)
+  Tracker.xcodeproj/                 generated, committed
+    project.pbxproj                  objectVersion 77, synchronized root groups
+    project.xcworkspace/contents.xcworkspacedata
+    xcshareddata/xcschemes/Tracker.xcscheme
+  Config/                            NOT inside any synchronized folder (see §4.10)
+    Tracker-Info.plist               keys that have no INFOPLIST_KEY_ setting (UIAppFonts, UIBackgroundModes, …)
+    Tracker.entitlements
+    TrackerWidgets-Info.plist        NSExtension (widget extension point)
+    TrackerWidgets.entitlements
+  Tracker/                           app target, synchronized folder (App/, Screens/, UI/, Platform/, Resources/)
+    Resources/Assets.xcassets        AppIcon, AccentColor, Icons/, (optional) color sets
+    Resources/Fonts/*.ttf            Gabarito, Rethink Sans (10-design-system §4.1)
+    Resources/Localizable.xcstrings
+  TrackerWidgets/                    widget extension, synchronized folder
+  TrackerTests/                      Swift Testing unit tests hosted by the app
+  Packages/TrackerKit/               local SwiftPM package (TrackerKit [Linux], TrackerIntents [iOS], …)
+```
+
+`.gitignore` additions: `ios/**/xcuserdata/`, `ios/**/*.xcuserstate`,
+`ios/Packages/*/.build/`, `ios/Packages/*/.swiftpm/`, `DerivedData/`.
+
+---
+
+## 4. Making the project buildable without running Xcode
+
+### 4.1 Options compared
+
+| | A. XcodeGen spec (recommended) | B. Hand-written `project.pbxproj` | C. JSON `project.xcproj` (Xcode 27.2) |
+|---|---|---|---|
+| Edited by | `project.yml` (YAML) | the old-style plist with 24-hex IDs | JSON5 (trailing commas) |
+| Opens in | Xcode 16 → 27.x (objectVersion 77) | same | **Xcode 27.0+ only** **[V doc]** |
+| Validated here | XcodeGen 2.46.0 and master build on Linux and generate **[X]** | parsed and round-tripped by tuist/XcodeProj 9.14.0 **[X]** | decoded and re-encoded canonically by apple/xcode-project-format 0.1.0 **[X]** |
+| Generates Info.plist / entitlements / schemes | yes | by hand | by hand (schemes are separate XML in every format) |
+| Risk | low; widely used | ID bookkeeping errors | the format is 6 weeks old, no production samples, generators don't emit it yet |
+
+With synchronized folders, the project file changes **only** when a target, a build
+setting, a package or a capability changes. That happens rarely enough that any of the
+three is workable. A gives one readable spec plus deterministic regeneration.
+
+### 4.2 XcodeGen facts (verified)
+
+- The latest **release** is **2.46.0** (tag dated 2026-07-16). Master at `783a19e`
+  (2026-10-13) adds `projectFormat: xcode26_3` (objectVersion 100) and `xcode27_0`
+  (objectVersion **110**), plus a `buildArchitectures` scheme option, and makes 16.0 the
+  default `xcodeVersion`; none of this is released yet **[X: source and CHANGELOG]**.
+  `projectFormat` values in 2.46.0: `xcode16_3` (objectVersion 90), **`xcode16_0` (77,
+  the default)**, `xcode15_3`, `xcode15_0`, `xcode14_0`.
+- **Use `projectFormat: xcode16_0` (objectVersion 77).** It is the first format with
+  synchronized folders, every Xcode from 16 to 27 opens it, and it is XcodeGen's default.
+  Formats 90, 100 and 110 add nothing this project needs. The only difference between 77
+  and 110 output is the two version numbers (`objectVersion`, `preferredProjectObjectVersion`) **[X: diffed]**.
+- **Building XcodeGen on Linux works** with Swift 6.4.1 (`swift build -c release --product xcodegen`,
+  about 110 s, both 2.46.0 and master) **[X]**. XcodeProj needs a user name: run it with
+  `USER=<anything>` set, or it aborts with "Couldn't find current username" **[X]**.
+- **The output is deterministic**: 2.46.0 and master produced a byte-identical
+  `project.pbxproj` from the same spec, and regenerating twice gives no diff **[X]**.
+  The only difference was that master's scheme adds `buildArchitectures = "Automatic"`.
+- Synchronized folders: `type: syncedFolder` per source, or
+  `options.defaultSourceDirectoryType: syncedFolder`. XcodeGen excludes an `Info.plist`
+  inside a synced folder automatically and supports `excludes:` globs and
+  `explicitFolders:` (CHANGELOG 2.45.0).
+
+Linux bootstrap (for agents working in this repo):
+
+```bash
+git clone --depth 1 --branch 2.46.0 https://github.com/yonaskolb/XcodeGen.git "$SCRATCH/xcodegen"
+swift build -c release --package-path "$SCRATCH/xcodegen" --product xcodegen
+USER=dev "$SCRATCH/xcodegen/.build/release/xcodegen" generate --spec ios/project.yml --project ios
+```
+
+### 4.3 `ios/project.yml` (generated and validated here [X])
+
+```yaml
+# ios/project.yml  (XcodeGen 2.46.0+; regenerate with `xcodegen generate` from ios/)
+name: Tracker
+
+options:
+  bundleIdPrefix: to.atpota
+  deploymentTarget:
+    iOS: "27.0"
+  xcodeVersion: "27.0"            # LastUpgradeCheck / LastUpgradeVersion = 2700
+  projectFormat: xcode16_0        # objectVersion 77; opens in Xcode 16 → 27.x
+  defaultSourceDirectoryType: syncedFolder
+  developmentLanguage: en
+  createIntermediateGroups: true
+  groupSortPosition: top
+
+settings:
+  base:
+    SWIFT_VERSION: "6.0"                      # Swift 6 language mode (the compiler is Swift 6.4)
+    SWIFT_DEFAULT_ACTOR_ISOLATION: MainActor  # SE-0466
+    SWIFT_APPROACHABLE_CONCURRENCY: YES       # SE-0461 / SE-0470 / ...
+    SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY: YES
+    SWIFT_EMIT_LOC_STRINGS: YES
+    LOCALIZATION_PREFERS_STRING_CATALOGS: YES
+    STRING_CATALOG_GENERATE_SYMBOLS: YES
+    ENABLE_USER_SCRIPT_SANDBOXING: YES
+    CODE_SIGN_STYLE: Automatic
+    DEVELOPMENT_TEAM: ""                      # set locally or via xcconfig, never commit a team you do not own
+    TARGETED_DEVICE_FAMILY: "1,2"
+    MARKETING_VERSION: "1.0"
+    CURRENT_PROJECT_VERSION: "1"
+
+packages:
+  TrackerKit:
+    path: Packages/TrackerKit
+
+targets:
+  Tracker:
+    type: application
+    platform: iOS
+    sources:
+      - path: Tracker
+        type: syncedFolder
+    dependencies:
+      - package: TrackerKit
+        products: [TrackerKit]
+      - target: TrackerWidgets          # embedded into PlugIns/ ("Embed Foundation Extensions")
+    info:
+      path: Config/Tracker-Info.plist   # XcodeGen writes it; Xcode merges it with INFOPLIST_KEY_* below
+      properties:
+        CFBundleShortVersionString: $(MARKETING_VERSION)   # otherwise XcodeGen hard-codes "1.0"
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        UIAppFonts: [Gabarito-ExtraBold.ttf]
+        UIBackgroundModes: [fetch, processing]
+        BGTaskSchedulerPermittedIdentifiers: [to.atpota.tracker.health-refresh]
+        ITSAppUsesNonExemptEncryption: false
+    entitlements:
+      path: Config/Tracker.entitlements
+      properties:
+        com.apple.developer.healthkit: true
+        com.apple.developer.healthkit.access: []
+        com.apple.developer.healthkit.background-delivery: true
+        com.apple.security.application-groups: [group.to.atpota.tracker]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: to.atpota.tracker
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_CFBundleDisplayName: Tracker
+        INFOPLIST_KEY_UILaunchScreen_Generation: YES
+        INFOPLIST_KEY_UIApplicationSceneManifest_Generation: YES
+        INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone: "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight"
+        INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad: "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight"
+        INFOPLIST_KEY_NSHealthShareUsageDescription: "Reads the Apple Health data you link to a tracker so it fills in on its own."
+        INFOPLIST_KEY_NSHealthUpdateUsageDescription: "Saves what you log in a linked tracker to Apple Health."
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+        ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS: YES
+        ENABLE_PREVIEWS: YES
+
+  TrackerWidgets:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: TrackerWidgets
+        type: syncedFolder
+    dependencies:
+      - package: TrackerKit
+        products: [TrackerKit]
+    info:
+      path: Config/TrackerWidgets-Info.plist
+      properties:
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+    entitlements:
+      path: Config/TrackerWidgets.entitlements
+      properties:
+        com.apple.security.application-groups: [group.to.atpota.tracker]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: to.atpota.tracker.widgets
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_CFBundleDisplayName: Tracker Widgets
+        ASSETCATALOG_COMPILER_WIDGET_BACKGROUND_COLOR_NAME: WidgetBackground
+        SKIP_INSTALL: YES
+
+  TrackerTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - path: TrackerTests
+        type: syncedFolder
+    dependencies:
+      - target: Tracker
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: to.atpota.tracker.tests
+        GENERATE_INFOPLIST_FILE: YES
+
+schemes:
+  Tracker:
+    build:
+      targets:
+        Tracker: all
+    run:
+      config: Debug
+    test:
+      config: Debug
+      targets: [TrackerTests]
+    profile:
+      config: Release
+    archive:
+      config: Release
+```
+
+What XcodeGen produced from this here, checked with tuist/XcodeProj **[X]**:
+objectVersion 77; three native targets, each with a synchronized group (`Tracker`,
+`TrackerWidgets`, `TrackerTests`); `TrackerKit` linked through `XCLocalSwiftPackageReference
+"Packages/TrackerKit"`; the app depends on the extension and has an "Embed Foundation
+Extensions" copy phase (`dstSubfolderSpec = 13` = PlugIns, `dstPath = ""`); the tests get
+`TEST_HOST = $(BUILT_PRODUCTS_DIR)/Tracker.app/Tracker` and `BUNDLE_LOADER = $(TEST_HOST)`;
+there is one shared `Tracker.xcscheme`; and the four `Config/*` plists all parse with
+Python's `plistlib`.
+
+Notes on the spec:
+
+- `GENERATE_INFOPLIST_FILE = YES` together with `INFOPLIST_FILE` is the documented
+  "merge" mode: "The build system merges the values you specify in this file with other
+  values it generates … When `GENERATE_INFOPLIST_FILE` is enabled, the build system also
+  includes content from build settings in the merge process" (build-settings reference
+  **[V doc]**). Keys with an `INFOPLIST_KEY_*` setting go in build settings. Keys without
+  one go in the file: **`UIAppFonts`, `UIBackgroundModes`, `BGTaskSchedulerPermittedIdentifiers`,
+  `NSExtension`, `CFBundleURLTypes`, `NSUserActivityTypes`** (none of these appear among the
+  `INFOPLIST_KEY_*` settings in the reference **[V doc]**).
+- XcodeGen writes literal `CFBundleShortVersionString = 1.0` / `CFBundleVersion = 1` into a
+  generated Info.plist unless you pass them yourself. Since the file is merged, that literal
+  would shadow `MARKETING_VERSION`, so the spec sets them to `$(MARKETING_VERSION)` /
+  `$(CURRENT_PROJECT_VERSION)` **[X: generated output]**. Whether file values beat generated
+  values when both exist is **[?]**; this way the question never arises.
+- HealthKit entitlements follow `20-healthkit.md` §2: an empty `healthkit.access` array, and
+  `background-delivery`. Leave `healthkit` out of `UIRequiredDeviceCapabilities`.
+- Do **not** set `INFOPLIST_KEY_NSPhotoLibraryUsageDescription`: `PhotosPicker` runs out of
+  process and needs no permission.
+- A widget-debugging scheme (with `_XCWidgetKind`/`_XCWidgetFamily` environment variables)
+  is something Xcode creates when you run the extension. Don't hand-write it.
+
+### 4.4 Option B: a hand-written `project.pbxproj` (app + widget extension + local package)
+
+This file was written by hand, then parsed by tuist/XcodeProj 9.14.0. XcodeProj
+resolved every reference: targets, synchronized groups, package products, the
+dependency, and the copy phase holding the `.appex`. Re-serializing it gave a
+**byte-identical** file **[X]**. It expects this layout: `ios/Tracker/`,
+`ios/TrackerWidgets/`, `ios/Config/{Tracker-Info.plist,Tracker.entitlements,TrackerWidgets-Info.plist,TrackerWidgets.entitlements}`,
+`ios/Packages/TrackerKit/Package.swift`.
+
+Rules for editing it by hand:
+
+- Object IDs are 24 uppercase hex characters and must be unique. The readable scheme here
+  is `<2-hex kind><22-hex serial>`, which keeps diffs easy to review. Xcode keeps whatever
+  IDs it finds.
+- Keys inside an object are **sorted**, and so are objects within each `/* Begin X section */`.
+  Sorting is cosmetic, but an unsorted file churns the first time Xcode saves it.
+- `PBXCopyFilesBuildPhase` **must carry `dstPath = "";`**. Xcode 27.2's converter rejects copy
+  phases that lack it ("A copy build phase is missing a required value for destination
+  path", XcodeGen fix #1654 **[X: commit message]**).
+- A synchronized folder needs `PBXFileSystemSynchronizedRootGroup` (objectVersion ≥ 77) and
+  must be listed in the target's `fileSystemSynchronizedGroups`. Its Sources and
+  Resources phases stay **empty**, because the folder fills them when the project loads.
+- A local package needs three pieces: an `XCLocalSwiftPackageReference` (in `packageReferences`),
+  an `XCSwiftPackageProductDependency` for each consuming target (in `packageProductDependencies`),
+  and a `PBXBuildFile` with `productRef =` in that target's Frameworks phase. The
+  `PBXFileReference` to the package folder only makes it show in the navigator.
+- Embedding an app extension needs four pieces: a `PBXContainerItemProxy` plus a
+  `PBXTargetDependency`, a `PBXBuildFile` for the `.appex` with
+  `ATTRIBUTES = (RemoveHeadersOnCopy, )`, and a copy phase with `dstSubfolderSpec = 13`
+  (PlugIns) named "Embed Foundation Extensions".
+
+```
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 77;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		0D0000000000000000000001 /* TrackerWidgets.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 0C0000000000000000000002 /* TrackerWidgets.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		0D0000000000000000000002 /* TrackerKit in Frameworks */ = {isa = PBXBuildFile; productRef = 150000000000000000000001 /* TrackerKit */; };
+		0D0000000000000000000003 /* TrackerKit in Frameworks */ = {isa = PBXBuildFile; productRef = 150000000000000000000002 /* TrackerKit */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		100000000000000000000001 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 0A0000000000000000000001 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 0F0000000000000000000002;
+			remoteInfo = TrackerWidgets;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXCopyFilesBuildPhase section */
+		0E0000000000000000000004 /* Embed Foundation Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (
+				0D0000000000000000000001 /* TrackerWidgets.appex in Embed Foundation Extensions */,
+			);
+			name = "Embed Foundation Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXCopyFilesBuildPhase section */
+
+/* Begin PBXFileReference section */
+		0C0000000000000000000001 /* Tracker.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Tracker.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		0C0000000000000000000002 /* TrackerWidgets.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = TrackerWidgets.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		160000000000000000000001 /* TrackerKit */ = {isa = PBXFileReference; lastKnownFileType = folder; name = TrackerKit; path = Packages/TrackerKit; sourceTree = SOURCE_ROOT; };
+		160000000000000000000002 /* Config */ = {isa = PBXFileReference; lastKnownFileType = folder; path = Config; sourceTree = "<group>"; };
+/* End PBXFileReference section */
+
+/* Begin PBXFileSystemSynchronizedRootGroup section */
+		0B0000000000000000000001 /* Tracker */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = Tracker;
+			sourceTree = "<group>";
+		};
+		0B0000000000000000000002 /* TrackerWidgets */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = TrackerWidgets;
+			sourceTree = "<group>";
+		};
+/* End PBXFileSystemSynchronizedRootGroup section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		0E0000000000000000000002 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				0D0000000000000000000002 /* TrackerKit in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		0E0000000000000000000006 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				0D0000000000000000000003 /* TrackerKit in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		0A0000000000000000000002 = {
+			isa = PBXGroup;
+			children = (
+				0B0000000000000000000001 /* Tracker */,
+				0B0000000000000000000002 /* TrackerWidgets */,
+				160000000000000000000002 /* Config */,
+				160000000000000000000001 /* TrackerKit */,
+				0A0000000000000000000003 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		0A0000000000000000000003 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				0C0000000000000000000001 /* Tracker.app */,
+				0C0000000000000000000002 /* TrackerWidgets.appex */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		0F0000000000000000000001 /* Tracker */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 120000000000000000000002 /* Build configuration list for PBXNativeTarget "Tracker" */;
+			buildPhases = (
+				0E0000000000000000000001 /* Sources */,
+				0E0000000000000000000002 /* Frameworks */,
+				0E0000000000000000000003 /* Resources */,
+				0E0000000000000000000004 /* Embed Foundation Extensions */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				110000000000000000000001 /* PBXTargetDependency */,
+			);
+			fileSystemSynchronizedGroups = (
+				0B0000000000000000000001 /* Tracker */,
+			);
+			name = Tracker;
+			packageProductDependencies = (
+				150000000000000000000001 /* TrackerKit */,
+			);
+			productName = Tracker;
+			productReference = 0C0000000000000000000001 /* Tracker.app */;
+			productType = "com.apple.product-type.application";
+		};
+		0F0000000000000000000002 /* TrackerWidgets */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 120000000000000000000003 /* Build configuration list for PBXNativeTarget "TrackerWidgets" */;
+			buildPhases = (
+				0E0000000000000000000005 /* Sources */,
+				0E0000000000000000000006 /* Frameworks */,
+				0E0000000000000000000007 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				0B0000000000000000000002 /* TrackerWidgets */,
+			);
+			name = TrackerWidgets;
+			packageProductDependencies = (
+				150000000000000000000002 /* TrackerKit */,
+			);
+			productName = TrackerWidgets;
+			productReference = 0C0000000000000000000002 /* TrackerWidgets.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		0A0000000000000000000001 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = 1;
+				LastSwiftUpdateCheck = 2700;
+				LastUpgradeCheck = 2700;
+				TargetAttributes = {
+					0F0000000000000000000001 = {
+						CreatedOnToolsVersion = 27.0;
+					};
+					0F0000000000000000000002 = {
+						CreatedOnToolsVersion = 27.0;
+					};
+				};
+			};
+			buildConfigurationList = 120000000000000000000001 /* Build configuration list for PBXProject "Tracker" */;
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				en,
+				Base,
+			);
+			mainGroup = 0A0000000000000000000002;
+			minimizedProjectReferenceProxies = 1;
+			packageReferences = (
+				140000000000000000000001 /* XCLocalSwiftPackageReference "Packages/TrackerKit" */,
+			);
+			preferredProjectObjectVersion = 77;
+			productRefGroup = 0A0000000000000000000003 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				0F0000000000000000000001 /* Tracker */,
+				0F0000000000000000000002 /* TrackerWidgets */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		0E0000000000000000000003 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		0E0000000000000000000007 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		0E0000000000000000000001 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		0E0000000000000000000005 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		110000000000000000000001 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 0F0000000000000000000002 /* TrackerWidgets */;
+			targetProxy = 100000000000000000000001 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
+
+/* Begin XCBuildConfiguration section */
+		130000000000000000000001 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CODE_SIGN_STYLE = Automatic;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				DEVELOPMENT_TEAM = "";
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				GCC_PREPROCESSOR_DEFINITIONS = (
+					"DEBUG=1",
+					"$(inherited)",
+				);
+				IPHONEOS_DEPLOYMENT_TARGET = 27.0;
+				LOCALIZATION_PREFERS_STRING_CATALOGS = YES;
+				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
+				ONLY_ACTIVE_ARCH = YES;
+				SDKROOT = iphoneos;
+				STRING_CATALOG_GENERATE_SYMBOLS = YES;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DEBUG $(inherited)";
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 6.0;
+			};
+			name = Debug;
+		};
+		130000000000000000000002 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CODE_SIGN_STYLE = Automatic;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				DEVELOPMENT_TEAM = "";
+				ENABLE_NS_ASSERTIONS = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 27.0;
+				LOCALIZATION_PREFERS_STRING_CATALOGS = YES;
+				MTL_ENABLE_DEBUG_INFO = NO;
+				SDKROOT = iphoneos;
+				STRING_CATALOG_GENERATE_SYMBOLS = YES;
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 6.0;
+				VALIDATE_PRODUCT = YES;
+			};
+			name = Release;
+		};
+		130000000000000000000003 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS = YES;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_ENTITLEMENTS = Config/Tracker.entitlements;
+				CURRENT_PROJECT_VERSION = 1;
+				ENABLE_PREVIEWS = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = "Config/Tracker-Info.plist";
+				INFOPLIST_KEY_CFBundleDisplayName = Tracker;
+				INFOPLIST_KEY_NSHealthShareUsageDescription = "Reads the Apple Health data you link to a tracker so it fills in on its own.";
+				INFOPLIST_KEY_NSHealthUpdateUsageDescription = "Saves what you log in a linked tracker to Apple Health.";
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = to.atpota.tracker;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		130000000000000000000004 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS = YES;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_ENTITLEMENTS = Config/Tracker.entitlements;
+				CURRENT_PROJECT_VERSION = 1;
+				ENABLE_PREVIEWS = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = "Config/Tracker-Info.plist";
+				INFOPLIST_KEY_CFBundleDisplayName = Tracker;
+				INFOPLIST_KEY_NSHealthShareUsageDescription = "Reads the Apple Health data you link to a tracker so it fills in on its own.";
+				INFOPLIST_KEY_NSHealthUpdateUsageDescription = "Saves what you log in a linked tracker to Apple Health.";
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = to.atpota.tracker;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+		130000000000000000000005 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				ASSETCATALOG_COMPILER_WIDGET_BACKGROUND_COLOR_NAME = WidgetBackground;
+				CODE_SIGN_ENTITLEMENTS = Config/TrackerWidgets.entitlements;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = "Config/TrackerWidgets-Info.plist";
+				INFOPLIST_KEY_CFBundleDisplayName = "Tracker Widgets";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = to.atpota.tracker.widgets;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		130000000000000000000006 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				ASSETCATALOG_COMPILER_WIDGET_BACKGROUND_COLOR_NAME = WidgetBackground;
+				CODE_SIGN_ENTITLEMENTS = Config/TrackerWidgets.entitlements;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = "Config/TrackerWidgets-Info.plist";
+				INFOPLIST_KEY_CFBundleDisplayName = "Tracker Widgets";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = to.atpota.tracker.widgets;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		120000000000000000000001 /* Build configuration list for PBXProject "Tracker" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				130000000000000000000001 /* Debug */,
+				130000000000000000000002 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		120000000000000000000002 /* Build configuration list for PBXNativeTarget "Tracker" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				130000000000000000000003 /* Debug */,
+				130000000000000000000004 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		120000000000000000000003 /* Build configuration list for PBXNativeTarget "TrackerWidgets" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				130000000000000000000005 /* Debug */,
+				130000000000000000000006 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+/* End XCConfigurationList section */
+
+/* Begin XCLocalSwiftPackageReference section */
+		140000000000000000000001 /* XCLocalSwiftPackageReference "Packages/TrackerKit" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = Packages/TrackerKit;
+		};
+/* End XCLocalSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		150000000000000000000001 /* TrackerKit */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = TrackerKit;
+		};
+		150000000000000000000002 /* TrackerKit */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = TrackerKit;
+		};
+/* End XCSwiftPackageProductDependency section */
+	};
+	rootObject = 0A0000000000000000000001 /* Project object */;
+}
+```
+
+Adding a second product from the same package (for example `TrackerIntents` in the app)
+means three new objects: another `XCSwiftPackageProductDependency` (`productName =
+TrackerIntents;`), a `PBXBuildFile` with `productRef =` pointing at it, and entries in the
+target's `packageProductDependencies` and Frameworks phase.
+
+Synchronized-folder **exceptions**: when a file in a synced folder must not be in the
+folder's own target, add a `PBXFileSystemSynchronizedBuildFileExceptionSet` whose
+`target` is that target and whose `membershipExceptions = ( Path/Relative/To/Folder.swift, );`.
+Reference it from the root group's `exceptions = ( … );`. That shape (an exclusion from
+the folder's own target) is what XcodeGen emits for its fixture **[X]**. The same set
+naming **another** target is how Xcode adds a single file to a second target **[?]**.
+Prefer moving shared code into the package.
+
+### 4.5 The shared scheme: `Tracker.xcodeproj/xcshareddata/xcschemes/Tracker.xcscheme`
+
+The XML parses, and XcodeProj reads it (one build entry) **[X]**. The
+`BlueprintIdentifier` values are the target IDs from §4.4. With the XcodeGen route the
+file is generated, and the IDs are XcodeGen's.
+
+```xml
+<?xml version="1.0" encoding="UTF-8"?>
+<Scheme
+   LastUpgradeVersion = "2700"
+   version = "1.7">
+   <BuildAction
+      parallelizeBuildables = "YES"
+      buildImplicitDependencies = "YES">
+      <BuildActionEntries>
+         <BuildActionEntry
+            buildForTesting = "YES"
+            buildForRunning = "YES"
+            buildForProfiling = "YES"
+            buildForArchiving = "YES"
+            buildForAnalyzing = "YES">
+            <BuildableReference
+               BuildableIdentifier = "primary"
+               BlueprintIdentifier = "0F0000000000000000000001"
+               BuildableName = "Tracker.app"
+               BlueprintName = "Tracker"
+               ReferencedContainer = "container:Tracker.xcodeproj">
+            </BuildableReference>
+         </BuildActionEntry>
+      </BuildActionEntries>
+   </BuildAction>
+   <TestAction
+      buildConfiguration = "Debug"
+      selectedDebuggerIdentifier = "Xcode.DebuggerFoundation.Debugger.LLDB"
+      selectedLauncherIdentifier = "Xcode.DebuggerFoundation.Launcher.LLDB"
+      shouldUseLaunchSchemeArgsEnv = "YES"
+      shouldAutocreateTestPlan = "YES">
+   </TestAction>
+   <LaunchAction
+      buildConfiguration = "Debug"
+      selectedDebuggerIdentifier = "Xcode.DebuggerFoundation.Debugger.LLDB"
+      selectedLauncherIdentifier = "Xcode.DebuggerFoundation.Launcher.LLDB"
+      launchStyle = "0"
+      useCustomWorkingDirectory = "NO"
+      ignoresPersistentStateOnLaunch = "NO"
+      debugDocumentVersioning = "YES"
+      debugServiceExtension = "internal"
+      allowLocationSimulation = "YES">
+      <BuildableProductRunnable
+         runnableDebuggingMode = "0">
+         <BuildableReference
+            BuildableIdentifier = "primary"
+            BlueprintIdentifier = "0F0000000000000000000001"
+            BuildableName = "Tracker.app"
+            BlueprintName = "Tracker"
+            ReferencedContainer = "container:Tracker.xcodeproj">
+         </BuildableReference>
+      </BuildableProductRunnable>
+   </LaunchAction>
+   <ProfileAction
+      buildConfiguration = "Release"
+      shouldUseLaunchSchemeArgsEnv = "YES"
+      savedToolIdentifier = ""
+      useCustomWorkingDirectory = "NO"
+      debugDocumentVersioning = "YES">
+      <BuildableProductRunnable
+         runnableDebuggingMode = "0">
+         <BuildableReference
+            BuildableIdentifier = "primary"
+            BlueprintIdentifier = "0F0000000000000000000001"
+            BuildableName = "Tracker.app"
+            BlueprintName = "Tracker"
+            ReferencedContainer = "container:Tracker.xcodeproj">
+         </BuildableReference>
+      </BuildableProductRunnable>
+   </ProfileAction>
+   <AnalyzeAction
+      buildConfiguration = "Debug">
+   </AnalyzeAction>
+   <ArchiveAction
+      buildConfiguration = "Release"
+      revealArchiveInOrganizer = "YES">
+   </ArchiveAction>
+</Scheme>
+```
+
+Also commit `Tracker.xcodeproj/project.xcworkspace/contents.xcworkspacedata`:
+
+```xml
+<?xml version="1.0" encoding="UTF-8"?>
+<Workspace
+   version = "1.0">
+   <FileRef
+      location = "self:">
+   </FileRef>
+</Workspace>
+```
+
+`shouldAutocreateTestPlan = "YES"` lets Xcode create its default test plan. With the
+XcodeGen route the generated scheme lists `TrackerTests` under `<Testables>` instead.
+Xcode 26+ schemes can also carry `buildArchitectures = "Automatic"` ("Match Run
+Destination"). Leaving it out means the default, and Xcode adds it when it saves
+(XcodeGen master writes it; 2.46.0 doesn't) **[X]**.
+
+### 4.6 Option C: the Xcode 27.2 JSON project format (`project.xcproj`)
+
+Facts **[V doc "Updating your Xcode project configuration file format"][RN 27.2]**:
+
+- In Xcode 27.2 and later, the default project configuration file inside `.xcodeproj` is
+  **`project.xcproj`**: "a smaller, hierarchical, self-describing JSON file". Xcode 27
+  and later reads both formats. Projects in the new format "also open in earlier
+  versions of Xcode 27", **not** in Xcode 26.
+- To switch: Project navigator → select the project → File inspector → **Project Format: JSON**.
+  To undo: discard the new file and restore `project.pbxproj`.
+- Apple open-sourced the model as **`apple/xcode-project-format`**, a Swift package
+  (`XcodeProjectFormat`, `XCSchema`, `XCJSON`) plus an `xcprojformatter` CLI. Version 0.1.0
+  needs swift-tools 6.1 and **builds on Linux** **[X: built here with 6.4.1]**. Its README
+  says Xcode itself uses this code to encode and decode the format.
+- Design: files declare their own `target-membership` (the reverse of pbxproj); names are
+  used instead of IDs where unique; defaults are omitted; the file is JSON5;
+  `required-capabilities` gates newer features.
+
+This sample is the §4.4 project expressed in the model. It was generated through
+`XCSchema.Project` → `jsonRepresentation()`. Decoding it and re-encoding it is
+lossless, and re-printing it gives identical output, so it is canonical **[X]**:
+
+```json5
+{
+  "default-configuration": "Release",
+  "configurations": [
+    "Debug",
+    "Release",
+  ],
+  "localizations": {
+    "development": "en",
+    "supported": [
+      "Base",
+    ],
+  },
+  "packages": [
+    {
+      "kind": "local",
+      "path": "Packages/TrackerKit",
+    },
+  ],
+  "files": [
+    { "kind": "folder", "path": "Tracker", "target-membership": [ "Tracker" ] },
+    { "kind": "folder", "path": "TrackerWidgets", "target-membership": [ "TrackerWidgets" ] },
+    {
+      "kind": "group",
+      "name": "Products",
+      "children": [
+        { "path": "<PRODUCTS>/Tracker.app", "index": false },
+        { "path": "<PRODUCTS>/TrackerWidgets.appex", "index": false, "target-membership": [ { "build-phase": "Tracker/copy/Embed Foundation Extensions", "header-preservation": "remove-on-copy" } ] },
+      ],
+    },
+  ],
+  "targets": [
+    {
+      "name": "Tracker",
+      "id": "C92AA6AEF198F2FABCDCB8EF",
+      "product": "Products/Tracker.app",
+      "product-type": "application",
+      "dependencies": [
+        "TrackerWidgets",
+      ],
+      "build-phases": [
+        "compile-sources",
+        "frameworks",
+        "resources",
+        {
+          "kind": "copy",
+          "name": "Embed Foundation Extensions",
+          "bundle-base-path": "plugins-directory",
+        },
+      ],
+      "package-product-members": [
+        {
+          "product-name": "TrackerKit",
+          "build-phase": { "build-phase": "frameworks" },
+        },
+      ],
+      "build-settings": {
+        "ASSETCATALOG_COMPILER_APPICON_NAME": "AppIcon",
+        "CODE_SIGN_ENTITLEMENTS": "Config/Tracker.entitlements",
+        "CODE_SIGN_STYLE": "Automatic",
+        "CURRENT_PROJECT_VERSION": "1",
+        "GENERATE_INFOPLIST_FILE": "YES",
+        "INFOPLIST_FILE": "Config/Tracker-Info.plist",
+        "INFOPLIST_KEY_NSHealthShareUsageDescription": "Reads the Apple Health data you link to a tracker so it fills in on its own.",
+        "INFOPLIST_KEY_UIApplicationSceneManifest_Generation": "YES",
+        "INFOPLIST_KEY_UILaunchScreen_Generation": "YES",
+        "LD_RUNPATH_SEARCH_PATHS": [
+          "$(inherited)",
+          "@executable_path/Frameworks",
+        ],
+        "MARKETING_VERSION": "1.0",
+        "PRODUCT_BUNDLE_IDENTIFIER": "to.atpota.tracker",
+        "TARGETED_DEVICE_FAMILY": "1,2",
+      },
+    }, {
+      "name": "TrackerWidgets",
+      "id": "713EF3A5F7D4C8DC6B89269E",
+      "product": "Products/TrackerWidgets.appex",
+      "product-type": "app-extension",
+      "build-phases": [
+        "compile-sources",
+        "frameworks",
+        "resources",
+      ],
+      "package-product-members": [
+        {
+          "product-name": "TrackerKit",
+          "build-phase": { "build-phase": "frameworks" },
+        },
+      ],
+      "build-settings": {
+        "CODE_SIGN_ENTITLEMENTS": "Config/TrackerWidgets.entitlements",
+        "CODE_SIGN_STYLE": "Automatic",
+        "CURRENT_PROJECT_VERSION": "1",
+        "GENERATE_INFOPLIST_FILE": "YES",
+        "INFOPLIST_FILE": "Config/TrackerWidgets-Info.plist",
+        "LD_RUNPATH_SEARCH_PATHS": [
+          "$(inherited)",
+          "@executable_path/Frameworks",
+          "@executable_path/../../Frameworks",
+        ],
+        "MARKETING_VERSION": "1.0",
+        "PRODUCT_BUNDLE_IDENTIFIER": "to.atpota.tracker.widgets",
+        "SKIP_INSTALL": "YES",
+        "TARGETED_DEVICE_FAMILY": "1,2",
+      },
+    },
+  ],
+  "build-settings": {
+    "IPHONEOS_DEPLOYMENT_TARGET": "27.0",
+    "ONLY_ACTIVE_ARCH[config=Debug]": "YES",
+    "PRODUCT_NAME": "$(TARGET_NAME)",
+    "SDKROOT": "iphoneos",
+    "SWIFT_ACTIVE_COMPILATION_CONDITIONS[config=Debug]": "DEBUG",
+    "SWIFT_APPROACHABLE_CONCURRENCY": "YES",
+    "SWIFT_DEFAULT_ACTOR_ISOLATION": "MainActor",
+    "SWIFT_OPTIMIZATION_LEVEL[config=Debug]": "-Onone",
+    "SWIFT_OPTIMIZATION_LEVEL[config=Release]": "-O",
+    "SWIFT_VERSION": "6.0",
+  },
+  "last-upgrade": "27.0",
+  "last-swift-update": "27.0",
+}
+```
+
+Why it is not the choice today:
+
+- The format was introduced in a **beta** (27.2) and is RC as of 2026-10-19. No
+  Xcode-written sample was available to compare against. In the library's model,
+  configurations carry only a name and an optional xcconfig, so per-configuration
+  settings appear to be written as `KEY[config=Debug]` conditionals. That is
+  **[?]**; I infer it from the model. Check by converting the generated pbxproj in
+  Xcode 27.2 and diffing.
+- XcodeGen emits only pbxproj, and the library is the only documentation (Michael Tsai's
+  roundup reports a moved file dropping its target exclusions in a folder-based project).
+- **Plan**: once a Mac with Xcode 27.2 is available, convert the generated project once
+  (File inspector), commit `project.xcproj`, and keep `project.yml` only if XcodeGen gains
+  JSON output. Until then the pbxproj route has no downside.
+
+Validating a hand-edited `project.xcproj` on Linux (a wrapper package depends on
+`apple/xcode-project-format`; build it from its own directory, never from inside the clone):
+
+```swift
+// Sources/xcprojcheck/main.swift
+import Foundation
+import XcodeProjectFormat
+let data = try Data(contentsOf: URL(fileURLWithPath: CommandLine.arguments[1]))
+let project = try XCSchema.Project(jsonRepresentation: data)      // throws on unknown keys/capabilities
+FileHandle.standardOutput.write(try project.jsonRepresentation()) // canonical form; diff against input
+```
+
+### 4.7 Config files
+
+`Config/TrackerWidgets-Info.plist`, written by XcodeGen **[X]**. Only `NSExtension`
+needs to be in the file; the rest merges with the generated keys:
+
+```xml
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>CFBundleShortVersionString</key>
+	<string>$(MARKETING_VERSION)</string>
+	<key>CFBundleVersion</key>
+	<string>$(CURRENT_PROJECT_VERSION)</string>
+	<key>NSExtension</key>
+	<dict>
+		<key>NSExtensionPointIdentifier</key>
+		<string>com.apple.widgetkit-extension</string>
+	</dict>
+</dict>
+</plist>
+```
+
+`Config/Tracker.entitlements` **[X]**:
+
+```xml
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>com.apple.developer.healthkit</key>
+	<true/>
+	<key>com.apple.developer.healthkit.access</key>
+	<array/>
+	<key>com.apple.developer.healthkit.background-delivery</key>
+	<true/>
+	<key>com.apple.security.application-groups</key>
+	<array>
+		<string>group.to.atpota.tracker</string>
+	</array>
+</dict>
+</plist>
+```
+
+Info.plist keys this app needs, and where each lives:
+
+| Key | How | Note |
+|---|---|---|
+| `CFBundleDisplayName` | `INFOPLIST_KEY_CFBundleDisplayName` | |
+| `UILaunchScreen` | `INFOPLIST_KEY_UILaunchScreen_Generation = YES` | required with the 27 SDK **[RN]**. Use `UILaunchScreen` → `UIColorName` (a color set name) for a branded background. |
+| `UIApplicationSceneManifest` | `INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES` | |
+| `NSHealthShareUsageDescription` / `NSHealthUpdateUsageDescription` | `INFOPLIST_KEY_*` | copy per `20-healthkit.md` |
+| `UIAppFonts` | **file** | array of file names *with extension*, bundle-relative **[V doc]** |
+| `UIBackgroundModes`, `BGTaskSchedulerPermittedIdentifiers` | **file** | `20-healthkit.md` §5.5 |
+| `NSSupportsLiveActivities` | `INFOPLIST_KEY_NSSupportsLiveActivities = YES` | if doc 21's timer Live Activity ships |
+| `NSUserActivityTypes` | **file** | only if App Intents needs it (doc 21) |
+| `ITSAppUsesNonExemptEncryption` | `INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO`, or the file | |
+| `NSExtension` (widget) | **file** | |
+| `UIDesignRequiresCompatibility` | do not add | ignored with the iOS 27 SDK **[V doc]** |
+
+### 4.8 The local package and the Linux build
+
+Verified **[L]**: the exact manifest below was copied out of this file into a scratch
+package. With a `TrackerIntents` target that holds one `#if canImport(AppIntents)` file and
+one plain MainActor-default class, `swift test` passed on Linux with Swift 6.4.1. With
+the guard removed, `swift test` **failed on Linux** (`no such module 'AppIntents'`):
+SwiftPM 6.4's default build system builds every target, not only the ones the tests
+need. The fixes, in order of preference:
+
+1. Wrap each iOS-only file in `#if canImport(AppIntents) … #endif` (or `canImport(SwiftUI)`,
+   `canImport(WidgetKit)`). Verified: with the guard, `swift test` passes **[L]**.
+2. Or build just the core: `swift build --target TrackerKit` **[L]**. `swift test` still
+   builds everything, so it is not a fix for tests.
+
+```swift
+// swift-tools-version: 6.4
+import PackageDescription
+
+let package = Package(
+    name: "TrackerKit",
+    platforms: [.iOS(.v27), .macOS(.v27)],          // .v27 needs tools-version 6.4 [L]
+    products: [
+        .library(name: "TrackerKit", targets: ["TrackerKit"]),
+        .library(name: "TrackerIntents", targets: ["TrackerIntents"]),
+    ],
+    targets: [
+        .target(
+            name: "TrackerKit",                      // Linux-safe: Foundation only
+            swiftSettings: [
+                .enableUpcomingFeature("NonisolatedNonsendingByDefault"),
+                .enableUpcomingFeature("InferIsolatedConformances"),
+                .enableUpcomingFeature("MemberImportVisibility"),
+                .enableUpcomingFeature("ExistentialAny"),
+            ]
+        ),
+        .target(
+            name: "TrackerIntents",                  // iOS-only sources, each file under #if canImport(AppIntents)
+            dependencies: ["TrackerKit"],
+            swiftSettings: [
+                .defaultIsolation(MainActor.self),   // = SWIFT_DEFAULT_ACTOR_ISOLATION=MainActor
+                .enableUpcomingFeature("NonisolatedNonsendingByDefault"),
+                .enableUpcomingFeature("InferIsolatedConformances"),
+            ]
+        ),
+        .testTarget(name: "TrackerKitTests", dependencies: ["TrackerKit"]),
+    ],
+    swiftLanguageModes: [.v6]
+)
+```
+
+### 4.9 What an agent can verify here, and what needs the Mac
+
+| Check | Here (Linux) | Mac |
+|---|---|---|
+| `TrackerKit` compiles and its tests pass | `swift test --package-path ios/Packages/TrackerKit` **[L]** | same |
+| Project regenerates with no diff | `USER=dev xcodegen generate --spec ios/project.yml --project ios && git diff --exit-code ios/Tracker.xcodeproj` **[X]** | same |
+| pbxproj is well-formed, references resolve | a tiny tool on `tuist/XcodeProj` 9.14.0: `try XcodeProj(path:)`, walk `pbxproj.nativeTargets`, `write(path:)` round trip **[X]** | Xcode opens it |
+| Plists / entitlements parse | `python3 -c "import plistlib,sys; plistlib.load(open(sys.argv[1],'rb'))" FILE` **[X]** | `plutil -lint` |
+| Scheme XML parses | `python3 -c "import xml.dom.minidom,sys; xml.dom.minidom.parse(sys.argv[1])" FILE` **[X]** | |
+| SwiftUI / UIKit / HealthKit / App Intents code compiles | **impossible** (no Apple SDKs) | `xcodebuild … build` (§2.2) |
+| Snapshot / UI behaviour | no | Xcode Previews, Simulator, Device Hub |
+
+Because SwiftUI code cannot be type-checked here, keep the app target thin. Put logic
+in `TrackerKit` (tested here), and make views read from small, already-tested view
+models.
+
+### 4.10 Synchronized-folder gotchas
+
+- An **`Info.plist` inside a synced folder** becomes a resource, and the build fails with
+  "Multiple commands produce …/Info.plist". Keep plists and `.entitlements` under `Config/`,
+  outside every synced folder (XcodeGen auto-excludes Info.plist; a hand-written project
+  needs an exception set).
+- Synced folders copy resources **flat** into the bundle root (like groups), so `UIAppFonts`
+  lists bare file names (`Gabarito-ExtraBold.ttf`). Use XcodeGen `explicitFolders:` / pbxproj
+  `explicitFolders = (…)` only for a directory that must keep its structure.
+- Two files with the same name in different subfolders of one synced target collide at
+  build time (resources) or in the module (Swift types). Name files uniquely.
+- Moving a file **between** synced folders changes target membership implicitly. That is
+  the whole point, and also the trap Michael Tsai reports.
+
+---
+
+## 5. Swift 6.x for this project
+
+### 5.1 Build settings (Xcode build-settings reference [V doc])
+
+| Setting | Value | What it does |
+|---|---|---|
+| `SWIFT_VERSION` | `6.0` | Swift 6 language mode: complete strict concurrency, data-race errors |
+| `SWIFT_DEFAULT_ACTOR_ISOLATION` | `MainActor` (app, widget) | "When set to 'MainActor', `@MainActor` isolation will be inferred by default". Values: `MainActor`, `nonisolated` (SE-0466). Package form: `.defaultIsolation(MainActor.self)` |
+| `SWIFT_APPROACHABLE_CONCURRENCY` | `YES` | "Enables upcoming features … DisableOutwardActorInference, GlobalActorIsolatedTypesUsability, InferIsolatedConformances, InferSendableFromCaptures, and NonisolatedNonsendingByDefault". In Swift 6 mode the first, second and fourth are already on, so the setting adds **InferIsolatedConformances** (SE-0470) and **NonisolatedNonsendingByDefault** (SE-0461) |
+| `SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY` | `YES` | members visible only from directly imported modules |
+| `SWIFT_UPCOMING_FEATURE_EXISTENTIAL_ANY` | optional | require `any P` |
+| `SWIFT_STRICT_CONCURRENCY` | (leave unset) | "always 'complete' when in the Swift 6 language mode" |
+| `SWIFT_WARNINGS_AS_ERRORS_GROUPS` | optional | promote diagnostic groups, e.g. `DeprecatedDeclaration` |
+| `STRING_CATALOG_GENERATE_SYMBOLS` | `YES` | typed symbols for manually managed strings |
+| `ENABLE_DEBUG_DYLIB` | default YES | needed for Previews; leave it on |
+
+A **new** Xcode 26/27 app template sets MainActor default isolation and approachable
+concurrency; existing projects keep `nonisolated` (secondary source, Donny Wals). This
+project sets both explicitly, so nothing depends on template defaults.
+
+### 5.2 Isolation plan per module
+
+| Module | Default isolation | Why |
+|---|---|---|
+| `Tracker` (app), `TrackerWidgets` | `MainActor` | UI code is sequential; fewest annotations |
+| `TrackerIntents` | `MainActor` | intents and entities talk to the MainActor store (doc 21) |
+| `TrackerKit` | `nonisolated` (default) + NonisolatedNonsendingByDefault + InferIsolatedConformances | the store's outbox, network and codec code must run off the main actor; types are `Sendable` value types and `actor`s |
+
+With `NonisolatedNonsendingByDefault`, a plain `nonisolated async func` in TrackerKit
+runs **on the caller's actor**. Mark CPU-heavy or blocking work (JSON decoding of big
+pages, image downscaling, CAR/CBOR parsing) **`@concurrent`** so it leaves the main
+actor. Verified on Linux **[L]**:
+
+```swift
+public struct Flusher: Sendable {
+    public init() {}
+    // Runs on the caller's actor (NonisolatedNonsendingByDefault).
+    public func describe(_ outbox: Outbox) async -> String { "\(await outbox.count) ops" }
+    // Explicitly hops to the global concurrent executor.
+    @concurrent public func hash(_ data: [UInt8]) async -> Int { data.reduce(0) { $0 &* 31 &+ Int($1) } }
+}
+```
+
+### 5.3 Two pitfalls verified on Linux (design around them)
+
+**Pitfall 1: isolated conformances.** In a MainActor-default module, a `struct X: Codable`
+is `@MainActor`, and so is its `Codable` conformance. Using that conformance from
+`@concurrent` or any nonisolated code fails to compile **[L]**:
+
+```swift
+struct RecordA: Codable { var name: String }            // implicitly @MainActor (default isolation)
+nonisolated struct RecordB: Codable { var name: String } // opted out
+
+enum Decode {
+    @concurrent static func a(_ d: Data) async throws -> RecordA { try JSONDecoder().decode(RecordA.self, from: d) }
+    //  error: main actor-isolated conformance of 'RecordA' to 'Decodable' cannot be used in @concurrent context [#IsolatedConformances]
+    @concurrent static func b(_ d: Data) async throws -> RecordB { try JSONDecoder().decode(RecordB.self, from: d) }  // OK
+}
+```
+
+Rule: every model, record and DTO lives in **TrackerKit** (nonisolated by default), or
+carries **`nonisolated`** on the type declaration (allowed on types since Swift 6.2).
+
+**Pitfall 2: closure isolation crashes at runtime.** A closure written in MainActor-default
+code and passed to a callback parameter that is not `@Sendable` (typical of Objective-C and
+Swift-5-mode APIs) is inferred as `@MainActor`, and Swift 6 inserts a **runtime executor
+check**. If the API calls it on another thread, the process traps in
+`dispatch_assert_queue` / `swift_task_isCurrentExecutorWithFlags`. Reproduced here: a
+Swift-5-mode library stored a closure and called it from a `Thread`; the closure built in
+a `-default-isolation MainActor` module crashed, and the same closure built in a
+`nonisolated func` returned normally **[L]**.
+
+Where this bites in the port (whether each API really calls its closure off the main thread is **[?]**):
+`UIColor(dynamicProvider:)` (theme tokens, §6.13), `CTFontManagerRegisterFontURLs`'
+registration handler (§6.12), `HKObserverQuery` / `HKAnchoredObjectQuery` handlers
+(`20-healthkit.md`), `NWPathMonitor.pathUpdateHandler`, `UNUserNotificationCenter` delegate
+callbacks, `URLSession` delegate and completion handlers, `BGTaskScheduler.register(... using: nil, launchHandler:)`.
+Fix: create these closures inside a **`nonisolated`** function or type, and hop to the
+main actor explicitly (`Task { @MainActor in … }`) when you need UI state.
+
+### 5.4 Swift 6.2 → 6.4 features worth using (Swift Evolution status checked in `swiftlang/swift-evolution`)
+
+| Feature | Version | Use in the port | Status |
+|---|---|---|---|
+| Default MainActor isolation (SE-0466) | 6.2 | app targets | **[L]** |
+| `nonisolated(nonsending)` by default + `@concurrent` (SE-0461) | 6.2 | TrackerKit | **[L]** |
+| Isolated conformances (SE-0470) | 6.2 | `extension Model: Equatable` on MainActor types | **[L]** |
+| `InlineArray` + sugar `[7 of Int]` (SE-0453, SE-0483) | 6.2 | week buckets, the hour ruler | **[L]** `public var seconds: [7 of Int] = .init(repeating: 0)` |
+| `Span` / `MutableSpan` (SE-0447, SE-0467) | 6.2 | CBOR/CAR parsing in TrackerKit | from the proposals |
+| `Observations` async sequence (SE-0475) | 6.2 | non-UI observers of `@Observable` state (`Element: Sendable`) | from the proposals |
+| `Task.immediate` (SE-0472) | 6.2 | start optimistic writes synchronously from a button | from the proposals |
+| Task names (SE-0469), raw identifiers (SE-0451), default interpolation values (SE-0477) | 6.2 | debugging | from the proposals |
+| `weak let` (SE-0481) | 6.3 | `Sendable` final classes with weak back-references | from the proposals |
+| Module selectors `Module::Name` (SE-0491) | 6.3 | disambiguation | **[L]** `Swift::print` |
+| `@c` (SE-0495), `@inline(always)` (SE-0496), `@specialized` (SE-0460) | 6.3 | unlikely to be needed | from the proposals |
+| `await` inside `defer` (SE-0493) | 6.4 | outbox flush cleanup | **[L]** |
+| `withTaskCancellationShield` (SE-0504) | 6.4 | finish writing an outbox op after cancellation | **[L]** |
+| `~Sendable` (SE-0518) | 6.4 | mark audited non-Sendable classes | **[L]** |
+| `some P?` without parentheses (SE-0521) | 6.4 | | **[L]** |
+| `@diagnose(Group, as: ignored/warning/error, reason:)` (SE-0522) | 6.4 | silence one deprecated call site | **[L]** suppressed `DeprecatedDeclaration` in one function, warned in another |
+| Advanced observation tracking (`withObservationTracking(options:)`, `withContinuousObservationTracking`) (SE-0506) | 6.4 | bridging the store to non-SwiftUI consumers | from the proposals |
+| Memberwise init excludes private initialized properties (SE-0502) | 6.4 | interacts with the `@State` macro note | from the proposals |
+| Discardable-result warning for throwing `Task {}` (SE-0520) | 6.4 | catch ignored errors in `Task { try … }` | from the proposals |
+| `anyAppleOS` availability (`@available(anyAppleOS 27, *)`, `#if os(anyAppleOS)`) | 6.4 | not needed for an iOS-only target; versions start at 26.0 | **[L]** compiles |
+| `UniqueBox`, `UniqueArray`, `Iterable`, `Ref`/`MutableRef`, borrow/mutate accessors | 6.4 | not needed | from the proposals |
+
+The `@diagnose` syntax, verified **[L]**:
+
+```swift
+@diagnose(DeprecatedDeclaration, as: ignored, reason: "migration shim")
+func useLegacy() -> Int { legacy() }
+```
+
+The `defer` + shield combination, verified **[L]**:
+
+```swift
+public func flush(_ outbox: Outbox, send: @Sendable (String) async throws -> Void) async throws {
+    defer {
+        await withTaskCancellationShield {
+            await outbox.enqueue("flush-finished")
+        }
+    }
+    try await send("ops")
+}
+```
+
+---
+
+## 6. SwiftUI for the port: verified APIs and patterns
+
+The snippets use only signatures confirmed in the DocC data. They have **not** been
+compiled (SwiftUI isn't available on Linux). Treat them as API-accurate sketches.
+Type names (`AppStore`, `Router`, `Palette`, `TrackerLabel`) follow `02-store.md` and
+`10-design-system.md`.
+
+### 6.1 App skeleton, `@Observable`, `@Environment`, `@Bindable`, the `@State` macro
+
+```swift
+import SwiftUI
+import TrackerKit
+
+@main
+struct TrackerApp: App {
+    // Xcode 27 @State macro: the initial value expression runs once per view lifetime. [RN][V27 doc State()]
+    @State private var store = AppStore.live()
+    @State private var router = Router()
+
+    var body: some Scene {
+        WindowGroup {
+            RootView()
+                .environment(store)          // @Observable class → Environment(_:) init [Vold]
+                .environment(router)
+                .task { await store.start() }
+        }
+    }
+}
+
+enum Place: String, Hashable, CaseIterable, Sendable { case home, trackers, friends, you }
+
+enum Route: Hashable, Sendable {
+    case tracker(uri: String)
+    case checkin(id: String)
+    case profile(did: String)
+    case settings
+}
+
+enum SheetRoute: Identifiable, Hashable, Sendable {
+    case newTracker
+    case quickLog(trackerURI: String)
+    var id: Self { self }
+}
+
+@Observable
+final class Router {        // @MainActor by SWIFT_DEFAULT_ACTOR_ISOLATION, hence Sendable
+    var place: Place = .home
+    var homePath: [Route] = []
+    var trackersPath: [Route] = []
+    var friendsPath: [Route] = []
+    var youPath: [Route] = []
+    var sheet: SheetRoute?
+}
+
+struct TrackerNameField: View {
+    @Bindable var draft: TrackerDraft            // an @Observable class owned elsewhere
+    var body: some View {
+        TextField("Name", text: $draft.name)
+            .textFieldStyle(.bordered)           // [V27]; .roundedBorder/.squareBorder are soft-deprecated [RN]
+    }
+}
+```
+
+Rules:
+
+- `@Environment(Router.self) private var router` reads an `@Observable` object
+  (`init(_ objectType:)`, iOS 17 **[Vold]**). To get bindings from it, declare a local
+  `@Bindable var router = router` inside `body`, before the views that need `$router.…`.
+- **`@State` macro (Xcode 27).** Either give a default **or** assign it in `init`, never both.
+  The release-notes example that no longer compiles:
+  ```swift
+  struct StickerPageView: View {
+      @State private var page = StickerPage()
+      let title: String
+      init(title: String) {
+          self.page = StickerPage(title: title)   // error with the @State macro
+          self.title = title
+      }
+  }
+  // Fix: `@State private var page: StickerPage` (no initial value), then assign in init.
+  ```
+  When every stored member is `private`, assign them explicitly in your own `init` (the
+  synthesized private memberwise init is gone). Never stack `@State` with another wrapper.
+- `@Observable` classes in **TrackerKit** (nonisolated module) are **not** `Sendable`.
+  Either mark them `@MainActor` (the store facade the UI observes) or keep the mutable
+  state in an `actor` and publish snapshots to a MainActor `@Observable`.
+- `@Entry` environment keys: give them value-type or `nil` defaults. Since 27 the macro
+  warns about class instances and closures as defaults **[RN]**.
+
+### 6.2 `TabView` with `Tab` (four places)
+
+```swift
+struct RootView: View {
+    @Environment(Router.self) private var router
+
+    var body: some View {
+        @Bindable var router = router
+        TabView(selection: $router.place) {
+            Tab("Home", systemImage: "sun.horizon", value: Place.home) {
+                NavigationStack(path: $router.homePath) { HomeScreen().withRoutes() }
+            }
+            Tab("Trackers", systemImage: "square.grid.2x2", value: Place.trackers) {
+                NavigationStack(path: $router.trackersPath) { TrackersScreen().withRoutes() }
+            }
+            Tab("Friends", systemImage: "person.2", value: Place.friends) {
+                NavigationStack(path: $router.friendsPath) { FriendsScreen().withRoutes() }
+            }
+            Tab("You", systemImage: "person.crop.circle", value: Place.you) {
+                NavigationStack(path: $router.youPath) { YouScreen().withRoutes() }
+            }
+        }
+        .tabViewStyle(.sidebarAdaptable)        // tab bar on iPhone, sidebar-capable on iPad [Vold]
+        .tabBarMinimizeBehavior(.onScrollDown)  // [V26]; values .automatic/.never/.onScrollDown/.onScrollUp; iPhone only
+        .sheet(item: $router.sheet) { SheetHost(sheet: $0) }
+    }
+}
+```
+
+Verified API surface:
+
+- `Tab` initializers **[Vold]**: `init(_:systemImage:value:content:)`,
+  `init(_:systemImage:value:role:content:)`, `init(_:image:value:content:)`,
+  `init(value:role:content:label:)`, and others.
+- `TabRole.search` **[V26]**: the search tab replaces the tab bar with a search field.
+  `TabRole.prominent` **[V27]**: "places the tab in a separate, trailing position of the
+  tab bar"; only one tab may have it. Concept D has no prominent tab, so neither role is needed.
+- `tabViewBottomAccessory(content:)` / `tabViewBottomAccessory(isEnabled:content:)` **[V26]**,
+  plus `TabViewBottomAccessoryPlacement`. This could host the running-clock strip (CLAUDE.md
+  "ClockStrip") above the tab bar.
+- **27 pitfall:** never set `place` to a tab that is not currently in the `TabView`. It may
+  crash **[RN]**.
+- Concept D's spec (§4) switches to a sidebar at 1000 pt. `.sidebarAdaptable` follows the
+  size class, not a fixed width. If the spec's breakpoint is binding, switch layout
+  explicitly from the available width (`onGeometryChange`) instead. That is a design
+  decision for `10-design-system.md`.
+
+### 6.3 `NavigationStack` and `navigationDestination`
+
+```swift
+extension View {
+    func withRoutes() -> some View {
+        navigationDestination(for: Route.self) { route in        // destination is @ContentBuilder [V27 decl]
+            switch route {
+            case .tracker(let uri): TrackerScreen(uri: uri)
+            case .checkin(let id):  CheckinFlow(id: id)
+            case .profile(let did): ProfileScreen(did: did)
+            case .settings:         SettingsScreen()
+            }
+        }
+    }
+}
+```
+
+- `navigationDestination(for:destination:)` and `navigationDestination(item:destination:)`
+  (`Binding<D?>`, `D: Hashable`) **[Vold]**. Declare destinations on the stack root, not inside lazy containers.
+- Zoom transition from a card into the check-in (FocusLayout):
+  `.matchedTransitionSource(id: card.id, in: ns)` on the source, and
+  `.navigationTransition(.zoom(sourceID: card.id, in: ns))` on the destination or the
+  `fullScreenCover` content **[Vold, iOS 18]**.
+- `NavigationView` and `navigationBarTitle(_:)` are deprecated (27.2 SDK). Use
+  `NavigationStack` / `NavigationSplitView` and `navigationTitle(_:)` **[V doc]**.
+
+### 6.4 Toolbars (iOS 26 glass toolbars, iOS 27 priorities)
+
+```swift
+TrackerScreen(uri: uri)
+    .navigationTitle(tracker.name)
+    .toolbar {
+        ToolbarItem(placement: .topBarPinnedTrailing) {          // [V27] stays put; overflows only when search is active
+            ShareLink(item: tracker.shareURL)
+        }
+        ToolbarItemGroup(placement: .topBarTrailing) {
+            Button("Edit", systemImage: "pencil") { router.sheet = .newTracker }
+        }
+        .visibilityPriority(.high)                               // [V27] ToolbarContent modifier; .automatic/.low/.high
+        ToolbarSpacer(.fixed, placement: .topBarTrailing)        // [V26] init(_:placement:), SpacerSizing .fixed/.flexible
+        ToolbarOverflowMenu {                                    // [V27] always in the overflow menu
+            Button("Archive", systemImage: "archivebox") { … }
+            Button("Delete", systemImage: "trash", role: .destructive) { … }
+        }
+    }
+    .toolbarMinimizationBehavior(.onScrollDown, for: .navigationBar)   // [V27]
+```
+
+- `toolbarMinimizationBehavior(_:for:)` **[V27]** takes `ToolbarMinimizationBehavior`
+  (`.automatic` / `.never` / `.onScrollDown` / `.onScrollUp`). "The supported placement is
+  `navigationBar`". It **replaced** the beta-only `toolbarMinimizeBehavior`, which no longer
+  exists in the SDK docs **[RN: "This modifier replaces toolbarMinimizeBehavior"]**. Also
+  available: `toolbarMinimizationRestoration(_:for:)` (`.automatic` / `.atScrollEdge`) and
+  `toolbarMinimizationSafeAreaAdjustment(_:for:)` (`.automatic` / `.enabled` / `.disabled`)
+  **[V27]**.
+- `toolbarOverflowMenu(content:)` view modifier **[V27]** is the non-builder form.
+- Status bar: `.toolbarColorScheme(.dark, for: .statusBar)` and
+  `.toolbarVisibility(.hidden, for: .statusBar)` are new in iOS 27 **[RN]**. The dark
+  check-in hero (10-design-system §3.1) can set the status bar this way instead of forcing
+  a color scheme.
+- 27.1 "vertical bar" (iPhone Duo): `toolbarVerticalBehavior(_:)` (`.automatic` / `.disabled`),
+  `\.toolbarVerticalEdge`, `axisBehavior(_:)` with `ToolbarItemAxisBehavior`
+  (`.automatic` / `.horizontalOnly` / `.verticalPreferred`), and
+  `toolbarVerticalCompressionBehavior(_:)` **[V27.1]**.
+
+### 6.5 Sheets, dialogs and alerts
+
+```swift
+struct SheetHost: View {
+    let sheet: SheetRoute
+    var body: some View {
+        switch sheet {
+        case .quickLog(let uri):
+            QuickLogSheet(trackerURI: uri)
+                .presentationDetents([.height(280), .medium, .large])          // [Vold]
+                .presentationDragIndicator(.visible)
+                .presentationBackgroundInteraction(.enabled(upThrough: .medium))
+                .presentationContentInteraction(.scrolls)
+        case .newTracker:
+            NewTrackerFlow()
+                .presentationSizing(.page)                                     // [Vold, iOS 18]
+                .interactiveDismissDisabled(true)
+        }
+    }
+}
+```
+
+- `PresentationDetent`: `.medium`, `.large`, `.fraction(_:)`, `.height(_:)`, `.custom(_:)`;
+  `presentationDetents(_:selection:)` takes a `Binding<PresentationDetent>` **[Vold]**.
+- iOS 26 sheets render as Liquid Glass at partial detents. Don't set
+  `presentationBackground` unless the design requires an opaque paper sheet; doing so
+  removes the glass.
+- **iOS 27 cross-fade sheet:** add `.navigationTransition(.crossFade)` to the sheet's
+  content (`CrossFadeNavigationTransition`) **[V27]**.
+- **Remember (27):** control-styling environment values reset inside sheets **[RN]**.
+
+Item-driven dialogs and alerts. They are new in the iOS 27 SDK but back-deploy to iOS 15
+because they are `@export(implementation)`, so any deployment target can use them
+**[V27 decl][RN]**:
+
+```swift
+struct TrackerMoreMenu: View {
+    @Environment(AppStore.self) private var store
+    @State private var pendingDelete: TrackerSummary?
+    @State private var failure: StoreFailure?            // struct StoreFailure: LocalizedError
+    let tracker: TrackerSummary
+
+    var body: some View {
+        Button("Delete", systemImage: "trash", role: .destructive) { pendingDelete = tracker }
+            // confirmationDialog(_ title: Text, item: Binding<T?>, titleVisibility:, actions: (T) -> A)
+            .confirmationDialog(Text("Delete tracker?"), item: $pendingDelete, titleVisibility: .visible) { t in
+                Button("Delete \(t.name) and its \(t.entryCount) entries", role: .destructive) {
+                    Task { failure = await store.delete(t.uri) }          // returns StoreFailure?
+                }
+            }
+            // alert(error: Binding<E?>, actions: () -> A) where E: LocalizedError — title = errorDescription
+            .alert(error: $failure) {
+                Button("OK", role: .cancel) {}
+            }
+    }
+}
+```
+
+Also verified: `alert(_ title: Text, item:actions:)`, `alert(_ titleKey: LocalizedStringKey, item:actions:message:)`,
+`alert(error:actions:message:)` (actions and message receive `E`), and
+`confirmationDialog(_:item:titleVisibility:actions:message:)`. `actionSheet` and
+`alert(isPresented:content:)` (the old `Alert` type) are deprecated in the 27.2 SDK **[V doc]**.
+
+### 6.6 Liquid Glass (iOS 26 APIs; the iOS 27 "refreshed look" is automatic)
+
+Verified declarations **[V26]**:
+
+```swift
+nonisolated func glassEffect(_ glass: Glass = .regular, in shape: some Shape = DefaultGlassEffectShape()) -> some View
+@MainActor @preconcurrency struct GlassEffectContainer<Content: View>   // init(spacing:content:)
+struct Glass { static var regular, clear, identity; func tint(_:) -> Glass; func interactive(_ isEnabled: Bool = true) -> Glass }
+nonisolated func glassEffectID(_ id: (some Hashable & Sendable)?, in namespace: Namespace.ID) -> some View
+@MainActor func glassEffectUnion(id: (some Hashable & Sendable)?, namespace: Namespace.ID) -> some View
+@MainActor func glassEffectTransition(_ transition: GlassEffectTransition) -> some View   // .matchedGeometry / .materialize / .identity
+PrimitiveButtonStyle: .glass (nonisolated), .glassProminent (@MainActor), .glass(_ glass: Glass)   // GlassButtonStyle(_:) is iOS 26.1
+nonisolated func scrollEdgeEffectStyle(_ style: ScrollEdgeEffectStyle?, for edges: Edge.Set) -> some View  // .automatic/.hard/.soft
+@MainActor func backgroundExtensionEffect() -> some View
+```
+
+Check-in controls as a morphing glass group:
+
+```swift
+struct CheckinControls: View {
+    @Namespace private var glassNS
+    @State private var showNote = false
+    let onSkip: () -> Void, onDone: () -> Void
+
+    var body: some View {
+        GlassEffectContainer(spacing: 16) {
+            HStack(spacing: 16) {
+                Button("Skip", systemImage: "forward", action: onSkip)
+                    .buttonStyle(.glass)
+                if showNote {
+                    Label("Note", systemImage: "square.and.pencil")
+                        .padding(.horizontal, 16).padding(.vertical, 10)
+                        .glassEffect(.regular.interactive(), in: .capsule)
+                        .glassEffectID("note", in: glassNS)              // id must be Hashable & Sendable
+                }
+                Button("Done", systemImage: "checkmark", action: onDone)
+                    .buttonStyle(.glassProminent)
+            }
+        }
+        .animation(.smooth, value: showNote)
+    }
+}
+```
+
+Guidance:
+
+- Glass belongs to the **controls and navigation layer** that floats over content (bars,
+  the check-in action row, the clock strip). Never use it on content such as cards, rows
+  or charts; Concept D's paper surfaces stay opaque tokens.
+- The system already gives `TabView`, `NavigationStack` bars, toolbars, sheets, menus and
+  `.glass` buttons the look. Build with the 27 SDK to get the 2027 refresh; no code changes
+  are needed **[WWDC26-269]**. On iOS and macOS 27, custom glass elements can be marked
+  `.interactive()` so they respond to touch and pointer.
+- Group nearby glass views in **one** `GlassEffectContainer`. Glass can't sample other
+  glass, and the container is also the performance path.
+- Tint (`.tint(_:)`) only to convey meaning, such as the tracker's label colour on a
+  prominent action. Status is never a colour (CLAUDE.md conventions).
+- Reduce Transparency / Increase Contrast are handled by the system material. Test them
+  with the canvas's new "Color Scheme Contrast" override (Xcode 27 Previews **[RN]**).
+- `ConcentricRectangle` **[V26]** and `GeometryProxy.concentricCornerRadii` **[V27]** match
+  corner radii to the container (sheet, device corners).
+
+### 6.7 Lists, reordering and swipe actions (iOS 27)
+
+```swift
+List {
+    ForEach(store.trackers) { t in TrackerRow(t) }
+        .reorderable()                                   // DynamicViewContent.reorderable() [V27]
+}
+.reorderContainer(for: TrackerSummary.self) { difference in   // requires Item: Identifiable, Item.ID: Sendable [V27]
+    store.applyOrder(difference)
+}
+
+// ScrollView + LazyVStack rows get List-like swipe coordination:
+ScrollView {
+    LazyVStack {
+        ForEach(entries) { e in
+            EntryLine(e)
+                .swipeActions(edge: .trailing) {
+                    Button("Delete", systemImage: "trash", role: .destructive) { store.delete(e) }
+                } onPresentationChanged: { revealed in dimmed = revealed }   // [V27] new overload
+        }
+    }
+}
+.swipeActionsContainer()                                 // [V27] one open row at a time, scroll dismisses
+```
+
+`ReorderDifference<ItemID, CollectionID>` **[V27]** has `sources: [ItemID]` (in selection
+order) and `destination.position`, a `@frozen enum Position` with cases `.before(ItemID)`
+and `.end`. A generic apply that tolerates concurrent sync changes (the doc's stated
+intent):
+
+```swift
+extension Array where Element: Identifiable {
+    mutating func apply(_ d: ReorderDifference<Element.ID, ReorderableSingleCollectionIdentifier>) {
+        let moving = Set(d.sources)
+        let moved = d.sources.compactMap { id in first { $0.id == id } }
+        removeAll { moving.contains($0.id) }
+        switch d.destination.position {
+        case .before(let anchor): insert(contentsOf: moved, at: firstIndex { $0.id == anchor } ?? endIndex)
+        case .end:                append(contentsOf: moved)
+        }
+    }
+}
+```
+
+For the folder and nav-order editors in Settings, this replaces the web's drag handles.
+Multi-collection reordering (moving trackers between folders) uses
+`reorderable(collectionID:)` plus `reorderContainer(for:in:isEnabled:move:)` **[V27]**.
+
+### 6.8 Swift Charts (no Charts changes in iOS 27; Chart3D was iOS 26)
+
+Apple's "Swift Charts updates" page lists nothing after June 2025 (Chart3D, SurfacePlot)
+**[V doc]**. Marks are `@MainActor @preconcurrency struct`s with `nonisolated init`s.
+
+```swift
+import Charts
+
+struct DailyBars: View {                         // number/time trackers: one bar per local day
+    struct Day: Identifiable { let id: Date; let value: Double }
+    let days: [Day]
+    let goal: Double?
+
+    var body: some View {
+        Chart {
+            ForEach(days) { d in
+                BarMark(x: .value("Day", d.id, unit: .day), y: .value("Total", d.value))
+                    .foregroundStyle(Palette.ink)
+                    .cornerRadius(3)
+            }
+            if let goal {
+                RuleMark(y: .value("Goal", goal))
+                    .lineStyle(StrokeStyle(lineWidth: 1, dash: [4, 3]))
+                    .foregroundStyle(Palette.ink)
+                    .annotation(position: .top, alignment: .leading) {
+                        Text("Goal \(goal, format: .number)").font(.caption2)
+                    }
+            }
+        }
+        .chartXAxis { AxisMarks(values: .stride(by: .day)) { AxisValueLabel(format: .dateTime.weekday(.narrow)) } }
+        .chartYAxis(.hidden)
+        .frame(height: 120)
+    }
+}
+
+struct TrendLine: View {                         // reach/mean goals, dataset field series
+    let points: [(date: Date, value: Double, series: String)]
+    var body: some View {
+        Chart(points, id: \.date) { p in
+            LineMark(x: .value("Date", p.date), y: .value("Value", p.value), series: .value("Series", p.series))
+                .interpolationMethod(.monotone)
+                .symbol(.circle)
+        }
+    }
+}
+
+struct ChoiceDistribution: View {                // list "choice" distribution (analytics.distributionByChoice)
+    let slices: [(label: String, count: Int)]
+    var body: some View {
+        Chart(slices, id: \.label) { s in
+            SectorMark(angle: .value("Count", s.count), innerRadius: .ratio(0.62), angularInset: 1.5)  // [Vold] iOS 17
+                .foregroundStyle(by: .value("Choice", s.label))
+                .cornerRadius(3)
+        }
+        .chartLegend(position: .bottom)
+    }
+}
+```
+
+Verified initializers: `SectorMark(angle:innerRadius:outerRadius:angularInset:)` (iOS 17),
+`LineMark(x:y:series:)`, and `BarMark(x:y:width:height:stacking:)`, which takes a date with
+`unit:` through `PlottableValue.value(_:_:unit:)` **[Vold]**. For tracker label colours,
+map labels with `.chartForegroundStyleScale(...)` and keep the series in the label
+palette (10-design-system). Add `.accessibilityLabel` / `.accessibilityValue` to marks, or
+an `AXChartDescriptorRepresentable` through `.accessibilityChartDescriptor(_:)` (VoiceOver
+audio graphs).
+
+### 6.9 Sign-in: `WebAuthenticationSession` (SwiftUI environment) for the BFF OAuth flow
+
+The flow is specified in `03-services.md` §2.5: `GET /oauth/login?handle=…&redirect_uri=tracker://oauth/callback`
+returns `authUrl`, the app presents it, and the BFF 302s to `tracker://oauth/callback?session=&did=`.
+
+```swift
+import AuthenticationServices
+import SwiftUI
+
+struct SignInButton: View {
+    @Environment(\.webAuthenticationSession) private var webAuth      // [Vold] iOS 16.4; @MainActor struct
+    @Environment(AppStore.self) private var store
+    let handle: String
+
+    var body: some View {
+        Button("Sign in") {
+            Task {                                                    // MainActor (default isolation)
+                do {
+                    let authURL = try await store.auth.beginLogin(handle: handle)     // GET /oauth/login (JSON)
+                    let callbackURL = try await webAuth.authenticate(
+                        using: authURL,
+                        callback: .customScheme("tracker"),           // ASWebAuthenticationSession.Callback [iOS 17.4]
+                        preferredBrowserSession: .shared,             // reuse PDS cookies; .ephemeral to isolate
+                        additionalHeaderFields: [:])
+                    try await store.auth.completeSignIn(callbackURL: callbackURL)
+                } catch let e as ASWebAuthenticationSessionError where e.code == .canceledLogin {
+                    store.auth.authError = "access_denied"
+                } catch {
+                    store.auth.authError = error.localizedDescription
+                }
+            }
+        }
+    }
+}
+```
+
+- Signature **[V decl]**: `@MainActor func authenticate(using url: URL, callback: ASWebAuthenticationSession.Callback, preferredBrowserSession: WebAuthenticationSession.BrowserSession? = nil, additionalHeaderFields: [String: String]) async throws -> URL`
+  (iOS 17.4). **The older `authenticate(using:callbackURLScheme:preferredBrowserSession:)` is deprecated in the 27.2 SDK**
+  ("Use `authenticate(using:callback:preferredBrowserSession:additionalHeaderFields:)`") **[V doc]**.
+- `Callback.customScheme(_:)` or `Callback.https(host:path:)`. For `https`, "the host must
+  be a member of a domain associated with the app" (Associated Domains entitlement) **[V doc]**.
+  An https callback on the BFF domain avoids the custom-scheme hijack risk; it is a v2
+  option and would need `com.apple.developer.associated-domains` plus a hosted AASA file
+  (the exact service prefix to use for this is **[?]**).
+- A custom callback scheme used only by `ASWebAuthenticationSession` does not need
+  `CFBundleURLTypes` **[?]**. Register it anyway only if deep links (`tracker://…` from
+  outside) are wanted.
+- Concurrency: `WebAuthenticationSession` is a `@MainActor` struct. Call it from a MainActor
+  `Task`; don't pass it into `@concurrent` code.
+
+### 6.10 `PhotosPicker` (list composer, up to 4 images; profile avatar and banner)
+
+```swift
+import PhotosUI
+
+struct ComposerImages: View {
+    @State private var picks: [PhotosPickerItem] = []
+    @Binding var attachments: [PreparedImage]       // TrackerKit value type (Sendable)
+
+    var body: some View {
+        PhotosPicker(selection: $picks, maxSelectionCount: 4, matching: .images,
+                     preferredItemEncoding: .compatible) {
+            Label("Add photos", systemImage: "photo.on.rectangle")        // label closure is @Sendable: keep it static
+        }
+        .onChange(of: picks) { _, items in
+            Task { attachments = await ImagePrep.prepare(items) }
+        }
+    }
+}
+
+enum ImagePrep {
+    // loadTransferable returns `sending T?`, so the Data can cross into @concurrent work.
+    static func prepare(_ items: [PhotosPickerItem]) async -> [PreparedImage] {
+        var out: [PreparedImage] = []
+        for item in items {
+            guard let data = try? await item.loadTransferable(type: Data.self) else { continue }
+            if let img = await downscale(data) { out.append(img) }       // ≤2048 px JPEG, ≤1 MB (CLAUDE.md "images")
+        }
+        return out
+    }
+    @concurrent nonisolated static func downscale(_ data: Data) async -> PreparedImage? { … ImageIO thumbnail … }
+}
+```
+
+Verified **[Vold]**: `PhotosPicker.init(selection: Binding<[PhotosPickerItem]>, maxSelectionCount: Int? = nil, selectionBehavior: PhotosPickerSelectionBehavior = .default, matching: PHPickerFilter? = nil, preferredItemEncoding: PhotosPickerItem.EncodingDisambiguationPolicy = .automatic, label: @Sendable () -> Label)`;
+`func loadTransferable<T: Transferable>(type: T.Type) async throws -> sending T?`;
+the modifier form `photosPicker(isPresented:selection:matching:preferredItemEncoding:)`. No
+photo-library permission or usage string is needed. PhotoKit 27 deprecates
+`PHAssetResource.originalFilename` in favour of the nullable `filename`, which only
+matters if you go below `PhotosPicker` **[RN]**.
+
+### 6.11 Haptics: `sensoryFeedback`
+
+```swift
+CheckinCard(…)
+    .sensoryFeedback(.success, trigger: session.answeredCount)          // sensoryFeedback(_:trigger:) [Vold]
+CountInput(value: $count)
+    .sensoryFeedback(trigger: count) { count == goal ? .success : .increase }   // sensoryFeedback(trigger:_:) [Vold]
+```
+
+`02-store.md` gates haptics on `preferences.haptics` and Reduce Motion. Return `nil`
+from the closure form to stay silent.
+
+### 6.12 Custom fonts and Dynamic Type
+
+1. Put the `.ttf` files in `ios/Tracker/Resources/Fonts/` (a synced folder, so they are
+   copied flat into the bundle) and list them under **`UIAppFonts`** in `Config/Tracker-Info.plist`
+   (file names with extension **[V doc]**). There is no `INFOPLIST_KEY_UIAppFonts`, so the file is required.
+2. Use PostScript names with the scaling initializer **[Vold, iOS 14]**:
+
+```swift
+static func custom(_ name: String, size: CGFloat, relativeTo textStyle: Font.TextStyle) -> Font
+```
+
+```swift
+extension Font {
+    static func display(_ size: CGFloat, _ style: Font.TextStyle) -> Font {
+        .custom("Gabarito-ExtraBold", size: size, relativeTo: style)
+    }
+    static func text(_ weight: RethinkWeight, _ size: CGFloat, _ style: Font.TextStyle) -> Font {
+        .custom("RethinkSans-\(weight.rawValue)", size: size, relativeTo: style)
+    }
+}
+
+Text("6 to go").font(.display(62, .largeTitle)).monospacedDigit()
+@ScaledMetric(relativeTo: .body) private var rowPadding: CGFloat = 12      // spacing that scales with the text
+```
+
+3. **Never** use `Font.custom(_:size:)` for UI text: it scales relative to `.body` only.
+   `Font.custom(_:fixedSize:)` opts out of Dynamic Type, so keep it for decorative glyphs.
+   Clamp extreme layouts with `.dynamicTypeSize(...DynamicTypeSize.accessibility3)` on
+   specific containers only.
+4. DEBUG check at launch (10-design-system §4.1): `precondition(UIFont(name: "Gabarito-ExtraBold", size: 12) != nil)`.
+5. If fonts ever move into a package (`Bundle.module`), `UIAppFonts` can't see them.
+   Register them with `CTFontManagerRegisterFontsForURL(url as CFURL, .process, &error)`
+   (synchronous) rather than `CTFontManagerRegisterFontURLs(_:_:_:_:)`, whose handler
+   closure is exactly the §5.3 pitfall 2 shape.
+6. iOS 27 **[RN]**: `LabeledContent` inside `Menu` maps its value to the item subtitle; menus
+   hide most symbol images by default on iPadOS. Use `.labelStyle(.titleAndIcon)` where an
+   icon carries meaning.
+
+### 6.13 Colours: asset catalog vs `UIColor(dynamicProvider:)`
+
+`10-design-system.md` §3.1 picks **code-defined dynamic colours** generated from
+`tokens.css`, which gives one source of truth with TrackerKit's contrast test. The Swift 6
+detail: build the provider closure in a `nonisolated` context (§5.3 pitfall 2):
+
+```swift
+import SwiftUI
+import UIKit
+import TrackerKit
+
+extension Color {
+    // nonisolated: the closure must not inherit @MainActor from the target's default isolation.
+    nonisolated init(_ t: ThemedColor) {             // ThemedColor: Sendable { light: RGBA, dark: RGBA, highContrast…? }
+        self.init(uiColor: UIColor { traits in
+            let c = traits.userInterfaceStyle == .dark ? t.dark : t.light
+            return UIColor(red: c.r / 255, green: c.g / 255, blue: c.b / 255, alpha: c.a)
+        })
+    }
+}
+```
+
+`UIColor.init(dynamicProvider: @escaping (UITraitCollection) -> UIColor)` and
+`Color.init(uiColor:)` are **[Vold]**. To support Increase Contrast, also branch on
+`traits.accessibilityContrast == .high`.
+
+Asset catalog colour sets are still **required** for values the system reads outside
+your code: `AccentColor` (`ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME`),
+`WidgetBackground` (`ASSETCATALOG_COMPILER_WIDGET_BACKGROUND_COLOR_NAME`), and a launch
+background (`UILaunchScreen` → `UIColorName`). The format of a colour set with dark and
+high-contrast variants (`Assets.xcassets/AccentColor.colorset/Contents.json`):
+
+```json
+{
+  "colors" : [
+    { "idiom" : "universal",
+      "color" : { "color-space" : "srgb", "components" : { "red" : "0.090", "green" : "0.086", "blue" : "0.114", "alpha" : "1.000" } } },
+    { "idiom" : "universal",
+      "appearances" : [ { "appearance" : "luminosity", "value" : "dark" } ],
+      "color" : { "color-space" : "srgb", "components" : { "red" : "0.949", "green" : "0.941", "blue" : "0.922", "alpha" : "1.000" } } },
+    { "idiom" : "universal",
+      "appearances" : [ { "appearance" : "contrast", "value" : "high" } ],
+      "color" : { "color-space" : "srgb", "components" : { "red" : "0.000", "green" : "0.000", "blue" : "0.000", "alpha" : "1.000" } } }
+  ],
+  "info" : { "author" : "xcode", "version" : 1 }
+}
+```
+
+(The `Contents.json` schema above is from memory of the long-stable asset catalog format
+**[?]**; any colour set Xcode writes is the reference.) With
+`ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS = YES`, Xcode generates a
+`ColorResource` per colour set, so a set named `BrickInk` is usable as `Color(.brickInk)`.
+The exact name mangling, for example whether a trailing "Color" is dropped, is **[?]**.
+`foregroundColor(_:)` is deprecated in the 27.2 SDK; use `foregroundStyle(_:)` **[V doc]**.
+`cornerRadius(_:antialiased:)` is deprecated too; use `clipShape(_:style:)` **[V doc]**.
+
+### 6.14 `AsyncImage` with HTTP caching (avatars, entry images over `getBlob`)
+
+```swift
+enum ImageSession {
+    static let shared: URLSession = {
+        let config = URLSessionConfiguration.default
+        config.urlCache = URLCache(memoryCapacity: 32 << 20, diskCapacity: 256 << 20)
+        return URLSession(configuration: config)
+    }()
+}
+
+RootView().asyncImageURLSession(ImageSession.shared)          // [V27] applies to every AsyncImage below
+
+AsyncImage(request: URLRequest(url: blobURL, cachePolicy: .returnCacheDataElseLoad)) { image in   // [V27]
+    image.resizable().scaledToFill()
+} placeholder: {
+    Circle().fill(Palette.fill2)
+}
+```
+
+As of iOS 27, `AsyncImage` caches by default according to server headers **[RN]**.
+`com.atproto.sync.getBlob` responses are content-addressed (by CID), so
+`.returnCacheDataElseLoad` is safe for them even when the PDS sends weak cache headers.
+The new initializers are `init(request:scale:)`, `init(request:scale:content:placeholder:)`
+and `init(request:scale:transaction:content:)` **[V27]**.
+
+### 6.15 Previews
+
+```swift
+#Preview("Row") { TrackerRow(.fixture) }
+
+#Preview("Labels", arguments: TrackerLabel.allCases) { label in       // grid of previews, one per argument
+    Chip("Water").trackerLabel(label)
+}
+
+#Preview("Editing") {
+    @Previewable @State var draft = TrackerDraft.fixture
+    TrackerNameField(draft: draft)
+}
+```
+
+- `Preview(_:traits:arguments:body:)`: `macro Preview<T>(_ name: String? = nil, traits: PreviewTrait<Preview.ViewTraits>..., arguments: [T], body: @escaping @MainActor (T) -> any View)`,
+  available iOS 26 / Xcode 27 canvas **[V doc]**. `PreviewProvider` is deprecated **[V27]**.
+- New in Xcode 27 previews **[RN]**: Resizable Canvas (test iPhone resizing), localization
+  override, Color Scheme Contrast, Control Borders, per-tab pinning; in 27.1, a Display
+  override (the iPhone Duo outer display).
+
+### 6.16 Other iOS 27 controls worth knowing
+
+- `TextInputBorderShape` + `textInputBorderShape(_:)`, and the `.bordered` text field style
+  **[V27]**. `.roundedBorder` and `.squareBorder` are soft-deprecated **[RN]**.
+- `TabsPickerStyle`, for segmented pickers that switch content ("tabs" to VoiceOver) **[V27]**.
+  Concept D's `Segmented` primitive should use it where it switches content (Friends:
+  Feed/Following/Discover).
+- `GestureInputKinds` (`.directTouch`, `.indirectTouch`, `.pencil`, `.pointer`, `.all`) on
+  `TapGesture`, `DragGesture`, `LongPressGesture` and others **[V27]**.
+- `sceneAccessory` with `ExternalNonInteractiveAccessory` (external displays) **[RN]**. Not needed.
+- Document APIs (`ReadableDocument`, `WritableDocument`, `Document`, `DocumentGroup` additions)
+  **[V27]**; `FileDocument` / `ReferenceFileDocument` are deprecated (27.2). Not used:
+  exports go through `fileExporter` / `ShareLink` with `Transferable`.
+
+### 6.17 Resizable iPhone apps and iPhone Duo (iOS 27 / 27.1)
+
+- iPhone apps resize continuously in iPhone Mirroring and on iPad, and supported
+  orientations become a preference **[WWDC26-278][RN]**. Lay out from available size and
+  size classes (`@Environment(\.horizontalSizeClass)`, `onGeometryChange`, `ViewThatFits`,
+  `Layout`), never from `UIDevice.userInterfaceIdiom`, interface orientation or
+  `UIScreen.main`. In UIKit code, use `window.windowScene.screen` and
+  `traitCollection.displayScale`.
+- iOS 27.1 adds iPhone Duo APIs **[V27.1]**:
+  `ArrangementView { primary } secondary: { secondary }` with `.arrangementViewStyle(.split / .overlay)`,
+  `splitArrangementLayoutRatio`/`Size`, `ReservedRegion` via
+  `GeometryProxy.reservedRegions(kind:options:layoutDirectionBehavior:)` (`.occlusion`, `.division`),
+  `onHingeChange(isEnabled:_:)` / `DeviceHinge`, `CameraCaptureAccessory`, and the vertical
+  toolbar APIs (§6.4). Candidate use: the tracker solo view (chart on one half, log on the
+  other) inside `if #available(iOS 27.1, *)`. Don't nest `ArrangementView` in scroll,
+  split or tab containers (the doc says so).
+
+---
+
+## 7. Catalogue: SwiftUI changes in the iOS 27 SDK a new app should know
+
+From Apple's "SwiftUI updates" page (June and September 2026 sections), the iOS 27 release
+notes, and symbol pages. Availability is iOS.
+
+| API | iOS | Port use |
+|---|---|---|
+| `State()` macro (Xcode 27; back-deploys to iOS 17) | build-time | every `@State` |
+| `ContentBuilder` (`typealias` of `ViewBuilder`) | build-time | optional rename |
+| `DynamicViewContent.reorderable()`, `reorderable(collectionID:)`, `reorderContainer(for:isEnabled:move:)`, `reorderContainer(for:in:isEnabled:move:)`, `ReorderDifference` | 27.0 | folder and order editors |
+| `swipeActionsContainer()`, `swipeActions(edge:allowsFullSwipe:content:onPresentationChanged:)` | 27.0 | entry lines in `LazyVStack` |
+| `alert(_:item:actions:)`, `alert(_:item:actions:message:)`, `alert(error:actions:)`, `alert(error:actions:message:)`, `confirmationDialog(_:item:titleVisibility:actions:)`, `…:message:)` | back-deploy to 15 | delete and confirm flows |
+| `NavigationTransition.crossFade` | 27.0 | quick sheets |
+| `AsyncImage(request:…)`, `asyncImageURLSession(_:)`, default HTTP caching | 27.0 | avatars, blobs |
+| `visibilityPriority(_:)` / `ToolbarItemVisibilityPriority` | 27.0 | toolbars |
+| `ToolbarOverflowMenu`, `toolbarOverflowMenu(content:)` | 27.0 | More menus (replaces the web `⋯`) |
+| `ToolbarItemPlacement.topBarPinnedTrailing` | 27.0 | share |
+| `toolbarMinimizationBehavior(_:for:)`, `toolbarMinimizationRestoration(_:for:)`, `toolbarMinimizationSafeAreaAdjustment(_:for:)` | 27.0 | long feeds |
+| `TabRole.prominent` | 27.0 | not used |
+| `toolbarColorScheme(_:for: .statusBar)`, `toolbarVisibility(_:for: .statusBar)` | 27.0 | check-in hero |
+| `TextInputBorderShape`, `textInputBorderShape(_:)`, `.bordered` text field style | 27.0 | fields |
+| `TabsPickerStyle` | 27.0 | segmented content switchers |
+| `GestureInputKinds` on gesture initializers | 27.0 | maybe pencil and pointer |
+| `GeometryProxy.concentricCornerRadii` | 27.0 | custom glass shapes |
+| `ReadableDocument` / `WritableDocument` / `Document`, `DocumentReader`/`DocumentWriter` (`@concurrent` requirements) | 27.0 | not used |
+| `fileExporter(isPresented:documents:contentTypes:onCompletion:onCancellation:)` | 27.0 | maybe the data export |
+| `sceneAccessory` / `ExternalNonInteractiveAccessory` | 27.0 | not used |
+| `ArrangementView`, `ReservedRegion`, `onHingeChange`, `DeviceHinge`, `CameraCaptureAccessory` | **27.1** | iPhone Duo |
+| `toolbarVerticalBehavior(_:)`, `\.toolbarVerticalEdge`, `axisBehavior(_:)`, `toolbarVerticalCompressionBehavior(_:)` | **27.1** | iPhone Duo |
+| Behaviour: system text selection on selectable `Text`; control env values reset in sheets; `TabView` selection must be visible; `@Entry` default warnings; menus hide images | 27.0 | see §2.3 |
+
+Deprecations in the 27.x SDK that a fresh codebase should simply never use
+(from the symbol pages **[V doc]**): `PreviewProvider` (27.0) → `#Preview`;
+`FileDocument` / `ReferenceFileDocument` (27.2) → `Document`/`ReadableDocument`;
+`NavigationView` → `NavigationStack`/`NavigationSplitView`; `navigationBarTitle` →
+`navigationTitle`; `tabItem(_:)` → `Tab`; `foregroundColor` → `foregroundStyle`;
+`cornerRadius` → `clipShape`; `actionSheet` → `confirmationDialog`;
+`alert(isPresented:content:)` → `alert(_:isPresented:actions:message:)`;
+`onChange(of:perform:)` (17.0) → the zero- or two-parameter `onChange`;
+`WebAuthenticationSession.authenticate(using:callbackURLScheme:preferredBrowserSession:)` (27.2) → `callback:` form;
+`.roundedBorder` / `.squareBorder` text field styles (soft) → `.bordered`.
+Outside SwiftUI: `UIApplication` status-bar accessors (may return NaN), `canOpenURL:`, the
+`MXMetricManager` family (use the Swift `MetricManager`), and `NSBundleResourceRequest` /
+On-Demand Resources **[RN]**.
+
+---
+
+## 8. Open items and unverified points
+
+1. Whether Xcode 27.1 embeds Swift **6.4.1** exactly. Run `xcrun swift --version`.
+2. How `project.xcproj` encodes per-configuration build settings (`KEY[config=…]` is my
+   inference from the library model). Check against an Xcode 27.2 conversion.
+3. Using a `PBXFileSystemSynchronizedBuildFileExceptionSet` that names a second target to
+   *add* a file to that target. Untested; avoid it by putting shared code in the package.
+4. Whether values in a merged `INFOPLIST_FILE` override `INFOPLIST_KEY_*` / generated values.
+   Sidestepped by not duplicating keys.
+5. Which UIKit, HealthKit and Network callbacks actually run off the main thread (§5.3
+   pitfall 2). The crash mechanism is verified; which APIs trigger it is not. Default to
+   `nonisolated` factories.
+6. Whether a GitHub-hosted `xcode-27` runner with 27.1 GA exists today.
+7. Whether the custom callback scheme for `ASWebAuthenticationSession` needs `CFBundleURLTypes`
+   (believed not), and which associated-domain service an `https` callback needs.
+8. The `Contents.json` colour-set schema in §6.13 is from memory. Copy one Xcode writes.
+9. All SwiftUI snippets are signature-checked against DocC, but not compiled. The first
+   Mac build is the real check. Snippets that use `.capsule` / `.ratio(_:)` / chart
+   modifiers are standard, but were not re-fetched one by one.
+
+---
+
+## 9. Sources
+
+Primary (Apple, fetched as DocC JSON or HTML on 2026-10-20):
+- Xcode 27 / 27.1 / 27.2 RC release notes: https://developer.apple.com/documentation/xcode-release-notes/xcode-27-release-notes, …/xcode-27_1-release-notes, …/xcode-27_2-release-notes
+- iOS & iPadOS 27 / 27.2 RC release notes: https://developer.apple.com/documentation/ios-ipados-release-notes/ios-ipados-27-release-notes, …/ios-ipados-27_2-release-notes
+- Xcode support table (Swift 6.4 for all 27.x): https://developer.apple.com/support/xcode/
+- Developer releases feed (build numbers and dates): https://developer.apple.com/news/releases/
+- Updating your Xcode project configuration file format: https://developer.apple.com/documentation/xcode/updating-your-xcode-project-configuration-file-format
+- Build settings reference: https://developer.apple.com/documentation/xcode/build-settings-reference
+- SwiftUI updates: https://developer.apple.com/documentation/updates/swiftui ; Swift Charts updates: https://developer.apple.com/documentation/updates/swiftcharts
+- WWDC26 "What's new in SwiftUI" (269): https://developer.apple.com/videos/play/wwdc2026/269/ ; SwiftUI guide: https://developer.apple.com/wwdc26/guides/swiftui/
+- WWDC26 "What's new in Swift" (262): https://developer.apple.com/videos/play/wwdc2026/262 ; "Modernize your UIKit app" (278): https://developer.apple.com/videos/play/wwdc2026/278/ ; "Dive into lazy stacks and scrolling" (321): https://developer.apple.com/videos/play/wwdc2026/321/ ; iOS guide: https://developer.apple.com/wwdc26/guides/ios/
+- Symbol pages (all under https://developer.apple.com/documentation/): `swiftui/state()`, `swiftui/contentbuilder`, `swiftui/view/glasseffect(_:in:)`, `swiftui/glasseffectcontainer`, `swiftui/glass`, `swiftui/glasseffecttransition`, `swiftui/primitivebuttonstyle/glass(_:)`, `swiftui/view/tabbarminimizebehavior(_:)`, `swiftui/tabrole/prominent`, `swiftui/toolbars`, `swiftui/view/toolbarminimizationbehavior(_:for:)`, `swiftui/toolbarcontent/visibilitypriority(_:)`, `swiftui/toolbaroverflowmenu`, `swiftui/toolbaritemplacement/topbarpinnedtrailing`, `swiftui/view/toolbarverticalbehavior(_:)`, `swiftui/dynamicviewcontent/reorderable()`, `swiftui/view/reordercontainer(for:isenabled:move:)`, `swiftui/reorderdifference`, `swiftui/reordering-items-in-lists-stacks-grids-and-custom-layouts`, `swiftui/view/swipeactionscontainer()`, `swiftui/view/alert(error:actions:)`, `swiftui/view/confirmationdialog(_:item:titlevisibility:actions:)`, `swiftui/navigationtransition/crossfade`, `swiftui/view/asyncimageurlsession(_:)`, `swiftui/arrangementview`, `swiftui/preview(_:traits:arguments:body:)`, `swiftui/tab`, `swiftui/presentationdetent`, `photosui/photospicker`, `authenticationservices/webauthenticationsession`, `authenticationservices/aswebauthenticationsession/callback`, `bundleresources/information-property-list/uidesignrequirescompatibility`, `bundleresources/information-property-list/uiappfonts`, `packagedescription/swiftsetting/defaultisolation(_:_:)`
+- apple/xcode-project-format (0.1.0): https://github.com/apple/xcode-project-format , docs: https://swiftpackageindex.com/apple/xcode-project-format/0.1.0/documentation/xcodeprojectformat
+
+Swift project:
+- Swift 6.4 released (2026-09-15): https://www.swift.org/blog/swift-6.4-released/
+- Swift Evolution proposals (statuses read from the repo): https://github.com/swiftlang/swift-evolution/tree/main/proposals
+- Introducing anyAppleOS: https://forums.swift.org/t/introducing-anyappleos/85728
+- `swift-6.4.1-RELEASE` tag: https://github.com/swiftlang/swift/releases/tag/swift-6.4.1-RELEASE
+
+Tools:
+- XcodeGen (2.46.0 tag; master 783a19e; `Docs/ProjectSpec.md`, `CHANGELOG.md`, `Sources/ProjectSpec/ProjectFormat.swift`): https://github.com/yonaskolb/XcodeGen
+- tuist/XcodeProj 9.14.0 (used to validate the pbxproj): https://github.com/tuist/XcodeProj
+
+Secondary (used only where marked):
+- Blake Crosley, "Xcode 27 Is Out": https://blakecrosley.com/blog/xcode-27-release
+- Michael Tsai, "Xcode's new .xcproj files are JSON": https://mjtsai.com/blog/2026/09/17/xcodes-new-xcproj-files-are-json ; "Swift 6.4": https://mjtsai.com/blog/2026/06/24/swift-6-4/
+- Donny Wals, "Setting default actor isolation in Xcode 26": https://www.donnywals.com/setting-default-actor-isolation-in-xcode-26/
+- Apple Developer Forums on UIDesignRequiresCompatibility removal: https://developer.apple.com/forums/thread/832543
+- GitHub runner images (xcode-27 image notes): https://newreleases.io/project/github/actions/runner-images/release/xcode-27-arm64%2F20260805.0079
