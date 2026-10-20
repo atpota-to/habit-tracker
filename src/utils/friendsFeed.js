@@ -398,8 +398,12 @@ export function cardFigures(card, likes = [], { known = true, likesKnown = true,
   const lead = card?.lead
   if (thread && thread.loaded) {
     const leadOwn = answerableItem(lead) ? likeCountWithLocal(lead, likes, lead.uri, { known: likesKnown }).count : 0
+    // The thread's own word on your like of the lead (the AppView's, until the store has read yours).
+    const leadLiked = !!thread.liked && answerableItem(lead)
     return {
       ...base,
+      liked: base.liked || leadLiked,
+      likedUris: leadLiked && !base.likedUris.includes(lead.uri) ? [...base.likedUris, lead.uri] : base.likedUris,
       likes: countsReady ? Math.max(0, agg.count - leadOwn + (Number(thread.likeCount) || 0)) : null,
       replies: Math.max(0, Number(thread.replies) || 0),
     }

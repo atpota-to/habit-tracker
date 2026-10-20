@@ -299,6 +299,17 @@ check('a figure prints only where the app knows it', () => {
   eq(F.cardFigures(m, mine, { thread: { loaded: false, likeCount: 0, replies: 0 } }).likes, 4, 'a thread still loading leaves the card\'s own')
 })
 
+check('until the store has read your likes, the AppView\'s word on yours stands', () => {
+  const rows = miraEvening.map((r, i) => ({ ...r, likeCount: i === 0 ? 3 : 0, likedByMe: i === 0 }))
+  const [m] = F.clusterItems(rows)
+  // A failed first load holds no likes: that is not an unlike.
+  eq(F.cardLikes(m, [], { known: false }), { liked: true, count: 3, likedUris: [miraEvening[0].uri] }, 'the AppView\'s like is yours, counted once')
+  eq(F.cardLikes(m, [], { known: true }), { liked: false, count: 2, likedUris: [] }, 'once the store has read them, none is an unlike')
+  const cold = F.clusterItems(miraEvening.map(({ likeCount, likedByMe, ...r }) => r))[0]
+  const open = F.cardFigures(cold, [], { likesKnown: false, thread: { loaded: true, liked: true, likeCount: 3, replies: 1 } })
+  eq([open.liked, open.likedUris, open.likes], [true, [cold.lead.uri], 3], 'the open thread presses the like it read')
+})
+
 check('the activity page adds up the same likes as the feed card', () => {
   // The feed's card: AppView rows, every entry with its counts.
   const counted = miraEvening.map((r, i) => ({ ...r, likeCount: [2, 1, 0, 3][i], likedByMe: false, commentCount: i === 0 ? 1 : 0 }))
