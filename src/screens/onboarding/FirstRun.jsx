@@ -425,11 +425,10 @@ export default function FirstRun() {
   if (step === 'ideas') {
     foot = (
       <>
-        {tried && !ideas.length && (
-          <p className={s.footNote} role="status">
-            Pick one or more to go on, or skip for now.
-          </p>
-        )}
+        {/* Always there, so a reader hears the words when they arrive. */}
+        <p className={s.footNote} role="status">
+          {tried && !ideas.length ? 'Pick one or more to go on, or skip for now.' : ''}
+        </p>
         <div className={s.footRow}>
           {!isMobile && back && (
             <Button variant="outline" onClick={back}>
