@@ -384,23 +384,102 @@ export async function preloadModules(page, urls) {
  * app/effects/RouterBridge.jsx registers, as a link in the app moves); if that
  * module can't be had, a history.pushState and a popstate event, which
  * createBrowserRouter listens for (it then reads the address as a back or
- * forward). Resolves 'router' or 'popstate' once the new screen has replaced
- * the lazy-load fallback.
+ * forward).
+ *
+ * Then it waits for the move to land, which a selector alone can't tell: the
+ * router runs with v7_startTransition (src/main.jsx), so while the next
+ * screen's lazy chunk loads React keeps the old screen up rather than the
+ * loading fallback, and the old <main> would answer at once. So, in turn: the
+ * address moves (to `path`, or on from where it was, should the route
+ * redirect); every script the move asked this origin for (the chunk and what
+ * it imports) has loaded or failed, and 150 ms pass with none asked; and a
+ * new <main> has replaced the old one, or its data-screen changed, and isn't
+ * the loading fallback. A route that renders the screen already up (another
+ * check-in's setup, another tab of a profile) keeps its <main>: with nothing
+ * left to load, after `sameAfter` ms that is taken as landed (`same`).
+ * Resolves { how: 'router' | 'popstate', from, to, same }, where `from` and
+ * `to` are { at: pathname + search, screen: main's data-screen }.
  */
-export async function gotoPath(page, path, { timeout = 15_000 } = {}) {
-  const how = await page.evaluate(async (p) => {
+export async function gotoPath(page, path, { timeout = 15_000, sameAfter = 1200 } = {}) {
+  const origin = new URL(page.url()).origin
+  const pending = new Set()
+  let last = Date.now()
+  const asked = (r) => r.resourceType() === 'script' && r.url().startsWith(origin + '/')
+  const onRequest = (r) => {
+    if (!asked(r)) return
+    pending.add(r)
+    last = Date.now()
+  }
+  const onSettled = (r) => {
+    if (pending.delete(r)) last = Date.now()
+  }
+  page.on('request', onRequest)
+  page.on('requestfinished', onSettled)
+  page.on('requestfailed', onSettled)
+  try {
+    const start = await page.evaluate(async (p) => {
+      // Mark the <main> that is up now (an expando React never touches), so a
+      // new one can be told from it even when both name the same screen.
+      const main = document.querySelector('main#main')
+      const token = `preview-goto-${Date.now()}-${Math.random().toString(36).slice(2)}`
+      if (main) main.__previewGoto = token
+      const from = { at: location.pathname + location.search, screen: main ? main.getAttribute('data-screen') : null }
+      let how = 'popstate'
+      try {
+        const nav = await import('/src/app/nav.js')
+        if (typeof nav.go === 'function' && nav.go(p)) how = 'router'
+      } catch {}
+      if (how === 'popstate') {
+        const idx = (history.state && typeof history.state.idx === 'number' ? history.state.idx : 0) + 1
+        history.pushState({ usr: null, key: 'preview-goto', idx }, '', p)
+        dispatchEvent(new PopStateEvent('popstate', { state: history.state }))
+      }
+      return { how, token, from }
+    }, path)
+    // 1. The address moves.
+    await page
+      .waitForFunction(
+        ({ want, from }) => {
+          const u = new URL(want, location.href)
+          const here = location.pathname + location.search
+          return here === u.pathname + u.search || here !== from
+        },
+        { want: path, from: start.from.at },
+        { timeout },
+      )
+      .catch(() => {
+        throw new Error(`--goto ${path}: the address stayed ${start.from.at}`)
+      })
+    // 2. The scripts it asked for are in.
+    const until = Date.now() + timeout
+    while (pending.size || Date.now() - last < 150) {
+      if (Date.now() > until) throw new Error(`--goto ${path}: ${pending.size} script(s) still loading after ${timeout} ms (${[...pending].map((r) => r.url()).slice(0, 3).join(', ')})`)
+      await page.waitForTimeout(25)
+    }
+    // 3. The new screen is up.
+    let same = false
     try {
-      const nav = await import('/src/app/nav.js')
-      if (typeof nav.go === 'function' && nav.go(p)) return 'router'
-    } catch {}
-    const idx = (history.state && typeof history.state.idx === 'number' ? history.state.idx : 0) + 1
-    history.pushState({ usr: null, key: 'preview-goto', idx }, '', p)
-    dispatchEvent(new PopStateEvent('popstate', { state: history.state }))
-    return 'popstate'
-  }, path)
-  await page.waitForTimeout(50)
-  await page.waitForSelector('main#main[data-screen]:not([data-screen="loading"])', { state: 'attached', timeout })
-  return how
+      await page.waitForFunction(
+        ({ token, screen }) => {
+          const main = document.querySelector('main#main[data-screen]')
+          if (!main) return false
+          const now = main.getAttribute('data-screen')
+          return now !== 'loading' && (main.__previewGoto !== token || now !== screen)
+        },
+        { token: start.token, screen: start.from.screen },
+        { timeout: sameAfter },
+      )
+    } catch {
+      same = true
+      await page.waitForSelector('main#main[data-screen]:not([data-screen="loading"])', { state: 'attached', timeout })
+    }
+    const to = await page.evaluate(() => ({ at: location.pathname + location.search, screen: document.querySelector('main#main')?.getAttribute('data-screen') || null }))
+    return { how: start.how, from: start.from, to, same }
+  } finally {
+    page.off('request', onRequest)
+    page.off('requestfinished', onSettled)
+    page.off('requestfailed', onSettled)
+  }
 }
 
 /**

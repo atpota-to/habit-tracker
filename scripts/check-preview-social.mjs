@@ -7,7 +7,8 @@
  * wraps), the SQL views it works out (levels, the challenge board,
  * discovery, referrals), its strictness about columns, the other hosts
  * (Bluesky AppView, PLC, PDS), the target shortcuts, the run-wide flags
- * (--first-load, --cold and --preload's lazy screens among them), the
+ * (--first-load, --cold and --preload's lazy screens among them), --goto's
+ * wait for the new screen (in a bare browser page; skipped without one), the
  * P6.18 fixture variants (no-trackers, all-archived, reminders-off), the
  * friends' check-in occurrences, nothing dated after `now`, and determinism.
  *
@@ -726,6 +727,93 @@ await check('--first-load, --cold, --preload: each collection’s first read fai
   ok(['/src/screens/create/NewTracker.jsx', '/src/screens/log/LogSheet.jsx', '/src/screens/landing/Landing.jsx'].every((u) => urls.includes(u)), 'NewTracker, the log sheet, the landing')
   ok(urls.every((u) => existsSync(`${root}${u}`)), 'each one exists')
 })
+
+// --goto (flags.mjs#gotoPath) against a page that does what the app's router
+// does under v7_startTransition: it keeps the old <main> up while the next
+// screen's module loads (slowly here), so a plain selector would pass on the
+// old screen. Also a route that keeps its <main> (same screen), and one that
+// redirects. No dev server: a bare page, whose /src/app/nav.js is a 404, so
+// the pushState-and-popstate fallback runs. Skipped without a browser.
+async function loadChromium() {
+  const { createRequire } = await import('node:module')
+  const roots = [fileURLToPath(new URL('../node_modules/', import.meta.url))]
+  const g = spawnSync('npm', ['root', '-g'], { encoding: 'utf8' })
+  if (g.status === 0 && g.stdout.trim()) roots.push(`${g.stdout.trim()}/`)
+  for (const root of roots) {
+    for (const pkg of ['playwright', 'playwright-core']) {
+      try {
+        const mod = createRequire(root)(pkg)
+        if (mod?.chromium) return mod.chromium
+      } catch {}
+    }
+  }
+  return null
+}
+{
+  const chromium = await loadChromium()
+  let browser = null
+  try {
+    browser = chromium && (await chromium.launch())
+  } catch (e) {
+    console.log(`skip  --goto waits for the new screen (no browser: ${String(e?.message || e).split('\n')[0]})`)
+  }
+  if (!chromium) console.log('skip  --goto waits for the new screen (playwright not found)')
+  if (browser) {
+    const http = await import('node:http')
+    const html = `<!doctype html><main id="main" data-screen="home"><h1>Home</h1></main><script type="module">
+addEventListener('popstate', async () => {
+  const p = location.pathname
+  if (p === '/slow') {
+    const m = await import('/slow-screen.js')
+    document.querySelector('main').replaceWith(m.make())
+  } else if (p === '/same') document.querySelector('main h1').textContent = 'Home again'
+  else if (p === '/old') {
+    history.replaceState(history.state, '', '/new')
+    const m = document.createElement('main'); m.id = 'main'; m.dataset.screen = 'new'
+    document.querySelector('main').replaceWith(m)
+  }
+})
+</script>`
+    const server = http.createServer((req, res) => {
+      if (req.url === '/slow-screen.js') {
+        setTimeout(() => {
+          res.writeHead(200, { 'content-type': 'text/javascript' })
+          res.end(`export function make() { const m = document.createElement('main'); m.id = 'main'; m.dataset.screen = 'slow'; return m }`)
+        }, 1500)
+      } else if (req.url.startsWith('/src/')) {
+        res.writeHead(404)
+        res.end()
+      } else {
+        res.writeHead(200, { 'content-type': 'text/html' })
+        res.end(html)
+      }
+    })
+    await new Promise((r) => server.listen(0, '127.0.0.1', r))
+    const origin = `http://127.0.0.1:${server.address().port}`
+    try {
+      await check('--goto waits for the new screen: past a slow module (the old <main> stays up meanwhile), a same-screen route, a redirect', async () => {
+        const page = await browser.newPage()
+        const go = async (path) => {
+          await page.goto(`${origin}/`)
+          const t = Date.now()
+          const g = await F.gotoPath(page, path, { sameAfter: 400 })
+          return { ...g, ms: Date.now() - t }
+        }
+        const slow = await go('/slow')
+        eq([slow.how, slow.from, slow.to, slow.same], ['popstate', { at: '/', screen: 'home' }, { at: '/slow', screen: 'slow' }, false], 'slow')
+        ok(slow.ms >= 1400, `it waited for the module (${slow.ms} ms)`)
+        const same = await go('/same')
+        eq([same.to, same.same], [{ at: '/same', screen: 'home' }, true], 'same')
+        const moved = await go('/old')
+        eq([moved.to, moved.same], [{ at: '/new', screen: 'new' }, false], 'redirect')
+        await page.close()
+      })
+    } finally {
+      server.close()
+      await browser.close()
+    }
+  }
+}
 
 await check('PREVIEW_URL: a reused server is refused when its VITE_* settings do not fit the run', () => {
   const o = { origin: 'http://127.0.0.1:3000', bffPath: '/__bff', appviewPath: A.APPVIEW_PATH }

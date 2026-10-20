@@ -202,12 +202,13 @@ Flags
   --first-load <mode>  the account's first load goes wrong: fail (each of its collections' first
                        listRecords answers 503; Try again then loads) | hold (its reads held until
                        the shot). Implies --cold
-  --no-cold            keep the snapshot under --first-load
+  --no-cold            keep the snapshot under --first-load (nothing on screen marks it today)
   --no-shortcuts       turn the device's keyboard shortcuts off (tracker-keyboard-shortcuts)
   --jobs <n>           browser contexts in parallel (default 4)
   --out <dir>          default scripts/preview/out
   --keep               keep the dev server running on exit (prints the URL)
-  --verbose            echo every console message, page error and failed request
+  --verbose            echo every console message, page error and failed request, every write,
+                       and where each --goto landed
 
 Env
   PREVIEW_URL   reuse an already-running dev server instead of spawning one. It MUST have
@@ -1440,7 +1441,7 @@ async function main() {
           if (opts.safeArea) await setSafeArea(page, opts.safeArea)
           for (const step of opts.steps) {
             try {
-              await runStep(page, step)
+              await runStep(page, step, opts.verbose ? (m) => console.log(`    ${tag(m)}`) : null)
             } catch (e) {
               problems.push(tag(`step ${step.kind} "${step.arg}" failed: ${String(e.message || e).split('\n')[0]}`))
               break
@@ -1597,10 +1598,13 @@ function contractProblems(f, { phase, screen, theme, expectPath, steps }) {
 // order. A click finds a control by its accessible name first (exact, then
 // substring, across the roles a control can have), then any visible text;
 // `sel:` prefixes a CSS selector; `nth:<n>:<text>` picks the n-th match.
-async function runStep(page, step) {
-  // --goto: the app moves on to another path, no reload (flags.mjs#gotoPath).
-  if (step.kind === 'goto') await gotoPath(page, step.path || step.arg)
-  else if (step.kind === 'press') await page.keyboard.press(step.arg)
+async function runStep(page, step, log = null) {
+  // --goto: the app moves on to another path, no reload (flags.mjs#gotoPath);
+  // --verbose says how and where it landed.
+  if (step.kind === 'goto') {
+    const g = await gotoPath(page, step.path || step.arg)
+    log?.(`--goto ${step.arg}: ${g.how === 'router' ? 'through the router' : 'pushState and popstate (app/nav.js could not be had)'}, ${g.from.at} (${g.from.screen}) -> ${g.to.at} (${g.to.screen})${g.same ? ', the same <main> in place' : ''}`)
+  } else if (step.kind === 'press') await page.keyboard.press(step.arg)
   else if (step.kind === 'type') await page.keyboard.type(step.arg, { delay: 10 })
   else {
     const m = /^nth:(\d+):(.*)$/.exec(step.arg)

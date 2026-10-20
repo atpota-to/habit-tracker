@@ -205,7 +205,8 @@ printed as notes, not failures.
 --first-load <mode>  the account's first load goes wrong (below): fail (each of its collections'
                      first read answers 503; Try again then loads) | hold (every read of its
                      collections held until the shot). Implies --cold
---no-cold            keep the snapshot under --first-load (a returning device whose load fails)
+--no-cold            keep the snapshot under --first-load (a returning device whose load fails;
+                     nothing on screen marks it today, so the shots match the default ones)
 --no-shortcuts       turn this device's keyboard shortcuts off (tracker-keyboard-shortcuts = 0)
 --jobs <n>           browser contexts in parallel (default 4, max 8)
 --out <dir>          default scripts/preview/out (use your own when several people shoot at once)
@@ -213,8 +214,9 @@ printed as notes, not failures.
 --verbose            echo every console message, page error and failed request, every write
                      the app makes (a record's visibility, engagement, source, space, subject
                      and subjectDid first and whole, the rest clipped at 600 characters; a
-                     write --fail-writes refused says so) and what the fake AppView couldn't
-                     answer (a 400 or 500 from it is printed, and noted, without --verbose too)
+                     write --fail-writes refused says so), where each --goto landed, and what
+                     the fake AppView couldn't answer (a 400 or 500 from it is printed, and
+                     noted, without --verbose too)
 -h, --help           usage
 ```
 
@@ -656,15 +658,20 @@ the shots end as the default ones do (the file name gains `-cold`).
 
 `--first-load` makes that first load go wrong, so the loading and the
 failed-first-load states can be shot. It implies `--cold` (`--no-cold` keeps
-the snapshot: a returning device whose load fails, `-warm` in the name):
+the snapshot: a returning device whose load fails, `-warm` in the name; see
+the last paragraph for what that shows today):
 
 - `fail`: the first `com.atproto.repo.listRecords` of each of the account's
   own collections answers 503 (`{ success: false, code: 'UpstreamFailure' }`,
   as the BFF relays a PDS that didn't answer), so the store's first load
   fails (`status: 'error'`, its entries read throws) and the gate opens on an
   empty account: Home's "Your trackers didn't load" with Try again, the
-  Trackers list's error, You's and Achievements' level shapes, the log sheet's
-  picker, and LoadErrorPrompt's toast (Try again). Every later read goes
+  Trackers list's error, the same card with Try again in the level card's place
+  on You and Achievements ("Your level and badges come from them":
+  `screens/you/LoadFailed.jsx`), the log sheet's picker, and LoadErrorPrompt's
+  toast (Try again) where no screen draws its own card (a card holds it back
+  through `state/loadErrorStore.js#useLoadErrorCard`; Home's doesn't yet, so
+  Home's shots show the card and the toast). Every later read goes
   through, so `--click "Try again"` (the store's refresh) loads the account and
   the recovery can be shot. Reads of other repos and `getRecord` are left alone.
 - `hold`: every `listRecords` of the account's collections is held open until
@@ -672,6 +679,18 @@ the snapshot: a returning device whose load fails, `-warm` in the name):
   holds the boot screen (`data-app="booting"`, `data-screen="booting"`); the
   run accepts `ready` too, should the app draw its own loading shapes instead.
   The held reads don't count for the quiet wait.
+
+**What no mode reaches.** You's and Achievements' loading shapes (the level
+and badge skeletons) draw while the store's status is `idle` or `loading`,
+and the gate holds the boot screen for exactly those statuses
+(`app/gate.js#gatePhase`), so `hold` shoots the boot screen on `/profile` and
+`/achievements` too, and so does a Try again while it runs (the refresh sets
+`loading` again). **`-warm` shows nothing of its own today:** a device with a
+snapshot keeps painting it when the load fails (`state/trackerStore.js#load`
+leaves `status: 'ready'` and only stamps `settledAt`), and LoadErrorPrompt
+speaks only for `status: 'error'`, so `--first-load fail --no-cold` and
+`--first-load hold --no-cold` shoot the same PNGs as the default run. The flag
+is there for when a screen says a refresh failed.
 
 `--verbose` prints each read `fail` refused. `--first-load` doesn't go with
 `--logged-out`, `--booting` or `--all`.
@@ -696,6 +715,19 @@ device's state from the earlier steps (a let-go catch-up, a toast, an open
 draft, the offline store) carries over. The argument is a path or a shortcut
 (`checkin:evening`, `detail:Run`). Offline it needs the screen's module
 loaded, which `--preload` (on with `--offline`) sees to.
+
+The wait is more than a selector, because the router runs with
+`v7_startTransition` (`src/main.jsx`): while the next screen's chunk loads,
+React keeps the old screen up rather than the loading fallback, and the old
+`<main>` would pass at once. So it waits for the address to move (to the
+path, or anywhere else should the route redirect: `/feed` lands on
+`/friends`), then for every script the move asked the dev server for to load
+or fail, then for a new `<main>` (or a different `data-screen`) that isn't the
+fallback. A route that renders the screen already up keeps its `<main>`
+(`/check-ins/morning` to `/check-ins/evening`); with nothing left to load,
+that is taken as landed after 1.2 s. `--verbose` says how it went and where
+it landed (`--goto /check-in/evening: through the router, / (home) ->
+/check-in/evening (checkin)`).
 
 ```
 node scripts/preview/shoot.mjs / --variant evening:2 --now 2026-10-18T20:40 --clock 2026-10-19T07:30 --click "Let it go" --goto /check-in/evening --tag letgo
@@ -828,7 +860,7 @@ states the artboards draw; comma-separate to combine.
 | `dashboards` | two custom boards: **Weekly review** (Run weekly bars with the goal, Mood line, Water calendar, Reading time figure, Strength volume bars) and **Garden** (a Garden log calendar). Open one with `--variant dashboards "board:Weekly review"` (or `/trackers/board?board=<rkey>`) | P6.8 |
 | `connected` | records from other apps in the repo (Bluesky posts, some with a link card, likes and follows; teal.fm plays with `artistName` and `playedTime`; the Bluesky profile, which the picker hides; and `xyz.statusphere.status`, an app it can't name), plus **Posts**, a number tracker counting the posts since it was connected 12 days ago, with the entries the sync writes, and **Links shared**, a count with nothing logged yet (its settings can connect it). Reach them with `--variant connected detail:Posts` and `detail:"Links shared"` | P6.9 |
 | `no-trackers` | onboarded (`onboardedAt` set, so first run doesn't open) with nothing to track: no trackers, entries, folders, boards, challenges, joins, occurrences or clock. Deleting a tracker takes it out of every check-in, so the check-ins record stays with Morning, Evening and Mood each naming none (the check-in route reads "Nothing to ask in this check-in", Check-ins "No trackers"), and this device keeps its times. Follows, blocks, the profile and the singletons stay; with `connected`, so do the other apps' records | P6.18: Home's "Nothing to track yet", the log sheet's empty picker, Trackers' "No trackers yet" list and board |
-| `all-archived` | every tracker archived (`archivedAt`, and `updatedAt` with it) a minute apart from 10 minutes before `now`, after their last entry; the check-ins still name them, so none has anything to ask | P6.18: Home's "Every tracker is archived", the log sheet's empty picker, Trackers' archived section |
+| `all-archived` | every tracker archived (`archivedAt`, and `updatedAt` with it) a minute apart from 10 minutes before `now`, after their last entry at the default `--now` (the base fixture dates today's entries at set times whatever `--now` says, so at a morning `--now` some trackers are archived before entries later that day); the check-ins still name them, so none has anything to ask | P6.18: Home's "Every tracker is archived", the log sheet's empty picker, Trackers' archived section |
 | `reminders-off` | this device's check-in settings say `remind: false` for every check-in (the app reads it as it reads the key absent); the records are the default ones | P6.18: no "This device will remind you" (the setup's privacy line reads "the times stay on this device") |
 
 `no-trackers` refuses `first-run`, `all-archived`, `evening:*`, `count`,
