@@ -87,7 +87,8 @@ re-renders every subscriber. For heavy screens add a selector hook in
 
 | Field | Type | Notes |
 |---|---|---|
-| `status` | `'idle' \| 'loading' \| 'ready' \| 'error'` | `ready` at once when a snapshot exists; `error` only if the first load fails with no snapshot; an offline cold start with no snapshot is `ready` with empty arrays |
+| `status` | `'idle' \| 'loading' \| 'ready' \| 'error'` | `ready` at once when a snapshot exists; `error` only if the first load fails with no snapshot, and it stays `error` while a load runs again (`retrying` below); an offline cold start with no snapshot stays `loading` (the gate shows the offline boot screen) |
+| `retrying` | boolean | a load is running again after the first one failed (`status` `error`): the gate keeps the app up, so an open flow keeps its draft; a Try again reads it to show itself busy |
 | `error` | string \| null | first-load failure message |
 | `trackers` | `Tracker[]` | all six substrates, public and space, newest `updatedAt` (or `createdAt`) first, **archived included** (`value.archivedAt`) |
 | `entriesByTracker` | `{ [trackerUri]: Entry[] }` | ascending by `value.date`, then `createdAt` (`trackerService.byEntryTime`); no key for a tracker without entries |
@@ -1463,7 +1464,7 @@ lives before deleting its legacy screen.
 | Sign in; empty submit focuses the field; show `authError` | `login(handle)` | NET |
 | Create an account: pick a host | `PDS_HOSTS`, `login(host.host)` | NET |
 | Sample week (P6.1), drawn at the Sunday evening on or before the visit | `landingModel(now)` over `buildLandingWeek(landingMoment(now))` | |
-| Landing sections: How a check-in works, Trackers without a check-in, Friends and challenges, How your data works (`screens/landing/DataLevels`, shared with first run), Start with what you already keep track of | copy | |
+| Landing sections: How a check-in works, Trackers without a check-in, Friends and challenges, How your data works (`screens/landing/DataLevels`), Start with what you already keep track of | copy | |
 
 ### 6.15 App-wide
 

@@ -15,7 +15,14 @@
 // rather than by the node, which unmounts with the page: its tag, its href,
 // its words and which of the matching ones it was. Coming back, that control
 // takes focus once the screen has drawn it; if it is gone (the row was
-// deleted, a section is collapsed) focus goes to <main> as before.
+// deleted, a section is collapsed) focus goes to <main> as before. A page
+// opened from the shell's chrome (the sidebar, the tab bar, a toast: outside
+// <main> and outside any sheet) has no opener on the page, so Back settles
+// on <main>.
+//
+// A page is its path and its query: a group's page is /friends/groups?group=
+// on the Groups screen. A query that changes in place (REPLACE: Trackers'
+// ?group=folder) is the same page, and focus stays where it is.
 import { useEffect } from 'react'
 import { useLocation, useNavigationType } from 'react-router-dom'
 
@@ -86,10 +93,17 @@ let listening = false
 function noteControl(e) {
   // Not while a new page is drawing ahead of the effect that names it (an
   // autofocused control there isn't the old page's).
-  if (window.location.pathname !== lastPath) return
+  if (window.location.pathname + window.location.search !== lastPage) return
   const main = document.getElementById('main')
   const el = e.target?.closest?.(CONTROL)
-  if (!main || !el || !main.contains(el)) return
+  if (!main || !el) return
+  if (!main.contains(el)) {
+    // The shell's chrome: what it opens has no opener on this page. A sheet
+    // or a dialog (portaled outside <main>) was opened from it, so its
+    // controls leave the page's opener be.
+    if (!el.closest('[data-overlay]')) lastUsed = { key: currentKey, desc: null }
+    return
+  }
   const desc = describeControl(el, main)
   if (desc) lastUsed = { key: currentKey, desc }
 }
@@ -111,16 +125,16 @@ function remember(key, desc) {
 
 /* ---- the hook ------------------------------------------------------------- */
 
-// The last path a layout saw, and the focus move still owed (null, or
+// The last page (path and query) a layout saw, and the focus move still owed (null, or
 // `{ opener }`, the description to put focus back on). Both are kept across
 // layouts (a move from the Shell to a flow remounts the layout) and across
 // StrictMode's effect re-run (its cleanup cancels the frame loop; the re-run
 // picks the owed move up again).
-let lastPath = null
+let lastPage = null
 let owed = null
 
 export function useRouteFocus() {
-  const { pathname, key } = useLocation()
+  const { pathname, search, key } = useLocation()
   const navigation = useNavigationType()
 
   useEffect(() => {
@@ -128,10 +142,12 @@ export function useRouteFocus() {
     // Leaving an entry: keep the last control used on it.
     if (currentKey !== null && currentKey !== key && lastUsed?.key === currentKey) remember(currentKey, lastUsed.desc)
     currentKey = key
-    if (lastPath === null) lastPath = pathname
-    if (lastPath !== pathname) {
-      lastPath = pathname
-      owed = { opener: navigation === 'POP' ? openers.get(key) || null : null }
+    const page = pathname + search
+    if (lastPage === null) lastPage = page
+    if (lastPage !== page) {
+      const inPlace = navigation === 'REPLACE' && lastPage.split('?')[0] === pathname
+      lastPage = page
+      if (!inPlace) owed = { opener: navigation === 'POP' ? openers.get(key) || null : null }
     }
     if (!owed) return undefined
     let frame = 0
@@ -165,7 +181,7 @@ export function useRouteFocus() {
     }
     raf = requestAnimationFrame(tick)
     return () => cancelAnimationFrame(raf)
-  }, [pathname, key, navigation])
+  }, [pathname, search, key, navigation])
 }
 
 export default useRouteFocus

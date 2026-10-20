@@ -20,6 +20,18 @@ export function syncWords({ online = true, pending = 0, syncing = false, unreach
   return ''
 }
 
+/**
+ * Draw the words in a page now? Where the status takes a line of the page
+ * (a phone's title row, a flow's bar row) its coming and going moves what is
+ * under it, so only what lasts is drawn at once: offline and the server
+ * unreachable. The online words ("Syncing", "3 changes to sync") wait until
+ * changes have waited a few seconds (syncStore's `waited`), so a write that
+ * lands in a moment draws nothing.
+ */
+export function syncShown({ online = true, unreachable = false, waited = false } = {}) {
+  return !online || !!unreachable || !!waited
+}
+
 /** Which connection state the words describe: 'online' | 'offline' | 'unreachable'. */
 export function connectionOf({ online = true, unreachable = false } = {}) {
   if (!online) return 'offline'

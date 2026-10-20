@@ -59,7 +59,9 @@ let sessionGen = 0
 // in this session came back at all (complete, partial or failed), or null:
 // the gate holds an empty snapshot on the loading screen until it is set
 // (app/gate.js), so a partial or failed load can't hold it there forever.
-const INITIAL_STATE = { status: 'idle', trackers: [], entriesByTracker: {}, folders: [], challenges: [], participations: [], follows: [], likes: [], blocks: [], dashboards: [], widgets: [], preferences: null, progress: null, referral: null, profile: null, runningTimer: null, timerConflicts: [], pendingReferrer: null, checkins: null, checkinRecords: [], loadedAt: null, settledAt: null, error: null }
+// `retrying` is true while a load runs again after the first one failed
+// (status 'error', which it keeps meanwhile: see load()).
+const INITIAL_STATE = { status: 'idle', trackers: [], entriesByTracker: {}, folders: [], challenges: [], participations: [], follows: [], likes: [], blocks: [], dashboards: [], widgets: [], preferences: null, progress: null, referral: null, profile: null, runningTimer: null, timerConflicts: [], pendingReferrer: null, checkins: null, checkinRecords: [], loadedAt: null, settledAt: null, error: null, retrying: false }
 let state = { ...INITIAL_STATE }
 // The 'self' singletons whose value the PDS confirmed (a record, or null for
 // absent): by a load this session, or by the one the snapshot was saved after.
@@ -227,6 +229,7 @@ export function resetTrackers({ forgetSnapshot = false } = {}) {
   _confirming.clear()
   _spaceTrackerReads = new Map()
   _spaceFailStreak = new Map()
+  retries = 0
   initCheckinDevice(null)
   set({ ...INITIAL_STATE })
   setSync({ pending: 0, syncing: false })
@@ -434,6 +437,8 @@ function overlayLocalWrites(slices, local) {
 // that started earlier can't replace a later one's result with an older read.
 let loadSeq = 0
 let appliedLoadSeq = 0
+// Loads in flight that started from 'error' (`state.retrying` while any is).
+let retries = 0
 
 export async function load() {
   if (!agent || !did) return
@@ -442,7 +447,15 @@ export async function load() {
   // has never read empty and 'ready' (the first-run wizard would open over an
   // existing account). The reconnect resync loads it.
   if (!isOnline()) return
-  if (state.status !== 'ready') set({ status: 'loading', error: null })
+  // Once the first load has failed the app is up, empty, so a load after it
+  // (Try again, the reconnect and foreground resyncs) keeps 'error' and says
+  // `retrying`: 'loading' is the gate's booting, which would swap the app for
+  // the boot screen and lose an open flow's draft.
+  const retry = state.status === 'error'
+  if (retry) {
+    retries += 1
+    if (!state.retrying) set({ retrying: true })
+  } else if (state.status !== 'ready') set({ status: 'loading', error: null })
   const gen = sessionGen
   const seq = ++loadSeq
   const token = beginLoad()
@@ -547,6 +560,10 @@ export async function load() {
     else set({ settledAt: Date.now() })
   } finally {
     endLoad(token)
+    if (retry && gen === sessionGen) {
+      retries = Math.max(0, retries - 1)
+      if (!retries && state.retrying) set({ retrying: false })
+    }
   }
 }
 

@@ -5,6 +5,12 @@
 // and on the offline loading screen. Nothing is drawn when everything is
 // synced: a working app says nothing about its plumbing.
 //
+// On a phone and in a flow the pill takes a line of the page, so only what
+// lasts is drawn at once (offline, the server unreachable); the online words
+// wait until changes have waited a few seconds (syncWords.js#syncShown,
+// syncStore's `waited`), so a write that lands in a moment never moves the
+// page under the finger. The sidebar's are drawn at once.
+//
 //   offline                 "Offline" / "Offline · 3 changes to sync"
 //   server unreachable      "Can’t reach the server" (useAuth().offline: the
 //                           backend didn't answer at launch)
@@ -22,7 +28,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useAuth } from '../hooks/useAuth.js'
 import { useSync } from '../state/syncStore.js'
 import { Icons } from '../ui'
-import { connectionOf, syncWords } from './syncWords.js'
+import { connectionOf, syncShown, syncWords } from './syncWords.js'
 import s from './SyncStatus.module.css'
 
 const NOTICE = {
@@ -50,12 +56,13 @@ export default function SyncStatus({ layout = 'sidebar', surface, className }) {
   const words = syncWords(state)
   const connection = connectionOf(state)
   const notice = useConnectivityNotice(connection)
+  const drawn = !!words && (layout !== 'phone' || syncShown(state))
   return (
     <>
       <span role="status" className="sr">
         {notice}
       </span>
-      {words && (
+      {drawn && (
         <span
           className={[s.status, layout === 'phone' ? s.phone : s.side, surface === 'checkin' && s.checkin, surface === 'solid' && s.solid, className]
             .filter(Boolean)

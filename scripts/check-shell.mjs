@@ -7,7 +7,8 @@
 //                     interrupts a check-in)
 //   app/keyboard.js   keyName, isTextTarget, the layer stack (newest wins,
 //                     `false` passes down, character keys off with the setting)
-//   app/syncWords.js  the sync status words
+//   app/syncWords.js  the sync status words, and when a page draws them
+//   state/syncStore.js  busySince (when changes began waiting to sync)
 //   app/useRouteFocus.js  describeControl / findControl (Back puts focus on
 //                     the control that opened the page)
 //   state/celebrationStore.js  a celebration taken back (retractCelebration)
@@ -47,7 +48,8 @@ const nav = await load('src/app/nav.js')
 const gate = await load('src/app/gate.js')
 const overlays = await load('src/app/overlays.js')
 const keyboard = await load('src/app/keyboard.js')
-const { syncWords, connectionOf } = await load('src/app/syncWords.js')
+const { syncWords, syncShown, connectionOf } = await load('src/app/syncWords.js')
+const syncStore = await load('src/state/syncStore.js')
 const ui = await load('src/state/uiStore.js')
 const { isFlowPath } = await load('src/utils/permalinks.js')
 const device = await load('src/state/checkinDevice.js')
@@ -166,6 +168,7 @@ await group('gate · gatePhase', () => {
   ok(G({ store: { status: 'loading' } }) === 'booting', 'signed in, the first load in flight')
   ok(G({}) === 'ready', 'signed in with data')
   ok(G({ store: { ...ready, status: 'error' } }) === 'ready', 'a failed first load still opens the app (app/effects/LoadErrorPrompt says so, with Try again)')
+  ok(G({ store: { ...ready, status: 'error', retrying: true } }) === 'ready', 'a load running again after it keeps the app up (an open flow keeps its draft)')
   ok(G({ store: empty }) === 'onboarding', 'a confirmed empty account')
   ok(G({ store: { ...empty, loadedAt: null } }) === 'booting', 'an empty snapshot waits for the first load (no Home flash before first run)')
   ok(G({ store: { ...empty, loadedAt: null, settledAt: 5 } }) === 'ready', 'empty from a snapshot after a partial load: not first run')
@@ -367,6 +370,31 @@ await group('syncWords', () => {
   ok(syncWords({ online: false, unreachable: true }) === 'Offline', 'offline wins over unreachable')
   ok(connectionOf({ online: true }) === 'online' && connectionOf({ online: false }) === 'offline', 'connectionOf online / offline')
   ok(connectionOf({ online: true, unreachable: true }) === 'unreachable', 'connectionOf unreachable')
+})
+
+await group('syncShown · a page draws only what lasts at once', () => {
+  ok(syncShown({ online: false }), 'offline at once')
+  ok(syncShown({ online: false, pending: 2 }), 'offline with a queue at once')
+  ok(syncShown({ online: true, unreachable: true }), 'the server unreachable at once')
+  ok(!syncShown({ online: true, pending: 1, syncing: true }), 'a write just made: not yet (it lands in a moment)')
+  ok(syncShown({ online: true, pending: 1, waited: true }), 'changes that have waited')
+  ok(!syncShown(), 'nothing waiting')
+})
+
+await group('syncStore · waited', async () => {
+  syncStore.setSync({ pending: 0, syncing: false })
+  ok(syncStore.getSync().waited === false, 'nothing to sync: not waited')
+  syncStore.setSync({ pending: 1 })
+  ok(syncStore.getSync().waited === false, 'a change just queued: not waited yet')
+  syncStore.setSync({ pending: 0 })
+  ok(syncStore.getSync().waited === false, 'synced in a moment: never says so')
+  syncStore.setSync({ pending: 1 })
+  syncStore.setSync({ syncing: true })
+  syncStore.setSync({ online: false })
+  await new Promise((r) => setTimeout(r, syncStore.WAIT_MS + 50))
+  ok(syncStore.getSync().waited === true, 'still waiting after the wait (a flush, offline between): waited')
+  syncStore.setSync({ online: true, pending: 0, syncing: false })
+  ok(syncStore.getSync().waited === false, 'synced: cleared')
 })
 
 await group('permalinks · isFlowPath (the new flows)', () => {
