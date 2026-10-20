@@ -399,6 +399,9 @@ await group('states and loose ends (P6.18)', async () => {
   eq(ms({ status: 'ready', loadedAt: null, settledAt: 5 }, true), 'failed', 'a snapshot whose load failed: not gone, Try again')
   eq(ms({ status: 'ready', loadedAt: null, settledAt: null }, false), 'offline', 'a snapshot, offline: needs a connection')
   eq(ms({ status: 'ready', loadedAt: 4, settledAt: 5 }, false), 'gone', 'a whole load came back without it: gone')
+  // A tracker with nothing logged: the month says nothing (the head and the history do).
+  eq(tp.monthModel(T('Run'), [], now, now).meta, '', 'nothing ever logged: no month words')
+  eq(tp.monthModel(T('Run'), [{ value: { date: '2026-09-02', value: 50 } }], now, now).meta, 'Nothing yet', 'an empty month of a tracker with history still says so')
 })
 
 console.log(`\n${checks - failures} of ${checks} checks passed`)

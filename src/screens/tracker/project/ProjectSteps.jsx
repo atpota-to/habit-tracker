@@ -157,7 +157,8 @@ export default function ProjectSteps({ tracker, ctx, headingLevel = 2, editable 
       action={canChange && model.total ? { label: editing ? 'Done' : 'Edit steps', onClick: () => setEditing((e) => !e) } : undefined}
     >
       <div className={p.body}>
-        {model.total === 0 && <p className={p.note}>{canChange ? 'No steps yet. Add the first one.' : 'No steps yet.'}</p>}
+        {/* None yet: the head says so, and the add field below is the way on (one fact, one place). */}
+        {model.total === 0 && !canChange && <p className={p.note}>No steps yet.</p>}
         {model.total > 0 &&
           (editing && canChange ? (
             <ol className={p.editList} aria-label="Steps, in order" ref={listRef}>

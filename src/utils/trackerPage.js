@@ -529,7 +529,8 @@ export function monthModel(tracker, entries = [], anchor = new Date(), now = new
     startWeekday: (first.getDay() + 6) % 7,
     done,
     today,
-    meta: monthMeta(tracker, inMonth, logged, done.length),
+    // Nothing ever logged: the head and the history say so, so the month doesn't too (one fact, one place).
+    meta: (entries || []).some((e) => e?.value?.date) ? monthMeta(tracker, inMonth, logged, done.length) : '',
     hasPrev: earliest.slice(0, 7) < key,
     hasNext: key < nowKey,
   }
@@ -779,9 +780,8 @@ export function mainAction(tracker, entries = [], running = null, { ctx, now = n
   if (substrate === 'project') {
     const rows = resolveMilestones(tracker, ctx?.trackers || [], ctx?.entriesByTracker || {}, now)
     const next = stepsInOrder(rows).find((m) => !m.done && !m.linked)
-    return next
-      ? { main: { kind: 'milestone', label: `Mark ${next.title || 'the next step'} done`, milestoneId: next.id }, quick: null, reason: '' }
-      : { ...none, reason: rows.length ? '' : 'Add steps in settings.' }
+    // Every step done or linked, or none yet (the page's Steps section adds the first): no foot.
+    return next ? { main: { kind: 'milestone', label: `Mark ${next.title || 'the next step'} done`, milestoneId: next.id }, quick: null, reason: '' } : none
   }
   // number
   const input = inputMethodOf(tracker) || 'value'
