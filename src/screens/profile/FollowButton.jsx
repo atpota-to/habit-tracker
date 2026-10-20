@@ -12,7 +12,7 @@ import { Button } from '../../ui'
 import { followUser, isBlocked, isFollowing, unfollowUser, useTrackers } from '../../state/trackerStore.js'
 import { pushToast } from '../../state/toastStore.js'
 import { useOwnRecords } from '../../hooks/useOwnRecords.js'
-import { FOLLOWS_UNKNOWN } from '../../utils/engagement.js'
+import { FOLLOW_WAITS } from '../../utils/engagement.js'
 
 /** `name` is what the button's accessible name calls them; without one it says "this account". */
 export default function FollowButton({ did, name, size = 'lg', full = false, variant, className }) {
@@ -22,7 +22,7 @@ export default function FollowButton({ did, name, size = 'lg', full = false, var
   const following = !blocked && isFollowing(did)
   const who = name || 'this account'
   if (!blocked && !following && own !== 'known') {
-    const why = FOLLOWS_UNKNOWN[own]
+    const why = FOLLOW_WAITS[own]
     return why ? (
       <Button variant="secondary" size={size} full={full} aria-disabled="true" className={className} aria-label={`Follow ${who}`} onClick={() => pushToast(why, 'info')}>
         Follow

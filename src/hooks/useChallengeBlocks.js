@@ -12,11 +12,13 @@
 // never stands for "nobody blocked you" for the rest of the session.
 //
 // useBlockedBy(viewerDid, owner) is one account's side of the same read:
-// `{ known, blocked, iBlocked, failed, retry }`. `known` is false until the
-// read has answered (and stays false after a failure, with `failed`), so a
-// profile can hold its reads of them until it can say; `blocked` is "they
+// `{ known, blocked, iBlocked, failed, busy, retry }`. `known` is false until
+// the read has answered (and stays false after a failure, with `failed`), so
+// a profile can hold its reads of them until it can say; `blocked` is "they
 // blocked you"; `iBlocked` is the AppView's row of you blocking them, which
-// a screen counts only while the store's own blocks aren't loaded.
+// a screen counts only while the store's own blocks aren't loaded; `busy` is
+// true while a read runs, so a Try again after a failed read shows it is
+// reading again (the failure stays on screen until it answers).
 //
 // unblockAccount(viewerDid, did) unblocks through the store and forgets the
 // AppView's row of that block for the session (it stays until the consumer
@@ -53,11 +55,16 @@ function readRemote(viewerDid) {
   return p
 }
 
-/** `{ edges, failed, retry }` for `viewerDid`: read once, again after a failure on reconnect or retry(). */
+/**
+ * `{ edges, failed, busy, retry }` for `viewerDid`: read once, again after a
+ * failure on reconnect or retry(); `busy` while a read runs.
+ */
 function useRemoteEdges(viewerDid) {
   const { online } = useSync()
   const [state, setState] = useState({ key: null, edges: null, failed: false })
   const [nonce, setNonce] = useState(0)
+  // The viewer DID whose read is running (null when none is).
+  const [reading, setReading] = useState(null)
   // Another surface's read this session answers for this one too.
   const mine = state.key === viewerDid ? state : null
   const edges = (viewerDid && remote.get(viewerDid)) || mine?.edges || null
@@ -65,14 +72,19 @@ function useRemoteEdges(viewerDid) {
   useEffect(() => {
     if (!viewerDid || answered) return undefined
     let alive = true
-    readRemote(viewerDid).then((got) => alive && setState({ key: viewerDid, edges: got, failed: !got }))
+    setReading(viewerDid)
+    readRemote(viewerDid).then((got) => {
+      if (!alive) return
+      setState({ key: viewerDid, edges: got, failed: !got })
+      setReading(null)
+    })
     return () => {
       alive = false
     }
     // `online` and `nonce` read it again after a failure.
   }, [viewerDid, answered, online, nonce])
   const retry = useCallback(() => setNonce((n) => n + 1), [])
-  return { edges, failed: !edges && !!mine?.failed, retry }
+  return { edges, failed: !edges && !!mine?.failed, busy: !edges && !!viewerDid && reading === viewerDid, retry }
 }
 
 export function useChallengeBlocks(viewerDid) {
@@ -92,9 +104,9 @@ export function useChallengeBlocks(viewerDid) {
 /** Has `owner` blocked you (or, by the AppView, you them)? Only the AppView can say; dark, it is known and no. */
 export function useBlockedBy(viewerDid, owner) {
   const key = viewerDid && owner && viewerDid !== owner ? viewerDid : null
-  const { edges, failed, retry } = useRemoteEdges(key)
-  if (!key) return { known: true, blocked: false, iBlocked: false, failed: false, retry }
-  return { known: !!edges, blocked: !!edges && edges.incoming.has(owner), iBlocked: !!edges && edges.outgoing.has(owner), failed, retry }
+  const { edges, failed, busy, retry } = useRemoteEdges(key)
+  if (!key) return { known: true, blocked: false, iBlocked: false, failed: false, busy: false, retry }
+  return { known: !!edges, blocked: !!edges && edges.incoming.has(owner), iBlocked: !!edges && edges.outgoing.has(owner), failed, busy, retry }
 }
 
 export function unblockAccount(viewerDid, did) {

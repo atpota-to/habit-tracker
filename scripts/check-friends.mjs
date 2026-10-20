@@ -432,8 +432,8 @@ check('the gate: everyone, your own, followers, following, nobody, a space', () 
 check('the gate before the store has read your follows: it says why it waits, never that you don\'t follow them', () => {
   const mk = (engagement) => F.clusterItems([row(mira, { name: 'Run', value: 10, engagement, at: '2026-10-18T10:00:00' })])[0]
   const failed = F.cardGate(mk('followers'), { viewerDid: PREVIEW_DID, own: 'failed' })
-  eq([failed.allowed, failed.reason], [false, 'Who you follow couldn’t be loaded.'])
-  eq(F.cardGate(mk('followers'), { viewerDid: PREVIEW_DID, own: 'offline' }).reason, 'Who you follow loads when you’re back online.')
+  eq([failed.allowed, failed.reason], [false, 'Likes and replies wait for who you follow, which couldn’t be loaded.'])
+  eq(F.cardGate(mk('followers'), { viewerDid: PREVIEW_DID, own: 'offline' }).reason, 'Likes and replies wait for who you follow, which loads when you’re back online.')
   eq(F.cardGate(mk('followers'), { viewerDid: PREVIEW_DID, own: 'wait' }), { allowed: false, reason: '', needsEdge: false }, 'loading: no words yet')
   eq(F.cardGate(mk('followers'), { viewerDid: PREVIEW_DID, own: 'failed', follows: () => true }).allowed, true, 'a follow the store holds is yours')
   eq(F.cardGate(mk('mutuals'), { viewerDid: PREVIEW_DID, own: 'failed', edge: false }).reason, 'Only mutuals can respond here.', 'they don\'t follow you: that settles it')

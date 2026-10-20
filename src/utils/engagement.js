@@ -94,9 +94,15 @@ export function needsViewerEdge(mode) {
 }
 
 // Until the store has read your follows (a failed first load holds none),
-// not following someone proves nothing: Follow, and a gate that needs your
-// follow, say why they wait ('wait' says nothing: it lands soon).
+// not following someone proves nothing: a gate that needs your follow says
+// what waits and why, in one sentence (FOLLOWS_UNKNOWN, the line under a card
+// or a thread), and Follow says why it waits (FOLLOW_WAITS, its toast). 'wait'
+// says nothing: it lands soon.
 export const FOLLOWS_UNKNOWN = {
+  failed: 'Likes and replies wait for who you follow, which couldn’t be loaded.',
+  offline: 'Likes and replies wait for who you follow, which loads when you’re back online.',
+}
+export const FOLLOW_WAITS = {
   failed: 'Who you follow couldn’t be loaded.',
   offline: 'Who you follow loads when you’re back online.',
 }

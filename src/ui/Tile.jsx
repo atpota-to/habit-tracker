@@ -26,9 +26,13 @@ const cx = (...a) => a.filter(Boolean).join(' ')
  *   children     the one chart (MiniBars, Ring, DayBoxes, MiniLine,
  *                TrendLine, HBar, TileSession, TileQuote)
  *   caption      a line under the chart ("Next: splashback")
- *   action       { label, icon?, text?, onClick, pressed? }: one round
- *                button (44px), e.g. "+" to add a glass of water. Its
- *                `label` is the accessible name.
+ *   action       { label, icon?, text?, onClick, pressed?, disabled?,
+ *                busy? }: one round button (44px), e.g. "+" to add a glass
+ *                of water. Its `label` is the accessible name. `disabled`
+ *                holds it as Button does: aria-disabled, still focusable,
+ *                dimmed; a press still calls onClick, so the screen can say
+ *                why it holds. `busy` sets aria-busy and draws Button's
+ *                spinner over the words; presses are ignored.
  *   href / linkAs / onSelect   make the tile open something. The title
  *                becomes the link (or button) and its hit area covers the
  *                whole tile, so the action stays a separate control.
@@ -119,21 +123,34 @@ export default function Tile({
       </div>
     ) : null
 
+  const actionBusy = !!action?.busy
   const actionEl = action ? (
     <button
       type="button"
       className={s.action}
       data-text={action.text ? '' : undefined}
+      data-busy={actionBusy || undefined}
       aria-label={action.label}
       aria-pressed={action.pressed === undefined ? undefined : !!action.pressed}
-      onClick={action.onClick}
+      aria-disabled={action.disabled || actionBusy ? 'true' : undefined}
+      aria-busy={actionBusy || undefined}
+      onClick={actionBusy ? (e) => e.preventDefault() : action.onClick}
     >
-      {action.icon ? (
-        <span aria-hidden="true" className={s.actionIcon}>
-          {action.icon}
+      <span className={s.actionContent}>
+        {action.icon ? (
+          <span aria-hidden="true" className={s.actionIcon}>
+            {action.icon}
+          </span>
+        ) : null}
+        {action.text ? <span aria-hidden={action.label ? 'true' : undefined}>{action.text}</span> : null}
+      </span>
+      {actionBusy && (
+        <span className={s.actionSpinner} aria-hidden="true">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round">
+            <path d="M12 3.5a8.5 8.5 0 1 0 8.5 8.5" />
+          </svg>
         </span>
-      ) : null}
-      {action.text ? <span aria-hidden={action.label ? 'true' : undefined}>{action.text}</span> : null}
+      )}
     </button>
   ) : null
 

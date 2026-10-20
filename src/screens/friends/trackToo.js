@@ -21,7 +21,7 @@ const busy = new Set()
 export const TRACK_TOO_WAITS = {
   wait: { toast: 'Your trackers are still loading.', label: 'your trackers are still loading' },
   failed: { toast: 'Couldn’t load your trackers, so whether you track this already isn’t known.', label: 'your trackers couldn’t be loaded' },
-  offline: { toast: 'Whether you track this already shows when you’re back online.', label: 'your trackers load when you’re back online' },
+  offline: { toast: 'Your trackers load when you’re back online, and then you can track this too.', label: 'your trackers load when you’re back online' },
 }
 
 /** Copy a discovery row (`{ uri, did, handle, kind, name, record }`); resolves the new tracker or null. */

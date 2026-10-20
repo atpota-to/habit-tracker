@@ -227,7 +227,12 @@ check('ties share a rank; the gap names the rank above', () => {
   const first = G.rankRows([{ id: 'y', current: 12, you: true }, { id: 'z', current: 5.7 }], autumn.value)
   eq(G.gapWords(first, autumn.value), '6.3 km ahead of 2nd')
   const level = G.rankRows([{ id: 'y', current: 5, you: true }, { id: 'z', current: 5 }], autumn.value)
-  eq(G.gapWords(level, autumn.value), 'Level with 2nd')
+  eq(G.gapWords(level, autumn.value), 'Level with 1st', 'a 1st everyone shares names 1st, not a rank nobody holds')
+  const allFirst = G.rankRows([{ id: 'x', current: 5 }, { id: 'y', current: 5, you: true }, { id: 'z', current: 5 }], autumn.value)
+  eq(allFirst.map((r) => r.rank), [1, 1, 1])
+  eq(G.gapWords(allFirst, autumn.value), 'Level with 1st', 'three level at 1st')
+  const sharedFirst = G.rankRows([{ id: 'x', current: 5 }, { id: 'y', current: 5, you: true }, { id: 'z', current: 2 }], autumn.value)
+  eq(G.gapWords(sharedFirst, autumn.value), '3.0 km ahead of 3rd', 'a shared 1st reads the gap to the next rank held')
   eq(G.gapWords([{ id: 'y', current: 5, you: true, rank: 1 }], autumn.value), '', 'alone')
 })
 

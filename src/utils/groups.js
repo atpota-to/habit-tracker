@@ -362,7 +362,8 @@ export function rankRows(rows, v) {
 
 /**
  * The gap in ranks, never names: "4.4 km to 2nd", "6.3 km ahead of 2nd",
- * "Level with 2nd"; '' alone or not on the board.
+ * "Level with 2nd", "Level with 1st" when everyone shares 1st; '' alone or not
+ * on the board.
  */
 export function gapWords(ranked, v, fmt = fmtFor(v), unit = unitOf(v)) {
   const rows = ranked || []
@@ -375,7 +376,7 @@ export function gapWords(ranked, v, fmt = fmtFor(v), unit = unitOf(v)) {
     const next = rows.find((r, j) => j !== i && r.rank > 1) || rows.find((r, j) => j !== i)
     if (!next) return ''
     const gap = Math.abs(mine - (num(next.current) ?? 0))
-    return gap > 0 && next.rank > 1 ? `${fmt(gap)}${u} ahead of ${ordinal(next.rank)}` : 'Level with 2nd'
+    return gap > 0 && next.rank > 1 ? `${fmt(gap)}${u} ahead of ${ordinal(next.rank)}` : `Level with ${ordinal(next.rank)}`
   }
   const above = [...rows.slice(0, i)].reverse().find((r) => r.rank < rows[i].rank)
   if (!above) return ''

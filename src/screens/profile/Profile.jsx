@@ -101,7 +101,9 @@ export default function Profile() {
   const { session } = useAuth()
   const tab = profileTab(tabParam)
   const me = isMe(actor, { did: session?.did, handle: session?.handle })
-  const { did, status } = usePeopleActor(actor)
+  // Your own handle needs no resolving (a link to your own followers by
+  // handle never reads "Can't find this account"): the session has your DID.
+  const { did, status } = usePeopleActor(me && session?.did ? session.did : actor)
   const hint = location.state?.hint || null
   // The URL's handle is the best name we have until their profile lands.
   const urlHandle = actor && !actor.startsWith('did:') ? actor.replace(/^@/, '') : ''
@@ -294,11 +296,17 @@ function Head({ did, actor, p, titleId, level, levelLoading = false, iBlocked = 
   const person = { did, handle, name: displayName || undefined }
   const sayName = displayName || (handle ? `@${handle}` : undefined)
   // A count prints only once the AppView has shown it answers (data-map §3.1),
-  // and never a 0 followers beside your own follow of them.
+  // and never a 0 followers beside your own follow of them. Each counts what
+  // the list it opens shows: neither lists anyone blocked either way (as
+  // You's own do, hooks/useYouFollows).
+  const exclude = useChallengeBlocks(session?.did || null)
+  const blockedIn = (dids) => (dids || []).filter((d) => exclude.has(d)).length
+  const followerCount = Math.max(0, p.followerCount - blockedIn(p.followerDids))
+  const followingCount = Math.max(0, p.followingCount - blockedIn(p.followingDids))
   const live = avState === 'live'
-  const followersKnown = live && p.countsKnown.followers && !(isFollowing(did) && p.followerCount === 0)
-  const followers = countWords(p.followerCount, followersKnown, 'followers')
-  const following = countWords(p.followingCount, live && p.countsKnown.following, 'following')
+  const followersKnown = live && p.countsKnown.followers && !(isFollowing(did) && followerCount === 0)
+  const followers = countWords(followerCount, followersKnown, 'followers')
+  const following = countWords(followingCount, live && p.countsKnown.following, 'following')
   const chip = levelChip(level)
   const streakText = streakWords(streak)
   const report = reportItem({ type: 'account', did, handle, name: displayName || undefined }, session?.did || null, `Report ${personWords(person)}`)
@@ -399,7 +407,7 @@ function Head({ did, actor, p, titleId, level, levelLoading = false, iBlocked = 
    The tabs
    ========================================================================== */
 
-function TrackersTab({ did, p, now, who, avState, held = false, blockFailed = false, retry }) {
+function TrackersTab({ did, p, now, who, avState, held = false, blockFailed = false, blockBusy = false, retry }) {
   const { session } = useAuth()
   const { trackers } = useTrackers()
   const week = usePeopleWeek(did, { now, active: !p.blocked && !held })
@@ -429,7 +437,7 @@ function TrackersTab({ did, p, now, who, avState, held = false, blockFailed = fa
       <StateEmpty
         icon={<Icons.globe size={22} />}
         avState={avState}
-        failed={blockFailed || p.failed.trackers ? { title: 'Couldn’t load their trackers', retry, busy: p.loading } : null}
+        failed={blockFailed || p.failed.trackers ? { title: 'Couldn’t load their trackers', retry, busy: p.loading || blockBusy } : null}
         words={{
           dark: { title: 'Their trackers are coming online', text: 'Public trackers show here once the social feed is switched on, each one ready to track too.' },
           offline: OFFLINE('Their public trackers'),
@@ -463,7 +471,7 @@ function TrackersTab({ did, p, now, who, avState, held = false, blockFailed = fa
   )
 }
 
-function CheckinsTab({ did, p, now, desktop, mod, avState, held = false, blockFailed = false, retry }) {
+function CheckinsTab({ did, p, now, desktop, mod, avState, held = false, blockFailed = false, blockBusy = false, retry }) {
   const { session } = useAuth()
   const { online } = useSync()
   const viewer = session?.did || null
@@ -515,7 +523,7 @@ function CheckinsTab({ did, p, now, desktop, mod, avState, held = false, blockFa
       <StateEmpty
         icon={<Icons.people size={22} />}
         avState={avState}
-        failed={blockFailed || (p.failed.feed && !p.feed.length) ? { title: 'Couldn’t load their check-ins', retry, busy: p.loading } : null}
+        failed={blockFailed || (p.failed.feed && !p.feed.length) ? { title: 'Couldn’t load their check-ins', retry, busy: p.loading || blockBusy } : null}
         words={{
           dark: { title: 'Their check-ins are coming online', text: 'Public check-ins show here once the social feed is switched on.' },
           offline: OFFLINE('Their public check-ins'),
@@ -584,7 +592,7 @@ function CheckinsTab({ did, p, now, desktop, mod, avState, held = false, blockFa
   )
 }
 
-function BadgesTab({ lv, who, avState, held = false, blockFailed = false, retry }) {
+function BadgesTab({ lv, who, avState, held = false, blockFailed = false, blockBusy = false, retry }) {
   const level = lv.level
   if (!blockFailed && (held || lv.loading)) {
     return (
@@ -598,7 +606,7 @@ function BadgesTab({ lv, who, avState, held = false, blockFailed = false, retry 
       <StateEmpty
         icon={<Icons.star size={22} />}
         avState={avState}
-        failed={blockFailed || lv.failed ? { title: 'Couldn’t load their level', retry, busy: lv.retrying } : null}
+        failed={blockFailed || lv.failed ? { title: 'Couldn’t load their level', retry, busy: lv.retrying || blockBusy } : null}
         words={{
           dark: { title: 'Levels and badges are coming online', text: 'A level and the badge someone wears show here once the social feed is switched on.' },
           offline: OFFLINE('Their level and badge'),
@@ -660,12 +668,14 @@ function ProfileView({ did, actor, tab, hint }) {
   // The block read pending holds the tabs; failed, they say so (Try again reads it all again).
   const held = !by.known && !by.failed
   const blockFailed = !by.known && by.failed
+  // Try again after a failed block read stays busy while it reads again.
+  const blockBusy = blockFailed && by.busy
   const retry = () => {
     if (!by.known) by.retry()
     if (lv.failed) lv.retry()
     p.retry()
   }
-  const tabProps = { avState, held, blockFailed, retry }
+  const tabProps = { avState, held, blockFailed, blockBusy, retry }
   let content
   if (hidden) content = <BlockedState did={did} p={p} theyBlocked={theyBlocked} />
   else if (tab === 'check-ins') content = <CheckinsTab did={did} p={p} now={now} desktop={desktop} mod={mod} {...tabProps} />

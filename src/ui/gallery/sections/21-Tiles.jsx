@@ -397,11 +397,49 @@ function PhoneList() {
   )
 }
 
+// D15's "Track this too", ready, held (aria-disabled: a press still says
+// why) and busy (aria-busy and the spinner: presses are ignored).
+function ActionStates() {
+  const plus = <Icons.plus size={14} strokeWidth={2.8} />
+  return (
+    <div className={s.phoneBoard}>
+      <Board label="Tile actions">
+        <Tile as="li" color="brick" title="Run" value="31.0" unit="km" valueSize="sm" size="auto" note="By @jonasberg.bsky.social" action={{ label: 'Track this too: Run', icon: plus, text: 'Track this too', onClick: noop }} />
+        <Tile
+          as="li"
+          color="slate"
+          title="Water"
+          value="6"
+          unit="glasses"
+          valueSize="sm"
+          size="auto"
+          note="By @mira.bsky.social"
+          action={{ label: 'Track this too: Water (your trackers couldn’t be loaded)', icon: plus, text: 'Track this too', onClick: noop, disabled: true }}
+        />
+        <Tile
+          as="li"
+          color="moss"
+          title="Stretch"
+          value="5"
+          unit="days running"
+          valueSize="sm"
+          size="auto"
+          note="By @sam.bsky.social"
+          action={{ label: 'Track this too: Stretch (your trackers are still loading)', icon: plus, text: 'Track this too', onClick: noop, busy: true }}
+        />
+      </Board>
+    </div>
+  )
+}
+
 export function Section() {
   return (
     <>
       <Group title="Tile on a Board, phone" note="D5. Two columns; wide tiles span both. The water tile's plus is its one action. Under 1000px tiles take D5's 26px radius and 150px height.">
         <PhoneBoard />
+      </Group>
+      <Group title="Tile actions: held and busy" note="D15. A worded action wraps rather than overflow. Held (disabled): aria-disabled, still focusable, the words dim, a press still reaches the screen so it can say why. Busy: aria-busy and Button's spinner; presses are ignored.">
+        <ActionStates />
       </Group>
       <Group title="Tile on a Board, desktop" note="DD3. Tiles open the Inspector; the selected one has an ink ring and aria-current. The header's controls are outline Selects. The Inspector shows Run, with its primary at the foot.">
         <DeskBoard />

@@ -10,7 +10,9 @@
 // tile's (utils/friendsProfile.js#tileNames: "Run by @jonasberg.bsky.social").
 //
 // Until the store has loaded your trackers no copy proves nothing: the action
-// stays, its name says why it holds, and a press says so (trackToo.js).
+// stays, its name says why it holds, and a press says so (trackToo.js). It
+// looks it too: busy while your trackers load, held (dimmed) when they
+// couldn't or wait on a connection.
 import { Board, Icons, Tile } from '../../ui'
 import { openTracker } from '../../app/nav.js'
 import { useOwnRecords } from '../../hooks/useOwnRecords.js'
@@ -25,7 +27,14 @@ export function PublicTile({ row, tile, copy, meta, caption, note, name }) {
   // can't be un-pressed): a plain button named for where it goes.
   const action = copy
     ? { label: `Tracking it. Open your copy of ${named}`, icon: <Icons.check size={16} strokeWidth={2.6} />, text: 'Tracking it', onClick: () => openTracker(copy.uri) }
-    : { label: waits ? `Track this too: ${named} (${waits.label})` : `Track this too: ${named}`, icon: <Icons.plus size={14} strokeWidth={2.8} />, text: 'Track this too', onClick: () => trackThisToo(row) }
+    : {
+        label: waits ? `Track this too: ${named} (${waits.label})` : `Track this too: ${named}`,
+        icon: <Icons.plus size={14} strokeWidth={2.8} />,
+        text: 'Track this too',
+        onClick: () => trackThisToo(row),
+        busy: own === 'wait' && !!waits,
+        disabled: !!waits && own !== 'wait',
+      }
   return (
     <Tile
       as="li"

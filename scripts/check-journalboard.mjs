@@ -393,9 +393,11 @@ group('charts: goal geometry', () => {
     ok(E.photoCount(withPhotos) === 2 && E.photoCount(plainNote) === 0 && E.photoCount({ value: { images: [{ alt: 'no blob' }] } }) === 0, 'photoCount counts blobs only')
     ok(E.deletedWords(0) === 'Entry deleted' && E.deletedWords(1) === 'Entry and its photo deleted' && E.deletedWords(2) === 'Entry and its 2 photos deleted', 'deletedWords')
 
-    // FriendCard passes no confirm: the delete goes ahead, says what went, no Undo.
-    ok((await E.deleteEntry(garden, withPhotos, { actions, toast })) === true && calls.at(-1) === 'deleteListEntry', 'without a confirm the delete goes ahead')
-    ok(toasts.at(-1)[0] === 'Entry and its 2 photos deleted' && toasts.at(-1).length === 2, `and offers no Undo: ${JSON.stringify(toasts.at(-1))}`)
+    // Photos can't come back: with no confirm to ask, the delete is refused and nothing is written.
+    const c0 = calls.length
+    const t0 = toasts.length
+    ok((await E.deleteEntry(garden, withPhotos, { actions, toast })) === false && calls.length === c0, 'without a confirm an entry with photos is refused')
+    ok(toasts.length === t0, `and says nothing: ${JSON.stringify(toasts.at(-1))}`)
 
     // A caller that asks: declined deletes nothing, accepted deletes, still no Undo.
     let asked = null

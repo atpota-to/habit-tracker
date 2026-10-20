@@ -1,6 +1,7 @@
 // A challenge (plan P5.3, P5.4; artboard D13) at /challenge/:did/:rkey, or a
 // challenge's record permalink (old links and challenges in a space, which
-// app/RecordRoute.jsx sends here with `uri`).
+// app/RecordRoute.jsx sends here with `uri`; one whose handle didn't resolve
+// says so, friends/UnresolvedLink.jsx).
 //
 //   - the head in the challenge's colour: back, Share (public only: a post
 //     would name a group in public) and More (edit and delete when it is
@@ -111,6 +112,7 @@ import { mainAction } from '../../utils/trackerPage.js'
 import { splitAtUri } from '../../utils/permalinks.js'
 import { challengeInvitePayload } from '../../utils/shareText.js'
 import { levelingFromXp } from '../../utils/leveling.js'
+import { daysFmt } from '../../utils/homeModel.js'
 import { isTouchDevice } from '../../utils/device.js'
 import { editFields, editModel, leaveModel, othersJoined } from '../../utils/challengeEdit.js'
 import {
@@ -136,11 +138,14 @@ import JoinSheet from './JoinSheet.jsx'
 import InviteSheet from './InviteSheet.jsx'
 import Notes from './Notes.jsx'
 import ReadFailed from '../friends/ReadFailed.jsx'
+import UnresolvedLink, { unresolved } from '../friends/UnresolvedLink.jsx'
 import { useStoreRetry } from '../groups/OwnUnknown.jsx'
 import { reportItem } from '../moderation/items.jsx'
 import s from './Challenge.module.css'
 
 const unitWords = (v) => (v?.substrate === 'time' ? '' : String(v?.template?.unit || '').trim())
+// A streak, or a board of days logged, counts days, never the template's unit.
+const countsDays = (v, board) => board.measure === 'days' || v?.goal?.type === 'streak'
 
 function boardRows(ranked, v, { days = false } = {}) {
   const order = rankOrder(v)
@@ -208,13 +213,24 @@ function Foot({ main, tracker, join, canInvite, onInvite, onJoin, retry = null, 
   )
 }
 
-function StandingsBlock({ challenge, board, retry = board.retry, joined, tracker, trackerGone, counted, now, color, notes = false, live = false, desk }) {
+function StandingsBlock({ challenge, board, retry = board.retry, peopleFailed = false, joined, tracker, trackerGone, counted, now, color, notes = false, live = false, desk }) {
   const v = challenge.value || {}
   const space = spaceOf(challenge)
-  const unit = unitWords(v)
   const days = board.measure === 'days'
+  const unit = countsDays(v, board) ? '' : unitWords(v)
   const upcoming = phaseOf(v, now) === 'upcoming'
   const rows = boardRows(board.ranked, v, { days })
+  // Ink with the alert icon and Try again online; offline, that it needs a connection.
+  const failed = (online, offline) => (
+    <ReadFailed onRetry={retry} busy={board.loading} offline={offline} className={s.readFailed}>
+      {online}
+    </ReadFailed>
+  )
+  // How many are in it (the head's "6 people") is the people count's alone
+  // while the board has one row or none; when that read failed, it says so
+  // here, and the standings' Try again (`retry`) reads it again.
+  const countFailed =
+    peopleFailed && !space && rows.length <= 1 ? failed('Couldn’t load how many people are in it.', 'How many people are in it shows when you’re back online.') : null
   let body
   // A read that failed stays on screen while Try again reads it again (busy).
   if (board.loading && !rows.length && !board.error) {
@@ -230,18 +246,13 @@ function StandingsBlock({ challenge, board, retry = board.retry, joined, tracker
         <p className={s.note}>{boardNote(v, { days })}</p>
         {board.partial && <p className={s.note}>Some members’ hosts didn’t answer, so someone may be missing.</p>}
         {joined && !counted && <p className={s.note}>It counts only the people it invites, so the board leaves you out.</p>}
+        {countFailed}
       </>
     )
   } else {
     // Before it starts there is nothing of yours to count yet.
     const mine = trackerGone || upcoming ? null : standingFor({ v, status: board.status, entries: tracker ? entriesFor(tracker.uri) : null, now })
     const from = tracker?.value?.name || 'your tracker'
-    // Ink with the alert icon and Try again online; offline, that it needs a connection.
-    const failed = (online, offline) => (
-      <ReadFailed onRetry={retry} busy={board.loading} offline={offline} className={s.readFailed}>
-        {online}
-      </ReadFailed>
-    )
     const trouble = trackerGone
       ? null
       : space
@@ -297,6 +308,7 @@ function StandingsBlock({ challenge, board, retry = board.retry, joined, tracker
                         : 'Everyone’s standings show here once they’re online.'}
           </p>
         )}
+        {!trouble && countFailed}
       </>
     )
   }
@@ -528,8 +540,10 @@ function Page({ challenge }) {
   const ranked = board.ranked
   const peopleIn = Math.max(ranked.length > 1 ? ranked.length : 0, people.count || 0) || null
   const you = ranked.find((r) => r.you)
-  const unit = unitWords(v)
-  const fmt = fmtFor(v, board.measure === 'days' || v.goal?.type === 'streak' ? 'streak' : 'reach')
+  const inDays = countsDays(v, board)
+  const unit = inDays ? '' : unitWords(v)
+  // Days in words ("1 day", "5 days"); any other figure with the template's unit.
+  const fmt = inDays ? daysFmt : fmtFor(v, 'reach')
   const canInvite = space ? owner && online : phase !== 'ended' && (joined || owner)
   const counted = !notInvited(challenge, myDid)
   const open = joinable(v, now)
@@ -628,11 +642,18 @@ function Page({ challenge }) {
   } else if (joined && !trackerGone && phase !== 'upcoming' && board.loading && !ranked.length) {
     // The board is still being read: no figure yet, rather than your own
     // figure that turns into a rank a moment later (as the Friends card does).
+    // The rank's shape (its line, and the words beside it), so nothing moves when it lands.
     value = (
       <>
         <span className="sr">Loading your place</span>
-        <Skeleton width={96} height={52} radius={12} className={s.heroSkeleton} />
+        <Skeleton width={96} height="var(--hero-rank-h)" radius={12} className={`${s.heroSkeleton} ${s.heroRank}`} />
       </>
+    )
+    aside = (
+      <span className={s.heroAsideSkeleton}>
+        <Skeleton width={72} height={16} className={s.heroSkeleton} />
+        <Skeleton width={112} height={12} className={s.heroSkeleton} />
+      </span>
     )
   } else if (joined && !trackerGone && phase !== 'upcoming') {
     // Before it starts nothing counts yet: the head says when it starts.
@@ -777,7 +798,7 @@ function Page({ challenge }) {
           {phone ? (
             <>
               {reasonNote}
-              <StandingsBlock challenge={challenge} board={board} retry={retryReads} joined={joined} tracker={tracker} trackerGone={trackerGone} counted={counted} now={now} color={color} notes={canNote} live={av.live && board.answered} />
+              <StandingsBlock challenge={challenge} board={board} retry={retryReads} peopleFailed={people.failed} joined={joined} tracker={tracker} trackerGone={trackerGone} counted={counted} now={now} color={color} notes={canNote} live={av.live && board.answered} />
               <Invited challenge={challenge} myDid={myDid} />
               <Notes challenge={challenge} canPost={canNote} readOnlyLine={noteLine} />
               {foot}
@@ -785,7 +806,7 @@ function Page({ challenge }) {
           ) : (
             <PageColumns>
               <MainColumn>
-                <StandingsBlock challenge={challenge} board={board} retry={retryReads} joined={joined} tracker={tracker} trackerGone={trackerGone} counted={counted} now={now} color={color} notes={canNote} live={av.live && board.answered} desk />
+                <StandingsBlock challenge={challenge} board={board} retry={retryReads} peopleFailed={people.failed} joined={joined} tracker={tracker} trackerGone={trackerGone} counted={counted} now={now} color={color} notes={canNote} live={av.live && board.answered} desk />
                 <Notes challenge={challenge} canPost={canNote} readOnlyLine={noteLine} desk />
               </MainColumn>
               {(tracker || (!space && Array.isArray(v.allowlist) && v.allowlist.length > 0)) && (
@@ -934,7 +955,7 @@ function Unavailable({ uri, back, missing, retry }) {
   )
 }
 
-export default function Challenge({ uri: given }) {
+export default function Challenge({ uri: given, uriStatus, retryUri }) {
   const { did, rkey } = useParams()
   const location = useLocation()
   const back = useBack(GROUPS_PATH, 'Groups and challenges')
@@ -943,6 +964,23 @@ export default function Challenge({ uri: given }) {
   const { challenge, loading, missing, unreachable, retry } = useChallengeRecord(uri, { initial: hint })
   const { status } = useTrackers()
 
+  // A permalink whose handle didn't resolve (app/RecordRoute.jsx): said, not loaded forever.
+  if (!uri && unresolved(uriStatus)) {
+    return (
+      <State back={back} title="Challenge">
+        <UnresolvedLink
+          status={uriStatus}
+          retry={retryUri}
+          what="challenge"
+          action={
+            <Button variant="secondary" size="sm" href={GROUPS_PATH} linkAs={Link}>
+              Groups and challenges
+            </Button>
+          }
+        />
+      </State>
+    )
+  }
   if (!uri || (loading && !challenge) || (!challenge && !missing && !unreachable && status !== 'ready')) return <State back={back} loading />
   if (!challenge) return <Unavailable uri={uri} back={back} missing={missing} retry={retry} />
   return <Page challenge={challenge} />

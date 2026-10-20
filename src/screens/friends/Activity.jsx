@@ -1,6 +1,7 @@
 // One logged entry with its likes and replies (plan P5.1; spec §6), at the
 // kept /activity/:did/:rkey and at an entry's record permalink
-// (/profile/:did/to.atpota.tracker.entry/:rkey, app/RecordRoute.jsx).
+// (/profile/:did/to.atpota.tracker.entry/:rkey, app/RecordRoute.jsx). A
+// permalink whose handle didn't resolve says so (UnresolvedLink).
 //
 // hooks/useActivityItem finds it: the feed row the app opened it from (in
 // history state, with the rest of its card), else your own entry from the
@@ -45,9 +46,10 @@ import { cardGate, clusterItems, decorateAppItem, decorateOwnItem, occurrenceInd
 import { effectiveProfile } from '../../utils/profile.js'
 import { useModeration, personWords } from '../profile/Moderation.jsx'
 import FriendCard, { personName } from './FriendCard.jsx'
+import UnresolvedLink, { unresolved } from './UnresolvedLink.jsx'
 import s from './Friends.module.css'
 
-export default function Activity({ uri: routeUri = null }) {
+export default function Activity({ uri: routeUri = null, uriStatus, retryUri }) {
   const titleId = useId()
   const params = useParams()
   const location = useLocation()
@@ -140,7 +142,16 @@ export default function Activity({ uri: routeUri = null }) {
   const who = personWords({ handle: item?.actorHandle || undefined, name: item?.actorName || undefined })
 
   let content
-  if (blockedByMe) {
+  if (!routeUri && unresolved(uriStatus)) {
+    // A permalink whose handle didn't resolve (app/RecordRoute.jsx): said, not loaded forever.
+    content = <UnresolvedLink status={uriStatus} retry={retryUri} what="check-in" />
+  } else if (!routeUri && uriStatus === 'resolving') {
+    content = (
+      <Loading label="Loading the check-in">
+        <SkeletonText lines={3} />
+      </Loading>
+    )
+  } else if (blockedByMe) {
     content = (
       <Empty
         icon={<Icons.block size={22} />}
