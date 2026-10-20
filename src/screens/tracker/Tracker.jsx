@@ -9,6 +9,8 @@
 // 'history' (the whole history) or 'log' (the page with the log sheet open).
 // While it loads the page is its own shape (TrackerSkeleton). One made here
 // that the server refused says it wasn't saved (screens/create/madeHere.js).
+// Shown from this device's copy after a refresh that failed, the panel says
+// its figures may be out of date, with Try again (shared/LoadNotice).
 // Someone else's public tracker at the same address is read only, with
 // "Track this too" (RemoteTracker). On a phone the sync words (spec §10.5)
 // sit in the head's back row, since the page has no ScreenHeader to carry
@@ -39,7 +41,8 @@ import { substrateOf } from '../../constants/kinds.js'
 import { FullHistory } from './History.jsx'
 import RemoteTracker from './RemoteTracker.jsx'
 import TrackerSkeleton from './TrackerSkeleton.jsx'
-import { wasMadeHere } from '../create/madeHere.js'
+import { useMadeHereProof, useRefusedCard, wasMadeHere } from '../create/madeHere.js'
+import LoadNotice, { loadNotice } from '../shared/LoadNotice.jsx'
 import { TrackerGlyph } from '../shared/TrackerGlyph.jsx'
 import MissingRecord from '../shared/MissingRecord.jsx'
 import { colorIdOf } from '../../utils/trackerGlyph.js'
@@ -210,10 +213,13 @@ function Page({ tracker }) {
   useReconcileArrival()
   const phone = useIsMobile()
   const store = useTrackers()
+  const { online } = useSync()
   const now = useMinute()
   const { liveFor, running } = useTrackerClock()
   const back = useBack(TRACKERS_PATH, 'Trackers')
   const entries = store.entriesByTracker[tracker.uri] || []
+  // Only a refresh that failed: a failed first load is the app's toast.
+  const notice = store.status === 'ready' ? loadNotice({ ...store, total: 1, online, stale: 'These figures may be out of date.' }) : null
   const ctx = { trackers: store.trackers, entriesByTracker: store.entriesByTracker }
   const h = heroModel(tracker, entries, { now, ctx, liveSeconds: liveFor(tracker.uri) })
   const name = tracker.value?.name || 'Untitled'
@@ -250,6 +256,7 @@ function Page({ tracker }) {
           note={h.note || undefined}
         />
         <SolidPanel className={s.panel}>
+          <LoadNotice notice={notice} className={s.loadNote} />
           {!phone && time && <TimeConflicts tracker={tracker} />}
           {!phone && <TrackerFoot tracker={tracker} size="md" className={s.deskFoot} />}
           <div className={s.cols}>
@@ -288,6 +295,14 @@ export default function Tracker({ uri, suffix }) {
   }
   // A failed first load is said on this page (Gone), so the app's toast stands aside.
   useLoadErrorCard(!!uri && !tracker && mine && status === 'error')
+  // A cached snapshot makes the store ready at once, so "gone" waits for a
+  // whole load to come back without it; a load that failed says so, with
+  // Try again; offline, it says what it needs. Gone after being made here
+  // is one the server refused, and the toast that said it was made goes.
+  const why = uri && !tracker && mine ? missingState({ status, loadedAt, settledAt }, online) : null
+  const refused = why === 'gone' && wasMadeHere(uri)
+  useRefusedCard(uri, refused)
+  useMadeHereProof()
 
   // …/log opens the log sheet over the page once, and the address becomes the page's.
   const opened = useRef(false)
@@ -307,12 +322,7 @@ export default function Tracker({ uri, suffix }) {
   }
   if (!tracker) {
     if (!mine) return <RemoteTracker uri={uri} />
-    // A cached snapshot makes the store ready at once, so "gone" waits for a
-    // whole load to come back without it; a load that failed says so, with
-    // Try again; offline, it says what it needs. Gone after being made here
-    // is one the server refused.
-    const why = missingState({ status, loadedAt, settledAt }, online)
-    if (why === 'gone' && wasMadeHere(uri)) return <Gone name={name} back={back} why="refused" />
+    if (refused) return <Gone name={name} back={back} why="refused" />
     if (why !== 'wait') return <Gone name={name} back={back} why={why} live={waited.current || undefined} />
     return waiting(name)
   }

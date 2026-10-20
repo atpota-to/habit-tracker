@@ -1,0 +1,43 @@
+/* A load that failed over what it didn't stop (LoadNotice.jsx): one ink line
+   with its icon, Try again at its end, or under the text when it wraps. Its
+   margins are the screen's (the className it passes). */
+.note {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--s-2);
+  color: var(--ink);
+}
+
+/* On the text's first line (an 18px icon on a 20px line). */
+.icon {
+  flex: none;
+  margin-top: 1px;
+}
+
+.body {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-2) var(--s-4);
+}
+
+.text {
+  flex: 0 1 auto;
+  min-width: 0;
+  margin: 0;
+  font-size: var(--fs-secondary);
+  line-height: var(--lh-secondary);
+  font-weight: var(--fw-semibold);
+}
+
+/* Try again takes a text line's height, so the line sits the same with it
+   or without it; its 44px target overhangs the line, and its label lines
+   up with the text when it wraps. */
+.retry {
+  display: flex;
+  align-items: center;
+  height: var(--lh-secondary);
+  margin-left: calc(-1 * var(--s-2));
+}

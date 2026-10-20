@@ -164,7 +164,7 @@ export default function RemoteTracker({ uri }) {
         <PageBody className={s.state}>
           <div className={s.stateInner}>
             {/* Always after the loading page, so even 'gone' is announced. */}
-            <MissingRecord why={why} title={titles[why]} live onRetry={retry} busy={!blockFailed && (space ? priv.busy : pub.busy)}>
+            <MissingRecord why={why} title={titles[why]} live onRetry={retry} busy={blockFailed ? !!by.busy : space ? priv.busy : pub.busy}>
               {line}
             </MissingRecord>
           </div>
@@ -197,8 +197,7 @@ export default function RemoteTracker({ uri }) {
     try {
       const copy = await copyTracker(substrate, foreignCopy(v), { uri, did: p.did }, space ? { space } : { visibility: getDefaultVisibility() })
       if (copy?.uri) {
-        pushToast(`${name} is in your trackers now`, 'success', 3000)
-        markMade(copy.uri)
+        markMade(copy.uri, { toast: pushToast(`${name} is in your trackers now`, 'success', 3000) })
         navigate(trackerPath(copy.uri))
       }
     } finally {

@@ -9,6 +9,11 @@
   padding-bottom: var(--s-6);
 }
 
+/* After a refresh that failed (shared/LoadNotice): the panel's first line. */
+.loadNote {
+  margin: 0 -4px var(--s-5) 6px;
+}
+
 .cols {
   display: flex;
   flex-direction: column;

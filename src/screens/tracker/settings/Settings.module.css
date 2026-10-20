@@ -12,6 +12,12 @@
   max-width: 640px;
 }
 
+/* After a refresh that failed (shared/LoadNotice): over the sections. */
+.loadNote {
+  max-width: 640px;
+  margin: 0 -4px var(--s-6) 6px;
+}
+
 .save {
   position: sticky;
   bottom: calc(60px + max(24px, var(--safe-bottom)));

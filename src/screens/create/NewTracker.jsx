@@ -110,9 +110,9 @@ export default function NewTracker() {
     if (!made) return
     const t = made.tracker
     const name = t.value?.name || 'Your tracker'
-    pushToast(made.deferredImport ? `${name} is ready. Bring in the past from its settings once you're back online.` : `${name} is ready.`)
-    // If the server refuses it, its page says it wasn't saved (madeHere.js).
-    markMade(t.uri)
+    const toast = pushToast(made.deferredImport ? `${name} is ready. Bring in the past from its settings once you're back online.` : `${name} is ready.`)
+    // If the server refuses it, its page says it wasn't saved, and this toast goes (madeHere.js).
+    markMade(t.uri, { toast })
     done.current = true
     navigate(trackerPath(t.uri), { replace: true })
   }, [c, navigate])

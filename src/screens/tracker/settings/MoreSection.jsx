@@ -49,8 +49,7 @@ export default function MoreSection({ tracker, entries = [], onLeave, headingLev
     try {
       const copy = await copyTracker(substrateOf(tracker), { ...v, name: copyName(v.name) }, undefined, { space: spaceOf(tracker) })
       if (copy) {
-        pushToast(`Made ${copy.value?.name || 'a copy'}.`)
-        markMade(copy.uri)
+        markMade(copy.uri, { toast: pushToast(`Made ${copy.value?.name || 'a copy'}.`) })
         // Unsaved edits here still ask before the page goes (the copy is of the saved tracker).
         navigate(trackerPath(copy.uri), { replace: true })
       }

@@ -111,32 +111,10 @@
   margin-top: var(--s-4);
 }
 
-/* A load that failed over a list it didn't stop (Trackers.jsx#LoadNotice):
-   one ink line with the alert icon, Try again at its end. */
+/* A load that failed over a list it didn't stop (shared/LoadNotice): under
+   the List · Board switch, its icon in line with the rows' text. */
 .loadNote {
-  margin: var(--s-2) -4px var(--s-1) 6px;
-  min-height: var(--target);
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 0 var(--s-2);
-}
-
-.loadNoteText {
-  flex: 0 1 auto;
-  min-width: 0;
-  display: flex;
-  align-items: flex-start;
-  gap: var(--s-2);
-  font-size: var(--fs-secondary);
-  line-height: var(--lh-secondary);
-  font-weight: var(--fw-semibold);
-  color: var(--ink);
-}
-
-.loadNoteText :where(svg) {
-  flex: none;
-  margin-top: 1px;
+  margin: var(--s-5) -4px var(--s-4) 6px;
 }
 
 /* ---- the board ---------------------------------------------------------- */

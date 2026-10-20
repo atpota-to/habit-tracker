@@ -28,6 +28,8 @@ import TrackerListRow from './TrackerListRow.jsx'
 import FolderMenu, { NewFolderButton } from './FolderTools.jsx'
 import { useTrackersView } from './useTrackersView.js'
 import { TryAgainButton } from '../shared/MissingRecord.jsx'
+import LoadNotice, { loadNotice } from '../shared/LoadNotice.jsx'
+import { useMadeHereProof } from '../create/madeHere.js'
 import s from './Trackers.module.css'
 
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`
@@ -138,36 +140,6 @@ export function ListState({ status, total, query, onClear, online = true, phone 
   return null
 }
 
-/**
- * A load that failed while there are trackers to show, in one line over them
- * (spec §10.5): the first load failed but some were made since ('error'), or
- * this device's copy didn't refresh (a snapshot, and no whole load this
- * session: `settledAt` without `loadedAt`). null when there is nothing to say.
- */
-export function loadNotice({ status, loadedAt, settledAt, total, online = true }) {
-  if (!total) return null
-  if (status === 'error') return online ? { text: 'Your other trackers didn’t load.', retry: true } : { text: 'Your other trackers load once you’re back online.', retry: false }
-  if (status === 'ready' && settledAt && !loadedAt && online) return { text: 'These may be out of date. The server didn’t answer.', retry: true }
-  return null
-}
-
-/** loadNotice's line: always mounted, so its words are announced when they arrive. */
-export function LoadNotice({ notice }) {
-  return (
-    <div className={notice ? s.loadNote : undefined}>
-      <p role="status" className={s.loadNoteText}>
-        {notice && (
-          <>
-            <Icons.alert size={18} />
-            <span>{notice.text}</span>
-          </>
-        )}
-      </p>
-      {notice?.retry && <TryAgainButton size="sm" variant="text" />}
-    </div>
-  )
-}
-
 function Rows({ list, store, now, running, liveFor }) {
   const ctx = { trackers: store.trackers, entriesByTracker: store.entriesByTracker }
   return list.map((t) => (
@@ -207,6 +179,8 @@ export default function Trackers() {
   const notice = blocked ? null : loadNotice({ ...store, total: total + archived.length, online })
   // The failed first load is said by this card, so the app's toast stands aside (one fact, one place).
   useLoadErrorCard(store.status === 'error')
+  // A tracker made here that a load brought back was saved (screens/create/madeHere.js).
+  useMadeHereProof()
   const noMatch = !blocked && view.query && !shown.length && !archived.length
   // Every tracker archived: nothing to group, so the page says so over the
   // Archived group, opened (Home's words, AllArchived).
@@ -252,7 +226,7 @@ export default function Trackers() {
               setSearchOpen={setSearchOpen}
             />
           )}
-          {!blocked && <LoadNotice notice={notice} />}
+          {!blocked && <LoadNotice notice={notice} className={s.loadNote} />}
           {blocked ||
             (allArchived ? (
               <div className={s.groups}>

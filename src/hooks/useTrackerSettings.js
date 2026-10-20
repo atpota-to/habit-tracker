@@ -151,7 +151,13 @@ export function useTrackerSettings(tracker, { entryCount = 0, checkins = [] } = 
 
   const clean = !!changes && !changes.any
   useEffect(() => {
-    if (tracker && openedFor.current === uri && clean && !saving && tracker !== loadedFrom.current) load(tracker)
+    if (!tracker || openedFor.current !== uri || !clean || saving || tracker === loadedFrom.current) return
+    // Every resync hands a new object: with the same stored content it only
+    // moves the baseline, since a reload mints fresh column row ids and would
+    // remount a dataset's or a game's columns under the cursor.
+    const was = loadedFrom.current
+    if (was && sameValue(was.value, tracker.value) && sameValue(was.space || null, tracker.space || null)) loadedFrom.current = tracker
+    else load(tracker)
   }, [tracker, uri, clean, saving, load])
 
   const blocker = useMemo(() => (draft ? settingsBlocker(draft, { storedKeys }) : ''), [draft, storedKeys])

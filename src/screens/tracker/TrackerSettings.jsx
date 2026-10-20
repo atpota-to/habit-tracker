@@ -8,6 +8,8 @@
 // asks first: save, discard or keep editing. A Save that would remove a
 // column or a total says so first. Archive, export, duplicate and delete
 // act at once (More). On desktop the rail shows how it will look, live.
+// Shown from this device's copy after a refresh that failed, it says the
+// settings may be out of date, with Try again (shared/LoadNotice).
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { Link, useBlocker } from 'react-router-dom'
 import { Button, Empty, Icons, Loading, MainColumn, PageColumns, Rail, ResponsiveSheet, SkeletonText } from '../../ui'
@@ -31,7 +33,8 @@ import { formatDurationPadded } from '../../utils/duration.js'
 import { categoryRows, goalPeriods } from '../../utils/trackerSettings.js'
 import { missingState } from '../../utils/trackerPage.js'
 import MissingRecord from '../shared/MissingRecord.jsx'
-import { wasMadeHere } from '../create/madeHere.js'
+import { useMadeHereProof, useRefusedCard, wasMadeHere } from '../create/madeHere.js'
+import LoadNotice, { loadNotice } from '../shared/LoadNotice.jsx'
 import Preview from '../create/Preview.jsx'
 import { CheckinsSection, DetailsSection, GoalSection, InputSection, SECTION_IDS, SECTION_TITLES } from './settings/Sections.jsx'
 import SharingSection from './settings/SharingSection.jsx'
@@ -87,9 +90,12 @@ function Settings({ tracker, entries, section }) {
   const isMobile = useIsMobile()
   const config = useCheckinConfig()
   const device = useCheckinDevice()
-  const { preferences, trackers } = useTrackers()
+  const store = useTrackers()
+  const { preferences, trackers } = store
   const spaces = useSpaces()
   const { online } = useSync()
+  // Only a refresh that failed: a failed first load is the app's toast.
+  const notice = store.status === 'ready' ? loadNotice({ ...store, total: 1, online, stale: 'These settings may be out of date.' }) : null
   const checkins = (config?.value?.checkins || []).filter((c) => c && typeof c.id === 'string')
   const st = useTrackerSettings(tracker, { entryCount: entries.length, checkins })
   // The rail's row and tile read the tracker's own entries, as Save would
@@ -166,6 +172,7 @@ function Settings({ tracker, entries, section }) {
   return (
     <PageColumns>
       <MainColumn>
+        <LoadNotice notice={notice} className={s.loadNote} />
         <form
           className={s.sections}
           onSubmit={(e) => {
@@ -333,6 +340,10 @@ export default function TrackerSettings({ uri, section }) {
   const why = missingState({ status, loadedAt, settledAt }, online)
   // A failed first load is said here, so the app's toast stands aside.
   useLoadErrorCard(!!uri && !tracker && mine && status === 'error')
+  // Made here, then refused by the server (screens/create/madeHere.js): it was never saved.
+  const refused = !tracker && mine && why === 'gone' && wasMadeHere(uri)
+  useRefusedCard(uri, refused)
+  useMadeHereProof()
   // A handle in the link that didn't resolve (no such account, offline, no answer) says so.
   const target = useRecordUriState()
   const unresolved = !uri && !target.uri && target.status !== 'resolving' && target.status !== 'ready' ? target.status : null
@@ -367,8 +378,7 @@ export default function TrackerSettings({ uri, section }) {
     )
   } else if (!tracker && mine && why === 'failed') {
     body = <MissingRecord why="failed" title="These settings didn’t load" />
-  } else if (!tracker && mine && why === 'gone' && wasMadeHere(uri)) {
-    // Made here, then refused by the server (screens/create/madeHere.js): it was never saved.
+  } else if (refused) {
     body = (
       <MissingRecord
         why="refused"

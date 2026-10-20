@@ -137,10 +137,13 @@ export default function ChartSheet({ open, onClose, dashboard, widget = null, ph
 
   let body
   if (!list.length) {
-    // Every tracker archived: unarchiving is the way, not making another.
-    const allArchived = archivedChartable(store.trackers) > 0 && store.trackers.every((t) => t.value?.archivedAt)
-    body = allArchived ? (
-      <p className={s.line}>Every tracker is archived. Unarchive one to chart it.</p>
+    // Every chartable one archived: unarchiving is the way, not making another.
+    const archivedOnly = archivedChartable(store.trackers) > 0
+    const allArchived = store.trackers.every((t) => t.value?.archivedAt)
+    body = archivedOnly ? (
+      <p className={s.line}>
+        {allArchived ? 'Every tracker is archived. Unarchive one to chart it.' : 'Your trackers that log a number, a time, a note or a row are archived. Unarchive one to chart it.'}
+      </p>
     ) : (
       <p className={s.line}>No tracker can be charted yet. Make one that logs a number, a time, a note or a row, and chart it here.</p>
     )
@@ -250,9 +253,12 @@ export default function ChartSheet({ open, onClose, dashboard, widget = null, ph
       <Button variant="secondary" onClick={onClose}>
         Cancel
       </Button>
-      <Button variant="primary" full busy={busy} busyLabel="Adding" disabled={!tracker || !!refusal} onClick={save}>
-        Add the chart
-      </Button>
+      {/* With nothing to chart, only the way out. */}
+      {list.length > 0 && (
+        <Button variant="primary" full busy={busy} busyLabel="Adding" disabled={!tracker || !!refusal} onClick={save}>
+          Add the chart
+        </Button>
+      )}
     </>
   )
 
