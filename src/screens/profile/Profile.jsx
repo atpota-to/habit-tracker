@@ -468,6 +468,7 @@ function CheckinsTab({ did, p, now, desktop, mod, avState, held = false, blockFa
   const { online } = useSync()
   const viewer = session?.did || null
   const { follows } = useTrackers()
+  const own = useOwnRecords()
   const headId = useId()
   const [edge, setEdge] = useState(null)
   const [busy, setBusy] = useState(false)
@@ -490,10 +491,10 @@ function CheckinsTab({ did, p, now, desktop, mod, avState, held = false, blockFa
     () =>
       clusterItems(p.feed.map(decorateAppItem), { leads: leads.current, occurrenceOf })
         .filter((c) => cardWords(c, now).shown)
-        .map((c) => ({ ...c, gate: cardGate(c, { viewerDid: viewer, follows: isFollowing, edge }) })),
+        .map((c) => ({ ...c, gate: cardGate(c, { viewerDid: viewer, follows: isFollowing, edge, own }) })),
     // follows re-runs the local half of the gate
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [p.feed, viewer, edge, follows, occurrenceOf],
+    [p.feed, viewer, edge, follows, own, occurrenceOf],
   )
   useEffect(() => {
     for (const c of cards) if (c.lead?.uri) leads.current.add(c.lead.uri)
@@ -561,7 +562,7 @@ function CheckinsTab({ did, p, now, desktop, mod, avState, held = false, blockFa
           <p id={`${headId}-older`} className={s.moreNote} role="status">
             {(p.olderFailed || online === false) && (
               <>
-                <Icons.alert size={16} />
+                {online === false ? <Icons.offline size={16} /> : <Icons.alert size={16} />}
                 <span>{online === false ? 'Older check-ins need a connection.' : 'Couldn’t load older check-ins.'}</span>
               </>
             )}
@@ -680,7 +681,8 @@ function ProfileView({ did, actor, tab, hint }) {
           p={p}
           titleId={titleId}
           level={open ? level : null}
-          levelLoading={open && lv.loading}
+          // The chip's place holds while the block read is on its way too.
+          levelLoading={held || (open && lv.loading)}
           iBlocked={iBlocked}
           streak={open ? streak : null}
           mod={mod}

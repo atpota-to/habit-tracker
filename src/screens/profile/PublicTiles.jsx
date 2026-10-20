@@ -8,18 +8,24 @@
 // Discover's More menu). `name` is what the action's accessible name calls
 // the tracker when its title alone wouldn't tell it apart from the next
 // tile's (utils/friendsProfile.js#tileNames: "Run by @jonasberg.bsky.social").
+//
+// Until the store has loaded your trackers no copy proves nothing: the action
+// stays, its name says why it holds, and a press says so (trackToo.js).
 import { Board, Icons, Tile } from '../../ui'
 import { openTracker } from '../../app/nav.js'
-import { trackThisToo } from '../friends/trackToo.js'
+import { useOwnRecords } from '../../hooks/useOwnRecords.js'
+import { TRACK_TOO_WAITS, trackThisToo } from '../friends/trackToo.js'
 import s from './Profile.module.css'
 
 export function PublicTile({ row, tile, copy, meta, caption, note, name }) {
   const named = name || tile.title
+  const own = useOwnRecords()
+  const waits = copy ? null : TRACK_TOO_WAITS[own]
   // Once you track it, the action is a way to your copy, not a toggle (it
   // can't be un-pressed): a plain button named for where it goes.
   const action = copy
     ? { label: `Tracking it. Open your copy of ${named}`, icon: <Icons.check size={16} strokeWidth={2.6} />, text: 'Tracking it', onClick: () => openTracker(copy.uri) }
-    : { label: `Track this too: ${named}`, icon: <Icons.plus size={14} strokeWidth={2.8} />, text: 'Track this too', onClick: () => trackThisToo(row) }
+    : { label: waits ? `Track this too: ${named} (${waits.label})` : `Track this too: ${named}`, icon: <Icons.plus size={14} strokeWidth={2.8} />, text: 'Track this too', onClick: () => trackThisToo(row) }
   return (
     <Tile
       as="li"

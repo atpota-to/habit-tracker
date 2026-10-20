@@ -287,10 +287,19 @@ div.body {
   display: none;
 }
 
-/* A search that didn't answer is an error: ink (spec 10.5), its Try again under it. */
+/* A search that didn't answer is an error: ink with the alert icon (spec
+   10.5, as friends/ReadFailed draws one), its Try again under it. */
 .statusFailed {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--s-1);
   color: var(--ink);
   font-weight: var(--fw-semibold);
+}
+
+.statusFailed > svg {
+  flex: none;
+  margin-top: calc((var(--lh-caption) - 16px) / 2);
 }
 
 .retry {

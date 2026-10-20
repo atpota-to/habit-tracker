@@ -208,7 +208,7 @@ function Foot({ main, tracker, join, canInvite, onInvite, onJoin, retry = null, 
   )
 }
 
-function StandingsBlock({ challenge, board, joined, tracker, trackerGone, counted, now, color, notes = false, live = false, desk }) {
+function StandingsBlock({ challenge, board, retry = board.retry, joined, tracker, trackerGone, counted, now, color, notes = false, live = false, desk }) {
   const v = challenge.value || {}
   const space = spaceOf(challenge)
   const unit = unitWords(v)
@@ -238,7 +238,7 @@ function StandingsBlock({ challenge, board, joined, tracker, trackerGone, counte
     const from = tracker?.value?.name || 'your tracker'
     // Ink with the alert icon and Try again online; offline, that it needs a connection.
     const failed = (online, offline) => (
-      <ReadFailed onRetry={board.retry} busy={board.loading} offline={offline} className={s.readFailed}>
+      <ReadFailed onRetry={retry} busy={board.loading} offline={offline} className={s.readFailed}>
         {online}
       </ReadFailed>
     )
@@ -516,6 +516,11 @@ function Page({ challenge }) {
   const board = useChallengeBoard(challenge, { myDid, joined, tracker, now })
   // How many are in (D14 "214 people"), which the board can't say before anyone logs.
   const people = useChallengePeople(challenge, { enabled: !space })
+  // The standings' Try again reads the people count again too, when it failed.
+  const retryReads = () => {
+    board.retry()
+    if (people.failed) people.retry()
+  }
   // Whoever made it, by name, for Report's words ("made by Ana Ruiz", "Block Ana Ruiz").
   const makerDid = splitAtUri(challenge.uri)?.did || null
   const [maker] = useProfiles(!owner && makerDid ? [makerDid] : [])
@@ -772,7 +777,7 @@ function Page({ challenge }) {
           {phone ? (
             <>
               {reasonNote}
-              <StandingsBlock challenge={challenge} board={board} joined={joined} tracker={tracker} trackerGone={trackerGone} counted={counted} now={now} color={color} notes={canNote} live={av.live && board.answered} />
+              <StandingsBlock challenge={challenge} board={board} retry={retryReads} joined={joined} tracker={tracker} trackerGone={trackerGone} counted={counted} now={now} color={color} notes={canNote} live={av.live && board.answered} />
               <Invited challenge={challenge} myDid={myDid} />
               <Notes challenge={challenge} canPost={canNote} readOnlyLine={noteLine} />
               {foot}
@@ -780,7 +785,7 @@ function Page({ challenge }) {
           ) : (
             <PageColumns>
               <MainColumn>
-                <StandingsBlock challenge={challenge} board={board} joined={joined} tracker={tracker} trackerGone={trackerGone} counted={counted} now={now} color={color} notes={canNote} live={av.live && board.answered} desk />
+                <StandingsBlock challenge={challenge} board={board} retry={retryReads} joined={joined} tracker={tracker} trackerGone={trackerGone} counted={counted} now={now} color={color} notes={canNote} live={av.live && board.answered} desk />
                 <Notes challenge={challenge} canPost={canNote} readOnlyLine={noteLine} desk />
               </MainColumn>
               {(tracker || (!space && Array.isArray(v.allowlist) && v.allowlist.length > 0)) && (

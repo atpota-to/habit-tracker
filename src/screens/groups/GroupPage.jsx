@@ -307,6 +307,8 @@ function MembersBlock({ group, owner, authority, myDid, online, loaded, onAdd, o
 
 function AddSheet({ open, onClose, group, initial = null }) {
   const { online } = useSync()
+  const netId = useId()
+  const offline = online === false
   // People New group couldn't add, waiting here (location state `add`).
   const [people, setPeople] = useState(() => (Array.isArray(initial) ? initial.filter((p) => p?.did) : []))
   const [busy, setBusy] = useState(false)
@@ -315,6 +317,10 @@ function AddSheet({ open, onClose, group, initial = null }) {
   const exclude = (group.memberList || []).map((m) => m.did)
   const send = async () => {
     if (busy || !people.length) return
+    if (offline) {
+      pushToast('Adding people needs a connection.', 'info')
+      return
+    }
     setBusy(true)
     try {
       let added = 0
@@ -341,7 +347,16 @@ function AddSheet({ open, onClose, group, initial = null }) {
           <Button variant="secondary" onClick={onClose}>
             Cancel
           </Button>
-          <Button full onClick={send} busy={busy} busyLabel="Adding" disabled={!people.length || !online}>
+          {/* Offline it stays in reach and the line under the picker says why (architecture rule 8). */}
+          <Button
+            full
+            onClick={send}
+            busy={busy}
+            busyLabel="Adding"
+            disabled={!people.length}
+            aria-disabled={(offline && people.length > 0) || undefined}
+            aria-describedby={offline && people.length > 0 ? netId : undefined}
+          >
             Add them
           </Button>
         </>
@@ -349,6 +364,11 @@ function AddSheet({ open, onClose, group, initial = null }) {
     >
       <div className={s.sheetBody}>
         <PeoplePicker value={people} onChange={setPeople} label="Who to add" verb="Add" exclude={exclude} inputRef={searchRef} />
+        {offline && people.length > 0 && (
+          <p id={netId} className={s.line}>
+            Adding people needs a connection.
+          </p>
+        )}
         <PrivacyNote kind="space" notEncrypted={SPACE_COPY.notEncrypted}>
           Members can open the group and everything in it.
         </PrivacyNote>
@@ -360,6 +380,7 @@ function AddSheet({ open, onClose, group, initial = null }) {
 /** Name a group of yours that has none (New group stopped before writing it). */
 function NameSheet({ open, onClose, uri, initial = '' }) {
   const { online } = useSync()
+  const netId = useId()
   const [value, setValue] = useState(initial)
   const [tried, setTried] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -372,6 +393,10 @@ function NameSheet({ open, onClose, uri, initial = '' }) {
     if (!clean) {
       setTried(true)
       fieldRef.current?.focus()
+      return
+    }
+    if (!online) {
+      pushToast('Naming it needs a connection.', 'info')
       return
     }
     setBusy(true)
@@ -395,7 +420,7 @@ function NameSheet({ open, onClose, uri, initial = '' }) {
           <Button variant="secondary" onClick={onClose}>
             Cancel
           </Button>
-          <Button full onClick={save} busy={busy} busyLabel="Saving" disabled={!online}>
+          <Button full onClick={save} busy={busy} busyLabel="Saving" aria-disabled={!online || undefined} aria-describedby={!online ? netId : undefined}>
             Save the name
           </Button>
         </>
@@ -412,7 +437,11 @@ function NameSheet({ open, onClose, uri, initial = '' }) {
           error={tried && !clean ? 'Give the group a name.' : undefined}
           onChange={(e) => setValue(e.target.value)}
         />
-        {!online && <p className={s.line}>Naming it needs a connection.</p>}
+        {!online && (
+          <p id={netId} className={s.line}>
+            Naming it needs a connection.
+          </p>
+        )}
       </form>
     </ResponsiveSheet>
   )
@@ -432,6 +461,7 @@ export default function GroupPage({ uri }) {
   const { online } = useSync()
   const { group, status, membersLoaded, retry: readAgain } = useGroup(uri, now)
   const delId = useId()
+  const confirmNetId = useId()
   const offline = online === false
   const authority = parseSpaceUri(uri)?.authority || null
   const owner = !!myDid && authority === myDid
@@ -479,8 +509,13 @@ export default function GroupPage({ uri }) {
   // What deleting it takes: your trackers in it and their entries.
   const mineInIt = trackersInSpace(trackers, uri, spaceOf).map((t) => ({ name: t.value?.name, entries: (entriesByTracker?.[t.uri] || []).length }))
   const deleting = deleteGroupWords({ trackers: mineInIt })
+  const confirmNeedsNet = confirm?.kind === 'delete' ? 'Deleting the group needs a connection.' : 'Removing them needs a connection.'
   const doConfirm = async () => {
     if (busy || !confirm) return
+    if (offline) {
+      pushToast(confirmNeedsNet, 'info')
+      return
+    }
     setBusy(true)
     try {
       if (confirm.kind === 'remove') {
@@ -589,12 +624,25 @@ export default function GroupPage({ uri }) {
             <Button variant="secondary" onClick={() => setConfirm(null)}>
               {confirm?.kind === 'delete' ? 'Keep it' : 'Keep them'}
             </Button>
-            <Button full onClick={doConfirm} busy={busy} busyLabel={confirm?.kind === 'delete' ? 'Deleting' : 'Removing'} disabled={!online}>
+            <Button
+              full
+              onClick={doConfirm}
+              busy={busy}
+              busyLabel={confirm?.kind === 'delete' ? 'Deleting' : 'Removing'}
+              aria-disabled={offline || undefined}
+              aria-describedby={offline ? confirmNetId : undefined}
+            >
               {confirm?.kind === 'delete' ? deleting.button : 'Remove'}
             </Button>
           </>
         }
-      />
+      >
+        {offline && (
+          <p id={confirmNetId} className={s.line}>
+            {confirmNeedsNet}
+          </p>
+        )}
+      </ResponsiveSheet>
     </Screen>
   )
 }

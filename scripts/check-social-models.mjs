@@ -734,6 +734,11 @@ group('engagement · likeCountWithLocal', () => {
   ok(same(likeCountWithLocal({ uri: ENTRY, likeCount: 0, likedByMe: true }, []), { liked: false, count: 0 }), 'never below 0')
   ok(same(likeCountWithLocal({ likeCount: 1 }, likes, ENTRY), { liked: true, count: 2 }), 'a separate subject URI (the thread)')
   ok(same(likeCountWithLocal(null, null), { liked: false, count: 0 }), 'nothing')
+  // Before the store has read your likes the AppView's stands, until you take it back.
+  const indexed = { uri: ENTRY, likeCount: 3, likedByMe: true }
+  ok(same(likeCountWithLocal(indexed, [], ENTRY, { known: false }), { liked: true, count: 3 }), 'not known: the AppView\'s like is yours')
+  ok(same(likeCountWithLocal(indexed, [], ENTRY, { known: false, unliked: new Set([ENTRY]) }), { liked: false, count: 2 }), 'not known: an unlike this session lets go')
+  ok(same(likeCountWithLocal(indexed, likes, ENTRY, { known: false, unliked: new Set([ENTRY]) }), { liked: true, count: 3 }), 'not known: liked again after it')
 })
 
 group('connection · the preview', () => {

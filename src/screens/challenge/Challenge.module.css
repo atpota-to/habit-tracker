@@ -181,6 +181,16 @@
   margin-bottom: var(--s-2);
 }
 
+/* A note's place while the notes read (an avatar and a line), so the field
+   stays where it lands. */
+.noteSkeleton.noteSkeleton {
+  flex-direction: row;
+  align-items: center;
+  gap: 10px;
+  min-height: 32px;
+  margin-bottom: var(--s-2);
+}
+
 .noteList {
   display: flex;
   flex-direction: column;

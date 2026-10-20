@@ -16,8 +16,9 @@
 // the form the picker sits in (making a group or a challenge is the page's
 // own button, never a side effect of finding someone).
 import { useId, useRef, useState } from 'react'
-import { Avatar, Button, Chip, FieldLabel, List, ListRow, SearchField } from '../../ui'
+import { Avatar, Button, Chip, FieldLabel, Icons, List, ListRow, SearchField } from '../../ui'
 import { useActorSearch } from '../../hooks/useActorSearch.js'
+import { useRetryFocus } from '../../hooks/useRetryFocus.js'
 import { useChallengeBlocks } from '../../hooks/useChallengeBlocks.js'
 import { useAuth } from '../../hooks/useAuth.js'
 import { useSync } from '../../state/syncStore.js'
@@ -39,6 +40,8 @@ export default function PeoplePicker({ value = [], onChange, label = 'Invite peo
   const skip = [...value.map((p) => p.did), ...exclude, ...blocked, ...(session?.did ? [session.did] : [])]
   const { results, loading, settled, failed, retry } = useActorSearch(online ? query : '', { exclude: skip, limit: 6 })
   const full = value.length >= max
+  const searchFailed = online && !!query.trim() && failed
+  const wrap = useRetryFocus()
 
   const add = (p) => {
     if (full || value.some((x) => x.did === p.did)) return
@@ -110,12 +113,19 @@ export default function PeoplePicker({ value = [], onChange, label = 'Invite peo
         aria-describedby={[hint ? `${id}-h` : '', status ? `${id}-s` : ''].filter(Boolean).join(' ') || undefined}
         autoComplete="off"
       />
-      <p id={`${id}-s`} className={[s.hint, s.status, online && query.trim() && failed ? s.statusFailed : ''].filter(Boolean).join(' ')} role="status">
-        {status || (loading && query.trim() ? <span className="sr">Searching</span> : null)}
+      <p id={`${id}-s`} className={[s.hint, s.status, searchFailed ? s.statusFailed : ''].filter(Boolean).join(' ')} role="status">
+        {searchFailed ? (
+          <>
+            <Icons.alert size={16} />
+            <span>{status}</span>
+          </>
+        ) : (
+          status || (loading && query.trim() ? <span className="sr">Searching</span> : null)
+        )}
       </p>
-      {online && query.trim() && failed && (
+      {searchFailed && (
         <div className={s.retry}>
-          <Button variant="text" size="sm" onClick={retry}>
+          <Button variant="text" size="sm" onClick={wrap(retry)} busy={loading} busyLabel="Searching again">
             Try again
           </Button>
         </div>

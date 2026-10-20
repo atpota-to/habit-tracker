@@ -47,13 +47,13 @@ import {
   setEntryVisibility,
   spaceOf,
   toggleMilestone,
-  unlikeSubject,
   useTrackers,
 } from '../../state/trackerStore.js'
 import { pushToast } from '../../state/toastStore.js'
 import { FEED_SUBJECT_COLLECTION } from '../../services/feedService.js'
 import { useFriendsAppView } from '../../hooks/useFriendsAppView.js'
 import { useOwnRecords } from '../../hooks/useOwnRecords.js'
+import { unlike, useUnliked } from '../../hooks/useUnliked.js'
 import { primeSupporters, useIsSupporter } from '../../hooks/useSupporters.js'
 import { deleteEntry } from '../../utils/entryActions.js'
 import { photosOf } from '../../utils/journal.js'
@@ -141,10 +141,12 @@ export default function FriendCard({ card, viewerDid, now, layout = 'phone', hea
   // trusted once it has landed, if it was made online and didn't fail (a
   // read that failed comes back as 0); one made online stands offline after.
   const own = useOwnRecords()
+  const unliked = useUnliked()
   const fig = cardFigures(card, likes, {
     known: av.live,
     // Until the store has read your likes, the AppView's word on yours stands.
     likesKnown: own === 'known',
+    unliked,
     thread: threadOpen && threadState?.loaded && !threadState.failed && threadState.readOnline ? threadState : null,
     needThread: mode === 'open' && !hasCounts(lead),
     countsReady,
@@ -156,7 +158,7 @@ export default function FriendCard({ card, viewerDid, now, layout = 'phone', hea
       pushToast(reason || 'Responses are limited here.', 'info')
       return
     }
-    if (liked) fig.likedUris.forEach((u) => unlikeSubject(u))
+    if (liked) fig.likedUris.forEach((u) => unlike(u))
     else likeSubject({ subjectUri: lead.uri, subjectDid: card.actorDid, subjectCollection: FEED_SUBJECT_COLLECTION })
   }
   // Nothing to count reads as no figure (D11, DD5), never a 0.

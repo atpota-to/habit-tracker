@@ -15,10 +15,12 @@
 //   - A read that didn't come back says so over the notes it has, with Try
 //     again (screens/friends/ReadFailed.jsx), never as a challenge nobody
 //     left a note on: the card stays even for someone who can't post.
+//   - While the first read is on its way, a note's place (an avatar and a
+//     line, as the thread's replies have) holds the field where it lands.
 //
 // Phone: a Section under the standings. Desktop: a Card in the main column.
 import { useRef, useState } from 'react'
-import { Card, FeedReplies, Icons, Menu, Section, initialsOf } from '../../ui'
+import { Card, FeedReplies, Icons, Loading, Menu, Section, Skeleton, initialsOf } from '../../ui'
 import { TRACKER_COLLECTIONS } from '../../services/trackerService.js'
 import { personWords } from '../../utils/moderation.js'
 import { reportItem } from '../moderation/items.jsx'
@@ -36,7 +38,7 @@ export default function Notes({ challenge, canPost = false, readOnlyLine = '', d
   const { online } = useSync()
   const v = challenge?.value || {}
   const space = !!spaceOf(challenge)
-  const { notes, busy, post, failed, retry, retrying } = useChallengeNotes(challenge)
+  const { notes, loading, busy, post, failed, retry, retrying } = useChallengeNotes(challenge)
   const profiles = useProfiles([...new Set(notes.filter((n) => !n.mine && n.did).map((n) => n.did))])
   const byDid = new Map((profiles || []).map((p) => [p.did, p]))
   const [value, setValue] = useState('')
@@ -69,6 +71,11 @@ export default function Notes({ challenge, canPost = false, readOnlyLine = '', d
     <ReadFailed onRetry={retry} busy={retrying} offline="The notes load when you’re back online." className={s.notesFailed}>
       Couldn’t load the notes.
     </ReadFailed>
+  ) : loading && canPost ? (
+    <Loading label="Loading the notes" className={s.noteSkeleton}>
+      <Skeleton circle size={32} />
+      <Skeleton width="60%" height={14} />
+    </Loading>
   ) : null
   const body = canPost ? (
     <div className={s.notes} ref={box}>

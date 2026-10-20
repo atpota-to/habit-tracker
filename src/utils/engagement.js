@@ -87,6 +87,20 @@ export function needsOwnerEdge(mode) {
   return mode === 'following' || mode === 'mutuals'
 }
 
+// Whether deciding a gate needs YOUR follow of the owner (the store's own
+// follows, hooks/useOwnRecords).
+export function needsViewerEdge(mode) {
+  return mode === 'followers' || mode === 'mutuals'
+}
+
+// Until the store has read your follows (a failed first load holds none),
+// not following someone proves nothing: Follow, and a gate that needs your
+// follow, say why they wait ('wait' says nothing: it lands soon).
+export const FOLLOWS_UNKNOWN = {
+  failed: 'Who you follow couldn’t be loaded.',
+  offline: 'Who you follow loads when you’re back online.',
+}
+
 // A short, viewer-facing reason a gated surface is closed (for a gentle note).
 export function engagementBlockedReason(mode) {
   switch (norm(mode)) {
@@ -112,10 +126,12 @@ export function engagementBlockedReason(mode) {
  * `likeCount` and `likedByMe` (a feed item, or `loadEngagement`'s result).
  * `known` false (the store hasn't read your likes yet: a failed first load
  * holds none, hooks/useOwnRecords) takes the AppView's `likedByMe` as yours,
- * rather than read a missing local like as an unlike.
+ * rather than read a missing local like as an unlike, unless `unliked` (the
+ * subjects you took back this session, hooks/useUnliked) holds `uri`.
  */
-export function likeCountWithLocal(item, likes, uri = item?.uri, { known = true } = {}) {
-  const liked = !!uri && ((likes || []).some((l) => l?.value?.subject === uri) || (!known && !!item?.likedByMe))
+export function likeCountWithLocal(item, likes, uri = item?.uri, { known = true, unliked = null } = {}) {
+  const theirs = !known && !!item?.likedByMe && !unliked?.has(uri)
+  const liked = !!uri && ((likes || []).some((l) => l?.value?.subject === uri) || theirs)
   const delta = (liked ? 1 : 0) - (item?.likedByMe ? 1 : 0)
   return { liked, count: Math.max(0, (Number(item?.likeCount) || 0) + delta) }
 }

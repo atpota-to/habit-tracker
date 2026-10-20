@@ -305,6 +305,7 @@ check('until the store has read your likes, the AppView\'s word on yours stands'
   // A failed first load holds no likes: that is not an unlike.
   eq(F.cardLikes(m, [], { known: false }), { liked: true, count: 3, likedUris: [miraEvening[0].uri] }, 'the AppView\'s like is yours, counted once')
   eq(F.cardLikes(m, [], { known: true }), { liked: false, count: 2, likedUris: [] }, 'once the store has read them, none is an unlike')
+  eq(F.cardLikes(m, [], { known: false, unliked: new Set([miraEvening[0].uri]) }), { liked: false, count: 2, likedUris: [] }, 'an unlike this session lets go of the AppView\'s like')
   const cold = F.clusterItems(miraEvening.map(({ likeCount, likedByMe, ...r }) => r))[0]
   const open = F.cardFigures(cold, [], { likesKnown: false, thread: { loaded: true, liked: true, likeCount: 3, replies: 1 } })
   eq([open.liked, open.likedUris, open.likes], [true, [cold.lead.uri], 3], 'the open thread presses the like it read')
@@ -426,6 +427,17 @@ check('the gate: everyone, your own, followers, following, nobody, a space', () 
   eq(F.cardGate(mk('nobody', me), { viewerDid: PREVIEW_DID }).allowed, true, 'your own is always open to you')
   const space = { ...mk(null), lead: { ...mk(null).lead, uri: `at://${mira.did}/space/to.atpota.tracker.group/3abc/${mira.did}/${TRACKER_COLLECTIONS.entry}/3x` } }
   eq(F.cardGate(space, { viewerDid: PREVIEW_DID }).allowed, false)
+})
+
+check('the gate before the store has read your follows: it says why it waits, never that you don\'t follow them', () => {
+  const mk = (engagement) => F.clusterItems([row(mira, { name: 'Run', value: 10, engagement, at: '2026-10-18T10:00:00' })])[0]
+  const failed = F.cardGate(mk('followers'), { viewerDid: PREVIEW_DID, own: 'failed' })
+  eq([failed.allowed, failed.reason], [false, 'Who you follow couldn’t be loaded.'])
+  eq(F.cardGate(mk('followers'), { viewerDid: PREVIEW_DID, own: 'offline' }).reason, 'Who you follow loads when you’re back online.')
+  eq(F.cardGate(mk('followers'), { viewerDid: PREVIEW_DID, own: 'wait' }), { allowed: false, reason: '', needsEdge: false }, 'loading: no words yet')
+  eq(F.cardGate(mk('followers'), { viewerDid: PREVIEW_DID, own: 'failed', follows: () => true }).allowed, true, 'a follow the store holds is yours')
+  eq(F.cardGate(mk('mutuals'), { viewerDid: PREVIEW_DID, own: 'failed', edge: false }).reason, 'Only mutuals can respond here.', 'they don\'t follow you: that settles it')
+  eq(F.cardGate(mk('following'), { viewerDid: PREVIEW_DID, own: 'failed', edge: false }).reason, 'Only people the owner follows can respond here.', 'your follow plays no part')
 })
 
 /* ---- merging your own ---- */

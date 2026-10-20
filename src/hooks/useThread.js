@@ -3,7 +3,6 @@ import { useAuth } from './useAuth.js'
 import {
   useTrackers,
   likeSubject,
-  unlikeSubject,
   postComment,
   isFollowing,
 } from '../state/trackerStore.js'
@@ -11,7 +10,8 @@ import { loadEngagement, loadRelationship, FEED_SUBJECT_COLLECTION } from '../se
 import { pushToast } from '../state/toastStore.js'
 import { getSync, useSync } from '../state/syncStore.js'
 import { ownBlockRead, useOwnRecords } from './useOwnRecords.js'
-import { canEngage, needsOwnerEdge, engagementBlockedReason, likeCountWithLocal } from '../utils/engagement.js'
+import { unlike, useUnliked } from './useUnliked.js'
+import { canEngage, needsOwnerEdge, needsViewerEdge, engagementBlockedReason, likeCountWithLocal, FOLLOWS_UNKNOWN } from '../utils/engagement.js'
 import { isSpaceUri } from '../utils/spaceUri.js'
 
 // Your own replies, held for the session until the AppView indexes them
@@ -154,6 +154,9 @@ export function useThread(uri, item) {
       mode,
       rel: { viewerFollowsOwner: isFollowing(ownerDid), ownerFollowsViewer },
     })
+  // Your follow can't be read yet: a gate that needs it says why it waits.
+  const followsUnknown =
+    known && !gate && !isMine && !!viewerDid && ownState !== 'known' && needsViewerEdge(mode) && !isFollowing(ownerDid) && !(mode === 'mutuals' && ownerFollowsViewer === false)
   const allowed = !!uri && !live && !inSpace && !blockedOwner && gate
   const ready = !!uri && (live || inSpace || blockedOwner || (known && edgeSettled))
   const reason = allowed
@@ -166,10 +169,13 @@ export function useThread(uri, item) {
           ? BLOCKED
           : !known
             ? ''
-            : engagementBlockedReason(mode) || LIMITED
+            : followsUnknown
+              ? FOLLOWS_UNKNOWN[ownState] || ''
+              : engagementBlockedReason(mode) || LIMITED
 
   // Until the store has read your likes, the AppView's word on yours stands.
-  const { liked, count: likeCount } = likeCountWithLocal(eng, likes, uri, { known: ownState === 'known' })
+  const unliked = useUnliked()
+  const { liked, count: likeCount } = likeCountWithLocal(eng, likes, uri, { known: ownState === 'known', unliked })
 
   const indexed = new Set(eng.comments.map((c) => c.uri).filter(Boolean))
   // Someone you block from this thread (a reply's More menu) goes at once,
@@ -184,7 +190,7 @@ export function useThread(uri, item) {
       pushToast(reason || LIMITED, 'info')
       return
     }
-    if (liked) unlikeSubject(uri)
+    if (liked) unlike(uri)
     else likeSubject({ subjectUri: uri, subjectDid: ownerDid, subjectCollection: FEED_SUBJECT_COLLECTION })
   }, [allowed, reason, liked, uri, ownerDid])
 

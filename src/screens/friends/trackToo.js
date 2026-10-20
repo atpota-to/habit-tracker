@@ -4,18 +4,35 @@
 // who-can-reply choices and resets project steps), starts with your default
 // visibility, and names where it came from (`source`), which is how the
 // screens know you already have it.
+//
+// Until the store has loaded your trackers (hooks/useOwnRecords: a failed
+// first load holds none) no copy in it proves nothing, so the action holds
+// and says why (`TRACK_TOO_WAITS`) rather than make a second copy.
 import { copyTracker, getDefaultVisibility } from '../../state/trackerStore.js'
 import { pushToast } from '../../state/toastStore.js'
 import { openTracker } from '../../app/nav.js'
 import { TRACKER_SUBSTRATES } from '../../services/trackerService.js'
 import { foreignCopy } from '../../utils/trackerPage.js'
+import { ownRecordsNow } from '../../hooks/useOwnRecords.js'
 
 const busy = new Set()
+
+/** Why "Track this too" holds, by hooks/useOwnRecords's word: `{ toast, label }` (a phrase for the button's name). */
+export const TRACK_TOO_WAITS = {
+  wait: { toast: 'Your trackers are still loading.', label: 'your trackers are still loading' },
+  failed: { toast: 'Couldn’t load your trackers, so whether you track this already isn’t known.', label: 'your trackers couldn’t be loaded' },
+  offline: { toast: 'Whether you track this already shows when you’re back online.', label: 'your trackers load when you’re back online' },
+}
 
 /** Copy a discovery row (`{ uri, did, handle, kind, name, record }`); resolves the new tracker or null. */
 export async function trackThisToo(row) {
   const substrate = row?.kind
   if (!row?.uri || !row.record || !TRACKER_SUBSTRATES.includes(substrate) || busy.has(row.uri)) return null
+  const waits = TRACK_TOO_WAITS[ownRecordsNow()]
+  if (waits) {
+    pushToast(waits.toast, 'info')
+    return null
+  }
   busy.add(row.uri)
   try {
     const visibility = getDefaultVisibility()

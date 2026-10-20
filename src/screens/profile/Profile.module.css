@@ -218,11 +218,11 @@
   overflow: hidden;
 }
 
-/* A tile's place while their trackers read: a tile's height (D15's 150px
-   on a phone, the desktop tile with its figure and action), read by each
-   block's height. */
+/* A tile's place while their trackers read: a landed tile's height (its
+   figure, words and Track this too: 182px in the phone's two columns, 186px
+   in the desktop Board's three), read by each block's height. */
 .tileSkeletons {
-  --tile-skeleton-h: 150px;
+  --tile-skeleton-h: 182px;
 }
 
 @media (min-width: 1000px) {

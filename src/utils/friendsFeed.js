@@ -40,7 +40,7 @@ import { labelOf } from './labels.js'
 import { RESULT_WORD } from './game.js'
 import { readOccurrence } from './checkin.js'
 import { isSpaceUri } from './spaceUri.js'
-import { canEngage, engagementBlockedReason, likeCountWithLocal, needsOwnerEdge } from './engagement.js'
+import { canEngage, engagementBlockedReason, FOLLOWS_UNKNOWN, likeCountWithLocal, needsOwnerEdge, needsViewerEdge } from './engagement.js'
 
 /** A person's entries this close together (minutes, same day) share a card. */
 export const SESSION_GAP_MIN = 60
@@ -332,14 +332,15 @@ function cardTime(card) {
  * counts at once); `count` adds each entry's likes with your tap folded in
  * (`likeCountWithLocal`); `likedUris` are the entries you like, which Unlike
  * clears. An entry with no URI (a project step, a running clock) counts nothing.
- * `known` is likeCountWithLocal's (false until the store has read your likes).
+ * `known` and `unliked` are likeCountWithLocal's (false until the store has
+ * read your likes; what you took back this session).
  */
-export function cardLikes(card, likes = [], { known = true } = {}) {
+export function cardLikes(card, likes = [], { known = true, unliked = null } = {}) {
   let count = 0
   const likedUris = []
   for (const it of card?.items || []) {
     if (!it?.uri || it.live || it.type === 'milestone') continue
-    const r = likeCountWithLocal(it, likes, it.uri, { known })
+    const r = likeCountWithLocal(it, likes, it.uri, { known, unliked })
     count += r.count
     if (r.liked) likedUris.push(it.uri)
   }
@@ -391,13 +392,13 @@ export function withCounts(items = [], counts = null) {
  *   the lead's alone.
  * - `threadCount`: the replies an inline thread showed before it closed.
  */
-export function cardFigures(card, likes = [], { known = true, likesKnown = true, thread = null, needThread = false, countsReady = true, threadCount = 0 } = {}) {
-  const agg = cardLikes(card, likes, { known: likesKnown })
+export function cardFigures(card, likes = [], { known = true, likesKnown = true, unliked = null, thread = null, needThread = false, countsReady = true, threadCount = 0 } = {}) {
+  const agg = cardLikes(card, likes, { known: likesKnown, unliked })
   const base = { liked: agg.liked, likedUris: agg.likedUris }
   if (!known) return { ...base, likes: null, replies: null }
   const lead = card?.lead
   if (thread && thread.loaded) {
-    const leadOwn = answerableItem(lead) ? likeCountWithLocal(lead, likes, lead.uri, { known: likesKnown }).count : 0
+    const leadOwn = answerableItem(lead) ? likeCountWithLocal(lead, likes, lead.uri, { known: likesKnown, unliked }).count : 0
     // The thread's own word on your like of the lead (the AppView's, until the store has read yours).
     const leadLiked = !!thread.liked && answerableItem(lead)
     return {
@@ -520,9 +521,12 @@ export function cardWords(card, now = new Date()) {
  * The lead item's tracker sets the mode (null means everyone). An item in a
  * space, a running clock or a project step has nothing public to answer.
  * `edge` is the owner-to-viewer follow (true, false, or null for unknown,
- * which denies the modes that need it); `follows(did)` is your local follow.
+ * which denies the modes that need it); `follows(did)` is your local follow,
+ * and `own` hooks/useOwnRecords's word on the store's follows: until it is
+ * 'known' a gate that needs your follow, and doesn't find it, says why it
+ * waits (FOLLOWS_UNKNOWN) rather than that you don't follow them.
  */
-export function cardGate(card, { viewerDid = null, follows = () => false, edge = null } = {}) {
+export function cardGate(card, { viewerDid = null, follows = () => false, edge = null, own = 'known' } = {}) {
   const lead = card?.lead
   if (!lead || !lead.uri || lead.live || lead.type === 'milestone') return { allowed: false, reason: '', needsEdge: false }
   if (isSpaceUri(lead.uri)) return { allowed: false, reason: 'Likes and replies aren’t available in a private space yet.', needsEdge: false }
@@ -536,6 +540,8 @@ export function cardGate(card, { viewerDid = null, follows = () => false, edge =
     mode,
     rel: { viewerFollowsOwner: !!follows(ownerDid), ownerFollowsViewer: edge },
   })
+  const waits = !allowed && !!viewerDid && !mine && own !== 'known' && needsViewerEdge(mode) && !follows(ownerDid) && !(mode === 'mutuals' && edge === false)
+  if (waits) return { allowed: false, reason: FOLLOWS_UNKNOWN[own] || '', needsEdge }
   return { allowed, reason: allowed ? '' : engagementBlockedReason(mode) || 'Responses are limited here.', needsEdge }
 }
 

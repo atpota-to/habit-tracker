@@ -20,7 +20,8 @@ import { searchActorsTypeahead } from '../services/bskyService.js'
  * lands; `settled` is true only once the answer for the current query is in,
  * so "matched nobody" can be told from "still looking"; `failed` says that
  * answer was the search not answering (not "nobody matches"), and `retry()`
- * asks again with the same query.
+ * asks again with the same query: `failed` holds while it does (`loading`),
+ * so the line and its Try again stay put until the new answer lands.
  */
 export function useActorSearch(query, { limit = 8, minLength = 1, exclude = [], delay = 220 } = {}) {
   const q = String(query || '').trim().replace(/^@/, '')
@@ -67,5 +68,5 @@ export function useActorSearch(query, { limit = 8, minLength = 1, exclude = [], 
   }, [answer, excludeKey])
 
   const settled = !loading && q.length >= min && answer.q === q
-  return { results, loading, settled, failed: settled && answer.failed, retry }
+  return { results, loading, settled, failed: q.length >= min && answer.q === q && answer.failed, retry }
 }

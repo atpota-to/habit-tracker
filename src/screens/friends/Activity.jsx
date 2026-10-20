@@ -119,11 +119,11 @@ export default function Activity({ uri: routeUri = null }) {
     // The page is this entry's thread: it is the card's lead, whatever the card's newest is.
     const lead = c.items.find((i) => i.uri === shown.uri) || shown
     const out = { ...c, lead }
-    out.gate = cardGate(out, { viewerDid: viewer, follows: isFollowing })
+    out.gate = cardGate(out, { viewerDid: viewer, follows: isFollowing, own })
     return out
     // session fields are read through myName and viewer
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [item, mine, given, givenItems, trackers, ownItems, occurrenceOf, viewer, myName])
+  }, [item, mine, given, givenItems, trackers, ownItems, occurrenceOf, viewer, myName, own])
 
   // The other entries' counts, for those that came without (the lead's are
   // its thread's own).

@@ -5,10 +5,14 @@
 //
 // Until the store has loaded your follows (hooks/useOwnRecords: a failed
 // first load holds none) not following them proves nothing, so the button
-// waits, busy, rather than offer Follow to someone you follow.
+// never offers Follow to someone you may follow: busy while the load is on
+// its way; after one that failed, or offline with nothing loaded, it stays in
+// reach, aria-disabled, and a press says why (architecture rule 8).
 import { Button } from '../../ui'
 import { followUser, isBlocked, isFollowing, unfollowUser, useTrackers } from '../../state/trackerStore.js'
+import { pushToast } from '../../state/toastStore.js'
 import { useOwnRecords } from '../../hooks/useOwnRecords.js'
+import { FOLLOWS_UNKNOWN } from '../../utils/engagement.js'
 
 /** `name` is what the button's accessible name calls them; without one it says "this account". */
 export default function FollowButton({ did, name, size = 'lg', full = false, variant, className }) {
@@ -18,7 +22,12 @@ export default function FollowButton({ did, name, size = 'lg', full = false, var
   const following = !blocked && isFollowing(did)
   const who = name || 'this account'
   if (!blocked && !following && own !== 'known') {
-    return (
+    const why = FOLLOWS_UNKNOWN[own]
+    return why ? (
+      <Button variant="secondary" size={size} full={full} aria-disabled="true" className={className} aria-label={`Follow ${who}`} onClick={() => pushToast(why, 'info')}>
+        Follow
+      </Button>
+    ) : (
       <Button variant="secondary" size={size} full={full} busy busyLabel="Loading" className={className} aria-label={`Follow ${who}`}>
         Follow
       </Button>

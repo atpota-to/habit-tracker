@@ -6,12 +6,13 @@
 // its own. Someone you blocked reads Blocked (profile/FollowButton).
 import { useId, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Avatar, Button, List, ListRow, SearchField } from '../../ui'
+import { Avatar, List, ListRow, SearchField } from '../../ui'
 import { YOU_PATH, profilePath } from '../../app/nav.js'
 import { useAuth } from '../../hooks/useAuth.js'
 import { useActorSearch } from '../../hooks/useActorSearch.js'
 import { useSync } from '../../state/syncStore.js'
 import FollowButton from '../profile/FollowButton.jsx'
+import ReadFailed from './ReadFailed.jsx'
 import s from './Friends.module.css'
 
 const MIN = 2
@@ -24,6 +25,9 @@ export default function FindPeople() {
   const { results, loading, settled, failed, retry } = useActorSearch(q, { limit: 8, minLength: MIN })
   const typed = q.trim().replace(/^@/, '')
   const asked = typed.length >= MIN
+  // A search that didn't answer says so as every failed read does (ReadFailed,
+  // its own status), and stays while Try again asks.
+  const searchFailed = asked && failed && online !== false
 
   let status = ''
   if (asked) {
@@ -62,18 +66,20 @@ export default function FindPeople() {
           })}
         </List>
       )}
-      {status && !(settled && results.length) && (
-        <p className={s.finderNote} aria-hidden="true">
-          {status}
-        </p>
-      )}
-      {asked && failed && online !== false && (
-        <Button variant="text" size="sm" onClick={retry}>
-          Try again
-        </Button>
+      {searchFailed ? (
+        <ReadFailed onRetry={retry} busy={loading}>
+          Couldn’t search just now.
+        </ReadFailed>
+      ) : (
+        status &&
+        !(settled && results.length) && (
+          <p className={s.finderNote} aria-hidden="true">
+            {status}
+          </p>
+        )
       )}
       <span role="status" className="sr">
-        {status}
+        {searchFailed ? '' : status}
       </span>
     </section>
   )
