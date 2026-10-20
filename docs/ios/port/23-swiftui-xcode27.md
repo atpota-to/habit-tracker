@@ -41,10 +41,11 @@ current Xcode 27.2 RC. Most of those APIs were soft-deprecated before.
    XcodeGen. App code lives in **synchronized folders** (`PBXFileSystemSynchronizedRootGroup`,
    objectVersion 77), so adding, moving or deleting `.swift` files never touches the project
    file. XcodeGen builds and runs **on Linux here** **[X]**. Regenerating is deterministic:
-   two XcodeGen versions produced byte-identical output.
+   XcodeGen 2.46.0 and master produced a byte-identical `project.pbxproj` (the shared scheme
+   differs only by master's `buildArchitectures = "Automatic"`) **[X]**.
 3. **Fallbacks.** If XcodeGen is ever unwanted, §4.4 has a complete hand-written
    `project.pbxproj` that tuist/XcodeProj 9.14.0 parses and re-serializes byte-for-byte **[X]**.
-   §4.6 has the same project in Xcode 27.2's new JSON `project.xcproj` format, validated
+   §4.6 has an abridged version of it in Xcode 27.2's new JSON `project.xcproj` format, validated
    with Apple's own `xcode-project-format` 0.1.0 library **[X]**. That format is an option
    for later, not now (reasons in §4.6).
 4. **Package shape.** One local package, `ios/Packages/TrackerKit`, with the Linux-safe
@@ -87,15 +88,16 @@ modes 6, 5, 4.2 and 4. Xcode 27 is the first Xcode that runs **only on Apple sil
 on 2026-10-07 (verified with `git ls-remote` / `git fetch` of `swiftlang/swift`). Apple
 labels every Xcode 27.x compiler "Swift 6.4" without a patch number. The closest match
 to the Linux 6.4.1 toolchain is **Xcode 27.1 or 27.2**. Whether 27.1 embeds exactly
-6.4.1 is **[?]**: check with `xcrun swift --version` on the Mac. Language features
-and diagnostics are identical across 6.4.x, so anything that compiles here in Swift 6
-mode compiles there.
+6.4.1 is **[?]**: check with `xcrun swift --version` on the Mac. Patch releases
+normally only fix bugs, so code that compiles here in Swift 6 mode is expected to compile
+there; that diagnostics are identical across 6.4.x is **[unverified]**.
 
 `swift-tools-version`: `.iOS(.v27)` / `.macOS(.v27)` need **`// swift-tools-version: 6.4`**.
 At 6.2 or 6.3 the compiler says `'v27' is unavailable` **[L]**. With an older tools
-version, use the string form `.iOS("27.0")` **[L]**. `.defaultIsolation(MainActor.self)`,
-`.treatWarning(_:as:)` and `.enableUpcomingFeature(...)` all need tools-version ≥ 6.2
-(PackageDescription docs **[Vold]**).
+version, use the string form `.iOS("27.0")` **[L]** (checked at 6.2). `.defaultIsolation(MainActor.self)`
+and `.treatWarning(_:as:)` need tools-version ≥ 6.2 (at 6.1 the manifest fails with
+"'defaultIsolation' is unavailable") **[L]**; `.enableUpcomingFeature(...)` already works at
+tools-version 5.8 **[L]**.
 
 ### 2.2 Installing Xcode 27 (this cannot happen here)
 
@@ -118,7 +120,9 @@ xcrun swift --version                                    # expect: Apple Swift v
 brew install xcodegen                                    # 2.46.0 (only if you edit project.yml on the Mac)
 ```
 
-Build and test from the command line. No signing is needed for the Simulator:
+Build and test from the command line. No signing is needed for the Simulator (if Xcode still
+asks for a development team because the targets carry HealthKit / App Group entitlements,
+add `CODE_SIGNING_ALLOWED=NO` to the Simulator build too; whether it asks is **[unverified]**):
 
 ```bash
 cd ios
@@ -223,6 +227,9 @@ three is workable. A gives one readable spec plus deterministic regeneration.
 - **Building XcodeGen on Linux works** with Swift 6.4.1 (`swift build -c release --product xcodegen`,
   about 110 s, both 2.46.0 and master) **[X]**. XcodeProj needs a user name: run it with
   `USER=<anything>` set, or it aborts with "Couldn't find current username" **[X]**.
+  A master build also prints `Version: 2.46.0` (the version string is bumped only at release),
+  so tell the two apart with `git describe --tags` in the checkout, or by the scheme's
+  `buildArchitectures` attribute **[X]**.
 - **The output is deterministic**: 2.46.0 and master produced a byte-identical
   `project.pbxproj` from the same spec, and regenerating twice gives no diff **[X]**.
   The only difference was that master's scheme adds `buildArchitectures = "Automatic"`.
@@ -285,15 +292,23 @@ targets:
         type: syncedFolder
     dependencies:
       - package: TrackerKit
-        products: [TrackerKit]
+        products: [TrackerKit, TrackerIntents]   # TrackerIntents: doc 21 §3 (AppIntentsPackage)
       - target: TrackerWidgets          # embedded into PlugIns/ ("Embed Foundation Extensions")
     info:
       path: Config/Tracker-Info.plist   # XcodeGen writes it; Xcode merges it with INFOPLIST_KEY_* below
       properties:
         CFBundleShortVersionString: $(MARKETING_VERSION)   # otherwise XcodeGen hard-codes "1.0"
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
-        UIAppFonts: [Gabarito-ExtraBold.ttf]
-        UIBackgroundModes: [fetch, processing]
+        UIAppFonts:                     # every file in Resources/Fonts (10-design-system §4.1)
+          - Gabarito-Bold.ttf
+          - Gabarito-ExtraBold.ttf
+          - RethinkSans-Regular.ttf
+          - RethinkSans-Medium.ttf
+          - RethinkSans-SemiBold.ttf
+          - RethinkSans-Bold.ttf
+          - RethinkSans-ExtraBold.ttf
+        UIBackgroundModes: [fetch]      # BGAppRefreshTask (20-healthkit §5.5); add `processing` only with a BGProcessingTask
+        NSUserActivityTypes: [to.atpota.tracker.viewTracker, to.atpota.tracker.checkIn]   # doc 21 §3.2
         BGTaskSchedulerPermittedIdentifiers: [to.atpota.tracker.health-refresh]
         ITSAppUsesNonExemptEncryption: false
     entitlements:
@@ -314,6 +329,7 @@ targets:
         INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad: "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight"
         INFOPLIST_KEY_NSHealthShareUsageDescription: "Reads the Apple Health data you link to a tracker so it fills in on its own."
         INFOPLIST_KEY_NSHealthUpdateUsageDescription: "Saves what you log in a linked tracker to Apple Health."
+        INFOPLIST_KEY_NSSupportsLiveActivities: YES      # the timer Live Activity (doc 21 §3.2)
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
         ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS: YES
@@ -327,7 +343,7 @@ targets:
         type: syncedFolder
     dependencies:
       - package: TrackerKit
-        products: [TrackerKit]
+        products: [TrackerKit, TrackerIntents]   # the widget's AppIntentsPackage includes TrackerIntentsPackage (doc 21 §3)
     info:
       path: Config/TrackerWidgets-Info.plist
       properties:
@@ -378,12 +394,14 @@ schemes:
 
 What XcodeGen produced from this here, checked with tuist/XcodeProj **[X]**:
 objectVersion 77; three native targets, each with a synchronized group (`Tracker`,
-`TrackerWidgets`, `TrackerTests`); `TrackerKit` linked through `XCLocalSwiftPackageReference
-"Packages/TrackerKit"`; the app depends on the extension and has an "Embed Foundation
+`TrackerWidgets`, `TrackerTests`); the `TrackerKit` and `TrackerIntents` products linked into
+the app and the widget through `XCLocalSwiftPackageReference "Packages/TrackerKit"` (XcodeGen
+does not check that the package declares those products; §4.8's manifest does); the app depends on the extension and has an "Embed Foundation
 Extensions" copy phase (`dstSubfolderSpec = 13` = PlugIns, `dstPath = ""`); the tests get
 `TEST_HOST = $(BUILT_PRODUCTS_DIR)/Tracker.app/Tracker` and `BUNDLE_LOADER = $(TEST_HOST)`;
 there is one shared `Tracker.xcscheme`; and the four `Config/*` plists all parse with
-Python's `plistlib`.
+Python's `plistlib`. Re-checked 2026-10-20 with the 2.46.0 tag and master `783a19e`: both
+generate, the two `project.pbxproj` files are byte-identical, and a second run gives no diff **[X]**.
 
 Notes on the spec:
 
@@ -425,7 +443,7 @@ Rules for editing it by hand:
   Sorting is cosmetic, but an unsorted file churns the first time Xcode saves it.
 - `PBXCopyFilesBuildPhase` **must carry `dstPath = "";`**. Xcode 27.2's converter rejects copy
   phases that lack it ("A copy build phase is missing a required value for destination
-  path", XcodeGen fix #1654 **[X: commit message]**).
+  path", XcodeGen fix #1654 **[PR description]**).
 - A synchronized folder needs `PBXFileSystemSynchronizedRootGroup` (objectVersion ≥ 77) and
   must be listed in the target's `fileSystemSynchronizedGroups`. Its Sources and
   Resources phases stay **empty**, because the folder fills them when the project loads.
@@ -897,6 +915,10 @@ Rules for editing it by hand:
 }
 ```
 
+This hand-written file is deliberately smaller than the §4.3 spec: it has no `TrackerTests`
+target, links only the `TrackerKit` product, and leaves out `INFOPLIST_KEY_NSSupportsLiveActivities`.
+Add those before using it as the real project.
+
 Adding a second product from the same package (for example `TrackerIntents` in the app)
 means three new objects: another `XCSwiftPackageProductDependency` (`productName =
 TrackerIntents;`), a `PBXBuildFile` with `productRef =` pointing at it, and entries in the
@@ -1024,17 +1046,23 @@ Facts **[V doc "Updating your Xcode project configuration file format"][RN 27.2]
   versions of Xcode 27", **not** in Xcode 26.
 - To switch: Project navigator → select the project → File inspector → **Project Format: JSON**.
   To undo: discard the new file and restore `project.pbxproj`.
-- Apple open-sourced the model as **`apple/xcode-project-format`**, a Swift package
-  (`XcodeProjectFormat`, `XCSchema`, `XCJSON`) plus an `xcprojformatter` CLI. Version 0.1.0
-  needs swift-tools 6.1 and **builds on Linux** **[X: built here with 6.4.1]**. Its README
-  says Xcode itself uses this code to encode and decode the format.
+- Apple open-sourced the model as **`apple/xcode-project-format`**, a Swift package whose
+  `XcodeProjectFormat` library puts every type under the `XCSchema` namespace (the JSON5
+  codec, `XCJSON`, is `package`-internal), plus an `xcprojformatter` CLI. Version 0.1.0
+  needs swift-tools 6.1 and **builds on Linux** **[X: built here with 6.4.1]**. Its DocC
+  article "File format goals" says the package "is used to implement Xcode's native coding
+  and decoding of project files".
 - Design: files declare their own `target-membership` (the reverse of pbxproj); names are
   used instead of IDs where unique; defaults are omitted; the file is JSON5;
   `required-capabilities` gates newer features.
 
-This sample is the §4.4 project expressed in the model. It was generated through
-`XCSchema.Project` → `jsonRepresentation()`. Decoding it and re-encoding it is
-lossless, and re-printing it gives identical output, so it is canonical **[X]**:
+This sample is an **abridged** §4.4 project expressed in the model: the same targets,
+phases and package, but only a subset of the build settings (no accent colour, previews,
+orientations, `NSHealthUpdateUsageDescription`, `CFBundleDisplayName`, …), and the target
+`id`s are XcodeGen's rather than §4.4's. Fill the settings in from §4.3 before relying on it.
+It was generated through `XCSchema.Project` → `jsonRepresentation()`. Decoding it and
+re-encoding it is lossless, and re-printing it gives identical output, so it is canonical
+(re-checked 2026-10-20) **[X]**:
 
 ```json5
 {
@@ -1183,14 +1211,18 @@ Validating a hand-edited `project.xcproj` on Linux (a wrapper package depends on
 import Foundation
 import XcodeProjectFormat
 let data = try Data(contentsOf: URL(fileURLWithPath: CommandLine.arguments[1]))
-let project = try XCSchema.Project(jsonRepresentation: data)      // throws on unknown keys/capabilities
+let project = try XCSchema.Project(jsonRepresentation: data)      // throws on an unknown "required-capabilities" entry
 FileHandle.standardOutput.write(try project.jsonRepresentation()) // canonical form; diff against input
+// Unknown keys do NOT throw: they are silently dropped on decode, so only the diff catches a typo [X].
 ```
 
 ### 4.7 Config files
 
-`Config/TrackerWidgets-Info.plist`, written by XcodeGen **[X]**. Only `NSExtension`
-needs to be in the file; the rest merges with the generated keys:
+`Config/TrackerWidgets-Info.plist`, trimmed. XcodeGen's own output **[X]** also writes
+`CFBundleDevelopmentRegion`, `CFBundleExecutable`, `CFBundleIdentifier`,
+`CFBundleInfoDictionaryVersion`, `CFBundleName` and `CFBundlePackageType` (`XPC!`; `APPL` in
+the app's file), all as `$(…)` build-setting references. With `GENERATE_INFOPLIST_FILE = YES`
+those are generated anyway, so for a hand-written file only `NSExtension` needs to be in it:
 
 ```xml
 <?xml version="1.0" encoding="UTF-8"?>
@@ -1239,11 +1271,11 @@ Info.plist keys this app needs, and where each lives:
 | `UILaunchScreen` | `INFOPLIST_KEY_UILaunchScreen_Generation = YES` | required with the 27 SDK **[RN]**. Use `UILaunchScreen` → `UIColorName` (a color set name) for a branded background. |
 | `UIApplicationSceneManifest` | `INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES` | |
 | `NSHealthShareUsageDescription` / `NSHealthUpdateUsageDescription` | `INFOPLIST_KEY_*` | copy per `20-healthkit.md` |
-| `UIAppFonts` | **file** | array of file names *with extension*, bundle-relative **[V doc]** |
-| `UIBackgroundModes`, `BGTaskSchedulerPermittedIdentifiers` | **file** | `20-healthkit.md` §5.5 |
-| `NSSupportsLiveActivities` | `INFOPLIST_KEY_NSSupportsLiveActivities = YES` | if doc 21's timer Live Activity ships |
-| `NSUserActivityTypes` | **file** | only if App Intents needs it (doc 21) |
-| `ITSAppUsesNonExemptEncryption` | `INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO`, or the file | |
+| `UIAppFonts` | **file** | array of file names *with extension*, bundle-relative **[V doc]**; all seven `.ttf` files of 10-design-system §4.1 |
+| `UIBackgroundModes`, `BGTaskSchedulerPermittedIdentifiers` | **file** | `20-healthkit.md` §5.5: `fetch` only (a `BGAppRefreshTask`) |
+| `NSSupportsLiveActivities` | `INFOPLIST_KEY_NSSupportsLiveActivities = YES` **[V doc]** | doc 21 §3.2 (the timer Live Activity); set in §4.3 |
+| `NSUserActivityTypes` | **file** | doc 21 §3.2: `to.atpota.tracker.viewTracker`, `to.atpota.tracker.checkIn`; set in §4.3 |
+| `ITSAppUsesNonExemptEncryption` | `INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO` **[V doc]**, or the file (§4.3 uses the file) | |
 | `NSExtension` (widget) | **file** | |
 | `UIDesignRequiresCompatibility` | do not add | ignored with the iOS 27 SDK **[V doc]** |
 
@@ -1401,11 +1433,19 @@ Swift-5-mode library stored a closure and called it from a `Thread`; the closure
 a `-default-isolation MainActor` module crashed, and the same closure built in a
 `nonisolated func` returned normally **[L]**.
 
-Where this bites in the port (whether each API really calls its closure off the main thread is **[?]**):
-`UIColor(dynamicProvider:)` (theme tokens, §6.13), `CTFontManagerRegisterFontURLs`'
-registration handler (§6.12), `HKObserverQuery` / `HKAnchoredObjectQuery` handlers
-(`20-healthkit.md`), `NWPathMonitor.pathUpdateHandler`, `UNUserNotificationCenter` delegate
-callbacks, `URLSession` delegate and completion handlers, `BGTaskScheduler.register(... using: nil, launchHandler:)`.
+Where this bites in the port: only APIs whose closure parameter is **not** `@Sendable` in the
+SDK. Checked against the DocC declarations **[V doc]**: `UIColor(dynamicProvider: @escaping (UITraitCollection) -> UIColor)`
+(theme tokens, §6.13), `CTFontManagerRegisterFontURLs`' `((CFArray, Bool) -> Bool)?`
+registration handler (§6.12) and `BGTaskScheduler.register(forTaskWithIdentifier:using:launchHandler: @escaping (BGTask) -> Void)`
+with `using: nil` have that shape. Whether each really calls the closure off the main thread is **[?]**.
+**Not** this shape, because the SDK already declares the closure `@Sendable` (a closure literal
+passed there is nonisolated, so touching MainActor state is a compile error instead of a crash)
+**[V doc]**: the `HKObserverQuery` and `HKAnchoredObjectQuery` update handlers (`20-healthkit.md`),
+`NWPathMonitor.pathUpdateHandler`, and `URLSession`'s completion handlers. Delegate callbacks
+(`UNUserNotificationCenterDelegate`, `URLSessionDelegate`) are a related but different shape: a
+MainActor-default delegate class gets MainActor methods, and an Objective-C caller on another
+queue then trips the dynamic isolation check (SE-0423) **[?]**; make such delegates
+`nonisolated` classes (or use the async delegate variants).
 Fix: create these closures inside a **`nonisolated`** function or type, and hop to the
 main actor explicitly (`Task { @MainActor in … }`) when you need UI state.
 
@@ -1486,16 +1526,19 @@ struct TrackerApp: App {
     }
 }
 
-enum Place: String, Hashable, CaseIterable, Sendable { case home, trackers, friends, you }
+// `nonisolated`: without it, MainActor default isolation makes these conformances
+// (Hashable, Identifiable, CaseIterable) MainActor-isolated, so they cannot be used from
+// nonisolated code or for a Sendable-constrained generic parameter (§5.3 pitfall 1) [L].
+nonisolated enum Place: String, Hashable, CaseIterable, Sendable { case home, trackers, friends, you }
 
-enum Route: Hashable, Sendable {
+nonisolated enum Route: Hashable, Sendable {
     case tracker(uri: String)
     case checkin(id: String)
     case profile(did: String)
     case settings
 }
 
-enum SheetRoute: Identifiable, Hashable, Sendable {
+nonisolated enum SheetRoute: Identifiable, Hashable, Sendable {
     case newTracker
     case quickLog(trackerURI: String)
     var id: Self { self }
@@ -1522,6 +1565,13 @@ struct TrackerNameField: View {
 
 Rules:
 
+- **Names are illustrative.** `11-screens-home-checkin.md` §1.2 is binding for the shell:
+  `AppRouter` with `selectedTab: Place`, `AppRoute`, a `FlowRoute` presented as a
+  `fullScreenCover`, and a `NavigationSplitView` `PadShell` on iPad instead of
+  `.sidebarAdaptable`. If you keep doc 11's `paths: [Place: NavigationPath]`, note that
+  `$router.paths[.home, default: NavigationPath()]` does **not** compile (a key-path subscript
+  index must be `Hashable`, and the `default:` autoclosure is not) **[L]**; bind it with
+  `Binding(get:set:)` or keep one stored path per tab as here.
 - `@Environment(Router.self) private var router` reads an `@Observable` object
   (`init(_ objectType:)`, iOS 17 **[Vold]**). To get bindings from it, declare a local
   `@Bindable var router = router` inside `body`, before the views that need `$router.…`.
@@ -1580,12 +1630,15 @@ Verified API surface:
 - `Tab` initializers **[Vold]**: `init(_:systemImage:value:content:)`,
   `init(_:systemImage:value:role:content:)`, `init(_:image:value:content:)`,
   `init(value:role:content:label:)`, and others.
-- `TabRole.search` **[V26]**: the search tab replaces the tab bar with a search field.
-  `TabRole.prominent` **[V27]**: "places the tab in a separate, trailing position of the
-  tab bar"; only one tab may have it. Concept D has no prominent tab, so neither role is needed.
-- `tabViewBottomAccessory(content:)` / `tabViewBottomAccessory(isEnabled:content:)` **[V26]**,
-  plus `TabViewBottomAccessoryPlacement`. This could host the running-clock strip (CLAUDE.md
-  "ClockStrip") above the tab bar.
+- `TabRole.search` **[Vold, iOS 18]**: the search tab replaces the tab bar with a search field.
+  `TabRole.prominent` **[V27]**: the SwiftUI updates page says it places the tab "in a
+  separate, trailing position of the tab bar"; the symbol page says "only one tab can receive
+  the prominent treatment", and that without an explicit `.prominent` tab a `.search` tab
+  "may receive the prominent visual treatment by default". Concept D has no prominent or
+  search tab, so neither role is needed.
+- `tabViewBottomAccessory(content:)` **[V26]** and `tabViewBottomAccessory(isEnabled:content:)`
+  (iOS **26.1**, fine with a 27.0 target) **[V doc]**, plus `TabViewBottomAccessoryPlacement`
+  **[V26]**. This could host the running-clock strip (CLAUDE.md "ClockStrip") above the tab bar.
 - **27 pitfall:** never set `place` to a tab that is not currently in the `TabView`. It may
   crash **[RN]**.
 - Concept D's spec (§4) switches to a sidebar at 1000 pt. `.sidebarAdaptable` follows the
@@ -1634,8 +1687,8 @@ TrackerScreen(uri: uri)
         .visibilityPriority(.high)                               // [V27] ToolbarContent modifier; .automatic/.low/.high
         ToolbarSpacer(.fixed, placement: .topBarTrailing)        // [V26] init(_:placement:), SpacerSizing .fixed/.flexible
         ToolbarOverflowMenu {                                    // [V27] always in the overflow menu
-            Button("Archive", systemImage: "archivebox") { … }
-            Button("Delete", systemImage: "trash", role: .destructive) { … }
+            Button("Archive", systemImage: "archivebox") { /* … */ }
+            Button("Delete", systemImage: "trash", role: .destructive) { /* … */ }
         }
     }
     .toolbarMinimizationBehavior(.onScrollDown, for: .navigationBar)   // [V27]
@@ -1648,9 +1701,11 @@ TrackerScreen(uri: uri)
   available: `toolbarMinimizationRestoration(_:for:)` (`.automatic` / `.atScrollEdge`) and
   `toolbarMinimizationSafeAreaAdjustment(_:for:)` (`.automatic` / `.enabled` / `.disabled`)
   **[V27]**.
-- `toolbarOverflowMenu(content:)` view modifier **[V27]** is the non-builder form.
+- `toolbarOverflowMenu(content:)` **[V27]** is the same thing as a `View` modifier (its
+  `content` is also a `@ContentBuilder`), for use outside a `.toolbar { }` block.
 - Status bar: `.toolbarColorScheme(.dark, for: .statusBar)` and
-  `.toolbarVisibility(.hidden, for: .statusBar)` are new in iOS 27 **[RN]**. The dark
+  `.toolbarVisibility(.hidden, for: .statusBar)` work from iOS 27 **[RN]**. The modifiers are
+  older (iOS 16 / 18); what is new is the `ToolbarPlacement.statusBar` placement **[V27]**. The dark
   check-in hero (10-design-system §3.1) can set the status bar this way instead of forcing
   a color scheme.
 - 27.1 "vertical bar" (iPhone Duo): `toolbarVerticalBehavior(_:)` (`.automatic` / `.disabled`),
@@ -1772,8 +1827,9 @@ Guidance:
   or charts; Concept D's paper surfaces stay opaque tokens.
 - The system already gives `TabView`, `NavigationStack` bars, toolbars, sheets, menus and
   `.glass` buttons the look. Build with the 27 SDK to get the 2027 refresh; no code changes
-  are needed **[WWDC26-269]**. On iOS and macOS 27, custom glass elements can be marked
-  `.interactive()` so they respond to touch and pointer.
+  are needed **[WWDC26-269]**. Custom glass elements marked `.interactive()` (`Glass.interactive(_:)`,
+  iOS 26 **[V26]**) respond to touch; WWDC26-269 adds that on macOS 27 they now respond to
+  clicks "like on iOS".
 - Group nearby glass views in **one** `GlassEffectContainer`. Glass can't sample other
   glass, and the container is also the performance path.
 - Tint (`.tint(_:)`) only to convey meaning, such as the tracker's label colour on a
@@ -1794,13 +1850,16 @@ List {
     store.applyOrder(difference)
 }
 
-// ScrollView + LazyVStack rows get List-like swipe coordination:
+// ScrollView + LazyVStack rows get List-like swipe coordination.
+// (`dimmed` is a @State Bool of the enclosing view; `store.delete` is the same async call as §6.5.)
 ScrollView {
     LazyVStack {
         ForEach(entries) { e in
             EntryLine(e)
                 .swipeActions(edge: .trailing) {
-                    Button("Delete", systemImage: "trash", role: .destructive) { store.delete(e) }
+                    Button("Delete", systemImage: "trash", role: .destructive) {
+                        Task { _ = await store.delete(e.uri) }
+                    }
                 } onPresentationChanged: { revealed in dimmed = revealed }   // [V27] new overload
         }
     }
@@ -1808,10 +1867,11 @@ ScrollView {
 .swipeActionsContainer()                                 // [V27] one open row at a time, scroll dismisses
 ```
 
-`ReorderDifference<ItemID, CollectionID>` **[V27]** has `sources: [ItemID]` (in selection
-order) and `destination.position`, a `@frozen enum Position` with cases `.before(ItemID)`
-and `.end`. A generic apply that tolerates concurrent sync changes (the doc's stated
-intent):
+`ReorderDifference<ItemID, CollectionID>` **[V27]** has `sources: [ItemID]` (the order of
+the array is not documented **[unverified]**) and `destination.position`, a `@frozen enum
+Position` with cases `.before(ItemID)` and `.end`; `destination` also carries
+`collectionID`. A generic apply that tolerates concurrent sync changes (the doc's stated
+intent; compiled and run on Linux against a stub of these types **[L]**):
 
 ```swift
 extension Array where Element: Identifiable {
@@ -1831,10 +1891,13 @@ For the folder and nav-order editors in Settings, this replaces the web's drag h
 Multi-collection reordering (moving trackers between folders) uses
 `reorderable(collectionID:)` plus `reorderContainer(for:in:isEnabled:move:)` **[V27]**.
 
-### 6.8 Swift Charts (no Charts changes in iOS 27; Chart3D was iOS 26)
+### 6.8 Swift Charts (no new Charts APIs in iOS 27; Chart3D was iOS 26)
 
 Apple's "Swift Charts updates" page lists nothing after June 2025 (Chart3D, SurfacePlot)
-**[V doc]**. Marks are `@MainActor @preconcurrency struct`s with `nonisolated init`s.
+**[V doc]**. Marks are `@MainActor @preconcurrency struct`s with `nonisolated init`s **[V doc]**.
+One iOS 27 detail from the release notes: `_ConditionalContent`'s `ChartContent` conformance
+(an `if` inside `Chart { }`, as in `DailyBars`) is "only available in 27.0 or newer"; with
+this project's 27.0 deployment target that is fine **[RN]**.
 
 ```swift
 import Charts
@@ -1892,7 +1955,9 @@ struct ChoiceDistribution: View {                // list "choice" distribution (
 
 Verified initializers: `SectorMark(angle:innerRadius:outerRadius:angularInset:)` (iOS 17),
 `LineMark(x:y:series:)`, and `BarMark(x:y:width:height:stacking:)`, which takes a date with
-`unit:` through `PlottableValue.value(_:_:unit:)` **[Vold]**. For tracker label colours,
+`unit:` through `PlottableValue.value(_:_:unit:calendar:)` (`calendar` defaults to `nil`) **[Vold]**.
+`AxisMarks(values:)` has both a `content: () -> Content` and a `(AxisValue) -> Content`
+overload, so the parameterless closure in `DailyBars` is valid **[Vold]**. For tracker label colours,
 map labels with `.chartForegroundStyleScale(...)` and keep the series in the label
 palette (10-design-system). Add `.accessibilityLabel` / `.accessibilityValue` to marks, or
 an `AXChartDescriptorRepresentable` through `.accessibilityChartDescriptor(_:)` (VoiceOver
@@ -1903,32 +1968,46 @@ audio graphs).
 The flow is specified in `03-services.md` §2.5: `GET /oauth/login?handle=…&redirect_uri=tracker://oauth/callback`
 returns `authUrl`, the app presents it, and the BFF 302s to `tracker://oauth/callback?session=&did=`.
 
+The store side is fixed by `03-services.md` §3.4: `@MainActor @Observable final class
+AuthSession` with `login(handle:) async` (resolveAuthURL → `web.authenticate` →
+`client.completeSignIn`; a cancel sets `authError = "access_denied"`, which is
+`private(set)`), built with `init(client:web: any WebAuthenticator, kv:coordinator:)`. The
+view only calls `login`; the web sheet hides behind doc 03's `WebAuthenticator` protocol
+(`@MainActor func authenticate(url: URL, callbackScheme: String) async throws -> URL`,
+cancel → `WebAuthError.cancelled`). Doc 03 implements it with `ASWebAuthenticationSession`
+(`ASWebAuthenticator`). The SwiftUI environment value below is an alternative implementation,
+but it only exists inside a view, so `AuthSession` would have to receive it after launch;
+keep doc 03's choice unless that changes.
+
 ```swift
 import AuthenticationServices
 import SwiftUI
+import TrackerKit
 
 struct SignInButton: View {
-    @Environment(\.webAuthenticationSession) private var webAuth      // [Vold] iOS 16.4; @MainActor struct
-    @Environment(AppStore.self) private var store
+    @Environment(AuthSession.self) private var auth                 // however 02-store injects it
     let handle: String
 
     var body: some View {
         Button("Sign in") {
-            Task {                                                    // MainActor (default isolation)
-                do {
-                    let authURL = try await store.auth.beginLogin(handle: handle)     // GET /oauth/login (JSON)
-                    let callbackURL = try await webAuth.authenticate(
-                        using: authURL,
-                        callback: .customScheme("tracker"),           // ASWebAuthenticationSession.Callback [iOS 17.4]
-                        preferredBrowserSession: .shared,             // reuse PDS cookies; .ephemeral to isolate
-                        additionalHeaderFields: [:])
-                    try await store.auth.completeSignIn(callbackURL: callbackURL)
-                } catch let e as ASWebAuthenticationSessionError where e.code == .canceledLogin {
-                    store.auth.authError = "access_denied"
-                } catch {
-                    store.auth.authError = error.localizedDescription
-                }
-            }
+            Task { await auth.login(handle: handle) }                // MainActor (default isolation); never throws
+        }
+    }
+}
+
+// Alternative WebAuthenticator over SwiftUI's environment value (WebAuthenticationSession is
+// a @MainActor, Sendable struct [V doc], so this struct satisfies WebAuthenticator: Sendable).
+struct SwiftUIWebAuthenticator: WebAuthenticator {
+    let session: WebAuthenticationSession                            // @Environment(\.webAuthenticationSession), iOS 16.4
+    @MainActor func authenticate(url: URL, callbackScheme: String) async throws -> URL {
+        do {
+            return try await session.authenticate(
+                using: url,
+                callback: .customScheme(callbackScheme),             // ASWebAuthenticationSession.Callback [iOS 17.4]
+                preferredBrowserSession: .shared,                    // reuse PDS cookies; .ephemeral to isolate
+                additionalHeaderFields: [:])
+        } catch let e as ASWebAuthenticationSessionError where e.code == .canceledLogin {
+            throw WebAuthError.cancelled                             // that the SwiftUI value throws this error type is [unverified]
         }
     }
 }
@@ -1978,7 +2057,9 @@ enum ImagePrep {
         }
         return out
     }
-    @concurrent nonisolated static func downscale(_ data: Data) async -> PreparedImage? { … ImageIO thumbnail … }
+    @concurrent nonisolated static func downscale(_ data: Data) async -> PreparedImage? {
+        nil   // ImageIO thumbnail (CGImageSourceCreateThumbnailAtIndex) → JPEG; returns nil on failure
+    }
 }
 ```
 
@@ -2035,9 +2116,9 @@ Text("6 to go").font(.display(62, .largeTitle)).monospacedDigit()
    Register them with `CTFontManagerRegisterFontsForURL(url as CFURL, .process, &error)`
    (synchronous) rather than `CTFontManagerRegisterFontURLs(_:_:_:_:)`, whose handler
    closure is exactly the §5.3 pitfall 2 shape.
-6. iOS 27 **[RN]**: `LabeledContent` inside `Menu` maps its value to the item subtitle; menus
-   hide most symbol images by default on iPadOS. Use `.labelStyle(.titleAndIcon)` where an
-   icon carries meaning.
+6. iOS 27 **[RN]**: `LabeledContent` inside `Menu` maps its value to the item subtitle; the
+   iPadOS 27 menu bar (and macOS 27 menus) hides most menu-item symbol images by default.
+   Use `.labelStyle(.titleAndIcon)` where an icon carries meaning.
 
 ### 6.13 Colours: asset catalog vs `UIColor(dynamicProvider:)`
 
@@ -2136,8 +2217,11 @@ and `init(request:scale:transaction:content:)` **[V27]**.
 }
 ```
 
-- `Preview(_:traits:arguments:body:)`: `macro Preview<T>(_ name: String? = nil, traits: PreviewTrait<Preview.ViewTraits>..., arguments: [T], body: @escaping @MainActor (T) -> any View)`,
-  available iOS 26 / Xcode 27 canvas **[V doc]**. `PreviewProvider` is deprecated **[V27]**.
+- `Preview(_:traits:arguments:body:)`: `macro Preview<T>(_ name: String? = nil, traits: PreviewTrait<Preview.ViewTraits>..., arguments: [T], @ContentBuilder body: @escaping @MainActor (T) -> any View)`,
+  availability iOS 26.0 / macOS 27.0, with the argument grid shown by the Xcode 27 canvas **[V doc][RN]**. `PreviewProvider` is deprecated **[V27]**.
+- `@Previewable @State` still appears in the current `Previewable()` symbol page, so the
+  "no composing `@State` with other macros" rule of the `@State` macro does not appear to
+  cover it **[V doc]**; confirm on the first Mac build **[unverified]**.
 - New in Xcode 27 previews **[RN]**: Resizable Canvas (test iPhone resizing), localization
   override, Color Scheme Contrast, Control Borders, per-tab pinning; in 27.1, a Display
   override (the iPhone Duo outer display).
@@ -2170,8 +2254,11 @@ and `init(request:scale:transaction:content:)` **[V27]**.
   `GeometryProxy.reservedRegions(kind:options:layoutDirectionBehavior:)` (`.occlusion`, `.division`),
   `onHingeChange(isEnabled:_:)` / `DeviceHinge`, `CameraCaptureAccessory`, and the vertical
   toolbar APIs (§6.4). Candidate use: the tracker solo view (chart on one half, log on the
-  other) inside `if #available(iOS 27.1, *)`. Don't nest `ArrangementView` in scroll,
-  split or tab containers (the doc says so).
+  other) inside `if #available(iOS 27.1, *)`. The symbol page says to avoid putting an
+  `ArrangementView` inside a scroll view, navigation split view, grid "or other container
+  view that lays out other views", and to avoid putting a navigation split view or tab view
+  inside one **[V27.1]**. The solo view sits in a `NavigationStack` inside the `TabView`, so
+  whether that counts is **[unverified]**: test it in the iPhone Duo Simulator.
 
 ---
 
@@ -2194,7 +2281,7 @@ notes, and symbol pages. Availability is iOS.
 | `ToolbarItemPlacement.topBarPinnedTrailing` | 27.0 | share |
 | `toolbarMinimizationBehavior(_:for:)`, `toolbarMinimizationRestoration(_:for:)`, `toolbarMinimizationSafeAreaAdjustment(_:for:)` | 27.0 | long feeds |
 | `TabRole.prominent` | 27.0 | not used |
-| `toolbarColorScheme(_:for: .statusBar)`, `toolbarVisibility(_:for: .statusBar)` | 27.0 | check-in hero |
+| `ToolbarPlacement.statusBar` (with the older `toolbarColorScheme(_:for:)` / `toolbarVisibility(_:for:)`) | 27.0 | check-in hero |
 | `TextInputBorderShape`, `textInputBorderShape(_:)`, `.bordered` text field style | 27.0 | fields |
 | `TabsPickerStyle` | 27.0 | segmented content switchers |
 | `GestureInputKinds` on gesture initializers | 27.0 | maybe pencil and pointer |
@@ -2216,9 +2303,10 @@ Deprecations in the 27.x SDK that a fresh codebase should simply never use
 `onChange(of:perform:)` (17.0) → the zero- or two-parameter `onChange`;
 `WebAuthenticationSession.authenticate(using:callbackURLScheme:preferredBrowserSession:)` (27.2) → `callback:` form;
 `.roundedBorder` / `.squareBorder` text field styles (soft) → `.bordered`.
-Outside SwiftUI: `UIApplication` status-bar accessors (may return NaN), `canOpenURL:`, the
-`MXMetricManager` family (use the Swift `MetricManager`), and `NSBundleResourceRequest` /
-On-Demand Resources **[RN]**.
+Outside SwiftUI: `UIApplication` status-bar accessors (deprecated earlier; with the 27 SDK they
+may return NaN), `canOpenURL:` (deprecated), `NSBundleResourceRequest` / On-Demand Resources
+(deprecated), and the `MXMetricManager` family, which the notes call "no longer recommended
+for new adoption" rather than deprecated (use the Swift `MetricManager`, iOS 27) **[RN][V doc]**.
 
 ---
 
@@ -2275,3 +2363,121 @@ Secondary (used only where marked):
 - Donny Wals, "Setting default actor isolation in Xcode 26": https://www.donnywals.com/setting-default-actor-isolation-in-xcode-26/
 - Apple Developer Forums on UIDesignRequiresCompatibility removal: https://developer.apple.com/forums/thread/832543
 - GitHub runner images (xcode-27 image notes): https://newreleases.io/project/github/actions/runner-images/release/xcode-27-arm64%2F20260805.0079
+
+---
+
+## Verification log
+
+Adversarial pass on 2026-10-20 (Swift 6.4.1 on Linux, XcodeGen 2.46.0 tag `8445e77` and
+master `783a19e`, tuist/XcodeProj 9.14.0 via a small checker, apple/xcode-project-format,
+Apple DocC JSON, the Xcode 27 / 27.1 / 27.2 RC and iOS 27 / 27.2 RC release notes, the
+Xcode support table, the developer releases RSS feed, WWDC26 sessions 269 and 278, and a
+`swiftlang/swift-evolution` checkout).
+
+**Counts.** About 190 concrete claims checked: ~130 symbol names, signatures, availabilities
+and deprecations against DocC; ~35 release-note, support-table, feed and WWDC statements;
+26 Swift Evolution statuses; and the tool runs below. 26 were wrong or misleading and are
+corrected in place; the rest held.
+
+**Tool runs.**
+- §4.3 `project.yml` was copied out of this file and run through XcodeGen 2.46.0 (tag) and
+  master with `USER=dev`, both in-directory and with `--spec ios/project.yml --project ios`
+  from the parent. It generated before and after the edits below. The two `project.pbxproj`
+  files are byte-identical, a second run gives no diff, master's scheme only adds
+  `buildArchitectures = "Automatic"`, and switching to `projectFormat: xcode27_0` changes
+  only `objectVersion` / `preferredProjectObjectVersion` (77 → 110). XcodeProj resolves all
+  three targets, the synced groups, both package products in app and widget, the
+  dependency and the embed phase, and round-trips the file; every generated plist parses.
+- §4.4 hand-written `project.pbxproj` + §4.5 scheme + workspace: parsed by XcodeProj,
+  references resolve, the re-serialized pbxproj is byte-identical; the XML parses.
+- §4.6 JSON5 sample: decodes and re-encodes byte-identically with xcode-project-format.
+- §4.8 manifest: `swift package dump-package` and `swift test` pass; removing the
+  `#if canImport(AppIntents)` guard fails with `no such module 'AppIntents'`; at tools 6.3
+  `.v27` is unavailable; `.iOS("27.0")` works at 6.2.
+- Compiled (`swiftc -swift-version 6`, with `-default-isolation MainActor` where the
+  snippet lives in the app): §5.2 `Flusher`, §5.4 `defer` + `withTaskCancellationShield`,
+  `@diagnose`, `[7 of Int]`, `anyAppleOS`, `some P?`, `Swift::print`, `~Sendable`, the SE-0520
+  warning; §5.3 pitfall 1 (exact diagnostic reproduced); §6.7 `Array.apply` against a stub
+  of `ReorderDifference` (compiled and run); §6.1 `Router` (Sendable under default isolation)
+  and the route enums; §6.10 `ImagePrep` shape; §6.9 `WebAuthenticator` adapter against
+  stubs of doc 03's protocol and a `@MainActor` Sendable session struct.
+
+**Corrections (old → new).**
+1. §1 / §4.2: "two XcodeGen versions produced byte-identical output" → the `project.pbxproj`
+   is byte-identical; the scheme differs by master's `buildArchitectures`.
+2. §2.1: `.enableUpcomingFeature(...)` "needs tools-version ≥ 6.2" → works from 5.8 (only
+   `.defaultIsolation` and `.treatWarning` need 6.2) [L].
+3. §2.1: "diagnostics are identical across 6.4.x" → expected, **[unverified]**.
+4. §4.3 `UIAppFonts: [Gabarito-ExtraBold.ttf]` → all seven files of 10-design-system §4.1;
+   with one file, every `RethinkSans-*` and `Gabarito-Bold` lookup falls back to the system font.
+5. §4.3 `UIBackgroundModes: [fetch, processing]` → `[fetch]`, matching 20-healthkit §5.5's
+   `BGAppRefreshTask` (no `BGProcessingTask` exists in the port).
+6. §4.3: app and widget linked only `TrackerKit` → also `TrackerIntents` (doc 21 §3: both
+   declare an `AppIntentsPackage` that includes `TrackerIntentsPackage`).
+7. §4.3 / §4.7 table: `NSSupportsLiveActivities` and `NSUserActivityTypes` were "if needed" →
+   set, since doc 21 §3.2 requires both.
+8. §4.6: "the §4.4 project expressed in the model" → an abridged version (subset of
+   settings, XcodeGen's target ids).
+9. §4.6: package "(`XcodeProjectFormat`, `XCSchema`, `XCJSON`)" and "its README says Xcode
+   itself uses this code" → one library with the `XCSchema` namespace, `XCJSON` is
+   `package`-internal; the quote is from the DocC article "File format goals", not the README.
+10. §4.6 checker comment "throws on unknown keys/capabilities" → only an unknown
+    `required-capabilities` entry throws; unknown keys are silently dropped [X].
+11. §4.7: `TrackerWidgets-Info.plist` "written by XcodeGen" → trimmed; XcodeGen also writes
+    six `CFBundle*` keys.
+12. §5.3 pitfall 2 list: `HKObserverQuery` / `HKAnchoredObjectQuery` handlers,
+    `NWPathMonitor.pathUpdateHandler` and `URLSession` completion handlers are `@Sendable`
+    in the SDK, so they are not the crash shape → removed from it; delegates reclassified as
+    an SE-0423 dynamic-isolation case **[?]**; `UIColor(dynamicProvider:)`,
+    `CTFontManagerRegisterFontURLs` and `BGTaskScheduler.register(...launchHandler:)` stay.
+13. §6.1: `enum Place/Route/SheetRoute` in the MainActor-default app module get
+    MainActor-isolated `Hashable`/`Identifiable` conformances (verified) → `nonisolated enum`,
+    per this file's own §5.3 rule.
+14. §6.2: `TabRole.search` **[V26]** → iOS 18 **[Vold]**.
+15. §6.2: `tabViewBottomAccessory(isEnabled:content:)` **[V26]** → iOS 26.1.
+16. §6.4: `toolbarOverflowMenu(content:)` "is the non-builder form" → the `View`-modifier
+    form; its `content` is also a `@ContentBuilder`.
+17. §6.4 / §7: "`toolbarColorScheme(_:for: .statusBar)` / `toolbarVisibility` are new in
+    iOS 27" → the modifiers are iOS 16 / 18; `ToolbarPlacement.statusBar` is the iOS 27 part.
+18. §6.4 / §6.10: `{ … }` bodies (not valid Swift) → comments / a stub body.
+19. §6.6: "On iOS and macOS 27, custom glass elements can be marked `.interactive()`" →
+    `Glass.interactive(_:)` is iOS 26; WWDC26 adds the macOS 27 click behaviour.
+20. §6.7: `store.delete(e)` (sync, a different signature from §6.5's
+    `await store.delete(uri) -> StoreFailure?`) → `Task { _ = await store.delete(e.uri) }`;
+    "sources (in selection order)" → order undocumented **[unverified]**.
+21. §6.8: `PlottableValue.value(_:_:unit:)` → `value(_:_:unit:calendar:)`.
+22. §6.9: the snippet called a non-existent `store.auth.beginLogin`, a throwing
+    `completeSignIn`, and assigned `authError` (which doc 03 makes `private(set)`) →
+    rewritten against doc 03 §3.4 (`AuthSession.login(handle:)`), with the SwiftUI value
+    shown as an alternative `WebAuthenticator`.
+23. §6.12: "menus hide most symbol images by default on iPadOS" → the iPadOS 27 menu bar and
+    macOS 27 menus.
+24. §6.15: `Preview(_:traits:arguments:body:)` signature lacked `@ContentBuilder` on `body`;
+    availability is iOS 26.0 / macOS 27.0.
+25. §6.17: "Don't nest `ArrangementView` in scroll, split or tab containers" → the symbol
+    page's actual guidance (no scroll view / split view / grid / layout container around it;
+    no split view or tab view inside it).
+26. §7: "`MXMetricManager` family" listed as deprecated → "no longer recommended for new
+    adoption" per the iOS 27 notes; `UIApplication` status-bar accessors were deprecated earlier.
+
+Minor wording fixes, not counted: the #1654 source is the PR description, not a commit
+message; `TabRole.prominent`'s quote is from the SwiftUI updates page, with the symbol page's
+wording added; `AxisMarks` has a parameterless-closure overload (the `DailyBars` code is valid);
+the Charts `_ConditionalContent` 27.0 note; the Simulator-signing fallback.
+
+**Residual concerns.**
+- Nothing here type-checks SwiftUI, UIKit, HealthKit or App Intents code; every §6 snippet is
+  checked against DocC declarations only. The first `xcodebuild` on a Mac is the real test.
+- Whether an empty `DEVELOPMENT_TEAM` blocks a Simulator build of targets that carry
+  HealthKit / App Group entitlements **[unverified]**.
+- Whether the SwiftUI `WebAuthenticationSession` throws `ASWebAuthenticationSessionError`
+  on cancel **[unverified]**.
+- Whether `@Previewable @State` still compiles with the Xcode 27 `@State` macro (DocC still
+  shows it) **[unverified]**.
+- Whether an `ArrangementView` inside the `TabView` → `NavigationStack` hierarchy counts as a
+  disallowed container **[unverified]**.
+- Which callback APIs (`UIColor(dynamicProvider:)`, `BGTaskScheduler` with `using: nil`,
+  ObjC delegates) actually call back off the main thread **[?]** (§8 item 5).
+- The order of `ReorderDifference.sources` is undocumented.
+- XcodeGen does not check that a referenced package product exists; a missing
+  `TrackerIntents` product would only fail in Xcode's package resolution.
