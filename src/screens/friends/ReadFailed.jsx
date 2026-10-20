@@ -9,10 +9,13 @@
 //   <ReadFailed onRetry={thread.retry} busy={thread.retrying}>Couldn’t load the replies.</ReadFailed>
 //
 // It is a polite status whose words arrive just after it mounts, so a screen
-// reader hears it once (as ui/Empty's `live`).
+// reader hears it once (as ui/Empty's `live`). A Try again that brings the
+// content back takes this line (and its button) away: focus then goes to
+// <main> (hooks/useRetryFocus), never to the top of the document.
 import { useEffect, useState } from 'react'
 import { Button, Icons } from '../../ui'
 import { useSync } from '../../state/syncStore.js'
+import { useRetryFocus } from '../../hooks/useRetryFocus.js'
 import s from './ReadFailed.module.css'
 
 const cx = (...a) => a.filter(Boolean).join(' ')
@@ -22,6 +25,7 @@ export default function ReadFailed({ children, offline, onRetry, busy = false, a
   const off = online === false
   const words = off && offline ? offline : children
   const [said, setSaid] = useState('')
+  const wrap = useRetryFocus()
   useEffect(() => {
     const t = setTimeout(() => setSaid(typeof words === 'string' ? words : ''), 60)
     return () => clearTimeout(t)
@@ -36,7 +40,7 @@ export default function ReadFailed({ children, offline, onRetry, busy = false, a
         <span>{words}</span>
       </p>
       {!off && onRetry && (
-        <Button variant="text" size="sm" onClick={onRetry} busy={busy} busyLabel="Loading again">
+        <Button variant="text" size="sm" onClick={wrap(onRetry)} busy={busy} busyLabel="Loading again">
           Try again
         </Button>
       )}

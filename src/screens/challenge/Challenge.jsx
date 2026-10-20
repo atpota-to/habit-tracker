@@ -104,7 +104,6 @@ import { useChallengePeople } from '../../hooks/useChallengePeople.js'
 import { cachedChallenge } from '../../hooks/useChallengeRecord.js'
 import { useFriendsAppView } from '../../hooks/useFriendsAppView.js'
 import { useOwnRecords } from '../../hooks/useOwnRecords.js'
-import { useRetryFocus } from '../../hooks/useRetryFocus.js'
 import { useLoadErrorCard } from '../../state/loadErrorStore.js'
 import { forgetGroupChallenge } from '../../hooks/useGroups.js'
 import { startClockWithToast, stopClockWithToast, useTrackerClock } from '../../hooks/useTrackerClock.js'
@@ -216,8 +215,6 @@ function StandingsBlock({ challenge, board, joined, tracker, trackerGone, counte
   const days = board.measure === 'days'
   const upcoming = phaseOf(v, now) === 'upcoming'
   const rows = boardRows(board.ranked, v, { days })
-  // A Try again that brings the board back takes its button away.
-  const wrap = useRetryFocus()
   let body
   // A read that failed stays on screen while Try again reads it again (busy).
   if (board.loading && !rows.length && !board.error) {
@@ -241,7 +238,7 @@ function StandingsBlock({ challenge, board, joined, tracker, trackerGone, counte
     const from = tracker?.value?.name || 'your tracker'
     // Ink with the alert icon and Try again online; offline, that it needs a connection.
     const failed = (online, offline) => (
-      <ReadFailed onRetry={board.retry ? wrap(board.retry) : undefined} busy={board.loading} offline={offline} className={s.readFailed}>
+      <ReadFailed onRetry={board.retry} busy={board.loading} offline={offline} className={s.readFailed}>
         {online}
       </ReadFailed>
     )

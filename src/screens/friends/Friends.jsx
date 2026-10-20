@@ -181,7 +181,7 @@ function PullStrip({ pull }) {
 function Feed({ scope, now, desktop, viewerDid, mod, onFind }) {
   const feed = useFriendsFeed(scope, { now })
   const pull = useFriendsPull({ onRefresh: feed.refresh })
-  // A Try again that brings the cards back takes its button away.
+  // A Try again that brings the cards back takes the empty state's button away.
   const wrap = useRetryFocus()
   const [open, setOpen] = useState(() => new Set())
   const [counts, setCounts] = useState({})
@@ -206,7 +206,7 @@ function Feed({ scope, now, desktop, viewerDid, mod, onFind }) {
         <p className={s.feedNote}>{feed.configured ? 'Only your own check-ins show here so far.' : 'Only your own public check-ins show here until the social feed comes online.'}</p>
       )}
       {feed.failed && cards.length > 0 && (
-        <ReadFailed onRetry={wrap(() => feed.refresh())} busy={feed.refreshing} offline="You’re offline. These are from earlier." className={`${s.feedNote} ${s.feedRetry}`}>
+        <ReadFailed onRetry={() => feed.refresh()} busy={feed.refreshing} offline="You’re offline. These are from earlier." className={`${s.feedNote} ${s.feedRetry}`}>
           Couldn’t load other people’s check-ins.
         </ReadFailed>
       )}

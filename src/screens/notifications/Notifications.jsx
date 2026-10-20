@@ -168,7 +168,7 @@ export default function Notifications() {
     body = (
       <div className={s.days}>
         {failed && (
-          <ReadFailed onRetry={retry} busy={loading} offline="You’re offline. These are from earlier." className={s.stale}>
+          <ReadFailed onRetry={() => refreshNotifications().catch(() => {})} busy={loading} offline="You’re offline. These are from earlier." className={s.stale}>
             Couldn’t check for new ones. These are from earlier.
           </ReadFailed>
         )}
