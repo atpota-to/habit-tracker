@@ -18,7 +18,7 @@
 // so the page would read "Level 1" and "No badges yet": it holds the shapes
 // instead, as You does (P6.18). Its way back names where it was opened from
 // (You, or anywhere else: hooks/useYouBack).
-import { useRef } from 'react'
+import { useId, useRef } from 'react'
 import { Link } from 'react-router-dom'
 import {
   Button,
@@ -54,6 +54,7 @@ const LOST = '__lost__'
 
 function Wear({ earned, wearing, lost }) {
   const noneRef = useRef(null)
+  const noteId = useId()
   // The button goes with the note: focus lands on None, now chosen.
   const takeOff = () => {
     equipBadge('')
@@ -81,16 +82,24 @@ function Wear({ earned, wearing, lost }) {
           </div>
         </div>
       )}
+      {/* Wearing one writes the progress record, which anyone can read (spec 2.4): said before the choice. */}
+      <PrivacyNote kind="public" id={noteId} className={s.note}>
+        The badge you wear is public. It shows beside your name wherever your level does.
+      </PrivacyNote>
       {earned.length > 0 && (
-        <ChoiceGroup legend="Wear one beside your name" hideLegend value={wearing?.id || (lost ? LOST : '')} onChange={(id) => equipBadge(id)}>
+        <ChoiceGroup
+          legend="Wear one beside your name"
+          hideLegend
+          value={wearing?.id || (lost ? LOST : '')}
+          onChange={(id) => equipBadge(id)}
+          aria-describedby={noteId}
+        >
           <ChoiceCard ref={noneRef} value="" title="None" description="Just your name." />
           {earned.map((b) => (
             <ChoiceCard key={b.id} value={b.id} icon={<BadgeIcon id={b.id} size={24} />} title={b.name} description={b.how} />
           ))}
         </ChoiceGroup>
       )}
-      {/* Wearing one writes the progress record, which anyone can read (spec 2.4). */}
-      <PrivacyNote kind="public" className={s.note}>The badge you wear is public. It shows beside your name wherever your level does.</PrivacyNote>
     </div>
   )
 }

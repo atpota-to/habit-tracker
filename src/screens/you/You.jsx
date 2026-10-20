@@ -76,6 +76,10 @@ function Head({ titleId, wearing, phone }) {
         </div>
         {showHandle && <span className={s.handle}>@{session.handle}</span>}
       </div>
+      <Button variant="secondary" size="sm" pill href="/profile/edit" linkAs={Link} aria-label="Edit your profile" className={s.edit}>
+        Edit
+      </Button>
+      {/* After Edit in the DOM: the grid draws it under the pair, so Tab follows the rows. */}
       <div className={s.meta}>
         {supporter && phone && <SupporterBadge />}
         {actor && (
@@ -89,9 +93,6 @@ function Head({ titleId, wearing, phone }) {
           </span>
         )}
       </div>
-      <Button variant="secondary" size="sm" pill href="/profile/edit" linkAs={Link} aria-label="Edit your profile" className={s.edit}>
-        Edit
-      </Button>
     </header>
   )
 }
