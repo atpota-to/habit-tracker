@@ -205,8 +205,9 @@ printed as notes, not failures.
 --first-load <mode>  the account's first load goes wrong (below): fail (each of its collections'
                      first read answers 503; Try again then loads) | hold (every read of its
                      collections held until the shot). Implies --cold
---no-cold            keep the snapshot under --first-load (a returning device whose load fails;
-                     nothing on screen marks it today, so the shots match the default ones)
+--no-cold            keep the snapshot under --first-load (a returning device whose load fails:
+                     the shots match the default ones, except a link to a record the snapshot
+                     lacks, which says it didn't load rather than gone)
 --no-shortcuts       turn this device's keyboard shortcuts off (tracker-keyboard-shortcuts = 0)
 --jobs <n>           browser contexts in parallel (default 4, max 8)
 --out <dir>          default scripts/preview/out (use your own when several people shoot at once)
@@ -659,7 +660,7 @@ the shots end as the default ones do (the file name gains `-cold`).
 `--first-load` makes that first load go wrong, so the loading and the
 failed-first-load states can be shot. It implies `--cold` (`--no-cold` keeps
 the snapshot: a returning device whose load fails, `-warm` in the name; see
-the last paragraph for what that shows today):
+the paragraph on `-warm` below for what that shows):
 
 - `fail`: the first `com.atproto.repo.listRecords` of each of the account's
   own collections answers 503 (`{ success: false, code: 'UpstreamFailure' }`,
@@ -684,13 +685,19 @@ the last paragraph for what that shows today):
 and badge skeletons) draw while the store's status is `idle` or `loading`,
 and the gate holds the boot screen for exactly those statuses
 (`app/gate.js#gatePhase`), so `hold` shoots the boot screen on `/profile` and
-`/achievements` too, and so does a Try again while it runs (the refresh sets
-`loading` again). **`-warm` shows nothing of its own today:** a device with a
+`/achievements` too, and a Try again doesn't reach them while it runs either.
+
+**`-warm` shows only where a screen reads an absence.** A device with a
 snapshot keeps painting it when the load fails (`state/trackerStore.js#load`
 leaves `status: 'ready'` and only stamps `settledAt`), and LoadErrorPrompt
-speaks only for `status: 'error'`, so `--first-load fail --no-cold` and
-`--first-load hold --no-cold` shoot the same PNGs as the default run. The flag
-is there for when a screen says a refresh failed.
+speaks only for `status: 'error'`, so a screen drawn from what the snapshot
+holds shoots the same PNG as the default run (Home, Trackers, You, Friends
+and the challenge pages do). A link to one of your records that the snapshot
+doesn't hold is the exception: with no whole load behind it, its absence
+proves nothing (`utils/trackerPage.js#missingState`). Where the default run
+reads it as gone (the tracker page and its settings say so; a board in
+`?board=` falls back to the default board), `fail --no-cold` says it didn't
+load, with Try again, and `hold --no-cold` draws the loading shapes.
 
 `--verbose` prints each read `fail` refused. `--first-load` doesn't go with
 `--logged-out`, `--booting` or `--all`.
@@ -700,6 +707,8 @@ node scripts/preview/shoot.mjs --first-load fail / /trackers /profile /achieveme
 node scripts/preview/shoot.mjs --first-load fail / --click "Try again" --tag retry   # the recovery: the account loads
 node scripts/preview/shoot.mjs --first-load fail / --click Log --tag log            # the log sheet's picker
 node scripts/preview/shoot.mjs --first-load hold / /profile --size both              # the boot screen, held
+node scripts/preview/shoot.mjs --first-load fail --no-cold "/trackers/board?board=gone" \
+  /profile/did:plc:preview7harness7fixturez/to.atpota.tracker.number/gone        # a link the snapshot lacks: didn't load, not gone
 node scripts/preview/shoot.mjs --cold / --size both                                   # a new device, once it has loaded
 ```
 

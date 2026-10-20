@@ -202,7 +202,8 @@ Flags
   --first-load <mode>  the account's first load goes wrong: fail (each of its collections' first
                        listRecords answers 503; Try again then loads) | hold (its reads held until
                        the shot). Implies --cold
-  --no-cold            keep the snapshot under --first-load (nothing on screen marks it today)
+  --no-cold            keep the snapshot under --first-load (only a link to a record the snapshot
+                       lacks shows it: it didn't load, rather than gone)
   --no-shortcuts       turn the device's keyboard shortcuts off (tracker-keyboard-shortcuts)
   --jobs <n>           browser contexts in parallel (default 4)
   --out <dir>          default scripts/preview/out

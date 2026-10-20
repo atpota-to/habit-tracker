@@ -728,6 +728,34 @@ await check('--first-load, --cold, --preload: each collection’s first read fai
   ok(urls.every((u) => existsSync(`${root}${u}`)), 'each one exists')
 })
 
+// The README's --first-load section says two things about the screens rather
+// than the harness: which failed-load cards hold LoadErrorPrompt's toast back
+// (Home's doesn't yet), and that under -warm only a link to a record the
+// snapshot lacks differs from the default run (utils/trackerPage.js#
+// missingState). Both are read off the code here, so the README is told when
+// a screen moves.
+await check("README's --first-load notes fit the screens: Home's card beside the toast, -warm's absent records", () => {
+  const root = fileURLToPath(new URL('..', import.meta.url))
+  const readme = readFileSync(`${root}/scripts/preview/README.md`, 'utf8')
+  const from = readme.indexOf('## `--cold` and `--first-load')
+  const to = readme.indexOf('\n## ', from + 1)
+  ok(from >= 0 && to > from, 'the README has its --first-load section')
+  const section = readme.slice(from, to)
+  const src = (rel) => readFileSync(`${root}/src/${rel}`, 'utf8')
+  const homeHolds = /useLoadErrorCard\(/.test(src('screens/home/Home.jsx'))
+  const saysHomeDoesnt = section.includes("Home's doesn't yet")
+  ok(
+    homeHolds !== saysHomeDoesnt,
+    homeHolds
+      ? "Home's card holds the toast back now (useLoadErrorCard): take \"Home's doesn't yet…\" out of the README's `fail` bullet"
+      : "Home's card doesn't hold the toast back: the README's `fail` bullet should say Home's shots show the card and the toast",
+  )
+  const readers = ['screens/tracker/Tracker.jsx', 'screens/tracker/TrackerSettings.jsx', 'hooks/useDashboardBoard.js']
+  const reading = readers.filter((f) => existsSync(`${root}/src/${f}`) && /missingState\(/.test(src(f)))
+  eq(reading, readers, 'the screens that read an absent record through missingState (the README\'s -warm paragraph names them)')
+  ok(section.includes('utils/trackerPage.js#missingState') && section.includes('`-warm` shows only where a screen reads an absence'), "the README's -warm paragraph names missingState")
+})
+
 // --goto (flags.mjs#gotoPath) against a page that does what the app's router
 // does under v7_startTransition: it keeps the old <main> up while the next
 // screen's module loads (slowly here), so a plain selector would pass on the
