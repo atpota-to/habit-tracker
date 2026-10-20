@@ -236,7 +236,7 @@ means it returns a Promise. Every write is OFF unless marked NET.
 | `initTrackers(agent, did, handle?)` | paints the snapshot `tracker-cache-v2-<did>`, attaches online and offline listeners, counts the outbox, then flush and load. Idempotent per DID | the shell calls it once (§5) |
 | `load()` async | reads every collection in parallel and replaces state wholesale, merges space bundles, then resolves a pending referrer and forward-syncs connected trackers | NET (no-op offline) |
 | `refresh()` async | flush, then load (pull to refresh) | NET |
-| `flush()` → Promise | drains the outbox oldest `ts` first; a concurrent caller gets the in-flight promise, so `await flush()` really waits. A retryable error (offline, no status, 5xx, 408, 429, or the codes `OAUTH_SESSION_MISSING` and `VALIDATION_TRANSIENT_ERROR`) stops the drain and leaves the rest queued; any other error drops the op: the dropped **puts** of one pass toast once ("A change couldn't be saved and was reverted.", or "N changes couldn't be saved and were reverted.") and reload once the pass ends, a dropped **delete** goes silently | NET |
+| `flush()` → Promise | drains the outbox oldest `ts` first; a concurrent caller gets the in-flight promise, so `await flush()` really waits. A retryable error (offline, no status, 5xx, 408, 429, or the codes `OAUTH_SESSION_MISSING` and `VALIDATION_TRANSIENT_ERROR`) stops the drain and leaves the rest queued; any other error drops the op: dropped **puts** are said in one toast ("A change couldn't be saved and was reverted.", or "N changes couldn't be saved and were reverted.": a pass that drops more while it is up replaces it with the running count) and reload once the pass ends, a dropped **delete** goes silently | NET |
 | `syncConnectedTracker(t, { history = false })` async → `{ ok, capped?, changed? }` | the connection reconcile behind `refreshConnection` and `backfillConnectedTracker` (§2.13); `load()` runs it forward for every connected tracker | NET |
 
 Risks to design around: a load replaces arrays wholesale, so a record written
@@ -696,7 +696,7 @@ spec §7 voice when you touch them; "lexicon" is jargon):
 | Shared to Bluesky | success, 2.5 s |
 | Brought in N days (, from your latest records only). / Nothing new to bring in. | success |
 | Couldn't bring in past history. Try again. / Bringing in past history needs a connection. Try again when you're back online. | error |
-| A change couldn't be saved and was reverted. / N changes couldn't be saved and were reverted. (one per drain pass) | error |
+| A change couldn't be saved and was reverted. / N changes couldn't be saved and were reverted. (one toast, the count running on while it is up) | error |
 | Couldn't queue an offline change. | error |
 | Trackers in a private space can't be added to a dashboard yet. | error |
 

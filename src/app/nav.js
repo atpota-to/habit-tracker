@@ -181,6 +181,22 @@ export function tabForPath(pathname, me) {
   return null
 }
 
+/**
+ * Which flow a path is, of the ones FocusLayout draws (routes.jsx
+ * FOCUS_ROUTES): 'checkin' (a check-in), 'summary' (its summary), 'form'
+ * (New tracker, a new challenge or group), or null. The boot screen takes
+ * its shape from it before the route mounts, so a flow never boots inside
+ * the tabs.
+ */
+export function flowOf(pathname) {
+  const p = `/${String(pathname || '').replace(/^\/+|\/+$/g, '')}`
+  if (/^\/check-in\/[^/]+$/.test(p)) return 'checkin'
+  if (/^\/check-in\/[^/]+\/done$/.test(p)) return 'summary'
+  if (p === NEW_TRACKER_PATH || p.startsWith(`${NEW_TRACKER_PATH}/`)) return 'form'
+  if (p === NEW_CHALLENGE_PATH || p === NEW_GROUP_PATH) return 'form'
+  return null
+}
+
 /* ==========================================================================
    Movers
    ========================================================================== */

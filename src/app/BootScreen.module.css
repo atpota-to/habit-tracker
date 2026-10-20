@@ -14,3 +14,51 @@
   flex-direction: column;
   gap: var(--s-4);
 }
+
+/* A check-in: the card's place on the check-in page, where the check-in
+   draws it while its occurrence opens (screens/checkin: .loading). */
+.checkin {
+  margin: auto;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  width: 100%;
+  padding: var(--s-4);
+}
+
+.card {
+  width: min(100%, 640px);
+  height: min(62vh, 560px);
+  border-radius: var(--r-checkin-card);
+  background: var(--checkin-raised);
+}
+
+/* A check-in's summary: its light page and one column, the date, the title
+   and three rows where they will be (screens/checkin/CheckinDone). */
+.summary {
+  min-height: 100vh;
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  background: var(--page);
+  color: var(--ink);
+}
+
+.summaryColumn {
+  flex: 1;
+  width: 100%;
+  max-width: 560px;
+  margin: 0 auto;
+  padding: 0 var(--gutter) var(--s-6);
+}
+
+.summaryBlocks {
+  padding: calc(var(--safe-top) + var(--s-8)) 6px 0;
+  gap: var(--s-3);
+}
+
+@media (min-width: 1000px) {
+  .summaryColumn {
+    padding-top: var(--s-10);
+  }
+}

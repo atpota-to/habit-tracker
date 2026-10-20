@@ -157,6 +157,26 @@ await group('nav · tabForPath', () => {
   ok(nav.isMe('alexrivera.bsky.social', me) && !nav.isMe('mira.bsky.social', me) && !nav.isMe('x', null), 'isMe')
 })
 
+await group('nav · flowOf (the boot screen of a flow)', () => {
+  const cases = [
+    ['/check-in/evening', 'checkin'],
+    ['/check-in/evening/', 'checkin'],
+    ['/check-in/evening/done', 'summary'],
+    ['/trackers/new', 'form'],
+    ['/trackers/new/details', 'form'],
+    ['/friends/groups/new', 'form'],
+    ['/friends/groups/new-group', 'form'],
+    ['/', null],
+    ['/check-ins/evening', null],
+    ['/check-in', null],
+    ['/trackers', null],
+    ['/trackers/newer', null],
+    ['/friends/groups', null],
+    ['/profile/edit', null],
+  ]
+  for (const [p, want] of cases) ok(nav.flowOf(p) === want, `${p} → ${want}`)
+})
+
 await group('gate · gatePhase', () => {
   const ready = { status: 'ready', loadedAt: 1, trackers: [{}], folders: [], preferences: { value: { onboardedAt: 'x' } } }
   const empty = { status: 'ready', loadedAt: 1, trackers: [], folders: [], preferences: null }

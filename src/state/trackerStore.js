@@ -22,7 +22,7 @@ import { formatDuration } from '../utils/duration.js'
 import { normalizeQuickLog, applyMode as qlApplyMode, modeFor as qlModeFor } from '../utils/quicklog.js'
 import { fromStored, toStored } from '../utils/scale.js'
 import { formatNum } from '../utils/format.js'
-import { pushToast } from './toastStore.js'
+import { dismissToast, pushToast, toastShowing } from './toastStore.js'
 import * as outbox from './outbox.js'
 import * as shareStore from './shareStore.js'
 import { openBskyCompose } from './uiStore.js'
@@ -937,6 +937,19 @@ function retryable(e) {
   return false
 }
 
+// The dropped-write toast, said once however many ops it was (spec §7: one
+// fact, one place): a pass counts its dropped puts, and a pass that drops
+// more while that toast is still up replaces it with the running count.
+let _dropped = { id: 0, count: 0 }
+function sayDropped(n) {
+  if (!n) return
+  const up = !!_dropped.id && toastShowing(_dropped.id)
+  const count = (up ? _dropped.count : 0) + n
+  if (up) dismissToast(_dropped.id)
+  const message = count === 1 ? 'A change couldn’t be saved and was reverted.' : `${count} changes couldn’t be saved and were reverted.`
+  _dropped = { id: pushToast(message, 'error'), count }
+}
+
 let _flushP = null
 let _flushTimer = null
 function scheduleFlush() {
@@ -978,12 +991,11 @@ async function _drainOutbox() {
   let reload = false
   let leaked = false
   let dropped = 0
-  // What this pass threw away, said once however many ops it was (spec §7:
-  // one fact, one place), then the reload that puts the PDS copy back. Also
-  // on the way out when a later op stops the pass to retry.
+  // What this pass threw away (sayDropped), then the reload that puts the
+  // PDS copy back. Also on the way out when a later op stops the pass to
+  // retry.
   const settle = () => {
-    if (dropped === 1) pushToast('A change couldn’t be saved and was reverted.', 'error')
-    else if (dropped > 1) pushToast(`${dropped} changes couldn’t be saved and were reverted.`, 'error')
+    sayDropped(dropped)
     if (leaked) pushToast('A change that would have made private space data public wasn’t saved.', 'error')
     if (reload) load()
   }

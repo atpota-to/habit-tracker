@@ -33,6 +33,10 @@ export function dismissToast(id) {
   state = { toasts: state.toasts.filter((t) => t.id !== id) }
   emit()
 }
+/** Is this toast still up (not timed out or closed)? */
+export function toastShowing(id) {
+  return state.toasts.some((t) => t.id === id)
+}
 
 export function useToasts() {
   return useSyncExternalStore(subscribe, () => state).toasts
