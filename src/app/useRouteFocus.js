@@ -92,8 +92,12 @@ let listening = false
 
 function noteControl(e) {
   // Not while a new page is drawing ahead of the effect that names it (an
-  // autofocused control there isn't the old page's).
-  if (window.location.pathname + window.location.search !== lastPage) return
+  // autofocused control there isn't the old page's): a new address under a
+  // new history entry. The same entry with its query cleaned outside the
+  // router (Settings strips Stripe's ?support= with replaceState, which keeps
+  // the entry's state) is still the page the effect named.
+  const entry = window.history.state?.key || 'default'
+  if (window.location.pathname + window.location.search !== lastPage && entry !== currentKey) return
   const main = document.getElementById('main')
   const el = e.target?.closest?.(CONTROL)
   if (!main || !el) return

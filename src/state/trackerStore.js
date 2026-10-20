@@ -977,6 +977,16 @@ async function _drainOutbox() {
   setSync({ pending: ops.length, syncing: ops.length > 0, online: true })
   let reload = false
   let leaked = false
+  let dropped = 0
+  // What this pass threw away, said once however many ops it was (spec §7:
+  // one fact, one place), then the reload that puts the PDS copy back. Also
+  // on the way out when a later op stops the pass to retry.
+  const settle = () => {
+    if (dropped === 1) pushToast('A change couldn’t be saved and was reverted.', 'error')
+    else if (dropped > 1) pushToast(`${dropped} changes couldn’t be saved and were reverted.`, 'error')
+    if (leaked) pushToast('A change that would have made private space data public wasn’t saved.', 'error')
+    if (reload) load()
+  }
   for (const op of ops) {
     if (gen !== sessionGen) return
     // The leak rule's backstop: every writer refuses to put a space URI in a
@@ -1021,21 +1031,21 @@ async function _drainOutbox() {
       if (gen !== sessionGen) return
       if (retryable(e)) {
         setSync({ online: isOnline(), syncing: false })
+        settle()
         return // leave this and the rest queued; we'll retry on reconnect
       }
       await outbox.deleteOpIf(op.key, op) // permanent: drop
       journalFlushed(op, true)
       if (op.type === 'put') {
         reload = true
-        pushToast('A change couldn’t be saved and was reverted.', 'error')
+        dropped += 1
       }
     }
   }
   const left = await outbox.countOps(did)
   if (gen !== sessionGen) return
-  if (leaked) pushToast('A change that would have made private space data public wasn’t saved.', 'error')
   setSync({ pending: left, syncing: false, online: true })
-  if (reload) load()
+  settle()
   // Every op this pass read was written or dropped, so what's left was queued
   // (or replaced, deleteOpIf) while it ran. The flush its enqueue scheduled may
   // have fired mid-drain and only joined this one (flush() hands back the

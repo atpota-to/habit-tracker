@@ -355,8 +355,8 @@ function Head({ did, actor, p, titleId, level, levelLoading = false, iBlocked = 
           <div className={s.meta}>
             {(chip || levelLoading || streakText || p.supporter) && (
               <span className={s.chips}>
-                {/* The level's place while it reads, so the counts don't move when it lands. */}
-                {levelLoading && <Skeleton width={64} height={28} radius={14} />}
+                {/* The level's place while it reads, a "Level 14 · Dedicated" wide, so the counts barely move when it lands. */}
+                {levelLoading && <Skeleton width={128} height={28} radius={14} />}
                 {chip && (
                   <Chip tone="neutral" size="sm" className={s.levelChip}>
                     {chip}
