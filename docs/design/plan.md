@@ -9,15 +9,14 @@ new shell and sign-in exist (P2.11), and features come back as they're rebuilt.
 
 ## Next session: start here
 
-Where the build stopped (2026-10-20, after PR #156). Phases 1 to 6 are on
-main except P6.18. What's left, in order:
+Where the build stopped (2026-10-20, branch `claude/p618-states`). Phases 1 to
+6 are done except P6.19, which the owner added with D-22. What's left, in
+order:
 
-1. **P6.18, finish the states audit.** The audit was built for all four
-   areas, but its fix rounds were cut short. `docs/design/p618-findings.md`
-   lists the 47 unfixed review findings by area and the builders' follow-ups.
-   The branch `claude/p618-fixes-wip` holds a partial, unreviewed fix round
-   for Home and the check-in (`check-home` fails one assertion): finish it
-   there or discard it. Verify each finding against the code before fixing.
+1. **P6.19, signed-out public pages** (D-22): read-only profile, tracker,
+   challenge and activity pages for a visitor who isn't signed in, with one
+   Sign in / Create an account bar. Today's deep link survives sign-in and
+   first run (P6.18), so the bar can hand the same link to `login()`.
 2. **P7.1, docs.** Delete `docs/multitrack.md`, `docs/multitrack/`,
    `docs/grain.md`, `docs/grain-rig.html` and `docs/observatory.md`, and fix
    the comments that cite them (`src/constants/kinds.js`,
@@ -26,17 +25,33 @@ main except P6.18. What's left, in order:
    stale there: a tracker with no `engagement` does NOT inherit the account
    default any more (viewers read it as everyone, so the app now stamps it,
    see `docs/MODERATION.md` §2); the Spaces paragraph still names Multitrack
-   pieces; `--social` and the other harness flags exist. Bring `data-map.md`,
+   pieces; the harness flags (`--social`, `--cold`, `--first-load`,
+   `--preload`, `--goto` and the variants) exist. Bring `data-map.md`,
    `spec.md` §6 and §10, `architecture.md` and `src/ui/README.md` up to date
-   with what Phase 6 added (`utils/trackerGlyph.js`, `screens/shared/`,
-   `app/Composer.jsx`, the overlay error boundary in `OverlayHost`, and the
-   modules each session row below names).
+   with Phase 6 and P6.18 (`utils/trackerGlyph.js`, `screens/shared/`,
+   `app/Composer.jsx`, the overlay error boundary, `state/loadErrorStore.js`,
+   `hooks/useLoadRetry.js`, `utils/ownRecords.js`, the store's `retrying` and
+   `refused`, and the modules each session row below names). Data-map §7.4
+   and `check-social-models.mjs`'s SALVAGE list both want a pass (most of the
+   listed modules have importers now), and data-map's "Surveyed at commit"
+   line predates P6.18.
 3. **P7.2, the installed app.** Manifest colours and icons, the theme colour
    in `vite.config.js`, `api/og.js` and `api/share.js` in the new look
    (`api/share.js`'s default subtitle has an em dash). The name is D-14.
 4. **P7.3, accessibility and a full set of shots.** Keyboard, screen reader
    spot checks, contrast; `shoot.mjs --all --size both --theme both`, plus
-   `--social`, `--offline` and `--spaces` runs.
+   `--social`, `--offline`, `--spaces` and `--first-load fail` runs.
+
+**Known gaps P6.18 left** (none blocks a user; each is noted where it lives):
+the harness can't end a session, fail one page or one collection, hold the
+store's own retry, push another device's edit or hold a Bluesky post, so those
+states were checked by reading the code; after a refresh that fails, the
+Trackers list, board, a tracker's page, History and settings say the figures
+may be out of date, but Home and Friends show the cache without a word;
+folders can't be ordered among themselves and D12's "Start any day" needs a
+rolling window (both need a lexicon field); the neutral boot for a flow
+address relies on this device's session hint, so a device whose token is
+refused still sees the flow boot before the sign-in.
 
 **Decisions.** The owner settled the waiting ones on 2026-10-20, each to its
 recommendation: D-8 (the not-encrypted sentence, now in `SPACE_COPY`), D-22
@@ -279,7 +294,7 @@ straight from the primitives if it's just rows. Note which in the PR.
 - [x] **P6.15** Supporters and referrals.
 - [x] **P6.16** Leaderboard.
 - [x] **P6.17** Export and "Download my data".
-- [ ] **P6.18** Empty, loading, error, offline and syncing states everywhere.
+- [x] **P6.18** Empty, loading, error, offline and syncing states everywhere.
 - [ ] **P6.19** Read-only public pages for signed-out visitors (D-22): a
   profile, a tracker, a challenge and an activity page render without a
   session from the public AppView and PDS, with one bar offering Sign in or
@@ -311,6 +326,7 @@ session should know.
 
 | Date | PR | Items | Notes |
 |---|---|---|---|
+| 2026-10-20 | claude/p618-states | P6.18, owner decisions | P6.18 finished: the 47 findings in the (now retired) `docs/design/p618-findings.md`, the builders' follow-ups and a states audit of the Trackers area, run as five area rounds (fix, two reviews, fix, verify) and a cross-area round, every screen shot in both sizes and themes. The parked `claude/p618-fixes-wip` round was finished here. What changed, by kind: a failed load is never read as none or gone (`utils/trackerPage.js#missingState`, `utils/ownRecords.js`; Join, Follow, likes, blocks, Track this too and "No challenges yet" wait until the store's lists are known); one card says a failed first load and the app's toast stands aside (`state/loadErrorStore.js#useLoadErrorCard`, `hooks/useLoadRetry.js`), a Try again stays busy through the store's own retry (`retrying`), and refused tracker writes are a store fact (`state.refused`, `claimRefused`); failed AppView reads say so with Try again (leaderboard, profile tabs, follower counts, older pages; `screens/friends/ReadFailed.jsx`); offline words never offer an action that can only fail; Back returns focus to the control that opened the page (`app/useRouteFocus.js`); flows boot as flows; a toast that stays never hides the check-in card's head on a phone; a blocked-you profile, check-in or people list is unavailable, and a failed block read fails closed. Also: Home's rail ranks via `groups.js#gapWords` ("Level with 1st" for a shared 1st, days on streak boards), reminders are promised only when push can reach the device (`hooks/useRemindersLive.js`), followers and following on You (`hooks/useYouFollows.js`), Agent access in Settings (`screens/settings/AgentSheet.jsx`), deep links survive the landing and first run, an entry with photos is never deleted without asking (`utils/entryActions.js`). Harness: `--variant no-trackers|all-archived|reminders-off`, `--goto`, `--preload` (on with `--offline`), `--cold`, `--first-load fail|hold`, friends' evening check-ins under `--social`. Owner decisions: D-8, D-22 (P6.19), D-23, amounts, the main action, the reply row, the ledger's 37px targets, toasts in a check-in, failing closed on blocks. Checks: every `check-*.mjs` passes (check-shell 255, check-home 46, check-social-models 344, check-tracker-models 892), check-tokens 520, check-controls 268, lexicons 25. Open: see "Known gaps P6.18 left" above; failing closed was extended from a tracker and a profile to someone's check-in and their people lists. |
 | 2026-10-20 | #156, claude/concept-d-build | P6.18 (partial), handoff | PR #156 merged Phases 1 to 6 into main. The P6.18 states audit was built for all four areas and is on main; its fix rounds were cut short by container restarts, so the review findings are listed, unfixed, in `docs/design/p618-findings.md`, and a partial fix round for Home and the check-in is parked on `claude/p618-fixes-wip`. `check-controls` now counts a focus ring drawn on `::before`/`::after`. See "Next session: start here" at the top of this file. |
 | 2026-10-19 | claude/concept-d-build | cohesion | One tracker glyph and colour everywhere: `utils/trackerGlyph.js#glyphNameFor`/`colorIdOf` (emoji, then name words, then how it's logged, then substrate) and `screens/shared/TrackerGlyph.jsx`; the three old tables and six colour helpers are gone; challenge icons go through `ChallengeIcon`; New tracker's preview reads the draft as a tracker. `check-glyphs.mjs`. Every --all shot is pixel-identical before and after except a connected tracker on Home, which now wears its plug as it does elsewhere. Open: name words for cycling, swimming and walking (the emoji already map to the run glyph); a challenge's colour comes from two rules (the counted tracker on Home and Friends, `groups.js#challengeColor` elsewhere). |
 | 2026-10-19 | claude/concept-d-build | P6.15 | Invites at `/settings/invites`: share or copy your link, post the invite on Bluesky, how many joined (AppView-backed, never a made-up figure), and a ladder that shows only rewards that exist (referral XP, the Recruiter, Evangelist and Ambassador badges, the ranks; decision D-23 is open on the scheme and perk rungs). One invite prompt for first run and settings (`hooks/useReferralInvite.js`), supporter badges beside names on You, feed cards, replies and the leaderboard, the Support sheet's honest copy and re-checks after checkout (`utils/referrals.js`, `check-referrals.mjs`). App-wide sheets sit inside an error boundary in `OverlayHost`, so one that can't load closes with a toast. Open: `FirstRun.jsx` still keeps a now-unused invite state and profile read; `backend/api/stripe/status.js` passes a null supporter through when the Supabase read errors; a `--referrals <n>` harness flag would let the ladder's reached states be shot. |
