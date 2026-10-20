@@ -1,0 +1,22 @@
+<!doctype html>
+<!--
+  The Concept D UI gallery (plan P2.7): every primitive and state, so they can
+  be shot and reviewed before screens use them. Dev only: Vite serves this
+  page from the repo root, and the production build only bundles index.html
+  (vite.config.js sets no extra build inputs). Shoot it with
+  `node scripts/design/shoot-gallery.mjs [section-regex]`.
+  Query: ?section=<name> renders one section, ?theme=light|dark pins the theme.
+-->
+<html lang="en-GB">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" />
+    <meta name="robots" content="noindex" />
+    <title>UI gallery</title>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/ui/gallery/main.jsx"></script>
+  </body>
+</html>

@@ -1,0 +1,82 @@
+/* HBar (D5 "Reading", time by category). */
+.stack {
+  display: flex;
+  gap: 2px;
+  height: 12px;
+  border-radius: 6px;
+  overflow: hidden;
+}
+
+.seg {
+  flex: 1 1 0;
+  min-width: 4px;
+  background: var(--l-mark);
+}
+
+.seg[data-shade='1'] {
+  background: var(--l-mid);
+}
+
+.seg[data-shade='2'] {
+  background: var(--l-soft);
+}
+
+.stack[data-tone='surface'] .seg[data-shade='0'] {
+  background: var(--l-solid);
+}
+
+/* rows */
+.rows {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr) max-content;
+  column-gap: 12px;
+  row-gap: 10px;
+}
+
+/* Each row spans the list's three columns, so names and bars line up. */
+.row {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: subgrid;
+  align-items: center;
+  font-size: var(--fs-secondary);
+  line-height: var(--lh-secondary);
+}
+
+.rowLabel {
+  font-weight: var(--fw-bold);
+}
+
+.rowValue {
+  font-weight: var(--fw-heavy);
+  text-align: right;
+}
+
+.track {
+  display: block;
+  height: 10px;
+  border-radius: 5px;
+  background: var(--l-soft);
+  overflow: hidden;
+}
+
+.fill {
+  display: block;
+  height: 100%;
+  border-radius: 5px;
+  background: var(--l-mark);
+}
+
+.rows[data-tone='surface'] .track {
+  background: var(--fill);
+}
+
+.rows[data-tone='surface'] .fill {
+  background: var(--l-solid);
+  box-shadow: var(--l-ring-shadow);
+}
+
+.rows[data-tone='tint'] .rowLabel,
+.rows[data-tone='tint'] .rowValue {
+  color: var(--l-ink-deep);
+}

@@ -5,15 +5,16 @@
   "type": "module",
   "description": "A social habit, goal, and general-data tracker built on the AT Protocol. (Working title — name/theme TBD.)",
   "scripts": {
-    "dev": "npm run build:main-css && vite",
-    "build": "npm run build:main-css && vite build",
+    "dev": "vite",
+    "build": "vite build",
     "preview": "vite preview",
-    "build:main-css": "node scripts/build-main-css.js",
     "build:emojis": "node scripts/build-emojis.js",
     "lint:lexicons": "node scripts/validate-lexicons.js"
   },
   "dependencies": {
     "@atproto/api": "^0.15.8",
+    "@fontsource/gabarito": "^5.3.0",
+    "@fontsource/rethink-sans": "^5.3.0",
     "@supabase/supabase-js": "^2.39.0",
     "@vercel/og": "^0.6.8",
     "react": "^18.2.0",

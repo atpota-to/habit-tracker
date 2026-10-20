@@ -1,0 +1,184 @@
+// Local days, weeks and the small date readers the new UI shares (pure).
+//
+// Salvaged from the legacy timeline engine (`utils/timeline.js`) and the solo
+// view models (`soloView.js`, `soloBodyView.js`) plus the date helpers the
+// create flows carried inline, so the engine can be deleted without losing
+// them. No imports.
+//
+// LOCAL DAYS. Every key is a LOCAL civil day 'YYYY-MM-DD', the same day
+// `services/trackerService#todayLocalDate`, `analytics.localKey` and the
+// per-day entry rkey use. Never `new Date('YYYY-MM-DD')` (that is UTC
+// midnight): read a key back with `parseDayKey`.
+
+const DAY_SHORT = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
+const DAY_LONG = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
+
+const two = (n) => String(n).padStart(2, '0')
+
+function startOfDay(d) {
+  const x = new Date(d)
+  x.setHours(0, 0, 0, 0)
+  return x
+}
+
+function addDays(d, n) {
+  const x = new Date(d)
+  x.setDate(x.getDate() + n)
+  return x
+}
+
+function mondayOf(d) {
+  const x = startOfDay(d)
+  const dow = (x.getDay() + 6) % 7 // 0 = Monday
+  return addDays(x, -dow)
+}
+
+/** 'YYYY-MM-DD' of a LOCAL civil day (identical to trackerService#todayLocalDate). */
+export function dayKey(d = new Date()) {
+  return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`
+}
+
+/** 'YYYY-MM-DD' → a local Date at midnight. */
+export function parseDayKey(key) {
+  return new Date(`${key}T00:00:00`)
+}
+
+/** 'Wed 16': a day as its short weekday and date. Takes a Date or a day key. */
+export function dayName(d) {
+  const x = d instanceof Date ? d : parseDayKey(String(d))
+  return `${DAY_SHORT[x.getDay()]} ${x.getDate()}`
+}
+
+/** The ISO week number of a date (Monday-start weeks). */
+export function isoWeek(d) {
+  const x = startOfDay(d)
+  x.setDate(x.getDate() + 4 - (x.getDay() || 7))
+  const jan1 = new Date(x.getFullYear(), 0, 1)
+  return Math.ceil(((x - jan1) / 86400000 + 1) / 7)
+}
+
+/**
+ * The Monday-to-Sunday week an anchor falls in, cut into seven day columns.
+ * The week branch of the legacy `timeline.windowFor`, without its geometry.
+ *
+ * @param {Date} [anchor]  any moment inside the week
+ * @param {Date} [now]     flags today's and the future columns
+ * @returns {{ start: Date, end: Date, cols: Array<{ key, label, long, short, today, future }> }}
+ *   `label` is "Mon 14" on the first column and on today, else the weekday
+ *   alone; `long` always carries the date ("Wed 16"); `short` is the weekday.
+ */
+export function weekWindow(anchor = new Date(), now = new Date()) {
+  const a = anchor instanceof Date ? anchor : new Date(anchor || Date.now())
+  const start = mondayOf(a)
+  const end = addDays(start, 7)
+  const todayKey = dayKey(now)
+  const cols = []
+  for (let i = 0; i < 7; i++) {
+    const cs = addDays(start, i)
+    const key = dayKey(cs)
+    const today = key === todayKey
+    cols.push({
+      key,
+      label: i === 0 || today ? dayName(cs) : DAY_SHORT[cs.getDay()],
+      long: dayName(cs),
+      short: DAY_SHORT[cs.getDay()],
+      today,
+      future: key > todayKey,
+    })
+  }
+  return { start, end, cols }
+}
+
+/** Move a week anchor by whole weeks (the week branch of `timeline.shiftAnchor`). */
+export function shiftWeek(anchor = new Date(), delta = 0) {
+  const a = anchor instanceof Date ? new Date(anchor.getTime()) : new Date(anchor || Date.now())
+  return addDays(a, (Number(delta) || 0) * 7)
+}
+
+/**
+ * The seven days ending today, oldest first and today last:
+ * `[{ key, date, label, today }]`. A rolling week, not a calendar one.
+ */
+export function weekDays(now = new Date()) {
+  const out = []
+  for (let i = 6; i >= 0; i--) {
+    const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() - i)
+    out.push({ key: dayKey(d), date: d, label: dayName(d), today: i === 0 })
+  }
+  return out
+}
+
+/**
+ * A typed 'YYYY-MM-DD' → the ISO instant of that day's LOCAL midnight, or
+ * undefined when the text is not a real year-month-day. This is how a goal
+ * deadline and a challenge's dates are written.
+ */
+export function dateToIso(d) {
+  const s = String(d || '').trim()
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(s)) return undefined
+  const t = new Date(`${s}T00:00:00`)
+  return Number.isNaN(t.getTime()) ? undefined : t.toISOString()
+}
+
+/** An ISO instant → its LOCAL day 'YYYY-MM-DD' ('' when absent or invalid). */
+export function isoToDate(iso) {
+  if (!iso) return ''
+  const d = new Date(iso)
+  if (Number.isNaN(d.getTime())) return ''
+  return dayKey(d)
+}
+
+/**
+ * The local day key `n` days after `from` (a Date or a day key; default now).
+ * Negative `n` goes back.
+ */
+export function plusDays(n, from = new Date()) {
+  const base = from instanceof Date ? new Date(from.getTime()) : parseDayKey(String(from))
+  return dayKey(addDays(base, Number(n) || 0))
+}
+
+/** 'HH:MM' local wall clock of a Date or an ISO stamp; '' when there is none. */
+export function hhmm(x) {
+  if (x == null || x === '') return ''
+  const d = x instanceof Date ? x : new Date(x)
+  if (Number.isNaN(d.getTime())) return ''
+  return `${two(d.getHours())}:${two(d.getMinutes())}`
+}
+
+/**
+ * 'Aug 20': a date in the user's locale. A bare 'YYYY-MM-DD' is read as a
+ * LOCAL day, so it never slips a day west of Greenwich.
+ */
+export function shortDate(iso) {
+  if (!iso) return ''
+  const d = /^\d{4}-\d{2}-\d{2}$/.test(iso) ? parseDayKey(iso) : new Date(iso)
+  if (Number.isNaN(d.getTime())) return ''
+  return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
+}
+
+/** 'Wednesday': a day key's weekday in full (English, like `dayName`). */
+export function weekdayName(d) {
+  const x = d instanceof Date ? d : parseDayKey(String(d))
+  return DAY_LONG[x.getDay()]
+}
+
+/**
+ * Group already-ordered entries into day blocks, in the order the days first
+ * appear: `[{ date, label, sub, count, items }]`, `sub` is 'today' on today.
+ */
+export function groupByDay(entries = [], now = new Date()) {
+  const today = dayKey(now)
+  const out = []
+  const byDate = {}
+  for (const e of entries) {
+    const d = e?.value?.date
+    if (!d) continue
+    if (!byDate[d]) {
+      byDate[d] = { date: d, label: dayName(parseDayKey(d)), sub: d === today ? 'today' : '', count: 0, items: [] }
+      out.push(byDate[d])
+    }
+    byDate[d].items.push(e)
+    byDate[d].count += 1
+  }
+  return out
+}

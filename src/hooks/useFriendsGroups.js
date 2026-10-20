@@ -1,0 +1,61 @@
+// useFriendsGroups(now): what Friends shows under "Groups and challenges"
+// (D11's carousel, DD5's rail and featured challenge; data-map §6.11).
+//
+//   { entries, groups, featured }
+//
+// - `entries`: every challenge you can see, ordered by utils/friendsGroups
+//   (running ending soonest, upcoming, recently ended): the ones you created
+//   (the store's `challenges`) and the ones you joined, read publicly off
+//   their owners' PDSes (hooks/useHomeChallenges, cached for the session).
+// - `groups`: your private groups (state/spaceStore), each with its name
+//   (from its descriptor record, read once) and its member count when known
+//   (read once for a group you own; only the owner may list members).
+//   A group that runs a challenge you can see still lists once as a group.
+// - `featured`: the next upcoming challenge you haven't joined, yours or a
+//   public one from the AppView (hooks/useFeaturedChallenge), or null.
+import { useEffect, useMemo } from 'react'
+import { useTrackers } from '../state/trackerStore.js'
+import { loadMembers, loadSpaceLabel, useSpaces } from '../state/spaceStore.js'
+import { useHomeChallenges } from './useHomeChallenges.js'
+import { useFeaturedChallenge } from './useFeaturedChallenge.js'
+import { challengeEntries } from '../utils/friendsGroups.js'
+
+export function useFriendsGroups(now = new Date()) {
+  const { challenges, participations } = useTrackers()
+  const spaces = useSpaces()
+  const own = useMemo(() => new Map((challenges || []).map((c) => [c.uri, c])), [challenges])
+  const remoteUris = (participations || []).map((p) => p.value?.challenge).filter((u) => u && !own.has(u))
+  const remote = useHomeChallenges(remoteUris)
+
+  const dayKey = `${now.getFullYear()}-${now.getMonth()}-${now.getDate()}-${now.getHours()}`
+  const entries = useMemo(
+    () => challengeEntries({ challenges: [...(challenges || []), ...remote.values()], participations, now }),
+    // The order only moves by the hour.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [challenges, remote, participations, dayKey],
+  )
+
+  const groupList = spaces.supported ? spaces.groups || [] : []
+  const groupKey = groupList.map((g) => g.uri).join(' ')
+  useEffect(() => {
+    for (const g of groupList) {
+      if (spaces.labelsBySpace[g.uri] === undefined) loadSpaceLabel(g.uri)
+      // Only a group's owner can list its members; the count is read once.
+      if (g.mine && spaces.membersBySpace[g.uri] === undefined) loadMembers(g.uri)
+    }
+    // The two maps are read as guards; both loaders cache what they read.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [groupKey])
+
+  const groups = groupList.map((g) => ({
+    uri: g.uri,
+    mine: !!g.mine,
+    name: spaces.labelsBySpace[g.uri] || 'A private group',
+    members: Array.isArray(spaces.membersBySpace[g.uri]) ? spaces.membersBySpace[g.uri].length : null,
+  }))
+
+  const featured = useFeaturedChallenge(entries, now)
+  return { entries, groups, featured }
+}
+
+export default useFriendsGroups

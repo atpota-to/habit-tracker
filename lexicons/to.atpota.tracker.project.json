@@ -12,6 +12,12 @@
         "properties": {
           "name": { "type": "string", "maxLength": 200, "maxGraphemes": 100 },
           "description": { "type": "string", "maxLength": 2000, "maxGraphemes": 1000 },
+          "prompt": {
+            "type": "string",
+            "maxLength": 1200,
+            "maxGraphemes": 120,
+            "description": "The question a check-in asks for this tracker, e.g. 'How far did you run?' (decision D-1). Optional; absent means the client words a question from the name. Public like the rest of the record, and editable anytime (it re-interprets nothing)."
+          },
           "milestones": {
             "type": "array",
             "maxLength": 256,
@@ -34,7 +40,7 @@
           "engagement": {
             "type": "string",
             "enum": ["everyone", "followers", "following", "mutuals", "nobody"],
-            "description": "who may engage (like/comment) with this project and its milestones on the app's social surfaces. Absent = inherit the account-wide default (preferences.defaultEngagement, itself defaulting to everyone). everyone=anyone; followers=accounts that follow you; following=accounts you follow; mutuals=both; nobody=no one. Advisory discoverability control like visibility — NOT encryption (all PDS records are world-readable)."
+            "description": "who may engage (like/comment) with this project and its milestones on the app's social surfaces. Absent = everyone (a viewer can't read the owner's preferences, so the app stamps preferences.defaultEngagement onto new trackers instead). everyone=anyone; followers=accounts that follow you; following=accounts you follow; mutuals=both; nobody=no one. Advisory discoverability control like visibility — NOT encryption (all PDS records are world-readable)."
           },
           "visibility": { "type": "string", "enum": ["public", "unlisted"], "default": "unlisted" },
           "archivedAt": { "type": "string", "format": "datetime" },

@@ -1,0 +1,509 @@
+// The Trackers board and list (pure): what each tracker's tile draws and the
+// one line its list row reads (plan P4.1, P4.2; spec §5 Tile, TrackerRow;
+// artboards D4, D5, DD3).
+//
+//   tileModel(t, entries, opts)   the tile: its drawing kind, headline and the
+//                                 chart's props (plain numbers, no colour)
+//   rowReading(t, entries, opts)  the row's subtitle ("14.1 of 20 km this week")
+//
+// A tile is drawn to fit what it tracks (spec §5): bars for a weekly amount,
+// a ring for a daily count, day boxes for a yes/no streak, a line for a
+// rating, the last session for a workout, the last note for a list, a trend
+// for a measurement, steps for a project, time this week for a time tracker.
+// The screen maps `kind` to the chart primitive and spreads `chart` into it.
+//
+// Pure: `now` is always an argument (scripts/check-trackers.mjs).
+
+import { substrateOf, inputMethodOf, goalOf } from '../constants/kinds.js'
+import { fromStored } from './scale.js'
+import { formatNum } from './format.js'
+import { formatDurationPadded } from './duration.js'
+import { dayKey, parseDayKey, weekWindow, weekdayName, shortDate } from './dates.js'
+import { valuesByDate } from './metrics.js'
+import { deriveGoalStatus } from './goals.js'
+import { durationByCategory } from './analytics.js'
+import { fmtReal, fmtShort } from './readings.js'
+import { paceFor } from './kept.js'
+import { countsRecords, hasConnection, unitFor } from './connection.js'
+import { resolveMilestones, stepsInOrder } from './project.js'
+import { lastSession } from './dataset.js'
+import { matchRecord, recordLine } from './game.js'
+import { visibilityOf, rowWords, goalScopeOf, latestPerDay, scopeWords, listWords } from './trackerPage.js'
+
+const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`
+const withUnit = (s, unit) => `${s}${unit ? ` ${unit}` : ''}`
+const scaleOf = (t) => t?.value?.scale || 0
+const unitOf = (t) => t?.value?.unit || ''
+const realOf = (e, scale) => {
+  const v = Number(e?.value?.value)
+  return Number.isFinite(v) ? fromStored(v, scale) : null
+}
+const round = (n, d = 3) => Math.round(n * 10 ** d) / 10 ** d
+
+/** The week a board shows: this week, or `weekOffset` weeks back (-1 is last week). */
+export function boardWeek(now = new Date(), weekOffset = 0) {
+  const anchor = new Date(now)
+  anchor.setDate(anchor.getDate() + 7 * (Number(weekOffset) || 0))
+  return weekWindow(anchor, now)
+}
+
+function weekEntries(entries, win) {
+  const from = win.cols[0].key
+  const to = win.cols[6].key
+  return (entries || []).filter((e) => {
+    const d = e?.value?.date
+    return d != null && d >= from && d <= to
+  })
+}
+
+function dayWord(key, now) {
+  if (!key) return ''
+  const today = dayKey(now)
+  if (key === today) return 'today'
+  const y = new Date(now)
+  y.setDate(y.getDate() - 1)
+  if (key === dayKey(y)) return 'yesterday'
+  const days = Math.round((parseDayKey(today) - parseDayKey(key)) / 864e5)
+  return days < 7 ? weekdayName(key) : shortDate(key)
+}
+const capWord = (w) => (w ? w[0].toUpperCase() + w.slice(1) : w)
+
+// D5's day letters, and the full names a chart's text alternative reads.
+const LETTER = { Mon: 'M', Tue: 'T', Wed: 'W', Thu: 'T', Fri: 'F', Sat: 'S', Sun: 'S' }
+const LONG = { Mon: 'Monday', Tue: 'Tuesday', Wed: 'Wednesday', Thu: 'Thursday', Fri: 'Friday', Sat: 'Saturday', Sun: 'Sunday' }
+function axis(win) {
+  return {
+    labels: win.cols.map((c) => LETTER[c.short] || c.short),
+    longLabels: win.cols.map((c) => LONG[c.short] || c.short),
+    todayIndex: win.cols.findIndex((c) => c.today),
+  }
+}
+
+/**
+ * One tile: `{ kind, value, unit, meta, note, deskNote, caption, chart, action, summary }`.
+ * `deskNote` is the note on a desktop tile when it differs ('' drops it).
+ *
+ *   kind     'bars' (MiniBars) | 'ring' (Ring) | 'boxes' (DayBoxes) | 'line'
+ *            (MiniLine) | 'trend' (TrendLine) | 'split' (HBar) | 'session'
+ *            (TileSession) | 'quote' (TileQuote) | 'steps' (DayBoxes, todo) |
+ *            'text' (no chart)
+ *   chart    the chart's props (numbers and words only)
+ *   action   { kind: 'step', step, label } for a counter's plus, else null
+ *   summary  the tile in one sentence, for its link's name
+ *
+ * @param {{ now?: Date, weekOffset?: number, ctx?: object, liveSeconds?: number }} [opts]
+ */
+export function tileModel(tracker, entries = [], { now = new Date(), weekOffset = 0, ctx, liveSeconds = 0 } = {}) {
+  const v = tracker?.value || {}
+  const name = v.name || 'Untitled'
+  const substrate = substrateOf(tracker)
+  const win = boardWeek(now, weekOffset)
+  const week = weekEntries(entries, win)
+  const thisWeek = weekOffset === 0
+  const scope = thisWeek ? 'this week' : 'last week'
+  const base = { kind: 'text', value: '', unit: '', meta: '', metaShort: '', note: '', deskNote: undefined, caption: '', chart: null, action: null, summary: '', compact: null }
+  const ax = axis(win)
+  const todayKey = dayKey(now)
+
+  if (substrate === 'project') {
+    const rows = stepsInOrder(resolveMilestones(tracker, ctx?.trackers || [], ctx?.entriesByTracker || {}, now))
+    if (!rows.length) return { ...base, note: 'No steps yet', summary: `${name}, no steps yet` }
+    const done = rows.filter((m) => m.done).length
+    const next = rows.find((m) => !m.done)
+    const shown = rows.slice(0, 12)
+    return {
+      ...base,
+      kind: 'steps',
+      value: `${done} of ${rows.length}`,
+      caption: next ? `Next: ${next.title || 'a step'}` : 'Every step is done',
+      chart: { days: shown.map((m) => (m.done ? 'done' : 'todo')), columns: Math.min(shown.length, 10), noun: 'steps' },
+      summary: `${name}, ${done} of ${rows.length} steps done${next ? `, next ${next.title}` : ''}`,
+    }
+  }
+
+  if (substrate === 'time') {
+    const live = thisWeek ? Math.max(0, liveSeconds) : 0
+    const secs = week.reduce((n, e) => n + (Number(e.value?.value) || 0), 0) + live
+    const split = durationByCategory(week).filter((g) => g.seconds > 0)
+    const value = formatDurationPadded(secs)
+    const top = split[0]
+    if (split.length > 1 || (split.length === 1 && top.label)) {
+      const segments = split.slice(0, 3).map((g) => ({ label: g.label || 'Other', value: Math.round(g.seconds / 60), display: formatDurationPadded(g.seconds) }))
+      return {
+        ...base,
+        kind: 'split',
+        value,
+        caption: top && secs ? `${top.label || 'Other'} ${Math.round(top.pct * 100)}%` : '',
+        chart: {
+          segments,
+          label: `${name}, ${value} ${scope}: ${segments.map((s) => `${s.label} ${s.display}`).join(', ')}`,
+        },
+        summary: `${name}, ${value} ${scope}`,
+      }
+    }
+    const perDay = win.cols.map((c) => {
+      const s = week.filter((e) => e.value.date === c.key).reduce((n, e) => n + (Number(e.value?.value) || 0), 0) + (c.today ? live : 0)
+      return c.future ? null : s ? Math.round(s / 60) : null
+    })
+    return {
+      ...base,
+      kind: 'bars',
+      value,
+      chart: { values: perDay, ...ax, format: (m) => formatDurationPadded(m * 60), label: `${name}, ${value} ${scope}` },
+      summary: `${name}, ${value} ${scope}`,
+    }
+  }
+
+  if (substrate === 'list') {
+    const sorted = [...(entries || [])].filter((e) => e?.value?.date).sort((a, b) => String(a.value.createdAt || a.value.date).localeCompare(String(b.value.createdAt || b.value.date)))
+    const last = sorted[sorted.length - 1]
+    // A pick-a-word list's entries are picks, a journal's entries (trackerPage.listWords).
+    const w = listWords(tracker)
+    const none = w.none.replace(/\.$/, '')
+    if (!last) return { ...base, note: none, summary: `${name}, ${none.toLowerCase()}` }
+    const text = last.value.title || last.value.note || last.value.choice || `A ${w.one}`
+    const when = capWord(dayWord(last.value.date, now))
+    return {
+      ...base,
+      kind: 'quote',
+      meta: week.length ? `${plural(week.length, w.one, w.many)} ${scope}` : '',
+      chart: { text: text.length > 140 ? `${text.slice(0, 139)}…` : text, when },
+      summary: `${name}, last ${w.one} ${dayWord(last.value.date, now)}: ${text}`,
+    }
+  }
+
+  if (substrate === 'dataset') {
+    const sessions = new Set(week.map((e) => e.value?.date)).size
+    const g = goalOf(tracker)
+    const times = g?.type === 'streak' && (g.cadence?.frequency || 'daily') === 'weekly' ? Math.max(1, Number(g.cadence?.timesPerPeriod) || 1) : null
+    const meta = times ? `${sessions} of ${times} ${scope}` : `${plural(sessions, 'session', 'sessions')} ${scope}`
+    const last = lastSession(entries)
+    if (!last.rows.length) return { ...base, meta, note: 'No sessions yet', summary: `${name}, no sessions yet` }
+    const fields = v.fields || []
+    const rows = last.rows.slice(0, 3).map((e) => rowWords(fields, e))
+    const when = capWord(dayWord(last.date, now))
+    return {
+      ...base,
+      kind: 'session',
+      meta,
+      compact: { value: String(sessions), unit: times ? `of ${times} ${scope}` : scope, caption: `Last session ${dayWord(last.date, now)}` },
+      chart: { when, rows },
+      summary: `${name}, ${meta}. Last session ${dayWord(last.date, now)}: ${rows.join(', ')}`,
+    }
+  }
+
+  if (substrate === 'game') {
+    const rec = matchRecord(tracker, entries)
+    const played = week.length
+    return {
+      ...base,
+      value: String(played),
+      unit: 'played',
+      caption: rec.decisive || rec.draws ? `Record ${recordLine(rec.wins, rec.losses, rec.draws)}` : '',
+      summary: `${name}, ${played} played ${scope}`,
+    }
+  }
+
+  // ---- number
+  const scale = scaleOf(tracker)
+  const unit = unitOf(tracker)
+  const input = inputMethodOf(tracker) || 'value'
+  const g = goalOf(tracker)
+  const byDate = valuesByDate(week)
+  const dayReal = (key) => (byDate[key] == null ? null : fromStored(Number(byDate[key]) || 0, scale))
+  const todayReal = thisWeek ? dayReal(todayKey) : null
+  const auto = hasConnection(tracker)
+  const stepReal = Number(v.entry?.step) > 0 ? Number(v.entry.step) : 1
+
+  if (input === 'counter') {
+    const target = paceFor(tracker)
+    const action = !auto && thisWeek && !v.archivedAt ? { kind: 'step', step: stepReal, label: `Add ${formatNum(stepReal)} to ${name}` } : null
+    if (thisWeek && target) {
+      const n = todayReal ?? 0
+      return {
+        ...base,
+        kind: 'ring',
+        chart: { value: n, max: target, label: `${fmtReal(n, scale)} of ${withUnit(fmtShort(target, scale), unit)} today` },
+        action,
+        summary: `${name}, ${fmtReal(n, scale)} of ${fmtShort(target, scale)}${unit ? ` ${unit}` : ''} today`,
+      }
+    }
+    const values = win.cols.map((c) => (c.future ? null : dayReal(c.key)))
+    const total = values.reduce((n, x) => n + (x || 0), 0)
+    return {
+      ...base,
+      kind: 'bars',
+      value: thisWeek ? fmtReal(todayReal ?? 0, scale) : fmtReal(total, scale),
+      unit,
+      note: thisWeek ? `Today. ${withUnit(fmtReal(total, scale), unit)} this week` : '',
+      chart: { values, ...ax, label: `${name}, ${withUnit(fmtReal(total, scale), unit)} ${scope}` },
+      action,
+      summary: `${name}, ${withUnit(fmtReal(total, scale), unit)} ${scope}`,
+    }
+  }
+
+  if (input === 'toggle') {
+    const days = win.cols.map((c) => {
+      if (c.future) return 'future'
+      const r = dayReal(c.key)
+      if (c.today) return (r || 0) >= 1 ? 'done' : 'pending'
+      return (r || 0) >= 1 ? 'done' : 'missed'
+    })
+    const kept = days.filter((d) => d === 'done').length
+    if (g?.type === 'streak') {
+      const n = Number(deriveGoalStatus(tracker, entries || [], { now })?.current) || 0
+      return {
+        ...base,
+        kind: 'boxes',
+        value: String(n),
+        unit: n === 1 ? 'day running' : 'days running',
+        chart: { days },
+        summary: `${name}, ${n}-day streak, ${kept} days done ${scope}`,
+      }
+    }
+    const past = days.filter((d) => d !== 'future').length
+    return { ...base, kind: 'boxes', value: String(kept), unit: `of ${plural(past, 'day', 'days')}`, chart: { days }, summary: `${name}, ${kept} of ${past} days done ${scope}` }
+  }
+
+  if (input === 'rating') {
+    const r = v.rating || {}
+    const min = Number.isFinite(Number(r.min)) ? Number(r.min) : 1
+    const max = Number.isFinite(Number(r.max)) ? Number(r.max) : 5
+    const values = win.cols.map((c) => (c.future ? null : dayReal(c.key)))
+    const vals = values.filter((x) => x != null)
+    const mean = vals.length ? round(vals.reduce((a, b) => a + b, 0) / vals.length, 1) : null
+    const pending = thisWeek && todayReal == null
+    const meta = [mean != null ? `Average ${formatNum(mean)}` : '', pending ? 'not rated today' : ''].filter(Boolean).join(' · ')
+    return {
+      ...base,
+      kind: 'line',
+      meta: meta ? meta[0].toUpperCase() + meta.slice(1) : '',
+      metaShort: mean != null ? `Average ${formatNum(mean)}` : '',
+      chart: {
+        values,
+        ...ax,
+        min,
+        max,
+        pending,
+        baseline: mean ?? undefined,
+        label: `${name} ${scope}: ${vals.length ? vals.map((x) => formatNum(x)).join(', ') : 'nothing rated'}.${pending ? ' Not rated today.' : ''}`,
+      },
+      summary: `${name}, ${mean != null ? `average ${formatNum(mean)} ${scope}` : `nothing rated ${scope}`}${pending ? ', not rated today' : ''}`,
+    }
+  }
+
+  // An amount: a summed goal against its target as bars; a daily target as
+  // bars; a measurement (no summing goal, or a latest target that is not
+  // per day) as a trend over the month. The figure is the goal engine's for
+  // the goal's own period (goalScopeOf), so the tile, the row and the page agree.
+  const values = win.cols.map((c) => (c.future ? null : dayReal(c.key)))
+  const weekTotal = values.reduce((n, x) => n + (x || 0), 0)
+  const dayLabel = (vals) =>
+    win.cols
+      .map((c, i) => (vals[i] != null ? `${LONG[c.short]} ${withUnit(fmtReal(vals[i], scale), unit)}` : null))
+      .filter(Boolean)
+      .join(', ') || 'nothing yet'
+  if (g?.type === 'reach' && g.aggregation === 'sum' && g.targetValue != null) {
+    const target = fromStored(Number(g.targetValue) || 0, scale)
+    const period = goalScopeOf(g)
+    // Last week of a goal that is not weekly: the week's own total, no target.
+    if (!thisWeek && period !== 'week') {
+      return {
+        ...base,
+        kind: 'bars',
+        value: fmtReal(weekTotal, scale),
+        unit,
+        chart: { values, ...ax, pending: false, format: (x) => withUnit(fmtReal(x, scale), unit), label: `${name} ${scope}: ${dayLabel(values)}` },
+        summary: `${name}, ${withUnit(fmtReal(weekTotal, scale), unit)} ${scope}`,
+      }
+    }
+    const current = period === 'week' ? weekTotal : Number(deriveGoalStatus(tracker, entries || [], { now })?.current) || 0
+    const left = Math.max(0, round(target - current))
+    const when = period === 'week' ? scope : period ? scopeWords(period) : 'so far'
+    const togo = period === 'week' ? '' : period ? ` ${scopeWords(period)}` : ''
+    // The dashed bar for what is left today makes sense only while the gap fits in a day's bar.
+    const pendingBar = thisWeek && todayReal == null && left > 0 && (period === 'week' || period === 'day') ? left : false
+    return {
+      ...base,
+      kind: 'bars',
+      value: fmtReal(current, scale),
+      unit: withUnit(`of ${fmtShort(target, scale)}`, unit),
+      note: left > 0 ? `${withUnit(fmtReal(left, scale), unit)} to go${togo}` : `Goal reached${togo}`,
+      // DD3's desktop tile is the figure and the bars: a week's sum needs no line (the board says the week).
+      deskNote: period === 'week' ? '' : undefined,
+      chart: {
+        values,
+        ...ax,
+        pending: pendingBar,
+        format: (x) => withUnit(fmtReal(x, scale), unit),
+        label: `${name} ${scope}: ${dayLabel(values)}${left > 0 ? `. ${withUnit(fmtReal(left, scale), unit)} to go${togo}` : ''}`,
+      },
+      summary: `${name}, ${fmtReal(current, scale)} of ${withUnit(fmtShort(target, scale), unit)} ${when}${left > 0 ? `, ${withUnit(fmtReal(left, scale), unit)} to go` : ''}`,
+    }
+  }
+  const agg = g?.aggregation || 'latest'
+  if ((g?.type === 'reach' && (agg !== 'latest' || latestPerDay(g))) || g?.type === 'limit') {
+    const target = g.targetValue != null ? fromStored(Number(g.targetValue) || 0, scale) : null
+    const perDay = g.type === 'reach' ? goalScopeOf(g) === 'day' : (g.cadence?.frequency || 'daily') === 'daily'
+    const mean = g.type === 'reach' && agg === 'mean'
+    // Today's figure for a per-day goal; otherwise the engine's (an average, a weekly limit).
+    const current = !thisWeek ? weekTotal : perDay && !mean ? todayReal ?? 0 : Number(deriveGoalStatus(tracker, entries || [], { now })?.current) || 0
+    const of = thisWeek && target != null ? withUnit(`of ${fmtShort(target, scale)}`, unit) : unit
+    const period = g.type === 'limit' ? { daily: 'day', weekly: 'week', monthly: 'month' }[g.cadence?.frequency || 'daily'] : goalScopeOf(g)
+    const note = !thisWeek ? '' : mean ? (period ? `average ${scopeWords(period)}` : 'average') : perDay ? 'today' : scopeWords(period)
+    return {
+      ...base,
+      kind: 'bars',
+      value: fmtReal(current, scale),
+      unit: of,
+      note,
+      chart: { values, ...ax, format: (x) => withUnit(fmtReal(x, scale), unit), label: `${name} ${scope}: ${dayLabel(values)}` },
+      summary: `${name}, ${fmtReal(current, scale)}${thisWeek && target != null ? ` of ${fmtShort(target, scale)}` : ''}${unit ? ` ${unit}` : ''}${note ? ` ${note}` : ` ${scope}`}`,
+    }
+  }
+  // Counting records from another app is a count (spec §5 Tile), not a
+  // measurement: the week's bars, today's figure, as a counter draws them.
+  if (countsRecords(tracker)) {
+    return {
+      ...base,
+      kind: 'bars',
+      value: thisWeek ? fmtReal(todayReal ?? 0, scale) : fmtReal(weekTotal, scale),
+      unit: unitFor(tracker, thisWeek ? todayReal ?? 0 : weekTotal),
+      note: thisWeek ? `Today. ${withUnit(fmtReal(weekTotal, scale), unitFor(tracker, weekTotal))} this week` : '',
+      chart: { values, ...ax, label: `${name}, ${withUnit(fmtReal(weekTotal, scale), unitFor(tracker, weekTotal))} ${scope}` },
+      summary: `${name}, ${withUnit(fmtReal(weekTotal, scale), unitFor(tracker, weekTotal))} ${scope}`,
+    }
+  }
+  // A measurement: this month's readings as a trend.
+  const monthFrom = `${win.cols[6].key.slice(0, 7)}-01`
+  const readings = (entries || [])
+    .filter((e) => e?.value?.date && e.value.date >= monthFrom && e.value.date <= win.cols[6].key)
+    .map((e) => realOf(e, scale))
+    .filter((x) => x != null)
+  const all = (entries || []).filter((e) => e?.value?.date && e.value.date <= win.cols[6].key && realOf(e, scale) != null)
+  const latest = all.length ? realOf(all[all.length - 1], scale) : null
+  if (latest == null) return { ...base, note: 'Nothing logged yet', summary: `${name}, nothing logged yet` }
+  let meta = ''
+  if (readings.length >= 2) {
+    const d = round(readings[readings.length - 1] - readings[0])
+    meta = d ? `${d > 0 ? '+' : '−'}${withUnit(fmtReal(Math.abs(d), scale), unit)} this month` : 'No change this month'
+  }
+  return {
+    ...base,
+    kind: readings.length >= 2 ? 'trend' : 'text',
+    value: fmtReal(latest, scale),
+    unit,
+    meta,
+    chart: readings.length >= 2 ? { values: readings, format: (x) => withUnit(fmtReal(x, scale), unit), label: `${name} this month, from ${withUnit(fmtReal(readings[0], scale), unit)} to ${withUnit(fmtReal(readings[readings.length - 1], scale), unit)}` } : null,
+    summary: `${name}, ${withUnit(fmtReal(latest, scale), unit)}${meta ? `, ${meta}` : ''}`,
+  }
+}
+
+/**
+ * The line under a tracker's name in a list row (D4): a figure with its unit
+ * and its scope, then who can see it when that is not public ("Not rated
+ * yet · off your profile").
+ *
+ * @param {{ now?: Date, ctx?: object, running?: object|null, liveSeconds?: number }} [opts]
+ */
+export function rowReading(tracker, entries = [], { now = new Date(), ctx, running = null, liveSeconds = 0 } = {}) {
+  const v = tracker?.value || {}
+  const base = rowFigure(tracker, entries, { now, ctx, running, liveSeconds })
+  const bits = [base]
+  if (hasConnection(tracker)) bits.push('automatic')
+  const vis = visibilityOf(tracker)
+  if (vis.kind === 'off-profile') bits.push('off your profile')
+  else if (vis.kind === 'space') bits.push('private space')
+  if (v.archivedAt) return `Archived ${shortDate(String(v.archivedAt).slice(0, 10)) || ''}`.trim()
+  return bits.filter(Boolean).join(' · ')
+}
+
+function rowFigure(tracker, entries, { now, ctx, running, liveSeconds }) {
+  const v = tracker?.value || {}
+  const substrate = substrateOf(tracker)
+  const todayKey = dayKey(now)
+  const win = weekWindow(now, now)
+  const week = weekEntries(entries, win)
+
+  if (substrate === 'project') {
+    const rows = resolveMilestones(tracker, ctx?.trackers || [], ctx?.entriesByTracker || {}, now)
+    return rows.length ? `${rows.filter((m) => m.done).length} of ${rows.length} steps` : 'No steps yet'
+  }
+  if (substrate === 'time') {
+    if (running && running.trackerUri === tracker.uri) return `Running · ${formatDurationPadded(Math.max(0, liveSeconds))}`
+    const today = (entries || []).filter((e) => e.value?.date === todayKey).reduce((n, e) => n + (Number(e.value?.value) || 0), 0)
+    if (today) return `${formatDurationPadded(today)} today`
+    const secs = week.reduce((n, e) => n + (Number(e.value?.value) || 0), 0)
+    return secs ? `${formatDurationPadded(secs)} this week` : 'Nothing this week'
+  }
+  if (substrate === 'list') {
+    const last = (entries || []).reduce((m, e) => (e?.value?.date && e.value.date > m ? e.value.date : m), '')
+    const w = listWords(tracker)
+    return last ? `Last ${w.one} ${dayWord(last, now)}` : w.none.replace(/\.$/, '')
+  }
+  if (substrate === 'dataset') {
+    const sessions = new Set(week.map((e) => e.value?.date)).size
+    const g = goalOf(tracker)
+    if (g?.type === 'streak' && (g.cadence?.frequency || 'daily') === 'weekly') {
+      const times = Math.max(1, Number(g.cadence?.timesPerPeriod) || 1)
+      return `${sessions} of ${plural(times, 'session', 'sessions')} this week`
+    }
+    return `${plural(sessions, 'session', 'sessions')} this week`
+  }
+  if (substrate === 'game') {
+    const wins = week.filter((e) => e.value?.result === 'win').length
+    return `${week.length} played this week${week.length ? ` · ${wins} won` : ''}`
+  }
+
+  const scale = scaleOf(tracker)
+  const unit = unitOf(tracker)
+  const input = inputMethodOf(tracker) || 'value'
+  const g = goalOf(tracker)
+  const byDate = valuesByDate(entries || [])
+  const todayReal = byDate[todayKey] == null ? null : fromStored(Number(byDate[todayKey]) || 0, scale)
+
+  if (input === 'counter') {
+    const target = paceFor(tracker)
+    const n = todayReal ?? 0
+    return target ? `${fmtReal(n, scale)} of ${withUnit(fmtShort(target, scale), unit)}` : `${withUnit(fmtReal(n, scale), unit)} today`
+  }
+  if (input === 'toggle') {
+    const done = (todayReal || 0) >= 1
+    if (g?.type === 'streak') {
+      const n = Number(deriveGoalStatus(tracker, entries || [], { now })?.current) || 0
+      if (n > 0) return `${n}-${(g.cadence?.frequency || 'daily') === 'weekly' ? 'week' : 'day'} streak`
+    }
+    if (done) return 'Done today'
+    const kept = week.filter((e) => (Number(e.value?.value) || 0) > 0).length
+    return kept ? `${kept} of ${win.cols.filter((c) => c.key <= todayKey).length} days this week` : 'Not done yet'
+  }
+  if (input === 'rating') {
+    if (todayReal == null) return 'Not rated yet'
+    const r = v.rating || {}
+    const labels = Array.isArray(r.labels) ? r.labels : []
+    const min = Number.isFinite(Number(r.min)) ? Number(r.min) : 1
+    const word = labels[Math.round(todayReal) - min]
+    return `${word ? `${word} · ` : ''}${fmtShort(todayReal, scale)} today`
+  }
+  if (g?.type === 'reach' && g.targetValue != null) {
+    const target = fromStored(Number(g.targetValue) || 0, scale)
+    const period = goalScopeOf(g)
+    const agg = g.aggregation || 'latest'
+    const of = `of ${withUnit(fmtShort(target, scale), unit)}`
+    // A per-day benchmark reads today; any other target reads what the goal
+    // engine reads (the period's sum or average, the last reading).
+    if (agg === 'latest' && period === 'day') return `${fmtReal(todayReal ?? 0, scale)} ${of} today`
+    if (agg === 'latest' && !(entries || []).some((e) => e?.value?.date && realOf(e, scale) != null)) return 'Nothing logged yet'
+    const current = Number(deriveGoalStatus(tracker, entries || [], { now })?.current) || 0
+    const tail = agg === 'mean' ? ` on average${period ? ` ${scopeWords(period)}` : ''}` : agg === 'sum' && period ? ` ${scopeWords(period)}` : ''
+    return `${fmtReal(current, scale)} ${of}${tail}`
+  }
+  // Counting records from another app reads as a count: today's figure.
+  if (countsRecords(tracker)) return `${withUnit(fmtReal(todayReal ?? 0, scale), unitFor(tracker, todayReal ?? 0))} today`
+  const dated = (entries || []).filter((e) => e?.value?.date && realOf(e, scale) != null)
+  const last = dated[dated.length - 1]
+  if (!last) return 'Nothing logged yet'
+  const when = dayWord(last.value.date, now)
+  const fig = withUnit(fmtReal(realOf(last, scale), scale), unit)
+  return when === 'today' || when === 'yesterday' ? `${fig} ${when}` : `${fig} on ${when}`
+}

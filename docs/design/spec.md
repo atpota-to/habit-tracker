@@ -157,6 +157,61 @@ Use: a check-in card is the label's solid with on-solid text; a board tile,
 logged chip and ledger cell is the tint with ink text; the queue chip on the
 dark hero is a dot in the on-dark colour.
 
+### 3.3a Dark theme (required)
+
+Dark mode ships with the new UI (decision D-5). Every token has a dark value;
+components never branch on the theme. The theme is System, Light or Dark
+(`preferences.theme`), applied as `data-theme="light|dark"` on `<html>` before
+first paint. Values below were checked for contrast; the token check script
+(plan P2.1) re-checks every pair in both themes.
+
+| Token | Light | Dark | Dark contrast |
+|---|---|---|---|
+| `--page` (phone background; also `--paper`) | `#FFFFFF` | `#131218` | |
+| `--canvas` (desktop background) | `#F7F6FA` | `#0E0D12` | |
+| `--surface` (cards, panels, sidebar) | `#FFFFFF` | `#1C1B22` | |
+| `--sunken` | `#F4F3F8` | `#18171E` | |
+| `--fill` | `#F1F0F5` | `#26252E` | |
+| `--fill-2` | `#ECEBF1` | `#2A2933` | |
+| `--fill-on` | `#E9E8EF` | `#34333D` | |
+| `--avatar` | `#EDECF2` | `#2E2D36` | |
+| `--rule` | `#EDECF2` | `#2A2933` | |
+| `--line` | `#E2E0E8` | `#3A3944` | |
+| `--line-field` | `#8C8A96` | `#77757F` | 3.8:1 on surface |
+| `--ink` | `#17161D` | `#F2F1F6` | 15.2:1 on surface |
+| `--on-ink` (text on an ink button) | `#FFFFFF` | `#17161D` | 16:1 |
+| `--ink-2` | `#3E3C47` | `#D9D7E0` | 12.0:1 |
+| `--ink-3` | `#4A4954` | `#C4C2CF` | 9.7:1 |
+| `--dim` | `#5C5A66` | `#A9A7B3` | 7.2:1 on surface, 6.1:1 on `--fill-2` |
+| `--faint` | `#6F6D79` | `#9896A2` | 5.9:1 on surface; never on `--fill-on` |
+| `--icon-dim` | `#8C8A96` | `#77757F` | 3.8:1 |
+
+**The check-in in dark.** In light the check-in is the one dark surface. In
+dark it becomes the one *raised* surface: `--checkin` `#26252E` (light
+`#17161D`) with chips on `--checkin-chip` `#33323C` (light `#2A2933`), text
+`--checkin-dim` `#C4C2CF` (8.6:1), and the same white Start button. The
+check-in flow keeps the page background and lets the tracker-coloured card
+carry the screen, as in light.
+
+**Labels in dark.** Solids stay the same (white or ink text on them keeps
+its contrast), so a check-in card looks the same in both themes. Tints and
+inks change:
+
+| Label | Dark tint | Dark ink (on tint) | Contrast |
+|---|---|---|---|
+| brick | `#3B2320` | `#F4A797` | 7.5:1 |
+| slate | `#1C2840` | `#9DBDF5` | 7.7:1 |
+| mustard | `#3A2F17` | `#F2C86A` | 8.3:1 |
+| moss | `#17332A` | `#8FD3AE` | 7.8:1 |
+| plum | `#29244E` | `#BDB2F7` | 7.5:1 |
+| kraft | `#352C21` | `#D9C29E` | 7.9:1 |
+| grey | `#2A2933` | `#C4C2CF` | 8.2:1 |
+
+Dark solids against the dark background are about 3:1 (plum is 2.7:1 on
+`--surface`), so in dark a swatch, chart bar or progress fill that sits on a
+surface gets a 1px `rgba(255,255,255,.18)` inner ring, and nothing relies on
+the solid alone to be found.
+
 ### 3.4 Type
 
 - **Display:** Gabarito, 700 to 800. Headings, big numbers, buttons, segment labels.
@@ -199,9 +254,21 @@ dark hero is a dot in the on-dark colour.
   The sheet scrim is `rgba(23,22,29,.45)`.
 - **Focus:** `outline: 3px solid var(--ink); outline-offset: 2px` on
   `:focus-visible`; white on dark.
-- **Motion:** not drawn. Proposal: the next card slides in from the right over
-  220ms ease-out; Back reverses it; a sheet rises over 240ms. Under
-  `prefers-reduced-motion` both become a 120ms fade. Record the final values here.
+- **Motion:** the next card slides in from the right over 220ms ease-out;
+  Back reverses it; a sheet rises over 240ms. Under `prefers-reduced-motion`
+  both become a 120ms fade (tokens `--dur-card`, `--dur-sheet`, `--dur-fade`).
+
+**Deviations made in the tokens for contrast** (src/ui/tokens.css is the
+source of truth; `scripts/design/check-tokens.mjs` checks 520 pairs):
+`--checkin-track` is `#6B6A75` in both themes (the desktop artboard's
+`#4A4954` is 2:1 on the check-in page); unselected answers on a card use a
+dark wash except on plum, so 14px white text keeps 4.5:1; hint text on the
+brick and kraft solids is near-white (`#FFF6F4`, `#FFFAF5`); mustard marks on
+the mustard tint use `#A87508`. Dark values the spec didn't give were chosen
+in the tokens file (`--checkin-raised`, `--checkin-strip`, `--raised`,
+`--line-strong`, `--line-dash`, the label `--l-ink-deep`, `--l-mark`,
+`--l-soft`, `--l-mid` roles). The dashed "still to come" outline
+(`--line-dash`) is decorative and carries hidden text.
 
 ## 4. Layout
 
@@ -308,6 +375,14 @@ new folder (the plan proposes `src/ui/`). Each entry names its artboard.
     word. Tapping one logs it and moves on. D2.
   - **Amount:** one big value you drag or type, with quick picks, one of which
     reaches the goal ("5.9 km reaches 20"), and a primary "Log 5.9 km". D2b.
+    On an empty day the card opens on that pick. A 0 is never logged: the
+    real no is the no.
+  - **The day's total, never a delta** (data-map §2.2's sum-goal rule): every
+    path that logs an amount (the check-in, a quick pick on Trackers, a
+    tracker's page, the log sheet: P3.8, P4.3) writes it as the day's total,
+    with or without a sum goal. An empty day is logged with it; a day already
+    logged is rewritten in place with `editDay` (Back, the summary, editing
+    history), never added to. A counter's + stays a step (`stepCounter`).
   - **Workout (dataset):** "Same as Thursday?" with last session's rows,
     "Log the same again" or "Change it first". D2c.
   - **Yes/no, count, note, clock:** not drawn. Build them from the same
@@ -366,6 +441,18 @@ clock, projects, games, lists and journals with images, charts and dashboards,
 auto-tracking setup, folders, spaces, notifications, moderation, achievements,
 composing to Bluesky, supporters and referrals, the leaderboard, export, dark
 mode.
+
+**Amounts outside a check-in** (decided while building P3.8): when a tracker's
+goal adds up (a sum goal, such as 20 km a week), logging an amount adds it to
+the day; every other number sets the day's value and the sheet says "Saving
+changes it". Editing a day from History always sets. The check-in's amount
+card (D2b) follows the same rule.
+
+**New tracker and settings addresses:** `/trackers/new`, `/trackers/new/details`,
+`/trackers/new/goal`, `/trackers/new/who` and `/trackers/new/all` (every
+setting on one page); a tracker's settings at its permalink plus `/edit` and
+`/edit/:section` (`details`, `input`, `goal`, `checkins`, `sharing`,
+`connection`, `more`).
 
 ## 7. Copy
 
@@ -444,7 +531,8 @@ accessibility, product and privacy, a first-time user) led to:
    syncing. The sync status (`state/syncStore.js`) needs a place: proposal, the
    top right of the page header on phone and under the account in the sidebar.
    Errors use ink text with an icon, never red text.
-6. **Dark mode not drawn.** Decision D-5.
+6. **Dark mode not drawn.** It is required (D-5); §3.3a defines it. Shoot
+   every screen in both themes.
 7. **App name.** The sidebar shows "[App name]".
 8. **Keyboard shortcuts setting.** §8 needs a "Keyboard shortcuts" row in
    You's settings; D16 doesn't draw it. Add it there.

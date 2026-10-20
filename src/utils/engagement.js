@@ -1,23 +1,34 @@
-// Engagement gates — who may like/comment on a tracker (and its entries) on the
-// app's social surfaces. A per-tracker `engagement` field overrides the account-
-// wide default (preferences.defaultEngagement); absent on both → 'everyone'.
+// Engagement gates: who may like and reply to a tracker (and its entries) on
+// the app's social surfaces.
+//
+// A tracker carries its mode explicitly in its own `engagement` field,
+// because other people's clients can't read the owner's preferences: a
+// viewer applies the tracker's field, and a tracker without one is open to
+// everyone (`effectiveEngagement`). The account default
+// (preferences.defaultEngagement) is what a NEW tracker is stamped with
+// (trackerStore.createTracker), what tracker settings mark as "your default",
+// and what "Use it for all" stamps onto every tracker (applyEngagementToAll);
+// it never reaches a viewer by itself. Saving a tracker's settings stamps the
+// mode chosen (`engagementToSave`), never "inherit".
 //
 // Advisory/discoverability, mirroring `visibility`: the client hides the
 // like/reply affordances a viewer isn't allowed to use, and the AppView applies
-// the same rule at its read surfaces. This is NOT access control — all PDS
+// the same rule at its read surfaces. This is NOT access control: all PDS
 // records are world-readable on the firehose. Pure module (no imports), so it's
 // trivially testable and reused by the store, feed, and settings UI.
 
 export const ENGAGEMENT_MODES = ['everyone', 'followers', 'following', 'mutuals', 'nobody']
 export const DEFAULT_ENGAGEMENT = 'everyone'
 
-// Picker options, permissive → restrictive.
+// Picker options, permissive → restrictive. A gate applies from the moment
+// it is set: likes and replies a tracker already has stay (they are records
+// in other people's repos), so no line promises they go.
 export const ENGAGEMENT_OPTIONS = [
-  { value: 'everyone', label: 'Everyone', help: 'Anyone can like or comment.' },
+  { value: 'everyone', label: 'Everyone', help: 'Anyone can like or reply.' },
   { value: 'followers', label: 'Followers', help: 'Only accounts that follow you.' },
   { value: 'following', label: 'People you follow', help: 'Only accounts you follow.' },
   { value: 'mutuals', label: 'Mutuals', help: 'Only people you follow who follow you back.' },
-  { value: 'nobody', label: 'No one', help: 'Turn off likes and comments entirely.' },
+  { value: 'nobody', label: 'No one', help: 'No new likes or replies. Ones already given stay.' },
 ]
 
 const LABELS = Object.fromEntries(ENGAGEMENT_OPTIONS.map((o) => [o.value, o.label]))
@@ -27,13 +38,26 @@ export function engagementLabel(mode) {
 
 const norm = (m) => (ENGAGEMENT_MODES.includes(m) ? m : null)
 
-// The effective gate for a tracker: its own `engagement` if set, else the owner's
-// account-wide default, else 'everyone'. `tracker` may be a store record
-// ({ value }) or a raw record; `defaultMode` is preferences.defaultEngagement.
-export function effectiveEngagement(tracker, defaultMode) {
-  const own = norm(tracker?.value?.engagement ?? tracker?.engagement)
-  if (own) return own
-  return norm(defaultMode) || DEFAULT_ENGAGEMENT
+// The gate every viewer applies to a tracker: its own `engagement`, else
+// 'everyone' (a viewer can't read the owner's account default, so a tracker
+// without the field is open). `tracker` may be a store record ({ value }), a
+// raw record or a feed item. Owners read the same answer, so their settings
+// never show a mode their viewers don't apply.
+export function effectiveEngagement(tracker) {
+  return norm(tracker?.value?.engagement ?? tracker?.engagement) || DEFAULT_ENGAGEMENT
+}
+
+// What a tracker's settings save for a choice: the mode itself, stamped
+// explicitly (an unknown or empty choice is 'everyone', as viewers read it).
+export function engagementToSave(mode) {
+  return norm(mode) || DEFAULT_ENGAGEMENT
+}
+
+// The five modes as a picker's options, the account default marked
+// ("Followers · your default"), permissive to restrictive.
+export function engagementOptions(defaultMode) {
+  const def = norm(defaultMode) || DEFAULT_ENGAGEMENT
+  return ENGAGEMENT_OPTIONS.map((o) => ({ value: o.value, label: o.value === def ? `${o.label} · your default` : o.label }))
 }
 
 // Can `viewerDid` engage (like/comment) with a tracker owned by `ownerDid` under
@@ -77,4 +101,18 @@ export function engagementBlockedReason(mode) {
     default:
       return ''
   }
+}
+
+/**
+ * An item's like count with your own fresh tap folded in, before the AppView
+ * has indexed it: `{ liked, count }`. `liked` is whether your local likes
+ * (the store's `likes` records) hold one for `uri` (default `item.uri`); the
+ * count adds it, or takes back the AppView's `likedByMe`, so a like or an
+ * unlike shows at once and never counts twice. `item` carries the AppView's
+ * `likeCount` and `likedByMe` (a feed item, or `loadEngagement`'s result).
+ */
+export function likeCountWithLocal(item, likes, uri = item?.uri) {
+  const liked = !!uri && (likes || []).some((l) => l?.value?.subject === uri)
+  const delta = (liked ? 1 : 0) - (item?.likedByMe ? 1 : 0)
+  return { liked, count: Math.max(0, (Number(item?.likeCount) || 0) + delta) }
 }

@@ -1,0 +1,142 @@
+import Avatar from '../Avatar.jsx'
+import Kbd from '../Kbd.jsx'
+import { Icons } from '../icons.jsx'
+import { DESTINATIONS, NAV_ICONS, NavLink, badgeText, badgeWords } from './navIcons.jsx'
+import s from './Sidebar.module.css'
+
+/**
+ * Sidebar: the desktop's navigation column (spec 4.2, 5; DD1, DD3, DD5),
+ * 232px on the surface with a rule on its right edge. Its inner column is
+ * sticky, so the brand, nav and account stay in view while the page
+ * scrolls.
+ *
+ * Props
+ *   brand        a node for the top (the app's mark and name); or appName
+ *                for the default mark ("[App name]" until there is one)
+ *   items, current, onNavigate, linkAs   as TabBar: the four places, the
+ *                current id (aria-current="page"), a router link
+ *   navLabel     the nav's name ("Main")
+ *   newTracker   { label: "New tracker", href | onClick, kbd: "N" }
+ *   checkin      the next check-in, on pages other than Home: { name:
+ *                "Evening check-in", text: "6 to go", startLabel: "Start",
+ *                href | onClick, ariaLabel? }. The one dark thing in the
+ *                sidebar.
+ *   account      { name, handle, initials?, avatarSrc?, href | onClick }:
+ *                at the bottom; or a node
+ *   sync         a node under the account for the sync status (spec 10.5)
+ *   as           the root element ("div"; the shell passes "aside", so the
+ *                brand, New tracker, the check-in, the account and the
+ *                sync status sit in a landmark, not only the nav)
+ *   label        the root's accessible name (aria-label: "App"), for an
+ *                aside
+ */
+export default function Sidebar({
+  as: Tag = 'div',
+  brand,
+  appName = '[App name]',
+  items = DESTINATIONS,
+  current,
+  onNavigate,
+  linkAs,
+  navLabel = 'Main',
+  newTracker,
+  checkin,
+  account,
+  sync,
+  label,
+  className,
+}) {
+  return (
+    <Tag className={[s.side, className].filter(Boolean).join(' ')} aria-label={label}>
+      <div className={s.inner}>
+        <div className={s.brand}>
+          {brand ?? (
+            <>
+              <span className={s.mark} aria-hidden="true">
+                <span className={s.markDot} />
+              </span>
+              <span className={s.appName}>{appName}</span>
+            </>
+          )}
+        </div>
+
+        <nav aria-label={navLabel}>
+          <ul role="list" className={s.nav}>
+            {items.map((it) => {
+              const on = it.id === current
+              const Icon = NAV_ICONS[it.id]
+              const badge = Number(it.badge) || 0
+              return (
+                <li key={it.id}>
+                  <NavLink
+                    href={it.href}
+                    linkAs={linkAs}
+                    className={s.item}
+                    aria-current={on ? 'page' : undefined}
+                    onClick={onNavigate ? (e) => onNavigate(it.id, e) : undefined}
+                  >
+                    <span className={s.icon}>{it.icon ?? (Icon ? <Icon size={20} current={on} /> : null)}</span>
+                    <span className={s.word}>{it.label}</span>
+                    {badge > 0 && (
+                      <>
+                        <span className={s.badge} aria-hidden="true">
+                          {badgeText(badge)}
+                        </span>
+                        <span className="sr">, {it.badgeLabel ?? badgeWords(badge)}</span>
+                      </>
+                    )}
+                  </NavLink>
+                </li>
+              )
+            })}
+          </ul>
+        </nav>
+
+        {newTracker && (
+          <NavLink href={newTracker.href} linkAs={linkAs} className={s.newTracker} onClick={newTracker.onClick}>
+            <Icons.plus size={18} strokeWidth={2.4} />
+            <span className={s.word}>{newTracker.label ?? 'New tracker'}</span>
+            {newTracker.kbd !== null && <Kbd className={s.kbd}>{newTracker.kbd ?? 'N'}</Kbd>}
+          </NavLink>
+        )}
+
+        {checkin && (
+          <div className={s.checkin}>
+            <span className={s.checkinName} aria-hidden="true">
+              {checkin.name}
+            </span>
+            <NavLink
+              href={checkin.href}
+              linkAs={linkAs}
+              className={s.start}
+              onClick={checkin.onClick}
+              aria-label={checkin.ariaLabel ?? `${checkin.text}, ${checkin.startLabel ?? 'Start'} ${checkin.name}`}
+            >
+              <span>{checkin.text}</span>
+              <span className={s.startWord}>
+                {checkin.startLabel ?? 'Start'}
+                <Icons.arrowRight size={14} strokeWidth={2.8} />
+              </span>
+            </NavLink>
+          </div>
+        )}
+
+        <div className={s.foot}>
+          {account &&
+            (account.name !== undefined ? (
+              <NavLink href={account.href} linkAs={linkAs} className={s.account} onClick={account.onClick}>
+                <Avatar name={account.name} initials={account.initials} src={account.avatarSrc} size={36} className={s.accountAvatar} />
+                <span className={s.accountWords}>
+                  <span className={s.accountName}>{account.name}</span>
+                  {account.handle && <span className={s.handle}>{account.handle}</span>}
+                </span>
+              </NavLink>
+            ) : (
+              account
+            ))}
+          {sync && <div className={s.sync}>{sync}</div>}
+        </div>
+      </div>
+    </Tag>
+  )
+}

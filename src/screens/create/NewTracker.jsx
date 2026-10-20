@@ -1,0 +1,270 @@
+// New tracker (P4.4; D7 to D10, DD4): a flow in FocusLayout at /trackers/new.
+//
+// Four steps, each its own address so the step list can link back to one:
+// /trackers/new (What kind), /details, /goal, /who (When and who). Steps
+// replace one another in history, so Cancel (or Esc, or the browser's Back)
+// leaves the flow in one move. /trackers/new/all is "Set everything on one
+// page" (D-15), reachable from step 1 and from the step list. The draft lives
+// in this screen only, so a link (or a reload) to a later step with nothing
+// chosen yet starts at the first step still to do; once a kind is chosen,
+// leaving the flow (Cancel, Back, a reload) asks first.
+//
+// Phone: the FocusBar's progress ("2 of 4"), the step, and the flow foot
+// (Back and the primary). Desktop: Cancel · New tracker · 2 of 4 on top,
+// then the steps, the form and the live preview (DD4).
+import { useCallback, useEffect, useId, useRef, useState } from 'react'
+import { Navigate, useBlocker, useLocation, useNavigate, useParams } from 'react-router-dom'
+import { FocusScreen } from '../../app/FocusLayout.jsx'
+import { NEW_TRACKER_PATH, TRACKERS_PATH, trackerPath } from '../../app/nav.js'
+import { useIsMobile } from '../../hooks/useIsMobile.js'
+import { useCreateTracker } from '../../hooks/useCreateTracker.js'
+import { useTrackerSettingsReveal } from '../../hooks/useTrackerSettingsReveal.js'
+import { pushToast } from '../../state/toastStore.js'
+import { Button, ResponsiveSheet, StepList } from '../../ui'
+import { ONE_PAGE, STEPS, autoPreviewTile, kindOf, pathForStep, pickKind, reachableStep, stepBlocker, stepForPath, stepValue } from '../../utils/trackerForm.js'
+import { connectionBlocker } from '../../utils/connectionForm.js'
+import { DetailsStep, GoalStep, KindStep, WhoStep } from './Steps.jsx'
+import OnePage from './OnePage.jsx'
+import Preview from './Preview.jsx'
+import s from './Create.module.css'
+
+const TITLES = {
+  kind: 'What do you want to track?',
+  details: 'The details',
+  goal: 'Want a goal?',
+  who: 'When, and who sees it',
+  [ONE_PAGE]: 'Everything on one page',
+}
+
+const NEXT_WORDS = { kind: 'Next', details: 'Next: goal', goal: 'Next: when and who' }
+
+export default function NewTracker() {
+  const params = useParams()
+  const navigate = useNavigate()
+  const location = useLocation()
+  const isMobile = useIsMobile()
+  // ?kind=auto (a tracker's settings point here to count records): From
+  // another app, already chosen.
+  const [initial] = useState(() => (new URLSearchParams(location.search).get('kind') === 'auto' ? pickKind(null, 'auto') : undefined))
+  const c = useCreateTracker(initial)
+  // ?in=personal (Settings → Private spaces, "Just you"): who can see it
+  // starts on your own private space, still changeable on the who step.
+  const [startIn] = useState(() => new URLSearchParams(location.search).get('in'))
+  const { setVisibility, setSpaceUri } = c
+  useEffect(() => {
+    if (startIn !== 'personal') return
+    setVisibility('space')
+    setSpaceUri('')
+  }, [startIn, setVisibility, setSpaceUri])
+  const reveal = useTrackerSettingsReveal()
+  const titleId = useId()
+  const previewId = useId()
+  const nameRef = useRef(null)
+  const formRef = useRef(null)
+  // Did the app bring us here (so leaving goes back), or was this a cold link?
+  const cameFromApp = useRef(location.key !== 'default')
+
+  const step = stepForPath(params['*'] || '')
+  const index = STEPS.findIndex((x) => x.id === step)
+
+  // Once there is something to lose, leaving the flow asks first; moving
+  // between its own steps never does, and neither does making the tracker.
+  const done = useRef(false)
+  const hasDraft = !!c.draft.substrate
+  const leaveGuard = useBlocker(
+    useCallback(
+      ({ nextLocation }) => {
+        const to = String(nextLocation.pathname).replace(/\/+$/, '')
+        return hasDraft && !done.current && to !== NEW_TRACKER_PATH && !to.startsWith(`${NEW_TRACKER_PATH}/`)
+      },
+      [hasDraft],
+    ),
+  )
+  useEffect(() => {
+    if (!hasDraft) return undefined
+    const onUnload = (e) => {
+      e.preventDefault()
+      e.returnValue = ''
+    }
+    window.addEventListener('beforeunload', onUnload)
+    return () => window.removeEventListener('beforeunload', onUnload)
+  }, [hasDraft])
+  // Why Next did nothing, shown once it has been pressed (not before).
+  const [tried, setTried] = useState(false)
+  // From another app: its connection preview's figures, for "How it will look".
+  const [autoFacts, setAutoFacts] = useState(null)
+  useEffect(() => setTried(false), [step])
+
+  const exit = useCallback(() => {
+    if (cameFromApp.current) navigate(-1)
+    else navigate(TRACKERS_PATH, { replace: true })
+  }, [navigate])
+  const go = useCallback((id) => {
+    const p = pathForStep(id)
+    navigate(p ? `${NEW_TRACKER_PATH}/${p}` : NEW_TRACKER_PATH, { replace: true })
+  }, [navigate])
+
+  const create = useCallback(async () => {
+    const made = await c.create()
+    if (!made) return
+    const t = made.tracker
+    const name = t.value?.name || 'Your tracker'
+    pushToast(made.deferredImport ? `${name} is ready. Bring in the past from its settings once you're back online.` : `${name} is ready.`)
+    done.current = true
+    navigate(trackerPath(t.uri), { replace: true })
+  }, [c, navigate])
+
+  if (step === null) return <Navigate to={NEW_TRACKER_PATH} replace />
+  if (step !== ONE_PAGE) {
+    const reach = reachableStep(step, c.draft)
+    if (reach !== step) {
+      const p = pathForStep(reach)
+      return <Navigate to={p ? `${NEW_TRACKER_PATH}/${p}` : NEW_TRACKER_PATH} replace />
+    }
+  }
+
+  const onePage = step === ONE_PAGE
+  const last = step === 'who' || onePage
+  const blocker = onePage ? c.blocker || (!c.draft.substrate ? 'Pick what it tracks to continue' : '') : last ? c.blocker : stepBlocker(step, c.draft)
+  const name = (c.draft.name || '').trim()
+  const primaryWords = last ? (name ? `Create ${name}` : 'Create it') : NEXT_WORDS[step]
+
+  const onSubmit = (e) => {
+    e.preventDefault()
+    if (blocker) {
+      setTried(true)
+      if (step === 'details' || onePage) {
+        // From another app asks where it counts from first (createBlocker):
+        // focus goes to that group, or to the field it shows an error on.
+        if (kindOf(c.draft) === 'auto' && connectionBlocker(c.draft.connection || {})) {
+          const missing = !String(c.draft.connection?.collection || '').trim()
+          requestAnimationFrame(() => {
+            const root = formRef.current?.querySelector('[data-connection-form]')
+            const el = missing ? root?.querySelector('input[type="radio"]') : root?.querySelector('[aria-invalid="true"]')
+            el?.focus()
+          })
+        } else if (!name) nameRef.current?.focus()
+      }
+      return
+    }
+    if (last) create()
+    else {
+      // A yes or no starts on its habit goal (polarity seeds it, D-21's sibling).
+      if (STEPS[index + 1].id === 'goal') c.seedGoal()
+      go(STEPS[index + 1].id)
+    }
+  }
+
+  const steps = STEPS.map((st, i) => {
+    const state = onePage ? 'todo' : i < index ? 'done' : i === index ? 'current' : 'todo'
+    return {
+      id: st.id,
+      title: st.title,
+      state,
+      value: state === 'done' ? stepValue(st.id, c.draft, { visibility: c.visibility, space: c.inSpace ? 'space' : null }) || st.hint : state === 'todo' ? st.hint : undefined,
+      onSelect: state === 'done' ? () => go(st.id) : undefined,
+    }
+  })
+
+  const progress = !onePage && isMobile
+    ? {
+        total: STEPS.length,
+        current: index + 1,
+        states: STEPS.map((_, i) => (i < index ? 'done' : 'todo')),
+        ariaLabel: 'New tracker progress',
+        valueText: `Step ${index + 1} of ${STEPS.length}`,
+      }
+    : undefined
+
+  const back = onePage ? null : index > 0 ? () => go(STEPS[index - 1].id) : null
+  const onePageLink = (
+    <Button variant="text" size="sm" className={s.onePage} onClick={() => go(onePage ? 'kind' : ONE_PAGE)}>
+      {onePage ? 'Go step by step' : 'Set everything on one page'}
+    </Button>
+  )
+
+  return (
+    <FocusScreen
+      name="create"
+      labelledBy={titleId}
+      title="New tracker"
+      step={onePage ? undefined : `${index + 1} of ${STEPS.length}`}
+      progress={progress}
+      exit={{ label: 'Cancel', ariaLabel: 'Cancel the new tracker', onClick: exit }}
+      bodyClassName={s.body}
+    >
+      <div className={s.columns}>
+        <div className={s.steps}>
+          {!onePage && <StepList steps={steps} label="Steps" />}
+          {onePageLink}
+        </div>
+        <form ref={formRef} className={s.form} onSubmit={onSubmit} onFocus={reveal} noValidate>
+          <div className={s.content}>
+            <h1 id={titleId} className={s.title}>
+              {TITLES[step]}
+            </h1>
+            {step === 'goal' && <p className={s.lede}>Optional. You can change it any time.</p>}
+            {step === 'kind' && <KindStep c={c} onIdea={(d) => {
+              c.setDraft(d)
+              go('details')
+            }} />}
+            {step === 'details' && <DetailsStep c={c} isMobile={isMobile} nameRef={nameRef} tried={tried} onPreview={setAutoFacts} />}
+            {step === 'goal' && <GoalStep c={c} />}
+            {step === 'who' && <WhoStep c={c} />}
+            {onePage && <OnePage c={c} isMobile={isMobile} tried={tried} onPreview={setAutoFacts} />}
+            <div className={s.phoneOnly}>{onePageLink}</div>
+          </div>
+          <div className={s.foot}>
+            {tried && blocker && (
+              <p id={`${titleId}-why`} className={s.footNote} role="status">
+                {blocker}
+              </p>
+            )}
+            <div className={s.footRow}>
+              {back && (
+                <Button variant={isMobile ? 'secondary' : 'outline'} onClick={back}>
+                  Back
+                </Button>
+              )}
+              <Button type="submit" full busy={c.creating} busyLabel="Creating" kbd={isMobile ? undefined : 'Enter'} aria-describedby={tried && blocker ? `${titleId}-why` : undefined}>
+                <span className={s.primaryWords}>{primaryWords}</span>
+              </Button>
+            </div>
+          </div>
+        </form>
+        {!isMobile && (
+          <Preview
+            draft={c.draft}
+            offProfile={c.visibility === 'unlisted'}
+            checkin={!c.checkinsBlocked}
+            headingId={previewId}
+            auto={kindOf(c.draft) === 'auto' ? autoPreviewTile(autoFacts, { connection: c.draft.connection, unit: c.draft.config?.unit || '', importPast: !!c.draft.connectionBackfill }) : null}
+          />
+        )}
+      </div>
+      <ResponsiveSheet
+        open={leaveGuard.state === 'blocked'}
+        onClose={() => leaveGuard.state === 'blocked' && leaveGuard.reset()}
+        closeLabel="Keep setting it up"
+        title={name ? `Leave without making ${name}?` : 'Leave without making it?'}
+        description="What you've set up so far isn't kept."
+        footer={
+          <>
+            <Button variant="secondary" onClick={() => leaveGuard.state === 'blocked' && leaveGuard.reset()}>
+              Keep going
+            </Button>
+            <Button
+              full
+              onClick={() => {
+                done.current = true
+                if (leaveGuard.state === 'blocked') leaveGuard.proceed()
+              }}
+            >
+              Leave
+            </Button>
+          </>
+        }
+      />
+    </FocusScreen>
+  )
+}

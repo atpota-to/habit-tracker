@@ -161,6 +161,15 @@ alpha. Settings → Private spaces shows which gate failed and offers a re-check
   charted tracker's URI, so charting a space tracker would publish the space.
   The fix is dashboards and widgets that live in the space; until then the
   picker excludes them and `createWidget` refuses.
+- **Photos on private entries.** A photo is a blob uploaded to the *public*
+  repo (`com.atproto.repo.uploadBlob` through `/oauth/upload-blob`, which has
+  no space path) and shown through the unauthenticated
+  `com.atproto.sync.getBlob` URL, so a photo on a space entry would be
+  fetchable by anyone with its CID, or dropped by the PDS as unreferenced.
+  Part of the leak rule: until space blobs exist, the log sheet offers no
+  photos on a journal entry or a dataset row whose tracker is in a space and
+  says so in one line (`utils/journal.js#SPACE_PHOTOS`) beside the
+  not-encrypted sentence.
 - **Cross-space search, feeds and notifications.** All of them are AppView
   features, and the AppView cannot see permissioned data.
 - **Leveling/XP from space activity.** `trackerapp_levels` sums indexed

@@ -1,0 +1,402 @@
+// Friends (plan P5.1; spec §6; artboards D11 phone, DD5 desktop): friends'
+// check-ins, groups and challenges, and people to find.
+//
+// Phone (D11): the title with Find people and Invite; the Following | All |
+// Discover filter; "Groups and challenges" as a row of cards (See all); then
+// the feed, one card per person per check-in session, each reply thread a
+// page of its own (the activity screen).
+// Desktop (DD5): the feed column with the title, the people search and the
+// filter, the reply thread opening inline on a card; and a rail with groups
+// and challenges and the next challenge you could join.
+//
+// Following and All read the AppView (hooks/useFriendsFeed), which is dark
+// until the consumer deploys: the screen says so plainly and keeps working.
+// All also carries your own public check-ins from the store, so it is never
+// empty of you, offline included. Pull down on a phone to read the feed
+// again (it also does when the app comes back after a while away). While
+// you follow nobody, Following offers people to follow, each with Follow.
+// Discover lists public trackers other people made (hooks/useFriendsDiscover),
+// each a "Track this too" away, searchable and narrowed by kind.
+//
+// "/" focuses Find people (spec §8): the header's field on desktop, and on
+// a phone it opens the search row under the title.
+//
+// "You follow them on Bluesky" (DD5's last rail card, BlueskyCard.jsx):
+// people you follow on Bluesky who use the app and whom you don't follow
+// here yet, each with Follow; hidden while the AppView can't say who uses it.
+//
+// Every card names the check-in it was answered in ("Evening check-in ·
+// 20:12"): yours from the store, anyone else's off their PDS
+// (hooks/useFriendsFeed). Until a scope's first read comes back the feed
+// shows its loading state, never your own cards alone as if they were all
+// there is.
+import { useEffect, useId, useRef, useState } from 'react'
+import { Button, Empty, IconButton, Icons, Loading, MainColumn, Menu, PageColumns, Rail, Segmented, Skeleton } from '../../ui'
+import { Screen, ScreenBody, ScreenHeader } from '../../app/Screen.jsx'
+import { useShortcuts } from '../../app/keyboard.js'
+import { useAuth } from '../../hooks/useAuth.js'
+import { useIsMobile } from '../../hooks/useIsMobile.js'
+import { useMinute } from '../../hooks/useMinute.js'
+import { useFriendsFeed } from '../../hooks/useFriendsFeed.js'
+import { useFriendsGroups } from '../../hooks/useFriendsGroups.js'
+import { THRESHOLD, useFriendsPull } from '../../hooks/useFriendsPull.js'
+import { useModeration } from '../profile/Moderation.jsx'
+import FriendCard from './FriendCard.jsx'
+import PeopleSearch from './PeopleSearch.jsx'
+import FindPeople from './FindPeople.jsx'
+import BlueskyCard from './BlueskyCard.jsx'
+import Discover, { DISCOVER_DEFAULTS } from './Discover.jsx'
+import { FeaturedChallenge, GroupsCard, GroupsCarousel } from './GroupsStrip.jsx'
+import { canShare, copyLink, inviteLink, shareLink } from './share.js'
+import s from './Friends.module.css'
+
+const SCOPES = [
+  { value: 'following', label: 'Following' },
+  { value: 'all', label: 'All' },
+  { value: 'discover', label: 'Discover' },
+]
+const SCOPE_KEY = 'tracker-friends-scope'
+
+function readScope() {
+  try {
+    const v = localStorage.getItem(SCOPE_KEY)
+    return SCOPES.some((x) => x.value === v) ? v : 'following'
+  } catch {
+    return 'following'
+  }
+}
+function writeScope(v) {
+  try {
+    localStorage.setItem(SCOPE_KEY, v)
+  } catch {
+    /* a per-device convenience; nothing is lost without it */
+  }
+}
+
+function InviteMenu({ variant = 'fill' }) {
+  const { session } = useAuth()
+  const link = () => inviteLink(session)
+  const items = [{ label: 'Copy invite link', icon: <Icons.share size={18} />, onSelect: () => copyLink(link(), 'Invite link') }]
+  if (canShare()) {
+    items.push({ label: 'Share invite link', icon: <Icons.invite size={18} />, onSelect: () => shareLink({ url: link(), title: 'Track with me', text: 'Track habits and goals with me.' }, 'Invite link') })
+  }
+  return <Menu label="Invite someone from Bluesky" icon={<Icons.invite size={20} />} variant={variant} items={items} />
+}
+
+function FeedSkeleton() {
+  return (
+    <Loading label="Loading check-ins" className={s.skeletons}>
+      {[0, 1].map((i) => (
+        <div key={i} className={s.skeletonCard}>
+          <span className={s.skeletonHead}>
+            <Skeleton circle size={40} />
+            <span className={s.skeletonWords}>
+              <Skeleton width="45%" height={14} />
+              <Skeleton width="30%" height={12} />
+            </span>
+          </span>
+          <span className={s.skeletonChips}>
+            <Skeleton width={96} height={32} radius={12} />
+            <Skeleton width={80} height={32} radius={12} />
+            <Skeleton width={72} height={32} radius={12} />
+          </span>
+        </div>
+      ))}
+    </Loading>
+  )
+}
+
+const people = (n) => `${n} ${n === 1 ? 'person' : 'people'}`
+
+/** What an empty feed says, honestly (data-map §3.1): dark, offline, nobody followed, or quiet. */
+function FeedEmpty({ scope, feed, onFind }) {
+  const find = (
+    <Button variant="secondary" size="sm" icon={<Icons.search size={16} />} onClick={onFind}>
+      Find people
+    </Button>
+  )
+  if (!feed.online) {
+    return (
+      <Empty icon={<Icons.offline size={22} />} title="You’re offline" live>
+        Friends’ check-ins load when you’re back online.
+      </Empty>
+    )
+  }
+  // The AppView answered with an error: say so, never "nothing yet".
+  if (feed.failed) {
+    return (
+      <Empty
+        icon={<Icons.alert size={22} />}
+        title="Couldn’t load check-ins"
+        live
+        action={
+          <Button variant="secondary" size="sm" onClick={() => feed.refresh()}>
+            Try again
+          </Button>
+        }
+      >
+        The social feed didn’t answer just now.
+      </Empty>
+    )
+  }
+  // Following nobody: people to follow, right here.
+  const nobody = scope === 'following' && feed.followingCount === 0
+  if (!feed.configured) {
+    return (
+      <>
+        <Empty icon={<Icons.people size={22} />} title="Friends’ check-ins are coming online" action={nobody ? undefined : find}>
+          {feed.followingCount > 0
+            ? `You follow ${people(feed.followingCount)}. Their public check-ins will show here once the social feed is switched on.`
+            : 'Find people to follow now. Their public check-ins will show here once the social feed is switched on.'}
+        </Empty>
+        {nobody && <FindPeople />}
+      </>
+    )
+  }
+  if (nobody) {
+    return (
+      <>
+        <Empty icon={<Icons.people size={22} />} title="You don’t follow anyone yet">
+          Find people by name or handle, or see everyone’s check-ins in All.
+        </Empty>
+        <FindPeople />
+      </>
+    )
+  }
+  return (
+    <Empty icon={<Icons.people size={22} />} title="Nothing here yet">
+      {feed.live
+        ? scope === 'following'
+          ? 'The people you follow haven’t shared a check-in lately.'
+          : 'No one has shared a public check-in lately.'
+        : 'Check-ins show here once people share them. The social feed may still be coming online.'}
+    </Empty>
+  )
+}
+
+/** The pull-to-refresh strip at the top of the feed (touch only). */
+function PullStrip({ pull }) {
+  const words = pull.phase === 'armed' ? 'Release to refresh' : pull.phase === 'refreshing' ? 'Refreshing' : 'Pull to refresh'
+  return (
+    <>
+      {pull.phase !== 'idle' && (
+        <div className={s.pull} data-phase={pull.phase} style={{ height: pull.offset }} aria-hidden="true">
+          {pull.offset > THRESHOLD / 3 && (
+            <span className={s.pullWords}>
+              <span className={s.pullIcon}>
+                <Icons.chevronDown size={16} />
+              </span>
+              {words}
+            </span>
+          )}
+        </div>
+      )}
+      <span role="status" className="sr">
+        {pull.phase === 'refreshing' ? 'Refreshing check-ins' : ''}
+      </span>
+    </>
+  )
+}
+
+function Feed({ scope, now, desktop, viewerDid, mod, onFind }) {
+  const feed = useFriendsFeed(scope, { now })
+  const pull = useFriendsPull({ onRefresh: feed.refresh })
+  const [open, setOpen] = useState(() => new Set())
+  const [counts, setCounts] = useState({})
+  const toggle = (id) =>
+    setOpen((prev) => {
+      const next = new Set(prev)
+      if (next.has(id)) next.delete(id)
+      else next.add(id)
+      return next
+    })
+  const headId = useId()
+
+  // The hook leaves out a card with nothing worth showing (only a "No").
+  const cards = feed.cards
+  return (
+    <section aria-labelledby={headId} className={s.feedSection}>
+      <h2 id={headId} className="sr">
+        Check-ins
+      </h2>
+      <PullStrip pull={pull} />
+      {feed.ownOnly && cards.length > 0 && (
+        <p className={s.feedNote}>{feed.configured ? 'Only your own check-ins show here so far.' : 'Only your own public check-ins show here until the social feed comes online.'}</p>
+      )}
+      {feed.failed && cards.length > 0 && (
+        <div className={`${s.feedNote} ${s.feedRetry}`} role="status">
+          {feed.online ? 'Other people’s check-ins didn’t load just now.' : 'You’re offline. These are from earlier.'}{' '}
+          {feed.online && (
+            <Button variant="text" size="sm" onClick={() => feed.refresh()}>
+              Try again
+            </Button>
+          )}
+        </div>
+      )}
+      {!feed.settled ? (
+        <FeedSkeleton />
+      ) : cards.length ? (
+        <ul role="list" className={s.feed}>
+          {cards.map((c) => (
+            <li key={c.id}>
+              <FriendCard
+                card={c}
+                viewerDid={viewerDid}
+                now={now}
+                layout={desktop ? 'desktop' : 'phone'}
+                headingLevel={3}
+                expanded={open.has(c.id)}
+                onToggleThread={toggle}
+                threadCount={counts[c.id]}
+                onThreadCount={(n) => setCounts((m) => (m[c.id] === n ? m : { ...m, [c.id]: n }))}
+                mod={mod}
+              />
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <FeedEmpty scope={scope} feed={feed} onFind={onFind} />
+      )}
+      {feed.hasMore && cards.length > 0 && (
+        <div className={s.more}>
+          <Button variant="secondary" size="sm" busy={feed.loadingMore} busyLabel="Loading older check-ins" onClick={feed.loadMore}>
+            Show older
+          </Button>
+        </div>
+      )}
+    </section>
+  )
+}
+
+export default function Friends() {
+  const titleId = useId()
+  const searchId = useId()
+  const desktop = !useIsMobile()
+  const now = useMinute()
+  const { session } = useAuth()
+  const viewerDid = session?.did || null
+  const [scope, setScopeState] = useState(readScope)
+  const setScope = (v) => {
+    setScopeState(v)
+    writeScope(v)
+  }
+  const groups = useFriendsGroups(now)
+  const mod = useModeration()
+  // Discover's search and narrowing, kept across a switch of scope.
+  const [discover, setDiscover] = useState(DISCOVER_DEFAULTS)
+
+  // The phone's search row: the Find people button opens it under the title.
+  const [searching, setSearching] = useState(false)
+  const searchRef = useRef(null)
+  const findRef = useRef(null)
+  const deskSearchRef = useRef(null)
+  useEffect(() => {
+    if (searching) searchRef.current?.focus()
+  }, [searching])
+  const closeSearch = () => {
+    setSearching(false)
+    findRef.current?.focus()
+  }
+  const onFind = () => {
+    if (desktop) deskSearchRef.current?.focus()
+    else if (searching) searchRef.current?.focus()
+    else setSearching(true)
+  }
+  // "/" on a phone-width window opens the search row (its field mounts with
+  // it, so the shell's focusSearch would find nothing); on desktop the
+  // shell's own "/" focuses the header field.
+  useShortcuts({
+    '/': () => {
+      if (desktop) return false
+      onFind()
+      return true
+    },
+  })
+
+  const filter = (
+    <Segmented
+      kind="filter"
+      label="Show check-ins from"
+      items={SCOPES}
+      value={scope}
+      onChange={setScope}
+      stretch={!desktop}
+      className={desktop ? s.filterDesk : s.filter}
+    />
+  )
+  const body =
+    scope === 'discover' ? (
+      <Discover now={now} mod={mod} filters={discover} onFilters={setDiscover} />
+    ) : (
+      // One feed per scope: a switch starts from its own first read.
+      <Feed key={scope} scope={scope} now={now} desktop={desktop} viewerDid={viewerDid} mod={mod} onFind={onFind} />
+    )
+
+  if (desktop) {
+    return (
+      <Screen name="friends" labelledBy={titleId}>
+        <ScreenBody className={s.deskBody}>
+          <PageColumns>
+            <MainColumn className={s.main}>
+              <header className={s.deskHead}>
+                <h1 id={titleId} className={s.deskTitle}>
+                  Friends
+                </h1>
+                <div className={s.deskTools}>
+                  <PeopleSearch ref={deskSearchRef} float size="sm" kbd="/" className={s.deskSearch} />
+                  <InviteMenu variant="outline" />
+                </div>
+              </header>
+              {filter}
+              {body}
+            </MainColumn>
+            <Rail label="Groups and challenges" className={s.rail}>
+              <GroupsCard entries={groups.entries} groups={groups.groups} />
+              <FeaturedChallenge entry={groups.featured} />
+              <BlueskyCard />
+            </Rail>
+          </PageColumns>
+        </ScreenBody>
+        {mod.dialogs}
+      </Screen>
+    )
+  }
+
+  return (
+    <Screen name="friends" labelledBy={titleId}>
+      <ScreenHeader
+        title="Friends"
+        titleId={titleId}
+        actions={
+          <>
+            <IconButton
+              ref={findRef}
+              label="Find people"
+              icon={<Icons.search size={20} />}
+              aria-expanded={searching}
+              aria-controls={searchId}
+              onClick={() => (searching ? closeSearch() : setSearching(true))}
+            />
+            <InviteMenu />
+          </>
+        }
+      />
+      <div id={searchId} role="search" aria-label="Find people" className={s.phoneSearch} hidden={!searching}>
+        {searching && (
+          <div className={s.phoneSearchRow}>
+            <PeopleSearch ref={searchRef} tapFocus onLeave={closeSearch} className={s.phoneSearchField} />
+            <Button variant="text" size="sm" onClick={closeSearch} className={s.phoneSearchCancel}>
+              Cancel
+            </Button>
+          </div>
+        )}
+      </div>
+      <ScreenBody className={s.body}>
+        {filter}
+        <GroupsCarousel entries={groups.entries} groups={groups.groups} />
+        {body}
+      </ScreenBody>
+      {mod.dialogs}
+    </Screen>
+  )
+}

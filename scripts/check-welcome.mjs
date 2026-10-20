@@ -1,0 +1,394 @@
+#!/usr/bin/env node
+/**
+ * check-welcome — asserts the pure models behind the signed-out pages and
+ * first run (plan P6.1, P6.2): utils/landingSample.js#buildLandingWeek (the
+ * landing's sample week), utils/landingModel.js (what the landing draws from
+ * it, through Home's and the board's own models), utils/firstRunIdeas.js
+ * (D0a's ideas, and the chip typed words name), utils/firstRun.js (D0b:
+ * which check-in asks what, the words, the seed items, the check-in writes,
+ * a replay's starting boxes and this device's times),
+ * utils/firstRunProfile.js (the Bluesky probe, what "Start fresh" writes, the
+ * inviter's name), utils/metrics.js's streak at a given moment, and
+ * screens/auth/authWords.js.
+ *
+ *   node scripts/check-welcome.mjs     → exits 0, prints a line per group
+ */
+import { spawnSync } from 'node:child_process'
+import { fileURLToPath } from 'node:url'
+
+// The artboards' locale and a pinned zone, so every machine reads the same days.
+if (process.env.CHECK_WELCOME_CHILD !== '1') {
+  const r = spawnSync(process.execPath, [fileURLToPath(import.meta.url), ...process.argv.slice(2)], {
+    stdio: 'inherit',
+    env: { ...process.env, CHECK_WELCOME_CHILD: '1', TZ: 'Europe/London', LC_ALL: 'en_GB.UTF-8', LANG: 'en_GB.UTF-8' },
+  })
+  process.exit(r.status ?? 1)
+}
+
+const L = await import('../src/utils/landingSample.js')
+const M = await import('../src/utils/landingModel.js')
+const I = await import('../src/utils/firstRunIdeas.js')
+const F = await import('../src/utils/firstRun.js')
+const A = await import('../src/screens/auth/authWords.js')
+const P = await import('../src/utils/firstRunProfile.js')
+const { habitStreak, periodProgress } = await import('../src/utils/metrics.js')
+const { PRESETS } = await import('../src/constants/onboardingPresets.js')
+const { dayKey, weekWindow } = await import('../src/utils/dates.js')
+const R = await import('../src/utils/readings.js')
+const { readOccurrence } = await import('../src/utils/checkin.js')
+
+let failed = 0
+let passed = 0
+let current = ''
+function group(name, fn) {
+  current = name
+  const before = failed
+  try {
+    fn()
+  } catch (e) {
+    failed++
+    console.error(`  ✗ ${name}: threw ${e?.stack || e}`)
+  }
+  console.log(`${failed === before ? '✓' : '✗'} ${name}`)
+}
+function ok(cond, what) {
+  if (cond) passed++
+  else {
+    failed++
+    console.error(`  ✗ ${current}: ${what}`)
+  }
+}
+const eq = (a, b, what) => ok(JSON.stringify(a) === JSON.stringify(b), `${what}: got ${JSON.stringify(a)}, want ${JSON.stringify(b)}`)
+const EM_DASH = /—/
+
+// The artboards' moment, a Monday before breakfast, a Wednesday lunchtime, a Saturday at midnight.
+const MOMENTS = [
+  ['Sun 20:20', new Date(2026, 9, 18, 20, 20)],
+  ['Mon 06:30', new Date(2026, 9, 19, 6, 30)],
+  ['Wed 13:00', new Date(2026, 9, 21, 13, 0)],
+  ['Sat 23:59', new Date(2026, 9, 24, 23, 59)],
+]
+
+/* ---- the landing's sample week ---------------------------------------- */
+
+group('landing week · the store’s own shapes, nothing after now', () => {
+  for (const [label, now] of MOMENTS) {
+    const w = L.buildLandingWeek(now)
+    ok(JSON.stringify(L.buildLandingWeek(now)) === JSON.stringify(w), `${label}: deterministic`)
+    ok(w.trackers.length === 10, `${label}: ten trackers`)
+    ok(w.trackers.every((t) => t.uri.startsWith(`at://${L.LANDING_WEEK_DID}/to.atpota.tracker.${t.substrate}/`) && t.value.$type === `to.atpota.tracker.${t.substrate}`), `${label}: tracker records carry uri and $type`)
+    const all = Object.values(w.entriesByTracker).flat()
+    ok(all.every((e) => Date.parse(e.value.createdAt) <= now.getTime()), `${label}: no entry after now`)
+    ok(all.every((e) => e.value.date <= dayKey(now)), `${label}: no entry dated after today`)
+    ok(all.every((e) => e.uri && e.rkey && w.entriesByTracker[e.value.tracker]?.includes(e)), `${label}: entries carry uri, rkey and their tracker`)
+    const ds = w.trackers.find((t) => t.substrate === 'dataset')
+    ok((w.entriesByTracker[ds.uri] || []).every((e) => e.value.value === undefined && Array.isArray(e.value.fields)), `${label}: dataset rows omit value`)
+    const time = w.trackers.find((t) => t.substrate === 'time')
+    ok((w.entriesByTracker[time.uri] || []).every((e) => Number.isInteger(e.value.value) && e.value.startedAt && e.value.endedAt), `${label}: time sessions are whole seconds with start and end`)
+    const ids = w.checkins.value.checkins.map((c) => c.id)
+    eq(ids, ['morning', 'evening'], `${label}: the morning and evening check-ins`)
+    ok(w.checkins.value.checkins.every((c) => c.trackers.every((u) => w.trackers.some((t) => t.uri === u))), `${label}: check-ins name the sample's trackers`)
+    ok(w.checkinRecords.every((r) => readOccurrence(r) && Date.parse(r.value.finishedAt) <= now.getTime()), `${label}: occurrences are readable and finished by now`)
+    ok(!w.checkinRecords.some((r) => r.value.checkin === 'evening' && r.value.date === dayKey(now)), `${label}: tonight's evening hasn't happened`)
+    ok(JSON.stringify(w).indexOf('times') > 0 && !JSON.stringify(w.checkins).includes('20:30'), `${label}: clock times stay on the device, never on the record (D-1)`)
+  }
+})
+
+// Moved from check-checkin.mjs (whose group pinned the legacy all-substrates
+// buildLandingSample, now deleted): the week the landing really draws, at the
+// moment it draws it (landingMoment).
+group('landing week · deterministic for its moment, a whole fortnight, a reading each', () => {
+  const readings = R
+  for (const [label, visit] of MOMENTS) {
+    const at = L.landingMoment(visit)
+    const w = L.buildLandingWeek(at)
+    ok(JSON.stringify(L.buildLandingWeek(L.landingMoment(visit))) === JSON.stringify(w), `${label}: the same sample every time for the same visit`)
+    const win = weekWindow(at, at)
+    const lastMonday = dayKey(new Date(win.start.getFullYear(), win.start.getMonth(), win.start.getDate() - 7))
+    const all = Object.values(w.entriesByTracker).flat()
+    ok(all.every((e) => e.value.date >= lastMonday && e.value.date <= dayKey(at)), `${label}: every entry is dated within last week or this one, up to the sample's day`)
+    ok(all.some((e) => e.value.date < dayKey(win.start)), `${label}: last week is there`)
+    for (const t of w.trackers) ok(typeof readings.trackerReading(t, w.entriesByTracker[t.uri] || [], at, w) === 'string', `${label}: ${t.value.name} has a reading`)
+    const run = w.trackers.find((t) => t.value.name === 'Run')
+    const reading = readings.trackerReading(run, w.entriesByTracker[run.uri], at, w)
+    ok(reading === '14.1 of 20 km', `${label}: the week's run reads as D1 draws it: ${reading}`)
+  }
+  ok(JSON.stringify(L.buildLandingWeek(MOMENTS[0][1])) !== JSON.stringify(L.buildLandingWeek(MOMENTS[3][1])), 'another moment, another sample')
+})
+
+/* ---- what the landing draws ------------------------------------------- */
+
+group('landing model · the hero is the evening, 6 to go, at any hour', () => {
+  for (const [label, now] of MOMENTS) {
+    const m = M.landingModel(now)
+    ok(m.hero.name === 'Evening check-in', `${label}: named "Evening check-in"`)
+    ok(m.hero.remaining === 6, `${label}: 6 to go (${m.hero.remaining})`)
+    eq(m.hero.queue.map((q) => q.name), ['Water', 'Stretch', 'Mood', 'Run', 'Strength', 'Garden log'], `${label}: the queue in ask order`)
+    eq(m.hero.queue.map((q) => q.color), ['slate', 'moss', 'plum', 'brick', 'kraft', 'mustard'], `${label}: each chip in its tracker's label`)
+    ok(m.hero.line === 'About 2 minutes', `${label}: "About 2 minutes" (${m.hero.line})`)
+    ok(m.hero.streak === '23-day streak', `${label}: "23-day streak" (${m.hero.streak})`)
+    ok(!EM_DASH.test(JSON.stringify(m.hero)), `${label}: no em dash`)
+  }
+})
+
+group('landing model · the Mood card (D2)', () => {
+  const m = M.landingModel(MOMENTS[0][1])
+  ok(m.mood.question === 'How was today, overall?' && m.mood.color === 'plum' && m.mood.offProfile, 'question, colour, off your profile')
+  eq(m.mood.options.map((o) => o.label), ['Awful', 'Low', 'Okay', 'Good', 'Great'], 'five answers, 1 to 5')
+  eq(m.mood.values, [3, 4, 2, 3, 4, 4, null], "the last six days, today still to come")
+  eq(m.mood.labels, ['M', 'T', 'W', 'T', 'F', 'S', 'Today'], "a Sunday's day letters")
+  ok(m.mood.chartLabel === 'The last six days: 3, 4, 2, 3, 4, 4. Yesterday was Good.', `the chart's words (${m.mood.chartLabel})`)
+  const wed = M.landingModel(MOMENTS[2][1])
+  eq(wed.mood.labels, ['M', 'T', 'W', 'T', 'F', 'S', 'Today'], "a Wednesday's visit draws the Sunday before")
+})
+
+group('landing model · a whole week whatever day someone visits', () => {
+  const sig = (m) =>
+    JSON.stringify({
+      hero: m.hero,
+      tiles: m.tiles.map((t) => [t.model.kind, t.model.value, t.model.unit, t.model.meta, t.model.metaShort, t.model.caption]),
+      ledger: m.ledger,
+      mood: m.mood.values,
+    })
+  const filled = (m) => m.ledger.days.filter((_, i) => m.ledger.groups.some((g) => g.rows.some((r) => !['nothing', 'pending', 'empty'].includes(r.cells[i]?.kind)))).length
+  let week = null
+  // Monday 19 to Sunday 25 October 2026, at the small hours, breakfast, lunch, the evening and midnight.
+  for (let day = 19; day <= 25; day++) {
+    for (const [h, min] of [[0, 5], [7, 30], [13, 0], [20, 25], [23, 59]]) {
+      const now = new Date(2026, 9, day, h, min)
+      const label = now.toDateString() + ` ${h}:${String(min).padStart(2, '0')}`
+      const m = M.landingModel(now)
+      ok(m.moment.getDay() === 0 && m.moment.getHours() === 20 && m.moment.getMinutes() === 20, `${label}: drawn on a Sunday at 20:20`)
+      ok(m.moment.getTime() - now.getTime() < 22 * 3600 * 1000 && now.getTime() - m.moment.getTime() < 7 * 86400 * 1000, `${label}: the Sunday on or before the visit`)
+      ok(filled(m) >= 5, `${label}: at least five days of the week have something (${filled(m)})`)
+      eq(m.ledger.days.map((d) => d.short), ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Today'], `${label}: the days by name, never a date`)
+      ok(`${m.tiles[0].model.value} ${m.tiles[0].model.unit}` === '14.1 of 20 km', `${label}: Run 14.1 of 20 km (${m.tiles[0].model.value} ${m.tiles[0].model.unit})`)
+      const st = m.tiles[2].model
+      const run = (st.chart?.days || []).slice(0, -1).reverse().findIndex((d) => d !== 'done')
+      const boxes = run === -1 ? (st.chart?.days || []).length - 1 : run
+      ok(Number(st.value) === boxes && boxes > 0, `${label}: Stretch's ${st.value} days running matches its ${boxes} done boxes`)
+      ok(m.mood.values.slice(0, 6).every((v) => v != null), `${label}: six days of mood before today`)
+      if (day < 25) {
+        if (!week) week = sig(m)
+        ok(sig(m) === week, `${label}: the same sample all week`)
+      }
+    }
+  }
+  const weight = M.landingModel(MOMENTS[0][1]).tiles.find((t) => t.tracker.value.name === 'Weight').model
+  ok(weight.metaShort === '−0.9 kg' && weight.meta === '−0.9 kg this month', `a trend's short meta fits a desktop tile (${weight.metaShort})`)
+  ok(L.landingMoment(new Date('nope')) instanceof Date && Number.isFinite(L.landingMoment(new Date('nope')).getTime()), 'an invalid moment reads as now')
+})
+
+group('landing model · tiles and the week ledger (DD1)', () => {
+  const m = M.landingModel(MOMENTS[0][1])
+  eq(m.tiles.map((t) => t.tracker.value.name), M.LANDING_TILES, 'the board in order')
+  eq(m.tiles.map((t) => t.model.kind), ['bars', 'ring', 'boxes', 'split', 'steps', 'trend'], 'each drawn to fit what it tracks')
+  ok(`${m.tiles[0].model.value} ${m.tiles[0].model.unit}` === '14.1 of 20 km', `Run reads 14.1 of 20 km (${m.tiles[0].model.value} ${m.tiles[0].model.unit})`)
+  ok(m.tiles[4].model.value === '5 of 9' && m.tiles[4].model.caption === 'Next: Splashback', 'Kitchen reno: 5 of 9, next Splashback')
+  eq(m.ledger.groups.map((g) => g.title), ['Evening check-in', 'Morning check-in', 'Not in a check-in'], 'grouped by check-in, then the rest')
+  ok(m.ledger.footnote === 'Mood is off your profile. The rest is public. Dashed days are still to come tonight.', `the footnote (${m.ledger.footnote})`)
+  const water = m.ledger.groups[0].rows.find((r) => r.name === 'Water')
+  ok(water.cells[6].kind === 'partial' && water.cells[6].text === '5', 'Water today: 5 so far, still to come')
+  const run = m.ledger.groups[0].rows.find((r) => r.name === 'Run')
+  ok(run.summary === '14.1 of 20 km', `Run this week (${run.summary})`)
+  ok(!m.ledger.groups.flatMap((g) => g.rows).some((r) => r.href), 'no row links anywhere (nothing to open signed out)')
+  ok(m.challenge.rows.filter((r) => r.you).length === 1 && /to 2nd/.test(m.challenge.line) && !/Mira|Jonas/.test(m.challenge.line), 'standings name ranks, not people')
+})
+
+/* ---- D0a's ideas ------------------------------------------------------ */
+
+group('ideas · D0a in its order, each a tracker', () => {
+  eq(I.IDEAS.map((i) => i.label), ['Running', 'Water', 'Mood', 'Reading', 'Sleep', 'Meditation', 'Workouts', 'Steps', 'Weight', 'Journal', 'Stretching', 'Gardening', 'Guitar practice', 'Coffee', 'Bluesky posts'], 'the artboard’s chips')
+  ok(I.IDEAS.every((i) => i.id === `idea:${i.key}` && i.preset?.substrate), 'every idea has an id and a preset')
+  ok(I.IDEAS.find((i) => i.key === 'bluesky').note === 'counts itself' && I.IDEAS.find((i) => i.key === 'bluesky').asked === false, 'Bluesky posts counts itself, so no check-in asks it')
+  eq(I.IDEAS.filter((i) => i.sensitive).map((i) => i.key), ['mood', 'weight'], 'mood and weight are personal')
+  eq(I.IDEAS.filter((i) => i.slot === 'morning').map((i) => i.key), ['sleep', 'meditation', 'weight'], 'the morning ones')
+  ok(I.IDEAS.filter((i) => i.asked !== false).every((i) => i.prompt && i.prompt.length <= 120 && /\?$/.test(i.prompt)), 'every asked idea carries its question')
+  const groups = I.ideaGroups()
+  const ids = groups.flatMap((g) => g.ideas.map((i) => i.id))
+  ok(ids.length === new Set(ids).size, 'More ideas: each preset once')
+  ok(!ids.some((id) => ['preset:gen-water', 'preset:gen-sleep', 'preset:gen-mood', 'preset:gen-meditate', 'preset:gen-steps', 'preset:coffee-cups'].includes(id)), 'More ideas leaves out what D0a covers')
+  ok(groups.every((g) => g.ideas.every((i) => PRESETS[i.id.slice(7)])), 'More ideas come from the preset catalogue')
+  ok(groups.flatMap((g) => g.ideas).filter((i) => i.preset.substrate === 'project').every((i) => i.asked === false), 'a project stays on Trackers')
+  const c = I.customIdea('  pottery   class ')
+  ok(c.label === 'Pottery class' && c.id === 'custom:pottery class' && c.preset.inputMethod === 'toggle', 'typed words make a yes or no named for them')
+  ok(I.customIdea('   ') === null, 'nothing typed, no idea')
+  ok(I.ideaIndex([c]).get(c.id) === c && I.ideaIndex().get('idea:mood').label === 'Mood', 'the index finds every idea')
+})
+
+/* ---- D0b: which check-in, the words ----------------------------------- */
+
+const by = Object.fromEntries(I.IDEAS.map((i) => [i.key, i]))
+const four = ['running', 'water', 'mood', 'reading'].map((k) => by[k])
+const times = (evening, morning) => ({ evening: { on: evening, time: '20:30' }, morning: { on: morning, time: '07:00' } })
+
+group('plan · D0b’s check-ins', () => {
+  const p1 = F.planCheckins(four, times(true, false))
+  eq(p1.checkins.map((c) => [c.id, c.ideas.length, c.time]), [['evening', 4, '20:30']], 'evenings only: all four in the evening')
+  ok(F.joinSentence(p1) === 'All four join the evening check-in. You can move any of them later.', `the artboard's line (${F.joinSentence(p1)})`)
+  const p2 = F.planCheckins([...four, by.sleep, by.weight], times(true, true))
+  eq(p2.checkins.map((c) => [c.id, c.ideas.map((i) => i.key)]), [['evening', ['running', 'water', 'mood', 'reading']], ['morning', ['sleep', 'weight']]], 'both: each idea to its own slot')
+  ok(F.joinSentence(p2) === 'Sleep and Weight join the morning check-in. The other four join the evening one. You can move any of them later.', F.joinSentence(p2))
+  const p3 = F.planCheckins(four, times(true, true))
+  eq(p3.checkins.map((c) => c.id), ['evening'], 'both on, nothing for the morning: one check-in')
+  const p4 = F.planCheckins([by.sleep], times(false, true))
+  ok(F.joinSentence(p4) === 'Sleep joins the morning check-in. You can move it later.', F.joinSentence(p4))
+  const p5 = F.planCheckins(four, times(false, false))
+  ok(!p5.checkins.length && F.joinSentence(p5) === 'No check-in for now. Each one logs in one tap from Trackers.', 'none: Trackers logs each one (D-15)')
+  const p6 = F.planCheckins([...four, by.bluesky], times(true, false))
+  ok(F.joinSentence(p6) === 'All four join the evening check-in. Bluesky posts stays on Trackers. You can move any of them later.', F.joinSentence(p6))
+  ok(F.joinSentence(F.planCheckins([], times(true, false))) === '', 'nothing picked, no line')
+  ok(F.joinSentence(F.planCheckins([by.water, by.mood], times(true, false))).startsWith('Both join'), 'two: "Both join"')
+  for (const p of [p1, p2, p3, p4, p5, p6]) ok(!EM_DASH.test(F.joinSentence(p)), 'no em dash')
+})
+
+group('plan · First check-in and the count', () => {
+  const p = F.planCheckins(four, times(true, false))
+  eq(F.firstCheckin(p, new Date(2026, 9, 18, 20, 20)), { id: 'evening', count: 4, sub: '4 questions, about a minute' }, 'D0b: "4 questions, about a minute"')
+  const both = F.planCheckins([...four, by.sleep, by.weight], times(true, true))
+  ok(F.firstCheckin(both, new Date(2026, 9, 18, 8, 0)).id === 'morning' && F.firstCheckin(both, new Date(2026, 9, 18, 14, 0)).id === 'evening', 'the morning one before noon, the evening after')
+  ok(F.firstCheckin(F.planCheckins([by.sleep], times(false, true)), new Date(2026, 9, 18, 20, 0)).sub === 'One question, under a minute', 'one question')
+  ok(F.firstCheckin(F.planCheckins(four, times(false, false))) === null, 'no check-in, nothing to open')
+  const cfg = { value: { checkins: [{ id: 'evening', name: 'Evening', trackers: ['at://me/a', 'at://me/b', 'at://me/c'] }] } }
+  const replay = F.planCheckins([by.running], times(true, false))
+  eq(F.plannedCounts(replay, {}, cfg), { evening: 4 }, 'a replay adding Running to a three-tracker evening asks four')
+  ok(F.firstCheckin(replay, new Date(2026, 9, 18, 20, 20), { counts: F.plannedCounts(replay, {}, cfg) }).sub === '4 questions, about a minute', 'and says so')
+  ok(F.plannedCounts(replay, { 'idea:running': 'at://me/b' }, cfg).evening === 3, 'a tracker it already asks counts once')
+  ok(F.pickedWords(4) === '4 picked' && F.pickedWords(0) === 'Nothing picked yet', 'the foot’s count')
+})
+
+group('plan · who sees each one', () => {
+  ok(F.startVisibility(by.running, undefined) === 'unlisted', 'absent default: off your profile (D-6)')
+  ok(F.startVisibility(by.running, 'public') === 'public', 'a public default is kept')
+  ok(F.startVisibility(by.mood, 'public') === 'unlisted' && F.startVisibility(by.weight, 'public') === 'unlisted', 'mood and weight start off your profile anyway')
+})
+
+group('plan · seed items through the New tracker producer', () => {
+  const now = new Date(2026, 9, 18, 20, 20)
+  const items = F.seedItemsFor([...four, by.bluesky, by.weight, by.running], { 'idea:running': 'public', 'idea:mood': 'unlisted' }, { now, skip: new Set(['idea:reading']) })
+  eq(items.map((x) => x.id), ['idea:running', 'idea:water', 'idea:mood', 'idea:bluesky', 'idea:weight'], 'in pick order, each once, skipping what exists')
+  const get = (id) => items.find((x) => x.id === id).fields
+  ok(get('idea:running').visibility === 'public' && get('idea:mood').visibility === 'unlisted', 'the chosen visibility is written')
+  ok(get('idea:water').visibility === undefined, 'no choice leaves it to createTracker (the account default)')
+  ok(get('idea:running').prompt === 'How far did you run?' && get('idea:running').scale === 1 && get('idea:running').presets.length === 2, 'Running: the question, a tenth of a km, two picks')
+  eq(get('idea:mood').rating, { min: 1, max: 5, labels: ['Awful', 'Low', 'Okay', 'Good', 'Great'] }, 'Mood: five words')
+  ok(get('idea:bluesky').connection?.collection === 'app.bsky.feed.post' && get('idea:bluesky').connection.connectedAt === now.toISOString(), 'Bluesky posts counts from now on')
+  ok(items.every((x) => x.fields.name && !x.fields.$type && !x.fields.createdAt), 'fields only; createTracker stamps the rest')
+})
+
+group('plan · check-in writes never make a second Evening', () => {
+  const p = F.planCheckins([...four, by.sleep], times(true, true))
+  const uris = { 'idea:running': 'at://me/n/run', 'idea:water': 'at://me/n/water', 'idea:mood': 'at://me/n/mood', 'idea:reading': 'at://me/t/read', 'idea:sleep': 'at://me/n/sleep' }
+  eq(F.checkinWrites(p, uris, null).map((w) => [w.op, w.id, w.trackers.length, w.time]), [['create', 'evening', 4, '20:30'], ['create', 'morning', 1, '07:00']], 'first run: create both')
+  const cfg = { value: { checkins: [{ id: 'evening', name: 'Evening', trackers: ['at://me/n/water', 'at://me/n/old'] }] } }
+  const w = F.checkinWrites(p, uris, cfg)
+  eq(w[0], { op: 'update', planId: 'evening', id: 'evening', name: 'Evening', time: '20:30', trackers: ['at://me/n/water', 'at://me/n/old', 'at://me/n/run', 'at://me/n/mood', 'at://me/t/read'], added: 3 }, 'a replay extends the evening it has')
+  const named = F.checkinWrites(p, uris, { value: { checkins: [{ id: 'abc123', name: ' morning ', trackers: [] }] } })
+  ok(named[1].op === 'update' && named[1].id === 'abc123', 'matched by name too')
+  ok(F.checkinWrites(p, {}, null).length === 0, 'nothing created, nothing to ask: no check-in')
+})
+
+group('plan · a replay knows what it already tracks', () => {
+  const trackers = [
+    { substrate: 'number', uri: 'at://me/n/1', value: { name: ' water ' } },
+    { substrate: 'number', uri: 'at://me/n/2', value: { name: 'Mood', archivedAt: '2026-01-01T00:00:00Z' } },
+    { substrate: 'list', uri: 'at://me/l/3', value: { name: 'Running' } },
+  ]
+  ok(F.alreadyTracking(by.water, trackers)?.uri === 'at://me/n/1', 'same name and kind')
+  ok(F.alreadyTracking(by.mood, trackers) === null, 'an archived one doesn’t count')
+  ok(F.alreadyTracking(by.running, trackers) === null, 'another kind under the same name doesn’t count')
+})
+
+group('ideas · typed words find the chip they name', () => {
+  const index = I.ideaIndex()
+  ok(I.findIdea('water', index)?.id === 'idea:water' && I.findIdea('  WATER ', index)?.id === 'idea:water', '"water" is the Water chip, whatever the case and spaces')
+  ok(I.findIdea('guitar   practice', index)?.id === 'idea:guitar', 'two words, one chip')
+  ok(I.findIdea('pottery', index) === null && I.findIdea('', index) === null, 'something new, or nothing, finds no chip')
+  const c = I.customIdea('Pottery')
+  ok(I.findIdea('pottery', I.ideaIndex([c]))?.id === c.id, 'a typed idea is found again, so it is never added twice')
+})
+
+group('plan · a replay starts from the check-ins it has', () => {
+  const dev = (map) => (id) => ({ times: map[id] || [] })
+  eq(F.startTimes(null, dev({})), { evening: { on: true, time: '20:30' }, morning: { on: false, time: '07:00' } }, 'first run: Evenings at 20:30, Mornings off at 07:00')
+  const both = { value: { checkins: [{ id: 'evening', name: 'Evening', trackers: [], schedule: { kind: 'times', count: 1 } }, { id: 'm1', name: 'Morning', trackers: [], schedule: { kind: 'times', count: 1 } }] } }
+  eq(F.startTimes(both, dev({ evening: ['21:15'], m1: ['06:45'] })), { evening: { on: true, time: '21:15' }, morning: { on: true, time: '06:45' } }, 'both exist: both ticked at this device’s times (the Morning matched by name)')
+  const onlyMorning = { value: { checkins: [{ id: 'morning', name: 'Morning', trackers: [], schedule: { kind: 'times', count: 1 } }] } }
+  eq(F.startTimes(onlyMorning, dev({})), { evening: { on: false, time: '20:30' }, morning: { on: true, time: '07:00' } }, 'only a Morning: that one ticked, no device times means the default')
+  const randomEvening = { value: { checkins: [{ id: 'evening', name: 'Evening', trackers: [], schedule: { kind: 'random', count: 3 } }] } }
+  ok(F.startTimes(randomEvening, dev({ evening: ['11:00'] })).evening.time === '20:30', 'a random Evening lends no time')
+  ok(F.existingCheckin(both, 'morning')?.id === 'm1' && F.existingCheckin(null, 'evening') === null, 'existingCheckin matches as checkinWrites does')
+  // A replay with Sleep and Running, both boxes on: Sleep goes to the Morning it has.
+  const plan = F.planCheckins([by.sleep, by.running], F.startTimes(both, dev({})))
+  eq(plan.checkins.map((c) => [c.id, c.ideas.map((i) => i.key)]), [['evening', ['running']], ['morning', ['sleep']]], 'morning ideas join the Morning the account has')
+})
+
+group('plan · this device’s times only when they change', () => {
+  const times = { id: 'evening', name: 'Evening', schedule: { kind: 'times', count: 2 } }
+  eq(F.deviceTimesWrite({ op: 'create', time: '20:30' }, null, []), ['20:30'], 'a new check-in gets its time')
+  ok(F.deviceTimesWrite({ op: 'update', time: '12:00' }, times, ['12:00', '20:30']) === null, 'an untouched time writes nothing (both times kept)')
+  eq(F.deviceTimesWrite({ op: 'update', time: '12:30' }, times, ['12:00', '20:30']), ['12:30', '20:30'], 'a changed time replaces only the first')
+  eq(F.deviceTimesWrite({ op: 'update', time: '20:30' }, times, []), ['20:30'], 'a times check-in with none on this device gets the one shown')
+  ok(F.deviceTimesWrite({ op: 'update', time: '20:30' }, { id: 'x', schedule: { kind: 'random' } }, []) === null, 'a random check-in gets no times')
+  ok(F.deviceTimesWrite({ op: 'update', time: '20:30' }, { id: 'x', schedule: { kind: 'anytime' } }, ['09:00']) === null, 'nor an anytime one')
+})
+
+{
+  const agent = (fn) => ({ com: { atproto: { repo: { getRecord: fn } } } })
+  const err = (props) => Object.assign(new Error(props.message || 'x'), props)
+  const results = await Promise.all([
+    P.probeBskyProfile(agent(async () => ({ data: { value: { displayName: 'Alex' } } })), 'did:plc:a'),
+    P.probeBskyProfile(agent(async () => { throw err({ code: 'RecordNotFound', status: 400, message: 'Could not locate record' }) }), 'did:plc:a'),
+    P.probeBskyProfile(agent(async () => { throw err({ status: 502, message: 'Proxy call failed (502)' }) }), 'did:plc:a'),
+    P.probeBskyProfile(agent(async () => { throw new TypeError('Failed to fetch') }), 'did:plc:a'),
+    P.probeBskyProfile(null, 'did:plc:a'),
+  ])
+  group('profile · the probe tells absent from failed', () => {
+    ok(results[0].status === 'found' && results[0].record.displayName === 'Alex', 'a profile is found')
+    ok(results[1].status === 'absent', 'RecordNotFound is "no profile"')
+    ok(results[2].status === 'failed' && results[3].status === 'failed' && results[4].status === 'failed', 'a 5xx, a network error or no agent is "couldn’t check", never "no profile"')
+  })
+}
+
+group('profile · Start fresh writes only what was typed', () => {
+  const draft = { displayName: 'Alex Rivera', description: 'Runs on Sundays' }
+  eq(P.profileWrite('sync', draft, { name: true, bio: true }), { displayName: '', description: '' }, 'Use Bluesky writes nothing')
+  eq(P.profileWrite('import', draft, {}), draft, 'Import and edit writes the copy')
+  eq(P.profileWrite('fresh', draft, {}), { displayName: '', description: '' }, 'fresh, untouched: the prefilled Bluesky name is not copied')
+  eq(P.profileWrite('fresh', draft, { name: true }), { displayName: 'Alex Rivera', description: '' }, 'fresh, a typed name only')
+})
+
+group('profile · the invite names someone, or offers no follow', () => {
+  ok(P.inviterName({ did: 'did:plc:x', ref: 'did:plc:x' }, null) === null, 'a bare DID names nobody')
+  ok(P.inviterName({ did: 'did:plc:x', ref: 'mira.bsky.social' }, null) === '@mira.bsky.social', 'a handle ref names the handle')
+  ok(P.inviterName({ did: 'did:plc:x', ref: 'did:plc:x' }, { displayName: 'Mira Okafor', handle: 'mira.bsky.social' }) === 'Mira Okafor', 'a resolved profile names the person')
+  ok(P.inviterHandle({ did: 'did:plc:x', ref: 'did:plc:x' }, { handle: 'mira.bsky.social' }) === '@mira.bsky.social', 'and the handle goes under the name')
+})
+
+group('metrics · a streak and the period are read at `now`', () => {
+  const day = (d) => ({ value: { date: d, value: 1 } })
+  const entries = ['2026-10-13', '2026-10-14', '2026-10-15', '2026-10-16', '2026-10-17'].map(day)
+  ok(habitStreak(entries, 'daily', 1, new Date(2026, 9, 18, 20, 20)) === 5, 'five days running on the Sunday')
+  ok(habitStreak(entries, 'daily', 1, new Date(2026, 9, 25, 9, 0)) === 0, 'and none a week later')
+  ok(periodProgress(entries, 'daily', 1, new Date(2026, 9, 17, 9, 0)).met && !periodProgress(entries, 'daily', 1, new Date(2026, 9, 18, 9, 0)).met, 'the current period is now’s')
+  ok(Number.isInteger(habitStreak(entries, 'daily', 1, null)) && Number.isInteger(habitStreak(entries)), 'no `now` (or null) reads the clock, as before')
+})
+
+/* ---- sign-in words ---------------------------------------------------- */
+
+group('auth words', () => {
+  ok(A.signInErrorWords('access_denied') === A.SIGN_IN_WORDS.cancelled, 'a cancelled sign-in')
+  ok(A.signInErrorWords('') === '' && A.signInErrorWords(null) === '', 'no error, no words')
+  ok(A.returnPathFor('/sign-in') === '/' && A.returnPathFor('//evil.example') === '/' && A.returnPathFor('/friends') === '/friends', 'return paths stay on this app')
+  ok(A.cleanHandle(' @Alex.bsky.social ') === 'alex.bsky.social', 'a handle loses its @, spaces and case')
+  ok(A.handleProblem('alex.bsky.social') === '' && A.handleProblem('did:plc:abc') === '' && A.handleProblem('') === '', 'a full handle, a DID or nothing passes')
+  ok(A.handleProblem('alex bsky') !== '' && A.handleProblem('alex') !== '' && A.handleProblem('al&ex.com') !== '', 'a space, a bare name or a stray character is caught before the redirect')
+  ok(Object.values(A.SIGN_IN_WORDS).every((w) => !EM_DASH.test(w)), 'no em dash')
+})
+
+console.log('')
+if (failed) {
+  console.error(`check-welcome: ${failed} of ${failed + passed} checks FAILED`)
+  process.exit(1)
+}
+console.log(`check-welcome: ${passed} checks passed`)

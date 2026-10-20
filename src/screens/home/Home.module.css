@@ -1,0 +1,288 @@
+/* Home (D1, D1b, DD1). The primitives carry the look; this file only spaces
+   the blocks and draws the few compositions the artboards make of them. */
+
+/* Phone: the day as one column, each block spaced as D1 and D1b draw it.
+   The body starts 14px under the header (D1b's catch-up; D1's hero sits 20
+   down), cards and rows follow 12px apart, a section heading's text sits
+   22px under the hero in D1 and 14px in D1b ("A new week"; the heading row is
+   44px tall, so 10px of it sits above the text), and "Last night" hangs 6px
+   under the rows. */
+.stack {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.stack > * {
+  margin-top: 12px;
+}
+
+.stack > .block + .block,
+.stack > .newWeek {
+  margin-top: 4px;
+}
+
+.stack > .lastNight {
+  margin-top: 6px;
+}
+
+.stack > :first-child {
+  margin-top: 0;
+}
+
+.stack > .hero:first-child {
+  margin-top: 6px;
+}
+
+@media (max-width: 999.98px) {
+  /* The PageBody's own 24px top padding is D1's 20 less the 6 the hero adds. */
+  .body.body {
+    padding-top: 14px;
+  }
+
+  /* Keyboard focus never parks under the fixed tab bar (WCAG 2.4.11): the
+     document scrolls a focused control clear of it. The bar is 60px plus the
+     home indicator inset. */
+  :global(html):has(.stack) {
+    scroll-padding-bottom: calc(60px + max(24px, var(--safe-bottom)) + var(--s-4));
+  }
+}
+
+/* A tablet held upright (600 to 999px) keeps the phone's proportions: one
+   column at most 560px wide (592 with the gutters), centred with its header,
+   rather than a Start button and rows stretched across the screen. */
+@media (min-width: 600px) and (max-width: 999.98px) {
+  .head {
+    width: 100%;
+    max-width: calc(560px + 2 * var(--gutter));
+    margin: 0 auto;
+  }
+
+  .body.body {
+    max-width: calc(560px + 2 * var(--gutter));
+  }
+}
+
+/* The loading blocks, spaced as the stack would space them. */
+.loading {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+/* The other check-ins: rows under the hero. On desktop they sit in a card
+   whose top padding matches the rows' own (a card without a title). */
+.others {
+  min-width: 0;
+}
+
+.others.others[data-pad] {
+  padding-top: 8px;
+}
+
+/* The friends strip (D1): a 56px card row. */
+.strip {
+  min-width: 0;
+}
+
+/* A quiet line where a card has nothing to list (the AppView dark, nobody
+   followed, nobody today). */
+.quiet {
+  padding: 4px 4px 14px;
+  font-size: var(--fs-secondary);
+  line-height: var(--lh-secondary);
+  font-weight: var(--fw-semibold);
+  color: var(--dim);
+}
+
+/* DD1's friend rows: 62px, the name 15/700, what they logged 13/500 on one
+   line, the time 13/600 --dim. */
+.friendRow {
+  min-width: 0;
+}
+
+.friendRow :global(*) {
+  min-width: 0;
+}
+
+/* What they logged stays on its one line, cut with an ellipsis as DD1 cuts
+   "Run 8.4 km, Water, Medit…" (the link still reads it whole). */
+.oneLine {
+  display: block;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+/* "Set up a check-in": quiet, at the foot of the day (D-15). On a phone its
+   word lines up with the headings (22px in, the gutter plus 6); the text
+   button brings 8px of its own padding. */
+.setUp {
+  display: flex;
+  margin-left: calc(-1 * var(--s-2));
+}
+
+@media (max-width: 999.98px) {
+  .setUp {
+    margin-left: -2px;
+  }
+}
+
+/* The not-encrypted sentence under today's list, when it shows a tracker in
+   a space. */
+.spaceNote {
+  margin: 8px 6px 4px;
+}
+
+/* Desktop: today's trackers inside a card, rows to the foot. */
+.todayCard {
+  min-width: 0;
+  padding-top: 10px;
+}
+
+.todayCard > section + section {
+  margin-top: var(--s-2);
+}
+
+/* Wraps the ledger so its card's width can be measured. */
+.measure {
+  min-width: 0;
+}
+
+/* The challenge you're in (DD1 rail). */
+.challenge {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.challengeHead {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: var(--target);
+  padding: 0 4px;
+  margin: 0 -4px;
+  border-radius: var(--r-segment);
+  color: inherit;
+  text-decoration: none;
+}
+
+@media (hover: hover) {
+  .challengeHead:hover .challengeName {
+    text-decoration: underline;
+    text-underline-offset: 0.15em;
+  }
+}
+
+.challengeWords {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.challengeName {
+  font-size: var(--fs-row);
+  line-height: var(--lh-row);
+  font-weight: var(--fw-heavy);
+  overflow-wrap: anywhere;
+}
+
+.challengeMeta {
+  font-size: var(--fs-caption);
+  line-height: var(--lh-caption);
+  font-weight: var(--fw-medium);
+  color: var(--dim);
+}
+
+.standings {
+  min-width: 0;
+}
+
+/* Your own figure, on the challenge's tint, where no standings can be read
+   yet (a public challenge before the AppView): DD1's "You" row. */
+.youLine {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 40px;
+  padding: 0 10px;
+  border-radius: var(--r-segment);
+  background: var(--l-tint);
+  color: var(--l-ink-deep);
+  font-size: var(--fs-secondary);
+  line-height: var(--lh-secondary);
+  font-weight: var(--fw-heavy);
+}
+
+.youLine span {
+  flex: 1;
+  min-width: 0;
+}
+
+.youLine strong {
+  font-weight: var(--fw-heavy);
+}
+
+.challengeNote {
+  margin: 0 4px;
+  font-size: var(--fs-caption);
+  line-height: var(--lh-caption);
+  font-weight: var(--fw-semibold);
+  color: var(--ink-3);
+}
+
+/* The greeting on a narrow phone: it shrinks (never below 26px) rather than
+   wrap beside "+ Log" and the bell. 184px is the 22px title inset, the 16px
+   gutter, the 12px gap, the 73px Log button, the 8px between the buttons and
+   the 44px bell, with 9px to spare; the divisor is each greeting's width per
+   px of Gabarito 800 (morning 6.12, afternoon 6.76, evening 5.91), rounded
+   up. Above the floor it never breaks; below it (a 320px phone) it may. */
+@media (max-width: 999.98px) {
+  .greet-morning :global(h1) {
+    font-size: clamp(26px, calc((100vw - 184px) / 6.2), var(--fs-title));
+  }
+
+  .greet-afternoon :global(h1) {
+    font-size: clamp(26px, calc((100vw - 184px) / 6.8), var(--fs-title));
+  }
+
+  .greet-evening :global(h1) {
+    font-size: clamp(26px, calc((100vw - 184px) / 6), var(--fs-title));
+  }
+}
+
+@media (min-width: 346px) and (max-width: 999.98px) {
+  .greet-morning :global(h1) {
+    white-space: nowrap;
+  }
+}
+
+@media (min-width: 360px) and (max-width: 999.98px) {
+  .greet-afternoon :global(h1) {
+    white-space: nowrap;
+  }
+}
+
+@media (min-width: 340px) and (max-width: 999.98px) {
+  .greet-evening :global(h1) {
+    white-space: nowrap;
+  }
+}
+
+/* Empty, loading and error states in the stack: no extra classes needed,
+   but named so a caller can space them. */
+.first {
+  min-width: 0;
+}
+
+.hero,
+.catchUp,
+.quietCard,
+.block,
+.newWeek,
+.lastNight,
+.stripGap {
+  min-width: 0;
+}

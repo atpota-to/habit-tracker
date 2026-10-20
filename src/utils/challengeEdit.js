@@ -1,0 +1,176 @@
+// The owner's edit of a challenge, and leaving one (D13's More menu; data-map
+// §2.14, §6.11).
+//
+// PURE. What the owner may change, and why not when they can't:
+//
+//   - the name and what it's about: always;
+//   - when it starts: while it hasn't started and nobody else has joined
+//     (the window is what everyone signed up for);
+//   - when it ends: any time before it ends, never into the past once it
+//     runs; once someone else has joined it can only move later, so nobody
+//     loses days they were counting on;
+//   - the target ("Reach 100 km"): while nobody else has joined, so nobody's
+//     target moves under them. What it counts and how it's won (the
+//     substrate, the template, the kind of goal) stay fixed after create, as
+//     the store's `updateChallenge` keeps them.
+//
+// "Nobody else has joined" needs to be known: a public challenge's people
+// come from the AppView (participant records), a group's from its members'
+// board. While neither can say (the AppView dark, the group unread), the
+// fields that depend on it stay fixed and say why.
+//
+// Leaving: a challenge you joined with a copy made for it
+// (`joinChallengeByClone`, its `source` the challenge) may take the copy
+// with it, "Also delete my copy (12 entries)", off by default; your own
+// tracker that you bound to it is never offered.
+
+import { fromStored, toStored } from './scale.js'
+import { dayKey } from './dates.js'
+import { dayIso, dayOf, hasTarget, phaseOf } from './groups.js'
+
+const DAY_RE = /^\d{4}-\d{2}-\d{2}$/
+const clamp6 = (s) => Math.max(0, Math.min(6, Math.trunc(Number(s) || 0)))
+const tplOf = (v) => v?.template || {}
+
+/** The words for each lock (spec §7: a setting that can't change says why). */
+export const LOCK = {
+  started: 'Fixed once it starts.',
+  ended: 'Fixed: it has ended.',
+  joined: 'Fixed once someone else has joined.',
+  unknown: 'Fixed until who has joined can be read.',
+  laterOnly: 'Someone else has joined, so it can only move later.',
+}
+
+/**
+ * How many people other than the owner are in it: `count` is everyone in it
+ * (null when unknown), `ownerIn` whether the owner is one of them.
+ */
+export function othersJoined(count, ownerIn = false) {
+  const n = Number(count)
+  if (count == null || !Number.isFinite(n)) return null
+  return Math.max(0, Math.trunc(n) - (ownerIn ? 1 : 0))
+}
+
+/**
+ * The target as the field shows it: `{ kind: 'amount'|'hours'|'count',
+ * value, unit, step }` (a real number: km, hours, entries), or null when the
+ * goal has none to edit (a race to the most, a streak).
+ */
+export function targetField(v) {
+  if (!hasTarget(v)) return null
+  const g = v.goal
+  const raw = Number(g.targetValue)
+  if (v.substrate === 'time') return { kind: 'hours', value: Math.round((raw / 3600) * 100) / 100, unit: 'hours', step: 0.5 }
+  if (v.substrate === 'list' || v.substrate === 'dataset' || g.basis === 'count') {
+    return { kind: 'count', value: Math.trunc(raw), unit: v.substrate === 'dataset' ? 'rows' : 'entries', step: 1 }
+  }
+  const scale = clamp6(tplOf(v).scale)
+  return { kind: 'amount', value: fromStored(raw, scale), unit: String(tplOf(v).unit || '').trim(), step: scale ? 1 / 10 ** Math.min(scale, 2) : 1 }
+}
+
+/** A real target as the record stores it (seconds, a whole count, or scaled). */
+export function targetToStored(v, real) {
+  const t = Number(real)
+  if (!Number.isFinite(t) || t <= 0) return null
+  if (v?.substrate === 'time') return Math.round(t * 3600)
+  if (v?.substrate === 'list' || v?.substrate === 'dataset' || v?.goal?.basis === 'count') return Math.trunc(t)
+  return toStored(t, clamp6(tplOf(v).scale))
+}
+
+/**
+ * What the owner may change now: `{ start, end, target }`, each `{ editable,
+ * reason, min? }` (`target` is null when there is none to edit).
+ * `others`: people other than the owner in it (`othersJoined`), null unknown.
+ */
+export function editModel(challenge, { now = new Date(), others = null } = {}) {
+  const v = challenge?.value || {}
+  const phase = phaseOf(v, now)
+  const today = dayKey(now)
+  const start = dayOf(v.startDate)
+  const end = dayOf(v.endDate)
+  const nobody = others === 0
+  const joinReason = others == null ? LOCK.unknown : LOCK.joined
+
+  let startField
+  if (phase === 'ended') startField = { editable: false, reason: LOCK.ended }
+  else if (phase === 'active') startField = { editable: false, reason: LOCK.started }
+  else if (!nobody) startField = { editable: false, reason: joinReason }
+  else startField = { editable: true, reason: '', min: today }
+
+  let endField
+  if (phase === 'ended') endField = { editable: false, reason: LOCK.ended }
+  else {
+    // Never into the past, never before it starts.
+    const floor = [start, phase === 'active' ? today : ''].filter(Boolean).sort().pop() || today
+    endField = nobody ? { editable: true, reason: '', min: floor } : { editable: true, reason: LOCK.laterOnly, min: end && end > floor ? end : floor }
+  }
+
+  const field = targetField(v)
+  let target = null
+  if (field) {
+    if (phase === 'ended') target = { ...field, editable: false, reason: LOCK.ended }
+    else if (!nobody) target = { ...field, editable: false, reason: joinReason }
+    else target = { ...field, editable: true, reason: '' }
+  }
+  return { phase, start: startField, end: endField, target }
+}
+
+const NAME_MAX = 100
+const ABOUT_MAX = 1500
+const clip = (s, n) => Array.from(String(s || '').trim()).slice(0, n).join('')
+
+/**
+ * The fields to save from a draft `{ name, about, start, end, target }` (dates
+ * as 'YYYY-MM-DD', the target real), or the first problem: `{ fields,
+ * problem: { field, message } | null }`. Only what changed (and is allowed
+ * to) is in `fields`; `fields.goal` is the goal with its new target.
+ */
+export function editFields(challenge, draft = {}, model = editModel(challenge)) {
+  const v = challenge?.value || {}
+  const fail = (field, message) => ({ fields: null, problem: { field, message } })
+  const name = clip(draft.name, NAME_MAX)
+  if (!name) return fail('name', 'Give it a name.')
+  const fields = { name }
+  const about = clip(draft.about, ABOUT_MAX)
+  if (about !== String(v.description || '').trim()) fields.description = about || undefined
+
+  const curStart = dayOf(v.startDate)
+  const curEnd = dayOf(v.endDate)
+  const start = model.start.editable ? String(draft.start || curStart) : curStart
+  const end = String(draft.end || curEnd)
+  if (model.start.editable && start !== curStart) {
+    if (!DAY_RE.test(start)) return fail('start', 'Pick a start.')
+    if (model.start.min && start < model.start.min) return fail('start', 'It can’t start in the past.')
+    fields.startDate = dayIso(start)
+  }
+  if (model.end.editable && end !== curEnd) {
+    if (!DAY_RE.test(end)) return fail('end', 'Pick an end.')
+    if (start && end < start) return fail('end', 'The end is before the start.')
+    if (model.end.min && end < model.end.min) return fail('end', model.end.reason === LOCK.laterOnly ? LOCK.laterOnly : 'It can’t end in the past.')
+    fields.endDate = dayIso(end)
+  } else if (start && curEnd && end < start) {
+    return fail('start', 'The start is after the end.')
+  }
+
+  if (model.target?.editable && draft.target !== undefined && draft.target !== null && draft.target !== '') {
+    const stored = targetToStored(v, draft.target)
+    if (stored == null) return fail('target', 'Give it a target above 0.')
+    if (stored !== Number(v.goal?.targetValue)) fields.goal = { ...v.goal, targetValue: stored }
+  }
+  return { fields, problem: null }
+}
+
+/**
+ * Leaving: `{ copy, entries, label }`. `copy` is true when the tracker you
+ * count it with is the copy joining made for it (joined by clone, its
+ * `source` the challenge), the only case where deleting it is offered;
+ * `label` is the checkbox's words with the honest count.
+ */
+export function leaveModel({ challenge, participation, tracker, entries = [] } = {}) {
+  const via = participation?.value?.joinedVia
+  const src = tracker?.value?.source?.uri
+  const copy = !!(tracker && via === 'clone' && challenge?.uri && src === challenge.uri)
+  const n = Array.isArray(entries) ? entries.length : Math.max(0, Math.trunc(Number(entries) || 0))
+  const count = n === 0 ? 'nothing logged yet' : n === 1 ? '1 entry' : `${n.toLocaleString()} entries`
+  return { copy, entries: n, label: copy ? `Also delete my copy (${count})` : '' }
+}

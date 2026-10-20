@@ -1,0 +1,96 @@
+/* StepList (DD4): 60px rows, 8px 10px padding, 16px radius, a 30px disc. */
+.root {
+  min-width: 0;
+}
+
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.step {
+  width: 100%;
+  min-height: 60px;
+  padding: 8px 10px;
+  border-radius: var(--r-field);
+  display: flex;
+  align-items: center;
+  gap: var(--s-3);
+  color: var(--dim);
+  text-align: left;
+  text-decoration: none;
+}
+
+.step[data-state='done'] {
+  color: var(--ink);
+}
+
+@media (hover: hover) {
+  :is(a, button).step:hover {
+    background: var(--fill);
+  }
+}
+
+/* Focus on a done step is the outer ring plus a fill, so it never reads as
+   the current step's inset ring on the surface. */
+:is(a, button).step:focus-visible {
+  background: var(--fill);
+}
+
+.step[data-state='current'] {
+  background: var(--surface);
+  box-shadow: inset 0 0 0 2px var(--ink);
+  color: var(--ink);
+}
+
+.disc {
+  flex: none;
+  width: 30px;
+  height: 30px;
+  border-radius: var(--r-full);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: inset 0 0 0 1.5px var(--line-field);
+  color: var(--dim);
+  font-size: var(--fs-secondary);
+  line-height: 1;
+  font-weight: var(--fw-heavy);
+}
+
+.step[data-state='done'] .disc {
+  background: var(--fill-on);
+  box-shadow: none;
+  color: var(--ink);
+}
+
+.step[data-state='current'] .disc {
+  background: var(--ink);
+  box-shadow: none;
+  color: var(--on-ink);
+}
+
+.words {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.name {
+  font-size: var(--fs-row-sm);
+  line-height: var(--lh-row-sm);
+  font-weight: var(--fw-bold);
+  overflow-wrap: anywhere;
+}
+
+.step:is([data-state='done'], [data-state='current']) .name {
+  font-weight: var(--fw-heavy);
+}
+
+.value {
+  font-size: var(--fs-caption);
+  line-height: var(--lh-caption);
+  font-weight: var(--fw-medium);
+  color: var(--dim);
+}

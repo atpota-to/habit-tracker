@@ -1,0 +1,178 @@
+// Notifications (/notifications; plan P6.11; not drawn, built from rows):
+// newest first, grouped by day (Today, Yesterday, then the date), each line
+// saying who did what ("Sam Lee replied": their name, as every other screen
+// names people, else their handle), a reply's own words under it at body
+// weight, then when ("New · 18:50"), and opening it: a profile for a follow
+// or an invite that worked, the challenge for an invite or a join, the
+// entry's thread for a like or a reply (utils/notifications.js#targetFor,
+// utils/youNotifications.js for the words). Avatars are the actors' own
+// pictures and initials when Bluesky answers, else neutral initials from the
+// handle.
+//
+// Opening the page reads the list again (not while offline; a read that
+// fails keeps what was already loaded, state/notificationStore.js) and, a
+// moment later, marks it all seen, so the unread badge on You clears; lines
+// that were new when the page opened stay marked New until you leave. Read
+// state is per device.
+//
+// They come from the AppView, which is dark until the consumer deploys: with
+// no AppView configured the page says the feed is coming online; configured
+// but empty, "Nothing yet" still says it may be coming online, as Friends does.
+import { useEffect, useId, useMemo, useRef } from 'react'
+import { Link } from 'react-router-dom'
+import { Avatar, Button, Empty, Icons, List, ListRow, Loading, Section, SkeletonRow } from '../../ui'
+import { Screen, ScreenBody, ScreenHeader } from '../../app/Screen.jsx'
+import { YOU_PATH, activityPath, challengePath, profilePath, useBack } from '../../app/nav.js'
+import { useMinute } from '../../hooks/useMinute.js'
+import { useProfiles } from '../../hooks/useProfiles.js'
+import { markAllRead, refreshNotifications, tsOf, useNotifications } from '../../state/notificationStore.js'
+import { useSync } from '../../state/syncStore.js'
+import { supabase } from '../../services/supabase.js'
+import { recordPathForUri } from '../../utils/permalinks.js'
+import { groupByDay, targetFor } from '../../utils/notifications.js'
+import { actorInitials, notificationMeta, notificationQuote, notificationTitle } from '../../utils/youNotifications.js'
+import s from './Notifications.module.css'
+
+const SEEN_AFTER_MS = 800
+
+/** Read the list again, then mark it seen (the unread badge clears). */
+export function useMarkNotificationsRead() {
+  useEffect(() => {
+    let live = true
+    let t = 0
+    refreshNotifications()
+      .catch(() => {})
+      .then(() => {
+        if (live) t = setTimeout(markAllRead, SEEN_AFTER_MS)
+      })
+    return () => {
+      live = false
+      clearTimeout(t)
+    }
+  }, [])
+}
+
+/** Where a line leads, as a path ('' when nowhere). */
+function pathFor(n) {
+  const t = targetFor(n)
+  if (!t) return ''
+  if (t.kind === 'profile') return profilePath(t.handle || t.did)
+  if (t.kind === 'challenge') return challengePath(t.uri)
+  if (t.kind === 'activity') return activityPath(t.uri)
+  return recordPathForUri(t.uri) || ''
+}
+
+function Line({ n, isNew, profile }) {
+  const href = pathFor(n)
+  const quote = notificationQuote(n)
+  const clock = notificationMeta(n, false)
+  const name = profile?.displayName || ''
+  return (
+    <ListRow
+      title={notificationTitle(n, name)}
+      subtitle={
+        quote || clock || isNew ? (
+          <>
+            {quote && <span className={s.quote}>{quote}</span>}
+            <span className={s.meta}>
+              {isNew && <strong className={s.newWord}>New</strong>}
+              {isNew && clock ? ' · ' : ''}
+              {clock}
+            </span>
+          </>
+        ) : undefined
+      }
+      leading={<Avatar name={name || n.actor_handle || ''} initials={name || n.actor_handle ? undefined : actorInitials(n)} src={profile?.avatar || undefined} size={40} />}
+      href={href || undefined}
+      linkAs={href ? Link : undefined}
+    />
+  )
+}
+
+export default function Notifications() {
+  const back = useBack(YOU_PATH, 'You')
+  const titleId = useId()
+  const { items, lastSeen, loading, failed } = useNotifications()
+  const { online } = useSync()
+  const now = useMinute()
+  // What was unread when the page opened stays marked while you read.
+  const seenAtOpen = useRef(lastSeen)
+  useMarkNotificationsRead()
+  const groups = useMemo(() => groupByDay(items, now), [items, now])
+  const actorDids = useMemo(() => [...new Set(items.map((n) => n.actor_did).filter(Boolean))], [items])
+  const profiles = useProfiles(actorDids)
+  const profileOf = useMemo(() => new Map(profiles.filter((p) => p?.did).map((p) => [p.did, p])), [profiles])
+
+  let body
+  if (!supabase) {
+    body = (
+      <Empty icon={<Icons.bell size={22} />} title="Notifications are coming online">
+        When someone follows you, likes or replies to what you logged, or invites you to a challenge, it shows here once the social side is switched on.
+      </Empty>
+    )
+  } else if (loading && !items.length) {
+    body = (
+      <Loading label="Loading your notifications">
+        <SkeletonRow />
+        <SkeletonRow />
+        <SkeletonRow />
+      </Loading>
+    )
+  } else if (!items.length) {
+    const offline = online === false
+    const couldnt = !offline && failed
+    body = (
+      <Empty
+        icon={<Icons.bell size={22} />}
+        title={offline ? 'You’re offline' : couldnt ? 'Couldn’t load your notifications' : 'Nothing yet'}
+        live
+        action={
+          offline ? undefined : (
+            <Button variant="secondary" size="sm" onClick={() => refreshNotifications().catch(() => {})}>
+              {couldnt ? 'Try again' : 'Check again'}
+            </Button>
+          )
+        }
+      >
+        {offline
+          ? 'Notifications need a connection. They show here when you’re back.'
+          : couldnt
+            ? 'The server didn’t answer. Your notifications are safe; try again in a moment.'
+            : 'When someone follows you, likes or replies to what you logged, or invites you to a challenge, it shows here. The social side may still be coming online.'}
+      </Empty>
+    )
+  } else {
+    body = (
+      <div className={s.days}>
+        {failed && (
+          <p className={s.stale} role="status">
+            {online === false ? 'You’re offline. These are from earlier.' : 'Couldn’t check for new ones. These are from earlier.'}
+          </p>
+        )}
+        {groups.map((g) => (
+          <Section key={g.key} title={g.label} meta={<span className="sr">{g.countText}</span>} className={s.panel}>
+            <List label={g.label}>
+              {g.rows.map(({ n }) => (
+                <Line
+                  key={n.id || n.key || `${n.type}-${tsOf(n)}-${n.actor_did}`}
+                  n={n}
+                  isNew={tsOf(n) > seenAtOpen.current}
+                  profile={profileOf.get(n.actor_did)}
+                />
+              ))}
+            </List>
+          </Section>
+        ))}
+      </div>
+    )
+  }
+
+  return (
+    <Screen name="notifications" labelledBy={titleId}>
+      <div className={s.column}>
+        <ScreenHeader title="Notifications" back={back} titleId={titleId} />
+        <ScreenBody>{body}</ScreenBody>
+      </div>
+    </Screen>
+  )
+}

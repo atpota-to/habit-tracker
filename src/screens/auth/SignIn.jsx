@@ -1,0 +1,131 @@
+// Sign in (plan P2.10, improved in P6.1). Shown at /sign-in and, while
+// signed out, at any address but / (the landing) and /create-account: OAuth
+// returns to the page sign-in started from, so a deep link still lands where
+// it pointed. The handle field suggests Bluesky handles as you type
+// (HandleField, an accessible combobox over hooks/useActorSearch); a handle
+// that can't be one (a space, a bare name) is caught before the redirect,
+// an empty press puts focus in the field, and the handle goes to
+// useAuth().login, which redirects to the account's host. An error from the
+// OAuth callback (useAuth().authError) is shown above the form in plain
+// words, never as the raw code (authWords.js). Create an account carries
+// this address along (location state `from`), so a new account lands on the
+// deep link too. Back from the host restores the page from the back/forward
+// cache with its busy state, so a restore unlocks the button (useRestored).
+// At /sign-in the way back leads to the landing; on a deep link, where there
+// is nothing to go back to, "What is [App name]?" does. Offline, Sign in
+// stays on the page and says why (the redirect would only reach the
+// browser's own offline page).
+import { useRef, useState } from 'react'
+import { Link, useLocation } from 'react-router-dom'
+import { useAuth } from '../../hooks/useAuth.js'
+import { useBack } from '../../app/nav.js'
+import { AlertIcon, BackLink, Button, PrivacyNote } from '../../ui'
+import AuthFrame from './AuthFrame.jsx'
+import { APP_NAME } from './Brand.jsx'
+import HandleField from './HandleField.jsx'
+import { cleanHandle, handleProblem, returnPathFor, signInErrorWords } from './authWords.js'
+import { useRestored } from './useRestored.js'
+import { useOnline } from './useOnline.js'
+import s from './Auth.module.css'
+
+export default function SignIn() {
+  const { login, authError } = useAuth()
+  const online = useOnline()
+  const [handle, setHandle] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState(null)
+  const [problem, setProblem] = useState('')
+  // Presses made offline: each one says so again (a fresh alert).
+  const [offlineTries, setOfflineTries] = useState(0)
+  const field = useRef(null)
+  const { pathname } = useLocation()
+  useRestored(() => setBusy(false))
+  const fromLanding = /^\/sign-in\/?$/.test(pathname)
+  const back = useBack('/', 'Back')
+
+  const submit = (e) => {
+    e.preventDefault()
+    if (busy) return
+    const h = cleanHandle(handle)
+    if (!h) {
+      setProblem('')
+      field.current?.focus()
+      return
+    }
+    const why = handleProblem(h)
+    setProblem(why)
+    if (why) {
+      field.current?.focus()
+      return
+    }
+    if (online === false) {
+      setOfflineTries((n) => n + 1)
+      return
+    }
+    setError(null)
+    setBusy(true)
+    try {
+      login(h)
+    } catch (err) {
+      setBusy(false)
+      setError(signInErrorWords(err?.message || 'error'))
+    }
+  }
+
+  const shown = error || signInErrorWords(authError)
+
+  return (
+    <AuthFrame
+      name="sign-in"
+      title="Sign in"
+      lede="Use your Bluesky account, or any account on the AT Protocol."
+      top={
+        fromLanding ? (
+          <BackLink href={back.href} linkAs={back.linkAs} onClick={back.onClick} plain>
+            Back
+          </BackLink>
+        ) : (
+          <Button variant="text" size="sm" href="/" linkAs={Link}>
+            What is {APP_NAME}?
+          </Button>
+        )
+      }
+    >
+      {shown && (
+        <p className={s.alert} role="alert">
+          <AlertIcon />
+          <span>{shown}</span>
+        </p>
+      )}
+      {online === false && (
+        <p key={offlineTries} className={s.alert} role={offlineTries ? 'alert' : 'status'}>
+          <AlertIcon />
+          <span>You’re offline. Signing in needs a connection.</span>
+        </p>
+      )}
+      <form className={s.form} onSubmit={submit} noValidate>
+        <HandleField
+          ref={field}
+          value={handle}
+          onChange={(v) => {
+            setHandle(v)
+            if (problem) setProblem('')
+          }}
+          error={problem || undefined}
+        />
+        <Button type="submit" busy={busy} busyLabel="Taking you to your account">
+          Sign in
+        </Button>
+      </form>
+      <div className={s.or}>
+        <p className={s.small}>New to the AT Protocol?</p>
+        <Button variant="secondary" href="/create-account" linkAs={Link} state={{ from: returnPathFor(pathname) }}>
+          Create an account
+        </Button>
+      </div>
+      <PrivacyNote kind="public">
+        What you log is saved to your own account, where anyone can look it up. New trackers start off your profile.
+      </PrivacyNote>
+    </AuthFrame>
+  )
+}

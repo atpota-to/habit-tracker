@@ -1,0 +1,234 @@
+/* The check-in summary (D3): a light page, one column, Done at the foot. */
+.screen {
+  min-height: 100vh;
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  background: var(--page);
+  color: var(--ink);
+}
+
+.sync {
+  display: flex;
+  justify-content: center;
+  padding: 0 var(--gutter);
+}
+
+.sync > [data-sync] {
+  margin-top: calc(var(--safe-top) + var(--s-3));
+}
+
+.column {
+  flex: 1;
+  width: 100%;
+  max-width: 560px;
+  margin: 0 auto;
+  padding: 0 var(--gutter) var(--s-6);
+  display: flex;
+  flex-direction: column;
+}
+
+@media (min-width: 1000px) {
+  .column {
+    padding-top: var(--s-10);
+  }
+}
+
+.head {
+  padding: calc(var(--safe-top) + var(--s-8)) 6px 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.date {
+  margin: 0;
+  font-size: var(--fs-secondary);
+  line-height: var(--lh-secondary);
+  font-weight: var(--fw-semibold);
+  color: var(--dim);
+}
+
+.title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: var(--fs-question);
+  line-height: var(--lh-question);
+  font-weight: var(--fw-heavy);
+  letter-spacing: var(--ls-tight);
+}
+
+.line {
+  margin: 0;
+  font-size: var(--fs-body);
+  line-height: var(--lh-body);
+  font-weight: var(--fw-medium);
+  color: var(--dim);
+}
+
+.list {
+  margin-top: 14px;
+}
+
+/* D3's rows: 52px, a 32px tile, the value in ink with dim words after it. */
+.row > :first-child {
+  min-height: 52px;
+  padding-left: 6px;
+  padding-right: 4px;
+}
+
+.value {
+  display: inline;
+  text-align: right;
+}
+
+/* ListRow caps its value at 55% of the row; a reading with its week ("5.9 km
+   · 20.0 of 20 this week", D3) needs more beside a short name. The value is
+   the row's third part (leading, text, value, chevron). */
+.row > :first-child > :nth-child(3) {
+  max-width: 72%;
+}
+
+.strongWords {
+  color: var(--ink);
+  font-weight: var(--fw-bold);
+  white-space: nowrap;
+}
+
+.dimWords,
+.extra {
+  color: var(--dim);
+  font-weight: var(--fw-medium);
+}
+
+.dimWords {
+  font-weight: var(--fw-semibold);
+}
+
+.eye {
+  color: var(--dim);
+  vertical-align: -2px;
+  margin-right: 6px;
+}
+
+.dimValue {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--dim);
+  font-weight: var(--fw-semibold);
+}
+
+.dimValue :where(svg) {
+  flex: none;
+}
+
+/* The streak with its rule (D3). */
+.streak {
+  margin-top: 14px;
+  padding: 16px 20px;
+  border-radius: var(--r-card);
+  background: var(--fill);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.streakLabel {
+  font-size: var(--fs-caption);
+  line-height: var(--lh-caption);
+  font-weight: var(--fw-bold);
+  color: var(--dim);
+}
+
+.streakValue {
+  font-family: var(--font-display);
+  font-size: 28px;
+  line-height: 32px;
+  font-weight: var(--fw-heavy);
+}
+
+.streakRule {
+  font-size: var(--fs-caption);
+  line-height: var(--lh-caption);
+  font-weight: var(--fw-medium);
+  color: var(--dim);
+}
+
+.race {
+  margin-top: 10px;
+}
+
+/* D3 draws the challenge's name at 700 (the card row's title is 600). */
+.raceTitle {
+  font-weight: var(--fw-bold);
+}
+
+.privacy {
+  margin: 14px 6px 0;
+}
+
+/* Done under the thumb: the foot stays at the bottom of the window. */
+.foot {
+  position: sticky;
+  bottom: 0;
+  background: var(--page);
+  padding: 12px var(--gutter) calc(var(--s-6) + var(--safe-bottom));
+}
+
+/* As wide as the column's rows (the column's 560px includes its gutters). */
+.footInner,
+.undoRow {
+  max-width: calc(560px - 2 * var(--gutter));
+  margin: 0 auto;
+  display: flex;
+  gap: 8px;
+}
+
+/* The last answer's undo strip, over Done (a pill, centred, on desktop). */
+.undoRow {
+  flex-direction: column;
+  margin-bottom: 10px;
+}
+
+@media (min-width: 1000px) {
+  .undoRow {
+    align-items: center;
+  }
+}
+
+/* Toasts clear the foot (Done, and the undo strip over it), as they clear a
+   sub-page's own foot in the shell (data-tabbar="off"): a celebration held
+   through the check-in lands here, and must not sit on Undo or Done. The
+   foot is 12px over Done, Done, then 24px and the home indicator; the strip
+   adds its 48px (44px pill on desktop) and 10px. */
+:global(html):has(main[data-screen='checkin-done']) {
+  --tabbar-h: calc(12px + var(--button-h) + var(--s-6) + var(--safe-bottom));
+}
+
+:global(html):has(main[data-screen='checkin-done'] .undoRow) {
+  --tabbar-h: calc(12px + 48px + 10px + var(--button-h) + var(--s-6) + var(--safe-bottom));
+}
+
+@media (min-width: 1000px) {
+  :global(html):has(main[data-screen='checkin-done']) :global([data-toast-region]) {
+    bottom: calc(12px + var(--button-h) + var(--s-6) + var(--s-3));
+  }
+
+  :global(html):has(main[data-screen='checkin-done'] .undoRow) :global([data-toast-region]) {
+    bottom: calc(12px + 44px + 10px + var(--button-h) + var(--s-6) + var(--s-3));
+  }
+}
+
+/* The summary's place while the store's first load lands: the date, the
+   title and three rows, where they will be. */
+.loading {
+  padding: calc(var(--safe-top) + var(--s-8)) 6px 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-3);
+}
+
+.empty {
+  margin-top: var(--s-12);
+}

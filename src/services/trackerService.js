@@ -20,6 +20,7 @@
 //   same chokepoint strips derived `done`/`doneAt` off any LINKED milestone row.
 
 import { generateTid, deterministicEntryRkey } from '../utils/tid.js'
+import { buildSpaceRecordUri } from '../utils/spaceUri.js'
 
 // Single source of truth for the namespace — the only place to touch on rename.
 export const NS = 'to.atpota.tracker'
@@ -45,6 +46,11 @@ export const TRACKER_COLLECTIONS = {
   referral: `${NS}.referral`,
   profile: `${NS}.profile`,
   timer: `${NS}.timer`,
+  // Check-ins (decisions D-1, D-2). The two NSIDs differ by one letter: always
+  // go through these keys, never a string literal. `checkins` is the setup
+  // singleton (rkey 'self'); `checkin` is one record per occurrence.
+  checkins: `${NS}.checkins`,
+  checkin: `${NS}.checkin`,
 }
 // The six tracker substrates that carry their own collection.
 export const TRACKER_SUBSTRATES = ['number', 'time', 'list', 'dataset', 'game', 'project']
@@ -101,9 +107,14 @@ export async function loadTrackersOfKind(agent, did, substrate) {
   return out
 }
 
-// Load all trackers (all five substrates), newest first.
-export async function loadAllTrackers(agent, did) {
-  const lists = await Promise.all(TRACKER_SUBSTRATES.map((s) => loadTrackersOfKind(agent, did, s).catch(() => [])))
+// Load all trackers (all six substrates), newest first. A substrate whose read
+// fails reads as empty, unless `onError(substrate, error)` says what to use
+// instead: the store passes the trackers it already holds, so one failed read
+// can't make a whole substrate vanish until the next good load.
+export async function loadAllTrackers(agent, did, { onError } = {}) {
+  const lists = await Promise.all(
+    TRACKER_SUBSTRATES.map((s) => loadTrackersOfKind(agent, did, s).catch((e) => (onError ? onError(s, e) : []))),
+  )
   return lists
     .flat()
     .sort((a, b) => String(b.value?.updatedAt || b.value?.createdAt || '').localeCompare(String(a.value?.updatedAt || a.value?.createdAt || '')))
@@ -180,34 +191,71 @@ export async function loadDashboardWidgets(agent, did) {
   return (await loadOwnCollection(agent, did, TRACKER_COLLECTIONS.dashboardWidget)).sort(byNewest)
 }
 
-// ---------- preferences (singleton per user, rkey 'self') ----------
+// ---------- singletons (rkey 'self') ----------
 
-// Read the user's synced preferences record. Returns null when none exists yet
-// (first run) — a missing record is expected, not an error.
-export async function loadPreferences(agent, did) {
-  const collection = TRACKER_COLLECTIONS.preferences
+// An absent record, as opposed to a failed read.
+const isRecordNotFound = (e) =>
+  e?.code === 'RecordNotFound' || e?.status === 404 || /could not locate record/i.test(String(e?.message || ''))
+
+// Read one of the user's 'self' singletons. Null when the record doesn't exist
+// (a first run: expected, not an error); any OTHER failure throws. The store
+// then keeps what it had, because every singleton is merge-written: a failed
+// read taken for "no record" would make the next save rebuild the record from
+// {} and wipe every field it didn't touch on the PDS.
+async function loadSingleton(agent, did, collection) {
   try {
     const res = await agent.com.atproto.repo.getRecord({ repo: did, collection, rkey: 'self' })
     return { uri: res?.data?.uri, cid: res?.data?.cid || null, rkey: 'self', value: res?.data?.value || {} }
   } catch (e) {
-    // RecordNotFound (or the whole collection missing) → treat as "no prefs yet".
-    return null
+    if (isRecordNotFound(e)) return null
+    throw e
   }
+}
+
+// ---------- preferences (singleton per user, rkey 'self') ----------
+
+// Read the user's synced preferences record. Returns null when none exists yet
+// (first run); throws on a failed read (loadSingleton).
+export function loadPreferences(agent, did) {
+  return loadSingleton(agent, did, TRACKER_COLLECTIONS.preferences)
+}
+
+// ---------- check-ins (setup singleton + one record per occurrence) ----------
+
+// Read the user's check-in setup (every check-in's id, name, ordered trackers
+// and schedule shape). Returns null when none exists yet, like loadPreferences.
+// Unlike the other singleton loaders, any OTHER failure throws: the store then
+// keeps what it had, so a failed read never looks like "no check-ins" and the
+// next edit can't rebuild the record from {} over every check-in on the PDS.
+export function loadCheckins(agent, did) {
+  return loadSingleton(agent, did, TRACKER_COLLECTIONS.checkins)
+}
+
+// Chronological occurrence order: by local day, then start time (a morning
+// check-in sorts before the evening one), then rkey. Exported so the store's
+// optimistic upserts sort exactly like a fresh load.
+export function byOccurrence(a, b) {
+  return (
+    String(a.value?.date || '').localeCompare(String(b.value?.date || '')) ||
+    String(a.value?.startedAt || '').localeCompare(String(b.value?.startedAt || '')) ||
+    String(a.rkey || '').localeCompare(String(b.rkey || ''))
+  )
+}
+
+// Every check-in occurrence record in the repo (paged; listRecords has no date
+// filter, so this reads them all), oldest first.
+export async function loadCheckinRecords(agent, did) {
+  return (await loadOwnCollection(agent, did, TRACKER_COLLECTIONS.checkin)).sort(byOccurrence)
 }
 
 // ---------- running timer (singleton per user, rkey 'self') ----------
 
 // Read the user's currently-running time clock, if any. Returns null when no
 // clock is running (the record is absent) — expected, not an error. Present ⇒ a
-// session is running (possibly started on another device).
-export async function loadRunningTimer(agent, did) {
-  const collection = TRACKER_COLLECTIONS.timer
-  try {
-    const res = await agent.com.atproto.repo.getRecord({ repo: did, collection, rkey: 'self' })
-    return { uri: res?.data?.uri, cid: res?.data?.cid || null, rkey: 'self', value: res?.data?.value || {} }
-  } catch (e) {
-    return null
-  }
+// session is running (possibly started on another device). Throws on a failed
+// read, so a network blip never reads as "the clock stopped".
+export function loadRunningTimer(agent, did) {
+  return loadSingleton(agent, did, TRACKER_COLLECTIONS.timer)
 }
 
 // ---------- progress (singleton per user, rkey 'self') ----------
@@ -215,28 +263,18 @@ export async function loadRunningTimer(agent, did) {
 // Read the user's leveling/progression record (equipped flair + claimedLevel).
 // Returns null when none exists yet — expected, not an error (the level itself is
 // always derived from activity records regardless of whether this exists).
-export async function loadProgress(agent, did) {
-  const collection = TRACKER_COLLECTIONS.progress
-  try {
-    const res = await agent.com.atproto.repo.getRecord({ repo: did, collection, rkey: 'self' })
-    return { uri: res?.data?.uri, cid: res?.data?.cid || null, rkey: 'self', value: res?.data?.value || {} }
-  } catch (e) {
-    return null
-  }
+// Throws on a failed read (loadSingleton).
+export function loadProgress(agent, did) {
+  return loadSingleton(agent, did, TRACKER_COLLECTIONS.progress)
 }
 
 // ---------- referral (singleton per user, rkey 'self') ----------
 
 // Read the user's referral record (who referred them). Returns null when none
-// exists — the common case (most users weren't referred). Never throws.
-export async function loadReferral(agent, did) {
-  const collection = TRACKER_COLLECTIONS.referral
-  try {
-    const res = await agent.com.atproto.repo.getRecord({ repo: did, collection, rkey: 'self' })
-    return { uri: res?.data?.uri, cid: res?.data?.cid || null, rkey: 'self', value: res?.data?.value || {} }
-  } catch (e) {
-    return null
-  }
+// exists — the common case (most users weren't referred). Throws on a failed
+// read, so a blip can't reopen the "who invited you" offer.
+export function loadReferral(agent, did) {
+  return loadSingleton(agent, did, TRACKER_COLLECTIONS.referral)
 }
 
 // ---------- profile (singleton per user, rkey 'self') ----------
@@ -244,14 +282,9 @@ export async function loadReferral(agent, did) {
 // Read the user's custom app-profile record (displayName/description/avatar/
 // banner). Returns null when none exists yet — the common case for a fresh
 // account, in which the app falls back to the Bluesky profile per-field.
-export async function loadProfile(agent, did) {
-  const collection = TRACKER_COLLECTIONS.profile
-  try {
-    const res = await agent.com.atproto.repo.getRecord({ repo: did, collection, rkey: 'self' })
-    return { uri: res?.data?.uri, cid: res?.data?.cid || null, rkey: 'self', value: res?.data?.value || {} }
-  } catch (e) {
-    return null
-  }
+// Throws on a failed read (loadSingleton).
+export function loadProfile(agent, did) {
+  return loadSingleton(agent, did, TRACKER_COLLECTIONS.profile)
 }
 
 // Read the user's raw app.bsky.actor.profile record from their own repo. Used by
@@ -422,23 +455,32 @@ function stripLinkedDone(milestones) {
 
 let _projectWriteChain = Promise.resolve()
 
-async function _mutateProjectImpl(agent, did, rkey, mutator) {
+// `space` (an atproto Spaces URI) reads and writes the project in that
+// permissioned repo. Without it a project kept in a space would be read from,
+// and rewritten into, the PUBLIC repo: a public copy of a private project.
+async function _mutateProjectImpl(agent, did, rkey, mutator, space) {
   const collection = TRACKER_COLLECTIONS.project
-  const existing = await agent.com.atproto.repo.getRecord({ repo: did, collection, rkey })
+  const ns = space ? agent.com.atproto.space : agent.com.atproto.repo
+  const where = space ? { space, repo: did, collection, rkey } : { repo: did, collection, rkey }
+  const existing = await ns.getRecord(where)
   const value = { ...existing.data.value }
   const next = mutator(value) || value
   if (Array.isArray(next.milestones)) next.milestones = stripLinkedDone(next.milestones)
   next.$type = collection
   next.updatedAt = nowIso()
-  const res = await agent.com.atproto.repo.putRecord({ repo: did, collection, rkey, record: next })
-  return { substrate: 'project', rkey, uri: res?.data?.uri || buildAtUri(did, collection, rkey), cid: res?.data?.cid || null, value: next }
+  const res = await ns.putRecord({ ...where, record: next })
+  const uri = space ? buildSpaceRecordUri(space, did, collection, rkey) : res?.data?.uri || buildAtUri(did, collection, rkey)
+  return { substrate: 'project', rkey, uri, cid: res?.data?.cid || null, ...(space ? { space } : {}), value: next }
 }
 
 // Serialize project writes so concurrent edits don't lose updates. The mutator
 // MUST NOT return `done`/`doneAt` on any row carrying `trackerUri` — the
 // chokepoint strips them regardless, but callers should not rely on it silently.
-export function mutateProject(agent, did, rkey, mutator) {
-  const run = _projectWriteChain.then(() => _mutateProjectImpl(agent, did, rkey, mutator))
+// Pass `{ space }` for a project that lives in a space. (The store's own
+// milestone writes go through trackerStore#putProject and the outbox; this is
+// the direct-to-PDS path.)
+export function mutateProject(agent, did, rkey, mutator, { space = null } = {}) {
+  const run = _projectWriteChain.then(() => _mutateProjectImpl(agent, did, rkey, mutator, space))
   _projectWriteChain = run.then(
     () => {},
     () => {},
@@ -448,7 +490,7 @@ export function mutateProject(agent, did, rkey, mutator) {
 
 // Toggle a MANUAL milestone's done flag (sets/clears doneAt). REFUSES linked rows:
 // a milestone with `trackerUri` derives completion and is left untouched.
-export function toggleMilestone(agent, did, rkey, milestoneId) {
+export function toggleMilestone(agent, did, rkey, milestoneId, opts = {}) {
   return mutateProject(agent, did, rkey, (project) => {
     const milestones = (project.milestones || []).map((m) => {
       if (m.id !== milestoneId) return m
@@ -456,7 +498,7 @@ export function toggleMilestone(agent, did, rkey, milestoneId) {
       return { ...m, done: !m.done, doneAt: !m.done ? nowIso() : undefined }
     })
     return { ...project, milestones }
-  })
+  }, opts)
 }
 
 // Percent complete for a project record (weighted; default weight 1). Linked

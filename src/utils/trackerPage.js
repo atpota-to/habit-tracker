@@ -1,0 +1,784 @@
+// A tracker's page (pure): the words and figures the page, the board's
+// inspector and the Trackers list print about one tracker. Plan P4.3, spec §6
+// "A tracker", artboards D6 and the DD3 inspector.
+//
+//   visibilityOf(t)        Public / Off your profile / A private space (spec §7)
+//   goalRowWords(t)        "20 km a week" (D6's Goal row)
+//   askedIn(t, checkins)   which check-ins ask for it, and the row's words
+//   heroModel(...)         the head: "This week · 14.1 of 20 km", the bar, the note
+//   monthModel(...)        the month as MonthGrid's props, with its total
+//   weekStats(...)         a number tracker's week in figures
+//   historyItems(...)      every entry, newest first, as lines
+//   mainAction(...)        the foot: the main action and the quick pick
+//
+// The glyph and colour a tracker wears are utils/trackerGlyph.js's, as on
+// every other screen.
+//
+// No React, no store, no Date.now() without a `now` argument where the answer
+// depends on the day: everything runs under plain Node
+// (scripts/check-trackers.mjs). Copy follows spec §7: sentence case, units
+// after values, durations as "1h 06m", no em dashes, the three visibility
+// words.
+
+import { substrateOf, inputMethodOf, goalOf } from '../constants/kinds.js'
+import { fromStored } from './scale.js'
+import { formatNum } from './format.js'
+import { formatDurationPadded } from './duration.js'
+import { dayKey, parseDayKey, weekWindow, weekdayName, dayName, hhmm, shortDate, isoToDate } from './dates.js'
+import { valuesByDate, PERIOD_LABEL } from './metrics.js'
+import { deriveGoalStatus } from './goals.js'
+import { goalClause } from './goalText.js'
+import { fmtReal, fmtShort, figureFor, weekNumberFigures } from './readings.js'
+import { countsRecords, hasConnection, knownSource, unitFor } from './connection.js'
+import { isSpaceUri } from './spaceUri.js'
+import { resolveMilestones, stepsInOrder } from './project.js'
+import { lastSession, namingField, fieldDisplay } from './dataset.js'
+import { liveMatchRkey, matchReading, matchWho } from './game.js'
+
+const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`
+const withUnit = (s, unit) => `${s}${unit ? ` ${unit}` : ''}`
+const cap = (s) => (s ? s[0].toUpperCase() + s.slice(1) : s)
+const scaleOf = (t) => t?.value?.scale || 0
+const unitOf = (t) => t?.value?.unit || ''
+const nameOf = (t) => t?.value?.name || 'This tracker'
+const realOf = (e, scale) => {
+  const v = Number(e?.value?.value)
+  return Number.isFinite(v) ? fromStored(v, scale) : null
+}
+
+/* ==========================================================================
+   Who can see it, the goal, the check-ins that ask
+   ========================================================================== */
+
+/**
+ * Where a connected tracker's numbers come from, in plain words (spec §2.6:
+ * never an NSID): "your Bluesky posts" for an app we know
+ * (connection.js#KNOWN_SOURCES, the names the connection form uses), else
+ * "another app".
+ */
+export function sourceName(collection) {
+  const k = knownSource(collection)
+  return k ? `your ${k.name}` : 'another app'
+}
+
+/** Is the tracker in a space (a permissioned repo)? */
+export function inSpace(tracker) {
+  return !!tracker?.space || isSpaceUri(tracker?.uri)
+}
+
+/**
+ * The three visibility words (spec §7): `{ kind: 'public' | 'off-profile' |
+ * 'space', word }`. New trackers start off your profile, so anything not
+ * marked public reads that way. "A private space" is always shown with
+ * SPACE_COPY.notEncrypted beside it.
+ */
+export function visibilityOf(tracker) {
+  if (inSpace(tracker)) return { kind: 'space', word: 'A private space' }
+  if (tracker?.value?.visibility === 'public') return { kind: 'public', word: 'Public' }
+  return { kind: 'off-profile', word: 'Off your profile' }
+}
+
+/**
+ * The Goal row's value (D6 "20 km a week"): the goal in a few words, "No
+ * goal" for an open tracker. A project has steps, not a goal: null.
+ */
+export function goalRowWords(tracker) {
+  if (substrateOf(tracker) === 'project') return null
+  const clause = goalClause(tracker)
+  if (!clause) return 'No goal'
+  let words = clause.replace(/^goal /, '')
+  const g = goalOf(tracker)
+  // A latest-value target says "a day" only when it is a per-day benchmark
+  // ("8 glasses a day", latestPerDay); a weight to come down to is just "70 kg".
+  if (g?.type === 'reach' && latestPerDay(g)) words = `${words} a day`
+  return cap(words)
+}
+
+/**
+ * The check-ins that ask for this tracker, in the user's order:
+ * `{ list: [{ id, name }], words, href: id | null, never }`. `words` is the
+ * row's value ("Evening check-in", "Evening and Morning", "3 check-ins",
+ * "Not in a check-in"); `href` names the one check-in to open, or null for
+ * the list of check-ins. `never` is true for a tracker no check-in can ever
+ * ask (one that logs itself, one in a space: check-ins are public records),
+ * which has no "Asked in" row at all (`words` is then '').
+ *
+ * @param {Array} checkins  the check-ins (state.checkins.value.checkins)
+ */
+export function askedIn(tracker, checkins = []) {
+  const list = (checkins || [])
+    .filter((c) => c?.id && Array.isArray(c.trackers) && c.trackers.includes(tracker?.uri))
+    .map((c) => ({ id: c.id, name: bareCheckinName(c.name), paused: c.paused === true }))
+  // A paused check-in asks for nothing: it counts only when nothing else asks.
+  const active = list.filter((c) => !c.paused)
+  const asking = active.length ? active : list
+  const paused = !active.length && list.length > 0
+  let words = 'Not in a check-in'
+  // A check-in skips one that logs itself, whatever lists it (checkin.js),
+  // and one in a space can't be in one: the page's foot (mainAction's
+  // reason) and the settings say why, so the page has no row for it.
+  if (hasConnection(tracker) || inSpace(tracker)) return { list, words: '', href: null, never: true }
+  if (asking.length === 1) words = `${asking[0].name ? `${asking[0].name} check-in` : 'A check-in'}${paused ? ', paused' : ''}`
+  else if (asking.length === 2 && !paused && asking.every((c) => c.name)) words = `${asking[0].name} and ${asking[1].name}`
+  else if (asking.length > 1) words = `${asking.length} ${paused ? 'paused check-ins' : 'check-ins'}`
+  return { list, words, href: asking.length === 1 ? asking[0].id : null, never: false }
+}
+
+// "Morning check-in" and "Morning" both name the Morning check-in.
+function bareCheckinName(name) {
+  return String(name || '')
+    .trim()
+    .replace(/\s*check-?in$/i, '')
+    .trim()
+}
+
+/**
+ * Someone else's tracker record, ready to copy as your own ("Track this
+ * too", D15; data-map §6.6): the same setup, without the parts that act for
+ * its owner. `share` would post to YOUR Bluesky on THEIR schedule and words,
+ * `engagement` is their choice of who may reply, and a step linked to one of
+ * their trackers (`trackerUri`) could never be ticked here, so it becomes a
+ * plain step. copyTracker then drops timestamps, visibility and done.
+ */
+export function foreignCopy(record) {
+  const { share: _share, engagement: _engagement, ...rest } = record || {}
+  if (Array.isArray(rest.milestones)) {
+    rest.milestones = rest.milestones.map((m) => {
+      const { trackerUri: _link, done: _done, doneAt: _doneAt, ...step } = m || {}
+      return { ...step, done: false }
+    })
+  }
+  return rest
+}
+
+/* ==========================================================================
+   The head
+   ========================================================================== */
+
+/**
+ * What a list's entries are called, by how it is logged: a note a line
+ * ("2 notes", "Last note Thursday"), a journal's entries ("Last entry
+ * Tuesday"), a pick-a-word list's picks ("5 picks", "Last pick today").
+ * `{ one, many, none }`, `none` the sentence for a list with nothing yet.
+ */
+export function listWords(tracker) {
+  const input = inputMethodOf(tracker) || 'note'
+  if (input === 'choice') return { one: 'pick', many: 'picks', none: 'Nothing picked yet.' }
+  if (input === 'composer') return { one: 'entry', many: 'entries', none: 'No entries yet.' }
+  return { one: 'note', many: 'notes', none: 'No notes yet.' }
+}
+
+const SCOPE_LABEL = { day: 'Today', week: 'This week', month: 'This month', year: 'This year' }
+const SCOPE_WORDS = { day: 'today', week: 'this week', month: 'this month', year: 'this year' }
+const FREQ_SCOPE = { daily: 'day', weekly: 'week', monthly: 'month', yearly: 'year' }
+
+function inWeek(entries, now) {
+  const w = weekWindow(now, now)
+  const from = w.cols[0].key
+  const to = w.cols[6].key
+  return (entries || []).filter((e) => {
+    const d = e?.value?.date
+    return d != null && d >= from && d <= to
+  })
+}
+
+function onDay(entries, key) {
+  return (entries || []).filter((e) => e?.value?.date === key)
+}
+
+/**
+ * Is a latest-value target a per-day benchmark (Water's "8 glasses a day")?
+ * Only one that climbs: the day starts at 0 and works up to it. A target to
+ * come DOWN to ("70 kg", direction 'decrease') is a reading that holds until
+ * the next one, whatever cadence the record carries (another client, MCP and
+ * older records write one): it reads the last reading, as deriveGoalStatus
+ * does, and never a 0 that would read as met before the day's weigh-in.
+ */
+export function latestPerDay(g) {
+  if (!g || (g.aggregation || 'latest') !== 'latest') return false
+  if (g.direction === 'decrease') return false
+  return g.cadence?.frequency === 'daily' || g.period === 'day'
+}
+
+/**
+ * The period a reach goal's figure counts over, exactly as the goal engine
+ * scopes it (utils/metrics.js#entriesInScope): 'day' | 'week' | 'month', or
+ * null for all time (and for a latest reading that is not per day). The
+ * head, the board tile, the list row and the log sheet's "reaches 20" all
+ * read this, so they never disagree with deriveGoalStatus.
+ */
+export function goalScopeOf(g) {
+  if (!g) return null
+  if ((g.aggregation || 'latest') === 'latest') return latestPerDay(g) ? 'day' : null
+  if (g.scope === 'current' && (g.period === 'day' || g.period === 'week' || g.period === 'month')) return g.period
+  return null
+}
+const goalScope = goalScopeOf
+
+/** The words for a scope: 'today', 'this week', 'this month', '' for all time. */
+export function scopeWords(scope) {
+  return SCOPE_WORDS[scope] || ''
+}
+
+function lastDayWord(key, now) {
+  if (!key) return ''
+  const today = dayKey(now)
+  if (key === today) return 'today'
+  const y = new Date(now)
+  y.setDate(y.getDate() - 1)
+  if (key === dayKey(y)) return 'yesterday'
+  const d = parseDayKey(key)
+  const days = Math.round((parseDayKey(today) - d) / 864e5)
+  return days < 7 ? weekdayName(key) : shortDate(key)
+}
+
+/**
+ * The head of a tracker's page (D6): `{ label, value, unit, progress, note }`,
+ * strings except `progress` (`{ value, max }` for the on-solid bar, or null).
+ * `value` is null when there is nothing to print yet (never a false 0 for an
+ * open tracker with no data; a goal's 0 is a real figure).
+ *
+ * @param {object} tracker @param {Array} entries
+ * @param {{ now?: Date, ctx?: { trackers, entriesByTracker }, liveSeconds?: number }} [opts]
+ */
+export function heroModel(tracker, entries = [], { now = new Date(), ctx, liveSeconds = 0 } = {}) {
+  const substrate = substrateOf(tracker)
+  const g = goalOf(tracker)
+  const today = dayKey(now)
+  const week = inWeek(entries, now)
+  const empty = { label: '', value: null, unit: '', progress: null, note: '' }
+
+  if (substrate === 'project') {
+    const rows = resolveMilestones(tracker, ctx?.trackers || [], ctx?.entriesByTracker || {}, now)
+    if (!rows.length) return { ...empty, label: 'Steps', note: 'No steps yet.' }
+    const done = rows.filter((m) => m.done).length
+    const sorted = stepsInOrder(rows)
+    const next = sorted.find((m) => !m.done)
+    const due = next?.dueDate ? `, due ${shortDate(isoToDate(next.dueDate))}` : ''
+    return {
+      label: 'Steps',
+      value: `${done} of ${rows.length}`,
+      unit: '',
+      progress: { value: done, max: rows.length },
+      note: next ? `Next: ${next.title || 'a step'}${due}.` : 'Every step is done.',
+    }
+  }
+
+  if (substrate === 'time') {
+    const secs = week.reduce((n, e) => n + (Number(e.value?.value) || 0), 0) + Math.max(0, liveSeconds)
+    const todaySecs = onDay(entries, today).reduce((n, e) => n + (Number(e.value?.value) || 0), 0) + Math.max(0, liveSeconds)
+    const status = g?.type === 'reach' ? deriveGoalStatus(tracker, entries, { now }) : null
+    // While it runs, the page's "Running now" (time/TimeParts) says so: no second note here.
+    const note = liveSeconds > 0 ? '' : todaySecs ? `${formatDurationPadded(todaySecs)} today.` : 'Nothing yet today.'
+    if (status && Number(status.target) > 0 && goalScope(g) === 'week') {
+      const left = Math.max(0, status.target - secs)
+      return {
+        label: 'This week',
+        value: formatDurationPadded(secs),
+        unit: `of ${formatDurationPadded(status.target)}`,
+        progress: { value: Math.min(secs, status.target), max: status.target },
+        note: left ? `${formatDurationPadded(left)} to go this week.` : 'Goal reached this week.',
+      }
+    }
+    return { label: 'This week', value: formatDurationPadded(secs), unit: '', progress: null, note }
+  }
+
+  if (substrate === 'list') {
+    const n = week.length
+    const w = listWords(tracker)
+    const last = (entries || []).reduce((m, e) => (e?.value?.date && e.value.date > m ? e.value.date : m), '')
+    return {
+      label: 'This week',
+      value: String(n),
+      unit: n === 1 ? w.one : w.many,
+      progress: null,
+      note: last ? `Last ${w.one} ${lastDayWord(last, now)}.` : w.none,
+    }
+  }
+
+  if (substrate === 'dataset') {
+    const sessions = new Set(week.map((e) => e.value?.date)).size
+    const last = lastSession(entries).date
+    const lastWords = last ? `Last session ${lastDayWord(last, now)}.` : 'No sessions yet.'
+    if (g?.type === 'streak' && (g.cadence?.frequency || 'daily') === 'weekly') {
+      const times = Math.max(1, Number(g.cadence?.timesPerPeriod) || 1)
+      const left = Math.max(0, times - sessions)
+      return {
+        label: 'This week',
+        value: String(sessions),
+        unit: `of ${plural(times, 'session', 'sessions')}`,
+        progress: { value: Math.min(sessions, times), max: times },
+        note: left ? `${plural(left, 'session', 'sessions')} to go this week.` : 'Done for this week.',
+      }
+    }
+    return { label: 'This week', value: String(sessions), unit: sessions === 1 ? 'session' : 'sessions', progress: null, note: lastWords }
+  }
+
+  if (substrate === 'game') {
+    const finished = week.filter((e) => e.value?.result)
+    const wins = finished.filter((e) => e.value?.result === 'win').length
+    return {
+      label: 'This week',
+      value: String(week.length),
+      unit: 'played',
+      progress: null,
+      note: week.length ? `${plural(wins, 'win', 'wins')} this week.` : 'No matches this week.',
+    }
+  }
+
+  // ---- number
+  const scale = scaleOf(tracker)
+  const unit = unitOf(tracker)
+  const input = inputMethodOf(tracker) || 'value'
+  const byDate = valuesByDate(entries || [])
+  const todayReal = byDate[today] == null ? null : fromStored(Number(byDate[today]) || 0, scale)
+  const auto = hasConnection(tracker)
+
+  if (g?.type === 'reach' && g.targetValue != null) {
+    const target = fromStored(Number(g.targetValue) || 0, scale)
+    const scope = goalScope(g)
+    const latest = (g.aggregation || 'latest') === 'latest'
+    let current
+    // A per-day benchmark reads today (0 is a real figure before the first
+    // glass); any other latest target reads the last reading, as the goal
+    // engine does, and nothing at all before there is one.
+    if (latest && scope === 'day') current = todayReal ?? 0
+    else if (latest && !(entries || []).some((e) => e?.value?.date && Number.isFinite(Number(e.value.value)))) {
+      return { ...empty, label: 'Latest', note: auto ? 'Nothing synced yet.' : 'Nothing logged yet.' }
+    } else current = deriveGoalStatus(tracker, entries || [], { now })?.current ?? 0
+    const label = scope ? SCOPE_LABEL[scope] : latest ? 'Latest' : g.aggregation === 'mean' ? 'Average' : 'So far'
+    const scopeWords = scope ? ` ${SCOPE_WORDS[scope]}` : ''
+    const left = Math.max(0, Math.round((target - current) * 1000) / 1000)
+    const down = g.direction === 'decrease'
+    let note
+    if (down) note = current <= target ? `At or under ${withUnit(fmtShort(target, scale), unit)}.` : `${withUnit(fmtReal(current - target, scale), unit)} to lose.`
+    else note = left > 0 ? `${withUnit(fmtReal(left, scale), unit)} to go${scopeWords}.` : `Goal reached${scopeWords}.`
+    return {
+      label,
+      value: fmtReal(current, scale),
+      unit: withUnit(`of ${fmtShort(target, scale)}`, unit),
+      progress: target > 0 && !down ? { value: Math.min(current, target), max: target } : null,
+      note,
+    }
+  }
+
+  if (g?.type === 'streak') {
+    const status = deriveGoalStatus(tracker, entries || [], { now })
+    const freq = g.cadence?.frequency || 'daily'
+    const n = Number(status?.current) || 0
+    const word = PERIOD_LABEL[freq] || 'day'
+    let note
+    if (input === 'toggle') note = (todayReal || 0) >= 1 ? 'Done today.' : 'Not done yet today.'
+    else note = todayReal != null ? `${withUnit(fmtReal(todayReal, scale), unit)} today.` : 'Nothing yet today.'
+    return { label: 'Streak', value: String(n), unit: `${n === 1 ? word : `${word}s`}`, progress: null, note }
+  }
+
+  if (g?.type === 'limit' && g.targetValue != null) {
+    const target = fromStored(Number(g.targetValue) || 0, scale)
+    const status = deriveGoalStatus(tracker, entries || [], { now })
+    const cur = Number(status?.current) || 0
+    const scope = FREQ_SCOPE[g.cadence?.frequency || 'daily'] || 'day'
+    if (target === 0) {
+      return { label: 'Clean for', value: status?.current == null ? '0' : String(status.current), unit: 'days', progress: null, note: '' }
+    }
+    return {
+      label: SCOPE_LABEL[scope],
+      value: fmtReal(cur, scale),
+      unit: withUnit(`of ${fmtShort(target, scale)}`, unit),
+      progress: { value: Math.min(cur, target), max: target },
+      note: cur <= target ? `${withUnit(fmtReal(target - cur, scale), unit)} left ${SCOPE_WORDS[scope]}.` : `Over by ${withUnit(fmtReal(cur - target, scale), unit)} ${SCOPE_WORDS[scope]}.`,
+    }
+  }
+
+  if (g?.type === 'range') {
+    const status = deriveGoalStatus(tracker, entries || [], { now })
+    if (status?.current == null) return { ...empty, label: 'Latest', note: 'Nothing logged yet.' }
+    return {
+      label: 'Latest',
+      value: fmtReal(status.current, scale),
+      unit,
+      progress: null,
+      note: status.met ? 'In your range.' : 'Outside your range.',
+    }
+  }
+
+  // ---- no goal
+  if (input === 'rating') {
+    const vals = week.map((e) => realOf(e, scale)).filter((v) => v != null)
+    const mean = vals.length ? vals.reduce((a, b) => a + b, 0) / vals.length : null
+    const r = tracker.value?.rating || {}
+    const labels = Array.isArray(r.labels) ? r.labels : []
+    const min = Number.isFinite(Number(r.min)) ? Number(r.min) : 1
+    const word = todayReal != null ? labels[Math.round(todayReal) - min] : ''
+    return {
+      label: 'This week',
+      value: mean == null ? null : formatNum(Math.round(mean * 10) / 10),
+      unit: mean == null ? '' : 'average',
+      progress: null,
+      note: todayReal != null ? `Today: ${word ? `${word}, ` : ''}${fmtShort(todayReal, scale)}.` : vals.length ? 'Not rated today.' : 'Nothing rated this week.',
+    }
+  }
+  if (input === 'toggle') {
+    const w = weekWindow(now, now)
+    const days = w.cols.filter((c) => c.key <= today).length
+    const kept = week.filter((e) => (Number(e.value?.value) || 0) > 0).length
+    return {
+      label: 'This week',
+      value: String(kept),
+      unit: `of ${plural(days, 'day', 'days')}`,
+      progress: { value: kept, max: days },
+      note: (todayReal || 0) >= 1 ? 'Done today.' : 'Not done yet today.',
+    }
+  }
+  // A count, and one that counts records from another app ("2 posts"):
+  // today and the week, never a reading's latest and its month.
+  if (input === 'counter' || countsRecords(tracker)) {
+    const sum = week.reduce((n, e) => n + (realOf(e, scale) || 0), 0)
+    const day = todayReal ?? 0
+    return {
+      label: 'Today',
+      value: fmtReal(day, scale),
+      unit: unitFor(tracker, day),
+      progress: null,
+      note: `${withUnit(fmtReal(sum, scale), unitFor(tracker, sum))} this week.`,
+    }
+  }
+  // An amount with no goal is a reading: the latest, and how it moved this month.
+  const sorted = (entries || []).filter((e) => e?.value?.date && realOf(e, scale) != null)
+  if (!sorted.length) return { ...empty, label: 'Latest', note: auto ? 'Nothing synced yet.' : 'Nothing logged yet.' }
+  const last = sorted[sorted.length - 1]
+  const lastReal = realOf(last, scale)
+  const monthFrom = `${today.slice(0, 7)}-01`
+  const month = sorted.filter((e) => e.value.date >= monthFrom)
+  let note = last.value.date === today ? 'Logged today.' : `Logged ${lastDayWord(last.value.date, now)}.`
+  if (month.length >= 2) {
+    const delta = Math.round((lastReal - realOf(month[0], scale)) * 1000) / 1000
+    const sign = delta > 0 ? '+' : delta < 0 ? '−' : ''
+    note = delta ? `${sign}${withUnit(fmtReal(Math.abs(delta), scale), unit)} this month.` : 'No change this month.'
+  }
+  return { label: 'Latest', value: fmtReal(lastReal, scale), unit, progress: null, note }
+}
+
+/* ==========================================================================
+   The month
+   ========================================================================== */
+
+const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']
+
+/** Did this entry count as a day logged (a yes/no's recorded miss does not)? */
+function counts(tracker, entry) {
+  if (substrateOf(tracker) === 'number' && (inputMethodOf(tracker) || 'value') === 'toggle') return (Number(entry?.value?.value) || 0) > 0
+  return true
+}
+
+/**
+ * One month of a tracker as MonthGrid's props plus its heading:
+ * `{ key: 'YYYY-MM', name, year, days, startWeekday, done, today, meta,
+ *    hasPrev, hasNext }`. `anchor` is any day in the month (a Date or a day
+ * key). `today` is MonthGrid's: the day number in the current month, null
+ * for a month wholly past, 0 for one ahead. `meta` is the month's total in
+ * words (D6 "47.6 km · 7 days").
+ */
+export function monthModel(tracker, entries = [], anchor = new Date(), now = new Date()) {
+  const a = anchor instanceof Date ? anchor : parseDayKey(String(anchor))
+  const y = a.getFullYear()
+  const m = a.getMonth()
+  const first = new Date(y, m, 1)
+  const days = new Date(y, m + 1, 0).getDate()
+  const key = `${y}-${String(m + 1).padStart(2, '0')}`
+  const nowKey = dayKey(now).slice(0, 7)
+  const today = key === nowKey ? now.getDate() : key < nowKey ? null : 0
+  const inMonth = (entries || []).filter((e) => String(e?.value?.date || '').slice(0, 7) === key)
+  const logged = inMonth.filter((e) => counts(tracker, e))
+  const done = [...new Set(logged.map((e) => Number(e.value.date.slice(8, 10))))].sort((p, q) => p - q)
+  const earliest = (entries || []).reduce((mm, e) => (e?.value?.date && e.value.date < mm ? e.value.date : mm), dayKey(now))
+  return {
+    key,
+    name: MONTHS[m],
+    year: y,
+    days,
+    startWeekday: (first.getDay() + 6) % 7,
+    done,
+    today,
+    meta: monthMeta(tracker, inMonth, logged, done.length),
+    hasPrev: earliest.slice(0, 7) < key,
+    hasNext: key < nowKey,
+  }
+}
+
+function monthMeta(tracker, inMonth, logged, dayCount) {
+  const substrate = substrateOf(tracker)
+  if (substrate === 'time') {
+    const secs = inMonth.reduce((n, e) => n + (Number(e.value?.value) || 0), 0)
+    return dayCount ? `${formatDurationPadded(secs)} · ${plural(dayCount, 'day', 'days')}` : 'Nothing yet'
+  }
+  if (substrate === 'list') {
+    const w = listWords(tracker)
+    return inMonth.length ? plural(inMonth.length, w.one, w.many) : w.none.replace(/\.$/, '')
+  }
+  if (substrate === 'dataset') return dayCount ? plural(dayCount, 'session', 'sessions') : 'No sessions yet'
+  if (substrate === 'game') return inMonth.length ? `${inMonth.length} played` : 'No matches yet'
+  if (substrate === 'project') return ''
+  if (!dayCount) return 'Nothing yet'
+  const scale = scaleOf(tracker)
+  const unit = unitOf(tracker)
+  const input = inputMethodOf(tracker) || 'value'
+  const g = goalOf(tracker)
+  if (input === 'toggle') return `${plural(dayCount, 'day', 'days')} done`
+  const vals = logged.map((e) => realOf(e, scale)).filter((v) => v != null)
+  if (input === 'rating') {
+    const mean = vals.reduce((a, b) => a + b, 0) / (vals.length || 1)
+    return `Average ${formatNum(Math.round(mean * 10) / 10)} · ${plural(dayCount, 'day', 'days')}`
+  }
+  // A count (and one that counts records from another app) adds up, as a summing goal does.
+  if (input === 'counter' || countsRecords(tracker) || (g?.type === 'reach' && g.aggregation === 'sum')) {
+    const sum = vals.reduce((a, b) => a + b, 0)
+    return `${withUnit(fmtReal(sum, scale), unitFor(tracker, sum))} · ${plural(dayCount, 'day', 'days')}`
+  }
+  const mean = vals.reduce((a, b) => a + b, 0) / (vals.length || 1)
+  return `Average ${withUnit(fmtShort(Math.round(mean * 10 ** Math.max(scale, 1)) / 10 ** Math.max(scale, 1), Math.max(scale, 1)), unit)} · ${plural(dayCount, 'day', 'days')}`
+}
+
+/** The month before or after a month key ('YYYY-MM'), as a Date on its first day. */
+export function shiftMonth(key, delta) {
+  const [y, m] = String(key).split('-').map(Number)
+  return new Date(y, m - 1 + delta, 1)
+}
+
+/* ==========================================================================
+   A number tracker's week
+   ========================================================================== */
+
+/**
+ * A number tracker's week in figures, as `[{ label, value }]` rows: what the
+ * Number section prints. Ratings average, yes/no counts the days done, an
+ * amount or a count totals, with its best day. [] for any other tracker.
+ */
+export function weekStats(tracker, entries = [], now = new Date()) {
+  if (substrateOf(tracker) !== 'number') return []
+  const win = weekWindow(now, now)
+  const f = weekNumberFigures(tracker, entries, win, now)
+  const input = inputMethodOf(tracker) || 'value'
+  const week = inWeek(entries, now)
+  const logged = week.length
+  if (input === 'toggle') {
+    const kept = week.filter((e) => (Number(e.value?.value) || 0) > 0).length
+    return [
+      { label: 'Days done', value: `${kept} of ${f.days}` },
+      { label: 'Days missed', value: String(Math.max(0, logged - kept)) },
+    ]
+  }
+  if (input === 'rating') {
+    return [
+      { label: 'Average', value: f.mean ? f.mean : 'Nothing yet' },
+      { label: 'Days rated', value: `${logged} of ${f.days}` },
+    ]
+  }
+  const g = goalOf(tracker)
+  // A count, one that counts records from another app ("2 posts", never a
+  // measurement: data-map §2.13), a summing goal and a limit add up.
+  const sums = input === 'counter' || countsRecords(tracker) || (g?.type === 'reach' && g.aggregation === 'sum') || g?.type === 'limit'
+  if (!sums) {
+    // A measurement (a weight, a temperature): it does not add up.
+    const scale = scaleOf(tracker)
+    const unit = unitOf(tracker)
+    const vals = week.map((e) => realOf(e, scale)).filter((x) => x != null)
+    const rows = [{ label: 'Average', value: f.mean || 'Nothing yet' }]
+    if (vals.length > 1) rows.push({ label: 'Lowest to highest', value: `${fmtReal(Math.min(...vals), scale)} to ${withUnit(fmtReal(Math.max(...vals), scale), unit)}` })
+    rows.push({ label: 'Days logged', value: `${logged} of ${f.days}` })
+    return rows
+  }
+  // The figures in words, the unit singular for one ("1 post", connection.js#unitFor).
+  const scale = scaleOf(tracker)
+  const vals = week.map((e) => realOf(e, scale)).filter((x) => x != null)
+  const total = vals.reduce((a, b) => a + b, 0)
+  const amount = (n) => withUnit(fmtReal(n, scale), unitFor(tracker, n))
+  const rows = [{ label: 'Total', value: amount(total) }]
+  if (vals.length) rows.push({ label: 'Best day', value: amount(Math.max(...vals)) })
+  rows.push({ label: 'Days logged', value: `${logged} of ${f.days}` })
+  return rows
+}
+
+/* ==========================================================================
+   History
+   ========================================================================== */
+
+/**
+ * One dataset row in words: its name, sets and reps as a pair when the
+ * schema has both, then the other fields ("Squat 5×5 · 80 kg").
+ */
+export function rowWords(fields = [], entry) {
+  const namer = namingField(fields)
+  const byKey = {}
+  for (const fv of entry?.value?.fields || []) byKey[fv.key] = fv
+  const find = (word) => fields.find((f) => f.type !== 'text' && (f.key === word || String(f.label || '').toLowerCase() === word))
+  const sets = find('sets')
+  const reps = find('reps')
+  const pair = sets && reps && byKey[sets.key]?.value != null && byKey[reps.key]?.value != null
+  const rest = fields
+    .filter((f) => f.key !== namer?.key && !(pair && (f.key === sets.key || f.key === reps.key)))
+    .map((f) => fieldDisplay(f, byKey[f.key]))
+    .filter(Boolean)
+  const head = [namer ? byKey[namer.key]?.text : '', pair ? `${fieldDisplay(sets, byKey[sets.key])}×${fieldDisplay(reps, byKey[reps.key])}` : '']
+    .filter(Boolean)
+    .join(' ')
+  return [head, ...rest].filter(Boolean).join(' · ') || 'A row'
+}
+
+const MONTH_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+
+// "Today", "Yesterday", "Thu 15" this month, "Tue 29 Sep" before it (and the
+// year once it is not this year), so a list crossing a month says so.
+function dayWords(key, now) {
+  const today = dayKey(now)
+  if (key === today) return 'Today'
+  const y = new Date(now)
+  y.setDate(y.getDate() - 1)
+  if (key === dayKey(y)) return 'Yesterday'
+  if (String(key).slice(0, 7) === today.slice(0, 7)) return dayName(key)
+  const d = parseDayKey(String(key))
+  const year = d.getFullYear() !== now.getFullYear() ? ` ${d.getFullYear()}` : ''
+  return `${dayName(key)} ${MONTH_SHORT[d.getMonth()]}${year}`
+}
+
+function sortNewest(entries) {
+  return [...(entries || [])].sort((a, b) => {
+    const d = String(b.value?.date || '').localeCompare(String(a.value?.date || ''))
+    if (d) return d
+    const at = (e) => String(e.value?.startedAt || e.value?.createdAt || e.rkey || '')
+    return at(b).localeCompare(at(a))
+  })
+}
+
+/**
+ * Every entry of a tracker as a line, newest first (the page's History, the
+ * inspector's Recent): `[{ id, entry, date, day, time, reading, title, text,
+ * flag, images }]`. `reading` is the figure or the summary ("6.1 km",
+ * "Done", "45m · Fiction · 21:05 to 21:50", "Squat · 5 · 5 · 80 kg",
+ * "Won · vs Sam"); `text` the note; `flag` "Imported" or "Automatic" for
+ * entries the app did not get by hand.
+ */
+export function historyItems(tracker, entries = [], { now = new Date(), limit = Infinity } = {}) {
+  const substrate = substrateOf(tracker)
+  const fields = tracker?.value?.fields || []
+  // The match in play reads "In play · 73–73", never like a finished one.
+  const liveRkey = substrate === 'game' ? liveMatchRkey(entries) : null
+  const out = []
+  for (const e of sortNewest(entries)) {
+    if (out.length >= limit) break
+    const v = e.value || {}
+    if (!v.date) continue
+    let reading = ''
+    let time = hhmm(v.startedAt || v.createdAt)
+    if (substrate === 'number') {
+      reading = figureFor(tracker, e)
+      time = ''
+    } else if (substrate === 'time') {
+      const span = v.startedAt && v.endedAt ? `${hhmm(v.startedAt)} to ${hhmm(v.endedAt)}` : ''
+      reading = [formatDurationPadded(Number(v.value) || 0), v.choice, span].filter(Boolean).join(' · ')
+      time = ''
+    } else if (substrate === 'list') {
+      reading = v.choice || ''
+    } else if (substrate === 'dataset') {
+      reading = rowWords(fields, e)
+    } else if (substrate === 'game') {
+      reading = [matchReading(tracker, e, { liveRkey }), matchWho(tracker, e)].filter(Boolean).join(' · ')
+    }
+    out.push({
+      id: e.rkey || `${v.date}`,
+      entry: e,
+      date: v.date,
+      day: dayWords(v.date, now),
+      time,
+      reading,
+      title: v.title || '',
+      text: v.note || '',
+      flag: v.backfill ? 'Imported' : v.auto ? 'Automatic' : '',
+      images: Array.isArray(v.images) ? v.images : [],
+    })
+  }
+  return out
+}
+
+/* ==========================================================================
+   The foot
+   ========================================================================== */
+
+/**
+ * What the page's foot offers (D6 "5 km · Log a run"): the main action, an
+ * optional quick pick beside it, or why it offers nothing.
+ *
+ *   main:  { kind: 'sheet' | 'start' | 'stop' | 'milestone' | 'unarchive', label, milestoneId? } | null
+ *   quick: { kind: 'preset' | 'step' | 'toggle' | 'repeat' | 'sheet', label, ariaLabel, preset?, step?, pressed? } | null
+ *   reason: a sentence when there is no main action (connected, archived)
+ *
+ * @param {object|null} running  state.runningTimer
+ */
+export function mainAction(tracker, entries = [], running = null, { ctx, now = new Date() } = {}) {
+  const v = tracker?.value || {}
+  const name = nameOf(tracker)
+  const substrate = substrateOf(tracker)
+  const none = { main: null, quick: null, reason: '' }
+  if (!tracker) return none
+  if (v.archivedAt) return { main: { kind: 'unarchive', label: 'Unarchive' }, quick: null, reason: 'Archived. Unarchive it to log again.' }
+  if (substrate === 'number' && hasConnection(tracker)) {
+    // The page's "Counts" row names the source (TrackerBody), so this doesn't.
+    return { ...none, reason: 'It logs itself, so there’s nothing to log by hand.' }
+  }
+  if (substrate === 'time') {
+    const mine = running && running.trackerUri === tracker.uri
+    return {
+      main: mine ? { kind: 'stop', label: 'Stop' } : { kind: 'start', label: 'Start' },
+      quick: { kind: 'sheet', label: 'Add past', ariaLabel: `Add a past session to ${name}` },
+      reason: '',
+    }
+  }
+  if (substrate === 'list') {
+    const input = inputMethodOf(tracker) || 'note'
+    return { main: { kind: 'sheet', label: input === 'choice' ? 'Pick one' : input === 'composer' ? 'Write an entry' : 'Add a note' }, quick: null, reason: '' }
+  }
+  if (substrate === 'dataset') {
+    const last = lastSession(entries)
+    const when = last.date ? weekdayName(last.date) : ''
+    return {
+      main: { kind: 'sheet', label: `Log ${name}` },
+      quick: last.rows.length ? { kind: 'repeat', label: 'Same again', ariaLabel: `Log the same as ${when || 'last time'} again` } : null,
+      reason: '',
+    }
+  }
+  if (substrate === 'game') return { main: { kind: 'sheet', label: 'Log a match' }, quick: null, reason: '' }
+  if (substrate === 'project') {
+    const rows = resolveMilestones(tracker, ctx?.trackers || [], ctx?.entriesByTracker || {}, now)
+    const next = stepsInOrder(rows).find((m) => !m.done && !m.linked)
+    return next
+      ? { main: { kind: 'milestone', label: `Mark ${next.title || 'the next step'} done`, milestoneId: next.id }, quick: null, reason: '' }
+      : { ...none, reason: rows.length ? '' : 'Add steps in settings.' }
+  }
+  // number
+  const input = inputMethodOf(tracker) || 'value'
+  // The verb the list's one-tap word uses (D4: Rate a rating, Log the rest).
+  const main = { kind: 'sheet', label: `${input === 'rating' ? 'Rate' : 'Log'} ${name}` }
+  if (input === 'toggle') {
+    const done = (valuesByDate(entries)[dayKey(now)] || 0) >= 1
+    return {
+      main,
+      quick: { kind: 'toggle', label: done ? 'Done' : 'Mark done', ariaLabel: done ? `${name}, done today. Undo` : `Mark ${name} done today`, pressed: done },
+      reason: '',
+    }
+  }
+  if (input === 'counter') {
+    const stepReal = Number(v.entry?.step) > 0 ? Number(v.entry.step) : 1
+    return { main, quick: { kind: 'step', label: `+${formatNum(stepReal)}`, ariaLabel: `Add ${formatNum(stepReal)} to ${name}`, step: stepReal }, reason: '' }
+  }
+  if (input === 'value' || input === 'timer') {
+    const p = (v.presets || []).find((x) => x && x.value != null)
+    if (p) {
+      const label = p.label || `${p.op === 'add' ? '+' : ''}${withUnit(fmtShort(fromStored(p.value, scaleOf(tracker)), scaleOf(tracker)), unitOf(tracker))}`
+      // A summing goal adds the pick to today (trackerPageLog.js#presetWrite), and its name says so.
+      const g = goalOf(tracker)
+      const adds = (g?.type === 'reach' && g.aggregation === 'sum') || p.op === 'add'
+      return { main, quick: { kind: 'preset', label, ariaLabel: adds ? `Add ${label} to ${name} today` : `Log ${label} for ${name} today`, preset: p }, reason: '' }
+    }
+  }
+  return { main, quick: null, reason: '' }
+}

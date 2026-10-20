@@ -1,0 +1,126 @@
+/* A time tracker's page parts (P6.4; not drawn, built from D6's anatomy). */
+
+/* ---- the foot: the category, then Add past and Start/Stop ---- */
+.foot {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.footCats {
+  min-width: 0;
+}
+
+.footRow {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  min-width: 0;
+}
+
+/* ---- under the head ---- */
+.top {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-6);
+  min-width: 0;
+}
+
+.top:empty {
+  display: none;
+}
+
+.running {
+  display: flex;
+  align-items: center;
+  gap: var(--s-3);
+  padding: var(--s-4) var(--s-4) var(--s-4) var(--s-5);
+  border-radius: var(--r-card);
+  background: var(--l-tint);
+  color: var(--l-ink-deep);
+}
+
+.runningCompact {
+  padding: var(--s-3) var(--s-4);
+}
+
+.dot {
+  flex: none;
+  width: 12px;
+  height: 12px;
+  border-radius: var(--r-full);
+  background: var(--l-solid);
+  box-shadow: var(--l-ring-shadow);
+  animation: live 2s ease-in-out infinite;
+}
+
+@keyframes live {
+  50% {
+    opacity: 0.35;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dot {
+    animation: none;
+  }
+}
+
+.elapsedBlock {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.elapsed {
+  font-family: var(--font-display);
+  font-size: 40px;
+  line-height: 44px;
+  font-weight: var(--fw-heavy);
+  letter-spacing: var(--ls-tight);
+}
+
+.runningCompact .elapsed {
+  font-size: 28px;
+  line-height: 32px;
+}
+
+.runningLine {
+  font-size: var(--fs-secondary);
+  line-height: var(--lh-secondary);
+  font-weight: var(--fw-bold);
+}
+
+.elsewhere {
+  padding: 0 6px;
+  font-size: var(--fs-secondary);
+  line-height: var(--lh-secondary);
+  font-weight: var(--fw-semibold);
+  color: var(--dim);
+}
+
+.elsewhereLink {
+  /* A 44px target around a one-line link. */
+  display: inline-block;
+  padding-block: 12px;
+  margin-block: -12px;
+  font-weight: var(--fw-heavy);
+  color: var(--ink);
+}
+
+/* ---- the double stop ---- */
+.reconcileBody {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-3);
+}
+
+.reconcileText {
+  font-size: var(--fs-body);
+  line-height: var(--lh-body);
+  font-weight: var(--fw-medium);
+  color: var(--ink-2);
+}

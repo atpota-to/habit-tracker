@@ -22,8 +22,9 @@
 --
 --   3. trackerapp_tracker_records.engagement — a per-tracker engagement gate
 --      (everyone | followers | following | mutuals | nobody), promoted from the
---      tracker record by the consumer. Absent = inherit the owner's account-wide
---      default (a personal preferences setting the consumer ignores). Enforced at
+--      tracker record by the consumer. Absent/NULL = everyone (the owner's
+--      account-wide default only stamps new trackers; viewers never read it,
+--      and the consumer ignores the preferences record). Enforced at
 --      the surface layer like `visibility`, against the follow graph — NOT an RLS
 --      wall and NOT encryption (all PDS records are world-readable).
 --
@@ -112,6 +113,7 @@ REVOKE ALL ON trackerapp.trackerapp_reports FROM anon, authenticated;
 -- ── 3. trackerapp_tracker_records.engagement ─────────────────────────────────
 -- Per-tracker engagement gate promoted from the tracker record by the consumer's
 -- derive() (everyone | followers | following | mutuals | nobody). Absent/NULL =
--- inherit the owner's account-wide default. Advisory, enforced at the surface.
+-- everyone (the account default is stamped onto new trackers, never inherited).
+-- Advisory, enforced at the surface.
 ALTER TABLE trackerapp.trackerapp_tracker_records
   ADD COLUMN IF NOT EXISTS engagement TEXT;

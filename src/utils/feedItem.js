@@ -1,0 +1,371 @@
+// Feed items: the one row shape every social surface reads (data-map §3.15),
+// and the words a row prints.
+//
+// PURE. Salvaged from the legacy `feedTimeline.js`, `profileView.js`,
+// `homeView.js`, `soloBodyView.js`, `ActivityDetailSheet.jsx` and
+// `FeedView.jsx` (data-map §7.1) with their behaviour unchanged, except:
+//
+// - `myFeedItems` leaves out what the public feed would never show (an
+//   entry or a tracker that isn't public, a tracker in a space), unless the
+//   caller asks for everything (your own thread page reads your unlisted
+//   entries too);
+// - the copy follows spec §7 and reads one record one way everywhere (the
+//   ledger, `readings.entryText`, `entryActions.readingOf`): durations read
+//   "1h 06m" (duration.js's `formatDurationPadded`, was "1:06"), a yes/no
+//   reads Done or Not done, a match reads Won, Lost or Drew
+//   (`game.RESULT_WORD`), a row with no words reads "A row", likes are likes
+//   (the legacy word was "noted"), no em dashes.
+//
+// Nothing here reads a store, a service or the DOM, and nothing knows a pixel.
+
+import { fromStored } from './scale.js'
+import { formatReading } from './format.js'
+import { formatDurationPadded } from './duration.js'
+import { buildFeed } from './feed.js'
+import { spaceOfUri } from './spaceUri.js'
+import { substrateOf, inputMethodOf } from '../constants/kinds.js'
+import { RESULT_WORD } from './game.js'
+
+const DAY_SHORT = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
+const pad2 = (n) => String(n).padStart(2, '0')
+const hhmm = (d) => `${pad2(d.getHours())}:${pad2(d.getMinutes())}`
+const dayKeyOf = (d) => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`
+
+function timeOf(iso) {
+  const t = Date.parse(iso)
+  return Number.isFinite(t) ? new Date(t) : null
+}
+
+function words(s, max = 22) {
+  const t = String(s || '').replace(/\s+/g, ' ').trim()
+  if (t.length <= max) return t
+  return `${t.slice(0, max - 1).trimEnd()}…`
+}
+
+/* ==========================================================================
+   Reading an item
+   ========================================================================== */
+
+/** List and dataset entries carry words as their payload, never a figure. */
+export const isTextPayload = (item) => item?.substrate === 'list' || item?.substrate === 'dataset'
+
+/**
+ * Words rather than a result: a note, a dataset row, a match, a project step.
+ * The legacy feed's Results/Notes split, salvaged from `FeedView`.
+ */
+export const isNotes = (item) =>
+  item?.substrate === 'list' || item?.substrate === 'dataset' || item?.substrate === 'game' || item?.type === 'milestone'
+
+/**
+ * What was logged, as a figure with its unit ("8.4 km") or the first words of
+ * the note. Readings are never compacted.
+ */
+export function feedEntryText(item) {
+  if (!item) return ''
+  if (item.type === 'milestone') return words(item.title || 'Step done', 26)
+  if (item.substrate === 'time') return formatDurationPadded(item.value || 0)
+  if (item.substrate === 'list') return words(item.choice || item.title || item.note || 'A note', 26)
+  if (item.substrate === 'dataset') {
+    const f = (item.fields || []).find((x) => x && (x.text || x.choice))
+    return words(f?.text || f?.choice || 'A row', 24)
+  }
+  if (item.substrate === 'game') return words(item.result ? RESULT_WORD[item.result] || item.result : 'A match', 20)
+  if (item.substrate === 'project') return words(item.title || 'A step', 24)
+  if (item.inputMethod === 'toggle') return (item.value || 0) >= 1 ? 'Done' : 'Not done'
+  const real = Math.round(fromStored(item.value || 0, item.scale || 0) * 1000) / 1000
+  return formatReading(real, item.unit)
+}
+
+/** The quiet second line: the category, the note, a row's words. */
+export function feedDetailText(item) {
+  if (!item) return ''
+  if (isTextPayload(item)) {
+    if (item.substrate === 'dataset') {
+      const parts = (item.fields || [])
+        .map((f) => f?.text || f?.choice || (f?.value != null ? String(f.value) : ''))
+        .filter(Boolean)
+      return [item.note, parts.join(' · ')].filter(Boolean).join(' · ')
+    }
+    return [item.title, item.note].filter(Boolean).join(' · ')
+  }
+  return [item.choice, item.note].filter(Boolean).join(' · ')
+}
+
+/** "@tomas.dev", their name, a shortened DID, or "you" for your own row. */
+export function whoOf(item, myDid) {
+  if (myDid && item?.actorDid === myDid) return 'you'
+  if (item?.actorHandle) return `@${item.actorHandle}`
+  if (item?.actorName) return item.actorName
+  return item?.actorDid ? `${String(item.actorDid).slice(0, 18)}…` : 'someone'
+}
+
+/** "Garden log", or "Reading · Papers" for a timed session's category. */
+export function trackOf(item) {
+  const cat = item?.substrate === 'time' ? item.choice : ''
+  return `${item?.name || 'a tracker'}${cat ? ` · ${cat}` : ''}`
+}
+
+/** "08:20": the clock an item happened at (a session's start), or ''. */
+export function clockOf(item) {
+  const at = timeOf(item?.startedAt) || timeOf(item?.createdAt)
+  if (!at) return ''
+  return hhmm(at)
+}
+
+/** "Sat 08:20": an item's weekday and clock, from an ISO stamp, or ''. */
+export function stampOf(iso) {
+  const t = Date.parse(iso)
+  if (!Number.isFinite(t)) return ''
+  const d = new Date(t)
+  return `${DAY_SHORT[d.getDay()]} ${hhmm(d)}`
+}
+
+/** "2 likes · 1 reply": an item's engagement, or '' when nobody answered. */
+export function engagementWord(item) {
+  const likes = Number(item?.likeCount) || 0
+  const replies = Number(item?.commentCount) || 0
+  const parts = []
+  if (likes > 0) parts.push(`${likes} ${likes === 1 ? 'like' : 'likes'}`)
+  if (replies > 0) parts.push(`${replies} ${replies === 1 ? 'reply' : 'replies'}`)
+  return parts.join(' · ')
+}
+
+/* ==========================================================================
+   Building items
+   ========================================================================== */
+
+/**
+ * One of your entries as the row `utils/feed.js#buildFeed` would have made
+ * (keyed by rkey, so many-per-day substrates don't collide), or null without
+ * both records. Was `homeView.feedItemFor` and its twin `soloBodyView.logItemFor`.
+ */
+export function feedItemFor(tracker, entry) {
+  if (!tracker || !entry) return null
+  const ev = entry.value || {}
+  return {
+    id: `${tracker.uri}-${entry.rkey || ev.date}`,
+    type: 'entry',
+    uri: tracker.uri,
+    rkey: entry.rkey,
+    substrate: substrateOf(tracker),
+    inputMethod: inputMethodOf(tracker),
+    icon: tracker.value?.icon || '',
+    name: tracker.value?.name || 'Untitled',
+    date: ev.date,
+    createdAt: ev.createdAt || `${ev.date}T12:00:00`,
+    value: ev.value,
+    title: ev.title || '',
+    note: ev.note || '',
+    choice: ev.choice || '',
+    images: ev.images || [],
+    scale: tracker.value?.scale || 0,
+    unit: tracker.value?.unit || '',
+  }
+}
+
+function rkeyOfUri(uri) {
+  const parts = String(uri || '').split('/')
+  return parts.length >= 5 ? parts[parts.length - 1] : null
+}
+function didOfUri(uri) {
+  const s = String(uri || '')
+  return s.startsWith('at://') ? s.slice(5).split('/')[0] || null : null
+}
+
+/**
+ * Someone's entry read cold off their PDS, as a feed item: the entry record
+ * `{ uri, value }`, its tracker record `{ value }` (or null), and their
+ * Bluesky profile `{ handle, displayName, avatar }` (or null). `did` and
+ * `rkey` default to the entry URI's. Salvaged from `ActivityDetailSheet`.
+ */
+export function feedItemFromRecords(entry, tracker, profile, { did = null, rkey = null } = {}) {
+  if (!entry) return null
+  const ev = entry.value || {}
+  const tv = tracker?.value || {}
+  const p = profile || {}
+  const owner = did || didOfUri(entry.uri)
+  return {
+    id: entry.uri,
+    uri: entry.uri,
+    actorDid: owner,
+    actorHandle: p.handle || null,
+    actorName: p.displayName || p.handle || null,
+    actorAvatar: p.avatar || '',
+    trackerUri: ev.tracker || null,
+    engagement: tv.engagement || null,
+    substrate: ev.trackerKind || 'number',
+    inputMethod: inputMethodOf({ value: tv }),
+    name: tv.name || 'a tracker',
+    icon: tv.icon || '',
+    color: tv.color || '',
+    unit: tv.unit || '',
+    scale: tv.scale || 0,
+    goal: tv.goal || null,
+    rating: tv.rating || null,
+    fieldSchema: Array.isArray(tv.fields) ? tv.fields : null,
+    date: ev.date,
+    value: ev.value,
+    title: ev.title || '',
+    note: ev.note || '',
+    choice: ev.choice || '',
+    fields: ev.fields || null,
+    startedAt: ev.startedAt || null,
+    endedAt: ev.endedAt || null,
+    images: ev.images || [],
+    createdAt: ev.createdAt || null,
+    type: 'entry',
+    rkey: rkey || rkeyOfUri(entry.uri),
+  }
+}
+
+const isPublic = (v) => v?.visibility === 'public'
+const inSpace = (t) => !!(t?.space || spaceOfUri(t?.uri))
+
+/**
+ * Your own entries (and finished project steps) as feed items, newest first,
+ * shaped exactly like `feedService.enrichEntries` rows plus `type`, `rkey`,
+ * `result`, `total`, `mine: true` and the `tracker` / `entry` records. Imports
+ * (`backfill`) never appear.
+ *
+ * By default only what the public feed could show: a public tracker outside
+ * any space, and an entry whose own visibility (else its tracker's) is
+ * public. `includeUnlisted: true` keeps everything.
+ *
+ * `totalOf(tracker, entries, date, now)` returns the running-total words for
+ * an item's day (e.g. `readings.runningTotal(...).text`); without it `total`
+ * is ''.
+ *
+ * @param {Array} trackers          the store's trackers
+ * @param {object} entriesByTracker the store's entries by tracker URI
+ * @param {object} opts             { did, handle, from, to, now, totalOf, includeUnlisted }
+ */
+export function myFeedItems(
+  trackers = [],
+  entriesByTracker = {},
+  { did = null, handle = null, from = null, to = null, now = new Date(), totalOf = null, includeUnlisted = false } = {},
+) {
+  const all = trackers || []
+  const shown = includeUnlisted ? all : all.filter((t) => isPublic(t?.value) && !inSpace(t))
+  const byUri = Object.fromEntries(shown.map((t) => [t.uri, t]))
+  const out = []
+  for (const g of buildFeed(shown, entriesByTracker || {})) {
+    if (from && g.date < from) continue
+    if (to && g.date > to) continue
+    for (const it of g.items) {
+      const t = byUri[it.uri]
+      if (!t) continue
+      const entry = it.rkey ? (entriesByTracker[it.uri] || []).find((e) => e.rkey === it.rkey) : null
+      const ev = entry?.value || {}
+      if (!includeUnlisted && entry && !isPublic(ev.visibility ? ev : t.value)) continue
+      out.push({
+        id: it.id,
+        uri: entry?.uri || it.uri,
+        actorDid: did,
+        actorHandle: handle,
+        actorName: null,
+        actorAvatar: '',
+        trackerUri: it.uri,
+        substrate: it.substrate,
+        inputMethod: it.inputMethod || null,
+        name: it.name,
+        icon: it.icon || '',
+        unit: it.unit || '',
+        scale: it.scale || 0,
+        color: t.value?.color || null,
+        date: it.date,
+        createdAt: it.createdAt,
+        startedAt: ev.startedAt || null,
+        endedAt: ev.endedAt || null,
+        value: it.value,
+        title: it.title || '',
+        note: it.note || '',
+        choice: it.choice || '',
+        fields: ev.fields || null,
+        result: ev.result || '',
+        images: it.images || [],
+        type: it.type,
+        rkey: it.rkey || null,
+        total: totalOf ? totalOf(t, entriesByTracker[it.uri] || [], it.date, now) || '' : '',
+        mine: true,
+        tracker: t,
+        entry: entry || null,
+      })
+    }
+  }
+  return out
+}
+
+/**
+ * The running clock as one live item (`id: '<uri>:live'`, `live: true`). It
+ * is not a record yet: no entry URI, nothing to like or reply to until the
+ * clock stops and files it. Null without a running clock on a known tracker.
+ */
+export function runningItem(runningTimer, trackers = [], now = new Date(), did = null) {
+  if (!runningTimer?.trackerUri) return null
+  const t = (trackers || []).find((x) => x.uri === runningTimer.trackerUri)
+  if (!t) return null
+  const start = timeOf(runningTimer.startedAt)
+  if (!start) return null
+  const secs = Math.max(0, Math.round((now - start) / 1000))
+  return {
+    id: `${t.uri}:live`,
+    uri: t.uri,
+    trackerUri: t.uri,
+    actorDid: did,
+    substrate: 'time',
+    name: t.value?.name || 'Untitled',
+    color: t.value?.color || null,
+    choice: runningTimer.category || '',
+    date: dayKeyOf(start),
+    createdAt: now.toISOString(),
+    startedAt: runningTimer.startedAt,
+    endedAt: now.toISOString(),
+    value: secs,
+    live: true,
+    mine: true,
+    total: `${formatDurationPadded(secs)} today`,
+  }
+}
+
+/* ==========================================================================
+   AppView items back into records (someone else's public trackers)
+   ========================================================================== */
+
+/**
+ * Feed items regrouped as `{ [trackerUri]: entry[] }` in the store's entry
+ * shape (`{ rkey, value: { date, value, createdAt, note, title, choice,
+ * fields } }`), so the kept derivations (`goals`, `metrics`, readings) can run
+ * over someone else's public entries. Items without a tracker are skipped.
+ * Salvaged from `profileView.publicTracks`.
+ */
+export function entriesFromItems(items) {
+  const out = {}
+  for (const it of items || []) {
+    if (!it?.trackerUri) continue
+    const list = out[it.trackerUri] || (out[it.trackerUri] = [])
+    list.push({
+      rkey: String(it.uri || it.id || '')
+        .split('/')
+        .pop(),
+      value: {
+        date: it.date,
+        value: it.value,
+        createdAt: it.createdAt,
+        note: it.note || '',
+        title: it.title || '',
+        choice: it.choice || '',
+        fields: it.fields || undefined,
+      },
+    })
+  }
+  return out
+}
+
+/**
+ * A discovery row (`feedService.loadPublicTrackers`, data-map §3.15) as a
+ * tracker record `{ uri, substrate, value }`, or null without a URI.
+ */
+export function trackerFromRow(row) {
+  if (!row?.uri) return null
+  return { uri: row.uri, substrate: row.kind, value: row.record || {} }
+}

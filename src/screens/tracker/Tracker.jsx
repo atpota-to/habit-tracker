@@ -1,0 +1,252 @@
+// A tracker's page (plan P4.3; spec §6 "A tracker"; artboard D6) at its public
+// permalink (/profile/:actor/:nsid/:rkey, or the /space/… form). This is the
+// place for full control (D-15): the head in its colour with this week's
+// figure, the month, where it is asked and who can see it, the part that fits
+// what it tracks, its history (edit and delete any entry), and at the foot
+// the main action with a quick pick. app/RecordRoute.jsx sends the record here
+// with `uri` (null while a handle in the link resolves) and the old suffix:
+// 'history' (the whole history) or 'log' (the page with the log sheet open).
+// Someone else's public tracker at the same address is read only, with
+// "Track this too" (RemoteTracker). On a phone the sync words (spec §10.5)
+// sit in the head's back row, since the page has no ScreenHeader to carry
+// them (as RemoteTracker does); on desktop they are in the sidebar. Arriving
+// from the "stopped on two devices" toast (`state.focus = 'reconcile'`,
+// app/effects/ReconcileTimerWatcher), focus goes to that card.
+import { useEffect, useId, useRef } from 'react'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
+import { Button, Empty, Loading, PageBody, SkeletonText, SolidHero, SolidPanel } from '../../ui'
+import { Screen, ScreenHeader } from '../../app/Screen.jsx'
+import SyncStatus from '../../app/SyncStatus.jsx'
+import { TRACKERS_PATH, trackerPath, trackerSettingsPath, useBack } from '../../app/nav.js'
+import { openLogSheet } from '../../app/overlays.js'
+import { useTrackers } from '../../state/trackerStore.js'
+import { useSync } from '../../state/syncStore.js'
+import { useAuth } from '../../hooks/useAuth.js'
+import { useIsMobile } from '../../hooks/useIsMobile.js'
+import { useMinute } from '../../hooks/useMinute.js'
+import { useTrackerClock } from '../../hooks/useTrackerClock.js'
+import { heroModel, mainAction } from '../../utils/trackerPage.js'
+import { splitAtUri } from '../../utils/permalinks.js'
+import TrackerBody, { TrackerHistorySection } from './TrackerBody.jsx'
+import TrackerFoot from './TrackerFoot.jsx'
+import { TimeConflicts } from './time/TimeParts.jsx'
+import { substrateOf } from '../../constants/kinds.js'
+import { FullHistory } from './History.jsx'
+import RemoteTracker from './RemoteTracker.jsx'
+import { TrackerGlyph } from '../shared/TrackerGlyph.jsx'
+import { colorIdOf } from '../../utils/trackerGlyph.js'
+import s from './Tracker.module.css'
+
+/** Is a record's repo the signed-in account's? */
+export function isMine(uri, did) {
+  const p = splitAtUri(uri)
+  return !!p && !!did && p.did === did
+}
+
+function Waiting({ name, back }) {
+  const titleId = useId()
+  return (
+    <Screen name={name} labelledBy={titleId}>
+      <ScreenHeader back={back} title="Tracker" titleId={titleId} />
+      <PageBody className={s.state}>
+        <div className={s.stateInner}>
+          <Loading label="Loading the tracker">
+            <SkeletonText lines={3} />
+          </Loading>
+        </div>
+      </PageBody>
+    </Screen>
+  )
+}
+
+function Gone({ name, back, offline = false }) {
+  const titleId = useId()
+  return (
+    <Screen name={name} labelledBy={titleId}>
+      <ScreenHeader back={back} title="Tracker" titleId={titleId} />
+      <PageBody className={s.state}>
+        <div className={s.stateInner}>
+          <Empty
+            title={offline ? "This tracker isn't on this device yet" : 'This tracker is gone'}
+            live={offline || undefined}
+            action={
+              <Button variant="secondary" href={TRACKERS_PATH} linkAs={Link}>
+                All trackers
+              </Button>
+            }
+          >
+            {offline ? 'It needs a connection to load. It will open once you are back online.' : 'It may have been deleted, here or on another device.'}
+          </Empty>
+        </div>
+      </PageBody>
+    </Screen>
+  )
+}
+
+function HistoryPage({ tracker }) {
+  const titleId = useId()
+  const store = useTrackers()
+  const now = useMinute()
+  const name = tracker.value?.name || 'Tracker'
+  const back = useBack(trackerPath(tracker.uri), name)
+  return (
+    <Screen name="tracker-history" labelledBy={titleId}>
+      <ScreenHeader back={back} title="History" titleId={titleId} />
+      <PageBody className={s.state}>
+        <div className={s.stateInner}>
+          <FullHistory tracker={tracker} entries={store.entriesByTracker[tracker.uri] || []} now={now} />
+        </div>
+      </PageBody>
+    </Screen>
+  )
+}
+
+/**
+ * The phone foot is the page's bottom bar, as tall as what it holds (a time
+ * tracker's category row makes it two rows): its height goes on <html> as
+ * --foot-h, so a focused control scrolls clear of it and toasts sit above it
+ * (Tracker.module.css).
+ */
+function useFootHeight(ref, on) {
+  useEffect(() => {
+    const el = ref.current
+    if (!on || !el) return undefined
+    const root = document.documentElement
+    const apply = () => root.style.setProperty('--foot-h', `${Math.ceil(el.getBoundingClientRect().height)}px`)
+    apply()
+    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(apply) : null
+    ro?.observe(el)
+    return () => {
+      ro?.disconnect()
+      root.style.removeProperty('--foot-h')
+    }
+  }, [ref, on])
+}
+
+// The arrivals already handed to the reconcile card, by location key, so a
+// re-render (or the card's own refocus after Keep) never pulls focus back.
+const reconcileArrivals = new Set()
+
+/** Arriving with `state.focus = 'reconcile'`: focus the double stop's card heading once it is drawn. */
+function useReconcileArrival() {
+  const location = useLocation()
+  useEffect(() => {
+    if (location.state?.focus !== 'reconcile' || reconcileArrivals.has(location.key)) return undefined
+    let tries = 0
+    let raf = 0
+    const go = () => {
+      const heading = document.querySelector('#main [data-reconcile] h2, #main [data-reconcile] h3')
+      // Marked done only once it happens (or gives up), so StrictMode's second run still does it.
+      if (heading || tries >= 60) reconcileArrivals.add(location.key)
+      if (heading) {
+        heading.setAttribute('tabindex', '-1')
+        heading.focus({ preventScroll: true })
+        heading.closest('[data-reconcile]')?.scrollIntoView?.({ block: 'nearest' })
+        return
+      }
+      // The store may still be reading the sessions: try for about a second.
+      if (tries++ < 60) raf = requestAnimationFrame(go)
+    }
+    raf = requestAnimationFrame(go)
+    return () => cancelAnimationFrame(raf)
+  }, [location.key, location.state])
+}
+
+function Page({ tracker }) {
+  const titleId = useId()
+  useReconcileArrival()
+  const phone = useIsMobile()
+  const store = useTrackers()
+  const now = useMinute()
+  const { liveFor, running } = useTrackerClock()
+  const back = useBack(TRACKERS_PATH, 'Trackers')
+  const entries = store.entriesByTracker[tracker.uri] || []
+  const ctx = { trackers: store.trackers, entriesByTracker: store.entriesByTracker }
+  const h = heroModel(tracker, entries, { now, ctx, liveSeconds: liveFor(tracker.uri) })
+  const name = tracker.value?.name || 'Untitled'
+  // On a phone the foot is the page's bottom bar (D6), so the tab bar steps
+  // aside for it (app/Shell.module.css, data-tabbar="off").
+  const act = mainAction(tracker, entries, running, { ctx, now })
+  const hasFoot = !!(act.main || act.quick || act.reason)
+  const footRef = useRef(null)
+  useFootHeight(footRef, phone && hasFoot)
+  // On desktop a double stop comes before the foot, so Start is not the first thing under the head.
+  const time = substrateOf(tracker) === 'time'
+  return (
+    <Screen name="tracker" labelledBy={titleId} data-tabbar={phone && hasFoot ? 'off' : undefined}>
+      <div className={s.page}>
+        <SolidHero
+          color={colorIdOf(tracker)}
+          back={back}
+          backActions={
+            <>
+              {phone && <SyncStatus layout="phone" surface="solid" />}
+              <Button variant="text" size="sm" href={trackerSettingsPath(tracker.uri)} linkAs={Link} aria-label={`Edit ${name}`}>
+                Edit
+              </Button>
+            </>
+          }
+          icon={<TrackerGlyph tracker={tracker} size={24} />}
+          title={name}
+          titleId={titleId}
+          description={tracker.value?.archivedAt ? 'Archived' : undefined}
+          figureLabel={h.label || undefined}
+          value={h.value ?? undefined}
+          unit={h.unit || undefined}
+          progress={h.progress || undefined}
+          note={h.note || undefined}
+        />
+        <SolidPanel className={s.panel}>
+          {!phone && time && <TimeConflicts tracker={tracker} />}
+          {!phone && <TrackerFoot tracker={tracker} size="md" className={s.deskFoot} />}
+          <div className={s.cols}>
+            <TrackerBody tracker={tracker} history={phone} conflicts={phone} />
+            {!phone && (
+              <div className={s.rail}>
+                <TrackerHistorySection tracker={tracker} />
+              </div>
+            )}
+          </div>
+          {phone && hasFoot && (
+            <div ref={footRef} className={s.stickyFoot} data-sticky-foot="">
+              <TrackerFoot tracker={tracker} />
+            </div>
+          )}
+        </SolidPanel>
+      </div>
+    </Screen>
+  )
+}
+
+export default function Tracker({ uri, suffix }) {
+  const { session } = useAuth()
+  const { trackers, status, settledAt } = useTrackers()
+  const { online } = useSync()
+  const navigate = useNavigate()
+  const back = useBack(TRACKERS_PATH, 'Trackers')
+  const tracker = uri ? trackers.find((t) => t.uri === uri) : undefined
+  const mine = isMine(uri, session?.did)
+
+  // …/log opens the log sheet over the page once, and the address becomes the page's.
+  const opened = useRef(false)
+  useEffect(() => {
+    if (suffix !== 'log' || !tracker || opened.current) return
+    opened.current = true
+    openLogSheet(tracker.uri)
+    navigate(trackerPath(tracker.uri), { replace: true })
+  }, [suffix, tracker, navigate])
+
+  const name = suffix === 'history' ? 'tracker-history' : 'tracker'
+  if (!uri) return <Waiting name={name} back={back} />
+  if (!tracker) {
+    if (!mine) return <RemoteTracker uri={uri} />
+    // A cached snapshot makes the store ready at once, so "gone" waits for
+    // this session's load to come back; offline, it says what it needs.
+    if (status === 'ready' && settledAt) return <Gone name={name} back={back} />
+    if (status === 'ready' && !online) return <Gone name={name} back={back} offline />
+    return <Waiting name={name} back={back} />
+  }
+  if (suffix === 'history') return <HistoryPage tracker={tracker} />
+  return <Page tracker={tracker} />
+}
+

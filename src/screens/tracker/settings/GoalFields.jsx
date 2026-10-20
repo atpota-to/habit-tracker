@@ -1,0 +1,250 @@
+// The goal (D9 "Want a goal?"): no goal, a streak, an amount to reach, a
+// range or a limit, as ChoiceCards, with the chosen one's settings inside its
+// card. Every edit emits a whole `#goal` (hooks/useGoalForm.js over
+// utils/goalForm.js); a form's goal first says which column it measures.
+import { useCallback, useId, useMemo, useRef } from 'react'
+import { ChoiceCard, ChoiceGroup, FieldLabel, Segmented, Select, Stepper } from '../../../ui'
+import { useGoalForm } from '../../../hooks/useGoalForm.js'
+import { GOAL_KIND_WORDS, bindingId, bindingOptions, goalContext, goalKindsFor, resolveBinding } from '../../../utils/goalForm.js'
+import { defaultGoal, goalLineFor, shapeOf } from '../../../utils/trackerForm.js'
+import { formatNum } from '../../../utils/format.js'
+import { toStored } from '../../../utils/scale.js'
+import s from './Form.module.css'
+
+const AGG_WORDS = { sum: 'in total', mean: 'on average', latest: 'latest one' }
+const AGG_ORDER = ['sum', 'mean', 'latest']
+const FREQ_ITEMS = [
+  { value: 'daily', label: 'a day' },
+  { value: 'weekly', label: 'a week' },
+  { value: 'monthly', label: 'a month' },
+]
+const SUM_PERIODS = [
+  { value: 'day', label: 'a day' },
+  { value: 'week', label: 'a week' },
+  { value: 'month', label: 'a month' },
+  { value: 'all', label: 'in all' },
+]
+const MEAN_PERIODS = [
+  { value: 'week', label: 'each week' },
+  { value: 'month', label: 'each month' },
+]
+
+const fmt = (v) => formatNum(Math.round(Number(v) * 1000) / 1000)
+
+// "1 glass less", "0.5 km more": a nudge names one step in its own number.
+function singular(unit) {
+  const u = String(unit || '')
+  if (/ies$/.test(u)) return u.replace(/ies$/, 'y')
+  if (/(ss|sh|ch|x)es$/.test(u)) return u.replace(/es$/, '')
+  if (/[^s]s$/.test(u) && u.length > 2) return u.replace(/s$/, '')
+  return u
+}
+function nudges(step, unit) {
+  const u = step === 1 ? singular(unit) : unit || ''
+  const one = `${fmt(step)}${u ? ` ${u}` : ''}`
+  return { lessLabel: `${one} less`, moreLabel: `${one} more` }
+}
+
+/** A goal of `type` to start on, for this tracker's shape (a form's binds its first number). */
+export function startGoal(type, shape) {
+  if (type === 'none') return null
+  if (shape.substrate === 'dataset' && type !== 'streak') {
+    const opt = bindingOptions(shape.fields, shape.rollups, type)[0]
+    if (!opt) return null
+    const bind = { basis: opt.basis, ...(opt.key ? { key: opt.key } : {}) }
+    const sc = opt.scale || 0
+    if (type === 'reach') return opt.basis === 'count' ? { type, ...bind, targetValue: 10 } : { type, ...bind, aggregation: 'sum', direction: 'increase', targetValue: toStored(10, sc), period: 'week', scope: 'current' }
+    if (type === 'range') return { type, ...bind, min: toStored(1, sc), max: toStored(10, sc) }
+    return { type, ...bind, targetValue: toStored(10, sc), direction: 'decrease', cadence: { frequency: 'daily' } }
+  }
+  return defaultGoal(type, shape) || { type }
+}
+
+function Amount({ gf, ctx, label }) {
+  const { form, set, isCount, isTime } = gf
+  if (isTime) {
+    return (
+      <div className={s.stepperPair}>
+        <div>
+          <span className={s.miniLabel}>Hours</span>
+          <Stepper label={`${label}, hours`} value={Number(form.targetHours) || 0} min={0} max={168} unit="h" lessLabel="1 hour less" moreLabel="1 hour more" onChange={(v) => set({ targetHours: String(v) })} />
+        </div>
+        <div>
+          <span className={s.miniLabel}>Minutes</span>
+          <Stepper label={`${label}, minutes`} value={Number(form.targetMinutes) || 0} min={0} max={55} step={5} unit="m" lessLabel="5 minutes less" moreLabel="5 minutes more" onChange={(v) => set({ targetMinutes: String(v) })} />
+        </div>
+      </div>
+    )
+  }
+  const unit = isCount ? (ctx.substrate === 'game' ? 'games' : ctx.substrate === 'dataset' ? 'rows' : 'entries') : ctx.unit || undefined
+  const step = isCount || !ctx.scale ? 1 : ctx.bounds ? 0.5 : 0.5
+  const value = Number(form.targetValue) || 0
+  return (
+    <div className={s.stepperRow}>
+      <Stepper
+        label={label}
+        value={value}
+        step={step}
+        min={ctx.bounds ? ctx.bounds.min : step}
+        max={ctx.bounds ? ctx.bounds.max : undefined}
+        unit={unit}
+        format={fmt}
+        {...nudges(step, unit)}
+        onChange={(v) => set({ targetValue: String(v) })}
+      />
+    </div>
+  )
+}
+
+function GoalParams({ type, goal, onChange, onNormalize, shape }) {
+  const binding = shape.substrate === 'dataset' && type !== 'streak' ? resolveBinding(goal, shape.fields, shape.rollups) : null
+  const ctx = goalContext({ type, substrate: shape.substrate, inputMethod: shape.inputMethod, scale: shape.scale, unit: shape.unit, rating: shape.rating, binding })
+  // The form emits the goal it read as soon as it mounts: a stored goal in
+  // the form's own words (a default scope, an explicit direction). That first
+  // emit is not an edit, so settings can take it as the baseline.
+  const first = useRef(true)
+  const emit = useCallback(
+    (g) => {
+      if (first.current) {
+        first.current = false
+        ;(onNormalize || onChange)(g)
+      } else onChange(g)
+    },
+    [onChange, onNormalize],
+  )
+  const gf = useGoalForm(ctx, goal, emit)
+  const { form, set } = gf
+  const freqId = useId()
+  const bindOpts = ctx.needsBinding ? bindingOptions(shape.fields, shape.rollups, type) : []
+
+  // A goal bound to a column or a total that is gone shows "Choose", so
+  // picking any option (the first included) rebinds it.
+  const bound = bindOpts.some((o) => o.id === bindingId(binding))
+  const bind = ctx.needsBinding && bindOpts.length > 0 && (
+    <Select
+      label="What it measures"
+      lead="Measures"
+      look="outline"
+      value={bound ? bindingId(binding) : ''}
+      options={[...(bound ? [] : [{ value: '', label: 'Choose one', disabled: true }]), ...bindOpts.map((o) => ({ value: o.id, label: o.label }))]}
+      onChange={(id) => {
+        const o = bindOpts.find((x) => x.id === id)
+        if (o) onChange({ ...(goal || { type }), type, basis: o.basis, key: o.key || undefined })
+      }}
+    />
+  )
+
+  if (type === 'streak') {
+    return (
+      <div className={s.params}>
+        <div className={s.stepperRow}>
+          <Stepper
+            label="How many times"
+            value={Math.max(1, Number(form.timesPerPeriod) || 1)}
+            min={1}
+            max={99}
+            unit={Number(form.timesPerPeriod) > 1 ? 'times' : 'time'}
+            lessLabel="1 time fewer"
+            moreLabel="1 time more"
+            onChange={(v) => set({ timesPerPeriod: String(v) })}
+          />
+        </div>
+        <Segmented kind="radio" label="Every" surface="sunken" value={form.frequency} items={FREQ_ITEMS} onChange={(frequency) => set({ frequency })} />
+      </div>
+    )
+  }
+
+  if (type === 'reach') {
+    const aggs = AGG_ORDER.filter((a) => gf.aggs.includes(a))
+    const agg = form.aggregation || gf.defaultAgg
+    return (
+      <div className={s.params}>
+        {bind}
+        <Amount gf={gf} ctx={ctx} label="The amount to reach" />
+        {!gf.isCount && agg === 'sum' && (
+          <Segmented kind="radio" label="Over" surface="sunken" value={form.sumPeriod || 'all'} items={gf.isTime ? SUM_PERIODS.filter((p) => p.value !== 'all') : SUM_PERIODS} onChange={(sumPeriod) => set({ sumPeriod })} />
+        )}
+        {!gf.isCount && agg === 'mean' && (
+          <Segmented kind="radio" label="Averaged over" surface="sunken" value={form.period === 'month' ? 'month' : 'week'} items={MEAN_PERIODS} onChange={(period) => set({ period })} />
+        )}
+        {!gf.isCount && aggs.length > 1 && (
+          <Segmented kind="radio" label="Counting" surface="sunken" value={agg} items={aggs.map((a) => ({ value: a, label: AGG_WORDS[a] }))} onChange={(aggregation) => set({ aggregation })} />
+        )}
+        {gf.pace && <p className={s.note}>{gf.pace}</p>}
+      </div>
+    )
+  }
+
+  if (type === 'range') {
+    const step = ctx.scale ? 0.5 : 1
+    return (
+      <div className={s.params}>
+        {bind}
+        <div className={s.stepperPair}>
+          <div>
+            <span className={s.miniLabel}>From</span>
+            <Stepper label="The lowest" value={Number(form.min) || 0} step={step} min={ctx.bounds ? ctx.bounds.min : 0} max={ctx.bounds ? ctx.bounds.max : undefined} unit={ctx.unit || undefined} format={fmt} {...nudges(step, ctx.unit)} onChange={(v) => set({ min: String(v), max: String(Math.max(v, Number(form.max) || 0)) })} />
+          </div>
+          <div>
+            <span className={s.miniLabel}>To</span>
+            <Stepper label="The highest" value={Number(form.max) || 0} step={step} min={Number(form.min) || 0} max={ctx.bounds ? ctx.bounds.max : undefined} unit={ctx.unit || undefined} format={fmt} {...nudges(step, ctx.unit)} onChange={(v) => set({ max: String(v) })} />
+          </div>
+        </div>
+      </div>
+    )
+  }
+
+  // limit
+  return (
+    <div className={s.params}>
+      {bind}
+      <Amount gf={gf} ctx={ctx} label="The most" />
+      <div className={s.group}>
+        <FieldLabel id={freqId}>Each</FieldLabel>
+        <Segmented kind="radio" labelledBy={freqId} surface="sunken" value={form.frequency} items={FREQ_ITEMS} onChange={(frequency) => set({ frequency })} />
+      </div>
+    </div>
+  )
+}
+
+/**
+ * @param {{ draft: object, goal: object|null, onChange: (goal: object|null) => void,
+ *   onNormalize?: (goal: object) => void, legend?: string, hideLegend?: boolean }} props
+ *   onNormalize gets the goal the form first reads back (not an edit);
+ *   without it that goes to onChange.
+ */
+export default function GoalFields({ draft, goal, onChange, onNormalize, legend = 'Goal', hideLegend = true }) {
+  const shape = useMemo(() => shapeOf(draft), [draft])
+  const kinds = goalKindsFor(shape.substrate, shape.inputMethod)
+  if (!kinds.length) return <p className={s.note}>A project's goal is to finish its steps, so it needs no other.</p>
+  const type = goal?.type || 'none'
+  const canBind = (k) => shape.substrate !== 'dataset' || k === 'none' || k === 'streak' || bindingOptions(shape.fields, shape.rollups, k).length > 0
+  return (
+    <ChoiceGroup
+      legend={legend}
+      hideLegend={hideLegend}
+      value={type}
+      onChange={(k) => {
+        if (k === type) return
+        onChange(startGoal(k, shape))
+      }}
+    >
+      {kinds.map((k) => {
+        const words = GOAL_KIND_WORDS[k]
+        const chosen = k === type
+        const disabled = !canBind(k)
+        return (
+          <ChoiceCard
+            key={k}
+            value={k}
+            title={words.long}
+            description={chosen && k !== 'none' ? goalLineFor(goal, shape) || words.blurb : disabled ? 'Add a number column to measure' : words.blurb}
+            disabled={disabled}
+          >
+            {chosen && k !== 'none' ? <GoalParams key={k} type={k} goal={goal} onChange={onChange} onNormalize={onNormalize} shape={shape} /> : null}
+          </ChoiceCard>
+        )
+      })}
+    </ChoiceGroup>
+  )
+}

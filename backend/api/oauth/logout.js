@@ -5,6 +5,7 @@
 
 const oauthClient = require('../../lib/oauth-client');
 const { frontendSessionStore, sessionStore } = require('../../lib/oauth-storage');
+const { deleteSubscriptionsForDid: deletePushSubscriptionsForDid } = require('../../lib/push-store');
 
 module.exports = async (req, res) => {
   // Handle CORS preflight
@@ -69,6 +70,15 @@ module.exports = async (req, res) => {
       console.log(`🗑️ [Logout] About to delete frontend sessions for: ${userDid}`);
       await frontendSessionStore.deleteAllForUser(userDid);
       console.log(`✅ [Logout] Frontend session deletion completed for: ${userDid}`);
+
+      // Check-in reminders (P6.3): every browser of the account stops being
+      // reminded, as every session of it just ended. Each holds that device's
+      // check-in times (sql/024), which have no reason to outlive the session.
+      try {
+        await deletePushSubscriptionsForDid(userDid);
+      } catch (pushError) {
+        console.warn(`⚠️ [Logout] Could not delete reminder subscriptions:`, pushError.message);
+      }
     } else {
       console.log(`⚠️ [Logout] Could not validate session token, deleting single token`);
       // Session token was invalid, but we can still try to delete it

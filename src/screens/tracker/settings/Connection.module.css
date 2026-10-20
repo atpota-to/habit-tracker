@@ -1,0 +1,162 @@
+/*
+ * "From another app" (plan P6.9; not drawn): the connection form New tracker
+ * and a tracker's settings share. It follows the form's rhythm
+ * (Form.module.css): radio cards for the choices (D7, D9), fields with their
+ * labels above (D8), and quiet notes in --dim.
+ */
+.root {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-6);
+  min-width: 0;
+}
+
+/* A heading over a part of the form, where a fieldset's legend would be. */
+.partTitle {
+  margin: 0 0 var(--s-2);
+  padding: 0 var(--s-1);
+  font-size: var(--fs-secondary);
+  line-height: var(--lh-secondary);
+  font-weight: var(--fw-heavy);
+}
+
+.more {
+  align-self: flex-start;
+}
+
+/* The suggestions under a field: their heading, the picks, a quiet line. */
+.suggest {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
+  min-width: 0;
+}
+
+.suggestRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-2) var(--s-3);
+}
+
+/* Field paths are code-ish: let a long one break anywhere inside its pick. */
+.paths :where(button) {
+  overflow-wrap: anywhere;
+}
+
+/* The conditions inside the disclosure. */
+.refine {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-4);
+  padding-top: var(--s-4);
+  min-width: 0;
+}
+
+.condTest {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+/* The preview: a sunken panel with the figures, the week and the notes. */
+.preview {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-3);
+  padding: var(--s-4) var(--s-4) var(--s-4);
+  border-radius: var(--r-card);
+  background: var(--sunken);
+  min-width: 0;
+}
+
+/* On the desktop canvas a sunken panel barely shows: a surface with a ring. */
+@media (min-width: 1000px) {
+  .preview {
+    background: var(--surface);
+    box-shadow: inset 0 0 0 1px var(--line);
+  }
+}
+
+/* The panel has one left edge: its title and notes sit where its figures do. */
+.preview .partTitle,
+.preview .flush {
+  padding-left: 0;
+  padding-right: 0;
+}
+
+/* The radio cards and the "Conditions and dates" row are --sunken, which
+   barely shows on the desktop canvas (1.03:1): there they sit on the surface
+   with a hairline ring, as the preview does. A chosen card keeps its 2px ink
+   ring (ChoiceCard's :has(input:checked) rule outranks this one). */
+@media (min-width: 1000px) {
+  .root .card {
+    background: var(--surface);
+    box-shadow: inset 0 0 0 1px var(--line);
+  }
+
+  .root .disclosure > :first-child > button {
+    background: var(--surface);
+    box-shadow: inset 0 0 0 1px var(--line);
+  }
+}
+
+@media (min-width: 1000px) and (hover: hover) {
+  .root .disclosure > :first-child > button:hover {
+    background: var(--fill);
+  }
+}
+
+.previewHead {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.headline {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: var(--fs-section);
+  line-height: var(--lh-section);
+  font-weight: var(--fw-heavy);
+  overflow-wrap: anywhere;
+}
+
+.line {
+  margin: 0;
+  font-size: var(--fs-secondary);
+  line-height: var(--lh-secondary);
+  font-weight: var(--fw-semibold);
+  color: var(--ink-3);
+}
+
+.week {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-1);
+}
+
+.weekLabel {
+  font-size: var(--fs-caption);
+  line-height: var(--lh-caption);
+  font-weight: var(--fw-bold);
+  color: var(--dim);
+}
+
+.previewFoot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-2);
+}
+
+.skeletonBars {
+  display: flex;
+  align-items: flex-end;
+  gap: 6px;
+  height: 48px;
+}
+
+.skeletonBars > * {
+  flex: 1;
+}

@@ -1,0 +1,60 @@
+/* Progress (D2, DD2, D8): 5px segments with 4px gaps on a phone, 6 and 5 on desktop. */
+.root {
+  --seg-done: var(--white);
+  --seg-now: var(--l-bright);
+  --seg-todo: var(--checkin-track);
+  --count: var(--checkin-dim);
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.root[data-surface-tone='light'] {
+  --seg-done: var(--ink);
+  --seg-now: var(--ink);
+  --seg-todo: var(--icon-dim);
+  --count: var(--dim);
+}
+
+.bar {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  grid-template-columns: repeat(var(--n), minmax(0, 1fr));
+  gap: 4px;
+}
+
+.root[data-size='desktop'] .bar {
+  gap: 5px;
+}
+
+.seg {
+  display: block;
+  height: 5px;
+  border-radius: 3px;
+  background: var(--seg-todo);
+  transition: background-color var(--dur-fade) var(--ease-out);
+}
+
+.root[data-size='desktop'] .seg {
+  height: 6px;
+}
+
+.seg[data-state='done'] {
+  background: var(--seg-done);
+}
+
+.seg[data-state='current'] {
+  background: var(--seg-now);
+}
+
+.count {
+  flex: none;
+  font-size: var(--fs-secondary);
+  line-height: var(--lh-secondary);
+  font-weight: var(--fw-bold);
+  color: var(--count);
+  white-space: nowrap;
+}

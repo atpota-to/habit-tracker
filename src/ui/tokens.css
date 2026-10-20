@@ -1,0 +1,511 @@
+/*
+ * Concept D tokens: every colour, size, font and motion value the new UI uses.
+ * Binding source: docs/design/spec.md §3 (values), §3.3a (dark), §10.1 (fields).
+ *
+ * Rules
+ * - This is the ONLY file in src/ that may contain a hex colour or an rgb()
+ *   literal (scripts/design/check-tokens.mjs enforces it).
+ * - Light values live on :root, dark values on :root[data-theme="dark"]
+ *   (set before first paint by src/app/theme.js). Components never branch on
+ *   the theme; they read var(--token).
+ * - A tracker's colour: put data-label="brick|slate|mustard|moss|plum|kraft|grey"
+ *   on an element and read the --l-* roles inside it. An absent or unknown
+ *   label is grey. Never read the raw --<label>-* palette from a component.
+ * - "@group" comments name the sections the gallery (src/ui/gallery) shows.
+ *
+ * Every text pair is checked for AA in both themes by
+ * `node scripts/design/check-tokens.mjs`; add a pair there when you add a role.
+ */
+
+:root {
+  /* @group Neutrals */
+  --page: #FFFFFF;          /* phone page background */
+  --paper: var(--page);     /* spec 3.1 name for the same thing */
+  --canvas: #F7F6FA;        /* desktop page background */
+  --surface: #FFFFFF;       /* cards, panels, the sidebar */
+  --sunken: #F4F3F8;        /* radio cards, reply input, bar tracks, level card */
+  --fill: #F1F0F5;          /* secondary buttons, icon buttons, segmented track (phone) */
+  --fill-2: #ECEBF1;        /* segmented track (desktop) */
+  --fill-3: #E6E5EC;        /* a segmented track or badge on a sunken card */
+  --fill-on: #E9E8EF;       /* active tab pill, active sidebar item, done step dot */
+  --chip-fill: var(--sunken); /* a chip radio (D4b's day chips): sunken in light, lifted in dark */
+  --raised: #FFFFFF;        /* the raised selected segment */
+  --avatar: #EDECF2;        /* neutral avatar background (people are never coloured) */
+  --white: #FFFFFF;         /* pure white in both themes: Start, picks and done segments on dark */
+
+  /* @group Lines */
+  --rule: #EDECF2;          /* hairlines, row separators, empty ledger cells (decorative) */
+  --line: #E2E0E8;          /* card and control outlines, raised-segment ring */
+  --line-strong: #DAD8E2;   /* kbd bottom edge, level bar track on --sunken */
+  --line-field: #8C8A96;    /* text field and quick-pick outlines, 3:1 (spec 10.1) */
+  --line-dash: #B9B7C3;     /* dashed "still to come" outline; the cell carries hidden text */
+  --grabber: #CFCDD8;       /* sheet grabber (decorative) */
+
+  /* @group Text and icons */
+  --ink: #17161D;           /* text, primary buttons, selected rings, focus ring */
+  --on-ink: #FFFFFF;        /* text on an ink button */
+  --ink-2: #3E3C47;         /* avatar initials, body text on tints */
+  --ink-3: #4A4954;         /* strong secondary text, inactive nav */
+  --dim: #5C5A66;           /* secondary text, captions, meta */
+  --faint: #6F6D79;         /* lowest text colour: only on page, canvas, surface, sunken */
+  --placeholder: var(--faint);
+  --icon-dim: #8C8A96;      /* chevrons and inactive icons only, never text */
+
+  /* @group Keys */
+  --kbd-bg: var(--fill);
+  --kbd-edge: var(--line-strong);
+  --kbd-ink: var(--ink-3);
+
+  /* @group Check-in surface */
+  /* In light the check-in is the one dark surface; in dark it is the one raised one. */
+  --checkin: #17161D;           /* the hero on Home, the sidebar Start button */
+  --checkin-page: #17161D;      /* the check-in flow's page background */
+  --checkin-raised: #22212A;    /* side panels in the desktop check-in */
+  --checkin-chip: #2A2933;      /* queue chips on the hero, current queue row */
+  --checkin-strip: #26252E;     /* the undo strip */
+  --checkin-key: #2E2D36;       /* kbd on dark */
+  --checkin-track: #6B6A75;     /* progress segments still to come (3:1 on the page) */
+  --checkin-ink: #FFFFFF;       /* text on dark */
+  --checkin-ink-2: #D6D4DE;     /* queue rows not yet current */
+  --checkin-dim: #C4C2CF;       /* secondary text on dark */
+  --checkin-faint: #B4B2BE;     /* tertiary text on dark */
+  --checkin-kbd-ink: #E2E0EA;   /* kbd text on dark */
+  --checkin-on: #FFFFFF;        /* the white Start button (same in both themes) */
+  --checkin-on-ink: #17161D;    /* text on the white Start button */
+  --checkin-focus: #FFFFFF;     /* focus ring on dark */
+  --checkin-sidebar: var(--checkin);           /* the sidebar's "6 to go · Start" button */
+  --checkin-sidebar-go: transparent;           /* its Start word: plain words in light */
+  --checkin-sidebar-go-ink: var(--checkin-ink);
+
+  /* spec 3.2 names, kept as aliases of the themed check-in tokens */
+  --night: var(--checkin);
+  --night-raised: var(--checkin-raised);
+  --night-chip: var(--checkin-chip);
+  --night-strip: var(--checkin-strip);
+  --night-key: var(--checkin-key);
+  --night-track: var(--checkin-track);
+  --night-dim: var(--checkin-dim);
+  --night-faint: var(--checkin-faint);
+
+  /* @group On a label solid */
+  /* Overlays on a check-in card or any label solid; the same in both themes. */
+  --on-solid-wash: rgba(23, 22, 29, .18);    /* chips, nudge buttons, unselected picks */
+  --on-solid-wash-2: rgba(23, 22, 29, .22);  /* the "Off your profile" pill on a card */
+
+  /* @group Focus */
+  --focus: var(--ink);          /* overridden to white on [data-surface="dark"] */
+  --focus-w: 3px;
+  --focus-offset: 2px;
+
+  /* @group Depth */
+  --shadow-hairline: 0 1px 0 var(--rule);
+  --shadow-hairline-top: 0 -1px 0 var(--rule);
+  --shadow-raised: 0 1px 2px rgba(23, 22, 29, .14), 0 0 0 1px var(--line);
+  --shadow-card: 0 20px 40px rgba(0, 0, 0, .35);   /* the check-in card on dark */
+  --shadow-sheet: 0 -10px 40px rgba(0, 0, 0, .2);
+  --shadow-dialog: 0 20px 60px rgba(23, 22, 29, .24);
+  --scrim: rgba(23, 22, 29, .45);
+  --solid-ring: transparent;     /* the inner ring every solid gets on a surface in dark */
+  --solid-ring-w: 1.5px;         /* the mustard outline in light; 1px ring in dark */
+
+  /* @group Type */
+  --font-display: 'Gabarito', ui-sans-serif, system-ui, sans-serif;
+  --font-text: 'Rethink Sans', ui-sans-serif, system-ui, sans-serif;
+
+  --fw-regular: 400;
+  --fw-medium: 500;
+  --fw-semibold: 600;
+  --fw-bold: 700;
+  --fw-heavy: 800;
+
+  --ls-tight: -0.02em;
+  --ls-tighter: -0.03em;
+
+  --fs-hero-xl: 62px;   --lh-hero-xl: 62px;   /* hero number (desktop): 6 to go, 3rd */
+  --fs-hero: 48px;      --lh-hero: 50px;      /* hero number (phone), card question (desktop) */
+  --fs-question: 40px;  --lh-question: 44px;  /* card question (phone) */
+  --fs-title-xl: 42px;  --lh-title-xl: 48px;  /* page title (desktop) */
+  --fs-title: 34px;     --lh-title: 40px;     /* page title (phone) */
+  --fs-subtitle: 28px;  --lh-subtitle: 32px;  /* sub-page title */
+  --fs-sheet: 26px;     --lh-sheet: 30px;     /* sheet title */
+  --fs-section: 19px;   --lh-section: 24px;   /* section heading (display) */
+  --fs-button: 20px;    --lh-button: 24px;    /* primary button (display) */
+  --fs-button-sm: 18px; --lh-button-sm: 22px; /* primary button in a panel */
+  --fs-row: 16px;       --lh-row: 22px;       /* row title */
+  --fs-row-sm: 15px;    --lh-row-sm: 20px;
+  --fs-body: 15px;      --lh-body: 21px;      /* notes, bios */
+  --fs-secondary: 14px; --lh-secondary: 20px;
+  --fs-caption: 13px;   --lh-caption: 18px;   /* caption, meta */
+  --fs-micro: 12px;     --lh-micro: 16px;     /* tab label, kbd, ledger header */
+
+  /* @group Radius */
+  --r-checkin-card: 36px;
+  --r-sheet: 32px;          /* sheet top */
+  --r-hero: 32px;           /* phone hero */
+  --r-hero-desk: 30px;      /* desktop hero */
+  --r-card: 24px;           /* cards, tiles, feed cards (24-26) */
+  --r-card-lg: 26px;
+  --r-choice: 22px;         /* radio cards */
+  --r-button: 20px;         /* primary buttons (56px) */
+  --r-field: 16px;          /* fields, segmented tracks (16-18) */
+  --r-pick: 18px;           /* quick picks */
+  --r-segment: 12px;        /* segments (12-14) */
+  --r-nav: 14px;            /* nav items, chips */
+  --r-chip: 14px;
+  --r-cell: 10px;           /* ledger cells */
+  --r-kbd: 6px;
+  --r-full: 999px;          /* pills and avatars */
+
+  /* @group Space */
+  --s-1: 4px;
+  --s-2: 8px;
+  --s-3: 12px;
+  --s-4: 16px;
+  --s-5: 20px;
+  --s-6: 24px;
+  --s-7: 28px;
+  --s-8: 32px;
+  --s-10: 40px;
+  --s-12: 48px;
+  --s-14: 56px;
+  --s-16: 64px;
+  --gutter: 16px;           /* phone side gutter */
+  --gutter-title: 22px;     /* headings sit at 22px on phone */
+  --main-pad: clamp(16px, 4vw, 48px);
+  --content-max: 1120px;
+
+  /* @group Sizes */
+  --target: 44px;           /* minimum target */
+  --button-h: 56px;         /* primary */
+  --button-h-panel: 52px;   /* primary in a desktop panel */
+  --button-h-sm: 44px;
+  --field-h: 52px;
+  --row-h-min: 50px;
+  --row-h: 64px;
+  --chip-h: 32px;
+  --cell: 32px;             /* ledger cell */
+  --swatch: 44px;
+  --checkbox: 22px;
+  --avatar-size: 40px;
+  --icon: 20px;
+  --tabbar-h: 84px;         /* includes the home indicator inset */
+  --sidebar-w: 232px;
+  --rail-w: 320px;          /* 300-340 */
+  --inspector-w: 340px;
+  --focus-col-w: 240px;     /* the check-in's side columns */
+  --dialog-max: 520px;
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  /* The one breakpoint is 1000px (min-width: 1000px). Custom properties cannot
+     be used in media queries, so it is written as a literal there. */
+
+  /* @group Layers */
+  --z-bar: 10;
+  --z-overlay: 100;
+  --z-toast: 200;
+
+  /* @group Motion */
+  --dur-card: 220ms;        /* the next card slides in from the right */
+  --dur-sheet: 240ms;       /* a sheet rises */
+  --dur-fade: 120ms;        /* the reduced-motion replacement for both */
+  --dur-quick: 120ms;       /* press and hover feedback */
+  --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --ease-in-out: cubic-bezier(0.4, 0, 0.2, 1);
+  --motion-slide: 1;        /* multiply a slide distance by this; 0 under reduced motion */
+
+  /* @group Label palette (raw, light) */
+  /* Read through data-label and --l-*, never directly. Roles:
+     solid, on-solid, on-solid-dim, on-solid-line, on-white, glass, tint, ink,
+     ink-deep, mark, soft, mid, dot, bright, ring. See the --l-* block below. */
+  --brick-solid: #C8432B;   --brick-on-solid: #FFFFFF;   --brick-on-solid-dim: #FFF6F4;
+  --brick-on-solid-line: rgba(255, 255, 255, .7);   --brick-on-white: #A8361F;
+  --brick-glass: var(--on-solid-wash);
+  --brick-tint: #F9E1DB;    --brick-ink: #A8361F;        --brick-ink-deep: #7A3A2B;
+  --brick-mark: #C8432B;    --brick-soft: #EDC4BA;       --brick-mid: #E9A99A;
+  --brick-dot: #E0573D;     --brick-bright: #EE9A87;     --brick-ring: transparent;
+
+  --slate-solid: #2563C9;   --slate-on-solid: #FFFFFF;   --slate-on-solid-dim: #E8EFFB;
+  --slate-on-solid-line: rgba(255, 255, 255, .7);   --slate-on-white: #1F4C99;
+  --slate-glass: var(--on-solid-wash);
+  --slate-tint: #E0EAFA;    --slate-ink: #1F4C99;        --slate-ink-deep: #173A75;
+  --slate-mark: #2563C9;    --slate-soft: #C3D5F3;       --slate-mid: #9FBCEC;
+  --slate-dot: #5B8FE8;     --slate-bright: #93B6F0;     --slate-ring: transparent;
+
+  --mustard-solid: #F2B53A; --mustard-on-solid: #17161D; --mustard-on-solid-dim: #3D2E0A;
+  --mustard-on-solid-line: rgba(23, 22, 29, .6);    --mustard-on-white: #5A3E03;
+  --mustard-glass: rgba(255, 255, 255, .3);
+  --mustard-tint: #FCEFCF;  --mustard-ink: #7A5404;      --mustard-ink-deep: #5A3E03;
+  --mustard-mark: #A87508;  --mustard-soft: #F3D998;     --mustard-mid: #EDC66E;
+  --mustard-dot: #F2B53A;   --mustard-bright: #F6CB70;   --mustard-ring: #8A6F1A;
+
+  --moss-solid: #1F7A50;    --moss-on-solid: #FFFFFF;    --moss-on-solid-dim: #E7F4EC;
+  --moss-on-solid-line: rgba(255, 255, 255, .7);    --moss-on-white: #1C5E3D;
+  --moss-glass: var(--on-solid-wash);
+  --moss-tint: #DDEFE5;     --moss-ink: #1C5E3D;         --moss-ink-deep: #154630;
+  --moss-mark: #1F7A50;     --moss-soft: #A9D3BB;        --moss-mid: #8CC4A6;
+  --moss-dot: #3FA672;      --moss-bright: #7FCBA2;      --moss-ring: transparent;
+
+  --plum-solid: #5B47D6;    --plum-on-solid: #FFFFFF;    --plum-on-solid-dim: #E2DEF8;
+  --plum-on-solid-line: rgba(255, 255, 255, .7);    --plum-on-white: #3B2BA8;
+  --plum-glass: rgba(255, 255, 255, .14);
+  --plum-tint: #E9E5FB;     --plum-ink: #4232A8;         --plum-ink-deep: #33268A;
+  --plum-mark: #5B47D6;     --plum-soft: #D3CCF4;        --plum-mid: #B9AFF2;
+  --plum-dot: #8E80EA;      --plum-bright: #A99DF0;      --plum-ring: transparent;
+
+  --kraft-solid: #8A6F4A;   --kraft-on-solid: #FFFFFF;   --kraft-on-solid-dim: #FFFAF5;
+  --kraft-on-solid-line: rgba(255, 255, 255, .7);   --kraft-on-white: #5E4A2E;
+  --kraft-glass: var(--on-solid-wash);
+  --kraft-tint: #EFE7DB;    --kraft-ink: #6A5233;        --kraft-ink-deep: #523F26;
+  --kraft-mark: #8A6F4A;    --kraft-soft: #DCCDB6;       --kraft-mid: #C9B395;
+  --kraft-dot: #B39770;     --kraft-bright: #C8B08C;     --kraft-ring: transparent;
+
+  --grey-solid: #6B6A75;    --grey-on-solid: #FFFFFF;    --grey-on-solid-dim: #F0F0F3;
+  --grey-on-solid-line: rgba(255, 255, 255, .7);    --grey-on-white: #4A4954;
+  --grey-glass: var(--on-solid-wash);
+  --grey-tint: #EEEEF2;     --grey-ink: #4A4954;         --grey-ink-deep: #3E3C47;
+  --grey-mark: #6B6A75;     --grey-soft: #D6D5DD;        --grey-mid: #BDBCC6;
+  --grey-dot: #8C8A96;      --grey-bright: #B4B2BE;      --grey-ring: transparent;
+}
+
+:root[data-theme="dark"] {
+  /* @group Neutrals */
+  --page: #131218;
+  --canvas: #0E0D12;
+  --surface: #1C1B22;
+  --sunken: #18171E;
+  --fill: #26252E;
+  --fill-2: #2A2933;
+  --fill-3: #2E2D36;
+  --fill-on: #34333D;
+  --chip-fill: var(--fill);
+  --raised: #383741;
+  --avatar: #2E2D36;
+
+  /* @group Lines */
+  --rule: #2A2933;
+  --line: #3A3944;
+  --line-strong: #45444F;
+  --line-field: #77757F;
+  --line-dash: #5A5964;
+  --grabber: #4A4954;
+
+  /* @group Text and icons */
+  --ink: #F2F1F6;
+  --on-ink: #17161D;
+  --ink-2: #D9D7E0;
+  --ink-3: #C4C2CF;
+  --dim: #A9A7B3;
+  --faint: #9896A2;
+  --icon-dim: #77757F;
+
+  /* @group Check-in surface */
+  --checkin: #26252E;
+  --checkin-page: #131218;
+  --checkin-raised: #1C1B22;
+  --checkin-chip: #33323C;
+  --checkin-strip: #2A2933;
+  --checkin-key: #3A3944;
+  /* The sidebar is --surface in dark, so its check-in lifts to the chip grey
+     and its Start becomes the hero's white button (spec 3.3a). */
+  --checkin-sidebar: var(--checkin-chip);
+  --checkin-sidebar-go: var(--checkin-on);
+  --checkin-sidebar-go-ink: var(--checkin-on-ink);
+
+  /* @group Depth */
+  --shadow-raised: 0 1px 2px rgba(0, 0, 0, .5), 0 0 0 1px var(--line);
+  --shadow-sheet: 0 -10px 40px rgba(0, 0, 0, .5);
+  --shadow-dialog: 0 20px 60px rgba(0, 0, 0, .6);
+  --scrim: rgba(0, 0, 0, .6);
+  --solid-ring: rgba(255, 255, 255, .18);
+  --solid-ring-w: 1px;
+
+  /* @group Label palette (raw, dark) */
+  /* Solids, on-solid roles, dots and brights are the same as light. */
+  --brick-tint: #3B2320;    --brick-ink: #F4A797;   --brick-ink-deep: #F9C9BE;
+  --brick-mark: #E0573D;    --brick-soft: #5E342D;  --brick-mid: #8C4A3D;
+  --brick-ring: var(--solid-ring);
+
+  --slate-tint: #1C2840;    --slate-ink: #9DBDF5;   --slate-ink-deep: #C4D8FA;
+  --slate-mark: #5B8FE8;    --slate-soft: #2B4068;  --slate-mid: #3F5F9A;
+  --slate-ring: var(--solid-ring);
+
+  --mustard-tint: #3A2F17;  --mustard-ink: #F2C86A; --mustard-ink-deep: #F8DDA0;
+  --mustard-mark: #F2B53A;  --mustard-soft: #5C4A22; --mustard-mid: #8C6D2A;
+  --mustard-ring: var(--solid-ring);
+
+  --moss-tint: #17332A;     --moss-ink: #8FD3AE;    --moss-ink-deep: #BCE6CF;
+  --moss-mark: #3FA672;     --moss-soft: #24503F;   --moss-mid: #2F7457;
+  --moss-ring: var(--solid-ring);
+
+  --plum-tint: #29244E;     --plum-ink: #BDB2F7;    --plum-ink-deep: #D8D1FB;
+  --plum-mark: #8E80EA;     --plum-soft: #3D3670;   --plum-mid: #5546A8;
+  --plum-ring: var(--solid-ring);
+
+  --kraft-tint: #352C21;    --kraft-ink: #D9C29E;   --kraft-ink-deep: #EADCC4;
+  --kraft-mark: #B39770;    --kraft-soft: #52443A;  --kraft-mid: #7A6447;
+  --kraft-ring: var(--solid-ring);
+
+  --grey-tint: #2A2933;     --grey-ink: #C4C2CF;    --grey-ink-deep: #DCDAE3;
+  --grey-mark: #8C8A96;     --grey-soft: #3E3D48;   --grey-mid: #5C5B66;
+  --grey-ring: var(--solid-ring);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    /* Slides become a 120ms fade (spec 3.5). */
+    --dur-card: var(--dur-fade);
+    --dur-sheet: var(--dur-fade);
+    --motion-slide: 0;
+  }
+}
+
+/*
+ * Label roles. :root and [data-label] (any value, so unknown ids too) default
+ * to grey; each known id overrides it (same specificity, later wins).
+ *
+ *   --l-solid          card, swatch, bar, progress fill
+ *   --l-on-solid       text and icons on the solid (white, or ink on mustard)
+ *   --l-on-solid-dim   secondary text on the solid (hints)
+ *   --l-on-solid-line  an outline button on the solid (3:1)
+ *   --l-on-white       label-coloured text on a white pick or button on the solid
+ *   --l-glass          the unselected answer on a card (white glass on plum, as
+ *                      drawn; the dark wash elsewhere so white text keeps 4.5:1)
+ *   --l-tint           tile, chip, ledger cell, your standings row
+ *   --l-ink            text on the tint
+ *   --l-ink-deep       strongest label text on the tint (darker in light, lighter in dark)
+ *   --l-mark           bars, lines, rings and filled day boxes drawn ON the tint (3:1)
+ *   --l-soft           empty-day bars, ring tracks, goal lines on the tint (decorative)
+ *   --l-mid            others' standings bars, a second category shade
+ *   --l-dot            the queue-chip dot on the dark hero
+ *   --l-bright         the current progress segment and lines on the check-in page
+ *   --l-ring           inner ring colour for a solid on a surface: the mustard
+ *                      outline in light, rgba(255,255,255,.18) for every label in dark
+ *   --l-ring-shadow    the same as a ready box-shadow (compose it with others)
+ */
+:root,
+[data-label] {
+  --l-solid: var(--grey-solid);
+  --l-on-solid: var(--grey-on-solid);
+  --l-on-solid-dim: var(--grey-on-solid-dim);
+  --l-on-solid-line: var(--grey-on-solid-line);
+  --l-on-white: var(--grey-on-white);
+  --l-glass: var(--grey-glass);
+  --l-tint: var(--grey-tint);
+  --l-ink: var(--grey-ink);
+  --l-ink-deep: var(--grey-ink-deep);
+  --l-mark: var(--grey-mark);
+  --l-soft: var(--grey-soft);
+  --l-mid: var(--grey-mid);
+  --l-dot: var(--grey-dot);
+  --l-bright: var(--grey-bright);
+  --l-ring: var(--grey-ring);
+  --l-ring-shadow: inset 0 0 0 var(--solid-ring-w) var(--l-ring);
+}
+
+[data-label="brick"] {
+  --l-solid: var(--brick-solid);
+  --l-on-solid: var(--brick-on-solid);
+  --l-on-solid-dim: var(--brick-on-solid-dim);
+  --l-on-solid-line: var(--brick-on-solid-line);
+  --l-on-white: var(--brick-on-white);
+  --l-glass: var(--brick-glass);
+  --l-tint: var(--brick-tint);
+  --l-ink: var(--brick-ink);
+  --l-ink-deep: var(--brick-ink-deep);
+  --l-mark: var(--brick-mark);
+  --l-soft: var(--brick-soft);
+  --l-mid: var(--brick-mid);
+  --l-dot: var(--brick-dot);
+  --l-bright: var(--brick-bright);
+  --l-ring: var(--brick-ring);
+}
+
+[data-label="slate"] {
+  --l-solid: var(--slate-solid);
+  --l-on-solid: var(--slate-on-solid);
+  --l-on-solid-dim: var(--slate-on-solid-dim);
+  --l-on-solid-line: var(--slate-on-solid-line);
+  --l-on-white: var(--slate-on-white);
+  --l-glass: var(--slate-glass);
+  --l-tint: var(--slate-tint);
+  --l-ink: var(--slate-ink);
+  --l-ink-deep: var(--slate-ink-deep);
+  --l-mark: var(--slate-mark);
+  --l-soft: var(--slate-soft);
+  --l-mid: var(--slate-mid);
+  --l-dot: var(--slate-dot);
+  --l-bright: var(--slate-bright);
+  --l-ring: var(--slate-ring);
+}
+
+[data-label="mustard"] {
+  --l-solid: var(--mustard-solid);
+  --l-on-solid: var(--mustard-on-solid);
+  --l-on-solid-dim: var(--mustard-on-solid-dim);
+  --l-on-solid-line: var(--mustard-on-solid-line);
+  --l-on-white: var(--mustard-on-white);
+  --l-glass: var(--mustard-glass);
+  --l-tint: var(--mustard-tint);
+  --l-ink: var(--mustard-ink);
+  --l-ink-deep: var(--mustard-ink-deep);
+  --l-mark: var(--mustard-mark);
+  --l-soft: var(--mustard-soft);
+  --l-mid: var(--mustard-mid);
+  --l-dot: var(--mustard-dot);
+  --l-bright: var(--mustard-bright);
+  --l-ring: var(--mustard-ring);
+}
+
+[data-label="moss"] {
+  --l-solid: var(--moss-solid);
+  --l-on-solid: var(--moss-on-solid);
+  --l-on-solid-dim: var(--moss-on-solid-dim);
+  --l-on-solid-line: var(--moss-on-solid-line);
+  --l-on-white: var(--moss-on-white);
+  --l-glass: var(--moss-glass);
+  --l-tint: var(--moss-tint);
+  --l-ink: var(--moss-ink);
+  --l-ink-deep: var(--moss-ink-deep);
+  --l-mark: var(--moss-mark);
+  --l-soft: var(--moss-soft);
+  --l-mid: var(--moss-mid);
+  --l-dot: var(--moss-dot);
+  --l-bright: var(--moss-bright);
+  --l-ring: var(--moss-ring);
+}
+
+[data-label="plum"] {
+  --l-solid: var(--plum-solid);
+  --l-on-solid: var(--plum-on-solid);
+  --l-on-solid-dim: var(--plum-on-solid-dim);
+  --l-on-solid-line: var(--plum-on-solid-line);
+  --l-on-white: var(--plum-on-white);
+  --l-glass: var(--plum-glass);
+  --l-tint: var(--plum-tint);
+  --l-ink: var(--plum-ink);
+  --l-ink-deep: var(--plum-ink-deep);
+  --l-mark: var(--plum-mark);
+  --l-soft: var(--plum-soft);
+  --l-mid: var(--plum-mid);
+  --l-dot: var(--plum-dot);
+  --l-bright: var(--plum-bright);
+  --l-ring: var(--plum-ring);
+}
+
+[data-label="kraft"] {
+  --l-solid: var(--kraft-solid);
+  --l-on-solid: var(--kraft-on-solid);
+  --l-on-solid-dim: var(--kraft-on-solid-dim);
+  --l-on-solid-line: var(--kraft-on-solid-line);
+  --l-on-white: var(--kraft-on-white);
+  --l-glass: var(--kraft-glass);
+  --l-tint: var(--kraft-tint);
+  --l-ink: var(--kraft-ink);
+  --l-ink-deep: var(--kraft-ink-deep);
+  --l-mark: var(--kraft-mark);
+  --l-soft: var(--kraft-soft);
+  --l-mid: var(--kraft-mid);
+  --l-dot: var(--kraft-dot);
+  --l-bright: var(--kraft-bright);
+  --l-ring: var(--kraft-ring);
+}

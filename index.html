@@ -1,29 +1,20 @@
 <!doctype html>
-<html lang="en" data-theme-mode="light" data-hand="right">
+<html lang="en" data-app="booting">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <meta name="description" content="Track habits, goals, and data on the AT Protocol. Works offline." />
-    <!-- Multitrack day paper; the pre-paint script below swaps it for night. -->
-    <meta name="theme-color" content="#ECEBE6" />
+    <!--
+      The page colour per scheme (--page in src/ui/tokens.css, written as
+      rgb() so hex lives only in the tokens file). The pre-paint script below
+      sets both to the resolved theme, so a pinned Light or Dark wins over the
+      device's scheme; src/app/theme.js keeps them in step after that.
+    -->
+    <meta name="theme-color" media="(prefers-color-scheme: light)" content="rgb(255, 255, 255)" />
+    <meta name="theme-color" media="(prefers-color-scheme: dark)" content="rgb(19, 18, 24)" />
 
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
-
-    <!--
-      MULTITRACK type: Archivo for names and figures, Archivo Narrow for
-      rulers, track labels and section heads (docs/multitrack.md §A.3).
-      display=swap so the system stack paints first and nothing waits on the
-      network; the service worker runtime-caches both hosts for a year
-      (vite.config.js workbox runtimeCaching), so after the first visit the
-      faces are offline too. Nothing may depend on the web font's metric.
-    -->
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link
-      rel="stylesheet"
-      href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600;700&family=Archivo+Narrow:wght@400;500;600;700&display=swap"
-    />
 
     <!-- installable PWA / iOS standalone -->
     <meta name="mobile-web-app-capable" content="yes" />
@@ -34,49 +25,14 @@
     <title>tracker</title>
 
     <!--
-      Pre-paint theme script: set the color mode before first paint to avoid a
-      flash. Reads the saved preference; otherwise AUTO — day/night PAPER by
-      the local clock (light 08:00–18:30, mirroring the LIGHT_START/LIGHT_END
-      thresholds utils/theme.js#clockMode reads).
-
-      It writes THREE things, and utils/theme.js#applyMode writes exactly the
-      same three on every later mode change — the attribute alone is not enough:
-      the inline <html> background survives into scroll bounce and the PWA
-      status bar reads the theme-color meta, so leaving either behind shows the
-      previous paper after a theme flip.
-
-      utils/theme.js takes over once JS loads and must keep this contract: with
-      no pin it applies the mode WITHOUT writing localStorage, or auto silently
-      becomes a permanent pin.
-
-      The colours here are the Multitrack paper tokens (--pa in
-      public/theme.css): day #ECEBE6, night #1C1D1F — the same literals as
-      PAPER in utils/theme.js. Paper is flat; theme-color is never tinted
-      beyond it.
+      Pre-paint theme: src/app/theme.js PREPAINT_SCRIPT, copied verbatim
+      (scripts/design/check-tokens.mjs fails if they drift). Reads the cached
+      System, Light or Dark choice ('ui-theme'), resolves System through
+      prefers-color-scheme, and sets data-theme and color-scheme on <html> and
+      the theme-color metas before first paint, so there is no flash. The type
+      is self-hosted (src/ui/fonts.css), so nothing here waits on a network.
     -->
-    <script>
-      (function () {
-        try {
-          var saved = localStorage.getItem('tracker-color-mode');
-          var mode = saved;
-          if (mode !== 'light' && mode !== 'dark') {
-            var d = new Date();
-            var m = d.getHours() * 60 + d.getMinutes();
-            mode = m >= 480 && m < 1110 ? 'light' : 'dark';
-          }
-          var paper = mode === 'light' ? '#ECEBE6' : '#1C1D1F';
-          document.documentElement.setAttribute('data-theme-mode', mode);
-          document.documentElement.style.background = paper;
-          var tc = document.querySelector('meta[name="theme-color"]');
-          if (tc) tc.setAttribute('content', paper);
-          var hand = localStorage.getItem('tracker-hand');
-          document.documentElement.setAttribute('data-hand', hand === 'left' ? 'left' : 'right');
-        } catch (e) {}
-      })();
-    </script>
-
-    <link rel="stylesheet" href="/theme.css" />
-    <link rel="stylesheet" href="/main.css" />
+    <script>(function(){var c;try{c=localStorage.getItem("ui-theme")}catch(e){}if(c!=='light'&&c!=='dark'){c=window.matchMedia&&window.matchMedia("(prefers-color-scheme: dark)").matches?'dark':'light'}var r=document.documentElement;r.setAttribute('data-theme',c);r.style.colorScheme=c;var p=c==='dark'?"rgb(19, 18, 24)":"rgb(255, 255, 255)";var m=document.querySelectorAll('meta[name="theme-color"]');for(var i=0;i<m.length;i++)m[i].setAttribute('content',p)})();</script>
   </head>
   <body>
     <div id="root"></div>

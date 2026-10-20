@@ -1,0 +1,531 @@
+/*
+ * New tracker (D7 to D10 on a phone, DD4 from 1000px).
+ *
+ * Phone: the FocusBar's progress, the title at 22px, the step's fields with
+ * the 16px gutter, and the flow foot (Back and the primary) fixed at the
+ * bottom with a rule on top (spec 4.1).
+ * Desktop: three columns centred on the canvas, the steps (220px), the form
+ * (at most 520px) and the live preview (360px), 40px apart (DD4); the foot
+ * sits under the form.
+ */
+
+/* FocusScreen's body, widened for DD4's three columns. */
+div.body {
+  max-width: none;
+  padding: 0;
+  gap: 0;
+}
+
+.columns {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  flex: 1;
+}
+
+/* DD4's 220 · 520 · 360 at 1280, shrinking toward 180 · 360 · 300 (the
+   spec's rail is 300 to 340) and 26px gaps, so all three fit from 1000px. */
+@media (min-width: 1000px) {
+  .columns {
+    --create-gap: clamp(24px, calc(5vw - 24px), 40px);
+    flex-direction: row;
+    flex-wrap: wrap;
+    /* The three grow to fill the row, so this reads centred; it keeps a
+       wrapped preview under the form instead of under the middle. */
+    justify-content: flex-start;
+    align-items: flex-start;
+    gap: var(--create-gap);
+    width: 100%;
+    max-width: 1280px;
+    margin: 0 auto;
+    padding: var(--s-10) var(--main-pad) var(--s-12);
+    container-type: inline-size;
+  }
+}
+
+.steps {
+  display: none;
+}
+
+@media (min-width: 1000px) {
+  .steps {
+    display: flex;
+    flex-direction: column;
+    gap: var(--s-4);
+    flex: 1 1 180px;
+    max-width: 220px;
+    min-width: 0;
+    position: sticky;
+    top: var(--s-6);
+  }
+}
+
+/* The step's form: on a phone the page itself, from 1000px DD4's middle column. */
+.form {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+}
+
+@media (min-width: 1000px) {
+  .form {
+    flex: 1 1 360px;
+    max-width: 520px;
+  }
+}
+
+.content {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 18px var(--gutter) var(--s-6);
+  flex: 1;
+}
+
+@media (min-width: 1000px) {
+  .content {
+    gap: 18px;
+    padding: 0;
+    flex: none;
+  }
+}
+
+/* D7 "What do you want to track?": 32/36 on a phone (22px in), 36/42 in DD4. */
+.title {
+  margin: 0 calc(var(--gutter-title) - var(--gutter)) 0;
+  font-family: var(--font-display);
+  font-size: 32px;
+  line-height: 36px;
+  font-weight: var(--fw-heavy);
+  letter-spacing: var(--ls-tight);
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+}
+
+@media (min-width: 1000px) {
+  .title {
+    margin: 0 0 2px;
+    font-size: 36px;
+    line-height: 42px;
+  }
+}
+
+/* D9 "Optional. You can change it any time." */
+.lede {
+  margin: -10px calc(var(--gutter-title) - var(--gutter)) 0;
+  font-size: var(--fs-body);
+  line-height: 20px;
+  font-weight: var(--fw-medium);
+  color: var(--dim);
+}
+
+@media (min-width: 1000px) {
+  .lede {
+    margin: -14px 0 0;
+  }
+}
+
+/* The flow foot (spec 4.1): fixed at the bottom of a phone, under the form in DD4. */
+.foot {
+  position: sticky;
+  bottom: 0;
+  z-index: var(--z-bar);
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
+  padding: var(--s-3) var(--gutter) calc(30px + var(--safe-bottom) / 2);
+  background: var(--page);
+  box-shadow: var(--shadow-hairline-top);
+}
+
+/* On desktop the foot sits under the form (DD4) and sticks to the bottom of
+   the window when the form is taller, so Back and Next stay in reach. */
+@media (min-width: 1000px) {
+  .foot {
+    margin-top: 12px;
+    padding: var(--s-4) 0 var(--s-6);
+    background: var(--canvas);
+    box-shadow: none;
+  }
+}
+
+/*
+ * Keyboard focus never parks under the foot (WCAG 2.4.11): the document
+ * scrolls a focused control clear of it. The foot is 12 + 56 + 30px plus
+ * half the home indicator inset; the note over it adds 26px.
+ */
+:global(html):has(.foot) {
+  scroll-padding-bottom: calc(98px + var(--safe-bottom) / 2 + var(--s-4));
+}
+
+:global(html):has(.footNote) {
+  scroll-padding-bottom: calc(124px + var(--safe-bottom) / 2 + var(--s-4));
+}
+
+@media (min-width: 1000px) {
+  :global(html):has(.foot) {
+    scroll-padding-bottom: calc(96px + var(--s-4));
+  }
+
+  :global(html):has(.footNote) {
+    scroll-padding-bottom: calc(122px + var(--s-4));
+  }
+}
+
+.footRow {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+}
+
+@media (min-width: 1000px) {
+  .footRow {
+    gap: 10px;
+  }
+}
+
+/* The primary keeps to one line (DD4-phone "Create Run"): a long name ends
+   in an ellipsis instead of doubling the foot; the button's accessible
+   name keeps every word. */
+.primaryWords {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.footNote {
+  margin: 0;
+  padding: 0;
+  font-size: var(--fs-caption);
+  line-height: var(--lh-caption);
+  font-weight: var(--fw-semibold);
+  color: var(--dim);
+  text-align: center;
+}
+
+@media (min-width: 1000px) {
+  .footNote {
+    text-align: left;
+  }
+}
+
+/* "Set everything on one page": under the kinds on a phone, under the steps in DD4. */
+.onePage {
+  align-self: flex-start;
+}
+
+.phoneOnly {
+  display: flex;
+}
+
+@media (min-width: 1000px) {
+  .phoneOnly {
+    display: none;
+  }
+}
+
+/* ---------------------------------------------------------------- step 1 */
+
+/* D7: the kinds in a two-column grid, "From another app" across both. */
+.kinds {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+@media (min-width: 1000px) {
+  .kinds {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+.wideKind {
+  grid-column: 1 / -1;
+}
+
+/* Ideas found by the search, as a list of rows. */
+.ideas {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
+}
+
+.ideasTitle {
+  margin: 0 var(--s-1);
+  font-size: var(--fs-secondary);
+  line-height: var(--lh-secondary);
+  font-weight: var(--fw-heavy);
+}
+
+/* ---------------------------------------------------------------- one page */
+
+.sections {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-8);
+}
+
+.sectionBody {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+@media (min-width: 1000px) {
+  .sectionBody {
+    gap: 18px;
+  }
+}
+
+/* ---------------------------------------------------------------- preview */
+
+.preview {
+  display: none;
+}
+
+@media (min-width: 1000px) {
+  .preview {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    flex: 1 1 300px;
+    max-width: 360px;
+    min-width: 0;
+    position: sticky;
+    top: var(--s-6);
+  }
+}
+
+/* Too narrow for three (a zoomed window): the preview wraps under the form,
+   lined up with it, not centred under all three. */
+@container (max-width: 891px) {
+  .columns > .preview {
+    margin-left: calc(220px + var(--create-gap));
+  }
+}
+
+/* The settings page shows the preview in its rail at every size it has one. */
+.preview[data-always] {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  position: static;
+}
+
+.previewTitle {
+  margin: 6px var(--s-1) var(--s-1);
+  font-size: var(--fs-secondary);
+  line-height: var(--lh-secondary);
+  font-weight: var(--fw-heavy);
+}
+
+.previewEmpty {
+  margin: 0 var(--s-1);
+  font-size: var(--fs-caption);
+  line-height: var(--lh-caption);
+  font-weight: var(--fw-medium);
+  color: var(--dim);
+}
+
+.previewParts {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.previewCaption {
+  margin: var(--s-2) var(--s-1) 0;
+  font-size: var(--fs-caption);
+  line-height: var(--lh-caption);
+  font-weight: var(--fw-semibold);
+  color: var(--dim);
+}
+
+.previewCaption:first-child {
+  margin-top: var(--s-1);
+}
+
+.previewRow {
+  min-height: var(--row-h);
+  padding: 0 var(--s-3);
+  border-radius: var(--s-5);
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1px var(--fill-2);
+}
+
+.previewRow:last-child {
+  box-shadow: inset 0 0 0 1px var(--fill-2);
+}
+
+.previewTile {
+  width: 220px;
+  max-width: 100%;
+}
+
+/* The check-in card, small (DD4 "In the check-in"; D8's Preview card). */
+.card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-3);
+  padding: 18px var(--s-5);
+  border-radius: 28px;
+  background: var(--l-solid);
+  color: var(--l-on-solid);
+  box-shadow: var(--l-ring-shadow);
+  min-width: 0;
+}
+
+.cardHead {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  min-width: 0;
+}
+
+.cardIcon {
+  width: 30px;
+  height: 30px;
+  flex: none;
+  border-radius: var(--r-full);
+  background: var(--on-solid-wash);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.cardName {
+  flex: 1;
+  min-width: 0;
+  font-size: var(--fs-secondary);
+  line-height: var(--lh-secondary);
+  font-weight: var(--fw-bold);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cardBadge {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  height: 24px;
+  padding: 0 10px;
+  border-radius: var(--r-full);
+  background: var(--on-solid-wash-2);
+  font-size: var(--fs-micro);
+  line-height: 1;
+  font-weight: var(--fw-heavy);
+}
+
+.cardQuestion {
+  font-family: var(--font-display);
+  font-size: 24px;
+  line-height: 28px;
+  font-weight: var(--fw-heavy);
+  overflow-wrap: anywhere;
+}
+
+@media (min-width: 1000px) {
+  .cardQuestion {
+    font-size: var(--fs-sheet);
+    line-height: var(--lh-sheet);
+  }
+}
+
+.cardFoot {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--s-2);
+  min-width: 0;
+}
+
+.cardValue {
+  display: flex;
+  align-items: baseline;
+  gap: var(--s-1);
+}
+
+.cardNum {
+  font-family: var(--font-display);
+  font-size: 40px;
+  line-height: 40px;
+  font-weight: var(--fw-heavy);
+}
+
+.cardUnit {
+  font-size: var(--fs-secondary);
+  font-weight: var(--fw-bold);
+}
+
+.cardPicks,
+.cardRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-width: 0;
+}
+
+.cardPick,
+.cardChoice,
+.cardStart {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: var(--chip-h);
+  padding: 0 var(--s-3);
+  border-radius: var(--r-segment);
+  background: var(--on-solid-wash);
+  font-size: var(--fs-caption);
+  line-height: 1;
+  font-weight: var(--fw-heavy);
+  white-space: nowrap;
+}
+
+.cardChoice {
+  height: 40px;
+  flex: 1;
+  justify-content: center;
+}
+
+.cardStart {
+  background: var(--white);
+  color: var(--l-on-white);
+}
+
+.cardRating {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: 6px;
+}
+
+.cardRate {
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  height: 52px;
+  padding: 0 2px 8px;
+  border-radius: var(--r-segment);
+  background: var(--on-solid-wash);
+  font-size: var(--fs-micro);
+  line-height: 1.1;
+  font-weight: var(--fw-heavy);
+  text-align: center;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+
+.cardNote {
+  display: flex;
+  align-items: center;
+  min-height: 40px;
+  padding: 0 var(--s-3);
+  border-radius: var(--r-segment);
+  background: var(--on-solid-wash);
+  font-size: var(--fs-caption);
+  font-weight: var(--fw-bold);
+  color: var(--l-on-solid-dim);
+}

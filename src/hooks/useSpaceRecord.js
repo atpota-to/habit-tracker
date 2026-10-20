@@ -1,0 +1,98 @@
+// useSpaceRecord(uri): someone else's record in a space, for a page that
+// shows it read only (RemoteTracker's space case, plan P6.10).
+//
+//   const { status, reason, record } = useSpaceRecord(uri)
+//   status: 'idle' | 'loading' | 'ready' | 'unavailable'
+//   reason (when unavailable): 'unsupported' | 'personal' | 'offline' |
+//          'refused' | 'signin' | 'missing' | 'partial' | 'error'
+//          (utils/spacesView.js#remoteSpaceWhy)
+//   record: { uri, cid, did, rkey, collection, value } once ready
+//
+// A permissioned record is never on a public endpoint, so it can't be read
+// the way a public tracker is (hooks/useRemoteRecord). Another member's repo
+// in a space needs a space credential, which the backend holds: this reads
+// through it (spaceService#readAcrossMembers, the BFF's POST /spaces/read),
+// asking for that one member's repo and that one collection. It doesn't try
+// at all where it can't work: spaces off for this account, someone else's
+// personal space (only its owner is ever in it), or offline.
+//
+// What it has read it keeps, as useRemoteRecord does: going offline only
+// stops a read from starting (the page stays as it was), coming back online
+// reads again without blanking it, and a failed or partial re-read (a blip,
+// a member's server that didn't answer) leaves the record shown. Only a
+// read that answers without it (gone) or a refusal takes it away. A failure
+// is a refusal only when it is one (spaceReadReason): a lapsed sign-in says
+// sign in again, not "you aren't a member".
+import { useEffect, useState } from 'react'
+import { readAcrossMembers } from '../services/spaceService.js'
+import { useSpaces } from '../state/spaceStore.js'
+import { useSync } from '../state/syncStore.js'
+import { SPACE_TYPES } from '../constants/spaces.js'
+import { parseSpaceUri } from '../utils/spaceUri.js'
+import { spaceReadReason } from '../utils/spacesView.js'
+import { useAuth } from './useAuth.js'
+
+const IDLE = { status: 'idle', reason: null, record: null, forUri: null }
+
+export function useSpaceRecord(uri) {
+  const p = parseSpaceUri(uri)
+  const { oauthClient, session } = useAuth()
+  const sp = useSpaces()
+  const { online } = useSync()
+  const myDid = session?.did || null
+  const known = sp.status === 'ready' || sp.status === 'unsupported'
+  const space = p?.spaceUri || null
+
+  // Why not to try at all, decided before any read.
+  let skip = null
+  if (!p || !p.did || !p.collection || !p.rkey) skip = 'missing'
+  else if (!known) skip = 'wait'
+  else if (!sp.supported || !oauthClient?.readSpace) skip = 'unsupported'
+  else if (p.type === SPACE_TYPES.personal && p.authority !== myDid) skip = 'personal'
+  else if (!online) skip = 'offline'
+
+  const [state, setState] = useState(IDLE)
+  const key = skip ? `skip:${skip}:${uri}` : `${uri}`
+  useEffect(() => {
+    // What this page already read for this uri stays through a wait, a
+    // re-check, going offline and a re-read.
+    const held = (s) => s.status === 'ready' && s.forUri === uri && !!s.record
+    if (skip === 'wait' || skip === 'offline') {
+      setState((s) =>
+        held(s) ? s : skip === 'wait' ? { status: 'loading', reason: null, record: null, forUri: uri } : { status: 'unavailable', reason: 'offline', record: null, forUri: uri },
+      )
+      return undefined
+    }
+    if (skip) {
+      setState({ status: 'unavailable', reason: skip, record: null, forUri: uri })
+      return undefined
+    }
+    let alive = true
+    setState((s) => (held(s) ? s : { status: 'loading', reason: null, record: null, forUri: uri }))
+    readAcrossMembers(oauthClient, space, [p.collection], { dids: [p.did] })
+      .then((out) => {
+        if (!alive) return
+        const rec = (out?.records || []).find((r) => r && r.did === p.did && r.rkey === p.rkey && (r.collection || p.collection) === p.collection && r.value)
+        if (rec) setState({ status: 'ready', reason: null, record: { ...rec, uri: rec.uri || uri, collection: rec.collection || p.collection }, forUri: uri })
+        // A member's server that didn't answer isn't an absence.
+        else if (out?.partial) setState((s) => (held(s) ? s : { status: 'unavailable', reason: 'partial', record: null, forUri: uri }))
+        else setState({ status: 'unavailable', reason: 'missing', record: null, forUri: uri })
+      })
+      .catch((e) => {
+        if (!alive) return
+        const reason = spaceReadReason(e)
+        // A blip keeps what was read; a refusal or a lapsed sign-in doesn't.
+        setState((s) => (reason === 'error' && held(s) ? s : { status: 'unavailable', reason, record: null, forUri: uri }))
+      })
+    return () => {
+      alive = false
+    }
+    // `key` stands for the uri and the reason not to read.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key, oauthClient])
+
+  // A record held for another uri (the page was reused) is never shown.
+  return state.forUri === uri || state.status === 'idle' ? state : IDLE
+}
+
+export default useSpaceRecord

@@ -1,0 +1,701 @@
+#!/usr/bin/env node
+// Asserts the Friends and profile models (plan P5.1, P5.2):
+// src/utils/friendsFeed.js (one card per person per check-in session, the
+// chip and note words, the engagement gate, your own items merged in),
+// src/utils/friendsProfile.js (the tabs, the head's words, the tiles, the
+// streak only when shown) and src/utils/friendsGroups.js (the challenge
+// list's order and figures), src/utils/friendsOccurrences.js (reading other
+// people's check-ins off their PDS, so their cards name them),
+// src/utils/friendsBluesky.js (DD5's "You follow them on Bluesky"), the
+// profile tabs utils/permalinks.js routes, and the notification titles'
+// names. Uses the preview fixture
+// (scripts/preview/fixture.mjs) at the artboards' moment, Sunday 18 October
+// 2026, 20:20, for your own check-ins, and hand-made AppView rows for other
+// people's. Pure Node: `node scripts/check-friends.mjs`.
+import assert from 'node:assert/strict'
+import { buildFixture, PREVIEW_DID, FRIENDS } from './preview/fixture.mjs'
+import * as F from '../src/utils/friendsFeed.js'
+import * as P from '../src/utils/friendsProfile.js'
+import * as G from '../src/utils/friendsGroups.js'
+import { myFeedItems } from '../src/utils/feedItem.js'
+import { TRACKER_COLLECTIONS, buildAtUri } from '../src/services/trackerService.js'
+import * as O from '../src/utils/friendsOccurrences.js'
+import * as B from '../src/utils/friendsBluesky.js'
+import { PROFILE_TABS as ROUTED_TABS, parseRecordRoute } from '../src/utils/permalinks.js'
+import { notificationTitle } from '../src/utils/youNotifications.js'
+
+let passed = 0
+let failed = 0
+function check(name, fn) {
+  try {
+    fn()
+    passed++
+  } catch (e) {
+    failed++
+    console.error(`FAIL ${name}\n  ${e.message.split('\n').join('\n  ')}`)
+  }
+}
+const eq = (a, b, msg) => assert.deepEqual(a, b, msg)
+const ok = (v, msg) => assert.ok(v, msg)
+
+const NOW = new Date('2026-10-18T20:20:00')
+const fx = buildFixture(PREVIEW_DID, NOW)
+const S = fx.snapshot
+const byName = (n) => S.trackers.find((t) => t.value?.name === n)
+const mira = FRIENDS.find((f) => f.key === 'mira')
+const jonas = FRIENDS.find((f) => f.key === 'jonas')
+
+// Your own items as the hook builds them (URIs filled in, decorated).
+function ownItems() {
+  const byUri = new Map(S.trackers.map((t) => [t.uri, t]))
+  return myFeedItems(S.trackers, S.entriesByTracker, { did: PREVIEW_DID, handle: 'alexrivera.bsky.social', now: NOW })
+    .filter((it) => it.type === 'entry')
+    .map((it) => {
+      const uri = it.entry?.uri || buildAtUri(PREVIEW_DID, TRACKER_COLLECTIONS.entry, it.rkey)
+      return F.decorateOwnItem({ ...it, uri, id: uri, actorName: 'Alex Rivera' }, byUri.get(it.trackerUri), 'everyone')
+    })
+}
+
+// An AppView row, as feedService.enrichEntries shapes it.
+let seq = 0
+function row(person, { name, color, substrate = 'number', inputMethod = 'value', value, unit = '', scale = 0, note = '', at, engagement = null, choice = '', title = '', fields = null, fieldSchema = null, trackerUri }) {
+  seq++
+  const uri = `at://${person.did}/${TRACKER_COLLECTIONS.entry}/3k${String(seq).padStart(11, '0')}`
+  return {
+    id: uri,
+    uri,
+    actorDid: person.did,
+    actorHandle: person.handle,
+    actorName: person.displayName,
+    actorAvatar: '',
+    trackerUri: trackerUri || `at://${person.did}/${TRACKER_COLLECTIONS[substrate]}/${name.toLowerCase().replace(/\W+/g, '')}`,
+    engagement,
+    substrate,
+    inputMethod,
+    fieldSchema,
+    fields,
+    name,
+    color,
+    unit,
+    scale,
+    date: at.slice(0, 10),
+    value,
+    title,
+    note,
+    choice,
+    createdAt: at,
+    indexedAt: at,
+    likeCount: 0,
+    likedByMe: false,
+    commentCount: 0,
+  }
+}
+
+/* ---- words ---- */
+
+check('when words: today, yesterday, this week, older', () => {
+  eq(F.whenWords(new Date('2026-10-18T20:12').getTime(), NOW), '20:12')
+  eq(F.whenWords(new Date('2026-10-17T21:02').getTime(), NOW), 'Yesterday 21:02')
+  eq(F.whenWords(new Date('2026-10-15T07:40').getTime(), NOW), 'Thu 07:40')
+  eq(F.whenWords(new Date('2026-10-02T09:05').getTime(), NOW), '2 Oct 09:05')
+  eq(F.whenWords(new Date('2025-12-30T09:05').getTime(), NOW), '30 Dec 2025 09:05')
+  eq(F.whenWords(NaN, NOW), '')
+})
+
+check('check-in words', () => {
+  eq(F.checkinWords('Evening'), 'Evening check-in')
+  eq(F.checkinWords('Sunday check-in'), 'Sunday check-in')
+  eq(F.checkinWords(''), 'Check-in')
+})
+
+check('amounts keep the tracker precision (D11 "Run 12.0 km")', () => {
+  eq(F.amountText(120, 1, 'km'), '12.0 km')
+  eq(F.amountText(84, 1, 'km'), '8.4 km')
+  eq(F.amountText(8, 0, 'glasses'), '8 glasses')
+  eq(F.amountText(715, 1, ''), '71.5')
+})
+
+check('readings per kind', () => {
+  const base = { name: 'X', scale: 0 }
+  eq(F.itemReading({ ...base, substrate: 'number', inputMethod: 'value', value: 84, scale: 1, unit: 'km' }), '8.4 km')
+  eq(F.itemReading({ ...base, substrate: 'number', inputMethod: 'counter', value: 8, target: 8 }), '8 of 8')
+  eq(F.itemReading({ ...base, substrate: 'number', inputMethod: 'counter', value: 6, unit: 'glasses' }), '6 glasses')
+  eq(F.itemReading({ ...base, substrate: 'number', inputMethod: 'toggle', value: 1 }), '')
+  eq(F.itemReading({ ...base, substrate: 'number', inputMethod: 'toggle', value: 0 }), null, 'a recorded miss is not shown')
+  eq(F.itemReading({ ...base, substrate: 'number', inputMethod: 'rating', value: 4 }), 'Good')
+  eq(F.itemReading({ ...base, substrate: 'number', inputMethod: 'rating', value: 2, ratingLabels: ['Bad', 'Fine', 'Grand'], ratingMin: 1 }), 'Fine')
+  eq(F.itemReading({ ...base, substrate: 'number', inputMethod: 'rating', value: 0, ratingLabels: ['Zero', 'One'], ratingMin: 0 }), 'Zero')
+  eq(F.itemReading({ ...base, substrate: 'time', value: 2400 }), '40m')
+  eq(F.itemReading({ ...base, substrate: 'time', value: 4200 }), '1h 10m')
+  eq(F.itemReading({ ...base, substrate: 'list', value: 1, note: 'Picked chard' }), '')
+  eq(F.itemReading({ ...base, substrate: 'list', value: 1, choice: 'Weeded' }), 'Weeded')
+  eq(F.itemReading({ ...base, substrate: 'dataset' }), '')
+  eq(F.itemReading({ ...base, substrate: 'game', result: 'win' }), 'Won')
+})
+
+check('notes: number, list, dataset rows with the schema', () => {
+  eq(F.itemNote({ substrate: 'number', note: '  Canal loop, finally dry. ' }), 'Canal loop, finally dry.')
+  eq(F.itemNote({ substrate: 'list', title: 'Bed three', note: 'Garlic in.' }), 'Bed three · Garlic in.')
+  const schema = [
+    { key: 'exercise', label: 'Exercise', type: 'text' },
+    { key: 'sets', label: 'Sets', type: 'number' },
+    { key: 'weight', label: 'Weight', type: 'number', unit: 'kg', scale: 1 },
+  ]
+  eq(F.itemNote({ substrate: 'dataset', fieldSchema: schema, fields: [{ key: 'exercise', text: 'Squat' }, { key: 'sets', value: 5 }, { key: 'weight', value: 800 }] }), 'Squat · 5 · 80 kg')
+  const lift = [...schema.slice(0, 2), { key: 'reps', label: 'Reps', type: 'number' }, schema[2]]
+  eq(F.rowWords(lift, [{ key: 'exercise', text: 'Bench' }, { key: 'sets', value: 5 }, { key: 'reps', value: 5 }, { key: 'weight', value: 525 }]), 'Bench · 5 × 5 · 52.5 kg')
+  eq(F.itemNote({ substrate: 'dataset', fields: [{ key: 'exercise', text: 'Squat' }] }), '', 'no schema, no guessed words')
+})
+
+check('daily target: a reach on the day, never a weekly sum', () => {
+  eq(F.dailyTarget(byName('Water')), 8)
+  eq(F.dailyTarget(byName('Run')), null)
+  eq(F.dailyTarget(byName('Mood')), null)
+})
+
+/* ---- your own check-ins ---- */
+
+const idx = F.occurrenceIndex(S.checkinRecords, S.checkins)
+const own = ownItems()
+
+check('your own items: public trackers only, no off-profile Mood', () => {
+  ok(own.length > 0)
+  ok(own.every((i) => i.uri && i.uri.startsWith(`at://${PREVIEW_DID}/`)))
+  ok(!own.some((i) => i.name === 'Mood'), 'Mood is off your profile')
+  const water = own.find((i) => i.name === 'Water' && i.date === '2026-10-18')
+  eq(water.target, 8)
+  eq(water.color, 'slate')
+})
+
+check('an entry the morning check-in asked for names it', () => {
+  const meditate = own.find((i) => i.name === 'Meditate' && i.date === '2026-10-18')
+  const occ = idx(meditate)
+  ok(occ, 'Meditate today belongs to the morning check-in')
+  eq(occ.name, 'Morning check-in')
+  const weight = own.find((i) => i.name === 'Weight' && i.date === '2026-10-18')
+  eq(idx(weight)?.key, occ.key)
+})
+
+check('Water logged outside the check-in today has no occurrence', () => {
+  const water = own.find((i) => i.name === 'Water' && i.date === '2026-10-18')
+  eq(idx(water), null)
+})
+
+check('yesterday evening: Run belongs to the evening check-in', () => {
+  const run = own.find((i) => i.name === 'Run' && i.date === '2026-10-17')
+  eq(idx(run)?.name, 'Evening check-in')
+})
+
+check('a list answer the occurrence lists by URI belongs to it', () => {
+  const garden = own.filter((i) => i.name === 'Garden log' && i.date === '2026-10-15')
+  ok(garden.length >= 1)
+  ok(garden.some((g) => idx(g)?.name === 'Evening check-in'))
+})
+
+const occurrenceOf = (i) => (i.actorDid === PREVIEW_DID ? idx(i) : null)
+const ownCards = F.clusterItems(own, { occurrenceOf })
+
+check('one card per check-in occurrence: this morning holds Weight and Meditate', () => {
+  const morning = ownCards.find((c) => c.occ?.name === 'Morning check-in' && c.items.some((i) => i.date === '2026-10-18'))
+  ok(morning)
+  const names = morning.items.map((i) => i.name).sort()
+  eq(names, ['Meditate', 'Weight'])
+  const w = F.cardWords(morning, NOW)
+  eq(w.meta, 'Morning check-in · 07:12')
+  eq(w.chips.map((c) => c.text).sort(), ['Meditate', 'Weight 71.4 kg'])
+  eq(w.chips.find((c) => c.text === 'Meditate').color, 'moss')
+})
+
+check('cards are newest first and never mix people', () => {
+  for (let i = 1; i < ownCards.length; i++) ok(ownCards[i - 1].newest >= ownCards[i].newest)
+  ok(ownCards.every((c) => c.items.every((i) => i.actorDid === PREVIEW_DID)))
+})
+
+check('the lead is the earliest item, so it stays put as answers join', () => {
+  for (const c of ownCards) {
+    const t = c.items.map((i) => F.itemTime(i))
+    eq(F.itemTime(c.lead), Math.min(...t))
+  }
+})
+
+check('cards come in the order they print (a check-in by its finish)', () => {
+  for (let i = 1; i < ownCards.length; i++) ok(ownCards[i - 1].at >= ownCards[i].at, `${ownCards[i - 1].id} before ${ownCards[i].id}`)
+  const morning = ownCards.find((c) => c.occ?.name === 'Morning check-in' && c.items.some((x) => x.date === '2026-10-18'))
+  eq(morning.at, Date.parse(morning.occ.at))
+})
+
+check('a number re-logged later in the day is no longer the check-in answer', () => {
+  const water = own.find((i) => i.name === 'Water' && i.date === '2026-10-17')
+  const occ = idx(water)
+  ok(occ, 'yesterday evening asked for Water')
+  // The one entry a day, rewritten at 23:10 by a one-tap from Trackers.
+  const relogged = { ...water, createdAt: '2026-10-17T23:10:00' }
+  eq(idx(relogged), null)
+  const cards2 = F.clusterItems([relogged], { occurrenceOf })
+  eq(F.cardWords(cards2[0], NOW).meta, 'Water · Yesterday 23:10')
+  // An entry with no stamp at all still files under the day's answer.
+  eq(idx({ ...water, createdAt: undefined })?.key, occ.key)
+})
+
+/* ---- other people (AppView rows) ---- */
+
+const miraEvening = [
+  row(mira, { name: 'Run', color: 'brick', value: 84, scale: 1, unit: 'km', note: 'Canal loop, finally dry.', at: '2026-10-18T20:05:00' }),
+  row(mira, { name: 'Water', color: 'slate', inputMethod: 'counter', value: 8, unit: 'glasses', at: '2026-10-18T20:08:00' }),
+  row(mira, { name: 'Meditate', color: 'moss', inputMethod: 'toggle', value: 1, at: '2026-10-18T20:10:00' }),
+  row(mira, { name: 'Reading', color: 'plum', substrate: 'time', inputMethod: 'clock', value: 2400, at: '2026-10-18T20:12:00' }),
+]
+const miraMorning = [row(mira, { name: 'Stretch', color: 'moss', inputMethod: 'toggle', value: 1, at: '2026-10-18T07:40:00' })]
+const jonasMorning = [
+  row(jonas, { name: 'Run', color: 'brick', value: 120, scale: 1, unit: 'km', at: '2026-10-18T07:30:00' }),
+  row(jonas, { name: 'Sleep', color: '', substrate: 'time', inputMethod: 'clock', value: 6 * 3600 + 50 * 60, at: '2026-10-18T07:35:00' }),
+  row(jonas, { name: 'Stretch', color: 'moss', inputMethod: 'toggle', value: 1, at: '2026-10-18T07:40:00' }),
+  row(jonas, { name: 'Pushups', color: 'kraft', inputMethod: 'toggle', value: 0, at: '2026-10-18T07:41:00' }),
+]
+const cards = F.clusterItems([...miraEvening, ...jonasMorning, ...miraMorning])
+
+check('a person within the hour is one card (D11 Mira, 20:12)', () => {
+  eq(cards.length, 3)
+  const m = cards[0]
+  eq(m.actorDid, mira.did)
+  const w = F.cardWords(m, NOW)
+  eq(w.meta, '20:12')
+  eq(w.chips.map((c) => c.text), ['Run 8.4 km', 'Water 8 glasses', 'Meditate', 'Reading 40m'])
+  eq(w.chips.map((c) => c.color), ['brick', 'slate', 'moss', 'plum'])
+  eq(w.notes, [{ id: `${miraEvening[0].id}-note`, tracker: 'Run', color: 'brick', text: 'Canal loop, finally dry.' }])
+  eq(m.lead.uri, miraEvening[0].uri, 'the earliest entry')
+})
+
+check('Show older pulling an older entry into a card keeps its id and lead', () => {
+  // Page 1 ends inside Mira's evening: only her last two entries are loaded.
+  const page1 = F.clusterItems(miraEvening.slice(2))
+  const leads = new Set(page1.map((c) => c.lead.uri))
+  const both = F.clusterItems(miraEvening, { leads })
+  eq(both[0].id, page1[0].id)
+  eq(both[0].lead.uri, page1[0].lead.uri)
+  eq(both[0].items.length, 4, 'the older entries joined the same card')
+  eq(F.clusterItems(miraEvening)[0].lead.uri, miraEvening[0].uri, 'a fresh visit takes the earliest')
+})
+
+check('the like a card shows counts every entry on it', () => {
+  const [m] = F.clusterItems(miraEvening.map((r, i) => ({ ...r, likeCount: i === 0 ? 3 : i === 3 ? 1 : 0, likedByMe: i === 0 })))
+  const mine = [{ value: { subject: miraEvening[0].uri } }]
+  eq(F.cardLikes(m, mine), { liked: true, count: 4, likedUris: [miraEvening[0].uri] }, 'a like on the old lead still reads as given')
+  eq(F.cardLikes(m, []), { liked: false, count: 3, likedUris: [] }, 'an unlike counts at once')
+  const fresh = F.cardLikes(m, [...mine, { value: { subject: miraEvening[3].uri } }])
+  eq([fresh.liked, fresh.count, fresh.likedUris.length], [true, 5, 2])
+})
+
+check('a figure prints only where the app knows it', () => {
+  const rows = miraEvening.map((r, i) => ({ ...r, likeCount: i === 0 ? 3 : i === 3 ? 1 : 0, likedByMe: i === 0, commentCount: i === 0 ? 2 : 0 }))
+  const [m] = F.clusterItems(rows)
+  const mine = [{ value: { subject: miraEvening[0].uri } }]
+  eq(F.cardFigures(m, mine, { known: false }), { liked: true, likedUris: [miraEvening[0].uri], likes: null, replies: null }, 'the AppView has not answered: no figure, the like still pressed')
+  eq(F.cardFigures(m, mine), { liked: true, likedUris: [miraEvening[0].uri], likes: 4, replies: 2 }, 'a feed card: every entry, the lead\'s replies')
+  eq(F.cardFigures(m, mine, { threadCount: 3 }).replies, 3, 'a closed thread that showed more')
+  // The open thread reads the lead afresh: 5 likes now, 4 replies.
+  const open = F.cardFigures(m, mine, { thread: { loaded: true, likeCount: 5, replies: 4 } })
+  eq([open.likes, open.replies], [6, 4], 'the lead\'s from the thread, the rest from the rows')
+  eq(F.cardFigures(m, mine, { thread: { loaded: false, likeCount: 0, replies: 0 } }).likes, 4, 'a thread still loading leaves the card\'s own')
+})
+
+check('the activity page adds up the same likes as the feed card', () => {
+  // The feed's card: AppView rows, every entry with its counts.
+  const counted = miraEvening.map((r, i) => ({ ...r, likeCount: [2, 1, 0, 3][i], likedByMe: false, commentCount: i === 0 ? 1 : 0 }))
+  const [feedCard] = F.clusterItems(counted)
+  const feed = F.cardFigures(feedCard, [])
+  // The same check-in read cold (from the store, or the lead off its PDS): no counts.
+  const [cold] = F.clusterItems(miraEvening.map(({ likeCount, likedByMe, commentCount, ...r }) => r))
+  ok(!F.hasCounts(cold.lead))
+  const thread = { loaded: true, likeCount: 2, replies: 1 }
+  eq(F.cardFigures(cold, [], { needThread: true }).likes, null, 'nothing before the thread lands')
+  eq(F.cardFigures(cold, [], { needThread: true, thread, countsReady: false }), { liked: false, likedUris: [], likes: null, replies: 1 }, 'the like waits for the other entries')
+  const others = new Map(counted.slice(1).map((r) => [r.uri, { likeCount: r.likeCount, likedByMe: false, commentCount: r.commentCount }]))
+  const items = F.withCounts(cold.items, others)
+  const page = F.cardFigures({ ...cold, items, lead: items.find((i) => i.uri === cold.lead.uri) }, [], { needThread: true, thread, countsReady: true })
+  eq([page.likes, page.replies], [feed.likes, feed.replies], 'the page and the card agree')
+  eq(page.likes, 6)
+  // Your own tap on Water counts at once on both.
+  const tap = [{ value: { subject: miraEvening[1].uri } }]
+  eq(F.cardFigures({ ...cold, items, lead: items[0] }, tap, { thread, countsReady: true }).likes, F.cardFigures(feedCard, tap).likes)
+})
+
+check('withCounts fills only what came without', () => {
+  const a = { uri: 'at://x/e/1', likeCount: 4, likedByMe: true }
+  const b = { uri: 'at://x/e/2' }
+  const counts = new Map([['at://x/e/1', { likeCount: 9 }], ['at://x/e/2', { likeCount: 2, likedByMe: true, commentCount: 1 }]])
+  const out = F.withCounts([a, b], counts)
+  eq(out[0], a, 'its own counts stand')
+  eq(out[1], { uri: 'at://x/e/2', likeCount: 2, likedByMe: true, commentCount: 1 })
+  const same = [a]
+  ok(F.withCounts(same, counts) === same, 'nothing to fill: the same array')
+  ok(F.withCounts(same, new Map()) === same)
+})
+
+check('your own entries are told apart in the menu', () => {
+  const own = ownItems()
+  const thu = own.filter((i) => i.name === 'Strength' && i.date === '2026-10-15')
+  eq(F.entryNames(thu).map((n) => n.short).sort(), ['Strength: Bench', 'Strength: Squat'], 'two rows of one workout by their exercise')
+  const run = own.find((i) => i.name === 'Run' && i.date === '2026-10-15')
+  const water = own.find((i) => i.name === 'Water' && i.date === '2026-10-15')
+  eq(F.entryNames([run, water]), [
+    { short: 'Run', long: `Run ${F.itemReading(run)}` },
+    { short: 'Water', long: `Water ${F.itemReading(water)}` },
+  ])
+  const twice = F.entryNames([{ name: 'Stretch', inputMethod: 'toggle', value: 1 }, { name: 'Stretch', inputMethod: 'toggle', value: 1 }])
+  eq(twice.map((n) => n.long), ['Stretch (1)', 'Stretch (2)'], 'nothing else to go on: a count')
+})
+
+check('the privacy sentence names what is off your profile', () => {
+  eq(F.offProfileWords([], 3), undefined)
+  eq(F.offProfileWords(['Mood'], 1), 'This check-in is off your profile. Replies are public.')
+  eq(F.offProfileWords(['Mood'], 3), 'Mood is off your profile. The rest, and replies, are public.')
+  eq(F.offProfileWords(['Mood', 'Weight'], 3), 'Mood and Weight are off your profile. The rest, and replies, are public.')
+  eq(F.listWords(['Run', 'Water', 'Stretch']), 'Run, Water and Stretch')
+  for (const w of [F.offProfileWords(['Mood'], 2), F.listWords(['a', 'b'])]) ok(!/\u2014/.test(w), 'no em dash')
+})
+
+check('another person\'s counter reads against its daily target (D11 "Water 8 of 8")', () => {
+  const water = F.decorateAppItem({ ...miraEvening[1], goal: { type: 'reach', targetValue: 8, aggregation: 'latest' } })
+  eq(F.itemReading(water), '8 of 8')
+  eq(F.decorateAppItem(miraEvening[1]), miraEvening[1], 'nothing to add, the same item')
+  const mood = F.decorateAppItem({ ...miraEvening[0], inputMethod: 'rating', value: 3, scale: 0, unit: '', rating: { min: 1, max: 5, labels: ['Low', 'Meh', 'Fine', 'Good', 'Great'] } })
+  eq(F.itemReading(mood), 'Fine')
+})
+
+check('the same person hours apart is two cards', () => {
+  const mines = cards.filter((c) => c.actorDid === mira.did)
+  eq(mines.length, 2)
+  eq(F.cardWords(mines[1], NOW).meta, 'Stretch · 07:40', 'one tracker names itself')
+})
+
+check('a recorded miss is left off the card (no scores on people)', () => {
+  const j = cards.find((c) => c.actorDid === jonas.did)
+  const w = F.cardWords(j, NOW)
+  eq(w.chips.map((c) => c.text), ['Run 12.0 km', 'Sleep 6h 50m', 'Stretch'])
+  eq(w.chips[1].color, 'grey', 'no colour is grey')
+})
+
+check('a card of only misses shows nothing', () => {
+  const only = F.clusterItems([row(jonas, { name: 'Pushups', color: 'kraft', inputMethod: 'toggle', value: 0, at: '2026-10-18T09:00:00' })])
+  eq(F.cardWords(only[0], NOW).shown, false)
+})
+
+check('across midnight is two cards', () => {
+  const late = [
+    row(jonas, { name: 'Reading', substrate: 'time', inputMethod: 'clock', value: 600, at: '2026-10-17T23:50:00' }),
+    row(jonas, { name: 'Water', inputMethod: 'counter', value: 2, at: '2026-10-18T00:10:00' }),
+  ]
+  eq(F.clusterItems(late).length, 2)
+})
+
+check('two sessions of one timer on a card add up', () => {
+  const two = F.clusterItems([
+    row(jonas, { name: 'Guitar', color: 'plum', substrate: 'time', inputMethod: 'clock', value: 1200, at: '2026-10-18T18:00:00', trackerUri: 'at://j/time/g' }),
+    row(jonas, { name: 'Guitar', color: 'plum', substrate: 'time', inputMethod: 'clock', value: 1500, at: '2026-10-18T18:40:00', trackerUri: 'at://j/time/g' }),
+  ])
+  eq(two.length, 1)
+  eq(F.cardWords(two[0], NOW).chips.map((c) => c.text), ['Guitar 45m'])
+})
+
+/* ---- the gate ---- */
+
+check('the gate: everyone, your own, followers, following, nobody, a space', () => {
+  const mk = (engagement, actor = mira) => F.clusterItems([row(actor, { name: 'Run', value: 10, engagement, at: '2026-10-18T10:00:00' })])[0]
+  eq(F.cardGate(mk(null), { viewerDid: PREVIEW_DID }).allowed, true)
+  eq(F.cardGate(mk('nobody'), { viewerDid: PREVIEW_DID }).allowed, false)
+  eq(F.cardGate(mk('nobody'), { viewerDid: PREVIEW_DID }).reason, 'Responses are turned off here.')
+  eq(F.cardGate(mk('followers'), { viewerDid: PREVIEW_DID, follows: () => true }).allowed, true)
+  eq(F.cardGate(mk('followers'), { viewerDid: PREVIEW_DID, follows: () => false }).allowed, false)
+  const following = F.cardGate(mk('following'), { viewerDid: PREVIEW_DID, edge: null })
+  eq([following.allowed, following.needsEdge], [false, true], 'an unknown edge denies')
+  eq(F.cardGate(mk('following'), { viewerDid: PREVIEW_DID, edge: true }).allowed, true)
+  eq(F.cardGate(mk('mutuals'), { viewerDid: PREVIEW_DID, edge: true, follows: () => true }).allowed, true)
+  const me = { did: PREVIEW_DID, handle: 'a', displayName: 'Alex' }
+  eq(F.cardGate(mk('nobody', me), { viewerDid: PREVIEW_DID }).allowed, true, 'your own is always open to you')
+  const space = { ...mk(null), lead: { ...mk(null).lead, uri: `at://${mira.did}/space/to.atpota.tracker.group/3abc/${mira.did}/${TRACKER_COLLECTIONS.entry}/3x` } }
+  eq(F.cardGate(space, { viewerDid: PREVIEW_DID }).allowed, false)
+})
+
+/* ---- merging your own ---- */
+
+check('merge: your store words, the AppView counts, no duplicates', () => {
+  const mine = own.slice(0, 3)
+  const app = [{ ...mine[0], actorName: 'Alex (AppView)', likeCount: 3, commentCount: 1, engagement: null }, miraEvening[0]]
+  const merged = F.mergeOwnItems(app, mine)
+  eq(merged.length, 4)
+  const m0 = merged.find((i) => i.uri === mine[0].uri)
+  eq([m0.likeCount, m0.commentCount, m0.actorName], [3, 1, 'Alex Rivera'])
+  eq(merged.filter((i) => i.uri === mine[0].uri).length, 1)
+})
+
+/* ---- the profile ---- */
+
+check('tabs: default, the D15 three, the lists, legacy names, unknown', () => {
+  eq(P.profileTab(undefined), 'trackers')
+  eq(P.profileTab('check-ins'), 'check-ins')
+  eq(P.profileTab('badges'), 'badges')
+  eq(P.profileTab('followers'), 'followers')
+  eq(P.profileTab('following'), 'following')
+  eq(P.profileTab('activity'), 'check-ins')
+  eq(P.profileTab('people'), 'followers')
+  eq(P.profileTab('nonsense'), null)
+  eq(P.PROFILE_TABS.map((t) => t.label), ['Trackers', 'Check-ins', 'Badges'])
+  eq([P.isPeopleTab('followers'), P.isPeopleTab('badges')], [true, false])
+})
+
+check('count words: a figure when known, a plain word when dark', () => {
+  eq(P.countWords(212, true, 'followers'), { figure: '212', noun: 'followers' })
+  eq(P.countWords(1, true, 'followers'), { figure: '1', noun: 'follower' })
+  eq(P.countWords(180, true, 'following'), { figure: '180', noun: 'following' })
+  eq(P.countWords(0, false, 'followers'), { figure: '', noun: 'Followers' })
+})
+
+check('level chip (D15 "Level 14 · Dedicated") and streak words', () => {
+  ok(/^Level \d+ · \w+/.test(P.levelChip({ xp: 9000 })))
+  eq(P.levelChip({ xp: 0 }), '')
+  eq(P.levelChip(null), '')
+  eq(P.streakWords({ length: 23, unit: 'day' }), '23-day streak')
+  eq(P.streakWords({ length: 6, unit: 'week' }), '6-week streak')
+  eq(P.streakWords(null), '')
+})
+
+check('the streak shows only when its owner chose to (D-10, D-16)', () => {
+  const config = S.checkins.value
+  eq(P.bestStreak(false, config, S.checkinRecords, NOW), null)
+  eq(P.bestStreak(undefined, config, S.checkinRecords, NOW), null)
+  const st = P.bestStreak(true, config, S.checkinRecords, NOW)
+  ok(st && st.length >= 23, `the evening's 23 days (got ${st?.length})`)
+  eq(st.unit, 'day')
+})
+
+const rowOf = (t) => ({ uri: t.uri, did: PREVIEW_DID, handle: 'alexrivera.bsky.social', kind: t.substrate, name: t.value.name, record: t.value })
+
+check('tiles: a weekly sum, a time total, a list quote, a yes/no, a project', () => {
+  const run = P.trackerTile(rowOf(byName('Run')), S.entriesByTracker[byName('Run').uri], NOW)
+  eq([run.title, run.value, run.unit, run.note, run.color], ['Run', '14.1', 'km', 'this week', 'brick'])
+  const reading = P.trackerTile(rowOf(byName('Reading')), S.entriesByTracker[byName('Reading').uri], NOW)
+  eq([reading.value, reading.note], ['4h 31m', 'this week'])
+  const garden = P.trackerTile(rowOf(byName('Garden log')), S.entriesByTracker[byName('Garden log').uri], NOW)
+  ok(garden.quote && /Garlic in/.test(garden.quote.text))
+  const stretch = P.trackerTile(rowOf(byName('Stretch')), S.entriesByTracker[byName('Stretch').uri], NOW)
+  eq([stretch.value, stretch.unit], ['5', 'days'])
+  const reno = P.trackerTile(rowOf(byName('Kitchen reno')), [], NOW)
+  eq([reno.value, reno.unit], ['5', 'of 9 steps'])
+  const weight = P.trackerTile(rowOf(byName('Weight')), S.entriesByTracker[byName('Weight').uri], NOW)
+  eq([weight.value, weight.unit, weight.note, weight.color], ['71.4', 'kg', 'today', 'grey'])
+  const water = P.trackerTile(rowOf(byName('Water')), S.entriesByTracker[byName('Water').uri].filter((e) => e.value.date < '2026-10-18'), NOW)
+  eq([water.value, water.note], ['8', 'last logged'])
+})
+
+check('a list quotes its latest note in either order (store oldest first, AppView newest first)', () => {
+  const garden = S.entriesByTracker[byName('Garden log').uri]
+  const oldestFirst = P.trackerTile(rowOf(byName('Garden log')), garden, NOW)
+  const newestFirst = P.trackerTile(rowOf(byName('Garden log')), [...garden].reverse(), NOW)
+  ok(/Garlic in/.test(oldestFirst.quote.text))
+  eq(newestFirst.quote, oldestFirst.quote)
+  const sameDay = [
+    { rkey: 'a', value: { date: '2026-10-18', createdAt: '2026-10-18T09:00:00', note: 'Morning' } },
+    { rkey: 'b', value: { date: '2026-10-18', createdAt: '2026-10-18T18:00:00', note: 'Evening' } },
+  ]
+  eq(P.latestEntry(sameDay).rkey, 'b')
+  eq(P.latestEntry([...sameDay].reverse()).rkey, 'b')
+})
+
+check('a week that may not reach Monday says "lately", never "this week"', () => {
+  const run = P.trackerTile(rowOf(byName('Run')), S.entriesByTracker[byName('Run').uri], NOW, { partial: true })
+  eq([run.value, run.note], ['14.1', 'lately'])
+  const stretch = P.trackerTile(rowOf(byName('Stretch')), S.entriesByTracker[byName('Stretch').uri], NOW, { partial: true })
+  eq(stretch.note, 'lately')
+})
+
+check('Discover: what a tracker tracks, in plain words, and its kind filter', () => {
+  eq(P.discoverLine(rowOf(byName('Run'))), 'An amount · 20 km a week')
+  eq(P.discoverLine(rowOf(byName('Water'))), 'A count · 8 glasses a day')
+  eq(P.discoverLine(rowOf(byName('Meditate'))), 'Yes or no · every day')
+  eq(P.discoverLine(rowOf(byName('Mood'))), 'A rating')
+  eq(P.discoverLine(rowOf(byName('Reading'))), 'Time spent')
+  eq(P.discoverLine(rowOf(byName('Garden log'))), 'Notes')
+  eq(P.discoverLine(rowOf(byName('Kitchen reno'))), 'A project · 9 steps')
+  ok(/^A form/.test(P.discoverLine(rowOf(byName('Strength')))))
+  eq(P.matchesKind(rowOf(byName('Water')), 'counter'), true)
+  eq(P.matchesKind(rowOf(byName('Water')), 'value'), false)
+  eq(P.matchesKind(rowOf(byName('Run')), 'value'), true)
+  eq(P.matchesKind(rowOf(byName('Reading')), 'time'), true)
+  eq(P.matchesKind(rowOf(byName('Reading')), 'all'), true)
+  for (const k of P.DISCOVER_KINDS) ok(!/number|dataset|substrate|toggle|counter/i.test(k.label), `${k.label} is plain words`)
+})
+
+check('a tile with nothing public this week shows its description', () => {
+  const t = { uri: 'at://x/number/y', kind: 'number', name: 'Steps', record: { name: 'Steps', description: 'Ten thousand a day.', inputMethod: 'counter', color: 'moss' } }
+  const tile = P.trackerTile(t, [], NOW)
+  eq([tile.value, tile.note, tile.color], [null, 'Ten thousand a day.', 'moss'])
+  eq(P.tileLabel({ title: 'Run', value: '32.1', unit: 'km', note: 'this week' }), 'Run, 32.1 km this week')
+})
+
+/* ---- groups and challenges ---- */
+
+check('challenges: running ones first, ending soonest, words per card', () => {
+  const list = G.challengeEntries({ challenges: S.challenges, participations: S.participations, now: NOW })
+  eq(list.map((e) => e.name).sort(), ['Autumn kilometres', 'Read every day'])
+  ok(list.every((e) => e.joined && e.lifecycle === 'active'))
+  eq(list[0].when, '13 days left')
+  eq(list[0].kind, 'Challenge')
+})
+
+check('upcoming and ended challenges, and the featured one', () => {
+  const mk = (name, start, end, extra = {}) => ({ uri: `at://x/${TRACKER_COLLECTIONS.challenge}/${name}`, value: { name, startDate: start, endDate: end, visibility: 'public', ...extra } })
+  const list = G.challengeEntries({
+    challenges: [mk('Old', '2026-08-01', '2026-08-31'), mk('Just ended', '2026-10-01', '2026-10-15'), mk('November', '2026-11-01', '2026-11-30'), mk('Soon', '2026-10-25', '2026-11-25')],
+    participations: [],
+    now: NOW,
+  })
+  eq(list.map((e) => e.name), ['Soon', 'November', 'Just ended'], 'a long-ended one drops off')
+  eq(G.featuredChallenge(list).name, 'Soon')
+  eq(G.featuredKicker(G.featuredChallenge(list), 'en-GB'), 'Public challenge · starts Sunday 25 October')
+})
+
+check('figures: a rank, your own reading, a streak, nothing yet', () => {
+  eq(G.challengeFigure({}, null, { at: 3, of: 6 }), { big: '3rd', small: 'of 6' })
+  eq(G.challengeFigure({ challenge: { value: { substrate: 'number' } } }, { type: 'reach', current: 47.6, unit: 'km' }), { big: '47.6', small: 'km' })
+  eq(G.challengeFigure({ challenge: { value: { substrate: 'number' } } }, { type: 'reach', current: 268, target: 400, unit: 'km' }), { big: '268', small: 'of 400 km' })
+  eq(G.challengeFigure({ challenge: { value: { substrate: 'time', goal: { cadence: { frequency: 'daily' } } } } }, { type: 'streak', current: 2 }), { big: '2', small: 'days in a row', compact: 'in a row' })
+  eq(G.challengeFigure({ challenge: { value: { substrate: 'time' } } }, { type: 'reach', current: 3960, unit: '' }), { big: '1h 06m', small: '' })
+  eq(G.challengeFigure({}, null), null)
+  eq(G.challengeFigure({}, { indeterminate: true, current: 2 }), null)
+  eq(G.figureText({ big: '3rd', small: 'of 6' }), '3rd of 6')
+})
+
+check('ordinals, members, your rank', () => {
+  eq([1, 2, 3, 4, 11, 12, 13, 21, 22, 23, 101].map(G.ordinal), ['1st', '2nd', '3rd', '4th', '11th', '12th', '13th', '21st', '22nd', '23rd', '101st'])
+  eq([G.membersText(5), G.membersText(1), G.membersText(null)], ['5 members', '1 member', ''])
+  eq(G.rankOf([{ you: false }, { you: false }, { you: true }, {}]), { at: 3, of: 4 })
+  eq(G.rankOf([{}, {}]), null)
+})
+
+
+// ---------------------------------------------------------------- others' check-ins
+
+check('occurrence reads: the cursor starts the day after the newest card, one id at a time', () => {
+  eq(O.dayAfter('2026-10-18'), '2026-10-19')
+  eq(O.dayAfter('2026-10-31'), '2026-11-01')
+  eq(O.dayAfter('2026-12-31'), '2027-01-01')
+  eq(O.dayAfter('nope'), '')
+  eq(O.occurrenceCursor('morning', '2026-10-18'), 'morning-2026-10-19')
+  // The cursor sorts above that day's own occurrences; listing down from it
+  // reaches every earlier day of that id before any other id's (pageFor
+  // drops those).
+  ok('morning-2026-10-19' > 'morning-2026-10-18-1')
+  ok('morning-2026-10-01-1' > 'evening-2026-10-18-1')
+  eq(O.isOccurrenceOf('morning-2026-10-18-1', 'morning'), true)
+  eq(O.isOccurrenceOf('mood-sample-2026-10-18-1', 'mood'), false, 'another id that starts the same')
+  eq(O.isOccurrenceOf('evening-2026-10-18-1', 'morning'), false)
+  eq(O.checkinIds({ value: { checkins: [{ id: 'morning' }, { id: 'Bad id' }, { id: 'morning' }, { id: 'evening' }] } }), ['morning', 'evening'])
+  const page = [
+    { uri: 'at://x/to.atpota.tracker.checkin/morning-2026-10-18-1' },
+    { uri: 'at://x/to.atpota.tracker.checkin/morning-2026-10-17-1' },
+    { uri: 'at://x/to.atpota.tracker.checkin/evening-2026-10-18-1' },
+  ]
+  eq(O.pageFor('morning', page).length, 2)
+})
+
+check('who needs reading: everyone but you, up to their newest day', () => {
+  const items = [
+    { actorDid: 'did:a', date: '2026-10-17' },
+    { actorDid: 'did:a', date: '2026-10-18' },
+    { actorDid: 'did:me', date: '2026-10-18' },
+    { actorDid: 'did:b', createdAt: '2026-10-16T07:40:00' },
+    { actorDid: '', date: '2026-10-18' },
+  ]
+  const m = O.authorsToRead(items, { viewerDid: 'did:me' })
+  eq([...m.entries()], [['did:a', '2026-10-18'], ['did:b', '2026-10-16']])
+})
+
+check('someone else\'s card names their check-in (D11 "Morning check-in · 07:40")', () => {
+  const config = { uri: `at://${jonas.did}/to.atpota.tracker.checkins/self`, value: { checkins: [{ id: 'morning', name: 'Morning', trackers: [] }] } }
+  const run = `at://${jonas.did}/to.atpota.tracker.number/run`
+  const stretch = `at://${jonas.did}/to.atpota.tracker.number/stretch`
+  const occ = {
+    uri: `at://${jonas.did}/to.atpota.tracker.checkin/morning-2026-10-18-1`,
+    value: { checkin: 'morning', date: '2026-10-18', n: 1, answered: [run, stretch], startedAt: new Date('2026-10-18T07:29:00').toISOString(), finishedAt: new Date('2026-10-18T07:40:00').toISOString() },
+  }
+  const idx = F.occurrenceIndex([occ], config)
+  const items = [
+    row(jonas, { name: 'Run', color: 'brick', value: 120, unit: 'km', scale: 1, at: '2026-10-18T07:30:00', trackerUri: run }),
+    row(jonas, { name: 'Stretch', color: 'moss', inputMethod: 'toggle', value: 1, at: '2026-10-18T07:40:00', trackerUri: stretch }),
+  ]
+  const cards = F.clusterItems(items, { occurrenceOf: idx })
+  eq(cards.length, 1)
+  eq(F.cardWords(cards[0], NOW).meta, 'Morning check-in · 07:40')
+})
+
+// ---------------------------------------------------------------- DD5: on Bluesky
+
+check('"You follow them on Bluesky": app users you don\'t follow here, the most tracked first', () => {
+  eq(B.midSentence('Sleep'), 'sleep')
+  eq(B.midSentence('Guitar practice'), 'guitar practice')
+  eq(B.midSentence('BJJ rolls'), 'BJJ rolls')
+  eq(B.midSentence('MyFitnessPal steps'), 'MyFitnessPal steps')
+  eq(B.tracksLine([{ name: 'Climbing' }, { name: 'Sleep' }, { name: '8 glasses, 30 days' }]), 'Tracks climbing, sleep')
+  eq(B.tracksLine([{ name: 'Sleep' }, { name: 'sleep' }]), 'Tracks sleep', 'a name once')
+  eq(B.tracksLine([]), '')
+  const follows = [
+    { did: 'did:ben', handle: 'ben.bsky.social', displayName: 'Ben Ortiz' },
+    { did: 'did:priya', handle: 'priya.bsky.social', displayName: 'Priya Nair' },
+    { did: 'did:mira', handle: 'mira.bsky.social', displayName: 'Mira Okafor' },
+    { did: 'did:nobody', handle: 'nobody.bsky.social' },
+    { did: 'did:blocked', handle: 'blocked.bsky.social' },
+    { did: 'did:me' },
+  ]
+  const trackersByDid = new Map([
+    ['did:ben', [{ name: 'Guitar practice' }]],
+    ['did:priya', [{ name: 'Climbing' }, { name: 'Sleep' }, { name: '8 glasses, 30 days' }]],
+    ['did:mira', [{ name: 'Run' }]],
+    ['did:blocked', [{ name: 'Cold plunges' }]],
+    ['did:me', [{ name: 'Run' }]],
+  ])
+  const list = B.blueskySuggestions({ follows, trackersByDid, viewerDid: 'did:me', following: new Set(['did:mira']), blocked: new Set(['did:blocked']) })
+  eq(list.map((p) => [p.displayName, p.line]), [
+    ['Priya Nair', 'Tracks climbing, sleep'],
+    ['Ben Ortiz', 'Tracks guitar practice'],
+  ])
+  eq(B.blueskySuggestions({ follows, trackersByDid: new Map(), viewerDid: 'did:me' }), [], 'nobody shown to use the app: no card')
+})
+
+// ---------------------------------------------------------------- names and tabs
+
+check('Discover names each tile apart (four people\'s Run)', () => {
+  const rows = [
+    { record: { name: 'Run' }, handle: 'jonas.bsky.social' },
+    { record: { name: 'Run' }, handle: 'ana.bsky.social' },
+    { record: { name: 'Reading' }, handle: 'sam.bsky.social' },
+    { record: { name: 'Run' }, handle: 'jonas.bsky.social' },
+  ]
+  const names = P.tileNames(rows, { ownerOf: (r) => `@${r.handle}` })
+  eq(names, ['Run by @jonas.bsky.social', 'Run by @ana.bsky.social', 'Reading by @sam.bsky.social', 'Run by @jonas.bsky.social (2)'])
+  eq(new Set(names).size, names.length, 'no two alike')
+  eq(P.tileNames([{ record: { name: 'Run' } }, { record: { name: 'Run' } }, { name: 'Sleep' }]), ['Run', 'Run (2)', 'Sleep'])
+})
+
+check('the routes know every profile tab the profile draws', () => {
+  for (const t of [...P.PROFILE_TABS.map((x) => x.value), ...P.PEOPLE_TABS]) {
+    ok(ROUTED_TABS.has(t), `${t} is routed`)
+    eq(parseRecordRoute(`/profile/${mira.did}/${t}`), { kind: 'profile', actor: mira.did, tab: t })
+  }
+  // Older links still land on a profile, and the profile maps them.
+  for (const t of ['activity', 'people', 'checkins']) {
+    eq(parseRecordRoute(`/profile/${mira.did}/${t}`).kind, 'profile')
+    ok(P.profileTab(t), `${t} maps to a tab`)
+  }
+})
+
+check('notifications name people as every other screen does', () => {
+  const n = { type: 'comment', actor_handle: 'miraokafor.bsky.social' }
+  eq(notificationTitle(n, 'Mira Okafor'), 'Mira Okafor replied')
+  eq(notificationTitle(n), '@miraokafor.bsky.social replied', 'no name: the handle')
+  eq(notificationTitle({ type: 'challenge_invite', actor_handle: 'jonas.bsky.social', record: { name: 'Sunday long runs' } }, 'Jonas Berg'), 'Jonas Berg invited you to “Sunday long runs”')
+  eq(notificationTitle({ type: 'follow' }, ''), 'Someone followed you')
+})
+
+console.log(`check-friends: ${passed} passed, ${failed} failed`)
+process.exit(failed ? 1 : 0)

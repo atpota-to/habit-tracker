@@ -1,0 +1,334 @@
+/*
+ * You (D16). Phone: the head (a 60px avatar, the name 26/30 at 800 with the
+ * badge you wear beside it, the handle 14/500 --dim, Edit as a 44px --fill
+ * pill) at 16px right and 22px left; the level card 18px under it and the
+ * badges row (60px, "12 badges" at 16/700) 10px under that, both 16px from
+ * the edges; Settings 20px under, its rows inset 16px.
+ * Desktop: the head across the top of the 1120px measure; the settings rows
+ * in a surface panel in the main column (flex 999 1 560px), the level card
+ * and badges as two cards in a 340px rail beside it (flex 1 1 340px, spec
+ * 4.2's 300 to 340). When the window is too narrow for both, the two cards
+ * sit side by side above Settings instead (data-rail="above", at the end).
+ */
+.screen {
+  min-width: 0;
+}
+
+.column {
+  width: 100%;
+  min-width: 0;
+}
+
+/* ---- the head ----
+   A grid: the avatar, the name and handle, and Edit centred on one row; the
+   supporter chip (a phone only) on a row of its own under the pair, so it
+   never moves the avatar, the name or Edit from where they sit without it. */
+.head {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: 14px;
+  min-width: 0;
+  padding: calc(var(--safe-top) + var(--s-3)) var(--gutter) 0 var(--gutter-title);
+}
+
+.avatar {
+  grid-row: 1;
+  grid-column: 1;
+}
+
+.who {
+  grid-row: 1;
+  grid-column: 2;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.nameRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-1) var(--s-2);
+  min-width: 0;
+}
+
+/* The supporter badge (D15's chip): beside the name on desktop; on a phone
+   its own row under the handle (D15's chip row), so it never comes between
+   the name and the handle. The pair is centred on the 60px avatar, 5px
+   short of the row's foot for a one-line name, so 5px more makes D15's 10px
+   chip-row gap. */
+.supporter {
+  flex: none;
+}
+
+.meta {
+  grid-row: 2;
+  grid-column: 2;
+  display: flex;
+  min-width: 0;
+  margin-top: 5px;
+}
+
+.name {
+  min-width: 0;
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: var(--fs-sheet);
+  line-height: var(--lh-sheet);
+  font-weight: var(--fw-heavy);
+  letter-spacing: var(--ls-tight);
+  overflow-wrap: anywhere;
+}
+
+.worn {
+  display: inline-flex;
+  flex: none;
+}
+
+.handle {
+  font-size: var(--fs-secondary);
+  line-height: var(--lh-secondary);
+  font-weight: var(--fw-medium);
+  color: var(--dim);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.edit {
+  grid-row: 1;
+  grid-column: 3;
+}
+
+/* The sync words get their own line under the head on a phone (spec 10.5);
+   zero height while synced. */
+.syncRow {
+  display: flex;
+  padding: 0 var(--gutter) 0 var(--gutter-title);
+}
+
+.syncRow:not(:empty) > :last-child {
+  margin-top: var(--s-3);
+}
+
+/* ---- the body ---- */
+.layout {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-5);
+  min-width: 0;
+  padding: 18px var(--gutter) var(--s-10);
+}
+
+.progress {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+
+.levelCard {
+  min-width: 0;
+}
+
+/* D16's badges card: 60px tall, "12 badges" at 16/700 (the card variant's
+   own title is 15/600, D1's). */
+.badgesRow {
+  min-width: 0;
+}
+
+.progress .badgesRow > :first-child {
+  min-height: 60px;
+}
+
+.badgesTitle {
+  font-size: var(--fs-row);
+  line-height: var(--lh-row);
+  font-weight: var(--fw-bold);
+}
+
+.settings {
+  min-width: 0;
+}
+
+/* The shapes the level card and badges row hold before the first load. */
+.levelSkeleton {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 16px 20px;
+  border-radius: var(--r-card);
+  background: var(--sunken);
+}
+
+.badgesSkeleton {
+  display: flex;
+  align-items: center;
+  gap: var(--s-3);
+  min-height: 60px;
+  margin-top: 10px;
+  padding: 0 14px;
+  border-radius: var(--r-button);
+  box-shadow: inset 0 0 0 1.5px var(--line);
+}
+
+/* ---- badges (D16: 34px circles on the tint, the icon in the label's ink,
+   overlapping by 8px with a 2px page-coloured ring) ---- */
+.badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  border-radius: var(--r-full);
+  background: var(--l-tint);
+  color: var(--l-ink);
+}
+
+.badge24 {
+  width: 24px;
+  height: 24px;
+}
+
+.badge34 {
+  width: 34px;
+  height: 34px;
+}
+
+.badge44 {
+  width: 44px;
+  height: 44px;
+}
+
+.locked {
+  background: var(--avatar);
+  color: var(--dim);
+}
+
+.stack {
+  display: inline-flex;
+}
+
+.stacked {
+  box-shadow: 0 0 0 2px var(--page);
+}
+
+.stacked + .stacked {
+  margin-left: -8px;
+}
+
+@media (min-width: 1000px) {
+  .column {
+    max-width: calc(var(--content-max) + 2 * var(--main-pad));
+    margin: 0 auto;
+    padding: var(--s-10) var(--main-pad) var(--s-10);
+  }
+
+  .head {
+    padding: 0;
+    column-gap: var(--s-5);
+  }
+
+  .name {
+    font-size: var(--fs-title-xl);
+    line-height: var(--lh-title-xl);
+  }
+
+  .worn .badge24 {
+    width: 32px;
+    height: 32px;
+  }
+
+  .worn .badge24 :where(svg) {
+    width: 17px;
+    height: 17px;
+  }
+
+  .handle {
+    font-size: var(--fs-row);
+    line-height: var(--lh-row);
+  }
+
+  .syncRow {
+    display: none;
+  }
+
+  .layout {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    gap: var(--s-8);
+    padding: var(--s-8) 0 0;
+  }
+
+  .settings {
+    flex: 999 1 560px;
+    padding: var(--s-3) var(--s-5) var(--s-5);
+    border-radius: var(--r-card-lg);
+    background: var(--surface);
+    box-shadow: inset 0 0 0 1px var(--fill-2);
+  }
+
+  /* The rail: two cards on the canvas, no panel round them, so the level
+     and its XP keep one line at 340px. */
+  .progress {
+    flex: 1 1 var(--inspector-w);
+    max-width: var(--inspector-w);
+  }
+
+  .progress .levelCard,
+  .levelSkeleton {
+    padding: 16px 18px;
+    background: var(--surface);
+    box-shadow: inset 0 0 0 1px var(--fill-2);
+  }
+
+  .progress .badgesRow,
+  .badgesSkeleton {
+    background: var(--surface);
+  }
+
+  .stacked {
+    box-shadow: 0 0 0 2px var(--surface);
+  }
+}
+
+/* Too narrow for 560 + 32 + 340 (hooks/useYouRail measures it, about 1000
+   to 1260px): the level card and badges come first, as on a phone, side by
+   side above Settings rather than wrapped under the whole list. You.jsx puts
+   them first in the DOM too. */
+@media (min-width: 1000px) {
+  .layout[data-rail='above'] {
+    flex-direction: column;
+    flex-wrap: nowrap;
+    align-items: stretch;
+    gap: var(--s-6);
+  }
+
+  .layout[data-rail='above'] .settings {
+    flex: none;
+  }
+
+  .layout[data-rail='above'] .progress {
+    flex: none;
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: stretch;
+    gap: var(--s-4);
+    max-width: none;
+  }
+
+  /* The level card keeps its rail width or more; the badges card takes the
+     rest, as tall as the level card, all of it the link. */
+  .layout[data-rail='above'] .progress > * {
+    flex: 2 1 260px;
+  }
+
+  .layout[data-rail='above'] .progress > .levelCard {
+    flex: 3 1 var(--inspector-w);
+  }
+
+  .layout[data-rail='above'] .progress .badgesRow > :first-child {
+    align-self: stretch;
+  }
+}

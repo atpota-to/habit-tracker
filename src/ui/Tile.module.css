@@ -1,0 +1,334 @@
+/* Tile (DD3 on desktop: 24px radius, 16px 18px, 140px; D5 on a phone: 26px,
+   14px 16px for a half tile, 150px). */
+.tile {
+  position: relative;
+  min-width: 0;
+  min-height: 140px;
+  padding: 16px 18px;
+  border-radius: var(--r-card);
+  background: var(--l-tint);
+  color: var(--ink);
+  display: flex;
+  flex-direction: column;
+  list-style: none;
+}
+
+.tile[data-size='lg'] {
+  min-height: 164px;
+}
+
+.tile[data-size='auto'] {
+  min-height: 0;
+}
+
+.tile[data-span='2'] {
+  grid-column: span 2;
+}
+
+.tile[data-layout='row'] {
+  flex-direction: row;
+  gap: var(--s-3);
+}
+
+@media (max-width: 999.98px) {
+  .tile {
+    border-radius: var(--r-card-lg);
+  }
+
+  .tile:not([data-span]):not([data-layout='row']) {
+    padding: 14px 16px;
+  }
+
+  .tile[data-size='md']:not([data-layout='row']) {
+    min-height: 150px;
+  }
+}
+
+/* The desktop inspector's tile: a 2px gap in the page colour, then ink. */
+.tile[data-selected] {
+  box-shadow: 0 0 0 2px var(--canvas), 0 0 0 4px var(--ink);
+}
+
+.head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--s-2);
+  min-width: 0;
+}
+
+.name {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.title,
+.titleLink {
+  font-size: var(--fs-row-sm);
+  line-height: var(--lh-row-sm);
+  font-weight: var(--fw-heavy);
+  overflow-wrap: anywhere;
+}
+
+.titleLink {
+  color: inherit;
+  text-align: left;
+}
+
+/* The title's hit area covers the tile; the action sits above it. */
+.titleLink::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+}
+
+.titleLink:focus-visible {
+  outline: none;
+}
+
+.tile:has(.titleLink:focus-visible) {
+  outline: var(--focus-w) solid var(--focus);
+  outline-offset: var(--focus-offset);
+}
+
+@media (hover: hover) {
+  .tile[data-interactive]:hover {
+    background: color-mix(in srgb, var(--l-tint) 92%, var(--l-mark));
+  }
+}
+
+.eye {
+  display: inline-flex;
+  color: var(--l-ink);
+}
+
+.meta {
+  flex: none;
+  max-width: 60%;
+  font-size: var(--fs-caption);
+  line-height: var(--lh-caption);
+  font-weight: var(--fw-bold);
+  color: var(--l-ink);
+  text-align: right;
+}
+
+.value {
+  margin-top: 2px;
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  column-gap: 4px;
+}
+
+.num {
+  font-family: var(--font-display);
+  font-size: 34px;
+  line-height: 36px;
+  font-weight: var(--fw-heavy);
+  letter-spacing: var(--ls-tight);
+}
+
+.value[data-size='xl'] .num {
+  font-size: 44px;
+  line-height: 44px;
+}
+
+.value[data-size='lg'] .num {
+  font-size: 38px;
+  line-height: 40px;
+  letter-spacing: 0;
+}
+
+.value[data-size='sm'] {
+  margin-top: 4px;
+}
+
+.value[data-size='sm'] .num {
+  font-size: var(--fs-subtitle);
+  line-height: var(--lh-subtitle);
+  letter-spacing: 0;
+}
+
+.unit {
+  font-size: var(--fs-secondary);
+  line-height: var(--lh-secondary);
+  font-weight: var(--fw-bold);
+  color: var(--l-ink-deep);
+}
+
+.note {
+  margin-top: 4px;
+  font-size: var(--fs-caption);
+  line-height: var(--lh-caption);
+  font-weight: var(--fw-semibold);
+  color: var(--l-ink-deep);
+}
+
+.foot {
+  margin-top: auto;
+  padding-top: var(--s-2);
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.foot[data-action] {
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-3);
+}
+
+.chart {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.foot:not([data-action]) .chart {
+  width: 100%;
+}
+
+/* A chart beside the action takes the width the action leaves (a board
+   chart's line or bars); a chart with its own size (a ring) keeps it. */
+.foot[data-action] .chart {
+  flex: 1 1 auto;
+}
+
+.caption {
+  margin-top: 6px;
+  font-size: var(--fs-micro);
+  line-height: var(--lh-micro);
+  font-weight: var(--fw-bold);
+  color: var(--l-ink);
+}
+
+/* Row layout: the words on the left, the chart filling the right. */
+.side {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.sideFoot {
+  margin-top: auto;
+  display: flex;
+  flex-direction: column;
+}
+
+.chartSide {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+}
+
+/* The one action: a round surface button above the title's hit area. */
+.action {
+  position: relative;
+  z-index: 1;
+  flex: none;
+  min-width: var(--target);
+  height: var(--target);
+  padding: 0 var(--s-3);
+  border-radius: var(--r-full);
+  background: var(--surface);
+  color: var(--l-ink);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  font-size: var(--fs-row-sm);
+  font-weight: var(--fw-heavy);
+}
+
+.action:not([data-text]) {
+  width: var(--target);
+  padding: 0;
+}
+
+/* A worded action never runs past its tile (D15's "Track this too" at
+   320px, WCAG 1.4.10): it may shrink to the tile's width and its words wrap,
+   growing the button rather than overflowing it. */
+.action[data-text] {
+  flex-shrink: 1;
+  max-width: 100%;
+  height: auto;
+  min-height: var(--target);
+  padding-block: 4px;
+  line-height: var(--lh-caption);
+  text-align: left;
+}
+
+.actionIcon {
+  display: inline-flex;
+}
+
+.action[aria-pressed='true'] {
+  background: var(--l-solid);
+  color: var(--l-on-solid);
+  box-shadow: var(--l-ring-shadow);
+}
+
+/* TileSession */
+.session {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.sessionWhen {
+  font-size: var(--fs-micro);
+  line-height: var(--lh-micro);
+  font-weight: var(--fw-bold);
+  color: var(--l-ink);
+}
+
+.sessionRows {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.sessionRow {
+  min-height: 30px;
+  padding: 5px 10px;
+  border-radius: var(--r-cell);
+  background: color-mix(in srgb, var(--surface) 65%, transparent);
+  font-size: var(--fs-caption);
+  line-height: var(--lh-caption);
+  font-weight: var(--fw-bold);
+  display: flex;
+  align-items: center;
+}
+
+/* TileQuote */
+.quote {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.quoteText {
+  margin: 0;
+  font-size: var(--fs-secondary);
+  line-height: var(--lh-secondary);
+  font-weight: var(--fw-semibold);
+  color: var(--l-ink-deep);
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.quoteWhen {
+  font-size: var(--fs-micro);
+  line-height: var(--lh-micro);
+  font-weight: var(--fw-bold);
+  color: var(--l-ink);
+}

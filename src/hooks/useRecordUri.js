@@ -8,7 +8,7 @@
 
 import { useParams } from 'react-router-dom'
 import { useResolvedDid } from './useResolvedDid.js'
-import { recordUri } from '../utils/sheetRoutes.js'
+import { recordUri } from '../utils/permalinks.js'
 
 export function useRecordUri() {
   const { actor, nsid, rkey, authority, type, skey, did: spaceDid } = useParams()

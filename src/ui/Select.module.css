@@ -1,0 +1,131 @@
+/* Select (D0b, D4, D5, DD3): a drawn face with a native <select> over it. */
+.root {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+  min-height: var(--target);
+  vertical-align: middle;
+  color: var(--ink);
+}
+
+.face {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  min-height: 40px;
+  padding: 0 10px 0 12px;
+  border-radius: var(--r-segment);
+  font-size: var(--fs-secondary);
+  line-height: var(--lh-secondary);
+  font-weight: var(--fw-bold);
+  white-space: nowrap;
+  transition: background-color var(--dur-quick) var(--ease-out);
+}
+
+.root[data-size='sm'] .face {
+  font-size: var(--fs-caption);
+  line-height: var(--lh-caption);
+}
+
+.root[data-look='sunken'] .face {
+  background: var(--sunken);
+}
+
+.root[data-look='outline'] .face {
+  gap: 6px;
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+
+.root[data-look='bare'] .face {
+  min-height: var(--target);
+  padding: 0 6px 0 8px;
+}
+
+.root[data-look='bare'][data-size='md'] .face {
+  font-weight: var(--fw-heavy);
+}
+
+/* A select among text fields (D8's field anatomy, spec 10.1): full width,
+   52px, the field radius, the 3:1 --line-field outline, 16px words, and the
+   field's 2px ink ring while it has focus. Label it with a FieldLabel above. */
+.root[data-look='field'] {
+  display: flex;
+  width: 100%;
+  min-height: var(--field-h);
+}
+
+.root[data-look='field'] .face {
+  flex: 1;
+  gap: 10px;
+  min-height: var(--field-h);
+  padding: 0 var(--s-4);
+  border-radius: var(--r-field);
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1px var(--line-field);
+  font-size: var(--fs-row);
+  line-height: var(--lh-row);
+  font-weight: var(--fw-semibold);
+  transition: box-shadow var(--dur-quick) var(--ease-out);
+}
+
+.root[data-look='field'] .value {
+  flex: 1;
+}
+
+.root[data-look='field']:has(.native:focus) .face {
+  box-shadow: inset 0 0 0 2px var(--ink);
+}
+
+.lead {
+  font-weight: var(--fw-semibold);
+  color: var(--dim);
+}
+
+.value {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* The real control: invisible, over the whole target. 16px text so a phone
+   does not zoom when it takes focus. */
+.native {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  opacity: 0;
+  font-size: 16px;
+  cursor: pointer;
+  appearance: none;
+  -webkit-appearance: none;
+}
+
+.native:disabled {
+  cursor: default;
+}
+
+.root:has(.native:focus-visible) .face {
+  outline: var(--focus-w) solid var(--focus);
+  outline-offset: var(--focus-offset);
+}
+
+@media (hover: hover) {
+  .root:not([data-disabled]):hover .face {
+    background: var(--fill);
+  }
+
+  .root[data-look='field']:not([data-disabled]):hover .face {
+    background: var(--surface);
+  }
+}
+
+.root[data-disabled] {
+  opacity: 0.55;
+}

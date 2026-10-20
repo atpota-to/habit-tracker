@@ -1,0 +1,102 @@
+// Shell: the layout of the four places (spec §4; architecture.md). Under
+// 1000px a fixed TabBar at the bottom; from 1000px the Sidebar (brand, the
+// four places, New tracker with N, the next check-in on pages other than
+// Home, your account and the sync status). Which one shows is CSS, so the
+// first paint is right at either size. The running clock sits at the top of
+// the content column. The screen itself (its <main id="main">) comes from
+// the route, through <Outlet/>.
+//
+// The shell also owns: the skip link, focus on <main> after a route change
+// (useRouteFocus; ScrollRestoration in the root does the scrolling), and the
+// app-wide shortcuts (N new tracker, / search; app/keyboard.js).
+//
+// `booting` draws the same chrome around a loading screen while the session
+// or the first load resolves, so a returning user never sees a bare splash.
+import { Link, Outlet, useLocation } from 'react-router-dom'
+import { useAuth } from '../hooks/useAuth.js'
+import { useAvatarUrl } from '../hooks/useAvatarUrl.js'
+import { useNextCheckin } from '../hooks/useNextCheckin.js'
+import { useClock, useTrackers } from '../state/trackerStore.js'
+import { unreadCount, useNotifications } from '../state/notificationStore.js'
+import { useCheckinDevice } from '../state/checkinDevice.js'
+import { effectiveProfile } from '../utils/profile.js'
+import { DESTINATIONS, Sidebar, TabBar } from '../ui'
+import { focusSearch, useShortcuts } from './keyboard.js'
+import { NEW_TRACKER_PATH, YOU_PATH, openCreate, tabForPath } from './nav.js'
+import RunningClock from './RunningClock.jsx'
+import SyncStatus from './SyncStatus.jsx'
+import SkipLink from './SkipLink.jsx'
+import BootScreen from './BootScreen.jsx'
+import { useRouteFocus } from './useRouteFocus.js'
+import s from './Shell.module.css'
+
+function useAccount() {
+  const { session } = useAuth()
+  const { profile } = useTrackers()
+  const p = effectiveProfile(profile?.value, session)
+  const avatar = useAvatarUrl(session?.did, p.avatarBlob, p.bskyAvatarUrl)
+  if (!session) return null
+  return {
+    name: p.displayName || p.handle || 'You',
+    handle: p.handle ? `@${p.handle}` : '',
+    avatarSrc: avatar || undefined,
+    href: YOU_PATH,
+  }
+}
+
+export default function Shell({ booting = false, children }) {
+  const { pathname } = useLocation()
+  const { session } = useAuth()
+  const { running } = useClock()
+  const { items, lastSeen } = useNotifications()
+  const { keyboardShortcuts } = useCheckinDevice()
+  const next = useNextCheckin()
+  const account = useAccount()
+  const current = tabForPath(pathname, { did: session?.did, handle: session?.handle })
+  const unread = booting ? 0 : unreadCount(items, lastSeen)
+
+  useRouteFocus()
+  useShortcuts({ n: () => openCreate(), '/': () => focusSearch() }, { enabled: !booting })
+
+  const items4 = DESTINATIONS.map((d) =>
+    d.id === 'you' && unread > 0
+      ? { ...d, badge: unread, badgeLabel: `${unread} new ${unread === 1 ? 'notification' : 'notifications'}` }
+      : d,
+  )
+  const checkin =
+    !booting && pathname !== '/' && next
+      ? { name: next.name, text: next.text, startLabel: 'Start', href: next.href, ariaLabel: `${next.text}, Start ${next.name}` }
+      : undefined
+
+  return (
+    <div className={s.shell} data-shell="app">
+      <SkipLink />
+      <div className={s.side}>
+        <Sidebar
+          as="aside"
+          label="App"
+          items={items4}
+          current={current}
+          linkAs={Link}
+          newTracker={{ label: 'New tracker', href: NEW_TRACKER_PATH, kbd: keyboardShortcuts ? 'N' : null }}
+          checkin={checkin}
+          account={account || undefined}
+          sync={<SyncStatus layout="sidebar" />}
+        />
+      </div>
+      <div className={s.column}>
+        {/* The running clock: drawn at the top (desktop; a page with its own
+            foot) or at the bottom over the tab bar; the one in the DOM where it
+            is drawn shows, so the tab order follows the page (RunningClock). */}
+        {!booting && <RunningClock place="top" />}
+        <div className={s.content} data-clock={running && !booting ? '' : undefined}>
+          {booting ? <BootScreen /> : (children ?? <Outlet />)}
+        </div>
+        {!booting && <RunningClock place="bottom" />}
+      </div>
+      <div className={s.tabs}>
+        <TabBar items={items4} current={current} linkAs={Link} fixed />
+      </div>
+    </div>
+  )
+}

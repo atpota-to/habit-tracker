@@ -73,6 +73,23 @@
           "value": "X-Requested-With, Content-Type, Authorization"
         }
       ]
+    },
+    {
+      "source": "/push/(.*)",
+      "headers": [
+        {
+          "key": "Access-Control-Allow-Origin",
+          "value": "*"
+        },
+        {
+          "key": "Access-Control-Allow-Methods",
+          "value": "GET, POST, OPTIONS"
+        },
+        {
+          "key": "Access-Control-Allow-Headers",
+          "value": "X-Requested-With, Content-Type, Authorization"
+        }
+      ]
     }
   ],
   "rewrites": [
@@ -107,6 +124,18 @@
     {
       "source": "/spaces/read",
       "destination": "/api/spaces/read"
+    },
+    {
+      "source": "/push/config",
+      "destination": "/api/push/config"
+    },
+    {
+      "source": "/push/subscription",
+      "destination": "/api/push/subscription"
+    },
+    {
+      "source": "/push/send",
+      "destination": "/api/push/send"
     },
     {
       "source": "/oauth-client-metadata.json",

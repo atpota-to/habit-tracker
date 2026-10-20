@@ -1,0 +1,388 @@
+// A check-in's summary (plan P3.7; artboard D3): every answer as a row in
+// the check-in's order, each one reopening its card to change it; what was
+// said no to and what waits for later; the streak with its rule printed; a
+// challenge an answer counted in; the one privacy sentence, from the
+// visibilities of what was answered; Done goes home.
+//
+// It is the end of the flow, so no top bar: the date, the title, the rows,
+// and Done at the foot under the thumb (Esc does the same). The answer that
+// ended the flow keeps its undo strip here (spec §2.2): its Undo goes back to
+// that card with the plan (hooks/useCheckinFlow.js reverts it there).
+// Auto-share previews held during the check-in (app/overlays.js) open here,
+// since this route isn't the cards. D3's "Share to Bluesky" beside Done opens
+// the composer (plan P6.14) with only the answers from public trackers
+// (utils/shareText.js#checkinSummaryPayload): never one off your profile or
+// in a space, and the streak only when you show it on your profile (D-10).
+// A dataset answer posts what its rows are ("Squat, Bench press"), not the
+// row's comparison with last time. When nothing public was answered it is
+// still offered, as the check-in alone, and the composer says your answers
+// are left out. It isn't offered when nothing was answered, nor while
+// questions are still to ask (Carry on takes its place).
+import { useCallback, useId, useMemo, useState } from 'react'
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
+import { Screen } from '../../app/Screen.jsx'
+import SyncStatus from '../../app/SyncStatus.jsx'
+import { CHECKINS_PATH, HOME_PATH, challengePath, checkinPath } from '../../app/nav.js'
+import { useShortcuts } from '../../app/keyboard.js'
+import { useTrackers, challengeSelfProgress } from '../../state/trackerStore.js'
+import { openBskyCompose } from '../../state/uiStore.js'
+import { useAuth } from '../../hooks/useAuth.js'
+import { checkinSummaryPayload } from '../../utils/shareText.js'
+import { useCheckinDevice, deviceSettingsFor, laterFor } from '../../state/checkinDevice.js'
+import { useChallengeRecord } from '../../hooks/useChallengeRecord.js'
+import { useChallengeBoard } from '../../hooks/useChallengeBoard.js'
+import { useMinute } from '../../hooks/useMinute.js'
+import { substrateOf } from '../../constants/kinds.js'
+import { colorIdOf } from '../../utils/trackerGlyph.js'
+import { dayKey, readOccurrence, streak } from '../../utils/checkin.js'
+import { challengeLifecycle } from '../../utils/challenge.js'
+import { readingText, valueFormatter } from '../../utils/challengeView.js'
+import {
+  answerReading,
+  cardKindFor,
+  challengePeriodWords,
+  clockOnCard,
+  laterWords,
+  lastSessionBefore,
+  longDate,
+  occurrenceEntries,
+  privacySentence,
+  raceRank,
+  raceTitle,
+  sequenceFor,
+  sessionRows,
+  streakWords,
+  summaryLine,
+  summaryOccurrence,
+  weekdayName,
+} from '../../utils/checkinFlow.js'
+import { Button, Empty, Icons, List, ListRow, Loading, PrivacyNote, RowIcon, Skeleton, SkeletonRow, UndoStrip } from '../../ui'
+import { useIsMobile } from '../../hooks/useIsMobile.js'
+import { TrackerGlyph } from '../shared/TrackerGlyph.jsx'
+import ChallengeIcon from '../groups/ChallengeIcon.jsx'
+import { useCheckinName } from './useCheckinName.js'
+import s from './CheckinDone.module.css'
+
+const nameOf = (t) => String(t?.value?.name || '').trim() || 'This tracker'
+const NO_URIS = []
+
+export default function CheckinDone() {
+  const { id } = useParams()
+  const location = useLocation()
+  const navigate = useNavigate()
+  const [given] = useState(() => location.state?.rkey || null)
+  const [lastAnswer] = useState(() => location.state?.last || null)
+  const { checkin, name } = useCheckinName(id)
+  const isMobile = useIsMobile()
+  const st = useTrackers()
+  const device = useCheckinDevice()
+  const now = useMinute()
+  const today = dayKey(now)
+  const titleId = useId()
+
+  const done = useCallback(() => navigate(HOME_PATH), [navigate])
+  useShortcuts({ Escape: done })
+
+  const occ = useMemo(() => {
+    if (given) {
+      const r = st.checkinRecords.find((x) => x.rkey === given)
+      if (r) return r
+    }
+    return summaryOccurrence(id, st.checkinRecords, today)
+  }, [given, st.checkinRecords, id, today])
+  const o = readOccurrence(occ)
+  const date = o?.date || null
+  const later = useMemo(() => (date ? laterFor(id, date) : NO_URIS), [device, id, date])
+
+  const items = useMemo(
+    () => (checkin && occ ? sequenceFor(checkin, occ, st.trackers, st.entriesByTracker, later, date, { order: 'checkin' }) : []),
+    [checkin, occ, st.trackers, st.entriesByTracker, later, date],
+  )
+
+  if (st.status !== 'ready') {
+    return (
+      <Screen name="checkin-done" labelledBy={titleId} className={s.screen}>
+        <h1 id={titleId} className="sr">
+          {name}
+        </h1>
+        <div className={s.column}>
+          <Loading label="Opening the summary" className={s.loading}>
+            <Skeleton width={150} height={14} />
+            <Skeleton width={240} height={38} />
+            <SkeletonRow subtitle={false} />
+            <SkeletonRow subtitle={false} />
+            <SkeletonRow subtitle={false} />
+          </Loading>
+        </div>
+      </Screen>
+    )
+  }
+
+  if (!checkin || !occ) {
+    return (
+      <Screen name="checkin-done" labelledBy={titleId} className={s.screen}>
+        <h1 id={titleId} className="sr">
+          {name}
+        </h1>
+        <div className={s.column}>
+          <Empty
+            tone="plain"
+            className={s.empty}
+            title={checkin ? 'Nothing checked in yet today' : 'This check-in isn’t here'}
+            action={
+              checkin ? (
+                <Button href={checkinPath(id)} linkAs={Link}>
+                  {`Start ${name.toLowerCase()}`}
+                </Button>
+              ) : (
+                <Button href={CHECKINS_PATH} linkAs={Link}>
+                  See your check-ins
+                </Button>
+              )
+            }
+          >
+            {checkin ? 'When you answer it, every answer shows here.' : 'It may have been deleted. Your check-ins are listed in You.'}
+          </Empty>
+        </div>
+      </Screen>
+    )
+  }
+
+  return (
+    <Summary
+      id={id}
+      checkin={checkin}
+      occ={occ}
+      o={o}
+      items={items}
+      st={st}
+      now={now}
+      today={today}
+      layout={isMobile ? 'phone' : 'desktop'}
+      lastAnswer={lastAnswer?.uri && occ.rkey === given && items.some((x) => x.uri === lastAnswer.uri) ? lastAnswer : null}
+      onDone={done}
+      onChange={(uri) => navigate(checkinPath(id), { replace: true, state: { rkey: occ.rkey, card: uri, from: 'summary' } })}
+      onCarryOn={() => navigate(checkinPath(id), { replace: true, state: { rkey: occ.rkey } })}
+      onUndo={(l) => navigate(checkinPath(id), { replace: true, state: { rkey: occ.rkey, card: l.uri, undo: l } })}
+    />
+  )
+}
+
+function Summary({ id, checkin, occ, o, items, st, now, today, layout, lastAnswer, onDone, onChange, onCarryOn, onUndo }) {
+  const titleId = useId()
+  const date = o.date
+  const answered = items.filter((x) => x.status === 'answered' || x.status === 'logged')
+  const skipped = items.filter((x) => x.status === 'skipped')
+  const later = items.filter((x) => x.status === 'ask' && x.later)
+  const open = items.filter((x) => x.status === 'ask' && !x.later)
+
+  const result = streak(checkin, st.checkinRecords, now, {
+    device: deviceSettingsFor(id),
+    pausedUntil: st.checkins?.value?.pausedUntil,
+    pauses: st.checkins?.value?.pauses,
+  })
+  const streakText = streakWords(checkin, result)
+  const privacy = privacySentence(answered.map((x) => x.tracker))
+  const { session } = useAuth()
+  const share = summarySharePayload({ checkin, occ, answered, st, date, today, streakText, session })
+
+  // A challenge one of these answers counts in: the first active one whose
+  // bound tracker was answered, with your own figure, and where you stand
+  // ("Now 2nd in …") when its board has someone else on it: the public
+  // standings the AppView serves, or a group's from its members' repos.
+  // Unknown (the AppView dark, a board with only you) says nothing.
+  const answeredUris = new Set(answered.map((x) => x.uri))
+  const part = (st.participations || []).find((p) => answeredUris.has(p.value?.tracker))
+  const { challenge } = useChallengeRecord(part?.value?.challenge || null)
+  const active = !!challenge && challengeLifecycle(challenge.value, now) === 'active'
+  const raceTracker = active ? st.trackers.find((t) => t.uri === part?.value?.tracker) || null : null
+  const board = useChallengeBoard(active ? challenge : null, { myDid: session?.did || null, joined: true, tracker: raceTracker, active, now })
+  const race = active ? challengeLine(challenge, part, st, raceRank(board.ranked)) : null
+
+  return (
+    <Screen name="checkin-done" labelledBy={titleId} className={s.screen}>
+      <div className={s.sync}>
+        <SyncStatus layout="phone" />
+      </div>
+      <div className={s.column}>
+        <header className={s.head}>
+          <p className={s.date}>{longDate(date)}</p>
+          <h1 id={titleId} className={s.title}>
+            {date === today ? 'That’s today.' : `That’s ${weekdayName(date)}.`}
+          </h1>
+          <p className={s.line}>{summaryLine({ answered: answered.length, skipped: skipped.length, later: later.length, open: open.length }, { layout })}</p>
+        </header>
+
+        {items.length > 0 && (
+          <List label="Your answers" className={s.list}>
+            {items.map((x) => (
+              <AnswerRow key={x.uri} item={x} checkin={checkin} occ={occ} st={st} date={date} today={today} onChange={onChange} />
+            ))}
+          </List>
+        )}
+
+        {streakText && (
+          <section className={s.streak} aria-label={`Check-in streak, ${streakText.value}`}>
+            <span className={s.streakLabel}>Check-in streak</span>
+            <span className={s.streakValue}>{streakText.value}</span>
+            <span className={s.streakRule}>{streakText.rule}</span>
+          </section>
+        )}
+
+        {race && (
+          <ListRow
+            as="div"
+            variant="card"
+            className={s.race}
+            leading={<RowIcon color={race.color} icon={<ChallengeIcon challenge={challenge} tracker={race.tracker} />} />}
+            title={race.title}
+            subtitle={race.subtitle}
+            href={challengePath(challenge.uri)}
+            linkAs={Link}
+          />
+        )}
+
+        {privacy && (
+          <PrivacyNote kind={privacy.kind} className={s.privacy}>
+            {privacy.text}
+          </PrivacyNote>
+        )}
+      </div>
+
+      <div className={s.foot}>
+        {lastAnswer?.text && (
+          <div className={s.undoRow}>
+            <UndoStrip
+              layout={layout}
+              text={lastAnswer.text}
+              onUndo={() => onUndo(lastAnswer)}
+              undoLabel={
+                <>
+                  Undo<span className="sr">{` ${lastAnswer.name || 'the last answer'}`}</span>
+                </>
+              }
+            />
+          </div>
+        )}
+        <div className={s.footInner}>
+          {open.length > 0 ? (
+            <Button variant="secondary" onClick={onCarryOn}>
+              Carry on
+            </Button>
+          ) : (
+            share && (
+              <Button variant="secondary" onClick={() => openBskyCompose(share)}>
+                Share to Bluesky
+              </Button>
+            )
+          )}
+          <Button full onClick={onDone}>
+            Done
+          </Button>
+        </div>
+      </div>
+    </Screen>
+  )
+}
+
+function AnswerRow({ item, checkin, occ, st, date, today, onChange }) {
+  const t = item.tracker
+  const kind = cardKindFor(t)
+  const entries = st.entriesByTracker[t.uri] || []
+  const mine = occurrenceEntries(occ, t, entries)
+  const offProfile = t.value?.visibility !== 'public'
+  let value
+  if (item.status === 'ask') {
+    value = item.later ? (
+      <span className={s.dimValue}>
+        <Icons.time size={15} />
+        {laterWords(checkin)}
+      </span>
+    ) : (
+      <span className={s.dimValue}>Not asked yet</span>
+    )
+  } else {
+    const r = answerReading(t, kind, {
+      status: item.status === 'logged' ? 'answered' : item.status,
+      entries: mine,
+      allEntries: entries,
+      previous: substrateOf(t) === 'dataset' ? lastSessionBefore(entries, date, { exclude: mine.map((e) => e.rkey) }) : null,
+      running: clockOnCard(st.runningTimer, t.uri, date),
+      date,
+      today,
+    })
+    value = (
+      <span className={s.value}>
+        {offProfile && item.status !== 'skipped' && (
+          <>
+            <Icons.eyeOff size={15} className={s.eye} />
+            <span className="sr">Off your profile, </span>
+          </>
+        )}
+        <span className={item.status === 'skipped' ? s.dimWords : s.strongWords}>{r.value}</span>
+        {r.extra && <span className={s.extra}>{` · ${r.extra}`}</span>}
+      </span>
+    )
+  }
+  return (
+    <ListRow
+      size="sm"
+      className={s.row}
+      leading={<RowIcon size={32} color={colorIdOf(t)} icon={<TrackerGlyph tracker={t} kind={kind} size={18} />} />}
+      title={nameOf(t)}
+      value={value}
+      onClick={() => onChange(item.uri)}
+    />
+  )
+}
+
+// Your own figure in the challenge (D3 "53.5 km in October"), titled with
+// where you stand when the board knows ("Now 2nd in Autumn kilometres"),
+// else with the challenge's name.
+function challengeLine(challenge, part, st, rank = null) {
+  const status = challengeSelfProgress(challenge)
+  const tracker = st.trackers.find((t) => t.uri === part?.value?.tracker)
+  const reading = status ? readingText(status, valueFormatter(challenge.value?.substrate, status)) : ''
+  return {
+    title: <span className={s.raceTitle}>{raceTitle(challenge.value?.name, rank)}</span>,
+    subtitle: reading ? `${reading} ${challengePeriodWords(challenge.value?.startDate, challenge.value?.endDate)}` : undefined,
+    color: colorIdOf(tracker),
+    tracker,
+  }
+}
+
+// The summary's Bluesky post (D3 "Share to Bluesky"): each answer's reading as
+// its row shows it, and the streak when you show it on your profile (D-10).
+// A dataset's row reads "Same as Thursday", which means nothing to someone on
+// Bluesky, so its line is what the rows are ("Squat, Bench press").
+// checkinSummaryPayload keeps only the public answers (the check-in alone
+// when none is); null when nothing was answered.
+function summarySharePayload({ checkin, occ, answered, st, date, today, streakText, session }) {
+  const answers = answered.map((x) => {
+    const t = x.tracker
+    const kind = cardKindFor(t)
+    const entries = st.entriesByTracker[t.uri] || []
+    const mine = occurrenceEntries(occ, t, entries)
+    if (substrateOf(t) === 'dataset') {
+      const names = [...new Set(sessionRows(t, mine).map((r) => r.name))]
+      return { tracker: t, text: names.join(', '), entries: mine }
+    }
+    const r = answerReading(t, kind, {
+      status: 'answered',
+      entries: mine,
+      allEntries: entries,
+      previous: null,
+      running: clockOnCard(st.runningTimer, t.uri, date),
+      date,
+      today,
+    })
+    return { tracker: t, text: typeof r.value === 'string' ? r.value : '', entries: mine }
+  })
+  return checkinSummaryPayload({
+    name: `${checkin?.name || 'Your'} check-in`,
+    dateLabel: date === today ? '' : longDate(date),
+    answers,
+    streak: st.preferences?.value?.showStreak === true && streakText ? streakText.value : '',
+    session,
+  })
+}

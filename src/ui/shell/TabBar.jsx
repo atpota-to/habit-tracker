@@ -1,0 +1,63 @@
+import { DESTINATIONS, NAV_ICONS, NavLink, badgeText, badgeWords } from './navIcons.jsx'
+import s from './TabBar.module.css'
+
+/**
+ * TabBar: the phone's bottom bar (spec 4.1, 5; D1): 84px including the home
+ * indicator inset, four destinations, an icon over a 12px word. The current
+ * one has a 60 by 30 pill behind its icon, its word at 800, and
+ * aria-current="page".
+ *
+ * Props
+ *   items      [{ id, label, href, icon?, badge?, badgeLabel? }]; defaults
+ *              to the four places. A known id (home, trackers, friends, you)
+ *              draws its own icon. badge: a count on the icon ("3"); the
+ *              link's name gets badgeLabel ("3 new")
+ *   current    the current item's id
+ *   onNavigate(id, event)   called on a tap (a router can handle it)
+ *   linkAs     the router's link component (gets `to`)
+ *   label      the nav's name ("Main")
+ *   fixed      pin it to the bottom of the viewport (the shell does this)
+ */
+export default function TabBar({
+  items = DESTINATIONS,
+  current,
+  onNavigate,
+  linkAs,
+  label = 'Main',
+  fixed = false,
+  className,
+}) {
+  return (
+    <nav className={[s.bar, className].filter(Boolean).join(' ')} aria-label={label} data-fixed={fixed || undefined}>
+      <ul role="list" className={s.list} style={{ '--tabs': items.length }}>
+        {items.map((it) => {
+          const on = it.id === current
+          const Icon = NAV_ICONS[it.id]
+          const badge = Number(it.badge) || 0
+          return (
+            <li key={it.id} className={s.item}>
+              <NavLink
+                href={it.href}
+                linkAs={linkAs}
+                className={s.tab}
+                aria-current={on ? 'page' : undefined}
+                onClick={onNavigate ? (e) => onNavigate(it.id, e) : undefined}
+              >
+                <span className={s.pill}>
+                  {it.icon ?? (Icon ? <Icon current={on} /> : null)}
+                  {badge > 0 && (
+                    <span className={s.badge} aria-hidden="true">
+                      {badgeText(badge)}
+                    </span>
+                  )}
+                </span>
+                <span className={s.word}>{it.label}</span>
+                {badge > 0 && <span className="sr">, {it.badgeLabel ?? badgeWords(badge)}</span>}
+              </NavLink>
+            </li>
+          )
+        })}
+      </ul>
+    </nav>
+  )
+}

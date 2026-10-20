@@ -21,7 +21,7 @@ new shell and sign-in exist (P2.11), and features come back as they're rebuilt.
 
 **Done means** (for any item with UI):
 - Shot with the preview harness (`scripts/preview/shoot.mjs`) at phone and
-  desktop sizes, and compared with the artboard render
+  desktop sizes, in light and dark, and compared with the artboard render
   (`docs/design/artboards/png/`, or `node scripts/design/shoot-artboards.mjs`).
   Note any deliberate difference in `spec.md`.
 - No horizontal scroll at 390px wide.
@@ -54,13 +54,13 @@ new shell and sign-in exist (P2.11), and features come back as they're rebuilt.
 
 ## Phase 1 · Check-in data (D-1, D-2, D-11 decided)
 
-- [ ] **P1.1** Lexicons (additive): an optional `prompt` on the tracker
+- [x] **P1.1** Lexicons (additive): an optional `prompt` on the tracker
   lexicons; `to.atpota.tracker.checkins` (singleton, rkey `self`: each
   check-in's id, name, ordered trackers and schedule shape, never clock times);
   `to.atpota.tracker.checkin` (one record per check-in occurrence, rkey
   `<checkinId>-<YYYY-MM-DD>-<n>`). Shapes in `decisions.md` D-1, D-2, D-11.
   Run `npm run lint:lexicons`; add the NSIDs to `TRACKER_COLLECTIONS`.
-- [ ] **P1.2** `utils/checkin.js` (pure), with `scripts/check-checkin.mjs`
+- [x] **P1.2** `utils/checkin.js` (pure), with `scripts/check-checkin.mjs`
   asserting it (like `check-timeline.mjs`):
   - occurrences for a day or week from a schedule (`anytime`, `times`,
     `random`, `count`) plus this device's times and windows;
@@ -72,45 +72,58 @@ new shell and sign-in exist (P2.11), and features come back as they're rebuilt.
     until noon);
   - the streak per schedule period: daily check-ins allow one missed day a
     week; `count` check-ins count periods that met the count.
-- [ ] **P1.3** Store: load and save the check-ins record; this device's times,
+- [x] **P1.3** Store: load and save the check-ins record; this device's times,
   windows and reminder choices in local storage (keyed by DID); occurrence
   records, answers and skips through the outbox. Later stays on the device.
-- [ ] **P1.4** `preferences.defaultVisibility` (D-6), stamped onto new trackers.
-- [ ] **P1.5** Preview fixture (`scripts/preview/fixture.mjs`): morning and
+- [x] **P1.4** `preferences.defaultVisibility` (D-6), stamped onto new trackers.
+- [x] **P1.5** Preview fixture (`scripts/preview/fixture.mjs`): morning and
   evening `times` check-ins, a `random` mood check-in, and a week of occurrence
   records matching the artboards' sample week (Alex Rivera, Run 14.1 of 20 km,
   and so on).
-- [ ] **P1.6** Consumer: make sure both new collections are ignored (they're
+- [x] **P1.6** Consumer: make sure both new collections are ignored (they're
   personal, like `preferences`); no SQL.
+- [x] **P1.7** Fix the space leaks the mapping found (`data-map.md`, store
+  risks): project milestone edits on a space project are written to the
+  public repo; the running-timer singleton stores a space tracker's URI in
+  public; likes and comments on space entries land in public with the space
+  URI. Each write must follow its subject into the space, or be refused.
+- [x] **P1.8** Auth and sync robustness the new shell relies on
+  (`data-map.md` §5.2): an offline cold launch with a saved session stays
+  signed in and paints the snapshot; session expiry prompts sign-in instead of
+  dropping the outbox; sign-out resets the stores; the onboarding gate waits
+  for a successful online load; resync when the app comes back to the
+  foreground.
 
 ## Phase 2 · Foundation UI and the swap (D-7, D-12 decided)
 
-- [ ] **P2.1** Tokens (`src/ui/tokens.css`) from spec §3, including the
-  contrast fix for field outlines (§10.1).
-- [ ] **P2.2** Fonts: self-host Gabarito and Rethink Sans (confirm their
+- [x] **P2.1** Tokens (`src/ui/tokens.css`) from spec §3 in light and dark
+  (§3.3a), including the field-outline fix (§10.1); a script that checks every
+  text pair for AA in both themes and that no hex appears outside the tokens
+  file; the theme setting (System, Light, Dark) applied before first paint.
+- [x] **P2.2** Fonts: self-host Gabarito and Rethink Sans (confirm their
   licences; both are on Google Fonts) so the offline PWA keeps its type; teach
   `scripts/preview/fetch-fonts.mjs` to cache them.
-- [ ] **P2.3** CSS approach. Proposal: CSS Modules next to each component
+- [x] **P2.3** CSS approach. Proposal: CSS Modules next to each component
   (Vite supports them without a dependency) plus the global tokens file.
   Record the choice in `spec.md`.
-- [ ] **P2.4** Primitives, part 1: `Button`, `IconButton`, `Pick`, `Segmented`,
+- [x] **P2.4** Primitives, part 1: `Button`, `IconButton`, `Pick`, `Segmented`,
   `ChoiceCard`, `Checkbox`, `Swatches`, `ChipToggle`, `Field`, `Avatar`, `Kbd`.
-- [ ] **P2.5** Primitives, part 2: `ListRow`, `TrackerRow`, `Tile` (all seven
+- [x] **P2.5** Primitives, part 2: `ListRow`, `TrackerRow`, `Tile` (all seven
   drawings), `Ledger`, `Standings`, `LevelCard`, `Progress`, `UndoStrip`.
-- [ ] **P2.6** Overlays: `Sheet` (phone) and `Dialog` (desktop) with focus
+- [x] **P2.6** Overlays: `Sheet` (phone) and `Dialog` (desktop) with focus
   handling, `inert` background and Esc; `Toast`.
-- [ ] **P2.7** A dev-only gallery route that renders every primitive and state,
+- [x] **P2.7** A dev-only gallery route that renders every primitive and state,
   so primitives can be shot and reviewed before screens use them.
-- [ ] **P2.8** The shell: `TabBar` under 1000px, `Sidebar` above, `FocusBar`
+- [x] **P2.8** The shell: `TabBar` under 1000px, `Sidebar` above, `FocusBar`
   for flows, a slot for the sync status, and the keyboard-shortcut layer with
   its on/off setting.
-- [ ] **P2.9** Routes (spec §6): keep every public permalink, redirect `/feed`
+- [x] **P2.9** Routes (spec §6): keep every public permalink, redirect `/feed`
   and `/challenges`, and replace the `open*` helpers in `state/uiStore.js`.
   Tabs not built yet show a plain placeholder.
-- [ ] **P2.10** A minimal sign-in (handle field, Sign in, Create an account
+- [x] **P2.10** A minimal sign-in (handle field, Sign in, Create an account
   through the existing `login()`), so the app stays usable after the swap. The
   full landing page is P6.1.
-- [ ] **P2.11** The swap. Make the new shell the app's root and delete the
+- [x] **P2.11** The swap. Make the new shell the app's root and delete the
   legacy UI in the same PR. First move out anything still needed:
   - pure logic inside legacy components (field building in
     `CreateTrackerSheet.jsx`, goal parameter checks in `GoalParamsForm.jsx`,
@@ -129,54 +142,54 @@ new shell and sign-in exist (P2.11), and features come back as they're rebuilt.
 
 ## Phase 3 · The daily loop
 
-- [ ] **P3.1** Home on phone (D1) and desktop (DD1, with the week ledger and
+- [x] **P3.1** Home on phone (D1) and desktop (DD1, with the week ledger and
   the friends and challenge rails).
-- [ ] **P3.2** Home's other states (not drawn; spec §6): no check-in due, a
+- [x] **P3.2** Home's other states (not drawn; spec §6): no check-in due, a
   random or count check-in ("2 of 3 today", "One is waiting"), and no
   check-ins at all (today's trackers, each logged in one tap).
-- [ ] **P3.3** The next-morning state (D1b).
-- [ ] **P3.4** The check-in flow: progress, Back, Later, the real no, Leave
+- [x] **P3.3** The next-morning state (D1b).
+- [x] **P3.4** The check-in flow: progress, Back, Later, the real no, Leave
   (keeps answers), the undo strip, the next card peeking, and the keyboard
   model (DD2).
-- [ ] **P3.5** Cards: rating (D2), amount with quick picks and the
+- [x] **P3.5** Cards: rating (D2), amount with quick picks and the
   goal-reaching pick (D2b), workout repeat (D2c).
-- [ ] **P3.6** Cards not drawn: yes/no, count, note, clock (spec §10.3). Add
+- [x] **P3.6** Cards not drawn: yes/no, count, note, clock (spec §10.3). Add
   an artboard first if the result needs review.
-- [ ] **P3.7** The summary (D3): change any answer, what's public, streak.
-- [ ] **P3.8** Logging outside a check-in (D4b), including a past day.
-- [ ] **P3.9** Check-in setup (not drawn): list your check-ins; create and
+- [x] **P3.7** The summary (D3): change any answer, what's public, streak.
+- [x] **P3.8** Logging outside a check-in (D4b), including a past day.
+- [x] **P3.9** Check-in setup (not drawn): list your check-ins; create and
   edit one (name, trackers and their order, schedule kind and count, this
   device's times or window, reminders on or off); delete. Reached from You and
   from a tracker's page ("Asked in").
 
 ## Phase 4 · Trackers, the direct path (D-4, D-13 decided)
 
-- [ ] **P4.1** List (D4): grouped by check-in or folder, one-tap actions, "Not
+- [x] **P4.1** List (D4): grouped by check-in or folder, one-tap actions, "Not
   in a check-in", search, archived trackers reachable.
-- [ ] **P4.2** Board (D5, DD3) with the inspector on desktop; custom
+- [x] **P4.2** Board (D5, DD3) with the inspector on desktop; custom
   dashboards as extra boards (D-4).
-- [ ] **P4.3** A tracker's page (D6) at the existing permalink, as the place
+- [x] **P4.3** A tracker's page (D6) at the existing permalink, as the place
   for full control: log any day with an exact value, history, edit and delete
   past entries, goal progress, which check-ins ask for it.
-- [ ] **P4.4** New tracker: the four steps (D7–D10, DD4) with live previews,
+- [x] **P4.4** New tracker: the four steps (D7–D10, DD4) with live previews,
   plus "Set everything on one page" for people who'd rather skip the steps.
   Cover every substrate the store supports (number, time, list, dataset, game,
   project).
-- [ ] **P4.5** Tracker settings (not drawn): rows for everything settable at
+- [x] **P4.5** Tracker settings (not drawn): rows for everything settable at
   create, goal edit, the locked fields with their reason, archive, export,
   delete (with the entry count). The one-page create (P4.4) reuses these rows.
 
 ## Phase 5 · Friends and You (D-3, D-9, D-10 decided)
 
-- [ ] **P5.1** Friends feed (D11, DD5): Following, All, Discover; likes;
+- [x] **P5.1** Friends feed (D11, DD5): Following, All, Discover; likes;
   replies inline on desktop; paging.
-- [ ] **P5.2** Someone's profile (D15) with Track this too (`copyTracker`),
+- [x] **P5.2** Someone's profile (D15) with Track this too (`copyTracker`),
   follow, followers and following.
-- [ ] **P5.3** Groups and challenges (D12) and a challenge (D13) with
+- [x] **P5.3** Groups and challenges (D12) and a challenge (D13) with
   standings.
-- [ ] **P5.4** Joining (D14): your tracker when compatible, else a copy;
+- [x] **P5.4** Joining (D14): your tracker when compatible, else a copy;
   leaving; inviting from Bluesky.
-- [ ] **P5.5** You (D16): profile edit, level and badges, and settings rows
+- [x] **P5.5** You (D16): profile edit, level and badges, and settings rows
   (check-ins, pause, default visibility, who can like and reply, streak on
   profile, keyboard shortcuts, blocked accounts, your data).
 
@@ -185,32 +198,34 @@ new shell and sign-in exist (P2.11), and features come back as they're rebuilt.
 Each one: draw it first (add artboards to `docs/design/artboards/`) or build it
 straight from the primitives if it's just rows. Note which in the PR.
 
-- [ ] **P6.1** Logged-out landing page and create account (replacing P2.10's
+- [x] **P6.1** Logged-out landing page and create account (replacing P2.10's
   minimal sign-in).
-- [ ] **P6.2** First run (D0a, D0b) wired to the onboarding presets, plus the
+- [x] **P6.2** First run (D0a, D0b) wired to the onboarding presets, plus the
   profile step. D0b's Mornings and Evenings become `times` check-ins.
-- [ ] **P6.3** Reminders: web push from the backend, so scheduled and random
+- [x] **P6.3** Reminders: web push from the backend, so scheduled and random
   check-ins reach you when the app is closed. Until this lands, a due check-in
   only shows when you open the app (random check-ins suffer most).
-- [ ] **P6.4** Time tracking: the running clock anywhere in the app,
+- [x] **P6.4** Time tracking: the running clock anywhere in the app,
   categories, the cross-device timer, and reconciling double stops.
-- [ ] **P6.5** Projects and milestones, including linked milestones.
-- [ ] **P6.6** Games and scorecards.
-- [ ] **P6.7** Lists and journals: the composer with images.
-- [ ] **P6.8** Charts inside boards and dashboards (D-4).
-- [ ] **P6.9** Auto-tracking: connecting a collection, filters, preview,
+- [x] **P6.5** Projects and milestones, including linked milestones.
+- [x] **P6.6** Games and scorecards.
+- [x] **P6.7** Lists and journals: the composer with images.
+- [x] **P6.8** Charts inside boards and dashboards (D-4). Sharing a board or
+  a chart to Bluesky waits for the composer (P6.14).
+- [x] **P6.9** Auto-tracking: connecting a collection, filters, preview,
   backfill.
-- [ ] **P6.10** Private spaces and groups: destination choice, members, the
+- [x] **P6.10** Private spaces and groups: destination choice, members, the
   space leaderboard, the not-encrypted sentence (needs D-8).
-- [ ] **P6.11** Notifications.
-- [ ] **P6.12** Moderation: report, block, who can like and reply.
-- [ ] **P6.13** Achievements, badges and the level-up toast.
-- [ ] **P6.14** Sharing to Bluesky: the composer, auto-share settings, invites.
-- [ ] **P6.15** Supporters and referrals.
-- [ ] **P6.16** Leaderboard.
-- [ ] **P6.17** Export and "Download my data".
+- [x] **P6.11** Notifications.
+- [x] **P6.12** Moderation: report, block, who can like and reply.
+- [x] **P6.13** Achievements, badges and the level-up toast.
+- [x] **P6.14** Sharing to Bluesky: the composer, auto-share settings, invites.
+  Includes D3's "Share to Bluesky" beside Done on the check-in summary
+  (left out of P3.7 until the composer exists).
+- [x] **P6.15** Supporters and referrals.
+- [x] **P6.16** Leaderboard.
+- [x] **P6.17** Export and "Download my data".
 - [ ] **P6.18** Empty, loading, error, offline and syncing states everywhere.
-- [ ] **P6.19** Dark mode (D-5: after the light UI is complete).
 
 ## Phase 7 · Cleanup
 
@@ -218,7 +233,12 @@ straight from the primitives if it's just rows. Note which in the PR.
   `docs/grain*` and `docs/observatory.md`; rewrite CLAUDE.md's design and
   status sections for the new UI.
 - [ ] **P7.2** PWA manifest colours and icons, the theme colour in
-  `vite.config.js`, and the OG card (`api/og.js`) in the new look.
+  `vite.config.js`, and the OG card (`api/og.js`) in the new look. Known gap
+  until then: the manifest's `theme_color` and `background_color` are a fixed
+  white, so an installed app on a dark device shows a white splash before the
+  dark page paints (a manifest takes one value; pick the splash colour). The
+  in-page `theme-color` meta already follows the theme and the check-in's dark
+  page (`app/theme.js#setChromeColor`).
 - [ ] **P7.3** A full accessibility pass (keyboard, screen reader spot checks,
   contrast) and a full set of phone and desktop shots.
 
@@ -231,5 +251,22 @@ session should know.
 
 | Date | PR | Items | Notes |
 |---|---|---|---|
+| 2026-10-19 | claude/concept-d-build | cohesion | One tracker glyph and colour everywhere: `utils/trackerGlyph.js#glyphNameFor`/`colorIdOf` (emoji, then name words, then how it's logged, then substrate) and `screens/shared/TrackerGlyph.jsx`; the three old tables and six colour helpers are gone; challenge icons go through `ChallengeIcon`; New tracker's preview reads the draft as a tracker. `check-glyphs.mjs`. Every --all shot is pixel-identical before and after except a connected tracker on Home, which now wears its plug as it does elsewhere. Open: name words for cycling, swimming and walking (the emoji already map to the run glyph); a challenge's colour comes from two rules (the counted tracker on Home and Friends, `groups.js#challengeColor` elsewhere). |
+| 2026-10-19 | claude/concept-d-build | P6.15 | Invites at `/settings/invites`: share or copy your link, post the invite on Bluesky, how many joined (AppView-backed, never a made-up figure), and a ladder that shows only rewards that exist (referral XP, the Recruiter, Evangelist and Ambassador badges, the ranks; decision D-23 is open on the scheme and perk rungs). One invite prompt for first run and settings (`hooks/useReferralInvite.js`), supporter badges beside names on You, feed cards, replies and the leaderboard, the Support sheet's honest copy and re-checks after checkout (`utils/referrals.js`, `check-referrals.mjs`). App-wide sheets sit inside an error boundary in `OverlayHost`, so one that can't load closes with a toast. Open: `FirstRun.jsx` still keeps a now-unused invite state and profile read; `backend/api/stripe/status.js` passes a null supporter through when the Supabase read errors; a `--referrals <n>` harness flag would let the ladder's reached states be shot. |
+| 2026-10-19 | claude/concept-d-build | P6.12, review fixes | The one report sheet (`screens/moderation/ReportSheet.jsx`, opened with `app/overlays.js#openReport` from every person, tracker, check-in, reply, note and challenge; the privacy sentence sits in the sheet's head so it is never cut; a lapsed sign-in offers Sign in and keeps the draft; busy while it holds one), Block with Undo that hands focus to the toast's Undo and then the screen (`screens/moderation/block.js`), one way of naming a person and one honest block line (`utils/moderation.js#personWords`, `blockWords`: blocks are public records), someone's tracker page honours blocks both ways, who can like and reply named by its visible words, the account default worded as what new trackers start with. Backend: not set up (no Supabase, or no table) answers 503 not_configured before the session check, the reporter is the session alone, repeats answer with the open report, 20 an hour. `check-moderation.mjs` (27). Second round: the privacy sentence is a PrivacyNote (eye-slash) in the head; a lapsed sign-in turns Send into Sign in; every state fits a 390x844 phone whole, and a fade and a hairline show when the body scrolls (the 1280x800 dialog with a state's line); `shoot.mjs --report <mode>` shoots each backend answer, `--click` presses an aria-disabled control, and the social fixture has someone else's note (Jonas on 100 km in November). Open: CLAUDE.md's Moderation paragraph still says a tracker without `engagement` inherits the account default (viewers read it as everyone); the You and Settings row "Who can like and reply · People you follow" (D16's words) reads as account-wide though the default only reaches new trackers, which needs an owner decision (docs/MODERATION.md §2). |
+| 2026-10-19 | claude/concept-d-build | P6.10, harness | Private spaces at `/settings/spaces` (which gate failed, Check again, your personal space and its trackers, your groups), a Private spaces row in settings, New group as a flow (`/friends/groups/new-group`; a half-made group is reported), standings on a group page, another member's space tracker read-only, the who step's space choice with reasons (`utils/spacesView.js`, `check-spaces.mjs`). Harness: `--social` lights a fake AppView built from the consumer's own mapper (`scripts/preview/appview.mjs`, `socialFixture.mjs`, `socialNet.mjs`; the artboards' people and figures), plus `--referral`, `--stripe`, `--bsky-profile`, `--offline`, `choose:` steps, `board:` targets and variant-aware shortcuts; default output byte-identical; `check-preview-social.mjs`. Open: D-8 (the not-encrypted wording; the constant still has an em dash and "PDS"); `createGroup` writes the group's name last, so a half-made group has no name; NewChallenge's own new-group path doesn't detect a half-made group; challenges have no rolling window ("Start any day" in D12 needs a lexicon field). |
+| 2026-10-19 | claude/concept-d-build | P6.18 (harness part), review fixes | The preview harness's `--social` mode (`scripts/preview/appview.mjs`, `socialFixture.mjs`, `socialNet.mjs`, `flags.mjs`): a fake AppView indexed by the consumer's own registry and mapper, as strict about columns as PostgREST, the people of D11 to D16, and `--appview hold/error/empty`, `--unread`, `--fail-writes`, `--referral`, `--stripe`, `--bsky-profile`, `--offline`; `check-preview-social.mjs` drives the app's own feed and notification services over it. Fixed in the app where the lit AppView showed the screens falling short of their artboards: a time tile with a mean goal reads the average day (D15 "7h 20m · average this week", `utils/friendsProfile.js`); Friends' card and rail row read the same board as Groups ("3rd of 6", `GroupsStrip.jsx` on `useChallengeBoard`, the rail with the challenge's own glyph); DD5's featured card falls back to the soonest public challenge from the AppView with "214 people in, including Jonas" (`hooks/useFeaturedChallenge.js`, `utils/friendsGroups.js#featuredFromDiscovery`); Home's rail draws the public board's top three and "4.4 km to 2nd." (`HomeChallenge.jsx`); a challenge's head counts the people in it ("Public challenge · 214 people", `hooks/useChallengePeople.js`) and, online with an empty board, says the standings start when it does. `person:blocked-one` shoots as `profile-blocked-one`. Open (README "Known gaps"): D12's "Start any day" needs a rolling window the challenge lexicon can't hold (start and end are required); Friends cards print the time without "Evening check-in ·"; DD5's "You follow them on Bluesky" isn't built; Notifications names people by handle; You differs from D16 (the longest streak, 24, not the evening's 23; 7 badges; "Check-ins · 3"; the Show my streak row's words; the extra settings rows); the app doesn't read time boards (Read every day shows your own figure); DD1's bell dot needs `--unread`. |
+| 2026-10-19 | claude/concept-d-build | P6.14 | The real Bluesky composer (`app/Composer.jsx` on `hooks/useBskyCompose.js`): editable message with the 300-grapheme budget, removable mentions (handles looked up), the link card, Copy link, Post with a View link, offline and space refusals, a first-run preview whose Not now records nothing (the next post asks again, with a Turn off action). Share to Bluesky beside Done on the check-in summary (public, non-space answers only: `shareText#checkinSummaryPayload`), on a custom board and a saved chart (public trackers only), challenge invites with correct mention facets; `referralInvitePayload` for the invites page. postService: the mention reserve matches the budget, mention facets cover exactly `@handle`, the OG thumb waits at most 5 s. `check-sharing.mjs`. Open: a signed-out reader of a shared board, chart or challenge link meets sign-in first (the gate); `api/share.js` copy and colours (P7.2). |
+| 2026-10-19 | claude/concept-d-build | P6.14 | The Bluesky composer (`app/Composer.jsx`, `hooks/useBskyCompose.js`, `utils/shareCompose.js`): the message with its budget ("167 left, mentions included"), removable mentions that say who when a handle can't be found, the link card, Copy link, Post (never natively disabled: it keeps focus while it posts and after a failure, and reads why it waits, announced once). Entry points: D3's "Share to Bluesky" (public answers only; a dataset posts its rows' names; the check-in alone when nothing public was answered), a board's ⋯ and a chart's sheet (`utils/shareBoard.js`; the public charts' figures; a chart's Share waits while the sheet holds changes), a challenge's share and invite, a tracker's "Preview a post" (built from the settings on screen). Auto-share's figure is `utils/shareLog.js#logShareFigure` (a summed goal in its window: "Run this week: 14.1 of 20 km"); Include the figure off keeps every figure out of the text, the card and the OG image. Decided here: a first-run preview is consent only when posted (Not now, Esc, the scrim and the close button skip that one post, so the next asks again); a preview held during a check-in opens on the summary; every shared link is public (a permalink or your profile, never the Board); a post about a tracker off your profile says it is public on Bluesky anyway. Shared: `ui/Sheet.jsx` (a sheet opened from a closing sheet gives focus back to that sheet's opener; `closeDisabled`; `data-overlay="closing"`), `ui/Toast.module.css` (toasts at the top on a phone while a sheet is open), `ui/Chip` (`removeDisabled`, the remove ring inside the chip), `state/trackerStore.js` (`logShareContent` and the milestone share use the pure builders; `previewTrackerShare(t, { share })`). `check-sharing.mjs`. Open: NewChallenge (groups) still says "Share on Bluesky"; the harness can't drive a slow or failed post, offline, or a DID-only mention (a scratch driver did). |
+| 2026-10-19 | claude/concept-d-build | P6.1–P6.9 | Landing at signed-out `/` built from a live sample week (`utils/landingSample.js#buildLandingWeek`, `utils/landingModel.js`), sign-in with a handle typeahead, create account; first run in three steps (ideas, how friends see you with the referral invite, when and who) seeding trackers and `times` check-ins (`utils/firstRun*.js`, `check-welcome.mjs`). Reminders by web push, env-gated (`docs/design/reminders.md`, `sql/024_push_reminders.sql`, `backend/api/push/*`, `public/sw-push.js`, `check-reminders.mjs`, `backend/scripts/check-push.mjs`); turning one on sends that check-in's times to the app's server, noted under D-1. Time (running clock, categories, double-stop reconcile), projects (steps, linked steps, reorder), games (matches, rounds, cricket, the record, an editor after create) (`check-timeprojgame.mjs`). Journals with photos and dashboards on the Board (`check-journalboard.mjs`). Auto-tracking from another app (`utils/connectionForm.js`, `check-connection.mjs`). Fixture variants `depth`, `double-stop`, `journal`, `dashboards`, `connected`. Open: deploy steps for reminders (apply `sql/024`, VAPID keys, a cron: `*/5` needs a paid Vercel plan); `useReminderSync` runs only on check-in pages; `metrics.habitStreak` reads the real clock instead of `now`; delete the unused `buildLandingSample` and `LogBodies.jsx` ListBody once nothing pins them; boards inside a space; the landing keeps `data-screen="sign-in"`; `[App name]` waits on D-14. |
+| 2026-10-19 | claude/concept-d-build | P6.7, P6.8 | Journals: a list tracker's page draws its entries by day with photos, a viewer (Previous, Next, a live line), Edit through the log sheet, Delete with Undo (an entry with photos asks first, no Undo: the PDS drops the blobs); the composer keeps, removes and adds photos up to four, None lets a pick go, Log it says why it can't save, no photos in a private space (`docs/SPACES.md`). Boards (D-4): the Board Select, New board, Rename, Delete, charts as tiles (calendar on a soft-to-mark ramp), Add a chart, Arrange, search narrows a board; "Days the goal was met" is judged per period by the goal engine (`utils/dashboard.js#goalRate`) and only offered with a per-period goal. `utils/journal.js`, `utils/dashboard.js`, `check-journalboard.mjs`; fixture variants `journal`, `dashboards`. No delete of an entry with photos offers Undo anywhere (`utils/entryActions.js#deleteEntry`; its toast names the photos), and History asks first for a dataset row with photos as the journal does. Open: sharing a board or chart (P6.14); your own card in Friends (and the activity page, your profile's check-ins) deletes an entry with photos without asking first (`FriendCard.jsx` passes no `confirm`); on a phone with no boards yet, New board is at the end of the board (D5's tool row has no room). |
+| 2026-10-19 | claude/concept-d-build | P5.1–P5.5, P6.11, P6.13, P6.16, P6.17 | Friends (Following, All, Discover; grouped cards, likes, replies inline on desktop, the Activity page, people search, Invite), someone's profile with tabs, followers and following pages, Track this too, Follow, the More menu (a minimal Report and Block); Groups and challenges (`utils/groups.js`, `check-groups.mjs`): the list, a challenge with standings, joining with your tracker or a copy, leaving, Start something together; You (profile edit, level and badges, every settings row), Notifications, Achievements, the leaderboard, Blocked accounts, export (`utils/exportData.js#exportDocument` now covers every record kind). `check-friends.mjs`, `check-groups.mjs`. Open: no screen for a private group itself (members, delete group; members are added from the challenge); owner edit of a challenge beyond name; leaving doesn't offer to delete the cloned tracker; a challenge `color` field (lexicon, additive); the harness keeps the AppView dark, so notifications with rows, others' notes and live engagement counts are unshot (a `--social` fixture mode would cover them); the Bluesky composer is still the preview (P6.14); P6.12 and P6.15 are partial. |
+| 2026-10-19 | claude/concept-d-build | P2.11 (deletion half), review fixes | Deleted the legacy UI: `src/components/` (incl. `mt/`), `src/styles/main/`, `src/App.jsx`, `public/theme.css`, `dev/`, `scripts/build-main-css.js` (and the `build:main-css` prefix on `dev`/`build`: both are plain `vite` now), `scripts/check-timeline.mjs`, `scripts/preview/fetch-fonts.mjs`, `chromeStore`, `timelineStore`, `screenStore`, `clockStore`, `useChrome`, `useClosePage`, `sheetRoutes`, `utils/timeline.js`, the view-model utils and `constants/uiStyles.js`. `check-tokens.mjs` bans any import of a legacy path from `src/app`, `src/screens` and `src/main.jsx`. The harness targets the new routes (`shoot.mjs --all`) and spawns vite directly, killing its process group on exit. Review fixes: an empty snapshot waits on the loading screen for this session's first load (`store.settledAt`, `gate.js#awaitingFirstLoad`), signed in with nothing to show the boot screen is bare (no tabs before first run) and says when the device is offline; a failed first load with no snapshot raises a Try again toast (`effects/LoadErrorPrompt`); the signed-out toast can't be dismissed and comes back (`effects/useStateToast`); the sync status reads `useAuth().offline` ("Can’t reach the server"), sits on its own line on a phone and under the FocusBar in flows; opening Notifications marks them read; a flow's route error has Leave, no raw exception, and a failed chunk reloads once; Checkin preloads CheckinDone; the sidebar is an `aside`, the clock strip a region; `tabForPath` knows your handle; the check-in page sets the theme-color meta; the List/Board switch keeps focus; sign-in errors are plain words, a back/forward-cache restore unlocks the sign-in buttons, and Create an account returns to the deep link it came from. Unreferenced salvage is listed in data-map §7.4 and bundled by `check-social-models`. Checks: check-tracker-models 881 (`CHECK_WITHOUT_LEGACY=1` too), check-social-models 332, check-checkin 549, check-shell 187, check-tokens 520, check-controls 268. CLAUDE.md still describes the legacy tree and commands: its rewrite needs the owner (P7.1). |
+| 2026-10-19 | claude/concept-d-build | P2.8–P2.10, P2.11 (boot half) | `index.html` boots the new app: `src/main.jsx` (ref capture, theme, data router over `app/routes.jsx`), `app/AppRoot.jsx` (effects above the gate; `html[data-app]`), `Shell`/`FocusLayout`, `nav.js`, `overlays.js` (the composer placeholder, held during a check-in), `keyboard.js`, `SyncStatus`, `RunningClock`, every route as a lazy placeholder screen under `src/screens/`, the minimal sign-in. `state/uiStore.js` is the composer registry only. Legacy files are still on disk but unreachable; deleting them is the rest of P2.11. `check-tokens.mjs` now also checks `src/app`, `src/screens` and the `index.html` pre-paint script. |
+| 2026-10-19 | claude/concept-d-build | P3.1–P3.7, P3.9 | Home (`utils/homeModel.js`, `check-home.mjs`) with the ledger, rails and every undrawn state; the check-in flow and summary (`utils/checkinFlow.js`, `check-checkin-flow.mjs`); check-in setup (`utils/checkinSetup.js`). Open: "Let it go" on an unfinished catch-up is not yet respected by the check-in route; a challenge rank source for "Now 2nd in …"; reordering check-ins; fixture variants for no trackers and running-clock catch-ups. |
+| 2026-10-19 | claude/concept-d-build | P3.8, P4.1–P4.5 | Trackers list and board with the desktop inspector, a tracker's page with history, the log sheet, New tracker (four steps and one page) and tracker settings. `check-trackers.mjs` (108). Open: folder editing (D-13 gap), game editor after create, linked project steps in create, the connecting UI (P6.9), a fixture with dashboards. |
+| 2026-10-19 | claude/concept-d-build | P2.8–P2.11 | The swap: new boot, gate, global effects, Shell/FocusLayout, lazy routes with placeholders, sign-in, harness rewritten for the new UI (`--all`, both themes), legacy UI deleted; `check-shell.mjs` (187). Pre-registered for the screen groups: the `log` overlay (`openLogSheet`) and `/friends/groups/new`. CLAUDE.md updated for the new layout. |
+| 2026-10-19 | claude/concept-d-build | P2.1–P2.7, salvage | `src/ui/` (tokens light and dark, self-hosted fonts, about 60 primitives with a gallery at `ui-gallery.html`; `check-tokens.mjs` 520 pairs, `check-controls.mjs` 268 checks, `shoot-gallery.mjs` 44 shots). Salvage modules and hooks for P2.11 with `check-tracker-models.mjs` (2758) and `check-social-models.mjs` (990). CSS Modules chosen (P2.3). |
+| 2026-10-19 | claude/concept-d-build | P1.1–P1.8 | Check-in records, store actions, `utils/checkin.js` (491 assertions), leak fixes, offline and session robustness, fixture. Left for the shell: mount `useForegroundResync`, show `useAuth().needsSignIn`, gate first run with `utils/onboarding.js#needsOnboarding`. Open edge: a transient space read failure can make a space clock look orphaned (`localClockOrphaned`). |
 | 2026-10-19 | #155 | P0.4 | Owner accepted the recommendations, with changes: hard swap (no users yet), any number of check-ins with four schedule kinds, Trackers kept as a complete direct path, a one-page create. D-8 still open. |
 | 2026-10-19 | #155 | P0.1–P0.3 | Design docs, artboards and renderer committed; CLAUDE.md updated. |

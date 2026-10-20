@@ -1,0 +1,864 @@
+// A challenge (plan P5.3, P5.4; artboard D13) at /challenge/:did/:rkey, or a
+// challenge's record permalink (old links and challenges in a space, which
+// app/RecordRoute.jsx sends here with `uri`).
+//
+//   - the head in the challenge's colour: back, Share (public only: a post
+//     would name a group in public) and More (edit and delete when it is
+//     yours, leave when you are in it; leaving one you joined with a copy
+//     made for it offers "Also delete my copy (12 entries)", off by default;
+//     the owner's edit changes the name, what it's about, the dates and the
+//     target, each locked with its reason once it starts or someone else
+//     joins: utils/challengeEdit.js), "Public challenge · 6 people" (the
+//     board's field, or the people in it from the AppView,
+//     hooks/useChallengePeople, before anyone has logged: D14's "214
+//     people"), the name, the rule and the end, and your rank big ("3rd")
+//     with your total and the gap in ranks, not names ("4.4 km to 2nd");
+//   - Standings (hooks/useChallengeBoard): a private group's board,
+//     assembled from the members' repos (works today); a public challenge's
+//     cross-user board from the AppView once it is online, and until then
+//     your own figure with an honest note (one still to start says its
+//     standings start when it does; online, an empty board says nobody has
+//     logged yet; a read that failed says so);
+//   - the people it invites, for an invite-only public challenge;
+//   - the foot: Invite and the main log action for the tracker you count it
+//     with, named for it ("Log Run", "Start Reading"; the log sheet, or the
+//     clock), or Join (D14's sheet) when you are not in it (or the tracker
+//     you joined with is gone). "Hide my rank" is not offered: no record can
+//     say it yet;
+//   - Notes (Notes.jsx): the people in it leave notes for each other;
+//   - Report (the one report sheet, screens/moderation/ReportSheet.jsx), from
+//     More, for a challenge someone else made,
+//     where the app has a backend to report to.
+//
+// Phone: D13, the foot in place of the tab bar. Desktop (not drawn): the head
+// as a rounded card, the actions under it, the board beside a rail card for
+// the tracker you count it with.
+import { useEffect, useId, useRef, useState } from 'react'
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
+import {
+  Avatar,
+  Button,
+  Card,
+  Checkbox,
+  Empty,
+  Field,
+  IconButton,
+  Icons,
+  List,
+  ListRow,
+  Loading,
+  MainColumn,
+  Menu,
+  PageBody,
+  PageColumns,
+  PrivacyNote,
+  Rail,
+  ResponsiveSheet,
+  RowIcon,
+  Section,
+  SkeletonText,
+  SolidHero,
+  SolidPanel,
+  Standings,
+  TextArea,
+} from '../../ui'
+import { Screen, ScreenHeader } from '../../app/Screen.jsx'
+import SyncStatus from '../../app/SyncStatus.jsx'
+import { GROUPS_PATH, profilePath, trackerPath, useBack } from '../../app/nav.js'
+import { openLogSheet } from '../../app/overlays.js'
+import {
+  deleteChallenge,
+  deleteTracker,
+  entriesFor,
+  joinChallenge,
+  leaveChallenge,
+  spaceOf,
+  toggleArchive,
+  toggleMilestone,
+  updateChallenge,
+  updateTracker,
+  useTrackers,
+} from '../../state/trackerStore.js'
+import { openBskyCompose } from '../../state/uiStore.js'
+import { dismissToast, pushToast } from '../../state/toastStore.js'
+import { useSync } from '../../state/syncStore.js'
+import { TRACKER_COLLECTIONS } from '../../services/trackerService.js'
+import { SPACE_COPY } from '../../constants/spaces.js'
+import { useAuth } from '../../hooks/useAuth.js'
+import { useIsMobile } from '../../hooks/useIsMobile.js'
+import { useMinute } from '../../hooks/useMinute.js'
+import { useProfiles } from '../../hooks/useProfiles.js'
+import { useUserLevel } from '../../hooks/useUserLevel.js'
+import { useChallengeRecord } from '../../hooks/useChallengeRecord.js'
+import { useChallengeBoard } from '../../hooks/useChallengeBoard.js'
+import { useChallengePeople } from '../../hooks/useChallengePeople.js'
+import { forgetGroupChallenge } from '../../hooks/useGroups.js'
+import { startClockWithToast, stopClockWithToast, useTrackerClock } from '../../hooks/useTrackerClock.js'
+import { mainAction } from '../../utils/trackerPage.js'
+import { splitAtUri } from '../../utils/permalinks.js'
+import { challengeInvitePayload } from '../../utils/shareText.js'
+import { levelingFromXp } from '../../utils/leveling.js'
+import { isTouchDevice } from '../../utils/device.js'
+import { editFields, editModel, leaveModel, othersJoined } from '../../utils/challengeEdit.js'
+import {
+  actionWords,
+  boardNote,
+  challengeColor,
+  colorTrackerFor,
+  dayOf,
+  eyebrowFor,
+  fmtFor,
+  gapWords,
+  joinable,
+  notInvited,
+  ordinal,
+  phaseOf,
+  rankOrder,
+  ruleSentence,
+  standingFor,
+} from '../../utils/groups.js'
+import { TrackerGlyph } from '../shared/TrackerGlyph.jsx'
+import { colorIdOf } from '../../utils/trackerGlyph.js'
+import JoinSheet from './JoinSheet.jsx'
+import InviteSheet from './InviteSheet.jsx'
+import Notes from './Notes.jsx'
+import { reportItem } from '../moderation/items.jsx'
+import s from './Challenge.module.css'
+
+const unitWords = (v) => (v?.substrate === 'time' ? '' : String(v?.template?.unit || '').trim())
+
+function boardRows(ranked, v, { days = false } = {}) {
+  const order = rankOrder(v)
+  const vals = ranked.map((r) => Number(r.current)).filter((n) => Number.isFinite(n))
+  const top = vals.length ? (order === 'asc' ? Math.min(...vals) : Math.max(...vals)) : 0
+  const fmt = fmtFor(v, days || v?.goal?.type === 'streak' ? 'streak' : 'reach')
+  return ranked.map((r) => {
+    const cur = Number(r.current)
+    const known = Number.isFinite(cur)
+    const fraction = !known ? 0 : order === 'asc' ? (cur > 0 ? top / cur : 1) : top > 0 ? cur / top : 0
+    return {
+      id: r.id,
+      rank: r.rank,
+      name: r.you ? 'You' : r.name || 'A member',
+      value: known ? fmt(cur) : '',
+      fraction,
+      you: !!r.you,
+      href: r.you || !r.did ? undefined : profilePath(r.did),
+    }
+  })
+}
+
+/**
+ * The foot (spec 4.1): Invite, and the main action or Join. `main` comes from
+ * the page (utils/trackerPage.js#mainAction for the tracker you count it
+ * with), so the page knows whether there is a foot at all.
+ */
+function Foot({ main, tracker, join, canInvite, onInvite, onJoin, color, size = 'lg', className }) {
+  const name = tracker?.value?.name || ''
+  const onMain = () => {
+    if (!main || !tracker) return
+    if (main.kind === 'sheet') openLogSheet(tracker.uri)
+    else if (main.kind === 'start') startClockWithToast(tracker)
+    else if (main.kind === 'stop') stopClockWithToast()
+    else if (main.kind === 'milestone') toggleMilestone(tracker, main.milestoneId)
+    // The current store tracker (data-map rule 2), so the guard reads what is there now.
+    else if (main.kind === 'unarchive') toggleArchive(tracker)
+    else openLogSheet(tracker.uri)
+  }
+  if (!main && !join && !canInvite) return null
+  return (
+    <div className={[s.foot, className].filter(Boolean).join(' ')} data-label={color}>
+      {canInvite && (
+        <Button variant="secondary" size={size} onClick={onInvite} full={!main && !join}>
+          Invite
+        </Button>
+      )}
+      {main && (
+        <Button variant="label" color={color} size={size} full onClick={onMain}>
+          {actionWords(main, name)}
+        </Button>
+      )}
+      {join && (
+        <Button variant="label" color={color} size={size} full onClick={onJoin}>
+          {join === 'again' ? 'Join again' : 'Join'}
+        </Button>
+      )}
+    </div>
+  )
+}
+
+function StandingsBlock({ challenge, board, joined, tracker, trackerGone, counted, now, color, notes = false, live = false, desk }) {
+  const v = challenge.value || {}
+  const space = spaceOf(challenge)
+  const unit = unitWords(v)
+  const days = board.measure === 'days'
+  const upcoming = phaseOf(v, now) === 'upcoming'
+  const rows = boardRows(board.ranked, v, { days })
+  let body
+  if (board.loading && !rows.length) {
+    body = (
+      <Loading label="Loading the standings">
+        <SkeletonText lines={3} />
+      </Loading>
+    )
+  } else if (rows.length) {
+    body = (
+      <>
+        <Standings rows={rows} color={color} unit={unit || undefined} linkAs={Link} ariaLabel="Standings" />
+        <p className={s.note}>{boardNote(v, { days })}</p>
+        {board.partial && <p className={s.note}>Some members’ hosts didn’t answer, so someone may be missing.</p>}
+        {joined && !counted && <p className={s.note}>It counts only the people it invites, so the board leaves you out.</p>}
+      </>
+    )
+  } else {
+    // Before it starts there is nothing of yours to count yet.
+    const mine = trackerGone || upcoming ? null : standingFor({ v, status: board.status, entries: tracker ? entriesFor(tracker.uri) : null, now })
+    body = (
+      <>
+        {joined && mine && (
+          <div data-label={color}>
+            <List label="Your standing" className={s.youList}>
+              <ListRow
+                title="You"
+                leading={<Avatar initials="You" tone="ink" size={32} />}
+                value={
+                  <>
+                    <strong>{mine.strong}</strong> {mine.rest}
+                  </>
+                }
+                className={s.youRow}
+                current
+              />
+            </List>
+          </div>
+        )}
+        <p className={s.note}>
+          {trackerGone
+            ? 'The tracker you counted it with is gone, so nothing counts for you now. Join again to count with another.'
+            : space
+              ? board.error
+                ? 'The group’s standings couldn’t be read just now. They need a connection.'
+                : upcoming
+                  ? 'The standings start when the challenge does.'
+                  : 'Nobody in the group has joined yet.'
+              : joined && !counted
+                ? 'It counts only the people it invites, so its board leaves you out.'
+                : upcoming
+                  ? // Nothing counts before the first day, whoever is in.
+                    'The standings start when the challenge does.'
+                  : (live || board.answered) && board.measure
+                    ? // The AppView answered: its board (sql/022) only has people who logged inside the window.
+                      joined && mine
+                      ? 'Nobody else has logged anything for it yet.'
+                      : 'Nobody has logged anything for it yet.'
+                    : board.error === 'failed'
+                      ? joined
+                        ? `Everyone’s standings couldn’t be read just now. This is your own figure, from ${tracker?.value?.name || 'your tracker'}.`
+                        : 'Everyone’s standings couldn’t be read just now.'
+                      : joined
+                        ? `Everyone’s standings show here once they’re online. Until then this is your own figure, from ${tracker?.value?.name || 'your tracker'}.`
+                        : 'Everyone’s standings show here once they’re online.'}
+        </p>
+      </>
+    )
+  }
+  const note = space ? (
+    <PrivacyNote kind="space" notEncrypted={SPACE_COPY.notEncrypted} className={s.privacy}>
+      {notes ? 'Only the group’s members can see these standings and notes.' : 'Only the group’s members can see these standings.'}
+    </PrivacyNote>
+  ) : null
+  return desk ? (
+    <Card title="Standings" pad="lg">
+      {body}
+      {note}
+    </Card>
+  ) : (
+    <Section title="Standings" className={s.standings}>
+      {body}
+      {note}
+    </Section>
+  )
+}
+
+function CountedWith({ tracker }) {
+  return (
+    <Card title="Counted with" pad="list">
+      <List label="Counted with">
+        <ListRow
+          title={tracker.value?.name || 'Your tracker'}
+          subtitle={spaceOf(tracker) ? 'A private space' : tracker.value?.visibility === 'public' ? 'Public' : 'Off your profile'}
+          leading={<RowIcon color={colorIdOf(tracker)} icon={<TrackerGlyph tracker={tracker} size={20} />} />}
+          href={trackerPath(tracker.uri)}
+          linkAs={Link}
+        />
+      </List>
+    </Card>
+  )
+}
+
+function InvitedRow({ person }) {
+  const level = useUserLevel(person.did)
+  const name = person.displayName || (person.handle ? `@${person.handle}` : 'Someone')
+  return (
+    <ListRow
+      title={name}
+      subtitle={person.displayName && person.handle ? `@${person.handle}` : undefined}
+      leading={<Avatar name={person.displayName || person.handle || '?'} src={person.avatar || undefined} size={36} />}
+      value={level?.xp ? `Level ${levelingFromXp(level.xp).level}` : undefined}
+      href={profilePath(person.did)}
+      linkAs={Link}
+    />
+  )
+}
+
+/** The people an invite-only public challenge counts (its allowlist), with their level. */
+function Invited({ challenge, myDid, desk }) {
+  const allow = Array.isArray(challenge.value?.allowlist) ? challenge.value.allowlist : []
+  const people = useProfiles(allow.filter((d) => d && d !== myDid))
+  if (spaceOf(challenge) || !people.length) return null
+  const list = (
+    <List label="Invited">
+      {people.map((p) => (
+        <InvitedRow key={p.did} person={p} />
+      ))}
+    </List>
+  )
+  return desk ? (
+    <Card title="Invited" pad="list">
+      {list}
+    </Card>
+  ) : (
+    <Section title="Invited" className={[s.standings, s.afterSection].join(' ')}>
+      {list}
+    </Section>
+  )
+}
+
+/**
+ * The owner's edit (utils/challengeEdit.js): the name and what it's about,
+ * the dates and the target, each locked with its reason once it starts or
+ * someone else joins (`others`: people other than you in it, null while
+ * that can't be read). What it counts and how it's won stay fixed. A copy
+ * of yours made for it (`copy`) takes a new target too, so you aim where
+ * everyone does.
+ */
+function EditSheet({ open, onClose, challenge, others, copy }) {
+  const v = challenge.value || {}
+  const now = useMinute()
+  const model = editModel(challenge, { now, others })
+  const blank = { name: '', about: '', start: '', end: '', target: '' }
+  const [draft, setDraft] = useState(blank)
+  const [problem, setProblem] = useState(null)
+  const [busy, setBusy] = useState(false)
+  const nameRef = useRef(null)
+  const refs = { name: nameRef, start: useRef(null), end: useRef(null), target: useRef(null) }
+  // A touch screen blurs a field focused on open (utils/mobileAutofocus.js, so
+  // the keyboard doesn't jump up), which would leave focus on <body>: there
+  // the sheet's panel takes it, as InviteSheet's does.
+  const [touch] = useState(() => isTouchDevice())
+  useEffect(() => {
+    if (!open) return
+    const t = model.target
+    setDraft({ name: v.name || '', about: v.description || '', start: dayOf(v.startDate), end: dayOf(v.endDate), target: t ? String(t.value) : '' })
+    setProblem(null)
+    setBusy(false)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open])
+  const set = (k) => (e) => setDraft((d) => ({ ...d, [k]: e.target.value }))
+  const err = (k) => (problem?.field === k ? problem.message : undefined)
+
+  const save = async () => {
+    if (busy) return
+    const res = editFields(challenge, draft, model)
+    if (res.problem) {
+      setProblem(res.problem)
+      refs[res.problem.field]?.current?.focus()
+      return
+    }
+    setBusy(true)
+    try {
+      await updateChallenge(challenge, res.fields)
+      // Your copy made for it aims where everyone does.
+      if (res.fields.goal && copy) await updateTracker(copy, { goal: res.fields.goal })
+      pushToast(`${res.fields.name} is saved.`)
+      onClose?.()
+    } finally {
+      setBusy(false)
+    }
+  }
+  const t = model.target
+  return (
+    <ResponsiveSheet
+      open={open}
+      onClose={onClose}
+      title={`Edit ${v.name || 'the challenge'}`}
+      description="What it counts and how it’s won stay as they are."
+      initialFocus={touch ? undefined : nameRef}
+      footer={
+        <>
+          <Button variant="secondary" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button full onClick={save} busy={busy} busyLabel="Saving">
+            Save
+          </Button>
+        </>
+      }
+    >
+      <div className={s.sheetBody}>
+        <Field ref={nameRef} label="Name" value={draft.name} maxLength={200} onChange={set('name')} error={err('name')} />
+        <TextArea label="About it" note="optional" rows={3} maxLength={3000} value={draft.about} onChange={set('about')} />
+        <Field
+          ref={refs.start}
+          label="Starts"
+          type="date"
+          value={draft.start}
+          min={model.start.editable ? model.start.min : undefined}
+          readOnly={!model.start.editable}
+          hint={model.start.reason || undefined}
+          onChange={set('start')}
+          error={err('start')}
+        />
+        <Field
+          ref={refs.end}
+          label="Ends"
+          type="date"
+          value={draft.end}
+          min={model.end.min || undefined}
+          readOnly={!model.end.editable}
+          hint={model.end.reason || undefined}
+          onChange={set('end')}
+          error={err('end')}
+        />
+        {t && (
+          <Field
+            ref={refs.target}
+            label="Target"
+            type="number"
+            unit={t.unit || undefined}
+            value={draft.target}
+            readOnly={!t.editable}
+            hint={t.reason || (copy ? 'Your copy takes the new target too.' : undefined)}
+            onChange={set('target')}
+            error={err('target')}
+          />
+        )}
+      </div>
+    </ResponsiveSheet>
+  )
+}
+
+function Page({ challenge }) {
+  const titleId = useId()
+  const phone = useIsMobile()
+  const now = useMinute()
+  const navigate = useNavigate()
+  const location = useLocation()
+  const { session } = useAuth()
+  const myDid = session?.did || null
+  const { online } = useSync()
+  const store = useTrackers()
+  const { participations, trackers } = store
+  const { running } = useTrackerClock()
+  const back = useBack(GROUPS_PATH, 'Groups and challenges')
+  const v = challenge.value || {}
+  const space = spaceOf(challenge)
+  const participation = (participations || []).find((p) => p.value?.challenge === challenge.uri) || null
+  const joined = !!participation
+  const tracker = participation ? (trackers || []).find((t) => t.uri === participation.value?.tracker) || null : null
+  // Joined, the store loaded, and the tracker it names isn't there: deleted.
+  const trackerGone = joined && !tracker && store.status === 'ready'
+  const owner = splitAtUri(challenge.uri)?.did === myDid
+  const phase = phaseOf(v, now)
+  const color = challengeColor(challenge, colorTrackerFor(challenge, tracker, trackers, spaceOf))
+  const board = useChallengeBoard(challenge, { myDid, joined, tracker, now })
+  // How many are in (D14 "214 people"), which the board can't say before anyone logs.
+  const people = useChallengePeople(challenge, { enabled: !space })
+  // Whoever made it, by name, for Report's words ("made by Ana Ruiz", "Block Ana Ruiz").
+  const makerDid = splitAtUri(challenge.uri)?.did || null
+  const [maker] = useProfiles(!owner && makerDid ? [makerDid] : [])
+  const status = board.status
+  const ranked = board.ranked
+  const peopleIn = Math.max(ranked.length > 1 ? ranked.length : 0, people.count || 0) || null
+  const you = ranked.find((r) => r.you)
+  const unit = unitWords(v)
+  const fmt = fmtFor(v, board.measure === 'days' || v.goal?.type === 'streak' ? 'streak' : 'reach')
+  const canInvite = space ? owner && online : phase !== 'ended' && (joined || owner)
+  const counted = !notInvited(challenge, myDid)
+  const open = joinable(v, now)
+
+  // The main action for the tracker you count it with, worked out once, so the
+  // foot and whether the tab bar steps aside agree.
+  let act = { main: null, reason: '' }
+  if (joined && tracker && phase !== 'ended') {
+    const ctx = { trackers: store.trackers, entriesByTracker: store.entriesByTracker }
+    act = mainAction(tracker, store.entriesByTracker[tracker.uri] || [], running, { ctx, now })
+  }
+  const main = act.main
+  const join = open && counted && (!joined ? 'join' : trackerGone ? 'again' : null)
+  const name = tracker?.value?.name || 'Your tracker'
+  const reason =
+    main?.kind === 'unarchive'
+      ? `${name} is archived. Unarchive it to log again.`
+      : !main && act.reason
+        ? act.reason
+        : !joined && open && !counted
+          ? 'This challenge is invite only. Its board counts only the people it invites.'
+          : ''
+  const hasFoot = !!main || !!join || canInvite
+
+  const [joinOpen, setJoinOpen] = useState(false)
+  const [inviteOpen, setInviteOpen] = useState(false)
+  const [editOpen, setEditOpen] = useState(false)
+  const [confirm, setConfirm] = useState(null) // 'leave' | 'delete'
+  const [busy, setBusy] = useState(false)
+  // Leaving one you joined with a copy made for it may take the copy too (off by default).
+  const [dropCopy, setDropCopy] = useState(false)
+  const leftToast = useRef(null)
+  const leaving = leaveModel({ challenge, participation, tracker, entries: tracker ? store.entriesByTracker?.[tracker.uri] || [] : [] })
+  // Who else is in it, for the owner's edit: a group's board, else the
+  // AppView's count of participant records (null while neither can say).
+  const others = space
+    ? board.loading || board.error || board.partial
+      ? null
+      : ranked.filter((r) => !r.you).length
+    : people.answered
+      ? othersJoined(people.count, joined)
+      : null
+
+  const openJoin = () => {
+    // The leave toast would sit over the sheet's privacy sentence.
+    if (leftToast.current) dismissToast(leftToast.current)
+    leftToast.current = null
+    setJoinOpen(true)
+  }
+
+  // From "Starting soon": open the join sheet once, then forget the request.
+  useEffect(() => {
+    if (location.state?.join && !joined && joinable(v, now) && counted) {
+      setJoinOpen(true)
+      navigate(`${location.pathname}${location.search}`, { replace: true, state: { ...location.state, join: false } })
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  // The figure: your rank on a board; else your own reading.
+  let value
+  let unitText
+  let aside
+  if (you && ranked.length > 1) {
+    value = ordinal(you.rank)
+    const cur = Number(you.current)
+    const gap = gapWords(ranked, v, fmt, unit)
+    aside = (
+      <>
+        <strong>{Number.isFinite(cur) ? `${fmt(cur)}${unit ? ` ${unit}` : ''}` : ''}</strong>
+        {gap && <span>{gap}</span>}
+      </>
+    )
+  } else if (joined && !trackerGone && phase !== 'upcoming') {
+    // Before it starts nothing counts yet: the head says when it starts.
+    const mine = standingFor({ v, status, entries: tracker ? entriesFor(tracker.uri) : null, now })
+    if (mine) {
+      value = mine.strong
+      unitText = mine.rest || undefined
+    }
+  }
+
+  const share = () => openBskyCompose(challengeInvitePayload({ challenge, session }))
+  // You don't report your own; someone else's, where there is a backend to report to.
+  const report = owner
+    ? null
+    : reportItem(
+        {
+          type: 'challenge',
+          uri: challenge.uri,
+          did: makerDid,
+          collection: TRACKER_COLLECTIONS.challenge,
+          handle: maker?.handle || undefined,
+          name: maker?.displayName || undefined,
+          label: v.name || undefined,
+        },
+        myDid,
+        'Report this challenge',
+        { separated: joined },
+      )
+  const menuItems = [
+    ...(owner ? [{ label: 'Edit the challenge', icon: <Icons.edit size={18} />, onSelect: () => setEditOpen(true) }] : []),
+    ...(joined
+      ? [
+          {
+            label: 'Leave the challenge',
+            icon: <Icons.leave size={18} />,
+            onSelect: () => {
+              setDropCopy(false)
+              setConfirm('leave')
+            },
+          },
+        ]
+      : []),
+    ...(owner ? [{ label: 'Delete the challenge', icon: <Icons.close size={18} />, onSelect: () => setConfirm('delete'), separated: true }] : []),
+    ...(report ? [report] : []),
+  ]
+  const menuWords = [owner && 'edit', joined && 'leave', owner && 'delete', report && 'report'].filter(Boolean)
+  const menuLabel = `More: ${menuWords.length > 2 ? `${menuWords.slice(0, -1).join(', ')} or ${menuWords.at(-1)}` : menuWords.join(' or ')} the challenge`
+
+  const doConfirm = async () => {
+    if (busy) return
+    setBusy(true)
+    try {
+      if (confirm === 'leave') {
+        const drop = leaving.copy && dropCopy && tracker
+        await leaveChallenge(challenge.uri)
+        if (drop) await deleteTracker(tracker)
+        leftToast.current = pushToast(
+          trackerGone
+            ? `You left ${v.name || 'the challenge'}.`
+            : drop
+              ? `You left ${v.name || 'the challenge'}. Your copy is deleted.`
+              : `You left ${v.name || 'the challenge'}. ${name} and everything in it stay yours.`,
+        )
+        setConfirm(null)
+      } else if (confirm === 'delete') {
+        // Your own place in it goes too, or it would stay in your list as a challenge that can't be read.
+        if (joined) await leaveChallenge(challenge.uri)
+        await deleteChallenge(challenge)
+        forgetGroupChallenge(challenge.uri)
+        pushToast(`${v.name || 'The challenge'} is deleted.`)
+        setConfirm(null)
+        navigate(GROUPS_PATH, { replace: true })
+      }
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const backActions = (
+    <>
+      {/* The sync status on a phone (spec 10.5); desktop has it in the sidebar. */}
+      {phone && <SyncStatus layout="phone" surface="solid" />}
+      {!space && (
+        <IconButton
+          variant="bare"
+          label={online ? 'Share this challenge' : 'Share this challenge (needs a connection)'}
+          icon={<Icons.share size={20} />}
+          // Offline it stays in reach and says why it can't post (architecture rule 8).
+          aria-disabled={!online || undefined}
+          onClick={online ? share : () => pushToast('Sharing to Bluesky needs a connection.', 'info')}
+        />
+      )}
+      {menuItems.length > 0 && <Menu label={menuLabel} items={menuItems} />}
+    </>
+  )
+
+  const foot = (
+    <Foot
+      main={main}
+      tracker={tracker}
+      join={join}
+      canInvite={canInvite}
+      onInvite={() => setInviteOpen(true)}
+      onJoin={openJoin}
+      color={color}
+      size={phone ? 'lg' : 'md'}
+      className={phone ? s.stickyFoot : s.deskFoot}
+    />
+  )
+  const reasonNote = reason ? <p className={s.reason}>{reason}</p> : null
+  // The people in it (and whoever made it) leave notes; anyone else reads them.
+  const canNote = joined || owner
+  const noteLine = !canNote && open && counted ? 'Join it to add a note.' : ''
+
+  return (
+    <Screen name="challenge" labelledBy={titleId} className={s.screen} data-tabbar={phone && hasFoot ? 'off' : undefined}>
+      <div className={s.page}>
+        <SolidHero
+          color={color}
+          back={back}
+          backActions={backActions}
+          eyebrow={eyebrowFor({ space: !!space, visibility: v.visibility, count: peopleIn })}
+          eyebrowIcon={space ? <Icons.lock size={14} /> : <Icons.globe size={14} />}
+          title={v.name || 'Challenge'}
+          titleId={titleId}
+          description={ruleSentence(v, now)}
+          value={value}
+          unit={unitText}
+          aside={aside}
+          className={s.hero}
+        />
+        <SolidPanel className={s.panel}>
+          {!phone && reasonNote}
+          {!phone && hasFoot && foot}
+          {phone ? (
+            <>
+              {reasonNote}
+              <StandingsBlock challenge={challenge} board={board} joined={joined} tracker={tracker} trackerGone={trackerGone} counted={counted} now={now} color={color} notes={canNote} live={people.answered} />
+              <Invited challenge={challenge} myDid={myDid} />
+              <Notes challenge={challenge} canPost={canNote} readOnlyLine={noteLine} />
+              {foot}
+            </>
+          ) : (
+            <PageColumns>
+              <MainColumn>
+                <StandingsBlock challenge={challenge} board={board} joined={joined} tracker={tracker} trackerGone={trackerGone} counted={counted} now={now} color={color} notes={canNote} live={people.answered} desk />
+                <Notes challenge={challenge} canPost={canNote} readOnlyLine={noteLine} desk />
+              </MainColumn>
+              {(tracker || (!space && Array.isArray(v.allowlist) && v.allowlist.length > 0)) && (
+                <Rail label="About your place in it">
+                  {tracker && <CountedWith tracker={tracker} />}
+                  <Invited challenge={challenge} myDid={myDid} desk />
+                </Rail>
+              )}
+            </PageColumns>
+          )}
+        </SolidPanel>
+      </div>
+      <JoinSheet open={joinOpen} onClose={() => setJoinOpen(false)} challenge={challenge} displayName={session?.displayName || undefined} color={color} />
+      <InviteSheet open={inviteOpen} onClose={() => setInviteOpen(false)} challenge={challenge} session={session} mine={owner} />
+      {owner && <EditSheet open={editOpen} onClose={() => setEditOpen(false)} challenge={challenge} others={others} copy={leaving.copy ? tracker : null} />}
+      <ResponsiveSheet
+        open={!!confirm}
+        onClose={() => setConfirm(null)}
+        title={confirm === 'delete' ? `Delete ${v.name || 'this challenge'}?` : `Leave ${v.name || 'this challenge'}?`}
+        description={
+          confirm === 'delete'
+            ? 'It goes for everyone. The trackers people joined with stay theirs.'
+            : trackerGone
+              ? 'You come off the board and it leaves your list.'
+              : leaving.copy && dropCopy
+                ? 'You come off the board, and the copy made for it is deleted with everything logged in it. That can’t be undone.'
+                : `You come off the board. ${name} and everything in it stay yours.`
+        }
+        footer={
+          <>
+            <Button variant="secondary" onClick={() => setConfirm(null)}>
+              {confirm === 'delete' ? 'Keep it' : 'Stay in'}
+            </Button>
+            <Button full onClick={doConfirm} busy={busy} busyLabel={confirm === 'delete' ? 'Deleting' : 'Leaving'}>
+              {confirm === 'delete' ? 'Delete' : leaving.copy && dropCopy ? 'Leave and delete' : 'Leave'}
+            </Button>
+          </>
+        }
+      >
+        {confirm === 'leave' && leaving.copy && !trackerGone && (
+          <div className={s.sheetBody}>
+            <Checkbox label={leaving.label} checked={dropCopy} onChange={(e) => setDropCopy(e.target.checked)} />
+          </div>
+        )}
+      </ResponsiveSheet>
+    </Screen>
+  )
+}
+
+function State({ title, children, back, loading = false }) {
+  const titleId = useId()
+  return (
+    <Screen name="challenge" labelledBy={titleId}>
+      <ScreenHeader back={back} title={loading ? 'Challenge' : title} titleId={titleId} />
+      <PageBody className={s.state}>
+        {loading ? (
+          <Loading label="Loading the challenge">
+            <SkeletonText lines={3} />
+          </Loading>
+        ) : (
+          children
+        )}
+      </PageBody>
+    </Screen>
+  )
+}
+
+/**
+ * A challenge that couldn't be shown: gone, or not reachable just now (its
+ * owner's DID or host no longer answers, or you're offline). Your place in
+ * it can be cleared here either way, so a challenge that never comes back
+ * doesn't sit in your list for good; for one that may come back, Undo puts
+ * your place back as it was.
+ */
+function Unavailable({ uri, back, missing, retry }) {
+  const { online } = useSync()
+  const { participations } = useTrackers()
+  const navigate = useNavigate()
+  const [busy, setBusy] = useState(false)
+  const place = (participations || []).find((p) => p.value?.challenge === uri) || null
+  const joined = !!place
+  const gone = missing
+  const remove = async () => {
+    if (busy || !place) return
+    setBusy(true)
+    const p = place.value || {}
+    try {
+      await leaveChallenge(uri)
+      pushToast(
+        'It’s off your list.',
+        'info',
+        gone ? 3500 : 6000,
+        gone
+          ? null
+          : {
+              label: 'Undo',
+              onAction: () =>
+                joinChallenge({ challengeUri: uri, trackerUri: p.tracker, substrate: p.trackerKind, joinedVia: p.joinedVia, displayName: p.displayName }),
+            },
+      )
+      navigate(GROUPS_PATH, { replace: true })
+    } finally {
+      setBusy(false)
+    }
+  }
+  const title = gone ? 'This challenge is gone' : online ? 'This challenge can’t be reached' : 'This challenge isn’t on this device yet'
+  const line = gone
+    ? 'It may have been deleted, or it is in a group you are not in.'
+    : online
+      ? joined
+        ? 'Its host didn’t answer. Try again, or take it off your list if it doesn’t come back.'
+        : 'Its host didn’t answer. It may load if you try again.'
+      : joined
+        ? 'It needs a connection to load. You can still take it off your list.'
+        : 'It needs a connection to load. It opens once you are back online.'
+  const removeButton = (
+    <Button variant="secondary" onClick={remove} busy={busy} busyLabel="Removing">
+      Remove it from your list
+    </Button>
+  )
+  return (
+    <State back={back} title="Challenge">
+      <Empty
+        title={title}
+        live
+        action={
+          !gone && online ? (
+            <>
+              <Button variant="secondary" onClick={retry}>
+                Try again
+              </Button>
+              {joined && removeButton}
+            </>
+          ) : joined ? (
+            removeButton
+          ) : (
+            <Button variant="secondary" href={GROUPS_PATH} linkAs={Link}>
+              Groups and challenges
+            </Button>
+          )
+        }
+      >
+        {line}
+      </Empty>
+    </State>
+  )
+}
+
+export default function Challenge({ uri: given }) {
+  const { did, rkey } = useParams()
+  const location = useLocation()
+  const back = useBack(GROUPS_PATH, 'Groups and challenges')
+  const uri = given || (did && rkey ? `at://${did}/${TRACKER_COLLECTIONS.challenge}/${rkey}` : null)
+  const hint = location.state?.hint?.value || null
+  const { challenge, loading, missing, unreachable, retry } = useChallengeRecord(uri, { initial: hint })
+  const { status } = useTrackers()
+
+  if (!uri || (loading && !challenge) || (!challenge && !missing && !unreachable && status !== 'ready')) return <State back={back} loading />
+  if (!challenge) return <Unavailable uri={uri} back={back} missing={missing} retry={retry} />
+  return <Page challenge={challenge} />
+}

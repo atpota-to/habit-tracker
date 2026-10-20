@@ -1,11 +1,12 @@
 // useKeyboardInset() — the on-screen keyboard's height, as `--kb` on the root.
 //
 // iOS keeps the layout viewport where it was and shrinks only the visual one
-// when the keyboard opens, so a sticky dock would sit under the keys and a
-// page's primary with it. The inset read off visualViewport lifts the dock
-// (`.mt-dock { bottom: var(--kb) }`, 03-chrome.css) and pads the page for it
-// (02-layout.css). Under 120px it is a browser toolbar, not a keyboard.
-// Mounted once by whoever renders a dock: the shell, and the landing page.
+// when the keyboard opens, so anything pinned to the bottom (a sheet's
+// action row, a sticky bar) would sit under the keys. The inset read off
+// visualViewport lets that CSS lift itself (`bottom: var(--kb, 0px)`). Under
+// 120px it is a browser toolbar, not a keyboard. Mount it once, in whatever
+// renders the bottom-pinned piece. Nothing mounts it yet (data-map §1.3:
+// optional).
 
 import { useEffect } from 'react'
 

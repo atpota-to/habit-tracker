@@ -1,0 +1,18 @@
+.skip {
+  position: fixed;
+  top: calc(var(--safe-top) + var(--s-2));
+  left: var(--s-2);
+  z-index: var(--z-toast);
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--target);
+  padding: 0 var(--s-4);
+  border-radius: var(--r-field);
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: var(--shadow-raised);
+  font-size: var(--fs-secondary);
+  line-height: var(--lh-secondary);
+  font-weight: var(--fw-heavy);
+  text-decoration: none;
+}

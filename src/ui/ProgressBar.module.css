@@ -1,0 +1,36 @@
+/* ProgressBar: 10px (md) or 8px (sm), fully rounded. */
+.root {
+  --track: var(--l-tint);
+  --bar: var(--l-solid);
+  --ring: var(--l-ring-shadow);
+  display: block;
+  height: 10px;
+  border-radius: 5px;
+  background: var(--track);
+  overflow: hidden;
+}
+
+.root[data-size='sm'] {
+  height: 8px;
+  border-radius: 4px;
+}
+
+.root[data-tone='ink'] {
+  --track: var(--line-strong);
+  --bar: var(--ink);
+  --ring: none;
+}
+
+.root[data-tone='on-solid'] {
+  --track: color-mix(in srgb, var(--l-on-solid) 25%, transparent);
+  --bar: var(--l-on-solid);
+  --ring: none;
+}
+
+.fill {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--bar);
+  box-shadow: var(--ring);
+}

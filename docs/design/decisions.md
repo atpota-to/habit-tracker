@@ -15,7 +15,7 @@ Status key: `open` · `decided` · `deferred`.
 | D-2 | How "No X today" and check-in completion are stored | P1.1, P1.2 | decided |
 | D-3 | Joining a challenge: your tracker or a copy | P5.4 | decided |
 | D-4 | Where Charts/dashboards and the Log go | P4.2, P6.8 | decided |
-| D-5 | Dark mode | P6.19 | decided |
+| D-5 | Dark mode (required from the start) | P2.1, every screen | decided |
 | D-6 | A default-visibility preference | P1.4, P5.5 | decided |
 | D-7 | Cutover: parallel switch or hard swap | Phase 2 | decided |
 | D-8 | Wording of the not-encrypted sentence | P6.10 | open |
@@ -26,6 +26,14 @@ Status key: `open` · `decided` · `deferred`.
 | D-13 | Folders | P4.1 | decided |
 | D-14 | App name | P6.1, P7.2 | deferred |
 | D-15 | Is the check-in required? | Phases 3 and 4 | decided |
+| D-16 | Where "show my streak on my profile" is stored | P5.5 | decided (rec) |
+| D-17 | Keyboard shortcuts setting: synced or per device | P2.8 | decided (rec) |
+| D-18 | Week boundary for weekly counts and the rest day | P1.2 | decided (rec) |
+| D-19 | How the summary finds a list, time or dataset answer to change | P1.1, P3.7 | decided (rec) |
+| D-20 | Do copies follow the default visibility | P1.4 | decided (rec) |
+| D-21 | What "No" on a yes/no card writes | P3.6 | decided (rec) |
+| D-22 | What a signed-out visitor sees on a shared link | P6.14, P7.3 | open |
+| D-23 | What referral rewards promise | P6.15 | open |
 
 The owner accepted the recommendations on 2026-10-19, with the changes noted
 under D-7, D-11 and D-15.
@@ -52,6 +60,16 @@ ordered trackers and the *shape* of its schedule (D-11). Clock times, random
 windows and reminder choices stay on each device; a second device asks when to
 remind you there. Each tracker gets an optional `prompt` string (the question;
 public is fine). Move times into the personal space once Spaces is stable.
+
+**Note (2026-10-19, reminders, P6.3).** A reminder has to be sent by a server
+while the app is closed, so the server has to know when. Turning reminders on
+for a check-in on a device sends that check-in's times (or its random window),
+days and the device's time zone to the app's backend, never to the PDS: they
+sit in two private, service-role-only tables (`sql/024_push_reminders.sql`)
+until the device turns the reminder off or signs out. Times stay on the device
+for everyone who leaves reminders off. The switch says this in one sentence
+("Turning this on sends this check-in's times and time zone to this app's
+server, not to your public records."). Design: `docs/design/reminders.md`.
 
 Sketch (P1.1 finalises names):
 
@@ -127,11 +145,11 @@ job is covered by Home's week ledger and each tracker's history.
 
 ## D-5 · Dark mode
 
-**Decision (2026-10-19, decided).** Ship light first and add dark after the
-light UI is complete (P6.19); there are no users relying on Night yet. The
-tokens are structured so a dark set can be added without touching components.
-The open design question for dark: how the check-in stands out when it's no
-longer the one dark surface.
+**Decision (2026-10-19, changed by the owner).** Dark mode is a necessity: it
+ships with the new UI from the start, not after. Every token has a light and
+a dark value (spec §3.3a), every screen is checked in both themes, and the
+theme is System, Light or Dark. In dark the check-in stands out by being the
+one raised surface instead of the one dark surface.
 
 ## D-6 · A default-visibility preference
 
@@ -222,3 +240,88 @@ log any tracker in one tap from the list, or open its page to log any day with
 an exact value, edit history and change every setting. Someone with no
 check-ins has a complete app, and Home shows today's trackers instead of a
 hero. Creating a tracker offers the four steps or one page with every setting.
+
+---
+
+The six below came out of mapping the code (`data-map.md` §9.6). Claude
+decided them on its recommendation while building, since the owner had
+accepted the earlier recommendations; the owner can change any of them.
+
+## D-16 · Where "show my streak on my profile" is stored
+
+Other people's clients must read it, so it needs a public record. **Decision:**
+an optional `preferences.showStreak` boolean (absent means off). It hides the
+streak on this app's surfaces only (D-10).
+
+## D-17 · Keyboard shortcuts: synced or per device
+
+**Decision:** per device (local storage). Whether single-key shortcuts suit
+you depends on the keyboard and assistive tech in front of you, not on the
+account. Default on, switchable off in You (spec §8).
+
+## D-18 · Week boundary
+
+**Decision:** Monday, matching `utils/metrics.js`, for weekly `count`
+check-ins and for "one rest day a week". Revisit with locale support.
+
+## D-19 · How the summary finds a list, time or dataset answer to change
+
+Those substrates append entries with fresh rkeys, so a tracker URI alone
+doesn't say which entry the check-in wrote. **Decision:** add an optional
+`entries: at-uri[]` to the occurrence record (additive), built from the DID,
+collection and rkey when the answer is written, so the summary can edit or
+delete exactly that entry.
+
+## D-20 · Do copies follow the default visibility
+
+**Decision:** yes. "Track this too" and Duplicate create the copy with
+`preferences.defaultVisibility` (absent means off your profile), the same as a
+new tracker.
+
+## D-21 · What "No" on a yes/no card writes
+
+**Decision:** a recorded miss (`logNumber(t, 0)`), as the legacy "No" did, and
+the tracker counts as answered on the occurrence. For a yes/no tracker "no" is
+the value, not a skip. "No run today" on an amount, count or other card is a
+skip on the occurrence and writes no entry (D-2).
+
+## D-22 · What a signed-out visitor sees on a shared link
+
+Shared posts and invites link to public pages: a profile, a tracker, a board,
+a challenge. On Bluesky the link unfurls as a card (`/s` and `api/og.js`), but
+opening it signed out shows the sign-in page first; after signing in you land
+on the page. Everything those pages show is already public on the network.
+
+**Options.**
+1. Keep it: sign in first, then the page. Nothing to build; a stranger who
+   isn't on the app yet meets a wall.
+2. Read-only public pages for signed-out visitors: the profile, a tracker, a
+   challenge and an activity page render without a session (they read the
+   public AppView and PDS, which needs no sign-in), with one bar offering
+   Sign in or Create an account and nothing that writes. The gate gains a
+   signed-out branch for those routes.
+3. Only the challenge page is public (the invite case), the rest asks to sign in.
+
+**Recommendation.** Option 2. The growth loop sends people to these pages,
+the data is public either way, and the pages already degrade when the AppView
+is dark. It costs a signed-out mode for four screens and a gate change.
+
+**Decision.** _(open)_
+
+## D-23 · What referral rewards promise
+
+The legacy referral ladder unlocked premium colour schemes at 3 referrals and
+supporter perks at 10. Concept D has only System, Light and Dark, so a colour
+scheme unlocks nothing visible, and supporter perks are described as coming
+soon.
+
+**Options.** Show only rewards that exist (referral XP, the recruiter,
+evangelist and ambassador badges, the tier name) and drop the scheme and perk
+rungs; or keep the rungs and build what they unlock; or remove the ladder and
+keep only the count.
+
+**Recommendation.** Show only what exists, and add rungs back when there is
+something real behind them.
+
+**Decision.** _(open; the invites page (P6.15) is built to the recommendation)_
+

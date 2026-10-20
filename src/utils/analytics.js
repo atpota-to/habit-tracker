@@ -35,10 +35,11 @@ export function dailyItemCounts(entries) {
 // Back-compat alias (old name) — identical behavior.
 export const dailyCountEntries = dailyItemCounts
 
-// Filter entries to the last `rangeDays` days (0/absent = all history).
-export function withinRange(entries, rangeDays) {
+// Filter entries to the last `rangeDays` days (0/absent = all history),
+// ending on `now`'s day (the real clock when absent).
+export function withinRange(entries, rangeDays, now = new Date()) {
   if (!rangeDays) return entries || []
-  const cutoff = new Date()
+  const cutoff = new Date(now)
   cutoff.setHours(0, 0, 0, 0)
   cutoff.setDate(cutoff.getDate() - (Number(rangeDays) - 1))
   const cutoffKey = localKey(cutoff)
@@ -47,12 +48,12 @@ export function withinRange(entries, rangeDays) {
 
 // Time-series points (oldest→newest) of real values for each logged day.
 // [{ key, date, value }]. `fill` densifies the window — see fillDays.
-export function series(entries, { rangeDays = 0, scale = 0, fill = false, empty = 0 } = {}) {
-  const pts = withinRange(entries, rangeDays)
+export function series(entries, { rangeDays = 0, scale = 0, fill = false, empty = 0, now = new Date() } = {}) {
+  const pts = withinRange(entries, rangeDays, now)
     .filter((e) => e.value?.date != null)
     .map((e) => ({ key: e.value.date, date: parseDay(e.value.date), value: fromStored(Number(e.value.value) || 0, scale) }))
     .sort((a, b) => a.key.localeCompare(b.key))
-  return fill ? fillDays(pts, { rangeDays, empty }) : pts
+  return fill ? fillDays(pts, { rangeDays, empty, now }) : pts
 }
 
 /* ==========================================================================
@@ -79,9 +80,9 @@ const MAX_DENSE_DAYS = 1830 // ~5y of slots; an unbounded window still has to re
 
 // Points (from `series`) → one point per day across the window. `rangeDays`
 // mirrors withinRange: N days ending today, or 0 = the span the data covers.
-export function fillDays(points, { rangeDays = 0, empty = 0 } = {}) {
+export function fillDays(points, { rangeDays = 0, empty = 0, now = new Date() } = {}) {
   const pts = [...(points || [])].filter((p) => p?.key != null).sort((a, b) => a.key.localeCompare(b.key))
-  const todayKey = localKey(new Date())
+  const todayKey = localKey(now)
   const firstKey = pts.length ? pts[0].key : todayKey
   const lastKey = pts.length ? pts[pts.length - 1].key : todayKey
 
@@ -90,7 +91,7 @@ export function fillDays(points, { rangeDays = 0, empty = 0 } = {}) {
   const end = parseDay(rangeDays > 0 && todayKey > lastKey ? todayKey : lastKey)
   let start = parseDay(firstKey)
   if (rangeDays > 0) {
-    const cutoff = startOfDay(new Date())
+    const cutoff = startOfDay(now)
     cutoff.setDate(cutoff.getDate() - (Number(rangeDays) - 1))
     if (cutoff < start) start = cutoff
   }
@@ -157,9 +158,9 @@ function reduce(vals, aggregation) {
 // Per-period bars: [{ key, date, value, label }], oldest→newest. `fill` densifies
 // the window (a month with nothing logged is still a bar's worth of space) —
 // see fillDays for what `empty` means.
-export function buckets(entries, { period = 'week', aggregation = 'sum', rangeDays = 0, scale = 0, fill = false, empty = 0 } = {}) {
+export function buckets(entries, { period = 'week', aggregation = 'sum', rangeDays = 0, scale = 0, fill = false, empty = 0, now = new Date() } = {}) {
   const groups = new Map()
-  for (const e of withinRange(entries, rangeDays)) {
+  for (const e of withinRange(entries, rangeDays, now)) {
     const date = e.value?.date
     if (date == null) continue
     const start = bucketStart(parseDay(date), period)
@@ -174,7 +175,7 @@ export function buckets(entries, { period = 'week', aggregation = 'sum', rangeDa
   const out = [...groups.entries()]
     .map(([key, g]) => ({ key, date: g.date, value: reduce(g.values, aggregation), label: bucketLabel(g.date, period) }))
     .sort((a, b) => a.key.localeCompare(b.key))
-  return fill ? fillBuckets(out, { period, rangeDays, empty }) : out
+  return fill ? fillBuckets(out, { period, rangeDays, empty, now }) : out
 }
 
 const MAX_DENSE_BUCKETS = 520 // ~10y of weeks
@@ -191,14 +192,14 @@ function stepBucket(d, period, dir) {
 
 // The bucketed twin of fillDays: one bar per period across the window, empty
 // periods included.
-export function fillBuckets(list, { period = 'week', rangeDays = 0, empty = 0 } = {}) {
+export function fillBuckets(list, { period = 'week', rangeDays = 0, empty = 0, now = new Date() } = {}) {
   const bars = [...(list || [])].filter((b) => b?.key != null).sort((a, b) => a.key.localeCompare(b.key))
-  const today = startOfDay(new Date())
+  const today = startOfDay(now)
   const last = bars.length ? bars[bars.length - 1].date : today
   const end = bucketStart(rangeDays > 0 && today > last ? today : last, period)
   let start = bucketStart(bars.length ? bars[0].date : end, period)
   if (rangeDays > 0) {
-    const cutoff = startOfDay(new Date())
+    const cutoff = startOfDay(now)
     cutoff.setDate(cutoff.getDate() - (Number(rangeDays) - 1))
     const cutoffStart = bucketStart(cutoff, period)
     if (cutoffStart < start) start = cutoffStart
@@ -226,16 +227,16 @@ function endOfWeek(d) {
 // One cell per day for the last `weeks` weeks, column-major (each column a
 // Mon→Sun week). value is the real logged number, or null when unlogged.
 // [{ key, date, value, today, future, weekday }]
-export function calendarCells(entries, { weeks = 26, scale = 0 } = {}) {
+export function calendarCells(entries, { weeks = 26, scale = 0, now = new Date() } = {}) {
   const map = {}
   for (const e of entries || []) {
     if (e.value?.date != null) map[e.value.date] = fromStored(Number(e.value.value) || 0, scale)
   }
-  const today = startOfDay(new Date())
+  const today = startOfDay(now)
   const end = endOfWeek(today)
   const start = new Date(end)
   start.setDate(start.getDate() - (weeks * 7 - 1))
-  const todayKey = localKey(new Date())
+  const todayKey = localKey(now)
   const cells = []
   for (let d = new Date(start); d <= end; d.setDate(d.getDate() + 1)) {
     const key = localKey(d)
@@ -300,10 +301,10 @@ export function dailyDurationTotals(entries) {
 // [{ label, seconds, count, pct }], biggest share first. `label` is null for
 // uncategorized sessions; `pct` is a 0..1 fraction of total seconds (0 when
 // nothing is logged). `rangeDays` windows like the other analytics helpers.
-export function durationByCategory(entries, { rangeDays = 0 } = {}) {
+export function durationByCategory(entries, { rangeDays = 0, now = new Date() } = {}) {
   const groups = new Map()
   let total = 0
-  for (const e of withinRange(entries, rangeDays)) {
+  for (const e of withinRange(entries, rangeDays, now)) {
     const ch = e.value?.choice
     const label = ch == null || ch === '' ? null : ch
     const secs = Number(e.value?.value) || 0

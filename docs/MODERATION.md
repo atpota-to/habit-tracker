@@ -1,109 +1,229 @@
 # Moderation & safety
 
-A first pass of moderation/safety for the app and its AppView. Three features:
-**private reports**, **engagement gates** on trackers, and **account blocks**.
+Moderation and safety for the app and its AppView. Three features:
+**private reports**, **who can like and reply** (engagement gates) on trackers,
+and **account blocks**. Plan item P6.12 rebuilt the surfaces for the Concept D
+UI; this file says where each part lives now.
 
 Guiding stance (adapted from anisota's `MODERATION_GUIDE.md`): be gentle and
-honest. Tell the user what a control does and — just as important — what it does
+honest. Tell the user what a control does and, just as important, what it does
 **not** do. Everything a user logs is a world-readable AT Protocol record on the
 firehose; our surfaces control **discoverability and response**, never access.
 There is one deliberate exception (reports), called out below.
 
-## 1. Reports (private → the app owner)
+## 1. Reports (private, to the app's moderators)
 
 **Reports are the one sensitive artifact that is NOT a PDS record.** A PDS record
-would be public on the firehose, exposing who reported whom and why — including to
+would be public on the firehose, exposing who reported whom and why, including to
 the reported user. So a report is POSTed to the BFF backend and stored in a
 **private** Supabase table that only the service role can read.
 
-- Lexicon: none (intentionally — reports never touch the user's repo).
-- Frontend: `services/reportService.js` → `POST {VITE_BACKEND_URL}/moderation/report`
-  with the BFF session Bearer token. `components/ReportSheet.jsx` is the reason
-  picker (`spam | harassment | inappropriate | misleading | other`) + an optional
-  note (≤ 1000 chars). Opened via `uiStore.openReport(target)`.
-- Backend: `backend/api/moderation/report.js` authenticates the session
-  (`frontendSessionStore.validateWithDetails`), resolves the reporter DID, and
-  inserts into `trackerapp_reports` with the **service-role** key. Routed via a
-  `vercel.json` rewrite (`/moderation/report`).
-- Storage: `sql/021_moderation.sql` — `trackerapp_reports` has RLS **enabled with
-  no permissive policy** and privileges revoked from `anon`/`authenticated`, so
-  PostgREST never serves a row to a client. Moderators read the queue out-of-band
-  (Supabase dashboard). Columns: `reporter_did`, `subject_type`
-  (`account|tracker|entry|challenge`), `subject_uri`, `subject_did`,
+- Lexicon: none (intentionally; reports never touch the user's repo).
+- **One sheet.** `screens/moderation/ReportSheet.jsx` is the only place a report
+  is written. Anything opens it with `app/overlays.js#openReport(target)`; it is
+  the app-wide `report` overlay drawn by `app/OverlayHost.jsx` (a sheet on a
+  phone, a dialog from 1000px). The target is
+  `{ type: 'account' | 'tracker' | 'entry' | 'comment' | 'challenge', did, uri?,
+  collection?, handle?, name?, label?, noun? }` (`label` is the thing in words:
+  a tracker's or challenge's name, an entry's reading, a reply's text; `noun:
+  'note'` for a note on a challenge). `utils/moderation.js` builds its title
+  ("Report Mira Okafor", "Report “Morning run”", "Report this check-in",
+  "Report this reply", "Report this note", "Report this challenge"), the line
+  that says which one ("Run 8.4 km · Mira Okafor", an account's handle,
+  "100 km in November · made by Ana Ruiz"), and the subject it sends. A person
+  is named one way everywhere in moderation (`personWords`: their name, else
+  their handle, else "this account").
+- **The sheet:** a reason (`spam | harassment | inappropriate | misleading |
+  other`, `services/reportService.js#REPORT_REASONS`, one ChoiceCard each), an
+  optional note (at most 1000 characters, two lines tall), Send (busy while it
+  goes), and the one privacy sentence, a PrivacyNote with the eye-slash:
+  reports go to the app's moderators, not to a public record, and nobody is
+  told who reported them. The sentence sits in the sheet's head, under the
+  line that says which one, so it never scrolls or is cut. Send without a
+  reason says so beside the reasons (the group is marked invalid and
+  described by it). A failure says why in ink with the alert icon, at the top
+  of the body, and keeps everything chosen; a lapsed sign-in turns Send into
+  Sign in (the same button, so focus stays) and keeps the reason and the note
+  for that report until you are back (sessionStorage). Offline, Send is marked
+  aria-disabled and the line says it needs a connection. Every state fits a
+  390x844 phone whole; where the body holds more than it shows (the 1280x800
+  dialog with a state's line, a shorter window), a fade and a hairline sit at
+  its foot until it is scrolled to the end. While it holds a draft the overlay
+  is busy, so an app update waits. `scripts/preview/shoot.mjs --report <mode>`
+  shoots each answer the backend can give. Sent, the sheet thanks
+  you and offers to block whoever it was too: that Block doesn't ask again
+  (the line beside it says what a block does, the same words the confirm uses)
+  and its toast carries Undo, which takes focus. Where there is nowhere to
+  send reports (no backend URL, or a backend answering
+  `503 { code: 'not_configured' }`), the sheet says reporting isn't available
+  and still offers Block.
+- **Never your own.** `utils/moderation.js#canReportTarget` refuses a target
+  whose DID is the viewer's, and `screens/moderation/items.jsx#reportItem` (the
+  Report item every More menu uses) leaves the item out then, and when there is
+  no backend (`reportingEnabled`).
+- **Where Report is offered** (each a `⋯` More menu, ui/Menu):
+  - a person: their profile's head (`screens/profile/Profile.jsx`);
+  - a check-in: every entry on someone else's feed card, the lead first
+    ("Report Run 8.4 km"; a card of one says "Report this check-in"), on
+    Friends, a profile's Check-ins and the activity page
+    (`screens/friends/FriendCard.jsx`);
+  - a reply: each reply someone else wrote in a thread
+    (`screens/friends/FeedThread.jsx`), and each note someone else left on a
+    challenge (`screens/challenge/Notes.jsx`); both are `comment` reports;
+  - a tracker: someone else's tracker page (`screens/tracker/RemoteTracker.jsx`,
+    the hero's More), a tile on a profile's Trackers tab, and a tile on
+    Discover (`screens/friends/Discover.jsx`);
+  - a challenge someone else made (`screens/challenge/Challenge.jsx`, More).
+- Backend: `backend/api/moderation/report.js` first checks there is somewhere
+  to keep reports (no Supabase answers `503 { code: 'not_configured' }`, before
+  the session check, which needs Supabase too), authenticates the session
+  (`frontendSessionStore.validateWithDetails`), takes the reporter from it alone
+  (the body names no reporter; `reporter_handle` stays empty rather than hold a
+  handle the client made up), checks the body with `validateReport` (strict:
+  the five subject types, the five reasons, a DID that looks like one, an
+  at-uri whose repo and collection agree with the DID and collection sent,
+  details at most 1000 characters, no account self-report), answers a repeat
+  (the same subject and reason, still open, within a day) with the open report
+  instead of storing it twice, caps one account at 20 reports an hour
+  (`429 { code: 'rate_limited' }`), and inserts into `trackerapp_reports` with
+  the **service-role** key. A missing table (`sql/021` not applied: `42P01`,
+  `PGRST205`) also answers `not_configured`, so the sheet says reporting isn't
+  available instead of asking for a retry that can't work. Routed via a
+  `vercel.json` rewrite (`/moderation/report`). `scripts/check-moderation.mjs`
+  checks the validator, the handler's answers (with stand-ins for the session
+  store and Supabase), the words and the frontend/backend parity.
+- Storage: `sql/021_moderation.sql`: `trackerapp_reports` has RLS **enabled
+  with no permissive policy** and privileges revoked from `anon`/`authenticated`,
+  so PostgREST never serves a row to a client. Moderators read the queue
+  out-of-band (Supabase dashboard). Columns: `reporter_did`, `subject_type`
+  (`account|tracker|entry|comment|challenge`; the column has no CHECK, so
+  `comment` needed no migration), `subject_uri`, `subject_did`,
   `subject_collection`, `reason`, `details`, `status` (`open` by default).
-- Surfaces: a `⋯` `ModerationMenu` on the profile sheet, the activity thread, a
-  discover/profile tracker card, and the challenge sheet → `ModerationSheet`
-  (Report / Block) → `ReportSheet`.
 
-An in-app owner review queue is deferred — building it means inventing an admin
+An in-app owner review queue is deferred: building it means inventing an admin
 gate (an `ADMIN_DIDS` env allowlist) that no existing backend endpoint needs.
 Model it on `backend/api/stripe/status.js` if/when wanted.
 
-## 2. Engagement gates (who can like/comment on a tracker)
+## 2. Who can like and reply (engagement gates)
 
 An **advisory** gate on each tracker, mirroring the `visibility` flag: it governs
-who may like/comment on the tracker and its entries on this app's social surfaces.
-It is **not encryption** — the records stay world-readable.
+who may like and reply to the tracker and its entries on this app's social
+surfaces. It is **not encryption**; the records stay world-readable.
 
-- Modes: `everyone` (default) · `followers` (accounts that follow you) ·
-  `following` (accounts you follow) · `mutuals` (both) · `nobody`.
-- Storage: an `engagement` enum on the four tracker lexicons
-  (`number`/`list`/`dataset`/`project`). Absent = inherit the account default. A
-  singleton `preferences.defaultEngagement` (personal UI record, consumer-ignored)
-  is the **account-wide default**, applied to new trackers at create time
-  (`trackerStore.createTracker` stamps it) and bulk-appliable to all existing
-  trackers ("Apply to all my trackers" in Settings → Safety & moderation). This is
-  the "apply across all trackers or just individual ones" control.
-- Enforcement (pure `utils/engagement.js#canEngage`): the owner can always engage
-  with their own tracker; `everyone`→allow, `nobody`→deny; `followers` uses the
-  viewer→owner edge (known from the local follow store); `following`/`mutuals`
-  need the owner→viewer edge, fetched from the AppView
-  (`feedService.loadRelationship`) — **unknown ⇒ deny** (fail-safe for a gate).
-  The consumer promotes `engagement` to `trackerapp_tracker_records.engagement`;
-  `feedService.enrichEntries` exposes it on feed items. The client hides/disables
-  like+reply for gated viewers (`FeedActivityCard`, `ActivityDetailSheet`) with a
-  gentle note; the AppView is the authoritative surface once the consumer deploys.
-- UI: `EngagementSettings.jsx` (per tracker, in the detail sheet) and
-  `ModerationSection.jsx` (the account default, in Settings).
+- Modes: `everyone` · `followers` (accounts that follow you) · `following`
+  (accounts you follow) · `mutuals` (both) · `nobody`. The words are
+  `utils/engagement.js#ENGAGEMENT_OPTIONS` ("Everyone", "Followers", "People
+  you follow", "Mutuals", "No one").
+- **A tracker carries its mode.** Other people's clients can't read your
+  preferences, so a viewer applies the tracker's own `engagement` field, and a
+  tracker without one is open to everyone
+  (`utils/engagement.js#effectiveEngagement`). The account default
+  (`preferences.defaultEngagement`) never reaches a viewer by itself: it is
+  what a new tracker is stamped with (`trackerStore.createTracker`), what a
+  tracker's settings mark as "your default", and what "Use it for all N
+  trackers" stamps onto every tracker (`trackerStore.applyEngagementToAll`;
+  space trackers are left out). The Settings sheet says exactly that ("New
+  trackers start with this. Each tracker can change it in its own
+  settings.") and how many trackers use something else now. The lexicon
+  descriptions and `sql/021` say absent is everyone.
+- **A gate applies from when it is set.** Likes and replies a tracker already
+  has stay (they are records in other people's repos, and threads still show
+  them), so the words never promise they go: "No new likes or replies", and a
+  tracker's settings say "Likes and replies it already has stay." when a
+  narrower mode is chosen.
+- **Settings stamp a real mode.** A tracker's Sharing section
+  (`screens/tracker/settings/SharingSection.jsx`) and New tracker use the one
+  control, `WhoFields#EngagementChoice`: the five modes with the account
+  default marked ("Followers · your default"), shown and named as "Likes and
+  replies from" (the visible words are its accessible name). Save writes the mode chosen
+  (`engagementToSave`), never "inherit"; before P6.12 "Your default" saved
+  `undefined`, which left a tracker open to everyone whatever the default
+  said. A tracker in a space can't be liked or replied to and says so instead
+  of the control.
+- Enforcement (pure `utils/engagement.js#canEngage`): the owner can always
+  respond to their own tracker; `everyone` allows, `nobody` denies; `followers`
+  uses the viewer-to-owner edge (known from the local follow store);
+  `following`/`mutuals` need the owner-to-viewer edge, fetched from the AppView
+  (`feedService.loadRelationship`), and **unknown denies** (fail-safe for a
+  gate). The consumer promotes `engagement` to
+  `trackerapp_tracker_records.engagement`; `feedService.enrichEntries` exposes it
+  on feed items. A card or thread a viewer can't respond to drops like and
+  reply for one line saying who can (`utils/friendsFeed.js#cardGate`,
+  `hooks/useThread.js`); the AppView is the authoritative surface once the
+  consumer deploys.
+- UI: a tracker's settings, Sharing; New tracker's who step; and the account
+  default in Settings ("Who can like and reply", with "Use it for all N
+  trackers").
+- **Open (owner decision).** D16 draws the You and Settings row as "Who can
+  like and reply · People you follow" (`screens/settings/SettingsRows.jsx`,
+  `utils/youSettings.js#engagementWord`), which on its own reads as
+  account-wide, though the default only reaches new trackers (the sheet behind
+  it says so: "New trackers start with this…"). Three ways out: title the row
+  for new trackers, like "New trackers start as" above it; keep D16's words
+  with a line under the row ("For new trackers"); or make the default reach
+  viewers (the consumer would index `preferences`, which it ignores today).
 
 ## 3. Account blocks
 
-An **app-scoped** block. Like Bluesky's block, the record is public — but it is
+An **app-scoped** block. Like Bluesky's block, the record is public, but it is
 NOT the network-wide Bluesky block and confers no protocol-level protection; it
 hides each account's content from the other **on this app's surfaces only**.
 
 - Lexicon: `to.atpota.tracker.block` (mirrors `follow`: `subject` = a DID,
-  deterministic rkey per (blocker, subject) → re-block upserts, unblock deletes).
-- Store: `trackerStore.blockUser/unblockUser/isBlocked` (offline-first, optimistic,
-  clones of follow). Blocking someone you follow also drops the follow. A `blocks`
-  array rides the cache/outbox like `follows`.
-- Consumer: indexes `to.atpota.tracker.block` → `trackerapp_block_records`
-  (`subject → subject_did`). **No notify()** — a block never notifies the blockee.
-- Enforcement lives at the **read surfaces**, in **both directions** (the consumer
-  can't cross-reference blocks at ingest, and RLS is permissive by design):
-  `feedService.loadBlockExclusion(viewer)` unions the viewer's outgoing blocks
-  (`did = viewer`) and incoming blocks (`subject_did = viewer`) — seeded with the
-  viewer's local optimistic blocks so a just-tapped Block hides content instantly —
-  and the global/following/user feeds, engagement counts, activity threads, and
-  notifications all drop that set. A blocked pair never sees each other.
-- UI: `ModerationMenu` → `ModerationSheet` (Block/Unblock anywhere an actor
-  appears); a blocked-state banner on the profile sheet; and Settings → Safety &
-  moderation → **Manage blocked accounts** (`BlockedAccountsSheet`).
+  deterministic rkey per (blocker, subject), so re-block upserts and unblock
+  deletes).
+- Store: `trackerStore.blockUser/unblockUser/isBlocked/blockedDids`
+  (offline-first, optimistic, clones of follow). Blocking someone you follow
+  also drops the follow; the toast's Undo
+  (`screens/moderation/block.js#blockWithUndo`) unblocks and puts the follow
+  back. A `blocks` array rides the cache/outbox like `follows`.
+- Consumer: indexes `to.atpota.tracker.block` into `trackerapp_block_records`
+  (`subject` to `subject_did`). **No notify()**: a block never notifies the
+  blockee.
+- Enforcement lives at the **read surfaces**, in **both directions** (the
+  consumer can't cross-reference blocks at ingest, and RLS is permissive by
+  design). `feedService.loadBlockExclusion(viewer, extra, { localOutgoing })`
+  is the one rule: the viewer's own blocks come from the store
+  (`blockedDids()`), which is authoritative for them (a block tapped a moment
+  ago counts, and so does an Unblock, before the AppView indexes either; an
+  AppView row you wrote can be stale after an Unblock), and only the incoming
+  half (`subject_did = viewer`) is read from the AppView. Every surface passes
+  the store's list with `localOutgoing`: the global, following and profile
+  feeds, engagement counts and threads, notifications, and the challenge
+  surfaces (`hooks/useChallengeBlocks`: the public board, Starting soon, the
+  leaderboard, the people picker, and Discover). A thread and a challenge's
+  notes also drop someone the moment you block them from a reply's or note's
+  More menu. A blocked pair never sees each other.
+- UI: Block from a profile, a feed card, a reply, a note and someone else's
+  tracker asks first (`profile/Moderation.jsx#useModeration`); the report
+  sheet's Block, once a report is sent (or where reporting isn't available),
+  doesn't, with its line beside it. Every one of them shows the same words
+  (`utils/moderation.js#blockWords`): what a block does, "you'll stop following
+  them" only when you do, and that they aren't told but blocks are public
+  records, as on Bluesky. Its toast's Undo takes focus when the block takes
+  the button you pressed with it, stays while it holds focus or the pointer,
+  and hands focus to the screen when it goes (`screens/moderation/block.js`).
+  The profile of someone you blocked shows only that, with Unblock (as do
+  their check-in's page and their tracker's page; a tracker whose owner
+  blocked you says it isn't available); Settings, **Blocked accounts**
+  (`/settings/blocked`) lists them with Unblock, each with Undo.
 
 ## Honest limits
 
 - Blocks and gates are **discoverability walls on this app's surfaces**, not
   encryption or network-wide moderation. A determined party can still read the
-  raw, world-readable records off the firehose / the permissive AppView tables.
+  raw, world-readable records off the firehose or the permissive AppView tables.
 - Cross-user enforcement (incoming blocks, following/mutuals gates, engagement
-  counts) is **authoritative only once the Jetstream consumer is deployed**; until
-  then it degrades gracefully and the viewer's own outgoing blocks + local follow
-  graph still work client-side.
-- Reports are the sole off-firehose path and stay private in a service-role-only
-  table.
+  counts) is **authoritative only once the Jetstream consumer is deployed**;
+  until then it degrades gracefully and the viewer's own blocks and local
+  follow graph still work client-side.
+- Reports are the sole off-firehose path and stay private in a
+  service-role-only table.
 
 ## Deploy order
 
 Apply `sql/021_moderation.sql` (all tables/columns) **before** redeploying the
-consumer — `db.js` treats a missing table/column as a real error, so a block
-upsert or the `engagement` promotion would fail otherwise.
+consumer: `db.js` treats a missing table/column as a real error, so a block
+upsert or the `engagement` promotion would fail otherwise. Redeploy the backend
+for the `comment` subject type, the `not_configured` answers, the repeat and
+rate answers, and the session-only reporter.

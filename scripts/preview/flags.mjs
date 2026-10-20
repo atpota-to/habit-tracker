@@ -1,0 +1,313 @@
+// The harness's run-wide flags beyond the fixture (README.md "Flags"): the
+// file-name suffix they add, the fake BFF's answers they change, the writes
+// they record, and the `choose:` step. Kept out of shoot.mjs so that file
+// only gains the calls.
+
+import { createHash } from 'node:crypto'
+
+/** --stripe <mode>: what the fake BFF's /api/stripe/status says. */
+export const STRIPE_MODES = ['off', 'configured', 'supporter']
+
+/**
+ * --report <mode>: what the fake BFF's /moderation/report answers, so every
+ * state of the report sheet can be shot: sent (the default: a stored
+ * report), not-set-up (503 not_configured: nowhere to keep reports),
+ * signed-out (401: the session has lapsed), rate-limited (429), error (500),
+ * hold (no answer before the shot: Send stays busy).
+ */
+export const REPORT_MODES = ['sent', 'not-set-up', 'signed-out', 'rate-limited', 'error', 'hold']
+
+/** --bsky-profile: the account's own Bluesky bio, on the record and the public profile. */
+export const BSKY_BIO = 'Runner, lifter, slow gardener.'
+
+/**
+ * --bsky-profile: the app.bsky.actor.profile record (rkey self) the harness
+ * puts in the account's repo, so first run offers Use Bluesky and Import and
+ * edit. No avatar or banner: the harness serves no image bytes.
+ */
+export function bskyProfileRecord(fixture) {
+  return { $type: 'app.bsky.actor.profile', displayName: fixture.displayName, description: BSKY_BIO, createdAt: '2025-03-02T09:00:00.000Z' }
+}
+
+/**
+ * --referrals <n>: how many people joined through the fixture account's link
+ * (rows in trackerapp_referrals, from referral records in n crowd repos), so
+ * the invites ladder's reached steps can be shot. 1 to REFERRALS_MAX.
+ */
+export const REFERRALS_MAX = 100
+export function parseReferrals(spec) {
+  const n = Number(String(spec || '').trim())
+  if (!Number.isInteger(n) || n < 1 || n > REFERRALS_MAX) throw new Error(`--referrals ${spec}: want a whole number from 1 to ${REFERRALS_MAX}`)
+  return n
+}
+
+/**
+ * --share <Tracker>[:<trigger>]: that tracker posts to Bluesky as you log
+ * (its `share` config on, every log, with the figure) and
+ * preferences.autoShareEnabled is true, so the first auto-post's preview
+ * (state/trackerStore.js#maybeAutoShare opens the composer before posting)
+ * can be shot after logging it. The trigger is one of SHARE_TRIGGERS
+ * (default cadence: every log).
+ */
+export const SHARE_TRIGGERS = ['cadence', 'goal', 'record', 'streak']
+export function parseShare(spec) {
+  const text = String(spec || '').trim()
+  const m = /^(.*?)(?::([a-z]+))?$/.exec(text)
+  const name = (m?.[1] || '').trim()
+  const trigger = m?.[2] || 'cadence'
+  if (!name || !SHARE_TRIGGERS.includes(trigger)) throw new Error(`--share ${spec}: want <Tracker>[:${SHARE_TRIGGERS.join('|')}] (--share Run, --share Run:goal)`)
+  return { name, trigger }
+}
+
+/**
+ * Applies --share to a freshly built fixture, in place: the tracker's record
+ * (the fake PDS's row and the cold paint share the value object) gets
+ * `share: { enabled, every: 1, includeStreak, trigger? }` (no `trigger` for
+ * cadence, which is what the app reads as absent), and the preferences
+ * singleton `autoShareEnabled: true`. Throws when the fixture has no tracker
+ * of that name (the first-run variant has none).
+ */
+export function applyShare(fixture, share) {
+  if (!share) return null
+  const lower = (x) => String(x || '').trim().toLowerCase()
+  const trackers = fixture?.snapshot?.trackers || []
+  const t = trackers.find((x) => lower(x.value?.name) === lower(share.name))
+  if (!t) throw new Error(`--share: no tracker named "${share.name}" in the fixture${trackers.length ? `. Have: ${trackers.map((x) => x.value?.name).join(', ')}` : ' (this variant has no trackers)'}`)
+  t.value.share = { enabled: true, every: 1, includeStreak: true, ...(share.trigger !== 'cadence' ? { trigger: share.trigger } : {}) }
+  const prefs = fixture.snapshot.preferences?.value
+  if (prefs) prefs.autoShareEnabled = true
+  return t
+}
+
+/**
+ * What a run-wide flag appends to a file name, so shots with and without it
+ * never overwrite each other: -social, -appview-<mode>, -unread, -referral,
+ * -referrals-<n>, -stripe-<mode>, -bsky-profile, -offline,
+ * -fail-writes-<kind>[-<collection>], -report-<mode> (any but the default,
+ * sent), -share-<tracker>[-<trigger>]. '' when none is on.
+ */
+export function flagSuffix(sc = {}) {
+  const fail = sc.failWrites && ['fail-writes', sc.failWrites.kind, sc.failWrites.collection && sc.failWrites.collection.replace(/[^A-Za-z0-9]+/g, '-')].filter(Boolean).join('-')
+  const report = sc.report && sc.report !== 'sent' && `report-${sc.report}`
+  const share = sc.share && ['share', sc.share.name.replace(/[^A-Za-z0-9]+/g, '-').replace(/^-+|-+$/g, '').toLowerCase(), sc.share.trigger !== 'cadence' && sc.share.trigger].filter(Boolean).join('-')
+  return [
+    sc.social && 'social',
+    sc.appview && `appview-${sc.appview}`,
+    sc.unread && 'unread',
+    sc.referral && 'referral',
+    sc.referrals && `referrals-${sc.referrals}`,
+    sc.stripe && `stripe-${sc.stripe}`,
+    sc.bskyProfile && 'bsky-profile',
+    sc.offline && 'offline',
+    fail,
+    report,
+    share,
+  ]
+    .filter(Boolean)
+    .map((w) => `-${w}`)
+    .join('')
+}
+
+/**
+ * --fail-writes <5xx|4xx>[:<collection>]: `{ kind, collection }`. A 5xx is
+ * transient (the outbox keeps the op queued and the app says it is syncing);
+ * a 4xx is permanent (the outbox drops it, says so, and reloads). With a
+ * collection, only writes to it fail: `4xx:app.bsky.feed.post` fails the
+ * composer's post and nothing else.
+ */
+export function parseFailWrites(spec) {
+  const m = /^(5xx|4xx)(?::([A-Za-z0-9.-]+))?$/.exec(String(spec || '').trim())
+  if (!m) throw new Error(`--fail-writes ${spec}: want 5xx | 4xx, optionally :<collection> (4xx:app.bsky.feed.post)`)
+  return { kind: m[1], collection: m[2] || null }
+}
+
+const WRITE_XRPC = /^com\.atproto\.(repo|space)\.(createRecord|putRecord|deleteRecord|applyWrites)$/
+
+/**
+ * The fake BFF's answer to a write --fail-writes fails, or null to let it
+ * through: what the real BFF sends when the PDS refuses (`{ success: false,
+ * error, code }`, the PDS's status).
+ */
+export function failedWrite(route, { http, xrpc, postData, failWrites }) {
+  if (!failWrites || route !== '/oauth/proxy' || http === 'GET' || !WRITE_XRPC.test(xrpc || '')) return null
+  let body = {}
+  try {
+    body = JSON.parse(postData || '{}')
+  } catch {}
+  const collections = [body.collection, ...(Array.isArray(body.writes) ? body.writes.map((w) => w?.collection) : [])].filter(Boolean)
+  if (failWrites.collection && !collections.includes(failWrites.collection)) return null
+  return failWrites.kind === '5xx'
+    ? json({ success: false, error: 'The PDS did not answer (preview --fail-writes 5xx)', code: 'UpstreamFailure' }, 503)
+    : json({ success: false, error: 'Record failed validation (preview --fail-writes 4xx)', code: 'InvalidRecord' }, 400)
+}
+
+const json = (body, status = 200, headers = {}) => ({
+  status,
+  contentType: 'application/json',
+  headers: { 'cache-control': 'no-store', ...headers },
+  body: body === undefined ? '' : JSON.stringify(body),
+})
+
+/**
+ * The BFF routes these flags own, or null for shoot.mjs#handleBff's own:
+ *   /api/stripe/status                with --stripe: off (not configured),
+ *                                     configured (no subscription) or
+ *                                     supporter (an active monthly one)
+ *   /api/stripe/create-checkout-session, /api/stripe/create-portal-session
+ *                                     a form POST the app navigates with:
+ *                                     answered 204, so the page stays put
+ *                                     (the dummy Stripe URL is only recorded)
+ *   /oauth/upload-blob                a blob ref with a CID of its own per
+ *                                     upload (two photos never share one)
+ *   /oauth/proxy writes               with --fail-writes: 503 or 400, as the
+ *                                     real BFF relays a PDS refusal
+ *   /moderation/report                with --report: what
+ *                                     backend/api/moderation/report.js
+ *                                     answers in that state (hold is
+ *                                     shoot.mjs's: the request is held)
+ * `state` is per browser context ({ blobs: 0 }).
+ */
+export function bffExtra(route, { http, xrpc = '', postData, stripe, failWrites = null, report = null, state }) {
+  const failed = failedWrite(route, { http, xrpc, postData, failWrites })
+  if (failed) return failed
+  const refused = route === '/moderation/report' && http === 'POST' ? reportAnswer(report) : null
+  if (refused) return refused
+  if (route === '/api/stripe/status' && stripe) {
+    return json({
+      success: true,
+      authenticated: true,
+      stripeConfigured: stripe !== 'off',
+      supporter: stripe === 'supporter' ? { active: true, tier: 'monthly', source: 'stripe' } : null,
+    })
+  }
+  if ((route === '/api/stripe/create-checkout-session' || route === '/api/stripe/create-portal-session') && http === 'POST') {
+    return { status: 204, contentType: 'text/plain', headers: { 'x-preview-redirect': stripeUrl(route, postData) }, body: '' }
+  }
+  if (route === '/oauth/upload-blob') {
+    let b = {}
+    try {
+      b = JSON.parse(postData || '{}')
+    } catch {}
+    const n = ++state.blobs
+    const bytes = Buffer.from(String(b.blob || ''), 'base64')
+    const digest = createHash('sha256').update(bytes).update(`#${n}`).digest('hex')
+    return json({ success: true, data: { blob: { $type: 'blob', ref: { $link: `bafkreipreview${digest.slice(0, 40)}` }, mimeType: b.encoding || 'image/jpeg', size: bytes.length || 1 } } })
+  }
+  return null
+}
+
+// The real endpoint's answer for a --report mode it refuses in, or null (sent,
+// hold, none: shoot.mjs#handleBff stores it as before).
+function reportAnswer(mode) {
+  switch (mode) {
+    case 'not-set-up':
+      return json({ success: false, code: 'not_configured', error: 'Reporting is not set up here' }, 503)
+    case 'signed-out':
+      return json({ success: false, authenticated: false }, 401)
+    case 'rate-limited':
+      return json({ success: false, code: 'rate_limited', error: 'Too many reports. Try again later.' }, 429)
+    case 'error':
+      return json({ success: false, error: 'Could not save report' }, 500)
+    default:
+      return null
+  }
+}
+
+function stripeUrl(route, postData) {
+  const plan = new URLSearchParams(postData || '').get('plan') || 'monthly'
+  return route.endsWith('create-checkout-session') ? `https://checkout.stripe.test/c/pay/preview_${plan}` : 'https://billing.stripe.test/p/session/preview'
+}
+
+const clip = (s, n = 600) => (s.length > n ? `${s.slice(0, n)}…` : s)
+
+// The fields a privacy check reads, printed whole ahead of the clipped
+// record: who sees it (visibility, engagement), where it came from (source),
+// where it goes (space) and what it points at (subject, subjectDid).
+const KEY_FIELDS = ['visibility', 'engagement', 'source', 'space', 'subject', 'subjectDid']
+const keyFields = (record) =>
+  record && typeof record === 'object'
+    ? KEY_FIELDS.filter((k) => record[k] !== undefined).map((k) => `${k}=${typeof record[k] === 'object' ? JSON.stringify(record[k]) : record[k]}`)
+    : []
+
+/**
+ * One line for a write the app made through the fake BFF, or null for a read:
+ * a PDS write (create/put/delete, a space write, applyWrites), an upload, a
+ * report, a Stripe hand-off, a reminder. A record's privacy fields
+ * (KEY_FIELDS) come first and whole, then the record clipped at 600
+ * characters.
+ */
+export function describeWrite(route, { http, xrpc, postData }) {
+  let body = {}
+  try {
+    body = JSON.parse(postData || '{}')
+  } catch {}
+  if (route === '/oauth/proxy' && xrpc) {
+    if (/^com\.atproto\.(repo|space)\.(createRecord|putRecord|deleteRecord|applyWrites)$/.test(xrpc) || /^com\.atproto\.simplespace\./.test(xrpc)) {
+      const where = [body.space, body.collection && `${body.collection}/${body.rkey || '(new)'}`].filter(Boolean).join(' ')
+      const keys = keyFields(body.record)
+      return `${xrpc} ${where}${keys.length ? ` [${keys.join(' ')}]` : ''}${body.record ? ` ${clip(JSON.stringify(body.record))}` : ''}`
+    }
+    return null
+  }
+  if (route === '/oauth/upload-blob') return `uploadBlob ${body.encoding || ''} (${Math.floor((String(body.blob || '').length * 3) / 4)} bytes)`
+  if (route.startsWith('/moderation/')) return clip(`report ${JSON.stringify(body)}`)
+  if (route.startsWith('/api/stripe/create-')) return `stripe ${route.slice('/api/stripe/'.length)} -> ${stripeUrl(route, postData)} (not followed)`
+  if (route.startsWith('/push/') && http !== 'GET') return clip(`push ${http} ${route} ${postData || ''}`)
+  return null
+}
+
+/**
+ * The `choose:<label>=<option>` step: pick `option` (its text, else its
+ * value, either ignoring case) in the native <select> labelled `label`.
+ */
+export async function chooseOption(page, arg, nth = 0) {
+  const eq = arg.indexOf('=')
+  if (eq < 0) throw new Error(`choose:${arg}: want choose:<label>=<option>`)
+  const label = arg.slice(0, eq).trim()
+  const option = arg.slice(eq + 1).trim()
+  let select = page.getByLabel(label, { exact: true })
+  if ((await select.count()) <= nth) select = page.getByRole('combobox', { name: label })
+  if ((await select.count()) <= nth) select = page.getByLabel(label)
+  if ((await select.count()) <= nth) throw new Error(`no <select> labelled "${label}"`)
+  const target = select.nth(nth)
+  const value = await target.evaluate((el, want) => {
+    const w = want.toLowerCase()
+    const opts = [...(el.options || [])]
+    const hit = opts.find((o) => o.text.trim().toLowerCase() === w) || opts.find((o) => o.value.toLowerCase() === w) || opts.find((o) => o.text.trim().toLowerCase().includes(w))
+    return hit ? hit.value : null
+  }, option)
+  if (value == null) throw new Error(`"${label}" has no option "${option}"`)
+  await target.selectOption(value, { timeout: 4000 })
+}
+
+/**
+ * PREVIEW_URL: what the reused dev server was started with, read off the
+ * module Vite serves (it injects `import.meta.env = {…}` at the top of each
+ * one), or null when that can't be read (not a Vite dev server).
+ */
+export async function serverEnv(origin) {
+  try {
+    const res = await fetch(`${origin}/src/services/supabase.js`)
+    if (!res.ok) return null
+    const m = /^import\.meta\.env = (\{.*?\});/m.exec(await res.text())
+    return m ? JSON.parse(m[1]) : null
+  } catch {
+    return null
+  }
+}
+
+/**
+ * The reasons a reused server can't run this scenario (none: []): the fake
+ * BFF must be on `<origin><bffPath>`, and the AppView on `<origin><appviewPath>`
+ * exactly when --social is on (without it, that origin's requests would go
+ * to Vite unanswered). `env` null (unreadable) gives no reasons.
+ */
+export function serverEnvProblems(env, { origin, bffPath, appviewPath, social }) {
+  if (!env) return []
+  const out = []
+  if (env.VITE_BACKEND_URL !== `${origin}${bffPath}`) out.push(`VITE_BACKEND_URL is ${JSON.stringify(env.VITE_BACKEND_URL || '')}, want ${origin}${bffPath}`)
+  const lit = env.VITE_SUPABASE_URL === `${origin}${appviewPath}`
+  if (social && (!lit || !env.VITE_SUPABASE_ANON_KEY)) out.push(`--social needs VITE_SUPABASE_URL=${origin}${appviewPath} and a VITE_SUPABASE_ANON_KEY (it has ${JSON.stringify(env.VITE_SUPABASE_URL || '')})`)
+  if (!social && lit) out.push(`VITE_SUPABASE_URL points at the fake AppView (${appviewPath}) but --social is off: add --social, or restart the server without it`)
+  return out
+}

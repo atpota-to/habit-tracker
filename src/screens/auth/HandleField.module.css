@@ -1,0 +1,81 @@
+/* The handle field and its suggestions: a surface panel under the field,
+   44px+ rows, the active row on --fill-on (the same cue as a current list
+   row), never colour alone: it also takes the 800 weight. */
+.wrap {
+  position: relative;
+}
+
+.list {
+  position: absolute;
+  z-index: var(--z-overlay);
+  left: 0;
+  right: 0;
+  /* Under the 52px box; the label sits above it, so top is the box's foot
+     whatever the hint below says. */
+  top: calc(var(--lh-caption) + 6px + var(--field-h) + 6px);
+  margin: 0;
+  padding: 6px;
+  list-style: none;
+  border-radius: var(--r-field);
+  background: var(--surface);
+  box-shadow: var(--shadow-dialog), 0 0 0 1px var(--line);
+  max-height: 320px;
+  overflow-y: auto;
+}
+
+.list[hidden] {
+  display: none;
+}
+
+.option {
+  min-height: var(--target);
+  padding: 6px 10px;
+  border-radius: var(--r-segment);
+  display: flex;
+  align-items: center;
+  gap: var(--s-3);
+  cursor: pointer;
+}
+
+.option[data-active] {
+  background: var(--fill-on);
+}
+
+.option[data-active] .name {
+  font-weight: var(--fw-heavy);
+}
+
+@media (hover: hover) {
+  .option:hover {
+    background: var(--fill);
+  }
+
+  .option[data-active]:hover {
+    background: var(--fill-on);
+  }
+}
+
+.words {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.name {
+  font-size: var(--fs-row-sm);
+  line-height: var(--lh-row-sm);
+  font-weight: var(--fw-bold);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.handle {
+  font-size: var(--fs-caption);
+  line-height: var(--lh-caption);
+  font-weight: var(--fw-medium);
+  color: var(--dim);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

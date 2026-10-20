@@ -1,0 +1,99 @@
+/* TabBar (D1): 84px with the inset, a rule on top, four equal columns. */
+.bar {
+  height: calc(60px + max(24px, var(--safe-bottom)));
+  padding: 8px 8px max(24px, var(--safe-bottom));
+  background: var(--surface);
+  box-shadow: var(--shadow-hairline-top);
+}
+
+.bar[data-fixed] {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: var(--z-bar);
+}
+
+.list {
+  height: 100%;
+  display: grid;
+  grid-template-columns: repeat(var(--tabs), minmax(0, 1fr));
+}
+
+.item {
+  display: flex;
+  min-width: 0;
+}
+
+.tab {
+  flex: 1;
+  min-width: 0;
+  min-height: var(--target);
+  border-radius: var(--r-chip);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  color: var(--dim);
+  text-decoration: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.tab[aria-current='page'] {
+  color: var(--ink);
+}
+
+.pill {
+  position: relative;
+  width: 60px;
+  height: 30px;
+  border-radius: 15px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: background-color var(--dur-quick) var(--ease-out);
+}
+
+.tab[aria-current='page'] .pill {
+  background: var(--fill-on);
+}
+
+@media (hover: hover) {
+  .tab:not([aria-current='page']):hover .pill {
+    background: var(--fill);
+  }
+}
+
+.word {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--fs-micro);
+  line-height: var(--lh-micro);
+  font-weight: var(--fw-bold);
+}
+
+.tab[aria-current='page'] .word {
+  font-weight: var(--fw-heavy);
+}
+
+.badge {
+  position: absolute;
+  top: -2px;
+  left: calc(50% + 4px);
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 9px;
+  background: var(--ink);
+  color: var(--on-ink);
+  box-shadow: 0 0 0 2px var(--surface);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 11px;
+  line-height: 1;
+  font-weight: var(--fw-heavy);
+}

@@ -1,0 +1,698 @@
+// Someone's profile (plan P5.2; spec §6; artboard D15) at the kept
+// /profile/:actor and /profile/:actor/:tab, where `:actor` is a DID or a
+// handle.
+//
+// The head: back to Friends, More (report, block, invite to a challenge,
+// open on Bluesky), their avatar, name, handle and bio (their custom profile
+// wins field by field over Bluesky's, utils/profile.js), their level chip,
+// their streak only if they chose to show it (D-10, D-16), followers and
+// following (each a list of its own), Follow and Share. Then Trackers |
+// Check-ins | Badges: their public trackers as tiles, each one a "Track this
+// too" away, with this week's figures (hooks/usePeopleWeek) and Report in its
+// More menu (the one report sheet, screens/moderation); their public
+// check-ins as the feed draws them; their level and the badge they wear.
+//
+// Everything here is public, read from the AppView or straight off their
+// PDS. The AppView can be unset (each part says it is coming online), set
+// but not yet indexing (an empty answer then proves nothing, so each part
+// hedges and no count prints a 0, hooks/useFriendsAppView), or offline (each
+// part says so). A blocked account shows only that it is blocked, with
+// Unblock.
+//
+// Your own DID or handle goes to You (/profile), which another group builds;
+// your own followers and following lists (/profile/<you>/followers) stay
+// here, so You can link to them.
+import { forwardRef, useEffect, useId, useMemo, useRef, useState } from 'react'
+import { Link, Navigate, useLocation, useParams } from 'react-router-dom'
+import {
+  Avatar,
+  BackLink,
+  Button,
+  Chip,
+  Empty,
+  IconButton,
+  Icons,
+  LevelCard,
+  List,
+  ListRow,
+  Loading,
+  Menu,
+  RowIcon,
+  Section,
+  Segmented,
+  Skeleton,
+  SkeletonRow,
+  SkeletonText,
+} from '../../ui'
+import { Screen, ScreenBody, ScreenHeader } from '../../app/Screen.jsx'
+import SyncStatus from '../../app/SyncStatus.jsx'
+import { FRIENDS_PATH, NEW_CHALLENGE_PATH, YOU_PATH, go, isMe, profilePath, useBack } from '../../app/nav.js'
+import { useAuth } from '../../hooks/useAuth.js'
+import { useIsMobile } from '../../hooks/useIsMobile.js'
+import { useMinute } from '../../hooks/useMinute.js'
+import { usePeopleActor } from '../../hooks/usePeopleActor.js'
+import { usePeopleStreak } from '../../hooks/usePeopleStreak.js'
+import { usePeopleWeek } from '../../hooks/usePeopleWeek.js'
+import { markAppViewLive, useFriendsAppView } from '../../hooks/useFriendsAppView.js'
+import { useFriendsOccurrences } from '../../hooks/useFriendsOccurrences.js'
+import { useUserProfile } from '../../hooks/useUserProfile.js'
+import { useUserLevel } from '../../hooks/useUserLevel.js'
+import { useProfiles } from '../../hooks/useProfiles.js'
+import { blockedDids, isFollowing, unblockUser, useTrackers } from '../../state/trackerStore.js'
+import { useSync } from '../../state/syncStore.js'
+import { loadBlockExclusion, loadRelationship } from '../../services/feedService.js'
+import { BADGES_BY_ID, levelingFromXp } from '../../utils/leveling.js'
+import { levelWords } from '../../utils/levelText.js'
+import { entriesFromItems } from '../../utils/feedItem.js'
+import { cardGate, cardWords, clusterItems, decorateAppItem } from '../../utils/friendsFeed.js'
+import { PROFILE_TABS, countWords, isPeopleTab, levelChip, profileTab, streakWords, tileNames, trackerTile } from '../../utils/friendsProfile.js'
+import FriendCard from '../friends/FriendCard.jsx'
+import { profileLink, shareLink } from '../friends/share.js'
+import PublicTiles from './PublicTiles.jsx'
+import FollowButton from './FollowButton.jsx'
+import { useModeration, personWords } from './Moderation.jsx'
+import { reportItem } from '../moderation/items.jsx'
+import { splitAtUri } from '../../utils/permalinks.js'
+import s from './Profile.module.css'
+
+export { FollowButton }
+
+const modified = (e) => e && (e.defaultPrevented || e.button > 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey)
+
+/* ==========================================================================
+   The route: who, which tab, or You
+   ========================================================================== */
+
+export default function Profile() {
+  const { actor = '', tab: tabParam } = useParams()
+  const location = useLocation()
+  const { session } = useAuth()
+  const tab = profileTab(tabParam)
+  const me = isMe(actor, { did: session?.did, handle: session?.handle })
+  const { did, status } = usePeopleActor(actor)
+  const hint = location.state?.hint || null
+  // The URL's handle is the best name we have until their profile lands.
+  const urlHandle = actor && !actor.startsWith('did:') ? actor.replace(/^@/, '') : ''
+  // Only a hint that names someone seeds the head; an empty one would stand
+  // in for "the profile has landed" and hide the loading state.
+  const actorHint = useMemo(() => {
+    const h = { handle: hint?.handle || urlHandle || undefined, displayName: hint?.displayName || undefined, avatar: hint?.avatar || undefined }
+    return h.handle || h.displayName || h.avatar ? h : null
+  }, [hint?.handle, hint?.displayName, hint?.avatar, urlHandle])
+
+  if (me && !isPeopleTab(tab)) return <Navigate to={YOU_PATH} replace />
+  if (tab === null) return <NoSuchPage actor={actor} />
+  if (status !== 'ready' || !did) return <Missing actor={actor} resolving={status === 'resolving'} />
+  if (isPeopleTab(tab)) return <PeopleList key={`${did}-${tab}`} did={did} actor={actor} tab={tab} hint={actorHint} />
+  return <ProfileView key={did} did={did} actor={actor} tab={tab} hint={actorHint} />
+}
+
+function NoSuchPage({ actor }) {
+  const titleId = useId()
+  const back = useBack(actor ? profilePath(actor) : FRIENDS_PATH, actor ? 'Profile' : 'Friends')
+  return (
+    <Screen name="profile" labelledBy={titleId}>
+      <ScreenHeader back={back} title="Not found" titleId={titleId} />
+      <ScreenBody>
+        <Empty icon={<Icons.alert size={22} />} title="This page doesn’t exist">
+          Go back to the profile to see their trackers, check-ins and badges.
+        </Empty>
+      </ScreenBody>
+    </Screen>
+  )
+}
+
+function Missing({ actor, resolving }) {
+  const titleId = useId()
+  const back = useBack(FRIENDS_PATH, 'Friends')
+  const { online } = useSync()
+  const who = actor ? `@${String(actor).replace(/^@/, '')}` : 'This account'
+  return (
+    <Screen name="profile" labelledBy={titleId}>
+      <ScreenHeader back={back} title={resolving ? who : 'Can’t find this account'} titleId={titleId} />
+      <ScreenBody>
+        {resolving ? (
+          <Loading label="Finding the account">
+            <SkeletonText lines={3} />
+          </Loading>
+        ) : (
+          <Empty icon={<Icons.people size={22} />} title={`${who} can’t be found`} live>
+            {online === false ? 'Finding someone needs a connection. Try again once you’re back online.' : 'The handle may have changed, or the account may be gone.'}
+          </Empty>
+        )}
+      </ScreenBody>
+    </Screen>
+  )
+}
+
+/* ==========================================================================
+   How much an empty answer means
+   ========================================================================== */
+
+/**
+ * 'dark' (no AppView), 'offline', 'unknown' (an AppView that hasn't answered
+ * with anything yet: its empty tables prove nothing) or 'live'. `found` is
+ * this page's own proof (any count, row or level it read).
+ */
+function useAvState(found) {
+  const av = useFriendsAppView()
+  const { online } = useSync()
+  useEffect(() => {
+    if (found) markAppViewLive()
+  }, [found])
+  if (av.state === 'dark') return 'dark'
+  if (av.live || found) return 'live'
+  return online === false ? 'offline' : 'unknown'
+}
+
+/**
+ * An empty tab or list in the words its state allows. `words` holds a
+ * `{ title, text }` per state: dark, offline, unknown, live.
+ */
+function StateEmpty({ icon, avState, words }) {
+  const w = words[avState] || words.live
+  return (
+    <Empty icon={avState === 'offline' ? <Icons.offline size={22} /> : icon} title={w.title} live={avState === 'offline'}>
+      {w.text}
+    </Empty>
+  )
+}
+
+const OFFLINE = (what) => ({ title: 'You’re offline', text: `${what} load when you’re back online.` })
+const HEDGE = 'The social feed may still be coming online.'
+
+/* ==========================================================================
+   Pieces
+   ========================================================================== */
+
+// A tab switch remounts the page when it moves between /profile/:actor and
+// /profile/:actor/:tab (two routes), so the segment that had focus is gone.
+// A press here hands focus to the new current segment once it mounts.
+let armedAt = 0
+const TabLink = forwardRef(function TabLink({ onClick, ...props }, ref) {
+  return (
+    <Link
+      ref={ref}
+      preventScrollReset
+      {...props}
+      onClick={(e) => {
+        onClick?.(e)
+        if (!modified(e)) armedAt = Date.now()
+      }}
+    />
+  )
+})
+
+function ProfileTabs({ actor, tab }) {
+  const box = useRef(null)
+  useEffect(() => {
+    if (!armedAt) return
+    const fresh = Date.now() - armedAt < 5000
+    armedAt = 0
+    if (fresh) box.current?.querySelector('[aria-current="page"]')?.focus({ preventScroll: true })
+  }, [tab])
+  const items = PROFILE_TABS.map((t) => ({ ...t, href: profilePath(actor, t.value === 'trackers' ? undefined : t.value) }))
+  return (
+    <div ref={box} className={s.tabs}>
+      <Segmented kind="nav" label="Profile" items={items} value={tab} linkAs={TabLink} />
+    </div>
+  )
+}
+
+function Head({ did, actor, p, titleId, level, streak, mod, desktop, avState }) {
+  const { session } = useAuth()
+  useTrackers() // the follow the counts are checked against
+  const back = useBack(FRIENDS_PATH, 'Friends')
+  const displayName = p.effective.displayName || ''
+  const handle = p.handle
+  const name = displayName || (handle ? `@${handle}` : 'An account')
+  // The words a sentence uses for them: their name or handle, else
+  // personWords' "this account" (never the placeholder above, mid-sentence).
+  const person = { did, handle, name: displayName || undefined }
+  const sayName = displayName || (handle ? `@${handle}` : undefined)
+  // A count prints only once the AppView has shown it answers (data-map §3.1),
+  // and never a 0 followers beside your own follow of them.
+  const live = avState === 'live'
+  const followersKnown = live && p.countsKnown.followers && !(isFollowing(did) && p.followerCount === 0)
+  const followers = countWords(p.followerCount, followersKnown, 'followers')
+  const following = countWords(p.followingCount, live && p.countsKnown.following, 'following')
+  const chip = levelChip(level)
+  const streakText = streakWords(streak)
+  const items = [
+    ...[reportItem({ type: 'account', did, handle, name: displayName || undefined }, session?.did || null, `Report ${personWords(person)}`)].filter(Boolean),
+    p.blocked
+      ? { label: `Unblock ${personWords(person)}`, icon: <Icons.block size={18} />, onSelect: () => unblockUser(did) }
+      : { label: `Block ${personWords(person)}`, icon: <Icons.block size={18} />, onSelect: () => mod.block(person) },
+    ...(!p.blocked
+      ? [
+          {
+            label: 'Invite to a challenge',
+            icon: <Icons.trophy size={18} />,
+            // The new challenge's invite step reads this list (location.state.invite).
+            onSelect: () => go(NEW_CHALLENGE_PATH, { state: { invite: [{ did, handle: handle || undefined, displayName: displayName || undefined, avatar: p.effective.bskyAvatarUrl || undefined }] } }),
+          },
+        ]
+      : []),
+    { label: 'Open on Bluesky', icon: <Icons.globe size={18} />, separated: true, onSelect: () => window.open(`https://bsky.app/profile/${encodeURIComponent(handle || did)}`, '_blank', 'noopener') },
+  ]
+  const share = () => shareLink({ url: profileLink({ did, handle, name: displayName || undefined }, session), title: displayName || (handle ? `@${handle}` : 'A profile') }, 'Profile link')
+  const naming = p.loading && !displayName && !handle
+  return (
+    <header className={s.head}>
+      <div className={s.backRow}>
+        <BackLink href={back.href} linkAs={Link} onClick={back.onClick}>
+          {back.label}
+        </BackLink>
+        <span className={s.backTools}>
+          {!desktop && <SyncStatus layout="phone" />}
+          <Menu label={`More: report or block ${personWords(person)}`} items={items} />
+        </span>
+      </div>
+      <div className={s.who}>
+        <Avatar name={displayName || handle || ''} src={p.avatarUrl || undefined} size={76} />
+        <h1 id={titleId} className={s.name}>
+          {naming ? (
+            <>
+              <span className="sr">Loading the profile</span>
+              <Skeleton width={180} height={28} />
+            </>
+          ) : (
+            name
+          )}
+        </h1>
+        {handle ? <p className={s.handle}>@{handle}</p> : naming ? <Skeleton width={150} height={14} className={s.handleSkeleton} /> : <p className={s.handle}>{did}</p>}
+        {p.effective.description && !p.blocked && <p className={s.bio}>{p.effective.description}</p>}
+        {!p.blocked && (
+          // Two groups that wrap whole (the chips, then the counts), so a
+          // phone never leaves "180 following" alone on a line.
+          <div className={s.meta}>
+            {(chip || streakText || p.supporter) && (
+              <span className={s.chips}>
+                {chip && (
+                  <Chip tone="neutral" size="sm" className={s.levelChip}>
+                    {chip}
+                  </Chip>
+                )}
+                {streakText && (
+                  <Chip tone="neutral" size="sm" className={s.levelChip}>
+                    {streakText}
+                  </Chip>
+                )}
+                {p.supporter && (
+                  <Chip tone="neutral" size="sm" icon={<Icons.heart size={14} />} className={s.levelChip}>
+                    Supporter
+                  </Chip>
+                )}
+              </span>
+            )}
+            <span className={s.counts}>
+              <Link to={profilePath(actor, 'followers')} className={s.count}>
+                {followers.figure && <strong>{followers.figure}</strong>} {followers.noun}
+              </Link>
+              <Link to={profilePath(actor, 'following')} className={s.count}>
+                {following.figure && <strong>{following.figure}</strong>} {following.noun}
+              </Link>
+            </span>
+          </div>
+        )}
+        {!p.blocked && (
+          <div className={s.actions}>
+            <FollowButton did={did} name={sayName} full size="md" />
+            <IconButton label="Share profile" icon={<Icons.share size={20} />} size="md" className={s.share} onClick={share} />
+          </div>
+        )}
+      </div>
+    </header>
+  )
+}
+
+/* ==========================================================================
+   The tabs
+   ========================================================================== */
+
+function TrackersTab({ did, p, now, who, avState }) {
+  const { session } = useAuth()
+  const { trackers } = useTrackers()
+  const week = usePeopleWeek(did, { now, active: !p.blocked })
+  const copies = useMemo(() => {
+    const m = new Map()
+    for (const t of trackers || []) if (t.value?.source?.uri && !m.has(t.value.source.uri)) m.set(t.value.source.uri, t)
+    return m
+  }, [trackers])
+  // A list's quote is its latest note, this week or not: the newest page of
+  // their activity carries it when the week has none.
+  const recent = useMemo(() => entriesFromItems(p.feed), [p.feed])
+  const headId = useId()
+  if ((p.loading && !p.publicTrackers.length) || (p.publicTrackers.length && week.loading)) {
+    return (
+      <Loading label="Loading their trackers" className={s.tileSkeletons}>
+        {[0, 1, 2, 3].map((i) => (
+          <Skeleton key={i} height={150} radius={24} />
+        ))}
+      </Loading>
+    )
+  }
+  if (!p.publicTrackers.length) {
+    return (
+      <StateEmpty
+        icon={<Icons.globe size={22} />}
+        avState={avState}
+        words={{
+          dark: { title: 'Their trackers are coming online', text: 'Public trackers show here once the social feed is switched on, each one ready to track too.' },
+          offline: OFFLINE('Their public trackers'),
+          unknown: { title: 'No public trackers to show', text: HEDGE },
+          live: { title: 'No public trackers yet', text: who ? `When ${who} makes a tracker public, it shows here.` : 'When they make a tracker public, it shows here.' },
+        }}
+      />
+    )
+  }
+  // Two of their trackers with one name still read apart ("Run (2)").
+  const names = tileNames(p.publicTrackers)
+  const tiles = p.publicTrackers.map((row, i) => {
+    const entries = row.kind === 'list' ? [...(week.byTracker[row.uri] || []), ...(recent[row.uri] || [])] : week.byTracker[row.uri] || []
+    const tile = trackerTile(row, entries, now, { partial: week.partial })
+    // Report a tracker from its tile's More menu (never your own).
+    const report = reportItem(
+      { type: 'tracker', uri: row.uri, did, collection: splitAtUri(row.uri)?.collection || undefined, handle: p.handle || undefined, name: p.effective.displayName || undefined, label: tile.title },
+      session?.did || null,
+      'Report this tracker',
+    )
+    const meta = report ? <Menu label={`More: report ${names[i]}`} items={[report]} /> : undefined
+    return { row, tile, copy: copies.get(row.uri) || null, meta, name: names[i] }
+  })
+  return (
+    <section aria-labelledby={headId}>
+      <h2 id={headId} className="sr">
+        Public trackers
+      </h2>
+      <PublicTiles labelledBy={headId} tiles={tiles} />
+    </section>
+  )
+}
+
+function CheckinsTab({ did, p, now, desktop, mod, avState }) {
+  const { session } = useAuth()
+  const viewer = session?.did || null
+  const { follows } = useTrackers()
+  const headId = useId()
+  const [edge, setEdge] = useState(null)
+  const [busy, setBusy] = useState(false)
+  const [open, setOpen] = useState(() => new Set())
+  const [counts, setCounts] = useState({})
+  const needsEdge = p.feed.some((i) => i.engagement === 'following' || i.engagement === 'mutuals')
+  // A card keeps the lead it was first shown with as Show older pages in.
+  const leads = useRef(new Set())
+  useEffect(() => {
+    if (!needsEdge || !viewer || viewer === did) return undefined
+    let alive = true
+    loadRelationship(viewer, did).then((r) => alive && setEdge(r?.ownerFollowsViewer ?? null))
+    return () => {
+      alive = false
+    }
+  }, [needsEdge, viewer, did])
+  // Their cards name the check-in they were answered in, off their PDS.
+  const occurrenceOf = useFriendsOccurrences(p.feed, { viewerDid: viewer })
+  const cards = useMemo(
+    () =>
+      clusterItems(p.feed.map(decorateAppItem), { leads: leads.current, occurrenceOf })
+        .filter((c) => cardWords(c, now).shown)
+        .map((c) => ({ ...c, gate: cardGate(c, { viewerDid: viewer, follows: isFollowing, edge }) })),
+    // follows re-runs the local half of the gate
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [p.feed, viewer, edge, follows, occurrenceOf],
+  )
+  useEffect(() => {
+    for (const c of cards) if (c.lead?.uri) leads.current.add(c.lead.uri)
+  }, [cards])
+  const toggle = (id) =>
+    setOpen((prev) => {
+      const next = new Set(prev)
+      if (next.has(id)) next.delete(id)
+      else next.add(id)
+      return next
+    })
+  if (p.loading && !p.feed.length) {
+    return (
+      <Loading label="Loading their check-ins">
+        <SkeletonRow />
+        <SkeletonRow />
+      </Loading>
+    )
+  }
+  if (!cards.length) {
+    return (
+      <StateEmpty
+        icon={<Icons.people size={22} />}
+        avState={avState}
+        words={{
+          dark: { title: 'Their check-ins are coming online', text: 'Public check-ins show here once the social feed is switched on.' },
+          offline: OFFLINE('Their public check-ins'),
+          unknown: { title: 'No public check-ins to show', text: HEDGE },
+          live: { title: 'No public check-ins yet', text: 'What they share in public shows here.' },
+        }}
+      />
+    )
+  }
+  const older = async () => {
+    setBusy(true)
+    try {
+      await p.loadOlder()
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <section aria-labelledby={headId} className={s.feedTab}>
+      <h2 id={headId} className="sr">
+        Check-ins
+      </h2>
+      <ul role="list" className={s.feed}>
+        {cards.map((c) => (
+          <li key={c.id}>
+            <FriendCard
+              card={c}
+              viewerDid={viewer}
+              now={now}
+              layout={desktop ? 'desktop' : 'phone'}
+              headingLevel={3}
+              expanded={open.has(c.id)}
+              onToggleThread={toggle}
+              threadCount={counts[c.id]}
+              onThreadCount={(n) => setCounts((m) => (m[c.id] === n ? m : { ...m, [c.id]: n }))}
+              mod={mod}
+            />
+          </li>
+        ))}
+      </ul>
+      {p.feedMore && (
+        <div className={s.more}>
+          <Button variant="secondary" size="sm" busy={busy} busyLabel="Loading older check-ins" onClick={older}>
+            Show older
+          </Button>
+        </div>
+      )}
+    </section>
+  )
+}
+
+function BadgesTab({ level, who, avState }) {
+  if (avState !== 'live' || !level) {
+    return (
+      <StateEmpty
+        icon={<Icons.star size={22} />}
+        avState={avState}
+        words={{
+          dark: { title: 'Levels and badges are coming online', text: 'A level and the badge someone wears show here once the social feed is switched on.' },
+          offline: OFFLINE('Their level and badge'),
+          unknown: { title: 'No level to show yet', text: 'Levels may still be coming online.' },
+          live: { title: 'No level yet', text: who ? `${who} hasn’t earned a level from public activity yet.` : 'They haven’t earned a level from public activity yet.' },
+        }}
+      />
+    )
+  }
+  const l = levelingFromXp(level.xp)
+  const w = levelWords(l)
+  const badge = level.equippedBadge ? BADGES_BY_ID[level.equippedBadge] : null
+  return (
+    <div className={s.badges}>
+      <LevelCard level={l.level} title={l.title} xpToNext={w.left || undefined} nextLevel={w.left ? l.level + 1 : undefined} progress={w.pct / 100} note="From their public activity" />
+      <Section title="The badge they wear" headingLevel={2}>
+        {badge ? (
+          <List label="Badge">
+            <ListRow title={badge.name} subtitle={badge.desc} leading={<RowIcon tone="neutral" icon={<span className={s.badgeGlyph}>{badge.icon}</span>} />} />
+          </List>
+        ) : (
+          <p className={s.quiet}>{who ? `${who} hasn’t chosen a badge to wear.` : 'They haven’t chosen a badge to wear.'}</p>
+        )}
+      </Section>
+    </div>
+  )
+}
+
+/* ==========================================================================
+   The profile
+   ========================================================================== */
+
+function ProfileView({ did, actor, tab, hint }) {
+  const titleId = useId()
+  const desktop = !useIsMobile()
+  const now = useMinute()
+  const p = useUserProfile(did, { actor: hint })
+  const level = useUserLevel(did)
+  const streak = usePeopleStreak(did, { active: !p.blocked })
+  const mod = useModeration()
+  const found = p.followerCount > 0 || p.followingCount > 0 || p.feed.length > 0 || p.publicTrackers.length > 0 || Number(level?.xp) > 0
+  const avState = useAvState(found)
+  const displayName = p.effective.displayName || ''
+  // Who a sentence names: their first name, else their handle, else nobody
+  // (the sentence then says "they").
+  const who = displayName ? displayName.split(' ')[0] : p.handle ? `@${p.handle}` : ''
+
+  let content
+  if (p.blocked) {
+    content = (
+      <Empty
+        icon={<Icons.block size={22} />}
+        title={`You blocked ${personWords({ handle: p.handle, name: displayName || undefined })}`}
+        action={
+          <Button variant="secondary" size="sm" onClick={() => unblockUser(did)}>
+            Unblock
+          </Button>
+        }
+      >
+        You won’t see each other’s check-ins, likes or replies here.
+      </Empty>
+    )
+  } else if (tab === 'check-ins') content = <CheckinsTab did={did} p={p} now={now} desktop={desktop} mod={mod} avState={avState} />
+  else if (tab === 'badges') content = <BadgesTab level={level} who={who} avState={avState} />
+  else content = <TrackersTab did={did} p={p} now={now} who={who} avState={avState} />
+
+  return (
+    <Screen name="profile" labelledBy={titleId}>
+      <div className={s.page}>
+        <Head did={did} actor={actor} p={p} titleId={titleId} level={level} streak={streak} mod={mod} desktop={desktop} avState={avState} />
+        {!p.blocked && <ProfileTabs actor={actor} tab={tab} />}
+        <ScreenBody className={s.body}>{content}</ScreenBody>
+      </div>
+      {mod.dialogs}
+    </Screen>
+  )
+}
+
+/* ==========================================================================
+   Followers and following
+   ========================================================================== */
+
+/** Everyone a blocked pair shouldn't see of each other: your blocks, and (once the AppView answers) theirs. */
+function useBlockSet(viewer) {
+  const { blocks } = useTrackers()
+  const local = useMemo(() => (blocks || []).map((b) => b.value?.subject).filter(Boolean), [blocks])
+  const [both, setBoth] = useState(() => new Set(local))
+  const key = local.join(',')
+  useEffect(() => {
+    setBoth(new Set(local))
+    if (!viewer) return undefined
+    let alive = true
+    loadBlockExclusion(viewer, blockedDids(), { localOutgoing: true }).then((set) => alive && setBoth(set))
+    return () => {
+      alive = false
+    }
+    // `key` stands for the local list
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [viewer, key])
+  return both
+}
+
+function PeopleList({ did, actor, tab, hint }) {
+  const titleId = useId()
+  const { session } = useAuth()
+  const { follows } = useTrackers()
+  const viewer = session?.did || null
+  const mine = !!viewer && did === viewer
+  const p = useUserProfile(did, { actor: hint })
+  const known = p.effective.displayName || (p.handle ? `@${p.handle}` : '')
+  // A sentence names them, else says "this account" (personWords' words).
+  const sayName = known || 'this account'
+  const back = useBack(mine ? YOU_PATH : profilePath(actor), mine ? 'You' : known || 'Profile')
+  const exclude = useBlockSet(viewer)
+  // Your own following list is your follow records: it reads offline and at
+  // once. It keeps everyone it showed for the visit, so unfollowing someone
+  // flips their button to Follow instead of pulling the row (and the focus)
+  // out from under you.
+  const ownFollowing = tab === 'following' && mine
+  const live = ownFollowing ? (follows || []).map((f) => f.value?.subject).filter(Boolean) : tab === 'following' ? p.followingDids : p.followerDids
+  const shown = useRef([])
+  for (const d of live) if (!shown.current.includes(d)) shown.current.push(d)
+  const all = ownFollowing ? shown.current : live
+  // Nobody either side of a block is listed (blocking means no follow).
+  const dids = all.filter((d) => !exclude.has(d))
+  const rows = useProfiles(dids)
+  const title = tab === 'following' ? 'Following' : 'Followers'
+  const avState = useAvState(p.followerDids.length > 0 || p.followingDids.length > 0)
+
+  let content
+  if (!ownFollowing && avState !== 'live' && !dids.length && !p.loading) {
+    content = (
+      <StateEmpty
+        icon={<Icons.people size={22} />}
+        avState={avState}
+        words={{
+          dark:
+            tab === 'followers'
+              ? { title: mine ? 'Your followers are coming online' : 'Followers are coming online', text: 'Who follows whom shows here once the social feed is switched on.' }
+              : { title: 'Who they follow is coming online', text: 'Who follows whom shows here once the social feed is switched on.' },
+          offline: { title: 'You’re offline', text: 'This list loads when you’re back online.' },
+          unknown: { title: 'No one to show yet', text: HEDGE },
+        }}
+      />
+    )
+  } else if (p.loading && !dids.length) {
+    content = (
+      <Loading label={`Loading ${title.toLowerCase()}`}>
+        <SkeletonRow />
+        <SkeletonRow />
+        <SkeletonRow />
+      </Loading>
+    )
+  } else if (!dids.length) {
+    content = (
+      <Empty icon={<Icons.people size={22} />} title={tab === 'followers' ? 'No followers yet' : 'Not following anyone yet'}>
+        {tab === 'followers' ? (mine ? 'When people follow you, they show here.' : `When people follow ${sayName}, they show here.`) : mine ? 'People you follow show here.' : `People ${sayName} follows show here.`}
+      </Empty>
+    )
+  } else {
+    content = (
+      <List label={title}>
+        {dids.map((d, i) => {
+          const me = d === viewer
+          // Your own row names you even when Bluesky has no profile for you.
+          const r = me ? { did: d, ...rows[i], displayName: rows[i]?.displayName || session?.displayName || '', handle: rows[i]?.handle || session?.handle || '' } : rows[i] || { did: d }
+          const named = r.displayName || (r.handle ? `@${r.handle}` : '')
+          // With no name to show, the DID tells one account from the next.
+          const sub = r.displayName && r.handle ? `@${r.handle}` : !r.handle ? d : undefined
+          return (
+            <ListRow
+              key={d}
+              title={named || 'An account'}
+              subtitle={sub}
+              leading={<Avatar name={r.displayName || r.handle || ''} src={r.avatar || undefined} size={40} />}
+              href={me ? YOU_PATH : profilePath(d)}
+              linkAs={Link}
+              chevron={false}
+              trailing={me ? undefined : <FollowButton did={d} name={named || undefined} size="sm" variant="secondary" />}
+            />
+          )
+        })}
+      </List>
+    )
+  }
+
+  return (
+    <Screen name="profile" labelledBy={titleId}>
+      <ScreenHeader back={back} title={title} description={mine || !known ? undefined : known} titleId={titleId} />
+      <ScreenBody className={s.listBody}>
+        <div className={s.narrow}>{content}</div>
+      </ScreenBody>
+    </Screen>
+  )
+}

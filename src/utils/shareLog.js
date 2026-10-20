@@ -1,0 +1,102 @@
+// The figure an accountability post carries (plan P6.14, data-map §2.19):
+// what trackerStore's auto-share and "Preview a post" put after the tracker's
+// name. PURE: (tracker, entries, options) → { valueText, period, total,
+// streak }, worded by utils/shareText.js#accountabilityPost.
+//
+// A figure is never worded as if it were one log when it is a total: a
+// summed reach goal reads through the goal engine (utils/goals.js
+// #deriveGoalStatus), which honours the goal's window, so a "20 km a week"
+// tracker posts "Run this week: 14.1 of 20 km", not every kilometre ever run.
+//
+//   number, streak goal     the streak (the post says "· 6-day streak")
+//   number, reach, sum      "14.1 of 20 km" with `period` ("this week",
+//                           from the goal's scope) or `total` (no window:
+//                           "Run so far: …")
+//   number, reach, mean     "3.3 avg" (in its window when it has one)
+//   number, reach, latest   the latest reading, "8 glasses"
+//   number, other or none   the latest reading
+//   time                    today's summed duration ("1:30"); the streak for
+//                           a streak goal, counting sessions per day
+//   valueScaled given       that one value (a new best), no window
+//   list, dataset, project  no figure (the note, or the caller's words)
+
+import { substrateOf, goalOf } from '../constants/kinds.js'
+import { deriveGoalStatus } from './goals.js'
+import { habitStreak, habitPeriod, habitTarget } from './metrics.js'
+import { dailyDurationTotals, dailyItemCounts } from './analytics.js'
+import { formatDuration } from './duration.js'
+import { fromStored } from './scale.js'
+import { formatNum } from './format.js'
+
+const localDay = (d) => {
+  const x = d instanceof Date ? d : new Date(d)
+  return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`
+}
+
+/** The window a goal's figure covers, in words: "today", "this week", "this month", "in the last 7 days", else "". */
+export function goalPeriodWords(goal) {
+  if (!goal || goal.scope !== 'current') return ''
+  if (goal.period === 'day') return 'today'
+  if (goal.period === 'week') return 'this week'
+  if (goal.period === 'month') return 'this month'
+  if (goal.period === 'rolling') return `in the last ${Number(goal.rollingWindowDays) || 7} days`
+  return ''
+}
+
+const withUnit = (n, unit) => `${formatNum(n)}${unit ? ` ${unit}` : ''}`
+
+/**
+ * The figure for a tracker's post: `{ valueText, period, total, streak }`.
+ * `valueScaled` (a stored value) overrides the derived figure (a record's
+ * value). `now` pins the clock.
+ */
+export function logShareFigure(tracker, entries = [], { valueScaled = null, now = new Date() } = {}) {
+  const out = { valueText: '', period: '', total: false, streak: 0 }
+  if (!tracker) return out
+  const v = tracker.value || {}
+  const substrate = substrateOf(tracker)
+  const goal = goalOf(tracker)
+  const list = entries || []
+  if (substrate === 'number') {
+    const unit = v.unit || ''
+    if (valueScaled != null) {
+      out.valueText = withUnit(fromStored(valueScaled, v.scale || 0), unit)
+      return out
+    }
+    if (goal?.type === 'streak') {
+      out.streak = habitStreak(list, habitPeriod(tracker), habitTarget(tracker), now)
+      return out
+    }
+    const s = deriveGoalStatus(tracker, list, { now })
+    if (!s || s.indeterminate || s.current == null || !Number.isFinite(Number(s.current))) return out
+    const u = s.unit || unit
+    if (goal?.type === 'reach') {
+      const agg = goal.aggregation || 'latest'
+      if (agg === 'sum') {
+        out.valueText = Number(s.target) > 0 ? `${formatNum(s.current)} of ${withUnit(s.target, u)}` : withUnit(s.current, u)
+        out.period = goalPeriodWords(goal)
+        out.total = !out.period
+      } else if (agg === 'mean') {
+        out.valueText = `${withUnit(s.current, u)} avg`
+        out.period = goalPeriodWords(goal)
+      } else {
+        out.valueText = withUnit(s.current, u)
+      }
+      return out
+    }
+    out.valueText = withUnit(s.current, u)
+    return out
+  }
+  if (substrate === 'time') {
+    if (goal?.type === 'streak') out.streak = habitStreak(dailyItemCounts(list), habitPeriod(tracker), habitTarget(tracker), now)
+    if (valueScaled != null) {
+      out.valueText = formatDuration(valueScaled)
+      return out
+    }
+    const today = localDay(now)
+    const secs = dailyDurationTotals(list).find((e) => e.value?.date === today)?.value?.value || 0
+    if (secs > 0) out.valueText = formatDuration(secs)
+    return out
+  }
+  return out
+}

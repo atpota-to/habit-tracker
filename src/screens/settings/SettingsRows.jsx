@@ -1,0 +1,498 @@
+// The settings rows (D16 "Settings"; plan P5.5), shared by You (/profile)
+// and the fuller Settings page (/settings), so both read and write the same
+// way. Each row is a D16 row: its title, its value in --dim, a chevron; a
+// press opens the choices in a sheet (a dialog on desktop), which apply at
+// once. Every write goes through the store's offline-first actions.
+//
+//   Check-ins · 3                 the list of check-ins (spec §10.9)
+//   Pause check-ins · Off         until when (D-1 pausedUntil)
+//   New trackers start as · Off your profile        (D-6, D-20)
+//   Who can like and reply · People you follow      "For new trackers" under it: the
+//                                 default only stamps new trackers (docs/MODERATION.md
+//                                 §2); its sheet says so and offers "Use it for all"
+//   Show my streak on my profile · Off              (D-10, D-16) + the one honest line
+//   Private spaces · Just you     (P6.10: Not available, Just you or 2 groups)
+//   Theme · System                (D-5; applies at once, synced)
+//   Keyboard shortcuts · On       (spec §8, D-17; this device)
+//   Notifications · 2 new, Blocked accounts · 2
+//   Your data · Download          (P6.17: the account as one JSON file)
+//   Support the app · Supporter   (P6.15: Monthly, Yearly, Patreon; Manage
+//                                 once you are one; hidden when none of
+//                                 them is set up and you aren't one; no
+//                                 value on You, whose head wears the badge)
+//   You were invited · Mira Okafor  while a ?ref= invite is unanswered: the
+//                                 same prompt as first run (ReferralSheet)
+//   Invite friends                the invites page (/settings/invites)
+//   Sign out                      (asks first when it would lose something)
+//
+// Before the first load lands (a new device with no snapshot) the account
+// rows print no value rather than defaults that may not be yours (P6.18).
+//
+// `layout="list"` is You's one list; `layout="sections"` (with `full`) is the
+// Settings page: the same rows under headings, plus Haptics (on a touch
+// device that can vibrate), posting to Bluesky, Replay first run and the
+// app's version.
+import { useMemo, useRef, useState } from 'react'
+import { Button, List, ListRow, ResponsiveSheet, Section } from '../../ui'
+import { CHECKINS_PATH, INVITES_PATH, SPACES_PATH } from '../../app/nav.js'
+import { useMinute } from '../../hooks/useMinute.js'
+import { useReferralInvite } from '../../hooks/useReferralInvite.js'
+import { FromSettingsLink, FromYouLink } from '../../hooks/useYouBack.js'
+import { useSettingsTheme } from '../../hooks/useSettingsTheme.js'
+import { useSupportInfo } from '../../hooks/useSupportInfo.js'
+import {
+  applyEngagementToAll,
+  setAutoShareEnabled,
+  setDefaultEngagement,
+  setDefaultVisibility,
+  setHaptics,
+  setShowStreak,
+  useCheckinConfig,
+  useCheckinsKnown,
+  useTrackers,
+} from '../../state/trackerStore.js'
+import { setKeyboardShortcuts, useCheckinDevice } from '../../state/checkinDevice.js'
+import { unreadCount, useNotifications } from '../../state/notificationStore.js'
+import { openOnboarding } from '../../state/onboardingStore.js'
+import { useSync } from '../../state/syncStore.js'
+import { pushToast } from '../../state/toastStore.js'
+import { exportAllJson } from '../../utils/exportData.js'
+import { effectiveEngagement } from '../../utils/engagement.js'
+import { isHapticsSupported } from '../../utils/haptics.js'
+import { isSpaceUri } from '../../utils/spaceUri.js'
+import { spacesRowValue } from '../../utils/spacesView.js'
+import { useSpaces } from '../../state/spaceStore.js'
+import { checkForUpdates, getVersionInfo } from '../../utils/versionService.js'
+import {
+  ENGAGEMENT_SCOPE,
+  ENGAGEMENT_SHEET_WORDS,
+  STREAK_HONESTY,
+  STREAK_HONESTY_FULL,
+  YOUR_DATA_WORDS,
+  autoShareChoices,
+  blockedWord,
+  checkinsWord,
+  defaultVisibilityOf,
+  engagementChoices,
+  engagementOf,
+  engagementTargets,
+  engagementWord,
+  notificationsWord,
+  onOffWord,
+  pauseOf,
+  pauseWord,
+  shortcutChoices,
+  showStreakOf,
+  streakChoices,
+  themeChoices,
+  themeWord,
+  updateCheckWords,
+  visibilityChoices,
+  visibilityWord,
+} from '../../utils/youSettings.js'
+import ChoiceSheet from './ChoiceSheet.jsx'
+import PauseSheet from './PauseSheet.jsx'
+import ReferralSheet from './ReferralSheet.jsx'
+import SignOut from './SignOut.jsx'
+import s from './Settings.module.css'
+
+const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
+const inSpace = (t) => isSpaceUri(t?.uri)
+
+// "Vibrate on a tap" only where a tap can vibrate: the API alone is not
+// enough (desktop Chromium has navigator.vibrate and no motor).
+function canVibrate() {
+  if (!isHapticsSupported()) return false
+  try {
+    return typeof window !== 'undefined' && !!window.matchMedia?.('(pointer: coarse)').matches
+  } catch {
+    return false
+  }
+}
+
+/** The rows as data: [{ id, group, title, subtitle?, value?, href?, onClick? }]. */
+function useRows({ full, open, theme, referrerName, supporterInHead }) {
+  const { preferences, trackers, blocks, status, pendingReferrer } = useTrackers()
+  const config = useCheckinConfig()
+  const known = useCheckinsKnown()
+  const { keyboardShortcuts } = useCheckinDevice()
+  const spaces = useSpaces()
+  const { items, lastSeen } = useNotifications()
+  const support = useSupportInfo()
+  const now = useMinute()
+  const p = preferences?.value
+  // A first load with no snapshot: the account's own values aren't in yet.
+  const ready = status === 'ready'
+  const checkinsKnown = known || !!config
+  const count = (config?.value?.checkins || []).filter((c) => c && typeof c.id === 'string').length
+  const pause = pauseOf(config?.value, now)
+  const when = (word) => (ready ? word : '')
+
+  const rows = [
+    { id: 'checkins', group: 'checkins', title: 'Check-ins', value: checkinsWord(count, checkinsKnown), href: CHECKINS_PATH },
+    // Pausing with nothing to pause means nothing; the row comes with the first check-in.
+    count || pause.paused ? { id: 'pause', group: 'checkins', title: 'Pause check-ins', value: pauseWord(pause, now), onClick: () => open('pause') } : null,
+    { id: 'visibility', group: 'sharing', title: 'New trackers start as', value: when(visibilityWord(defaultVisibilityOf(p))), onClick: () => open('visibility') },
+    // The default reaches new trackers only (docs/MODERATION.md §2), so the row says its scope.
+    {
+      id: 'engagement',
+      group: 'sharing',
+      title: 'Who can like and reply',
+      subtitle: ENGAGEMENT_SCOPE,
+      value: when(engagementWord(engagementOf(p))),
+      onClick: () => open('engagement'),
+    },
+    // With no check-ins there is no streak to show; the row comes with the first one.
+    !checkinsKnown || count
+      ? {
+          id: 'streak',
+          group: 'sharing',
+          title: 'Show my streak on my profile',
+          subtitle: STREAK_HONESTY,
+          value: when(onOffWord(showStreakOf(p))),
+          onClick: () => open('streak'),
+        }
+      : null,
+    // Private spaces (P6.10): whether they work here, else how many groups.
+    // On You's short list only where they work (D16 draws no dead end);
+    // Settings always has it, so the reason stays reachable.
+    full || spaces.supported ? { id: 'spaces', group: 'sharing', title: 'Private spaces', value: spacesRowValue(spaces), href: SPACES_PATH } : null,
+    full ? { id: 'autoShare', group: 'sharing', title: 'Post to Bluesky as you log', value: when(p?.autoShareEnabled === false ? 'Paused' : 'On'), onClick: () => open('autoShare') } : null,
+    { id: 'theme', group: 'device', title: 'Theme', value: themeWord(theme), onClick: () => open('theme') },
+    { id: 'keys', group: 'device', title: 'Keyboard shortcuts', value: onOffWord(keyboardShortcuts), onClick: () => open('keys') },
+    full && canVibrate() ? { id: 'haptics', group: 'device', title: 'Vibrate on a tap', value: when(onOffWord(p?.haptics !== false)), onClick: () => open('haptics') } : null,
+    { id: 'notifications', group: 'account', title: 'Notifications', value: notificationsWord(unreadCount(items, lastSeen)), href: '/notifications' },
+    { id: 'blocked', group: 'account', title: 'Blocked accounts', value: when(blockedWord(blocks?.length)), href: '/settings/blocked' },
+    { id: 'data', group: 'account', title: 'Your data', value: 'Download', onClick: () => open('data') },
+    support.showStripe || support.patreonUrl || support.isSupporter
+      ? {
+          id: 'support',
+          group: 'support',
+          title: 'Support the app',
+          // Where the head already wears the Supporter badge (You), the row doesn't say it again.
+          value: support.isSupporter && !supporterInHead ? 'Supporter' : '',
+          onClick: () => open('support'),
+        }
+      : null,
+    pendingReferrer?.did ? { id: 'referral', group: 'support', title: 'You were invited', value: referrerName, onClick: () => open('referral') } : null,
+    { id: 'invite', group: 'support', title: 'Invite friends', href: INVITES_PATH },
+    full ? { id: 'replay', group: 'about', title: 'Replay first run', onClick: () => openOnboarding() } : null,
+  ].filter(Boolean)
+  return { rows, pause, now, preferences: p, trackers, support, ready, pendingReferrer }
+}
+
+const GROUPS = [
+  { id: 'checkins', title: 'When you’re asked' },
+  { id: 'sharing', title: 'Sharing' },
+  { id: 'device', title: 'Appearance and keys' },
+  { id: 'account', title: 'Your account' },
+  { id: 'support', title: 'Support' },
+  { id: 'about', title: 'About' },
+]
+
+function Rows({ rows, label, labelledBy, linkAs }) {
+  return (
+    <List label={label} labelledBy={labelledBy}>
+      {rows.map((r) => (
+        <ListRow
+          key={r.id}
+          // A subtitle would lift the title to 800 (D12's rows); D16 keeps every settings title at 700.
+          title={r.subtitle ? <span className={s.rowTitle}>{r.title}</span> : r.title}
+          subtitle={r.subtitle}
+          value={r.value || undefined}
+          href={r.href}
+          linkAs={r.href ? linkAs : undefined}
+          onClick={r.onClick}
+          size="sm"
+          data-row={r.id}
+        />
+      ))}
+    </List>
+  )
+}
+
+/** The app's version and a check for a new one (Settings page only). */
+function About() {
+  const v = getVersionInfo()
+  const { online } = useSync()
+  const [busy, setBusy] = useState(false)
+  const check = async () => {
+    setBusy(true)
+    try {
+      pushToast(updateCheckWords(await checkForUpdates()))
+    } finally {
+      setBusy(false)
+    }
+  }
+  const built = v.buildTime ? v.buildTime.toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' }) : ''
+  return (
+    <div className={s.about}>
+      <p className={s.aboutLine}>
+        Version {v.version || 'unknown'}
+        {v.commit ? ` (${v.commit})` : ''}
+        {built ? `, built ${built}` : ''}
+      </p>
+      <div>
+        <Button variant="secondary" size="sm" onClick={check} busy={busy} busyLabel="Checking" disabled={!online}>
+          Check for a new version
+        </Button>
+      </div>
+      {!online && <p className={s.aboutLine}>You’re offline. Checking needs a connection.</p>}
+    </div>
+  )
+}
+
+/**
+ * @param {{ layout?: 'list' | 'sections', full?: boolean, labelledBy?: string, supporterInHead?: boolean }} props
+ *   labelledBy: the heading that names the one list (You's "Settings")
+ *   supporterInHead: the screen's head wears the Supporter badge whenever you
+ *   are one (You), so the Support row prints no value (one fact, one place)
+ */
+export default function SettingsRows({ layout = 'list', full = false, labelledBy, supporterInHead = false }) {
+  // A page a row opens names where it was opened from (hooks/useYouBack).
+  const rowLink = layout === 'sections' ? FromSettingsLink : FromYouLink
+  const [sheet, setSheet] = useState(null)
+  const close = () => setSheet(null)
+  const { online } = useSync()
+  const { keyboardShortcuts } = useCheckinDevice()
+  const [theme, chooseTheme] = useSettingsTheme()
+  const store = useTrackers()
+  // Who sent a pending invite, by the same lookup the prompt uses.
+  const referrerName = useReferralInvite(store.pendingReferrer).name || ''
+  const { rows, pause, now, preferences: p, trackers, support, ready, pendingReferrer } = useRows({ full, open: setSheet, theme, referrerName, supporterInHead })
+  const [applying, setApplying] = useState(false)
+  const supportRef = useRef(null)
+  // Support that came through Patreon is changed there, not in Stripe's portal.
+  const manageOnPatreon = support.isSupporter && support.supporter?.source === 'patreon' && !!support.patreonUrl
+  // Whether the sheet has anything to press (a supporter with Stripe off has only Close).
+  const supportActions = support.isSupporter ? manageOnPatreon || support.showStripe : support.showStripe || !!support.patreonUrl
+
+  const grouped = useMemo(
+    () => GROUPS.map((g) => ({ ...g, rows: rows.filter((r) => r.group === g.id) })).filter((g) => g.rows.length),
+    [rows],
+  )
+
+  const engagement = engagementOf(p)
+  // Trackers in a space can't be liked or replied to: they aren't counted or rewritten.
+  const targets = engagementTargets(trackers, inSpace)
+  // A viewer reads a tracker's own mode, never this default (utils/engagement.js),
+  // so the sheet says how many don't use it yet.
+  const differ = targets.filter((t) => effectiveEngagement(t) !== engagement).length
+  const applyAll = async () => {
+    setApplying(true)
+    try {
+      const n = await applyEngagementToAll(engagement, { include: (t) => !inSpace(t) })
+      pushToast(`${plural(n, 'tracker')} now ${n === 1 ? 'uses' : 'use'} ${engagementWord(engagement).toLowerCase()}.`)
+    } catch {
+      pushToast('Couldn’t change every tracker. Try again.', 'error')
+    } finally {
+      setApplying(false)
+    }
+  }
+
+  const download = () => {
+    if (!ready) return
+    try {
+      exportAllJson(store)
+      pushToast('Saved tracker-data.json to this device.')
+      close()
+    } catch {
+      pushToast('Couldn’t make the file. Try again.', 'error')
+    }
+  }
+
+  return (
+    <>
+      {layout === 'sections' ? (
+        <div className={s.sections}>
+          {grouped.map((g) => (
+            <Section key={g.id} title={g.title} className={s.panel}>
+              <Rows rows={g.rows} label={g.title} linkAs={rowLink} />
+              {g.id === 'about' && <About />}
+            </Section>
+          ))}
+        </div>
+      ) : (
+        <Rows rows={rows} labelledBy={labelledBy} label={labelledBy ? undefined : 'Settings'} linkAs={rowLink} />
+      )}
+
+      <SignOut />
+
+      <PauseSheet open={sheet === 'pause'} onClose={close} pause={pause} now={now} />
+
+      <ChoiceSheet
+        open={sheet === 'visibility'}
+        onClose={close}
+        title="New trackers start as"
+        description="Each tracker can change it later, in its own settings. Copies you make start this way too."
+        options={visibilityChoices()}
+        value={defaultVisibilityOf(p)}
+        onChange={(v) => setDefaultVisibility(v)}
+      />
+
+      <ChoiceSheet
+        open={sheet === 'engagement'}
+        onClose={close}
+        title="Who can like and reply"
+        description={ENGAGEMENT_SHEET_WORDS}
+        options={engagementChoices()}
+        value={engagement}
+        onChange={(v) => setDefaultEngagement(v)}
+      >
+        {differ > 0 && (
+          <div className={s.sheetExtra}>
+            <div>
+              <Button variant="secondary" size="sm" onClick={applyAll} busy={applying} busyLabel="Changing every tracker">
+                {`Use it for all ${plural(targets.length, 'tracker')}`}
+              </Button>
+            </div>
+            <p className={s.sheetNote}>
+              {`${differ === targets.length ? 'None of them use it yet' : `${differ} of them ${differ === 1 ? 'uses' : 'use'} something else now`}. This replaces what each one says; likes and replies they already have stay.`}
+            </p>
+          </div>
+        )}
+      </ChoiceSheet>
+
+      <ChoiceSheet
+        open={sheet === 'streak'}
+        onClose={close}
+        title="Show my streak on my profile"
+        options={streakChoices()}
+        value={showStreakOf(p) ? 'on' : 'off'}
+        onChange={(v) => setShowStreak(v === 'on')}
+        note={STREAK_HONESTY_FULL}
+      />
+
+      <ChoiceSheet
+        open={sheet === 'autoShare'}
+        onClose={close}
+        title="Post to Bluesky as you log"
+        description="For every tracker at once. Each one chooses whether and when it posts."
+        options={autoShareChoices()}
+        value={p?.autoShareEnabled === false ? 'off' : 'on'}
+        onChange={(v) => setAutoShareEnabled(v === 'on')}
+      />
+
+      <ChoiceSheet open={sheet === 'theme'} onClose={close} title="Theme" options={themeChoices()} value={theme} onChange={chooseTheme} />
+
+      <ChoiceSheet
+        open={sheet === 'keys'}
+        onClose={close}
+        title="Keyboard shortcuts"
+        description="On this device only. They never fire while you type."
+        options={shortcutChoices()}
+        value={keyboardShortcuts ? 'on' : 'off'}
+        onChange={(v) => setKeyboardShortcuts(v === 'on')}
+      />
+
+      <ChoiceSheet
+        open={sheet === 'haptics'}
+        onClose={close}
+        title="Vibrate on a tap"
+        description="A short buzz when you log, like or tick a step, where the device can."
+        options={[
+          { value: 'on', title: 'On' },
+          { value: 'off', title: 'Off' },
+        ]}
+        value={p?.haptics !== false ? 'on' : 'off'}
+        onChange={(v) => setHaptics(v === 'on')}
+      />
+
+      <ResponsiveSheet
+        open={sheet === 'data'}
+        onClose={close}
+        title="Your data"
+        description={YOUR_DATA_WORDS}
+        footer={
+          <>
+            <Button variant="secondary" onClick={close}>
+              Cancel
+            </Button>
+            <Button full onClick={download} disabled={!ready}>
+              Download
+            </Button>
+          </>
+        }
+      >
+        <div className={s.sheetExtra}>
+          {!ready && (
+            <p className={s.sheetNote} role="status">
+              Your account is still loading. The file is ready once it has.
+            </p>
+          )}
+          <p className={s.sheetNote}>For one tracker as a spreadsheet, export it from that tracker’s settings.</p>
+        </div>
+      </ResponsiveSheet>
+
+      <ResponsiveSheet
+        open={sheet === 'support'}
+        onClose={close}
+        title="Support the app"
+        description={
+          support.isSupporter
+            ? 'You’re a supporter. Thank you.'
+            : 'Support pays for running the app, and a supporter badge shows beside your name. Nothing you track depends on it.'
+        }
+        // A disabled button can't take focus: offline, focus starts on the sheet itself.
+        initialFocus={online && supportActions ? supportRef : undefined}
+        footer={
+          <Button variant="secondary" full onClick={close}>
+            Close
+          </Button>
+        }
+      >
+        <div className={s.sheetExtra}>
+          {support.isSupporter ? (
+            manageOnPatreon ? (
+              <div className={s.actions}>
+                <Button ref={supportRef} variant="secondary" size="sm" href={support.patreonUrl} target="_blank" rel="noopener noreferrer">
+                  Manage on Patreon
+                </Button>
+              </div>
+            ) : (
+              support.showStripe && (
+                <div className={s.actions}>
+                  <Button ref={supportRef} variant="secondary" size="sm" onClick={support.manage} disabled={!online}>
+                    Manage your support
+                  </Button>
+                </div>
+              )
+            )
+          ) : (
+            <>
+              <div className={s.actions}>
+                {support.showStripe && (
+                  <>
+                    <Button ref={supportRef} size="sm" onClick={() => support.support('monthly')} busy={support.starting} busyLabel="Opening checkout" disabled={!online}>
+                      Monthly
+                    </Button>
+                    <Button variant="secondary" size="sm" onClick={() => support.support('yearly')} disabled={!online || support.starting}>
+                      Yearly
+                    </Button>
+                  </>
+                )}
+                {support.patreonUrl && (
+                  <Button ref={support.showStripe ? undefined : supportRef} variant="secondary" size="sm" href={support.patreonUrl} target="_blank" rel="noopener noreferrer">
+                    On Patreon
+                  </Button>
+                )}
+              </div>
+              {support.showStripe && <p className={s.sheetNote}>Checkout shows the price before you pay, and you can stop any time.</p>}
+            </>
+          )}
+          {!online && supportActions && <p className={s.sheetNote}>You’re offline. Supporting needs a connection.</p>}
+        </div>
+      </ResponsiveSheet>
+
+      <ReferralSheet
+        open={sheet === 'referral'}
+        onClose={(answered) => {
+          close()
+          // The row that opened it has gone: focus the next one rather than the page.
+          if (answered) requestAnimationFrame(() => document.querySelector('[data-row="invite"]')?.focus())
+        }}
+        referrer={pendingReferrer}
+      />
+    </>
+  )
+}

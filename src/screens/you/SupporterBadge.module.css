@@ -1,0 +1,46 @@
+/*
+ * The supporter badge. 'sm' is D15's chip exactly (a 28px --fill pill, the
+ * 14px heart, 13/800 ink words). 'xs' sits in a line of text: a 22px --fill-3
+ * pill (D10's "Default" badge), the 12px heart, 12px words, about 6px after
+ * the name.
+ */
+.badge {
+  display: inline-flex;
+  flex: none;
+  vertical-align: middle;
+}
+
+/* The gap before 'xs' is a real space widened to about 6px, not a margin:
+   at a line break the space falls away, so a badge that wraps starts under
+   the name rather than 6px in. */
+.space {
+  word-spacing: 2px;
+}
+
+.xs {
+  /* The 22px pill counts as 16px in its line box, so a 20px line of text
+     (a reply) keeps its height wherever the middle of the line sits; it
+     still draws at 22px, centred as before. */
+  margin-block: -3px;
+  /* Lifted a hair so it centres on a 22px text line, not its baseline. */
+  position: relative;
+  top: -1px;
+}
+
+.chip {
+  font-size: var(--fs-caption);
+  font-weight: var(--fw-heavy);
+  color: var(--ink);
+}
+
+.chipXs {
+  gap: 4px;
+  font-weight: var(--fw-heavy);
+  color: var(--ink);
+}
+
+/* On a highlighted row (--fill-on: the leaderboard's own row) --fill-3 all
+   but disappears; the surface stands off it in both themes. */
+[aria-current] .chipXs {
+  background: var(--surface);
+}

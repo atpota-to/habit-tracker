@@ -1,0 +1,664 @@
+#!/usr/bin/env node
+// Asserts src/utils/homeModel.js (Home's model, plan P3.1 to P3.3) against the
+// preview fixture (scripts/preview/fixture.mjs) at the artboards' moments:
+// D1 and DD1 (Sunday 20:20), D1b (Monday 07:30 after a finished evening with
+// Garden log put off), and the states the artboards don't draw (nothing due,
+// a random moment waiting, a weekly count, no check-ins at all, done for the
+// day). Pure Node, no browser: `node scripts/check-home.mjs`.
+import assert from 'node:assert/strict'
+import { buildFixture, PREVIEW_DID, CHECKIN_DEVICE_KEYS } from './preview/fixture.mjs'
+import * as H from '../src/utils/homeModel.js'
+import * as G from '../src/utils/trackerGlyph.js'
+
+let passed = 0
+let failed = 0
+function check(name, fn) {
+  try {
+    fn()
+    passed++
+  } catch (e) {
+    failed++
+    console.error(`FAIL ${name}\n  ${e.message.split('\n').join('\n  ')}`)
+  }
+}
+const eq = (a, b, msg) => assert.deepEqual(a, b, msg)
+
+// The store slices Home reads, from a fixture built at `built` and read at `now`.
+function stateOf(variant, built, now) {
+  const f = buildFixture(PREVIEW_DID, new Date(built), { variant })
+  const s = f.snapshot
+  const dev = JSON.parse(f.storage[CHECKIN_DEVICE_KEYS.settings(PREVIEW_DID)] || '{}')
+  const later = JSON.parse(f.storage[CHECKIN_DEVICE_KEYS.later(PREVIEW_DID)] || '{}')
+  return {
+    config: s.checkins,
+    deviceFor: (id) => dev[id] || null,
+    records: s.checkinRecords,
+    trackers: s.trackers,
+    entriesByTracker: s.entriesByTracker,
+    laterFor: (id, d) => later[`${id}|${d}`] || [],
+    letGo: new Set(),
+    now: new Date(now),
+    follows: s.follows,
+    participations: s.participations,
+    challenges: s.challenges,
+  }
+}
+function modelOf(st) {
+  const checkins = H.homeCheckins(st)
+  const order = [checkins.hero, checkins.upcoming, ...checkins.others].filter(Boolean).map((d) => d.id)
+  return {
+    checkins,
+    soFar: H.soFarToday({ ...st, pending: checkins.pending }),
+    newWeek: H.newWeekReadings(st),
+    today: H.todayTrackers(st),
+    ledger: H.weekLedger({ ...st, order, pending: checkins.pending, pendingWord: checkins.pendingWord }),
+  }
+}
+const names = (list) => list.map((x) => x.name ?? x.value?.name)
+const rowOf = (L, name) => L.groups.flatMap((g) => g.rows).find((r) => r.name === name)
+
+/* ---- words ---- */
+
+check('greeting by local time', () => {
+  eq(H.greetingFor(new Date('2026-10-18T07:30')), 'Good morning')
+  eq(H.greetingFor(new Date('2026-10-18T11:59')), 'Good morning')
+  eq(H.greetingFor(new Date('2026-10-18T12:00')), 'Good afternoon')
+  eq(H.greetingFor(new Date('2026-10-18T17:59')), 'Good afternoon')
+  eq(H.greetingFor(new Date('2026-10-18T18:00')), 'Good evening')
+  eq(H.greetingFor(new Date('2026-10-18T23:30')), 'Good evening')
+  eq(H.partOfDay(new Date('2026-10-18T00:10')), 'morning')
+})
+
+check('date line follows the locale (en-GB draws the artboards)', () => {
+  eq(H.dateLine(new Date('2026-10-18T20:20'), 'en-GB'), 'Sunday 18 October')
+  eq(H.dateLine(new Date('invalid')), '')
+})
+
+check('time words', () => {
+  eq(H.timeWords(0), 'Under a minute')
+  eq(H.timeWords(40), 'Under a minute')
+  eq(H.timeWords(60), 'About a minute')
+  eq(H.timeWords(80), 'About a minute')
+  eq(H.timeWords(120), 'About 2 minutes')
+  eq(H.timeWords(200), 'About 3 minutes')
+})
+
+check('streak words', () => {
+  eq(H.streakText({ length: 23, unit: 'day' }), '23-day streak')
+  eq(H.streakText({ length: 6, unit: 'week' }), '6-week streak')
+  eq(H.streakText({ length: 0, unit: 'day' }), '')
+  eq(H.streakText(null), '')
+})
+
+check('list words and ordinals', () => {
+  eq(H.listWords(['Water']), 'Water')
+  eq(H.listWords(['Water', 'Run']), 'Water and Run')
+  eq(H.listWords(['Water', 'Run', 'Mood']), 'Water, Run and Mood')
+  eq(H.listWords([]), '')
+  eq([1, 2, 3, 4, 11, 12, 13, 21, 22].map(H.ordinal), ['1st', '2nd', '3rd', '4th', '11th', '12th', '13th', '21st', '22nd'])
+})
+
+check('random stretch: the window cut in equal parts', () => {
+  eq(H.randomStretch({ from: '10:00', to: '20:00' }, 3, 1), { from: '10:00', to: '13:20' })
+  eq(H.randomStretch({ from: '10:00', to: '20:00' }, 3, 3), { from: '16:40', to: '20:00' })
+  eq(H.randomStretch(null, 2, 2), { from: '15:00', to: '20:00' })
+  eq(H.randomStretch({ from: '22:00', to: '02:00' }, 2, 2), { from: '00:00', to: '02:00' })
+})
+
+check('glyphs: emoji, then name, then kind', () => {
+  const t = (value, substrate = 'number') => ({ uri: 'at://x/y/z', substrate, value })
+  eq(G.glyphNameFor(t({ name: 'Run', icon: '🏃' })), 'run')
+  eq(G.glyphNameFor(t({ name: 'Lift', icon: '🏋️' })), 'strength')
+  eq(G.glyphNameFor(t({ name: 'Weight', icon: '⚖️' })), 'weight')
+  eq(G.glyphNameFor(t({ name: 'Evening jog' })), 'run')
+  eq(G.glyphNameFor(t({ name: 'Pages', inputMethod: 'counter' })), 'count')
+  eq(G.glyphNameFor(t({ name: 'Did it', inputMethod: 'toggle' })), 'yesNo')
+  eq(G.glyphNameFor(t({ name: 'Thing' }, 'time')), 'time')
+  eq(G.glyphNameFor(t({ name: 'Thing' }, 'list')), 'notes')
+  eq(G.glyphNameFor(t({ name: 'Thing' }, 'dataset')), 'form')
+  eq(G.glyphNameFor(t({ name: 'Thing' }, 'project')), 'project')
+  eq(G.glyphNameFor(t({ name: 'Thing' })), 'amount')
+})
+
+check('visibility sentence from the rows', () => {
+  const r = (name, offProfile) => ({ name, offProfile })
+  eq(H.visibilitySentence([r('Mood', true), r('Run', false)]), 'Mood is off your profile. The rest is public.')
+  eq(H.visibilitySentence([r('Mood', true), r('Sleep', true), r('Run', false)]), 'Mood and Sleep are off your profile. The rest is public.')
+  eq(H.visibilitySentence([r('Run', false)]), 'All of these are public.')
+  eq(H.visibilitySentence([r('Mood', true)]), 'Mood is off your profile.')
+  eq(H.visibilitySentence([r('Mood', true), r('Sleep', true)]), 'All of these are off your profile.')
+  eq(H.visibilitySentence([]), '')
+})
+
+check('space sentence', () => {
+  eq(H.spaceSentence(['Resting pulse']), 'Resting pulse is in a private space.')
+  eq(H.spaceSentence(['Resting pulse', 'Crew km']), 'Resting pulse and Crew km are in private spaces.')
+  eq(H.spaceSentence(['a', 'b', 'c', 'd']), '4 of these are in private spaces.')
+  eq(H.spaceSentence([]), '')
+})
+
+check('rank line names ranks, not people', () => {
+  const fmt = (n) => String(Math.round(n * 10) / 10)
+  eq(H.rankLine([{ current: 58.3 }, { current: 52 }, { you: true, current: 47.6 }], fmt, 'km'), '4.4 km to 2nd.')
+  eq(H.rankLine([{ you: true, current: 60 }, { current: 52 }], fmt, 'km'), '8 km ahead of 2nd.')
+  eq(H.rankLine([{ current: 5 }, { you: true, current: 5 }], fmt), 'Level with 1st.')
+  eq(H.rankLine([{ you: true, current: 5 }], fmt), '')
+  eq(H.rankLine([{ current: 5 }], fmt), '')
+})
+
+check('friends today: today only, each tracker once, latest first, never you', () => {
+  const now = new Date('2026-10-18T20:20')
+  const it = (actorDid, name, createdAt, extra = {}) => ({ actorDid, actorName: actorDid.toUpperCase(), name, createdAt: new Date(createdAt).toISOString(), substrate: 'number', inputMethod: 'toggle', ...extra })
+  const items = [
+    it('mira', 'Run', '2026-10-18T19:50', { inputMethod: 'value', value: 84, scale: 1, unit: 'km', trackerUri: 'r' }),
+    it('mira', 'Water', '2026-10-18T20:12', { inputMethod: 'counter', value: 8, trackerUri: 'w' }),
+    it('mira', 'Water', '2026-10-18T20:05', { inputMethod: 'counter', value: 7, trackerUri: 'w' }),
+    it('sam', 'Reading', '2026-10-18T19:15', { substrate: 'time', value: 4200, trackerUri: 'b' }),
+    it('jonas', 'Run', '2026-10-17T07:40', { inputMethod: 'value', value: 120, scale: 1, unit: 'km' }),
+    it('me', 'Run', '2026-10-18T19:00'),
+  ]
+  const out = H.friendsToday(items, now, 'me')
+  eq(out.map((p) => p.did), ['mira', 'sam'])
+  eq(out[0].what, 'Run 8.4 km, Water')
+  eq(out[0].time, '20:12')
+  eq(out[1].what, 'Reading 1h 10m')
+  eq(H.friendsCountText(3), '3 people checked in today')
+  eq(H.friendsCountText(1), '1 person checked in today')
+})
+
+check('friends: quiet words never claim a quiet day the AppView can’t see', () => {
+  const base = { configured: true, following: 3, loading: false, people: [] }
+  eq(H.friendsQuiet({ ...base, configured: false }), 'Friends’ check-ins are coming online.')
+  eq(H.friendsQuiet({ ...base, following: 0 }), 'Follow people to see their check-ins here.')
+  eq(H.friendsQuiet({ ...base, online: false }), 'Friends’ check-ins load when you’re online.')
+  eq(H.friendsQuiet({ ...base, loading: true }), null)
+  eq(H.friendsQuiet(base), 'Friends’ check-ins are coming online.', 'configured but dark reads the same as empty')
+  eq(H.friendsQuiet({ ...base, live: true }), 'No one you follow has checked in today.')
+  eq(H.friendsQuiet({ ...base, people: [{ did: 'x' }] }), '')
+})
+
+check('pick challenge: active, ending soonest, joined first', () => {
+  const now = new Date('2026-10-18T20:20')
+  const c = (uri, start, end) => ({ uri, value: { startDate: start, endDate: end } })
+  const p = (uri, createdAt) => ({ rkey: uri, value: { challenge: uri, createdAt } })
+  const byUri = { a: c('a', '2026-10-01', '2026-10-31'), b: c('b', '2026-10-01', '2026-10-25'), d: c('d', '2026-09-01', '2026-09-30') }
+  const life = (v) => (new Date(v.endDate) < now ? 'ended' : 'active')
+  eq(H.pickChallenge([p('a', '1'), p('b', '2'), p('d', '0')], (u) => byUri[u], life).challenge.uri, 'b')
+  eq(H.pickChallenge([p('d', '0')], (u) => byUri[u], life), null)
+  eq(H.pickChallenge([], (u) => byUri[u], life), null)
+})
+
+/* ---- D1 / DD1: Sunday 20:20, the evening asks at 20:30 ---- */
+
+const D1 = modelOf(stateOf('artboard', '2026-10-18T20:20', '2026-10-18T20:20'))
+
+check('D1 hero: the evening, 6 to go, its queue in order', () => {
+  const h = D1.checkins.hero
+  assert.ok(h, 'a hero')
+  eq(h.name, 'Evening check-in')
+  eq(h.state, 'due')
+  eq(h.remaining, 6)
+  eq(h.line, 'About 2 minutes')
+  eq(h.lineDesktop, 'About 2 minutes. It asks at 20:30, or start now.')
+  eq(h.streak, '23-day streak')
+  eq(names(h.queue), ['Water', 'Stretch', 'Mood', 'Run', 'Strength', 'Garden log'])
+  eq(h.queue.map((q) => q.color), ['slate', 'moss', 'plum', 'brick', 'kraft', 'mustard'])
+  eq(h.startable, true)
+  eq(D1.checkins.others, [])
+  eq(D1.checkins.catchUps, [])
+  eq(D1.checkins.lastNight, null)
+  eq(D1.checkins.pendingWord, 'tonight')
+})
+
+check('D1 so far today: the morning, then the rest, without what tonight still asks', () => {
+  eq(
+    D1.soFar.map((x) => `${x.name}: ${x.value}`),
+    ['Meditate: Done · 07:12', 'Weight: 71.4 kg · 07:05', 'Reading: 1h 06m'],
+  )
+  eq(D1.soFar.map((x) => x.glyph), ['meditate', 'weight', 'book'])
+  eq(D1.newWeek, [], 'not a Monday')
+})
+
+check('DD1 ledger: groups soonest first, the week, the footnote', () => {
+  const L = D1.ledger
+  eq(L.days.map((d) => d.short), ['Mon 12', 'Tue 13', 'Wed 14', 'Thu 15', 'Fri 16', 'Sat 17', 'Today'])
+  eq(L.groups.map((g) => g.title), ['Evening check-in', 'Morning check-in', 'Not in a check-in'])
+  eq(L.groups.map((g) => names(g.rows)), [['Water', 'Stretch', 'Mood', 'Run', 'Strength', 'Garden log'], ['Meditate', 'Weight'], ['Reading']])
+  eq(L.footnote, 'Mood is off your profile. The rest is public. Dashed days are still to come tonight.')
+  eq(L.footnoteKind, 'off-profile')
+  eq(rowOf(L, 'Mood').offProfile, true)
+  eq(rowOf(L, 'Run').offProfile, false)
+})
+
+check('DD1 ledger: This week figures as DD1 prints them', () => {
+  const L = D1.ledger
+  const sum = (n) => rowOf(L, n).summary
+  eq(sum('Water'), '4 days at 8')
+  eq(sum('Stretch'), '5-day streak')
+  eq(sum('Mood'), 'Average 3.3')
+  eq(sum('Run'), '14.1 of 20 km')
+  eq(sum('Strength'), '2 of 3')
+  eq(sum('Garden log'), '2 notes')
+  eq(sum('Meditate'), '13-day streak')
+  eq(sum('Weight'), '−0.4 kg')
+  eq(sum('Reading'), '4h 31m')
+})
+
+check('DD1 ledger: cells (values, checks, notes, dashed tonight)', () => {
+  const L = D1.ledger
+  const kinds = (n) => rowOf(L, n).cells.map((c) => (c.text ? `${c.kind}:${c.text}` : c.kind))
+  eq(kinds('Water'), ['value:8', 'value:7', 'value:8', 'value:6', 'value:8', 'value:8', 'partial:5'])
+  eq(kinds('Stretch'), ['nothing', 'done', 'done', 'done', 'done', 'done', 'pending'])
+  eq(kinds('Run'), ['nothing', 'nothing', 'nothing', 'value:8.0', 'nothing', 'value:6.1', 'pending'])
+  eq(kinds('Garden log'), ['nothing', 'note', 'nothing', 'note', 'nothing', 'nothing', 'pending'])
+  eq(kinds('Meditate'), ['done', 'done', 'done', 'done', 'done', 'done', 'done'])
+  eq(kinds('Weight').at(-1), 'value:71.4')
+  eq(kinds('Reading'), ['value:40m', 'nothing', 'value:55m', 'value:30m', 'nothing', 'value:1h 20m', 'value:1h 06m'])
+  eq(rowOf(L, 'Stretch').cells[0].sr, 'Not done', 'a recorded miss is an empty outline that says so')
+  eq(rowOf(L, 'Stretch').cells.at(-1).sr, 'Still to come tonight')
+  eq(L.words.pending, 'Still to come tonight')
+})
+
+/* ---- D1b: Monday 07:30, last night's evening finished with Garden log for Later ---- */
+
+const D1b = modelOf(stateOf('evening:done', '2026-10-18T21:14', '2026-10-19T07:30'))
+
+check('D1b: one left from last night, the morning hero', () => {
+  const c = D1b.checkins
+  eq(c.catchUps.length, 1)
+  const cu = c.catchUps[0]
+  eq(cu.title, 'One left from last night')
+  eq(cu.text, 'Garden log is open until noon, and will be dated Sunday.')
+  eq(cu.color, 'mustard')
+  eq(cu.reason, 'later')
+  eq(cu.id, 'evening')
+  eq(cu.date, '2026-10-18')
+  assert.ok(cu.rkey, 'names the occurrence to resume')
+  eq(c.hero.name, 'Morning check-in')
+  eq(c.hero.remaining, 2)
+  eq(c.hero.line, 'Under a minute')
+  eq(c.hero.streak, '24-day streak')
+  eq(names(c.hero.queue), ['Meditate', 'Weight'])
+  eq(c.others, [], 'the evening, asking at 20:30, is not a row in the morning')
+  eq(c.pendingWord, 'today')
+})
+
+check('D1b: a new week and last night', () => {
+  eq(D1b.newWeek.map((x) => `${x.name}: ${x.value}`), ['Run: 0 of 20 km · last week 20.0', 'Strength: 0 of 3 · last week 3'])
+  eq(D1b.checkins.lastNight.title, 'Last night')
+  eq(D1b.checkins.lastNight.subtitle, 'Evening check-in · 5 answered · 21:14')
+  eq(D1b.soFar, [])
+})
+
+check('D1b ledger: Monday is today, the rest of the week ahead and blank', () => {
+  const L = D1b.ledger
+  eq(L.days[0].short, 'Today')
+  eq(rowOf(L, 'Run').cells.slice(1).map((c) => c.kind), ['future', 'future', 'future', 'future', 'future', 'future'])
+  eq(rowOf(L, 'Meditate').cells[0].kind, 'pending')
+  eq(L.groups[0].title, 'Morning check-in')
+})
+
+check('D1b ledger: today with nothing yet and nothing to ask is blank, zeros read as the phone', () => {
+  const L = D1b.ledger
+  const reading = rowOf(L, 'Reading').cells[0]
+  eq(reading.kind, 'future', 'not the missed outline')
+  eq(reading.sr, 'Nothing yet')
+  eq(rowOf(L, 'Run').summary, '0 of 20 km')
+  eq(rowOf(L, 'Water').summary, '0 days at 8')
+})
+
+check('the streak link names the last finished occurrence', () => {
+  const st = stateOf('artboard', '2026-10-18T20:20', '2026-10-18T20:20')
+  const h = H.homeCheckins(st).hero
+  eq(h.streakRkey, H.lastFinishedRkey(st.records, 'evening'))
+  assert.match(h.streakRkey, /2026-10-17/, "Saturday's evening, the last one finished")
+  eq(H.lastFinishedRkey([], 'evening'), null)
+})
+
+check('D1b after noon: the leftover and last night are gone', () => {
+  const m = modelOf(stateOf('evening:done', '2026-10-18T21:14', '2026-10-19T12:30'))
+  eq(m.checkins.catchUps, [])
+  eq(m.checkins.lastNight, null)
+})
+
+check('D1b, let go: a let-go key hides an unfinished catch-up', () => {
+  // Sunday's evening never started: at 09:00 Monday it is six left from last night.
+  const st = stateOf('artboard', '2026-10-18T20:20', '2026-10-19T09:00')
+  const m = H.homeCheckins(st)
+  const cu = m.catchUps.find((c) => c.id === 'evening')
+  assert.ok(cu, 'an unfinished catch-up')
+  eq(cu.reason, 'unfinished')
+  eq(cu.title, '6 left from last night')
+  eq(cu.text, 'Evening check-in is open until noon, and will be dated Sunday.')
+  eq(m.others.some((o) => o.id === 'evening'), false, 'not also a row')
+  const after = H.homeCheckins({ ...st, letGo: new Set([cu.key]) })
+  eq(after.catchUps.some((c) => c.id === 'evening'), false)
+  eq(after.hero.name, 'Morning check-in')
+  // Streaks never read the stand-in record.
+  eq(after.hero.streak, m.hero.streak)
+})
+
+check('catch-up as the hero: the only check-in, left unfinished last night', () => {
+  const st = stateOf('artboard', '2026-10-18T20:20', '2026-10-19T09:00')
+  const only = { ...st.config, value: { ...st.config.value, checkins: st.config.value.checkins.filter((c) => c.id === 'evening') } }
+  const m = H.homeCheckins({ ...st, config: only })
+  eq(m.hero.state, 'catchup')
+  eq(m.hero.catchUp, true)
+  eq(m.hero.remaining, 6)
+  eq(m.hero.line, 'Open until noon, and dated Sunday.')
+  eq(m.hero.date, '2026-10-18')
+  eq(m.catchUps, [], 'no second card for the same occurrence')
+  // Last night's answers are dated Sunday, but tonight's evening still asks.
+  eq(m.pending.size, 6, "tonight's evening is still to come")
+  const run = st.trackers.find((t) => t.value.name === 'Run')
+  eq(H.whenAsked(m.pendingAt, run.uri), 'Tonight')
+  eq(m.pendingWord, 'tonight')
+})
+
+check('an unfinished catch-up beside the morning hero: tonight still dashes', () => {
+  const st = stateOf('evening:3', '2026-10-18T20:40', '2026-10-19T07:30')
+  const m = modelOf(st)
+  const cu = m.checkins.catchUps.find((c) => c.id === 'evening')
+  assert.ok(cu, 'the evening is a catch-up card')
+  eq(cu.reason, 'unfinished')
+  eq(m.checkins.hero.name, 'Morning check-in')
+  const kinds = (n) => rowOf(m.ledger, n).cells[0].kind
+  eq(['Water', 'Stretch', 'Mood', 'Run', 'Strength', 'Garden log'].map(kinds), ['pending', 'pending', 'pending', 'pending', 'pending', 'pending'])
+  const run = st.trackers.find((t) => t.value.name === 'Run')
+  eq(H.whenAsked(m.checkins.pendingAt, run.uri), 'Tonight')
+  // Letting it go changes nothing about tonight.
+  const after = modelOf({ ...st, letGo: new Set([cu.key]) })
+  eq(rowOf(after.ledger, 'Run').cells[0].kind, 'pending')
+})
+
+/* ---- the states the artboards don't draw ---- */
+
+check('nothing due: the evening at 20:30 as the smaller upcoming hero at 14:00', () => {
+  const m = modelOf(stateOf('artboard', '2026-10-18T20:20', '2026-10-18T14:00'))
+  eq(m.checkins.hero, null)
+  const u = m.checkins.upcoming
+  eq(u.state, 'upcoming')
+  eq(u.headline, 'Next at 20:30')
+  // The fixture's device reminds about the evening (P6.3), so the line says so.
+  eq(u.line, '6 trackers, about 2 minutes. This device will remind you, or start it early.')
+  eq(u.startable, true)
+  eq(u.streak, '23-day streak')
+  eq(names(m.today.todo), ['Stretch', 'Mood', 'Run', 'Strength', 'Garden log'])
+  eq(names(m.today.done), ['Meditate', 'Weight', 'Water', 'Reading'])
+})
+
+check('done for the day: tomorrow morning as a quiet card', () => {
+  const m = modelOf(stateOf('evening:done', '2026-10-18T21:14', '2026-10-18T21:40'))
+  eq(m.checkins.hero, null)
+  eq(m.checkins.upcoming.headline, 'Tomorrow at 07:00')
+  eq(m.checkins.upcoming.startable, false)
+  eq(m.checkins.upcoming.line, '2 trackers, under a minute. This device will remind you.')
+  eq(m.checkins.pending.size, 0)
+  assert.ok(!m.ledger.footnote.includes('Dashed'), 'nothing dashed when nothing is to come')
+})
+
+check('reminders: the words say so only when this device reminds (spec §10.10)', () => {
+  const at = (variant, built, now, devPatch) => {
+    const st = stateOf(variant, built, now)
+    const base = st.deviceFor
+    return modelOf({ ...st, deviceFor: (id) => (devPatch[id] === undefined ? base(id) : devPatch[id]) })
+  }
+  // Reminders off on this device: nothing promises one.
+  const off = at('artboard', '2026-10-18T20:20', '2026-10-18T14:00', { evening: { times: ['20:30'] }, morning: { times: ['07:00'] } })
+  eq(off.checkins.upcoming.line, '6 trackers, about 2 minutes. You can start it early.')
+  const offDone = at('evening:done', '2026-10-18T21:14', '2026-10-18T21:40', { evening: { times: ['20:30'] }, morning: { times: ['07:00'] } })
+  eq(offDone.checkins.upcoming.line, '2 trackers, under a minute.')
+  // On, but no time here for it: it can't remind, so nothing says it will.
+  const noTime = at('artboard', '2026-10-18T20:20', '2026-10-18T14:00', { evening: { remind: true }, morning: { times: ['07:00'] } })
+  assert.ok(!JSON.stringify(noTime.checkins).includes('remind'), 'no time here: no reminder words')
+  // A random check-in, its moment still to come today.
+  const rnd = at('random-due', '2026-10-18T09:00', '2026-10-18T09:00', { 'mood-sample': { window: { from: '10:00', to: '20:00' }, remind: true } })
+  const mood = [rnd.checkins.hero, rnd.checkins.upcoming, ...rnd.checkins.others].find((d) => d && d.id === 'mood-sample')
+  assert.ok(mood, 'the mood check-in shows')
+  assert.ok(/^This device reminds you between \d\d:\d\d and \d\d:\d\d, or answer now\.$/.test(mood.line || ''), `random, reminding: ${mood.line}`)
+  const rndOff = at('random-due', '2026-10-18T09:00', '2026-10-18T09:00', { 'mood-sample': { window: { from: '10:00', to: '20:00' } } })
+  const moodOff = [rndOff.checkins.hero, rndOff.checkins.upcoming, ...rndOff.checkins.others].find((d) => d && d.id === 'mood-sample')
+  assert.ok(/^The first moment comes between/.test(moodOff.line || ''), `random, not reminding: ${moodOff.line}`)
+  eq(H.remindsHere({ schedule: { kind: 'count', count: 2, period: 'week' } }, { remind: true }), false, 'a count check-in has no moment to remind at')
+  eq(H.remindsHere({ schedule: { kind: 'times', count: 1 } }, { remind: true, times: ['07:00'] }), true)
+  eq(H.remindsHere({ schedule: { kind: 'times', count: 1 } }, { times: ['07:00'] }), false)
+})
+
+check('a random moment waiting gets the hero; the evening is a row', () => {
+  const m = modelOf(stateOf('random-due', '2026-10-18T20:20', '2026-10-18T20:20'))
+  const h = m.checkins.hero
+  eq(h.name, 'Mood check-in')
+  eq(h.state, 'waiting')
+  eq(h.remaining, 1)
+  assert.match(h.line, /^A moment came at \d\d:\d\d\. Under a minute\.$/)
+  eq(m.checkins.others.map((o) => [o.name, o.subtitle]), [['Evening check-in', 'At 20:30 · 6 to go']])
+  eq(m.ledger.groups[0].title, 'Mood check-in')
+})
+
+check('a weekly count: "0 of 2 this week" as a row on a Monday', () => {
+  const m = modelOf(stateOf('count', '2026-10-18T20:20', '2026-10-19T09:00'))
+  const w = m.checkins.others.find((o) => o.id === 'weigh-in')
+  assert.ok(w, 'the weigh-in is a row')
+  eq(w.state, 'partial')
+  eq(w.subtitle, '0 of 2 this week')
+  eq(w.startable, true)
+})
+
+check('a weekly count with its tracker logged today has nothing to ask', () => {
+  const m = modelOf(stateOf('count', '2026-10-18T20:20', '2026-10-18T20:20'))
+  eq(m.checkins.others.some((o) => o.id === 'weigh-in'), false)
+})
+
+check('a count check-in alone is the hero, "1 of 2 this week"', () => {
+  const st = stateOf('count', '2026-10-18T20:20', '2026-10-18T20:20')
+  const only = { ...st.config, value: { ...st.config.value, checkins: st.config.value.checkins.filter((c) => c.id === 'weigh-in') } }
+  // Tuesday: one weigh-in done this week, Weight not logged yet that day.
+  const tue = { ...st, config: only, entriesByTracker: Object.fromEntries(Object.entries(st.entriesByTracker).map(([u, l]) => [u, l.filter((e) => e.value.date <= '2026-10-12')])), now: new Date('2026-10-13T09:00') }
+  const h = H.homeCheckins(tue).hero
+  assert.ok(h, 'a hero')
+  eq(h.state, 'partial')
+  eq(h.headline, '1 of 2 this week')
+  eq(h.line, 'Under a minute. Any time this week.')
+})
+
+check('in progress: the rest to go, Continue', () => {
+  const m = modelOf(stateOf('evening:2', '2026-10-18T20:20', '2026-10-18T20:40'))
+  const h = m.checkins.hero
+  eq(h.state, 'due')
+  eq(h.remaining, 4)
+  eq(h.startLabel, 'Continue')
+  eq(names(h.queue), ['Mood', 'Run', 'Strength', 'Garden log'])
+  eq(m.soFar.map((x) => x.name), ['Meditate', 'Weight', 'Water', 'Stretch', 'Reading'])
+})
+
+check('no check-ins at all (D-15): no hero, today\'s trackers, one ledger group', () => {
+  const m = modelOf(stateOf('no-checkins', '2026-10-18T20:20', '2026-10-18T20:20'))
+  eq(m.checkins.hasCheckins, false)
+  eq(m.checkins.hero, null)
+  eq(m.checkins.upcoming, null)
+  eq(m.ledger.groups.length, 1)
+  eq(m.ledger.groups[0].title, undefined)
+  eq(m.ledger.footnote, 'Mood is off your profile. The rest is public.')
+  eq(m.today.todo.length + m.today.done.length, 9, 'every live tracker but the project')
+  assert.ok(!m.today.todo.concat(m.today.done).some((t) => t.substrate === 'project'))
+})
+
+check('paused: every check-in paused reads as paused, nothing to start', () => {
+  const st = stateOf('artboard', '2026-10-18T20:20', '2026-10-18T20:20')
+  const paused = { ...st.config, value: { ...st.config.value, pausedUntil: '2026-10-25T00:00:00.000Z' } }
+  const m = H.homeCheckins({ ...st, config: paused })
+  eq(m.hero, null)
+  eq(m.allPaused, true)
+})
+
+check('row readings: yes/no streak, clock today, rating not yet', () => {
+  const st = stateOf('artboard', '2026-10-18T20:20', '2026-10-18T20:20')
+  const t = (n) => st.trackers.find((x) => x.value.name === n)
+  const ctx = { trackers: st.trackers, entriesByTracker: st.entriesByTracker }
+  const read = (n) => H.trackerSubtitle(t(n), st.entriesByTracker[t(n).uri], st.now, ctx)
+  eq(read('Meditate'), '13-day streak')
+  eq(read('Stretch'), '5-day streak')
+  eq(read('Reading'), '1h 06m today')
+  eq(read('Mood'), 'Not rated yet · off your profile')
+  eq(read('Water'), '5 of 8 today')
+  eq(read('Weight'), '71.4 kg today')
+  const mon = { ...st, now: new Date('2026-10-19T09:00') }
+  eq(H.trackerSubtitle(t('Weight'), st.entriesByTracker[t('Weight').uri], mon.now, ctx), 'Last 71.4 kg yesterday')
+  const wed = new Date('2026-10-21T09:00')
+  eq(H.trackerSubtitle(t('Weight'), st.entriesByTracker[t('Weight').uri], wed, ctx), 'Last 71.4 kg on Sun 18')
+  eq(H.trackerSubtitle(t('Stretch'), st.entriesByTracker[t('Stretch').uri], mon.now, ctx), 'Not done yet')
+  // Where the ledger's footnote says it, the row doesn't.
+  eq(H.trackerSubtitle(t('Mood'), st.entriesByTracker[t('Mood').uri], st.now, ctx, { offProfile: false }), 'Not rated yet')
+  // A tracker in a space says so; an auto-tracked one says why it has no button.
+  const spaced = { ...t('Weight'), uri: 'at://did:plc:x/space/to.atpota.tracker.personal/self/did:plc:x/to.atpota.tracker.number/w' }
+  eq(H.trackerSubtitle(spaced, st.entriesByTracker[t('Weight').uri], st.now, ctx), '71.4 kg today · private space')
+  const auto = { ...t('Weight'), value: { ...t('Weight').value, visibility: 'public', connection: { collection: 'app.bsky.feed.post', metric: 'count' } } }
+  assert.match(H.trackerSubtitle(auto, st.entriesByTracker[t('Weight').uri], st.now, ctx), / · automatic$/)
+})
+
+check('today: auto-tracked trackers are never "to log"; the split holds still for a visit', () => {
+  const st = stateOf('no-checkins', '2026-10-18T20:20', '2026-10-18T20:20')
+  const stretch = st.trackers.find((x) => x.value.name === 'Stretch')
+  const auto = { ...stretch, value: { ...stretch.value, connection: { collection: 'app.bsky.feed.post', metric: 'count' } } }
+  const withAuto = { ...st, trackers: st.trackers.map((x) => (x === stretch ? auto : x)) }
+  const today = H.todayTrackers(withAuto)
+  eq(today.todo.some((x) => x.uri === stretch.uri), false)
+  eq(today.done.some((x) => x.uri === stretch.uri), false, 'nothing today: not on Home')
+  const base = H.todayTrackers(st)
+  eq(base.all.length, base.todo.length + base.done.length)
+  eq(names(H.steadySplit(base, new Map()).todo), names(base.todo), 'no pins: the same split')
+  // Stretch is pressed (pinned to todo) and then logged: it stays put.
+  const logged = { ...st, entriesByTracker: { ...st.entriesByTracker, [stretch.uri]: [...(st.entriesByTracker[stretch.uri] || []), { value: { date: '2026-10-18', value: 1 } }] } }
+  const after = H.todayTrackers(logged)
+  eq(after.done.some((x) => x.uri === stretch.uri), true)
+  const steady = H.steadySplit(after, new Map([[stretch.uri, 'todo']]))
+  eq(names(steady.todo), names(base.todo), 'the pressed row keeps its place')
+  eq(names(H.steadySplit(after, new Map()).todo).includes('Stretch'), false, 'unpinned, it sorts as usual')
+})
+
+check('ledger caption says when space trackers are left out', () => {
+  const st = stateOf('no-checkins', '2026-10-18T20:20', '2026-10-18T20:20')
+  eq(H.weekLedger(st).caption, 'Every tracker, Monday to Sunday')
+  const w = st.trackers.find((x) => x.value.name === 'Weight')
+  const spaced = { ...w, uri: 'at://did:plc:x/space/to.atpota.tracker.personal/self/did:plc:x/to.atpota.tracker.number/w' }
+  eq(H.weekLedger({ ...st, trackers: [...st.trackers, spaced] }).caption, 'Your trackers outside spaces, Monday to Sunday')
+})
+
+check('model is total on empty input', () => {
+  const now = new Date('2026-10-18T20:20')
+  const m = H.homeCheckins({ config: null, now })
+  eq(m.hasCheckins, false)
+  eq(H.soFarToday({ now }), [])
+  eq(H.newWeekReadings({ now: new Date('2026-10-19T08:00') }), [])
+  eq(H.todayTrackers({ now }), { todo: [], done: [], all: [] })
+  eq(H.steadySplit(null, null), { todo: [], done: [] })
+  eq(H.weekLedger({ now }).empty, true)
+  eq(H.friendsToday(null, now), [])
+  eq(H.homeCheckins({ config: null, now: new Date('nope') }).hasCheckins, false)
+})
+
+/* ---- Let it go reaches the check-in route (D1b) ---- */
+
+const { resolveOccurrence } = await import('../src/utils/checkinFlow.js')
+const { letGoContext, laterWithLetGo } = await import('../src/utils/homeLetGo.js')
+
+// What hooks/useCheckinFlow.js#ctxFor hands resolveOccurrence.
+function routeCtx(st, letGo) {
+  return {
+    device: st.deviceFor('evening'),
+    ...letGoContext({ records: st.records, laterFor: st.laterFor, letGo, now: st.now }),
+    trackers: st.trackers,
+    entriesByTracker: st.entriesByTracker,
+    pausedUntil: st.config?.value?.pausedUntil,
+    pauses: st.config?.value?.pauses,
+  }
+}
+
+check('let go: the check-in route starts tonight, not the occurrence let go', () => {
+  // Sunday's evening stopped at 2 of 6; Monday 09:00.
+  const st = stateOf('evening:2', '2026-10-18T20:40', '2026-10-19T09:00')
+  const evening = st.config.value.checkins.find((c) => c.id === 'evening')
+  const cu = H.homeCheckins(st).catchUps.find((c) => c.id === 'evening')
+  assert.ok(cu && cu.reason === 'unfinished', 'last night is a catch-up')
+  const before = resolveOccurrence(evening, st.now, routeCtx(st, new Set()))
+  eq([before.action, before.date], ['resume', '2026-10-18'], 'before Let it go the route resumes last night')
+  const letGo = new Set([cu.key])
+  const after = resolveOccurrence(evening, st.now, routeCtx(st, letGo))
+  eq([after.action, after.date], ['start', '2026-10-19'], "after Let it go it starts tonight's, early")
+  const m = H.homeCheckins({ ...st, letGo })
+  eq(m.catchUps.some((c) => c.id === 'evening'), false, 'Home agrees: no catch-up')
+  eq(m.hero?.name, 'Morning check-in')
+})
+
+check('let go: Later cards on that night do not bring it back', () => {
+  const st = stateOf('evening:2', '2026-10-18T20:40', '2026-10-19T09:00')
+  const evening = st.config.value.checkins.find((c) => c.id === 'evening')
+  const garden = st.trackers.find((t) => t.value.name === 'Garden log').uri
+  const withLater = { ...st, laterFor: (id, d) => (id === 'evening' && d === '2026-10-18' ? [garden] : []) }
+  const cu = H.homeCheckins(withLater).catchUps.find((c) => c.id === 'evening')
+  assert.ok(cu && cu.reason === 'unfinished')
+  const letGo = new Set([cu.key])
+  eq(H.homeCheckins({ ...withLater, letGo }).catchUps.filter((c) => c.id === 'evening'), [], 'no "later" card for it')
+  eq(resolveOccurrence(evening, st.now, routeCtx(withLater, letGo)).date, '2026-10-19')
+  eq(laterWithLetGo(withLater.laterFor, letGo)('evening', '2026-10-18'), [])
+  eq(laterWithLetGo(withLater.laterFor, letGo)('morning', '2026-10-18'), [], 'other check-ins read their own Later')
+  eq(laterWithLetGo(withLater.laterFor, new Set())('evening', '2026-10-18'), [garden])
+})
+
+/* ---- a target with nothing yet reads "0", as "A new week" does ---- */
+
+check('Monday morning: Run reads 0 of 20 km on its row and in A new week', () => {
+  const st = stateOf('evening:done', '2026-10-18T21:14', '2026-10-19T07:30')
+  const run = st.trackers.find((t) => t.value.name === 'Run')
+  eq(H.trackerSubtitle(run, st.entriesByTracker[run.uri], st.now), '0 of 20 km')
+  eq(H.newWeekReadings(st).find((x) => x.name === 'Run').value, '0 of 20 km · last week 20.0')
+  // Sunday: a figure under way keeps its decimal.
+  const sun = stateOf('artboard', '2026-10-18T20:20', '2026-10-18T20:20')
+  eq(H.trackerSubtitle(run, sun.entriesByTracker[run.uri], sun.now), '14.1 of 20 km')
+})
+
+/* ---- Let it go reaches the sidebar and the device store (D1b) ---- */
+
+const memory = new Map()
+globalThis.localStorage = {
+  getItem: (k) => (memory.has(k) ? memory.get(k) : null),
+  setItem: (k, v) => memory.set(k, String(v)),
+  removeItem: (k) => memory.delete(k),
+}
+const device = await import('../src/state/checkinDevice.js')
+// The sidebar's hook (hooks/useNextCheckin.js) ranks with soonestCheckin over
+// withLetGo(records, letGoSet(device), now); its module pulls in the store, so
+// the ranking it wraps is checked here.
+const { soonestCheckin } = await import('../src/utils/checkin.js')
+const { withLetGo } = await import('../src/utils/homeLetGo.js')
+
+check('let go: kept on this device, read by the sidebar as by Home', () => {
+  const st = stateOf('artboard', '2026-10-18T20:20', '2026-10-19T09:00')
+  const only = { ...st.config, value: { ...st.config.value, checkins: st.config.value.checkins.filter((c) => c.id === 'evening') } }
+  const m = H.homeCheckins({ ...st, config: only })
+  const key = m.hero.catchUp ? H.letGoKey('evening', m.hero.date, m.hero.n) : null
+  assert.ok(key, 'the evening is last night’s catch-up')
+  const before = soonestCheckin(only, st.deviceFor, st.records, st.now)
+  eq(before.next.date, '2026-10-18', 'the sidebar offers last night’s')
+
+  device.initCheckinDevice(PREVIEW_DID)
+  eq(device.setLetGo(key, true), true)
+  eq(device.letGoSet().has(key), true)
+  eq(JSON.parse(memory.get(device.CHECKIN_DEVICE_KEYS.letGo(PREVIEW_DID))), [key], 'stored per account')
+  eq(device.letGoSet(), device.letGoSet(), 'one Set per snapshot')
+  const after = soonestCheckin(only, st.deviceFor, withLetGo(st.records, device.letGoSet(), st.now), st.now)
+  eq(after.next.date, '2026-10-19', 'after Let it go the sidebar offers tonight’s')
+  eq([after.next.state, after.next.at.getHours(), after.next.at.getMinutes()], ['upcoming', 20, 30])
+  eq(H.homeCheckins({ ...st, config: only, letGo: device.letGoSet() }).hero, null, 'Home agrees: nothing due until tonight')
+
+  eq(device.setLetGo('not a key', true), false, 'a malformed key is refused')
+  device.setLetGo(key, false)
+  eq(device.letGoSet().has(key), false, 'Undo takes it back')
+  device.setLetGo(key, true)
+  device.forgetCheckinDeviceAccount(PREVIEW_DID)
+  eq(memory.has(device.CHECKIN_DEVICE_KEYS.letGo(PREVIEW_DID)), false, 'sign-out forgets it')
+  device.initCheckinDevice(null)
+})
+
+console.log(`check-home: ${passed} passed, ${failed} failed`)
+if (failed) process.exit(1)

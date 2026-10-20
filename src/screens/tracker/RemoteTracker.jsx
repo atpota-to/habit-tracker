@@ -1,0 +1,246 @@
+// Someone else's tracker at its permalink (data-map §6.6), shown read only,
+// with "Track this too" to make your own copy (copyTracker: the same setup,
+// none of their entries, your default visibility, D-20). No edit controls:
+// it is not yours.
+//
+// A public one is read off its owner's PDS (hooks/useRemoteRecord). One in a
+// space (plan P6.10) is never on a public endpoint: another group member's
+// tracker is read through the backend's space credential
+// (hooks/useSpaceRecord, POST /spaces/read, that member's repo only), and
+// shown with the same body plus who can see it and the not-encrypted
+// sentence. Its copy stays in the same space (copyTracker's `space`), so
+// nothing about it reaches the public network (the leak rule). Where it
+// can't be read (spaces off here, someone's own private space, offline, not
+// a member, a lapsed sign-in, gone) the page says which, in one line. A
+// member's tracker in one of your groups is reached from the group's
+// standings, so its way back is the group (by name), not the member's
+// public profile, which never lists it. On a phone the sync words (spec
+// §10.5: "Offline" while the held record shows) sit in the hero's back row,
+// since the page has no ScreenHeader to carry them; on desktop they are in
+// the sidebar. Beside them, More: report the tracker (the one report sheet,
+// screens/moderation) and block its owner. A blocked pair never sees each
+// other: once you block the owner the page says so, with Unblock; if they
+// blocked you (once the AppView can say), it says the tracker isn't
+// available. Neither offers Track this too.
+import { useEffect, useId, useState } from 'react'
+import { Link, useNavigate } from 'react-router-dom'
+import { Button, Empty, Icons, List, ListRow, Loading, Menu, PageBody, PrivacyNote, SkeletonText, SolidHero, SolidPanel } from '../../ui'
+import { Screen, ScreenHeader } from '../../app/Screen.jsx'
+import SyncStatus from '../../app/SyncStatus.jsx'
+import { FRIENDS_PATH, GROUPS_PATH, profilePath, trackerPath, useBack } from '../../app/nav.js'
+import { copyTracker, getDefaultVisibility, unblockUser, useTrackers } from '../../state/trackerStore.js'
+import { loadSpaceLabel, useSpaces } from '../../state/spaceStore.js'
+import { useSync } from '../../state/syncStore.js'
+import { pushToast } from '../../state/toastStore.js'
+import { useRemoteRecord } from '../../hooks/useRemoteRecord.js'
+import { useSpaceRecord } from '../../hooks/useSpaceRecord.js'
+import { useIsMobile } from '../../hooks/useIsMobile.js'
+import { useAuth } from '../../hooks/useAuth.js'
+import { useProfiles } from '../../hooks/useProfiles.js'
+import { TRACKER_COLLECTIONS } from '../../services/trackerService.js'
+import { SPACE_COPY, SPACE_TYPES, spaceAcceptsCollection } from '../../constants/spaces.js'
+import { splitAtUri } from '../../utils/permalinks.js'
+import { spaceOfUri } from '../../utils/spaceUri.js'
+import { remoteSpaceWhy } from '../../utils/spacesView.js'
+import { foreignCopy, goalRowWords } from '../../utils/trackerPage.js'
+import { INPUT_WORDS } from '../../utils/goalText.js'
+import { personWords } from '../../utils/moderation.js'
+import { useChallengeBlocks } from '../../hooks/useChallengeBlocks.js'
+import { reportItem } from '../moderation/items.jsx'
+import { useModeration } from '../profile/Moderation.jsx'
+import { TrackerGlyph } from '../shared/TrackerGlyph.jsx'
+import { colorIdOf } from '../../utils/trackerGlyph.js'
+import s from './Tracker.module.css'
+
+const substrateForNsid = (nsid) => Object.keys(TRACKER_COLLECTIONS).find((k) => TRACKER_COLLECTIONS[k] === nsid) || null
+const KIND_WORDS = { time: 'a timer', list: 'notes', dataset: 'rows of fields', game: 'games and matches', project: 'steps' }
+const groupPagePath = (uri) => `${GROUPS_PATH}?group=${encodeURIComponent(uri)}`
+
+export default function RemoteTracker({ uri }) {
+  const titleId = useId()
+  const navigate = useNavigate()
+  const p = splitAtUri(uri)
+  const space = p?.space ? spaceOfUri(uri) : null
+  const sp = useSpaces()
+  // In one of your groups, the way back is the group (by its name).
+  const group = space ? (sp.groups || []).find((g) => g.uri === space) || null : null
+  const groupName = group ? sp.labelsBySpace?.[space] || '' : ''
+  const back = useBack(
+    group ? groupPagePath(space) : p?.did ? profilePath(p.did) : FRIENDS_PATH,
+    group ? groupName || 'Group' : p?.did ? 'Profile' : 'Friends',
+  )
+  // `space` as its string: splitAtUri's object is new on every render.
+  const pub = useRemoteRecord(p?.did, p?.collection, p?.rkey, { space })
+  const priv = useSpaceRecord(space ? uri : null)
+  const [busy, setBusy] = useState(false)
+  const { online } = useSync()
+  const phone = useIsMobile()
+  // Report and block its owner (More, in the hero's back row).
+  const mod = useModeration()
+  const { session } = useAuth()
+  const { blocks } = useTrackers()
+  const [ownerProfile] = useProfiles(p?.did ? [p.did] : [])
+  // A blocked pair never sees each other (CLAUDE.md, Moderation): your
+  // blocks (the store's) and, once the AppView can say, theirs of you.
+  const blockSet = useChallengeBlocks(session?.did || null)
+  const mine = !!session?.did && p?.did === session.did
+  const substrate = substrateForNsid(p?.collection)
+  // A group's name, read once (spaceStore caches it), for "Who can see it".
+  const memberOf = !!group
+  useEffect(() => {
+    if (memberOf) loadSpaceLabel(space).catch(() => {})
+  }, [memberOf, space])
+  const record = space ? priv.record : pub.record
+  const status = space ? (priv.status === 'unavailable' ? 'missing' : priv.status) : pub.status
+  const person = { did: p?.did, handle: ownerProfile?.handle || undefined, name: ownerProfile?.displayName || undefined }
+  const blocked = !mine && !!p?.did && (blocks || []).some((b) => b.value?.subject === p.did)
+  const blockedBy = !mine && !blocked && !!p?.did && blockSet.has(p.did)
+
+  if (blocked || blockedBy) {
+    return (
+      <Screen name="tracker" labelledBy={titleId}>
+        <ScreenHeader back={back} title="Tracker" titleId={titleId} />
+        <PageBody className={s.state}>
+          <div className={s.stateInner}>
+            {blocked ? (
+              <Empty
+                icon={<Icons.block size={22} />}
+                title={`You blocked ${personWords(person)}`}
+                action={
+                  <Button variant="secondary" size="sm" onClick={() => unblockUser(p.did)}>
+                    Unblock
+                  </Button>
+                }
+              >
+                You won’t see each other’s check-ins, likes or replies here.
+              </Empty>
+            ) : (
+              <Empty icon={<Icons.block size={22} />} title="This tracker isn’t available" live>
+                You and this account can’t see each other’s check-ins, likes or replies here.
+              </Empty>
+            )}
+          </div>
+        </PageBody>
+        {mod.dialogs}
+      </Screen>
+    )
+  }
+
+  if (status !== 'ready' || !record?.value || !substrate) {
+    const loading = status === 'loading' || status === 'idle'
+    let why = 'It may have been deleted, or its owner’s server did not answer. Try again later.'
+    if (space) why = remoteSpaceWhy(priv.reason)
+    else if (!online) why = 'It needs a connection to load. Try again once you are back online.'
+    return (
+      <Screen name="tracker" labelledBy={titleId}>
+        <ScreenHeader back={back} title="Tracker" titleId={titleId} />
+        <PageBody className={s.state}>
+          <div className={s.stateInner}>
+            {loading ? (
+              <Loading label="Loading the tracker">
+                <SkeletonText lines={3} />
+              </Loading>
+            ) : (
+              <Empty title="This tracker can't be shown" live>
+                {why}
+              </Empty>
+            )}
+          </div>
+        </PageBody>
+      </Screen>
+    )
+  }
+
+  const tracker = { uri, substrate, space, value: record.value }
+  const v = record.value
+  const name = v.name || 'Untitled'
+  const what = substrate === 'number' ? INPUT_WORDS[v.inputMethod] || 'an amount' : KIND_WORDS[substrate] || ''
+  const goal = goalRowWords(tracker)
+  // In a space, a copy goes into the same group (never out of it), so only
+  // where you can write there: a group you're in whose type takes trackers.
+  const canCopy = !space || (!!group && spaceAcceptsCollection(SPACE_TYPES.group, p.collection))
+
+  // More: report it, and block whoever it belongs to. Never on your own.
+  const report = reportItem(
+    { type: 'tracker', uri, did: p.did, collection: p.collection, handle: person.handle, name: person.name, label: name },
+    session?.did || null,
+    'Report this tracker',
+  )
+  const blockRow = { label: `Block ${personWords(person)}`, icon: <Icons.block size={18} />, onSelect: () => mod.block(person) }
+  const more = mine ? null : <Menu label={`More: ${report ? `report ${name} or ` : ''}block ${personWords(person)}`} items={[report, blockRow].filter(Boolean)} />
+
+  const trackToo = async () => {
+    if (busy || !canCopy) return
+    setBusy(true)
+    try {
+      const copy = await copyTracker(substrate, foreignCopy(v), { uri, did: p.did }, space ? { space } : { visibility: getDefaultVisibility() })
+      if (copy?.uri) {
+        pushToast(`${name} is in your trackers now`, 'success', 3000)
+        navigate(trackerPath(copy.uri))
+      }
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <Screen name="tracker" labelledBy={titleId}>
+      <div className={s.page}>
+        <SolidHero
+          color={colorIdOf(tracker)}
+          back={back}
+          backActions={
+            phone || more ? (
+              <>
+                {phone && <SyncStatus layout="phone" surface="solid" />}
+                {more}
+              </>
+            ) : undefined
+          }
+          eyebrow="Someone else's tracker"
+          icon={<TrackerGlyph tracker={tracker} size={24} />}
+          title={name}
+          titleId={titleId}
+          description={v.description || undefined}
+        />
+        <SolidPanel className={s.panel}>
+          <div className={s.mainCol}>
+            <List label="About this tracker">
+              {what && <ListRow size="md" title="What it tracks" value={what[0].toUpperCase() + what.slice(1)} />}
+              {goal != null && <ListRow size="md" title="Goal" value={goal} />}
+              {space && (
+                <ListRow
+                  size="md"
+                  title="Who can see it"
+                  subtitle={groupName || undefined}
+                  value="A private space"
+                  href={group ? groupPagePath(space) : undefined}
+                  linkAs={group ? Link : undefined}
+                />
+              )}
+              <ListRow size="md" title="Whose it is" value="See their profile" href={profilePath(p.did)} linkAs={Link} />
+            </List>
+            {space && (
+              <PrivacyNote kind="space" notEncrypted={SPACE_COPY.notEncrypted} className={s.note}>
+                Only the group’s members can ask for it.
+              </PrivacyNote>
+            )}
+            {canCopy && (
+              <>
+                <p className={s.note}>
+                  {space ? 'Track this too makes your own copy in this group: the same setup, none of their entries.' : 'Track this too makes your own copy: the same setup, none of their entries.'}
+                </p>
+                <div className={s.copyRow}>
+                  <Button busy={busy} busyLabel="Copying" icon={undefined} onClick={trackToo}>
+                    Track this too
+                  </Button>
+                </div>
+              </>
+            )}
+          </div>
+        </SolidPanel>
+      </div>
+      {mod.dialogs}
+    </Screen>
+  )
+}

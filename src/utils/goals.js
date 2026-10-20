@@ -156,7 +156,7 @@ function deriveStreak(tracker, entries, goal, now) {
   const freq = cadence.frequency || 'daily'
   const times = Math.max(1, Math.floor(Number(cadence.timesPerPeriod)) || 1)
   const unitWord = PERIOD_LABEL[freq] || 'day'
-  const streak = habitStreak(series, freq, times)
+  const streak = habitStreak(series, freq, times, now)
   const rate = Math.floor(Number(cadence.rate)) || 0
 
   if (rate > 0) {
@@ -175,7 +175,7 @@ function deriveStreak(tracker, entries, goal, now) {
     })
   }
 
-  const prog = periodProgress(series, freq, times)
+  const prog = periodProgress(series, freq, times, now)
   return shape({
     type: 'streak',
     met: prog.met,
@@ -239,7 +239,7 @@ function deriveLimit(goal, series, outputScale, targetScale, unit, now) {
 
   // Cap 0 → "days since" / quit treatment: maximize the run of clean days.
   if (targetReal === 0) {
-    const windowCount = fromStored(periodProgress(series.list, window, 1).count, outputScale)
+    const windowCount = fromStored(periodProgress(series.list, window, 1, now).count, outputScale)
     const since = daysSinceLastPositive(series.list, now)
     return shape({
       type: 'limit',
@@ -253,7 +253,7 @@ function deriveLimit(goal, series, outputScale, targetScale, unit, now) {
     })
   }
 
-  const currentReal = fromStored(periodProgress(series.list, window, 1).count, outputScale)
+  const currentReal = fromStored(periodProgress(series.list, window, 1, now).count, outputScale)
   const met = currentReal <= targetReal
   const disp = series.fmt || round
   return shape({

@@ -1,7 +1,9 @@
 # Supporting the app (Stripe + Patreon)
 
-Settings opens with a **Support the app** section (`src/components/SupporterSection.jsx`)
-inviting optional financial support. Two paths:
+Settings opens with a **Support the app** section (the legacy
+`SupporterSection.jsx` went with the old UI at the swap; Concept D rebuilds it in
+Settings, plan P5.5, over `services/supporterService.js` and
+`hooks/useSupportInfo.js`) inviting optional financial support. Two paths:
 
 - **Stripe** — a recurring subscription (monthly / yearly) run through the BFF
   backend. Supporter status is stored server-side and drives the in-app badge.

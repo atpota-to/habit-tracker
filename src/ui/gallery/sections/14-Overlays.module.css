@@ -1,0 +1,80 @@
+/* A phone-sized frame (D4b and D14 are 390 x 844) for a sheet picture. */
+.phone {
+  position: relative;
+  height: 780px;
+  overflow: hidden;
+  background: var(--page);
+}
+
+.behind {
+  position: absolute;
+  inset: 0;
+  padding-top: var(--s-4);
+}
+
+.behindRows {
+  padding: var(--s-4) var(--gutter) 0;
+}
+
+/* PageHeader drops its own gutters from 1000px; this frame is still a phone. */
+@media (min-width: 1000px) {
+  .behind {
+    padding: var(--s-4) var(--gutter) 0 var(--gutter-title);
+  }
+
+  .behindRows {
+    padding-left: 0;
+  }
+}
+
+/* D14: the challenge's solid header behind the sheet. */
+.behindSolid {
+  position: absolute;
+  inset: 0 0 auto;
+  height: 300px;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  gap: var(--s-1);
+  padding: 0 var(--gutter-title) 96px;
+  background: var(--l-solid);
+  color: var(--l-on-solid);
+}
+
+.behindKicker {
+  font-size: var(--fs-caption);
+  font-weight: var(--fw-bold);
+}
+
+.behindTitle {
+  font-family: var(--font-display);
+  font-size: var(--fs-subtitle);
+  line-height: var(--lh-subtitle);
+  font-weight: var(--fw-heavy);
+}
+
+/* A desktop-ish frame for the dialog picture. */
+.desk {
+  position: relative;
+  height: 420px;
+  overflow: hidden;
+  background: var(--canvas);
+}
+
+/* D4b: the privacy line sits 8px under the note field. */
+.privacy {
+  margin: 8px 2px 0;
+}
+
+.said {
+  font-size: var(--fs-secondary);
+  font-weight: var(--fw-semibold);
+  color: var(--dim);
+}
+
+.menuPicture {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  min-height: 260px;
+}

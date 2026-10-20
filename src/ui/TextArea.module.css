@@ -1,0 +1,36 @@
+/* TextArea: the Field box (Field.module.css) grown to three lines or more.
+   Notes are body text (16 / 400), not values. */
+.areaBox {
+  align-items: stretch;
+  padding: var(--s-3) var(--s-4);
+}
+
+.area {
+  flex: 1;
+  min-width: 0;
+  min-height: calc(3 * var(--lh-body));
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font-family: var(--font-text);
+  font-size: var(--fs-row);
+  line-height: var(--lh-row);
+  font-weight: var(--fw-regular);
+  resize: vertical;
+  outline: none;
+}
+
+.area:focus-visible {
+  outline: none;
+}
+
+.count {
+  align-self: flex-end;
+  padding: 0 var(--s-1);
+  font-size: var(--fs-micro);
+  line-height: var(--lh-micro);
+  font-weight: var(--fw-bold);
+  color: var(--dim);
+}

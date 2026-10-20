@@ -5,7 +5,9 @@
   "main": "index.js",
   "scripts": {
     "dev": "vercel dev",
-    "keys": "node scripts/generate-oauth-keys.js"
+    "keys": "node scripts/generate-oauth-keys.js",
+    "check": "node scripts/check-push.mjs",
+    "vapid": "node scripts/generate-vapid-keys.js"
   },
   "keywords": [
     "atproto",
@@ -25,7 +27,8 @@
     "@supabase/supabase-js": "^2.39.0",
     "jose": "^5.2.0",
     "stripe": "^18.4.0",
-    "uuid": "^9.0.1"
+    "uuid": "^9.0.1",
+    "web-push": "^3.6.7"
   },
   "devDependencies": {
     "@vercel/node": "^3.0.0",

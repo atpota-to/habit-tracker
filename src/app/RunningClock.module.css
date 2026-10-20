@@ -1,0 +1,207 @@
+/* The running clock strip (P6.4; not drawn). A band on the tracker's tint:
+   its dot, its name and category, the elapsed time and Stop.
+
+   Where it sits:
+   - phone, tab bar showing: fixed just above the tab bar, under the thumb;
+     the content column gets room for it (padding), and so do toasts
+     (--clock-h, read by ui/Toast.module.css).
+   - phone, a page with its own bottom bar (main[data-tabbar='off'], D6's
+     foot): in flow at the top, so it never covers that bar; it takes the
+     status-bar inset there (the shell zeroes --safe-top under it).
+   - desktop: at the top of the content column, sticky.
+   The shell sets data-clock on the content while a clock runs and zeroes
+   --safe-top there (for a strip on top); wherever the strip is NOT on top,
+   the rules below hand the inset back to the page.
+
+   The shell draws two strips, data-place="top" (before the content) and
+   "bottom" (after it), and these rules show the one that fits, so the DOM
+   order, and with it the tab order, matches where the strip is drawn. The
+   strip measures itself into --clock-h (bottom) and --sticky-top (desktop's
+   sticky one; ui/Inspector.module.css sticks under it); the values below
+   are the first paint's. */
+
+.strip {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  min-height: calc(var(--target) + var(--s-3));
+  padding: var(--s-1) var(--s-3) var(--s-1) var(--gutter);
+  background: var(--l-tint);
+  color: var(--l-ink-deep);
+  z-index: var(--z-bar);
+}
+
+.dot {
+  flex: none;
+  width: 10px;
+  height: 10px;
+  border-radius: var(--r-full);
+  background: var(--l-solid);
+  box-shadow: var(--l-ring-shadow);
+  animation: live 2s ease-in-out infinite;
+}
+
+@keyframes live {
+  50% {
+    opacity: 0.35;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dot {
+    animation: none;
+  }
+}
+
+.what {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  overflow: hidden;
+}
+
+.whatLine {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+}
+
+/* "Only on this device": a clock on a tracker kept in a space never syncs.
+   The name keeps its 44px line; the strip grows a line for the words. */
+.local {
+  font-size: var(--fs-caption);
+  line-height: var(--lh-caption);
+  font-weight: var(--fw-bold);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.name {
+  flex: 0 1 auto;
+  min-width: 0;
+  display: block;
+  padding-block: calc((var(--target) - var(--lh-row-sm)) / 2);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--fs-row-sm);
+  line-height: var(--lh-row-sm);
+  font-weight: var(--fw-heavy);
+  color: inherit;
+  text-decoration: none;
+}
+
+.name:hover {
+  text-decoration: underline;
+}
+
+.sep {
+  flex: none;
+  padding-left: 6px;
+  font-weight: var(--fw-heavy);
+}
+
+.plain {
+  flex: none;
+  white-space: nowrap;
+  font-size: var(--fs-row-sm);
+  line-height: var(--lh-row-sm);
+  font-weight: var(--fw-bold);
+}
+
+.strip .category {
+  flex: 0 1 auto;
+  min-width: 0;
+  color: inherit;
+}
+
+.elapsed {
+  flex: none;
+  font-family: var(--font-display);
+  font-size: var(--fs-row);
+  line-height: var(--lh-row);
+  font-weight: var(--fw-heavy);
+  letter-spacing: var(--ls-tight);
+}
+
+.stop {
+  flex: none;
+}
+
+/* ---- which of the two strips shows ---- */
+@media (min-width: 1000px) {
+  .strip[data-place='bottom'] {
+    display: none;
+  }
+}
+
+@media (max-width: 999.98px) {
+  :global(html:not(:has(main[data-tabbar='off']))) .strip[data-place='top'],
+  :global(html:has(main[data-tabbar='off'])) .strip[data-place='bottom'] {
+    display: none;
+  }
+}
+
+/* ---- phone ---- */
+@media (max-width: 999.98px) {
+  .strip {
+    position: fixed;
+    left: 0;
+    right: 0;
+    /* The tab bar's own height (ui/shell/TabBar.module.css). */
+    bottom: calc(60px + max(24px, var(--safe-bottom)));
+    box-shadow: var(--shadow-hairline-top);
+  }
+
+  :global(html:has([data-clock-strip]):not(:has(main[data-tabbar='off']))) {
+    --clock-h: calc(var(--target) + var(--s-3));
+  }
+
+  :global(html:has([data-clock-strip][data-local]):not(:has(main[data-tabbar='off']))) {
+    --clock-h: calc(var(--target) + var(--lh-caption) + var(--s-2));
+  }
+
+  /* Strip at the bottom, or none: the page keeps its status-bar inset and
+     makes room for the strip at its end. */
+  :global(html:not(:has(main[data-tabbar='off'])) [data-clock]) {
+    --safe-top: env(safe-area-inset-top, 0px);
+    padding-bottom: var(--clock-h, 0px);
+  }
+
+  /* A page with its own bottom bar: the strip goes on top, in flow. */
+  :global(html:has(main[data-tabbar='off'])) .strip {
+    position: relative;
+    bottom: auto;
+    padding-top: calc(var(--safe-top) + var(--s-1));
+    box-shadow: var(--shadow-hairline);
+  }
+
+  /* ...and on its own tracker's page there is no strip: the inset goes back. */
+  :global(html:has(main[data-tabbar='off']):not(:has([data-clock-strip])) [data-clock]) {
+    --safe-top: env(safe-area-inset-top, 0px);
+  }
+}
+
+/* ---- desktop: the top of the content column, sticky ---- */
+@media (min-width: 1000px) {
+  .strip {
+    position: sticky;
+    top: 0;
+    gap: var(--s-3);
+    padding: var(--s-1) var(--main-pad);
+    box-shadow: var(--shadow-hairline);
+  }
+
+  /* What sticks to the top of the page sticks under the strip (the board's
+     inspector, ui/Inspector.module.css), so the strip never covers it. */
+  :global(html:has([data-clock-strip])) {
+    --sticky-top: calc(var(--target) + var(--s-3));
+  }
+
+  :global(html:has([data-clock-strip][data-local])) {
+    --sticky-top: calc(var(--target) + var(--lh-caption) + var(--s-2));
+  }
+}

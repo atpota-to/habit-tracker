@@ -30,6 +30,14 @@ All under the deployment origin (rewrites in `vercel.json`):
 | `/oauth/logout` | POST (`Authorization: Bearer`) | Revokes tokens with the PDS and deletes the session(s). |
 | `/oauth-client-metadata.json` | GET | OAuth client metadata document. |
 | `/jwks.json` | GET | Public JWKS (verifies the `private_key_jwt` client assertions). |
+| `/push/config` | GET | Check-in reminders: `{ configured, publicKey }` (the VAPID key browsers subscribe with; `configured: false` until the reminder env is set). |
+| `/push/subscription` | POST (`Authorization: Bearer`) | `{ action: 'put', subscription, schedule }` turns a check-in's reminder on for this browser; `'delete'` (`endpoint`, optional `checkinId`) turns it off; `'status'` (`endpoint`) lists what this browser is reminded about. |
+| `/push/send` (cron: `/api/push/send`) | GET or POST (`Authorization: Bearer <CRON_SECRET>`) | Sends the reminders that are due. `vercel.json` runs it every 5 minutes. |
+
+Reminders are optional and env-gated (`VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`,
+`VAPID_SUBJECT`, `CRON_SECRET`, plus `sql/024_push_reminders.sql`); `npm run
+vapid` prints all four, `npm run check` tests the schedule maths. Setup:
+`../docs/SETUP.md` §8; design: `../docs/design/reminders.md`.
 
 ## Generate an OAuth key
 

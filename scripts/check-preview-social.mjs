@@ -1,0 +1,662 @@
+#!/usr/bin/env node
+/**
+ * check-preview-social — the harness's --social fakes (scripts/preview/):
+ * the social fixture's artboard figures (D1, D11, DD5, D12, D13, D15), the
+ * fake AppView's PostgREST answers through the real supabase-js query
+ * builder (@supabase/postgrest-js, the client src/services/supabase.js
+ * wraps), the SQL views it works out (levels, the challenge board,
+ * discovery, referrals), its strictness about columns, the other hosts
+ * (Bluesky AppView, PLC, PDS), the target shortcuts, the run-wide flags,
+ * nothing dated after `now`, and determinism.
+ *
+ * The records that must stay hidden (an unlisted tracker, both directions
+ * of a block, a closed reply gate) are checked by driving the app's OWN
+ * services (src/services/feedService.js, notificationService.js, bundled
+ * with esbuild against the fake AppView), so a regression in a read rule
+ * fails here, not only in a shot.
+ *
+ * `gap` checks set what the app works out, through its own pure code and
+ * the queries its hooks send to this fixture (D15's Sleep tile, the
+ * Autumn kilometres rank on Friends and Home, D14's head count, DD5's
+ * featured card, D12's "Start any day"), beside what the artboard draws:
+ * `ok` when they agree, else a `gap` line, reported, not failed, since the
+ * fix belongs to that screen's owner (or, for D12, to the lexicon).
+ * README.md "Known gaps" lists the ones still open.
+ *
+ * Runs at the artboards' moment in Europe/London, like check-you.
+ *
+ *   node scripts/check-preview-social.mjs   → exits 0, prints a line per check
+ */
+import { spawnSync } from 'node:child_process'
+import { fileURLToPath } from 'node:url'
+
+if (process.env.CHECK_PREVIEW_SOCIAL_CHILD !== '1') {
+  const r = spawnSync(process.execPath, [fileURLToPath(import.meta.url), ...process.argv.slice(2)], {
+    stdio: 'inherit',
+    env: { ...process.env, CHECK_PREVIEW_SOCIAL_CHILD: '1', TZ: 'Europe/London' },
+  })
+  process.exit(r.status ?? 1)
+}
+
+const { ARTBOARD_NOW, BLOCKED, PREVIEW_DID, buildFixture } = await import('./preview/fixture.mjs')
+const S = await import('./preview/socialFixture.mjs')
+const A = await import('./preview/appview.mjs')
+const { makeSocialNet } = await import('./preview/socialNet.mjs')
+const F = await import('./preview/flags.mjs')
+const { deriveLeveling, levelingFromXp } = await import('../src/utils/leveling.js')
+const { joinedCount, rankRows, standingFor, fmtFor, eyebrowFor, whenWords } = await import('../src/utils/groups.js')
+const { PostgrestClient } = await import('@supabase/postgrest-js')
+const { canEngage } = await import('../src/utils/engagement.js')
+const { trackerTile } = await import('../src/utils/friendsProfile.js')
+const { challengeEntries, featuredChallenge, featuredFromDiscovery, featuredKicker, featuredLine, firstName } = await import('../src/utils/friendsGroups.js')
+const { CHALLENGE_SUBSTRATES } = await import('../src/utils/challenge.js')
+const { rankLine } = await import('../src/utils/homeModel.js')
+const { fromStored } = await import('../src/utils/scale.js')
+
+let failed = 0
+let passed = 0
+let gaps = 0
+async function check(name, fn) {
+  try {
+    await fn()
+    passed++
+    console.log(`ok    ${name}`)
+  } catch (e) {
+    failed++
+    console.log(`FAIL  ${name}\n      ${e?.message || e}`)
+  }
+}
+function eq(a, b, what = '') {
+  const x = JSON.stringify(a)
+  const y = JSON.stringify(b)
+  if (x !== y) throw new Error(`${what} ${x} !== ${y}`)
+}
+function ok(cond, what) {
+  if (!cond) throw new Error(what)
+}
+// What the app renders against what the artboard draws: `ok` when they agree,
+// else a `gap` line (not a failure; see the header).
+async function gap(name, fn) {
+  try {
+    const { got, want } = await fn()
+    if (JSON.stringify(got) === JSON.stringify(want)) {
+      passed++
+      console.log(`ok    ${name}`)
+    } else {
+      gaps++
+      console.log(`gap   ${name}\n      renders ${JSON.stringify(got)}, the artboard draws ${JSON.stringify(want)}`)
+    }
+  } catch (e) {
+    failed++
+    console.log(`FAIL  ${name}\n      ${e?.message || e}`)
+  }
+}
+
+const now = new Date(ARTBOARD_NOW)
+const base = buildFixture(PREVIEW_DID, now)
+const social = S.buildSocialFixture(base, now)
+const warnings = []
+const av = A.buildAppView(social, { warn: (m) => warnings.push(m) })
+const did = (key) => social.byKey.get(key).did
+const MIRA = did('mira')
+const BLOCKED_DIDS = BLOCKED.map((b) => b.did)
+const BLOCKER = S.crowdPerson(1299).did // blocked Alex
+const ENTRY = 'to.atpota.tracker.entry'
+const trackerOf = (person, name) => Object.values(social.repos[did(person)]).flat().find((r) => r.value?.name === name && !r.value?.source)
+const miraLead = () => social.repos[MIRA][ENTRY].find((e) => e.value.date === '2026-10-18' && e.value.value === 84)
+
+// The real query builder, its fetch answered by the fake AppView.
+const client = new PostgrestClient('http://preview.test/__appview/rest/v1', {
+  schema: 'trackerapp',
+  fetch: async (url, init = {}) => {
+    const headers = {}
+    new Headers(init.headers || {}).forEach((v, k) => (headers[k] = v))
+    const res = av.handle({ method: init.method || 'GET', url: new URL(url), headers })
+    const body = res.status === 204 || (init.method || 'GET') === 'HEAD' ? null : res.body
+    return new Response(body, { status: res.status, headers: { 'content-type': res.contentType, ...res.headers } })
+  },
+})
+const from = (t) => client.from(t)
+
+// The app's own services, bundled for Node with the AppView pointed at the
+// fake one; their fetches are answered by it and by the other hosts.
+const SERVICE_ORIGIN = 'http://preview.test'
+const net = makeSocialNet({ directory: social.directory, repos: social.repos, did: PREVIEW_DID, counts: av.followCounts })
+const realFetch = globalThis.fetch
+globalThis.fetch = async (u, init = {}) => {
+  const url = new URL(String(u))
+  let res
+  if (url.origin === SERVICE_ORIGIN && url.pathname.startsWith(A.APPVIEW_PATH)) {
+    const headers = {}
+    new Headers(init.headers || {}).forEach((v, k) => (headers[k] = v))
+    res = av.handle({ method: init.method || 'GET', url, headers })
+  } else res = net.handle(url, 'fetch')
+  if (!res) return realFetch ? new Response('{}', { status: 200, headers: { 'content-type': 'application/json' } }) : null
+  const body = res.status === 204 || (init.method || 'GET') === 'HEAD' ? null : res.body
+  return new Response(body, { status: res.status, headers: { 'content-type': res.contentType, ...res.headers } })
+}
+async function bundled(rel) {
+  const { build } = await import('esbuild')
+  const out = await build({
+    entryPoints: [fileURLToPath(new URL(`../${rel}`, import.meta.url))],
+    bundle: true,
+    write: false,
+    format: 'esm',
+    platform: 'node',
+    jsx: 'automatic',
+    logLevel: 'silent',
+    define: {
+      'import.meta.env': JSON.stringify({ VITE_SUPABASE_URL: `${SERVICE_ORIGIN}${A.APPVIEW_PATH}`, VITE_SUPABASE_ANON_KEY: A.APPVIEW_ANON_KEY }),
+      'process.env.NODE_ENV': '"production"',
+    },
+  })
+  return import(`data:text/javascript;base64,${Buffer.from(out.outputFiles[0].text).toString('base64')}`)
+}
+const feed = await bundled('src/services/feedService.js')
+const notifications = await bundled('src/services/notificationService.js')
+
+// ------------------------------------------------------------- the fixture
+
+await check("Alex: the AppView level is D16's (4160, Level 9 Committed, 340 to 10); the --social like is left out of it, the local derivation counts it", () => {
+  const row = av.views.trackerapp_levels.find((r) => r.did === PREVIEW_DID)
+  eq(row.xp, deriveLeveling(base.snapshot).xp, 'the default fixture derivation')
+  eq(row.xp, 4160, 'xp')
+  const lv = levelingFromXp(row.xp)
+  eq([lv.level, lv.title], [9, 'Committed'], 'level')
+  eq(row.referrals, 0, 'referrals (no XP the artboard does not show)')
+  eq(row.likes, 0, 'likes counted in the view')
+  // The trade-off (README): offline, before the AppView answers, You reads 4162.
+  eq(deriveLeveling(social.snapshot).xp, 4162, 'local derivation with the like')
+  eq(social.own.map((o) => o.collection).sort(), ['app.bsky.graph.follow', 'app.bsky.graph.follow', 'to.atpota.tracker.like'], 'own records')
+  eq((base.records['to.atpota.tracker.like'] || []).length, 0, 'base.records untouched')
+  eq(base.snapshot.likes, [], 'base snapshot untouched')
+})
+
+await check('parity holds on the variants too (each the SQL sum over the indexed rows)', () => {
+  for (const variant of ['evening:done', 'journal', 'depth,legacy-extra', 'connected', 'dashboards']) {
+    const b = buildFixture(PREVIEW_DID, now, { variant })
+    const v = A.buildAppView(S.buildSocialFixture(b, now))
+    eq(v.views.trackerapp_levels.find((r) => r.did === PREVIEW_DID).xp, deriveLeveling(b.snapshot).xp, variant)
+  }
+})
+
+await check('Autumn kilometres board (D13): Jonas 58.3, Mira 52.0, Alex 47.6, Ana 31.0, Sam 22.4, Tomas 9.8', async () => {
+  const autumn = base.snapshot.challenges.find((c) => c.value.name === 'Autumn kilometres')
+  const { data, error } = await from('trackerapp_challenge_leaderboard').select('participant_did,participant_handle,total,days_logged,rank_by').eq('challenge_uri', autumn.uri).limit(200)
+  eq(error, null, 'error')
+  const rows = [...data].sort((a, b) => b.total - a.total).map((r) => [r.participant_handle.split('.')[0], r.total, r.rank_by])
+  eq(rows, [['jonasberg', 583, 'total'], ['miraokafor', 520, 'total'], ['alexrivera', 476, 'total'], ['anaruiz', 310, 'total'], ['samlee', 224, 'total'], ['tomaskral', 98, 'total']])
+})
+
+await check('time boards (sql/022): Read every day has rows for Mira, Sam and Alex, days logged ranked', () => {
+  const read = base.snapshot.challenges.find((c) => c.value.name === 'Read every day')
+  const rows = av.views.trackerapp_challenge_leaderboard.filter((r) => r.challenge_uri === read.uri)
+  eq(rows.map((r) => r.participant_handle.split('.')[0]).sort(), ['alexrivera', 'miraokafor', 'samlee'])
+  ok(rows.every((r) => r.days_logged > 0 && r.total > 0), 'days and seconds')
+  eq([...new Set(rows.map((r) => r.rank_by))], [read.value.goal?.type === 'streak' ? 'days_logged' : 'total'], 'rank_by')
+  ok(A.BOARD_SUBSTRATES.includes('time'), 'time is summed')
+})
+
+await check('an invite-only board counts only its list (sql/020): Sunday long runs', () => {
+  const sundays = social.challenges.find((c) => c.value.name === 'Sunday long runs')
+  const rows = av.views.trackerapp_challenge_leaderboard.filter((r) => r.challenge_uri === sundays.uri)
+  ok(rows.length >= 2 && rows.every((r) => sundays.value.allowlist.includes(r.participant_did)), `rows ${rows.length}`)
+  ok(!av.views.trackerapp_tracker_discovery.some((r) => r.uri === sundays.uri), 'not in discovery')
+})
+
+await check('Mira (D15): 212 followers, 180 following, Level 14 Dedicated, no supporter chip (Priya has it), her own bio', async () => {
+  const followers = await from('trackerapp_follow_records').select('*', { count: 'exact', head: true }).eq('subject_did', MIRA)
+  const following = await from('trackerapp_follow_records').select('*', { count: 'exact', head: true }).eq('did', MIRA)
+  eq([followers.count, following.count, followers.data], [212, 180, null])
+  const { data } = await from('trackerapp_levels').select('did,handle,xp,equipped_badge').eq('did', MIRA).maybeSingle()
+  const lv = levelingFromXp(data.xp)
+  eq([lv.level, lv.title, data.equipped_badge], [14, 'Dedicated', 'onFire'])
+  const sup = await from('trackerapp_supporters').select('did').eq('status', 'active').in('did', [MIRA, did('jonas'), did('priya'), PREVIEW_DID])
+  eq(sup.data.map((r) => r.did), [did('priya')], 'active supporters (Jonas cancelled)')
+  eq([...(await feed.loadSupporterSet([MIRA, did('priya')]))], [did('priya')], "the app's supporter read")
+  const profile = social.repos[MIRA]['to.atpota.tracker.profile'][0].value
+  eq(profile.description, 'Runner, slow gardener, reads on the bus.')
+})
+
+await check("Mira this week, the fixture's side of D15: Run 32.1 km, Reading 5h 05m, the chard note last, five nights of Sleep averaging 7h 20m", () => {
+  const mon = '2026-10-12'
+  const entries = social.repos[MIRA]['to.atpota.tracker.entry'].map((e) => e.value)
+  const tracker = (name) => Object.values(social.repos[MIRA]).flat().find((r) => r.value?.name === name).uri
+  const week = (name) => entries.filter((e) => e.tracker === tracker(name) && e.date >= mon)
+  eq(week('Run').reduce((a, e) => a + e.value, 0), 321, 'run')
+  eq(week('Reading').reduce((a, e) => a + e.value, 0) / 60, 305, 'reading minutes')
+  const notes = entries.filter((e) => e.tracker === tracker('Garden log')).sort((a, b) => a.createdAt.localeCompare(b.createdAt))
+  eq(notes.at(-1).note, 'Picked chard. Last of the tomatoes are on the sill.')
+  const sleep = week('Sleep')
+  eq(sleep.reduce((a, e) => a + e.value, 0) / sleep.length / 60, 440, 'sleep minutes a night')
+})
+
+await gap("D15 Mira's Sleep tile: '7h 20m · average this week' (a mean goal; friendsProfile.trackerTile)", () => {
+  const row = av.views.trackerapp_tracker_discovery.find((r) => r.did === MIRA && r.name === 'Sleep')
+  const entries = social.repos[MIRA][ENTRY].filter((e) => e.value.tracker === row.uri).map((e) => ({ uri: e.uri, value: e.value }))
+  const tile = trackerTile(row, entries, now)
+  return { got: [tile.value, tile.note], want: ['7h 20m', 'average this week'] }
+})
+
+// The board every surface reads (hooks/useChallengeBoard over
+// useChallengeStandings' query), ranked and worded by the app's own utils.
+const autumn = base.snapshot.challenges.find((c) => c.value.name === 'Autumn kilometres')
+const personOf = (d) => [...social.directory.values()].find((p) => p.did === d) || null
+async function publicBoard(challenge) {
+  const v = challenge.value
+  const { data } = await from('trackerapp_challenge_leaderboard').select('participant_did,participant_handle,total,days_logged,rank_by').eq('challenge_uri', challenge.uri).limit(200)
+  const rows = data.map((r) => ({ id: r.participant_did, did: r.participant_did, current: fromStored(Number(r.total) || 0, v.template?.scale || 0), you: r.participant_did === PREVIEW_DID }))
+  return rankRows(rows, v)
+}
+
+await gap("D11, DD5: Autumn kilometres card and rail row '3rd of 6'; DD1's rail top three and '4.4 km to 2nd.' (GroupsStrip, HomeChallenge, via useChallengeBoard)", async () => {
+  const v = autumn.value
+  const ranked = await publicBoard(autumn)
+  const st = standingFor({ v, board: ranked.length > 1 ? ranked : null })
+  const top = ranked.slice(0, 3).map((r) => [r.rank, r.you ? 'You' : personOf(r.did)?.displayName, fmtFor(v, 'reach')(r.current)])
+  const gapLine = rankLine(ranked.map((r) => ({ you: r.you, current: r.current })), fmtFor(v, 'reach'), 'km')
+  return {
+    got: [`${st.strong} ${st.rest}`, top, gapLine],
+    want: ['3rd of 6', [[1, 'Jonas Berg', '58.3'], [2, 'Mira Okafor', '52.0'], [3, 'You', '47.6']], '4.4 km to 2nd.'],
+  }
+})
+
+await gap("D14: '100 km in November' reads 'Public challenge · 214 people' from the participant count; its board is empty before 1 November (Challenge.jsx, useChallengePeople)", async () => {
+  const nov = social.challenges.find((c) => c.value.name === '100 km in November')
+  const people = await from('trackerapp_challenge_participant_records').select('challenge_uri', { count: 'exact', head: true }).eq('challenge_uri', nov.uri)
+  const board = await from('trackerapp_challenge_leaderboard').select('participant_did').eq('challenge_uri', nov.uri)
+  return { got: [eyebrowFor({ visibility: nov.value.visibility, count: people.count }), board.data.length], want: ['Public challenge · 214 people', 0] }
+})
+
+await gap("DD5's featured rail card: 'Public challenge · starts Sunday 1 November', '100 km in November', '214 people in, including Jonas' (useFeaturedChallenge)", async () => {
+  // As the hook reads it: none of Alex's own is upcoming, so the AppView's
+  // open challenges (useChallengeDiscovery's queries and filter), the first
+  // still to start, its count, and the first person Alex follows who is in.
+  const entries = challengeEntries({ challenges: base.snapshot.challenges, participations: base.snapshot.participations, now })
+  ok(!featuredChallenge(entries), "none of Alex's own")
+  const mine = new Set(entries.map((e) => e.uri))
+  const blocked = new Set([...BLOCKED_DIDS, BLOCKER])
+  const up = await from('trackerapp_challenge_records').select('uri,did,handle,name,start_date,end_date,visibility,record').eq('visibility', 'public').gt('start_date', now.toISOString()).order('start_date', { ascending: true }).limit(24)
+  const open = up.data.filter((r) => {
+    const v = r.record || {}
+    const allow = Array.isArray(v.allowlist) ? v.allowlist : []
+    return !mine.has(r.uri) && !blocked.has(r.did) && CHALLENGE_SUBSTRATES.includes(v.substrate) && (!allow.length || allow.includes(PREVIEW_DID))
+  })
+  const items = await Promise.all(
+    open.slice(0, 3).map(async (r) => ({ uri: r.uri, did: r.did, value: r.record, joined: (await from('trackerapp_challenge_participant_records').select('challenge_uri', { count: 'exact', head: true }).eq('challenge_uri', r.uri)).count })),
+  )
+  const found = featuredFromDiscovery(items, now)
+  const follows = base.snapshot.follows.map((f) => f.value.subject)
+  const inIt = await from('trackerapp_challenge_participant_records').select('did,created_at').eq('challenge_uri', found.uri).in('did', follows).order('created_at', { ascending: true }).limit(1)
+  const entry = { ...found, including: firstName(personOf(inIt.data[0]?.did)) }
+  return {
+    got: [featuredKicker(entry, 'en-GB'), entry.name, featuredLine(entry)],
+    want: ['Public challenge · starts Sunday 1 November', '100 km in November', '214 people in, including Jonas'],
+  }
+})
+
+await check("the featured card's words and pick: one person, no count (the description), a first name or a handle; only a challenge still to start", () => {
+  const entry = (people, including = '') => ({ challenge: { value: { description: 'Reach 100 km.' } }, people, including })
+  eq([featuredLine(entry(1)), featuredLine(entry(1204, 'Jonas')), featuredLine(entry(0)), featuredLine(null)], ['1 person in', '1,204 people in, including Jonas', 'Reach 100 km.', ''])
+  eq([firstName({ displayName: 'Jonas Berg' }), firstName({ handle: 'tk.bsky.social' }), firstName({})], ['Jonas', '@tk.bsky.social', ''])
+  const glasses = social.challenges.find((c) => c.value.name === '8 glasses, 30 days')
+  eq(featuredFromDiscovery([{ uri: glasses.uri, value: glasses.value, joined: 1204 }], now), null, 'a running one is not featured')
+})
+
+// A data-model gap, not a screen's: the challenge lexicon requires a start
+// and an end, so D12's rolling "Start any day" has no record to say it; the
+// fixture runs 8 glasses, 30 days to 31 December instead.
+await gap("D12: 8 glasses, 30 days 'Start any day' (the lexicon has no rolling window; Groups' whenWords)", () => {
+  const glasses = social.challenges.find((c) => c.value.name === '8 glasses, 30 days')
+  return { got: whenWords(glasses.value, now), want: 'Start any day' }
+})
+
+await check('today (D1, D11, DD5): Mira 20:06 to 20:12, Sam 19:10 to 19:15, Jonas 07:30 to 07:40, nobody else followed', async () => {
+  const followees = base.snapshot.follows.map((f) => f.value.subject)
+  const { data } = await from('trackerapp_entry_records')
+    .select('*')
+    .eq('visibility', 'public')
+    .or('backfill.is.null,backfill.eq.false')
+    .in('did', followees)
+    .gte('entry_date', '2026-10-17')
+    .order('indexed_at', { ascending: false })
+    .limit(40)
+  const today = data.filter((e) => e.created_at.startsWith('2026-10-18'))
+  const hhmm = (iso) => new Date(iso).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })
+  const by = (k) => today.filter((e) => e.did === did(k)).map((e) => hhmm(e.created_at))
+  eq(by('mira'), ['20:12', '20:10', '20:08', '20:06'], 'mira')
+  eq(by('sam'), ['19:15', '19:10'], 'sam')
+  eq(by('jonas'), ['07:40', '07:35', '07:30'], 'jonas')
+  const run = today.find((e) => e.did === MIRA && e.tracker_kind === 'number' && e.value === 84)
+  eq(run.note, 'Canal loop, finally dry.')
+  const jonasSleep = today.find((e) => e.did === did('jonas') && e.tracker_kind === 'time')
+  eq([jonasSleep.value, jonasSleep.entry_date], [410 * 60, '2026-10-17'], 'sleep 6h 50m, its day the night it started')
+})
+
+await check("Mira's lead (D11, DD5): 3 likes, Alex's among them (the filled heart), Sam's reply; blocked-one's like and reply hidden", async () => {
+  const lead = miraLead()
+  const likes = await from('trackerapp_like_records').select('did').eq('subject', lead.uri)
+  eq(likes.data.map((l) => l.did).sort(), [did('jonas'), did('sam'), PREVIEW_DID, BLOCKED_DIDS[0]].sort(), 'indexed likes')
+  const e = await feed.loadEngagement(lead.uri, PREVIEW_DID, BLOCKED_DIDS)
+  eq([e.likeCount, e.likedByMe], [3, true], 'the thread (loadEngagement)')
+  eq(e.comments.map((c) => [c.handle, c.text]), [['samlee.bsky.social', 'Dry at last. Same loop tomorrow?']], 'replies')
+  // Alex's like is in the live repo and the cold paint too.
+  eq(social.snapshot.likes.map((l) => l.value.subject), [lead.uri], 'snapshot likes')
+  ok(social.repos[PREVIEW_DID]['to.atpota.tracker.like'].some((l) => l.value.subject === lead.uri), "Alex's repo")
+})
+
+await check('Starting soon (D12, D14): 100 km in November, 214 joined (Jonas too); 8 glasses, 30 days, 1.2k', async () => {
+  const nowIso = now.toISOString()
+  const up = await from('trackerapp_challenge_records').select('uri,did,handle,name,start_date,end_date,visibility,record').eq('visibility', 'public').gt('start_date', nowIso).order('start_date', { ascending: true }).limit(24)
+  const running = await from('trackerapp_challenge_records').select('uri,name').eq('visibility', 'public').lte('start_date', nowIso).gte('end_date', nowIso).order('start_date', { ascending: false }).limit(24)
+  eq(up.data.map((r) => r.name), ['100 km in November'])
+  ok(running.data.some((r) => r.name === '8 glasses, 30 days'), 'running: 8 glasses')
+  const count = async (name) => (await from('trackerapp_challenge_participant_records').select('challenge_uri', { count: 'exact', head: true }).eq('challenge_uri', social.challenges.find((c) => c.value.name === name).uri)).count
+  eq([await count('100 km in November'), joinedCount(await count('8 glasses, 30 days'))], [214, '1.2k'])
+  const nov = social.challenges.find((c) => c.value.name === '100 km in November')
+  ok(av.tables.get('trackerapp_challenge_participant_records').some((p) => p.challenge_uri === nov.uri && p.did === did('jonas')), 'Jonas is in')
+})
+
+await check("Alex's notifications (the app's read): a like, a reply, a follow, an invite, joins; 5 new since last night, none from a blocked account", async () => {
+  const { ok: read, items } = await notifications.loadNotificationsResult(PREVIEW_DID, 50, BLOCKED_DIDS)
+  ok(read, 'read ok')
+  const types = new Set(items.map((n) => n.type))
+  for (const t of ['like', 'comment', 'follow', 'challenge_invite', 'challenge_join']) ok(types.has(t), `has ${t}`)
+  const fresh = items.filter((n) => Date.parse(n.indexed_at) > social.notifSeen)
+  eq(fresh.length, 5, 'new')
+  ok(items.length > fresh.length, 'some read')
+  ok(new Set(items.map((n) => n.indexed_at.slice(0, 10))).size >= 4, 'several days')
+  ok(items.every((n) => n.actor_did !== PREVIEW_DID), 'no self-notifications')
+  ok(items.every((n) => !BLOCKED_DIDS.includes(n.actor_did) && n.actor_did !== BLOCKER), 'no blocked actor')
+  eq(items.find((n) => n.type === 'challenge_invite').record, { name: 'Sunday long runs' })
+  // The table itself holds blocked-one's follow: the read rule is what hides it.
+  const { data } = await from('trackerapp_notifications').select('actor_did,type').eq('recipient_did', PREVIEW_DID)
+  ok(data.some((n) => n.actor_did === BLOCKED_DIDS[0] && n.type === 'follow'), "blocked-one's follow is indexed")
+})
+
+await check('blocks both ways: Alex blocked two, one crowd account blocked Alex; the exclusion set has all three', async () => {
+  const { data } = await from('trackerapp_block_records').select('did,subject_did').or(`did.eq.${PREVIEW_DID},subject_did.eq.${PREVIEW_DID}`)
+  eq(data.length, 3)
+  eq([...(await feed.loadBlockExclusion(PREVIEW_DID, []))].sort(), [...BLOCKED_DIDS, BLOCKER].sort())
+})
+
+await check("HIDDEN: All, Following and Mira's profile never show her unlisted Mood, blocked-one or the account that blocked Alex", async () => {
+  const mood = trackerOf('mira', 'Mood')
+  ok(mood && mood.value.visibility === 'unlisted', 'Mira has an unlisted Mood')
+  const tonight = social.repos[MIRA][ENTRY].find((e) => e.value.tracker === mood.uri && e.value.date === '2026-10-18')
+  eq(tonight.value.createdAt.slice(11, 16), '19:11', "rated inside her card's window (20:11 local)")
+  const hidden = (items) => items.filter((i) => i.trackerUri === mood.uri || i.actorDid === BLOCKED_DIDS[0] || i.actorDid === BLOCKER)
+  const all = await feed.loadGlobalFeed({ viewerDid: PREVIEW_DID, blockedDids: BLOCKED_DIDS, limit: 60 })
+  ok(all.some((i) => i.uri === miraLead().uri), "All has Mira's lead")
+  eq(hidden(all).map((i) => `${i.actorHandle} ${i.name}`), [], 'All')
+  const following = await feed.loadFollowingFeed({ did: PREVIEW_DID, blockedDids: BLOCKED_DIDS, limit: 60 })
+  ok(following.items.length > 0, 'Following has rows')
+  eq(hidden(following.items).map((i) => i.name), [], 'Following')
+  const hers = await feed.loadUserFeed({ did: MIRA, viewerDid: PREVIEW_DID, blockedDids: BLOCKED_DIDS, limit: 60 })
+  eq(hidden(hers).map((i) => i.name), [], "Mira's activity")
+  eq((await feed.loadPublicTrackers(MIRA)).filter((t) => t.name === 'Mood'), [], "Mira's trackers")
+  eq(await feed.loadUserFeed({ did: BLOCKER, viewerDid: PREVIEW_DID, blockedDids: BLOCKED_DIDS }), [], "the blocker's profile")
+  // …and they are there to hide: the table holds every one of them.
+  const { data } = await from('trackerapp_entry_records').select('did,tracker_uri,visibility').or(`tracker_uri.eq.${mood.uri},did.eq.${BLOCKED_DIDS[0]},did.eq.${BLOCKER}`)
+  eq([...new Set(data.map((e) => `${e.did === MIRA ? 'mira' : e.did === BLOCKER ? 'blocker' : 'blocked-one'} ${e.visibility}`))].sort(), ['blocked-one public', 'blocker public', 'mira unlisted'])
+})
+
+await check("HIDDEN rule, other way: Sam's unlisted Run still counts on Autumn kilometres (enrolment is the grant)", async () => {
+  const run = trackerOf('sam', 'Run')
+  eq(run.value.visibility, 'unlisted', 'unlisted')
+  const autumn = base.snapshot.challenges.find((c) => c.value.name === 'Autumn kilometres')
+  const { data } = await from('trackerapp_challenge_leaderboard').select('participant_did,total').eq('challenge_uri', autumn.uri).eq('participant_did', did('sam'))
+  eq(data, [{ participant_did: did('sam'), total: 224 }])
+  eq((await feed.loadPublicTrackers(did('sam'))).filter((t) => t.name === 'Run'), [], 'off his profile')
+})
+
+await check("reply gates: Ben takes replies only from people he follows and doesn't follow Alex; Ana does, Tomas only from his followers", async () => {
+  const gate = async (who, name) => {
+    const t = trackerOf(who, name)
+    const rel = await feed.loadRelationship(PREVIEW_DID, did(who))
+    return canEngage({ ownerDid: did(who), viewerDid: PREVIEW_DID, mode: t.value.engagement, rel })
+  }
+  eq([await gate('ben', 'Guitar practice'), await gate('ana', 'Run'), await gate('tomas', 'Run')], [false, true, false])
+})
+
+await check("Mira's people pages, newest first: the named people before the crowd; crowd neighbours never share a surname", async () => {
+  const followers = await feed.loadFollowerDids(MIRA, 300)
+  eq(followers.length, 212, 'followers')
+  const first = followers.slice(0, 6)
+  for (const k of ['jonas', 'sam', 'ana', 'priya']) ok(first.includes(did(k)), `${k} on the first screen`)
+  const crowd = Array.from({ length: S.CROWD_SIZE }, (_, i) => S.crowdPerson(i))
+  eq(new Set(crowd.map((p) => p.handle)).size, S.CROWD_SIZE, 'unique handles')
+  ok(crowd.every((p, i) => i === 0 || p.displayName.split(' ')[1] !== crowd[i - 1].displayName.split(' ')[1]), 'neighbours differ')
+})
+
+await check('discovery: public, not archived, save counts, nobody’s unlisted copies', async () => {
+  const { data } = await from('trackerapp_tracker_discovery').select('uri,did,handle,kind,name,description,icon,unit,save_count,created_at,record').order('save_count', { ascending: false }).order('created_at', { ascending: false }).limit(60)
+  ok(data.every((r) => r.record.visibility === 'public'), 'all public')
+  eq([data[0].handle, data[0].name, data[0].save_count], ['jonasberg.bsky.social', 'Run', 31])
+  const time = await from('trackerapp_tracker_discovery').select('name').eq('kind', 'time').ilike('name', '%read%')
+  eq(time.data.map((r) => r.name).sort(), ['Reading', 'Reading', 'Reading'])
+  ok(!data.some((r) => r.did === did('sam') && r.name === 'Run'), "Sam's unlisted Run")
+  const mine = await from('trackerapp_tracker_discovery').select('uri,did,handle,kind,name,description,icon,unit,save_count,created_at,record').eq('did', MIRA).order('created_at', { ascending: false }).limit(30)
+  eq(mine.data.map((r) => r.name).slice(0, 4), ['Run', 'Garden log', 'Sleep', 'Reading'], "D15's tile order")
+})
+
+await check('referrals: Mira 5, Jonas 2, Alex none', async () => {
+  const { data } = await from('trackerapp_referrals').select('referrer_did,handle,referrals').order('referrals', { ascending: false }).limit(25)
+  eq(data.map((r) => [r.handle, r.referrals]), [['miraokafor.bsky.social', 5], ['jonasberg.bsky.social', 2]])
+  const mineRow = await from('trackerapp_referrals').select('referrals').eq('referrer_did', PREVIEW_DID).maybeSingle()
+  eq([mineRow.data, mineRow.error], [null, null])
+})
+
+await check('leaderboard order: Jonas, Mira, Priya, Ana, then Alex', async () => {
+  const { data } = await from('trackerapp_levels').select('did,handle,xp,equipped_badge').order('xp', { ascending: false }).limit(50)
+  eq(data.slice(0, 5).map((r) => r.handle.split('.')[0]), ['jonasberg', 'miraokafor', 'priyanair', 'anaruiz', 'alexrivera'])
+  eq(data.length, 50)
+})
+
+// --------------------------------------------------------------- PostgREST
+
+await check('PostgREST: not.in, nested or/and, is, ilike, order with nulls, offset and Range, count, the object Accept', async () => {
+  const rows = [
+    { id: 1, a: 'x', n: 3, b: null, t: '2026-10-01T10:00:00.000Z', j: { k: 'v' } },
+    { id: 2, a: 'y', n: 1, b: true, t: '2026-10-02T10:00:00.000Z', j: { k: 'w' } },
+    { id: 3, a: 'x,y', n: 2, b: false, t: '2026-10-03T10:00:00.000Z', j: null },
+  ]
+  const q = (qs, headers = {}) => A.runQuery(rows, new URLSearchParams(qs), headers).rows.map((r) => r.id)
+  eq(q('id=not.in.(1,2)'), [3])
+  eq(q('a=in.("x,y",x)'), [1, 3])
+  eq(q('or=(n.gte.3,and(b.is.false,a.like.x*))'), [1, 3])
+  eq(q('not.or=(n.eq.1,n.eq.2)'), [1])
+  eq(q('b=is.null'), [1])
+  eq(q('b=not.is.null'), [2, 3])
+  eq(q('b=neq.true'), [3], 'NULL never compares')
+  eq(q('a=ilike.X'), [1])
+  eq(q('t=lt.2026-10-02T12:00:00%2B00:00&order=t.desc'), [2, 1])
+  eq(q('order=b.asc'), [3, 2, 1], 'nulls last ascending')
+  eq(q('order=b.desc'), [1, 2, 3], 'nulls first descending')
+  eq(q('order=b.desc.nullslast,id.asc'), [2, 3, 1])
+  eq(q('j->>k=eq.w'), [2])
+  eq(q('order=id.asc&offset=1&limit=1'), [2])
+  eq(q('order=id.asc', { range: '1-2' }), [2, 3])
+  eq(A.runQuery(rows, new URLSearchParams('select=id,kk:j->>k,x(*)')).rows[0], { id: 1, kk: 'v', x: null })
+  const one = await from('trackerapp_levels').select('did').eq('did', MIRA).single()
+  eq(one.data, { did: MIRA })
+  const none = await from('trackerapp_levels').select('did').eq('did', 'did:plc:nobody').single()
+  eq(none.status, 406)
+  const unknown = await from('trackerapp_no_such_view').select('*')
+  eq([unknown.data, unknown.error], [[], null])
+  const rpc = await client.rpc('trackerapp_anything', {})
+  eq(rpc.data, [])
+})
+
+await check('PostgREST is strict about columns: an unknown one in a select, filter or order is 400 42703, reported; the SQL-only ones (unit, scale) answer', async () => {
+  warnings.length = 0
+  const sel = await from('trackerapp_tracker_records').select('uri,nmae').limit(1)
+  eq([sel.status, sel.error?.code, sel.error?.message], [400, '42703', 'column trackerapp_tracker_records.nmae does not exist'], 'select')
+  const fil = await from('trackerapp_tracker_records').select('uri').eq('visibilty', 'public')
+  eq([fil.status, fil.error?.code], [400, '42703'], 'filter')
+  const lg = await from('trackerapp_entry_records').select('uri').or('backfil.is.null,backfill.eq.false')
+  eq(lg.status, 400, 'or tree')
+  const ord = await from('trackerapp_levels').select('did').order('xpp', { ascending: false })
+  eq([ord.status, ord.error?.message], [400, 'column trackerapp_levels.xpp does not exist'], 'order on a view')
+  eq(warnings.length, 4, 'each reported')
+  // What the app selects from the tracker table (feedService#enrichEntries): unit, scale and fields are
+  // SQL columns the consumer no longer fills.
+  const real = await from('trackerapp_tracker_records').select('uri,name,icon,kind,input_method,unit,scale,color,fields,engagement,record').eq('did', MIRA).limit(2)
+  eq([real.status, real.data.length, real.data[0].unit, real.data[0].scale], [200, 2, null, null], 'SQL-only columns')
+  const json = await from('trackerapp_entry_records').select('uri,r:record->>note').eq('did', MIRA).limit(1)
+  eq(json.status, 200, 'json arrow on a real column')
+  const empty = await from('trackerapp_reports').select('id').limit(1)
+  eq([empty.status, empty.data], [200, []], 'a table the SQL has and nothing reached')
+})
+
+await check('the fake AppView never throws, and stands in for a sick one: a bad pattern is 500; --appview error, empty', async () => {
+  warnings.length = 0
+  const res = av.handle({ method: 'GET', url: new URL(`http://preview.test${A.APPVIEW_PATH}/rest/v1/trackerapp_tracker_records?select=uri&name=imatch.(abc`), headers: {} })
+  eq([res.status, JSON.parse(res.body).code], [500, 'XX000'], 'bad regex')
+  const res2 = av.handle({ method: 'GET', url: new URL(`http://preview.test${A.APPVIEW_PATH}/rest/v1/%E0%A4%A`), headers: {} })
+  eq(res2.status, 500, 'a malformed name')
+  eq(warnings.length, 2, 'both reported')
+  const url = new URL(`http://preview.test${A.APPVIEW_PATH}/rest/v1/trackerapp_levels?select=did`)
+  const sick = A.buildAppView(social, { mode: 'error', warn: () => {} })
+  eq(sick.handle({ method: 'GET', url, headers: {} }).status, 500, 'error')
+  const fresh = A.buildAppView(social, { mode: 'empty', warn: () => {} })
+  const e = fresh.handle({ method: 'GET', url, headers: { prefer: 'count=exact' } })
+  eq([e.status, e.body, e.headers['content-range']], [200, '[]', '*/0'], 'empty')
+  eq(A.APPVIEW_MODES, ['hold', 'error', 'empty'])
+})
+
+// ---------------------------------------------------------- the other hosts
+
+await check('the other hosts: profiles, handles, typeahead, DID documents, PDS reads newest first with a cursor', async () => {
+  const net = makeSocialNet({ directory: social.directory, repos: social.repos, did: PREVIEW_DID, counts: av.followCounts })
+  const get = (u) => {
+    const r = net.handle(new URL(u), 'fetch')
+    return r ? { status: r.status, body: JSON.parse(r.body) } : null
+  }
+  const profiles = get(`https://public.api.bsky.app/xrpc/app.bsky.actor.getProfiles?actors=${MIRA}&actors=did:plc:nobody`)
+  eq(profiles.body.profiles.map((p) => [p.handle, p.displayName, p.followersCount]), [['miraokafor.bsky.social', 'Mira Okafor', 212]])
+  eq(get('https://public.api.bsky.app/xrpc/com.atproto.identity.resolveHandle?handle=miraokafor.bsky.social').body.did, MIRA)
+  eq(get('https://public.api.bsky.app/xrpc/com.atproto.identity.resolveHandle?handle=nobody.test').status, 400)
+  eq(get('https://public.api.bsky.app/xrpc/app.bsky.actor.searchActorsTypeahead?q=mi&limit=3').body.actors[0].handle, 'miraokafor.bsky.social')
+  const doc = get(`https://plc.directory/${encodeURIComponent(MIRA)}`).body
+  eq(doc.service[0].serviceEndpoint, S.SOCIAL_PDS)
+  eq(get('https://plc.directory/did%3Aplc%3Anobody').status, 404)
+  const pds = `${S.SOCIAL_PDS}/xrpc`
+  eq(get(`${pds}/com.atproto.repo.getRecord?repo=${MIRA}&collection=to.atpota.tracker.profile&rkey=self`).body.value.displayName, 'Mira Okafor')
+  eq(get(`${pds}/com.atproto.repo.getRecord?repo=${MIRA}&collection=to.atpota.tracker.preferences&rkey=self`).status, 400)
+  const jonas = did('jonas')
+  const p1 = get(`${pds}/com.atproto.repo.listRecords?repo=${jonas}&collection=to.atpota.tracker.checkin&limit=10`).body
+  const p2 = get(`${pds}/com.atproto.repo.listRecords?repo=${jonas}&collection=to.atpota.tracker.checkin&limit=10&cursor=${p1.cursor}`).body
+  ok(p1.records.length === 10 && p1.cursor && p2.records.length === 10, 'two pages')
+  ok(p1.records[0].uri > p1.records[9].uri && p1.records[9].uri > p2.records[0].uri, 'newest first, no overlap')
+  ok(net.handle(new URL('https://cdn.bsky.app/img.jpg'), 'image') === null, 'images fall through to the GIF stub')
+  const many = Array.from({ length: 26 }, (_, i) => `actors=${S.crowdPerson(i).did}`).join('&')
+  eq(get(`https://public.api.bsky.app/xrpc/app.bsky.actor.getProfiles?${many}`).status, 400, 'more than 25 actors')
+  const follows = get(`https://public.api.bsky.app/xrpc/app.bsky.graph.getFollows?actor=${PREVIEW_DID}`).body
+  eq(follows.follows.map((f) => f.displayName), ['Ben Ortiz', 'Priya Nair'], "DD5's 'You follow them on Bluesky'")
+  // --referral alone: who people are, but no PDS or DID documents.
+  const idOnly = makeSocialNet({ directory: S.buildDirectory(base), repos: null, did: PREVIEW_DID })
+  ok(idOnly.handle(new URL(`https://plc.directory/${MIRA}`), 'fetch') === null, 'identity only')
+  ok(idOnly.handle(new URL('https://public.api.bsky.app/xrpc/com.atproto.identity.resolveHandle?handle=miraokafor.bsky.social'), 'fetch'), 'resolves')
+})
+
+// ---------------------------------------------------- shortcuts and flags
+
+await check("targets: activity:Mira is her newest card's lead (Run), detail:Mira/Run, challenge:100 km in November", () => {
+  const lead = social.repos[MIRA]['to.atpota.tracker.entry'].find((e) => e.value.date === '2026-10-18' && e.value.value === 84)
+  eq(S.socialPath('activity', 'Mira', social), `/activity/${MIRA}/${lead.uri.split('/').pop()}`)
+  ok(/^\/profile\/did:plc:preview7friend7mira\/to\.atpota\.tracker\.number\/\w+$/.test(S.socialPath('detail', 'Mira/Run', social)), 'detail')
+  ok(S.socialPath('challenge', '100 km in November', social).startsWith(`/challenge/${did('ana')}/`), 'challenge')
+  eq(S.socialPath('challenge', 'Autumn kilometres', social), null, "Alex's own resolve the usual way")
+  eq(S.socialPath('detail', 'Run', social), null, 'a tracker name is not a person')
+  eq(S.socialPath('person', 'rowan/following', social), `/profile/${did('rowan')}/following`)
+  eq(S.referrerRef('mira', base), 'miraokafor.bsky.social')
+  eq(S.referrerRef(MIRA, base), MIRA)
+})
+
+await check('flags: file suffixes, the Stripe answers, unique blob refs, the write log', () => {
+  eq(F.flagSuffix({}), '')
+  eq(F.flagSuffix({ social: true, stripe: 'supporter', offline: true }), '-social-stripe-supporter-offline')
+  const status = (mode) => JSON.parse(F.bffExtra('/api/stripe/status', { http: 'GET', stripe: mode, state: { blobs: 0 } }).body)
+  eq([status('off').stripeConfigured, status('configured').supporter, status('supporter').supporter.active], [false, null, true])
+  eq(F.bffExtra('/api/stripe/status', { http: 'GET', stripe: null, state: { blobs: 0 } }), null, 'without --stripe: the old answer')
+  eq(F.bffExtra('/api/stripe/create-checkout-session', { http: 'POST', postData: 'plan=yearly', state: { blobs: 0 } }).status, 204)
+  const st = { blobs: 0 }
+  const blob = () => JSON.parse(F.bffExtra('/oauth/upload-blob', { http: 'POST', postData: JSON.stringify({ blob: 'AAAA', encoding: 'image/jpeg' }), state: st }).body).data.blob
+  ok(blob().ref.$link !== blob().ref.$link, 'two uploads, two CIDs')
+  ok(/^com\.atproto\.repo\.putRecord to\.atpota\.tracker\.like\/abc /.test(F.describeWrite('/oauth/proxy', { http: 'POST', xrpc: 'com.atproto.repo.putRecord', postData: JSON.stringify({ collection: 'to.atpota.tracker.like', rkey: 'abc', record: {} }) })), 'write line')
+  eq(F.describeWrite('/oauth/proxy', { http: 'GET', xrpc: 'com.atproto.repo.listRecords', postData: '' }), null, 'reads are not writes')
+  // A long copy still shows who sees it and where it came from, whole.
+  const copy = { $type: 'to.atpota.tracker.number', name: 'Run', notes: 'x'.repeat(2000), visibility: 'unlisted', source: { uri: 'at://did:plc:mira/to.atpota.tracker.number/3abc', did: 'did:plc:mira' } }
+  const line = F.describeWrite('/oauth/proxy', { http: 'POST', xrpc: 'com.atproto.repo.putRecord', postData: JSON.stringify({ collection: 'to.atpota.tracker.number', rkey: 'r1', record: copy }) })
+  ok(line.includes('[visibility=unlisted source={"uri":"at://did:plc:mira/to.atpota.tracker.number/3abc","did":"did:plc:mira"}]'), 'privacy fields first, whole')
+  ok(line.length < 900, 'the rest clipped')
+})
+
+await check('--fail-writes: 5xx keeps an op queued, 4xx drops it; a collection narrows it; reads and other collections pass', () => {
+  const put = (collection, failWrites) => F.bffExtra('/oauth/proxy', { http: 'POST', xrpc: 'com.atproto.repo.putRecord', postData: JSON.stringify({ collection, rkey: 'x', record: {} }), failWrites, state: { blobs: 0 } })
+  const five = F.parseFailWrites('5xx')
+  const fourPost = F.parseFailWrites('4xx:app.bsky.feed.post')
+  eq([put('to.atpota.tracker.like', five).status, JSON.parse(put('to.atpota.tracker.like', five).body).success], [503, false], '5xx')
+  eq(put('app.bsky.feed.post', fourPost).status, 400, '4xx on the post')
+  eq(put('to.atpota.tracker.like', fourPost), null, 'another collection passes')
+  eq(F.bffExtra('/oauth/proxy', { http: 'GET', xrpc: 'com.atproto.repo.listRecords', postData: '', failWrites: five, state: { blobs: 0 } }), null, 'reads pass')
+  let threw = false
+  try {
+    F.parseFailWrites('500')
+  } catch {
+    threw = true
+  }
+  ok(threw, 'a bad spec is refused')
+  eq(F.flagSuffix({ social: true, appview: 'hold', failWrites: fourPost }), '-social-appview-hold-fail-writes-4xx-app-bsky-feed-post')
+  eq(F.flagSuffix({ social: true, unread: true }), '-social-unread')
+})
+
+await check('PREVIEW_URL: a reused server is refused when its VITE_* settings do not fit the run', () => {
+  const o = { origin: 'http://127.0.0.1:3000', bffPath: '/__bff', appviewPath: A.APPVIEW_PATH }
+  const lit = { VITE_BACKEND_URL: 'http://127.0.0.1:3000/__bff', VITE_SUPABASE_URL: `http://127.0.0.1:3000${A.APPVIEW_PATH}`, VITE_SUPABASE_ANON_KEY: 'k' }
+  const dark = { VITE_BACKEND_URL: 'http://127.0.0.1:3000/__bff' }
+  eq([F.serverEnvProblems(lit, { ...o, social: true }).length, F.serverEnvProblems(dark, { ...o, social: false }).length], [0, 0], 'fits')
+  eq([F.serverEnvProblems(dark, { ...o, social: true }).length, F.serverEnvProblems(lit, { ...o, social: false }).length], [1, 1], 'mismatches')
+  eq(F.serverEnvProblems({ VITE_BACKEND_URL: 'http://elsewhere/__bff' }, { ...o, social: false }).length, 1, 'the BFF')
+  eq(F.serverEnvProblems(null, { ...o, social: true }), [], 'unreadable: not checked')
+})
+
+await check('nothing after now: at 12:00 nobody else has a record, a row or a notification dated later, and nothing hangs off a missing record', async () => {
+  const noon = new Date('2026-10-18T12:00')
+  const b = buildFixture(PREVIEW_DID, noon)
+  const sf = S.buildSocialFixture(b, noon)
+  const v = A.buildAppView(sf, { warn: () => {} })
+  const later = (t) => t && Date.parse(t) > noon.getTime()
+  const others = Object.entries(sf.repos).filter(([d]) => d !== PREVIEW_DID)
+  const late = others.flatMap(([, cols]) => Object.values(cols).flat()).filter((r) => ['createdAt', 'endedAt', 'finishedAt', 'updatedAt'].some((k) => later(r.value?.[k])))
+  eq(late.map((r) => r.uri), [], 'records')
+  eq(sf.own.filter((o) => later(o.value.createdAt)), [], "Alex's own")
+  for (const [t, rows] of v.tables) {
+    if (t === 'trackerapp_supporters') continue
+    eq(rows.filter((r) => r.did !== PREVIEW_DID && later(r.indexed_at)).map((r) => r.uri || r.id), [], t)
+  }
+  eq(v.tables.get('trackerapp_notifications').filter((n) => later(n.indexed_at) || later(n.created_at)).length, 0, 'notifications')
+  // Every like, reply and join points at something that exists.
+  const uris = new Set(Object.values(sf.repos).flatMap((cols) => Object.values(cols).flat().map((r) => r.uri)))
+  for (const r of others.flatMap(([, cols]) => [...(cols['to.atpota.tracker.like'] || []), ...(cols['to.atpota.tracker.comment'] || [])])) ok(uris.has(r.value.subject), `${r.uri} -> ${r.value.subject}`)
+  for (const r of others.flatMap(([, cols]) => cols['to.atpota.tracker.challengeParticipant'] || [])) ok(uris.has(r.value.tracker), `${r.uri} -> ${r.value.tracker}`)
+  // Mira's evening and Tomas's 09:15 follow haven't happened; Jonas's morning has.
+  const mira = (sf.repos[MIRA][ENTRY] || []).filter((e) => e.value.date === '2026-10-18')
+  eq(mira.length, 0, "Mira's evening")
+  ok(sf.repos[did('jonas')][ENTRY].some((e) => e.value.date === '2026-10-18'), "Jonas's morning")
+  ok((sf.repos[did('tomas')]['to.atpota.tracker.follow'] || []).some((f) => f.value.subject === PREVIEW_DID), "Tomas's follow (09:15) is there by noon")
+  const early = S.buildSocialFixture(buildFixture(PREVIEW_DID, new Date('2026-10-18T09:00')), new Date('2026-10-18T09:00'))
+  ok(!(early.repos[did('tomas')]['to.atpota.tracker.follow'] || []).some((f) => f.value.subject === PREVIEW_DID), '… and not at 09:00')
+})
+
+await check('deterministic: the same moment gives the same fixture and the same tables', () => {
+  const again = S.buildSocialFixture(buildFixture(PREVIEW_DID, now), now)
+  eq(JSON.stringify(again.repos) === JSON.stringify(social.repos), true, 'repos')
+  const av2 = A.buildAppView(again)
+  eq(JSON.stringify([...av2.tables]) === JSON.stringify([...av.tables]), true, 'tables')
+  eq(JSON.stringify(av2.views) === JSON.stringify(av.views), true, 'views')
+})
+
+console.log(`\ncheck-preview-social: ${passed} passed${gaps ? `, ${gaps} known gap(s) against the artboards (README "Known gaps")` : ''}${failed ? `, ${failed} failed` : ''}`)
+process.exit(failed ? 1 : 0)

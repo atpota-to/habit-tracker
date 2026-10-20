@@ -30,13 +30,14 @@ export async function listForeignRecords(agent, did, collection, { maxPages = DE
 }
 
 // NSIDs of the collections present in the user's repo (for the connection picker).
-// describeRepo lists them; never throws — returns [] on failure.
+// describeRepo lists them; never throws — returns null when the read failed, so
+// the picker can tell "couldn't list" from an account with nothing in it ([]).
 export async function listRepoCollections(agent, did) {
   try {
     const res = await agent.com.atproto.repo.describeRepo({ repo: did })
     return res?.data?.collections || []
   } catch {
-    return []
+    return null
   }
 }
 

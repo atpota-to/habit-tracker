@@ -1,0 +1,187 @@
+/* Gallery frames for the check-in pieces. Demo layout only. */
+.group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-3);
+}
+
+.groupTitle {
+  font-size: var(--fs-section);
+  line-height: var(--lh-section);
+}
+
+.note {
+  font-size: var(--fs-caption);
+  line-height: var(--lh-caption);
+  font-weight: var(--fw-semibold);
+  color: var(--dim);
+  max-width: 70ch;
+}
+
+.caption {
+  font-size: var(--fs-caption);
+  line-height: var(--lh-caption);
+  font-weight: var(--fw-bold);
+  color: var(--dim);
+}
+
+.spec {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
+  min-width: 0;
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(358px, 100%), 1fr));
+  gap: var(--s-4);
+  align-items: start;
+}
+
+.phones {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(390px, 100%), 1fr));
+  gap: var(--s-4);
+  align-items: start;
+}
+
+/* A phone-sized slice of the page a hero sits on. */
+.home {
+  max-width: 390px;
+  padding: var(--s-4) var(--gutter);
+  border-radius: var(--r-card);
+  background: var(--page);
+  box-shadow: inset 0 0 0 1px var(--line);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.canvas {
+  padding: var(--s-5);
+  border-radius: var(--r-card);
+  background: var(--canvas);
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-4);
+}
+
+/* The check-in page on a phone: the card fills what is left. */
+.phone {
+  height: 720px;
+  max-width: 390px;
+  padding: 10px 12px 12px;
+  border-radius: var(--r-card);
+  background: var(--checkin-page);
+  color: var(--checkin-ink);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.phoneHint {
+  margin: 0;
+  text-align: center;
+  font-size: var(--fs-caption);
+  line-height: var(--lh-caption);
+  font-weight: var(--fw-semibold);
+  color: var(--checkin-dim);
+}
+
+.cardArea {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+/* The desktop check-in: queue, card and context on the check-in page. */
+.desk {
+  padding: var(--s-6) var(--s-5) var(--s-8);
+  border-radius: var(--r-card);
+  background: var(--checkin-page);
+  color: var(--checkin-ink);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--s-6);
+}
+
+.deskBar {
+  width: calc(100% + 2 * var(--s-5));
+  margin: calc(-1 * var(--s-6)) calc(-1 * var(--s-5)) 0;
+}
+
+.deskRow {
+  width: 100%;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: flex-start;
+  gap: var(--s-8);
+}
+
+/* DD2's two 240px side columns (queue, context); they only add context, so
+   they hide under 1000px (spec 4.2). */
+.deskSide {
+  flex: 0 1 var(--focus-col-w);
+  min-width: 0;
+  padding-top: var(--s-2);
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-4);
+}
+
+@media (max-width: 999.98px) {
+  .deskSide {
+    display: none;
+  }
+}
+
+.deskCard {
+  flex: 1 1 520px;
+  max-width: 640px;
+  min-width: 0;
+}
+
+.deskKeys {
+  margin: 0;
+  text-align: center;
+  font-size: var(--fs-caption);
+  line-height: 20px;
+  font-weight: var(--fw-semibold);
+  color: var(--checkin-faint);
+}
+
+.dark {
+  padding: var(--s-4);
+  border-radius: var(--r-card);
+  background: var(--checkin-page);
+  color: var(--checkin-ink);
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-4);
+}
+
+.light {
+  padding: var(--s-4);
+  border-radius: var(--r-card);
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1px var(--line);
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-4);
+}
+
+.lightTitle {
+  font-size: var(--fs-sheet);
+  line-height: var(--lh-sheet);
+}
+
+.out {
+  font-size: var(--fs-caption);
+  font-weight: var(--fw-semibold);
+  color: var(--dim);
+}
+

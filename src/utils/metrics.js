@@ -107,14 +107,20 @@ function periodStateOf(d, target) {
   return 'miss'
 }
 
+// A copy of `now` to walk from: the clock when it is missing or not a date.
+function momentOf(now) {
+  const d = now == null ? new Date() : new Date(now)
+  return Number.isFinite(d.getTime()) ? d : new Date()
+}
+
 // Habit: streak = consecutive met periods. The current period never breaks the
 // streak (it's still in progress) — it only extends it once met; a past period
 // short of target ends the run. `period` is the cadence, `target` the per-period
-// completion goal.
-export function habitStreak(entries, period = 'daily', target = 1) {
+// completion goal. `now` (default the clock) is the moment it is read at.
+export function habitStreak(entries, period = 'daily', target = 1, now = new Date()) {
   const map = periodData(entries, period)
   const met = (k) => (map[k]?.count || 0) >= target
-  let d = new Date()
+  let d = momentOf(now)
   let key = periodKey(d, period)
   if (!met(key)) {
     // Current period not yet met — in progress, so start from the previous one.
@@ -184,9 +190,10 @@ export function forgivingStreak(entries, period = 'daily', target = 1, ratePct =
   return { streak, rate, target: threshold, met: total > 0 && rate >= threshold, hits, total }
 }
 
-// Current period's progress toward target: { count, target, met }.
-export function periodProgress(entries, period = 'daily', target = 1) {
-  const d = periodData(entries, period)[periodKey(new Date(), period)]
+// Current period's progress toward target: { count, target, met }, at `now`
+// (default the clock).
+export function periodProgress(entries, period = 'daily', target = 1, now = new Date()) {
+  const d = periodData(entries, period)[periodKey(momentOf(now), period)]
   const count = d?.count || 0
   return { count, target, met: count >= target }
 }

@@ -31,7 +31,8 @@ jetstream-consumer/    firehose → Supabase AppView worker (social; deploy late
 lexicons/              to.atpota.tracker.* record schemas (source of truth)
 sql/                   Supabase migrations (BFF session tables + AppView tables)
 docs/SETUP.md          how to deploy + configure everything
-docs/multitrack.md     THE DESIGN CONTRACT (binding) + docs/multitrack/artboards/
+docs/design/spec.md    THE DESIGN CONTRACT (binding): Concept D; plan.md, decisions.md, artboards/
+src/app/, src/screens/ the shell and the screens; src/ui/ the primitives (src/ui/README.md)
 ```
 
 - **Auth** uses the **BFF (Backend-for-Frontend)** pattern: the browser never
@@ -66,7 +67,7 @@ possible far-future feature.)
 
 ```bash
 npm install
-npm run dev      # builds CSS, starts Vite on :3000
+npm run dev      # starts Vite on :3000
 ```
 
 Auth needs the backend deployed (or tunneled) so the PDS can fetch the client
@@ -74,7 +75,14 @@ metadata over HTTPS — see **[docs/SETUP.md](docs/SETUP.md)** for the full setu
 (Supabase tables, OAuth keys, the two Vercel projects, env vars).
 
 ```bash
-npm run lint:lexicons   # sanity-check the lexicon JSON
+npm run lint:lexicons                  # sanity-check the lexicon JSON
+node scripts/check-checkin.mjs         # the check-in engine (utils/checkin.js)
+node scripts/check-shell.mjs           # the shell's pure parts (nav, gate, sync words)
+node scripts/check-tracker-models.mjs  # tracker models and kept utils
+node scripts/check-social-models.mjs   # social models, hooks and import rules
+node scripts/design/check-tokens.mjs   # contrast and the no-hex rule
+node scripts/design/check-controls.mjs # the primitives' interaction checks
+node scripts/preview/shoot.mjs --all   # screenshot every route with fixture data
 ```
 
 ## Install & offline
@@ -85,8 +93,9 @@ in the address bar.
 
 **Offline-first.** Tracking works with no connection: every change applies
 instantly, is saved to a durable IndexedDB outbox, and **syncs to your PDS
-automatically when you're back online**. A header chip shows `Offline · N` while
-changes are queued and `Syncing` while they flush. The app shell is precached so
+automatically when you're back online**. The sync status (in the sidebar on
+desktop, under the page title on a phone) shows `Offline · N changes to sync`
+while changes are queued and `Syncing` while they flush. The app shell is precached so
 it launches offline, and your data is read from a local cache.
 
 **Thumb-first.** The controls you use to enter and save data sit in sticky

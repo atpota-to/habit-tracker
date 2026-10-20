@@ -1,0 +1,271 @@
+/* Sidebar (DD1, DD3): 232px, a rule on the right, a sticky inner column.
+   --sidebar-h is the inner column's height: the viewport, unless a caller
+   (the gallery) gives it a frame of its own. */
+.side {
+  --sidebar-h: 100vh;
+  flex: 0 0 var(--sidebar-w);
+  width: var(--sidebar-w);
+  background: var(--surface);
+  box-shadow: 1px 0 0 var(--rule);
+  display: flex;
+}
+
+.inner {
+  position: sticky;
+  top: 0;
+  flex: 1;
+  min-width: 0;
+  min-height: var(--sidebar-h);
+  max-height: var(--sidebar-h);
+  overflow-y: auto;
+  align-self: flex-start;
+  padding: 28px 16px 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+
+@supports (height: 100dvh) {
+  .side {
+    --sidebar-h: 100dvh;
+  }
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 8px;
+  min-height: 34px;
+}
+
+.mark {
+  flex: none;
+  width: 34px;
+  height: 34px;
+  border-radius: 11px;
+  background: var(--checkin);
+  box-shadow: inset 0 0 0 1px var(--solid-ring);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.markDot {
+  width: 12px;
+  height: 12px;
+  border-radius: var(--r-full);
+  background: var(--white);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--white) 22%, transparent);
+}
+
+.appName {
+  font-family: var(--font-display);
+  font-size: var(--fs-button-sm);
+  line-height: var(--lh-button-sm);
+  font-weight: var(--fw-heavy);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.nav {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.item {
+  min-height: var(--target);
+  padding: 0 12px;
+  border-radius: var(--r-nav);
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  color: var(--ink-3);
+  font-size: var(--fs-row-sm);
+  line-height: var(--lh-row-sm);
+  font-weight: var(--fw-bold);
+  text-decoration: none;
+}
+
+.item[aria-current='page'] {
+  background: var(--fill-on);
+  color: var(--ink);
+  font-weight: var(--fw-heavy);
+}
+
+@media (hover: hover) {
+  .item:not([aria-current='page']):hover {
+    background: var(--fill);
+    color: var(--ink);
+  }
+}
+
+.icon {
+  display: inline-flex;
+  flex: none;
+}
+
+.word {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: left;
+}
+
+.badge {
+  flex: none;
+  min-width: 22px;
+  height: 22px;
+  padding: 0 6px;
+  border-radius: 11px;
+  background: var(--ink);
+  color: var(--on-ink);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: var(--fs-micro);
+  line-height: 1;
+  font-weight: var(--fw-heavy);
+}
+
+.newTracker {
+  min-height: var(--target);
+  padding: 0 10px 0 12px;
+  border-radius: var(--r-nav);
+  box-shadow: inset 0 0 0 1.5px var(--line);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: var(--fs-row-sm);
+  line-height: var(--lh-row-sm);
+  font-weight: var(--fw-bold);
+  color: var(--ink);
+  text-decoration: none;
+}
+
+@media (hover: hover) {
+  .newTracker:hover {
+    background: var(--fill);
+  }
+}
+
+.kbd {
+  margin-left: auto;
+}
+
+.checkin {
+  padding: 0 4px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.checkinName {
+  padding-left: 4px;
+  font-size: var(--fs-micro);
+  line-height: var(--lh-micro);
+  font-weight: var(--fw-bold);
+  color: var(--dim);
+}
+
+/* The next check-in: the sidebar's one dark thing. */
+.start {
+  min-height: var(--target);
+  padding: 0 12px;
+  border-radius: var(--r-nav);
+  background: var(--checkin-sidebar);
+  color: var(--checkin-ink);
+  box-shadow: inset 0 0 0 1px var(--solid-ring);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: var(--fs-secondary);
+  line-height: var(--lh-secondary);
+  font-weight: var(--fw-heavy);
+  text-decoration: none;
+}
+
+.startWord {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 28px;
+  margin-right: -6px;
+  padding: 0 6px;
+  border-radius: var(--r-full);
+  background: var(--checkin-sidebar-go);
+  color: var(--checkin-sidebar-go-ink);
+  font-weight: var(--fw-bold);
+}
+
+@media (hover: hover) {
+  .start:hover {
+    background: color-mix(in srgb, var(--checkin-sidebar), var(--checkin-ink) 10%);
+  }
+}
+
+.foot {
+  margin-top: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.account {
+  padding: 8px;
+  border-radius: var(--r-nav);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: inherit;
+  text-decoration: none;
+  text-align: left;
+}
+
+@media (hover: hover) {
+  .account:hover {
+    background: var(--fill);
+  }
+}
+
+.accountAvatar {
+  font-family: var(--font-display);
+}
+
+.accountWords {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.accountName {
+  font-size: var(--fs-secondary);
+  line-height: var(--lh-secondary);
+  font-weight: var(--fw-heavy);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.handle {
+  font-size: var(--fs-micro);
+  line-height: var(--lh-micro);
+  font-weight: var(--fw-medium);
+  color: var(--dim);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sync {
+  padding: 0 8px;
+  font-size: var(--fs-micro);
+  line-height: var(--lh-micro);
+  font-weight: var(--fw-semibold);
+  color: var(--dim);
+}

@@ -14,55 +14,53 @@ backend** (`backend/`), a **Jetstream consumer** (`jetstream-consumer/`), and
 Supabase. Patterns are adapted from the sibling apps `anisota` (frontend) and
 `anisota-cocoon` (BFF backend).
 
-## Redesign in progress (read first)
+## The UI: Concept D (read first)
 
-The UI is being replaced. The new design, **Concept D** (a working name: a
-daily check-in, four places: Home · Trackers · Friends · You), is specified in
-`docs/design/`:
+The UI is **Concept D** (a working name: a daily check-in, four places: Home ·
+Trackers · Friends · You), specified in `docs/design/`:
 
-- `docs/design/spec.md`: the binding contract for all new UI (tokens,
-  components, layout, screens, copy, accessibility).
+- `docs/design/spec.md`: the binding contract for all UI (tokens in light and
+  dark, components, layout, screens, copy, accessibility).
+- `docs/design/architecture.md`: where code lives and the rules every file
+  follows; `docs/design/data-map.md`: the store, service and util calls each
+  screen makes, and the feature inventory.
 - `docs/design/plan.md`: the phased build plan with checkboxes. Pick the next
   unchecked item, tick it and log the session in the same PR.
-- `docs/design/decisions.md`: open product questions; ask the owner rather
-  than guessing an open one.
+- `docs/design/decisions.md`: product decisions D-1 to D-21 and the few still
+  open; ask the owner rather than guessing an open one.
 - `docs/design/artboards/*.dc.html` and `png/`: the reference artboards.
 
-**Multitrack is now legacy.** Everything below that describes Multitrack
-(`docs/multitrack.md`, `src/components/mt/`, `src/styles/main/`,
-`public/theme.css`, the dock, the timeline engine, the "MULTITRACK" parts of
-Status) describes the UI being replaced. There are no users yet, so it is a
-hard swap (decision D-7): the new shell replaces the old root and the legacy UI
-is deleted in the same PR (plan P2.11), with no switch and no parallel tree.
-Until then, don't extend Multitrack and never import it into the new UI. The
-data layer (lexicons, `src/state/`, `src/services/`, the pure `src/utils/`,
-backend, consumer, SQL) carries over and stays authoritative.
+The Multitrack UI was deleted in the swap (plan P2.11, a hard swap with no
+users yet, D-7). `docs/multitrack*`, `docs/grain*` and `docs/observatory.md`
+are history (removed at P7.1); nothing in the code follows them. Where the
+Status section below names legacy components (`*Sheet.jsx`, `FeedView`,
+`TrackerSettings.jsx` and so on), read it as a description of the data-layer
+feature, which carries over; the new screens live under `src/screens/`.
 
 ## Repository layout
 
 - `lexicons/` — `to.atpota.tracker.*` record schemas (the data model; source of truth),
   plus the two `"type": "space"` declarations (`…personal`, `…group`) for atproto Spaces.
-- `src/` — React app: `components/` (incl. `components/mt/` — the Multitrack primitive library every screen is built from, with the timeline engine in `mt/timeline/` and the Log engine in `mt/log/`; nothing in `mt/` imports from state or services), `components/landing/` (the logged-out page's pieces), `hooks/useAuth.js`, `hooks/useChrome.js`, `services/`, `utils/` (incl. the pure `utils/timeline.js`, `utils/labels.js` and `utils/landingSample.js`, the landing page's sample week), `state/` (incl. `chromeStore.js` and `timelineStore.js`), `styles/main/*.css` (the 12 Multitrack partials, one owner each — see `docs/multitrack.md` §K).
+- `src/` — React app (layout in `docs/design/architecture.md`): `main.jsx` (boot), `app/` (the shell: `AppRoot` with the gate and global effects, `routes.jsx` and `screens.jsx` (the one route table, every screen lazy), `Shell`/`FocusLayout`, `nav.js`, `overlays.js`, `keyboard.js`, `theme.js`, `effects/`), `ui/` (presentational primitives, `tokens.css` light and dark, `README.md`; nothing in `ui/` imports from state, services or app; `ui-gallery.html` at the root shows them), `screens/<area>/` (one folder per place or flow), `hooks/`, `services/`, `utils/` (pure logic incl. `checkin.js`, `labels.js`, `readings.js`, `trackerDraft.js` and the other salvaged models), `state/` (the store, `checkinDevice.js`, small stores).
 - `oauth-client-backend.js` — frontend BFF OAuth client (routes XRPC through `backend/`).
 - `backend/` — confidential OAuth client (`@atproto/oauth-client-node`): `api/oauth/*`, `lib/`. Its own Vercel project.
 - `jetstream-consumer/` — firehose → Supabase worker (registry-driven). Not Vercel; long-running host. Deploy in the social phase.
 - `sql/` — Supabase migrations: `001`/`002` (BFF session tables, required for auth), `010` (AppView tables). All objects live in a dedicated **`trackerapp` Postgres schema** (see Conventions).
-- `scripts/` — `build-main-css.js` (concat `src/styles/main/*.css` → `public/main.css`), `validate-lexicons.js`, `check-timeline.mjs` (asserts the timeline/log engine's pure functions and the landing page's sample week), `preview/` (the headless preview harness: `shoot.mjs` boots the app against a fake BFF with fixture data and screenshots any route or sheet at phone and desktop sizes, or the logged-out landing page with `--logged-out`; `fixture.mjs` is the sample account; `fetch-fonts.mjs` caches the web fonts so shots show the real type; `README.md` has the targets and flags).
-- `docs/design/` — the new design (Concept D): `spec.md` (binding for new UI), `plan.md` (build plan, checkboxes), `decisions.md` (open questions), `artboards/` (reference `.dc.html` + `png/` renders). `scripts/design/shoot-artboards.mjs` renders the artboards to PNG.
-- `public/theme.css` — LEGACY (Multitrack, until cutover). The Multitrack tokens: paper/ink/dim/rule/grid (`--pa`/`--tx`/`--dim`/`--hr`/`--grid`), the press wash, the scrim, the record dot (`--rec`), `--neg`, the seven tape labels (`--label-brick` … `--label-grey`), two type families (`--font-sans` Archivo, `--font-narrow` Archivo Narrow) and the type, size and motion scales; nothing else lives there. `docs/multitrack.md` — the legacy design contract (binding only for fixes to the shipped Multitrack UI); `docs/multitrack/artboards/*.dc.html` — its reference artboards; `docs/grain.md`, `docs/grain-rig.html` and `docs/observatory.md` — RETIRED, historical only. `docs/SETUP.md` — deploy/config; `docs/SPACES.md` — atproto Spaces (private data).
+- `scripts/` — `validate-lexicons.js`; the check scripts (`check-checkin.mjs`, `check-tracker-models.mjs`, `check-social-models.mjs`, `check-shell.mjs`); `design/` (`check-tokens.mjs` contrast and no-hex, `check-controls.mjs` keyboard/focus/targets over the gallery, `shoot-gallery.mjs`, `shoot-artboards.mjs`); `preview/` (the headless preview harness: `shoot.mjs` boots the app against a fake BFF with fixture data and screenshots any route at phone and desktop sizes in light and dark; `fixture.mjs` is the sample account from the artboards; `README.md` has the targets and flags).
+- `docs/design/` — the design (Concept D): `spec.md` (binding), `architecture.md`, `data-map.md`, `plan.md` (build plan, checkboxes), `decisions.md`, `artboards/` (reference `.dc.html` + `png/` renders).
+- `docs/SETUP.md` — deploy/config; `docs/SPACES.md` — atproto Spaces (private data); `docs/tracker-framework*.md` — the data model. `docs/multitrack*`, `docs/grain*`, `docs/observatory.md` — history only.
 
 ## Commands
 
-- `npm run dev` — build CSS then start Vite (:3000).
-- `npm run build` — build CSS then `vite build`.
+- `npm run dev` — Vite dev server (:3000); `/ui-gallery.html` shows every primitive.
+- `npm run build` — production build (the gallery is not included).
 - `npm run lint:lexicons` — sanity-check the lexicon JSON (record lexicons and the two space declarations).
-- `node scripts/check-timeline.mjs` — a few hundred assertions over `utils/timeline.js` (windows, marks per substrate, the Log, the ledger). Run it after touching the engine.
-- `node scripts/preview/shoot.mjs / /log /feed --size both` — screenshot screens with fixture data (`scripts/preview/README.md`: targets like `detail:Run`, `--click`/`--type`/`--press` steps, `--tag`, `--theme dark`, `--out`; `/ --logged-out` shoots the landing page). Run `node scripts/preview/fetch-fonts.mjs` once first so the type is real.
+- Check scripts (run the ones covering what you touched): `node scripts/check-checkin.mjs` (the check-in model), `node scripts/check-tracker-models.mjs`, `node scripts/check-social-models.mjs` (the salvaged pure models and hooks), `node scripts/check-shell.mjs` (nav, gate, overlays, keyboard), `node scripts/design/check-tokens.mjs` (contrast in both themes, no hex outside `src/ui/tokens.css`), `node scripts/design/check-controls.mjs` (keyboard, focus and targets in the gallery).
+- `node scripts/preview/shoot.mjs / /friends --size both --theme both` — screenshot screens with fixture data; `--all` shoots every route; `/ --logged-out` the sign-in; `--now`, `--variant`, steps and the rest in `scripts/preview/README.md`.
+- `node scripts/design/shoot-gallery.mjs [section]` — shoot the primitive gallery; `node scripts/design/shoot-artboards.mjs [regex]` — render the reference artboards.
 - Backend: `cd backend && npm install`; deploy as a separate Vercel project (Root Directory = `backend/`).
 
-- `node scripts/design/shoot-artboards.mjs [regex] [--out dir]` — render the Concept D reference artboards (`docs/design/artboards/`) to PNG (default `scripts/design/out/`; needs network for the web fonts).
-
-There is no test suite or linter configured beyond those scripts; a screen is checked by shooting it and reading the PNG against its artboard.
+There is no test suite beyond those scripts; a screen is checked by shooting it in both themes and sizes and reading the PNGs against its artboard.
 
 ## AT Protocol model (read before touching auth/data code)
 
@@ -116,22 +114,14 @@ The old habit/target/average/logbook lexicons are **deleted**. New migration is
 
 ## Conventions
 
-- **Design (new UI):** read `docs/design/spec.md` and `docs/design/plan.md`
-  before writing any new-UI JSX or CSS, and the artboard for the screen you are
-  on. Never hardcode a hex: tokens per spec §3. A tracker's colour is still its
-  `color` field (the same label ids), resolved through `utils/labels.js#labelOf`.
-- **Design (legacy UI, until cutover):** the shipped visual identity is
-  **MULTITRACK**. For fixes to it, read `docs/multitrack.md`
-  (the binding contract: tokens, the closed `mt-*` class vocabulary, the
-  primitive signatures, the screens, what is banned) BEFORE touching any
-  stylesheet or writing any JSX, and the governing artboard in
-  `docs/multitrack/artboards/` for the screen you are on. Never hardcode a hex:
-  the tokens live in `public/theme.css`; a track's colour is one of six tape
-  labels stored in its existing `color` field and resolved through
-  `utils/labels.js` (`labelOf`/`labelVar`/`tintFor`), applied as `data-label` on
-  a swatch, a mark or a clip — never on text, never on chrome. There is no
-  accent, no success green and no failure red; the only red is the record dot
-  on a running clock. Verify a screen with the preview harness, not by eye.
+- **Design:** read `docs/design/spec.md`, `architecture.md` and `src/ui/README.md`
+  before writing any JSX or CSS, and the artboard for the screen you are on.
+  Build screens from the `src/ui/` primitives. Never hardcode a hex: tokens
+  live in `src/ui/tokens.css` (light and dark); a tracker's colour is its
+  `color` field (label ids brick/slate/mustard/moss/plum/kraft, else grey),
+  resolved through `utils/labels.js#labelOf` and applied as `color`/`data-label`
+  so the `--l-*` roles pick it up. Status is never a colour. Verify a screen
+  with the preview harness in both themes, not by eye.
 - **Lexicon namespace** is centralized in `TRACKER_COLLECTIONS` (`src/services/trackerService.js`
   — now `number`/`time`/`list`/`dataset`/`project`/`entry` + the social/UI collections),
   the consumer registry (`jetstream-consumer/src/collections.js`), the MCP server
@@ -193,23 +183,16 @@ sentence every surface offering a space must show.
   dropped (then we reload to reconcile) — transient/offline failures stay queued.
 - Outbox ops are keyed `did::collection::rkey`, so repeated edits to one record
   coalesce (last-write-wins). `src/state/syncStore.js` drives the offline/syncing
-  words the shell puts in the top bar's right slot (`mt/Status`, which renders
+  words (`app/SyncStatus.jsx`: top right on phone, in the sidebar on desktop;
   nothing when synced).
 - **Installable PWA:** `vite-plugin-pwa` (manifest + icons in `public/pwa-*.png`,
   Workbox SW with `navigateFallback` for offline launch). The app shell is
   precached; data comes from the IndexedDB/localStorage caches offline.
-- **Thumb-first** (legacy Multitrack UI; the new UI's layout is spec §4): the dock's action row (`--act-h`, 72px) is the transport —
-  `Record`/`Stop 0:42` and `+ Mark` — and every page's single primary action
-  (a wizard's Next, a composer's Save, a solo's mechanic, the delete confirm)
-  sits in that same row, under the thumb; `+ Track` is the last word of the
-  dock's word row; on a phone a page's way out (`‹ Back`, `Cancel`) shares
-  the action row with its primary (the page bar: `‹ Run … Done`) or, when
-  the page has step words or bar words, sits in a page row under it, so the
-  bar only names the page; a short page sits against the dock (the default,
-  `align="bottom"`); the keyboard lifts the dock (`--kb`); the row you read
-  is the row you touch (a `Scrub`, a `Tapper`, a `Hold`, a `Jot`, a row of
-  `Words`), never a widget.
-- **Copy earns its place** (`docs/multitrack.md` §I; the new UI's copy rules are spec §7 and keep this idea): a note under a row, a
+- **Layout:** spec §4. Under 1000px a four-tab bar; from 1000px a sidebar.
+  Flows (a check-in, its summary, New tracker, first run) use `FocusLayout`
+  with a way out (`Esc`). Every screen's root is `<main id="main"
+  data-screen="…">` with one `h1`; `<html data-app>` holds the gate phase.
+- **Copy earns its place** (spec §7): a note under a row, a
   section note or a lede stays only when it changes what you do — a lock and
   its reason, a consequence the control cannot show (an irreversible count,
   the honest public-record sentence once per screen, `notEncrypted` beside a
@@ -222,8 +205,10 @@ sentence every surface offering a space must show.
 ## Status
 
 Done: lexicons + scaffold + BFF auth + Supabase schema + Jetstream consumer
-(authored) + a polished, optimistic, offline-first PWA UI rebuilt on
-**Multitrack**. Tabs: **Tracks · Sessions · Charts · Leagues · You** (the keys
+(authored) + an optimistic, offline-first data layer. The UI is being rebuilt
+on **Concept D** (see the top of this file and `docs/design/plan.md` for what
+is built); the rest of this section describes the features as the legacy UI
+had them. Tabs: **Tracks · Sessions · Charts · Leagues · You** (the keys
 `trackers`/`feed`/`insights`/`challenges`/`profile` and their routes are
 unchanged; only the words are). The shell renders one top bar and, on phone,
 one dock; a screen declares its title, toggle words, action row and zoom row
@@ -700,128 +685,11 @@ authoritative once the consumer deploys; the local outgoing-block + follow-graph
 paths work now. Deploy `sql/021` BEFORE the consumer (missing column/table = a
 real upsert error).
 
-**MULTITRACK (visual identity)**: the app-wide design system, replacing the
-retired GRAIN. `docs/multitrack.md` is the **binding contract** and
-`docs/multitrack/artboards/*.dc.html` are the reference artboards (plain HTML
-mocks; their geometry, type, colour and copy are normative — read the source).
-The idea: **time runs across the screen and every tracker is a track**; now is a
-**playhead** with the empty future to its right; sessions are clips, numbers are
-bars, counts are ticks, notes are flags, dataset rows are stacks, games are
-blocks, projects are regions with milestone diamonds. The same records also read
-as a **Log** (time down the page, today at the bottom, a running total per
-track) and, on desktop, as a **Ledger** (days down, tracks across). Six rules.
-**(1) THE PLAYHEAD** — every timeline places marks relative to now; the one live
-thing is the clip touching the playhead, and the only red is the record dot
-beside it. **(2) TWO READINGS OF ONE RECORD** — timeline and Log are both
-first-class; the top bar's `Timeline | Log` toggle switches; neither hides data
-the other shows. **(3) COLOUR NAMES THE TRACK** — a track wears one of six tape
-labels (brick/slate/mustard/moss/plum/kraft, else grey) stored in its `color`
-field; status is never a colour (kept is a mark, missed is empty paper, live is
-the record dot); no success green, no failure red, no accent. **(4) WORDS, NOT
-WIDGETS** — nav is words; choices are rows of words (`Words`, a radiogroup) with
-an ink underline; icons only where a word cannot (record dot, stop square,
-milestone diamond, `‹` back, `›` opens); no switches, steppers, pickers,
-sliders, stars, rings, FABs, pills, chips or cards. **(5) EVERYTHING IS A ROW,
-AND EVERY ROW IS REACHABLE** — settings are rows, a locked setting prints LOCKED
-and why; nothing is gated by usage or hidden behind a menu except destructive
-actions. **(6) ONE PAPER, TWO FACES, HAIRLINES** — paper and ink, a dim ink, a
-1px rule and a grid line; structure is a rule or an ink line; no radius,
-shadow, blur, gradient or panel. Type is two families only (Archivo; Archivo
-Narrow for caps labels), `tabular-nums` globally. `preferences.scheme` keeps its
-12 ids but changes nothing visible; `data-ui-style`/`data-color-scheme` are
-still written for the enums but no CSS keys off them.
-
-**MULTITRACK — the pieces**: everything on screen is composed from
-`src/components/mt/*` (see its `README.md`): `Row`/`Group`/`Section`, `Words`,
-`Swatches`/`Sw`, `Field` + inputs, `Btn` (ink · line · text · rec · stop),
-`Inspector`, `Avatar`, `Empty`, `Skeleton`, `TopBar`/`Dock`/`Tabs`/
-`Status`/`ClockStrip`, and the five mechanics — four on one shared pointer
-engine (`mt/useScrub.js` — never reimplement pointer handling; a 4px intent
-threshold, `touch-action: pan-y`, haptics, a keyboard path and a typed
-fallback each) plus **Reorder** (`mt/Reorder.jsx` on `mt/useReorder.js`, the
-one vertical drag: a `Reorder` word at a section head turns a run of rows
-into handles, press and drag or ↑/↓; no per-row arrows, grips or Move words
-anywhere, and `mt/AddRow.jsx` is every run's `+ Add a …` foot):
-**Scrub** (drag-or-type a figure; scaled integers via `utils/scale.js`),
-**Tapper** (tap to count; `onSettle` 2s after the last tap is when you write),
-**Hold** (press-and-hold 330ms to start a clock, tap to stop; the caller owns
-`startedAt`), **Jot** (timestamp gutter + line; Enter commits). The primitives
-are presentational — nothing in `mt/` imports from `src/state` or
-`src/services`. The **timeline engine** is the pure `utils/timeline.js`
-(`windowFor`/`xOf`/`nowX`/`marksFor`/`runningTotal`/`logLines`/`ledgerRows`/
-`keptSummary`/`formatReading`/`labelForWindow`; marks are `{kind,x0,x1,y0,y1,…}`
-fractions — nothing there knows a pixel) rendered by `mt/timeline/*`
-(`Timeline`, `Ruler`, `Track`, `Lane`, `Mark`, `Playhead`, `PaceLine`,
-`DayRows`) and `mt/log/*` (`Log`, `LogDay`, `Line`, `Ledger`);
-`state/timelineStore.js` holds zoom/anchor/selection (zoom persisted). Lane
-input on the home board is a horizontal drag in the today column for values
-and ratings (the shared engine is one axis; the page keeps scrolling), a tap on
-today for counters and toggles, and the label opens the solo. **Chrome**: the
-shell (`Layout.jsx`) renders the `TopBar` and the `Dock` once; a screen declares
-`{ title, left, centre, right, act, zoom, page, clockStrip, tabs }` through
-`useChrome(spec)`; on desktop (≥1000px) there is no dock — the nav words sit at
-the right of the `.mt-desk-foot` with the screen's action row at its left, and
-the page becomes a `1fr | 320px` grid with an `Inspector`. **PAGES, NOT
-SHEETS** (docs/multitrack.md §C.3, §H): there is no bottom sheet and no
-overlay. Everything a sheet used to hold (the wizard, Mark, the solo, its
-settings and their goal/fields/categories editors, the composers, history,
-notifications, profiles, leagues, compose, moderation, the choosers, the
-landing's sign-in) is a route in `components/AppRoutes.jsx`; every `open*` in
-`state/uiStore.js` navigates there (`utils/sheetRoutes.js#pathForSheet`,
-passing what it knows as `location.state.hint`), and the page declares its
-chrome through `components/PageFrame.jsx` — the bar names it (the caps
-title; on desktop also `‹ back` left and the page's words right), its foot is
-the dock's action row (`.mt-pagefoot`: text secondary left, ink primary
-right; the desk foot on desktop), and on a phone the way out joins it in ONE
-row, the PAGE BAR (`PageBar`, `.mt-pagefoot--bar`: `‹ Run … Done`); a page
-with step words or bar words keeps the foot in the action row and gets a
-PAGE ROW under it (`PageRow`, `.mt-pagerow`: `‹ back`/Cancel left, step words
-centre, the page's words right); on desktop the step words sit in the bar's
-centre. `tabs={false}` hides the tab row inside a flow with a draft,
-`mt-page--narrow` keeps a 680px column on desktop, and a short page sits
-against the dock on a phone by default (`align="top"` for a solo, a league, or any
-`flush` table page). Back is
-`hooks/useClosePage.js` (pop when the app pushed the page, else replace with
-its parent). The router is the data router (`createBrowserRouter` in
-`main.jsx`) so navigations run **view transitions**: a page slides in from the
-right and Back slides it out (`00-base.css`, `--dur-page`, direction on
-`<html data-nav>` from `RouterBridge`; a tab switch keeps the plain `mt-fade`;
-reduced motion removes both). The Dock's action row is `min-height` and the
-Dock measures itself for `--dock-h`, because a solo's mechanic lives there on
-a phone; a picker or a confirm expands in place under its row; a level-up is a
-toast. The `*Sheet.jsx` file names are history: the components are pages.
-**SPEC TEXT** (`mt/spec.js`): a
-tracker's entire configuration serializes to a dozen `key: value` lines
-(`serializeSpec`/`specItems`/`parseSpec`, incl. `label:` for the tape colour) —
-the Spec section of settings shows them and the wizard's "Paste a spec" rebuilds
-a tracker from them. **Screens**: Tracks (`TrackersView`: the week/day/year
-multitrack with folder dividers, transport and zoom words), Log (`LogView` at
-`/log`; the Ledger on desktop), Mark (`QuickLogSheet` at `/quick-log`), the
-solos (`RecordView` at the record permalink, per-substrate bodies under
-`solo/`, the mechanic in the dock on a phone), `RecordEdit` + `TrackerSettings`
-+ the editor pages (`RecordEditSection`), the wizard (`CreateTrackerSheet` at
-`/trackers/new`: 3 steps + spec + connect, step words and Next in the dock),
-the choosers (`ChooserPage` at `/record` and `/log/past`), Sessions (`FeedView`
-as a per-person day timeline or a Log),
-You (`ProfileView`/`UserProfileBody`), Leagues (`ChallengesView`), Settings
-(`SettingsView`), Onboarding, Charts (`InsightsView`), and the **Landing**
-(`Login.jsx` + `components/landing/*`, for anyone not signed in): the app is
-the page — a sample week (`utils/landingSample.js`, seven tracks in the store's
-own record shapes, dated relative to now, a clock running on Reading) drawn by
-the real `Timeline` and `Log`, `Sign in` and `Create an account` as the
-transport with the section words in the dock's word row, the handle field on
-the `/sign-in` page (Sign in in its dock) on phone and in the inspector on
-desktop. The **preview harness** (`scripts/preview/`) is how a screen is
-checked: shoot it at both sizes (every page by its path), read the PNG,
-compare with the artboard.
-
-**The sky is retired.** `SkyBackdrop`/`SkyElements`/`SkyKicker` are unmounted and
-`utils/skyElements.js` is dead, but **`src/utils/sky.js` still exists** — its
-17-keyframe time-of-day interpolation is unused for rendering, and the only live
-caller is `utils/theme.js`, which reads `skyAt(new Date()).mode` for the auto
-light/dark decision (day = 08:00–18:30 local). Keep it if anyone ever wants the
-time-of-day maths back; everything else about the old identity is history in
-`docs/observatory.md`, which describes nothing in the current app.
+**UI history.** The Multitrack design system (and before it GRAIN and the
+Observatory) rendered the features above until the Concept D swap; its docs
+remain in `docs/` as history. `src/utils/sky.js` and the legacy theme
+controller went with it: the theme is now System, Light or Dark
+(`app/theme.js`, `preferences.theme`).
 
 **Time substrate (start/stop time tracking)** (`to.atpota.tracker.time`,
 `sql/022`): a fifth substrate — Toggl-style **sessions** with a start/stop clock,

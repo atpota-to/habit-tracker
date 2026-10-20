@@ -1,0 +1,84 @@
+/*
+ * A tracker's settings page (P4.5): its sections 32px apart in the main
+ * column, the live preview in the rail on desktop, and Save at the foot.
+ * While something is unsaved the foot sticks above the tab bar on a phone
+ * (and to the bottom of the window on desktop), so Save is always in reach.
+ */
+.sections {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-8);
+  min-width: 0;
+  max-width: 640px;
+}
+
+.save {
+  position: sticky;
+  bottom: calc(60px + max(24px, var(--safe-bottom)));
+  z-index: var(--z-bar);
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
+  margin: 0 calc(-1 * var(--gutter));
+  padding: var(--s-3) var(--gutter);
+  background: var(--page);
+  box-shadow: var(--shadow-hairline-top);
+}
+
+.saveRow {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+}
+
+/* Why Save is off (spec §7: a setting that can't change says why). */
+.saveNote {
+  margin: 0;
+  font-size: var(--fs-caption);
+  line-height: var(--lh-caption);
+  font-weight: var(--fw-semibold);
+  color: var(--ink-3);
+  text-align: center;
+}
+
+@media (min-width: 1000px) {
+  .save {
+    bottom: 0;
+    margin: 0;
+    padding: var(--s-4) 0;
+    background: var(--canvas);
+  }
+
+  .saveNote {
+    text-align: left;
+  }
+}
+
+/*
+ * Keyboard focus never parks under the fixed tab bar or the sticky Save
+ * (WCAG 2.4.11): the document scrolls a focused control clear of them.
+ * The tab bar is 60px plus the home indicator inset; Save adds its 80px.
+ */
+@media (max-width: 999.98px) {
+  :global(html):has(.sections) {
+    scroll-padding-bottom: calc(60px + max(24px, var(--safe-bottom)) + var(--s-4));
+  }
+
+  :global(html):has(.save) {
+    scroll-padding-bottom: calc(60px + max(24px, var(--safe-bottom)) + 80px + var(--s-4));
+  }
+
+  :global(html):has(.saveNote) {
+    scroll-padding-bottom: calc(60px + max(24px, var(--safe-bottom)) + 106px + var(--s-4));
+  }
+}
+
+@media (min-width: 1000px) {
+  :global(html):has(.save) {
+    scroll-padding-bottom: calc(88px + var(--s-4));
+  }
+
+  :global(html):has(.saveNote) {
+    scroll-padding-bottom: calc(114px + var(--s-4));
+  }
+}

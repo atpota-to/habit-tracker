@@ -1,36 +1,26 @@
-// Tape labels — the track palette (MULTITRACK §A.2).
+// Tracker labels: the palette a tracker's colour comes from (spec §3.3).
 //
-// A track's `color` field (a ≤32-char string on every tracker lexicon) holds
-// one of six label ids. Absent, empty or unknown ⇒ grey. Colour NAMES the
-// track and never its status: it paints the swatch, the marks and the clips,
-// never text, never a background behind text, never chrome.
-//
-// The hexes themselves live in `public/theme.css` and NOWHERE else — this
-// module only ever hands back a custom-property reference. Legacy values
-// (GRAIN-era hexes somebody may have written into `color`) are mapped onto the
-// nearest label by HUE, so each label carries the hue angle of its token
-// instead of the token's literal.
+// A tracker's `color` field (a ≤32-char string on every tracker lexicon)
+// holds one of six label ids. Absent, empty or unknown ⇒ grey (no label).
+// The UI never turns an id into a colour itself: it sets `data-label="<id>"`
+// and src/ui/tokens.css maps that to the --l-* roles (architecture rule 3).
+// Older values (hexes somebody may have written into `color`) are mapped onto
+// the nearest label by HUE, so each label carries the hue angle of the colour
+// it once stood for instead of a literal.
 //
 // Pure: no imports, no DOM.
 
 /** The six labels, in the order the Swatches picker shows them. */
 export const LABELS = [
-  { id: 'brick', name: 'Brick', hue: 10 }, // #A5432F
-  { id: 'slate', name: 'Slate', hue: 212 }, // #3E6CA0
-  { id: 'mustard', name: 'Mustard', hue: 46 }, // #C9A227
-  { id: 'moss', name: 'Moss', hue: 78 }, // #6F8A2F
-  { id: 'plum', name: 'Plum', hue: 313 }, // #7D3F70
-  { id: 'kraft', name: 'Kraft', hue: 35 }, // #B8843A
+  { id: 'brick', name: 'Brick', hue: 10 },
+  { id: 'slate', name: 'Slate', hue: 212 },
+  { id: 'mustard', name: 'Mustard', hue: 46 },
+  { id: 'moss', name: 'Moss', hue: 78 },
+  { id: 'plum', name: 'Plum', hue: 313 },
+  { id: 'kraft', name: 'Kraft', hue: 35 },
 ]
 
 export const LABEL_IDS = LABELS.map((l) => l.id)
-
-/**
- * Category tints inside a time track: opacities of the track's label, in
- * category order (§A.2). Beyond the sixth category the faintest tint repeats —
- * a seventh bucket is still a bucket, and colour is never the only cue.
- */
-export const TINTS = [1, 0.7, 0.45, 0.3, 0.2, 0.15]
 
 function hexToHsl(hex) {
   const s = String(hex).trim().replace(/^#/, '')
@@ -85,32 +75,9 @@ export function labelOf(tracker) {
   return best
 }
 
-/**
- * The CSS custom-property reference for a label id — never a literal.
- * `labelVar(null)` ⇒ the grey token, so a call site never has to branch.
- */
-export function labelVar(id) {
-  return `var(--label-${id && LABEL_IDS.includes(id) ? id : 'grey'})`
-}
-
-/** §A.2 spells this one `labelHex`; it returns the same variable reference. */
-export const labelHex = labelVar
-
 /** The display name of a label id ("Brick"); "None" for grey. */
 export function labelName(id) {
   return LABELS.find((l) => l.id === id)?.name || 'None'
-}
-
-/**
- * The opacity a time track's Nth category is drawn at (§A.2).
- * @param {string|null} label the track's label id (kept in the signature so a
- *   future per-label ramp has somewhere to live; the ramp is label-independent)
- * @param {number} categoryIndex 0-based category order
- */
-export function tintFor(label, categoryIndex) {
-  const i = Number(categoryIndex)
-  if (!Number.isFinite(i) || i <= 0) return TINTS[0]
-  return TINTS[Math.min(Math.floor(i), TINTS.length - 1)]
 }
 
 export default labelOf

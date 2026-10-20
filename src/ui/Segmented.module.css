@@ -1,0 +1,127 @@
+/*
+ * The track: 4px padding and gap, 18px radius with 14px segments on a phone
+ * (D11, D15), 16 and 12 on desktop (DD3, DD5) where the track is --fill-2.
+ * Segments are 44px (D11). D8's track is 50px; this one is 52 so it lines up
+ * with a 52px field beside it.
+ */
+.track {
+  --seg-track: var(--fill);
+  --seg-r: var(--r-chip);
+  --seg-off: var(--dim);
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: var(--s-1);
+  padding: var(--s-1);
+  border-radius: var(--r-pick);
+  background: var(--seg-track);
+}
+
+@media (min-width: 1000px) {
+  .track {
+    --seg-track: var(--fill-2);
+    --seg-r: var(--r-segment);
+    --seg-off: var(--ink-3);
+    border-radius: var(--r-field);
+  }
+}
+
+/* Inside a sunken card (D9 "a day | a week | a month"): 15px words. */
+.track.sunken {
+  --seg-track: var(--fill-3);
+  --seg-off: var(--ink-3);
+}
+
+.track.sunken .seg {
+  font-size: var(--fs-row-sm);
+  line-height: var(--lh-row-sm);
+}
+
+/* A track that fills its row sizes its segments' padding by its own width,
+   so words keep their room in a narrow column (320px, a card's settings). */
+.track:not(.fit) {
+  container: seg / inline-size;
+}
+
+.fit {
+  grid-auto-columns: auto;
+  justify-self: start;
+  width: max-content;
+  max-width: 100%;
+}
+
+.seg {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: var(--target);
+  min-height: var(--target);
+  padding: 0 var(--s-3);
+  border-radius: var(--seg-r);
+  color: var(--seg-off);
+  font-family: var(--font-display);
+  font-size: var(--fs-row);
+  line-height: var(--lh-row);
+  font-weight: var(--fw-bold);
+  text-align: center;
+  text-decoration: none;
+  transition:
+    background-color var(--dur-quick) var(--ease-out),
+    color var(--dur-quick) var(--ease-out),
+    box-shadow var(--dur-quick) var(--ease-out);
+}
+
+/* The words: one line while they fit; when a segment is narrower than its
+   words (320px, larger text, text-spacing overrides) they wrap onto a second
+   line inside the segment instead of being cut (WCAG 1.4.10, 1.4.12), and a
+   single word that still does not fit breaks rather than spilling out. */
+.text {
+  min-width: 0;
+  max-width: 100%;
+  padding: 2px 0;
+  overflow-wrap: break-word;
+  hyphens: auto;
+  text-wrap: balance;
+}
+
+@container seg (max-width: 360px) {
+  .seg {
+    padding: 0 var(--s-1);
+  }
+}
+
+@media (min-width: 1000px) {
+  .seg {
+    font-size: var(--fs-row-sm);
+    line-height: var(--lh-row-sm);
+  }
+
+  .fit .seg {
+    padding: 0 18px;
+  }
+}
+
+@media (hover: hover) {
+  .seg:hover {
+    color: var(--ink);
+  }
+}
+
+.seg:is([aria-current], [aria-pressed='true'], [aria-checked='true']) {
+  background: var(--raised);
+  box-shadow: var(--shadow-raised);
+  color: var(--ink);
+  font-weight: var(--fw-heavy);
+}
+
+/* The ring overflows the segment; keep it above its neighbours. */
+.seg:focus-visible {
+  position: relative;
+  z-index: 1;
+  overflow: visible;
+}
+
+.seg:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}

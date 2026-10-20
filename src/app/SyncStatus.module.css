@@ -1,0 +1,68 @@
+/* The sync words (spec 10.5): caption size, dim ink, never a colour. */
+.status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  color: var(--dim);
+  font-size: var(--fs-caption);
+  line-height: var(--lh-caption);
+  font-weight: var(--fw-bold);
+}
+
+.status[data-offline] {
+  color: var(--ink-3);
+}
+
+.words {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: var(--r-full);
+  background: var(--icon-dim);
+}
+
+/* Under the account in the sidebar. */
+.side {
+  padding: 0 8px;
+}
+
+/* On a phone: a quiet pill on its own line (under the title, in a back
+   row or a flow's bar row), so it never squeezes the title. */
+.phone {
+  min-height: var(--chip-h);
+  max-width: 100%;
+  padding: 0 10px;
+  border-radius: var(--r-full);
+  background: var(--fill);
+}
+
+/* On the check-in page (the dark surface in light, the raised one in dark). */
+.checkin,
+.checkin[data-offline] {
+  color: var(--checkin-dim);
+  background: var(--checkin-chip);
+}
+
+.checkin .dot {
+  background: var(--checkin-faint);
+}
+
+/* In a SolidHero's back row (a tracker's page on a phone): the label's
+   on-solid words on its glass, as an unselected answer on a card. */
+.solid,
+.solid[data-offline] {
+  color: var(--l-on-solid);
+  background: var(--l-glass);
+}
+
+.solid .dot {
+  background: var(--l-on-solid-dim);
+}

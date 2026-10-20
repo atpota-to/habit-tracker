@@ -1,0 +1,177 @@
+// Invite friends (/settings/invites; plan P6.15, data-map §6.12, §3.6; not
+// drawn: built from the settings pages' sections, D16's rows, Button,
+// ProgressBar and PrivacyNote, as Private spaces is).
+//
+//   Your link        what the link does (it carries your handle, so whoever
+//                    signs up through it can say you invited them), the
+//                    primary: Share your link (the system share sheet) or
+//                    Copy your link where there is none (screens/friends/
+//                    share.js), and Post the invite on Bluesky (the composer
+//                    with utils/shareText.js#referralInvitePayload). The link
+//                    is the one the post carries: the /s share route with
+//                    ?ref=<your handle> (utils/og.js#shareUrl), so it unfurls
+//                    anywhere and lands on Home.
+//   Joined through your link   the count (hooks/useReferralStats over
+//                    referralService.readReferralCount: AppView), as a figure
+//                    and a plain noun ("4 people"; the heading says the
+//                    rest). Dark, it says counting comes online soon;
+//                    configured but not yet seen answering, a 0 is hedged; a
+//                    read that failed says so and offers to count again;
+//                    offline, it says it needs a connection. Never a made-up
+//                    figure.
+//   What it earns    the ladder (utils/referrals.js#invitesModel): the next
+//                    step and a bar toward it (how far you are is the bar's
+//                    value, "4 of 10", for a screen reader: the figure above
+//                    already prints the count), then one row per step (the
+//                    badge and the rank it earns, Reached once it is, the
+//                    highest reached marked as where you are), and the XP
+//                    each person earns you. Only rewards that exist: the
+//                    model leaves out referralService's premium colour
+//                    schemes (the app has System, Light and Dark only) and
+//                    free supporter perks (none exist yet).
+//   One privacy sentence: who joined through your link is public.
+// Opened from You or from Settings, its way back names which
+// (hooks/useYouBack).
+import { useId } from 'react'
+import { Button, Card, Icons, List, ListRow, Loading, PrivacyNote, ProgressBar, Section, Skeleton } from '../../ui'
+import { Screen, ScreenBody, ScreenHeader } from '../../app/Screen.jsx'
+import { useAuth } from '../../hooks/useAuth.js'
+import { useReferralStats } from '../../hooks/useReferralStats.js'
+import { useYouBack } from '../../hooks/useYouBack.js'
+import { openBskyCompose } from '../../state/uiStore.js'
+import { referralInvitePayload } from '../../utils/shareText.js'
+import { INVITES_PUBLIC, invitesModel } from '../../utils/referrals.js'
+import { canShare, copyLink, inviteLink, shareLink } from '../friends/share.js'
+import { BadgeIcon } from '../you/BadgeIcon.jsx'
+import s from './Invites.module.css'
+
+function YourLink({ session, payload }) {
+  const link = payload?.link || inviteLink(session)
+  const sharing = canShare()
+  const handle = session?.handle ? `@${String(session.handle).replace(/^@/, '')}` : ''
+  const share = () => (sharing ? shareLink({ url: link, title: 'Track with me', text: payload?.message }, 'Invite link') : copyLink(link, 'Invite link'))
+  return (
+    <Section title="Your link" className={s.panel}>
+      <p className={s.line}>
+        {handle ? `It carries your handle, ${handle}, ` : 'It carries your account, '}
+        so anyone who signs up through it can say you invited them.
+      </p>
+      <div className={s.actions}>
+        <Button size="sm" icon={sharing ? <Icons.share size={18} /> : undefined} onClick={share}>
+          {sharing ? 'Share your link' : 'Copy your link'}
+        </Button>
+        <Button variant="secondary" size="sm" onClick={() => payload && openBskyCompose(payload)} disabled={!payload}>
+          Post the invite on Bluesky
+        </Button>
+      </div>
+    </Section>
+  )
+}
+
+function Joined({ m, stats }) {
+  const { reading } = m
+  let body
+  if (stats.loading && stats.state !== 'dark') {
+    body = (
+      <Loading label="Counting who joined through your link">
+        <div className={s.figureSkeleton}>
+          <Skeleton width={56} height={34} />
+          <Skeleton width="60%" height={14} />
+        </div>
+      </Loading>
+    )
+  } else if (reading.figure) {
+    body = (
+      <>
+        <p className={s.reading}>
+          <span className={s.figure}>{reading.figure}</span> <span className={s.noun}>{reading.noun}</span>
+        </p>
+        <p className={s.line}>{`${m.xp.toLocaleString('en-GB')} XP toward your level so far.`}</p>
+      </>
+    )
+  } else {
+    body = (
+      <>
+        <p className={s.line}>{reading.line}</p>
+        {stats.state === 'unknown' && stats.online && (
+          <div className={s.actions}>
+            <Button variant="secondary" size="sm" onClick={stats.refresh}>
+              Count again
+            </Button>
+          </div>
+        )}
+      </>
+    )
+  }
+  return (
+    <Section title="Joined through your link" className={s.panel}>
+      {body}
+    </Section>
+  )
+}
+
+/** A step that earns a rank alone (Champion): the badge's circle with a trophy. */
+function RankMark({ reached }) {
+  return (
+    <span className={s.rankMark} data-reached={reached || undefined} aria-hidden="true">
+      <Icons.trophy size={17} />
+    </span>
+  )
+}
+
+function Ladder({ m }) {
+  return (
+    <Section title="What it earns" className={s.panel}>
+      {m.next && (
+        <Card tone="sunken" className={s.next}>
+          {/* The bar is named by these words, so they are said once, by it. */}
+          <p className={s.nextWords} aria-hidden="true">
+            {m.next.words}
+          </p>
+          <ProgressBar value={m.progress.value} max={m.progress.max} tone="ink" label={m.next.words} valueText={m.progress.words} />
+        </Card>
+      )}
+      <List label="What invites earn" className={s.steps}>
+        {m.steps.map((st) => (
+          <ListRow
+            key={st.at}
+            size="lg"
+            current={st.current ? 'step' : false}
+            leading={st.badge ? <BadgeIcon id={st.badge.id} locked={!st.reached} /> : <RankMark reached={st.reached} />}
+            title={<span className={s.stepTitle}>{st.people}</span>}
+            subtitle={st.words}
+            value={st.reached ? 'Reached' : undefined}
+            chevron={false}
+          />
+        ))}
+      </List>
+      <p className={s.line}>{m.xpWords}</p>
+    </Section>
+  )
+}
+
+export default function Invites() {
+  const back = useYouBack('settings')
+  const titleId = useId()
+  const { session } = useAuth()
+  const stats = useReferralStats()
+  const m = invitesModel({ count: stats.count, state: stats.state, online: stats.online, loading: stats.loading, failed: stats.failed })
+  const payload = referralInvitePayload({ session })
+  return (
+    <Screen name="invites" labelledBy={titleId}>
+      <div className={s.column}>
+        <ScreenHeader title="Invite friends" back={back} titleId={titleId} />
+        <ScreenBody>
+          <div className={s.sections}>
+            <YourLink session={session} payload={payload} />
+            <Joined m={m} stats={stats} />
+            <Ladder m={m} />
+            <PrivacyNote kind="public" className={s.note}>
+              {INVITES_PUBLIC}
+            </PrivacyNote>
+          </div>
+        </ScreenBody>
+      </div>
+    </Screen>
+  )
+}

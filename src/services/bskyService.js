@@ -41,7 +41,9 @@ export async function getProfiles(dids = []) {
       if (!res.ok) continue
       const data = await res.json()
       for (const p of data?.profiles || []) {
-        out.set(p.did, { did: p.did, handle: p.handle, displayName: p.displayName || '', avatar: p.avatar || '' })
+        // `description` is the Bluesky bio: a profile with no custom record
+        // of the app's own falls back to it (utils/profile.js#effectiveProfile).
+        out.set(p.did, { did: p.did, handle: p.handle, displayName: p.displayName || '', avatar: p.avatar || '', description: p.description || '' })
       }
     } catch {
       // ignore — the row falls back to its denormalized handle

@@ -1,0 +1,62 @@
+/* The shell (spec 4): phone under 1000px (content, then the fixed tab bar),
+   desktop from 1000px (the sidebar beside the content on the canvas). */
+.shell {
+  min-height: 100vh;
+  min-height: 100dvh;
+  background: var(--page);
+}
+
+.side {
+  display: none;
+}
+
+.column {
+  min-width: 0;
+  /* Room for the fixed tab bar (its height with the home indicator inset). */
+  padding-bottom: calc(60px + max(24px, var(--safe-bottom)));
+}
+
+/* With the clock strip on top, the strip takes the status-bar inset, so the
+   page header under it does not add it again. */
+.content[data-clock] {
+  --safe-top: 0px;
+}
+
+/* A sub-page that brings its own flow foot (D6: "5 km · Log a run") marks
+   its <main> with data-tabbar="off": under 1000px the tab bar steps aside
+   and the foot is the bottom bar (spec §4.1), as the artboards draw it.
+   Toasts then clear the foot instead of the tab bar. */
+@media (max-width: 999.98px) {
+  .shell:has(main[data-tabbar='off']) .tabs {
+    display: none;
+  }
+
+  .shell:has(main[data-tabbar='off']) .column {
+    padding-bottom: 0;
+  }
+
+  :global(html):has(main[data-tabbar='off']) {
+    --tabbar-h: calc(68px + max(30px, calc(var(--safe-bottom) + 12px)));
+  }
+}
+
+@media (min-width: 1000px) {
+  .shell {
+    display: flex;
+    align-items: stretch;
+    background: var(--canvas);
+  }
+
+  .side {
+    display: contents;
+  }
+
+  .column {
+    flex: 1;
+    padding-bottom: 0;
+  }
+
+  .tabs {
+    display: none;
+  }
+}

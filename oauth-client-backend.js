@@ -11,12 +11,39 @@
  *      whose `com.atproto.repo.*` methods mirror @atproto/api's shape.
  *
  * Contract mirrors cocoon's api/oauth/{login,callback,session,proxy}.js exactly.
+ *
+ * Two states sit between "signed in" and "signed out", and neither drops the
+ * offline outbox:
+ *   - `offline`: a saved session the backend couldn't confirm (no network, a
+ *     timeout or a 5xx). The app runs signed in on the saved DID and profile,
+ *     paints the snapshot and queues writes; `revalidate()` checks again once
+ *     the network is back.
+ *   - `needsSignIn`: the backend said the session is over. `signInReason` is
+ *     'expired' (401 FRONTEND_SESSION_INVALID: the app's own session token is
+ *     gone) or 'reauth' (401 OAUTH_SESSION_MISSING: the token is fine but the
+ *     PDS grant behind it died). The store stops draining and keeps every
+ *     queued op; signing in again (the same account) drains them.
+ * `onChange(fn)` reports either flipping.
  */
 
 import { getAppViewProxyHeader } from './src/utils/appViewService.js'
 
 const SESSION_PREFIX = 'tracker-backend-session-'
 const ACTIVE_DID_KEY = 'tracker-backend-did'
+// The last profile and capabilities the backend confirmed, per DID, so an
+// offline cold launch can show who's signed in and which surfaces exist.
+const PROFILE_PREFIX = 'tracker-backend-profile-'
+// How long the session check may take before the launch goes ahead offline.
+// A connection that hangs (lie-fi, a captive portal) would otherwise hold the
+// app on its skeleton with the snapshot sitting unread.
+const SESSION_CHECK_TIMEOUT_MS = 8000
+
+// The two 401 codes that mean "sign in again", as opposed to a bad request.
+const SIGN_IN_CODES = { FRONTEND_SESSION_INVALID: 'expired', OAUTH_SESSION_MISSING: 'reauth' }
+
+// A status the session check can't read as an answer about the session: the
+// backend is down or overloaded, so the saved session stands for now.
+const isTransientStatus = (status) => status >= 500 || status === 408 || status === 429
 
 export class BackendOAuthClient {
   constructor() {
@@ -27,6 +54,133 @@ export class BackendOAuthClient {
     this.agent = null
     this.authError = null
     this.capabilities = { spaces: false }
+    this.offline = false
+    this.needsSignIn = false
+    this.signInReason = null // 'expired' | 'reauth' | null
+    this._listeners = new Set()
+    this._revalidating = null
+  }
+
+  // ---- status listeners (offline / needs sign-in) ----
+  /** Subscribe to offline / needsSignIn / session changes. Returns an unsubscribe. */
+  onChange(fn) {
+    this._listeners.add(fn)
+    return () => this._listeners.delete(fn)
+  }
+  _emit() {
+    this._listeners.forEach((fn) => {
+      try {
+        fn(this.getStatus())
+      } catch {}
+    })
+  }
+  /** { offline, needsSignIn, signInReason, session } as of now. */
+  getStatus() {
+    return { offline: this.offline, needsSignIn: this.needsSignIn, signInReason: this.signInReason, session: this.session }
+  }
+  _setSignIn(reason) {
+    const needs = !!reason
+    if (this.needsSignIn === needs && this.signInReason === (reason || null)) return
+    this.needsSignIn = needs
+    this.signInReason = reason || null
+    this._emit()
+  }
+  // A failed backend response as an Error with `status` and `code`. Only a
+  // 401 that is about the session ends it: one of the two session codes, or
+  // the backend's own `authenticated: false` (spaces/read's session check,
+  // tagged FRONTEND_SESSION_INVALID here so the outbox keeps the op). Any
+  // other 401 is about that one call (a space credential the authority
+  // stopped honouring, an upstream service refusing auth) and leaves the
+  // session alone: signing in again couldn't fix it.
+  _failure(res, data, fallback) {
+    let code = data?.code
+    if (res.status === 401 && !SIGN_IN_CODES[code] && data?.authenticated === false) code = 'FRONTEND_SESSION_INVALID'
+    if (res.status === 401 && SIGN_IN_CODES[code]) this._setSignIn(SIGN_IN_CODES[code])
+    const err = new Error(data?.error || fallback)
+    err.code = code
+    err.status = res.status
+    return err
+  }
+  // A call went through, so the backend is reachable and the session works:
+  // leave offline mode (re-reading the profile) and clear a 'reauth' (the PDS
+  // grant came back). An 'expired' token can't succeed, so it never clears here.
+  _noteSuccess() {
+    if (this.signInReason === 'reauth') this._setSignIn(null)
+    if (this.offline) this.revalidate().catch(() => {})
+  }
+
+  // ---- the confirmed profile, cached for an offline launch ----
+  _readProfile(did) {
+    try {
+      const raw = JSON.parse(localStorage.getItem(PROFILE_PREFIX + did) || 'null')
+      return raw && typeof raw === 'object' ? raw : null
+    } catch {
+      return null
+    }
+  }
+  _writeProfile(did) {
+    try {
+      localStorage.setItem(PROFILE_PREFIX + did, JSON.stringify({ session: this.session, capabilities: this.capabilities }))
+    } catch {}
+  }
+  _clearProfile(did) {
+    try {
+      if (did) localStorage.removeItem(PROFILE_PREFIX + did)
+    } catch {}
+  }
+
+  // Signed in on the saved token without the backend's word: the saved DID,
+  // the last confirmed profile and capabilities, and an agent whose calls fail
+  // as network errors (which the outbox keeps) until the network is back.
+  _enterOffline() {
+    const cached = this._readProfile(this.userDid)
+    const s = cached?.session
+    this.session = s && s.did === this.userDid ? s : { did: this.userDid, sub: this.userDid }
+    this.capabilities = cached?.capabilities || { spaces: false }
+    this.offline = true
+    this.agent = this._buildAgent()
+    return { authenticated: true, session: this.session, offline: true }
+  }
+
+  // Apply a confirmed /oauth/session answer.
+  _applySession(data) {
+    const u = data.user || { did: this.userDid }
+    this.userDid = u.did
+    // What the backend deployment can serve. `spaces` is false unless the
+    // backend requested the `space:` OAuth grants at login, so the UI can hide
+    // the Spaces surfaces rather than offer calls that must fail on scope.
+    this.capabilities = data.capabilities || { spaces: false }
+    this.session = {
+      did: u.did,
+      sub: u.did,
+      handle: u.handle,
+      displayName: u.displayName,
+      avatar: u.avatar,
+    }
+    this.offline = false
+    // The token is good but the PDS grant behind it is gone: reads and writes
+    // will 401 until the user signs in again, so say so now.
+    this.needsSignIn = !!data.oauthSessionMissing
+    this.signInReason = data.oauthSessionMissing ? 'reauth' : null
+    this._writeProfile(u.did)
+    if (!this.agent) this.agent = this._buildAgent()
+  }
+
+  // GET /oauth/session with a timeout. Resolves { res, data } or throws (network
+  // error, timeout).
+  async _checkSession() {
+    const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null
+    const timer = ctrl ? setTimeout(() => ctrl.abort(), SESSION_CHECK_TIMEOUT_MS) : null
+    try {
+      const res = await fetch(`${this.backendUrl}/oauth/session`, {
+        headers: { Authorization: `Bearer ${this.sessionToken}` },
+        ...(ctrl ? { signal: ctrl.signal } : {}),
+      })
+      const data = await res.json().catch(() => ({}))
+      return { res, data }
+    } finally {
+      if (timer) clearTimeout(timer)
+    }
   }
 
   // ---- token storage (per-DID, with a single "active" pointer) ----
@@ -98,51 +252,78 @@ export class BackendOAuthClient {
 
     if (!this.sessionToken) return { authenticated: false, session: null }
 
-    // 3. Validate with the backend and hydrate the profile.
+    // 3. Validate with the backend and hydrate the profile. Only a definite
+    // answer signs out; no answer (offline, a timeout, a 5xx) launches offline
+    // on the saved session, so the snapshot paints and writes queue.
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) return this._enterOffline()
+    let res
+    let data
     try {
-      const res = await fetch(`${this.backendUrl}/oauth/session`, {
-        headers: { Authorization: `Bearer ${this.sessionToken}` },
-      })
-      const data = await res.json().catch(() => ({}))
-      if (!res.ok || !data.authenticated) {
-        // 503 transient → keep the token and report unauthenticated for now.
-        if (res.status !== 503) this._clearToken(this.userDid)
-        this.sessionToken = null
-        this.session = null
-        return { authenticated: false, session: null }
-      }
-      const u = data.user || { did: this.userDid }
-      this.userDid = u.did
-      // What the backend deployment can serve. `spaces` is false unless the
-      // backend requested the `space:` OAuth grants at login, so the UI can hide
-      // the Spaces surfaces rather than offer calls that must fail on scope.
-      this.capabilities = data.capabilities || { spaces: false }
-      this.session = {
-        did: u.did,
-        sub: u.did,
-        handle: u.handle,
-        displayName: u.displayName,
-        avatar: u.avatar,
-      }
-      // A `?error=` in the URL describes the sign-in that just finished. If we
-      // are signed in anyway — the backend replayed a duplicate callback, or a
-      // good token was already in storage — that error is stale, and printing
-      // it over a working session would be a lie.
-      this.authError = null
-      this.agent = this._buildAgent()
-      return { authenticated: true, session: this.session }
+      ;({ res, data } = await this._checkSession())
     } catch (e) {
-      // Network error: don't destroy the token, just report unauthenticated.
+      return this._enterOffline()
+    }
+    if (isTransientStatus(res.status)) return this._enterOffline()
+    if (!res.ok || !data.authenticated) {
+      // The backend doesn't know this token (401), or said plainly that it's
+      // not signed in: the session is over. Queued writes stay in the outbox,
+      // keyed by DID, and drain when this account signs in again.
+      this._clearToken(this.userDid)
       this.sessionToken = null
       this.session = null
       return { authenticated: false, session: null }
     }
+    this._applySession(data)
+    // A `?error=` in the URL describes the sign-in that just finished. If we
+    // are signed in anyway — the backend replayed a duplicate callback, or a
+    // good token was already in storage — that error is stale, and printing
+    // it over a working session would be a lie.
+    this.authError = null
+    return { authenticated: true, session: this.session, offline: false }
   }
 
-  /** Redirect to the backend to begin OAuth. */
-  signIn(handle) {
+  /**
+   * Ask the backend about the saved session again: after an offline launch,
+   * when the network comes back, or when the app returns to the foreground.
+   * Never signs out: a dead session sets `needsSignIn` ('expired') and keeps
+   * the token, the agent and the queue, so the shell can ask the user to sign
+   * in again without losing anything. Resolves the status (see getStatus).
+   */
+  revalidate() {
+    if (!this.sessionToken || !this.backendUrl) return Promise.resolve(this.getStatus())
+    if (this._revalidating) return this._revalidating
+    this._revalidating = (async () => {
+      try {
+        const { res, data } = await this._checkSession()
+        if (isTransientStatus(res.status)) return this.getStatus()
+        if (res.ok && data.authenticated) {
+          this._applySession(data)
+        } else {
+          this.offline = false
+          this.needsSignIn = true
+          this.signInReason = SIGN_IN_CODES[data.code] || 'expired'
+        }
+        this._emit()
+      } catch {
+        // Still no answer: stay as we are.
+      } finally {
+        this._revalidating = null
+      }
+      return this.getStatus()
+    })()
+    return this._revalidating
+  }
+
+  /**
+   * Redirect to the backend to begin OAuth. It returns to the page sign-in
+   * started from, or to `redirectPath` (a same-origin path, '/…'): Create an
+   * account passes the deep link the visitor arrived on, so a new account
+   * still lands where its invite pointed.
+   */
+  signIn(handle, { redirectPath } = {}) {
     if (!this.backendUrl) throw new Error('VITE_BACKEND_URL is not set.')
-    const redirectUri = window.location.origin + window.location.pathname
+    const path = typeof redirectPath === 'string' && /^\/(?!\/)/.test(redirectPath) ? redirectPath : window.location.pathname
+    const redirectUri = window.location.origin + path
     const u = new URL(`${this.backendUrl}/oauth/login`)
     u.searchParams.set('handle', handle)
     u.searchParams.set('redirect_uri', redirectUri)
@@ -162,11 +343,16 @@ export class BackendOAuthClient {
       } catch {}
     }
     this._clearToken(did)
+    this._clearProfile(did)
     this.sessionToken = null
     this.userDid = null
     this.session = null
     this.agent = null
     this.capabilities = { spaces: false }
+    this.offline = false
+    this.needsSignIn = false
+    this.signInReason = null
+    this._emit()
   }
 
   /**
@@ -199,12 +385,8 @@ export class BackendOAuthClient {
 
     const res = await fetch(url, init)
     const data = await res.json().catch(() => ({}))
-    if (!res.ok || data.success === false) {
-      const err = new Error(data.error || `Proxy call failed (${res.status})`)
-      err.code = data.code
-      err.status = res.status
-      throw err
-    }
+    if (!res.ok || data.success === false) throw this._failure(res, data, `Proxy call failed (${res.status})`)
+    this._noteSuccess()
     return data.data
   }
 
@@ -235,12 +417,7 @@ export class BackendOAuthClient {
       }),
     })
     const data = await res.json().catch(() => ({}))
-    if (!res.ok || data.success === false) {
-      const err = new Error(data.error || `Space read failed (${res.status})`)
-      err.code = data.code
-      err.status = res.status
-      throw err
-    }
+    if (!res.ok || data.success === false) throw this._failure(res, data, `Space read failed (${res.status})`)
     return data.data
   }
 
@@ -309,7 +486,7 @@ export class BackendOAuthClient {
           body: JSON.stringify({ blob: btoa(binary), encoding: opts.encoding || 'application/octet-stream' }),
         })
         const data = await res.json().catch(() => ({}))
-        if (!res.ok || data.success === false) throw new Error(data.error || 'uploadBlob failed')
+        if (!res.ok || data.success === false) throw self._failure(res, data, 'uploadBlob failed')
         return { data: data.data }
       },
     }

@@ -1,15 +1,20 @@
-// Default copy for the Bluesky posts the app composes — accountability logs,
-// league invites, and plain referral invites. Pure: returns strings + an
+// Default copy for the Bluesky posts the app composes: accountability logs,
+// challenge invites, a check-in's summary, boards and charts, and plain
+// referral invites. Pure: returns strings + an
 // external-embed object. The compose sheet uses these as the *initial* editable
 // message; mentions and the link card are attached at send time (see
 // services/postService.js), so what the user types here stays plain text and the
 // facet byte-offsets can't drift.
 //
-// Voice: plain and factual — a person noting their progress, not marketing. No
+// Voice: plain and factual, a person noting their progress, not marketing. No
 // emojis, no "follow along" cheerleading; the attached link card is the call to
 // action on its own.
 
-import { externalEmbed } from './richtext.js'
+import { externalEmbed, POST_MAX_GRAPHEMES } from './richtext.js'
+import { ogImageUrl, shareUrl } from './og.js'
+import { rankDescriptor } from './challenge.js'
+import { pluralize } from './format.js'
+import { isSpaceUri } from './spaceUri.js'
 
 // No final brand yet (see CLAUDE.md). Neutral, honest naming.
 export const APP_NAME = 'tracker'
@@ -18,31 +23,38 @@ const TAGLINE = 'Track your habits and goals on the AT Protocol.'
 // Accountability post body. `event` selects the framing — a routine log, a goal
 // reached, a new personal record, or a streak milestone. `valueText` is the
 // already-formatted datapoint (e.g. "5 km"), `streak` an optional day count.
-export function logPostText({ trackerName, kind, valueText, streak, note, custom, includeStreak = true, event = 'log' } = {}) {
+// `period` names the window a total covers ("this week": "Run this week: 14.1
+// of 20 km"); `total` marks a running total with no window ("Run so far: …"),
+// so a sum is never worded as if it were one log. `includeStreak: false` is
+// the settings' "Include the figure" off: the post names the tracker and
+// carries no figure at all (no value, no streak, no count).
+export function logPostText({ trackerName, kind, valueText, streak, note, custom, includeStreak = true, event = 'log', period = '', total = false } = {}) {
   const lines = []
   if (custom && String(custom).trim()) lines.push(String(custom).trim())
   const name = trackerName || 'my tracker'
-  const val = valueText ? `${valueText}` : ''
+  const figure = includeStreak !== false
+  const val = figure && valueText ? `${valueText}` : ''
+  const when = val && period ? ` ${period}` : ''
   if (event === 'goal') {
-    lines.push(`Hit my goal on ${name}${val ? `: ${val}` : ''}.`)
+    lines.push(`Hit my goal on ${name}${when}${val ? `: ${val}` : ''}.`)
   } else if (event === 'record') {
     lines.push(`New best on ${name}${val ? `: ${val}` : ''}.`)
   } else if (event === 'streak') {
-    lines.push(`${streak}-day streak on ${name}.`)
+    lines.push(figure && streak ? `${streak}-day streak on ${name}.` : `Kept my streak going on ${name}.`)
   } else if (kind === 'time') {
     // `valueText` is an already-formatted duration (formatDuration) when the
     // caller supplies one; without it the post still reads honestly.
     let head = val ? `${val} of ${name} today` : `Logged time on ${name} today`
-    if (includeStreak && streak >= 2) head += ` · ${streak}-day streak`
+    if (figure && streak >= 2) head += ` · ${streak}-day streak`
     lines.push(head)
   } else if (kind === 'list') {
-    const snippet = note ? ` — “${String(note).replace(/\s+/g, ' ').trim().slice(0, 140)}”` : ''
+    const snippet = note ? `: “${String(note).replace(/\s+/g, ' ').trim().slice(0, 140)}”` : ''
     lines.push(`New entry in ${name}${snippet}`)
   } else if (kind === 'project') {
     lines.push(`Milestone done on ${name}${val ? ` (${val})` : ''}.`)
   } else {
-    let head = `Logged ${name}${val ? `: ${val}` : ''}`
-    if (includeStreak && streak >= 2) head += ` · ${streak}-day streak`
+    let head = !val ? `Logged ${name}` : when ? `${name}${when}: ${val}` : total ? `${name} so far: ${val}` : `Logged ${name}: ${val}`
+    if (figure && streak >= 2) head += ` · ${streak}-day streak`
     lines.push(head)
   }
   return lines.join('\n')
@@ -50,18 +62,60 @@ export function logPostText({ trackerName, kind, valueText, streak, note, custom
 
 // External link card for an accountability post. `event`/`valueText`/`streak`
 // tune the card copy; `image` (optional) is a pre-uploaded thumb blob ref.
-export function logCardEmbed({ link, trackerName, event = 'log', valueText, streak, image }) {
+// `period` follows the figure ("14.1 of 20 km this week"); `nameOnly` (the
+// figure turned off) keeps every figure off the card too.
+export function logCardEmbed({ link, trackerName, event = 'log', valueText, streak, image, period = '', nameOnly = false }) {
   const name = trackerName || 'My tracker'
+  const val = nameOnly ? '' : valueText
   let title = `${name} · ${APP_NAME}`
   if (event === 'goal') title = `Goal reached: ${name}`
   else if (event === 'record') title = `Personal record: ${name}`
-  else if (event === 'streak') title = `${streak}-day streak: ${name}`
+  else if (event === 'streak') title = nameOnly || !streak ? `Streak: ${name}` : `${streak}-day streak: ${name}`
   return externalEmbed({
     uri: link,
     title,
-    description: valueText ? `${valueText} · ${TAGLINE}` : `${TAGLINE} Your data lives in your own AT Protocol repo.`,
+    description: val ? `${val}${period ? ` ${period}` : ''} · ${TAGLINE}` : `${TAGLINE} Your records stay in your own account, not in the app.`,
     image,
   })
+}
+
+/**
+ * A tracker's accountability post (auto-share and its previews), whole:
+ * `{ message, embed, link, ogImageUrl }`. The figure comes from
+ * utils/shareLog.js#logShareFigure (`{ valueText, period, total, streak }`);
+ * `share` is the tracker's share config (or a draft of it, for Preview):
+ * its `message` heads the post and `includeStreak: false` leaves every
+ * figure out, from the text, the card and the OG image alike. The link goes
+ * through `/s` with the referral code (`ref`) and lands on `to` (Home).
+ */
+export function accountabilityPost({ name, substrate, event = 'log', figure = {}, note, share = null, handle, ref, to = '/' } = {}) {
+  const nameOnly = share?.includeStreak === false
+  const title = String(name || '').trim() || 'My tracker'
+  const { valueText = '', period = '', total = false, streak = 0 } = figure || {}
+  const og = { kind: event, title, handle: handle || undefined, subtitle: 'Public accountability on the AT Protocol' }
+  if (!nameOnly) {
+    if (event === 'streak' && streak) {
+      og.value = String(streak)
+      og.unit = 'days'
+    } else if (valueText) {
+      og.value = period ? `${valueText} ${period}` : valueText
+    }
+  }
+  const link = shareUrl({ ...og, ref: ref || undefined, to })
+  const message = logPostText({
+    trackerName: name,
+    kind: substrate,
+    valueText,
+    period,
+    total,
+    streak,
+    note,
+    event,
+    custom: share?.message,
+    includeStreak: !nameOnly,
+  })
+  const embed = logCardEmbed({ link, trackerName: name, event, valueText, period, streak, nameOnly })
+  return { message, embed, link, ogImageUrl: ogImageUrl(og) }
 }
 
 // Default editable body for a league invite. The record is still a
@@ -84,14 +138,15 @@ export function challengeCardEmbed({ link, challengeName, description }) {
 
 // Default editable body for a plain "join the app" referral invite.
 export function referralInviteText() {
-  return `I'm tracking my habits and goals on ${APP_NAME} — an open app on the AT Protocol where your data stays yours.`
+  return `I’m tracking my habits and goals on ${APP_NAME}, an open app on the AT Protocol where your data stays yours.`
 }
 
 export function inviteCardEmbed({ link, handle }) {
+  const who = handle ? `@${String(handle).replace(/^@/, '')}` : ''
   return externalEmbed({
     uri: link,
-    title: `Join ${handle ? `@${handle}` : ''} on ${APP_NAME}`.trim(),
-    description: `${TAGLINE} No lock-in; your records live in your own repo.`,
+    title: `Join ${who} on ${APP_NAME}`.replace(/\s+/g, ' ').trim(),
+    description: `${TAGLINE} Your records stay in your own account, not in the app.`,
   })
 }
 
@@ -106,4 +161,282 @@ export function widgetCardEmbed({ link, title, valueText, image }) {
     description: valueText ? `${valueText} · ${TAGLINE}` : TAGLINE,
     image,
   })
+}
+
+// ---- whole compose payloads (salvaged from the legacy share buttons) ----
+//
+// Each returns the `openBskyCompose` payload (data-map §2.19): `{ kind,
+// message, mentions?, embed, link, ogImageUrl, subject?, omitted?,
+// omittedAll? }`. The link goes through the `/s` share route with the
+// sharer's referral code (`session.handle`, else their DID), so it unfurls
+// anywhere and attributes a sign-up. `subject` is the at-uri of what is
+// shared (a challenge, a board, a tracker), so the composer can refuse
+// anything in a private space a second time and name a tracker that is off
+// your profile; `omitted` names the trackers a summary or a board left out,
+// `omittedAll` says none of its answers went in (the composer's one privacy
+// sentence says why). A builder returns null when there is nothing it may
+// share.
+
+const refOf = (session) => session?.handle || session?.did
+const handleOf = (session) => (session?.handle ? String(session.handle).replace(/^@/, '') : undefined)
+
+// Where a shared link lands in the new UI (spec §6, data-map §5.6). These
+// links are public and permanent, and whoever taps one is usually someone
+// else, so they name public routes that keep resolving: a challenge's or a
+// tracker's own permalink (the record route renders it for anyone), else
+// Groups and challenges, else your profile. Never a route of your own (the
+// Board is yours: a stranger would get the sign-in page, a signed-in reader
+// their own board). A caller may pass its own `to`.
+export const GROUPS_PATH = '/friends/groups'
+export const BOARD_PATH = '/trackers/board'
+const PUBLIC_RECORD = /^at:\/\/([^/]+)\/([^/]+)\/([^/]+)$/
+
+/** A public record's permalink, `/profile/:did/:nsid/:rkey`, or null (not a repo at-uri). */
+export function recordSharePath(uri) {
+  const m = PUBLIC_RECORD.exec(String(uri || ''))
+  return m ? `/profile/${m[1]}/${m[2]}/${m[3]}` : null
+}
+
+/** The permalink a challenge's share link opens: `/profile/:did/:nsid/:rkey`, else Groups. */
+export function challengeSharePath(challenge) {
+  return recordSharePath(challenge?.uri) || GROUPS_PATH
+}
+
+/** Your public profile, where a check-in's summary link lands: `/profile/<handle>` (else your DID, else Home). */
+export function profileSharePath(session) {
+  const who = handleOf(session) || session?.did
+  return who ? `/profile/${who}` : '/'
+}
+
+/** Is this record in a private space (its `space`, or a space-form at-uri)? */
+export function inSpace(record) {
+  return !!(record?.space || isSpaceUri(record?.uri))
+}
+
+/**
+ * May this tracker's figures go into a Bluesky post the app writes for you?
+ * Only a public tracker in your public repo: never one off your profile
+ * (`visibility: 'unlisted'`, kept off this app's feeds), never one in a space
+ * (a public post would name what the space keeps off the network).
+ */
+export function shareableTracker(tracker) {
+  if (!tracker || inSpace(tracker)) return false
+  return tracker.value?.visibility === 'public'
+}
+
+// The invite body in the new UI's words. `challengeInviteText` above keeps
+// the legacy screens' "league" until they are deleted.
+function challengeInviteMessage({ challengeName, unit, goalType } = {}) {
+  const name = challengeName || 'a challenge'
+  const how = goalType === 'streak' ? 'the longest streak' : goalType === 'limit' ? 'staying under the cap' : unit ? `the most ${unit}` : 'the top spot'
+  return `I started a challenge on ${APP_NAME}: “${name}”. Come compete for ${how}.`
+}
+
+function challengeInviteEmbed({ link, challengeName, description }) {
+  return externalEmbed({
+    uri: link,
+    title: `${challengeName || 'Challenge'} · ${APP_NAME}`,
+    description: description || 'Join this challenge and track together on the AT Protocol.',
+  })
+}
+
+/**
+ * The people a post mentions, as the post needs them: `[{ did, handle }]`,
+ * one per DID, the handle without its "@". A row without a handle is dropped,
+ * since a mention facet is drawn over "@handle" in the text.
+ */
+export function cleanMentions(mentions = []) {
+  const seen = new Set()
+  const out = []
+  for (const m of mentions || []) {
+    const handle = String(m?.handle || '').replace(/^@/, '').trim()
+    if (!m?.did || !handle || seen.has(m.did)) continue
+    seen.add(m.did)
+    out.push({ did: m.did, handle })
+  }
+  return out
+}
+
+/**
+ * The Bluesky invite to a challenge: the invitees @-mentioned (`mentions`:
+ * `[{ did, handle }]`; rows without a handle are dropped, since a mention
+ * facet needs one), the challenge link card, and its OG image. `challenge` is
+ * the record (`{ uri, value }`) or its value. Null for a challenge in a
+ * space: a public post would name a door nobody outside the space can open,
+ * so nothing is ever posted for one.
+ */
+export function challengeInvitePayload({ challenge, mentions = [], session = null, to = null } = {}) {
+  if (inSpace(challenge)) return null
+  const v = challenge?.value ?? challenge ?? {}
+  const og = {
+    kind: 'challenge',
+    title: v.name || 'Challenge',
+    subtitle: v.description || rankDescriptor(v),
+    handle: session?.handle,
+  }
+  const link = shareUrl({ ...og, ref: refOf(session), to: to || challengeSharePath(challenge) })
+  return {
+    kind: 'challenge',
+    message: challengeInviteMessage({ challengeName: v.name, unit: v.template?.unit, goalType: v.goal?.type }),
+    mentions: cleanMentions(mentions),
+    embed: challengeInviteEmbed({ link, challengeName: v.name, description: v.description }),
+    link,
+    ogImageUrl: ogImageUrl(og),
+    subject: challenge?.uri || undefined,
+  }
+}
+
+/**
+ * Share a whole board by its title and how many charts it holds (the legacy
+ * report share; utils/shareBoard.js#boardSharePayload is the Board's, with
+ * the public charts' figures). The link lands on your profile (`to`
+ * overrides): the board itself is yours alone. `dashboard` (optional) names
+ * the record shared.
+ */
+export function reportSharePayload({ title, widgetCount = 0, session = null, to = null, dashboard = null } = {}) {
+  if (dashboard && inSpace(dashboard)) return null
+  const name = title || 'Untitled board'
+  const sub = pluralize(widgetCount, 'chart')
+  const og = { kind: 'log', title: name, subtitle: sub, handle: session?.handle }
+  const link = shareUrl({ ...og, ref: refOf(session), to: to || profileSharePath(session) })
+  return {
+    kind: 'log',
+    message: widgetPostText({ title: name, sublabel: sub }),
+    embed: widgetCardEmbed({ link, title: name, valueText: sub }),
+    link,
+    ogImageUrl: ogImageUrl(og),
+    subject: dashboard?.uri || undefined,
+  }
+}
+
+/**
+ * Share one chart's headline figure: `heading` (the chart's title) and
+ * `headline` (`{ value, unit?, sublabel? }`). Null without a headline, and
+ * null when `tracker` (the chart's tracker, when the caller has it) may not be
+ * shared: off your profile or in a space (`shareableTracker`). The link lands
+ * on the tracker's public permalink, else your profile (`to` overrides).
+ */
+export function widgetSharePayload({ heading, headline, session = null, to = null, tracker = null } = {}) {
+  if (!headline) return null
+  if (tracker && !shareableTracker(tracker)) return null
+  const valueText = `${headline.value}${headline.unit ? ` ${headline.unit}` : ''}`.trim()
+  const og = {
+    kind: 'log',
+    title: heading,
+    value: valueText,
+    subtitle: headline.sublabel || undefined,
+    handle: session?.handle,
+  }
+  const link = shareUrl({ ...og, ref: refOf(session), to: to || recordSharePath(tracker?.uri) || profileSharePath(session) })
+  return {
+    kind: 'log',
+    message: widgetPostText({ title: heading, valueText, sublabel: headline.sublabel }),
+    embed: widgetCardEmbed({ link, title: heading, valueText }),
+    link,
+    ogImageUrl: ogImageUrl(og),
+    subject: tracker?.uri || undefined,
+  }
+}
+
+// ---- a check-in's summary (D3 "Share to Bluesky") ----
+
+const codePoints = (s) => Array.from(String(s || '')).length
+const clip = (s, n) => {
+  const pts = Array.from(String(s || '').replace(/\s+/g, ' ').trim())
+  return pts.length > n ? `${pts.slice(0, n - 1).join('').trimEnd()}…` : pts.join('')
+}
+const nameOfTracker = (t) => String(t?.value?.name || '').trim() || 'A tracker'
+
+/** One answer's line, as long as a post line may be. */
+export const SUMMARY_ANSWER_MAX = 60
+
+/**
+ * May this answer go into the summary's post? Its tracker is shareable
+ * (public, not in a space) and no entry it wrote was moved off your profile
+ * on its own (`setEntryVisibility`).
+ */
+export function shareableAnswer(answer) {
+  if (!answer || !shareableTracker(answer.tracker)) return false
+  if (!String(answer.text || '').trim()) return false
+  return !(answer.entries || []).some((e) => e?.value?.visibility === 'unlisted')
+}
+
+/**
+ * A post of lines that fits (300, counted as the composer counts): the head,
+ * as many `lines` as fit with the rest counted ("And 2 more."), then the
+ * tail, which always stays. Lines are clipped by the caller.
+ */
+export function fitPostLines({ head = '', lines = [], tail = '' } = {}) {
+  const compose = (n) => {
+    const rest = lines.length - n
+    return [head, ...lines.slice(0, n), rest > 0 ? `And ${rest} more.` : '', tail].filter(Boolean).join('\n')
+  }
+  let n = lines.length
+  let message = compose(n)
+  while (n > 1 && codePoints(message) > POST_MAX_GRAPHEMES) message = compose(--n)
+  return message
+}
+
+/**
+ * The post for a check-in's summary (D3): the check-in's name, then one line
+ * per answer from a PUBLIC tracker ("Run: 5.9 km"), then the streak when the
+ * caller passes it (only when you show it on your profile, D-10). Answers
+ * from trackers off your profile or in a space never go in, and are named in
+ * `omitted` so the composer can say so. When nothing answered may be shared,
+ * the post is the check-in alone ("Evening check-in done.", and the streak)
+ * with `omittedAll`, so the composer says your answers are left out. Null
+ * when nothing was answered.
+ *
+ *   checkinSummaryPayload({ name: 'Evening check-in', answers: [{ tracker, text: '5.9 km', entries }],
+ *     dateLabel?: 'Saturday 17 October' (an earlier day), streak?: '24 days', session, to? })
+ *
+ * The message fits a post (fitPostLines): answers that don't fit become
+ * "And 2 more." The link lands on your public profile.
+ */
+export function checkinSummaryPayload({ name = 'Check-in', dateLabel = '', answers = [], streak = '', session = null, to = null } = {}) {
+  const given = (answers || []).filter((a) => a?.tracker && String(a.text || '').trim())
+  if (!given.length) return null
+  const shown = given.filter(shareableAnswer)
+  const omitted = [...new Set(given.filter((a) => !shareableAnswer(a)).map((a) => nameOfTracker(a.tracker)))]
+  const title = String(name || '').trim() || 'Check-in'
+  const head = dateLabel ? `${title}, ${dateLabel}.` : `${title} done.`
+  const lines = shown.map((a) => `${clip(nameOfTracker(a.tracker), 40)}: ${clip(a.text, SUMMARY_ANSWER_MAX)}`)
+  const tail = streak ? `Check-in streak: ${clip(streak, 20)}.` : ''
+  const message = fitPostLines({ head, lines, tail })
+
+  const names = shown.map((a) => nameOfTracker(a.tracker))
+  const og = { kind: 'log', title, subtitle: names.length ? clip(names.join(' · '), 120) : undefined, handle: session?.handle }
+  const link = shareUrl({ ...og, ref: refOf(session), to: to || profileSharePath(session) })
+  return {
+    kind: 'log',
+    message,
+    embed: externalEmbed({ uri: link, title: `${title} · ${APP_NAME}`, description: names.length ? `${clip(names.join(', '), 200)}. ${TAGLINE}` : TAGLINE }),
+    link,
+    ogImageUrl: ogImageUrl(og),
+    omitted: omitted.length ? omitted : undefined,
+    omittedAll: shown.length ? undefined : true,
+  }
+}
+
+// ---- the plain invite to the app (the invites page, P6.15) ----
+
+/**
+ * "Come and track with me": `referralInviteText`, the invite card and a link
+ * carrying your referral code (`?ref=<handle>`, else your DID) through the
+ * `/s` route, landing on Home. Null without a session (there is no code to
+ * carry).
+ */
+export function referralInvitePayload({ session = null, to = '/' } = {}) {
+  const ref = refOf(session)
+  if (!ref) return null
+  const handle = handleOf(session)
+  const og = { kind: 'referral', title: `Join ${handle ? `@${handle}` : 'me'} on ${APP_NAME}`, subtitle: TAGLINE, handle }
+  const link = shareUrl({ ...og, ref, to })
+  return {
+    kind: 'invite',
+    message: referralInviteText(),
+    embed: inviteCardEmbed({ link, handle }),
+    link,
+    ogImageUrl: ogImageUrl(og),
+  }
 }

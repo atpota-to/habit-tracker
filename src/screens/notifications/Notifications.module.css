@@ -1,0 +1,61 @@
+/*
+ * Notifications (P6.11; not drawn): one section per day, its lines as D12
+ * rows (a 40px neutral avatar, or the actor's picture; who did what at
+ * 16/800; a reply's words under it at body weight, two lines at most; then
+ * "New · 08:20" or the time). A line that was new when the page opened says
+ * New in ink; no wash, so a run of new lines reads as one list. On desktop a
+ * 680px column with each day a surface panel.
+ */
+.column {
+  width: 100%;
+  max-width: calc(680px + 2 * var(--main-pad));
+  margin: 0 auto;
+}
+
+.days {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-6);
+  min-width: 0;
+}
+
+.quote {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+  margin: 2px 0;
+  font-size: var(--fs-body);
+  line-height: var(--lh-body);
+  font-weight: var(--fw-regular);
+  color: var(--ink-2);
+  overflow-wrap: anywhere;
+}
+
+.meta {
+  display: block;
+}
+
+.newWord {
+  font-weight: var(--fw-heavy);
+  color: var(--ink);
+}
+
+.stale {
+  margin: 0;
+  padding: 0 6px;
+  font-size: var(--fs-caption);
+  line-height: var(--lh-caption);
+  font-weight: var(--fw-semibold);
+  color: var(--dim);
+}
+
+@media (min-width: 1000px) {
+  .panel {
+    padding: var(--s-3) var(--s-5) var(--s-2);
+    border-radius: var(--r-card-lg);
+    background: var(--surface);
+    box-shadow: inset 0 0 0 1px var(--fill-2);
+  }
+}

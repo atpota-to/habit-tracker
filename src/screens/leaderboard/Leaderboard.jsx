@@ -1,0 +1,170 @@
+// The leaderboard (plan P6.16; not drawn: built from the primitives as rows)
+// at /leaderboard, under You, reached from Achievements.
+//
+// Accounts ranked by XP from the AppView (hooks/useLeaderboard over
+// levelingService#loadLeaderboard, the `trackerapp_levels` view), each with
+// their level and title, your row marked. Ranks and levels are the
+// account's own derived figures (utils/leveling.js), not scores on what
+// anyone logged.
+//
+// The board needs the AppView. Until the consumer is deployed (or with no
+// connection) it is empty, so the page says so plainly and shows your own
+// level from this device, never a made-up list. Accounts you blocked, or who
+// blocked you, are left out (hooks/useChallengeBlocks), and the ranks close up.
+// A supporter wears the supporter badge after their name (P6.15): one batched
+// read for the rows shown (hooks/useSupporters), never one per row.
+import { useId } from 'react'
+import { Link } from 'react-router-dom'
+import { Avatar, Button, Empty, Icons, List, ListRow, Loading, SkeletonRow } from '../../ui'
+import { Screen, ScreenBody, ScreenHeader } from '../../app/Screen.jsx'
+import { YOU_PATH, profilePath, useBack } from '../../app/nav.js'
+import { useSync } from '../../state/syncStore.js'
+import { useAuth } from '../../hooks/useAuth.js'
+import { useLeaderboard } from '../../hooks/useLeaderboard.js'
+import { useLeveling } from '../../hooks/useLeveling.js'
+import { useChallengeBlocks } from '../../hooks/useChallengeBlocks.js'
+import { useSupporterSet } from '../../hooks/useSupporters.js'
+import { formatNum } from '../../utils/format.js'
+import { ordinal } from '../../utils/groups.js'
+import SupporterBadge from '../you/SupporterBadge.jsx'
+import s from './Leaderboard.module.css'
+
+function Rank({ n }) {
+  return (
+    <span className={s.rank}>
+      <span className="sr">{`${ordinal(n)}, `}</span>
+      <span aria-hidden="true">{n}</span>
+    </span>
+  )
+}
+
+export default function Leaderboard() {
+  const titleId = useId()
+  // The way in is Achievements (its Leaderboard row), so Back names it.
+  const back = useBack('/achievements', 'Achievements')
+  const { session } = useAuth()
+  const { online } = useSync()
+  const raw = useLeaderboard()
+  const blocked = useChallengeBlocks(session?.did || null)
+  const board = { ...raw, rows: raw.rows.filter((r) => !blocked.has(r.did)).map((r, i) => ({ ...r, rank: i + 1 })) }
+  const me = useLeveling()
+  const supporters = useSupporterSet(board.rows.map((r) => r.did))
+  const myName = session?.displayName || session?.handle || 'You'
+
+  let body
+  if (board.loading && !board.rows.length) {
+    body = (
+      <Loading label="Loading the leaderboard">
+        <List label="Leaderboard">
+          {[0, 1, 2, 3].map((i) => (
+            <li key={i} className={s.skeleton}>
+              <SkeletonRow />
+            </li>
+          ))}
+        </List>
+      </Loading>
+    )
+  } else if (board.rows.length) {
+    const youShown = board.rows.some((r) => r.you)
+    body = (
+      <>
+        <List label="Accounts by XP" className={s.board}>
+          {board.rows.map((r) => (
+            <ListRow
+              key={r.did}
+              size="lg"
+              current={r.you}
+              leading={
+                <span className={s.lead}>
+                  <Rank n={r.rank} />
+                  {r.you ? <Avatar initials="You" tone="ink" size={36} /> : <Avatar name={r.name} src={r.avatar || undefined} size={36} />}
+                </span>
+              }
+              title={
+                supporters.has(r.did) ? (
+                  <>
+                    {r.you ? 'You' : r.name}
+                    <SupporterBadge size="xs" />
+                  </>
+                ) : r.you ? (
+                  'You'
+                ) : (
+                  r.name
+                )
+              }
+              subtitle={`Level ${r.level} · ${r.title}`}
+              value={
+                <>
+                  <strong>{formatNum(r.xp)}</strong> XP
+                </>
+              }
+              href={r.you ? YOU_PATH : profilePath(r.did)}
+              linkAs={Link}
+              chevron={false}
+            />
+          ))}
+        </List>
+        {board.hasMore && (
+          <div className={s.more}>
+            <Button variant="secondary" size="sm" onClick={board.showMore}>
+              Show more
+            </Button>
+          </div>
+        )}
+        {!youShown && me.xp > 0 && (
+          <p className={s.note}>
+            You’re not in the top {board.rows.length} yet. You have {formatNum(me.xp)} XP, level {me.level}.
+          </p>
+        )}
+      </>
+    )
+  } else {
+    body = (
+      <>
+        <Empty
+          icon={<Icons.trophy size={22} />}
+          title={online ? 'The leaderboard comes online soon' : 'The leaderboard needs a connection'}
+          headingLevel={2}
+          live
+          action={
+            online && board.configured ? (
+              <Button variant="secondary" size="sm" onClick={board.refresh}>
+                Try again
+              </Button>
+            ) : undefined
+          }
+        >
+          {online
+            ? 'Everyone’s levels show here once it’s running. Your own level is below.'
+            : 'It loads once you’re back online. Your own level is below.'}
+        </Empty>
+        <List label="Your level" className={s.mine}>
+          <ListRow
+            size="lg"
+            current
+            leading={<Avatar initials="You" tone="ink" size={36} />}
+            title={myName}
+            subtitle={`Level ${me.level} · ${me.title}`}
+            value={
+              <>
+                <strong>{formatNum(me.xp)}</strong> XP
+              </>
+            }
+            href="/achievements"
+            linkAs={Link}
+            aria-label={`Your level: level ${me.level}, ${me.title}, ${formatNum(me.xp)} XP. Achievements`}
+          />
+        </List>
+      </>
+    )
+  }
+
+  return (
+    <Screen name="leaderboard" labelledBy={titleId}>
+      <ScreenHeader back={back} title="Leaderboard" titleId={titleId} />
+      <ScreenBody className={s.body}>
+        <div className={s.column}>{body}</div>
+      </ScreenBody>
+    </Screen>
+  )
+}

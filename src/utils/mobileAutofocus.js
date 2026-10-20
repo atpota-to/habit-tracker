@@ -13,7 +13,11 @@
 // keyboard's "next" button) don't insert nodes either, so they're unaffected.
 import { isTouchDevice } from './device.js'
 
-const FOCUSABLE = 'input, textarea, [contenteditable="true"], [contenteditable=""]'
+// Only fields that open the on-screen keyboard: a radio, a checkbox or a
+// button-like input focused on mount (a sheet's first choice) is left alone,
+// or focus would fall to <body> inside an open dialog.
+const NO_KEYBOARD = ['radio', 'checkbox', 'button', 'submit', 'reset', 'range', 'color', 'file', 'image']
+const FOCUSABLE = `input${NO_KEYBOARD.map((t) => `:not([type="${t}"])`).join('')}, textarea, [contenteditable="true"], [contenteditable=""]`
 
 // A text field is "auto-focused" if it (or a descendant) mounted as the active
 // element. We blur it so the keyboard only opens on a deliberate tap.

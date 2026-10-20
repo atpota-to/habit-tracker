@@ -1,0 +1,94 @@
+// A tracker's main action and its quick pick (D6's thumb row, "5 km · Log a
+// run"; the DD3 inspector's foot): utils/trackerPage.js#mainAction decides,
+// this binds it to the store, the clock and the log sheet. A tracker that
+// takes nothing by hand says why instead.
+import { Button, Pick } from '../../ui'
+import { addRow, logNumber, stepCounter, tapToggle, toggleArchive, toggleMilestone, useTrackers } from '../../state/trackerStore.js'
+import { pushToast } from '../../state/toastStore.js'
+import { openLogSheet } from '../../app/overlays.js'
+import { startClockWithToast, stopClockWithToast, useTrackerClock } from '../../hooks/useTrackerClock.js'
+import { useMinute } from '../../hooks/useMinute.js'
+import { mainAction } from '../../utils/trackerPage.js'
+import { presetWrite } from '../../utils/trackerPageLog.js'
+import { lastSession } from '../../utils/dataset.js'
+import { toStored } from '../../utils/scale.js'
+import { substrateOf } from '../../constants/kinds.js'
+import { colorIdOf } from '../../utils/trackerGlyph.js'
+import TimeFoot from './time/TimeFoot.jsx'
+import GameFoot from './game/GameFoot.jsx'
+import s from './Tracker.module.css'
+
+export default function TrackerFoot({ tracker, size = 'lg', className }) {
+  const store = useTrackers()
+  const now = useMinute()
+  const { running } = useTrackerClock()
+  const entries = store.entriesByTracker[tracker.uri] || []
+  const ctx = { trackers: store.trackers, entriesByTracker: store.entriesByTracker }
+  const { main, quick, reason } = mainAction(tracker, entries, running, { ctx, now })
+  const name = tracker.value?.name || 'Tracker'
+  const color = colorIdOf(tracker)
+  // A timer's foot chooses the category before Start (time/TimeFoot); a
+  // game's starts, scores and ends a match (game/GameFoot). Archived, they
+  // fall through to Unarchive.
+  const substrate = substrateOf(tracker)
+  if (!tracker.value?.archivedAt && substrate === 'time') return <TimeFoot tracker={tracker} size={size} className={className} />
+  if (!tracker.value?.archivedAt && substrate === 'game') return <GameFoot tracker={tracker} size={size} className={className} />
+
+  const onQuick = async () => {
+    if (!quick) return
+    if (quick.kind === 'preset') {
+      // The sum-goal rule (data-map §2.2): on Run's 20 km a week, "5 km" adds to today.
+      const w = presetWrite(tracker, quick.preset)
+      const res = await logNumber(tracker, w.value, w.opts)
+      if (res?.ok) pushToast(`${w.opts.op === 'add' ? 'Added' : 'Logged'} ${quick.label} ${w.opts.op === 'add' ? 'to' : 'for'} ${name}`, 'success', 2500)
+    } else if (quick.kind === 'step') await stepCounter(tracker, toStored(quick.step, tracker.value?.scale || 0) || 1)
+    else if (quick.kind === 'toggle') await tapToggle(tracker, entries)
+    else if (quick.kind === 'repeat') {
+      const last = lastSession(entries)
+      for (const row of last.rows) await addRow(tracker, { fields: row.value.fields })
+      if (last.rows.length) pushToast(`Logged the same ${last.rows.length === 1 ? 'row' : `${last.rows.length} rows`} again`, 'success', 2500)
+    } else if (quick.kind === 'sheet') openLogSheet(tracker.uri)
+  }
+
+  const onMain = () => {
+    if (!main) return
+    if (main.kind === 'sheet') openLogSheet(tracker.uri)
+    else if (main.kind === 'start') startClockWithToast(tracker)
+    else if (main.kind === 'stop') stopClockWithToast()
+    else if (main.kind === 'milestone') toggleMilestone(tracker, main.milestoneId)
+    else if (main.kind === 'unarchive') toggleArchive(tracker)
+  }
+
+  if (!main && !quick) {
+    return reason ? (
+      <div className={[s.foot, className].filter(Boolean).join(' ')}>
+        <p className={s.footReason}>{reason}</p>
+      </div>
+    ) : null
+  }
+  return (
+    <div className={[s.foot, className].filter(Boolean).join(' ')} data-label={color}>
+      {quick &&
+        (quick.kind === 'sheet' ? (
+          <Button variant="secondary" size={size} onClick={onQuick} aria-label={quick.ariaLabel}>
+            {quick.label}
+          </Button>
+        ) : (
+          <Pick
+            color={color}
+            size={size === 'lg' ? 'lg' : 'md'}
+            selected={quick.kind === 'toggle' ? !!quick.pressed : undefined}
+            aria-label={quick.ariaLabel}
+            onClick={onQuick}
+          >
+            {quick.label}
+          </Pick>
+        ))}
+      {main && (
+        <Button variant="label" color={color} size={size} full onClick={onMain}>
+          {main.label}
+        </Button>
+      )}
+    </div>
+  )
+}

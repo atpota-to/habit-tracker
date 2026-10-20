@@ -1,0 +1,74 @@
+/*
+ * Private spaces (/settings/spaces; not drawn: D16's rows and the settings
+ * pages' sections). Phone: sections 24px apart on the page, rows at the
+ * gutter, the lines and buttons 6px in like a row's words. Desktop: each
+ * section a surface panel on the canvas (DD1's card ring), in the settings
+ * pages' 680px column.
+ */
+
+.column {
+  width: 100%;
+  max-width: calc(680px + 2 * var(--main-pad));
+  margin: 0 auto;
+}
+
+.sections {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-6);
+  min-width: 0;
+}
+
+@media (min-width: 1000px) {
+  .panel {
+    padding: var(--s-3) var(--s-5) var(--s-4);
+    border-radius: var(--r-card-lg);
+    background: var(--surface);
+    box-shadow: inset 0 0 0 1px var(--fill-2);
+  }
+}
+
+.line {
+  margin: var(--s-1) 6px 0;
+  font-size: var(--fs-secondary);
+  line-height: var(--lh-secondary);
+  font-weight: var(--fw-semibold);
+  color: var(--dim);
+  overflow-wrap: anywhere;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-2);
+  margin: var(--s-3) 6px 0;
+}
+
+/* What a finished check found, shown where it was asked (the page's root
+   holds the live region that reads it out): out of the layout while empty. */
+.said {
+  margin: var(--s-2) 6px 0;
+  font-size: var(--fs-caption);
+  line-height: var(--lh-caption);
+  font-weight: var(--fw-bold);
+  color: var(--ink-2);
+}
+
+.said:empty {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.note {
+  margin: 0 6px;
+}
+
+.off {
+  min-width: 0;
+}
