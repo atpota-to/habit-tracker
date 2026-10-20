@@ -183,7 +183,7 @@ export function buildA11yReport(files, { dir = '.' } = {}) {
     const count = (kind) => problems.find((g) => g.kind === kind)?.rows.length || 0
     L.push(
       `Focus walk: ${plural(stops, 'stop')} in ${plural(focus.length, 'shot')}; ${plural(problems.reduce((n, g) => n + g.rows.length, 0), 'problem')} in ${plural(focusFailing, 'shot')} ` +
-        `(no visible focus indicator ${count('no visible focus indicator')}, covered by a fixed or sticky element ${problems.filter((g) => g.kind.startsWith('covered by')).reduce((n, g) => n + g.rows.length, 0)}, off-screen ${count('off-screen after scrolling')}).`,
+        `(no visible focus indicator ${count('no visible focus indicator')}, covered by a fixed or sticky element ${problems.filter((g) => g.kind.startsWith('covered by')).reduce((n, g) => n + g.rows.length, 0)}, off-screen ${count('off-screen after scrolling')}, keyboard trap ${count('Tab does not leave it')}).`,
     )
     L.push('')
   }

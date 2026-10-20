@@ -1274,7 +1274,7 @@ body{background:var(--paper);color:var(--ink)} .dim{color:var(--dim)}</style></h
         '`shots`: 3 shots; 3 axe runs (axe-core 4.14.0: WCAG 2.0, 2.1 and 2.2 A and AA, best practice as notes), 1 focus walk.',
         '| WCAG A/AA violations | 1 | 4 | 2 of 3 |',
         '| Best practice (notes) | 1 | 2 | 1 of 3 |',
-        'Focus walk: 3 stops in 1 shot; 2 problems in 1 shot (no visible focus indicator 1, covered by a fixed or sticky element 1, off-screen 0).',
+        'Focus walk: 3 stops in 1 shot; 2 problems in 1 shot (no visible focus indicator 1, covered by a fixed or sticky element 1, off-screen 0, keyboard trap 0).',
         '**Unreadable:** `broken.axe.json`',
         '### `color-contrast` · serious · 4 nodes in 2 shots (2 screens)',
         'Elements must meet minimum color contrast ratio thresholds (WCAG 1.4.3) · <https://dequeuniversity.com/rules/axe/4.14/color-contrast>',
