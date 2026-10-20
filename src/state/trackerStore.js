@@ -60,8 +60,10 @@ let sessionGen = 0
 // the gate holds an empty snapshot on the loading screen until it is set
 // (app/gate.js), so a partial or failed load can't hold it there forever.
 // `retrying` is true while a load runs again after the first one failed
-// (status 'error', which it keeps meanwhile: see load()).
-const INITIAL_STATE = { status: 'idle', trackers: [], entriesByTracker: {}, folders: [], challenges: [], participations: [], follows: [], likes: [], blocks: [], dashboards: [], widgets: [], preferences: null, progress: null, referral: null, profile: null, runningTimer: null, timerConflicts: [], pendingReferrer: null, checkins: null, checkinRecords: [], loadedAt: null, settledAt: null, error: null, retrying: false }
+// (status 'error', which it keeps meanwhile: see load()). `refused` is the
+// at:// URIs of trackers whose write the server turned down for good this
+// session (see the outbox flush): a new array whenever it changes.
+const INITIAL_STATE = { status: 'idle', trackers: [], entriesByTracker: {}, folders: [], challenges: [], participations: [], follows: [], likes: [], blocks: [], dashboards: [], widgets: [], preferences: null, progress: null, referral: null, profile: null, runningTimer: null, timerConflicts: [], pendingReferrer: null, checkins: null, checkinRecords: [], loadedAt: null, settledAt: null, error: null, retrying: false, refused: [] }
 let state = { ...INITIAL_STATE }
 // The 'self' singletons whose value the PDS confirmed (a record, or null for
 // absent): by a load this session, or by the one the snapshot was saved after.
@@ -229,6 +231,9 @@ export function resetTrackers({ forgetSnapshot = false } = {}) {
   _confirming.clear()
   _spaceTrackerReads = new Map()
   _spaceFailStreak = new Map()
+  _refused.clear()
+  _claimed.clear()
+  _dropped = { id: 0, count: 0, uris: [] }
   retries = 0
   initCheckinDevice(null)
   set({ ...INITIAL_STATE })
@@ -940,14 +945,86 @@ function retryable(e) {
 // The dropped-write toast, said once however many ops it was (spec §7: one
 // fact, one place): a pass counts its dropped puts, and a pass that drops
 // more while that toast is still up replaces it with the running count.
-let _dropped = { id: 0, count: 0 }
-function sayDropped(n) {
+// `uris` is the refused trackers it counts (claimRefused takes one back out).
+let _dropped = { id: 0, count: 0, uris: [] }
+const droppedWords = (count) => (count === 1 ? 'A change couldn’t be saved and was reverted.' : `${count} changes couldn’t be saved and were reverted.`)
+function sayDropped(n, uris = []) {
   if (!n) return
   const up = !!_dropped.id && toastShowing(_dropped.id)
   const count = (up ? _dropped.count : 0) + n
   if (up) dismissToast(_dropped.id)
-  const message = count === 1 ? 'A change couldn’t be saved and was reverted.' : `${count} changes couldn’t be saved and were reverted.`
-  _dropped = { id: pushToast(message, 'error'), count }
+  _dropped = { id: pushToast(droppedWords(count), 'error'), count, uris: [...(up ? _dropped.uris : []), ...uris] }
+}
+
+// ---- refused writes ----
+// A put to one of the tracker collections that the server turned down for
+// good (a 4xx: the drain dropped it, then the reload put the server's copy
+// back), by outbox key → the tracker's at:// URI. A new tracker refused that
+// way is simply gone after the reload, so its page and its settings can say
+// it wasn't saved (state.refused, wasRefused) instead of that it may have
+// been deleted, and claim the toast for it so it isn't said twice
+// (claimRefused, useClaimRefused). Cleared on sign-out; a later put to the
+// same record that lands takes it off.
+const TRACKER_RECORD_COLLECTIONS = new Set(svc.TRACKER_SUBSTRATES.map((s) => svc.TRACKER_COLLECTIONS[s]))
+const _refused = new Map() // op key -> uri
+// The refusals a screen has claimed (uri): the drain leaves them out of the
+// dropped-write toast. A new refusal of the same uri needs a new claim.
+const _claimed = new Set()
+const opUri = (op) => (op.space ? buildSpaceRecordUri(op.space, op.did, op.collection, op.rkey) : svc.buildAtUri(op.did, op.collection, op.rkey))
+
+// The drain dropped `op` for good: note it if it was a tracker put. → its uri, or null.
+function noteRefused(op) {
+  if (op.type !== 'put' || !TRACKER_RECORD_COLLECTIONS.has(op.collection)) return null
+  const uri = opUri(op)
+  if (!uri) return null
+  _refused.set(op.key, uri)
+  _claimed.delete(uri)
+  set({ refused: [...new Set(_refused.values())] })
+  return uri
+}
+// The drain wrote a put: a refusal noted for that record no longer stands.
+function clearRefused(op) {
+  const uri = _refused.get(op.key)
+  if (!uri) return
+  _refused.delete(op.key)
+  _claimed.delete(uri)
+  set({ refused: [...new Set(_refused.values())] })
+}
+
+/** Did the server turn down a write of this tracker for good this session? */
+export function wasRefused(uri) {
+  return !!uri && state.refused.includes(uri)
+}
+
+/**
+ * A screen that says itself that this tracker wasn't saved claims its
+ * refusal, so the dropped-write toast doesn't say it again: a toast already
+ * up counts one change fewer (and goes when that was the only one), and a
+ * pass still running leaves it out. Claim only while the screen says so.
+ * → true when `uri` stands refused.
+ */
+export function claimRefused(uri) {
+  if (!wasRefused(uri)) return false
+  _claimed.add(uri)
+  const i = _dropped.uris.indexOf(uri)
+  if (i < 0) return true
+  const uris = _dropped.uris.filter((_, j) => j !== i)
+  const count = _dropped.count - 1
+  if (!toastShowing(_dropped.id)) {
+    _dropped = { id: 0, count: 0, uris: [] }
+    return true
+  }
+  dismissToast(_dropped.id)
+  _dropped = count > 0 ? { id: pushToast(droppedWords(count), 'error'), count, uris } : { id: 0, count: 0, uris: [] }
+  return true
+}
+
+/** While `active` (the screen is saying this tracker wasn't saved), claim each refusal of `uri`. */
+export function useClaimRefused(uri, active = true) {
+  const refused = useSyncExternalStore(subscribe, () => state.refused)
+  useEffect(() => {
+    if (active) claimRefused(uri)
+  }, [uri, active, refused])
 }
 
 let _flushP = null
@@ -990,12 +1067,14 @@ async function _drainOutbox() {
   setSync({ pending: ops.length, syncing: ops.length > 0, online: true })
   let reload = false
   let leaked = false
-  let dropped = 0
-  // What this pass threw away (sayDropped), then the reload that puts the
-  // PDS copy back. Also on the way out when a later op stops the pass to
-  // retry.
+  // The puts this pass threw away: a refused tracker's uri, else null.
+  const dropped = []
+  // What this pass threw away (sayDropped; less what a screen has claimed
+  // meanwhile), then the reload that puts the PDS copy back. Also on the way
+  // out when a later op stops the pass to retry.
   const settle = () => {
-    sayDropped(dropped)
+    const said = dropped.filter((uri) => !uri || !_claimed.has(uri))
+    sayDropped(said.length, said.filter(Boolean))
     if (leaked) pushToast('A change that would have made private space data public wasn’t saved.', 'error')
     if (reload) load()
   }
@@ -1037,6 +1116,7 @@ async function _drainOutbox() {
       // replaced it under the same key and must stay queued.
       await outbox.deleteOpIf(op.key, op)
       journalFlushed(op)
+      if (op.type === 'put') clearRefused(op)
       if (occurrence) occurrenceFlushed(op, record)
       setSync({ pending: await outbox.countOps(did) })
     } catch (e) {
@@ -1050,7 +1130,7 @@ async function _drainOutbox() {
       journalFlushed(op, true)
       if (op.type === 'put') {
         reload = true
-        dropped += 1
+        dropped.push(noteRefused(op))
       }
     }
   }

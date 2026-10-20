@@ -15,6 +15,9 @@
 //   screens/auth/authWords.js  plain words for OAuth errors, the return path
 //   state/uiStore.js  the composer registry (queue, drain in order, cap)
 //   utils/permalinks  isFlowPath for the new flows
+//   state/trackerStore.js  refused writes (state.refused, wasRefused,
+//                     claimRefused): bundled with esbuild, its outbox in
+//                     memory, run against a fake agent
 //
 //   node scripts/check-shell.mjs
 //
@@ -524,6 +527,152 @@ await group('celebrationStore · retractCelebration', () => {
   release()
   ok(getCelebration().pending === null && !getCelebration().held, 'held and taken back: never said')
 })
+
+// The store reads import.meta.env, so it is bundled (esbuild, as
+// check-social-models does) with its outbox in memory and its toasts
+// recorded. The fake agent answers every read empty; its writes go through
+// `write`, which the cases swap to take or refuse them.
+const OUTBOX_STUB = `
+const ops = new Map()
+export const opKey = (did, collection, rkey, space = null) => (space ? did + '::' + space + '::' + collection + '::' + rkey : did + '::' + collection + '::' + rkey)
+export async function addOp(op) { ops.set(op.key, op) }
+export async function addOps(list) { for (const op of list) ops.set(op.key, op) }
+export async function deleteOp(key) { ops.delete(key) }
+export async function deleteOpIf(key, op) { if (ops.get(key)?.id === op.id) ops.delete(key) }
+export async function getOps(did) { return [...ops.values()].filter((o) => o.did === did).sort((a, b) => a.ts - b.ts) }
+export async function getOp(key) { return ops.get(key) }
+export async function countOps(did) { return (await getOps(did)).length }
+`
+const TOAST_STUB = `
+const T = (globalThis.__checkToasts = [])
+let n = 0
+export function pushToast(message, type = 'info') { const id = ++n; T.push({ id, message, type }); return id }
+export function dismissToast(id) { const i = T.findIndex((t) => t.id === id); if (i >= 0) T.splice(i, 1) }
+export function toastShowing(id) { return T.some((t) => t.id === id) }
+export const useToasts = () => T
+`
+let esbuild = null
+try {
+  esbuild = await import('esbuild')
+} catch {
+  esbuild = null
+}
+if (!esbuild) console.log('trackerStore · refused writes  (skipped: esbuild is not installed)')
+else
+  await group('trackerStore · refused writes', async () => {
+    const custom = { 'src/state/outbox.js': OUTBOX_STUB, 'src/state/toastStore.js': TOAST_STUB }
+    const customAbs = Object.fromEntries(Object.entries(custom).map(([k, v]) => [path.join(ROOT, k), v]))
+    const out = await esbuild.build({
+      stdin: { contents: "export * from './trackerStore.js'", loader: 'js', resolveDir: path.join(ROOT, 'src/state'), sourcefile: 'check-store.js' },
+      bundle: true,
+      write: false,
+      format: 'esm',
+      platform: 'node',
+      logLevel: 'silent',
+      define: { 'import.meta.env': '{}', 'process.env.NODE_ENV': '"production"' },
+      plugins: [
+        {
+          name: 'store-stubs',
+          setup(build) {
+            build.onResolve({ filter: /^\./ }, async (args) => {
+              if (args.pluginData?.skip) return undefined
+              const r = await build.resolve(args.path, { resolveDir: args.resolveDir, kind: args.kind, importer: args.importer, pluginData: { skip: true } })
+              return customAbs[r.path] != null ? { path: r.path, namespace: 'custom' } : r
+            })
+            build.onLoad({ filter: /.*/, namespace: 'custom' }, (a) => ({ contents: customAbs[a.path], loader: 'js' }))
+          },
+        },
+      ],
+    })
+    const store = await import(`data:text/javascript;base64,${Buffer.from(out.outputFiles[0].text).toString('base64')}`)
+    const toasts = globalThis.__checkToasts
+    const nav0 = Object.getOwnPropertyDescriptor(globalThis, 'navigator')
+    Object.defineProperty(globalThis, 'navigator', { value: { onLine: true }, configurable: true, writable: true })
+    const settle = () => new Promise((r) => setTimeout(r, 30))
+    let write = async () => ({ data: {} })
+    const refuse = (status) => async () => {
+      throw Object.assign(new Error('refused'), { status })
+    }
+    const empty = async () => ({ data: { records: [], collections: [] } })
+    const none = async () => {
+      throw Object.assign(new Error('RecordNotFound'), { status: 400, error: 'RecordNotFound' })
+    }
+    const repo = { listRecords: empty, describeRepo: empty, getRecord: none, putRecord: (a) => write('put', a), deleteRecord: (a) => write('delete', a), createRecord: (a) => write('put', a) }
+    const agent = { com: { atproto: { repo, space: { putRecord: (a) => write('put', a), deleteRecord: (a) => write('delete', a) } } } }
+    const DROP1 = 'A change couldn’t be saved and was reverted.'
+    try {
+      store.initTrackers(agent, ME, 'me.test')
+      await settle()
+      await store.flush()
+      toasts.length = 0
+
+      // A new tracker the server refuses: noted, and said once.
+      write = refuse(400)
+      const run = await store.createTracker('number', { name: 'Run', inputMethod: 'value' })
+      await store.flush()
+      await settle()
+      ok(store.getTrackerState().refused.includes(run.uri), 'state.refused holds the refused tracker')
+      ok(store.wasRefused(run.uri) && !store.wasRefused(RUN) && !store.wasRefused(null), 'wasRefused: that tracker only')
+      ok(eq(toasts.map((t) => t.message), [DROP1]), `one dropped-write toast (${JSON.stringify(toasts.map((t) => t.message))})`)
+      ok(!store.getTrackerState().trackers.some((t) => t.uri === run.uri), 'the reload took it away')
+
+      // Its page claims it: the toast already up goes.
+      ok(store.claimRefused(run.uri) === true, 'claimRefused: true for a refused tracker')
+      ok(toasts.length === 0, 'the toast that counted only it goes')
+      ok(store.claimRefused(RUN) === false, 'claimRefused: false for one that was never refused')
+
+      // Two dropped in one pass, one of them a tracker: the claim leaves one.
+      toasts.length = 0
+      const walk = await store.createTracker('number', { name: 'Walk', inputMethod: 'value' })
+      await store.createFolder({ name: 'Mornings' })
+      await store.flush()
+      await settle()
+      ok(eq(toasts.map((t) => t.message), ['2 changes couldn’t be saved and were reverted.']), `two drops, one toast (${JSON.stringify(toasts.map((t) => t.message))})`)
+      ok(!store.getTrackerState().refused.some((u) => u.includes('.folder/')), 'a refused folder is not a refused tracker')
+      store.claimRefused(walk.uri)
+      ok(eq(toasts.map((t) => t.message), [DROP1]), `claimed: the toast counts the other one (${JSON.stringify(toasts.map((t) => t.message))})`)
+
+      // Claimed while the pass still runs (the screen saw state.refused first): left out.
+      toasts.length = 0
+      let first = null
+      write = async (kind, a) => {
+        if (a.collection.endsWith('.number')) throw Object.assign(new Error('refused'), { status: 400 })
+        store.claimRefused(first.uri)
+        throw Object.assign(new Error('refused'), { status: 400 })
+      }
+      first = await store.createTracker('number', { name: 'Swim', inputMethod: 'value' })
+      await store.createFolder({ name: 'Evenings' })
+      await store.flush()
+      await settle()
+      ok(eq(toasts.map((t) => t.message), [DROP1]), `claimed mid-pass: only the other change is said (${JSON.stringify(toasts.map((t) => t.message))})`)
+
+      // A later put to the same record that lands takes it off.
+      write = async () => ({ data: {} })
+      await store.updateTracker(first, { name: 'Swim again' })
+      await store.flush()
+      await settle()
+      ok(!store.wasRefused(first.uri), 'a put that lands clears the refusal')
+      ok(store.wasRefused(run.uri), 'the others stand')
+
+      // A transient failure is no refusal.
+      toasts.length = 0
+      write = refuse(503)
+      const row = await store.createTracker('number', { name: 'Row', inputMethod: 'value' })
+      await store.flush()
+      await settle()
+      ok(!store.wasRefused(row.uri) && toasts.length === 0, 'a 5xx stays queued, not refused')
+      write = async () => ({ data: {} })
+      await store.flush()
+
+      // Sign-out forgets them.
+      store.resetTrackers()
+      ok(eq(store.getTrackerState().refused, []) && !store.wasRefused(run.uri), 'sign-out clears them')
+    } finally {
+      store.resetTrackers()
+      if (nav0) Object.defineProperty(globalThis, 'navigator', nav0)
+      else delete globalThis.navigator
+    }
+  })
 
 if (failures.length) {
   console.error(failures.map((f) => `FAIL ${f}`).join('\n'))

@@ -10,6 +10,17 @@
   gap: 10px;
 }
 
+/* A toast that stays (signed out) sits under the bar on a phone, where the
+   card's head would be: the strip and the card move down under it by its
+   height and the gap (--toast-hold, app/effects/Toaster.jsx). A brief toast
+   lays over the head for its moment and moves nothing. */
+@media (max-width: 999.98px) {
+  .flowBody.flowBody {
+    padding-top: calc(10px + var(--toast-hold, 0px));
+    transition: padding-top var(--dur-sheet) var(--ease-out);
+  }
+}
+
 @media (min-width: 1000px) {
   .flowBody.flowBody {
     padding: 20px clamp(16px, 4vw, 40px) 20px;

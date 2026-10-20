@@ -23,7 +23,10 @@
 //
 // Toast props: children (the message), tone 'default' | 'error', icon
 // (overrides the error icon), action { label, onClick }, onDismiss
-// (shows a close button, dismissLabel names it).
+// (shows a close button, dismissLabel names it). A toast with no onDismiss
+// stands for a state and stays while it holds (data-stays): during a
+// check-in on a phone those come first in the region, and the card moves
+// down under them (--toast-hold, app/effects/Toaster.jsx).
 import { createPortal } from 'react-dom'
 import IconButton from './IconButton.jsx'
 import { Icons } from './icons.jsx'
@@ -34,7 +37,7 @@ const cx = (...a) => a.filter(Boolean).join(' ')
 export default function Toast({ tone = 'default', icon, action, onDismiss, dismissLabel = 'Dismiss', className, children }) {
   const lead = icon ?? (tone === 'error' ? <Icons.alert size={20} /> : null)
   return (
-    <div className={cx(s.toast, tone === 'error' && s.error, className)}>
+    <div className={cx(s.toast, tone === 'error' && s.error, className)} data-stays={onDismiss ? undefined : ''}>
       {lead && (
         <span className={s.icon} aria-hidden="true">
           {lead}
