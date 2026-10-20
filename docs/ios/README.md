@@ -4,12 +4,14 @@ A complete native port of the web app (Concept D) to iPhone and iPad, plus
 four things only the native app has:
 
 - **Apple Health**, synced both ways with trackers (20-healthkit.md).
-- **App Intents**: Shortcuts, Siri phrases, Spotlight, a Control Center
-  control, home-screen widgets and a Live Activity for the running timer
+- **App Intents**: Shortcuts, Siri phrases, Spotlight, three Control Center
+  controls, home-screen widgets and a Live Activity for the running timer
   (21-appintents-siri.md).
-- **Apple Intelligence** through the on-device Foundation Models framework:
-  log in words, a tracker from a sentence, weekly reflections and the like,
-  always as suggestions you confirm (22-foundation-models.md).
+- **Apple Intelligence** through the on-device Foundation Models framework,
+  always as suggestions you confirm (22-foundation-models.md). v1 ships only
+  I-17's default set (shaping a typed idea into a tracker, suggesting a
+  check-in question); log in words, weekly reflections and the rest are
+  specified and wait for I-17.
 - **Check-in reminders** as local notifications, so check-in times never
   leave the device (decision A5).
 
@@ -21,16 +23,19 @@ research files) and corrected in place: about 5,600 claims checked and about
 
 ## Next session: start here
 
-1. Read `port/00-conventions.md` §0 to §3 (about 1,000 lines). It is
-   **binding**: where any other spec disagrees, it wins. It fixes the
-   repository layout, the targets and identifiers, the core types, which spec
-   owns every file (§4), the renames (§5), the concurrency rules (§6) and 82
-   cross-spec rulings (§7).
+1. Read `port/00-conventions.md` §0 to §3 and §5 to §7 (about 1,550 lines).
+   It is **binding**: where any other spec disagrees, it wins. It fixes the
+   repository layout, the targets and identifiers, the core types, the
+   renames (§5), the concurrency rules (§6) and 82 cross-spec rulings (§7).
+   Keep §4 (every file's path and owner) and §8 (owner decisions) open as
+   lookups.
 2. Read this file's [Mac setup](#mac-setup) and do Phase 0.
 3. Take the first unchecked item in the [build plan](#build-plan). Each item
    names the spec sections it builds from; read those sections and the JS they
-   cite before writing Swift. The JS is the ground truth for behaviour, the
-   artboards (`docs/design/artboards/png/`) for looks.
+   cite before writing Swift. The JS is the ground truth for behaviour, except
+   where 00 §7 or §8 records a deliberate deviation (for example C-12, C-43,
+   C-45, C-60, I-41(a)); the artboards (`docs/design/artboards/png/`) are the
+   ground truth for looks.
 4. Never block on an open owner question: `00-conventions.md` §8 (I-1 to I-41)
    gives each one a default the build proceeds on.
 
@@ -45,7 +50,7 @@ research files) and corrected in place: about 5,600 claims checked and about
 | `port/04-utils-core.md` | Check-ins (schedules, seeded random moments, flow, merge), goals, metrics, analytics, rollups, leveling, time, datasets, projects, games, journal |
 | `port/05-utils-trackers.md` | Tracker drafts and forms, settings, the spec parser, presets, glyphs, Home model, boards and tiles, charts, connections, export, first run, You |
 | `port/06-utils-social.md` | Feed, friends, groups, spaces, challenges, engagement, moderation, notifications, profile, referrals, rich text facets, share text, OG links, permalinks |
-| `port/10-design-system.md` | Tokens in light and dark, the seven labels, type, shape, motion, icons, accessibility, every primitive as a SwiftUI view |
+| `port/10-design-system.md` | Tokens in light and dark, the seven labels, type, shape, motion, layout, icons, accessibility, every primitive as a SwiftUI view |
 | `port/11-screens-home-checkin.md` | Shell, gate and router; Home; the check-in and its summary; check-ins and reminders; the log sheet; first run; landing; sign in |
 | `port/12-screens-trackers.md` | Trackers list and board, folders, custom boards, a tracker's page and each substrate's parts, settings, New tracker |
 | `port/13-screens-social-you.md` | Friends, profiles, moderation, notifications, groups and challenges, leaderboard, achievements, You, Settings and its sheets |
@@ -55,8 +60,15 @@ research files) and corrected in place: about 5,600 claims checked and about
 | `port/23-swiftui-xcode27.md` | Xcode 27.1 / Swift 6.4 facts, the XcodeGen `project.yml` (validated with XcodeGen 2.46.0), Swift 6 pitfalls, the SwiftUI APIs the port uses |
 
 Each screen spec quotes every user-visible string verbatim and lists the
-store actions and utils a screen calls; each data spec ends with test vectors
-computed by running the JS.
+store actions and utils a screen calls.
+
+**Test vectors** (computed by running the JS) are in 01 §6, 02 §5, 03 §5,
+04 §5, 05 §5 (fixtures in §5.0), 06 §5 (environment in §5.0) and 10 §3.7.
+Test suites and their folders are listed in 00 §4.6. JSON fixtures come only
+from `ios/Tools/export-trackerkit-data.mjs`, written into
+`Tests/TrackerKitTests/Fixtures/` (C-57). Every suite pins `Europe/London`
+and `en_US` unless a vector names another (00 §4.6). `LexiconFixtureTests`
+reads `<repo>/lexicons/` in place (C-51, which overrides 01 §6.14's copy).
 
 ## Architecture in one page
 
@@ -68,25 +80,31 @@ ios/
   Config/                     xcconfigs (backend URL, Supabase URL + anon key, web origin), plists, entitlements
   Tools/                      Node generators: tokens, icons, presets/emoji JSON, test fixtures
   Packages/TrackerKit/        one SwiftPM package
-    TrackerKit                the core: models, utils, network, services, store. Foundation +
-                              Observation only, so it builds and tests on Linux too
+    TrackerKit                the core: models, utils, network, services, store. Foundation,
+                              FoundationNetworking, Observation and Synchronization (Mutex only,
+                              C-78), so it builds and tests on Linux too
     TrackerIntents            App Intents, entities, snippets, Live Activity attributes
     TrackerIntelligence       Foundation Models types, tools, sessions
   Tracker/                    the app: App/ DesignSystem/ Screens/ Platform/ Resources/
-  TrackerWidgets/             widgets, the Control Center control, the Live Activity
+  TrackerWidgets/             widgets, the three controls, the Live Activity
+  TrackerTests/ TrackerUITests/   Xcode-only test targets (App Intents tests, evals, accessibility audits)
 ```
 
 - **Records** are stored as raw JSON with typed views over them, so fields
   the web app writes and the iOS app doesn't know survive a round trip.
 - **The store** is one `@MainActor @Observable TrackerStore` with the web
-  store's action names, the same outbox keys (`did::collection::rkey`), the
-  same retry and drop rules, and a JSON snapshot for an instant cold launch.
-  Offline works exactly as on the web.
-- **Sign-in goes through the existing BFF.** `ASWebAuthenticationSession`
-  opens `/oauth/login`; the callback returns to
-  `to.atpota.tracker://oauth/callback` with the BFF session token, which is
-  kept in the Keychain (App Group access group, so intents and widgets can
-  call the API). The app never holds OAuth tokens.
+  store's action names and the same outbox keys (`did::collection::rkey`, or
+  `did::space::collection::rkey` for a record in a space; 02 §2.3). It keeps
+  the same retry and drop rules, and a JSON snapshot for an instant cold
+  launch. Offline works exactly as on the web.
+- **Sign-in goes through the existing BFF.** The app first calls
+  `GET /oauth/login?handle=…&redirect_uri=to.atpota.tracker://oauth/callback`
+  with `Accept: application/json` to get the `authUrl`, so errors show in the
+  app. `ASWebAuthenticationSession` then opens that `authUrl`. The BFF
+  callback ends at `to.atpota.tracker://oauth/callback?session=…&did=…`
+  (03 §2.5, §3.4). The session token is kept in the Keychain under the App
+  Group access group, so intents and widgets can call the API. The app never
+  holds OAuth tokens.
 - **Nothing else on the server changes.** The lexicons, the AppView tables
   and every endpoint are reused as they are, except the native redirect
   (below).
@@ -100,27 +118,33 @@ ios/
 Custom-scheme URLs have the origin `"null"`, so the current
 `isAllowedFrontend` origin check can't be extended to the app. 03 §2.5
 specifies `NATIVE_REDIRECT_URIS`, an exact-match allowlist with an
-opaque-origin guard, the callback change, and the Node tests to add
-(03 §5.15, `backend/scripts/check-native-auth.mjs`). Deploy it with
-`NATIVE_REDIRECT_URIS=to.atpota.tracker://oauth/callback` before testing
-sign-in from the app.
+opaque-origin guard, and the callback change. 03 §5.15 has the Node tests
+to add (`backend/scripts/check-native-auth.mjs`). Those two sections write
+the scheme as `tracker://`; read it as `to.atpota.tracker://` throughout
+(C-15). Deploy with
+`NATIVE_REDIRECT_URIS=to.atpota.tracker://oauth/callback` before sign-in is
+tested from the app (A4.4).
 
 ## Mac setup
 
-Requirements (23 §2): **Xcode 27.1 or later** (ships Swift 6.4; Xcode 27.2
-RC is out), macOS Tahoe 26.6+ on Apple silicon, the iOS 27 simulator runtime
-(`xcodebuild -downloadPlatform iOS`).
+Requirements (23 §2): **Xcode 27.1 or later** (ships Swift 6.4; the Xcode
+27.2 RC is out), on Apple silicon, with the iOS 27 simulator runtime. Use
+**macOS 27** if you can: the package declares `.macOS(.v27)`, so
+`swift test` on the Mac needs a macOS 27 host. On Tahoe 26.6+, run the
+package's tests on a simulator instead (below).
 
 ```sh
+sudo xcode-select --switch /Applications/Xcode.app && sudo xcodebuild -license accept && xcodebuild -runFirstLaunch   # 23 §2.2
+xcodebuild -downloadPlatform iOS
 xcrun swift --version            # expect Swift 6.4.x
-brew install xcodegen            # 2.46.0; the project format the specs use
-brew install node                # 22.x, for ios/Tools and the JS check scripts
-pip3 install fonttools           # to make the static font files
+brew install xcodegen            # `xcodegen --version` must print 2.46.0 (the version Linux sessions build)
+brew install node@22 fonttools   # Node 22: the specs' vectors and fixtures were generated with it
+export PATH="$(brew --prefix node@22)/bin:$PATH"
 ```
 
 Work in a **Claude Code Desktop local session** with this repo as the project
-folder: its iOS Simulator pane lets Claude build, launch, tap through and
-screenshot the app. Cloud sessions can't reach a simulator.
+folder. Its iOS Simulator pane lets Claude build, launch, tap through and
+screenshot the app; cloud sessions can't reach a simulator.
 
 **Fonts.** iOS needs static TrueType files (10 §4.1). Make them from the
 variable fonts in `google/fonts`:
@@ -130,8 +154,8 @@ mkdir -p ios/Tracker/Resources/Fonts ios/Tracker/Resources/Licenses && cd ios/Tr
 base=https://raw.githubusercontent.com/google/fonts/main/ofl
 curl -fsSLo Gabarito-VF.ttf "$base/gabarito/Gabarito%5Bwght%5D.ttf"
 curl -fsSLo RethinkSans-VF.ttf "$base/rethinksans/RethinkSans%5Bwght%5D.ttf"
-curl -fsSLo ../Licenses/Gabarito-OFL.txt "$base/gabarito/OFL.txt"
-curl -fsSLo ../Licenses/RethinkSans-OFL.txt "$base/rethinksans/OFL.txt"
+curl -fsSLo ../Licenses/OFL-Gabarito.txt "$base/gabarito/OFL.txt"
+curl -fsSLo ../Licenses/OFL-RethinkSans.txt "$base/rethinksans/OFL.txt"
 for w in 700:Bold 800:ExtraBold; do
   fonttools varLib.instancer Gabarito-VF.ttf wght=${w%%:*} --update-name-table -q -o Gabarito-${w##*:}.ttf; done
 for w in 400:Regular 500:Medium 600:SemiBold 700:Bold 800:ExtraBold; do
@@ -141,20 +165,35 @@ rm *-VF.ttf
 
 This was run in the Linux session to check it. The PostScript names come out
 as `Gabarito-Bold`, `Gabarito-ExtraBold`, `RethinkSans-Regular`,
-`-Medium`, `-SemiBold`, `-Bold`, `-ExtraBold`, matching 10 §4.1. Rethink
-Sans's digits are already fixed-width. Gabarito's are proportional, but the
-font has `tnum`, so big numbers in Gabarito need `.monospacedDigit()`.
+`-Medium`, `-SemiBold`, `-Bold`, `-ExtraBold`, matching 10 §4.1. The licence
+names are the ones `AcknowledgementsView` reads (C-79). Rethink Sans's digits
+are already fixed-width. Gabarito's are proportional, but the font has
+`tnum`, so big numbers in Gabarito need `.monospacedDigit()`.
 
-**Config.** Copy `ios/Config/Local.xcconfig.example` to `Local.xcconfig`
-(gitignored) and fill in `TRACKER_BACKEND_URL`, `TRACKER_SUPABASE_URL`,
-`TRACKER_SUPABASE_ANON_KEY` and `TRACKER_WEB_APP_URL`: the same values as the
-web app's `VITE_*` settings. In an xcconfig, `//` starts a comment, so write
-URLs as `https:/$()/host` (00 §1.4).
+**Config** (after S0.2). Copy `ios/Config/Local.xcconfig.example` to
+`Local.xcconfig` (gitignored) and set:
+
+- `TRACKER_BACKEND_URL`, the same value as the web's `VITE_BACKEND_URL`.
+- `TRACKER_SUPABASE_URL` and `TRACKER_SUPABASE_ANON_KEY`, the same values as
+  `VITE_SUPABASE_*`.
+- `TRACKER_WEB_APP_URL`, the web app's deployed origin (the backend's
+  `FRONTEND_URL`). A Release build fails without it (C-35).
+- `DEVELOPMENT_TEAM`, your team id, which device builds need (00 §1.3
+  edit 2).
+
+In an xcconfig, `//` starts a comment, so write URLs as `https:/$()/host`
+(00 §1.4).
 
 **TrackerKit on Linux.** The core package also builds and tests on Linux with
-the Swift 6.4.1 toolchain, so data-layer work can run in a cloud session in
-parallel with UI work on the Mac. To give cloud sessions the toolchain, add
-this to the cloud environment's setup script:
+the Swift 6.4.1 toolchain. From the Mac, run it in Docker:
+
+```sh
+docker run --rm -v "$PWD":/w -w /w swift:6.4.1 swift test --package-path ios/Packages/TrackerKit --scratch-path /tmp/tk
+```
+
+Data-layer work can also run in a cloud session alongside UI work on the
+Mac. To give cloud sessions the toolchain, add this to the cloud
+environment's setup script:
 
 ```sh
 curl -fsSL https://download.swift.org/swift-6.4.1-release/ubuntu2404/swift-6.4.1-RELEASE/swift-6.4.1-RELEASE-ubuntu24.04.tar.gz | tar xz -C /opt
@@ -166,69 +205,130 @@ clone; set `USER`), so `project.yml` can be regenerated there too.
 
 ## How each item is built
 
-The same method as the web build (`docs/design/plan.md`): for each item, a
-builder, then two reviewers (looks and accessibility; behaviour and data),
-reading the code and the simulator screenshots, then a fixer, then a
-verifier. Commit and push after every item.
+The same method as the web build (`docs/design/plan.md`). For each item:
+
+1. A builder writes it.
+2. Two reviewers read the code and the simulator screenshots: one for looks
+   and accessibility, one for behaviour and data.
+3. A fixer applies what they found.
+4. A verifier checks the result.
+
+Commit and push after every item.
 
 **Done means:**
 
 - It builds with **no warnings** under Swift 6 strict concurrency. The app
   and widget targets default to `MainActor` isolation (00 §6).
-- `swift test` passes for `TrackerKit` on macOS and on Linux, with the item's
-  test vectors ported from its spec's test-vector section (the JS check
-  scripts' assertions).
+- TrackerKit's tests pass, with the item's vectors ported from its spec.
 - A screen has been run in the simulator on an iPhone and an iPad, in light
-  and dark. It has been compared with its artboard PNG, and any deliberate
-  difference is noted in its spec.
+  and dark. It has been compared with its artboard PNG, using the DEBUG
+  `-fixture` launch argument (A4.3), and any deliberate difference is noted
+  in its spec.
 - VoiceOver reads it sensibly, it holds up at the largest Dynamic Type sizes,
   and its touch targets are at least 44pt (10 §8). Offline behaviour matches
   the web.
 - The box below is ticked, with the PR number and a line in the session log.
 
+**The checks** (00 §1.1–1.2):
+
+```sh
+# TrackerKit tests: macOS 27 host (on Tahoe 26.x use the simulator line below), and Linux via Docker (above)
+swift test --package-path ios/Packages/TrackerKit
+(cd ios/Packages/TrackerKit && xcodebuild -scheme TrackerKit-Package -destination 'platform=iOS Simulator,name=<from xcrun simctl list devices available>' test)
+
+# file names are unique per target: prints nothing
+for d in ios/Packages/TrackerKit/Sources/{TrackerKit,TrackerIntents,TrackerIntelligence} ios/Packages/TrackerKit/Tests/TrackerKitTests ios/Tracker ios/TrackerWidgets ios/TrackerTests ios/TrackerUITests; do
+  find "$d" -name '*.swift' -exec basename {} \; | sort | uniq -d; done
+
+# no app or widget type shadows a public TrackerKit type (C-25): prints nothing
+comm -12 \
+  <(grep -rhoE 'public (final )?(struct|enum|class|actor|protocol|typealias) [A-Za-z_]+' ios/Packages/TrackerKit/Sources/TrackerKit | awk '{print $NF}' | sort -u) \
+  <(grep -rhoE '(struct|enum|class|actor|protocol|typealias) [A-Za-z_]+' ios/Tracker ios/TrackerWidgets | awk '{print $NF}' | sort -u)
+
+# the app builds without warnings: prints nothing
+xcodebuild -project ios/Tracker.xcodeproj -scheme Tracker -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO build 2>&1 | grep -E ' (warning|error): '
+
+# app tests
+xcodebuild -project ios/Tracker.xcodeproj -scheme Tracker -destination 'platform=iOS Simulator,name=<from xcrun simctl list devices available>' test
+```
+
 ## Build plan
 
 Order: the core first (it is testable without a simulator), then the shell,
-then screens, then the native-only features. Items in Phases 1 to 3 can run
-in parallel with Phase 4 once the core types exist (K1.2).
+then screens, then the native-only features. Phase 4 can run alongside
+Phases 2 and 3: A4.1 after K1.4; A4.2's gallery and `#Preview`s after K3.4;
+A4.3 after K3.1 and K3.4; A4.4 after K3.1.
 
 ### Phase 0 · Setup
 
 - [ ] **S0.1** Mac setup above; confirm `xcrun swift --version` is 6.4.
-- [ ] **S0.2** Scaffold `ios/` exactly as `00-conventions.md` §1: the tree,
-  `Package.swift` (§1.2), `project.yml` (23 §4.3 with §1.3's edits),
-  `Config/` (§1.4), the plists and entitlements (§2), `.gitignore` additions.
-  Empty targets build; `xcodegen generate`; commit the generated project.
-- [ ] **S0.3** Fonts and licences (above), the asset catalog, a placeholder
-  app icon, `UIAppFonts`, and the DEBUG launch check of the PostScript names
-  (10 §4.1).
-- [ ] **S0.4** `ios/Tools/` generators and their committed outputs (00 §1.1:
-  tokens, icons, preset and emoji JSON, test fixtures).
+- [ ] **S0.2** Scaffold `ios/` as 00 §1 describes:
+  - `Package.swift` (§1.2), `project.yml` (23 §4.3 with §1.3's edits),
+    `Config/` (§1.4) and the `.gitignore` additions. `xcodegen generate`
+    writes the plists and entitlements (§2); never hand-edit them.
+  - One stub file per target, because SwiftPM rejects empty targets and git
+    keeps no empty folders: `Sources/TrackerKit/TrackerKit.swift`, one
+    guarded file each in `TrackerIntents` and `TrackerIntelligence`, one
+    `@Test` in `TrackerKitTests`, `Tracker/App/TrackerApp.swift` (`@main`),
+    `TrackerWidgets/TrackerWidgetsBundle.swift`, and one file each in
+    `TrackerTests/` and `TrackerUITests/`.
+  - Both asset catalogs: the app's `AppIcon` (a placeholder), `AccentColor`
+    and `LaunchBackground`; the widget's `WidgetBackground`, `AccentColor`
+    and `Paper` (00 §4.3–4.4).
+  - Run `ios/Tools/export-trackerkit-data.mjs` (S0.4) before the first build,
+    because the package declares resource folders that must exist (§1.2).
+  - Then `cd ios && xcodegen generate`, build, and commit the generated
+    project.
+- [ ] **S0.3** Fonts and licences (above), and the DEBUG launch check of the
+  PostScript names and `tnum` (10 §4.1, C-62). `UIAppFonts` is already in
+  `project.yml` (00 §1.3 edit 7).
+- [ ] **S0.4** `ios/Tools/`: `export-trackerkit-data.mjs` (05 §4.2 step 0,
+  C-57; needed before S0.2's first build) and `export-icons.mjs` (10 §7),
+  with their committed outputs. `export-tokens.mjs` waits for K1.4.
 - [ ] **S0.5** Backend: `NATIVE_REDIRECT_URIS` and its tests (03 §2.5,
-  §5.15), deployed.
+  §5.15), reading every `tracker://` there as `to.atpota.tracker://` (C-15;
+  `env.example`: `NATIVE_REDIRECT_URIS=to.atpota.tracker://oauth/callback`).
+  Check with `cd backend && npm install && node scripts/check-native-auth.mjs`.
+  The owner deploys it (a Vercel environment variable); it is needed only
+  before A4.4.
+- [ ] **S0.6** First-Mac-build checks, each result logged here:
+  - Whether the Simulator build needs `CODE_SIGNING_ALLOWED=NO` (00 §1.2).
+  - That a Release archive holds no `fixture-snapshot.json` (00 §1.3 edit 8).
+  - That a throwaway `AppIntent` and `AppShortcutsProvider` in
+    `TrackerIntents` shows up in Shortcuts. If it doesn't, apply C-40's
+    framework-target fallback now, before anything depends on the layout.
 
 ### Phase 1 · TrackerKit foundation
 
 - [ ] **K1.1** `Util/Core`, the JS-semantics helpers: `JSCalendar`,
-  `jsRound`, `toFixed`, `Number#toString`, text length units, form URL
-  encoding, compare (00 §3.10; 01 §3.6; 04 §2.0; 06's `JSText`).
+  `JSDate`/`LocalDay`/`ISOTime`, `jsRound`, `jsToFixed`, `jsNumberString`,
+  `JSText`, `URIComponent`/`FormURLEncoding`, `jsLocaleCompare`
+  (00 §3.10; 01 §3.6, §4.11, §4.13–4.14; 04 §2.0, §3.2; 06 §3.2; vectors
+  01 §6.5–6.6, §6.10, 04 §5.1, 06 §5.1).
 - [ ] **K1.2** Model: `JSONValue`, lenses, `RepoRecord`, `RecordPatch`,
-  enums, defs, records, kinds, spaces, collections (00 §3.1–3.4; 01 §4). Add
-  lexicon round-trip tests (01 §6).
-- [ ] **K1.3** Ids: SHA-256, base32, TID, deterministic rkeys, `SpaceURI` and
-  the leak-rule helpers (01 §3.3, §6).
-- [ ] **K1.4** `DesignTokens` (generated) and the contrast tests ported from
-  `check-tokens.mjs` (10 §3, §13).
+  enums, defs, records, kinds, spaces, collections, and
+  `Util/Core/JSCoercion.swift`, which needs `JSONValue` (00 §3.1–3.4; 01 §4).
+  Add lexicon round-trip tests (01 §6, C-51).
+- [ ] **K1.3** Ids and scale: SHA-256, base32, TID, deterministic rkeys,
+  `Scale`, and `SpaceURI` (the URI functions only) (01 §3.3–3.5,
+  §4.10–4.12; vectors 01 §6.1–6.4, §6.7). The leak-rule helpers are
+  `Store/Pure/LeakRule.swift` (C-28), in K3.3.
+- [ ] **K1.4** `TrackerLabel` (`Util/Labels.swift`, 04 §3.3, C-23), `RGBA`,
+  `ThemedColor`, `Contrast`; then run `ios/Tools/export-tokens.mjs`
+  (10 §3.2–3.3) and port the contrast tests (10 §3.7, §13).
 
 ### Phase 2 · TrackerKit utils
 
-Pure ports, in each spec's port order (04 §4, 05 §4.2, 06 §4), each with its
-spec's test vectors.
+Pure ports, each with its spec's test vectors. Port in dependency order
+across the three specs, not spec by spec (04 §4 "Depends on (other specs)",
+05 §4.1, 06 §4). For example, Readings waits for 05's `Kept` and
+`Connections` and 06's `FeedItem`; Project and CheckinSetup need 05's
+`TrackerPage` helpers.
 
-- [ ] **K2.1** Dates, durations, number formats, labels (04).
+- [ ] **K2.1** Dates, durations, number formats (04).
 - [ ] **K2.2** Goals, metrics, analytics, the rollup parser, readings (04).
 - [ ] **K2.3** The check-in model, flow, merge, setup, and the reminder
-  planner (04; 03 local reminders).
+  planner (04; 03's local reminders).
 - [ ] **K2.4** Leveling, time and clock, datasets, projects, games, journal (04).
 - [ ] **K2.5** Tracker drafts, forms, settings, the spec parser, presets,
   glyphs (05).
@@ -239,6 +339,12 @@ spec's test vectors.
 - [ ] **K2.8** Social: feed, friends, groups, spaces, challenges, engagement,
   moderation, notifications, profile, referrals, rich text, share, OG,
   permalinks (06).
+- [ ] **K2.9** The screen specs' TrackerKit halves (10 §13, 11 §16, 12 §13,
+  13 §20): `GatePhase`, `SyncWords`, `Paths`/`RouteParser`, `OverlayQueue`,
+  `KeyboardRules`, `Theme`, `CheckinFlowEngine`, `ChartGeometry`,
+  `A11yText`, `StepValue` and the rest, at 00 §4.1's paths with 00 §4.6's
+  suites. The store-backed models (`LevelingModel`, `Store/Social/*`) come
+  after K3.5.
 
 ### Phase 3 · Network, services, store
 
@@ -247,7 +353,7 @@ spec's test vectors.
   Bluesky, the identity resolver (03 §3), with fake-HTTP tests (03 §5).
 - [ ] **K3.2** Services and `LiveStoreServices` (03 §3).
 - [ ] **K3.3** Store foundations: leaf stores, the outbox and its JSONL log,
-  snapshots, the pure store logic (02 §4 steps 1–5).
+  snapshots, the pure store logic including `LeakRule` (02 §4 steps 1–5).
 - [ ] **K3.4** `TrackerStore` core and the entry actions (02 §4 steps 6–7).
 - [ ] **K3.5** Trackers, projects, folders, challenges, social, dashboards,
   singletons, check-ins (02 §4 steps 8–10).
@@ -258,14 +364,25 @@ spec's test vectors.
 
 ### Phase 4 · App shell and design system
 
-- [ ] **A4.1** Tokens in SwiftUI: colours, through a `nonisolated` dynamic
-  provider (00 §6.4); type with Dynamic Type; metrics; shapes (10 §3–5).
-- [ ] **A4.2** Every primitive, plus a DEBUG gallery screen (10 §9, §11).
-- [ ] **A4.3** App: the composition root, the gate, the phone `TabView` and
-  iPad `NavigationSplitView`, the router and deep links, toasts, sync status,
-  the running-clock accessory, theme (11 §1–2).
+- [ ] **A4.1** Tokens in SwiftUI: colours through a `nonisolated` dynamic
+  provider (00 §6.4), type with Dynamic Type, metrics, shapes (10 §3–5).
+- [ ] **A4.2** Every primitive, the page-structure primitives and
+  `ConceptIcon`, plus a DEBUG gallery screen (10 §6–7, §9–11).
+- [ ] **A4.3** The app:
+  - `TrackerApp` and `AppContainer` (00 §3.15, C-41).
+  - The gate, the phone `TabView` and iPad `NavigationSplitView`, the router
+    and deep links (00 §3.14), toasts, sync status, the running-clock
+    accessory, theme (11 §1–2).
+  - The app glue (02 §3.9, 02 §4 step 14): connectivity, foreground resync,
+    boot and sign-out.
+  - The `to.atpota.tracker.refresh` background task
+    (`Platform/Background/BackgroundTasks.swift`, C-44).
+  - A DEBUG `-fixture <variant>` launch argument that boots
+    `AppContainer.preview` with a fixed clock at the fixture's moment: the
+    iOS counterpart of `scripts/preview/shoot.mjs`, which every screen
+    comparison uses.
 - [ ] **A4.4** Sign in, create an account, the landing, not found, and the
-  Keychain token store (11 §10–12; 03 §3).
+  Keychain token store (11 §10–12; 03 §3). Needs S0.5 deployed.
 
 ### Phase 5 · Screens
 
@@ -274,10 +391,10 @@ spec's test vectors.
 - [ ] **A5.3** Check-ins, one check-in's setup, local reminders (11 §6–7).
 - [ ] **A5.4** The log sheet and the journal composer (11 §8).
 - [ ] **A5.5** First run (11 §9).
-- [ ] **A5.6** Trackers list, folders, board, iPad inspector (12 §2–4).
+- [ ] **A5.6** Trackers list, folders, board (12 §2–4, without §4.6).
 - [ ] **A5.7** Custom boards and charts (12 §5–6).
-- [ ] **A5.8** A tracker's page, each substrate's parts, someone else's
-  tracker (12 §7–9).
+- [ ] **A5.8** A tracker's page, the iPad board inspector, each substrate's
+  parts, someone else's tracker (12 §4.6, §7–9).
 - [ ] **A5.9** Tracker settings (12 §10).
 - [ ] **A5.10** New tracker: the four steps and the one page (12 §11).
 - [ ] **A5.11** Friends, the activity page, people search, Discover (13 §2).
@@ -290,16 +407,27 @@ spec's test vectors.
 
 ### Phase 6 · Native only
 
-- [ ] **N6.1** Widgets, the Live Activity for the running timer, the Control
-  Center control (21 §10–11).
+- [ ] **N6.1** Built on 21 §3–4, C-16 and C-73; decisions I-21 and I-22.
+  Owners follow 00 §4.4.
+  - Widgets: Today (21 §10.1), Next check-in (11 §3.9), Challenge standing
+    (13 §18).
+  - The three controls: timer and mark done (21 §10.2), start a check-in
+    (11 §14).
+  - The Live Activity for the running timer (21 §11).
 - [ ] **N6.2** App Intents and entities, App Shortcuts and Siri phrases,
   Spotlight, onscreen awareness, the focus filter (21 §5–9, §12–15).
 - [ ] **N6.3** HealthKit: authorization, Health to tracker, tracker to
   Health, the sync engine and background delivery, the settings section and
-  its consent (20 §2–11; decisions I-12 to I-16).
-- [ ] **N6.4** Foundation Models: the availability gate, log in words, a
-  tracker from a sentence, the weekly reflection, check-in note starters,
-  chart readings, photo alt text (22 §11–16; decisions I-17 to I-20).
+  its consent (20 §2–9, §11; decisions I-12 to I-16). Not §10: I-13 and C-8
+  keep the off-lexicon `health` key.
+- [ ] **N6.4** Foundation Models: the availability gate and service
+  (22 §10.2, §12). Then only I-17's default set:
+  - idea shaping in New tracker and first run (22 §11.2);
+  - the check-in question `Suggest` button (11 §7, `CheckinQuestion`).
+
+  English only, hidden when the model is unavailable (22 §11.0, §13–16;
+  decisions I-17 to I-20). Log in words, the weekly reflection, note
+  starters, chart readings and alt text wait for I-17.
 
 ### Phase 7 · Finish
 
@@ -307,8 +435,8 @@ spec's test vectors.
   sizes, `performAccessibilityAudit` on every screen, reduced motion
   (10 §8, §11).
 - [ ] **F7.2** Shots of every screen on iPhone and iPad in light and dark,
-  compared with the artboards; offline, "coming online" (AppView dark) and
-  spaces states.
+  compared with the artboards. Also the offline, "coming online" (AppView
+  dark) and spaces states.
 - [ ] **F7.3** App Store readiness: privacy manifests, usage strings, an
   entitlements review, App Review notes for HealthKit (20 §8) and supporters
   (I-6), a TestFlight build.
@@ -340,25 +468,34 @@ Things the research could not confirm without Xcode. Each spec's
 
 - **App Intents from a Swift package.** If Xcode 27 doesn't extract intent
   metadata from the `TrackerIntents` package target, move the same sources
-  into an Xcode framework target (00 §7 C-40; 21 §17).
+  into an Xcode framework target (00 §7 C-40; 21 §17). S0.6 checks this
+  first.
 - **`HKStatisticsCollectionQueryDescriptor` on iOS 27.** There is a forum
   report of empty day buckets. 20 §1 and §5 give a per-day
   `HKStatisticsQueryDescriptor` as the fallback.
 - **The on-device model's context size** is 4,096 tokens in the docs but
   8,192 in a WWDC26 code sample. Read `contextSize` at runtime and design
   every prompt for 4,096 (22 §2).
-- **Swift 6.4 isolation pitfalls** reproduced on Linux: a closure written in
-  `MainActor`-default code crashes if a framework calls it off the main
-  thread (`UIColor(dynamicProvider:)`, font registration); a `Codable` type in
-  a `MainActor`-default module can't be decoded off the main actor; `@State`
-  is now a macro (23 §5, 00 §6.4).
+- **Swift 6.4 isolation pitfalls**, reproduced on Linux:
+  - A closure written in `MainActor`-default code crashes if a framework
+    calls it off the main thread (`UIColor(dynamicProvider:)`, font
+    registration).
+  - A `Codable` type in a `MainActor`-default module can't be decoded off the
+    main actor (23 §5.3; 00 §6.4 items 15–16).
+- **`@State` is a macro in Xcode 27**, which breaks some patterns that used
+  to compile (23 §2.3, §6.1; 00 §6.4 item 19).
 - **App Review and HealthKit on a public data store** (I-12).
 
 ## Session log
 
-- 2026-10-20 (Linux cloud session, no Xcode available): wrote the 14 port
-  specs from the web app's source and research of the iOS 27 SDK; verified
-  each against the source and Apple's docs (about 5,600 claims, about 250
-  corrections); reconciled them into `00-conventions.md` (with two critics,
-  42 findings applied); checked the font steps and that XcodeGen and the
-  `project.yml` sample run on Linux; wrote this plan. No Swift code yet.
+- 2026-10-20 (Linux cloud session, no Xcode available):
+  - Wrote the 14 port specs from the web app's source and research of the
+    iOS 27 SDK.
+  - Verified each against the source and Apple's docs: about 5,600 claims,
+    about 250 corrections.
+  - Reconciled them into `00-conventions.md`: two critics, 42 findings
+    applied.
+  - Checked that the font steps, XcodeGen and the `project.yml` sample run on
+    Linux.
+  - Wrote this plan and revised it after a cold-start critique (27 fixes).
+  - No Swift code yet.
