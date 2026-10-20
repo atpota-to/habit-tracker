@@ -15,8 +15,11 @@
 // (aria-current, the leaderboard's "You") its pill takes the surface, since
 // --fill-3 all but vanishes on --fill-on.
 //
-// Its words are its accessible name ("Supporter"); a hidden comma keeps a
-// heading that holds it reading "Mira Okafor, Supporter".
+// Its words are its accessible name ("Supporter"). Beside a name ('xs') a
+// hidden " · " keeps a heading or a row that holds it reading "Mira Okafor
+// · Supporter": a hidden span is a block of its own, so a comma would read
+// "Mira Okafor , Supporter". You's 'sm' chip sits outside the heading and
+// reads "Supporter".
 import { Chip, Icons } from '../../ui'
 import s from './SupporterBadge.module.css'
 
@@ -24,7 +27,7 @@ export default function SupporterBadge({ size = 'sm', className }) {
   const xs = size === 'xs'
   const badge = (
     <span className={[s.badge, xs && s.xs, className].filter(Boolean).join(' ')} data-supporter="">
-      <span className="sr">, </span>
+      {xs && <span className="sr"> · </span>}
       <Chip tone={xs ? 'badge' : 'neutral'} size="sm" icon={<Icons.heart size={xs ? 12 : 14} />} className={xs ? s.chipXs : s.chip}>
         Supporter
       </Chip>

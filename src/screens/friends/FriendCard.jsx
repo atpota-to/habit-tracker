@@ -101,7 +101,7 @@ export function ownEntryOf(item, trackers, entriesByTracker) {
  * `countsReady` is false while the other entries' counts are still being
  * read (hooks/useFriendsCounts). `metaInHeading`: where every card is the
  * same person's (a profile's Check-ins), the heading and the card's name
- * also carry the line under the name in hidden text ("Mira Okafor, Evening
+ * also carry the line under the name in hidden text ("Mira Okafor · Evening
  * check-in · 20:12"), so skimming by heading tells the cards apart.
  */
 export default function FriendCard({ card, viewerDid, now, layout = 'phone', headingLevel = 2, thread, expanded = false, onToggleThread, threadCount, onThreadCount, mod, onDeleted, countsReady = true, metaInHeading = false }) {
@@ -281,7 +281,8 @@ export default function FriendCard({ card, viewerDid, now, layout = 'phone', hea
           supporter || (metaInHeading && words.meta) ? (
             <>
               {supporter && <SupporterBadge size="xs" />}
-              {metaInHeading && words.meta && <span className="sr">{`, ${words.meta}`}</span>}
+              {/* " · " as the line it repeats: a hidden span is a block of its own, so a comma would read " , ". */}
+              {metaInHeading && words.meta && <span className="sr">{` · ${words.meta}`}</span>}
             </>
           ) : undefined
         }

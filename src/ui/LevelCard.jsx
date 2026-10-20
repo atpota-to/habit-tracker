@@ -16,10 +16,12 @@ import s from './LevelCard.module.css'
  *   note               a line under the bar ("23 days checked in")
  *   href / linkAs / onOpen   open achievements: with href the card is a
  *                      link, with only onOpen a button; either way it gets a
- *                      chevron
- *   label              the card's accessible summary; default "Level 9,
- *                      Committed. 340 XP to 10." (the words it shows, in
- *                      order: WCAG 2.5.3)
+ *                      chevron. Without either it is a plain box whose words
+ *                      are read as they are, not a landmark (it has no
+ *                      heading of its own).
+ *   label              the link's or button's name (the note follows it);
+ *                      default "Level 9, Committed. 340 XP to 10." (the
+ *                      words it shows, in order: WCAG 2.5.3)
  */
 export default function LevelCard({
   level,
@@ -88,9 +90,5 @@ export default function LevelCard({
       </LinkOrButton>
     )
   }
-  return (
-    <section className={cls} aria-label={summary}>
-      {body}
-    </section>
-  )
+  return <div className={cls}>{body}</div>
 }

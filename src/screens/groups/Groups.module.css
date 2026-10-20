@@ -182,16 +182,11 @@ div.body {
   scroll-padding-bottom: calc(98px + var(--safe-bottom) + var(--s-4));
 }
 
-/* D12's rows draw one line under the title. A longer one wraps to a second
-   rather than lose its end (the time left, WCAG 1.4.10), the time kept whole
-   (ChallengeLine.jsx); past two lines it ends in an ellipsis (the whole line
-   is still read out). */
+/* D12's rows draw one line under the title. A longer one wraps rather than
+   lose its end (the time left, WCAG 1.4.10, at 320px too), the time kept
+   whole on whichever line it lands (ChallengeLine.jsx). */
 .rowLine {
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  line-clamp: 2;
-  overflow: hidden;
+  display: block;
 }
 
 .when {

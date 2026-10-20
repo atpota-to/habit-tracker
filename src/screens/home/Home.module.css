@@ -39,13 +39,6 @@
   .body.body {
     padding-top: 14px;
   }
-
-  /* Keyboard focus never parks under the fixed tab bar (WCAG 2.4.11): the
-     document scrolls a focused control clear of it. The bar is 60px plus the
-     home indicator inset. */
-  :global(html):has(.stack) {
-    scroll-padding-bottom: calc(60px + max(24px, var(--safe-bottom)) + var(--s-4));
-  }
 }
 
 /* A tablet held upright (600 to 999px) keeps the phone's proportions: one

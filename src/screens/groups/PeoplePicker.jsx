@@ -15,9 +15,9 @@
 // stays in the page while empty, so what it says next is announced. A
 // hidden status beside it says what the screen shows without words (WCAG
 // 4.1.3): "6 people found" once the matches land, "Mira Okafor added, 1
-// invited" (or "2 to add") and "Mira Okafor removed". Accounts you blocked, or who
-// blocked you, are left out. `inputRef` reaches the search field (a sheet's
-// initialFocus). Enter in the search adds the top match and never submits
+// invited" (or "2 to add") and "Mira Okafor removed". Accounts you blocked,
+// or who blocked you, are left out. `inputRef` reaches the search field (a
+// sheet's initialFocus). Enter in the search adds the top match and never submits
 // the form the picker sits in (making a group or a challenge is the page's
 // own button, never a side effect of finding someone). Down moves from the
 // search into the matches, Up and Down move between them, and Up from the

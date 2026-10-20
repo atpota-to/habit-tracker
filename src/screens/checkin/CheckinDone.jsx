@@ -18,7 +18,14 @@
 // still offered, as the check-in alone, and the composer says your answers
 // are left out. It isn't offered when nothing was answered, nor while
 // questions are still to ask (Carry on takes its place).
-import { useCallback, useId, useMemo, useState } from 'react'
+//
+// "That's today." doesn't say which check-in, so the h1 starts with its name
+// as hidden text and the tab reads "Evening check-in summary · [App name]".
+// Back from a card a row reopened (Esc, or its answer), focus returns to that
+// row (spec §8): the card and the summary swap with replace navigations,
+// which app/useRouteFocus.js doesn't treat as Back. The column is the page's
+// main column (data-column), so a toast on desktop keeps beside it.
+import { forwardRef, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { Screen } from '../../app/Screen.jsx'
 import SyncStatus from '../../app/SyncStatus.jsx'
@@ -60,6 +67,7 @@ import {
 } from '../../utils/checkinFlow.js'
 import { Button, Empty, Icons, List, ListRow, Loading, PrivacyNote, RowIcon, Skeleton, SkeletonRow, UndoStrip } from '../../ui'
 import { useIsMobile } from '../../hooks/useIsMobile.js'
+import { titleFor, useDocumentTitle } from '../../hooks/useDocumentTitle.js'
 import { TrackerGlyph } from '../shared/TrackerGlyph.jsx'
 import ChallengeIcon from '../groups/ChallengeIcon.jsx'
 import { useCheckinName } from './useCheckinName.js'
@@ -74,7 +82,9 @@ export default function CheckinDone() {
   const navigate = useNavigate()
   const [given] = useState(() => location.state?.rkey || null)
   const [lastAnswer] = useState(() => location.state?.last || null)
+  const [reopened] = useState(() => location.state?.card || null)
   const { checkin, name } = useCheckinName(id)
+  useDocumentTitle(titleFor(`${name} summary`))
   const isMobile = useIsMobile()
   const st = useTrackers()
   const checkinsKnown = useCheckinsKnown()
@@ -126,7 +136,7 @@ export default function CheckinDone() {
         <h1 id={titleId} className="sr">
           {name}
         </h1>
-        <div className={s.column}>
+        <div className={s.column} data-column="main">
           <Empty
             key={again.attempt}
             tone="plain"
@@ -160,7 +170,7 @@ export default function CheckinDone() {
         <h1 id={titleId} className="sr">
           {name}
         </h1>
-        <div className={s.column}>
+        <div className={s.column} data-column="main">
           <Loading label="Opening the summary" className={s.loading}>
             <Skeleton width={150} height={14} />
             <Skeleton width={240} height={38} />
@@ -179,7 +189,7 @@ export default function CheckinDone() {
         <h1 id={titleId} className="sr">
           {name}
         </h1>
-        <div className={s.column}>
+        <div className={s.column} data-column="main">
           <Empty
             tone="plain"
             className={s.empty}
@@ -207,6 +217,7 @@ export default function CheckinDone() {
     <Summary
       id={id}
       checkin={checkin}
+      name={name}
       occ={occ}
       o={o}
       items={items}
@@ -215,6 +226,7 @@ export default function CheckinDone() {
       today={today}
       layout={isMobile ? 'phone' : 'desktop'}
       lastAnswer={lastAnswer?.uri && occ.rkey === given && items.some((x) => x.uri === lastAnswer.uri) ? lastAnswer : null}
+      reopened={occ.rkey === given ? reopened : null}
       onDone={done}
       onChange={(uri) => navigate(checkinPath(id), { replace: true, state: { rkey: occ.rkey, card: uri, from: 'summary' } })}
       onCarryOn={() => navigate(checkinPath(id), { replace: true, state: { rkey: occ.rkey } })}
@@ -223,9 +235,21 @@ export default function CheckinDone() {
   )
 }
 
-function Summary({ id, checkin, occ, o, items, st, now, today, layout, lastAnswer, onDone, onChange, onCarryOn, onUndo }) {
+function Summary({ id, checkin, name, occ, o, items, st, now, today, layout, lastAnswer, reopened, onDone, onChange, onCarryOn, onUndo }) {
   const titleId = useId()
   const date = o.date
+
+  // Back from the card a row reopened: that row takes focus once it has
+  // drawn (it is drawn with the summary). A row that is gone leaves focus
+  // with <main>, where the route put it.
+  const reopenedRef = useRef(null)
+  const refocused = useRef(false)
+  useEffect(() => {
+    if (refocused.current || !reopened) return
+    refocused.current = true
+    reopenedRef.current?.focus()
+  }, [reopened])
+
   const answered = items.filter((x) => x.status === 'answered' || x.status === 'logged')
   const skipped = items.filter((x) => x.status === 'skipped')
   const later = items.filter((x) => x.status === 'ask' && x.later)
@@ -261,10 +285,11 @@ function Summary({ id, checkin, occ, o, items, st, now, today, layout, lastAnswe
       <div className={s.sync}>
         <SyncStatus layout="phone" />
       </div>
-      <div className={s.column}>
+      <div className={s.column} data-column="main">
         <header className={s.head}>
           <p className={s.date}>{longDate(date)}</p>
           <h1 id={titleId} className={s.title}>
+            <span className="sr">{`${name}: `}</span>
             {date === today ? 'That’s today.' : `That’s ${weekdayName(date)}.`}
           </h1>
           <p className={s.line}>{summaryLine({ answered: answered.length, skipped: skipped.length, later: later.length, open: open.length }, { layout })}</p>
@@ -273,7 +298,17 @@ function Summary({ id, checkin, occ, o, items, st, now, today, layout, lastAnswe
         {items.length > 0 && (
           <List label="Your answers" className={s.list}>
             {items.map((x) => (
-              <AnswerRow key={x.uri} item={x} checkin={checkin} occ={occ} st={st} date={date} today={today} onChange={onChange} />
+              <AnswerRow
+                key={x.uri}
+                ref={x.uri === reopened ? reopenedRef : undefined}
+                item={x}
+                checkin={checkin}
+                occ={occ}
+                st={st}
+                date={date}
+                today={today}
+                onChange={onChange}
+              />
             ))}
           </List>
         )}
@@ -342,7 +377,7 @@ function Summary({ id, checkin, occ, o, items, st, now, today, layout, lastAnswe
   )
 }
 
-function AnswerRow({ item, checkin, occ, st, date, today, onChange }) {
+const AnswerRow = forwardRef(function AnswerRow({ item, checkin, occ, st, date, today, onChange }, ref) {
   const t = item.tracker
   const kind = cardKindFor(t)
   const entries = st.entriesByTracker[t.uri] || []
@@ -383,6 +418,7 @@ function AnswerRow({ item, checkin, occ, st, date, today, onChange }) {
   }
   return (
     <ListRow
+      ref={ref}
       size="sm"
       className={s.row}
       leading={<RowIcon size={32} color={colorIdOf(t)} icon={<TrackerGlyph tracker={t} kind={kind} size={18} />} />}
@@ -391,7 +427,7 @@ function AnswerRow({ item, checkin, occ, st, date, today, onChange }) {
       onClick={() => onChange(item.uri)}
     />
   )
-}
+})
 
 // Your own figure in the challenge (D3 "53.5 km in October"), titled with
 // where you stand when the board knows ("Now 2nd in Autumn kilometres"),

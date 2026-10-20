@@ -14,6 +14,11 @@
 // deploy mid check-in can't strand the last step (app/screens.jsx).
 // Celebrations (a goal reached, a level up) are held while the cards are up
 // and said on the summary.
+//
+// The tab reads the check-in's name ("Evening check-in · [App name]"), since
+// the h1 is the card's question. A card the summary reopened goes back to it
+// naming that card (Esc, or its answer), so the summary can put focus back
+// on the card's row (spec §8).
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { FocusScreen } from '../../app/FocusLayout.jsx'
@@ -21,6 +26,7 @@ import { CHECKINS_PATH, HOME_PATH, checkinDonePath, checkinSetupPath, useGoBack 
 import { preloadScreen } from '../../app/screens.jsx'
 import { useShortcuts } from '../../app/keyboard.js'
 import { useIsMobile } from '../../hooks/useIsMobile.js'
+import { titleFor, useDocumentTitle } from '../../hooks/useDocumentTitle.js'
 import { useCheckinFlow } from '../../hooks/useCheckinFlow.js'
 import { useRemindersLive } from '../../hooks/useRemindersLive.js'
 import { useLoadRetry } from '../../hooks/useLoadRetry.js'
@@ -73,6 +79,7 @@ export default function Checkin() {
   const layout = isMobile ? 'phone' : 'desktop'
   const device = useCheckinDevice()
   const keysOn = device.keyboardShortcuts !== false
+  useDocumentTitle(titleFor(name))
 
   useEffect(() => preloadScreen('CheckinDone'), [])
   // A goal reached or a level up waits for the summary: on a phone its toast
@@ -81,10 +88,12 @@ export default function Checkin() {
   useEffect(() => holdCelebrations(), [])
 
   // The summary gets the occurrence and the last answer's undo plan, so its
-  // strip can still undo it (spec §2.2).
+  // strip can still undo it (spec §2.2), and the card it reopened (if it
+  // did), whose row takes focus there again.
+  const reopened = initial?.from === 'summary' ? initial.card || null : null
   const toSummary = useCallback(
-    (rkey, { last = null } = {}) => navigate(checkinDonePath(id), { replace: true, state: rkey ? { rkey, last } : null }),
-    [navigate, id],
+    (rkey, { last = null } = {}) => navigate(checkinDonePath(id), { replace: true, state: rkey ? { rkey, last, card: reopened } : null }),
+    [navigate, id, reopened],
   )
   const flow = useCheckinFlow(id, { initial, onDone: toSummary, onSummary: toSummary })
   const leave = useCallback(() => {
@@ -388,6 +397,7 @@ function Flow({ name, flow, layout, keysOn }) {
       onLater={onLater}
       laterLabel={laterLabel}
       keys={desk && keysOn && !reviewing}
+      position={flow.progress ? `Question ${flow.progress.current} of ${flow.progress.total}` : undefined}
       peekColor={peek}
       enter={flow.enter || undefined}
       questionRef={questionRef}
@@ -550,7 +560,7 @@ function Context({ tracker, kind, entries, date, today, color }) {
   if (note && kind !== 'workout') panels.push(<CheckinPanel key="note" title={noteTitle(note.date, date)} text={note.text} />)
   if (!panels.length) return <div className={s.side} aria-hidden="true" />
   return (
-    <aside className={s.side} aria-label="Context" data-label={color}>
+    <aside className={s.side} aria-label={`About ${name}`} data-label={color}>
       {panels}
     </aside>
   )

@@ -280,7 +280,9 @@ export function streakNote(st) {
 
 /**
  * The LevelCard's props from a leveling summary (`useLeveling()`):
- * `{ level, title, xpToNext, nextLevel, progress, label }`.
+ * `{ level, title, xpToNext, nextLevel, progress, label }`. The label is the
+ * card's words in the order it prints them, "Level 9, Committed. 340 XP to
+ * 10." (WCAG 2.5.3), the XP in the locale's digits.
  */
 export function levelCardProps(leveling) {
   const level = Math.max(1, Number(leveling?.level) || 1)
@@ -292,7 +294,7 @@ export function levelCardProps(leveling) {
     xpToNext: has ? w.left.toLocaleString() : null,
     nextLevel: level + 1,
     progress: has ? w.into / w.span : 0,
-    label: `Level ${level}${leveling?.title ? `, ${leveling.title}` : ''}.${has ? ` ${w.left.toLocaleString()} XP to level ${level + 1}.` : ''}`,
+    label: `Level ${level}${leveling?.title ? `, ${leveling.title}` : ''}.${has ? ` ${w.left.toLocaleString()} XP to ${level + 1}.` : ''}`,
   }
 }
 

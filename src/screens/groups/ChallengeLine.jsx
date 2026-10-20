@@ -1,9 +1,8 @@
 // A challenge row's line under its name (D12: "Most km in October · 13 days
 // left"; utils/groups.js#rowSubtitle's words). D12 draws one line; a rule
-// too long for it wraps to a second rather than cutting off the time, which
-// stays whole on whichever line it lands ("13 days left", never "13 days…"),
-// and only past two lines does the rule end in an ellipsis (WCAG 1.4.10).
-// Its words read as they do in rowSubtitle.
+// too long for it wraps rather than cutting off the time (WCAG 1.4.10),
+// which stays whole on whichever line it lands ("13 days left", never
+// "13 days…"). Its words read as they do in rowSubtitle.
 import { ruleLine, whenWords } from '../../utils/groups.js'
 import s from './Groups.module.css'
 

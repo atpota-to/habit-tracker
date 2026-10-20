@@ -142,9 +142,29 @@
   }
 }
 
-/* Keyboard focus never parks under the bottom bar (WCAG 2.4.11). */
-@media (max-width: 999.98px) {
+/*
+ * Keyboard focus never parks under the foot (WCAG 2.4.11), at every width:
+ * the document scrolls a focused control clear of it and a --s-4 gap. The
+ * foot is its padding and the 56px buttons, with the offline note's line
+ * while it shows. These win over the shell's rule for a page with its own
+ * bottom bar (app/Shell.module.css). The browser brings a text field's
+ * caret into view, not the field, so EditProfile.jsx shows the rest of a
+ * field that Tab lands on.
+ */
+:global(html):has(.foot) {
+  scroll-padding-bottom: calc(var(--s-3) + var(--button-h) + max(30px, calc(var(--safe-bottom) + var(--s-3))) + var(--s-4));
+}
+
+:global(html):has(.footNote) {
+  scroll-padding-bottom: calc(var(--s-3) + var(--lh-caption) + var(--s-2) + var(--button-h) + max(30px, calc(var(--safe-bottom) + var(--s-3))) + var(--s-4));
+}
+
+@media (min-width: 1000px) {
   :global(html):has(.foot) {
-    scroll-padding-bottom: calc(100px + var(--s-4));
+    scroll-padding-bottom: calc(var(--s-4) + var(--button-h) + var(--s-5) + var(--s-4));
+  }
+
+  :global(html):has(.footNote) {
+    scroll-padding-bottom: calc(var(--s-4) + var(--lh-caption) + var(--s-2) + var(--button-h) + var(--s-5) + var(--s-4));
   }
 }

@@ -191,7 +191,7 @@ check('D16 level card: Level 9 Committed, 340 XP to 10', () => {
   const p = Y.levelCardProps(leveling)
   eq([p.level, p.title, p.xpToNext, p.nextLevel], [9, 'Committed', '340', 10])
   eq(Math.round(p.progress * 100), 62, 'D16 draws the bar at 62%')
-  eq(p.label, 'Level 9, Committed. 340 XP to level 10.')
+  eq(p.label, 'Level 9, Committed. 340 XP to 10.', 'the words the card prints, in order (WCAG 2.5.3)')
 })
 
 check('level card from XP alone, and at zero', () => {
@@ -199,6 +199,7 @@ check('level card from XP alone, and at zero', () => {
   eq([p.level, p.title, p.xpToNext, p.progress], [1, 'Sprout', '100', 0])
   const q = Y.levelCardProps(levelingFromXp(12345))
   eq(q.xpToNext, (levelingFromXp(12345).progress.toNext).toLocaleString())
+  eq(q.label, `Level ${q.level}, ${q.title}. ${q.xpToNext} XP to ${q.nextLevel}.`, 'the label prints the XP as the card does')
 })
 
 check('the next title and the achievements note', () => {

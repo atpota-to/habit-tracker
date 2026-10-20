@@ -342,18 +342,14 @@
 }
 
 /*
- * Keyboard focus never parks under the fixed tab bar or the sticky Save
- * (WCAG 2.4.11): the document scrolls a focused control clear of them, and
- * a move or a failed save scrolls with the same padding. The tab bar is
- * 60px plus the home indicator inset; Save adds 12 + 56 + 12px (16 + 56 +
- * 16 on desktop), its error line 26px more.
+ * Keyboard focus never parks under the sticky Save (WCAG 2.4.11): the
+ * document scrolls a focused control clear of it, and a move or a failed
+ * save scrolls with the same padding. The shell's rule clears the tab bar
+ * (app/Shell.module.css); on a phone Save sits on it: the bar is 60px plus
+ * the home indicator inset, Save adds 12 + 56 + 12px (16 + 56 + 16 on
+ * desktop), its error line 26px more.
  */
 @media (max-width: 999.98px) {
-  :global(html):has(.stack),
-  :global(html):has(.form) {
-    scroll-padding-bottom: calc(60px + max(24px, var(--safe-bottom)) + var(--s-4));
-  }
-
   :global(html):has(.save) {
     scroll-padding-bottom: calc(60px + max(24px, var(--safe-bottom)) + 80px + var(--s-4));
   }

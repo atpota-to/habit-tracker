@@ -72,10 +72,13 @@ export function cleanHandle(raw) {
     .toLowerCase()
 }
 
+/** What Sign in says when it's pressed with the field empty. */
+export const NO_HANDLE = 'Type your handle, like alex.bsky.social.'
+
 /**
  * Why a typed handle can't be right, before the redirect ('' when it may be):
  * a handle is a domain ("alex.bsky.social"); a DID or a host's address also
- * signs in, so those pass. Empty is the caller's case (focus the field).
+ * signs in, so those pass. Empty is the caller's case (NO_HANDLE).
  */
 export function handleProblem(raw) {
   const h = cleanHandle(raw)

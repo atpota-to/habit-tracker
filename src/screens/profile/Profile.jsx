@@ -20,10 +20,10 @@
 // again. A blocked account shows only that it is blocked, with Unblock (until
 // the store has loaded your blocks, hooks/useOwnRecords, the AppView's row of
 // your block counts too), which says so in a toast with Undo and, as the
-// banner and its button go, moves focus to Follow; an account that blocked you (once the AppView can
-// say, hooks/useChallengeBlocks#useBlockedBy) shows only that the profile
-// isn't available, and nothing of theirs (week, streak, level) is read until
-// that read has answered. A block read that failed holds every tab on its
+// banner and its button go, moves focus to Follow; an account that blocked
+// you (once the AppView can say, hooks/useChallengeBlocks#useBlockedBy)
+// shows only that the profile isn't available, and nothing of theirs (week,
+// streak, level) is read until that read has answered. A block read that failed holds every tab on its
 // failed state, with Try again, which reads everything again (as coming back
 // online does). Their followers and following lists wait for it the same way.
 //

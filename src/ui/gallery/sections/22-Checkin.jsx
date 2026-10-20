@@ -322,7 +322,7 @@ function DeskCheckin() {
             <RatingInput layout="desktop" options={RATING} value={mood} onChange={setMood} labelledBy={questionId} describedBy={hintId} />
           )}
         </CheckinCard>
-        <aside className={s.deskSide} aria-label="Context" data-label="plum">
+        <aside className={s.deskSide} aria-label="About Mood" data-label="plum">
           <CheckinPanel headingLevel={4} title="Mood, this week" note="Average 3.3. Yesterday: Good.">
             <MiniLine
               values={MOOD}

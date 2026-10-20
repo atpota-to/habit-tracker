@@ -567,8 +567,8 @@ A challenge's ranking. Artboards: D13; compact in the DD1 rail.
 #### LevelCard (`LevelCard.jsx`)
 Your level on You. Artboard: D16. Titles come from `utils/leveling.js`; the screen passes them in.
 - Props: `{ level, title, xpToNext, nextLevel, progress = 0, note, href, linkAs, onOpen, label, className }`
-- States: static (a section with an `aria-label` summary); with `href` a link, with only `onOpen` a button, either with a chevron, to achievements.
-- Accessibility: the ink ProgressBar is decorative (the figures are printed, the XP in the locale's digits); the default summary is the card's words in order, "Level 9, Committed. 340 XP to 10.", with real spaces between the level, the XP and the note (WCAG 2.5.3), and the link's name includes the note.
+- States: static (a plain box, its words read as they are, not a landmark); with `href` a link, with only `onOpen` a button, either with a chevron, to achievements.
+- Accessibility: the ink ProgressBar is decorative (the figures are printed, the XP in the locale's digits); the link's or button's default name is the card's words in order, "Level 9, Committed. 340 XP to 10.", with real spaces between the level, the XP and the note (WCAG 2.5.3), and the link's name includes the note.
 
 ### The check-in
 
@@ -646,7 +646,7 @@ The desktop check-in's left column, the queue in the order it asks. Artboard: DD
 A context panel in the desktop check-in's right column. Artboard: DD2 "Mood, this week", "Your note yesterday".
 - Props: `{ title, headingLevel = 2, text, note, className, children }`; `children` is a chart (`MiniLine tone="dark"`), `text` a 15/21 line, `note` a 13px foot line.
 - States: `--checkin-raised` (the one raised grey on the check-in page in both themes), 24px radius, 18px padding, a 13/700 `--checkin-dim` heading.
-- Accessibility: a `section` labelled by its heading; stack panels in an `<aside aria-label="Context">`, hidden under 1000px.
+- Accessibility: a `section` labelled by its heading; stack panels in an `<aside>` named for the tracker ("About Water"), hidden under 1000px.
 
 ### Shell
 

@@ -1,6 +1,7 @@
 /* The handle field and its suggestions: a surface panel under the field,
    44px+ rows, the active row on --fill-on (the same cue as a current list
-   row), never colour alone: it also takes the 800 weight. */
+   row) inside the field's own 2px ink ring, since the tint alone is under
+   3:1 (spec 3.5); never colour alone: its name also takes the 800 weight. */
 .wrap {
   position: relative;
 }
@@ -39,6 +40,7 @@
 
 .option[data-active] {
   background: var(--fill-on);
+  box-shadow: inset 0 0 0 2px var(--ink);
 }
 
 .option[data-active] .name {

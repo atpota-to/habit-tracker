@@ -62,7 +62,11 @@ export function LastNight({ item, className }) {
   )
 }
 
-/** One tracker with its one-tap action (D4's row): toggle, +1, Log, Start or Stop. */
+/**
+ * One tracker with its one-tap action (D4's row): toggle, +1, Log, Start or
+ * Stop. A project's Open is the row's own link again (ui/TrackerRow: one
+ * stop for the keyboard, the row).
+ */
 function TodayRow({ tracker, now, where, onPress, offProfile }) {
   const { trackers, entriesByTracker } = useTrackers()
   const tap = useOneTap(tracker)
@@ -92,6 +96,9 @@ function TodayRow({ tracker, now, where, onPress, offProfile }) {
         break
       case 'start':
         action = { ...base, wide: true, icon: <Icons.play size={12} />, text: 'Start' }
+        break
+      case 'open':
+        action = { label: tap.ariaLabel, text: tap.label, href: trackerPath(tracker.uri) }
         break
       case 'stop':
         // The store pushes no success toast for a stop; every Stop says what it logged (data-map §2.8).
