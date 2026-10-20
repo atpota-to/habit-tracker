@@ -964,7 +964,8 @@ function sayDropped(n, uris = []) {
 // it wasn't saved (state.refused, wasRefused) instead of that it may have
 // been deleted, and claim the toast for it so it isn't said twice
 // (claimRefused, useClaimRefused). Cleared on sign-out; a later put to the
-// same record that lands takes it off.
+// same record that lands takes it off, and so does deleting the tracker
+// (forgetRefused: its page then says it's gone).
 const TRACKER_RECORD_COLLECTIONS = new Set(svc.TRACKER_SUBSTRATES.map((s) => svc.TRACKER_COLLECTIONS[s]))
 const _refused = new Map() // op key -> uri
 // The refusals a screen has claimed (uri): the drain leaves them out of the
@@ -987,6 +988,15 @@ function clearRefused(op) {
   const uri = _refused.get(op.key)
   if (!uri) return
   _refused.delete(op.key)
+  _claimed.delete(uri)
+  set({ refused: [...new Set(_refused.values())] })
+}
+
+// The tracker was deleted: a refusal noted for it no longer stands.
+function forgetRefused(uri) {
+  const keys = [..._refused].filter(([, u]) => u === uri).map(([key]) => key)
+  if (!keys.length) return
+  for (const key of keys) _refused.delete(key)
   _claimed.delete(uri)
   set({ refused: [...new Set(_refused.values())] })
 }
@@ -2748,6 +2758,7 @@ export async function deleteTracker(tracker) {
   delete nextE[tracker.uri]
   set({ trackers: state.trackers.filter((t) => t.uri !== tracker.uri), entriesByTracker: nextE })
   persist()
+  forgetRefused(tracker.uri)
   // A clock running on it has nowhere to commit: cancel it.
   if (state.runningTimer?.trackerUri === tracker.uri) await clearRunningTimer()
   await enqueueDelete(collection, tracker.rkey, space)

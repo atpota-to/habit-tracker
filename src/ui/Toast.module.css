@@ -17,11 +17,11 @@
 /* The check-in's card fills a phone's screen and carries its controls to the
    bottom (Log, then Back · Add a note · Later): a toast at the foot would sit
    on Log, and a toast that stands for a state (signed out) never leaves.
-   While the card is up (the check-in's dark page; its states with nothing
-   to ask keep the foot free), toasts sit at the top, under the bar's way
-   out. A brief one lays over the card's head (its tracker and goal, no
-   controls) for its moment; one that stays comes first, and the card moves
-   down under it (--toast-hold, screens/checkin/Checkin.module.css). */
+   On the check-in's page (every state of it: the card, its place while it
+   opens, the states with nothing to ask), toasts sit at the top, under the
+   bar's way out. A brief one lays over the card's head (its tracker and
+   goal, no controls) for its moment; one that stays comes first, and the
+   page moves down under it (--toast-hold, app/FocusLayout.module.css). */
 @media (max-width: 999.98px) {
   :global(html):has(main[data-screen='checkin'][data-surface='dark']) .region {
     top: calc(var(--safe-top) + 10px + var(--target) + var(--s-2));

@@ -57,6 +57,23 @@
   }
 }
 
+/* On desktop it is centred where the check-in centres its card (its
+   insets, under the undo strip's 44px place and over the keys line, each
+   with its 16px gap), at the card column's 560px. */
+@media (min-width: 1000px) {
+  .checkinBody.checkinBody {
+    padding: 20px clamp(16px, 4vw, 40px) 20px;
+  }
+
+  .checkin {
+    padding: 60px 0 36px;
+  }
+
+  .card {
+    height: 560px;
+  }
+}
+
 /* A check-in's summary: its light page and one column, the date, the title
    and three rows where they will be (screens/checkin/CheckinDone). */
 .summary {

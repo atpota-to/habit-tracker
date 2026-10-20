@@ -196,7 +196,7 @@ export default function CheckinDone() {
               )
             }
           >
-            {checkin ? 'When you answer it, every answer shows here.' : 'It may have been deleted. Your check-ins are listed in You.'}
+            {checkin ? 'When you answer it, every answer shows here.' : 'It may have been deleted.'}
           </Empty>
         </div>
       </Screen>

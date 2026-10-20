@@ -635,9 +635,10 @@ accessibility, product and privacy, a first-time user) led to:
      which the standings' Try again reads again.
    - **Blocks fail closed** (owner, 2026-10-20). A feed, thread or
      notifications read whose block read failed fails too: it can't say whom
-     to leave out. Someone else's profile or tracker shows nothing of theirs
-     until the block read answers, and says it didn't load, with Try again,
-     when it fails ("This tracker didn't load"). An AppView outage hides them
+     to leave out. Someone else's profile (its followers and following
+     lists too), tracker or check-in shows nothing of theirs until the block
+     read answers, and says it didn't load, with Try again, when it fails
+     ("This tracker didn't load", "This check-in didn't load"). An AppView outage hides them
      until it answers; a dark (unconfigured) AppView changes nothing.
    - **Out of date.** After a refresh that failed, a line over what still
      shows says so, with Try again: "These may be out of date. The server
@@ -659,9 +660,9 @@ accessibility, product and privacy, a first-time user) led to:
      right, beside the card's column, at least 280px wide (between 1000 and
      about 1240px one can cover the end of the progress and the step count,
      never the card). On a phone a toast that stays (no close button: signed
-     out, the first load failed) comes first, and the card moves down under
-     it; a brief toast lays over the card's head for its 3.5s (owner,
-     2026-10-20). A pressed toast moves focus to `<main>`.
+     out, the first load failed) comes first, and what is under the bar (the
+     sync words, then the card or the state) moves down under it; a brief
+     toast lays over the card's head for its 3.5s (owner, 2026-10-20). A pressed toast moves focus to `<main>`.
    - **A page that didn't load** (its code), offline: "This page didn't
      load. It opens when you're back online.", with no Reload; it reloads
      once when the connection returns.

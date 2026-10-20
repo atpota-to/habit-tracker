@@ -23,8 +23,11 @@
 // shows only that, with Unblock (until the store has loaded your blocks,
 // hooks/useOwnRecords, the AppView's row of your block counts too); someone
 // who blocked you (once the AppView can say, hooks/useChallengeBlocks
-// #useBlockedBy) shows that the check-in isn't available. Your own entry
-// carries who can see it and Delete in its More menu.
+// #useBlockedBy) shows that the check-in isn't available. Someone else's
+// check-in waits for that read, as their tracker, their profile and the feed
+// do: still out, the page stays loading; failed, it says it didn't load, with
+// Try again. Your own entry carries who can see it and Delete in its More
+// menu.
 import { useId, useMemo } from 'react'
 import { useLocation, useParams } from 'react-router-dom'
 import { Button, Empty, Icons, Loading, SkeletonText } from '../../ui'
@@ -47,6 +50,7 @@ import { effectiveProfile } from '../../utils/profile.js'
 import { useModeration, personWords } from '../profile/Moderation.jsx'
 import FriendCard, { personName } from './FriendCard.jsx'
 import UnresolvedLink, { unresolved } from './UnresolvedLink.jsx'
+import MissingRecord from '../shared/MissingRecord.jsx'
 import s from './Friends.module.css'
 
 export default function Activity({ uri: routeUri = null, uriStatus, retryUri }) {
@@ -75,6 +79,9 @@ export default function Activity({ uri: routeUri = null, uriStatus, retryUri }) 
   const by = useBlockedBy(mine ? null : viewer, owner)
   const blockedByMe = !mine && !!owner && ((blocks || []).some((b) => b.value?.subject === owner) || (own !== 'known' && by.iBlocked))
   const blockedByThem = !mine && !blockedByMe && by.blocked
+  // Until the block read can say, nothing of theirs is shown.
+  const blockHeld = !mine && !blockedByMe && !by.known && !by.failed
+  const blockFailed = !mine && !blockedByMe && !by.known && !!by.failed
 
   // Your name on your own entries, as the feed prints it.
   const myName = effectiveProfile(profile?.value || null, session).displayName || session?.handle || ''
@@ -138,7 +145,7 @@ export default function Activity({ uri: routeUri = null, uriStatus, retryUri }) 
   }, [base, counts])
 
   const ownerName = card ? personName(card) : ''
-  const title = blockedByMe || blockedByThem ? 'Check-in' : card ? (mine ? 'Your check-in' : `${ownerName}’s check-in`) : 'Check-in'
+  const title = blockedByMe || blockedByThem || blockHeld || blockFailed ? 'Check-in' : card ? (mine ? 'Your check-in' : `${ownerName}’s check-in`) : 'Check-in'
   const who = personWords({ handle: item?.actorHandle || undefined, name: item?.actorName || undefined })
 
   let content
@@ -170,6 +177,21 @@ export default function Activity({ uri: routeUri = null, uriStatus, retryUri }) 
       <Empty icon={<Icons.block size={22} />} title="This check-in isn’t available" live>
         You and this account can’t see each other’s check-ins, likes or replies here.
       </Empty>
+    )
+  } else if (blockFailed) {
+    content =
+      online === false ? (
+        <MissingRecord why="offline" title="This check-in needs a connection">
+          It opens once you’re back online.
+        </MissingRecord>
+      ) : (
+        <MissingRecord why="failed" title="This check-in didn’t load" onRetry={by.retry} busy={!!by.busy} />
+      )
+  } else if (blockHeld) {
+    content = (
+      <Loading label="Loading the check-in">
+        <SkeletonText lines={3} />
+      </Loading>
     )
   } else if (card) {
     content = (

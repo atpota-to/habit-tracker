@@ -198,10 +198,11 @@ hides each account's content from the other **on this app's surfaces only**.
   leaves blocked accounts out can't say whom to leave out when its block read
   fails, so it fails too (`feedService` hands the failure to `onError`): the
   feeds, threads and notifications say they couldn't load instead of showing
-  everyone. Someone else's profile and tracker show nothing of theirs until
-  the block read has answered (`hooks/useChallengeBlocks#useBlockedBy`), and
-  when it fails they say they didn't load, with Try again. So an AppView
-  outage hides other people's profiles and trackers until it answers; an
+  everyone. Someone else's profile (with its followers and following lists),
+  tracker and check-in show nothing of theirs until the block read has
+  answered (`hooks/useChallengeBlocks#useBlockedBy`), and when it fails they
+  say they didn't load, with Try again. So an AppView outage hides other
+  people's profiles, trackers and check-ins until it answers; an
   unconfigured (dark) AppView counts as an answer, so nothing changes until
   one is configured.
 - UI: Block from a profile, a feed card, a reply, a note and someone else's

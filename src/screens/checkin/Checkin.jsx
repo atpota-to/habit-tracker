@@ -225,7 +225,7 @@ function NotAsking({ id, name, flow, titleId, onRetry, retryRef, again }) {
     )
   } else if (flow.phase === 'missing') {
     title = 'This check-in isn’t here'
-    text = 'It may have been deleted. Your check-ins are listed in You.'
+    text = 'It may have been deleted.'
     action = (
       <Button href={CHECKINS_PATH} linkAs={Link}>
         See your check-ins

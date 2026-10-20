@@ -84,7 +84,7 @@ export function ListState({ status, total, query, onClear, online = true, phone 
         live
         action={online ? <TryAgainButton /> : undefined}
       >
-        {online ? 'The server didn’t answer. Check your connection and try again.' : 'You’re offline, and they aren’t saved on this device yet. They load once you’re back online.'}
+        {online ? 'Check the connection and try again.' : 'They load when you’re back online.'}
       </Empty>
     )
   }

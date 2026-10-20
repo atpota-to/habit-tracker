@@ -11,8 +11,8 @@
 //
 // While a toast that stays is up, the height of those toasts and the gap
 // under them is published on <html> as --toast-hold: during a check-in on a
-// phone they sit where the card's head would be and never leave, so the
-// card moves down by that much (screens/checkin/Checkin.module.css). A
+// phone they sit where the sync line and the card's head would be and never
+// leave, so the page moves down by that much (app/FocusLayout.module.css). A
 // brief toast is left out: it lays over the head for its moment.
 import { useLayoutEffect } from 'react'
 import { dismissToast, useToasts } from '../../state/toastStore.js'

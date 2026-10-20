@@ -24,7 +24,7 @@
 // isn't available, and nothing of theirs (week, streak, level) is read until
 // that read has answered. A block read that failed holds every tab on its
 // failed state, with Try again, which reads everything again (as coming back
-// online does).
+// online does). Their followers and following lists wait for it the same way.
 //
 // Your own DID or handle goes to You (/profile), which another group builds;
 // your own followers and following lists (/profile/<you>/followers) stay
@@ -732,6 +732,10 @@ function PeopleList({ did, actor, tab, hint }) {
   // Either side of a block, their lists aren't shown (their profile says why).
   const iBlocked = !mine && (p.blocked || (own !== 'known' && by.iBlocked))
   const theyBlocked = !mine && !iBlocked && by.blocked
+  // Their lists wait for the block read, as their profile does: still out,
+  // the list stays loading; failed, it says so (Try again reads it again).
+  const blockHeld = !mine && !iBlocked && !by.known && !by.failed
+  const blockFailed = !mine && !iBlocked && !by.known && !!by.failed
   // Your own following list is your follow records: it reads offline and at
   // once. It keeps everyone it showed for the visit, so unfollowing someone
   // flips their button to Follow instead of pulling the row (and the focus)
@@ -747,18 +751,22 @@ function PeopleList({ did, actor, tab, hint }) {
   const title = tab === 'following' ? 'Following' : 'Followers'
   const avState = useAvState(p.followerDids.length > 0 || p.followingDids.length > 0)
 
+  const failedTitle = tab === 'followers' ? (mine ? 'Couldn’t load your followers' : 'Couldn’t load their followers') : 'Couldn’t load who they follow'
+
   let content
   if (iBlocked || theyBlocked) {
     content = <BlockedState did={did} p={p} theyBlocked={theyBlocked} />
-  } else if (!ownFollowing && (avState !== 'live' || p.failed.people) && !dids.length && (!p.loading || p.failed.people)) {
+  } else if (blockFailed || (!blockHeld && !ownFollowing && (avState !== 'live' || p.failed.people) && !dids.length && (!p.loading || p.failed.people))) {
     content = (
       <StateEmpty
         icon={<Icons.people size={22} />}
         avState={avState}
         failed={
-          p.failed.people
-            ? { title: tab === 'followers' ? (mine ? 'Couldn’t load your followers' : 'Couldn’t load their followers') : 'Couldn’t load who they follow', retry: p.retry, busy: p.loading }
-            : null
+          blockFailed
+            ? { title: failedTitle, retry: by.retry, busy: !!by.busy }
+            : p.failed.people
+              ? { title: failedTitle, retry: p.retry, busy: p.loading }
+              : null
         }
         words={{
           dark:
@@ -770,7 +778,7 @@ function PeopleList({ did, actor, tab, hint }) {
         }}
       />
     )
-  } else if (p.loading && !dids.length) {
+  } else if (blockHeld || (p.loading && !dids.length)) {
     content = (
       <Loading label={`Loading ${title.toLowerCase()}`}>
         <SkeletonRow />
