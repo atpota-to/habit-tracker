@@ -4,6 +4,8 @@
 // only gains the calls.
 
 import { createHash } from 'node:crypto'
+import { readFileSync } from 'node:fs'
+import { dirname, join, relative, resolve, sep } from 'node:path'
 
 /** --stripe <mode>: what the fake BFF's /api/stripe/status says. */
 export const STRIPE_MODES = ['off', 'configured', 'supporter']
@@ -80,9 +82,52 @@ export function applyShare(fixture, share) {
 }
 
 /**
+ * --first-load <fail|hold>: the account's first load against the fake PDS
+ * (the store's load(): every collection of its own repo, read with
+ * com.atproto.repo.listRecords) goes wrong, so the loading and the
+ * failed-first-load states can be shot:
+ *   fail  the first read of each of the account's collections answers 503,
+ *         as the BFF relays a PDS that isn't answering, so the store's first
+ *         load fails (its entries read throws); every later read goes
+ *         through, so Try again (the store's refresh) recovers;
+ *   hold  every read of the account's collections is held open until the
+ *         shot (then answered), so the first load never lands.
+ * Either implies --cold (no snapshot to paint) unless --no-cold says otherwise.
+ */
+export const FIRST_LOAD_MODES = ['fail', 'hold']
+export function parseFirstLoad(spec) {
+  const mode = String(spec || '').trim()
+  if (!FIRST_LOAD_MODES.includes(mode)) throw new Error(`--first-load ${spec}: want ${FIRST_LOAD_MODES.join(' | ')}`)
+  return mode
+}
+
+/**
+ * What --first-load does with one request to the fake BFF: 'fail', 'hold',
+ * or null to answer it as usual. `params` is the query (URLSearchParams or an
+ * object), `did` the account's, `seen` a Set of the collections whose first
+ * read has already failed (per target: shoot.mjs clears it as each one loads).
+ */
+export function firstLoadAction(route, { xrpc, params, did, mode, seen }) {
+  if (!mode || route !== '/oauth/proxy' || xrpc !== 'com.atproto.repo.listRecords') return null
+  const get = (k) => (typeof params?.get === 'function' ? params.get(k) : params?.[k])
+  if (get('repo') !== did) return null
+  if (mode === 'hold') return 'hold'
+  const collection = get('collection') || ''
+  if (seen.has(collection)) return null
+  seen.add(collection)
+  return 'fail'
+}
+
+/** The fake BFF's answer to a read --first-load fail fails: a PDS that didn't answer. */
+export function firstLoadFailure() {
+  return json({ success: false, error: 'The PDS did not answer (preview --first-load fail)', code: 'UpstreamFailure' }, 503)
+}
+
+/**
  * What a run-wide flag appends to a file name, so shots with and without it
  * never overwrite each other: -social, -appview-<mode>, -unread, -referral,
- * -referrals-<n>, -stripe-<mode>, -bsky-profile, -offline,
+ * -referrals-<n>, -stripe-<mode>, -bsky-profile, -offline, -cold (alone) or
+ * -first-load-<mode>[-warm] (-warm with --no-cold),
  * -fail-writes-<kind>[-<collection>], -report-<mode> (any but the default,
  * sent), -share-<tracker>[-<trigger>]. '' when none is on.
  */
@@ -90,6 +135,7 @@ export function flagSuffix(sc = {}) {
   const fail = sc.failWrites && ['fail-writes', sc.failWrites.kind, sc.failWrites.collection && sc.failWrites.collection.replace(/[^A-Za-z0-9]+/g, '-')].filter(Boolean).join('-')
   const report = sc.report && sc.report !== 'sent' && `report-${sc.report}`
   const share = sc.share && ['share', sc.share.name.replace(/[^A-Za-z0-9]+/g, '-').replace(/^-+|-+$/g, '').toLowerCase(), sc.share.trigger !== 'cadence' && sc.share.trigger].filter(Boolean).join('-')
+  const load = sc.firstLoad ? `first-load-${sc.firstLoad}${sc.cold ? '' : '-warm'}` : sc.cold && 'cold'
   return [
     sc.social && 'social',
     sc.appview && `appview-${sc.appview}`,
@@ -99,6 +145,7 @@ export function flagSuffix(sc = {}) {
     sc.stripe && `stripe-${sc.stripe}`,
     sc.bskyProfile && 'bsky-profile',
     sc.offline && 'offline',
+    load,
     fail,
     report,
     share,
@@ -278,6 +325,82 @@ export async function chooseOption(page, arg, nth = 0) {
   }, option)
   if (value == null) throw new Error(`"${label}" has no option "${option}"`)
   await target.selectOption(value, { timeout: 4000 })
+}
+
+/**
+ * --preload: the files whose lazily loaded modules it imports. The route
+ * table's screens (src/app/screens.jsx, LOADERS), the app-wide overlays
+ * (OverlayHost.jsx: the log sheet, the report sheet) and the landing
+ * (AppRoot.jsx). Paths are relative to the repo root.
+ */
+export const LAZY_SOURCES = ['src/app/screens.jsx', 'src/app/OverlayHost.jsx', 'src/app/AppRoot.jsx']
+
+/**
+ * The URLs the dev server serves those lazy modules at ('/src/screens/home/Home.jsx'),
+ * read off the source files' `import('./…')` calls, in order, without repeats.
+ * The app's own imports resolve to the same URLs, so importing them fills the
+ * page's module map with exactly the modules its React.lazy() calls will ask for.
+ */
+export function lazyModuleUrls(root, sources = LAZY_SOURCES) {
+  const out = []
+  for (const file of sources) {
+    let text = ''
+    try {
+      text = readFileSync(join(root, file), 'utf8')
+    } catch {
+      continue
+    }
+    for (const m of text.matchAll(/import\(\s*['"](\.{1,2}\/[^'"]+)['"]\s*\)/g)) {
+      const url = '/' + relative(root, resolve(dirname(join(root, file)), m[1])).split(sep).join('/')
+      if (!out.includes(url)) out.push(url)
+    }
+  }
+  return out
+}
+
+/**
+ * --preload: import every lazy module in the page (before --offline takes the
+ * network away), as the PWA's precache would have them on hand in
+ * production. Resolves the ones that failed: [{ url, error }].
+ */
+export async function preloadModules(page, urls) {
+  return page.evaluate(async (list) => {
+    const failed = []
+    await Promise.all(
+      list.map((u) =>
+        import(u).then(
+          () => null,
+          (e) => failed.push({ url: u, error: String((e && e.message) || e).slice(0, 200) }),
+        ),
+      ),
+    )
+    return failed
+  }, urls)
+}
+
+/**
+ * The --goto step: move the loaded app to `path` without a reload. Through
+ * the app's own router first (app/nav.js#go, the navigate() that
+ * app/effects/RouterBridge.jsx registers, as a link in the app moves); if that
+ * module can't be had, a history.pushState and a popstate event, which
+ * createBrowserRouter listens for (it then reads the address as a back or
+ * forward). Resolves 'router' or 'popstate' once the new screen has replaced
+ * the lazy-load fallback.
+ */
+export async function gotoPath(page, path, { timeout = 15_000 } = {}) {
+  const how = await page.evaluate(async (p) => {
+    try {
+      const nav = await import('/src/app/nav.js')
+      if (typeof nav.go === 'function' && nav.go(p)) return 'router'
+    } catch {}
+    const idx = (history.state && typeof history.state.idx === 'number' ? history.state.idx : 0) + 1
+    history.pushState({ usr: null, key: 'preview-goto', idx }, '', p)
+    dispatchEvent(new PopStateEvent('popstate', { state: history.state }))
+    return 'popstate'
+  }, path)
+  await page.waitForTimeout(50)
+  await page.waitForSelector('main#main[data-screen]:not([data-screen="loading"])', { state: 'attached', timeout })
+  return how
 }
 
 /**

@@ -15,8 +15,10 @@
 //                 (Jonas, Sam and Alex: D11's filled heart) and Sam's reply on
 //                 it; Level 14 Dedicated, 212 followers, 180 following; this
 //                 week Run 32.1 km, Reading 5h 05m, the garden note "Picked
-//                 chard. Last of the tomatoes are on the sill."
-//   Sam Lee       19:15: Reading 1h 10m, Water 6 of 8
+//                 chard. Last of the tomatoes are on the sill."; her check-ins
+//                 singleton and an occurrence for every evening she logged
+//   Sam Lee       evening check-in 19:15: Reading 1h 10m, Water 6 of 8 (his
+//                 check-ins and occurrences too)
 //   Jonas Berg    morning check-in 07:40: Run 12.0 km, Sleep 6h 50m, Stretch;
 //                 shows his check-in streak on his profile
 //   Autumn kilometres (Alex's): Jonas 58.3, Mira 52.0, Alex 47.6, Ana 31.0,
@@ -319,6 +321,36 @@ export function buildSocialFixture(base, now, opts = {}) {
   const streakDaily = { type: 'streak', cadence: { frequency: 'daily' } }
   const runTracker = (r, off, extra = {}) =>
     r.tracker('number', off, { name: 'Run', prompt: 'How far did you run?', inputMethod: 'value', unit: 'km', scale: 1, color: 'brick', visibility: 'public', ...extra })
+  // Someone's evening check-in on their own PDS, as Jonas's morning is
+  // below: the check-ins singleton (asking `trackers`, made at `created`)
+  // and one occurrence per evening in `days` ({ off, answered, entries,
+  // startedAt, finishedAt, lastAt }: finishedAt when the last answer is due,
+  // lastAt the last one by `now`), rkey evening-<date>-1. A finished one
+  // skips what it didn't answer; one due to finish after `now` is still in
+  // progress (what is answered so far, no skips, no finishedAt), and one
+  // started after `now` isn't there.
+  function eveningCheckins(r, trackers, days, created) {
+    r.single(C.checkins, { checkins: [{ id: 'evening', name: 'Evening', trackers: trackers.map((t) => t.uri), schedule: { kind: 'times', count: 1 } }], updatedAt: iso(created) }, created)
+    for (const d of days) {
+      if (d.startedAt.getTime() > nowMs) continue
+      const done = d.finishedAt.getTime() <= nowMs
+      const date = dateKey(dayOf(now, d.off))
+      const skipped = done ? trackers.map((t) => t.uri).filter((u) => !d.answered.includes(u)) : []
+      r.put(C.checkin, `evening-${date}-1`, {
+        $type: C.checkin,
+        checkin: 'evening',
+        date,
+        n: 1,
+        ...(d.answered.length ? { answered: d.answered } : {}),
+        ...(skipped.length ? { skipped } : {}),
+        ...(d.entries.length ? { entries: d.entries } : {}),
+        startedAt: iso(d.startedAt),
+        ...(done ? { finishedAt: iso(d.finishedAt) } : {}),
+        createdAt: iso(d.startedAt),
+        updatedAt: iso(done ? d.finishedAt : d.lastAt || d.startedAt),
+      })
+    }
+  }
 
   // ======================================================== Mira Okafor (D15)
   // Evening check-ins at about eight: Run, Water, Meditate, a garden note,
@@ -360,18 +392,37 @@ export function buildSocialFixture(base, now, opts = {}) {
       3: 'Netted the brassicas against the pigeons.',
       1: 'Picked chard. Last of the tomatoes are on the sill.',
     }
+    // Her evening check-in asks Run, Water, Meditate, Garden log and Reading
+    // (not Mood, which she rates on her own, nor Sleep, typed in mornings).
+    // Each evening's occurrence answers what she logged and skips the rest;
+    // the note and the session are listed by URI (D-19), so D11's card reads
+    // "Evening check-in · 20:12" (utils/friendsFeed.js#occurrenceIndex).
+    const EVENING = [mira.run, mira.water, mira.meditate, mira.garden, mira.reading]
+    const evenings = []
     for (let off = 15; off >= 0; off--) {
       // Today is D11 to the minute: Run 20:06, Water 20:08, Meditate 20:10,
       // Reading 19:32 to 20:12. Other evenings drift a little.
       const m0 = off === 0 ? 4 : (off * 7) % 25
       const t = (k) => at(now, off, 20, m0 + k)
-      if (RUN[off] != null) r.num(mira.run, t(2), RUN[off], { note: RUN_NOTES[off] })
-      if (WATER[off] != null) r.num(mira.water, t(4), WATER[off])
-      if (off <= 13) r.num(mira.meditate, t(6), 1)
-      if (GARDEN[off]) r.note(mira.garden, t(7), GARDEN[off])
+      // finishedAt is when the last answer is due; lastAt the last one that
+      // has happened by `now` (an answer after `now` isn't written).
+      const day = { off, answered: [], entries: [], startedAt: t(1), finishedAt: null, lastAt: null }
+      const got = (tr, row, when, listed = false) => {
+        if (!day.finishedAt || when > day.finishedAt) day.finishedAt = when
+        if (!row) return
+        day.answered.push(tr.uri)
+        if (listed) day.entries.push(row.uri)
+        if (!day.lastAt || when > day.lastAt) day.lastAt = when
+      }
+      if (RUN[off] != null) got(mira.run, r.num(mira.run, t(2), RUN[off], { note: RUN_NOTES[off] }), t(2))
+      if (WATER[off] != null) got(mira.water, r.num(mira.water, t(4), WATER[off]), t(4))
+      if (off <= 13) got(mira.meditate, r.num(mira.meditate, t(6), 1), t(6))
+      if (GARDEN[off]) got(mira.garden, r.note(mira.garden, t(7), GARDEN[off]), t(7), true)
       if (MOOD[off] != null) r.num(mira.mood, t(7), MOOD[off])
-      if (READING[off]) r.session(mira.reading, plusMin(t(8), -READING[off]), READING[off], off % 3 ? 'Fiction' : 'Non-fiction')
+      if (READING[off]) got(mira.reading, r.session(mira.reading, plusMin(t(8), -READING[off]), READING[off], off % 3 ? 'Fiction' : 'Non-fiction'), t(8), true)
+      if (day.finishedAt) evenings.push(day)
     }
+    eveningCheckins(r, EVENING, evenings, at(now, 30, 8))
     // Sleep, typed in each morning; last night's isn't in yet (so today has
     // only her evening card, as D11 draws it).
     // This week's five nights (Mon to Fri) average 440 minutes, 7h 20m.
@@ -451,12 +502,33 @@ export function buildSocialFixture(base, now, opts = {}) {
     const RUN = { [OCT(5)]: 5.0, [OCT(10)]: 6.2, 4: 5.6, 1: 5.6 }
     const READING = { 12: 40, 11: 55, 9: 30, 8: 45, 6: 50, 5: 35, 3: 60, 2: 25, 1: 45, 0: 70 }
     const WATER = { 12: 6, 11: 7, 9: 5, 8: 8, 6: 6, 5: 7, 3: 8, 2: 6, 1: 7, 0: 6 }
+    // His evening check-in asks Reading and Water (his unlisted Run is
+    // logged in the mornings, on its own): today's is DD5's "Evening
+    // check-in · 19:15", opened as the 19:10 session stopped.
+    const evenings = []
     for (let off = 13; off >= 0; off--) {
       const end = off === 0 ? at(now, 0, 19, 10) : at(now, off, 19, 5 + ((off * 9) % 30))
+      const day = { off, answered: [], entries: [], startedAt: end, finishedAt: null, lastAt: null }
       if (RUN[off] != null) r.num(sam.run, at(now, off, 7, 15), RUN[off])
-      if (READING[off]) r.session(sam.reading, plusMin(end, -READING[off]), READING[off], off % 2 ? 'Non-fiction' : 'Fiction')
-      if (WATER[off] != null) r.num(sam.water, plusMin(end, 5), WATER[off])
+      if (READING[off]) {
+        day.finishedAt = end
+        const row = r.session(sam.reading, plusMin(end, -READING[off]), READING[off], off % 2 ? 'Non-fiction' : 'Fiction')
+        if (row) {
+          day.answered.push(sam.reading.uri)
+          day.entries.push(row.uri)
+          day.lastAt = end
+        }
+      }
+      if (WATER[off] != null) {
+        day.finishedAt = plusMin(end, 5)
+        if (r.num(sam.water, plusMin(end, 5), WATER[off])) {
+          day.answered.push(sam.water.uri)
+          day.lastAt = plusMin(end, 5)
+        }
+      }
+      if (day.finishedAt) evenings.push(day)
     }
+    eveningCheckins(r, [sam.reading, sam.water], evenings, at(now, 20, 19))
   }
 
   // ============================================================ Ana Ruiz
