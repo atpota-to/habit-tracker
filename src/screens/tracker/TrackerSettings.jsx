@@ -401,8 +401,24 @@ export default function TrackerSettings({ uri, section }) {
     body = <Settings tracker={tracker} entries={entriesByTracker?.[uri] || []} section={sectionId} />
   }
 
+  // The tracker's name is in the heading for a reader, as the kicker over a
+  // section's title and the back row over Settings show it.
   return (
-    <Page name="tracker-settings" title={title} kicker={tracker && sectionId ? name : undefined} back={back}>
+    <Page
+      name="tracker-settings"
+      title={
+        tracker ? (
+          <>
+            {title}
+            <span className="sr">, {name}</span>
+          </>
+        ) : (
+          title
+        )
+      }
+      kicker={tracker && sectionId ? name : undefined}
+      back={back}
+    >
       {body}
     </Page>
   )

@@ -40,7 +40,7 @@
   -webkit-tap-highlight-color: transparent;
 }
 
-.tab[aria-current='page'] {
+.tab[aria-current] {
   color: var(--ink);
 }
 
@@ -55,12 +55,12 @@
   transition: background-color var(--dur-quick) var(--ease-out);
 }
 
-.tab[aria-current='page'] .pill {
+.tab[aria-current] .pill {
   background: var(--fill-on);
 }
 
 @media (hover: hover) {
-  .tab:not([aria-current='page']):hover .pill {
+  .tab:not([aria-current]):hover .pill {
     background: var(--fill);
   }
 }
@@ -75,7 +75,7 @@
   font-weight: var(--fw-bold);
 }
 
-.tab[aria-current='page'] .word {
+.tab[aria-current] .word {
   font-weight: var(--fw-heavy);
 }
 

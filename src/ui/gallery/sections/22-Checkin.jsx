@@ -72,6 +72,7 @@ function MoodCard() {
         name="Mood"
         offProfile
         question="How was today, overall?"
+        position="Question 3 of 6"
         hint="Tap an answer to log it and move on."
         peekColor="brick"
         context={
@@ -311,6 +312,7 @@ function DeskCheckin() {
           name="Mood"
           offProfile
           question="How was today, overall?"
+          position="Question 3 of 6"
           hint="Pick one to log it and move on."
           onBack={noop}
           onNote={noop}

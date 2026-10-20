@@ -352,7 +352,6 @@ export default function NewGroup() {
               label="Name"
               value={draft.name}
               maxLength={GROUP_NAME_MAX}
-              placeholder="Morning run crew"
               autoComplete="off"
               error={tried && problem?.field === 'name' ? problem.message : undefined}
               onChange={(e) => patch({ name: e.target.value })}

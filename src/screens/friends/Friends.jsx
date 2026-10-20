@@ -45,6 +45,7 @@ import FriendCard from './FriendCard.jsx'
 import FeedSkeleton from './FeedSkeleton.jsx'
 import ReadFailed from './ReadFailed.jsx'
 import { useRetryFocus } from '../../hooks/useRetryFocus.js'
+import { useOlder } from './useOlder.js'
 import PeopleSearch from './PeopleSearch.jsx'
 import FindPeople from './FindPeople.jsx'
 import BlueskyCard from './BlueskyCard.jsx'
@@ -196,6 +197,7 @@ function Feed({ scope, now, desktop, viewerDid, mod, onFind }) {
 
   // The hook leaves out a card with nothing worth showing (only a "No").
   const cards = feed.cards
+  const older = useOlder({ count: cards.length, loading: feed.loadingMore, load: feed.loadMore })
   return (
     <section aria-labelledby={headId} className={s.feedSection}>
       <h2 id={headId} className="sr">
@@ -213,7 +215,7 @@ function Feed({ scope, now, desktop, viewerDid, mod, onFind }) {
       {!feed.settled ? (
         <FeedSkeleton />
       ) : cards.length ? (
-        <ul role="list" className={s.feed}>
+        <ul ref={older.listRef} role="list" className={s.feed}>
           {cards.map((c) => (
             <li key={c.id}>
               <FriendCard
@@ -252,12 +254,16 @@ function Feed({ scope, now, desktop, viewerDid, mod, onFind }) {
             busyLabel="Loading older check-ins"
             aria-disabled={(!feed.online && feed.moreNeedsNet) || undefined}
             aria-describedby={!feed.online && feed.moreNeedsNet ? `${headId}-older` : undefined}
-            onClick={feed.online || !feed.moreNeedsNet ? feed.loadMore : undefined}
+            onClick={feed.online || !feed.moreNeedsNet ? older.load : undefined}
           >
             {feed.moreFailed && feed.online ? 'Try again' : 'Show older'}
           </Button>
         </div>
       )}
+      {/* Out of the button's box, so it stays when the last page takes the button away. */}
+      <span role="status" className="sr">
+        {older.said.text && <span key={older.said.n}>{older.said.text}</span>}
+      </span>
     </section>
   )
 }
@@ -310,7 +316,8 @@ export default function Friends() {
   const filter = (
     <Segmented
       kind="filter"
-      label="Show check-ins from"
+      // Not "check-ins from": Discover shows trackers.
+      label="Show"
       items={SCOPES}
       value={scope}
       onChange={setScope}
@@ -344,7 +351,8 @@ export default function Friends() {
               {filter}
               {body}
             </MainColumn>
-            <Rail label="Groups and challenges" className={s.rail}>
+            {/* Named for all it holds, not the first card's heading (that card is a region of its own). */}
+            <Rail label="Groups, challenges and people" className={s.rail}>
               <GroupsCard entries={groups.entries} groups={groups.groups} own={groups.own} />
               <FeaturedChallenge entry={groups.featured} />
               <BlueskyCard />

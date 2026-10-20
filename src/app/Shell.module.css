@@ -40,6 +40,22 @@
   :global(html):has(.shell main[data-tabbar='off']) {
     --tabbar-h: calc(68px + max(30px, calc(var(--safe-bottom) + 12px)));
   }
+
+  /* Keyboard focus never parks under the fixed tab bar (WCAG 2.4.11): the
+     document scrolls a focused control clear of the bar (60px plus the home
+     indicator inset), the running clock strip over it while one runs
+     (--clock-h, app/RunningClock) and a --s-4 gap. A page with its own
+     bottom bar clears that foot (--tabbar-h, which such a page may measure).
+     :where() keeps these at the weight of a lone html selector, so a
+     screen's own rule for a taller foot (a sticky Save) wins wherever it
+     loads. */
+  :global(html):has(:where(.shell main:not([data-tabbar='off']))) {
+    scroll-padding-bottom: calc(60px + max(24px, var(--safe-bottom)) + var(--clock-h, 0px) + var(--s-4));
+  }
+
+  :global(html):has(:where(.shell main[data-tabbar='off'])) {
+    scroll-padding-bottom: calc(var(--tabbar-h) + var(--s-4));
+  }
 }
 
 @media (min-width: 1000px) {

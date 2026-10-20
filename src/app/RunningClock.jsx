@@ -85,10 +85,11 @@ function useFocusClear(ref, on) {
 
 /**
  * The strip's height, published on <html> while it shows, for what must
- * clear it: --clock-h (the bottom strip; the page's end padding and toasts
- * on a phone) and --sticky-top (the sticky strip on desktop; the board's
- * inspector sticks under it). Measured, since "Only on this device" makes it
- * a line taller. The hidden placement measures 0 and publishes nothing.
+ * clear it: --clock-h (the bottom strip; the page's end padding, toasts and
+ * the shell's scroll padding on a phone) and --sticky-top (the sticky strip
+ * on desktop; the board's inspector sticks under it). Measured, since "Only
+ * on this device" makes it a line taller. The hidden placement measures 0
+ * and publishes nothing.
  */
 function useStripHeight(ref, on, place) {
   useEffect(() => {

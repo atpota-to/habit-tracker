@@ -49,12 +49,12 @@ import {
   joinedCount,
   longDay,
   phaseOf,
-  rowSubtitle,
   standingFor,
   togetherWords,
   whenWords,
 } from '../../utils/groups.js'
 import ChallengeIcon from './ChallengeIcon.jsx'
+import ChallengeLine from './ChallengeLine.jsx'
 import GroupPage from './GroupPage.jsx'
 import OwnUnknown from './OwnUnknown.jsx'
 import s from './Groups.module.css'
@@ -72,7 +72,7 @@ function ChallengeRow({ item, now, myDid }) {
   return (
     <ListRow
       title={v.name || 'Challenge'}
-      subtitle={<span className={s.oneLine}>{rowSubtitle(v, now)}</span>}
+      subtitle={<ChallengeLine value={v} now={now} />}
       leading={<RowIcon color={color} icon={<ChallengeIcon challenge={challenge} tracker={tracker} />} />}
       value={
         // The board is still being read: no figure yet, rather than your own
@@ -157,7 +157,7 @@ function GroupRow({ group, myDid, now }) {
   return (
     <ListRow
       title={group.name || 'A private group'}
-      subtitle={line ? <span className={s.oneLine}>{line}</span> : undefined}
+      subtitle={line ? <span className={s.rowLine}>{line}</span> : undefined}
       leading={<RowIcon tone="neutral" icon={<Icons.lock size={18} />} />}
       href={groupPagePath(group.uri)}
       linkAs={Link}

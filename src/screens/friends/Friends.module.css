@@ -13,13 +13,6 @@
   min-width: 0;
 }
 
-@media (max-width: 999.98px) {
-  /* Keyboard focus never parks under the fixed tab bar (WCAG 2.4.11). */
-  :global(html):has(.body) {
-    scroll-padding-bottom: calc(60px + max(24px, var(--safe-bottom)) + var(--s-4));
-  }
-}
-
 .filter {
   min-width: 0;
 }

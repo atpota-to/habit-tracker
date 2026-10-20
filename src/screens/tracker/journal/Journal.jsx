@@ -167,11 +167,12 @@ export default function Journal({ tracker, entries = [], now = new Date(), headi
       {j.days.length ? (
         <div className={s.days} ref={listRef}>
           {j.days.map((day) => {
-            const headId = `${baseId}-${day.date}`
             const Day = `h${Math.min(6, headingLevel + 1)}`
+            // Not labelled, so a day is no landmark of its own (a region a
+            // day crowds the landmarks list); its heading leads it.
             return (
-              <section key={day.date} className={s.day} aria-labelledby={headId}>
-                <Day id={headId} className={s.dayHead}>
+              <section key={day.date} className={s.day}>
+                <Day className={s.dayHead}>
                   {day.heading}
                 </Day>
                 <ul role="list" className={s.entries}>

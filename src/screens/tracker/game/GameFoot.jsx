@@ -177,7 +177,7 @@ export default function GameFoot({ tracker, size = 'lg', className }) {
   } else {
     body = (
       <>
-        <Button variant="secondary" size={size} onClick={() => openLogSheet(tracker.uri)} aria-label={`Log a match of ${name} you played`}>
+        <Button variant="secondary" size={size} onClick={() => openLogSheet(tracker.uri)} aria-label={`Log a past one: a match of ${name}`}>
           Log a past one
         </Button>
         <Button variant="label" color={color} size={size} full busy={match.busy && !sheet} busyLabel="Starting" data-primary="" onClick={onStart}>

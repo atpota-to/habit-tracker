@@ -1,7 +1,8 @@
 // One chart on a custom board, as a Tile on its tracker's tint (D5, DD3's
 // tile anatomy): the chart's name (with the eye-slash when its tracker is off
 // your profile, as on the default board), what helps read it, the lead figure
-// with its words, and the chart. The title opens the tracker's page; the
+// with its words, and the chart. The title opens the tracker's page (named
+// "Weekly distance. Open Run", the figures left to the tile's words); the
 // round action edits the chart (at the foot's right, with or without a
 // chart). A chart whose tracker was deleted says so, in grey.
 import { Link } from 'react-router-dom'
@@ -39,7 +40,7 @@ export default function WidgetTile({ widget, tracker, entries, phone, onEdit, as
       note={m.note || undefined}
       href={linked ? trackerPath(tracker.uri) : undefined}
       linkAs={Link}
-      linkLabel={linked ? `${m.heading}: ${[m.value, m.unit].filter(Boolean).join(' ')} ${m.note || ''}. Open ${name}` : undefined}
+      linkLabel={linked && m.heading !== name ? `${m.heading}. Open ${name}` : undefined}
       action={
         onEdit && !preview
           ? { label: `Edit the chart ${m.heading}`, icon: <Icons.edit size={18} />, onClick: onEdit }

@@ -7,7 +7,9 @@
 //
 // No sidebar, tab bar, running clock, sync status, account or shortcuts
 // (Shell's N and / are the app's): the skip link, focus on <main> after a
-// route change (useRouteFocus), and the one bar with the way in
+// route change (useRouteFocus), the tab's title from the screen's h1 until
+// the page names itself (useHeadingTitle; the public pages call
+// useDocumentTitle, which wins), and the one bar with the way in
 // (PublicBar), drawn twice as Shell draws the running clock: a banner
 // before the page on desktop, the foot after it on a phone, CSS showing the
 // one for the width (the other is display:none, out of the accessibility
@@ -18,10 +20,12 @@ import { Outlet } from 'react-router-dom'
 import SkipLink from './SkipLink.jsx'
 import PublicBar from './PublicBar.jsx'
 import { useRouteFocus } from './useRouteFocus.js'
+import { useHeadingTitle } from '../hooks/useDocumentTitle.js'
 import s from './PublicLayout.module.css'
 
 export default function PublicLayout({ children }) {
   useRouteFocus()
+  useHeadingTitle()
   return (
     <div className={s.layout} data-shell="public">
       <SkipLink />

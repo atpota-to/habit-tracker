@@ -15,7 +15,8 @@
 //   meta        quieter words after the title, inside the heading (DD3)
 //   action      a node, or { label, href, onClick, linkAs }: a 44px text
 //               link at the right. Its name gets the title appended for
-//               screen readers ("See all, Groups and challenges").
+//               screen readers ("See all, Groups and challenges"), unless
+//               the label already says it ("All settings" under Settings).
 //   as          'section' (default) | 'div' (no landmark)
 //   id          the heading id (generated when omitted)
 //   Anything else (data-*, aria-*) goes to the root.
@@ -28,12 +29,31 @@ import s from './Section.module.css'
 
 const cx = (...a) => a.filter(Boolean).join(' ')
 
+// The name is one run of hidden text over the drawn label ("See all, Groups
+// and challenges"): a hidden span after the label would be read with a space
+// before its comma ("See all , Groups…").
 function Action({ label, href, onClick, linkAs, title }) {
-  const extra = typeof title === 'string' ? <span className="sr">, {title}</span> : null
+  const words = typeof label === 'string' || typeof label === 'number' ? String(label) : null
+  const adds = typeof title === 'string' && title !== '' && !(words != null && words.toLowerCase().includes(title.toLowerCase()))
+  let inner = label
+  if (adds && words != null) {
+    inner = (
+      <>
+        <span aria-hidden="true">{label}</span>
+        <span className="sr">{`${words}, ${title}`}</span>
+      </>
+    )
+  } else if (adds) {
+    inner = (
+      <>
+        {label}
+        <span className="sr">, {title}</span>
+      </>
+    )
+  }
   return (
     <LinkOrButton className={s.action} href={href} linkAs={linkAs} onClick={onClick}>
-      {label}
-      {extra}
+      {inner}
     </LinkOrButton>
   )
 }

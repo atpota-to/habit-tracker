@@ -29,7 +29,8 @@
 //   - the foot: Invite and the main log action for the tracker you count it
 //     with, named for it ("Log Run", "Start Reading"; the log sheet, or the
 //     clock), or Join (D14's sheet) when you are not in it (or the tracker
-//     you joined with is gone). Not being in it is known only once the store
+//     you joined with is gone); once you join, focus moves to the main
+//     action that took Join's place. Not being in it is known only once the store
 //     has loaded your challenges (hooks/useOwnRecords): until then neither is
 //     offered (Join would rewrite your place in it), and after a failed load
 //     the foot says so with Try again. "Hide my rank" is not offered: no
@@ -194,7 +195,7 @@ function boardRows(ranked, v, { days = false } = {}) {
  * the page (utils/trackerPage.js#mainAction for the tracker you count it
  * with), so the page knows whether there is a foot at all.
  */
-function Foot({ main, tracker, join, canInvite, onInvite, onJoin, retry = null, color, size = 'lg', className }) {
+function Foot({ main, tracker, join, canInvite, onInvite, onJoin, retry = null, color, size = 'lg', className, mainRef }) {
   const name = tracker?.value?.name || ''
   const onMain = () => {
     if (!main || !tracker) return
@@ -221,7 +222,7 @@ function Foot({ main, tracker, join, canInvite, onInvite, onJoin, retry = null, 
         </Button>
       )}
       {main && (
-        <Button variant="label" color={color} size={size} full onClick={onMain}>
+        <Button ref={mainRef} variant="label" color={color} size={size} full onClick={onMain}>
           {actionWords(main, name)}
         </Button>
       )}
@@ -351,18 +352,18 @@ function StandingsBlock({ challenge, board, retry = board.retry, peopleFailed = 
   )
 }
 
+// One row under the card's heading: no list of one, named again "Counted with".
 function CountedWith({ tracker }) {
   return (
     <Card title="Counted with" pad="list">
-      <List label="Counted with">
-        <ListRow
-          title={tracker.value?.name || 'Your tracker'}
-          subtitle={spaceOf(tracker) ? 'A private space' : tracker.value?.visibility === 'public' ? 'Public' : 'Off your profile'}
-          leading={<RowIcon color={colorIdOf(tracker)} icon={<TrackerGlyph tracker={tracker} size={20} />} />}
-          href={trackerPath(tracker.uri)}
-          linkAs={Link}
-        />
-      </List>
+      <ListRow
+        as="div"
+        title={tracker.value?.name || 'Your tracker'}
+        subtitle={spaceOf(tracker) ? 'A private space' : tracker.value?.visibility === 'public' ? 'Public' : 'Off your profile'}
+        leading={<RowIcon color={colorIdOf(tracker)} icon={<TrackerGlyph tracker={tracker} size={20} />} />}
+        href={trackerPath(tracker.uri)}
+        linkAs={Link}
+      />
     </Card>
   )
 }
@@ -626,6 +627,22 @@ function Page({ challenge }) {
   const hasFoot = !signedOut && (!!main || !!join || canInvite || askAgain)
 
   const [joinOpen, setJoinOpen] = useState(false)
+  // A join takes Join away with the sheet: focus goes to the foot's new main
+  // action ("Log Run") once it is there, unless something else has taken it.
+  // Until then it is on the sheet's Join (the sheet plays its exit) or on
+  // <main>, where the sheet hands it when its opener has gone (spec §8,
+  // WCAG 2.4.3).
+  const [afterJoin, setAfterJoin] = useState(false)
+  const mainRef = useRef(null)
+  useEffect(() => {
+    if (!afterJoin || joinOpen) return
+    const el = mainRef.current
+    if (!el) return
+    setAfterJoin(false)
+    const at = document.activeElement
+    const lost = !at || at === document.body || at.id === 'main' || !at.isConnected || !!at.closest?.('[data-overlay="closing"]')
+    if (lost) el.focus()
+  }, [afterJoin, joinOpen, main])
   const [inviteOpen, setInviteOpen] = useState(false)
   const [editOpen, setEditOpen] = useState(false)
   const [confirm, setConfirm] = useState(null) // 'leave' | 'delete'
@@ -655,6 +672,7 @@ function Page({ challenge }) {
     // The leave toast would sit over the sheet's privacy sentence.
     if (leftToast.current) dismissToast(leftToast.current)
     leftToast.current = null
+    setAfterJoin(false)
     setJoinOpen(true)
   }
 
@@ -807,6 +825,7 @@ function Page({ challenge }) {
       color={color}
       size={phone ? 'lg' : 'md'}
       className={phone ? s.stickyFoot : s.deskFoot}
+      mainRef={mainRef}
     />
   )
   const reasonNote = unknownWords ? (
@@ -872,7 +891,7 @@ function Page({ challenge }) {
       {/* Every sheet writes: none is mounted signed out. */}
       {!signedOut && (
         <>
-          <JoinSheet open={joinOpen} onClose={() => setJoinOpen(false)} challenge={challenge} displayName={session?.displayName || undefined} color={color} />
+          <JoinSheet open={joinOpen} onClose={() => setJoinOpen(false)} onJoined={() => setAfterJoin(true)} challenge={challenge} displayName={session?.displayName || undefined} color={color} />
           <InviteSheet open={inviteOpen} onClose={() => setInviteOpen(false)} challenge={challenge} session={session} mine={owner} />
           {owner && <EditSheet open={editOpen} onClose={() => setEditOpen(false)} challenge={challenge} others={others} copy={leaving.copy ? tracker : null} />}
           <ResponsiveSheet

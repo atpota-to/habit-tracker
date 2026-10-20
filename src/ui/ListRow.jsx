@@ -89,12 +89,15 @@ const ListRow = forwardRef(function ListRow(
   const body = (
     <>
       {leading && <span className={s.leading}>{leading}</span>}
+      {/* Real spaces between the title, subtitle and value (the flex boxes
+          draw none), so the row's words read "Bluesky United States
+          Recommended", not "BlueskyUnited StatesRecommended". */}
       <span className={s.text}>
         <span id={titleId} className={s.title}>
           {title}
-        </span>
+        </span>{' '}
         {subtitle && <span className={s.subtitle}>{subtitle}</span>}
-      </span>
+      </span>{' '}
       {value !== undefined && value !== null && <span className={s.value}>{value}</span>}
       {showChevron && <Icons.chevronRight className={s.chevron} size={16} />}
     </>

@@ -64,7 +64,7 @@ export default function TimeFoot({ tracker, size = 'lg', className }) {
         </div>
       )}
       <div className={t.footRow}>
-        <Button variant="secondary" size={size} onClick={() => openLogSheet(tracker.uri)} aria-label={`Add a past session to ${name}`}>
+        <Button variant="secondary" size={size} onClick={() => openLogSheet(tracker.uri)} aria-label={`Add past session for ${name}`}>
           Add past
         </Button>
         <Button

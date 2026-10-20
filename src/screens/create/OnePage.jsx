@@ -10,9 +10,10 @@ import { Body, CheckinsSection, DetailsSection, GoalSection, InputSection } from
 import { ENGAGEMENT_SPACE_REASON, EngagementChoice, VisibilityChoice } from '../tracker/settings/WhoFields.jsx'
 import s from './Create.module.css'
 
-export default function OnePage({ c, isMobile, tried = false, onPreview }) {
+export default function OnePage({ c, isMobile, tried = false, onPreview, kindProps }) {
   // `tried`: Create was pressed while blocked, so the connection form shows its
-  // errors; `onPreview` takes its preview's figures to "How it will look".
+  // errors; `onPreview` takes its preview's figures to "How it will look";
+  // `kindProps` go to the kinds (what describes them while none is chosen).
   const form = { ...c.form, surface: isMobile ? 'page' : 'canvas', tried, onPreview }
   const kind = kindOf(c.draft)
   const { seedGoal } = c
@@ -25,7 +26,7 @@ export default function OnePage({ c, isMobile, tried = false, onPreview }) {
     <div className={s.sections}>
       <Section title="What it tracks">
         <Body>
-          <KindGrid c={c} legend="What it tracks" />
+          <KindGrid c={c} legend="What it tracks" {...kindProps} />
         </Body>
       </Section>
       {c.draft.substrate && (

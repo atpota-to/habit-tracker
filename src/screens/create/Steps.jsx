@@ -25,9 +25,9 @@ function KindIcon({ id, size = 22 }) {
 }
 
 /** D7's kinds as ChoiceCards: two columns on a phone, three in DD4's column, "From another app" across. */
-export function KindGrid({ c, legend = 'Kind of tracker' }) {
+export function KindGrid({ c, legend = 'Kind of tracker', ...rest }) {
   return (
-    <ChoiceGroup legend={legend} hideLegend layout="grid" value={kindOf(c.draft)} onChange={(id) => c.setDraft((d) => pickKind(d, id))}>
+    <ChoiceGroup legend={legend} hideLegend layout="grid" value={kindOf(c.draft)} onChange={(id) => c.setDraft((d) => pickKind(d, id))} {...rest}>
       {KINDS.map((k) => (
         <ChoiceCard key={k.id} layout="tile" value={k.id} title={k.title} description={k.sub} icon={<KindIcon id={k.id} />} />
       ))}
@@ -45,7 +45,7 @@ export function KindGrid({ c, legend = 'Kind of tracker' }) {
 }
 
 /** Step 1 (D7): what to track, in plain words, or an idea to start from. */
-export function KindStep({ c, onIdea }) {
+export function KindStep({ c, onIdea, kindProps }) {
   const [query, setQuery] = useState('')
   const ideasId = useId()
   const ideas = useMemo(() => searchIdeas(query, PRESETS, 6), [query])
@@ -95,7 +95,7 @@ export function KindStep({ c, onIdea }) {
           )}
         </section>
       )}
-      <KindGrid c={c} />
+      <KindGrid c={c} {...kindProps} />
     </>
   )
 }

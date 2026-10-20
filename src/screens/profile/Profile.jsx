@@ -19,7 +19,8 @@
 // part says so). A read that came back with an error says so, with Try
 // again. A blocked account shows only that it is blocked, with Unblock (until
 // the store has loaded your blocks, hooks/useOwnRecords, the AppView's row of
-// your block counts too); an account that blocked you (once the AppView can
+// your block counts too), which says so in a toast with Undo and, as the
+// banner and its button go, moves focus to Follow; an account that blocked you (once the AppView can
 // say, hooks/useChallengeBlocks#useBlockedBy) shows only that the profile
 // isn't available, and nothing of theirs (week, streak, level) is read until
 // that read has answered. A block read that failed holds every tab on its
@@ -85,7 +86,8 @@ import { useProfiles } from '../../hooks/useProfiles.js'
 import { unblockAccount, useBlockedBy, useChallengeBlocks } from '../../hooks/useChallengeBlocks.js'
 import { useOwnRecords } from '../../hooks/useOwnRecords.js'
 import { useRetryFocus } from '../../hooks/useRetryFocus.js'
-import { isFollowing, useTrackers } from '../../state/trackerStore.js'
+import { blockUser, isFollowing, useTrackers } from '../../state/trackerStore.js'
+import { pushToast } from '../../state/toastStore.js'
 import { useSync } from '../../state/syncStore.js'
 import { loadRelationship } from '../../services/feedService.js'
 import { BADGES_BY_ID, levelingFromXp } from '../../utils/leveling.js'
@@ -95,6 +97,7 @@ import { cardGate, cardWords, clusterItems, decorateAppItem } from '../../utils/
 import { PROFILE_TABS, countWords, isPeopleTab, levelChip, profileTab, streakWords, tileNames, trackerTile } from '../../utils/friendsProfile.js'
 import FriendCard from '../friends/FriendCard.jsx'
 import FeedSkeleton from '../friends/FeedSkeleton.jsx'
+import { useOlder } from '../friends/useOlder.js'
 import { profileLink, shareLink } from '../friends/share.js'
 import PublicTiles from './PublicTiles.jsx'
 import FollowButton from './FollowButton.jsx'
@@ -240,8 +243,39 @@ function StateEmpty({ icon, avState, words, failed = null }) {
 const OFFLINE = (what) => ({ title: 'You’re offline', text: `${what} load when you’re back online.` })
 const HEDGE = 'The social feed may still be coming online.'
 
-/** A blocked pair's page: yours to undo, or theirs (they blocked you), which says only that it isn't there. */
-function BlockedState({ did, p, theyBlocked }) {
+/**
+ * Unblock someone from their profile (the banner's Unblock or More's), said
+ * in a toast with Undo as Blocked accounts in Settings says it. The profile
+ * comes back under the toast. `on.done` runs as the store has the unblock,
+ * `on.undo` as Undo blocks them again (the page moves focus for each).
+ */
+function unblockWithUndo(viewerDid, person, on = {}) {
+  const done = unblockAccount(viewerDid, person.did)
+  done?.catch?.(() => pushToast('Couldn’t unblock. Try again.', 'error'))
+  on.done?.()
+  pushToast(`Unblocked ${personWords(person)}.`, 'info', 6000, {
+    label: 'Undo',
+    onAction: () => {
+      on.undo?.()
+      blockUser(person.did)?.catch?.(() => pushToast('Couldn’t block again. Try again.', 'error'))
+    },
+  })
+}
+
+// Focus is nowhere useful: on <body>, on <main> (where a toast that went
+// hands it), gone from the page, or in a toast on its way out.
+function focusLost() {
+  const at = document.activeElement
+  return !at || at === document.body || at.id === 'main' || !at.isConnected || !!at.closest?.('[data-toast-region]')
+}
+
+/**
+ * A blocked pair's page: yours to undo, or theirs (they blocked you), which
+ * says only that it isn't there. `on` ({ done, undo }) hears the unblock and
+ * its Undo (the button goes with the banner: the page moves focus on);
+ * `unblockRef` reaches the button (focus comes back to it after Undo).
+ */
+function BlockedState({ did, p, theyBlocked, on, unblockRef }) {
   const { session } = useAuth()
   if (theyBlocked) {
     return (
@@ -255,7 +289,7 @@ function BlockedState({ did, p, theyBlocked }) {
       icon={<Icons.block size={22} />}
       title={`You blocked ${personWords({ handle: p.handle, name: p.effective.displayName || undefined })}`}
       action={
-        <Button variant="secondary" size="sm" onClick={() => unblockAccount(session?.did || null, did)}>
+        <Button ref={unblockRef} variant="secondary" size="sm" onClick={() => unblockWithUndo(session?.did || null, { did, handle: p.handle, name: p.effective.displayName || undefined }, on)}>
           Unblock
         </Button>
       }
@@ -315,7 +349,7 @@ function ProfileTabs({ actor, tab }) {
   )
 }
 
-function Head({ did, actor, p, titleId, level, levelLoading = false, iBlocked = false, streak, mod, desktop, avState, hidden = false }) {
+function Head({ did, actor, p, titleId, level, levelLoading = false, iBlocked = false, streak, mod, desktop, avState, hidden = false, actionsRef, unblockOn }) {
   const { session } = useAuth()
   const signedOut = useSignedOut()
   useTrackers() // the follow the counts are checked against
@@ -352,7 +386,7 @@ function Head({ did, actor, p, titleId, level, levelLoading = false, iBlocked = 
     : [
         ...(report ? [report] : []),
         iBlocked
-          ? { label: `Unblock ${personWords(person)}`, icon: <Icons.block size={18} />, onSelect: () => unblockAccount(session?.did || null, did) }
+          ? { label: `Unblock ${personWords(person)}`, icon: <Icons.block size={18} />, onSelect: () => unblockWithUndo(session?.did || null, person, unblockOn) }
           : { label: `Block ${personWords(person)}`, icon: <Icons.block size={18} />, onSelect: () => mod.block(person) },
         ...(!hidden
           ? [
@@ -438,7 +472,7 @@ function Head({ did, actor, p, titleId, level, levelLoading = false, iBlocked = 
           </div>
         )}
         {!hidden && !signedOut && (
-          <div className={s.actions}>
+          <div ref={actionsRef} className={s.actions}>
             <FollowButton did={did} name={sayName} full size="md" />
             <IconButton label="Share profile" icon={<Icons.share size={20} />} size="md" className={s.share} onClick={share} />
           </div>
@@ -568,6 +602,16 @@ function CheckinsTab({ did, p, now, desktop, mod, avState, held = false, blockFa
       else next.add(id)
       return next
     })
+  const loadOlder = async () => {
+    setBusy(true)
+    try {
+      await p.loadOlder()
+    } finally {
+      setBusy(false)
+    }
+  }
+  // How many Show older brought, said; focus to the first of them when the button goes.
+  const older = useOlder({ count: cards.length, loading: busy, load: loadOlder })
   if (!blockFailed && (held || (p.loading && !p.feed.length && !p.failed.feed))) {
     // The feed's own card shapes, as Friends draws them.
     return <FeedSkeleton label="Loading their check-ins" />
@@ -587,20 +631,12 @@ function CheckinsTab({ did, p, now, desktop, mod, avState, held = false, blockFa
       />
     )
   }
-  const older = async () => {
-    setBusy(true)
-    try {
-      await p.loadOlder()
-    } finally {
-      setBusy(false)
-    }
-  }
   return (
     <section aria-labelledby={headId} className={s.feedTab}>
       <h2 id={headId} className="sr">
         Check-ins
       </h2>
-      <ul role="list" className={s.feed}>
+      <ul ref={older.listRef} role="list" className={s.feed}>
         {cards.map((c) => (
           <li key={c.id}>
             <FriendCard
@@ -614,6 +650,7 @@ function CheckinsTab({ did, p, now, desktop, mod, avState, held = false, blockFa
               threadCount={counts[c.id]}
               onThreadCount={(n) => setCounts((m) => (m[c.id] === n ? m : { ...m, [c.id]: n }))}
               mod={signedOut ? null : mod}
+              metaInHeading
             />
           </li>
         ))}
@@ -636,12 +673,15 @@ function CheckinsTab({ did, p, now, desktop, mod, avState, held = false, blockFa
             busyLabel="Loading older check-ins"
             aria-disabled={online === false || undefined}
             aria-describedby={online === false ? `${headId}-older` : undefined}
-            onClick={online === false ? undefined : older}
+            onClick={online === false ? undefined : older.load}
           >
             {p.olderFailed && online !== false ? 'Try again' : 'Show older'}
           </Button>
         </div>
       )}
+      <span role="status" className="sr">
+        {older.said.text && <span key={older.said.n}>{older.said.text}</span>}
+      </span>
     </section>
   )
 }
@@ -734,8 +774,23 @@ function ProfileView({ did, actor, tab, hint }) {
     p.retry()
   }
   const tabProps = { avState, held, blockFailed, blockBusy, retry }
+  // The banner's Unblock goes with the banner: once the profile is back,
+  // focus moves to Follow (else <main>); after Undo, back to the banner's
+  // Unblock. Either only if nothing else has taken it (More's menu gives it
+  // back to More).
+  const actionsRef = useRef(null)
+  const unblockRef = useRef(null)
+  const [refocus, setRefocus] = useState(null) // 'follow' | 'unblock'
+  useEffect(() => {
+    if (!refocus || (refocus === 'follow') === hidden) return
+    setRefocus(null)
+    if (!focusLost()) return
+    const to = refocus === 'follow' ? actionsRef.current?.querySelector('button') : unblockRef.current
+    ;(to || document.getElementById('main'))?.focus({ preventScroll: true })
+  }, [refocus, hidden])
+  const unblockOn = { done: () => setRefocus('follow'), undo: () => setRefocus('unblock') }
   let content
-  if (hidden) content = <BlockedState did={did} p={p} theyBlocked={theyBlocked} />
+  if (hidden) content = <BlockedState did={did} p={p} theyBlocked={theyBlocked} on={unblockOn} unblockRef={unblockRef} />
   else if (tab === 'check-ins') content = <CheckinsTab did={did} p={p} now={now} desktop={desktop} mod={mod} {...tabProps} />
   else if (tab === 'badges') content = <BadgesTab lv={lv} who={who} {...tabProps} />
   else content = <TrackersTab did={did} p={p} now={now} who={who} {...tabProps} />
@@ -757,6 +812,8 @@ function ProfileView({ did, actor, tab, hint }) {
           desktop={desktop}
           avState={avState}
           hidden={hidden}
+          actionsRef={actionsRef}
+          unblockOn={unblockOn}
         />
         {!hidden && <ProfileTabs actor={actor} tab={tab} />}
         <ScreenBody className={s.body}>{content}</ScreenBody>
@@ -815,9 +872,20 @@ function PeopleList({ did, actor, tab, hint }) {
 
   const failedTitle = tab === 'followers' ? (mine ? 'Couldn’t load your followers' : 'Couldn’t load their followers') : 'Couldn’t load who they follow'
 
+  // The banner's Unblock goes with the banner: focus waits on <main> for the
+  // list; after Undo it goes back to the banner's Unblock.
+  const unblockRef = useRef(null)
+  const [refocus, setRefocus] = useState(null) // 'list' | 'unblock'
+  useEffect(() => {
+    if (!refocus || (refocus === 'list') === iBlocked) return
+    setRefocus(null)
+    if (!focusLost()) return
+    ;((refocus === 'unblock' && unblockRef.current) || document.getElementById('main'))?.focus({ preventScroll: true })
+  }, [refocus, iBlocked])
+
   let content
   if (iBlocked || theyBlocked) {
-    content = <BlockedState did={did} p={p} theyBlocked={theyBlocked} />
+    content = <BlockedState did={did} p={p} theyBlocked={theyBlocked} on={{ done: () => setRefocus('list'), undo: () => setRefocus('unblock') }} unblockRef={unblockRef} />
   } else if (blockFailed || (!blockHeld && !ownFollowing && (avState !== 'live' || p.failed.people) && !dids.length && (!p.loading || p.failed.people))) {
     content = (
       <StateEmpty

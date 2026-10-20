@@ -47,6 +47,8 @@ export default function StepList({ steps = [], label = 'Steps', linkAs, changeLa
                   </span>
                   {st.title}
                 </span>
+                {/* A real space (the column draws none): "What kind Yes or no". */}
+                {st.value && ' '}
                 {st.value && <span className={s.value}>{st.value}</span>}
               </span>
             </>

@@ -7,7 +7,7 @@
 //
 // Renaming a category does not rewrite past sessions: they keep the name
 // they were logged with, and the row says so once there are sessions.
-import { useId, useRef } from 'react'
+import { useId, useRef, useState } from 'react'
 import { Button, Field, FieldLabel, IconButton, Icons } from '../../../ui'
 import { pushToast } from '../../../state/toastStore.js'
 import { useStableRowIds } from '../../../hooks/useStableRowIds.js'
@@ -27,6 +27,8 @@ export default function CategoryEditor({ words = [], onChange, hint, sessions = 
   latest.current = words
   const issues = categoryIssues(words)
   const headId = useId()
+  // A move keeps focus on its button; this says where the category went.
+  const [said, setSaid] = useState('')
 
   // Focus the field at a row index once the list has re-rendered (or Add when there is none).
   const focusAt = (i) =>
@@ -47,6 +49,7 @@ export default function CategoryEditor({ words = [], onChange, hint, sessions = 
     if (j < 0 || j >= words.length) return
     rows.onMove(i, j)
     onChange(moveCategory(words, i, dir))
+    setSaid(`${String(words[i] || '').trim() || `Category ${i + 1}`} moved to ${j + 1} of ${words.length}.`)
   }
   const remove = (i) => {
     const { list, removed, index } = removeCategory(words, i)
@@ -118,6 +121,9 @@ export default function CategoryEditor({ words = [], onChange, hint, sessions = 
       ) : (
         <p className={s.note}>That's 64, the most a tracker holds.</p>
       )}
+      <p className="sr" role="status">
+        {said}
+      </p>
     </div>
   )
 }

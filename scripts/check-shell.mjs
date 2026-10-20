@@ -17,6 +17,13 @@
 //   app/useRouteFocus.js  describeControl / findControl (Back puts focus on
 //                     the control that opened the page)
 //   state/celebrationStore.js  a celebration taken back (retractCelebration)
+//   utils/mobileAutofocus.js  autoFocusedField over fake elements: what a
+//                     touch device blurs (a field that mounted focused) and
+//                     keeps (data-tap-focus, a time or date picker, a radio)
+//   state/toastStore.js  holdToast (a held toast waits, let go it runs on),
+//                     ACTION_TTL (a toast with an action lives at least 8s)
+//   hooks/useDocumentTitle.js  headingWords and titleFor: the tab reads
+//                     "<the screen's h1> · <app>"
 //   screens/auth/authWords.js  plain words for OAuth errors, the return path
 //   state/uiStore.js  the composer registry (queue, drain in order, cap)
 //   utils/permalinks  isFlowPath for the new flows; a malformed escape
@@ -762,6 +769,92 @@ await group('celebrationStore · retractCelebration', () => {
   retractCelebration(c)
   release()
   ok(getCelebration().pending === null && !getCelebration().held, 'held and taken back: never said')
+})
+
+await group('mobileAutofocus · autoFocusedField (what a touch device blurs)', async () => {
+  const { autoFocusedField, opensKeyboard } = await load('src/utils/mobileAutofocus.js')
+  // Fake elements: a tag, attributes and a parent; closest() knows "[attr]" only.
+  const el = (tag, attrs = {}, parent = null) => {
+    const e = { nodeType: 1, tagName: tag.toUpperCase(), parentElement: parent }
+    e.getAttribute = (k) => (k in attrs ? attrs[k] : null)
+    e.hasAttribute = (k) => k in attrs
+    e.contains = (o) => {
+      for (let n = o; n; n = n.parentElement) if (n === e) return true
+      return false
+    }
+    e.closest = (sel) => {
+      const m = /^\[([\w-]+)\]$/.exec(sel)
+      if (!m) throw new Error(`the fake closest() reads "[attr]" only, not ${sel}`)
+      for (let n = e; n; n = n.parentElement) if (n.hasAttribute(m[1])) return n
+      return null
+    }
+    return e
+  }
+  const blurred = (node, active = node) => autoFocusedField(node, active) === active
+
+  // AmountInput's field opens on a tap, Enter or a digit (home-checkin-1).
+  const dial = el('div')
+  const amount = el('input', { type: 'text', inputmode: 'decimal', 'data-tap-focus': '' }, dial)
+  ok(!blurred(amount), 'the amount field a tap opened keeps focus')
+  ok(!blurred(dial, amount), '…also when its wrapper is the node added')
+  const sheet = el('div', { 'data-tap-focus': '' })
+  ok(!blurred(el('textarea', {}, sheet)), 'a field inside a data-tap-focus wrapper (the note sheet) keeps focus')
+
+  // Add a time focuses the new time: a picker, not the keyboard (home-checkin-2).
+  for (const type of ['time', 'date', 'datetime-local', 'month', 'week']) ok(!blurred(el('input', { type })), `type="${type}" opens a picker and keeps focus`)
+  for (const type of ['radio', 'checkbox', 'button', 'range']) ok(!blurred(el('input', { type })), `type="${type}" opens no keyboard and keeps focus`)
+  ok(!blurred(el('button')) && !blurred(el('div')), 'a button or a plain element is left alone')
+
+  // A field that mounts focused with no tap behind it is blurred.
+  ok(blurred(el('input')), 'an input with no type (text) mounted focused is blurred')
+  ok(blurred(el('input', { type: 'TEXT' })) && blurred(el('input', { type: 'search' })), 'text and search fields are blurred, the type read in any case')
+  ok(blurred(el('textarea', {}, el('section'))), 'a textarea mounted focused is blurred')
+  ok(blurred(el('div', { contenteditable: '' })) && !blurred(el('div', { contenteditable: 'false' })), 'contenteditable="" is a keyboard field, "false" is not')
+  const wrap = el('div')
+  ok(blurred(wrap, el('input', {}, wrap)), 'a focused field inside the node added is blurred')
+  ok(autoFocusedField(el('div'), el('input')) === null, 'focus outside the node added: nothing is blurred')
+  ok(autoFocusedField(el('div'), null) === null && autoFocusedField({ nodeType: 3 }, el('input')) === null, 'no active element, or a text node added: nothing')
+  ok(opensKeyboard(el('input', { type: 'email' })) && !opensKeyboard(el('select')), 'opensKeyboard: an email field yes, a select no')
+})
+
+await group('toastStore · a toast waits while held, and an action buys time', async () => {
+  const toasts = await load('src/state/toastStore.js')
+  const { pushToast, holdToast, dismissToast, toastShowing, ACTION_TTL } = toasts
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
+  const a = pushToast('Saved', 'info', 40)
+  holdToast(a, true)
+  await sleep(90)
+  ok(toastShowing(a), 'held (focus or the pointer inside), it outlives its ttl')
+  holdToast(a, false)
+  await sleep(90)
+  ok(!toastShowing(a), 'let go, it runs on with what it had left and goes')
+  const b = pushToast('Unblocked @sam.', 'info', 40, { label: 'Undo', onAction() {} })
+  await sleep(90)
+  ok(ACTION_TTL >= 8000 && toastShowing(b), `a toast with an action lives at least ${ACTION_TTL}ms`)
+  dismissToast(b)
+  ok(!toastShowing(b), 'dismissed, it goes at once')
+  holdToast(b, true)
+  holdToast(b, false)
+  ok(!toastShowing(b), 'holding a toast that has gone does nothing')
+  const c = pushToast('Signed out', 'info', 0)
+  holdToast(c, true)
+  holdToast(c, false)
+  await sleep(20)
+  ok(toastShowing(c), 'ttl 0 (a toast that stands for a state) has no timer to run')
+  dismissToast(c)
+})
+
+await group('useDocumentTitle · the tab from the screen’s h1', async () => {
+  const { headingWords, titleFor } = await load('src/hooks/useDocumentTitle.js')
+  const { APP_NAME } = await load('src/constants/app.js')
+  const text = (data) => ({ nodeType: 3, data })
+  const el = (attrs, ...childNodes) => ({ nodeType: 1, childNodes, getAttribute: (k) => (k in attrs ? attrs[k] : null) })
+  const h1 = el({}, text('History'), el({ class: 'sr' }, text(', Run')))
+  ok(headingWords(h1) === 'History, Run', `hidden text is read (${headingWords(h1)})`)
+  ok(headingWords(el({}, el({ 'aria-hidden': 'true' }, text('🏃')), text(' Run  \n today'))) === 'Run today', 'aria-hidden parts are left out, spaces collapsed')
+  ok(headingWords(el({ 'aria-label': 'Evening check-in' }, text('That’s today.'))) === 'Evening check-in', 'an aria-label names it')
+  ok(headingWords(null) === '' && titleFor('') === APP_NAME, 'no h1: the app’s name alone')
+  ok(titleFor('Settings') === `Settings · ${APP_NAME}`, '"<h1> · <app>"')
 })
 
 // The store reads import.meta.env, so it is bundled (esbuild, as

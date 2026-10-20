@@ -282,7 +282,6 @@ function WhoStep({ draft, patch, spaces, tracker, myGroups, problem, groupRef })
                   <Field
                     ref={groupRef}
                     label="Group name"
-                    placeholder="Morning run crew"
                     value={draft.groupName}
                     maxLength={100}
                     onChange={(e) => patch({ groupName: e.target.value })}

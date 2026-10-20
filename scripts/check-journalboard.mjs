@@ -282,7 +282,10 @@ group('charts: tiles', () => {
   const empties = D.heatmapColumns([{ key: 'a', weekday: 0, value: 0 }, { key: 'b', weekday: 1, value: 1 }, { key: 'c', weekday: 2, value: 2 }, { key: 'd', weekday: 3, value: 3 }, { key: 'e', weekday: 4, value: 4 }])
   ok(same(empties.cols[0].map((c) => c.step), [null, 1, 2, 3, 4]), `quarters to steps 1 to 4: ${empties.cols[0].map((c) => c.step)}`)
   ok(heat.kindWord === 'Calendar' && bars.kindWord === 'Bars, each week', `Arrange names the kind: ${heat.kindWord}, ${bars.kindWord}`)
-  ok(heat.alt.startsWith('Calendar of 13 weeks: 20 of'), `calendar alt: ${heat.alt}`)
+  ok(heat.alt.startsWith('Calendar of 13 weeks: 20 of') && heat.alt.endsWith(', the most 8 glasses in a day'), `calendar alt: ${heat.alt}`)
+  // A journal of one note a day: no "the most 1 entries in a day".
+  const oneADay = D.widgetTile({ value: { type: 'heatmap', tracker: garden.uri, config: { rangeDays: 30 } } }, garden, [0, 2, 5].map((n) => note(`g${n}`, n, 9, 'Weeded')))
+  ok(/^Calendar of \d+ weeks: 3 of \d+ days logged$/.test(oneADay.alt), `one a day says no most: ${oneADay.alt}`)
   ok(!heat.deskWide, 'a 13-week calendar fits one desktop column')
   const yearHeat = D.widgetTile({ value: { type: 'heatmap', tracker: water.uri, config: {} } }, water, waterE)
   ok(yearHeat.deskWide, 'an all-time calendar takes two')

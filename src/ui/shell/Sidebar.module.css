@@ -89,14 +89,14 @@
   text-decoration: none;
 }
 
-.item[aria-current='page'] {
+.item[aria-current] {
   background: var(--fill-on);
   color: var(--ink);
   font-weight: var(--fw-heavy);
 }
 
 @media (hover: hover) {
-  .item:not([aria-current='page']):hover {
+  .item:not([aria-current]):hover {
     background: var(--fill);
     color: var(--ink);
   }

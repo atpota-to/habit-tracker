@@ -16,3 +16,10 @@
   font-weight: var(--fw-heavy);
   text-decoration: none;
 }
+
+/* On the check-in's dark page (FocusScreen marks its <main>) an ink ring
+   would vanish into the page: it takes the white ring the page's own
+   controls draw. The link sits outside that <main>, so it is set here. */
+:global(html):has(main[data-surface='dark']) .skip {
+  --focus: var(--checkin-focus);
+}

@@ -62,13 +62,22 @@
   gap: 1px;
 }
 
+/* Up to two lines each, then an ellipsis: at 320px a reading wraps rather
+   than losing its end (WCAG 1.4.10). */
+.name,
+.subtitle {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+
 .name {
   font-size: var(--fs-row);
   line-height: var(--lh-row);
   font-weight: var(--fw-bold);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .subtitle {
@@ -76,9 +85,6 @@
   line-height: var(--lh-caption);
   font-weight: var(--fw-medium);
   color: var(--dim);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .action {

@@ -117,8 +117,9 @@ export function GroupsCarousel({ entries, groups, own = 'known' }) {
         <h2 id={titleId} className={s.sectionTitle}>
           Groups and challenges
         </h2>
+        {/* Read "See all groups and challenges": the hidden words start with their own space. */}
         <Link to={GROUPS_PATH} className={s.seeAll}>
-          See all<span className="sr">, groups and challenges</span>
+          See all<span className="sr"> groups and challenges</span>
         </Link>
       </div>
       {empty && own !== 'known' ? (

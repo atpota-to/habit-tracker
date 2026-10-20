@@ -196,15 +196,6 @@
   }
 }
 
-@media (max-width: 999.98px) {
-  /* Keyboard focus never parks under the fixed tab bar (WCAG 2.4.11). The
-     app shell's only: signed out the public layout's foot sets its own
-     (app/PublicLayout.module.css). */
-  :global(html):has([data-shell='app'] .page) {
-    scroll-padding-bottom: calc(60px + max(24px, var(--safe-bottom)) + var(--s-4));
-  }
-}
-
 .board {
   min-width: 0;
 }

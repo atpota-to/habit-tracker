@@ -17,7 +17,9 @@ import s from './PageColumns.module.css'
  * PageColumns({ gap = 'md' })   a wrapping row: the main column grows (flex
  *   999 1 560px), the rail takes 300 to 340px and wraps below the main column
  *   when the window is narrow. gap: 'md' 24px | 'lg' 32px.
- * MainColumn({ as = 'div' })    a column of stacked blocks, 16px apart.
+ * MainColumn({ as = 'div' })    a column of stacked blocks, 16px apart;
+ *   marked data-column="main", so a toast on desktop keeps to the band
+ *   beside it (app/effects/Toaster.jsx).
  * Rail({ as = 'aside', label })  the context column (flex 1 1 300px, max
  *   340px); an <aside> named by `label`. Rails that only add context can be
  *   hidden under 1000px with `hideOnPhone`.
@@ -40,7 +42,7 @@ export default function PageColumns({ gap = 'md', className, children }) {
 
 export function MainColumn({ as: Tag = 'div', className, children, ...rest }) {
   return (
-    <Tag className={[s.main, className].filter(Boolean).join(' ')} {...rest}>
+    <Tag className={[s.main, className].filter(Boolean).join(' ')} data-column="main" {...rest}>
       {children}
     </Tag>
   )

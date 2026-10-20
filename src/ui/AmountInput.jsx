@@ -209,6 +209,9 @@ const AmountInput = forwardRef(function AmountInput({
               inputMode="decimal"
               autoComplete="off"
               enterKeyHint="done"
+              // It only opens on a tap, Enter or a digit, so a touch device
+              // keeps its focus (utils/mobileAutofocus.js).
+              data-tap-focus=""
               aria-label={label}
               value={draft}
               onChange={(e) => setDraft(e.target.value)}

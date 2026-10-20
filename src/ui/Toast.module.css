@@ -46,11 +46,13 @@
 }
 
 @media (min-width: 1000px) {
+  /* --toast-band: the band right of the page's main column, measured by
+     app/effects/Toaster.jsx, so a toast never covers the column's end. */
   .region {
     left: auto;
     right: var(--s-6);
     bottom: var(--s-6);
-    width: min(420px, calc(100vw - 2 * var(--s-6)));
+    width: min(420px, var(--toast-band, 420px), calc(100vw - 2 * var(--s-6)));
     align-items: stretch;
   }
 

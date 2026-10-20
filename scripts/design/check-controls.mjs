@@ -401,7 +401,7 @@ async function overlays(phone) {
   check(`${tag} menu: a press outside closes it`, (await trigger.getAttribute('aria-expanded')) === 'false')
 
   // Toasts sit in a live region.
-  const region = await page.locator('[role="status"][aria-live="polite"][aria-label="Notifications"]').count()
+  const region = await page.locator('[role="status"][aria-live="polite"][aria-label="Messages"]').count()
   check(`${tag} toasts: a polite live region holds them`, region >= 1)
 
   check(`${tag} overlays: no console errors`, errors.length === 0, errors.join(' | '))
@@ -596,7 +596,7 @@ async function checkin(phone) {
   // The desktop check-in's queue marks the current card.
   if (!phone) {
     const queue = page.getByRole('navigation', { name: 'Tonight' })
-    check('desktop queue: one row is aria-current="step"', (await queue.locator('[aria-current="step"]').allTextContents()).join() === 'MoodNow')
+    check('desktop queue: one row is aria-current="step"', (await queue.locator('[aria-current="step"]').allTextContents()).join() === 'Mood Now')
     check('desktop queue: an answered card reopens by name', (await queue.getByRole('button', { name: 'Water, 8 of 8. Change it' }).count()) === 1)
   }
 

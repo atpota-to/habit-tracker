@@ -257,7 +257,7 @@ The one decision between a link and a button: `href` renders `linkAs` (or `<a>`)
 
 #### PageBody, PageColumns, MainColumn, Rail (`PageColumns.jsx`)
 Desktop page structure (spec 4.2). Artboards: DD1, DD5.
-- Props: `PageBody({ as = 'div', wide = false })` (the phone gutter under 1000px, `--main-pad` from 1000px, centred at `--content-max`); `PageColumns({ gap = 'md' })` (`'md'` 24 · `'lg'` 32, a wrapping row); `MainColumn({ as = 'div' })` (flex 999 1 560px, blocks 16px apart); `Rail({ as = 'aside', label, hideOnPhone = false })` (flex 1 1 300px, at most 340px beside the main column, wraps below it when narrow).
+- Props: `PageBody({ as = 'div', wide = false })` (the phone gutter under 1000px, `--main-pad` from 1000px, centred at `--content-max`); `PageColumns({ gap = 'md' })` (`'md'` 24 · `'lg'` 32, a wrapping row); `MainColumn({ as = 'div' })` (flex 999 1 560px, blocks 16px apart; marked `data-column="main"`, so a desktop toast keeps to the band beside it); `Rail({ as = 'aside', label, hideOnPhone = false })` (flex 1 1 300px, at most 340px beside the main column, wraps below it when narrow).
 - Accessibility: the rail is an `<aside>` named by `label`.
 
 #### Card (`Card.jsx`)
@@ -407,12 +407,12 @@ A row in a list, 50 to 64px. Artboards: D1, D12, D16, DD3.
 - Props: `ListRow: forwardRef({ title, subtitle, value, leading, trailing, chevron, href, linkAs, onClick, size = 'auto', current = false, variant = 'plain', as = 'li', className, titleId, ...rest })`; `List({ label, labelledBy, plain = false, className, children })`; `RowIcon({ icon, color, size = 40, tone = 'solid', className })`
   - `size`: `'auto'` (64 with a subtitle, else 50) · `'sm'` 50 · `'md'` 56 · `'lg'` 64; `variant = 'card'` is the outlined card link (D1, D16); a `<strong>` in `value` is ink 800 ("3rd of 6").
 - States: static, link (`href`), button (`onClick`), hover, `current` (`--fill-on`). A title or subtitle too long for its line wraps inside the text column (`overflow-wrap: anywhere`), never running under the value; a handle can break before each dot with `<wbr>` (the challenge's Invited rail), the wrap then the fallback for one part too long.
-- Accessibility: `List` is a `<ul role="list">`. `trailing` sits outside the link or button (a Follow button). `current` sets `aria-current` (a string value is used as given). Rules separate rows, none after the last.
+- Accessibility: `List` is a `<ul role="list">`. `trailing` sits outside the link or button (a Follow button). `current` sets `aria-current` (a string value is used as given). Real spaces sit between the title, subtitle and value (the flex boxes draw none), so the row's words read apart. Rules separate rows, none after the last.
 
 #### Section (`Section.jsx`)
 A heading, an optional action and its content. Artboards: D1, D11, D12, D16, DD3, DD5.
 - Props: `{ title, headingLevel = 2, meta, action, as = 'section', id, className, headClassName, children, ...rest }`; `action` is a node or `{ label, href, onClick, linkAs }`
-- Accessibility: the `<section>` is `aria-labelledby` its heading. The action is a 44px text link whose name gets the title appended ("See all, Groups and challenges"). `as = 'div'` drops the landmark.
+- Accessibility: the `<section>` is `aria-labelledby` its heading. The action is a 44px text link whose name gets the title appended ("See all, Groups and challenges"), read from one run of hidden text over the drawn label, unless the label already holds the title ("All settings" under Settings). `as = 'div'` drops the landmark.
 
 #### Disclosure (`Disclosure.jsx`)
 A group that folds into one row. Artboard: D4 (a finished check-in on the Trackers list).
@@ -458,15 +458,15 @@ The one privacy sentence on a screen (spec 2.4, 7). Artboards: D3, D4b, D14 (glo
 
 #### Toast, ToastRegion (`Toast.jsx`)
 One toast, drawn (spec 10.5, not drawn). Timing and the queue belong to `state/toastStore.js`.
-- Props: `Toast({ tone = 'default', icon, action, onDismiss, dismissLabel = 'Dismiss', className, children })` (`action` is `{ label, onClick }`); `ToastRegion({ urgent = false, inline = false, label = 'Notifications', className, children })`
+- Props: `Toast: forwardRef({ tone = 'default', icon, action, onDismiss, dismissLabel = 'Dismiss', className, children, ...rest })` (`action` is `{ label, onClick }`; the rest, such as `onFocus` and `onPointerEnter`, goes to the toast's root); `ToastRegion({ urgent = false, inline = false, label = 'Messages', className, children })` ("Messages": the bell and the Notifications page already say "Notifications")
 - States: default (ink on `--surface`, hairline, dialog shadow), error (a 1.5px ink outline, the alert icon and a hidden "Error:" prefix, never red text). With no `onDismiss` the toast stands for a state and stays (`data-stays`): during a check-in on a phone those come first, and the page under them (the sync line, then the card) moves down by `--toast-hold`, which `app/effects/Toaster.jsx` measures and `app/FocusLayout.module.css` applies; a brief toast lays over the card's head.
-- Accessibility: the region is a polite live region (assertive with `urgent`). Keep exactly one mounted, even when empty. Unless `inline` it portals into `<body>` with `data-toast-region`, which an open sheet leaves out of its inert sweep. On a phone it sits above the tab bar and the running clock, and at the top while a sheet is open or during a check-in. On desktop it sits bottom right, narrowed to the band beside an open dialog, and top right during a check-in.
+- Accessibility: the region is a polite live region (assertive with `urgent`). Keep exactly one mounted, even when empty. Unless `inline` it portals into `<body>` with `data-toast-region`, which an open sheet leaves out of its inert sweep. On a phone it sits above the tab bar and the running clock, and at the top while a sheet is open or during a check-in. On desktop it sits bottom right, narrowed to the band right of the page's main column (`--toast-band`, measured by `app/effects/Toaster.jsx` from a `data-column="main"` column, at least 280px) or beside an open dialog, and top right during a check-in. The Toaster holds a toast's timer while focus or the pointer is inside it (WCAG 2.2.1; one with an action lives at least 8s), and a toast that goes with focus inside hands it to `<main>` first.
 
 #### Sheet, ResponsiveSheet, Modal, tabbables (`Sheet.jsx`)
 The phone bottom sheet and the modal engine. Artboards: D4b, D14; spec 4.1, 10.4.
 - Props: `Modal({ kind = 'sheet', open, onClose, title, description, leading, showClose = true, closeLabel = 'Close', closeDisabled = false, footer, initialFocus, labelledBy, inline = false, className, children })`; `Sheet(props)` is `kind: 'sheet'`; `ResponsiveSheet(props)` is `kind: 'responsive'` (a sheet under 1000px, a dialog from 1000px, by CSS); `tabbables(root)` lists focusable elements.
 - States: closed, rising (`--dur-sheet`, a fade under reduced motion), open, exiting. 32px top radius, grabber, safe-area foot; a plain Sheet is capped at 560px on desktop. `inline` renders a static, non-modal picture for docs and the gallery.
-- Accessibility: portals to `<body>` over `--scrim`; `role="dialog"`, `aria-modal`, labelled by the title, described by the description. Focus moves to `initialFocus` or the panel and returns to the opener after close; a sheet opened from one that is closing returns it to that sheet's opener. `closeDisabled` keeps the close button in place but `aria-disabled` (Esc and the scrim still call `onClose`, so the caller decides). Tab and Shift+Tab are trapped (respecting roving tabindex and one radio per group). Esc (topmost sheet only) and the scrim call `onClose`. Every other body child is `inert`; page scroll is locked.
+- Accessibility: portals to `<body>` over `--scrim`; `role="dialog"`, `aria-modal`, labelled by the title, described by the description. Focus moves to `initialFocus` or the panel and returns to the opener after close (to `<main id="main">` when the opener is gone); a sheet opened from one that is closing returns it to that sheet's opener. `closeDisabled` keeps the close button in place but `aria-disabled` (Esc and the scrim still call `onClose`, so the caller decides). Tab and Shift+Tab are trapped (respecting roving tabindex and one radio per group). Esc (topmost sheet only) and the scrim call `onClose`. Every other body child is `inert`; page scroll is locked.
 
 #### Dialog (`Dialog.jsx`)
 The desktop centred dialog with the sheet's anatomy (spec 10.4). Styles live in `Sheet.module.css`.
@@ -540,13 +540,13 @@ A board tile on the label's tint, drawn to fit what it tracks. Artboards: D5, DD
 The week as a real table, one row per tracker grouped by check-in. Artboard: DD1 "This week".
 - Props: `{ caption, days: [{ short, long?, today? }], summaryLabel = 'This week', groups: [{ id, title, rows: [{ id, name, color, offProfile?, href?, cells, summary }] }], footnote, footnoteKind = 'off-profile', minWidth = 620, nameWidth = 132, summaryWidth = 118, words, scrollLabel, linkAs, className }`
   - Each cell is a string (the value on the tint) or `{ kind: 'value'|'done'|'note'|'nothing'|'pending'|'partial'|'future', text?, sr? }` (`'future'` is a day still ahead, blank); `words` overrides the hidden words; `footnote` is drawn as a PrivacyNote of `footnoteKind`; `scrollLabel` names the scroller's group while it overflows (default: the caption).
-- Accessibility: a `<table>` with a hidden caption and a colgroup; day heads carry hidden long names, today has `aria-current="date"`; each group is a `tbody` headed by a `th scope="rowgroup"`, so "Evening check-in" heads its own rows; row heads are `th scope="row"`. A row name with `href` is a link whose hit area fills DD1's 37px row pitch (Known gaps). Visual-only cells carry hidden text (Nothing, Done, A note, Still to come tonight, ", so far", Not yet). On phone the table scrolls inside a positioned scroller (spec 8 pitfall), which becomes `tabIndex=0 role="group"` only while it overflows.
+- Accessibility: a `<table>` with a hidden caption and a colgroup; day heads carry hidden long names, today has `aria-current="date"`; each group is a `tbody` headed by a `th scope="rowgroup"`, so "Evening check-in" heads its own rows; row heads are `th scope="row"`. A row name with `href` is a link whose hit area fills DD1's 37px row pitch (Known gaps). Visual-only cells carry hidden text (Nothing, Done, A note, Still to come tonight, ", so far", Not yet). A figure or a name with hidden words after it ("5, so far", "Mood, off your profile") is read from one run of hidden text over the drawn words, which are `aria-hidden`, so no space comes before the comma. On phone the table scrolls inside a positioned scroller (spec 8 pitfall), which becomes `tabIndex=0 role="group"` only while it overflows.
 
 #### TrackerRow (`TrackerRow.jsx`)
 A tracker with its one-tap action on the right. Artboard: D4.
 - Props: `{ as = 'li', color, icon, name, subtitle, href, linkAs, onOpen, action, className, ...rest }`; `action` is `{ label?, text?, icon?, onClick?, href?, pressed?, kind?: 'tint'|'toggle'|'solid', wide? }`
 - States: tint action, toggle (an `--line-field` outline; pressed turns it to the tint with a check), solid (Stop while a clock runs); `wide` is 76px for a word with an icon.
-- Accessibility: 58px row; the open target (icon, name, subtitle) is a link or button separate from the 64 by 44 action; a toggle is `aria-pressed`; `label` names an icon-only action.
+- Accessibility: 58px row (more when the name or subtitle wraps: two lines each, then an ellipsis, so 320px keeps the reading); the open target (icon, name, subtitle) is a link or button separate from the 64 by 44 action; a toggle is `aria-pressed` under one name ("Stretch done today"); `label` names an icon-only action. An action whose `href` is the row's own (a project's "Open") is out of the tab order and the accessibility tree, so the page is one stop.
 
 ### Friends and You
 
@@ -556,7 +556,7 @@ A friend's check-in in the feed. Artboards: D11, DD5.
   - `layout`: `'phone'` (an outlined card) · `'desktop'` (a surface, 44px avatar, the thread inline).
   - States: the actions row draws only when it holds something; a read-only figure has the button's look at rest in the same 44px row, with no hover, so a card keeps its shape; `children` that render nothing draw no rule above them.
   - `badge` (and a reply's `badge`): a node after the name, in the heading but outside the link: the supporter badge (`screens/you/SupporterBadge`).
-- Accessibility: an `article` labelled by the name heading. With `nameHref` the name is a link, with only `onName` a button; its hit area covers the avatar and the words (44px or more) while the ring stays on the name. Logged items are a list of tint chips; each note is attached to its tracker ("On Run", ended by a real space, so a reader hears "On Run Canal loop", not "RunCanal"). Like is `aria-pressed` and named "Like, 3 likes" (a brick heart when pressed); a read-only figure is text, not a target, read by its hidden words ("4 likes"); replies is named "Replies, 1" with `aria-expanded` and `aria-controls` when the thread is inline. No scores on people. `FeedReplies` is a form with a labelled field ("Reply to Mira") and the one privacy sentence.
+- Accessibility: an `article` labelled by the name heading. With `nameHref` the name is a link, with only `onName` a button; its hit area covers the avatar and the words (44px or more), and its focus ring is drawn round that area (round the name alone it cut into the meta line). Logged items are a list of tint chips; each note is attached to its tracker ("On Run", ended by a real space, so a reader hears "On Run Canal loop", not "RunCanal"). Like is `aria-pressed` and named "Like, 3 likes" (a brick heart when pressed); a read-only figure is text, not a target, read by its hidden words ("4 likes"); replies is named "Replies, 1" with `aria-expanded` and `aria-controls` when the thread is inline. No scores on people. `FeedReplies` is a form with a labelled field ("Reply to Mira") and the one privacy sentence.
 
 #### Standings (`Standings.jsx`)
 A challenge's ranking. Artboards: D13; compact in the DD1 rail.
@@ -568,7 +568,7 @@ A challenge's ranking. Artboards: D13; compact in the DD1 rail.
 Your level on You. Artboard: D16. Titles come from `utils/leveling.js`; the screen passes them in.
 - Props: `{ level, title, xpToNext, nextLevel, progress = 0, note, href, linkAs, onOpen, label, className }`
 - States: static (a section with an `aria-label` summary); with `href` a link, with only `onOpen` a button, either with a chevron, to achievements.
-- Accessibility: the ink ProgressBar is decorative (the figures are printed); the default summary is "Level 9, Committed. 340 XP to level 10", and the link's name includes the note.
+- Accessibility: the ink ProgressBar is decorative (the figures are printed, the XP in the locale's digits); the default summary is the card's words in order, "Level 9, Committed. 340 XP to 10.", with real spaces between the level, the XP and the note (WCAG 2.5.3), and the link's name includes the note.
 
 ### The check-in
 
@@ -587,9 +587,9 @@ The next check-in on Home, the one dark thing on the page. Artboards: D1, D1b, D
 
 #### CheckinCard (`CheckinCard.jsx`)
 One card of a check-in. Artboards: D2, D2b, D2c, DD2; spec 10.3 for the undrawn kinds.
-- Props: `forwardRef({ as = 'section', color, icon, name, offProfile = false, offProfileLabel = 'Off your profile', meta, question, hint, headingLevel = 1, context, children, onBack, backLabel = 'Back', backDisabled = false, onNote, noteLabel = 'Add a note', no, onLater, laterLabel = 'Later', keys = false, peekColor, layout = 'phone', enter, questionRef, className })`
+- Props: `forwardRef({ as = 'section', color, icon, name, offProfile = false, offProfileLabel = 'Off your profile', meta, question, position, hint, headingLevel = 1, context, children, onBack, backLabel = 'Back', backDisabled = false, onNote, noteLabel = 'Add a note', no, onLater, laterLabel = 'Later', keys = false, peekColor, layout = 'phone', enter, questionRef, className })`
   - `children` is the input, or a function receiving `{ questionId, hintId }` for `aria-labelledby` and `aria-describedby`; `no` is `{ label: 'No run today', onClick }`, the real no; `context` is centred in the free space above the input; `peekColor` draws the next card peeking 16px behind (phone); `enter`: `'forward'` or `'back'` slides in over `--dur-card` (a fade under reduced motion); `keys` shows ←, N and L hints on desktop.
-- Accessibility: the label solid with `data-surface="solid"`, a 36px radius and `--shadow-card`; the question is the screen's `h1`, with tabIndex -1 so the screen can move focus to it when the card changes (`questionRef`, or the ref's `[data-question]`); the ref is the card. The foot's buttons are at least 44 by 44. Swapping cards by key and the exit animation belong to the screen; the shortcut layer belongs to `app/keyboard.js`.
+- Accessibility: the label solid with `data-surface="solid"`, a 36px radius and `--shadow-card`; the question is the screen's `h1`, with tabIndex -1 so the screen can move focus to it when the card changes (`questionRef`, or the ref's `[data-question]`), described by `position`'s hidden words ("Question 3 of 6"; the bar's count is `aria-hidden`); the ref is the card. The foot's buttons are at least 44 by 44. Swapping cards by key and the exit animation belong to the screen; the shortcut layer belongs to `app/keyboard.js`.
 
 #### RatingInput (`RatingInput.jsx`)
 Five answers, 1 to 5 left to right, each with its word. Artboards: D2, DD2.
@@ -601,7 +601,7 @@ Five answers, 1 to 5 left to right, each with its word. Artboards: D2, DD2.
 One big value you drag or type, with nudges and quick picks. Artboards: D2b (card), D4b (page).
 - Props: `forwardRef({ value, onChange(n), step = 1, min = 0, max, unit, label, picks = [], picksLabel = 'Quick picks', onLog, logLabel, showLog = true, hint, hintId, lessLabel, moreLabel, surface = 'card', color, format, dragPx = 8, className })`
   - `picks` feed a `PickGroup` (one can read "reaches 20"); the Log button defaults to "Log 5.9 km" (white on a card, the solid on a page); `showLog = false` leaves it to a sheet's foot (D4b); `color` paints the picks and Log on a page (a card gives its own).
-- Accessibility: the number is a `role="slider"` with `aria-valuenow` and `aria-valuetext` ("5.9 km"). Drag sideways (one step per `dragPx`), arrows (one step), Page Up and Down (ten), Home and End. A tap, Enter or a digit swaps in a real `input type="text" inputMode="decimal"` (focused inside the tap so a phone opens its keyboard). A tap or Enter selects the current value, so typing replaces it; a digit starts the new value with that digit and the caret after it ("5", ".9" is 5.9). Enter or blur commits, rounded to the step; Esc reverts and returns focus to the slider. Nudges are 56px on a card, 52 on a page; at a limit they keep focus and say `aria-disabled`. The ref is the slider, or the field while it is open.
+- Accessibility: the number is a `role="slider"` with `aria-valuenow` and `aria-valuetext` ("5.9 km"). Drag sideways (one step per `dragPx`), arrows (one step), Page Up and Down (ten), Home and End. A tap, Enter or a digit swaps in a real `input type="text" inputMode="decimal"` (focused inside the tap so a phone opens its keyboard; it carries `data-tap-focus`, so `utils/mobileAutofocus.js` leaves it focused on a touch device). A tap or Enter selects the current value, so typing replaces it; a digit starts the new value with that digit and the caret after it ("5", ".9" is 5.9). Enter or blur commits, rounded to the step; Esc reverts and returns focus to the slider. Nudges are 56px on a card, 52 on a page; at a limit they keep focus and say `aria-disabled`. The ref is the slider, or the field while it is open.
 
 #### RepeatForm (`RepeatForm.jsx`)
 The fast path for a workout card: "Same as Thursday?". Artboard: D2c.
@@ -640,7 +640,7 @@ The last answer, still changeable, until the next. Artboards: D2b, DD2.
 The desktop check-in's left column, the queue in the order it asks. Artboard: DD2 "Tonight".
 - Props: `{ title, headingLevel = 2, items: [{ id, name, color, state: 'done'|'current'|'todo', reading?, onSelect?, selectLabel? }], nowLabel = 'Now', doneLabel = 'Done', as = 'nav', className }`
 - States: 44px rows, 14px radius, 15px words: done (a check, `--checkin-ink-2`, the reading at the right), current (`--checkin-chip`, 800, "Now"), to come (the label's `--l-dot`, `--checkin-faint`).
-- Accessibility: a `nav` labelled by its heading holding an `ol`; the current row has `aria-current="step"`; a done item with `onSelect` is a button named "Water, 8 of 8. Change it". Lay it out as a 240px column (`flex: 0 1 var(--focus-col-w)`) and hide it under 1000px.
+- Accessibility: a `nav` labelled by its heading holding an `ol`; the current row has `aria-current="step"`; a done item with `onSelect` is a button named "Water, 8 of 8. Change it"; real spaces sit between a row's words ("Water 8 of 8", "Mood Now"). Lay it out as a 240px column (`flex: 0 1 var(--focus-col-w)`) and hide it under 1000px.
 
 #### CheckinPanel (`CheckinPanel.jsx`)
 A context panel in the desktop check-in's right column. Artboard: DD2 "Mood, this week", "Your note yesterday".
@@ -652,28 +652,28 @@ A context panel in the desktop check-in's right column. Artboard: DD2 "Mood, thi
 
 #### TabBar (`shell/TabBar.jsx`)
 The phone's bottom bar: four destinations, an icon over a 12px word. Artboard: D1.
-- Props: `{ items = DESTINATIONS, current, onNavigate(id, event), linkAs, label = 'Main', fixed = false, className }`; items are `[{ id, label, href, icon?, badge?, badgeLabel? }]` (a known id draws its own icon)
+- Props: `{ items = DESTINATIONS, current, currentSub = false, onNavigate(id, event), linkAs, label = 'Main', fixed = false, className }`; items are `[{ id, label, href, icon?, badge?, badgeLabel? }]` (a known id draws its own icon)
 - States: current (a 60 by 30 `--fill-on` pill, the word at 800, a heavier icon stroke), badge (a count on the icon).
-- Accessibility: a labelled `nav` holding a `ul`; `aria-current="page"` on the current link; a badge adds ", 3 new" to the link's name. 84px including `max(24px, safe-bottom)`. `fixed` pins it (the shell does).
+- Accessibility: a labelled `nav` holding a `ul`; `aria-current="page"` on the current link, `"true"` with `currentSub` (one of its sub-pages: Settings under You); a badge adds ", 3 new" to the link's name. 84px including `max(24px, safe-bottom)`. `fixed` pins it (the shell does).
 
 #### Sidebar (`shell/Sidebar.jsx`)
 The desktop navigation column, 232px with a rule on its right edge. Artboards: DD1, DD3, DD5.
-- Props: `{ as = 'div', brand, appName = '[App name]', items = DESTINATIONS, current, onNavigate, linkAs, navLabel = 'Main', newTracker, checkin, account, sync, label, className }`; the shell passes `as="aside"` with `label="App"`, so everything in the column sits in a landmark
+- Props: `{ as = 'div', brand, appName = '[App name]', items = DESTINATIONS, current, currentSub = false, onNavigate, linkAs, navLabel = 'Main', newTracker, checkin, account, sync, label, className }`; the shell passes `as="aside"` with `label="App"`, so everything in the column sits in a landmark
   - `newTracker`: `{ label?, href | onClick, kbd = 'N' (null hides) }`; `checkin`: `{ name, text, startLabel?, href | onClick, ariaLabel? }` (pages other than Home); `account`: `{ name, handle, initials?, avatarSrc?, href | onClick }` or a node; `sync`: a node under the account (spec 10.5).
 - States: the check-in button is `--checkin-sidebar`: the dark check-in in light; in dark, where the sidebar is the surface grey, it lifts to the chip grey and its Start becomes the hero's white button, so it stays the sidebar's one strong thing.
-- Accessibility: a labelled `nav` of 44px items with `aria-current="page"`; items take `badge` and `badgeLabel` as TabBar's do (the shell puts You's unread count there); the check-in button is named in the order it reads, "6 to go, Start Evening check-in" (WCAG 2.5.3). The inner column is sticky; its height is `--sidebar-h` (the viewport by default).
+- Accessibility: a labelled `nav` of 44px items with `aria-current="page"` (`"true"` with `currentSub`, as TabBar); items take `badge` and `badgeLabel` as TabBar's do (the shell puts You's unread count there); the check-in button is named in the order it reads, "6 to go, Start Evening check-in" (WCAG 2.5.3), with a real space between its two words. The inner column is sticky; its height is `--sidebar-h` (the viewport by default).
 
 #### FocusBar (`shell/FocusBar.jsx`)
 The top bar of a flow: the way out, progress or a title, the step count. Artboards: D2, DD2 (check-in), D8, DD4 (new tracker).
 - Props: `{ as = 'header', surface = 'checkin', layout = 'phone', exit, progress, title, step, context, linkAs, className }`
   - `exit`: `{ label: 'Leave' | 'Cancel', ariaLabel?, onClick?, href?, kbd? }`; `progress`: props for `Progress` (`color`, …; its surface and layout follow the bar's); `surface = 'light'` on desktop is a 64px surface bar with a hairline; `context` is the right side on desktop and truncates rather than overlapping the progress.
-- Accessibility: on phone only the 44px X shows, so `ariaLabel` (or `label`) names it ("Leave the check-in. Answers so far are saved"); `step` is `aria-hidden` when the progress already says it.
+- Accessibility: on phone only the 44px X shows, so `ariaLabel` (or `label`) names it ("Leave the check-in. Answers so far are saved"). On desktop the name is the button's words, no `aria-label`: the word, then the rest of `ariaLabel` as hidden text, so it starts with what you see (WCAG 2.5.3); a `kbd` of "Esc" is `aria-hidden` and sets `aria-keyshortcuts="Escape"`. An `ariaLabel` that doesn't start with the word keeps the `aria-label`. `step` is `aria-hidden` when the progress already says it.
 
 #### StepList (`StepList.jsx`)
 The steps of a desktop flow beside its form. Artboard: DD4 (What kind · Details · Goal · When and who).
 - Props: `{ steps: [{ id, title, value?, state: 'done'|'current'|'todo', href?, onSelect? }], label = 'Steps', linkAs, changeLabel = 'Change it', className }`
 - States: rows at least 60px, 16px radius, a 30px disc: done (`--fill-on` with a check, the chosen value under the name), current (a surface card with a 2px ink ring, an ink disc with the number), to come (a `--line-field` ring, `--dim`).
-- Accessibility: a `nav` named "Steps" with an `ol`; the current step has `aria-current="step"`; a done step with `href` or `onSelect` is a link or button back to it ("What kind: An amount. Change it"); numbers are read as "Step 1, done". Hide it under 1000px (the FocusBar's "2 of 4" carries it).
+- Accessibility: a `nav` named "Steps" with an `ol`; the current step has `aria-current="step"`; a done step with `href` or `onSelect` is a link or button back to it ("What kind: An amount. Change it"), with a real space between its name and value; numbers are read as "Step 1, done". Hide it under 1000px (the FocusBar's "2 of 4" carries it).
 
 #### DESTINATIONS, NAV_ICONS, NavLink, badgeWords, badgeText (`shell/navIcons.jsx`)
 The four places in order (`[{ id, label, href }]`: home `/`, trackers `/trackers`, friends `/friends`, you `/profile`) and their icons (`NAV_ICONS[id]({ size = 22, current })`). Screens pass their own hrefs when they differ. TabBar and Sidebar share the rest (file only, not in the barrel): `NavLink` is LinkOrButton; `badgeText(n)` is the drawn count, capped at "99+"; `badgeWords(n)` is the hidden "3 new" (an item's `badgeLabel` overrides it).

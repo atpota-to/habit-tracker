@@ -21,6 +21,8 @@
 // Until the read lands a reply-shaped row holds the replies' place, so the
 // Reply field doesn't jump down when they arrive; a read that failed says
 // so above the field, with Try again, never as a thread nobody answered.
+// A reply sent says so in a polite status (WCAG 4.1.3): "Reply sent.", or
+// offline that it goes when you're back online.
 //
 // Signed out (a public page, P6.19) it reads only: the replies, with no
 // field, no privacy sentence, no line about who may respond and no More on
@@ -91,6 +93,8 @@ export default function FeedThread({ id, item, replyTo, onCount, onState, readOn
   const av = useFriendsAppView()
   const thread = useThread(item?.uri, item)
   const [value, setValue] = useState('')
+  // What the last reply did, for the status; `n` makes the same words a new message.
+  const [said, setSaid] = useState({ text: '', n: 0 })
   const dids = [...new Set(thread.comments.map((c) => c.did).filter(Boolean))]
   const profiles = useProfiles(dids)
   // The supporter badge beside a reply's name: one batched read for the thread.
@@ -124,7 +128,9 @@ export default function FeedThread({ id, item, replyTo, onCount, onState, readOn
   // connection is back; the note under the field says so.
   const send = async (text) => {
     const ok = await thread.reply(text)
-    if (ok) setValue('')
+    if (!ok) return
+    setValue('')
+    setSaid((x) => ({ text: online === false ? 'Reply saved. It goes when you’re back online.' : 'Reply sent.', n: x.n + 1 }))
   }
 
   // A running clock and a space are never read; anything else waits for its read.
@@ -166,6 +172,12 @@ export default function FeedThread({ id, item, replyTo, onCount, onState, readOn
   }
 
   const base = privacy || PUBLIC_NOTE
+  // Always in the page beside the field, so what it says next is announced.
+  const status = (
+    <span role="status" className="sr">
+      {said.text && <span key={said.n}>{said.text}</span>}
+    </span>
+  )
   const field = (
     <FeedReplies
       id={id}
@@ -178,11 +190,19 @@ export default function FeedThread({ id, item, replyTo, onCount, onState, readOn
       note={online === false ? `${base} Yours goes when you’re back online.` : base}
     />
   )
-  if (!state) return field
+  if (!state) {
+    return (
+      <>
+        {field}
+        {status}
+      </>
+    )
+  }
   return (
     <div className={s.threadReadOnly}>
       {state}
       {field}
+      {status}
     </div>
   )
 }

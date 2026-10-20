@@ -11,13 +11,31 @@
 // A field the user deliberately taps is focused *after* it mounts, so it is
 // never a freshly-inserted node and is left alone. Native focus moves (e.g. the
 // keyboard's "next" button) don't insert nodes either, so they're unaffected.
+//
+// The decision is `autoFocusedField(node, active)`, pure over the element's
+// tag, attributes and parents, so scripts/check-shell.mjs runs it in plain
+// Node against fake elements.
 import { isTouchDevice } from './device.js'
 
-// Only fields that open the on-screen keyboard: a radio, a checkbox or a
+// Only fields that open the on-screen keyboard. A radio, a checkbox or a
 // button-like input focused on mount (a sheet's first choice) is left alone,
-// or focus would fall to <body> inside an open dialog.
-const NO_KEYBOARD = ['radio', 'checkbox', 'button', 'submit', 'reset', 'range', 'color', 'file', 'image']
-const FOCUSABLE = `input${NO_KEYBOARD.map((t) => `:not([type="${t}"])`).join('')}, textarea, [contenteditable="true"], [contenteditable=""]`
+// or focus would fall to <body> inside an open dialog; so is a time or date
+// field, which opens a picker, not the keyboard (Add a time focuses the new
+// time).
+const NO_KEYBOARD = new Set([
+  'radio', 'checkbox', 'button', 'submit', 'reset', 'range', 'color', 'file', 'image', 'hidden',
+  'time', 'date', 'datetime-local', 'month', 'week',
+])
+
+/** Does focusing `el` open the on-screen keyboard (a text input, a textarea, a contenteditable)? */
+export function opensKeyboard(el) {
+  if (!el || el.nodeType !== 1 || typeof el.getAttribute !== 'function') return false
+  const tag = String(el.tagName || '').toUpperCase()
+  if (tag === 'TEXTAREA') return true
+  if (tag === 'INPUT') return !NO_KEYBOARD.has(String(el.getAttribute('type') || 'text').toLowerCase())
+  const editable = el.getAttribute('contenteditable')
+  return editable === '' || editable === 'true'
+}
 
 // A text field is "auto-focused" if it (or a descendant) mounted as the active
 // element. We blur it so the keyboard only opens on a deliberate tap.
@@ -25,20 +43,22 @@ const FOCUSABLE = `input${NO_KEYBOARD.map((t) => `:not([type="${t}"])`).join('')
 // The one exception is a field the user's own tap brought into being: the
 // note a press on Add a note opens, the name field of New board or Rename, the
 // search Find people opens, the Field of a condition Add a condition just
-// made. There the tap IS the deliberate act, and blurring
-// would make the person tap twice. Such a field carries `data-tap-focus` and
-// is left alone.
+// made, the field a tap on a big number opens to type it (AmountInput). There
+// the tap IS the deliberate act, and blurring would make the person tap
+// twice. Such a field (or a wrapper round it) carries `data-tap-focus` and is
+// left alone.
 const TAP_FOCUS = '[data-tap-focus]'
 
-function blurIfAutoFocused(node) {
-  if (node.nodeType !== 1) return
-  const active = document.activeElement
-  if (!active || active === document.body) return
-  if (node === active || node.contains(active)) {
-    if (!active.matches) return
-    if (active.matches(TAP_FOCUS) || active.closest(TAP_FOCUS)) return
-    if (active.matches(FOCUSABLE)) active.blur()
-  }
+/**
+ * The field to blur now that `node` was added to the page, or null: the
+ * active element, when it is `node` or inside it, opens the keyboard and no
+ * tap brought it into being.
+ */
+export function autoFocusedField(node, active) {
+  if (!node || node.nodeType !== 1 || !active || active.nodeType !== 1) return null
+  if (node !== active && !(typeof node.contains === 'function' && node.contains(active))) return null
+  if (typeof active.closest === 'function' && active.closest(TAP_FOCUS)) return null
+  return opensKeyboard(active) ? active : null
 }
 
 export function initMobileAutofocusGuard() {
@@ -49,7 +69,7 @@ export function initMobileAutofocusGuard() {
 
   const observer = new MutationObserver((records) => {
     for (const record of records) {
-      for (const node of record.addedNodes) blurIfAutoFocused(node)
+      for (const node of record.addedNodes) autoFocusedField(node, document.activeElement)?.blur()
     }
   })
 

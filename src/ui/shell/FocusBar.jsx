@@ -19,7 +19,10 @@ import s from './FocusBar.module.css'
  *   exit       { label: "Leave" | "Cancel", ariaLabel?: "Leave the check-in.
  *              Answers so far are saved", onClick?, href?, kbd?: "Esc" }.
  *              On a phone only the icon shows, so ariaLabel (or label)
- *              names it.
+ *              names it. On desktop the word shows and the rest of
+ *              ariaLabel follows it as hidden text, so the name starts with
+ *              the word and there is no aria-label; kbd "Esc" draws the
+ *              aria-hidden hint and sets aria-keyshortcuts="Escape".
  *   progress   props for Progress ({ total, current, color, states,
  *              valueText, ariaLabel }); the bar's surface and layout follow
  *              the bar's
@@ -44,16 +47,29 @@ export default function FocusBar({
 }) {
   const desk = layout === 'desktop'
   const exitName = exit ? exit.ariaLabel || exit.label : undefined
+  // On desktop the name is the words on the button: the visible word, then
+  // the rest of ariaLabel as hidden text ("Cancel" + " the new tracker"),
+  // so it starts with what you see and needs no aria-label (WCAG 2.5.3).
+  // The Esc hint is aria-hidden, outside the name; aria-keyshortcuts says it.
+  // A name that doesn't start with the word keeps the aria-label.
+  const lead = desk && exit?.label && exitName?.startsWith(exit.label) ? exit.label : null
+  const rest = lead ? exitName.slice(lead.length) : ''
   const exitInner = (
     <>
       <Icons.close size={20} />
-      {desk && exit?.label && <span aria-hidden={exit.ariaLabel ? 'true' : undefined}>{exit.label}</span>}
+      {desk && exit?.label && (
+        <span aria-hidden={lead || !exit.ariaLabel ? undefined : 'true'}>
+          {exit.label}
+          {rest && <span className="sr">{rest}</span>}
+        </span>
+      )}
       {desk && exit?.kbd && <Kbd>{exit.kbd}</Kbd>}
     </>
   )
   const exitProps = {
     className: s.exit,
-    'aria-label': desk && !exit?.ariaLabel ? undefined : exitName,
+    'aria-label': lead || (desk && !exit?.ariaLabel) ? undefined : exitName,
+    'aria-keyshortcuts': desk && exit?.kbd === 'Esc' ? 'Escape' : undefined,
     onClick: exit?.onClick,
   }
   const exitEl = exit ? (

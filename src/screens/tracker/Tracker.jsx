@@ -168,7 +168,16 @@ function HistoryPage({ tracker }) {
   const notice = store.status === 'ready' ? loadNotice({ ...store, total: 1, online, stale: 'This history may be out of date.' }) : null
   return (
     <Screen name="tracker-history" labelledBy={titleId}>
-      <ScreenHeader back={back} title="History" titleId={titleId} />
+      {/* The artboard's word, with the tracker's name for a reader (and the tab's title). */}
+      <ScreenHeader
+        back={back}
+        title={
+          <>
+            History<span className="sr">, {name}</span>
+          </>
+        }
+        titleId={titleId}
+      />
       <PageBody className={s.state}>
         <div className={s.stateInner}>
           <LoadNotice notice={notice} className={s.loadNote} />

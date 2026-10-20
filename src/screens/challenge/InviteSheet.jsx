@@ -8,7 +8,9 @@
 //     of the group's space (spaceStore#addMember). Nothing is posted: a post
 //     would name the group in public.
 // Both need a connection (offline the people picker says so, and the
-// button stays in reach and says why when pressed). An
+// button stays in reach and says why when pressed). With nobody picked yet
+// the button stays in reach too, aria-disabled and described by why
+// ("Pick someone to invite first."); a press takes you to the search. An
 // invite-only challenge someone else made counts
 // only the people its maker invites, so the sheet says the people you
 // mention can't count unless the maker adds them.
@@ -16,7 +18,7 @@
 // Focus moves to the search field on open, except on a touch screen, where a
 // field focused on open is blurred (utils/mobileAutofocus.js, so the keyboard
 // doesn't jump up): there the sheet's panel takes focus.
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { Button, PrivacyNote, ResponsiveSheet } from '../../ui'
 import { spaceOf, updateChallenge } from '../../state/trackerStore.js'
 import { addMember } from '../../state/spaceStore.js'
@@ -40,6 +42,8 @@ export default function InviteSheet({ open, onClose, challenge, session, mine = 
   const [people, setPeople] = useState([])
   const [busy, setBusy] = useState(false)
   const searchRef = useRef(null)
+  const whyId = useId()
+  const nobody = !people.length
 
   useEffect(() => {
     if (open) {
@@ -91,15 +95,24 @@ export default function InviteSheet({ open, onClose, challenge, session, mine = 
           </Button>
           <Button
             full
-            onClick={online ? send : () => pushToast(space ? 'Adding people needs a connection.' : 'Sharing to Bluesky needs a connection.', 'info')}
+            onClick={
+              !online
+                ? () => pushToast(space ? 'Adding people needs a connection.' : 'Sharing to Bluesky needs a connection.', 'info')
+                : nobody
+                  ? () => searchRef.current?.focus()
+                  : send
+            }
             busy={busy}
             busyLabel={space ? 'Adding' : 'Opening the post'}
-            disabled={online && !people.length}
-            // Offline it stays in reach and says why it can't (architecture rule 8).
-            aria-disabled={!online || undefined}
+            // Offline, or with nobody picked, it stays in reach and says why it can't (architecture rule 8).
+            aria-disabled={!online || nobody || undefined}
+            aria-describedby={online && nobody ? whyId : undefined}
           >
             {space ? 'Add them' : 'Write the post'}
           </Button>
+          <span id={whyId} hidden>
+            {space ? 'Pick someone to add first.' : 'Pick someone to invite first.'}
+          </span>
         </>
       }
     >

@@ -85,7 +85,7 @@ export function VisibilityChoice({ value, onChange, fallback = 'unlisted', space
       ))}
       {spaces && (
         <ChoiceCard value="space" title={VISIBILITY.space.title} description={spaceDesc}>
-          {value === 'space' && spaces.length > 1 ? <Select label="Which space" lead="In" look="outline" value={spaceUri} options={spaces} onChange={onSpace} /> : null}
+          {value === 'space' && spaces.length > 1 ? <Select label="In which space" lead="In" look="outline" value={spaceUri} options={spaces} onChange={onSpace} /> : null}
         </ChoiceCard>
       )}
     </ChoiceGroup>

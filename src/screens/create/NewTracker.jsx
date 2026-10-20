@@ -102,6 +102,11 @@ export default function NewTracker() {
   }, [navigate])
   const go = useCallback((id) => {
     const p = pathForStep(id)
+    // Each step is a page (spec §8): the control that moved on (Next, Back,
+    // the one-page switch) stays on screen, so it lets go of focus and the
+    // route's focus lands on <main>, named by the new step's h1.
+    const active = document.activeElement
+    if (active && active !== document.body && document.getElementById('main')?.contains(active)) active.blur()
     navigate(p ? `${NEW_TRACKER_PATH}/${p}` : NEW_TRACKER_PATH, { replace: true })
   }, [navigate])
 
@@ -127,7 +132,10 @@ export default function NewTracker() {
 
   const onePage = step === ONE_PAGE
   const last = step === 'who' || onePage
-  const blocker = onePage ? c.blocker || (!c.draft.substrate ? 'Pick what it tracks to continue' : '') : last ? c.blocker : stepBlocker(step, c.draft)
+  const blocker = onePage ? (!c.draft.substrate ? 'Pick what it tracks to continue' : c.blocker) : last ? c.blocker : stepBlocker(step, c.draft)
+  const whyId = `${titleId}-why`
+  // While Next or Create is held for want of a kind, the message describes the kinds.
+  const kindProps = { 'data-kind-grid': '', 'aria-describedby': tried && blocker && !c.draft.substrate ? whyId : undefined }
   const name = (c.draft.name || '').trim()
   const primaryWords = last ? (name ? `Create ${name}` : 'Create it') : NEXT_WORDS[step]
 
@@ -135,7 +143,10 @@ export default function NewTracker() {
     e.preventDefault()
     if (blocker) {
       setTried(true)
-      if (step === 'details' || onePage) {
+      if (!c.draft.substrate) {
+        // Nothing chosen yet: focus goes to the first kind.
+        requestAnimationFrame(() => formRef.current?.querySelector('[data-kind-grid] input[type="radio"]')?.focus())
+      } else if (step === 'details' || onePage) {
         // From another app asks where it counts from first (createBlocker):
         // focus goes to that group, or to the field it shows an error on.
         if (kindOf(c.draft) === 'auto' && connectionBlocker(c.draft.connection || {})) {
@@ -206,29 +217,28 @@ export default function NewTracker() {
               {TITLES[step]}
             </h1>
             {step === 'goal' && <p className={s.lede}>Optional. You can change it any time.</p>}
-            {step === 'kind' && <KindStep c={c} onIdea={(d) => {
+            {step === 'kind' && <KindStep c={c} kindProps={kindProps} onIdea={(d) => {
               c.setDraft(d)
               go('details')
             }} />}
             {step === 'details' && <DetailsStep c={c} isMobile={isMobile} nameRef={nameRef} tried={tried} onPreview={setAutoFacts} />}
             {step === 'goal' && <GoalStep c={c} />}
             {step === 'who' && <WhoStep c={c} />}
-            {onePage && <OnePage c={c} isMobile={isMobile} tried={tried} onPreview={setAutoFacts} />}
+            {onePage && <OnePage c={c} isMobile={isMobile} tried={tried} onPreview={setAutoFacts} kindProps={kindProps} />}
             <div className={s.phoneOnly}>{onePageLink}</div>
           </div>
           <div className={s.foot}>
-            {tried && blocker && (
-              <p id={`${titleId}-why`} className={s.footNote} role="status">
-                {blocker}
-              </p>
-            )}
+            {/* Always there, so a reader hears the words when they arrive. */}
+            <p id={whyId} className={s.footNote} role="status">
+              {tried && blocker ? blocker : ''}
+            </p>
             <div className={s.footRow}>
               {back && (
                 <Button variant={isMobile ? 'secondary' : 'outline'} onClick={back}>
                   Back
                 </Button>
               )}
-              <Button type="submit" full busy={c.creating} busyLabel="Creating" kbd={isMobile ? undefined : 'Enter'} aria-describedby={tried && blocker ? `${titleId}-why` : undefined}>
+              <Button type="submit" full busy={c.creating} busyLabel="Creating" kbd={isMobile ? undefined : 'Enter'} aria-describedby={tried && blocker ? whyId : undefined}>
                 <span className={s.primaryWords}>{primaryWords}</span>
               </Button>
             </div>

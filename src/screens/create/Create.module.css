@@ -159,7 +159,7 @@ div.body {
   scroll-padding-bottom: calc(98px + var(--safe-bottom) / 2 + var(--s-4));
 }
 
-:global(html):has(.footNote) {
+:global(html):has(.footNote:not(:empty)) {
   scroll-padding-bottom: calc(124px + var(--safe-bottom) / 2 + var(--s-4));
 }
 
@@ -168,7 +168,7 @@ div.body {
     scroll-padding-bottom: calc(96px + var(--s-4));
   }
 
-  :global(html):has(.footNote) {
+  :global(html):has(.footNote:not(:empty)) {
     scroll-padding-bottom: calc(122px + var(--s-4));
   }
 }
@@ -203,6 +203,12 @@ div.body {
   font-weight: var(--fw-semibold);
   color: var(--dim);
   text-align: center;
+}
+
+/* The status waits, empty, out of the foot's flow (no gap for it), until
+   Next is held and it has words. */
+.footNote:empty {
+  position: absolute;
 }
 
 @media (min-width: 1000px) {

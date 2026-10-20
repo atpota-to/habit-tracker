@@ -593,7 +593,8 @@ export function widgetTile(widget, tracker, entries = NO_ENTRIES, now = new Date
     chart = { kind: 'heatmap', cols, weeks: cols.length }
     const past = b.cells.filter((c) => !c.future)
     const logged = past.filter((c) => Number(c.value) > 0).length
-    alt = `Calendar of ${cols.length} weeks: ${logged} of ${past.length} days logged${logged ? `, the most ${withUnit(top)} in a day` : ''}`
+    // Not "the most 1 entries in a day": one a day at most says nothing "days logged" doesn't.
+    alt = `Calendar of ${cols.length} weeks: ${logged} of ${past.length} days logged${logged && top !== 1 ? `, the most ${withUnit(top)} in a day` : ''}`
     // The picture says it is a calendar and the note says how long; nothing to add.
     meta = ''
     wide = true

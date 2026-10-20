@@ -19,8 +19,9 @@ import s from './FeedCard.module.css'
  *                     supporter badge); it is not part of the link
  *   nameHref / linkAs / onName    open their profile: with nameHref a link,
  *                     with only onName a button. The target covers the
- *                     avatar and the name (at least 44px tall); the ring is
- *                     drawn round the name.
+ *                     avatar and the name (at least 44px tall), and so
+ *                     does the ring (round the name alone it cut into the
+ *                     meta line).
  *   meta              "Evening check-in · 20:12"
  *   items             [{ id, text: "Run 8.4 km", color: "brick" }]
  *   notes             [{ id, tracker: "Run", color, text }]; notePrefix ("On");

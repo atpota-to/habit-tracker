@@ -3,8 +3,9 @@
 
    Where it sits:
    - phone, tab bar showing: fixed just above the tab bar, under the thumb;
-     the content column gets room for it (padding), and so do toasts
-     (--clock-h, read by ui/Toast.module.css).
+     the content column gets room for it (padding), and so do toasts and
+     a focused control (--clock-h, read by ui/Toast.module.css and the
+     shell's scroll padding, app/Shell.module.css).
    - phone, a page with its own bottom bar (main[data-tabbar='off'], D6's
      foot): in flow at the top, so it never covers that bar; it takes the
      status-bar inset there (the shell zeroes --safe-top under it).
@@ -53,13 +54,15 @@
   }
 }
 
+/* No overflow clip here: it would cut the focus rings of the name and the
+   category (spec 3.5). The name and "Only on this device" end in their own
+   ellipsis. */
 .what {
   flex: 1;
   min-width: 0;
   display: flex;
   flex-direction: column;
   justify-content: center;
-  overflow: hidden;
 }
 
 .whatLine {
@@ -92,6 +95,7 @@
   font-weight: var(--fw-heavy);
   color: inherit;
   text-decoration: none;
+  border-radius: var(--r-segment);
 }
 
 .name:hover {

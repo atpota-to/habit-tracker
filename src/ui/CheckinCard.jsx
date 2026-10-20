@@ -28,6 +28,9 @@ import s from './CheckinCard.module.css'
  *                       It takes tabIndex=-1, so a screen can move focus to it
  *                       when the card changes: pass `questionRef`, or call
  *                       ref.current.querySelector('[data-question]')
+ *   position            hidden words that describe the question ("Question 3
+ *                       of 6"): focus lands on it when the card changes, and
+ *                       the bar's "3 of 6" is aria-hidden
  *   context             a chart or note for context, centred in the free
  *                       space above the input (D2's last six days)
  *   children            the input; a function gets { questionId, hintId }
@@ -58,6 +61,7 @@ const CheckinCard = forwardRef(function CheckinCard({
   offProfileLabel = 'Off your profile',
   meta,
   question,
+  position,
   hint,
   headingLevel = 1,
   context,
@@ -80,6 +84,7 @@ const CheckinCard = forwardRef(function CheckinCard({
   const id = useId()
   const questionId = `${id}-q`
   const hintId = hint ? `${id}-hint` : undefined
+  const positionId = position ? `${id}-pos` : undefined
   const H = `h${Math.min(6, Math.max(1, headingLevel))}`
   const body = typeof children === 'function' ? children({ questionId, hintId }) : children
   const showKeys = keys && layout === 'desktop'
@@ -117,9 +122,14 @@ const CheckinCard = forwardRef(function CheckinCard({
           ) : null}
         </div>
 
-        <H id={questionId} ref={questionRef} tabIndex={-1} data-question="" className={s.question}>
+        <H id={questionId} ref={questionRef} tabIndex={-1} data-question="" className={s.question} aria-describedby={positionId}>
           {question}
         </H>
+        {position && (
+          <span id={positionId} className="sr">
+            {position}
+          </span>
+        )}
         {hint && (
           <p id={hintId} className={s.hint}>
             {hint}

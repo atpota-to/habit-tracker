@@ -2,6 +2,10 @@
 // run"; the DD3 inspector's foot): utils/trackerPage.js#mainAction decides,
 // this binds it to the store, the clock and the log sheet. A tracker that
 // takes nothing by hand says why instead.
+//
+// A yes or no's pick changes its word ("Mark done", then "Done"), so it is
+// not a toggle button (ui/TrackerRow's rule): its name says what a press
+// does, and done keeps the pressed look (data-done) without aria-pressed.
 import { Button, Pick } from '../../ui'
 import { addRow, logNumber, stepCounter, tapToggle, toggleArchive, toggleMilestone, useTrackers } from '../../state/trackerStore.js'
 import { pushToast } from '../../state/toastStore.js'
@@ -77,7 +81,7 @@ export default function TrackerFoot({ tracker, size = 'lg', className }) {
           <Pick
             color={color}
             size={size === 'lg' ? 'lg' : 'md'}
-            selected={quick.kind === 'toggle' ? !!quick.pressed : undefined}
+            data-done={quick.kind === 'toggle' && quick.pressed ? '' : undefined}
             aria-label={quick.ariaLabel}
             onClick={onQuick}
           >
