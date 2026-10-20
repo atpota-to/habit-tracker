@@ -1,14 +1,16 @@
 # Concept D: data map
 
-The calls a screen makes. `spec.md` says what the new UI looks like,
+The calls a screen makes. `spec.md` says what the UI looks like,
 `architecture.md` says where its code lives, `plan.md` says what to build
-next; this file lets a screen builder wire a screen to the kept data layer
-(`src/state/`, `src/services/`, the pure `src/utils/`, `src/constants/`)
-without reading the legacy UI in `src/components/`.
+next; this file lets a screen builder wire a screen to the data layer
+(`src/state/`, `src/services/`, the pure `src/utils/`, `src/constants/`) and
+see which screens already call what.
 
-Surveyed at commit `f038090` (2026-10-19). When you change a kept export,
-update its row here in the same PR. Where this file proposes a name that
-doesn't exist yet (a salvaged module, a check-in action), it says so.
+Surveyed at commit `38c7748` (2026-10-20, after P6.18 and P7.2). When you
+change an export, update its row here in the same PR. Every name here exists
+in the code; a proposal says it is one. The signed-out public pages (P6.19,
+D-22) are not described here yet: they are added in their own pass once that
+item lands, and `<!-- P6.19 -->` comments mark the spots.
 
 **Tags used throughout**
 
@@ -51,17 +53,20 @@ doesn't exist yet (a salvaged module, a check-in action), it says so.
 
 ### 1.1 Auth: `hooks/useAuth.js`
 
-`const { isReady, isAuthenticated, session, authError, oauthClient, login, logout } = useAuth()`
+`const { isReady, isAuthenticated, offline, needsSignIn, signInReason, session, authError, oauthClient, login, logout, revalidate } = useAuth()`
 
 | Field | Shape | Notes |
 |---|---|---|
 | `isReady` | bool | false until `oauthClient.initialize()` settles |
-| `isAuthenticated` | bool | **false on an offline cold launch**, even with a stored token (§5.2) |
+| `isAuthenticated` | bool | true on an offline cold launch with a saved token (`offline` is then true): the snapshot paints and writes queue (`oauth-client-backend.js#_enterOffline`) |
+| `offline` | bool | signed in on the saved session because the backend couldn't be reached at launch; checked again on `online` and when the page becomes visible |
+| `needsSignIn`, `signInReason` | bool, `'expired' \| 'reauth' \| null` | the session is over; writes keep queuing and `effects/SignInPrompt` asks you to sign in again |
 | `session` | `{ did, sub, handle, displayName, avatar } \| null` | Bluesky profile fetched by the BFF |
 | `authError` | string \| null | from `?error=` on the OAuth callback |
 | `oauthClient` | `BackendOAuthClient` singleton | `.agent`, `.capabilities.spaces`, `.readSpace()`, `.proxyCall()`, `.sessionToken` |
-| `login(handleOrHostUrl)` | full-page redirect | a handle, a DID, or a PDS/entryway URL for Create an account (`config/pdsHosts.js#PDS_HOSTS[i].host`) |
-| `logout()` | async | signs out of the BFF only; stores are not reset (§5.2) |
+| `login(handleOrHostUrl, { redirectPath? })` | full-page redirect | a handle, a DID, or a PDS/entryway URL for Create an account (`config/pdsHosts.js#PDS_HOSTS[i].host`). OAuth returns to `redirectPath` (a same-origin path) or to this page's path; the sign-in passes `screens/auth/authWords.js#returnPathFor(path)` (§5.2) |
+| `logout({ discardClock?, reload? })` → `{ ok }` | async | signs out, forgets this device's snapshot, check-in times and spaces cache (`resetTrackers({ forgetSnapshot: true })`, `resetSpaces({ forgetCache: true })`), drops the push subscription and reloads `/`. A clock on a space tracker is committed first; when it can't be, the first call refuses with a toast and a second within a minute discards it. Queued writes stay in the outbox |
+| `revalidate()` | Promise | asks the backend about the session again |
 
 Also exported: `hadSession()` → bool (`localStorage['tracker-had-session'] === '1'`),
 a boot hint for showing a skeleton instead of a splash.
@@ -94,28 +99,38 @@ re-renders every subscriber. For heavy screens add a selector hook in
 | `refused` | at-uri[] | trackers whose put the server refused for good this session (the six tracker collections only); a new array on each change. Cleared on sign-out; a later put to the same key that lands takes it off |
 | `trackers` | `Tracker[]` | all six substrates, public and space, newest `updatedAt` (or `createdAt`) first, **archived included** (`value.archivedAt`) |
 | `entriesByTracker` | `{ [trackerUri]: Entry[] }` | ascending by `value.date`, then `createdAt` (`trackerService.byEntryTime`); no key for a tracker without entries |
-| `folders` | `Record[]` | `value.members` = ordered URIs (trackers and challenges). Also holds the **descriptor folder** of every group space you created (`space` set, `members: []`, written by `spaceService.writeSpaceDescriptor`: it is the group's name). Filter those out of any folder grouping; the legacy `homeView.folderWords` hid them only because it drops empty folders |
+| `folders` | `Record[]` | `value.members` = ordered URIs (trackers and challenges). Also holds the **descriptor folder** of every group space you created (`space` set, `members: []`, written by `spaceService.writeSpaceDescriptor`: it is the group's name). Filter those out of any folder grouping with `utils/trackers.js#isSpaceDescriptor` (`trackerFolders` drops them and empty folders) |
 | `challenges` | `Record[]` | challenges **you created** (own repo and spaces). Joined ones live in the creator's repo (§2.14) |
 | `participations` | `Record[]` | your `challengeParticipant` records |
 | `follows`, `blocks` | `Record[]` | `value.subject` = DID |
 | `likes` | `Record[]` | `value.subject` = AT-URI |
 | `dashboards`, `widgets` | `Record[]` | widgets are flat; resolve with `widgetsForDashboard(uri)` |
-| `preferences`, `progress`, `referral`, `profile` | `Singleton \| null` | rkey `self`; also `null` when the read failed (§2.16) |
+| `preferences`, `progress`, `referral`, `profile`, `checkins` | `Singleton \| null` | rkey `self`; `null` means absent or not read yet on this device: a failed read keeps what the store held (§2.16) |
 | `runningTimer` | `{ trackerUri, startedAt, category, note } \| null` | the one global clock |
 | `timerConflicts` | `[{ trackerUri, startedAt, sessions: [{ rkey, endedAt, seconds }] }]` | sessions stopped on two devices |
 | `pendingReferrer` | `{ did, ref } \| null` | resolved `?ref=` inviter awaiting accept or decline |
-| `checkins`, `checkinRecords` | to add in P1.3 | §2.7 |
+| `checkinRecords` | `Record[]` | every check-in occurrence, oldest first (`trackerService.byOccurrence`); §2.7 |
 
 `Record` = `{ uri, cid, rkey, space?, value }`. `Singleton` = `{ uri, cid, rkey: 'self', value }`.
 Records created optimistically have `cid: null`.
 
 Non-reactive selectors (read current state, subscribe to nothing):
+`getTrackerState()` (the whole store),
 `entriesFor(uri)` (default `[]`), `trackerByUri(uri)` (`undefined`, not
 `null`, when missing), `trackersReady()`,
 `foldersContaining(uri)`, `participationForChallenge(challengeUri)`,
 `isFollowing(did)`, `isLiked(uri)`, `isBlocked(did)`, `blockedDids()`,
-`getDefaultEngagement()`, `isAutoShareEnabled()`, `spaceOf(record)`,
-`widgetsForDashboard(uri)`, `dashboardByUri(uri)`, `wasRefused(uri)`.
+`getDefaultEngagement()`, `getDefaultVisibility()`, `getShowStreak()`,
+`isAutoShareEnabled()`, `spaceOf(record)`, `canReference(dest, uri)` (the
+leak rule's check: may a record kept in `dest`, a space URI or null, store
+`uri`), `isLocalClock(running?)` (§2.8),
+`widgetsForDashboard(uri)`, `dashboardByUri(uri)`, `wasRefused(uri)`, and for
+check-ins `getCheckins()`, `checkinById(id)`, `checkinsPaused(now)`,
+`occurrenceByRkey(rkey)`, `occurrencesFor(checkinId, date?)`. Narrow
+subscriptions that re-render only on a check-in change: `useCheckinConfig()`
+(`state.checkins`), `useCheckinsKnown()` (the record is read or confirmed
+absent: a null `useCheckinConfig()` alone may be a failed read, so never print
+"No check-ins yet" on it), `useCheckinOccurrences()` (`state.checkinRecords`).
 `claimRefused(uri)` (and `useClaimRefused(uri, active)`, which claims each
 refusal while `active`) is for a screen that says itself a tracker wasn't
 saved: the dropped-write toast then counts it out (§2.1).
@@ -124,25 +139,32 @@ saved: the dropped-write toast then counts it out (§2.1).
 
 | Hook or store | Returns | Notes |
 |---|---|---|
-| `useClock()` (trackerStore) | `{ running }` (= `runningTimer`) | does not tick: run a 1 s interval and compute `Date.now() - Date.parse(running.startedAt)` |
+| `useClock()` (trackerStore) | `{ running }` (= `runningTimer`) | does not tick |
+| `useTrackerClock()` (`hooks/useTrackerClock.js`) | `{ running, liveSeconds, liveFor(uri) }` | ticks once a second while a clock runs, not at all otherwise; `liveFor(uri)` is the elapsed seconds when the clock is on that tracker, else 0. The same file has the clock's writes with their words: `startClockWithToast(tracker, { category? })` (starts in the last session's category, `lastCategoryFor`) and `stopClockWithToast()` ("Logged 1h 06m of Reading") |
 | `useTimerConflicts()` (trackerStore) | `timerConflicts` | |
+| `useForegroundResync()` (trackerStore) | | mounted once in `app/AppRoot.jsx`: `refresh()` when the page becomes visible or comes back from the back-forward cache, at most every 30 s counting every other resync (`startForegroundResync` is the plain form) |
 | `useSync()` (`state/syncStore.js`) | `{ online, pending, syncing, waited }` | written only by trackerStore; feeds the sync status slot (spec §10.5). `waited`: changes have waited 3 s without a break (the store's own timer) |
 | `useLeveling()` (`hooks/useLeveling.js`) | `{ stats, xp, sources, level, progress, title, earnedIds, earnedBadges, source: 'appview'\|'local', status, referrals, referralPerks, equippedBadge, claimedLevel, hasProgressRecord }` | local `deriveLeveling`, with the AppView XP swapped in when it loads (AV, falls back to local) |
-| `useUserLevel(did)` | `{ did, handle, xp, equippedBadge } \| null` | someone else's level (AV, module cache primed by feedService); level and title via `utils/leveling.js#levelingFromXp(xp)` |
+| `useUserLevel(did)` | `{ level, loading, failed, retrying, retry }`, `level` = `{ xp, equippedBadge } \| null` | someone else's level (AV, module cache primed by feedService); a failed read is never cached and is read again on `retry()`, the next mount and coming back online; level and title via `utils/leveling.js#levelingFromXp(xp)` |
 | `useOwnRecords()` (`hooks/useOwnRecords.js`) | `'known' \| 'wait' \| 'offline' \| 'failed'` | whether the store's lists of your own challenges, participations, follows, likes and blocks are the whole of them (`utils/ownRecords.js#ownRecordsState`: a whole load this session, or a snapshot painted offline with no load yet). Offer Join, Follow, Track this too or "none" on an absence only when `known`. One answer for every list: after a partial load it can't say which read failed. `ownRecordsNow()` outside React; `ownBlockRead()` → `{ blockedDids, localOutgoing }` for the AppView reads (§3.2) |
 | `useLoadRetry(key, shown, { retry, target })` (`hooks/useLoadRetry.js`) | `{ ref, busy, attempt, retry }` | Try again on a screen's own "didn't load" card: holds the load-error toast back while `shown` or busy (§5.3), busy while it reads and while the store's `retrying`, focus to `target()` (default `<main>`) when the card goes and back to Try again when it fails again; key the card's `Empty live` by `attempt` |
+| `useLoadErrorCard(active)` (`state/loadErrorStore.js`) | | a screen drawing its own failed-first-load card says so while `active`, and the app's toast (`LoadErrorPrompt`, §5.3) stands aside; `useLoadErrorCardShown()` is the toast's side |
+| `useRetryFocus()` (`hooks/useRetryFocus.js`) | `wrap(fn)` | wrap a Try again whose button goes away when the read brings content back: focus then moves to `<main>` rather than the top of the document |
+| `useFriendsAppView()` (`hooks/useFriendsAppView.js`) | `{ configured, live, state: 'dark' \| 'unknown' \| 'live' }` | is the AppView proven to answer this session (§3.1); `markAppViewLive()` from a read that came back with rows |
+| `useRemindersLive(asked)` (`hooks/useRemindersLive.js`) | bool | web push supported here, the server says reminders are set up, and notifications are allowed: copy that promises a reminder asks this as well as the device flag; `asked` false answers false without asking the server |
+| `useCheckinDevice()` (`state/checkinDevice.js`) | this device's check-in settings | times, windows, reminder flags, Later, Let go and the keyboard-shortcuts switch, kept in localStorage (§2.7) |
 | `useNotifications()` (`state/notificationStore.js`) | `{ items, lastSeen, loading, failed }` | with `unreadCount(items, lastSeen)`, `refreshNotifications()`, `markAllRead()`, `tsOf(n)`; read state is per device; `failed`: the last read didn't answer (a failed block read too), and the items already shown stay |
-| `useSpaces()` (`state/spaceStore.js`) | `{ status: 'idle'\|'checking'\|'ready'\|'unsupported', supported, reason: 'backend'\|'pds'\|null, personal, groups: [{ uri, authority, skey, mine }], membersBySpace, labelsBySpace, busy, error }` | §2.20 |
-| `useSpaceLeaderboard(challenge)` | `{ rows: [{ did, displayName, trackerUri, status }], loading, partial, error }` | private group standings, BFF `/spaces/read`, NET |
-| `useToasts()`, `pushToast(message, type = 'info', ttl = 3500, action = null)`, `dismissToast(id)` (`state/toastStore.js`) | `toasts[]` | `type` info, success, error; `action = { label, onAction }`; `ttl` 0 is sticky |
-| `useCelebration()`, `celebrate({ title, emoji })`, `clearCelebration()` | `{ pending }` | |
+| `useSpaces()` (`state/spaceStore.js`) | `{ status: 'idle'\|'checking'\|'ready'\|'unsupported', supported, reason: 'backend'\|'pds'\|null, personal, groups: [{ uri, authority, skey, mine }], membersBySpace, labelsBySpace, busy, error, errorStatus }` | `errorStatus`: the HTTP status of the last failed probe or listing (a 401 or 403 is a refusal signing in again can fix); §2.20 |
+| `useSpaceLeaderboard(challenge)` | `{ rows: [{ did, displayName, trackerUri, status }], loading, partial, error, retry }` | private group standings, BFF `/spaces/read`, NET; screens reach it through `hooks/useGroups.js` |
+| `useToasts()`, `pushToast(message, type = 'info', ttl = 3500, action = null, { dismissible = true } = {})` → id, `dismissToast(id)`, `toastShowing(id)` (`state/toastStore.js`) | `toasts[]` | `type` info, success, error; `action = { label, onAction }`; `ttl` 0 is sticky; `dismissible: false` has no close button (§5.3) |
+| `useCelebration()` (`state/celebrationStore.js`) | `{ pending, held, retracted }` | `celebrate({ title, kind })` → id, `retractCelebration(id)` (a completion taken back: dropped if not said yet, else its toast comes down), `clearCelebration()`, `holdCelebrations()` → release (the check-in's cards hold them; they are said once the last hold goes), `useCelebrationsHeld()` |
 | `useOnboarding()`, `openOnboarding()`, `closeOnboarding()` | `{ open }` | manual replay latch |
 | `useIsMobile()` | bool | `(max-width: 999px)`: the spec's 1000px breakpoint |
 | `useResolvedDid(actor)` | DID \| null | PDS when `actor` is a handle; null while resolving or on failure |
 | `useRecordUri()` | at-uri \| null | from `/profile/:actor/:nsid/:rkey` or `/space/:authority/:type/:skey/:did/:nsid/:rkey` params. `useRecordUriState()` → `{ uri, status, retry }` adds why there is none yet (`ready`, `resolving`, `missing`, `offline`, `failed`, from `useResolvedActor`) |
 | `useAvatarUrl(did, blob, fallback)` | URL | NET (`utils/images.js#resolveImageUrl`, cached per DID) |
-| `useWakeLock(active)` | | keeps the screen on (scorecard) |
-| `useKeyboardInset()` | sets `--kb` on `<html>` | optional |
+| `useWakeLock(active)` | | keeps the screen on (a live match: `screens/tracker/game/GameParts.jsx`) |
+| `useKeyboardInset()` | sets `--kb` on `<html>` | no screen uses it (§7.4) |
 
 ### 1.4 Tracker shape
 
@@ -151,9 +173,9 @@ saved: the dropped-write toast then counts it out (§2.1).
 the goal with `goalOf(t)`.
 
 Common `value` fields: `$type`, `name`, `description?`, `color?` (label id
-`brick slate mustard moss plum kraft`; absent means grey; always resolve with
-`utils/labels.js#labelOf`, which also maps legacy hexes), `icon?` (an emoji),
-`prompt?` (P1.1: the check-in question), `visibility: 'public' | 'unlisted'`,
+`brick slate mustard moss plum kraft`; absent means grey), `icon?` (an emoji),
+`prompt?` (the check-in question, at most 120 graphemes; `setTrackerPrompt(t,
+text)` trims, clamps and clears), `visibility: 'public' | 'unlisted'`,
 `engagement?: 'everyone' | 'followers' | 'following' | 'mutuals' | 'nobody'`
 (absent = everyone: a viewer applies the tracker's own field, never the owner's
 `preferences.defaultEngagement`, which is only stamped onto new trackers), `goal?`,
@@ -161,6 +183,14 @@ Common `value` fields: `$type`, `name`, `description?`, `color?` (label id
 includeStreak, message, trigger? }`, `archivedAt?`, `createdAt`, `updatedAt`.
 `reminders` is declared on three lexicons but never written: don't start, it
 publishes clock times (D-1).
+
+A tracker's colour and glyph, on every screen: `utils/trackerGlyph.js#colorIdOf(t)`
+(the label id for `data-label`, through `labelOf`, legacy hexes included;
+`'grey'` when it has none) and `screens/shared/TrackerGlyph.jsx`, which draws
+`glyphNameFor(t, { kind })` (its emoji, then a word in its name, then how it is
+logged, then its substrate; `scripts/check-glyphs.mjs`). A draft or a
+challenge's clone draws through `draftAsTracker(draft)` and
+`challengeAsTracker(value)`.
 
 | Substrate | Input methods, with plain words | Extra `value` fields |
 |---|---|---|
@@ -192,7 +222,7 @@ Goal status is derived, never stored:
 `utils/goals.js#deriveGoalStatus(tracker, entries, { now })` →
 `{ type: 'none'|'streak'|'reach'|'range'|'limit', met: bool|null, progress: 0..1|null, current, target, min, max, unit, direction, label, indeterminate }`
 (real numbers). `met` is `null` with no goal; never treat null as done.
-`now` only partly applies (§4.4).
+`now` is honoured throughout (§4.4).
 
 ### 1.5 Entry shape (`to.atpota.tracker.entry`)
 
@@ -223,7 +253,9 @@ A "No X today" is never an entry (D-2); it lives on the check-in occurrence (§2
 | comment | `subject, subjectDid?, subjectCollection?, text, visibility` (never kept in the store) |
 | dashboard | `title, description?, widgets: widgetUri[], color?, icon?, visibility, archivedAt?` |
 | dashboard.widget | `dashboard, tracker?, type: 'heatmap'\|'line'\|'area'\|'bar'\|'stat'` (the legacy UI also wrote undeclared `'distribution'`), `title?, config?: { rangeDays, period, aggregation, stat, showGoal, color, basis?, fieldKey? }` |
-| preferences | `hand, theme: 'system'\|'light'\|'dark', scheme, uiStyle, quickLog?, navOrder?, onboardedAt?, defaultEngagement?, haptics?, autoShareEnabled?` (`defaultVisibility?` from P1.4) |
+| preferences | `hand, theme: 'system'\|'light'\|'dark', scheme, uiStyle, quickLog?, navOrder?, onboardedAt?, defaultEngagement?, defaultVisibility?, showStreak?, haptics?, autoShareEnabled?` (`autoShareEnabled` is written by the store but not declared in the lexicon, §9.5) |
+| checkins | `checkins: [{ id, name, trackers: uri[], schedule: { kind, count?, period?, days? }, paused?, pauses? }], pausedUntil?, pauses?: [{ start, end? }]` (rkey `self`, §2.7) |
+| checkin | `checkin, date, n, answered?: uri[], skipped?: uri[], entries?: uri[]` (D-19), `startedAt, finishedAt?` (rkey `<id>-<YYYY-MM-DD>-<n>`) |
 | progress | `equippedBadge?, claimedLevel?` |
 | referral | `referrer: did, via` |
 | profile | `displayName?, description?, avatar?: blob, banner?: blob` |
@@ -240,22 +272,20 @@ means it returns a Promise. Every write is OFF unless marked NET.
 
 | Call | Does | Mode |
 |---|---|---|
-| `initTrackers(agent, did, handle?)` | paints the snapshot `tracker-cache-v2-<did>`, attaches online and offline listeners, counts the outbox, then flush and load. Idempotent per DID | the shell calls it once (§5) |
-| `load()` async | reads every collection in parallel and replaces state wholesale, merges space bundles, then resolves a pending referrer and forward-syncs connected trackers | NET (no-op offline) |
+| `initTrackers(agent, did, handle?)` | paints the snapshot `tracker-cache-v2-<did>`, binds `state/checkinDevice.js` to the DID, attaches the online listener, counts the outbox, then flush and load. Idempotent per DID; a different DID resets the store first | `app/effects/useBoot.js` calls it once signed in (§5.2) |
+| `resetTrackers({ forgetSnapshot })` | sign-out: memory back to empty and no agent; a load or drain still in flight drops its result. `forgetSnapshot` also deletes the snapshot and this device's check-in times and Later. The outbox is kept (its ops are keyed by DID and drain at the next sign-in) | `useAuth().logout` |
+| `load()` async | reads every collection in parallel. A collection whose read fails keeps what the store holds and the load counts as partial (`loadedAt` stays, `settledAt` moves); a failed entries read fails the whole load and keeps everything. Every write still queued or in flight is laid back over the result (`overlayLocalWrites`), so a record written while the reads ran doesn't vanish. Then it merges the space bundles, resolves a pending referrer and forward-syncs connected trackers. Started from `error`, it keeps `error` and sets `retrying` | NET (no-op offline) |
 | `refresh()` async | flush, then load (pull to refresh) | NET |
-| `flush()` → Promise | drains the outbox oldest `ts` first; a concurrent caller gets the in-flight promise, so `await flush()` really waits. A retryable error (offline, no status, 5xx, 408, 429, or the codes `OAUTH_SESSION_MISSING` and `VALIDATION_TRANSIENT_ERROR`) stops the drain and leaves the rest queued; any other error drops the op: dropped **puts** are said in one toast ("A change couldn't be saved and was reverted.", or "N changes couldn't be saved and were reverted.": a pass that drops more while it is up replaces it with the running count) and reload once the pass ends, a dropped **delete** goes silently. A dropped put of a tracker record is noted in `refused` (§1.2); a refusal a screen has claimed (`claimRefused`) is left out of the toast's count | NET |
+| `flush()` → Promise | drains the outbox oldest `ts` first; a concurrent caller gets the in-flight promise, so `await flush()` really waits. A public put whose record names a space URI anywhere is dropped before it is sent (the leak rule's backstop, toast "A change that would have made private space data public wasn't saved."). A retryable error (offline, no status, 5xx, 408, 429, or the codes `FRONTEND_SESSION_INVALID`, `OAUTH_SESSION_MISSING` and `VALIDATION_TRANSIENT_ERROR`) stops the drain and leaves the rest queued; any other error drops the op: dropped **puts** are said in one toast ("A change couldn't be saved and was reverted.", or "N changes couldn't be saved and were reverted.": a pass that drops more while it is up replaces it with the running count) and reload once the pass ends, a dropped **delete** goes silently. A dropped put of a tracker record is noted in `refused` (§1.2); a refusal a screen has claimed (`claimRefused`) is left out of the toast's count | NET |
 | `syncConnectedTracker(t, { history = false })` async → `{ ok, capped?, changed? }` | the connection reconcile behind `refreshConnection` and `backfillConnectedTracker` (§2.13); `load()` runs it forward for every connected tracker | NET |
+| `startForegroundResync()`, `useForegroundResync()` | §1.3 | |
 
-Risks to design around: a load replaces arrays wholesale, so a record written
-while its reads are in flight disappears until the next load (only the clock is
-protected); there is no periodic retry and no foreground resync (have the shell
-call `refresh()` on `visibilitychange` to visible); a 401
-`FRONTEND_SESSION_INVALID` is treated as permanent, so session expiry drops
-every queued op (puts and deletes); `loadAllTrackers` swallows a failed
-substrate read and that substrate vanishes from state and snapshot until the
-next good load; a failed `loadEntriesByTracker` (it doesn't catch) fails the
-whole load, and once `status` is `ready` that failure is silent (no error
-state, the old data stays).
+Risks left: a failed entries read fails the whole load; the store keeps
+everything, `settledAt` moves and `loadedAt` doesn't, so a screen built on
+`utils/trackerPage.js#missingState` or `screens/shared/LoadNotice.jsx#loadNotice`
+says the figures may be out of date (Home and Friends show the cache without a
+word: plan, "Known gaps P6.18 left"). There is no periodic retry beyond
+reconnect and the foreground resync.
 
 Outbox ops are keyed `did::collection::rkey`, or `did::space::collection::rkey`
 for a write into a space (`state/outbox.js#opKey`); a later write to the same
@@ -263,13 +293,14 @@ key replaces the queued op.
 
 ### 2.2 Logging, by input method
 
-The three ways to log: the one-tap action (`TrackerRow`, Home), the exact value
-(a check-in card, the tracker page, the log sheet), and a past day (the log
-sheet with a picked day).
+The three ways to log: the one-tap action (`hooks/useOneTap.js` over
+`utils/oneTap.js#oneTapFor`: a row on the Trackers list, Home with no check-in
+due), the exact value (a check-in card, the tracker page, the log sheet), and a
+past day (the log sheet with a picked day).
 
 | Input | One tap or card answer | Exact value | Past day | Notes |
 |---|---|---|---|---|
-| number · toggle | `tapToggle(t, entries, { note? })` flips today between kept and cleared | `logNumber(t, 1)` kept, `logNumber(t, 0)` a recorded miss | `logNumber(t, 1 \| 0, { date })`, or `editDay` when the day exists | `untapToggle(t, entries)` = `clearDay(t)`. See the open question below |
+| number · toggle | `tapToggle(t, entries, { note? })` flips today between kept and cleared | `logNumber(t, 1)` kept, `logNumber(t, 0)` a recorded miss | `logNumber(t, 1 \| 0, { date })`, or `editDay` when the day exists | `untapToggle(t, entries)` = `clearDay(t)`. A check-in's "No" is `logNumber(t, 0)` (D-21, below) |
 | number · counter | `stepCounter(t, delta = 1, { date?, note? })` → `Promise<{ ok, value }>` | `logNumber(t, total, { op: 'set' })` | `editDay` or `logNumber({ date })` | **`stepCounter` is the only tap path**: a serialized per-(uri, date) accumulator, so rapid taps never lose increments. Never reimplement taps with `logNumber`. It skips the guardrail check. Step = `value.entry.step` |
 | number · value | `applyPreset(t, preset, note?)` for a quick pick | `logNumber(t, scaled, { op })` | same with `{ date }` | **Sum-goal rule** (see below) |
 | number · rating | `logNumber(t, toStored(n, scale))` | same | same with `{ date }` | five buttons from `value.rating { min, max, labels }` |
@@ -278,7 +309,7 @@ sheet with a picked day).
 | list · choice | `addListEntry(t, { choice })` | | `{ choice, date }` | |
 | list · composer | `addListEntry(t, { text, title?, images? })` | | `{ ..., date }` | upload images first, NET (§2.9) |
 | dataset · form | `addRow(t, { fields, note?, images?, date? })` | | same with `date` | "Log the same again" = `addRow(t, { fields: lastRow.value.fields })` |
-| game · scorecard | `startGameSession`, rounds, `endGameSession` | `logGameSession(t, { rounds, opponent?, result?, date? })` (no UI yet) | `logGameSession({ date })` | §2.11 |
+| game · scorecard | `startGameSession`, rounds, `endGameSession` (`hooks/useGameMatch.js`) | `logGameSession(t, { rounds, opponent?, result?, date? })` (the log sheet's finished match) | `logGameSession({ date })` | §2.11 |
 | project | `toggleMilestone(t, milestoneId)` (manual steps only) | | | §2.12 |
 
 `logNumber(tracker, valueScaled, { date?, op?: 'add' | 'set', note? })` async → `{ ok }`.
@@ -287,17 +318,17 @@ connected tracker (toast) and a guardrail breach (`value.entry.min/max`,
 toast with the bound). It writes `{ tracker, trackerKind: 'number', date, value,
 visibility, createdAt: now, note? }`, and a new day may fire auto-share (§2.19).
 
-**Sum-goal rule.** For a `reach` goal with `aggregation: 'sum'`, the legacy
-tracker page wrote the delta (`logNumber(t, value - today, { op: 'add' })`)
-while the board and the Mark page wrote SET. Pick one behaviour and use it on
-every path (check-in card, list, tracker page, log sheet). The D2b card
-("Log 5.9 km", "5.9 km reaches 20") reads as an amount added to today; record
-the choice in `spec.md`.
+**Sum-goal rule** (decided: spec §5, and "Amounts outside a check-in" in spec
+§6). In a check-in an amount card writes the day's total, never a delta: an
+empty day with `logNumber`, a logged day rewritten with `editDay`. Outside a
+check-in (the log sheet, a tracker's page and its quick picks) an amount on a
+sum goal adds to the day (`op: 'add'`); every other number sets it. Editing a
+day from History always sets. The writes are worked out by
+`utils/trackerPageLog.js` (`amountPlan`, `numberWrite`, `presetWrite`).
 
-**Open question for P3.6 (not covered by D-2).** On a yes/no card, does
-"No, not today" write a recorded miss (`logNumber(t, 0)`, as the legacy
-"No" did) or a skip on the occurrence? A 0 on a toggle is a legitimate value
-(it breaks a streak honestly); a skip leaves the day empty. Ask the owner.
+**Yes/no "No"** (D-21): a recorded miss, `logNumber(t, 0)`, and the tracker
+counts as answered on the occurrence. A 0 on a toggle is a legitimate value
+(it breaks a streak honestly).
 
 The check-in logs through exactly these calls and never writes entries another
 way (D-2). "No run today" on an amount is a skip on the occurrence, never a 0.
@@ -317,8 +348,11 @@ way (D-2). "No run today" on an amount is a skip on the occurrence, never a 0.
 | `restoreEntry(t, entry)` async | Undo for any delete (an rkey-addressed re-put); also undoes a number `clearDay`. Sorts by `createdAt` or rkey, so a restored past entry can sit out of order until the next load. Not for an entry with photos: the PDS drops a deleted record's unreferenced blobs, so the re-put is refused. `entryActions.deleteEntry` offers no Undo for one (`photoCount`; its toast names the photos) and deletes it only after its `confirm` resolves true (the journal, History and a friend card ask with `journal/DeletePhotosSheet.jsx`); without a `confirm` it refuses (false, nothing written) |
 | `setEntryVisibility(t, entry, 'public' \| 'unlisted')` async → `{ ok }` | per-entry discoverability |
 
-One dispatch by substrate (salvage to `utils/entryActions.js`; copy the legacy
-`LogEntryActions` version, since `LogDetailSheet`'s mishandles games):
+One dispatch by substrate lives in `utils/entryActions.js`:
+`editTargetFor(tracker, entry)`, `deleteActionFor`, `deleteEntry(tracker,
+entry, { actions, toast, confirm, milestoneId })` (with Undo, none for an entry with
+photos, see `restoreEntry` above), `liveEntryFor`, `readingOf`, `photoCount`,
+`deletedWords`. The calls behind it:
 
 | Substrate | Edit | Delete | Undo |
 |---|---|---|---|
@@ -326,7 +360,7 @@ One dispatch by substrate (salvage to `utils/entryActions.js`; copy the legacy
 | time | `editTimeEntry` | `deleteTimeEntry` | `restoreEntry` |
 | list | `editListEntry` | `deleteListEntry` | `restoreEntry` |
 | dataset | `editRow` | `deleteRow` | `restoreEntry` |
-| game | the scorecard (`addGameRound`, `deleteGameRound`, `editGameRound`) | `deleteGameSession` | `restoreEntry` |
+| game | the scorecard (`hooks/useGameMatch.js` over `addGameRound`, `deleteGameRound`, `editGameRound`) | `deleteGameSession` | `restoreEntry` |
 | project step | `toggleMilestone` | `toggleMilestone` | `toggleMilestone` |
 
 `setVisibility(tracker)` does not restamp past entries, and the feed filters on
@@ -337,22 +371,25 @@ publishes its history.
 
 | Call | Does |
 |---|---|
-| `createTracker(substrate, fields, { space? })` async → tracker | TID rkey; record `{ $type, visibility: 'unlisted', ...fields, createdAt, updatedAt }`; a space forces unlisted; stamps `engagement` from `preferences.defaultEngagement` unless set or `'everyone'`. `fields` must already be lexicon-shaped: build them with the salvaged `utils/trackerDraft.js#buildFields(draft)` (§7) or `constants/onboardingPresets.js#buildPresetFields(preset)`. P1.4 stamps `defaultVisibility` when `fields.visibility` is undefined, so the new create flow must leave it undefined or seed it from the preference |
-| `copyTracker(substrate, record, source { uri, did?, handle? }, { space? })` async | Track this too, Duplicate, Discover save: strips timestamps and archive, forces unlisted, resets manual milestones (and strips `done` off linked ones), re-stamps `connection.connectedAt` and drops `backfilledAt`, adds `source`; keeps `share`, `engagement` and `goal` as they were |
+| `createTracker(substrate, fields, { space? })` async → tracker | TID rkey; record `{ $type, ...fields, createdAt, updatedAt }`. Visibility left undefined takes `preferences.defaultVisibility` (`getDefaultVisibility()`, absent: unlisted, D-6); a space forces unlisted. Stamps `engagement` from `preferences.defaultEngagement` unless set or `'everyone'`. Clamps `prompt`, and drops a `source` or a linked step the destination can't reference (the leak rule). `fields` must already be lexicon-shaped: build them with `utils/trackerDraft.js#buildFields(draft)` (`draftFromPreset(preset)` for a preset) |
+| `copyTracker(substrate, record, source { uri, did?, handle? }, { space?, visibility? })` async | Track this too, Duplicate, Discover save: strips timestamps, archive and the source's visibility, so the copy takes the account default (D-20; `visibility` overrides), resets manual milestones (and strips `done` off linked ones), re-stamps `connection.connectedAt` and drops `backfilledAt`, adds `source`; keeps `share`, `engagement` and `goal` as they were |
 | `updateTracker(t, fields)` async | merge; a key set to `undefined` is removed. Name, description, icon, color (`undefined` for grey), prompt, unit, presets, rating labels, counter step, categories, vocabulary, fields, rollups |
 | `toggleArchive(t)` | reads the passed object's `archivedAt` |
 | `setVisibility(t, 'public' \| 'unlisted')` | |
 | `setTrackerEngagement(t, mode \| '')` | `''` clears it, and viewers then read everyone (the account default is never inherited). Tracker settings save a real mode instead: `updateTracker(t, { engagement: utils/engagement.js#engagementToSave(mode) })` |
-| `applyEngagementToAll(mode)` async → count | overwrites per-tracker choices |
-| `deleteTracker(t)` async | deletes the record and **every entry** (bulk), removes it from folders. Does not clean linked milestones, widgets, participations, a running clock on it, or (P1.3) `checkins.trackers[]`: add that cleanup in P1.3 or skip unknown URIs at read time |
+| `applyEngagementToAll(mode, { include? })` async → count | overwrites per-tracker choices; `include(t)` narrows the set (You's settings leave out space trackers); a tracker already on `mode` is counted, not rewritten |
+| `setTrackerPrompt(t, prompt)` | the check-in question, trimmed and clamped to 120 graphemes (`PROMPT_MAX`); `''` clears it |
+| `deleteTracker(t)` async | deletes the record and **every entry** (bulk), removes it from folders and from every check-in's `trackers` (past occurrences keep the URI), cancels a clock running on it, and forgets a refusal noted for it. It doesn't clean linked milestones, widgets or participations: readers skip unknown URIs |
 
 Locked once entries exist (print why, spec §7: "fixed once you log"):
 `inputMethod`, number `scale`, `rating.min/max`, dataset field `type` and
-`scale`, a rating column's range. Reason text: salvage
-`trackSettingsView.lockNote(count, what)`. Fixed at create: the destination
-(public repo or a space). Never locked: everything else. Gaps to know: game
-settings (round fields, scoring, format, result mode) have no editor after
-create; `polarity` (build or break a habit) is never stored, it only seeds the
+`scale`, a rating column's range, and for a game once matches exist the
+format, a cricket scorecard, a score column's type and precision once it holds
+data, and the column the score adds up (`utils/gameScorecard.js#gameLocks`,
+`screens/tracker/settings/GameEditor.jsx`). Reason text:
+`utils/trackerSettings.js#lockNote(count, what)`. Fixed at create: the
+destination (public repo or a space). Never locked: everything else. Gaps to
+know: `polarity` (build or break a habit) is never stored, it only seeds the
 default goal; changing `scale` with zero entries does not rescale stored
 presets or the goal; renaming a category or choice word does not rewrite past
 entries; guardrails (`entry.min/max`) have no editor.
@@ -361,9 +398,9 @@ entries; guardrails (`entry.min/max`) have no editor.
 
 | Call | Does |
 |---|---|
-| `setGoal(t, goal)` | write a complete `#goal`; build it with the salvaged `utils/goalForm.js` (§7) |
+| `setGoal(t, goal)` | write a complete `#goal`; build it with `utils/goalForm.js` (through `hooks/useGoalForm.js`) |
 | `clearGoal(t)` | |
-| read | `deriveGoalStatus(t, entriesFor(t.uri), { now })`; "is Save offered" with `goalEquals(a, b)`; words with `goalWords(t, goal)` and `paceWords(t, goal)`; the last N periods with `goalPeriods(t, entries, goal, 4)` (all salvaged, §7) |
+| read | `deriveGoalStatus(t, entriesFor(t.uri), { now })`; "is Save offered" with `goalEquals(a, b)`; the last N periods with `goalPeriods(t, entries, goal, 4)` (both `utils/trackerSettings.js`); words with `goalWords(t, goal)` and `paceWords(t, goal)` (`utils/goalText.js`) |
 
 ### 2.6 Folders (D-13: a grouping on Trackers, no screen of its own)
 
@@ -371,61 +408,73 @@ entries; guardrails (`entry.min/max`) have no editor.
 `updateFolder(folder, fields)` async, `toggleFolderMember(folder, memberUri)`,
 `deleteFolder(folder)` async (trackers stay), `foldersContaining(uri)`.
 Members may include challenge URIs: keep them when saving (the legacy editor
-dropped them). Only same-repo members (`sameRepo`): the store doesn't check, so
-the UI must. Skip group descriptor folders (§1.2). D-13 leaves no folder
+dropped them). Only same-repo members: the store drops any other and says so
+(toast, §2.23), and the UI offers only `sameRepo` ones. Skip group descriptor
+folders (`utils/trackers.js#isSpaceDescriptor`, §1.2). D-13 leaves no folder
 screen: grouped by folder, the Trackers list is their home
 (`screens/trackers/FolderTools.jsx`: New folder, and each folder's Edit and
-Delete; the sheet sets the name, the trackers and their order). The record
-has no order field, so folders keep the store's order among themselves.
+Delete; the sheet sets the name, the trackers and their order, with
+`utils/boardGroups.js#folderPickList`, `moveMember` and `folderMembersToSave`).
+The record has no order field, so folders keep the store's order among
+themselves.
 
-### 2.7 Check-ins (to add in P1.3; nothing exists yet)
+### 2.7 Check-ins
 
-From D-1, D-2, D-11 and the lexicon drafts in §9. Names are proposals; P1.3
-settles them and updates this table.
+From D-1, D-2, D-11, D-17 and D-19; the lexicons are in §9.
 
-| Piece | Where | Proposed API |
+| Piece | Where | Calls |
 |---|---|---|
-| Setup singleton `to.atpota.tracker.checkins`, rkey `self` | PDS, public | `state.checkins` (Singleton \| null); `saveCheckins(fields)` merge-write like `savePreferences` (OFF) |
-| Occurrences `to.atpota.tracker.checkin`, rkey `<id>-<YYYY-MM-DD>-<n>` | PDS, public | `state.checkinRecords` (`Record[]`); `startOccurrence(checkinId, date, n)`, `answerOccurrence(rkey, trackerUri)`, `skipOccurrence(rkey, trackerUri)`, `finishOccurrence(rkey)`: each an `enqueuePut` on the deterministic rkey, so every edit to one occurrence coalesces into one outbox op |
-| This device's times, random windows, reminder choices | localStorage keyed by DID, e.g. `tracker-checkin-device-<did>` | `getCheckinDevice()`, `setCheckinDevice(id, { times?, window?, remind? })` |
-| Later | localStorage keyed by DID, e.g. `tracker-checkin-later-<did>` | `laterFor(id, date)`, `setLater(id, date, trackerUri)` |
-| Pure logic | `src/utils/checkin.js` (P1.2) | occurrences for a day or week, seeded random times, due/waiting/done, the queue, Later, catch-up until noon, streaks; `occurrenceRkey(id, date, n)`, `parseOccurrenceRkey(rkey)` (§9.3) |
+| Setup singleton `to.atpota.tracker.checkins`, rkey `self` | PDS, public | `state.checkins`; `saveCheckins(fields)` (merge-write), `createCheckin({ id?, name, trackers?, schedule?, paused? })` → check-in \| null (at most 32: "You can have up to 32 check-ins."), `updateCheckin(id, fields)`, `deleteCheckin(id)` (past occurrences stay; this device forgets its times), `reorderCheckins(ids)`, `reorderCheckinTrackers(id, uris)`, `moveCheckinTracker(id, uri, toIndex)`, `toggleCheckinTracker(id, uri)`, `setCheckinPaused(id, bool)`, `pauseCheckins(until)` → `{ ok }`, `resumeCheckins()`; a pause is recorded in `pauses` so its days stay out of streaks. Reads: §1.2 (`getCheckins`, `checkinById`, `checkinsPaused`, `useCheckinConfig`, `useCheckinsKnown`). Over a record not known on this device each write reads it first or refuses (§2.16). OFF |
+| Occurrences `to.atpota.tracker.checkin`, rkey `<id>-<YYYY-MM-DD>-<n>` | PDS, public | `state.checkinRecords`; `startOccurrence(id, date, n)` → Record (idempotent: one already there comes back untouched), `answerOccurrence(occ, uri, { entryRkey?, entryUri? })` (pass the entry a time, list, dataset or game answer wrote, D-19; a number answer needs none), `skipOccurrence(occ, uri, …)`, `unanswerOccurrence(occ, uri, { reopen? })`, `finishOccurrence(occ)` (keeps the first `finishedAt`); `occ` is the rkey or the Record, each → `{ ok }`; aliases `answerInOccurrence`, `skipInOccurrence`, `unanswer`. Reads: `occurrenceByRkey`, `occurrencesFor(id, date?)`, `useCheckinOccurrences()`. Every edit to one occurrence coalesces on its key, and the drain merges a put with the PDS copy another device may have written (`utils/checkinFlowMerge.js`). OFF |
+| This device (localStorage, by DID) | `tracker-checkin-device-<did>`, `tracker-checkin-later-<did>`, `tracker-home-letgo-<did>`; `tracker-keyboard-shortcuts` device-wide (D-17) | `state/checkinDevice.js`: `useCheckinDevice()`, `getCheckinDevice()`, `deviceSettingsFor(id)` → `{ times, window, remind }`, `setCheckinDevice(id, { times?, window?, remind? })`, `laterFor(id, date)`, `setLater(id, date, uri, on)`, `clearLater(id, date)`, `letGoSet()`, `setLetGo(key, on)` (last night's catch-up let go, D1b), `keyboardShortcutsEnabled()`, `setKeyboardShortcuts(on)`. Sign-out forgets the account's keys and drops the push subscription (`settleDeviceSignOut`) |
+| Pure logic | `utils/checkin.js` | occurrences for a day, seeded random times, due, waiting and done (`occurrenceStates`), the queue (`queueFor`), Later, catch-up until noon (`catchUpFor`), `streak`, `occurrenceRkey(id, date, n)` and `parseOccurrenceRkey(rkey)` (§9.3); the flow and its summary `utils/checkinFlow.js` (through `hooks/useCheckinFlow.js`); setup `utils/checkinSetup.js` (through `hooks/useCheckinSetup.js`); Let go `utils/homeLetGo.js`; `scripts/check-checkin.mjs`, `check-checkin-flow.mjs`, `check-checkin-setup.mjs` |
 
-Rules: never put a space tracker in `checkins.trackers[]` or an occurrence's
-`answered`/`skipped` (both are public: the leak rule); a skip is never an entry
-and earns no XP; entries logged outside a check-in (Trackers, MCP, connection
-sync) must count as answered for once-a-day number trackers or the queue asks
-again; `checkins` is one record, so two offline devices editing different
-check-ins are last-write-wins for the whole record; never reuse a deleted
-check-in's `id` (its old occurrence rkeys would collide). Add the new slices to
-`persist()`, `initTrackers`, the `load()` reset, `exportAllJson` and the
-harness snapshot (§10).
+Rules: a space tracker never goes into `checkins.trackers[]` or an
+occurrence (both are public: the leak rule): the setup writes drop it and say
+"Trackers in a private space can't be in a check-in.", and the answer calls
+return `{ ok: false }`; a skip is never an entry and earns no XP; a number
+tracker logged today outside a check-in counts as answered, except a counter,
+whose day is a running count (`utils/checkin.js#asksAgainAfterLogging`);
+`checkins` is one record, so two offline devices editing different check-ins
+are last-write-wins for the whole record; a new check-in's `id` never reuses
+one a past occurrence names (its old occurrence rkeys would collide).
 
 ### 2.8 Time and the running clock
 
 The clock is the PDS singleton `to.atpota.tracker.timer/self`, so it follows
-the account across devices. Never build a device-local clock.
+the account across devices. The one exception is a clock on a space tracker,
+which lives only on this device (the leak note below); don't build any other
+device-local clock.
 
 | Call | Does |
 |---|---|
 | `startClock(t, { category?, note? })` async | stops and commits any running clock first (returns that result, or `null`); if that one can't commit (archived), the new one doesn't start. It checks neither the substrate nor archive on the new tracker: a clock started on an archived tracker commits only after it is unarchived, and one started on a non-time tracker never commits (every stop returns `{ ok: false }` and the clock keeps running until `cancelClock()`). Pass a live time tracker |
-| `stopClock()` → `Promise<null \| { ok, rkey } \| { ok: false }>` | single-flight; under 1 s is discarded (`null`); tracker gone: discarded when the store is `ready`, kept before hydration (`null`); archived: toast, keeps running, `null`; else `addTimeEntry`, and the singleton is deleted only on `ok`. The store pushes no success toast: the legacy `RunningClockChip` toasts "Logged 42m" itself, so every Stop button must do the same |
+| `stopClock()` → `Promise<null \| { ok, rkey } \| { ok: false }>` | single-flight; under 1 s is discarded (`null`); tracker gone: a public clock is discarded once the store is `ready` and kept before (`null`); a space clock whose tracker hasn't loaded keeps running ("This clock's tracker hasn't loaded yet. Try again in a moment."), and one whose tracker is gone for good is discarded ("This clock's tracker is gone, so its session wasn't saved."); archived: toast, keeps running, `null`; else `addTimeEntry`, and the singleton is deleted only on `ok`. The store pushes no success toast: every Stop goes through `hooks/useTrackerClock.js#stopClockWithToast` ("Logged 1h 06m of Reading") |
 | `cancelClock()` async | discard with no entry |
+| `restoreClock(running)` async → `{ ok }` | puts back a clock `startClock` stopped (the check-in's Undo), as it was; only while no clock runs |
+| `isLocalClock(running?)` | the clock is on a space tracker: kept on this device only |
+| `settleLocalClock()` async → bool | commits a device-local clock before sign-out; false when it couldn't (`logout` then asks) |
 | `setClockCategory(category \| null)`, `setClockNote(note)` | re-put the singleton |
 | `addTimeEntry(t, { startedAt, endedAt, category?, note?, durationSeconds? })` async → `{ ok, rkey }` | refuses non-time (silent), archived (toast), invalid dates; `date` = local day of the start |
 | `resolveTimerConflict(trackerUri, dropRkeys[], { keep? })` async → `{ ok }` | keep one stop, delete the others; with `keep`, refuses (deletes nothing) when that session is already gone. `deleteTimeEntry`, `editTimeEntry` and a time `restoreEntry` recompute `timerConflicts`, and the page reads them against the live sessions (`timeTracking.liveConflicts`) |
 
 Reads: `analytics.sessionsForDay(entries, dateKey)`,
 `durationByCategory(entries, { rangeDays })`, `dailyDurationTotals(entries)`.
-Format: `utils/duration.js#formatDuration(seconds)` gives `1h 6m`, `2h`, `45m`;
-spec §7 wants `1h 06m`, so add a padded variant (check share text before
-changing the existing one). `formatClock` gives the ticking `MM:SS`/`H:MM:SS`.
-"Start the last clock": salvage `readLastClock(did)`/`writeLastClock(did, uri)`
-(localStorage `tracker-last-clock`) to `utils/clock.js` if the new UI keeps it.
+Format: `utils/duration.js#formatDurationPadded(seconds)` gives spec §7's
+`1h 06m`; `formatDuration` stays `1h 6m`, `2h`, `45m` for share text.
+`formatClock` gives the ticking `MM:SS`/`H:MM:SS`. The page and the strip read
+`utils/timeTracking.js` (`clockModel`, `todaySessions`, `weekByCategory`,
+`categoryChoices`, `liveConflicts`, the category edits). `utils/clock.js` holds
+`readLastClock(did)`, `writeLastClock(did, uri)` (localStorage
+`tracker-last-clock`), `elapsedSeconds`, `timeTrackers` and
+`armedClockTracker`; "Start the last clock" has no screen
+(`hooks/useArmedClock.js` is unreferenced, §7.4).
 
 Leak: the timer singleton is public and stores the tracker URI, so a clock on
-a space time tracker publishes the space URI. Fix in the store before P6.4 or
-P6.10 lets a space time tracker start a clock.
+a space tracker never writes it: the clock lives only in this device's store
+and snapshot (`isLocalClock`), a singleton naming a space tracker (written
+before that rule) is moved to the device and deleted at the next load, and
+the strip says "Only on this device" (`app/RunningClock.jsx`).
 
 ### 2.9 Lists
 
@@ -440,27 +489,32 @@ outbox), then `addListEntry({ ..., images })`. Show them with
 `prepareImage` passes a file of 950 KB or less through untouched (unless it is
 HEIC/HEIF) and re-encodes anything larger as JPEG, long edge at most 2048px,
 under 950 KB, throwing "That image is too large even after resizing." when no
-quality step fits. Both upload helpers call it, so a screen never does. A
-choice-list entry can't be re-picked
-in the legacy composer; the new one should allow it.
+quality step fits. Both upload helpers call it, so a screen never does. The
+log sheet re-picks an entry's word, or None, through `editListEntry(…, {
+choice })` (`screens/log/JournalBody.jsx`); a journal's page, its photos and
+the composer's rules are `utils/journal.js` (photos through
+`hooks/useJournalPhotos.js`; new ones wait in `hooks/useImageDrafts.js` until
+they upload).
 
 ### 2.10 Datasets
 
 `addRow(t, { fields, date?, note?, images? })` async → `{ ok, rkey }` (at least
 one keyed field; never writes `value`), `editRow`, `deleteRow`. Build `fields`
 with `draftToFields(fieldDefs, draft)`; prefill with `rowToDraft(fieldDefs,
-entry)` or `blankDraft(fieldDefs)` (salvaged, `utils/dataset.js`). `required`
-columns are enforced nowhere today: enforce them in the new form. Rollups:
+entry)` or `blankDraft(fieldDefs)` (`utils/dataset.js`). `required` columns
+are checked by `dataset.js#missingRequired(fieldDefs, draft)` in the log sheet
+and the check-in's workout form (`screens/checkin/WorkoutForm.jsx`). Rollups:
 `analytics.parseRollupExpr(expr, keys)` (throws on bad input),
-`evalRollup(ast, vars)`, and the salvaged `rowRollup(entry, ast, fieldScales)`.
-`NUMERIC_FIELD_TYPES` differs between copies (with or without `toggle`):
-settle it once in `utils/dataset.js`.
+`evalRollup(ast, vars)`, and `dataset.js#rowRollup(entry, ast, fieldScales)`.
+`NUMERIC_FIELD_TYPES` (with `toggle`) is the one list; `MEASURE_FIELD_TYPES`
+(without it) is what a best or headline figure reads (`headlineMeasure`,
+`bestPerField`, `weeklyVolume`, `lastSession`).
 
 ### 2.11 Games
 
 `startGameSession(t, { opponent?, date? })` → `{ ok, rkey }`;
 `addGameRound(t, session, { fields, oppFields? })`;
-`editGameRound(t, session, index, round)` (no UI yet);
+`editGameRound(t, session, index, round)`;
 `deleteGameRound(t, session, index)` (on a finished match whose result came
 from its scores, the three round writes work the result out again; one picked
 by hand stays); `endGameSession(t, session, { result? })` (ends a live match:
@@ -468,8 +522,11 @@ stamps `endedAt`, may auto-share); `setGameResult(t, session, result)` (a
 correction: keeps `endedAt` and the day, never shares);
 `setGameOpponent(t, session, name)`;
 `deleteGameSession(t, session)`; `logGameSession(t, { rounds, opponent?,
-result?, date? })` (a past match, no UI yet). The live match: salvaged
-`liveMatchRkey(entries)` (latest entry with no `endedAt` and no `result`).
+result?, date? })` (a past match, from the log sheet). The live match:
+`utils/game.js#liveMatchRkey(entries)` (latest entry with no `endedAt` and no
+`result`); a match's state and writes: `hooks/useGameMatch.js` over
+`utils/gameScorecard.js`; the record and words: `utils/game.js`
+(`matchRecord`, `recordLine`, `scoreWord`, `endButton`).
 Totals and results: `analytics.gameSessionTotal(session, scoring, { side:
 'mine'|'opp', scale })`, `deriveGameResult`, `isFinishedMatch`,
 `winLossRecord`, `headToHead`, `sessionScoreSeries`. Cricket:
@@ -493,10 +550,14 @@ Reads: `projectMilestoneStatus(project)` →
 (use this one, not `trackerService.projectPercent`). A linked target needs an
 active goal, not archived, same repo. "Mark the next step": the first
 milestone with `!done && !linked`. Pace: `utils/pace.js#projectPace({
-startDate, targetDate, actualPct, today })`.
+startDate, targetDate, actualPct, today })`. The steps a page, its settings
+and New tracker read: `utils/project.js` (`resolveMilestones`, `stepsInOrder`,
+`linkedNote`, `projectSpan`) and `utils/projectSteps.js` (the steps model, its
+edits and words), with `hooks/useProjectSteps.js` for the writes.
 
-Leak: `putProject` enqueues without a space, so a project in a space would be
-rewritten into the public repo. Fix before P6.10 offers projects in spaces.
+Leak: `putProject` writes the project back where it lives (a space project
+into its space) and drops a linked step its repo can't reference
+(`keepReachableLinks`); linking one is refused with a toast (§2.23).
 
 ### 2.13 Connections (auto-tracking; number only, `isConnectable`)
 
@@ -524,7 +585,7 @@ why. `distinct` and `sum` need a field: `utils/connectionForm.js#connectionBlock
 
 | Call | Does |
 |---|---|
-| `createChallenge(fields, { space? })` async | default public (unlisted in a space); `fields.template` from the salvaged `templateFromTracker` or `templateFromDraft` (§7) |
+| `createChallenge(fields, { space? })` async | default public (unlisted in a space); `fields.template` from `utils/challenge.js#templateFromTracker` (New challenge builds the whole record with `utils/groups.js#challengeFields`) |
 | `updateChallenge(c, fields)`, `deleteChallenge(c)` async | substrate and template are fixed after create |
 | `joinChallenge({ challengeUri, trackerUri, substrate, joinedVia?, displayName? })` async | bind your tracker; deterministic rkey (rejoining upserts); written into the challenge's space if it has one |
 | `joinChallengeByClone(challenge, displayName?)` async → tracker \| null | copy the template (`inputMethod`, `unit`, `scale`, `rating`, `vocabulary`, `categories`, `fields`, `rollups`; a project's milestones reset with `startDate` now) plus the challenge goal into a new public (or in-space, unlisted) tracker named after the challenge, back-link it with `source: { uri: challenge }`, and join with `joinedVia: 'clone'`. `null` when the challenge has no `substrate` |
@@ -534,32 +595,38 @@ why. `distinct` and `sum` need a field: `utils/connectionForm.js#connectionBlock
 
 D-3: default to your existing tracker when it is compatible (same substrate,
 unit, scale and aggregation, public, and `sameRepo` with the challenge),
-otherwise the copy; the other option is one tap away. The unit, scale,
-aggregation and public checks are new: write
+otherwise the copy; the other option is one tap away:
 `utils/challenge.js#compatibleTrackers(challenge, trackers, spaceOf)`. A joined
 challenge you didn't create is read with `getRecordFromPds(ownerDid,
-collection, rkey)` (PDS). Public cross-user standings have no reader (the
-`sql/020` view is unused); group standings work today via
-`useSpaceLeaderboard`. Pure helpers: `utils/challenge.js#rankDescriptor`,
-`challengeLifecycle(value, now)`, `LIFECYCLE_LABEL`, `challengeProgressFor`,
-`rankParticipants`, and the salvaged `utils/challengeView.js` (§7).
+collection, rkey)` (PDS) through `hooks/useChallengeRecord.js`. Public
+cross-user standings come from `services/challengeService.js#loadChallengeStandings`
+(AV, the `trackerapp_challenge_leaderboard` view, §3.17) through
+`hooks/useChallengeStandings.js` and `hooks/useChallengeBoard.js` (the board a
+screen draws, public or group); group standings from the members' repos
+(`useSpaceLeaderboard`, through `hooks/useGroups.js`). Pure helpers:
+`utils/challenge.js` (`rankDescriptor`, `challengeLifecycle(value, now)`,
+`LIFECYCLE_LABEL`, `challengeProgressFor`, `rankParticipants`,
+`CHALLENGE_SUBSTRATES`, `buildTemplate`, `metricFor`, `goalAggregation`),
+`utils/challengeView.js`, `utils/groups.js` (rows, ranks, `gapWords`,
+`challengeColor`, New challenge's draft) and `utils/challengeEdit.js` (owner
+edit, leaving).
 
-**Game challenges are broken end to end.** `constants/kinds.js#isChallengeEligible`
-allows `game`, so the legacy create flow offers it, but the challenge
-lexicon's `substrate` enum, its `#template.inputMethod` enum (no `scorecard`)
-and the participant's `trackerKind` enum all leave `game` out, and the
-template carries no `roundFields`, `scoring`, `format` or `resultMode`, so
-`joinChallengeByClone` builds a game tracker without the `roundFields` its
-lexicon requires. Until a lexicon change adds them (additive, §9.5), the new
-UI must exclude game from challenges.
+**Game challenges.** `constants/kinds.js#isChallengeEligible` allows `game`,
+but the challenge lexicon's `substrate` enum, its `#template.inputMethod` enum
+(no `scorecard`) and the participant's `trackerKind` enum all leave `game`
+out, and the template carries no `roundFields`, `scoring`, `format` or
+`resultMode`, so `joinChallengeByClone` would build a game tracker without the
+`roundFields` its lexicon requires. The UI leaves game out
+(`utils/challenge.js#CHALLENGE_SUBSTRATES`) until a lexicon change adds them
+(additive, §9.5).
 
 ### 2.15 Social
 
 | Call | Does |
 |---|---|
-| `followUser(did)`, `unfollowUser(did)` | deterministic rkey; follow no-ops on yourself or someone you follow |
-| `likeSubject({ subjectUri, subjectDid?, subjectCollection? })`, `unlikeSubject(subjectUri)` | for feed items, `subjectCollection = feedService.FEED_SUBJECT_COLLECTION` |
-| `postComment({ subjectUri, subjectDid?, subjectCollection?, text, visibility = 'public' })` async → `{ uri, rkey, value }` | **not kept in state**: hold your own replies in a module cache until the AppView indexes them. On a group-space subject the comment is written into that space (the group type declares `comment`), but the returned `uri` is still public-form |
+| `followUser(did)`, `unfollowUser(did)` | deterministic rkey; follow no-ops on yourself, someone you follow, or someone you block |
+| `likeSubject({ subjectUri, subjectDid?, subjectCollection? })` → `{ ok }`, `unlikeSubject(subjectUri)` | for feed items, `subjectCollection = feedService.FEED_SUBJECT_COLLECTION`; a space subject is refused (`{ ok: false, reason: 'space' }`, toast) |
+| `postComment({ subjectUri, subjectDid?, subjectCollection?, text, visibility = 'public' })` async → `{ uri, rkey, space?, value }` \| null | **not kept in state**: hold your own replies in a module cache until the AppView indexes them. On a group-space subject the comment is written into that space (the group type declares `comment`, visibility unlisted) and the returned `uri` is space-form; on a personal-space subject it is refused (null, toast) |
 | `blockUser(did)`, `unblockUser(did)` | block also unfollows; never notifies |
 | `setDefaultEngagement(mode)`, `getDefaultEngagement()` | account default "Who can like and reply": what new trackers are stamped with (`createTracker`), never read by a viewer; `applyEngagementToAll` stamps it onto existing ones |
 
@@ -581,39 +648,52 @@ until your likes are known (`useOwnRecords()`) it takes the AppView's
 `likedByMe` as yours unless you unliked it this session. While the AppView is
 dark, following and mutuals gates deny everyone but the owner.
 
-Leak: `likeSubject` on a space entry and `postComment` on a personal-space
-subject write public records holding the space URI. Hide like and reply on
-space items.
+Leak: a like is refused on any space item and a reply on a personal-space
+item (the records would be public and name the space URI); hide both there
+rather than offer a control that is refused.
 
 ### 2.16 Preferences, profile, progress
 
 | Call | Does |
 |---|---|
-| `savePreferences(fields)` async | merge-write the singleton (theme, haptics, defaultEngagement, onboardedAt, autoShareEnabled; defaultVisibility from P1.4) |
+| `savePreferences(fields)` async | merge-write the singleton (theme, haptics, defaultEngagement, defaultVisibility, showStreak, onboardedAt, autoShareEnabled) |
 | `setHaptics(bool)` | |
-| `saveProfile(fields)` async | merge; a `null` field deletes the key; upload blobs first with `utils/images.js#uploadBlobImage(oauthClient, file)` (NET) |
+| `setDefaultVisibility(v)`, `getDefaultVisibility()` | the visibility new trackers and copies get (D-6, D-20) |
+| `setShowStreak(bool)`, `getShowStreak()` | "Show my streak on my profile" on the public preferences record, so other people's clients can honour it (D-10, D-16) |
+| `saveProfile(fields)` async → `{ ok }` | merge; a `null` field deletes the key; upload blobs first with `utils/images.js#uploadBlobImage(oauthClient, file)` (NET); refused (toast) when the record isn't known on this device and can't be read now |
 | `getBskyProfileRecord()` | NET read of `app.bsky.actor.profile/self`: the record's `value` (not a `Record`), or null when absent, offline or failed |
-| `importBskyProfile()` → `{ ok } \| { ok: false, empty: true }` | NET read, then saves; re-references the blob CIDs (no upload) |
+| `importBskyProfile()` → `{ ok, refused } \| { ok: false, empty: true }` | NET read, then saves; re-references the blob CIDs (no upload) |
 | `saveProgress(fields)`, `equipBadge(id \| '')`, `markLevelClaimed(level)` | |
 | display | `utils/profile.js#effectiveProfile(profileValue, session)` → `{ hasCustom, handle, displayName, description, avatarBlob, bannerBlob, bskyAvatarUrl }`; `DISPLAY_NAME_MAX` 64, `BIO_MAX` 256 |
 
-Risk: the singleton loaders return `null` on any error, so a failed read looks
-like "no record", and the next merge-write (`completeOnboarding`,
-`markLevelClaimed`, a theme change) then overwrites the remote record built
-from `{}`. Don't write a singleton in reaction to a load that may have failed
-(for example, gate the level adopt on a successful online load).
+A failed singleton read keeps the value the store held (the loaders throw on
+a failed read and return `null` only for an absent record). A merge-write over
+a singleton not yet known on this device reads the record first
+(`confirmSingleton`), or refuses: preferences, profile and check-ins say "Your
+settings haven't loaded yet. Try again in a moment." (or "Your profile…",
+"Your check-ins…"), and progress refuses quietly (its caller tries again).
+`LevelWatcher` adopts a first level only after a complete load (`loadedAt`).
+Still, don't write a singleton in reaction to a load that may have failed.
 
 ### 2.17 Onboarding
 
 `completeOnboarding()` (sets `preferences.onboardedAt`);
 `seedOnboarding(items: [{ id, substrate, fields }], groups: [{ name, icon?, ids }])`
 async → created trackers (dedupes ids, creates folders, starts connection
-sync). Presets: `constants/onboardingPresets.js#PERSONAS`, `ESSENTIALS`,
-`PRESETS`, `getPersona(id)`, `getPreset(id)`, `buildPresetFields(preset)`.
-Salvage `buildGroups(selectedIds, essentials)` to `utils/onboarding.js`. P6.2
-adds: create Morning and Evening `times` check-ins with `saveCheckins` and this
-device's times; pass `preset.prompt` through `buildPresetFields` once presets
-carry questions.
+sync). First run (`screens/onboarding/FirstRun.jsx`) passes no folders: its
+items come from `utils/firstRun.js#seedItemsFor(ideas, visibility)` (the New
+tracker producer, `trackerDraft.js#draftFromPreset` and `buildFields`, with the
+question as `prompt` and the visibility chosen); then it writes the Morning
+and Evening `times` check-ins with `createCheckin` (or `updateCheckin` on a
+replay) and this device's times with `setCheckinDevice`
+(`utils/firstRun.js#checkinWrites`, `deviceTimesWrite`), then
+`completeOnboarding()`. Ideas: `utils/firstRunIdeas.js` (`IDEAS`,
+`ideaGroups`, over `constants/onboardingPresets.js#PERSONAS` and `PRESETS`).
+Profile: `utils/firstRunProfile.js` (`probeBskyProfile`, `profileWrite`) with
+`hooks/useProfileDraft.js#commitOnboardingProfile`. The gate's predicates:
+`utils/onboarding.js#needsOnboarding(state, sync)`, `looksFirstRun(state)`.
+`constants/onboardingPresets.js#buildPresetFields` and
+`utils/onboarding.js#buildGroups` and `folderDefsFor` are no longer called.
 
 ### 2.18 Referral
 
@@ -628,7 +708,7 @@ in `main.jsx` before the router. Ladder: §3.6.
 |---|---|
 | `saveShareConfig(t, cfg)` | `share: { enabled, every, includeStreak, message, trigger }` |
 | `setAutoShareEnabled(bool)`, `isAutoShareEnabled()` | account-wide switch |
-| `previewTrackerShare(t, { share?, visibility? })` | builds a post and calls `openBskyCompose(payload)` (§8); `share` is the settings' draft (Message, Include the figure), so the preview is what those settings would post; the payload names the tracker in `subject` and carries the draft's `visibility`, so the composer's privacy sentence reads the choice on screen, saved or not |
+| `previewTrackerShare(t, { share?, visibility? })` | builds a post and calls `openBskyCompose(payload)` (`state/uiStore.js`: queued until `app/OverlayHost.jsx` registers `app/overlays.js#composeHandler`, then drawn by `app/Composer.jsx` over `hooks/useBskyCompose.js`); `share` is the settings' draft (Message, Include the figure), so the preview is what those settings would post; the payload names the tracker in `subject` and carries the draft's `visibility`, so the composer's privacy sentence reads the choice on screen, saved or not |
 | `markTrackerShared(trackerUri)` | the composer's hook calls it only after a first-run preview **posts**. Not now, Esc, the scrim and the close button skip that one post and record nothing, so the next one previews again (P6.14) |
 | auto-share (private) | fires after a new number day, every time session, list entry, row, finished match and completed milestone. Stops when: share is off, the account switch is off, connected, archived, **in a space**. Until a tracker's first preview is posted on this device, each post opens the composer; after that they post silently (NET, not the outbox; offline fails silently) and toast "Shared to Bluesky" |
 
@@ -649,8 +729,8 @@ summary's answers went in; the composer's one privacy sentence says why
 its own window, "Run this week: 14.1 of 20 km"); with Include the figure off,
 no figure goes in the text, the card or the OG image. Every link is public:
 a challenge's or a tracker's permalink, else your profile, never the Board.
-Triggers per tracker: salvaged `utils/shareTriggers.js#triggersFor(tracker)`,
-which must match the store's trigger evaluation. Pacing is device-local in
+Triggers per tracker: `utils/shareTriggers.js#triggersFor(tracker)` (the
+settings' `SharingSection`), which must match the store's trigger evaluation. Pacing is device-local in
 `state/shareStore.js` (`tracker-share-<did>`: the every-N counter, the
 "shared before" flag, the once-per-milestone latches); none of it syncs, so a
 second device previews its first post again and restarts the count. The
@@ -660,13 +740,18 @@ where it opens over D3.
 
 ### 2.20 Spaces (`state/spaceStore.js`)
 
-`initSpaces(oauthClient, did)` (the shell), `refreshSpaces({ force })`,
+`initSpaces(oauthClient, did)` (`app/effects/useBoot.js`),
+`refreshSpaces({ force })` → `{ answered, listed }`,
 `ensurePersonalSpace()` → uri \| null, `createGroup({ name, description,
-members })` → uri \| null, `loadSpaceLabel(space)` → name \| null (cached in
-`labelsBySpace`), `loadMembers(space)` → `[{ did, read, write }]` (`[]` when
-refused), `addMember(space, did, access = { read: true, write: true })` →
-bool, `removeMember(space, did)` → bool, `deleteGroup(space)` → bool,
-`resetSpaces()` (call on sign-out; nothing does today). The writers and
+members })` → uri \| null, `createGroupSteps(draft, resume?)` → `{ uri, failed:
+null \| 'space' \| 'members' \| 'name', pending, named, error }` (New group:
+says where it stopped and carries on from there, never toasts;
+`utils/spacesCreate.js`), `nameGroup(space, { name, description? })` → bool
+(a group whose name was never written), `loadSpaceLabel(space)` → name \|
+null (cached in `labelsBySpace`), `loadMembers(space)` → `[{ did, read, write
+}]` (`[]` when refused), `addMember(space, did, access = { read: true, write:
+true })` → bool, `removeMember(space, did)` → bool, `deleteGroup(space)` →
+bool, `resetSpaces({ forgetCache })` (sign-out calls it). The writers and
 loaders are NET and toast their own failures (§2.23); `allSpaceUris()`,
 `getSpaceState()` and `subscribeSpaces(listener)` read memory.
 Records go into a space through trackerStore (`createTracker(…, { space })`;
@@ -674,7 +759,8 @@ children follow the parent URI they name). Every space surface shows
 `constants/spaces.js#SPACE_COPY.notEncrypted` verbatim (wording open: D-8).
 Gate every cross-reference with `utils/spaceUri.js#sameRepo(a, b)`.
 `createGroup` adds members one at a time, so a mid-way failure leaves a
-half-made group.
+half-made group; `createGroupSteps` is the one that reports it. The settings
+page and a group's page read `utils/spacesView.js`.
 
 ### 2.21 Dashboards (D-4: extra boards on Trackers)
 
@@ -683,16 +769,19 @@ half-made group.
 a space tracker), `updateWidget(w, fields)`, `deleteWidget(w)`,
 `reorderWidgets(d, orderedUris)`, `widgetsForDashboard(uri)`,
 `dashboardByUri(uri)`. Public repo, OFF. Chart maths: `utils/analytics.js` and
-the salvaged `utils/charts.js` (§7). Chartable substrates: number, time, list,
-dataset; not in a space.
+`utils/charts.js`; the boards, their charts and the chart sheet's draft:
+`utils/dashboard.js` (`widgetTile`, `goalRate`, `boardOptions`,
+`draftFields`); which board a link names: `hooks/useDashboardBoard.js` (§6.5).
+Chartable substrates:
+number, time, list, dataset; not in a space.
 
 ### 2.22 Legacy-only store API (don't build on it)
 
 `getQuickLog`, `saveQuickLog`, `quickLogMode`, `setQuickLogMode`: the Multitrack
 Mark page layout in `preferences.quickLog`. Check-ins and the Trackers list
-replace Mark. Leave the store code (it imports `utils/quicklog.js`) or remove
-both together; `quicklog.js#tapOptions`/`resolveTap` may inform the
-`TrackerRow` one-tap choice.
+replace Mark, and no screen calls these. Leave the store code (it imports
+`utils/quicklog.js`) or remove both together; the one-tap choice is
+`utils/oneTap.js#oneTapFor`.
 
 ### 2.23 Toasts and haptics the store emits
 
@@ -710,15 +799,25 @@ spec §7 voice when you touch them; "lexicon" is jargon):
 | Brought in N days (, from your latest records only). / Nothing new to bring in. | success |
 | Couldn't bring in past history. Try again. / Bringing in past history needs a connection. Try again when you're back online. | error |
 | A change couldn't be saved and was reverted. / N changes couldn't be saved and were reverted. (one toast, the count running on while it is up) | error |
+| A change that would have made private space data public wasn't saved. | error |
 | Couldn't queue an offline change. | error |
+| This clock's tracker is gone, so its session wasn't saved. / This clock's tracker hasn't loaded yet. Try again in a moment. | info, 4 s |
 | Trackers in a private space can't be added to a dashboard yet. | error |
+| A tracker in a private space can only be in a folder in the same space. / A project can only link to a private tracker kept in the same space. / Only a tracker kept in the same place as the challenge can join it. / Likes aren't available in a private space yet. / Replies aren't available in a private space yet. (the leak refusals, `LEAK_REFUSED`) | error |
+| Trackers in a private space can't be in a check-in. | error |
+| You can have up to 32 check-ins. | info |
+| Your settings haven't loaded yet. Try again in a moment. / Your profile hasn't loaded yet. … / Your check-ins haven't loaded yet. … | info, 4 s |
 
 `state/spaceStore.js` pushes its own, all `error`: "Couldn't create your
-private space.", "Couldn't create the group space.", "Couldn't delete the
-space.", and the server's message (else "Couldn't add that member." /
-"Couldn't remove that member.") from `addMember`/`removeMember`. Success
-toasts for a stopped clock ("Logged 42m"), a post ("Posted to Bluesky"), a
-level-up and a double-stop come from legacy components, not stores (§5.3).
+private space.", "Couldn't create the group space.", "Couldn't name the
+group.", "Couldn't delete the space.", and the server's message (else
+"Couldn't add that member." / "Couldn't remove that member.") from
+`addMember`/`removeMember`. Toasts outside the stores: a stopped or switched
+clock ("Logged 1h 06m of Reading", `hooks/useTrackerClock.js`), a post
+("Shared to Bluesky" with View, `hooks/useBskyCompose.js`), a level-up and a
+double-stop (§5.3), a completion (`effects/Celebration.jsx`), an overlay that
+couldn't open (`app/OverlayHost.jsx`), and sign-out's clock warning
+(`hooks/useAuth.js`).
 
 Haptics: `tapToggle`, `stepCounter`, `toggleMilestone`, `likeSubject` call
 `utils/haptics.js#haptic()`, enabled by `setHapticsEnabled(preferences.haptics !== false)`
@@ -813,8 +912,13 @@ passes `trackerStore.blockedDids()` to `loadNotificationsResult`, which also
 says when the read (or its block read) failed (`useNotifications().failed`).
 Rows: `{ id, key, recipient_did, type, actor_did, actor_handle, subject_uri,
 subject_collection, reason_uri, record, indexed_at, created_at }`, `type` one
-of `challenge_invite challenge_join comment follow like referral`. No polling
-and no paging: it loads at init and on refresh. Read state is per device (`tracker-notif-seen-<did>`). AV, dark `[]`.
+of `challenge_invite challenge_join comment follow like referral`. No paging.
+It loads at init, on `refreshNotifications()` (opening Notifications) and when
+the app comes back to the foreground, at most once a minute
+(`app/effects/useBoot.js`). The service's `loadNotificationsResult` takes `{
+localOutgoing }` (default: whether your blocks are known, §3.2). Read state is
+per device (`tracker-notif-seen-<did>`); the page's words are
+`utils/notifications.js` and `utils/youNotifications.js`. AV, dark `[]`.
 
 ### 3.6 `services/referralService.js`
 
@@ -823,19 +927,25 @@ Pure: `REFERRAL_XP` 100, `PREMIUM_SCHEMES_AT` 3, `SUPPORTER_AT` 10,
 `referralTier(count)` → name \| null, `nextReferralReward(count)` →
 `{ at, reward } \| null`, `referralPerks(count)` → `{ count, xp,
 premiumSchemes, supporter, tier }`. AV: `loadReferralCount(did)` (dark 0; read
-through `useLeveling().referrals`), `loadReferralStats(did)` (=
+through `useLeveling().referrals`), `readReferralCount(did)` → number \| null
+(null: not configured or the read failed; the invites page reads this one
+through `hooks/useReferralStats.js`, so a failed read is hedged rather than
+printed as 0), `loadReferralStats(did)` (=
 `referralPerks(loadReferralCount)`), `loadReferralLeaderboard({ limit = 25 })`
 → `[{ did, handle, referrals }]` (no caller yet). Boot: `captureRefFromUrl()`
 (stores `tracker-pending-ref` and strips `?ref=`). Store-only:
 `getPendingRef()`, `clearPendingRef()`. Links: use `utils/og.js#shareUrl({ ...,
-ref: handle || did, to })`, not the unused `buildInviteLink`.
+ref: handle || did, to })`, not the unused `buildInviteLink`. The ladder and
+the invites page's model: `utils/referrals.js` (`invitesModel`; D-23: only
+rewards that exist).
 
 ### 3.7 `services/bskyService.js` (PDS; never throws)
 
-`searchActorsTypeahead(query, limit = 8)` → `[{ did, handle, displayName, avatar }]`
+`searchActorsTypeahead(query, limit = 8, { onError })` → `[{ did, handle, displayName, avatar }]`
 (empty query → `[]`); `getProfiles(dids)` → `Map<did, { did, handle, displayName, avatar, description }>` (the Bluesky bio, the per-field fallback for `effectiveProfile`; chunks of 25,
-sequential, no cache). Wrap the typeahead in the salvaged
-`hooks/useActorSearch.js` (debounced 220 ms, stale-safe, excludes chosen).
+sequential, no cache). Wrap the typeahead in
+`hooks/useActorSearch.js` (debounced 220 ms, stale-safe, excludes chosen);
+several profiles for a screen: `hooks/useProfiles.js`.
 
 ### 3.8 `utils/didResolver.js` (PDS)
 
@@ -875,10 +985,15 @@ not a PDS record; the reported person is never told.
 `PATREON_URL`, `stripeEnabled`, `startCheckout(oauthClient, plan: 'monthly' | 'yearly')`
 (form POST, navigates away), `openBillingPortal(oauthClient)`,
 `fetchSupportInfo(oauthClient)` → `{ supporter: { active, tier, source } | null,
-stripeConfigured: bool | null }` (never throws). Show Stripe when
-`stripeEnabled && stripeConfigured !== false`. Stripe returns to
-`/settings?support=success&session_id=…` or `?support=cancelled`: handle it
-wherever `/settings` lands (§5.6), re-check status after about 3 s.
+stripeConfigured: bool | null }` (never throws; `hooks/useSupportInfo.js`).
+Show Stripe when `stripeEnabled && stripeConfigured !== false`. Stripe returns
+to `/settings?support=success&session_id=…` or `?support=cancelled`:
+`hooks/useSupportReturn.js`, mounted by `screens/settings/Settings.jsx`,
+toasts it, strips the params and, after a success, reads your status again a
+few times (the webhook can land after the first read).
+`readSupporterSet(dids)` → `Set<did>` \| null (null: couldn't ask; the badge
+beside names reads it through `hooks/useSupporters.js`;
+`feedService.loadSupporterSet` is the lenient twin feed enrichment uses).
 
 ### 3.12 `services/connectionService.js`
 
@@ -890,7 +1005,9 @@ Called through the store (§2.13); don't call it from a screen. Exports
 ### 3.13 `services/spaceService.js`
 
 Called through `spaceStore` (§2.20), the store's `load()`
-(`loadSpaceBundle`) and `useSpaceLeaderboard`; don't call it from a screen.
+(`loadSpaceBundle`) and the group hooks (`useSpaceField`,
+`useGroupsChallenges`, `useChallengeNotes`, `useSpaceRecord`); don't call it
+from a screen.
 `loadSpaceChallengeField(oauthClient, space, substrate)` is the group
 standings source; `readAcrossMembers` (BFF `/spaces/read`) reads other
 members' repos; `probeSupport`/`resetSupportCache` own the cached capability
@@ -906,8 +1023,8 @@ signed in only; gate on `useSync().online` and `oauthClient.agent?.uploadBlob`.
 
 ### 3.15 Shapes services return
 
-`FeedItem` (from `feedService`, also produced by the salvaged `myFeedItems` and
-the cold activity mapper):
+`FeedItem` (from `feedService`, also produced by `utils/feedItem.js#myFeedItems`
+and the cold activity mapper `feedItemFromRecords`):
 
 ```js
 { id, uri /* entry at-uri = like and reply subject */, actorDid, actorHandle, actorName, actorAvatar,
@@ -916,14 +1033,16 @@ the cold activity mapper):
   title, note, choice, startedAt, endedAt, images, createdAt, indexedAt /* cursor */,
   likeCount, likedByMe, commentCount }
 // myFeedItems adds: result, type ('entry'|'milestone'), rkey, total, mine: true, tracker, entry
-// runningItem: { id: `${uri}:live`, live: true, ... } (no record: no like, no reply)
+// runningItem: { id: `${uri}:live`, live: true, ... } (no record: no like, no reply; no caller)
 ```
 
 Spec §5 `FeedCard` groups items by check-in ("Evening check-in · 20:12"), but
 check-in occurrences are consumer-ignored (D-2), so the AppView knows nothing
-about them. Grouping must come from entry timestamps (cluster an author's items
-by `createdAt`) or from reading the author's occurrence records off their PDS.
-Decide in P5.1.
+about them. Cards group by check-in: yours from the store's occurrence
+records, anyone else's read off their PDS (`hooks/useFriendsOccurrences.js`,
+`utils/friendsOccurrences.js`); until those land, or for someone with no
+check-ins, by time ("Run · 20:12"). `utils/friendsFeed.js` builds the cards
+(`clusterItems`, `cardWords`, `cardGate`).
 
 Discovery row: `{ uri, did, handle, kind /* substrate */, name, description, icon,
 unit, save_count, created_at, record }`. Level row: `{ did, handle, xp,
@@ -932,8 +1051,9 @@ equippedBadge }`. Bluesky profile: `{ did, handle, displayName, avatar }`.
 ### 3.16 `services/pushService.js` (BFF, NET; check-in reminders, P6.3)
 
 Called through `hooks/useReminders.js` (the setup row's `useCheckinReminder`,
-and `useAppReminders`, mounted once in `app/AppRoot.jsx`); don't call it from
-a screen. The browser: `pushSupport()` → `'ok' | 'unsupported' |
+and `useAppReminders`, mounted once in `app/AppRoot.jsx`),
+`hooks/useRemindersLive.js` (§1.3) and `state/checkinDevice.js` (sign-out
+drops the subscription); don't call it from a screen. The browser: `pushSupport()` → `'ok' | 'unsupported' |
 'ios-home-screen'`, `notificationPermission()`, `watchPermission(cb)`,
 `subscribeDevice(publicKey)` (from the press: it asks for permission) →
 `{ ok, subscription } | { ok: false, reason }`, `deviceSubscription()`,
