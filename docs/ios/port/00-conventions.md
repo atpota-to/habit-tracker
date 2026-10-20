@@ -1,22 +1,26 @@
 # iOS port 00 · Conventions (binding)
 
-**Precedence.** Where any port spec (`01-model.md` … `23-swiftui-xcode27.md`)
-disagrees with this file, **this file wins**. Where this file is silent, the
+**Precedence.** Where any port spec (`01-model.md` … `23-swiftui-xcode27.md`,
+`24-supporters-storekit.md`, `25-health-opt-in.md`) disagrees with this file,
+**this file wins**. Where this file is silent, the
 **owning spec** wins (§4 names the owner of every file and type). The
 coordinator's architecture decisions A1–A6 (restated in §0) bind this file
 too. The specs are not rewritten to match: builders apply this file's paths
 (§4), names (§5) and rulings (§7) while they port, and treat every spec-local
 name listed in §5 as an alias for the canonical one.
 
-Owner questions still open are in §8 (I-1 … I-41). The build proceeds on each
-one's RECOMMENDED default until the owner answers; never block on them, and
-never "decide" one differently in code.
+Owner questions are in §8 (I-1 … I-49). I-6 and I-12 were decided by the
+owner on 2026-10-20 (24 and 25 specify them); I-42 to I-49 are the questions
+those two specs raised. The build proceeds on each open one's RECOMMENDED
+default until the owner answers; never block on them, and never "decide" one
+differently in code.
 
 Contents: 0 decisions recap · 1 repository layout · 2 targets, identifiers,
 entitlements, Info.plist · 3 canonical core types · 4 module ownership (every
-file) · 5 rename table · 6 concurrency and platform rules · 7 cross-spec
-conflicts resolved · 8 owner decisions still open · Review notes (critic
-findings rejected or applied with a correction).
+file, plus the backend, SQL and web files outside `ios/`) · 5 rename table ·
+6 concurrency and platform rules · 7 cross-spec conflicts resolved · 8 owner
+decisions (two decided, the rest still open) · Review notes (critic findings
+rejected or applied with a correction).
 
 ---
 
@@ -92,6 +96,7 @@ ios/
 │   ├── Local.xcconfig.example          template; the real Local.xcconfig is gitignored
 │   ├── Tracker-Info.plist              keys with no INFOPLIST_KEY_ setting (merged; XcodeGen writes it)
 │   ├── Tracker.entitlements
+│   ├── Tracker.storekit                StoreKit Testing configuration (24 §9.6; in no target, made in N6.5)
 │   ├── TrackerWidgets-Info.plist       NSExtension
 │   └── TrackerWidgets.entitlements
 ├── Packages/TrackerKit/
@@ -122,14 +127,14 @@ ios/
 │   ├── Screens/                        Home/ Checkin/ Checkins/ Log/ Onboarding/ Landing/ Auth/ Shared/
 │   │                                   Trackers/ Boards/ Tracker/{Time,Journal,Project,Game}/ TrackerSettings/
 │   │                                   Create/ Friends/ Profile/ Groups/ Challenge/ Leaderboard/
-│   │                                   Notifications/ Moderation/ Achievements/ You/ Settings/
-│   ├── Platform/                       Auth/ Health/ Notifications/ Background/ + Haptics, ImagePrep,
-│   │                                   NetworkMonitor, DeviceTraits, SupportLinks
+│   │                                   Notifications/ Moderation/ Achievements/ You/ Settings/ Health/ (25)
+│   ├── Platform/                       Auth/ Health/ Notifications/ Background/ Store/ (24) + Haptics,
+│   │                                   ImagePrep, NetworkMonitor, DeviceTraits
 │   └── Resources/                      Assets.xcassets/ Fonts/ Licenses/ Preview/ (DEBUG only) Localizable.xcstrings
 │                                       PrivacyInfo.xcprivacy (C-80); no AppShortcuts.xcstrings in v1 (C-82)
 ├── TrackerWidgets/                     widget extension, synchronized: Widgets/ Controls/ LiveActivity/
 │                                       + bundle, AppIntentsPackage, Assets.xcassets, PrivacyInfo.xcprivacy
-├── TrackerTests/                       app-hosted unit tests (Xcode only): IntentsTests/ IntelligenceEvals/ ViewModels/
+├── TrackerTests/                       app-hosted unit tests (Xcode only): IntentsTests/ IntelligenceEvals/ ViewModels/ Store/
 └── TrackerUITests/                     XCUITest: accessibility audits per gallery page and screen (10 §11)
 ```
 
@@ -152,7 +157,11 @@ Rules that follow from the tree:
 - **`ios/Tools/`** holds the committed generators (05 §4.2 step 0, 10 §7,
   10 §3.2–3.3). Their outputs are committed; re-run a tool when a JS module it
   reads changes, and commit the outputs with that change. `scripts/` is not
-  changed by the port.
+  changed by the Swift port. The two backend items (S0.5, S0.7) are web-side
+  changes and keep the web's own checks current like any web change:
+  `backend/scripts/check-native-auth.mjs` and `check-appstore.mjs`, and
+  S0.7's `sources` case in the root `scripts/check-referrals.mjs` (24 §5.9;
+  §4.7).
 - `.gitignore` additions: `ios/**/xcuserdata/`, `ios/**/*.xcuserstate`,
   `ios/Packages/*/.build/`, `ios/Packages/*/.swiftpm/`, `DerivedData/`,
   `ios/Config/Local.xcconfig`.
@@ -239,7 +248,8 @@ let package = Package(
    TrackerSupabaseURL: $(TRACKER_SUPABASE_URL)
    TrackerSupabaseAnonKey: $(TRACKER_SUPABASE_ANON_KEY)
    TrackerWebAppURL: $(TRACKER_WEB_APP_URL)
-   TrackerPatreonURL: $(TRACKER_PATREON_URL)
+   TrackerTermsURL: $(TRACKER_TERMS_URL)                     # 24 §9.2 (was TrackerPatreonURL)
+   TrackerPrivacyPolicyURL: $(TRACKER_PRIVACY_POLICY_URL)    # 24 §9.2, I-48
    TrackerOAuthCallbackURL: $(TRACKER_OAUTH_CALLBACK_URL)
    TrackerCommit: $(TRACKER_COMMIT)
    TrackerBuildTimestamp: $(TRACKER_BUILD_TIMESTAMP)
@@ -259,11 +269,12 @@ let package = Package(
    `INFOPLIST_KEY_CFBundleDisplayName: $(TRACKER_DISPLAY_NAME)` (was the
    literal `Tracker`; I-2); **delete** `INFOPLIST_KEY_UILaunchScreen_Generation`
    (the file key of edit 4 replaces it, so no generated-vs-file merge of one
-   key arises; 23 marks that order [?]); and the Health strings become 20 §2's
-   exact copy:
+   key arises; 23 marks that order [?]); and the Health strings become 25
+   §10.6's exact copy (it replaces 20 §2's: the app can publish, and mood is
+   no longer saved in v1):
    ```yaml
-   INFOPLIST_KEY_NSHealthShareUsageDescription: "Reads the Apple Health data you link to a tracker, such as steps or sleep, so that tracker fills in on its own."
-   INFOPLIST_KEY_NSHealthUpdateUsageDescription: "Saves what you log in a linked tracker, such as water or mood, to Apple Health."
+   INFOPLIST_KEY_NSHealthShareUsageDescription: "Reads the Apple Health data you link to a tracker, such as steps or sleep, so that tracker fills in on its own. What it reads stays on this device unless you choose to publish it."
+   INFOPLIST_KEY_NSHealthUpdateUsageDescription: "Saves what you log in a linked tracker, such as water or weight, to Apple Health."
    ```
 6. **UI test target.** Add:
    ```yaml
@@ -295,12 +306,15 @@ let package = Package(
      - name: Check web origin
        basedOnDependencyAnalysis: false
        script: '[ "$CONFIGURATION" != Release ] || [ -n "$TRACKER_WEB_APP_URL" ] || { echo "error: TRACKER_WEB_APP_URL is empty"; exit 1; }'
+     - name: Check privacy policy                              # 24 §9.2, I-48
+       basedOnDependencyAnalysis: false
+       script: '[ "$CONFIGURATION" != Release ] || [ -n "$TRACKER_PRIVACY_POLICY_URL" ] || { echo "error: TRACKER_PRIVACY_POLICY_URL is empty"; exit 1; }'
    settings:
      configs:
        Release:
          EXCLUDED_SOURCE_FILE_NAMES: fixture-snapshot.json   # Resources/Preview/ stays out of Release (§4.3)
    ```
-   The script reads only build-setting environment variables, so it works
+   Both scripts read only build-setting environment variables, so they work
    with `ENABLE_USER_SCRIPT_SANDBOXING: YES` (C-35). First-Mac-build task:
    confirm a Release archive contains no `fixture-snapshot.json`.
 9. **Not added (deliberately):** `CFBundleURLTypes` (C-15),
@@ -309,7 +323,21 @@ let package = Package(
    `keychain-access-groups` (C-17), `aps-environment` (A5),
    `com.apple.developer.siri` (21 §3.2), `UIRequiredDeviceCapabilities:
    healthkit` (20 §2), `NSPhotoLibraryUsageDescription` (PhotosPicker is out
-   of process), `UIDesignRequiresCompatibility` (ignored by the 27 SDK).
+   of process), `UIDesignRequiresCompatibility` (ignored by the 27 SDK), any
+   In-App Purchase or `storekit` entitlement key (none exists for IAP on iOS,
+   24 §9.4), `NSHealthClinicalHealthRecordsShareUsageDescription` (clinical
+   records are out of scope, 25 §1).
+10. **StoreKit configuration** (24 §9.3), applied in N6.5 together with the
+    file it names (24 §9.6; Xcode makes it): add at the top level
+    ```yaml
+    fileGroups:
+      - Config/Tracker.storekit          # in the navigator, in no target
+    ```
+    and under the existing `schemes.Tracker.run` (beside `config: Debug`)
+    `storeKitConfiguration: Config/Tracker.storekit`. XcodeGen 2.46 writes it
+    as the launch action's `StoreKitConfigurationFileReference`. First-Mac-build
+    check in N6.5: the Tracker scheme's Run → Options shows `Tracker.storekit`
+    **[unverified]**.
 
 Regenerate on Linux: `USER=dev xcodegen generate --spec ios/project.yml --project ios`
 and commit `ios/Tracker.xcodeproj` with the spec in the same change.
@@ -328,7 +356,8 @@ TRACKER_SUPABASE_URL =
 TRACKER_SUPABASE_ANON_KEY =
 TRACKER_WEB_APP_URL =
 TRACKER_WEB_HOST =
-TRACKER_PATREON_URL =
+TRACKER_TERMS_URL = https:/$()/www.apple.com/legal/internet-services/itunes/dev/stdeula/
+TRACKER_PRIVACY_POLICY_URL =
 TRACKER_OAUTH_CALLBACK_URL = to.atpota.tracker:/$()/oauth/callback
 TRACKER_COMMIT = dev
 TRACKER_BUILD_TIMESTAMP = 0
@@ -338,7 +367,11 @@ DEVELOPMENT_TEAM =
 `AppConfig` (03 §3.2) reads the Info.plist keys; an empty string reads as
 `nil` (backend unset → "not configured" paths; Supabase unset → the dark
 AppView). A Release build with an empty `TRACKER_WEB_APP_URL` fails the
-"Check web origin" pre-build script (§1.3 edit 8, C-35).
+"Check web origin" pre-build script (§1.3 edit 8, C-35), and one with an
+empty `TRACKER_PRIVACY_POLICY_URL` fails the "Check privacy policy" script
+(24 §9.2; the page is I-48's). `TRACKER_TERMS_URL` defaults to Apple's
+standard EULA (I-48). There is no `TRACKER_PATREON_URL`: iOS shows no
+Patreon or web link (C-91).
 
 ---
 
@@ -357,7 +390,7 @@ One table; "App" is `Tracker`, "Widget" is `TrackerWidgets`.
 | Package products | App: `TrackerKit`, `TrackerIntents`, `TrackerIntelligence`; Widget: `TrackerKit`, `TrackerIntents` | project.yml | A1, 21, 22 |
 | Swift settings | `SWIFT_VERSION 6.0`, `SWIFT_DEFAULT_ACTOR_ISOLATION MainActor`, `SWIFT_APPROACHABLE_CONCURRENCY YES`, `SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY YES` | project base (all Xcode targets) | A3, 23 §5.1 |
 | `com.apple.developer.healthkit` | `true` | App entitlements | 20 §2 |
-| `com.apple.developer.healthkit.access` | `[]` (no clinical records) | App entitlements | 20 §2 |
+| `com.apple.developer.healthkit.access` | `[]` (no clinical records; out of scope, 25 §1) | App entitlements | 20 §2 |
 | `com.apple.developer.healthkit.background-delivery` | `true` | App entitlements | 20 §2 |
 | `com.apple.security.application-groups` | `[group.to.atpota.tracker]` | App and Widget entitlements | A1, 21 §3.2 |
 | Keychain access group | `group.to.atpota.tracker` (an App Group is a keychain access group; no `keychain-access-groups` entitlement) | `KeychainTokenStore` `kSecAttrAccessGroup` | A4, C-17 |
@@ -367,15 +400,19 @@ One table; "App" is `Tracker`, "Widget" is `TrackerWidgets`.
 | `UILaunchScreen` | `{ UIColorName: LaunchBackground }` (the `LaunchBackground` color set); no `INFOPLIST_KEY_UILaunchScreen_Generation` | Info.plist file (§1.3 edits 4–5) | 23 §2.3 (27 SDK rejects apps without) |
 | `UIApplicationSceneManifest` | generated | App settings | 23 §2.3 |
 | Orientations | iPhone portrait + landscape L/R; iPad all four | App settings | 23 §4.3 |
-| `NSHealthShareUsageDescription` | "Reads the Apple Health data you link to a tracker, such as steps or sleep, so that tracker fills in on its own." | `INFOPLIST_KEY_*` | 20 §2 |
-| `NSHealthUpdateUsageDescription` | "Saves what you log in a linked tracker, such as water or mood, to Apple Health." | `INFOPLIST_KEY_*` | 20 §2 |
+| `NSHealthShareUsageDescription` | "Reads the Apple Health data you link to a tracker, such as steps or sleep, so that tracker fills in on its own. What it reads stays on this device unless you choose to publish it." | `INFOPLIST_KEY_*` | 25 §10.6 (replaces 20 §2) |
+| `NSHealthUpdateUsageDescription` | "Saves what you log in a linked tracker, such as water or weight, to Apple Health." | `INFOPLIST_KEY_*` | 25 §10.6 (replaces 20 §2) |
 | `NSSupportsLiveActivities` | `YES` (the running-timer Live Activity) | `INFOPLIST_KEY_*` | 21 §3.2 |
 | `NSUserActivityTypes` | `to.atpota.tracker.viewTracker`, `to.atpota.tracker.checkin` | Info.plist file | 21 §3.2 |
 | `UIAppFonts` | `Gabarito-Bold.ttf`, `Gabarito-ExtraBold.ttf`, `RethinkSans-Regular.ttf`, `RethinkSans-Medium.ttf`, `RethinkSans-SemiBold.ttf`, `RethinkSans-Bold.ttf`, `RethinkSans-ExtraBold.ttf` | Info.plist file | 10 §4.1 |
 | `UIBackgroundModes` | `[fetch]` | Info.plist file | 20 §5.5, 02, 13 |
 | `BGTaskSchedulerPermittedIdentifiers` | `to.atpota.tracker.refresh` (outbox flush, reminder re-plan, notifications + badge, widget snapshot), `to.atpota.tracker.health-refresh` (7-day Health reconcile) | Info.plist file; registered only by `.backgroundTask(.appRefresh(id))` in `App/TrackerApp.swift`, scheduled (requests submitted) by `Platform/Background/BackgroundTasks.swift` (C-41) | 02 §3.9, 11 §7.4, 13 §18, 20 §5.5 |
 | `ITSAppUsesNonExemptEncryption` | `NO` | Info.plist file | 23 |
-| `Tracker*` config keys | `TrackerBackendURL`, `TrackerSupabaseURL`, `TrackerSupabaseAnonKey`, `TrackerWebAppURL`, `TrackerPatreonURL`, `TrackerOAuthCallbackURL`, `TrackerCommit`, `TrackerBuildTimestamp` (from §1.4) | Info.plist file | 03 §3.2, §3.10 |
+| `Tracker*` config keys | `TrackerBackendURL`, `TrackerSupabaseURL`, `TrackerSupabaseAnonKey`, `TrackerWebAppURL`, `TrackerTermsURL`, `TrackerPrivacyPolicyURL`, `TrackerOAuthCallbackURL`, `TrackerCommit`, `TrackerBuildTimestamp` (from §1.4; no `TrackerPatreonURL`) | Info.plist file | 03 §3.2, §3.10, 24 §9.2 |
+| In-App Purchase | on by default for the explicit App ID; no entitlement key; nothing added to `Tracker.entitlements` | App ID / App Store Connect | 24 §9.4 |
+| App Store products | group `Supporter`; auto-renewable `to.atpota.tracker.supporter.monthly` and `to.atpota.tracker.supporter.yearly`, both level 1, Family Sharing off, Billing Grace Period 16 days; plan B non-renewing `to.atpota.tracker.supporter.oneyear` configured, not submitted (I-47) | App Store Connect (F7.4); ids are constants in `Util/Social/SupportPlans.swift` and the backend's `PRODUCT_TIERS`, never xcconfig keys | 24 §3.1, §3.4, §9.1 |
+| App Store Server Notifications | Version 2; Production and Sandbox URLs both `https://<backend-domain>/api/appstore/notifications` | App Store Connect (F7.4) | 24 §5.7, §9.1 |
+| StoreKit configuration | `Config/Tracker.storekit`, the Tracker scheme's Run option | project.yml (§1.3 edit 10) | 24 §9.3, §9.6 |
 | `CFBundleURLTypes` | none | — | C-15 |
 | Associated domains | none until I-7; then `applinks:$(TRACKER_WEB_HOST)` | App entitlements | 06 Q5, 03 Q6 |
 | Siri entitlement | none (App Intents only) | — | 21 §3.2 |

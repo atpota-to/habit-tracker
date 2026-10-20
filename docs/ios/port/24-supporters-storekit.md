@@ -4,9 +4,11 @@
 from the web app's supporter feature in full and Apple's documentation as of
 this date. The TrackerKit halves in §6 were compiled and their 16 tests run
 with Swift 6.4.1 on Linux under 00 §1.2's strict flags; the backend code in
-§5 was run (`check-appstore.mjs`, 82 checks, against fakes); the SQL in §5.3
-was applied twice to a local PostgreSQL 16 over `sql/016` with Supabase-style
-roles and its grants and vectors checked. The app-target Swift in §7 uses
+§5 was run (`check-appstore.mjs`, 84 checks, against fakes; the verifiers
+also built against the real 3.1.0 library); the SQL in §5.3 was applied
+twice over `sql/016` with Supabase-style roles and its grants and vectors
+checked. A second, adversarial pass re-ran all three and corrected what the
+verification log lists. The app-target Swift in §7 uses
 only declarations read from Apple's DocC JSON (§2) but could not be compiled
 here (StoreKit is Apple-only). Anything not confirmed is marked
 **[unverified]**.
@@ -39,8 +41,9 @@ elsewhere · 12 owner questions · verification log.
   auto-renewable subscriptions that mirror the web's Stripe plans:
   `to.atpota.tracker.supporter.monthly` (1 month) and
   `to.atpota.tracker.supporter.yearly` (1 year), both at group level 1.
-  Family Sharing off (it can't be undone), Billing Grace Period on (16
-  days), no free trial, offers, commitment plans or bundles in v1.
+  Family Sharing off (turning it on can't be undone), Billing Grace
+  Period on (16 days), no free trial, offers, commitment plans or bundles
+  in v1.
 - **What supporters get** is exactly what the web sheet promises and no more:
   "Support pays for running the app, and a supporter badge shows beside your
   name. Nothing you track depends on it." The badge shows on every surface
@@ -75,10 +78,10 @@ elsewhere · 12 owner questions · verification log.
   (`manageSubscriptionsSheet`).
 - **App Review.** The main risk is 3.1.2(a) "ongoing value" for a
   badge-only subscription (§3.4). Plan B, ready in App Store Connect but not
-  submitted: a non-renewing "Supporter for a year" (I-46).
+  submitted: a non-renewing "Supporter for a year" (I-47).
 - **Plan.** S0.7 (backend and SQL), K3.8 (TrackerKit halves), N6.5 (StoreKit
   in the app), F7.4 (App Store Connect and the sandbox run-through). Owner
-  questions: I-46 plan B, I-47 Terms and Privacy policy URLs, I-48 a US-only
+  questions: I-47 plan B, I-48 Terms and Privacy policy URLs, I-49 a US-only
   web link.
 - **Nothing else waits on it.** A1–A6 and every other spec's files are
   unchanged apart from the edits listed in §11. Until N6.5 lands,
@@ -112,10 +115,12 @@ No migration after 016 touches the supporters table.
 ### 1.2 What reading it turned up (fixed by §5)
 
 1. **`stripe_customer` and `stripe_subscription` are readable by anyone.**
-   016's policy grants `SELECT` on every column to `anon`, so
+   016's policy (`USING (true)` for `anon`, `authenticated`) lets every row
+   through, and the schema's table grants cover every column, so
    `GET /rest/v1/trackerapp_supporters?select=*` returns Stripe customer
-   ids. 03 §2.6 already warns readers never to ask for `*`. §5.3 replaces the
-   table with a view that has only `did` and `status`.
+   ids (reproduced against 016 in this pass). 03 §2.6 already warns
+   readers never to ask for `*`. §5.3 replaces the table with a view that
+   has only `did` and `status`.
 2. **One status per DID cannot hold two providers.** `deactivateSubscription`
    writes `status: inactive` whatever else the DID pays through. With Apple
    added, cancelling a Stripe plan would take the badge from someone still
@@ -123,9 +128,9 @@ No migration after 016 touches the supporters table.
 3. **`docs/SUPPORTERS.md` and CLAUDE.md's Status still describe a supporter
    badge "+ feed prominence, in-app credit, and advanced features (coming
    soon)".** The Concept D sheet promises only the badge, and nothing gives supporters
-   feed prominence or credit. iOS promises only the badge (§3.2), which is
-   also D-23 / I-4's rule (show only rewards that exist). The doc is updated
-   in S0.7 (§11.3).
+   feed prominence or credit. iOS promises only the badge (§3.2), the rule
+   D-23 / I-4 sets for referral rewards (show only rewards that exist).
+   The doc is updated in S0.7 (§11.3).
 
 ### 1.3 What iOS does instead
 
@@ -186,7 +191,7 @@ All of `Product`, `Transaction`, `VerificationResult`, `Status`, `RenewalInfo`,
 | 26.0 | `SubscriptionOfferView` (merchandises one offer); `AppStore.presentMerchandising(_:from:)`; the old `promotionalOffer(offerID:keyID:nonce:signature:timestamp:)` options deprecated in favour of `promotionalOffer(_:compactJWS:)` | not used (no offers) |
 | 26.2 | `AppStore.ageRatingCode` | not used |
 | 26.4 (SDK 26.5) | monthly subscriptions with a 12-month commitment: `Product.SubscriptionInfo.pricingTerms`, `BillingPlanType`, `CommitmentInfo`, the `.billingPlanType(_:)` purchase option, `Transaction.billingPlanType`/`commitmentInfo`, `RenewalInfo.renewalBillingPlanType`/`commitmentInfo`; `Transaction.revocationType` (and `revocationTypeStringRepresentation` deprecated) | not used: commitment plans attach to 1-year products only, and a supporter plan with a commitment is the opposite of "stop any time" |
-| 26.5 | `PaymentMethodBinding`, `Product.PurchaseError.paymentMethodBindingConfigurationRequired` | not used; the error maps to the generic failure |
+| 26.5 | `Product.PurchaseError.paymentMethodBindingConfigurationRequired` ("use `PaymentMethodBinding` to prompt the customer"; `PaymentMethodBinding` itself is 16.4, server-entitled apps only) | not used; the error maps to the generic failure |
 | **27.0** | `offerCodeRedemption(options:isPresented:onCompletion:)` now returns `Result<VerificationResult<Transaction>, any Error>` and takes `Set<RedeemOption>`; the old `offerCodeRedemption(isPresented:onCompletion:)` and `presentOfferCodeRedeemSheet(in:)` are **deprecated in 27.0**; UIKit `presentOfferCodeRedeemSheet(from:options:)` | not in v1 (no offer codes). If the owner makes codes later, use only the 27 API |
 | **27.0** | subscription Bundles and Suites: `Product.SubscriptionInfo.BundledSubscription`, `bundledSubscriptions`, `ProductType.subscriptionBundle`/`.subscriptionSuite`, `Transaction.bundle*` ids, `RenewalInfo.willUnbundle`, `RevocationReason.upgradedToBundle` ("testing in Xcode 27, more details later in 2026", WWDC26 210) | not used |
 | **27.0** | multiseat (groups and organizations, WWDC26 391): `Transaction.OwnershipType.assigned`, `RevocationType.assignmentRevocation`; server: `inAppOwnershipType` `ASSIGNED`, `revocationType` `ASSIGNMENT_REVOKE` (API 1.22, sandbox only) | not sold; an assigned seat earns no badge (§5.5) |
@@ -208,7 +213,8 @@ added to a draft submission with app versions).
   `subscriptionStorePolicyDestination(url:for:)`, `.termsOfService` /
   `.privacyPolicy`). They are verified and would satisfy the disclosure rules
   with less code, but they draw StoreKit's own layout and tinted controls,
-  which Concept D's flat, accent-free sheet (spec §2.5, 13 §12.7) and the
+  which Concept D's flat, accent-free sheet (spec §2 principles 1 and 3,
+  §3.5's depth rule; 13 §12.7) and the
   web's two buttons can't match, and their words aren't ours to test. The
   custom sheet in §8 shows the same facts (§3.4) with Concept D primitives.
   If App Review ever asks for StoreKit's own UI, `SubscriptionStoreView(groupID:)`
@@ -228,7 +234,7 @@ added to a draft submission with app versions).
 ### 2.4 Swift 6.4 notes
 
 - `AppStoreSupport` is an app-target `@MainActor @Observable final class`
-  (A3; one stored property per `var`, 00 §6.4.1). Its listeners are
+  (A3; one stored property per `var`, 00 §6.4 pitfall 1). Its listeners are
   `Task { [weak self] in for await r in Transaction.updates { await self?.handle(r, …) } }`:
   the task inherits the main actor, and suspends between elements.
 - `PurchaseAction` is `@MainActor`: read it from the sheet's environment
@@ -240,7 +246,9 @@ added to a draft submission with app versions).
 - TrackerKit never imports StoreKit (00 §6.3). The app maps StoreKit types to
   TrackerKit's `AppStoreSubscription` / `SupportOffer` values, all `Sendable`.
 - `RenewalState`, `OwnershipType` and `RevocationType` are structs with
-  `static let` members: `switch` on them through `~=` with a `default:`;
+  static members (`static let`; the back-deployed `.assigned` and
+  `.assignmentRevocation` are `static var`): `switch` on them through `~=`
+  with a `default:`;
   compare `tx.revocationType != .familyRevocation` as an optional.
 - `VerificationResult.signature` is a CryptoKit type; the app never touches
   it (00 §6.3: no CryptoKit in app code). `jwsRepresentation` is a `String`.
@@ -287,7 +295,7 @@ it on by mistake lights no badge.
 
 ### 3.2 What a supporter gets on iOS (and nothing more)
 
-- The supporter badge (`SupporterBadge`, 13 §10) beside their name wherever
+- The supporter badge (`SupporterBadge`, 13 §10.4) beside their name wherever
   the app already prints it, on iOS and on the web, for as long as the
   subscription is active or in its grace period.
 - `Supporter` as the Support row's value in Settings (not on You, whose
@@ -316,7 +324,7 @@ configuration step (F7.4), not an owner question.
   the app; the badge is shown in the app, so it is sold through StoreKit.
   3.1.1 also says "Apps may use in-app purchase currencies to enable
   customers to 'tip' the developer", which keeps a tip jar open as the
-  last fallback (I-46).
+  last fallback (I-47).
 - **3.1.2(a), the main risk.** "If you offer an auto-renewable subscription,
   you must provide ongoing value to the customer, and the subscription period
   must last at least seven days and be available across all of the user's
@@ -330,7 +338,7 @@ configuration step (F7.4), not an owner question.
     month and 1 year.
   - *Against:* a reviewer may read a badge as a one-off cosmetic, not
     ongoing value.
-  - **Plan B (I-46), prepared but not submitted:** a **non-renewing
+  - **Plan B (I-47), prepared but not submitted:** a **non-renewing
     subscription** `to.atpota.tracker.supporter.oneyear`, display name
     `Supporter for a year`, which lights the badge for 365 days from purchase
     (stacking on any time left). Non-renewing subscriptions are outside
@@ -338,18 +346,28 @@ configuration step (F7.4), not an owner question.
     DID to make them "available across devices". §5.5's
     `entitlementFromApple` gains one branch for it (`ONE_TIME_CHARGE`,
     `expiresAt = max(existing, purchaseDate) + 365 d`), the sheet one button.
+    Its first submission needs a new app version too (App Store Connect:
+    the first product of each type goes with an app version).
     A consumable tip with no badge is the other option, but it would give an
     iOS supporter less than a web supporter.
 - **3.1.2(b)** "should not be able to inadvertently subscribe to multiple
   variations": both plans are in one group at one level, and the sheet
   never offers a plan to anyone who already supports, through any provider
   (§8.3).
-- **3.1.2(c) and the subscriptions page's sign-up rules.** The sheet shows,
-  before the purchase sheet: what you get (the pitch sentence), the name and
-  duration and the **full renewal price as the most prominent price** (each
-  button is the price: `£2.99 a month`, `£24.99 a year`), the renewal terms
-  sentence, `Restore purchases`, and links to the **Terms of use** and the
-  **Privacy policy**. App Store metadata needs the same two links (§9.1).
+- **3.1.2(c) and the subscriptions page's sign-up rules** ("Subscription
+  name and duration, and the content or services provided"; "Full renewal
+  price, shown clearly and prominently"; "A way for current subscribers to
+  sign in or restore purchases"; the billed amount "the most prominent
+  pricing element"). The sheet shows, before the purchase sheet: what you
+  get (the pitch sentence), the duration and the **full renewal price as
+  the most prominent price** (each button is the price: `£2.99 a month`,
+  `£24.99 a year`), the renewal terms sentence, `Restore purchases`, and
+  links to the **Terms of use** and the **Privacy policy**. App Store
+  metadata needs the same two links (§9.1). The subscription's own name
+  (`Supporter`) is not printed on our sheet (Apple's purchase sheet shows
+  it); if App Review asks for it, the one change is the renewal sentence
+  starting `Supporter renews automatically until you cancel.`
+  **[unverified: how strictly review reads "name" for a custom sheet]**.
 - **3.1.3(b) Multiplatform Services** allows showing on iOS what was bought
   on the web, "provided those items are also available as in-app purchases
   within the app". With StoreKit in place, a Stripe or Patreon supporter's
@@ -375,14 +393,14 @@ action that direct customers to purchasing mechanisms other than in-app
 purchase", except through a StoreKit External Purchase (Link) Entitlement in
 the regions that have one (entitlement
 `com.apple.developer.storekit.custom-purchase-link.allowed-regions` with
-ISO region codes; the EU, Japan and Brazil per secondary sources, the
-current list **[unverified]**). On the US storefront "this prohibition does not apply",
+ISO region codes; Apple's entitlement page, iOS 26.2, lists Brazil, Japan
+and the EU member states). On the US storefront "this prohibition does not apply",
 and no entitlement is needed. Commission on US link-outs after the 2025
 injunction is **[unverified]** (secondary sources disagree).
 
 **Decision for v1: no outside purchase path or link on iOS, in any
 storefront.** It keeps one code path, no storefront detection, no
-entitlement and no fee question, and StoreKit now covers everyone. I-48 asks
+entitlement and no fee question, and StoreKit now covers everyone. I-49 asks
 whether to add a US-only Patreon or web link later.
 
 ### 3.6 Existing Stripe and Patreon supporters on iOS
@@ -442,7 +460,11 @@ accident. The web keeps `Manage your support` (Stripe portal).
 | Xcode (StoreKit Testing) | never: signed by Xcode's local certificate, and the library skips signature checks for `XCODE`/`LOCAL_TESTING`, so the backend never builds such a verifier | no | the app doesn't post `.xcode` transactions (§7.5) |
 
 Verification tries Production first and Sandbox when Production answers
-`INVALID_ENVIRONMENT` (Apple's pattern); a transaction nested in a
+`INVALID_ENVIRONMENT` (Apple's pattern), or, for a notification,
+`INVALID_APP_IDENTIFIER`: a Sandbox notification carries no `appAppleId`
+("It isn't present in the sandbox environment"), and the library's
+Production verifier checks that before the environment (read in 3.1.0's
+`verifyNotification` and reproduced against it). A transaction nested in a
 notification is verified in the notification's environment (§5.5
 `makeVerify`).
 
@@ -454,7 +476,8 @@ Options considered:
    anyone can compute any DID's token, so a purchase could be attributed to
    someone who never paid (a public badge is a public claim), and a
    notification still needs a table to find the DID (a hash can't be
-   reversed). Apple also asks that the token carry no personal data.
+   reversed). A token derived from the DID is also a stable identifier for
+   the person in Apple's records; a random one is not.
 2. **A keyed hash of the DID** (HMAC with a server secret). Unforgeable,
    but still needs the table for notifications, and rotating the secret
    orphans every subscription.
@@ -517,9 +540,10 @@ can't undo a refund, and a stale JWS posted by a device can't revive one.
 processed answers `200 { duplicate: true }`; one seen but not finished is
 processed again.
 
-Apple retries a V2 notification that doesn't get a 200–206 five times, at
-1, 12, 24, 48 and 72 hours (production only; sandbox sends once). After an
-outage, **Get Notification History** recovers them (§5.11).
+Apple retries a V2 notification that doesn't get a 200–206 (a 40x or 50x)
+five times, at 1, 12, 24, 48 and 72 hours after the previous attempt, about
+6.5 days in all (production only; sandbox sends once). After an outage,
+**Get Notification History** recovers them (§5.11).
 
 ---
 
@@ -613,9 +637,12 @@ table).
 -- PARITY: the view's active rule is backend/lib/supporters.js#isActiveNow
 -- (scripts/check-appstore.mjs holds the vectors). Change both together.
 --
--- DEPLOY ORDER: this migration, then the backend that writes entitlements
--- (same day: until it deploys, the old Stripe webhook's writes to the view
--- fail with 500 and Stripe retries them for up to three days).
+-- DEPLOY ORDER: the backend that writes entitlements FIRST, then this
+-- migration the same day. Until it lands, the new backend's writes fail with
+-- 500 (Stripe and Apple retry them) and its status reads answer 503
+-- (unknown). Not the other way round: the old Stripe webhook only logs a
+-- failed upsert into the view and still answers 200, so Stripe never
+-- retries those events.
 --
 -- Idempotent: safe to re-run. Run after 016.
 -- ============================================================================
@@ -1084,9 +1111,12 @@ function rootFingerprintOk() {
 
 /**
  * `verify(kind, jws)` → `{ value, environment }`. Tries Production first and
- * Sandbox when Production says INVALID_ENVIRONMENT (Apple's pattern); never
- * builds an Xcode or LocalTesting verifier, which skip signature checks.
- * Errors carry `retryable` (OCSP network trouble) for a 503.
+ * Sandbox when Production says INVALID_ENVIRONMENT (Apple's pattern), or, for
+ * a notification, INVALID_APP_IDENTIFIER: a Sandbox notification carries no
+ * appAppleId, and the library's Production verifier checks that before the
+ * environment. The Sandbox verifier still checks the signature, the bundle id
+ * and the environment. Never builds an Xcode or LocalTesting verifier, which
+ * skip signature checks. Errors carry `retryable` (OCSP network trouble) for a 503.
  */
 function makeVerify(verifiers) {
   const call = (v, kind, jws) => {
@@ -1105,7 +1135,8 @@ function makeVerify(verifiers) {
         return { value: await call(v, kind, jws), environment: env };
       } catch (e) {
         last = e;
-        if (e && e.status === V.INVALID_ENVIRONMENT) continue;
+        const otherEnv = e && (e.status === V.INVALID_ENVIRONMENT || (kind === 'notification' && e.status === V.INVALID_APP_IDENTIFIER));
+        if (otherEnv) continue;
         break;
       }
     }
@@ -1302,7 +1333,7 @@ module.exports.handleAccountToken = handleAccountToken;
  *   401 { success:false, authenticated:false } no or invalid session (503 when the
  *                                              session store failed: retry)
  *   409 { success:false, code:'other_account' } the subscription belongs to another DID
- *   422 { success:false, code:'not_ours'|'family_shared'|'no_transaction' }
+ *   422 { success:false, code:'not_ours'|'family_shared'|'not_purchased'|'no_transaction' }
  *   503 { success:false, code:'not_configured'|'retry' }
  */
 
@@ -1403,7 +1434,7 @@ module.exports.handleVerify = handleVerify;
  *   200 { success:true }                    applied, ignored (a type or product that
  *                                           doesn't change the badge), or a duplicate
  *   400 { success:false, code:'invalid' }   the payload didn't verify (Apple retries a
- *                                           genuine one 5 times over 3 days: time to fix config)
+ *                                           genuine one 5 times over about 6.5 days: time to fix config)
  *   503 { success:false, code:'not_configured' | 'retry' }  no App Store or Supabase config,
  *                                           or OCSP couldn't be reached
  *   500 { success:false }                   a database error (Apple retries)
@@ -1484,8 +1515,10 @@ module.exports.handleNotification = handleNotification;
 ```
 
 Each handler takes its dependencies as an argument (`handleX(req, res,
-deps)`) and builds the live ones lazily, the pattern `moderation/report.js`
-uses so the check script loads it without Supabase or the Apple library.
+deps)`) and builds the live ones lazily on the first request, so the check
+script loads it without Supabase or the Apple library (`moderation/report.js`
+defers its `require`s into the handler the same way, though it takes no
+`deps` argument).
 CORS is the `vercel.json` `/api/(.*)` header block (already `*` with
 `Authorization`).
 
@@ -1544,12 +1577,13 @@ branch: when `sources` has `apple` and not `stripe`, no `Manage your
 support` button (the Stripe portal has nothing to show) and the note
 `You support the app through the App Store. You can change it in your Apple
 Account settings.`; Patreon as today. The web never offers Stripe checkout to
-anyone the status calls a supporter (unchanged). `check-referrals.mjs`'s
-support-status cases gain one for `sources`.
+anyone the status calls a supporter (unchanged). The root
+`scripts/check-referrals.mjs`'s backend support-status cases gain one for
+`sources`.
 
 ### 5.10 `backend/scripts/check-appstore.mjs`
 
-Run here: `82/82 checks passed`.
+Run here: `84/84 checks passed`.
 
 ```js
 #!/usr/bin/env node
@@ -1698,6 +1732,12 @@ await group('verification order and the embedded root', async () => {
   ok(e3 && e3.retryable, 'OCSP trouble is retryable');
   const v4 = A.makeVerify({ Production: good('Production'), Sandbox: good('Sandbox') });
   ok((await v4('transaction', 'a.b.c', { environment: 'Sandbox' })).environment === 'Sandbox', 'a nested JWS uses its notification\'s environment');
+  const noAppleId = { verifyAndDecodeNotification: async () => { const e = new Error('x'); e.status = A.V.INVALID_APP_IDENTIFIER; throw e; } };
+  const v5 = A.makeVerify({ Production: noAppleId, Sandbox: { verifyAndDecodeNotification: async () => ({ notificationType: 'TEST' }) } });
+  ok((await v5('notification', 'a.b.c')).environment === 'Sandbox', 'a Sandbox notification (no appAppleId) falls back to Sandbox');
+  const v6 = A.makeVerify({ Production: thrower(A.V.INVALID_APP_IDENTIFIER), Sandbox: good('Sandbox') });
+  let e6; try { await v6('transaction', 'a.b.c'); } catch (e) { e6 = e; }
+  ok(e6 && e6.status === A.V.INVALID_APP_IDENTIFIER, 'a transaction for another app does not try Sandbox');
   ok(A.rootFingerprintOk(), 'the embedded root is Apple Root CA - G3');
   ok(A.isAppStoreConfigured(A.appStoreConfig({ APPSTORE_BUNDLE_ID: 'to.atpota.tracker', APPSTORE_APP_APPLE_ID: '6700000000' })), 'configured with bundle id and Apple ID');
   ok(!A.isAppStoreConfigured(A.appStoreConfig({ APPSTORE_BUNDLE_ID: 'to.atpota.tracker' })), 'not configured without the Apple ID');
@@ -1833,19 +1873,22 @@ process.exit(failures ? 1 : 0);
 
 ### 5.11 Deploy order and operations
 
-1. Apply `sql/025` to the shared project (the `trackerapp` schema is already
-   exposed). It reloads PostgREST's schema cache itself.
-2. Deploy the backend the same day with the new env (§5.2). Until it
-   deploys, the old Stripe webhook's writes to the view fail with 500 and
-   Stripe retries them (up to three days); the old portal finds no
-   `stripe_customer` and answers 404.
+1. Deploy the backend with the new env (§5.2). Until step 2, its Stripe and
+   App Store writes fail with 500 (Stripe retries for up to three days,
+   Apple as §4.4) and `/api/stripe/status` answers 503 (the clients keep
+   what they knew).
+2. The same day, apply `sql/025` to the shared project (the `trackerapp`
+   schema is already exposed). It reloads PostgREST's schema cache itself.
+   Not the other way round: the old webhook only logs a failed upsert into
+   the view and answers 200, so Stripe would never retry those events.
 3. App Store Connect: set both notification URLs (§9.1 step 7), then call
    **Request a Test Notification** (`AppStoreServerAPIClient.requestTestNotification()`,
    needs the In-App Purchase key) and check `Get Test Notification Status`;
    the endpoint answers `TEST` with 200 and writes nothing but the log row.
 4. After an outage longer than Apple's retries: **Get Notification History**
-   (`getNotificationHistory`, `onlyFailures: true`) and post each
-   `signedPayload` to the endpoint (idempotent).
+   (`getNotificationHistory(null, { startDate, endDate, onlyFailures: true })`,
+   then each `paginationToken`) and post each `signedPayload` to the
+   endpoint (idempotent).
 5. The `trackerapp_supporters_016` table is dropped in the migration after
    the next one that touches supporters, once no rollback is wanted.
 
@@ -1869,6 +1912,7 @@ customer id.
 | `Store/Social/SupportModel.swift` (owner 13) | gains the App Store readings and the token and verify calls (§6.7) |
 | `Util/Social/SupportStatus.swift` (owner 13) | unchanged; its `isSupporter` reads `SupportSheetModel.isSupporter` |
 | `Tests/TrackerKitTests/Util/Social/SupportSheetModelTests.swift` | §6.8 |
+| `Tests/TrackerKitTests/Store/SupportModelTests.swift` (new; 13 has no `SupportModel` suite, 00 §4.6) | §10.1 |
 
 Names checked against every type the port specs declare and StoreKit's
 public names: no collision (00 §6.4 pitfall 35). The TrackerKit struct is
@@ -2091,7 +2135,18 @@ public enum SupportSheetModel {
     /// union, or this device's own active subscription for this account.
     public static func isSupporter(_ i: SupportInputs) -> Bool {
         if i.server.supporter?.active == true { return true }
-        if case .subscription(let s) = i.store, s.entitles, !isLinkedElsewhere(i, s) { return true }
+        if case .subscription(let s) = i.store, s.entitles, isMine(i, s) { return true }
+        return false
+    }
+
+    /// This Apple Account's subscription counts for the signed-in DID: it carries
+    /// this DID's token, or none (bought outside the app or before tokens: this
+    /// DID's until verify says otherwise). A token, while this DID's own hasn't
+    /// loaded, never counts: it may be another DID's (C-89).
+    static func isMine(_ i: SupportInputs, _ s: AppStoreSubscription) -> Bool {
+        if isLinkedElsewhere(i, s) { return false }
+        if s.appAccountToken == nil { return true }
+        if case .ready = i.token { return true }
         return false
     }
 
@@ -2174,7 +2229,8 @@ public enum SupportSheetModel {
             sheet.description = SupportWords.thanks
             if elsewhere.contains("apple") {
                 sheet.state = .otherAppleAccount
-                sheet.reading = SupportWords.otherAppleAccount
+                // Until this device's StoreKit reading arrives, it may be this Apple Account's own.
+                sheet.reading = i.store == .unknown ? nil : SupportWords.otherAppleAccount
             } else if elsewhere.contains("stripe") {
                 sheet.state = .web
                 sheet.reading = SupportWords.onTheWeb
@@ -2445,14 +2501,17 @@ public enum SupportVerifyOutcome: Sendable, Equatable { case verified, otherAcco
 Rules:
 
 - `server`: `.answered(info)` from a read the backend answered (`ok: true`);
-  a failed read while **online** is `.failed` unless this DID already had an
-  answer (then that answer stays, 13's rule); a failed read **offline** is
-  `.unknown`. So `.failed` means "the backend is down", which disables
-  buying (§8.3), and someone who supports on the web is never offered a plan
-  before their status arrives.
-- `token`: `POST /api/appstore/account-token` when the sheet opens or before
-  a purchase, cached in memory per DID; `.failed` on any error (the sheet
-  says so and disables buying).
+  a failed read keeps this DID's earlier answer (13's rule); with none, it
+  is `.failed` while **online** and `.unknown` while **offline**. So
+  `.failed` means "the backend is down", which disables buying (§8.3), and
+  someone who supports on the web is never offered a plan before their
+  status arrives.
+- `token`: `POST /api/appstore/account-token` when the sheet opens, before
+  a purchase, and whenever `storeChanged` delivers a subscription that
+  carries a token while `token` is `.unknown` (so You's head can tell this
+  DID's subscription from another's without the sheet, §8.5); cached in
+  memory per DID; `.failed` on any error (the sheet says so and disables
+  buying).
 - `verify(_:)`: posts `s.signedTransaction` and `s.signedRenewalInfo`.
   `.supporter(info)` → `server = .answered(info)`, `linkedElsewhere =
   false`, `.verified`. `.otherAccount` → `linkedElsewhere = true`,
@@ -2566,6 +2625,9 @@ private func sub(_ r: AppStoreSubscription.Renewal = .subscribed, renew: Bool = 
         #expect(both.state == .active && both.notes == [SupportWords.alsoOnTheWeb])
         let other = SupportSheetModel.resolve(SupportInputs(server: .answered(SupporterInfo(active: true, source: "apple", sources: ["apple"])), store: .none, offers: .loaded([monthly]), token: .ready(mine)), day: day)
         #expect(other.state == .otherAppleAccount && other.actions.isEmpty)
+        // Before this device's StoreKit reading arrives, that Apple Account may be this one.
+        let early = SupportSheetModel.resolve(SupportInputs(server: .answered(SupporterInfo(active: true, source: "apple", sources: ["apple"])), store: .unknown), day: day)
+        #expect(early.state == .otherAppleAccount && early.reading == nil && early.description == SupportWords.thanks)
         // A web supporter whose old Apple subscription lapsed is still read-only.
         let lapsed = SupportSheetModel.resolve(SupportInputs(server: .answered(web), store: sub(.expired), offers: .loaded([monthly]), token: .ready(mine)), day: day)
         #expect(lapsed.state == .web)
@@ -2579,6 +2641,9 @@ private func sub(_ r: AppStoreSubscription.Renewal = .subscribed, renew: Bool = 
         // No token on the transaction (bought before tokens): mine until verify says otherwise.
         #expect(SupportSheetModel.isSupporter(SupportInputs(store: sub(token: nil), token: .ready(mine))))
         #expect(SupportSheetModel.resolve(SupportInputs(store: sub(token: nil), token: .ready(mine), linkedElsewhere: true), day: day).state == .linkedElsewhere)
+        // A token can't be ruled out as another DID's until this DID's token loads: no badge yet.
+        #expect(!SupportSheetModel.isSupporter(SupportInputs(store: sub(), token: .unknown)))
+        #expect(SupportSheetModel.isSupporter(SupportInputs(store: sub(token: nil), token: .unknown)))
     }
 
     @Test func cannotPayAndUnavailable() {
@@ -2935,9 +3000,9 @@ The background refresh task (C-41) does nothing StoreKit-related.
 `Support the app` in the `Support` group, value `Supporter` (not on You).
 Shown when `SupportSheetModel.rowShown(inputs)`: signed in with a backend,
 and you are a supporter, this Apple Account has any subscription in the
-group, or prices are loading or loaded (optimistic, like the web's
-`stripeConfigured == null`). Hidden when the App Store sells neither plan
-here and you don't support.
+group, or prices are loading, loaded or failed to load (anything but
+`.unavailable`; optimistic, like the web's `stripeConfigured == null`).
+Hidden when the App Store sells neither plan here and you don't support.
 
 ### 8.2 The sheet
 
@@ -2948,13 +3013,15 @@ here and you don't support.
 2. The **actions**: plan buttons side by side, the first primary (ink), the
    second secondary, each labelled with its price (`£2.99 a month`); at
    accessibility text sizes they stack (`ViewThatFits`). `Manage your
-   support` is one secondary sm button. While prices load, two `Skeleton`
-   buttons, one accessibility element `Loading prices`.
+   support` is one secondary sm button. While prices load, two
+   `SkeletonBlock`s (10) the size of the plan buttons, one accessibility
+   element `Loading prices`.
 3. The **notes** (13/500 `dim`): the renewal sentence under the plans, and
    the offline line.
 4. The **link row** under the notes when `showsLinks`: `Terms of use` ·
-   `Privacy policy` · `Restore purchases` (10's `ActionLink`, 44 pt targets,
-   wrapping). Terms and Privacy open in Safari (`openURL`); a missing
+   `Privacy policy` · `Restore purchases` (`text`-variant `sm` buttons of
+   10's `ConceptButtonStyle`, 44 pt high, wrapping). Terms and Privacy
+   open in Safari (`openURL`); a missing
    privacy URL fails the Release build (§9.2), so the row never has a dead
    link. Restore is busy `Restoring` while `restoring`.
 
@@ -2985,7 +3052,7 @@ present from Settings.
 | `linkedElsewhere` | this Apple Account's subscription carries another DID's token, or verify said so | pitch (or thanks when this DID supports another way) | `This Apple Account already supports the app for another account you use here.` | `Manage your support` | |
 | `web` | the backend says Stripe (no local subscription) | `You’re a supporter. Thank you.` | `You support the app on the web. You can change it there.` | none | |
 | `patreon` | the backend says Patreon | `You’re a supporter. Thank you.` | `You support the app on Patreon. You can change it there.` | none | |
-| `otherAppleAccount` | the backend says Apple, this device sees none | `You’re a supporter. Thank you.` | `You support the app through the App Store with another Apple Account.` | none | |
+| `otherAppleAccount` | the backend says Apple, this device sees none | `You’re a supporter. Thank you.` | `You support the app through the App Store with another Apple Account.` (none until this device's StoreKit reading arrives) | none | |
 
 Pitch = `Support pays for running the app, and a supporter badge shows beside
 your name. Nothing you track depends on it.` (web, verbatim). Renewal
@@ -3024,10 +3091,13 @@ supporter.` (the sheet exists only signed in).
 ### 8.5 The badge elsewhere
 
 You's head wears `SupporterBadge` when `SupportModel.isSupporter` (the
-backend's union, or this device's own entitling subscription for this DID)
-or the public table says so (13 §10, unchanged), so a purchase shows at once
-on You even before the backend answers, and an App Reviewer on Sandbox sees
-it. Every other surface (cards, replies, leaderboard, profiles) reads the
+backend's union, or this device's own entitling subscription for this DID:
+one carrying this DID's token or none, never one whose token can't be
+checked yet, §6.4 `isMine`) or the public table says so (13 §13, unchanged),
+so a purchase shows at once on You even before the backend answers, and an
+App Reviewer on Sandbox sees it. The token loads as soon as StoreKit reports
+a subscription that carries one (§6.7). Every other surface (cards,
+replies, leaderboard, profiles) reads the
 public view through `SocialCaches.supporters` (13, 5 min TTL) unchanged; a
 new supporter's badge reaches other people within that TTL.
 
@@ -3070,7 +3140,7 @@ in both themes and sizes (the iOS counterpart of a `--variant` in
 2. **App record** for `to.atpota.tracker`; note its **Apple ID** (App
    Information) for `APPSTORE_APP_APPLE_ID`.
 3. **App Information:** Privacy Policy URL (required for every app); License
-   Agreement: Apple's standard EULA unless I-47 says otherwise; put the Terms
+   Agreement: Apple's standard EULA unless I-48 says otherwise; put the Terms
    of use link in the app description too (Apple: "your app and App Store
    metadata must include links to your Terms of Use and Privacy Policy").
 4. **Monetization → Subscriptions:** create the group `Supporter`; add the
@@ -3162,7 +3232,7 @@ nothing outside the app reads support state.
   JWS, price, currency or storefront, though the transaction carries them.
 - **Public:** only `did` and `status`; that someone supports is public by
   design (the badge), how and how much is not.
-- **Privacy policy** (owner, I-47) must say: supporting through the App
+- **Privacy policy** (owner, I-48) must say: supporting through the App
   Store sends the purchase's identifiers to the app's server to show the
   badge; the badge is public; Apple handles payment.
 
@@ -3172,8 +3242,9 @@ Made in Xcode (File → New → File → StoreKit Configuration File, **not**
 synced with App Store Connect, so tests can edit it), committed. Contents:
 one subscription group `Supporter` with the two products of §3.1 (ids,
 1 month / 1 year, level 1, English display name and description, prices
-`2.99` and `24.99` in the GBP storefront), Family Sharing off. Editor →
-Subscription Options: Billing Grace Period on. Storefront `GBR`, locale
+`2.99` and `24.99` in the GBP storefront), Family Sharing off, Billing Grace
+Period on (the editor's subscription options **[unverified menu path]**;
+tests set `billingGracePeriodIsEnabled` themselves). Storefront `GBR`, locale
 `en_GB` for the shots in §8.7 and the vectors in §10.3. It lives in
 `Config/` (outside every synchronized folder, so it is never bundled); tests
 open it by path (§10.3).
@@ -3206,18 +3277,21 @@ Account changes the renewal rate and lets you cancel **[unverified on iOS
     `.unavailable`; the body is exactly `{"signedTransaction":…,"signedRenewalInfo":…}`
     (the key omitted when nil) with `Authorization: Bearer …`.
   - `fetchSupportInfo` with and without `sources` (§6.6's lenient decode).
-- `SupportModelTests` (13's `Store/` suite) gains: a failed status read
-  online → `.failed`, offline → `.unknown`, after an answer → keeps it;
-  `verify` 409 sets `linkedElsewhere`; `.unavailable` schedules the 3/8/15 s
-  re-checks (with `FixedStoreClock`); a DID change clears `token`,
-  `linkedElsewhere`, `server`.
+- `SupportModelTests` (new, `Tests/TrackerKitTests/Store/`; 13 declares no
+  `SupportModel` suite): a failed status read with no earlier answer
+  online → `.failed`, offline → `.unknown`, after an answer → keeps it
+  (online or not); `verify` 409 sets `linkedElsewhere`; `.unavailable`
+  schedules the 3/8/15 s re-checks (with `FixedStoreClock`); a DID change
+  clears `token`, `linkedElsewhere`, `server`; `storeChanged` with a
+  subscription carrying a token and `token == .unknown` requests the
+  token once (one `MockTransport` request).
 
 ### 10.2 Backend
 
-`cd backend && npm install && node scripts/check-appstore.mjs` → `82/82
+`cd backend && npm install && node scripts/check-appstore.mjs` → `84/84
 checks passed` (§5.10): Apple-state mapping (24 cases), the union and slack
 vectors (15), order-proof merge (3), claim and owner rules (8), verification
-order and the root fingerprint (7), notification idempotency and ordering
+order and the root fingerprint (9), notification idempotency and ordering
 (10), unclaimed purchases (3), session binding and stale JWS (7), Stripe
 with Apple (2), account token (3). The SQL vectors of §5.3 are the same
 boundaries; change both together.
@@ -3277,8 +3351,8 @@ uses a `MockTransport` (so "the backend" is scripted).
   `api/appstore/{account-token,verify,notifications}.js`, Stripe moved onto
   entitlements and `status` with `sources` (§5.8), the web's App Store line
   (§5.9), `docs/SUPPORTERS.md`; `node scripts/check-appstore.mjs` passes.
-  Independent of the Swift work; the owner applies 025 and deploys before
-  N6.5's sandbox run.
+  Independent of the Swift work; the owner deploys the backend and then
+  applies 025 the same day (§5.11's order), before N6.5's sandbox run.
 - **K3.8** (Phase 3, after K3.2 and K3.5): **Supporters in TrackerKit** (24
   §6): `SupportPlans`, `AppStoreSubscription` and the readings,
   `SupportSheetModel`, `SupportWords`, `SupporterService`'s two calls and
@@ -3290,19 +3364,23 @@ uses a `MockTransport` (so "the backend" is scripted).
   wiring, `Config/Tracker.storekit` and the scheme (§9.3), the xcconfig and
   Info.plist keys (§9.2), the privacy manifest entry (§9.5),
   `AppStoreSupportTests` (§10.3), the `-support-state` shots (§8.7).
-- **F7.3** amended: "App Review notes for HealthKit (20 §8) and supporters
-  (24 §3.4)" (was "(I-6)").
+- **F7.3** amended: "supporters (I-6)" becomes "supporters (24 §3.4)" (25
+  §11.6 amends the same item for the Health notes; keep both).
 - **F7.4** (new, after F7.3): **In-App Purchase in App Store Connect and the
   sandbox run-through** (24 §9.1, §10.4); needs S0.7 deployed and N6.5.
 - "Decisions for the owner": replace the I-6 bullet with "**I-6 (decided
   2026-10-20) Supporting the app on iOS**: in-app subscriptions through
-  StoreKit (24). Still open: I-46 (plan B if App Review rejects), I-47
-  (Terms and Privacy policy), I-48 (a US-only web link)."
+  StoreKit (24). Still open: I-47 (plan B if App Review rejects), I-48
+  (Terms and Privacy policy), I-49 (a US-only web link)." The count line
+  above the bullets becomes "49 (I-1 to I-49)", and *Known risks* gains
+  "App Review 3.1.2(a) for a badge-only subscription (24 §3.4; plan B,
+  I-47)".
 
 ### 11.2 `00-conventions.md` (apply exactly)
 
-1. **Header and §8 intro:** "I-1 … I-41" becomes "I-1 … I-48" (I-42 to
-   I-45 are 25-health-opt-in.md's).
+1. **Header:** "Owner questions still open are in §8 (I-1 … I-41)" becomes
+   "(I-1 … I-49)" (I-42 to I-46 are 25-health-opt-in.md's), and the
+   precedence line names `24-supporters-storekit.md` among the port specs.
 2. **§1.1 tree:** `Config/` gains `Tracker.storekit   StoreKit Testing
    configuration (24 §9.6; in no target)`; `Platform/` becomes `Auth/
    Health/ Notifications/ Background/ Store/ + Haptics, ImagePrep,
@@ -3327,10 +3405,10 @@ uses a `MockTransport` (so "the backend" is scripted).
    key; nothing added to Tracker.entitlements | App ID / App Store Connect |
    24 §9.4`; new row `StoreKit configuration | Config/Tracker.storekit, the
    Tracker scheme's Run option | project.yml | 24 §9.3`; the privacy
-   manifests row: "`NSPrivacyCollectedDataTypes` lists
+   manifests row's `NSPrivacyCollectedDataTypes` (which 25 §11.1 points at
+   25 §10.4's Health and Fitness entries) also lists
    `NSPrivacyCollectedDataTypePurchaseHistory` (linked, not tracking,
-   `NSPrivacyCollectedDataTypePurposeAppFunctionality`) from N6.5 (24 §9.5),
-   plus Health & Fitness once a tracker may publish Health values (I-12)";
+   `NSPrivacyCollectedDataTypePurposeAppFunctionality`) from N6.5 (24 §9.5);
    the Capabilities row adds "In-App Purchase (App ID default, no key)".
 8. **§3.15:** `AppContainer` gains `let support: SupportModel; let appStore:
    AppStoreSupport`; `live()` builds both and calls `appStore.start()`
@@ -3356,8 +3434,8 @@ uses a `MockTransport` (so "the backend" is scripted).
 11. **§4.5:** add `TrackerTests/Store/AppStoreSupportTests.swift`
     (StoreKit Testing, `.serialized`) | 24.
 12. **§4.6:** the `Util/` row adds 24: `SupportSheetModelTests` (in
-    `Util/Social/`); `SocialServicesTests` and 13's `Store/` suites gain 24
-    §10.1's cases.
+    `Util/Social/`); the `Store/` row adds 24: `SupportModelTests` (new);
+    `SocialServicesTests` gains 24 §10.1's `SupporterService` cases.
 13. **§6.4 pitfalls:** add "41. `PurchaseAction` is `@MainActor` and exists
     only in a view's environment: read it with `@Environment(\.purchase)`
     and pass it per call, never store it (24 §2.4)." and "42. StoreKit's
@@ -3368,14 +3446,15 @@ uses a `MockTransport` (so "the backend" is scripted).
     - `C-89 | Supporter status on iOS (13 §12.7 server-only vs StoreKit) |
       the backend's union (any provider) or this device's own entitling App
       Store subscription for this DID; never a subscription carrying another
-      DID's token | the badge shows at once after a purchase, and on Sandbox
-      for App Review`
+      DID's token, nor a tokened one before this DID's token has loaded |
+      the badge shows at once after a purchase, and on Sandbox for App
+      Review`
     - `C-90 | Offering a plan | never while the backend's answer is unknown
       or failed, nor to anyone it calls a supporter through any provider |
       nobody pays twice (3.1.2(b))`
     - `C-91 | Stripe, Patreon and web links on iOS (03 §2.11, 13 §12.7) |
       none in any storefront; Stripe and Patreon supporters see a read-only
-      line | 3.1.1(a)/3.1.3 outside the US; one code path (I-48)`
+      line | 3.1.1(a)/3.1.3 outside the US; one code path (I-49)`
     - `C-92 | Finishing App Store transactions | after the backend answered
       verify (200, 409, 400, 422), or at once in the Xcode environment;
       never on an unverified result or an unreachable backend | the badge
@@ -3386,16 +3465,18 @@ uses a `MockTransport` (so "the backend" is scripted).
     (24-supporters-storekit.md).** Two auto-renewable plans in the
     `Supporter` group feed `trackerapp_supporters` through App Store Server
     Notifications V2 and a verify endpoint; no Stripe, Patreon or web link
-    on iOS (C-91). Touches 03, 13, 24." and add I-46, I-47, I-48 from 24
+    on iOS (C-91). Touches 03, 13, 24." and add I-47, I-48, I-49 from 24
     §12 under a new heading **Supporters**.
 
 ### 11.3 Other files
 
 - **03-services.md**: §1.20 and §2.8.14 gain the two calls and `sources`;
-  §2.4.10's `status` shape gains `sources`, `appStoreConfigured`; new
-  §2.4.x for `/api/appstore/*`; §2.11 is replaced by a pointer here; §3.8's
-  `SupporterService` and §3.10 `AppConfig` as §6.6; §4 step 12 drops
-  `SupportLinks`.
+  §1.22's endpoint table gains the three `/api/appstore/*` rows; §2.4.10's
+  `status` shape gains `sources`, `appStoreConfigured`; new §2.4.x for
+  `/api/appstore/*`; §2.6's `trackerapp_supporters` row becomes "view
+  (025) | `did`, `status`" (the `stripe_customer` warning goes with the
+  column); §2.11 is replaced by a pointer here; §3.8's `SupporterService`
+  and §3.2's `AppConfig` as §6.6; §4 step 12 drops `SupportLinks`.
 - **13-screens-social-you.md**: §11.2 `support` row's "Shown" → §8.1; §12.7's
   iOS paragraph and buttons → §8; §12.8 "On iOS" → none; §19.2 question 1 →
   decided; §20's `SupportStatus` row notes `SupportSheetModel`.
@@ -3412,22 +3493,24 @@ uses a `MockTransport` (so "the backend" is scripted).
 
 ## 12. Open questions for the owner
 
-Numbered after 25-health-opt-in.md's I-42 to I-45 (renumber if another
+Numbered after 25-health-opt-in.md's I-42 to I-46 (renumber if another
 session adds items first). The build proceeds on each default.
 
-- **I-46 Plan B if App Review rejects the badge-only subscription under
+- **I-47 Plan B if App Review rejects the badge-only subscription under
   3.1.2(a).** Options: a non-renewing `Supporter for a year` (the badge for
   365 days, stacking); consumable tips with no badge; argue the case with
   App Review only. **Default: submit the auto-renewable pair; keep the
   non-renewing product configured but unsubmitted, and switch to it if
   rejected (§3.4).**
-- **I-47 Terms of use and Privacy policy.** Options: Apple's standard EULA
+- **I-48 Terms of use and Privacy policy.** Options: Apple's standard EULA
   and a privacy policy page on the web app's origin; the owner's own terms.
+  The same page carries 25 §10.5's Apple Health section and §9.5's
+  supporter lines (one policy, one URL).
   **Default: Apple's standard EULA (`TRACKER_TERMS_URL`'s default); a
   privacy policy page the owner publishes, at `{TRACKER_WEB_APP_URL}/privacy`
   once it exists; the Release build fails until `TRACKER_PRIVACY_POLICY_URL`
   is set.**
-- **I-48 A US-only Patreon or web link.** 3.1.1(a) and 3.1.3 allow outside
+- **I-49 A US-only Patreon or web link.** 3.1.1(a) and 3.1.3 allow outside
   purchase links on the US storefront without an entitlement; the commission
   on them is unclear. **Default: no link anywhere in v1 (C-91).**
 
@@ -3435,7 +3518,7 @@ session adds items first). The build proceeds on each default.
 
 ## Verification log
 
-2026-10-20, Linux cloud session (no Xcode).
+### First pass (authoring), 2026-10-20, Linux cloud session (no Xcode)
 
 - **Apple docs** (DocC JSON under `developer.apple.com/tutorials/data/
   documentation/`): every `storekit/…` symbol of §2.1 and §2.2 with its
@@ -3496,3 +3579,167 @@ session adds items first). The build proceeds on each default.
   sheet (§8.2); the scheme picking up the StoreKit file (§9.3); the sandbox
   renewal-rate setting's location on iOS 27 (§9.7); commission on US
   link-outs (§3.5).
+
+### Second pass (adversarial), 2026-10-20, Linux cloud session (no Xcode)
+
+**Counts.** 146 concrete claims checked: 52 Apple API names, signatures and
+availabilities (DocC JSON for `storekit/…`, `storekittest/…`,
+`swiftui/view/…`, `bundleresources/…`, `appstoreserverapi/…`,
+`appstoreservernotifications/…`), 14 App Review, subscriptions-page and
+App Store Connect statements (the guidelines page "Last Updated: October
+16, 2026", `developer.apple.com/app-store/subscriptions/`, App Store
+Connect Help), 6 WWDC26 210 and 391 statements, 19 Node library claims
+(the 3.1.0 tarball's typings and `jws_verification.js`, plus the installed
+library run), 31 cross-spec references (00, 03, 05, 10, 13, 23, 25, README,
+`docs/design/spec.md`), 24 claims about the web app's code (`backend/`,
+`sql/`, `src/`, `scripts/`). **32 corrections** (below), 11 residual
+concerns. Re-run after the corrections: §6's Swift with Swift 6.4.1 on
+Linux under 00 §1.2's flags, 16 tests passing, no warnings; §5's backend
+extracted from this file, `84/84 checks passed` under Node 22; §5.3's SQL
+applied twice over `sql/016` in PGlite 0.3.11 (PostgreSQL 17 in WASM) with
+`anon`, `authenticated` and a `BYPASSRLS` `service_role` and the schema's
+default grants: 23 checks passed (016's `anon` read of `stripe_customer`
+reproduced; backfill once; the view's two columns; `anon` denied on the
+three private tables, the `_016` table and the function, `authenticated`
+denied the function; ordering and never-clear; nine view vectors; unclaimed
+rows hidden; the union). The Apple Root CA - G3 bytes were fetched again and
+matched byte for byte (583 bytes, SHA-256 `63343abf…3e9179`).
+
+**Corrections (old -> new).**
+
+1. Owner items I-46, I-47, I-48 -> I-47, I-48, I-49: 25-health-opt-in.md
+   now uses I-42 to I-46 (its I-46 is a sensitive tracker's public shape);
+   00's header range, §0, §3.4, §3.5, §9.1, §9.5, §11, §12 follow.
+2. `makeVerify` fell back to Sandbox only on `INVALID_ENVIRONMENT`, so every
+   Sandbox notification answered 400: a Sandbox notification has no
+   `appAppleId` (Apple: "It isn't present in the sandbox environment") and
+   3.1.0's `verifyNotification` throws `INVALID_APP_IDENTIFIER` before it
+   checks the environment (reproduced with the installed library) -> also
+   falls back on `INVALID_APP_IDENTIFIER` for notifications; two new checks
+   (82 -> 84; the verification group 7 -> 9); §4.1 says why.
+3. Deploy order "this migration, then the backend (the old webhook's writes
+   fail with 500 and Stripe retries them)" -> backend first, then 025 the
+   same day: the old `upsertSupporter` only logs an error and the old
+   webhook still answers 200, so events in the gap were lost (SQL header,
+   §5.11 steps 1-2, §11.1 S0.7).
+4. `SupportSheetModel.isSupporter` counted a subscription carrying a token
+   while this DID's token was still `.unknown` (it loaded only with the
+   sheet), so You's head could wear another DID's badge, against C-89 ->
+   `isMine` (a token counts only once this DID's token is known); §6.7's
+   token also loads when `storeChanged` reports a tokened subscription;
+   §8.5, C-89's text and two test expectations follow.
+5. `otherAppleAccount` printed "with another Apple Account" before this
+   device's StoreKit reading arrived (it may be this Apple Account) -> no
+   reading while `store == .unknown`; §8.3's row and one test expectation.
+6. §2.2 "26.5: `PaymentMethodBinding`" -> only the purchase error is 26.5;
+   `PaymentMethodBinding` is 16.4 (server-entitled apps).
+7. §2.4 "00 §6.4.1" -> "00 §6.4 pitfall 1"; "`static let` members" -> also
+   the back-deployed `static var` `.assigned` / `.assignmentRevocation`.
+8. §3.2 "13 §10" -> "13 §10.4" (13 §10 is Achievements); §8.5 "13 §10" ->
+   "13 §13" (You's head rule).
+9. §3.4 3.1.2(c) "the sheet shows the name and duration" -> it shows the
+   duration; the subscription's name is on Apple's sheet only, with the
+   one-line fallback and an **[unverified]** mark.
+10. §3.4 plan B gains: its first submission needs a new app version.
+11. §3.5 "the EU, Japan and Brazil per secondary sources **[unverified]**"
+    -> Apple's entitlement page (iOS 26.2): Brazil, Japan, the EU states.
+12. §4.2 "Apple also asks that the token carry no personal data" (not in
+    Apple's current pages) -> this spec's own reason.
+13. §4.4 and `notifications.js` "five times at 1, 12, 24, 48 and 72 hours" /
+    "over 3 days" -> after the previous attempt, about 6.5 days; a 40x or
+    50x is retried.
+14. `verify.js`'s 422 codes gain `not_purchased` (an assigned seat).
+15. §5.7 "the pattern `moderation/report.js` uses" -> report.js defers its
+    `require`s but takes no `deps` argument.
+16. §5.9 `check-referrals.mjs` -> the root `scripts/check-referrals.mjs`.
+17. §5.11 step 4: `getNotificationHistory(null, { startDate, endDate,
+    onlyFailures: true })` and its `paginationToken`.
+18. §1.2.1 "016's policy grants `SELECT` on every column" -> the policy
+    passes every row and the schema's grants cover every column.
+19. §1.2.3 "also D-23 / I-4's rule" -> the rule D-23 / I-4 sets for
+    referral rewards.
+20. §2.3 "spec §2.5" (no such section; §2 item 5 is "No scores on people")
+    -> spec §2 principles 1 and 3, §3.5's depth rule.
+21. "`SupportModelTests` (13's `Store/` suite)" (00 §4.6 lists none) -> a
+    new suite (§6.1, §10.1, §11.2 item 12).
+22. §6.7 "a failed read offline is `.unknown`" (dropped a known answer) ->
+    a failed read keeps this DID's answer; `.failed`/`.unknown` only with
+    none.
+23. §8.1 "prices loading or loaded" -> anything but `.unavailable` (as
+    `rowShown` reads).
+24. §8.2 "two `Skeleton` buttons", "10's `ActionLink`" -> `SkeletonBlock`s;
+    `text`-variant `sm` `ConceptButtonStyle` buttons (`ActionLink` is the
+    navigate-or-perform wrapper).
+25. §9.6 "Editor → Subscription Options" -> **[unverified menu path]**.
+26. §11.1 F7.3 rewrote the whole line, against 25 §11.6's amendment of it
+    -> replace only "supporters (I-6)"; README's count line and *Known
+    risks* added.
+27. §11.2 item 1 "Header and §8 intro" (the intro has no range) -> the
+    header and its precedence line.
+28. §11.2 item 7 "plus Health & Fitness once a tracker may publish Health
+    values (I-12)" (contradicts 25 §11.1) -> alongside 25 §10.4's entries.
+29. §11.3 "03 §3.10 `AppConfig`" (§3.10 is `AppVersion`) -> 03 §3.2; 03
+    §2.6's `trackerapp_supporters` row and §1.22's endpoint table added.
+30. §12 I-48 gains: one policy page, shared with 25 §10.5's Health section.
+31. §0 "Family Sharing off (it can't be undone)" -> "turning it on can't be
+    undone" (Apple: "Please note that this can't be undone").
+32. Header: 82 checks -> 84, and the second pass named.
+
+**Confirmed as written (selection).** Every §2.1 declaration and
+availability; `PurchaseAction`'s docs pointing SwiftUI apps to it and
+watchOS apps to `purchase(options:)`; `Transaction.updates`' quoted aside;
+`currentEntitlements`' rules; `RenewalInfo.appAccountToken` back-deployed
+before 18.4; `revocationType` 26.4 and its four members; `.assigned` and
+the Bundles and Suites API back-deployed before 27; `offerCodeRedemption`'s
+27 form and the old one deprecated in 27; App Store Server API 1.22
+(2026-09-28), the 2026-05-05 hosts (the library's `PRODUCTION_URL`), Set
+App Account Token 1.16 (family transactions refused), Finish Transaction
+1.20; the quoted 3.1.1, 3.1.1(a), 3.1.2(a), 3.1.2(b) and 3.1.3(b) text; Billing
+Grace Period 3, 16 or 28 days for all renewals; the field limits; the first
+subscription with a new app version; WWDC26 210 (one-year products, 26.5
+SDK and 26.4 OS, Bundles "testing in Xcode 27", the unified submission);
+the library's constructor orders, `VerificationStatus` 0 to 4, `Environment`
+strings, the Xcode and LocalTesting skip and the two OIDs; 016's columns
+and policy, no later migration on it, 024 the last; the web's reads select
+`did` with `status=eq.active` (the view serves them unchanged); the web
+copy quoted in §1.1, §8.3 and §8.4; `validateWithDetails`'s shape;
+`vercel.json`'s CORS and `maxDuration`; XcodeGen 2.46's
+`run.storeKitConfiguration` and `schemePathPrefix` default `../../`; plan
+ids S0.7, K3.8, N6.5 and F7.4 free; C-89 to C-92 and pitfalls 41 and 42
+free after 25.
+
+**Residual concerns.**
+
+- The app-target Swift of §7 is still uncompiled (no StoreKit on Linux):
+  `for await` over `Transaction.updates` and `Storefront.updates` in a
+  main-actor `Task` under Swift 6.4's checks, and calling the `purchase`
+  parameter inside a method also named `purchase`, are the first things the
+  Mac build confirms.
+- `REFUND_REVERSED`: if its transaction still carried `revocationDate`,
+  §4.4's precedence would keep the row `refunded` **[unverified]**; the
+  bench's vector has no `revocationDate`.
+- Finishing on a 400 `invalid`: StoreKit already verified the JWS on the
+  device, so a 400 means backend configuration, and the device won't post
+  it again; the badge then waits for Apple's notification retries (about
+  6.5 days) or Restore. F7.4's test notification catches this before
+  launch; not finishing on 400 is the alternative if it bites.
+- The sheet can read `active` for the moment before this DID's token loads
+  (the badge does not, correction 4).
+- The web's Stripe checkout is unauthenticated and takes `user_did` from
+  the form (pre-existing), so anyone paying can light a badge on any DID;
+  the App Store path is session-bound. Authenticating checkout is a web
+  change outside this file.
+- No rate limit on `account-token` and `verify` (both need a session).
+- 3.1.2(a) for a badge-only subscription stays the main review risk
+  (plan B, I-47); 3.1.2(c)'s "name" on a custom sheet (correction 9).
+- Commission on US link-outs **[unverified]**; the sandbox renewal-rate
+  setting's place on iOS 27 **[unverified]**; presenting
+  `manageSubscriptionsSheet` over an open sheet **[unverified]**; the
+  scheme picking up `Tracker.storekit` **[unverified]**.
+- WWDC26 210 gives 26.4 (OS) and 26.5 (SDK) for commitment plans; DocC
+  marks the symbols 26.4. Not used here.
+- The SQL ran on PGlite, not Supabase: the "security definer view" linter
+  note and PostgREST's schema reload are expected, not observed.
+- 25-health-opt-in.md was being edited during this pass; the numbers read
+  (I-42 to I-46, C-83 to C-88, no new pitfalls) decide I-47 to I-49, C-89
+  to C-92 and pitfalls 41 to 42. Renumber again if 25 changes.
