@@ -106,12 +106,16 @@ export default function CheckinDone() {
   // The first load failed with nothing cached (the gate lets the app run):
   // nothing to sum up yet, and no skeleton that never resolves. Or the
   // check-ins record couldn't be read, so whether this one is there isn't
-  // known. The card says so (the app's toast stands aside while it is up),
-  // and its Try again stays, busy, while the account loads again; once it
-  // lands focus waits on <main> (hooks/useLoadRetry). Offline, Try again
-  // could only fail: it loads when the device is back online.
+  // known: while a load is still out (a warm start from a snapshot without
+  // it) that is the loading shapes, once it came back (or offline, where
+  // none will) the card. The card says so (the app's toast stands aside
+  // while it is up), and its Try again stays, busy, while the account loads
+  // again; once it lands focus waits on <main> (hooks/useLoadRetry).
+  // Offline, Try again could only fail: it loads when the device is back
+  // online.
   const failed = st.status === 'error'
-  const unread = st.status === 'ready' && !checkin && !checkinsKnown
+  const unknown = st.status === 'ready' && !checkin && !checkinsKnown
+  const unread = unknown && (!!st.settledAt || online === false)
   const again = useLoadRetry('summary', failed || unread)
   if (failed || unread) {
     const offline = online === false
@@ -150,7 +154,7 @@ export default function CheckinDone() {
     )
   }
 
-  if (st.status !== 'ready') {
+  if (st.status !== 'ready' || unknown) {
     return (
       <Screen name="checkin-done" labelledBy={titleId} className={s.screen}>
         <h1 id={titleId} className="sr">

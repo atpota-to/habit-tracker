@@ -91,7 +91,8 @@ function RailChallenge({ picked, now, pendingAt, spaceNote = true, online = true
   if (youAt >= 3) top[2] = ranked[youAt]
   const boardDays = board.measure === 'days' || streak
   const boardFmt = fmtFor(v, boardDays ? 'streak' : 'reach')
-  const boardUnit = boardDays ? 'days' : unit
+  // A board of days reads its word after each figure, one or many ("1 day").
+  const boardUnit = boardDays ? undefined : unit
   const asc = rankOrder(v) === 'asc'
   const vals = ranked.map((r) => Number(r.current)).filter((n) => Number.isFinite(n))
   const best = vals.length ? (asc ? Math.min(...vals) : Math.max(...vals)) : 0
@@ -101,7 +102,14 @@ function RailChallenge({ picked, now, pendingAt, spaceNote = true, online = true
       id: r.id || r.did,
       rank: r.rank,
       name: r.you ? 'You' : r.name || 'A member',
-      value: boardFmt(cur),
+      value: boardDays ? (
+        <>
+          {boardFmt(cur)}
+          <span className="sr">{Math.round(cur) === 1 ? ' day' : ' days'}</span>
+        </>
+      ) : (
+        boardFmt(cur)
+      ),
       fraction: asc ? (cur > 0 ? best / cur : 1) : best > 0 ? cur / best : 0,
       you: r.you,
     }
