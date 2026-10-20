@@ -575,6 +575,9 @@ check('edit locks: someone else joined, so the start and target stay and the end
   eq([m.end.editable, m.end.reason, m.end.min], [true, E.LOCK.laterOnly, '2026-11-30'])
   const unknown = E.editModel(november, { now, others: null })
   eq([unknown.start.reason, unknown.target.reason], [E.LOCK.unknown, E.LOCK.unknown], 'while who joined can’t be read')
+  eq([unknown.end.editable, unknown.end.reason, unknown.end.min], [true, E.LOCK.laterUnknown, '2026-11-30'], 'the end only moves later, and says why without claiming anyone joined')
+  const base = { name: 'x', about: '', start: '2026-11-01', end: '2026-11-20', target: '' }
+  eq(E.editFields(november, base, unknown).problem.message, E.LOCK.laterUnknown, 'an earlier end says the same words')
 })
 
 check('edit locks: running, the start is fixed and the end never goes into the past', () => {

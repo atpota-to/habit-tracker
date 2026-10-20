@@ -39,6 +39,7 @@ export const LOCK = {
   joined: 'Fixed once someone else has joined.',
   unknown: 'Fixed until who has joined can be read.',
   laterOnly: 'Someone else has joined, so it can only move later.',
+  laterUnknown: 'It can only move later until who has joined can be read.',
 }
 
 /**
@@ -102,7 +103,9 @@ export function editModel(challenge, { now = new Date(), others = null } = {}) {
   else {
     // Never into the past, never before it starts.
     const floor = [start, phase === 'active' ? today : ''].filter(Boolean).sort().pop() || today
-    endField = nobody ? { editable: true, reason: '', min: floor } : { editable: true, reason: LOCK.laterOnly, min: end && end > floor ? end : floor }
+    endField = nobody
+      ? { editable: true, reason: '', min: floor }
+      : { editable: true, reason: others == null ? LOCK.laterUnknown : LOCK.laterOnly, min: end && end > floor ? end : floor }
   }
 
   const field = targetField(v)
@@ -146,7 +149,7 @@ export function editFields(challenge, draft = {}, model = editModel(challenge)) 
   if (model.end.editable && end !== curEnd) {
     if (!DAY_RE.test(end)) return fail('end', 'Pick an end.')
     if (start && end < start) return fail('end', 'The end is before the start.')
-    if (model.end.min && end < model.end.min) return fail('end', model.end.reason === LOCK.laterOnly ? LOCK.laterOnly : 'It can’t end in the past.')
+    if (model.end.min && end < model.end.min) return fail('end', model.end.reason === LOCK.laterOnly || model.end.reason === LOCK.laterUnknown ? model.end.reason : 'It can’t end in the past.')
     fields.endDate = dayIso(end)
   } else if (start && curEnd && end < start) {
     return fail('start', 'The start is after the end.')

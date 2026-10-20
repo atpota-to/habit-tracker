@@ -709,7 +709,11 @@ function PeopleList({ did, actor, tab, hint }) {
       <StateEmpty
         icon={<Icons.people size={22} />}
         avState={avState}
-        failed={p.failed.people ? { title: 'Couldn’t load this list', retry: p.retry, busy: p.loading } : null}
+        failed={
+          p.failed.people
+            ? { title: tab === 'followers' ? (mine ? 'Couldn’t load your followers' : 'Couldn’t load their followers') : 'Couldn’t load who they follow', retry: p.retry, busy: p.loading }
+            : null
+        }
         words={{
           dark:
             tab === 'followers'
