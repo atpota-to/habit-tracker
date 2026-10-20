@@ -75,6 +75,23 @@ export function missingState({ status, loadedAt = null, settledAt = null } = {},
   return settledAt ? 'failed' : 'wait'
 }
 
+/**
+ * Someone else's record whose public read threw: 'missing' when something
+ * answered no (its PDS has no such record, 400 or 404; the PLC directory
+ * has no such account or a tombstone, 404 or 410; a handle that no longer
+ * resolves; a DID this app can't resolve or one with no PDS), 'failed' when
+ * nothing answered (a network error, a server error, a timeout, a page that
+ * isn't JSON), so Try again can help. The resolver's own errors carry the
+ * HTTP status only in their message ("…: HTTP 404"), so it is read from there.
+ */
+export function remoteReadFailure(e) {
+  const status = Number(e?.status) || Number(/HTTP (\d{3})\b/.exec(String(e?.message || ''))?.[1]) || 0
+  if (status) return status >= 500 || status === 408 || status === 429 ? 'failed' : 'missing'
+  const name = e?.name || ''
+  if (name === 'TypeError' || name === 'AbortError' || name === 'TimeoutError' || name === 'SyntaxError') return 'failed'
+  return 'missing'
+}
+
 /* ==========================================================================
    Who can see it, the goal, the check-ins that ask
    ========================================================================== */

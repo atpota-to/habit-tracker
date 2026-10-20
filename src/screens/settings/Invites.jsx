@@ -16,9 +16,11 @@
 //                    and a plain noun ("4 people"; the heading says the
 //                    rest). Dark, it says counting comes online soon;
 //                    configured but not yet seen answering, a 0 is hedged; a
-//                    read that failed says so and offers to count again;
-//                    offline, it says it needs a connection. Never a made-up
-//                    figure.
+//                    read that failed says so (an error: ink with the alert
+//                    icon, in a polite region there from the start, so it is
+//                    announced) and offers to count again; offline, it says
+//                    it needs a connection. Never a made-up figure. While it
+//                    counts, one line's shape: the common answer is a line.
 //   What it earns    the ladder (utils/referrals.js#invitesModel): the next
 //                    step and a bar toward it (how far you are is the bar's
 //                    value, "4 of 10", for a screen reader: the figure above
@@ -33,7 +35,7 @@
 // Opened from You or from Settings, its way back names which
 // (hooks/useYouBack).
 import { useId } from 'react'
-import { Button, Card, Icons, List, ListRow, Loading, PrivacyNote, ProgressBar, Section, Skeleton } from '../../ui'
+import { AlertIcon, Button, Card, Icons, List, ListRow, Loading, PrivacyNote, ProgressBar, Section, Skeleton } from '../../ui'
 import { Screen, ScreenBody, ScreenHeader } from '../../app/Screen.jsx'
 import { useAuth } from '../../hooks/useAuth.js'
 import { useReferralStats } from '../../hooks/useReferralStats.js'
@@ -70,15 +72,23 @@ function YourLink({ session, payload }) {
 
 function Joined({ m, stats }) {
   const { reading } = m
+  const failed = stats.failed && stats.online && !stats.loading
   let body
   if (stats.loading && stats.state !== 'dark') {
     body = (
       <Loading label="Counting who joined through your link">
-        <div className={s.figureSkeleton}>
-          <Skeleton width={56} height={34} />
+        <div className={s.lineSkeleton}>
           <Skeleton width="60%" height={14} />
         </div>
       </Loading>
+    )
+  } else if (failed) {
+    body = (
+      <div className={s.actions}>
+        <Button variant="secondary" size="sm" onClick={stats.refresh}>
+          Count again
+        </Button>
+      </div>
     )
   } else if (reading.figure) {
     body = (
@@ -105,6 +115,14 @@ function Joined({ m, stats }) {
   }
   return (
     <Section title="Joined through your link" className={s.panel}>
+      <div role="status">
+        {failed && (
+          <p className={s.failed}>
+            <AlertIcon />
+            <span>{reading.line}</span>
+          </p>
+        )}
+      </div>
       {body}
     </Section>
   )

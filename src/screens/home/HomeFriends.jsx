@@ -5,7 +5,7 @@
 // set up or not live yet, nobody followed, offline, nobody today, or a read
 // that didn't come back (ink with the alert icon, spec 10.5; the card offers
 // Try again, the strip leads to Friends).
-import { useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Avatar, AvatarStack, Button, Card, Icons, List, ListRow, Loading, SkeletonRow } from '../../ui'
 import { FRIENDS_PATH, profilePath } from '../../app/nav.js'
@@ -46,13 +46,29 @@ export function FriendsStrip({ className, ...friends }) {
 export function FriendsCard(friends) {
   const { people } = friends
   const quiet = friendsQuiet(friends)
+  const headingId = useId()
   // Try again keeps its line (the button busy) while the read runs again, so
-  // focus stays on it, and on it again if that read fails too (spec §8).
+  // focus stays on it, and on it again if that read fails too. One that
+  // comes back takes the line away: focus goes to the first person, else to
+  // See all, rather than falling to the page (spec §8).
   const [retrying, setRetrying] = useState(false)
   if (retrying && !friends.loading) setRetrying(false)
   const failed = quiet === FRIENDS_FAILED || (retrying && quiet === null)
+  const wasRetrying = useRef(false)
+  useEffect(() => {
+    if (retrying) {
+      wasRetrying.current = true
+      return
+    }
+    if (!wasRetrying.current) return
+    wasRetrying.current = false
+    const at = document.activeElement
+    if (failed || (at && at !== document.body)) return
+    const card = document.getElementById(headingId)?.closest('section')
+    ;(card?.querySelector('ul a') || card?.querySelector('a'))?.focus({ preventScroll: true })
+  }, [retrying, failed, headingId])
   return (
-    <Card title="Friends today" pad="list" action={{ label: 'See all', href: FRIENDS_PATH, linkAs: Link }}>
+    <Card id={headingId} title="Friends today" pad="list" action={{ label: 'See all', href: FRIENDS_PATH, linkAs: Link }}>
       {quiet === null && !failed && (
         <Loading label="Loading friends">
           <SkeletonRow />

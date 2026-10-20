@@ -18,7 +18,7 @@
 // one the row names: a running one first (yours or one you joined before
 // others), else the next to start, else the latest. Reads are NET; offline
 // the last known name, count and challenges stay.
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { loadMembers, loadSpaceLabel, useSpaces } from '../state/spaceStore.js'
 import { spaceOf, useTrackers } from '../state/trackerStore.js'
 import { spaceOfUri } from '../utils/spaceUri.js'
@@ -126,11 +126,13 @@ export function useGroupBoard(challenge, myDid, active = true) {
  * One group space for its page: the row useGroupRows builds for it (or a
  * bare one while the spaces load), re-reading its members and challenges
  * when the page opens online, so a change someone else made shows.
+ * `retry()` reads both again (a Try again after a read that failed).
  */
 export function useGroup(uri, now = new Date()) {
   const state = useGroupRows(now)
   const { oauthClient } = useAuth()
   const [fresh, setFresh] = useState(false)
+  const [nonce, setNonce] = useState(0)
   useEffect(() => {
     if (!uri) return
     let alive = true
@@ -141,9 +143,10 @@ export function useGroup(uri, now = new Date()) {
     return () => {
       alive = false
     }
-  }, [uri, oauthClient])
+  }, [uri, oauthClient, nonce])
+  const retry = useCallback(() => setNonce((n) => n + 1), [])
   const group = state.groups.find((g) => g.uri === uri) || null
-  return { ...state, group, membersLoaded: fresh }
+  return { ...state, group, membersLoaded: fresh, retry }
 }
 
 export default useGroupRows

@@ -34,6 +34,7 @@ import {
 import { Screen, ScreenBody, ScreenHeader } from '../../app/Screen.jsx'
 import { CHECKINS_PATH, useBack, useGoBack } from '../../app/nav.js'
 import { useCheckinSetup } from '../../hooks/useCheckinSetup.js'
+import { useLoadRetry } from '../../hooks/useLoadRetry.js'
 import { useCheckinReminder } from '../../hooks/useReminders.js'
 import { PRIVACY_LINE_REMINDING } from '../../utils/reminders.js'
 import RemindersSection from './Reminders.jsx'
@@ -637,6 +638,9 @@ function SetupForm({ st, titleId }) {
 export default function CheckinSetup() {
   const { id } = useParams()
   const st = useCheckinSetup(id)
+  // The record not read: said by its card (the app's toast stands aside
+  // while it is up), whose Try again stays, busy, while it loads again.
+  const again = useLoadRetry('setup', st.status === 'unloaded')
   const { online } = useSync()
   const back = useBack(CHECKINS_PATH, 'Check-ins')
   const titleId = useId()
@@ -657,12 +661,13 @@ export default function CheckinSetup() {
   } else if (st.status === 'unloaded') {
     body = (
       <Empty
+        key={again.attempt}
         title="Your check-ins haven’t loaded yet"
         icon={<Icons.alert size={22} />}
         live
         action={
           online === false ? undefined : (
-            <Button variant="secondary" size="sm" onClick={st.retry} busy={st.retrying} busyLabel="Loading">
+            <Button ref={again.ref} variant="secondary" size="sm" onClick={again.retry} busy={again.busy} busyLabel="Loading">
               Try again
             </Button>
           )

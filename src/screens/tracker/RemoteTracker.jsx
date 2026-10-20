@@ -23,10 +23,13 @@
 // screens/moderation) and block its owner. A blocked pair never sees each
 // other: once you block the owner the page says so, with Unblock; if they
 // blocked you (once the AppView can say), it says the tracker isn't
-// available. Neither offers Track this too.
+// available. Neither offers Track this too. Until the AppView's block read
+// has answered the page stays loading, as a profile does (useBlockedBy), so a
+// blocked pair never sees the tracker meanwhile; a block read that failed is
+// a load that failed, with Try again.
 import { useEffect, useId, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { Button, Empty, Icons, List, ListRow, Loading, Menu, PageBody, PrivacyNote, SkeletonText, SolidHero, SolidPanel } from '../../ui'
+import { Button, Empty, Icons, List, ListRow, Menu, PageBody, PrivacyNote, SolidHero, SolidPanel } from '../../ui'
 import { Screen, ScreenHeader } from '../../app/Screen.jsx'
 import SyncStatus from '../../app/SyncStatus.jsx'
 import { FRIENDS_PATH, groupPagePath, profilePath, trackerPath, useBack } from '../../app/nav.js'
@@ -35,6 +38,7 @@ import { loadSpaceLabel, useSpaces } from '../../state/spaceStore.js'
 import { pushToast } from '../../state/toastStore.js'
 import { useRemoteRecord } from '../../hooks/useRemoteRecord.js'
 import { useSpaceRecord } from '../../hooks/useSpaceRecord.js'
+import { useSync } from '../../state/syncStore.js'
 import { useIsMobile } from '../../hooks/useIsMobile.js'
 import { useAuth } from '../../hooks/useAuth.js'
 import { useProfiles } from '../../hooks/useProfiles.js'
@@ -46,11 +50,13 @@ import { remoteSpaceWhy } from '../../utils/spacesView.js'
 import { foreignCopy, goalRowWords } from '../../utils/trackerPage.js'
 import { INPUT_WORDS } from '../../utils/goalText.js'
 import { personWords } from '../../utils/moderation.js'
-import { useChallengeBlocks } from '../../hooks/useChallengeBlocks.js'
+import { useBlockedBy, useChallengeBlocks } from '../../hooks/useChallengeBlocks.js'
 import { reportItem } from '../moderation/items.jsx'
 import { useModeration } from '../profile/Moderation.jsx'
 import { TrackerGlyph } from '../shared/TrackerGlyph.jsx'
 import MissingRecord from '../shared/MissingRecord.jsx'
+import TrackerSkeleton from './TrackerSkeleton.jsx'
+import { markMade } from '../create/madeHere.js'
 import { colorIdOf } from '../../utils/trackerGlyph.js'
 import s from './Tracker.module.css'
 
@@ -83,6 +89,8 @@ export default function RemoteTracker({ uri }) {
   // A blocked pair never sees each other (CLAUDE.md, Moderation): your
   // blocks (the store's) and, once the AppView can say, theirs of you.
   const blockSet = useChallengeBlocks(session?.did || null)
+  const by = useBlockedBy(session?.did || null, p?.did || null)
+  const { online } = useSync()
   const mine = !!session?.did && p?.did === session.did
   const substrate = substrateForNsid(p?.collection)
   // A group's name, read once (spaceStore caches it), for "Who can see it".
@@ -95,6 +103,11 @@ export default function RemoteTracker({ uri }) {
   const person = { did: p?.did, handle: ownerProfile?.handle || undefined, name: ownerProfile?.displayName || undefined }
   const blocked = !mine && !!p?.did && (blocks || []).some((b) => b.value?.subject === p.did)
   const blockedBy = !mine && !blocked && !!p?.did && blockSet.has(p.did)
+  // A tracker it could show waits for the block read: still out, the page
+  // stays loading; failed, it says it didn't load.
+  const showable = status === 'ready' && !!record?.value && !!substrate
+  const blockHeld = showable && !mine && !by.known && !by.failed
+  const blockFailed = showable && !mine && !by.known && !!by.failed
 
   if (blocked || blockedBy) {
     return (
@@ -126,35 +139,34 @@ export default function RemoteTracker({ uri }) {
     )
   }
 
-  if (status !== 'ready' || !record?.value || !substrate) {
-    const loading = status === 'loading' || status === 'idle'
+  if (!showable || blockHeld || blockFailed) {
+    const loading = status === 'loading' || status === 'idle' || blockHeld
     // Why, in one line (spec §10.5): offline it waits and reads again once
     // back; a read that didn't answer is an error with Try again; an answer
     // without it is gone. In a space, utils/spacesView.js#remoteSpaceWhy.
     const reason = space ? priv.reason : null
     let why = 'gone'
-    if (space ? reason === 'offline' : status === 'offline') why = 'offline'
-    else if (space ? reason === 'error' || reason === 'partial' : status === 'failed') why = 'failed'
+    if (blockFailed ? !online : space ? reason === 'offline' : status === 'offline') why = 'offline'
+    else if (blockFailed || (space ? reason === 'error' || reason === 'partial' : status === 'failed')) why = 'failed'
     const titles = { offline: 'This tracker needs a connection', failed: 'This tracker didn’t load', gone: space ? 'This tracker can’t be shown' : 'This tracker is gone' }
     let line = 'It may have been deleted, or the link is wrong.'
-    if (space) line = remoteSpaceWhy(reason)
+    if (blockFailed) line = why === 'offline' ? 'It opens once you’re back online.' : undefined // else MissingRecord's own line
+    else if (space) line = remoteSpaceWhy(reason)
     else if (why === 'offline') line = 'It opens once you’re back online.'
     else if (why === 'failed') line = 'Its owner’s server didn’t answer. Try again in a moment.'
     else if (status === 'ready') line = 'It isn’t a kind of tracker this app can show.'
+    if (loading) return <TrackerSkeleton back={back} />
+    // Try again reads again what didn't answer: the block read, or the record.
+    const retry = blockFailed ? () => by.retry?.() : space ? priv.retry : pub.retry
     return (
       <Screen name="tracker" labelledBy={titleId}>
         <ScreenHeader back={back} title="Tracker" titleId={titleId} />
         <PageBody className={s.state}>
           <div className={s.stateInner}>
-            {loading ? (
-              <Loading label="Loading the tracker">
-                <SkeletonText lines={3} />
-              </Loading>
-            ) : (
-              <MissingRecord why={why} title={titles[why]} onRetry={space ? priv.retry : pub.retry} busy={space ? priv.busy : pub.busy}>
-                {line}
-              </MissingRecord>
-            )}
+            {/* Always after the loading page, so even 'gone' is announced. */}
+            <MissingRecord why={why} title={titles[why]} live onRetry={retry} busy={!blockFailed && (space ? priv.busy : pub.busy)}>
+              {line}
+            </MissingRecord>
           </div>
         </PageBody>
       </Screen>
@@ -186,6 +198,7 @@ export default function RemoteTracker({ uri }) {
       const copy = await copyTracker(substrate, foreignCopy(v), { uri, did: p.did }, space ? { space } : { visibility: getDefaultVisibility() })
       if (copy?.uri) {
         pushToast(`${name} is in your trackers now`, 'success', 3000)
+        markMade(copy.uri)
         navigate(trackerPath(copy.uri))
       }
     } finally {

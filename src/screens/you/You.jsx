@@ -7,7 +7,7 @@
 // so the name and handle stay a pair, and hung under the avatar's row so
 // the avatar, the pair and Edit sit exactly where they do without it), and
 // Edit; your followers and following under them (hooks/useYouFollows: each
-// a link to its list on your profile, /profile/<you>/followers; the
+// a link to its list on your profile, /profile/<your DID>/followers; the
 // followers figure only once the AppView is known to answer, data-map §3.1);
 // the level card (Level 9
 // Committed, XP to the next level, the ink bar, your check-in streak) and
@@ -59,7 +59,9 @@ function Head({ titleId, wearing, phone }) {
   const listed = useIsSupporter(session?.did || null)
   const supporter = support.isSupporter || listed
   const { followers, following } = useYouFollows()
-  const actor = session?.handle || session?.did
+  // By DID: the lists open at once and offline (a handle would need looking
+  // up first, and a failed lookup would call your own account missing).
+  const actor = session?.did || session?.handle
   return (
     <header className={s.head}>
       <Avatar name={name} src={avatarUrl || undefined} size={60} className={s.avatar} />

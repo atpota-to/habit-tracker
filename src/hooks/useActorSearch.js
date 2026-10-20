@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { searchActorsTypeahead } from '../services/bskyService.js'
 
 /**
@@ -14,21 +14,25 @@ import { searchActorsTypeahead } from '../services/bskyService.js'
  * - `exclude` (DIDs, or `{ did }` rows such as the people already chosen) is
  *   filtered out of the results without searching again.
  *
- * Returns `{ results, loading, settled }`: `results` are `[{ did, handle,
- * displayName, avatar }]` (the last answer stays while the next is pending);
- * `loading` is true from the keystroke until the answer lands; `settled` is
- * true only once the answer for the current query is in, so "matched nobody"
- * can be told from "still looking".
+ * Returns `{ results, loading, settled, failed, retry }`: `results` are
+ * `[{ did, handle, displayName, avatar }]` (the last answer stays while the
+ * next is pending); `loading` is true from the keystroke until the answer
+ * lands; `settled` is true only once the answer for the current query is in,
+ * so "matched nobody" can be told from "still looking"; `failed` says that
+ * answer was the search not answering (not "nobody matches"), and `retry()`
+ * asks again with the same query.
  */
 export function useActorSearch(query, { limit = 8, minLength = 1, exclude = [], delay = 220 } = {}) {
   const q = String(query || '').trim().replace(/^@/, '')
   const min = Math.max(1, minLength)
-  const [answer, setAnswer] = useState({ q: '', results: [] })
+  const [answer, setAnswer] = useState({ q: '', results: [], failed: false })
   const [loading, setLoading] = useState(false)
+  const [nonce, setNonce] = useState(0)
+  const retry = useCallback(() => setNonce((n) => n + 1), [])
 
   useEffect(() => {
     if (q.length < min) {
-      setAnswer({ q, results: [] })
+      setAnswer({ q, results: [], failed: false })
       setLoading(false)
       return undefined
     }
@@ -36,16 +40,21 @@ export function useActorSearch(query, { limit = 8, minLength = 1, exclude = [], 
     let live = true
     setLoading(true)
     const t = setTimeout(async () => {
-      const found = await searchActorsTypeahead(q, limit)
+      let failed = false
+      const found = await searchActorsTypeahead(q, limit, {
+        onError: () => {
+          failed = true
+        },
+      })
       if (!live) return
-      setAnswer({ q, results: found })
+      setAnswer({ q, results: found, failed })
       setLoading(false)
     }, delay)
     return () => {
       live = false
       clearTimeout(t)
     }
-  }, [q, min, limit, delay])
+  }, [q, min, limit, delay, nonce])
 
   const excludeKey = (exclude || [])
     .map((x) => (typeof x === 'string' ? x : x?.did))
@@ -57,5 +66,6 @@ export function useActorSearch(query, { limit = 8, minLength = 1, exclude = [], 
     return answer.results.filter((a) => !skip.has(a.did))
   }, [answer, excludeKey])
 
-  return { results, loading, settled: !loading && q.length >= min && answer.q === q }
+  const settled = !loading && q.length >= min && answer.q === q
+  return { results, loading, settled, failed: settled && answer.failed, retry }
 }

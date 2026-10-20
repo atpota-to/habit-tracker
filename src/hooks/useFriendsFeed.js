@@ -2,8 +2,9 @@
 // one per person per check-in session (utils/friendsFeed.js).
 //
 //   const feed = useFriendsFeed('following')   // 'following' | 'all'
-//   { cards, loading, settled, failed, loadingMore, hasMore, moreFailed,
-//     loadMore, configured, live, followingCount, ownOnly, online, refresh }
+//   { cards, loading, settled, failed, refreshing, loadingMore, hasMore,
+//     moreFailed, moreNeedsNet, loadMore, configured, live, followingCount,
+//     ownOnly, online, refresh }
 //
 // - `settled` is false until the scope's first AppView read has come back
 //   (`loading` is the same thing, kept for callers): until then the screen
@@ -208,9 +209,13 @@ export function useFriendsFeed(scope = 'following', { now = new Date() } = {}) {
     // Only the first read: a refresh keeps the cards it has.
     loading: !settled,
     settled,
+    // A read of the first page again (Try again, pull to refresh) after the first.
+    refreshing: settled && !!feed.loading,
     loadingMore: feed.loadingMore,
     moreFailed: settled && !!feed.moreFailed,
     hasMore: settled && ((configured && feed.hasMore) || ownOlder),
+    // The next older page is the AppView's (else your own, which reads offline).
+    moreNeedsNet: settled && configured && !!feed.hasMore,
     loadMore,
     configured,
     live: av.live,

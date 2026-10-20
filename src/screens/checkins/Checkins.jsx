@@ -12,7 +12,7 @@
 // record that couldn't be read says so, never "No check-ins yet".
 import { useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { pauseCheckins, refresh, reorderCheckins, resumeCheckins, useCheckinConfig, useCheckinsKnown, useTrackers } from '../../state/trackerStore.js'
+import { pauseCheckins, reorderCheckins, resumeCheckins, useCheckinConfig, useCheckinsKnown, useTrackers } from '../../state/trackerStore.js'
 import { deviceSettingsFor, useCheckinDevice } from '../../state/checkinDevice.js'
 import { useSync } from '../../state/syncStore.js'
 import { pushToast } from '../../state/toastStore.js'
@@ -20,6 +20,7 @@ import { Button, Empty, Field, IconButton, Icons, List, ListRow, Loading, Privac
 import { Screen, ScreenBody, ScreenHeader } from '../../app/Screen.jsx'
 import { checkinSetupPath } from '../../app/nav.js'
 import { useYouBack } from '../../hooks/useYouBack.js'
+import { useLoadRetry } from '../../hooks/useLoadRetry.js'
 import { useMinute } from '../../hooks/useMinute.js'
 import { PRIVACY_LINE_REMINDING, deviceReminds } from '../../utils/reminders.js'
 import { MAX_CHECKINS, PRIVACY_LINE, checkinRow, dayAfter, moveIn, movedWords, pauseEndFor, pauseState, untilWords } from '../../utils/checkinSetup.js'
@@ -170,7 +171,6 @@ export default function Checkins() {
   const known = useCheckinsKnown()
   const { trackers, settledAt } = useTrackers()
   const { online } = useSync()
-  const [retrying, setRetrying] = useState(false)
   const deviceSnap = useCheckinDevice()
   const now = useMinute()
   // Reminders (P6.3; hooks/useReminders.js#useAppReminders keeps them in step):
@@ -194,17 +194,12 @@ export default function Checkins() {
   if (wantOrdering && rows.length <= 1) setOrdering(false)
   // Not known: the read is still out, or it failed (a load that came back,
   // or being offline, where none will). Known and null: there are none.
+  // Said by its card (the app's toast for a failed first load stands aside
+  // while it is up), whose Try again stays, busy, while it loads again.
   const settled = !!settledAt || online === false
-  const unloaded = !config && !known && settled && !retrying
+  const unloaded = !config && !known && settled
   const loading = !config && !known && !unloaded
-  const retry = async () => {
-    setRetrying(true)
-    try {
-      await refresh()
-    } finally {
-      setRetrying(false)
-    }
-  }
+  const again = useLoadRetry('checkins', unloaded)
   const newButton = (
     <Button icon={<Icons.plus size={20} />} href={checkinSetupPath('new')} linkAs={Link}>
       New check-in
@@ -215,12 +210,13 @@ export default function Checkins() {
   if (unloaded) {
     body = (
       <Empty
+        key={again.attempt}
         title="Your check-ins haven’t loaded yet"
         icon={<Icons.alert size={22} />}
         live
         action={
           online === false ? undefined : (
-            <Button variant="secondary" size="sm" onClick={retry}>
+            <Button ref={again.ref} variant="secondary" size="sm" onClick={again.retry} busy={again.busy} busyLabel="Loading">
               Try again
             </Button>
           )

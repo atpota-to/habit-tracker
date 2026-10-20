@@ -5,8 +5,9 @@
 // your handle, DID, the host your account lives on (resolved from the DID
 // when the sheet opens, best effort: without it the file says how to find
 // it, so both work offline) and the trackers you log by hand
-// (loggableTrackers). The file is made on this device; nothing is sent.
-// Before the first load lands the trackers aren't in yet, so both wait.
+// (loggableTrackers: never one in a space). The file is made on this
+// device; nothing is sent. Without the trackers (a first load that failed,
+// nothing on this device) both wait, and the sheet says why (NotLoadedNote).
 import { useEffect, useRef, useState } from 'react'
 import { Button, ResponsiveSheet } from '../../ui'
 import { useAuth } from '../../hooks/useAuth.js'
@@ -16,6 +17,7 @@ import { buildAgentInstructions, buildSkillFile, loggableTrackers } from '../../
 import { resolvePdsEndpoint } from '../../utils/didResolver.js'
 import { downloadFile } from '../../utils/exportData.js'
 import { AGENT_ACCESS_WORDS, agentTrackersWords } from '../../utils/youSettings.js'
+import NotLoadedNote from './NotLoadedNote.jsx'
 import s from './Settings.module.css'
 
 // The host lookup never holds a press for long: past this the file says how to find it.
@@ -85,17 +87,7 @@ export default function AgentSheet({ open, onClose }) {
         </>
       }
     >
-      {(count || !ready) && (
-        <div className={s.sheetExtra}>
-          {!ready ? (
-            <p className={s.sheetNote} role="status">
-              Your account is still loading. The instructions are ready once it has.
-            </p>
-          ) : (
-            <p className={s.sheetNote}>{count}</p>
-          )}
-        </div>
-      )}
+      {(count || !ready) && <div className={s.sheetExtra}>{!ready ? <NotLoadedNote what="the instructions" /> : <p className={s.sheetNote}>{count}</p>}</div>}
     </ResponsiveSheet>
   )
 }

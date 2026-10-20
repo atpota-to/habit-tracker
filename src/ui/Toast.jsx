@@ -16,8 +16,10 @@
 // data-toast-region, which an open Sheet or Dialog leaves out of its inert
 // sweep, so a toast stays live over a sheet). It sits above the tab bar on a
 // phone (at the top while a sheet is open, so it never covers the sheet's
-// last lines) and at the bottom right on desktop (narrowed to the band
-// beside the centred dialog while one is open); inline draws it in place.
+// last lines, or while the check-in's card is up, so it never covers Log)
+// and at the bottom right on desktop (narrowed to the band beside the
+// centred dialog while one is open; at the top right beside the check-in's
+// card); inline draws it in place.
 //
 // Toast props: children (the message), tone 'default' | 'error', icon
 // (overrides the error icon), action { label, onClick }, onDismiss

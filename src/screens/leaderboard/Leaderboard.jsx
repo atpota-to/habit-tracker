@@ -25,6 +25,7 @@ import { useLeaderboard } from '../../hooks/useLeaderboard.js'
 import { useLeveling } from '../../hooks/useLeveling.js'
 import { useChallengeBlocks } from '../../hooks/useChallengeBlocks.js'
 import { useSupporterSet } from '../../hooks/useSupporters.js'
+import { useRetryFocus } from '../../hooks/useRetryFocus.js'
 import { formatNum } from '../../utils/format.js'
 import { ordinal } from '../../utils/groups.js'
 import SupporterBadge from '../you/SupporterBadge.jsx'
@@ -51,9 +52,11 @@ export default function Leaderboard() {
   const me = useLeveling()
   const supporters = useSupporterSet(board.rows.map((r) => r.did))
   const myName = session?.displayName || session?.handle || 'You'
+  // A Try again that brings the board back takes its button away: focus goes to <main>.
+  const wrap = useRetryFocus()
 
   let body
-  // Only the first read shows the loading shape: Try again keeps the page (and focus) it has.
+  // Only the first read shows the loading shape: Try again keeps the page it has (and, when it brings rows, focus goes to <main>).
   if (!board.settled && !board.rows.length) {
     body = (
       <Loading label="Loading the leaderboard">
@@ -131,7 +134,7 @@ export default function Leaderboard() {
           live
           action={
             online && board.configured ? (
-              <Button variant="secondary" size="sm" onClick={board.refresh} busy={board.loading} busyLabel="Loading the leaderboard">
+              <Button variant="secondary" size="sm" onClick={wrap(board.refresh)} busy={board.loading} busyLabel="Loading the leaderboard">
                 Try again
               </Button>
             ) : undefined

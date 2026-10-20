@@ -17,10 +17,11 @@
 /* The check-in's card fills a phone's screen and carries its controls to the
    bottom (Log, then Back · Add a note · Later): a toast at the foot would sit
    on Log, and a toast that stands for a state (signed out) never leaves.
-   While the check-in is up, toasts sit at the top, under the bar's way out,
-   over the card's head (its tracker and goal, no controls). */
+   While the card is up (the check-in's dark page; its states with nothing
+   to ask keep the foot free), toasts sit at the top, under the bar's way
+   out, over the card's head (its tracker and goal, no controls). */
 @media (max-width: 999.98px) {
-  :global(html):has(main[data-screen='checkin']) .region {
+  :global(html):has(main[data-screen='checkin'][data-surface='dark']) .region {
     top: calc(var(--safe-top) + 10px + var(--target) + var(--s-2));
     bottom: auto;
   }
@@ -60,7 +61,7 @@
      the band beside the card's column, over the bar's context words. Under
      about 1240px the band is narrower than a toast, so it keeps 280px and
      may reach over the end of the progress, never the card. */
-  :global(html):has(main[data-screen='checkin']) .region {
+  :global(html):has(main[data-screen='checkin'][data-surface='dark']) .region {
     top: calc(var(--safe-top) + var(--s-3));
     bottom: auto;
     width: min(420px, max(280px, calc((100vw - 640px) / 2 - var(--s-6) - var(--s-4))));

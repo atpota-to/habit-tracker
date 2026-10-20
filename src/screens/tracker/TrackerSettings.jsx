@@ -12,9 +12,10 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { Link, useBlocker } from 'react-router-dom'
 import { Button, Empty, Icons, Loading, MainColumn, PageColumns, Rail, ResponsiveSheet, SkeletonText } from '../../ui'
 import { Page } from '../../app/Screen.jsx'
-import { TRACKERS_PATH, trackerPath, trackerSettingsPath, useBack } from '../../app/nav.js'
+import { NEW_TRACKER_PATH, TRACKERS_PATH, trackerPath, trackerSettingsPath, useBack } from '../../app/nav.js'
 import { useIsMobile } from '../../hooks/useIsMobile.js'
 import { useTrackerSettings } from '../../hooks/useTrackerSettings.js'
+import { useRecordUriState } from '../../hooks/useRecordUri.js'
 import { useTrackerSettingsPreview } from '../../hooks/useTrackerSettingsPreview.js'
 import { useTrackerSettingsReveal } from '../../hooks/useTrackerSettingsReveal.js'
 import { useCheckinConfig, useTrackers } from '../../state/trackerStore.js'
@@ -30,6 +31,7 @@ import { formatDurationPadded } from '../../utils/duration.js'
 import { categoryRows, goalPeriods } from '../../utils/trackerSettings.js'
 import { missingState } from '../../utils/trackerPage.js'
 import MissingRecord from '../shared/MissingRecord.jsx'
+import { wasMadeHere } from '../create/madeHere.js'
 import Preview from '../create/Preview.jsx'
 import { CheckinsSection, DetailsSection, GoalSection, InputSection, SECTION_IDS, SECTION_TITLES } from './settings/Sections.jsx'
 import SharingSection from './settings/SharingSection.jsx'
@@ -183,7 +185,7 @@ function Settings({ tracker, entries, section }) {
             />
           )}
           {show('input') && <InputSection form={form} linkedName={linkedName} bare={!!section} />}
-          {show('goal') && !project && <GoalSection draft={st.draft} goal={st.goal} onChange={st.setGoal} onNormalize={st.normalizeGoal} note={goalNote} bare={!!section} />}
+          {show('goal') && !project && <GoalSection key={st.goalKey} draft={st.draft} goal={st.goal} onChange={st.setGoal} onNormalize={st.normalizeGoal} note={goalNote} bare={!!section} />}
           {section === 'goal' && project && <p className={f.note}>A project's goal is to finish its steps, so it needs no other. Change them under Steps.</p>}
           {/* One that logs itself is never asked: on the whole page its From another app section says so, so no Check-ins section repeats it (its own address still answers). */}
           {show('checkins') && !(hasConnection(tracker) && !section) && (
@@ -331,10 +333,27 @@ export default function TrackerSettings({ uri, section }) {
   const why = missingState({ status, loadedAt, settledAt }, online)
   // A failed first load is said here, so the app's toast stands aside.
   useLoadErrorCard(!!uri && !tracker && mine && status === 'error')
-  const waiting = !tracker && (!uri || status === 'loading' || status === 'idle' || (mine && why === 'wait'))
+  // A handle in the link that didn't resolve (no such account, offline, no answer) says so.
+  const target = useRecordUriState()
+  const unresolved = !uri && !target.uri && target.status !== 'resolving' && target.status !== 'ready' ? target.status : null
+  const waiting = !tracker && ((!uri && !unresolved) || status === 'loading' || status === 'idle' || (mine && why === 'wait'))
   const yours = <Button variant="secondary" href={TRACKERS_PATH} linkAs={Link} size="sm">Your trackers</Button>
   let body
-  if (waiting) {
+  if (unresolved === 'offline') {
+    body = (
+      <MissingRecord why="offline" title="These settings need a connection" live>
+        They open once you’re back online.
+      </MissingRecord>
+    )
+  } else if (unresolved === 'failed') {
+    body = <MissingRecord why="failed" title="These settings didn’t load" live onRetry={target.retry} />
+  } else if (unresolved) {
+    body = (
+      <MissingRecord why="gone" title="No account has that handle" live action={yours}>
+        The link may be mistyped, or the handle may have changed.
+      </MissingRecord>
+    )
+  } else if (waiting) {
     body = (
       <Loading label="Loading the settings">
         <SkeletonText lines={6} />
@@ -348,6 +367,21 @@ export default function TrackerSettings({ uri, section }) {
     )
   } else if (!tracker && mine && why === 'failed') {
     body = <MissingRecord why="failed" title="These settings didn’t load" />
+  } else if (!tracker && mine && why === 'gone' && wasMadeHere(uri)) {
+    // Made here, then refused by the server (screens/create/madeHere.js): it was never saved.
+    body = (
+      <MissingRecord
+        why="refused"
+        title="This tracker wasn’t saved"
+        action={
+          <Button variant="secondary" href={NEW_TRACKER_PATH} linkAs={Link} size="sm">
+            New tracker
+          </Button>
+        }
+      >
+        The server refused it, so it isn’t in your account. Make it again.
+      </MissingRecord>
+    )
   } else if (!tracker) {
     body = (
       <Empty title="These settings aren’t here" icon={<Icons.alert size={22} />} action={yours}>

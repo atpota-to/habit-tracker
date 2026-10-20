@@ -5,15 +5,20 @@
 // the short DID, so no two read alike. Undo puts the row back and focus on
 // its Unblock. Blocks are public records, as on Bluesky, and the page says
 // so once. Opened from You or from Settings, its way back names which
-// (hooks/useYouBack).
+// (hooks/useYouBack). A first load that failed (the store's status 'error',
+// nothing on this device; the gate boots the app while it is idle or
+// loading) is never read as "No one is blocked": the page says the blocks
+// didn't load, with Try again online, and the app's toast stands aside.
 import { useEffect, useId, useMemo, useRef } from 'react'
 import { Link } from 'react-router-dom'
-import { Avatar, Button, Empty, Icons, List, ListRow, Loading, PrivacyNote, SkeletonRow } from '../../ui'
+import { Avatar, Button, Empty, Icons, List, ListRow, PrivacyNote } from '../../ui'
 import { Screen, ScreenBody, ScreenHeader } from '../../app/Screen.jsx'
 import { profilePath } from '../../app/nav.js'
 import { useProfiles } from '../../hooks/useProfiles.js'
 import { useYouBack } from '../../hooks/useYouBack.js'
-import { blockUser, unblockUser, useTrackers } from '../../state/trackerStore.js'
+import { useLoadErrorCard } from '../../state/loadErrorStore.js'
+import { useSync } from '../../state/syncStore.js'
+import { blockUser, refresh, unblockUser, useTrackers } from '../../state/trackerStore.js'
 import { pushToast } from '../../state/toastStore.js'
 import { blockedAccountWords } from '../../utils/youSettings.js'
 import s from './Settings.module.css'
@@ -22,8 +27,11 @@ export default function Blocked() {
   const back = useYouBack('settings')
   const titleId = useId()
   const listId = useId()
-  const { blocks, status } = useTrackers()
+  const { blocks, status, retrying } = useTrackers()
+  const { online } = useSync()
   const dids = useMemo(() => (blocks || []).map((b) => b.value?.subject).filter(Boolean), [blocks])
+  const unloaded = !dids.length && status === 'error'
+  useLoadErrorCard(unloaded)
   const profiles = useProfiles(dids)
   const byDid = useMemo(() => new Map(profiles.map((p) => [p.did, p])), [profiles])
 
@@ -62,12 +70,22 @@ export default function Blocked() {
   }
 
   let body
-  if (!dids.length && (status === 'loading' || status === 'idle')) {
+  if (unloaded) {
     body = (
-      <Loading label="Loading your blocks">
-        <SkeletonRow />
-        <SkeletonRow />
-      </Loading>
+      <Empty
+        title="Your blocks didn’t load"
+        icon={<Icons.alert size={22} />}
+        live
+        action={
+          online === false ? undefined : (
+            <Button variant="secondary" busy={!!retrying} busyLabel="Loading" onClick={() => refresh().catch(() => {})}>
+              Try again
+            </Button>
+          )
+        }
+      >
+        {online === false ? 'They load when you’re back online.' : 'Check the connection and try again.'}
+      </Empty>
     )
   } else if (!dids.length) {
     body = (

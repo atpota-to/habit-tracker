@@ -97,6 +97,7 @@ import {
 } from '../../utils/youSettings.js'
 import AgentSheet from './AgentSheet.jsx'
 import ChoiceSheet from './ChoiceSheet.jsx'
+import NotLoadedNote from './NotLoadedNote.jsx'
 import PauseSheet from './PauseSheet.jsx'
 import ReferralSheet from './ReferralSheet.jsx'
 import SignOut from './SignOut.jsx'
@@ -169,7 +170,7 @@ function useRows({ full, open, theme, referrerName, supporterInHead }) {
     full && canVibrate() ? { id: 'haptics', group: 'device', title: 'Vibrate on a tap', value: when(onOffWord(p?.haptics !== false)), onClick: () => open('haptics') } : null,
     { id: 'notifications', group: 'account', title: 'Notifications', value: notificationsWord(unreadCount(items, lastSeen)), href: '/notifications' },
     { id: 'blocked', group: 'account', title: 'Blocked accounts', value: when(blockedWord(blocks?.length)), href: '/settings/blocked' },
-    { id: 'data', group: 'account', title: 'Your data', value: 'Download', onClick: () => open('data') },
+    { id: 'data', group: 'account', title: 'Your data', value: when('Download'), onClick: () => open('data') },
     full ? { id: 'agent', group: 'account', title: 'Agent access', onClick: () => open('agent') } : null,
     support.showStripe || support.patreonUrl || support.isSupporter
       ? {
@@ -426,11 +427,7 @@ export default function SettingsRows({ layout = 'list', full = false, labelledBy
         }
       >
         <div className={s.sheetExtra}>
-          {!ready && (
-            <p className={s.sheetNote} role="status">
-              Your account is still loading. The file is ready once it has.
-            </p>
-          )}
+          {!ready && <NotLoadedNote what="the file" />}
           <p className={s.sheetNote}>For one tracker as a spreadsheet, export it from that tracker’s settings.</p>
         </div>
       </ResponsiveSheet>

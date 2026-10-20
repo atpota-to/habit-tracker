@@ -43,6 +43,8 @@ import { THRESHOLD, useFriendsPull } from '../../hooks/useFriendsPull.js'
 import { useModeration } from '../profile/Moderation.jsx'
 import FriendCard from './FriendCard.jsx'
 import FeedSkeleton from './FeedSkeleton.jsx'
+import ReadFailed from './ReadFailed.jsx'
+import { useRetryFocus } from '../../hooks/useRetryFocus.js'
 import PeopleSearch from './PeopleSearch.jsx'
 import FindPeople from './FindPeople.jsx'
 import BlueskyCard from './BlueskyCard.jsx'
@@ -87,7 +89,7 @@ function InviteMenu({ variant = 'fill' }) {
 const people = (n) => `${n} ${n === 1 ? 'person' : 'people'}`
 
 /** What an empty feed says, honestly (data-map §3.1): dark, offline, nobody followed, or quiet. */
-function FeedEmpty({ scope, feed, onFind }) {
+function FeedEmpty({ scope, feed, onFind, wrap = (fn) => fn }) {
   const find = (
     <Button variant="secondary" size="sm" icon={<Icons.search size={16} />} onClick={onFind}>
       Find people
@@ -108,7 +110,7 @@ function FeedEmpty({ scope, feed, onFind }) {
         title="Couldn’t load check-ins"
         live
         action={
-          <Button variant="secondary" size="sm" onClick={() => feed.refresh()}>
+          <Button variant="secondary" size="sm" onClick={wrap(() => feed.refresh())} busy={feed.refreshing} busyLabel="Loading again">
             Try again
           </Button>
         }
@@ -179,6 +181,8 @@ function PullStrip({ pull }) {
 function Feed({ scope, now, desktop, viewerDid, mod, onFind }) {
   const feed = useFriendsFeed(scope, { now })
   const pull = useFriendsPull({ onRefresh: feed.refresh })
+  // A Try again that brings the cards back takes its button away.
+  const wrap = useRetryFocus()
   const [open, setOpen] = useState(() => new Set())
   const [counts, setCounts] = useState({})
   const toggle = (id) =>
@@ -202,14 +206,9 @@ function Feed({ scope, now, desktop, viewerDid, mod, onFind }) {
         <p className={s.feedNote}>{feed.configured ? 'Only your own check-ins show here so far.' : 'Only your own public check-ins show here until the social feed comes online.'}</p>
       )}
       {feed.failed && cards.length > 0 && (
-        <div className={`${s.feedNote} ${s.feedRetry}`} role="status">
-          {feed.online ? 'Other people’s check-ins didn’t load just now.' : 'You’re offline. These are from earlier.'}{' '}
-          {feed.online && (
-            <Button variant="text" size="sm" onClick={() => feed.refresh()}>
-              Try again
-            </Button>
-          )}
-        </div>
+        <ReadFailed onRetry={wrap(() => feed.refresh())} busy={feed.refreshing} offline="You’re offline. These are from earlier." className={`${s.feedNote} ${s.feedRetry}`}>
+          Couldn’t load other people’s check-ins.
+        </ReadFailed>
       )}
       {!feed.settled ? (
         <FeedSkeleton />
@@ -233,21 +232,29 @@ function Feed({ scope, now, desktop, viewerDid, mod, onFind }) {
           ))}
         </ul>
       ) : (
-        <FeedEmpty scope={scope} feed={feed} onFind={onFind} />
+        <FeedEmpty scope={scope} feed={feed} onFind={onFind} wrap={wrap} />
       )}
       {feed.hasMore && cards.length > 0 && (
         <div className={s.more}>
-          {/* A page that didn't come back says so here, and the same button tries it again. */}
-          <p className={s.moreNote} role="status">
-            {feed.moreFailed && (
+          {/* A page that didn't come back says so here, and the same button tries it again (online: offline it can only fail). */}
+          <p id={`${headId}-older`} className={s.moreNote} role="status">
+            {(feed.moreFailed || (!feed.online && feed.moreNeedsNet)) && (
               <>
-                <Icons.alert size={16} />
+                {feed.online ? <Icons.alert size={16} /> : <Icons.offline size={16} />}
                 <span>{feed.online ? 'Couldn’t load older check-ins.' : 'Older check-ins need a connection.'}</span>
               </>
             )}
           </p>
-          <Button variant="secondary" size="sm" busy={feed.loadingMore} busyLabel="Loading older check-ins" onClick={feed.loadMore}>
-            {feed.moreFailed ? 'Try again' : 'Show older'}
+          <Button
+            variant="secondary"
+            size="sm"
+            busy={feed.loadingMore}
+            busyLabel="Loading older check-ins"
+            aria-disabled={(!feed.online && feed.moreNeedsNet) || undefined}
+            aria-describedby={!feed.online && feed.moreNeedsNet ? `${headId}-older` : undefined}
+            onClick={feed.online || !feed.moreNeedsNet ? feed.loadMore : undefined}
+          >
+            {feed.moreFailed && feed.online ? 'Try again' : 'Show older'}
           </Button>
         </div>
       )}

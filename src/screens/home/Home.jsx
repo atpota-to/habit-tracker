@@ -40,10 +40,10 @@ import { openLogSheet } from '../../app/overlays.js'
 import { NEW_TRACKER_PATH, TRACKERS_PATH, checkinSetupPath } from '../../app/nav.js'
 import { useHomeModel } from '../../hooks/useHomeModel.js'
 import { useHomeFriends } from '../../hooks/useHomeFriends.js'
+import { useLoadRetry } from '../../hooks/useLoadRetry.js'
 import { useIsMobile } from '../../hooks/useIsMobile.js'
 import { useElementWidth } from '../../hooks/useElementWidth.js'
 import { useCheckinDevice } from '../../state/checkinDevice.js'
-import { refresh } from '../../state/trackerStore.js'
 import { useSync } from '../../state/syncStore.js'
 import { unreadCount, useNotifications } from '../../state/notificationStore.js'
 import { isSpaceUri } from '../../utils/spaceUri.js'
@@ -155,18 +155,20 @@ function NotLoadedOffline() {
   )
 }
 
-// The app's own toast says so as it happens (app/effects/LoadErrorPrompt),
-// so this isn't announced again. Offline, Try again could only fail: the
-// account loads by itself when the device is back online.
-function LoadFailed({ offline = false }) {
+// The failed first load is said here, so the app's toast stands aside while
+// this card is up and the card announces itself (hooks/useLoadRetry). Offline,
+// Try again could only fail: the account loads by itself when the device is
+// back online.
+function LoadFailed({ offline = false, again }) {
   return (
     <Empty
       className={s.first}
       icon={<Icons.alert size={22} />}
       title="Your trackers didn’t load"
+      live
       action={
         offline ? undefined : (
-          <Button variant="secondary" onClick={() => refresh()}>
+          <Button ref={again.ref} variant="secondary" busy={again.busy} busyLabel="Loading" onClick={again.retry}>
             Try again
           </Button>
         )
@@ -240,6 +242,8 @@ export default function Home() {
   const loading = status === 'loading' || status === 'idle'
   const failed = status === 'error'
   const settled = !loading && !failed
+  // Try again on the failed-load card; once the load lands focus waits on <main>.
+  const again = useLoadRetry('home', failed)
   // Nothing live to show: say which of the reasons it is.
   const empty = settled && !home.hasTrackers
   const offlineFirst = empty && !counts.archived && !home.loadedBefore && online === false
@@ -258,7 +262,7 @@ export default function Home() {
   const checkinBlock = <HomeCheckins checkins={checkins} layout={layout} startKey={startKey} onLetGo={home.letGo} />
 
   let body
-  if (failed) body = <LoadFailed offline={online === false} />
+  if (failed) body = <LoadFailed key={again.attempt} offline={online === false} again={again} />
   else if (loading) body = <HomeLoading desktop={desktop} />
   else if (offlineFirst) body = <NotLoadedOffline />
   else if (empty && counts.archived) body = <AllArchived count={counts.archived} />
@@ -318,12 +322,14 @@ export default function Home() {
           </>
         )}
       </MainColumn>
-      <Rail label="Friends and challenges">
-        <FriendsCard {...friends} />
-        {railChallenge && settled && (
-          <HomeChallenge picked={railChallenge} now={now} pendingAt={checkins.pendingAt} spaceNote={!todaySpaced} />
-        )}
-      </Rail>
+      {/* Only once the account has loaded, as the phone strip: before that
+          an empty follow list is "not read", not "nobody followed". */}
+      {settled && !offlineFirst && (
+        <Rail label="Friends and challenges">
+          <FriendsCard {...friends} />
+          {railChallenge && <HomeChallenge picked={railChallenge} now={now} pendingAt={checkins.pendingAt} spaceNote={!todaySpaced} />}
+        </Rail>
+      )}
     </PageColumns>,
   )
 }

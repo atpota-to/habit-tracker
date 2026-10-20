@@ -66,6 +66,7 @@ import {
   toggleMilestone,
   getTrackerState,
   refresh,
+  useCheckinsKnown,
 } from '../state/trackerStore.js'
 import { useCheckinDevice, deviceSettingsFor, laterFor, letGoSet, setLater } from '../state/checkinDevice.js'
 import { letGoContext } from '../utils/homeLetGo.js'
@@ -119,13 +120,16 @@ const emptyBefore = { answered: false, skipped: false, entries: [] }
 
 export function useCheckinFlow(id, { initial = null, onDone, onSummary } = {}) {
   const st = useTrackers()
+  const checkinsKnown = useCheckinsKnown()
   const device = useCheckinDevice()
   const sync = useSync()
   const now = useMinute()
 
   const checkin = useMemo(() => (st.checkins?.value?.checkins || []).find((c) => c?.id === id) || null, [st.checkins, id])
 
-  const [phase, setPhase] = useState('loading') // loading | unloaded | missing | empty | none | ready | lost
+  const [phase, setPhase] = useState('loading') // loading | unloaded | unread | missing | empty | none | ready | lost
+  const phaseRef = useRef(phase)
+  phaseRef.current = phase
   const [none, setNone] = useState(null)
   const [rkey, setRkey] = useState(null)
   const [view, setView] = useState(initial?.card || null)
@@ -165,10 +169,10 @@ export function useCheckinFlow(id, { initial = null, onDone, onSummary } = {}) {
 
   // The first load failed with nothing cached (the store's 'error', which
   // the gate lets through): nothing to open, so say so rather than wait.
-  // Try again (`retry`) loads again.
-  const reloading = useRef(false)
+  // Try again (`retry`) loads again, and the open effect below opens the
+  // occurrence once a load lands.
   useEffect(() => {
-    if (phase === 'loading' && st.status === 'error' && !reloading.current) setPhase('unloaded')
+    if (phase === 'loading' && st.status === 'error') setPhase('unloaded')
   }, [phase, st.status])
 
   // Opened from a snapshot that didn't have this check-in (or its trackers)
@@ -179,14 +183,25 @@ export function useCheckinFlow(id, { initial = null, onDone, onSummary } = {}) {
       setPhase('loading')
     }
   }, [phase, st.settledAt])
+  // The check-ins record unread: open once a load reads it (a load that
+  // can't leaves the not-loaded card as it is).
+  useEffect(() => {
+    if (phase === 'unread' && (checkinsKnown || checkin)) {
+      resolved.current = false
+      setPhase('loading')
+    }
+  }, [phase, checkinsKnown, checkin])
 
   // Open the occurrence, once.
   useEffect(() => {
     if (resolved.current || !ready || !settled) return
     resolved.current = true
     resolvedAt.current = getTrackerState().settledAt
+    // No such check-in, or a record this device couldn't read (a load whose
+    // check-ins read failed, a snapshot from before one landed): only a
+    // record that was read can say it isn't there.
     if (!checkin) {
-      setPhase('missing')
+      setPhase(checkinsKnown ? 'missing' : 'unread')
       return
     }
     const s = getTrackerState()
@@ -222,7 +237,7 @@ export function useCheckinFlow(id, { initial = null, onDone, onSummary } = {}) {
       setNone({ next: r.next, paused: isPaused(checkin, at, ctx.pausedUntil), logged: !!r.logged })
       setPhase('none')
     }
-  }, [ready, settled, checkin, id, initial, ctxFor, onSummary, phase])
+  }, [ready, settled, checkin, checkinsKnown, id, initial, ctxFor, onSummary, phase])
 
   const occ = rkey ? st.checkinRecords.find((r) => r.rkey === rkey) || null : null
   const occValue = readOccurrence(occ)
@@ -243,24 +258,20 @@ export function useCheckinFlow(id, { initial = null, onDone, onSummary } = {}) {
       setPhase('lost')
     }
   }, [phase, rkey, occ, st.status])
+  // Returns a promise that settles when it is done (the screen's Try again
+  // is busy until then).
   const retry = useCallback(() => {
+    // Not loaded (the first load failed, or the check-ins record couldn't be
+    // read): read again. The card stays up meanwhile; a load that lands opens
+    // the occurrence (the effects above), one that fails leaves the card.
+    if (phaseRef.current === 'unloaded' || phaseRef.current === 'unread') return Promise.resolve(refresh()).catch(() => {})
     resolved.current = false
     startedHere.current = false
     finishing.current = false
     setView(null)
     setLast(null)
     setPhase('loading')
-    // A failed first load: read again (the open effect waits for it), and
-    // say so once more if it fails again (offline, it returns at once).
-    if (getTrackerState().status === 'error') {
-      reloading.current = true
-      Promise.resolve(refresh())
-        .catch(() => {})
-        .finally(() => {
-          reloading.current = false
-          if (getTrackerState().status === 'error') setPhase('unloaded')
-        })
-    }
+    return Promise.resolve()
   }, [])
   const date = occValue?.date || null
   const today = dayKey(now)

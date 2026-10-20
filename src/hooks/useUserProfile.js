@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { useAuth } from './useAuth.js'
 import { useAvatarUrl } from './useAvatarUrl.js'
 import { useTrackers } from '../state/trackerStore.js'
+import { useSync } from '../state/syncStore.js'
 import { getProfiles } from '../services/bskyService.js'
 import { TRACKER_COLLECTIONS } from '../services/trackerService.js'
 import {
@@ -49,7 +50,7 @@ const EMPTY = {
  *   the page can say so and offer it again.
  * - `failed` says which AppView reads came back with an error (`counts`,
  *   `feed`, `trackers`, `people`), which is not the same as nothing to show;
- *   `retry()` reads them all again.
+ *   `retry()` reads them all again, and so does coming back online.
  * - The count rules: followers is the larger of the AppView count and the
  *   follower list; following is your local follows for yourself, else the
  *   larger of the count and the list. While the AppView is dark a count is
@@ -120,6 +121,14 @@ export function useUserProfile(did, { actor = null, active = true } = {}) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [active, did, nonce])
   const retry = useCallback(() => setNonce((n) => n + 1), [])
+  // Back online after a read that failed: read them again.
+  const { online } = useSync()
+  const anyFailed = Object.values(data.failed).some(Boolean)
+  useEffect(() => {
+    if (online !== false && anyFailed) retry()
+    // Only the change back to online asks again.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [online])
 
   // Yours is in the store (read below, so it paints at once); anyone else's
   // is read off their PDS.

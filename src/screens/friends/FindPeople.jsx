@@ -6,7 +6,7 @@
 // its own. Someone you blocked reads Blocked (profile/FollowButton).
 import { useId, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Avatar, List, ListRow, SearchField } from '../../ui'
+import { Avatar, Button, List, ListRow, SearchField } from '../../ui'
 import { YOU_PATH, profilePath } from '../../app/nav.js'
 import { useAuth } from '../../hooks/useAuth.js'
 import { useActorSearch } from '../../hooks/useActorSearch.js'
@@ -21,7 +21,7 @@ export default function FindPeople() {
   const [q, setQ] = useState('')
   const { session } = useAuth()
   const { online } = useSync()
-  const { results, loading, settled } = useActorSearch(q, { limit: 8, minLength: MIN })
+  const { results, loading, settled, failed, retry } = useActorSearch(q, { limit: 8, minLength: MIN })
   const typed = q.trim().replace(/^@/, '')
   const asked = typed.length >= MIN
 
@@ -29,6 +29,7 @@ export default function FindPeople() {
   if (asked) {
     if (online === false) status = 'Searching needs a connection.'
     else if (loading && !results.length) status = 'Searching…'
+    else if (failed) status = 'Couldn’t search just now.'
     else if (settled && !results.length) status = `No one on Bluesky matches “${typed}”.`
     else if (settled) status = `${results.length} ${results.length === 1 ? 'person' : 'people'} found`
   }
@@ -65,6 +66,11 @@ export default function FindPeople() {
         <p className={s.finderNote} aria-hidden="true">
           {status}
         </p>
+      )}
+      {asked && failed && online !== false && (
+        <Button variant="text" size="sm" onClick={retry}>
+          Try again
+        </Button>
       )}
       <span role="status" className="sr">
         {status}

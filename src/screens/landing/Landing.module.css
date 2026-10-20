@@ -160,18 +160,17 @@
   flex-wrap: nowrap;
 }
 
-/* The pair shares the row (spec 4.1: a secondary to the primary's left).
-   Create an account keeps its words on one line at a tighter pad, and Sign
-   in, the primary, takes the rest: as wide from 390px, wider beyond. */
-.foot .create {
-  --btn-pad: 14px;
-  flex: none;
-  white-space: nowrap;
-}
-
+/* The pair shares the row in two equal halves (spec 4.1: a secondary to the
+   primary's left), so the primary is never the narrower. The tight pad only
+   sets how small a half may get: Create an account keeps its words on one
+   line from 360px (about 6px either side there, 14px at 390). A half never
+   shrinks below its words (the Button's 44px min-width would let it), so a
+   wider face takes a little from Sign in rather than cutting them. */
+.foot .create,
 .foot .signIn {
-  flex: 1;
-  min-width: 0;
+  --btn-pad: 6px;
+  flex: 1 1 0;
+  min-width: max-content;
   white-space: nowrap;
 }
 
@@ -185,6 +184,11 @@
   .foot .wayIn {
     flex-direction: column;
     align-items: stretch;
+  }
+
+  .foot .create,
+  .foot .signIn {
+    flex: none;
   }
 
   :global(html):has(.foot) {

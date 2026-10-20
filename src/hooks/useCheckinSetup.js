@@ -15,14 +15,14 @@
 //               'missing' | 'full' (a new one past the 32) | 'ready'
 //   st.draft, st.update(patch | (draft) => patch), st.dirty, st.errors,
 //   st.formError, st.nameHint, st.save() → { ok, id?, created?, name?,
-//   errors? }, st.reset(), st.remove(), st.retry()
+//   errors? }, st.reset(), st.remove()
 //
 // While nothing is unsaved the draft follows the stored check-in (an edit on
 // another device, the store's load landing); once something is, it holds.
 // Discard goes back to the check-in as it is stored now, not as it was when
 // the page opened.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { createCheckin, deleteCheckin, refresh, setTrackerPrompt, trackerByUri, updateCheckin, useCheckinConfig, useCheckinsKnown, useTrackers } from '../state/trackerStore.js'
+import { createCheckin, deleteCheckin, setTrackerPrompt, trackerByUri, updateCheckin, useCheckinConfig, useCheckinsKnown, useTrackers } from '../state/trackerStore.js'
 import { deviceSettingsFor, setCheckinDevice, useCheckinDevice } from '../state/checkinDevice.js'
 import { useSync } from '../state/syncStore.js'
 import {
@@ -66,7 +66,6 @@ export function useCheckinSetup(id) {
   const [showErrors, setShowErrors] = useState(false)
   const [formError, setFormError] = useState('')
   const [saving, setSaving] = useState(false)
-  const [retrying, setRetrying] = useState(false)
   const [created, setCreated] = useState(false) // the page is on its way out
 
   // Follow the stored check-in while nothing is unsaved.
@@ -149,15 +148,6 @@ export function useCheckinSetup(id) {
 
   const remove = useCallback(() => (isNew ? Promise.resolve() : deleteCheckin(id)), [isNew, id])
 
-  const retry = useCallback(async () => {
-    setRetrying(true)
-    try {
-      await refresh()
-    } finally {
-      setRetrying(false)
-    }
-  }, [])
-
   // A load that came back (or being offline, where none will) without the
   // record is "not loaded", never "missing" or "none yet".
   const settled = !!settledAt || online === false
@@ -167,7 +157,7 @@ export function useCheckinSetup(id) {
     else if (known && list.length >= MAX_CHECKINS && !saving && !created) status = 'full'
   } else if (!checkin || !draft) {
     if (known) status = checkin ? 'loading' : 'missing'
-    else status = settled && !retrying ? 'unloaded' : 'loading'
+    else status = settled ? 'unloaded' : 'loading'
   }
 
   return {
@@ -186,8 +176,6 @@ export function useCheckinSetup(id) {
     saving,
     save,
     remove,
-    retry,
-    retrying,
     byUri,
     trackers,
     device,

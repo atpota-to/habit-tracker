@@ -1003,7 +1003,9 @@ export const FRIENDS_FAILED = 'Friends’ check-ins didn’t load just now.'
 
 /**
  * What the friends strip and card say when there are no rows, or '' when
- * there are rows to show, or null while loading. `configured` means the
+ * there are rows to show, or null while loading. People already read stay
+ * shown (offline, while a read runs again, after one that failed), as the
+ * challenge card beside them keeps its standings. `configured` means the
  * AppView is set up, not that it is deployed (data-map §3.1), so an empty
  * read only says "no one checked in" once `live` (a read in this session
  * came back with something); offline it says so first; a read that didn't
@@ -1013,10 +1015,10 @@ export const FRIENDS_FAILED = 'Friends’ check-ins didn’t load just now.'
 export function friendsQuiet({ configured, following, loading, people, online = true, live = false, failed = false }) {
   if (!configured) return 'Friends’ check-ins are coming online.'
   if (!following) return 'Follow people to see their check-ins here.'
+  if ((people || []).length) return ''
   if (!online) return 'Friends’ check-ins load when you’re online.'
   if (loading) return null
-  if (!(people || []).length) return failed ? FRIENDS_FAILED : live ? 'No one you follow has checked in today.' : 'Friends’ check-ins are coming online.'
-  return ''
+  return failed ? FRIENDS_FAILED : live ? 'No one you follow has checked in today.' : 'Friends’ check-ins are coming online.'
 }
 
 /** "3 people checked in today", "1 person checked in today". */

@@ -23,6 +23,7 @@ import { useShortcuts } from '../../app/keyboard.js'
 import { useIsMobile } from '../../hooks/useIsMobile.js'
 import { useCheckinFlow } from '../../hooks/useCheckinFlow.js'
 import { useRemindersLive } from '../../hooks/useRemindersLive.js'
+import { useLoadRetry } from '../../hooks/useLoadRetry.js'
 import { useClock, entriesFor, trackerByUri } from '../../state/trackerStore.js'
 import { deviceSettingsFor, useCheckinDevice } from '../../state/checkinDevice.js'
 import { useSync } from '../../state/syncStore.js'
@@ -93,24 +94,26 @@ export default function Checkin() {
   const exit = { label: 'Leave', ariaLabel: 'Leave the check-in. Answers so far are saved', onClick: leave }
   const titleId = useId()
 
-  // Try again takes its own button away while the occurrence opens afresh:
-  // focus waits on <main>. When the server turns the occurrence down (the
-  // card that had focus goes with it), or a retry fails again, focus comes
-  // to Try again, unless it is already somewhere on the page (spec §8). The
-  // store's toast is what says it couldn't be saved.
+  // A lost occurrence's Try again takes its own button away while it opens
+  // afresh: focus waits on <main>. When the server turns the occurrence down
+  // (the card that had focus goes with it), or a retry is lost again, focus
+  // comes to Try again, unless it is already somewhere on the page (spec §8).
+  // The store's toast is what says it couldn't be saved.
   const retryRef = useRef(null)
-  const retried = useRef(false)
   const retry = useCallback(() => {
-    retried.current = true
     document.getElementById('main')?.focus({ preventScroll: true })
     flow.retry()
   }, [flow.retry]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
-    if (flow.phase !== 'lost' && !(flow.phase === 'unloaded' && retried.current)) return
-    retried.current = false
+    if (flow.phase !== 'lost') return
     const at = document.activeElement
     if (!at || at === document.body || at.id === 'main') retryRef.current?.focus({ preventScroll: true })
   }, [flow.phase])
+  // Not loaded (the first load failed, or the check-ins record couldn't be
+  // read): the card says so, so the app's toast stands aside, and its Try
+  // again stays (busy) while the account loads again; once it lands focus
+  // waits on <main> as the occurrence opens (hooks/useLoadRetry).
+  const again = useLoadRetry('checkin', flow.phase === 'unloaded' || flow.phase === 'unread', { retry: flow.retry })
 
   // One <main> for every phase (loading, the cards, the states with nothing
   // to ask), so the focus the route gave it on arrival stays when the
@@ -137,7 +140,7 @@ export default function Checkin() {
       {asking ? (
         <Flow name={name} flow={flow} layout={layout} keysOn={keysOn} />
       ) : (
-        <NotAsking id={id} name={name} flow={flow} titleId={titleId} onRetry={retry} retryRef={retryRef} />
+        <NotAsking id={id} name={name} flow={flow} titleId={titleId} onRetry={retry} retryRef={retryRef} again={again} />
       )}
     </FocusScreen>
   )
@@ -147,7 +150,7 @@ export default function Checkin() {
    Loading, and the states with nothing to ask
    ------------------------------------------------------------------------ */
 
-function NotAsking({ id, name, flow, titleId, onRetry, retryRef }) {
+function NotAsking({ id, name, flow, titleId, onRetry, retryRef, again }) {
   // A reminder is mentioned only when this device has one on and it can
   // reach it (spec §10.10; the setup row's conditions).
   const remindersLive = useRemindersLive(deviceSettingsFor(id).remind === true)
@@ -169,6 +172,17 @@ function NotAsking({ id, name, flow, titleId, onRetry, retryRef }) {
   let text
   let action
   let icon
+  let live = false
+  const tryAgain = online !== false && (
+    <Button ref={again.ref} busy={again.busy} busyLabel="Loading" onClick={again.retry}>
+      Try again
+    </Button>
+  )
+  const home = (
+    <Button variant={online === false ? 'primary' : 'secondary'} href={HOME_PATH} linkAs={Link}>
+      Home
+    </Button>
+  )
   if (flow.phase === 'lost') {
     // The server turned the occurrence down for good and the store undid it.
     // Its toast says so (and is what a screen reader hears), so this card
@@ -182,23 +196,29 @@ function NotAsking({ id, name, flow, titleId, onRetry, retryRef }) {
       </Button>
     )
   } else if (flow.phase === 'unloaded') {
-    // The first load failed and nothing was cached: nothing to open yet. The
-    // app's own toast says so as it happens, so this isn't announced again.
+    // The first load failed and nothing was cached: nothing to open yet.
     // Offline, Try again could only fail: it loads when the device is back.
-    const offline = online === false
     title = 'Your trackers didn’t load'
-    text = offline ? 'They load when you’re back online.' : 'Check the connection and try again.'
+    text = online === false ? 'They load when you’re back online.' : 'Check the connection and try again.'
     icon = <Icons.alert size={22} />
+    live = true
     action = (
       <>
-        {!offline && (
-          <Button ref={retryRef} onClick={onRetry}>
-            Try again
-          </Button>
-        )}
-        <Button variant={offline ? 'primary' : 'secondary'} href={HOME_PATH} linkAs={Link}>
-          Home
-        </Button>
+        {tryAgain}
+        {home}
+      </>
+    )
+  } else if (flow.phase === 'unread') {
+    // The check-ins record couldn't be read: whether this one is there isn't
+    // known yet (the check-ins list's words).
+    title = 'Your check-ins haven’t loaded yet'
+    text = online === false ? 'You’re offline, so this device can’t read them yet.' : 'This device couldn’t read them just now.'
+    icon = <Icons.alert size={22} />
+    live = true
+    action = (
+      <>
+        {tryAgain}
+        {home}
       </>
     )
   } else if (flow.phase === 'missing') {
@@ -248,7 +268,7 @@ function NotAsking({ id, name, flow, titleId, onRetry, retryRef }) {
       <h1 id={titleId} className="sr">
         {name}
       </h1>
-      <Empty title={title} icon={icon} action={action} tone="plain" className={s.none}>
+      <Empty key={live ? again.attempt : undefined} title={title} icon={icon} action={action} tone="plain" className={s.none} live={live}>
         {text}
       </Empty>
     </>

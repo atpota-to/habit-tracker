@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useAuth } from './useAuth.js'
 import { useTrackers } from '../state/trackerStore.js'
+import { useSync } from '../state/syncStore.js'
 import { loadGlobalFeed, loadFollowingFeed } from '../services/feedService.js'
 import { ownRecordsNow } from './useOwnRecords.js'
 
@@ -31,7 +32,8 @@ export const FEED_PAGE = 40
  * `failed` is true when the last first-page read didn't come back (the
  * AppView answered with an error); a failed refresh keeps the items it had.
  * `moreFailed` is the same for the last older page: it keeps `hasMore`, so
- * `loadMore()` can try that page again.
+ * `loadMore()` can try that page again. Coming back online after a failed
+ * first page reads it again by itself.
  */
 export function useFeed(scope = 'global', { pageSize = FEED_PAGE } = {}) {
   const { session } = useAuth()
@@ -141,6 +143,15 @@ export function useFeed(scope = 'global', { pageSize = FEED_PAGE } = {}) {
   useEffect(() => {
     refresh()
   }, [refresh])
+
+  // Back online after a first page that failed: read it again.
+  const { online } = useSync()
+  const failedNow = settledScope === scope && failed
+  useEffect(() => {
+    if (online !== false && failedNow) refresh()
+    // Only the change back to online asks again.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [online])
 
   return { items, loading, loadingMore, hasMore, followingCount, refresh, loadMore, settled: settledScope === scope, failed: settledScope === scope && failed, moreFailed: settledScope === scope && moreFailed }
 }

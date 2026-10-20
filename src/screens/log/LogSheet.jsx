@@ -24,7 +24,6 @@ import {
   editTimeEntry,
   logGameSession,
   logNumber,
-  refresh,
   spaceOf,
   toggleArchive,
   useCheckinsKnown,
@@ -39,6 +38,7 @@ import { splitAtUri } from '../../utils/permalinks.js'
 import { JOURNAL_LIMITS, SPACE_PHOTOS, composerBlocker, savedWords } from '../../utils/journal.js'
 import JournalBody from './JournalBody.jsx'
 import { useLogSheetBusy } from '../../hooks/useLogSheetBusy.js'
+import { useLoadRetry } from '../../hooks/useLoadRetry.js'
 import { useMinute } from '../../hooks/useMinute.js'
 import { SPACE_COPY } from '../../constants/spaces.js'
 import { substrateOf } from '../../constants/kinds.js'
@@ -118,14 +118,34 @@ function repeatWords(defs, last, today) {
   return name ? `Same as ${day}’s ${name}` : `Same as ${day}’s first row`
 }
 
-/** The tracker picker: every tracker that takes an entry by hand. */
-function Picker({ trackers, entriesByTracker, now, onPick, ready = true, empty = '', online = true }) {
+/** Words for a polite status, filled just after it mounts so they are read once (as ui/Empty's `live`). */
+function Said({ words }) {
+  const [said, setSaid] = useState('')
+  useEffect(() => {
+    const t = setTimeout(() => setSaid(words), 60)
+    return () => clearTimeout(t)
+  }, [words])
+  return (
+    <span role="status" className="sr">
+      {said}
+    </span>
+  )
+}
+
+/**
+ * The tracker picker: every tracker that takes an entry by hand. A failed
+ * first load is said here (the app's toast stands aside while it is), once
+ * and again after each Try again that fails (`attempt`).
+ */
+function Picker({ trackers, entriesByTracker, now, onPick, ready = true, empty = '', online = true, attempt = 0 }) {
   const list = loggableTrackers(trackers)
   if (empty === 'failed') {
+    const words = emptyWords(empty, trackers, { online })
     return (
-      <p className={s.error}>
+      <p key={attempt} className={s.error}>
         <Icons.alert size={16} />
-        {emptyWords(empty, trackers, { online })}
+        {words}
+        <Said words={words} />
       </p>
     )
   }
@@ -402,8 +422,19 @@ export default function LogSheet({ open, onClose, trackerUri = null, date: initi
   const loadedOnce = !!store.settledAt || !!store.loadedAt || store.trackers.length > 0 || checkinsKnown
   const pickerReady = store.status === 'ready' && (loadedOnce || online === false)
   const empty = pickerEmpty(store.trackers, { failed: store.status === 'error', unloaded: store.status === 'ready' && !loadedOnce && online === false })
+  // Try again stays, busy, while the account loads again; once the list
+  // lands focus goes to its first row (or the dialog, so its title is read),
+  // and back to Try again if it fails again (hooks/useLoadRetry).
+  const pickRef = useRef(null)
+  const again = useLoadRetry('log', open && !uri && empty === 'failed', {
+    target: () => pickRef.current?.querySelector('button, a') || pickRef.current?.closest('[role="dialog"]'),
+  })
   if (!uri) {
-    body = <Picker trackers={store.trackers} entriesByTracker={store.entriesByTracker} now={now} onPick={pick} ready={pickerReady} empty={empty} online={online !== false} />
+    body = (
+      <div ref={pickRef}>
+        <Picker trackers={store.trackers} entriesByTracker={store.entriesByTracker} now={now} onPick={pick} ready={pickerReady} empty={empty} online={online !== false} attempt={again.attempt} />
+      </div>
+    )
     if (empty && (pickerReady || empty === 'failed')) description = ''
     // Nothing to pick: the way on is the archived ones, or a tracker of your own.
     footer = (
@@ -412,7 +443,7 @@ export default function LogSheet({ open, onClose, trackerUri = null, date: initi
           Cancel
         </Button>
         {empty === 'failed' && online !== false && (
-          <Button full onClick={() => refresh()}>
+          <Button ref={again.ref} full busy={again.busy} busyLabel="Loading" onClick={again.retry}>
             Try again
           </Button>
         )}

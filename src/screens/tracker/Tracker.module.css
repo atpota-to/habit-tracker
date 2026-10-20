@@ -380,3 +380,19 @@
   opacity: 0.4;
   cursor: default;
 }
+
+/* ---- the page while it loads (TrackerSkeleton): SolidHero's band in the
+   skeleton's neutrals, its blocks on --fill-2 as everywhere ---- */
+
+header.heroSkeleton {
+  --l-solid: var(--sunken);
+  --l-on-solid: var(--ink);
+}
+
+.skeletonLine {
+  margin: 4px 0;
+}
+
+.skeletonFigure {
+  margin-top: 6px;
+}

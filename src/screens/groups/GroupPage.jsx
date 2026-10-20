@@ -27,7 +27,9 @@
 //   - the not-encrypted sentence, verbatim (decision D-8).
 //
 // Changing who is in it is NET (spaceStore toasts its own failures): offline
-// the buttons are off and a line says why. Leaving a group you don't own has
+// the buttons stay in reach (aria-disabled) and a line beside them says why
+// (architecture rule 8). A read that failed says so with Try again, and
+// "needs a connection" only while offline. Leaving a group you don't own has
 // no call yet (atproto Spaces has no "leave"), so it isn't offered.
 import { useId, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
@@ -69,6 +71,7 @@ import { challengeColor, colorTrackerFor, memberWords, phaseOf, rowSubtitle } fr
 import { GROUP_NAME_MAX, boardLine, deleteGroupWords, groupBoardRows, groupPlace, trackersInSpace } from '../../utils/spacesView.js'
 import ChallengeIcon from './ChallengeIcon.jsx'
 import PeoplePicker from './PeoplePicker.jsx'
+import ReadFailed from '../friends/ReadFailed.jsx'
 import s from './Groups.module.css'
 import g from './GroupPage.module.css'
 
@@ -115,7 +118,13 @@ function GroupChallenge({ challenge, myDid, now, trackers, participations }) {
       </Loading>
     )
   } else if (!rows.length) {
-    foot = <p className={g.line}>{board.error ? 'Its standings couldn’t be read just now. They need a connection.' : 'Nobody in the group has joined it yet.'}</p>
+    foot = board.error ? (
+      <ReadFailed onRetry={board.retry} busy={board.loading} offline="Its standings need a connection.">
+        Couldn’t load its standings.
+      </ReadFailed>
+    ) : (
+      <p className={g.line}>Nobody in the group has joined it yet.</p>
+    )
   } else {
     const shown = rows.length > 1 && counted
     const line = shown
@@ -156,7 +165,7 @@ function GroupChallenge({ challenge, myDid, now, trackers, participations }) {
   )
 }
 
-function ChallengesBlock({ group, now, owner, desk, myDid }) {
+function ChallengesBlock({ group, now, owner, desk, myDid, onRetry }) {
   const { trackers, participations } = useTrackers()
   const list = group.challenges || []
   const start = owner ? (
@@ -172,11 +181,14 @@ function ChallengesBlock({ group, now, owner, desk, myDid }) {
       </Loading>
     )
   } else if (!list.length) {
-    body = (
-      <p className={s.line}>
-        {group.challengesState === 'error' ? 'Its challenges couldn’t be read just now. They need a connection.' : 'Nothing running yet.'}
-      </p>
-    )
+    body =
+      group.challengesState === 'error' ? (
+        <ReadFailed onRetry={onRetry} offline="Its challenges need a connection." className={s.line}>
+          Couldn’t load its challenges.
+        </ReadFailed>
+      ) : (
+        <p className={s.line}>Nothing running yet.</p>
+      )
   } else {
     body = (
       <ul className={g.challenges} role="list" aria-label="The group’s challenges">
@@ -203,17 +215,24 @@ function ChallengesBlock({ group, now, owner, desk, myDid }) {
   )
 }
 
-function MembersBlock({ group, owner, authority, myDid, online, loaded, onAdd, onRemove, desk }) {
+function MembersBlock({ group, owner, authority, myDid, online, loaded, onAdd, onRemove, onRetry, desk }) {
   const dids = (group.memberList || []).map((m) => m.did)
   const people = useProfiles(dids)
+  // Offline the owner's buttons stay in reach and point at the line that says why.
+  const netId = useId()
+  const offline = online === false
   let body
   if (!group.memberList) {
     body = !loaded ? (
       <Loading label="Loading the members">
         <SkeletonText lines={2} />
       </Loading>
+    ) : owner ? (
+      <ReadFailed onRetry={onRetry} offline="The members need a connection." className={s.line}>
+        Couldn’t load the members.
+      </ReadFailed>
     ) : (
-      <p className={s.line}>{owner ? 'The members couldn’t be read just now. They need a connection.' : 'Only the group’s owner can see who’s in it.'}</p>
+      <p className={s.line}>Only the group’s owner can see who’s in it.</p>
     )
   } else {
     body = (
@@ -233,7 +252,14 @@ function MembersBlock({ group, owner, authority, myDid, online, loaded, onAdd, o
               linkAs={Link}
               trailing={
                 owner && !you ? (
-                  <Button variant="text" size="sm" onClick={() => onRemove({ did, name })} disabled={!online} aria-label={`Remove ${name} from the group`}>
+                  <Button
+                    variant="text"
+                    size="sm"
+                    onClick={() => (offline ? pushToast('Changing who’s in it needs a connection.', 'info') : onRemove({ did, name }))}
+                    aria-disabled={offline || undefined}
+                    aria-describedby={offline ? netId : undefined}
+                    aria-label={`Remove ${name} from the group`}
+                  >
                     Remove
                   </Button>
                 ) : undefined
@@ -249,10 +275,19 @@ function MembersBlock({ group, owner, authority, myDid, online, loaded, onAdd, o
       {body}
       {owner ? (
         <div className={s.blockAction}>
-          <Button variant="secondary" size="sm" onClick={onAdd} disabled={!online} icon={<Icons.invite size={18} />}>
+          <Button
+            variant="secondary"
+            size="sm"
+            onClick={offline ? () => pushToast('Changing who’s in it needs a connection.', 'info') : onAdd}
+            aria-disabled={offline || undefined}
+            aria-describedby={offline ? netId : undefined}
+            icon={<Icons.invite size={18} />}
+          >
             Add people
           </Button>
-          {!online && <p className={s.line}>Changing who’s in it needs a connection.</p>}
+          <p id={netId} className={[s.line, g.netLine].join(' ')} role="status">
+            {offline ? 'Changing who’s in it needs a connection.' : ''}
+          </p>
         </div>
       ) : (
         <p className={s.line}>Only the group’s owner can add or remove people.</p>
@@ -395,7 +430,9 @@ export default function GroupPage({ uri }) {
   const { session } = useAuth()
   const myDid = session?.did || null
   const { online } = useSync()
-  const { group, status, membersLoaded } = useGroup(uri, now)
+  const { group, status, membersLoaded, retry: readAgain } = useGroup(uri, now)
+  const delId = useId()
+  const offline = online === false
   const authority = parseSpaceUri(uri)?.authority || null
   const owner = !!myDid && authority === myDid
   const { trackers, entriesByTracker, folders, status: storeStatus } = useTrackers()
@@ -461,7 +498,7 @@ export default function GroupPage({ uri }) {
     }
   }
 
-  const challenges = <ChallengesBlock group={group} now={now} owner={owner} desk={desk} myDid={myDid} />
+  const challenges = <ChallengesBlock group={group} now={now} owner={owner} desk={desk} myDid={myDid} onRetry={readAgain} />
   const members = (
     <MembersBlock
       group={group}
@@ -472,6 +509,7 @@ export default function GroupPage({ uri }) {
       loaded={membersLoaded}
       onAdd={() => setAdding(true)}
       onRemove={(m) => setConfirm({ kind: 'remove', ...m })}
+      onRetry={readAgain}
       desk={desk}
     />
   )
@@ -480,10 +518,24 @@ export default function GroupPage({ uri }) {
       Only members can open a group.
     </PrivacyNote>
   )
+  // Offline it stays in reach and the line beside it says why (architecture rule 8).
   const del = owner ? (
-    <Button variant="secondary" size={phone ? 'lg' : 'md'} full={phone} onClick={() => setConfirm({ kind: 'delete' })} disabled={!online} icon={<Icons.close size={18} />}>
-      Delete the group
-    </Button>
+    <div className={g.deleteBlock}>
+      <Button
+        variant="secondary"
+        size={phone ? 'lg' : 'md'}
+        full={phone}
+        onClick={() => (offline ? pushToast('Deleting the group needs a connection.', 'info') : setConfirm({ kind: 'delete' }))}
+        aria-disabled={offline || undefined}
+        aria-describedby={offline ? delId : undefined}
+        icon={<Icons.close size={18} />}
+      >
+        Delete the group
+      </Button>
+      <p id={delId} className={g.netLine} role="status">
+        {offline ? 'Deleting the group needs a connection.' : ''}
+      </p>
+    </div>
   ) : null
 
   return (
@@ -492,7 +544,13 @@ export default function GroupPage({ uri }) {
         back={back}
         backActions={
           unnamed ? (
-            <Button variant="secondary" size="sm" onClick={() => setNaming(true)} disabled={!online}>
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => (offline ? pushToast('Naming it needs a connection.', 'info') : setNaming(true))}
+              aria-disabled={offline || undefined}
+              aria-label={offline ? 'Name it (needs a connection)' : undefined}
+            >
               Name it
             </Button>
           ) : undefined

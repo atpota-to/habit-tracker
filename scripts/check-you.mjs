@@ -3,8 +3,10 @@
  * check-you — asserts utils/youSettings.js (the words and choices behind You,
  * settings and achievements: D16, plan P5.5, P6.13),
  * utils/youNotifications.js (how a notification row reads, P6.11) and
- * utils/exportData.js (Download my data and one tracker's CSV, P6.17) and
- * hooks/useYouBack.js#backParent (where a page under You says Back goes).
+ * utils/exportData.js (Download my data and one tracker's CSV, P6.17),
+ * utils/agentInstructions.js#loggableTrackers (which trackers Agent access
+ * names) and hooks/useYouBack.js#backParent (where a page under You says
+ * Back goes).
  *
  * Runs against the preview fixture (scripts/preview/fixture.mjs, Alex
  * Rivera's account) at the artboards' moment, Sunday 18 October 2026, 20:20,
@@ -51,6 +53,7 @@ const { deriveLeveling, levelingFromXp, BADGES } = await import('../src/utils/le
 const { exportDocument, trackerCsv } = await import('../src/utils/exportData.js')
 const N = await import('../src/utils/youNotifications.js')
 const B = await import('../src/hooks/useYouBack.js')
+const AI = await import('../src/utils/agentInstructions.js')
 
 let failed = 0
 let passed = 0
@@ -344,6 +347,18 @@ check('agent access names how many trackers the instructions cover', () => {
   eq(Y.agentTrackersWords(7), 'They name the 7 trackers you log by hand.')
   eq(Y.agentTrackersWords(1), 'They name the one tracker you log by hand.')
   eq(Y.agentTrackersWords(0), '', 'none: no reading')
+})
+
+check('agent access never names a tracker in a space (its recipe writes public entries)', () => {
+  const space = 'at://did:plc:x/space/to.atpota.tracker.personal/self'
+  const ts = [
+    { substrate: 'number', uri: 'at://did:plc:x/to.atpota.tracker.number/a', value: { name: 'Water' } },
+    { substrate: 'number', uri: `${space}/did:plc:x/to.atpota.tracker.number/b`, value: { name: 'Resting pulse' } },
+    { substrate: 'list', uri: 'at://did:plc:x/to.atpota.tracker.list/c', space, value: { name: 'Group notes' } },
+  ]
+  eq(AI.loggableTrackers(ts).map((t) => t.value.name).join(','), 'Water', 'only the public repo’s tracker')
+  const doc = AI.buildSkillFile({ handle: 'x.test', did: 'did:plc:x', trackers: ts })
+  ok(doc.includes('Water') && !doc.includes('Resting pulse') && !doc.includes('Group notes') && !doc.includes('/space/'), 'the file names neither of them nor any space URI')
 })
 
 check('"Use it for all" leaves trackers in a space out', () => {

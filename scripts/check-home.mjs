@@ -196,6 +196,9 @@ check('friends: quiet words never claim a quiet day the AppView can’t see', ()
   eq(H.friendsQuiet({ ...base, failed: true, live: true }), 'Friends’ check-ins didn’t load just now.')
   eq(H.friendsQuiet({ ...base, failed: true, online: false }), 'Friends’ check-ins load when you’re online.')
   eq(H.friendsQuiet({ ...base, failed: true, people: [{ did: 'x' }] }), '', 'a failed refresh keeps what it had')
+  // Offline keeps what it had too, and so does a read running again.
+  eq(H.friendsQuiet({ ...base, online: false, people: [{ did: 'x' }] }), '', 'offline keeps the people already read')
+  eq(H.friendsQuiet({ ...base, loading: true, people: [{ did: 'x' }] }), '', 'a read running again keeps them')
 })
 
 check('pick challenge: active, ending soonest, joined first', () => {

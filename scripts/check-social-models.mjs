@@ -1060,7 +1060,7 @@ export { React, renderToString }
         ok(html.includes('ok'), 'every hook renders')
         for (const h of HOOKS.map((x) => path.basename(x, '.js'))) ok(typeof H[h] === 'function', `${h} is exported`)
         ok(typeof H.useImageDraft === 'function' && typeof H.blobForDraft === 'function' && typeof H.commitOnboardingProfile === 'function' && H.FEED_PAGE === 40 && H.PROFILE_FEED_PAGE === 30, 'the helpers beside them')
-        ok(same(got.search0, { results: [], loading: false, settled: false }) && got.search1.settled === false, 'useActorSearch starts empty and unsettled')
+        ok(same(got.search0, { results: [], loading: false, settled: false, failed: false }) && got.search1.settled === false && typeof got.search0.retry === 'function', 'useActorSearch starts empty and unsettled')
         ok(got.feed.loading === true && same(got.feed.items, []) && got.feed.hasMore === false && typeof got.feed.loadMore === 'function', 'useFeed starts loading')
         ok(got.discover.loading === false, 'useFeed loads nothing for another scope')
         ok(got.threadMine.isMine && got.threadMine.allowed && got.threadMine.reason === '', 'your own entry is open to you')

@@ -4,8 +4,11 @@
 // figure, the month, where it is asked and who can see it, the part that fits
 // what it tracks, its history (edit and delete any entry), and at the foot
 // the main action with a quick pick. app/RecordRoute.jsx sends the record here
-// with `uri` (null while a handle in the link resolves) and the old suffix:
+// with `uri` (null while a handle in the link resolves, or when it didn't:
+// hooks/useRecordUri#useRecordUriState says which) and the old suffix:
 // 'history' (the whole history) or 'log' (the page with the log sheet open).
+// While it loads the page is its own shape (TrackerSkeleton). One made here
+// that the server refused says it wasn't saved (screens/create/madeHere.js).
 // Someone else's public tracker at the same address is read only, with
 // "Track this too" (RemoteTracker). On a phone the sync words (spec §10.5)
 // sit in the head's back row, since the page has no ScreenHeader to carry
@@ -14,10 +17,10 @@
 // app/effects/ReconcileTimerWatcher), focus goes to that card.
 import { useEffect, useId, useRef } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
-import { Button, Loading, PageBody, SkeletonText, SolidHero, SolidPanel } from '../../ui'
+import { Button, PageBody, SolidHero, SolidPanel } from '../../ui'
 import { Screen, ScreenHeader } from '../../app/Screen.jsx'
 import SyncStatus from '../../app/SyncStatus.jsx'
-import { TRACKERS_PATH, trackerPath, trackerSettingsPath, useBack } from '../../app/nav.js'
+import { NEW_TRACKER_PATH, TRACKERS_PATH, trackerPath, trackerSettingsPath, useBack } from '../../app/nav.js'
 import { openLogSheet } from '../../app/overlays.js'
 import { useTrackers } from '../../state/trackerStore.js'
 import { useSync } from '../../state/syncStore.js'
@@ -25,6 +28,7 @@ import { useLoadErrorCard } from '../../state/loadErrorStore.js'
 import { useAuth } from '../../hooks/useAuth.js'
 import { useIsMobile } from '../../hooks/useIsMobile.js'
 import { useMinute } from '../../hooks/useMinute.js'
+import { useRecordUriState } from '../../hooks/useRecordUri.js'
 import { useTrackerClock } from '../../hooks/useTrackerClock.js'
 import { heroModel, mainAction, missingState } from '../../utils/trackerPage.js'
 import { splitAtUri } from '../../utils/permalinks.js'
@@ -34,6 +38,8 @@ import { TimeConflicts } from './time/TimeParts.jsx'
 import { substrateOf } from '../../constants/kinds.js'
 import { FullHistory } from './History.jsx'
 import RemoteTracker from './RemoteTracker.jsx'
+import TrackerSkeleton from './TrackerSkeleton.jsx'
+import { wasMadeHere } from '../create/madeHere.js'
 import { TrackerGlyph } from '../shared/TrackerGlyph.jsx'
 import MissingRecord from '../shared/MissingRecord.jsx'
 import { colorIdOf } from '../../utils/trackerGlyph.js'
@@ -45,30 +51,25 @@ export function isMine(uri, did) {
   return !!p && !!did && p.did === did
 }
 
-function Waiting({ name, back }) {
-  const titleId = useId()
-  return (
-    <Screen name={name} labelledBy={titleId}>
-      <ScreenHeader back={back} title="Tracker" titleId={titleId} />
-      <PageBody className={s.state}>
-        <div className={s.stateInner}>
-          <Loading label="Loading the tracker">
-            <SkeletonText lines={3} />
-          </Loading>
-        </div>
-      </PageBody>
-    </Screen>
-  )
-}
-
 const GONE_TITLE = {
   failed: 'This tracker didn’t load',
   offline: 'This tracker isn’t on this device yet',
   gone: 'This tracker is gone',
+  refused: 'This tracker wasn’t saved',
 }
 
-/** One of yours that isn't here (utils/trackerPage.js#missingState): offline, a load that didn't finish, or gone. */
-function Gone({ name, back, why = 'gone' }) {
+const GONE_LINE = {
+  offline: 'It needs a connection to load. It will open once you are back online.',
+  gone: 'It may have been deleted, here or on another device.',
+  refused: 'The server refused it, so it isn’t in your account. Make it again.',
+}
+
+/**
+ * One of yours that isn't here (utils/trackerPage.js#missingState): offline,
+ * a load that didn't finish, gone, or refused (made here, then turned down by
+ * the server). `live` when it replaces the loading page.
+ */
+function Gone({ name, back, why = 'gone', live }) {
   const titleId = useId()
   return (
     <Screen name={name} labelledBy={titleId}>
@@ -78,13 +79,56 @@ function Gone({ name, back, why = 'gone' }) {
           <MissingRecord
             why={why}
             title={GONE_TITLE[why] || GONE_TITLE.gone}
+            live={live}
             action={
-              <Button variant="secondary" href={TRACKERS_PATH} linkAs={Link}>
-                All trackers
-              </Button>
+              why === 'refused' ? (
+                <Button variant="secondary" href={NEW_TRACKER_PATH} linkAs={Link}>
+                  New tracker
+                </Button>
+              ) : (
+                <Button variant="secondary" href={TRACKERS_PATH} linkAs={Link}>
+                  All trackers
+                </Button>
+              )
             }
           >
-            {why === 'offline' ? 'It needs a connection to load. It will open once you are back online.' : why === 'gone' ? 'It may have been deleted, here or on another device.' : undefined}
+            {GONE_LINE[why]}
+          </MissingRecord>
+        </div>
+      </PageBody>
+    </Screen>
+  )
+}
+
+const UNRESOLVED = {
+  missing: { why: 'gone', title: 'No account has that handle', line: 'The link may be mistyped, or the handle may have changed.' },
+  offline: { why: 'offline', title: 'This tracker needs a connection', line: 'It opens once you’re back online.' },
+  failed: { why: 'failed', title: 'This tracker didn’t load' },
+}
+
+/** A link whose handle didn't resolve to an account (hooks/useResolvedDid#useResolvedActor). */
+function Unresolved({ name, back, status, retry }) {
+  const titleId = useId()
+  const u = UNRESOLVED[status] || UNRESOLVED.missing
+  return (
+    <Screen name={name} labelledBy={titleId}>
+      <ScreenHeader back={back} title="Tracker" titleId={titleId} />
+      <PageBody className={s.state}>
+        <div className={s.stateInner}>
+          <MissingRecord
+            why={u.why}
+            title={u.title}
+            live
+            onRetry={u.why === 'failed' ? retry : undefined}
+            action={
+              u.why === 'gone' ? (
+                <Button variant="secondary" href={TRACKERS_PATH} linkAs={Link}>
+                  All trackers
+                </Button>
+              ) : undefined
+            }
+          >
+            {u.line}
           </MissingRecord>
         </div>
       </PageBody>
@@ -235,6 +279,13 @@ export default function Tracker({ uri, suffix }) {
   const back = useBack(TRACKERS_PATH, 'Trackers')
   const tracker = uri ? trackers.find((t) => t.uri === uri) : undefined
   const mine = isMine(uri, session?.did)
+  const target = useRecordUriState()
+  // A state that replaces the loading page is announced (MissingRecord's `live`).
+  const waited = useRef(false)
+  const waiting = (name) => {
+    waited.current = true
+    return <TrackerSkeleton name={name} back={back} />
+  }
   // A failed first load is said on this page (Gone), so the app's toast stands aside.
   useLoadErrorCard(!!uri && !tracker && mine && status === 'error')
 
@@ -248,15 +299,22 @@ export default function Tracker({ uri, suffix }) {
   }, [suffix, tracker, navigate])
 
   const name = suffix === 'history' ? 'tracker-history' : 'tracker'
-  if (!uri) return <Waiting name={name} back={back} />
+  if (!uri) {
+    // A handle in the link: resolving, or it didn't (no such account, offline, no answer).
+    const st = target.uri ? 'ready' : target.status
+    if (st === 'ready' || st === 'resolving') return waiting(name)
+    return <Unresolved name={name} back={back} status={st} retry={target.retry} />
+  }
   if (!tracker) {
     if (!mine) return <RemoteTracker uri={uri} />
     // A cached snapshot makes the store ready at once, so "gone" waits for a
     // whole load to come back without it; a load that failed says so, with
-    // Try again; offline, it says what it needs.
+    // Try again; offline, it says what it needs. Gone after being made here
+    // is one the server refused.
     const why = missingState({ status, loadedAt, settledAt }, online)
-    if (why !== 'wait') return <Gone name={name} back={back} why={why} />
-    return <Waiting name={name} back={back} />
+    if (why === 'gone' && wasMadeHere(uri)) return <Gone name={name} back={back} why="refused" />
+    if (why !== 'wait') return <Gone name={name} back={back} why={why} live={waited.current || undefined} />
+    return waiting(name)
   }
   if (suffix === 'history') return <HistoryPage tracker={tracker} />
   return <Page tracker={tracker} />

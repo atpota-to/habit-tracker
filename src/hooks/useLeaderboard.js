@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { useAuth } from './useAuth.js'
+import { useSync } from '../state/syncStore.js'
 import { loadLeaderboard } from '../services/levelingService.js'
 import { getProfiles } from '../services/bskyService.js'
 import { supabase } from '../services/supabase.js'
@@ -18,7 +19,8 @@ import { levelingFromXp, BADGES_BY_ID } from '../utils/leveling.js'
  * true when the last read didn't come back (an error, not an empty board);
  * a failed refresh keeps the rows it had. `settled` is true once the first
  * read has come back, so a refresh keeps the page it has instead of going
- * back to its loading shape.
+ * back to its loading shape. Coming back online after a failed read reads
+ * it again by itself.
  */
 export function useLeaderboard({ limit = 50, pageSize = 20 } = {}) {
   const { session } = useAuth()
@@ -54,6 +56,14 @@ export function useLeaderboard({ limit = 50, pageSize = 20 } = {}) {
   useEffect(() => {
     refresh()
   }, [refresh])
+
+  // Back online after a read that failed: read it again.
+  const { online } = useSync()
+  useEffect(() => {
+    if (online !== false && failed) refresh()
+    // Only the change back to online asks again.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [online])
 
   const rows = list.slice(0, shown).map((r, i) => {
     const p = profiles.get(r.did) || {}

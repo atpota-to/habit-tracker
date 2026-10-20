@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { getRecordFromPds } from '../utils/didResolver.js'
+import { remoteReadFailure } from '../utils/trackerPage.js'
 import { useSync } from '../state/syncStore.js'
 
 /**
@@ -13,9 +14,10 @@ import { useSync } from '../state/syncStore.js'
  * and for a record in a space (`space` set): a permissioned record is never
  * on a public endpoint, so there is nothing to fetch.
  *
- * 'missing' is an answer (the PDS says there is no such record); 'failed' is
- * a read that didn't answer (a network error, a server error), which
- * `retry()` reads again. What it has read it keeps, as useSpaceRecord does:
+ * 'missing' is an answer (the PDS says there is no such record, or the
+ * owner's account can't be found: utils/trackerPage.js#remoteReadFailure);
+ * 'failed' is a read that didn't answer (a network error, a server error),
+ * which `retry()` reads again. What it has read it keeps, as useSpaceRecord does:
  * offline it doesn't start a read ('offline' until it has one), coming back
  * online reads again without blanking it, and a failed re-read leaves it
  * shown. A retry keeps the failed state on screen with `busy` set, so the
@@ -44,8 +46,8 @@ export function useRemoteRecord(did, nsid, rkey, { enabled = true, space = null 
       })
       .catch((e) => {
         if (!alive) return
-        // A PDS answers a record it doesn't hold with 400 (RecordNotFound) or 404.
-        const gone = e?.status === 400 || e?.status === 404
+        // An answer of no (no such record, no such account) is gone; no answer is a retry.
+        const gone = remoteReadFailure(e) === 'missing'
         setState((s) => (gone ? { record: null, status: 'missing', busy: false, key } : held(s) ? s : { record: null, status: 'failed', busy: false, key }))
       })
     return () => {

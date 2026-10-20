@@ -13,6 +13,7 @@ import { exportTrackerCsv, exportTrackerJson } from '../../../utils/exportData.j
 import { plural } from '../../../utils/trackerSettings.js'
 import { copyName } from '../../../utils/trackerForm.js'
 import { SECTION_TITLES, SectionWrap } from './Sections.jsx'
+import { forgetMade, markMade } from '../../create/madeHere.js'
 import s from './Form.module.css'
 
 /**
@@ -49,6 +50,7 @@ export default function MoreSection({ tracker, entries = [], onLeave, headingLev
       const copy = await copyTracker(substrateOf(tracker), { ...v, name: copyName(v.name) }, undefined, { space: spaceOf(tracker) })
       if (copy) {
         pushToast(`Made ${copy.value?.name || 'a copy'}.`)
+        markMade(copy.uri)
         // Unsaved edits here still ask before the page goes (the copy is of the saved tracker).
         navigate(trackerPath(copy.uri), { replace: true })
       }
@@ -65,6 +67,7 @@ export default function MoreSection({ tracker, entries = [], onLeave, headingLev
     // otherwise swap to "not here" under its own dialog.
     onLeave?.()
     navigate(TRACKERS_PATH, { replace: true })
+    forgetMade(tracker.uri)
     deleteTracker(tracker).then(
       () => pushToast(`Deleted ${name}.`),
       () => pushToast(`Couldn't delete ${name}. Try again.`, 'error'),

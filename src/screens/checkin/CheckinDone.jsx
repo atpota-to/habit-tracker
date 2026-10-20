@@ -25,12 +25,13 @@ import SyncStatus from '../../app/SyncStatus.jsx'
 import { CHECKINS_PATH, HOME_PATH, challengePath, checkinPath } from '../../app/nav.js'
 import { useShortcuts } from '../../app/keyboard.js'
 import { useSync } from '../../state/syncStore.js'
-import { useTrackers, challengeSelfProgress, refresh } from '../../state/trackerStore.js'
+import { useTrackers, challengeSelfProgress, useCheckinsKnown } from '../../state/trackerStore.js'
 import { openBskyCompose } from '../../state/uiStore.js'
 import { useAuth } from '../../hooks/useAuth.js'
 import { checkinSummaryPayload } from '../../utils/shareText.js'
 import { useCheckinDevice, deviceSettingsFor, laterFor } from '../../state/checkinDevice.js'
 import { useJoinedChallenge } from '../../hooks/useJoinedChallenge.js'
+import { useLoadRetry } from '../../hooks/useLoadRetry.js'
 import { useChallengeBoard } from '../../hooks/useChallengeBoard.js'
 import { useMinute } from '../../hooks/useMinute.js'
 import { substrateOf } from '../../constants/kinds.js'
@@ -76,6 +77,7 @@ export default function CheckinDone() {
   const { checkin, name } = useCheckinName(id)
   const isMobile = useIsMobile()
   const st = useTrackers()
+  const checkinsKnown = useCheckinsKnown()
   const device = useCheckinDevice()
   const now = useMinute()
   const { online } = useSync()
@@ -102,11 +104,19 @@ export default function CheckinDone() {
   )
 
   // The first load failed with nothing cached (the gate lets the app run):
-  // nothing to sum up yet, and no skeleton that never resolves. The app's own
-  // toast says so as it happens, so this isn't announced again. Offline, Try
-  // again could only fail: it loads when the device is back online.
-  if (st.status === 'error') {
+  // nothing to sum up yet, and no skeleton that never resolves. Or the
+  // check-ins record couldn't be read, so whether this one is there isn't
+  // known. The card says so (the app's toast stands aside while it is up),
+  // and its Try again stays, busy, while the account loads again; once it
+  // lands focus waits on <main> (hooks/useLoadRetry). Offline, Try again
+  // could only fail: it loads when the device is back online.
+  const failed = st.status === 'error'
+  const unread = st.status === 'ready' && !checkin && !checkinsKnown
+  const again = useLoadRetry('summary', failed || unread)
+  if (failed || unread) {
     const offline = online === false
+    let text = offline ? 'They load when you’re back online.' : 'Check the connection and try again.'
+    if (unread) text = offline ? 'You’re offline, so this device can’t read them yet.' : 'This device couldn’t read them just now.'
     return (
       <Screen name="checkin-done" labelledBy={titleId} className={s.screen}>
         <h1 id={titleId} className="sr">
@@ -114,20 +124,26 @@ export default function CheckinDone() {
         </h1>
         <div className={s.column}>
           <Empty
+            key={again.attempt}
             tone="plain"
             className={s.empty}
             icon={<Icons.alert size={22} />}
-            title="Your trackers didn’t load"
+            title={failed ? 'Your trackers didn’t load' : 'Your check-ins haven’t loaded yet'}
+            live
             action={
               <>
-                {!offline && <Button onClick={() => refresh()}>Try again</Button>}
+                {!offline && (
+                  <Button ref={again.ref} busy={again.busy} busyLabel="Loading" onClick={again.retry}>
+                    Try again
+                  </Button>
+                )}
                 <Button variant={offline ? 'primary' : 'secondary'} href={HOME_PATH} linkAs={Link}>
                   Home
                 </Button>
               </>
             }
           >
-            {offline ? 'They load when you’re back online.' : 'Check the connection and try again.'}
+            {text}
           </Empty>
         </div>
       </Screen>

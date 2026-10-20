@@ -527,7 +527,7 @@ export default function NewChallenge() {
                   ? 'The group’s members can open it now.'
                   : people.length
                     ? 'Post the invite so they hear about it. It mentions them on Bluesky.'
-                    : 'Share it on Bluesky so people can find it, or send them the link.'}
+                    : 'Share it to Bluesky so people can find it.'}
               </p>
             </div>
             <div className={s.foot}>
