@@ -24,8 +24,9 @@ Trackers · Friends · You), specified in `docs/design/`:
 - `docs/design/architecture.md`: where code lives and the rules every file
   follows; `docs/design/data-map.md`: the store, service and util calls each
   screen makes, and the feature inventory.
-- `docs/design/plan.md`: the phased build plan with checkboxes. Pick the next
-  unchecked item, tick it and log the session in the same PR.
+- `docs/design/plan.md`: the phased build plan with checkboxes. Read its
+  "Next session: start here" section first (what's left and in what order),
+  then pick the next unchecked item, tick it and log the session in the same PR.
 - `docs/design/decisions.md`: product decisions D-1 to D-21 and the few still
   open; ask the owner rather than guessing an open one.
 - `docs/design/artboards/*.dc.html` and `png/`: the reference artboards.

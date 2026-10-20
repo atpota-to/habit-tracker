@@ -7,6 +7,57 @@ There are no users yet, so the new UI **replaces the old one outright**
 (decision D-7): no switch, no parallel tree. The legacy UI is deleted once the
 new shell and sign-in exist (P2.11), and features come back as they're rebuilt.
 
+## Next session: start here
+
+Where the build stopped (2026-10-20, after PR #156). Phases 1 to 6 are on
+main except P6.18. What's left, in order:
+
+1. **P6.18, finish the states audit.** The audit was built for all four
+   areas, but its fix rounds were cut short. `docs/design/p618-findings.md`
+   lists the 47 unfixed review findings by area and the builders' follow-ups.
+   The branch `claude/p618-fixes-wip` holds a partial, unreviewed fix round
+   for Home and the check-in (`check-home` fails one assertion): finish it
+   there or discard it. Verify each finding against the code before fixing.
+2. **P7.1, docs.** Delete `docs/multitrack.md`, `docs/multitrack/`,
+   `docs/grain.md`, `docs/grain-rig.html` and `docs/observatory.md`, and fix
+   the comments that cite them (`src/constants/kinds.js`,
+   `src/constants/schemes.js`, `src/utils/landingSample.js`, `api/og.js`).
+   Rewrite CLAUDE.md's Status section for the new screens, and correct what is
+   stale there: a tracker with no `engagement` does NOT inherit the account
+   default any more (viewers read it as everyone, so the app now stamps it,
+   see `docs/MODERATION.md` §2); the Spaces paragraph still names Multitrack
+   pieces; `--social` and the other harness flags exist. Bring `data-map.md`,
+   `spec.md` §6 and §10, `architecture.md` and `src/ui/README.md` up to date
+   with what Phase 6 added (`utils/trackerGlyph.js`, `screens/shared/`,
+   `app/Composer.jsx`, the overlay error boundary in `OverlayHost`, and the
+   modules each session row below names).
+3. **P7.2, the installed app.** Manifest colours and icons, the theme colour
+   in `vite.config.js`, `api/og.js` and `api/share.js` in the new look
+   (`api/share.js`'s default subtitle has an em dash). The name is D-14.
+4. **P7.3, accessibility and a full set of shots.** Keyboard, screen reader
+   spot checks, contrast; `shoot.mjs --all --size both --theme both`, plus
+   `--social`, `--offline` and `--spaces` runs.
+
+**Decisions waiting on the owner** (`decisions.md`): D-8 (the not-encrypted
+sentence; the shipped constant has an em dash and says "PDS"), D-14 (the app
+name; the UI shows `[App name]`), D-22 (signed-out visitors on shared links),
+D-23 (what the referral ladder promises), and the wording of the
+"who can like and reply" default row (`docs/MODERATION.md` §2).
+
+**Deploy steps nothing in the code can do:** apply the SQL migrations through
+`sql/024_push_reminders.sql`; set the VAPID keys and `CRON_SECRET` for
+reminders (a `*/5` cron needs a paid Vercel plan, or use an external
+scheduler: `docs/SETUP.md`); `ENABLE_SPACES` for private spaces; deploy the
+Jetstream consumer so the social surfaces leave their "coming online" state.
+
+**How the build was run.** Each item was one group with file ownership: a
+builder, then two reviewers (looks and accessibility; behaviour and data)
+reading the shots and the code, a fixer, and a verifier, with a second fix
+round when the verifier found leftovers. Every screen is checked by shooting
+it with the harness in both sizes and themes and reading the PNGs against its
+artboard. Commit and push after each area: container restarts lose
+uncommitted work.
+
 ## How to use this plan
 
 1. Read `spec.md`, then `decisions.md`, then this file.
@@ -251,6 +302,7 @@ session should know.
 
 | Date | PR | Items | Notes |
 |---|---|---|---|
+| 2026-10-20 | #156, claude/concept-d-build | P6.18 (partial), handoff | PR #156 merged Phases 1 to 6 into main. The P6.18 states audit was built for all four areas and is on main; its fix rounds were cut short by container restarts, so the review findings are listed, unfixed, in `docs/design/p618-findings.md`, and a partial fix round for Home and the check-in is parked on `claude/p618-fixes-wip`. `check-controls` now counts a focus ring drawn on `::before`/`::after`. See "Next session: start here" at the top of this file. |
 | 2026-10-19 | claude/concept-d-build | cohesion | One tracker glyph and colour everywhere: `utils/trackerGlyph.js#glyphNameFor`/`colorIdOf` (emoji, then name words, then how it's logged, then substrate) and `screens/shared/TrackerGlyph.jsx`; the three old tables and six colour helpers are gone; challenge icons go through `ChallengeIcon`; New tracker's preview reads the draft as a tracker. `check-glyphs.mjs`. Every --all shot is pixel-identical before and after except a connected tracker on Home, which now wears its plug as it does elsewhere. Open: name words for cycling, swimming and walking (the emoji already map to the run glyph); a challenge's colour comes from two rules (the counted tracker on Home and Friends, `groups.js#challengeColor` elsewhere). |
 | 2026-10-19 | claude/concept-d-build | P6.15 | Invites at `/settings/invites`: share or copy your link, post the invite on Bluesky, how many joined (AppView-backed, never a made-up figure), and a ladder that shows only rewards that exist (referral XP, the Recruiter, Evangelist and Ambassador badges, the ranks; decision D-23 is open on the scheme and perk rungs). One invite prompt for first run and settings (`hooks/useReferralInvite.js`), supporter badges beside names on You, feed cards, replies and the leaderboard, the Support sheet's honest copy and re-checks after checkout (`utils/referrals.js`, `check-referrals.mjs`). App-wide sheets sit inside an error boundary in `OverlayHost`, so one that can't load closes with a toast. Open: `FirstRun.jsx` still keeps a now-unused invite state and profile read; `backend/api/stripe/status.js` passes a null supporter through when the Supabase read errors; a `--referrals <n>` harness flag would let the ladder's reached states be shot. |
 | 2026-10-19 | claude/concept-d-build | P6.12, review fixes | The one report sheet (`screens/moderation/ReportSheet.jsx`, opened with `app/overlays.js#openReport` from every person, tracker, check-in, reply, note and challenge; the privacy sentence sits in the sheet's head so it is never cut; a lapsed sign-in offers Sign in and keeps the draft; busy while it holds one), Block with Undo that hands focus to the toast's Undo and then the screen (`screens/moderation/block.js`), one way of naming a person and one honest block line (`utils/moderation.js#personWords`, `blockWords`: blocks are public records), someone's tracker page honours blocks both ways, who can like and reply named by its visible words, the account default worded as what new trackers start with. Backend: not set up (no Supabase, or no table) answers 503 not_configured before the session check, the reporter is the session alone, repeats answer with the open report, 20 an hour. `check-moderation.mjs` (27). Second round: the privacy sentence is a PrivacyNote (eye-slash) in the head; a lapsed sign-in turns Send into Sign in; every state fits a 390x844 phone whole, and a fade and a hairline show when the body scrolls (the 1280x800 dialog with a state's line); `shoot.mjs --report <mode>` shoots each backend answer, `--click` presses an aria-disabled control, and the social fixture has someone else's note (Jonas on 100 km in November). Open: CLAUDE.md's Moderation paragraph still says a tracker without `engagement` inherits the account default (viewers read it as everyone); the You and Settings row "Who can like and reply · People you follow" (D16's words) reads as account-wide though the default only reaches new trackers, which needs an owner decision (docs/MODERATION.md §2). |
