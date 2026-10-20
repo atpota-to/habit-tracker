@@ -25,6 +25,7 @@ import { useCheckinFlow } from '../../hooks/useCheckinFlow.js'
 import { useRemindersLive } from '../../hooks/useRemindersLive.js'
 import { useClock, entriesFor, trackerByUri } from '../../state/trackerStore.js'
 import { deviceSettingsFor, useCheckinDevice } from '../../state/checkinDevice.js'
+import { useSync } from '../../state/syncStore.js'
 import { holdCelebrations } from '../../state/celebrationStore.js'
 import { colorIdOf } from '../../utils/trackerGlyph.js'
 import { addDays, dayKey, hhmm } from '../../utils/checkin.js'
@@ -150,6 +151,7 @@ function NotAsking({ id, name, flow, titleId, onRetry, retryRef }) {
   // A reminder is mentioned only when this device has one on and it can
   // reach it (spec §10.10; the setup row's conditions).
   const remindersLive = useRemindersLive(deviceSettingsFor(id).remind === true)
+  const { online } = useSync()
   if (flow.phase === 'loading' || flow.phase === 'ready') {
     return (
       <>
@@ -182,15 +184,19 @@ function NotAsking({ id, name, flow, titleId, onRetry, retryRef }) {
   } else if (flow.phase === 'unloaded') {
     // The first load failed and nothing was cached: nothing to open yet. The
     // app's own toast says so as it happens, so this isn't announced again.
+    // Offline, Try again could only fail: it loads when the device is back.
+    const offline = online === false
     title = 'Your trackers didn’t load'
-    text = 'Check the connection and try again.'
+    text = offline ? 'They load when you’re back online.' : 'Check the connection and try again.'
     icon = <Icons.alert size={22} />
     action = (
       <>
-        <Button ref={retryRef} onClick={onRetry}>
-          Try again
-        </Button>
-        <Button variant="secondary" href={HOME_PATH} linkAs={Link}>
+        {!offline && (
+          <Button ref={retryRef} onClick={onRetry}>
+            Try again
+          </Button>
+        )}
+        <Button variant={offline ? 'primary' : 'secondary'} href={HOME_PATH} linkAs={Link}>
           Home
         </Button>
       </>

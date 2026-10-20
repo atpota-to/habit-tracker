@@ -156,20 +156,23 @@ function NotLoadedOffline() {
 }
 
 // The app's own toast says so as it happens (app/effects/LoadErrorPrompt),
-// so this isn't announced again.
-function LoadFailed() {
+// so this isn't announced again. Offline, Try again could only fail: the
+// account loads by itself when the device is back online.
+function LoadFailed({ offline = false }) {
   return (
     <Empty
       className={s.first}
       icon={<Icons.alert size={22} />}
       title="Your trackers didn’t load"
       action={
-        <Button variant="secondary" onClick={() => refresh()}>
-          Try again
-        </Button>
+        offline ? undefined : (
+          <Button variant="secondary" onClick={() => refresh()}>
+            Try again
+          </Button>
+        )
       }
     >
-      Check the connection and try again.
+      {offline ? 'They load when you’re back online.' : 'Check the connection and try again.'}
     </Empty>
   )
 }
@@ -255,7 +258,7 @@ export default function Home() {
   const checkinBlock = <HomeCheckins checkins={checkins} layout={layout} startKey={startKey} onLetGo={home.letGo} />
 
   let body
-  if (failed) body = <LoadFailed />
+  if (failed) body = <LoadFailed offline={online === false} />
   else if (loading) body = <HomeLoading desktop={desktop} />
   else if (offlineFirst) body = <NotLoadedOffline />
   else if (empty && counts.archived) body = <AllArchived count={counts.archived} />

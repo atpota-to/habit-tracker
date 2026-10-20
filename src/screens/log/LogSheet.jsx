@@ -87,8 +87,8 @@ function pickerEmpty(trackers, { failed, unloaded }) {
 }
 
 /** The line for an empty picker, by its reason (pickerEmpty). */
-function emptyWords(reason, trackers) {
-  if (reason === 'failed') return 'Your trackers didn’t load. Check the connection and try again.'
+function emptyWords(reason, trackers, { online = true } = {}) {
+  if (reason === 'failed') return online ? 'Your trackers didn’t load. Check the connection and try again.' : 'Your trackers didn’t load. They load when you’re back online.'
   if (reason === 'unloaded') return 'Your trackers haven’t loaded on this device yet. Connect once to load them.'
   if (reason === 'archived') {
     const one = (trackers || []).filter((t) => t?.uri).length === 1
@@ -119,13 +119,13 @@ function repeatWords(defs, last, today) {
 }
 
 /** The tracker picker: every tracker that takes an entry by hand. */
-function Picker({ trackers, entriesByTracker, now, onPick, ready = true, empty = '' }) {
+function Picker({ trackers, entriesByTracker, now, onPick, ready = true, empty = '', online = true }) {
   const list = loggableTrackers(trackers)
   if (empty === 'failed') {
     return (
       <p className={s.error}>
         <Icons.alert size={16} />
-        {emptyWords(empty, trackers)}
+        {emptyWords(empty, trackers, { online })}
       </p>
     )
   }
@@ -403,7 +403,7 @@ export default function LogSheet({ open, onClose, trackerUri = null, date: initi
   const pickerReady = store.status === 'ready' && (loadedOnce || online === false)
   const empty = pickerEmpty(store.trackers, { failed: store.status === 'error', unloaded: store.status === 'ready' && !loadedOnce && online === false })
   if (!uri) {
-    body = <Picker trackers={store.trackers} entriesByTracker={store.entriesByTracker} now={now} onPick={pick} ready={pickerReady} empty={empty} />
+    body = <Picker trackers={store.trackers} entriesByTracker={store.entriesByTracker} now={now} onPick={pick} ready={pickerReady} empty={empty} online={online !== false} />
     if (empty && (pickerReady || empty === 'failed')) description = ''
     // Nothing to pick: the way on is the archived ones, or a tracker of your own.
     footer = (
@@ -411,7 +411,7 @@ export default function LogSheet({ open, onClose, trackerUri = null, date: initi
         <Button variant="secondary" onClick={onClose}>
           Cancel
         </Button>
-        {empty === 'failed' && (
+        {empty === 'failed' && online !== false && (
           <Button full onClick={() => refresh()}>
             Try again
           </Button>

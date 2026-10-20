@@ -253,6 +253,12 @@
   margin-top: 1px;
 }
 
+/* Try again's words line up under the error's icon; its 44px target reaches
+   into the gaps around it rather than pushing the next line down. */
+.readError > button {
+  margin: -6px 0 -8px calc(-1 * var(--s-2));
+}
+
 /* In the friends card, where the quiet line sits. */
 .readError.inList {
   margin: 0;

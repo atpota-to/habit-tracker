@@ -24,6 +24,7 @@ import { Screen } from '../../app/Screen.jsx'
 import SyncStatus from '../../app/SyncStatus.jsx'
 import { CHECKINS_PATH, HOME_PATH, challengePath, checkinPath } from '../../app/nav.js'
 import { useShortcuts } from '../../app/keyboard.js'
+import { useSync } from '../../state/syncStore.js'
 import { useTrackers, challengeSelfProgress, refresh } from '../../state/trackerStore.js'
 import { openBskyCompose } from '../../state/uiStore.js'
 import { useAuth } from '../../hooks/useAuth.js'
@@ -77,6 +78,7 @@ export default function CheckinDone() {
   const st = useTrackers()
   const device = useCheckinDevice()
   const now = useMinute()
+  const { online } = useSync()
   const today = dayKey(now)
   const titleId = useId()
 
@@ -101,8 +103,10 @@ export default function CheckinDone() {
 
   // The first load failed with nothing cached (the gate lets the app run):
   // nothing to sum up yet, and no skeleton that never resolves. The app's own
-  // toast says so as it happens, so this isn't announced again.
+  // toast says so as it happens, so this isn't announced again. Offline, Try
+  // again could only fail: it loads when the device is back online.
   if (st.status === 'error') {
+    const offline = online === false
     return (
       <Screen name="checkin-done" labelledBy={titleId} className={s.screen}>
         <h1 id={titleId} className="sr">
@@ -116,14 +120,14 @@ export default function CheckinDone() {
             title="Your trackers didn’t load"
             action={
               <>
-                <Button onClick={() => refresh()}>Try again</Button>
-                <Button variant="secondary" href={HOME_PATH} linkAs={Link}>
+                {!offline && <Button onClick={() => refresh()}>Try again</Button>}
+                <Button variant={offline ? 'primary' : 'secondary'} href={HOME_PATH} linkAs={Link}>
                   Home
                 </Button>
               </>
             }
           >
-            Check the connection and try again.
+            {offline ? 'They load when you’re back online.' : 'Check the connection and try again.'}
           </Empty>
         </div>
       </Screen>
