@@ -665,6 +665,10 @@ group('readings', () => {
   const fullStep = tracker('project', 'all-linked', { name: 'All linked', milestones: [{ id: 'a', title: 'A', trackerUri: water.uri }] })
   if (waterMet) ok(readings.soloFigure(fullStep, [], NOW, 0, CTX).fig === '1 of 1', 'a project of linked steps reads complete when their goals are')
   ok(readings.trackerReading(mood, [], NOW) === 'Not rated today', 'an unrated day says so')
+  // A yes/no with nothing answered reads out of what its streak asks, never "0 of 0".
+  const flossOpen = tracker('number', 'floss-open', { name: 'Floss open', inputMethod: 'toggle', scale: 0 })
+  ok(readings.trackerReading(floss, [], NOW) === '0 of 1 done today', `a streak with nothing today: ${readings.trackerReading(floss, [], NOW)}`)
+  ok(readings.trackerReading(flossOpen, [], NOW) === 'Not done yet today', `no goal and nothing today: ${readings.trackerReading(flossOpen, [], NOW)}`)
   ok(readings.trackerReading(oldOne, [], NOW) === '0 this week', 'an empty amount reads 0 this week')
 
   for (const t of trackers) {

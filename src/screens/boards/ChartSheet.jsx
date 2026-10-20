@@ -99,7 +99,7 @@ export default function ChartSheet({ open, onClose, dashboard, widget = null, ph
   // The saved chart (not the draft) is what a post shares, so Share waits
   // while the sheet holds changes: closing for the composer would drop them.
   const savedTracker = widget ? trackerById(widget.value?.tracker) : null
-  const share = editing && savedTracker ? chartSharePayload({ widget, tracker: savedTracker, entries: store.entriesByTracker[savedTracker.uri] || [], session }) : null
+  const share = editing && savedTracker ? chartSharePayload({ widget, tracker: savedTracker, entries: store.entriesByTracker[savedTracker.uri] || [], session, now }) : null
   const changed = !!(editing && share && JSON.stringify(draft) !== JSON.stringify(draftFromWidget(widget, savedTracker)))
   // Off your profile: it can't be posted, and the sheet says why (a space can't be on the board at all).
   const shareLocked = editing && savedTracker && !inSpace(savedTracker) && !shareableTracker(savedTracker)

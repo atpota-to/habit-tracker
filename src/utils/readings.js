@@ -12,7 +12,7 @@
 
 import { fromStored, toStored } from './scale.js'
 import { formatNum, formatReading as figureWithUnit } from './format.js'
-import { habitPeriod, valuesByDate, allTimeMaxScaled, PERIOD_LABEL, PERIOD_THIS } from './metrics.js'
+import { habitPeriod, habitTarget, valuesByDate, allTimeMaxScaled, PERIOD_LABEL, PERIOD_THIS } from './metrics.js'
 import { deriveGoalStatus } from './goals.js'
 import { winLossRecord } from './analytics.js'
 import { substrateOf, inputMethodOf, goalOf } from '../constants/kinds.js'
@@ -139,10 +139,15 @@ export function trackerReading(tracker, entries, now = new Date(), ctx = undefin
   }
   if (input === 'toggle') {
     const period = habitPeriod(tracker)
+    const scope = PERIOD_THIS[period] || 'today'
     const [from, to] = periodBounds(period, now, now)
     const within = between(entries, from, to)
     const kept = within.filter((e) => (Number(e.value?.value) || 0) > 0).length
-    return `${kept} of ${within.length || kept} done ${PERIOD_THIS[period] || 'today'}${auto}`
+    // Out of the times a streak asks for, else out of the days answered; with
+    // neither, nothing has been answered yet (never "0 of 0").
+    const of = g?.type === 'streak' ? habitTarget(tracker) : within.length
+    if (!of) return `Not done yet ${scope}${auto}`
+    return kept > of ? `${kept} done ${scope}${auto}` : `${kept} of ${of} done ${scope}${auto}`
   }
   if (input === 'rating') {
     if (todayReal != null) {
@@ -286,7 +291,7 @@ export function soloFigure(tracker, entries = [], now = new Date(), liveSeconds 
 
   const scale = scaleOf(tracker)
   const unit = unitOf(tracker)
-  const status = deriveGoalStatus(tracker, entries)
+  const status = deriveGoalStatus(tracker, entries, { now })
   if (status?.type === 'reach' && Number.isFinite(Number(status.target)) && Number(status.target) > 0) {
     const g = goalOf(tracker)
     const freq = g?.cadence?.frequency || 'daily'
