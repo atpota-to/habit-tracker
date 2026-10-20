@@ -147,6 +147,8 @@ export function useRouteFocus() {
         if (el) {
           owed = null
           el.focus()
+          // A control that can't take focus now (natively disabled): <main>.
+          if (document.activeElement !== el) focusMain()
           return
         }
         if (!settled && since++ < OPENER_FRAMES && frame++ <= MAX_FRAMES) {
