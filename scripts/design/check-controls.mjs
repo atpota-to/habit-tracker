@@ -154,7 +154,15 @@ async function focusRings(page) {
         const s = css(n)
         return s.outlineStyle !== 'none' && parseFloat(s.outlineWidth) > 0 && visible(n)
       }
-      let ring = ringed(el) ? el : null
+      // A control that keeps a 44px hit area but draws a smaller visible
+      // shape on ::before or ::after rings that shape, so read the pseudo too.
+      const pseudoRinged = (n) =>
+        visible(n) &&
+        ['::before', '::after'].some((p) => {
+          const s = getComputedStyle(n, p)
+          return s.content !== 'none' && s.outlineStyle !== 'none' && parseFloat(s.outlineWidth) > 0
+        })
+      let ring = ringed(el) || pseudoRinged(el) ? el : null
       for (let a = el.parentElement, k = 0; !ring && a && k < 5; a = a.parentElement, k++) {
         if (ringed(a)) ring = a
         else for (const c of a.children) if (c !== el && ringed(c)) ring = c
