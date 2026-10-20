@@ -121,7 +121,7 @@ Non-reactive selectors (read current state, subscribe to nothing):
 |---|---|---|
 | `useClock()` (trackerStore) | `{ running }` (= `runningTimer`) | does not tick: run a 1 s interval and compute `Date.now() - Date.parse(running.startedAt)` |
 | `useTimerConflicts()` (trackerStore) | `timerConflicts` | |
-| `useSync()` (`state/syncStore.js`) | `{ online, pending, syncing }` | written only by trackerStore; feeds the sync status slot (spec §10.5) |
+| `useSync()` (`state/syncStore.js`) | `{ online, pending, syncing, waited }` | written only by trackerStore; feeds the sync status slot (spec §10.5). `waited`: changes have waited 3 s without a break (the store's own timer) |
 | `useLeveling()` (`hooks/useLeveling.js`) | `{ stats, xp, sources, level, progress, title, earnedIds, earnedBadges, source: 'appview'\|'local', status, referrals, referralPerks, equippedBadge, claimedLevel, hasProgressRecord }` | local `deriveLeveling`, with the AppView XP swapped in when it loads (AV, falls back to local) |
 | `useUserLevel(did)` | `{ did, handle, xp, equippedBadge } \| null` | someone else's level (AV, module cache primed by feedService); level and title via `utils/leveling.js#levelingFromXp(xp)` |
 | `useNotifications()` (`state/notificationStore.js`) | `{ items, lastSeen, loading }` | with `unreadCount(items, lastSeen)`, `refreshNotifications()`, `markAllRead()`, `tsOf(n)`; read state is per device |
@@ -1103,10 +1103,10 @@ the `hadSession()` boot skeleton. So they run during the skeleton, but not on
 | `GoalWatcher` | celebrates goal met, project 100%, toggle streak milestones, only on a real false-to-true change (first observation is silent) | `app/effects/GoalWatcher.jsx` (pure diff in `utils/completions.js`) |
 | `ReconcileTimerWatcher` | one toast per conflict key `trackerUri::startedAt` ("A timer was stopped on two devices", 8 s), action Resolve | `app/effects/ReconcileTimerWatcher.jsx` |
 | `CelebrationOverlay` | `haptic('celebrate')`, clears after 1900 ms (1300 ms reduced motion), never blocks taps; give it an `aria-live` region | `app/effects/` + `ui/Toast` |
-| `Toaster` | `role="status" aria-live="polite"`, tap to dismiss, one action button, error tone | `app/effects/Toaster.jsx` + `ui/Toast` |
+| `Toaster` | `role="status" aria-live="polite"`, tap to dismiss, one action button, error tone; a pressed toast puts focus on `<main>` (an open sheet keeps it). Above the tab bar on a phone, bottom right on desktop; at the top while a sheet is open on a phone; while the check-in's card is up, under its bar on a phone and top right beside its column on desktop | `app/effects/Toaster.jsx` + `ui/Toast` |
 | `RunningClockChip` | 1 s tick while a clock runs, Stop then "Logged 42m", name opens the tracker | `app/RunningClock.jsx` (P6.4) |
 | `useAppUpdater` | `setBusy(!isReady \|\| isFlowPath(pathname))`, `applyPendingReload()` on path change | the shell, with `isFlowPath` re-keyed and open overlays with drafts reported as busy (§5.5) |
-| sync status (`mt/Status`) | offline / `offline · n` / syncing / `syncing · n` / `queued · n` / nothing | `app/SyncStatus.jsx`, top right on phone, under the account in the sidebar (spec §10.5) |
+| sync status (`mt/Status`) | offline / `offline · n` / syncing / `syncing · n` / `queued · n` / nothing | `app/SyncStatus.jsx`, under the account in the sidebar; on a phone its own line under a tab page's title (in the back row on a sub-page), and under a flow's bar at both sizes. Those in-page placements draw offline and unreachable at once and the online words only once `waited`, so a write that lands never moves the page (spec §10.5) |
 | scroll to top, focus `<main>` on route change | | the shell |
 | notifications badge | `unreadCount` on the You tab, `9+` cap | `TabBar`, `Sidebar` |
 | Stripe return | `?support=` toast, strip params | `hooks/useSupportReturn.js`, mounted at `/settings` |
