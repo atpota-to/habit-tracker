@@ -155,7 +155,7 @@ export default function RemoteTracker({ uri }) {
     else if (why === 'offline') line = 'It opens once you’re back online.'
     else if (why === 'failed') line = 'Its owner’s server didn’t answer. Try again in a moment.'
     else if (status === 'ready') line = 'It isn’t a kind of tracker this app can show.'
-    if (loading) return <TrackerSkeleton back={back} />
+    if (loading) return <TrackerSkeleton back={back} remote />
     // Try again reads again what didn't answer: the block read, or the record.
     const retry = blockFailed ? () => by.retry?.() : space ? priv.retry : pub.retry
     return (

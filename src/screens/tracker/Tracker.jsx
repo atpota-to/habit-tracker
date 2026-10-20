@@ -82,11 +82,11 @@ function Gone({ name, back, why = 'gone', live }) {
             live={live}
             action={
               why === 'refused' ? (
-                <Button variant="secondary" href={NEW_TRACKER_PATH} linkAs={Link}>
+                <Button variant="secondary" size="sm" href={NEW_TRACKER_PATH} linkAs={Link}>
                   New tracker
                 </Button>
               ) : (
-                <Button variant="secondary" href={TRACKERS_PATH} linkAs={Link}>
+                <Button variant="secondary" size="sm" href={TRACKERS_PATH} linkAs={Link}>
                   All trackers
                 </Button>
               )
@@ -122,7 +122,7 @@ function Unresolved({ name, back, status, retry }) {
             onRetry={u.why === 'failed' ? retry : undefined}
             action={
               u.why === 'gone' ? (
-                <Button variant="secondary" href={TRACKERS_PATH} linkAs={Link}>
+                <Button variant="secondary" size="sm" href={TRACKERS_PATH} linkAs={Link}>
                   All trackers
                 </Button>
               ) : undefined

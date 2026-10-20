@@ -123,7 +123,7 @@
 }
 
 .loadNoteText {
-  flex: 1 1 14em;
+  flex: 0 1 auto;
   min-width: 0;
   display: flex;
   align-items: flex-start;
@@ -141,14 +141,15 @@
 
 /* ---- the board ---------------------------------------------------------- */
 
-/* A linked board while it loads: tiles in the board's grid, a tile's height. */
+/* A linked board while it loads: tiles in the board's grid, a tile's height
+   (Skeleton draws its height inline, so it reads this). */
 .tileSkeleton {
-  height: 150px;
+  --tile-skeleton-h: 150px;
 }
 
 @media (min-width: 1000px) {
   .tileSkeleton {
-    height: 140px;
+    --tile-skeleton-h: 140px;
   }
 }
 

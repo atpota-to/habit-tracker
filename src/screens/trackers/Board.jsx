@@ -55,7 +55,7 @@ function BoardPending({ why, onDefault }) {
       <Loading label="Loading the board" className={s.empty}>
         <Grid as="div">
           {[0, 1, 2, 3].map((i) => (
-            <Skeleton key={i} radius="var(--r-card)" className={s.tileSkeleton} />
+            <Skeleton key={i} radius="var(--r-card)" height="var(--tile-skeleton-h)" className={s.tileSkeleton} />
           ))}
         </Grid>
       </Loading>
@@ -67,7 +67,7 @@ function BoardPending({ why, onDefault }) {
       why={why}
       title={why === 'offline' ? 'This board isn’t on this device yet' : 'This board didn’t load'}
       action={
-        <Button variant="secondary" onClick={onDefault}>
+        <Button variant="secondary" size="sm" onClick={onDefault}>
           Show your trackers
         </Button>
       }
