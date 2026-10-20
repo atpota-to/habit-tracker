@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useAuth } from './useAuth.js'
 import { useAvatarUrl } from './useAvatarUrl.js'
 import { useTrackers, blockedDids } from '../state/trackerStore.js'
@@ -28,6 +28,7 @@ const EMPTY = {
   publicTrackers: [],
   followerDids: [],
   followingDids: [],
+  failed: { counts: false, feed: false, trackers: false, people: false },
 }
 
 /**
@@ -42,7 +43,12 @@ const EMPTY = {
  * - Their custom profile record (`to.atpota.tracker.profile`, rkey `self`) is
  *   read off their PDS; yours comes from the store. It wins field by field
  *   over Bluesky (`effective`, from `utils/profile.js#effectiveProfile`).
- * - `loadOlder()` pages their activity by `indexedAt`, dropping repeats.
+ * - `loadOlder()` pages their activity by `indexedAt`, dropping repeats. A
+ *   page that didn't come back keeps `feedMore` and sets `olderFailed`, so
+ *   the page can say so and offer it again.
+ * - `failed` says which AppView reads came back with an error (`counts`,
+ *   `feed`, `trackers`, `people`), which is not the same as nothing to show;
+ *   `retry()` reads them all again.
  * - The count rules: followers is the larger of the AppView count and the
  *   follower list; following is your local follows for yourself, else the
  *   larger of the count and the list. While the AppView is dark a count is
@@ -52,7 +58,8 @@ const EMPTY = {
  * `active: false` holds the reads (a page not yet shown). Returns `{ isMe,
  * blocked, loading, profile, customProfile, effective, name, handle,
  * avatarUrl, followerCount, followingCount, countsKnown, supporter, feed,
- * feedMore, loadOlder, publicTrackers, followerDids, followingDids }`.
+ * feedMore, loadOlder, olderFailed, publicTrackers, followerDids,
+ * followingDids, failed, retry }`.
  */
 export function useUserProfile(did, { actor = null, active = true } = {}) {
   const { session } = useAuth()
@@ -64,20 +71,32 @@ export function useUserProfile(did, { actor = null, active = true } = {}) {
   const [data, setData] = useState(EMPTY)
   const [loading, setLoading] = useState(false)
   const [customProfile, setCustomProfile] = useState(null)
+  const [olderFailed, setOlderFailed] = useState(false)
+  const [nonce, setNonce] = useState(0)
+  const readFor = useRef(null)
 
   useEffect(() => {
     if (!active || !did) return undefined
     let alive = true
-    setData({ ...EMPTY, profile: actor || null })
+    // A retry of the same person keeps what it has on screen until the reads land.
+    if (readFor.current !== did) setData({ ...EMPTY, profile: actor || null })
+    readFor.current = did
+    setOlderFailed(false)
     setLoading(true)
+    const failed = { counts: false, feed: false, trackers: false, people: false }
+    const heard = (k) => ({
+      onError: () => {
+        failed[k] = true
+      },
+    })
     Promise.all([
       getProfiles([did]),
-      loadFollowCounts(did),
+      loadFollowCounts(did, heard('counts')),
       loadSupporterSet([did]),
-      loadUserFeed({ did, viewerDid, blockedDids: blockedDids(), limit: PROFILE_FEED_PAGE }),
-      loadPublicTrackers(did),
-      loadFollowerDids(did),
-      loadFollowingDids(did),
+      loadUserFeed({ did, viewerDid, blockedDids: blockedDids(), limit: PROFILE_FEED_PAGE, ...heard('feed') }),
+      loadPublicTrackers(did, 30, heard('trackers')),
+      loadFollowerDids(did, 200, heard('people')),
+      loadFollowingDids(did, heard('people')),
     ]).then(([profiles, counts, supporters, items, pub, followers, following]) => {
       if (!alive) return
       setData({
@@ -89,6 +108,7 @@ export function useUserProfile(did, { actor = null, active = true } = {}) {
         publicTrackers: pub,
         followerDids: followers,
         followingDids: following,
+        failed,
       })
       setLoading(false)
     })
@@ -97,7 +117,8 @@ export function useUserProfile(did, { actor = null, active = true } = {}) {
     }
     // `actor` only seeds the head; a new object for the same person must not refetch.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [active, did])
+  }, [active, did, nonce])
+  const retry = useCallback(() => setNonce((n) => n + 1), [])
 
   // Yours is in the store (read below, so it paints at once); anyone else's
   // is read off their PDS.
@@ -117,7 +138,20 @@ export function useUserProfile(did, { actor = null, active = true } = {}) {
   const loadOlder = useCallback(async () => {
     const cursor = data.feed[data.feed.length - 1]?.indexedAt
     if (!cursor || !did) return
-    const page = await loadUserFeed({ did, viewerDid, blockedDids: blockedDids(), limit: PROFILE_FEED_PAGE, before: cursor })
+    let failedPage = false
+    const page = await loadUserFeed({
+      did,
+      viewerDid,
+      blockedDids: blockedDids(),
+      limit: PROFILE_FEED_PAGE,
+      before: cursor,
+      onError: () => {
+        failedPage = true
+      },
+    })
+    // A page that didn't come back keeps Show older, to try it again.
+    setOlderFailed(failedPage)
+    if (failedPage) return
     setData((prev) => {
       const seen = new Set(prev.feed.map((i) => i.id))
       return { ...prev, feed: [...prev.feed, ...page.filter((i) => !seen.has(i.id))], feedMore: page.length === PROFILE_FEED_PAGE }
@@ -152,14 +186,21 @@ export function useUserProfile(did, { actor = null, active = true } = {}) {
     avatarUrl,
     followerCount,
     followingCount,
-    // Not known until the reads land, so a loading page never prints a false 0.
-    countsKnown: { followers: !dark && !loading, following: isMe || (!dark && !loading) },
+    // Not known until the reads land, so a loading page never prints a false
+    // 0; nor after a read that failed, which answers 0 too.
+    countsKnown: {
+      followers: !dark && !loading && !data.failed.counts && !data.failed.people,
+      following: isMe || (!dark && !loading && !data.failed.counts && !data.failed.people),
+    },
     supporter: data.supporter,
     feed: data.feed,
     feedMore: data.feedMore,
     loadOlder,
+    olderFailed,
     publicTrackers: data.publicTrackers,
     followerDids: data.followerDids,
     followingDids: data.followingDids,
+    failed: data.failed,
+    retry,
   }
 }

@@ -16,8 +16,11 @@
 // PDS. The AppView can be unset (each part says it is coming online), set
 // but not yet indexing (an empty answer then proves nothing, so each part
 // hedges and no count prints a 0, hooks/useFriendsAppView), or offline (each
-// part says so). A blocked account shows only that it is blocked, with
-// Unblock.
+// part says so). A read that came back with an error says so, with Try
+// again. A blocked account shows only that it is blocked, with Unblock; an
+// account that blocked you (once the AppView can say, hooks/useChallengeBlocks
+// #useBlockedBy) shows only that the profile isn't available, and nothing of
+// theirs (week, streak, level) is read until that read has answered.
 //
 // Your own DID or handle goes to You (/profile), which another group builds;
 // your own followers and following lists (/profile/<you>/followers) stay
@@ -58,6 +61,7 @@ import { useFriendsOccurrences } from '../../hooks/useFriendsOccurrences.js'
 import { useUserProfile } from '../../hooks/useUserProfile.js'
 import { useUserLevel } from '../../hooks/useUserLevel.js'
 import { useProfiles } from '../../hooks/useProfiles.js'
+import { useBlockedBy } from '../../hooks/useChallengeBlocks.js'
 import { blockedDids, isFollowing, unblockUser, useTrackers } from '../../state/trackerStore.js'
 import { useSync } from '../../state/syncStore.js'
 import { loadBlockExclusion, loadRelationship } from '../../services/feedService.js'
@@ -167,12 +171,33 @@ function useAvState(found) {
 
 /**
  * An empty tab or list in the words its state allows. `words` holds a
- * `{ title, text }` per state: dark, offline, unknown, live.
+ * `{ title, text }` per state: dark, offline, unknown, live. `failed`
+ * (`{ title, retry, busy }`) is a read that came back with an error:
+ * online, it says so with Try again (which stays, busy, while it reads
+ * again); offline, the offline words.
  */
-function StateEmpty({ icon, avState, words }) {
-  const w = words[avState] || words.live
+function StateEmpty({ icon, avState, words, failed = null }) {
+  const { online } = useSync()
+  if (failed && online !== false) {
+    return (
+      <Empty
+        icon={<Icons.alert size={22} />}
+        title={failed.title}
+        live
+        action={
+          <Button variant="secondary" size="sm" onClick={failed.retry} busy={!!failed.busy} busyLabel="Loading">
+            Try again
+          </Button>
+        }
+      >
+        The social feed didn’t answer just now.
+      </Empty>
+    )
+  }
+  const state = failed ? 'offline' : avState
+  const w = words[state] || words.live
   return (
-    <Empty icon={avState === 'offline' ? <Icons.offline size={22} /> : icon} title={w.title} live={avState === 'offline'}>
+    <Empty icon={state === 'offline' ? <Icons.offline size={22} /> : icon} title={w.title} live={state === 'offline'}>
       {w.text}
     </Empty>
   )
@@ -180,6 +205,33 @@ function StateEmpty({ icon, avState, words }) {
 
 const OFFLINE = (what) => ({ title: 'You’re offline', text: `${what} load when you’re back online.` })
 const HEDGE = 'The social feed may still be coming online.'
+
+/** A blocked pair's page: yours to undo, or theirs (they blocked you), which says only that it isn't there. */
+function BlockedState({ did, p, theyBlocked }) {
+  if (theyBlocked) {
+    return (
+      <Empty icon={<Icons.block size={22} />} title="This profile isn’t available" live>
+        You and this account can’t see each other’s trackers, check-ins or replies here.
+      </Empty>
+    )
+  }
+  return (
+    <Empty
+      icon={<Icons.block size={22} />}
+      title={`You blocked ${personWords({ handle: p.handle, name: p.effective.displayName || undefined })}`}
+      action={
+        <Button variant="secondary" size="sm" onClick={() => unblockUser(did)}>
+          Unblock
+        </Button>
+      }
+    >
+      You won’t see each other’s check-ins, likes or replies here.
+    </Empty>
+  )
+}
+
+/** "a, b or c". */
+const orWords = (w) => (w.length > 2 ? `${w.slice(0, -1).join(', ')} or ${w.at(-1)}` : w.join(' or '))
 
 /* ==========================================================================
    Pieces
@@ -219,7 +271,7 @@ function ProfileTabs({ actor, tab }) {
   )
 }
 
-function Head({ did, actor, p, titleId, level, streak, mod, desktop, avState }) {
+function Head({ did, actor, p, titleId, level, streak, mod, desktop, avState, hidden = false }) {
   const { session } = useAuth()
   useTrackers() // the follow the counts are checked against
   const back = useBack(FRIENDS_PATH, 'Friends')
@@ -238,12 +290,13 @@ function Head({ did, actor, p, titleId, level, streak, mod, desktop, avState }) 
   const following = countWords(p.followingCount, live && p.countsKnown.following, 'following')
   const chip = levelChip(level)
   const streakText = streakWords(streak)
+  const report = reportItem({ type: 'account', did, handle, name: displayName || undefined }, session?.did || null, `Report ${personWords(person)}`)
   const items = [
-    ...[reportItem({ type: 'account', did, handle, name: displayName || undefined }, session?.did || null, `Report ${personWords(person)}`)].filter(Boolean),
+    ...(report ? [report] : []),
     p.blocked
       ? { label: `Unblock ${personWords(person)}`, icon: <Icons.block size={18} />, onSelect: () => unblockUser(did) }
       : { label: `Block ${personWords(person)}`, icon: <Icons.block size={18} />, onSelect: () => mod.block(person) },
-    ...(!p.blocked
+    ...(!hidden
       ? [
           {
             label: 'Invite to a challenge',
@@ -255,6 +308,8 @@ function Head({ did, actor, p, titleId, level, streak, mod, desktop, avState }) 
       : []),
     { label: 'Open on Bluesky', icon: <Icons.globe size={18} />, separated: true, onSelect: () => window.open(`https://bsky.app/profile/${encodeURIComponent(handle || did)}`, '_blank', 'noopener') },
   ]
+  // The button's name says every choice behind it.
+  const menuLabel = `More for ${personWords(person)}: ${orWords([report && 'report', p.blocked ? 'unblock' : 'block', !hidden && 'invite to a challenge', 'open on Bluesky'].filter(Boolean))}`
   const share = () => shareLink({ url: profileLink({ did, handle, name: displayName || undefined }, session), title: displayName || (handle ? `@${handle}` : 'A profile') }, 'Profile link')
   const naming = p.loading && !displayName && !handle
   return (
@@ -265,7 +320,7 @@ function Head({ did, actor, p, titleId, level, streak, mod, desktop, avState }) 
         </BackLink>
         <span className={s.backTools}>
           {!desktop && <SyncStatus layout="phone" />}
-          <Menu label={`More: report or block ${personWords(person)}`} items={items} />
+          <Menu label={menuLabel} items={items} />
         </span>
       </div>
       <div className={s.who}>
@@ -281,8 +336,8 @@ function Head({ did, actor, p, titleId, level, streak, mod, desktop, avState }) 
           )}
         </h1>
         {handle ? <p className={s.handle}>@{handle}</p> : naming ? <Skeleton width={150} height={14} className={s.handleSkeleton} /> : <p className={s.handle}>{did}</p>}
-        {p.effective.description && !p.blocked && <p className={s.bio}>{p.effective.description}</p>}
-        {!p.blocked && (
+        {p.effective.description && !hidden && <p className={s.bio}>{p.effective.description}</p>}
+        {!hidden && (
           // Two groups that wrap whole (the chips, then the counts), so a
           // phone never leaves "180 following" alone on a line.
           <div className={s.meta}>
@@ -315,7 +370,7 @@ function Head({ did, actor, p, titleId, level, streak, mod, desktop, avState }) 
             </span>
           </div>
         )}
-        {!p.blocked && (
+        {!hidden && (
           <div className={s.actions}>
             <FollowButton did={did} name={sayName} full size="md" />
             <IconButton label="Share profile" icon={<Icons.share size={20} />} size="md" className={s.share} onClick={share} />
@@ -330,10 +385,10 @@ function Head({ did, actor, p, titleId, level, streak, mod, desktop, avState }) 
    The tabs
    ========================================================================== */
 
-function TrackersTab({ did, p, now, who, avState }) {
+function TrackersTab({ did, p, now, who, avState, held = false }) {
   const { session } = useAuth()
   const { trackers } = useTrackers()
-  const week = usePeopleWeek(did, { now, active: !p.blocked })
+  const week = usePeopleWeek(did, { now, active: !p.blocked && !held })
   const copies = useMemo(() => {
     const m = new Map()
     for (const t of trackers || []) if (t.value?.source?.uri && !m.has(t.value.source.uri)) m.set(t.value.source.uri, t)
@@ -343,7 +398,7 @@ function TrackersTab({ did, p, now, who, avState }) {
   // their activity carries it when the week has none.
   const recent = useMemo(() => entriesFromItems(p.feed), [p.feed])
   const headId = useId()
-  if ((p.loading && !p.publicTrackers.length) || (p.publicTrackers.length && week.loading)) {
+  if (held || (p.loading && !p.publicTrackers.length && !p.failed.trackers) || (p.publicTrackers.length && week.loading)) {
     return (
       <Loading label="Loading their trackers" className={s.tileSkeletons}>
         {[0, 1, 2, 3].map((i) => (
@@ -357,6 +412,7 @@ function TrackersTab({ did, p, now, who, avState }) {
       <StateEmpty
         icon={<Icons.globe size={22} />}
         avState={avState}
+        failed={p.failed.trackers ? { title: 'Couldn’t load their trackers', retry: p.retry, busy: p.loading } : null}
         words={{
           dark: { title: 'Their trackers are coming online', text: 'Public trackers show here once the social feed is switched on, each one ready to track too.' },
           offline: OFFLINE('Their public trackers'),
@@ -390,8 +446,9 @@ function TrackersTab({ did, p, now, who, avState }) {
   )
 }
 
-function CheckinsTab({ did, p, now, desktop, mod, avState }) {
+function CheckinsTab({ did, p, now, desktop, mod, avState, held = false }) {
   const { session } = useAuth()
+  const { online } = useSync()
   const viewer = session?.did || null
   const { follows } = useTrackers()
   const headId = useId()
@@ -431,7 +488,7 @@ function CheckinsTab({ did, p, now, desktop, mod, avState }) {
       else next.add(id)
       return next
     })
-  if (p.loading && !p.feed.length) {
+  if (held || (p.loading && !p.feed.length && !p.failed.feed)) {
     return (
       <Loading label="Loading their check-ins">
         <SkeletonRow />
@@ -444,6 +501,7 @@ function CheckinsTab({ did, p, now, desktop, mod, avState }) {
       <StateEmpty
         icon={<Icons.people size={22} />}
         avState={avState}
+        failed={p.failed.feed && !p.feed.length ? { title: 'Couldn’t load their check-ins', retry: p.retry, busy: p.loading } : null}
         words={{
           dark: { title: 'Their check-ins are coming online', text: 'Public check-ins show here once the social feed is switched on.' },
           offline: OFFLINE('Their public check-ins'),
@@ -486,8 +544,17 @@ function CheckinsTab({ did, p, now, desktop, mod, avState }) {
       </ul>
       {p.feedMore && (
         <div className={s.more}>
+          {/* A page that didn't come back says so here, and the same button tries it again. */}
+          <p className={s.moreNote} role="status">
+            {p.olderFailed && (
+              <>
+                <Icons.alert size={16} />
+                <span>{online === false ? 'Older check-ins need a connection.' : 'Couldn’t load older check-ins.'}</span>
+              </>
+            )}
+          </p>
           <Button variant="secondary" size="sm" busy={busy} busyLabel="Loading older check-ins" onClick={older}>
-            Show older
+            {p.olderFailed ? 'Try again' : 'Show older'}
           </Button>
         </div>
       )}
@@ -495,7 +562,14 @@ function CheckinsTab({ did, p, now, desktop, mod, avState }) {
   )
 }
 
-function BadgesTab({ level, who, avState }) {
+function BadgesTab({ level, who, avState, held = false }) {
+  if (held) {
+    return (
+      <Loading label="Loading their level">
+        <SkeletonText lines={3} />
+      </Loading>
+    )
+  }
   if (avState !== 'live' || !level) {
     return (
       <StateEmpty
@@ -537,9 +611,16 @@ function ProfileView({ did, actor, tab, hint }) {
   const titleId = useId()
   const desktop = !useIsMobile()
   const now = useMinute()
+  const { session } = useAuth()
   const p = useUserProfile(did, { actor: hint })
-  const level = useUserLevel(did)
-  const streak = usePeopleStreak(did, { active: !p.blocked })
+  // Someone who blocked you shows only that the profile isn't there, and
+  // nothing of theirs is read until the block read can say.
+  const by = useBlockedBy(session?.did || null, did)
+  const theyBlocked = !p.blocked && by.blocked
+  const hidden = p.blocked || theyBlocked
+  const open = by.known && !hidden
+  const level = useUserLevel(open ? did : null)
+  const streak = usePeopleStreak(did, { active: open })
   const mod = useModeration()
   const found = p.followerCount > 0 || p.followingCount > 0 || p.feed.length > 0 || p.publicTrackers.length > 0 || Number(level?.xp) > 0
   const avState = useAvState(found)
@@ -548,30 +629,18 @@ function ProfileView({ did, actor, tab, hint }) {
   // (the sentence then says "they").
   const who = displayName ? displayName.split(' ')[0] : p.handle ? `@${p.handle}` : ''
 
+  const held = !by.known
   let content
-  if (p.blocked) {
-    content = (
-      <Empty
-        icon={<Icons.block size={22} />}
-        title={`You blocked ${personWords({ handle: p.handle, name: displayName || undefined })}`}
-        action={
-          <Button variant="secondary" size="sm" onClick={() => unblockUser(did)}>
-            Unblock
-          </Button>
-        }
-      >
-        You won’t see each other’s check-ins, likes or replies here.
-      </Empty>
-    )
-  } else if (tab === 'check-ins') content = <CheckinsTab did={did} p={p} now={now} desktop={desktop} mod={mod} avState={avState} />
-  else if (tab === 'badges') content = <BadgesTab level={level} who={who} avState={avState} />
-  else content = <TrackersTab did={did} p={p} now={now} who={who} avState={avState} />
+  if (hidden) content = <BlockedState did={did} p={p} theyBlocked={theyBlocked} />
+  else if (tab === 'check-ins') content = <CheckinsTab did={did} p={p} now={now} desktop={desktop} mod={mod} avState={avState} held={held} />
+  else if (tab === 'badges') content = <BadgesTab level={level} who={who} avState={avState} held={held} />
+  else content = <TrackersTab did={did} p={p} now={now} who={who} avState={avState} held={held} />
 
   return (
     <Screen name="profile" labelledBy={titleId}>
       <div className={s.page}>
-        <Head did={did} actor={actor} p={p} titleId={titleId} level={level} streak={streak} mod={mod} desktop={desktop} avState={avState} />
-        {!p.blocked && <ProfileTabs actor={actor} tab={tab} />}
+        <Head did={did} actor={actor} p={p} titleId={titleId} level={open ? level : null} streak={open ? streak : null} mod={mod} desktop={desktop} avState={avState} hidden={hidden} />
+        {!hidden && <ProfileTabs actor={actor} tab={tab} />}
         <ScreenBody className={s.body}>{content}</ScreenBody>
       </div>
       {mod.dialogs}
@@ -615,6 +684,8 @@ function PeopleList({ did, actor, tab, hint }) {
   const sayName = known || 'this account'
   const back = useBack(mine ? YOU_PATH : profilePath(actor), mine ? 'You' : known || 'Profile')
   const exclude = useBlockSet(viewer)
+  // Either side of a block, their lists aren't shown (their profile says why).
+  const theyBlocked = !mine && !p.blocked && exclude.has(did)
   // Your own following list is your follow records: it reads offline and at
   // once. It keeps everyone it showed for the visit, so unfollowing someone
   // flips their button to Follow instead of pulling the row (and the focus)
@@ -631,11 +702,14 @@ function PeopleList({ did, actor, tab, hint }) {
   const avState = useAvState(p.followerDids.length > 0 || p.followingDids.length > 0)
 
   let content
-  if (!ownFollowing && avState !== 'live' && !dids.length && !p.loading) {
+  if (p.blocked || theyBlocked) {
+    content = <BlockedState did={did} p={p} theyBlocked={theyBlocked} />
+  } else if (!ownFollowing && (avState !== 'live' || p.failed.people) && !dids.length && (!p.loading || p.failed.people)) {
     content = (
       <StateEmpty
         icon={<Icons.people size={22} />}
         avState={avState}
+        failed={p.failed.people ? { title: 'Couldn’t load this list', retry: p.retry, busy: p.loading } : null}
         words={{
           dark:
             tab === 'followers'

@@ -218,6 +218,12 @@ div.body {
   text-align: center;
 }
 
+/* A status line kept in the foot so what it says is announced: empty, it
+   takes no room (its margin cancels the foot's gap). */
+.footNote:empty {
+  margin-bottom: calc(var(--s-2) * -1);
+}
+
 @media (min-width: 1000px) {
   .footNote {
     text-align: left;

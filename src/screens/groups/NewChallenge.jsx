@@ -16,7 +16,9 @@
 // The draft lives here only; leaving with something chosen asks first.
 // Writes go through the store (createChallenge, joinChallenge,
 // joinChallengeByClone) and spaceStore (createGroup, addMember). Opened from
-// a group's page (`location.state.group`), it starts in that group.
+// a group's page (`location.state.group`), it starts in that group; from a
+// profile's "Invite to a challenge" (`location.state.invite`, people as
+// `{ did, handle, displayName }`), with them already invited.
 //
 // Next with something missing marks the first problem where it is (its
 // field's error, or a line under How it's won) and focuses it, and the foot
@@ -86,6 +88,22 @@ import { colorIdOf } from '../../utils/trackerGlyph.js'
 import ChallengeIcon from './ChallengeIcon.jsx'
 import PeoplePicker from './PeoplePicker.jsx'
 import s from './NewChallenge.module.css'
+
+const DID_RE = /^did:[a-z]+:[A-Za-z0-9._:%-]+$/
+
+/** The people a profile sent along to invite: real DIDs with a name to show, not you, once each. */
+function seedInvitees(list, myDid) {
+  if (!Array.isArray(list)) return []
+  const seen = new Set()
+  const out = []
+  for (const x of list) {
+    const did = typeof x?.did === 'string' ? x.did : ''
+    if (!DID_RE.test(did) || did === myDid || seen.has(did) || !(x.handle || x.displayName)) continue
+    seen.add(did)
+    out.push({ did, handle: String(x.handle || ''), displayName: String(x.displayName || '') })
+  }
+  return out
+}
 
 const STEPS = [
   { id: 'what', title: 'What it counts' },
@@ -343,9 +361,9 @@ export default function NewChallenge() {
   const spaces = useSpaces()
   const { online } = useSync()
   const cameFromApp = useRef(location.key !== 'default')
-  // From a group's page: start in that group.
+  // From a group's page: start in that group. From a profile: with them invited.
   const [draft, setDraft] = useState(() => {
-    const d = emptyDraft(new Date())
+    const d = { ...emptyDraft(new Date()), invitees: seedInvitees(location.state?.invite, session?.did || null) }
     const g = location.state?.group
     return typeof g === 'string' && g ? { ...d, where: 'group', group: g } : d
   })
@@ -513,6 +531,11 @@ export default function NewChallenge() {
               </p>
             </div>
             <div className={s.foot}>
+              {!group && (
+                <p id={`${titleId}-net`} className={s.footNote} role="status">
+                  {online ? null : 'Sharing to Bluesky needs a connection.'}
+                </p>
+              )}
               <div className={s.footRow}>
                 {!group && (
                   <Button variant={phone ? 'secondary' : 'outline'} onClick={open}>
@@ -526,12 +549,14 @@ export default function NewChallenge() {
                 ) : (
                   <Button
                     full
-                    disabled={!online}
+                    // Offline it stays in reach and the line above says why (architecture rule 8).
+                    aria-disabled={!online || undefined}
+                    aria-describedby={!online ? `${titleId}-net` : undefined}
                     onClick={() => {
-                      openBskyCompose(challengeInvitePayload({ challenge: made, mentions: people, session }))
+                      if (online) openBskyCompose(challengeInvitePayload({ challenge: made, mentions: people, session }))
                     }}
                   >
-                    {people.length ? 'Write the invite post' : 'Share on Bluesky'}
+                    {people.length ? 'Write the invite post' : 'Share to Bluesky'}
                   </Button>
                 )}
               </div>

@@ -2,8 +2,8 @@
 // one per person per check-in session (utils/friendsFeed.js).
 //
 //   const feed = useFriendsFeed('following')   // 'following' | 'all'
-//   { cards, loading, settled, failed, loadingMore, hasMore, loadMore,
-//     configured, live, followingCount, ownOnly, online, refresh }
+//   { cards, loading, settled, failed, loadingMore, hasMore, moreFailed,
+//     loadMore, configured, live, followingCount, ownOnly, online, refresh }
 //
 // - `settled` is false until the scope's first AppView read has come back
 //   (`loading` is the same thing, kept for callers): until then the screen
@@ -11,7 +11,8 @@
 //   check-ins show here so far", which would be a guess. A refresh later
 //   (pull to refresh, a new follow) keeps the cards it has. `failed`: the
 //   AppView answered that read with an error (useFeed#failed), which is not
-//   the same as nothing to show.
+//   the same as nothing to show; `moreFailed`, the same for the last older
+//   page (Show older stays, to try it again).
 //
 // - Following and All read the AppView through hooks/useFeed (paged by
 //   `indexedAt`, your blocks and follows in the key). It degrades to empty
@@ -208,6 +209,7 @@ export function useFriendsFeed(scope = 'following', { now = new Date() } = {}) {
     loading: !settled,
     settled,
     loadingMore: feed.loadingMore,
+    moreFailed: settled && !!feed.moreFailed,
     hasMore: settled && ((configured && feed.hasMore) || ownOlder),
     loadMore,
     configured,

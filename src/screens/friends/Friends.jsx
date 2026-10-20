@@ -259,8 +259,17 @@ function Feed({ scope, now, desktop, viewerDid, mod, onFind }) {
       )}
       {feed.hasMore && cards.length > 0 && (
         <div className={s.more}>
+          {/* A page that didn't come back says so here, and the same button tries it again. */}
+          <p className={s.moreNote} role="status">
+            {feed.moreFailed && (
+              <>
+                <Icons.alert size={16} />
+                <span>{feed.online ? 'Couldn’t load older check-ins.' : 'Older check-ins need a connection.'}</span>
+              </>
+            )}
+          </p>
           <Button variant="secondary" size="sm" busy={feed.loadingMore} busyLabel="Loading older check-ins" onClick={feed.loadMore}>
-            Show older
+            {feed.moreFailed ? 'Try again' : 'Show older'}
           </Button>
         </div>
       )}

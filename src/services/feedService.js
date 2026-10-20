@@ -151,7 +151,8 @@ export async function loadFollowingFeed({ did, followees = null, blockedDids = [
 
 // One user's public activity, newest first — the profile sheet's Activity tab.
 // Same query shape as the global feed, scoped to a single actor DID.
-export async function loadUserFeed({ did, viewerDid = null, blockedDids = [], limit = 30, before = null } = {}) {
+// `onError` as for loadGlobalFeed.
+export async function loadUserFeed({ did, viewerDid = null, blockedDids = [], limit = 30, before = null, onError = null } = {}) {
   if (!supabase || !did) return []
   try {
     const exclude = await loadBlockExclusion(viewerDid, blockedDids, { localOutgoing: true })
@@ -167,9 +168,13 @@ export async function loadUserFeed({ did, viewerDid = null, blockedDids = [], li
       .limit(limit)
     if (before) q = q.lt('indexed_at', before)
     const { data, error } = await q
-    if (error) return []
+    if (error) {
+      onError?.(error)
+      return []
+    }
     return enrichEntries(data || [], viewerDid, exclude)
-  } catch {
+  } catch (e) {
+    onError?.(e)
     return []
   }
 }
@@ -289,20 +294,28 @@ async function enrichEntries(entries, viewerDid, excludeDids = new Set()) {
 
 // ---- follow graph ---------------------------------------------------------
 
+// The profile reads below take `{ onError }` (optional), as the feeds do: a
+// read that failed still answers empty, and onError hears it, so a screen can
+// tell "couldn't load" from "nothing yet".
+
 // DIDs that `did` follows (the followee set behind the following feed).
-export async function loadFollowingDids(did) {
+export async function loadFollowingDids(did, { onError = null } = {}) {
   if (!supabase || !did) return []
   try {
     const { data, error } = await supabase.from(FOLLOW_TABLE).select('subject_did').eq('did', did)
-    if (error) return []
+    if (error) {
+      onError?.(error)
+      return []
+    }
     return [...new Set((data || []).map((r) => r.subject_did).filter(Boolean))]
-  } catch {
+  } catch (e) {
+    onError?.(e)
     return []
   }
 }
 
 // DIDs that follow `did`, newest first (the profile sheet's Followers list).
-export async function loadFollowerDids(did, limit = 200) {
+export async function loadFollowerDids(did, limit = 200, { onError = null } = {}) {
   if (!supabase || !did) return []
   try {
     const { data, error } = await supabase
@@ -311,9 +324,13 @@ export async function loadFollowerDids(did, limit = 200) {
       .eq('subject_did', did)
       .order('indexed_at', { ascending: false })
       .limit(limit)
-    if (error) return []
+    if (error) {
+      onError?.(error)
+      return []
+    }
     return [...new Set((data || []).map((r) => r.did).filter(Boolean))]
-  } catch {
+  } catch (e) {
+    onError?.(e)
     return []
   }
 }
@@ -321,7 +338,7 @@ export async function loadFollowerDids(did, limit = 200) {
 // Public trackers a user shares, for the profile sheet's Trackers tab. Reads the
 // discovery view (already filtered to visibility='public' AND not archived) so
 // the rows carry the full `record` needed by the save/copy card.
-export async function loadPublicTrackers(did, limit = 30) {
+export async function loadPublicTrackers(did, limit = 30, { onError = null } = {}) {
   if (!supabase || !did) return []
   try {
     const { data, error } = await supabase
@@ -330,23 +347,29 @@ export async function loadPublicTrackers(did, limit = 30) {
       .eq('did', did)
       .order('created_at', { ascending: false })
       .limit(limit)
-    if (error) return []
+    if (error) {
+      onError?.(error)
+      return []
+    }
     return data || []
-  } catch {
+  } catch (e) {
+    onError?.(e)
     return []
   }
 }
 
 // { followers, following } counts for a profile.
-export async function loadFollowCounts(did) {
+export async function loadFollowCounts(did, { onError = null } = {}) {
   if (!supabase || !did) return { followers: 0, following: 0 }
   try {
     const [followers, following] = await Promise.all([
       supabase.from(FOLLOW_TABLE).select('*', { count: 'exact', head: true }).eq('subject_did', did),
       supabase.from(FOLLOW_TABLE).select('*', { count: 'exact', head: true }).eq('did', did),
     ])
+    if (followers.error || following.error) onError?.(followers.error || following.error)
     return { followers: followers.count || 0, following: following.count || 0 }
-  } catch {
+  } catch (e) {
+    onError?.(e)
     return { followers: 0, following: 0 }
   }
 }

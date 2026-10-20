@@ -9,7 +9,8 @@
 //
 // The board needs the AppView. Until the consumer is deployed (or with no
 // connection) it is empty, so the page says so plainly and shows your own
-// level from this device, never a made-up list. Accounts you blocked, or who
+// level from this device, never a made-up list. A read that came back with
+// an error says it couldn't load, with Try again (not "comes online soon"). Accounts you blocked, or who
 // blocked you, are left out (hooks/useChallengeBlocks), and the ranks close up.
 // A supporter wears the supporter badge after their name (P6.15): one batched
 // read for the rows shown (hooks/useSupporters), never one per row.
@@ -52,7 +53,8 @@ export default function Leaderboard() {
   const myName = session?.displayName || session?.handle || 'You'
 
   let body
-  if (board.loading && !board.rows.length) {
+  // Only the first read shows the loading shape: Try again keeps the page (and focus) it has.
+  if (!board.settled && !board.rows.length) {
     body = (
       <Loading label="Loading the leaderboard">
         <List label="Leaderboard">
@@ -119,24 +121,27 @@ export default function Leaderboard() {
       </>
     )
   } else {
+    const failed = online && board.failed
     body = (
       <>
         <Empty
-          icon={<Icons.trophy size={22} />}
-          title={online ? 'The leaderboard comes online soon' : 'The leaderboard needs a connection'}
+          icon={failed ? <Icons.alert size={22} /> : <Icons.trophy size={22} />}
+          title={failed ? 'Couldn’t load the leaderboard' : online ? 'The leaderboard comes online soon' : 'The leaderboard needs a connection'}
           headingLevel={2}
           live
           action={
             online && board.configured ? (
-              <Button variant="secondary" size="sm" onClick={board.refresh}>
+              <Button variant="secondary" size="sm" onClick={board.refresh} busy={board.loading} busyLabel="Loading the leaderboard">
                 Try again
               </Button>
             ) : undefined
           }
         >
-          {online
-            ? 'Everyone’s levels show here once it’s running. Your own level is below.'
-            : 'It loads once you’re back online. Your own level is below.'}
+          {failed
+            ? 'The social feed didn’t answer just now. Your own level is below.'
+            : online
+              ? 'Everyone’s levels show here once it’s running. Your own level is below.'
+              : 'It loads once you’re back online. Your own level is below.'}
         </Empty>
         <List label="Your level" className={s.mine}>
           <ListRow

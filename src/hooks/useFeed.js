@@ -29,6 +29,8 @@ export const FEED_PAGE = 40
  * than the last scope's items or an empty page that is only a guess.
  * `failed` is true when the last first-page read didn't come back (the
  * AppView answered with an error); a failed refresh keeps the items it had.
+ * `moreFailed` is the same for the last older page: it keeps `hasMore`, so
+ * `loadMore()` can try that page again.
  */
 export function useFeed(scope = 'global', { pageSize = FEED_PAGE } = {}) {
   const { session } = useAuth()
@@ -51,6 +53,7 @@ export function useFeed(scope = 'global', { pageSize = FEED_PAGE } = {}) {
   const [followingCount, setFollowingCount] = useState(0)
   const [settledScope, setSettledScope] = useState(null)
   const [failed, setFailed] = useState(false)
+  const [moreFailed, setMoreFailed] = useState(false)
   const req = useRef(0)
   const moreBusy = useRef(false)
 
@@ -85,6 +88,7 @@ export function useFeed(scope = 'global', { pageSize = FEED_PAGE } = {}) {
       return
     }
     setLoading(true)
+    setMoreFailed(false)
     let failedRead = false
     try {
       const { page, followingCount: n } = await fetchPage(null, () => {
@@ -110,9 +114,15 @@ export function useFeed(scope = 'global', { pageSize = FEED_PAGE } = {}) {
     const id = req.current
     moreBusy.current = true
     setLoadingMore(true)
+    let failedPage = false
     try {
-      const { page } = await fetchPage(cursor)
+      const { page } = await fetchPage(cursor, () => {
+        failedPage = true
+      })
       if (id !== req.current) return
+      // A page that didn't come back keeps hasMore, to be asked for again.
+      setMoreFailed(failedPage)
+      if (failedPage) return
       setItems((prev) => {
         const seen = new Set(prev.map((i) => i.id))
         return [...prev, ...page.filter((i) => !seen.has(i.id))]
@@ -128,5 +138,5 @@ export function useFeed(scope = 'global', { pageSize = FEED_PAGE } = {}) {
     refresh()
   }, [refresh])
 
-  return { items, loading, loadingMore, hasMore, followingCount, refresh, loadMore, settled: settledScope === scope, failed: settledScope === scope && failed }
+  return { items, loading, loadingMore, hasMore, followingCount, refresh, loadMore, settled: settledScope === scope, failed: settledScope === scope && failed, moreFailed: settledScope === scope && moreFailed }
 }

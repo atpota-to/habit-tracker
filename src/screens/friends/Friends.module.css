@@ -254,8 +254,28 @@
 
 .more {
   display: flex;
+  flex-wrap: wrap;
   justify-content: center;
   padding-top: var(--s-2);
+}
+
+/* An older page that didn't come back (ink with the alert icon, spec 10.5),
+   on its own line over the button that tries it again. Always in the page,
+   so what it says is announced; empty, it takes no room. */
+.moreNote {
+  flex: 1 0 100%;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: var(--s-1);
+  margin: 0 0 var(--s-2);
+  font-size: var(--fs-caption);
+  line-height: var(--lh-caption);
+  font-weight: var(--fw-semibold);
+  color: var(--ink);
+}
+.moreNote:empty {
+  margin: 0;
 }
 
 .skeletons {

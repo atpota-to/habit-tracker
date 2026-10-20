@@ -7,7 +7,8 @@
 //   - a private group's challenge (you made the group): they become members
 //     of the group's space (spaceStore#addMember). Nothing is posted: a post
 //     would name the group in public.
-// Both need a connection (offline the people picker says so). An
+// Both need a connection (offline the people picker says so, and the
+// button stays in reach and says why when pressed). An
 // invite-only challenge someone else made counts
 // only the people its maker invites, so the sheet says the people you
 // mention can't count unless the maker adds them.
@@ -88,7 +89,15 @@ export default function InviteSheet({ open, onClose, challenge, session, mine = 
           <Button variant="secondary" onClick={onClose}>
             Cancel
           </Button>
-          <Button full onClick={send} busy={busy} busyLabel={space ? 'Adding' : 'Opening the post'} disabled={!people.length || !online}>
+          <Button
+            full
+            onClick={online ? send : () => pushToast(space ? 'Adding people needs a connection.' : 'Sharing to Bluesky needs a connection.', 'info')}
+            busy={busy}
+            busyLabel={space ? 'Adding' : 'Opening the post'}
+            disabled={online && !people.length}
+            // Offline it stays in reach and says why it can't (architecture rule 8).
+            aria-disabled={!online || undefined}
+          >
             {space ? 'Add them' : 'Write the post'}
           </Button>
         </>

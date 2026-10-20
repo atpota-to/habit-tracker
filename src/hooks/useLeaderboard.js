@@ -11,10 +11,14 @@ import { levelingFromXp, BADGES_BY_ID } from '../utils/leveling.js'
  *
  * Reads the top `limit` (50) once on mount and on `refresh()`; paging is
  * client-side, `pageSize` (20) rows at a time (`showMore()`). Returns
- * `{ rows, loading, configured, refresh, hasMore, showMore }`, where `rows`
- * are the shown rows `[{ rank, did, xp, level, title, flair, name, handle,
- * avatar, you }]`. `configured` is false when no AppView is set up; the list
- * is then empty, as it is until the consumer deploys.
+ * `{ rows, loading, settled, configured, failed, refresh, hasMore, showMore }`, where
+ * `rows` are the shown rows `[{ rank, did, xp, level, title, flair, name,
+ * handle, avatar, you }]`. `configured` is false when no AppView is set up;
+ * the list is then empty, as it is until the consumer deploys. `failed` is
+ * true when the last read didn't come back (an error, not an empty board);
+ * a failed refresh keeps the rows it had. `settled` is true once the first
+ * read has come back, so a refresh keeps the page it has instead of going
+ * back to its loading shape.
  */
 export function useLeaderboard({ limit = 50, pageSize = 20 } = {}) {
   const { session } = useAuth()
@@ -22,17 +26,28 @@ export function useLeaderboard({ limit = 50, pageSize = 20 } = {}) {
   const [list, setList] = useState([])
   const [profiles, setProfiles] = useState(() => new Map())
   const [loading, setLoading] = useState(true)
+  const [failed, setFailed] = useState(false)
+  const [settled, setSettled] = useState(false)
   const [shown, setShown] = useState(pageSize)
 
   const refresh = useCallback(async () => {
     setLoading(true)
+    let failedRead = false
     try {
-      const rows = await loadLeaderboard({ limit })
+      const rows = await loadLeaderboard({
+        limit,
+        onError: () => {
+          failedRead = true
+        },
+      })
+      setFailed(failedRead)
+      if (failedRead) return
       setList(rows)
       setShown(pageSize)
       setProfiles(await getProfiles(rows.map((r) => r.did)))
     } finally {
       setLoading(false)
+      setSettled(true)
     }
   }, [limit, pageSize])
 
@@ -60,7 +75,9 @@ export function useLeaderboard({ limit = 50, pageSize = 20 } = {}) {
   return {
     rows,
     loading,
+    settled,
     configured: !!supabase,
+    failed,
     refresh,
     hasMore: shown < list.length,
     showMore: () => setShown((n) => n + pageSize),
