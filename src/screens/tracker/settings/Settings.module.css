@@ -12,10 +12,11 @@
   max-width: 640px;
 }
 
-/* After a refresh that failed (shared/LoadNotice): over the sections. */
+/* After a refresh that failed (shared/LoadNotice): over the sections, the
+   column's gap under it. */
 .loadNote {
   max-width: 640px;
-  margin: 0 -4px var(--s-6) 6px;
+  margin: 0 -4px 0 6px;
 }
 
 .save {
