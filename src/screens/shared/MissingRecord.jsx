@@ -26,7 +26,7 @@ import { Button, Empty, Icons } from '../../ui'
 import { refresh, useClaimRefused, useTrackers } from '../../state/trackerStore.js'
 import { dismissToast } from '../../state/toastStore.js'
 
-export const FAILED_LINE = 'The server didn’t answer. Check your connection and try again.'
+export const FAILED_LINE = 'The server didn’t answer. Check the connection and try again.'
 
 // The toast that said a tracker was made (New tracker, Duplicate, Track this
 // too) rides to its page in the navigation's state (madeState), so a "wasn't

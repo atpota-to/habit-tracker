@@ -92,7 +92,7 @@ function emptyWords(reason, trackers, { online = true } = {}) {
   if (reason === 'unloaded') return 'Your trackers haven’t loaded on this device yet. Connect once to load them.'
   if (reason === 'archived') {
     const one = (trackers || []).filter((t) => t?.uri).length === 1
-    return `${one ? 'Your tracker is' : 'Every tracker is'} archived. Unarchive one on Trackers to log it here again.`
+    return `${one ? 'Your tracker is' : 'Every tracker is'} archived. Unarchive one to log it here again.`
   }
   if (reason === 'itself') {
     const live = (trackers || []).filter((t) => t?.uri && !t.value?.archivedAt)

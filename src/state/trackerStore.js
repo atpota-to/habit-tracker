@@ -233,6 +233,7 @@ export function resetTrackers({ forgetSnapshot = false } = {}) {
   _spaceFailStreak = new Map()
   _refused.clear()
   _claimed.clear()
+  _deletedTrackers.clear()
   _dropped = { id: 0, count: 0, uris: [] }
   retries = 0
   initCheckinDevice(null)
@@ -968,6 +969,10 @@ function sayDropped(n, uris = []) {
 // (forgetRefused: its page then says it's gone).
 const TRACKER_RECORD_COLLECTIONS = new Set(svc.TRACKER_SUBSTRATES.map((s) => svc.TRACKER_COLLECTIONS[s]))
 const _refused = new Map() // op key -> uri
+// Trackers deleted this session (uri). A put of one still in flight when it
+// was deleted, and refused after, stands for nothing: the tracker is gone
+// either way. Tracker rkeys are TIDs, never reused, so a uri can't come back.
+const _deletedTrackers = new Set()
 // The refusals a screen has claimed (uri): the drain leaves them out of the
 // dropped-write toast. A new refusal of the same uri needs a new claim.
 const _claimed = new Set()
@@ -977,7 +982,7 @@ const opUri = (op) => (op.space ? buildSpaceRecordUri(op.space, op.did, op.colle
 function noteRefused(op) {
   if (op.type !== 'put' || !TRACKER_RECORD_COLLECTIONS.has(op.collection)) return null
   const uri = opUri(op)
-  if (!uri) return null
+  if (!uri || _deletedTrackers.has(uri)) return null
   _refused.set(op.key, uri)
   _claimed.delete(uri)
   set({ refused: [...new Set(_refused.values())] })
@@ -994,6 +999,7 @@ function clearRefused(op) {
 
 // The tracker was deleted: a refusal noted for it no longer stands.
 function forgetRefused(uri) {
+  if (uri) _deletedTrackers.add(uri)
   const keys = [..._refused].filter(([, u]) => u === uri).map(([key]) => key)
   if (!keys.length) return
   for (const key of keys) _refused.delete(key)

@@ -673,6 +673,26 @@ else
       write = async () => ({ data: {} })
       await store.flush()
 
+      // A put still in flight when its tracker is deleted, refused after: nothing stands.
+      let release = null
+      write = (kind) =>
+        kind === 'put' && !release
+          ? new Promise((_, reject) => {
+              release = () => reject(Object.assign(new Error('refused'), { status: 400 }))
+            })
+          : Promise.resolve({ data: {} })
+      const gone = await store.createTracker('number', { name: 'Gone', inputMethod: 'value' })
+      const pass = store.flush()
+      await settle()
+      ok(typeof release === 'function', 'the put is in flight')
+      await store.deleteTracker(gone)
+      release?.()
+      await pass
+      await settle()
+      ok(!store.wasRefused(gone.uri), 'a put in flight when its tracker is deleted, refused after, stands for nothing')
+      write = async () => ({ data: {} })
+      await store.flush()
+
       // Sign-out forgets them.
       store.resetTrackers()
       ok(eq(store.getTrackerState().refused, []) && !store.wasRefused(run.uri), 'sign-out clears them')

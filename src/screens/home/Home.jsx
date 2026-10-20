@@ -138,7 +138,7 @@ function AllArchived({ count }) {
         </Button>
       }
     >
-      Unarchive one on Trackers to log it here again, or make a new one.
+      Unarchive one to log it here again, or make a new one.
     </Empty>
   )
 }
