@@ -350,10 +350,8 @@ export function openUserProfile(did, actor = null, tab = null) {
  * a visit (React Router keys it 'default'), and not the parent a cold Back
  * put in its place: that replace gets a fresh key, so it carries
  * `state.firstOfVisit` instead (FIRST_OF_VISIT). Every "pushed?" test in
- * the app goes through here but the three flows' (create/NewTracker,
- * groups/NewGroup and groups/NewChallenge), which read the key alone: no
- * replace that carries firstOfVisit lands on a flow, so theirs gives the
- * same answer.
+ * the app goes through here, the flows' own included (create/NewTracker,
+ * groups/NewGroup and groups/NewChallenge).
  */
 export function isPushed(location) {
   return !!location && location.key !== 'default' && !location.state?.firstOfVisit

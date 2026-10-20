@@ -220,12 +220,12 @@ Then read the PNGs and compare them with `docs/design/artboards/png/`.
 | `10-Actions` | Button (incl. the two-line primary), IconButton, Pick, PickGroup, Kbd |
 | `11-Choosing` | Segmented (three kinds), ChoiceCard, ChoiceGroup (managed), Checkbox, Swatches, ChipToggle, Select (three looks), ChipRadioGroup and DayPicker, Stepper |
 | `12-Fields` | Field, TextArea, SearchField and their states |
-| `13-Lists` | Avatar, Chip (editable, with the focus hand-off), ListRow, Section, PageHeader, SolidHero and SolidPanel, BackLink, Empty, Skeleton |
+| `13-Lists` | Avatar, Chip (editable, with the focus hand-off), ListRow (and a long handle in a 300px rail), Section, PageHeader (a cold shared link's `back.link` among the sub-page headers), SolidHero and SolidPanel (and the same link on the band), BackLink, Empty, Skeleton |
 | `14-Overlays` | Toast, Sheet (D4b built from DayPicker, AmountInput and PrivacyNote), Dialog, ResponsiveSheet, Menu (live and inline) |
 | `20-Data` | MiniBars, MiniLine, DayBoxes, Ring, TrendLine, MonthGrid, HBar, ProgressBar |
 | `21-Tiles` | Tile on a Board (phone and desktop, with Select tools and the Inspector), Tile actions held and busy, Ledger in a Card, TrackerRow, Disclosure |
 | `22-Checkin` | Progress, CheckinHero (every state), CheckinCatchUp, CheckinCard with each input, the DD2 desktop check-in with CheckinQueue and CheckinPanel, the inputs on a page, UndoStrip |
-| `23-Social` | FeedCard (with a Menu), FeedReplies, Standings, LevelCard (link and button), Card |
+| `23-Social` | FeedCard (with a Menu, and read only as a visitor sees it: the likes as a figure with Replies on a phone, both figures over a read-only thread on desktop), FeedReplies, Standings, LevelCard (link and button), Card |
 | `24-Shell` | TabBar, Sidebar, PageBody with PageColumns, MainColumn, Rail and Cards, FocusBar, StepList |
 
 ---
@@ -406,7 +406,7 @@ A display chip, not a control. Artboards: D1, D2, D8, D10, D11, D15.
 A row in a list, 50 to 64px. Artboards: D1, D12, D16, DD3.
 - Props: `ListRow: forwardRef({ title, subtitle, value, leading, trailing, chevron, href, linkAs, onClick, size = 'auto', current = false, variant = 'plain', as = 'li', className, titleId, ...rest })`; `List({ label, labelledBy, plain = false, className, children })`; `RowIcon({ icon, color, size = 40, tone = 'solid', className })`
   - `size`: `'auto'` (64 with a subtitle, else 50) · `'sm'` 50 · `'md'` 56 · `'lg'` 64; `variant = 'card'` is the outlined card link (D1, D16); a `<strong>` in `value` is ink 800 ("3rd of 6").
-- States: static, link (`href`), button (`onClick`), hover, `current` (`--fill-on`).
+- States: static, link (`href`), button (`onClick`), hover, `current` (`--fill-on`). A title or subtitle too long for its line wraps inside the text column (`overflow-wrap: anywhere`), never running under the value; a handle can break before each dot with `<wbr>` (the challenge's Invited rail), the wrap then the fallback for one part too long.
 - Accessibility: `List` is a `<ul role="list">`. `trailing` sits outside the link or button (a Follow button). `current` sets `aria-current` (a string value is used as given). Rules separate rows, none after the last.
 
 #### Section (`Section.jsx`)
@@ -421,24 +421,22 @@ A group that folds into one row. Artboard: D4 (a finished check-in on the Tracke
 - Accessibility: a button inside a heading with `aria-expanded` and `aria-controls`; the content is rendered only while open.
 
 #### PageHeader (`PageHeader.jsx`)
-<!-- P6.19: this entry is being changed by P6.19; the final pass updates it. -->
 The top of a page and its one `h1`. Artboards: D1, D4, D11, D12, D15, D16, DD3, DD5.
-- Props: `{ title, kicker, description, actions, back, backActions, headingLevel = 1, titleId, flush = false, className }`; `back` is `{ label, href, onClick, linkAs }` or a node
-- States: tab page (34px title, 42 from 1000px, `actions` on the right); sub-page when `back` is set (the back row on top with `backActions`, then a 28px title, 34 on desktop).
+- Props: `{ title, kicker, description, actions, back, backActions, headingLevel = 1, titleId, flush = false, className }`; `back` is `{ label, href, onClick, linkAs, state, plain, link }` or a node, the object drawn as a BackLink with the same props (`state` rides the router link, `plain` drops the hidden "Back to", `link` draws the back slot as a text link with no chevron)
+- States: tab page (34px title, 42 from 1000px, `actions` on the right); sub-page when `back` is set (the back row on top with `backActions`, then a 28px title, 34 on desktop). With `back.link` the link's words start on the title's edge.
 - Accessibility: one `h1` per screen; `titleId` lets the page's `main` be labelled by it. On phone it adds its own gutters and the top safe-area inset (plus 8px above a back row, so its ring stays on screen).
 
 #### SolidHero, SolidPanel (`SolidHero.jsx`)
-<!-- P6.19: this entry is being changed by P6.19; the final pass updates it. -->
 The top of a tracker's or a challenge's page, in its colour. Artboards: D6, D13.
-- Props: `SolidHero({ color, back, backActions, eyebrow, eyebrowIcon, icon, title, headingLevel = 1, titleId, description, figureLabel, value, unit, aside, progress: { value, max }, note, className })`; `SolidPanel({ as = 'div', className, children, ...rest })`
+- Props: `SolidHero({ color, back, backActions, eyebrow, eyebrowIcon, icon, title, headingLevel = 1, titleId, description, figureLabel, value, unit, aside, progress: { value, max }, note, className })`; `SolidPanel({ as = 'div', className, children, ...rest })`; `back` is PageHeader's (`{ label, href, onClick, linkAs, state, plain, link }` or a node): `back.link` is a text link in the on-solid colour, its words on the title's edge at both sizes
 - States: the band is the label's solid with on-solid words (`data-surface="solid"`): the back row and buttons, an eyebrow (D13 "Public challenge · 6 people"), a 44px wash circle with the icon (D6), the title (28/32; 30/36 from 1000px), the figure (56px; 62 from 1000px) with its unit or `aside` words, an on-solid ProgressBar (decorative) and a note. The SolidPanel is a `--page` panel with a 32px top radius that rises over the band; from 1000px the band is a rounded card and the panel does not overlap.
 - Accessibility: the title is the page's heading; BackLink names itself "Back to Trackers".
 
 #### BackLink (`BackLink.jsx`)
-<!-- P6.19: this entry is being changed by P6.19; the final pass updates it. -->
 "‹ Friends", the way up from a sub-page. Artboards: D0b, D12, D13, D15, DD3.
-- Props: `forwardRef({ href, linkAs, onClick, plain = false, className, children, ...rest })`
-- Accessibility: 44px tall; the name is "Back to Friends" (the visible word is part of it, WCAG 2.5.3); `plain` when the words already say Back. Takes the colour of where it sits (works on a solid header).
+- Props: `forwardRef({ href, linkAs, onClick, plain = false, link = false, state, className, children, ...rest })`; `state` goes to the router link (`linkAs`) only
+- States: the chevron and the words; `link` is the back slot holding a way on that isn't back (a shared link opened cold on a phone signed out: "What is [App name]?" to the landing, P6.19), a text Button at `sm` with no chevron and no "Back to", drawn as the sign-in page's own top link, its words on the title's edge in a sub-page's back row.
+- Accessibility: 44px tall; the name is "Back to Friends" (the visible word is part of it, WCAG 2.5.3); `plain` when the words already say Back, and a `link` is named by its words alone. Takes the colour of where it sits (works on a solid header).
 
 #### Empty (`Empty.jsx`)
 An empty, error or offline state (spec 10.5, not drawn).
@@ -553,12 +551,12 @@ A tracker with its one-tap action on the right. Artboard: D4.
 ### Friends and You
 
 #### FeedCard, FeedReplies (`FeedCard.jsx`)
-<!-- P6.19: this entry is being changed by P6.19; the final pass updates it. -->
 A friend's check-in in the feed. Artboards: D11, DD5.
-- Props: `FeedCard({ name, badge, initials, avatarSrc, nameHref, linkAs, onName, meta, items: [{ id, text, color }], notes: [{ id, tracker, color, text }], notePrefix = 'On', likes, replies, more, children, layout = 'phone', headingLevel = 3, className })`; `likes` is `{ count, pressed, onToggle }`, `replies` is `{ count, onClick, expanded?, controls? }` (a `count` of null prints no figure, for a count the app can't know yet, and the button is named "Like" or "Replies"); `more` is a node, normally `<Menu label="More: mute or report" items={…} />` (which owns its button and popup), or `{ label, onClick }` for a plain button that opens something else (it claims no popup). `FeedReplies({ id, replies: [{ id, name, initials?, text, badge?, more? }], value = '', onChange, onSend, replyTo, fieldLabel, sendLabel = 'Reply', note = 'Replies are public, like the check-in.', readOnly = false })` (`fieldLabel` names the field outright when it isn't a reply, "Add a note"; a reply's `more` is a node at its end, normally a `<Menu>` to report or block its author; `readOnly` draws the replies alone, without the field or the line)
+- Props: `FeedCard({ name, badge, initials, avatarSrc, nameHref, linkAs, onName, meta, items: [{ id, text, color }], notes: [{ id, tracker, color, text }], notePrefix = 'On', likes, replies, more, children, layout = 'phone', headingLevel = 3, className })`; `likes` is `{ count, pressed, onToggle }`, `replies` is `{ count, onClick, expanded?, controls? }` (a `count` of null prints no figure, for a count the app can't know yet, and the button is named "Like" or "Replies"); either may be `{ count, readOnly: true }` instead, the figure alone and not a button, for someone who can't respond (signed out, P6.19): the outline heart or the bubble and the count, read "4 likes", "2 replies", and nothing at all while `count` is null; `more` is a node, normally `<Menu label="More: mute or report" items={…} />` (which owns its button and popup), or `{ label, onClick }` for a plain button that opens something else (it claims no popup). `FeedReplies({ id, replies: [{ id, name, initials?, text, badge?, more? }], value = '', onChange, onSend, replyTo, fieldLabel, sendLabel = 'Reply', note = 'Replies are public, like the check-in.', readOnly = false })` (`fieldLabel` names the field outright when it isn't a reply, "Add a note"; a reply's `more` is a node at its end, normally a `<Menu>` to report or block its author; `readOnly` draws the replies alone, without the field or the line)
   - `layout`: `'phone'` (an outlined card) · `'desktop'` (a surface, 44px avatar, the thread inline).
+  - States: the actions row draws only when it holds something; a read-only figure has the button's look at rest in the same 44px row, with no hover, so a card keeps its shape; `children` that render nothing draw no rule above them.
   - `badge` (and a reply's `badge`): a node after the name, in the heading but outside the link: the supporter badge (`screens/you/SupporterBadge`).
-- Accessibility: an `article` labelled by the name heading. With `nameHref` the name is a link, with only `onName` a button; its hit area covers the avatar and the words (44px or more) while the ring stays on the name. Logged items are a list of tint chips; each note is attached to its tracker ("On Run"). Like is `aria-pressed` and named "Like, 3 likes" (a brick heart when pressed); replies is named "Replies, 1" with `aria-expanded` and `aria-controls` when the thread is inline. No scores on people. `FeedReplies` is a form with a labelled field ("Reply to Mira") and the one privacy sentence.
+- Accessibility: an `article` labelled by the name heading. With `nameHref` the name is a link, with only `onName` a button; its hit area covers the avatar and the words (44px or more) while the ring stays on the name. Logged items are a list of tint chips; each note is attached to its tracker ("On Run", ended by a real space, so a reader hears "On Run Canal loop", not "RunCanal"). Like is `aria-pressed` and named "Like, 3 likes" (a brick heart when pressed); a read-only figure is text, not a target, read by its hidden words ("4 likes"); replies is named "Replies, 1" with `aria-expanded` and `aria-controls` when the thread is inline. No scores on people. `FeedReplies` is a form with a labelled field ("Reply to Mira") and the one privacy sentence.
 
 #### Standings (`Standings.jsx`)
 A challenge's ranking. Artboards: D13; compact in the DD1 rail.

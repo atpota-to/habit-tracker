@@ -994,8 +994,9 @@ group('labels · a tracker’s colour', () => {
   ok(same(labels.LABEL_IDS, ['brick', 'slate', 'mustard', 'moss', 'plum', 'kraft']), 'the six label ids, in picker order (the stored values)')
   ok(labels.LABEL_IDS.every((id) => labels.labelOf({ value: { color: id } }) === id), 'every id reads as itself')
   ok(labels.labelName('plum') === 'Plum' && labels.labelName(null) === 'None', 'a label’s name, and None for grey')
-  // data-map §4.2: the Multitrack token helpers went with public/theme.css;
-  // the UI applies data-label and tokens.css maps it to the --l-* roles.
+  // data-map §8: the legacy token helpers went with the legacy stylesheet
+  // (public/theme.css); the UI applies data-label and tokens.css maps it to
+  // the --l-* roles.
   ok(['labelVar', 'labelHex', 'tintFor', 'TINTS'].every((k) => !(k in labels)), 'no colour helpers: a label is a data-label id, never a CSS value')
 })
 

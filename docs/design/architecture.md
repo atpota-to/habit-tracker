@@ -15,10 +15,17 @@ src/
     routes.jsx          the one route table (createBrowserRouter)
     AppRoot.jsx         the root route: the app-wide effects, then the gate
     gate.js             the gate's phase, pure (html[data-app] = booting |
-                        signed-out | onboarding | ready)
+                        signed-out | onboarding | ready), and signedOutView:
+                        what a signed-out address draws
     screens.jsx         every screen as a React.lazy chunk (S), the Suspense
                         wrapper (Lazy) and preloadScreen
-    Shell.jsx           the four places: TabBar (phone) or Sidebar (desktop), the outlet
+    Shell.jsx           the four places: TabBar (phone) or Sidebar (desktop),
+                        the outlet; signed out, PublicLayout instead
+    PublicLayout.jsx    a public page's frame signed out (P6.19): the skip link,
+                        the outlet and PublicBar, drawn twice (CSS shows one);
+                        PublicLayout.module.css styles both
+    PublicBar.jsx       the way in: Create an account and Sign in, the foot on
+                        a phone, a banner with the brand on desktop
     FocusLayout.jsx     the layout for flows (check-in, create, first run), FocusScreen
     Screen.jsx          Screen (<main id="main" data-screen>), ScreenHeader, ScreenBody, Page
     RecordRoute.jsx     the record permalinks: a tracker, a challenge or an entry
@@ -34,8 +41,9 @@ src/
                         LoadErrorPrompt; and two hooks, useBoot (the init
                         calls) and useStateToast (a toast that stands for a state)
     nav.js              paths (trackerPath, profilePath, ...), the route helpers
-                        (tabForPath, flowOf, recordTarget), the open* movers
-                        that replaced uiStore's, and goBack / useBack
+                        (tabForPath, flowOf, recordTarget, publicPageOf), the
+                        open* movers that replaced uiStore's, goBack / useBack
+                        (isPushed), and usePublicBack for a public page
     overlays.js         app-wide sheet and dialog state: the composer (held
                         during a check-in), the log sheet, the report sheet
     keyboard.js         the shortcut layer (its on/off setting is state/checkinDevice.js)
@@ -64,7 +72,10 @@ src/
     shared/             pieces several areas draw: MissingRecord, LoadNotice, TrackerGlyph
   hooks/                kept hooks plus new view hooks (useHomeModel,
                         useCheckinFlow, useNextCheckin, useOwnRecords,
-                        useLoadRetry, ...)
+                        useLoadRetry, ...); useSignedOut (the one signed-out
+                        flag) and useDocumentTitle (the browser tab's name on
+                        the signed-out pages and first run, moved from
+                        screens/auth/)
   utils/                kept logic plus new pure models (checkin.js,
                         homeModel.js, trackerGlyph.js, trackerPage.js,
                         ownRecords.js, ...); a few kept modules touch the
@@ -81,8 +92,6 @@ src/
                         name, tagline and description (D-14)
   config/               pdsHosts.js, the hosts Create an account offers
 ```
-
-<!-- P6.19: the public layout's files belong in the app/ tree above (beside Shell.jsx). -->
 
 Outside `src/`: `index.html` (the pre-paint theme script; its title,
 `apple-mobile-web-app-title` and description are `%APP_NAME%` and
@@ -202,7 +211,10 @@ timeline engine) was deleted at the swap (plan P2.11). Nothing in `app/`,
   share route (served by `api/share.js` before the app loads) and `?ref=`
   capture. There is no OAuth callback path: the backend returns to the
   address the sign-in gave it (by default the page it started from) with
-  `?session=&did=` (`oauth-client-backend.js#signIn`). Legacy paths
+  `session` and `did` added (`oauth-client-backend.js#signIn`). That address
+  carries a one-time nonce (`?signin=`) the browser kept when the sign-in
+  started, and `initialize()` takes the session only with it, so a link
+  carrying `?session=&did=` alone signs nobody in. Legacy paths
   (`/feed`, `/challenges`, `/insights`, `/log`, …) redirect (`routes.jsx`
   `REDIRECTS`); any other unknown path is Not found.
 - `app/nav.js` exports the paths and the `open*` movers, which navigate
@@ -221,19 +233,41 @@ timeline engine) was deleted at the swap (plan P2.11). Nothing in `app/`,
   be signed in a flow's address boots in FocusLayout, never inside the tabs.
   Everything else signed in uses `Shell`. Signed out, the gate draws the
   landing at `/` and Create an account at `/create-account`, in neither
-  layout (`app/gate.js#signedOutView`).
-  <!-- P6.19: the other signed-out addresses (the sign-in, and the public pages Shell draws in PublicLayout). -->
+  layout (`app/gate.js#signedOutView`). A public page (P6.19, D-22:
+  `nav.js#publicPageOf`, a profile and its tabs, a tracker's permalink and
+  its `/history`, and a challenge and a check-in by either of their
+  addresses) goes through the routes like any other, so its params,
+  `RecordRoute` and the screen's error boundary work as signed in, and
+  `Shell` draws it in
+  `app/PublicLayout.jsx` instead of the app's chrome (no places, no account,
+  no shortcuts). Any other address draws the sign-in there, which returns to
+  it after OAuth. The screens read `hooks/useSignedOut.js` (the session
+  resolved, nobody signed in) to drop what writes; never the store's status,
+  which never leaves `idle` without an account.
+- Back signed out is `nav.js#usePublicBack(parent)`: pushed, it pops; cold
+  with a parent (a tracker's or a check-in's owner), the parent replaces the
+  page; cold without one, a phone's "What is [App name]?" link to the
+  landing and nothing on desktop. Every "did the app push this?" test goes
+  through `nav.js#isPushed` (the key isn't `'default'` and the state isn't
+  `FIRST_OF_VISIT`): a cold Back's replace carries that state, so the parent
+  it puts in place is still the visit's first page, and so does a profile's
+  tab press signed out (a replace too, so Back never steps through the
+  tabs) on a page that wasn't pushed. The three flows (`NewTracker`,
+  `NewGroup`, `NewChallenge`) ask it too, though no such replace lands on a
+  flow.
 - The DOM contract the preview harness relies on: `<html data-app>` says
   which side of the gate is showing; every screen's root is one
   `<main id="main" data-screen="<route-key>" tabIndex={-1}>` holding exactly
   one `h1` (`app/Screen.jsx` and `FocusScreen` render it for most screens;
   first run and `RootError` render their own to the same contract);
   `[data-shell="app"]` marks Shell and FocusLayout, `[data-layout="focus"]`
-  FocusLayout alone, and `[data-shell="signin"]` the landing, the sign-in
-  and Create an account; a screen still loading is `data-screen="loading"`,
-  the boot screen `data-screen="booting"` and an error page
-  `data-screen="error"`.
-  <!-- P6.19: the public layout's data-shell. -->
+  FocusLayout alone, `[data-shell="signin"]` the landing, the sign-in and
+  Create an account, and `[data-shell="public"]` the public layout (never
+  `signin`, which the harness reads as the sign-in page); a screen still
+  loading is `data-screen="loading"`, the boot screen `data-screen="booting"`
+  and an error page `data-screen="error"`. A public page keeps
+  `data-app="signed-out"` and its screen's own key (`profile`, `tracker`,
+  `challenge`, `activity`); its bar holds no `h1` and no `<main>`.
 - Each screen is its own lazy chunk under a per-layout `errorElement`
   (`ScreenError`), so one broken screen shows an error inside the layout and
   the rest keeps working; `RootError` covers the root itself. A screen whose
@@ -262,7 +296,11 @@ go through the kept `state/toastStore.js`, drawn by the one
 `app/effects/Toaster.jsx`; a toast that stands for a state (the session over,
 a failed first load) uses `app/effects/useStateToast.js`.
 
-<!-- P6.19: what OverlayHost does with the kinds that need an account while signed out. -->
+Signed out (a public page) the kinds that need an account (`compose` posts,
+`log` logs, `report` is sent as you) never open: `OverlayHost` closes one at
+once, before it draws, so a stray control can't put a sheet over a page that
+writes nothing. Behind it the store refuses every mutation with no account
+(data-map §5.7).
 
 ## Verification
 

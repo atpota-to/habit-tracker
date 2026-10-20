@@ -361,13 +361,14 @@ group('duration, num, clock', () => {
   ]
   for (const [s, want] of padded) ok(duration.formatDurationPadded(s) === want, `formatDurationPadded(${s}) → ${want}`)
   ok(duration.formatDuration(3960) === '1h 6m', 'formatDuration is unchanged')
-  // Pinned from the engine's clock-face and spaced voices (timeline.js).
+  // Pinned from the legacy timeline engine's clock-face and spaced voices
+  // (the deleted utils/timeline.js); no screen calls either now.
   const clockFace = [[0, '0:00'], [59, '0:01'], [2520, '0:42'], [3600, '1:00'], [5520, '1:32'], [86399, '24:00'], [-5, '0:00'], [null, '0:00']]
   for (const [s, want] of clockFace) ok(duration.hoursMins(s) === want, `hoursMins(${s}) → ${want}`)
   const spaced = [[0, '0 min'], [59, '1 min'], [2520, '42 min'], [3600, '1 h'], [3660, '1 h 01'], [3959, '1 h 06'], [7200, '2 h'], [null, '0 min']]
   for (const [s, want] of spaced) ok(duration.hoursSpaced(s) === want, `hoursSpaced(${s}) → ${want}`)
 
-  // Pinned from mt/num.js, which num.js replaced.
+  // Pinned from the legacy components/mt/num.js, which num.js replaced.
   ok(num.clamp(5, 0, 10) === 5 && num.clamp(-1, 0, 10) === 0 && num.clamp(11, 0, 10) === 10, 'clamp')
   ok(num.snapToStep(13, 5, 0, 100) === 15 && num.snapToStep(0.123, 0.01, 0, 1) === 0.12 && num.snapToStep(150, 10, 0, 100) === 100 && num.snapToStep(-3, 2, 0, 9) === 0, 'snapToStep rounds to the step, inside the bounds')
   ok(same([num.ratio(5, 0, 10), num.pct(5, 0, 10), num.pctStr(5, 0, 10)], [0.5, 50, '50%']) && num.ratio(5, 5, 5) === 0 && num.pctStr(20, 0, 10) === '100%', 'ratio, pct and pctStr: an empty span is 0, past the top is 100%')
@@ -1422,8 +1423,10 @@ try {
 
 const PURE_TRACKER = ['dates', 'duration', 'num', 'clock', 'permalinks', 'project', 'kept', 'readings', 'trackers', 'folders', 'trackerSettings', 'goalText', 'goalForm', 'dataset', 'spec', 'trackerDraft', 'entryActions', 'timeEntry', 'game', 'charts', 'completions'].map((m) => `src/utils/${m}.js`)
 const TRACKER_HOOKS = ['useTrackerDraft', 'useGoalForm', 'useNumberEntry', 'useArmedClock', 'useConnectionEditor', 'useCricketTurn', 'useStableRowIds', 'useImageDrafts', 'useRecordUri', 'useAppUpdater'].map((h) => `src/hooks/${h}.js`)
-// The UI layers a model or a hook never reaches (architecture.md rules 1-2):
-// the primitives and the shell. The legacy UI they were salvaged from is gone.
+// The UI layers these models and hooks never reach: the primitives and the
+// shell. For the utils that is architecture.md rule 10; for the hooks it is
+// this script's own rule (other hooks may import src/app). The legacy UI they
+// were salvaged from is gone.
 const forbidden = (p) => p.startsWith('src/ui/') || p.startsWith('src/app/')
 
 if (esbuild) {

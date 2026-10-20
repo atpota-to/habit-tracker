@@ -6,12 +6,11 @@ next; this file lets a screen builder wire a screen to the data layer
 (`src/state/`, `src/services/`, the pure `src/utils/`, `src/constants/`) and
 see which screens already call what.
 
-Surveyed at commit `0be6772` (2026-10-20, after P6.18 and P7.2). When you
-change an export, update its row here in the same PR. Every name here exists
-in the code, except the deleted legacy files that §4.3, §7 and §8 keep as a
-record; a proposal says it is one. The signed-out public pages (P6.19, D-22) are
-documented separately: they are added in their own pass once that item
-lands, and `<!-- P6.19 -->` comments mark the spots.
+Surveyed at commit `0be6772` (2026-10-20, after P6.18 and P7.2), and for
+the signed-out public pages (P6.19, D-22: §5.7 and the "Signed out" rows in
+§6) at `2614341`. When you change an export, update its row here in the same
+PR. Every name here exists in the code, except the deleted legacy files that
+§4.3, §7 and §8 keep as a record; a proposal says it is one.
 
 **Tags used throughout**
 
@@ -65,7 +64,7 @@ lands, and `<!-- P6.19 -->` comments mark the spots.
 | `session` | `{ did, sub, handle, displayName, avatar } \| null` | Bluesky profile fetched by the BFF |
 | `authError` | string \| null | from `?error=` on the OAuth callback |
 | `oauthClient` | `BackendOAuthClient` singleton | `.agent`, `.capabilities.spaces`, `.readSpace()`, `.proxyCall()`, `.sessionToken` |
-| `login(handleOrHostUrl, { redirectPath? })` | full-page redirect | a handle, a DID, or a PDS/entryway URL for Create an account (`config/pdsHosts.js#PDS_HOSTS[i].host`). OAuth returns to `redirectPath` (a same-origin path) or to this page's path; the sign-in passes `screens/auth/authWords.js#returnPathFor(path)` (§5.2) |
+| `login(handleOrHostUrl, { redirectPath? })` | full-page redirect | a handle, a DID, or a PDS/entryway URL for Create an account (`config/pdsHosts.js#PDS_HOSTS[i].host`). OAuth returns to `redirectPath` (a same-origin path) or to this page's path, with this sign-in's one-time nonce on it (`?signin=`, §5.7); the sign-in passes `screens/auth/authWords.js#returnPathFor(path)` (§5.2) |
 | `logout({ discardClock?, reload? })` → `{ ok }` | async | signs out, forgets this device's snapshot, check-in times and spaces cache (`resetTrackers({ forgetSnapshot: true })`, `resetSpaces({ forgetCache: true })`), drops the push subscription and reloads `/`. A clock on a space tracker is committed first; when it can't be, the first call refuses with a toast and a second within a minute discards it. Queued writes stay in the outbox |
 | `revalidate()` | Promise | asks the backend about the session again |
 
@@ -144,7 +143,9 @@ saved: the dropped-write toast then counts it out (§2.1).
 | `useTrackerClock()` (`hooks/useTrackerClock.js`) | `{ running, liveSeconds, liveFor(uri) }` | ticks once a second while a clock runs, not at all otherwise; `liveFor(uri)` is the elapsed seconds when the clock is on that tracker, else 0. The same file has the clock's writes with their words: `startClockWithToast(tracker, { category? })` (starts in the last session's category, `lastCategoryFor`) and `stopClockWithToast()` ("Logged 1h 06m of Reading") |
 | `useTimerConflicts()` (trackerStore) | `timerConflicts` | |
 | `useForegroundResync()` (trackerStore) | | mounted once in `app/AppRoot.jsx`: `refresh()` when the page becomes visible or comes back from the back-forward cache, at most every 30 s counting every other resync (`startForegroundResync` is the plain form) |
-| `useSync()` (`state/syncStore.js`) | `{ online, pending, syncing, waited }` | written only by trackerStore; feeds the sync status slot (spec §10.5). `waited`: changes have waited 3 s without a break (the store's own timer) |
+| `useSync()` (`state/syncStore.js`) | `{ online, pending, syncing, waited }` | `online` follows the browser's `online` and `offline` events from load, signed in or out (syncStore's own listeners, §5.7); the rest is written by trackerStore. Feeds the sync status slot (spec §10.5). `waited`: changes have waited 3 s without a break (the store's own timer) |
+| `useSignedOut()` (`hooks/useSignedOut.js`) | bool | the session has resolved and nobody is signed in (`isReady && !isAuthenticated`): the one flag a public page drops what writes on (§5.7); false while the session resolves. Never infer it from the store being `idle` or `useOwnRecords()` saying `wait`: signed out both hold for good |
+| `useDocumentTitle(title)` (`hooks/useDocumentTitle.js`) | | names the browser tab while mounted ("Mira Okafor · [App name]") and puts the old title back after; a falsy title leaves the tab alone, so a public page passes null signed in. The sign-in pages, the landing and first run use it too (moved from `screens/auth/` in P6.19) |
 | `useLeveling()` (`hooks/useLeveling.js`) | `{ stats, xp, sources, level, progress, title, earnedIds, earnedBadges, source: 'appview'\|'local', status, referrals, referralPerks, equippedBadge, claimedLevel, hasProgressRecord }` | local `deriveLeveling`, with the AppView XP swapped in when it loads (AV, falls back to local) |
 | `useUserLevel(did)` | `{ level, loading, failed, retrying, retry }`, `level` = `{ xp, equippedBadge } \| null` | someone else's level (AV, module cache primed by feedService); a failed read is never cached and is read again on `retry()`, the next mount and coming back online; level and title via `utils/leveling.js#levelingFromXp(xp)` |
 | `useOwnRecords()` (`hooks/useOwnRecords.js`) | `'known' \| 'wait' \| 'offline' \| 'failed'` | whether the store's lists of your own challenges, participations, follows, likes and blocks are the whole of them (`utils/ownRecords.js#ownRecordsState`: a whole load this session, or a snapshot painted offline with no load yet). Offer Join, Follow, Track this too or "none" on an absence only when `known`. One answer for every list: after a partial load it can't say which read failed. `ownRecordsNow()` outside React; `ownBlockRead()` → `{ blockedDids, localOutgoing }` for the AppView reads (§3.2) |
@@ -635,7 +636,7 @@ out, and the template carries no `roundFields`, `scoring`, `format` or
 
 Engagement gate (`utils/engagement.js`): `canEngage({ ownerDid, viewerDid,
 mode, rel: { viewerFollowsOwner, ownerFollowsViewer } })` (an unknown edge
-denies), `effectiveEngagement(t)` (the tracker's own mode, else everyone: viewers
+denies, and so does no viewer whatever the mode, §5.7), `effectiveEngagement(t)` (the tracker's own mode, else everyone: viewers
 can't read the owner's default), `engagementToSave(mode)`, `engagementOptions(defaultMode)`
 (the five modes, the default marked), `needsOwnerEdge(mode)` (then
 `feedService.loadRelationship`, AV), `engagementBlockedReason(mode)`,
@@ -1233,7 +1234,8 @@ through a hook of the same area.
 
 Import-time side effects: `trackerStore` subscribes to `spaceStore` and
 reloads when the set of spaces changes; `syncStore` seeds `online` from
-`navigator.onLine`.
+`navigator.onLine` and listens to the browser's `online` and `offline` events
+itself, signed in or out (§5.7).
 
 ### 5.2 The gate
 
@@ -1249,10 +1251,13 @@ reloads when the set of spaces changes; `syncStore` seeds `online` from
   offline or with the backend unreachable (`auth.offline`). Offline with no
   snapshot it says why nothing loads.
 - **signed-out**: nobody is signed in; `gate.js#signedOutView(pathname)` says
-  what the address draws: the landing at `/`, Create an account at
-  `/create-account`, and the sign-in (which returns to the address) at
-  `/sign-in` and every other address it sends there.
-  <!-- P6.19: signedOutView's 'public' answer (the read-only public pages in PublicLayout) belongs here. -->
+  what the address draws: `'landing'` at `/`, `'create-account'` at
+  `/create-account`, `'public'` for a public page (`nav.js#publicPageOf`,
+  §5.6), which the gate draws as `<Outlet/>` so the route itself renders
+  (its params, `RecordRoute` and the screen's error boundary as signed in)
+  and `Shell` frames it in `PublicLayout` (§5.7), and `'sign-in'` at
+  `/sign-in` and every other address (it returns to the address). The phase
+  stays `signed-out` for all four, so `GATE_PHASES` is unchanged.
 - **onboarding**: first run in FocusLayout, while
   `utils/onboarding.js#needsOnboarding(store, sync)` holds (an empty account a
   complete online load just confirmed) or a replay is open
@@ -1262,22 +1267,27 @@ reloads when the set of spaces changes; `syncStore` seeds `online` from
 `app/effects/useBoot.js` calls `initTrackers`, `initNotifications` and
 `initSpaces` once signed in with an agent and a DID (each idempotent per DID),
 and reads notifications again on foreground. The effects are mounted above
-the gate (§5.3), so toasts, the synced theme and the composer work signed out
-and in first run too. Sign-out resets the stores itself (§1.1), an offline
+the gate (§5.3), so toasts, the synced theme and the composer work in first
+run too, and toasts and the theme signed out (where the overlays that need
+an account don't open, §5.7). Sign-out resets the stores itself (§1.1), an offline
 launch with a saved token is signed in offline (§1.1), and a lapsed session
 keeps the queue and asks you to sign in (`needsSignIn`, `SignInPrompt`).
 
 Two standing rules:
 
 1. **OAuth params.** The router is created before `initialize()` strips
-   `?session=&did=`, so `useLocation().search` still holds the token until the
-   next navigation. Never copy `location.search` into a share link or a log.
+   the trip's params (`session`, `did`, `signin`, `error`:
+   `oauth-client-backend.js#CALLBACK_PARAMS`), so `useLocation().search`
+   still holds the token until the next navigation. Never copy
+   `location.search` into a share link or a log.
 2. **OAuth landing path.** The callback returns to the path sign-in started
    from. Signed in, `/sign-in` and `/create-account` redirect to `/`
    (`app/routes.jsx`), and deep paths keep working:
    `screens/auth/authWords.js#returnPathFor` keeps the deep link's query (less
-   `ref`, `session`, `did` and `error`), so a group page's `?group=` survives
-   sign-in and first run.
+   `ref`, `session`, `did`, `signin` and `error`), so a group page's `?group=`
+   survives sign-in and first run. At `/sign-in` the page to return to is the
+   router state `from` that sent it there (a public page's bar, the landing,
+   Create an account); a reload keeps that state, a new tab doesn't.
 
 A flow's address boots by `app/gate.js#flowBootShape`: `'flow'` (BootScreen
 inside FocusLayout) once the session has resolved or `hadSession()`,
@@ -1294,10 +1304,10 @@ signed out and during first run included; homes follow `architecture.md`
 | Effect | Does |
 |---|---|
 | `app/effects/RouterBridge.jsx` | registers `navigate` and `location` in `state/router.js` for non-component code |
-| `ScrollRestoration`, `app/useRouteFocus.js` | scroll: top on a push, restored on Back. Focus (`useRouteFocus`, in Shell, FocusLayout, the sign-in frame and the landing): after a route change focus moves to the new screen's `<main id="main">` unless the screen put it inside itself; Back to a page puts it on the control that opened the page you are leaving, else on `<main>`; the first page of a visit is left alone (the skip link) |
+| `ScrollRestoration`, `app/useRouteFocus.js` | scroll: top on a push, restored on Back. Focus (`useRouteFocus`, in Shell, FocusLayout, PublicLayout, the sign-in frame and the landing): after a route change focus moves to the new screen's `<main id="main">` unless the screen put it inside itself; Back to a page puts it on the control that opened the page you are leaving, else on `<main>`; the first page of a visit is left alone (the skip link) |
 | `app/effects/PreferencesSync.jsx` | applies `preferences` to the page, skipping repeats: theme (`app/theme.js#setTheme`), haptics (`setHapticsEnabled`) |
 | `app/effects/Toaster.jsx` + `ui/Toast` | `role="status" aria-live="polite"`, a close button, one action button (it runs, then the toast goes), error tone with an icon and words; a pressed toast puts focus on `<main>` (an open sheet keeps it). Above the tab bar on a phone, bottom right on desktop; at the top while a sheet is open on a phone; on the check-in's page, under its bar on a phone and top right beside its column on desktop. A toast pushed with `{ dismissible: false }` (`effects/useStateToast.js`: `SignInPrompt`, `LoadErrorPrompt`) has no close button and stays; while one is up the Toaster publishes their height plus the region's gap on `<html>` as `--toast-hold`, which moves the check-in's page (its sync line, then the card) down on a phone (spec §10.5) |
-| `app/OverlayHost.jsx` | draws the app-wide overlays (`app/overlays.js` kinds `compose`, `log`, `report`) and registers the composer hand-off with `state/uiStore.js`; a held one (asked for during a check-in, or over another overlay) opens at the first moment nothing holds it. An error boundary (`OverlayBoundary`) closes a sheet that fails to load (its chunk not cached, offline) or throws while drawing, with a toast ("That needs a connection the first time. Try again when you're back online." offline, else "Couldn't open that. Try again."), rather than taking the screen under it to the route's error page |
+| `app/OverlayHost.jsx` | draws the app-wide overlays (`app/overlays.js` kinds `compose`, `log`, `report`) and registers the composer hand-off with `state/uiStore.js`; a held one (asked for during a check-in, or over another overlay) opens at the first moment nothing holds it. An error boundary (`OverlayBoundary`) closes a sheet that fails to load (its chunk not cached, offline) or throws while drawing, with a toast ("That needs a connection the first time. Try again when you're back online." offline, else "Couldn't open that. Try again."), rather than taking the screen under it to the route's error page. Signed out (`useSignedOut`) all three kinds need an account (`NEEDS_ACCOUNT`): one asked for is never drawn and is closed at once (held ones are released first, then closed), so it holds nothing else back |
 | `app/effects/LevelWatcher.jsx` | waits 1500 ms for the level to settle and adopts silently (`markLevelClaimed`) only after a complete load (`loadedAt`); a rise toasts `Level N · <title>` with "See it" → achievements, then `markLevelClaimed`; never lowers `claimedLevel` |
 | `app/effects/GoalWatcher.jsx` | celebrates goal met, project 100%, toggle streak milestones, only on a real false-to-true change (first observation is silent); the pure diff is `utils/completions.js`; waits while celebrations are held |
 | `app/effects/ReconcileTimerWatcher.jsx` | one toast per conflict key `trackerUri::startedAt` ("A timer was stopped on two devices", 8 s), action Resolve opens the tracker's page with `state.focus = 'reconcile'` (the "Stopped on two devices" card); held back while that page is open, which shows the card itself |
@@ -1307,15 +1317,15 @@ signed out and during first run included; homes follow `architecture.md`
 | `app/effects/useBoot.js` | the init calls (§5.2); notifications again on foreground, at most once a minute |
 | `useForegroundResync()` | §1.3 |
 | `hooks/useReminders.js#useAppReminders()` | keeps check-in reminders in step on every page and routes a pressed one in the app (P6.3) |
-| `app/keyboard.js#installKeyboard` | the keyboard shortcuts (spec §8), switchable off on this device (`checkinDevice.setKeyboardShortcuts`, D-17) |
+| `app/keyboard.js#installKeyboard` | the keyboard shortcuts (spec §8), switchable off on this device (`checkinDevice.setKeyboardShortcuts`, D-17). Screens and layouts register their own keys (`useShortcuts`): `N` and `/` are the app shell's, so signed out, in `PublicLayout`, no key opens anything that writes |
 | `hooks/useAppUpdater({ firstRun, busy })` | `setBusy` while auth initialises, on a flow path, in first run or while an overlay holds a draft; `applyPendingReload()` on a path change (§5.5) |
 
 Drawn by the shell rather than mounted at the root:
 
 | Piece | Does |
 |---|---|
-| `app/RunningClock.jsx` (in Shell) | the running-clock strip: elapsed ticking, the category, Stop (`stopClockWithToast`), the name opens the tracker; a space clock says "Only on this device" |
-| `app/SyncStatus.jsx` over `app/syncWords.js` | "Offline" / "Offline · 3 changes to sync", "Can’t reach the server" (`useAuth().offline`; with the same count), "Syncing" / "Syncing 3 changes", "3 changes to sync", nothing when synced; under the account in the sidebar; on a phone its own line under a tab page's title (in the back row on a sub-page), and under a flow's bar at both sizes. Those in-page placements draw offline and unreachable at once and the online words only once `waited`, so a write that lands never moves the page (spec §10.5) |
+| `app/RunningClock.jsx` (in Shell) | the running-clock strip: elapsed ticking, the category, Stop (`stopClockWithToast`), the name opens the tracker; a space clock says "Only on this device". Not drawn signed out (`PublicLayout` has none) |
+| `app/SyncStatus.jsx` over `app/syncWords.js` | "Offline" / "Offline · 3 changes to sync", "Can’t reach the server" (`useAuth().offline`; with the same count), "Syncing" / "Syncing 3 changes", "3 changes to sync", nothing when synced; under the account in the sidebar; on a phone its own line under a tab page's title (in the back row on a sub-page), and under a flow's bar at both sizes. Those in-page placements draw offline and unreachable at once and the online words only once `waited`, so a write that lands never moves the page (spec §10.5). Signed out it draws nothing, wherever a screen places it: its words are about your changes |
 | the notifications badge | `unreadCount` on the You tab (Shell; `ui/shell/navIcons.jsx#badgeText` caps it at `99+`), and on the Notifications row in settings |
 | `hooks/useSupportReturn.js` | the Stripe return, mounted by `screens/settings/Settings.jsx` (§3.11) |
 
@@ -1405,7 +1415,21 @@ Routes (`app/routes.jsx`, every screen lazy through `app/screens.jsx`; spec §6)
 | `/sign-in`, `/create-account` | signed in, redirect to `/` (OAuth lands on the address sign-in started from) | |
 | anything else | NotFound | Shell |
 
-<!-- P6.19: the signed-out reading of these addresses (which ones a visitor can open read-only, nav.js#publicPageOf, in PublicLayout) belongs here. -->
+Signed out, `app/nav.js#publicPageOf(pathname)` names the screen a visitor
+reads at an address, read only in `PublicLayout` (§5.7), or null: the gate
+then draws its own page there (§5.2). It mirrors the table above and
+`recordTarget`, and `scripts/check-shell.mjs` holds it to a table of cases.
+
+| Address signed out | `publicPageOf` |
+|---|---|
+| `/profile/:actor` (a DID, encoded or not, or a handle, `@` optional; not `edit` in any case or escape, `/profile/%45dit` included) | `'profile'` |
+| `/profile/:actor/:tab` for a tab `utils/friendsProfile.js#profileTab` knows (its three views, `followers`, `following`, the older `activity`, `checkins`, `people`; any case) | `'profile'` |
+| a tracker's permalink, plain or `/history` | `'tracker'` |
+| `/challenge/:did/:rkey`, a challenge's permalink | `'challenge'` |
+| `/activity/:did/:rkey`, an entry's permalink | `'activity'` |
+| `/profile`, `/profile/edit`, a tracker's `/log` (it opens the log sheet) and `/edit[/:section]`, a folder, the `/space/…` form (a space read needs a session), any other lexicon, an unknown tab or suffix, an empty segment inside the path (`/profile//x`, `//profile/x`), a malformed escape in any segment, every other route | null (the sign-in, at that address) |
+
+A trailing slash, the query and the hash don't change the answer.
 
 Each layout's routes sit under a pathless `errorElement`
 (`app/RouteError.jsx`), so a broken screen shows an error inside its layout.
@@ -1428,13 +1452,15 @@ Legacy paths (`app/routes.jsx#REDIRECTS`) and the other public addresses:
 | `/compose`, `/moderate`, `/report`, `/timer/reconcile`, `/settings/spaces/members`, `/settings/groups/new` | legacy hint-only pages | not found: compose and report are overlays (`app/overlays.js`), the double stop is a card on the tracker's page, members are managed on the group's page, New group is `/friends/groups/new-group` |
 | `/settings` | Stripe success, cancel and portal return URL | Settings, which handles `?support=` (§3.11) |
 | `/achievements` | the level-up toast's target | Achievements |
-| `/s?kind&title&subtitle&value&unit&handle&ref&to` | Vercel rewrite to `api/share.js`: OG meta, then a redirect to `to` with `?ref=` (an off-site `to` lands on `/`); the page follows the device's theme for the moment before the redirect | kept; the SW never answers it (§5.5) |
+| `/s?kind&title&subtitle&value&unit&handle&ref&to` | Vercel rewrite to `api/share.js`: OG meta, then a redirect to `to` with `?ref=` (an off-site `to` lands on `/`; `session`, `did`, `signin` and `error` are dropped from it, so a share link never carries a session); the page follows the device's theme for the moment before the redirect | kept; the SW never answers it (§5.5) |
 | `/api/og?…` | the OG card PNG, also the Bluesky thumb: Concept D's light page (white ground, ink type, Gabarito for the title and figure, the brand mark; no tracker colour, no gradients; `docs/OG.md`) | kept; `hue` from older links is ignored |
 | any path `?ref=` | `captureRefFromUrl` | kept |
-| any path `?session=&did=` or `?error=` | OAuth callback | kept |
+| any path `?signin=…&session=&did=` or `?error=` | OAuth callback: the session is taken only with a `signin` nonce this browser started (§5.7); the params come off the address either way | kept |
 
 Storage keys (localStorage unless named): `tracker-had-session`,
 `tracker-backend-did`, `tracker-backend-session-<did>`,
+`tracker-backend-signin` (the sign-ins this browser started, their nonces;
+sessionStorage when localStorage refuses, §5.7),
 `tracker-backend-profile-<did>` (the last confirmed profile and capabilities,
 for an offline launch), `tracker-pending-ref`, `ui-theme` (the theme cache),
 `tracker-cache-v2-<did>` (snapshot), `tracker-notif-seen-<did>`,
@@ -1454,6 +1480,115 @@ UI's keys (`tracker-color-mode`, `tracker-color-scheme`, `tracker-ui-style`,
 `tracker-hand`, `tracker-tl-zoom`, `tracker-feed-view`,
 `trackerapp:keepAwake`) are read nowhere now.
 
+### 5.7 Signed out: the public pages (P6.19, D-22)
+
+A visitor who isn't signed in opens a shared link to a profile, a tracker, a
+challenge or a check-in (§5.6) and reads it read only, from the owner's PDS
+and the public AppView: the same reads a signed-in viewer makes, with no
+viewer DID. What makes it work:
+
+- **The flag.** `useSignedOut()` (`hooks/useSignedOut.js`, §1.3). Every public screen, and the
+  pieces it draws, reads it, or `useAuth().session?.did` where a viewer DID
+  is already threaded: with no viewer `utils/friendsFeed.js#cardGate`,
+  `hooks/useThread.js`, `utils/engagement.js#canEngage`,
+  `screens/moderation/items.jsx#reportItem` and `FeedThread`'s reply menu
+  refuse on their own.
+- **The frame.** `app/Shell.jsx` is a thin wrapper: once the session has
+  resolved with nobody signed in (and not `booting`) it draws
+  `app/PublicLayout.jsx`, else `AppShell` (the app's chrome), so each layout
+  keeps its hooks in order. `PublicLayout` (`data-shell="public"`): the skip
+  link, `useRouteFocus()`, the outlet, and `app/PublicBar.jsx` drawn twice,
+  `place="top"` (desktop: a `<header>`, the brand as a link to `/` carrying
+  `from`, the pair at `md`) and `place="foot"` (phone: a `<nav
+  aria-label="Sign in or create an account">`, the landing's sticky foot, the
+  pair at `lg`), CSS showing the one for the width (the other is
+  `display: none`). The pair are links to `/create-account` and `/sign-in`
+  with location state `from: returnPathFor(pathname + search)`, which both
+  pages hand to `login(…, { redirectPath })`; never `login()` from the bar.
+  Under 1000px the layout sets `--tabbar-h` and `scroll-padding-bottom` to
+  the foot's height (98px plus half the bottom inset; 162px below 360px,
+  where the pair stacks), so toasts and a focused control clear it. No
+  Sidebar, TabBar, RunningClock, SyncStatus, account or shortcuts.
+- **Back.** `app/nav.js#usePublicBack(parent)` gives the props for
+  `PageHeader`'s or `SolidHero`'s `back` or a BackLink (`{ label, href,
+  linkAs, onClick?, state?, plain?, link? }`), or null. `parent` is
+  `{ href, label }` (a tracker's or a check-in's owner,
+  `{ href: profilePath(did), label: 'Profile' }`) or null for the root of a
+  shared link (a profile, a challenge, a link whose handle no account has).
+  Pushed, it pops ("Back", `plain`, with no parent); cold with a parent, the
+  parent replaces the page; cold without one, on a phone `{ label: 'What is
+  [App name]?', link: true, href: '/', state: { from } }` (`ui/BackLink`'s
+  text link), on desktop null. A hook: screens call it every render and use
+  it while `useSignedOut()`.
+- **`isPushed(location)` and `FIRST_OF_VISIT`** (`app/nav.js`). `isPushed` is
+  true when the key isn't `'default'` and `state.firstOfVisit` isn't set;
+  `canGoBack`, `goBack`, `useGoBack`, `usePublicBack`,
+  `hooks/useYouBack.js#backParent`, `screens/tracker/Tracker.jsx`,
+  `screens/challenge/Challenge.jsx`, `screens/profile/Profile.jsx#TabLink`
+  and the three flows (`NewTracker`, `NewGroup`, `NewChallenge`) ask it.
+  `FIRST_OF_VISIT` (`{ firstOfVisit: true }`) is the state a cold Back's
+  replace carries, signed in too, so the parent it puts in place is still the
+  visit's first page and its own Back follows the same rule rather than
+  popping out of the app. Signed out a profile's tab press replaces the
+  address too, carrying it when the page wasn't pushed
+  (`screens/profile/Profile.jsx#TabLink`). No such replace lands on a flow.
+- **The tab's name.** `hooks/useDocumentTitle` with "<h1> · [App name]" on
+  each public page signed out (spec §6), `APP_NAME` from `constants/app.js`
+  (re-exported by `screens/auth/authWords.js`, which `nav.js` can import in
+  plain Node, and by `screens/auth/Brand.jsx`).
+- **Nothing writes.** The pages draw no control that writes (the "Signed
+  out" rows in §6). Behind them:
+  - `state/trackerStore.js#noAccount()` (no DID bound: `initTrackers` never
+    ran) guards every mutation a page could reach, 49 in all, each before
+    its optimistic `set()` and returning what its callers already take for a
+    refusal (`{ ok: false }`, `null`, `[]` or nothing): follows, likes and
+    blocks and their undos, `postComment`, joining and leaving a challenge,
+    creating (and so copying), updating and deleting trackers, challenges,
+    folders, dashboards and widgets, every log path, starting and restoring
+    the clock, games, milestones, restoring an entry, setting an entry's
+    visibility, and `seedOnboarding`. Without it `enqueue` would drop the op (no DID) and the
+    page would show a write that never happened. `check-shell` calls each
+    one with no account: no state change, no outbox op, no toast.
+  - `state/syncStore.js` listens to the browser's `online` and `offline`
+    events itself from load, so `useSync().online` is live signed out
+    (before, only `initTrackers` attached the listeners); the tracker
+    store's own `online` listener only resyncs, and only with an agent and a
+    DID.
+  - `SyncStatus` and `FollowButton` draw nothing, `OverlayHost` refuses
+    `compose`, `log` and `report` (§5.3), `screens/profile/PublicTiles.jsx#PublicTile` has no
+    action, and `reportItem` returns null with no viewer.
+  - `cardGate` and `useThread` answer `{ allowed: false, reason: '' }` with
+    no viewer (no Like, no reply field, no line about who may respond), and
+    `toggleLike` and `reply` return before anything; `canEngage` with no
+    viewer is false whatever the mode (it used to let anyone respond on an
+    open tracker).
+  - Space reads never start: `hooks/useSpaceRecord` is `unavailable` with
+    reason `'signedout'` at once (`utils/spacesView.js#remoteSpaceWhy`),
+    `hooks/useChallengeRecord` returns `members: true` for a challenge in a
+    space without reading it, and `hooks/useChallengeNotes` reads a group's
+    notes only with a DID (and `post` refuses). The `/space/…` form isn't a
+    public address, so these are guards.
+  - No public screen and no part of `PublicLayout` registers a shortcut.
+- **The sign-in trip** (`oauth-client-backend.js`). `signIn()` keeps a
+  one-time nonce (128 random bits; `tracker-backend-signin` holds the last
+  five started, in localStorage, else this tab's sessionStorage) and puts it
+  on the return address as `?signin=<nonce>`; the backend keeps that
+  address's query and adds `session` and `did`. `initialize()` reads the
+  trip's params (`readCallbackQuery`) and takes the session only when
+  `signin` names a sign-in this browser started within `SIGN_IN_WINDOW_MS`
+  (15 minutes), spending it (`claimPendingSignIn`); otherwise it takes
+  nothing and keeps any saved session. Either way `session`, `did`, `signin`
+  and `error` (`CALLBACK_PARAMS`) come off the address. So a link carrying
+  someone's `?session=&did=` signs nobody in. `api/share.js` drops the same
+  four from `/s`'s `to`, and `returnPathFor` drops them (and `ref`) from a
+  return path.
+- **Booting** is unchanged: while the session resolves `useSignedOut()` is
+  false, so a device with `hadSession()` gets the app's chrome around a
+  loading screen before the public page (spec §10.24).
+- **The error pages** (`app/RouteError.jsx`) say "Your changes are kept"
+  only when signed in, or while the session resolves on a device that had
+  one.
+
 ---
 
 ## 6. Feature inventory by place
@@ -1462,7 +1597,11 @@ Every user-facing capability, where it lives and what it calls, so nothing is
 dropped silently. Anything marked **gap** has no home in the spec or the code
 yet. The headings name the plan items that built each place.
 
-<!-- P6.19: the signed-out public pages (a profile, a tracker, a challenge, an activity, read-only, with the sign-in bar) get their rows here. -->
+Four places are also public pages signed out (P6.19, D-22; §5.7): someone's
+profile (§6.10), a tracker (§6.6), a challenge (§6.11) and a check-in
+(§6.9), each read only under the public bar (§6.14). Their "Signed out" rows
+say what each keeps and drops; every call they make is one a signed-in
+viewer makes too, with no viewer DID.
 
 ### 6.1 Home (P3.1 to P3.3)
 
@@ -1560,6 +1699,7 @@ yet. The headings name the plan items that built each place.
 | Connected: "Tracked automatically from …", no log actions | `hasConnection` | |
 | Archived: "Unarchive to log" | `toggleArchive` | OFF |
 | Someone else's tracker (read-only) and Track this too | `hooks/useRemoteRecord` (`getRecordFromPds`, never for space records) → `{ record, status, busy, retry }`, status `idle`, `loading`, `ready`, `missing` (an answer of no), `offline` or `failed` (no answer; `retry` reads again, `busy` meanwhile); `useBlockedBy` holds the page until `known` and fails it closed when `failed` (§3.2); `copyTracker` over `utils/trackerPage.js#foreignCopy` (`screens/tracker/RemoteTracker.jsx`; a space tracker's copy stays in its space). Track this too holds until `useOwnRecords()` is `known` (busy while `wait`; held with its reason, `screens/friends/trackToo.js#TRACK_TOO_WAITS`, when `failed` or `offline`); with a copy (`value.source.uri`) it is "Tracking it", which opens your copy | PDS, AV |
+| Signed out (a public page): every tracker, the owner's own included, is someone else's tracker's page, and `/history` the same page. The eyebrow names the owner ("Mira Okafor’s tracker", the handle when there is no name, "Tracker" until the profile answers); no Track this too or its note, no More, no back-row actions, no block dialogs. Back is the owner's profile; a link whose handle no account has offers "What is [App name]?" in its card unless the back slot is that link. The tab: "<name> · [App name]" ("Tracker · [App name]" until it shows) | `screens/tracker/Tracker.jsx#PublicTracker` sends it to `RemoteTracker` before anything asks the store (`AppTracker` is the signed-in page): `useRemoteRecord`, `getProfiles` and `personWords`; `usePublicBack({ href: profilePath(owner), label: 'Profile' })` (the link's actor while it resolves), or null when no account has the handle (`Unresolved`); `useDocumentTitle`; a space is never read (`useSpaceRecord` says `'signedout'`) | PDS |
 | Your tracker missing from the store: gone, didn't load, offline, or refused | `missingState(store, online)`; `wasRefused(uri)` (§1.2); `screens/shared/MissingRecord.jsx`, whose `useRefusedCard(uri, active)` claims the refusal (`useClaimRefused`) and dismisses the made toast that New tracker, Duplicate or Track this too passed as navigation state (`madeState(toastId)`) | OFF |
 | Keep awake on a live match | `useWakeLock` (`game/GameParts.jsx`); focus mode dropped | |
 
@@ -1624,7 +1764,8 @@ yet. The headings name the plan items that built each place.
 | Discover: search, filter by kind, popular or recent, Track this too (held as on a tracker's page, §6.6), report | `loadDiscoverTrackers`, `screens/friends/trackToo.js#trackThisToo`, `openReport` | AV |
 | Your own items while the AppView is dark | `hooks/useFriendsFeed.js#useOwnItems` over `feedItem.js#myFeedItems` (public, non-space entries; `includeUnlisted` keeps the rest), merged with `friendsFeed.js#mergeOwnItems` | OFF |
 | Your own logged entry: Public or Off your profile, delete with Undo | `setEntryVisibility`, delete per §2.3 | OFF |
-| Activity permalink `/activity/:did/:rkey` (cold: entry, its tracker, profile from the PDS) | `feedItem.js#feedItemFromRecords`, `hooks/useActivityItem.js`; `getRecordFromPds` ×2, `getProfiles` | PDS |
+| Activity permalink `/activity/:did/:rkey` (cold: entry, its tracker, profile from the PDS) | `feedItem.js#feedItemFromRecords`, `hooks/useActivityItem.js` → `{ uri, item, loading, failed, busy, retry }`: a cold read tied to its entry, loading until it answers, `failed` (no answer: Try again, read again once back online) told apart from gone (`utils/trackerPage.js#remoteReadFailure`); `getRecordFromPds` ×2, `getProfiles` | PDS |
+| Signed out, the activity page (a public page): the card and its replies read only, no Like, reply field, privacy sentence or More on the card or a reply; the replies are a figure there too, since the thread is always open; "No replies yet." only once the AppView has proven live. Back is the owner's profile (none when no account has the handle, and its card then offers "What is [App name]?"). The tab: "<h1> · [App name]" | `FriendCard` with `mod={null}` and `replies: { count, readOnly: true }`, `FeedThread` (its signed-out branch, `useFriendsAppView().live`); `usePublicBack({ href: profilePath(owner), label: 'Profile' })` (the permalink's actor until it resolves); `UnresolvedLink`'s `action`; `useDocumentTitle` | PDS, AV |
 | Dark state copy ("Not switched on yet") | `useFriendsAppView()` (§3.1): an empty answer is a fact only once the AppView is proven live | |
 | "You follow them on Bluesky" card (DD5) | `hooks/useFriendsBluesky.js` (§3.18), `friends/BlueskyCard.jsx` | PDS, AV |
 | Groups and challenges strip, and the featured challenge ("214 people in, including Jonas") | `hooks/useFriendsGroups.js` (`useHomeChallenges`, `useFeaturedChallenge`, `utils/friendsGroups.js#challengeEntries`, `featuredFromDiscovery`); `friends/GroupsStrip.jsx` on `useChallengeBoard` | OFF, AV |
@@ -1644,6 +1785,7 @@ yet. The headings name the plan items that built each place.
 | Report, block, unblock; blocked state hides everything. Someone who blocked you: "This profile isn't available", and their week, streak and level aren't read; a block read that failed holds every part on its failed state, with Try again | `openReport`, `blockUser`, `unblockUser`, `blocks`; `useBlockedBy(viewerDid, owner)` (§3.2) | OFF, BFF, AV |
 | Open on Bluesky (the More menu) | `https://bsky.app/profile/<handle>` | |
 | Load all of it in one place | `hooks/useUserProfile.js` (adds `failed: { counts, feed, trackers, people }`, `retry()`, `olderFailed`), `hooks/useProfiles.js` | |
+| Signed out (a public page): the same reads, with no viewer, so no block applies. No Follow in the head or on the people lists, no Track this too and no tile menus (the loading tiles take a bare tile's height), More holds only Open on Bluesky ("More for Mira Okafor: open on Bluesky"), and Share moves up beside it. The Check-ins cards read only: the likes a figure, Replies still opens the check-in on a phone and the read-only thread inline on desktop. A tab press replaces the address. Back pops when pushed; opened cold it is the landing's link on a phone and none on desktop. Your own DID or handle is just a profile. The tab: "Mira Okafor · [App name]", "Followers · Mira Okafor · [App name]", "Can’t find this account · [App name]" | `useBlockedBy(null, owner)` (known at once); `FollowButton` draws nothing; `PublicTile` has no action, `.tileSkeletonsBare`; `FriendCard` with `mod={null}`; `TabLink` with `replace` (carrying `FIRST_OF_VISIT` when not pushed); `usePublicBack(null)`; no `isMe` without a session; `useDocumentTitle` | PDS, AV |
 
 ### 6.11 Groups and challenges (P5.3, P5.4, P6.10)
 
@@ -1660,6 +1802,7 @@ yet. The headings name the plan items that built each place.
 | Create from a tracker or from scratch; name, emoji, description, dates, where it runs, invitees, visibility; then compose the invite | `groups/NewChallenge.jsx`: `utils/groups.js#challengeFields` (over `challenge.js#templateFromTracker`), `draftBlocker`; `createChallenge`; `useActorSearch` | OFF |
 | Groups: New group (`/friends/groups/new-group`, `createGroupSteps`); a group's page (`?group=`): members add and remove, delete the group, name one never named, the group total without a target (D-9) | §2.20; `groups/GroupPage.jsx` over `hooks/useGroups.js#useGroup`, `useGroupBoard`, `addMember`, `removeMember`, `deleteGroup`, `nameGroup`, `utils/spacesView.js` | NET |
 | Bound tracker not public: say past entries keep their old visibility | §2.3 note | |
+| Signed out (a public page, both addresses): the hero, Standings (honest while the AppView is dark), the people it invites and the invite-only line, the notes read only (no field, no per-note More, no line under them). No Share, More, sync words, foot, Invite or "Join it to add a note.", and none of its sheets. On a phone the page no longer fills the screen (the public foot follows it); on desktop a rail holding only Invited takes that card's heading as its name. A challenge that can't be shown offers "What is [App name]?" (left out where the back slot is that link) in a visitor's words, never Remove; one in a space says it can't be shown. The tab: "<name> · [App name]" ("Challenge · [App name]" until it shows) | `useChallengeBoard`; `Notes` (`poster` false); `JoinSheet`, `InviteSheet`, `EditSheet` and the confirm sheet not mounted; the maker's `useProfiles` read (only for Report's words) skipped, and the loading test doesn't wait on the store; `.screen` dropped; `usePublicBack(null)` handed to `SolidHero` as it comes; `Unavailable`, `UnresolvedLink`; `useChallengeRecord`'s `members`; `useDocumentTitle` | PDS, AV |
 
 ### 6.12 You and settings (P5.5 and Phase 6)
 
@@ -1714,8 +1857,10 @@ never lose an answer):
 | Create an account: pick a host | `PDS_HOSTS`, `login(host.host, { redirectPath })` | NET |
 | Sample week (P6.1), drawn at the Sunday evening on or before the visit | `landingModel(now)` over `buildLandingWeek(landingMoment(now))` | |
 | Landing sections: How a check-in works, Trackers without a check-in, Friends and challenges, How your data works (`screens/landing/DataLevels`), Start with what you already keep track of | copy, typed in `screens/landing/Landing.jsx`: the headline is the same words as `constants/app.js#APP_TAGLINE` and the lede the rest of `APP_DESCRIPTION`, but neither is imported, so a new tagline is two edits | |
-
-<!-- P6.19: the sign-in bar on the public pages, and what a signed-out deep link draws, belong here. -->
+| The public pages' bar (P6.19): Create an account and Sign in, links carrying the page (`state.from`), the foot on a phone and a banner with the brand on desktop | `app/PublicBar.jsx` in `app/PublicLayout.jsx` (§5.7); `returnPathFor` | |
+| What a signed-out address draws: the landing, Create an account, a public page, else the sign-in at that address, which returns there | `app/gate.js#signedOutView`, `app/nav.js#publicPageOf` (§5.2, §5.6) | |
+| Create an account's own Sign in: always `/sign-in`, carrying `from` (a public page draws itself at its address, not the sign-in) | `screens/auth/CreateAccount.jsx` | |
+| A link carrying `?session=&did=` without this browser's nonce signs nobody in | `oauth-client-backend.js#initialize` (§5.7) | |
 
 ### 6.15 App-wide
 
@@ -1726,7 +1871,7 @@ never lose an answer):
 | Level-up toast | §5.3 | OFF |
 | Goal-met and streak celebrations | §5.3 | |
 | Sync status | `useSync`, `app/SyncStatus.jsx` over `app/syncWords.js` (§5.3) | |
-| Report and block from any person, tracker, entry, reply, note or challenge (P6.12) | `openReport` target `{ type: 'account' \| 'tracker' \| 'entry' \| 'comment' \| 'challenge', did, uri?, collection?, handle?, name?, label?, noun? }` (`noun: 'note'` for a note on a challenge; menus build it with `screens/moderation/items.jsx#reportItem`), `submitReport`; Block through `screens/moderation/block.js#blockWithUndo` (`blockUser`, Undo, focus to the toast's Undo), its words `utils/moderation.js#blockWords`, a person named by `personWords` | BFF, OFF |
+| Report and block from any person, tracker, entry, reply, note or challenge (P6.12; never signed out, where `reportItem` has no viewer, §5.7) | `openReport` target `{ type: 'account' \| 'tracker' \| 'entry' \| 'comment' \| 'challenge', did, uri?, collection?, handle?, name?, label?, noun? }` (`noun: 'note'` for a note on a challenge; menus build it with `screens/moderation/items.jsx#reportItem`), `submitReport`; Block through `screens/moderation/block.js#blockWithUndo` (`blockUser`, Undo, focus to the toast's Undo), its words `utils/moderation.js#blockWords`, a person named by `personWords` | BFF, OFF |
 | Bluesky composer: edit message, remove mentions, link card, copy link, post, skip on first run (skips that one post only; only a post marks the tracker shared) (P6.14) | `app/Composer.jsx` over `hooks/useBskyCompose.js`: `sendComposedPost`, `markTrackerShared`; `richtext.js#postBudget`, `hostOf`; `utils/shareCompose.js` | NET |
 | Empty, loading, error, offline, syncing states (P6.18) | `status`, `retrying`, `loadedAt`/`settledAt` (`trackerPage.js#missingState`, `screens/shared/LoadNotice.jsx`, `screens/shared/MissingRecord.jsx`), `refused` (`wasRefused`, `useClaimRefused`), `useOwnRecords`, `useLoadRetry`, `useLoadErrorCard`, `useRetryFocus`, `screens/friends/ReadFailed.jsx`, `useFriendsAppView`, `useSync` and `app/syncWords.js` | |
 | An overlay that can't open (offline, its code not cached) | `app/OverlayHost.jsx`'s error boundary closes it with a toast (§5.3) | |
@@ -2294,13 +2439,29 @@ Supabase unset so every AV read is empty unless `--social` lights a fake
 AppView built from the consumer's own mapper), session and snapshot seeding,
 the failure checks (any `console.error`, `pageerror`, the Vite overlay, an
 empty `#root`, a failed step, a page that scrolls sideways), and the steps
-and flags its README lists: the `--click`, `--type`, `--press`, `choose:` and
-`--goto` steps; `--size phone|desktop|both|wide`, `--theme`, `--os`, `--now`,
-`--clock`, `--tz`, `--variant`, `--all`, `--tag`, `--out`, `--keep`,
-`--verbose`; and state flags such as `--logged-out`, `--booting`,
-`--offline`, `--preload`, `--cold`, `--first-load`, `--appview`,
-`--fail-writes`, `--report`, `--stripe`, `--referral`, `--referrals`,
-`--share`, `--bsky-profile`, `--unread`, `--spaces` and `--social`.
+and flags its README lists: the `--click`, `--type`, `--press`, `choose:`,
+`--goto` and `--absent` (a control that must not show: an exact name,
+`~part` or `re:<pattern>`) steps; `--size phone|desktop|both|wide`,
+`--theme`, `--os`, `--now`, `--clock`, `--tz`, `--variant`, `--all`,
+`--expect`, `--expect-path` (the address a target must end at, compared
+decoded), `--list` (print the names, paths and screen keys without
+shooting), `--tag`, `--out`, `--keep`, `--verbose`; and state flags such as
+`--logged-out`, `--booting`, `--offline`, `--preload`, `--cold`,
+`--first-load`, `--appview`, `--pds error|hold[:<who>]` (the people's PDS
+failing or held), `--fail-writes`, `--report`, `--stripe`, `--referral`,
+`--referrals`, `--share`, `--bsky-profile`, `--unread`, `--spaces` and
+`--social`.
+
+Signed out (`--logged-out`, and `--all`'s signed-out rows) the people's PLC,
+PDS and Bluesky answer from the social fixture with the AppView dark unless
+`--social`; a public page's shot is `public-<name>`, any other address
+`sign-in-<name>`. Until a step signs in, a BFF call that needs a session
+answers 401 and is a failure, as is any write to the AppView or another
+host. A step that signs in (the bar's Sign in, a handle, Enter) goes through
+the fake `/oauth/login`, which answers 302 to the `redirect_uri` (its
+`?signin=` nonce kept) with `session` and `did`; the run then waits for the
+app again and checks it is `ready` at the starting address (or
+`--expect-path`'s) with no trip params left.
 
 React dev warnings print through `console.error`, so the UI must be
 warning-free under StrictMode or every shot fails.
@@ -2313,6 +2474,18 @@ expects (`ready`, or `onboarding`, `signed-out`, `booting`), exactly one
 fake PDS to go quiet, and no `[aria-busy="true"]` region inside `<main>` at
 the shot (noted, or a failure where the README says so). Every screen's root
 is `<main id="main" data-screen="…">` with one `h1` (spec §4).
+
+The frames say which side of the gate drew the page: `[data-shell="app"]`
+(Shell and FocusLayout, `[data-layout="focus"]` for FocusLayout),
+`[data-shell="signin"]` (the landing, the sign-in, Create an account) and
+`[data-shell="public"]` (`app/PublicLayout.jsx`). Signed out on a public
+page (`publicPageOf`) the harness wants `data-app="signed-out"`, exactly one
+`[data-shell="public"]`, no `[data-shell="signin"]`, one visible "Sign in"
+link to `/sign-in` and one "Create an account" link to `/create-account`,
+the screen key `publicPageOf` names, no move off the address, and no busy
+region at the shot (a failure there, not a note, unless `--appview hold` or
+`--pds hold`); any other address signed out must be the sign-in's frame, and
+signed in the public layout must never show.
 
 ### 10.3 Flags (added)
 

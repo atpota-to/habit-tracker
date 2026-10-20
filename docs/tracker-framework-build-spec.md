@@ -9,9 +9,14 @@ Single source of truth for downstream implementation agents. Supersedes all draf
 > `putProject` and `resync` as internals, `resync` exported as `refresh`),
 > and the consumer, SQL, MCP, analytics and onboarding notes (§4a to §4f).
 > Details have moved on since:
-> `time` and `game` joined the substrates, there are more lexicons than the 15
-> counted here, and `SUBSTRATE_META` carries no colour or icon
-> (`src/constants/kinds.js`; a tracker's colour is its own label, spec §3.3).
+> `time` and `game` joined the substrates, `lexicons/` holds 25 files where
+> this counts 15 (two are the space declarations), and `SUBSTRATE_META`
+> carries no colour or icon (`src/constants/kinds.js`; a tracker's colour is
+> its own label, spec §3.3). The linked-step strip the §2e invariant asks of
+> `mutateProject` is the store's own `stripLinkedDone`, run by `putProject`
+> and `updateTracker`; `trackerService.mutateProject` still exists, but
+> nothing outside `trackerService.js` calls it. The MCP server (§4c) also
+> has `log_session` for time and knows nothing of game (`mcp/README.md`).
 > Every UI file named here (§3, the theme note in §4g, the
 > component and CSS waves in §5, the create and detail steps in §6) was the
 > legacy UI, deleted at the Concept D swap (plan P2.11) with

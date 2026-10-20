@@ -3,7 +3,8 @@
 // Dark; absent means System) through app/theme.js, and haptics. The cached
 // theme choice in local storage is only the pre-paint copy; once the record
 // loads it is the source of truth. Repeats are skipped. Renders nothing.
-// Handedness, colour schemes and UI styles are dropped (D-12).
+// Handedness and tab order are dropped (D-12); colour schemes and UI styles
+// too, since the theme is only System, Light or Dark (D-5, spec §3.3a).
 import { useEffect, useRef } from 'react'
 import { useTrackers } from '../../state/trackerStore.js'
 import { setHapticsEnabled } from '../../utils/haptics.js'

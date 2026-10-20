@@ -50,9 +50,10 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   - `main.jsx`: boot (`?ref=` capture, the theme, the data router).
   - `app/`: the shell and app-wide behaviour. `AppRoot.jsx` (the global effects,
     then the gate, written on `<html data-app>`; `gate.js`), `routes.jsx` (the one
-    route table) and `screens.jsx` (every screen lazy), `Shell.jsx` and
-    `FocusLayout.jsx`, `Screen.jsx` (`<main>`, the header), `RecordRoute.jsx` (the
-    record permalinks), `overlays.js` + `OverlayHost.jsx` (app-wide sheets),
+    route table) and `screens.jsx` (every screen lazy), `Shell.jsx`,
+    `FocusLayout.jsx` and `PublicLayout.jsx` (a public page signed out),
+    `Screen.jsx` (`<main>`, the header), `RecordRoute.jsx` (the record
+    permalinks), `overlays.js` + `OverlayHost.jsx` (app-wide sheets),
     `Composer.jsx` (the Bluesky composer), `RunningClock.jsx`, `SyncStatus.jsx`,
     `nav.js` (paths and the `open*` movers), `keyboard.js`, `theme.js`, `effects/`
     (one global effect per file).
@@ -134,11 +135,16 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   (`--click`, `--type`, `--press`, `--goto <path>` without a reload, `--absent`).
   States: `--now <iso>`, `--variant` (`evening:<k>`, `first-run`, `no-checkins`,
   `no-trackers`, `double-stop`, `journal`, `dashboards`, `connected`, …),
-  `--logged-out`, `--booting`, `--spaces`, `--social` (a fake AppView;
-  `--appview hold|error|empty`, `--unread`, `--referrals <n>`), `--referral`,
-  `--share`, `--stripe`, `--report`, `--offline` (implies `--preload`), `--cold`,
-  `--first-load fail|hold`, `--fail-writes 5xx|4xx[:<collection>]`. Everything:
-  `--help` and `scripts/preview/README.md`.
+  `--logged-out` (the landing, the sign-in, and the public pages read only as a
+  visitor: `public-<name>` shots, any write a failure; Sign in, a handle and
+  Enter as steps make the round trip), `--booting`, `--spaces`, `--social` (a
+  fake AppView; `--appview hold|error|empty`, `--unread`, `--referrals <n>`),
+  `--pds error|hold[:<who>]` (someone's PDS failing), `--referral`, `--share`,
+  `--stripe`, `--report`, `--offline` (implies `--preload`), `--cold`,
+  `--first-load fail|hold`, `--fail-writes 5xx|4xx[:<collection>]`. Checks:
+  `--expect <key>`, `--expect-path <path>`, `--absent <name|~part|re:…>`;
+  `--list` prints what a run would shoot. Everything: `--help` and
+  `scripts/preview/README.md`.
 - `node scripts/design/shoot-gallery.mjs [section]`: shoot the primitive gallery;
   `node scripts/design/shoot-artboards.mjs [regex]`: render the reference
   artboards; `node scripts/icons/render-icons.mjs`: the PWA PNGs. These and the
@@ -160,7 +166,9 @@ PDS; aggregated social reads come from the Supabase AppView.
   talks to `backend/` (`/oauth/login`, `/oauth/callback`, `/oauth/session`,
   `/oauth/proxy` with `X-XRPC-Method`, `/oauth/upload-blob`, `/oauth/logout`). All
   feature code uses `oauthClient.agent.com.atproto.repo.*` so the auth backend is
-  swappable.
+  swappable. The sign-in's return address carries a one-time nonce
+  (`?signin=`) the browser kept, and `initialize()` takes the `?session=&did=`
+  only with it, so a shared link carrying someone's session signs nobody in.
 - **Identity** is user-configurable: never hardcode `plc.directory` or the AppView;
   go through `src/utils/plcDirectoryService.js` / `appViewService.js`.
 
@@ -319,8 +327,9 @@ sentence every surface offering a space must show.
 - **Layout:** spec §4. Under 1000px a four-tab bar; from 1000px a sidebar.
   Flows (a check-in and its summary, New tracker, New challenge, New group, and
   first run, which the gate draws rather than a route) use `FocusLayout` with a way
-  out (`Esc`). Every screen's root is `<main id="main" data-screen="…">` with one
-  `h1`; `<html data-app>` holds the gate phase.
+  out (`Esc`). Signed out, a public page uses `PublicLayout` (no tabs, no
+  sidebar, one bar with the way in). Every screen's root is `<main id="main"
+  data-screen="…">` with one `h1`; `<html data-app>` holds the gate phase.
 - **Copy earns its place** (spec §7): a note under a row, a
   section note or a lede stays only when it changes what you do: a lock and
   its reason, a consequence the control cannot show (an irreversible count,
@@ -334,9 +343,9 @@ sentence every surface offering a space must show.
 ## Status
 
 Where the build stands is in `docs/design/plan.md` ("Next session: start here"):
-Phases 1 to 6 of Concept D are built except P6.19 (signed-out public pages), and
-Phase 7 is the docs, the installed app and an accessibility pass. Underneath:
-the lexicons, BFF auth, the Supabase AppView schema, the Jetstream consumer
+Phases 1 to 6 of Concept D are built (P6.19, the signed-out public pages,
+last), and Phase 7 is the docs, the installed app and an accessibility pass.
+Underneath: the lexicons, BFF auth, the Supabase AppView schema, the Jetstream consumer
 (authored, not deployed) and the optimistic offline-first data layer. Each
 paragraph below gives the data-layer facts, then where the UI lives;
 `docs/design/data-map.md` lists every screen's store, service and util calls.
@@ -363,7 +372,13 @@ and its `/space/…` form (`app/RecordRoute.jsx`: a tracker, a challenge or an e
 `/friends/groups/new`, `/friends/groups/new-group`; `/sign-in` and
 `/create-account`, which go to `/` once signed in. The legacy paths redirect
 (`/feed`, `/insights`, `/challenges`, `/folder/*`, `/log`, `/quick-log`, `/record`).
-<!-- P6.19: what Shell draws signed out (the public layout and its bar) goes here. -->
+Signed out (`app/gate.js#signedOutView`) a profile and its tabs, a tracker and its
+`/history`, a challenge and a check-in are public pages (`app/nav.js#publicPageOf`):
+the route renders as signed in and `Shell` draws it in `app/PublicLayout.jsx`, no
+places, no account, no shortcuts, under one bar (`app/PublicBar.jsx`: Create an
+account and Sign in, the foot on a phone, a banner with the brand on desktop).
+`/` is the landing, `/create-account` Create an account, and every other address
+shows the sign-in there.
 
 **Check-ins** (D-1, D-2, D-11, D-15). `to.atpota.tracker.checkins` is a singleton
 (rkey `self`): each check-in's id, name, ordered trackers and the *shape* of its
@@ -675,8 +690,14 @@ landing (`screens/landing/`: a sample week, how your data works in
 (`screens/auth/CreateAccount.jsx`: a host from `config/pdsHosts.js`, signed up
 through the same `login()`, since a PDS URL is a valid sign-in identifier), and
 the sign-in (`screens/auth/SignIn.jsx`) returns to the deep link it was opened on,
-through first run (P6.18).
-<!-- P6.19: the signed-out public pages (profile, tracker, challenge, activity) and their layout go here. -->
+through first run (P6.18). A shared link to a profile, a tracker, a challenge or
+a check-in opens read only for a visitor (P6.19, D-22: spec §6 "Signed-out public
+pages", data-map §5.7): the owner's PDS and the public AppView, nothing that
+writes (each screen drops its controls on `hooks/useSignedOut.js`, and
+`trackerStore`'s `noAccount()` refuses every mutation behind them), likes and
+replies as figures, Back by `app/nav.js#usePublicBack` (a tracker or a check-in to
+its owner's profile; a profile or a challenge opened cold, "What is [App name]?" to
+the landing on a phone), and the bar's Sign in returning to the page.
 
 **Leveling.** XP is **derived, never stored**: `utils/leveling.js` (pure) maps the
 store's own records to XP with the `XP` weight table (manual and auto entries,
@@ -879,7 +900,7 @@ theme is System, Light or Dark (`app/theme.js`, `preferences.theme`).
 SQL through `sql/024`, the VAPID keys + `CRON_SECRET` + a scheduler for
 reminders, `ENABLE_SPACES` for spaces, and the consumer (now covering
 `…follow`/`…like`/`…progress`/`…referral`/`…block`/`…time`/`…game` and the
-`trackerapp_levels`/`trackerapp_referrals` views). Also: P6.19; an in-app owner
+`trackerapp_levels`/`trackerapp_referrals` views). Also: an in-app owner
 report queue (the Supabase dashboard for now); charts, photos and XP on space
 trackers, incremental `listRepoOps`, moving a tracker between repos; the known gaps
 in `plan.md` (folder order, a rolling challenge window); the name (D-14). Put

@@ -1,5 +1,5 @@
 // LevelWatcher: says so in a toast when the level genuinely rises
-// ("Level 7 · Sapling", with See it opening achievements), never a modal
+// ("Level 7 · Committed", with See it opening achievements), never a modal
 // (data-map §5.3). Renders nothing.
 //
 // The derived level is unstable right after launch (the local derivation

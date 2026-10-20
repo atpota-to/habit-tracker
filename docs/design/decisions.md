@@ -314,6 +314,25 @@ P6.19 builds it: the profile, a tracker, a challenge and an activity page render
 signed out, with one bar offering Sign in or Create an account and nothing that
 writes.
 
+**Note (2026-10-20, built, P6.19).** The four pages are public
+(`app/nav.js#publicPageOf`): a profile and its tabs, a tracker's permalink and
+its `/history`, and a challenge and a check-in at either address
+(`/challenge/…` or `/activity/…`, or the record's permalink); a board, a
+folder, a tracker's `/log` and `/edit`, `/profile` and anything in a space
+still show the sign-in. The gate keeps its
+`signed-out` phase and lets those routes render; `Shell` frames them in
+`app/PublicLayout.jsx` with the bar (`app/PublicBar.jsx`: the foot on a phone,
+a banner with the brand on desktop), whose two links carry the page so OAuth
+returns to it. Each screen drops what writes on `hooks/useSignedOut.js`, the
+store refuses every mutation with no account behind that, likes and replies
+show as figures, and Back on a cold visit goes to the owner's profile (a
+tracker, a check-in) or, on a phone, to the landing ("What is [App name]?":
+a profile, a challenge). Its review found an older hole that shared links
+make easy to reach: a link carrying `?session=&did=` signed its visitor into
+that account. Now a session is taken only from a sign-in the same browser
+started (`oauth-client-backend.js`, its `?signin=` nonce), and `/s` drops
+those params. What it leaves open: spec §10.24.
+
 ## D-23 · What referral rewards promise
 
 The legacy referral ladder unlocked premium colour schemes at 3 referrals and

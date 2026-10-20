@@ -204,9 +204,20 @@ See `jetstream-consumer/README.md` for the systemd unit and details.
   `<BASE_URL>/oauth/callback` — same host as `client_id`.
 - **Login returns `Invalid redirect_uri. Must be an allowed frontend URL.`** The
   backend's `FRONTEND_URL` must equal the exact origin you load the app from
-  (e.g. `https://<frontend>.vercel.app`). The frontend sends its own origin as the
-  redirect target; the backend only allows `FRONTEND_URL`'s origin. Update it and
-  redeploy the backend.
+  (e.g. `https://<frontend>.vercel.app`). The frontend sends the page's own
+  address as the redirect target (its path and a one-time `?signin=` nonce
+  on its origin); the backend only allows `FRONTEND_URL`'s origin. Update it
+  and redeploy the backend.
+- **Sign-in comes back, but the app is still signed out** (the address loses
+  its `?session=&did=` and nothing else happens). The app takes a session only
+  from a sign-in this browser started in the last 15 minutes: `signIn()` keeps
+  a nonce in local storage and the return must carry it back as `?signin=`
+  (`oauth-client-backend.js`). A return opened in another browser or
+  profile, after the site's storage was cleared, or more than 15 minutes
+  later is refused on purpose; sign in again from the same browser. A
+  backend that drops the redirect target's own query would lose the nonce
+  too: it must add `session` and `did` to that address, not replace its
+  query (`backend/api/oauth/callback.js` does).
 - **Login errors with a PostgREST / `PGRST106` "schema must be one of…" message.**
   The `trackerapp` schema isn't exposed — add it under Project Settings → API →
   Exposed schemas (see §1).

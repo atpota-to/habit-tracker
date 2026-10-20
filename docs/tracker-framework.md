@@ -1,10 +1,22 @@
 # Tracker framework: types, input methods & goals
 
-Status: **proposal / not yet built.** This document redesigns how trackers are
-modeled and created. It supersedes the current five-"kind" model
-(`habit` · `target` · `average` · `project` · `logbook`). No real user data
-exists yet (test accounts only), so the plan assumes a clean cut-over rather
-than a migration.
+Status (2026-10-20): **built**. This document is the design rationale for the
+recut of how trackers are modeled and created; the implementation contract is
+`docs/tracker-framework-build-spec.md`. It superseded the old five-"kind" model
+(`habit` · `target` · `average` · `project` · `logbook`). There was no real
+user data (test accounts only), so the recut was a clean cut-over rather than
+a migration. Since it was written:
+
+- the substrate it calls Structured is `dataset` (`to.atpota.tracker.dataset`);
+- Time (the addendum in §3) and a sixth substrate, Game
+  (`to.atpota.tracker.game`, input method scorecard), joined
+  (`src/constants/kinds.js#SUBSTRATE_ORDER`);
+- Number has no Timer input any more (its input methods are toggle, counter,
+  value and rating), so Time is the app's only timer, and the Number Timer in
+  §3, §5, §7 and §8 is history;
+- the running clock is not device-local: it is a PDS singleton,
+  `to.atpota.tracker.timer` (rkey `self`), so a clock started on one device
+  can be stopped on another.
 
 ---
 

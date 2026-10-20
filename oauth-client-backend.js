@@ -83,11 +83,10 @@ export function claimPendingSignIn(pending, nonce, now) {
  * Pure: the OAuth trip's params on an address's query (`'?…'`), and the
  * query without them: `{ session, did, signin, error, found, search }`, each
  * param '' when absent, `found` when any was there at all. The backend's
- * error redirects add `?error=…` to their address as text
- * (backend/api/oauth/callback.js). Today that address is the configured
- * frontend URL, with no query; were it the sign-in's own redirect, it would
- * read `?signin=…?error=…`, so a second '?' starts more params rather than
- * ending up inside `signin`.
+ * error redirects set `error` as a query param on the configured frontend
+ * URL (backend/api/oauth/callback.js#withError). An address joined as text,
+ * `?signin=…?error=…`, still reads right: a second '?' starts more params
+ * rather than ending up inside `signin`.
  */
 export function readCallbackQuery(search) {
   const raw = String(search || '').replace(/^\?/, '')

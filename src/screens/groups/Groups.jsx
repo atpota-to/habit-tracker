@@ -7,7 +7,7 @@
 //   - Private groups (only where spaces work): each group space, its members
 //     and what it is doing together, as a combined total without a target
 //     (decision D-9: "268 km together"), then the not-encrypted sentence,
-//     verbatim (decision D-8 is still open, so it is the one constant).
+//     verbatim (decision D-8: `SPACE_COPY.notEncrypted`, the one constant).
 //     Each group opens its page (GroupPage.jsx, `?group=<space uri>` on this
 //     address): its challenges and their standings, its members (add,
 //     remove), delete. New group (the section's action) makes one without a

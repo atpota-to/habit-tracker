@@ -142,7 +142,9 @@ table {
 
 /* Surfaces. Put data-surface on the element that paints a dark or solid
    background so focus rings and native controls inside it stay visible:
-   - "dark": the check-in hero, flow and sidebar Start (white ring, dark keys)
+   - "dark": the check-in: its hero, its flow's page (FocusLayout) and
+     FocusBar, queue, panels and undo strip (white ring, dark keys); the
+     sidebar's check-in button sets no surface
    - "solid": a label solid such as a check-in card (the ring takes the
      on-solid colour: white, or ink on mustard) */
 [data-surface="dark"] {

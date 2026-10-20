@@ -305,6 +305,9 @@ One breakpoint: **1000px** (the same as today's `useIsMobile`).
   (queue, context).
 - Below 1000px the sidebar hides and the tab bar appears, side columns that
   only add context hide, and wide tables scroll sideways inside their card.
+- Signed out, a public page has neither tab bar nor sidebar: one bar with
+  the way in, the foot on a phone and a banner on desktop (§6, "Signed-out
+  public pages").
 
 ## 5. Components
 
@@ -456,13 +459,25 @@ the comment at the head of its file names any artboard it borrows from.
 | Achievements | not drawn | `/achievements` | |
 | Leaderboard | not drawn | `/leaderboard` | |
 | Landing | not drawn | `/` signed out | |
-| Sign in | not drawn | `/sign-in` (keep) | Returns to the address it was opened at (`/` when that is `/sign-in`) |
+| Sign in | not drawn | `/sign-in` (keep) | Returns to the address it was opened at; at `/sign-in`, to the page that sent it there (`/` with none) |
 | Create an account | not drawn | `/create-account` (keep) | |
 | Share to Bluesky | not drawn | sheet over the current route | The composer (`app/Composer.jsx`) |
 | Report | not drawn | sheet over the current route | `screens/moderation/ReportSheet.jsx` |
 | Not found | not drawn | any other address | |
 
-<!-- P6.19: add the signed-out public pages (a profile, a tracker, a challenge, a check-in: app/nav.js#publicPageOf) to this table, and say which addresses show the sign-in signed out (app/gate.js#signedOutView). -->
+Signed out (`app/gate.js#signedOutView`), `/` is the landing and
+`/create-account` Create an account, and four kinds of address are public
+pages, read only (`app/nav.js#publicPageOf`; D-22, "Signed-out public pages"
+below): someone's profile with its tabs and people lists
+(`/profile/:actor[/:tab]`, a DID or a handle, yours too), a tracker's
+permalink and its `/history`, a challenge (`/challenge/:did/:rkey` or its
+permalink) and a check-in (`/activity/:did/:rkey` or the entry's
+permalink). Every other address shows the sign-in there and returns to it:
+`/profile`, `/profile/edit` (in any case), a tracker's `/log` and
+`/edit[/:section]`, a folder, the `/space/…` form (a space read needs a
+session), an unknown tab, any other route, and an address with an empty
+segment inside it or a malformed escape. A trailing slash, the query and the
+hash don't change the answer.
 
 Check-ins, Settings and its pages, Notifications, Achievements and the
 leaderboard sit under You (`app/nav.js#tabForPath`). Other old addresses go
@@ -470,11 +485,13 @@ somewhere near: `/challenges/…` to Groups and challenges, `/folder/…` to
 Trackers, and `/log`, `/quick-log` and `/record` to Home (`app/routes.jsx`
 REDIRECTS). A folder's permalink opens Trackers grouped by folder.
 
-Also keep the `/s` share route (`api/share.js`) and the `?ref=` capture in
-`main.jsx`. From the sign-in pages, OAuth returns to the address they were
-opened at, query included (`screens/auth/authWords.js#returnPathFor`), and
-a failure lands on `/?error=` (`backend/api/oauth/callback.js`). Signed in,
-`/sign-in` and `/create-account` go to `/`.
+Also keep the `/s` share route (`api/share.js`, which never forwards the
+OAuth trip's own params) and the `?ref=` capture in `main.jsx`. From the
+sign-in pages, OAuth returns to the address they were opened at, or the page
+that sent them (router state `from`), query included
+(`screens/auth/authWords.js#returnPathFor`), and a failure lands on
+`/?error=` (`backend/api/oauth/callback.js`). Signed in, `/sign-in` and
+`/create-account` go to `/`.
 
 Built with no artboard, from the primitives (most in Phase 6): the landing,
 sign-in and create account; the running clock and a time tracker's page;
@@ -640,7 +657,72 @@ Just you).
   included, survives the landing, sign-in and first run, and first run ends
   on it.
 
-<!-- P6.19: a "Signed-out public pages" bullet goes here (D-22: what a visitor reads, the one bar, nothing that writes). -->
+- **Signed-out public pages** (D-22, P6.19). A shared link to a profile, a
+  tracker, a challenge or a check-in opens read only for someone who isn't
+  signed in: what the owner's PDS and the public AppView hold, all of it
+  already public on the network, its figures as honest as signed in (a dark,
+  failed or offline AppView says so; no 0 it can't prove). The page sits in
+  the public layout (`app/PublicLayout.jsx`) with one bar holding the way in
+  (`app/PublicBar.jsx`): Create an account (secondary) and Sign in
+  (primary), both links that carry the page, so OAuth returns to it. On a
+  phone the bar is the landing's foot, where the tab bar would be (equal
+  halves at 56px from 360px, stacked below that). On desktop it is a banner across
+  the canvas at the 1120px measure, a hairline under it: the brand, a link
+  to the landing, at the left, and the pair at 52px at the right (the
+  landing's own header keeps its quieter pair: decided in the P6.19
+  review). No
+  sidebar, tab bar, running clock, sync words, shortcuts or sentence.
+  Nothing writes, and nothing links to a page that isn't public: names,
+  standings and invited rows and the people lists lead to profiles, the
+  follower and following counts to the people lists, and Replies on a phone
+  to the check-in's page.
+  - **A profile** has no Follow (in the head or on the people lists), no
+    Track this too and no tile menus; More holds only Open on Bluesky, and
+    Share moves up beside it. Its tabs replace the address rather than push
+    it, so Back never steps through them. Your own DID or handle is just a
+    profile. On desktop it keeps its centred 800px column, Share and More at
+    the right of the back row (decided in the P6.19 review).
+  - **A tracker** is someone else's tracker's page for every tracker, the
+    owner's own included, and `/history` draws the same page. The eyebrow is
+    "Mira Okafor’s tracker" (the handle when there is no name, "Tracker"
+    until the profile answers); no Track this too or its note, no More.
+  - **A challenge** shows its hero, Standings, the people it invites (and
+    "This challenge is invite only…", the one line a visitor's choice turns
+    on) and its notes, with no Share (it posts), More, foot, Invite, note
+    field or "Join it to add a note.", and no note's More. On desktop a rail
+    holding only Invited is named by that card. One that can't be shown says
+    so in a visitor's words ("It may have been deleted, or the link is
+    wrong."; offline "This challenge needs a connection"), never offering to
+    take it off a list.
+  - **A check-in** is its card and replies, with no Like, reply field,
+    privacy sentence or More on the card or a reply. A thread nobody answered
+    says "No replies yet." only once the AppView has proven live this
+    session, else nothing.
+  - **Likes and replies are figures,** not buttons: the outline heart or the
+    bubble and the count, read "4 likes", "2 replies"; nothing while a count
+    is unknown or 0. On a profile's Check-ins, Replies stays a button (the
+    check-in's page on a phone, its thread inline and read only on desktop);
+    the heart beside it looks the same at rest (decided in the P6.19 review).
+  - **Back.** Pushed from another public page, Back pops. Opened cold, a
+    tracker and a check-in go back to the owner's profile ("Profile"), which
+    then counts as the visit's first page; a profile and a challenge are the
+    root of a shared link: on a phone the back slot holds "What is [App
+    name]?" to the landing, drawn as the sign-in page's own top link (no
+    chevron) and carrying the page so the landing's Sign in still returns
+    here, and on desktop nothing (the brand goes there). Never Friends,
+    Groups and challenges or Trackers. A challenge that can't be shown, and
+    a link whose handle no account has (no profile to go back to), offer the
+    same "What is [App name]?" in the card, unless the back slot already is
+    that link.
+  - **The tab** names the page as its h1 does: "Mira Okafor · [App name]",
+    "Followers · Mira Okafor · [App name]", "Run · [App name]", "100 km in
+    November · [App name]", "Mira Okafor’s check-in · [App name]" ("Tracker",
+    "Challenge" or "Check-in" while it loads or can't be shown). Signed in
+    these pages leave the tab as `index.html` names it.
+  - **Off your profile** (unlisted) records reached by a direct link show as
+    they do signed in (§7: the record can still be looked up).
+  - A page whose code didn't load leaves out "Your changes are kept" (§10.5).
+    What the pages leave open is §10.24.
 
 ## 7. Copy
 
@@ -787,7 +869,13 @@ accessibility, product and privacy, a first-time user) led to:
      that handle" ("The link may be mistyped, or the handle may have
      changed."). Your challenges, follows, likes and blocks follow the same
      rule: until they are known, Join, Follow, Track this too, "No challenges
-     yet" and Starting soon wait or say the load failed. A like or reply gate
+     yet" and Starting soon wait or say the load failed. Someone else's
+     tracker or check-in read off its owner's PDS tells the two answers
+     apart: gone ("This check-in is gone", "It may have been deleted, or the
+     link is wrong."), or no answer ("This check-in didn't load", "Its
+     owner's server didn't answer. Try again in a moment.", with Try again;
+     offline "This check-in needs a connection", read again once back).
+     A like or reply gate
      that needs your follow then reads "Likes and replies wait for who you
      follow, which couldn't be loaded." (offline, "…, which loads when
      you're back online."), and a pressed Follow says "Who you follow
@@ -848,7 +936,8 @@ accessibility, product and privacy, a first-time user) led to:
      keeps it.
    - **A page that didn't load** (its code): "Something went wrong" over
      "This page didn't load. Your changes are kept. Reload to try again.",
-     with Reload; in a flow, Leave is the way out. Offline: "This page didn't
+     with Reload; in a flow, Leave is the way out. Signed out (a public page)
+     it is "Reload to try again." alone: a visitor has no changes here. Offline: "This page didn't
      load. It opens when you're back online.", with no Reload; it reloads
      once when the connection returns. An app-wide sheet that can't open
      closes with a toast: "Couldn't open that. Try again." (offline, "That
@@ -950,3 +1039,27 @@ accessibility, product and privacy, a first-time user) led to:
     so.
 23. **Leaving a group** you don't own isn't offered: atproto Spaces has no
     leave call yet.
+24. **Signed-out public pages** (P6.19, §6). What they leave open:
+    - A sign-in started from a public page that fails or is cancelled at the
+      host comes back to the landing (`/?error=`), not to the page: the
+      backend sends every error to its configured frontend URL, the bare
+      origin, since on those paths it can't read the address the sign-in
+      gave it (`backend/api/oauth/callback.js`). The visitor opens the link
+      again.
+    - The page the bar carries to `/sign-in` and `/create-account` is router
+      state (`from`). A reload keeps it (the browser keeps history state),
+      but the sign-in opened in a new tab or from a copied address has none
+      and returns to `/`.
+    - A device whose saved session the backend then refuses boots with the
+      app's chrome around a loading screen (`hadSession()`) before the
+      public page draws, as a flow's address does (item 5).
+    - The preview harness signs in from a public page (the round trip) but
+      can't end a session, so no run goes from signed in back to signed out.
+    - Opened from someone else's card on a phone, a check-in's meta reads
+      "20:12", not "Evening check-in · 20:12" (signed in too): the card
+      hands the page its items but not its check-in.
+    - Cosmetic: on a link whose handle no account has, the check-in's card
+      sits 8px higher than the tracker's (and is 720px wide on desktop to the
+      tracker's 840); the desktop Invited rail card insets its heading 20px
+      to the Standings card's 24px; a single handle part too long for the
+      300px rail breaks mid-word (ListRow's wrap is the fallback).

@@ -113,6 +113,12 @@ getDelegationToken (your PDS, OAuth)
 `partial` is true when a member's host didn't answer, and callers must surface
 that rather than present a short list as the whole group.
 
+Both reads need a session, so nothing in a space is read signed out. The
+public pages a visitor can open (P6.19, `app/nav.js#publicPageOf`) leave out
+the `/space/…` form, which shows the sign-in; behind that,
+`hooks/useSpaceRecord` answers `'signedout'` at once, `hooks/useChallengeRecord`
+says `members` without reading, and a group's notes aren't read.
+
 **There is no relay and no firehose for permissioned data** — the repos are
 deliberately non-rebroadcastable. So the Jetstream consumer and the Supabase
 AppView cannot index any of this, ever. That is why `/spaces/read` exists, and
