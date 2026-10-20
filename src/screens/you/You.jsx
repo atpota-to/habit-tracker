@@ -24,7 +24,7 @@
 // under the whole list, below the fold: they come first, as on a phone
 // (hooks/useYouRail measures the row). The DOM follows what you see on each,
 // so Tab never jumps across.
-import { Fragment, useId } from 'react'
+import { Fragment, useId, useRef } from 'react'
 import { Link } from 'react-router-dom'
 import { Avatar, Button, LevelCard, ListRow, Loading, Section, Skeleton } from '../../ui'
 import { Screen } from '../../app/Screen.jsx'
@@ -34,6 +34,7 @@ import { useAuth } from '../../hooks/useAuth.js'
 import { useAvatarUrl } from '../../hooks/useAvatarUrl.js'
 import { useIsMobile } from '../../hooks/useIsMobile.js'
 import { useLeveling } from '../../hooks/useLeveling.js'
+import { useLoadRetry } from '../../hooks/useLoadRetry.js'
 import { useSupportInfo } from '../../hooks/useSupportInfo.js'
 import { useIsSupporter } from '../../hooks/useSupporters.js'
 import { useYouRail } from '../../hooks/useYouRail.js'
@@ -103,19 +104,25 @@ function Head({ titleId, wearing, phone }) {
 function Progress({ leveling, earned, wearing }) {
   const { status } = useTrackers()
   const streak = useYouStreak()
+  // The same div in every branch: once a Try again lands, focus goes to
+  // the level card that took the failed card's place.
+  const wrap = useRef(null)
+  const again = useLoadRetry('level', status === 'error', {
+    target: () => wrap.current?.querySelector('a, button') || document.getElementById('main'),
+  })
   // Before the first load lands (a new device, no snapshot) the store is
   // empty, so the level would read "Level 1" and "No badges yet": hold the
   // shapes instead; if that load failed, say so (they would never fill).
   if (status === 'error') {
     return (
-      <div className={s.progress}>
-        <LoadFailed />
+      <div ref={wrap} className={s.progress}>
+        <LoadFailed key={again.attempt} again={again} />
       </div>
     )
   }
   if (status !== 'ready') {
     return (
-      <div className={s.progress}>
+      <div ref={wrap} className={s.progress}>
         <Loading label="Loading your level">
           <div className={s.levelSkeleton}>
             <Skeleton width="55%" height={26} />
@@ -133,7 +140,7 @@ function Progress({ leveling, earned, wearing }) {
   const card = levelCardProps(leveling)
   const note = streakNote(streak)
   return (
-    <div className={s.progress}>
+    <div ref={wrap} className={s.progress}>
       <LevelCard
         className={s.levelCard}
         level={card.level}

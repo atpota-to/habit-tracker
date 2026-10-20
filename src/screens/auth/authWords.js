@@ -49,6 +49,8 @@ export function returnPathFor(path) {
   } catch {
     return '/'
   }
+  // Dot segments resolve only here: "/.//host" comes out as "//host".
+  if (!/^\/(?!\/)/.test(url.pathname)) return '/'
   if (/^\/(sign-in|create-account)\/?$/.test(url.pathname)) return '/'
   for (const k of TRIP_PARAMS) url.searchParams.delete(k)
   return url.pathname + url.search

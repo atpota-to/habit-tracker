@@ -40,6 +40,7 @@ import {
 } from '../../ui'
 import { Page } from '../../app/Screen.jsx'
 import { useLeveling } from '../../hooks/useLeveling.js'
+import { useLoadRetry } from '../../hooks/useLoadRetry.js'
 import { useYouBack } from '../../hooks/useYouBack.js'
 import { supabase } from '../../services/supabase.js'
 import { equipBadge, useTrackers } from '../../state/trackerStore.js'
@@ -139,11 +140,11 @@ function Earned({ leveling }) {
  * The page's shapes while the account's first load is still on its way, or,
  * once it has failed (`failed`), what happened in their place.
  */
-function Holding({ back, failed = false }) {
+function Holding({ back, failed = false, again }) {
   if (failed) {
     return (
       <Page name="achievements" title="Achievements" back={back}>
-        <LoadFailed />
+        <LoadFailed key={again.attempt} again={again} />
       </Page>
     )
   }
@@ -171,7 +172,9 @@ export default function Achievements() {
   const back = useYouBack('you')
   const { status } = useTrackers()
   const leveling = useLeveling()
-  if (status !== 'ready') return <Holding back={back} failed={status === 'error'} />
+  // Here, not in the card, which goes when a Try again lands (focus: <main>).
+  const again = useLoadRetry('level', status === 'error')
+  if (status !== 'ready') return <Holding back={back} failed={status === 'error'} again={again} />
   const card = levelCardProps(leveling)
   const { earned, locked, wearing, lost } = badgeGallery(leveling.earnedIds, leveling.equippedBadge)
 

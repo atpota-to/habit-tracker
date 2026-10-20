@@ -1,18 +1,18 @@
 // In place of the level card (You, Achievements) when the account's first
 // load failed with nothing on this device (the store's status 'error'):
-// rather than loading shapes that never fill, it says so here, and the app's
-// toast stands aside while this card is up (state/loadErrorStore.js), so the
-// card announces itself (Empty `live`). Offline, Try again could only fail:
-// the account loads by itself once the device is back online.
+// rather than loading shapes that never fill, it says so here. Its Try again
+// is the parent's (hooks/useLoadRetry, kept where it outlives this card):
+// while the card is up the app's toast stands aside, so the card announces
+// itself (Empty `live`, keyed by `again.attempt` so a second failure says it
+// again); the button stays, busy, while the account loads, and focus moves
+// on when the card goes. Offline, Try again could only fail: the account
+// loads by itself once the device is back online.
 import { Button, Empty, Icons } from '../../ui'
-import { refresh } from '../../state/trackerStore.js'
-import { useLoadErrorCard } from '../../state/loadErrorStore.js'
 import { useSync } from '../../state/syncStore.js'
 
-export default function LoadFailed({ className }) {
+export default function LoadFailed({ className, again }) {
   const { online } = useSync()
   const offline = online === false
-  useLoadErrorCard(true)
   return (
     <Empty
       className={className}
@@ -21,7 +21,7 @@ export default function LoadFailed({ className }) {
       live
       action={
         offline ? undefined : (
-          <Button variant="secondary" onClick={() => refresh().catch(() => {})}>
+          <Button ref={again.ref} variant="secondary" busy={again.busy} busyLabel="Loading" onClick={again.retry}>
             Try again
           </Button>
         )

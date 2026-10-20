@@ -30,7 +30,8 @@
 //                                 whose head prints the handle)
 //
 // Before the first load lands (a new device with no snapshot) the account
-// rows print no value rather than defaults that may not be yours (P6.18).
+// rows print no value rather than defaults that may not be yours (P6.18);
+// Blocked accounts says "None" only once a load has read them all.
 //
 // `layout="list"` is You's one list; `layout="sections"` (with `full`) is the
 // Settings page: the same rows under headings, plus Haptics (on a touch
@@ -41,6 +42,7 @@ import { Button, List, ListRow, ResponsiveSheet, Section } from '../../ui'
 import { CHECKINS_PATH, INVITES_PATH, SPACES_PATH } from '../../app/nav.js'
 import { useLoadRetry } from '../../hooks/useLoadRetry.js'
 import { useMinute } from '../../hooks/useMinute.js'
+import { useOwnRecords } from '../../hooks/useOwnRecords.js'
 import { useReferralInvite } from '../../hooks/useReferralInvite.js'
 import { FromSettingsLink, FromYouLink } from '../../hooks/useYouBack.js'
 import { useSettingsTheme } from '../../hooks/useSettingsTheme.js'
@@ -128,6 +130,7 @@ function useRows({ full, open, theme, referrerName, supporterInHead }) {
   const { items, lastSeen } = useNotifications()
   const support = useSupportInfo()
   const now = useMinute()
+  const own = useOwnRecords()
   const p = preferences?.value
   // A first load with no snapshot: the account's own values aren't in yet.
   const ready = status === 'ready'
@@ -170,7 +173,8 @@ function useRows({ full, open, theme, referrerName, supporterInHead }) {
     { id: 'keys', group: 'device', title: 'Keyboard shortcuts', value: onOffWord(keyboardShortcuts), onClick: () => open('keys') },
     full && canVibrate() ? { id: 'haptics', group: 'device', title: 'Vibrate on a tap', value: when(onOffWord(p?.haptics !== false)), onClick: () => open('haptics') } : null,
     { id: 'notifications', group: 'account', title: 'Notifications', value: notificationsWord(unreadCount(items, lastSeen)), href: '/notifications' },
-    { id: 'blocked', group: 'account', title: 'Blocked accounts', value: when(blockedWord(blocks?.length)), href: '/settings/blocked' },
+    // "None" only once the blocks are known to be all of them (hooks/useOwnRecords).
+    { id: 'blocked', group: 'account', title: 'Blocked accounts', value: own === 'known' || blocks?.length ? blockedWord(blocks?.length) : '', href: '/settings/blocked' },
     { id: 'data', group: 'account', title: 'Your data', value: when('Download'), onClick: () => open('data') },
     full ? { id: 'agent', group: 'account', title: 'Agent access', onClick: () => open('agent') } : null,
     support.showStripe || support.patreonUrl || support.isSupporter
