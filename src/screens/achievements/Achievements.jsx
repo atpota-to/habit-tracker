@@ -9,7 +9,8 @@
 // answers (it also counts invites, which only other people's records hold),
 // else from this device's records. Badges always come from this device.
 // The badge you wear is the one thing written: the progress record's
-// `equippedBadge`, through the offline-first outbox (equipBadge). A badge
+// `equippedBadge`, through the offline-first outbox (equipBadge), and a public
+// one, so its section says so (the page's one privacy sentence). A badge
 // you wore and then lost (a streak badge, once the streak breaks) is still
 // named by the record, so the page says so and offers to take it off.
 //
@@ -19,14 +20,31 @@
 // (You, or anywhere else: hooks/useYouBack).
 import { useRef } from 'react'
 import { Link } from 'react-router-dom'
-import { Button, ChoiceCard, ChoiceGroup, Empty, Icons, LevelCard, List, ListRow, Loading, MainColumn, PageColumns, Rail, Section, Skeleton, SkeletonRow } from '../../ui'
+import {
+  Button,
+  ChoiceCard,
+  ChoiceGroup,
+  Empty,
+  Icons,
+  LevelCard,
+  List,
+  ListRow,
+  Loading,
+  MainColumn,
+  PageColumns,
+  PrivacyNote,
+  Rail,
+  Section,
+  Skeleton,
+  SkeletonRow,
+} from '../../ui'
 import { Page } from '../../app/Screen.jsx'
 import { useLeveling } from '../../hooks/useLeveling.js'
 import { useYouBack } from '../../hooks/useYouBack.js'
 import { supabase } from '../../services/supabase.js'
 import { equipBadge, useTrackers } from '../../state/trackerStore.js'
 import { pushToast } from '../../state/toastStore.js'
-import { badgeGallery, levelCardProps, levelNote, xpRows, xpRowsTotal } from '../../utils/youSettings.js'
+import { badgeGallery, levelCardProps, levelNote, xpDifferenceWords, xpRows, xpRowsTotal } from '../../utils/youSettings.js'
 import { BadgeIcon } from '../you/BadgeIcon.jsx'
 import s from './Achievements.module.css'
 
@@ -71,6 +89,8 @@ function Wear({ earned, wearing, lost }) {
           ))}
         </ChoiceGroup>
       )}
+      {/* Wearing one writes the progress record, which anyone can read (spec 2.4). */}
+      <PrivacyNote kind="public" className={s.note}>The badge you wear is public. It shows beside your name wherever your level does.</PrivacyNote>
     </div>
   )
 }
@@ -88,8 +108,8 @@ function ToEarn({ locked }) {
 
 function Earned({ leveling }) {
   const rows = xpRows(leveling.sources)
-  const counted = xpRowsTotal(rows)
-  const differs = leveling.source === 'appview' && counted !== leveling.xp
+  // The server's total against this device's count: the reason fits which is higher.
+  const differs = leveling.source === 'appview' ? xpDifferenceWords(xpRowsTotal(rows), leveling.xp) : ''
   if (!rows.length) {
     return <p className={s.note}>Nothing yet. Logging, showing up each day and joining challenges all earn XP.</p>
   }
@@ -100,11 +120,7 @@ function Earned({ leveling }) {
           <ListRow key={r.key} title={r.title} subtitle={r.detail} value={<strong>{r.xpText}</strong>} size="lg" />
         ))}
       </List>
-      <p className={s.note}>
-        {differs
-          ? `This device counts ${counted.toLocaleString()} XP. Your total, ${leveling.xp.toLocaleString()} XP, comes from the server, which also sees what other people’s records add.`
-          : 'Streaks and boards earn badges, not XP.'}
-      </p>
+      <p className={s.note}>{differs || 'Streaks and boards earn badges, not XP.'}</p>
     </div>
   )
 }

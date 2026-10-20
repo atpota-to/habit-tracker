@@ -160,13 +160,36 @@
   flex-wrap: nowrap;
 }
 
+/* The pair shares the row (spec 4.1: a secondary to the primary's left).
+   Create an account keeps its words on one line at a tighter pad, and Sign
+   in, the primary, takes the rest: as wide from 390px, wider beyond. */
+.foot .create {
+  --btn-pad: 14px;
+  flex: none;
+  white-space: nowrap;
+}
+
 .foot .signIn {
   flex: 1;
+  min-width: 0;
+  white-space: nowrap;
 }
 
 /* A focused control never parks under the foot (WCAG 2.4.11). */
 :global(html):has(.foot) {
   scroll-padding-bottom: calc(98px + var(--safe-bottom) / 2 + var(--s-4));
+}
+
+/* Below 360px the row can't hold both words: the two stack, Sign in under. */
+@media (max-width: 359.98px) {
+  .foot .wayIn {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  :global(html):has(.foot) {
+    scroll-padding-bottom: calc(162px + var(--safe-bottom) / 2 + var(--s-4));
+  }
 }
 
 /* ---- sections --------------------------------------------------------- */
@@ -323,7 +346,11 @@
     line-height: var(--lh-title-xl);
   }
 
+  /* DD1's week card measure (about 786px), so the day cells keep its
+     proportions rather than stretching across the 1120px page. */
   .week {
+    width: 100%;
+    max-width: 786px;
     margin-top: calc(-1 * var(--s-6));
   }
 

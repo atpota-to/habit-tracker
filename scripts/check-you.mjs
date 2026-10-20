@@ -25,10 +25,10 @@ if (process.env.CHECK_YOU_CHILD !== '1') {
 }
 
 // The clock is pinned to the artboards' moment, as the preview harness pins
-// the browser's: kept utils that read the real clock (utils/leveling.js asks
-// utils/metrics.js#habitStreak for today's streaks with no \`now\`, so the
-// streak badges depend on it) then read the fixture's week, on any day this
-// runs. The moment is checked against the fixture's own below.
+// the browser's: kept utils that read the real clock then read the fixture's
+// week, on any day this runs (utils/leveling.js reads streaks at the \`now\`
+// it is given, which is passed below, and at the real clock without one).
+// The moment is checked against the fixture's own below.
 const PINNED_AT = '2026-10-18T20:20'
 {
   const RealDate = Date
@@ -78,7 +78,7 @@ const now = new Date(ARTBOARD_NOW)
 const fx = buildFixture(PREVIEW_DID, now)
 const state = fx.snapshot
 const prefs = state.preferences.value
-const leveling = deriveLeveling(state)
+const leveling = deriveLeveling({ ...state, now })
 
 // ---------------------------------------------------------------- D16 rows
 check('D16 rows read the fixture as the artboard prints them', () => {
@@ -138,6 +138,11 @@ check('no em dashes and no exclamation marks in any copy', () => {
     Y.updateCheckWords(true),
     Y.updateCheckWords(false),
     Y.updateCheckWords(null),
+    ...['everyone', 'followers', 'following', 'mutuals', 'nobody'].flatMap((m) => [Y.engagementAppliedWords(m, 1), Y.engagementAppliedWords(m, 10)]),
+    Y.xpDifferenceWords(4000, 4160),
+    Y.xpDifferenceWords(4160, 4000),
+    Y.AGENT_ACCESS_WORDS,
+    Y.agentTrackersWords(7),
   ]
   for (const t of texts) {
     ok(!/[—!]/.test(t), `"${t}"`)
@@ -265,6 +270,13 @@ check('the gallery splits earned and locked, and wears only an earned badge', ()
 })
 
 // ---------------------------------------------------------------- XP
+check('streak badges are read at the moment given, not the real clock', () => {
+  ok(leveling.stats.bestStreak > 0, `the fixture has a streak at its moment (${leveling.stats.bestStreak})`)
+  const later = deriveLeveling({ ...state, now: new Date(2027, 2, 1, 12) })
+  eq(later.stats.bestStreak, 0, 'months later, with nothing logged since, no streak is current')
+  eq(later.xp, leveling.xp, 'XP never depends on the clock (streaks feed badges only)')
+})
+
 check('the XP breakdown adds up to the total, biggest first', () => {
   const rows = Y.xpRows(leveling.sources)
   eq(Y.xpRowsTotal(rows), leveling.xp)
@@ -310,6 +322,28 @@ check('a blocked account is named by what resolves, never "that account"', () =>
   eq(bare.name, bare.who)
   eq(bare.initials, 'PR', 'initials from the DID')
   ok(Y.blockedAccountWords('did:plc:aaaaaaaaaaaaaaaaaaaaaaaaone', null).who !== Y.blockedAccountWords('did:plc:aaaaaaaaaaaaaaaaaaaaaaaatwo', null).who, 'two unknown accounts read differently')
+})
+
+check('"Use it for all" says a sentence for every mode, never the label dropped in', () => {
+  eq(Y.engagementAppliedWords('everyone', 10), 'Anyone can like and reply on all 10 trackers now.')
+  eq(Y.engagementAppliedWords('following', 1), 'Only people you follow can like and reply on your tracker now.')
+  eq(Y.engagementAppliedWords('nobody', 10), 'No one can like or reply on any of your 10 trackers now.')
+  eq(Y.engagementAppliedWords('nobody', 1), 'No one can like or reply on your tracker now.')
+  eq(Y.engagementAppliedWords('weird', 3), 'Anyone can like and reply on all 3 trackers now.', 'an unknown mode reads as the default')
+  for (const m of ['everyone', 'followers', 'following', 'mutuals', 'nobody']) ok(!/\b(use|uses)\b/.test(Y.engagementAppliedWords(m, 2)), `no "now use ${m}": ${Y.engagementAppliedWords(m, 2)}`)
+})
+
+check('the XP note gives the reason that fits which total is higher', () => {
+  eq(Y.xpDifferenceWords(4160, 4160), '', 'agreeing totals say nothing')
+  ok(/hasn’t counted your latest/.test(Y.xpDifferenceWords(4172, 4160)) && !/other people/.test(Y.xpDifferenceWords(4172, 4160)), 'the server behind: not counted yet')
+  ok(/other people’s records/.test(Y.xpDifferenceWords(4160, 4260)), 'the server ahead: what others add (invites)')
+  ok(Y.xpDifferenceWords(4172, 4160).startsWith('This device counts 4,172 XP. Your total, 4,160 XP,'), 'both figures, in the locale')
+})
+
+check('agent access names how many trackers the instructions cover', () => {
+  eq(Y.agentTrackersWords(7), 'They name the 7 trackers you log by hand.')
+  eq(Y.agentTrackersWords(1), 'They name the one tracker you log by hand.')
+  eq(Y.agentTrackersWords(0), '', 'none: no reading')
 })
 
 check('"Use it for all" leaves trackers in a space out', () => {

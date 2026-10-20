@@ -6,11 +6,15 @@
 // desktop, on its own line under the handle on a phone, as D15's chip row,
 // so the name and handle stay a pair, and hung under the avatar's row so
 // the avatar, the pair and Edit sit exactly where they do without it), and
-// Edit; the level card (Level 9
+// Edit; your followers and following under them (hooks/useYouFollows: each
+// a link to its list on your profile, /profile/<you>/followers; the
+// followers figure only once the AppView is known to answer, data-map §3.1);
+// the level card (Level 9
 // Committed, XP to the next level, the ink bar, your check-in streak) and
 // your badges, both opening Achievements; then Settings as D16's rows
 // (SettingsRows, the same rows the Settings page shows, less the Support
-// row's "Supporter": the head says it) and Sign out.
+// row's "Supporter": the head says it) and Sign out (less "Signed in as":
+// the head prints the handle).
 //
 // Phone: one column, as D16 (the level card and badges, then Settings).
 // Desktop: the head across the top, Settings in the main column and the
@@ -25,7 +29,7 @@ import { Link } from 'react-router-dom'
 import { Avatar, Button, LevelCard, ListRow, Loading, Section, Skeleton } from '../../ui'
 import { Screen } from '../../app/Screen.jsx'
 import SyncStatus from '../../app/SyncStatus.jsx'
-import { SETTINGS_PATH } from '../../app/nav.js'
+import { SETTINGS_PATH, profilePath } from '../../app/nav.js'
 import { useAuth } from '../../hooks/useAuth.js'
 import { useAvatarUrl } from '../../hooks/useAvatarUrl.js'
 import { useIsMobile } from '../../hooks/useIsMobile.js'
@@ -34,6 +38,7 @@ import { useSupportInfo } from '../../hooks/useSupportInfo.js'
 import { useIsSupporter } from '../../hooks/useSupporters.js'
 import { useYouRail } from '../../hooks/useYouRail.js'
 import { FromYouLink } from '../../hooks/useYouBack.js'
+import { useYouFollows } from '../../hooks/useYouFollows.js'
 import { useYouStreak } from '../../hooks/useYouStreak.js'
 import { useTrackers } from '../../state/trackerStore.js'
 import { effectiveProfile } from '../../utils/profile.js'
@@ -52,6 +57,8 @@ function Head({ titleId, wearing, phone }) {
   const support = useSupportInfo()
   const listed = useIsSupporter(session?.did || null)
   const supporter = support.isSupporter || listed
+  const { followers, following } = useYouFollows()
+  const actor = session?.handle || session?.did
   return (
     <header className={s.head}>
       <Avatar name={name} src={avatarUrl || undefined} size={60} className={s.avatar} />
@@ -69,11 +76,19 @@ function Head({ titleId, wearing, phone }) {
         </div>
         {showHandle && <span className={s.handle}>@{session.handle}</span>}
       </div>
-      {supporter && phone && (
-        <div className={s.meta}>
-          <SupporterBadge />
-        </div>
-      )}
+      <div className={s.meta}>
+        {supporter && phone && <SupporterBadge />}
+        {actor && (
+          <span className={s.counts}>
+            <Link to={profilePath(actor, 'followers')} className={s.count}>
+              {followers.figure && <strong>{followers.figure}</strong>} {followers.noun}
+            </Link>
+            <Link to={profilePath(actor, 'following')} className={s.count}>
+              {following.figure && <strong>{following.figure}</strong>} {following.noun}
+            </Link>
+          </span>
+        )}
+      </div>
       <Button variant="secondary" size="sm" pill href="/profile/edit" linkAs={Link} aria-label="Edit your profile" className={s.edit}>
         Edit
       </Button>
@@ -155,7 +170,7 @@ export default function You() {
       className={s.settings}
       action={{ label: 'All settings', href: SETTINGS_PATH, linkAs: Link }}
     >
-      <SettingsRows layout="list" labelledBy={settingsId} supporterInHead />
+      <SettingsRows layout="list" labelledBy={settingsId} supporterInHead handleInHead />
     </Section>
   )
   const rail = phone ? undefined : railFits ? 'beside' : 'above'

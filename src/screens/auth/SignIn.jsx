@@ -12,7 +12,9 @@
 // deep link too. Back from the host restores the page from the back/forward
 // cache with its busy state, so a restore unlocks the button (useRestored).
 // At /sign-in the way back leads to the landing; on a deep link, where there
-// is nothing to go back to, "What is [App name]?" does. Offline, Sign in
+// is nothing to go back to, "What is [App name]?" does, carrying the link
+// along (location state `from`): the landing hands it back to /sign-in and
+// /create-account, so OAuth still returns to it. Offline, Sign in
 // stays on the page and says why (the redirect would only reach the
 // browser's own offline page).
 import { useRef, useState } from 'react'
@@ -38,9 +40,13 @@ export default function SignIn() {
   // Presses made offline: each one says so again (a fresh alert).
   const [offlineTries, setOfflineTries] = useState(0)
   const field = useRef(null)
-  const { pathname } = useLocation()
+  const location = useLocation()
+  const { pathname } = location
   useRestored(() => setBusy(false))
   const fromLanding = /^\/sign-in\/?$/.test(pathname)
+  // Where OAuth returns: this deep link, or at /sign-in the one the landing
+  // carried here ('/' with none).
+  const returnTo = fromLanding ? returnPathFor(location.state?.from) : returnPathFor(pathname)
   const back = useBack('/', 'Back')
 
   const submit = (e) => {
@@ -65,7 +71,7 @@ export default function SignIn() {
     setError(null)
     setBusy(true)
     try {
-      login(h)
+      login(h, { redirectPath: returnTo })
     } catch (err) {
       setBusy(false)
       setError(signInErrorWords(err?.message || 'error'))
@@ -85,7 +91,7 @@ export default function SignIn() {
             Back
           </BackLink>
         ) : (
-          <Button variant="text" size="sm" href="/" linkAs={Link}>
+          <Button variant="text" size="sm" href="/" linkAs={Link} state={{ from: returnTo }}>
             What is {APP_NAME}?
           </Button>
         )
@@ -119,11 +125,11 @@ export default function SignIn() {
       </form>
       <div className={s.or}>
         <p className={s.small}>New to the AT Protocol?</p>
-        <Button variant="secondary" href="/create-account" linkAs={Link} state={{ from: returnPathFor(pathname) }}>
+        <Button variant="secondary" href="/create-account" linkAs={Link} state={{ from: returnTo }}>
           Create an account
         </Button>
       </div>
-      <PrivacyNote kind="public">
+      <PrivacyNote kind="public" className={s.inset}>
         What you log is saved to your own account, where anyone can look it up. New trackers start off your profile.
       </PrivacyNote>
     </AuthFrame>

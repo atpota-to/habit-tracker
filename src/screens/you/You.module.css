@@ -62,12 +62,55 @@
   flex: none;
 }
 
+/* The row under the pair: the supporter chip (a phone) and your followers
+   and following, two links with a 44px target round their 20px line (D15's
+   counts), wrapping as a pair. Centred in the 44px row, the chip keeps
+   D15's 10px under the pair. */
 .meta {
   grid-row: 2;
-  grid-column: 2;
+  grid-column: 2 / 4;
   display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: 14px;
   min-width: 0;
-  margin-top: 5px;
+  font-size: var(--fs-secondary);
+  line-height: var(--lh-secondary);
+  color: var(--dim);
+}
+
+.meta:empty {
+  display: none;
+}
+
+.counts {
+  display: inline-flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  column-gap: 14px;
+  white-space: nowrap;
+}
+
+.count {
+  min-height: var(--target);
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  border-radius: var(--r-segment);
+  color: var(--dim);
+  text-decoration: none;
+}
+
+.count strong {
+  color: var(--ink);
+  font-weight: var(--fw-heavy);
+}
+
+@media (hover: hover) {
+  .count:hover {
+    text-decoration: underline;
+    text-underline-offset: 0.15em;
+  }
 }
 
 .name {

@@ -17,12 +17,15 @@
 // sections. An OAuth error returns here (the backend sends every failure to
 // the bare origin), so useAuth().authError is said at the top in the
 // sign-in's words. The tab reads "[App name] · Check in once or twice a day".
+// A visitor sent here from a shared link's sign-in ("What is [App name]?",
+// location state `from`) keeps it: Sign in and Create an account carry it
+// on, so OAuth still returns to the link (screens/auth/SignIn.jsx).
 //
 // No route of its own: the root's gate draws it at / while nobody is signed
 // in (app/AppRoot.jsx). Its main is data-screen="landing", in the signed-out
 // shell (data-shell="signin"), so the harness tells it from the sign-in page.
 import { useId, useMemo, useRef, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useLocation } from 'react-router-dom'
 import {
   AlertIcon,
   Board,
@@ -54,7 +57,7 @@ import { landingModel } from '../../utils/landingModel.js'
 import { landingMoment } from '../../utils/landingSample.js'
 import { dayKey } from '../../utils/dates.js'
 import Brand, { APP_NAME } from '../auth/Brand.jsx'
-import { signInErrorWords } from '../auth/authWords.js'
+import { returnPathFor, signInErrorWords } from '../auth/authWords.js'
 import { useDocumentTitle } from '../auth/useDocumentTitle.js'
 import DataLevels from './DataLevels.jsx'
 import s from './Landing.module.css'
@@ -121,14 +124,16 @@ function SampleTile({ tracker, model, phone }) {
 /**
  * The way in: Sign in and Create an account. `quiet` is the desktop header's
  * pair (outline and text), so the hero's Sign in stays the one ink button.
+ * `from` is the shared link the visitor came from ('/' with none): both
+ * pages return there after OAuth.
  */
-function WayIn({ size = 'lg', quiet = false, className }) {
+function WayIn({ size = 'lg', quiet = false, from = '/', className }) {
   return (
     <div className={[s.wayIn, className].filter(Boolean).join(' ')}>
-      <Button variant={quiet ? 'text' : 'secondary'} size={size} href={CREATE} linkAs={Link} state={{ from: '/' }}>
+      <Button variant={quiet ? 'text' : 'secondary'} size={size} href={CREATE} linkAs={Link} state={{ from }} className={s.create}>
         Create an account
       </Button>
-      <Button variant={quiet ? 'outline' : 'primary'} size={size} href={SIGN_IN} linkAs={Link} className={s.signIn}>
+      <Button variant={quiet ? 'outline' : 'primary'} size={size} href={SIGN_IN} linkAs={Link} state={{ from }} className={s.signIn}>
         Sign in
       </Button>
     </div>
@@ -204,6 +209,8 @@ export default function Landing() {
   const phone = useIsMobile()
   const { authError } = useAuth()
   const errorWords = signInErrorWords(authError)
+  // The shared link a sign-in sent the visitor here from, if any.
+  const from = returnPathFor(useLocation().state?.from)
   const now = useMinute()
   // The sample is drawn at the Sunday evening on or before now, so it only
   // changes when a new week begins.
@@ -228,7 +235,7 @@ export default function Landing() {
       <Screen name="landing" labelledBy={titleId} className={s.screen}>
         <header className={s.top}>
           <Brand />
-          {!phone && <WayIn size="sm" quiet className={s.topWay} />}
+          {!phone && <WayIn size="sm" quiet from={from} className={s.topWay} />}
         </header>
 
         <div className={s.page}>
@@ -244,7 +251,7 @@ export default function Landing() {
                 Check in once or twice a day. Track anything.
               </h1>
               <p className={s.lede}>Your data lives in your own account.</p>
-              {!phone && <WayIn />}
+              {!phone && <WayIn from={from} />}
               <p className={s.small}>Sign in with Bluesky, or any account on the AT Protocol.</p>
             </div>
             <div className={s.heroSample}>
@@ -332,10 +339,10 @@ export default function Landing() {
               <h2 className={s.h2}>Start with what you already keep track of</h2>
               <p>Pick a few things, say when to check in, and that’s it. You can change any of it later.</p>
               <div className={s.wayIn}>
-                <Button variant="outline" href={CREATE} linkAs={Link} state={{ from: '/' }}>
+                <Button variant="outline" href={CREATE} linkAs={Link} state={{ from }}>
                   Create an account
                 </Button>
-                <Button variant="outline" href={SIGN_IN} linkAs={Link}>
+                <Button variant="outline" href={SIGN_IN} linkAs={Link} state={{ from }}>
                   Sign in
                 </Button>
               </div>
@@ -345,7 +352,7 @@ export default function Landing() {
 
         {phone && (
           <div className={s.foot}>
-            <WayIn />
+            <WayIn from={from} />
           </div>
         )}
       </Screen>

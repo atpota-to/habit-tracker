@@ -86,7 +86,7 @@ function Joined({ m, stats }) {
         <p className={s.reading}>
           <span className={s.figure}>{reading.figure}</span> <span className={s.noun}>{reading.noun}</span>
         </p>
-        <p className={s.line}>{`${m.xp.toLocaleString('en-GB')} XP toward your level so far.`}</p>
+        <p className={s.line}>{`${m.xp.toLocaleString()} XP toward your level so far.`}</p>
       </>
     )
   } else {

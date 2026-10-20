@@ -76,6 +76,25 @@ export function engagementChoices() {
 export const ENGAGEMENT_SCOPE = 'For new trackers'
 export const ENGAGEMENT_SHEET_WORDS = 'New trackers start with this. Each tracker can change it in its own settings.'
 
+/**
+ * The toast after "Use it for all": one sentence per mode, so each reads as
+ * a sentence ("Anyone can like and reply on all 10 trackers now."), never
+ * the option's label dropped into a frame. `n` is how many trackers it
+ * stamped.
+ */
+export function engagementAppliedWords(mode, n) {
+  const c = Math.max(0, Math.floor(Number(n) || 0))
+  const all = c === 1 ? 'your tracker' : `all ${c} trackers`
+  const who = {
+    everyone: 'Anyone',
+    followers: 'Only people who follow you',
+    following: 'Only people you follow',
+    mutuals: 'Only people you follow who follow you back',
+  }
+  if (mode === 'nobody') return `No one can like or reply on ${c === 1 ? 'your tracker' : `any of your ${c} trackers`} now.`
+  return `${who[mode] || who.everyone} can like and reply on ${all} now.`
+}
+
 /** Show my streak on my profile (D-10, D-16): absent is off. */
 export const showStreakOf = (preferences) => preferences?.showStreak === true
 export const onOffWord = (on) => (on ? 'On' : 'Off')
@@ -409,6 +428,21 @@ export function xpRows(sources = []) {
 /** The sum of the breakdown, to tell the AppView's total from this device's. */
 export const xpRowsTotal = (rows) => (rows || []).reduce((n, r) => n + (Number(r.xp) || 0), 0)
 
+/**
+ * Achievements' note when the server's total and this device's count differ,
+ * with the reason that fits the direction: a server total under the count
+ * hasn't caught up with the latest records yet (most often right after
+ * logging); one over it also sees what other people's records add (invites).
+ * '' when they agree.
+ */
+export function xpDifferenceWords(counted, xp) {
+  const here = Math.max(0, Number(counted) || 0)
+  const total = Math.max(0, Number(xp) || 0)
+  if (here === total) return ''
+  const start = `This device counts ${here.toLocaleString()} XP. Your total, ${total.toLocaleString()} XP, comes from the server`
+  return here > total ? `${start}, which hasn’t counted your latest yet.` : `${start}, which also sees what other people’s records add.`
+}
+
 /* ==========================================================================
    Sign out
    ========================================================================== */
@@ -496,6 +530,16 @@ export function blockedAccountWords(did, p) {
 /** What "Your data" saves, in plain words (exportData.js#exportDocument holds exactly these). */
 export const YOUR_DATA_WORDS =
   'Your trackers and entries, check-ins, folders, challenges, boards, follows, likes, blocks, profile and settings as one file, saved to this device. Your replies aren’t in it yet. Your account keeps it all; this is a copy.'
+
+/** What "Agent access" hands over (utils/agentInstructions.js), in plain words. */
+export const AGENT_ACCESS_WORDS = 'Instructions for an AI agent, like Claude, to read your trackers and log to them in your own account. The app isn’t in between.'
+
+/** The sheet's reading: how many trackers the instructions name, or ''. */
+export function agentTrackersWords(n) {
+  const c = Math.max(0, Math.floor(Number(n) || 0))
+  if (!c) return ''
+  return c === 1 ? 'They name the one tracker you log by hand.' : `They name the ${c} trackers you log by hand.`
+}
 
 /** The toast after "Check for a new version": true found, false none, null couldn't check. */
 export function updateCheckWords(found) {

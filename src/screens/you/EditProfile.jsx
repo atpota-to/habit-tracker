@@ -1,12 +1,13 @@
 // Edit your profile (/profile/edit; plan P5.5; not drawn, built from the
-// primitives): your photo and banner, your name, your bio with a count, and
+// primitives): your picture and banner, your name, a few words about you
+// with a count (first run's words for the same fields: ProfileStep), and
 // Import from Bluesky when there is a Bluesky profile to copy. The record is
 // your app profile (`to.atpota.tracker.profile`), which wins field by field
 // over Bluesky's wherever the app shows you.
 //
-// A field left empty, or a photo removed, falls back to your Bluesky one
+// A field left empty, or a picture removed, falls back to your Bluesky one
 // (utils/profile.js#effectiveProfile), and the page says so where it applies.
-// The words save offline (the outbox); a photo or a banner is uploaded first
+// The words save offline (the outbox); a picture or a banner is uploaded first
 // and needs a connection, which the page says when there is none. Save and
 // Cancel sit in the foot (the bottom bar on a phone, spec §4.1). While
 // something is unsaved, leaving (Cancel, Back, a tab, a reload) asks first.
@@ -26,16 +27,16 @@ import s from './EditProfile.module.css'
 const isImage = (f) => !!f && /^image\//.test(f.type || '')
 
 /**
- * A picture (photo or banner): its preview, Add or Change, and Remove.
- * `saved` says whether the app profile holds one now (a Bluesky photo shown
+ * A picture (your picture or the banner): its preview, Choose, and Remove.
+ * `saved` says whether the app profile holds one now (a Bluesky picture shown
  * as a fallback isn't ours to remove). `fallback` is what shows once it is
- * removed ("Your Bluesky photo shows instead."), said while a removal waits.
+ * removed ("Your Bluesky picture shows instead."), said while a removal waits.
  */
 function Picture({ kind, draft, saved, online, preview, fallback }) {
   const inputRef = useRef(null)
   const addRef = useRef(null)
   const labelId = useId()
-  const what = kind === 'avatar' ? 'photo' : 'banner'
+  const what = kind === 'avatar' ? 'picture' : 'banner'
   const pick = (e) => {
     const file = e.target.files?.[0]
     e.target.value = ''
@@ -68,13 +69,13 @@ function Picture({ kind, draft, saved, online, preview, fallback }) {
   return (
     <div className={s.picture} role="group" aria-labelledby={labelId}>
       <FieldLabel id={labelId} as="span">
-        {kind === 'avatar' ? 'Photo' : 'Banner'}
+        {kind === 'avatar' ? 'Picture' : 'Banner'}
       </FieldLabel>
       <div className={kind === 'avatar' ? s.avatarRow : s.bannerCol}>
         {preview}
         <div className={s.pictureActions}>
           <Button ref={addRef} variant="secondary" size="sm" onClick={() => inputRef.current?.click()} disabled={!online}>
-            {draft.url ? `Change ${what}` : `Add a ${what}`}
+            {draft.url ? `Choose another ${what}` : `Choose a ${what}`}
           </Button>
           {second && (
             <Button variant="text" size="sm" onClick={second.onClick}>
@@ -136,7 +137,7 @@ export default function EditProfile() {
 
   const bskyName = session?.displayName || ''
   const name = d.displayName.trim() || bskyName || d.effective.handle || 'You'
-  // Removing your photo here shows your Bluesky one again: preview that.
+  // Removing your picture here shows your Bluesky one again: preview that.
   const bskyPhoto = d.effective.bskyAvatarUrl || null
   const avatarSrc = d.avatar.draft === 'remove' ? bskyPhoto : d.avatar.url
   const avatarPreview = <Avatar name={name} src={avatarSrc || undefined} size={76} />
@@ -165,10 +166,10 @@ export default function EditProfile() {
               saved={!!d.effective.avatarBlob}
               online={online}
               preview={avatarPreview}
-              fallback={bskyPhoto ? 'Your Bluesky photo shows instead.' : ''}
+              fallback={bskyPhoto ? 'Your Bluesky picture shows instead.' : ''}
             />
             <Picture kind="banner" draft={d.banner} saved={!!d.effective.bannerBlob} online={online} preview={bannerPreview} />
-            {!online && <p className={s.note}>You’re offline. Photos need a connection to upload; your name and bio save now and sync later.</p>}
+            {!online && <p className={s.note}>You’re offline. A picture needs a connection to save. The rest saves now and syncs later.</p>}
 
             <Field
               label="Name"
@@ -180,13 +181,13 @@ export default function EditProfile() {
               onChange={(e) => d.setDisplayName(e.target.value)}
             />
             <TextArea
-              label="Bio"
+              label="About you"
               note="optional"
               value={d.description}
               maxLength={BIO_MAX}
               showCount
               rows={4}
-              hint={session?.description ? 'Leave it empty to use your Bluesky bio.' : undefined}
+              hint={session?.description ? 'Leave it empty to use what your Bluesky profile says.' : undefined}
               onChange={(e) => d.setDescription(e.target.value)}
             />
 
@@ -197,7 +198,7 @@ export default function EditProfile() {
                     Import from Bluesky
                   </Button>
                 </div>
-                <p className={s.note}>Copies your Bluesky name, bio, photo and banner here. You can still change them after.</p>
+                <p className={s.note}>Copies your Bluesky name, picture, banner and words about you here. You can still change them after.</p>
               </div>
             )}
 

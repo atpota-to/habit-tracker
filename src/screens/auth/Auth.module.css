@@ -101,3 +101,18 @@
   line-height: var(--lh-caption);
   color: var(--dim);
 }
+
+/* On a phone the words sit at 22px (spec 3.5's headings, the landing's and
+   first run's edge, the host rows' text); fields and buttons keep the 16px
+   gutter. The desktop card insets everything alike. */
+.inset,
+.small {
+  padding: 0 calc(var(--gutter-title) - var(--gutter));
+}
+
+@media (min-width: 1000px) {
+  .inset,
+  .small {
+    padding: 0;
+  }
+}

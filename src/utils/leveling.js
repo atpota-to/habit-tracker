@@ -129,8 +129,10 @@ export const BADGES_BY_ID = Object.fromEntries(BADGES.map((b) => [b.id, b]))
 // ---- derivation -------------------------------------------------------------
 // Roll the store's raw records up into the counts used by XP + badges. `state`
 // is the trackerStore shape ({ trackers, entriesByTracker, folders, challenges,
-// participations, follows, likes, dashboards }).
+// participations, follows, likes, dashboards }), plus an optional `now` (a
+// Date: the moment streaks are read at; the real clock without one).
 export function deriveStats(state = {}) {
+  const now = state.now instanceof Date && !Number.isNaN(state.now.getTime()) ? state.now : new Date()
   const trackers = state.trackers || []
   const entriesByTracker = state.entriesByTracker || {}
   const byUri = Object.fromEntries(trackers.map((t) => [t.uri, t]))
@@ -177,9 +179,9 @@ export function deriveStats(state = {}) {
     if (goalOf(t)?.type === 'streak') {
       const sub = substrateOf(t)
       if (sub === 'number') {
-        streakSum += habitStreak(entriesByTracker[t.uri] || [], habitPeriod(t), habitTarget(t))
+        streakSum += habitStreak(entriesByTracker[t.uri] || [], habitPeriod(t), habitTarget(t), now)
       } else if (sub === 'time') {
-        streakSum += habitStreak(dailyItemCounts(entriesByTracker[t.uri] || []), habitPeriod(t), habitTarget(t))
+        streakSum += habitStreak(dailyItemCounts(entriesByTracker[t.uri] || []), habitPeriod(t), habitTarget(t), now)
       }
     }
     // Only MANUAL milestones earn XP — linked (derived) completions carry no
@@ -193,7 +195,7 @@ export function deriveStats(state = {}) {
     autoEntries,
     activeDays: days.size,
     streakSum,
-    bestStreak: bestStreakOf(trackers, entriesByTracker),
+    bestStreak: bestStreakOf(trackers, entriesByTracker, now),
     milestones,
     trackers: trackers.length,
     folders: (state.folders || []).length,
@@ -207,7 +209,7 @@ export function deriveStats(state = {}) {
   }
 }
 
-function bestStreakOf(trackers, entriesByTracker) {
+function bestStreakOf(trackers, entriesByTracker, now) {
   let best = 0
   for (const t of trackers) {
     if (goalOf(t)?.type !== 'streak') continue
@@ -219,7 +221,7 @@ function bestStreakOf(trackers, entriesByTracker) {
           ? dailyItemCounts(entriesByTracker[t.uri] || [])
           : null
     if (!series) continue
-    best = Math.max(best, habitStreak(series, habitPeriod(t), habitTarget(t)))
+    best = Math.max(best, habitStreak(series, habitPeriod(t), habitTarget(t), now))
   }
   return best
 }

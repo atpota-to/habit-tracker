@@ -57,6 +57,14 @@
   display: inline-flex;
   align-items: center;
   gap: var(--s-1);
+  min-width: 0;
+}
+
+/* The sync words beside the count (spec 10.5's top right); a long reading
+   gives way before the count and Skip do. */
+.topSync {
+  flex: 0 1 auto;
+  margin-right: var(--s-1);
 }
 
 .step {
@@ -343,14 +351,6 @@
 
 .whoRow:last-child {
   box-shadow: none;
-}
-
-.dataWorks {
-  margin-top: var(--s-3);
-}
-
-.dataBody {
-  padding: var(--s-3) 0 0;
 }
 
 .swatch {

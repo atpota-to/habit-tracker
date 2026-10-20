@@ -118,7 +118,7 @@ export function countWords({ count = 0, state = 'dark', online = true, loading =
   const c = failed ? 0 : Math.max(0, Math.floor(Number(count) || 0))
   if (state === 'dark') return { known: false, figure: '', noun: '', line: 'Counting who joined comes online soon. Your link works now.' }
   if (loading) return { known: false, figure: '', noun: '', line: '' }
-  if (c > 0) return { known: true, figure: c.toLocaleString('en-GB'), noun: c === 1 ? 'person' : 'people', line: '' }
+  if (c > 0) return { known: true, figure: c.toLocaleString(), noun: c === 1 ? 'person' : 'people', line: '' }
   if (online === false) return { known: false, figure: '', noun: '', line: 'You’re offline. Counting who joined needs a connection.' }
   if (failed) return { known: false, figure: '', noun: '', line: 'Couldn’t count who joined just now.' }
   if (state === 'unknown') return { known: false, figure: '', noun: '', line: 'Nobody yet, as far as the app can tell. The count may still be coming online.' }

@@ -1,9 +1,13 @@
 // "How your data works" in the three visibility words (spec 7): Public, Off
 // your profile, and a private space with SPACE_COPY.notEncrypted after it.
-// One source for the landing and first run (D0b's "Who can see each one"),
-// so the two never drift apart.
+// The landing's (first run says the same in D0b's one sentence, SetupStep).
+// "New trackers start here" is the new-account default (D-6), true for
+// whoever reads the landing. A visitor's account may not get spaces yet (they
+// need this app to switch them on and the host to serve them, and the
+// landing can't know which), so the space card says so rather than promise
+// one.
 //
-//   <DataLevels />                    a stack of sunken cards (a phone, first run)
+//   <DataLevels />                    a stack of sunken cards (a phone)
 //   <DataLevels layout="landing" />   on desktop, three surface cards in a row
 import { Icons } from '../../ui'
 import { SPACE_COPY } from '../../constants/spaces.js'
@@ -26,7 +30,7 @@ export const DATA_WORDS = [
     id: 'space',
     icon: <Icons.lock size={20} />,
     word: 'A private space',
-    text: 'Only the people in it can ask for it.',
+    text: 'Only the people in it can ask for it. Spaces are new, so you may not be able to make one yet.',
     more: SPACE_COPY.notEncrypted,
   },
 ]

@@ -5,7 +5,8 @@
 // windows, reminders and Later are deleted (trackerStore.resetTrackers ->
 // checkinDevice.forgetCheckinDeviceAccount) and, being off the PDS (D-1),
 // don't come back. With neither it signs out at once. Signing out resets the
-// stores and reloads to the sign-in page.
+// stores and reloads to the sign-in page. "Signed in as @handle" sits beside
+// it, except where the screen's head already prints the handle (You).
 import { useState } from 'react'
 import { Button, ResponsiveSheet } from '../../ui'
 import { useAuth } from '../../hooks/useAuth.js'
@@ -14,7 +15,7 @@ import { useSync } from '../../state/syncStore.js'
 import { hasDeviceCheckinSettings, signOutMessage } from '../../utils/youSettings.js'
 import s from './Settings.module.css'
 
-export default function SignOut() {
+export default function SignOut({ handleInHead = false }) {
   const { session, logout } = useAuth()
   const { pending } = useSync()
   const device = useCheckinDevice()
@@ -37,7 +38,7 @@ export default function SignOut() {
       <Button variant="secondary" size="sm" busy={leaving && !asking} busyLabel="Signing out" onClick={() => (warning ? setAsking(true) : signOut())}>
         Sign out
       </Button>
-      {session?.handle && <p className={s.signedIn}>Signed in as @{session.handle}</p>}
+      {session?.handle && !handleInHead && <p className={s.signedIn}>Signed in as @{session.handle}</p>}
       <ResponsiveSheet
         open={asking}
         onClose={() => !leaving && setAsking(false)}
