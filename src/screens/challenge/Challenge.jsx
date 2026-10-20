@@ -18,15 +18,21 @@
 //     cross-user board from the AppView once it is online, and until then
 //     your own figure with an honest note (one still to start says its
 //     standings start when it does; an empty board says nobody has logged
-//     yet only once the AppView is known to be live, data-map §3.1, and the
-//     owner's edit keeps "nobody else has joined" locked until then; a read
-//     that failed says so);
+//     yet only once its own read answered and the AppView is known to be
+//     live, data-map §3.1, and the owner's edit keeps "nobody else has
+//     joined" locked until then; a read that failed says so, with Try again,
+//     or offline that it needs a connection; while the board reads, the
+//     hero's figure waits too, rather than your own figure turning into a
+//     rank);
 //   - the people it invites, for an invite-only public challenge;
 //   - the foot: Invite and the main log action for the tracker you count it
 //     with, named for it ("Log Run", "Start Reading"; the log sheet, or the
 //     clock), or Join (D14's sheet) when you are not in it (or the tracker
-//     you joined with is gone). "Hide my rank" is not offered: no record can
-//     say it yet;
+//     you joined with is gone). Not being in it is known only once the store
+//     has loaded your challenges (hooks/useOwnRecords): until then neither is
+//     offered (Join would rewrite your place in it), and after a failed load
+//     the foot says so with Try again. "Hide my rank" is not offered: no
+//     record can say it yet;
 //   - Notes (Notes.jsx): the people in it leave notes for each other;
 //   - Report (the one report sheet, screens/moderation/ReportSheet.jsx), from
 //     More, for a challenge someone else made,
@@ -58,6 +64,7 @@ import {
   ResponsiveSheet,
   RowIcon,
   Section,
+  Skeleton,
   SkeletonText,
   SolidHero,
   SolidPanel,
@@ -96,6 +103,9 @@ import { useChallengeBoard } from '../../hooks/useChallengeBoard.js'
 import { useChallengePeople } from '../../hooks/useChallengePeople.js'
 import { cachedChallenge } from '../../hooks/useChallengeRecord.js'
 import { useFriendsAppView } from '../../hooks/useFriendsAppView.js'
+import { useOwnRecords } from '../../hooks/useOwnRecords.js'
+import { useRetryFocus } from '../../hooks/useRetryFocus.js'
+import { useLoadErrorCard } from '../../state/loadErrorStore.js'
 import { forgetGroupChallenge } from '../../hooks/useGroups.js'
 import { startClockWithToast, stopClockWithToast, useTrackerClock } from '../../hooks/useTrackerClock.js'
 import { mainAction } from '../../utils/trackerPage.js'
@@ -126,6 +136,8 @@ import { colorIdOf } from '../../utils/trackerGlyph.js'
 import JoinSheet from './JoinSheet.jsx'
 import InviteSheet from './InviteSheet.jsx'
 import Notes from './Notes.jsx'
+import ReadFailed from '../friends/ReadFailed.jsx'
+import { useStoreRetry } from '../groups/OwnUnknown.jsx'
 import { reportItem } from '../moderation/items.jsx'
 import s from './Challenge.module.css'
 
@@ -157,7 +169,7 @@ function boardRows(ranked, v, { days = false } = {}) {
  * the page (utils/trackerPage.js#mainAction for the tracker you count it
  * with), so the page knows whether there is a foot at all.
  */
-function Foot({ main, tracker, join, canInvite, onInvite, onJoin, color, size = 'lg', className }) {
+function Foot({ main, tracker, join, canInvite, onInvite, onJoin, retry = null, color, size = 'lg', className }) {
   const name = tracker?.value?.name || ''
   const onMain = () => {
     if (!main || !tracker) return
@@ -169,12 +181,18 @@ function Foot({ main, tracker, join, canInvite, onInvite, onJoin, color, size = 
     else if (main.kind === 'unarchive') toggleArchive(tracker)
     else openLogSheet(tracker.uri)
   }
-  if (!main && !join && !canInvite) return null
+  if (!main && !join && !canInvite && !retry) return null
   return (
     <div className={[s.foot, className].filter(Boolean).join(' ')} data-label={color}>
       {canInvite && (
-        <Button variant="secondary" size={size} onClick={onInvite} full={!main && !join}>
+        <Button variant="secondary" size={size} onClick={onInvite} full={!main && !join && !retry}>
           Invite
+        </Button>
+      )}
+      {retry && (
+        // Your challenges didn't load: whether you're in this one waits on them.
+        <Button variant="secondary" size={size} full onClick={retry.onClick} busy={retry.busy} busyLabel="Loading again">
+          Try again
         </Button>
       )}
       {main && (
@@ -198,8 +216,11 @@ function StandingsBlock({ challenge, board, joined, tracker, trackerGone, counte
   const days = board.measure === 'days'
   const upcoming = phaseOf(v, now) === 'upcoming'
   const rows = boardRows(board.ranked, v, { days })
+  // A Try again that brings the board back takes its button away.
+  const wrap = useRetryFocus()
   let body
-  if (board.loading && !rows.length) {
+  // A read that failed stays on screen while Try again reads it again (busy).
+  if (board.loading && !rows.length && !board.error) {
     body = (
       <Loading label="Loading the standings">
         <SkeletonText lines={3} />
@@ -217,6 +238,26 @@ function StandingsBlock({ challenge, board, joined, tracker, trackerGone, counte
   } else {
     // Before it starts there is nothing of yours to count yet.
     const mine = trackerGone || upcoming ? null : standingFor({ v, status: board.status, entries: tracker ? entriesFor(tracker.uri) : null, now })
+    const from = tracker?.value?.name || 'your tracker'
+    // Ink with the alert icon and Try again online; offline, that it needs a connection.
+    const failed = (online, offline) => (
+      <ReadFailed onRetry={board.retry ? wrap(board.retry) : undefined} busy={board.loading} offline={offline} className={s.readFailed}>
+        {online}
+      </ReadFailed>
+    )
+    const trouble = trackerGone
+      ? null
+      : space
+        ? board.error && !upcoming
+          ? failed('Couldn’t load the group’s standings.', 'The group’s standings need a connection.')
+          : null
+        : joined && !counted
+          ? null
+          : !upcoming && board.error === 'failed'
+            ? joined
+              ? failed(`Couldn’t load everyone’s standings. This is your own figure, from ${from}.`, `Everyone’s standings need a connection. This is your own figure, from ${from}.`)
+              : failed('Couldn’t load everyone’s standings.', 'Everyone’s standings need a connection.')
+            : null
     body = (
       <>
         {joined && mine && (
@@ -236,33 +277,29 @@ function StandingsBlock({ challenge, board, joined, tracker, trackerGone, counte
             </List>
           </div>
         )}
-        <p className={s.note}>
-          {trackerGone
-            ? 'The tracker you counted it with is gone, so nothing counts for you now. Join again to count with another.'
-            : space
-              ? board.error
-                ? 'The group’s standings couldn’t be read just now. They need a connection.'
-                : upcoming
+        {trouble || (
+          <p className={s.note}>
+            {trackerGone
+              ? 'The tracker you counted it with is gone, so nothing counts for you now. Join again to count with another.'
+              : space
+                ? upcoming
                   ? 'The standings start when the challenge does.'
                   : 'Nobody in the group has joined yet.'
-              : joined && !counted
-                ? 'It counts only the people it invites, so its board leaves you out.'
-                : upcoming
-                  ? // Nothing counts before the first day, whoever is in.
-                    'The standings start when the challenge does.'
-                  : live && board.measure
-                    ? // The AppView answered and is known to be live: its board (sql/022) only has people who logged inside the window.
-                      joined && mine
-                      ? 'Nobody else has logged anything for it yet.'
-                      : 'Nobody has logged anything for it yet.'
-                    : board.error === 'failed'
-                      ? joined
-                        ? `Everyone’s standings couldn’t be read just now. This is your own figure, from ${tracker?.value?.name || 'your tracker'}.`
-                        : 'Everyone’s standings couldn’t be read just now.'
+                : joined && !counted
+                  ? 'It counts only the people it invites, so its board leaves you out.'
+                  : upcoming
+                    ? // Nothing counts before the first day, whoever is in.
+                      'The standings start when the challenge does.'
+                    : live && board.measure
+                      ? // Its own read answered and the AppView is known to be live: its board (sql/022) only has people who logged inside the window.
+                        joined && mine
+                        ? 'Nobody else has logged anything for it yet.'
+                        : 'Nobody has logged anything for it yet.'
                       : joined
-                        ? `Everyone’s standings show here once they’re online. Until then this is your own figure, from ${tracker?.value?.name || 'your tracker'}.`
+                        ? `Everyone’s standings show here once they’re online. Until then this is your own figure, from ${from}.`
                         : 'Everyone’s standings show here once they’re online.'}
-        </p>
+          </p>
+        )}
       </>
     )
   }
@@ -301,7 +338,7 @@ function CountedWith({ tracker }) {
 }
 
 function InvitedRow({ person }) {
-  const level = useUserLevel(person.did)
+  const { level } = useUserLevel(person.did)
   const name = person.displayName || (person.handle ? `@${person.handle}` : 'Someone')
   return (
     <ListRow
@@ -469,9 +506,13 @@ function Page({ challenge }) {
   const space = spaceOf(challenge)
   const participation = (participations || []).find((p) => p.value?.challenge === challenge.uri) || null
   const joined = !!participation
+  // No place of yours in the store proves you aren't in it only once the
+  // store has loaded your challenges (a failed first load holds none).
+  const own = useOwnRecords()
+  const placeUnknown = !joined && own !== 'known'
   const tracker = participation ? (trackers || []).find((t) => t.uri === participation.value?.tracker) || null : null
   // Joined, the store loaded, and the tracker it names isn't there: deleted.
-  const trackerGone = joined && !tracker && store.status === 'ready'
+  const trackerGone = joined && !tracker && own === 'known'
   const owner = splitAtUri(challenge.uri)?.did === myDid
   const phase = phaseOf(v, now)
   const color = challengeColor(challenge, colorTrackerFor(challenge, tracker, trackers, spaceOf))
@@ -499,17 +540,30 @@ function Page({ challenge }) {
     act = mainAction(tracker, store.entriesByTracker[tracker.uri] || [], running, { ctx, now })
   }
   const main = act.main
-  const join = open && counted && (!joined ? 'join' : trackerGone ? 'again' : null)
+  const join = !placeUnknown && open && counted && (!joined ? 'join' : trackerGone ? 'again' : null)
   const name = tracker?.value?.name || 'Your tracker'
-  const reason =
-    main?.kind === 'unarchive'
+  // Your challenges didn't load: the foot offers the store's Try again instead of Join.
+  const storeRetry = useStoreRetry()
+  const askAgain = placeUnknown && own === 'failed' && phase !== 'ended'
+  useLoadErrorCard(placeUnknown && (own === 'failed' || own === 'offline') && phase !== 'ended')
+  // A board row that is you proves you're in it: then only the tracker is unknown.
+  const onBoard = placeUnknown && board.ranked.some((r) => r.you)
+  const unknownWords =
+    placeUnknown && phase !== 'ended' && (own === 'failed' || own === 'offline')
+      ? onBoard
+        ? { online: 'Couldn’t load your challenges, so the tracker you count it with isn’t known yet.', offline: 'The tracker you count it with loads when you’re back online.' }
+        : { online: 'Couldn’t load your challenges, so whether you’re in this one isn’t known yet.', offline: 'Whether you’re in it shows when you’re back online.' }
+      : null
+  const reason = placeUnknown
+    ? ''
+    : main?.kind === 'unarchive'
       ? `${name} is archived. Unarchive it to log again.`
       : !main && act.reason
         ? act.reason
         : !joined && open && !counted
           ? 'This challenge is invite only. Its board counts only the people it invites.'
           : ''
-  const hasFoot = !!main || !!join || canInvite
+  const hasFoot = !!main || !!join || canInvite || askAgain
 
   const [joinOpen, setJoinOpen] = useState(false)
   const [inviteOpen, setInviteOpen] = useState(false)
@@ -544,14 +598,16 @@ function Page({ challenge }) {
     setJoinOpen(true)
   }
 
-  // From "Starting soon": open the join sheet once, then forget the request.
+  // From "Starting soon": open the join sheet once, then forget the request
+  // (once your challenges are known: you may be in it already).
   useEffect(() => {
+    if (placeUnknown) return
     if (location.state?.join && !joined && joinable(v, now) && counted) {
       setJoinOpen(true)
       navigate(`${location.pathname}${location.search}`, { replace: true, state: { ...location.state, join: false } })
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
+  }, [placeUnknown])
 
   // The figure: your rank on a board; else your own reading.
   let value
@@ -565,6 +621,15 @@ function Page({ challenge }) {
       <>
         <strong>{Number.isFinite(cur) ? `${fmt(cur)}${unit ? ` ${unit}` : ''}` : ''}</strong>
         {gap && <span>{gap}</span>}
+      </>
+    )
+  } else if (joined && !trackerGone && phase !== 'upcoming' && board.loading && !ranked.length) {
+    // The board is still being read: no figure yet, rather than your own
+    // figure that turns into a rank a moment later (as the Friends card does).
+    value = (
+      <>
+        <span className="sr">Loading your place</span>
+        <Skeleton width={96} height={52} radius={12} />
       </>
     )
   } else if (joined && !trackerGone && phase !== 'upcoming') {
@@ -670,15 +735,22 @@ function Page({ challenge }) {
       canInvite={canInvite}
       onInvite={() => setInviteOpen(true)}
       onJoin={openJoin}
+      retry={askAgain ? { onClick: storeRetry.retry, busy: storeRetry.busy } : null}
       color={color}
       size={phone ? 'lg' : 'md'}
       className={phone ? s.stickyFoot : s.deskFoot}
     />
   )
-  const reasonNote = reason ? <p className={s.reason}>{reason}</p> : null
+  const reasonNote = unknownWords ? (
+    <ReadFailed offline={unknownWords.offline} className={s.reason}>
+      {unknownWords.online}
+    </ReadFailed>
+  ) : reason ? (
+    <p className={s.reason}>{reason}</p>
+  ) : null
   // The people in it (and whoever made it) leave notes; anyone else reads them.
   const canNote = joined || owner
-  const noteLine = !canNote && open && counted ? 'Join it to add a note.' : ''
+  const noteLine = !canNote && !placeUnknown && open && counted ? 'Join it to add a note.' : ''
 
   return (
     <Screen name="challenge" labelledBy={titleId} className={s.screen} data-tabbar={phone && hasFoot ? 'off' : undefined}>
@@ -703,7 +775,7 @@ function Page({ challenge }) {
           {phone ? (
             <>
               {reasonNote}
-              <StandingsBlock challenge={challenge} board={board} joined={joined} tracker={tracker} trackerGone={trackerGone} counted={counted} now={now} color={color} notes={canNote} live={av.live && (people.answered || board.answered)} />
+              <StandingsBlock challenge={challenge} board={board} joined={joined} tracker={tracker} trackerGone={trackerGone} counted={counted} now={now} color={color} notes={canNote} live={av.live && board.answered} />
               <Invited challenge={challenge} myDid={myDid} />
               <Notes challenge={challenge} canPost={canNote} readOnlyLine={noteLine} />
               {foot}
@@ -711,7 +783,7 @@ function Page({ challenge }) {
           ) : (
             <PageColumns>
               <MainColumn>
-                <StandingsBlock challenge={challenge} board={board} joined={joined} tracker={tracker} trackerGone={trackerGone} counted={counted} now={now} color={color} notes={canNote} live={av.live && (people.answered || board.answered)} desk />
+                <StandingsBlock challenge={challenge} board={board} joined={joined} tracker={tracker} trackerGone={trackerGone} counted={counted} now={now} color={color} notes={canNote} live={av.live && board.answered} desk />
                 <Notes challenge={challenge} canPost={canNote} readOnlyLine={noteLine} desk />
               </MainColumn>
               {(tracker || (!space && Array.isArray(v.allowlist) && v.allowlist.length > 0)) && (

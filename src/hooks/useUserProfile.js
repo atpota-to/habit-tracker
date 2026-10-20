@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useAuth } from './useAuth.js'
 import { useAvatarUrl } from './useAvatarUrl.js'
-import { useTrackers, blockedDids } from '../state/trackerStore.js'
+import { useTrackers } from '../state/trackerStore.js'
 import { getProfiles } from '../services/bskyService.js'
 import { TRACKER_COLLECTIONS } from '../services/trackerService.js'
 import {
@@ -15,6 +15,7 @@ import {
 import { supabase } from '../services/supabase.js'
 import { getRecordFromPds } from '../utils/didResolver.js'
 import { effectiveProfile } from '../utils/profile.js'
+import { ownBlockRead } from './useOwnRecords.js'
 
 /** Activity items per page on a profile. */
 export const PROFILE_FEED_PAGE = 30
@@ -93,7 +94,7 @@ export function useUserProfile(did, { actor = null, active = true } = {}) {
       getProfiles([did]),
       loadFollowCounts(did, heard('counts')),
       loadSupporterSet([did]),
-      loadUserFeed({ did, viewerDid, blockedDids: blockedDids(), limit: PROFILE_FEED_PAGE, ...heard('feed') }),
+      loadUserFeed({ did, viewerDid, ...ownBlockRead(), limit: PROFILE_FEED_PAGE, ...heard('feed') }),
       loadPublicTrackers(did, 30, heard('trackers')),
       loadFollowerDids(did, 200, heard('people')),
       loadFollowingDids(did, heard('people')),
@@ -142,7 +143,7 @@ export function useUserProfile(did, { actor = null, active = true } = {}) {
     const page = await loadUserFeed({
       did,
       viewerDid,
-      blockedDids: blockedDids(),
+      ...ownBlockRead(),
       limit: PROFILE_FEED_PAGE,
       before: cursor,
       onError: () => {

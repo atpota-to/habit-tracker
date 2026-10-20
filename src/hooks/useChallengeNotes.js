@@ -14,13 +14,21 @@
 //
 // Accounts you blocked, or who blocked you, are left out (`blockedDids`).
 //
-//   const { notes, loading, busy, post } = useChallengeNotes(challenge)
+// A read that didn't come back (the AppView, your repo or the group's
+// members not answering, or offline) sets `failed`, which is not the same as
+// nobody having left a note: what did come back still shows, `retry()` reads
+// again (`retrying` while it does), and it reads again by itself when the
+// device comes back online.
+//
+//   const { notes, loading, failed, retry, retrying, busy, post } = useChallengeNotes(challenge)
 //   notes: [{ id, uri, did, text, createdAt, mine }], oldest first
 //   post(text) → Promise<boolean>
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useAuth } from './useAuth.js'
-import { blockedDids, postComment, spaceOf, useTrackers } from '../state/trackerStore.js'
+import { postComment, spaceOf, useTrackers } from '../state/trackerStore.js'
 import { pushToast } from '../state/toastStore.js'
+import { useSync } from '../state/syncStore.js'
+import { ownBlockRead } from './useOwnRecords.js'
 import { loadEngagement } from '../services/feedService.js'
 import { readAcrossMembers } from '../services/spaceService.js'
 import { TRACKER_COLLECTIONS } from '../services/trackerService.js'
@@ -92,9 +100,10 @@ export function useChallengeNotes(challenge) {
   const myDid = session?.did || null
   const uri = challenge?.uri || null
   const space = challenge ? spaceOf(challenge) : null
-  const [read, setRead] = useState({ uri: null, notes: [], loading: false, partial: false })
+  const [read, setRead] = useState({ uri: null, notes: [], loading: false, partial: false, failed: false })
   const [kept, setKeptState] = useState(() => (uri ? keptFor(myDid, uri) : []))
   const [busy, setBusy] = useState(false)
+  const [nonce, setNonce] = useState(0)
 
   useEffect(() => {
     setKeptState(uri ? keptFor(myDid, uri) : [])
@@ -103,21 +112,32 @@ export function useChallengeNotes(challenge) {
   useEffect(() => {
     if (!uri) return undefined
     let alive = true
-    setRead({ uri, notes: [], loading: true, partial: false })
-    const blocked = new Set(blockedDids())
+    // Try again keeps the notes it showed until the read lands.
+    setRead((prev) => (nonce && prev.uri === uri ? { ...prev, loading: true } : { uri, notes: [], loading: true, partial: false, failed: false }))
+    const { blockedDids, localOutgoing } = ownBlockRead()
+    const blocked = new Set(blockedDids)
+    let failed = false
+    const heard = () => {
+      failed = true
+    }
     const load = space
       ? oauthClient?.readSpace
         ? readGroup(oauthClient, space, uri)
         : Promise.resolve({ notes: [], partial: false })
       : Promise.all([
-          loadEngagement(uri, myDid, [...blocked]).then((e) => e.comments || []),
-          myDid && oauthClient?.agent ? readOwn(oauthClient.agent, myDid, uri).catch(() => []) : Promise.resolve([]),
+          loadEngagement(uri, myDid, blockedDids, { localOutgoing, onError: heard }).then((e) => e.comments || []),
+          myDid && oauthClient?.agent
+            ? readOwn(oauthClient.agent, myDid, uri).catch(() => {
+                heard()
+                return []
+              })
+            : Promise.resolve([]),
         ]).then(([theirs, own]) => ({ notes: [...theirs, ...own], partial: false }))
     load
       .then(({ notes, partial }) => {
         if (!alive) return
         const shown = notes.filter((n) => n.did === myDid || !blocked.has(n.did))
-        setRead({ uri, notes: shown, loading: false, partial })
+        setRead({ uri, notes: shown, loading: false, partial, failed })
         // A note this device kept that the read now returns needs keeping no longer.
         const have = new Set(shown.map((n) => n.uri).filter(Boolean))
         const left = keptFor(myDid, uri).filter((n) => !n.uri || !have.has(n.uri))
@@ -125,12 +145,21 @@ export function useChallengeNotes(challenge) {
         setKeptState(left)
       })
       .catch(() => {
-        if (alive) setRead({ uri, notes: [], loading: false, partial: true })
+        if (alive) setRead((prev) => ({ uri, notes: prev.uri === uri ? prev.notes : [], loading: false, partial: false, failed: true }))
       })
     return () => {
       alive = false
     }
-  }, [uri, space, myDid, oauthClient])
+  }, [uri, space, myDid, oauthClient, nonce])
+  const retry = useCallback(() => setNonce((n) => n + 1), [])
+  // Back online after a read that failed: read it again.
+  const { online } = useSync()
+  const failedRead = read.uri === uri && !read.loading && read.failed
+  useEffect(() => {
+    if (online !== false && failedRead) retry()
+    // Only the change back to online asks again.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [online])
 
   const post = useCallback(
     async (raw) => {
@@ -167,7 +196,17 @@ export function useChallengeNotes(challenge) {
     const fromRead = read.uri === uri ? read.notes.filter((n) => n.did === myDid || !blocked.has(n.did)) : []
     return mergeNotes(fromRead, kept, myDid)
   }, [read, uri, kept, myDid, blocks])
-  return { notes, loading: read.uri !== uri || read.loading, partial: read.partial, busy, post }
+  const mineRead = read.uri === uri
+  return {
+    notes,
+    loading: !mineRead || (read.loading && !read.failed),
+    partial: read.partial,
+    failed: mineRead && read.failed,
+    retry,
+    retrying: mineRead && read.failed && read.loading,
+    busy,
+    post,
+  }
 }
 
 export default useChallengeNotes

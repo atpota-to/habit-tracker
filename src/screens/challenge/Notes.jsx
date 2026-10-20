@@ -12,6 +12,9 @@
 //     online; a group's are read across its members today.
 //   - Each note someone else left has a More menu: report it (the one report
 //     sheet, "Report this note") and block whoever left it.
+//   - A read that didn't come back says so over the notes it has, with Try
+//     again (screens/friends/ReadFailed.jsx), never as a challenge nobody
+//     left a note on: the card stays even for someone who can't post.
 //
 // Phone: a Section under the standings. Desktop: a Card in the main column.
 import { useRef, useState } from 'react'
@@ -26,13 +29,14 @@ import { useSync } from '../../state/syncStore.js'
 import { useProfiles } from '../../hooks/useProfiles.js'
 import { useChallengeNotes } from '../../hooks/useChallengeNotes.js'
 import { noteAuthor, notesPrivacy } from '../../utils/groupsNotes.js'
+import ReadFailed from '../friends/ReadFailed.jsx'
 import s from './Challenge.module.css'
 
 export default function Notes({ challenge, canPost = false, readOnlyLine = '', desk = false }) {
   const { online } = useSync()
   const v = challenge?.value || {}
   const space = !!spaceOf(challenge)
-  const { notes, busy, post } = useChallengeNotes(challenge)
+  const { notes, busy, post, failed, retry, retrying } = useChallengeNotes(challenge)
   const profiles = useProfiles([...new Set(notes.filter((n) => !n.mine && n.did).map((n) => n.did))])
   const byDid = new Map((profiles || []).map((p) => [p.did, p]))
   const [value, setValue] = useState('')
@@ -47,7 +51,7 @@ export default function Notes({ challenge, canPost = false, readOnlyLine = '', d
     return { id: n.id, name, initials: n.mine && myInitials ? myInitials : undefined, text: n.text, ...(more ? { more } : {}) }
   })
 
-  if (!canPost && !rows.length) return null
+  if (!canPost && !rows.length && !failed) return null
 
   const send = async (text) => {
     if (!(await post(text))) return
@@ -61,8 +65,14 @@ export default function Notes({ challenge, canPost = false, readOnlyLine = '', d
   }
   const privacy = notesPrivacy(v, { space })
   const waits = online === false ? 'Yours goes when you’re back online.' : ''
+  const trouble = failed ? (
+    <ReadFailed onRetry={retry} busy={retrying} offline="The notes load when you’re back online." className={s.notesFailed}>
+      Couldn’t load the notes.
+    </ReadFailed>
+  ) : null
   const body = canPost ? (
     <div className={s.notes} ref={box}>
+      {trouble}
       <FeedReplies
         replies={rows}
         value={value}
@@ -75,6 +85,7 @@ export default function Notes({ challenge, canPost = false, readOnlyLine = '', d
     </div>
   ) : (
     <div className={s.notes}>
+      {trouble}
       <FeedReplies readOnly replies={rows} />
       {readOnlyLine && <p className={s.note}>{readOnlyLine}</p>}
     </div>

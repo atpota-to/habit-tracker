@@ -6,10 +6,11 @@ import {
   unlikeSubject,
   postComment,
   isFollowing,
-  blockedDids,
 } from '../state/trackerStore.js'
 import { loadEngagement, loadRelationship, FEED_SUBJECT_COLLECTION } from '../services/feedService.js'
 import { pushToast } from '../state/toastStore.js'
+import { getSync, useSync } from '../state/syncStore.js'
+import { ownBlockRead } from './useOwnRecords.js'
 import { canEngage, needsOwnerEdge, engagementBlockedReason, likeCountWithLocal } from '../utils/engagement.js'
 import { isSpaceUri } from '../utils/spaceUri.js'
 
@@ -57,13 +58,17 @@ const BLOCKED = 'You blocked this account, so you can’t like or reply.'
  *   has what it needs (the item, and the edge when the mode asks for one).
  *
  * Returns `{ allowed, ready, reason, mode, isMine, liked, likeCount,
- * comments, busy, toggleLike, reply, loaded, found }`. `reason` is the
- * sentence to show where the like or reply would be (empty while the item
- * loads); `reply(text)` resolves true when it was posted. `loaded` says the
- * AppView read for this URI has come back (until then `likeCount` and
- * `comments` hold only your own); `found` that it held a like or a reply.
- * An empty answer from an AppView that isn't indexing yet reads the same as
- * none, so a caller prints a figure only once it trusts the AppView.
+ * comments, busy, toggleLike, reply, loaded, found, failed, readOnline,
+ * retry }`. `reason` is the sentence to show where the like or reply would
+ * be (empty while the item loads); `reply(text)` resolves true when it was
+ * posted. `loaded` says the AppView read for this URI has come back (until
+ * then `likeCount` and `comments` hold only your own); `found` that it held
+ * a like or a reply. An empty answer from an AppView that isn't indexing yet
+ * reads the same as none, so a caller prints a figure only once it trusts
+ * the AppView. `failed` says the read came back with an error (offline, or
+ * the AppView not answering), which is not the same as nobody answering;
+ * `retry()` reads it again (`retrying` while it does). `readOnline` says the read that landed was made
+ * online, so its figures stand while the device is offline afterwards.
  */
 export function useThread(uri, item) {
   const { session } = useAuth()
@@ -81,7 +86,8 @@ export function useThread(uri, item) {
 
   // `uri` and `loaded` say which subject the counts are for and that the read
   // has come back, so nobody prints a figure from before it landed.
-  const [eng, setEng] = useState({ uri: null, loaded: false, likeCount: 0, likedByMe: false, comments: [] })
+  const [eng, setEng] = useState({ uri: null, loaded: false, failed: false, online: false, likeCount: 0, likedByMe: false, comments: [] })
+  const [nonce, setNonce] = useState(0)
   // The owner-to-viewer edge, tagged with the pair it was read for so a stale
   // answer for another owner never opens the gate. null = unknown (denies).
   const edgeKey = needsEdge ? `${viewerDid} ${ownerDid}` : ''
@@ -92,14 +98,37 @@ export function useThread(uri, item) {
   useEffect(() => {
     if (!uri) return undefined
     let alive = true
-    setEng({ uri, loaded: false, likeCount: 0, likedByMe: false, comments: [] })
+    // Try again keeps what it showed until the read lands.
+    setEng((prev) => (nonce && prev.uri === uri ? { ...prev, reading: true } : { uri, loaded: false, failed: false, online: false, likeCount: 0, likedByMe: false, comments: [] }))
     setMine(repliesOf(viewerDid, uri))
     if (live || inSpace) return undefined
-    loadEngagement(uri, viewerDid, blockedDids()).then((e) => alive && setEng({ ...e, uri, loaded: true }))
+    const { blockedDids, localOutgoing } = ownBlockRead()
+    const online = getSync().online !== false
+    let failed = false
+    loadEngagement(uri, viewerDid, blockedDids, {
+      localOutgoing,
+      onError: () => {
+        failed = true
+      },
+    }).then((e) => {
+      if (!alive) return
+      // A read that failed keeps the replies an earlier one showed.
+      if (failed) setEng((prev) => ({ ...(prev.uri === uri ? prev : { likeCount: 0, likedByMe: false, comments: [] }), uri, loaded: true, failed: true, reading: false, online: prev.uri === uri && prev.online }))
+      else setEng({ ...e, uri, loaded: true, failed: false, online })
+    })
     return () => {
       alive = false
     }
-  }, [uri, viewerDid, live, inSpace])
+  }, [uri, viewerDid, live, inSpace, nonce])
+  const retry = useCallback(() => setNonce((n) => n + 1), [])
+  // Back online after a read that failed: read it again.
+  const { online: nowOnline } = useSync()
+  const failedRead = eng.uri === uri && eng.loaded && eng.failed
+  useEffect(() => {
+    if (nowOnline !== false && failedRead) retry()
+    // Only the change back to online asks again.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [nowOnline])
 
   // The owner-to-viewer edge, only when the gate needs it, and again whenever
   // the owner or the mode changes (a cold item lands after the first render).
@@ -185,7 +214,10 @@ export function useThread(uri, item) {
   // The read has landed for this subject; `found` when it held anything at
   // all (proof the AppView answers, hooks/useFriendsAppView).
   const loaded = eng.loaded && eng.uri === uri
-  const found = loaded && ((Number(eng.likeCount) || 0) > 0 || eng.comments.length > 0)
+  const found = loaded && !eng.failed && ((Number(eng.likeCount) || 0) > 0 || eng.comments.length > 0)
+  const failed = loaded && eng.failed
+  const readOnline = loaded && eng.online
+  const retrying = loaded && !!eng.reading
 
-  return { allowed, ready, reason, mode, isMine, liked, likeCount, comments, busy, toggleLike, reply, loaded, found }
+  return { allowed, ready, reason, mode, isMine, liked, likeCount, comments, busy, toggleLike, reply, loaded, found, failed, readOnline, retry, retrying }
 }

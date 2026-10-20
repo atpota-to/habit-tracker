@@ -13,12 +13,16 @@
 //
 // `onState` hears what the thread knows that its card shows too (whether you
 // may respond and why not, the like and its count, how many replies, and
-// whether the AppView's read has landed), so the card above it never prints
-// a stale figure beside a fresh thread. A read that holds a like or a reply
-// proves the AppView answers (hooks/useFriendsAppView), so the card's
-// figures can print.
+// whether the AppView's read has landed, and online), so the card above it
+// never prints a stale figure beside a fresh thread. A read that holds a
+// like or a reply proves the AppView answers (hooks/useFriendsAppView), so
+// the card's figures can print.
+//
+// Until the read lands a reply-shaped row holds the replies' place, so the
+// Reply field doesn't jump down when they arrive; a read that failed says
+// so above the field, with Try again, never as a thread nobody answered.
 import { useEffect, useState } from 'react'
-import { FeedReplies, Icons, Menu } from '../../ui'
+import { FeedReplies, Icons, Loading, Menu, Skeleton } from '../../ui'
 import { useAuth } from '../../hooks/useAuth.js'
 import { useThread } from '../../hooks/useThread.js'
 import { useProfiles } from '../../hooks/useProfiles.js'
@@ -29,6 +33,8 @@ import SupporterBadge from '../you/SupporterBadge.jsx'
 import { TRACKER_COLLECTIONS } from '../../services/trackerService.js'
 import { reportItem } from '../moderation/items.jsx'
 import { personWords } from '../../utils/moderation.js'
+import { isSpaceUri } from '../../utils/spaceUri.js'
+import ReadFailed from './ReadFailed.jsx'
 import s from './Friends.module.css'
 
 export function replyRows(comments, profiles, me) {
@@ -90,13 +96,13 @@ export default function FeedThread({ id, item, replyTo, onCount, onState, readOn
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [thread.comments.length])
 
-  const { allowed, ready, reason, liked, likeCount, loaded, found } = thread
+  const { allowed, ready, reason, liked, likeCount, loaded, found, failed, readOnline } = thread
   const replies = thread.comments.length
   useEffect(() => {
-    onState?.({ allowed, ready, reason, liked, likeCount, replies, loaded })
+    onState?.({ allowed, ready, reason, liked, likeCount, replies, loaded, failed, readOnline })
     // onState is a setter from the parent
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [allowed, ready, reason, liked, likeCount, replies, loaded])
+  }, [allowed, ready, reason, liked, likeCount, replies, loaded, failed, readOnline])
   useEffect(() => {
     if (found) markAppViewLive()
   }, [found])
@@ -108,10 +114,25 @@ export default function FeedThread({ id, item, replyTo, onCount, onState, readOn
     if (ok) setValue('')
   }
 
+  // A running clock and a space are never read; anything else waits for its read.
+  const reads = !!item?.uri && !item.live && !isSpaceUri(item.uri)
+  const state =
+    reads && !loaded ? (
+      <Loading label="Loading the replies" className={s.replySkeleton}>
+        <Skeleton circle size={32} />
+        <Skeleton width="60%" height={14} />
+      </Loading>
+    ) : reads && failed ? (
+      <ReadFailed onRetry={thread.retry} busy={thread.retrying} offline="The replies load when you’re back online." className={s.replyFailed}>
+        Couldn’t load the replies.
+      </ReadFailed>
+    ) : null
+
   if (!thread.allowed) {
     // Read only: the replies so far, and why you can't add one.
     return (
       <div id={id} className={s.threadReadOnly}>
+        {state}
         <FeedReplies readOnly replies={rows} />
         {(thread.reason || readOnlyNote) && <p className={s.gateNote}>{thread.reason || readOnlyNote}</p>}
       </div>
@@ -119,7 +140,7 @@ export default function FeedThread({ id, item, replyTo, onCount, onState, readOn
   }
 
   const base = privacy || PUBLIC_NOTE
-  return (
+  const field = (
     <FeedReplies
       id={id}
       replies={rows}
@@ -130,5 +151,12 @@ export default function FeedThread({ id, item, replyTo, onCount, onState, readOn
       sendLabel={thread.busy ? 'Sending' : 'Reply'}
       note={online === false ? `${base} Yours goes when you’re back online.` : base}
     />
+  )
+  if (!state) return field
+  return (
+    <div className={s.threadReadOnly}>
+      {state}
+      {field}
+    </div>
   )
 }

@@ -13,20 +13,23 @@
 // the section hides: there is never sample data. Challenges you are in or
 // made (`exclude`), invite-only ones you are not invited to, games, and
 // challenges by accounts you blocked or who blocked you
-// (useChallengeBlocks) are left out. Never throws.
+// (useChallengeBlocks) are left out. `enabled: false` reads nothing (a
+// caller whose own list isn't known yet, so `exclude` would leave yours in).
+// Never throws.
 import { useEffect, useState } from 'react'
 import { challengeReadsConfigured, loadOpenChallenges } from '../services/challengeService.js'
 import { useChallengeBlocks } from './useChallengeBlocks.js'
 
-export function useChallengeDiscovery({ exclude = [], viewerDid = null, limit = 6 } = {}) {
+export function useChallengeDiscovery({ exclude = [], viewerDid = null, limit = 6, enabled = true } = {}) {
   const skip = [...new Set((exclude || []).filter(Boolean))].sort().join(' ')
   const blocked = useChallengeBlocks(viewerDid)
   const blockKey = [...blocked].sort().join(' ')
   const configured = challengeReadsConfigured()
-  const [state, setState] = useState({ items: [], loading: configured, answered: false, failed: false })
+  const on = configured && enabled
+  const [state, setState] = useState({ items: [], loading: on, answered: false, failed: false })
 
   useEffect(() => {
-    if (!configured) {
+    if (!on) {
       setState({ items: [], loading: false, answered: false, failed: false })
       return undefined
     }
@@ -42,7 +45,7 @@ export function useChallengeDiscovery({ exclude = [], viewerDid = null, limit = 
     return () => {
       alive = false
     }
-  }, [configured, skip, viewerDid, limit, blockKey])
+  }, [on, skip, viewerDid, limit, blockKey])
 
   return { items: state.items, loading: state.loading, configured, answered: state.answered, failed: state.failed }
 }

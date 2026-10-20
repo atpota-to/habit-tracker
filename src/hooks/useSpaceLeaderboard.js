@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo, useRef } from 'react'
+import { useCallback, useState, useEffect, useMemo, useRef } from 'react'
 import { useAuth } from './useAuth.js'
 import { loadSpaceFieldShared } from './useSpaceField.js'
 import { challengeProgressFor, rankParticipants } from '../utils/challenge.js'
@@ -39,9 +39,10 @@ function placeSignature(mine, entries) {
  * the outbox. The field is read again once those writes are up, so the
  * others' rows are fresh as well.
  *
- * Returns { rows, loading, partial, error }. `partial` means at least one
- * member's host didn't answer — the board is incomplete and must say so rather
- * than present a short list as the final word.
+ * Returns { rows, loading, partial, error, retry }. `partial` means at least
+ * one member's host didn't answer — the board is incomplete and must say so
+ * rather than present a short list as the final word. `retry()` reads it
+ * again (a Try again).
  */
 export function useSpaceLeaderboard(challenge) {
   const { oauthClient, session } = useAuth()
@@ -136,5 +137,6 @@ export function useSpaceLeaderboard(challenge) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [state.field, space, uri, challenge?.value, substrate, ready, myDid, signature])
 
-  return { rows, loading: state.loading, partial: state.partial, error: state.error }
+  const retry = useCallback(() => setReads((n) => n + 1), [])
+  return { rows, loading: state.loading, partial: state.partial, error: state.error, retry }
 }

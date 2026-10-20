@@ -31,7 +31,7 @@
 // shows its loading state, never your own cards alone as if they were all
 // there is.
 import { useEffect, useId, useRef, useState } from 'react'
-import { Button, Empty, IconButton, Icons, Loading, MainColumn, Menu, PageColumns, Rail, Segmented, Skeleton } from '../../ui'
+import { Button, Empty, IconButton, Icons, MainColumn, Menu, PageColumns, Rail, Segmented } from '../../ui'
 import { Screen, ScreenBody, ScreenHeader } from '../../app/Screen.jsx'
 import { useShortcuts } from '../../app/keyboard.js'
 import { useAuth } from '../../hooks/useAuth.js'
@@ -42,6 +42,7 @@ import { useFriendsGroups } from '../../hooks/useFriendsGroups.js'
 import { THRESHOLD, useFriendsPull } from '../../hooks/useFriendsPull.js'
 import { useModeration } from '../profile/Moderation.jsx'
 import FriendCard from './FriendCard.jsx'
+import FeedSkeleton from './FeedSkeleton.jsx'
 import PeopleSearch from './PeopleSearch.jsx'
 import FindPeople from './FindPeople.jsx'
 import BlueskyCard from './BlueskyCard.jsx'
@@ -81,29 +82,6 @@ function InviteMenu({ variant = 'fill' }) {
     items.push({ label: 'Share invite link', icon: <Icons.invite size={18} />, onSelect: () => shareLink({ url: link(), title: 'Track with me', text: 'Track habits and goals with me.' }, 'Invite link') })
   }
   return <Menu label="Invite someone from Bluesky" icon={<Icons.invite size={20} />} variant={variant} items={items} />
-}
-
-function FeedSkeleton() {
-  return (
-    <Loading label="Loading check-ins" className={s.skeletons}>
-      {[0, 1].map((i) => (
-        <div key={i} className={s.skeletonCard}>
-          <span className={s.skeletonHead}>
-            <Skeleton circle size={40} />
-            <span className={s.skeletonWords}>
-              <Skeleton width="45%" height={14} />
-              <Skeleton width="30%" height={12} />
-            </span>
-          </span>
-          <span className={s.skeletonChips}>
-            <Skeleton width={96} height={32} radius={12} />
-            <Skeleton width={80} height={32} radius={12} />
-            <Skeleton width={72} height={32} radius={12} />
-          </span>
-        </div>
-      ))}
-    </Loading>
-  )
 }
 
 const people = (n) => `${n} ${n === 1 ? 'person' : 'people'}`
@@ -360,7 +338,7 @@ export default function Friends() {
               {body}
             </MainColumn>
             <Rail label="Groups and challenges" className={s.rail}>
-              <GroupsCard entries={groups.entries} groups={groups.groups} />
+              <GroupsCard entries={groups.entries} groups={groups.groups} own={groups.own} />
               <FeaturedChallenge entry={groups.featured} />
               <BlueskyCard />
             </Rail>
@@ -402,7 +380,7 @@ export default function Friends() {
       </div>
       <ScreenBody className={s.body}>
         {filter}
-        <GroupsCarousel entries={groups.entries} groups={groups.groups} />
+        <GroupsCarousel entries={groups.entries} groups={groups.groups} own={groups.own} />
         {body}
       </ScreenBody>
       {mod.dialogs}

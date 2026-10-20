@@ -51,7 +51,6 @@ import {
   useTrackers,
 } from '../../state/trackerStore.js'
 import { pushToast } from '../../state/toastStore.js'
-import { useSync } from '../../state/syncStore.js'
 import { FEED_SUBJECT_COLLECTION } from '../../services/feedService.js'
 import { useFriendsAppView } from '../../hooks/useFriendsAppView.js'
 import { primeSupporters, useIsSupporter } from '../../hooks/useSupporters.js'
@@ -96,7 +95,6 @@ export function ownEntryOf(item, trackers, entriesByTracker) {
 export default function FriendCard({ card, viewerDid, now, layout = 'phone', headingLevel = 2, thread, expanded = false, onToggleThread, threadCount, onThreadCount, mod, onDeleted, countsReady = true }) {
   const { likes, trackers, entriesByTracker } = useTrackers()
   const av = useFriendsAppView()
-  const { online } = useSync()
   const [threadState, setThreadState] = useState(null)
   // The entry with photos waiting on "Delete it?" (kept after close for the
   // sheet's exit), and the answer deleteEntry is waiting for.
@@ -139,11 +137,11 @@ export default function FriendCard({ card, viewerDid, now, layout = 'phone', hea
 
   const { allowed, reason } = live ? { allowed: live.allowed, reason: live.reason } : card.gate || {}
   // The figures (utils/friendsFeed.js cardFigures). The thread's read is
-  // trusted once it has landed, and only online: a read that failed comes
-  // back as 0.
+  // trusted once it has landed, if it was made online and didn't fail (a
+  // read that failed comes back as 0); one made online stands offline after.
   const fig = cardFigures(card, likes, {
     known: av.live,
-    thread: threadOpen && threadState?.loaded && online !== false ? threadState : null,
+    thread: threadOpen && threadState?.loaded && !threadState.failed && threadState.readOnline ? threadState : null,
     needThread: mode === 'open' && !hasCounts(lead),
     countsReady,
     threadCount,

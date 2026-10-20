@@ -19,10 +19,12 @@
 // page never prints a figure smaller than the feed card's.
 //
 // Blocks are enforced here as on every read surface: someone you blocked
-// shows only that, with Unblock; someone who blocked you (once the AppView
-// can say) shows that the check-in isn't available. Your own entry carries
-// who can see it and Delete in its More menu.
-import { useEffect, useId, useMemo, useState } from 'react'
+// shows only that, with Unblock (until the store has loaded your blocks,
+// hooks/useOwnRecords, the AppView's row of your block counts too); someone
+// who blocked you (once the AppView can say, hooks/useChallengeBlocks
+// #useBlockedBy) shows that the check-in isn't available. Your own entry
+// carries who can see it and Delete in its More menu.
+import { useId, useMemo } from 'react'
 import { useLocation, useParams } from 'react-router-dom'
 import { Button, Empty, Icons, Loading, SkeletonText } from '../../ui'
 import { Screen, ScreenBody, ScreenHeader } from '../../app/Screen.jsx'
@@ -33,8 +35,9 @@ import { useMinute } from '../../hooks/useMinute.js'
 import { useActivityItem } from '../../hooks/useActivityItem.js'
 import { useFriendsCounts } from '../../hooks/useFriendsCounts.js'
 import { useSync } from '../../state/syncStore.js'
-import { getDefaultEngagement, isFollowing, spaceOf, unblockUser, useTrackers } from '../../state/trackerStore.js'
-import { loadBlockExclusion } from '../../services/feedService.js'
+import { getDefaultEngagement, isFollowing, spaceOf, useTrackers } from '../../state/trackerStore.js'
+import { unblockAccount, useBlockedBy } from '../../hooks/useChallengeBlocks.js'
+import { useOwnRecords } from '../../hooks/useOwnRecords.js'
 import { TRACKER_COLLECTIONS, buildAtUri } from '../../services/trackerService.js'
 import { splitAtUri } from '../../utils/permalinks.js'
 import { myFeedItems } from '../../utils/feedItem.js'
@@ -43,24 +46,6 @@ import { effectiveProfile } from '../../utils/profile.js'
 import { useModeration, personWords } from '../profile/Moderation.jsx'
 import FriendCard, { personName } from './FriendCard.jsx'
 import s from './Friends.module.css'
-
-/** Has `owner` blocked you? Only the AppView knows (null while it can't say). */
-function useBlockedBy(viewer, owner) {
-  const [state, setState] = useState({ key: '', blocked: false })
-  const key = viewer && owner && viewer !== owner ? `${viewer} ${owner}` : ''
-  useEffect(() => {
-    if (!key) return undefined
-    let alive = true
-    // Only who blocked you (your own blocks are the store's, checked above).
-    loadBlockExclusion(viewer, [], { localOutgoing: true }).then((set) => alive && setState({ key, blocked: set.has(owner) }))
-    return () => {
-      alive = false
-    }
-    // `key` names viewer and owner
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key])
-  return state.key === key && state.blocked
-}
 
 export default function Activity({ uri: routeUri = null }) {
   const titleId = useId()
@@ -84,8 +69,10 @@ export default function Activity({ uri: routeUri = null }) {
   const viewer = session?.did || null
   const owner = item?.actorDid || did
   const mine = !!viewer && owner === viewer
-  const blockedByMe = !mine && !!owner && (blocks || []).some((b) => b.value?.subject === owner)
-  const blockedByThem = useBlockedBy(mine || blockedByMe ? null : viewer, owner)
+  const own = useOwnRecords()
+  const by = useBlockedBy(mine ? null : viewer, owner)
+  const blockedByMe = !mine && !!owner && ((blocks || []).some((b) => b.value?.subject === owner) || (own !== 'known' && by.iBlocked))
+  const blockedByThem = !mine && !blockedByMe && by.blocked
 
   // Your name on your own entries, as the feed prints it.
   const myName = effectiveProfile(profile?.value || null, session).displayName || session?.handle || ''
@@ -159,7 +146,7 @@ export default function Activity({ uri: routeUri = null }) {
         icon={<Icons.block size={22} />}
         title={`You blocked ${who}`}
         action={
-          <Button variant="secondary" size="sm" onClick={() => unblockUser(owner)}>
+          <Button variant="secondary" size="sm" onClick={() => unblockAccount(viewer, owner)}>
             Unblock
           </Button>
         }

@@ -27,13 +27,19 @@ function toLevel(row) {
 }
 
 // One DID's level row (the authoritative XP for that account), or null.
-export async function loadLevel(did) {
+// `onError` (optional) hears a read that failed, which still answers null, so
+// a screen can tell "couldn't load" from "no level yet".
+export async function loadLevel(did, { onError = null } = {}) {
   if (!supabase || !did) return null
   try {
     const { data, error } = await supabase.from(LEVELS_VIEW).select(COLS).eq('did', did).maybeSingle()
-    if (error) return null
+    if (error) {
+      onError?.(error)
+      return null
+    }
     return toLevel(data)
-  } catch {
+  } catch (e) {
+    onError?.(e)
     return null
   }
 }

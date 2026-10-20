@@ -934,6 +934,8 @@ export const unlikeSubject = () => {}
 export const postComment = async () => null
 export const isFollowing = (did) => (S().state.follows || []).some((f) => f.value?.subject === did)
 export const blockedDids = () => []
+export const getTrackerState = () => S().state
+export const unblockUser = async () => {}
 export const markTrackerShared = () => {}
 export const saveProfile = async () => {}
 export const importBskyProfile = async () => ({ ok: false })

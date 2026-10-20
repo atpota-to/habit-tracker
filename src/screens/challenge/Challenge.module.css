@@ -65,6 +65,13 @@
   color: var(--dim);
 }
 
+/* A standings read that failed (screens/friends/ReadFailed.jsx): ink with
+   the alert icon where the note goes, its Try again beside it. */
+.readFailed {
+  margin: var(--s-2) 10px 0;
+  min-height: 44px;
+}
+
 .privacy {
   margin: var(--s-3) 10px 0;
 }
@@ -160,6 +167,12 @@
 .notes {
   min-width: 0;
   padding: var(--s-1) 6px 0;
+}
+
+/* A notes read that failed: its line over the notes it has. */
+.notesFailed {
+  min-height: 44px;
+  margin-bottom: var(--s-2);
 }
 
 .noteList {

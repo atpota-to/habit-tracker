@@ -216,3 +216,9 @@ div.body {
   gap: var(--s-4);
   min-width: 0;
 }
+
+/* Your challenges while the store can't say what they are (OwnUnknown.jsx). */
+.unknown {
+  min-height: 56px;
+  padding: var(--s-2) calc(var(--gutter-title) - var(--gutter));
+}

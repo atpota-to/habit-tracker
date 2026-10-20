@@ -13,12 +13,13 @@
 //     the challenge is invite only without you (its board never counts you);
 //   - otherwise none: the screen shows your own figure.
 //
-//   const { kind, ranked, loading, partial, error, measure, status, answered } = useChallengeBoard(…)
+//   const { kind, ranked, loading, partial, error, measure, status, answered, retry } = useChallengeBoard(…)
 //   kind: 'group' | 'public' | 'none'; ranked: rankRows output, your row `you`
 //   status: your own goal status (challengeSelfProgress) when you are in it
 //   error: a group board's read error, or 'failed' when a public board's
 //     AppView read didn't come back (services/challengeService.js)
 //   answered: a public board's AppView answered (an empty board is then true)
+//   retry: read the board again (a Try again after an error)
 //
 // `active` false reads nothing (a row you aren't in).
 import { useMemo } from 'react'
@@ -48,9 +49,9 @@ export function useChallengeBoard(challenge, { myDid = null, joined = false, tra
     return rankRows(rows, v)
   }, [space, pub.rows, myDid, mine, joined, counted, v, day]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  if (space) return { kind: 'group', ranked: group.ranked, loading: group.loading, partial: group.partial, error: group.error, measure: null, status, answered: false }
-  if (!ranked.length) return { kind: 'none', ranked: [], loading: pub.loading, partial: false, error: pub.failed ? 'failed' : null, measure: pub.measure, status, answered: pub.answered }
-  return { kind: 'public', ranked, loading: false, partial: false, error: null, measure: pub.measure, status, answered: true }
+  if (space) return { kind: 'group', ranked: group.ranked, loading: group.loading, partial: group.partial, error: group.error, measure: null, status, answered: false, retry: group.retry }
+  if (!ranked.length) return { kind: 'none', ranked: [], loading: pub.loading, partial: false, error: pub.failed ? 'failed' : null, measure: pub.measure, status, answered: pub.answered, retry: pub.retry }
+  return { kind: 'public', ranked, loading: false, partial: false, error: null, measure: pub.measure, status, answered: true, retry: pub.retry }
 }
 
 export default useChallengeBoard

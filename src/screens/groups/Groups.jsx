@@ -13,13 +13,18 @@
 //     remove), delete. New group (the section's action) makes one without a
 //     challenge (NewGroup.jsx).
 //   - Starting soon: public challenges you could join, from the AppView;
-//     hidden while it has none (never sample data).
+//     hidden while it has none (never sample data), and until the store has
+//     loaded your own (it would offer ones you are in).
 //   - Start something together, the one primary: the phone's foot, the
 //     rail on desktop.
 //
+// "No challenges yet" is said only once the store has loaded your own
+// (hooks/useOwnRecords): until then a row's shape, and after a failed load
+// that they couldn't load, with Try again (OwnUnknown.jsx).
+//
 // Phone: D12, the foot bar in place of the tab bar. Desktop (not drawn):
-// the lists in cards, Starting soon and the primary in the rail (DD5's rail
-// language).
+// the lists in cards, the primary and then Starting soon in the rail (DD5's
+// rail language), so Starting soon landing never moves the primary.
 import { useId } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { Button, Card, Empty, Icons, List, ListRow, MainColumn, PageColumns, PrivacyNote, Rail, RowIcon, Section, Skeleton, SkeletonRow } from '../../ui'
@@ -35,6 +40,7 @@ import { useChallengeList } from '../../hooks/useChallengeList.js'
 import { useChallengeDiscovery } from '../../hooks/useChallengeDiscovery.js'
 import { useGroupBoard, useGroupRows } from '../../hooks/useGroups.js'
 import { useChallengeBoard } from '../../hooks/useChallengeBoard.js'
+import { useOwnRecords } from '../../hooks/useOwnRecords.js'
 import {
   challengeColor,
   colorTrackerFor,
@@ -50,6 +56,7 @@ import {
 } from '../../utils/groups.js'
 import ChallengeIcon from './ChallengeIcon.jsx'
 import GroupPage from './GroupPage.jsx'
+import OwnUnknown from './OwnUnknown.jsx'
 import s from './Groups.module.css'
 
 function ChallengeRow({ item, now, myDid }) {
@@ -108,8 +115,10 @@ function UnreadRow({ item, online }) {
   )
 }
 
-function YourChallenges({ items, now, myDid, online, desk }) {
-  const body = items.length ? (
+function YourChallenges({ items, now, myDid, online, own, desk }) {
+  const body = !items.length && own !== 'known' ? (
+    <OwnUnknown own={own} className={s.unknown} />
+  ) : items.length ? (
     <List label="Your challenges">
       {items.map((it) =>
         it.challenge ? (
@@ -241,7 +250,9 @@ function GroupsList() {
   useTrackers()
   const { items } = useChallengeList(now)
   const groupState = useGroupRows(now)
-  const discovery = useChallengeDiscovery({ exclude: items.map((i) => i.uri), viewerDid: myDid })
+  // Until your own list is known, `exclude` would leave yours in: nothing is read.
+  const own = useOwnRecords()
+  const discovery = useChallengeDiscovery({ exclude: items.map((i) => i.uri), viewerDid: myDid, enabled: own === 'known' })
   const desk = !phone
   const showGroups = groupState.supported || groupState.groups.length > 0
   // A group's own challenges show under its group, not twice.
@@ -259,19 +270,19 @@ function GroupsList() {
       <ScreenBody className={s.body}>
         <PageColumns>
           <MainColumn className={s.main}>
-            <YourChallenges items={listed} now={now} myDid={myDid} online={online} desk={desk} />
+            <YourChallenges items={listed} now={now} myDid={myDid} online={online} own={own} desk={desk} />
             {showGroups && <PrivateGroups groups={groupState.groups} myDid={myDid} now={now} desk={desk} />}
             {phone && discovery.items.length > 0 && <StartingSoon items={discovery.items} now={now} />}
           </MainColumn>
           {desk && (
             <Rail label="Start something together" className={s.rail}>
-              {discovery.items.length > 0 && <StartingSoon items={discovery.items} now={now} desk />}
               <Card className={s.startCard}>
                 <p className={s.startLine}>
                   {groupState.supported ? 'A challenge with anyone on Bluesky, or a private group with people you invite.' : 'A challenge with anyone on Bluesky.'}
                 </p>
                 {start}
               </Card>
+              {discovery.items.length > 0 && <StartingSoon items={discovery.items} now={now} desk />}
             </Rail>
           )}
         </PageColumns>

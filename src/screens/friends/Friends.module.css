@@ -201,6 +201,18 @@
   margin-top: 2px;
 }
 
+/* Your challenges while they can't be read (groups/OwnUnknown.jsx): the
+   line and its Try again at the carousel's own inset, or in the rail card. */
+.gcUnknown {
+  min-height: 56px;
+  padding: 0 calc(var(--gutter-title) - var(--gutter));
+}
+
+.railUnknown {
+  min-height: 44px;
+  padding: var(--s-1) var(--s-1) var(--s-2);
+}
+
 .spaceNote {
   margin-top: var(--s-2);
   padding: 0 calc(var(--gutter-title) - var(--gutter));
@@ -315,6 +327,20 @@
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 10px;
+}
+
+/* A reply's place while the thread reads (an avatar and a line), so the
+   Reply field stays where it lands. */
+.replySkeleton {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 32px;
+}
+
+/* A thread whose read failed: the line over the replies it still has. */
+.replyFailed {
+  min-height: 44px;
 }
 
 /* A thread read only (the owner limits who can reply). */

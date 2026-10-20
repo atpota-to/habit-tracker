@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { useAuth } from './useAuth.js'
 import { useTrackers } from '../state/trackerStore.js'
 import { loadGlobalFeed, loadFollowingFeed } from '../services/feedService.js'
+import { ownRecordsNow } from './useOwnRecords.js'
 
 /** Items per AppView page. */
 export const FEED_PAGE = 40
@@ -60,13 +61,16 @@ export function useFeed(scope = 'global', { pageSize = FEED_PAGE } = {}) {
   const fetchPage = useCallback(
     async (before, onError) => {
       const { followees: fl, blocked: bl } = latest.current
+      // Your blocks are the whole outgoing half only once the store has loaded them.
+      const localOutgoing = ownRecordsNow() === 'known'
       if (scope === 'global') {
-        return { page: await loadGlobalFeed({ viewerDid: did, blockedDids: bl, limit: pageSize, before, onError }) }
+        return { page: await loadGlobalFeed({ viewerDid: did, blockedDids: bl, localOutgoing, limit: pageSize, before, onError }) }
       }
       const { items: page, followingCount: n } = await loadFollowingFeed({
         did,
         followees: fl,
         blockedDids: bl,
+        localOutgoing,
         limit: pageSize,
         before,
         onError,
