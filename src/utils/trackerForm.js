@@ -620,7 +620,8 @@ export function previewModel(d, { subtitle = 'No goal yet' } = {}) {
     // What is next, not the first three: done steps are behind you.
     card = { kind: 'project', rows: steps.filter((m) => !m.done).slice(0, 3).map((m) => m.title) }
     action = 'Open'
-    tile = { value: String(done), unit: `of ${steps.length} steps`, chart: 'steps', steps: steps.length, done }
+    // No steps yet: the board's own empty tile (boardTiles.tileModel), no figure and no boxes.
+    tile = steps.length ? { value: String(done), unit: `of ${steps.length} steps`, chart: 'steps', steps: steps.length, done } : { value: '', unit: '', note: 'No steps yet', chart: 'none' }
   }
   return { name, color, question, card, row: { subtitle, action }, tile }
 }

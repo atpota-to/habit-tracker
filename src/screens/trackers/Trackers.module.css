@@ -111,7 +111,46 @@
   margin-top: var(--s-4);
 }
 
+/* A load that failed over a list it didn't stop (Trackers.jsx#LoadNotice):
+   one ink line with the alert icon, Try again at its end. */
+.loadNote {
+  margin: var(--s-2) -4px var(--s-1) 6px;
+  min-height: var(--target);
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0 var(--s-2);
+}
+
+.loadNoteText {
+  flex: 1 1 14em;
+  min-width: 0;
+  display: flex;
+  align-items: flex-start;
+  gap: var(--s-2);
+  font-size: var(--fs-secondary);
+  line-height: var(--lh-secondary);
+  font-weight: var(--fw-semibold);
+  color: var(--ink);
+}
+
+.loadNoteText :where(svg) {
+  flex: none;
+  margin-top: 1px;
+}
+
 /* ---- the board ---------------------------------------------------------- */
+
+/* A linked board while it loads: tiles in the board's grid, a tile's height. */
+.tileSkeleton {
+  height: 150px;
+}
+
+@media (min-width: 1000px) {
+  .tileSkeleton {
+    height: 140px;
+  }
+}
 
 /* The bare selects bring 8px of their own: -2px puts "This week" at 22px (D5). */
 .boardTools {

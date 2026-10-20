@@ -13,7 +13,7 @@ import { Link, useLocation } from 'react-router-dom'
 import { Button, Disclosure, Empty, Icons, Loading, PageBody, Select, SkeletonRow } from '../../ui'
 import { Screen } from '../../app/Screen.jsx'
 import { NEW_TRACKER_PATH } from '../../app/nav.js'
-import { refresh, useTrackers } from '../../state/trackerStore.js'
+import { useTrackers } from '../../state/trackerStore.js'
 import { openOnboarding } from '../../state/onboardingStore.js'
 import { useSync } from '../../state/syncStore.js'
 import { useLoadErrorCard } from '../../state/loadErrorStore.js'
@@ -27,6 +27,7 @@ import { TrackersHeader, TrackersPhoneTop } from './TrackersTop.jsx'
 import TrackerListRow from './TrackerListRow.jsx'
 import FolderMenu, { NewFolderButton } from './FolderTools.jsx'
 import { useTrackersView } from './useTrackersView.js'
+import { TryAgainButton } from '../shared/MissingRecord.jsx'
 import s from './Trackers.module.css'
 
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`
@@ -65,27 +66,22 @@ export function GroupSelect({ phone, group, setGroup }) {
 
 /**
  * The states before there is a list: loading, the first load failed (with
- * nothing kept on this device), nothing yet, nothing matches. An error is
- * said in plain words (spec §10.5), never the exception's: offline, it waits
- * for the connection; online, Try again. With nothing yet, on a phone the
- * header's New is the way to make one (one ink button a screen, spec §2.1),
- * so the card offers only the ideas.
+ * nothing kept on this device, and nothing made since), nothing yet, nothing
+ * matches. An error is said in plain words (spec §10.5), never the
+ * exception's: offline, it waits for the connection; online, Try again (busy
+ * until the load answers). With nothing yet, on a phone the header's New is
+ * the way to make one (one ink button a screen, spec §2.1), so the card
+ * offers only the ideas.
  */
 export function ListState({ status, total, query, onClear, online = true, phone = false }) {
-  if (status === 'error') {
+  if (status === 'error' && !total) {
     return (
       <Empty
         className={s.empty}
-        icon={<Icons.alert size={22} />}
+        icon={online ? <Icons.alert size={22} /> : <Icons.offline size={22} />}
         title="Your trackers didn’t load"
         live
-        action={
-          online ? (
-            <Button variant="secondary" onClick={() => refresh()}>
-              Try again
-            </Button>
-          ) : undefined
-        }
+        action={online ? <TryAgainButton /> : undefined}
       >
         {online ? 'The server didn’t answer. Check your connection and try again.' : 'You’re offline, and they aren’t saved on this device yet. They load once you’re back online.'}
       </Empty>
@@ -142,6 +138,36 @@ export function ListState({ status, total, query, onClear, online = true, phone 
   return null
 }
 
+/**
+ * A load that failed while there are trackers to show, in one line over them
+ * (spec §10.5): the first load failed but some were made since ('error'), or
+ * this device's copy didn't refresh (a snapshot, and no whole load this
+ * session: `settledAt` without `loadedAt`). null when there is nothing to say.
+ */
+export function loadNotice({ status, loadedAt, settledAt, total, online = true }) {
+  if (!total) return null
+  if (status === 'error') return online ? { text: 'Your other trackers didn’t load.', retry: true } : { text: 'Your other trackers load once you’re back online.', retry: false }
+  if (status === 'ready' && settledAt && !loadedAt && online) return { text: 'These may be out of date. The server didn’t answer.', retry: true }
+  return null
+}
+
+/** loadNotice's line: always mounted, so its words are announced when they arrive. */
+export function LoadNotice({ notice }) {
+  return (
+    <div className={notice ? s.loadNote : undefined}>
+      <p role="status" className={s.loadNoteText}>
+        {notice && (
+          <>
+            <Icons.alert size={18} />
+            <span>{notice.text}</span>
+          </>
+        )}
+      </p>
+      {notice?.retry && <TryAgainButton size="sm" variant="text" />}
+    </div>
+  )
+}
+
 function Rows({ list, store, now, running, liveFor }) {
   const ctx = { trackers: store.trackers, entriesByTracker: store.entriesByTracker }
   return list.map((t) => (
@@ -178,6 +204,7 @@ export default function Trackers() {
   const folds = (g) => g.state === 'done' && !searching
   const ordered = [...shown.filter(folds), ...shown.filter((g) => !folds(g))]
   const blocked = ListState({ status: store.status, total: total + archived.length, query: '', onClear: null, online, phone })
+  const notice = blocked ? null : loadNotice({ ...store, total: total + archived.length, online })
   // The failed first load is said by this card, so the app's toast stands aside (one fact, one place).
   useLoadErrorCard(store.status === 'error')
   const noMatch = !blocked && view.query && !shown.length && !archived.length
@@ -225,6 +252,7 @@ export default function Trackers() {
               setSearchOpen={setSearchOpen}
             />
           )}
+          {!blocked && <LoadNotice notice={notice} />}
           {blocked ||
             (allArchived ? (
               <div className={s.groups}>

@@ -39,7 +39,7 @@ function handOffFocus() {
 }
 
 /** Try again for a load that came back failed: refresh(), busy until it answers; or the caller's `onRetry`. */
-export function TryAgainButton({ size, onRetry, busy: busyProp = false }) {
+export function TryAgainButton({ size, variant = 'secondary', onRetry, busy: busyProp = false }) {
   const [own, setOwn] = useState(false)
   const ref = useRef(null)
   const pressed = useRef(false)
@@ -61,7 +61,7 @@ export function TryAgainButton({ size, onRetry, busy: busyProp = false }) {
       .finally(() => setOwn(false))
   }
   return (
-    <Button ref={ref} variant="secondary" size={size} busy={busy} busyLabel="Loading again" onClick={retry}>
+    <Button ref={ref} variant={variant} size={size} busy={busy} busyLabel="Loading again" onClick={retry}>
       Try again
     </Button>
   )

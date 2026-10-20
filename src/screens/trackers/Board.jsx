@@ -8,7 +8,7 @@
 // its charts as tiles with Add a chart and Arrange (screens/boards/).
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Board as Grid, Button, Empty, Inspector, Loading, PageBody, RowIcon, Select, SkeletonRow } from '../../ui'
+import { Board as Grid, Button, Empty, Inspector, Loading, PageBody, RowIcon, Select, Skeleton } from '../../ui'
 import { Screen } from '../../app/Screen.jsx'
 import { useShortcuts } from '../../app/keyboard.js'
 import { TRACKERS_PATH, trackerSettingsPath, trackerPath } from '../../app/nav.js'
@@ -22,7 +22,7 @@ import { useTrackerClock } from '../../hooks/useTrackerClock.js'
 import { countTrackers, filterGroups } from '../../utils/boardGroups.js'
 import { archivedTracks } from '../../utils/trackers.js'
 import { TrackersHeader, TrackersPhoneTop } from './TrackersTop.jsx'
-import { GroupSelect, ListState } from './Trackers.jsx'
+import { GroupSelect, ListState, LoadNotice, loadNotice } from './Trackers.jsx'
 import BoardTile from './BoardTile.jsx'
 import { useTrackersView } from './useTrackersView.js'
 import { useDashboardBoard } from '../../hooks/useDashboardBoard.js'
@@ -44,17 +44,20 @@ function tileLink(uri) {
 }
 
 /**
- * A linked board (`?board=`) that isn't in the store yet: loading, offline,
- * or a load that didn't finish (useDashboardBoard's `pending`). Offline, the
- * way on is your trackers' board.
+ * A linked board (`?board=`) that isn't in the store yet: loading (its tiles'
+ * own grid, so nothing reflows when they land), offline, or a load that
+ * didn't finish (useDashboardBoard's `pending`: Try again, then the way on,
+ * your trackers' board).
  */
 function BoardPending({ why, onDefault }) {
   if (why === 'wait') {
     return (
       <Loading label="Loading the board" className={s.empty}>
-        <SkeletonRow />
-        <SkeletonRow />
-        <SkeletonRow />
+        <Grid as="div">
+          {[0, 1, 2, 3].map((i) => (
+            <Skeleton key={i} radius="var(--r-card)" className={s.tileSkeleton} />
+          ))}
+        </Grid>
       </Loading>
     )
   }
@@ -107,7 +110,10 @@ export default function Board() {
   const dashboard = board.dashboard
   const selectedTracker = !phone && !dashboard && selected ? store.trackers.find((t) => t.uri === selected) : null
   const blocked = ListState({ status: store.status, total: total + archivedCount, query: '', onClear: null, online, phone })
+  const notice = blocked ? null : loadNotice({ ...store, total: total + archivedCount, online })
   useLoadErrorCard(store.status === 'error')
+  // Every tracker archived: nothing to group or chart, so only a way to boards already made.
+  const allArchived = !total && !!archivedCount && !view.query.trim()
 
   const select = (uri) => {
     if (uri === selected) {
@@ -153,9 +159,13 @@ export default function Board() {
   // then Show), the Board Select first once you have a board and New board
   // last. On a phone, D5's row (This week · Grouped by) stays as drawn: the
   // Board Select and New board get a row of their own above it, and with no
-  // boards yet New board waits at the end of the board.
+  // boards yet New board waits at the end of the board. With every tracker
+  // archived there is nothing to group, show or chart: only the Board Select,
+  // once you have a board.
   const weekSelect = <Select look={phone ? 'bare' : 'outline'} label="Show" lead={phone ? undefined : 'Show'} value={weekOffset} onChange={setWeekOffset} options={WEEKS} />
-  const tools = phone ? (
+  const tools = allArchived ? (
+    controls.select && <div className={s.boardTools}>{controls.select}</div>
+  ) : phone ? (
     <>
       {controls.select && (
         <div className={s.boardTools}>
@@ -188,7 +198,7 @@ export default function Board() {
         title={archivedCount === 1 ? 'Your tracker is archived' : 'Every tracker is archived'}
         action={
           <Button variant="secondary" href={`${TRACKERS_PATH}${view.search ? `?${view.search}` : ''}`} linkAs={Link} state={{ openArchived: true }}>
-            See them in the list
+            {archivedCount === 1 ? 'See it in the list' : 'See them in the list'}
           </Button>
         }
       >
@@ -259,6 +269,7 @@ export default function Board() {
                 setSearchOpen={setSearchOpen}
               />
             )}
+            {!blocked && !board.pending && <LoadNotice notice={notice} />}
             {blocked ||
               (board.pending ? (
                 <BoardPending why={board.pending} onDefault={() => board.setBoard('')} />
@@ -269,7 +280,7 @@ export default function Board() {
                 <>
                   {tools}
                   {content}
-                  {phone && !controls.select && <div className={b.addBelow}>{controls.newButton}</div>}
+                  {phone && !controls.select && !allArchived && <div className={b.addBelow}>{controls.newButton}</div>}
                   {controls.sheets}
                 </>
               ))}

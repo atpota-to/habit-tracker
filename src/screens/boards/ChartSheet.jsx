@@ -29,6 +29,7 @@ import {
   RANGES,
   boardName,
   chartKinds,
+  archivedChartable,
   chartPickList,
   chartRefusal,
   defaultDraft,
@@ -136,7 +137,13 @@ export default function ChartSheet({ open, onClose, dashboard, widget = null, ph
 
   let body
   if (!list.length) {
-    body = <p className={s.line}>No tracker can be charted yet. Make one that logs a number, a time, a note or a row, and chart it here.</p>
+    // Every tracker archived: unarchiving is the way, not making another.
+    const allArchived = archivedChartable(store.trackers) > 0 && store.trackers.every((t) => t.value?.archivedAt)
+    body = allArchived ? (
+      <p className={s.line}>Every tracker is archived. Unarchive one to chart it.</p>
+    ) : (
+      <p className={s.line}>No tracker can be charted yet. Make one that logs a number, a time, a note or a row, and chart it here.</p>
+    )
   } else {
     body = (
       <div className={s.form}>

@@ -373,6 +373,8 @@ group('yes or no polarity, copies, folders, projects (review fixes)', () => {
   ok(F.projectStepsWords(p) === '1 of 2 steps done', 'a project lists its steps, not a goal')
   ok(F.projectStepsWords({ ...p, config: { milestones: [] } }) === 'No steps yet', 'no steps yet')
   ok(same(F.previewModel(p).card.rows, ['Paint']), 'the card shows what is next, not done steps')
+  const noSteps = F.previewModel({ ...p, config: { milestones: [] } }).tile
+  ok(!noSteps.value && noSteps.note === 'No steps yet' && noSteps.chart === 'none', 'no steps: the board’s empty tile, never 0 of 0')
   ok(goalPeriod({ type: 'reach', aggregation: 'latest', cadence: { frequency: 'daily' } }) === 'day', 'a daily latest goal is read in days')
   ok(goalPeriod({ type: 'reach', aggregation: 'sum', period: 'week' }) === 'week', 'a weekly total in weeks')
 })

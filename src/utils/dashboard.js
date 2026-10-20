@@ -146,6 +146,11 @@ export function chartPickList(trackers = []) {
     .sort((a, b) => nameOf(a).localeCompare(nameOf(b)))
 }
 
+/** Archived trackers that could be charted once unarchived (the sheet's words when it can chart none). */
+export function archivedChartable(trackers = []) {
+  return (trackers || []).filter((t) => t && t.value?.archivedAt && CHARTABLE.includes(substrateOf(t))).length
+}
+
 /**
  * Why `tracker` can't be charted on `dashboard`, or '' when it can. The
  * sameRepo rule: a chart is a record that names its tracker, so a tracker in

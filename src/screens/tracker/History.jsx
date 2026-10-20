@@ -180,9 +180,13 @@ export function FullHistory({ tracker, entries, now, headingLevel = 2 }) {
     setShown((n) => n + 50)
     focusRowAt(() => [...(wrapRef.current?.querySelectorAll(':scope > ul > li') || [])], shown)
   }
+  // No entries: the line alone (the page's title is History), not "0 entries" over it.
+  if (!all.length) return <p className={s.note}>Nothing logged yet.</p>
   return (
     <Section title={`${all.length} ${all.length === 1 ? 'entry' : 'entries'}`} headingLevel={headingLevel}>
-      <div ref={wrapRef}>{items.length ? <HistoryList tracker={tracker} items={items} /> : <p className={s.note}>Nothing logged yet.</p>}</div>
+      <div ref={wrapRef}>
+        <HistoryList tracker={tracker} items={items} />
+      </div>
       {all.length > shown && (
         <Button variant="secondary" size="sm" className={s.more} onClick={more}>
           Show older entries
