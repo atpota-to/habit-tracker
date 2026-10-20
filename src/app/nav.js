@@ -96,6 +96,10 @@ export function activityPath(didOrUri, rkey) {
   if (!didOrUri || !rkey) return FRIENDS_PATH
   return `/activity/${enc(didOrUri)}/${enc(rkey)}`
 }
+/** A group's own page: the Groups screen with `?group=<space uri>`. */
+export function groupPagePath(uri) {
+  return uri ? `${GROUPS_PATH}?group=${encodeURIComponent(uri)}` : GROUPS_PATH
+}
 /** A challenge: `/challenge/:did/:rkey`, or its space permalink. */
 export function challengePath(uri) {
   const p = splitAtUri(uri)

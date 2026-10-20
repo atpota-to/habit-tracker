@@ -26,7 +26,7 @@ import { useId } from 'react'
 import { Link } from 'react-router-dom'
 import { Button, Empty, Icons, List, ListRow, Loading, PrivacyNote, RowIcon, Section, SkeletonRow } from '../../ui'
 import { Screen, ScreenBody, ScreenHeader } from '../../app/Screen.jsx'
-import { GROUPS_PATH, NEW_GROUP_PATH, NEW_TRACKER_PATH, TRACKERS_PATH, trackerPath } from '../../app/nav.js'
+import { NEW_GROUP_PATH, NEW_TRACKER_PATH, TRACKERS_PATH, groupPagePath, trackerPath } from '../../app/nav.js'
 import { SPACE_COPY } from '../../constants/spaces.js'
 import { useSpaceSettings } from '../../hooks/useSpaceSettings.js'
 import { useYouBack } from '../../hooks/useYouBack.js'
@@ -35,7 +35,6 @@ import { TrackerGlyph } from '../shared/TrackerGlyph.jsx'
 import { colorIdOf } from '../../utils/trackerGlyph.js'
 import s from './Spaces.module.css'
 
-const groupPagePath = (uri) => `${GROUPS_PATH}?group=${encodeURIComponent(uri)}`
 const SHOWN = 5
 
 /** Check again; offline it is off and says why, unless the words above it already do. */

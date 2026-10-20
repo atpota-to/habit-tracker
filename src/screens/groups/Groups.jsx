@@ -24,7 +24,7 @@ import { useId } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { Button, Card, Empty, Icons, List, ListRow, MainColumn, PageColumns, PrivacyNote, Rail, RowIcon, Section, Skeleton, SkeletonRow } from '../../ui'
 import { Screen, ScreenBody, ScreenHeader } from '../../app/Screen.jsx'
-import { FRIENDS_PATH, GROUPS_PATH, NEW_CHALLENGE_PATH, NEW_GROUP_PATH, challengePath, useBack } from '../../app/nav.js'
+import { FRIENDS_PATH, GROUPS_PATH, NEW_CHALLENGE_PATH, NEW_GROUP_PATH, challengePath, groupPagePath, useBack } from '../../app/nav.js'
 import { entriesFor, spaceOf, useTrackers } from '../../state/trackerStore.js'
 import { useSync } from '../../state/syncStore.js'
 import { SPACE_COPY } from '../../constants/spaces.js'
@@ -51,9 +51,6 @@ import {
 import ChallengeIcon from './ChallengeIcon.jsx'
 import GroupPage from './GroupPage.jsx'
 import s from './Groups.module.css'
-
-/** A group's page, on this screen's own address. */
-const groupPagePath = (uri) => `${GROUPS_PATH}?group=${encodeURIComponent(uri)}`
 
 function ChallengeRow({ item, now, myDid }) {
   const { challenge, tracker, participation } = item

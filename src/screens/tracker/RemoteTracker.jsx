@@ -27,7 +27,7 @@ import { Link, useNavigate } from 'react-router-dom'
 import { Button, Empty, Icons, List, ListRow, Loading, Menu, PageBody, PrivacyNote, SkeletonText, SolidHero, SolidPanel } from '../../ui'
 import { Screen, ScreenHeader } from '../../app/Screen.jsx'
 import SyncStatus from '../../app/SyncStatus.jsx'
-import { FRIENDS_PATH, GROUPS_PATH, profilePath, trackerPath, useBack } from '../../app/nav.js'
+import { FRIENDS_PATH, groupPagePath, profilePath, trackerPath, useBack } from '../../app/nav.js'
 import { copyTracker, getDefaultVisibility, unblockUser, useTrackers } from '../../state/trackerStore.js'
 import { loadSpaceLabel, useSpaces } from '../../state/spaceStore.js'
 import { useSync } from '../../state/syncStore.js'
@@ -54,7 +54,6 @@ import s from './Tracker.module.css'
 
 const substrateForNsid = (nsid) => Object.keys(TRACKER_COLLECTIONS).find((k) => TRACKER_COLLECTIONS[k] === nsid) || null
 const KIND_WORDS = { time: 'a timer', list: 'notes', dataset: 'rows of fields', game: 'games and matches', project: 'steps' }
-const groupPagePath = (uri) => `${GROUPS_PATH}?group=${encodeURIComponent(uri)}`
 
 export default function RemoteTracker({ uri }) {
   const titleId = useId()
