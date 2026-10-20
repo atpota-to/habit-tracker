@@ -2,7 +2,7 @@
 // Checks the new shell's pure parts (plan P2.8 to P2.11):
 //   app/nav.js        recordKind, the path builders, recordTarget (the
 //                     record permalink dispatch), tabForPath
-//   app/gate.js       gatePhase
+//   app/gate.js       gatePhase, flowBootShape
 //   app/overlays.js   the overlay store and holdsCompose (the composer never
 //                     interrupts a check-in)
 //   app/keyboard.js   keyName, isTextTarget, the layer stack (newest wins,
@@ -203,6 +203,15 @@ await group('gate · gatePhase', () => {
   ok(G({ store: { ...empty, preferences: { value: { onboardedAt: 'x' } } } }) === 'ready', 'onboarded already')
   ok(G({ onboardingOpen: true }) === 'onboarding', 'a replay')
   ok(gate.GATE_PHASES.length === 4, 'four phases')
+})
+
+await group('gate · flowBootShape', () => {
+  const F = (o) => gate.flowBootShape({ auth: { isReady: false }, isFlow: true, offline: false, hadSession: false, ...o })
+  ok(F({}) === 'neutral', 'a flow, nobody known yet: a plain page (the sign-in may be next)')
+  ok(F({ hadSession: true }) === 'flow', 'a flow, a session on this device: as the flow')
+  ok(F({ auth: { isReady: true, isAuthenticated: true } }) === 'flow', 'a flow, signed in: as the flow')
+  ok(F({ isFlow: false }) === null && F({ isFlow: false, hadSession: true }) === null, 'any other address: not a flow boot')
+  ok(F({ offline: true, hadSession: true }) === null, 'offline: BootScreen says why')
 })
 
 await group('overlays · store and holdsCompose', () => {

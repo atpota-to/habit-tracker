@@ -438,7 +438,7 @@ The one privacy sentence on a screen (spec 2.4, 7). Artboards: D3, D4b, D14 (glo
 #### Toast, ToastRegion (`Toast.jsx`)
 One toast, drawn (spec 10.5, not drawn). Timing and the queue belong to `state/toastStore.js`.
 - Props: `Toast({ tone = 'default', icon, action, onDismiss, dismissLabel = 'Dismiss', className, children })` (`action` is `{ label, onClick }`); `ToastRegion({ urgent = false, inline = false, label = 'Notifications', className, children })`
-- States: default (ink on `--surface`, hairline, dialog shadow), error (a 1.5px ink outline, the alert icon and a hidden "Error:" prefix, never red text).
+- States: default (ink on `--surface`, hairline, dialog shadow), error (a 1.5px ink outline, the alert icon and a hidden "Error:" prefix, never red text). With no `onDismiss` the toast stands for a state and stays (`data-stays`): during a check-in on a phone those come first, and the card moves down under them by `--toast-hold` (app/effects/Toaster.jsx measures it); a brief toast lays over the card's head.
 - Accessibility: the region is a polite live region (assertive with `urgent`). Keep exactly one mounted, even when empty. Unless `inline` it portals into `<body>` with `data-toast-region`, which an open sheet leaves out of its inert sweep. Above the tab bar on phone, bottom right on desktop.
 
 #### Sheet, ResponsiveSheet, Modal, tabbables (`Sheet.jsx`)
@@ -456,7 +456,7 @@ The desktop centred dialog with the sheet's anatomy (spec 10.4). Styles live in 
 #### Menu (`Menu.jsx`)
 A small menu behind a "more" button (report, block, leave). Artboards: D13, D15, DD5 (the open menu is not drawn).
 - Props: `{ label, items: [{ label, onSelect?, icon?, disabled?, separated? }], icon, variant = 'bare', align = 'end', placement = 'below', defaultOpen = false, className }`
-- Use it wherever a ⋯ button opens choices, including FeedCard's `more` slot (`more={<Menu … />}`).
+- Use it wherever a ⋯ button opens choices, including FeedCard's `more` slot (`more={<Menu … />}`). The popup is as wide as its longest item, 200 to 280px; a longer item wraps (each line 20px, one line still 44px).
 - Accessibility: the APG menu button. The trigger has `aria-haspopup="menu"`, `aria-expanded` and `aria-controls`; Enter, Space or ArrowDown opens on the first item, ArrowUp on the last; arrows wrap and skip disabled items; Home, End and letter typeahead; Esc closes and returns focus (and is stopped, so a menu in a sheet closes only itself); Tab and a press outside close. Choosing returns focus to the trigger, then calls `onSelect`.
 
 ### Charts
@@ -672,9 +672,10 @@ The four places in order (`[{ id, label, href }]`: home `/`, trackers `/trackers
   accept weight plus colour and record it as a spec 10 override. Pick on a
   page already uses a 2px ink ring.
 - **Ledger row-name links are 37px tall**, the row pitch DD1 draws (32px cells
-  with 5px spacing), under spec 8's 44px; the hit area fills the pitch
-  without overlapping the next row. Making them 44 means 12px between rows.
-  Owner to choose (record in spec 10); check-controls lists it in `SMALL_OK`.
+  with 5px spacing), under spec 8's 44px: kept on purpose (owner,
+  2026-10-20). The week ledger is a desktop list read with a pointer, and
+  the hit area fills the whole pitch without overlapping the next row;
+  44px would mean 12px between rows. check-controls lists it in `SMALL_OK`.
 - **Composed, not primitives:** D0b's compact time field in a checkbox row
   (use `Field type="time"` as the Checkbox's `trailing`; a compact field size
   is not built), D16's "12 badges" stack of label-coloured badge icons

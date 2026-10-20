@@ -7,22 +7,30 @@
 //
 // A flow (nav.js#flowOf) is drawn as the flow: no tabs, inside FocusLayout
 // (the gate puts it there; a route's loading fallback is already in it). A
-// check-in is its dark page with the FocusBar and the card's place, as the
-// check-in draws while its occurrence opens; its summary the light column; a
-// form (New tracker, a new challenge or group) the FocusBar over a title and
-// rows. The bar's way out works already (Esc too): back, else the flow's
-// parent page.
+// check-in is its dark page with the FocusBar and the card's place (on a
+// phone the card's own size and place, so it doesn't grow when it lands);
+// its summary the light column with Done at the foot; a form (New tracker, a
+// new challenge or group) the FocusBar over a title and rows. The way out
+// works already (Esc too): the bar's goes back, else to the flow's parent
+// page; the summary's Done goes home, as the summary's does.
+//
+// `shape` overrides the address: 'first-run' (first run's own column and
+// chips, for its lazy fallback, whatever the address) and 'neutral' (a plain
+// page: a flow's address while nobody is known to be signed in, which may
+// well be the sign-in next).
 //
 // `offline`: signed in with nothing on this device to show yet (no
 // snapshot) and the device is offline, so the first load can't run. Rather
 // than skeletons that never resolve, it says so; the reconnect resync loads
 // the account and the app opens on its own. The title already says offline,
 // so the sync status shows only for changes still to sync.
-import { useLocation } from 'react-router-dom'
-import { Loading, PageBody, Skeleton, SkeletonRow, SkeletonText } from '../ui'
+import { useCallback } from 'react'
+import { useLocation, useNavigate } from 'react-router-dom'
+import { Button, Loading, PageBody, Skeleton, SkeletonRow, SkeletonText } from '../ui'
 import { useSync } from '../state/syncStore.js'
 import { BOARD_PATH, FRIENDS_PATH, GROUPS_PATH, HOME_PATH, NEW_TRACKER_PATH, TRACKERS_PATH, YOU_PATH, flowOf, useGoBack } from './nav.js'
 import { FocusScreen } from './FocusLayout.jsx'
+import { useShortcuts } from './keyboard.js'
 import { Screen, ScreenHeader } from './Screen.jsx'
 import s from './BootScreen.module.css'
 
@@ -42,10 +50,13 @@ function shapeOf(pathname) {
   return TAB_PAGES.has(p) ? 'tab' : 'sub'
 }
 
-export default function BootScreen({ name = 'booting', label = 'Loading your trackers', offline = false }) {
+// First run's first step: its suggestions, as chips.
+const CHIP_WIDTHS = [82, 68, 62, 80, 62, 106, 92, 64, 74, 74, 92]
+
+export default function BootScreen({ name = 'booting', label = 'Loading your trackers', offline = false, shape: shapeProp }) {
   const { pending } = useSync()
   const { pathname } = useLocation()
-  const shape = shapeOf(pathname)
+  const shape = shapeProp || shapeOf(pathname)
   if (offline) {
     return (
       <Screen name={name} label={OFFLINE.title} data-offline="">
@@ -55,17 +66,31 @@ export default function BootScreen({ name = 'booting', label = 'Loading your tra
     )
   }
   if (shape === 'checkin' || shape === 'form') return <FlowBoot name={name} label={label} shape={shape} pathname={pathname} />
-  if (shape === 'summary') {
+  if (shape === 'summary') return <SummaryBoot name={name} label={label} />
+  if (shape === 'neutral') {
     return (
-      <Screen name={name} label={label} className={s.summary}>
+      <Screen name={name} label={label}>
         <h1 className="sr">{label}</h1>
-        <div className={s.summaryColumn}>
-          <Loading label={label} className={s.summaryBlocks}>
-            <Skeleton width={150} height={14} />
-            <Skeleton width={240} height={38} />
-            <SkeletonRow subtitle={false} />
-            <SkeletonRow subtitle={false} />
-            <SkeletonRow subtitle={false} />
+        <Loading label={label} />
+      </Screen>
+    )
+  }
+  if (shape === 'first-run') {
+    return (
+      <Screen name={name} label={label} className={s.firstRun}>
+        <h1 className="sr">{label}</h1>
+        <div className={s.firstRunPanel}>
+          <Loading label={label} className={s.firstRunBlocks}>
+            <span className={s.firstRunHead}>
+              <Skeleton width="80%" height={32} radius={10} />
+              <Skeleton width="55%" height={32} radius={10} />
+              <Skeleton width="85%" height={14} />
+            </span>
+            <span className={s.chips}>
+              {CHIP_WIDTHS.map((w, i) => (
+                <Skeleton key={i} width={w} height={44} radius={14} />
+              ))}
+            </span>
           </Loading>
         </div>
       </Screen>
@@ -102,6 +127,35 @@ export default function BootScreen({ name = 'booting', label = 'Loading your tra
   )
 }
 
+// A check-in's summary: its light column, and Done at the foot (Esc too),
+// which goes home as the summary's does.
+function SummaryBoot({ name, label }) {
+  const navigate = useNavigate()
+  const done = useCallback(() => navigate(HOME_PATH), [navigate])
+  useShortcuts({ Escape: done })
+  return (
+    <Screen name={name} label={label} className={s.summary}>
+      <h1 className="sr">{label}</h1>
+      <div className={s.summaryColumn}>
+        <Loading label={label} className={s.summaryBlocks}>
+          <Skeleton width={150} height={14} />
+          <Skeleton width={240} height={38} />
+          <SkeletonRow subtitle={false} />
+          <SkeletonRow subtitle={false} />
+          <SkeletonRow subtitle={false} />
+        </Loading>
+      </div>
+      <div className={s.summaryFoot}>
+        <div className={s.summaryFootInner}>
+          <Button full onClick={done}>
+            Done
+          </Button>
+        </div>
+      </div>
+    </Screen>
+  )
+}
+
 // A check-in or a form, in the flow's own page and bar.
 function FlowBoot({ name, label, shape, pathname }) {
   const checkin = shape === 'checkin'
@@ -109,7 +163,7 @@ function FlowBoot({ name, label, shape, pathname }) {
   const leave = useGoBack(parent)
   const exit = checkin ? { label: 'Leave', ariaLabel: 'Leave the check-in', onClick: leave } : { label: 'Cancel', onClick: leave }
   return (
-    <FocusScreen name={name} label={label} surface={checkin ? 'checkin' : 'light'} exit={exit}>
+    <FocusScreen name={name} label={label} surface={checkin ? 'checkin' : 'light'} exit={exit} bodyClassName={checkin ? s.checkinBody : undefined}>
       <h1 className="sr">{label}</h1>
       {checkin ? (
         <Loading label={label} className={s.checkin}>

@@ -28,7 +28,7 @@ const SECTIONS = ['10-Actions', '11-Choosing', '12-Fields', '13-Lists', '14-Over
 // Targets under 44px on purpose, with the reason (README, Known gaps). Matched
 // against the element's outerHTML.
 const SMALL_OK = [
-  [/class="[^"]*_name_[^"]*" href="#run"/, "the Ledger's row-name link fills DD1's 37px row pitch"],
+  [/class="[^"]*_name_[^"]*" href="#run"/, "the Ledger's row-name link fills DD1's 37px row pitch: a deliberate exception (owner, 2026-10-20), a pointer-first desktop list"],
 ]
 
 function loadPlaywright() {

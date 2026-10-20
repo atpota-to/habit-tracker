@@ -15,7 +15,8 @@
 //                   snapshot, or an empty one) is in flight, a bare loading
 //                   screen, which says so when the device is offline. A
 //                   flow's address (a check-in opened from its reminder, New
-//                   tracker) boots in FocusLayout, never inside the tabs
+//                   tracker) boots in FocusLayout, never inside the tabs,
+//                   once someone may be signed in (a plain page before)
 //      signed-out   the landing at / (P6.1), Create an account at
 //                   /create-account, the sign-in at any other address
 //      onboarding   first run, in FocusLayout, while needsOnboarding holds
@@ -48,7 +49,7 @@ import Shell from './Shell.jsx'
 import FocusLayout from './FocusLayout.jsx'
 import BootScreen from './BootScreen.jsx'
 import { Lazy, S } from './screens.jsx'
-import { gatePhase } from './gate.js'
+import { flowBootShape, gatePhase } from './gate.js'
 import { flowOf } from './nav.js'
 
 // The signed-out landing at / (P6.1): drawn by the gate, not a route.
@@ -61,9 +62,14 @@ function Gate({ phase, auth, sync }) {
     // Signed in with no data to show (no snapshot, or an empty one waiting
     // for its first load) it may be first run, so the screen is bare rather
     // than flashing the tabs before first run replaces them; offline it
-    // says why nothing loads. A flow is drawn as the flow (BootScreen).
+    // says why nothing loads. A flow is drawn as the flow (BootScreen), but
+    // only for someone who may be signed in: with no session known on this
+    // device the sign-in may well be next, so the page stays plain until
+    // the session says.
     const offline = auth.isReady && sync.online === false
-    if (flowOf(pathname) && !offline) {
+    const flow = flowBootShape({ auth, isFlow: !!flowOf(pathname), offline, hadSession: hadSession() })
+    if (flow === 'neutral') return <BootScreen shape="neutral" />
+    if (flow === 'flow') {
       return (
         <FocusLayout>
           <BootScreen />
@@ -82,7 +88,7 @@ function Gate({ phase, auth, sync }) {
   if (phase === 'onboarding') {
     return (
       <FocusLayout>
-        <Lazy screen={S.FirstRun} />
+        <Lazy screen={S.FirstRun} bootShape="first-run" />
       </FocusLayout>
     )
   }

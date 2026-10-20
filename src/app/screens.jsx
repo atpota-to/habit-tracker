@@ -54,14 +54,18 @@ export function preloadScreen(name) {
 }
 
 
-export function ScreenFallback() {
-  return <BootScreen name="loading" label="Loading" />
+/** `shape`: BootScreen's, when the address doesn't say (first run's own). */
+export function ScreenFallback({ shape }) {
+  return <BootScreen name="loading" label="Loading" shape={shape} />
 }
 
-/** One lazy screen inside its own Suspense boundary; extra props go to the screen. */
-export function Lazy({ screen: Screen, ...props }) {
+/**
+ * One lazy screen inside its own Suspense boundary; extra props go to the
+ * screen. `bootShape` sets the fallback's shape (BootScreen's `shape`).
+ */
+export function Lazy({ screen: Screen, bootShape, ...props }) {
   return (
-    <Suspense fallback={<ScreenFallback />}>
+    <Suspense fallback={<ScreenFallback shape={bootShape} />}>
       <Screen {...props} />
     </Suspense>
   )
