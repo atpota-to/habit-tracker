@@ -121,8 +121,9 @@ export default function ChartSheet({ open, onClose, dashboard, widget = null, ph
       if (res === null) return // the store refused it and said why
       onSaved?.(editing ? widget : res)
       onClose()
-    } catch (e) {
-      setError(e?.message || 'That did not save. Try again.')
+    } catch {
+      // Plain words, never the exception's (spec §10.5).
+      setError('That didn’t save. Try again.')
     } finally {
       setBusy(false)
     }

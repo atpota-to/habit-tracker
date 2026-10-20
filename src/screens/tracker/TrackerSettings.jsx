@@ -21,6 +21,7 @@ import { useCheckinConfig, useTrackers } from '../../state/trackerStore.js'
 import { useCheckinDevice } from '../../state/checkinDevice.js'
 import { useSpaces } from '../../state/spaceStore.js'
 import { useSync } from '../../state/syncStore.js'
+import { useLoadErrorCard } from '../../state/loadErrorStore.js'
 import { useAuth } from '../../hooks/useAuth.js'
 import { splitAtUri } from '../../utils/permalinks.js'
 import { isConnectable } from '../../constants/kinds.js'
@@ -328,6 +329,8 @@ export default function TrackerSettings({ uri, section }) {
   // again; offline, one of yours that isn't on this device yet says what it needs.
   const mine = !!session?.did && splitAtUri(uri)?.did === session.did
   const why = missingState({ status, loadedAt, settledAt }, online)
+  // A failed first load is said here, so the app's toast stands aside.
+  useLoadErrorCard(!!uri && !tracker && mine && status === 'error')
   const waiting = !tracker && (!uri || status === 'loading' || status === 'idle' || (mine && why === 'wait'))
   const yours = <Button variant="secondary" href={TRACKERS_PATH} linkAs={Link} size="sm">Your trackers</Button>
   let body

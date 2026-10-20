@@ -14,6 +14,7 @@ import { useShortcuts } from '../../app/keyboard.js'
 import { TRACKERS_PATH, trackerSettingsPath, trackerPath } from '../../app/nav.js'
 import { useTrackers } from '../../state/trackerStore.js'
 import { useSync } from '../../state/syncStore.js'
+import { useLoadErrorCard } from '../../state/loadErrorStore.js'
 import { useIsMobile } from '../../hooks/useIsMobile.js'
 import { useMinute } from '../../hooks/useMinute.js'
 import { useTrackerGroups } from '../../hooks/useTrackerGroups.js'
@@ -105,7 +106,8 @@ export default function Board() {
   const controls = useBoardControls({ phone, board })
   const dashboard = board.dashboard
   const selectedTracker = !phone && !dashboard && selected ? store.trackers.find((t) => t.uri === selected) : null
-  const blocked = ListState({ status: store.status, total: total + archivedCount, query: '', onClear: null, online })
+  const blocked = ListState({ status: store.status, total: total + archivedCount, query: '', onClear: null, online, phone })
+  useLoadErrorCard(store.status === 'error')
 
   const select = (uri) => {
     if (uri === selected) {

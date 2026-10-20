@@ -21,6 +21,7 @@ import { TRACKERS_PATH, trackerPath, trackerSettingsPath, useBack } from '../../
 import { openLogSheet } from '../../app/overlays.js'
 import { useTrackers } from '../../state/trackerStore.js'
 import { useSync } from '../../state/syncStore.js'
+import { useLoadErrorCard } from '../../state/loadErrorStore.js'
 import { useAuth } from '../../hooks/useAuth.js'
 import { useIsMobile } from '../../hooks/useIsMobile.js'
 import { useMinute } from '../../hooks/useMinute.js'
@@ -61,8 +62,8 @@ function Waiting({ name, back }) {
 }
 
 const GONE_TITLE = {
-  failed: "This tracker didn't load",
-  offline: "This tracker isn't on this device yet",
+  failed: 'This tracker didn’t load',
+  offline: 'This tracker isn’t on this device yet',
   gone: 'This tracker is gone',
 }
 
@@ -234,6 +235,8 @@ export default function Tracker({ uri, suffix }) {
   const back = useBack(TRACKERS_PATH, 'Trackers')
   const tracker = uri ? trackers.find((t) => t.uri === uri) : undefined
   const mine = isMine(uri, session?.did)
+  // A failed first load is said on this page (Gone), so the app's toast stands aside.
+  useLoadErrorCard(!!uri && !tracker && mine && status === 'error')
 
   // …/log opens the log sheet over the page once, and the address becomes the page's.
   const opened = useRef(false)

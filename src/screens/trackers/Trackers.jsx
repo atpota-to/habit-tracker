@@ -16,6 +16,7 @@ import { NEW_TRACKER_PATH } from '../../app/nav.js'
 import { refresh, useTrackers } from '../../state/trackerStore.js'
 import { openOnboarding } from '../../state/onboardingStore.js'
 import { useSync } from '../../state/syncStore.js'
+import { useLoadErrorCard } from '../../state/loadErrorStore.js'
 import { useIsMobile } from '../../hooks/useIsMobile.js'
 import { useMinute } from '../../hooks/useMinute.js'
 import { useTrackerGroups } from '../../hooks/useTrackerGroups.js'
@@ -66,15 +67,17 @@ export function GroupSelect({ phone, group, setGroup }) {
  * The states before there is a list: loading, the first load failed (with
  * nothing kept on this device), nothing yet, nothing matches. An error is
  * said in plain words (spec §10.5), never the exception's: offline, it waits
- * for the connection; online, Try again.
+ * for the connection; online, Try again. With nothing yet, on a phone the
+ * header's New is the way to make one (one ink button a screen, spec §2.1),
+ * so the card offers only the ideas.
  */
-export function ListState({ status, total, query, onClear, online = true }) {
+export function ListState({ status, total, query, onClear, online = true, phone = false }) {
   if (status === 'error') {
     return (
       <Empty
         className={s.empty}
         icon={<Icons.alert size={22} />}
-        title="Your trackers didn't load"
+        title="Your trackers didn’t load"
         live
         action={
           online ? (
@@ -105,9 +108,11 @@ export function ListState({ status, total, query, onClear, online = true }) {
         title="No trackers yet"
         action={
           <>
-            <Button href={NEW_TRACKER_PATH} linkAs={Link} icon={<Icons.plus size={18} />}>
-              New tracker
-            </Button>
+            {!phone && (
+              <Button href={NEW_TRACKER_PATH} linkAs={Link} icon={<Icons.plus size={18} />}>
+                New tracker
+              </Button>
+            )}
             <Button variant="secondary" onClick={() => openOnboarding()}>
               Show me ideas
             </Button>
@@ -172,7 +177,9 @@ export default function Trackers() {
   const searching = !!view.query.trim()
   const folds = (g) => g.state === 'done' && !searching
   const ordered = [...shown.filter(folds), ...shown.filter((g) => !folds(g))]
-  const blocked = ListState({ status: store.status, total: total + archived.length, query: '', onClear: null, online })
+  const blocked = ListState({ status: store.status, total: total + archived.length, query: '', onClear: null, online, phone })
+  // The failed first load is said by this card, so the app's toast stands aside (one fact, one place).
+  useLoadErrorCard(store.status === 'error')
   const noMatch = !blocked && view.query && !shown.length && !archived.length
   // Every tracker archived: nothing to group, so the page says so over the
   // Archived group, opened (Home's words, AllArchived).
