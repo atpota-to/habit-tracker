@@ -48,14 +48,17 @@ export function gatePhase({ auth, store, sync, onboardingOpen }) {
  *                     the routes in PublicLayout (P6.19)
  *   'sign-in'         any other address (a deep link, /sign-in), the sign-in,
  *                     which returns there after OAuth
- * A trailing slash, the query and the hash don't change the answer.
+ * A trailing slash, the query and the hash don't change the answer; an
+ * empty segment inside the path or a malformed escape is the sign-in.
  */
 export function signedOutView(pathname) {
   const path = String(pathname || '').split(/[?#]/)[0]
   const p = `/${path.replace(/^\/+|\/+$/g, '')}`
   if (p === '/') return 'landing'
   if (p === '/create-account') return 'create-account'
-  if (publicPageOf(p)) return 'public'
+  // The address as it is: publicPageOf refuses `//profile/x`, which the
+  // router doesn't match either.
+  if (publicPageOf(path)) return 'public'
   return 'sign-in'
 }
 

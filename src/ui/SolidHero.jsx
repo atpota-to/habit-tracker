@@ -28,7 +28,11 @@ import s from './SolidHero.module.css'
  *
  * Props
  *   color          the label id
- *   back           { label, href, onClick, linkAs } or a node; backActions
+ *   back           { label, href, onClick, linkAs, state, plain, link } or a
+ *                  node, as PageHeader's (BackLink: `state` rides the router
+ *                  link, `plain` drops the hidden "Back to", `link` draws a
+ *                  text link with no chevron, in the on-solid colour);
+ *                  backActions
  *   eyebrow, eyebrowIcon   a 13px line above the title (D13)
  *   icon           the tracker's icon in a 44px wash circle beside the title
  *   title, headingLevel (1), titleId, description (a 15px line under it)
@@ -62,7 +66,15 @@ export default function SolidHero({
   const H = `h${Math.min(6, Math.max(1, headingLevel))}`
   const backNode =
     back && typeof back === 'object' && !('$$typeof' in back) ? (
-      <BackLink href={back.href} onClick={back.onClick} linkAs={back.linkAs}>
+      <BackLink
+        href={back.href}
+        onClick={back.onClick}
+        linkAs={back.linkAs}
+        plain={!!back.plain}
+        link={!!back.link}
+        state={back.state}
+        className={back.link ? s.backText : undefined}
+      >
         {back.label}
       </BackLink>
     ) : (

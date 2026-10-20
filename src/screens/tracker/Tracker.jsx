@@ -30,7 +30,7 @@ import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { Button, PageBody, SolidHero, SolidPanel } from '../../ui'
 import { Screen, ScreenHeader } from '../../app/Screen.jsx'
 import SyncStatus from '../../app/SyncStatus.jsx'
-import { HOME_PATH, NEW_TRACKER_PATH, TRACKERS_PATH, profilePath, trackerPath, trackerSettingsPath, useBack, usePublicBack } from '../../app/nav.js'
+import { HOME_PATH, NEW_TRACKER_PATH, TRACKERS_PATH, isPushed, profilePath, trackerPath, trackerSettingsPath, useBack, usePublicBack } from '../../app/nav.js'
 import { openLogSheet } from '../../app/overlays.js'
 import { useTrackers } from '../../state/trackerStore.js'
 import { useSync } from '../../state/syncStore.js'
@@ -314,7 +314,7 @@ function PublicTracker({ uri }) {
   const target = useRecordUriState()
   const { actor } = useParams()
   const phone = useIsMobile()
-  const pushed = useLocation().key !== 'default'
+  const pushed = isPushed(useLocation())
   const st = uri || target.uri ? 'ready' : target.status
   const parent = actor && st !== 'missing' ? { href: profilePath(actor), label: 'Profile' } : null
   const back = usePublicBack(parent)

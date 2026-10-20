@@ -37,8 +37,9 @@ export function signInErrorWords(raw) {
 }
 
 // Query parameters that belong to the trip, not the page: the referral
-// code (kept on the device at boot) and the OAuth callback's own.
-const TRIP_PARAMS = ['ref', 'session', 'did', 'error']
+// code (kept on the device at boot) and the OAuth callback's own, the
+// sign-in's nonce among them (oauth-client-backend.js#CALLBACK_PARAMS).
+const TRIP_PARAMS = ['ref', 'session', 'did', 'signin', 'error']
 
 /**
  * The address a signed-out page should return to after sign-in: the deep

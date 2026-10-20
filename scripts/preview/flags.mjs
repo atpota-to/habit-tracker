@@ -1,9 +1,10 @@
 // The harness's run-wide flags beyond the fixture (README.md "Flags"): the
 // file-name suffix they add, the fake BFF's answers they change, the writes
-// they record, and the `choose:` step; and signed out (--logged-out, P6.19)
+// they record, --pds's people's PDS failing, and the `choose:` and `--absent`
+// steps and the settle after a step; and signed out (--logged-out, P6.19)
 // the names, screen keys and addresses the gate decides, the BFF's 401s and
-// the fake /oauth/login. Kept out of shoot.mjs so that file only gains the
-// calls.
+// the fake /oauth/login with its sign-in nonce. Kept out of shoot.mjs so
+// that file only gains the calls.
 
 import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
@@ -14,6 +15,9 @@ import { dirname, join, relative, resolve, sep } from 'node:path'
 // harness names, expects and checks exactly what the gate draws.
 import { signedOutView } from '../../src/app/gate.js'
 import { publicPageOf } from '../../src/app/nav.js'
+// What the OAuth trip puts on the way back and initialize() takes off the
+// address (the sign-in's `signin` nonce among them), as the app reads them.
+import { CALLBACK_PARAMS, readCallbackQuery } from '../../oauth-client-backend.js'
 
 /** --stripe <mode>: what the fake BFF's /api/stripe/status says. */
 export const STRIPE_MODES = ['off', 'configured', 'supporter']
@@ -131,6 +135,26 @@ export function firstLoadFailure() {
   return json({ success: false, error: 'The PDS did not answer (preview --first-load fail)', code: 'UpstreamFailure' }, 503)
 }
 
+/**
+ * --pds <error|hold>[:<who>]: the people's PDS (socialNet.mjs, the host every
+ * repo a page reads directly lives on) goes wrong, so a page's failed and
+ * loading states for someone else's records can be shot:
+ *   error  every read answers 502, as a PDS that isn't answering behind its
+ *          proxy (utils/trackerPage.js#remoteReadFailure reads it as failed,
+ *          not missing);
+ *   hold   no read answers before the shot (then answered).
+ * With `:<who>` (a key, name, handle or DID; Alex too) only that person's
+ * repo fails. The account's own reads through the fake BFF are untouched.
+ * Needs the people's repos served: --social or --logged-out (--all's
+ * signed-out rows). `{ mode, who }`, `who` null for everyone.
+ */
+export const PDS_MODES = ['error', 'hold']
+export function parsePds(spec) {
+  const m = /^([a-z]+)(?::(.+))?$/.exec(String(spec || '').trim())
+  if (!m || !PDS_MODES.includes(m[1])) throw new Error(`--pds ${spec}: want ${PDS_MODES.join(' | ')}, optionally :<who> (--pds error, --pds hold:mira)`)
+  return { mode: m[1], who: m[2]?.trim() || null }
+}
+
 // ------------------------------------------------------------- signed out
 
 /**
@@ -163,21 +187,31 @@ export function signedOutScreen(path) {
 /** Is `path` a page a visitor reads signed out (not the landing, Create an account or the sign-in)? */
 export const isPublicPath = (path) => signedOutView(path) === 'public'
 
+// An address (a path and its query) as a URL. Concatenated, not resolved, as
+// oauth-client-backend.js#signIn builds its own: resolved, `//profile/x`
+// would name a host called "profile".
+const ADDRESS_BASE = 'http://preview.invalid'
+const addressUrl = (path) => {
+  const p = String(path ?? '')
+  return new URL(p.startsWith('/') ? `${ADDRESS_BASE}${p}` : p, ADDRESS_BASE)
+}
+
 /**
  * Where a page loaded at `path` stays signed out, as
  * location.pathname + location.search: the same address less the params the
- * app takes off at boot (TRIP_PARAMS: `ref`,
- * services/referralService.js#captureRefFromUrl; `session`, `did` and
- * `error`, oauth-client-backend.js#initialize). A signed-out page never
- * redirects.
+ * app takes off at boot, in its order: a `ref` with a value
+ * (services/referralService.js#captureRefFromUrl), then, when any is there,
+ * the OAuth trip's `session`, `did`, `signin` and `error`
+ * (oauth-client-backend.js#initialize, through its own readCallbackQuery).
+ * A signed-out page never redirects.
  */
 export function landingAddress(path) {
-  const u = new URL(path, 'http://preview.invalid')
+  const u = addressUrl(path)
   // Taking a param off re-encodes the query, so only when there is one to
   // take, as the app does.
-  if (!TRIP_PARAMS.some((k) => u.searchParams.has(k))) return u.pathname + u.search
-  for (const k of TRIP_PARAMS) u.searchParams.delete(k)
-  return u.pathname + u.search
+  if (u.searchParams.get('ref')) u.searchParams.delete('ref')
+  const trip = readCallbackQuery(u.search)
+  return u.pathname + (trip.found ? trip.search : u.search)
 }
 
 /** The session token an Authorization header carries ('Bearer <token>'), or null. */
@@ -217,23 +251,31 @@ export function signedOutRefusal(route, { http = 'GET', xrpc = '' } = {}) {
   return null
 }
 
-// The params the OAuth trip itself puts on the way back (and `ref`, which the
-// app takes off at boot): a redirect_uri the app sends carries none of them
-// (screens/auth/authWords.js#returnPathFor).
-export const TRIP_PARAMS = ['ref', 'session', 'did', 'error']
+// The params the OAuth trip itself puts on the way back
+// (oauth-client-backend.js#CALLBACK_PARAMS: `session`, `did`, the sign-in's
+// `signin` nonce, `error`) and `ref`, which the app takes off at boot: none
+// stays on the address. A redirect_uri the app sends carries none of them
+// but the nonce its signIn() puts there
+// (screens/auth/authWords.js#returnPathFor drops the rest).
+export const TRIP_PARAMS = ['ref', ...CALLBACK_PARAMS]
+const NONCE_PARAM = 'signin'
 
 /**
  * The fake /oauth/login: the sign-in round trip with no account's host in
  * between. The real one sends the browser to the account's host and its
- * callback back to `redirect_uri` with `?session=&did=`
- * (backend/api/oauth/callback.js); this answers 302 to that address at once,
- * as the fixture account (any handle, or a host for Create an account, signs
- * in as it). `redirect_uri` must be on `origin`, as the backend's
- * isAllowedFrontend insists.
+ * callback back to `redirect_uri`, its query kept, with `session` and `did`
+ * added (backend/api/oauth/callback.js); this answers 302 to that address at
+ * once, as the fixture account (any handle, or a host for Create an account,
+ * signs in as it). `redirect_uri` must be on `origin`, as the backend's
+ * isAllowedFrontend insists, and carries the sign-in's `signin` nonce
+ * (oauth-client-backend.js#signIn), the only thing the app takes a token
+ * with.
  * `{ response, problem, redirect }`: `problem` is a sentence when the request
  * is one the real backend would refuse (no handle, another origin) or the
- * app shouldn't send (a redirect_uri that carries `ref` or the trip's own
- * params); `redirect` is the path + query the app asked to come back to.
+ * app shouldn't send (a redirect_uri with no nonce, so the app would refuse
+ * the token, or one that carries `ref` or the trip's other params);
+ * `redirect` is the path + query the app asked to come back to, the nonce
+ * included.
  */
 export function loginAnswer(params, { origin, token, did }) {
   const get = (k) => (typeof params?.get === 'function' ? params.get(k) : params?.[k]) || ''
@@ -249,47 +291,103 @@ export function loginAnswer(params, { origin, token, did }) {
   }
   if (back.origin !== origin) return refuse(`the fake /oauth/login was sent a redirect_uri on another origin (${back.origin}, not ${origin})`)
   const redirect = back.pathname + back.search
-  const carried = TRIP_PARAMS.filter((k) => back.searchParams.has(k))
+  const carried = TRIP_PARAMS.filter((k) => k !== NONCE_PARAM && back.searchParams.has(k))
+  const problems = [
+    !back.searchParams.get(NONCE_PARAM) && `sign-in asked to come back to ${redirect} with no ${NONCE_PARAM} nonce (oauth-client-backend.js#signIn puts one on; without it the app refuses the token)`,
+    carried.length && `sign-in asked to come back to ${redirect}, which carries ${carried.join(', ')} (returnPathFor drops them)`,
+  ].filter(Boolean)
   back.searchParams.set('session', token)
   back.searchParams.set('did', did)
   return {
     response: { status: 302, contentType: 'text/plain', headers: { location: back.toString(), 'cache-control': 'no-store' }, body: '' },
-    problem: carried.length ? `sign-in asked to come back to ${redirect}, which carries ${carried.join(', ')} (returnPathFor drops them)` : null,
+    problem: problems.length ? problems.join('; ') : null,
     redirect,
     handle,
   }
 }
 
+// One path segment decoded, or as it is when its escape is malformed.
+const decodeSegment = (seg) => {
+  try {
+    return decodeURIComponent(seg)
+  } catch {
+    return seg
+  }
+}
+
+/**
+ * An address as the router reads it, for comparing two: its path's segments
+ * each decoded (so `/profile/did%3Aplc%3Ax`, which app/nav.js#profilePath
+ * writes, is `/profile/did:plc:x`, which a shortcut names; an escaped `/`
+ * stays inside its segment), and its query as it is.
+ */
+export function addressKey(at) {
+  const s = String(at ?? '')
+  const cut = s.search(/[?#]/)
+  const path = cut < 0 ? s : s.slice(0, cut)
+  return JSON.stringify([path.split('/').map(decodeSegment), cut < 0 ? '' : s.slice(cut)])
+}
+
 /**
  * --expect-path: why the address a page ended at is wrong, or null. `want`
- * is the address it must end at (pathname + search); after a sign-in round
- * trip none of TRIP_PARAMS may be left on it either.
+ * is the address it must end at (pathname + search), compared segment by
+ * segment decoded (addressKey); after a sign-in round trip none of
+ * TRIP_PARAMS may be left on it either.
  */
 export function addressProblem(at, { want = null, roundTrip = false } = {}) {
   if (roundTrip) {
-    const left = TRIP_PARAMS.filter((k) => new URL(at, 'http://preview.invalid').searchParams.has(k))
+    const left = TRIP_PARAMS.filter((k) => addressUrl(at).searchParams.has(k))
     if (left.length) return `back from signing in at ${at}, which still carries ${left.join(', ')}`
   }
-  if (want != null && at !== want) return `ended at ${at}, wanted ${want}${roundTrip ? ' (back from signing in)' : ''}`
+  if (want != null && addressKey(at) !== addressKey(want)) return `ended at ${at}, wanted ${want}${roundTrip ? ' (back from signing in)' : ''}`
   return null
 }
 
 /**
+ * The --absent step's name: `re:<pattern>` (or `re:/<pattern>/<flags>`) a
+ * JavaScript regular expression the accessible name must match
+ * (`re:^Follow\b` finds "Follow Mira Okafor", not "Following Mira Okafor.
+ * Unfollow" or "212 followers"); `~<text>` a name containing it, any case
+ * (Playwright's substring match); else exactly that name. `{ name, exact,
+ * what }`: what Playwright's getByRole takes, and the words for a failure.
+ */
+export function absentName(arg) {
+  const text = String(arg ?? '')
+  if (text.startsWith('re:')) {
+    const body = text.slice(3)
+    const slashed = /^\/(.*)\/([a-z]*)$/s.exec(body)
+    let re
+    try {
+      re = slashed ? new RegExp(slashed[1], slashed[2]) : new RegExp(body)
+    } catch (e) {
+      throw new Error(`--absent ${text}: not a regular expression (${e.message})`)
+    }
+    if (!re.source || re.source === '(?:)') throw new Error(`--absent ${text}: an empty pattern matches every name`)
+    return { name: re, exact: undefined, what: `whose name matches ${re}` }
+  }
+  if (text.startsWith('~')) return { name: text.slice(1), exact: false, what: `whose name has "${text.slice(1)}"` }
+  return { name: text, exact: true, what: `named "${text}"` }
+}
+
+/**
  * What a run-wide flag appends to a file name, so shots with and without it
- * never overwrite each other: -social, -appview-<mode>, -unread, -referral,
- * -referrals-<n>, -stripe-<mode>, -bsky-profile, -offline, -cold (alone) or
- * -first-load-<mode>[-warm] (-warm with --no-cold),
- * -fail-writes-<kind>[-<collection>], -report-<mode> (any but the default,
- * sent), -share-<tracker>[-<trigger>]. '' when none is on.
+ * never overwrite each other: -social, -appview-<mode>, -pds-<mode>[-<who>],
+ * -unread, -referral, -referrals-<n>, -stripe-<mode>, -bsky-profile,
+ * -offline, -cold (alone) or -first-load-<mode>[-warm] (-warm with
+ * --no-cold), -fail-writes-<kind>[-<collection>], -report-<mode> (any but
+ * the default, sent), -share-<tracker>[-<trigger>]. '' when none is on.
  */
 export function flagSuffix(sc = {}) {
+  const words = (s) => String(s).replace(/[^A-Za-z0-9]+/g, '-').replace(/^-+|-+$/g, '').toLowerCase()
   const fail = sc.failWrites && ['fail-writes', sc.failWrites.kind, sc.failWrites.collection && sc.failWrites.collection.replace(/[^A-Za-z0-9]+/g, '-')].filter(Boolean).join('-')
   const report = sc.report && sc.report !== 'sent' && `report-${sc.report}`
-  const share = sc.share && ['share', sc.share.name.replace(/[^A-Za-z0-9]+/g, '-').replace(/^-+|-+$/g, '').toLowerCase(), sc.share.trigger !== 'cadence' && sc.share.trigger].filter(Boolean).join('-')
+  const share = sc.share && ['share', words(sc.share.name), sc.share.trigger !== 'cadence' && sc.share.trigger].filter(Boolean).join('-')
+  const pds = sc.pds && ['pds', sc.pds.mode, sc.pds.who && words(sc.pds.who)].filter(Boolean).join('-')
   const load = sc.firstLoad ? `first-load-${sc.firstLoad}${sc.cold ? '' : '-warm'}` : sc.cold && 'cold'
   return [
     sc.social && 'social',
     sc.appview && `appview-${sc.appview}`,
+    pds,
     sc.unread && 'unread',
     sc.referral && 'referral',
     sc.referrals && `referrals-${sc.referrals}`,
@@ -631,6 +729,67 @@ export async function gotoPath(page, path, { timeout = 15_000, sameAfter = 1200 
     page.off('requestfinished', onSettled)
     page.off('requestfailed', onSettled)
   }
+}
+
+/**
+ * The scripts `origin` serves a page that are in flight (a lazy screen's
+ * chunk and what it imports), watched from now on: `{ pending, last, stop }`,
+ * `last` the moment one was last asked for or settled. Attached before the
+ * steps, so a chunk a click asked for is seen even when settleScreen is
+ * called after it.
+ */
+export function watchScripts(page, origin) {
+  const w = { pending: new Set(), last: 0 }
+  const asked = (r) => r.resourceType() === 'script' && r.url().startsWith(origin + '/')
+  const onRequest = (r) => {
+    if (!asked(r)) return
+    w.pending.add(r)
+    w.last = Date.now()
+  }
+  const onSettled = (r) => {
+    if (w.pending.delete(r)) w.last = Date.now()
+  }
+  page.on('request', onRequest)
+  page.on('requestfinished', onSettled)
+  page.on('requestfailed', onSettled)
+  w.stop = () => {
+    page.off('request', onRequest)
+    page.off('requestfinished', onSettled)
+    page.off('requestfailed', onSettled)
+  }
+  return w
+}
+
+/**
+ * After a step (a click, a key, a --goto): wait for where it led to draw.
+ * The router runs with v7_startTransition (src/main.jsx), so a click to a
+ * lazy screen keeps the old <main> up while the chunk loads, and the fake
+ * BFF going quiet says nothing about it. So: no script of `scripts`
+ * (watchScripts) in flight and none for 150 ms, main#main's data-screen not
+ * the loading fallback, and the address and the screen key unchanged for
+ * `still` ms after both (no <main> at all counts as a screen: the DOM
+ * contract says what is wrong with it). Resolves { settled, at, screen }
+ * (settled false after `timeout` ms: the caller says so).
+ */
+export async function settleScreen(page, scripts, { timeout = 15_000, still = 300 } = {}) {
+  const until = Date.now() + timeout
+  let seen = null
+  let since = Date.now()
+  let now = { at: null, screen: null }
+  while (Date.now() < until) {
+    // A step that left the document has no page to read for a moment.
+    now = await page.evaluate(() => ({ at: location.pathname + location.search, screen: document.querySelector('main#main')?.getAttribute('data-screen') ?? null })).catch(() => ({ at: null, screen: null }))
+    const key = `${now.at}\u0000${now.screen}`
+    if (key !== seen) {
+      seen = key
+      since = Date.now()
+    }
+    const loading = scripts.pending.size > 0 || Date.now() - scripts.last < 150
+    const steady = Date.now() - Math.max(since, scripts.last) >= still
+    if (!loading && steady && now.at != null && now.screen !== 'loading') return { settled: true, ...now }
+    await new Promise((r) => setTimeout(r, 50))
+  }
+  return { settled: false, ...now }
 }
 
 /**

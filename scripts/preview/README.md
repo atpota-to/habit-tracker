@@ -25,13 +25,15 @@ on the page went wrong (see "Failure checks").
 | `fixture.mjs` | `buildFixture(did, now, { theme, variant })` → `{ records, snapshot, storage, device }`: a whole fake repo dated **relative to `now`**, plus the device-local check-in settings to seed. `buildSpaceFixture(did, now)` is the permissioned side for `--spaces`. Deterministic: same `did`, `now` and `variant` give identical output. |
 | `socialFixture.mjs` | `--social` and `--logged-out`: `buildSocialFixture(base, now, { stripe, bskyBio })` → the people around Alex (`directory`), each one's public repo (`repos`, Alex's is the base fixture's plus `own`), what `--social` adds to Alex's live repo (`own`) and cold paint (`snapshot`), the like the levels view leaves out (`levelsExempt`), the supporters, the Notifications read mark. Nothing is dated after `now`. `buildDirectory(base)` is the people alone (`--referral`); `socialPath` and `socialNames` serve the targets. |
 | `appview.mjs` | `--social`: `buildAppView(social, { log, warn, mode })` indexes every repo with the consumer's own registry and row mapper (`jetstream-consumer/src/collections.js`, `mapper.js`), works out the four views the way the SQL does, and answers PostgREST (`handle({ method, url, headers })`, which never throws), as strict about columns as PostgREST (`sqlColumns()` reads them from `sql/*.sql`). `mode` is `--appview`'s. |
-| `socialNet.mjs` | `--social` and `--logged-out` (identity alone for `--referral`): the public Bluesky AppView (profiles, at most 25 a call; Bluesky follows), the PLC directory and the people's PDS, answered from the same fixture. |
-| `flags.mjs` | The run-wide flags' file-name suffix, the BFF answers they own (Stripe, blob uploads, `--fail-writes`, `--report`, `--first-load`), the `--verbose` write log, the `choose:` and `--goto` steps, `--preload`'s lazy modules, the `PREVIEW_URL` server check, and signed out (`--logged-out`): the shot names, the screen key and address a page must land on, the BFF's 401s, and the fake `/oauth/login`. |
+| `socialNet.mjs` | `--social` and `--logged-out` (identity alone for `--referral`): the public Bluesky AppView (profiles, at most 25 a call; Bluesky follows), the PLC directory and the people's PDS, answered from the same fixture; under `--pds` that PDS fails or holds its reads. |
+| `flags.mjs` | The run-wide flags' file-name suffix, the BFF answers they own (Stripe, blob uploads, `--fail-writes`, `--report`, `--first-load`), `--pds`'s modes, the `--verbose` write log, the `choose:`, `--absent` and `--goto` steps and the settle after each step, `--preload`'s lazy modules, the `PREVIEW_URL` server check, and signed out (`--logged-out`): the shot names, the screen key and address a page must land on (`--expect-path` compares it decoded), the BFF's 401s, and the fake `/oauth/login` with the sign-in's nonce. |
 
 Nothing under `src/`, `backend/` or `lexicons/` is touched: the harness works
-entirely from outside the app. It imports three framework-free app modules:
-`src/app/theme.js` for the theme key it seeds, and `src/app/gate.js#signedOutView`
+entirely from outside the app. It imports four framework-free app modules:
+`src/app/theme.js` for the theme key it seeds, `src/app/gate.js#signedOutView`
 and `src/app/nav.js#publicPageOf`, which say what a signed-out address draws,
+and `oauth-client-backend.js#CALLBACK_PARAMS` and `readCallbackQuery`, the
+OAuth trip's params as the app takes them off the address,
 so its names and checks follow the gate (and, for `--social`, the consumer's
 registry and mapper, so the fake AppView's rows are the real consumer's). `scripts/check-preview-social.mjs` checks the social side. The
 type is self-hosted (`src/ui/fonts.css`, `@fontsource`), so shots show the
@@ -55,12 +57,14 @@ real Gabarito and Rethink Sans with no font cache to fetch.
    - `/oauth/session` → `{authenticated: true, user: {did, handle, displayName}}`
      (under `--logged-out`, the real backend's 401 unless the request carries
      the token the fake `/oauth/login` handed back; held open under `--booting`)
-   - `/oauth/login` → 302 straight back to its `redirect_uri` with
-     `?session=<token>&did=<the fixture DID>`, as the backend's callback
-     redirects (the account's host is left out; any handle signs in as the
-     fixture account), so a sign-in from a step comes back signed in. A
-     `redirect_uri` on another origin, or one carrying `ref` or the trip's
-     own params, is a failure (see "`--logged-out`")
+   - `/oauth/login` → 302 straight back to its `redirect_uri`, its query
+     kept (the sign-in's `signin` nonce, `oauth-client-backend.js#signIn`),
+     with `session=<token>&did=<the fixture DID>` added, as the backend's
+     callback redirects (the account's host is left out; any handle signs in
+     as the fixture account), so a sign-in from a step comes back signed in.
+     A `redirect_uri` on another origin, one with no nonce (the app would
+     refuse the token), or one carrying `ref` or the trip's other params, is
+     a failure (see "`--logged-out`")
    - `/oauth/proxy` → a tiny in-memory PDS reading the `X-XRPC-Method` header:
      `com.atproto.repo.listRecords` (paged), `getRecord`, `describeRepo`,
      `putRecord`, `createRecord`, `deleteRecord`, `uploadBlob`,
@@ -91,8 +95,10 @@ real Gabarito and Rethink Sans with no font cache to fetch.
    painted**, then confirms itself against the fake PDS. Signed out, only
    the theme (and `--no-shortcuts`, `--referral`'s pending invite) land, and
    what an earlier target's sign-in round trip or `?ref=` left (the token,
-   the session hint, the snapshot, the pending invite) is cleared, so every
-   target starts as a stranger's browser. With `--cold` (and `--first-load`)
+   the session hint, the snapshot, a started sign-in's nonce, the pending
+   invite) is cleared, so every target starts as a stranger's browser; only
+   the sign-in's own return (`?signin=…&session=…`) keeps what it is about to
+   claim. With `--cold` (and `--first-load`)
    the snapshot is not seeded, and one an earlier target's load left behind
    is removed, so every target starts as a new device.
 4. **The clock.** The fixture is built at a moment and the browser clock is
@@ -115,8 +121,15 @@ real Gabarito and Rethink Sans with no font cache to fetch.
    don't count either. Then `--preload`, `--offline`, the steps, `--wait`,
    the checks and the shot. A step that leaves the document (a sign-in
    through the fake `/oauth/login`, a reload) waits for all of this again on
-   the new page, for `ready` when it came back signed in. On a public page
-   signed out the `aria-busy` wait is 6 s, not 3.
+   the new page, for `ready` when it came back signed in. Every step but
+   `--absent` and `--type` then lets its screen settle
+   (`flags.mjs#settleScreen`): the router keeps the old `<main>` up while a
+   lazy screen's chunk loads (`v7_startTransition`), so it waits until no
+   script the dev server serves is in flight, `main[data-screen]` isn't
+   `loading`, and the address and the screen key have held still for 300 ms
+   (one still moving after 15 s is a note). After the last step the fake
+   BFF goes quiet again and the busy regions get their wait, as on load. On
+   a public page signed out the `aria-busy` wait is 6 s, not 3.
 6. **Contexts.** One browser context per scenario × size × theme (the seeds
    and the fake PDS are per context, so a click path that writes on one pass
    never leaks into the next), up to `--jobs` (4) at a time.
@@ -140,7 +153,9 @@ A run exits 1, listing every problem with its size, theme and path, when:
 - neither web font loaded (the page fell back to the system sans);
 - with `--expect <key>` or under `--all`: the target did not land on
   `main[data-screen="<key>"]`, or a redirect ended at the wrong address;
-  with `--expect-path`, the target ended anywhere else;
+  with `--expect-path`, the target ended anywhere else (the path compared
+  segment by segment decoded, so `did%3Aplc%3A…` is `did:plc:…`; the query
+  as it is);
 - without `--social`, a request reached the fake AppView's path (a reused
   server pointing `VITE_SUPABASE_URL` there; a reused server that doesn't fit
   the run is refused before anything is shot);
@@ -154,12 +169,12 @@ A run exits 1, listing every problem with its size, theme and path, when:
     not the page's own (`app/nav.js#publicPageOf`: `profile`, `tracker`,
     `challenge`, `activity`), or a region is still `aria-busy` at the shot
     (a failure here, not a note: a visitor's page has nothing to wait for,
-    unless `--appview hold` holds it on purpose);
+    unless `--appview hold` or `--pds hold` holds it on purpose);
   - on any other address: the public layout shows, or the sign-in's (or the
     landing's) `[data-shell="signin"]` doesn't, or the screen key is not
     `landing` (`/`), `create-account` or `sign-in`;
   - with no steps, the page moved: it must stay at its address, less the
-    `ref`, `session`, `did` and `error` the app takes off at boot;
+    `ref`, `session`, `did`, `signin` and `error` the app takes off at boot;
   - the page called a BFF route that needs a session (`/oauth/proxy`,
     `/oauth/upload-blob`, `/moderation/report`, `/spaces/read`,
     `/api/stripe/*`, `/push/*` but `GET /push/config`): it is answered 401,
@@ -169,8 +184,14 @@ A run exits 1, listing every problem with its size, theme and path, when:
 - **back from signing in** (a step went through the fake `/oauth/login`):
   `html[data-app]` is not `ready` (the scenario's signed-in phase), the
   address is not where the steps started (or `--expect-path`'s), or it still
-  carries `session`, `did`, `ref` or `error`; the fake `/oauth/login` was
-  asked to return to another origin, or to an address carrying those.
+  carries `session`, `did`, `signin`, `ref` or `error`; the fake
+  `/oauth/login` was asked to return to another origin, to an address with
+  no `signin` nonce, or to one carrying the others.
+
+Before anything is shot, a run is refused when two different addresses would
+be written to the same file (`/profile/<Mira's did>` and
+`/profile/miraokafor.bsky.social` are both `profile-mira`): shoot them in
+separate runs.
 
 A failed target is still shot, so the PNG shows what went wrong. A region left
 `aria-busy="true"` at the shot (but on a public page signed out), and a module
@@ -199,8 +220,9 @@ A failed target is still shot, so the PNG shows what went wrong. A region left
 --tz <IANA>          the time zone for the fixture and the browser (default this machine's)
 --expect <key>       fail unless every target lands on main[data-screen="<key>"]
 --expect-path <p>    fail unless every target ends at that address (pathname + query as the
-                     app leaves it, so no ref; a path or a shortcut: person:Mira). Back from
-                     signing in, the default is where the steps started
+                     app leaves it, so no ref; a path or a shortcut: person:Mira), the path
+                     compared segment by segment decoded (did%3Aplc%3A… is did:plc:…). Back
+                     from signing in, the default is where the steps started
 --click <text>       after load, click the control with that accessible name: button, link,
                      tab, radio, checkbox, switch, option, menuitem(radio|checkbox); exact name
                      first, then substring, then any visible text. Repeatable, in order.
@@ -212,8 +234,14 @@ A failed target is still shot, so the PNG shows what went wrong. A region left
 --press <key>        press a key (Enter, Escape, Space, n, /)
 --absent <text>      a step: fail if a control (a button, link, tab, … as --click finds them,
                      or a text field) named exactly <text> shows; ~<text> for a name containing
-                     it, any case (~More: finds "More: report or block Sam"). Signed out:
-                     --logged-out person:Mira --absent Follow --absent ~More:
+                     it, any case (~More: finds "More: report or block Sam"); re:<pattern> (or
+                     re:/<pattern>/<flags>) for a name matching that regular expression. The
+                     controls' names carry more than the word: Follow is "Follow Mira Okafor"
+                     or "Following Mira Okafor. Unfollow", a like "Like, 4 likes", so the bare
+                     word as an exact name proves nothing, and ~Follow also finds
+                     "212 followers".
+                     Signed out: --logged-out person:Mira --absent "re:^Follow\b"
+                     --absent "~Unfollow" --absent "~Like" --absent ~More:
 --goto <path>        move the loaded app to <path> (or a shortcut: checkin:evening, detail:Run)
                      without a reload, through the app's router (app/nav.js#go; a pushState and
                      a popstate event if that can't be had), then wait for its screen. A step,
@@ -229,6 +257,9 @@ A failed target is still shot, so the PNG shows what went wrong. A region left
 --spaces             serve atproto Spaces (below)
 --social             light the AppView up with the social fixture (below)
 --appview <mode>     the AppView misbehaving, implies --social (below): hold | error | empty
+--pds <mode>[:who]   the people's PDS misbehaving, with --social or --logged-out (below):
+                     error (every read 502) | hold (no answer before the shot); :<who> narrows
+                     it to one repo (a key, name, handle or DID; alex for the account's own)
 --unread             with --social, every path opens with five new notifications (below)
 --fail-writes <k>    PDS writes fail (below): 5xx (transient) | 4xx (permanent), optionally
                      :<collection> (4xx:app.bsky.feed.post fails the composer's post alone)
@@ -285,7 +316,10 @@ is named from it: `/` → `home`, `/trackers/board` → `trackers-board`,
 the account's own profile → `profile-alex` (You is `/profile`, `profile`),
 `/activity/<did>/<rkey>` → `activity-run-2026-10-17`, a record permalink of a
 challenge or an entry → `permalink-challenge-…`, `permalink-mira-activity-…`,
-a record in a space → `space-tracker-resting-pulse`.
+a record in a space → `space-tracker-resting-pulse`. A permalink naming a
+collection the record under that rkey isn't in (Run's rkey under the
+challenge nsid) is named by its nsid and rkey (`challenge-3mqbrvmol22k2`),
+so it never takes the record's file.
 
 ```
 /  /check-ins  /check-ins/<id>  /check-ins/new  /check-in/<id>  /check-in/<id>/done
@@ -356,7 +390,7 @@ any other path, which draws the sign-in (`sign-in-friends`); a name an
 `/settings/spaces` is `settings-spaces` without the flag and
 `settings-spaces-with-spaces` with it; a space record's own name already
 starts `space-`). The run-wide flags add theirs, in this
-order: `-social`, `-appview-<mode>`, `-unread`, `-referral`, `-referrals-<n>`,
+order: `-social`, `-appview-<mode>`, `-pds-<mode>[-<who>]`, `-unread`, `-referral`, `-referrals-<n>`,
 `-stripe-<mode>`, `-bsky-profile`, `-offline`, `-cold` (alone) or
 `-first-load-<mode>[-warm]` (`-warm` with `--no-cold`), `-fail-writes-<kind>[-<collection>]`,
 `-report-<mode>`, `-share-<tracker>[-<trigger>]` (`friends-social-phone-light.png`, `settings-stripe-supporter-phone-light.png`,
@@ -385,7 +419,8 @@ address it must end at:
 `--out`, `--wait`, `--full`, `--jobs`, `--safe-area`, `--no-shortcuts`,
 `--tag` and the run-wide flags (`--social`, `--referral`, `--referrals`,
 `--stripe`, `--bsky-profile`, `--offline`, `--preload`, `--cold`, `--share`, which then apply to every
-row; `--share` leaves the first-run row, which has no trackers, as it is); it refuses
+row; `--share` leaves the first-run row, which has no trackers, as it is; `--pds` reaches the
+rows that read the people's PDS, the signed-out ones and, with `--social`, the rest); it refuses
 targets, steps (`--goto` too), `--first-load` (its rows couldn't land), `--expect`,
 `--expect-path` and the scenario flags (`--logged-out` among them: its signed-out rows
 are its own), which it sets per row itself. When a screen lands, add its route here if
@@ -432,22 +467,31 @@ page reads the owner's PDS and the AppView directly, and has nothing to send.
 
 **The sign-in round trip.** Signing in from a step comes straight back. The
 bar's Sign in leads to `/sign-in` carrying the page (router state `from`); a
-handle typed there and Enter call `login()`, which sends the browser to the
-fake `/oauth/login`; that answers 302 to the `redirect_uri` the app passed,
-with `?session=<token>&did=<the fixture DID>`, as the backend's callback does
+handle typed there and Enter call `login()`, whose `signIn()` keeps a
+one-time nonce on the device and sends the browser to the fake
+`/oauth/login` with a `redirect_uri` carrying it (`?signin=<nonce>`); that
+answers 302 to the `redirect_uri`, its query kept, with
+`session=<token>&did=<the fixture DID>` added, as the backend's callback does
 (any handle signs in as the fixture account; Create an account's host does
-too). The app takes the token, `/oauth/session` accepts it, the account loads
+too). The app takes the token because the nonce is one it started (a link
+carrying `?session=&did=` alone signs nobody in: shot with `--logged-out` it
+stays `signed-out`, the params taken off). `/oauth/session` accepts the
+token, the account loads
 as on a new device (no snapshot, no check-in times, every notification new),
 and the run waits for the app again on the new document. Then it must be
 `ready` at the address the steps started from (or `--expect-path`'s), with no
-`session`, `did`, `ref` or `error` left on it. The file keeps the target's
+`session`, `did`, `signin`, `ref` or `error` left on it. The file keeps the target's
 name (`public-profile-mira-signin` with `--tag signin`), and the next target
 starts signed out again. The handle field needs a click first: a route change
 puts the focus on `<main>`.
 
-`--absent <name>` checks a control is not there (`--absent Follow`,
-`--absent ~More:` for any More menu), so "nothing that writes" can be asserted
-as well as read off the PNG.
+`--absent <name>` checks a control is not there, so "nothing that writes" can
+be asserted as well as read off the PNG. Name it as the control is named:
+`--absent "re:^Follow\b"` (Follow is "Follow Mira Okafor"; `~Follow` would
+also find the "212 followers" link), `--absent "~Unfollow"` (the Following
+state), `--absent "~Like"` ("Like, 4 likes"; the read-only figure "4 likes" is
+not a control), `--absent ~More:` for a report or block menu. A run signed
+in with the same checks fails, which is how to see one bite.
 
 ```
 node scripts/preview/shoot.mjs / /sign-in /create-account --logged-out --size both --theme both
@@ -456,7 +500,9 @@ node scripts/preview/shoot.mjs --logged-out person:Mira detail:Mira/Run activity
 node scripts/preview/shoot.mjs --logged-out --social person:Mira person:Mira/check-ins "challenge-link:Autumn kilometres" --size both --theme both
 node scripts/preview/shoot.mjs --logged-out person:Alex "/profile/miraokafor.bsky.social?ref=miraokafor.bsky.social" history:Mira/Run
 node scripts/preview/shoot.mjs --logged-out /friends settings:Mira/Run folder:Body          # still the sign-in
-node scripts/preview/shoot.mjs --logged-out --social activity:Mira --absent Like --absent "~Reply to" --absent ~More:   # nothing that writes
+node scripts/preview/shoot.mjs --logged-out --social person:Mira activity:Mira --absent "re:^Follow\b" --absent "~Unfollow" \
+  --absent "~Like" --absent "~Reply to" --absent ~More:                                   # nothing that writes
+node scripts/preview/shoot.mjs --logged-out detail:Mira/Run activity:Mira --pds error --size both   # her server didn't answer
 node scripts/preview/shoot.mjs --logged-out --social person:Mira --click "Sign in" --click "Your handle" \
   --type alexrivera.bsky.social --press Enter --expect profile --tag signin              # the round trip
 ```
@@ -921,6 +967,39 @@ node scripts/preview/shoot.mjs --social --fail-writes 5xx /friends --click Like 
 node scripts/preview/shoot.mjs --social --fail-writes 4xx:to.atpota.tracker.like /friends --click Like --wait 1500
 ```
 
+## `--pds <error|hold>[:<who>]` (someone's server not answering)
+
+The people's PDS (`socialNet.mjs`, the one host every repo a page reads
+directly lives on) goes wrong, so the failed and loading states of a page
+that reads someone else's records off their server can be shot: a tracker,
+a check-in, a challenge, the Friends cards' check-in heads (a profile falls
+back to its Bluesky profile). It needs the people's repos served, so `--social` or `--logged-out`
+(and `--all`'s signed-out rows); the account's own reads through the fake
+BFF are untouched, and so are the PLC directory, the public Bluesky API and
+the fake AppView.
+
+- `--pds error`: every read answers 502, as a server that isn't answering
+  behind its proxy. The app reads that as failed, not gone
+  (`utils/trackerPage.js#remoteReadFailure`): "This tracker didn't load",
+  "This check-in didn't load", "This challenge can't be reached", each with
+  Try again (which fails again: the server stays down for the run).
+- `--pds hold`: no read is answered before the shot (they are let go after
+  it, uncounted by the quiet wait, as `--appview hold`'s), so the loading
+  shapes show; on a public page signed out a region still `aria-busy` is
+  then not a failure.
+- `:<who>` narrows either to one repo: a key (`mira`), a name, a handle or a
+  DID, `alex` for the account's own public repo. Without it the whole host is
+  down, an unknown repo too.
+
+The file name gains `-pds-<mode>[-<who>]` after `-appview-<mode>`;
+`--verbose` prints each read it failed or held.
+
+```
+node scripts/preview/shoot.mjs --logged-out detail:Mira/Run activity:Mira "challenge:100 km in November" --pds error --size both
+node scripts/preview/shoot.mjs --logged-out detail:Mira/Run activity:Mira --pds hold                      # the loading shapes
+node scripts/preview/shoot.mjs --social detail:Mira/Run /friends --pds error:mira                        # her server only; Ben's and yours load
+```
+
 ## The fixture
 
 Alex Rivera's week from the Concept D artboards (`docs/design/artboards/`, and
@@ -1084,9 +1163,10 @@ are the label ids every tracker's `color` field stores, resolved through
 - **Some failures can't be shot.** A failed older page (Show older on the
   feeds, a profile's activity or Notifications: `--appview error` fails the
   first page too), a failing people search (the public Bluesky AppView's
-  `searchActorsTypeahead`, which no flag fails) and a Bluesky post held in
-  flight (`--fail-writes` refuses one; nothing holds it). Check those by
-  reading the code.
+  `searchActorsTypeahead`, which no flag fails), a Bluesky post held in
+  flight (`--fail-writes` refuses one; nothing holds it), and a server that
+  comes back: `--pds error` keeps the people's PDS down for the run, so Try
+  again's recovery can't be shot. Check those by reading the code.
 - **Dev server, not a production build.** Screens are rendered by `vite` in
   dev mode (no service worker, no minification). Layout is identical.
 - `scripts/preview/out/` is git-ignored.

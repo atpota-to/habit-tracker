@@ -23,7 +23,8 @@
 //      profiles, DIDs and repos answer, the AppView stays dark unless
 //      --social; the BFF routes that need a session answer 401, and a call
 //      to one is a failure; /oauth/login sends a sign-in straight back
-//      signed in);
+//      signed in, its nonce kept); --pds makes the people's PDS fail or
+//      hang;
 //   3. seeds localStorage before any page script runs: the session, the
 //      store snapshot, the theme choice ('ui-theme', src/app/theme.js) and
 //      this device's check-in times (fixture.storage);
@@ -32,8 +33,11 @@
 //      so a run is deterministic;
 //   5. waits for <html data-app="ready"> (or the phase the scenario expects:
 //      signed-out, onboarding, booting) and the screen's
-//      <main id="main" data-screen>, lets the fake PDS go quiet, then writes
-//      <out>/<name>-<size>-<theme>.png.
+//      <main id="main" data-screen>, lets the fake PDS go quiet, runs the
+//      steps (each one's screen let settle: its lazy chunk loaded, the
+//      screen key steady), then writes <out>/<name>-<size>-<theme>.png.
+//      Two different addresses that would get the same file name are
+//      refused before anything is shot.
 //
 // Exits 1 on any console.error (React's StrictMode warnings print there),
 // page error, Vite error overlay, empty #root, failed step, or a broken DOM
@@ -69,12 +73,13 @@ import { THEME_KEY } from '../../src/app/theme.js'
 // --social and the other run-wide flags (README.md): the fake AppView, the
 // social fixture, the other hosts, and the BFF answers and steps they add.
 import { APPVIEW_ANON_KEY, APPVIEW_MODES, APPVIEW_PATH, buildAppView } from './appview.mjs'
-import { buildDirectory, buildSocialFixture, referrerRef, socialNames, socialPath } from './socialFixture.mjs'
+import { buildDirectory, buildSocialFixture, findPerson, referrerRef, socialNames, socialPath } from './socialFixture.mjs'
 import { makeSocialNet } from './socialNet.mjs'
 import {
   BSKY_BIO,
   REPORT_MODES,
   STRIPE_MODES,
+  absentName,
   addressProblem,
   applyShare,
   bearerOf,
@@ -93,14 +98,17 @@ import {
   loginAnswer,
   parseFailWrites,
   parseFirstLoad,
+  parsePds,
   parseReferrals,
   parseShare,
   preloadModules,
   serverEnv,
   serverEnvProblems,
+  settleScreen,
   signedOutName,
   signedOutRefusal,
   signedOutScreen,
+  watchScripts,
 } from './flags.mjs'
 
 const HERE = dirname(fileURLToPath(import.meta.url))
@@ -198,7 +206,8 @@ Flags
   --tz <IANA>          the time zone for the fixture and the browser (default this machine's)
   --expect <key>       fail unless every target lands on main[data-screen="<key>"]
   --expect-path <p>    fail unless every target ends at that address (a path, or a shortcut:
-                       person:Mira); after a sign-in round trip the default is where the
+                       person:Mira), its path segments compared decoded (did%3Aplc%3A… is
+                       did:plc:…); after a sign-in round trip the default is where the
                        steps started
   --click <text>       after load, click the button/link/tab/radio/checkbox/switch/option/
                        menuitem with that accessible name (else the first visible text
@@ -208,7 +217,9 @@ Flags
   --type <text>        type into the focused element
   --press <key>        press a key (Enter, Escape, Space, n, /)
   --absent <text>      a step: fail if a button/link/tab/text field/… named exactly <text> shows
-                       (~<text>: a name containing it); signed out: --absent Follow --absent ~More:
+                       (~<text>: a name containing it, any case; re:<pattern>: a name matching
+                       that regular expression); signed out:
+                       --absent "re:^Follow\\b" --absent "~Unfollow" --absent "~Like" --absent ~More:
   --goto <path>        a step: move the loaded app to <path> (or a shortcut, checkin:evening)
                        without a reload, through the app's router (app/nav.js#go, else pushState
                        and popstate); in order with --click/--type/--press
@@ -229,6 +240,10 @@ Flags
                        discovery, supporters, referrals) and their profiles, DIDs and PDS repos
   --appview <mode>     the AppView misbehaving (implies --social): hold (no answer before the
                        shot: loading states) | error (every read 500) | empty (every read [])
+  --pds <mode>[:who]   the people's PDS misbehaving (with --social or --logged-out): error (every
+                       read 502: a page's failed state) | hold (no answer before the shot);
+                       :<who> (mira, a name, handle or DID; alex) narrows it to that repo. The
+                       account's own reads through the fake BFF are untouched
   --unread             with --social: every path opens with the five new notifications (the tab
                        badge, You's "5 new"); without it only /notifications does
   --fail-writes <k>    PDS writes through the fake BFF fail: 5xx (transient: they stay queued)
@@ -321,6 +336,7 @@ function parseArgs(argv) {
     spaces: false,
     social: false,
     appview: null,
+    pds: null,
     failWrites: null,
     unread: false,
     referral: null,
@@ -376,7 +392,11 @@ function parseArgs(argv) {
     else if (a === '--type') o.steps.push({ kind: 'type', arg: val() })
     else if (a === '--press') o.steps.push({ kind: 'press', arg: val() })
     else if (a === '--goto') o.steps.push({ kind: 'goto', arg: val() })
-    else if (a === '--absent') o.steps.push({ kind: 'absent', arg: val() })
+    else if (a === '--absent') {
+      const v = val()
+      absentName(v) // a pattern that isn't one is refused now, not mid-run
+      o.steps.push({ kind: 'absent', arg: v })
+    }
     else if (a === '--tag') o.tag = val().replace(/[^A-Za-z0-9_-]+/g, '-')
     else if (a === '--safe-area') {
       // A notch phone's insets: iPhone 15 Pro is 59pt above, 34pt below.
@@ -391,7 +411,8 @@ function parseArgs(argv) {
       o.appview = val()
       if (!APPVIEW_MODES.includes(o.appview)) throw new Error(`--appview must be ${APPVIEW_MODES.join(' | ')}`)
       o.social = true // the AppView only answers with the fake one lit
-    } else if (a === '--fail-writes') o.failWrites = parseFailWrites(val())
+    } else if (a === '--pds') o.pds = parsePds(val())
+    else if (a === '--fail-writes') o.failWrites = parseFailWrites(val())
     else if (a === '--unread') o.unread = true
     else if (a === '--referral') o.referral = val()
     else if (a === '--referrals') {
@@ -426,6 +447,8 @@ function parseArgs(argv) {
   // --first-load is the signed-in account's first load: nothing to load
   // signed out, and --booting never gets that far.
   if (o.firstLoad && (o.loggedOut || o.booting)) throw new Error(`--first-load does not go with ${o.loggedOut ? '--logged-out' : '--booting'}`)
+  // --pds is the people's PDS: it answers only with their repos served.
+  if (o.pds && !o.social && !o.loggedOut && !o.all) throw new Error("--pds needs --social or --logged-out: only then does the people's PDS answer")
   // --first-load implies --cold (no snapshot to paint) unless --no-cold;
   // --offline implies --preload (the screens' chunks fetched while online)
   // unless --no-preload.
@@ -917,20 +940,24 @@ function spaceTrackers(spaceFixture) {
   return out
 }
 
-// rkey -> { kind, name } for every named record, so a file name says "run",
-// not "3m2k7a…". Entries read as "<tracker>-<date>".
+// rkey -> { kind, name, collection } for every named record, so a file name
+// says "run", not "3m2k7a…". Entries read as "<tracker>-<date>". The
+// collection (an at:// URI's last but one segment, a space record's too)
+// keeps an address that names another collection under the same rkey from
+// borrowing the name (nameForPath).
+const collectionOf = (uri) => String(uri || '').split('/').at(-2) || null
 function recordNames(fixture, spaceFixture) {
   const names = new Map()
   const s = fixture.snapshot
-  for (const t of s.trackers) names.set(t.rkey || splitUri(t.uri)?.rkey, { kind: 'tracker', name: t.value.name })
-  for (const c of s.challenges) names.set(c.rkey, { kind: 'challenge', name: c.value.name })
-  for (const f of s.folders) names.set(f.rkey, { kind: 'folder', name: f.value.name })
+  for (const t of s.trackers) names.set(t.rkey || splitUri(t.uri)?.rkey, { kind: 'tracker', name: t.value.name, collection: collectionOf(t.uri) })
+  for (const c of s.challenges) names.set(c.rkey, { kind: 'challenge', name: c.value.name, collection: collectionOf(c.uri) })
+  for (const f of s.folders) names.set(f.rkey, { kind: 'folder', name: f.value.name, collection: collectionOf(f.uri) })
   for (const t of s.trackers) {
     for (const e of s.entriesByTracker[t.uri] || []) {
-      names.set(e.rkey || splitUri(e.uri)?.rkey, { kind: 'entry', name: `${t.value.name} ${e.value.date}` })
+      names.set(e.rkey || splitUri(e.uri)?.rkey, { kind: 'entry', name: `${t.value.name} ${e.value.date}`, collection: collectionOf(e.uri) })
     }
   }
-  for (const t of spaceTrackers(spaceFixture)) names.set(t.uri.split('/').pop(), { kind: 'tracker', name: t.value.name })
+  for (const t of spaceTrackers(spaceFixture)) names.set(t.uri.split('/').pop(), { kind: 'tracker', name: t.value.name, collection: collectionOf(t.uri) })
   return names
 }
 
@@ -963,7 +990,9 @@ const knownHandle = (x) => isAlex(x) || who(x) !== x
 // trackers-board, a tracker permalink -> tracker-run[-history|-log|-edit-goal],
 // '/profile/<mira>/people' -> profile-mira-people (by DID or handle), the
 // account's own profile -> profile-alex (You is '/profile'), a space record
-// -> space-tracker-resting-pulse.
+// -> space-tracker-resting-pulse. A permalink whose collection isn't the
+// named record's (Run's rkey under the challenge nsid) is named by its nsid
+// and rkey, so the two never share a file.
 function nameForPath(path, names) {
   const [p, q = ''] = path.split('?')
   const segs = p
@@ -980,7 +1009,8 @@ function nameForPath(path, names) {
   const isSpace = segs[0] === 'space' && segs.length >= 7
   if ((segs[0] === 'profile' && segs.length >= 4) || isSpace) {
     const [actor, nsid, rkey, ...suffix] = isSpace ? segs.slice(4) : segs.slice(1)
-    const rec = names.get(rkey)
+    const named = names.get(rkey)
+    const rec = named && (!named.collection || named.collection === nsid) ? named : null
     const kind = rec ? (rec.kind === 'entry' ? 'activity' : rec.kind) : nsid.replace(`${NS}.`, '')
     // A challenge or an entry also has a short route (/challenge/…,
     // /activity/…) that renders the same screen; keep the two shots apart.
@@ -1000,6 +1030,21 @@ function nameForPath(path, names) {
 // link names it (utils/shareText.js#profileSharePath).
 const ALEX_WORDS = ['me', 'you', 'alex', 'alex rivera']
 const namesAlex = (label) => ALEX_WORDS.includes(lower(label)) || isAlex(label)
+
+// --pds <mode>:<who>: `{ did, who }`, the repo that fails and the word for
+// the file name ('alex', 'mira'); everyone's (`{ did: null, who: null }`)
+// with no <who>. Alex by the words person:Alex takes (namesAlex), anyone
+// else by socialFixture.mjs#findPerson (a key, a name, a handle or a DID).
+function pdsWho(label, social) {
+  if (!label) return { did: null, who: null }
+  if (namesAlex(label)) return { did: PREVIEW_DID, who: 'alex' }
+  const p = social && findPerson(social.directory, label)
+  if (!p) {
+    const have = social ? [...social.directory.values()].filter((x) => !x.crowd && !x.you && !x.blocked).map((x) => x.key) : []
+    throw new Error(`--pds ${label}: not one of the fixture people (alex, ${have.join(', ')}; a name, handle or DID works too)`)
+  }
+  return { did: p.did, who: p.key }
+}
 
 // A target string -> its path. A path is itself; a fixture shortcut looks the
 // generated rkey up. The legacy sheet: targets are gone (every flow is a path).
@@ -1275,7 +1320,10 @@ async function main() {
   const referrer = opts.referral ? referrerRef(opts.referral, baseFixture) : null
   // --share names a tracker: say so now if the fixture has none by that name.
   if (opts.share) applyShare(buildFixture(PREVIEW_DID, now, { variant: opts.variant || 'artboard' }), opts.share)
-  const runFlags = { social: opts.social, appview: opts.appview, unread: opts.social && opts.unread, referral: !!referrer, referrals: opts.referrals, stripe: opts.stripe, bskyProfile: opts.bskyProfile, offline: opts.offline, cold: opts.cold, firstLoad: opts.firstLoad, failWrites: opts.failWrites, report: opts.report, share: opts.share }
+  // --pds <mode>:<who>: whose repo fails, as a DID (and their key, for the
+  // file name); said now if the fixtures name nobody so.
+  const pds = opts.pds && { ...opts.pds, ...pdsWho(opts.pds.who, baseSocial) }
+  const runFlags = { social: opts.social, appview: opts.appview, pds, unread: opts.social && opts.unread, referral: !!referrer, referrals: opts.referrals, stripe: opts.stripe, bskyProfile: opts.bskyProfile, offline: opts.offline, cold: opts.cold, firstLoad: opts.firstLoad, failWrites: opts.failWrites, report: opts.report, share: opts.share }
   // --goto: a path or a shortcut (checkin:evening), looked up as a target is.
   for (const step of opts.steps) if (step.kind === 'goto') step.path = resolvePath(step.arg, targetFixture, opts.spaces ? baseSpaces : null, baseSocial)
   // --preload: the lazy screens' module URLs, read off the route table.
@@ -1290,6 +1338,14 @@ async function main() {
   for (const j of jobs) {
     j.scenario = { loggedOut: false, booting: false, variant: 'artboard', spaces: false, ...j.scenario, ...runFlags }
     j.name = scenarioName(j.name || nameForPath(j.path, names), j.path, j.scenario, !!j.name) + (opts.tag ? `-${opts.tag}` : '')
+  }
+  // Two addresses never share a file: the later shot would replace the
+  // earlier one without a word. (The same address twice is the same shot.)
+  const fileOf = new Map()
+  for (const j of jobs) {
+    const other = fileOf.get(j.name)
+    if (other != null && other !== j.path) throw new Error(`${other} and ${j.path} would both be shot as ${j.name}-<size>-<theme>.png; shoot them in separate runs (with --tag or --out to keep both)`)
+    fileOf.set(j.name, j.path)
   }
   // --list: the names, the paths and the screens, nothing shot.
   if (opts.list) {
@@ -1386,8 +1442,11 @@ async function main() {
       : null
     const net =
       social || referrer
-        ? makeSocialNet({ directory: social ? social.directory : buildDirectory(fixture, { bskyBio }), repos: social?.repos || null, liveRepo: repo, did: fixture.did, counts: appview?.followCounts })
+        ? makeSocialNet({ directory: social ? social.directory : buildDirectory(fixture, { bskyBio }), repos: social?.repos || null, liveRepo: repo, did: fixture.did, counts: appview?.followCounts, pds })
         : null
+    // What holds a read on purpose until the shot (--appview hold, --pds
+    // hold): a region still busy then is the state being shot.
+    const holding = opts.appview === 'hold' || pds?.mode === 'hold'
     const bffState = { blobs: 0 }
     // The sign-in round trip of the target under way: what the fake
     // /oauth/login was asked (null until a step signs in), and the problems
@@ -1422,6 +1481,7 @@ async function main() {
     await context.addInitScript(
       ({ did, token, snapshot, storage, themeKey, theme, signedIn, seen, seenNotifications, unread, shortcutsKey, shortcutsOff, always }) => {
         try {
+          const q = new URLSearchParams(location.search)
           // Device keys any browser could hold (--referral's pending invite).
           for (const [k, v] of Object.entries(always || {})) localStorage.setItem(k, v)
           if (signedIn) {
@@ -1436,15 +1496,17 @@ async function main() {
             const notif = seenNotifications != null && (unread || location.pathname.startsWith('/notifications')) ? seenNotifications : seen
             localStorage.setItem('tracker-notif-seen-' + did, String(notif))
             for (const [k, v] of Object.entries(storage)) localStorage.setItem(k, v)
-          } else if (!new URLSearchParams(location.search).has('session')) {
+          } else if (!(q.has('session') && q.has('signin'))) {
             // Signed out, every target starts as a stranger's browser: a
             // session an earlier target's sign-in round trip left (its token,
-            // the hint, the snapshot its load wrote) goes, and so does a
-            // referral an earlier target's ?ref= left (--referral's stays).
-            // The callback's own document, ?session=…, keeps what it is
-            // about to store.
+            // the hint, the snapshot its load wrote), a sign-in it started
+            // (tracker-backend-signin, oauth-client-backend.js#SIGN_IN_KEY)
+            // goes, and so does a referral an earlier target's ?ref= left
+            // (--referral's stays). The callback's own document,
+            // ?signin=…&session=…, keeps what it is about to claim and store;
+            // a link carrying ?session= with no nonce is a stranger's too.
             for (const k of Object.keys(localStorage)) {
-              if (k === 'tracker-had-session' || k === 'tracker-backend-did' || k.startsWith('tracker-backend-session-') || k.startsWith('tracker-cache-v2-')) localStorage.removeItem(k)
+              if (k === 'tracker-had-session' || k === 'tracker-backend-did' || k === 'tracker-backend-signin' || k.startsWith('tracker-backend-session-') || k.startsWith('tracker-cache-v2-')) localStorage.removeItem(k)
               if (k === 'tracker-pending-ref' && !(always || {})[k]) localStorage.removeItem(k)
             }
           }
@@ -1560,14 +1622,21 @@ async function main() {
     }
     // … and everything that isn't this dev server (the people's profiles,
     // DIDs and PDS repos first, with --social, --logged-out or --referral).
-    // Signed out, nothing is sent anywhere but a read.
+    // Signed out, nothing is sent anywhere but a read. --pds hold holds a
+    // read of the people's PDS until the shot, uncounted (as --appview hold).
     await context.route(
       (u) => u.host !== originHost,
       async (route) => {
         const req = route.request()
         const u = new URL(req.url())
         if (visitor() && isWriteMethod(req.method())) once(`signed out, a ${req.method()} went to ${u.host}${u.pathname}; a public page writes nothing`)
+        if (net?.held(u, req.resourceType())) {
+          const until = hold
+          if (opts.verbose) console.log(`    ${label} ${currentPath} --pds hold: ${u.pathname.slice('/xrpc/'.length)} ${u.searchParams.get('repo') || ''} held until the shot`)
+          await until?.promise
+        }
         const theirs = net && net.handle(u, req.resourceType())
+        if (opts.verbose && pds?.mode === 'error' && theirs?.status === 502) console.log(`    ${label} ${currentPath} --pds error: ${u.pathname.slice('/xrpc/'.length)} ${u.searchParams.get('repo') || ''} answered 502`)
         if (theirs) activity.inflight++
         await route.fulfill(theirs || stubExternal(u, req.resourceType(), spaceProfiles)).catch(() => {})
         if (theirs) {
@@ -1595,6 +1664,9 @@ async function main() {
     page.on('requestfailed', (r) => {
       if (opts.verbose) console.log(`    ${label} [requestfailed] ${r.url()} ${r.failure()?.errorText || ''}`)
     })
+    // The scripts the dev server serves in flight (a lazy screen's chunk), so
+    // a step's screen is let settle before the next step or the shot.
+    const scripts = watchScripts(page, origin)
     // A step that leaves the document (a sign-in's trip through the fake
     // /oauth/login, a reload) shows as a navigation request in the main frame.
     let documents = 0
@@ -1609,7 +1681,7 @@ async function main() {
     try {
       for (const job of unit.jobs) {
         currentPath = job.path
-        if (scenario.booting || opts.appview === 'hold' || opts.report === 'hold' || opts.firstLoad === 'hold') hold = deferred()
+        if (scenario.booting || holding || opts.report === 'hold' || opts.firstLoad === 'hold') hold = deferred()
         // Every target's first load is a first load, and a signed-out one
         // starts signed out.
         firstLoadSeen.clear()
@@ -1621,8 +1693,10 @@ async function main() {
           if (opts.offline) await context.setOffline(false)
           await page.goto(origin + job.path, { waitUntil: 'domcontentloaded' })
           // A public page signed out reads other hosts: give what is busy
-          // longer to settle (not what --appview hold holds on purpose).
-          await waitForApp(page, phase, activity, { quiet: !scenario.booting, busyMs: scenario.loggedOut && isPublicPath(job.path) && opts.appview !== 'hold' ? 6000 : 3000 })
+          // longer to settle (not what --appview or --pds hold holds on
+          // purpose).
+          const busyMs = scenario.loggedOut && isPublicPath(job.path) && !holding ? 6000 : 3000
+          await waitForApp(page, phase, activity, { quiet: !scenario.booting, busyMs })
           // --social on Notifications: it marks what it read as read 800 ms
           // after the read, so let that land before the shot.
           if (opts.social && job.path.startsWith('/notifications')) {
@@ -1653,12 +1727,23 @@ async function main() {
                 if (trip.login) jobPhase = phaseFor({ ...scenario, loggedOut: false })
                 await waitForApp(page, jobPhase, activity)
               }
+              // Where the step led draws before the next step reads the page:
+              // a lazy screen's chunk in, the screen key steady
+              // (flags.mjs#settleScreen). An --absent or a --type moves nothing.
+              if (step.kind !== 'absent' && step.kind !== 'type') {
+                const settled = await settleScreen(page, scripts)
+                if (!settled.settled) notes.push(tag(`after step ${step.kind} "${step.arg}" the screen was still moving at ${settled.at} (${settled.screen}) after 15 s`))
+              }
             } catch (e) {
               problems.push(tag(`step ${step.kind} "${step.arg}" failed: ${String(e.message || e).split('\n')[0]}`))
               break
             }
           }
-          if (opts.steps.length) await waitQuiet(activity)
+          if (opts.steps.length) {
+            // The steps' screen's own reads, then its busy regions (as on load).
+            await waitQuiet(activity)
+            await page.waitForFunction(() => !document.querySelector('main [aria-busy="true"]'), null, { timeout: busyMs }).catch(() => {})
+          }
           if (opts.wait) await page.waitForTimeout(opts.wait)
           const f = await pageFacts(page)
           // Signed out, the address decides the frame and the screen key, and
@@ -1673,8 +1758,9 @@ async function main() {
             problems.push(tag(p))
           }
           // A public page still busy at the shot is hung on something a
-          // visitor never gets (unless --appview hold holds it on purpose).
-          if (f.busy && signedOut && isPublicPath(f.path) && opts.appview !== 'hold') problems.push(tag(`a region is still aria-busy at the shot (${f.busyWhat}): a public page signed out must settle`))
+          // visitor never gets (unless --appview or --pds hold holds it on
+          // purpose).
+          if (f.busy && signedOut && isPublicPath(f.path) && !holding) problems.push(tag(`a region is still aria-busy at the shot (${f.busyWhat}): a public page signed out must settle`))
           else if (f.busy) notes.push(tag('a region is still aria-busy at the shot'))
           if (opts.safeArea) await tintSafeArea(page, opts.safeArea)
           await page.screenshot({ path: file, fullPage: opts.full || !!size.fullPage })
@@ -1691,6 +1777,7 @@ async function main() {
       }
     } finally {
       hold?.resolve()
+      scripts.stop()
       await context.close().catch(() => {})
     }
   }
@@ -1870,12 +1957,14 @@ async function runStep(page, step, log = null) {
     // --absent: no control by that name shows (a public page's Follow, Like,
     // Join, the reply field): a role --click finds, or a text field, named
     // exactly that; `~<text>` for a name containing it, any case
-    // (~More: finds "More: report or block Sam").
-    const loose = step.arg.startsWith('~')
-    const name = loose ? step.arg.slice(1) : step.arg
+    // (~More: finds "More: report or block Sam", ~Unfollow "Following Mira
+    // Okafor. Unfollow"); `re:<pattern>` for a name matching it (re:^Follow\b
+    // finds "Follow Mira Okafor", not the "212 followers" link).
+    // flags.mjs#absentName.
+    const { name, exact, what } = absentName(step.arg)
     for (const role of [...CLICK_ROLES, 'textbox', 'combobox']) {
-      const n = await page.getByRole(role, { name, exact: !loose }).count()
-      if (n) throw new Error(`${n} ${role}${n > 1 ? 's' : ''} ${loose ? 'whose name has' : 'named'} "${name}" on the page`)
+      const n = await page.getByRole(role, exact === undefined ? { name } : { name, exact }).count()
+      if (n) throw new Error(`${n} ${role}${n > 1 ? 's' : ''} ${what} on the page`)
     }
     return
   } else if (step.kind === 'press') await page.keyboard.press(step.arg)

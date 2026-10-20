@@ -107,6 +107,12 @@
   margin-left: calc(-1 * var(--s-2));
 }
 
+/* The back slot's text link (BackLink link): flush, the row already sits
+   the button's pad out from the title's edge. */
+.flush .backText {
+  margin-left: 0;
+}
+
 @media (min-width: 1000px) {
   .tab,
   .sub {

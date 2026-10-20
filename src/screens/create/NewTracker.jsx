@@ -15,7 +15,7 @@
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { Navigate, useBlocker, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { FocusScreen } from '../../app/FocusLayout.jsx'
-import { NEW_TRACKER_PATH, TRACKERS_PATH, trackerPath } from '../../app/nav.js'
+import { NEW_TRACKER_PATH, TRACKERS_PATH, isPushed, trackerPath } from '../../app/nav.js'
 import { useIsMobile } from '../../hooks/useIsMobile.js'
 import { useCreateTracker } from '../../hooks/useCreateTracker.js'
 import { useTrackerSettingsReveal } from '../../hooks/useTrackerSettingsReveal.js'
@@ -63,7 +63,7 @@ export default function NewTracker() {
   const nameRef = useRef(null)
   const formRef = useRef(null)
   // Did the app bring us here (so leaving goes back), or was this a cold link?
-  const cameFromApp = useRef(location.key !== 'default')
+  const cameFromApp = useRef(isPushed(location))
 
   const step = stepForPath(params['*'] || '')
   const index = STEPS.findIndex((x) => x.id === step)

@@ -1005,15 +1005,20 @@ export function socialPath(head, arg, social) {
   return null
 }
 
-/** rkey -> { kind, name } for the social records, so a file name says "run", not "3m2k…". */
+/**
+ * rkey -> { kind, name, collection } for the social records, so a file name
+ * says "run", not "3m2k…" (the collection: shoot.mjs#nameForPath names an
+ * address under another collection by its nsid instead).
+ */
 export function socialNames(social) {
   const names = new Map()
+  const collectionOf = (uri) => uri.split('/').at(-2)
   for (const p of social.directory.values()) {
     if (p.crowd || p.you) continue
     const trackers = new Map(trackersOf(social, p.did).map((t) => [t.uri, t.value.name]))
-    for (const [uri, name] of trackers) names.set(uri.split('/').pop(), { kind: 'tracker', name })
-    for (const e of social.repos[p.did]?.[C.entry] || []) names.set(e.uri.split('/').pop(), { kind: 'entry', name: `${trackers.get(e.value.tracker) || 'entry'} ${e.value.date}` })
+    for (const [uri, name] of trackers) names.set(uri.split('/').pop(), { kind: 'tracker', name, collection: collectionOf(uri) })
+    for (const e of social.repos[p.did]?.[C.entry] || []) names.set(e.uri.split('/').pop(), { kind: 'entry', name: `${trackers.get(e.value.tracker) || 'entry'} ${e.value.date}`, collection: C.entry })
   }
-  for (const c of social.challenges) names.set(c.rkey, { kind: 'challenge', name: c.value.name })
+  for (const c of social.challenges) names.set(c.rkey, { kind: 'challenge', name: c.value.name, collection: collectionOf(c.uri) })
   return names
 }

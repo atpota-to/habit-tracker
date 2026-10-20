@@ -27,3 +27,17 @@
     text-underline-offset: 0.2em;
   }
 }
+
+/* link={true}: a text Button in the back slot. In a sub-page's back row
+   (8px in on a phone; PageHeader, a profile's head) its words start on the
+   title's edge at --gutter-title, the button's own 8px pad taken back; from
+   1000px the row sits 8px out from that edge already. */
+.link {
+  margin-left: calc(var(--gutter-title) - 2 * var(--s-2));
+}
+
+@media (min-width: 1000px) {
+  .link {
+    margin-left: 0;
+  }
+}

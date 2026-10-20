@@ -129,8 +129,10 @@
   overflow-wrap: anywhere;
 }
 
+/* The gap after "On Run" is 0.45em: the real space that ends the prefix
+   (0.21em at this weight) and this margin. */
 .on {
-  margin-right: 0.45em;
+  margin-right: 0.24em;
   font-size: var(--fs-caption);
   font-weight: var(--fw-heavy);
   color: var(--l-ink);

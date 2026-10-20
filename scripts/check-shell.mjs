@@ -2,7 +2,10 @@
 // Checks the new shell's pure parts (plan P2.8 to P2.11):
 //   app/nav.js        recordKind, the path builders, recordTarget (the
 //                     record permalink dispatch), tabForPath, publicPageOf
-//                     (the addresses a visitor reads signed out, P6.19)
+//                     (the addresses a visitor reads signed out, P6.19, and
+//                     the crafted ones that aren't), isPushed / canGoBack /
+//                     goBack (a cold Back's parent is still the visit's first
+//                     page; hooks/useYouBack.js#backParent reads the same)
 //   app/gate.js       gatePhase, flowBootShape, signedOutView
 //   app/overlays.js   the overlay store and holdsCompose (the composer never
 //                     interrupts a check-in)
@@ -16,9 +19,17 @@
 //   state/celebrationStore.js  a celebration taken back (retractCelebration)
 //   screens/auth/authWords.js  plain words for OAuth errors, the return path
 //   state/uiStore.js  the composer registry (queue, drain in order, cap)
-//   utils/permalinks  isFlowPath for the new flows
-//   state/trackerStore.js  signed out, every mutation a public page can
-//                     reach refuses before any optimistic change; refused
+//   utils/permalinks  isFlowPath for the new flows; a malformed escape
+//                     parses as no record instead of throwing
+//   oauth-client-backend.js  the sign-in trip's nonce (readCallbackQuery,
+//                     addPendingSignIn, claimPendingSignIn), and initialize()
+//                     against a fake window and backend: a `?session=&did=`
+//                     is taken only back from a sign-in this browser started
+//   api/share.js      /s never forwards the OAuth trip's params
+//   state/trackerStore.js  signed out, every guarded mutation (the ones a
+//                     public page can reach and the rest: folders,
+//                     dashboards, widgets) refuses before any optimistic
+//                     change; refused
 //                     writes (state.refused, wasRefused, claimRefused):
 //                     bundled with esbuild, its outbox in memory, run against
 //                     a fake agent
@@ -58,11 +69,15 @@ const keyboard = await load('src/app/keyboard.js')
 const { syncWords, syncShown, connectionOf } = await load('src/app/syncWords.js')
 const syncStore = await load('src/state/syncStore.js')
 const ui = await load('src/state/uiStore.js')
-const { isFlowPath } = await load('src/utils/permalinks.js')
+const { isFlowPath, parseRecordRoute } = await load('src/utils/permalinks.js')
 const device = await load('src/state/checkinDevice.js')
 const authWords = await load('src/screens/auth/authWords.js')
 const routeFocus = await load('src/app/useRouteFocus.js')
 const celebrations = await load('src/state/celebrationStore.js')
+const routerBridge = await load('src/state/router.js')
+const youBack = await load('src/hooks/useYouBack.js')
+const oauth = await load('oauth-client-backend.js')
+const share = await load('api/share.js')
 
 const ME = 'did:plc:me'
 const NS = 'to.atpota.tracker'
@@ -179,6 +194,28 @@ await group('nav · publicPageOf (the public pages signed out, P6.19)', () => {
     [`/profile/${ME}/${NS}.checkins/self`, null],
     [`/profile/edit/${NS}.number/r1`, null],
     [`/profile/%E0%A4%A/${NS}.number/r1`, null],
+    // Crafted (A1, A3, A5): the router matches profile/edit in any case and
+    // escaped, finds nothing at an empty segment, and a malformed escape
+    // names nobody. None is public; trailing slashes still are.
+    ['/profile/Edit', null],
+    ['/profile/EDIT', null],
+    ['/profile/%45dit', null],
+    ['/profile/%65dit', null],
+    ['/profile/eDiT/', null],
+    [`/profile//${MIRA}`, null],
+    [`//profile/${MIRA}`, null],
+    [`/profile/${MIRA}//followers`, null],
+    [`/profile/${MIRA}//${NS}.number/run9`, null],
+    [`/activity//${MIRA}/e1`, null],
+    ['/challenge//did:plc:jonas/c1', null],
+    ['/challenge/did:plc:jonas//c1', null],
+    [`/profile/${MIRA}//`, 'profile'],
+    [`${nav.trackerPath(RUN9)}//`, 'tracker'],
+    ['/profile/%E0%A4%A', null],
+    ['/profile/%E0%A4%A/followers', null],
+    [`/profile/${MIRA}/%E0%A4%A`, null],
+    ['/challenge/did:plc:jonas/%E0%A4%A', null],
+    ['/activity/%E0%A4%A/e1', null],
     // Every other route.
     ...['/', '/friends', '/friends/groups', '/friends/groups/new', '/trackers', '/trackers/board', '/trackers/new', '/check-ins', '/check-in/evening']
       .concat(['/settings', '/notifications', '/achievements', '/leaderboard', '/sign-in', '/create-account', '/feed', '/nowhere'])
@@ -253,6 +290,37 @@ await group('nav · flowOf (the boot screen of a flow)', () => {
   for (const [p, want] of cases) ok(nav.flowOf(p) === want, `${p} → ${want}`)
 })
 
+await group('nav · isPushed, canGoBack and goBack (a cold Back, F1)', () => {
+  ok(!nav.isPushed(null) && !nav.isPushed(undefined), 'no location')
+  ok(!nav.isPushed({ key: 'default', state: null }), 'the first entry of a visit')
+  ok(nav.isPushed({ key: 'k1', state: null }), 'a page the app pushed')
+  ok(nav.isPushed({ key: 'k1', state: { from: 'you', hint: { handle: 'x' } } }), 'other state changes nothing')
+  ok(!nav.isPushed({ key: 'k2', state: { firstOfVisit: true } }), 'the parent a cold Back put in its place is still the first page')
+  ok(eq(nav.FIRST_OF_VISIT, { firstOfVisit: true }) && !nav.isPushed({ key: 'k3', state: nav.FIRST_OF_VISIT }), 'FIRST_OF_VISIT is that state')
+  for (const loc of [null, { key: 'default' }, { key: 'k1' }, { key: 'k2', state: nav.FIRST_OF_VISIT }])
+    ok(nav.canGoBack(loc) === nav.isPushed(loc), `canGoBack is isPushed (${JSON.stringify(loc)})`)
+  // goBack through the router bridge: a fake navigate and location.
+  const calls = []
+  routerBridge.setNavigator((to, o) => calls.push([to, o]))
+  try {
+    routerBridge.setLocation({ key: 'default', state: null })
+    nav.goBack('/profile/did%3Aplc%3Amira')
+    ok(eq(calls.pop(), ['/profile/did%3Aplc%3Amira', { replace: true, state: { firstOfVisit: true } }]), 'cold: replace with the parent, marked the first page')
+    routerBridge.setLocation({ key: 'k9', state: { firstOfVisit: true } })
+    nav.goBack('/')
+    ok(eq(calls.pop(), ['/', { replace: true, state: { firstOfVisit: true } }]), 'on that parent, Back replaces again (never -1 out of the app)')
+    routerBridge.setLocation({ key: 'k4', state: null })
+    nav.goBack('/')
+    ok(eq(calls.pop(), [-1, undefined]), 'pushed: back in history')
+  } finally {
+    routerBridge.setNavigator(null)
+    routerBridge.setLocation(null)
+  }
+  // A page under You reads the same rule (hooks/useYouBack.js).
+  ok(youBack.backParent({ key: 'k5', state: { from: 'you' } }, 'settings').pushed, 'opened from You: pushed')
+  ok(!youBack.backParent({ key: 'k6', state: { from: 'you', firstOfVisit: true } }, 'settings').pushed, 'a first page is not pushed under You either')
+})
+
 await group('gate · gatePhase', () => {
   const ready = { status: 'ready', loadedAt: 1, trackers: [{}], folders: [], preferences: { value: { onboardedAt: 'x' } } }
   const empty = { status: 'ready', loadedAt: 1, trackers: [], folders: [], preferences: null }
@@ -299,6 +367,11 @@ await group('gate · signedOutView (what a signed-out address draws)', () => {
     [nav.trackerPath(SPACE_RUN), 'sign-in'],
     ['/profile', 'sign-in'],
     ['/profile/edit', 'sign-in'],
+    ['/profile/Edit', 'sign-in'],
+    ['/profile/%45dit', 'sign-in'],
+    ['//profile/did:plc:mira', 'sign-in'],
+    ['/profile//did:plc:mira', 'sign-in'],
+    ['/profile/%E0%A4%A', 'sign-in'],
     ['/friends', 'sign-in'],
     ['/friends/groups', 'sign-in'],
     ['/trackers/board', 'sign-in'],
@@ -573,6 +646,24 @@ await group('permalinks · isFlowPath (the new flows)', () => {
     ok(!isFlowPath(p), `${p} is not`)
   ok(isFlowPath('/', { firstRun: true }), 'first run is busy anywhere')
   ok(isFlowPath('/', { busy: true }), 'an overlay draft is busy anywhere')
+  // The router draws the profile editor at /profile/edit in any case.
+  ok(isFlowPath('/profile/Edit') && isFlowPath('/profile/EDIT/'), 'your profile’s editor in any case')
+  ok(isFlowPath('/profile/%45dit') && isFlowPath('/profile/%65dit'), 'and escaped, as the router decodes it')
+  ok(!isFlowPath('/profile/edit/followers'), 'an actor named edit is a profile, not the editor')
+  // A malformed escape (A3): no record, and nothing throws before the app draws.
+  let threw = null
+  try {
+    ok(!isFlowPath('/profile/%E0%A4%A'), '/profile/%E0%A4%A is not a flow')
+    ok(parseRecordRoute('/profile/%E0%A4%A') === null, 'a malformed actor parses as no record')
+    ok(parseRecordRoute(`/profile/%E0%A4%A/${NS}.number/r1/edit`) === null && !isFlowPath(`/profile/%E0%A4%A/${NS}.number/r1/edit`), 'nor its settings')
+    ok(parseRecordRoute(`/space/%E0%A4%A/${NS}.personal/self/${ME}/${NS}.number/r2`) === null, 'a malformed space segment parses as no record')
+    ok(parseRecordRoute(`/space/${ME}/${NS}.personal/self/${ME}/${NS}.number/r2/%E0%A4%A`) === null, 'a malformed suffix too')
+    ok(nav.tabForPath('/profile/%E0%A4%A', ME) === 'friends' && nav.recordTarget('/profile/%E0%A4%A/x/y').screen === 'NotFound', 'tabForPath reads it as someone’s profile, recordTarget as no record')
+    ok(parseRecordRoute('/profile/Edit') === null && nav.tabForPath('/profile/Edit', ME) === 'you', '/profile/Edit is your editor, not someone called Edit')
+  } catch (e) {
+    threw = e
+  }
+  ok(!threw, `nothing throws on a malformed escape${threw ? ` (${threw.message})` : ''}`)
 })
 
 await group('auth · signInErrorWords and returnPathFor', () => {
@@ -596,6 +687,8 @@ await group('auth · signInErrorWords and returnPathFor', () => {
   ok(from === `${nav.profilePath('did:plc:mira')}?tab=x`, `a public page keeps its address and query, without ref (${from})`)
   ok(authWords.returnPathFor(from) === from, 'read again at /sign-in, the same address')
   ok(authWords.returnPathFor(`/challenge/did:plc:jonas/c1?ref=jonas&session=t&did=d&error=e`) === '/challenge/did:plc:jonas/c1', 'the trip’s own params go')
+  ok(authWords.returnPathFor('/profile/x?signin=abc&tab=1') === '/profile/x?tab=1', 'the sign-in nonce goes too')
+  ok(eq([...oauth.CALLBACK_PARAMS].sort(), ['did', 'error', 'session', 'signin']), 'the OAuth client strips the same four')
   ok(authWords.APP_NAME === '[App name]', 'the placeholder name (Brand.jsx draws the same)')
 })
 
@@ -760,6 +853,9 @@ else if (bundled) {
     const reno = T('project', 'reno', { milestones: [{ id: 'm1', title: 'Paint', done: false, order: 0 }] })
     const challenge = { uri: CH, rkey: 'c1', cid: null, value: { name: '100 km', substrate: 'number', goal: { type: 'reach', target: 100 } } }
     const entry = { rkey: 'e1', value: { tracker: run.uri, trackerKind: 'number', date: '2026-10-20', value: 5 } }
+    const folder = { uri: `at://${MIRA}/${NS}.folder/f1`, rkey: 'f1', cid: null, value: { name: 'Body', members: [run.uri] } }
+    const dashboard = { uri: `at://${MIRA}/${NS}.dashboard/d1`, rkey: 'd1', cid: null, value: { title: 'Running', widgets: [`at://${MIRA}/${NS}.dashboard.widget/w1`] } }
+    const widget = { uri: `at://${MIRA}/${NS}.dashboard.widget/w1`, rkey: 'w1', cid: null, value: { dashboard: dashboard.uri, tracker: run.uri, type: 'bar' } }
     const from = '2026-10-20T08:00:00.000Z'
     const to = '2026-10-20T08:30:00.000Z'
     const OK_NO = { ok: false }
@@ -786,8 +882,14 @@ else if (bundled) {
       ['updateChallenge', () => store.updateChallenge(challenge, { name: 'Winter' }), undefined],
       ['deleteChallenge', () => store.deleteChallenge(challenge), undefined],
       ['createFolder', () => store.createFolder({ name: 'Body' }), null],
+      ['updateFolder', () => store.updateFolder(folder, { name: 'Legs' }), undefined],
+      ['deleteFolder', () => store.deleteFolder(folder), undefined],
       ['createDashboard', () => store.createDashboard({ title: 'Running' }), null],
-      ['createWidget', () => store.createWidget('at://did:plc:mira/to.atpota.tracker.dashboard/d1', { tracker: run.uri, type: 'bar' }), null],
+      ['updateDashboard', () => store.updateDashboard(dashboard, { title: 'Runs' }), undefined],
+      ['deleteDashboard', () => store.deleteDashboard(dashboard), undefined],
+      ['createWidget', () => store.createWidget(dashboard.uri, { tracker: run.uri, type: 'bar' }), null],
+      ['updateWidget', () => store.updateWidget(widget, { type: 'line' }), null],
+      ['deleteWidget', () => store.deleteWidget(widget), undefined],
       ['seedOnboarding', () => store.seedOnboarding([{ id: 'water', substrate: 'number', fields: { name: 'Water' } }]), []],
       // Every way to log.
       ['logNumber', () => store.logNumber(run, 5), OK_NO],
@@ -824,8 +926,9 @@ else if (bundled) {
       ['createCheckin', () => store.createCheckin({ name: 'Evening' }), null],
       ['startOccurrence', () => store.startOccurrence('evening'), null],
     ]
-    const before = store.getTrackerState()
     for (const [name, call, want] of calls) {
+      // Each against the state just before it, so a failure names its own call.
+      const before = store.getTrackerState()
       const got = await call()
       ok(eq(got, want), `${name} refuses with ${JSON.stringify(want)} (got ${JSON.stringify(got)})`)
       ok(store.getTrackerState() === before, `${name} changed nothing in the store`)
@@ -947,6 +1050,176 @@ else if (bundled) {
     }
   })
 }
+
+await group('auth · the sign-in nonce, pure (A4)', () => {
+  const R = oauth.readCallbackQuery
+  ok(eq(R('?x=1&signin=n1&session=T&did=D'), { found: true, session: 'T', did: 'D', signin: 'n1', error: '', search: '?x=1' }), 'the callback’s params, and the query without them')
+  ok(eq(R('?signin=n1?error=access_denied'), { found: true, session: '', did: '', signin: 'n1', error: 'access_denied', search: '' }), 'the backend’s error redirect on a query (?signin=…?error=…)')
+  ok(eq(R('?tab=1&signin=n1?error=x'), { found: true, session: '', did: '', signin: 'n1', error: 'x', search: '?tab=1' }), 'the page’s own query kept')
+  ok(R('').found === false && R('?group=at%3A%2F%2Fx').found === false && R('?session=').found === true, 'found: any of them there, even empty')
+  const W = oauth.SIGN_IN_WINDOW_MS
+  const t0 = 1_800_000_000_000
+  let p = oauth.addPendingSignIn(null, 'n1', t0)
+  p = oauth.addPendingSignIn(p, 'n2', t0 + 1000)
+  ok(eq(p.map((x) => x.nonce), ['n1', 'n2']), 'two sign-ins started (two tabs)')
+  const c1 = oauth.claimPendingSignIn(p, 'n1', t0 + 60_000)
+  ok(c1.ok && eq(c1.pending.map((x) => x.nonce), ['n2']), 'one comes back: good once, the other kept')
+  ok(!oauth.claimPendingSignIn(c1.pending, 'n1', t0 + 61_000).ok, 'the same nonce again is refused')
+  ok(!oauth.claimPendingSignIn(p, 'n1', t0 + W).ok, `refused once ${W / 60000} minutes have passed`)
+  ok(!oauth.claimPendingSignIn(p, 'nope', t0).ok && !oauth.claimPendingSignIn(p, '', t0).ok && !oauth.claimPendingSignIn(p, null, t0).ok, 'an unknown or empty nonce is refused')
+  ok(!oauth.claimPendingSignIn([{ nonce: 'n9' }, 'junk', null, { nonce: 'n8', at: 'x' }], 'n9', t0).ok, 'a malformed list names nothing')
+  ok(!oauth.claimPendingSignIn([{ nonce: 'n7', at: t0 + 10 * 60_000 }], 'n7', t0).ok, 'nor one dated in the future')
+  let many = []
+  for (let i = 0; i < 9; i++) many = oauth.addPendingSignIn(many, `m${i}`, t0 + i)
+  ok(many.length === 5 && many[4].nonce === 'm8', 'the newest five are kept')
+})
+
+// The client itself, bundled with its backend URL set, against a fake
+// window, storage and backend: the sign-in fixation of A4.
+async function bundleOAuthClient() {
+  const out = await esbuild.build({
+    entryPoints: [path.join(ROOT, 'oauth-client-backend.js')],
+    bundle: true,
+    write: false,
+    format: 'esm',
+    platform: 'node',
+    logLevel: 'silent',
+    define: { 'import.meta.env': '{"VITE_BACKEND_URL":"https://bff.test"}' },
+  })
+  return import(`data:text/javascript;base64,${Buffer.from(out.outputFiles[0].text).toString('base64')}`)
+}
+if (esbuild) {
+  await group('auth · initialize() takes a token only back from its own sign-in (A4)', async () => {
+    const { BackendOAuthClient } = await bundleOAuthClient()
+    const fakeStorage = () => {
+      const m = new Map()
+      return { getItem: (k) => (m.has(k) ? m.get(k) : null), setItem: (k, v) => m.set(k, String(v)), removeItem: (k) => m.delete(k), keys: () => [...m.keys()], _m: m }
+    }
+    const saved = {}
+    for (const k of ['window', 'localStorage', 'sessionStorage', 'fetch']) saved[k] = Object.getOwnPropertyDescriptor(globalThis, k)
+    const put = (k, v) => Object.defineProperty(globalThis, k, { value: v, configurable: true, writable: true })
+    const local = fakeStorage()
+    const replaced = []
+    const asked = []
+    // location.href is where the page is, or (signIn assigns it) where it goes.
+    let href = ''
+    const win = {
+      location: {
+        origin: 'https://app.test',
+        get href() {
+          return href
+        },
+        set href(v) {
+          href = v
+        },
+        get pathname() {
+          return new URL(href).pathname
+        },
+      },
+      history: { replaceState: (_s, _t, url) => replaced.push(url) },
+    }
+    const at = (to) => {
+      href = to
+      replaced.length = 0
+      asked.length = 0
+    }
+    put('window', win)
+    put('localStorage', local)
+    put('sessionStorage', fakeStorage())
+    put('fetch', async (url, init) => {
+      const bearer = String(init?.headers?.Authorization || '').replace(/^Bearer /, '')
+      asked.push({ url: String(url), bearer })
+      const known = { MINE: 'did:plc:me', T1: 'did:plc:alice', EVIL: 'did:plc:evil' }
+      const did = known[bearer]
+      return { ok: !!did, status: did ? 200 : 401, json: async () => (did ? { authenticated: true, user: { did, handle: 'x.test' } } : { authenticated: false }) }
+    })
+    try {
+      // A shared link carrying someone's token, in a browser with no session.
+      at('https://app.test/profile/did:plc:mira?session=EVIL&did=did:plc:evil&x=1')
+      let r = await new BackendOAuthClient().initialize()
+      ok(!r.authenticated && asked.length === 0, 'a stranger’s link signs nobody in, and asks the backend nothing')
+      ok(eq(replaced, ['/profile/did:plc:mira?x=1']), `the params come off the address (${replaced.join(', ')})`)
+      ok(!local.keys().some((k) => k.startsWith('tracker-backend-session-') || k === 'tracker-backend-did'), 'no token is stored')
+
+      // The same link in a browser already signed in: the session stands.
+      local.setItem('tracker-backend-did', 'did:plc:me')
+      local.setItem('tracker-backend-session-did:plc:me', 'MINE')
+      at('https://app.test/profile/did:plc:mira?session=EVIL&did=did:plc:evil')
+      r = await new BackendOAuthClient().initialize()
+      ok(r.authenticated && r.session.did === 'did:plc:me' && asked[0]?.bearer === 'MINE', 'signed in already: still you, on your own token')
+      ok(local.getItem('tracker-backend-did') === 'did:plc:me' && local.getItem('tracker-backend-session-did:plc:evil') == null, 'the stranger’s token is not stored')
+      ok(eq(replaced, ['/profile/did:plc:mira']), 'and comes off the address')
+      local.removeItem('tracker-backend-did')
+      local.removeItem('tracker-backend-session-did:plc:me')
+
+      // A real round trip: signIn() puts a nonce on the way back.
+      at('https://app.test/sign-in')
+      new BackendOAuthClient().signIn('alice.test', { redirectPath: '/profile/did:plc:mira/check-ins?tab=1&signin=old&session=S' })
+      const login = new URL(win.location.href)
+      const back = new URL(login.searchParams.get('redirect_uri'))
+      const nonce = back.searchParams.get('signin')
+      ok(login.origin === 'https://bff.test' && login.pathname === '/oauth/login' && login.searchParams.get('handle') === 'alice.test', 'to the backend’s /oauth/login')
+      ok(back.origin === 'https://app.test' && back.pathname === '/profile/did:plc:mira/check-ins' && back.searchParams.get('tab') === '1', 'back to the page, its query kept')
+      ok(/^[0-9a-f]{32}$/.test(nonce || '') && !back.searchParams.has('session') && back.searchParams.getAll('signin').length === 1, 'carrying a fresh nonce and none of the trip’s old params')
+      ok(String(local.getItem('tracker-backend-signin')).includes(nonce), 'the nonce is kept in localStorage (another tab may get the return)')
+      // The backend keeps that query and adds the session (backend/api/oauth/callback.js).
+      back.searchParams.set('session', 'T1')
+      back.searchParams.set('did', 'did:plc:alice')
+      at(back.toString())
+      r = await new BackendOAuthClient().initialize()
+      ok(r.authenticated && r.session.did === 'did:plc:alice' && asked[0]?.bearer === 'T1', 'back with its nonce: signed in')
+      ok(eq(replaced, ['/profile/did:plc:mira/check-ins?tab=1']), `the trip’s params come off (${replaced.join(', ')})`)
+      ok(local.getItem('tracker-backend-signin') == null, 'the nonce is spent')
+      // The browser asks for the callback again (a reload): the stored session carries it.
+      at(back.toString())
+      r = await new BackendOAuthClient().initialize()
+      ok(r.authenticated && r.session.did === 'did:plc:alice' && asked[0]?.bearer === 'T1', 'a repeat of the same return still lands signed in, on the stored token')
+      local.removeItem('tracker-backend-did')
+      local.removeItem('tracker-backend-session-did:plc:alice')
+
+      // Too late: a nonce older than the window is refused.
+      at('https://app.test/profile/did:plc:mira')
+      const realNow = Date.now
+      new BackendOAuthClient().signIn('alice.test')
+      const late = new URL(new URL(win.location.href).searchParams.get('redirect_uri'))
+      late.searchParams.set('session', 'T1')
+      late.searchParams.set('did', 'did:plc:alice')
+      Date.now = () => realNow() + oauth.SIGN_IN_WINDOW_MS + 1000
+      try {
+        at(late.toString())
+        r = await new BackendOAuthClient().initialize()
+      } finally {
+        Date.now = realNow
+      }
+      ok(!r.authenticated && asked.length === 0 && eq(replaced, ['/profile/did:plc:mira']), 'a return after the window signs nobody in')
+
+      // The host refused: the error is read past the nonce's '?'.
+      new BackendOAuthClient().signIn('alice.test', { redirectPath: '/profile/did:plc:mira' })
+      const refused = new URL(win.location.href).searchParams.get('redirect_uri')
+      at(`${refused}?error=access_denied`)
+      const c = new BackendOAuthClient()
+      r = await c.initialize()
+      ok(!r.authenticated && c.authError === 'access_denied', `the host’s error is still read (${c.authError})`)
+      ok(eq(replaced, ['/profile/did:plc:mira']) && local.getItem('tracker-backend-signin') == null, 'its nonce is spent and the address clean')
+    } finally {
+      for (const [k, d] of Object.entries(saved)) {
+        if (d) Object.defineProperty(globalThis, k, d)
+        else delete globalThis[k]
+      }
+    }
+  })
+}
+
+await group('share · /s never forwards the OAuth trip’s params (A4)', async () => {
+  const dest = async (to, extra = '') => {
+    const res = share.default(new Request(`https://app.test/s?title=Run&to=${encodeURIComponent(to)}${extra}`))
+    const html = await res.text()
+    return (html.match(/http-equiv="refresh" content="0; url=([^"]*)"/) || [])[1]?.replace(/&amp;/g, '&')
+  }
+  const got = await dest('/profile/did:plc:mira?session=TOKEN&did=did:plc:evil&signin=n1&error=e&tab=1', '&ref=jonas')
+  ok(got === '/profile/did:plc:mira?tab=1&ref=jonas', `session, did, signin and error dropped, the rest kept (${got})`)
+  ok((await dest('/challenge/did:plc:jonas/c1')) === '/challenge/did:plc:jonas/c1', 'a plain address passes')
+})
 
 if (failures.length) {
   console.error(failures.map((f) => `FAIL ${f}`).join('\n'))

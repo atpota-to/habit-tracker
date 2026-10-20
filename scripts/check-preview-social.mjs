@@ -7,13 +7,16 @@
  * wraps), the SQL views it works out (levels, the challenge board,
  * discovery, referrals), its strictness about columns, the other hosts
  * (Bluesky AppView, PLC, PDS), the target shortcuts, the run-wide flags
- * (--first-load, --cold and --preload's lazy screens among them), --goto's
- * wait for the new screen (in a bare browser page; skipped without one), the
- * P6.18 fixture variants (no-trackers, all-archived, reminders-off), the
- * friends' check-in occurrences, nothing dated after `now`, and determinism;
- * and signed out (P6.19, --logged-out): the names, the screen keys and the
- * addresses a public page stays at, the BFF's 401s, the fake /oauth/login's
- * round trip, and the network a visitor reads with the AppView dark.
+ * (--first-load, --cold and --preload's lazy screens among them; --pds, the
+ * people's PDS failing or held), --goto's wait for the new screen and a
+ * step's settle (in a bare browser page; skipped without one), --absent's
+ * names and --expect-path's decoded compare, the P6.18 fixture variants
+ * (no-trackers, all-archived, reminders-off), the friends' check-in
+ * occurrences, nothing dated after `now`, and determinism; and signed out
+ * (P6.19, --logged-out): the names (two addresses never one file), the
+ * screen keys and the addresses a public page stays at, the BFF's 401s, the
+ * fake /oauth/login's round trip with the sign-in's nonce, and the network a
+ * visitor reads with the AppView dark.
  *
  * The records that must stay hidden (an unlisted tracker, both directions
  * of a block, a closed reply gate) are checked by driving the app's OWN
@@ -55,6 +58,7 @@ const { deriveLeveling, levelingFromXp } = await import('../src/utils/leveling.j
 const { joinedCount, rankRows, standingFor, fmtFor, eyebrowFor, whenWords } = await import('../src/utils/groups.js')
 const { PostgrestClient } = await import('@supabase/postgrest-js')
 const { canEngage } = await import('../src/utils/engagement.js')
+const { remoteReadFailure } = await import('../src/utils/trackerPage.js')
 const { trackerTile } = await import('../src/utils/friendsProfile.js')
 const { challengeEntries, featuredChallenge, featuredFromDiscovery, featuredKicker, featuredLine, firstName } = await import('../src/utils/friendsGroups.js')
 const { CHALLENGE_SUBSTRATES } = await import('../src/utils/challenge.js')
@@ -624,6 +628,9 @@ await check('signed out (P6.19): names, screens, the addresses a page stays at, 
     ['profile', 'profile', 'tracker', 'tracker', 'sign-in', 'sign-in', 'activity', 'challenge', 'challenge', 'landing', 'create-account', 'sign-in', 'sign-in'],
   )
   eq([F.landingAddress('/profile/x?ref=mira&tab=1'), F.landingAddress('/profile/x?ref=mira'), F.landingAddress('/profile/did%3Aplc%3Ax'), F.landingAddress('/?error=access_denied')], ['/profile/x?tab=1', '/profile/x', '/profile/did%3Aplc%3Ax', '/'], 'less what the app takes off at boot')
+  // H2: a path that starts '//' is a path, not a host; the sign-in's nonce and a link's stray session come off too.
+  eq([F.landingAddress(`//profile/${MIRA}`), F.landingAddress(`/profile//${MIRA}?ref=a`), F.landingAddress('/x?signin=n1&tab=2'), F.landingAddress('/x?session=t&did=d'), F.landingAddress('/x?ref='), F.landingAddress('/x?signin=n1?error=e')], [`//profile/${MIRA}`, `/profile//${MIRA}`, '/x?tab=2', '/x', '/x?ref=', '/x'], "'//', the nonce, a stray session, an empty ref (kept, as the app keeps it), the backend's second '?'")
+  eq(F.TRIP_PARAMS, ['ref', 'session', 'did', 'signin', 'error'], 'the trip params follow oauth-client-backend.js#CALLBACK_PARAMS')
   eq([F.bearerOf({ authorization: 'Bearer abc' }), F.bearerOf({}), F.bearerOf({ authorization: 'Basic abc' })], ['abc', null, null])
   eq(['GET', 'HEAD', 'OPTIONS', 'POST', 'PATCH', 'DELETE'].map(F.isWriteMethod), [false, false, false, true, true, true])
   // The routes that need a session: 401 as the real backend says it; the rest are left to the fake BFF.
@@ -637,11 +644,87 @@ await check('signed out (P6.19): names, screens, the addresses a page stays at, 
   // The fake /oauth/login: 302 straight back with the session; another origin, no handle or the trip's params are problems.
   const origin = 'http://127.0.0.1:3000'
   const login = (q) => F.loginAnswer(new URLSearchParams(q), { origin, token: 'tok', did: PREVIEW_DID })
-  const back = login({ handle: 'alexrivera.bsky.social', redirect_uri: `${origin}/profile/${MIRA}?tab=badges` })
-  eq([back.response.status, back.response.headers.location, back.redirect, back.problem], [302, `${origin}/profile/${MIRA}?tab=badges&session=tok&did=${encodeURIComponent(PREVIEW_DID)}`, `/profile/${MIRA}?tab=badges`, null])
+  // The redirect_uri carries the sign-in's nonce (oauth-client-backend.js#signIn); the fake keeps the query, as the callback does.
+  const back = login({ handle: 'alexrivera.bsky.social', redirect_uri: `${origin}/profile/${MIRA}?tab=badges&signin=n1` })
+  eq([back.response.status, back.response.headers.location, back.redirect, back.problem], [302, `${origin}/profile/${MIRA}?tab=badges&signin=n1&session=tok&did=${encodeURIComponent(PREVIEW_DID)}`, `/profile/${MIRA}?tab=badges&signin=n1`, null])
   eq([login({ handle: 'a', redirect_uri: 'https://elsewhere.test/x' }).response.status, login({ redirect_uri: `${origin}/` }).response.status], [400, 400], 'refused')
-  ok(login({ handle: 'a', redirect_uri: `${origin}/x?ref=mira` }).problem.includes('ref'), 'a ref on the way back is a problem')
-  eq([F.addressProblem('/x', { want: '/x' }), F.addressProblem('/x?session=t', { want: '/x?session=t', roundTrip: true }) !== null, F.addressProblem('/y', { want: '/x' }) !== null, F.addressProblem('/y', {})], [null, true, true, null])
+  ok(login({ handle: 'a', redirect_uri: `${origin}/x?signin=n1&ref=mira` }).problem.includes('carries ref'), 'a ref on the way back is a problem')
+  ok(login({ handle: 'a', redirect_uri: `${origin}/x` }).problem.includes('no signin nonce'), 'no nonce on the way back is a problem (the app would refuse the token)')
+  eq([F.addressProblem('/x', { want: '/x' }), F.addressProblem('/x?session=t', { want: '/x?session=t', roundTrip: true }) !== null, F.addressProblem('/x?signin=n1', { roundTrip: true }) !== null, F.addressProblem('/y', { want: '/x' }) !== null, F.addressProblem('/y', {})], [null, true, true, true, null])
+})
+
+await check('--expect-path (F5, R8): the path compared segment by segment decoded, the query as it is', () => {
+  eq(F.addressProblem(`/profile/${encodeURIComponent(MIRA)}`, { want: `/profile/${MIRA}` }), null, "profilePath's escaped DID is the shortcut's")
+  eq(F.addressProblem(`/profile/${MIRA}`, { want: `/profile/${encodeURIComponent(MIRA)}` }), null, 'either way round')
+  ok(F.addressProblem('/profile/a%2Fb', { want: '/profile/a/b' }) !== null, 'an escaped / stays inside its segment')
+  eq(F.addressProblem('/profile/%E0%A4%A', { want: '/profile/%E0%A4%A' }), null, 'a malformed escape is compared as it is, not thrown')
+  ok(F.addressProblem('/x?a=%20', { want: '/x?a=+' }) !== null, 'the query literally')
+  ok(F.addressProblem(`/profile/${MIRA}/`, { want: `/profile/${MIRA}` }) !== null, 'a trailing slash is another address')
+})
+
+await check('--absent (F3): exact, ~ for a part of the name, re: for a pattern; the README and --help examples match the real names', () => {
+  eq([F.absentName('Join'), F.absentName('~Like')], [{ name: 'Join', exact: true, what: 'named "Join"' }, { name: 'Like', exact: false, what: 'whose name has "Like"' }])
+  const follow = F.absentName('re:^Follow\\b').name
+  // The accessible names the app gives (ui/FollowButton, ui/FeedCard, the profile's counts).
+  eq(['Follow Mira Okafor', 'Following Mira Okafor. Unfollow', '212 followers', 'Followers', 'Follow'].map((n) => follow.test(n)), [true, false, false, false, true], 're:^Follow\\b')
+  eq(F.absentName('re:/^follow\\b/i').name.flags, 'i', 're:/…/flags')
+  for (const bad of ['re:(', 're:']) {
+    let threw = false
+    try {
+      F.absentName(bad)
+    } catch {
+      threw = true
+    }
+    ok(threw, `${bad} is refused`)
+  }
+  // The examples recommend checks that can fail: no bare "--absent Follow" or "--absent Like", which match no real control.
+  const readme = readFileSync(fileURLToPath(new URL('./preview/README.md', import.meta.url)), 'utf8')
+  const shoot = readFileSync(fileURLToPath(new URL('./preview/shoot.mjs', import.meta.url)), 'utf8')
+  for (const [file, text] of [['README.md', readme], ['shoot.mjs', shoot]]) {
+    eq(text.match(/--absent "?(?:Follow|Like)\b/g), null, `${file} has no exact --absent Follow or Like`)
+    ok(text.includes('--absent "~Unfollow"') && text.includes('--absent "~Like"') && text.includes('re:^Follow'), `${file} shows ~Unfollow, ~Like and the re: form`)
+  }
+})
+
+await check('--pds (the people\u2019s PDS failing): error answers 502 (read as failed), hold is held; for one person or everyone; PLC, Bluesky and the BFF untouched', () => {
+  eq([F.parsePds('error'), F.parsePds('hold:mira')], [{ mode: 'error', who: null }, { mode: 'hold', who: 'mira' }])
+  let threw = false
+  try {
+    F.parsePds('fail')
+  } catch {
+    threw = true
+  }
+  ok(threw, 'an unknown mode is refused')
+  eq([F.flagSuffix({ social: true, appview: 'error', pds: { mode: 'error', who: 'mira' } }), F.flagSuffix({ pds: { mode: 'hold', who: null } })], ['-social-appview-error-pds-error-mira', '-pds-hold'])
+  const live = { list: (c) => base.records[c] || [], collections: () => Object.keys(base.records) }
+  const run = trackerOf('mira', 'Run').uri.split('/').pop()
+  const net = (pds) => makeSocialNet({ directory: social.directory, repos: social.repos, liveRepo: live, did: PREVIEW_DID, pds })
+  const get = (n, repo, q = `com.atproto.repo.getRecord?repo=${repo}&collection=to.atpota.tracker.number&rkey=${run}`) => n.handle(new URL(`${S.SOCIAL_PDS}/xrpc/${q}`), 'fetch')
+  const everyone = net({ mode: 'error', did: null })
+  eq([get(everyone, MIRA).status, get(everyone, did('ben')).status, get(everyone, 'nobody.bsky.social').status, get(everyone, PREVIEW_DID, `com.atproto.repo.listRecords?repo=${PREVIEW_DID}&collection=to.atpota.tracker.number`).status], [502, 502, 502, 502], 'everyone, Alex and an unknown repo too')
+  eq(JSON.parse(get(everyone, MIRA).body).error, 'InternalServerError')
+  const one = net({ mode: 'error', did: MIRA })
+  eq([get(one, MIRA).status, get(one, 'miraokafor.bsky.social').status, get(one, did('ben'), `com.atproto.repo.listRecords?repo=${did('ben')}&collection=to.atpota.tracker.number`).status], [502, 502, 200], 'Mira by DID or handle; Ben answers')
+  eq([one.handle(new URL(`https://plc.directory/${MIRA}`), 'fetch').status, one.handle(new URL(`https://public.api.bsky.app/xrpc/app.bsky.actor.getProfiles?actors=${MIRA}`), 'fetch').status], [200, 200], 'her DID document and Bluesky profile still answer')
+  // The app reads a 502 as a server that didn't answer, not a record that is gone.
+  ok(remoteReadFailure({ status: 502 }) === 'failed' && remoteReadFailure({ status: 400 }) === 'missing', 'utils/trackerPage.js#remoteReadFailure: 502 is failed')
+  const hold = net({ mode: 'hold', did: MIRA })
+  const url = (repo) => new URL(`${S.SOCIAL_PDS}/xrpc/com.atproto.repo.getRecord?repo=${repo}&collection=to.atpota.tracker.number&rkey=${run}`)
+  eq([hold.held(url(MIRA), 'fetch'), hold.held(url(did('ben')), 'fetch'), hold.held(url(MIRA), 'image'), hold.held(new URL(`https://plc.directory/${MIRA}`), 'fetch'), everyone.held(url(MIRA), 'fetch')], [true, false, false, false, false], 'held: her reads only, never an image, PLC or error mode')
+  eq(get(hold, MIRA).status, 200, 'answered as usual once let go')
+  eq(net(null).held(url(MIRA), 'fetch'), false, 'off: nothing held')
+})
+
+await check('names (R9): addresses under one rkey in different collections get different files; two addresses one file is refused', () => {
+  const R = trackerOf('mira', 'Run').uri.split('/').pop()
+  const list = (...args) => spawnSync(process.execPath, [fileURLToPath(new URL('./preview/shoot.mjs', import.meta.url)), '--list', ...args], { encoding: 'utf8' })
+  const r = list('--logged-out', ...['number', 'challenge', 'entry'].map((c) => `/profile/nobody.bsky.social/to.atpota.tracker.${c}/${R}`))
+  eq(r.status, 0, r.stderr)
+  const names = r.stdout.trim().split('\n').map((l) => l.split('\t')[0])
+  eq(names, ['public-nobody-bsky-social-tracker-run', `public-nobody-bsky-social-challenge-${R}`, `public-nobody-bsky-social-entry-${R}`])
+  const dup = list(`/profile/${MIRA}`, '/profile/miraokafor.bsky.social', '--social')
+  ok(dup.status === 1 && dup.stderr.includes('would both be shot as profile-mira-social'), `refused: ${dup.stderr.trim()}`)
+  eq(list('person:Mira', 'person:Mira').status, 0, 'the same address twice is one shot')
 })
 
 await check('signed out, the network as shoot.mjs builds it: DID documents and the people’s repos answer with no AppView; Alex’s repo is the live one', () => {
@@ -881,7 +964,9 @@ await check("README's --first-load notes fit the screens: the cards that hold th
 // screen's module loads (slowly here), so a plain selector would pass on the
 // old screen. Also a route that keeps its <main> (same screen), and one that
 // redirects. No dev server: a bare page, whose /src/app/nav.js is a 404, so
-// the pushState-and-popstate fallback runs. Skipped without a browser.
+// the pushState-and-popstate fallback runs. And a --click step's settle
+// (flags.mjs#watchScripts, settleScreen; H1): a button that moves to a slow
+// lazy screen the same way. Skipped without a browser.
 async function loadChromium() {
   const { createRequire } = await import('node:module')
   const roots = [fileURLToPath(new URL('../node_modules/', import.meta.url))]
@@ -908,7 +993,12 @@ async function loadChromium() {
   if (!chromium) console.log('skip  --goto waits for the new screen (playwright not found)')
   if (browser) {
     const http = await import('node:http')
-    const html = `<!doctype html><main id="main" data-screen="home"><h1>Home</h1></main><script type="module">
+    const html = `<!doctype html><main id="main" data-screen="home"><h1>Home</h1></main><button id="go">Go</button><button id="stay">Stay</button><script type="module">
+document.getElementById('go').addEventListener('click', async () => {
+  history.pushState(null, '', '/clicked')
+  const m = await import('/slow-click.js')
+  document.querySelector('main').replaceWith(m.make())
+})
 addEventListener('popstate', async () => {
   const p = location.pathname
   if (p === '/slow') {
@@ -923,7 +1013,7 @@ addEventListener('popstate', async () => {
 })
 </script>`
     const server = http.createServer((req, res) => {
-      if (req.url === '/slow-screen.js') {
+      if (req.url === '/slow-screen.js' || req.url === '/slow-click.js') {
         setTimeout(() => {
           res.writeHead(200, { 'content-type': 'text/javascript' })
           res.end(`export function make() { const m = document.createElement('main'); m.id = 'main'; m.dataset.screen = 'slow'; return m }`)
@@ -955,6 +1045,29 @@ addEventListener('popstate', async () => {
         const moved = await go('/old')
         eq([moved.to, moved.same], [{ at: '/new', screen: 'new' }, false], 'redirect')
         await page.close()
+      })
+      await check('a step settles (H1): a click to a slow lazy screen is waited for (the old <main> up meanwhile); a click that moves nothing settles at once', async () => {
+        const page = await browser.newPage()
+        await page.goto(`${origin}/`)
+        const scripts = F.watchScripts(page, origin)
+        try {
+          const t = Date.now()
+          await page.click('#go')
+          await page.waitForTimeout(350) // runStep's own pause after a click
+          const before = await page.evaluate(() => [location.pathname, document.querySelector('main').dataset.screen])
+          const r = await F.settleScreen(page, scripts)
+          eq(before, ['/clicked', 'home'], 'at the pause: the new address, the old screen')
+          eq([r.settled, r.at, r.screen], [true, '/clicked', 'slow'], 'settled on the new screen')
+          ok(Date.now() - t >= 1400, `it waited for the module (${Date.now() - t} ms)`)
+          const u = Date.now()
+          await page.click('#stay')
+          const still = await F.settleScreen(page, scripts)
+          eq([still.settled, still.screen], [true, 'slow'], 'nothing moved')
+          ok(Date.now() - u < 1500, `and settled at once (${Date.now() - u} ms)`)
+        } finally {
+          scripts.stop()
+          await page.close()
+        }
       })
     } finally {
       server.close()

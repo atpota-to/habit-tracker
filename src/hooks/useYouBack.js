@@ -10,15 +10,15 @@
 //
 // So the links that open them say where they were opened from (`state.from`,
 // through the link components below), and the page asks this hook:
-//   - opened from a parent it names (and pushed by the app): that parent's
-//     words, and Back pops to it (useBack's behaviour);
+//   - opened from a parent it names (and pushed by the app, nav.js#isPushed):
+//     that parent's words, and Back pops to it (useBack's behaviour);
 //   - otherwise (a toast, a shared link, a reload): the default parent's
 //     words, as a plain link up to it, so "‹ You" always lands on You.
 //
 // No JSX here (a .js module): the links are made with createElement.
 import { createElement, forwardRef, useMemo } from 'react'
 import { Link, useLocation } from 'react-router-dom'
-import { SETTINGS_PATH, YOU_PATH, useBack } from '../app/nav.js'
+import { SETTINGS_PATH, YOU_PATH, isPushed, useBack } from '../app/nav.js'
 
 /** The parents a page under You can name: their address and their word. */
 export const YOU_PARENTS = {
@@ -47,7 +47,7 @@ export const FromSettingsLink = linkFrom('settings', 'FromSettingsLink')
 export function backParent(location, fallback = 'settings') {
   const from = location?.state?.from
   const known = Object.prototype.hasOwnProperty.call(YOU_PARENTS, from)
-  const pushed = known && !!location?.key && location.key !== 'default'
+  const pushed = known && !!location?.key && isPushed(location)
   return { parent: YOU_PARENTS[known ? from : fallback] || YOU_PARENTS.settings, pushed }
 }
 

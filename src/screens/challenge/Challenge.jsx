@@ -45,22 +45,24 @@
 // people it invites (and that it is invite only, the one line a visitor's
 // choice turns on), the notes without their More menus. No Share (it posts),
 // More, foot, Invite or note field, and none of the sheets is mounted. A
-// challenge is the root of a shared link: Back is nav.js#usePublicBack(null)
-// (pushed, it pops; opened cold on a phone it is "What is [App name]?", on
-// desktop the bar's brand is the way to the landing), and a challenge that
-// can't be shown offers the landing, not Groups and challenges. One in a
-// group's space is never read signed out (hooks/useChallengeRecord says
-// `members`). The tab says its name ("100 km in November · [App name]").
+// challenge is the root of a shared link: Back is nav.js#usePublicBack(null),
+// handed to SolidHero as it comes (pushed, it pops; opened cold on a phone it
+// is "What is [App name]?", drawn as the sign-in page's text link in the
+// band's on-solid colour; on desktop the bar's brand is the way to the
+// landing), and a challenge that can't be shown offers the landing, not
+// Groups and challenges. One in a group's space is never read signed out
+// (hooks/useChallengeRecord says `members`). The tab says its name ("100 km
+// in November · [App name]").
 //
 // Phone: D13, the foot in place of the tab bar (signed out, the public bar's
 // foot). Desktop (not drawn): the head as a rounded card, the actions under
 // it, the board beside a rail card for the tracker you count it with (or the
-// people it invites).
+// people it invites: alone, that card's heading names the rail; a handle
+// too long for the rail breaks before a dot).
 import { useEffect, useId, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import {
   Avatar,
-  BackLink,
   Button,
   Card,
   Checkbox,
@@ -89,7 +91,7 @@ import {
 } from '../../ui'
 import { Screen, ScreenHeader } from '../../app/Screen.jsx'
 import SyncStatus from '../../app/SyncStatus.jsx'
-import { GROUPS_PATH, HOME_PATH, profilePath, trackerPath, useBack, usePublicBack } from '../../app/nav.js'
+import { GROUPS_PATH, HOME_PATH, isPushed, profilePath, trackerPath, useBack, usePublicBack } from '../../app/nav.js'
 import { openLogSheet } from '../../app/overlays.js'
 import {
   deleteChallenge,
@@ -365,13 +367,20 @@ function CountedWith({ tracker }) {
   )
 }
 
+// A handle too long for the 300px rail breaks before a dot ("@samlee.bsky" /
+// ".social"), as a long address does, not mid-word; ListRow's wrap stays the
+// fallback for one part too long for its line. <wbr> adds no text, so the
+// row still reads "@samlee.bsky.social".
+function handleWords(handle) {
+  return `@${handle}`.split('.').flatMap((part, i) => (i ? [<wbr key={i} />, `.${part}`] : [part]))
+}
+
 function InvitedRow({ person }) {
   const { level } = useUserLevel(person.did)
-  const name = person.displayName || (person.handle ? `@${person.handle}` : 'Someone')
   return (
     <ListRow
-      title={name}
-      subtitle={person.displayName && person.handle ? `@${person.handle}` : undefined}
+      title={person.displayName || (person.handle ? handleWords(person.handle) : 'Someone')}
+      subtitle={person.displayName && person.handle ? handleWords(person.handle) : undefined}
       leading={<Avatar name={person.displayName || person.handle || '?'} src={person.avatar || undefined} size={36} />}
       value={level?.xp ? `Level ${levelingFromXp(level.xp).level}` : undefined}
       href={profilePath(person.did)}
@@ -380,8 +389,13 @@ function InvitedRow({ person }) {
   )
 }
 
-/** The people an invite-only public challenge counts (its allowlist), with their level. */
-function Invited({ challenge, myDid, desk }) {
+/**
+ * The people an invite-only public challenge counts (its allowlist), with
+ * their level. `headingId`: the card is the rail's only one and its heading
+ * names the rail, so the card is no region of its own (one landmark, not
+ * "Invited" inside "The people it invites").
+ */
+function Invited({ challenge, myDid, desk, headingId }) {
   const allow = Array.isArray(challenge.value?.allowlist) ? challenge.value.allowlist : []
   const people = useProfiles(allow.filter((d) => d && d !== myDid))
   if (spaceOf(challenge) || !people.length) return null
@@ -393,7 +407,7 @@ function Invited({ challenge, myDid, desk }) {
     </List>
   )
   return desk ? (
-    <Card title="Invited" pad="list">
+    <Card title="Invited" pad="list" id={headingId} as={headingId ? 'div' : undefined}>
       {list}
     </Card>
   ) : (
@@ -517,22 +531,9 @@ function EditSheet({ open, onClose, challenge, others, copy }) {
   )
 }
 
-/**
- * A back object (nav.js#useBack, #usePublicBack) as the hero's back row
- * draws it: a BackLink keeping `state` and `plain` (the visitor's "What is
- * [App name]?" carries the way back here and is no "Back to").
- */
-function heroBack(back) {
-  if (!back) return null
-  return (
-    <BackLink href={back.href} linkAs={back.linkAs} onClick={back.onClick} state={back.state} plain={!!back.plain}>
-      {back.label}
-    </BackLink>
-  )
-}
-
 function Page({ challenge }) {
   const titleId = useId()
+  const invitedId = useId()
   const phone = useIsMobile()
   const now = useMinute()
   const navigate = useNavigate()
@@ -826,7 +827,7 @@ function Page({ challenge }) {
       <div className={s.page}>
         <SolidHero
           color={color}
-          back={signedOut ? heroBack(publicBack) : appBack}
+          back={signedOut ? publicBack : appBack}
           backActions={backActions}
           eyebrow={eyebrowFor({ space: !!space, visibility: v.visibility, count: peopleIn })}
           eyebrowIcon={space ? <Icons.lock size={14} /> : <Icons.globe size={14} />}
@@ -856,10 +857,12 @@ function Page({ challenge }) {
                 <Notes challenge={challenge} canPost={canNote} readOnlyLine={noteLine} desk />
               </MainColumn>
               {(tracker || (!space && Array.isArray(v.allowlist) && v.allowlist.length > 0)) && (
-                // Named for what it holds: with no tracker of yours (a visitor's), only the people it invites.
-                <Rail label={tracker ? 'About your place in it' : 'The people it invites'}>
+                // Named for what it holds: your place in it, or, with no tracker of
+                // yours (a visitor's), the Invited card alone, whose heading names
+                // the rail (the label stands in while its people read).
+                <Rail label={tracker ? 'About your place in it' : 'The people it invites'} aria-labelledby={tracker ? undefined : invitedId}>
                   {tracker && <CountedWith tracker={tracker} />}
-                  <Invited challenge={challenge} myDid={myDid} desk />
+                  <Invited challenge={challenge} myDid={myDid} desk headingId={tracker ? undefined : invitedId} />
                 </Rail>
               )}
             </PageColumns>
@@ -1046,7 +1049,7 @@ export default function Challenge({ uri: given, uriStatus, retryUri }) {
   // A visitor's way on is the landing, unless the back slot already is that
   // link (a phone, opened cold: nav.js#usePublicBack).
   const home = (size) =>
-    signedOut && !(publicBack && location.key === 'default') ? (
+    signedOut && !(publicBack && !isPushed(location)) ? (
       <Button variant="secondary" size={size} href={HOME_PATH} linkAs={Link}>
         What is {APP_NAME}?
       </Button>

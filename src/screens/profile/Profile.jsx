@@ -37,7 +37,10 @@
 // More holds only Open on Bluesky. Share stays (the share sheet or the
 // clipboard) and moves up beside More, as Follow's row is gone. A
 // profile is the root of a shared link: Back is nav.js#usePublicBack (on a
-// phone "What is [App name]?" to the landing, on desktop none). Any DID or
+// phone "What is [App name]?" to the landing, drawn as a text link, on
+// desktop none). Its tabs are views of the one page: a press replaces the
+// address rather than pushing it, so a cold visit stays cold
+// (nav.js#isPushed) and Back never steps through the tabs. Any DID or
 // handle is just a profile, yours too. The tab names the page ("Mira Okafor ·
 // [App name]").
 import { forwardRef, useEffect, useId, useMemo, useRef, useState } from 'react'
@@ -65,7 +68,7 @@ import {
 } from '../../ui'
 import { Screen, ScreenBody, ScreenHeader } from '../../app/Screen.jsx'
 import SyncStatus from '../../app/SyncStatus.jsx'
-import { FRIENDS_PATH, NEW_CHALLENGE_PATH, YOU_PATH, go, isMe, profilePath, useBack, usePublicBack } from '../../app/nav.js'
+import { FIRST_OF_VISIT, FRIENDS_PATH, NEW_CHALLENGE_PATH, YOU_PATH, go, isMe, isPushed, profilePath, useBack, usePublicBack } from '../../app/nav.js'
 import { useAuth } from '../../hooks/useAuth.js'
 import { useSignedOut } from '../../hooks/useSignedOut.js'
 import { useDocumentTitle } from '../../hooks/useDocumentTitle.js'
@@ -272,12 +275,21 @@ const orWords = (w) => (w.length > 2 ? `${w.slice(0, -1).join(', ')} or ${w.at(-
 // A tab switch remounts the page when it moves between /profile/:actor and
 // /profile/:actor/:tab (two routes), so the segment that had focus is gone.
 // A press here hands focus to the new current segment once it mounts.
+//
+// Signed out a press replaces the page instead of pushing it, with its
+// location state: a pushed profile still pops to where it came from, and
+// the visit's first page stays the first (the replace's fresh key would read
+// as pushed, so it carries FIRST_OF_VISIT). Signed in it pushes, as before.
 let armedAt = 0
 const TabLink = forwardRef(function TabLink({ onClick, ...props }, ref) {
+  const location = useLocation()
+  const signedOut = useSignedOut()
+  const view = signedOut ? { replace: true, state: isPushed(location) ? location.state : { ...location.state, ...FIRST_OF_VISIT } } : null
   return (
     <Link
       ref={ref}
       preventScrollReset
+      {...view}
       {...props}
       onClick={(e) => {
         onClick?.(e)
@@ -364,7 +376,7 @@ function Head({ did, actor, p, titleId, level, levelLoading = false, iBlocked = 
     <header className={s.head}>
       <div className={s.backRow}>
         {back && (
-          <BackLink href={back.href} linkAs={Link} onClick={back.onClick} state={back.state} plain={back.plain}>
+          <BackLink href={back.href} linkAs={Link} onClick={back.onClick} state={back.state} plain={back.plain} link={!!back.link}>
             {back.label}
           </BackLink>
         )}

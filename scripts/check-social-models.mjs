@@ -20,7 +20,8 @@
  *     and src/constants, and nothing salvaged reaches src/ui or src/app;
  *   - a server render of every salvaged hook against a stubbed store, which
  *     pins what each one returns for the stubbed state (the build only proves
- *     they bundle).
+ *     they bundle), and of useThread with no viewer (signed out: nothing
+ *     allowed, nothing said, no write and no toast).
  *
  *   node scripts/check-social-models.mjs     → exits 0, prints a line per group
  */
@@ -935,12 +936,15 @@ if (esbuild) {
    The hooks, rendered once against a stubbed store
    ========================================================================== */
 
+// The writes a hook could make are counted (globalThis.__storeCalls), so a
+// render can show it made none.
 const STORE_STUB = `
 const S = () => globalThis.__store
+const called = (name, args) => (globalThis.__storeCalls ||= []).push([name, args])
 export const useTrackers = () => S().state
-export const likeSubject = () => {}
-export const unlikeSubject = () => {}
-export const postComment = async () => null
+export const likeSubject = (...a) => { called('likeSubject', a) }
+export const unlikeSubject = (...a) => { called('unlikeSubject', a) }
+export const postComment = async (...a) => { called('postComment', a); return null }
 export const isFollowing = (did) => (S().state.follows || []).some((f) => f.value?.subject === did)
 export const blockedDids = () => []
 export const getTrackerState = () => S().state
@@ -958,6 +962,7 @@ if (esbuild) {
 import * as React from 'react'
 import { renderToString } from 'react-dom/server.browser'
 ${HOOKS.map((h) => `export * from './${path.basename(h)}'`).join('\n')}
+export { toastShowing } from '../state/toastStore.js'
 export { React, renderToString }
 `
   let H = null
@@ -1100,6 +1105,51 @@ export { React, renderToString }
         ok(same(got.board.rows, []) && got.board.loading && got.board.configured === false && got.board.hasMore === false, 'useLeaderboard starts empty, AppView not configured')
         ok(got.compose.message === 'Hello' && got.compose.used === 25 && got.compose.left === 275 && got.compose.canPost && got.compose.linkHost === 'example.test' && got.compose.external?.title === 'T', 'useBskyCompose: the draft and its budget')
         ok(!got.composeEmpty.canPost && !got.composeNone.canPost && got.composeNone.left === 300, 'nothing to post')
+      })
+    }
+
+    // Signed out (no viewer: a public page, P6.19). The same store, which
+    // holds your follow of Mira and your like of her entry, so only the
+    // missing viewer is what shuts each gate.
+    const out = {}
+    function SignedOutProbe() {
+      out.open = H.useThread(miraItem.uri, miraItem)
+      out.everyone = H.useThread(miraItem.uri, { ...miraItem, engagement: 'everyone' })
+      out.nobody = H.useThread(miraItem.uri, { ...miraItem, engagement: 'nobody' })
+      out.following = H.useThread(miraItem.uri, { ...miraItem, engagement: 'following' })
+      out.followers = H.useThread(miraItem.uri, { ...miraItem, engagement: 'followers' })
+      out.mutuals = H.useThread(miraItem.uri, { ...miraItem, engagement: 'mutuals' })
+      out.space = H.useThread(`${GROUP}/${MIRA}/${NS}.entry/e1`, miraItem)
+      out.live = H.useThread(read.uri, { actorDid: MIRA, live: true })
+      out.cold = H.useThread(miraItem.uri, null)
+      return H.React.createElement('p', null, 'ok')
+    }
+    const signedIn = globalThis.__auth
+    globalThis.__auth = { session: null, oauthClient: null, isAuthenticated: false }
+    let outHtml = ''
+    try {
+      outHtml = H.renderToString(H.React.createElement(SignedOutProbe))
+    } catch (e) {
+      ok(false, `the signed-out render (${String(e?.stack || e).replace(/data:text\S+/g, '<bundle>').slice(0, 500)})`)
+    } finally {
+      globalThis.__auth = signedIn
+    }
+    if (outHtml) {
+      await group('hooks · useThread signed out (no viewer)', async () => {
+        const all = Object.entries(out)
+        for (const [k, th] of all) ok(th.allowed === false && th.reason === '', `${k}: not allowed, and no sentence (${show({ allowed: th.allowed, reason: th.reason })})`)
+        for (const k of ['open', 'everyone', 'nobody', 'following', 'followers', 'mutuals']) ok(out[k].ready, `${k}: ready, with no owner edge to wait for`)
+        ok(!out.cold.ready, 'a cold item that has not landed is not ready')
+        ok(!out.open.isMine, 'nothing is yours')
+        globalThis.__storeCalls = []
+        let replied = []
+        for (const [, th] of all) {
+          th.toggleLike()
+          replied.push(await th.reply('Nice run'))
+        }
+        ok(replied.every((r) => r === false), 'every reply resolves false')
+        ok(same(globalThis.__storeCalls, []), `toggleLike and reply make no store call (${show(globalThis.__storeCalls)})`)
+        ok(![...Array(200).keys()].some((id) => H.toastShowing(id)), 'and push no toast')
       })
     }
   }

@@ -13,7 +13,9 @@
 // The row is an <li> by default, so put rows in a List (a <ul role="list">)
 // or pass as="div". Rules separate rows (not after the last). With href the
 // row is a link, with onClick a button, otherwise static text. A trailing
-// control (a Follow button) sits beside the link, never inside it.
+// control (a Follow button) sits beside the link, never inside it. A title
+// or subtitle too long for its line (a handle in a 300px rail) wraps, never
+// running under the value.
 //
 // Props
 //   title, subtitle, value (right, --dim; a <strong> inside it is ink 800)

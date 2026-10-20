@@ -10,7 +10,8 @@
 //                 (a link to the landing, carrying the address too) and the
 //                 pair at md at the right, at the page's 1120px measure
 //   place="foot"  phone: the landing's sticky foot (spec 4.1's flow foot),
-//                 the pair in equal halves at lg
+//                 the pair in equal halves at lg, a nav named for both
+//                 ("Sign in or create an account")
 //
 // PublicLayout draws both and CSS shows the one for the width, so the tab
 // order follows what shows. No sentence: the brand leads to the landing,
@@ -52,7 +53,7 @@ export default function PublicBar({ place = 'foot' }) {
     )
   }
   return (
-    <nav className={s.foot} aria-label="Sign in">
+    <nav className={s.foot} aria-label="Sign in or create an account">
       {pair}
     </nav>
   )

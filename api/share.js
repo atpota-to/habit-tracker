@@ -2,8 +2,9 @@
 // route-specific Open Graph / Twitter meta so a pasted share link unfurls a rich
 // card ANYWHERE (Slack, Twitter, Bluesky's own card service for raw links, …),
 // then redirects a human visitor into the SPA, preserving the ?ref= referral
-// code so attribution still works. The og:image points at the dynamic /api/og
-// card built from the same query params.
+// code so attribution still works (and dropping the OAuth trip's own params,
+// `session`, `did`, `signin` and `error`, from `to`). The og:image points at
+// the dynamic /api/og card built from the same query params.
 //
 // Frontend Edge Function (the app's own origin). No app data is read here: all
 // display fields ride in the query string (built by src/utils/og.js#shareUrl).
@@ -86,6 +87,9 @@ export default function handler(req) {
   // resolves to "//host/…" ("/x/..//host") is another site to a browser.
   let dest = new URL(to.startsWith('/') ? to : '/', origin)
   if (dest.origin !== origin) dest = new URL('/', origin)
+  // Never the OAuth trip's own params (oauth-client-backend.js
+  // #CALLBACK_PARAMS): a share link must not carry a session into the app.
+  for (const k of ['session', 'did', 'signin', 'error']) dest.searchParams.delete(k)
   if (ref) dest.searchParams.set('ref', ref)
   const destUrl = dest.pathname.replace(/^\/{2,}/, '/') + (dest.search || '')
 

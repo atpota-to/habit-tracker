@@ -23,7 +23,8 @@ import s from './FeedCard.module.css'
  *                     drawn round the name.
  *   meta              "Evening check-in · 20:12"
  *   items             [{ id, text: "Run 8.4 km", color: "brick" }]
- *   notes             [{ id, tracker: "Run", color, text }]; notePrefix ("On")
+ *   notes             [{ id, tracker: "Run", color, text }]; notePrefix ("On");
+ *                     a note reads "On Run Canal loop, finally dry."
  *   likes             { count, pressed, onToggle }: aria-pressed, named
  *                     "Like, 3 likes"
  *   replies           { count, onClick, expanded?, controls? }: named
@@ -153,8 +154,9 @@ export default function FeedCard({
 
       {notes.map((n) => (
         <p key={n.id ?? n.text} className={s.note} data-label={labelAttr(n.color, 'FeedCard note')}>
+          {/* A real space ends the prefix: read "On Run Canal loop", not "On RunCanal loop". */}
           <span className={s.on}>
-            {notePrefix} {n.tracker}
+            {notePrefix} {n.tracker}{' '}
           </span>
           {n.text}
         </p>

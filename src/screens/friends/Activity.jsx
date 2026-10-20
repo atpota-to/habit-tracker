@@ -36,12 +36,16 @@
 // no privacy sentence and no More on the card or any reply (FriendCard,
 // FeedThread). Back on a cold visit is the owner's profile, labelled
 // Profile (app/nav.js#usePublicBack), never Friends, which isn't public; the
-// tab is named after the h1 ("Mira Okafor’s check-in · [App name]").
+// tab is named after the h1 ("Mira Okafor’s check-in · [App name]"). A
+// permalink whose handle no account has has no owner to go back to (as
+// screens/tracker/Tracker.jsx#PublicTracker): the way on is the landing,
+// the back slot's link on a phone opened cold, else the card's ("What is
+// [App name]?").
 import { useId, useMemo } from 'react'
-import { useLocation, useParams } from 'react-router-dom'
+import { Link, useLocation, useParams } from 'react-router-dom'
 import { Button, Empty, Icons, Loading, SkeletonText } from '../../ui'
 import { Screen, ScreenBody, ScreenHeader } from '../../app/Screen.jsx'
-import { FRIENDS_PATH, profilePath, useBack, useGoBack, usePublicBack } from '../../app/nav.js'
+import { FRIENDS_PATH, HOME_PATH, profilePath, useBack, useGoBack, usePublicBack } from '../../app/nav.js'
 import { useAuth } from '../../hooks/useAuth.js'
 import { useSignedOut } from '../../hooks/useSignedOut.js'
 import { useDocumentTitle } from '../../hooks/useDocumentTitle.js'
@@ -89,8 +93,10 @@ export default function Activity({ uri: routeUri = null, uriStatus, retryUri }) 
   const owner = item?.actorDid || did
   const mine = !!viewer && owner === viewer
   // Signed out the way back is the owner's profile (the permalink's actor
-  // until its handle resolves), the page's public parent.
-  const ownerRef = owner || params.actor || null
+  // until its handle resolves), the page's public parent; a handle no
+  // account has has none.
+  const noAccount = !routeUri && uriStatus === 'missing'
+  const ownerRef = noAccount ? null : owner || params.actor || null
   const publicBack = usePublicBack(ownerRef ? { href: profilePath(ownerRef), label: 'Profile' } : null)
   const back = signedOut ? publicBack : friendsBack
   const own = useOwnRecords()
@@ -169,8 +175,23 @@ export default function Activity({ uri: routeUri = null, uriStatus, retryUri }) 
 
   let content
   if (!routeUri && unresolved(uriStatus)) {
-    // A permalink whose handle didn't resolve (app/RecordRoute.jsx): said, not loaded forever.
-    content = <UnresolvedLink status={uriStatus} retry={retryUri} what="check-in" />
+    // A permalink whose handle didn't resolve (app/RecordRoute.jsx): said, not
+    // loaded forever. A visitor's way on is the landing, unless the back slot
+    // already is that link (a phone, opened cold: nav.js#usePublicBack `link`).
+    content = (
+      <UnresolvedLink
+        status={uriStatus}
+        retry={retryUri}
+        what="check-in"
+        action={
+          signedOut && !publicBack?.link ? (
+            <Button variant="secondary" size="sm" href={HOME_PATH} linkAs={Link}>
+              What is {APP_NAME}?
+            </Button>
+          ) : undefined
+        }
+      />
+    )
   } else if (!routeUri && uriStatus === 'resolving') {
     content = (
       <Loading label="Loading the check-in">
