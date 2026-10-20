@@ -58,7 +58,7 @@ import { landingMoment } from '../../utils/landingSample.js'
 import { dayKey } from '../../utils/dates.js'
 import Brand, { APP_NAME } from '../auth/Brand.jsx'
 import { returnPathFor, signInErrorWords } from '../auth/authWords.js'
-import { useDocumentTitle } from '../auth/useDocumentTitle.js'
+import { useDocumentTitle } from '../../hooks/useDocumentTitle.js'
 import DataLevels from './DataLevels.jsx'
 import s from './Landing.module.css'
 

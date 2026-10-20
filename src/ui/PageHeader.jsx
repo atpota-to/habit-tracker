@@ -12,7 +12,9 @@
 // Props
 //   title, kicker (small words above the title), description (under it)
 //   actions      right of the title (a tab page)
-//   back         { label, href, onClick, linkAs } or a node; makes it a sub-page
+//   back         { label, href, onClick, linkAs, state, plain } or a node;
+//                makes it a sub-page (`state` rides the router link, `plain`
+//                drops the hidden "Back to": BackLink)
 //   backActions  right of the back row (a sub-page)
 //   headingLevel the heading level, 1 by default (one h1 per screen)
 //   titleId      the heading's id, to label the page's <main> by it
@@ -44,7 +46,7 @@ export default function PageHeader({
   const sub = !!back
   const backNode =
     back && typeof back === 'object' && !('$$typeof' in back) ? (
-      <BackLink href={back.href} onClick={back.onClick} linkAs={back.linkAs}>
+      <BackLink href={back.href} onClick={back.onClick} linkAs={back.linkAs} plain={!!back.plain} {...(back.state ? { state: back.state } : {})}>
         {back.label}
       </BackLink>
     ) : (

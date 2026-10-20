@@ -35,7 +35,9 @@
     padding-bottom: 0;
   }
 
-  :global(html):has(main[data-tabbar='off']) {
+  /* Only inside the app's shell: a public page (app/PublicLayout) has its
+     own foot and sets --tabbar-h for it. */
+  :global(html):has(.shell main[data-tabbar='off']) {
     --tabbar-h: calc(68px + max(30px, calc(var(--safe-bottom) + 12px)));
   }
 }

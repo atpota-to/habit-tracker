@@ -3,7 +3,10 @@
 //
 //   <BackLink href="/friends" linkAs={Link}>Friends</BackLink>
 //   <BackLink onClick={goBack}>Back</BackLink>
+//   <BackLink href="/" linkAs={Link} state={{ from }} plain>What is [App name]?</BackLink>
 //
+// `state` rides a router link (`linkAs`) only; anything else goes to the
+// element.
 // 44px tall, 16px 700, a 22px chevron. Screen readers hear "Back to Friends"
 // (the visible word is part of the name, WCAG 2.5.3); pass plain={true} when
 // the words already say it ("Back"). It takes the colour of where it sits, so
@@ -14,7 +17,7 @@ import s from './BackLink.module.css'
 
 const cx = (...a) => a.filter(Boolean).join(' ')
 
-const BackLink = forwardRef(function BackLink({ href, linkAs: LinkAs, onClick, plain = false, className, children, ...rest }, ref) {
+const BackLink = forwardRef(function BackLink({ href, linkAs: LinkAs, onClick, plain = false, state, className, children, ...rest }, ref) {
   const body = (
     <>
       <Icons.chevronLeft size={22} strokeWidth={2.4} />
@@ -25,7 +28,7 @@ const BackLink = forwardRef(function BackLink({ href, linkAs: LinkAs, onClick, p
   const props = { ref, className: cx(s.back, className), onClick, ...rest }
   if (href !== undefined) {
     return LinkAs ? (
-      <LinkAs {...props} to={href}>
+      <LinkAs {...props} to={href} state={state}>
         {body}
       </LinkAs>
     ) : (

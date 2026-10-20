@@ -1,7 +1,8 @@
 // Sign in (plan P2.10, improved in P6.1). Shown at /sign-in and, while
-// signed out, at any address but / (the landing) and /create-account: OAuth
-// returns to the page sign-in started from, so a deep link still lands where
-// it pointed. The handle field suggests Bluesky handles as you type
+// signed out, at any address but / (the landing), /create-account and a
+// public page (app/gate.js#signedOutView; a public page's bar links to
+// /sign-in with the page as location state `from`): OAuth returns to the
+// page sign-in started from, so a deep link still lands where it pointed. The handle field suggests Bluesky handles as you type
 // (HandleField, an accessible combobox over hooks/useActorSearch); a handle
 // that can't be one (a space, a bare name) is caught before the redirect,
 // an empty press puts focus in the field, and the handle goes to

@@ -12,7 +12,7 @@ import { useRouteFocus } from '../../app/useRouteFocus.js'
 import SkipLink from '../../app/SkipLink.jsx'
 import { Screen } from '../../app/Screen.jsx'
 import Brand, { APP_NAME } from './Brand.jsx'
-import { useDocumentTitle } from './useDocumentTitle.js'
+import { useDocumentTitle } from '../../hooks/useDocumentTitle.js'
 import s from './Auth.module.css'
 
 export default function AuthFrame({ name, title, lede, top, children }) {

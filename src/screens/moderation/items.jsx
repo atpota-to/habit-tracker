@@ -1,9 +1,10 @@
 // Menu items for reporting, so every More menu words and guards them the same
 // way (data-map §6.15): `reportItem(target, viewerDid, label)` is the item
 // that opens the one report sheet (app/overlays.js#openReport), or null when
-// there is nothing this viewer may report: no backend to report to, a
-// target without a DID or a record, or the viewer's own (never offer
-// reporting your own things, utils/moderation.js#canReportTarget).
+// there is nothing this viewer may report: no viewer (signed out, a public
+// page: a report is sent as you), no backend to report to, a target without
+// a DID or a record, or the viewer's own (never offer reporting your own
+// things, utils/moderation.js#canReportTarget).
 //
 //   items: [reportItem({ type: 'entry', uri, did, … }, viewerDid, 'Report this check-in'), …].filter(Boolean)
 import { Icons } from '../../ui'
@@ -28,7 +29,7 @@ function warmSheet() {
 
 /** The Report item for a More menu, or null. `label` defaults to the sheet's title. */
 export function reportItem(target, viewerDid, label, extra = {}) {
-  if (!canReport || !canReportTarget(target, viewerDid)) return null
+  if (!viewerDid || !canReport || !canReportTarget(target, viewerDid)) return null
   warmSheet()
   return { label: label || reportTitle(target), icon: <Icons.flag size={18} />, onSelect: () => openReport(target), ...extra }
 }

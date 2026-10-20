@@ -6,8 +6,14 @@
 // A held overlay (one that arrived during the check-in, or over another
 // overlay) opens at the first moment nothing holds it: holdsCompose decides,
 // on every route change and every overlay change.
+//
+// Signed out (a public page, P6.19) the kinds that need an account (the
+// composer posts, the log sheet logs, a report is sent as you) never open:
+// one asked for is closed at once, before it draws, so a stray control can't
+// put a sheet over a page that writes nothing.
 import { Component, Suspense, lazy, useEffect, useState } from 'react'
 import { useLocation } from 'react-router-dom'
+import { useSignedOut } from '../hooks/useSignedOut.js'
 import { setBskyComposeHandler } from '../state/uiStore.js'
 import { pushToast } from '../state/toastStore.js'
 import { closeOverlay, composeHandler, getOverlays, holdsCompose, releaseHeld, useOverlays } from './overlays.js'
@@ -53,6 +59,9 @@ const KINDS = {
   ),
 }
 
+// Every kind drawn today writes or acts as the account.
+const NEEDS_ACCOUNT = new Set(['compose', 'log', 'report'])
+
 function Overlay({ overlay }) {
   const [open, setOpen] = useState(true)
   const Draw = KINDS[overlay.kind]
@@ -76,6 +85,8 @@ function Overlay({ overlay }) {
 export default function OverlayHost() {
   const { pathname } = useLocation()
   const overlays = useOverlays()
+  const signedOut = useSignedOut()
+  const refused = (o) => signedOut && NEEDS_ACCOUNT.has(o.kind)
 
   useEffect(() => {
     setBskyComposeHandler(composeHandler)
@@ -86,5 +97,12 @@ export default function OverlayHost() {
     if (overlays.held.length && !holdsCompose(pathname, getOverlays())) releaseHeld()
   }, [pathname, overlays])
 
-  return overlays.open.map((o) => <Overlay key={o.id} overlay={o} />)
+  // Signed out, one that needs an account leaves the store at once (held ones
+  // are released into it first), so it never holds anything else back.
+  useEffect(() => {
+    if (!signedOut) return
+    for (const o of getOverlays().open) if (NEEDS_ACCOUNT.has(o.kind)) closeOverlay(o.id)
+  }, [signedOut, overlays])
+
+  return overlays.open.map((o) => (refused(o) ? null : <Overlay key={o.id} overlay={o} />))
 }

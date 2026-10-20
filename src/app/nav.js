@@ -6,11 +6,14 @@
 //   - paths (pure): what a link's href is. `trackerPath(uri)`,
 //     `checkinPath(id)`, `profilePath(did)`, `activityPath(did, rkey)`,
 //     `challengePath(uri)` and friends; `recordKind(nsid)` and
-//     `tabForPath(pathname, { did, handle })` for the route table and the shell.
+//     `tabForPath(pathname, { did, handle })` for the route table and the shell;
+//     `publicPageOf(pathname)`, the addresses a visitor who is not signed in
+//     can read (P6.19, D-22).
 //   - movers: open* functions any code can call (a store callback, a toast
 //     action), through the navigate() RouterBridge registers in
 //     state/router.js; `goBack(fallback)` and the `useBack(fallback)` hook
-//     for the way out of a sub-page.
+//     for the way out of a sub-page, and `usePublicBack(parent)` for a
+//     public page signed out.
 //
 // The back rule (was hooks/useClosePage): go back in history when the app
 // pushed this page (React Router gives the first entry of a visit the key
@@ -23,6 +26,9 @@ import { getLocation, getNavigator } from '../state/router.js'
 import { TRACKER_COLLECTIONS as C } from '../services/trackerService.js'
 import { SUBSTRATE_ORDER } from '../constants/kinds.js'
 import { parseRecordRoute, recordPathForUri, splitAtUri } from '../utils/permalinks.js'
+import { profileTab } from '../utils/friendsProfile.js'
+import { useIsMobile } from '../hooks/useIsMobile.js'
+import { APP_NAME, returnPathFor } from '../screens/auth/authWords.js'
 
 /* ==========================================================================
    Paths
@@ -132,6 +138,60 @@ export function recordTarget(pathname) {
     if (!rr.suffix || rr.suffix === 'history' || rr.suffix === 'log') return { screen: 'Tracker', props: { suffix: rr.suffix } }
   }
   return { screen: 'NotFound' }
+}
+
+// A path segment as the router reads it ('did%3Aplc%3Amira' is the DID); a
+// malformed escape is left as it is.
+function decodeSeg(seg) {
+  try {
+    return decodeURIComponent(seg)
+  } catch {
+    return seg
+  }
+}
+
+/**
+ * The screen a visitor who is not signed in reads at an address (P6.19,
+ * D-22), or null when the address isn't public and keeps the signed-out
+ * gate's own page (app/gate.js#signedOutView: the landing, Create an
+ * account, else the sign-in at that address). Everything these draw is
+ * already public on the network: read from the owner's PDS and the AppView.
+ *
+ *   'profile'    /profile/:actor (a DID, encoded or not, or a handle, '@'
+ *                optional; not 'edit', your own profile's editor), and
+ *                /profile/:actor/:tab for a tab the profile knows
+ *                (utils/friendsProfile.js#profileTab: its three views, its
+ *                two people lists and the older names)
+ *   'tracker'    a tracker's permalink, plain or /history
+ *   'challenge'  /challenge/:did/:rkey, or a challenge's record permalink
+ *   'activity'   /activity/:did/:rkey, or an entry's record permalink
+ *   null         /profile and /profile/edit, a tracker's /log (it opens the
+ *                log sheet) and /edit[/:section], a folder, the /space/…
+ *                form (a space read needs a session), any other lexicon, an
+ *                unknown tab or suffix, and every other route
+ *
+ * Mirrors the route table (app/routes.jsx) and recordTarget, so it names the
+ * screen the router would draw. A trailing slash, the query and the hash
+ * don't change the answer.
+ */
+export function publicPageOf(pathname) {
+  const path = String(pathname || '').split(/[?#]/)[0]
+  const segs = path.replace(/^\/+|\/+$/g, '').split('/').filter(Boolean)
+  const [first] = segs
+  if (first === 'challenge' || first === 'activity') return segs.length === 3 ? first : null
+  if (first !== 'profile' || segs.length < 2) return null
+  if (segs.length === 2) return decodeSeg(segs[1]) === 'edit' ? null : 'profile'
+  if (segs.length === 3) return profileTab(decodeSeg(segs[2])) ? 'profile' : null
+  let target
+  try {
+    target = recordTarget(`/${segs.join('/')}`)
+  } catch {
+    return null
+  }
+  if (target.screen === 'Tracker') return target.props?.suffix === 'log' ? null : 'tracker'
+  if (target.screen === 'Challenge') return 'challenge'
+  if (target.screen === 'Activity') return 'activity'
+  return null
 }
 
 /** Is a URL's actor (a DID or a handle, '@' optional) the signed-in account? */
@@ -324,4 +384,41 @@ export function useBack(fallback, label) {
     }),
     [fallback, label, back],
   )
+}
+
+/**
+ * The way back on a public page signed out (P6.19; app/PublicLayout), as
+ * props for PageHeader's `back` or a BackLink (`{ label, href, linkAs,
+ * onClick?, state?, plain? }`), or null for none. `parent` is the page's
+ * public parent, `{ href, label }` (a tracker's or a check-in's owner,
+ * `{ href: profilePath(did), label: 'Profile' }`), or null for the root of a
+ * shared link (a profile, a challenge).
+ *   - the app pushed the page: Back pops, labelled `parent.label` (else "Back")
+ *   - a cold visit with a parent: the parent replaces the page, as useBack does
+ *   - a cold visit with no parent: on a phone "What is [App name]?", a plain
+ *     link to the landing that carries this address (location state `from`,
+ *     so the landing's Sign in still returns here); on desktop null (the
+ *     bar's brand goes there)
+ * Never /friends, /friends/groups or /trackers: none of them is public. A
+ * hook, so a screen calls it every render and uses it while useSignedOut().
+ */
+export function usePublicBack(parent) {
+  const { key, pathname, search } = useLocation()
+  const phone = useIsMobile()
+  const href = parent?.href || null
+  const label = parent?.label || null
+  const pushed = key !== 'default'
+  const from = returnPathFor(pathname + search)
+  const back = useGoBack(href || HOME_PATH)
+  return useMemo(() => {
+    const onClick = (e) => {
+      if (modified(e)) return
+      e?.preventDefault?.()
+      back()
+    }
+    if (pushed) return { label: label || 'Back', plain: !label, href: href || HOME_PATH, linkAs: Link, onClick }
+    if (href) return { label: label || 'Back', plain: !label, href, linkAs: Link, onClick }
+    if (!phone) return null
+    return { label: `What is ${APP_NAME}?`, plain: true, href: HOME_PATH, linkAs: Link, state: { from } }
+  }, [pushed, href, label, phone, from, back])
 }

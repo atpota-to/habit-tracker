@@ -12,8 +12,15 @@
 //
 // `booting` draws the same chrome around a loading screen while the session
 // or the first load resolves, so a returning user never sees a bare splash.
+//
+// Signed out (the session resolved, nobody signed in, not booting) the routes
+// under it are the public pages (P6.19: gate.js#signedOutView), and Shell
+// draws PublicLayout instead: no places, no account, no shortcuts, one bar
+// with the way in. The app's chrome is AppShell, so each layout keeps its
+// own hooks in order.
 import { Link, Outlet, useLocation } from 'react-router-dom'
 import { useAuth } from '../hooks/useAuth.js'
+import { useSignedOut } from '../hooks/useSignedOut.js'
 import { useAvatarUrl } from '../hooks/useAvatarUrl.js'
 import { useNextCheckin } from '../hooks/useNextCheckin.js'
 import { useClock, useTrackers } from '../state/trackerStore.js'
@@ -27,6 +34,7 @@ import RunningClock from './RunningClock.jsx'
 import SyncStatus from './SyncStatus.jsx'
 import SkipLink from './SkipLink.jsx'
 import BootScreen from './BootScreen.jsx'
+import PublicLayout from './PublicLayout.jsx'
 import { useRouteFocus } from './useRouteFocus.js'
 import s from './Shell.module.css'
 
@@ -45,6 +53,12 @@ function useAccount() {
 }
 
 export default function Shell({ booting = false, children }) {
+  const signedOut = useSignedOut()
+  if (signedOut && !booting) return <PublicLayout>{children}</PublicLayout>
+  return <AppShell booting={booting}>{children}</AppShell>
+}
+
+function AppShell({ booting, children }) {
   const { pathname } = useLocation()
   const { session } = useAuth()
   const { running } = useClock()
