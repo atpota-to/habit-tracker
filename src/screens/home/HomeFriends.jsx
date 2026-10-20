@@ -2,11 +2,14 @@
 // desktop rail card ("Friends today", DD1). Both read the Following feed from
 // the AppView (hooks/useHomeFriends), today only, and say honestly when there
 // is nothing to read yet (utils/homeModel.js#friendsQuiet): the AppView not
-// set up or not live yet, nobody followed, offline, nobody today.
+// set up or not live yet, nobody followed, offline, nobody today, or a read
+// that didn't come back (ink with the alert icon, spec 10.5; the card offers
+// Try again, the strip leads to Friends).
+import { useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Avatar, AvatarStack, Card, List, ListRow, Loading, SkeletonRow } from '../../ui'
+import { Avatar, AvatarStack, Button, Card, Icons, List, ListRow, Loading, SkeletonRow } from '../../ui'
 import { FRIENDS_PATH, profilePath } from '../../app/nav.js'
-import { friendsCountText, friendsQuiet } from '../../utils/homeModel.js'
+import { FRIENDS_FAILED, friendsCountText, friendsQuiet } from '../../utils/homeModel.js'
 import s from './Home.module.css'
 
 /** The phone strip under the day (D1): faces, a count, to Friends. */
@@ -15,7 +18,16 @@ export function FriendsStrip({ className, ...friends }) {
   const quiet = friendsQuiet(friends)
   if (quiet === null) return null
   if (quiet) {
-    return <ListRow as="div" variant="card" className={[s.strip, className].filter(Boolean).join(' ')} title={quiet} href={FRIENDS_PATH} linkAs={Link} />
+    const title =
+      quiet === FRIENDS_FAILED ? (
+        <span className={s.failedWords}>
+          <Icons.alert size={16} />
+          {quiet}
+        </span>
+      ) : (
+        quiet
+      )
+    return <ListRow as="div" variant="card" className={[s.strip, className].filter(Boolean).join(' ')} title={title} href={FRIENDS_PATH} linkAs={Link} />
   }
   return (
     <ListRow
@@ -34,15 +46,41 @@ export function FriendsStrip({ className, ...friends }) {
 export function FriendsCard(friends) {
   const { people } = friends
   const quiet = friendsQuiet(friends)
+  // Try again keeps its line (the button busy) while the read runs again, so
+  // focus stays on it, and on it again if that read fails too (spec §8).
+  const [retrying, setRetrying] = useState(false)
+  if (retrying && !friends.loading) setRetrying(false)
+  const failed = quiet === FRIENDS_FAILED || (retrying && quiet === null)
   return (
     <Card title="Friends today" pad="list" action={{ label: 'See all', href: FRIENDS_PATH, linkAs: Link }}>
-      {quiet === null && (
+      {quiet === null && !failed && (
         <Loading label="Loading friends">
           <SkeletonRow />
           <SkeletonRow />
         </Loading>
       )}
-      {quiet && <p className={s.quiet}>{quiet}</p>}
+      {failed ? (
+        <div className={`${s.readError} ${s.inList}`}>
+          <p>
+            <Icons.alert size={16} />
+            {FRIENDS_FAILED}
+          </p>
+          <Button
+            variant="text"
+            size="sm"
+            busy={retrying}
+            busyLabel="Loading"
+            onClick={() => {
+              setRetrying(true)
+              friends.retry?.()
+            }}
+          >
+            Try again
+          </Button>
+        </div>
+      ) : (
+        quiet && <p className={s.quiet}>{quiet}</p>
+      )}
       {quiet === '' && (
         <List>
           {people.slice(0, 5).map((p) => (

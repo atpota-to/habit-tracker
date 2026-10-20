@@ -24,13 +24,15 @@ import {
   editTimeEntry,
   logGameSession,
   logNumber,
+  refresh,
   spaceOf,
   toggleArchive,
+  useCheckinsKnown,
   useTrackers,
 } from '../../state/trackerStore.js'
 import { pushToast } from '../../state/toastStore.js'
 import { useSync } from '../../state/syncStore.js'
-import { NEW_TRACKER_PATH, trackerPath } from '../../app/nav.js'
+import { NEW_TRACKER_PATH, TRACKERS_PATH, trackerPath } from '../../app/nav.js'
 import { useImageDrafts } from '../../hooks/useImageDrafts.js'
 import { useJournalPhotos } from '../../hooks/useJournalPhotos.js'
 import { splitAtUri } from '../../utils/permalinks.js'
@@ -39,10 +41,11 @@ import JournalBody from './JournalBody.jsx'
 import { useLogSheetBusy } from '../../hooks/useLogSheetBusy.js'
 import { useMinute } from '../../hooks/useMinute.js'
 import { SPACE_COPY } from '../../constants/spaces.js'
+import { substrateOf } from '../../constants/kinds.js'
 import { fromStored, toStored } from '../../utils/scale.js'
 import { dayKey } from '../../utils/dates.js'
 import { valuesByDate } from '../../utils/metrics.js'
-import { blankDraft, draftToFields, lastSession, missingRequired, rowToDraft } from '../../utils/dataset.js'
+import { blankDraft, draftToFields, lastSession, missingRequired, namingField, rowToDraft } from '../../utils/dataset.js'
 import { seedFor, sessionTimes, spanMinutes, timeLocked } from '../../utils/timeEntry.js'
 import { rowReading } from '../../utils/boardTiles.js'
 import { weekdayName } from '../../utils/dates.js'
@@ -67,11 +70,66 @@ import s from './LogSheet.module.css'
 const NUMBER_KINDS = ['amount', 'count', 'rating', 'yesno']
 const STORE = { logNumber, editDay }
 
+/**
+ * Why the picker has nothing to offer, when it hasn't: 'failed' (the first
+ * load failed), 'unloaded' (offline, and this device has never read the
+ * account), 'archived' (every tracker is put away), 'itself' (the live ones
+ * log themselves or are projects), 'none' (no trackers at all); '' when
+ * there is something to pick.
+ */
+function pickerEmpty(trackers, { failed, unloaded }) {
+  if (loggableTrackers(trackers).length) return ''
+  if (failed) return 'failed'
+  if (unloaded) return 'unloaded'
+  const live = (trackers || []).filter((t) => t?.uri && !t.value?.archivedAt)
+  if (live.length) return 'itself'
+  return (trackers || []).some((t) => t?.uri) ? 'archived' : 'none'
+}
+
+/** The line for an empty picker, by its reason (pickerEmpty). */
+function emptyWords(reason, trackers) {
+  if (reason === 'failed') return 'Your trackers didn’t load. Check the connection and try again.'
+  if (reason === 'unloaded') return 'Your trackers haven’t loaded on this device yet. Connect once to load them.'
+  if (reason === 'archived') {
+    const one = (trackers || []).filter((t) => t?.uri).length === 1
+    return `${one ? 'Your tracker is' : 'Every tracker is'} archived. Unarchive one on Trackers to log it here again.`
+  }
+  if (reason === 'itself') {
+    const live = (trackers || []).filter((t) => t?.uri && !t.value?.archivedAt)
+    const projects = live.filter((t) => substrateOf(t) === 'project').length
+    if (!projects) return 'Your trackers log themselves, so there’s nothing to log by hand.'
+    if (projects === live.length) return 'Your projects are ticked step by step on their pages, so there’s nothing to log here.'
+    return 'Your trackers log themselves, or are projects ticked on their pages, so there’s nothing to log by hand.'
+  }
+  return 'No tracker takes an entry by hand yet. Make one, then log it here.'
+}
+
+/**
+ * The words on a form's repeat: it fills the form from the last session's
+ * first row, so a session of several rows names that row ("Same as
+ * Thursday’s Squat"); one row is the session ("Same as Thursday").
+ */
+function repeatWords(defs, last, today) {
+  const day = weekdayName(last.date || today)
+  if (last.rows.length < 2) return `Same as ${day}`
+  const namer = namingField(defs)
+  const fv = (last.rows[0].value?.fields || []).find((x) => x.key === namer?.key)
+  const name = String(fv?.text || fv?.choice || '').trim()
+  return name ? `Same as ${day}’s ${name}` : `Same as ${day}’s first row`
+}
+
 /** The tracker picker: every tracker that takes an entry by hand. */
-function Picker({ trackers, entriesByTracker, now, onPick, ready = true, unloaded = false }) {
+function Picker({ trackers, entriesByTracker, now, onPick, ready = true, empty = '' }) {
   const list = loggableTrackers(trackers)
-  // Offline before this device has ever loaded them: they may well exist.
-  if (!list.length && unloaded) return <p className={s.line}>Your trackers haven’t loaded on this device yet. Connect once to load them.</p>
+  if (empty === 'failed') {
+    return (
+      <p className={s.error}>
+        <Icons.alert size={16} />
+        {emptyWords(empty, trackers)}
+      </p>
+    )
+  }
+  if (empty === 'unloaded') return <p className={s.line}>{emptyWords(empty, trackers)}</p>
   // The first load hasn't landed (an empty snapshot): rows will come.
   if (!list.length && !ready) {
     return (
@@ -82,7 +140,7 @@ function Picker({ trackers, entriesByTracker, now, onPick, ready = true, unloade
       </Loading>
     )
   }
-  if (!list.length) return <p className={s.line}>No tracker takes an entry by hand yet. Make one, then log it here.</p>
+  if (!list.length) return <p className={s.line}>{emptyWords(empty, trackers)}</p>
   return (
     <List label="Trackers" className={s.pickList}>
       {list.map((t) => (
@@ -100,6 +158,7 @@ function Picker({ trackers, entriesByTracker, now, onPick, ready = true, unloade
 
 export default function LogSheet({ open, onClose, trackerUri = null, date: initialDate = null, rkey = null, edit = false }) {
   const store = useTrackers()
+  const checkinsKnown = useCheckinsKnown()
   const { online } = useSync()
   const now = useMinute()
   const [uri, setUri] = useState(trackerUri)
@@ -335,21 +394,34 @@ export default function LogSheet({ open, onClose, trackerUri = null, date: initi
   let leading = null
   let body
   let footer
-  // The picker before the first load (an empty snapshot) waits; offline it
-  // says the trackers haven't loaded rather than that there are none.
-  const loadedOnce = !!store.settledAt || !!store.loadedAt || store.trackers.length > 0
-  const pickerUnloaded = !loadedOnce && online === false
+  // The picker before the first load (an empty snapshot) waits. Offline, an
+  // empty snapshot this device read the account into (the check-ins record
+  // known) is the account as it is; one it never read says the trackers
+  // haven't loaded rather than that there are none. A failed first load
+  // says so, with Try again.
+  const loadedOnce = !!store.settledAt || !!store.loadedAt || store.trackers.length > 0 || checkinsKnown
   const pickerReady = store.status === 'ready' && (loadedOnce || online === false)
+  const empty = pickerEmpty(store.trackers, { failed: store.status === 'error', unloaded: store.status === 'ready' && !loadedOnce && online === false })
   if (!uri) {
-    body = <Picker trackers={store.trackers} entriesByTracker={store.entriesByTracker} now={now} onPick={pick} ready={pickerReady} unloaded={pickerUnloaded} />
-    // Nothing to pick: the way on is a tracker of your own.
-    const none = !loggableTrackers(store.trackers).length
+    body = <Picker trackers={store.trackers} entriesByTracker={store.entriesByTracker} now={now} onPick={pick} ready={pickerReady} empty={empty} />
+    if (empty && (pickerReady || empty === 'failed')) description = ''
+    // Nothing to pick: the way on is the archived ones, or a tracker of your own.
     footer = (
       <>
         <Button variant="secondary" onClick={onClose}>
           Cancel
         </Button>
-        {none && pickerReady && !pickerUnloaded && (
+        {empty === 'failed' && (
+          <Button full onClick={() => refresh()}>
+            Try again
+          </Button>
+        )}
+        {empty === 'archived' && (
+          <Button full href={TRACKERS_PATH} linkAs={Link} state={{ openArchived: true }} onClick={onClose}>
+            See archived trackers
+          </Button>
+        )}
+        {(empty === 'none' || empty === 'itself') && pickerReady && (
           <Button full href={NEW_TRACKER_PATH} linkAs={Link} onClick={onClose} icon={<Icons.plus size={18} />}>
             New tracker
           </Button>
@@ -444,7 +516,7 @@ export default function LogSheet({ open, onClose, trackerUri = null, date: initi
               edit={!!entry}
               missing={tried ? missing : []}
               onRepeat={!entry && lastSession(entries).rows.length ? () => touch(setDraft)(rowToDraft(defs, lastSession(entries).rows[0])) : null}
-              repeatLabel={`Same as ${weekdayName(lastSession(entries).date || today)}`}
+              repeatLabel={repeatWords(defs, lastSession(entries), today)}
             />
           )}
           {kind === 'form' && inSpace && !entry && <p className={s.line}>{SPACE_PHOTOS}</p>}

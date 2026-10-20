@@ -92,9 +92,11 @@ export default function Checkin() {
   const exit = { label: 'Leave', ariaLabel: 'Leave the check-in. Answers so far are saved', onClick: leave }
   const titleId = useId()
 
-  // Try again (the 'lost' state) takes its own button away while the
-  // occurrence opens afresh: focus waits on <main>, and comes back to the
-  // button if it fails again.
+  // Try again takes its own button away while the occurrence opens afresh:
+  // focus waits on <main>. When the server turns the occurrence down (the
+  // card that had focus goes with it), or a retry fails again, focus comes
+  // to Try again, unless it is already somewhere on the page (spec §8). The
+  // store's toast is what says it couldn't be saved.
   const retryRef = useRef(null)
   const retried = useRef(false)
   const retry = useCallback(() => {
@@ -103,10 +105,10 @@ export default function Checkin() {
     flow.retry()
   }, [flow.retry]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
-    if (flow.phase === 'lost' && retried.current) {
-      retried.current = false
-      retryRef.current?.focus({ preventScroll: true })
-    } else if (flow.phase === 'ready') retried.current = false
+    if (flow.phase !== 'lost' && !(flow.phase === 'unloaded' && retried.current)) return
+    retried.current = false
+    const at = document.activeElement
+    if (!at || at === document.body || at.id === 'main') retryRef.current?.focus({ preventScroll: true })
   }, [flow.phase])
 
   // One <main> for every phase (loading, the cards, the states with nothing
@@ -178,14 +180,20 @@ function NotAsking({ id, name, flow, titleId, onRetry, retryRef }) {
       </Button>
     )
   } else if (flow.phase === 'unloaded') {
-    // The first load failed and nothing was cached: nothing to open yet.
+    // The first load failed and nothing was cached: nothing to open yet. The
+    // app's own toast says so as it happens, so this isn't announced again.
     title = 'Your trackers didn’t load'
     text = 'Check the connection and try again.'
     icon = <Icons.alert size={22} />
     action = (
-      <Button ref={retryRef} onClick={onRetry}>
-        Try again
-      </Button>
+      <>
+        <Button ref={retryRef} onClick={onRetry}>
+          Try again
+        </Button>
+        <Button variant="secondary" href={HOME_PATH} linkAs={Link}>
+          Home
+        </Button>
+      </>
     )
   } else if (flow.phase === 'missing') {
     title = 'This check-in isn’t here'
@@ -234,7 +242,7 @@ function NotAsking({ id, name, flow, titleId, onRetry, retryRef }) {
       <h1 id={titleId} className="sr">
         {name}
       </h1>
-      <Empty title={title} icon={icon} action={action} tone="plain" live={flow.phase === 'unloaded'} className={s.none}>
+      <Empty title={title} icon={icon} action={action} tone="plain" className={s.none}>
         {text}
       </Empty>
     </>

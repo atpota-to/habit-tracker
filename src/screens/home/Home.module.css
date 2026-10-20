@@ -225,9 +225,9 @@
   font-weight: var(--fw-heavy);
 }
 
-/* A standings read that didn't come back: ink with the alert icon (spec
-   10.5), and Try again beside it. */
-.challengeError {
+/* A rail read that didn't come back (the standings, friends today): ink
+   with the alert icon (spec 10.5), and Try again beside it. */
+.readError {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -235,7 +235,8 @@
   margin: 0 4px;
 }
 
-.challengeError p {
+.readError p,
+.failedWords {
   display: flex;
   align-items: flex-start;
   gap: 6px;
@@ -246,9 +247,25 @@
   color: var(--ink);
 }
 
-.challengeError p svg {
+.readError p svg,
+.failedWords svg {
   flex: none;
   margin-top: 1px;
+}
+
+/* In the friends card, where the quiet line sits. */
+.readError.inList {
+  margin: 0;
+  padding: 0 4px 10px;
+}
+
+.failedWords {
+  font-size: var(--fs-secondary);
+  line-height: var(--lh-secondary);
+}
+
+.failedWords svg {
+  margin-top: 2px;
 }
 
 .challengeNote {

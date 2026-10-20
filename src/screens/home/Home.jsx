@@ -143,9 +143,10 @@ function AllArchived({ count }) {
   )
 }
 
-// An offline first launch with nothing cached (the store is ready with empty
-// arrays, data-map §1.2): the trackers may well exist, they just haven't
-// loaded on this device yet.
+// Offline, with a snapshot this device never read the account into (saved
+// after a first load that failed): the trackers may well exist, they just
+// haven't loaded on this device yet. A snapshot from a load is the account as
+// it is, so an empty one is Nothing to track yet, or every tracker archived.
 function NotLoadedOffline() {
   return (
     <Empty className={s.first} icon={<Icons.alert size={22} />} title="Your trackers haven’t loaded yet" live>
@@ -154,6 +155,8 @@ function NotLoadedOffline() {
   )
 }
 
+// The app's own toast says so as it happens (app/effects/LoadErrorPrompt),
+// so this isn't announced again.
 function LoadFailed() {
   return (
     <Empty
@@ -165,7 +168,6 @@ function LoadFailed() {
           Try again
         </Button>
       }
-      live
     >
       Check the connection and try again.
     </Empty>
@@ -237,7 +239,7 @@ export default function Home() {
   const settled = !loading && !failed
   // Nothing live to show: say which of the reasons it is.
   const empty = settled && !home.hasTrackers
-  const offlineFirst = empty && !counts.archived && !home.loadedAt && online === false
+  const offlineFirst = empty && !counts.archived && !home.loadedBefore && online === false
   const projectsOnly = settled && counts.live > 0 && counts.live === counts.projects
   // With a check-in to do, the day reads as "So far today"; without one (or
   // with none at all), today's trackers each take one tap (D-15).

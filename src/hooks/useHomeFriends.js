@@ -2,13 +2,16 @@
 // for Home's friends strip (D1) and rail card (DD1), with what Home needs to
 // say honestly why there is nothing to show (utils/homeModel.js#friendsQuiet).
 //
-//   { people, configured, following, loading, online, live }
+//   { people, configured, following, loading, online, live, failed, retry }
 //
 // `configured` is `!!supabase`, which means set up, not deployed (data-map
 // §3.1): with the consumer dark every read is empty and looks the same as a
 // quiet day. So the AppView only counts as `live` once a Following read in
 // this session came back with something (any day); until then an empty day
-// is "coming online", never "no one checked in". Offline it says so.
+// is "coming online", never "no one checked in". Offline it says so, and
+// coming back online reads again. `failed`: the read didn't come back;
+// `retry` reads again.
+import { useEffect, useRef } from 'react'
 import { useFeed } from './useFeed.js'
 import { useTrackers } from '../state/trackerStore.js'
 import { useSync } from '../state/syncStore.js'
@@ -24,6 +27,13 @@ export function useHomeFriends(now, did) {
   const configured = !!supabase
   const feed = useFeed(configured && following ? 'following' : 'none')
   if ((feed.items || []).length > 0) seenLive = true
+  // Back online: read again (a read made offline came back empty or failed).
+  const wasOnline = useRef(online)
+  const { refresh } = feed
+  useEffect(() => {
+    if (wasOnline.current === false && online !== false && configured && following) refresh()
+    wasOnline.current = online
+  }, [online, configured, following, refresh])
   return {
     people: friendsToday(feed.items, now, did),
     configured,
@@ -31,6 +41,8 @@ export function useHomeFriends(now, did) {
     loading: feed.loading,
     online: online !== false,
     live: seenLive,
+    failed: !!feed.failed,
+    retry: refresh,
   }
 }
 

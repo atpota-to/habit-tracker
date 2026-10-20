@@ -16,9 +16,9 @@
 import { useMemo } from 'react'
 import { useCheckinConfig, useCheckinOccurrences, useTrackers } from '../state/trackerStore.js'
 import { deviceSettingsFor, laterFor, letGoSet, useCheckinDevice } from '../state/checkinDevice.js'
-import { dayKey, hhmm, normalizeSchedule, progressFor, soonestCheckin } from '../utils/checkin.js'
+import { hhmm, progressFor, soonestCheckin } from '../utils/checkin.js'
 import { withLetGo } from '../utils/homeLetGo.js'
-import { SOON_MINUTES } from '../utils/homeModel.js'
+import { dueSoon } from '../utils/homeModel.js'
 import { useMinute } from './useMinute.js'
 
 /** The words for the next check-in, pure: null when there is nothing to start. */
@@ -29,13 +29,11 @@ export function nextCheckinSummary(config, devices, records, trackers, entriesBy
   const progress = progressFor(checkin, next.record || null, trackers, entriesByTracker, later(checkin.id, next.date), next.date)
   if (!progress.toGo) return null
   let text = `${progress.toGo} to go`
-  if (next.state === 'upcoming') {
-    // Within the hour a set time reads as due, as Home's hero says it
-    // (utils/homeModel.js, SOON_MINUTES): "6 to go" at 20:20 for 20:30.
+  // Within the hour a set time reads as due, as Home's hero says it
+  // (utils/homeModel.js#dueSoon): "6 to go" at 20:20 for 20:30.
+  if (next.state === 'upcoming' && !dueSoon(checkin, next, now)) {
     const at = next.at instanceof Date && !Number.isNaN(next.at.getTime()) ? next.at : null
-    const soon =
-      at && normalizeSchedule(checkin.schedule).kind !== 'random' && next.date === dayKey(now) && (at.getTime() - now.getTime()) / 60000 <= SOON_MINUTES
-    if (!soon) text = at ? `Next at ${hhmm(at)}` : 'Not yet'
+    text = at ? `Next at ${hhmm(at)}` : 'Not yet'
   } else if (next.state === 'waiting') text = 'One is waiting'
   return {
     checkin,

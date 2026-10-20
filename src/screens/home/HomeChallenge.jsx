@@ -10,7 +10,7 @@
 // the board is read it shows skeleton rows; offline it says the standings
 // load when you're online, and coming back online reads them again; a read
 // that didn't come back says so, with Try again.
-import { useId, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Button, Card, Icons, Loading, PrivacyNote, RowIcon, SkeletonRow, Standings } from '../../ui'
 import { SPACE_COPY } from '../../constants/spaces.js'
@@ -40,21 +40,25 @@ export function useRailChallenge(now) {
 /**
  * The card. A standings read that failed (offline, or the AppView not
  * answering) is read again when the device comes back online, and by Try
- * again: both remount the card, so the board's hooks read afresh.
+ * again: both remount the card, so the board's hooks read afresh. After Try
+ * again focus waits on the card's name, and comes back to Try again if the
+ * read fails again (spec §8).
  */
 export default function HomeChallenge(props) {
   const { online } = useSync()
-  const [epoch, setEpoch] = useState(0)
+  const [epoch, setEpoch] = useState({ n: 0, retried: false })
   const [was, setWas] = useState(online)
   if (online !== was) {
     setWas(online)
-    if (was === false && online !== false) setEpoch((e) => e + 1)
+    if (was === false && online !== false) setEpoch((e) => ({ n: e.n + 1, retried: false }))
   }
-  return <RailChallenge key={epoch} {...props} online={online !== false} onRetry={() => setEpoch((e) => e + 1)} />
+  return <RailChallenge key={epoch.n} {...props} online={online !== false} retried={epoch.retried} onRetry={() => setEpoch((e) => ({ n: e.n + 1, retried: true }))} />
 }
 
-function RailChallenge({ picked, now, pendingAt, spaceNote = true, online = true, onRetry }) {
+function RailChallenge({ picked, now, pendingAt, spaceNote = true, online = true, retried = false, onRetry }) {
   const titleId = useId()
+  const headRef = useRef(null)
+  const retryRef = useRef(null)
   const { challenge, participation } = picked
   const v = challenge.value || {}
   const tracker = trackerByUri(participation.value?.tracker)
@@ -109,9 +113,16 @@ function RailChallenge({ picked, now, pendingAt, spaceNote = true, online = true
   const waiting = offline ? 'The standings load when you’re online.' : space || rows.length || reads ? '' : 'Standings come online soon.'
   const note = loading ? '' : [gap || waiting, counts].filter(Boolean).join(' ')
 
+  useEffect(() => {
+    if (retried) headRef.current?.focus({ preventScroll: true })
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (retried && failed) retryRef.current?.focus({ preventScroll: true })
+  }, [retried, failed])
+
   return (
     <Card as="section" aria-labelledby={titleId} className={s.challenge}>
-      <Link to={challengePath(challenge.uri)} className={s.challengeHead}>
+      <Link ref={headRef} to={challengePath(challenge.uri)} className={s.challengeHead}>
         <RowIcon color={color} icon={<ChallengeIcon challenge={challenge} tracker={tracker} />} />
         <span className={s.challengeWords}>
           <h2 id={titleId} className={s.challengeName}>
@@ -139,12 +150,12 @@ function RailChallenge({ picked, now, pendingAt, spaceNote = true, online = true
         )
       )}
       {failed && (
-        <div className={s.challengeError}>
+        <div className={s.readError}>
           <p>
             <Icons.alert size={16} />
             The standings didn’t load just now.
           </p>
-          <Button variant="text" size="sm" onClick={onRetry}>
+          <Button ref={retryRef} variant="text" size="sm" onClick={onRetry}>
             Try again
           </Button>
         </div>

@@ -18,7 +18,8 @@ import { useSync } from '../../state/syncStore.js'
 import { pushToast } from '../../state/toastStore.js'
 import { Button, Empty, Field, IconButton, Icons, List, ListRow, Loading, PrivacyNote, Section, SkeletonRow } from '../../ui'
 import { Screen, ScreenBody, ScreenHeader } from '../../app/Screen.jsx'
-import { YOU_PATH, checkinSetupPath, useBack } from '../../app/nav.js'
+import { checkinSetupPath } from '../../app/nav.js'
+import { useYouBack } from '../../hooks/useYouBack.js'
 import { useMinute } from '../../hooks/useMinute.js'
 import { PRIVACY_LINE_REMINDING, deviceReminds } from '../../utils/reminders.js'
 import { MAX_CHECKINS, PRIVACY_LINE, checkinRow, dayAfter, moveIn, movedWords, pauseEndFor, pauseState, untilWords } from '../../utils/checkinSetup.js'
@@ -175,7 +176,8 @@ export default function Checkins() {
   // Reminders (P6.3; hooks/useReminders.js#useAppReminders keeps them in step):
   // with any on, this app's server holds this device's times for them.
   const privacyLine = deviceReminds(deviceSnap) ? PRIVACY_LINE_REMINDING : PRIVACY_LINE
-  const back = useBack(YOU_PATH, 'You')
+  // Opened from You or from Settings: the back link names the one it goes to.
+  const back = useYouBack('you')
   const titleId = useId()
   const listId = useId()
   const [wantOrdering, setOrdering] = useState(false)

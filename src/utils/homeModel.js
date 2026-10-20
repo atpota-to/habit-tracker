@@ -69,6 +69,19 @@ export const EVENING_FROM = '17:00'
 const DAY_LONG = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`
 const validDate = (d) => d instanceof Date && !Number.isNaN(d.getTime())
+
+/**
+ * Does an upcoming occurrence read as due now? A set time later today
+ * within SOON_MINUTES (D1 at 20:20, asking at 20:30: "6 to go", "It asks at
+ * 20:30, or start now"); a random moment never does. `next` is
+ * utils/checkin.js#nextOccurrence's. Home's hero and the sidebar's chip
+ * (hooks/useNextCheckin) both ask this, so they say the same at 20:20.
+ */
+export function dueSoon(checkin, next, now) {
+  if (next?.state !== 'upcoming' || !validDate(now) || !validDate(next.at)) return false
+  if (normalizeSchedule(checkin?.schedule).kind === 'random') return false
+  return next.date === dayKey(now) && (next.at.getTime() - now.getTime()) / 60000 <= SOON_MINUTES
+}
 const msOf = (x) => (validDate(x) ? x.getTime() : typeof x === 'string' ? Date.parse(x) : NaN)
 const lowerFirst = (s) => (s ? s.charAt(0).toLowerCase() + s.slice(1) : s)
 const live = (t) => t && !t.value?.archivedAt
@@ -245,7 +258,6 @@ function describe(r, ctx) {
   if (!progress.toGo) return null
   const slots = sched.kind === 'random' || sched.kind === 'count' ? slotProgress(checkin, device, recordsR, day, now, opts) : null
   const at = validDate(next.at) ? next.at : null
-  const minsAway = at ? (at.getTime() - now.getTime()) / 60000 : null
   const words = timeWords(progress.seconds)
   const weekly = sched.kind === 'count' && sched.period === 'week'
   const periodWord = weekly ? 'this week' : 'today'
@@ -313,7 +325,7 @@ function describe(r, ctx) {
           else line = isToday ? `The first moment comes ${between}, or answer now.` : `Between ${stretch.from} and ${stretch.to}.`
           subtitle = `Between ${stretch.from} and ${stretch.to}`
         }
-      } else if (isToday && minsAway != null && minsAway <= SOON_MINUTES) {
+      } else if (dueSoon(checkin, next, now)) {
         state = 'due'
         soon = true
         line = words
@@ -986,19 +998,24 @@ export function friendsToday(items, now, myDid = null) {
   return out.sort((a, b) => b.latest - a.latest)
 }
 
+/** What the friends strip and card say when the AppView's read failed (an error, with its icon). */
+export const FRIENDS_FAILED = 'Friends’ check-ins didn’t load just now.'
+
 /**
  * What the friends strip and card say when there are no rows, or '' when
  * there are rows to show, or null while loading. `configured` means the
  * AppView is set up, not that it is deployed (data-map §3.1), so an empty
  * read only says "no one checked in" once `live` (a read in this session
- * came back with something); offline it says so first.
+ * came back with something); offline it says so first; a read that didn't
+ * come back (`failed`) says so (FRIENDS_FAILED), as the challenge card
+ * beside it does, rather than passing for a dark AppView.
  */
-export function friendsQuiet({ configured, following, loading, people, online = true, live = false }) {
+export function friendsQuiet({ configured, following, loading, people, online = true, live = false, failed = false }) {
   if (!configured) return 'Friends’ check-ins are coming online.'
   if (!following) return 'Follow people to see their check-ins here.'
   if (!online) return 'Friends’ check-ins load when you’re online.'
   if (loading) return null
-  if (!(people || []).length) return live ? 'No one you follow has checked in today.' : 'Friends’ check-ins are coming online.'
+  if (!(people || []).length) return failed ? FRIENDS_FAILED : live ? 'No one you follow has checked in today.' : 'Friends’ check-ins are coming online.'
   return ''
 }
 

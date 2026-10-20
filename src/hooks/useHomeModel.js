@@ -6,7 +6,9 @@
 //   const home = useHomeModel()
 //   home.now, home.checkins (homeCheckins), home.soFar, home.newWeek,
 //   home.today ({ todo, done, all }), home.ledger (weekLedger props),
-//   home.letGo(catchUp) → undo(), home.status, home.counts, home.loadedAt
+//   home.letGo(catchUp) → undo(), home.status, home.counts, home.loadedAt,
+//   home.loadedBefore (this device has read the account: a load this session,
+//   or the one the snapshot was saved after, which knows the check-ins record)
 //
 // "Let it go" on last night's leftovers (D1b) stays on this device, as Later
 // does (D-2): a card put off for Later is let go by clearing that Later list;
@@ -17,7 +19,7 @@
 import { useCallback, useMemo } from 'react'
 import { useAuth } from './useAuth.js'
 import { useMinute } from './useMinute.js'
-import { useCheckinConfig, useCheckinOccurrences, useTrackers } from '../state/trackerStore.js'
+import { useCheckinConfig, useCheckinOccurrences, useCheckinsKnown, useTrackers } from '../state/trackerStore.js'
 import { clearLater, deviceSettingsFor, laterFor, letGoSet, setLater, setLetGo, useCheckinDevice } from '../state/checkinDevice.js'
 import { substrateOf } from '../constants/kinds.js'
 import { trackerPath } from '../app/nav.js'
@@ -49,6 +51,7 @@ export function useHomeModel() {
   const records = useCheckinOccurrences()
   const store = useTrackers()
   const { trackers, entriesByTracker, status, loadedAt } = store
+  const checkinsKnown = useCheckinsKnown()
   const device = useCheckinDevice()
   const letGoKeys = letGoSet(device)
   const now = useMinute()
@@ -87,7 +90,7 @@ export function useHomeModel() {
   }, [])
 
   const counts = useMemo(() => countsOf(trackers), [trackers])
-  return { ...model, now, status, did, letGo, counts, loadedAt: loadedAt || null, hasTrackers: counts.live > 0 }
+  return { ...model, now, status, did, letGo, counts, loadedAt: loadedAt || null, loadedBefore: !!loadedAt || checkinsKnown, hasTrackers: counts.live > 0 }
 }
 
 export default useHomeModel

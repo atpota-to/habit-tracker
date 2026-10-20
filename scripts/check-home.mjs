@@ -191,6 +191,11 @@ check('friends: quiet words never claim a quiet day the AppView can’t see', ()
   eq(H.friendsQuiet(base), 'Friends’ check-ins are coming online.', 'configured but dark reads the same as empty')
   eq(H.friendsQuiet({ ...base, live: true }), 'No one you follow has checked in today.')
   eq(H.friendsQuiet({ ...base, people: [{ did: 'x' }] }), '')
+  // A read that didn't come back says so, not "coming online"; offline first.
+  eq(H.friendsQuiet({ ...base, failed: true }), H.FRIENDS_FAILED)
+  eq(H.friendsQuiet({ ...base, failed: true, live: true }), 'Friends’ check-ins didn’t load just now.')
+  eq(H.friendsQuiet({ ...base, failed: true, online: false }), 'Friends’ check-ins load when you’re online.')
+  eq(H.friendsQuiet({ ...base, failed: true, people: [{ did: 'x' }] }), '', 'a failed refresh keeps what it had')
 })
 
 check('pick challenge: active, ending soonest, joined first', () => {
@@ -438,6 +443,18 @@ check('reminders: the words say so only when this device reminds (spec §10.10)'
   eq(H.remindsHere({ schedule: { kind: 'count', count: 2, period: 'week' } }, { remind: true }), false, 'a count check-in has no moment to remind at')
   eq(H.remindsHere({ schedule: { kind: 'times', count: 1 } }, { remind: true, times: ['07:00'] }), true)
   eq(H.remindsHere({ schedule: { kind: 'times', count: 1 } }, { times: ['07:00'] }), false)
+  // On here, but a reminder can't reach this device (the server's setup
+  // unknown or off, notifications not allowed: hooks/useRemindersLive): the
+  // same words as off, as the setup row doesn't show it on either.
+  eq(H.remindsHere({ schedule: { kind: 'times', count: 1 } }, { remind: true, times: ['07:00'] }, false), false)
+  const dead = modelOf({ ...stateOf('artboard', '2026-10-18T20:20', '2026-10-18T14:00'), remindersLive: false })
+  eq(dead.checkins.upcoming.line, '6 trackers, about 2 minutes. You can start it early.')
+  const deadDone = modelOf({ ...stateOf('evening:done', '2026-10-18T21:14', '2026-10-18T21:40'), remindersLive: false })
+  eq(deadDone.checkins.upcoming.line, '2 trackers, under a minute.')
+  const rndSt = stateOf('random-due', '2026-10-18T09:00', '2026-10-18T09:00')
+  const deadRnd = modelOf({ ...rndSt, deviceFor: (id) => (id === 'mood-sample' ? { window: { from: '10:00', to: '20:00' }, remind: true } : rndSt.deviceFor(id)), remindersLive: false })
+  const deadMood = [deadRnd.checkins.hero, deadRnd.checkins.upcoming, ...deadRnd.checkins.others].find((d) => d && d.id === 'mood-sample')
+  assert.ok(/^The first moment comes between/.test(deadMood?.line || ''), `random, can't reach: ${deadMood?.line}`)
 })
 
 check('a random moment waiting gets the hero; the evening is a row', () => {
@@ -674,6 +691,24 @@ check('let go: kept on this device, read by the sidebar as by Home', () => {
   device.forgetCheckinDeviceAccount(PREVIEW_DID)
   eq(memory.has(device.CHECKIN_DEVICE_KEYS.letGo(PREVIEW_DID)), false, 'sign-out forgets it')
   device.initCheckinDevice(null)
+})
+
+check('due soon: the sidebar’s chip and Home’s hero say the same inside the hour', () => {
+  // hooks/useNextCheckin words the chip from soonestCheckin's next, asking
+  // dueSoon as Home's hero does: "6 to go" at 20:20 for 20:30, not "Next at".
+  const at = (now) => {
+    const st = stateOf('artboard', '2026-10-18T14:00', now)
+    return { st, top: soonestCheckin(st.config, st.deviceFor, st.records, st.now), home: H.homeCheckins(st) }
+  }
+  const soon = at('2026-10-18T20:20')
+  eq(soon.top.next.state, 'upcoming')
+  eq(H.dueSoon(soon.top.checkin, soon.top.next, soon.st.now), true)
+  eq([soon.home.hero?.id, soon.home.hero?.soon], [soon.top.checkin.id, true])
+  const later = at('2026-10-18T19:00')
+  eq(H.dueSoon(later.top.checkin, later.top.next, later.st.now), false, 'an hour and a half away: Next at 20:30')
+  eq(later.home.hero, null)
+  eq(later.home.upcoming.headline, 'Next at 20:30')
+  eq(H.dueSoon({ schedule: { kind: 'random', count: 2 } }, { state: 'upcoming', date: '2026-10-18', at: new Date('2026-10-18T20:30') }, new Date('2026-10-18T20:20')), false, 'a random moment never reads as due')
 })
 
 console.log(`check-home: ${passed} passed, ${failed} failed`)

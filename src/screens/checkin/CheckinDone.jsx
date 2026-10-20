@@ -100,7 +100,8 @@ export default function CheckinDone() {
   )
 
   // The first load failed with nothing cached (the gate lets the app run):
-  // nothing to sum up yet, and no skeleton that never resolves.
+  // nothing to sum up yet, and no skeleton that never resolves. The app's own
+  // toast says so as it happens, so this isn't announced again.
   if (st.status === 'error') {
     return (
       <Screen name="checkin-done" labelledBy={titleId} className={s.screen}>
@@ -113,7 +114,6 @@ export default function CheckinDone() {
             className={s.empty}
             icon={<Icons.alert size={22} />}
             title="Your trackers didn’t load"
-            live
             action={
               <>
                 <Button onClick={() => refresh()}>Try again</Button>
