@@ -14,6 +14,10 @@
 //
 // Accounts you blocked, or who blocked you, are left out (`blockedDids`).
 //
+// Signed out (a visitor, P6.19) a public challenge's notes are read from the
+// AppView as anyone's are; a group's are never read (a space read needs a
+// session), and `post` refuses.
+//
 // A read that didn't come back (the AppView, your repo or the group's
 // members not answering, or offline) sets `failed`, which is not the same as
 // nobody having left a note: what did come back still shows, `retry()` reads
@@ -121,7 +125,7 @@ export function useChallengeNotes(challenge) {
       failed = true
     }
     const load = space
-      ? oauthClient?.readSpace
+      ? myDid && oauthClient?.readSpace
         ? readGroup(oauthClient, space, uri)
         : Promise.resolve({ notes: [], partial: false })
       : Promise.all([
@@ -164,7 +168,7 @@ export function useChallengeNotes(challenge) {
   const post = useCallback(
     async (raw) => {
       const text = String(raw || '').trim()
-      if (!text || busy || !uri) return false
+      if (!text || busy || !uri || !myDid) return false
       setBusy(true)
       try {
         const res = await postComment({

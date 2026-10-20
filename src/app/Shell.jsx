@@ -36,6 +36,7 @@ import SkipLink from './SkipLink.jsx'
 import BootScreen from './BootScreen.jsx'
 import PublicLayout from './PublicLayout.jsx'
 import { useRouteFocus } from './useRouteFocus.js'
+import { APP_NAME } from '../constants/app.js'
 import s from './Shell.module.css'
 
 function useAccount() {
@@ -89,6 +90,7 @@ function AppShell({ booting, children }) {
         <Sidebar
           as="aside"
           label="App"
+          appName={APP_NAME}
           items={items4}
           current={current}
           linkAs={Link}

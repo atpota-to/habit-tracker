@@ -32,6 +32,13 @@
 //   On a card of several entries each
 //   choice names its entry ("Take Water off your profile", "Delete Run
 //   8.4 km"); the lead comes first.
+// - Signed out (a public page: the profile's check-ins, the activity page;
+//   P6.19, D-22) the card reads only, wherever it is drawn: the likes are a
+//   figure, not a button (only where the count is known, as above), Replies
+//   still opens the thread (the entry's page on a phone, inline and read
+//   only on desktop; on the activity page, where the thread is always open,
+//   the replies are a figure too), and there is no More, no gate line and
+//   no reply field (utils/friendsFeed.js cardGate, hooks/useThread).
 import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { FeedCard, Icons, Menu } from '../../ui'
@@ -53,6 +60,7 @@ import { pushToast } from '../../state/toastStore.js'
 import { FEED_SUBJECT_COLLECTION } from '../../services/feedService.js'
 import { useFriendsAppView } from '../../hooks/useFriendsAppView.js'
 import { useOwnRecords } from '../../hooks/useOwnRecords.js'
+import { useSignedOut } from '../../hooks/useSignedOut.js'
 import { unlike, useUnliked } from '../../hooks/useUnliked.js'
 import { primeSupporters, useIsSupporter } from '../../hooks/useSupporters.js'
 import { deleteEntry } from '../../utils/entryActions.js'
@@ -96,6 +104,7 @@ export function ownEntryOf(item, trackers, entriesByTracker) {
 export default function FriendCard({ card, viewerDid, now, layout = 'phone', headingLevel = 2, thread, expanded = false, onToggleThread, threadCount, onThreadCount, mod, onDeleted, countsReady = true }) {
   const { likes, trackers, entriesByTracker } = useTrackers()
   const av = useFriendsAppView()
+  const signedOut = useSignedOut()
   const [threadState, setThreadState] = useState(null)
   // The entry with photos waiting on "Delete it?" (kept after close for the
   // sheet's exit), and the answer deleteEntry is waiting for.
@@ -168,7 +177,9 @@ export default function FriendCard({ card, viewerDid, now, layout = 'phone', hea
   const focusReply = () => document.getElementById(threadId)?.querySelector('input, textarea')?.focus()
   const replies =
     mode === 'open'
-      ? { count: replyCount, expanded: true, controls: threadId, onClick: focusReply }
+      ? signedOut
+        ? { count: replyCount, readOnly: true }
+        : { count: replyCount, expanded: true, controls: threadId, onClick: focusReply }
       : mode === 'toggle'
         ? { count: replyCount, expanded, controls: threadId, onClick: () => onToggleThread?.(card.id) }
         : { count: replyCount, onClick: () => go(activityPath(lead.uri), { state: { hint: { item: lead, items: card.items } } }) }
@@ -217,7 +228,7 @@ export default function FriendCard({ card, viewerDid, now, layout = 'phone', hea
       },
     }))
     more = <Menu label={`More: who can see or delete ${listWords(names.map((n) => n.long))}`} items={[...shown, ...deletes]} />
-  } else if (!mine && card.actorDid && mod) {
+  } else if (!mine && !signedOut && card.actorDid && mod) {
     // Report each entry on the card, the lead first ("Report Run 8.4 km"; a
     // card of one says "Report this check-in"), then block them.
     const theirs = [lead, ...card.items.filter((i) => i !== lead)].filter((i) => i?.uri && i.type !== 'milestone' && !i.live)
@@ -240,9 +251,11 @@ export default function FriendCard({ card, viewerDid, now, layout = 'phone', hea
   }
 
   // A project step or a running clock has no entry to answer; a gated card
-  // says who can respond instead of offering buttons that refuse.
+  // says who can respond instead of offering buttons that refuse. Signed out
+  // the figures stand alone and the thread opens to read.
   const answerable = !!lead?.uri && lead.type !== 'milestone' && !lead.live
   const gateNote = answerable && !allowed && reason ? <p className={s.gateNote}>{reason}</p> : null
+  const reads = answerable && (allowed || signedOut)
   const threadEl = (
     <FeedThread
       id={threadId}
@@ -269,11 +282,11 @@ export default function FriendCard({ card, viewerDid, now, layout = 'phone', hea
         meta={words.meta}
         items={words.chips}
         notes={words.notes}
-        likes={answerable && allowed ? { count: likeCount, pressed: liked, onToggle: toggleLike } : undefined}
-        replies={answerable && allowed ? replies : undefined}
+        likes={answerable && signedOut ? { count: likeCount, readOnly: true } : answerable && allowed ? { count: likeCount, pressed: liked, onToggle: toggleLike } : undefined}
+        replies={reads ? replies : undefined}
         more={more}
       >
-        {mode === 'open' ? threadEl : gateNote || (mode === 'toggle' && expanded && answerable && allowed ? threadEl : null)}
+        {mode === 'open' ? threadEl : gateNote || (mode === 'toggle' && expanded && reads ? threadEl : null)}
       </FeedCard>
       {ask.item && <DeletePhotosSheet open={ask.open} item={ask.item} onClose={() => settle(false)} onConfirm={() => settle(true)} />}
     </>

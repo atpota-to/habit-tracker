@@ -128,7 +128,8 @@ A run exits 1, listing every problem with its size, theme and path, when:
 - the page logs a `console.error` (React's StrictMode warnings print there,
   so the UI must be warning-free), throws a `pageerror`, shows the Vite error
   overlay, or leaves `#root` empty;
-- a `--click`/`--type`/`--press`/`--goto` step fails;
+- a `--click`/`--type`/`--press`/`--goto` step fails, or an `--absent`
+  control shows;
 - the **DOM contract** breaks: `html[data-app]` is not the phase expected;
   there is not exactly one `<main>`, it is not `main#main`, it has no
   `data-screen` or its `tabindex` is not `-1`; the route error screen
@@ -139,13 +140,41 @@ A run exits 1, listing every problem with its size, theme and path, when:
 - neither web font loaded (the page fell back to the system sans);
 - with `--expect <key>` or under `--all`: the target did not land on
   `main[data-screen="<key>"]`, or a redirect ended at the wrong address;
+  with `--expect-path`, the target ended anywhere else;
 - without `--social`, a request reached the fake AppView's path (a reused
   server pointing `VITE_SUPABASE_URL` there; a reused server that doesn't fit
-  the run is refused before anything is shot).
+  the run is refused before anything is shot);
+- **signed out** (`--logged-out`, and `--all`'s signed-out rows), until a
+  step signs in:
+  - on a public page (`app/gate.js#signedOutView` says `public`: a profile,
+    a tracker, a challenge, a check-in): there is not exactly one
+    `[data-shell="public"]`, a `[data-shell="signin"]` shows, the bar outside
+    `main` doesn't show exactly one link named "Sign in" (to `/sign-in`) and
+    one named "Create an account" (to `/create-account`), the screen key is
+    not the page's own (`app/nav.js#publicPageOf`: `profile`, `tracker`,
+    `challenge`, `activity`), or a region is still `aria-busy` at the shot
+    (a failure here, not a note: a visitor's page has nothing to wait for,
+    unless `--appview hold` holds it on purpose);
+  - on any other address: the public layout shows, or the sign-in's (or the
+    landing's) `[data-shell="signin"]` doesn't, or the screen key is not
+    `landing` (`/`), `create-account` or `sign-in`;
+  - with no steps, the page moved: it must stay at its address, less the
+    `ref`, `session`, `did` and `error` the app takes off at boot;
+  - the page called a BFF route that needs a session (`/oauth/proxy`,
+    `/oauth/upload-blob`, `/moderation/report`, `/spaces/read`,
+    `/api/stripe/*`, `/push/*` but `GET /push/config`): it is answered 401,
+    as the real backend answers, and listed;
+  - anything but a GET, HEAD or OPTIONS went to the fake AppView or to another
+    host: a public page writes nothing;
+- **back from signing in** (a step went through the fake `/oauth/login`):
+  `html[data-app]` is not `ready` (the scenario's signed-in phase), the
+  address is not where the steps started (or `--expect-path`'s), or it still
+  carries `session`, `did`, `ref` or `error`; the fake `/oauth/login` was
+  asked to return to another origin, or to an address carrying those.
 
 A failed target is still shot, so the PNG shows what went wrong. A region left
-`aria-busy="true"` at the shot, and a module `--preload` couldn't import, are
-printed as notes, not failures.
+`aria-busy="true"` at the shot (but on a public page signed out), and a module
+`--preload` couldn't import, are printed as notes, not failures.
 
 ## Flags
 
@@ -169,6 +198,9 @@ printed as notes, not failures.
 --clock <iso|live>   the browser clock only (default: pinned to --now); `live` lets it run
 --tz <IANA>          the time zone for the fixture and the browser (default this machine's)
 --expect <key>       fail unless every target lands on main[data-screen="<key>"]
+--expect-path <p>    fail unless every target ends at that address (pathname + query as the
+                     app leaves it, so no ref; a path or a shortcut: person:Mira). Back from
+                     signing in, the default is where the steps started
 --click <text>       after load, click the control with that accessible name: button, link,
                      tab, radio, checkbox, switch, option, menuitem(radio|checkbox); exact name
                      first, then substring, then any visible text. Repeatable, in order.
@@ -178,6 +210,10 @@ printed as notes, not failures.
                      (the report sheet's Send offline) is pressed anyway, as a person can
 --type <text>        type into the focused element
 --press <key>        press a key (Enter, Escape, Space, n, /)
+--absent <text>      a step: fail if a control (a button, link, tab, … as --click finds them,
+                     or a text field) named exactly <text> shows; ~<text> for a name containing
+                     it, any case (~More: finds "More: report or block Sam"). Signed out:
+                     --logged-out person:Mira --absent Follow --absent ~More:
 --goto <path>        move the loaded app to <path> (or a shortcut: checkin:evening, detail:Run)
                      without a reload, through the app's router (app/nav.js#go; a pushState and
                      a popstate event if that can't be had), then wait for its screen. A step,
@@ -188,7 +224,7 @@ printed as notes, not failures.
 --safe-area [t,b]    stand in for a notch phone: sets --safe-top/--safe-bottom (default 59,34,
                      an iPhone 15 Pro; src/ui/tokens.css feeds both from env()) and tints the
                      two bands iOS would cover
---logged-out         nobody signed in (below)
+--logged-out         nobody signed in: the landing, the public pages, the sign-in (below)
 --booting            the boot screen (below)
 --spaces             serve atproto Spaces (below)
 --social             light the AppView up with the social fixture (below)
@@ -225,6 +261,8 @@ printed as notes, not failures.
                      lacks, which says it didn't load rather than gone)
 --no-shortcuts       turn this device's keyboard shortcuts off (tracker-keyboard-shortcuts = 0)
 --jobs <n>           browser contexts in parallel (default 4, max 8)
+--list               print each target's file name, path and expected screen key, and exit
+                     (no server, no browser): what a run would shoot
 --out <dir>          default scripts/preview/out (use your own when several people shoot at once)
 --keep               leave the dev server running and print its URL
 --verbose            echo every console message, page error and failed request, every write
@@ -243,7 +281,10 @@ is named from it: `/` → `home`, `/trackers/board` → `trackers-board`,
 `/check-in/evening` → `check-in-evening`, a tracker permalink →
 `tracker-run`, `…/history` → `tracker-run-history`, `…/edit/goal` →
 `tracker-run-edit-goal`, `/profile/<Mira's did>/people` →
-`profile-mira-people`, `/activity/<did>/<rkey>` → `activity-run-2026-10-17`,
+`profile-mira-people` (by handle too: `/profile/miraokafor.bsky.social`),
+the account's own profile → `profile-alex` (You is `/profile`, `profile`),
+`/activity/<did>/<rkey>` → `activity-run-2026-10-17`, a record permalink of a
+challenge or an entry → `permalink-challenge-…`, `permalink-mira-activity-…`,
 a record in a space → `space-tracker-resting-pulse`.
 
 ```
@@ -263,9 +304,14 @@ detail:Run                   the tracker's page        (also tracker:Run)
 history:Run  log:Run         …/history, …/log
 settings:Run  settings:Run/goal   …/edit, …/edit/goal
 activity:Run                 /activity/<did>/<rkey> of its latest entry
+activity-link:Run            the same entry at its record permalink, /profile/<did>/<entry nsid>/<rkey>
 checkin:evening  done:morning  checkins:evening  checkins:new
 challenge:"Autumn kilometres"     /challenge/<did>/<rkey>
+challenge-link:"Autumn kilometres"   its record permalink, /profile/<did>/<challenge nsid>/<rkey>:
+                             the address a challenge's share link opens
 person:Mira  person:Mira/people   /profile/<Mira's did>[/people]
+person:Alex  person:me[/<tab>]    the account's own, /profile/alexrivera.bsky.social (by handle,
+                             as its share link names it)
 folder:Body                  the folder permalink (redirects to /trackers?group=folder)
 space:"Resting pulse"        the record in the personal space (with --spaces)
 board:"Weekly review"        /trackers/board?board=<rkey> (with --variant dashboards)
@@ -274,7 +320,8 @@ board:"Weekly review"        /trackers/board?board=<rkey> (with --variant dashbo
 These look names up in the fixture the targets are shot against, so
 `--variant journal detail:Sky` and `--variant connected settings:Posts` work
 (a record only a variant has keeps its rkey in the file name, as before).
-With `--social`, a shortcut can name someone else:
+With `--social` or `--logged-out` (the people's repos are served under
+both), a shortcut can name someone else:
 
 ```
 activity:Mira                the lead (Run, where the likes hang) of her newest public card,
@@ -282,20 +329,29 @@ activity:Mira                the lead (Run, where the likes hang) of her newest 
                              not D11's four-chip card. For D11's and DD5's thread on the full
                              card, open it from the feed: /friends --click "Replies, 1"
 activity:Mira/Reading        her newest entry on that tracker (an unlisted one too: Mira/Mood)
+activity-link:Mira[/<T>]     the same at the entry's record permalink
 detail:Mira/Run              her tracker's page (read off her PDS)
+history:Mira/Run  log:Mira/Run  settings:Mira/Run[/<section>]   its sub-pages (signed out, /history
+                             is the tracker's page, /log and /edit the sign-in)
 person:Rowan[/<tab>]         anyone named in the social fixture, the group members too
                              (and blocked-one, blocked-two: the profile with the blocked banner,
                              shot as profile-blocked-one, profile-blocked-two)
 challenge:"100 km in November"   a challenge someone else made (Alex's resolve as above)
+challenge-link:"100 km in November"   its record permalink
 ```
+
+Without either flag, `detail:Mira/Run` and the rest say they need one.
 
 The legacy `sheet:` targets are gone: every flow is a path (`/trackers/new`,
 `/check-in/evening`), and the app-wide overlays (the log sheet, the composer)
 are opened with `--click` from the screen that owns them.
 
 A non-default scenario renames the file, so shots never overwrite each
-other: `--logged-out` gives `landing` (`/`), `sign-in` (`/sign-in`),
-`sign-in-<name>` (any other path) and `create-account`; `--booting` gives `booting`; a variant is appended
+other: `--logged-out` gives `landing` (`/`; `landing-<query>` with one),
+`sign-in` (`/sign-in`), `create-account`, `public-<name>` on a public page
+(`public-profile-mira`, `public-mira-tracker-run`) and `sign-in-<name>` on
+any other path, which draws the sign-in (`sign-in-friends`); a name an
+`--all` row gives itself is kept; `--booting` gives `booting`; a variant is appended
 (`home-evening-2`), and `--spaces` adds `-with-spaces` (`settings-with-spaces`;
 `/settings/spaces` is `settings-spaces` without the flag and
 `settings-spaces-with-spaces` with it; a space record's own name already
@@ -310,7 +366,7 @@ order: `-social`, `-appview-<mode>`, `-unread`, `-referral`, `-referrals-<n>`,
 ## `--all`
 
 Every row of the route table (`src/app/routes.jsx`, spec §6), at phone and
-desktop in light and dark (220 shots in about three minutes). Each target is
+desktop in light and dark (288 shots in about five and a half minutes). Each target is
 checked against the screen key it must land on, and each redirect against the
 address it must end at:
 
@@ -322,27 +378,87 @@ address it must end at:
 | legacy addresses | `/feed`, `/challenges`, `/challenges/new` (to `/friends/groups/new`), `/insights`, `/folder/new`, `/log`, `/quick-log`, `/record`, `/sign-in` and `/create-account` while signed in | the redirect targets |
 | not found | `/timer/reconcile`, `/compose` | `not-found` |
 | the gate | `/` signed out (the landing), `/trackers/board` signed out (the sign-in at a deep link), `/create-account` signed out, `/` on the `first-run` variant, `/` with the session held | `landing`, `sign-in`, `create-account`, `first-run`, `booting` |
+| signed out: the public pages (P6.19), with the people's repos served and the AppView dark (as `--logged-out`) | Mira's profile and her `/followers`, Alex's own profile by handle (just a profile signed out); Mira's Run and its `/history`; `/challenge/…` (Autumn kilometres) and its record permalink; `/activity/…` (Mira's lead) and the entry permalink | `profile`, `tracker`, `challenge`, `activity`, each in the public layout with its bar (`public-…` files) |
+| signed out: the sign-in next to them | Mira's Run `/edit` and `/log`, the folder permalink, Resting pulse in the personal space (the space form needs a session), an unknown nsid, `/profile`, `/profile/edit`, `/friends` | `sign-in` (`sign-in-…` files) |
 
 `--all` takes `--size`, `--theme`, `--os`, `--now`, `--clock`, `--tz`,
 `--out`, `--wait`, `--full`, `--jobs`, `--safe-area`, `--no-shortcuts`,
 `--tag` and the run-wide flags (`--social`, `--referral`, `--referrals`,
 `--stripe`, `--bsky-profile`, `--offline`, `--preload`, `--cold`, `--share`, which then apply to every
 row; `--share` leaves the first-run row, which has no trackers, as it is); it refuses
-targets, steps (`--goto` too), `--first-load` (its rows couldn't land) and the scenario flags, which it sets per row itself. When a screen lands, add its route here if it has a new address.
+targets, steps (`--goto` too), `--first-load` (its rows couldn't land), `--expect`,
+`--expect-path` and the scenario flags (`--logged-out` among them: its signed-out rows
+are its own), which it sets per row itself. When a screen lands, add its route here if
+it has a new address. `--all --list` prints the rows without shooting them.
 
-## `--logged-out` (the sign-in)
+## `--logged-out` (a visitor: the landing, the public pages, the sign-in)
 
-The page a stranger sees. The fake BFF answers `/oauth/session` with
-`{authenticated: false}` and only the theme is seeded (no session hint, no
-token, no cache), so the gate settles on `data-app="signed-out"`: `/` renders
-the landing (`data-screen="landing"`), any other path the sign-in
-(`data-screen="sign-in"`, and returns there after OAuth), `/create-account`
-Create an account (`data-screen="create-account"`), all inside
-`[data-shell="signin"]`.
+The browser of someone who isn't signed in. Only the theme is seeded (no
+session hint, no token, no cache) and the fake BFF knows no session, so the
+gate settles on `data-app="signed-out"` and the address decides what draws
+(`app/gate.js#signedOutView`):
+
+- `/` is the landing (`data-screen="landing"`) and `/create-account` Create an
+  account (`create-account`), both in `[data-shell="signin"]`;
+- a **public page** (P6.19, D-22; `app/nav.js#publicPageOf`) reads read-only
+  in the public layout (`[data-shell="public"]`): a profile and its tabs
+  (`/profile/<actor>[/<tab>]`, by DID or handle, the account's own too), a
+  tracker and its `/history` (`tracker`), a challenge (`/challenge/<did>/<rkey>`
+  and its record permalink) and a check-in (`/activity/<did>/<rkey>` and the
+  entry permalink). Its bar holds the way in, Create an account and Sign in:
+  a banner above the page on desktop, the foot on a phone. Files are named
+  `public-<name>`;
+- any other address draws the sign-in there (`sign-in`, and returns there
+  after OAuth): `/friends`, `/profile`, a tracker's `/edit` and `/log`, a
+  folder, the space form. Files are named `sign-in-<name>`.
+
+**What a visitor reads.** As in production, the PLC directory, the people's
+PDS and the public Bluesky API answer (`socialNet.mjs`, over the social
+fixture): their profiles, DID documents and public repos; Alex's repo there is
+the harness's live one, without the three records `--social` adds. The AppView
+stays dark (`VITE_SUPABASE_URL` unset), so a page shows what it read off the
+owner's PDS and says the rest is coming online. `--social` lights the AppView
+too (`--appview hold|error|empty` misbehaves as it does signed in). The
+social shortcuts work without `--social`: `person:Mira`, `detail:Mira/Run`,
+`history:Mira/Run`, `activity:Mira`, `"challenge:100 km in November"`,
+`challenge-link:…`, `person:Alex`. With no viewer nobody's blocks apply, so
+under `--social` Mira's lead reads 4 likes and 2 replies (blocked-one's among
+them), not the 3 and 1 Alex sees (`check-preview-social`'s stranger group).
+
+**Nothing writes.** Until a step signs in, a call to a BFF route that needs a
+session is answered 401, as the real backend answers it, and is a failure, and
+so is any write to the AppView or to another host ("Failure checks"): a public
+page reads the owner's PDS and the AppView directly, and has nothing to send.
+
+**The sign-in round trip.** Signing in from a step comes straight back. The
+bar's Sign in leads to `/sign-in` carrying the page (router state `from`); a
+handle typed there and Enter call `login()`, which sends the browser to the
+fake `/oauth/login`; that answers 302 to the `redirect_uri` the app passed,
+with `?session=<token>&did=<the fixture DID>`, as the backend's callback does
+(any handle signs in as the fixture account; Create an account's host does
+too). The app takes the token, `/oauth/session` accepts it, the account loads
+as on a new device (no snapshot, no check-in times, every notification new),
+and the run waits for the app again on the new document. Then it must be
+`ready` at the address the steps started from (or `--expect-path`'s), with no
+`session`, `did`, `ref` or `error` left on it. The file keeps the target's
+name (`public-profile-mira-signin` with `--tag signin`), and the next target
+starts signed out again. The handle field needs a click first: a route change
+puts the focus on `<main>`.
+
+`--absent <name>` checks a control is not there (`--absent Follow`,
+`--absent ~More:` for any More menu), so "nothing that writes" can be asserted
+as well as read off the PNG.
 
 ```
 node scripts/preview/shoot.mjs / /sign-in /create-account --logged-out --size both --theme both
 node scripts/preview/shoot.mjs / --logged-out --click "Create an account" --tag hosts
+node scripts/preview/shoot.mjs --logged-out person:Mira detail:Mira/Run activity:Mira "challenge:100 km in November" --size both --theme both
+node scripts/preview/shoot.mjs --logged-out --social person:Mira person:Mira/check-ins "challenge-link:Autumn kilometres" --size both --theme both
+node scripts/preview/shoot.mjs --logged-out person:Alex "/profile/miraokafor.bsky.social?ref=miraokafor.bsky.social" history:Mira/Run
+node scripts/preview/shoot.mjs --logged-out /friends settings:Mira/Run folder:Body          # still the sign-in
+node scripts/preview/shoot.mjs --logged-out --social activity:Mira --absent Like --absent "~Reply to" --absent ~More:   # nothing that writes
+node scripts/preview/shoot.mjs --logged-out --social person:Mira --click "Sign in" --click "Your handle" \
+  --type alexrivera.bsky.social --press Enter --expect profile --tag signin              # the round trip
 ```
 
 ## `--booting` (the boot screen)
@@ -443,6 +559,8 @@ real state until the consumer deploys. `--social` lights it up:
   PDS `https://pds.preview.test`, which serves their repos (`getRecord`,
   `listRecords` newest first with a cursor, `describeRepo`). Alex's own repo
   there is the harness's live one, so a write in a click path reads back.
+  `--logged-out` serves these hosts too, with the AppView left dark unless
+  `--social` is on as well (see "`--logged-out`").
 - **Alex's own repo** gains three records, under `--social` only: the like on
   Mira's Run (D11 and DD5 draw her heart filled) and `app.bsky.graph.follow`
   records for Priya and Ben, which `getFollows` answers from (DD5's "You follow
@@ -957,6 +1075,12 @@ are the label ids every tracker's `color` field stores, resolved through
 - **No images.** Entry image blobs are not in the fixture; `getBlob` would
   have to be stubbed with real bytes. Avatar and banner are omitted from the
   profile record for the same reason.
+- **A sign-in always succeeds.** The fake `/oauth/login` sends every handle
+  straight back signed in as the fixture account, so a failed OAuth trip
+  can't be driven; the backend sends one to the landing with `?error=<code>`,
+  so shoot `--logged-out "/?error=access_denied"` for its words. A share
+  link's `/s` (a Vercel function) can't be shot either: shoot the path it
+  redirects to.
 - **Some failures can't be shot.** A failed older page (Show older on the
   feeds, a profile's activity or Notifications: `--appview error` fails the
   first page too), a failing people search (the public Bluesky AppView's

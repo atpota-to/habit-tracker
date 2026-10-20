@@ -12,6 +12,8 @@
 //     online; a group's are read across its members today.
 //   - Each note someone else left has a More menu: report it (the one report
 //     sheet, "Report this note") and block whoever left it.
+//   - Signed out (a visitor, P6.19) the notes are read only, with no More
+//     menu and no line under them: the public bar is the way in.
 //   - A read that didn't come back says so over the notes it has, with Try
 //     again (screens/friends/ReadFailed.jsx), never as a challenge nobody
 //     left a note on: the card stays even for someone who can't post.
@@ -26,6 +28,7 @@ import { personWords } from '../../utils/moderation.js'
 import { reportItem } from '../moderation/items.jsx'
 import { useModeration } from '../profile/Moderation.jsx'
 import { useAuth } from '../../hooks/useAuth.js'
+import { useSignedOut } from '../../hooks/useSignedOut.js'
 import { spaceOf } from '../../state/trackerStore.js'
 import { useSync } from '../../state/syncStore.js'
 import { useProfiles } from '../../hooks/useProfiles.js'
@@ -44,16 +47,18 @@ export default function Notes({ challenge, canPost = false, readOnlyLine = '', d
   const [value, setValue] = useState('')
   const box = useRef(null)
   const { session } = useAuth()
+  const signedOut = useSignedOut()
+  const poster = canPost && !signedOut
   // Yours reads "You", with your own initials on the avatar.
   const myInitials = initialsOf(session?.displayName || session?.handle || '')
   const mod = useModeration()
   const rows = notes.map((n) => {
     const name = noteAuthor(n, byDid.get(n.did), { space })
-    const more = n.mine ? null : noteMenu(n, byDid.get(n.did), session?.did || null, mod)
+    const more = n.mine || signedOut ? null : noteMenu(n, byDid.get(n.did), session?.did || null, mod)
     return { id: n.id, name, initials: n.mine && myInitials ? myInitials : undefined, text: n.text, ...(more ? { more } : {}) }
   })
 
-  if (!canPost && !rows.length && !failed) return null
+  if (!poster && !rows.length && !failed) return null
 
   const send = async (text) => {
     if (!(await post(text))) return
@@ -71,13 +76,13 @@ export default function Notes({ challenge, canPost = false, readOnlyLine = '', d
     <ReadFailed onRetry={retry} busy={retrying} offline="The notes load when you’re back online." className={s.notesFailed}>
       Couldn’t load the notes.
     </ReadFailed>
-  ) : loading && canPost ? (
+  ) : loading && poster ? (
     <Loading label="Loading the notes" className={s.noteSkeleton}>
       <Skeleton circle size={32} />
       <Skeleton width="60%" height={14} />
     </Loading>
   ) : null
-  const body = canPost ? (
+  const body = poster ? (
     <div className={s.notes} ref={box}>
       {trouble}
       <FeedReplies
@@ -94,7 +99,7 @@ export default function Notes({ challenge, canPost = false, readOnlyLine = '', d
     <div className={s.notes}>
       {trouble}
       <FeedReplies readOnly replies={rows} />
-      {readOnlyLine && <p className={s.note}>{readOnlyLine}</p>}
+      {readOnlyLine && !signedOut && <p className={s.note}>{readOnlyLine}</p>}
     </div>
   )
   return (
@@ -108,7 +113,7 @@ export default function Notes({ challenge, canPost = false, readOnlyLine = '', d
           {body}
         </Section>
       )}
-      {mod.dialogs}
+      {!signedOut && mod.dialogs}
     </>
   )
 }

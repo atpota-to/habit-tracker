@@ -3,6 +3,7 @@ import { useTrackers } from '../state/trackerStore.js'
 import { getRecordFromPds } from '../utils/didResolver.js'
 import { isSpaceUri, spaceOfUri } from '../utils/spaceUri.js'
 import { useAuth } from './useAuth.js'
+import { useSignedOut } from './useSignedOut.js'
 import { groupChallengeByUri, loadGroupChallenges } from './useGroupsChallenges.js'
 
 /*
@@ -19,6 +20,9 @@ import { groupChallengeByUri, loadGroupChallenges } from './useGroupsChallenges.
  *     isn't its owner holds nothing of it in their own repo.
  *   - Public challenges read are kept on this device per account, so a
  *     joined one still opens offline (it is a public record already).
+ *   - Signed out (a visitor, P6.19) a public challenge reads as above; one
+ *     in a space is never read (the read needs a session, so it could only
+ *     fail as "the host didn't answer"): useChallengeRecord says `members`.
  */
 
 const PUBLIC_URI = /^at:\/\/([^/]+)\/([^/]+)\/([^/]+)$/
@@ -153,26 +157,31 @@ export function useChallengeReads() {
  * `initial` (a challenge value the caller already holds) shows at once while
  * the record is read; the record wins when it lands.
  *
- * Returns `{ challenge, local, loading, missing, unreachable, retry }`:
+ * Returns `{ challenge, local, loading, missing, unreachable, members, retry }`:
  * `challenge` is `{ uri, value }` or null, `local` whether it came from the
  * store, `missing` that it is gone (deleted, or not in a group you are in),
  * `unreachable` that it couldn't be read just now (offline, a host that
- * didn't answer), `retry()` reads again.
+ * didn't answer), `members` that it is in a group's space and nobody is
+ * signed in (only its members can read it, once signed in; nothing was
+ * read), `retry()` reads again.
  */
 export function useChallengeRecord(uri, { initial = null } = {}) {
   const { challenges } = useTrackers()
   const { oauthClient, session: auth } = useAuth()
   const did = auth?.did || null
+  const members = useSignedOut() && !!uri && isSpaceUri(uri)
   useChallengeReads()
   const local = (uri && (challenges || []).find((c) => c.uri === uri)) || null
   const hasLocal = !!local
   const [tries, setTries] = useState(0)
 
   useEffect(() => {
-    if (!uri || hasLocal) return
+    if (!uri || hasLocal || members) return
     readChallenge(uri, { oauthClient, did, force: tries > 0 })
-  }, [uri, hasLocal, oauthClient, did, tries])
+  }, [uri, hasLocal, members, oauthClient, did, tries])
 
+  const retry = () => setTries((n) => n + 1)
+  if (members) return { challenge: null, local: false, loading: false, missing: false, unreachable: false, members: true, retry }
   const read = uri && !hasLocal ? cachedChallenge(uri, did) : undefined
   const state = uri && !hasLocal ? readState(uri) : 'ready'
   const challenge = local || read || (initial && uri && state !== 'gone' ? { uri, value: initial } : null)
@@ -182,6 +191,7 @@ export function useChallengeRecord(uri, { initial = null } = {}) {
     loading: !hasLocal && !read && (state === 'loading' || state === 'unread'),
     missing: !hasLocal && state === 'gone',
     unreachable: !hasLocal && !read && state === 'unreachable',
-    retry: () => setTries((n) => n + 1),
+    members: false,
+    retry,
   }
 }

@@ -1,7 +1,9 @@
 // The harness's run-wide flags beyond the fixture (README.md "Flags"): the
 // file-name suffix they add, the fake BFF's answers they change, the writes
-// they record, and the `choose:` step. Kept out of shoot.mjs so that file
-// only gains the calls.
+// they record, and the `choose:` step; and signed out (--logged-out, P6.19)
+// the names, screen keys and addresses the gate decides, the BFF's 401s and
+// the fake /oauth/login. Kept out of shoot.mjs so that file only gains the
+// calls.
 
 import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
@@ -163,13 +165,18 @@ export const isPublicPath = (path) => signedOutView(path) === 'public'
 
 /**
  * Where a page loaded at `path` stays signed out, as
- * location.pathname + location.search: the same address less `ref`, which
- * the app takes off at boot (services/referralService.js#captureRefFromUrl).
- * A signed-out page never redirects.
+ * location.pathname + location.search: the same address less the params the
+ * app takes off at boot (TRIP_PARAMS: `ref`,
+ * services/referralService.js#captureRefFromUrl; `session`, `did` and
+ * `error`, oauth-client-backend.js#initialize). A signed-out page never
+ * redirects.
  */
 export function landingAddress(path) {
   const u = new URL(path, 'http://preview.invalid')
-  u.searchParams.delete('ref')
+  // Taking a param off re-encodes the query, so only when there is one to
+  // take, as the app does.
+  if (!TRIP_PARAMS.some((k) => u.searchParams.has(k))) return u.pathname + u.search
+  for (const k of TRIP_PARAMS) u.searchParams.delete(k)
   return u.pathname + u.search
 }
 

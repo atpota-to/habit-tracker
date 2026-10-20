@@ -623,7 +623,7 @@ await check('signed out (P6.19): names, screens, the addresses a page stays at, 
     [`/profile/${MIRA}`, `/profile/miraokafor.bsky.social/check-ins?ref=x`, run, `${run}/history`, `${run}/log`, `${run}/edit`, lead, `/challenge/${PREVIEW_DID}/${autumn.rkey}`, `/profile/${PREVIEW_DID}/to.atpota.tracker.challenge/${autumn.rkey}`, '/', '/create-account', '/friends', '/profile/edit'].map(F.signedOutScreen),
     ['profile', 'profile', 'tracker', 'tracker', 'sign-in', 'sign-in', 'activity', 'challenge', 'challenge', 'landing', 'create-account', 'sign-in', 'sign-in'],
   )
-  eq([F.landingAddress('/profile/x?ref=mira&tab=1'), F.landingAddress('/profile/x?ref=mira'), F.landingAddress('/profile/did%3Aplc%3Ax')], ['/profile/x?tab=1', '/profile/x', '/profile/did%3Aplc%3Ax'], 'less ref only')
+  eq([F.landingAddress('/profile/x?ref=mira&tab=1'), F.landingAddress('/profile/x?ref=mira'), F.landingAddress('/profile/did%3Aplc%3Ax'), F.landingAddress('/?error=access_denied')], ['/profile/x?tab=1', '/profile/x', '/profile/did%3Aplc%3Ax', '/'], 'less what the app takes off at boot')
   eq([F.bearerOf({ authorization: 'Bearer abc' }), F.bearerOf({}), F.bearerOf({ authorization: 'Basic abc' })], ['abc', null, null])
   eq(['GET', 'HEAD', 'OPTIONS', 'POST', 'PATCH', 'DELETE'].map(F.isWriteMethod), [false, false, false, true, true, true])
   // The routes that need a session: 401 as the real backend says it; the rest are left to the fake BFF.

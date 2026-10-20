@@ -21,13 +21,21 @@
 // Until the read lands a reply-shaped row holds the replies' place, so the
 // Reply field doesn't jump down when they arrive; a read that failed says
 // so above the field, with Try again, never as a thread nobody answered.
+//
+// Signed out (a public page, P6.19) it reads only: the replies, with no
+// field, no privacy sentence, no line about who may respond and no More on
+// a reply. A thread nobody has answered says "No replies yet." once the
+// AppView has proven live this session (hooks/useFriendsAppView; before
+// that an empty answer proves nothing), else draws nothing, so the card
+// draws no rule over it (ui/FeedCard).
 import { useEffect, useState } from 'react'
 import { FeedReplies, Icons, Loading, Menu, Skeleton } from '../../ui'
 import { useAuth } from '../../hooks/useAuth.js'
 import { useThread } from '../../hooks/useThread.js'
 import { useProfiles } from '../../hooks/useProfiles.js'
 import { useSupporterSet } from '../../hooks/useSupporters.js'
-import { markAppViewLive } from '../../hooks/useFriendsAppView.js'
+import { markAppViewLive, useFriendsAppView } from '../../hooks/useFriendsAppView.js'
+import { useSignedOut } from '../../hooks/useSignedOut.js'
 import { useSync } from '../../state/syncStore.js'
 import SupporterBadge from '../you/SupporterBadge.jsx'
 import { TRACKER_COLLECTIONS } from '../../services/trackerService.js'
@@ -48,13 +56,16 @@ export function replyRows(comments, profiles, me) {
 
 const PUBLIC_NOTE = 'Replies are public, like the check-in.'
 
+const NONE_YET = 'No replies yet.'
+
 /**
  * The More menu on a reply someone else wrote, once it has a record to
  * name (an indexed reply): report it (the one report sheet) and block its
- * author. None on your own, or with nothing it could do.
+ * author. None on your own, with nothing it could do, or signed out (both
+ * need an account).
  */
 function replyMenu(comment, name, handle, viewerDid, mod) {
-  if (!comment?.did || comment.did === viewerDid) return null
+  if (!viewerDid || !comment?.did || comment.did === viewerDid) return null
   const person = { did: comment.did, handle: handle || comment.handle || undefined, name: name && !name.startsWith('@') && name !== 'Someone' ? name : undefined }
   const report = reportItem(
     { type: 'comment', uri: comment.uri, did: comment.did, collection: TRACKER_COLLECTIONS.comment, handle: person.handle, name: person.name, label: comment.text },
@@ -76,6 +87,8 @@ function replyMenu(comment, name, handle, viewerDid, mod) {
 export default function FeedThread({ id, item, replyTo, onCount, onState, readOnlyNote, privacy, mod }) {
   const { session } = useAuth()
   const { online } = useSync()
+  const signedOut = useSignedOut()
+  const av = useFriendsAppView()
   const thread = useThread(item?.uri, item)
   const [value, setValue] = useState('')
   const dids = [...new Set(thread.comments.map((c) => c.did).filter(Boolean))]
@@ -127,6 +140,19 @@ export default function FeedThread({ id, item, replyTo, onCount, onState, readOn
         Couldn’t load the replies.
       </ReadFailed>
     ) : null
+
+  if (signedOut) {
+    // Read only for a visitor: the replies so far, or that there are none.
+    const none = !state && !rows.length && loaded && !failed && av.live
+    if (!state && !rows.length && !none) return null
+    return (
+      <div id={id} className={s.threadReadOnly}>
+        {state}
+        {rows.length > 0 && <FeedReplies readOnly replies={rows} />}
+        {none && <p className={s.gateNote}>{NONE_YET}</p>}
+      </div>
+    )
+  }
 
   if (!thread.allowed) {
     // Read only: the replies so far, and why you can't add one.

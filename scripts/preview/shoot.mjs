@@ -69,7 +69,7 @@ import { THEME_KEY } from '../../src/app/theme.js'
 // --social and the other run-wide flags (README.md): the fake AppView, the
 // social fixture, the other hosts, and the BFF answers and steps they add.
 import { APPVIEW_ANON_KEY, APPVIEW_MODES, APPVIEW_PATH, buildAppView } from './appview.mjs'
-import { buildDirectory, buildSocialFixture, findPerson, referrerRef, socialNames, socialPath } from './socialFixture.mjs'
+import { buildDirectory, buildSocialFixture, referrerRef, socialNames, socialPath } from './socialFixture.mjs'
 import { makeSocialNet } from './socialNet.mjs'
 import {
   BSKY_BIO,
@@ -175,7 +175,8 @@ Targets (paths; the file is named from the path, e.g. /trackers/board -> tracker
 
 Flags
   --all                every route in the route table (shell, flows, record permalinks,
-                       redirects, not-found, landing, sign-in, create account, first run, booting),
+                       redirects, not-found, landing, sign-in, create account, the public pages
+                       signed out, first run, booting),
                        each checked against the screen key it must land on; both sizes and
                        both themes unless --size / --theme say otherwise
   --size <s>           phone (390x844 @2x, touch) | desktop (1280x800 @1x) |
@@ -206,6 +207,8 @@ Flags
                        picks an option in the native <select> with that label
   --type <text>        type into the focused element
   --press <key>        press a key (Enter, Escape, Space, n, /)
+  --absent <text>      a step: fail if a button/link/tab/text field/… named exactly <text> shows
+                       (~<text>: a name containing it); signed out: --absent Follow --absent ~More:
   --goto <path>        a step: move the loaded app to <path> (or a shortcut, checkin:evening)
                        without a reload, through the app's router (app/nav.js#go, else pushState
                        and popstate); in order with --click/--type/--press
@@ -373,6 +376,7 @@ function parseArgs(argv) {
     else if (a === '--type') o.steps.push({ kind: 'type', arg: val() })
     else if (a === '--press') o.steps.push({ kind: 'press', arg: val() })
     else if (a === '--goto') o.steps.push({ kind: 'goto', arg: val() })
+    else if (a === '--absent') o.steps.push({ kind: 'absent', arg: val() })
     else if (a === '--tag') o.tag = val().replace(/[^A-Za-z0-9_-]+/g, '-')
     else if (a === '--safe-area') {
       // A notch phone's insets: iPhone 15 Pro is 59pt above, 34pt below.
@@ -431,7 +435,7 @@ function parseArgs(argv) {
   if (o.all) {
     const clash = [
       o.targets.length && 'targets',
-      o.steps.length && '--click/--type/--press/--goto',
+      o.steps.length && '--click/--type/--press/--goto/--absent',
       o.variant && '--variant',
       o.loggedOut && '--logged-out',
       o.booting && '--booting',
@@ -1616,8 +1620,9 @@ async function main() {
         try {
           if (opts.offline) await context.setOffline(false)
           await page.goto(origin + job.path, { waitUntil: 'domcontentloaded' })
-          // A public page signed out reads other hosts: give what is busy longer to settle.
-          await waitForApp(page, phase, activity, { quiet: !scenario.booting, busyMs: scenario.loggedOut && isPublicPath(job.path) ? 6000 : 3000 })
+          // A public page signed out reads other hosts: give what is busy
+          // longer to settle (not what --appview hold holds on purpose).
+          await waitForApp(page, phase, activity, { quiet: !scenario.booting, busyMs: scenario.loggedOut && isPublicPath(job.path) && opts.appview !== 'hold' ? 6000 : 3000 })
           // --social on Notifications: it marks what it read as read 800 ms
           // after the read, so let that land before the shot.
           if (opts.social && job.path.startsWith('/notifications')) {
@@ -1657,7 +1662,8 @@ async function main() {
           if (opts.wait) await page.waitForTimeout(opts.wait)
           const f = await pageFacts(page)
           // Signed out, the address decides the frame and the screen key, and
-          // a page loaded with no steps stays at its address (less `ref`);
+          // a page loaded with no steps stays at its address (less what the
+          // app takes off at boot: ref, session, did, error);
           // back from signing in, the address is where the steps started.
           const roundTrip = !!trip.login
           const signedOut = scenario.loggedOut && !roundTrip
@@ -1850,8 +1856,8 @@ function contractProblems(f, { phase, screen, theme, want, roundTrip = false, si
   return out
 }
 
-// Scripted steps (--click / --type / --press), applied to every target in
-// order. A click finds a control by its accessible name first (exact, then
+// Scripted steps (--click / --type / --press / --goto / --absent), applied to
+// every target in order. A click finds a control by its accessible name first (exact, then
 // substring, across the roles a control can have), then any visible text;
 // `sel:` prefixes a CSS selector; `nth:<n>:<text>` picks the n-th match.
 async function runStep(page, step, log = null) {
@@ -1860,6 +1866,18 @@ async function runStep(page, step, log = null) {
   if (step.kind === 'goto') {
     const g = await gotoPath(page, step.path || step.arg)
     log?.(`--goto ${step.arg}: ${g.how === 'router' ? 'through the router' : 'pushState and popstate (app/nav.js could not be had)'}, ${g.from.at} (${g.from.screen}) -> ${g.to.at} (${g.to.screen})${g.same ? ', the same <main> in place' : ''}`)
+  } else if (step.kind === 'absent') {
+    // --absent: no control by that name shows (a public page's Follow, Like,
+    // Join, the reply field): a role --click finds, or a text field, named
+    // exactly that; `~<text>` for a name containing it, any case
+    // (~More: finds "More: report or block Sam").
+    const loose = step.arg.startsWith('~')
+    const name = loose ? step.arg.slice(1) : step.arg
+    for (const role of [...CLICK_ROLES, 'textbox', 'combobox']) {
+      const n = await page.getByRole(role, { name, exact: !loose }).count()
+      if (n) throw new Error(`${n} ${role}${n > 1 ? 's' : ''} ${loose ? 'whose name has' : 'named'} "${name}" on the page`)
+    }
+    return
   } else if (step.kind === 'press') await page.keyboard.press(step.arg)
   else if (step.kind === 'type') await page.keyboard.type(step.arg, { delay: 10 })
   else {

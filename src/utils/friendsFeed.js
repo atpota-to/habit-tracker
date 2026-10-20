@@ -524,11 +524,14 @@ export function cardWords(card, now = new Date()) {
  * which denies the modes that need it); `follows(did)` is your local follow,
  * and `own` hooks/useOwnRecords's word on the store's follows: until it is
  * 'known' a gate that needs your follow, and doesn't find it, says why it
- * waits (FOLLOWS_UNKNOWN) rather than that you don't follow them.
+ * waits (FOLLOWS_UNKNOWN) rather than that you don't follow them. With no
+ * viewer (signed out, a public page: P6.19) nothing is allowed and nothing
+ * is said: a like or a reply needs an account, and the page's bar is the
+ * way to one.
  */
 export function cardGate(card, { viewerDid = null, follows = () => false, edge = null, own = 'known' } = {}) {
   const lead = card?.lead
-  if (!lead || !lead.uri || lead.live || lead.type === 'milestone') return { allowed: false, reason: '', needsEdge: false }
+  if (!viewerDid || !lead || !lead.uri || lead.live || lead.type === 'milestone') return { allowed: false, reason: '', needsEdge: false }
   if (isSpaceUri(lead.uri)) return { allowed: false, reason: 'Likes and replies aren’t available in a private space yet.', needsEdge: false }
   const ownerDid = card.actorDid
   const mode = lead.engagement || 'everyone'

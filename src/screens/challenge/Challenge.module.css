@@ -4,7 +4,9 @@
  * Phone: the SolidHero band, the Standings panel rising over it (20px 16px,
  * D13), the note under the board, and the flow foot (12px 16px 30px, a rule
  * on top: Invite and the main action) in place of the tab bar; the page fills
- * the screen so the foot sits at the bottom.
+ * the screen so the foot sits at the bottom (.screen). Signed out the page
+ * has no foot and doesn't fill it (no .screen): the public bar's foot
+ * follows it (app/PublicLayout.module.css).
  * Desktop: the band as a rounded card in the 1120px column, the actions
  * under it, the board in a card beside the rail.
  */

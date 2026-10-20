@@ -32,12 +32,20 @@
 // has answered the page stays loading, as a profile does (useBlockedBy), so a
 // blocked pair never sees the tracker meanwhile; a block read that failed is
 // a load that failed, with Try again.
+//
+// Signed out (P6.19, D-22; Tracker.jsx sends every tracker here, the owner's
+// own included) it is the public page: the eyebrow names whose it is ("Mira
+// Okafor’s tracker", the handle without a name, "Tracker" until the profile
+// answers), the rows as signed in, and nothing that needs an account: no
+// Track this too or its note, no More. Back is the owner's profile
+// (nav.js#usePublicBack), the tab says the tracker's name. A space can't be
+// read without a session (useSpaceRecord says so at once).
 import { useEffect, useId, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { Button, Empty, Icons, List, ListRow, Menu, PageBody, PrivacyNote, SolidHero, SolidPanel } from '../../ui'
 import { Screen, ScreenHeader } from '../../app/Screen.jsx'
 import SyncStatus from '../../app/SyncStatus.jsx'
-import { FRIENDS_PATH, groupPagePath, profilePath, trackerPath, useBack } from '../../app/nav.js'
+import { FRIENDS_PATH, groupPagePath, profilePath, trackerPath, useBack, usePublicBack } from '../../app/nav.js'
 import { copyTracker, getDefaultVisibility, unblockUser, useTrackers } from '../../state/trackerStore.js'
 import { loadSpaceLabel, useSpaces } from '../../state/spaceStore.js'
 import { pushToast } from '../../state/toastStore.js'
@@ -46,6 +54,8 @@ import { useSpaceRecord } from '../../hooks/useSpaceRecord.js'
 import { useSync } from '../../state/syncStore.js'
 import { useIsMobile } from '../../hooks/useIsMobile.js'
 import { useAuth } from '../../hooks/useAuth.js'
+import { useSignedOut } from '../../hooks/useSignedOut.js'
+import { useDocumentTitle } from '../../hooks/useDocumentTitle.js'
 import { useProfiles } from '../../hooks/useProfiles.js'
 import { TRACKER_COLLECTIONS } from '../../services/trackerService.js'
 import { SPACE_COPY, SPACE_TYPES, spaceAcceptsCollection } from '../../constants/spaces.js'
@@ -64,6 +74,7 @@ import TrackerSkeleton from './TrackerSkeleton.jsx'
 import { TRACK_TOO_WAITS } from '../friends/trackToo.js'
 import { useOwnRecords } from '../../hooks/useOwnRecords.js'
 import { colorIdOf } from '../../utils/trackerGlyph.js'
+import { APP_NAME } from '../auth/Brand.jsx'
 import s from './Tracker.module.css'
 
 const substrateForNsid = (nsid) => Object.keys(TRACKER_COLLECTIONS).find((k) => TRACKER_COLLECTIONS[k] === nsid) || null
@@ -78,10 +89,13 @@ export default function RemoteTracker({ uri }) {
   // In one of your groups, the way back is the group (by its name).
   const group = space ? (sp.groups || []).find((g) => g.uri === space) || null : null
   const groupName = group ? sp.labelsBySpace?.[space] || '' : ''
-  const back = useBack(
+  const appBack = useBack(
     group ? groupPagePath(space) : p?.did ? profilePath(p.did) : FRIENDS_PATH,
     group ? groupName || 'Group' : p?.did ? 'Profile' : 'Friends',
   )
+  const signedOut = useSignedOut()
+  const publicBack = usePublicBack(p?.did ? { href: profilePath(p.did), label: 'Profile' } : null)
+  const back = signedOut ? publicBack : appBack
   // `space` as its string: splitAtUri's object is new on every render.
   const pub = useRemoteRecord(p?.did, p?.collection, p?.rkey, { space })
   const priv = useSpaceRecord(space ? uri : null)
@@ -115,6 +129,9 @@ export default function RemoteTracker({ uri }) {
   const showable = status === 'ready' && !!record?.value && !!substrate
   const blockHeld = showable && !mine && !by.known && !by.failed
   const blockFailed = showable && !mine && !by.known && !!by.failed
+  // Signed out the tab is the page's h1: the tracker's name once it shows.
+  const shown = showable && !blocked && !blockedBy && !blockHeld && !blockFailed
+  useDocumentTitle(signedOut ? `${shown ? record.value.name || 'Untitled' : 'Tracker'} · ${APP_NAME}` : null)
 
   if (blocked || blockedBy) {
     return (
@@ -193,14 +210,20 @@ export default function RemoteTracker({ uri }) {
   const waits = copy ? null : TRACK_TOO_WAITS[own] || null
   const held = !!waits && own !== 'wait'
 
-  // More: report it, and block whoever it belongs to. Never on your own.
-  const report = reportItem(
-    { type: 'tracker', uri, did: p.did, collection: p.collection, handle: person.handle, name: person.name, label: name },
-    session?.did || null,
-    'Report this tracker',
-  )
+  // More: report it, and block whoever it belongs to. Never on your own,
+  // nor signed out (both need an account).
+  const report = signedOut
+    ? null
+    : reportItem(
+        { type: 'tracker', uri, did: p.did, collection: p.collection, handle: person.handle, name: person.name, label: name },
+        session?.did || null,
+        'Report this tracker',
+      )
   const blockRow = { label: `Block ${personWords(person)}`, icon: <Icons.block size={18} />, onSelect: () => mod.block(person) }
-  const more = mine ? null : <Menu label={`More: ${report ? `report ${name} or ` : ''}block ${personWords(person)}`} items={[report, blockRow].filter(Boolean)} />
+  const more = mine || signedOut ? null : <Menu label={`More: ${report ? `report ${name} or ` : ''}block ${personWords(person)}`} items={[report, blockRow].filter(Boolean)} />
+  // Whose it is, signed out: the name, else the handle; neutral until the profile answers.
+  const ownerKnown = !!(ownerProfile?.displayName?.trim() || ownerProfile?.handle)
+  const eyebrow = !signedOut ? "Someone else's tracker" : ownerKnown ? `${personWords(person)}’s tracker` : 'Tracker'
 
   const trackToo = async () => {
     if (busy || !canCopy || copy) return
@@ -228,14 +251,14 @@ export default function RemoteTracker({ uri }) {
           color={colorIdOf(tracker)}
           back={back}
           backActions={
-            phone || more ? (
+            !signedOut && (phone || more) ? (
               <>
                 {phone && <SyncStatus layout="phone" surface="solid" />}
                 {more}
               </>
             ) : undefined
           }
-          eyebrow="Someone else's tracker"
+          eyebrow={eyebrow}
           icon={<TrackerGlyph tracker={tracker} size={24} />}
           title={name}
           titleId={titleId}
@@ -277,7 +300,7 @@ export default function RemoteTracker({ uri }) {
                 </Button>
               </div>
             )}
-            {canCopy && !copy && (
+            {canCopy && !copy && !signedOut && (
               <>
                 <p className={s.note}>
                   {held
@@ -301,7 +324,7 @@ export default function RemoteTracker({ uri }) {
           </div>
         </SolidPanel>
       </div>
-      {mod.dialogs}
+      {!signedOut && mod.dialogs}
     </Screen>
   )
 }

@@ -1,5 +1,6 @@
-// Friends and You: the feed card with its inline thread, standings and the
-// level card. D11, DD5, D13, DD1 rail, D16.
+// Friends and You: the feed card with its inline thread (and read only, as a
+// visitor who isn't signed in sees it: P6.19), standings and the level card.
+// D11, DD5, D13, DD1 rail, D16.
 import { useState } from 'react'
 import FeedCard, { FeedReplies } from '../../FeedCard.jsx'
 import Standings from '../../Standings.jsx'
@@ -84,6 +85,8 @@ function Feed() {
         />
         <FeedCard {...JONAS} headingLevel={4} nameHref="#jonas" onName={noop} likes={{ count: jonasLiked ? 1 : 0, pressed: jonasLiked, onToggle: () => setJonasLiked((v) => !v) }} replies={{ count: 0, onClick: noop }} />
         <FeedCard {...SAM} headingLevel={4} />
+        <span className={s.caption}>Signed out: the likes are a figure, Replies still opens</span>
+        <FeedCard {...MIRA} headingLevel={4} nameHref="#mira" onName={noop} likes={{ count: 4, readOnly: true }} replies={{ count: 2, onClick: noop }} />
       </div>
       <div className={s.deskCol}>
         <span className={s.caption}>Desktop (DD5), the thread open inline</span>
@@ -121,6 +124,10 @@ function Feed() {
         </FeedCard>
         <FeedCard {...SAM} layout="desktop" headingLevel={4} nameHref="#sam" onName={noop} />
         <FeedCard {...JONAS} layout="desktop" headingLevel={4} nameHref="#jonas" onName={noop} />
+        <span className={s.caption}>Signed out, its thread open: both figures, the replies read only</span>
+        <FeedCard {...MIRA} layout="desktop" headingLevel={4} nameHref="#mira" onName={noop} likes={{ count: 4, readOnly: true }} replies={{ count: 1, readOnly: true }}>
+          <FeedReplies readOnly replies={[{ id: 'r1', name: 'Sam Lee', text: 'Dry at last. Same loop tomorrow?' }]} />
+        </FeedCard>
       </div>
     </div>
   )
@@ -129,7 +136,7 @@ function Feed() {
 export function Section() {
   return (
     <>
-      <Group title="FeedCard" note="What a friend logged, on each tracker's tint; notes attached to their tracker; likes and replies. Never a score.">
+      <Group title="FeedCard" note="What a friend logged, on each tracker's tint; notes attached to their tracker; likes and replies (read only, as figures, signed out). Never a score.">
         <Feed />
       </Group>
 

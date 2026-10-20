@@ -1,10 +1,12 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useAuth } from './useAuth.js'
 import { useTrackers } from '../state/trackerStore.js'
+import { useSync } from '../state/syncStore.js'
 import { getProfiles } from '../services/bskyService.js'
 import { TRACKER_COLLECTIONS, buildAtUri } from '../services/trackerService.js'
 import { getRecordFromPds } from '../utils/didResolver.js'
 import { myFeedItems, feedItemFromRecords } from '../utils/feedItem.js'
+import { remoteReadFailure } from '../utils/trackerPage.js'
 
 const PUBLIC_URI = /^at:\/\/([^/]+)\/([^/]+)\/([^/]+)$/
 
@@ -20,8 +22,15 @@ const PUBLIC_URI = /^at:\/\/([^/]+)\/([^/]+)\/([^/]+)$/
  *   reads that need no AppView.
  *
  * `totalOf` is passed through to `myFeedItems` for your own item's running
- * total. Returns `{ uri, item, loading }`: `uri` is the entry's at-uri (the
- * thread loads by it either way) and `item` stays null until something lands.
+ * total. Returns `{ uri, item, loading, failed, busy, retry }`: `uri` is the
+ * entry's at-uri (the thread loads by it either way) and `item` stays null
+ * until something lands. A cold read that came back without it is one of
+ * two answers (utils/trackerPage.js#remoteReadFailure, as useRemoteRecord):
+ * no such record or account (`failed` false: it is gone), or no answer at
+ * all, a network or server error (`failed`), which `retry()` reads again
+ * (`busy` while it does, the failed state kept so its Try again keeps
+ * focus) and which is read again on its own once the device is back
+ * online.
  */
 export function useActivityItem(did, rkey, { given = null, uri: givenUri = null, totalOf = null } = {}) {
   const { session } = useAuth()
@@ -44,15 +53,18 @@ export function useActivityItem(did, rkey, { given = null, uri: givenUri = null,
     return null
   }, [given, session?.did, session?.handle, did, uri, trackers, entriesByTracker, totalOf])
 
-  const [fetched, setFetched] = useState(null)
-  const [loading, setLoading] = useState(false)
+  // The cold read, tagged with the entry it was made for, so a page reused
+  // for another entry never shows the last one's; until it answers for this
+  // entry the page is loading (never a moment of "gone" before the read).
+  const reads = !given && !mineItem && !!did && !!rkey
+  const key = `${did || ''}|${rkey || ''}`
+  const [cold, setCold] = useState({ key: '', item: null, failed: false })
+  const [inFlight, setInFlight] = useState(false)
+  const [nonce, setNonce] = useState(0)
   useEffect(() => {
-    if (given || mineItem || !did || !rkey) {
-      setLoading(false)
-      return undefined
-    }
+    if (!reads) return undefined
     let alive = true
-    setLoading(true)
+    setInFlight(true)
     ;(async () => {
       try {
         const entry = await getRecordFromPds(did, TRACKER_COLLECTIONS.entry, rkey)
@@ -62,17 +74,33 @@ export function useActivityItem(did, rkey, { given = null, uri: givenUri = null,
           getProfiles([did]).catch(() => new Map()),
         ])
         if (!alive) return
-        setFetched(feedItemFromRecords(entry, track, profiles.get(did) || null, { did, rkey }))
-      } catch {
-        /* the head stays plain; the thread still loads by uri */
+        setCold({ key, item: feedItemFromRecords(entry, track, profiles.get(did) || null, { did, rkey }), failed: false })
+      } catch (e) {
+        // The head stays plain; the thread still loads by uri. An answer of
+        // no is gone; no answer is a retry.
+        if (alive) setCold((c) => (c.key === key && c.item ? c : { key, item: null, failed: remoteReadFailure(e) === 'failed' }))
       } finally {
-        if (alive) setLoading(false)
+        if (alive) setInFlight(false)
       }
     })()
     return () => {
       alive = false
     }
-  }, [given, mineItem, did, rkey])
+    // key names did and rkey
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [reads, key, nonce])
+  const retry = useCallback(() => setNonce((n) => n + 1), [])
 
-  return { uri, item: given || mineItem || fetched, loading }
+  const answered = cold.key === key
+  const fetched = answered ? cold.item : null
+  const failed = reads && answered && !fetched && cold.failed
+  // Back online after a read that didn't answer: read it again.
+  const { online } = useSync()
+  useEffect(() => {
+    if (online !== false && failed) retry()
+    // Only the change back to online asks again.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [online])
+
+  return { uri, item: given || mineItem || fetched, loading: reads && !answered, failed, busy: failed && inFlight, retry }
 }
