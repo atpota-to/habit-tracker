@@ -296,6 +296,12 @@
     line-height: var(--lh-row);
   }
 
+  /* The pair is taller than the avatar here, so the row starts right under
+     the handle: 4px more keeps a focus ring off it. */
+  .meta {
+    margin-top: var(--s-1);
+  }
+
   .syncRow {
     display: none;
   }

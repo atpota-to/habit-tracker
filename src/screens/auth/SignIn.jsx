@@ -41,12 +41,13 @@ export default function SignIn() {
   const [offlineTries, setOfflineTries] = useState(0)
   const field = useRef(null)
   const location = useLocation()
-  const { pathname } = location
+  const { pathname, search } = location
   useRestored(() => setBusy(false))
   const fromLanding = /^\/sign-in\/?$/.test(pathname)
-  // Where OAuth returns: this deep link, or at /sign-in the one the landing
-  // carried here ('/' with none).
-  const returnTo = fromLanding ? returnPathFor(location.state?.from) : returnPathFor(pathname)
+  // Where OAuth returns: this deep link (its query too: a group's page is
+  // /friends/groups?group=…), or at /sign-in the one the landing carried
+  // here ('/' with none).
+  const returnTo = fromLanding ? returnPathFor(location.state?.from) : returnPathFor(pathname + search)
   const back = useBack('/', 'Back')
 
   const submit = (e) => {

@@ -25,22 +25,34 @@
 
 /* ---- the phone's top row (D0a, D0b) ----------------------------------- */
 
+/* Three parts: the mark (or Back), the sync words while there are any, and
+   the count with Skip. When the words don't fit (./useSyncFit measures),
+   they take a line of their own under the row, at the content's 22px edge. */
 .top {
-  display: flex;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-areas: 'start sync end';
   align-items: center;
-  justify-content: space-between;
-  gap: var(--s-2);
+  column-gap: var(--s-2);
   min-height: var(--target);
   /* 8px on the left: Back's ring stays on screen (the artboard's padding). */
   padding: calc(var(--safe-top) + 10px) 8px 0 8px;
 }
 
+.top[data-sync='below'] {
+  grid-template-areas:
+    'start . end'
+    'sync sync sync';
+}
+
 .brand {
+  grid-area: start;
   display: inline-flex;
   padding-left: 14px;
 }
 
 .back {
+  grid-area: start;
   min-height: var(--target);
   padding: 0 8px;
   border-radius: var(--r-chip);
@@ -54,17 +66,29 @@
 }
 
 .topEnd {
+  grid-area: end;
   display: inline-flex;
   align-items: center;
   gap: var(--s-1);
-  min-width: 0;
 }
 
-/* The sync words beside the count (spec 10.5's top right); a long reading
-   gives way before the count and Skip do. */
+/* The sync words beside the count (spec 10.5's top right), at their natural
+   width so they are measured whole; under the row, never wider than it. */
 .topSync {
-  flex: 0 1 auto;
-  margin-right: var(--s-1);
+  grid-area: sync;
+  justify-self: end;
+  display: flex;
+  width: max-content;
+}
+
+.top[data-sync='below'] .topSync {
+  justify-self: start;
+  max-width: 100%;
+  padding-left: 14px;
+}
+
+.top[data-sync='below'] .topSync > [data-sync] {
+  margin-top: var(--s-1);
 }
 
 .step {

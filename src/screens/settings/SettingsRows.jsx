@@ -39,6 +39,7 @@
 import { useMemo, useRef, useState } from 'react'
 import { Button, List, ListRow, ResponsiveSheet, Section } from '../../ui'
 import { CHECKINS_PATH, INVITES_PATH, SPACES_PATH } from '../../app/nav.js'
+import { useLoadRetry } from '../../hooks/useLoadRetry.js'
 import { useMinute } from '../../hooks/useMinute.js'
 import { useReferralInvite } from '../../hooks/useReferralInvite.js'
 import { FromSettingsLink, FromYouLink } from '../../hooks/useYouBack.js'
@@ -272,6 +273,9 @@ export default function SettingsRows({ layout = 'list', full = false, labelledBy
   const { rows, pause, now, preferences: p, trackers, support, ready, pendingReferrer } = useRows({ full, open: setSheet, theme, referrerName, supporterInHead })
   const [applying, setApplying] = useState(false)
   const supportRef = useRef(null)
+  // Your data's Try again (NotLoadedNote): once the trackers land, focus goes to Download.
+  const dataRef = useRef(null)
+  const dataAgain = useLoadRetry('data', sheet === 'data' && !ready, { target: () => dataRef.current })
   // Support that came through Patreon is changed there, not in Stripe's portal.
   const manageOnPatreon = support.isSupporter && support.supporter?.source === 'patreon' && !!support.patreonUrl
   // Whether the sheet has anything to press (a supporter with Stripe off has only Close).
@@ -420,14 +424,14 @@ export default function SettingsRows({ layout = 'list', full = false, labelledBy
             <Button variant="secondary" onClick={close}>
               Cancel
             </Button>
-            <Button full onClick={download} disabled={!ready}>
+            <Button ref={dataRef} full onClick={download} disabled={!ready}>
               Download
             </Button>
           </>
         }
       >
         <div className={s.sheetExtra}>
-          {!ready && <NotLoadedNote what="the file" />}
+          {!ready && <NotLoadedNote what="the file" again={dataAgain} />}
           <p className={s.sheetNote}>For one tracker as a spreadsheet, export it from that tracker’s settings.</p>
         </div>
       </ResponsiveSheet>

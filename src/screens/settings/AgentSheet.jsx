@@ -11,6 +11,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Button, ResponsiveSheet } from '../../ui'
 import { useAuth } from '../../hooks/useAuth.js'
+import { useLoadRetry } from '../../hooks/useLoadRetry.js'
 import { useTrackers } from '../../state/trackerStore.js'
 import { pushToast } from '../../state/toastStore.js'
 import { buildAgentInstructions, buildSkillFile, loggableTrackers } from '../../utils/agentInstructions.js'
@@ -29,6 +30,9 @@ export default function AgentSheet({ open, onClose }) {
   const did = session?.did || null
   const ready = status === 'ready'
   const [busy, setBusy] = useState(null)
+  // Try again (NotLoadedNote): once the trackers land, focus goes to Download.
+  const fileRef = useRef(null)
+  const again = useLoadRetry('agent', open && !ready, { target: () => fileRef.current })
   // The account's host, looked up once per visit (null when it can't be).
   const pds = useRef(null)
   const endpoint = () => {
@@ -81,13 +85,13 @@ export default function AgentSheet({ open, onClose }) {
           <Button variant="secondary" onClick={() => run('copy')} busy={busy === 'copy'} busyLabel="Copying" disabled={!ready || (!!busy && busy !== 'copy')}>
             Copy
           </Button>
-          <Button full onClick={() => run('file')} busy={busy === 'file'} busyLabel="Making the file" disabled={!ready || (!!busy && busy !== 'file')}>
+          <Button ref={fileRef} full onClick={() => run('file')} busy={busy === 'file'} busyLabel="Making the file" disabled={!ready || (!!busy && busy !== 'file')}>
             Download SKILL.md
           </Button>
         </>
       }
     >
-      {(count || !ready) && <div className={s.sheetExtra}>{!ready ? <NotLoadedNote what="the instructions" /> : <p className={s.sheetNote}>{count}</p>}</div>}
+      {(count || !ready) && <div className={s.sheetExtra}>{!ready ? <NotLoadedNote what="the instructions" again={again} /> : <p className={s.sheetNote}>{count}</p>}</div>}
     </ResponsiveSheet>
   )
 }

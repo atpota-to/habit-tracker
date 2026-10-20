@@ -380,6 +380,12 @@ group('auth words', () => {
   ok(A.signInErrorWords('access_denied') === A.SIGN_IN_WORDS.cancelled, 'a cancelled sign-in')
   ok(A.signInErrorWords('') === '' && A.signInErrorWords(null) === '', 'no error, no words')
   ok(A.returnPathFor('/sign-in') === '/' && A.returnPathFor('//evil.example') === '/' && A.returnPathFor('/friends') === '/friends', 'return paths stay on this app')
+  {
+    const group = 'at://did:plc:j/space/to.atpota.tracker.group/3k'
+    const back = A.returnPathFor(`/friends/groups?group=${encodeURIComponent(group)}&ref=mira.test&session=s1&did=did:plc:me`)
+    ok(back.startsWith('/friends/groups?') && new URLSearchParams(back.split('?')[1]).get('group') === group && !/ref=|session=|did=/.test(back), 'a deep link keeps its query, less the referral code and the callback’s own')
+    ok(A.returnPathFor('/sign-in?x=1') === '/' && A.returnPathFor('/friends?ref=mira.test') === '/friends' && A.returnPathFor('/\\evil.example/x') === '/x', 'the sign-in pages go Home with a query too; a backslash never names another host')
+  }
   ok(A.cleanHandle(' @Alex.bsky.social ') === 'alex.bsky.social', 'a handle loses its @, spaces and case')
   ok(A.handleProblem('alex.bsky.social') === '' && A.handleProblem('did:plc:abc') === '' && A.handleProblem('') === '', 'a full handle, a DID or nothing passes')
   ok(A.handleProblem('alex bsky') !== '' && A.handleProblem('alex') !== '' && A.handleProblem('al&ex.com') !== '', 'a space, a bare name or a stray character is caught before the redirect')

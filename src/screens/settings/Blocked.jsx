@@ -14,11 +14,11 @@ import { Link } from 'react-router-dom'
 import { Avatar, Button, Empty, Icons, List, ListRow, PrivacyNote } from '../../ui'
 import { Screen, ScreenBody, ScreenHeader } from '../../app/Screen.jsx'
 import { profilePath } from '../../app/nav.js'
+import { useLoadRetry } from '../../hooks/useLoadRetry.js'
 import { useProfiles } from '../../hooks/useProfiles.js'
 import { useYouBack } from '../../hooks/useYouBack.js'
-import { useLoadErrorCard } from '../../state/loadErrorStore.js'
 import { useSync } from '../../state/syncStore.js'
-import { blockUser, refresh, unblockUser, useTrackers } from '../../state/trackerStore.js'
+import { blockUser, unblockUser, useTrackers } from '../../state/trackerStore.js'
 import { pushToast } from '../../state/toastStore.js'
 import { blockedAccountWords } from '../../utils/youSettings.js'
 import s from './Settings.module.css'
@@ -27,11 +27,12 @@ export default function Blocked() {
   const back = useYouBack('settings')
   const titleId = useId()
   const listId = useId()
-  const { blocks, status, retrying } = useTrackers()
+  const { blocks, status } = useTrackers()
   const { online } = useSync()
   const dids = useMemo(() => (blocks || []).map((b) => b.value?.subject).filter(Boolean), [blocks])
   const unloaded = !dids.length && status === 'error'
-  useLoadErrorCard(unloaded)
+  // The toast stands aside for the card; once a Try again lands, focus waits on <main>.
+  const again = useLoadRetry('blocked', unloaded)
   const profiles = useProfiles(dids)
   const byDid = useMemo(() => new Map(profiles.map((p) => [p.did, p])), [profiles])
 
@@ -73,12 +74,13 @@ export default function Blocked() {
   if (unloaded) {
     body = (
       <Empty
+        key={again.attempt}
         title="Your blocks didn’t load"
         icon={<Icons.alert size={22} />}
         live
         action={
           online === false ? undefined : (
-            <Button variant="secondary" busy={!!retrying} busyLabel="Loading" onClick={() => refresh().catch(() => {})}>
+            <Button ref={again.ref} variant="secondary" busy={again.busy} busyLabel="Loading" onClick={again.retry}>
               Try again
             </Button>
           )
