@@ -18,6 +18,15 @@
  * fake /oauth/login's round trip with the sign-in's nonce, and the network a
  * visitor reads with the AppView dark.
  *
+ * The accessibility checks (a11y.mjs, a11y-report.mjs; P7.3): --axe and
+ * --focus-walk's optional words, a shot's axe report (WCAG A/AA apart from
+ * best practice, the nodes kept, the problem and note lines), the focus
+ * walk's lines, and the aggregator on synthetic files (by rule, by screen,
+ * the CLI's file); in a bare browser page, the focus walk on a page with
+ * every kind of ring and none, a stop under a fixed footer, one off-screen
+ * and a focus trap, and axe's colour contrast in both themes with the
+ * harness's overlay left out (skipped without a browser or axe-core).
+ *
  * The records that must stay hidden (an unlisted tracker, both directions
  * of a block, a closed reply gate) are checked by driving the app's OWN
  * services (src/services/feedService.js, notificationService.js, bundled
@@ -1069,11 +1078,243 @@ addEventListener('popstate', async () => {
           await page.close()
         }
       })
+      // --focus-walk (a11y.mjs#focusWalk) on a page with every kind of ring
+      // and none: an outline, no ring at all, a box-shadow, a background
+      // alone (weak), a label ringed through :has() for its hidden radio, a
+      // ::after ring, a button under a fixed footer, the footer's own link,
+      // and a fixed button no scroll can bring into view.
+      const RINGS = `<!doctype html><html><head><style>
+body{margin:0;font:16px sans-serif} :focus{outline:none}
+.ring:focus-visible{outline:3px solid #111;outline-offset:2px}
+.shadow:focus-visible{box-shadow:0 0 0 3px #111}
+.bg:focus-visible{background:#ddd}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+label.chip{display:inline-block;padding:10px;border:1px solid #999}
+label.chip:has(input:focus-visible){outline:3px solid #111}
+.after{position:relative}.after:focus-visible::after{content:'';position:absolute;inset:-4px;border:2px solid #111}
+footer{position:fixed;bottom:0;left:0;right:0;height:80px;background:#eee}
+</style></head><body><main id="main" tabindex="-1"><h1>Rings</h1>
+<button class="ring">Ring</button> <button class="none">No ring</button> <button class="shadow">Shadow</button>
+<button class="bg">Background only</button> <label class="chip"><input type="radio" name="r" class="sr"> Chip</label>
+<a href="#x" class="after">After</a><div style="height:410px"></div><button class="ring">Under footer</button><div style="height:300px"></div>
+</main><footer><a href="#f" class="ring">Foot link</a></footer><button class="ring" style="position:fixed;top:-200px">Gone</button></body></html>`
+      await check('--focus-walk (P7.3): rings of every kind found, none is a problem, a background alone a note, under a fixed footer and off-screen are problems; it starts at the top', async () => {
+        const page = await browser.newPage({ viewport: { width: 400, height: 600 } })
+        try {
+          await page.setContent(RINGS)
+          await page.getByRole('link', { name: 'After' }).focus() // focus mid-page: the walk still starts at the top
+          const A11Y = await import('./preview/a11y.mjs')
+          const w = await A11Y.focusWalk(page, 30)
+          eq(w.stops.map((x) => x.name), ['Ring', 'No ring', 'Shadow', 'Background only', 'Chip', 'After', 'Under footer', 'Foot link', 'Gone'], 'names (the accessibility tree)')
+          eq(w.stops.map((x) => x.role), ['button', 'button', 'button', 'button', 'radio', 'link', 'button', 'link', 'button'], 'roles')
+          eq(w.stops.map((x) => x.ring.drawn), ['yes', 'no', 'yes', 'weak', 'yes', 'yes', 'yes', 'yes', 'yes'], 'rings')
+          ok(/^outline 3px solid/.test(w.stops[0].ring.how[0]) && /^box-shadow/.test(w.stops[2].ring.how[0]), 'outline, box-shadow')
+          ok(/^ancestor 1 outline/.test(w.stops[4].ring.how[0]) && /^::after border/.test(w.stops[5].ring.how[0]), "the label's :has ring, the ::after")
+          eq([w.stops[6].covered?.by, w.stops[6].covered?.position, w.stops[7].covered, w.stops[8].viewport], ['footer', 'fixed', null, 'out'], 'under the footer; its own link is not; Gone is off-screen')
+          eq(w.problems.map((p) => [p.stop, p.what]), [[1, 'no visible focus indicator'], [6, 'covered by a fixed element (footer)'], [8, 'off-screen after scrolling']], 'problems')
+          eq(w.notes.map((n) => n.stop), [3], 'the background alone is a note')
+          eq(w.ended, 'focus left the document')
+          const lines = A11Y.focusLines(w, 'x.focus.json')
+          ok(lines.problems.length === 1 && lines.problems[0].includes('no visible focus indicator: 2 button "No ring"') && lines.problems[0].includes('covered by a fixed element: 7 button "Under footer"'), lines.problems.join(' | '))
+          eq(A11Y.focusLines(w, 'x.focus.json', { notes: true }).problems, [], '--focus-walk … notes')
+          eq(await page.evaluate(() => document.querySelectorAll('[data-preview-a11y-start]').length), 0, 'its start point is gone')
+        } finally {
+          await page.close()
+        }
+      })
+      await check('--focus-walk: a focus trap ends the walk at the first stop again; the limit stops it; a date field is one stop; a field that keeps Tab is a keyboard trap', async () => {
+        const page = await browser.newPage()
+        try {
+          await page.setContent(`<!doctype html><style>:focus-visible{outline:3px solid #000}</style><div role="dialog" aria-label="Trap"><button id="a">A</button><button id="b">B</button></div>
+<script>document.getElementById('b').addEventListener('keydown', (e) => { if (e.key === 'Tab' && !e.shiftKey) { e.preventDefault(); document.getElementById('a').focus() } })</script>`)
+          const A11Y = await import('./preview/a11y.mjs')
+          const w = await A11Y.focusWalk(page, 10)
+          eq([w.stops.map((x) => x.name), w.ended, w.problems], [['A', 'B'], 'back at the first stop', []])
+          const one = await A11Y.focusWalk(page, 1)
+          eq([one.stops.length, one.ended], [1, 'the limit (1 stops)'])
+          // A date field takes a Tab per part: one stop, and the walk goes on;
+          // a field that keeps every Tab is a keyboard trap.
+          await page.setContent(`<!doctype html><style>:focus-visible{outline:3px solid #000}</style><label>Day <input type="date" value="2026-10-18"></label><button>After</button><input aria-label="Sticky" id="t"><button>Never</button>
+<script>document.getElementById('t').addEventListener('keydown', (e) => { if (e.key === 'Tab') e.preventDefault() })</script>`)
+          const t = await A11Y.focusWalk(page, 10)
+          eq([t.stops.map((x) => x.name.trim()), t.ended], [['Day', 'After', 'Sticky'], 'focus stayed on input#t[aria-label="Sticky"]'], 'the date field once; the trap ends it')
+          eq(t.problems.map((p) => [p.stop, p.what]), [[2, `Tab does not leave it (${A11Y.SAME_MAX} presses): a keyboard trap`]])
+        } finally {
+          await page.close()
+        }
+      })
+      // --axe on a bare page: colour contrast in both themes (axe reads the
+      // computed colours), the harness's overlay left out.
+      {
+        let axe = null
+        try {
+          axe = (await import('./preview/a11y.mjs')).loadAxe(fileURLToPath(new URL('..', import.meta.url)))
+        } catch {}
+        if (!axe) console.log('skip  --axe on a bare page (axe-core not found: npm i --no-save --no-package-lock axe-core)')
+        else {
+          await check('--axe (P7.3): colour contrast fails in light and in dark from the computed colours; best practice is a note; the overlay is left out', async () => {
+            const A11Y = await import('./preview/a11y.mjs')
+            for (const scheme of ['light', 'dark']) {
+              const ctx = await browser.newContext({ colorScheme: scheme })
+              const page = await ctx.newPage()
+              try {
+                await page.setContent(`<!doctype html><html lang="en"><head><title>T</title><style>
+:root{--ink:#111;--paper:#fff;--dim:#777}@media (prefers-color-scheme: dark){:root{--ink:#eee;--paper:#1a1a1a;--dim:#4a4a4a}}
+body{background:var(--paper);color:var(--ink)} .dim{color:var(--dim)}</style></head><body>
+<main><h1>Contrast</h1><p class="dim">Faint words</p><p>Ink words</p></main><div>Outside a landmark</div>
+<div data-preview-overlay style="color:#ddd;background:#fff">Overlay words</div></body></html>`)
+                const r = A11Y.axeReport(await A11Y.runAxe(page, axe), { shot: `bare-${scheme}`, name: 'bare' })
+                const cc = r.violations.find((v) => v.id === 'color-contrast')
+                ok(cc && cc.nodeCount === 1 && cc.nodes[0].html.includes('Faint words'), `${scheme}: color-contrast on the faint words alone: ${JSON.stringify(r.violations.map((v) => [v.id, v.nodes.map((n) => n.html)]))}`)
+                ok(r.bestPractice.some((v) => v.id === 'region'), `${scheme}: region (content outside a landmark) is best practice: ${r.bestPractice.map((v) => v.id)}`)
+                eq(r.missing, [], `${scheme}: color-contrast ran`)
+                const lines = A11Y.axeLines(r, `bare-${scheme}.axe.json`)
+                ok(lines.problems.some((l) => l.startsWith('axe: 1 WCAG A/AA rule(s) fail: color-contrast (serious) x1')) && lines.notes.some((l) => l.startsWith('axe best practice: region')), JSON.stringify(lines))
+              } finally {
+                await ctx.close()
+              }
+            }
+          })
+        }
+      }
     } finally {
       server.close()
       await browser.close()
     }
   }
+}
+
+// ------------------------------------------- accessibility (--axe, --aria, --focus-walk)
+
+{
+  const A11Y = await import('./preview/a11y.mjs')
+  const R = await import('./preview/a11y-report.mjs')
+  const { mkdtempSync, mkdirSync, writeFileSync, rmSync } = await import('node:fs')
+  const { tmpdir } = await import('node:os')
+  const { join } = await import('node:path')
+
+  await check('--axe [notes], --focus-walk [<n>] [notes] (P7.3): the optional words; a target is never taken for one; a bad count is refused', () => {
+    const p = (...argv) => A11Y.parseA11yFlag(argv, 0)
+    eq([p('--axe'), p('--axe', 'notes', '/'), p('--axe', '/friends')], [{ value: { notes: false }, next: 0 }, { value: { notes: true }, next: 1 }, { value: { notes: false }, next: 0 }])
+    eq([p('--focus-walk'), p('--focus-walk', '25', 'notes'), p('--focus-walk', 'notes'), p('--focus-walk', 'detail:Run')], [{ value: { n: 60, notes: false }, next: 0 }, { value: { n: 25, notes: true }, next: 2 }, { value: { n: 60, notes: true }, next: 1 }, { value: { n: 60, notes: false }, next: 0 }])
+    for (const bad of ['0', '501']) {
+      let threw = false
+      try {
+        p('--focus-walk', bad)
+      } catch {
+        threw = true
+      }
+      ok(threw, `--focus-walk ${bad} is refused`)
+    }
+    // Through shoot.mjs itself: the words are taken, and --list shoots nothing (no axe-core needed).
+    const r = spawnSync(process.execPath, [fileURLToPath(new URL('./preview/shoot.mjs', import.meta.url)), '--list', '--axe', 'notes', '--aria', '--focus-walk', '40', 'notes', '/', '/friends'], { encoding: 'utf8' })
+    eq([r.status, r.stdout.trim().split('\n').map((l) => l.split('\t')[0])], [0, ['home', 'friends']], r.stderr)
+  })
+
+  await check("--axe: a shot's report keeps WCAG A/AA apart from best practice, every node counted (50 kept), the criteria; the lines it adds", () => {
+    const node = (i) => ({ target: [`.c${i}`], html: `<span class="c${i}">x</span>`, failureSummary: 'Fix any of the following:\n  Element has insufficient color contrast of 2.8', impact: 'serious' })
+    const raw = {
+      engine: '4.14.0',
+      url: 'http://preview.test/',
+      violations: [
+        { id: 'region', impact: 'moderate', tags: ['cat.keyboard', 'best-practice'], help: 'All page content should be contained by landmarks', helpUrl: 'u2', nodes: [node(0)] },
+        { id: 'color-contrast', impact: 'serious', tags: ['cat.color', 'wcag2aa', 'wcag143'], help: 'Elements must meet minimum color contrast ratio thresholds', helpUrl: 'u1', nodes: Array.from({ length: 60 }, (_, i) => node(i)) },
+        { id: 'button-name', impact: 'critical', tags: ['cat.name-role-value', 'wcag2a', 'wcag412'], help: 'Buttons must have discernible text', helpUrl: 'u3', nodes: [node(1)] },
+      ],
+      incomplete: [{ id: 'th-has-data-cells', impact: 'serious', tags: ['wcag2a', 'wcag131'], help: 'Table headers', helpUrl: 'u4', nodes: [node(2)] }],
+      passes: ['list', 'document-title'],
+      inapplicable: ['video-caption'],
+    }
+    const r = A11Y.axeReport(raw, { shot: 'home-phone-dark', name: 'home', path: '/', screen: 'home', size: 'phone', theme: 'dark' })
+    eq([r.tool, r.shot, r.mode, r.violations.map((v) => v.id), r.bestPractice.map((v) => v.id), r.incomplete.map((v) => v.id)], ['axe-core 4.14.0', 'home-phone-dark', 'problems', ['button-name', 'color-contrast'], ['region'], ['th-has-data-cells']], 'by impact: critical first')
+    const cc = r.violations[1]
+    eq([cc.nodeCount, cc.nodes.length, cc.wcag, cc.nodes[0].target, cc.nodes[0].summary.startsWith('Fix any')], [60, A11Y.AXE_NODES_KEPT, ['1.4.3'], ['.c0'], true])
+    eq([r.missing, r.passes], [[], ['document-title', 'list']], 'color-contrast ran (it failed)')
+    const lines = A11Y.axeLines(r, 'home-phone-dark.axe.json')
+    eq(lines.problems, ['axe: 2 WCAG A/AA rule(s) fail: button-name (critical) x1, color-contrast (serious) x60 (home-phone-dark.axe.json)'])
+    eq(lines.notes, ['axe best practice: region (moderate) x1 (home-phone-dark.axe.json)', 'axe needs review: th-has-data-cells (serious) x1 (home-phone-dark.axe.json)'])
+    const asNotes = A11Y.axeLines(A11Y.axeReport(raw, { shot: 's' }, { notes: true }), 's.axe.json')
+    eq([asNotes.problems.length, asNotes.notes.length], [0, 3], '--axe notes')
+    const none = A11Y.axeReport({ ...raw, violations: [], incomplete: [], passes: ['list'] }, { shot: 's' })
+    eq(A11Y.axeLines(none, 's.axe.json').problems, ['axe: color-contrast did not run (s.axe.json)'], 'a shot whose colours were never checked is a problem')
+  })
+
+  await check('a11y-report.mjs (P7.3): synthetic shots gathered by rule (counts, impact, a sample target and its html, the shots) and by screen; the CLI writes <dir>/a11y-report.md', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'a11y-report-'))
+    try {
+      const meta = (name, size, theme, extra = {}) => ({ shot: `${name}-${size}-${theme}`, name, png: `${name}-${size}-${theme}.png`, path: name === 'home' ? '/' : '/friends', screen: name, size, theme, ...extra })
+      const cc = (n, target) => ({ id: 'color-contrast', impact: 'serious', help: 'Elements must meet minimum color contrast ratio thresholds', helpUrl: 'https://dequeuniversity.com/rules/axe/4.14/color-contrast', wcag: ['1.4.3'], tags: ['wcag2aa', 'wcag143'], nodeCount: n, nodes: Array.from({ length: n }, () => ({ target: [target], html: '<span class="dim">6 to go</span>', summary: 'Fix any of the following:\n  Element has insufficient color contrast of 3.1' })) })
+      const axe = (m, violations, bestPractice = [], incomplete = []) => ({ tool: 'axe-core 4.14.0', ...m, mode: 'problems', missing: [], violations, bestPractice, incomplete, passes: [], inapplicable: [] })
+      mkdirSync(join(dir, 'dark'))
+      writeFileSync(join(dir, 'home-phone-light.axe.json'), JSON.stringify(axe(meta('home', 'phone', 'light'), [])))
+      writeFileSync(join(dir, 'dark', 'home-phone-dark.axe.json'), JSON.stringify(axe(meta('home', 'phone', 'dark'), [cc(3, '._dim_1')])))
+      writeFileSync(join(dir, 'friends-desktop-dark.axe.json'), JSON.stringify(axe(meta('friends', 'desktop', 'dark'), [cc(1, '._dim_1')], [{ id: 'region', impact: 'moderate', help: 'All page content should be contained by landmarks', wcag: [], nodeCount: 2, nodes: [{ target: ['div.toast'], html: '<div class="toast">', summary: 'Fix' }] }])))
+      const stop = (i, role, name, extra = {}) => ({ i, tag: 'a', role, name, selector: `nav > a.s${i}`, box: { x: 0, y: 0, w: 44, h: 44 }, viewport: 'in', ring: { drawn: 'yes', how: [] }, covered: null, problems: [], notes: [], ...extra })
+      writeFileSync(
+        join(dir, 'home-phone-light.focus.json'),
+        JSON.stringify({
+          ...meta('home', 'phone', 'light'),
+          mode: 'problems',
+          limit: 60,
+          ended: 'focus left the document',
+          stops: [stop(0, 'link', 'Skip to content'), stop(1, 'button', 'Mute', { ring: { drawn: 'no', how: [] } }), stop(2, 'link', 'Blocked accounts', { covered: { by: 'nav._bar[aria-label="Main"]', position: 'fixed' } })],
+          problems: [
+            { stop: 1, what: 'no visible focus indicator' },
+            { stop: 2, what: 'covered by a fixed element (nav._bar[aria-label="Main"])' },
+          ],
+          notes: [{ stop: 0, what: 'partly covered: 1 of 4 points under a fixed element (nav._bar)' }],
+        }),
+      )
+      writeFileSync(join(dir, 'broken.axe.json'), '{ not json')
+      const files = R.collectA11yFiles(dir)
+      eq([files.axe.map((e) => e.file), files.focus.length, files.bad.map((b) => b.file)], [['dark/home-phone-dark.axe.json', 'friends-desktop-dark.axe.json', 'home-phone-light.axe.json'], 1, ['broken.axe.json']])
+      const md = R.buildA11yReport(files, { dir: 'shots' })
+      for (const want of [
+        '# Accessibility report',
+        '`shots`: 3 shots; 3 axe runs (axe-core 4.14.0: WCAG 2.0, 2.1 and 2.2 A and AA, best practice as notes), 1 focus walk.',
+        '| WCAG A/AA violations | 1 | 4 | 2 of 3 |',
+        '| Best practice (notes) | 1 | 2 | 1 of 3 |',
+        'Focus walk: 3 stops in 1 shot; 2 problems in 1 shot (no visible focus indicator 1, covered by a fixed or sticky element 1, off-screen 0).',
+        '**Unreadable:** `broken.axe.json`',
+        '### `color-contrast` · serious · 4 nodes in 2 shots (2 screens)',
+        'Elements must meet minimum color contrast ratio thresholds (WCAG 1.4.3) · <https://dequeuniversity.com/rules/axe/4.14/color-contrast>',
+        '- `._dim_1`: 2 shots',
+        'Sample, from `friends-desktop-dark`: `._dim_1`',
+        '<span class="dim">6 to go</span>',
+        '> Element has insufficient color contrast of 3.1',
+        'Shots: `friends-desktop-dark` (1), `home-phone-dark` (3)',
+        '### `region` · moderate · 2 nodes in 1 shot (1 screen)',
+        '### no visible focus indicator: 1 stop in 1 shot',
+        '| `home-phone-light` | 2 | button | "Mute" | `nav > a.s1` |',
+        '### covered by a fixed element: 1 stop in 1 shot',
+        '| `home-phone-light` | 3 | link | "Blocked accounts" | `nav._bar[aria-label="Main"]` |',
+        '| partly covered | 1 | 1 | `home-phone-light` stop 1 "Skip to content" |',
+        '### `home` · `/` · data-screen `home`',
+        '| `home-phone-dark` | color-contrast (3) | 0 | 0 | – | – | – |',
+        '| `home-phone-light` | 0 | 0 | 0 | 3 | no visible focus indicator (stop 2), covered by a fixed element (stop 3) | focus left the document |',
+        '### `friends` · `/friends` · data-screen `friends`',
+      ])
+        ok(md.includes(want), `the report has: ${want}\n---\n${md}`)
+      ok(md.indexOf('### `friends`') < md.indexOf('### `home` ·'), 'screens in order')
+      eq(R.buildA11yReport(R.collectA11yFiles(dir), { dir: 'shots' }), md, 'deterministic')
+      const cli = spawnSync(process.execPath, [fileURLToPath(new URL('./preview/a11y-report.mjs', import.meta.url)), dir], { encoding: 'utf8' })
+      eq(cli.status, 0, cli.stderr)
+      ok(cli.stdout.includes('3 axe file(s), 2 with WCAG A/AA violations (2 rule hit(s)); 1 focus walk(s), 2 problem stop(s); 1 unreadable'), cli.stdout)
+      eq(readFileSync(join(dir, 'a11y-report.md'), 'utf8'), R.buildA11yReport(files, { dir }), 'the file it wrote')
+      const empty = mkdtempSync(join(tmpdir(), 'a11y-empty-'))
+      const none = spawnSync(process.execPath, [fileURLToPath(new URL('./preview/a11y-report.mjs', import.meta.url)), empty], { encoding: 'utf8' })
+      rmSync(empty, { recursive: true, force: true })
+      ok(none.status === 1 && none.stderr.includes('no *.axe.json or *.focus.json'), 'a folder with nothing to gather')
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
+
+  await check('--axe, --aria, --focus-walk and a11y-report.mjs are in --help and the README', () => {
+    const readme = readFileSync(fileURLToPath(new URL('./preview/README.md', import.meta.url)), 'utf8')
+    const help = spawnSync(process.execPath, [fileURLToPath(new URL('./preview/shoot.mjs', import.meta.url)), '--help'], { encoding: 'utf8' }).stdout
+    for (const [file, text] of [['README.md', readme], ['--help', help]]) for (const w of ['--axe [notes]', '--aria', '--focus-walk [n] [notes]', 'a11y-report.mjs', 'AXE_CORE', 'npm i --no-save']) ok(text.includes(w), `${file} mentions ${w}`)
+  })
 }
 
 await check('PREVIEW_URL: a reused server is refused when its VITE_* settings do not fit the run', () => {

@@ -12,10 +12,15 @@ node scripts/preview/shoot.mjs --all --out /tmp/shots
 node scripts/preview/shoot.mjs / --logged-out --theme both
 node scripts/preview/shoot.mjs --logged-out person:Mira detail:Mira/Run --size both --theme both
 node scripts/preview/shoot.mjs --social /friends person:Mira --size both --theme both
+node scripts/preview/shoot.mjs --axe --aria --focus-walk 80 / /friends --size both --theme both --out /tmp/a11y
+node scripts/preview/a11y-report.mjs /tmp/a11y
 ```
 
 Writes `scripts/preview/out/<name>-<size>-<theme>.png` and exits 1 if anything
-on the page went wrong (see "Failure checks").
+on the page went wrong (see "Failure checks"). With the accessibility flags
+(`--axe`, `--aria`, `--focus-walk`; see "Accessibility") it also writes
+`<name>-<size>-<theme>.axe.json`, `.aria.txt` and `.focus.json` beside each
+PNG.
 
 ## Files
 
@@ -26,6 +31,8 @@ on the page went wrong (see "Failure checks").
 | `socialFixture.mjs` | `--social` and `--logged-out`: `buildSocialFixture(base, now, { stripe, bskyBio })` → the people around Alex (`directory`), each one's public repo (`repos`, Alex's is the base fixture's plus `own`), what `--social` adds to Alex's live repo (`own`) and cold paint (`snapshot`), the like the levels view leaves out (`levelsExempt`), the supporters, the Notifications read mark. Nothing is dated after `now`. `buildDirectory(base)` is the people alone (`--referral`); `socialPath` and `socialNames` serve the targets. |
 | `appview.mjs` | `--social`: `buildAppView(social, { log, warn, mode })` indexes every repo with the consumer's own registry and row mapper (`jetstream-consumer/src/collections.js`, `mapper.js`), works out the four views the way the SQL does, and answers PostgREST (`handle({ method, url, headers })`, which never throws), as strict about columns as PostgREST (`sqlColumns()` reads them from `sql/*.sql`). `mode` is `--appview`'s. |
 | `socialNet.mjs` | `--social` and `--logged-out` (identity alone for `--referral`): the public Bluesky AppView (profiles, at most 25 a call; Bluesky follows), the PLC directory and the people's PDS, answered from the same fixture; under `--pds` that PDS fails or holds its reads. |
+| `a11y.mjs` | `--axe`, `--aria`, `--focus-walk`: finds axe-core (`loadAxe`), runs it on the page (`runAxe`) and shapes `<shot>.axe.json` (`axeReport`, `axeLines`); the accessibility tree with inert subtrees left out (`ariaText`); the Tab walk (`focusWalk`, `focusLines`), its ring found by comparing computed styles with the page unfocused. |
+| `a11y-report.mjs` | `node scripts/preview/a11y-report.mjs <dir> [--out <file>\|-]`: every `*.axe.json` and `*.focus.json` under `<dir>` in one markdown report (`collectA11yFiles`, `buildA11yReport`), by rule and by screen. |
 | `flags.mjs` | The run-wide flags' file-name suffix, the BFF answers they own (Stripe, blob uploads, `--fail-writes`, `--report`, `--first-load`), `--pds`'s modes, the `--verbose` write log, the `choose:`, `--absent` and `--goto` steps and the settle after each step, `--preload`'s lazy modules, the `PREVIEW_URL` server check, and signed out (`--logged-out`): the shot names, the screen key and address a page must land on (`--expect-path` compares it decoded), the BFF's 401s, and the fake `/oauth/login` with the sign-in's nonce. |
 
 Nothing under `src/`, `backend/` or `lexicons/` is touched: the harness works
@@ -181,6 +188,14 @@ A run exits 1, listing every problem with its size, theme and path, when:
     as the real backend answers, and listed;
   - anything but a GET, HEAD or OPTIONS went to the fake AppView or to another
     host: a public page writes nothing;
+- with `--axe` (unless `--axe notes`): axe-core finds a WCAG 2.0, 2.1 or 2.2
+  A or AA violation on the page; and always, when `color-contrast` did not
+  run (the shot's colours were never checked) or axe itself failed;
+- with `--focus-walk` (unless `--focus-walk <n> notes`): a Tab stop draws no
+  visible focus indicator, a fixed or sticky element covers its centre, or it
+  is still off-screen after the browser scrolled to it, or Tab can't leave
+  it (a keyboard trap); or the walk failed;
+- `--aria` couldn't read the tree;
 - **back from signing in** (a step went through the fake `/oauth/login`):
   `html[data-app]` is not `ready` (the scenario's signed-in phase), the
   address is not where the steps started (or `--expect-path`'s), or it still
@@ -195,7 +210,11 @@ separate runs.
 
 A failed target is still shot, so the PNG shows what went wrong. A region left
 `aria-busy="true"` at the shot (but on a public page signed out), and a module
-`--preload` couldn't import, are printed as notes, not failures.
+`--preload` couldn't import, are printed as notes, not failures; so are axe's
+best-practice findings and what it couldn't decide (needs review), and the
+focus walk's softer findings (a stop marked only by a colour change, partly
+covered, a ring an overflow ancestor cuts, a stop left out of the
+accessibility tree).
 
 ## Flags
 
@@ -291,6 +310,18 @@ A failed target is still shot, so the PNG shows what went wrong. A region left
                      the shots match the default ones, except a link to a record the snapshot
                      lacks, which says it didn't load rather than gone)
 --no-shortcuts       turn this device's keyboard shortcuts off (tracker-keyboard-shortcuts = 0)
+--axe [notes]        run axe-core on each shot, after its steps and just before the PNG: the
+                     WCAG 2.0/2.1/2.2 A and AA rules (a violation is a problem; `--axe notes`
+                     makes them notes) and best practice (notes), colour contrast in the theme
+                     shot; writes <shot>.axe.json (below). Needs axe-core (below)
+--aria               write <shot>.aria.txt: the accessibility tree a screen reader is given
+                     (Playwright's ariaSnapshot of <body>, inert subtrees left out)
+--focus-walk [n] [notes]
+                     after the PNG, Tab from the top of the page through up to n stops
+                     (default 60, at most 500): each stop's role, name, tag, box, whether it
+                     is in the viewport, its focus ring and whether a fixed or sticky element
+                     covers it; writes <shot>.focus.json (below). No visible ring, covered,
+                     off-screen or a keyboard trap is a problem (`notes`: a note)
 --jobs <n>           browser contexts in parallel (default 4, max 8)
 --list               print each target's file name, path and expected screen key, and exit
                      (no server, no browser): what a run would shoot
@@ -304,6 +335,9 @@ A failed target is still shot, so the PNG shows what went wrong. A region left
                      noted, without --verbose too)
 -h, --help           usage
 ```
+
+`AXE_CORE=<path>` (axe.min.js, or the axe-core folder) points `--axe` at an
+axe-core outside `node_modules`.
 
 ## Targets
 
@@ -999,6 +1033,132 @@ node scripts/preview/shoot.mjs --logged-out detail:Mira/Run activity:Mira "chall
 node scripts/preview/shoot.mjs --logged-out detail:Mira/Run activity:Mira --pds hold                      # the loading shapes
 node scripts/preview/shoot.mjs --social detail:Mira/Run /friends --pds error:mira                        # her server only; Ben's and yours load
 ```
+
+## Accessibility: `--axe [notes]`, `--aria`, `--focus-walk [n] [notes]` (P7.3)
+
+What `scripts/design/check-controls.mjs` proves of the gallery (keyboard,
+focus rings, 44px targets) and `check-tokens.mjs` of the tokens (contrast in
+both themes), checked on real screens: the screen as the harness draws it,
+with the fixture's data, at its size and in its theme. Each flag writes a file
+beside the PNG, under the same name (`<out>/<name>-<size>-<theme>.<ext>`), and
+the PNG itself is the same with or without them (axe is evaluated rather than
+added as a `<script>` and puts back any scroll it moved; `--aria` and the walk
+run after the shot). Shoot into a fresh `--out`: the report gathers every file
+it finds there, an older run's too.
+
+```
+node scripts/preview/shoot.mjs / detail:Run /friends --size both --theme both --axe --aria --focus-walk 80 --out /tmp/a11y
+node scripts/preview/shoot.mjs --logged-out person:Mira --size both --theme both --axe --aria --focus-walk 80 --out /tmp/a11y
+node scripts/preview/shoot.mjs / --click Log --tag log --theme both --aria --focus-walk 40   # a sheet: its trap, the inert page behind
+node scripts/preview/shoot.mjs --all --axe notes --focus-walk 80 notes --out /tmp/a11y-all   # the whole pass, findings as notes (exit 0)
+node scripts/preview/a11y-report.mjs /tmp/a11y                                                # -> /tmp/a11y/a11y-report.md
+```
+
+**axe-core is optional**, like playwright, and not in `package.json`. `--axe`
+looks for `axe.min.js` at `$AXE_CORE` (the file, or a folder holding it or the
+package), in the repo's `node_modules/axe-core`, then in the global
+`node_modules`, and stops the run before anything starts, with the install
+line, when there is none. Install it for a checkout without touching
+`package.json` or `package-lock.json`:
+
+```
+npm i --no-save --no-package-lock axe-core        # check git status after: both files unchanged
+# or, if npm insists on writing them: install anywhere and point at it
+npm i --prefix /tmp/a11y-tool axe-core && AXE_CORE=/tmp/a11y-tool/node_modules/axe-core/axe.min.js node scripts/preview/shoot.mjs --axe /
+```
+
+### `--axe [notes]` → `<shot>.axe.json`
+
+After the target is ready and its steps ran, just before the PNG, axe-core
+runs on the whole document (`a11y.mjs#runAxe`): `runOnly` the tags
+`wcag2a wcag2aa wcag21a wcag21aa wcag22a wcag22aa` and `best-practice`, the
+harness's own overlays (`[data-preview-overlay]`, the safe-area tint) left
+out. Colour contrast is axe's `color-contrast`, from the computed colours, so
+it runs in whatever theme the shot is in: shoot `--theme both`. A rule tagged
+WCAG A or AA that fails is a **problem** (the run exits 1; one line per shot
+naming the rules, their impact and node counts) unless `--axe notes`;
+best-practice findings and axe's `incomplete` (it couldn't decide: a
+background it can't see through, a table it can't read) are notes. A shot on
+which `color-contrast` didn't run at all is a problem: its colours were never
+checked. The file:
+
+| Key | What it holds |
+|---|---|
+| `tool`, `shot`, `name`, `png`, `path`, `at`, `screen`, `app`, `size`, `theme`, `scenario`, `url`, `mode` | the axe-core version; which shot (`name` is the target, `at` the address it ended at, `screen` its `data-screen`); `mode` is `problems` or `notes` |
+| `violations` | the WCAG A/AA rules that fail, most severe first: `id`, `impact`, `help`, `helpUrl`, `wcag` (the success criteria, `1.4.3`), `tags`, `nodeCount`, and `nodes` (the first 50): each node's `target` (axe's selectors), `html` (the failing node's markup, 400 characters at most), `summary` (axe's failure summary: the contrast ratio and colours, what is missing) and `impact` |
+| `bestPractice`, `incomplete` | the same shape: best-practice rules that fail, and what needs a person to review |
+| `runOnly`, `missing`, `passes`, `inapplicable` | the tags asked for, a required rule that didn't run, and the rule ids that passed or had nothing to check |
+
+### `--aria` → `<shot>.aria.txt`
+
+What a screen reader is given, for spot checks: the landmarks, headings and
+their levels, every control's role and accessible name, states (`[checked]`,
+`[expanded]`, `[level=2]`), lists and their items, link targets. It is
+Playwright's `locator('body').ariaSnapshot()` (YAML), with one difference: an
+open sheet makes the rest of `<body>` `inert`, which the browser's
+accessibility tree leaves out but `ariaSnapshot` would still list, so inert
+subtrees are hidden for the read (and unhidden after) and a comment line on
+top says which (`# left out, as the accessibility tree leaves it out: 1 inert
+subtree(s) (div#root)`). Read it against spec §8: one `h1`, a `main`, labelled
+`nav`s, lists as lists, names that say what a control does and read in a
+sensible order.
+
+### `--focus-walk [n] [notes]` → `<shot>.focus.json`
+
+After the PNG (so the shot is the page untouched), the walk
+(`a11y.mjs#focusWalk`) puts a throwaway start point before everything else in
+`<body>`, so it starts at the top of the page whatever the steps focused (with
+a sheet open, at the sheet: the page behind is inert), moves the pointer off
+the page (no hover state to move as it scrolls), and presses Tab through up
+to `n` stops (default 60). At each stop it records:
+
+| Key | What it holds |
+|---|---|
+| `i`, `role`, `name` | the stop (0-based; the report and the run's lines count from 1), and its role and accessible name as the browser's accessibility tree has them (CDP `Accessibility.getPartialAXTree`); a focusable element left out of the tree is a note |
+| `tag`, `type`, `selector`, `html` | the element, a three-level selector and its markup |
+| `box`, `scroll`, `viewport` | its box after the browser scrolled to it (viewport coordinates; for the 1px hidden input a label rings, the label's), the page's scroll, and `in`, `partly` or `out` of the viewport: `out` is a problem |
+| `focusVisible`, `ring` | whether it matches `:focus-visible`; `ring.drawn`: `yes`, `weak` (a note) or `no` (a problem), `ring.on` and `ring.how` (what drew it: `outline 3px solid rgb(23, 22, 29) offset 2px`, `ancestor 1 outline …`, `::after border …`, `box-shadow … inset`) |
+| `clipped` | an overflow ancestor cuts the ring (a note, as `check-controls` asks of the gallery) |
+| `covered` | `{ by, position }` when a fixed or sticky element that doesn't hold it is drawn at its centre (`document.elementFromPoint`): a problem; four points a quarter in from its edges are probed too, and any under one is a note (partly covered) |
+| `problems`, `notes` | the stop's own |
+
+The ring is found the way a person sees one: before the first Tab the walk
+reads every element's outline, box-shadow, border, background, colour,
+underline and opacity, and its `::before` and `::after`; at each stop it
+reads them again on the element, what it holds, its ancestors five up and
+their children (the `:has(:focus-visible)` pattern: a chip's label rings its
+hidden radio, a select's face rings for its native control), any CSS
+transition finished first. An outline, shadow or border that changed on
+something visible is a ring; a change of background, colour or underline
+alone is `weak` (spec §3.5 asks for the ring); nothing is `no`. An element
+drawn after the walk began has no baseline: what it draws now is taken
+(`ring.noBaseline`). The walk ends at the limit (`n` stops: a date or time
+field takes a Tab per part, and those presses are one stop), when focus comes
+back to the first stop (a sheet's trap) or to any stop again, or when it
+leaves the document. A stop that keeps focus for 8 Tabs in a row is a
+keyboard trap (WCAG 2.1.2): a problem, and the end of the walk. Problems are one line per shot, by kind, naming the stops
+(`covered by a fixed element: 12 button "Vibrate on a tap Off", 19 button
+"Replay first run"`); `--focus-walk <n> notes` makes them notes.
+
+### `a11y-report.mjs <dir>` → `<dir>/a11y-report.md`
+
+```
+node scripts/preview/a11y-report.mjs /tmp/a11y                  # writes /tmp/a11y/a11y-report.md
+node scripts/preview/a11y-report.mjs /tmp/a11y --out - | less   # to stdout
+```
+
+Every `*.axe.json` and `*.focus.json` under `<dir>` (any depth) in one
+markdown file: a summary (rules, nodes and shots for the WCAG violations,
+best practice and needs-review; the walk's stops and problems by kind); the
+WCAG violations by rule, most severe first (impact, nodes, shots and screens,
+the commonest targets and in how many shots, a sample target with its html
+and axe's summary, every shot with its node count); best practice the same,
+shorter; needs-review as a table; the walk's problems by kind (shot, stop,
+role, name, selector or what covers it) and its notes; then every screen (the
+target shot) with a row per shot. The same files give the same report. It
+exits 0 once written (the findings are the report's to say) and 1 when there
+is nothing to gather. `scripts/check-preview-social.mjs` checks it on
+synthetic files, and the walk and axe on bare pages.
 
 ## The fixture
 

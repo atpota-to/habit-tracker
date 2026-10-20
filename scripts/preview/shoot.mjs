@@ -47,12 +47,20 @@
 // out, the frame for the address (the public layout and its bar on a public
 // page, the sign-in's elsewhere), its screen key, no redirect, nothing still
 // busy on a public page, and nothing that writes.
+//
+// Accessibility checks of the screen as shot (a11y.mjs; README.md
+// "Accessibility"): --axe runs axe-core's WCAG A/AA rules before the shot
+// (<shot>.axe.json; a violation is a problem unless `--axe notes`), --aria
+// writes the accessibility tree (<shot>.aria.txt), --focus-walk <n> Tabs
+// through the page after the shot (<shot>.focus.json; a stop with no
+// visible ring, covered by a fixed or sticky element, or off-screen is a
+// problem). a11y-report.mjs <dir> gathers them into one markdown report.
 
 import { spawn, execSync } from 'node:child_process'
 import { createRequire } from 'node:module'
 import { createServer } from 'node:net'
-import { mkdirSync } from 'node:fs'
-import { dirname, join, resolve } from 'node:path'
+import { mkdirSync, writeFileSync } from 'node:fs'
+import { basename, dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 import {
@@ -110,6 +118,8 @@ import {
   signedOutScreen,
   watchScripts,
 } from './flags.mjs'
+// --axe, --aria, --focus-walk: accessibility checks of the screen as shot.
+import { ariaText, axeLines, axeReport, focusLines, focusWalk, loadAxe, parseA11yFlag, runAxe } from './a11y.mjs'
 
 const HERE = dirname(fileURLToPath(import.meta.url))
 const ROOT = resolve(HERE, '../..')
@@ -273,6 +283,23 @@ Flags
   --no-cold            keep the snapshot under --first-load (only a link to a record the snapshot
                        lacks shows it: it didn't load, rather than gone)
   --no-shortcuts       turn the device's keyboard shortcuts off (tracker-keyboard-shortcuts)
+  --axe [notes]        run axe-core on each shot (after its steps, just before the shot): WCAG
+                       2.0/2.1/2.2 A and AA rules (a violation is a problem; \`--axe notes\` makes
+                       them notes) and best practice (notes), colour contrast in the theme shot;
+                       writes <shot>.axe.json beside the PNG. Needs axe-core: \`npm i --no-save
+                       --no-package-lock axe-core\`, or AXE_CORE=<path to axe.min.js>
+  --aria               write <shot>.aria.txt (after the shot): the accessibility tree a screen
+                       reader is given (Playwright's ariaSnapshot of <body>, inert subtrees left
+                       out), for spot checks
+  --focus-walk [n] [notes]
+                       after the shot, Tab from the top through up to n stops (default 60):
+                       each stop's role, name, tag, box, in the viewport or not, its focus ring
+                       (computed styles against the page unfocused) and whether a fixed or
+                       sticky element covers it; writes <shot>.focus.json. No visible ring, covered,
+                       off-screen or a keyboard trap is a problem (\`notes\`: a note). Stops
+                       at the first stop again or when focus leaves the page
+                       (node scripts/preview/a11y-report.mjs <dir> gathers every .axe.json and
+                       .focus.json under <dir> into <dir>/a11y-report.md)
   --jobs <n>           browser contexts in parallel (default 4)
   --list               print each target's file name, path and expected screen, and exit
                        (nothing is shot)
@@ -282,6 +309,7 @@ Flags
                        and where each --goto landed
 
 Env
+  AXE_CORE      axe.min.js (or the axe-core folder) for --axe, when it isn't in node_modules
   PREVIEW_URL   reuse an already-running dev server instead of spawning one. It MUST have
                 been started with VITE_BACKEND_URL=<that origin>/__bff (and, for --social,
                 VITE_SUPABASE_URL=<that origin>/__appview and any VITE_SUPABASE_ANON_KEY;
@@ -352,6 +380,9 @@ function parseArgs(argv) {
     loggedOut: false,
     booting: false,
     shortcuts: true,
+    axe: null, // --axe: { notes }
+    aria: false,
+    focusWalk: null, // --focus-walk: { n, notes }
     all: false,
     jobs: 4,
     list: false,
@@ -435,6 +466,12 @@ function parseArgs(argv) {
     else if (a === '--logged-out') o.loggedOut = true
     else if (a === '--booting') o.booting = true
     else if (a === '--no-shortcuts') o.shortcuts = false
+    else if (a === '--axe' || a === '--focus-walk') {
+      const { value, next } = parseA11yFlag(argv, i)
+      i = next
+      if (a === '--axe') o.axe = value
+      else o.focusWalk = value
+    } else if (a === '--aria') o.aria = true
     else if (a === '--jobs') o.jobs = Math.max(1, Math.min(8, Number(val()) || 1))
     else if (a === '--list') o.list = true
     else if (a === '--keep') o.keep = true
@@ -1366,6 +1403,10 @@ async function main() {
   for (const g of groups.values()) for (const size of opts.sizes) for (const theme of opts.themes) units.push({ ...g, size, theme })
 
   const { chromium } = loadPlaywright()
+  // --axe: found before anything starts, so a missing axe-core says how to
+  // install it rather than failing every shot.
+  const axe = opts.axe ? loadAxe(ROOT) : null
+  if (axe) console.log(`  --axe: axe-core ${axe.version} (${axe.path})`)
 
   let server = null
   let origin = process.env.PREVIEW_URL
@@ -1394,6 +1435,8 @@ async function main() {
   const problems = []
   const notes = []
   const written = []
+  // --axe / --aria / --focus-walk: what the run found, for the last line.
+  const a11y = { axe: 0, axeFailing: 0, aria: 0, walks: 0, stops: 0, walkFailing: 0 }
 
   async function runUnit(unit) {
     const { scenario, size: sizeName, theme } = unit
@@ -1762,10 +1805,57 @@ async function main() {
           // purpose).
           if (f.busy && signedOut && isPublicPath(f.path) && !holding) problems.push(tag(`a region is still aria-busy at the shot (${f.busyWhat}): a public page signed out must settle`))
           else if (f.busy) notes.push(tag('a region is still aria-busy at the shot'))
+          // --axe reads the page as it is about to be shot (before the
+          // safe-area tint); it changes nothing the PNG shows.
+          const shot = `${job.name}-${sizeName}-${themeLabel}`
+          const meta = { shot, name: job.name, png: basename(file), path: job.path, at: f.path, screen: f.screen, app: f.app, size: sizeName, theme: themeLabel, scenario: label.slice(1, -1) }
+          const a11yWords = []
+          if (axe) {
+            try {
+              const report = axeReport(await runAxe(page, axe), meta, { notes: opts.axe.notes, version: axe.version })
+              writeFileSync(join(outDir, `${shot}.axe.json`), `${JSON.stringify(report, null, 2)}\n`)
+              const lines = axeLines(report, `${shot}.axe.json`)
+              for (const p of lines.problems) problems.push(tag(p))
+              for (const n of lines.notes) notes.push(tag(n))
+              a11y.axe++
+              if (report.violations.length) a11y.axeFailing++
+              a11yWords.push(`axe ${report.violations.length} WCAG, ${report.bestPractice.length} best practice, ${report.incomplete.length} to review`)
+            } catch (e) {
+              problems.push(tag(`--axe failed: ${String(e.message || e).split('\n')[0]}`))
+            }
+          }
           if (opts.safeArea) await tintSafeArea(page, opts.safeArea)
           await page.screenshot({ path: file, fullPage: opts.full || !!size.fullPage })
           written.push(file)
-          console.log(`  ${label} ${job.path}  ->  ${file}  (${f.app} · ${f.screen})`)
+          // --aria (it marks inert subtrees for the read) and --focus-walk
+          // (it moves focus and scrolls): after the shot, so the PNG is the
+          // page untouched.
+          if (opts.aria) {
+            try {
+              writeFileSync(join(outDir, `${shot}.aria.txt`), await ariaText(page))
+              a11y.aria++
+              a11yWords.push('aria')
+            } catch (e) {
+              problems.push(tag(`--aria failed: ${String(e.message || e).split('\n')[0]}`))
+            }
+          }
+          if (opts.focusWalk) {
+            try {
+              const walk = await focusWalk(page, opts.focusWalk.n)
+              writeFileSync(join(outDir, `${shot}.focus.json`), `${JSON.stringify({ ...meta, mode: opts.focusWalk.notes ? 'notes' : 'problems', ...walk }, null, 2)}\n`)
+              const lines = focusLines(walk, `${shot}.focus.json`, { notes: opts.focusWalk.notes })
+              for (const p of lines.problems) problems.push(tag(p))
+              for (const n of lines.notes) notes.push(tag(n))
+              a11y.walks++
+              a11y.stops += walk.stops.length
+              if (walk.problems.length) a11y.walkFailing++
+              a11yWords.push(`focus ${walk.stops.length} stops, ${walk.problems.length} problem(s)`)
+            } catch (e) {
+              problems.push(tag(`--focus-walk failed: ${String(e.message || e).split('\n')[0]}`))
+            }
+          }
+          // One write, so a parallel unit's line never lands in between.
+          console.log(`  ${label} ${job.path}  ->  ${file}  (${f.app} · ${f.screen})${a11yWords.length ? `\n      ${a11yWords.join(' · ')}` : ''}`)
         } catch (e) {
           problems.push(tag(String(e.message || e).split('\n')[0]))
           // Shoot whatever is there, so the failure can be looked at.
@@ -1791,6 +1881,8 @@ async function main() {
 
   if (opts.keep && server) console.log(`\nDev server left running at ${server.origin} (VITE_BACKEND_URL=${server.origin}${BFF_PATH})`)
   for (const n of notes) console.log(`  note: ${n}`)
+  const said = a11ySummary(a11y, opts, outDir)
+  if (said) console.log(`\n${said}`)
   if (problems.length) {
     console.error(`\n${problems.length} problem(s):`)
     for (const p of problems) console.error(`  - ${p}`)
@@ -1798,6 +1890,16 @@ async function main() {
   }
   console.log(`\n${written.length} screenshot(s) in ${outDir}`)
   return 0
+}
+
+// The run's last words on --axe / --aria / --focus-walk (nothing without them).
+function a11ySummary(a11y, opts, outDir) {
+  const parts = []
+  if (opts.axe) parts.push(`axe on ${a11y.axe} shot(s), ${a11y.axeFailing} with WCAG A/AA violations${opts.axe.notes ? ' (notes)' : ''}`)
+  if (opts.aria) parts.push(`${a11y.aria} accessibility tree(s)`)
+  if (opts.focusWalk) parts.push(`focus walk on ${a11y.walks} shot(s), ${a11y.stops} stops, ${a11y.walkFailing} shot(s) with problems${opts.focusWalk.notes ? ' (notes)' : ''}`)
+  if (!parts.length) return null
+  return `a11y: ${parts.join('; ')}.${opts.axe || opts.focusWalk ? ` One report: node scripts/preview/a11y-report.mjs ${outDir}` : ''}`
 }
 
 function deferred() {
