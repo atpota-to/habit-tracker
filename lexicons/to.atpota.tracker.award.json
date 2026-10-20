@@ -1,0 +1,40 @@
+{
+  "lexicon": 1,
+  "id": "to.atpota.tracker.award",
+  "defs": {
+    "main": {
+      "type": "record",
+      "description": "Gives a custom badge (to.atpota.tracker.badge) to one person, written in the GIVER's repo and pointing at the recipient, like app.bsky.graph.verification. It snapshots the badge's name and picture at the moment it was given, so a later edit of the definition never rewrites what someone received; a snapshot that no longer matches the definition reads as 'given as …'. It counts only when (1) its author is a trusted issuer of the badge's context, (2) the badge itself counts there, (3) `context` matches the badge's context, and (4) the recipient is a participant or member of that context; utils/awards.js#awardCounts is the one implementation. Revoking = deleting the record. The recipient can hide any award from their own surfaces. In a group space the record lives in the space; for a public challenge it is public and on the firehose.",
+      "key": "tid",
+      "record": {
+        "type": "object",
+        "required": ["badge", "context", "subject", "name", "createdAt"],
+        "properties": {
+          "badge": { "type": "string", "format": "at-uri", "description": "the to.atpota.tracker.badge definition" },
+          "context": { "type": "string", "format": "at-uri", "description": "the badge's context, denormalized so an AppView can index and check it without a second read" },
+          "subject": { "type": "string", "format": "did", "description": "who receives it" },
+          "name": { "type": "string", "maxLength": 200, "maxGraphemes": 64, "description": "snapshot of the badge's name when given" },
+          "image": {
+            "type": "blob",
+            "accept": ["image/png", "image/jpeg", "image/webp", "image/gif"],
+            "maxSize": 1000000,
+            "description": "snapshot of the badge's picture: the SAME blob ref as the definition (one repo, so no re-upload)"
+          },
+          "icon": { "type": "string", "maxLength": 64 },
+          "citation": {
+            "type": "string",
+            "maxLength": 1000,
+            "maxGraphemes": 300,
+            "description": "why, in the giver's words ('42 km in the last week')"
+          },
+          "period": {
+            "type": "string",
+            "maxLength": 64,
+            "description": "for a superlative: the stretch it covers, as a local day key range 'YYYY-MM-DD/YYYY-MM-DD'. The newest award of a superlative per period is the holder."
+          },
+          "createdAt": { "type": "string", "format": "datetime" }
+        }
+      }
+    }
+  }
+}

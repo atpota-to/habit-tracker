@@ -334,3 +334,67 @@ recruiter, evangelist and ambassador badges and the tier name. Rungs come back
 when there is something real behind them. The invites page (P6.15) is built
 this way.
 
+
+## D-24 · Pictures on a group's badges
+
+A blob goes to the public repo and is served by an unauthenticated `getBlob`,
+so a picture on a badge inside a group space would be fetchable by anyone with
+its CID (the "photos on private entries" gap, `docs/SPACES.md`).
+
+**Options.** Emoji only for group badges until space blobs exist; or allow the
+picture with one honest line that it is public; or keep custom badges to
+public challenges until space blobs exist.
+
+**Recommendation.** Emoji only in a space, pictures on public challenges.
+`utils/awards.js#buildBadgeRecord` already drops the picture for a space.
+
+**Decision.** Open.
+
+## D-25 · Does the recipient accept an award
+
+**Options.** Shown as soon as it's given, with Hide on your own awards (the
+verification shape: nobody accepts a verification); or nothing shows until the
+recipient accepts it (another record they write).
+
+**Recommendation.** Shown, with Hide. The member rule (`docs/design/awards.md`,
+Trust) already keeps strangers from awarding you; Hide covers the rest. Hide
+is a list of award URIs on your `progress` record (an additive field).
+
+**Decision.** Open.
+
+## D-26 · Do awards earn XP
+
+**Recommendation.** No. They are given by people, so friends could trade them;
+XP stays derived from your own activity (and keeps SQL⇄JS parity simple).
+
+**Decision.** Open.
+
+## D-27 · Wearing an award beside your name
+
+`progress.equippedBadge` holds one achievement id today.
+
+**Options.** Let it hold an award URI too (only one from a public context, so
+the flair never names a space); or keep flair to achievements.
+
+**Recommendation.** Let it hold an award from a public context.
+
+**Decision.** Open.
+
+## D-28 · Who decides a superlative
+
+**Options.** The issuer gives it (built); or the group votes and the issuer
+confirms.
+
+**Recommendation.** The issuer, now. Votes are a later item.
+
+**Decision.** Open.
+
+## D-29 · Giving yourself an award
+
+**Options.** Allowed (an owner who also won); or refused, so an award always
+comes from someone else.
+
+**Recommendation.** Refused: an award you give yourself says nothing. Today
+`awardCounts` allows it, pending this.
+
+**Decision.** Open.

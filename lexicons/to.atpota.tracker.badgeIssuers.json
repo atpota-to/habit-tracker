@@ -1,0 +1,26 @@
+{
+  "lexicon": 1,
+  "id": "to.atpota.tracker.badgeIssuers",
+  "defs": {
+    "main": {
+      "type": "record",
+      "description": "Who the owner of a challenge or group trusts to make and give its custom badges: the context's own list of trusted issuers, the way an AppView keeps a list of trusted verifiers. Only the context's owner's record counts (the challenge's author, or the group space's authority); the owner is always trusted and need not be listed. One record per context: the rkey is derived from the context URI (utils/awards.js#issuersRkey). In a group space the record lives in the space.",
+      "key": "any",
+      "record": {
+        "type": "object",
+        "required": ["context", "issuers", "createdAt"],
+        "properties": {
+          "context": { "type": "string", "format": "at-uri" },
+          "issuers": {
+            "type": "array",
+            "maxLength": 50,
+            "description": "DIDs trusted to define and give badges in this context, besides the owner",
+            "items": { "type": "string", "format": "did" }
+          },
+          "createdAt": { "type": "string", "format": "datetime" },
+          "updatedAt": { "type": "string", "format": "datetime" }
+        }
+      }
+    }
+  }
+}

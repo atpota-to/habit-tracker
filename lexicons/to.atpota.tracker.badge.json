@@ -1,0 +1,46 @@
+{
+  "lexicon": 1,
+  "id": "to.atpota.tracker.badge",
+  "defs": {
+    "main": {
+      "type": "record",
+      "description": "A custom badge, award or superlative that a challenge or group can hand out: the DEFINITION only (its name, picture and what it is for). It lives in the definer's repo and names the context it belongs to. Giving it to someone is a separate to.atpota.tracker.award record in the giver's repo (the Bluesky verification shape). A definition counts in its context only when its author is a trusted issuer there (the context's owner, or a DID on the owner's to.atpota.tracker.badgeIssuers record for that context); utils/awards.js#badgeCounts is the one implementation of that rule. A badge for a group space context is written INTO that space (the leak rule, docs/SPACES.md); a badge for a public challenge is a public record. Deleting a definition retires every award of it. The built-in achievement badges (utils/leveling.js BADGES) are a different thing and are not records.",
+      "key": "tid",
+      "record": {
+        "type": "object",
+        "required": ["context", "name", "kind", "createdAt"],
+        "properties": {
+          "context": {
+            "type": "string",
+            "format": "at-uri",
+            "description": "what this badge belongs to: a to.atpota.tracker.challenge record URI, or a group space URI (at://{authority}/space/to.atpota.tracker.group/{skey}). A durable URI, not a strongRef: the context is mutable."
+          },
+          "name": { "type": "string", "maxLength": 200, "maxGraphemes": 64 },
+          "description": {
+            "type": "string",
+            "maxLength": 1000,
+            "maxGraphemes": 300,
+            "description": "what it is for, in the definer's words ('Most early starts in October')."
+          },
+          "kind": {
+            "type": "string",
+            "knownValues": ["badge", "award", "superlative"],
+            "description": "badge = anyone who earns it may hold it; award = a one-off honour; superlative = one holder at a time per period ('Most likely to run in the rain'). Open set: an unknown value reads as badge."
+          },
+          "image": {
+            "type": "blob",
+            "accept": ["image/png", "image/jpeg", "image/webp", "image/gif"],
+            "maxSize": 1000000,
+            "description": "the badge's picture, square, downscaled client-side (utils/images.js). Optional: without one the badge draws its `icon`. NOT offered for a badge in a space until space blobs exist (docs/SPACES.md, photos on private entries)."
+          },
+          "imageAlt": { "type": "string", "maxLength": 1000, "maxGraphemes": 300 },
+          "icon": { "type": "string", "maxLength": 64, "description": "emoji glyph, the fallback picture" },
+          "color": { "type": "string", "maxLength": 32, "description": "label id (brick/slate/mustard/moss/plum/kraft), resolved through utils/labels.js" },
+          "archivedAt": { "type": "string", "format": "datetime", "description": "no new awards; existing ones stay" },
+          "createdAt": { "type": "string", "format": "datetime" },
+          "updatedAt": { "type": "string", "format": "datetime" }
+        }
+      }
+    }
+  }
+}

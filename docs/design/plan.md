@@ -301,6 +301,16 @@ straight from the primitives if it's just rows. Note which in the PR.
   Create an account and nothing that writes; the gate gains a signed-out
   branch for those routes, and signing in from the bar lands back on the page.
   Needs: P6.18.
+- [ ] **P6.20** Custom badges, awards and superlatives for challenges and
+  groups (`docs/design/awards.md`). Done: the three lexicons (`badge`,
+  `award`, `badgeIssuers`), the trust model `utils/awards.js` and
+  `check-awards.mjs`. Left, in order: owner decisions D-24 to D-29;
+  artboards (Awards section, Make a badge, Give, Issuers, awards on a
+  profile); the group space declaration and `SPACE_COLLECTIONS` gain the
+  three collections; store actions through the outbox (`createBadge`,
+  `giveAward`, `revokeAward`, `saveIssuers`, Hide); the screens; consumer
+  registry, `sql/025` tables and trust view, and the award notification.
+  Needs: decisions.
 
 ## Phase 7 · Cleanup
 
