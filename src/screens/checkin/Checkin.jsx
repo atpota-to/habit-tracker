@@ -22,6 +22,7 @@ import { preloadScreen } from '../../app/screens.jsx'
 import { useShortcuts } from '../../app/keyboard.js'
 import { useIsMobile } from '../../hooks/useIsMobile.js'
 import { useCheckinFlow } from '../../hooks/useCheckinFlow.js'
+import { useRemindersLive } from '../../hooks/useRemindersLive.js'
 import { useClock, entriesFor, trackerByUri } from '../../state/trackerStore.js'
 import { deviceSettingsFor, useCheckinDevice } from '../../state/checkinDevice.js'
 import { holdCelebrations } from '../../state/celebrationStore.js'
@@ -89,22 +90,67 @@ export default function Checkin() {
     else goBack()
   }, [initial, toSummary, goBack])
   const exit = { label: 'Leave', ariaLabel: 'Leave the check-in. Answers so far are saved', onClick: leave }
+  const titleId = useId()
 
-  if (flow.phase !== 'ready' || !flow.current) {
-    return <NotAsking id={id} name={name} flow={flow} exit={exit} />
-  }
-  return <Flow id={id} name={name} flow={flow} exit={exit} layout={layout} keysOn={keysOn} />
+  // Try again (the 'lost' state) takes its own button away while the
+  // occurrence opens afresh: focus waits on <main>, and comes back to the
+  // button if it fails again.
+  const retryRef = useRef(null)
+  const retried = useRef(false)
+  const retry = useCallback(() => {
+    retried.current = true
+    document.getElementById('main')?.focus({ preventScroll: true })
+    flow.retry()
+  }, [flow.retry]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (flow.phase === 'lost' && retried.current) {
+      retried.current = false
+      retryRef.current?.focus({ preventScroll: true })
+    } else if (flow.phase === 'ready') retried.current = false
+  }, [flow.phase])
+
+  // One <main> for every phase (loading, the cards, the states with nothing
+  // to ask), so the focus the route gave it on arrival stays when the
+  // occurrence opens (spec §8): only its children change.
+  const asking = flow.phase === 'ready' && !!flow.current
+  const waiting = !asking && (flow.phase === 'loading' || flow.phase === 'ready')
+  let screen
+  if (asking) {
+    const progress = flow.progress
+    screen = {
+      surface: 'checkin',
+      label: name,
+      progress: progress ? { total: progress.total, current: progress.current, color: colorIdOf(flow.current.tracker), states: progress.states } : undefined,
+      step: progress ? `${progress.current} of ${progress.total}` : undefined,
+      context: name,
+      className: s.screen,
+      bodyClassName: s.flowBody,
+    }
+  } else if (waiting) screen = { surface: 'checkin', label: name }
+  else screen = { labelledBy: titleId }
+
+  return (
+    <FocusScreen name="checkin" exit={exit} title={name} {...screen}>
+      {asking ? (
+        <Flow name={name} flow={flow} layout={layout} keysOn={keysOn} />
+      ) : (
+        <NotAsking id={id} name={name} flow={flow} titleId={titleId} onRetry={retry} retryRef={retryRef} />
+      )}
+    </FocusScreen>
+  )
 }
 
 /* ------------------------------------------------------------------------
    Loading, and the states with nothing to ask
    ------------------------------------------------------------------------ */
 
-function NotAsking({ id, name, flow, exit }) {
-  const titleId = useId()
+function NotAsking({ id, name, flow, titleId, onRetry, retryRef }) {
+  // A reminder is mentioned only when this device has one on and it can
+  // reach it (spec §10.10; the setup row's conditions).
+  const remindersLive = useRemindersLive(deviceSettingsFor(id).remind === true)
   if (flow.phase === 'loading' || flow.phase === 'ready') {
     return (
-      <FocusScreen name="checkin" surface="checkin" label={name} exit={exit} title={name}>
+      <>
         <h1 id={titleId} className="sr">
           {name}
         </h1>
@@ -112,7 +158,7 @@ function NotAsking({ id, name, flow, exit }) {
         <Loading label={`Opening ${name.toLowerCase()}`} className={s.loading}>
           <div className={s.loadingCard} aria-hidden="true" />
         </Loading>
-      </FocusScreen>
+      </>
     )
   }
   let title
@@ -120,12 +166,27 @@ function NotAsking({ id, name, flow, exit }) {
   let action
   let icon
   if (flow.phase === 'lost') {
-    // The server turned the occurrence down for good and the store undid it
-    // (its toast says so too): nothing to wait for. Try again opens it afresh.
+    // The server turned the occurrence down for good and the store undid it.
+    // Its toast says so (and is what a screen reader hears), so this card
+    // only says what to do. Try again opens it afresh.
     title = 'This check-in couldn’t be saved'
-    text = 'The server turned it down, so it was undone on this device. Try again, or leave and come back to it later.'
+    text = 'Try again, or leave and come back to it later.'
     icon = <Icons.alert size={22} />
-    action = <Button onClick={flow.retry}>Try again</Button>
+    action = (
+      <Button ref={retryRef} onClick={onRetry}>
+        Try again
+      </Button>
+    )
+  } else if (flow.phase === 'unloaded') {
+    // The first load failed and nothing was cached: nothing to open yet.
+    title = 'Your trackers didn’t load'
+    text = 'Check the connection and try again.'
+    icon = <Icons.alert size={22} />
+    action = (
+      <Button ref={retryRef} onClick={onRetry}>
+        Try again
+      </Button>
+    )
   } else if (flow.phase === 'missing') {
     title = 'This check-in isn’t here'
     text = 'It may have been deleted. Your check-ins are listed in You.'
@@ -159,8 +220,7 @@ function NotAsking({ id, name, flow, exit }) {
       const day = dayKey(at)
       const today = dayKey(new Date())
       const when = day === today ? '' : day === addDays(today, 1) ? ' tomorrow' : ` on ${weekdayName(day)}`
-      // A reminder is mentioned only when this device has one on (spec §10.10).
-      const remind = remindsHere(flow.checkin, deviceSettingsFor(id)) ? ' This device will remind you.' : ''
+      const remind = remindsHere(flow.checkin, deviceSettingsFor(id), remindersLive) ? ' This device will remind you.' : ''
       text = `It asks next at ${hhmm(at)}${when}.${remind}`
     }
     action = (
@@ -170,14 +230,14 @@ function NotAsking({ id, name, flow, exit }) {
     )
   }
   return (
-    <FocusScreen name="checkin" labelledBy={titleId} exit={exit} title={name}>
+    <>
       <h1 id={titleId} className="sr">
         {name}
       </h1>
-      <Empty title={title} icon={icon} action={action} tone="plain" live={flow.phase === 'lost'} className={s.none}>
+      <Empty title={title} icon={icon} action={action} tone="plain" live={flow.phase === 'unloaded'} className={s.none}>
         {text}
       </Empty>
-    </FocusScreen>
+    </>
   )
 }
 
@@ -186,7 +246,7 @@ function NotAsking({ id, name, flow, exit }) {
    The flow
    ------------------------------------------------------------------------ */
 
-function Flow({ id, name, flow, exit, layout, keysOn }) {
+function Flow({ name, flow, layout, keysOn }) {
   const { current, sequence, date, today, occurrence } = flow
   const t = current.tracker
   const kind = cardKindFor(t)
@@ -252,9 +312,6 @@ function Flow({ id, name, flow, exit, layout, keysOn }) {
   )
 
   const color = colorIdOf(t)
-  const progress = flow.progress
-  const progressProps = progress ? { total: progress.total, current: progress.current, color, states: progress.states } : undefined
-  const step = progress ? `${progress.current} of ${progress.total}` : undefined
   const meta = cardMeta(t, kind, entries, date)
   const offProfile = t.value?.visibility !== 'public'
   const peek = !desk && flow.nextAsk ? colorIdOf(flow.nextAsk.tracker) : undefined
@@ -323,18 +380,7 @@ function Flow({ id, name, flow, exit, layout, keysOn }) {
   )
 
   return (
-    <FocusScreen
-      name="checkin"
-      surface="checkin"
-      label={name}
-      exit={exit}
-      title={name}
-      progress={progressProps}
-      step={step}
-      context={name}
-      className={s.screen}
-      bodyClassName={s.flowBody}
-    >
+    <>
       <div className={s.stripRow} data-empty={strip ? undefined : ''}>
         <UndoStrip
           layout={layout}
@@ -382,7 +428,7 @@ function Flow({ id, name, flow, exit, layout, keysOn }) {
           await flow.saveNote(item, text)
         }}
       />
-    </FocusScreen>
+    </>
   )
 }
 

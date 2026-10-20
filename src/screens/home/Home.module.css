@@ -225,6 +225,32 @@
   font-weight: var(--fw-heavy);
 }
 
+/* A standings read that didn't come back: ink with the alert icon (spec
+   10.5), and Try again beside it. */
+.challengeError {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 8px;
+  margin: 0 4px;
+}
+
+.challengeError p {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin: 0;
+  font-size: var(--fs-caption);
+  line-height: var(--lh-caption);
+  font-weight: var(--fw-bold);
+  color: var(--ink);
+}
+
+.challengeError p svg {
+  flex: none;
+  margin-top: 1px;
+}
+
 .challengeNote {
   margin: 0 4px;
   font-size: var(--fs-caption);

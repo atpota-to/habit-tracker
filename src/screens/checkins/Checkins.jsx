@@ -178,7 +178,7 @@ export default function Checkins() {
   const back = useBack(YOU_PATH, 'You')
   const titleId = useId()
   const listId = useId()
-  const [ordering, setOrdering] = useState(false)
+  const [wantOrdering, setOrdering] = useState(false)
 
   const byUri = useMemo(() => new Map((trackers || []).map((t) => [t.uri, t])), [trackers])
   const rows = useMemo(
@@ -186,6 +186,10 @@ export default function Checkins() {
     // `deviceSnap` is the snapshot deviceSettingsFor reads.
     [config, byUri, deviceSnap], // eslint-disable-line react-hooks/exhaustive-deps
   )
+  // Reordering needs two: if a sync leaves one (deleted on another device),
+  // the list leaves the mode and New check-in comes back.
+  const ordering = wantOrdering && rows.length > 1
+  if (wantOrdering && rows.length <= 1) setOrdering(false)
   // Not known: the read is still out, or it failed (a load that came back,
   // or being offline, where none will). Known and null: there are none.
   const settled = !!settledAt || online === false
@@ -247,7 +251,7 @@ export default function Checkins() {
             Your check-ins
           </h2>
           <div className={`${s.panel} ${s.list}`}>
-            <CheckinRows rows={rows} labelledBy={listId} ordering={ordering && rows.length > 1} />
+            <CheckinRows rows={rows} labelledBy={listId} ordering={ordering} />
           </div>
           <PrivacyNote kind="public">{privacyLine}</PrivacyNote>
         </div>
@@ -256,7 +260,7 @@ export default function Checkins() {
           <div className={s.actions}>
             {rows.length < MAX_CHECKINS && !ordering && newButton}
             {rows.length > 1 && (
-              <Button variant={ordering ? 'primary' : 'secondary'} onClick={() => setOrdering((o) => !o)}>
+              <Button variant={ordering ? 'primary' : 'secondary'} onClick={() => setOrdering(!ordering)}>
                 {ordering ? 'Done' : 'Change the order'}
               </Button>
             )}
