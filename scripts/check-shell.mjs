@@ -8,6 +8,9 @@
 //   app/keyboard.js   keyName, isTextTarget, the layer stack (newest wins,
 //                     `false` passes down, character keys off with the setting)
 //   app/syncWords.js  the sync status words
+//   app/useRouteFocus.js  describeControl / findControl (Back puts focus on
+//                     the control that opened the page)
+//   state/celebrationStore.js  a celebration taken back (retractCelebration)
 //   screens/auth/authWords.js  plain words for OAuth errors, the return path
 //   state/uiStore.js  the composer registry (queue, drain in order, cap)
 //   utils/permalinks  isFlowPath for the new flows
@@ -49,6 +52,8 @@ const ui = await load('src/state/uiStore.js')
 const { isFlowPath } = await load('src/utils/permalinks.js')
 const device = await load('src/state/checkinDevice.js')
 const authWords = await load('src/screens/auth/authWords.js')
+const routeFocus = await load('src/app/useRouteFocus.js')
+const celebrations = await load('src/state/celebrationStore.js')
 
 const ME = 'did:plc:me'
 const NS = 'to.atpota.tracker'
@@ -398,6 +403,78 @@ await group('auth · signInErrorWords and returnPathFor', () => {
   ok(authWords.returnPathFor('/challenge/did:plc:j/c1') === '/challenge/did:plc:j/c1', 'a deep link is kept')
   ok(authWords.returnPathFor('/sign-in') === '/' && authWords.returnPathFor('/create-account/') === '/', 'the sign-in pages go Home')
   ok(authWords.returnPathFor('//evil.example') === '/' && authWords.returnPathFor('https://x') === '/' && authWords.returnPathFor(undefined) === '/', 'only same-origin paths')
+})
+
+// A tiny stand-in for a page's <main>: elements with a tag, attributes and
+// words; `hidden` ones are inside something hidden, `rects: 0` not drawn.
+function fakeMain(specs) {
+  const els = specs.map(({ tag, href = null, label = null, text = '', hidden = false, rects = 1 }) => ({
+    tagName: tag.toUpperCase(),
+    textContent: text,
+    getAttribute: (n) => (n === 'href' ? href : n === 'aria-label' ? label : null),
+    closest: () => (hidden ? {} : null),
+    getClientRects: () => ({ length: rects }),
+  }))
+  return {
+    els,
+    contains: (el) => els.includes(el),
+    querySelectorAll: (tag) => els.filter((e) => e.tagName === tag.toUpperCase()),
+  }
+}
+
+await group('useRouteFocus · describeControl and findControl', () => {
+  const { describeControl: describe, findControl: find } = routeFocus
+  const before = fakeMain([
+    { tag: 'a', href: '/check-ins', text: 'Check-ins 3' },
+    { tag: 'a', href: '/settings/blocked', text: 'Blocked accounts 2' },
+    { tag: 'button', text: 'Sign out' },
+    { tag: 'button', text: 'Remove' },
+    { tag: 'button', text: 'Remove' },
+  ])
+  const blocked = describe(before.els[1], before)
+  ok(eq(blocked, { tag: 'a', href: '/settings/blocked', words: 'Blocked accounts 2', byHref: 0, byWords: 0 }), 'a row link: tag, href, words')
+  const after = fakeMain([
+    { tag: 'a', href: '/check-ins', text: 'Check-ins 3' },
+    { tag: 'a', href: '/settings/blocked', text: 'Blocked accounts 2' },
+    { tag: 'button', text: 'Sign out' },
+  ])
+  ok(find(blocked, after) === after.els[1], 'found again on the remounted page')
+  const recount = fakeMain([{ tag: 'a', href: '/settings/blocked', text: 'Blocked accounts 1' }])
+  ok(find(blocked, recount) === recount.els[0], 'a link whose count changed is found by its href')
+  const second = describe(before.els[4], before)
+  ok(second.byWords === 1, 'the second of two buttons with the same words')
+  const twice = fakeMain([{ tag: 'button', text: 'Remove' }, { tag: 'button', text: 'Remove' }])
+  ok(find(second, twice) === twice.els[1], 'the same one of the two again')
+  const one = fakeMain([{ tag: 'button', text: 'Remove' }])
+  ok(find(second, one) === one.els[0], 'one fewer: the last of them')
+  ok(find(describe(before.els[2], before), fakeMain([{ tag: 'button', text: 'Sign in' }])) === null, 'a button whose words changed is gone (no href to go by)')
+  const hidden = fakeMain([
+    { tag: 'a', href: '/check-ins', text: 'Check-ins 3', rects: 0 },
+    { tag: 'a', href: '/check-ins', text: 'Check-ins 3', hidden: true },
+    { tag: 'a', href: '/check-ins', text: 'Check-ins 3' },
+  ])
+  ok(find(describe(before.els[0], before), hidden) === hidden.els[2], 'only a control that is drawn')
+  ok(describe(before.els[0], fakeMain([])) === null && describe(null, before) === null, 'nothing outside the page')
+  const labelled = fakeMain([{ tag: 'button', label: 'Close', text: '×' }])
+  ok(describe(labelled.els[0], labelled).words === 'Close', 'an aria-label names it')
+  ok(find(null, after) === null, 'no description, nothing found')
+})
+
+await group('celebrationStore · retractCelebration', () => {
+  const { celebrate, retractCelebration, getCelebration, holdCelebrations, clearCelebration } = celebrations
+  const a = celebrate({ title: 'Goal reached · Stretch', kind: 'goal' })
+  ok(typeof a === 'number', 'celebrate returns its id')
+  retractCelebration(a)
+  ok(getCelebration().pending === null, 'not said yet: dropped before it is said')
+  const b = celebrate({ title: 'Goal reached · Water', kind: 'goal' })
+  clearCelebration()
+  retractCelebration(b)
+  ok(getCelebration().retracted === b, 'already said: Celebration is told to take its toast down')
+  const release = holdCelebrations()
+  const c = celebrate({ title: 'Project complete', kind: 'project' })
+  retractCelebration(c)
+  release()
+  ok(getCelebration().pending === null && !getCelebration().held, 'held and taken back: never said')
 })
 
 if (failures.length) {

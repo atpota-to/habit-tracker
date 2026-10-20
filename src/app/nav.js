@@ -79,7 +79,10 @@ export function checkinDonePath(id) {
 export function checkinSetupPath(id) {
   return `${CHECKINS_PATH}/${enc(id)}`
 }
-/** Someone's profile; `tab` is 'activity' | 'trackers' | 'people'. */
+/**
+ * Someone's profile; `tab` is 'check-ins' | 'badges' (none is Trackers,
+ * utils/friendsProfile.js#PROFILE_TABS) or a people list, 'followers' | 'following'.
+ */
 export function profilePath(actor, tab) {
   if (!actor) return YOU_PATH
   return `/profile/${enc(actor)}${tab ? `/${enc(tab)}` : ''}`

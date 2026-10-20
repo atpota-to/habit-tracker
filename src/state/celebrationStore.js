@@ -3,6 +3,11 @@
 // Fired by GoalWatcher when a goal is met, a project completes, or a streak
 // milestone lands. Holds the pending payload ({ id, title, kind }) or null.
 //
+// A completion taken back while its toast is up (an undo, a write the server
+// refused and the store reverted) is retracted: `retractCelebration(id)` (the
+// id `celebrate` returned) drops it if it hasn't been said yet, else tells
+// Celebration to take its toast down (`retracted`).
+//
 // A screen a toast mustn't cover can hold celebrations while it is up
 // (`const release = holdCelebrations()`; the check-in cards, whose foot sits
 // where a toast lands on a phone). While anything holds them, `held` is true:
@@ -11,7 +16,7 @@
 // meanwhile waits for the release too.
 import { useSyncExternalStore } from 'react'
 
-let state = { pending: null, held: false }
+let state = { pending: null, held: false, retracted: null }
 let seq = 0
 let holds = 0
 let deferred = null
@@ -30,9 +35,19 @@ export function celebrate(payload) {
   const pending = { ...payload, id: ++seq }
   if (holds > 0) {
     deferred = pending
-    return
+    return pending.id
   }
   state = { ...state, pending }
+  emit()
+  return pending.id
+}
+export function retractCelebration(id) {
+  if (id == null) return
+  if (deferred?.id === id) {
+    deferred = null
+    return
+  }
+  state = state.pending?.id === id ? { ...state, pending: null } : { ...state, retracted: id }
   emit()
 }
 export function clearCelebration() {
@@ -61,6 +76,11 @@ export function holdCelebrations() {
     state = { ...state, held: false, pending }
     emit()
   }
+}
+
+/** The store's state now ({ pending, held, retracted }), outside React. */
+export function getCelebration() {
+  return state
 }
 
 export function useCelebration() {

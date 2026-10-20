@@ -5,10 +5,11 @@
 //
 // `offline`: signed in with nothing on this device to show yet (no
 // snapshot) and the device is offline, so the first load can't run. Rather
-// than skeletons that never resolve, it says so (with the sync status in
-// the header on a phone too); the reconnect resync loads the account and the
-// app opens on its own.
+// than skeletons that never resolve, it says so; the reconnect resync loads
+// the account and the app opens on its own. The title already says offline,
+// so the sync status shows only for changes still to sync.
 import { Loading, PageBody, Skeleton, SkeletonRow, SkeletonText } from '../ui'
+import { useSync } from '../state/syncStore.js'
 import { Screen, ScreenHeader } from './Screen.jsx'
 import s from './BootScreen.module.css'
 
@@ -18,10 +19,11 @@ const OFFLINE = {
 }
 
 export default function BootScreen({ name = 'booting', label = 'Loading your trackers', offline = false }) {
+  const { pending } = useSync()
   if (offline) {
     return (
       <Screen name={name} label={OFFLINE.title} data-offline="">
-        <ScreenHeader title={OFFLINE.title} description={OFFLINE.text} />
+        <ScreenHeader title={OFFLINE.title} description={OFFLINE.text} sync={pending > 0} />
         <Loading label={`${OFFLINE.title}. ${OFFLINE.text}`} />
       </Screen>
     )

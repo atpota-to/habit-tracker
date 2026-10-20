@@ -365,7 +365,10 @@ entries; guardrails (`entry.min/max`) have no editor.
 Members may include challenge URIs: keep them when saving (the legacy editor
 dropped them). Only same-repo members (`sameRepo`): the store doesn't check, so
 the UI must. Skip group descriptor folders (§1.2). D-13 leaves no folder
-screen, so create, rename, reorder and delete need a home in Trackers (P4.1).
+screen: grouped by folder, the Trackers list is their home
+(`screens/trackers/FolderTools.jsx`: New folder, and each folder's Edit and
+Delete; the sheet sets the name, the trackers and their order). The record
+has no order field, so folders keep the store's order among themselves.
 
 ### 2.7 Check-ins (to add in P1.3; nothing exists yet)
 
@@ -951,7 +954,7 @@ PDS. Pure parts: `utils/reminders.js`; design: `docs/design/reminders.md`.
 | `utils/versionService.js` | `init`, `onUpdate`, `getVersionInfo`, `checkForUpdates`, `setBusy`, `applyPendingReload` | busy flag: §5.5 |
 | `utils/agentInstructions.js` | `loggableTrackers`, `buildAgentInstructions`, `buildSkillFile` | excludes game |
 | `utils/didResolver.js`, `plcDirectoryService.js` (`getPlcDirectoryUrl`, `setPlcDirectoryUrl`, `buildPlcDirectoryUrl`, `fetchFromPlcDirectory`), `appViewService.js` (`getAppViewUrl`, `setAppViewUrl`, `buildXrpcUrl`, `getAppViewProxyHeader`) | §3.8 | `getAppViewProxyHeader()` is hardcoded to Bluesky; the two setters write `tracker-appview-url` / `tracker-plc-directory-url` and no screen calls them (no settings row exists) |
-| `utils/landingSample.js` | `buildLandingSample(now)`, `LANDING_DID` | re-point its `dayKey` import before deleting `timeline.js` |
+| `utils/landingSample.js`, `utils/landingModel.js` | `buildLandingWeek(now)`, `landingMoment(now)`, `LANDING_WEEK_DID`, `LANDING_TIME`; `landingModel(now)` (`LANDING_TILES`, `LANDING_CHALLENGE`) | `dayKey` comes from `dates.js` |
 | `constants/kinds.js` | `SUBSTRATES` (`NUMBER` … `PROJECT`), `SUBSTRATE_ORDER` (six, game included), `SUBSTRATE_META`, `INPUT_METHODS`, `INPUT_METHOD_META`, `GOAL_TYPES`, `GOALS_FOR_INPUT`, `REACH_AGG_FOR_INPUT`, `PRESET_CATALOG`, `substrateOf`, `inputMethodOf`, `goalOf`, `hasActiveGoal`, `usesDayRkey`, `usesTidRkey`, `isConnectable`, `isChallengeEligible`, `canAttachImages`, `goalsForInput` | `PRESET_CATALOG` has no list-note preset (salvage `NOTE_PRESET`); `isChallengeEligible` admits `game`, which the challenge lexicons don't (§2.14); `goalsForInput('project')` is `[]`, and an unknown pair is `['none']` |
 | `constants/onboardingPresets.js` | §2.17 | `buildPresetFields` duplicates `buildFields` by hand; merge once both live in utils |
 | `constants/spaces.js` | `SPACE_TYPES`, `PERSONAL_SKEY`, `SPACE_COLLECTIONS`, `spaceAcceptsCollection`, `POLICY`, `APP_ACCESS`, `policyLabel`, `DESTINATION`, `SPACE_COPY` | must match the two space lexicons byte for byte |
@@ -1289,7 +1292,7 @@ lives before deleting its legacy screen.
 | Board tiles (seven drawings) and inspector (desktop) | `analytics.*`, `metrics.lastNPeriods`, `deriveGoalStatus`, salvaged `charts.js` | OFF |
 | Custom dashboards as extra boards (D-4); add, edit, reorder, delete charts | §2.21; salvaged `widgetModel`, `CHARTABLE`, `TYPE_WORDS` | OFF |
 | Share a board or a chart to Bluesky (P6.14): a board from its ⋯ (the public charts' figures, landing on your profile; offered while one may be posted), a chart from its sheet (under the picture; waits while the sheet holds changes) | `openBskyCompose` with `utils/shareBoard.js#boardSharePayload`, `chartSharePayload`; `utils/og.js` | NET |
-| Folder create, rename, reorder members, delete (**gap**: D-13 gives no screen) | §2.6 | OFF |
+| Folder create, rename, reorder members, delete, on the list grouped by folder (`FolderTools`: New folder, a folder's ⋯ Edit and Delete) | §2.6; `utils/boardGroups.js#folderPickList`, `moveMember`, `folderMembersToSave` | OFF |
 | Pull to refresh | `refresh()` | NET |
 | Empty: no trackers yet, with "Not sure" replaying first run | `openOnboarding()` | |
 | Loading skeleton, error with retry | `status`, `error`, `refresh()` | |
@@ -1459,8 +1462,8 @@ lives before deleting its legacy screen.
 | Handle field with suggestions (2+ characters, 220 ms) | `useActorSearch` over `searchActorsTypeahead(q, 6)` | PDS |
 | Sign in; empty submit focuses the field; show `authError` | `login(handle)` | NET |
 | Create an account: pick a host | `PDS_HOSTS`, `login(host.host)` | NET |
-| Sample week (P6.1) | `buildLandingSample(now)` | |
-| Landing sections: Your data (the honest privacy explainer, `onboarding/AtmosphereExplainer`, shared with first run), Kinds (what each kind of tracker logs), Get started | copy | |
+| Sample week (P6.1), drawn at the Sunday evening on or before the visit | `landingModel(now)` over `buildLandingWeek(landingMoment(now))` | |
+| Landing sections: How a check-in works, Trackers without a check-in, Friends and challenges, How your data works (`screens/landing/DataLevels`, shared with first run), Start with what you already keep track of | copy | |
 
 ### 6.15 App-wide
 
