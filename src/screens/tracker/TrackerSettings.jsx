@@ -27,6 +27,8 @@ import { isConnectable } from '../../constants/kinds.js'
 import { hasConnection } from '../../utils/connection.js'
 import { formatDurationPadded } from '../../utils/duration.js'
 import { categoryRows, goalPeriods } from '../../utils/trackerSettings.js'
+import { missingState } from '../../utils/trackerPage.js'
+import MissingRecord from '../shared/MissingRecord.jsx'
 import Preview from '../create/Preview.jsx'
 import { CheckinsSection, DetailsSection, GoalSection, InputSection, SECTION_IDS, SECTION_TITLES } from './settings/Sections.jsx'
 import SharingSection from './settings/SharingSection.jsx'
@@ -311,7 +313,7 @@ function Settings({ tracker, entries, section }) {
 }
 
 export default function TrackerSettings({ uri, section }) {
-  const { trackers, entriesByTracker, status, settledAt } = useTrackers()
+  const { trackers, entriesByTracker, status, loadedAt, settledAt } = useTrackers()
   const { online } = useSync()
   const { session } = useAuth()
   const name = useTrackerName(uri)
@@ -320,11 +322,14 @@ export default function TrackerSettings({ uri, section }) {
   const back = useBack(sectionId ? trackerSettingsPath(uri) : uri ? trackerPath(uri) : TRACKERS_PATH, sectionId ? 'Settings' : name)
   const title = sectionId === 'input' && tracker?.substrate === 'project' ? 'Steps' : sectionId ? SECTION_TITLES[sectionId] : 'Settings'
 
-  // As the tracker's page does (Tracker.jsx): a cached snapshot makes the
-  // store ready at once, so "not here" waits for this session's load; offline,
-  // one of yours that isn't on this device yet says what it needs.
+  // As the tracker's page does (Tracker.jsx, utils/trackerPage.js#missingState):
+  // a cached snapshot makes the store ready at once, so "not here" waits for a
+  // whole load to come back without it; a load that failed says so, with Try
+  // again; offline, one of yours that isn't on this device yet says what it needs.
   const mine = !!session?.did && splitAtUri(uri)?.did === session.did
-  const waiting = !tracker && (status === 'loading' || status === 'idle' || !uri || (mine && status === 'ready' && !settledAt && online))
+  const why = missingState({ status, loadedAt, settledAt }, online)
+  const waiting = !tracker && (!uri || status === 'loading' || status === 'idle' || (mine && why === 'wait'))
+  const yours = <Button variant="secondary" href={TRACKERS_PATH} linkAs={Link} size="sm">Your trackers</Button>
   let body
   if (waiting) {
     body = (
@@ -332,15 +337,17 @@ export default function TrackerSettings({ uri, section }) {
         <SkeletonText lines={6} />
       </Loading>
     )
-  } else if (!tracker && mine && !online && !settledAt) {
+  } else if (!tracker && mine && why === 'offline') {
     body = (
-      <Empty title="This tracker isn’t on this device yet" icon={<Icons.offline size={22} />} live action={<Button variant="secondary" href={TRACKERS_PATH} linkAs={Link} size="sm">Your trackers</Button>}>
+      <MissingRecord why="offline" title="This tracker isn’t on this device yet" action={yours}>
         Its settings need a connection to load. They open once you’re back online.
-      </Empty>
+      </MissingRecord>
     )
+  } else if (!tracker && mine && why === 'failed') {
+    body = <MissingRecord why="failed" title="These settings didn’t load" />
   } else if (!tracker) {
     body = (
-      <Empty title="These settings aren’t here" icon={<Icons.alert size={22} />} action={<Button variant="secondary" href={TRACKERS_PATH} linkAs={Link} size="sm">Your trackers</Button>}>
+      <Empty title="These settings aren’t here" icon={<Icons.alert size={22} />} action={yours}>
         {mine ? 'This tracker isn’t in your account any more. It may have been deleted, here or on another device.' : 'Only your own trackers have settings, and this one isn’t yours.'}
       </Empty>
     )

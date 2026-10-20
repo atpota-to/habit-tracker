@@ -11,9 +11,11 @@
 // sentence. Its copy stays in the same space (copyTracker's `space`), so
 // nothing about it reaches the public network (the leak rule). Where it
 // can't be read (spaces off here, someone's own private space, offline, not
-// a member, a lapsed sign-in, gone) the page says which, in one line. A
-// member's tracker in one of your groups is reached from the group's
-// standings, so its way back is the group (by name), not the member's
+// a member, a lapsed sign-in, gone) the page says which, in one line; a
+// read that didn't answer is an error with Try again, and offline it reads
+// again once back online (useRemoteRecord, useSpaceRecord). A member's
+// tracker in one of your groups is reached from the group's standings, so
+// its way back is the group (by name), not the member's
 // public profile, which never lists it. On a phone the sync words (spec
 // §10.5: "Offline" while the held record shows) sit in the hero's back row,
 // since the page has no ScreenHeader to carry them; on desktop they are in
@@ -30,7 +32,6 @@ import SyncStatus from '../../app/SyncStatus.jsx'
 import { FRIENDS_PATH, groupPagePath, profilePath, trackerPath, useBack } from '../../app/nav.js'
 import { copyTracker, getDefaultVisibility, unblockUser, useTrackers } from '../../state/trackerStore.js'
 import { loadSpaceLabel, useSpaces } from '../../state/spaceStore.js'
-import { useSync } from '../../state/syncStore.js'
 import { pushToast } from '../../state/toastStore.js'
 import { useRemoteRecord } from '../../hooks/useRemoteRecord.js'
 import { useSpaceRecord } from '../../hooks/useSpaceRecord.js'
@@ -49,6 +50,7 @@ import { useChallengeBlocks } from '../../hooks/useChallengeBlocks.js'
 import { reportItem } from '../moderation/items.jsx'
 import { useModeration } from '../profile/Moderation.jsx'
 import { TrackerGlyph } from '../shared/TrackerGlyph.jsx'
+import MissingRecord from '../shared/MissingRecord.jsx'
 import { colorIdOf } from '../../utils/trackerGlyph.js'
 import s from './Tracker.module.css'
 
@@ -72,7 +74,6 @@ export default function RemoteTracker({ uri }) {
   const pub = useRemoteRecord(p?.did, p?.collection, p?.rkey, { space })
   const priv = useSpaceRecord(space ? uri : null)
   const [busy, setBusy] = useState(false)
-  const { online } = useSync()
   const phone = useIsMobile()
   // Report and block its owner (More, in the hero's back row).
   const mod = useModeration()
@@ -127,9 +128,19 @@ export default function RemoteTracker({ uri }) {
 
   if (status !== 'ready' || !record?.value || !substrate) {
     const loading = status === 'loading' || status === 'idle'
-    let why = 'It may have been deleted, or its owner’s server did not answer. Try again later.'
-    if (space) why = remoteSpaceWhy(priv.reason)
-    else if (!online) why = 'It needs a connection to load. Try again once you are back online.'
+    // Why, in one line (spec §10.5): offline it waits and reads again once
+    // back; a read that didn't answer is an error with Try again; an answer
+    // without it is gone. In a space, utils/spacesView.js#remoteSpaceWhy.
+    const reason = space ? priv.reason : null
+    let why = 'gone'
+    if (space ? reason === 'offline' : status === 'offline') why = 'offline'
+    else if (space ? reason === 'error' || reason === 'partial' : status === 'failed') why = 'failed'
+    const titles = { offline: 'This tracker needs a connection', failed: 'This tracker didn’t load', gone: space ? 'This tracker can’t be shown' : 'This tracker is gone' }
+    let line = 'It may have been deleted, or the link is wrong.'
+    if (space) line = remoteSpaceWhy(reason)
+    else if (why === 'offline') line = 'It opens once you’re back online.'
+    else if (why === 'failed') line = 'Its owner’s server didn’t answer. Try again in a moment.'
+    else if (status === 'ready') line = 'It isn’t a kind of tracker this app can show.'
     return (
       <Screen name="tracker" labelledBy={titleId}>
         <ScreenHeader back={back} title="Tracker" titleId={titleId} />
@@ -140,9 +151,9 @@ export default function RemoteTracker({ uri }) {
                 <SkeletonText lines={3} />
               </Loading>
             ) : (
-              <Empty title="This tracker can't be shown" live>
-                {why}
-              </Empty>
+              <MissingRecord why={why} title={titles[why]} onRetry={space ? priv.retry : pub.retry} busy={space ? priv.busy : pub.busy}>
+                {line}
+              </MissingRecord>
             )}
           </div>
         </PageBody>

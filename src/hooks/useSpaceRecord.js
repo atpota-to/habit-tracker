@@ -1,7 +1,7 @@
 // useSpaceRecord(uri): someone else's record in a space, for a page that
 // shows it read only (RemoteTracker's space case, plan P6.10).
 //
-//   const { status, reason, record } = useSpaceRecord(uri)
+//   const { status, reason, record, busy, retry } = useSpaceRecord(uri)
 //   status: 'idle' | 'loading' | 'ready' | 'unavailable'
 //   reason (when unavailable): 'unsupported' | 'personal' | 'offline' |
 //          'refused' | 'signin' | 'missing' | 'partial' | 'error'
@@ -22,8 +22,10 @@
 // a member's server that didn't answer) leaves the record shown. Only a
 // read that answers without it (gone) or a refusal takes it away. A failure
 // is a refusal only when it is one (spaceReadReason): a lapsed sign-in says
-// sign in again, not "you aren't a member".
-import { useEffect, useState } from 'react'
+// sign in again, not "you aren't a member". `retry()` reads again after a
+// blip ('error', 'partial'), keeping the answer on screen with `busy` set
+// so the Try again that asked keeps focus.
+import { useCallback, useEffect, useState } from 'react'
 import { readAcrossMembers } from '../services/spaceService.js'
 import { useSpaces } from '../state/spaceStore.js'
 import { useSync } from '../state/syncStore.js'
@@ -52,6 +54,7 @@ export function useSpaceRecord(uri) {
   else if (!online) skip = 'offline'
 
   const [state, setState] = useState(IDLE)
+  const [nonce, setNonce] = useState(0)
   const key = skip ? `skip:${skip}:${uri}` : `${uri}`
   useEffect(() => {
     // What this page already read for this uri stays through a wait, a
@@ -68,7 +71,8 @@ export function useSpaceRecord(uri) {
       return undefined
     }
     let alive = true
-    setState((s) => (held(s) ? s : { status: 'loading', reason: null, record: null, forUri: uri }))
+    const blip = (s) => s.status === 'unavailable' && s.forUri === uri && (s.reason === 'error' || s.reason === 'partial')
+    setState((s) => (held(s) ? s : blip(s) ? { ...s, busy: true } : { status: 'loading', reason: null, record: null, forUri: uri }))
     readAcrossMembers(oauthClient, space, [p.collection], { dids: [p.did] })
       .then((out) => {
         if (!alive) return
@@ -89,10 +93,12 @@ export function useSpaceRecord(uri) {
     }
     // `key` stands for the uri and the reason not to read.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key, oauthClient])
+  }, [key, oauthClient, nonce])
+  const retry = useCallback(() => setNonce((n) => n + 1), [])
 
   // A record held for another uri (the page was reused) is never shown.
-  return state.forUri === uri || state.status === 'idle' ? state : IDLE
+  const current = state.forUri === uri || state.status === 'idle' ? state : IDLE
+  return { ...current, busy: !!current.busy, retry }
 }
 
 export default useSpaceRecord

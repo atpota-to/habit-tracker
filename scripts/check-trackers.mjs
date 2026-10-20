@@ -390,6 +390,15 @@ await group('states and loose ends (P6.18)', async () => {
   eq(bg.moveMember(['a', 'b', 'c'], 'c', -1).join(','), 'a,c,b', 'up one')
   const same = ['a', 'b']
   ok(bg.moveMember(same, 'a', -1) === same, 'at an end it stays')
+  // A record of yours the store doesn't hold: an absence proves something only after a whole load.
+  const ms = tp.missingState
+  eq(ms({ status: 'loading' }), 'wait', 'the first load in flight: wait')
+  eq(ms({ status: 'error' }, true), 'failed', 'a failed first load with nothing kept: Try again')
+  eq(ms({ status: 'error' }, false), 'offline', 'and offline it waits for the connection')
+  eq(ms({ status: 'ready', loadedAt: null, settledAt: null }, true), 'wait', 'a snapshot, its load still out: wait')
+  eq(ms({ status: 'ready', loadedAt: null, settledAt: 5 }, true), 'failed', 'a snapshot whose load failed: not gone, Try again')
+  eq(ms({ status: 'ready', loadedAt: null, settledAt: null }, false), 'offline', 'a snapshot, offline: needs a connection')
+  eq(ms({ status: 'ready', loadedAt: 4, settledAt: 5 }, false), 'gone', 'a whole load came back without it: gone')
 })
 
 console.log(`\n${checks - failures} of ${checks} checks passed`)

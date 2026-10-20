@@ -8,7 +8,7 @@
 // its charts as tiles with Add a chart and Arrange (screens/boards/).
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Board as Grid, Button, Empty, Inspector, PageBody, RowIcon, Select } from '../../ui'
+import { Board as Grid, Button, Empty, Inspector, Loading, PageBody, RowIcon, Select, SkeletonRow } from '../../ui'
 import { Screen } from '../../app/Screen.jsx'
 import { useShortcuts } from '../../app/keyboard.js'
 import { TRACKERS_PATH, trackerSettingsPath, trackerPath } from '../../app/nav.js'
@@ -30,6 +30,7 @@ import DashboardView from '../boards/DashboardView.jsx'
 import TrackerBody from '../tracker/TrackerBody.jsx'
 import TrackerFoot from '../tracker/TrackerFoot.jsx'
 import { TrackerGlyph } from '../shared/TrackerGlyph.jsx'
+import MissingRecord from '../shared/MissingRecord.jsx'
 import { colorIdOf } from '../../utils/trackerGlyph.js'
 import s from './Trackers.module.css'
 import b from '../boards/Boards.module.css'
@@ -39,6 +40,37 @@ function tileLink(uri) {
   if (typeof document === 'undefined' || !uri) return null
   const li = [...document.querySelectorAll('li[data-tracker-uri]')].find((el) => el.getAttribute('data-tracker-uri') === uri)
   return li?.querySelector('a, button') || null
+}
+
+/**
+ * A linked board (`?board=`) that isn't in the store yet: loading, offline,
+ * or a load that didn't finish (useDashboardBoard's `pending`). Offline, the
+ * way on is your trackers' board.
+ */
+function BoardPending({ why, onDefault }) {
+  if (why === 'wait') {
+    return (
+      <Loading label="Loading the board" className={s.empty}>
+        <SkeletonRow />
+        <SkeletonRow />
+        <SkeletonRow />
+      </Loading>
+    )
+  }
+  return (
+    <MissingRecord
+      className={s.empty}
+      why={why}
+      title={why === 'offline' ? 'This board isn’t on this device yet' : 'This board didn’t load'}
+      action={
+        <Button variant="secondary" onClick={onDefault}>
+          Show your trackers
+        </Button>
+      }
+    >
+      {why === 'offline' ? 'It needs a connection to load. It opens once you’re back online.' : undefined}
+    </MissingRecord>
+  )
 }
 
 const WEEKS = [
@@ -151,14 +183,14 @@ export default function Board() {
     content = (
       <Empty
         className={s.empty}
-        title="All your trackers are archived"
+        title={archivedCount === 1 ? 'Your tracker is archived' : 'Every tracker is archived'}
         action={
           <Button variant="secondary" href={`${TRACKERS_PATH}${view.search ? `?${view.search}` : ''}`} linkAs={Link} state={{ openArchived: true }}>
             See them in the list
           </Button>
         }
       >
-        {`Unarchive one to see it here. ${archivedCount === 1 ? 'It waits' : `All ${archivedCount} wait`} in the list's Archived group.`}
+        Unarchive one to see it here.
       </Empty>
     )
   } else {
@@ -226,7 +258,9 @@ export default function Board() {
               />
             )}
             {blocked ||
-              (dashboard ? (
+              (board.pending ? (
+                <BoardPending why={board.pending} onDefault={() => board.setBoard('')} />
+              ) : dashboard ? (
                 // Search narrows a board's charts too (by their name or their tracker's).
                 <DashboardView dashboard={dashboard} phone={phone} controls={controls} query={view.query} onClearQuery={() => view.setQuery('')} />
               ) : (

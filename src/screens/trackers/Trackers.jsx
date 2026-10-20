@@ -174,9 +174,25 @@ export default function Trackers() {
   const ordered = [...shown.filter(folds), ...shown.filter((g) => !folds(g))]
   const blocked = ListState({ status: store.status, total: total + archived.length, query: '', onClear: null, online })
   const noMatch = !blocked && view.query && !shown.length && !archived.length
+  // Every tracker archived: nothing to group, so the page says so over the
+  // Archived group, opened (Home's words, AllArchived).
+  const allArchived = !blocked && !searching && total === 0 && archived.length > 0
   const rowProps = { store, now, running, liveFor }
   // Grouped by folder, New folder: in the tools row on desktop, at the list's end on a phone.
   const byFolder = view.group === 'folder'
+  const archivedFold = archived.length > 0 && (
+    <Disclosure
+      key={searching ? 'archived-search' : 'archived'}
+      className={s.archived}
+      title="Archived"
+      meta={plural(archived.length, 'tracker', 'trackers')}
+      defaultOpen={searching || allArchived || !!location.state?.openArchived}
+    >
+      <ul role="list" className={`${s.rows} ${s.foldBody}`}>
+        <Rows list={archived} {...rowProps} />
+      </ul>
+    </Disclosure>
+  )
 
   return (
     <Screen name="trackers" labelledBy={titleId}>
@@ -202,77 +218,73 @@ export default function Trackers() {
               setSearchOpen={setSearchOpen}
             />
           )}
-          {blocked || (
-            <>
-              <div className={s.tools}>
-                <span className={s.count} role="status">
-                  {searching ? plural(countTrackers(shown) + archived.length, 'match', 'matches') : plural(total, 'tracker', 'trackers')}
-                </span>
-                <span className={s.toolsEnd}>
-                  {byFolder && !phone && <NewFolderButton />}
-                  <GroupSelect phone={phone} group={view.group} setGroup={view.setGroup} />
-                </span>
+          {blocked ||
+            (allArchived ? (
+              <div className={s.groups}>
+                <Empty className={s.empty} title={archived.length === 1 ? 'Your tracker is archived' : 'Every tracker is archived'}>
+                  Unarchive one to log it again, or make a new one.
+                </Empty>
+                {archivedFold}
               </div>
-              {noMatch ? (
-                <ListState status="ready" total={1} query={view.query} onClear={() => view.setQuery('')} />
-              ) : (
-                <div className={s.groups}>
-                  {ordered.map((g) =>
-                    folds(g) ? (
-                      <Disclosure
-                        key={g.key}
-                        className={s.fold}
-                        icon={<Icons.check size={18} strokeWidth={2.8} />}
-                        title={g.title}
-                        meta={g.meta}
-                      >
-                        <ul role="list" className={`${s.rows} ${s.foldBody}`}>
-                          <Rows list={g.trackers} {...rowProps} />
-                        </ul>
-                      </Disclosure>
-                    ) : (
-                      <section key={g.key} className={s.group} aria-labelledby={g.title ? `${titleId}-${g.key}` : undefined} aria-label={g.title ? undefined : 'Your trackers'}>
-                        {g.title && (
-                          <div className={s.groupHead}>
-                            <h2 id={`${titleId}-${g.key}`} className={s.groupTitle}>
-                              {g.title}
-                            </h2>
-                            {g.meta && <span className={s.groupMeta}>{g.meta}</span>}
-                            {g.kind === 'folder' && (
-                              <span className={s.groupEnd}>
-                                <FolderMenu folder={store.folders.find((f) => f.uri === g.key)} count={g.trackers.length} />
-                              </span>
-                            )}
-                          </div>
-                        )}
-                        {g.trackers.length ? (
-                          <ul role="list" className={s.rows}>
+            ) : (
+              <>
+                <div className={s.tools}>
+                  <span className={s.count} role="status">
+                    {searching ? plural(countTrackers(shown) + archived.length, 'match', 'matches') : plural(total, 'tracker', 'trackers')}
+                  </span>
+                  <span className={s.toolsEnd}>
+                    {byFolder && !phone && <NewFolderButton />}
+                    <GroupSelect phone={phone} group={view.group} setGroup={view.setGroup} />
+                  </span>
+                </div>
+                {noMatch ? (
+                  <ListState status="ready" total={1} query={view.query} onClear={() => view.setQuery('')} />
+                ) : (
+                  <div className={s.groups}>
+                    {ordered.map((g) =>
+                      folds(g) ? (
+                        <Disclosure
+                          key={g.key}
+                          className={s.fold}
+                          icon={<Icons.check size={18} strokeWidth={2.8} />}
+                          title={g.title}
+                          meta={g.meta}
+                        >
+                          <ul role="list" className={`${s.rows} ${s.foldBody}`}>
                             <Rows list={g.trackers} {...rowProps} />
                           </ul>
-                        ) : (
-                          <p className={s.groupEmpty}>{g.empty || 'Nothing in it yet.'}</p>
-                        )}
-                      </section>
-                    ),
-                  )}
-                  {byFolder && phone && !searching && <NewFolderButton className={s.addBelow} />}
-                  {archived.length > 0 && (
-                    <Disclosure
-                      key={searching ? 'archived-search' : 'archived'}
-                      className={s.archived}
-                      title="Archived"
-                      meta={plural(archived.length, 'tracker', 'trackers')}
-                      defaultOpen={searching || !!location.state?.openArchived}
-                    >
-                      <ul role="list" className={`${s.rows} ${s.foldBody}`}>
-                        <Rows list={archived} {...rowProps} />
-                      </ul>
-                    </Disclosure>
-                  )}
-                </div>
-              )}
-            </>
-          )}
+                        </Disclosure>
+                      ) : (
+                        <section key={g.key} className={s.group} aria-labelledby={g.title ? `${titleId}-${g.key}` : undefined} aria-label={g.title ? undefined : 'Your trackers'}>
+                          {g.title && (
+                            <div className={s.groupHead}>
+                              <h2 id={`${titleId}-${g.key}`} className={s.groupTitle}>
+                                {g.title}
+                              </h2>
+                              {g.meta && <span className={s.groupMeta}>{g.meta}</span>}
+                              {g.kind === 'folder' && (
+                                <span className={s.groupEnd}>
+                                  <FolderMenu folder={store.folders.find((f) => f.uri === g.key)} count={g.trackers.length} />
+                                </span>
+                              )}
+                            </div>
+                          )}
+                          {g.trackers.length ? (
+                            <ul role="list" className={s.rows}>
+                              <Rows list={g.trackers} {...rowProps} />
+                            </ul>
+                          ) : (
+                            <p className={s.groupEmpty}>{g.empty || 'Nothing in it yet.'}</p>
+                          )}
+                        </section>
+                      ),
+                    )}
+                    {byFolder && phone && !searching && <NewFolderButton className={s.addBelow} />}
+                    {archivedFold}
+                  </div>
+                )}
+              </>
+            ))}
         </div>
       </PageBody>
     </Screen>

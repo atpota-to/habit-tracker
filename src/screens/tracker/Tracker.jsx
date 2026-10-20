@@ -14,7 +14,7 @@
 // app/effects/ReconcileTimerWatcher), focus goes to that card.
 import { useEffect, useId, useRef } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
-import { Button, Empty, Loading, PageBody, SkeletonText, SolidHero, SolidPanel } from '../../ui'
+import { Button, Loading, PageBody, SkeletonText, SolidHero, SolidPanel } from '../../ui'
 import { Screen, ScreenHeader } from '../../app/Screen.jsx'
 import SyncStatus from '../../app/SyncStatus.jsx'
 import { TRACKERS_PATH, trackerPath, trackerSettingsPath, useBack } from '../../app/nav.js'
@@ -25,7 +25,7 @@ import { useAuth } from '../../hooks/useAuth.js'
 import { useIsMobile } from '../../hooks/useIsMobile.js'
 import { useMinute } from '../../hooks/useMinute.js'
 import { useTrackerClock } from '../../hooks/useTrackerClock.js'
-import { heroModel, mainAction } from '../../utils/trackerPage.js'
+import { heroModel, mainAction, missingState } from '../../utils/trackerPage.js'
 import { splitAtUri } from '../../utils/permalinks.js'
 import TrackerBody, { TrackerHistorySection } from './TrackerBody.jsx'
 import TrackerFoot from './TrackerFoot.jsx'
@@ -34,6 +34,7 @@ import { substrateOf } from '../../constants/kinds.js'
 import { FullHistory } from './History.jsx'
 import RemoteTracker from './RemoteTracker.jsx'
 import { TrackerGlyph } from '../shared/TrackerGlyph.jsx'
+import MissingRecord from '../shared/MissingRecord.jsx'
 import { colorIdOf } from '../../utils/trackerGlyph.js'
 import s from './Tracker.module.css'
 
@@ -59,24 +60,31 @@ function Waiting({ name, back }) {
   )
 }
 
-function Gone({ name, back, offline = false }) {
+const GONE_TITLE = {
+  failed: "This tracker didn't load",
+  offline: "This tracker isn't on this device yet",
+  gone: 'This tracker is gone',
+}
+
+/** One of yours that isn't here (utils/trackerPage.js#missingState): offline, a load that didn't finish, or gone. */
+function Gone({ name, back, why = 'gone' }) {
   const titleId = useId()
   return (
     <Screen name={name} labelledBy={titleId}>
       <ScreenHeader back={back} title="Tracker" titleId={titleId} />
       <PageBody className={s.state}>
         <div className={s.stateInner}>
-          <Empty
-            title={offline ? "This tracker isn't on this device yet" : 'This tracker is gone'}
-            live={offline || undefined}
+          <MissingRecord
+            why={why}
+            title={GONE_TITLE[why] || GONE_TITLE.gone}
             action={
               <Button variant="secondary" href={TRACKERS_PATH} linkAs={Link}>
                 All trackers
               </Button>
             }
           >
-            {offline ? 'It needs a connection to load. It will open once you are back online.' : 'It may have been deleted, here or on another device.'}
-          </Empty>
+            {why === 'offline' ? 'It needs a connection to load. It will open once you are back online.' : why === 'gone' ? 'It may have been deleted, here or on another device.' : undefined}
+          </MissingRecord>
         </div>
       </PageBody>
     </Screen>
@@ -220,7 +228,7 @@ function Page({ tracker }) {
 
 export default function Tracker({ uri, suffix }) {
   const { session } = useAuth()
-  const { trackers, status, settledAt } = useTrackers()
+  const { trackers, status, loadedAt, settledAt } = useTrackers()
   const { online } = useSync()
   const navigate = useNavigate()
   const back = useBack(TRACKERS_PATH, 'Trackers')
@@ -240,10 +248,11 @@ export default function Tracker({ uri, suffix }) {
   if (!uri) return <Waiting name={name} back={back} />
   if (!tracker) {
     if (!mine) return <RemoteTracker uri={uri} />
-    // A cached snapshot makes the store ready at once, so "gone" waits for
-    // this session's load to come back; offline, it says what it needs.
-    if (status === 'ready' && settledAt) return <Gone name={name} back={back} />
-    if (status === 'ready' && !online) return <Gone name={name} back={back} offline />
+    // A cached snapshot makes the store ready at once, so "gone" waits for a
+    // whole load to come back without it; a load that failed says so, with
+    // Try again; offline, it says what it needs.
+    const why = missingState({ status, loadedAt, settledAt }, online)
+    if (why !== 'wait') return <Gone name={name} back={back} why={why} />
     return <Waiting name={name} back={back} />
   }
   if (suffix === 'history') return <HistoryPage tracker={tracker} />

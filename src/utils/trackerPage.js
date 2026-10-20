@@ -10,6 +10,7 @@
 //   weekStats(...)         a number tracker's week in figures
 //   historyItems(...)      every entry, newest first, as lines
 //   mainAction(...)        the foot: the main action and the quick pick
+//   missingState(...)      why one of your records isn't in the store yet
 //
 // The glyph and colour a tracker wears are utils/trackerGlyph.js's, as on
 // every other screen.
@@ -44,6 +45,34 @@ const nameOf = (t) => t?.value?.name || 'This tracker'
 const realOf = (e, scale) => {
   const v = Number(e?.value?.value)
   return Number.isFinite(v) ? fromStored(v, scale) : null
+}
+
+/* ==========================================================================
+   A record of yours the store doesn't hold
+   ========================================================================== */
+
+/**
+ * Why one of your own records (a tracker at its link, a board in `?board=`)
+ * isn't in the store, from the store's `status`, `loadedAt` and `settledAt`
+ * and whether the device is online:
+ *
+ *   'wait'     this session's load hasn't come back yet
+ *   'offline'  nothing whole has loaded on this device, and it's offline
+ *   'failed'   the load came back failed or partial, so its absence proves
+ *              nothing (Try again)
+ *   'gone'     a whole load came back without it
+ *
+ * A snapshot makes the store 'ready' at once with `loadedAt` null; only a
+ * load whose every read answered sets `loadedAt` (a failed or partial one
+ * sets only `settledAt`). A first load that fails with no snapshot is
+ * `status: 'error'`.
+ */
+export function missingState({ status, loadedAt = null, settledAt = null } = {}, online = true) {
+  if (status === 'error') return online === false ? 'offline' : 'failed'
+  if (status !== 'ready') return 'wait'
+  if (loadedAt) return 'gone'
+  if (online === false) return 'offline'
+  return settledAt ? 'failed' : 'wait'
 }
 
 /* ==========================================================================

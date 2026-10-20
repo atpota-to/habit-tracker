@@ -71,7 +71,12 @@ export default function DashboardView({ dashboard, phone, controls, query = '', 
   }, [arrange, charts.length, q])
 
   // A sheet over the board takes a pending Undo away first (undoToast.js).
+  // A full board says why it takes no more (the button stays focusable).
   const openAdd = () => {
+    if (full) {
+      pushToast(`A board holds ${BOARD_MAX_CHARTS} charts. Remove one to add another.`)
+      return
+    }
     dropUndo()
     setSheet({ open: true, widget: null })
   }
@@ -97,7 +102,7 @@ export default function DashboardView({ dashboard, phone, controls, query = '', 
   // Remove a chart, with Undo: the same chart made again, back in its place.
   const remove = async (w) => {
     const t = trackerOf(w)
-    const heading = widgetTile(w, t, []).heading
+    const heading = widgetTile(w, t, [], now).heading
     const order = dashboard.value?.widgets || []
     const index = Math.max(0, order.indexOf(w.uri))
     const at = Math.max(0, shown.indexOf(w))
@@ -124,7 +129,7 @@ export default function DashboardView({ dashboard, phone, controls, query = '', 
   }
 
   const addButton = (extra) => (
-    <Button ref={addRef} variant="secondary" size="sm" icon={<Icons.plus size={16} />} onClick={openAdd} disabled={full} className={extra}>
+    <Button ref={addRef} variant="secondary" size="sm" icon={<Icons.plus size={16} />} onClick={openAdd} aria-disabled={full || undefined} className={extra}>
       Add a chart
     </Button>
   )

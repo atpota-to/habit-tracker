@@ -1,37 +1,59 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { getRecordFromPds } from '../utils/didResolver.js'
+import { useSync } from '../state/syncStore.js'
 
 /**
  * Someone else's record, read publicly off its owner's PDS: `{ record,
- * status }` with `status` 'idle' | 'loading' | 'ready' | 'missing' and
- * `record` the `{ did, uri, cid, value }` read (null until ready). Salvaged
- * from `RecordView` (data-map §7.2).
+ * status, busy, retry }` with `status` 'idle' | 'loading' | 'ready' |
+ * 'offline' | 'missing' | 'failed' and `record` the `{ did, uri, cid, value }`
+ * read (null until ready). Salvaged from `RecordView` (data-map §7.2).
  *
  * It stays 'idle' (and reads nothing) without all three of `did`, `nsid` and
  * `rkey`, when `enabled` is false (say, the store already holds the record),
  * and for a record in a space (`space` set): a permissioned record is never
- * on a public endpoint, so there is nothing to fetch. A failed or empty read
- * is 'missing'.
+ * on a public endpoint, so there is nothing to fetch.
+ *
+ * 'missing' is an answer (the PDS says there is no such record); 'failed' is
+ * a read that didn't answer (a network error, a server error), which
+ * `retry()` reads again. What it has read it keeps, as useSpaceRecord does:
+ * offline it doesn't start a read ('offline' until it has one), coming back
+ * online reads again without blanking it, and a failed re-read leaves it
+ * shown. A retry keeps the failed state on screen with `busy` set, so the
+ * Try again that asked keeps focus.
  */
 export function useRemoteRecord(did, nsid, rkey, { enabled = true, space = null } = {}) {
-  const [state, setState] = useState({ record: null, status: 'idle' })
+  const { online } = useSync()
+  const key = `${did || ''}|${nsid || ''}|${rkey || ''}`
+  const [state, setState] = useState({ record: null, status: 'idle', busy: false, key })
+  const [nonce, setNonce] = useState(0)
   useEffect(() => {
     if (!enabled || space || !did || !nsid || !rkey) {
-      setState({ record: null, status: 'idle' })
+      setState({ record: null, status: 'idle', busy: false, key })
+      return undefined
+    }
+    const held = (s) => s.key === key && s.status === 'ready' && !!s.record
+    if (!online) {
+      setState((s) => (held(s) ? s : { record: null, status: 'offline', busy: false, key }))
       return undefined
     }
     let alive = true
-    setState({ record: null, status: 'loading' })
+    setState((s) => (held(s) ? s : s.key === key && s.status === 'failed' ? { ...s, busy: true } : { record: null, status: 'loading', busy: false, key }))
     getRecordFromPds(did, nsid, rkey)
       .then((r) => {
-        if (alive) setState({ record: r || null, status: r ? 'ready' : 'missing' })
+        if (alive) setState(r ? { record: r, status: 'ready', busy: false, key } : { record: null, status: 'missing', busy: false, key })
       })
-      .catch(() => {
-        if (alive) setState({ record: null, status: 'missing' })
+      .catch((e) => {
+        if (!alive) return
+        // A PDS answers a record it doesn't hold with 400 (RecordNotFound) or 404.
+        const gone = e?.status === 400 || e?.status === 404
+        setState((s) => (gone ? { record: null, status: 'missing', busy: false, key } : held(s) ? s : { record: null, status: 'failed', busy: false, key }))
       })
     return () => {
       alive = false
     }
-  }, [did, nsid, rkey, enabled, space])
-  return state
+  }, [key, did, nsid, rkey, enabled, space, online, nonce])
+  const retry = useCallback(() => setNonce((n) => n + 1), [])
+  // A record read for another address (the page was reused) is never shown.
+  const current = state.key === key ? state : { record: null, status: 'idle', busy: false }
+  return { record: current.record, status: current.status, busy: !!current.busy, retry }
 }
