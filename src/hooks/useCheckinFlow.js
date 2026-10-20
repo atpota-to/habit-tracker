@@ -65,6 +65,7 @@ import {
   setClockNote,
   toggleMilestone,
   getTrackerState,
+  refresh,
 } from '../state/trackerStore.js'
 import { useCheckinDevice, deviceSettingsFor, laterFor, letGoSet, setLater } from '../state/checkinDevice.js'
 import { letGoContext } from '../utils/homeLetGo.js'
@@ -124,7 +125,7 @@ export function useCheckinFlow(id, { initial = null, onDone, onSummary } = {}) {
 
   const checkin = useMemo(() => (st.checkins?.value?.checkins || []).find((c) => c?.id === id) || null, [st.checkins, id])
 
-  const [phase, setPhase] = useState('loading') // loading | missing | empty | none | ready | lost
+  const [phase, setPhase] = useState('loading') // loading | unloaded | missing | empty | none | ready | lost
   const [none, setNone] = useState(null)
   const [rkey, setRkey] = useState(null)
   const [view, setView] = useState(initial?.card || null)
@@ -161,6 +162,14 @@ export function useCheckinFlow(id, { initial = null, onDone, onSummary } = {}) {
     }),
     [id],
   )
+
+  // The first load failed with nothing cached (the store's 'error', which
+  // the gate lets through): nothing to open, so say so rather than wait.
+  // Try again (`retry`) loads again.
+  const reloading = useRef(false)
+  useEffect(() => {
+    if (phase === 'loading' && st.status === 'error' && !reloading.current) setPhase('unloaded')
+  }, [phase, st.status])
 
   // Opened from a snapshot that didn't have this check-in (or its trackers)
   // yet: look again when a load lands.
@@ -241,6 +250,17 @@ export function useCheckinFlow(id, { initial = null, onDone, onSummary } = {}) {
     setView(null)
     setLast(null)
     setPhase('loading')
+    // A failed first load: read again (the open effect waits for it), and
+    // say so once more if it fails again (offline, it returns at once).
+    if (getTrackerState().status === 'error') {
+      reloading.current = true
+      Promise.resolve(refresh())
+        .catch(() => {})
+        .finally(() => {
+          reloading.current = false
+          if (getTrackerState().status === 'error') setPhase('unloaded')
+        })
+    }
   }, [])
   const date = occValue?.date || null
   const today = dayKey(now)

@@ -22,6 +22,7 @@ import { clearLater, deviceSettingsFor, laterFor, letGoSet, setLater, setLetGo, 
 import { substrateOf } from '../constants/kinds.js'
 import { trackerPath } from '../app/nav.js'
 import { homeCheckins, newWeekReadings, soFarToday, todayTrackers, weekLedger } from '../utils/homeModel.js'
+import { useRemindersLive } from './useRemindersLive.js'
 
 const hrefFor = (t) => trackerPath(t.uri)
 
@@ -51,10 +52,13 @@ export function useHomeModel() {
   const device = useCheckinDevice()
   const letGoKeys = letGoSet(device)
   const now = useMinute()
+  // "This device will remind you" only when a reminder can reach it.
+  const flagged = Object.values(device?.checkins || {}).some((d) => d?.remind === true)
+  const remindersLive = useRemindersLive(flagged)
 
   const model = useMemo(() => {
     const base = { config, records, trackers, entriesByTracker, now }
-    const checkins = homeCheckins({ ...base, deviceFor: deviceSettingsFor, laterFor, letGo: letGoKeys })
+    const checkins = homeCheckins({ ...base, deviceFor: deviceSettingsFor, laterFor, letGo: letGoKeys, remindersLive })
     const order = [checkins.hero, checkins.upcoming, ...checkins.others].filter(Boolean).map((d) => d.id)
     return {
       checkins,
@@ -65,7 +69,7 @@ export function useHomeModel() {
     }
     // `device` is the snapshot deviceSettingsFor and laterFor read.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [config, records, trackers, entriesByTracker, device, letGoKeys, now])
+  }, [config, records, trackers, entriesByTracker, device, letGoKeys, now, remindersLive])
 
   // Let last night's leftover go: a Later card leaves Later; an unfinished
   // occurrence is remembered as let go on this device. Returns the undo.

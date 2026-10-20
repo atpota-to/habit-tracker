@@ -6,20 +6,24 @@
 // a challenge in a group space is scored from its members' repos, which works
 // today, and says it is in a space with the not-encrypted sentence; a public
 // challenge's board comes from the AppView, and until it is up (data-map
-// §2.14) the rail shows your own figure and says the rest is coming.
-import { useId } from 'react'
+// §2.14) the rail shows your own figure and says the rest is coming. While
+// the board is read it shows skeleton rows; offline it says the standings
+// load when you're online, and coming back online reads them again; a read
+// that didn't come back says so, with Try again.
+import { useId, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Card, PrivacyNote, RowIcon, Standings } from '../../ui'
+import { Button, Card, Icons, Loading, PrivacyNote, RowIcon, SkeletonRow, Standings } from '../../ui'
 import { SPACE_COPY } from '../../constants/spaces.js'
 import { supabase } from '../../services/supabase.js'
 import { useAuth } from '../../hooks/useAuth.js'
-import { useHomeChallenges } from '../../hooks/useHomeChallenges.js'
+import { useJoinedChallenge } from '../../hooks/useJoinedChallenge.js'
 import { useChallengeBoard } from '../../hooks/useChallengeBoard.js'
-import { challengeSelfProgress, spaceOf, trackerByUri, useTrackers } from '../../state/trackerStore.js'
+import { challengeSelfProgress, spaceOf, trackerByUri } from '../../state/trackerStore.js'
+import { useSync } from '../../state/syncStore.js'
 import { challengeLifecycle } from '../../utils/challenge.js'
 import { challengeWindow, valueFormatter, whenText } from '../../utils/challengeView.js'
 import { challengeColor, fmtFor, rankOrder } from '../../utils/groups.js'
-import { pickChallenge, rankLine, whenAsked } from '../../utils/homeModel.js'
+import { rankLine, whenAsked } from '../../utils/homeModel.js'
 import ChallengeIcon from '../groups/ChallengeIcon.jsx'
 import { challengePath } from '../../app/nav.js'
 import s from './Home.module.css'
@@ -27,17 +31,29 @@ import s from './Home.module.css'
 /**
  * Which challenge the rail shows, or null: of every challenge you joined,
  * yours from the store and the rest read off their owners' PDSes, the
- * active one ending soonest (utils/homeModel.js#pickChallenge).
+ * active one ending soonest (hooks/useJoinedChallenge).
  */
 export function useRailChallenge(now) {
-  const { participations, challenges } = useTrackers()
-  const local = (uri) => (challenges || []).find((c) => c.uri === uri) || null
-  const remoteUris = (participations || []).map((p) => p.value?.challenge).filter((u) => u && !local(u))
-  const remote = useHomeChallenges(remoteUris)
-  return pickChallenge(participations, (uri) => local(uri) || remote.get(uri) || null, (v) => challengeLifecycle(v, now))
+  return useJoinedChallenge(now)
 }
 
-export default function HomeChallenge({ picked, now, pendingAt, spaceNote = true }) {
+/**
+ * The card. A standings read that failed (offline, or the AppView not
+ * answering) is read again when the device comes back online, and by Try
+ * again: both remount the card, so the board's hooks read afresh.
+ */
+export default function HomeChallenge(props) {
+  const { online } = useSync()
+  const [epoch, setEpoch] = useState(0)
+  const [was, setWas] = useState(online)
+  if (online !== was) {
+    setWas(online)
+    if (was === false && online !== false) setEpoch((e) => e + 1)
+  }
+  return <RailChallenge key={epoch} {...props} online={online !== false} onRetry={() => setEpoch((e) => e + 1)} />
+}
+
+function RailChallenge({ picked, now, pendingAt, spaceNote = true, online = true, onRetry }) {
   const titleId = useId()
   const { challenge, participation } = picked
   const v = challenge.value || {}
@@ -73,17 +89,25 @@ export default function HomeChallenge({ picked, now, pendingAt, spaceNote = true
       you: r.you,
     }
   })
-  const gap = rows.length ? rankLine(ranked.map((r) => ({ you: r.you, current: r.current })), boardFmt, unit) : ''
+  // Ranks, not names, read off the ranked rows as the challenge's page reads
+  // them (ties share a rank; a lower-is-better board counts down).
+  const gap = rows.length ? rankLine(ranked, v, boardFmt, unit) : ''
   // The tracker's name as typed: a possessive built from a free-text name
   // reads wrong ("Tonight’s autumn kilometres counts").
   const asked = tracker ? whenAsked(pendingAt, tracker.uri) : ''
   const counts = asked ? `${asked}’s check-in asks for ${tracker.value?.name || 'it'}, and it counts.` : ''
+  // A public board the AppView can measure: still being read (skeletons, and
+  // the note waits for the answer), offline (it loads when you're online),
+  // or a read that didn't come back (said, with Try again, rather than
+  // passing for an empty board).
+  const reads = !space && !rows.length && !!supabase && !!board.measure
+  const offline = reads && !online
+  const loading = reads && online && !!board.loading
+  const failed = reads && online && !loading && board.error === 'failed'
   // No board: a space has nobody else on it yet; a public one has none until
   // the AppView is up, or (up) until someone logs inside the window.
-  // A read that didn't come back says so, rather than passing for an empty board.
-  const failed = !space && !rows.length && board.error === 'failed'
-  const waiting = failed ? 'The standings didn’t load just now.' : space || rows.length || (supabase && board.measure) ? '' : 'Standings come online soon.'
-  const note = [gap || waiting, counts].filter(Boolean).join(' ')
+  const waiting = offline ? 'The standings load when you’re online.' : space || rows.length || reads ? '' : 'Standings come online soon.'
+  const note = loading ? '' : [gap || waiting, counts].filter(Boolean).join(' ')
 
   return (
     <Card as="section" aria-labelledby={titleId} className={s.challenge}>
@@ -98,6 +122,11 @@ export default function HomeChallenge({ picked, now, pendingAt, spaceNote = true
       </Link>
       {rows.length > (space ? 0 : 1) ? (
         <Standings rows={rows} color={color} unit={unit} compact ariaLabel="Standings" className={s.standings} />
+      ) : loading ? (
+        <Loading label="Loading the standings" className={s.standings}>
+          <SkeletonRow subtitle={false} />
+          <SkeletonRow subtitle={false} />
+        </Loading>
       ) : (
         mine != null && (
           <p className={s.youLine} data-label={color}>
@@ -108,6 +137,17 @@ export default function HomeChallenge({ picked, now, pendingAt, spaceNote = true
             </strong>
           </p>
         )
+      )}
+      {failed && (
+        <div className={s.challengeError}>
+          <p>
+            <Icons.alert size={16} />
+            The standings didn’t load just now.
+          </p>
+          <Button variant="text" size="sm" onClick={onRetry}>
+            Try again
+          </Button>
+        </div>
       )}
       {note && <p className={s.challengeNote}>{note}</p>}
       {space && spaceNote && (

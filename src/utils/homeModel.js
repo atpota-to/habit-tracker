@@ -18,6 +18,8 @@
 //   laterFor(id, day) this device's Later list for an occurrence day
 //   letGo             Set of '<id>|<date>|<n>' keys: last night's unfinished
 //                     occurrences this device chose to let go
+//   remindersLive     reminders can reach this device now (hooks/useRemindersLive);
+//                     false keeps every "This device will remind you" out
 //   now               a Date
 
 import {
@@ -49,6 +51,7 @@ import { fromStored } from './scale.js'
 import { formatDurationPadded } from './duration.js'
 import { formatReading } from './format.js'
 import { weekWindow, dayName } from './dates.js'
+import { gapWords } from './groups.js'
 import { ledgerRows, weekSummary } from './kept.js'
 import { trackerReading } from './readings.js'
 import { colorIdOf, glyphNameFor } from './trackerGlyph.js'
@@ -86,12 +89,15 @@ export function partOfDay(now) {
 /**
  * Does this device remind you about this check-in (plan P6.3)? Its switch
  * is on here (`device.remind`, which useAppReminders turns off when the
- * browser blocks notifications or the server says reminders are off) and the
- * check-in has moments to remind at: a `times` one with a time on this
- * device, or a `random` one. Copy mentions a reminder only then (spec §10.10).
+ * browser blocks notifications or the server says reminders are off), the
+ * check-in has moments to remind at (a `times` one with a time on this
+ * device, or a `random` one), and `live`: reminders can reach this device
+ * now (hooks/useRemindersLive: push supported, the server set up,
+ * notifications allowed; the setup row's conditions for "on"). Copy
+ * mentions a reminder only then (spec §10.10).
  */
-export function remindsHere(checkin, device) {
-  return device?.remind === true && reminderEligibility(checkin, device) === 'ok'
+export function remindsHere(checkin, device, live = true) {
+  return live === true && device?.remind === true && reminderEligibility(checkin, device) === 'ok'
 }
 
 /** "Good morning", "Good afternoon", "Good evening" by local time. */
@@ -245,7 +251,7 @@ function describe(r, ctx) {
   const periodWord = weekly ? 'this week' : 'today'
   // This device reminds you about it (plan P6.3: web push, switched on in
   // the check-in's setup): only then may the words say so (spec §10.10).
-  const reminds = remindsHere(checkin, device)
+  const reminds = remindsHere(checkin, device, ctx.remindersLive)
 
   let state = null
   let actionable = true
@@ -377,7 +383,7 @@ function describe(r, ctx) {
  *   pendingWord   'tonight' when all of it comes after EVENING_FROM, else 'today'
  *   allPaused     every check-in (or the account) is paused
  */
-export function homeCheckins({ config, deviceFor = () => null, records = [], trackers = [], entriesByTracker = {}, laterFor = () => [], letGo = new Set(), now }) {
+export function homeCheckins({ config, deviceFor = () => null, records = [], trackers = [], entriesByTracker = {}, laterFor = () => [], letGo = new Set(), remindersLive = true, now }) {
   const empty = { hasCheckins: false, hero: null, upcoming: null, others: [], catchUps: [], lastNight: null, pending: new Set(), pendingAt: new Map(), pendingWord: 'tonight', allPaused: false }
   if (!validDate(now)) return empty
   const { list, pausedUntil, pauses } = configOf(config)
@@ -388,7 +394,7 @@ export function homeCheckins({ config, deviceFor = () => null, records = [], tra
   // Nothing put off on a let-go day: its Later cards can't bring it back as a
   // "later" catch-up (the check-in route reads the same, homeLetGo.js).
   const laterR = laterWithLetGo(laterFor, letGo)
-  const ctx = { now, today, trackers, entriesByTracker, laterFor: laterR, recordsR, opts, deviceFor }
+  const ctx = { now, today, trackers, entriesByTracker, laterFor: laterR, recordsR, opts, deviceFor, remindersLive }
 
   const ranked = rankCheckins({ checkins: list, pausedUntil, pauses }, deviceFor, recordsR, now)
   const described = ranked.map((r) => describe(r, ctx)).filter(Boolean)
@@ -1033,20 +1039,15 @@ export function pickChallenge(participations, challengeOf, lifecycleOf) {
 
 /**
  * The words around a challenge's standings, ranks not names (spec 2.5):
- * "4.4 km to 2nd.", "6.3 km ahead of 2nd.", "Level with 2nd.". `rows` are
- * ranked [{ you, current }] (real numbers), `fmt` formats a figure.
+ * "4.4 km to 2nd.", "6.3 km ahead of 2nd.", "Level with 2nd.". `ranked` is
+ * utils/groups.js#rankRows output ([{ you, current, rank }], real numbers,
+ * ties sharing a rank), `v` the challenge record (its goal decides whether
+ * lower is better), `fmt` formats a figure. The words are
+ * utils/groups.js#gapWords, which the challenge's page uses, with the rail's
+ * full stop, so the two never disagree.
  */
-export function rankLine(rows, fmt, unit = '') {
-  const i = rows.findIndex((r) => r.you)
-  if (i < 0) return ''
-  const mine = Number(rows[i].current) || 0
-  const u = unit ? ` ${unit}` : ''
-  if (i === 0) {
-    if (rows.length < 2) return ''
-    const gap = mine - (Number(rows[1].current) || 0)
-    return gap > 0 ? `${fmt(gap)}${u} ahead of 2nd.` : 'Level with 2nd.'
-  }
-  const gap = (Number(rows[i - 1].current) || 0) - mine
-  return gap > 0 ? `${fmt(gap)}${u} to ${ORDINAL(i)}.` : `Level with ${ORDINAL(i)}.`
+export function rankLine(ranked, v, fmt, unit = '') {
+  const words = gapWords(ranked, v, fmt, unit)
+  return words ? `${words}.` : ''
 }
 

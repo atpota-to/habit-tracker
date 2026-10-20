@@ -25,7 +25,9 @@ export function startCheckin(d) {
 function letGoWords(cu) {
   const names = cu.names || []
   if (names.length && names.length <= 3) return `Let ${listWords(names)} go`
-  return `Let last night’s ${String(cu.name || 'check-in').toLowerCase()} go`
+  // A word joiner after each hyphen keeps "check-in" on one line in the toast.
+  const name = String(cu.name || 'check-in').toLowerCase().replace(/-/g, '-⁠')
+  return `Let last night’s ${name} go`
 }
 
 function Hero({ d, layout, startKey }) {
