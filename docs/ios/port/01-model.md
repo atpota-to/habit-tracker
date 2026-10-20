@@ -1,0 +1,2657 @@
+# iOS port spec 01: the model (lexicons, records, keys, addressing)
+
+Scope of this file: every `lexicons/*.json` (23 record lexicons and the 2 space
+declarations), `src/constants/kinds.js`, `src/constants/spaces.js`,
+`src/constants/features.js`, `src/utils/scale.js`, `src/utils/tid.js`,
+`src/utils/spaceUri.js`, the registry and record (de)serialisation helpers in
+`src/services/trackerService.js`, and the in-memory record shapes the store
+(`src/state/trackerStore.js`) builds from them. Also the resolved decisions
+R1-R16 of `docs/tracker-framework-build-spec.md` as they bear on the model.
+
+Everything below was read from the files in full. Where the lexicon JSON and
+the running code disagree, the code is what the web app actually writes, and
+the Swift port must round-trip what the web app writes (section 2.10, 2.11).
+
+Target: `ios/Packages/TrackerKit` (SwiftPM, Swift 6 language mode, strict
+concurrency, builds and tests on Linux with Foundation/FoundationNetworking/
+Observation only). Everything in this file belongs in TrackerKit; nothing here
+needs an Apple-only framework.
+
+---
+
+## 0. The ten facts a builder must not get wrong
+
+1. **Records are raw JSON first.** The web app treats every record value as an
+   open JSON object (`{ ...cur.value, ...fields }` merges, `delete record.x`,
+   `JSON.stringify` dropping `undefined`). The Swift model therefore stores each
+   record value as a raw `JSONObject` and exposes typed, lenient *lenses* over
+   it (section 4.3). Unknown keys, unknown enum values and mistyped values all
+   survive a read-modify-write untouched. This is the unknown-field
+   preservation strategy; it is not optional, because the web app already
+   writes fields no lexicon declares (section 2.10).
+2. **Collection registry** (verbatim, `trackerService.js`): namespace
+   `to.atpota.tracker`; keys `number time list dataset game project entry folder
+   challenge challengeParticipant comment follow like block dashboard
+   dashboardWidget(=dashboard.widget) preferences progress referral profile timer
+   checkins checkin`. `checkins` (setup singleton) and `checkin` (one occurrence)
+   differ by one letter; always go through the enum.
+3. **Six substrates, in this order:** `['number','time','list','dataset','game','project']`
+   (`TRACKER_SUBSTRATES` = `SUBSTRATE_ORDER`). Each has its own collection.
+   In memory the tracker object carries `substrate` (never on the wire). The
+   entry record carries the substrate string in the wire field **`trackerKind`**
+   (R3). The challenge record carries it in the wire field **`substrate`**; the
+   participant record in **`trackerKind`**.
+4. **Record keys:** trackers, folders, challenges, comments, dashboards, widgets
+   and time/list/dataset/game entries use a **TID**; **number entries use the
+   deterministic day rkey** `base32lower(sha256("<trackerUri>|<YYYY-MM-DD>"))[0..<13]`;
+   follow/block use `deterministicRkey("<myDid>|<subjectDid>")`, like uses
+   `deterministicRkey("<myDid>|<subjectUri>")`, challengeParticipant uses
+   `deterministicRkey("<myDid>|<challengeUri>")`; the six singletons use the
+   literal `self`; a check-in occurrence uses `<checkinId>-<YYYY-MM-DD>-<n>`.
+   The TID alphabet (`234567abcdefghijklmnopqrstuvwxyz`) and the hash alphabet
+   (`abcdefghijklmnopqrstuvwxyz234567`) are **different**.
+5. **Entry `value` is substrate-conditional (R15):** number = scaled int (toggle
+   1/0); time = whole seconds (scale 0); list = always `1`; **dataset = key
+   absent**; game = optional denormalized session total (absent when no
+   scoring/no data). A Swift writer must be able to *omit* the key, not write 0
+   or null.
+6. **Scaled integers:** `stored = Math.round(real * 10^scale)`, `scale` clamped
+   with `Number.isFinite → trunc → clamp 0...6`, else 0. `Math.round` rounds
+   halves toward +infinity (`-1.5 → -1`), not away from zero; Swift's
+   `.rounded()` is wrong here.
+7. **Dates:** `date` fields are the *local civil day* `YYYY-MM-DD` computed
+   with the **Gregorian** calendar in the device time zone (never
+   `Calendar.current`, which can be Buddhist/Japanese on iOS). Every datetime
+   the app writes is `Date#toISOString()`: UTC, millisecond precision, exactly
+   three fraction digits, `Z` suffix.
+8. **Absent is not default.** Lexicon defaults (visibility `unlisted`, scale 0,
+   basis `value`, weight 1, ...) are applied when *reading*; writers never
+   materialize them. A goal object with no `type` is an OPEN tracker, not a
+   goal. Removing a goal removes the key (`clearGoal`), it never writes `{}`.
+9. **Linked milestones never store `done`/`doneAt`.** Every project write
+   passes through `stripLinkedDone`. This is the one write chokepoint invariant
+   in this layer.
+10. **Spaces:** a permissioned record URI is
+    `at://{authority}/space/{spaceType}/{skey}/{authorDid}/{collection}/{rkey}`,
+    told apart from a public URI only by the literal second path segment
+    `space` (`isSpaceUri`). A public record may never store a space URI (the
+    leak rule). `SPACE_COPY.notEncrypted` is the one sentence every surface
+    offering a space must show, verbatim.
+
+---
+
+## 1. Inventory
+
+### 1.1 Lexicon files (25)
+
+| File (NSID) | Type | Key | Required | Purpose |
+|---|---|---|---|---|
+| `to.atpota.tracker.number` | record | `tid` | name, inputMethod, visibility, createdAt | Number tracker: one scaled int per local day. |
+| `to.atpota.tracker.time` | record | `tid` | name, visibility, createdAt | Time tracker: start/stop sessions, optional categories. |
+| `to.atpota.tracker.list` | record | `tid` | name, inputMethod, visibility, createdAt | List tracker: timestamped notes / composer pages / choice picks. |
+| `to.atpota.tracker.dataset` | record | `tid` | name, fields, visibility, createdAt | Dataset tracker: typed multi-field rows + rollups. |
+| `to.atpota.tracker.game` | record | `tid` | name, roundFields, visibility, createdAt | Game tracker: match sessions made of rounds, optional opponent/result. |
+| `to.atpota.tracker.project` | record | `tid` | name, milestones, visibility, createdAt | Project: manual and linked milestones, no goal. |
+| `to.atpota.tracker.entry` | record | `any` | tracker, date, visibility, createdAt | One datapoint/session/page/row/match for any non-project tracker. |
+| `to.atpota.tracker.folder` | record | `tid` | name, members, visibility, createdAt | Ordered group of tracker/challenge AT-URIs; also a group space's descriptor. |
+| `to.atpota.tracker.challenge` | record | `tid` | name, substrate, startDate, endDate, createdAt | Goal-driven challenge with clonable template and advisory allowlist. |
+| `to.atpota.tracker.challengeParticipant` | record | `any` | challenge, tracker, createdAt | Joins a challenge, binds own tracker. |
+| `to.atpota.tracker.comment` | record | `tid` | subject, text, createdAt | Comment/reply on a tracker/entry/challenge. |
+| `to.atpota.tracker.follow` | record | `any` | subject, createdAt | App follow of a DID. |
+| `to.atpota.tracker.like` | record | `any` | subject, createdAt | Like of an AT-URI. |
+| `to.atpota.tracker.block` | record | `any` | subject, createdAt | App-scoped block of a DID. |
+| `to.atpota.tracker.dashboard` | record | `tid` | title, widgets, createdAt | Report: ordered widget AT-URIs. |
+| `to.atpota.tracker.dashboard.widget` | record | `tid` | dashboard, type, createdAt | One chart/stat bound to a tracker. |
+| `to.atpota.tracker.preferences` | record | `literal:self` | createdAt | Synced UI preferences (+ Quick Log layout). |
+| `to.atpota.tracker.progress` | record | `literal:self` | createdAt | Equipped badge + claimedLevel. |
+| `to.atpota.tracker.referral` | record | `literal:self` | referrer, createdAt | Who referred this account. |
+| `to.atpota.tracker.profile` | record | `literal:self` | createdAt | App profile (displayName, bio, avatar, banner). |
+| `to.atpota.tracker.timer` | record | `literal:self` | tracker, startedAt, createdAt | The one running clock; exists only while running. |
+| `to.atpota.tracker.checkins` | record | `literal:self` | checkins, createdAt | Check-in setup: ids, names, ordered trackers, schedule shape, pauses. |
+| `to.atpota.tracker.checkin` | record | `any` | checkin, date, n, startedAt, createdAt | One check-in occurrence: answered/skipped/entries. |
+| `to.atpota.tracker.personal` | **space** | `literal:self` | n/a | One private space per account; name "Private tracking". |
+| `to.atpota.tracker.group` | **space** | `tid` | n/a | Shared group/challenge space; name "Tracker group". |
+
+`scripts/validate-lexicons.js` rules (port as a test over the bundled JSON if
+the iOS target ships them): `lexicon === 1`; id starts `to.atpota.tracker.`;
+filename equals `${id}.json`; `defs.main.type` is `record` or `space`; a record
+has `defs.main.key` and `record.required` includes `createdAt`; a space has
+`key`, a non-blank `name`, a non-empty `collections` array with no `*` and every
+item an NSID with at least 3 dot-separated segments.
+
+### 1.2 Shared object defs (duplicated per lexicon; one Swift type each)
+
+| Def | Declared in | Swift type |
+|---|---|---|
+| `#goal` | number, time, list, dataset, game, challenge | `Goal` |
+| `#cadence` | number, time, list, dataset, game, challenge | `Cadence` |
+| `#source` | number, time, list, dataset, game, project | `TrackerSource` |
+| `#share` | time, game, project (written on all six, 2.10) | `ShareConfig` |
+| `#reminder` | number, time, game | `Reminder` |
+| `#rating` | number, challenge | `RatingDef` |
+| `#preset` | number | `Preset` |
+| `#entry` / `#entryOption` | number | `EntryConfig` / `EntryOption` |
+| `#connection` / `#connectionFilter` | number | `ConnectionConfig` / `ConnectionFilter` |
+| `#field` | dataset, game, challenge | `FieldDef` |
+| `#rollup` | dataset, game, challenge | `RollupDef` |
+| `#milestone` | project, challenge | `Milestone` |
+| `#scoring` | game | `ScoringRule` |
+| `#template` | challenge | `ChallengeTemplate` |
+| `#fieldValue` / `#round` / `#image` | entry | `FieldValue` / `GameRound` / `EntryImage` |
+| `#config` | dashboard.widget | `WidgetConfig` |
+| `#quickLog` / `#trackerItem` / `#folderItem` | preferences | `QuickLogLayout` / `QuickLogTrackerItem` / `QuickLogFolderItem` (+ enum `QuickLogItem`) |
+| `#checkin` / `#pause` / `#schedule` | checkins | `CheckinDef` / `PauseStretch` / `CheckinSchedule` |
+| blob (inline type) | entry `#image.image`, profile `avatar`/`banner` | `BlobRef` |
+
+The `#goal` and `#cadence` *shapes* are identical everywhere (a parity
+contract: any edit lands in all six lexicons). Only the description strings
+differ in the challenge copy. One Swift type serves all.
+
+### 1.3 JavaScript modules in scope (one line per export)
+
+**`src/services/trackerService.js`**
+
+| Name | Signature | Purpose |
+|---|---|---|
+| `NS` | `'to.atpota.tracker'` | Namespace, the only place to rename. |
+| `TRACKER_COLLECTIONS` | `{ key: nsid }` | Registry (section 3.1). |
+| `TRACKER_SUBSTRATES` | `['number','time','list','dataset','game','project']` | Substrates with their own collection. |
+| `TRACKER_KINDS` | `= TRACKER_SUBSTRATES` | Deprecated alias. |
+| `nowIso` (private) | `() => new Date().toISOString()` | Timestamp stamp. |
+| `todayLocalDate` | `(d = new Date()) => 'YYYY-MM-DD'` | Local civil day of an instant. |
+| `buildAtUri` | `(did, collection, rkey) => 'at://did/collection/rkey'` | Public record URI. |
+| `createTracker` | `async (agent, did, substrate, fields={}) => { substrate, rkey, uri, cid, value }` | TID rkey, `putRecord`; throws `Unknown tracker substrate: X`. |
+| `loadTrackersOfKind` | `async (agent, did, substrate) => [{ substrate, uri, cid, rkey, value }]` | Paged `listRecords` (limit 100) of one substrate. |
+| `loadAllTrackers` | `async (agent, did, { onError }) => tracker[]` | All six in parallel; failed substrate → `onError(substrate, e)` or `[]`; sorted newest first. |
+| `loadFolders` | `async (agent, did) => rec[]` | Folders, newest first. |
+| `loadOwnCollection` (private) | `async (agent, did, collection) => rec[]` | Generic paged read. |
+| `byNewest` (private) | comparator | `updatedAt \|\| createdAt` descending (`localeCompare`). |
+| `loadChallenges` / `loadParticipations` / `loadFollows` / `loadLikes` / `loadBlocks` / `loadDashboards` / `loadDashboardWidgets` | `async (agent, did) => rec[]` | Own collection, newest first. |
+| `isRecordNotFound` (private) | `(e) => bool` | `code==='RecordNotFound' \|\| status===404 \|\| /could not locate record/i`. |
+| `loadSingleton` (private) | `async (agent, did, collection) => { uri, cid, rkey:'self', value } \| null` | `getRecord(rkey 'self')`; null only when not found; other errors throw. |
+| `loadPreferences` / `loadCheckins` / `loadRunningTimer` / `loadProgress` / `loadReferral` / `loadProfile` | `(agent, did) => Promise<singleton\|null>` | The six singletons (all via `loadSingleton`). |
+| `byOccurrence` | comparator | `date`, then `startedAt`, then `rkey`, ascending. |
+| `loadCheckinRecords` | `async (agent, did) => rec[]` | All occurrences, sorted `byOccurrence`. |
+| `loadBskyProfileRecord` | `async (agent, did) => value \| null` | `app.bsky.actor.profile/self`; any error → null. |
+| `updateTracker` | `async (agent, did, substrate, rkey, fields) => { substrate, rkey, uri, cid, value }` | getRecord, shallow merge, `$type`, `updatedAt`, putRecord. |
+| `deleteTracker` | `async (agent, did, substrate, rkey)` | deleteRecord (entry cascade is the store's job). |
+| `logNumber` | `async (agent, did, { trackerUri, date, value, note, visibility='unlisted' }) => { rkey, uri, cid, value }` | Number entry upsert at the day rkey. |
+| `appendEntry` | `async (agent, did, { trackerUri, substrate, date, note, title, choice, fields, images, visibility='unlisted' }) => { rkey, uri, cid, value }` | List/dataset append at a TID (value conditional, R15). |
+| `loadEntries` | `async (agent, did, trackerUri) => rec[]` | Full entry scan filtered by `value.tracker === trackerUri`, sorted `byEntryTime`. |
+| `byEntryTime` | comparator | `date`, then `createdAt`, ascending. |
+| `loadEntriesByTracker` | `async (agent, did) => { [trackerUri]: rec[] }` | Full scan grouped by tracker, each list sorted `byEntryTime`; entries without `tracker` skipped. |
+| `deleteEntry` | `async (agent, did, rkey)` | deleteRecord in `entry`. |
+| `deleteEntryForDate` | `async (agent, did, trackerUri, date)` | Recompute day rkey, delete. |
+| `stripLinkedDone` (private) | `(milestones) => milestones` | Drop `done`/`doneAt` from rows with `trackerUri`. |
+| `_projectWriteChain` (private) | `Promise` | Module-global FIFO for project writes. |
+| `_mutateProjectImpl` (private) | `async (agent, did, rkey, mutator, space)` | Read-merge-write one project (public or space). |
+| `mutateProject` | `(agent, did, rkey, mutator, { space=null }) => Promise<tracker>` | Serialized project write. |
+| `toggleMilestone` | `(agent, did, rkey, milestoneId, opts) => Promise<tracker>` | Toggle a manual milestone; linked rows untouched. |
+| `projectPercent` | `(projectValue, { resolveDone }) => number 0..1` | Weighted completion. |
+
+**`src/constants/kinds.js`**: `SUBSTRATES`, `SUBSTRATE_ORDER`, `SUBSTRATE_META`,
+`INPUT_METHODS`, `INPUT_METHOD_META`, `GOAL_TYPES`, `GOALS_FOR_INPUT`,
+`REACH_AGG_FOR_INPUT`, `PRESET_CATALOG` (values verbatim in 3.14);
+`substrateOf(t) = t?.substrate ?? t?.kind`; `inputMethodOf(t) = t?.value?.inputMethod ?? null`;
+`goalOf(t) = t?.value?.goal ?? null`; `hasActiveGoal(t) = goalOf(t)?.type != null`;
+`usesDayRkey(t) = substrate==='number'`; `usesTidRkey(t) = substrate ∈ {time,list,dataset,game}`;
+`isConnectable(t) = substrate==='number'`; `isChallengeEligible(t) = substrate ∈ {number,time,list,dataset,game,project}`;
+`canAttachImages(t) = substrate ∈ {list,dataset}`;
+`goalsForInput(substrate, inputMethod) = GOALS_FOR_INPUT[substrate==='project' ? 'project' : substrate+':'+inputMethod] ?? ['none']`.
+
+**`src/constants/spaces.js`**: `SPACE_TYPES` (`personal`, `group` NSIDs),
+`PERSONAL_SKEY = 'self'`, `SPACE_COLLECTIONS`, `spaceAcceptsCollection(spaceType, collection)`,
+`POLICY` (`public`, `memberList`, `managingApp(app)`), `APP_ACCESS` (`open`,
+`allowList(allowed)`), `policyLabel(policy)`, `DESTINATION`, `SPACE_COPY` (values verbatim in 3.15).
+
+**`src/constants/features.js`**: `SHOW_PROFILE_BANNER = false`.
+
+**`src/utils/scale.js`**: `clampScale` (private), `toStored(value, scale=0)`,
+`fromStored(stored, scale=0)`, `formatStored(stored, scale=0)`.
+
+**`src/utils/tid.js`**: `generateTid()`, `generateRkey` (alias),
+`deterministicEntryRkey(trackerUri, date)` (async in JS, WebCrypto),
+`deterministicRkey(input)` (async), private `base32FromBytes`, `B32_SORTABLE`,
+`B32_LOWER`, `_lastMicros`, `_clockId`.
+
+**`src/utils/spaceUri.js`**: `buildSpaceUri(authority, type, skey)`,
+`buildSpaceRecordUri(spaceUri, authorDid, collection, rkey)`, `isSpaceUri(uri)`,
+`parseSpaceUri(uri)`, `spaceOfUri(uri)`, `rkeyOfUri(uri)`,
+`shortSpaceLabel(spaceUri)`, `sameRepo(a, b)`.
+
+**Store-side pure helpers that are part of the model contract** (live in
+`trackerStore.js` / `outbox.js`, ported into TrackerKit `Util/` because other
+modules depend on them): `spaceOf(tracker)`, `canReference(dest, uri)`,
+`namesSpace(v, depth)`, `inferSpace(collection, record)`, `PARENT_URI_FIELDS`,
+`opKey(did, collection, rkey, space)`, store `stripLinkedDone`,
+`keepReachableLinks`, `clampText` (code points), `PROMPT_MAX = 120`,
+`occRkey`, `CHECKIN_ID_RE`, `ISO_DATE_RE`, `KNOWN_SCHEDULE_KINDS`.
+
+### 1.4 In-memory shapes (what the store holds; port these exactly)
+
+| Slice | Shape | Notes |
+|---|---|---|
+| `trackers` | `[{ substrate, uri, cid, rkey, space?, value }]` | `substrate` comes from the collection it was loaded from. `space` only for space records. Sorted `byNewest`. |
+| `entriesByTracker` | `{ [trackerUri]: [{ uri, cid, rkey, space?, value }] }` | Keyed by the exact string in `value.tracker` (space-form URIs included). Each list sorted `byEntryTime`. A load leaves **no key** for a tracker without entries, while local deletes can leave `[]` (and `overlayLocalWrites` deletes emptied keys); treat absent and empty alike. Optimistic entries are `{ rkey, value }` (no uri, no cid). |
+| `folders`, `challenges`, `participations`, `follows`, `likes`, `blocks`, `dashboards`, `widgets`, `checkinRecords` | `[{ uri, cid, rkey, space?, value }]` | `checkinRecords` sorted `byOccurrence`; the rest newest first. |
+| `preferences`, `progress`, `referral`, `profile`, `checkins` | `{ uri, cid, rkey:'self', value } \| null` | Null = confirmed absent or never read (see store spec for `known`). |
+| `runningTimer` | `{ trackerUri, startedAt, category: string\|null, note: string\|null } \| null` | UI shape, NOT the record shape. Record is `{ tracker, startedAt, category?, note?, createdAt }`. |
+| comment (returned, not stored) | `{ uri, rkey, space?, value }` | |
+
+`cid` is `null` for anything created locally until the next load replaces it.
+`uri` for a public record is `at://<did>/<nsid>/<rkey>`; for a space record it
+is the space-record form and `space` holds the bare space URI.
+
+---
+
+## 2. Lexicon reference (field by field)
+
+### 2.1 Conventions used in every table
+
+- `string(L/G)`: string with lexicon `maxLength` L (**UTF-8 bytes**) and
+  `maxGraphemes` G (grapheme clusters). `string(L)`: bytes only.
+- `array(N)`: array with at most N elements (`maxLength` on an array is an
+  element count). `min1`: `minLength: 1`.
+- `datetime`: RFC 3339 string. Writers MUST emit `toISOString()` output
+  (`2026-10-20T08:00:00.000Z`); readers must accept any RFC 3339 (other
+  clients, microsecond precision, offsets).
+- `at-uri`, `did`, `nsid`: strings in those formats; never validated by the app.
+- `int[a..b]`: integer with minimum/maximum. JSON numbers only; atproto has no floats.
+- `enum[...]`: closed in the lexicon; `known[...]`: `knownValues`, an open set.
+- `default X`: a lexicon default. **Read-side only** (section 3.8).
+- `blob`: `{ "$type": "blob", "ref": { "$link": "<cid>" }, "mimeType": "...", "size": <int> }`
+  on the wire (JSON form). Readers also tolerate `ref` as a bare string
+  (`utils/images.js#imageCid`: `typeof ref === 'string' ? ref : ref.$link`).
+- Every record value also carries `"$type": "<its nsid>"`; the app stamps it on
+  every write.
+
+### 2.2 Shared defs
+
+**`#goal`** (all properties optional; an object with no `type` = no goal)
+
+| Key | Type | Notes |
+|---|---|---|
+| `type` | enum[`streak`,`reach`,`range`,`limit`] | Absent = open tracker. `'none'` is never written (UI vocabulary only). |
+| `basis` | enum[`value`,`count`,`field`,`rollup`] default `value` | `count` for list/game/dataset row count; `field`/`rollup` for dataset. |
+| `key` | string(64) | Dataset `#field`/`#rollup` key; required when basis is field/rollup. |
+| `aggregation` | enum[`latest`,`sum`,`mean`] | reach only. |
+| `direction` | enum[`increase`,`decrease`] | reach/limit. |
+| `targetValue` | integer | reach/limit target, scaled int (the bound field's scale for dataset). |
+| `min` / `max` | integer | range bounds, scaled. |
+| `deadline` | datetime | reach only; full RFC 3339, never a bare date. |
+| `cadence` | `#cadence` | streak and limit (limit window; default daily when absent, R13). |
+| `startValue` | integer | reach baseline, scaled; default 0. |
+| `period` | enum[`day`,`week`,`month`,`rolling`] | reach(mean) bucket. |
+| `rollingWindowDays` | int[1..365] | when period = rolling. |
+| `scope` | enum[`current`,`overall`] | reach(mean) scope. |
+
+**`#cadence`**: `frequency` (required) enum[`daily`,`weekly`,`monthly`,`yearly`];
+`timesPerPeriod` int min 1 default 1; `rate` int[0..100] (forgiving streak %).
+
+**`#source`**: `uri` (required) at-uri; `did` did; `handle` string(253).
+
+**`#share`** (time, game, project; written by the app on any tracker):
+`enabled` (required) boolean default false; `every` int min 1 default 1;
+`includeStreak` boolean default true; `message` string(300/200).
+Off-lexicon but written: `trigger` (`cadence`|`goal`|`record`|`streak`, read
+default `cadence`), see 2.10.
+
+**`#reminder`**: `time` (required) string(5) `HH:MM` 24h local; `daysOfWeek`
+array(7) of int[0..6] (**0 = Sunday**, unlike check-ins); `enabled` boolean default true.
+
+**`#rating`**: `min` (required) integer; `max` (required) integer; `labels`
+array(16) of string(40/20), ordered min to max.
+
+**`#preset`**: `id` string(64); `label` string(40/20); `value` (required)
+integer (scaled); `op` enum[`set`,`add`] default `set`; `note` string(200).
+
+**`#entry`** (number tracker's `entry` key; Swift `EntryConfig`): `method`
+enum[`manual`,`slider`,`dropdown`,`cycle`] default `manual`; `min` integer;
+`max` integer; `step` int min 1 (also the counter step written by the create
+flow: `entry: { step }` when step > 1); `options` array(24) of `#entryOption`.
+
+**`#entryOption`**: `label` string(40/20); `value` (required) integer.
+
+**`#connection`** (number only): `collection` (required) nsid; `metric`
+enum[`count`,`distinct`,`sum`] default `count`; `field` string(128) dot-path;
+`dateField` string(128) default `createdAt`; `filters` array(8) of
+`#connectionFilter`; `connectedAt` datetime; `backfilledAt` datetime.
+
+**`#connectionFilter`**: `path` (required) string(128); `op`
+enum[`eq`,`neq`,`contains`,`exists`,`absent`] default `eq`; `equals` string(256).
+
+**`#field`** (dataset `fields`, game `roundFields`, challenge template):
+`key` (required) string(64); `label` (required) string(80/40); `type`
+(required) enum[`number`,`text`,`choice`,`rating`,`duration`,`toggle`]; `unit`
+string(32); `scale` int[0..6] default 0; `min` integer; `max` integer (rating);
+`labels` array(16) of string(40/20); `vocabulary` array(64) of string(80/40);
+`required` boolean default false.
+
+**`#rollup`**: `key` (required) string(64); `label` string(80/40); `expr`
+(required) string(512) arithmetic over field keys (real values); `unit`
+string(32); `scale` int[0..6] default 0.
+
+**`#milestone`** (project; challenge template copy has the same keys):
+`id` (required) string(64), stable TID-like; `title` (required)
+string(400/200); `done` boolean (manual only; must be absent when
+`trackerUri` set); `trackerUri` at-uri (linked); `weight` int min 1 default 1;
+`dueDate` datetime; `doneAt` datetime (manual only); `order` integer.
+
+**`#scoring`** (game): `key` string(64); `aggregation`
+enum[`sum`,`last`,`count`,`mean`] default `sum`; `direction` enum[`high`,`low`] default `high`.
+
+**`#fieldValue`** (entry `fields`, round `fields`/`oppFields`): `key`
+(required) string(64); `value` integer (number/rating/duration/toggle, scaled;
+toggle 0/1); `text` string(30000/3000); `choice` string(200/100). Exactly one
+of value/text/choice by the field's type.
+
+**`#round`** (entry `rounds`): `index` int min 0; `fields` array(32) of
+`#fieldValue`; `oppFields` array(32) of `#fieldValue` (versus only; the app
+omits it when empty).
+
+**`#image`** (entry `images`): `image` (required) blob accept `image/*`
+maxSize 1000000; `alt` string(2000/1000).
+
+### 2.3 Tracker records
+
+Common keys (all six unless noted):
+
+| Key | Type | number | time | list | dataset | game | project |
+|---|---|---|---|---|---|---|---|
+| `name` | string(200/100) | R | R | R | R | R | R |
+| `description` | string(2000/1000) | o | o | o | o | o | o |
+| `prompt` | string(1200/120) | o | o | o | o | o | o |
+| `inputMethod` | enum (see below) | **R** | o default `clock` | **R** | o default `form` | o default `scorecard` | n/a |
+| `color` | string(32) | o | o | o | o | o | o |
+| `icon` | string(64) | o | o | o | o | o | o |
+| `goal` | `#goal` | o | o | o | o | o | n/a (no goal) |
+| `source` | `#source` | o | o | o | o | o | o |
+| `share` | `#share` | (written, undeclared) | o | (written, undeclared) | (written, undeclared) | o | o |
+| `reminders` | array(16) `#reminder` | o | o | n/a | n/a | o | n/a |
+| `engagement` | enum[`everyone`,`followers`,`following`,`mutuals`,`nobody`] | o | o | o | o | o | o |
+| `visibility` | enum[`public`,`unlisted`] default `unlisted` | R | R | R | R | R | R |
+| `archivedAt` | datetime | o | o | o | o | o | o |
+| `createdAt` | datetime | R | R | R | R | R | R |
+| `updatedAt` | datetime | o | o | o | o | o | o |
+
+`inputMethod` enums: number `[toggle, counter, value, rating, timer]` (`timer`
+is retired in code, `INPUT_METHODS.number` omits it, but old records may carry
+it and the lexicon still accepts it); time `[clock]`; list
+`[note, composer, choice]`; dataset `[form]`; game `[scorecard]`.
+
+Substrate-specific keys:
+
+- **number**: `unit` string(32); `scale` int[0..6] default 0; `rating`
+  `#rating` (when inputMethod = rating); `presets` array(12) `#preset`;
+  `entry` `#entry`; `connection` `#connection` (number only, R7).
+- **time**: `categories` array(64) of string(80/40) (stored in entry `choice`).
+- **list**: `vocabulary` array(64) of string(80/40) (choice mode).
+- **dataset**: `fields` (required, min1) array(32) `#field`; `rollups` array(16) `#rollup`.
+- **game**: `format` enum[`solo`,`versus`] default `versus`; `entryMode`
+  enum[`generic`,`cricket`] default `generic`; `roundFields` (required, min1)
+  array(32) `#field`; `scoring` `#scoring`; `resultMode`
+  enum[`derived`,`manual`,`none`] (absent = `derived` for versus, `none` for
+  solo: JS `resultMode || (format === 'solo' ? 'none' : 'derived')`, so an
+  absent format reads as versus/derived); `rollups` array(16) `#rollup`.
+- **project**: `milestones` (required) array(256) `#milestone`; `startDate`
+  datetime; `targetDate` datetime.
+
+Note the time lexicon's description still says the running clock is
+device-local; that is stale. The running clock is the `timer` singleton
+(2.7), device-local only for a tracker in a space.
+
+### 2.4 `to.atpota.tracker.entry` (key `any`)
+
+| Key | Type | Written for | Notes |
+|---|---|---|---|
+| `tracker` | at-uri (R) | all | Parent tracker URI (space-form for a space tracker). Durable URI, not strongRef. |
+| `trackerKind` | enum[`number`,`time`,`list`,`dataset`,`game`] | all (store always stamps) | Parent substrate string. Old/foreign entries may lack it; readers fall back to `'number'` (`utils/feedItem.js`). |
+| `date` | string(10) (R) | all | Local civil day `YYYY-MM-DD`. Time session: local day of `startedAt` (no midnight split). |
+| `value` | integer | number, time, list, game(optional) | R15, section 3.7. **Absent for dataset.** |
+| `choice` | string(200/100) | list choice, time category | |
+| `startedAt` | datetime | time, game | |
+| `endedAt` | datetime | time, game (absent = match in progress) | time: `value` = round((endedAt-startedAt)/1000) clamped ≥ 0. |
+| `fields` | array(32) `#fieldValue` | dataset | Only written when non-empty. |
+| `rounds` | array(128) `#round` | game | Written as `[]` at match start. |
+| `opponent` | string(200/100) | game versus | Free text. |
+| `result` | enum[`win`,`loss`,`draw`] | game | Absent = in progress / open. |
+| `title` | string(640/200) | list | |
+| `note` | string(30000/3000) | number (opt), time, list, dataset | Bytes limit sized for 3000 multibyte graphemes. |
+| `images` | array(4) `#image` | list, dataset | Sliced to 4 by writers. |
+| `visibility` | enum[`public`,`unlisted`] default `unlisted` (R) | all | Copied from the tracker at write time (`tracker.value.visibility \|\| 'unlisted'`). |
+| `auto` | boolean | number (connected) | Derived by connection sync; `createdAt` of an auto entry is `${date}T12:00:00.000Z`. |
+| `backfill` | boolean | number (connected) | Imported history; written only when true; kept by `editDay`. |
+| `createdAt` | datetime (R) | all | |
+
+### 2.5 Social and organising records
+
+**folder** (`tid`): `name` (R) string(200/100); `description`
+string(2000/1000); `members` (R) array(1000) at-uri, ordered (trackers and/or
+challenges in the owner's repo); `color` string(32); `icon` string(64);
+`visibility` (R) enum default `unlisted`; `archivedAt`, `createdAt` (R),
+`updatedAt` datetime. A group space's name is a *descriptor folder* written
+into the space: `{ name, description?, members: [], visibility: 'unlisted', createdAt, updatedAt }`
+where `name` is cut to its first 200 and `description` (only when non-empty)
+to its first 3000 **UTF-16 code units** (JS `String#slice`) (`spaceService.writeSpaceDescriptor`).
+If the cut splits a surrogate pair JS keeps a lone surrogate; Swift cannot
+hold one, so drop the dangling half (`Util/JSString.swift#jsSlice`).
+
+**challenge** (`tid`): `name` (R) string(200/100); `description`
+string(3000/1500); `substrate` (R) enum[`number`,`time`,`list`,`dataset`,`project`]
+(no `game`: new challenges never use it, `CHALLENGE_SUBSTRATES` excludes it);
+`goal` `#goal` (absent = "track together", no ranking); `template` `#template`;
+`startDate` (R) datetime; `endDate` (R) datetime; `allowlist` array(500) of did
+(advisory); `icon` string(64); `visibility` enum default **`public`**;
+`createdAt` (R), `updatedAt`.
+
+**`#template`**: `inputMethod` enum[`toggle`,`counter`,`value`,`rating`,`timer`,`clock`,`note`,`composer`,`choice`,`form`];
+`unit` string(32); `scale` int[0..6] default 0; `rating` `#rating`;
+`vocabulary` array(64) string(80/40); `categories` array(64) string(80/40);
+`fields` array(**64**) `#field`; `rollups` array(**32**) `#rollup`;
+`milestones` array(**200**) `#milestone`. Off-lexicon: `icon` (written when the
+template is lifted off a tracker, read by `joinChallengeByClone`). The keys the
+app copies are exactly `TEMPLATE_KEYS = ['inputMethod','unit','scale','rating','vocabulary','categories','fields','rollups','milestones']` (+ `icon`).
+
+**challengeParticipant** (`any`): `challenge` (R) at-uri; `tracker` (R)
+at-uri; `trackerKind` enum[`number`,`time`,`list`,`dataset`,`project`];
+`joinedVia` enum[`clone`,`bind`]; `displayName` string(100); `createdAt` (R).
+
+**comment** (`tid`): `subject` (R) at-uri; `subjectDid` did; `subjectCollection`
+string(128); `text` (R) string(3000/1500); `visibility` enum default **`public`**
+(forced `unlisted` in a space); `createdAt` (R).
+
+**follow** (`any`): `subject` (R) did; `createdAt` (R).
+**block** (`any`): `subject` (R) did; `createdAt` (R).
+**like** (`any`): `subject` (R) at-uri; `subjectDid` did; `subjectCollection` string(128); `createdAt` (R).
+
+### 2.6 Report records
+
+**dashboard** (`tid`): `title` (R) string(400/200); `description`
+string(2000/1000); `widgets` (R) array(100) at-uri, display order; `color`
+string(32); `icon` string(64); `visibility` enum default `unlisted`;
+`archivedAt`, `createdAt` (R), `updatedAt`.
+
+**dashboard.widget** (`tid`): `dashboard` (R) at-uri; `tracker` at-uri;
+`type` (R) enum[`heatmap`,`line`,`area`,`bar`,`stat`] (+ off-lexicon
+`distribution`, 2.10); `title` string(400/200); `config` `#config`;
+`createdAt` (R), `updatedAt`.
+
+**`#config`**: `rangeDays` int[0..3650] (0/absent = all history); `period`
+enum[`day`,`week`,`month`,`year`]; `aggregation`
+enum[`sum`,`mean`,`max`,`min`,`last`,`count`]; `stat`
+enum[`total`,`average`,`current`,`streak`,`best`,`days`,`rate`]; `showGoal`
+boolean; `color` string(32). Off-lexicon: `basis` (`count`|`field`|`rollup`)
+and `fieldKey` (dataset source).
+
+### 2.7 Singletons (rkey `self`)
+
+**preferences**: `hand` enum[`right`,`left`] default `right`; `theme`
+enum[`system`,`light`,`dark`] default `system`; `scheme`
+enum[`sky`,`indigo`,`violet`,`ocean`,`emerald`,`rose`,`amber`,`slate`,`sunset`,`nebula`,`aurora`,`gold`]
+default `sky`; `uiStyle` enum[`default`,`anisota`] default `default`;
+`quickLog` `#quickLog`; `navOrder` array(8) of
+enum[`trackers`,`feed`,`insights`,`challenges`,`profile`] (right-hand frame);
+`onboardedAt` datetime; `defaultEngagement` enum default `everyone`;
+`defaultVisibility` enum[`public`,`unlisted`] default `unlisted`;
+`showStreak` boolean default false; `haptics` boolean default true;
+`createdAt` (R), `updatedAt`. Off-lexicon: `autoShareEnabled` boolean.
+
+**`#quickLog`**: `items` array of union [`#trackerItem`,`#folderItem`];
+`removed` array of at-uri. **Wire reality:** items are discriminated by a plain
+`type` key (`'tracker'` | `'folder'`), not `$type` (`utils/quicklog.js`).
+**`#trackerItem`**: `uri` (R) at-uri; `size` (R) enum[`full`,`square`] default
+`full`; `tap` string (preset id, or `done`/`missed`; legacy key `presetId` read
+as a fallback). **`#folderItem`**: `id` (R) string; `name` (R) string(80);
+`icon` string; `items` array of `#trackerItem`.
+
+**progress**: `equippedBadge` string(64) (`''` = none); `claimedLevel` int min 0; `createdAt` (R), `updatedAt`.
+
+**referral**: `referrer` (R) did; `via` string(64) (app writes `'link'`); `createdAt` (R). Write once; never overwrite.
+
+**profile**: `displayName` string(640/64); `description` string(2560/256);
+`avatar` blob accept [`image/png`,`image/jpeg`,`image/webp`,`image/gif`] maxSize
+1000000; `banner` blob (same); `createdAt` (R), `updatedAt`. A `null` field in
+a `saveProfile` patch *removes* the key.
+
+**timer**: `tracker` (R) at-uri (a time tracker); `startedAt` (R) datetime
+(captured once, preserved verbatim across devices: the double-stop
+reconciliation key); `category` string(200/100); `note` string(3000/3000);
+`createdAt` (R) (the app writes `createdAt = startedAt`). Exists only while a
+clock runs; deleted on stop/cancel. Never written for a tracker in a space.
+
+**checkins**: `checkins` (R) array(32) `#checkin`; `pausedUntil` datetime;
+`pauses` array(64) `#pause` (oldest first); `createdAt` (R), `updatedAt`.
+**`#checkin`**: `id` (R) string(32) matching `^[a-z0-9][a-z0-9-]{0,31}$`, never
+reused; `name` (R) string(640/64); `trackers` (R) array(64) at-uri, ask order,
+public-repo URIs only; `schedule` (R) `#schedule`; `paused` boolean default
+false; `pauses` array(64) `#pause`. **`#pause`**: `start` (R) datetime; `end`
+datetime (absent = still paused). **`#schedule`**: `kind` (R) known[`anytime`,`times`,`random`,`count`]
+(unknown kinds pass through untouched and read as `anytime`); `count`
+int[1..24] default 1; `period` known[`day`,`week`] default `day` (count only;
+unknown reads as `day`; a week starts Monday); `days` array(7) of int[1..7]
+(**ISO weekday, 1 = Monday**, times/random only; absent or empty = every day).
+Clock times, random windows and reminders are device-local and must never be
+written into this record.
+
+### 2.8 `to.atpota.tracker.checkin` (one occurrence, key `any`)
+
+`checkin` (R) string(32) (a `#checkin.id`, not a URI); `date` (R) string(10)
+`YYYY-MM-DD`; `n` (R) int[1..99]; `answered` array(64) at-uri; `skipped`
+array(64) at-uri; `entries` array(128) at-uri (entry URIs written for
+time/list/dataset/game answers, D-19); `startedAt` (R) datetime; `finishedAt`
+datetime; `createdAt` (R), `updatedAt`. rkey = `<checkin>-<date>-<n>`. Empty
+`answered`/`skipped` are written as `[]` at start; empty `entries` is removed
+(`undefined`). Space URIs are never listed.
+
+### 2.9 Space declarations
+
+**`to.atpota.tracker.personal`**: key `literal:self`; name `Private tracking`;
+collections (in order): number, time, list, dataset, game, project, entry, folder.
+
+**`to.atpota.tracker.group`**: key `tid`; name `Tracker group`; collections (in
+order): challenge, challengeParticipant, number, time, list, dataset, game,
+project, entry, folder, comment.
+
+Neither declares `timer`, `preferences`, `like`, `dashboard`,
+`dashboard.widget`, `follow`, `block`, `checkins`, `checkin`, `progress`,
+`referral`, `profile`. A space is an access perimeter, not encryption.
+
+### 2.10 Fields the web app writes that no lexicon declares
+
+The Swift model must read, write and preserve these exactly like the web app.
+
+| Where | Key | Values / shape | Writer |
+|---|---|---|---|
+| number, list, dataset trackers | `share` | `#share` shape | `trackerStore.saveShareConfig` writes `share` on any tracker. |
+| any `share` object | `trigger` | `cadence` \| `goal` \| `record` \| `streak` (read default `cadence`; a stored trigger the tracker can no longer offer reads as `cadence`) | Sharing settings. |
+| challenge `template` | `icon` | string | `buildTemplate` from a tracker. |
+| dashboard.widget | `type` | `distribution` | Charts editor. |
+| widget `config` | `basis`, `fieldKey` | `basis` ∈ `count`/`field`/`rollup`; `fieldKey` = the field/rollup key | `utils/charts.js#widgetConfig` (dataset only, not for distribution). |
+| preferences | `autoShareEnabled` | boolean | Settings kill switch. |
+| preferences `quickLog.items[]` | `type` | `'tracker'` \| `'folder'` | `utils/quicklog.js#normalizeQuickLog`. |
+| preferences `quickLog.items[]` (legacy read) | `presetId` | string, read as `tap` | Older clients. |
+
+### 2.11 Lexicon/code divergences to respect (do not "fix" by stripping)
+
+1. `entry.trackerKind` includes `game` in the lexicon; the build spec's R3/§1c
+   text (`number|list|dataset`) is stale. Code writes all five.
+2. `challenge.substrate` and `challengeParticipant.trackerKind` enums omit
+   `game`; `isChallengeEligible` allows game but new challenges exclude it
+   (`CHALLENGE_SUBSTRATES`). Decode leniently; never write `game` there.
+3. `#template.inputMethod` omits `scorecard`. `joinChallengeByClone` falls back
+   to `tpl.inputMethod || (dataset ? 'form' : time ? 'clock' : 'value')`.
+4. number `inputMethod: 'timer'` is retired but legal; `goalsForInput('number','timer')` is `['none']`.
+5. `preferences.quickLog` declares a lexicon union but the wire uses `type`.
+6. Lexicon limits differ between copies: template `fields` 64 / `rollups` 32 /
+   `milestones` 200 versus dataset 32 / 16 and project 256.
+7. `#goal` description in challenge says "number/list/dataset"; shape identical.
+8. The build spec lists 4 substrates and 15 lexicons; the tree has 6
+   substrates (time, game added) and 25 files. The tree wins.
+
+---
+
+## 3. Semantics and gotchas the port must preserve
+
+### 3.1 Namespace and collection registry (verbatim)
+
+```js
+export const NS = 'to.atpota.tracker'
+export const TRACKER_COLLECTIONS = {
+  number: `${NS}.number`, time: `${NS}.time`, list: `${NS}.list`, dataset: `${NS}.dataset`,
+  game: `${NS}.game`, project: `${NS}.project`, entry: `${NS}.entry`, folder: `${NS}.folder`,
+  challenge: `${NS}.challenge`, challengeParticipant: `${NS}.challengeParticipant`,
+  comment: `${NS}.comment`, follow: `${NS}.follow`, like: `${NS}.like`, block: `${NS}.block`,
+  dashboard: `${NS}.dashboard`, dashboardWidget: `${NS}.dashboard.widget`,
+  preferences: `${NS}.preferences`, progress: `${NS}.progress`, referral: `${NS}.referral`,
+  profile: `${NS}.profile`, timer: `${NS}.timer`,
+  checkins: `${NS}.checkins`,   // setup singleton (rkey 'self')
+  checkin: `${NS}.checkin`,     // one record per occurrence
+}
+export const TRACKER_SUBSTRATES = ['number', 'time', 'list', 'dataset', 'game', 'project']
+```
+
+- The namespace is centralised here, the consumer registry, the MCP server
+  (`mcp/src/rkey.js`) and SQL. In Swift it is one constant (`trackerNS`), and
+  every NSID is derived from it (section 4.8). Never write an NSID literal
+  elsewhere.
+- Singleton collections: `preferences`, `progress`, `referral`, `profile`,
+  `timer`, `checkins`. The store's `SINGLETON_SLICE` covers all but `timer`
+  (resolved on its own).
+- `app.bsky.actor.profile` (rkey `self`) and `app.bsky.feed.post` are the only
+  foreign collections this layer reads or writes directly.
+
+### 3.2 `substrate` vs `trackerKind` vs `kind`
+
+| Where | Field | Values | Notes |
+|---|---|---|---|
+| In-memory tracker object | `substrate` | the 6 substrates | Set by the loader from the collection; never written to the PDS. |
+| In-memory (legacy snapshots) | `kind` | old values | `substrateOf(t) = t.substrate ?? t.kind`. Swift: on decoding a cached TrackerRef, fall back to `kind`, then to the collection in `value.$type`, then to the URI's collection segment. |
+| Entry record (wire) | `trackerKind` | `number`/`time`/`list`/`dataset`/`game` | Value is the substrate string (R3). Absent on foreign/old entries: read as `number`. |
+| Participant record (wire) | `trackerKind` | `number`/`time`/`list`/`dataset`/`project` | Denormalized bound tracker's substrate. |
+| Challenge record (wire) | `substrate` | `number`/`time`/`list`/`dataset`/`project` | |
+| AppView rows | `kind` (trackers), `tracker_kind` (entries) | substrate | Not this layer's concern; the names are why R3 kept `trackerKind`. |
+
+Connection sync hard-codes `trackerKind: 'number'` (connections are
+number-only, R7).
+
+### 3.3 Record keys
+
+| Record | rkey | Rule |
+|---|---|---|
+| number/time/list/dataset/game/project tracker | TID | `generateTid()` at create. |
+| entry, substrate number | day rkey | `deterministicEntryRkey(trackerUri, date)`; one per (tracker, day); re-log upserts. Auto (connected) entries use it too. |
+| entry, substrate time/list/dataset/game | TID | Append; many per day; game sessions keep their TID while rounds are edited. |
+| folder, challenge, comment, dashboard, dashboard.widget | TID | |
+| follow, block | `deterministicRkey("${myDid}\|${subjectDid}")` | One per subject; unfollow/unblock uses the *existing record's* rkey when one is held (a record written by another client may have any rkey), else recomputes. |
+| like | `deterministicRkey("${myDid}\|${subjectUri}")` | Same unlike rule. |
+| challengeParticipant | `deterministicRkey("${myDid}\|${challengeUri}")` | Re-joining upserts. |
+| preferences, progress, referral, profile, timer, checkins | `self` | |
+| checkin (occurrence) | `${checkinId}-${date}-${n}` | `checkinId` matches `^[a-z0-9][a-z0-9-]{0,31}$`, `date` matches `^\d{4}-\d{2}-\d{2}$`, `n` integer 1...99; else refused (null). |
+| space skey | personal `self`, group TID | |
+| Ids inside records | TID | milestone `id`, preset `id`, quick-log folder `id`, generated check-in ids. |
+
+**TID algorithm** (`generateTid`, byte-for-byte):
+
+```js
+const B32_SORTABLE = '234567abcdefghijklmnopqrstuvwxyz'
+let _lastMicros = 0
+const _clockId = Math.floor(Math.random() * 1024)      // per process, 0...1023
+let micros = Date.now() * 1000                          // ms precision * 1000
+if (micros <= _lastMicros) micros = _lastMicros + 1     // strictly monotonic
+_lastMicros = micros
+let n = (BigInt(micros) << 10n) | BigInt(_clockId & 0x3ff)
+// 13 chars, least significant 5 bits last:
+for (i = 0; i < 13; i++) { s = B32_SORTABLE[Number(n & 31n)] + s; n >>= 5n }
+```
+
+13 chars x 5 bits = 65 bits; `micros << 10` stays below 2^64 for any date this
+century, so a `UInt64` is exact. Output always matches `^[2-7a-z]{13}$` and,
+for current dates, starts with `3`.
+
+**Deterministic rkeys** (`deterministicEntryRkey`, `deterministicRkey`):
+
+```js
+const B32_LOWER = 'abcdefghijklmnopqrstuvwxyz234567'   // RFC 4648 alphabet, lowercase, no padding
+digest = SHA-256( UTF-8( `${trackerUri}|${date}` ) )    // deterministicRkey: UTF-8(String(input))
+rkey   = base32Lower(digest).slice(0, 13)               // first 13 chars = first 65 bits
+```
+
+`base32FromBytes` is standard RFC 4648 base32 (MSB-first, 5-bit groups, final
+partial group left-aligned, no `=` padding) in lowercase. Its JS `value` is not
+masked, but only the low 12 bits are ever read, so an unmasked accumulator is
+equivalent to the textbook algorithm. JS is async only because WebCrypto is;
+Swift is synchronous. SHA-256 must be a pure-Swift implementation (no
+CryptoKit, Linux build). The entry rkey of a space tracker hashes the
+*space-form* tracker URI.
+
+The day-rkey and TID spaces share the `entry` collection; they use different
+alphabets and do not collide in practice.
+
+### 3.4 URIs and spaces
+
+```
+public record:  at://{did}/{collection}/{rkey}
+space:          at://{authority}/space/{spaceType}/{skey}
+space record:   at://{authority}/space/{spaceType}/{skey}/{authorDid}/{collection}/{rkey}
+```
+
+Exact helper semantics (`spaceUri.js`):
+
+- `buildSpaceUri(a, t, k)`: null if any argument is falsy (`''` included), else
+  `at://a/space/t/k`.
+- `buildSpaceRecordUri(s, d, c, r)`: null if any falsy, else `${s}/${d}/${c}/${r}`.
+- `isSpaceUri(u)`: `typeof u === 'string' && u.startsWith('at://') && u.slice(5).split('/')[1] === 'space'`.
+- `parseSpaceUri(u)`: null unless `isSpaceUri`; `parts = u.slice(5).split('/')`;
+  `[authority, , type, skey, did, collection, rkey] = parts`; null if
+  `authority`, `type` or `skey` is falsy; result
+  `{ authority, type, skey, spaceUri: buildSpaceUri(...), did: did || null, collection: collection || null, rkey: rkey || null }`.
+  Extra segments beyond the 7th are ignored. **JS `split` keeps empty
+  segments**; Swift must use `split(separator: "/", omittingEmptySubsequences: false)`.
+- `spaceOfUri(u)`: `parseSpaceUri(u)?.spaceUri || null`.
+- `rkeyOfUri(u)`: space form → parsed `rkey || null`; non-string → null;
+  otherwise `parts = u.split('/')` and `parts.length >= 5 ? parts[last] : null`
+  (no `at://` check; `"at://did/c/"` returns `""`, an empty string, not null).
+- `shortSpaceLabel(s)`: `''` if not parseable; `leaf = type.split('.').pop()`;
+  `skey === 'self' ? leaf : leaf + ' · ' + skey` (U+00B7 with a space each side).
+- `sameRepo(a, b)`: `(a?.space || null) === (b?.space || null)`. Takes the
+  record **objects** (their `space` property), not URIs; `''` counts as null.
+
+Store-side helpers (port with them):
+
+- `spaceOf(tracker) = tracker?.space || spaceOfUri(tracker?.uri) || null`.
+- `canReference(dest, uri)`: `target = spaceOfUri(uri)`; true when `!target` or
+  `target === (dest || null)`. The leak rule: a record kept in `dest` may store
+  `uri` only if `uri` is public or in the same space.
+- `namesSpace(v, depth = 0)`: string → `isSpaceUri(v)`; falsy or non-object →
+  false; `depth > 16` → false; else any value (array elements / object values)
+  `namesSpace(x, depth + 1)`. The outbox drops (never strips) a public put whose
+  record names a space.
+- `PARENT_URI_FIELDS = ['tracker', 'challenge', 'subject']`;
+  `inferSpace(collection, record)`: for each field in that order, skip unless
+  `record[field]` is a string with a space; at the **first** such field return
+  `space` if the space's type declares `collection`
+  (`spaceAcceptsCollection(parseSpaceUri(space).type, collection)`), else null
+  (it does not try the next field).
+- `opKey(did, collection, rkey, space = null)`:
+  with a space `<did>::<space>::<collection>::<rkey>`, without one
+  `<did>::<collection>::<rkey>` (the pre-Spaces shape, kept so old queued ops still drain).
+
+A tracker's destination is fixed at create. A tracker created in a space has
+visibility forced to `unlisted`; so does a challenge or comment in a space.
+A copy of a space tracker made elsewhere drops `source`; linked milestones that
+point into another space become plain not-done steps (`keepReachableLinks`).
+
+### 3.5 Scaled integers (`scale.js`, verbatim)
+
+```js
+function clampScale(scale) {
+  const s = Number.isFinite(scale) ? Math.trunc(scale) : 0
+  return Math.max(0, Math.min(6, s))
+}
+export function toStored(value, scale = 0)   { const s = clampScale(scale); return Math.round(Number(value) * 10 ** s) }
+export function fromStored(stored, scale = 0) { const s = clampScale(scale); return Number(stored) / 10 ** s }
+export function formatStored(stored, scale = 0) { const s = clampScale(scale); return fromStored(stored, s).toFixed(s) }
+```
+
+- `Number.isFinite` does **not** coerce: a string scale `"2"`, `null`,
+  `undefined`, `NaN`, `Infinity` all clamp to 0. `2.9` truncates to 2; `-1` to 0;
+  `7` to 6.
+- `10 ** s` for s in 0...6 is exact; use a table `[1, 10, 100, 1e3, 1e4, 1e5, 1e6]` of `Double`.
+- `Math.round(x)`: nearest integer, **ties toward +infinity**
+  (`2.5 → 3`, `-2.5 → -2`, `-1.5 → -1`). Swift: `let f = x.rounded(.down); return x - f >= 0.5 ? f + 1 : f`
+  (this also keeps `0.49999999999999994 → 0`, as JS does).
+- The multiplication happens in IEEE double exactly as JS does:
+  `2.675 * 100 → 268`, `1.005 * 100 → 100`, `72.35 * 10 → 724`.
+- `toStored` returns `NaN` for a non-numeric input (`Number('abc')`,
+  `Number(undefined)`) and `0` for `null`/`''`. Callers in JS check
+  `Number.isFinite` first. Swift: `toStored(_ value: Double, scale:) -> Int?`
+  returns nil when the product is not finite or outside `Int` range; string
+  coercion is the caller's job via `jsNumber` (section 4.11).
+- `formatStored` is `toFixed`. Its only call site passes an integer
+  (`formatStored(Math.round(n * 10 ** s), s)`), for which `toFixed` equals
+  integer formatting: sign, integer part, `.`, the fraction zero-padded to `s`
+  digits (`5,2 → "0.05"`, `-5,1 → "-0.5"`, `0,2 → "0.00"`). For a non-integer
+  input `toFixed` rounds the exact binary value with ties to the larger
+  magnitude (`1.25.toFixed(1) = "1.3"`, `(-1.25).toFixed(1) = "-1.3"`,
+  `1.005.toFixed(2) = "1.00"`), and `|x| >= 1e21` returns `String(x)`. Never use
+  `String(format: "%.*f")`: glibc/Darwin printf rounds exact ties to even.
+- Real values become strings in JS with `String(x)` (ECMAScript
+  Number::toString): `5` not `5.0`, `1e+21`, `1e-7`, `0.000001`,
+  `10000000000000000`. Swift's `Double.description` differs (`5.0`, `1e+16`).
+  Port `jsNumberString` (section 4.11) wherever the JS stringifies a real.
+- Toggle stores strictly 1/0 (R11); counter scale 0 and never below 0
+  (`Math.max(0, base + delta)`); rating is a plain integer between `rating.min`
+  and `rating.max`, scale 0.
+
+### 3.6 Dates and times
+
+- **Local civil day** (`todayLocalDate`): `getFullYear()`,
+  `getMonth()+1` padded to 2, `getDate()` padded to 2, joined with `-`, in the
+  JS engine's local time zone. Swift: `Calendar(identifier: .gregorian)` with
+  `timeZone = TimeZone.current` (inject it for tests). **Never
+  `Calendar.current`**: an iOS device set to the Japanese or Buddhist calendar
+  would produce `0008-10-20` or `2569-10-20`. The year is not padded (JS
+  `${y}`), which only matters before year 1000.
+- **Writer timestamps** are `new Date().toISOString()`:
+  `YYYY-MM-DDTHH:mm:ss.sssZ`, UTC, exactly 3 fraction digits, the time value
+  cut to whole milliseconds (JS TimeClip truncates toward zero; after 1970 that
+  is a floor). Swift must truncate `timeIntervalSince1970 * 1000` before
+  formatting (`12:00:00.9999` → `.999`, never rounded up); `ISO8601DateFormatter` is not needed (format by hand from
+  UTC Gregorian components so it is Sendable and identical on Linux).
+- `createdAt` and `updatedAt` of a new tracker (store path) are the same
+  instant. The service path calls `nowIso()` twice; Swift uses one value.
+- Special timestamps: an auto (connected) entry's `createdAt` is
+  `${date}T12:00:00.000Z`; a timer record's `createdAt` equals its `startedAt`.
+- A time session's `date` is the local day of `startedAt` (a session crossing
+  midnight belongs wholly to its start day); editing `startedAt` recomputes
+  `date` and `value`.
+- **Parsing** (`Date.parse` / `new Date(x)` as used on stored strings): accept
+  `YYYY-MM-DD` as **UTC midnight**; `YYYY-MM-DDTHH:mm[:ss[.fraction]]` with no
+  offset as **local time**; with `Z` or `±HH:MM` as that offset; fraction of
+  any length truncated to milliseconds; `T12:00Z` (no seconds) and a lowercase
+  `z` are accepted; anything else → nil (JS NaN). An impossible calendar date
+  (`2026-02-30`) rolls over to `2026-03-02` in V8 (Node, Chrome); engines
+  differ here and no code path relies on it; Swift returns nil. Example
+  (Europe/London, BST): `new Date('2026-10-20')` = `2026-10-20T00:00:00.000Z`
+  but `new Date('2026-10-20T00:00:00')` = `2026-10-19T23:00:00.000Z`. The create
+  flow writes a project `targetDate` from `new Date(`${d}T00:00:00`)` (local
+  midnight).
+- Datetime writer contract (build spec §1f): every `deadline`, `dueDate`,
+  `startDate`, `targetDate`, `connectedAt`, `archivedAt` is a full datetime,
+  never a bare date.
+- Stored datetimes stay **strings** in the model: sorts compare the raw strings
+  (`updatedAt || createdAt`), and a reformat would change bytes the web wrote.
+
+### 3.7 Entry `value` per substrate (R15) and other entry write shapes
+
+| Substrate | `value` | Other keys written | Writer |
+|---|---|---|---|
+| number | scaled int (toggle 1/0) | `note` only if truthy; `backfill:true` kept on edit; `auto` dropped on manual edit | `logNumber`, `editDay`, `stepCounter`, `tapToggle` |
+| number (connected) | derived scaled int | `auto: true`, `backfill: true` only if before `connectedAt` day, `createdAt = ${date}T12:00:00.000Z` | `syncConnectedTracker` |
+| time | `max(0, round(seconds))` | `startedAt`, `endedAt` (full ISO), `choice` (category, trimmed, if non-empty), `note` (trimmed, if non-empty) | `addTimeEntry`, `editTimeEntry` |
+| list | `1` always | `note` (text), `choice`, `title` (trimmed, only if non-empty), `images` (≤ 4) | `addListEntry`; svc `appendEntry` |
+| dataset | **key absent** | `fields` (keyless values dropped; required non-empty), `note`, `images` (≤ 4) | `addRow`, `editRow` (never introduces `value`); svc `appendEntry` |
+| game | `toStored(sessionTotal, scoringFieldScale)` or cricket points; **absent** when no scoring key or no data | `rounds` (each `{ index, fields, oppFields? }`), `startedAt`, `endedAt?`, `opponent?`, `result?` | `startGameSession` ... `logGameSession` |
+
+Service `logNumber` record (key order as written):
+`{ $type: entry, tracker, trackerKind: 'number', date, value, visibility, createdAt }`
+plus `note` when truthy. Service `appendEntry`:
+`{ $type, tracker, trackerKind: substrate, date, visibility, createdAt }`, then
+`value: 1` iff substrate is `list`, then `title`, `note`, `choice` when truthy,
+`fields`/`images` when non-empty arrays. `appendEntry` has no time branch
+(`value` would be missing for `time`; the store writes time sessions itself).
+
+### 3.8 Absent vs default; `undefined` vs `null`; stamping
+
+- Lexicon defaults are **never materialized** by writers. Readers apply them:
+  visibility `unlisted` (trackers, entries, folders, dashboards) but `public`
+  (challenge, comment); engagement `everyone`; scale 0; inputMethod `clock` /
+  `form` / `scorecard` for time / dataset / game; `format` `versus`;
+  `entryMode` `generic`; `resultMode` as in 2.3; scoring `sum`/`high`;
+  goal basis `value`; cadence `timesPerPeriod` 1; milestone weight 1; preset
+  op `set`; `#entry.method` `manual`; reminder `enabled` true; share `enabled`
+  false, `every` 1, `includeStreak` true, `trigger` `cadence`; connection
+  metric `count`, dateField `createdAt`, filter op `eq`; preferences as in 2.7;
+  schedule `count` 1, `period` `day`; quick-log size `full`.
+- `undefined` in a JS patch **removes** the key (`JSON.stringify` drops it):
+  `clearGoal` = `{ goal: undefined }`; `toggleArchive` = `{ archivedAt: undefined }`
+  when unarchiving; `disconnectTracker` = `{ connection: undefined }`;
+  `setTrackerEngagement(t, '')` = `{ engagement: undefined }`;
+  `setTrackerPrompt(t, '')` = `{ prompt: undefined }`; toggling a manual
+  milestone off = `{ ...m, done: false, doneAt: undefined }`; an occurrence's
+  empty `entries` and a cleared `finishedAt`. The Swift patch type models
+  "remove" explicitly (section 4.3).
+- `null` is a real JSON value and survives `JSON.stringify`. The model keeps
+  any `null` it reads. `saveProfile` treats a `null` patch value as "remove"
+  (`fields[k] == null`, i.e. null or undefined).
+- Every write stamps `$type`. Updates stamp it **after** the spread
+  (`{ ...cur.value, ...fields, $type, updatedAt: nowIso() }`, so a patch
+  cannot override it); creates put it **first** (`{ $type, ...fields, createdAt, updatedAt }`;
+  `copyTracker` strips a source `$type` so nothing overrides it in practice).
+  Swift: always set `$type` last. Singletons keep
+  `createdAt = cur.createdAt || nowIso()`.
+- A goal object whose `type` is absent or null is OPEN: `hasActiveGoal` is
+  false. The goal engine returns the no-goal sentinel
+  `{ type: 'none', met: null, progress: null, ... }` and **never `met: true`** (R12).
+- `prompt` is trimmed and clamped to 120 **code points** (`Array.from`) by
+  `cleanPrompt`, removed when empty. Check-in names: 64 code points.
+
+### 3.9 Merge semantics and the project chokepoint
+
+- Every update is a **shallow** spread: `{ ...cur.value, ...fields, $type, updatedAt }`.
+  Nested objects (`goal`, `connection`, `share`, `quickLog`, `template`) are
+  replaced whole by the patch value, never deep-merged. Unknown top-level keys
+  survive because they are in `cur.value`.
+- Service `updateTracker` reads the record from the PDS first
+  (`getRecord`), the store merges over its in-memory copy.
+- Some writers **rebuild** a record from scratch and so drop unknown keys on
+  purpose (the Swift port must do the same, not "preserve" them): `logNumber`,
+  `editDay`, `stepCounter`, connection sync (number entries); `putRunningTimer`
+  (timer); `recordReferral`; `createTracker` (by definition). Spread-based
+  writers (preserve unknown keys): `updateTracker`, `putProject`,
+  `editTimeEntry`, `editListEntry`, `editRow`, game round/result/opponent edits,
+  `setEntryVisibility`, `updateFolder`, `updateChallenge`, `updateDashboard`,
+  `updateWidget`, `savePreferences`, `saveProgress`, `saveProfile`,
+  `putCheckins`, `putOccurrence`.
+- `stripLinkedDone(milestones)`: for every element with a truthy `trackerUri`,
+  drop `done` and `doneAt`; other elements unchanged (non-objects pass through).
+  Applied by `_mutateProjectImpl` when `next.milestones` is an array, by the
+  store's `putProject` on every milestone write, by `updateTracker` when the
+  patch contains `milestones`, and by `copyTracker`.
+- `mutateProject(agent, did, rkey, mutator, { space })`: one module-global FIFO
+  chain for **all** project writes (not per project). Each step: get the record
+  (space namespace when `space`), `value = { ...existing.data.value }`,
+  `next = mutator(value) || value` (the mutator may mutate in place and return
+  nothing), strip linked done, stamp `$type` and `updatedAt`, put. A failed
+  step rejects the caller's promise but does not break the chain. Returned
+  `uri` is the space-record URI for a space project, else the put response's
+  `uri` or `buildAtUri`.
+- `toggleMilestone(id)`: rows with another id unchanged; a row with
+  `trackerUri` unchanged (refused); else `{ ...m, done: !m.done, doneAt: !m.done ? nowIso() : undefined }`.
+- `projectPercent(projectValue, { resolveDone })` (service): empty → 0;
+  `total = Σ (m.weight || 1)`; done when linked ? `resolveDone?.(m) === true` :
+  `!!m.done`; returns `total ? doneWeight / total : 0`. JS truthiness: weight
+  `0`, missing, `NaN` → 1; a negative weight stays negative. (The store has its
+  own `projectPercent` returning `{ percent, indeterminate, done, total }` with
+  `Number(w) > 0 ? Number(w) : 1`; that one belongs to the store spec.)
+
+### 3.10 Read paths
+
+- `listRecords` pages with `limit: 100` and the returned `cursor` until none.
+  Every loader maps `{ uri, cid, rkey: uri.split('/').pop(), value }` (public
+  repo; space loaders use the space read's own `rkey`).
+- `loadAllTrackers`: the six substrate reads in parallel; a failed read yields
+  `onError(substrate, error)` (the store passes the trackers it already holds
+  for that substrate) or `[]`; the lists are concatenated in substrate order
+  and stably sorted **newest first** by `String(updatedAt || createdAt || '')`.
+- `loadEntries(trackerUri)` scans the whole entry collection and keeps records
+  whose `value.tracker === trackerUri` (exact string equality).
+  `loadEntriesByTracker` skips entries with a falsy `tracker`.
+- Singleton reads: `getRecord(repo, collection, rkey: 'self')`. Not found
+  (`code === 'RecordNotFound'` or `status === 404` or message matching
+  `/could not locate record/i`) → `null`; **every other error throws** (a
+  failed read must never look like an absent record, or the next merge-write
+  rebuilds the record from `{}`). A found record with no value reads as `{}`.
+- `loadBskyProfileRecord` swallows every error (null).
+- Comparators (all ascending unless noted; JS `localeCompare` on strings;
+  `Array#sort` is stable):
+  - `byEntryTime`: `String(a.value?.date || '')` vs b, then `String(a.value?.createdAt || '')`.
+  - `byOccurrence`: `date`, then `startedAt`, then `rkey`.
+  - `byNewest` (descending): `String(updatedAt || createdAt || '')`.
+  `localeCompare` is ICU root collation, not code-unit order. For the
+  canonical formats the app writes (ISO dates, `toISOString`, TIDs, check-in
+  rkeys) the two agree; they differ on mixed case and some punctuation (JS
+  sorts `.000Z` before `+01:00`). Section 4.14 gives a faithful comparator.
+
+### 3.11 Visibility and engagement stamping (create paths)
+
+- Store `createTracker`: `record = { $type, ...fields, createdAt: t0, updatedAt: t0 }`;
+  if `visibility` is undefined use `preferences.defaultVisibility` (absent →
+  `unlisted`, D-6); forced `unlisted` in a space; if `engagement` is undefined
+  and `preferences.defaultEngagement` is set and not `everyone`, stamp it.
+- Service `createTracker`: `{ $type, visibility: 'unlisted', ...fields, createdAt, updatedAt }`.
+- `copyTracker`: drops `$type`, `createdAt`, `updatedAt`, `archivedAt`,
+  `visibility` from the source; visibility from `opts.visibility` or the
+  default; manual milestones reset to `done: false` (doneAt removed), linked
+  ones stripped; `connection.connectedAt = now`, `backfilledAt` removed;
+  `source = { uri, did?, handle? }`.
+- `joinChallengeByClone`: `{ name: v.name || 'Challenge', visibility: 'public', icon?, inputMethod?, unit/scale/rating/vocabulary/categories/fields/rollups from template, milestones (project; done:false), startDate (project), goal (only if goal.type) }`;
+  unlisted in a space; then `source: { uri: challengeUri }`.
+- Entries copy the tracker's visibility at write time; changing a tracker's
+  visibility does not rewrite its entries.
+- Challenge default `visibility: 'public'`; comment default `'public'`;
+  folder and dashboard `'unlisted'`.
+
+### 3.12 Strings
+
+- Lexicon `maxLength` on a string counts UTF-8 bytes (`s.utf8.count`);
+  `maxGraphemes` counts grapheme clusters (Swift `s.count`). JS clamps in two
+  ways: the store's `clampText` keeps the first N **code points**
+  (`Array.from(String(s ?? '').trim()).slice(0, max).join('')`, Swift:
+  `unicodeScalars.prefix(N)`), the draft's `clampText(s, maxGraphemes, maxBytes)`
+  keeps whole graphemes until either limit. Use the one the JS call site uses.
+- Hash inputs are UTF-8 of the JS string (`TextEncoder`). A JS string may hold
+  a lone surrogate (encoded as U+FFFD); a Swift `String` cannot. Irrelevant in
+  practice; noted.
+- **Equality differs:** Swift `String ==` is canonical equivalence (NFC "é" ==
+  NFD "e\u{301}"), JS `===` compares code units. Dictionary keys collapse the
+  same way. Where JS identity matters on user text (vocabulary/category dedupe,
+  `includes`, choice distribution keys) compare `a.utf8.elementsEqual(b.utf8)`
+  or key dictionaries by `Array(s.utf8)`. URIs, DIDs, rkeys and dates are ASCII
+  and unaffected.
+- JS `String(x)` of `null`/`undefined` is `'null'`/`'undefined'`; the code
+  guards with `|| ''` before stringifying.
+
+### 3.13 Resolved decisions R1-R16 as they bind the model
+
+| # | Decision | Model consequence |
+|---|---|---|
+| R1 | `kinds.js` filename kept, exports replaced | Swift file `Model/Kinds.swift`; no legacy names (`KIND_META`, `NUMERIC_ENTRY_KINDS`, `kindStyle`). |
+| R2 | in-memory `tracker.substrate`, tolerant `substrateOf` | `TrackerRef.substrate` non-optional; decoder falls back to legacy `kind`. |
+| R3 | entry field stays `trackerKind`, value = substrate | `EntryValue.trackerKind: Substrate?` over key `trackerKind`. |
+| R4 | goal engine is `utils/goals.js#deriveGoalStatus` | Not in this file; consumes `Goal`. |
+| R5 | store writer names | Store spec. |
+| R6 | `createTracker(substrate, fields)` | Swift `createTracker(_ substrate: Substrate, fields: RecordPatch)`. |
+| R7 | connections number-only; challenges all-substrate goal-driven | `isConnectable`, `isChallengeEligible` exact. |
+| R8 | lexicon ids locked | Section 3.1. |
+| R9 | toggle stays number | `InputMethod.toggle` under `.number`. |
+| R10 | `sql/019_substrate_recut.sql` | n/a. |
+| R11 | multi-per-day habit = counter + `cadence.timesPerPeriod`; toggle strictly 1/0; `perDayMax` retired | No `perDayMax` key in the model. |
+| R12 | no-goal sentinel `met: null`, never true | `Goal.type == nil` means open. |
+| R13 | limit reuses `#cadence`, default daily | `Goal.cadence` applies to streak and limit. |
+| R14 | list/dataset XP per active day | Leveling spec. |
+| R15 | list `value: 1`, dataset value omitted | Section 3.7; the model must support an absent `value` key. |
+| R16 | `inputMethod`, rating `min`/`max`, `scale` locked once entries exist | A settings concern; the model allows writes, the store refuses them. |
+
+### 3.14 `kinds.js` constants (verbatim)
+
+```js
+export const SUBSTRATES = { NUMBER: 'number', TIME: 'time', LIST: 'list', DATASET: 'dataset', GAME: 'game', PROJECT: 'project' }
+export const SUBSTRATE_ORDER = ['number', 'time', 'list', 'dataset', 'game', 'project']
+export const SUBSTRATE_META = {
+  number:  { label: 'Number',  blurb: 'A number per day' },
+  time:    { label: 'Time',    blurb: 'Start / stop the clock' },
+  list:    { label: 'List',    blurb: 'A running log' },
+  dataset: { label: 'Dataset', blurb: 'A form / table' },
+  game:    { label: 'Games',   blurb: 'Scores & matches' },
+  project: { label: 'Project', blurb: 'Milestones & goals' },
+}
+export const INPUT_METHODS = {
+  number: ['toggle', 'counter', 'value', 'rating'], time: ['clock'], list: ['note', 'composer', 'choice'],
+  dataset: ['form'], game: ['scorecard'], project: [],
+}
+export const INPUT_METHOD_META = {
+  toggle:    { substrate: 'number',  label: 'Yes / No',  blurb: 'Did I do it' },
+  counter:   { substrate: 'number',  label: 'Counter',   blurb: 'Tap to count' },
+  value:     { substrate: 'number',  label: 'Value',     blurb: 'A number + unit' },
+  rating:    { substrate: 'number',  label: 'Rating',    blurb: '1–5 / mood' },          // U+2013 en dash
+  clock:     { substrate: 'time',    label: 'Clock',     blurb: 'Start / stop the clock' },
+  note:      { substrate: 'list',    label: 'Note',      blurb: 'Quick lines' },
+  composer:  { substrate: 'list',    label: 'Text log',  blurb: 'A journal' },
+  choice:    { substrate: 'list',    label: 'Choice',    blurb: 'Pick from a list' },
+  form:      { substrate: 'dataset', label: 'Form',      blurb: 'A form / table' },
+  scorecard: { substrate: 'game',    label: 'Scorecard', blurb: 'Rounds & results' },
+}
+export const GOAL_TYPES = { NONE: 'none', STREAK: 'streak', REACH: 'reach', RANGE: 'range', LIMIT: 'limit' }
+export const GOALS_FOR_INPUT = {
+  'number:toggle':  ['none', 'streak', 'reach', 'limit'],          // no range; reach agg locked to sum
+  'number:counter': ['none', 'streak', 'reach', 'range', 'limit'],
+  'number:value':   ['none', 'streak', 'reach', 'range', 'limit'],
+  'number:rating':  ['none', 'streak', 'reach', 'range', 'limit'], // reach agg: latest|mean only
+  'time:clock':     ['none', 'streak', 'reach', 'limit'],          // no range; value = summed daily seconds
+  'list:note':      ['none', 'streak', 'reach'],                   // reach basis forced to count
+  'list:composer':  ['none', 'streak', 'reach'],
+  'list:choice':    ['none', 'streak', 'reach'],
+  'dataset:form':   ['none', 'streak', 'reach', 'range', 'limit'], // reach/range/limit require basis=field|rollup|count
+  'game:scorecard': ['none', 'streak', 'reach'],                   // reach on match count (basis forced to count)
+  project: [],
+}
+export const REACH_AGG_FOR_INPUT = {
+  'number:toggle': ['sum'], 'number:counter': ['latest', 'sum', 'mean'], 'number:value': ['latest', 'sum', 'mean'],
+  'number:rating': ['latest', 'mean'], time: ['sum', 'mean'], list: ['count'], dataset: ['latest', 'sum', 'mean'], game: ['count'],
+}
+```
+
+`REACH_AGG_FOR_INPUT` keys mix `substrate:input` and bare substrate, and its
+`'count'` is a UI token (basis = count), not a wire `aggregation` value.
+
+`PRESET_CATALOG` (ten Step-1 tiles, in order; `defaults` are create-draft config, not record keys):
+
+| id | label | blurb | substrate | inputMethod | defaults |
+|---|---|---|---|---|---|
+| `yesno` | `Yes / No` | `Did I do it` | number | toggle | `{ polarity: 'good' }` |
+| `counter` | `Counter` | `Tap to count` | number | counter | `{ step: 1, scale: 0 }` |
+| `measurement` | `Measurement` | `A number + unit` | number | value | `{ scale: 0 }` |
+| `rating` | `Rating` | `1–5 / mood` | number | rating | `{ rating: { min: 1, max: 5 } }` |
+| `stopwatch` | `Timer` | `Start / stop the clock` | time | clock | `{ categories: [] }` |
+| `choice` | `Choice` | `Pick from a list` | list | choice | `{ vocabulary: [] }` |
+| `textlog` | `Text log` | `A journal` | list | composer | `{}` |
+| `multifield` | `Multi-field` | `A form / table` | dataset | form | `{ fields: [], rollups: [] }` |
+| `game` | `Game / score` | `Darts, tennis, golf…` (U+2026) | game | scorecard | `{ format: 'versus', roundFields: [{ key: 'score', label: 'Score', type: 'number', scale: 0 }], scoring: { key: 'score', aggregation: 'sum', direction: 'high' }, resultMode: 'derived', rollups: [] }` |
+| `project` | `Project` | `Tasks & goals` | project | `null` | `{ milestones: [] }` |
+
+Predicates (verbatim semantics; `substrateOf(t) = t?.substrate ?? t?.kind`):
+
+```js
+inputMethodOf(t)       = t?.value?.inputMethod ?? null
+goalOf(t)              = t?.value?.goal ?? null
+hasActiveGoal(t)       = goalOf(t)?.type != null            // {} or {type:null} is OPEN
+usesDayRkey(t)         = substrateOf(t) === 'number'
+usesTidRkey(t)         = ['time', 'list', 'dataset', 'game'].includes(substrateOf(t))
+isConnectable(t)       = substrateOf(t) === 'number'
+isChallengeEligible(t) = ['number', 'time', 'list', 'dataset', 'game', 'project'].includes(substrateOf(t))
+canAttachImages(t)     = ['list', 'dataset'].includes(substrateOf(t))
+goalsForInput(s, i)    = GOALS_FOR_INPUT[s === 'project' ? 'project' : `${s}:${i}`] ?? ['none']
+```
+
+Project is neither day-rkey nor TID-rkey (it has no entries).
+
+### 3.15 `spaces.js` constants (verbatim)
+
+```js
+export const SPACE_TYPES = { personal: `${NS}.personal`, group: `${NS}.group` }
+export const PERSONAL_SKEY = 'self'
+export const SPACE_COLLECTIONS = {
+  [SPACE_TYPES.personal]: [number, time, list, dataset, game, project, entry, folder],
+  [SPACE_TYPES.group]:    [challenge, challengeParticipant, number, time, list, dataset, game, project, entry, folder, comment],
+}   // byte-identical to the lexicons' `collections`; the OAuth `space:` grant defaults to this set
+spaceAcceptsCollection(spaceType, collection) = (SPACE_COLLECTIONS[spaceType] || []).includes(collection)
+export const POLICY = {
+  public:     { $type: 'com.atproto.simplespace.defs#publicPolicy' },
+  memberList: { $type: 'com.atproto.simplespace.defs#memberListPolicy' },
+  managingApp: (managingApp) => ({ $type: 'com.atproto.simplespace.defs#managingAppPolicy', managingApp }),
+}
+export const APP_ACCESS = {
+  open: { $type: 'com.atproto.simplespace.defs#open' },
+  allowList: (allowed) => ({ $type: 'com.atproto.simplespace.defs#allowList', allowed }),
+}
+policyLabel(p): t = p?.$type || ''; t.endsWith('#publicPolicy') → 'Anyone';
+  '#memberListPolicy' → 'Members only'; '#managingAppPolicy' → 'App-decided'; else 'Unknown'
+export const DESTINATION = { public: 'public', personal: 'personal', group: 'group' }
+export const SPACE_COPY = {
+  publicLabel:   'Public network',
+  publicSub:     'Saved to your public repo. On the firehose, like a Bluesky post.',
+  personalLabel: 'Private space',
+  personalSub:   'Saved to a permissioned repo on your PDS. Off the firehose.',
+  groupLabel:    'Group space',
+  groupSub:      'Only members of the group can read it.',
+  notEncrypted:  'A space limits who can ask for the data — it is not encryption. Your PDS, and any app you sign in to, can still read it.',
+  alpha:         'Spaces are alpha software on the AT Protocol side. Treat anything you put in one as testable, not durable.',
+  unsupported:   'Your PDS doesn’t serve spaces yet. Everything still works on the public network; this turns on by itself once your host ships support.',
+}
+```
+
+`notEncrypted` contains U+2014 (em dash, the one allowed); `unsupported`
+contains U+2019 (right single quote). Copy them byte for byte; check-spaces
+asserts no other copy rewords "not encryption".
+
+`features.js`: `SHOW_PROFILE_BANNER = false` (banner hidden in view and editor;
+the blob stays on the record and must be preserved).
+
+---
+
+## 4. Swift mapping
+
+### 4.1 Files (all under `ios/Packages/TrackerKit/Sources/TrackerKit/`)
+
+| Path | Contents |
+|---|---|
+| `Model/JSON/JSONValue.swift` | `JSONValue`, `JSONObject`, accessors, `Codable`. |
+| `Model/JSON/JSONCoercion.swift` | `jsTruthy`, `jsNumber`, `jsString` (JS coercions for util ports). |
+| `Model/JSON/JSONCoding.swift` | `TrackerJSON.encoder` / `.decoder` (shared configuration), `encode(_:) -> Data`. |
+| `Model/Lens/JSONConvertible.swift` | `JSONConvertible`, conformances for `String`/`Int`/`Double`/`Bool`/`Array`/`JSONValue`, `LexEnum`. |
+| `Model/Lens/LexiconObject.swift` | `LexiconObject`, `LexiconRecord`, `get`/`set`/`has`/`remove`, `merged(with:)`. |
+| `Model/Lens/RecordPatch.swift` | `RecordPatch` (JS `fields` object with explicit removal). |
+| `Model/Lens/RecordRef.swift` | `RecordRef<V>`, `TrackerRef`, typealiases, `FetchedRecord` mapping. |
+| `Model/Collections.swift` | `trackerNS`, `TrackerCollection`, `Substrate`, singleton list. |
+| `Model/Enums.swift` | Every string enum (section 4.5). |
+| `Model/Defs/Goal.swift` | `Goal`, `Cadence`. |
+| `Model/Defs/TrackerDefs.swift` | `TrackerSource`, `ShareConfig`, `Reminder`, `RatingDef`, `Preset`, `EntryConfig`, `EntryOption`. |
+| `Model/Defs/Connection.swift` | `ConnectionConfig`, `ConnectionFilter`. |
+| `Model/Defs/SchemaDefs.swift` | `FieldDef`, `RollupDef`, `ScoringRule`. |
+| `Model/Defs/Milestone.swift` | `Milestone`. |
+| `Model/Defs/EntryDefs.swift` | `FieldValue`, `GameRound`, `EntryImage`, `BlobRef`. |
+| `Model/Records/TrackerValue.swift` | The one value type for all six tracker collections. |
+| `Model/Records/EntryValue.swift` | `EntryValue`. |
+| `Model/Records/SocialRecords.swift` | `FolderValue`, `ChallengeValue`, `ChallengeTemplate`, `ChallengeParticipantValue`, `CommentValue`, `FollowValue`, `LikeValue`, `BlockValue`. |
+| `Model/Records/ReportRecords.swift` | `DashboardValue`, `DashboardWidgetValue`, `WidgetConfig`. |
+| `Model/Records/Singletons.swift` | `PreferencesValue`, `QuickLogLayout`, `QuickLogItem`, `QuickLogTrackerItem`, `QuickLogFolderItem`, `ProgressValue`, `ReferralValue`, `ProfileValue`, `TimerValue`. |
+| `Model/Records/Checkins.swift` | `CheckinsValue`, `CheckinDef`, `PauseStretch`, `CheckinSchedule`, `CheckinOccurrenceValue`. |
+| `Model/Kinds.swift` | `kinds.js` constants and predicates. |
+| `Model/Spaces.swift` | `SpaceType`, `spaceCollections`, `spaceAcceptsCollection`, `SpacePolicy`, `AppAccess`, `policyLabel`, `TrackerDestination`, `SpaceCopy`. |
+| `Model/Features.swift` | `FeatureFlags.showProfileBanner = false`. |
+| `Model/RecordOrder.swift` | `byEntryTime`, `byOccurrence`, `byNewest`, `stableSorted(by:)`. |
+| `Model/RecordBuilders.swift` | Pure halves of `trackerService.js` (record shapes, `stripLinkedDone`, `toggledMilestones`, `projectPercent`, tracker create/update merges). |
+| `Util/Scale.swift` | `Scale.clamp`, `toStored`, `fromStored`, `formatStored`. |
+| `Util/JSNumber.swift` | `jsRound`, `jsNumberString`, `jsToFixed`. |
+| `Util/JSString.swift` | `clampCodePoints`, `jsSlice` (UTF-16), `utf8Equal`, grapheme/byte clamp. |
+| `Util/JSCollation.swift` | `jsLocaleCompare` (ICU root approximation for ASCII). |
+| `Util/SHA256.swift` | Pure-Swift SHA-256. |
+| `Util/Base32.swift` | RFC 4648 base32, lowercase, unpadded. |
+| `Util/TID.swift` | `TID.encode`, `TIDGenerator`, `generateTid()`. |
+| `Util/RecordKeys.swift` | `deterministicEntryRkey`, `deterministicRkey`, `followRkey`/`likeRkey`/`blockRkey`/`participantRkey`, `occurrenceRkey`, `isValidCheckinId`. |
+| `Util/AtURI.swift` | `buildAtUri`, `collectionOfPublicUri`. |
+| `Util/SpaceURI.swift` | `SpaceURI` helpers + `canReference`, `namesSpace`, `inferSpace`, `spaceOf`, `opKey`. |
+| `Util/LocalDay.swift` | `LocalDay.string(from:timeZone:)`, `ISOTime.string(_:)`, `ISOTime.now`, `JSDate.parse(_:timeZone:)`. |
+| `Services/TrackerService.swift` | Network halves of `trackerService.js` over `RepoClient` (owned by `Net/`). |
+| `Services/ProjectWriteQueue.swift` | The global FIFO behind `mutateProject`. |
+
+Tests: `Tests/TrackerKitTests/{JSONValueTests, LensRoundTripTests, CollectionsTests, ScaleTests, JSNumberTests, SHA256Tests, Base32Tests, TIDTests, RecordKeyTests, SpaceURITests, KindsTests, SpacesTests, LocalDayTests, RecordOrderTests, RecordBuilderTests, TrackerServiceTests}.swift`
+(section 6 lists the vectors). `TrackerServiceTests` uses an in-memory
+`RepoClient` fake.
+
+`Package.swift`: `swift-tools-version:6.0`, `swiftLanguageModes: [.v6]`,
+platforms `.iOS("18.0")`, `.macOS("15.0")` (the app sets iOS 27 itself;
+`Synchronization.Mutex` needs these minimums), no dependencies.
+
+### 4.2 `JSONValue` (the storage of every record)
+
+```swift
+import Foundation
+
+public typealias JSONObject = [String: JSONValue]
+
+public enum JSONValue: Sendable, Hashable {
+    case null
+    case bool(Bool)
+    case int(Int)          // every atproto number (records have no floats)
+    case double(Double)    // only for non-integral or out-of-Int-range numbers from foreign data
+    case string(String)
+    case array([JSONValue])
+    case object(JSONObject)
+}
+
+extension JSONValue: Codable {
+    public init(from decoder: any Decoder) throws {
+        let c = try decoder.singleValueContainer()
+        if c.decodeNil() { self = .null; return }
+        if let v = try? c.decode(Bool.self) { self = .bool(v); return }   // JSONDecoder never reads 0/1 as Bool
+        if let v = try? c.decode(Int.self) { self = .int(v); return }
+        if let v = try? c.decode(Double.self) { self = .double(v); return }
+        if let v = try? c.decode(String.self) { self = .string(v); return }
+        if let v = try? c.decode([JSONValue].self) { self = .array(v); return }
+        if let v = try? c.decode(JSONObject.self) { self = .object(v); return }
+        throw DecodingError.dataCorruptedError(in: c, debugDescription: "Not a JSON value")
+    }
+    public func encode(to encoder: any Encoder) throws {
+        var c = encoder.singleValueContainer()
+        switch self {
+        case .null: try c.encodeNil()
+        case .bool(let v): try c.encode(v)
+        case .int(let v): try c.encode(v)
+        case .double(let v): try c.encode(v)
+        case .string(let v): try c.encode(v)
+        case .array(let v): try c.encode(v)
+        case .object(let v): try c.encode(v)
+        }
+    }
+}
+
+public extension JSONValue {
+    var stringValue: String? { if case .string(let s) = self { s } else { nil } }
+    var boolValue: Bool? { if case .bool(let b) = self { b } else { nil } }
+    /// `.int`, or a `.double` that is integral and inside Int range. Never parses strings.
+    var intValue: Int? {
+        switch self {
+        case .int(let i): i
+        case .double(let d) where d.rounded(.towardZero) == d && abs(d) < 9.2e18: Int(d)
+        default: nil
+        }
+    }
+    var doubleValue: Double? { switch self { case .int(let i): Double(i); case .double(let d): d; default: nil } }
+    var arrayValue: [JSONValue]? { if case .array(let a) = self { a } else { nil } }
+    var objectValue: JSONObject? { if case .object(let o) = self { o } else { nil } }
+    var isNull: Bool { self == .null }
+}
+```
+
+`TrackerJSON.encoder`: `JSONEncoder` with `outputFormatting = [.withoutEscapingSlashes]`
+(tests add `.sortedKeys`); JS `JSON.stringify` does not escape `/`. Key order
+is irrelevant to the PDS (it re-encodes as DAG-CBOR). A `1.0` read from foreign
+data decodes as `.int(1)` and re-encodes as `1` (same atproto value).
+
+`JSONCoercion.swift` (for ports of util code that call `Number(x)`, `!!x`,
+`x || fallback`):
+
+```swift
+/// JS truthiness of a record value: nil (undefined), .null, false, 0, NaN, "" are false; arrays/objects true.
+public func jsTruthy(_ v: JSONValue?) -> Bool
+/// JS Number(x): nil→NaN, .null→0, .bool→0/1, numbers as is, .string→trimmed parse
+/// ("" → 0, "0x1A" → 26, "Infinity" → inf, else Double(s) ?? NaN), [] → 0, [x] → Number(String(x)), else NaN.
+public func jsNumber(_ v: JSONValue?) -> Double
+```
+
+### 4.3 Lenses: typed, lenient views over the raw object
+
+```swift
+public protocol JSONConvertible: Sendable {
+    init?(json: JSONValue)          // nil = absent or wrong type (never throws)
+    var json: JSONValue { get }
+}
+extension String: JSONConvertible { /* .string only */ }
+extension Int: JSONConvertible    { /* JSONValue.intValue */ }
+extension Double: JSONConvertible { /* JSONValue.doubleValue */ }
+extension Bool: JSONConvertible   { /* .bool only (no JS truthiness) */ }
+extension JSONValue: JSONConvertible { /* identity */ }
+extension Array: JSONConvertible where Element: JSONConvertible {
+    // .array only; elements that fail to convert are dropped (writing the
+    // array back through a typed setter therefore drops them, as the JS
+    // normalizers do: e.g. members/vocabulary filter non-strings).
+}
+
+/// A string enum mirroring a lexicon enum/knownValues. Unknown raw values read as nil
+/// through the typed getter, but stay in `raw` until a setter overwrites them.
+public protocol LexEnum: RawRepresentable, CaseIterable, Hashable, Sendable, JSONConvertible where RawValue == String {}
+public extension LexEnum {
+    init?(json: JSONValue) { guard let s = json.stringValue else { return nil }; self.init(rawValue: s) }
+    var json: JSONValue { .string(rawValue) }
+}
+
+public protocol LexiconObject: JSONConvertible, Codable, Hashable, Sendable {
+    var raw: JSONObject { get set }
+    init(raw: JSONObject)
+}
+public extension LexiconObject {
+    init() { self.init(raw: [:]) }
+    init?(json: JSONValue) { guard let o = json.objectValue else { return nil }; self.init(raw: o) }
+    var json: JSONValue { .object(raw) }
+
+    // Named read/write (not get/set) so accessor bodies stay unambiguous: `get { read("unit") }`.
+    func read<T: JSONConvertible>(_ key: String, as _: T.Type = T.self) -> T? { raw[key].flatMap(T.init(json:)) }
+    /// nil removes the key (JS `undefined` / `delete`). Never writes JSON null.
+    mutating func write<T: JSONConvertible>(_ key: String, _ value: T?) {
+        if let value { raw[key] = value.json } else { raw.removeValue(forKey: key) }
+    }
+    func has(_ key: String) -> Bool { raw[key] != nil }   // JS `x.key !== undefined`
+    mutating func remove(_ key: String) { raw.removeValue(forKey: key) }
+    /// JS `{ ...raw, ...patch }`: shallow; patch values replace whole, removals delete.
+    func merged(with patch: RecordPatch) -> Self {
+        var next = raw
+        for (k, v) in patch.values { next[k] = v }
+        for k in patch.removed { next.removeValue(forKey: k) }
+        return Self(raw: next)
+    }
+}
+// Each conforming struct writes its Codable as a pass-through of `raw`
+// (explicit, so synthesis never kicks in):
+//   public init(from d: any Decoder) throws { self.init(raw: try JSONObject(from: d)) }
+//   public func encode(to e: any Encoder) throws { try raw.encode(to: e) }
+
+/// A record lens with a fixed collection (all but TrackerValue).
+public protocol LexiconRecord: LexiconObject {
+    static var collection: TrackerCollection { get }
+}
+public extension LexiconRecord {
+    /// Writers call this last, after every other mutation (JS stamps $type after the spread).
+    mutating func stampType() { raw["$type"] = .string(Self.collection.nsid) }
+}
+```
+
+Why this design (and not synthesized `Codable` structs):
+
+- **Round-trip by construction.** The raw object is the storage, so a key the
+  Swift model does not know, a value of an unknown enum case, a mistyped value
+  (`"scale": "2"`), a nested unknown key (`goal.futureKey`, an extra key on a
+  milestone) and an explicit `null` all survive any read-modify-write that does
+  not set that key. This is the "keep the raw JSON alongside the typed view"
+  strategy without two copies that can drift: the typed view is computed.
+- **JS semantics for free.** `{ ...cur.value, ...fields }` is
+  `merged(with:)`; `delete record.x` / `x: undefined` is `write(key, nil)`;
+  `'prompt' in fields` is `patch.touches("prompt")`; `x?.y ?? null` is the
+  optional getter.
+- **Lenient reads never throw.** A wrongly typed field reads as nil, which is
+  what the JS guards (`Array.isArray`, `typeof ... === 'string'`, `?.`) do.
+
+Property pattern (one line each; required keys get a fallback where JS uses one):
+
+```swift
+public var unit: String? { get { read("unit") } set { write("unit", newValue) } }
+public var name: String  { get { read("name") ?? "" } set { write("name", newValue) } }
+```
+
+Rules for every lens below: Swift names equal JSON keys except
+`description → descriptionText`, `entry` (number tracker config) →
+`entryConfig`, `$type → lexType`, `presetId → legacyPresetId`. Datetimes are
+`String?` (never `Date`): they are sorted as strings and must keep the bytes
+another client wrote; parse on demand with `JSDate.parse`.
+
+**Typed reads that must look at `raw`, not the typed getter** (JS semantics
+depend on presence, not on a known value):
+
+- `Goal.isActive` = `raw["type"] != nil && raw["type"] != .null` (JS
+  `goal?.type != null`: an unknown type string still counts as active).
+- `EntryValue.hasValueKey` = `raw["value"] != nil` (R15 tests).
+- `Milestone.isLinked` = `jsTruthy(raw["trackerUri"])` (JS `if (m.trackerUri)`).
+- `TrackerValue.isArchived` = `jsTruthy(raw["archivedAt"])`.
+- `TrackerValue.effectiveScale` = `Scale.clamp(raw["scale"])` (JS
+  `clampScale(v.scale)`: any non-number, including `"2"`, is 0).
+
+`RecordPatch.swift`:
+
+```swift
+/// The JS `fields` argument of update/create: keys to set and keys to remove (`undefined`).
+public struct RecordPatch: Sendable, Hashable {
+    public private(set) var values: JSONObject = [:]
+    public private(set) var removed: Set<String> = []
+    public init() {}
+    public init(_ values: JSONObject, removing: Set<String> = [])
+    /// nil = remove the key (JS `{ key: undefined }`).
+    public mutating func set<T: JSONConvertible>(_ key: String, _ value: T?)
+    /// Explicit JSON, including `.null` (kept as null, unlike `set(_, nil)`).
+    public mutating func setJSON(_ key: String, _ value: JSONValue?)
+    public func touches(_ key: String) -> Bool     // JS `key in fields`
+    public var isEmpty: Bool { get }
+}
+```
+
+### 4.4 Envelopes (the in-memory shapes of 1.4)
+
+```swift
+/// `{ uri, cid, rkey, space?, value }` for every non-tracker record.
+public struct RecordRef<Value: LexiconObject>: Sendable, Hashable, Codable {
+    public var uri: String        // always filled in Swift (JS optimistic entries omit it): buildAtUri or the space-record form
+    public var cid: String?       // nil until a load replaces the optimistic copy
+    public var rkey: String
+    public var space: String?     // bare space URI when the record lives in a permissioned repo
+    public var value: Value
+}
+
+/// `{ substrate, uri, cid, rkey, space?, value }`.
+public struct TrackerRef: Sendable, Hashable, Codable {
+    public var substrate: Substrate
+    public var uri: String
+    public var cid: String?
+    public var rkey: String
+    public var space: String?
+    public var value: TrackerValue
+    // Decoding a cached ref: `substrate`, else legacy `kind`, else Substrate(collection: value.lexType),
+    // else the collection segment of `uri` (public: parts[3]; space: parsed collection). Throws only if all fail.
+}
+
+public typealias EntryRef = RecordRef<EntryValue>
+public typealias FolderRef = RecordRef<FolderValue>
+public typealias ChallengeRef = RecordRef<ChallengeValue>
+public typealias ParticipantRef = RecordRef<ChallengeParticipantValue>
+public typealias FollowRef = RecordRef<FollowValue>
+public typealias LikeRef = RecordRef<LikeValue>
+public typealias BlockRef = RecordRef<BlockValue>
+public typealias DashboardRef = RecordRef<DashboardValue>
+public typealias WidgetRef = RecordRef<DashboardWidgetValue>
+public typealias OccurrenceRef = RecordRef<CheckinOccurrenceValue>
+public typealias PreferencesRef = RecordRef<PreferencesValue>   // rkey "self"
+public typealias ProgressRef = RecordRef<ProgressValue>
+public typealias ReferralRef = RecordRef<ReferralValue>
+public typealias ProfileRef = RecordRef<ProfileValue>
+public typealias TimerRef = RecordRef<TimerValue>
+public typealias CheckinsRef = RecordRef<CheckinsValue>
+
+/// `{ trackerUri, startedAt, category, note }`, the store's running-clock UI shape (not the record).
+public struct RunningClock: Sendable, Hashable, Codable {
+    public var trackerUri: String
+    public var startedAt: String
+    public var category: String?
+    public var note: String?
+}
+
+public extension TrackerRef {
+    /// JS `spaceOf(tracker)`: `tracker.space || spaceOfUri(tracker.uri) || null` ("" counts as absent).
+    var spaceURI: String? { get }
+}
+```
+
+Snapshot JSON (store persistence) uses exactly these keys: `substrate`, `uri`,
+`cid`, `rkey`, `space`, `value`. `cid: nil` is omitted on encode; decode
+accepts null or missing.
+
+### 4.5 Enums (raw values are the wire strings)
+
+```swift
+public enum Substrate: String, LexEnum { case number, time, list, dataset, game, project }   // order = SUBSTRATE_ORDER
+public enum InputMethod: String, LexEnum {
+    case toggle, counter, value, rating, timer      // number (timer: retired, still legal)
+    case clock                                      // time
+    case note, composer, choice                     // list
+    case form                                       // dataset
+    case scorecard                                  // game
+}
+public enum Visibility: String, LexEnum { case `public`, unlisted }
+public enum Engagement: String, LexEnum { case everyone, followers, following, mutuals, nobody }
+public enum GoalType: String, LexEnum { case streak, reach, range, limit }          // wire; "none" is absence
+public enum GoalChoice: String, CaseIterable, Sendable { case none, streak, reach, range, limit }   // GOAL_TYPES (UI)
+public enum GoalBasis: String, LexEnum { case value, count, field, rollup }
+public enum GoalAggregation: String, LexEnum { case latest, sum, mean }
+public enum ReachAggChoice: String, CaseIterable, Sendable { case latest, sum, mean, count }        // REACH_AGG_FOR_INPUT tokens
+public enum GoalDirection: String, LexEnum { case increase, decrease }
+public enum GoalPeriod: String, LexEnum { case day, week, month, rolling }
+public enum GoalScope: String, LexEnum { case current, overall }
+public enum CadenceFrequency: String, LexEnum { case daily, weekly, monthly, yearly }
+public enum PresetOp: String, LexEnum { case set, add }
+public enum EntryControlMethod: String, LexEnum { case manual, slider, dropdown, cycle }
+public enum ConnectionMetric: String, LexEnum { case count, distinct, sum }
+public enum ConnectionFilterOp: String, LexEnum { case eq, neq, contains, exists, absent }
+public enum FieldType: String, LexEnum { case number, text, choice, rating, duration, toggle }
+public enum GameFormat: String, LexEnum { case solo, versus }
+public enum GameEntryMode: String, LexEnum { case generic, cricket }
+public enum GameResultMode: String, LexEnum { case derived, manual, none }
+public enum ScoringAggregation: String, LexEnum { case sum, last, count, mean }
+public enum ScoringDirection: String, LexEnum { case high, low }
+public enum GameResult: String, LexEnum { case win, loss, draw }
+public enum JoinedVia: String, LexEnum { case clone, bind }
+public enum WidgetType: String, LexEnum { case heatmap, line, area, bar, stat, distribution }  // distribution: off-lexicon
+public enum WidgetPeriod: String, LexEnum { case day, week, month, year }
+public enum WidgetAggregation: String, LexEnum { case sum, mean, max, min, last, count }
+public enum WidgetStat: String, LexEnum { case total, average, current, streak, best, days, rate }
+public enum WidgetSourceBasis: String, LexEnum { case count, field, rollup }                  // off-lexicon config.basis
+public enum Hand: String, LexEnum { case right, left }
+public enum ThemePreference: String, LexEnum { case system, light, dark }
+public enum PaletteScheme: String, LexEnum {                                                  // not "ColorScheme" (SwiftUI clash)
+    case sky, indigo, violet, ocean, emerald, rose, amber, slate, sunset, nebula, aurora, gold
+}
+public enum UIStyle: String, LexEnum { case `default`, anisota }
+public enum NavTab: String, LexEnum { case trackers, feed, insights, challenges, profile }
+public enum QuickLogSize: String, LexEnum { case full, square }
+public enum ScheduleKind: String, LexEnum { case anytime, times, random, count }              // knownValues (open)
+public enum SchedulePeriod: String, LexEnum { case day, week }                                // knownValues (open)
+public enum ShareTrigger: String, LexEnum { case cadence, goal, record, streak }               // off-lexicon share.trigger
+public enum TrackerDestination: String, CaseIterable, Sendable { case `public`, personal, group }
+```
+
+Closed enums are safe here because unknown wire values are never lost (they
+stay in `raw`); the typed getter just returns nil for them, which matches how
+the JS treats an unrecognized string in every switch it has.
+
+Two enums have a case named `none` (`GameResultMode.none`, `GoalChoice.none`).
+Comparing an *optional* of them with `.none` silently means `Optional.none`
+(the compiler only warns): `tracker.value.resultMode == .none` is true for an
+absent key, not for `"none"`. Always compare the non-optional
+`effectiveResultMode`, or spell `GameResultMode.none`; treat that warning as an
+error in the package (`-warnings-as-errors` is not needed, a lint grep is).
+
+### 4.6 Shared def lenses
+
+All are `public struct X: LexiconObject { public var raw: JSONObject; public init(raw:) }`
+plus the explicit Codable pass-through, plus these properties (JSON key = name
+unless noted; all optional unless a fallback is shown).
+
+```swift
+struct Goal {           // #goal
+    type: GoalType?; basis: GoalBasis?; key: String?; aggregation: GoalAggregation?
+    direction: GoalDirection?; targetValue: Int?; min: Int?; max: Int?; deadline: String?
+    cadence: Cadence?; startValue: Int?; period: GoalPeriod?; rollingWindowDays: Int?; scope: GoalScope?
+    var typeRaw: String? { read("type") }                       // keep unknown type strings visible
+    var isActive: Bool                                          // raw-based, see 4.3
+    var effectiveBasis: GoalBasis { basis ?? .value }
+    var effectiveStartValue: Int { startValue ?? 0 }
+}
+struct Cadence {        // #cadence
+    frequency: CadenceFrequency?; timesPerPeriod: Int?; rate: Int?
+    var effectiveTimesPerPeriod: Int { timesPerPeriod ?? 1 }
+}
+struct TrackerSource { uri: String?; did: String?; handle: String? }
+struct ShareConfig {    // #share (+ off-lexicon trigger)
+    enabled: Bool?; every: Int?; includeStreak: Bool?; message: String?; trigger: ShareTrigger?
+    // read defaults: enabled false, every 1, includeStreak true, trigger .cadence
+}
+struct Reminder { time: String?; daysOfWeek: [Int]?; enabled: Bool? }   // daysOfWeek 0 = Sunday
+struct RatingDef { min: Int?; max: Int?; labels: [String]? }
+struct Preset { id: String?; label: String?; value: Int?; op: PresetOp?; note: String? }
+struct EntryConfig { method: EntryControlMethod?; min: Int?; max: Int?; step: Int?; options: [EntryOption]? }   // key "entry"
+struct EntryOption { label: String?; value: Int? }
+struct ConnectionConfig {
+    collection: String?; metric: ConnectionMetric?; field: String?; dateField: String?
+    filters: [ConnectionFilter]?; connectedAt: String?; backfilledAt: String?
+    // read defaults: metric .count, dateField "createdAt"
+}
+struct ConnectionFilter { path: String?; op: ConnectionFilterOp?; equals: String? }   // op default .eq
+struct FieldDef {       // #field
+    key: String?; label: String?; type: FieldType?; unit: String?; scale: Int?
+    min: Int?; max: Int?; labels: [String]?; vocabulary: [String]?; required: Bool?
+    var effectiveType: FieldType { type ?? .number }           // JS `f.type || 'number'`
+}
+struct RollupDef { key: String?; label: String?; expr: String?; unit: String?; scale: Int? }
+struct ScoringRule { key: String?; aggregation: ScoringAggregation?; direction: ScoringDirection? }  // defaults .sum / .high
+struct Milestone {      // #milestone
+    id: String?; title: String?; done: Bool?; trackerUri: String?; weight: Int?
+    dueDate: String?; doneAt: String?; order: Int?
+    var isLinked: Bool                                          // raw-based, see 4.3
+}
+struct FieldValue { key: String (fallback ""); value: Int?; text: String?; choice: String? }
+struct GameRound { index: Int?; fields: [FieldValue]?; oppFields: [FieldValue]? }
+struct EntryImage { image: BlobRef?; alt: String? }
+struct BlobRef {        // {"$type":"blob","ref":{"$link":cid},"mimeType":..,"size":..}
+    lexType: String?; mimeType: String?; size: Int?
+    var cid: String? {  // utils/images.js#imageCid: ref as string, else ref.$link
+        if let s = raw["ref"]?.stringValue { return s }
+        return raw["ref"]?.objectValue?["$link"]?.stringValue
+    }
+}
+```
+
+### 4.7 Record lenses
+
+```swift
+public struct TrackerValue: LexiconObject {      // number, time, list, dataset, game, project (superset; see why below)
+    public var raw: JSONObject
+    public init(raw: JSONObject) { self.raw = raw }
+    // shared
+    public var lexType: String?            { get { read("$type") }        set { write("$type", newValue) } }
+    public var name: String                { get { read("name") ?? "" }   set { write("name", newValue) } }
+    public var descriptionText: String?    { get { read("description") }  set { write("description", newValue) } }
+    public var prompt: String?             { get { read("prompt") }       set { write("prompt", newValue) } }
+    public var inputMethod: InputMethod?   { get { read("inputMethod") }  set { write("inputMethod", newValue) } }
+    public var color: String?              { get { read("color") }        set { write("color", newValue) } }
+    public var icon: String?               { get { read("icon") }         set { write("icon", newValue) } }
+    public var goal: Goal?                 { get { read("goal") }         set { write("goal", newValue) } }
+    public var source: TrackerSource?      { get { read("source") }       set { write("source", newValue) } }
+    public var share: ShareConfig?         { get { read("share") }        set { write("share", newValue) } }
+    public var engagement: Engagement?     { get { read("engagement") }   set { write("engagement", newValue) } }
+    public var visibility: Visibility?     { get { read("visibility") }   set { write("visibility", newValue) } }
+    public var archivedAt: String?         { get { read("archivedAt") }   set { write("archivedAt", newValue) } }
+    public var createdAt: String?          { get { read("createdAt") }    set { write("createdAt", newValue) } }
+    public var updatedAt: String?          { get { read("updatedAt") }    set { write("updatedAt", newValue) } }
+    public var reminders: [Reminder]?      { get { read("reminders") }    set { write("reminders", newValue) } }   // number, time, game
+    // number
+    public var unit: String?               { get { read("unit") }         set { write("unit", newValue) } }
+    public var scale: Int?                 { get { read("scale") }        set { write("scale", newValue) } }
+    public var rating: RatingDef?          { get { read("rating") }       set { write("rating", newValue) } }
+    public var presets: [Preset]?          { get { read("presets") }      set { write("presets", newValue) } }
+    public var entryConfig: EntryConfig?   { get { read("entry") }        set { write("entry", newValue) } }
+    public var connection: ConnectionConfig? { get { read("connection") } set { write("connection", newValue) } }
+    // time
+    public var categories: [String]?       { get { read("categories") }   set { write("categories", newValue) } }
+    // list
+    public var vocabulary: [String]?       { get { read("vocabulary") }   set { write("vocabulary", newValue) } }
+    // dataset (rollups also game)
+    public var fields: [FieldDef]?         { get { read("fields") }       set { write("fields", newValue) } }
+    public var rollups: [RollupDef]?       { get { read("rollups") }      set { write("rollups", newValue) } }
+    // game
+    public var format: GameFormat?         { get { read("format") }       set { write("format", newValue) } }
+    public var entryMode: GameEntryMode?   { get { read("entryMode") }    set { write("entryMode", newValue) } }
+    public var roundFields: [FieldDef]?    { get { read("roundFields") }  set { write("roundFields", newValue) } }
+    public var scoring: ScoringRule?       { get { read("scoring") }      set { write("scoring", newValue) } }
+    public var resultMode: GameResultMode? { get { read("resultMode") }   set { write("resultMode", newValue) } }
+    // project
+    public var milestones: [Milestone]?    { get { read("milestones") }   set { write("milestones", newValue) } }
+    public var startDate: String?          { get { read("startDate") }    set { write("startDate", newValue) } }
+    public var targetDate: String?         { get { read("targetDate") }   set { write("targetDate", newValue) } }
+
+    // read-side defaults (never written)
+    public var effectiveVisibility: Visibility { visibility ?? .unlisted }
+    public var effectiveEngagement: Engagement { engagement ?? .everyone }
+    public var effectiveScale: Int { Scale.clamp(raw["scale"]) }
+    public var effectiveFormat: GameFormat { format ?? .versus }
+    public var effectiveEntryMode: GameEntryMode { entryMode ?? .generic }
+    public var effectiveResultMode: GameResultMode { resultMode ?? (format == .solo ? .none : .derived) }
+    public var isArchived: Bool { jsTruthy(raw["archivedAt"]) }
+    public func effectiveInputMethod(_ s: Substrate) -> InputMethod? { inputMethod ?? s.lexiconDefaultInputMethod }
+    /// Raw milestones array (for chokepoints that must pass non-object elements through untouched).
+    public var milestonesRaw: [JSONValue]? { raw["milestones"]?.arrayValue }
+    public mutating func stampType(_ substrate: Substrate) { raw["$type"] = .string(substrate.collection.nsid) }
+}
+```
+
+Why one superset type for six collections: the store keeps all trackers in one
+array, every util (`goals.js`, `analytics.js`, `quicklog.js`, `challenge.js`)
+reads `tracker.value.x` regardless of substrate, and the web writes keys a
+substrate's lexicon does not declare (`share` on number/list/dataset).
+`Kinds.allowedKeys[substrate]` (below) documents which keys each lexicon declares;
+writers may consult it, readers never filter by it.
+
+```swift
+public extension Kinds {
+    /// Keys each tracker lexicon declares (plus `$type`). Informational / for tests; never used to strip.
+    static let allowedKeys: [Substrate: Set<String>] = [
+      .number:  shared.union(["inputMethod", "unit", "scale", "rating", "presets", "entry", "reminders", "goal", "connection"]),
+      .time:    shared.union(["inputMethod", "categories", "goal", "reminders", "share"]),
+      .list:    shared.union(["inputMethod", "vocabulary", "goal"]),
+      .dataset: shared.union(["inputMethod", "fields", "rollups", "goal"]),
+      .game:    shared.union(["inputMethod", "format", "entryMode", "roundFields", "scoring", "resultMode", "rollups", "goal", "reminders", "share"]),
+      .project: shared.union(["milestones", "startDate", "targetDate", "share"]),
+    ]
+    private static let shared: Set<String> = ["$type", "name", "description", "prompt", "color", "icon", "source",
+                                              "engagement", "visibility", "archivedAt", "createdAt", "updatedAt"]
+}
+```
+
+```swift
+public struct EntryValue: LexiconRecord {        // collection .entry
+    tracker: String?; trackerKind: Substrate?; date: String?; value: Int?
+    choice: String?; startedAt: String?; endedAt: String?
+    fields: [FieldValue]?; rounds: [GameRound]?; opponent: String?; result: GameResult?
+    title: String?; note: String?; images: [EntryImage]?
+    visibility: Visibility?; auto: Bool?; backfill: Bool?; createdAt: String?
+    var hasValueKey: Bool { raw["value"] != nil }
+    var substrateOrNumber: Substrate { trackerKind ?? .number }      // utils/feedItem.js fallback
+    var effectiveVisibility: Visibility { visibility ?? .unlisted }
+}
+public struct FolderValue: LexiconRecord {       // .folder
+    name: String (""); descriptionText: String? ("description"); members: [String]?
+    color: String?; icon: String?; visibility: Visibility?; archivedAt: String?; createdAt: String?; updatedAt: String?
+}
+public struct ChallengeValue: LexiconRecord {    // .challenge
+    name: String (""); descriptionText: String?; substrate: Substrate?; goal: Goal?; template: ChallengeTemplate?
+    startDate: String?; endDate: String?; allowlist: [String]?; icon: String?; visibility: Visibility?
+    createdAt: String?; updatedAt: String?
+    var effectiveVisibility: Visibility { visibility ?? .public }
+}
+public struct ChallengeTemplate: LexiconObject { // #template (+ off-lexicon icon)
+    inputMethod: InputMethod?; unit: String?; scale: Int?; rating: RatingDef?; vocabulary: [String]?
+    categories: [String]?; fields: [FieldDef]?; rollups: [RollupDef]?; milestones: [Milestone]?; icon: String?
+    static let templateKeys = ["inputMethod","unit","scale","rating","vocabulary","categories","fields","rollups","milestones"]
+}
+public struct ChallengeParticipantValue: LexiconRecord {   // .challengeParticipant
+    challenge: String?; tracker: String?; trackerKind: Substrate?; joinedVia: JoinedVia?; displayName: String?; createdAt: String?
+}
+public struct CommentValue: LexiconRecord {      // .comment
+    subject: String?; subjectDid: String?; subjectCollection: String?; text: String (""); visibility: Visibility?; createdAt: String?
+    var effectiveVisibility: Visibility { visibility ?? .public }
+}
+public struct FollowValue: LexiconRecord { subject: String?; createdAt: String? }     // .follow  (subject = DID)
+public struct BlockValue: LexiconRecord  { subject: String?; createdAt: String? }     // .block   (subject = DID)
+public struct LikeValue: LexiconRecord   { subject: String?; subjectDid: String?; subjectCollection: String?; createdAt: String? }  // .like (subject = AT-URI)
+public struct DashboardValue: LexiconRecord {    // .dashboard
+    title: String (""); descriptionText: String?; widgets: [String]?; color: String?; icon: String?
+    visibility: Visibility?; archivedAt: String?; createdAt: String?; updatedAt: String?
+}
+public struct DashboardWidgetValue: LexiconRecord {   // .dashboardWidget
+    dashboard: String?; tracker: String?; type: WidgetType?; title: String?; config: WidgetConfig?; createdAt: String?; updatedAt: String?
+}
+public struct WidgetConfig: LexiconObject {
+    rangeDays: Int?; period: WidgetPeriod?; aggregation: WidgetAggregation?; stat: WidgetStat?
+    showGoal: Bool?; color: String?; basis: WidgetSourceBasis?; fieldKey: String?
+}
+public struct PreferencesValue: LexiconRecord {  // .preferences, rkey self
+    hand: Hand?; theme: ThemePreference?; scheme: PaletteScheme?; uiStyle: UIStyle?
+    quickLog: QuickLogLayout?; navOrder: [NavTab]?; onboardedAt: String?
+    defaultEngagement: Engagement?; defaultVisibility: Visibility?; showStreak: Bool?; haptics: Bool?
+    autoShareEnabled: Bool?                     // off-lexicon
+    createdAt: String?; updatedAt: String?
+    // read defaults: .right, .system, .sky, .default, .everyone, .unlisted, false, true
+}
+public struct QuickLogLayout: LexiconObject { items: [QuickLogItem]?; removed: [String]? }
+public enum QuickLogItem: JSONConvertible, Hashable, Sendable {
+    case tracker(QuickLogTrackerItem), folder(QuickLogFolderItem)
+    // init?(json:): object with type == "folder" → .folder; else object whose `uri` is a String → .tracker; else nil
+    // json: the wrapped raw object (its `type` key included)
+}
+public struct QuickLogTrackerItem: LexiconObject {
+    type: String? (written as "tracker"); uri: String?; size: QuickLogSize?; tap: String?; legacyPresetId: String? ("presetId")
+    var effectiveTap: String? { (tap ?? legacyPresetId).flatMap { $0.isEmpty ? nil : $0 } }   // JS `it.tap ?? it.presetId`, then `if (tap)`
+}
+public struct QuickLogFolderItem: LexiconObject { type: String? (written as "folder"); id: String?; name: String?; icon: String?; items: [QuickLogTrackerItem]? }
+public struct ProgressValue: LexiconRecord { equippedBadge: String?; claimedLevel: Int?; createdAt: String?; updatedAt: String? }
+public struct ReferralValue: LexiconRecord { referrer: String?; via: String?; createdAt: String? }
+public struct ProfileValue: LexiconRecord {
+    displayName: String?; descriptionText: String? ("description"); avatar: BlobRef?; banner: BlobRef?; createdAt: String?; updatedAt: String?
+}
+public struct TimerValue: LexiconRecord { tracker: String?; startedAt: String?; category: String?; note: String?; createdAt: String? }
+public struct CheckinsValue: LexiconRecord {     // .checkins, rkey self
+    checkins: [CheckinDef]?; pausedUntil: String?; pauses: [PauseStretch]?; createdAt: String?; updatedAt: String?
+}
+public struct CheckinDef: LexiconObject {
+    id: String?; name: String?; trackers: [String]?; schedule: CheckinSchedule?; paused: Bool?; pauses: [PauseStretch]?
+}
+public struct PauseStretch: LexiconObject { start: String?; end: String? }
+public struct CheckinSchedule: LexiconObject {
+    kindRaw: String? ("kind"); kind: ScheduleKind?; count: Int?; period: SchedulePeriod?; days: [Int]?
+    var effectiveKind: ScheduleKind { kind ?? .anytime }       // unknown kinds read as anytime, raw kept
+    var effectivePeriod: SchedulePeriod { period ?? .day }
+}
+public struct CheckinOccurrenceValue: LexiconRecord {   // .checkin
+    checkin: String?; date: String?; n: Int?; answered: [String]?; skipped: [String]?; entries: [String]?
+    startedAt: String?; finishedAt: String?; createdAt: String?; updatedAt: String?
+}
+```
+
+(The shorthand `name: Type (fallback)` above expands to the one-line
+`get { read(...) } set { write(...) }` pattern of 4.3.)
+
+### 4.8 Collections and substrates
+
+```swift
+public let trackerNS = "to.atpota.tracker"   // the one place to rename
+
+public enum TrackerCollection: String, CaseIterable, Sendable {   // order = TRACKER_COLLECTIONS key order
+    case number, time, list, dataset, game, project, entry, folder, challenge, challengeParticipant
+    case comment, follow, like, block, dashboard
+    case dashboardWidget = "dashboard.widget"
+    case preferences, progress, referral, profile, timer
+    case checkins       // setup singleton (rkey "self")
+    case checkin        // one occurrence
+    public var nsid: String { "\(trackerNS).\(rawValue)" }
+    public init?(nsid: String)                // strips "\(trackerNS)." then init(rawValue:)
+    public var isSingleton: Bool { [.preferences, .progress, .referral, .profile, .timer, .checkins].contains(self) }
+    public var substrate: Substrate? { Substrate(rawValue: rawValue) }   // the six tracker collections
+}
+
+public extension Substrate {
+    static let order: [Substrate] = allCases                    // TRACKER_SUBSTRATES / SUBSTRATE_ORDER
+    var collection: TrackerCollection { TrackerCollection(rawValue: rawValue)! }
+    init?(collection nsid: String)                               // TrackerCollection(nsid:)?.substrate
+    var lexiconDefaultInputMethod: InputMethod? {   // lexicon `default`s; number/list require one, project has none
+        switch self { case .time: .clock; case .dataset: .form; case .game: .scorecard; default: nil }
+    }
+}
+public let singletonRkey = "self"
+```
+
+### 4.9 `Model/Kinds.swift`
+
+```swift
+public struct SubstrateMeta: Sendable, Hashable { public let label: String; public let blurb: String }
+public struct InputMethodMeta: Sendable, Hashable { public let substrate: Substrate; public let label: String; public let blurb: String }
+public struct PresetTile: Sendable, Hashable {
+    public let id: String, label: String, blurb: String
+    public let substrate: Substrate; public let inputMethod: InputMethod?
+    public let defaults: JSONObject          // create-draft config, verbatim from PRESET_CATALOG
+}
+public enum Kinds {
+    public static let substrateMeta: [Substrate: SubstrateMeta]          // 3.14 verbatim
+    public static let inputMethods: [Substrate: [InputMethod]]            // number omits .timer
+    public static let inputMethodMeta: [InputMethod: InputMethodMeta]     // no entry for .timer
+    public static let goalsForInputTable: [String: [GoalChoice]]          // keys exactly as JS ("number:toggle", ..., "project")
+    public static let reachAggForInput: [String: [ReachAggChoice]]        // keys exactly as JS (mixed forms)
+    public static let presetCatalog: [PresetTile]                         // 10 tiles, JS order
+    /// JS goalsForInput: raw strings so an unknown input method keys exactly like JS ("number:foo" → miss → [.none]).
+    public static func goalsForInput(substrate: String?, inputMethod: String?) -> [GoalChoice]
+    public static func goalsForInput(_ s: Substrate?, _ i: InputMethod?) -> [GoalChoice]
+}
+public extension Substrate {
+    var usesDayRkey: Bool { self == .number }
+    var usesTidRkey: Bool { [.time, .list, .dataset, .game].contains(self) }
+    var isConnectable: Bool { self == .number }
+    var isChallengeEligible: Bool { true }            // all six; new challenges still exclude .game (CHALLENGE_SUBSTRATES)
+    var canAttachImages: Bool { [.list, .dataset].contains(self) }
+}
+public extension TrackerRef {
+    var inputMethod: InputMethod? { value.inputMethod }      // inputMethodOf
+    var goal: Goal? { value.goal }                           // goalOf
+    var hasActiveGoal: Bool { value.goal?.isActive ?? false }
+}
+```
+
+A `Substrate?` that is nil (unknown) answers false to every predicate and
+`goalsForInput` returns `[.none]`, as JS does for a bogus substrate.
+
+### 4.10 `Model/Spaces.swift` and `Util/SpaceURI.swift`
+
+```swift
+public enum SpaceType: String, CaseIterable, Sendable {
+    case personal, group
+    public var nsid: String { "\(trackerNS).\(rawValue)" }
+    public init?(nsid: String)
+    public var keyRule: String { self == .personal ? "literal:self" : "tid" }
+    public var displayName: String { self == .personal ? "Private tracking" : "Tracker group" }
+    public var collections: [TrackerCollection] {
+        switch self {
+        case .personal: [.number, .time, .list, .dataset, .game, .project, .entry, .folder]
+        case .group: [.challenge, .challengeParticipant, .number, .time, .list, .dataset, .game, .project, .entry, .folder, .comment]
+        }
+    }
+}
+public let personalSkey = "self"
+/// JS spaceAcceptsCollection(spaceTypeNsid, collectionNsid): false for any foreign space type.
+public func spaceAcceptsCollection(_ spaceType: String?, _ collection: String) -> Bool
+public enum SpacePolicy {
+    public static let `public`: JSONObject = ["$type": "com.atproto.simplespace.defs#publicPolicy"]
+    public static let memberList: JSONObject = ["$type": "com.atproto.simplespace.defs#memberListPolicy"]
+    public static func managingApp(_ app: String) -> JSONObject { ["$type": "com.atproto.simplespace.defs#managingAppPolicy", "managingApp": .string(app)] }
+}
+public enum AppAccess {
+    public static let open: JSONObject = ["$type": "com.atproto.simplespace.defs#open"]
+    public static func allowList(_ allowed: JSONValue) -> JSONObject { ["$type": "com.atproto.simplespace.defs#allowList", "allowed": allowed] }
+}
+public func policyLabel(_ policy: JSONObject?) -> String   // "Anyone" | "Members only" | "App-decided" | "Unknown"
+public enum SpaceCopy { public static let publicLabel, publicSub, personalLabel, personalSub, groupLabel, groupSub, notEncrypted, alpha, unsupported: String }  // 3.15 verbatim
+```
+
+(`JSONValue` should conform to `ExpressibleByStringLiteral`,
+`ExpressibleByIntegerLiteral`, `ExpressibleByBooleanLiteral`,
+`ExpressibleByArrayLiteral`, `ExpressibleByDictionaryLiteral` so these read
+naturally.)
+
+```swift
+public struct ParsedSpaceURI: Sendable, Hashable {
+    public let authority: String, type: String, skey: String, spaceUri: String
+    public let did: String?, collection: String?, rkey: String?
+}
+public enum SpaceURI {
+    public static let marker = "space"
+    public static func build(authority: String?, type: String?, skey: String?) -> String?          // nil if any nil/empty
+    public static func buildRecord(spaceUri: String?, authorDid: String?, collection: String?, rkey: String?) -> String?
+    public static func isSpace(_ uri: String?) -> Bool
+    public static func parse(_ uri: String?) -> ParsedSpaceURI?
+    public static func spaceOf(_ uri: String?) -> String?
+    public static func rkeyOf(_ uri: String?) -> String?   // may return "" exactly where JS does
+    public static func shortLabel(_ spaceUri: String?) -> String
+    /// JS sameRepo(a, b) over the two records' `space` values ("" == nil).
+    public static func sameRepo(_ a: String?, _ b: String?) -> Bool
+}
+// Implementation notes: drop the "at://" prefix with `uri.dropFirst(5)` after a
+// `hasPrefix("at://")` check; split with `split(separator: "/", omittingEmptySubsequences: false)`;
+// "falsy" means nil or "".
+
+public func canReference(_ dest: String?, _ uri: String?) -> Bool   // leak rule
+public func namesSpace(_ v: JSONValue?, depth: Int = 0) -> Bool    // depth > 16 → false
+public let parentURIFields = ["tracker", "challenge", "subject"]
+public func inferSpace(collection: String, record: JSONObject) -> String?
+public func opKey(did: String, collection: String, rkey: String, space: String? = nil) -> String
+```
+
+### 4.11 `Util/Scale.swift` and `Util/JSNumber.swift`
+
+```swift
+public enum Scale {
+    static let pow10: [Double] = [1, 10, 100, 1_000, 10_000, 100_000, 1_000_000]
+    /// clampScale: finite number → trunc → 0...6; anything else (nil, string, NaN, inf, bool) → 0.
+    public static func clamp(_ scale: JSONValue?) -> Int
+    public static func clamp(_ scale: Double?) -> Int
+    public static func clamp(_ scale: Int?) -> Int
+}
+/// Math.round(Number(value) * 10^s). nil when the result is not finite or exceeds Int.
+public func toStored(_ value: Double, scale: Int? = 0) -> Int?
+public func fromStored(_ stored: Double, scale: Int? = 0) -> Double        // stored / 10^s
+public func fromStored(_ stored: Int, scale: Int? = 0) -> Double
+/// fromStored(stored, s).toFixed(s). Integer `stored` → exact integer formatting.
+public func formatStored(_ stored: Int, scale: Int? = 0) -> String
+public func formatStored(_ stored: Double, scale: Int? = 0) -> String       // via jsToFixed
+
+/// JS Math.round: nearest, ties toward +infinity. NaN/inf pass through.
+public func jsRound(_ x: Double) -> Double   // let f = x.rounded(.down); return x - f >= 0.5 ? f + 1 : f
+/// JS Number#toString (ECMAScript Number::toString, radix 10).
+public func jsNumberString(_ x: Double) -> String
+/// JS Number#toFixed(digits), digits 0...6 here.
+public func jsToFixed(_ x: Double, _ digits: Int) -> String
+```
+
+`jsNumberString` algorithm: NaN → `"NaN"`; ±0 → `"0"`; negative → `"-"` +
+format(-x); ±inf → `"Infinity"`. Otherwise take the shortest round-trip
+decimal digits `s` (k digits) and exponent `n` such that value = 0.s × 10^n
+(obtain them by parsing Swift's `x.description`, which is also shortest
+round-trip, e.g. `"1.5"`, `"5.0"`, `"1e-07"`, `"1.2345678901234568e+20"`,
+stripping leading/trailing zeros). Then: if `k <= n <= 21` → digits followed by
+`n-k` zeros; if `0 < n <= 21` → first `n` digits, `.`, the rest; if
+`-6 < n <= 0` → `"0."` + `-n` zeros + digits; else exponential: `d[0]` (+ `"."`
++ rest when k > 1) + `"e"` + (`n-1 >= 0` ? `"+"` : `"-"`) + `abs(n-1)`.
+
+`jsToFixed` algorithm: if `x` is NaN → `"NaN"`; if `|x| >= 1e21` →
+`jsNumberString(x)`; sign `"-"` when `x < 0` (so `-0.001` → `"-0.00"` but
+`-0` → `"0.00"`); take the **exact** decimal expansion of `|x|` with
+`String(format: "%.80f", abs(x))` (exact for every double ≥ 1e-7; below that
+the first dropped digit is 0 anyway); keep the integer part and the first
+`digits` fraction digits; round the magnitude up by one unit in the last place
+(with decimal carry: `9.996, 2` → `"10.00"`) iff the first dropped digit is `>= 5` (ties go to the larger magnitude, which
+is the JS rule); drop the `.` when `digits == 0`.
+
+### 4.12 `Util/SHA256.swift`, `Util/Base32.swift`, `Util/TID.swift`, `Util/RecordKeys.swift`
+
+```swift
+public enum SHA256 {   // FIPS 180-4; constants verified against node:crypto
+    static let k: [UInt32] = [
+        0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
+        0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174,
+        0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da,
+        0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967,
+        0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85,
+        0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070,
+        0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,
+        0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2,
+    ]
+    static let h0: [UInt32] = [0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19]
+
+    public static func hash(_ message: [UInt8]) -> [UInt8] {
+        var h = h0
+        var msg = message
+        let bitLen = UInt64(message.count) &* 8
+        msg.append(0x80)
+        while msg.count % 64 != 56 { msg.append(0) }
+        for i in stride(from: 7, through: 0, by: -1) { msg.append(UInt8(truncatingIfNeeded: bitLen >> UInt64(i * 8))) }
+        var w = [UInt32](repeating: 0, count: 64)
+        for chunk in stride(from: 0, to: msg.count, by: 64) {
+            for i in 0..<16 {
+                let j = chunk + i * 4
+                w[i] = UInt32(msg[j]) << 24 | UInt32(msg[j + 1]) << 16 | UInt32(msg[j + 2]) << 8 | UInt32(msg[j + 3])
+            }
+            for i in 16..<64 {
+                let s0 = rotr(w[i - 15], 7) ^ rotr(w[i - 15], 18) ^ (w[i - 15] >> 3)
+                let s1 = rotr(w[i - 2], 17) ^ rotr(w[i - 2], 19) ^ (w[i - 2] >> 10)
+                w[i] = w[i - 16] &+ s0 &+ w[i - 7] &+ s1
+            }
+            var a = h[0], b = h[1], c = h[2], d = h[3], e = h[4], f = h[5], g = h[6], hh = h[7]
+            for i in 0..<64 {
+                let t1 = hh &+ (rotr(e, 6) ^ rotr(e, 11) ^ rotr(e, 25)) &+ ((e & f) ^ (~e & g)) &+ k[i] &+ w[i]
+                let t2 = (rotr(a, 2) ^ rotr(a, 13) ^ rotr(a, 22)) &+ ((a & b) ^ (a & c) ^ (b & c))
+                hh = g; g = f; f = e; e = d &+ t1; d = c; c = b; b = a; a = t1 &+ t2
+            }
+            h[0] &+= a; h[1] &+= b; h[2] &+= c; h[3] &+= d; h[4] &+= e; h[5] &+= f; h[6] &+= g; h[7] &+= hh
+        }
+        return h.flatMap { [UInt8($0 >> 24), UInt8(truncatingIfNeeded: $0 >> 16), UInt8(truncatingIfNeeded: $0 >> 8), UInt8(truncatingIfNeeded: $0)] }
+    }
+    @inline(__always) static func rotr(_ x: UInt32, _ n: UInt32) -> UInt32 { (x >> n) | (x << (32 - n)) }
+}
+
+public enum Base32 {
+    static let lower = Array("abcdefghijklmnopqrstuvwxyz234567".utf8)
+    /// RFC 4648, lowercase, no padding (tid.js#base32FromBytes).
+    public static func encodeLower(_ bytes: [UInt8]) -> String {
+        var out = [UInt8](); out.reserveCapacity((bytes.count * 8 + 4) / 5)
+        var buffer: UInt32 = 0, bits = 0
+        for b in bytes {
+            buffer = (buffer << 8) | UInt32(b); bits += 8
+            while bits >= 5 { out.append(lower[Int((buffer >> UInt32(bits - 5)) & 31)]); bits -= 5 }
+            buffer &= (1 << UInt32(bits)) - 1          // keep only the unread bits (JS never needs more than 12)
+        }
+        if bits > 0 { out.append(lower[Int((buffer << UInt32(5 - bits)) & 31)]) }
+        return String(decoding: out, as: UTF8.self)
+    }
+}
+
+public enum TID {
+    static let sortable = Array("234567abcdefghijklmnopqrstuvwxyz".utf8)
+    /// (micros << 10 | clockId & 0x3ff) as 13 chars, most significant first.
+    public static func encode(micros: UInt64, clockId: UInt16) -> String {
+        var n = (micros << 10) | UInt64(clockId & 0x3ff)
+        var chars = [UInt8](repeating: 0, count: 13)
+        for i in stride(from: 12, through: 0, by: -1) { chars[i] = sortable[Int(n & 31)]; n >>= 5 }
+        return String(decoding: chars, as: UTF8.self)
+    }
+}
+import Synchronization
+/// Process-wide monotonic generator (tid.js module state: _lastMicros, _clockId).
+public final class TIDGenerator: Sendable {
+    public static let shared = TIDGenerator()
+    public let clockId: UInt16                                   // UInt16.random(in: 0..<1024) at init
+    private let last = Mutex<UInt64>(0)
+    public init(clockId: UInt16 = .random(in: 0..<1024))
+    /// micros = floor(now in ms) * 1000; bumped to last + 1 when not strictly greater.
+    public func next(now: Date = Date()) -> String
+}
+public func generateTid() -> String { TIDGenerator.shared.next() }
+public func generateRkey() -> String { generateTid() }   // a function, not a global `let` of function type (not Sendable)
+
+/// base32Lower(sha256(utf8("\(trackerUri)|\(date)"))).prefix(13)
+public func deterministicEntryRkey(trackerUri: String, date: String) -> String
+/// base32Lower(sha256(utf8(input))).prefix(13)
+public func deterministicRkey(_ input: String) -> String
+public func followRkey(myDid: String, subjectDid: String) -> String      // deterministicRkey("\(myDid)|\(subjectDid)")
+public func blockRkey(myDid: String, subjectDid: String) -> String       // same formula as follow
+public func likeRkey(myDid: String, subjectUri: String) -> String        // deterministicRkey("\(myDid)|\(subjectUri)")
+public func participantRkey(myDid: String, challengeUri: String) -> String
+/// `${checkinId}-${date}-${n}`; nil unless id ~ ^[a-z0-9][a-z0-9-]{0,31}$, date ~ ^\d{4}-\d{2}-\d{2}$, 1 <= n <= 99.
+public func occurrenceRkey(checkinId: String, date: String, n: Int) -> String?
+public func isValidCheckinId(_ id: String) -> Bool
+```
+
+### 4.13 `Util/LocalDay.swift`
+
+```swift
+public enum LocalDay {
+    /// todayLocalDate(d): Gregorian, the given zone (default .current), "\(year)-\(MM)-\(dd)" (year unpadded).
+    public static func string(from date: Date = Date(), timeZone: TimeZone = .current) -> String
+    /// ^\d{4}-\d{2}-\d{2}$ (mcp/src/rkey.js#isValidDate; the store's ISO_DATE_RE).
+    public static func isValid(_ s: String) -> Bool
+}
+public enum ISOTime {
+    /// Date#toISOString(): truncate to whole ms (toward zero), UTC Gregorian, "yyyy-MM-dd'T'HH:mm:ss.SSS'Z'".
+    public static func string(_ date: Date) -> String
+    public static func now(_ clock: () -> Date = Date.init) -> String
+}
+public enum JSDate {
+    /// Date.parse subset (3.6): date-only = UTC midnight; no offset = local (given zone); Z/±HH:MM honored;
+    /// fraction truncated to ms. nil = NaN.
+    public static func parse(_ s: String?, timeZone: TimeZone = .current) -> Date?
+}
+```
+
+Inject `Date`/`TimeZone` everywhere (no hidden `Date()` in the model); the
+store passes its clock. All `Calendar` values are created with
+`Calendar(identifier: .gregorian)` and an explicit `timeZone`.
+
+### 4.14 `Model/RecordOrder.swift` and `Util/JSCollation.swift`
+
+```swift
+/// String#localeCompare in the ICU root collation, for the ASCII the model sorts.
+/// Primary pass: per character weight, letters case-insensitive, in this ASCII order (from node):
+///   " _-,;:!?.'\"()[]{}@*/\\&#%`^+<=>|~$0123456789aAbBcCdDeEfFgGhHiIjJkKlLmMnNoOpPqQrRsStTuUvVwWxXyYzZ"
+///   A non-ASCII character takes the weight of its diacritic- and case-folded base
+///   (`String(c).folding(options: [.diacriticInsensitive, .caseInsensitive], locale: nil)`, so "é" weighs as "e");
+///   one that folds to nothing ASCII sorts after all ASCII by Unicode scalar. A proper prefix sorts first.
+/// Secondary pass (primary ties): first character whose accent differs, unaccented first.
+/// Tertiary pass (secondary ties): first differing character, lowercase before uppercase.
+/// The comparators in this file only ever see ISO dates/timestamps and rkeys; the
+/// non-ASCII rules matter for other modules' name sorts.
+public func jsLocaleCompare(_ a: String, _ b: String) -> Int      // -1, 0, 1
+
+public protocol HasRecordValue { var rkey: String { get }; var recordRaw: JSONObject { get } }   // RecordRef / TrackerRef conform (value.raw)
+public func byEntryTime(_ a: EntryRef, _ b: EntryRef) -> Bool      // date, then createdAt ("" when absent)
+public func byOccurrence(_ a: OccurrenceRef, _ b: OccurrenceRef) -> Bool   // date, startedAt, rkey
+public func byNewest(_ a: some HasRecordValue, _ b: some HasRecordValue) -> Bool   // (updatedAt || createdAt || "") descending
+/// Array#sort is stable; Swift's sort is not documented as stable. Sort (index, element) pairs.
+public extension Array { func stableSorted(by areInIncreasingOrder: (Element, Element) -> Bool) -> [Element] }
+```
+
+`String(x || '')` in the comparators: a missing or empty value is `""`; a
+non-string JSON value would be stringified by JS (`String(123)` = `"123"`);
+use `jsString` for that case.
+
+### 4.15 `Model/RecordBuilders.swift` and `Services/TrackerService.swift`
+
+Pure builders (all take `now: String` = `ISOTime.string(clock())` so tests are deterministic):
+
+```swift
+public enum RecordBuilders {
+    /// svc createTracker: { $type, visibility: "unlisted", ...fields, createdAt: now, updatedAt: now }.
+    public static func serviceTracker(_ substrate: Substrate, fields: RecordPatch, now: String) -> TrackerValue
+    /// svc updateTracker: { ...existing, ...fields, $type, updatedAt: now } (shallow).
+    public static func updatedTracker(_ existing: TrackerValue, _ substrate: Substrate, fields: RecordPatch, now: String) -> TrackerValue
+    /// svc logNumber record: $type, tracker, trackerKind "number", date, value, visibility, createdAt (+ note if non-empty).
+    public static func numberEntry(trackerUri: String, date: String, value: Int, note: String?, visibility: Visibility = .unlisted, now: String) -> EntryValue
+    public struct AppendEntryInput: Sendable {
+        public var trackerUri: String, substrate: Substrate, date: String
+        public var note: String?, title: String?, choice: String?
+        public var fields: [FieldValue]?, images: [EntryImage]?
+        public var visibility: Visibility = .unlisted
+    }
+    /// svc appendEntry: value 1 iff list; title/note/choice iff non-empty; fields/images iff non-empty.
+    public static func appendedEntry(_ input: AppendEntryInput, now: String) -> EntryValue
+    /// For every OBJECT element with a truthy trackerUri, drop done/doneAt. Non-objects pass through.
+    public static func stripLinkedDone(_ milestones: [JSONValue]) -> [JSONValue]
+    /// toggleMilestone mapper: linked rows and other ids unchanged; else done = !done, doneAt = now or removed.
+    public static func toggledMilestones(_ milestones: [JSONValue], id: String, now: String) -> [JSONValue]
+    /// svc projectPercent over the project VALUE: weights `m.weight || 1` (JS truthiness), linked → resolveDone == true.
+    public static func projectPercent(_ project: TrackerValue?, resolveDone: ((Milestone) -> Bool?)? = nil) -> Double
+}
+```
+
+Network functions (need the `Net/` client; this is the shape the model
+requires, `Net/` owns the transport through the BFF `/oauth/proxy`):
+
+```swift
+public protocol RepoClient: Sendable {
+    func getRecord(repo: String, collection: String, rkey: String) async throws -> FetchedRecord
+    func putRecord(repo: String, collection: String, rkey: String, record: JSONObject) async throws -> PutRecordResult
+    func deleteRecord(repo: String, collection: String, rkey: String) async throws
+    func listRecords(repo: String, collection: String, limit: Int, cursor: String?) async throws -> ListRecordsPage
+    // atproto Spaces (com.atproto.space.*): same calls with `space`
+    func spaceGetRecord(space: String, repo: String, collection: String, rkey: String) async throws -> FetchedRecord
+    func spacePutRecord(space: String, repo: String, collection: String, rkey: String, record: JSONObject) async throws -> PutRecordResult
+    func spaceDeleteRecord(space: String, repo: String, collection: String, rkey: String) async throws
+}
+public struct FetchedRecord: Sendable { public var uri: String?; public var cid: String?; public var value: JSONObject? }
+public struct PutRecordResult: Sendable { public var uri: String?; public var cid: String? }
+public struct ListRecordsPage: Sendable { public var records: [FetchedRecord]; public var cursor: String? }
+/// Errors from the client expose these (Net/ maps XRPC JSON {error, message} + HTTP status).
+public protocol XRPCErrorInfo: Error { var status: Int? { get }; var errorName: String? { get }; var message: String { get } }
+/// errorName == "RecordNotFound" || status == 404 || message ~ /could not locate record/i
+public func isRecordNotFound(_ error: any Error) -> Bool
+
+public enum TrackerServiceError: Error, Equatable { case unknownSubstrate(String) }   // "Unknown tracker substrate: \(s)"
+
+public struct TrackerService: Sendable {
+    public let client: any RepoClient
+    public let clock: @Sendable () -> Date
+    public func createTracker(did: String, substrate: Substrate, fields: RecordPatch) async throws -> TrackerRef
+    public func loadTrackers(did: String, substrate: Substrate) async throws -> [TrackerRef]   // loadTrackersOfKind
+    public func loadAllTrackers(did: String, onError: (@Sendable (Substrate, any Error) -> [TrackerRef])? = nil) async -> [TrackerRef]
+    public func loadFolders(did: String) async throws -> [FolderRef]
+    public func loadChallenges(did: String) async throws -> [ChallengeRef]
+    public func loadParticipations(did: String) async throws -> [ParticipantRef]
+    public func loadFollows(did: String) async throws -> [FollowRef]
+    public func loadLikes(did: String) async throws -> [LikeRef]
+    public func loadBlocks(did: String) async throws -> [BlockRef]
+    public func loadDashboards(did: String) async throws -> [DashboardRef]
+    public func loadDashboardWidgets(did: String) async throws -> [WidgetRef]
+    public func loadPreferences(did: String) async throws -> PreferencesRef?     // nil only on not-found
+    public func loadCheckins(did: String) async throws -> CheckinsRef?
+    public func loadRunningTimer(did: String) async throws -> TimerRef?
+    public func loadProgress(did: String) async throws -> ProgressRef?
+    public func loadReferral(did: String) async throws -> ReferralRef?
+    public func loadProfile(did: String) async throws -> ProfileRef?
+    public func loadCheckinRecords(did: String) async throws -> [OccurrenceRef]  // sorted byOccurrence
+    public func loadBskyProfileRecord(did: String) async -> JSONObject?           // never throws
+    public func updateTracker(did: String, substrate: Substrate, rkey: String, fields: RecordPatch) async throws -> TrackerRef
+    public func deleteTracker(did: String, substrate: Substrate, rkey: String) async throws
+    public func logNumber(did: String, trackerUri: String, date: String, value: Int, note: String?, visibility: Visibility = .unlisted) async throws -> EntryRef
+    public func appendEntry(did: String, _ input: RecordBuilders.AppendEntryInput) async throws -> EntryRef
+    public func loadEntries(did: String, trackerUri: String) async throws -> [EntryRef]
+    public func loadEntriesByTracker(did: String) async throws -> [String: [EntryRef]]
+    public func deleteEntry(did: String, rkey: String) async throws
+    public func deleteEntryForDate(did: String, trackerUri: String, date: String) async throws
+    public func mutateProject(did: String, rkey: String, space: String? = nil,
+                              _ mutator: @Sendable (inout TrackerValue) -> Void) async throws -> TrackerRef
+    public func toggleMilestone(did: String, rkey: String, milestoneId: String, space: String? = nil) async throws -> TrackerRef
+}
+
+/// The module-global FIFO behind mutateProject (one queue for all projects, like _projectWriteChain).
+/// Actors are re-entrant, so chain Tasks explicitly: each run awaits the previous tail; a failure
+/// rejects only its own caller and never breaks the chain.
+public actor ProjectWriteQueue {
+    public static let shared = ProjectWriteQueue()
+    private var tail: Task<Void, Never>?
+    public func run<T: Sendable>(_ op: @escaping @Sendable () async throws -> T) async throws -> T
+}
+```
+
+`loadAllTrackers` runs the six reads concurrently (`withTaskGroup`), reassembles
+them **in substrate order** (not completion order), concatenates, then
+`stableSorted(by: byNewest)`. Paging loops: `limit: 100`, follow `cursor`
+until nil/empty. A listed record's `rkey` is the last `/` segment of its `uri`.
+
+### 4.16 Concurrency and Linux notes
+
+- Every model type is a value type and `Sendable`. `JSONValue` is a recursive
+  enum through `Array`/`Dictionary` (no `indirect` needed).
+- The only shared mutable state is `TIDGenerator` (`Mutex<UInt64>`) and
+  `ProjectWriteQueue` (actor).
+- No `Date()`, `TimeZone.current` or randomness hidden inside pure functions;
+  pass them in (defaults are fine for app call sites, tests inject).
+- `String(format:)` is available on Linux Foundation (used only by `jsToFixed`).
+- Never use `NSRegularExpression` in hot paths; the regexes here are tiny and
+  can be hand-written character checks (or Swift `Regex`, available on Linux
+  with Swift 5.7+).
+
+---
+
+## 5. Port order and dependencies
+
+| Step | Files | Depends on | Unblocks |
+|---|---|---|---|
+| 1 | `JSONValue`, `JSONCoercion`, `JSONCoding` | Foundation | everything |
+| 2 | `JSONConvertible`, `LexiconObject`, `RecordPatch` | 1 | all lenses |
+| 3 | `Collections`, `Enums` | 2 | lenses, kinds, spaces |
+| 4 | `Defs/*` then `Records/*` | 2, 3 | store, services, every util port |
+| 5 | `RecordRef` (+ `TrackerRef` decode fallbacks) | 3, 4, `SpaceURI.parse` (step 8) for the URI fallback | store snapshot |
+| 6 | `Scale`, `JSNumber`, `JSString` | 1 | goals/analytics/format ports |
+| 7 | `SHA256`, `Base32`, `TID`, `RecordKeys` | Synchronization | store writers, MCP parity |
+| 8 | `SpaceURI` (+ leak-rule helpers), `Spaces` | 1, 3 | store routing, spaces service |
+| 9 | `LocalDay` | Foundation | store writers, goals, analytics |
+| 10 | `Kinds`, `Features` | 3, 4 | every screen and util |
+| 11 | `JSCollation`, `RecordOrder` | 4 | store, services |
+| 12 | `RecordBuilders` | 4, 6, 7, 9 | services, store |
+| 13 | `TrackerService`, `ProjectWriteQueue` | 12 + `Net/RepoClient` | store `load()` |
+
+Steps 1-4 are the gate: nothing else in TrackerKit can be written before the
+lens infrastructure exists. Steps 6, 7, 8, 9 are independent of each other.
+
+Downstream specs that consume this one: the store (offline outbox, snapshot,
+`load()`), the goal engine (`Goal`, `Cadence`, `EntryValue`), analytics
+(`FieldDef`, `RollupDef`, `FieldValue`, `GameRound`), connections
+(`ConnectionConfig`), check-ins (`CheckinsValue`, `CheckinOccurrenceValue`),
+spaces service, leveling, sharing. They must use these lenses, never their own
+decoding of record JSON.
+
+---
+
+## 6. Test vectors (XCTest; every expected value was produced by running the JS)
+
+Run date/time tests with an explicit `TimeZone`; the JS values below come from
+`TZ=...` runs of `src/services/trackerService.js#todayLocalDate`.
+
+### 6.1 SHA-256 and base32 (`SHA256Tests`, `Base32Tests`)
+
+| Input (UTF-8) | SHA-256 hex |
+|---|---|
+| `""` | `e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855` |
+| `"abc"` | `ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad` |
+| `"a" x 55` | `9f4390f8d30c2dd92ec9f095b65e2b9ae9b0a925a5258e241c9f1e910f734318` |
+| `"a" x 56` | `b35439a4ac6f0948b6d6f9e3c6af0f5f590ce20f1bde7090ef7970686ec6738a` |
+| `"a" x 64` | `ffe054fe7ae0cb6dc65c3af9b61d5209f439851db43d0ba5997337df154668eb` |
+| `"a" x 1000` | `41edece42d63e8d9bf515a9ba6932e1c20cbc9f5a5d134645adb5db1b9737ea3` |
+| `"at://did:plc:abc/to.atpota.tracker.number/3kabc\|2026-10-20"` | `7ebbbbaa99dd049c300f2549af54a74070fac53f3fcbf0635b8d23a8ebdb31ca` |
+| `"did:plc:me\|did:plc:you"` | `2aa527c531c1a91a80ec207a526e7deb13febc5e8c8a405fa0aef8d7b7622be9` |
+
+| `Base32.encodeLower` input | output |
+|---|---|
+| bytes of `"f"` | `my` |
+| bytes of `"fo"` | `mzxq` |
+| bytes of `"foobar"` | `mzxw6ytboi` |
+| `SHA256("")` | `4oymiquy7qobjgx36tejs35zeqt24qpemsnzgtfeswmrw6csxbkq` |
+| `SHA256("abc")` | `xj4bnp4pahh6uqkbidpf3lrceoyagyndsylxvhfucd7wd4qacwwq` |
+| `SHA256("at://did:plc:abc/to.atpota.tracker.number/3kabc\|2026-10-20")` | `p253xkuz3ucjymapeve26vfhibypvrj7h7f7ay23rur2r263ghfa` |
+
+### 6.2 Deterministic rkeys (`RecordKeyTests`)
+
+`deterministicEntryRkey(trackerUri:date:)`:
+
+| trackerUri | date | rkey |
+|---|---|---|
+| `at://did:plc:abc/to.atpota.tracker.number/3kabc` | `2026-10-20` | `p253xkuz3ucjy` |
+| `at://did:plc:abc/to.atpota.tracker.number/3kabc` | `2026-10-21` | `xc2ooupzshqq6` |
+| `at://did:plc:x/to.atpota.tracker.number/ü` | `2028-02-29` | `vdtsmhirn5bgq` |
+| `at://did:plc:me/space/to.atpota.tracker.personal/self/did:plc:me/to.atpota.tracker.number/secret` | `2026-01-01` | `rhuikn6iqzasp` |
+| `""` | `""` | `zps47x34eemkt` (the hash of the one-character string `\|`) |
+
+`deterministicRkey(_:)`:
+
+| input | rkey |
+|---|---|
+| `did:plc:me\|did:plc:you` (follow/block) | `fkssprjrygurv` |
+| `did:plc:me\|at://did:plc:you/to.atpota.tracker.entry/3kabc` (like) | `2g4n4xx4fwnxf` |
+| `did:plc:me\|at://did:plc:you/to.atpota.tracker.challenge/3kxyz` (participant) | `ydbgju7hzld2u` |
+| `""` | `4oymiquy7qobj` |
+| `hello` | `ftze3os7wcrq4` |
+
+Every result has length 13 and matches `^[a-z2-7]{13}$`. (check-checkin.mjs,
+"parity · the fixture's entry rkey", asserts that the preview fixture's
+synchronous `node:crypto` copy equals `tid.js` on four cases: two fixture
+tracker URIs, a space-form URI and the `ü` URI on `2028-02-29`. The Swift
+port is a third implementation of the same function and must match the JS on
+every vector above.)
+
+`occurrenceRkey`: (`morning`, `2026-10-20`, 1) → `morning-2026-10-20-1`;
+(`3kabcdefghijk`, `2026-10-20`, 99) → `3kabcdefghijk-2026-10-20-99`;
+(`Morning`, ...) → nil (uppercase); (`-x`, ...) → nil; (`a` + 32 more chars, ...)
+→ nil (33 chars); (`m`, `2026-1-2`, 1) → nil; (`m`, `2026-10-20`, 0) → nil;
+(`m`, `2026-10-20`, 100) → nil.
+
+### 6.3 TID (`TIDTests`)
+
+`TID.encode(micros:clockId:)`:
+
+| micros | clockId | tid |
+|---|---|---|
+| 0 | 0 | `2222222222222` |
+| 1 | 0 | `2222222222322` |
+| 0 | 1 | `2222222222223` |
+| 0 | 1023 | `22222222222zz` |
+| 1700000000000000 | 0 | `3ke6kg3wk2222` |
+| 1760000000000000 | 512 | `3m2qrrgw222k2` |
+| 1792497600000000 (2026-10-20T12:00:00Z) | 7 | `3mycljfew222b` |
+| 1792497600000001 | 7 | `3mycljfew232b` |
+
+`TIDGenerator(clockId: 7)`: `next(now: 2026-10-20T12:00:00.000Z)` → `3mycljfew222b`;
+called again with the same `now` → `3mycljfew232b` (micros + 1); then with
+`now` one second **earlier** → `3mycljfew242b` (micros + 2: the clock going
+backwards never makes a smaller TID).
+`generateTid()` always matches `^[2-7a-z]{13}$`; 1000 consecutive calls are
+strictly increasing as strings.
+
+### 6.4 Scale (`ScaleTests`)
+
+`toStored(value, scale)`:
+
+| value | scale | result | why |
+|---|---|---|---|
+| 1.5 | 1 | 15 | |
+| 2.675 | 2 | 268 | IEEE product is exactly 267.5, a tie, so up |
+| 1.005 | 2 | 100 | IEEE product 100.49999999999999 |
+| 0.1 + 0.2 | 1 | 3 | |
+| -1.5 | 0 | **-1** | ties toward +inf |
+| -2.5 | 0 | **-2** | |
+| 2.5 | 0 | 3 | |
+| 72.35 | 1 | 724 | product 723.5 |
+| 3 | 7 | 3000000 | scale clamps to 6 |
+| 3.14159 | -1 | 3 | clamps to 0 |
+| 3.7 | NaN (or nil) | 4 | non-finite scale → 0 |
+| 3.7 | 2.9 | 370 | trunc to 2 |
+| 1e21 | 0 | `1e21` as Double; Swift `toStored` → nil (exceeds Int) | |
+| `jsNumber("4.2")` | 1 | 42 | caller coerces |
+| `jsNumber(.null)` | 1 | 0 | |
+| `jsNumber(.string(""))` | 2 | 0 | |
+| `jsNumber(nil)` / `jsNumber("abc")` | 1 | nil (JS NaN) | |
+
+`fromStored(stored, scale)`: (15,1) → 1.5; (2675,2) → 26.75; (-25,1) → -2.5;
+(5,0) → 5; (1234567,6) → 1.234567; (7,9) → 0.000007 (scale clamps to 6);
+(`jsNumber("42")`,1) → 4.2.
+
+`formatStored(stored, scale)`: (15,1) `1.5`; (2675,2) `26.75`; (-25,1) `-2.5`;
+(5,0) `5`; (1,3) `0.001`; (5,2) `0.05`; (125,2) `1.25`; (-5,1) `-0.5`; (0,2)
+`0.00`; (1234567,6) `1.234567`; (7,9) `0.000007`; (15, scale 0.5 → 0) `15`.
+
+`Scale.clamp`: `.int(2)` → 2; `.double(2.9)` → 2; `.string("2")` → **0**;
+`.null` → 0; nil → 0; `.int(-3)` → 0; `.int(9)` → 6; `.bool(true)` → 0.
+
+`jsRound`: 0.49999999999999994 → 0; 0.5 → 1; -0.5 → -0 (compare `== 0`);
+-1.5 → -1; 1.5 → 2; -2.6 → -3.
+
+### 6.5 JS number formatting (`JSNumberTests`)
+
+`jsNumberString`: 5 → `5`; 1.5 → `1.5`; 0.1+0.2 → `0.30000000000000004`;
+1e21 → `1e+21`; 1e-7 → `1e-7`; 1.2345678901234568e20 → `123456789012345680000`;
+0.000001 → `0.000001`; 5e-7 → `5e-7`; -0 → `0`; 26.75 → `26.75`;
+100/3 → `33.333333333333336`; -2.5 → `-2.5`; 1e16 → `10000000000000000`;
+1.23e-18 → `1.23e-18`; 2^53 → `9007199254740992`; NaN → `NaN`; inf → `Infinity`.
+
+`jsToFixed(x, d)`: (1.25,1) `1.3`; (0.125,2) `0.13`; (-1.25,1) `-1.3`;
+(2.5,0) `3`; (1.005,2) `1.00`; (1e21,2) `1e+21`; (-0.001,2) `-0.00`;
+(-0,2) `0.00`; (0.5,0) `1`; (-0.5,0) `-1`; (1.45,1) `1.4`; (8.345,2) `8.35`;
+(1e-10,3) `0.000`; (123.456,0) `123`; (-1e21,1) `-1e+21`.
+
+### 6.6 Dates (`LocalDayTests`)
+
+`LocalDay.string(from:timeZone:)`:
+
+| instant (UTC) | America/Los_Angeles | Europe/London | Asia/Tokyo | Pacific/Kiritimati | Australia/Lord_Howe |
+|---|---|---|---|---|---|
+| 2026-10-20T23:30:00.000Z | 2026-10-20 | 2026-10-21 | 2026-10-21 | 2026-10-21 | 2026-10-21 |
+| 2026-03-29T00:30:00.000Z | 2026-03-28 | 2026-03-29 | 2026-03-29 | 2026-03-29 | 2026-03-29 |
+| 2026-10-25T00:59:59.999Z | 2026-10-24 | 2026-10-25 | 2026-10-25 | 2026-10-25 | 2026-10-25 |
+| 2026-01-01T00:00:00.000Z | 2025-12-31 | 2026-01-01 | 2026-01-01 | 2026-01-01 | 2026-01-01 |
+
+Also: local 2026-01-05 00:00:00 → `2026-01-05`; local 2026-12-31 23:59:59 →
+`2026-12-31`; a local date in year 999 → `999-01-01` (unpadded). Gregorian
+guard: the result is identical when the process `Locale`/`Calendar.current`
+is Japanese or Buddhist (construct the function's calendar explicitly; test by
+passing a non-Gregorian calendar to any helper that accepts one and asserting
+the helper ignores it).
+
+`ISOTime.string`: 1792497600.0 → `2026-10-20T12:00:00.000Z`;
+1792497600.9999 → `2026-10-20T12:00:00.999Z` (never rounded up); 0 →
+`1970-01-01T00:00:00.000Z`.
+
+`JSDate.parse` (zone Europe/London): `2026-10-20` → 2026-10-20T00:00:00.000Z;
+`2026-10-20T00:00:00` → 2026-10-19T23:00:00.000Z; `2026-10-20T12:00:00.123456Z`
+→ 12:00:00.123Z; `2026-10-20T12:00:00+02:00` → 10:00:00.000Z;
+`2026-10-20T12:00Z` → 12:00:00.000Z; `2026-10-20T12:00:00.5Z` → 12:00:00.500Z;
+`2026-10-20T12:00:00z` → 12:00:00.000Z; `nope` → nil; `2026-02-30` → nil (Swift
+choice).
+
+### 6.7 Space URIs (`SpaceURITests`)
+
+| uri | isSpace | parse (authority, type, skey, spaceUri, did, collection, rkey) | spaceOf | rkeyOf | shortLabel |
+|---|---|---|---|---|---|
+| `at://did:plc:me/space/to.atpota.tracker.personal/self` | true | (did:plc:me, to.atpota.tracker.personal, self, same uri, nil, nil, nil) | same uri | nil | `personal` |
+| `at://did:plc:me/space/to.atpota.tracker.group/3kgrp/did:plc:you/to.atpota.tracker.number/3krec` | true | (did:plc:me, to.atpota.tracker.group, 3kgrp, `at://did:plc:me/space/to.atpota.tracker.group/3kgrp`, did:plc:you, to.atpota.tracker.number, 3krec) | `at://did:plc:me/space/to.atpota.tracker.group/3kgrp` | `3krec` | `group · 3kgrp` |
+| `at://did:plc:me/to.atpota.tracker.number/3krec` | false | nil | nil | `3krec` | `""` |
+| `at://did:plc:me/space` | **true** | nil | nil | nil | `""` |
+| `at://did:plc:me/space/to.atpota.tracker.group` | true | nil | nil | nil | `""` |
+| `at://did:plc:me/space/to.atpota.tracker.group/3kgrp/did:plc:you` | true | (…, did:plc:you, nil, nil) | group space uri | nil | `group · 3kgrp` |
+| `at:/did:plc:me/space/x/y` | false | nil | nil | `y` | `""` |
+| `did:plc:me` | false | nil | nil | nil | `""` |
+| `at://` | false | nil | nil | nil | `""` |
+| `""` / nil | false | nil | nil | nil | `""` |
+| `at://did:plc:me/space/a/b/c/d/e/f/g` | true | (did:plc:me, a, b, `at://did:plc:me/space/a/b`, c, d, e) | `at://did:plc:me/space/a/b` | `e` | `a · b` |
+| `at://did/c/` | false | nil | nil | `""` (empty string) | `""` |
+| `at://did:plc:me/space//x` | true | nil (empty `type`; JS `split` keeps the empty segment) | nil | nil | `""` |
+
+`rkeyOf` public-form extras: `at://did/c/r` → `r`; `at://did/c` → nil;
+`a/b/c/d/e` → `e` (no `at://` check); `x` → nil.
+`build(authority:type:skey:)`: (did:plc:me, to.atpota.tracker.personal, self) →
+`at://did:plc:me/space/to.atpota.tracker.personal/self`; ("", x, y) → nil.
+`buildRecord(...)`: (personal space uri, did:plc:me, to.atpota.tracker.entry,
+3kabc) → `at://did:plc:me/space/to.atpota.tracker.personal/self/did:plc:me/to.atpota.tracker.entry/3kabc`;
+(nil, a, b, c) → nil.
+`sameRepo`: ("a","a") true; (nil,nil) true; ("a",nil) false; (nil,nil from
+undefined objects) true; ("", nil) true.
+`canReference`: (nil, public uri) true; (nil, group record uri) false;
+(group space uri G, record in G) true; (G, record in another space) false;
+(G, public uri) true.
+`namesSpace`: `.string(group record uri)` true; `{"a":[1,{"b":"at://x/space/t/k"}]}`
+true; `{"members":["at://did/c/r"]}` false; `.null` false; `[]` false. Depth:
+the space URI string wrapped in N single-key objects (`{"a":{"a":…"at://x/space/t/k"}}`)
+→ true for N = 0, 1, 16, 17 and **false for N = 18** (objects deeper than 16 are
+not entered; a string is checked at any depth).
+`inferSpace`: (collection entry, `{tracker: <personal-space tracker uri>}`) →
+the personal space uri; (collection `to.atpota.tracker.dashboard.widget`,
+`{tracker: <space uri>}`) → nil (personal declares no widget); (comment,
+`{subject: <personal-space uri>}`) → nil; (comment, `{subject: <group-space uri>}`)
+→ group space; (entry, `{tracker: "at://did/c/r", challenge: <group uri>}`) →
+group space (first field without a space is skipped); (entry,
+`{tracker: <personal uri>, challenge: <group uri>}`) with collection comment →
+nil (stops at the first field that names a space).
+`opKey`: (did:plc:me, to.atpota.tracker.entry, r1) → `did:plc:me::to.atpota.tracker.entry::r1`;
+with space S → `did:plc:me::S::to.atpota.tracker.entry::r1`.
+
+### 6.8 Kinds (`KindsTests`)
+
+Predicates per substrate (`usesDayRkey`, `usesTidRkey`, `isConnectable`,
+`isChallengeEligible`, `canAttachImages`):
+
+| substrate | day | tid | connectable | challenge | images |
+|---|---|---|---|---|---|
+| number | T | F | T | T | F |
+| time | F | T | F | T | F |
+| list | F | T | F | T | T |
+| dataset | F | T | F | T | T |
+| game | F | T | F | T | F |
+| project | F | F | F | T | F |
+| unknown (`"bogus"` / nil) | F | F | F | F | F |
+
+`substrateOf` legacy: `{kind:"list"}` → list; `{substrate:"time", kind:"list"}` → time; nil → nil.
+`hasActiveGoal`: `{goal:{type:"streak"}}` T; `{goal:{}}` F; `{}` F; nil F;
+`{goal:{type:null}}` F; `{goal:{type:"frobnicate"}}` **T**.
+`goalsForInput`: (number, toggle) `[none, streak, reach, limit]`; (number,
+timer) `[none]`; (time, clock) `[none, streak, reach, limit]`; (list, choice)
+`[none, streak, reach]`; (dataset, form) `[none, streak, reach, range, limit]`;
+(game, scorecard) `[none, streak, reach]`; (project, nil) `[]`; (project, "x")
+`[]`; ("bogus", "x") `[none]`; (number, nil) `[none]`.
+`Kinds.presetCatalog.map(\.id)` = `[yesno, counter, measurement, rating, stopwatch, choice, textlog, multifield, game, project]`;
+`Kinds.inputMethods[.number]` = `[toggle, counter, value, rating]`;
+`Kinds.substrateMeta[.game]?.label` = `Games`;
+`Kinds.inputMethodMeta[.rating]?.blurb` = `1–5 / mood` (U+2013).
+`TrackerCollection.allCases.map(\.nsid)` equals the 23 values of 3.1 in that
+order; `TrackerCollection.dashboardWidget.nsid` = `to.atpota.tracker.dashboard.widget`;
+`TrackerCollection(nsid: "to.atpota.tracker.checkin")` = `.checkin` and
+`(nsid: "to.atpota.tracker.checkins")` = `.checkins`;
+`Substrate.allCases.map(\.collection.nsid)` = the six tracker NSIDs in order.
+
+### 6.9 Spaces constants (`SpacesTests`)
+
+`policyLabel`: `SpacePolicy.public` → `Anyone`; `.memberList` → `Members only`;
+`.managingApp("did:web:x")` → `App-decided`; `{}` → `Unknown`; nil → `Unknown`;
+`{"$type":"x#publicPolicyX"}` → `Unknown`.
+`spaceAcceptsCollection`: (personal, comment) F; (group, comment) T; (personal,
+entry) T; ("nope", entry) F; (personal, timer) F.
+`SpaceType.personal.collections` / `.group.collections` equal the lexicon
+`collections` arrays byte for byte (if the lexicon JSON is bundled as a test
+resource, assert against it directly). `SpaceCopy.notEncrypted` equals the
+3.15 string exactly (contains U+2014 once).
+
+### 6.10 Ordering (`RecordOrderTests`)
+
+`byEntryTime` on entries (date, createdAt) [(`2026-10-02`, `…10-02T09:00`),
+(`2026-10-01`, `…10-01T20:00`), (`2026-10-01`, `…10-01T08:00`), (nil, `z`),
+(`2026-10-01`, nil)] sorts to [(nil, `z`), (`2026-10-01`, nil),
+(`2026-10-01`, `…T08:00…`), (`2026-10-01`, `…T20:00…`), (`2026-10-02`, …)].
+
+`byOccurrence` on (date, startedAt, rkey) [(`2026-10-02`, `a`, `x`),
+(`2026-10-01`, `…T20:00:00Z`, `evening-2026-10-01-1`), (`2026-10-01`,
+`…T07:00:00Z`, `morning-2026-10-01-1`), (`2026-10-01`, `…T07:00:00Z`,
+`a-2026-10-01-1`)] → rkeys `[a-2026-10-01-1, morning-2026-10-01-1, evening-2026-10-01-1, x]`.
+
+`jsLocaleCompare` (sign): (`ab`,`aB`) -1; (`a`,`A`) -1; (`B`,`a`) 1; (`Z`,`a`)
+1; (`2026-10-20T08:00:00+01:00`, `2026-10-20T08:00:00.000Z`) **1**; (`x10`,`x9`)
+-1; (`""`, `a`) -1; (`abc`, `ab`) 1; (`2026-10-20`, `2026-10-20T00:00:00.000Z`)
+-1; (`_`, `-`) -1; (`a-b`, `ab`) -1; (`3kabc`, `3kAbc`) -1;
+(`morning-2026-10-01-1`, `evening-2026-10-01-1`) 1; (`x-2026-10-01-10`,
+`x-2026-10-01-9`) -1; (`é`, `f`) -1; (`a b`, `ab`) -1.
+
+`stableSorted`: equal keys keep input order (sort 5 trackers with identical
+`updatedAt` by `byNewest`; order unchanged).
+
+### 6.11 `projectPercent` (`RecordBuilderTests`)
+
+| milestones | resolveDone | result |
+|---|---|---|
+| `[]` | | 0 |
+| `[{done:true},{done:false}]` | | 0.5 |
+| `[{done:true,weight:3},{done:false,weight:1}]` | | 0.75 |
+| `[{trackerUri:"u"},{done:true}]` | none | 0.5 |
+| same | `{ _ in true }` | 1 |
+| same | `{ _ in nil }` | 0.5 |
+| `[{done:true,weight:0},{done:false,weight:2}]` | | 0.3333333333333333 (weight 0 → 1) |
+| project nil | | 0 |
+
+### 6.12 Record builders (`RecordBuilderTests`; compare with `.sortedKeys`)
+
+`numberEntry(trackerUri: "at://did:plc:abc/to.atpota.tracker.number/3kabc", date: "2026-10-20", value: 15, note: nil, visibility: .public, now: "2026-10-20T08:00:00.000Z")`
+→ `{"$type":"to.atpota.tracker.entry","createdAt":"2026-10-20T08:00:00.000Z","date":"2026-10-20","tracker":"at://did:plc:abc/to.atpota.tracker.number/3kabc","trackerKind":"number","value":15,"visibility":"public"}`
+(rkey `p253xkuz3ucjy`). With `note: ""` → no `note` key. With `note: "  "` →
+`"note":"  "` (the service does not trim; JS `if (note)`).
+
+`appendedEntry` list: `(T, .list, "2026-10-20", note: "Planted tomatoes", title: "", choice: nil, fields: nil, images: [], .unlisted)`
+→ keys exactly `$type, tracker, trackerKind:"list", date, visibility:"unlisted", createdAt, value:1, note`
+(no `title`, no `images`).
+`appendedEntry` dataset: `(T, .dataset, "2026-10-20", fields: [{key:"reps",value:10},{key:"weight",value:625}])`
+→ has `fields` (2 items), **no `value` key** (`hasValueKey == false`), `trackerKind:"dataset"`.
+`appendedEntry` with `fields: []` → no `fields` key.
+
+`stripLinkedDone([{id:"a",title:"A",done:true,doneAt:"X"}, {id:"b",title:"B",trackerUri:"U",done:true,doneAt:"Y",order:1}, "junk", null])`
+→ `[{id:"a",title:"A",done:true,doneAt:"X"}, {id:"b",title:"B",trackerUri:"U",order:1}, "junk", null]`.
+
+`toggledMilestones(ms, id:, now: N)`: manual `{id:"a",done:false}` →
+`{id:"a",done:true,doneAt:N}`; manual `{id:"a",done:true,doneAt:"X"}` →
+`{id:"a",done:false}` (doneAt removed); linked `{id:"b",trackerUri:"U"}` →
+unchanged; unknown id → array unchanged.
+
+`serviceTracker(.number, fields: {name:"Run", inputMethod:"value"}, now: N)` →
+`{$type: to.atpota.tracker.number, visibility: "unlisted", name: "Run", inputMethod: "value", createdAt: N, updatedAt: N}`;
+with `fields.visibility = "public"` → `visibility: "public"` (fields win).
+`updatedTracker(existing {…, "futureKey": 1, goal: {...}}, .number, fields: removing "goal", now: N2)`
+→ `futureKey` kept, `goal` absent, `$type` re-stamped, `updatedAt: N2`, `createdAt` unchanged.
+
+### 6.13 Lens round trips (`LensRoundTripTests`)
+
+1. **Unknown and off-lexicon keys survive an edit.** Decode
+   `{"$type":"to.atpota.tracker.number","name":"Run","inputMethod":"value","unit":"km","scale":1,"visibility":"public","createdAt":"2026-10-01T08:00:00.000Z","share":{"enabled":true,"every":3,"trigger":"goal","futureShareKey":7},"goal":{"type":"reach","aggregation":"sum","targetValue":4000,"futureGoalKey":"x"},"futureField":{"a":[1,2,{"b":null}]}}`
+   as `TrackerValue`. Typed: `name == "Run"`, `unit == "km"`, `scale == 1`,
+   `share?.trigger == .goal`, `share?.every == 3`, `goal?.type == .reach`,
+   `goal?.targetValue == 4000`, `goal?.isActive == true`. Set `unit = "mi"`;
+   re-encode with `.sortedKeys`: identical to the input except `"unit":"mi"`
+   (the `null`, `futureField`, `futureShareKey`, `futureGoalKey` all present).
+2. **Mistyped value.** `"scale":"2"` → `scale == nil`, `effectiveScale == 0`,
+   re-encode keeps `"scale":"2"`; after `scale = 3` it is `3`.
+3. **Unknown enum value.** `"inputMethod":"hologram"` → `inputMethod == nil`,
+   re-encode keeps `"hologram"`; `Kinds.goalsForInput(substrate: "number", inputMethod: "hologram") == [.none]`.
+4. **Active goal by presence.** `goal {"type":"frobnicate"}` → `type == nil`,
+   `isActive == true`; `{}` → false; `{"type":null}` → false.
+5. **Removal, not empty.** `merged(with: RecordPatch(removing: ["goal"]))` →
+   no `goal` key (not `{}`, not `null`). `RecordPatch().set("goal", nil as Goal?)`
+   gives the same result. `touches("goal") == true`.
+6. **Dataset entry has no value.** An `EntryValue` built from
+   `{"tracker":"T","trackerKind":"dataset","date":"2026-10-20","fields":[{"key":"reps","value":10}],"visibility":"unlisted","createdAt":"N"}`
+   has `hasValueKey == false` and re-encodes without `value`.
+7. **Integers stay integers.** `{"value":1.0}` decodes as `.int(1)` and
+   encodes as `1`; `{"value":1.5}` stays `.double(1.5)` and `value == nil`.
+8. **Quick log wire shape.** `quickLog.items =
+   [{"type":"folder","id":"f1","name":"AM","items":[{"type":"tracker","uri":"at://a/b/c","size":"square"}]},{"uri":"at://x/y/z","size":"full","presetId":"p1"},{"type":"tracker"},"junk"]`
+   → typed `items` has 2 elements: `.folder` (id `f1`, 1 tracker of size
+   `.square`) and `.tracker` (uri `at://x/y/z`, `effectiveTap == "p1"`); the raw
+   array still has 4 until a typed setter writes it.
+9. **Blob refs.** `{"$type":"blob","ref":{"$link":"bafkreiabc"},"mimeType":"image/jpeg","size":12345}`
+   → `cid == "bafkreiabc"`, round-trips byte-identical; `{"ref":"bafkreixyz"}`
+   → `cid == "bafkreixyz"`.
+10. **Linked by truthiness.** milestone `{"id":"m","title":"T","trackerUri":""}`
+    → `isLinked == false`; `trackerUri:"at://…"` → true.
+11. **Legacy cached tracker.** `TrackerRef` from
+    `{"kind":"list","uri":"at://did/to.atpota.tracker.list/r","rkey":"r","value":{"name":"x"}}`
+    → `substrate == .list`; with no `kind` but `value.$type == "to.atpota.tracker.game"`
+    → `.game`; with neither but `uri == "at://did/to.atpota.tracker.time/r"` → `.time`.
+12. **Null is kept.** `{"name":"x","color":null}` round-trips with
+    `"color":null`; `color == nil`; `write("color", nil as String?)` removes the key.
+13. **Defaults are not written.** A freshly built `TrackerValue()` with only
+    `name` set encodes to `{"name": ...}`: no `visibility`, `scale`,
+    `engagement`, etc.; `effectiveVisibility == .unlisted`.
+14. **Every lexicon example.** For each of the 23 record lexicons, build a
+    maximal record (every declared key set) from the field tables in section 2,
+    decode it with the matching lens, re-encode, and assert byte equality with
+    `.sortedKeys`; then assert each typed getter returns the value set.
+
+### 6.14 Lexicon fixtures (optional `LexiconFixtureTests`, if `lexicons/*.json` is copied into test resources)
+
+Port `scripts/validate-lexicons.js`: 25 files; each `lexicon == 1`; id prefix
+`to.atpota.tracker.`; filename `== id + ".json"`; records have `key` and
+`required ∋ createdAt`; the 2 spaces have `key`, non-blank `name`, non-empty
+NSID `collections` without `*`. Plus: every record lexicon's `main.record.properties`
+keys ⊆ the matching lens's known keys (catches a lexicon field the Swift model
+forgot); `#goal`/`#cadence` property sets equal across number, time, list,
+dataset, game, challenge; `SpaceType.*.collections` equal the space files.
+
+### 6.15 Service behaviour with a fake `RepoClient` (`TrackerServiceTests`)
+
+- `loadPreferences`: fake throws `{status: 400, error: "RecordNotFound"}` →
+  nil; `{status: 404}` → nil; message `Could not locate record: at://…` → nil;
+  `{status: 500}` → **throws**; found with `value: nil` → `value.raw == [:]`.
+- `loadBskyProfileRecord`: any error → nil.
+- `loadTrackers` follows `cursor` across 3 pages of 100/100/7 records → 207,
+  `rkey` = last URI segment, `substrate` set.
+- `loadAllTrackers` with `number` failing and `onError` returning one held
+  tracker → result contains it; without `onError` the number slice is empty;
+  final order newest first by `updatedAt || createdAt`, ties in substrate
+  order.
+- `loadEntries(trackerUri:)` keeps only exact `value.tracker` matches; sorted
+  `byEntryTime`. `loadEntriesByTracker` drops entries without `tracker`.
+- `createTracker(.number, fields)` puts at a fresh TID rkey in
+  `to.atpota.tracker.number`, record has `visibility: "unlisted"` unless
+  fields set it, returned `cid` from the put response or nil.
+- `updateTracker` gets then puts the merged record; unknown keys of the stored
+  record survive.
+- `logNumber` puts at `deterministicEntryRkey`; `deleteEntryForDate` deletes
+  that same rkey.
+- `mutateProject`: two concurrent mutations on the same project both land (the
+  second sees the first's write); a linked row with `done:true` returned by the
+  mutator is written without `done`/`doneAt`; with `space` the space
+  namespace is used and the returned `uri` is the space-record form; a failing
+  first mutation does not block the second.
+- `toggleMilestone` on a linked id writes the record unchanged (still stamps
+  `updatedAt`).
+
+---
+
+## 7. Open questions for the coordinator / owner
+
+1. **`share` on number/list/dataset trackers.** The web writes it, the
+   lexicons do not declare it. The port mirrors the web; should someone also
+   add `#share` (with `trigger`) to those lexicons? (Doc-level fix, no
+   behaviour change.)
+2. **HealthKit provenance on entries.** Number entries are rebuilt from
+   scratch by the web's `logNumber`/`editDay`, so any new key the iOS app puts
+   on an entry (for example a HealthKit sample id) is lost the next time the
+   web re-logs that day. A tracker-level config key (like `connection`) is
+   preserved by every web update (spread merges). Recommend tracker-level
+   config plus `auto: true` entries, and a decision on whether HealthKit-derived
+   days count as `auto` (they would then hide manual logging on the web, as
+   connections do).
+3. **`1.0` → `1` normalization** of foreign numeric values on re-encode is
+   semantically identical in atproto; confirm acceptable.
+4. **Unicode canonical equivalence.** Swift `==` merges NFC/NFD variants that
+   JS keeps apart. Recommend `utf8`-based equality only in dedupe/identity
+   spots (vocabulary, categories, choice distribution keys); confirm.
+5. **Optimistic `uri`.** Swift fills `uri` on optimistic entries where the JS
+   leaves it undefined. No JS path depends on its absence; confirm.
+6. **Game challenges.** `isChallengeEligible(game)` is true but the challenge
+   lexicons cannot carry it; the port follows the web (`CHALLENGE_SUBSTRATES`
+   without game). A lexicon change would be needed to enable them anywhere.
+7. **Bundling the lexicon JSON** into TrackerKit test resources (for 6.14)
+   duplicates the files; alternatively the test reads `../../../lexicons` by
+   relative path from the package. Pick one.

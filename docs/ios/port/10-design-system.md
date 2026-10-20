@@ -965,8 +965,10 @@ take `layout: LayoutMode? = nil` and fall back to the environment.
   native back button? **No** on pages with a SolidHero (the band is the top);
   **yes** elsewhere is acceptable, but then hide PageHeader's back row. Pick one
   per screen in the screen files; the default here is: tab roots custom
-  header, pushed sub-pages native back button with the parent's title (which
-  reads "‹ Friends", the same as BackLink) plus PageHeader's sub-page title.
+  header, pushed sub-pages native back button (the system decides whether it
+  shows the parent's title beside the chevron; VoiceOver names it either way,
+  which covers BackLink's "Back to Friends") plus PageHeader's sub-page title,
+  and swipe-from-the-edge to go back comes with it.
 - Sheets rise from the bottom: native `.sheet` with detents (§9.7).
 - Flow foot (New tracker, sheets): a bottom bar with 12/16/30 padding and a
   hairline on top holding the primary at 56pt and a secondary to its left:
@@ -1323,7 +1325,7 @@ The one button. D1, D4b, D7 to D16, DD4, DD5.
   | `onSolid` | `white` | `l.onWhite` | | D2b "Log 5.9 km" on a card |
   | `onSolidOutline` | clear | `l.onSolid` (text face) | 1.5pt `l.onSolidLine` inner | D2c "Change it first" |
   | `outline` | `surface` | `ink` (lg/md 18pt 700) | 1.5pt `lineField` inner | a secondary on the iPad canvas (DD4) |
-  | `text` | clear | inherits (`foregroundStyle`) | | "See all", "Edit", text links |
+  | `text` | clear | inherits (`foregroundStyle`) | | "See all", "Edit", text links; min height 44 at every size, padding 8, Rethink 15/20 at 700 (`sm` 14/20) |
 
 - Sizes: `lg` 56 high, radius 20, padding 22, display 20/24 at 800; `md` 52,
   radius 18, padding 20, display 18/22; `sm` 44, radius 14, padding 16, text
@@ -1414,9 +1416,10 @@ DD5.
   - `.nav` (switching views, e.g. List | Board): buttons; selected gets
     `.isSelected`; the screen switches its content (on iOS a view switch, not
     a route).
-  - `.filter` (Following | All | Discover): buttons with `.isToggle` semantics
-    is wrong for one-of-many; use `.isSelected` on the active one and a
-    container labelled "Show check-ins from".
+  - `.filter` (Following | All | Discover; the web's `aria-pressed` buttons):
+    buttons with `.isSelected` on the active one (not `.isToggle`: exactly one
+    is always on) in a container labelled by the screen ("Show check-ins
+    from").
   - `.radio` (a form value, How precise): `.accessibilityRepresentation {
     Picker(label, selection:) { … }.pickerStyle(.segmented) }` so VoiceOver
     reads it as a native segmented control (adjustable).
@@ -1862,3 +1865,1174 @@ DD1 (eye-slash).
   (`SPACE_COPY.notEncrypted`, the one constant; the type requires it).
 - Accessibility: plain text, icon hidden. Keep it visible next to the control
   it is about (do not move it into a hint).
+
+### 9.7 Overlays and feedback
+
+#### Toast, ToastRegion → `ToastView`, `ToastCenter`
+One toast, drawn (spec §10.5); the queue and timing are the store's
+(`state/toastStore.js`: `pushToast(message, type = 'info', ttl = 3500, action,
+{ dismissible })`, types `info` | `success` | `error`; an action toast gets a
+longer ttl; `dismissible: false` stands for a state and has no close button).
+- Swift: `ToastView(message:, tone: .default | .error, icon: ConceptIcon?,
+  action: (label: String, run: () -> Void)?, onDismiss: (() -> Void)?,
+  dismissLabel: "Dismiss")`; `ToastCenter` (an `@Observable` in the app, fed by
+  the TrackerKit toast queue) rendered by a **separate overlay `UIWindow`**
+  above the key window (pass-through except on toasts), so a toast stays
+  visible and live over sheets and full-screen covers, as the web's region is
+  left out of a sheet's inert sweep. `DesignSystem/Overlays/ToastView.swift`,
+  `ToastCenter.swift`.
+- Geometry: min height 52, radius 16, padding 4 4 4 16, gap 10, `surface`,
+  `ink` words 15/20 at 600 (8 vertical padding), a 1pt `line` ring plus the
+  dialog shadow; max width 520. Error: a 1.5pt `ink` ring and the 20pt `alert`
+  icon (never red), and VoiceOver hears "Error: " before the message. Action: a
+  44pt text button 15 at 800, underlined 2pt ("Undo", "See it"); dismiss: a
+  44pt bare `xmark` 16 in `dim` named **"Dismiss"**. `success` draws as
+  default (there is no success green).
+- Placement: phone: bottom, above the tab bar (and above a running clock strip
+  if shown), 16 from the sides, stacked 8 apart, centred; **while a sheet is
+  open, at the top** (under the safe area + 8) so it never covers the sheet's
+  last lines. iPad: bottom right, 24 from the edges, width min(420, …); while a
+  form sheet is open, kept to the band beside it.
+- Motion: rises 12pt with a fade over 240ms (fade only under reduce motion).
+- Accessibility: post `AccessibilityNotification.Announcement(message)` when a
+  toast appears (polite; errors with high priority); the toast itself is a
+  container whose action and dismiss are reachable; it does not steal focus.
+
+#### Sheet, ResponsiveSheet, Dialog, Modal → native presentations + `SheetScaffold`
+The phone bottom sheet (D4b, D14), and the iPad centred dialog (spec §10.4).
+- iOS idiom: present with `.sheet(isPresented:)` / `.sheet(item:)`; draw the
+  anatomy with `SheetScaffold(title:, description:, leading: some View,
+  showClose: true, closeLabel: "Close", closeDisabled: false) { body } footer: {
+  actions }`. `DesignSystem/Overlays/SheetScaffold.swift`.
+- Presentation modifiers (phone): `.presentationDetents` sized to content
+  (`.height(measured)` via `onGeometryChange`, plus `.large` when it scrolls),
+  `.presentationDragIndicator(.visible)` (replaces the 40×5 grabber and adds
+  drag-to-dismiss, which the web lacked), `.presentationCornerRadius(32)`,
+  `.presentationBackground(Palette.surface)`, `.interactiveDismissDisabled(
+  closeDisabled)`. iPad (`ResponsiveSheet`, `Dialog`): the same sheet becomes a
+  centred form via `.presentationSizing(.form)` (iOS 18+), width about 520
+  (`--dialog-max`), radius 26; no drag indicator.
+- Anatomy: the head (margin-top 14 under the drag indicator on phone): leading
+  (D4b's 40pt RowIcon) then titles: title display 26/30 at 800, −0.01em (24/28
+  with a leading icon), description 14/20 at 500 `dim` 4 below (13/18 at 600
+  with a leading icon: "This week: 14.1 of 20 km"); a 44pt `fill` close button
+  (`xmark` 18) named **"Close"**, inert while `closeDisabled` (e.g. a post on
+  its way). The body scrolls (padding 16 at the sides inside a 16 inset; 24 on
+  iPad). The foot (16 above, `HStack(spacing: 8)`): secondary on the left at
+  natural width, the primary `full` ("Cancel" + "Log 5.9 km"). Bottom padding
+  max(28, safe area + 12).
+- Behaviour: focus moves into the sheet (VoiceOver starts at the title:
+  `@AccessibilityFocusState` on the title, or the screen passes the field to
+  focus, the web's `initialFocus`, via `@FocusState`/`.defaultFocus`); on close
+  focus returns to the opener (native). A sheet opened as another closes hands
+  focus back to the first sheet's opener (native behaviour is close enough; if
+  VoiceOver lands nowhere, set accessibility focus on the opener in
+  `onDismiss`). Esc and Cancel: give the close/Cancel button
+  `.keyboardShortcut(.cancelAction)`. Stacked sheets: the topmost owns Esc.
+- The web's `inline` (a static picture for the gallery) is the gallery's
+  business on iOS: previews render `SheetScaffold` directly.
+- Accessibility: native modality (VoiceOver is confined to the sheet), title
+  is a header; the sheet is labelled by its title.
+
+#### Menu → `MoreMenu` (`Menu.jsx`)
+A small menu behind a "more" button (Report, Block, Leave). D13, D15, DD5.
+- Swift: a native `Menu` styled as an IconButton:
+  `MoreMenu(label: String, icon: ConceptIcon = .dots, variant: .bare | .fill,
+  items: [MenuItem])` with `MenuItem(title:, icon:, role: .destructive?,
+  disabled:, separated: Bool, action:)`; `separated` inserts a `Divider()`
+  (or a `Section`) before the item. `DesignSystem/Overlays/MoreMenu.swift`.
+- Native `Menu` gives what the web built by hand: the menu-button semantics,
+  arrow keys, typeahead, Esc, tap-outside, focus return, and placement that
+  flips near the screen edge (fixing the web's known gaps: not portaled, no
+  flip). Items: 15 at 600 with a leading icon in `ink3` (the system draws the
+  menu; its look is the platform's, which is right).
+- Label: the trigger's accessible name, e.g. **"More: mute or report"**, **"More:
+  report or block Sam"**, **"More: block or report"**. Choosing an item runs
+  after the menu closes (so a sheet it opens returns focus to the trigger).
+- Also available on long-press of the same content: add `.contextMenu` with the
+  same items on feed cards, tiles and rows (an iOS idiom the web cannot offer).
+
+### 9.8 Charts
+
+Plain numbers in; colours from the nearest label (environment). Every chart is
+one accessibility element with a text alternative: pass `label`, or one is
+composed from the data (TrackerKit `A11yText`, §13). Draw with SwiftUI shapes
+(`Path`, `Canvas`, `RoundedRectangle`) for exact geometry rather than Swift
+Charts (whose marks cannot do the dashed pending bar and soft stubs cleanly),
+and attach `.accessibilityChartDescriptor` (an `AXChartDescriptorRepresentable`
+built in `ChartAX.swift`) to MiniBars, MiniLine, TrendLine and HBar so
+VoiceOver users get Audio Graphs. Tones: `tint` (on a tile), `solid` (on a
+check-in card), `dark` (on the check-in page), `surface` (a page or panel).
+
+#### MiniBars (`charts/MiniBars.jsx`)
+A week of amounts as bars. D5 and DD3 "Run".
+- Swift: `MiniBars(values: [Double?], labels: [String]? = nil, longLabels:
+  [String]? = nil, todayIndex: Int? = nil, pending: Pending = .none
+  (.none | .half | .amount(Double)), max: Double? = nil, height: 56, fill:
+  Bool = false, tone: .tint | .solid | .dark, label: String? = nil, format:
+  (Double) -> String)`. `DesignSystem/Charts/MiniBars.swift`.
+- Geometry: one equal column per value, 5 apart, bottom-aligned in `height`
+  (BoardTile uses 52 on a phone half tile, 72 in D5's wide Run row). A value
+  bar: height `max(8, v/top × height)`, radius 6. An empty day (nil or ≤ 0): a
+  4pt stub, radius 2 (never a gap). Today empty with `pending`: a dashed 2pt
+  outline bar, radius 6, height half (`.half`) or `max(10, amount/top ×
+  height)`. `top = max(max ?? 0, all values, pending amount, ε)`. Day letters
+  under the bars (6 apart): 11/14 at 700, today's in the "now" colour.
+- Colours: tint: bar `l.mark`, stub `l.soft`, letters `l.ink`, today `ink`;
+  solid: bar `l.onSolid`, stub `onSolid @ 35%`, letters `l.onSolidDim`, today
+  `l.onSolid`; dark: bar `l.bright`, stub `checkinTrack`, letters
+  `checkinFaint`, today `checkinInk`. The pending outline uses the bar colour.
+- Text alternative (default): each day "Monday 8" / "Monday nothing" /
+  "Sunday not yet" (today empty with pending), joined with ", "; day names
+  from `longLabels`, else `labels`, else "Day 1"….
+
+#### MiniLine (`charts/MiniLine.jsx`)
+Ratings or scores as a line with dots. D2 card context, D5 and DD3 "Mood",
+DD2 side panel.
+- Swift: `MiniLine(values: [Double?], labels:, longLabels:, todayIndex:,
+  min: 1, max: 5, pending: Bool, baseline: Double?, height: 64, tone: .tint |
+  .solid | .dark, label:, format:)`. `DesignSystem/Charts/MiniLine.swift`.
+- Geometry: x at the centre of each column (`(i + 0.5)/n`); y with a 12%
+  padding top and bottom: `pad + (1 − t) × (100 − 2·pad)` in a 0…100 space,
+  `t = (v − min)/(max − min)` clamped (0.5 when max == min). The line is a
+  polyline per run of non-nil values (nil breaks it), stroke 3 (2.5 on solid
+  and dark), round caps and joins, constant width (draw in view space, not a
+  scaled path). Dots 9pt circles at each value; on solid/dark the last dot is
+  11pt in the "last" colour. `baseline`: a dashed 1.5pt line (dash 3, gap 5)
+  across the plot at its y. Today pending: a 13pt dashed (2pt) hollow circle
+  at today's x, at the baseline's y or the middle. Day letters 12/16 at 700.
+  BoardTile height 56 (phone), 70 (iPad).
+- Colours: tint: line and dots `l.mark`, hollow `l.tint`, pending `l.mark`,
+  baseline `l.soft`, letters `l.ink`/today `ink`; solid: line `l.onSolid` at
+  55% opacity, dots `l.onSolid`, hollow clear, baseline `onSolid @ 35%`,
+  letters `l.onSolidDim`/`l.onSolid`; dark: line and dots `l.bright`, last dot
+  `checkinInk`, pending `iconDim`, baseline `checkinTrack`, letters
+  `checkinFaint`/`checkinInk`.
+- Text alternative: as MiniBars ("Monday 3, Tuesday 4, …, Sunday not yet").
+
+#### DayBoxes (`charts/DayBoxes.jsx`)
+A yes/no streak as day boxes. D5 "Meditate", DD3 "Stretch"; project steps with
+`todo` (D5 "Kitchen reno").
+- Swift: `DayBoxes(days: [DayBoxState], columns: 7, size: .sm | .md, tone:
+  .tint | .solid, label: String? = nil, noun: String? = nil)`;
+  `enum DayBoxState { case done, missed, pending, future, todo }` (an unknown
+  state draws as future). `DesignSystem/Charts/DayBoxes.swift`.
+- Geometry: a grid of `columns` equal columns, gap 5 (`sm` 4); boxes 16 high,
+  radius 5 (`sm` 13, radius 4); 14 days wrap to two rows.
+- States: done filled `l.mark`; missed a 2pt inner outline in the miss-line
+  colour (mark 78% into the tint, §3.4; D5's weight, visible in dark); pending
+  a 2pt dashed outline in `l.mark`; future a 1.5pt `l.soft` outline at 60%
+  opacity; todo filled `l.soft`. On a solid: done `l.onSolid`, todo
+  `onSolid @ 40%`, missed outline `onSolid @ 55%`.
+- Text alternative: "5 of 6 days done" (+ ", today not yet" when one is
+  pending); the noun is "steps" when any box is todo; future boxes are not
+  counted in the total.
+
+#### Ring (`charts/Ring.jsx`)
+A daily count against its target, "5/8". D5 and DD3 "Water".
+- Swift: `Ring(value: Double, max: Double, size: 84, centre: AnyView? = nil,
+  label: String? = nil, unit: String? = nil)`. `DesignSystem/Charts/Ring.swift`.
+- Geometry: drawn on an 80-unit box scaled to `size` (80 on a phone tile, 84
+  on iPad): radius 33, stroke 8; the track a full `l.soft` circle; the arc
+  `l.mark`, round cap, from 12 o'clock clockwise
+  (`Circle().trim(from: 0, to: frac).stroke(…).rotationEffect(.degrees(-90))`);
+  no arc at 0; a full circle at ≥ 1. Centre: "5" display 22 at 800 `ink` with
+  "/8" at 14 in `l.ink`.
+- Text alternative: "5 of 8 today" (with a unit: "5 of 8 glasses today").
+
+#### TrendLine (`charts/TrendLine.jsx`)
+A measurement as one plain line, no dots. DD3 "Weight".
+- Swift: `TrendLine(values: [Double?], min: Double? = nil, max: Double? = nil,
+  height: 34, tone: .tint | .solid | .surface, label:, format:)`.
+  `DesignSystem/Charts/TrendLine.swift`.
+- Geometry: nils skipped (the line joins across them); x spread from first to
+  last index over the full width; y with a 10% pad (`pad + (1 − (v − lo)/(hi −
+  lo)) × (100 − 2·pad)`, 50 when flat); stroke 2.5, round caps and joins; no
+  line with fewer than two points. Colour: `l.mark` (tint and surface; on a
+  page it is the 3:1 mark), `l.onSolid` on a solid.
+- Text alternative: "From 72.0 to 71.4" (formatted first and last) or "No
+  entries yet".
+
+#### MonthGrid (`charts/MonthGrid.jsx`)
+A month as a calendar. D6, the DD3 inspector.
+- Swift: `MonthGrid(days: Int = 30, startWeekday: Int = 0 /* Monday */, done:
+  Set<Int>, today: Int? /* nil: month wholly past; 0: wholly ahead */,
+  weekdays: [String]? = nil, size: .md | .sm, label: String? = nil, monthName:
+  String? = nil)`. `DesignSystem/Charts/MonthGrid.swift`.
+- Geometry: 7 equal columns, gap 6 (`sm` 5); optional weekday letters 16 high
+  in `dim`; leading blanks for the first weekday; day cells 30 high radius 9
+  (`sm` 26, radius 8), day numbers 12 (`sm` 11) at 700 centred.
+- States: done `l.solid` with `l.onSolid` number and `solidRing`; today-and-done
+  the same plus a 2pt `surface` gap and a 2pt `ink` outer ring; past
+  (no entry) `sunken` with `dim`; today (no entry) a 2pt `ink` inner ring,
+  `ink` number; future a 1.5pt `rule` inner outline, `faint` number.
+- Text alternative, exactly as the web composes it: **"October: entries on
+  the 2nd, 4th, 7th. Today is the 18th"** (days joined with ", ", no "and";
+  ordinals 1st, 2nd, 3rd, 4th…, with 11th, 12th, 13th), or **"October: no
+  entries yet"**; the "October: " prefix only when a month name is given, and
+  ". Today is the …" only when today is in the month (`today > 0`).
+
+#### HBar (`charts/HBar.jsx`)
+A distribution in horizontal bars. D5 "Reading" (stacked), time by category
+and choice distributions (rows).
+- Swift: `HBar(segments: [HBarSegment(title:, value:, display:)], layout:
+  .stacked | .rows, total: Double? = nil, tone: .tint | .surface, label:
+  String?)`. `DesignSystem/Charts/HBar.swift`.
+- Stacked: one 12pt bar, radius 6, clipped; segments proportional to value
+  (min 4pt each), 2pt gaps, shades cycling `l.mark` (`l.solid` on a surface),
+  `l.mid`, `l.soft`. Text alternative: "Fiction 58%, Non-fiction 30%, Articles
+  12%" (shares rounded against `total` or the sum).
+- Rows: a `Grid` with three columns (name, bar, value) so names and bars line
+  up; row gap 10, column gap 12; name 14/20 at 700, value 14/20 at 800
+  right-aligned (`display` or the value); the bar a 10pt track (`l.soft`;
+  surface: `fill`), radius 5, fill `l.mark` (surface: `l.solid` with
+  `solidRing`) at `value / largest`, min 4pt when > 0. On a tint the words are
+  `l.inkDeep`. Rows are real text (one element per row: "Reading, 2h 25m");
+  the bars are hidden.
+
+#### ProgressBar (`ProgressBar.jsx`)
+A linear bar toward a goal. D6 hero, DD3 inspector, D16 level.
+- Swift: `ProgressBar(value: Double, max: Double = 1, tone: .label | .ink |
+  .onSolid, size: .md | .sm, label: String? = nil, valueText: String? = nil)`.
+  `DesignSystem/Charts/ProgressBar.swift`.
+- Geometry: a capsule 10 high (`sm` 8), fill clamped 0 to 100%. `label`: track
+  `l.tint`, fill `l.solid` with `solidRing`; `ink` (the level bar): track
+  `lineStrong`, fill `ink`; `onSolid`: track `onSolid @ 25%`, fill `l.onSolid`.
+- Accessibility: with `label`, an element with that label and the value
+  ("14.1 of 20 km"); without, hidden (the figures are printed beside it).
+
+### 9.9 Trackers and data
+
+#### Tile, TileSession, TileQuote (`Tile.jsx`)
+A board tile on the label's tint, drawn to fit what it tracks. D5, DD3, D15.
+- Swift: `Tile(color:, title:, offProfile: Bool = false, offProfileText:
+  ", off your profile", meta: String?, value: String?, unit: String?,
+  valueSize: .xl | .lg | .md | .sm, note: String?, caption: String?, action:
+  TileAction?, target: ActionTarget?, linkLabel: String?, selected: Bool =
+  false, size: .md | .lg | .auto, span: 1 | 2, layout: .column | .row) {
+  chart }`; `TileAction(label:, icon:, text:, pressed: Bool?, run:)`;
+  `TileSession(when:, rows: [String])`; `TileQuote(text:, when:)`.
+  `DesignSystem/Data/Tile.swift`, `TileSession.swift`, `TileQuote.swift`.
+- Geometry: `l.tint`, `ink` text. iPad: radius 24, padding 16/18, min height
+  140 (`lg` 164, `auto` none). Phone: radius 26, a half tile padding 14/16, min
+  height 150 (`md`). `layout: .row` (D5's wide Run): words on the left
+  (head, then figure and note at the foot), the chart filling the right,
+  aligned to the bottom, 12 apart. Head: the title 15/20 at 800 (wraps), an
+  eye-slash 14pt in `l.ink` when off the profile; `meta` at the right 13/18 at
+  700 `l.ink`, max 60% ("Average 3.3 · not rated today", "2 of 3 this week",
+  "-0.6 kg this month"). Figure 2 below: the number display 800, −0.02em: `xl`
+  44/44, `lg` 38/40 (tracking 0), `md` 34/36, `sm` 28/32 (4 below); the unit
+  14/20 at 700 `l.inkDeep` ("/ 20 km", "of 20 km", "days running"), 4 apart,
+  baseline-aligned, wrapping. Note 13/18 at 600 `l.inkDeep`, 4 below ("5.9 to
+  go tonight"). Foot at the bottom (8 above): the chart, and the action beside
+  it when there is one (12 apart, the chart taking the rest). Caption 12/16 at
+  700 `l.ink`, 6 below ("Next: splashback").
+- Action: one round 44pt `surface` button above the tile's own hit area,
+  `l.ink` icon ("+" for a counter, named "Add 1 to Water"), or worded (wraps
+  inside the tile, never overflowing: D15 "Track this too"); pressed: `l.solid`
+  with `l.onSolid` and `solidRing`.
+- States: static; linked/selectable (pressed/hover: tint 92% + mark, §3.4);
+  `selected` (the tile in the iPad inspector): a 2pt `canvas` gap then a 2pt
+  `ink` outer ring, and `.isSelected`.
+- Accessibility: with a target the **whole tile** is one button/link whose
+  label is `linkLabel` (BoardTile passes the model's summary plus "Show in the
+  panel" on iPad or "Open Run" on phone), the action stays a separate element;
+  the chart's text is inside the tile's element as its value. `offProfile`
+  appends ", off your profile". iOS idiom: `.contextMenu` on a tile (Log, Open,
+  Edit) and `.hoverEffect(.lift)` on iPad.
+
+**Tile kinds** (`utils/boardTiles.js#tileModel` returns a `kind`; the board
+screen maps it to the chart, `BoardTile.jsx`). The board port file builds the
+model; the design system must support each drawing:
+
+| Kind | Chart | What it tracks (example) | Phone | iPad |
+|---|---|---|---|---|
+| `bars` | `MiniBars` (day letters on phone only) | a weekly amount: Run "14.1" "/ 20 km", note "5.9 to go tonight" | wide row tile, `span 2`, `layout .row`, `valueSize .xl`, bars height 72 | column tile, height 52 bars, `size .lg` |
+| `ring` | `Ring` (80 / 84) + a "+" action | a daily count: Water "5/8" | half tile | tile |
+| `boxes` | `DayBoxes` (`sm` / `md`) | a yes/no streak: Meditate "13" "days", Stretch "5" "days running" (`valueSize .lg`) | half tile | tile |
+| `steps` | `DayBoxes` with `todo`, noun "steps" | a project: Kitchen reno "5 of 9", caption "Next: splashback" | half tile | tile |
+| `line` | `MiniLine` (56 / 70) with baseline | a rating: Mood, meta "Average 3.3 · not rated today" | wide (`span 2`, `size .auto`) | tile |
+| `trend` | `TrendLine` | a measurement: Weight "71.4" "kg", meta "-0.6 kg this month" | half tile | tile |
+| `split` | `HBar` stacked | time or choices by category: Reading "4h 10m" | half tile | tile |
+| `session` | `TileSession` | a workout (dataset): "Thursday", "Squat 5×5 · 80 kg" | half tile | tile |
+| `quote` | `TileQuote` | a list/journal: Garden log "“Garlic in, bed three…”" "Thursday" | half tile | tile |
+| `text` | none | anything else (value and note only), e.g. "No steps yet" | half tile | tile |
+
+A half tile on a phone shows no long meta and may use the model's compact
+value; a value longer than six characters steps down to `valueSize .sm`.
+
+- TileSession: "when" 12/16 at 700 `l.ink`, then rows 6 apart: min 30, padding
+  5/10, radius 10, `surface @ 65%` on the tint (§3.4), 13/18 at 700.
+- TileQuote: the note in curly quotes, 14/20 at 600 `l.inkDeep`, at most 3
+  lines (`.lineLimit(3)`), then "when" 12/16 at 700 `l.ink`; a figure with a
+  caption semantically: one element "“Garlic in, bed three.” Thursday".
+
+#### Ledger (`Ledger.jsx`)
+The week as a table, one row per tracker grouped by check-in. DD1 "This
+week".
+- Swift: `Ledger(caption:, days: [LedgerDay(short:, long:, isToday:)],
+  summaryLabel: "This week", groups: [LedgerGroup(id:, title:, rows:
+  [LedgerRow(id:, name:, color:, offProfile:, target: ActionTarget?, cells:
+  [LedgerCell], summary:)])], footnote: String?, footnoteKind: .offProfile |
+  .public | .space, minWidth: 620, nameWidth: 132, summaryWidth: 118, words:
+  LedgerWords = .default)`; `enum LedgerCell { case value(String, sr:
+  String?), done(sr:), note(sr:), nothing(sr:), pending(sr:), partial(String,
+  sr:), future(sr:) }`. `DesignSystem/Data/Ledger.swift`.
+- Geometry: a SwiftUI `Grid` (columns: name 132, one equal column per day,
+  summary 118) with 6pt horizontal and 5pt vertical spacing, min width 620; on
+  a phone (or a narrow iPad column) it scrolls sideways inside a horizontal
+  `ScrollView` (`.scrollBounceBehavior(.basedOnSize)`), extending 6pt past the
+  card padding. Day heads 12/16 at 700 `dim`, centred, no wrap; today's at 800
+  `ink` ("Today"). Summary head right-aligned with 10 leading. Group title
+  rows 13/18 at 700 `dim`, padding 12/4/2. Row heads: a 10pt `l.solid` dot with
+  `solidRing`, the name 15/20 at 700 (truncating), an eye-slash 14pt `dim` when
+  off the profile; with a target the name is a link whose hit area fills the
+  37pt row pitch. Cells 32 high, radius 10, centred, 13pt at 800, no wrap.
+  Summary 13/18 at 700 `ink3`, right-aligned, padding-left 10. Footnote: a
+  `PrivacyNote` of `footnoteKind` 10 below ("Mood is off your profile. The rest
+  is public. Dashed days are still to come tonight.").
+- Cells: `value` `l.tint` with `l.ink` text ("8", "71.8", "40m"); `done`
+  `l.tint` with a 15pt `l.mark` check; `note` `l.tint` with a 15pt `noteDoc` in
+  `l.ink`; `nothing` a 1.5pt `rule` inner outline (empty); `pending` a 2pt dashed
+  `lineDash` border (still to come tonight); `partial` a 2pt dashed `l.mark`
+  border with today's value so far in `l.ink`; `future` blank.
+- Hidden words (defaults, `LedgerWords`): **"Nothing"**, **"Done"**, **"A
+  note"**, **"Still to come tonight"**, **", so far"** (after a partial value),
+  **"Not yet"** (future), **", off your profile"** (after a name). A cell's
+  `sr` overrides.
+- Accessibility (no table semantics in SwiftUI): each data row is one element
+  labelled "Water" (+ ", off your profile"), with the value composed from the
+  cells and summary: "Monday 8, Tuesday 7, …, Today 5, so far. This week: 4
+  days at 8"; group titles are headers; the day heads are hidden (their long
+  names are in each row's value); the caption is the container's label. Add a
+  custom rotor per day if testing shows row-by-row reading is not enough.
+
+#### TrackerRow (`TrackerRow.jsx`)
+A tracker with its one-tap action on the right. D4.
+- Swift: `TrackerRow(color:, icon: ConceptIcon, name:, subtitle: String?,
+  target: ActionTarget?, action: TrackerRowAction?)` with
+  `TrackerRowAction(label: String?, text: String?, icon: ConceptIcon?, kind:
+  .tint | .toggle | .solid, pressed: Bool?, wide: Bool, target:
+  ActionTarget)`. `DesignSystem/Data/TrackerRow.swift`.
+- Geometry: min 58, padding 7/6, gap 12, a hairline under each row but the
+  last. Icon tile 36, radius 11, `l.solid` with `l.onSolid` 20pt glyph and
+  `solidRing`. Name 16/22 at 700 (one line), subtitle 13/18 at 500 `dim` (one
+  line): "5 of 8 glasses", "5-day streak", "Not rated yet · off your profile",
+  "14.1 of 20 km this week", "Last note Thursday", "1h 06m today". The open
+  target (icon, name, subtitle) is separate from the action.
+- Action: 64×44, radius 22, 15 at 800, gap 6. `tint`: `l.tint` with `l.ink`
+  ("Log", "Rate", "Note", or a "+" icon named "Add a glass of water");
+  `toggle`: clear with a 2pt `lineField` ring and a `dim` check (not done),
+  `l.tint` with an `l.mark` check (done, `pressed`); `solid`: `l.solid` with
+  `l.onSolid` and `solidRing` ("Stop" while a clock runs). `wide`: min 76,
+  padding 0 14, for a word with an icon ("▸ Start"). Pressed state for `tint`:
+  tint 85% + mark.
+- Accessibility: two elements: the row (button/link "Water, 5 of 8 glasses")
+  and the action ("Add a glass of water"; a toggle has `.isToggle` and
+  `.isSelected` when done). iOS idioms: in a `List`, `.swipeActions(edge:
+  .trailing)` offering the same one-tap action and "Log a past day" (the log
+  sheet), and `.contextMenu` with Open, Log, Edit. Haptic `.impact(.light)` on
+  the action; `.success` when a toggle completes a goal (the screen decides).
+
+### 9.10 Friends and You
+
+#### FeedCard, FeedReplies (`FeedCard.jsx`)
+A friend's check-in in the feed. D11 (phone), DD5 (iPad, thread inline).
+- Swift: `FeedCard(name:, badge: some View, initials: String?, avatarURL: URL?,
+  nameTarget: ActionTarget?, meta: String?, items: [FeedItem(id:, text:,
+  color:)], notes: [FeedNote(id:, tracker:, color:, text:)], notePrefix: "On",
+  likes: FeedLikes?(count: Int?, pressed: Bool, onToggle:), replies:
+  FeedReplies?(count: Int?, expanded: Bool?, onTap:), more: MoreMenu? ,
+  layout: LayoutMode?, headingLevel: 3) { thread }`;
+  `FeedRepliesView(replies: [FeedReply(id:, name:, initials:, text:, badge:,
+  more:)], text: Binding<String>, onSend:, replyTo: String?, fieldLabel:
+  String?, sendLabel: "Reply", note: "Replies are public, like the check-in.",
+  readOnly: Bool)`. `DesignSystem/Social/FeedCard.swift`, `FeedReplies.swift`.
+- Phone card: `surface`, radius 24, a 1.5pt `line` inner ring, padding
+  14/14/4 (14 at the bottom when there are no actions), gap 10. iPad: radius
+  26, a 1pt `fill2` ring, padding 18/20/12, gap 12.
+- Head: the person (avatar 40, iPad 44, then name and meta, gap 10/12), min 44
+  tall; the more menu at the right. Name 16/22 Rethink 800 (a link or button
+  when it opens the profile; the hit area covers the avatar and the words, the
+  focus lands on the name), then the badge (the supporter heart, outside the
+  link). Meta 13/18 at 500 `dim`: **"Evening check-in · 20:12"**.
+- Items: a wrapping row of `Chip(tone: .tint, color:)` 6 apart, text at 700
+  ("Run 8.4 km", "Water 8 of 8", "Meditate"); only what was logged, only what
+  is public. Labelled list **"Logged"**.
+- Notes: each a paragraph 15/21; the prefix "On Run" 13 at 800 in `l.ink` of
+  that tracker, 0.45em before the text ("On Run Canal loop, finally dry.").
+- Actions (−8 leading, 4 apart): like: 44 min, capsule, padding 0 10, 14 at
+  700; a heart (outline `ink3`; pressed: filled in **brick**'s `l.mark`,
+  always brick whatever the trackers' colours) and the count; replies: a
+  `bubble.left` 18 in `ink3` and the count. Hover `fill`.
+- Thread (iPad inline, under a hairline top, −8 sides, padding 12/8/4):
+  `FeedRepliesView`: each reply an avatar 32 and "**Sam Lee** Dry at last. Same
+  loop tomorrow?" 14/20 (6 down), an optional more menu at the end; the compose
+  row: min 48, padding 0 6 0 14, radius 16, `sunken` with a 1pt `lineField`
+  ring (2pt `ink` while focused), a text field 15pt, and a **"Reply"** button:
+  an `ink` 36pt pill inside a 44pt target, `onInk` 14 at 800 (disabled while
+  empty: `fillOn` with `dim`); under it the note 12/16 at 600 `dim`:
+  **"Replies are public, like the check-in."** `readOnly` shows replies only.
+- Strings and names: like button **"Like"** (unknown count), **"Like, 1 like"**,
+  **"Like, 3 likes"**; replies **"Replies"**, **"Replies, 1"**; more default
+  **"More"** (screens pass **"More: mute or report"**); the reply field is
+  named and prompted **"Reply to Mira"** (or `fieldLabel`, e.g. "Add a note",
+  or "Reply"). No scores on people: never "3 of 4".
+- Accessibility: the card is a container labelled by the name (a `.h3`
+  header); like is a toggle (`.isToggle`, `.isSelected` when liked), replies a
+  button with Expanded/Collapsed when inline. iOS idioms: double-tap-to-like is
+  **not** added (it hides the action); `.contextMenu` with Like, Reply, Mute,
+  Report; on phone the replies open a sheet (the thread), on iPad inline.
+
+#### Standings (`Standings.jsx`)
+A challenge's ranking. D13 (full), DD1 rail (compact).
+- Swift: `Standings(rows: [StandingRow(id:, rank:, name:, initials:, value:
+  String, fraction: Double, isYou: Bool, target: ActionTarget?)], color:
+  TrackerLabel, youLabel: "You", unit: String?, compact: Bool = false,
+  label: String?)`. `DesignSystem/Social/Standings.swift`.
+- Full rows: min 56, padding 0 10, radius 16, gap 10: rank 14 at 800 `dim`
+  (16 wide); a 32pt avatar (yours: `tone: .ink` with "You" at 11pt); the name
+  15/20 at 700 (one line; 800 for you) over a 6pt bar (track `sunken`, fill
+  `l.mid` at `fraction` of the width; yours: track `surface`, fill `l.solid`
+  with `solidRing`), 5 apart; the value 15 at 800, right, min 62 wide. Your
+  row sits on `l.tint` with its rank in `l.ink`.
+- Compact (the rail): rows 40 (44 with a link), radius 12, 14pt, no avatars,
+  no bars, gap 2, rank 14 wide.
+- Accessibility: an ordered list; each row one element: "Rank 3, You, 47.6 km"
+  (the hidden "Rank " and the `unit` read after the value); your row
+  `.isSelected`. A row with a target is a link whose hit area is the whole row.
+  Copy around it names ranks, not people ("4.4 km to 2nd").
+
+#### LevelCard (`LevelCard.jsx`)
+Your level on You. D16. Titles come from TrackerKit's port of
+`utils/leveling.js`; the screen passes them.
+- Swift: `LevelCard(level: Int, title: String?, xpToNext: Int?, nextLevel: Int?,
+  progress: Double, note: String?, target: ActionTarget?, label: String?)`.
+  `DesignSystem/Social/LevelCard.swift`.
+- Geometry: `sunken`, radius 24, padding 16/20, gap 8. Top row (wrapping,
+  baseline): **"Level 9"** display 26/30 at 800 with the title **"Committed"**
+  at 17 in `ink3`; at the right **"340 XP to 10"** 13/18 at 700 `ink3`, then a
+  16pt chevron in `iconDim` when it opens something. The `ink` ProgressBar `sm`
+  (the only ink on the card, decorative). Note 13/18 at 600 `ink3` ("23 days
+  checked in · only you see this"). Pressed/hover `fill`.
+- Accessibility: one element; label (default) **"Level 9, Committed. 340 XP to
+  level 10"** plus the note ("… 23 days checked in · only you see this.") when
+  it is a link; static: the same summary as the container label.
+
+### 9.11 The check-in
+
+#### Progress → `SegmentedProgress` (`Progress.jsx`)
+One segment per card. D2, D2b, DD2 (check-in); D8 (a light flow).
+- Swift: `SegmentedProgress(total:, current: /* 1-based */, states:
+  [SegmentState]? /* .done | .todo */, color: TrackerLabel?, surface: .checkin
+  | .light, layout: LayoutMode?, label: "Check-in progress", valueText:
+  String? /* default "Question 3 of 6" */, showCount: Bool, countText:
+  String?)`. `DesignSystem/Checkin/SegmentedProgress.swift`.
+- Geometry: equal segments 5 high (iPad 6), radius 3, gap 4 (iPad 5); the count
+  14/20 at 700, 14 after the bar ("3 of 6"). Check-in: done `white`, current
+  `l.bright` of the current card's label, to come `checkinTrack`, count
+  `checkinDim`. Light flow: done and current `ink`, to come `iconDim`, count
+  `dim`. A card saved for later stays `todo`. Colour changes fade in 120ms.
+- Accessibility: one element, label "Check-in progress", value **"Question 3 of
+  6"** (a flow passes **"Step 2 of 4"**); the printed count hidden.
+
+#### CheckinHero, CheckinCatchUp (`CheckinHero.jsx`)
+The next check-in on Home, the one dark thing on the page. D1, D1b, DD1.
+- Swift: `CheckinHero(name:, state: .due | .upcoming | .waiting | .partial |
+  .catchup, remaining: Int, done: Int, total: Int, nextTime: String?,
+  headline: String?, line: String?, streak: String?, streakTarget:
+  ActionTarget?, queue: [QueueChip(id:, name:, color:)], queueLabel: "In the
+  order it will ask", startLabel: String?, start: ActionTarget, startKey:
+  String?, layout: LayoutMode?, headingLevel: 2)`; `CheckinCatchUp(color:,
+  title: "One left from last night", text:, answerLabel: "Answer it now",
+  letGoLabel: "Let it go", answer:, onLetGo:)`.
+  `DesignSystem/Checkin/CheckinHero.swift`, `CheckinCatchUp.swift`.
+- Headlines (default, by state): `due` **"6 to go"** (`"\(remaining) to go"`);
+  `upcoming` **"Next at 20:30"** (or **"Nothing due"** without a time);
+  `waiting` **"One is waiting"** / **"3 are waiting"**; `partial` **"2 of 3
+  today"**; `catchup` **"One left from last night"** / **"2 left from last
+  night"**. Start labels: due **"Start"**, upcoming **"Start now"**, waiting
+  **"Answer now"**, partial **"Start"**, catchup **"Answer it now"**. The
+  caller writes `line` ("About 2 minutes"; iPad "About 2 minutes. It asks at
+  20:30, or start now.") and mentions a reminder only when this device has one
+  for that check-in (spec §10.10).
+- Phone (D1): `checkin` fill, `checkinInk` text, radius 32, padding 20/22, gap
+  14. Head: the name 14/20 at 700 `checkinDim` ("Evening check-in") and at the
+  right the streak 13/18 at 700 `checkinInk` with an 8pt white dot ("23-day
+  streak"), a link with a 44pt hit area when it opens. The big line display
+  48/50 at 800, −0.02em (catchup and upcoming step down to 40/44), then the
+  line 15/21 at 500 `checkinDim`, 2 apart. The queue: a wrapping row of 32pt
+  capsules on `checkinChip`, padding 0 12 0 9, gap 7, a 10pt `l.dot` dot and
+  the name 14 at 700 (6 apart). Start: 60 high, radius 20, `checkinOn` (white)
+  with `checkinOnInk`, display 20/24 at 800, the word and an `arrow.right` 20,
+  10 apart, full width, 2 above.
+- iPad (DD1): radius 30, padding 26/32/28, gap 18. The name 15; streak 14. The
+  middle row: words (number 60/62; waiting, catchup and upcoming at 48/50;
+  catchup/upcoming 40/44 when the hero is narrower than 520) and line 16/22,
+  then Start (padding 0 34, natural width) with **"or press Space"** (13/18 at
+  600 `checkinDim`, a `KbdHint("Space")`) centred under it; when they no
+  longer fit side by side (a long headline, a narrow hero) Start wraps to its
+  own full-width row with the hint centred under it (`ViewThatFits`). Queue
+  chips 36 high, padding 0 14 0 11, gap 8.
+- CheckinCatchUp (D1b): `l.tint` of the tracker left over, radius 22, padding
+  12/16, gap 10; title 16/22 Rethink 800; text 14/20 at 500 `l.inkDeep`
+  ("Garden log is open until noon, and will be dated Sunday."); actions:
+  "Answer it now" (44 min, padding 0 16, radius 14, `surface` with a 1.5pt
+  `lineField` ring, 15 at 800) and "Let it go" (text, 15 at 700).
+- Accessibility: the hero is a container labelled by its name (`.h2`) and
+  described by the big line; the queue a list labelled "In the order it will
+  ask" (each chip "Water"); Start a button "Start" (VoiceOver reads the
+  headline from the container first). `SurfaceTone.checkin`. Keyboard: Space
+  starts it on iPad (`.keyboardShortcut(.space, modifiers: [])` when shortcuts
+  are on).
+
+#### CheckinCard (`CheckinCard.jsx`)
+One card of a check-in. D2 (rating), D2b (amount), D2c (workout), DD2; spec
+§10.3 for yes/no, count, note and clock.
+- Swift: `CheckinCard(color:, icon: ConceptIcon, name:, offProfile: Bool,
+  offProfileLabel: "Off your profile", meta: String?, question:, hint:
+  String?, headingLevel: 1, context: some View, onBack: (() -> Void)?,
+  backLabel: "Back", backDisabled: Bool, onNote: (() -> Void)?, noteLabel: "Add
+  a note", no: (label: String, run: () -> Void)?, onLater: (() -> Void)?,
+  laterLabel: "Later", keys: Bool, peekColor: TrackerLabel?, layout:
+  LayoutMode?, enter: CardEnter? /* .forward | .back */) { input }`; the input
+  builder receives the question's accessibility focus binding.
+  `DesignSystem/Checkin/CheckinCard.swift`.
+- Phone (D2): fills the available height; `l.solid` with `l.onSolid`, radius
+  36, padding 22/20/12/22, `cardShadow` and `solidRing`;
+  `SurfaceTone.solid`. With `peekColor`, the next card peeks 16pt below (a
+  `l.solid` of the next label inset 16 at the sides, 18 from the top, radius
+  36, `solidRing`), drawn behind.
+- Head (min 40, gap 10): the icon in a 40pt `onSolidWash` circle (22pt glyph);
+  the name 16/22 at 700; at the right the **"Off your profile"** pill (28 high,
+  padding 0 10, radius 14, `onSolidWash2`, a 14pt eye-slash and 13 at 700) or
+  `meta` 14/20 at 600 right-aligned, max 60% ("This week: 14.1 of 20 km", "2 of
+  3 this week").
+- The question (the screen's `.h1`): display 40/44 at 800, −0.02em, 22 below
+  the head; the hint 15/21 at 600 `l.onSolidDim` 8 below ("Tap an answer to
+  log it and move on."). The body (16 above): `context` (a MiniLine `solid`)
+  centred in the free space above the input; the input at the bottom (a
+  `VStack(spacing: 10)`).
+- Foot (10 above, wrapping, 4/12 gaps): **"‹ Back"** (a 18pt chevron,
+  disabled on the first card at 55%), in the middle **"Add a note"** (pencil 17)
+  and the real no ("No run today", "No training today"), and **"Later"** at the
+  right. Each 44 min, padding 0 6, radius 14, 15/20 at 700; pressed: an
+  `onSolidWash` fill.
+- iPad (DD2): natural height (not filling), padding 30/32/18; icon 44 (24pt
+  glyph); name 17; pill 30 high, radius 15, padding 0 12; question 48/52, 26
+  below; hint 16/22; body 36 above, context 24 above the input; foot 14 above;
+  with `keys`, hints after Back (←), Add a note (N) and Later (L).
+- Enter: slides in from the right (`forward`) or left (`back`), 48pt with a
+  fade, 220ms ease-out; a 120ms fade under reduce motion. Swapping cards and
+  the exit belong to the screen (`.id(card.id)` + `.transition`).
+- Accessibility: the card is a container labelled by the question and
+  described by the hint. When a card replaces another, the screen moves
+  VoiceOver focus to the new question (`@AccessibilityFocusState`) or to the
+  input; when "Add a note" opens, to the note field. Keyboard (iPad, shortcuts
+  on): 1 to 5 answer a rating, ← back, N note, L later, Esc leave.
+
+#### RatingInput (`RatingInput.jsx`)
+Five answers, 1 to 5 left to right, each with its word. D2, DD2.
+- Swift: `RatingInput(options: [RatingOption] = .default /* Awful, Low, Okay,
+  Good, Great */, value: Int?, onChange: (Int) -> Void, label: String,
+  surface: .card | .page, layout: LayoutMode?, digitKeys: Bool = true)`.
+  `DesignSystem/Checkin/RatingInput.swift`.
+- Geometry: a five-column grid (gap 8; iPad `min(10, 3%)`). Each answer 132
+  high on a card (96 on a page), radius 20 (iPad 22), padding 12/0 (iPad 14):
+  the number display 32/34 (iPad 36/38) at the top, the word 14/20 at 700 (iPad
+  16 at 800; back to the phone metrics in a column narrower than 360) at the
+  bottom, centred, hyphenating a long custom word. Card: unselected `l.glass`
+  with `l.onSolid`; the logged answer `white` with `l.onWhite`; pressed/cursor
+  `glass` + `onSolid @ 14%`. Page: `l.tint` with `l.ink`; logged `l.solid` with
+  `l.onSolid` and `solidRing`; cursor tint 90% + ink.
+- Behaviour: a tap logs (calls `onChange`) and the screen moves on; haptic
+  `.selection`. On a hardware keyboard, arrows/Home/End move the cursor
+  **without logging**; Space/Return or a digit (1 to 5) logs. VoiceOver
+  swipes move between answers; a double-tap logs.
+- Accessibility: a container labelled by the question; each answer a button
+  named **"4, Good"**; **only the logged answer** has `.isSelected` (a reader
+  never hears "selected" for something not recorded). Default words: **Awful,
+  Low, Okay, Good, Great**.
+
+#### AmountInput (`AmountInput.jsx`)
+One big value you drag or type, with nudges, quick picks and a primary "Log
+5.9 km". D2b (card), D4b (page).
+- Swift: `AmountInput(value: Binding<Double>, step: Double = 1, range:
+  ClosedRange<Double>? (min 0), unit: String?, label: String, picks:
+  [PickOption<Double>], picksLabel: "Quick picks", onLog: ((Double) ->
+  Void)?, logLabel: String?, showLog: Bool = true, hint: String?, lessLabel:,
+  moreLabel:, surface: .card | .page, color: TrackerLabel?, format:, dragStep:
+  CGFloat = 8)`. `DesignSystem/Checkin/AmountInput.swift`.
+- Geometry: the dial row (padding 8/0/14, gap 8): a 56pt nudge (page 52),
+  circle, `onSolidWash` with `l.onSolid` (page `fill` with `ink`), 22pt minus;
+  the number centred, display **96/100** at 800, −0.03em (page **76/80**),
+  `l.onSolid` (page `ink`), one line, the unit under it 18/22 at 700 (page 16,
+  `dim`); the plus nudge. Then the hint 13/18 at 600 centred (`l.onSolidDim`;
+  page `dim`) ("Drag the number, or tap it to type"), the PickGroup (on a card:
+  `onCard`), and the Log button: 60 high (page 56), radius 20, `white` with
+  `l.onWhite` on a card, `l.solid` with `l.onSolid` and `solidRing` on a page,
+  display 20/24 at 800, **"Log 5.9 km"** by default (`"Log \(format(value))
+  \(unit)"`). `showLog = false` leaves Log to a sheet's foot (D4b).
+- Behaviour: drag the number sideways (one step per 8pt, after 4pt of movement)
+  with `DragGesture(minimumDistance: 4)`; a tap swaps in a `TextField`
+  (`.decimalPad`, the current value selected so typing replaces it; on a
+  hardware keyboard a digit starts a new value with that digit); Return or
+  leaving keeps it (rounded to the step, clamped), Esc reverts. Nudges step by
+  `step`; at a limit they are disabled at 45% opacity. Picks set the value
+  (one can read "5.9 km" with sub "reaches 20"). Haptic `.selection` per step
+  while dragging (throttled) and on picks.
+- Accessibility: the number is adjustable: label `label` ("Distance in km"),
+  value **"5.9 km"**, increment/decrement one step; the hint is its
+  `accessibilityHint`. Nudge names default **"0.1 km less"** / **"0.1 km
+  more"** (`"\(format(step)) \(unit) less"`). The editing field is labelled the
+  same.
+- Logging rule (spec §5, data-map §2.2, TrackerKit): every path logs the day's
+  **total**, never a delta; a 0 is never logged (the real no is the no).
+
+#### RepeatForm (`RepeatForm.jsx`)
+The fast path for a workout (dataset) card: "Same as Thursday?". D2c.
+- Swift: `RepeatForm(title:, rows: [(name: String, detail: String)],
+  repeatLabel: "Log the same again", onRepeat:, editLabel: "Change it first",
+  onEdit: (() -> Void)?, surface: .card | .page, headingLevel: 2)`.
+  `DesignSystem/Checkin/RepeatForm.swift`.
+- Geometry: a panel, padding 16, radius 24, gap 10, `onSolidWash` with
+  `l.onSolid` (page: `l.tint` with `ink`). Title 15/20 Rethink 800 ("Same as
+  Thursday?"). Rows 6 apart: min 40, padding 8/12, radius 12, `onSolid @ 12%`
+  (page `surface @ 65%`), name 15/20 at 700 left ("Squat"), detail right, no
+  wrap ("5 × 5 · 80 kg"). Repeat: 56 high, radius 18, `white` with `l.onWhite`
+  (page `l.solid`/`l.onSolid` with ring), display 19 at 800. Change it first:
+  44 min, radius 14, a 1.5pt `l.onSolidLine` ring (page `lineField`), 15 at 800.
+- Accessibility: title `.h2` (the card question is the `.h1`); rows read
+  "Squat, 5 × 5 · 80 kg".
+
+#### YesNoInput (`YesNoInput.jsx`)
+Two large buttons, Yes and the real no (spec §10.3, not drawn).
+- Swift: `YesNoInput(value: YesNo?, onYes:, onNo:, yesLabel: "Yes", noLabel: "No,
+  not today", label: String, surface: .card | .page, layout: LayoutMode?)`.
+  `DesignSystem/Checkin/YesNoInput.swift`.
+- Geometry: two columns, gap 8 (iPad 10); each 132 high (page 104), radius 20
+  (iPad 22), padding 16/12/14; a 30pt check (stroke 2.8) or dash at the top,
+  the word at the bottom: "Yes" display 20/24 at 800, "No, not today" 18/22.
+  Card: `l.glass`/`l.onSolid`; the answer already logged: `white`/`l.onWhite`.
+  Page: `l.tint`/`l.ink`; logged `l.solid`/`l.onSolid` with ring.
+- Behaviour: a tap logs and the screen moves on (D-21: "No" writes a recorded
+  miss for a yes/no tracker). Haptic `.impact(.light)`.
+- Accessibility: a container labelled by the question; two toggles-as-buttons
+  with `.isSelected` on an answer already logged when you come back. Focus
+  lands on the logged answer, else Yes.
+
+#### CountInput (`CountInput.jsx`)
+The number with minus and plus (spec §10.3, not drawn).
+- Swift: `CountInput(value: Binding<Double>, range:, step: 1, unit: String?,
+  target: String? /* "of 8" */, label:, picks:, picksLabel: "Quick picks",
+  onLog: ((Double) -> Void)?, logLabel: String?, lessLabel: "One less",
+  moreLabel: "One more", surface:, color:)`.
+  `DesignSystem/Checkin/CountInput.swift`.
+- Geometry: as AmountInput's dial, but the number is a `TextField`
+  (`.numberPad`, or `.decimalPad` with a decimal step) styled 96/100 (page
+  76/80), transparent, a wash (`onSolidWash`; page `sunken`) while focused;
+  under it the unit line 18/22 at 700 ("glasses of 8"). Picks and an optional
+  Log (**"Log 6 glasses"** by default; omit `onLog` when a tap on plus is the
+  log).
+- Accessibility: the field is adjustable (label "Glasses of water today", value
+  "6 glasses"); nudges **"One less"** / **"One more"**, disabled at a limit.
+
+#### NoteInput (`NoteInput.jsx`)
+A text area with Log (spec §10.3), also the "Add a note" field.
+- Swift: `NoteInput(text: Binding<String>, onLog: ((String) -> Void)?, logLabel:
+  "Log", allowEmpty: Bool = false, label: String?, hideLabel: Bool, prompt:
+  String?, minLines: 4, maxLength: Int?, surface: .card | .page, focus:)`.
+  `DesignSystem/Checkin/NoteInput.swift`.
+- Geometry: a column, gap 10. Label 13/18 at 700 (`l.onSolidDim`; page `dim`).
+  The field min height 120, padding 14/16, radius 16, 16/22 at 500: on a card
+  `onSolidWash` with a 1.5pt `l.onSolidLine` ring (3:1) and `l.onSolid` text
+  (prompt `l.onSolidDim` at 85%); focused: a 2.5pt `l.onSolid` ring. Page:
+  `surface`, 1pt `lineField`, `ink`, focused 2pt `ink`. The char count
+  (TextArea's rule and words) 13/18 at 600, right. Log: 60 high (page 56),
+  radius 20, `white`/`l.onWhite` (page `l.solid` with ring), display 20/24 at
+  800; disabled while empty unless `allowEmpty` (card: `onSolidWash` with
+  `l.onSolidDim`; page: `fillOn` with `dim`).
+- Behaviour: Return adds a line; Cmd-Return logs (hardware keyboard,
+  `.keyboardShortcut(.return, modifiers: .command)`). A screen can focus it
+  after "Add a note" or as a sheet's first field.
+- Accessibility: labelled by the card's question (or `label`), described by
+  the hint and the count.
+
+#### ClockFace, formatElapsed (`ClockFace.jsx`)
+A time tracker's clock (spec §10.3). The caller ticks `elapsed` and owns the
+clock (the running timer singleton lives in the store).
+- Swift: `ClockFace(running: Bool, elapsed: Int /* seconds */, line: String?,
+  onStart:, onStop:, startLabel: "Start", stopLabel: "Stop", categories:
+  [PickOption<String>], category: String?, onCategory:, categoriesLabel:
+  "Category", timerLabel: "Time", surface: .card | .page)`. Drive the tick with
+  `TimelineView(.periodic(from: startedAt, by: 1))` in the screen.
+  `DesignSystem/Checkin/ClockFace.swift`.
+- Geometry: the face (padding 8/0/14, gap 2): elapsed display 84/90 at 800,
+  −0.03em (page 68/72), one line, `l.onSolid` (page `ink`); the line 16/22 at
+  700 `l.onSolidDim` (page `dim`) ("Since 19:24", "1h 06m today"). Categories:
+  a PickGroup (`onCard` on a card), up to 3 columns, locked while running (the
+  chosen one stays enabled, the rest disabled). Start/Stop: 60 high (page 56),
+  radius 20, display 20/24 at 800, a 16pt glyph and the word 10 apart. Start:
+  `white`/`l.onWhite` with `play.fill`; Stop: `onSolidWash` with a 2pt
+  `l.onSolid` ring and `stop.fill` (page: Start `l.solid`/`l.onSolid` with
+  ring; Stop `l.tint`/`l.ink` with a 2pt `l.ink` ring), so Start and Stop
+  never look alike.
+- `formatElapsed` (TrackerKit): **"0:42"**, **"12:05"**, **"1:06:12"** (hours
+  only when > 0; minutes unpadded without hours, padded with; seconds always
+  two digits). Spoken: **"1 hour 6 minutes 12 seconds"**, zero parts omitted,
+  "0 seconds" for zero.
+- Accessibility: the time is one element labelled **"Reading, 1 hour 6
+  minutes"** (`"\(timerLabel), \(spoken)"`) with `.updatesFrequently`; it is
+  never announced each second. Haptic `.impact(.heavy)` on Start and Stop. Live
+  Activity / Dynamic Island for a running clock is a separate feature (see the
+  clock and widgets port files), not this primitive.
+
+#### UndoStrip (`UndoStrip.jsx`)
+The last answer, still changeable, until the next. D2b, D2c, DD2.
+- Swift: `UndoStrip(text: String?, onUndo: (() -> Void)?, undoLabel: "Undo",
+  onNote: (() -> Void)?, noteLabel: "Add a note", layout: LayoutMode?, keys:
+  Bool, undoKey: String?)`. `DesignSystem/Checkin/UndoStrip.swift`.
+- Phone (D2b): a full-width strip 48 high, radius 16, padding 0 4 0 14, gap 8,
+  `checkinStrip`, `checkinInk`: a 16pt check and the text 14/20 at 700 (one
+  line) **"Mood: Good"**, then **"Undo"** and **"Add a note"** buttons (40 drawn
+  in a 44 target, padding 0 10, radius 12, 14 at 800; pressed `checkinChip`).
+- iPad (DD2): a centred pill 44 high, radius 22, padding 0 5 0 16, gap 10; text
+  15 at 600; buttons 34 drawn (44 target), radius 17, on `checkinChip`
+  (pressed `checkinKey`); an optional key hint after Undo.
+- Accessibility: when `text` changes, post an announcement of the text only
+  ("Mood: Good"); the buttons are separate elements and are not re-read on each
+  answer. `SurfaceTone.checkin`. Always mounted while the check-in runs (empty
+  until the first answer).
+
+#### CheckinQueue (`CheckinQueue.jsx`)
+The iPad check-in's left column: the queue in the order it asks. DD2
+"Tonight".
+- Swift: `CheckinQueue(title: String?, headingLevel: 2, items: [QueueItem(id:,
+  name:, color:, state: .done | .current | .todo, reading: String?, onSelect:
+  (() -> Void)?, selectLabel: String?)], nowLabel: "Now", doneLabel: "Done")`.
+  `DesignSystem/Checkin/CheckinQueue.swift`.
+- Geometry: a 240pt column (hidden in compact width). Title 13/18 at 700
+  `checkinDim`, inset 12, 10 below. Rows 44 min, padding 0 12, radius 14, gap 10,
+  15/20 at 600, 2 apart: a 16pt mark column; done: a check, `checkinInk2`, the
+  reading at the right 13/18 ("8 of 8", or "Done"); current: on `checkinChip`,
+  `checkinInk` at 800, a 10pt `l.dot`, **"Now"** 13/18 at 700 `checkinDim`;
+  to come: the 10pt `l.dot`, `checkinFaint`.
+- Accessibility: a container labelled by the title; the current row
+  `.isSelected` with value "Now"; a done item with `onSelect` is a button named
+  **"Water, 8 of 8. Change it"**; a done item without it reads "Water, done".
+
+#### CheckinPanel (`CheckinPanel.jsx`)
+A context panel in the iPad check-in's right column. DD2 "Mood, this week",
+"Your note yesterday".
+- Swift: `CheckinPanel(title:, headingLevel: 2, text: String?, note: String?) {
+  chart }`. `DesignSystem/Checkin/CheckinPanel.swift`.
+- Geometry: `checkinRaised`, radius 24, padding 18, `checkinInk`; title 13/18
+  at 700 `checkinDim`; text 15/21 at 500, 8 below ("Long day, good dinner with
+  Sam."); the chart (a `MiniLine(tone: .dark)`) 14 below; note 13/18 at 600
+  `checkinDim`, 12 below ("Average 3.3. Yesterday: Good."). Panels stack in a
+  240pt column labelled "Context", hidden in compact width.
+
+### 9.12 Shell
+
+#### TabBar → native `TabView` (`shell/TabBar.jsx`)
+The phone's bottom bar: Home, Trackers, Friends, You (D1).
+- Swift: in the shell (`App/RootView.swift`, the shell port file):
+  `TabView(selection: $tab) { Tab("Home", systemImage: "house", value:
+  .home) { … } … }` with `.tint(Palette.ink)`. Badges: `.badge(n)` on a tab
+  (the web shows "99+" above 99 and names it ", 3 new"; iOS draws its own
+  badge; set `.accessibilityValue("3 new")` on the tab content if VoiceOver
+  should hear the web's words).
+- Design notes: the web draws a 60×30 `fillOn` pill behind the current icon
+  and the word at 800; iOS 26+ draws its own selected state (Liquid Glass) and
+  that is the native idiom: do not redraw it. The web's 84pt height with the
+  home indicator is the system's to decide. Label 12pt is the system's
+  (Dynamic Type via the large-content viewer).
+- DESTINATIONS (`shell/navIcons.jsx`): `[home "/" Home, trackers "/trackers"
+  Trackers, friends "/friends" Friends, you "/profile" You]`. In Swift:
+  `enum Destination: Hashable, CaseIterable { case home, trackers, friends, you
+  }` with `title` and `systemImage`, in `DesignSystem/Shell/Destinations.swift`.
+
+#### Sidebar → `SidebarColumn` (`shell/Sidebar.jsx`)
+The iPad navigation column: brand · the four places · New tracker (N) · the
+next check-in as a dark "6 to go · Start" button (on pages other than Home) ·
+your account at the bottom · the sync status. DD1, DD3, DD5.
+- Swift: the sidebar column of the shell's `NavigationSplitView`:
+  `SidebarColumn(appName: "[App name]", selection: Binding<Destination>,
+  badges: [Destination: Int], newTracker: (label: "New tracker", kbd: "N",
+  run:), checkin: SidebarCheckin?(name:, text:, startLabel: "Start", run:),
+  account: SidebarAccount?(name:, handle:, initials:, avatarURL:, run:),
+  sync: some View)`; `.navigationSplitViewColumnWidth(232)`.
+  `DesignSystem/Shell/SidebarColumn.swift`.
+- Geometry (232 wide, `surface`, a 1pt `rule` on the right; padding 28/16/24,
+  sections 24 apart): brand: a 34pt `checkin` rounded square (radius 11, a 1pt
+  `solidRing`) holding a 12pt white dot with a 4pt `white @ 22%` halo, then the
+  app name display 18/22 at 800 ("[App name]" until D-14). Nav: 44pt rows, 4
+  apart, padding 0 12, radius 14, gap 12, 20pt icon, 15/20 at 700 `ink3`;
+  current: `fillOn`, `ink`, 800; badge: a 22pt `ink` capsule with `onInk` 12 at
+  800. Use a `List(selection:)` with `.listStyle(.sidebar)` and custom rows,
+  or a plain `VStack` of buttons; either way selection is `.isSelected`.
+  New tracker: 44 min, padding 0 10 0 12, radius 14, a 1.5pt `line` ring, gap
+  10, `plus` 18 and "New tracker" 15 at 700, the `KbdHint("N")` at the right.
+  Check-in: the name 12/16 at 700 `dim` (hidden from VoiceOver, it is in the
+  button's name), then a 44pt button, radius 14, `checkinSidebar` fill,
+  `checkinInk`, a 1pt `solidRing`: "6 to go" 14 at 800 on the left, and "Start
+  →" (14 arrow) on the right on `checkinSidebarGo` (clear in light, the white
+  pill in dark) with `checkinSidebarGoInk`. Account (pinned to the bottom with
+  `.safeAreaInset(edge: .bottom)`): padding 8, radius 14, a 36pt avatar
+  (Gabarito), name 14/20 at 800 and handle 12/16 at 500 `dim`, both one line.
+  Sync: 12/16 at 600 `dim` under it (the shell's sync words: "Offline",
+  "Offline · 3 changes to sync", "Syncing", "Syncing 3 changes"; nothing when
+  synced).
+- Accessibility: the check-in button is named in the order it reads: **"6 to
+  go, Start Evening check-in"**; nav items `.isSelected` when current; the
+  badge ", 3 new" in the item's value. Keyboard: N opens New tracker (when
+  shortcuts are on).
+
+#### FocusBar (`shell/FocusBar.jsx`)
+The top bar of a flow: the way out, progress or a title, the step count. D2,
+DD2 (check-in), D8, DD4 (New tracker).
+- iOS idiom: put it in the flow's toolbar rather than drawing a bar:
+  `ToolbarItem(placement: .topBarLeading)` the exit, `.principal` the
+  `SegmentedProgress` (or the title), `.topBarTrailing` the count (iPad: the
+  context, "Evening check-in"). Wrap the flow in a `NavigationStack` inside the
+  `fullScreenCover`. For the check-in: `.toolbarBackground(Palette.checkinPage,
+  for: .navigationBar)`, `.toolbarColorScheme(.dark, for: .navigationBar)`.
+  Also provide a drawn `FocusBar` view for places a toolbar cannot reach.
+  `DesignSystem/Shell/FocusBar.swift`.
+- Swift: `FocusBar(surface: .checkin | .light, layout: LayoutMode?, exit:
+  FocusExit(label: "Leave" | "Cancel", accessibilityLabel: String?, kbd:
+  "Esc"?, run:), progress: SegmentedProgress?, title: String?, step: String?,
+  context: String?)`.
+- Phone: only a 44pt `xmark` (20) for the exit, named by its accessibility
+  label (**"Leave the check-in. Answers so far are saved"**; New tracker:
+  "Cancel"); the progress bar fills the middle with the count "3 of 6" (14 at
+  700) at the right in a 44 slot; padding 10 below the safe area, 12 right, 6
+  left (so the ring stays on screen). iPad check-in: the exit with its word and
+  `KbdHint("Esc")` ("✕ Leave Esc"), the progress (max 640) with "3 of 6"
+  centred, the context at the right (15, truncating). iPad light flow (DD4):
+  a 64pt `surface` bar with a hairline, the title display 18/22 at 800 in the
+  middle ("New tracker"), the step at the right ("2 of 4").
+- Accessibility: the step count is hidden when the progress already says it;
+  Esc (`.keyboardShortcut(.cancelAction)`) runs the exit.
+
+#### StepList (`StepList.jsx`)
+The steps of an iPad flow beside its form. DD4: What kind · Details · Goal ·
+When and who.
+- Swift: `StepList(steps: [FlowStep(id:, title:, value: String?, state: .done |
+  .current | .todo, onSelect: (() -> Void)?)], label: "Steps", changeLabel:
+  "Change it")`. Hidden in compact width (the FocusBar's "2 of 4" carries it).
+  `DesignSystem/Shell/StepList.swift`.
+- Geometry: rows min 60, padding 8/10, radius 16, gap 12, 4 apart: a 30pt disc
+  (to come: a 1.5pt `lineField` ring with the number in `dim`, 14 at 800; done:
+  `fillOn` with a 14pt check in `ink`; current: `ink` with `onInk` number), the
+  title 15/20 (700; 800 when done or current) and the chosen value 13/18 at 500
+  `dim` under it ("An amount"). Current: a `surface` card with a 2pt `ink`
+  inner ring. Done rows with `onSelect` are buttons (hover/focus `fill`).
+- Accessibility: a container labelled **"Steps"**; each step "Step 1, done:
+  What kind"; a done step that goes back is named **"What kind: An amount.
+  Change it"**; the current step `.isSelected`.
+
+---
+
+## 10. Every user-visible string the primitives own
+
+Copy is normative (spec §7: sentence case, no exclamation marks, no em dashes
+in UI copy, units after values, the three visibility words exactly). These are
+the defaults the primitives supply; screens pass the rest. Keep them in one
+`DesignStrings` enum (or a String Catalog with these as the English source) so
+they are never retyped. `•` marks text a reader hears but that is not drawn.
+
+| Primitive | String | When |
+|---|---|---|
+| Swatches | Colour | the group's default name |
+| Swatches | Brick, Slate, Mustard, Moss, Plum, Kraft, Grey | each swatch's name and tooltip |
+| PickGroup, AmountInput, CountInput | Quick picks | the picks group's name |
+| AmountInput | Log 5.9 km | default Log label (`Log <value> <unit>`) |
+| AmountInput, Stepper | 0.1 km less • / 0.1 km more • | default nudge names (`<step> <unit> less/more`), e.g. "1 km less" |
+| CountInput | One less • / One more • | nudge names |
+| CountInput | Log 6 glasses | default Log label |
+| DayPicker | Day • | the legend (hidden) |
+| DayPicker | Today, Yesterday, Pick a day | the chips |
+| DayPicker | Which day | the date field's label |
+| Field | · | between a label and its note ("How precise · fixed once you log") |
+| TextArea, NoteInput | 1 character left / 40 characters left | the count, in the last 20% (or always with `showCount`) |
+| SearchField | Search • | default field name |
+| SearchField | Clear search • | the clear button |
+| Chip | Remove 5 km • | an editable chip's remove button (`Remove <text>`, else "Remove") |
+| Section | See all, Groups and challenges • | the action's name gets ", <title>" |
+| BackLink | Back to Friends • | the back link's name ("Back to " + the visible word) |
+| Skeleton | Loading • | default LoadingRegion announcement |
+| Toast | Dismiss • | the close button |
+| Toast | Error: • | before an error toast's message |
+| Toast region | Notifications • | the region's name |
+| Sheet | Close • | the close button |
+| Menu | More • | a plain more button's default name (screens pass "More: mute or report", "More: report or block Sam") |
+| MiniBars, MiniLine | Monday 8, Tuesday nothing, Sunday not yet • | composed chart text; "Day 1" when no names |
+| DayBoxes | 5 of 6 days done, today not yet • | composed text; "steps" when any box is todo |
+| Ring | 5 of 8 today • | composed text; with a unit "5 of 8 glasses today" |
+| TrendLine | From 72.0 to 71.4 • / No entries yet • | composed text |
+| MonthGrid | October: entries on the 2nd, 4th, 7th. Today is the 18th • / no entries yet • | composed text (month name prefix only when given) |
+| HBar | Fiction 58%, Non-fiction 30% • | composed text (stacked) |
+| Tile | , off your profile • | after the title when off the profile |
+| Ledger | This week | the summary column's head |
+| Ledger | Nothing • Done • A note • Still to come tonight • , so far • Not yet • , off your profile • | hidden cell and name words |
+| FeedCard | On | before a note's tracker ("On Run") |
+| FeedCard | Logged • | the items list's name |
+| FeedCard | Like • / Like, 1 like • / Like, 3 likes • | the like button |
+| FeedCard | Replies • / Replies, 1 • | the replies button |
+| FeedReplies | Reply | the send button |
+| FeedReplies | Reply to Mira (prompt and name) / Reply | the reply field |
+| FeedReplies | Replies are public, like the check-in. | the privacy line under the field |
+| Standings | You | your avatar's word |
+| Standings | Rank 3 • | before each rank |
+| LevelCard | Level 9 Committed / 340 XP to 10 | drawn |
+| LevelCard | Level 9, Committed. 340 XP to level 10 • | default summary |
+| Progress | Check-in progress • | the bar's name |
+| Progress | Question 3 of 6 • / Step 2 of 4 • | the value (check-in / a flow) |
+| Progress | 3 of 6 | the printed count (hidden from VoiceOver) |
+| CheckinHero | 6 to go / Next at 20:30 / Nothing due / One is waiting / 3 are waiting / 2 of 3 today / One left from last night / 2 left from last night | the big line per state |
+| CheckinHero | Start / Start now / Answer now / Answer it now | Start per state (due and partial: Start) |
+| CheckinHero | In the order it will ask • | the queue's name |
+| CheckinHero | or press Space | the iPad key hint line (hardware keyboard only) |
+| CheckinCatchUp | One left from last night / Answer it now / Let it go | defaults |
+| CheckinCard | Off your profile | the pill |
+| CheckinCard | Back / Add a note / Later | the foot |
+| RatingInput | Awful, Low, Okay, Good, Great | default words; each named "4, Good" • |
+| RepeatForm | Log the same again / Change it first | defaults |
+| YesNoInput | Yes / No, not today | defaults |
+| NoteInput | Log | default |
+| ClockFace | Start / Stop / Category • / Time • | defaults (Category names the picks; Time prefixes the timer's spoken name) |
+| ClockFace | 0:42, 12:05, 1:06:12 / 1 hour 6 minutes 12 seconds • / 0 seconds • | the elapsed and its spoken form |
+| UndoStrip | Undo / Add a note | defaults |
+| CheckinQueue | Now / Done / Change it • / , done • | defaults ("Water, 8 of 8. Change it") |
+| Inspector | Close panel • | the close button |
+| TabBar / Sidebar | Home, Trackers, Friends, You | the four places, in this order |
+| TabBar / Sidebar | Main • | the nav's name |
+| TabBar / Sidebar | 99+ / , 3 new • | badge text and its words |
+| Sidebar | [App name] | the brand placeholder (D-14) |
+| Sidebar | New tracker | the button |
+| Sidebar | Start / 6 to go, Start Evening check-in • | the check-in button |
+| FocusBar | Leave / Cancel / Esc | the exit and its key hint (screens pass "Leave the check-in. Answers so far are saved" •) |
+| StepList | Steps • / Change it • / Step 1, done: • | defaults |
+| PrivacyNote (space) | the not-encrypted sentence | `SPACE_COPY.notEncrypted`, verbatim; today: "A space limits who can ask for the data — it is not encryption. Your PDS, and any app you sign in to, can still read it." (D-8 open: the proposed wording drops the em dash and "PDS", §12) |
+
+---
+
+## 11. Verification on iOS
+
+The web verifies the design system with a gallery and four scripts. Their iOS
+equivalents:
+
+| Web | iOS |
+|---|---|
+| `ui-gallery.html` (sections 00-Tokens … 24-Shell) | `DesignGallery` (DEBUG builds only, reachable from a hidden row in You › Settings or a launch argument): one page per web section (Tokens with every token in the current theme and the text-on-surface contrast table; Actions; Choosing; Fields; Lists; Overlays; Data; Tiles; Check-in; Social; Shell), using Alex Rivera's sample week from `src/ui/gallery/alexWeek.jsx` as fixtures |
+| per-primitive examples | `#Preview` for every primitive in light and dark, at `.large` and `.accessibility3` Dynamic Type, iPhone and iPad layout (`.environment(\.layoutMode, …)`) |
+| `scripts/design/check-tokens.mjs` | `swift test` in TrackerKit: `ContrastTests` (§3.7) and completeness; plus a lint (a build-phase script or CI grep) failing on `Color(red:`, `UIColor(red:`, `#colorLiteral`, `Color(hex:` outside `DesignSystem/Tokens/` |
+| `scripts/design/check-controls.mjs` (names, 44px targets, focus rings, modality, menus, radio groups, sliders) | an XCUITest per gallery page and per screen calling `XCUIApplication().performAccessibilityAudit()` (iOS 17+: contrast, hit region, element description, Dynamic Type, clipped text, traits), plus targeted UI tests for the adjustable number (AmountInput takes "5.9", "12", "7.35"), RatingInput (arrows never select), sheets (VoiceOver focus in, Esc closes) |
+| `scripts/design/shoot-gallery.mjs`, `scripts/preview/shoot.mjs` | snapshot tests (e.g. swift-snapshot-testing) of every gallery page and screen at iPhone 390 and iPad 1366 widths in both themes, compared by eye with `docs/design/artboards/png/` and recorded as references |
+| fonts loaded (`data-gallery-ready`) | a DEBUG assertion at launch that every PostScript name in §4.1 resolves |
+
+---
+
+## 12. Known gaps carried over, and open questions
+
+Carried over from `src/ui/README.md` "Known gaps" (they apply to the port
+unless noted):
+
+1. **Not drawn, needs review:** the yes/no, count, note and clock cards, and the
+   hero's upcoming, waiting, partial and catch-up states (built from spec §5
+   and §10.3).
+2. **Selected and current states rest on low-contrast fills** (WCAG 1.4.11):
+   Segmented's raised segment on its track (1.13:1 light, 1.29:1 dark); the
+   other cues are weight 800 and `dim`→`ink` (2.66:1, 2.11:1). Owner to decide:
+   a 2pt ink ring or underline on the selected segment, or accept weight plus
+   colour as a spec §10 override. (The TabBar and Sidebar pills are moot on iOS:
+   native TabView and sidebar selection.)
+3. **Ledger row-name links are 37pt tall** (DD1's row pitch), under 44. Owner to
+   choose (44 means 12pt between rows).
+4. **Composed, not primitives:** D0b's compact time field in a checkbox row (on
+   iOS a compact `DatePicker(.hourAndMinute)` as the Checkbox's trailing), D16's
+   "12 badges" stack (RowIcons in a row), D3's "Check-in streak 24 days" stat
+   card and DD5's challenge promo (`ConceptCard(tone: .tint)`).
+5. **Rounded to tokens:** field values and pick labels 16 (artboards 17), the
+   primary button 20 (D7 19), fields 52 (D8 50).
+6. **The unchecked radio ring** uses `faint` (no dedicated control-ring token).
+7. **Dashed marks** use a platform dash, not the artboards' exact dasharray.
+8. **Sheet drag-to-dismiss** (missing on the web): fixed by the native sheet.
+9. **Menu placement** (not portaled, no flip on the web): fixed by native `Menu`.
+10. **CheckinCard** animates in on appear only; swapping and exit are the
+    screen's.
+11. **Tile** has no project-steps chart of its own: DayBoxes with `todo`.
+12. **Sidebar brand** is "[App name]" (D-14 deferred).
+
+Open questions for the owner (iOS-specific; the coordinator should not guess):
+
+1. **Icons.** Recommendation: tracker glyphs stay custom (exported from
+   `icons.jsx` as template vector assets), UI glyphs become SF Symbols (§7). The
+   alternative is all-custom for an exact match with the web.
+2. **iPad portrait as "desktop".** Recommendation: regular width = sidebar
+   layout (iPad portrait 744 to 1032pt gets the sidebar, which the web's 1000px
+   rule would not). Confirm.
+3. **Tab bar look.** Recommendation: the native iOS 26+/27 tab bar (Liquid
+   Glass, the system's selected state) instead of redrawing the 60×30 pill.
+   Confirm, or ask for the drawn pill.
+4. **Liquid Glass.** System chrome (tab bar, toolbars, sheets at partial
+   detents) takes glass on iOS 26 and later; Concept D content stays flat. A
+   fully flat app would need `.presentationBackground` everywhere and a custom
+   tab bar. Confirm the split.
+5. **Number formatting.** The web formats with a fixed decimal point
+   (`toFixed`) and accepts "," or "." when typing. iOS idiom is the user's locale
+   ("5,9 km" in many locales). Recommendation: locale-aware display
+   (`FloatingPointFormatStyle` with the step's fraction length), tolerant
+   parsing. Spec §7 only says times and dates follow the locale.
+6. **D-8, the not-encrypted sentence** is still open; the shipped constant
+   contains an em dash and "PDS", which spec §7 discourages. The proposed
+   wording: "A space limits who can ask for the data. It isn't encrypted: the
+   server that hosts your account, and any app you sign in to, can still read
+   it." Use whatever the constant says at build time.
+7. **Haptics setting.** The legacy web app had a haptics toggle; Concept D's
+   You screen has none. Recommendation: a "Haptics" row in You on iOS (default
+   on), or follow the system setting only.
+8. **Font verification.** Confirm the static instances' PostScript names and
+   that Gabarito carries tabular figures (`tnum`); if not, decide whether big
+   numbers may use Rethink Sans figures or accept proportional digits.
+9. **Line height.** Verify whether the iOS 27 SDK adds a line-height modifier to
+   `Text`; if it does, use it instead of the `lineSpacing` + padding approach in
+   §4.2.
+10. **Dynamic Type caps** on the 96/84/76pt numbers (§4.4: capped at
+    `.xxxLarge` with scale-down). Confirm that is acceptable for accessibility
+    review.
+
+---
+
+## 13. What lives in TrackerKit (pure, testable)
+
+Everything here is plain Swift (no SwiftUI, no UIKit), runs on Linux, and gets
+unit tests. Views call it; it never calls views.
+
+**Tokens and colour**
+- `RGBA`, `ThemedColor`, `NeutralTokens`, `LabelTokens` (every value in §3.2
+  and §3.3), `over(top:bottom:)` (alpha compositing), `mix(_:_:fraction:)`
+  (sRGB `color-mix`), `luminance`, `contrastRatio`.
+- `DesignMetrics`: radii, space, sizes, durations, easing control points (§5).
+- The precomputed composites of §3.4 as a function `composite(_ kind:, label:,
+  theme:)`, tested against the generated table.
+- `ContrastPairs`: the §3.7 list as data, iterated by `ContrastTests`.
+
+**Labels and glyphs**
+- `TrackerLabel` (seven cases, Swatches order, `displayName`) and
+  `labelOf(_ raw: String?) -> TrackerLabel` (ids, "grey"/"gray"/"none", legacy
+  hex by nearest hue with the saturation and lightness cut-offs).
+- `glyphNameFor(tracker:, kind:) -> ConceptIconName` (port of
+  `utils/trackerGlyph.js`: emoji code points, name words in fixed order, input
+  method, substrate, fallback `amount`) and `colorIdOf(tracker:)`.
+
+**Text that primitives compose** (`A11yText`, `DesignStrings`)
+- `initials(of:)` (Avatar).
+- `formatElapsed(seconds:)` and `spokenDuration(seconds:)` (ClockFace).
+- `charCountText(length:, max:)`, `countShows(length:, max:, always:)`
+  (TextArea, NoteInput).
+- `badgeText(n)` ("99+") and `badgeWords(n)` ("3 new") (TabBar, Sidebar).
+- `likeLabel(count:)`, `repliesLabel(count:)` (FeedCard).
+- `levelSummary(level:, title:, xpToNext:, nextLevel:)` (LevelCard).
+- `heroHeadline(state:, remaining:, done:, total:, nextTime:)` and
+  `heroStartLabel(state:)` (CheckinHero).
+- `progressValueText(current:, total:)` ("Question 3 of 6") (Progress).
+- `sidebarCheckinLabel(text:, startLabel:, name:)` (Sidebar).
+- `stepAccessibilityName(title:, value:, changeLabel:)` and the "Step 1, done:"
+  prefix (StepList); `queueDoneLabel(name:, reading:, selectLabel:)`
+  (CheckinQueue).
+- `ordinal(_ n:)` and `monthGridText(monthName:, done:, today:)` (MonthGrid).
+- `barsText(values:, labels:, today:, pending:, format:)` (MiniBars, MiniLine),
+  `dayBoxesText(days:, noun:)`, `ringText(value:, max:, unit:)`,
+  `trendText(values:, format:)`, `hbarText(segments:, total:)`.
+- `ledgerRowText(cells:, days:, summary:, words:)` and the `LedgerWords`
+  defaults.
+
+**Geometry and values**
+- `StepValue`: `decimals(ofStep:)`, `round(_:toStep:range:)` without float
+  drift (`7.35 / 0.1`), `parseDecimal(_:)` accepting "," and "." (AmountInput,
+  CountInput, Stepper).
+- `MiniBarsGeometry`: `top`, bar height fractions with the 8pt minimum, stub,
+  pending height (half or amount), today index default (last).
+- `MiniLineGeometry`: x per column, y with 12% padding, runs split at nil, last
+  index, pending y (baseline or middle).
+- `TrendLineGeometry`: points with 10% padding, nil skipping, flat line.
+- `RingGeometry`: clamped fraction.
+- `MonthGridModel`: leading blanks, per-day state (done, today-done, past,
+  today, future) from `days`, `startWeekday`, `done`, `today`.
+- `HBarModel`: shares (rounded percentages) and row fractions against the
+  largest.
+- `ProgressSegments`: per-segment state from `total`, `current`, `states`.
+- `BoardColumns`: column count from the board width (`min(220, half)`, at least
+  two) and span placement (BoardLayout's maths).
+- `DayBoxesCounts` (done, total excluding future, pending).
+
+**Models screens feed into primitives** (owned by the screen port files, listed
+here because the design system's kinds depend on them): `tileModel`
+(`utils/boardTiles.js`: the tile kinds of §9.9, values, notes, chart props,
+summary), `rowReading` (TrackerRow subtitles), the ledger model for Home, and
+`homeModel` (hero state and lines).
+
+---
+
+## Appendix: web → Swift index
+
+| Web (`src/ui/…`) | Swift view / type | File (`ios/Tracker/DesignSystem/…`) |
+|---|---|---|
+| `tokens.css`, `base.css` | `Palette`, `LabelPalette`, `TypeRole`, `Radius`, `Space`, `Size`, `Motion`, shapes | `Tokens/*` (+ TrackerKit `DesignTokens/*`) |
+| `fonts.css` | `ConceptFont`, bundled TTFs | `Tokens/Typography.swift`, `Resources/Fonts/` |
+| `labels.js` | `TrackerLabel`, `.trackerLabel(_:)` | TrackerKit `Labels/`, `Tokens/Environment+Design.swift` |
+| `icons.jsx`, `shell/navIcons.jsx` | `ConceptIcon`, `Destination` | `Icons/ConceptIcon.swift`, `Shell/Destinations.swift` |
+| `LinkOrButton` | `ActionLink`, `ActionTarget` | `Foundations/ActionLink.swift` |
+| `Kbd` | `KbdHint` | `Foundations/KbdHint.swift` |
+| `PageColumns` (PageBody, MainColumn, Rail) | `PageBody`, `PageColumns`, `MainColumn`, `Rail` | `Layout/` |
+| `Card` | `ConceptCard` | `Layout/Card.swift` |
+| `Board` | `Board` (`BoardLayout`) | `Layout/Board.swift` |
+| `Inspector` | `InspectorPanel` in `.inspector` | `Layout/Inspector.swift` |
+| `Button` | `ConceptButtonStyle`, `ButtonLabel` | `Actions/ConceptButtonStyle.swift` |
+| `IconButton` | `IconButton` | `Actions/IconButton.swift` |
+| `Pick`, `PickGroup` | `Pick`, `PickGroup` | `Actions/Pick.swift`, `PickGroup.swift` |
+| `Segmented` | `Segmented` | `Choosing/Segmented.swift` |
+| `ChoiceCard`, `ChoiceGroup` | `ChoiceCard`, `ChoiceGroup` | `Choosing/ChoiceCard.swift`, `ChoiceGroup.swift` |
+| `Checkbox`, `CheckboxList` | `CheckboxToggleStyle`, `CheckboxList` | `Choosing/CheckboxToggleStyle.swift` |
+| `Swatches` | `Swatches` | `Choosing/Swatches.swift` |
+| `ChipToggle`, `ChipToggleGroup` | `ChipToggleStyle`, `ChipToggleGroup` | `Choosing/ChipToggle.swift` |
+| `Select` | `SelectMenu` | `Choosing/SelectMenu.swift` |
+| `ChipRadio`, `ChipRadioGroup` | `ChipRadioGroup` | `Choosing/ChipRadio.swift` |
+| `DayPicker` | `DayPicker` | `Choosing/DayPicker.swift` |
+| `Stepper` | `ConceptStepper` | `Choosing/Stepper.swift` |
+| `Field`, `FieldLabel`, `FieldMessages`, `AlertIcon` | `ConceptField`, `FieldLabel`, `FieldMessages` | `Fields/Field.swift` |
+| `TextArea`, `CharCount` | `ConceptTextArea`, `CharCount` | `Fields/TextArea.swift`, `CharCount.swift` |
+| `SearchField` | `.searchable` / `ConceptSearchField` | `Fields/SearchField.swift` |
+| `Avatar`, `AvatarStack` | `Avatar`, `AvatarStack` | `Lists/Avatar.swift` |
+| `Chip` | `Chip`, `RemovableChip` | `Lists/Chip.swift` |
+| `ListRow`, `List`, `RowIcon` | `ListRow`, `ConceptList`, `RowIcon` | `Lists/ListRow.swift`, `RowIcon.swift` |
+| `Section` | `SectionBlock` | `Lists/SectionBlock.swift` |
+| `Disclosure` | `ConceptDisclosure` | `Lists/Disclosure.swift` |
+| `PageHeader` | `PageHeader` | `Lists/PageHeader.swift` |
+| `SolidHero`, `SolidPanel` | `SolidHero`, `SolidPanel` | `Lists/SolidHero.swift` |
+| `BackLink` | `BackLink` | `Lists/BackLink.swift` |
+| `Empty` | `EmptyState` | `Lists/EmptyState.swift` |
+| `Skeleton`, `SkeletonText`, `SkeletonRow`, `Loading` | `SkeletonBlock`, `SkeletonText`, `SkeletonRow`, `LoadingRegion` | `Lists/Skeleton.swift` |
+| `PrivacyNote` | `PrivacyNote` | `Lists/PrivacyNote.swift` |
+| `Toast`, `ToastRegion` | `ToastView`, `ToastCenter` (overlay window) | `Overlays/ToastView.swift`, `ToastCenter.swift` |
+| `Sheet`, `ResponsiveSheet`, `Dialog`, `Modal` | `.sheet` + `SheetScaffold`, `.presentationSizing(.form)` | `Overlays/SheetScaffold.swift` |
+| `Menu` | `MoreMenu` (native `Menu`) | `Overlays/MoreMenu.swift` |
+| `charts/MiniBars` … `HBar`, `ProgressBar` | `MiniBars`, `MiniLine`, `DayBoxes`, `Ring`, `TrendLine`, `MonthGrid`, `HBar`, `ProgressBar` | `Charts/*` (+ `ChartAX.swift`) |
+| `Tile`, `TileSession`, `TileQuote` | `Tile`, `TileSession`, `TileQuote` | `Data/` |
+| `Ledger` | `Ledger` | `Data/Ledger.swift` |
+| `TrackerRow` | `TrackerRow` | `Data/TrackerRow.swift` |
+| `FeedCard`, `FeedReplies` | `FeedCard`, `FeedRepliesView` | `Social/` |
+| `Standings` | `Standings` | `Social/Standings.swift` |
+| `LevelCard` | `LevelCard` | `Social/LevelCard.swift` |
+| `Progress` | `SegmentedProgress` | `Checkin/SegmentedProgress.swift` |
+| `CheckinHero`, `CheckinCatchUp` | `CheckinHero`, `CheckinCatchUp` | `Checkin/` |
+| `CheckinCard` | `CheckinCard` | `Checkin/CheckinCard.swift` |
+| `RatingInput`, `AmountInput`, `RepeatForm`, `YesNoInput`, `CountInput`, `NoteInput`, `ClockFace` | same names | `Checkin/` |
+| `UndoStrip`, `CheckinQueue`, `CheckinPanel` | same names | `Checkin/` |
+| `shell/TabBar` | native `TabView` (+ `Destination`) | the shell; `Shell/Destinations.swift` |
+| `shell/Sidebar` | `SidebarColumn` in `NavigationSplitView` | `Shell/SidebarColumn.swift` |
+| `shell/FocusBar` | toolbar items + `FocusBar` | `Shell/FocusBar.swift` |
+| `StepList` | `StepList` | `Shell/StepList.swift` |
+| `gallery/*` | `DesignGallery` (DEBUG) + `#Preview`s | `Gallery/DesignGallery.swift` |
