@@ -5,6 +5,10 @@
  * The desktop dialog (spec 10.4, not drawn): centred, max 520px, the same
  * anatomy, --shadow-dialog. A responsive one is the sheet under 1000px and
  * the dialog from 1000px.
+ *
+ * Motion (spec 3.5): the sheet rises over --dur-rise and goes over
+ * --dur-sink on --ease-settle, solid all the way; its scrim fades over
+ * --dur-sheet. The dialog fades up a few pixels.
  */
 .layer {
   position: fixed;
@@ -32,6 +36,19 @@
 
 .closing .scrim {
   animation: fadeOut var(--dur-sheet) var(--ease-in-out) both;
+}
+
+/* One sheet handing off to the next (its button opened this one as it
+   went, Sheet.jsx): the new one's scrim is there at once and the old one's
+   goes at once, so the page behind stays as dim as it was, with no second
+   fade and no dip. */
+:global([data-handoff='in']) .layer:not(.closing) .scrim {
+  animation: none;
+}
+
+:global([data-handoff='out']) .closing .scrim {
+  animation: none;
+  opacity: 0;
 }
 
 .panel {
@@ -154,7 +171,7 @@
   padding: 10px var(--s-4) max(var(--s-7), calc(var(--safe-bottom) + var(--s-3)));
   border-radius: var(--r-sheet) var(--r-sheet) 0 0;
   box-shadow: var(--shadow-sheet);
-  animation: sheetIn var(--dur-sheet) var(--ease-out) both;
+  animation: sheetIn var(--dur-rise) var(--ease-settle) both;
 }
 
 .sheet .head,
@@ -164,7 +181,7 @@
 
 .sheet.closing .panel,
 .responsive.closing .panel {
-  animation: sheetOut var(--dur-sheet) var(--ease-in-out) both;
+  animation: sheetOut var(--dur-sink) var(--ease-settle) both;
 }
 
 /* ---------------------------------------------------------------- dialog */
@@ -209,7 +226,7 @@
     padding: var(--s-6);
     border-radius: var(--r-card-lg);
     box-shadow: var(--shadow-dialog);
-    animation-name: dialogIn;
+    animation: dialogIn var(--dur-sheet) var(--ease-out) both;
   }
 
   .responsive .grabber {
@@ -226,8 +243,7 @@
   }
 
   .responsive.closing .panel {
-    animation-name: dialogOut;
-    animation-duration: var(--dur-fade);
+    animation: dialogOut var(--dur-fade) var(--ease-in-out) both;
   }
 }
 
@@ -251,16 +267,18 @@
   }
 }
 
+/* A sheet is solid as it rises and goes (iOS's own); under reduced motion
+   (--motion-slide 0) it fades in place instead. */
 @keyframes sheetIn {
   from {
-    opacity: 0;
+    opacity: var(--motion-slide);
     transform: translateY(calc(var(--motion-slide) * 100%));
   }
 }
 
 @keyframes sheetOut {
   to {
-    opacity: 0;
+    opacity: var(--motion-slide);
     transform: translateY(calc(var(--motion-slide) * 100%));
   }
 }

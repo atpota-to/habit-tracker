@@ -104,6 +104,7 @@
   --shadow-card: 0 20px 40px rgba(0, 0, 0, .35);   /* the check-in card on dark */
   --shadow-sheet: 0 -10px 40px rgba(0, 0, 0, .2);
   --shadow-dialog: 0 20px 60px rgba(23, 22, 29, .24);
+  --shadow-page: -10px 0 40px rgba(0, 0, 0, .12);   /* a page sliding in over the last (phone) */
   --scrim: rgba(23, 22, 29, .45);
   --solid-ring: transparent;     /* the inner ring every solid gets on a surface in dark */
   --solid-ring-w: 1.5px;         /* the mustard outline in light; 1px ring in dark */
@@ -206,11 +207,17 @@
 
   /* @group Motion */
   --dur-card: 220ms;        /* the next card slides in from the right */
-  --dur-sheet: 240ms;       /* a sheet rises */
-  --dur-fade: 120ms;        /* the reduced-motion replacement for both */
+  --dur-sheet: 240ms;       /* a toast rises; a strip makes room */
+  --dur-rise: 420ms;        /* a sheet rises; a flow rises over the page (phone) */
+  --dur-sink: 280ms;        /* a sheet or a flow goes back down */
+  --dur-push: 380ms;        /* the next page slides in over the last (phone) */
+  --dur-step: 300ms;        /* a wizard's next step; a page shifts (desktop) */
+  --dur-tab: 160ms;         /* another place: a crossfade */
+  --dur-fade: 120ms;        /* the reduced-motion replacement for the slides */
   --dur-quick: 120ms;       /* press and hover feedback */
   --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
   --ease-in-out: cubic-bezier(0.4, 0, 0.2, 1);
+  --ease-settle: cubic-bezier(0.32, 0.72, 0, 1);  /* a sheet, a page or a step settling: fast, then a long soft stop */
   --motion-slide: 1;        /* multiply a slide distance by this; 0 under reduced motion */
 
   /* @group Label palette (raw, light) */
@@ -315,6 +322,7 @@
   --shadow-raised: 0 1px 2px rgba(0, 0, 0, .5), 0 0 0 1px var(--line);
   --shadow-sheet: 0 -10px 40px rgba(0, 0, 0, .5);
   --shadow-dialog: 0 20px 60px rgba(0, 0, 0, .6);
+  --shadow-page: -10px 0 40px rgba(0, 0, 0, .45);
   --scrim: rgba(0, 0, 0, .6);
   --solid-ring: rgba(255, 255, 255, .18);
   --solid-ring-w: 1px;
@@ -355,6 +363,9 @@
     /* Slides become a 120ms fade (spec 3.5). */
     --dur-card: var(--dur-fade);
     --dur-sheet: var(--dur-fade);
+    --dur-rise: var(--dur-fade);
+    --dur-sink: var(--dur-fade);
+    --dur-step: var(--dur-fade);
     --motion-slide: 0;
   }
 }

@@ -3,7 +3,10 @@
 // inside that route (the route table's errorElement), and the shell around
 // it keeps working. `Lazy` wraps one in a Suspense boundary whose fallback is
 // the loading screen (data-screen="loading"); `preloadScreen(name)` fetches
-// a flow's next screen ahead of time.
+// a flow's next screen ahead of time, and `preloadScreens()` all of them
+// once the browser is idle after boot. A screen whose code is here draws at
+// once, with no loading frame, so a page transition (app/viewTransitions.js)
+// draws the screen itself; `screenReady` says whether it is.
 import { Suspense, lazy } from 'react'
 import BootScreen from './BootScreen.jsx'
 
@@ -40,7 +43,26 @@ const LOADERS = {
   NotFound: () => import('../screens/notfound/NotFound.jsx'),
 }
 
-export const S = Object.fromEntries(Object.entries(LOADERS).map(([k, load]) => [k, lazy(load)]))
+// Each screen's module once it has loaded. Its lazy() then gets a thenable
+// that answers at once, so React draws it in the same render instead of
+// suspending for a microtask on the loading screen.
+const modules = {}
+
+function loadScreen(name) {
+  return LOADERS[name]().then((m) => (modules[name] = m))
+}
+
+export const S = Object.fromEntries(
+  Object.keys(LOADERS).map((k) => [k, lazy(() => (modules[k] ? { then: (done) => done(modules[k]) } : loadScreen(k)))]),
+)
+
+const NAMES = new Map(Object.entries(S).map(([k, screen]) => [screen, k]))
+
+/** Will this screen (one of S) draw at once, its code already here? */
+export function screenReady(screen) {
+  const name = NAMES.get(screen)
+  return !!name && !!modules[name]
+}
 
 /**
  * Start fetching a screen's chunk now, so a flow's next step is on hand when
@@ -50,9 +72,25 @@ export const S = Object.fromEntries(Object.entries(LOADERS).map(([k, load]) => [
  * screen to meet.
  */
 export function preloadScreen(name) {
-  LOADERS[name]?.().catch(() => {})
+  if (LOADERS[name]) loadScreen(name).catch(() => {})
 }
 
+let preloading = false
+
+/**
+ * Every screen's chunk, together, at the first moment the browser is idle
+ * after boot, once per visit (an installed app reads them from the service
+ * worker's precache). Not while offline: a chunk that fails to load now could
+ * fail again later.
+ */
+export function preloadScreens() {
+  if (preloading || typeof window === 'undefined' || navigator.onLine === false) return
+  preloading = true
+  const idle = window.requestIdleCallback ? (cb) => window.requestIdleCallback(cb, { timeout: 1500 }) : (cb) => setTimeout(cb, 300)
+  idle(() => {
+    for (const name of Object.keys(LOADERS)) if (!modules[name]) loadScreen(name).catch(() => {})
+  })
+}
 
 /** `shape`: BootScreen's, when the address doesn't say (first run's own). */
 export function ScreenFallback({ shape }) {

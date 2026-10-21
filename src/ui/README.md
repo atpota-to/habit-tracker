@@ -123,9 +123,19 @@ focus rings, `Kbd` hints and native controls inside it stay visible
   verbatim (check-tokens fails if they drift). The synced source of truth is
   `preferences.theme`. While the check-in's dark page is up, `FocusScreen`
   points the metas at `--checkin-page` (`setChromeColor`).
-- Reduced motion: `tokens.css` turns `--dur-card` (220ms) and `--dur-sheet`
-  (240ms) into `--dur-fade` (120ms) and sets `--motion-slide` to 0, so slides
-  become fades. `base.css` stops loops and smooth scrolling.
+- Motion (spec §3.5): durations are tokens (`--dur-card` 220ms, `--dur-sheet`
+  240ms for toasts, `--dur-rise` 420ms and `--dur-sink` 280ms for a sheet,
+  `--dur-push` 380ms, `--dur-step` 300ms and `--dur-tab` 160ms for page and
+  step transitions), and a sheet, a page or a step settles on `--ease-settle`.
+  `base.css` draws the page transitions `app/viewTransitions.js` starts
+  (`html[data-vt]`); a primitive that must hold still while the page moves
+  (TabBar, Sidebar, the toast region) names itself under `html[data-vt]`, and
+  a flow's step container carries `data-step`.
+- Reduced motion: `tokens.css` turns `--dur-card`, `--dur-sheet`,
+  `--dur-rise`, `--dur-sink` and `--dur-step` into `--dur-fade` (120ms) and
+  sets `--motion-slide` to 0, so slides become fades (a sheet fades in place).
+  Page and step transitions don't start. `base.css` stops loops and smooth
+  scrolling.
 
 ### Type and focus
 
@@ -466,7 +476,7 @@ One toast, drawn (spec 10.5, not drawn). Timing and the queue belong to `state/t
 #### Sheet, ResponsiveSheet, Modal, tabbables (`Sheet.jsx`)
 The phone bottom sheet and the modal engine. Artboards: D4b, D14; spec 4.1, 10.4.
 - Props: `Modal({ kind = 'sheet', open, onClose, title, description, leading, showClose = true, closeLabel = 'Close', closeDisabled = false, footer, initialFocus, labelledBy, inline = false, className, children })`; `Sheet(props)` is `kind: 'sheet'`; `ResponsiveSheet(props)` is `kind: 'responsive'` (a sheet under 1000px, a dialog from 1000px, by CSS); `tabbables(root)` lists focusable elements.
-- States: closed, rising (`--dur-sheet`, a fade under reduced motion), open, exiting. 32px top radius, grabber, safe-area foot; a plain Sheet is capped at 560px on desktop. `inline` renders a static, non-modal picture for docs and the gallery.
+- States: closed, rising (`--dur-rise`, solid, on `--ease-settle`; a fade under reduced motion), open, exiting (`--dur-sink`). One that opens as another exits takes that one's scrim over (`data-handoff` on the two portal hosts), so the page behind keeps one dimness. 32px top radius, grabber, safe-area foot; a plain Sheet is capped at 560px on desktop. `inline` renders a static, non-modal picture for docs and the gallery.
 - Accessibility: portals to `<body>` over `--scrim`; `role="dialog"`, `aria-modal`, labelled by the title, described by the description. Focus moves to `initialFocus` or the panel and returns to the opener after close (to `<main id="main">` when the opener is gone); a sheet opened from one that is closing returns it to that sheet's opener. `closeDisabled` keeps the close button in place but `aria-disabled` (Esc and the scrim still call `onClose`, so the caller decides). Tab and Shift+Tab are trapped (respecting roving tabindex and one radio per group). Esc (topmost sheet only) and the scrim call `onClose`. Every other body child is `inert`; page scroll is locked.
 
 #### Dialog (`Dialog.jsx`)
@@ -662,7 +672,7 @@ The desktop navigation column, 232px with a rule on its right edge. Artboards: D
 - Props: `{ as = 'div', brand, appName = '[App name]', items = DESTINATIONS, current, currentSub = false, onNavigate, linkAs, navLabel = 'Main', newTracker, checkin, account, sync, label, className }`; the shell passes `as="aside"` with `label="App"`, so everything in the column sits in a landmark
   - `newTracker`: `{ label?, href | onClick, kbd = 'N' (null hides) }`; `checkin`: `{ name, text, startLabel?, href | onClick, ariaLabel? }` (pages other than Home); `account`: `{ name, handle, initials?, avatarSrc?, href | onClick }` or a node; `sync`: a node under the account (spec 10.5).
 - States: the check-in button is `--checkin-sidebar`: the dark check-in in light; in dark, where the sidebar is the surface grey, it lifts to the chip grey and its Start becomes the hero's white button, so it stays the sidebar's one strong thing.
-- Accessibility: a labelled `nav` of 44px items with `aria-current="page"` (`"true"` with `currentSub`, as TabBar); items take `badge` and `badgeLabel` as TabBar's do (the shell puts You's unread count there); the check-in button is named in the order it reads, "6 to go, Start Evening check-in" (WCAG 2.5.3), with a real space between its two words. The inner column is sticky; its height is `--sidebar-h` (the viewport by default).
+- Accessibility: a labelled `nav` of 44px items with `aria-current="page"` (`"true"` with `currentSub`, as TabBar); items take `badge` and `badgeLabel` as TabBar's do (the shell puts You's unread count there); the check-in button is named in the order it reads, "6 to go, Start Evening check-in" (WCAG 2.5.3), with a real space between its two words. The inner column is sticky and paints the surface and the rule, so it is the whole sidebar a page transition holds still; its height is `--sidebar-h` (the viewport by default).
 
 #### FocusBar (`shell/FocusBar.jsx`)
 The top bar of a flow: the way out, progress or a title, the step count. Artboards: D2, DD2 (check-in), D8, DD4 (new tracker).

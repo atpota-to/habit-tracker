@@ -7,6 +7,9 @@
 //                     goBack (a cold Back's parent is still the visit's first
 //                     page; hooks/useYouBack.js#backParent reads the same)
 //   app/gate.js       gatePhase, flowBootShape, signedOutView
+//   app/pageTransition.js  transitionFor: which way a route change moves (a
+//                     push, back, another place, into or out of a flow, a
+//                     step), and the routes that are one screen
 //   app/overlays.js   the overlay store and holdsCompose (the composer never
 //                     interrupts a check-in)
 //   app/keyboard.js   keyName, isTextTarget, the layer stack (newest wins,
@@ -295,6 +298,61 @@ await group('nav · flowOf (the boot screen of a flow)', () => {
     ['/profile/edit', null],
   ]
   for (const [p, want] of cases) ok(nav.flowOf(p) === want, `${p} → ${want}`)
+})
+
+await group('pageTransition · which way a route change moves', async () => {
+  const { transitionFor, sameScreen, NEW_TRACKER_STEPS } = await load('src/app/pageTransition.js')
+  const run = nav.trackerPath(RUN)
+  const mira = `/profile/did:plc:mira/${NS}.number/m1`
+  const cases = [
+    // Another place: a crossfade, from its own page or from deep in another.
+    ['/', '/trackers', 'PUSH', 'tab'],
+    ['/trackers', '/friends', 'PUSH', 'tab'],
+    [run, '/profile', 'PUSH', 'tab'],
+    ['/feed', '/friends', 'REPLACE', 'tab'],
+    // Further in, and back out: by the history, or up to a page above.
+    ['/trackers', run, 'PUSH', 'forward'],
+    [run, `${run}/history`, 'PUSH', 'forward'],
+    ['/profile', '/settings', 'PUSH', 'forward'],
+    ['/settings', '/settings/blocked', 'PUSH', 'forward'],
+    ['/friends', mira, 'PUSH', 'forward'],
+    ['/profile/did:plc:mira', '/profile/did:plc:mira/followers', 'PUSH', 'forward'],
+    [`${run}/history`, run, 'PUSH', 'back'],
+    ['/settings', '/profile', 'POP', 'back'],
+    [run, '/trackers', 'POP', 'back'],
+    // A place's own page from deeper in it: back up (a tab tapped twice).
+    [run, '/trackers', 'PUSH', 'back'],
+    ['/friends/groups', '/friends', 'PUSH', 'back'],
+    // Flows rise and fall; one flow to another is further in.
+    ['/', '/check-in/evening', 'PUSH', 'present'],
+    ['/trackers', '/trackers/new', 'PUSH', 'present'],
+    ['/friends/groups', '/friends/groups/new', 'PUSH', 'present'],
+    ['/check-in/evening', '/check-in/evening/done', 'REPLACE', 'forward'],
+    ['/check-in/evening/done', '/', 'PUSH', 'dismiss'],
+    ['/trackers/new/who', run, 'REPLACE', 'dismiss'],
+    ['/trackers/new', '/trackers', 'POP', 'dismiss'],
+    // New tracker's steps, by their order; one page counts as after them.
+    ['/trackers/new', '/trackers/new/details', 'REPLACE', 'step-forward'],
+    ['/trackers/new/goal', '/trackers/new/details', 'REPLACE', 'step-back'],
+    ['/trackers/new/who', '/trackers/new/all', 'REPLACE', 'step-forward'],
+    ['/trackers/new/all', '/trackers/new', 'REPLACE', 'step-back'],
+    // One screen: nothing moves.
+    ['/trackers', '/trackers', 'PUSH', null],
+    ['/trackers?group=folder', '/trackers', 'REPLACE', null],
+    ['/trackers', '/trackers/board', 'PUSH', null],
+    ['/trackers/board', '/trackers', 'POP', null],
+    ['/profile/did:plc:mira', '/profile/did:plc:mira/badges', 'PUSH', null],
+    ['/profile/did:plc:mira/check-ins', '/profile/did:plc:mira', 'POP', null],
+    [`${run}/edit`, `${run}/edit/goal`, 'REPLACE', null],
+    // Nothing to go on.
+    ['/trackers', null, 'PUSH', null],
+  ]
+  for (const [from, to, action, want] of cases) ok(transitionFor(from, to, { action, me: ME }) === want, `${from} → ${to} (${action}): ${want}`)
+  ok(transitionFor(`/profile/${ME}`, '/trackers', { action: 'PUSH', me: ME }) === 'tab', 'your own profile is You: Trackers is another place')
+  ok(transitionFor('/profile/did:plc:mira', '/friends', { action: 'PUSH', me: ME }) === 'back', 'someone else’s profile is in Friends: Friends is up')
+  ok(sameScreen(`${run}/edit`, `${run}/edit/details`) && !sameScreen(`${run}/edit`, `${nav.trackerPath(`at://${ME}/${NS}.number/run2`)}/edit`), 'one tracker’s settings sections are one screen, another tracker’s are not')
+  const form = await load('src/utils/trackerForm.js')
+  ok(eq(NEW_TRACKER_STEPS, [...form.STEPS.map((s) => s.path), form.ONE_PAGE]), 'New tracker’s steps in order agree with utils/trackerForm.js')
 })
 
 await group('nav · isPushed, canGoBack and goBack (a cold Back, F1)', () => {

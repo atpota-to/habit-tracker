@@ -53,6 +53,7 @@ import {
 } from '../../ui'
 import { FocusScreen } from '../../app/FocusLayout.jsx'
 import { GROUPS_PATH, challengePath, isPushed } from '../../app/nav.js'
+import { stepTransition } from '../../app/viewTransitions.js'
 import { createChallenge, joinChallenge, joinChallengeByClone, spaceOf, updateTracker, useTrackers } from '../../state/trackerStore.js'
 import { addMember, createGroup, loadSpaceLabel, useSpaces } from '../../state/spaceStore.js'
 import { openBskyCompose } from '../../state/uiStore.js'
@@ -456,6 +457,9 @@ export default function NewChallenge() {
     }
   }
 
+  // Steps live in state: the step slides the way it goes (app/viewTransitions.js).
+  const moveTo = (id) => stepTransition(STEPS.findIndex((x) => x.id === id) < index ? 'back' : 'forward', () => setStep(id))
+
   // The last step checks everything before it makes anything.
   const problem = draftProblem(draft, { trackers, now, step: step === 'who' ? 'all' : step })
   const blocker = problem?.message || ''
@@ -468,12 +472,12 @@ export default function NewChallenge() {
         // A problem on an earlier step (only the last step checks them all): go back to it, marked.
         keepTried.current = true
         focusField.current = problem.field
-        setStep(problem.step)
+        moveTo(problem.step)
       } else refs[problem.field]?.current?.focus()
       return
     }
     if (step === 'who') create()
-    else setStep(STEPS[index + 1].id)
+    else moveTo(STEPS[index + 1].id)
   }
 
   const steps = STEPS.map((st, i) => ({
@@ -488,7 +492,7 @@ export default function NewChallenge() {
             ? draftRule(draft, { trackers })
             : undefined
         : undefined,
-    onSelect: !made && i < index ? () => setStep(st.id) : undefined,
+    onSelect: !made && i < index ? () => moveTo(st.id) : undefined,
   }))
 
   const progress =
@@ -583,7 +587,7 @@ export default function NewChallenge() {
           <StepList steps={steps} label="Steps" />
         </div>
         <form className={s.form} onSubmit={onSubmit} noValidate>
-          <div className={s.content}>
+          <div className={s.content} data-step>
             <h1 id={titleId} className={s.title}>
               {TITLES[step]}
             </h1>
@@ -599,7 +603,7 @@ export default function NewChallenge() {
             )}
             <div className={s.footRow}>
               {index > 0 && (
-                <Button variant={phone ? 'secondary' : 'outline'} onClick={() => setStep(STEPS[index - 1].id)}>
+                <Button variant={phone ? 'secondary' : 'outline'} onClick={() => moveTo(STEPS[index - 1].id)}>
                   Back
                 </Button>
               )}

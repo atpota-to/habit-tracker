@@ -146,6 +146,18 @@
   .strip[data-place='bottom'] {
     display: none;
   }
+
+  /* The strip stays put while a page transition moves the page (base.css):
+     the sticky one here, the fixed one over the tab bar on a phone. */
+  :global(html[data-vt]) .strip[data-place='top'] {
+    view-transition-name: clock-strip;
+  }
+}
+
+@media (max-width: 999.98px) {
+  :global(html[data-vt]) .strip[data-place='bottom'] {
+    view-transition-name: clock-strip;
+  }
 }
 
 @media (max-width: 999.98px) {

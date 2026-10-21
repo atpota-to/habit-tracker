@@ -48,6 +48,7 @@ import { Link, useLocation } from 'react-router-dom'
 import { Button, FocusBar, Icons, ResponsiveSheet } from '../../ui'
 import { useShortcuts } from '../../app/keyboard.js'
 import { checkinPath, go } from '../../app/nav.js'
+import { stepTransition } from '../../app/viewTransitions.js'
 import SyncStatus from '../../app/SyncStatus.jsx'
 import { useAuth } from '../../hooks/useAuth.js'
 import { useIsMobile } from '../../hooks/useIsMobile.js'
@@ -337,9 +338,9 @@ export default function FirstRun() {
         return
       }
     }
-    setStep(steps[index + 1])
+    stepTransition('forward', () => setStep(steps[index + 1]))
   }
-  const back = index > 0 ? () => setStep(steps[index - 1]) : null
+  const back = index > 0 ? () => stepTransition('back', () => setStep(steps[index - 1])) : null
 
   // Esc is the way out on desktop, where Skip shows it (not while typing,
   // and not under the confirm, which owns its own Esc).
@@ -517,7 +518,9 @@ export default function FirstRun() {
         </div>
       )}
       <div className={s.body}>
-        <div className={s.content}>{stepBody}</div>
+        <div className={s.content} data-step>
+          {stepBody}
+        </div>
         <div className={s.foot}>{foot}</div>
       </div>
       <ResponsiveSheet

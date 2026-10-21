@@ -2,8 +2,9 @@
 //
 // 1. The app-wide effects, mounted ABOVE the gate so they run on every page,
 //    signed out and during first run included (fix 1): the router bridge,
-//    scroll restoration, preferences sync (theme, haptics), the toast host,
-//    the overlay host (which takes the store's Bluesky composer requests),
+//    the page transitions' bookkeeping, scroll restoration, preferences
+//    sync (theme, haptics), the toast host, the overlay host (which takes
+//    the store's Bluesky composer requests),
 //    the level, goal and double-stop watchers, the celebration, the sign-in
 //    prompt, the PWA updater, the foreground resync and the keyboard layer;
 //    and the init calls (useBoot).
@@ -38,6 +39,7 @@ import useIsoLayoutEffect from '../ui/useIsoLayoutEffect.js'
 import { installKeyboard } from './keyboard.js'
 import { overlaysBusy, useOverlays } from './overlays.js'
 import RouterBridge from './effects/RouterBridge.jsx'
+import PageTransitions from './effects/PageTransitions.jsx'
 import PreferencesSync from './effects/PreferencesSync.jsx'
 import Toaster from './effects/Toaster.jsx'
 import LevelWatcher from './effects/LevelWatcher.jsx'
@@ -51,7 +53,7 @@ import OverlayHost from './OverlayHost.jsx'
 import Shell from './Shell.jsx'
 import FocusLayout from './FocusLayout.jsx'
 import BootScreen from './BootScreen.jsx'
-import { Lazy, S } from './screens.jsx'
+import { Lazy, S, preloadScreens } from './screens.jsx'
 import { flowBootShape, gatePhase, signedOutView } from './gate.js'
 import { flowOf } from './nav.js'
 
@@ -116,6 +118,12 @@ export default function AppRoot() {
   // Check-in reminders (P6.3): kept in step on every page, and a pressed one routed in the app.
   useAppReminders()
   useEffect(() => installKeyboard(), [])
+  // Once the first screen is up the others load in the background, so a page
+  // transition draws the next screen, not its loading frame.
+  const booted = phase !== 'booting'
+  useEffect(() => {
+    if (booted) preloadScreens()
+  }, [booted])
   useAppUpdater({ firstRun: phase === 'onboarding', busy: overlaysBusy(overlays) })
 
   useIsoLayoutEffect(() => {
@@ -125,6 +133,7 @@ export default function AppRoot() {
   return (
     <>
       <RouterBridge />
+      <PageTransitions />
       <ScrollRestoration />
       <PreferencesSync />
       <Toaster />

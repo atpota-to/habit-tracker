@@ -255,8 +255,24 @@ the solid alone to be found.
 - **Focus:** `outline: 3px solid var(--ink); outline-offset: 2px` on
   `:focus-visible`; white on dark.
 - **Motion:** the next card slides in from the right over 220ms ease-out;
-  Back reverses it; a sheet rises over 240ms. Under `prefers-reduced-motion`
-  both become a 120ms fade (tokens `--dur-card`, `--dur-sheet`, `--dur-fade`).
+  Back reverses it. A sheet rises over 420ms and goes over 280ms on
+  `--ease-settle` (fast, then a long soft stop), solid all the way, its scrim
+  fading; a sheet opened as another goes takes that one's scrim over, so the
+  page behind keeps one dimness. A route change moves by what it is
+  (`app/pageTransition.js`, drawn with the View Transitions API where the
+  browser has it): on a phone a page further in slides over the last from
+  the right (380ms) while that one shifts a quarter left and dims, and Back
+  reverses it; a flow rises from the bottom over the dimmed page and falls
+  away when it ends; another place (the tab bar, the sidebar) is a 160ms
+  crossfade, never a slide. On desktop the page shifts 32px as it
+  crossfades and a flow rises 24px. The tab bar, the sidebar, the running
+  clock and the toasts hold still while the page moves under them. A flow's
+  steps fade through with a 32px slide the way they go (300ms), the bar and
+  the foot crossfading where they change. The same screen (a profile's
+  views, Trackers and Board, a tracker's settings sections, a query) never
+  moves. Under `prefers-reduced-motion` the slides become a 120ms fade and
+  page and step transitions don't run (tokens `--dur-card`, `--dur-rise`,
+  `--dur-sink`, `--dur-push`, `--dur-step`, `--dur-tab`, `--dur-fade`).
 
 **Deviations made in the tokens for contrast** (src/ui/tokens.css is the
 source of truth; `scripts/design/check-tokens.mjs` checks 520 pairs):

@@ -212,7 +212,7 @@ export default function NewTracker() {
           {onePageLink}
         </div>
         <form ref={formRef} className={s.form} onSubmit={onSubmit} onFocus={reveal} noValidate>
-          <div className={s.content}>
+          <div className={s.content} data-step>
             <h1 id={titleId} className={s.title}>
               {TITLES[step]}
             </h1>

@@ -267,6 +267,11 @@ accessibility tree).
                      in order with --click, --type and --press (below)
 --tag <suffix>       appended to the name: <name>-<tag>-<size>-<theme>.png
 --wait <ms>          extra settle time before the shot
+--motion <ms,...>    let motion run (no reduced motion: page transitions, sheets, a flow's
+                     steps) and shoot frames that many ms after each --click, --press and
+                     --goto starts: <name>-step<n>-<ms>ms-<size>-<theme>.png, then the shot
+--motion-rate <r>    play the app's motion at r times its speed (0.25: four times slower),
+                     so the frames land mid-move: every --dur-* token over r (default 1)
 --full               full-page screenshot instead of the viewport
 --safe-area [t,b]    stand in for a notch phone: sets --safe-top/--safe-bottom (default 59,34,
                      an iPhone 15 Pro; src/ui/tokens.css feeds both from env()) and tints the
@@ -1163,6 +1168,26 @@ target shot) with a row per shot. The same files give the same report. It
 exits 0 once written (the findings are the report's to say) and 1 when there
 is nothing to gather. `scripts/check-preview-social.mjs` checks it on
 synthetic files, and the walk and axe on bare pages.
+
+## `--motion` (frames of a transition)
+
+Every other run shoots with `prefers-reduced-motion: reduce`, so nothing is
+caught mid-move. `--motion` turns that off and, for each `--click`, `--press`
+or `--goto`, shoots frames that many milliseconds after the step starts
+(`<name>-step<n>-<ms>ms-…`), then the usual shot once everything settles.
+`--motion-rate 0.25` divides every `--dur-*` token by 4 (the app's motion all
+goes through them, view transitions included, which Chromium's DevTools
+playback rate doesn't reach), so a 380ms push lasts about 1.5s and the frames
+land inside it. A click resolves its control first, so frames start a little
+before the press; leave room. `--preload` first, so the screens' code is in
+and the page transitions run (a screen whose code isn't loaded changes at
+once, `app/viewTransitions.js`).
+
+```sh
+node scripts/preview/shoot.mjs /trackers --preload --motion 150,450,900 --motion-rate 0.25 --goto detail:Run --click Back   # a push, then Back
+node scripts/preview/shoot.mjs /trackers --preload --motion 400,800,1300 --motion-rate 0.25 --click New --click "sel:label:has-text('A count')" --click Next   # into a flow, a step
+node scripts/preview/shoot.mjs / --variant first-run --preload --motion 250,600 --motion-rate 0.25 --click Water --click Next   # a step kept in state
+```
 
 ## The fixture
 
