@@ -101,6 +101,8 @@
   gap: var(--s-2);
   margin: 0 calc(-1 * var(--gutter)) calc(-1 * var(--s-10));
   padding: var(--s-3) var(--gutter) max(30px, calc(var(--safe-bottom) + var(--s-3)));
+  /* A toast that stays over the foot: the bar grows under it (ui/Toast.module.css). */
+  padding-top: calc(var(--s-3) + var(--toast-foot-room, 0px));
   background: var(--page);
   box-shadow: var(--shadow-hairline-top);
 }

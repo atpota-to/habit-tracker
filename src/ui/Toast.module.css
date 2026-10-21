@@ -14,6 +14,16 @@
   pointer-events: none;
 }
 
+/* While a toast that stays is up at the foot of the window, the room a page
+   leaves for it (--toast-room, app/effects/Toaster.jsx: from the window's
+   bottom edge to its top, and a --s-4 gap) less the bar it sits over
+   (--tabbar-h): what a page's own sticky foot adds over itself on a phone
+   (spec §4.1's flow foot), so nothing focused at the page's end sits under
+   the toast. 0 without one. */
+:global(html) {
+  --toast-foot-room: max(0px, calc(var(--toast-room, 0px) - var(--tabbar-h)));
+}
+
 /* The check-in's card fills a phone's screen and carries its controls to the
    bottom (Log, then Back · Add a note · Later): a toast at the foot would sit
    on Log, and a toast that stands for a state (signed out) never leaves.

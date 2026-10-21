@@ -417,6 +417,8 @@
   flex-direction: column;
   gap: var(--s-2);
   padding: var(--s-3) var(--gutter) calc(30px + var(--safe-bottom) / 2);
+  /* A toast that stays over the foot: the bar grows under it (ui/Toast.module.css). */
+  padding-top: calc(var(--s-3) + var(--toast-foot-room, 0px));
   background: var(--page);
   box-shadow: var(--shadow-hairline-top);
 }

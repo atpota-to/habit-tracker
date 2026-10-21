@@ -58,6 +58,9 @@
   bottom: 0;
   z-index: var(--z-bar);
   margin: var(--s-6) calc(-1 * var(--gutter)) calc(-1 * var(--s-6));
+  /* A toast that stays over the foot: room above the bar for it (ui/Toast.module.css).
+     A margin, not a taller bar: the bar's own height is measured (below). */
+  margin-top: calc(var(--s-6) + var(--toast-foot-room, 0px));
   padding: var(--s-3) var(--gutter) max(30px, calc(var(--safe-bottom) + var(--s-3)));
   background: var(--page);
   box-shadow: var(--shadow-hairline-top);

@@ -271,9 +271,15 @@ export function ruleSentence(v, now = new Date()) {
   return `${ruleLine(v)}.`
 }
 
-/** D12's row subtitle: "Most km in October · 13 days left". */
-export function rowSubtitle(v, now = new Date()) {
-  return [ruleLine(v), whenWords(v, now)].filter(Boolean).join(' · ')
+/**
+ * D12's row subtitle, "Most km in October · 13 days left", in its two parts
+ * (screens/groups/ChallengeLine.jsx keeps the time whole on its line):
+ * `{ rule, when, words }`, `words` being the line as it reads.
+ */
+export function rowLine(v, now = new Date()) {
+  const rule = ruleLine(v)
+  const when = whenWords(v, now)
+  return { rule, when, words: [rule, when].filter(Boolean).join(' · ') }
 }
 
 /* ==========================================================================

@@ -15,11 +15,12 @@
 //   (other people's likes can't be read then, so a 0 would be made up), and
 //   on the activity page not before its thread and the other entries' counts
 //   (`countsReady`) have come back.
-// - Replies: on a phone they open the lead entry's own page (the thread),
-//   carrying the card's entries so the page shows what the card showed; on
-//   desktop the thread opens inline under the card (FeedThread). While a
-//   thread is open, the card takes its figures and its gate from it, so the
-//   counts and the buttons always agree with the thread under them.
+// - Replies: on a phone a link to the lead entry's own page (the thread; a
+//   new tab works), carrying the card's entries on a plain click so the
+//   page shows what the card showed; on desktop the thread opens inline
+//   under the card (FeedThread). While a thread is open, the card takes its
+//   figures and its gate from it, so the counts and the buttons always agree
+//   with the thread under them.
 // - Where the owner limits who can respond, the buttons give way to a
 //   gentle line saying who can (utils/engagement.js).
 // - A supporter wears the supporter badge beside their name (P6.15).
@@ -185,7 +186,16 @@ export default function FriendCard({ card, viewerDid, now, layout = 'phone', hea
         : { count: replyCount, expanded: true, controls: threadId, onClick: focusReply }
       : mode === 'toggle'
         ? { count: replyCount, expanded, controls: threadId, onClick: () => onToggleThread?.(card.id) }
-        : { count: replyCount, onClick: () => go(activityPath(lead.uri), { state: { hint: { item: lead, items: card.items } } }) }
+        : {
+            count: replyCount,
+            // A link to the entry's page (a new tab works); a plain click carries what the card knows.
+            href: activityPath(lead.uri),
+            onClick: (e) => {
+              if (modified(e)) return
+              e.preventDefault()
+              go(activityPath(lead.uri), { state: { hint: { item: lead, items: card.items } } })
+            },
+          }
 
   // Your own entries on the card, the lead first: who can see each, and
   // Delete. A card of several names each one; a card of one says "it".

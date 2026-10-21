@@ -12,8 +12,11 @@
 
 .column {
   min-width: 0;
-  /* Room for the fixed tab bar (its height with the home indicator inset). */
-  padding-bottom: calc(60px + max(24px, var(--safe-bottom)));
+  /* Room for the fixed tab bar (its height with the home indicator inset),
+     or for a toast that stays over it when that is more (--toast-room, from
+     the window's bottom edge: app/effects/Toaster.jsx; the running clock
+     strip's room is the content's own, app/RunningClock.module.css). */
+  padding-bottom: max(calc(60px + max(24px, var(--safe-bottom))), calc(var(--toast-room, 0px) - var(--clock-h, 0px)));
 }
 
 /* With the clock strip on top, the strip takes the status-bar inset, so the
@@ -44,17 +47,18 @@
   /* Keyboard focus never parks under the fixed tab bar (WCAG 2.4.11): the
      document scrolls a focused control clear of the bar (60px plus the home
      indicator inset), the running clock strip over it while one runs
-     (--clock-h, app/RunningClock) and a --s-4 gap. A page with its own
-     bottom bar clears that foot (--tabbar-h, which such a page may measure).
+     (--clock-h, app/RunningClock) and a --s-4 gap, or of a toast that stays
+     over them (--toast-room, its gap included). A page with its own bottom
+     bar clears that foot (--tabbar-h, which such a page may measure).
      :where() keeps these at the weight of a lone html selector, so a
      screen's own rule for a taller foot (a sticky Save) wins wherever it
-     loads. */
+     loads; a toast that stays is then cleared by app/useFocusClear.js. */
   :global(html):has(:where(.shell main:not([data-tabbar='off']))) {
-    scroll-padding-bottom: calc(60px + max(24px, var(--safe-bottom)) + var(--clock-h, 0px) + var(--s-4));
+    scroll-padding-bottom: max(calc(60px + max(24px, var(--safe-bottom)) + var(--clock-h, 0px) + var(--s-4)), var(--toast-room, 0px));
   }
 
   :global(html):has(:where(.shell main[data-tabbar='off'])) {
-    scroll-padding-bottom: calc(var(--tabbar-h) + var(--s-4));
+    scroll-padding-bottom: max(calc(var(--tabbar-h) + var(--s-4)), var(--toast-room, 0px));
   }
 }
 
@@ -69,12 +73,18 @@
     display: contents;
   }
 
+  /* No bar at the foot: room only for a toast that stays over the page's
+     column (--toast-room, unset while it keeps to the band beside it). */
   .column {
     flex: 1;
-    padding-bottom: 0;
+    padding-bottom: var(--toast-room, 0px);
   }
 
   .tabs {
     display: none;
+  }
+
+  :global(html):has(:where(.shell main)) {
+    scroll-padding-bottom: var(--toast-room, auto);
   }
 }

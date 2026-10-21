@@ -23,9 +23,10 @@
 // banner and its button go, moves focus to Follow; an account that blocked
 // you (once the AppView can say, hooks/useChallengeBlocks#useBlockedBy)
 // shows only that the profile isn't available, and nothing of theirs (week,
-// streak, level) is read until that read has answered. A block read that failed holds every tab on its
-// failed state, with Try again, which reads everything again (as coming back
-// online does). Their followers and following lists wait for it the same way.
+// streak, level) is read until that read has answered. A block read that
+// failed holds every tab on its failed state, with Try again, which reads
+// everything again (as coming back online does). Their followers and
+// following lists wait for it the same way.
 //
 // Your own DID or handle goes to You (/profile), which another group builds;
 // your own followers and following lists (/profile/<you>/followers) stay

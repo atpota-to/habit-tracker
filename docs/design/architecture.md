@@ -50,6 +50,8 @@ src/
     useRouteFocus.js    focus <main> after a route change; on a POP (Back, Esc
                         out of a flow) the control that opened the page left
                         takes it back, else <main>
+    useFocusClear.js    scroll a focused control clear of what is drawn over
+                        the page (the running clock strip, a toast that stays)
     theme.js            System/Light/Dark: resolve, apply, persist; PREPAINT_SCRIPT
   ui/                   presentational primitives; no imports from state/, services/ or app/
     fonts.css           the self-hosted fonts (@fontsource)
@@ -73,9 +75,10 @@ src/
   hooks/                kept hooks plus new view hooks (useHomeModel,
                         useCheckinFlow, useNextCheckin, useOwnRecords,
                         useLoadRetry, ...); useSignedOut (the one signed-out
-                        flag) and useDocumentTitle (the browser tab's name on
-                        the signed-out pages and first run, moved from
-                        screens/auth/)
+                        flag) and useDocumentTitle (the browser tab's name:
+                        useHeadingTitle, run by the three layouts, follows
+                        the screen's h1; useDocumentTitle lets a screen name
+                        itself)
   utils/                kept logic plus new pure models (checkin.js,
                         homeModel.js, trackerGlyph.js, trackerPage.js,
                         ownRecords.js, ...); a few kept modules touch the

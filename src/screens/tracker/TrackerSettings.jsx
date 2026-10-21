@@ -402,15 +402,17 @@ export default function TrackerSettings({ uri, section }) {
   }
 
   // The tracker's name is in the heading for a reader, as the kicker over a
-  // section's title and the back row over Settings show it.
+  // section's title and the back row over Settings show it: one run of
+  // hidden text over the drawn word ("Goal, Run"), since a hidden span after
+  // it would be read with a space before its comma.
   return (
     <Page
       name="tracker-settings"
       title={
         tracker ? (
           <>
-            {title}
-            <span className="sr">, {name}</span>
+            <span aria-hidden="true">{title}</span>
+            <span className="sr">{`${title}, ${name}`}</span>
           </>
         ) : (
           title

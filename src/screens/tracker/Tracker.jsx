@@ -168,12 +168,15 @@ function HistoryPage({ tracker }) {
   const notice = store.status === 'ready' ? loadNotice({ ...store, total: 1, online, stale: 'This history may be out of date.' }) : null
   return (
     <Screen name="tracker-history" labelledBy={titleId}>
-      {/* The artboard's word, with the tracker's name for a reader (and the tab's title). */}
+      {/* The artboard's word, with the tracker's name for a reader (and the
+          tab's title): one run of hidden text over the drawn word, since a
+          hidden span after it would be read with a space before its comma. */}
       <ScreenHeader
         back={back}
         title={
           <>
-            History<span className="sr">, {name}</span>
+            <span aria-hidden="true">History</span>
+            <span className="sr">{`History, ${name}`}</span>
           </>
         }
         titleId={titleId}

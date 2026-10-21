@@ -25,54 +25,98 @@
 // phone they sit where the sync line and the card's head would be and never
 // leave, so the page moves down by that much (app/FocusLayout.module.css). A
 // brief toast is left out: it lays over the head for its moment.
+//
+// Everywhere else such a toast sits at the foot of the window for as long as
+// it holds, so the page makes room for it there (WCAG 2.4.11): the band from
+// the window's bottom edge to the top of the highest one, and a --s-4 gap,
+// is published as --toast-room. The shell's end and scroll padding take it
+// (app/Shell.module.css, app/FocusLayout.module.css), a page's own sticky
+// foot grows by what it needs over that foot (--toast-foot-room,
+// ui/Toast.module.css), and a control that takes keyboard focus under one is
+// scrolled clear of it whatever scroll padding its page set
+// (app/useFocusClear.js). On desktop it counts only while the toast reaches
+// over the main column (none marked, or the band under 280px); while a sheet
+// puts the toasts at the top for a moment, the room stays as it was.
 import { useLayoutEffect, useRef } from 'react'
 import { dismissToast, holdToast, useToasts } from '../../state/toastStore.js'
 import { Toast, ToastRegion } from '../../ui'
+import { useFocusClear } from '../useFocusClear.js'
 
+const px = (name) => parseFloat(getComputedStyle(document.documentElement).getPropertyValue(name)) || 0
+const BAND_MIN = 280
+const stays = () => [...document.querySelectorAll('[data-toast-region] > [data-stays]')]
+// The check-in's page, where toasts sit at the top (ui/Toast.module.css).
+const onCheckin = () => !!document.querySelector('main[data-screen="checkin"][data-surface="dark"]')
+
+/**
+ * The width of the band right of the page's main column on desktop (a toast
+ * takes at least BAND_MIN), or null with no column marked, or on a phone.
+ * The region's right edge is --s-6 in from the window; it keeps --s-4 from
+ * the column.
+ */
+function bandWidth() {
+  if (!window.matchMedia('(min-width: 1000px)').matches) return null
+  const r = document.querySelector('#main [data-column="main"]')?.getBoundingClientRect()
+  if (!r?.width) return null
+  return document.documentElement.clientWidth - px('--s-6') - px('--s-4') - r.right
+}
+
+/** --toast-hold and --toast-room (above) while a toast that stays is up. */
 function useHoldHeight(held) {
   useLayoutEffect(() => {
     const region = document.querySelector('[data-toast-region]')
     if (!held || !region) return undefined
     const root = document.documentElement
+    let frame = 0
     // Layout offsets, not the drawn box: a toast slides in from 12px lower.
     const apply = () => {
+      frame = 0
+      let top = Infinity
       let bottom = 0
-      for (const el of region.querySelectorAll(':scope > [data-stays]')) bottom = Math.max(bottom, el.offsetTop + el.offsetHeight)
+      for (const el of region.querySelectorAll(':scope > [data-stays]')) {
+        top = Math.min(top, el.offsetTop)
+        bottom = Math.max(bottom, el.offsetTop + el.offsetHeight)
+      }
       const gap = parseFloat(getComputedStyle(region).rowGap) || 0
       if (bottom > 0) root.style.setProperty('--toast-hold', `${Math.ceil(bottom + gap)}px`)
       else root.style.removeProperty('--toast-hold')
+      const at = region.getBoundingClientRect().top + top
+      const band = bandWidth()
+      if (!(bottom > 0) || onCheckin() || (band != null && band >= BAND_MIN)) root.style.removeProperty('--toast-room')
+      // In the top half a sheet has them for now: the page keeps its room.
+      else if (at >= window.innerHeight / 2) root.style.setProperty('--toast-room', `${Math.ceil(window.innerHeight - at + px('--s-4'))}px`)
+    }
+    const later = () => {
+      if (!frame) frame = requestAnimationFrame(apply)
     }
     apply()
-    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(apply) : null
+    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(later) : null
     ro?.observe(region)
-    window.addEventListener('resize', apply)
+    // A route change or a page's own foot moves the region or the column.
+    const mo = typeof MutationObserver === 'function' ? new MutationObserver(later) : null
+    mo?.observe(document.body, { childList: true, subtree: true })
+    window.addEventListener('resize', later)
     return () => {
       ro?.disconnect()
-      window.removeEventListener('resize', apply)
+      mo?.disconnect()
+      window.removeEventListener('resize', later)
+      if (frame) cancelAnimationFrame(frame)
       root.style.removeProperty('--toast-hold')
+      root.style.removeProperty('--toast-room')
     }
   }, [held])
 }
-
-const px = (name) => parseFloat(getComputedStyle(document.documentElement).getPropertyValue(name)) || 0
 
 function useBand(on) {
   useLayoutEffect(() => {
     if (!on || typeof window === 'undefined') return undefined
     const root = document.documentElement
-    const desk = window.matchMedia('(min-width: 1000px)')
     let frame = 0
     const apply = () => {
       frame = 0
-      const col = desk.matches ? document.querySelector('#main [data-column="main"]') : null
-      const r = col?.getBoundingClientRect()
-      if (!r?.width) {
-        root.style.removeProperty('--toast-band')
-        return
-      }
-      // The region's right edge is --s-6 in from the window; it keeps --s-4 from the column.
-      const band = root.clientWidth - px('--s-6') - px('--s-4') - r.right
-      root.style.setProperty('--toast-band', `${Math.floor(Math.max(280, band))}px`)
+      const band = bandWidth()
+      if (band == null) root.style.removeProperty('--toast-band')
+      else root.style.setProperty('--toast-band', `${Math.floor(Math.max(BAND_MIN, band))}px`)
     }
     const later = () => {
       if (!frame) frame = requestAnimationFrame(apply)
@@ -163,8 +207,10 @@ function ToastItem({ t }) {
 
 export default function Toaster() {
   const toasts = useToasts()
-  useHoldHeight(toasts.some((t) => t.dismissible === false))
+  const held = toasts.some((t) => t.dismissible === false)
+  useHoldHeight(held)
   useBand(toasts.length > 0)
+  useFocusClear(stays, held)
   return (
     <ToastRegion>
       {toasts.map((t) => (

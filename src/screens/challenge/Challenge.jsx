@@ -30,11 +30,11 @@
 //     with, named for it ("Log Run", "Start Reading"; the log sheet, or the
 //     clock), or Join (D14's sheet) when you are not in it (or the tracker
 //     you joined with is gone); once you join, focus moves to the main
-//     action that took Join's place. Not being in it is known only once the store
-//     has loaded your challenges (hooks/useOwnRecords): until then neither is
-//     offered (Join would rewrite your place in it), and after a failed load
-//     the foot says so with Try again. "Hide my rank" is not offered: no
-//     record can say it yet;
+//     action that took Join's place. Not being in it is known only once the
+//     store has loaded your challenges (hooks/useOwnRecords): until then
+//     neither is offered (Join would rewrite your place in it), and after a
+//     failed load the foot says so with Try again. "Hide my rank" is not
+//     offered: no record can say it yet;
 //   - Notes (Notes.jsx): the people in it leave notes for each other;
 //   - Report (the one report sheet, screens/moderation/ReportSheet.jsx), from
 //     More, for a challenge someone else made,

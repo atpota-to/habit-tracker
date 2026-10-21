@@ -10,8 +10,8 @@ import s from './LevelCard.module.css'
  *
  * Props
  *   level, title       9, "Committed"
- *   xpToNext, nextLevel  340, 10: printed as "340 XP to 10" (the XP in
- *                      the locale's digits, "1,340")
+ *   xpToNext, nextLevel  340, 10: printed as "340 XP to 10" (a number in
+ *                      the locale's digits, "1,340"; a string as given)
  *   progress           0..1 through the current level
  *   note               a line under the bar ("23 days checked in")
  *   href / linkAs / onOpen   open achievements: with href the card is a
@@ -36,7 +36,9 @@ export default function LevelCard({
   label,
   className,
 }) {
-  const xp = xpToNext != null ? Number(xpToNext).toLocaleString() : null
+  // A number is printed in the locale's digits; words a caller already
+  // formatted ("1,140") are printed as they are (Number() of them is NaN).
+  const xp = xpToNext == null ? null : typeof xpToNext === 'number' ? xpToNext.toLocaleString() : String(xpToNext)
   const next = nextLevel ?? level + 1
   const summary =
     label ??

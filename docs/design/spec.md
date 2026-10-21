@@ -317,7 +317,8 @@ artboard.
 
 **Shell**
 - `TabBar` (phone) and `Sidebar` (desktop), driven by the same four
-  destinations. `aria-current="page"` on the active one. D1, DD1.
+  destinations. `aria-current="page"` on the active one's own page,
+  `"true"` on its sub-pages. D1, DD1.
 - `FocusBar`: Leave/Cancel, progress or title, step count. DD2, DD4.
 
 **Actions**
@@ -750,6 +751,17 @@ Just you).
   Control boundaries at least 3:1 (§10.1).
 - One `h1` per screen; a `main` landmark; labelled `nav`s; lists are lists;
   tabular data is a `table`; `aria-current` for the current page, step and row.
+- The browser tab reads "<the screen's h1> · [App name]" and follows the h1
+  as it changes (the three layouts: `hooks/useDocumentTitle.js#useHeadingTitle`).
+  A screen whose h1 doesn't say where you are names itself instead
+  (`useDocumentTitle`): Home ("Home"), the check-in and its summary
+  ("Evening check-in", "Evening check-in summary"), the public pages, the
+  sign-in pages and first run.
+- A focused control never sits under something drawn over the page (WCAG
+  2.4.11): the tab bar, the running clock strip, a flow's foot, a sticky
+  Save, a toast that stays. The page's scroll padding clears them, and for
+  the strip and a toast that stays a focused control is scrolled clear
+  whatever a page set (`app/useFocusClear.js`).
 - Native inputs wherever possible (radio, checkbox, text). Custom radios use
   `role="radio"` inside a `radiogroup` with arrow-key support.
 - Sheets and dialogs: §5.
@@ -923,8 +935,17 @@ accessibility, product and privacy, a first-time user) led to:
      tracker wasn't saved", "The server refused it, so it isn't in your
      account. Make it again.", New tracker), and the toasts that said it was
      made and reverted go.
-   - **Toasts** sit above the tab bar on a phone (at the top while a sheet is
-     open) and bottom right on desktop. On the check-in's page they sit at the
+   - **Toasts** sit above the tab bar on a phone (above a page's own foot or
+     a sticky Save, at the top while a sheet is open) and bottom right on
+     desktop, in the band right of the page's main column where one is
+     marked (at least 280px wide, so under about 1240px one can reach over
+     the column's end), as beside a dialog. Their region is named
+     "Messages". A toast waits while focus or the pointer is in it and runs
+     on with the time it had left; one with an action lives at least 8s;
+     none stays for ever unless it stands for a state. A toast that stays
+     makes room for itself: the page's end and scroll padding grow by it,
+     a page's own foot grows under it on a phone, and a control focused
+     under it is scrolled clear. On the check-in's page they sit at the
      top: on a phone under the FocusBar, over the card's head; on desktop top
      right, beside the card's column, at least 280px wide (between 1000 and
      about 1240px one can cover the end of the progress and the step count,

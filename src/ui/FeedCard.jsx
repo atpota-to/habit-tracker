@@ -28,9 +28,11 @@ import s from './FeedCard.module.css'
  *                     a note reads "On Run Canal loop, finally dry."
  *   likes             { count, pressed, onToggle }: aria-pressed, named
  *                     "Like, 3 likes"
- *   replies           { count, onClick, expanded?, controls? }: named
- *                     "Replies, 1"; expanded/controls when the thread opens
- *                     inline (desktop)
+ *   replies           { count, onClick, href?, expanded?, controls? }:
+ *                     named "Replies, 1"; expanded/controls when the thread
+ *                     opens inline (desktop); with href a link to the
+ *                     thread's page (through linkAs, as the name), so it
+ *                     can be opened in a new tab (onClick still runs)
  *                     A count of null (or left out) prints no figure, for a
  *                     count the app can't know yet: named "Like", "Replies".
  *                     Either as { count, readOnly: true }: the figure alone,
@@ -104,18 +106,21 @@ export default function FeedCard({
   if (replies?.readOnly) {
     if (replies.count != null) replyEl = <Figure kind="replies" count={replies.count} one="reply" many="replies" icon={<Icons.bubble size={18} />} />
   } else if (replies) {
+    // A link goes somewhere else, so it claims no inline thread.
+    const link = replies.href !== undefined
     replyEl = (
-      <button
-        type="button"
+      <LinkOrButton
         className={s.act}
+        href={replies.href}
+        linkAs={LinkAs}
         aria-label={replies.count == null ? 'Replies' : `Replies, ${replies.count}`}
-        aria-expanded={replies.expanded === undefined ? undefined : !!replies.expanded}
-        aria-controls={replies.expanded ? replies.controls : undefined}
+        aria-expanded={link || replies.expanded === undefined ? undefined : !!replies.expanded}
+        aria-controls={!link && replies.expanded ? replies.controls : undefined}
         onClick={replies.onClick}
       >
         <Icons.bubble size={18} />
         {replies.count != null && <span aria-hidden="true">{replies.count}</span>}
-      </button>
+      </LinkOrButton>
     )
   }
   let moreEl = null

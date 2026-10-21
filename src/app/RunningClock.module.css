@@ -55,8 +55,8 @@
 }
 
 /* No overflow clip here: it would cut the focus rings of the name and the
-   category (spec 3.5). The name and "Only on this device" end in their own
-   ellipsis. */
+   category (spec 3.5). The name, a category shown as words and "Only on this
+   device" end in their own ellipsis. */
 .what {
   flex: 1;
   min-width: 0;
@@ -108,8 +108,14 @@
   font-weight: var(--fw-heavy);
 }
 
+/* A category no longer in the tracker's list, as words: it shrinks with
+   the name, as the category's Select does, to an ellipsis (it takes no
+   focus, so the clip cuts no ring). */
 .plain {
-  flex: none;
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
   white-space: nowrap;
   font-size: var(--fs-row-sm);
   line-height: var(--lh-row-sm);

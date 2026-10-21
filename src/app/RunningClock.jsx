@@ -23,9 +23,10 @@
 // `place="bottom"` after it, and the CSS shows the one that fits where it
 // sits, so the tab order follows what you see (WCAG 2.4.3): a strip at the
 // bottom comes after the page, not before its header. While it shows, a
-// control that takes focus behind it is scrolled clear of it (WCAG 2.4.11),
-// whatever scroll padding the page set for its own bars. Stop takes the
-// strip away, so focus goes to the page (the toast says what was logged).
+// control that takes focus behind it is scrolled clear of it (WCAG 2.4.11,
+// app/useFocusClear.js), whatever scroll padding the page set for its own
+// bars. Stop takes the strip away, so focus goes to the page (the toast
+// says what was logged).
 //
 // It is a labelled region (a landmark), since it sits outside <main>. It
 // ticks once a second, so the elapsed time is not a live region; the timer's
@@ -39,49 +40,10 @@ import { categoryChoices, clockModel } from '../utils/timeTracking.js'
 import { colorIdOf } from '../utils/trackerGlyph.js'
 import { Button, Icons, Select, formatElapsed } from '../ui'
 import { trackerPath } from './nav.js'
+import { useFocusClear } from './useFocusClear.js'
 import s from './RunningClock.module.css'
 
 const strip = (p) => String(p || '').replace(/\/+$/, '')
-
-// Is `el` inside something fixed or sticky (the tab bar, a sticky foot)?
-// Scrolling the page would not move it, so it is left alone.
-function inFixed(el) {
-  for (let n = el; n && n !== document.body; n = n.parentElement) {
-    const pos = getComputedStyle(n).position
-    if (pos === 'fixed' || pos === 'sticky') return true
-  }
-  return false
-}
-
-/**
- * While the strip is showing: a control that takes keyboard focus behind it
- * is scrolled clear (WCAG 2.4.11, focus not obscured). A strip at the top
- * (sticky on desktop) clears the control above; one at the bottom (fixed over
- * the tab bar) clears it below, tab bar included.
- */
-function useFocusClear(ref, on) {
-  useEffect(() => {
-    if (!on) return undefined
-    const onFocus = (e) => {
-      const el = e.target
-      const bar = ref.current
-      if (!bar || !(el instanceof Element) || bar.contains(el)) return
-      requestAnimationFrame(() => {
-        if (document.activeElement !== el || !el.matches(':focus-visible') || inFixed(el)) return
-        const b = bar.getBoundingClientRect()
-        if (!b.height) return
-        const r = el.getBoundingClientRect()
-        if (r.right <= b.left || r.left >= b.right) return
-        const gap = 16
-        const atTop = b.top < window.innerHeight / 2
-        if (atTop && r.top < b.bottom) window.scrollBy(0, r.top - b.bottom - gap)
-        else if (!atTop && r.bottom > b.top) window.scrollBy(0, r.bottom - b.top + gap)
-      })
-    }
-    document.addEventListener('focusin', onFocus)
-    return () => document.removeEventListener('focusin', onFocus)
-  }, [ref, on])
-}
 
 /**
  * The strip's height, published on <html> while it shows, for what must
@@ -131,7 +93,7 @@ export default function RunningClock({ place = 'top', className }) {
     const id = setInterval(() => setTick((t) => t + 1), 1000)
     return () => clearInterval(id)
   }, [running])
-  useFocusClear(ref, shown)
+  useFocusClear(() => [ref.current], shown)
   useStripHeight(ref, shown, place)
 
   if (!running) return null
