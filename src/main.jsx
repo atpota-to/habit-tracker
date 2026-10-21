@@ -6,7 +6,8 @@
 //      pre-paint script already set data-theme; this attaches the System
 //      listener). preferences.theme takes over once it loads.
 //   3. The device guards and the update check.
-//   4. The data router over app/routes.jsx, under StrictMode.
+//   4. The data router over app/routes.jsx, under StrictMode, with page
+//      transitions (app/viewTransitions.js).
 import React from 'react'
 import ReactDOM from 'react-dom/client'
 import { RouterProvider, createBrowserRouter } from 'react-router-dom'
@@ -18,6 +19,7 @@ import './ui/fonts.css'
 import './ui/tokens.css'
 import './ui/base.css'
 import { routes } from './app/routes.jsx'
+import { withPageTransitions } from './app/viewTransitions.js'
 
 captureRefFromUrl()
 
@@ -28,15 +30,17 @@ initMobileAutofocusGuard()
 // hooks/useAppUpdater.js).
 initUpdates()
 
-const router = createBrowserRouter(routes, {
-  future: {
-    v7_relativeSplatPath: true,
-    v7_fetcherPersist: true,
-    v7_normalizeFormMethod: true,
-    v7_partialHydration: true,
-    v7_skipActionErrorRevalidation: true,
-  },
-})
+const router = withPageTransitions(() =>
+  createBrowserRouter(routes, {
+    future: {
+      v7_relativeSplatPath: true,
+      v7_fetcherPersist: true,
+      v7_normalizeFormMethod: true,
+      v7_partialHydration: true,
+      v7_skipActionErrorRevalidation: true,
+    },
+  }),
+)
 
 ReactDOM.createRoot(document.getElementById('root')).render(
   <React.StrictMode>

@@ -355,7 +355,8 @@ async function overlays(phone) {
   // ResponsiveSheet: a sheet on a phone, a dialog on desktop.
   await page.locator('[data-testid="open-responsive"]').click()
   await dialog.waitFor({ state: 'visible' })
-  await page.waitForTimeout(300)
+  // Measured once it has risen (--dur-rise), not mid-way.
+  await dialog.evaluate((el) => Promise.all(el.getAnimations().map((x) => x.finished)))
   const rb = await dialog.boundingBox()
   const vh = phone ? 844 : 900
   if (phone) check('phone responsive: sits on the bottom edge', Math.abs(rb.y + rb.height - vh) < 2, JSON.stringify(rb))

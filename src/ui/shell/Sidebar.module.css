@@ -1,16 +1,18 @@
 /* Sidebar (DD1, DD3): 232px, a rule on the right, a sticky inner column.
    --sidebar-h is the inner column's height: the viewport, unless a caller
-   (the gallery) gives it a frame of its own. */
+   (the gallery) gives it a frame of its own. The inner column paints the
+   surface and the rule, so it is the whole sidebar a page transition holds
+   still while the page beside it moves (base.css). */
 .side {
   --sidebar-h: 100vh;
   flex: 0 0 var(--sidebar-w);
   width: var(--sidebar-w);
-  background: var(--surface);
-  box-shadow: 1px 0 0 var(--rule);
   display: flex;
 }
 
 .inner {
+  background: var(--surface);
+  box-shadow: 1px 0 0 var(--rule);
   position: sticky;
   top: 0;
   flex: 1;
@@ -29,6 +31,10 @@
   .side {
     --sidebar-h: 100dvh;
   }
+}
+
+:global(html[data-vt]) .inner {
+  view-transition-name: sidebar;
 }
 
 .brand {

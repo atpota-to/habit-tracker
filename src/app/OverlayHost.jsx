@@ -22,8 +22,8 @@ import Composer from './Composer.jsx'
 const LogSheet = lazy(() => import('../screens/log/LogSheet.jsx'))
 const ReportSheet = lazy(() => import('../screens/moderation/ReportSheet.jsx'))
 
-// Long enough for the sheet's exit (--dur-sheet, 240ms) before it unmounts.
-const EXIT_MS = 260
+// Long enough for the sheet's exit (--dur-sink, 280ms) before it unmounts.
+const EXIT_MS = 320
 
 // A sheet that fails to load (its chunk isn't cached and the device is
 // offline) or throws while drawing closes with a toast, rather than taking

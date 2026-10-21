@@ -55,8 +55,9 @@ removed at P7.1; nothing in the code follows them. The shell lives under
     `Screen.jsx` (`<main>`, the header), `RecordRoute.jsx` (the record
     permalinks), `overlays.js` + `OverlayHost.jsx` (app-wide sheets),
     `Composer.jsx` (the Bluesky composer), `RunningClock.jsx`, `SyncStatus.jsx`,
-    `nav.js` (paths and the `open*` movers), `keyboard.js`, `theme.js`, `effects/`
-    (one global effect per file).
+    `nav.js` (paths and the `open*` movers), `pageTransition.js` +
+    `viewTransitions.js` (page and step transitions), `keyboard.js`, `theme.js`,
+    `effects/` (one global effect per file).
   - `ui/`: presentational primitives (`tokens.css` light and dark, `base.css`,
     `README.md`; `shell/` the TabBar, Sidebar and FocusBar; `charts/`; `gallery/`
     behind `ui-gallery.html`). Nothing in `ui/` imports from state, services or app
@@ -141,7 +142,9 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   fake AppView; `--appview hold|error|empty`, `--unread`, `--referrals <n>`),
   `--pds error|hold[:<who>]` (someone's PDS failing), `--referral`, `--share`,
   `--stripe`, `--report`, `--offline` (implies `--preload`), `--cold`,
-  `--first-load fail|hold`, `--fail-writes 5xx|4xx[:<collection>]`. Checks:
+  `--first-load fail|hold`, `--fail-writes 5xx|4xx[:<collection>]`. Motion:
+  `--motion <ms,...>` shoots frames mid-transition after each step
+  (`--motion-rate 0.25` slows the `--dur-*` tokens; `--preload` first). Checks:
   `--expect <key>`, `--expect-path <path>`, `--absent <name|~part|re:…>`;
   `--list` prints what a run would shoot. Everything: `--help` and
   `scripts/preview/README.md`.
@@ -329,7 +332,11 @@ sentence every surface offering a space must show.
   is precached; data comes from the IndexedDB/localStorage caches offline. A new
   version waits while a flow or an editor (a check-in's setup, Edit profile, a
   tracker's settings), first run or an overlay holding a draft is open
-  (`hooks/useAppUpdater.js`, `utils/permalinks.js#isFlowPath`).
+  (`hooks/useAppUpdater.js`, `utils/permalinks.js#isFlowPath`). On an
+  iPhone's home screen (iOS 26, WebKit 301108) the viewport launches short by
+  the status bar while the page is shorter than the screen, floating the tab
+  bar; `ui/base.css` keeps `html` at least the screen's height in
+  `display-mode: standalone`.
 - **Layout:** spec §4. Under 1000px a four-tab bar; from 1000px a sidebar.
   Flows (a check-in and its summary, New tracker, New challenge, New group, and
   first run, which the gate draws rather than a route) use `FocusLayout` with a way
@@ -367,7 +374,15 @@ reminders, the updater and the keyboard layer (`N`, `/` search, `Space` on Home,
 the check-in's keys; single-character keys only
 while this device's Keyboard shortcuts setting is on, D-17). App-wide sheets open
 through `app/overlays.js`: the log sheet (`openLogSheet`), the report sheet
-(`openReport`) and the Bluesky composer (held while a check-in's cards are up). Routes
+(`openReport`) and the Bluesky composer (held while a check-in's cards are up).
+Route changes move by what they are (spec §3.5): `app/pageTransition.js`
+names the kind (a page further in slides over the last, Back reverses it,
+another place crossfades, a flow rises and falls, New tracker's steps slide,
+the same screen never moves) and `app/viewTransitions.js` draws it with the
+View Transitions API through the router's `navigate` (the tab bar, sidebar,
+running clock and toasts hold still; a screen whose code isn't loaded yet
+changes at once; nothing under reduced motion); first run's and Start
+something together's steps use its `stepTransition`. Routes
 (`app/routes.jsx`): `/`; `/check-ins`, `/check-ins/:id`; `/trackers`,
 `/trackers/board`; `/friends`, `/friends/groups`; `/challenge/:did/:rkey`;
 `/activity/:did/:rkey`; `/profile` (You), `/profile/edit`, `/profile/:actor[/:tab]`;

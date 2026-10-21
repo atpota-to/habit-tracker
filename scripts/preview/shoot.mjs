@@ -235,6 +235,11 @@ Flags
                        and popstate); in order with --click/--type/--press
   --tag <suffix>       appended to the name: <name>-<tag>-<size>-<theme>.png
   --wait <ms>          extra settle time before the shot
+  --motion <ms,...>    let motion run (no reduced motion: page transitions, sheets, a flow's
+                       steps) and shoot frames that many ms after each --click, --press and
+                       --goto starts: <name>-step<n>-<ms>ms-<size>-<theme>.png, then the shot
+  --motion-rate <r>    play the app's motion at r times its speed (0.25: four times slower),
+                       so the frames land mid-move: every --dur-* token over r (default 1)
   --full               full-page screenshot
   --safe-area [t,b]    stand in for a notch phone: sets --safe-top/--safe-bottom (default 59,34)
                        and tints the two bands iOS would cover
@@ -350,6 +355,8 @@ function parseArgs(argv) {
     targets: [],
     steps: [],
     wait: 0,
+    motion: null, // --motion: [ms, ...]
+    motionRate: 1,
     full: false,
     sizes: null,
     themes: null,
@@ -417,6 +424,13 @@ function parseArgs(argv) {
     else if (a === '--expect') o.expect = val()
     else if (a === '--expect-path') o.expectPath = val()
     else if (a === '--wait') o.wait = Number(val()) || 0
+    else if (a === '--motion') {
+      o.motion = val().split(',').map((x) => Number(x.trim())).filter((n) => Number.isFinite(n) && n >= 0).sort((x, y) => x - y)
+      if (!o.motion.length) throw new Error('--motion needs a list of ms: --motion 0,120,240')
+    } else if (a === '--motion-rate') {
+      o.motionRate = Number(val())
+      if (!(o.motionRate > 0)) throw new Error('--motion-rate must be above 0')
+    }
     else if (a === '--full') o.full = true
     else if (a === '--out') o.outDir = resolve(val())
     else if (a === '--click') o.steps.push({ kind: 'click', arg: val() })
@@ -1511,7 +1525,8 @@ async function main() {
       colorScheme: os,
       locale: 'en-GB',
       timezoneId,
-      reducedMotion: 'reduce', // no transition mid-shot
+      // No transition mid-shot, unless --motion asks for the frames of one.
+      reducedMotion: opts.motion ? 'no-preference' : 'reduce',
     })
     // Date.now() and new Date() return this instant for the whole run; timers
     // still fire, so effects and toasts behave.
@@ -1759,10 +1774,17 @@ async function main() {
           if (opts.safeArea) await setSafeArea(page, opts.safeArea)
           // Where the steps start: a sign-in round trip must come back here.
           const startedAt = opts.steps.length ? await page.evaluate(() => location.pathname + location.search) : null
-          for (const step of opts.steps) {
+          if (opts.motion && opts.motionRate !== 1) await slowMotion(page, opts.motionRate)
+          for (const [n, step] of opts.steps.entries()) {
             const before = documents
             try {
+              // --motion: the frames are shot while the step runs.
+              const frames =
+                opts.motion && ['click', 'press', 'goto'].includes(step.kind)
+                  ? shootFrames(page, opts.motion, (ms) => join(outDir, `${job.name}-step${n + 1}-${ms}ms-${sizeName}-${themeLabel}.png`))
+                  : null
               await runStep(page, step, opts.verbose ? (m) => console.log(`    ${tag(m)}`) : null)
+              for (const f of (await frames) || []) notes.push(tag(`--motion: ${f}`))
               // The step left the document: back from signing in, the gate
               // settles on the account's phase (ready); anything else on the
               // scenario's own. Either way it is a new page: wait for the app.
@@ -2104,6 +2126,36 @@ async function runStep(page, step, log = null) {
     await loc.click({ timeout: 4000, force: marked })
   }
   await page.waitForTimeout(350)
+}
+
+// --motion-rate: every --dur-* token (src/ui/tokens.css: the app's motion
+// all goes through them, view transitions included, which the DevTools
+// protocol's playback rate doesn't reach) divided by the rate, on :root.
+async function slowMotion(page, rate) {
+  await page.evaluate((rate) => {
+    const root = document.documentElement
+    const cs = getComputedStyle(root)
+    for (let i = 0; i < cs.length; i++) {
+      const name = cs[i]
+      if (!name.startsWith('--dur-')) continue
+      const ms = parseFloat(cs.getPropertyValue(name))
+      if (Number.isFinite(ms)) root.style.setProperty(name, `${Math.round(ms / rate)}ms`)
+    }
+  }, rate)
+}
+
+// --motion: shoot the page `ms` after now, for each of `offsets` (ascending),
+// while the step that started it runs. Returns the frames it couldn't shoot.
+async function shootFrames(page, offsets, fileFor) {
+  const t0 = Date.now()
+  const missed = []
+  for (const ms of offsets) {
+    const wait = t0 + ms - Date.now()
+    if (wait > 0) await page.waitForTimeout(wait)
+    else if (wait < -40) missed.push(`the ${ms}ms frame was shot ${-wait}ms late`)
+    await page.screenshot({ path: fileFor(ms) }).catch((e) => missed.push(`the ${ms}ms frame failed: ${String(e.message || e).split('\n')[0]}`))
+  }
+  return missed
 }
 
 // --safe-area: stand in for the status bar and the home indicator. The app

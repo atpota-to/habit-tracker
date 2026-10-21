@@ -14,6 +14,11 @@
   z-index: var(--z-bar);
 }
 
+/* It stays put while a page transition moves the page under it (base.css). */
+:global(html[data-vt]) .bar[data-fixed] {
+  view-transition-name: tab-bar;
+}
+
 .list {
   height: 100%;
   display: grid;

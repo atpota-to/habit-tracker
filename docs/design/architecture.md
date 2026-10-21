@@ -20,7 +20,8 @@ src/
                         signed-out | onboarding | ready), and signedOutView:
                         what a signed-out address draws
     screens.jsx         every screen as a React.lazy chunk (S), the Suspense
-                        wrapper (Lazy) and preloadScreen
+                        wrapper (Lazy), preloadScreen, preloadScreens (all,
+                        once idle after boot) and screenReady
     Shell.jsx           the four places: TabBar (phone) or Sidebar (desktop),
                         the outlet; signed out, PublicLayout instead
     PublicLayout.jsx    a public page's frame signed out (P6.19): the skip link,
@@ -37,8 +38,11 @@ src/
     SyncStatus.jsx      the offline and syncing words; syncWords.js picks them, pure
     RunningClock.jsx    the strip for the one running clock
     BootScreen.jsx  RouteError.jsx  SkipLink.jsx
+    pageTransition.js   transitionFor: which way a route change moves, pure
+    viewTransitions.js  withPageTransitions (the router's navigate, Back and
+                        Forward drawn as view transitions) and stepTransition
     effects/            the root's global effects, one file each: RouterBridge,
-                        PreferencesSync, Toaster, LevelWatcher, GoalWatcher,
+                        PageTransitions, PreferencesSync, Toaster, LevelWatcher, GoalWatcher,
                         ReconcileTimerWatcher, Celebration, SignInPrompt,
                         LoadErrorPrompt; and two hooks, useBoot (the init
                         calls) and useStateToast (a toast that stands for a state)
@@ -58,8 +62,10 @@ src/
   ui/                   presentational primitives; no imports from state/, services/ or app/
     fonts.css           the self-hosted fonts (@fontsource)
     tokens.css          every colour, size and font token, light and dark
-    base.css            reset, type defaults, focus ring, data-surface,
-                        reduced motion, the .sr and .sr-focusable utilities
+    base.css            reset, type defaults, the home-screen app's viewport
+                        (iOS 26), focus ring, data-surface, the page
+                        transitions' motion, reduced motion, the .sr and
+                        .sr-focusable utilities
     <Name>.jsx + <Name>.module.css
     icons.jsx  labels.js  useIsoLayoutEffect.js
     charts/             the chart primitives (MiniBars, Ring, MonthGrid, ...)
@@ -287,6 +293,26 @@ timeline engine) was deleted at the swap (plan P2.11). Nothing in `app/`,
   and an error page `data-screen="error"`. A public page keeps
   `data-app="signed-out"` and its screen's own key (`profile`, `tracker`,
   `challenge`, `activity`); its bar holds no `h1` and no `<main>`.
+- Page transitions (spec §3.5 "Motion"): `main.jsx` makes the router through
+  `app/viewTransitions.js#withPageTransitions`, which wraps
+  `router.navigate` so a navigation to another screen asks React Router for
+  a view transition (`viewTransition: true`) and writes its kind on
+  `<html data-vt>` before the old page is captured; Back and Forward (a
+  popstate heard before the router hears it) write theirs too. The kind is
+  the pure `app/pageTransition.js#transitionFor` (forward, back, tab,
+  present, dismiss, New tracker's steps, or none for the same screen),
+  asserted in `check-shell`; `ui/base.css` draws each one, and the chrome
+  that holds still (`tab-bar`, `sidebar`, `clock-strip`, `toasts`) names
+  itself under `html[data-vt]` in its own CSS. `app/effects/PageTransitions.jsx`
+  takes the attribute off when the router's transition ends (React Router's
+  `UNSAFE_ViewTransitionContext`). A screen whose code isn't loaded yet
+  would be captured as its loading frame, so a navigation to one changes at
+  once; `screens.jsx#preloadScreens` loads them all once the browser is idle
+  after boot, and a loaded screen's `lazy()` draws in the same render
+  (`screenReady`). A flow whose steps live in state (first run, Start
+  something together) moves them with `stepTransition(direction, update)`;
+  the step's container carries `data-step`. Nothing runs under reduced
+  motion or where the browser has no view transitions.
 - Each screen is its own lazy chunk under a per-layout `errorElement`
   (`ScreenError`), so one broken screen shows an error inside the layout and
   the rest keeps working; `RootError` covers the root itself. A screen whose
@@ -313,6 +339,10 @@ local state in their screen; the double-stop resolver is not a sheet but a
 card on the tracker's page (`screens/tracker/time/ReconcileCard.jsx`). A
 sheet whose opener has gone when it closes gives focus to `<main>`
 (`ui/Sheet`), and the screen may move it on to what took the opener's place.
+A sheet that opens as another closes (that one's button opened it) takes the
+closing one's scrim over before the first paint (`data-handoff` on the two
+hosts), so the page behind keeps one dimness; `OverlayHost` unmounts a closed
+overlay after the sheet's exit (`--dur-sink`).
 Toasts go through the kept `state/toastStore.js`, drawn by the one
 `app/effects/Toaster.jsx`, which holds a toast's timer while focus or the
 pointer is inside it (`holdToast`; one with an action lives at least

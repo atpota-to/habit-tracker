@@ -22,8 +22,10 @@
 // - Tab and Shift+Tab cycle inside it. Esc and a press on the scrim call
 //   onClose. Everything else on <body> is inert while it is open, and the
 //   page behind does not scroll. Sheets stack: the topmost one owns Esc.
-// - It rises over --dur-sheet (a 120ms fade under reduced motion) and plays
-//   the reverse before it unmounts.
+// - It rises over --dur-rise, solid, and sinks over --dur-sink before it
+//   unmounts (a 120ms fade under reduced motion). A sheet that opens as
+//   another goes takes that one's scrim over at once (data-handoff), so the
+//   page behind keeps one dimness through the swap.
 //
 // Props
 //   open, onClose          controlled; onClose runs on Esc, scrim, the close button
@@ -148,6 +150,21 @@ export function Modal({
     document.body.appendChild(host)
     return () => host.remove()
   }, [host, mounted])
+  // Opening as another sheet goes (that one's button opened this one): once
+  // this commit is done both are on the page, and before the first paint
+  // this one's scrim takes over from the other's (Sheet.module.css).
+  useLayoutEffect(() => {
+    if (!host || !mounted) return
+    host.removeAttribute('data-handoff')
+    queueMicrotask(() => {
+      if (!host.isConnected || host.getAttribute('data-overlay') !== '') return
+      const leaving = [...document.querySelectorAll('[data-overlay="closing"]')].filter((el) => el !== host && !el.hasAttribute('data-handoff'))
+      if (!leaving.length) return
+      host.setAttribute('data-handoff', 'in')
+      for (const el of leaving) el.setAttribute('data-handoff', 'out')
+    })
+  }, [host, mounted])
+
   // data-overlay="closing" while the exit plays, so page-level CSS (toasts
   // over an open sheet, ui/Toast.module.css) can tell a sheet on its way out.
   useLayoutEffect(() => {
