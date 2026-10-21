@@ -137,7 +137,8 @@ their focus as a 2px ink inset ring on the field box instead (spec 5, Field).
 Anything that sits at a screen edge keeps 5px between itself and the edge so
 the ring is never cut (FocusBar's exit, the back rows of PageHeader and
 SolidHero); a ring that would be clipped by an ellipsis is drawn on the row
-instead (Standings, Tile).
+instead (Standings, Tile). FeedCard's name rings its hit area: round the
+name alone the ring would cut into the meta line under it.
 
 ### Conventions
 
@@ -188,7 +189,7 @@ instead (Standings, Tile).
 
 | Command | What it asserts |
 |---|---|
-| `node scripts/design/check-tokens.mjs` | AA contrast for every declared token pair in both themes and all seven labels (4.5:1 text, 3:1 non-text); every `--l-*` role resolves; every `var()` used in `src/ui`, `src/app`, `src/screens` and `src/main.jsx` is defined; no hex anywhere in `src/` outside `tokens.css` (and no `rgb()` or `hsl()` in `src/ui`); rule 1 imports, and no import of the deleted legacy UI from `src/app`, `src/screens` or `main.jsx`; `theme.js` `PAGE_COLORS` match `--page`, and `index.html` carries `PREPAINT_SCRIPT` verbatim with its two theme-color metas at those colours. Add a pair when you add a role or put a text token on a new surface. |
+| `node scripts/design/check-tokens.mjs` | AA contrast for every declared token pair in both themes and all seven labels (4.5:1 text, 3:1 non-text); every `--l-*` role resolves; every `var()` used in `src/ui`, `src/app`, `src/screens` and `src/main.jsx` is defined (a property code publishes with `setProperty`, such as the Toaster's `--toast-room`, counts); no hex anywhere in `src/` outside `tokens.css` (and no `rgb()` or `hsl()` in `src/ui`); rule 1 imports, and no import of the deleted legacy UI from `src/app`, `src/screens` or `main.jsx`; `theme.js` `PAGE_COLORS` match `--page`, and `index.html` carries `PREPAINT_SCRIPT` verbatim with its two theme-color metas at those colours. Add a pair when you add a role or put a text token on a new surface. |
 | `node scripts/design/check-controls.mjs` | Drives sections 10 to 14 and 20 to 24 with keyboard and pointer. In every section at both sizes: names, dangling ids, every target at least 44px (hit-tested, so a pseudo-element that extends a link counts; the documented exceptions are listed in `SMALL_OK`), and a Tab walk that asserts every stop draws a ring and no ring is cut off by an overflow ancestor. Then: sheets and dialogs trap and restore focus, close on Esc and the scrim, make the page inert; the menu button pattern (also in a FeedCard); roving and native radiogroups (the day chips); ChoiceGroup's managed name; Stepper and the nudges keep focus at a limit; AmountInput's slider takes "5.9", "12", "7.35" as typed; RatingInput's arrows never change aria-checked until a commit; the Disclosure, the Select, the Ledger's `rowgroup` heads, the queue's `aria-current="step"`, the sidebar check-in's name order. |
 | `node scripts/design/shoot-gallery.mjs [regex] [--size phone,desktop] [--theme light,dark]` | Shoots each gallery section full page at phone (390, 2x, touch) and desktop (1280) in both themes to `scripts/design/out/gallery/`. Fails on any console error or warning (StrictMode warnings and the primitives' dev warnings included), a failed or external request, missing web fonts, or a page wider than its viewport. |
 
@@ -460,7 +461,7 @@ The one privacy sentence on a screen (spec 2.4, 7). Artboards: D3, D4b, D14 (glo
 One toast, drawn (spec 10.5, not drawn). Timing and the queue belong to `state/toastStore.js`.
 - Props: `Toast: forwardRef({ tone = 'default', icon, action, onDismiss, dismissLabel = 'Dismiss', className, children, ...rest })` (`action` is `{ label, onClick }`; the rest, such as `onFocus` and `onPointerEnter`, goes to the toast's root); `ToastRegion({ urgent = false, inline = false, label = 'Messages', className, children })` ("Messages": the bell and the Notifications page already say "Notifications")
 - States: default (ink on `--surface`, hairline, dialog shadow), error (a 1.5px ink outline, the alert icon and a hidden "Error:" prefix, never red text). With no `onDismiss` the toast stands for a state and stays (`data-stays`): during a check-in on a phone those come first, and the page under them (the sync line, then the card) moves down by `--toast-hold`, which `app/effects/Toaster.jsx` measures and `app/FocusLayout.module.css` applies; a brief toast lays over the card's head. Elsewhere the page makes room for one (`--toast-room`, measured by the Toaster: the shell's end and scroll padding take it, and a page's own sticky foot grows on a phone by `--toast-foot-room`, which `Toast.module.css` derives from it and `--tabbar-h`).
-- Accessibility: the region is a polite live region (assertive with `urgent`). Keep exactly one mounted, even when empty. Unless `inline` it portals into `<body>` with `data-toast-region`, which an open sheet leaves out of its inert sweep. On a phone it sits above the tab bar and the running clock (above whatever `--tabbar-h` says: a page's own foot, a sticky Save), and at the top while a sheet is open or during a check-in. On desktop it sits bottom right, narrowed to the band right of the page's main column (`--toast-band`, measured by `app/effects/Toaster.jsx` from a `data-column="main"` column, at least 280px) or beside an open dialog, and top right during a check-in. The Toaster holds a toast's timer while focus or the pointer is inside it (WCAG 2.2.1; one with an action lives at least 8s), and a toast that goes with focus inside hands it to `<main>` first.
+- Accessibility: the region is a polite live region (assertive with `urgent`). Keep exactly one mounted, even when empty. Unless `inline` it portals into `<body>` with `data-toast-region`, which an open sheet leaves out of its inert sweep. On a phone it sits above the tab bar and the running clock (above whatever `--tabbar-h` says: a page's own foot, a sticky Save), and at the top while a sheet is open or during a check-in. On desktop it sits bottom right, narrowed to the band right of the page's main column (`--toast-band`, measured by `app/effects/Toaster.jsx` from a `data-column="main"` column, at least 280px) or beside an open dialog, and top right during a check-in. The Toaster holds a toast's timer while focus or the pointer is inside it (WCAG 2.2.1; `state/toastStore.js#holdToast`, and one with an action lives at least 8s, `ACTION_TTL`), and a toast that goes with focus inside hands it to `<main>` first (an open sheet keeps it).
 
 #### Sheet, ResponsiveSheet, Modal, tabbables (`Sheet.jsx`)
 The phone bottom sheet and the modal engine. Artboards: D4b, D14; spec 4.1, 10.4.
@@ -566,7 +567,7 @@ A challenge's ranking. Artboards: D13; compact in the DD1 rail.
 
 #### LevelCard (`LevelCard.jsx`)
 Your level on You. Artboard: D16. Titles come from `utils/leveling.js`; the screen passes them in.
-- Props: `{ level, title, xpToNext, nextLevel, progress = 0, note, href, linkAs, onOpen, label, className }`
+- Props: `{ level, title, xpToNext, nextLevel, progress = 0, note, href, linkAs, onOpen, label, className }`; `xpToNext` as a number is printed in the locale's digits ("1,140"), a string as given
 - States: static (a plain box, its words read as they are, not a landmark); with `href` a link, with only `onOpen` a button, either with a chevron, to achievements.
 - Accessibility: the ink ProgressBar is decorative (the figures are printed, the XP in the locale's digits); the link's or button's default name is the card's words in order, "Level 9, Committed. 340 XP to 10.", with real spaces between the level, the XP and the note (WCAG 2.5.3), and the link's name includes the note.
 
@@ -667,7 +668,7 @@ The desktop navigation column, 232px with a rule on its right edge. Artboards: D
 The top bar of a flow: the way out, progress or a title, the step count. Artboards: D2, DD2 (check-in), D8, DD4 (new tracker).
 - Props: `{ as = 'header', surface = 'checkin', layout = 'phone', exit, progress, title, step, context, linkAs, className }`
   - `exit`: `{ label: 'Leave' | 'Cancel', ariaLabel?, onClick?, href?, kbd? }`; `progress`: props for `Progress` (`color`, …; its surface and layout follow the bar's); `surface = 'light'` on desktop is a 64px surface bar with a hairline; `context` is the right side on desktop and truncates rather than overlapping the progress.
-- Accessibility: on phone only the 44px X shows, so `ariaLabel` (or `label`) names it ("Leave the check-in. Answers so far are saved"). On desktop the name is the button's words, no `aria-label`: the word, then the rest of `ariaLabel` as hidden text, so it starts with what you see (WCAG 2.5.3); a `kbd` of "Esc" is `aria-hidden` and sets `aria-keyshortcuts="Escape"`. An `ariaLabel` that doesn't start with the word keeps the `aria-label`. `step` is `aria-hidden` when the progress already says it.
+- Accessibility: on phone only the 44px X shows, so `ariaLabel` (or `label`) names it ("Leave the check-in. Answers so far are saved"). On desktop the name is the button's words, no `aria-label`: the word, then the rest of `ariaLabel` as hidden text, so it starts with what you see (WCAG 2.5.3); the `kbd` hint is `aria-hidden` (Kbd always is), outside the name, and "Esc" sets `aria-keyshortcuts="Escape"`. An `ariaLabel` that doesn't start with the word keeps the `aria-label`. `step` is `aria-hidden` when the progress already says it.
 
 #### StepList (`StepList.jsx`)
 The steps of a desktop flow beside its form. Artboard: DD4 (What kind · Details · Goal · When and who).
@@ -691,8 +692,9 @@ The four places in order (`[{ id, label, href }]`: home `/`, trackers `/trackers
   weight and a `--dim` to `--ink` text change (2.66:1, 2.11:1). Spec 5
   mandates the raised-white look, so this needs the owner: a 2px ink ring or
   underline on the selected segment and current item, or accept weight plus
-  colour and record it as a spec 10 override. Spec 10 lists it as open for
-  the owner in P7.3. Pick on a page already uses a 2px ink ring.
+  colour and record it as a spec 10 override. Spec 10.20 keeps it open for
+  the owner (the P7.3 pass left it to them). Pick on a page already uses a
+  2px ink ring.
 - **Ledger row-name links are 37px tall**, the row pitch DD1 draws (32px cells
   with 5px spacing), under spec 8's 44px: kept on purpose (owner,
   2026-10-20). The week ledger is a desktop list read with a pointer, and
@@ -739,6 +741,14 @@ The four places in order (`[{ id, label, href }]`: home `/`, trackers `/trackers
   `constants/app.js#APP_NAME`, the same placeholder until D-14 (spec 10.7),
   and fills its `sync` slot with `app/SyncStatus.jsx`.
 - **TabBar and Sidebar** take hrefs as data; `app/Shell.jsx` maps the route to
-  `current` (`app/nav.js#tabForPath`).
+  `current` (`app/nav.js#tabForPath`) and sets `currentSub` on the place's
+  sub-pages.
+- **A badge's words** follow the item's word in a hidden span of their own,
+  so a reader hears "You , 5 new notifications", a space before the comma.
+  One run of hidden text over the drawn word, as Section's action and the
+  Ledger's figures use, would fix it (spec 10.25).
 - **ToastRegion** portals to `<body>`; `app/effects/Toaster.jsx` is the one,
-  mounted above the gate.
+  mounted above the gate. On desktop its band beside the main column is at
+  least 280px, so between 1000 and about 1240px, and on a page with no column
+  marked `data-column="main"`, a brief toast reaches over the column's end
+  (spec 10.25).

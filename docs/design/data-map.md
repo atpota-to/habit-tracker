@@ -6,11 +6,15 @@ next; this file lets a screen builder wire a screen to the data layer
 (`src/state/`, `src/services/`, the pure `src/utils/`, `src/constants/`) and
 see which screens already call what.
 
-Surveyed at commit `0be6772` (2026-10-20, after P6.18 and P7.2), and for
-the signed-out public pages (P6.19, D-22: §5.7 and the "Signed out" rows in
-§6) at `2614341`. When you change an export, update its row here in the same
-PR. Every name here exists in the code, except the deleted legacy files that
-§4.3, §7 and §8 keep as a record; a proposal says it is one.
+Surveyed at commit `47283fa` (2026-10-21, after P7.3, the accessibility
+pass) for what P7.3 changed: the title hooks, the toast store and the
+Toaster, the focus helpers and the autofocus guard (§1.3, §4.1, §5.3,
+§5.7). The rest was surveyed at `0be6772` (2026-10-20, after P6.18 and
+P7.2), and the signed-out public pages (P6.19, D-22: §5.7 and the "Signed
+out" rows in §6) at `2614341`. When you change an export, update its row
+here in the same PR. Every name here exists in the code, except the deleted
+legacy files that §4.3, §7 and §8 keep as a record; a proposal says it is
+one.
 
 **Tags used throughout**
 
@@ -145,7 +149,7 @@ saved: the dropped-write toast then counts it out (§2.1).
 | `useForegroundResync()` (trackerStore) | | mounted once in `app/AppRoot.jsx`: `refresh()` when the page becomes visible or comes back from the back-forward cache, at most every 30 s counting every other resync (`startForegroundResync` is the plain form) |
 | `useSync()` (`state/syncStore.js`) | `{ online, pending, syncing, waited }` | `online` follows the browser's `online` and `offline` events from load, signed in or out (syncStore's own listeners, §5.7); the rest is written by trackerStore. Feeds the sync status slot (spec §10.5). `waited`: changes have waited 3 s without a break (the store's own timer) |
 | `useSignedOut()` (`hooks/useSignedOut.js`) | bool | the session has resolved and nobody is signed in (`isReady && !isAuthenticated`): the one flag a public page drops what writes on (§5.7); false while the session resolves. Never infer it from the store being `idle` or `useOwnRecords()` saying `wait`: signed out both hold for good |
-| `useHeadingTitle()`, `useDocumentTitle(title)` (`hooks/useDocumentTitle.js`) | | the browser tab's name (WCAG 2.4.2). `useHeadingTitle`, run by the three layouts (`AppShell`, `FocusLayout`, `PublicLayout`), keeps it "<the screen's h1> · [App name]" ("Settings · [App name]", "History, Run · [App name]"), following the h1 in `<main id="main">` as a reader hears it (its aria-label, else its words without aria-hidden parts); no h1 yet, the app's name alone. `useDocumentTitle` names the tab while mounted and wins over the h1 ("Mira Okafor · [App name]"); when it goes the newest claim left wins, else the h1 again. A falsy title claims nothing, so a public page passes null signed in. The public pages, sign-in, the landing, first run, Home, the check-in and its summary use it |
+| `useHeadingTitle()`, `useDocumentTitle(title)` (`hooks/useDocumentTitle.js`) | | the browser tab's name (WCAG 2.4.2). `useHeadingTitle`, run by the three layouts (`AppShell`, `FocusLayout`, `PublicLayout`), keeps it "<the screen's h1> · [App name]" ("Settings · [App name]", "History, Run · [App name]"), following the h1 in `<main id="main">` as a reader hears it (its aria-label, else its words without aria-hidden parts, `headingWords(el)`); no h1 yet, the app's name alone. `useDocumentTitle` names the tab while mounted and wins over the h1 ("Mira Okafor · [App name]"); when it goes the newest claim left wins, else the h1 again, and with no layout following the h1 the title it found comes back. A falsy title claims nothing, so a public page passes null signed in and its tab follows its h1. The public pages signed out, sign-in and Create an account (`AuthFrame`), the landing, first run ("Welcome"), Home ("Home"), the check-in and its summary use it; `titleFor(words)` → "<words> · [App name]" (the app's name alone for none) builds Home's, the check-in's and its summary's. check-shell asserts `headingWords` and `titleFor` |
 | `useLeveling()` (`hooks/useLeveling.js`) | `{ stats, xp, sources, level, progress, title, earnedIds, earnedBadges, source: 'appview'\|'local', status, referrals, referralPerks, equippedBadge, claimedLevel, hasProgressRecord }` | local `deriveLeveling`, with the AppView XP swapped in when it loads (AV, falls back to local) |
 | `useUserLevel(did)` | `{ level, loading, failed, retrying, retry }`, `level` = `{ xp, equippedBadge } \| null` | someone else's level (AV, module cache primed by feedService); a failed read is never cached and is read again on `retry()`, the next mount and coming back online; level and title via `utils/leveling.js#levelingFromXp(xp)` |
 | `useOwnRecords()` (`hooks/useOwnRecords.js`) | `'known' \| 'wait' \| 'offline' \| 'failed'` | whether the store's lists of your own challenges, participations, follows, likes and blocks are the whole of them (`utils/ownRecords.js#ownRecordsState`: a whole load this session, or a snapshot painted offline with no load yet). Offer Join, Follow, Track this too or "none" on an absence only when `known`. One answer for every list: after a partial load it can't say which read failed. `ownRecordsNow()` outside React; `ownBlockRead()` → `{ blockedDids, localOutgoing }` for the AppView reads (§3.2) |
@@ -158,7 +162,7 @@ saved: the dropped-write toast then counts it out (§2.1).
 | `useNotifications()` (`state/notificationStore.js`) | `{ items, lastSeen, loading, failed }` | with `unreadCount(items, lastSeen)`, `refreshNotifications()`, `markAllRead()`, `tsOf(n)`; read state is per device; `failed`: the last read didn't answer (a failed block read too), and the items already shown stay |
 | `useSpaces()` (`state/spaceStore.js`) | `{ status: 'idle'\|'checking'\|'ready'\|'unsupported', supported, reason: 'backend'\|'pds'\|null, personal, groups: [{ uri, authority, skey, mine }], membersBySpace, labelsBySpace, busy, error, errorStatus }` | `errorStatus`: the HTTP status of the last failed probe or listing (a 401 or 403 is a refusal signing in again can fix); §2.20 |
 | `useSpaceLeaderboard(challenge)` | `{ rows: [{ did, displayName, trackerUri, status }], loading, partial, error, retry }` | private group standings, BFF `/spaces/read`, NET; screens reach it through `hooks/useGroups.js` |
-| `useToasts()`, `pushToast(message, type = 'info', ttl = 3500, action = null, { dismissible = true } = {})` → id, `dismissToast(id)`, `toastShowing(id)` (`state/toastStore.js`) | `toasts[]` | `type` info, success, error; `action = { label, onAction }`; `ttl` 0 is sticky; `dismissible: false` has no close button (§5.3) |
+| `useToasts()`, `pushToast(message, type = 'info', ttl = 3500, action = null, { dismissible = true } = {})` → id, `dismissToast(id)`, `toastShowing(id)`, `holdToast(id, held)`, `ACTION_TTL` (`state/toastStore.js`) | `toasts[]` | `type` info, success, error; `action = { label, onAction }`, and a timed toast with one lives at least `ACTION_TTL` (8000 ms) whatever its `ttl`; `ttl` 0 is sticky (no timer); `dismissible: false` has no close button (§5.3). `holdToast(id, true)` stops a timed toast's clock (the Toaster calls it while focus or the pointer is inside), `holdToast(id, false)` runs it on with the time it had left; a sticky toast is unaffected (WCAG 2.2.1). check-shell asserts both |
 | `useCelebration()` (`state/celebrationStore.js`) | `{ pending, held, retracted }` | `celebrate({ title, kind })` → id, `retractCelebration(id)` (a completion taken back: dropped if not said yet, else its toast comes down), `clearCelebration()`, `holdCelebrations()` → release (the check-in's cards hold them; they are said once the last hold goes), `useCelebrationsHeld()` |
 | `useOnboarding()`, `openOnboarding()`, `closeOnboarding()` | `{ open }` | manual replay latch |
 | `useIsMobile()` | bool | `(max-width: 999px)`: the spec's 1000px breakpoint |
@@ -1137,7 +1141,7 @@ hidden rather than claim nobody you follow is here. Through
 | `utils/cricket.js` | §2.11, plus `CRICKET_TARGETS`, `faceValue`, `cricketDecided` | |
 | `utils/emojiSearch.js` | `searchEmojis`, `suggestEmojis` | |
 | `utils/feed.js` | `buildFeed(trackers, entriesByTracker)` → `[{ date, items }]` | excludes backfill but not unlisted |
-| `utils/haptics.js` (`haptic(kind)`, `setHapticsEnabled`, `isHapticsSupported`), `utils/geom.js` (`prefersReducedMotion`; `haptics.js` imports it), `utils/device.js` (`isTouchDevice`, `isWakeLockSupported`), `utils/mobileAutofocus.js` (`initMobileAutofocusGuard`) | | haptics exist only where the Vibration API does (not iOS) |
+| `utils/haptics.js` (`haptic(kind)`, `setHapticsEnabled`, `isHapticsSupported`), `utils/geom.js` (`prefersReducedMotion`; `haptics.js` imports it), `utils/device.js` (`isTouchDevice`, `isWakeLockSupported`), `utils/mobileAutofocus.js` (`initMobileAutofocusGuard`, `autoFocusedField(node, active)`, `opensKeyboard(el)`) | | haptics exist only where the Vibration API does (not iOS). The guard (`main.jsx`, touch devices only) blurs a field that arrives on the page already focused and would open the on-screen keyboard (a text input, a textarea, a contenteditable), so the keyboard opens only on a tap. It leaves alone a field a tap brought into being, which carries `data-tap-focus` or sits in a wrapper that does (AmountInput's typing field, the check-in's note sheet, the log sheet's journal field, New board and Rename, Find people's search, a condition Add a condition just made), and an input that opens no keyboard (radio, checkbox, button-like, range, colour, file, hidden) or a picker (time, date, datetime-local, month, week). The decision is pure over fake elements, asserted by check-shell |
 | `utils/versionService.js` | `init`, `onUpdate`, `getVersionInfo`, `checkForUpdates`, `setBusy`, `hasPendingReload`, `reloadForUpdate`, `applyPendingReload` | busy flag: §5.5 |
 | `utils/agentInstructions.js` | `loggableTrackers`, `spaceTrackersLeftOut`, `buildAgentInstructions`, `buildSkillFile` | excludes game, archived and connected trackers, and any in a space (the leak rule: an agent writes public entries) |
 | `utils/didResolver.js`, `plcDirectoryService.js` (`getPlcDirectoryUrl`, `setPlcDirectoryUrl`, `buildPlcDirectoryUrl`, `fetchFromPlcDirectory`), `appViewService.js` (`getAppViewUrl`, `setAppViewUrl`, `buildXrpcUrl`, `getAppViewProxyHeader`) | §3.8 | `getAppViewProxyHeader()` is hardcoded to Bluesky; the two setters write `tracker-appview-url` / `tracker-plc-directory-url` and no screen calls them (no settings row exists) |
@@ -1324,9 +1328,10 @@ Drawn by the shell rather than mounted at the root:
 
 | Piece | Does |
 |---|---|
-| `app/RunningClock.jsx` (in Shell) | the running-clock strip: elapsed ticking, the category, Stop (`stopClockWithToast`), the name opens the tracker; a space clock says "Only on this device". Not drawn signed out (`PublicLayout` has none) |
+| `app/RunningClock.jsx` (in Shell) | the running-clock strip: elapsed ticking, the category, Stop (`stopClockWithToast`), the name opens the tracker; a space clock says "Only on this device". It publishes its measured height on `<html>` while it shows (`--clock-h` at the bottom, which the page's end padding, the shell's scroll padding, toasts and sticky Saves add; `--sticky-top` when sticky on desktop), and scrolls a control that takes keyboard focus behind it clear (`useFocusClear`, below). Not drawn signed out (`PublicLayout` has none) |
+| `app/useFocusClear.js` (`useFocusClear(boxes, on)`, `inFixed(el)`; in RunningClock and the Toaster) | while `on`, a control that takes keyboard focus (`:focus-visible`) under one of `boxes()` (the clock strip; the toasts that stay) is scrolled clear of it with a 24px gap, whatever scroll padding its page set (WCAG 2.4.11). A box in the top half of the window leaves the control below it, one in the bottom half above it; a control inside something fixed or sticky (the tab bar, a sticky foot, a sheet) is left alone (`inFixed`) |
 | `app/SyncStatus.jsx` over `app/syncWords.js` | "Offline" / "Offline · 3 changes to sync", "Can’t reach the server" (`useAuth().offline`; with the same count), "Syncing" / "Syncing 3 changes", "3 changes to sync", nothing when synced; under the account in the sidebar; on a phone its own line under a tab page's title (in the back row on a sub-page), and under a flow's bar at both sizes. Those in-page placements draw offline and unreachable at once and the online words only once `waited`, so a write that lands never moves the page (spec §10.5). Signed out it draws nothing, wherever a screen places it: its words are about your changes |
-| the notifications badge | `unreadCount` on the You tab (Shell; `ui/shell/navIcons.jsx#badgeText` caps it at `99+`), and on the Notifications row in settings |
+| the notifications badge | `unreadCount` on the You tab (Shell; `ui/shell/navIcons.jsx#badgeText` caps it at `99+`; the link's name adds ", 5 new notifications", read with a space before the comma: spec §10.25), and on the Notifications row in settings |
 | `hooks/useSupportReturn.js` | the Stripe return, mounted by `screens/settings/Settings.jsx` (§3.11) |
 
 ### 5.4 Theme (D-5)
@@ -1497,9 +1502,10 @@ viewer DID. What makes it work:
   resolved with nobody signed in (and not `booting`) it draws
   `app/PublicLayout.jsx`, else `AppShell` (the app's chrome), so each layout
   keeps its hooks in order. `PublicLayout` (`data-shell="public"`): the skip
-  link, `useRouteFocus()`, the outlet, and `app/PublicBar.jsx` drawn twice,
-  `place="top"` (desktop: a `<header>`, the brand as a link to `/` carrying
-  `from`, the pair at `md`) and `place="foot"` (phone: a `<nav
+  link, `useRouteFocus()`, `useHeadingTitle()`, the outlet, and
+  `app/PublicBar.jsx` drawn twice, `place="top"` (desktop: a `<header>`, the
+  brand as a link to `/` carrying `from`, the pair at `md`) and
+  `place="foot"` (phone: a `<nav
   aria-label="Sign in or create an account">`, the landing's sticky foot, the
   pair at `lg`), CSS showing the one for the width (the other is
   `display: none`). The pair are links to `/create-account` and `/sign-in`
@@ -1532,10 +1538,13 @@ viewer DID. What makes it work:
   popping out of the app. Signed out a profile's tab press replaces the
   address too, carrying it when the page wasn't pushed
   (`screens/profile/Profile.jsx#TabLink`). No such replace lands on a flow.
-- **The tab's name.** `hooks/useDocumentTitle` with "<h1> · [App name]" on
-  each public page signed out (spec §6), `APP_NAME` from `constants/app.js`
-  (re-exported by `screens/auth/authWords.js`, which `nav.js` can import in
-  plain Node, and by `screens/auth/Brand.jsx`).
+- **The tab's name.** `PublicLayout`'s `useHeadingTitle()` follows the h1
+  until the page names itself: each public page signed out calls
+  `hooks/useDocumentTitle` with "<h1> · [App name]" (spec §6), which wins;
+  `APP_NAME` comes from `constants/app.js` (re-exported by
+  `screens/auth/authWords.js`, which `nav.js` can import in plain Node, and
+  by `screens/auth/Brand.jsx`). Signed in the same pages pass null, and the
+  shell's `useHeadingTitle()` names the tab from their h1 (§1.3).
 - **Nothing writes.** The pages draw no control that writes (the "Signed
   out" rows in §6). Behind them:
   - `state/trackerStore.js#noAccount()` (no DID bound: `initTrackers` never

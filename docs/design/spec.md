@@ -407,7 +407,8 @@ artboard.
 **Overlays and feedback**
 - `Sheet` (phone) / `Dialog` (desktop, not drawn: §10.4): `role="dialog"`,
   `aria-modal`, labelled by its title, focus moves in on open and back on
-  close, Esc closes, the page behind is `inert`. D4b, D14.
+  close (to `<main>` when its opener has gone), Esc closes, the page behind
+  is `inert`. D4b, D14.
 - `FeedCard`: neutral avatar, name (link to the profile), "Evening check-in ·
   20:12", the logged items as chips on their tints (only what was logged, only
   what is public), each note attached to its tracker ("On Run · Canal loop"),
@@ -719,7 +720,7 @@ Just you).
     "Followers · Mira Okafor · [App name]", "Run · [App name]", "100 km in
     November · [App name]", "Mira Okafor’s check-in · [App name]" ("Tracker",
     "Challenge" or "Check-in" while it loads or can't be shown). Signed in
-    these pages leave the tab as `index.html` names it.
+    the tab follows the page's h1, as on every page (§8).
   - **Off your profile** (unlisted) records reached by a direct link show as
     they do signed in (§7: the record can still be looked up).
   - A page whose code didn't load leaves out "Your changes are kept" (§10.5).
@@ -746,22 +747,66 @@ Just you).
 ## 8. Accessibility
 
 - Targets at least 44×44px.
-- `:focus-visible` ring on everything interactive (§3.5).
+- `:focus-visible` ring on everything interactive (§3.5), white on the
+  check-in's dark page (the skip link's too), never cut off by an overflow
+  ancestor (a ring an ellipsis would clip is drawn round the row instead)
+  and never drawn over the words next to it (a feed card's name is ringed
+  round its hit area: round the name alone it would cut into the meta line).
 - Text colours no lighter than `--faint` (5.1:1). `--icon-dim` is for icons only.
   Control boundaries at least 3:1 (§10.1).
 - One `h1` per screen; a `main` landmark; labelled `nav`s; lists are lists;
-  tabular data is a `table`; `aria-current` for the current page, step and row.
-- The browser tab reads "<the screen's h1> · [App name]" and follows the h1
-  as it changes (the three layouts: `hooks/useDocumentTitle.js#useHeadingTitle`).
-  A screen whose h1 doesn't say where you are names itself instead
-  (`useDocumentTitle`): Home ("Home"), the check-in and its summary
-  ("Evening check-in", "Evening check-in summary"), the public pages, the
-  sign-in pages and first run.
+  tabular data is a `table`; `aria-current` for the current page, step and row
+  (in the tab bar and the sidebar `"page"` on a place's own page, `"true"` on
+  its sub-pages). Landmarks are a page's few parts: the headed groups that
+  make up a page's rows (Settings' sections, a journal's days,
+  Notifications' days) are headings over lists, not a region each.
+- A control's name starts with the words it shows and says them in the order
+  they are drawn (WCAG 2.5.3); anything more follows them: "Add past session
+  for Reading", "Cancel the new tracker" (FocusBar's exit on desktop, its Esc
+  hint `aria-hidden` and given as `aria-keyshortcuts`), "Level 9, Committed.
+  340 XP to 10." Words drawn in boxes side by side are read apart (a real
+  space between the boxes: "Water 8 of 8", not "Water8 of 8"), and words
+  added after a drawn word are one run of hidden text over that word, which
+  is `aria-hidden`, so no space comes before the comma ("History, Run", "See
+  all, Groups and challenges", "5, so far"). What is left is §10.25.
+- Every page's tab reads "<the screen's h1> · [App name]" and follows the h1
+  as it changes ("Settings · [App name]", "History, Run · [App name]"): the
+  three layouts run `hooks/useDocumentTitle.js#useHeadingTitle`, which reads
+  the h1 in `<main>` as a reader hears it. A screen whose h1 doesn't say
+  where you are names itself instead (`useDocumentTitle`, which wins while
+  the screen is up): Home ("Home"), the check-in and its summary ("Evening
+  check-in", "Evening check-in summary"), first run ("Welcome"), the landing,
+  the sign-in pages and, signed out, the public pages (§6).
 - A focused control never sits under something drawn over the page (WCAG
-  2.4.11): the tab bar, the running clock strip, a flow's foot, a sticky
-  Save, a toast that stays. The page's scroll padding clears them, and for
-  the strip and a toast that stays a focused control is scrolled clear
-  whatever a page set (`app/useFocusClear.js`).
+  2.4.11): the tab bar, the running clock strip, a page's own foot or sticky
+  Save, a toast that stays.
+  - Under 1000px the shell sets the document's scroll padding
+    (`app/Shell.module.css`): it clears the tab bar (60px and the home
+    indicator inset), the strip while a clock runs (`--clock-h`) and a 16px
+    gap, or a toast that stays when that is more (`--toast-room`); on a
+    sub-page with its own foot (`data-tabbar="off"`), that foot
+    (`--tabbar-h`) and the gap, or the toast. Both rules sit in `:where()`,
+    so a page's own rule for a taller foot wins.
+  - On a phone `--tabbar-h` is the height of the bar at the page's foot, so
+    toasts sit above it: the shell sets it for a sub-page's one-row foot,
+    and a page with another bar sets its own (a tracker's page measures its
+    foot; a flow's foot, the check-in summary's Done, a sticky Save over the
+    tab bar, the public bar). A flow's foot, a sub-page's and the summary's
+    Done grow under a toast that stays by just its room over them
+    (`--toast-foot-room`); a sticky Save keeps its height. A flow and a
+    sticky Save write their own scroll padding from the bar's height, the
+    gap and a toast that stays.
+  - On desktop, while a toast that stays reaches over the main column, the
+    page's end padding grows by its room, and so does the scroll padding of
+    a page that sets none of its own.
+  - Whatever a page set, `app/useFocusClear.js` scrolls a control that takes
+    keyboard focus behind the strip or a toast that stays clear of it, 24px
+    apart: a grown foot ends 16px above the toast, and the ring draws 5px
+    outside the control.
+- At 320px a reading wraps rather than losing its end (WCAG 1.4.10): a
+  tracker row's name and subtitle take two lines each before an ellipsis,
+  and a challenge row's line wraps with its time words ("13 days left")
+  kept whole.
 - Native inputs wherever possible (radio, checkbox, text). Custom radios use
   `role="radio"` inside a `radiogroup` with arrow-key support.
 - Sheets and dialogs: §5.
@@ -770,7 +815,30 @@ Just you).
   link. Back to a page (the back link, the browser's Back, Esc out of a
   flow) returns focus to the control that opened the page you left, else
   `<main>` (`app/useRouteFocus.js`).
-- Live updates: the undo strip is `role="status"`.
+- A step in a flow moves focus on: New tracker's Next, Back and the one-page
+  switch let go of it, so it lands on `<main>`, named by the new step's h1;
+  first run puts it on the new step's heading, the check-in on the next
+  question (described "Question 3 of 6").
+- Focus never drops to `<body>` when what holds it goes. A sheet whose
+  opener has gone when it closes gives it to `<main>`, and the page may move
+  it on to what took the opener's place (a challenge's Join becomes Log
+  Run). A toast that goes with focus in it gives it to `<main>` (an open
+  sheet keeps it). A profile's Unblock moves it to Follow (Undo, back to
+  Unblock); Show older's last page, to the first card it brought; a Try
+  again whose card goes, to `<main>`.
+- Toasts (WCAG 2.2.1): one waits while focus or the pointer is in it and runs
+  on with the time it had left; one with an action (Undo, See it) is up at
+  least 8s; none stays unless it stands for a state (§10.5).
+- What changes out of sight is said in a polite status (WCAG 4.1.3), always
+  in the page so its next words are announced, and keyed where the same
+  words can come twice: a reply sent ("Reply sent.", offline "Reply saved.
+  It goes when you're back online."), the people picker ("6 people found",
+  "Mira Okafor added, 1 invited", "Mira Okafor removed"), Show older ("18
+  older check-ins"), a step or a category moved ("Fiction moved to 2 of
+  2."), a Next or Create held back ("Pick a kind to continue", which then
+  describes the kinds it focuses), and the check-in's undo strip. A join and
+  an unblock say so in their toast ("You joined Autumn kilometres. Run
+  counts for it.", "Unblocked Mira Okafor.", with Undo).
 - **Keyboard model in the check-in:** 1 to 5 answer a rating; ← goes back;
   N adds a note; L saves it for later; Esc leaves (answers are kept); Space
   starts a check-in from Home; N opens New tracker elsewhere; / focuses search.
@@ -939,7 +1007,7 @@ accessibility, product and privacy, a first-time user) led to:
      a sticky Save, at the top while a sheet is open) and bottom right on
      desktop, in the band right of the page's main column where one is
      marked (at least 280px wide, so under about 1240px one can reach over
-     the column's end), as beside a dialog. Their region is named
+     the column's end: item 25), as beside a dialog. Their region is named
      "Messages". A toast waits while focus or the pointer is in it and runs
      on with the time it had left; one with an action lives at least 8s;
      none stays for ever unless it stands for a state. A toast that stays
@@ -953,8 +1021,8 @@ accessibility, product and privacy, a first-time user) led to:
      out, the first load failed) comes first, and what is under the bar (the
      sync words, then the card or the state) moves down under it; a brief
      toast lays over the card's head for its 3.5s (owner, 2026-10-20). A
-     pressed toast moves focus to `<main>`; with a sheet open, the sheet
-     keeps it.
+     toast that goes with focus in it (pressed, or taken down by what pushed
+     it) moves focus to `<main>`; with a sheet open, the sheet keeps it.
    - **A page that didn't load** (its code): "Something went wrong" over
      "This page didn't load. Your changes are kept. Reload to try again.",
      with Reload; in a flow, Leave is the way out. Signed out (a public page)
@@ -1051,9 +1119,9 @@ accessibility, product and privacy, a first-time user) led to:
     can be.
 20. **Selected and current states** rest on fills under 3:1 (WCAG 1.4.11):
     Segmented's raised segment, and the current TabBar and Sidebar pill. The
-    other cues are weight and a text colour change. Open for the owner
-    (P7.3): add an ink ring, or accept it and record that here
-    (`src/ui/README.md`, Known gaps).
+    other cues are weight and a text colour change. Open for the owner (the
+    P7.3 pass left it to them): add an ink ring, or accept it and record
+    that here (`src/ui/README.md`, Known gaps).
 21. **Boards and spaces.** A board can't hold a chart of a tracker in a
     private space (the leak rule); boards inside a space are deferred.
 22. **Your data.** The download leaves out your replies, and its sheet says
@@ -1084,3 +1152,38 @@ accessibility, product and privacy, a first-time user) led to:
       tracker's 840); the desktop Invited rail card insets its heading 20px
       to the Standings card's 24px; a single handle part too long for the
       300px rail breaks mid-word (ListRow's wrap is the fallback).
+25. **Accessibility** (P7.3, §8). The pass (axe-core's WCAG 2.0 to 2.2 A
+    and AA rules, the accessibility tree and a Tab walk on every screen at
+    both sizes in both themes: `scripts/preview/README.md`,
+    "Accessibility") ends with no violation and no focus problem. What it
+    leaves open:
+    - **axe's "needs review" items are false positives,** left as they
+      are: `th-has-data-cells` on the week ledger (the check-in's group
+      heading, a `th scope="rowgroup"` across the row, which axe can't tie
+      to cells; the table reads right row by row), and `color-contrast` on
+      the "5/8" ring (its words are `aria-hidden`, the ring is an image
+      named with the figures, and it measures 6.8 to 14.8:1), on the
+      check-in's "←" key hint (one arrow, `aria-hidden`, 10.4:1) and where
+      a background overlaps (a sheet's head, a toast that stays, a hover
+      layer the pointer left after a click).
+    - **Names that hold their words without starting with them:** a people
+      picker's match ("Invite Mira Okafor @mira…", the verb hidden first)
+      and the presets and +1 on a tracker's page ("Add 5 km to Run today",
+      "Add 1 to Water"). axe passes them: the words are in the name.
+    - **The tab bar's and the sidebar's badge** reads "You , 5 new
+      notifications": the hidden words follow the word's own box, so a
+      reader hears a space before the comma. One run of hidden text, as
+      Section and the Ledger use, would fix it.
+    - **The desktop toast band** is at least 280px wide, so between 1000
+      and about 1240px a brief toast reaches over the end of the main
+      column (the ledger's Today, a row's figure) for its moment, and it
+      does so at every width on a page with no column marked (Settings,
+      You, Trackers, a tracker's page). A toast that stays makes room there
+      (item 5), but while the page is scrolled part way it can sit over the
+      right end of a sticky Save, which is clear at the page's end, where
+      focus reaches it. For the owner: a narrower toast, a marked column on
+      every page, or accept it.
+    - **The check-in summary** writes no scroll padding for its sticky
+      Done. No walk found a stop under it (the summary rarely scrolls), but
+      a long one could put a focused row there.
+    - **Selected and current fills** (item 20) wait on the owner.

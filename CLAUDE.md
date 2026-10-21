@@ -145,6 +145,12 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   `--expect <key>`, `--expect-path <path>`, `--absent <name|~part|re:…>`;
   `--list` prints what a run would shoot. Everything: `--help` and
   `scripts/preview/README.md`.
+- Accessibility (spec §8): add `--axe` (axe-core's WCAG A and AA rules; a
+  violation fails the run, `--axe notes` makes it a note), `--aria` (the
+  accessibility tree) and `--focus-walk [n]` (a Tab walk; a stop with no ring,
+  covered or off-screen, or a trap fails it) to a harness run, then `node
+  scripts/preview/a11y-report.mjs <out>` gathers one report. axe-core is not in
+  `package.json`: `npm i --no-save --no-package-lock axe-core`.
 - `node scripts/design/shoot-gallery.mjs [section]`: shoot the primitive gallery;
   `node scripts/design/shoot-artboards.mjs [regex]`: render the reference
   artboards; `node scripts/icons/render-icons.mjs`: the PWA PNGs. These and the

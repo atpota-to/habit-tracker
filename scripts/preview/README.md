@@ -1127,18 +1127,22 @@ reads every element's outline, box-shadow, border, background, colour,
 underline and opacity, and its `::before` and `::after`; at each stop it
 reads them again on the element, what it holds, its ancestors five up and
 their children (the `:has(:focus-visible)` pattern: a chip's label rings its
-hidden radio, a select's face rings for its native control), any CSS
-transition finished first. An outline, shadow or border that changed on
-something visible is a ring; a change of background, colour or underline
-alone is `weak` (spec §3.5 asks for the ring); nothing is `no`. An element
-drawn after the walk began has no baseline: what it draws now is taken
-(`ring.noBaseline`). The walk ends at the limit (`n` stops: a date or time
-field takes a Tab per part, and those presses are one stop), when focus comes
-back to the first stop (a sheet's trap) or to any stop again, or when it
-leaves the document. A stop that keeps focus for 8 Tabs in a row is a
-keyboard trap (WCAG 2.1.2): a problem, and the end of the walk. Problems are one line per shot, by kind, naming the stops
-(`covered by a fixed element: 12 button "Vibrate on a tap Off", 19 button
-"Replay first run"`); `--focus-walk <n> notes` makes them notes.
+hidden radio, a select's face rings for its native control). While it reads,
+a style of its own turns CSS transitions and animations off (a field a step
+left focused would still be fading its ring out as the first reading is
+taken, and so seem to have none of its own); it goes when the walk ends, and
+the PNG, taken before, never has it. An outline, shadow or border that
+changed on something visible is a ring; a change of background, colour or
+underline alone is `weak` (spec §3.5 asks for the ring); nothing is `no`. An
+element drawn after the walk began has no baseline: what it draws now is
+taken (`ring.noBaseline`). The walk ends at the limit (`n` stops: a date or
+time field takes a Tab per part, and those presses are one stop), when focus
+comes back to the first stop (a sheet's trap) or to any stop again, or when
+it leaves the document. A stop that keeps focus for 8 Tabs in a row is a
+keyboard trap (WCAG 2.1.2): a problem, and the end of the walk. Problems are
+one line per shot, by kind, naming the stops (`covered by a fixed element:
+12 button "Vibrate on a tap Off", 19 button "Replay first run"`);
+`--focus-walk <n> notes` makes them notes.
 
 ### `a11y-report.mjs <dir>` → `<dir>/a11y-report.md`
 

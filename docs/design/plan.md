@@ -51,10 +51,12 @@ this plan is done. What is left is not code the plan can schedule:
   link (the backend returns errors to `FRONTEND_URL`); the link rides router
   state, so reloading `/sign-in` loses it; a device with a stale session hint
   flashes the app's chrome before a public page.
-- P7.3's (spec §10): axe's "needs review" items left are false positives
+- P7.3's (spec §10.25): axe's "needs review" items left are false positives
   (the ledger's `th-has-data-cells`, contrast it can't judge on a key hint or
-  a ring); the tab bar's badge name reads "You , 5 new notifications" (an
-  absolutely placed hidden span; not voiced).
+  a ring); a few names contain their visible words without starting with
+  them (the people picker's matches, the presets and +1); the tab bar's badge
+  name reads "You , 5 new notifications" (not voiced); the check-in summary
+  has no scroll padding for its sticky Done (no walk found a covered stop).
 
 **How the build was run.** Each item was one group with file ownership: a
 builder (or a few, each owning its files), then reviewers by lens (looks and

@@ -9,7 +9,9 @@ follows. `data-map.md` lists the store, service and util calls a screen makes.
 ```
 src/
   main.jsx              boot: the three global stylesheets, ?ref= capture, the
-                        theme, the mobile autofocus guard and the update
+                        theme, the mobile autofocus guard (a text field that
+                        mounts focused on a touch device is blurred unless a
+                        tap brought it: utils/mobileAutofocus.js) and the update
                         check, then the data router; nothing visual
   app/                  the shell and app-wide behaviour
     routes.jsx          the one route table (createBrowserRouter)
@@ -22,8 +24,8 @@ src/
     Shell.jsx           the four places: TabBar (phone) or Sidebar (desktop),
                         the outlet; signed out, PublicLayout instead
     PublicLayout.jsx    a public page's frame signed out (P6.19): the skip link,
-                        the outlet and PublicBar, drawn twice (CSS shows one);
-                        PublicLayout.module.css styles both
+                        the tab's title, the outlet and PublicBar, drawn twice
+                        (CSS shows one); PublicLayout.module.css styles both
     PublicBar.jsx       the way in: Create an account and Sign in, the foot on
                         a phone, a banner with the brand on desktop
     FocusLayout.jsx     the layout for flows (check-in, create, first run), FocusScreen
@@ -148,7 +150,21 @@ timeline engine) was deleted at the swap (plan P2.11). Nothing in `app/`,
    shot in light and dark.
 6. **Accessibility is part of done.** Spec §8. Native elements first; 44px
    targets; `:focus-visible`; one `h1` per screen; `aria-current`; dialogs
-   trap focus and restore it; visual-only marks carry text.
+   trap focus and restore it; visual-only marks carry text; a control's name
+   starts with the words it shows. The layouts name the browser tab from the
+   screen's h1 (`hooks/useDocumentTitle.js#useHeadingTitle`); a screen calls
+   `useDocumentTitle` only when its h1 doesn't say where you are (or as a
+   public page signed out, spec §6). On a phone `--tabbar-h` is the height
+   of the bar at the page's foot: the shell sets it for a sub-page's one-row
+   foot (`data-tabbar="off"`), and a page with another bar (a flow's foot, a
+   sticky Save, the public bar) sets its own and writes its own scroll
+   padding when the shell's isn't enough; the shell's scroll padding and
+   `app/useFocusClear.js` keep a focused control clear of the rest. A
+   desktop toast keeps beside a column marked `data-column="main"`
+   (`MainColumn` marks itself); under about 1240px, and on a page whose
+   column isn't marked, it can reach over the column's end (spec §10.25). What changes out of sight is
+   said in a polite status. Check a screen with the harness's `--axe`,
+   `--aria` and `--focus-walk` (Verification).
 7. **Copy follows spec §7.** Plain, sentence case, no em dashes in UI copy, the
    three visibility words exactly, one privacy sentence per screen. Keep copy
    that changes what you do; cut copy that explains the design.
@@ -294,10 +310,21 @@ load or draw closes with a toast instead of taking the page to its error. An
 overlay holding a draft calls `setOverlayBusy`, which defers a pending app
 update. Local sheets (adding people to a group, a screen's own confirm) are
 local state in their screen; the double-stop resolver is not a sheet but a
-card on the tracker's page (`screens/tracker/time/ReconcileCard.jsx`). Toasts
-go through the kept `state/toastStore.js`, drawn by the one
-`app/effects/Toaster.jsx`; a toast that stands for a state (the session over,
-a failed first load) uses `app/effects/useStateToast.js`.
+card on the tracker's page (`screens/tracker/time/ReconcileCard.jsx`). A
+sheet whose opener has gone when it closes gives focus to `<main>`
+(`ui/Sheet`), and the screen may move it on to what took the opener's place.
+Toasts go through the kept `state/toastStore.js`, drawn by the one
+`app/effects/Toaster.jsx`, which holds a toast's timer while focus or the
+pointer is inside it (`holdToast`; one with an action lives at least
+`ACTION_TTL`, 8s), keeps it on desktop to the band right of the page's
+column marked `data-column="main"` (`--toast-band`, at least 280px), and
+hands focus to `<main>` when a toast goes with it inside (an open sheet
+keeps it). A toast that stands for a state (the session over, a failed
+first load) uses `app/effects/useStateToast.js`; while one is up the
+Toaster publishes the room it takes (`--toast-room`), which the shell's and
+FocusLayout's end and scroll padding and a page's own foot
+(`--toast-foot-room`) take, and scrolls a control focused under it clear
+(`app/useFocusClear.js`).
 
 Signed out (a public page) the kinds that need an account (`compose` posts,
 `log` logs, `report` is sent as you) never open: `OverlayHost` closes one at
@@ -322,4 +349,10 @@ writes nothing. Behind it the store refuses every mutation with no account
   Checks).
 - The preview harness (`scripts/preview/shoot.mjs`, flags in
   `scripts/preview/README.md`) shoots each screen at phone and desktop sizes
-  in light and dark; compare with `docs/design/artboards/png/`.
+  in light and dark; compare with `docs/design/artboards/png/`. For a
+  screen's accessibility add `--axe` (axe-core's WCAG A and AA rules, a
+  violation fails the run), `--aria` (the accessibility tree) and
+  `--focus-walk` (a Tab walk: a stop with no ring, covered or off-screen, or
+  a keyboard trap fails it), then `scripts/preview/a11y-report.mjs <dir>`
+  gathers the files into one report. axe-core is optional, outside
+  `package.json`: `npm i --no-save --no-package-lock axe-core`.
