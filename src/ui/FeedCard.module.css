@@ -68,13 +68,23 @@
   text-align: left;
 }
 
-/* The hit area covers the avatar and the words (44px or more); the focus
-   ring stays on the name. */
+/* The hit area covers the avatar and the words (44px or more), and the
+   focus ring is drawn round it: on the name alone it would cut into the
+   meta line under it. */
 .nameLink::after {
   content: '';
   position: absolute;
   inset: 0;
   border-radius: var(--r-segment);
+}
+
+.nameLink:focus-visible {
+  outline: none;
+}
+
+.nameLink:focus-visible::after {
+  outline: var(--focus-w) solid var(--focus);
+  outline-offset: var(--focus-offset);
 }
 
 @media (hover: hover) {
@@ -129,8 +139,10 @@
   overflow-wrap: anywhere;
 }
 
+/* The gap after "On Run" is 0.45em: the real space that ends the prefix
+   (0.21em at this weight) and this margin. */
 .on {
-  margin-right: 0.45em;
+  margin-right: 0.24em;
   font-size: var(--fs-caption);
   font-weight: var(--fw-heavy);
   color: var(--l-ink);
@@ -142,11 +154,12 @@
   margin-left: -8px;
 }
 
-.act {
+/* A read-only figure (likes or replies with `readOnly`) is the button's look
+   at rest in the same row height, so a signed-out card keeps its shape; it
+   is text, so no hover and no target. */
+.act,
+.figure {
   min-height: var(--target);
-  /* an icon with no figure is still a full target */
-  min-width: var(--target);
-  justify-content: center;
   padding: 0 10px;
   border-radius: var(--r-full);
   display: inline-flex;
@@ -158,8 +171,20 @@
   color: var(--ink-3);
 }
 
-.act[data-kind='like'] {
+.act {
+  /* an icon with no figure is still a full target */
+  min-width: var(--target);
+  justify-content: center;
+}
+
+.act[data-kind='like'],
+.figure[data-kind='like'] {
   color: var(--ink);
+}
+
+.figIcon {
+  display: inline-flex;
+  color: var(--ink-3);
 }
 
 @media (hover: hover) {
@@ -181,6 +206,11 @@
   margin: 0 -8px;
   padding: 12px 8px 4px;
   box-shadow: var(--shadow-hairline-top);
+}
+
+/* A thread that draws nothing (signed out, nobody has answered) draws no rule. */
+.thread:empty {
+  display: none;
 }
 
 /* FeedReplies */

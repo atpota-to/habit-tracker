@@ -38,16 +38,17 @@ matching the `aturi.aturi_*` convention); RLS verified on every table.
 | `sql/011_folder_tables.sql` | `trackerapp_folder_records` (folders/groups) | on + public SELECT |
 | `sql/012_challenge_allowlist.sql` | adds `allowlist`/`visibility` cols to `…_challenge_records`; rebuilds `…_challenge_leaderboard` to enforce the allowlist | (alters existing) |
 | `sql/013_notification_tables.sql` | `trackerapp_comment_records`, `trackerapp_notifications` (consumer-derived) | on + public SELECT |
-| `sql/014_social_graph_engagement.sql` | `trackerapp_follow_records`, `trackerapp_like_records` (+ feed indexes on `…_entry_records`) — the Feed tab's graph + engagement | on + public SELECT |
+| `sql/014_social_graph_engagement.sql` | `trackerapp_follow_records`, `trackerapp_like_records` (+ feed indexes on `…_entry_records`): the follow graph and likes behind Friends | on + public SELECT |
 | `sql/024_push_reminders.sql` | `trackerapp_push_subscriptions`, `trackerapp_push_schedules` (check-in reminders, §8) — **not applied yet** | on, **no policies**, revoked from anon/authenticated → service-role only (they hold device times) |
 
 > **`011`–`014` are ✅ applied** to the shared `atpota.to` project (idempotent, so
 > safe to re-run; run in order if applying to a fresh project — `010` first). `014`
-> adds the Feed tab's follow graph + like tables and entry feed indexes. The
-> frontend features these back (folders, challenge allowlist, notifications,
-> comments, the global/following feed, follows, likes) still degrade gracefully
-> until the **consumer is deployed** (to populate the tables) and the **`trackerapp`
-> schema is exposed** in the API for the frontend to read them. The
+> adds the follow graph and like tables behind Friends, and the entry feed
+> indexes. The frontend features these back (folders, challenge allowlist,
+> notifications, comments, Friends' Following and All feeds, follows, likes)
+> still degrade gracefully until the **consumer is deployed** (to populate the
+> tables) and the **`trackerapp` schema is exposed** in the API for the
+> frontend to read them. The
 > `…_challenge_leaderboard` matview needs a `REFRESH` (or pg_cron) once participant
 > data exists.
 
@@ -149,19 +150,26 @@ OAuth needs the client metadata served over HTTPS at a URL the PDS can fetch, so
 
 ## 5. Verify the pipeline — ▢ remaining
 
-1. Sign in with a real Bluesky handle. Confirm the header shows your handle.
-2. Create a **habit**, click **Yes**. Then confirm the record is really on your PDS
-   (not just local state):
+1. Sign in with a real Bluesky handle. Confirm your handle shows in the sidebar
+   (desktop) or at the top of You (phone).
+2. Make a **Yes or no** tracker (New tracker in the sidebar on desktop, New on
+   Trackers on a phone) and tick it on the Trackers list. Then confirm the
+   records are really on your PDS (not just local state):
    - Resolve your PDS: open `https://plc.directory/<your-did>` → the `#atproto_pds`
      service endpoint.
-   - `https://<your-pds>/xrpc/com.atproto.repo.listRecords?repo=<your-did>&collection=to.atpota.tracker.habit`
+   - `https://<your-pds>/xrpc/com.atproto.repo.listRecords?repo=<your-did>&collection=to.atpota.tracker.number`
+     → the tracker.
    - `…collection=to.atpota.tracker.entry` → an entry with today's `date` and `value:1`.
-3. Click **No** on the same habit, same day → re-list: the **same entry rkey** now
-   has `value:0` (deterministic-rkey upsert, no duplicate).
-4. **target:** log a number → entry `value == round(input * 10^scale)`.
-5. **project:** check a milestone → re-list `…collection=to.atpota.tracker.project`
-   → that record's `milestones[i].done` is `true` with a `doneAt` (read-merge-write).
-6. Delete a tracker → it disappears from `listRecords`.
+3. The same day, open the tracker, choose **Log** *name* and answer **Not done**
+   (or answer **No, not today** in a check-in) → re-list: the **same entry
+   rkey** now has `value:0` (deterministic-rkey upsert, no duplicate). Ticking
+   a ticked one on the list clears the day instead: the entry is deleted.
+4. **An amount** tracker: log a number → entry `value == round(input * 10^scale)`.
+5. **A project** tracker: tick a step → re-list `…collection=to.atpota.tracker.project`
+   → that record's `milestones[i].done` is `true` with a `doneAt` (read-merge-write;
+   the record still calls steps milestones).
+6. Delete a tracker (its settings, More) → it and its entries disappear from
+   `listRecords`.
 
 After login works, sanity-check the backend wrote a session row (service-role only):
 `select sub, updated_at from trackerapp.trackerapp_oauth_sessions order by updated_at desc limit 5;`
@@ -196,9 +204,20 @@ See `jetstream-consumer/README.md` for the systemd unit and details.
   `<BASE_URL>/oauth/callback` — same host as `client_id`.
 - **Login returns `Invalid redirect_uri. Must be an allowed frontend URL.`** The
   backend's `FRONTEND_URL` must equal the exact origin you load the app from
-  (e.g. `https://<frontend>.vercel.app`). The frontend sends its own origin as the
-  redirect target; the backend only allows `FRONTEND_URL`'s origin. Update it and
-  redeploy the backend.
+  (e.g. `https://<frontend>.vercel.app`). The frontend sends the page's own
+  address as the redirect target (its path and a one-time `?signin=` nonce
+  on its origin); the backend only allows `FRONTEND_URL`'s origin. Update it
+  and redeploy the backend.
+- **Sign-in comes back, but the app is still signed out** (the address loses
+  its `?session=&did=` and nothing else happens). The app takes a session only
+  from a sign-in this browser started in the last 15 minutes: `signIn()` keeps
+  a nonce in local storage and the return must carry it back as `?signin=`
+  (`oauth-client-backend.js`). A return opened in another browser or
+  profile, after the site's storage was cleared, or more than 15 minutes
+  later is refused on purpose; sign in again from the same browser. A
+  backend that drops the redirect target's own query would lose the nonce
+  too: it must add `session` and `did` to that address, not replace its
+  query (`backend/api/oauth/callback.js` does).
 - **Login errors with a PostgREST / `PGRST106` "schema must be one of…" message.**
   The `trackerapp` schema isn't exposed — add it under Project Settings → API →
   Exposed schemas (see §1).

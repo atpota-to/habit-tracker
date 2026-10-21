@@ -18,7 +18,10 @@
 //                   tracker) boots in FocusLayout, never inside the tabs,
 //                   once someone may be signed in (a plain page before)
 //      signed-out   the landing at / (P6.1), Create an account at
-//                   /create-account, the sign-in at any other address
+//                   /create-account, a public page (a profile, a tracker, a
+//                   challenge, a check-in: P6.19) through the routes, which
+//                   Shell draws in PublicLayout, and the sign-in at any other
+//                   address (gate.js#signedOutView)
 //      onboarding   first run, in FocusLayout, while needsOnboarding holds
 //                   (utils/onboarding.js: only after a complete online load)
 //                   or a replay is open
@@ -49,7 +52,7 @@ import Shell from './Shell.jsx'
 import FocusLayout from './FocusLayout.jsx'
 import BootScreen from './BootScreen.jsx'
 import { Lazy, S } from './screens.jsx'
-import { flowBootShape, gatePhase } from './gate.js'
+import { flowBootShape, gatePhase, signedOutView } from './gate.js'
 import { flowOf } from './nav.js'
 
 // The signed-out landing at / (P6.1): drawn by the gate, not a route.
@@ -80,9 +83,14 @@ function Gate({ phase, auth, sync }) {
     return <BootScreen offline={offline} />
   }
   if (phase === 'signed-out') {
-    // / is the landing (P6.1); /create-account its own page; any other
-    // address (a deep link, /sign-in) the sign-in, which returns there.
-    const screen = pathname === '/' ? Landing : /^\/create-account\/?$/.test(pathname) ? S.CreateAccount : S.SignIn
+    // / is the landing (P6.1); /create-account its own page; a public page
+    // (P6.19) the route itself, so its params, RecordRoute and the screen's
+    // error boundary work as signed in (Shell draws PublicLayout around
+    // it); any other address (a deep link, /sign-in) the sign-in, which
+    // returns there.
+    const view = signedOutView(pathname)
+    if (view === 'public') return <Outlet />
+    const screen = view === 'landing' ? Landing : view === 'create-account' ? S.CreateAccount : S.SignIn
     return <Lazy screen={screen} />
   }
   if (phase === 'onboarding') {

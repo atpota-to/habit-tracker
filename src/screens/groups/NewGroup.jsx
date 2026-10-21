@@ -31,7 +31,7 @@ import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { Link, useBlocker, useLocation, useNavigate } from 'react-router-dom'
 import { Button, Card, Field, Icons, List, ListRow, Loading, PrivacyNote, ResponsiveSheet, RowIcon, SkeletonText } from '../../ui'
 import { FocusScreen } from '../../app/FocusLayout.jsx'
-import { GROUPS_PATH, SPACES_PATH, groupPagePath } from '../../app/nav.js'
+import { GROUPS_PATH, SPACES_PATH, groupPagePath, isPushed } from '../../app/nav.js'
 import { createGroupSteps, getSpaceState, refreshSpaces, useSpaces } from '../../state/spaceStore.js'
 import { pushToast } from '../../state/toastStore.js'
 import { useSync } from '../../state/syncStore.js'
@@ -88,7 +88,7 @@ export default function NewGroup() {
   const myDid = session?.did || null
   const sp = useSpaces()
   const { online } = useSync()
-  const cameFromApp = useRef(location.key !== 'default')
+  const cameFromApp = useRef(isPushed(location))
   const [draft, setDraft] = useState({ name: '', members: [] })
   const [tried, setTried] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -352,7 +352,6 @@ export default function NewGroup() {
               label="Name"
               value={draft.name}
               maxLength={GROUP_NAME_MAX}
-              placeholder="Morning run crew"
               autoComplete="off"
               error={tried && problem?.field === 'name' ? problem.message : undefined}
               onChange={(e) => patch({ name: e.target.value })}

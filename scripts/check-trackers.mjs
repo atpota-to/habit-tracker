@@ -309,6 +309,18 @@ await group('one figure everywhere (review fixes)', () => {
   eq(tp.mainAction(T('Mood'), E('Mood'), null, { now }).main.label, 'Rate Mood', 'the foot rates too')
   const st = tp.mainAction(T('Stretch'), [], null, { now }).quick
   ok(st.label === 'Mark done' && st.pressed === false, `an undone yes/no offers Mark done: ${st.label}`)
+  // A foot's name starts with the words it shows (WCAG 2.5.3, P7.3).
+  eq(st.ariaLabel, 'Mark done: Stretch today', 'Mark done is named by its words first')
+  const stDone = tp.mainAction(T('Stretch'), [{ rkey: 'd', value: { date: NOW_ISO.slice(0, 10), value: 1 } }], null, { now }).quick
+  ok(stDone.label === 'Done' && stDone.ariaLabel === 'Done: Stretch today. Undo', `done says Done first: ${stDone.ariaLabel}`)
+  eq(tp.mainAction(T('Reading'), E('Reading'), null, { now }).quick.ariaLabel, 'Add past session for Reading', 'Add past')
+  eq(tp.mainAction(T('Strength'), E('Strength'), null, { now }).quick.ariaLabel, 'Same again: Thursday’s session', 'Same again')
+  for (const n of ['Reading', 'Strength']) {
+    // Two entries of a day differ by their time in a control's name ("Thu 15, 20:41").
+    const names = tp.historyItems(T(n), E(n), { now }).map((x) => [x.day, x.at].filter(Boolean).join(', '))
+    ok(new Set(names).size === names.length && names.every((x) => /, \d\d:\d\d$/.test(x)), `${n}'s entries have names of their own: ${names.slice(0, 4).join(' | ')}`)
+  }
+  eq(tp.historyItems(T('Run'), E('Run'), { now })[0].at, '', 'a number has one entry a day: no time')
   const conn = { ...T('Weight'), value: { ...T('Weight').value, connection: { collection: 'com.example.scale.reading' } } }
   ok(!/com\.example/.test(tp.mainAction(conn, [], null, { now }).reason + lg.refusalFor(conn)), 'a connected source is never an NSID')
   ok(/Bluesky posts/.test(lg.refusalFor({ ...conn, value: { ...conn.value, connection: { collection: 'app.bsky.feed.post' } } })), 'a known source by name')

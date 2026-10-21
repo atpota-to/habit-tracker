@@ -9,7 +9,7 @@
 /**
  * `{ level, title, progress: { into, span } }` (the `deriveLeveling` shape) →
  *
- * - `head`: "7 · Sapling" (or "7" without a title);
+ * - `head`: "7 · Committed" (or "7" without a title);
  * - `xp`: "240 of 700 XP to level 8", '' when there is no next level;
  * - `toNext`: "460 XP to 8", '' when there is no next level;
  * - `pct`: 0..100, rounded, for a progress bar;

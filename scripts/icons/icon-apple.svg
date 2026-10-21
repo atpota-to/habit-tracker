@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <!-- The iOS home-screen icon: the tile bleeds to every edge, as in
+       icon-maskable.svg, but iOS shows the whole square (it rounds the
+       corners itself and crops nothing), so the dot and halo take the
+       favicon's proportions: the dot a third of the side (r 85.33) and the
+       halo's outer radius 1.6 times the dot's (136.53), as D0a's are of its
+       tile. Opaque: iOS fills transparency with black.
+       Source for apple-touch-icon.png; see render-icons.mjs. -->
+  <style>
+    /* src/ui/tokens.css, light: the tile is --checkin #17161D, the dot
+       --checkin-on #FFFFFF and the halo --checkin-on at 22%. */
+    .tile { fill: #17161D; }
+    .dot { fill: #FFFFFF; }
+    .halo { fill: #FFFFFF; fill-opacity: .22; }
+  </style>
+  <rect class="tile" width="512" height="512"/>
+  <circle class="halo" cx="256" cy="256" r="136.53"/>
+  <circle class="dot" cx="256" cy="256" r="85.33"/>
+</svg>

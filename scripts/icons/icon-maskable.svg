@@ -1,26 +1,20 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
-  <!-- Maskable variant of icon.svg: same paper and the same three lanes, with
-       the art scaled into the maskable safe zone (the central 80% circle) so a
-       round or squircle launcher mask never clips a mark. Paper bleeds to
-       every edge. -->
-  <rect width="512" height="512" fill="#ECEBE6"/>
-  <g transform="translate(256 256) scale(0.82) translate(-256 -256)">
-  <!-- the two rules between the three lanes -->
-    <g fill="#D2D0C9">
-      <rect x="56" y="206" width="400" height="4"/>
-      <rect x="56" y="306" width="400" height="4"/>
-    </g>
-    <!-- marks: bars, a clip, a stack. Nothing right of the playhead — the
-         future is empty paper. -->
-    <g fill="#1B1B1A">
-      <rect x="56"  y="126" width="148" height="56"/>
-      <rect x="226" y="126" width="80"  height="56"/>
-      <rect x="56"  y="226" width="92"  height="56"/>
-      <rect x="170" y="226" width="136" height="56"/>
-      <rect x="56"  y="326" width="250" height="56"/>
-    </g>
-    <!-- the playhead, and the record dot at its head -->
-    <rect x="334" y="104" width="12" height="302" fill="#1B1B1A"/>
-    <circle cx="340" cy="76" r="26" fill="#C0392B"/>
-  </g>
+  <!-- Maskable variant of icon.svg: the tile bleeds to every edge and the
+       launcher's mask (circle, squircle, rounded square) cuts its shape. The
+       dot and halo sit inside the safe zone (the central circle of radius
+       40%, 204.8px): the halo's outer radius is 118.4. The dot is sized for
+       what Android's usual masks leave showing (about 87% of the side):
+       148px, about a third of that, as D0a's is of its tile.
+       Source for pwa-maskable-512.png. iOS shows the whole square, so
+       apple-touch-icon.png has its own master, icon-apple.svg. -->
+  <style>
+    /* src/ui/tokens.css, light: the tile is --checkin #17161D, the dot
+       --checkin-on #FFFFFF and the halo --checkin-on at 22%. */
+    .tile { fill: #17161D; }
+    .dot { fill: #FFFFFF; }
+    .halo { fill: #FFFFFF; fill-opacity: .22; }
+  </style>
+  <rect class="tile" width="512" height="512"/>
+  <circle class="halo" cx="256" cy="256" r="118.4"/>
+  <circle class="dot" cx="256" cy="256" r="74"/>
 </svg>

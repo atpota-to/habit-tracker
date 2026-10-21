@@ -18,9 +18,10 @@ import { UNLOCKABLE_SCHEMES } from '../constants/schemes.js'
 // the core loop; automated (connected) datapoints count for less; backfilled
 // history doesn't count at all (it'd let you "import" a high level).
 //
-// PARITY: these weights are mirrored server-side in sql/017_leveling.sql (the
-// trackerapp_levels view). The AppView is the source of truth for the number;
-// this table is the offline/pre-deploy fallback and MUST match the SQL. Only
+// PARITY: these weights are mirrored server-side in the trackerapp_levels view
+// (sql/017_leveling.sql, last re-created in sql/023_game_substrate.sql). The
+// AppView is the source of truth for the number; this table is the
+// offline/pre-deploy fallback and MUST match the SQL. Only
 // quantities the AppView can see are scored here — so habit streaks and
 // dashboards (not indexed by the consumer) feed BADGES only, never XP, keeping
 // the two sides identical.
@@ -91,8 +92,9 @@ export function titleForLevel(level) {
 }
 
 // ---- unlocks (rewards tied to reaching a level) ----------------------------
-// Schemes unlocked in the (from, to] level window — what to show off in a
-// celebration after leveling up.
+// Schemes that were once a level reward in the (from, to] level window. No
+// caller: a scheme changes nothing visible (constants/schemes.js), so no
+// screen offers one as a reward.
 export function schemesUnlockedBetween(from, to) {
   return UNLOCKABLE_SCHEMES.filter((s) => s.unlockLevel > from && s.unlockLevel <= to)
 }
@@ -101,7 +103,8 @@ export function titleUnlockedBetween(from, to) {
   const next = titleForLevel(to)
   return next !== titleForLevel(from) ? next : null
 }
-// The next level that grants a scheme reward (for "Next unlock at Lv N" copy).
+// The next level a scheme was once a reward at. No caller either, for the
+// same reason as schemesUnlockedBetween.
 export function nextSchemeUnlock(level) {
   return UNLOCKABLE_SCHEMES.filter((s) => s.unlockLevel > level).sort((a, b) => a.unlockLevel - b.unlockLevel)[0] || null
 }
@@ -142,9 +145,10 @@ export function deriveStats(state = {}) {
   for (const [uri, list] of Object.entries(entriesByTracker)) {
     const t = byUri[uri]
     const sub = t ? substrateOf(t) : 'number'
-    // R14 / sql/018 parity: time, list, dataset & game append many rows per day
-    // (TID rkeys), so they'd let you farm the per-entry XP — a time session must
-    // NEVER score per session, and playing many matches a day mustn't mint XP.
+    // R14 / sql/019, 022 and 023 parity: time, list, dataset & game append
+    // many rows per day (TID rkeys), so they'd let you farm the per-entry XP:
+    // a time session must NEVER score per session, and playing many matches a
+    // day mustn't mint XP.
     // Score them per ACTIVE-DAY — de-dupe (tracker,date) — matching the
     // trackerapp_levels view de-dupe (SQL⇄JS XP parity). Number already caps at
     // one entry/day (deterministic day rkey).
@@ -185,7 +189,7 @@ export function deriveStats(state = {}) {
       }
     }
     // Only MANUAL milestones earn XP — linked (derived) completions carry no
-    // stored `done` and grant nothing (parity with sql/018's trackerUri IS NULL).
+    // stored `done` and grant nothing (parity with sql/019's trackerUri IS NULL).
     if (substrateOf(t) === 'project') {
       milestones += (t.value?.milestones || []).filter((m) => m.done && !m.trackerUri).length
     }

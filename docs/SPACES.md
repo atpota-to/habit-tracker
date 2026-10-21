@@ -113,6 +113,12 @@ getDelegationToken (your PDS, OAuth)
 `partial` is true when a member's host didn't answer, and callers must surface
 that rather than present a short list as the whole group.
 
+Both reads need a session, so nothing in a space is read signed out. The
+public pages a visitor can open (P6.19, `app/nav.js#publicPageOf`) leave out
+the `/space/…` form, which shows the sign-in; behind that,
+`hooks/useSpaceRecord` answers `'signedout'` at once, `hooks/useChallengeRecord`
+says `members` without reading, and a group's notes aren't read.
+
 **There is no relay and no firehose for permissioned data** — the repos are
 deliberately non-rebroadcastable. So the Jetstream consumer and the Supabase
 AppView cannot index any of this, ever. That is why `/spaces/read` exists, and
@@ -153,14 +159,18 @@ granted, so flipping the flag requires signing out and back in.
 **2. The account's PDS must serve Spaces.** `spaceService.probeSupport` calls
 `listSpaces` once and caches the answer in `localStorage`. Today this means the
 alpha sandbox PDS; sign-up needs an invite code and the data is wiped after the
-alpha. Settings → Private spaces shows which gate failed and offers a re-check.
+alpha. Settings → Private spaces (`/settings/spaces`) says which gate failed and
+offers Check again, except for gate 1, where only signing out and back in once
+the backend has it on will help.
 
 ## What's deferred
 
-- **Insights on private trackers.** A widget is a public record storing the
-  charted tracker's URI, so charting a space tracker would publish the space.
-  The fix is dashboards and widgets that live in the space; until then the
-  picker excludes them and `createWidget` refuses.
+- **Charts of private trackers.** A chart on a board is a `dashboard.widget`,
+  a public record storing the charted tracker's URI, so charting a space
+  tracker would publish the space. The fix is boards and charts that live in
+  the space; until then the chart sheet (`screens/boards/ChartSheet.jsx`)
+  lists a space tracker but says it can't go on the board, and `createWidget`
+  refuses.
 - **Photos on private entries.** A photo is a blob uploaded to the *public*
   repo (`com.atproto.repo.uploadBlob` through `/oauth/upload-blob`, which has
   no space path) and shown through the unauthenticated

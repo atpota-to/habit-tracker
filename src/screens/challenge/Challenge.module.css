@@ -4,9 +4,17 @@
  * Phone: the SolidHero band, the Standings panel rising over it (20px 16px,
  * D13), the note under the board, and the flow foot (12px 16px 30px, a rule
  * on top: Invite and the main action) in place of the tab bar; the page fills
- * the screen so the foot sits at the bottom.
+ * the screen so the foot sits at the bottom (.screen). Signed out the page
+ * has no foot and doesn't fill it (no .screen): the public bar's foot
+ * follows it (app/PublicLayout.module.css).
  * Desktop: the band as a rounded card in the 1120px column, the actions
- * under it, the board in a card beside the rail.
+ * under it, the board in a card beside the rail. The line that says why
+ * there is nothing to do (.reason) sits at the column's edge with the
+ * actions, as the tracker's desk foot keeps its reason.
+ * Every line under a heading (the board's note, a read that failed, the
+ * privacy note, the notes and the line under them) starts at the heading's
+ * left edge: 6px in on a phone, as ui/Section's head is; at the card's
+ * padding on desktop, as ui/Card's head is.
  */
 
 @media (max-width: 999.98px) {
@@ -58,7 +66,7 @@
 }
 
 .note {
-  margin: var(--s-2) 10px 0;
+  margin: var(--s-2) 6px 0;
   font-size: var(--fs-caption);
   line-height: var(--lh-caption);
   font-weight: var(--fw-medium);
@@ -91,12 +99,12 @@
 /* A standings read that failed (screens/friends/ReadFailed.jsx): ink with
    the alert icon where the note goes, its Try again beside it. */
 .readFailed {
-  margin: var(--s-2) 10px 0;
+  margin: var(--s-2) 6px 0;
   min-height: 44px;
 }
 
 .privacy {
-  margin: var(--s-3) 10px 0;
+  margin: var(--s-3) 6px 0;
 }
 
 /* Why there is nothing to do here (archived, tracked automatically, invite only). */
@@ -135,6 +143,8 @@
   z-index: var(--z-bar);
   margin: auto calc(-1 * var(--gutter)) 0;
   padding: var(--s-3) var(--gutter) max(30px, calc(var(--safe-bottom) + var(--s-3)));
+  /* A toast that stays over the foot: the bar grows under it (ui/Toast.module.css). */
+  padding-top: calc(var(--s-3) + var(--toast-foot-room, 0px));
   background: var(--page);
   box-shadow: var(--shadow-hairline-top);
 }
@@ -175,8 +185,16 @@
   }
 
   .note,
+  .readFailed,
   .privacy {
-    margin-left: 6px;
+    margin-left: 0;
+    margin-right: 0;
+  }
+
+  /* With the actions, not under a heading: the column's edge. */
+  .reason {
+    margin-left: 0;
+    margin-right: 0;
   }
 }
 
@@ -190,6 +208,19 @@
 .notes {
   min-width: 0;
   padding: var(--s-1) 6px 0;
+}
+
+@media (min-width: 1000px) {
+  .notes {
+    padding-left: 0;
+    padding-right: 0;
+  }
+}
+
+/* The line under the notes: .notes already holds it at the heading's edge. */
+.notes > .note {
+  margin-left: 0;
+  margin-right: 0;
 }
 
 /* A notes read that failed: its line over the notes it has. */

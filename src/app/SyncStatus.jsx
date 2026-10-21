@@ -21,11 +21,15 @@
 // time); one hidden polite line speaks only when the connection changes
 // (offline, unreachable, back).
 //
+// Signed out (a public page, P6.19) it draws nothing: its words are about
+// your changes, and a visitor has none.
+//
 // `surface="checkin"` takes the check-in page's colours (the dark surface);
 // `surface="solid"` the label's on-solid words on its glass, for a phone's
 // SolidHero back row (a tracker's page has no ScreenHeader to carry it).
 import { useEffect, useRef, useState } from 'react'
 import { useAuth } from '../hooks/useAuth.js'
+import { useSignedOut } from '../hooks/useSignedOut.js'
 import { useSync } from '../state/syncStore.js'
 import { Icons } from '../ui'
 import { connectionOf, syncShown, syncWords } from './syncWords.js'
@@ -56,6 +60,8 @@ export default function SyncStatus({ layout = 'sidebar', surface, className }) {
   const words = syncWords(state)
   const connection = connectionOf(state)
   const notice = useConnectivityNotice(connection)
+  const signedOut = useSignedOut()
+  if (signedOut) return null
   const drawn = !!words && (layout !== 'phone' || syncShown(state))
   return (
     <>

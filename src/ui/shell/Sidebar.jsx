@@ -13,8 +13,9 @@ import s from './Sidebar.module.css'
  * Props
  *   brand        a node for the top (the app's mark and name); or appName
  *                for the default mark ("[App name]" until there is one)
- *   items, current, onNavigate, linkAs   as TabBar: the four places, the
- *                current id (aria-current="page"), a router link
+ *   items, current, currentSub, onNavigate, linkAs   as TabBar: the four
+ *                places, the current id (aria-current="page", or "true"
+ *                with currentSub on one of its sub-pages), a router link
  *   navLabel     the nav's name ("Main")
  *   newTracker   { label: "New tracker", href | onClick, kbd: "N" }
  *   checkin      the next check-in, on pages other than Home: { name:
@@ -36,6 +37,7 @@ export default function Sidebar({
   appName = '[App name]',
   items = DESTINATIONS,
   current,
+  currentSub = false,
   onNavigate,
   linkAs,
   navLabel = 'Main',
@@ -72,7 +74,7 @@ export default function Sidebar({
                     href={it.href}
                     linkAs={linkAs}
                     className={s.item}
-                    aria-current={on ? 'page' : undefined}
+                    aria-current={on ? (currentSub ? 'true' : 'page') : undefined}
                     onClick={onNavigate ? (e) => onNavigate(it.id, e) : undefined}
                   >
                     <span className={s.icon}>{it.icon ?? (Icon ? <Icon size={20} current={on} /> : null)}</span>
@@ -112,7 +114,8 @@ export default function Sidebar({
               onClick={checkin.onClick}
               aria-label={checkin.ariaLabel ?? `${checkin.text}, ${checkin.startLabel ?? 'Start'} ${checkin.name}`}
             >
-              <span>{checkin.text}</span>
+              {/* A real space between the words (the flex box draws none): "6 to go Start", not "6 to goStart". */}
+              <span>{checkin.text}</span>{' '}
               <span className={s.startWord}>
                 {checkin.startLabel ?? 'Start'}
                 <Icons.arrowRight size={14} strokeWidth={2.8} />

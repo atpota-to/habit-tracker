@@ -1,0 +1,143 @@
+/* The public frame (P6.19; app/PublicLayout.jsx, app/PublicBar.jsx).
+   Phone (under 1000px): the page on --page, then the way in as the landing's
+   sticky foot (screens/landing/Landing.module.css .foot: spec 4.1's flow
+   foot, a rule on top), where the tab bar would be. In flow, so the page's
+   end never sits under it; toasts and a focused control clear it through
+   --tabbar-h and scroll-padding-bottom.
+   Desktop (1000px): the canvas, a top bar across it (the brand, the pair)
+   with a hairline under it, its contents at the 1120px measure the screens'
+   PageBody keeps; the screen's own column under it. */
+
+.layout {
+  min-height: 100vh;
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  background: var(--page);
+  color: var(--ink);
+}
+
+.content {
+  flex: 1;
+  min-width: 0;
+}
+
+.top {
+  display: none;
+}
+
+.wayIn {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--s-2);
+}
+
+/* ---- the foot (phone) ------------------------------------------------- */
+
+.foot {
+  position: sticky;
+  bottom: 0;
+  z-index: var(--z-bar);
+  padding: var(--s-3) var(--gutter) calc(30px + var(--safe-bottom) / 2);
+  background: var(--page);
+  box-shadow: var(--shadow-hairline-top);
+}
+
+.foot .wayIn {
+  flex-wrap: nowrap;
+}
+
+/* The pair shares the row in two equal halves (spec 4.1: a secondary to the
+   primary's left), as the landing's foot: the tight pad only sets how small
+   a half may get, so Create an account keeps its words on one line from
+   360px, and a half never shrinks below its words. */
+.foot .create,
+.foot .signIn {
+  --btn-pad: 6px;
+  flex: 1 1 0;
+  min-width: max-content;
+  white-space: nowrap;
+}
+
+/* The foot's height (12 + 56 + 30, half the home indicator inset): toasts
+   sit above it, and a focused control never parks under it (WCAG 2.4.11).
+   html[data-app] outranks the screens' own tab-bar rules (html:has(.page)),
+   written for Shell's fixed tab bar. */
+@media (max-width: 999.98px) {
+  :global(html[data-app]):has(.layout) {
+    --tabbar-h: calc(98px + var(--safe-bottom) / 2);
+    scroll-padding-bottom: calc(98px + var(--safe-bottom) / 2 + var(--s-4));
+  }
+}
+
+/* Below 360px the row can't hold both words: the two stack, Sign in under. */
+@media (max-width: 359.98px) {
+  .foot .wayIn {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .foot .create,
+  .foot .signIn {
+    flex: none;
+  }
+
+  :global(html[data-app]):has(.layout) {
+    --tabbar-h: calc(162px + var(--safe-bottom) / 2);
+    scroll-padding-bottom: calc(162px + var(--safe-bottom) / 2 + var(--s-4));
+  }
+}
+
+/* ---- the top bar (desktop) -------------------------------------------- */
+
+@media (min-width: 1000px) {
+  .layout {
+    background: var(--canvas);
+  }
+
+  .foot {
+    display: none;
+  }
+
+  .top {
+    display: block;
+    padding-top: var(--safe-top);
+    background: var(--canvas);
+    box-shadow: var(--shadow-hairline);
+  }
+
+  .bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--s-4);
+    width: 100%;
+    max-width: calc(var(--content-max) + 2 * var(--main-pad));
+    margin: 0 auto;
+    padding: var(--s-3) var(--main-pad);
+  }
+
+  /* The brand is a link to the landing: a 44px target, its ring clear of
+     the bar's edge. */
+  .brand {
+    display: inline-flex;
+    align-items: center;
+    min-height: var(--target);
+    min-width: 0;
+    border-radius: var(--r-field);
+    color: var(--ink);
+    text-decoration: none;
+  }
+
+  .bar .wayIn {
+    flex: none;
+    flex-wrap: nowrap;
+  }
+
+  /* The bar takes the status-bar inset, so the page header under it does
+     not add it again (as Shell's column does under the running clock). */
+  .content {
+    --safe-top: 0px;
+  }
+}

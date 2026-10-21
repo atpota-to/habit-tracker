@@ -195,6 +195,10 @@ class Config {
     const hasPrivateKeys = this.oauthPrivateKeys.length > 0;
     const metadata = {
       client_id: this.oauthClientId,
+      // The name an account's host may show at sign-in. It must follow
+      // decision D-14 (the app's name, still deferred): the frontend's one
+      // constant is src/constants/app.js#APP_NAME, which this separate Vercel
+      // project can't import, so name the app here too (spec §10.7).
       client_name: 'tracker',
       client_uri: this.baseUrl,
       redirect_uris: [this.oauthRedirectUri],

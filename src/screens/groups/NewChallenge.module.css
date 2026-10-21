@@ -186,6 +186,8 @@ div.body {
   gap: var(--s-2);
   margin-top: auto;
   padding: var(--s-3) var(--gutter) calc(30px + var(--safe-bottom) / 2);
+  /* A toast that stays over the foot: the bar grows under it (ui/Toast.module.css). */
+  padding-top: calc(var(--s-3) + var(--toast-foot-room, 0px));
   background: var(--page);
   box-shadow: var(--shadow-hairline-top);
 }
@@ -199,8 +201,28 @@ div.body {
   }
 }
 
+/* Keyboard focus never parks under the foot (WCAG 2.4.11): 12 + 56 + 30px
+   plus half the home indicator inset; a status line in it adds 26px, and a
+   toast that stays over it its room. */
 :global(html):has(.foot) {
-  scroll-padding-bottom: calc(98px + var(--safe-bottom) / 2 + var(--s-4));
+  scroll-padding-bottom: calc(98px + var(--safe-bottom) / 2 + var(--toast-foot-room, 0px) + var(--s-4));
+}
+
+:global(html):has(.footNote:not(:empty)) {
+  scroll-padding-bottom: calc(124px + var(--safe-bottom) / 2 + var(--toast-foot-room, 0px) + var(--s-4));
+}
+
+/* On a phone the foot is the bottom bar, so --tabbar-h is its height: a
+   toast sits above it, and a toast that stays grows it by exactly the
+   toast's room (--toast-foot-room, ui/Toast.module.css). */
+@media (max-width: 999.98px) {
+  :global(html):has(.foot) {
+    --tabbar-h: calc(98px + var(--safe-bottom) / 2);
+  }
+
+  :global(html):has(.footNote:not(:empty)) {
+    --tabbar-h: calc(124px + var(--safe-bottom) / 2);
+  }
 }
 
 .footRow {

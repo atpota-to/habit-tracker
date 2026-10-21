@@ -56,7 +56,8 @@ export default function CheckinQueue({
                 <span className={s.mark} aria-hidden="true">
                   <Icons.check size={16} />
                 </span>
-                <span className={s.name}>{it.name}</span>
+                {/* Real spaces between the words (the flex row draws none): "Water 8 of 8", not "Water8 of 8". */}
+                <span className={s.name}>{it.name}</span>{' '}
                 <span className={s.reading}>{reading}</span>
               </>
             )
@@ -87,6 +88,7 @@ export default function CheckinQueue({
                 <span className={s.dot} />
               </span>
               <span className={s.name}>{it.name}</span>
+              {state === 'current' && ' '}
               {state === 'current' && <span className={s.now}>{nowLabel}</span>}
             </li>
           )

@@ -7,7 +7,7 @@
 //   - Private groups (only where spaces work): each group space, its members
 //     and what it is doing together, as a combined total without a target
 //     (decision D-9: "268 km together"), then the not-encrypted sentence,
-//     verbatim (decision D-8 is still open, so it is the one constant).
+//     verbatim (decision D-8: `SPACE_COPY.notEncrypted`, the one constant).
 //     Each group opens its page (GroupPage.jsx, `?group=<space uri>` on this
 //     address): its challenges and their standings, its members (add,
 //     remove), delete. New group (the section's action) makes one without a
@@ -49,12 +49,12 @@ import {
   joinedCount,
   longDay,
   phaseOf,
-  rowSubtitle,
   standingFor,
   togetherWords,
   whenWords,
 } from '../../utils/groups.js'
 import ChallengeIcon from './ChallengeIcon.jsx'
+import ChallengeLine from './ChallengeLine.jsx'
 import GroupPage from './GroupPage.jsx'
 import OwnUnknown from './OwnUnknown.jsx'
 import s from './Groups.module.css'
@@ -72,7 +72,7 @@ function ChallengeRow({ item, now, myDid }) {
   return (
     <ListRow
       title={v.name || 'Challenge'}
-      subtitle={<span className={s.oneLine}>{rowSubtitle(v, now)}</span>}
+      subtitle={<ChallengeLine value={v} now={now} />}
       leading={<RowIcon color={color} icon={<ChallengeIcon challenge={challenge} tracker={tracker} />} />}
       value={
         // The board is still being read: no figure yet, rather than your own
@@ -157,7 +157,7 @@ function GroupRow({ group, myDid, now }) {
   return (
     <ListRow
       title={group.name || 'A private group'}
-      subtitle={line ? <span className={s.oneLine}>{line}</span> : undefined}
+      subtitle={line ? <span className={s.rowLine}>{line}</span> : undefined}
       leading={<RowIcon tone="neutral" icon={<Icons.lock size={18} />} />}
       href={groupPagePath(group.uri)}
       linkAs={Link}

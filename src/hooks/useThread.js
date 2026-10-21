@@ -47,6 +47,10 @@ const BLOCKED = 'You blocked this account, so you can’t like or reply.'
  * - A running clock (`item.live`) and anything in a space take no likes or
  *   replies (a like or a reply is a public record that would name the space).
  * - Nor does anyone you blocked: the gate is closed whatever their mode.
+ * - Signed out (no viewer: a public page, P6.19) the thread reads only and
+ *   says nothing about why (`reason` ''), and `toggleLike` and `reply` do
+ *   nothing: a like or a reply needs an account, and the page's bar is the
+ *   way to one.
  * - The like count folds in your own fresh tap (`likeCountWithLocal`).
  * - Your replies show at once and stay for the session, until the AppView
  *   returns the same reply.
@@ -157,9 +161,9 @@ export function useThread(uri, item) {
   // Your follow can't be read yet: a gate that needs it says why it waits.
   const followsUnknown =
     known && !gate && !isMine && !!viewerDid && ownState !== 'known' && needsViewerEdge(mode) && !isFollowing(ownerDid) && !(mode === 'mutuals' && ownerFollowsViewer === false)
-  const allowed = !!uri && !live && !inSpace && !blockedOwner && gate
+  const allowed = !!viewerDid && !!uri && !live && !inSpace && !blockedOwner && gate
   const ready = !!uri && (live || inSpace || blockedOwner || (known && edgeSettled))
-  const reason = allowed
+  const reason = allowed || !viewerDid
     ? ''
     : live
       ? RUNNING
@@ -184,20 +188,21 @@ export function useThread(uri, item) {
   const comments = [...eng.comments.filter((c) => !c.did || c.did === viewerDid || !blockedSet.has(c.did)), ...mine.filter((c) => !c.uri || !indexed.has(c.uri))]
 
   const toggleLike = useCallback(() => {
-    // A like names the owner as its subject; there is none until the item lands.
-    if (!ownerDid) return
+    // A like names the owner as its subject; there is none until the item
+    // lands. Signed out there is nobody to like it.
+    if (!ownerDid || !viewerDid) return
     if (!allowed) {
       pushToast(reason || LIMITED, 'info')
       return
     }
     if (liked) unlike(uri)
     else likeSubject({ subjectUri: uri, subjectDid: ownerDid, subjectCollection: FEED_SUBJECT_COLLECTION })
-  }, [allowed, reason, liked, uri, ownerDid])
+  }, [allowed, reason, liked, uri, ownerDid, viewerDid])
 
   const reply = useCallback(
     async (raw) => {
       const text = String(raw || '').trim()
-      if (!text || busy || !ownerDid) return false
+      if (!text || busy || !ownerDid || !viewerDid) return false
       if (!allowed) {
         pushToast(reason || LIMITED, 'info')
         return false

@@ -4,6 +4,7 @@
 import { useRef, useState } from 'react'
 import ListRow, { List, RowIcon } from '../../ListRow.jsx'
 import SectionBlock from '../../Section.jsx'
+import Card from '../../Card.jsx'
 import PageHeader from '../../PageHeader.jsx'
 import BackLink from '../../BackLink.jsx'
 import SolidHero, { SolidPanel } from '../../SolidHero.jsx'
@@ -162,6 +163,34 @@ function People() {
   )
 }
 
+// As the challenge's Invited card draws a handle: it breaks before a dot,
+// and a part too long for its line wraps (ListRow's fallback).
+const handleWords = (handle) => handle.split('.').flatMap((part, i) => (i ? [<wbr key={i} />, `.${part}`] : [part]))
+
+function Invited() {
+  const people = [
+    ['Mira Okafor', '@miraokafor.bsky.social', 'Level 14'],
+    ['Alex Rivera', '@alexrivera.bsky.social', 'Level 9'],
+    [null, '@rowanfromthegardenclub.bsky.social', 'Level 2'],
+  ]
+  return (
+    <Card className={s.rail} title="Invited" headingLevel={3} pad="list">
+      <List label="Invited">
+        {people.map(([name, handle, level]) => (
+          <ListRow
+            key={handle}
+            title={name || handleWords(handle)}
+            subtitle={name ? handleWords(handle) : undefined}
+            leading={<Avatar name={name || handle.slice(1)} size={36} />}
+            value={level}
+            href={`#${handle}`}
+          />
+        ))}
+      </List>
+    </Card>
+  )
+}
+
 function Inspector() {
   return (
     <List label="Run">
@@ -238,6 +267,15 @@ function SubHeaders() {
       </div>
       <div className={s.frame}>
         <PageHeader headingLevel={3} back={<BackLink onClick={() => {}} plain>Back</BackLink>} title="When should we check in?" />
+      </div>
+      <div className={s.frame}>
+        <PageHeader
+          headingLevel={3}
+          back={{ label: 'What is [App name]?', href: '#landing', link: true }}
+          backActions={<IconButton variant="bare" label="Share profile" icon={<I.share />} />}
+          title="Mira Okafor"
+          description="@miraokafor.bsky.social"
+        />
       </div>
     </Stack>
   )
@@ -326,6 +364,10 @@ export function Section() {
         <People />
       </Demo>
 
+      <Demo title="A long handle in a rail" note="The challenge's Invited card in a 300px rail: a handle breaks before a dot, a title or subtitle too long for its line wraps, never under the value.">
+        <Invited />
+      </Demo>
+
       <Demo title="Inspector rows" note="The current row carries aria-current (DD3).">
         <Inspector />
       </Demo>
@@ -345,7 +387,11 @@ export function Section() {
         <Headers />
       </Demo>
 
-      <Demo title="A sub-page's header" flush note="‹ Parent above a 28px title (D0b, D12, D15).">
+      <Demo
+        title="A sub-page's header"
+        flush
+        note="‹ Parent above a 28px title (D0b, D12, D15). The last: a shared link opened cold on a phone, whose way on is the landing, a text link with no chevron (back.link, P6.19)."
+      >
         <SubHeaders />
       </Demo>
 
@@ -399,6 +445,26 @@ export function Section() {
                 <span>4.4 km to 2nd</span>
               </>
             }
+          />
+          <SolidPanel>
+            <SectionBlock title="Standings" headingLevel={4}>
+              <SkeletonText lines={2} />
+            </SectionBlock>
+          </SolidPanel>
+        </div>
+      </Demo>
+
+      <Demo title="SolidHero: a shared link opened cold" flush note="Signed out on a phone, the back slot holds the way to the landing: a text link in the on-solid colour, its words on the title's edge (back.link, P6.19).">
+        <div className={s.heroFrame}>
+          <SolidHero
+            color="plum"
+            headingLevel={3}
+            back={{ label: 'What is [App name]?', href: '#landing', link: true }}
+            backActions={<IconButton variant="bare" label="Share this challenge" icon={<I.share />} />}
+            eyebrow="Public challenge · 5 people"
+            eyebrowIcon={<I.globe size={14} />}
+            title="Sunday long runs"
+            description="A long run every Sunday. Ends Sunday 29 November."
           />
           <SolidPanel>
             <SectionBlock title="Standings" headingLevel={4}>

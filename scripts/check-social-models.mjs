@@ -16,11 +16,12 @@
  *     the legacy copies side by side, and what they agreed on is written
  *     down here, with the spec §7 rewrites (challenge for league, no em
  *     dashes) and the named fixes;
- *   - the import rules (data-map §7, architecture.md): the pure modules reach
- *     only src/utils and src/constants, and nothing salvaged reaches src/ui
- *     or src/app;
+ *   - the import rules (data-map §7): the pure modules reach only src/utils
+ *     and src/constants, and nothing salvaged reaches src/ui or src/app;
  *   - a server render of every salvaged hook against a stubbed store, which
- *     runs their render paths (the build can't: no screen imports them yet).
+ *     pins what each one returns for the stubbed state (the build only proves
+ *     they bundle), and of useThread with no viewer (signed out: nothing
+ *     allowed, nothing said, no write and no toast).
  *
  *   node scripts/check-social-models.mjs     → exits 0, prints a line per group
  */
@@ -685,16 +686,16 @@ group('shareText · compose payloads', () => {
   const value = { name: 'Autumn kilometres', description: 'Most km in October.', substrate: 'number', goal: { type: 'reach' }, template: { unit: 'km' } }
   const mentions = [{ did: MIRA, handle: 'mira.test', avatar: 'x' }, { did: 'did:plc:nohandle', handle: '' }, null]
   const p = challengeInvitePayload({ challenge: { uri: CH, value }, mentions, session })
-  ok(p.kind === 'challenge' && p.message === 'I started a challenge on tracker: “Autumn kilometres”. Come compete for the most km.', `the invite says challenge (${p.message})`)
+  ok(p.kind === 'challenge' && p.message === 'I started a challenge on [App name]: “Autumn kilometres”. Come compete for the most km.', `the invite says challenge (${p.message})`)
   ok(same(p.mentions, [{ did: MIRA, handle: 'mira.test' }]), 'mentions without a handle are dropped')
-  ok(p.embed.external.title === 'Autumn kilometres · tracker' && p.embed.external.description === 'Most km in October.' && p.embed.external.uri === p.link, 'the link card')
+  ok(p.embed.external.title === 'Autumn kilometres · [App name]' && p.embed.external.description === 'Most km in October.' && p.embed.external.uri === p.link, 'the link card')
   ok(p.link === shareUrl({ kind: 'challenge', title: 'Autumn kilometres', subtitle: 'Most km in October.', handle: 'alex.test', ref: 'alex.test', to: `/profile/${MIRA}/${NS}.challenge/c1` }), 'the share link carries the referral and lands on the challenge itself')
   ok(challengeSharePath({ uri: CH }) === `/profile/${MIRA}/${NS}.challenge/c1` && challengeSharePath({ value }) === '/friends/groups' && challengeSharePath({ uri: `${GROUP}/${MIRA}/${NS}.challenge/c2` }) === '/friends/groups', 'a challenge lands on its permalink, else Groups')
   ok(challengeInvitePayload({ challenge: { uri: CH, value }, to: '/challenges' }).link.includes(encodeURIComponent('/challenges')) || challengeInvitePayload({ challenge: { uri: CH, value }, to: '/challenges' }).link.includes('to=%2Fchallenges'), 'a legacy screen can keep its own target')
   ok(!/to=%2Fchallenges|to=%2Finsights/.test(p.link), `no legacy route in a new link: ${p.link}`)
   ok(p.ogImageUrl === ogImageUrl({ kind: 'challenge', title: 'Autumn kilometres', subtitle: 'Most km in October.', handle: 'alex.test' }), 'the OG image')
   const bare = challengeInvitePayload({ challenge: { substrate: 'number', goal: { type: 'streak' } } })
-  ok(bare.message.includes('“a challenge”') && bare.message.includes('the longest streak') && bare.embed.external.title === 'Challenge · tracker' && bare.embed.external.description === 'Join this challenge and track together on the AT Protocol.', 'a bare value, with no session')
+  ok(bare.message.includes('“a challenge”') && bare.message.includes('the longest streak') && bare.embed.external.title === 'Challenge · [App name]' && bare.embed.external.description === 'Join this challenge and track together on the AT Protocol.', 'a bare value, with no session')
   ok(!/league/i.test(JSON.stringify([p, bare])), 'no "league" anywhere')
   // Same link, card and image the legacy invite built; only the noun moved.
   const legacyMessage = challengeInviteText({ challengeName: value.name, unit: value.template.unit, goalType: value.goal.type })
@@ -872,26 +873,18 @@ const HOOKS = [
   'useLeaderboard',
   'useBskyCompose',
 ].map((h) => `src/hooks/${h}.js`)
-// Kept modules no screen imports yet (data-map §2 "unreferenced salvage"
-// names the plan item that first will). Bundling them here means a break in
-// one shows now rather than in the phase that picks it up; they get the same
-// import rule, not a run.
+// Kept modules nothing in the app imports (data-map §7.4 says why each is
+// kept). The build never sees them, so bundling them here is what shows a
+// broken import; they get the same import rule, not a run. Take a module off
+// this list once something in src/ imports it, or delete it with its entry.
 const SALVAGE = [
   'src/constants/features.js',
-  'src/constants/emojis.js',
-  'src/hooks/useElementWidth.js',
   'src/hooks/useEscapeClose.js',
   'src/hooks/useKeyboardInset.js',
-  'src/hooks/useSpaceLeaderboard.js',
-  'src/hooks/useWakeLock.js',
-  'src/services/discoveryService.js',
-  'src/utils/agentInstructions.js',
-  'src/utils/emojiSearch.js',
-  'src/utils/exportData.js',
-  'src/utils/pace.js',
 ]
-// The UI layers a model or a hook never reaches (architecture.md rules 1-2):
-// the primitives and the shell. The legacy UI they were salvaged from is gone.
+// The UI layers the salvaged code never reaches: the primitives and the
+// shell. This is this script's rule for the code salvaged at the swap
+// (data-map §7), not an architecture rule: a new hook may import src/app.
 const forbidden = (p) => p.startsWith('src/ui/') || p.startsWith('src/app/')
 
 if (esbuild) {
@@ -943,12 +936,15 @@ if (esbuild) {
    The hooks, rendered once against a stubbed store
    ========================================================================== */
 
+// The writes a hook could make are counted (globalThis.__storeCalls), so a
+// render can show it made none.
 const STORE_STUB = `
 const S = () => globalThis.__store
+const called = (name, args) => (globalThis.__storeCalls ||= []).push([name, args])
 export const useTrackers = () => S().state
-export const likeSubject = () => {}
-export const unlikeSubject = () => {}
-export const postComment = async () => null
+export const likeSubject = (...a) => { called('likeSubject', a) }
+export const unlikeSubject = (...a) => { called('unlikeSubject', a) }
+export const postComment = async (...a) => { called('postComment', a); return null }
 export const isFollowing = (did) => (S().state.follows || []).some((f) => f.value?.subject === did)
 export const blockedDids = () => []
 export const getTrackerState = () => S().state
@@ -966,6 +962,7 @@ if (esbuild) {
 import * as React from 'react'
 import { renderToString } from 'react-dom/server.browser'
 ${HOOKS.map((h) => `export * from './${path.basename(h)}'`).join('\n')}
+export { toastShowing } from '../state/toastStore.js'
 export { React, renderToString }
 `
   let H = null
@@ -1108,6 +1105,51 @@ export { React, renderToString }
         ok(same(got.board.rows, []) && got.board.loading && got.board.configured === false && got.board.hasMore === false, 'useLeaderboard starts empty, AppView not configured')
         ok(got.compose.message === 'Hello' && got.compose.used === 25 && got.compose.left === 275 && got.compose.canPost && got.compose.linkHost === 'example.test' && got.compose.external?.title === 'T', 'useBskyCompose: the draft and its budget')
         ok(!got.composeEmpty.canPost && !got.composeNone.canPost && got.composeNone.left === 300, 'nothing to post')
+      })
+    }
+
+    // Signed out (no viewer: a public page, P6.19). The same store, which
+    // holds your follow of Mira and your like of her entry, so only the
+    // missing viewer is what shuts each gate.
+    const out = {}
+    function SignedOutProbe() {
+      out.open = H.useThread(miraItem.uri, miraItem)
+      out.everyone = H.useThread(miraItem.uri, { ...miraItem, engagement: 'everyone' })
+      out.nobody = H.useThread(miraItem.uri, { ...miraItem, engagement: 'nobody' })
+      out.following = H.useThread(miraItem.uri, { ...miraItem, engagement: 'following' })
+      out.followers = H.useThread(miraItem.uri, { ...miraItem, engagement: 'followers' })
+      out.mutuals = H.useThread(miraItem.uri, { ...miraItem, engagement: 'mutuals' })
+      out.space = H.useThread(`${GROUP}/${MIRA}/${NS}.entry/e1`, miraItem)
+      out.live = H.useThread(read.uri, { actorDid: MIRA, live: true })
+      out.cold = H.useThread(miraItem.uri, null)
+      return H.React.createElement('p', null, 'ok')
+    }
+    const signedIn = globalThis.__auth
+    globalThis.__auth = { session: null, oauthClient: null, isAuthenticated: false }
+    let outHtml = ''
+    try {
+      outHtml = H.renderToString(H.React.createElement(SignedOutProbe))
+    } catch (e) {
+      ok(false, `the signed-out render (${String(e?.stack || e).replace(/data:text\S+/g, '<bundle>').slice(0, 500)})`)
+    } finally {
+      globalThis.__auth = signedIn
+    }
+    if (outHtml) {
+      await group('hooks · useThread signed out (no viewer)', async () => {
+        const all = Object.entries(out)
+        for (const [k, th] of all) ok(th.allowed === false && th.reason === '', `${k}: not allowed, and no sentence (${show({ allowed: th.allowed, reason: th.reason })})`)
+        for (const k of ['open', 'everyone', 'nobody', 'following', 'followers', 'mutuals']) ok(out[k].ready, `${k}: ready, with no owner edge to wait for`)
+        ok(!out.cold.ready, 'a cold item that has not landed is not ready')
+        ok(!out.open.isMine, 'nothing is yours')
+        globalThis.__storeCalls = []
+        let replied = []
+        for (const [, th] of all) {
+          th.toggleLike()
+          replied.push(await th.reply('Nice run'))
+        }
+        ok(replied.every((r) => r === false), 'every reply resolves false')
+        ok(same(globalThis.__storeCalls, []), `toggleLike and reply make no store call (${show(globalThis.__storeCalls)})`)
+        ok(![...Array(200).keys()].some((id) => H.toastShowing(id)), 'and push no toast')
       })
     }
   }

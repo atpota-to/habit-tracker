@@ -6,6 +6,7 @@
 //   node scripts/preview/shoot.mjs --size both --theme both /friends
 //   node scripts/preview/shoot.mjs --all --out /tmp/shots
 //   node scripts/preview/shoot.mjs / --logged-out --theme both
+//   node scripts/preview/shoot.mjs --logged-out person:Mira detail:Mira/Run --size both
 //
 // What it does (README.md has the detail):
 //   1. starts `npm run dev` (plain vite) on a free port, or reuses
@@ -17,7 +18,13 @@
 //      permissioned side under --spaces; every other host gets a harmless
 //      empty answer, unless --social lights the AppView up (appview.mjs, a
 //      fake PostgREST on <origin>/__appview over socialFixture.mjs, and
-//      socialNet.mjs for the people's profiles, DIDs and PDS repos);
+//      socialNet.mjs for the people's profiles, DIDs and PDS repos) or
+//      --logged-out has a visitor read the public pages (the people's
+//      profiles, DIDs and repos answer, the AppView stays dark unless
+//      --social; the BFF routes that need a session answer 401, and a call
+//      to one is a failure; /oauth/login sends a sign-in straight back
+//      signed in, its nonce kept); --pds makes the people's PDS fail or
+//      hang;
 //   3. seeds localStorage before any page script runs: the session, the
 //      store snapshot, the theme choice ('ui-theme', src/app/theme.js) and
 //      this device's check-in times (fixture.storage);
@@ -26,20 +33,34 @@
 //      so a run is deterministic;
 //   5. waits for <html data-app="ready"> (or the phase the scenario expects:
 //      signed-out, onboarding, booting) and the screen's
-//      <main id="main" data-screen>, lets the fake PDS go quiet, then writes
-//      <out>/<name>-<size>-<theme>.png.
+//      <main id="main" data-screen>, lets the fake PDS go quiet, runs the
+//      steps (each one's screen let settle: its lazy chunk loaded, the
+//      screen key steady), then writes <out>/<name>-<size>-<theme>.png.
+//      Two different addresses that would get the same file name are
+//      refused before anything is shot.
 //
 // Exits 1 on any console.error (React's StrictMode warnings print there),
 // page error, Vite error overlay, empty #root, failed step, or a broken DOM
 // contract: the data-app phase, exactly one main#main[data-screen] with
 // tabindex -1, exactly one h1, the data-theme asked for, the screen key
-// expected (--expect, and every --all route), no horizontal scroll.
+// expected (--expect, and every --all route), no horizontal scroll; signed
+// out, the frame for the address (the public layout and its bar on a public
+// page, the sign-in's elsewhere), its screen key, no redirect, nothing still
+// busy on a public page, and nothing that writes.
+//
+// Accessibility checks of the screen as shot (a11y.mjs; README.md
+// "Accessibility"): --axe runs axe-core's WCAG A/AA rules before the shot
+// (<shot>.axe.json; a violation is a problem unless `--axe notes`), --aria
+// writes the accessibility tree (<shot>.aria.txt), --focus-walk <n> Tabs
+// through the page after the shot (<shot>.focus.json; a stop with no
+// visible ring, covered by a fixed or sticky element, or off-screen is a
+// problem). a11y-report.mjs <dir> gathers them into one markdown report.
 
 import { spawn, execSync } from 'node:child_process'
 import { createRequire } from 'node:module'
 import { createServer } from 'node:net'
-import { mkdirSync } from 'node:fs'
-import { dirname, join, resolve } from 'node:path'
+import { mkdirSync, writeFileSync } from 'node:fs'
+import { basename, dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 import {
@@ -49,6 +70,7 @@ import {
   FRIENDS,
   NS,
   PREVIEW_DID,
+  PREVIEW_HANDLE,
   SPACE_MEMBERS,
   buildFixture,
   buildSpaceFixture,
@@ -59,9 +81,45 @@ import { THEME_KEY } from '../../src/app/theme.js'
 // --social and the other run-wide flags (README.md): the fake AppView, the
 // social fixture, the other hosts, and the BFF answers and steps they add.
 import { APPVIEW_ANON_KEY, APPVIEW_MODES, APPVIEW_PATH, buildAppView } from './appview.mjs'
-import { buildDirectory, buildSocialFixture, referrerRef, socialNames, socialPath } from './socialFixture.mjs'
+import { buildDirectory, buildSocialFixture, findPerson, referrerRef, socialNames, socialPath } from './socialFixture.mjs'
 import { makeSocialNet } from './socialNet.mjs'
-import { BSKY_BIO, REPORT_MODES, STRIPE_MODES, applyShare, bffExtra, bskyProfileRecord, chooseOption, describeWrite, firstLoadAction, firstLoadFailure, flagSuffix, gotoPath, lazyModuleUrls, parseFailWrites, parseFirstLoad, parseReferrals, parseShare, preloadModules, serverEnv, serverEnvProblems } from './flags.mjs'
+import {
+  BSKY_BIO,
+  REPORT_MODES,
+  STRIPE_MODES,
+  absentName,
+  addressProblem,
+  applyShare,
+  bearerOf,
+  bffExtra,
+  bskyProfileRecord,
+  chooseOption,
+  describeWrite,
+  firstLoadAction,
+  firstLoadFailure,
+  flagSuffix,
+  gotoPath,
+  isPublicPath,
+  isWriteMethod,
+  landingAddress,
+  lazyModuleUrls,
+  loginAnswer,
+  parseFailWrites,
+  parseFirstLoad,
+  parsePds,
+  parseReferrals,
+  parseShare,
+  preloadModules,
+  serverEnv,
+  serverEnvProblems,
+  settleScreen,
+  signedOutName,
+  signedOutRefusal,
+  signedOutScreen,
+  watchScripts,
+} from './flags.mjs'
+// --axe, --aria, --focus-walk: accessibility checks of the screen as shot.
+import { ariaText, axeLines, axeReport, focusLines, focusWalk, loadAxe, parseA11yFlag, runAxe } from './a11y.mjs'
 
 const HERE = dirname(fileURLToPath(import.meta.url))
 const ROOT = resolve(HERE, '../..')
@@ -124,14 +182,19 @@ Targets (paths; the file is named from the path, e.g. /trackers/board -> tracker
   Fixture shortcuts (the rkeys are generated, so these look the path up):
   detail:<Tracker>  history:<Tracker>  log:<Tracker>  settings:<Tracker>[/<section>]
   activity:<Tracker> (its latest entry)  checkin:<id>  done:<id>  checkins:<id>|new
-  challenge:<Name>  person:<Name>[/<tab>]  folder:<Name>  space:<Tracker> (with --spaces)
-  board:<Title> (a dashboard, --variant dashboards)
-  With --social: activity:<Person>[/<Tracker>]  detail:<Person>/<Tracker>  challenge:<their challenge>
+  challenge:<Name>  challenge-link:<Name> (its record permalink, as a share link opens it)
+  activity-link:<Tracker> (its latest entry's record permalink)
+  person:<Name>[/<tab>] (person:Alex or person:me: the account's own, by handle)
+  folder:<Name>  space:<Tracker> (with --spaces)  board:<Title> (a dashboard, --variant dashboards)
+  With --social or --logged-out: activity:<Person>[/<Tracker>]  activity-link:<Person>[/<Tracker>]
+  detail:<Person>/<Tracker>  history: log: settings:<Person>/<Tracker>
+  challenge:<their challenge>  challenge-link:<their challenge>
   (detail:, settings: and the rest look names up in the --variant fixture)
 
 Flags
   --all                every route in the route table (shell, flows, record permalinks,
-                       redirects, not-found, landing, sign-in, create account, first run, booting),
+                       redirects, not-found, landing, sign-in, create account, the public pages
+                       signed out, first run, booting),
                        each checked against the screen key it must land on; both sizes and
                        both themes unless --size / --theme say otherwise
   --size <s>           phone (390x844 @2x, touch) | desktop (1280x800 @1x) |
@@ -152,6 +215,10 @@ Flags
   --clock <iso|live>   the browser clock only (default: pinned to --now). \`live\` lets it run
   --tz <IANA>          the time zone for the fixture and the browser (default this machine's)
   --expect <key>       fail unless every target lands on main[data-screen="<key>"]
+  --expect-path <p>    fail unless every target ends at that address (a path, or a shortcut:
+                       person:Mira), its path segments compared decoded (did%3Aplc%3A… is
+                       did:plc:…); after a sign-in round trip the default is where the
+                       steps started
   --click <text>       after load, click the button/link/tab/radio/checkbox/switch/option/
                        menuitem with that accessible name (else the first visible text
                        match); repeatable, in order. sel:<css> clicks a selector,
@@ -159,6 +226,10 @@ Flags
                        picks an option in the native <select> with that label
   --type <text>        type into the focused element
   --press <key>        press a key (Enter, Escape, Space, n, /)
+  --absent <text>      a step: fail if a button/link/tab/text field/… named exactly <text> shows
+                       (~<text>: a name containing it, any case; re:<pattern>: a name matching
+                       that regular expression); signed out:
+                       --absent "re:^Follow\\b" --absent "~Unfollow" --absent "~Like" --absent ~More:
   --goto <path>        a step: move the loaded app to <path> (or a shortcut, checkin:evening)
                        without a reload, through the app's router (app/nav.js#go, else pushState
                        and popstate); in order with --click/--type/--press
@@ -167,8 +238,11 @@ Flags
   --full               full-page screenshot
   --safe-area [t,b]    stand in for a notch phone: sets --safe-top/--safe-bottom (default 59,34)
                        and tints the two bands iOS would cover
-  --logged-out         nobody signed in: / shows the landing, any other path the sign-in
-                       (create-account its own)
+  --logged-out         nobody signed in: / shows the landing, a public page (a profile, a
+                       tracker, a challenge, a check-in) reads in the public layout, any other
+                       path the sign-in (create-account its own). The people's profiles, DIDs and
+                       repos answer; the AppView stays dark unless --social. Signing in from a
+                       step comes straight back signed in (the fake /oauth/login)
   --booting            hold /oauth/session open and shoot the boot screen in the shell
   --spaces             serve atproto Spaces (the space: grant, two spaces, /spaces/read)
   --social             light the AppView up: a fake PostgREST with the social fixture (friends'
@@ -176,6 +250,10 @@ Flags
                        discovery, supporters, referrals) and their profiles, DIDs and PDS repos
   --appview <mode>     the AppView misbehaving (implies --social): hold (no answer before the
                        shot: loading states) | error (every read 500) | empty (every read [])
+  --pds <mode>[:who]   the people's PDS misbehaving (with --social or --logged-out): error (every
+                       read 502: a page's failed state) | hold (no answer before the shot);
+                       :<who> (mira, a name, handle or DID; alex) narrows it to that repo. The
+                       account's own reads through the fake BFF are untouched
   --unread             with --social: every path opens with the five new notifications (the tab
                        badge, You's "5 new"); without it only /notifications does
   --fail-writes <k>    PDS writes through the fake BFF fail: 5xx (transient: they stay queued)
@@ -205,13 +283,33 @@ Flags
   --no-cold            keep the snapshot under --first-load (only a link to a record the snapshot
                        lacks shows it: it didn't load, rather than gone)
   --no-shortcuts       turn the device's keyboard shortcuts off (tracker-keyboard-shortcuts)
+  --axe [notes]        run axe-core on each shot (after its steps, just before the shot): WCAG
+                       2.0/2.1/2.2 A and AA rules (a violation is a problem; \`--axe notes\` makes
+                       them notes) and best practice (notes), colour contrast in the theme shot;
+                       writes <shot>.axe.json beside the PNG. Needs axe-core: \`npm i --no-save
+                       --no-package-lock axe-core\`, or AXE_CORE=<path to axe.min.js>
+  --aria               write <shot>.aria.txt (after the shot): the accessibility tree a screen
+                       reader is given (Playwright's ariaSnapshot of <body>, inert subtrees left
+                       out), for spot checks
+  --focus-walk [n] [notes]
+                       after the shot, Tab from the top through up to n stops (default 60):
+                       each stop's role, name, tag, box, in the viewport or not, its focus ring
+                       (computed styles against the page unfocused) and whether a fixed or
+                       sticky element covers it; writes <shot>.focus.json. No visible ring, covered,
+                       off-screen or a keyboard trap is a problem (\`notes\`: a note). Stops
+                       at the first stop again or when focus leaves the page
+                       (node scripts/preview/a11y-report.mjs <dir> gathers every .axe.json and
+                       .focus.json under <dir> into <dir>/a11y-report.md)
   --jobs <n>           browser contexts in parallel (default 4)
+  --list               print each target's file name, path and expected screen, and exit
+                       (nothing is shot)
   --out <dir>          default scripts/preview/out
   --keep               keep the dev server running on exit (prints the URL)
   --verbose            echo every console message, page error and failed request, every write,
                        and where each --goto landed
 
 Env
+  AXE_CORE      axe.min.js (or the axe-core folder) for --axe, when it isn't in node_modules
   PREVIEW_URL   reuse an already-running dev server instead of spawning one. It MUST have
                 been started with VITE_BACKEND_URL=<that origin>/__bff (and, for --social,
                 VITE_SUPABASE_URL=<that origin>/__appview and any VITE_SUPABASE_ANON_KEY;
@@ -262,9 +360,11 @@ function parseArgs(argv) {
     clock: null,
     tz: null,
     expect: null,
+    expectPath: null,
     spaces: false,
     social: false,
     appview: null,
+    pds: null,
     failWrites: null,
     unread: false,
     referral: null,
@@ -280,8 +380,12 @@ function parseArgs(argv) {
     loggedOut: false,
     booting: false,
     shortcuts: true,
+    axe: null, // --axe: { notes }
+    aria: false,
+    focusWalk: null, // --focus-walk: { n, notes }
     all: false,
     jobs: 4,
+    list: false,
     keep: false,
     verbose: false,
     help: false,
@@ -311,6 +415,7 @@ function parseArgs(argv) {
       o.clock = next && (/^\d{4}-\d{2}-\d{2}/.test(next) || ['live', 'now', 'artboard'].includes(next)) ? argv[++i] : 'fixture'
     } else if (a === '--tz') o.tz = val()
     else if (a === '--expect') o.expect = val()
+    else if (a === '--expect-path') o.expectPath = val()
     else if (a === '--wait') o.wait = Number(val()) || 0
     else if (a === '--full') o.full = true
     else if (a === '--out') o.outDir = resolve(val())
@@ -318,6 +423,11 @@ function parseArgs(argv) {
     else if (a === '--type') o.steps.push({ kind: 'type', arg: val() })
     else if (a === '--press') o.steps.push({ kind: 'press', arg: val() })
     else if (a === '--goto') o.steps.push({ kind: 'goto', arg: val() })
+    else if (a === '--absent') {
+      const v = val()
+      absentName(v) // a pattern that isn't one is refused now, not mid-run
+      o.steps.push({ kind: 'absent', arg: v })
+    }
     else if (a === '--tag') o.tag = val().replace(/[^A-Za-z0-9_-]+/g, '-')
     else if (a === '--safe-area') {
       // A notch phone's insets: iPhone 15 Pro is 59pt above, 34pt below.
@@ -332,7 +442,8 @@ function parseArgs(argv) {
       o.appview = val()
       if (!APPVIEW_MODES.includes(o.appview)) throw new Error(`--appview must be ${APPVIEW_MODES.join(' | ')}`)
       o.social = true // the AppView only answers with the fake one lit
-    } else if (a === '--fail-writes') o.failWrites = parseFailWrites(val())
+    } else if (a === '--pds') o.pds = parsePds(val())
+    else if (a === '--fail-writes') o.failWrites = parseFailWrites(val())
     else if (a === '--unread') o.unread = true
     else if (a === '--referral') o.referral = val()
     else if (a === '--referrals') {
@@ -355,7 +466,14 @@ function parseArgs(argv) {
     else if (a === '--logged-out') o.loggedOut = true
     else if (a === '--booting') o.booting = true
     else if (a === '--no-shortcuts') o.shortcuts = false
+    else if (a === '--axe' || a === '--focus-walk') {
+      const { value, next } = parseA11yFlag(argv, i)
+      i = next
+      if (a === '--axe') o.axe = value
+      else o.focusWalk = value
+    } else if (a === '--aria') o.aria = true
     else if (a === '--jobs') o.jobs = Math.max(1, Math.min(8, Number(val()) || 1))
+    else if (a === '--list') o.list = true
     else if (a === '--keep') o.keep = true
     else if (a === '--verbose') o.verbose = true
     else if (a === '-h' || a === '--help') o.help = true
@@ -366,6 +484,8 @@ function parseArgs(argv) {
   // --first-load is the signed-in account's first load: nothing to load
   // signed out, and --booting never gets that far.
   if (o.firstLoad && (o.loggedOut || o.booting)) throw new Error(`--first-load does not go with ${o.loggedOut ? '--logged-out' : '--booting'}`)
+  // --pds is the people's PDS: it answers only with their repos served.
+  if (o.pds && !o.social && !o.loggedOut && !o.all) throw new Error("--pds needs --social or --logged-out: only then does the people's PDS answer")
   // --first-load implies --cold (no snapshot to paint) unless --no-cold;
   // --offline implies --preload (the screens' chunks fetched while online)
   // unless --no-preload.
@@ -375,12 +495,13 @@ function parseArgs(argv) {
   if (o.all) {
     const clash = [
       o.targets.length && 'targets',
-      o.steps.length && '--click/--type/--press/--goto',
+      o.steps.length && '--click/--type/--press/--goto/--absent',
       o.variant && '--variant',
       o.loggedOut && '--logged-out',
       o.booting && '--booting',
       o.spaces && '--spaces',
       o.expect && '--expect',
+      o.expectPath && '--expect-path',
     ].filter(Boolean)
     if (clash.length) throw new Error(`--all brings its own routes and scenarios; drop ${clash.join(', ')}`)
   }
@@ -730,9 +851,10 @@ function handleBff(repo, fixture, pathname, searchParams, method, postData, spac
   const own = extra && bffExtra(route, { http: method.http, xrpc: method.header, postData, stripe: extra.stripe, failWrites: extra.failWrites, report: extra.report, state: extra.state })
   if (own) return own
   if (route === '/oauth/session') {
-    // --logged-out: what the real BFF says to a browser with no session, so
-    // the gate goes to signed-out: / renders the landing, any other path the sign-in.
-    if (loggedOut) return json({ authenticated: false })
+    // --logged-out: nobody has a session until the fake /oauth/login hands
+    // its token back (the sign-in round trip); without it, what the real BFF
+    // says to a browser with no session (the app never asks before a token).
+    if (loggedOut && method.bearer !== SESSION_TOKEN) return json({ success: false, error: 'Missing or invalid authorization header', authenticated: false }, 401)
     return json({
       authenticated: true,
       user: { did: fixture.did, handle: fixture.handle, displayName: fixture.displayName, avatar: null },
@@ -855,20 +977,24 @@ function spaceTrackers(spaceFixture) {
   return out
 }
 
-// rkey -> { kind, name } for every named record, so a file name says "run",
-// not "3m2k7a…". Entries read as "<tracker>-<date>".
+// rkey -> { kind, name, collection } for every named record, so a file name
+// says "run", not "3m2k7a…". Entries read as "<tracker>-<date>". The
+// collection (an at:// URI's last but one segment, a space record's too)
+// keeps an address that names another collection under the same rkey from
+// borrowing the name (nameForPath).
+const collectionOf = (uri) => String(uri || '').split('/').at(-2) || null
 function recordNames(fixture, spaceFixture) {
   const names = new Map()
   const s = fixture.snapshot
-  for (const t of s.trackers) names.set(t.rkey || splitUri(t.uri)?.rkey, { kind: 'tracker', name: t.value.name })
-  for (const c of s.challenges) names.set(c.rkey, { kind: 'challenge', name: c.value.name })
-  for (const f of s.folders) names.set(f.rkey, { kind: 'folder', name: f.value.name })
+  for (const t of s.trackers) names.set(t.rkey || splitUri(t.uri)?.rkey, { kind: 'tracker', name: t.value.name, collection: collectionOf(t.uri) })
+  for (const c of s.challenges) names.set(c.rkey, { kind: 'challenge', name: c.value.name, collection: collectionOf(c.uri) })
+  for (const f of s.folders) names.set(f.rkey, { kind: 'folder', name: f.value.name, collection: collectionOf(f.uri) })
   for (const t of s.trackers) {
     for (const e of s.entriesByTracker[t.uri] || []) {
-      names.set(e.rkey || splitUri(e.uri)?.rkey, { kind: 'entry', name: `${t.value.name} ${e.value.date}` })
+      names.set(e.rkey || splitUri(e.uri)?.rkey, { kind: 'entry', name: `${t.value.name} ${e.value.date}`, collection: collectionOf(e.uri) })
     }
   }
-  for (const t of spaceTrackers(spaceFixture)) names.set(t.uri.split('/').pop(), { kind: 'tracker', name: t.value.name })
+  for (const t of spaceTrackers(spaceFixture)) names.set(t.uri.split('/').pop(), { kind: 'tracker', name: t.value.name, collection: collectionOf(t.uri) })
   return names
 }
 
@@ -879,19 +1005,31 @@ function slug(s) {
     .toLowerCase()
 }
 
-const who = (did) =>
-  did === PREVIEW_DID
-    ? ''
-    : FRIENDS.find((f) => f.did === did)?.key ||
-      lower(SPACE_MEMBERS.find((m) => m.did === did)?.displayName) ||
-      // The two accounts Alex blocked: profile-blocked-one, as the target names them.
-      BLOCKED.find((b) => b.did === did)?.handle.split('.')[0] ||
-      did
+// The account itself, by DID or handle ('@' optional).
+const isAlex = (actor) => actor === PREVIEW_DID || lower(actor).replace(/^@/, '') === PREVIEW_HANDLE
+// Someone the fixtures name, by DID or handle: their key (mira), '' for the
+// account itself, else the actor as it is.
+const who = (actor) => {
+  if (isAlex(actor)) return ''
+  const h = lower(actor).replace(/^@/, '')
+  const is = (p) => p.did === actor || lower(p.handle) === h
+  return (
+    FRIENDS.find(is)?.key ||
+    lower(SPACE_MEMBERS.find(is)?.displayName) ||
+    // The two accounts Alex blocked: profile-blocked-one, as the target names them.
+    BLOCKED.find(is)?.handle.split('.')[0] ||
+    actor
+  )
+}
+const knownHandle = (x) => isAlex(x) || who(x) !== x
 
 // A readable file name for a path: '/' -> home, '/trackers/board' ->
 // trackers-board, a tracker permalink -> tracker-run[-history|-log|-edit-goal],
-// '/profile/<mira>/people' -> profile-mira-people, a space record ->
-// space-tracker-resting-pulse.
+// '/profile/<mira>/people' -> profile-mira-people (by DID or handle), the
+// account's own profile -> profile-alex (You is '/profile'), a space record
+// -> space-tracker-resting-pulse. A permalink whose collection isn't the
+// named record's (Run's rkey under the challenge nsid) is named by its nsid
+// and rkey, so the two never share a file.
 function nameForPath(path, names) {
   const [p, q = ''] = path.split('?')
   const segs = p
@@ -908,17 +1046,41 @@ function nameForPath(path, names) {
   const isSpace = segs[0] === 'space' && segs.length >= 7
   if ((segs[0] === 'profile' && segs.length >= 4) || isSpace) {
     const [actor, nsid, rkey, ...suffix] = isSpace ? segs.slice(4) : segs.slice(1)
-    const rec = names.get(rkey)
+    const named = names.get(rkey)
+    const rec = named && (!named.collection || named.collection === nsid) ? named : null
     const kind = rec ? (rec.kind === 'entry' ? 'activity' : rec.kind) : nsid.replace(`${NS}.`, '')
     // A challenge or an entry also has a short route (/challenge/…,
     // /activity/…) that renders the same screen; keep the two shots apart.
     const permalink = rec && (rec.kind === 'challenge' || rec.kind === 'entry') && 'permalink'
     words = [isSpace && 'space', permalink, who(actor), kind, rec?.name || rkey, ...suffix]
   } else {
-    words = segs.map((x) => names.get(x)?.name || (x.startsWith('did:') ? who(x) : x.replace(`${NS}.`, '')))
+    words = segs.map((x, i) => {
+      if (segs[0] === 'profile' && i === 1 && isAlex(x)) return 'alex'
+      return names.get(x)?.name || (x.startsWith('did:') || knownHandle(x) ? who(x) : x.replace(`${NS}.`, ''))
+    })
   }
   if (q) words.push(q)
   return slug(words.filter(Boolean).join('-')) || 'home'
+}
+
+// person:Alex, person:me: the account's own profile, by handle, as its share
+// link names it (utils/shareText.js#profileSharePath).
+const ALEX_WORDS = ['me', 'you', 'alex', 'alex rivera']
+const namesAlex = (label) => ALEX_WORDS.includes(lower(label)) || isAlex(label)
+
+// --pds <mode>:<who>: `{ did, who }`, the repo that fails and the word for
+// the file name ('alex', 'mira'); everyone's (`{ did: null, who: null }`)
+// with no <who>. Alex by the words person:Alex takes (namesAlex), anyone
+// else by socialFixture.mjs#findPerson (a key, a name, a handle or a DID).
+function pdsWho(label, social) {
+  if (!label) return { did: null, who: null }
+  if (namesAlex(label)) return { did: PREVIEW_DID, who: 'alex' }
+  const p = social && findPerson(social.directory, label)
+  if (!p) {
+    const have = social ? [...social.directory.values()].filter((x) => !x.crowd && !x.you && !x.blocked).map((x) => x.key) : []
+    throw new Error(`--pds ${label}: not one of the fixture people (alex, ${have.join(', ')}; a name, handle or DID works too)`)
+  }
+  return { did: p.did, who: p.key }
 }
 
 // A target string -> its path. A path is itself; a fixture shortcut looks the
@@ -929,12 +1091,23 @@ function resolvePath(raw, fixture, spaceFixture, social = null) {
   if (i < 0) throw new Error(`Target "${raw}" must be a path starting with "/" or a shortcut like detail:Run (see --help)`)
   const head = raw.slice(0, i)
   const arg = raw.slice(i + 1)
-  // --social: a shortcut that names someone else (activity:Mira, detail:Mira/Run).
+  // --social or --logged-out: a shortcut that names someone else
+  // (activity:Mira, detail:Mira/Run, challenge-link:100 km in November).
   const theirs = socialPath(head, arg, social)
   if (theirs) return theirs
   const [label, ...rest] = arg.split('/')
   const tail = rest.join('/')
-  const tracker = () => byName(fixture.snapshot.trackers, label, 'tracker')
+  const tracker = () => {
+    try {
+      return byName(fixture.snapshot.trackers, label, 'tracker')
+    } catch (e) {
+      // detail:Mira/Run on a plain run: the people's repos aren't served.
+      if (!social && FRIENDS.some((f) => f.key === lower(label) || lower(f.displayName).split(' ')[0] === lower(label))) {
+        throw new Error(`${raw}: someone else's records need --social or --logged-out (their repos are served then)`)
+      }
+      throw e
+    }
+  }
   switch (head) {
     case 'detail':
     case 'tracker':
@@ -949,6 +1122,9 @@ function resolvePath(raw, fixture, spaceFixture, social = null) {
       const e = latestEntry(fixture, tracker())
       return `/activity/${fixture.did}/${e.rkey || splitUri(e.uri).rkey}`
     }
+    // The entry's record permalink, the other address its page has.
+    case 'activity-link':
+      return recordPath(latestEntry(fixture, tracker()).uri)
     case 'checkin':
       return `/check-in/${encodeURIComponent(arg)}`
     case 'done':
@@ -959,7 +1135,12 @@ function resolvePath(raw, fixture, spaceFixture, social = null) {
       const c = byName(fixture.snapshot.challenges, arg, 'challenge')
       return `/challenge/${fixture.did}/${c.rkey}`
     }
+    // The record permalink a challenge's share link opens
+    // (utils/shareText.js#challengeSharePath).
+    case 'challenge-link':
+      return recordPath(byName(fixture.snapshot.challenges, arg, 'challenge').uri)
     case 'person': {
+      if (namesAlex(label)) return `/profile/${fixture.handle}${tail ? `/${tail}` : ''}`
       const f = FRIENDS.find((x) => lower(x.displayName) === lower(label) || lower(x.displayName).split(' ')[0] === lower(label) || x.key === lower(label))
       if (!f) throw new Error(`No friend named "${label}" in the fixture. Have: ${FRIENDS.map((x) => x.displayName).join(', ')}`)
       return `/profile/${f.did}${tail ? `/${tail}` : ''}`
@@ -1002,14 +1183,17 @@ const phaseWords = (phase) => (Array.isArray(phase) ? phase.join('" or "') : pha
 const scenarioKey = (sc) => JSON.stringify([!!sc.loggedOut, !!sc.booting, sc.variant || 'artboard', !!sc.spaces])
 
 // A target's file name under a scenario, so shots of the same path in
-// different states never overwrite each other.
-function scenarioName(name, path, sc) {
+// different states never overwrite each other. `explicit`: the target named
+// itself (an --all row).
+function scenarioName(name, path, sc, explicit = false) {
   // The run-wide flags (--social, --offline, …) add their own suffix.
-  return baseScenarioName(name, path, sc) + flagSuffix(sc)
+  return baseScenarioName(name, path, sc, explicit) + flagSuffix(sc)
 }
-function baseScenarioName(name, path, sc) {
-  // Signed out, / is the landing; /sign-in and /create-account are their own pages.
-  if (sc.loggedOut) return path === '/' ? 'landing' : path === '/sign-in' || path === '/create-account' ? path.slice(1) : `sign-in-${name}`
+function baseScenarioName(name, path, sc, explicit = false) {
+  // Signed out, / is the landing, /sign-in and /create-account are their own
+  // pages, a public page is public-<name> and any other path sign-in-<name>
+  // (flags.mjs#signedOutName).
+  if (sc.loggedOut) return signedOutName(name, path, { explicit })
   if (sc.booting) return path === '/' ? 'booting' : `booting-${name}`
   let n = name
   if (sc.variant && sc.variant !== 'artboard' && !n.includes(slug(sc.variant))) n += `-${slug(sc.variant)}`
@@ -1021,7 +1205,9 @@ function baseScenarioName(name, path, sc) {
 
 // --all: every row of the route table (docs/design/spec.md §6, src/app/routes.jsx),
 // each with the screen key it must land on and, for a redirect, the address.
-function allJobs(fixture, spaceFixture) {
+// `social`: the social fixture, for the public pages a visitor reads signed
+// out (Mira's, off her PDS).
+function allJobs(fixture, spaceFixture, social) {
   const me = fixture.did
   const s = fixture.snapshot
   const run = byName(s.trackers, 'Run', 'tracker')
@@ -1031,8 +1217,12 @@ function allJobs(fixture, spaceFixture) {
   const entryRkey = runEntry.rkey || splitUri(runEntry.uri).rkey
   const mira = FRIENDS.find((f) => f.key === 'mira')
   const pulse = byName(spaceTrackers(spaceFixture), 'Resting pulse', 'space tracker')
+  const miraRun = socialPath('detail', 'Mira/Run', social)
+  const miraLead = socialPath('activity', 'Mira', social)
   const IN = { variant: 'artboard' }
+  const OUT = { loggedOut: true }
   const job = (path, screen, extra = {}) => ({ path, screen, scenario: IN, ...extra })
+  const out = (path, screen, extra = {}) => job(path, screen, { scenario: OUT, ...extra })
   return [
     // the four places and their sub-pages (Shell)
     job('/', 'home'),
@@ -1089,9 +1279,28 @@ function allJobs(fixture, spaceFixture) {
     job('/timer/reconcile', 'not-found'),
     job('/compose', 'not-found'),
     // the gate
-    job('/', 'landing', { scenario: { loggedOut: true } }),
-    job('/trackers/board', 'sign-in', { scenario: { loggedOut: true } }),
-    job('/create-account', 'create-account', { scenario: { loggedOut: true } }),
+    out('/', 'landing'),
+    out('/trackers/board', 'sign-in'),
+    out('/create-account', 'create-account'),
+    // signed out: the public pages, read-only in the public layout (P6.19,
+    // D-22), and the addresses next to them that still draw the sign-in
+    out(`/profile/${mira.did}`, 'profile'),
+    out(`/profile/${mira.did}/followers`, 'profile'),
+    out(`/profile/${fixture.handle}`, 'profile'),
+    out(miraRun, 'tracker'),
+    out(`${miraRun}/history`, 'tracker'),
+    out(`${miraRun}/edit`, 'sign-in'),
+    out(`${miraRun}/log`, 'sign-in'),
+    out(`/challenge/${me}/${autumn.rkey}`, 'challenge'),
+    out(recordPath(autumn.uri), 'challenge'),
+    out(miraLead, 'activity'),
+    out(recordPath(`at://${mira.did}/${NS}.entry/${miraLead.split('/').pop()}`), 'activity'),
+    out(recordPath(body.uri), 'sign-in'),
+    out(recordPath(pulse.uri), 'sign-in', { scenario: { ...OUT, spaces: true } }),
+    out(`/profile/${me}/app.bsky.feed.post/3preview`, 'sign-in', { name: 'sign-in-unknown-nsid' }),
+    out('/profile', 'sign-in'),
+    out('/profile/edit', 'sign-in'),
+    out('/friends', 'sign-in'),
     job('/', 'first-run', { scenario: { variant: 'first-run' }, name: 'first-run' }),
     job('/', 'booting', { scenario: { booting: true } }),
   ]
@@ -1131,7 +1340,7 @@ async function main() {
   const clock = opts.clock === 'live' ? null : !opts.clock || opts.clock === 'fixture' ? now : parseMoment(opts.clock, '--clock')
 
   const outDir = opts.outDir || OUT_DIR
-  mkdirSync(outDir, { recursive: true })
+  if (!opts.list) mkdirSync(outDir, { recursive: true })
 
   // The artboard fixture names the targets (rkeys come from `now`, so every
   // theme and variant built at the same moment shares them).
@@ -1139,26 +1348,46 @@ async function main() {
   const baseSpaces = buildSpaceFixture(PREVIEW_DID, now)
   const names = recordNames(baseFixture, baseSpaces)
   // Shortcuts look names up in the fixture the targets are shot against
-  // (--variant), and with --social in the people's records too.
+  // (--variant), and with --social or --logged-out (whose visitor reads the
+  // people's repos) in the people's records too; --all's signed-out rows
+  // are Mira's.
   const targetFixture = opts.variant ? buildFixture(PREVIEW_DID, now, { variant: opts.variant }) : baseFixture
-  const baseSocial = opts.social ? buildSocialFixture(targetFixture, now, { stripe: opts.stripe, referrals: opts.referrals }) : null
+  const baseSocial = opts.social || opts.loggedOut || opts.all ? buildSocialFixture(targetFixture, now, { stripe: opts.stripe, referrals: opts.referrals }) : null
   if (baseSocial) for (const [k, v] of socialNames(baseSocial)) if (!names.has(k)) names.set(k, v)
   const referrer = opts.referral ? referrerRef(opts.referral, baseFixture) : null
   // --share names a tracker: say so now if the fixture has none by that name.
   if (opts.share) applyShare(buildFixture(PREVIEW_DID, now, { variant: opts.variant || 'artboard' }), opts.share)
-  const runFlags = { social: opts.social, appview: opts.appview, unread: opts.social && opts.unread, referral: !!referrer, referrals: opts.referrals, stripe: opts.stripe, bskyProfile: opts.bskyProfile, offline: opts.offline, cold: opts.cold, firstLoad: opts.firstLoad, failWrites: opts.failWrites, report: opts.report, share: opts.share }
+  // --pds <mode>:<who>: whose repo fails, as a DID (and their key, for the
+  // file name); said now if the fixtures name nobody so.
+  const pds = opts.pds && { ...opts.pds, ...pdsWho(opts.pds.who, baseSocial) }
+  const runFlags = { social: opts.social, appview: opts.appview, pds, unread: opts.social && opts.unread, referral: !!referrer, referrals: opts.referrals, stripe: opts.stripe, bskyProfile: opts.bskyProfile, offline: opts.offline, cold: opts.cold, firstLoad: opts.firstLoad, failWrites: opts.failWrites, report: opts.report, share: opts.share }
   // --goto: a path or a shortcut (checkin:evening), looked up as a target is.
   for (const step of opts.steps) if (step.kind === 'goto') step.path = resolvePath(step.arg, targetFixture, opts.spaces ? baseSpaces : null, baseSocial)
   // --preload: the lazy screens' module URLs, read off the route table.
   const lazyUrls = opts.preload ? lazyModuleUrls(ROOT) : []
 
   const cliScenario = { loggedOut: opts.loggedOut, booting: opts.booting, variant: opts.variant || 'artboard', spaces: opts.spaces }
+  // --expect-path: a path or a shortcut, the address every target must end at.
+  const expectPath = opts.expectPath ? resolvePath(opts.expectPath, targetFixture, opts.spaces ? baseSpaces : null, baseSocial) : null
   const jobs = opts.all
-    ? allJobs(baseFixture, baseSpaces)
-    : opts.targets.map((raw) => ({ path: resolvePath(raw, targetFixture, opts.spaces ? baseSpaces : null, baseSocial), screen: opts.expect, scenario: cliScenario }))
+    ? allJobs(baseFixture, baseSpaces, baseSocial)
+    : opts.targets.map((raw) => ({ path: resolvePath(raw, targetFixture, opts.spaces ? baseSpaces : null, baseSocial), screen: opts.expect, expectPath, scenario: cliScenario }))
   for (const j of jobs) {
     j.scenario = { loggedOut: false, booting: false, variant: 'artboard', spaces: false, ...j.scenario, ...runFlags }
-    j.name = scenarioName(j.name || nameForPath(j.path, names), j.path, j.scenario) + (opts.tag ? `-${opts.tag}` : '')
+    j.name = scenarioName(j.name || nameForPath(j.path, names), j.path, j.scenario, !!j.name) + (opts.tag ? `-${opts.tag}` : '')
+  }
+  // Two addresses never share a file: the later shot would replace the
+  // earlier one without a word. (The same address twice is the same shot.)
+  const fileOf = new Map()
+  for (const j of jobs) {
+    const other = fileOf.get(j.name)
+    if (other != null && other !== j.path) throw new Error(`${other} and ${j.path} would both be shot as ${j.name}-<size>-<theme>.png; shoot them in separate runs (with --tag or --out to keep both)`)
+    fileOf.set(j.name, j.path)
+  }
+  // --list: the names, the paths and the screens, nothing shot.
+  if (opts.list) {
+    for (const j of jobs) console.log(`${j.name}\t${j.path}\t${j.screen || (j.scenario.loggedOut ? signedOutScreen(j.path) : '')}`)
+    return 0
   }
 
   // One browser context per scenario x size x theme: the seeds (session or
@@ -1174,6 +1403,10 @@ async function main() {
   for (const g of groups.values()) for (const size of opts.sizes) for (const theme of opts.themes) units.push({ ...g, size, theme })
 
   const { chromium } = loadPlaywright()
+  // --axe: found before anything starts, so a missing axe-core says how to
+  // install it rather than failing every shot.
+  const axe = opts.axe ? loadAxe(ROOT) : null
+  if (axe) console.log(`  --axe: axe-core ${axe.version} (${axe.path})`)
 
   let server = null
   let origin = process.env.PREVIEW_URL
@@ -1202,6 +1435,8 @@ async function main() {
   const problems = []
   const notes = []
   const written = []
+  // --axe / --aria / --focus-walk: what the run found, for the last line.
+  const a11y = { axe: 0, axeFailing: 0, aria: 0, walks: 0, stops: 0, walkFailing: 0 }
 
   async function runUnit(unit) {
     const { scenario, size: sizeName, theme } = unit
@@ -1230,11 +1465,14 @@ async function main() {
     if (opts.bskyProfile) repo.put('app.bsky.actor.profile', 'self', bskyProfileRecord(fixture))
     // --social: the people, their repos and the AppView over them, built from
     // this context's own fixture; --referral alone answers who they are.
+    // Signed out, the people's profiles, DIDs and repos answer too (a visitor
+    // reads a public page off the owner's PDS, as in production), and the
+    // AppView stays dark unless --social lights it.
     const bskyBio = opts.bskyProfile ? BSKY_BIO : ''
-    const social = opts.social ? buildSocialFixture(fixture, now, { stripe: opts.stripe, bskyBio, referrals: opts.referrals }) : null
+    const social = opts.social || scenario.loggedOut ? buildSocialFixture(fixture, now, { stripe: opts.stripe, bskyBio, referrals: opts.referrals }) : null
     // --social adds Alex's own few (the like on Mira's Run, two Bluesky follows).
-    if (social) for (const o of social.own) repo.put(o.collection, o.rkey, o.value)
-    const appview = social
+    if (social && opts.social) for (const o of social.own) repo.put(o.collection, o.rkey, o.value)
+    const appview = opts.social
       ? buildAppView(social, {
           log: opts.verbose ? (m) => console.log(`    ${label} [appview] ${m}`) : null,
           // What production would answer differently (a 400, a 500): always said.
@@ -1247,9 +1485,23 @@ async function main() {
       : null
     const net =
       social || referrer
-        ? makeSocialNet({ directory: social ? social.directory : buildDirectory(fixture, { bskyBio }), repos: social?.repos || null, liveRepo: repo, did: fixture.did, counts: appview?.followCounts })
+        ? makeSocialNet({ directory: social ? social.directory : buildDirectory(fixture, { bskyBio }), repos: social?.repos || null, liveRepo: repo, did: fixture.did, counts: appview?.followCounts, pds })
         : null
+    // What holds a read on purpose until the shot (--appview hold, --pds
+    // hold): a region still busy then is the state being shot.
+    const holding = opts.appview === 'hold' || pds?.mode === 'hold'
     const bffState = { blobs: 0 }
+    // The sign-in round trip of the target under way: what the fake
+    // /oauth/login was asked (null until a step signs in), and the problems
+    // already said for it (once each).
+    const trip = { login: null, said: new Set() }
+    const once = (message) => {
+      if (trip.said.has(message)) return
+      trip.said.add(message)
+      problems.push(tag(message))
+    }
+    // Signed out and not yet back from signing in: a write anywhere is a failure.
+    const visitor = () => scenario.loggedOut && !trip.login
 
     const context = await browser.newContext({
       viewport: size.viewport,
@@ -1272,6 +1524,7 @@ async function main() {
     await context.addInitScript(
       ({ did, token, snapshot, storage, themeKey, theme, signedIn, seen, seenNotifications, unread, shortcutsKey, shortcutsOff, always }) => {
         try {
+          const q = new URLSearchParams(location.search)
           // Device keys any browser could hold (--referral's pending invite).
           for (const [k, v] of Object.entries(always || {})) localStorage.setItem(k, v)
           if (signedIn) {
@@ -1286,6 +1539,19 @@ async function main() {
             const notif = seenNotifications != null && (unread || location.pathname.startsWith('/notifications')) ? seenNotifications : seen
             localStorage.setItem('tracker-notif-seen-' + did, String(notif))
             for (const [k, v] of Object.entries(storage)) localStorage.setItem(k, v)
+          } else if (!(q.has('session') && q.has('signin'))) {
+            // Signed out, every target starts as a stranger's browser: a
+            // session an earlier target's sign-in round trip left (its token,
+            // the hint, the snapshot its load wrote), a sign-in it started
+            // (tracker-backend-signin, oauth-client-backend.js#SIGN_IN_KEY)
+            // goes, and so does a referral an earlier target's ?ref= left
+            // (--referral's stays). The callback's own document,
+            // ?signin=…&session=…, keeps what it is about to claim and store;
+            // a link carrying ?session= with no nonce is a stranger's too.
+            for (const k of Object.keys(localStorage)) {
+              if (k === 'tracker-had-session' || k === 'tracker-backend-did' || k === 'tracker-backend-signin' || k.startsWith('tracker-backend-session-') || k.startsWith('tracker-cache-v2-')) localStorage.removeItem(k)
+              if (k === 'tracker-pending-ref' && !(always || {})[k]) localStorage.removeItem(k)
+            }
           }
           localStorage.setItem(themeKey, theme)
           if (shortcutsOff) localStorage.setItem(shortcutsKey, '0')
@@ -1330,13 +1596,32 @@ async function main() {
       try {
         if (held) await held.promise
         if (firstLoad === 'fail' && opts.verbose) console.log(`    ${label} ${currentPath} --first-load fail: ${url.searchParams.get('collection')} answered 503`)
-        const res =
-          firstLoad === 'fail'
-            ? firstLoadFailure()
-            : handleBff(repo, fixture, url.pathname, url.searchParams, { http: req.method(), header: xrpc }, req.postData(), spaces, scenario.loggedOut, { stripe: opts.stripe, failWrites: opts.failWrites, report: opts.report, state: bffState })
+        const bffRoute = url.pathname.slice(BFF_PATH.length)
+        const bearer = bearerOf(req.headers())
+        // The sign-in round trip: the fake /oauth/login sends the browser
+        // straight back to the page it was asked to, with the session (the
+        // account's host and its callback left out; flags.mjs#loginAnswer).
+        const login = bffRoute === '/oauth/login' ? loginAnswer(url.searchParams, { origin, token: SESSION_TOKEN, did: fixture.did }) : null
+        if (login?.problem) once(login.problem)
+        if (login?.redirect != null) {
+          trip.login = { handle: login.handle, redirect: login.redirect }
+          if (opts.verbose) console.log(`    ${label} ${currentPath} signed in as ${login.handle}: back to ${login.redirect}`)
+        }
+        // Signed out, a route that needs a session gets the real backend's
+        // 401, and the call is a failure: a public page reads the owner's
+        // PDS and the AppView directly, never through the BFF.
+        const refused = !login && scenario.loggedOut && bearer !== SESSION_TOKEN ? signedOutRefusal(bffRoute, { http: req.method(), xrpc }) : null
+        if (refused) once(`signed out, the page called the BFF's ${refused.what}, which needs a session (answered 401, as the real backend does)`)
+        const res = login
+          ? login.response
+          : refused
+            ? refused.response
+            : firstLoad === 'fail'
+              ? firstLoadFailure()
+              : handleBff(repo, fixture, url.pathname, url.searchParams, { http: req.method(), header: xrpc, bearer }, req.postData(), spaces, scenario.loggedOut, { stripe: opts.stripe, failWrites: opts.failWrites, report: opts.report, state: bffState })
         // Every write the app makes lands in the fake PDS (and is echoed with --verbose).
         const wrote = opts.verbose && describeWrite(url.pathname.slice(BFF_PATH.length), { http: req.method(), xrpc, postData: req.postData() })
-        const refusedBy = url.pathname.endsWith('/moderation/report') ? '--report' : '--fail-writes'
+        const refusedBy = refused ? 'signed out' : url.pathname.endsWith('/moderation/report') ? '--report' : '--fail-writes'
         if (wrote) console.log(`    ${label} ${currentPath} ${res.status >= 400 ? `was refused (${res.status}, ${refusedBy})` : 'wrote'} ${wrote}`)
         await route.fulfill(res)
       } catch {
@@ -1357,6 +1642,8 @@ async function main() {
         if (!held) activity.inflight++
         activity.last = Date.now()
         try {
+          // Signed out, the AppView is read and never written.
+          if (visitor() && isWriteMethod(req.method())) once(`signed out, a ${req.method()} reached the AppView (${new URL(req.url()).pathname.slice(APPVIEW_PATH.length)}); a public page writes nothing`)
           if (held) await held.promise
           // handle() never throws: anything it can't answer is a 500, reported.
           const res = appview.handle({ method: req.method(), url: new URL(req.url()), headers: req.headers() })
@@ -1377,13 +1664,22 @@ async function main() {
       })
     }
     // … and everything that isn't this dev server (the people's profiles,
-    // DIDs and PDS repos first, with --social or --referral).
+    // DIDs and PDS repos first, with --social, --logged-out or --referral).
+    // Signed out, nothing is sent anywhere but a read. --pds hold holds a
+    // read of the people's PDS until the shot, uncounted (as --appview hold).
     await context.route(
       (u) => u.host !== originHost,
       async (route) => {
         const req = route.request()
         const u = new URL(req.url())
+        if (visitor() && isWriteMethod(req.method())) once(`signed out, a ${req.method()} went to ${u.host}${u.pathname}; a public page writes nothing`)
+        if (net?.held(u, req.resourceType())) {
+          const until = hold
+          if (opts.verbose) console.log(`    ${label} ${currentPath} --pds hold: ${u.pathname.slice('/xrpc/'.length)} ${u.searchParams.get('repo') || ''} held until the shot`)
+          await until?.promise
+        }
         const theirs = net && net.handle(u, req.resourceType())
+        if (opts.verbose && pds?.mode === 'error' && theirs?.status === 502) console.log(`    ${label} ${currentPath} --pds error: ${u.pathname.slice('/xrpc/'.length)} ${u.searchParams.get('repo') || ''} answered 502`)
         if (theirs) activity.inflight++
         await route.fulfill(theirs || stubExternal(u, req.resourceType(), spaceProfiles)).catch(() => {})
         if (theirs) {
@@ -1411,18 +1707,39 @@ async function main() {
     page.on('requestfailed', (r) => {
       if (opts.verbose) console.log(`    ${label} [requestfailed] ${r.url()} ${r.failure()?.errorText || ''}`)
     })
+    // The scripts the dev server serves in flight (a lazy screen's chunk), so
+    // a step's screen is let settle before the next step or the shot.
+    const scripts = watchScripts(page, origin)
+    // A step that leaves the document (a sign-in's trip through the fake
+    // /oauth/login, a reload) shows as a navigation request in the main frame.
+    let documents = 0
+    page.on('request', (r) => {
+      try {
+        if (r.isNavigationRequest() && r.frame() === page.mainFrame()) documents++
+      } catch {
+        // A service worker's request has no frame.
+      }
+    })
 
     try {
       for (const job of unit.jobs) {
         currentPath = job.path
-        if (scenario.booting || opts.appview === 'hold' || opts.report === 'hold' || opts.firstLoad === 'hold') hold = deferred()
-        // Every target's first load is a first load.
+        if (scenario.booting || holding || opts.report === 'hold' || opts.firstLoad === 'hold') hold = deferred()
+        // Every target's first load is a first load, and a signed-out one
+        // starts signed out.
         firstLoadSeen.clear()
+        trip.login = null
+        trip.said.clear()
+        let jobPhase = phase
         const file = join(outDir, `${job.name}-${sizeName}-${themeLabel}.png`)
         try {
           if (opts.offline) await context.setOffline(false)
           await page.goto(origin + job.path, { waitUntil: 'domcontentloaded' })
-          await waitForApp(page, phase, activity, { quiet: !scenario.booting })
+          // A public page signed out reads other hosts: give what is busy
+          // longer to settle (not what --appview or --pds hold holds on
+          // purpose).
+          const busyMs = scenario.loggedOut && isPublicPath(job.path) && !holding ? 6000 : 3000
+          await waitForApp(page, phase, activity, { quiet: !scenario.booting, busyMs })
           // --social on Notifications: it marks what it read as read 800 ms
           // after the read, so let that land before the shot.
           if (opts.social && job.path.startsWith('/notifications')) {
@@ -1440,25 +1757,105 @@ async function main() {
             await page.waitForTimeout(400)
           }
           if (opts.safeArea) await setSafeArea(page, opts.safeArea)
+          // Where the steps start: a sign-in round trip must come back here.
+          const startedAt = opts.steps.length ? await page.evaluate(() => location.pathname + location.search) : null
           for (const step of opts.steps) {
+            const before = documents
             try {
               await runStep(page, step, opts.verbose ? (m) => console.log(`    ${tag(m)}`) : null)
+              // The step left the document: back from signing in, the gate
+              // settles on the account's phase (ready); anything else on the
+              // scenario's own. Either way it is a new page: wait for the app.
+              if (documents !== before) {
+                if (trip.login) jobPhase = phaseFor({ ...scenario, loggedOut: false })
+                await waitForApp(page, jobPhase, activity)
+              }
+              // Where the step led draws before the next step reads the page:
+              // a lazy screen's chunk in, the screen key steady
+              // (flags.mjs#settleScreen). An --absent or a --type moves nothing.
+              if (step.kind !== 'absent' && step.kind !== 'type') {
+                const settled = await settleScreen(page, scripts)
+                if (!settled.settled) notes.push(tag(`after step ${step.kind} "${step.arg}" the screen was still moving at ${settled.at} (${settled.screen}) after 15 s`))
+              }
             } catch (e) {
               problems.push(tag(`step ${step.kind} "${step.arg}" failed: ${String(e.message || e).split('\n')[0]}`))
               break
             }
           }
-          if (opts.steps.length) await waitQuiet(activity)
+          if (opts.steps.length) {
+            // The steps' screen's own reads, then its busy regions (as on load).
+            await waitQuiet(activity)
+            await page.waitForFunction(() => !document.querySelector('main [aria-busy="true"]'), null, { timeout: busyMs }).catch(() => {})
+          }
           if (opts.wait) await page.waitForTimeout(opts.wait)
           const f = await pageFacts(page)
-          for (const p of contractProblems(f, { phase, screen: job.screen, theme: os, expectPath: job.expectPath, steps: opts.steps.length })) {
+          // Signed out, the address decides the frame and the screen key, and
+          // a page loaded with no steps stays at its address (less what the
+          // app takes off at boot: ref, session, did, error);
+          // back from signing in, the address is where the steps started.
+          const roundTrip = !!trip.login
+          const signedOut = scenario.loggedOut && !roundTrip
+          const screen = job.screen || (signedOut && f.app === 'signed-out' ? signedOutScreen(f.path) : null)
+          const want = job.expectPath || (roundTrip ? startedAt : signedOut && !opts.steps.length ? landingAddress(job.path) : null)
+          for (const p of contractProblems(f, { phase: jobPhase, screen, theme: os, want, roundTrip, signedOut, steps: opts.steps.length })) {
             problems.push(tag(p))
           }
-          if (f.busy) notes.push(tag('a region is still aria-busy at the shot'))
+          // A public page still busy at the shot is hung on something a
+          // visitor never gets (unless --appview or --pds hold holds it on
+          // purpose).
+          if (f.busy && signedOut && isPublicPath(f.path) && !holding) problems.push(tag(`a region is still aria-busy at the shot (${f.busyWhat}): a public page signed out must settle`))
+          else if (f.busy) notes.push(tag('a region is still aria-busy at the shot'))
+          // --axe reads the page as it is about to be shot (before the
+          // safe-area tint); it changes nothing the PNG shows.
+          const shot = `${job.name}-${sizeName}-${themeLabel}`
+          const meta = { shot, name: job.name, png: basename(file), path: job.path, at: f.path, screen: f.screen, app: f.app, size: sizeName, theme: themeLabel, scenario: label.slice(1, -1) }
+          const a11yWords = []
+          if (axe) {
+            try {
+              const report = axeReport(await runAxe(page, axe), meta, { notes: opts.axe.notes, version: axe.version })
+              writeFileSync(join(outDir, `${shot}.axe.json`), `${JSON.stringify(report, null, 2)}\n`)
+              const lines = axeLines(report, `${shot}.axe.json`)
+              for (const p of lines.problems) problems.push(tag(p))
+              for (const n of lines.notes) notes.push(tag(n))
+              a11y.axe++
+              if (report.violations.length) a11y.axeFailing++
+              a11yWords.push(`axe ${report.violations.length} WCAG, ${report.bestPractice.length} best practice, ${report.incomplete.length} to review`)
+            } catch (e) {
+              problems.push(tag(`--axe failed: ${String(e.message || e).split('\n')[0]}`))
+            }
+          }
           if (opts.safeArea) await tintSafeArea(page, opts.safeArea)
           await page.screenshot({ path: file, fullPage: opts.full || !!size.fullPage })
           written.push(file)
-          console.log(`  ${label} ${job.path}  ->  ${file}  (${f.app} · ${f.screen})`)
+          // --aria (it marks inert subtrees for the read) and --focus-walk
+          // (it moves focus and scrolls): after the shot, so the PNG is the
+          // page untouched.
+          if (opts.aria) {
+            try {
+              writeFileSync(join(outDir, `${shot}.aria.txt`), await ariaText(page))
+              a11y.aria++
+              a11yWords.push('aria')
+            } catch (e) {
+              problems.push(tag(`--aria failed: ${String(e.message || e).split('\n')[0]}`))
+            }
+          }
+          if (opts.focusWalk) {
+            try {
+              const walk = await focusWalk(page, opts.focusWalk.n)
+              writeFileSync(join(outDir, `${shot}.focus.json`), `${JSON.stringify({ ...meta, mode: opts.focusWalk.notes ? 'notes' : 'problems', ...walk }, null, 2)}\n`)
+              const lines = focusLines(walk, `${shot}.focus.json`, { notes: opts.focusWalk.notes })
+              for (const p of lines.problems) problems.push(tag(p))
+              for (const n of lines.notes) notes.push(tag(n))
+              a11y.walks++
+              a11y.stops += walk.stops.length
+              if (walk.problems.length) a11y.walkFailing++
+              a11yWords.push(`focus ${walk.stops.length} stops, ${walk.problems.length} problem(s)`)
+            } catch (e) {
+              problems.push(tag(`--focus-walk failed: ${String(e.message || e).split('\n')[0]}`))
+            }
+          }
+          // One write, so a parallel unit's line never lands in between.
+          console.log(`  ${label} ${job.path}  ->  ${file}  (${f.app} · ${f.screen})${a11yWords.length ? `\n      ${a11yWords.join(' · ')}` : ''}`)
         } catch (e) {
           problems.push(tag(String(e.message || e).split('\n')[0]))
           // Shoot whatever is there, so the failure can be looked at.
@@ -1470,6 +1867,7 @@ async function main() {
       }
     } finally {
       hold?.resolve()
+      scripts.stop()
       await context.close().catch(() => {})
     }
   }
@@ -1483,6 +1881,8 @@ async function main() {
 
   if (opts.keep && server) console.log(`\nDev server left running at ${server.origin} (VITE_BACKEND_URL=${server.origin}${BFF_PATH})`)
   for (const n of notes) console.log(`  note: ${n}`)
+  const said = a11ySummary(a11y, opts, outDir)
+  if (said) console.log(`\n${said}`)
   if (problems.length) {
     console.error(`\n${problems.length} problem(s):`)
     for (const p of problems) console.error(`  - ${p}`)
@@ -1490,6 +1890,16 @@ async function main() {
   }
   console.log(`\n${written.length} screenshot(s) in ${outDir}`)
   return 0
+}
+
+// The run's last words on --axe / --aria / --focus-walk (nothing without them).
+function a11ySummary(a11y, opts, outDir) {
+  const parts = []
+  if (opts.axe) parts.push(`axe on ${a11y.axe} shot(s), ${a11y.axeFailing} with WCAG A/AA violations${opts.axe.notes ? ' (notes)' : ''}`)
+  if (opts.aria) parts.push(`${a11y.aria} accessibility tree(s)`)
+  if (opts.focusWalk) parts.push(`focus walk on ${a11y.walks} shot(s), ${a11y.stops} stops, ${a11y.walkFailing} shot(s) with problems${opts.focusWalk.notes ? ' (notes)' : ''}`)
+  if (!parts.length) return null
+  return `a11y: ${parts.join('; ')}.${opts.axe || opts.focusWalk ? ` One report: node scripts/preview/a11y-report.mjs ${outDir}` : ''}`
 }
 
 function deferred() {
@@ -1514,7 +1924,7 @@ async function waitQuiet(activity, { idle = 350, max = 8000 } = {}) {
 // loading screen (a lazy screen's Suspense fallback is
 // main[data-screen="loading"]), and the fake PDS went quiet, so the store's
 // first load against it has landed.
-async function waitForApp(page, phase, activity, { quiet = true } = {}) {
+async function waitForApp(page, phase, activity, { quiet = true, busyMs = 3_000 } = {}) {
   // `phase` may list the phases a scenario can settle on (--first-load hold).
   const isPhase = (p) => {
     const app = document.documentElement.getAttribute('data-app')
@@ -1541,7 +1951,7 @@ async function waitForApp(page, phase, activity, { quiet = true } = {}) {
   await page.waitForFunction(isPhase, phase, { timeout: 10_000 }).catch(() => {})
   // Of several phases, the one it is in now may want another screen.
   if (Array.isArray(phase)) await page.waitForSelector(`main#main[data-screen]${await settledNow()}`, { state: 'attached', timeout: 10_000 }).catch(() => {})
-  await page.waitForFunction(() => !document.querySelector('main [aria-busy="true"]'), null, { timeout: 3_000 }).catch(() => {})
+  await page.waitForFunction(() => !document.querySelector('main [aria-busy="true"]'), null, { timeout: busyMs }).catch(() => {})
   await page.evaluate(() => document.fonts?.ready).catch(() => {})
   await page.waitForTimeout(200)
 }
@@ -1560,7 +1970,19 @@ async function pageFacts(page) {
       h1: document.querySelectorAll('h1').length,
       h1InMain: main ? main.querySelectorAll('h1').length : 0,
       signin: !!document.querySelector('[data-shell="signin"]'),
+      // P6.19: the public layout, and the links its bar shows (outside main,
+      // as drawn: the copy for the other width is display:none).
+      publicShells: document.querySelectorAll('[data-shell="public"]').length,
+      barLinks: [...document.querySelectorAll('[data-shell="public"] a[href]')]
+        .filter((a) => !a.closest('main') && (a.checkVisibility ? a.checkVisibility({ checkVisibilityCSS: true, visibilityProperty: true }) : a.getClientRects().length > 0))
+        .map((a) => ({ name: (a.getAttribute('aria-label') || a.textContent || '').replace(/\s+/g, ' ').trim(), href: a.getAttribute('href') })),
       busy: !!document.querySelector('main [aria-busy="true"]'),
+      busyWhat: (() => {
+        const el = document.querySelector('main [aria-busy="true"]')
+        if (!el) return null
+        const words = (el.getAttribute('aria-label') || el.innerText || el.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 60)
+        return `${el.tagName.toLowerCase()}${words ? ` "${words}"` : ''}`
+      })(),
       scrollWidth: html.scrollWidth,
       width: window.innerWidth,
       path: location.pathname + location.search,
@@ -1571,14 +1993,41 @@ async function pageFacts(page) {
   })
 }
 
-// The DOM contract (src/app/Screen.jsx, src/app/AppRoot.jsx, src/app/theme.js).
-function contractProblems(f, { phase, screen, theme, expectPath, steps }) {
+// The bar on a public page signed out (app/PublicBar.jsx): the two ways in,
+// each a link to its page.
+const BAR_LINKS = [
+  ['Sign in', '/sign-in'],
+  ['Create an account', '/create-account'],
+]
+
+// The DOM contract (src/app/Screen.jsx, src/app/AppRoot.jsx, src/app/theme.js;
+// signed out, app/Shell.jsx's public layout). `want`: the address the page
+// must end at; `roundTrip`: back from signing in; `signedOut`: still signed
+// out, so the address decides the frame.
+function contractProblems(f, { phase, screen, theme, want, roundTrip = false, signedOut = false, steps }) {
   const out = []
   if (f.overlay) out.push(`vite error overlay: ${f.overlay}`)
   if (f.rootEmpty) out.push('#root rendered nothing')
   if (!phaseOk(f.app, phase)) out.push(`html[data-app] is "${f.app}", wanted "${phaseWords(phase)}"`)
   if (!PHASES.includes(f.app)) out.push(`html[data-app] "${f.app}" is not one of ${PHASES.join(', ')}`)
   if (phase !== 'signed-out' && f.signin) out.push('the sign-in page is showing while signed in')
+  if (phase !== 'signed-out' && f.publicShells) out.push('the public layout ([data-shell="public"]) is showing while signed in')
+  // Signed out, a public page reads in the public layout with its bar; every
+  // other address is the sign-in's (or the landing's) frame.
+  if (signedOut && f.app === 'signed-out') {
+    if (isPublicPath(f.path)) {
+      if (f.publicShells !== 1) out.push(`${f.publicShells} [data-shell="public"] on a public page signed out, wanted exactly 1`)
+      if (f.signin) out.push('[data-shell="signin"] (the sign-in page) on a public page signed out')
+      for (const [name, href] of BAR_LINKS) {
+        const hits = f.barLinks.filter((l) => l.name === name)
+        if (hits.length !== 1) out.push(`the bar shows ${hits.length} "${name}" link(s), wanted 1`)
+        else if (hits[0].href !== href) out.push(`the bar's "${name}" goes to ${hits[0].href}, wanted ${href}`)
+      }
+    } else {
+      if (f.publicShells) out.push(`the public layout at ${f.path}, which is not a public page: signed out it is the sign-in's`)
+      if (!f.signin) out.push(`no [data-shell="signin"] at ${f.path} signed out`)
+    }
+  }
   if (!f.mainIsMain) out.push('no <main id="main">')
   if (f.mains !== 1) out.push(`${f.mains} <main> elements, wanted 1`)
   if (!f.screen) out.push('main#main has no data-screen')
@@ -1588,15 +2037,16 @@ function contractProblems(f, { phase, screen, theme, expectPath, steps }) {
   if (f.h1 !== 1 || f.h1InMain !== 1) out.push(`${f.h1} h1 on the page (${f.h1InMain} inside main), wanted exactly 1`)
   if (f.theme !== theme) out.push(`html[data-theme] is "${f.theme}", wanted "${theme}"`)
   if (f.scrollWidth > f.width) out.push(`the page is ${f.scrollWidth}px wide, wider than the ${f.width}px viewport (horizontal scroll)`)
-  if (expectPath && f.path !== expectPath) out.push(`ended at ${f.path}, wanted ${expectPath}`)
+  const address = addressProblem(f.path, { want, roundTrip })
+  if (address) out.push(address)
   // The type is self-hosted (src/ui/fonts.css); a page in the fallback sans
   // means the @fontsource imports broke.
   if (!WEB_FONTS.some((family) => f.fonts.includes(family))) out.push(`neither web font loaded (${WEB_FONTS.join(', ')}); the page is in the fallback sans`)
   return out
 }
 
-// Scripted steps (--click / --type / --press), applied to every target in
-// order. A click finds a control by its accessible name first (exact, then
+// Scripted steps (--click / --type / --press / --goto / --absent), applied to
+// every target in order. A click finds a control by its accessible name first (exact, then
 // substring, across the roles a control can have), then any visible text;
 // `sel:` prefixes a CSS selector; `nth:<n>:<text>` picks the n-th match.
 async function runStep(page, step, log = null) {
@@ -1605,6 +2055,20 @@ async function runStep(page, step, log = null) {
   if (step.kind === 'goto') {
     const g = await gotoPath(page, step.path || step.arg)
     log?.(`--goto ${step.arg}: ${g.how === 'router' ? 'through the router' : 'pushState and popstate (app/nav.js could not be had)'}, ${g.from.at} (${g.from.screen}) -> ${g.to.at} (${g.to.screen})${g.same ? ', the same <main> in place' : ''}`)
+  } else if (step.kind === 'absent') {
+    // --absent: no control by that name shows (a public page's Follow, Like,
+    // Join, the reply field): a role --click finds, or a text field, named
+    // exactly that; `~<text>` for a name containing it, any case
+    // (~More: finds "More: report or block Sam", ~Unfollow "Following Mira
+    // Okafor. Unfollow"); `re:<pattern>` for a name matching it (re:^Follow\b
+    // finds "Follow Mira Okafor", not the "212 followers" link).
+    // flags.mjs#absentName.
+    const { name, exact, what } = absentName(step.arg)
+    for (const role of [...CLICK_ROLES, 'textbox', 'combobox']) {
+      const n = await page.getByRole(role, exact === undefined ? { name } : { name, exact }).count()
+      if (n) throw new Error(`${n} ${role}${n > 1 ? 's' : ''} ${what} on the page`)
+    }
+    return
   } else if (step.kind === 'press') await page.keyboard.press(step.arg)
   else if (step.kind === 'type') await page.keyboard.type(step.arg, { delay: 10 })
   else {

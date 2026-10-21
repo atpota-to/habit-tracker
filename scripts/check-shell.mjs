@@ -1,23 +1,45 @@
 #!/usr/bin/env node
 // Checks the new shell's pure parts (plan P2.8 to P2.11):
 //   app/nav.js        recordKind, the path builders, recordTarget (the
-//                     record permalink dispatch), tabForPath
-//   app/gate.js       gatePhase, flowBootShape
+//                     record permalink dispatch), tabForPath, publicPageOf
+//                     (the addresses a visitor reads signed out, P6.19, and
+//                     the crafted ones that aren't), isPushed / canGoBack /
+//                     goBack (a cold Back's parent is still the visit's first
+//                     page; hooks/useYouBack.js#backParent reads the same)
+//   app/gate.js       gatePhase, flowBootShape, signedOutView
 //   app/overlays.js   the overlay store and holdsCompose (the composer never
 //                     interrupts a check-in)
 //   app/keyboard.js   keyName, isTextTarget, the layer stack (newest wins,
 //                     `false` passes down, character keys off with the setting)
 //   app/syncWords.js  the sync status words, and when a page draws them
-//   state/syncStore.js  busySince (when changes began waiting to sync)
+//   state/syncStore.js  busySince (when changes began waiting to sync); the
+//                     online flag follows the browser's events, signed in or out
 //   app/useRouteFocus.js  describeControl / findControl (Back puts focus on
 //                     the control that opened the page)
 //   state/celebrationStore.js  a celebration taken back (retractCelebration)
+//   utils/mobileAutofocus.js  autoFocusedField over fake elements: what a
+//                     touch device blurs (a field that mounted focused) and
+//                     keeps (data-tap-focus, a time or date picker, a radio)
+//   state/toastStore.js  holdToast (a held toast waits, let go it runs on),
+//                     ACTION_TTL (a toast with an action lives at least 8s)
+//   hooks/useDocumentTitle.js  headingWords and titleFor: the tab reads
+//                     "<the screen's h1> · <app>"
 //   screens/auth/authWords.js  plain words for OAuth errors, the return path
 //   state/uiStore.js  the composer registry (queue, drain in order, cap)
-//   utils/permalinks  isFlowPath for the new flows
-//   state/trackerStore.js  refused writes (state.refused, wasRefused,
-//                     claimRefused): bundled with esbuild, its outbox in
-//                     memory, run against a fake agent
+//   utils/permalinks  isFlowPath for the new flows; a malformed escape
+//                     parses as no record instead of throwing
+//   oauth-client-backend.js  the sign-in trip's nonce (readCallbackQuery,
+//                     addPendingSignIn, claimPendingSignIn), and initialize()
+//                     against a fake window and backend: a `?session=&did=`
+//                     is taken only back from a sign-in this browser started
+//   api/share.js      /s never forwards the OAuth trip's params
+//   state/trackerStore.js  signed out, every guarded mutation (the ones a
+//                     public page can reach and the rest: folders,
+//                     dashboards, widgets) refuses before any optimistic
+//                     change; refused
+//                     writes (state.refused, wasRefused, claimRefused):
+//                     bundled with esbuild, its outbox in memory, run against
+//                     a fake agent
 //
 //   node scripts/check-shell.mjs
 //
@@ -54,11 +76,15 @@ const keyboard = await load('src/app/keyboard.js')
 const { syncWords, syncShown, connectionOf } = await load('src/app/syncWords.js')
 const syncStore = await load('src/state/syncStore.js')
 const ui = await load('src/state/uiStore.js')
-const { isFlowPath } = await load('src/utils/permalinks.js')
+const { isFlowPath, parseRecordRoute } = await load('src/utils/permalinks.js')
 const device = await load('src/state/checkinDevice.js')
 const authWords = await load('src/screens/auth/authWords.js')
 const routeFocus = await load('src/app/useRouteFocus.js')
 const celebrations = await load('src/state/celebrationStore.js')
+const routerBridge = await load('src/state/router.js')
+const youBack = await load('src/hooks/useYouBack.js')
+const oauth = await load('oauth-client-backend.js')
+const share = await load('api/share.js')
 
 const ME = 'did:plc:me'
 const NS = 'to.atpota.tracker'
@@ -66,6 +92,7 @@ const RUN = `at://${ME}/${NS}.number/run1`
 const SPACE_RUN = `at://${ME}/space/${NS}.personal/self/${ME}/${NS}.number/r2`
 const CH = `at://did:plc:jonas/${NS}.challenge/c1`
 const ENTRY = `at://did:plc:mira/${NS}.entry/e1`
+const enc = encodeURIComponent
 
 await group('nav · recordKind', () => {
   for (const s of ['number', 'time', 'list', 'dataset', 'game', 'project'])
@@ -113,6 +140,96 @@ await group('nav · recordTarget (the kept permalinks)', () => {
   ok(nav.recordTarget(`/profile/${ME}/${NS}.folder/f1`).redirect === '/trackers?group=folder', 'a folder goes to Trackers by folder')
   ok(nav.recordTarget(`/profile/${ME}/app.bsky.feed.post/x`).screen === 'NotFound', 'another lexicon')
   ok(nav.recordTarget(`/profile/${ME}`).screen === 'NotFound', 'a profile is not a record')
+})
+
+await group('nav · publicPageOf (the public pages signed out, P6.19)', () => {
+  const MIRA = 'did:plc:mira'
+  const RUN9 = `at://${MIRA}/${NS}.number/run9`
+  const cases = [
+    // A profile: a DID (as written, encoded as profilePath writes it), a handle, '@'.
+    [`/profile/${MIRA}`, 'profile'],
+    [nav.profilePath(MIRA), 'profile'],
+    ['/profile/miraokafor.bsky.social', 'profile'],
+    ['/profile/@miraokafor.bsky.social', 'profile'],
+    ['/profile/miraokafor.bsky.social/', 'profile'],
+    ['/profile/miraokafor.bsky.social?ref=alexrivera.bsky.social', 'profile'],
+    ['/profile/miraokafor.bsky.social#top', 'profile'],
+    // Its tabs, today's and the older names; an unknown one is not found.
+    ...['trackers', 'check-ins', 'badges', 'followers', 'following', 'activity', 'checkins', 'people'].map((t) => [nav.profilePath(MIRA, t), 'profile']),
+    ['/profile/miraokafor.bsky.social/People', 'profile'],
+    ['/profile/miraokafor.bsky.social/followers/', 'profile'],
+    ['/profile/miraokafor.bsky.social/bogus', null],
+    // You and your profile's editor are yours; an actor named "edit" with a tab is a profile (the router draws one).
+    ['/profile', null],
+    ['/profile/', null],
+    ['/profile/edit', null],
+    ['/profile/edit/', null],
+    ['/profile/edit/followers', 'profile'],
+    // A tracker: plain and its history; its log sheet and its settings need an account.
+    [nav.trackerPath(RUN9), 'tracker'],
+    [`${nav.trackerPath(RUN9)}/`, 'tracker'],
+    [nav.trackerHistoryPath(RUN9), 'tracker'],
+    [`${nav.trackerPath(RUN9)}?ref=miraokafor.bsky.social`, 'tracker'],
+    [`/profile/${enc(MIRA)}/${NS}.number/run9`, 'tracker'],
+    [`/profile/miraokafor.bsky.social/${NS}.time/t1`, 'tracker'],
+    ...['number', 'time', 'list', 'dataset', 'game', 'project'].map((k) => [`/profile/${MIRA}/${NS}.${k}/r1`, 'tracker']),
+    [nav.trackerPath(RUN9, 'log'), null],
+    [nav.trackerSettingsPath(RUN9), null],
+    [nav.trackerSettingsPath(RUN9, 'goal'), null],
+    [`${nav.trackerPath(RUN9)}/bogus`, null],
+    // A challenge and a check-in, by their own routes and their record permalinks.
+    [nav.challengePath(CH), 'challenge'],
+    ['/challenge/did:plc:jonas/c1', 'challenge'],
+    ['/challenge/did:plc:jonas/c1/', 'challenge'],
+    ['/challenge/did:plc:jonas/c1?ref=jonasberg.bsky.social', 'challenge'],
+    [`/profile/did:plc:jonas/${NS}.challenge/c1`, 'challenge'],
+    [`/profile/jonasberg.bsky.social/${NS}.challenge/c1`, 'challenge'],
+    [`/profile/did:plc:jonas/${NS}.challenge/c1/edit`, null],
+    ['/challenge/did:plc:jonas', null],
+    ['/challenge/did:plc:jonas/c1/extra', null],
+    [nav.activityPath(ENTRY), 'activity'],
+    ['/activity/did:plc:mira/e1/', 'activity'],
+    [`/profile/${MIRA}/${NS}.entry/e1`, 'activity'],
+    [`/profile/${MIRA}/${NS}.entry/e1/history`, null],
+    ['/activity/did:plc:mira', null],
+    // Not public: a folder, the space form (a space read needs a session), another lexicon.
+    [`/profile/${ME}/${NS}.folder/f1`, null],
+    [nav.trackerPath(SPACE_RUN), null],
+    [`/space/${ME}/${NS}.group/g1/did:plc:jonas/${NS}.challenge/c2`, null],
+    [`/space/${ME}/${NS}.group/g1/${MIRA}/${NS}.entry/e2`, null],
+    [`/profile/${ME}/app.bsky.feed.post/x`, null],
+    [`/profile/${ME}/${NS}.checkins/self`, null],
+    [`/profile/edit/${NS}.number/r1`, null],
+    [`/profile/%E0%A4%A/${NS}.number/r1`, null],
+    // Crafted (A1, A3, A5): the router matches profile/edit in any case and
+    // escaped, finds nothing at an empty segment, and a malformed escape
+    // names nobody. None is public; trailing slashes still are.
+    ['/profile/Edit', null],
+    ['/profile/EDIT', null],
+    ['/profile/%45dit', null],
+    ['/profile/%65dit', null],
+    ['/profile/eDiT/', null],
+    [`/profile//${MIRA}`, null],
+    [`//profile/${MIRA}`, null],
+    [`/profile/${MIRA}//followers`, null],
+    [`/profile/${MIRA}//${NS}.number/run9`, null],
+    [`/activity//${MIRA}/e1`, null],
+    ['/challenge//did:plc:jonas/c1', null],
+    ['/challenge/did:plc:jonas//c1', null],
+    [`/profile/${MIRA}//`, 'profile'],
+    [`${nav.trackerPath(RUN9)}//`, 'tracker'],
+    ['/profile/%E0%A4%A', null],
+    ['/profile/%E0%A4%A/followers', null],
+    [`/profile/${MIRA}/%E0%A4%A`, null],
+    ['/challenge/did:plc:jonas/%E0%A4%A', null],
+    ['/activity/%E0%A4%A/e1', null],
+    // Every other route.
+    ...['/', '/friends', '/friends/groups', '/friends/groups/new', '/trackers', '/trackers/board', '/trackers/new', '/check-ins', '/check-in/evening']
+      .concat(['/settings', '/notifications', '/achievements', '/leaderboard', '/sign-in', '/create-account', '/feed', '/nowhere'])
+      .map((p) => [p, null]),
+  ]
+  for (const [p, want] of cases) ok(nav.publicPageOf(p) === want, `${p} → ${want}`)
+  ok(nav.publicPageOf(undefined) === null && nav.publicPageOf('') === null, 'no address')
 })
 
 await group('nav · tabForPath', () => {
@@ -180,6 +297,37 @@ await group('nav · flowOf (the boot screen of a flow)', () => {
   for (const [p, want] of cases) ok(nav.flowOf(p) === want, `${p} → ${want}`)
 })
 
+await group('nav · isPushed, canGoBack and goBack (a cold Back, F1)', () => {
+  ok(!nav.isPushed(null) && !nav.isPushed(undefined), 'no location')
+  ok(!nav.isPushed({ key: 'default', state: null }), 'the first entry of a visit')
+  ok(nav.isPushed({ key: 'k1', state: null }), 'a page the app pushed')
+  ok(nav.isPushed({ key: 'k1', state: { from: 'you', hint: { handle: 'x' } } }), 'other state changes nothing')
+  ok(!nav.isPushed({ key: 'k2', state: { firstOfVisit: true } }), 'the parent a cold Back put in its place is still the first page')
+  ok(eq(nav.FIRST_OF_VISIT, { firstOfVisit: true }) && !nav.isPushed({ key: 'k3', state: nav.FIRST_OF_VISIT }), 'FIRST_OF_VISIT is that state')
+  for (const loc of [null, { key: 'default' }, { key: 'k1' }, { key: 'k2', state: nav.FIRST_OF_VISIT }])
+    ok(nav.canGoBack(loc) === nav.isPushed(loc), `canGoBack is isPushed (${JSON.stringify(loc)})`)
+  // goBack through the router bridge: a fake navigate and location.
+  const calls = []
+  routerBridge.setNavigator((to, o) => calls.push([to, o]))
+  try {
+    routerBridge.setLocation({ key: 'default', state: null })
+    nav.goBack('/profile/did%3Aplc%3Amira')
+    ok(eq(calls.pop(), ['/profile/did%3Aplc%3Amira', { replace: true, state: { firstOfVisit: true } }]), 'cold: replace with the parent, marked the first page')
+    routerBridge.setLocation({ key: 'k9', state: { firstOfVisit: true } })
+    nav.goBack('/')
+    ok(eq(calls.pop(), ['/', { replace: true, state: { firstOfVisit: true } }]), 'on that parent, Back replaces again (never -1 out of the app)')
+    routerBridge.setLocation({ key: 'k4', state: null })
+    nav.goBack('/')
+    ok(eq(calls.pop(), [-1, undefined]), 'pushed: back in history')
+  } finally {
+    routerBridge.setNavigator(null)
+    routerBridge.setLocation(null)
+  }
+  // A page under You reads the same rule (hooks/useYouBack.js).
+  ok(youBack.backParent({ key: 'k5', state: { from: 'you' } }, 'settings').pushed, 'opened from You: pushed')
+  ok(!youBack.backParent({ key: 'k6', state: { from: 'you', firstOfVisit: true } }, 'settings').pushed, 'a first page is not pushed under You either')
+})
+
 await group('gate · gatePhase', () => {
   const ready = { status: 'ready', loadedAt: 1, trackers: [{}], folders: [], preferences: { value: { onboardedAt: 'x' } } }
   const empty = { status: 'ready', loadedAt: 1, trackers: [], folders: [], preferences: null }
@@ -203,6 +351,45 @@ await group('gate · gatePhase', () => {
   ok(G({ store: { ...empty, preferences: { value: { onboardedAt: 'x' } } } }) === 'ready', 'onboarded already')
   ok(G({ onboardingOpen: true }) === 'onboarding', 'a replay')
   ok(gate.GATE_PHASES.length === 4, 'four phases')
+})
+
+await group('gate · signedOutView (what a signed-out address draws)', () => {
+  const cases = [
+    ['/', 'landing'],
+    ['/create-account', 'create-account'],
+    ['/create-account/', 'create-account'],
+    ['/sign-in', 'sign-in'],
+    ['/sign-in/', 'sign-in'],
+    ['/profile/did:plc:mira', 'public'],
+    [nav.profilePath('did:plc:mira', 'followers'), 'public'],
+    [`/profile/did:plc:mira/${NS}.number/run9`, 'public'],
+    [`/profile/did:plc:mira/${NS}.number/run9/history`, 'public'],
+    [nav.challengePath(CH), 'public'],
+    [`/profile/did:plc:jonas/${NS}.challenge/c1`, 'public'],
+    [nav.activityPath(ENTRY), 'public'],
+    [`/profile/did:plc:mira/${NS}.entry/e1`, 'public'],
+    [`/profile/did:plc:mira/${NS}.number/run9/log`, 'sign-in'],
+    [`/profile/did:plc:mira/${NS}.number/run9/edit`, 'sign-in'],
+    [`/profile/${ME}/${NS}.folder/f1`, 'sign-in'],
+    [nav.trackerPath(SPACE_RUN), 'sign-in'],
+    ['/profile', 'sign-in'],
+    ['/profile/edit', 'sign-in'],
+    ['/profile/Edit', 'sign-in'],
+    ['/profile/%45dit', 'sign-in'],
+    ['//profile/did:plc:mira', 'sign-in'],
+    ['/profile//did:plc:mira', 'sign-in'],
+    ['/profile/%E0%A4%A', 'sign-in'],
+    ['/friends', 'sign-in'],
+    ['/friends/groups', 'sign-in'],
+    ['/trackers/board', 'sign-in'],
+    ['/check-in/evening', 'sign-in'],
+  ]
+  for (const [p, want] of cases) ok(gate.signedOutView(p) === want, `${p} → ${want}`)
+  // The phase is the same at every one of them (html[data-app="signed-out"]).
+  const out = { isReady: true, isAuthenticated: false }
+  ok(gate.gatePhase({ auth: out, store: { status: 'idle' }, sync: { online: true }, onboardingOpen: false }) === 'signed-out', 'signed out, the store never started: signed-out')
+  ok(gate.gatePhase({ auth: out, store: { status: 'idle' }, sync: { online: false }, onboardingOpen: true }) === 'signed-out', 'offline or with a replay asked for: still signed-out')
+  ok(gate.GATE_PHASES.length === 4 && gate.GATE_PHASES.includes('signed-out'), 'no phase of its own for a public page')
 })
 
 await group('gate · flowBootShape', () => {
@@ -429,6 +616,24 @@ await group('syncStore · waited', async () => {
   ok(syncStore.getSync().waited === false, 'synced: cleared')
 })
 
+await group('syncStore · the online flag follows the browser, signed in or out', async () => {
+  // A fresh copy of the module loaded with a window, as in the app: its
+  // listeners attach at load, with no account and no tracker store (a
+  // public page signed out).
+  const win = new EventTarget()
+  globalThis.window = win
+  try {
+    const fresh = await import(`${pathToFileURL(path.join(ROOT, 'src/state/syncStore.js')).href}?online`)
+    fresh.setSync({ online: true })
+    win.dispatchEvent(new Event('offline'))
+    ok(fresh.getSync().online === false, 'offline: the flag drops')
+    win.dispatchEvent(new Event('online'))
+    ok(fresh.getSync().online === true, 'back online: the flag rises again')
+  } finally {
+    delete globalThis.window
+  }
+})
+
 await group('permalinks · isFlowPath (the new flows)', () => {
   for (const p of [
     '/trackers/new',
@@ -448,6 +653,24 @@ await group('permalinks · isFlowPath (the new flows)', () => {
     ok(!isFlowPath(p), `${p} is not`)
   ok(isFlowPath('/', { firstRun: true }), 'first run is busy anywhere')
   ok(isFlowPath('/', { busy: true }), 'an overlay draft is busy anywhere')
+  // The router draws the profile editor at /profile/edit in any case.
+  ok(isFlowPath('/profile/Edit') && isFlowPath('/profile/EDIT/'), 'your profile’s editor in any case')
+  ok(isFlowPath('/profile/%45dit') && isFlowPath('/profile/%65dit'), 'and escaped, as the router decodes it')
+  ok(!isFlowPath('/profile/edit/followers'), 'an actor named edit is a profile, not the editor')
+  // A malformed escape (A3): no record, and nothing throws before the app draws.
+  let threw = null
+  try {
+    ok(!isFlowPath('/profile/%E0%A4%A'), '/profile/%E0%A4%A is not a flow')
+    ok(parseRecordRoute('/profile/%E0%A4%A') === null, 'a malformed actor parses as no record')
+    ok(parseRecordRoute(`/profile/%E0%A4%A/${NS}.number/r1/edit`) === null && !isFlowPath(`/profile/%E0%A4%A/${NS}.number/r1/edit`), 'nor its settings')
+    ok(parseRecordRoute(`/space/%E0%A4%A/${NS}.personal/self/${ME}/${NS}.number/r2`) === null, 'a malformed space segment parses as no record')
+    ok(parseRecordRoute(`/space/${ME}/${NS}.personal/self/${ME}/${NS}.number/r2/%E0%A4%A`) === null, 'a malformed suffix too')
+    ok(nav.tabForPath('/profile/%E0%A4%A', ME) === 'friends' && nav.recordTarget('/profile/%E0%A4%A/x/y').screen === 'NotFound', 'tabForPath reads it as someone’s profile, recordTarget as no record')
+    ok(parseRecordRoute('/profile/Edit') === null && nav.tabForPath('/profile/Edit', ME) === 'you', '/profile/Edit is your editor, not someone called Edit')
+  } catch (e) {
+    threw = e
+  }
+  ok(!threw, `nothing throws on a malformed escape${threw ? ` (${threw.message})` : ''}`)
 })
 
 await group('auth · signInErrorWords and returnPathFor', () => {
@@ -463,6 +686,17 @@ await group('auth · signInErrorWords and returnPathFor', () => {
   ok(authWords.returnPathFor('/challenge/did:plc:j/c1') === '/challenge/did:plc:j/c1', 'a deep link is kept')
   ok(authWords.returnPathFor('/sign-in') === '/' && authWords.returnPathFor('/create-account/') === '/', 'the sign-in pages go Home')
   ok(authWords.returnPathFor('//evil.example') === '/' && authWords.returnPathFor('https://x') === '/' && authWords.returnPathFor(undefined) === '/', 'only same-origin paths')
+  // A public page's bar (app/PublicBar) hands its address to /sign-in and
+  // /create-account as location state `from`; SignIn at /sign-in reads it
+  // through returnPathFor again, so it must come out the same.
+  const shared = `${nav.profilePath('did:plc:mira')}?ref=alexrivera.bsky.social&tab=x`
+  const from = authWords.returnPathFor(shared)
+  ok(from === `${nav.profilePath('did:plc:mira')}?tab=x`, `a public page keeps its address and query, without ref (${from})`)
+  ok(authWords.returnPathFor(from) === from, 'read again at /sign-in, the same address')
+  ok(authWords.returnPathFor(`/challenge/did:plc:jonas/c1?ref=jonas&session=t&did=d&error=e`) === '/challenge/did:plc:jonas/c1', 'the trip’s own params go')
+  ok(authWords.returnPathFor('/profile/x?signin=abc&tab=1') === '/profile/x?tab=1', 'the sign-in nonce goes too')
+  ok(eq([...oauth.CALLBACK_PARAMS].sort(), ['did', 'error', 'session', 'signin']), 'the OAuth client strips the same four')
+  ok(authWords.APP_NAME === '[App name]', 'the placeholder name (Brand.jsx draws the same)')
 })
 
 // A tiny stand-in for a page's <main>: elements with a tag, attributes and
@@ -537,12 +771,98 @@ await group('celebrationStore · retractCelebration', () => {
   ok(getCelebration().pending === null && !getCelebration().held, 'held and taken back: never said')
 })
 
+await group('mobileAutofocus · autoFocusedField (what a touch device blurs)', async () => {
+  const { autoFocusedField, opensKeyboard } = await load('src/utils/mobileAutofocus.js')
+  // Fake elements: a tag, attributes and a parent; closest() knows "[attr]" only.
+  const el = (tag, attrs = {}, parent = null) => {
+    const e = { nodeType: 1, tagName: tag.toUpperCase(), parentElement: parent }
+    e.getAttribute = (k) => (k in attrs ? attrs[k] : null)
+    e.hasAttribute = (k) => k in attrs
+    e.contains = (o) => {
+      for (let n = o; n; n = n.parentElement) if (n === e) return true
+      return false
+    }
+    e.closest = (sel) => {
+      const m = /^\[([\w-]+)\]$/.exec(sel)
+      if (!m) throw new Error(`the fake closest() reads "[attr]" only, not ${sel}`)
+      for (let n = e; n; n = n.parentElement) if (n.hasAttribute(m[1])) return n
+      return null
+    }
+    return e
+  }
+  const blurred = (node, active = node) => autoFocusedField(node, active) === active
+
+  // AmountInput's field opens on a tap, Enter or a digit (home-checkin-1).
+  const dial = el('div')
+  const amount = el('input', { type: 'text', inputmode: 'decimal', 'data-tap-focus': '' }, dial)
+  ok(!blurred(amount), 'the amount field a tap opened keeps focus')
+  ok(!blurred(dial, amount), '…also when its wrapper is the node added')
+  const sheet = el('div', { 'data-tap-focus': '' })
+  ok(!blurred(el('textarea', {}, sheet)), 'a field inside a data-tap-focus wrapper (the note sheet) keeps focus')
+
+  // Add a time focuses the new time: a picker, not the keyboard (home-checkin-2).
+  for (const type of ['time', 'date', 'datetime-local', 'month', 'week']) ok(!blurred(el('input', { type })), `type="${type}" opens a picker and keeps focus`)
+  for (const type of ['radio', 'checkbox', 'button', 'range']) ok(!blurred(el('input', { type })), `type="${type}" opens no keyboard and keeps focus`)
+  ok(!blurred(el('button')) && !blurred(el('div')), 'a button or a plain element is left alone')
+
+  // A field that mounts focused with no tap behind it is blurred.
+  ok(blurred(el('input')), 'an input with no type (text) mounted focused is blurred')
+  ok(blurred(el('input', { type: 'TEXT' })) && blurred(el('input', { type: 'search' })), 'text and search fields are blurred, the type read in any case')
+  ok(blurred(el('textarea', {}, el('section'))), 'a textarea mounted focused is blurred')
+  ok(blurred(el('div', { contenteditable: '' })) && !blurred(el('div', { contenteditable: 'false' })), 'contenteditable="" is a keyboard field, "false" is not')
+  const wrap = el('div')
+  ok(blurred(wrap, el('input', {}, wrap)), 'a focused field inside the node added is blurred')
+  ok(autoFocusedField(el('div'), el('input')) === null, 'focus outside the node added: nothing is blurred')
+  ok(autoFocusedField(el('div'), null) === null && autoFocusedField({ nodeType: 3 }, el('input')) === null, 'no active element, or a text node added: nothing')
+  ok(opensKeyboard(el('input', { type: 'email' })) && !opensKeyboard(el('select')), 'opensKeyboard: an email field yes, a select no')
+})
+
+await group('toastStore · a toast waits while held, and an action buys time', async () => {
+  const toasts = await load('src/state/toastStore.js')
+  const { pushToast, holdToast, dismissToast, toastShowing, ACTION_TTL } = toasts
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
+  const a = pushToast('Saved', 'info', 40)
+  holdToast(a, true)
+  await sleep(90)
+  ok(toastShowing(a), 'held (focus or the pointer inside), it outlives its ttl')
+  holdToast(a, false)
+  await sleep(90)
+  ok(!toastShowing(a), 'let go, it runs on with what it had left and goes')
+  const b = pushToast('Unblocked @sam.', 'info', 40, { label: 'Undo', onAction() {} })
+  await sleep(90)
+  ok(ACTION_TTL >= 8000 && toastShowing(b), `a toast with an action lives at least ${ACTION_TTL}ms`)
+  dismissToast(b)
+  ok(!toastShowing(b), 'dismissed, it goes at once')
+  holdToast(b, true)
+  holdToast(b, false)
+  ok(!toastShowing(b), 'holding a toast that has gone does nothing')
+  const c = pushToast('Signed out', 'info', 0)
+  holdToast(c, true)
+  holdToast(c, false)
+  await sleep(20)
+  ok(toastShowing(c), 'ttl 0 (a toast that stands for a state) has no timer to run')
+  dismissToast(c)
+})
+
+await group('useDocumentTitle · the tab from the screen’s h1', async () => {
+  const { headingWords, titleFor } = await load('src/hooks/useDocumentTitle.js')
+  const { APP_NAME } = await load('src/constants/app.js')
+  const text = (data) => ({ nodeType: 3, data })
+  const el = (attrs, ...childNodes) => ({ nodeType: 1, childNodes, getAttribute: (k) => (k in attrs ? attrs[k] : null) })
+  const h1 = el({}, text('History'), el({ class: 'sr' }, text(', Run')))
+  ok(headingWords(h1) === 'History, Run', `hidden text is read (${headingWords(h1)})`)
+  ok(headingWords(el({}, el({ 'aria-hidden': 'true' }, text('🏃')), text(' Run  \n today'))) === 'Run today', 'aria-hidden parts are left out, spaces collapsed')
+  ok(headingWords(el({ 'aria-label': 'Evening check-in' }, text('That’s today.'))) === 'Evening check-in', 'an aria-label names it')
+  ok(headingWords(null) === '' && titleFor('') === APP_NAME, 'no h1: the app’s name alone')
+  ok(titleFor('Settings') === `Settings · ${APP_NAME}`, '"<h1> · <app>"')
+})
+
 // The store reads import.meta.env, so it is bundled (esbuild, as
 // check-social-models does) with its outbox in memory and its toasts
 // recorded. The fake agent answers every read empty; its writes go through
 // `write`, which the cases swap to take or refuse them.
 const OUTBOX_STUB = `
-const ops = new Map()
+const ops = (globalThis.__checkOps = new Map())
 export const opKey = (did, collection, rkey, space = null) => (space ? did + '::' + space + '::' + collection + '::' + rkey : did + '::' + collection + '::' + rkey)
 export async function addOp(op) { ops.set(op.key, op) }
 export async function addOps(list) { for (const op of list) ops.set(op.key, op) }
@@ -566,34 +886,154 @@ try {
 } catch {
   esbuild = null
 }
-if (!esbuild) console.log('trackerStore · refused writes  (skipped: esbuild is not installed)')
-else
-  await group('trackerStore · refused writes', async () => {
-    const custom = { 'src/state/outbox.js': OUTBOX_STUB, 'src/state/toastStore.js': TOAST_STUB }
-    const customAbs = Object.fromEntries(Object.entries(custom).map(([k, v]) => [path.join(ROOT, k), v]))
-    const out = await esbuild.build({
-      stdin: { contents: "export * from './trackerStore.js'", loader: 'js', resolveDir: path.join(ROOT, 'src/state'), sourcefile: 'check-store.js' },
-      bundle: true,
-      write: false,
-      format: 'esm',
-      platform: 'node',
-      logLevel: 'silent',
-      define: { 'import.meta.env': '{}', 'process.env.NODE_ENV': '"production"' },
-      plugins: [
-        {
-          name: 'store-stubs',
-          setup(build) {
-            build.onResolve({ filter: /^\./ }, async (args) => {
-              if (args.pluginData?.skip) return undefined
-              const r = await build.resolve(args.path, { resolveDir: args.resolveDir, kind: args.kind, importer: args.importer, pluginData: { skip: true } })
-              return customAbs[r.path] != null ? { path: r.path, namespace: 'custom' } : r
-            })
-            build.onLoad({ filter: /.*/, namespace: 'custom' }, (a) => ({ contents: customAbs[a.path], loader: 'js' }))
-          },
+async function bundleStore() {
+  const custom = { 'src/state/outbox.js': OUTBOX_STUB, 'src/state/toastStore.js': TOAST_STUB }
+  const customAbs = Object.fromEntries(Object.entries(custom).map(([k, v]) => [path.join(ROOT, k), v]))
+  const out = await esbuild.build({
+    stdin: { contents: "export * from './trackerStore.js'", loader: 'js', resolveDir: path.join(ROOT, 'src/state'), sourcefile: 'check-store.js' },
+    bundle: true,
+    write: false,
+    format: 'esm',
+    platform: 'node',
+    logLevel: 'silent',
+    define: { 'import.meta.env': '{}', 'process.env.NODE_ENV': '"production"' },
+    plugins: [
+      {
+        name: 'store-stubs',
+        setup(build) {
+          build.onResolve({ filter: /^\./ }, async (args) => {
+            if (args.pluginData?.skip) return undefined
+            const r = await build.resolve(args.path, { resolveDir: args.resolveDir, kind: args.kind, importer: args.importer, pluginData: { skip: true } })
+            return customAbs[r.path] != null ? { path: r.path, namespace: 'custom' } : r
+          })
+          build.onLoad({ filter: /.*/, namespace: 'custom' }, (a) => ({ contents: customAbs[a.path], loader: 'js' }))
         },
-      ],
-    })
-    const store = await import(`data:text/javascript;base64,${Buffer.from(out.outputFiles[0].text).toString('base64')}`)
+      },
+    ],
+  })
+  return import(`data:text/javascript;base64,${Buffer.from(out.outputFiles[0].text).toString('base64')}`)
+}
+let bundled = null
+if (esbuild) {
+  try {
+    bundled = await bundleStore()
+  } catch (e) {
+    failures.push(`trackerStore · bundle · threw ${e?.stack || e}`)
+  }
+}
+
+if (!esbuild) console.log('trackerStore · signed out, refused writes  (skipped: esbuild is not installed)')
+else if (bundled) {
+  // Signed out (a public page): initTrackers never ran, so no account is
+  // bound. Every mutation a page can reach refuses before any optimistic
+  // change, with what its callers take for a refusal; nothing reaches the
+  // outbox, nothing is toasted, nothing reads back.
+  await group('trackerStore · signed out, every mutation refuses (P6.19)', async () => {
+    const store = bundled
+    const ops = globalThis.__checkOps
+    const toasts = globalThis.__checkToasts
+    store.resetTrackers()
+    toasts.length = 0
+    const MIRA = 'did:plc:mira'
+    const T = (substrate, rkey, value = {}) => ({ substrate, uri: `at://${MIRA}/${NS}.${substrate}/${rkey}`, rkey, cid: null, value: { name: rkey, ...value } })
+    const run = T('number', 'run', { inputMethod: 'value' })
+    const glasses = T('number', 'glasses', { inputMethod: 'counter' })
+    const stretch = T('number', 'stretch', { inputMethod: 'toggle' })
+    const garden = T('list', 'garden', { inputMethod: 'note' })
+    const lift = T('dataset', 'lift', { inputMethod: 'form', fields: [{ key: 'reps', label: 'Reps', type: 'number' }] })
+    const reading = T('time', 'reading', { inputMethod: 'clock' })
+    const darts = T('game', 'darts')
+    const reno = T('project', 'reno', { milestones: [{ id: 'm1', title: 'Paint', done: false, order: 0 }] })
+    const challenge = { uri: CH, rkey: 'c1', cid: null, value: { name: '100 km', substrate: 'number', goal: { type: 'reach', target: 100 } } }
+    const entry = { rkey: 'e1', value: { tracker: run.uri, trackerKind: 'number', date: '2026-10-20', value: 5 } }
+    const folder = { uri: `at://${MIRA}/${NS}.folder/f1`, rkey: 'f1', cid: null, value: { name: 'Body', members: [run.uri] } }
+    const dashboard = { uri: `at://${MIRA}/${NS}.dashboard/d1`, rkey: 'd1', cid: null, value: { title: 'Running', widgets: [`at://${MIRA}/${NS}.dashboard.widget/w1`] } }
+    const widget = { uri: `at://${MIRA}/${NS}.dashboard.widget/w1`, rkey: 'w1', cid: null, value: { dashboard: dashboard.uri, tracker: run.uri, type: 'bar' } }
+    const from = '2026-10-20T08:00:00.000Z'
+    const to = '2026-10-20T08:30:00.000Z'
+    const OK_NO = { ok: false }
+    const calls = [
+      // The social controls a public page shows signed in.
+      ['followUser', () => store.followUser(MIRA), undefined],
+      ['unfollowUser', () => store.unfollowUser(MIRA), undefined],
+      ['likeSubject', () => store.likeSubject({ subjectUri: ENTRY, subjectDid: MIRA, subjectCollection: `${NS}.entry` }), OK_NO],
+      ['unlikeSubject', () => store.unlikeSubject(ENTRY), undefined],
+      ['blockUser', () => store.blockUser(MIRA), undefined],
+      ['unblockUser', () => store.unblockUser(MIRA), undefined],
+      ['postComment (a reply)', () => store.postComment({ subjectUri: ENTRY, subjectDid: MIRA, subjectCollection: `${NS}.entry`, text: 'Nice run' }), null],
+      ['postComment (a challenge note)', () => store.postComment({ subjectUri: CH, subjectDid: 'did:plc:jonas', subjectCollection: `${NS}.challenge`, text: 'Day one' }), null],
+      ['joinChallenge', () => store.joinChallenge({ challengeUri: CH, trackerUri: run.uri, substrate: 'number', joinedVia: 'bind' }), null],
+      ['joinChallengeByClone', () => store.joinChallengeByClone(challenge, 'Alex'), null],
+      ['leaveChallenge', () => store.leaveChallenge(CH), undefined],
+      ['copyTracker (Track this too)', () => store.copyTracker('number', run.value, { uri: run.uri, did: MIRA }, { visibility: 'public' }), null],
+      ['createTracker', () => store.createTracker('number', { name: 'Run', inputMethod: 'value' }), null],
+      ['updateTracker', () => store.updateTracker(run, { name: 'Run far' }), undefined],
+      ['setGoal', () => store.setGoal(run, { type: 'reach', target: 20 }), undefined],
+      ['toggleArchive', () => store.toggleArchive(run), undefined],
+      ['deleteTracker', () => store.deleteTracker(run), undefined],
+      ['createChallenge', () => store.createChallenge({ name: 'Autumn', substrate: 'number' }), null],
+      ['updateChallenge', () => store.updateChallenge(challenge, { name: 'Winter' }), undefined],
+      ['deleteChallenge', () => store.deleteChallenge(challenge), undefined],
+      ['createFolder', () => store.createFolder({ name: 'Body' }), null],
+      ['updateFolder', () => store.updateFolder(folder, { name: 'Legs' }), undefined],
+      ['deleteFolder', () => store.deleteFolder(folder), undefined],
+      ['createDashboard', () => store.createDashboard({ title: 'Running' }), null],
+      ['updateDashboard', () => store.updateDashboard(dashboard, { title: 'Runs' }), undefined],
+      ['deleteDashboard', () => store.deleteDashboard(dashboard), undefined],
+      ['createWidget', () => store.createWidget(dashboard.uri, { tracker: run.uri, type: 'bar' }), null],
+      ['updateWidget', () => store.updateWidget(widget, { type: 'line' }), null],
+      ['deleteWidget', () => store.deleteWidget(widget), undefined],
+      ['seedOnboarding', () => store.seedOnboarding([{ id: 'water', substrate: 'number', fields: { name: 'Water' } }]), []],
+      // Every way to log.
+      ['logNumber', () => store.logNumber(run, 5), OK_NO],
+      ['applyPreset', () => store.applyPreset(run, { value: 5 }), OK_NO],
+      ['editDay', () => store.editDay(run, '2026-10-20', 7), OK_NO],
+      ['clearDay', () => store.clearDay(run, '2026-10-20'), undefined],
+      ['tapToggle', () => store.tapToggle(stretch, []), OK_NO],
+      ['untapToggle', () => store.untapToggle(stretch, []), undefined],
+      ['stepCounter', () => store.stepCounter(glasses, 1), OK_NO],
+      ['addListEntry', () => store.addListEntry(garden, { text: 'Planted garlic' }), OK_NO],
+      ['editListEntry', () => store.editListEntry(garden, entry, { text: 'Planted onions' }), OK_NO],
+      ['deleteListEntry', () => store.deleteListEntry(garden, entry), undefined],
+      ['addRow', () => store.addRow(lift, { fields: [{ key: 'reps', value: 5 }] }), OK_NO],
+      ['editRow', () => store.editRow(lift, entry, { fields: [{ key: 'reps', value: 6 }] }), OK_NO],
+      ['deleteRow', () => store.deleteRow(lift, entry), undefined],
+      ['addTimeEntry', () => store.addTimeEntry(reading, { startedAt: from, endedAt: to }), OK_NO],
+      ['editTimeEntry', () => store.editTimeEntry(reading, entry, { endedAt: to }), OK_NO],
+      ['deleteTimeEntry', () => store.deleteTimeEntry(reading, entry), undefined],
+      ['startClock', () => store.startClock(reading), null],
+      ['restoreClock', () => store.restoreClock({ trackerUri: reading.uri, startedAt: from }), OK_NO],
+      ['stopClock', () => store.stopClock(), null],
+      ['cancelClock', () => store.cancelClock(), undefined],
+      ['startGameSession', () => store.startGameSession(darts), OK_NO],
+      ['logGameSession', () => store.logGameSession(darts, { rounds: [{ score: 60 }] }), OK_NO],
+      ['deleteGameSession', () => store.deleteGameSession(darts, entry), undefined],
+      ['restoreEntry', () => store.restoreEntry(run, entry), undefined],
+      ['setEntryVisibility', () => store.setEntryVisibility(run, entry, 'public'), OK_NO],
+      ['toggleMilestone', () => store.toggleMilestone(reno, 'm1'), OK_NO],
+      ['addMilestone', () => store.addMilestone(reno, 'Tile'), OK_NO],
+      // The singletons and the check-ins were already refused with no account.
+      ['savePreferences', () => store.savePreferences({ theme: 'dark' }), undefined],
+      ['saveProfile', () => store.saveProfile({ displayName: 'Alex' }), OK_NO],
+      ['recordReferral', () => store.recordReferral(MIRA), { ok: false, reason: 'signedOut' }],
+      ['createCheckin', () => store.createCheckin({ name: 'Evening' }), null],
+      ['startOccurrence', () => store.startOccurrence('evening'), null],
+    ]
+    for (const [name, call, want] of calls) {
+      // Each against the state just before it, so a failure names its own call.
+      const before = store.getTrackerState()
+      const got = await call()
+      ok(eq(got, want), `${name} refuses with ${JSON.stringify(want)} (got ${JSON.stringify(got)})`)
+      ok(store.getTrackerState() === before, `${name} changed nothing in the store`)
+    }
+    ok(ops.size === 0, `nothing reached the outbox (${ops.size})`)
+    ok(toasts.length === 0, `nothing was toasted (${JSON.stringify(toasts.map((t) => t.message))})`)
+    ok(!store.isFollowing(MIRA) && !store.isLiked(ENTRY) && !store.isBlocked(MIRA), 'no follow, like or block reads back')
+    ok(store.getTrackerState().status === 'idle' && store.getTrackerState().trackers.length === 0, 'the store never started')
+  })
+
+  await group('trackerStore · refused writes', async () => {
+    const store = bundled
     const toasts = globalThis.__checkToasts
     const nav0 = Object.getOwnPropertyDescriptor(globalThis, 'navigator')
     Object.defineProperty(globalThis, 'navigator', { value: { onLine: true }, configurable: true, writable: true })
@@ -702,6 +1142,177 @@ else
       else delete globalThis.navigator
     }
   })
+}
+
+await group('auth · the sign-in nonce, pure (A4)', () => {
+  const R = oauth.readCallbackQuery
+  ok(eq(R('?x=1&signin=n1&session=T&did=D'), { found: true, session: 'T', did: 'D', signin: 'n1', error: '', search: '?x=1' }), 'the callback’s params, and the query without them')
+  ok(eq(R('?signin=n1?error=access_denied'), { found: true, session: '', did: '', signin: 'n1', error: 'access_denied', search: '' }), 'the backend’s error redirect on a query (?signin=…?error=…)')
+  ok(eq(R('?tab=1&signin=n1?error=x'), { found: true, session: '', did: '', signin: 'n1', error: 'x', search: '?tab=1' }), 'the page’s own query kept')
+  ok(R('').found === false && R('?group=at%3A%2F%2Fx').found === false && R('?session=').found === true, 'found: any of them there, even empty')
+  const W = oauth.SIGN_IN_WINDOW_MS
+  const t0 = 1_800_000_000_000
+  let p = oauth.addPendingSignIn(null, 'n1', t0)
+  p = oauth.addPendingSignIn(p, 'n2', t0 + 1000)
+  ok(eq(p.map((x) => x.nonce), ['n1', 'n2']), 'two sign-ins started (two tabs)')
+  const c1 = oauth.claimPendingSignIn(p, 'n1', t0 + 60_000)
+  ok(c1.ok && eq(c1.pending.map((x) => x.nonce), ['n2']), 'one comes back: good once, the other kept')
+  ok(!oauth.claimPendingSignIn(c1.pending, 'n1', t0 + 61_000).ok, 'the same nonce again is refused')
+  ok(!oauth.claimPendingSignIn(p, 'n1', t0 + W).ok, `refused once ${W / 60000} minutes have passed`)
+  ok(!oauth.claimPendingSignIn(p, 'nope', t0).ok && !oauth.claimPendingSignIn(p, '', t0).ok && !oauth.claimPendingSignIn(p, null, t0).ok, 'an unknown or empty nonce is refused')
+  ok(!oauth.claimPendingSignIn([{ nonce: 'n9' }, 'junk', null, { nonce: 'n8', at: 'x' }], 'n9', t0).ok, 'a malformed list names nothing')
+  ok(!oauth.claimPendingSignIn([{ nonce: 'n7', at: t0 + 10 * 60_000 }], 'n7', t0).ok, 'nor one dated in the future')
+  let many = []
+  for (let i = 0; i < 9; i++) many = oauth.addPendingSignIn(many, `m${i}`, t0 + i)
+  ok(many.length === 5 && many[4].nonce === 'm8', 'the newest five are kept')
+})
+
+// The client itself, bundled with its backend URL set, against a fake
+// window, storage and backend: the sign-in fixation of A4.
+async function bundleOAuthClient() {
+  const out = await esbuild.build({
+    entryPoints: [path.join(ROOT, 'oauth-client-backend.js')],
+    bundle: true,
+    write: false,
+    format: 'esm',
+    platform: 'node',
+    logLevel: 'silent',
+    define: { 'import.meta.env': '{"VITE_BACKEND_URL":"https://bff.test"}' },
+  })
+  return import(`data:text/javascript;base64,${Buffer.from(out.outputFiles[0].text).toString('base64')}`)
+}
+if (esbuild) {
+  await group('auth · initialize() takes a token only back from its own sign-in (A4)', async () => {
+    const { BackendOAuthClient } = await bundleOAuthClient()
+    const fakeStorage = () => {
+      const m = new Map()
+      return { getItem: (k) => (m.has(k) ? m.get(k) : null), setItem: (k, v) => m.set(k, String(v)), removeItem: (k) => m.delete(k), keys: () => [...m.keys()], _m: m }
+    }
+    const saved = {}
+    for (const k of ['window', 'localStorage', 'sessionStorage', 'fetch']) saved[k] = Object.getOwnPropertyDescriptor(globalThis, k)
+    const put = (k, v) => Object.defineProperty(globalThis, k, { value: v, configurable: true, writable: true })
+    const local = fakeStorage()
+    const replaced = []
+    const asked = []
+    // location.href is where the page is, or (signIn assigns it) where it goes.
+    let href = ''
+    const win = {
+      location: {
+        origin: 'https://app.test',
+        get href() {
+          return href
+        },
+        set href(v) {
+          href = v
+        },
+        get pathname() {
+          return new URL(href).pathname
+        },
+      },
+      history: { replaceState: (_s, _t, url) => replaced.push(url) },
+    }
+    const at = (to) => {
+      href = to
+      replaced.length = 0
+      asked.length = 0
+    }
+    put('window', win)
+    put('localStorage', local)
+    put('sessionStorage', fakeStorage())
+    put('fetch', async (url, init) => {
+      const bearer = String(init?.headers?.Authorization || '').replace(/^Bearer /, '')
+      asked.push({ url: String(url), bearer })
+      const known = { MINE: 'did:plc:me', T1: 'did:plc:alice', EVIL: 'did:plc:evil' }
+      const did = known[bearer]
+      return { ok: !!did, status: did ? 200 : 401, json: async () => (did ? { authenticated: true, user: { did, handle: 'x.test' } } : { authenticated: false }) }
+    })
+    try {
+      // A shared link carrying someone's token, in a browser with no session.
+      at('https://app.test/profile/did:plc:mira?session=EVIL&did=did:plc:evil&x=1')
+      let r = await new BackendOAuthClient().initialize()
+      ok(!r.authenticated && asked.length === 0, 'a stranger’s link signs nobody in, and asks the backend nothing')
+      ok(eq(replaced, ['/profile/did:plc:mira?x=1']), `the params come off the address (${replaced.join(', ')})`)
+      ok(!local.keys().some((k) => k.startsWith('tracker-backend-session-') || k === 'tracker-backend-did'), 'no token is stored')
+
+      // The same link in a browser already signed in: the session stands.
+      local.setItem('tracker-backend-did', 'did:plc:me')
+      local.setItem('tracker-backend-session-did:plc:me', 'MINE')
+      at('https://app.test/profile/did:plc:mira?session=EVIL&did=did:plc:evil')
+      r = await new BackendOAuthClient().initialize()
+      ok(r.authenticated && r.session.did === 'did:plc:me' && asked[0]?.bearer === 'MINE', 'signed in already: still you, on your own token')
+      ok(local.getItem('tracker-backend-did') === 'did:plc:me' && local.getItem('tracker-backend-session-did:plc:evil') == null, 'the stranger’s token is not stored')
+      ok(eq(replaced, ['/profile/did:plc:mira']), 'and comes off the address')
+      local.removeItem('tracker-backend-did')
+      local.removeItem('tracker-backend-session-did:plc:me')
+
+      // A real round trip: signIn() puts a nonce on the way back.
+      at('https://app.test/sign-in')
+      new BackendOAuthClient().signIn('alice.test', { redirectPath: '/profile/did:plc:mira/check-ins?tab=1&signin=old&session=S' })
+      const login = new URL(win.location.href)
+      const back = new URL(login.searchParams.get('redirect_uri'))
+      const nonce = back.searchParams.get('signin')
+      ok(login.origin === 'https://bff.test' && login.pathname === '/oauth/login' && login.searchParams.get('handle') === 'alice.test', 'to the backend’s /oauth/login')
+      ok(back.origin === 'https://app.test' && back.pathname === '/profile/did:plc:mira/check-ins' && back.searchParams.get('tab') === '1', 'back to the page, its query kept')
+      ok(/^[0-9a-f]{32}$/.test(nonce || '') && !back.searchParams.has('session') && back.searchParams.getAll('signin').length === 1, 'carrying a fresh nonce and none of the trip’s old params')
+      ok(String(local.getItem('tracker-backend-signin')).includes(nonce), 'the nonce is kept in localStorage (another tab may get the return)')
+      // The backend keeps that query and adds the session (backend/api/oauth/callback.js).
+      back.searchParams.set('session', 'T1')
+      back.searchParams.set('did', 'did:plc:alice')
+      at(back.toString())
+      r = await new BackendOAuthClient().initialize()
+      ok(r.authenticated && r.session.did === 'did:plc:alice' && asked[0]?.bearer === 'T1', 'back with its nonce: signed in')
+      ok(eq(replaced, ['/profile/did:plc:mira/check-ins?tab=1']), `the trip’s params come off (${replaced.join(', ')})`)
+      ok(local.getItem('tracker-backend-signin') == null, 'the nonce is spent')
+      // The browser asks for the callback again (a reload): the stored session carries it.
+      at(back.toString())
+      r = await new BackendOAuthClient().initialize()
+      ok(r.authenticated && r.session.did === 'did:plc:alice' && asked[0]?.bearer === 'T1', 'a repeat of the same return still lands signed in, on the stored token')
+      local.removeItem('tracker-backend-did')
+      local.removeItem('tracker-backend-session-did:plc:alice')
+
+      // Too late: a nonce older than the window is refused.
+      at('https://app.test/profile/did:plc:mira')
+      const realNow = Date.now
+      new BackendOAuthClient().signIn('alice.test')
+      const late = new URL(new URL(win.location.href).searchParams.get('redirect_uri'))
+      late.searchParams.set('session', 'T1')
+      late.searchParams.set('did', 'did:plc:alice')
+      Date.now = () => realNow() + oauth.SIGN_IN_WINDOW_MS + 1000
+      try {
+        at(late.toString())
+        r = await new BackendOAuthClient().initialize()
+      } finally {
+        Date.now = realNow
+      }
+      ok(!r.authenticated && asked.length === 0 && eq(replaced, ['/profile/did:plc:mira']), 'a return after the window signs nobody in')
+
+      // The host refused: the error is read past the nonce's '?'.
+      new BackendOAuthClient().signIn('alice.test', { redirectPath: '/profile/did:plc:mira' })
+      const refused = new URL(win.location.href).searchParams.get('redirect_uri')
+      at(`${refused}?error=access_denied`)
+      const c = new BackendOAuthClient()
+      r = await c.initialize()
+      ok(!r.authenticated && c.authError === 'access_denied', `the host’s error is still read (${c.authError})`)
+      ok(eq(replaced, ['/profile/did:plc:mira']) && local.getItem('tracker-backend-signin') == null, 'its nonce is spent and the address clean')
+    } finally {
+      for (const [k, d] of Object.entries(saved)) {
+        if (d) Object.defineProperty(globalThis, k, d)
+        else delete globalThis[k]
+      }
+    }
+  })
+}
+
+await group('share · /s never forwards the OAuth trip’s params (A4)', async () => {
+  const dest = async (to, extra = '') => {
+    const res = share.default(new Request(`https://app.test/s?title=Run&to=${encodeURIComponent(to)}${extra}`))
+    const html = await res.text()
+    return (html.match(/http-equiv="refresh" content="0; url=([^"]*)"/) || [])[1]?.replace(/&amp;/g, '&')
+  }
+  const got = await dest('/profile/did:plc:mira?session=TOKEN&did=did:plc:evil&signin=n1&error=e&tab=1', '&ref=jonas')
+  ok(got === '/profile/did:plc:mira?tab=1&ref=jonas', `session, did, signin and error dropped, the rest kept (${got})`)
+  ok((await dest('/challenge/did:plc:jonas/c1')) === '/challenge/did:plc:jonas/c1', 'a plain address passes')
+})
 
 if (failures.length) {
   console.error(failures.map((f) => `FAIL ${f}`).join('\n'))

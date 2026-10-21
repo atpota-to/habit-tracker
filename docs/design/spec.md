@@ -1,8 +1,8 @@
 # Concept D: design spec
 
-**Status: binding for all new UI.** This replaces Multitrack (`docs/multitrack.md`),
-which still describes the UI that ships today and stays frozen until cutover:
-fix its bugs, don't extend it, and never import from it into the new UI.
+**Status: binding for all UI.** Concept D replaced the Multitrack UI in the swap
+(plan P2.11, D-7). Multitrack's docs and the ones before it were removed at
+P7.1; nothing in the code follows them.
 
 "Concept D" is a working name (it was the fourth of four concepts, "Check-in").
 Rename it freely; the files don't depend on the name.
@@ -92,9 +92,8 @@ on top of these places.
 
 ## 3. Tokens
 
-Implement these as CSS custom properties in one tokens file for the new UI.
-Names are proposals; values come from the artboards. Never hardcode a hex in a
-component.
+These are CSS custom properties in one file, `src/ui/tokens.css`, light and
+dark. Values come from the artboards. Never hardcode a hex in a component.
 
 ### 3.1 Neutrals (light)
 
@@ -217,7 +216,8 @@ the solid alone to be found.
 - **Display:** Gabarito, 700 to 800. Headings, big numbers, buttons, segment labels.
 - **Text:** Rethink Sans, 400 to 800. Everything else.
 - `font-variant-numeric: tabular-nums` everywhere.
-- Both are on Google Fonts. Self-host them for the offline PWA (plan, Phase 2).
+- Both are self-hosted for the offline PWA (`src/ui/fonts.css`, from
+  `@fontsource`), only the weights above.
 
 | Role | Size / line | Weight | Where |
 |---|---|---|---|
@@ -298,21 +298,27 @@ One breakpoint: **1000px** (the same as today's `useIsMobile`).
   `flex: 1 1 300–340px`. The rail wraps below the main column when narrow.
 - **Inspector** on Trackers: a 340px white panel for the selected tracker,
   with its primary action at the bottom.
-- **Focus mode** for the check-in and for creating a tracker: no sidebar. A top
+- **Focus mode** for the check-in, creating a tracker and the other flows
+  (first run, a new challenge or group): no sidebar. A top
   bar with the way out (Leave or Cancel, `Esc`), progress or the title, and the
   step count. The check-in centres its card between two 240px side columns
   (queue, context).
 - Below 1000px the sidebar hides and the tab bar appears, side columns that
   only add context hide, and wide tables scroll sideways inside their card.
+- Signed out, a public page has neither tab bar nor sidebar: one bar with
+  the way in, the foot on a phone and a banner on desktop (§6, "Signed-out
+  public pages").
 
 ## 5. Components
 
-Build these as presentational components (no store or service imports), in a
-new folder (the plan proposes `src/ui/`). Each entry names its artboard.
+These are presentational components (no store or service imports) in
+`src/ui/`; `src/ui/README.md` documents each one. Each entry names its
+artboard.
 
 **Shell**
 - `TabBar` (phone) and `Sidebar` (desktop), driven by the same four
-  destinations. `aria-current="page"` on the active one. D1, DD1.
+  destinations. `aria-current="page"` on the active one's own page,
+  `"true"` on its sub-pages. D1, DD1.
 - `FocusBar`: Leave/Cancel, progress or title, step count. DD2, DD4.
 
 **Actions**
@@ -390,8 +396,8 @@ new folder (the plan proposes `src/ui/`). Each entry names its artboard.
     A counter's + stays a step (`stepCounter`).
   - **Workout (dataset):** "Same as Thursday?" with last session's rows,
     "Log the same again" or "Change it first". D2c.
-  - **Yes/no, count, note, clock:** not drawn. Build them from the same
-    anatomy (§10.3) and add an artboard if the result needs review.
+  - **Yes/no, count, note, choice, clock, project, game:** not drawn. Built
+    from the same anatomy (§10.3); add an artboard if the result needs review.
 - `UndoStrip`: "Mood: Good · Undo · Add a note", `role="status"`, stays until
   the next answer. D2b, DD2.
 - `Progress`: one segment per card, done in white, the current one in the
@@ -401,7 +407,8 @@ new folder (the plan proposes `src/ui/`). Each entry names its artboard.
 **Overlays and feedback**
 - `Sheet` (phone) / `Dialog` (desktop, not drawn: §10.4): `role="dialog"`,
   `aria-modal`, labelled by its title, focus moves in on open and back on
-  close, Esc closes, the page behind is `inert`. D4b, D14.
+  close (to `<main>` when its opener has gone), Esc closes, the page behind
+  is `inert`. D4b, D14.
 - `FeedCard`: neutral avatar, name (link to the profile), "Evening check-in ·
   20:12", the logged items as chips on their tints (only what was logged, only
   what is public), each note attached to its tracker ("On Run · Canal loop"),
@@ -413,39 +420,88 @@ new folder (the plan proposes `src/ui/`). Each entry names its artboard.
 
 ## 6. Screens
 
-Routes marked "keep" already exist and have been shared publicly (Bluesky
-posts, OG cards, referral links), so they must keep resolving. Others are
-proposals; record the final route here when a screen lands.
+Every screen below is built. `app/routes.jsx` is the one route table and
+`app/nav.js` builds the paths; this table maps them. Routes marked "keep"
+have been shared publicly (Bluesky posts, OG cards, referral links) or are
+opened from outside the app (a reminder, Stripe's checkout), so they must
+keep resolving. A screen no artboard draws is built from the primitives;
+the comment at the head of its file names any artboard it borrows from.
 
 | Screen | Artboards | Route | Notes |
 |---|---|---|---|
 | Home | D1, DD1 | `/` | Hero + still to come; ledger and rails on desktop |
 | Home, next morning | D1b | `/` | A check-in not finished last night stays open until noon |
-| Home, nothing due or no check-ins | not drawn | `/` | Today's trackers, each logged in one tap; the next check-in if there is one |
-| Check-ins | not drawn | `/check-ins`, `/check-ins/:id` | List, create, edit: name, trackers and order, schedule, this device's times, reminders |
-| Check-in card | D2, D2b, D2c, DD2 | `/check-in/:id` | `:id` names the check-in (e.g. `evening`) |
-| Check-in done | D3 | `/check-in/:id/done` | Every answer changeable; says what's public |
-| Trackers, list | D4 | `/trackers` | Grouped by check-in; one-tap actions |
-| Trackers, board | D5, DD3 | `/trackers/board` | Tiles; inspector on desktop |
-| A tracker | D6, DD3 inspector | `/profile/:actor/:nsid/:rkey` (keep) | Also the `/space/…` form (keep) |
-| Log something | D4b | sheet over the current route | Today, yesterday or a picked day |
+| Home, nothing due or no check-ins | not drawn | `/` | Today's trackers, each logged in one tap; the next check-in if there is one, else a quiet "Set up a check-in" |
+| Check-ins | not drawn | `/check-ins`, `/check-ins/:id` (`new` makes one) | The list, Change the order, Pause check-ins; one check-in's name, trackers with their order and questions, schedule, this device's times, reminders on this device, pause or delete |
+| Check-in card | D2, D2b, D2c, DD2 | `/check-in/:id` (keep: a reminder opens it) | `:id` names the check-in (e.g. `evening`) |
+| Check-in done | D3 | `/check-in/:id/done` | Every answer changeable; says what's public; Share to Bluesky beside Done |
+| Trackers, list | D4 | `/trackers` | Grouped by check-in, or by folder (`?group=folder`, where folders are made and edited); one-tap actions; search; archived trackers folded at the foot |
+| Trackers, board | D5, DD3 | `/trackers/board` (redirect `/insights`) | Tiles; inspector on desktop; your boards and their charts in the Board select (`?board=<rkey>`, D-4) |
+| A tracker | D6, DD3 inspector | `/profile/:actor/:nsid/:rkey` and its `/space/…` form (keep) | `…/history` the whole history, `…/log` the page with the log sheet open; someone else's is read only, with Track this too |
+| Tracker settings | not drawn | the permalink plus `/edit`, `/edit/:section` | Below |
+| Log something | D4b | sheet over the current route | Today, yesterday or a picked day; opened without a tracker, it asks which first |
 | New tracker | D7–D10, DD4 | `/trackers/new` (keep) | Four steps; previews where it will show; or "Set everything on one page" (not drawn) |
-| First run | D0a, D0b | shown by the shell when `onboardedAt` is unset | Ends by offering the first check-in |
+| First run | D0a, D0b | no route: the gate shows it in focus mode | Three steps (§10.14); ends by offering the first check-in |
 | Friends | D11, DD5 | `/friends` (redirect `/feed`) | Following · All · Discover |
+| A check-in and its replies | D11, DD5 (the thread) | `/activity/:did/:rkey` (keep), or the entry's permalink | The feed card with its thread open |
 | Groups and challenges | D12 | `/friends/groups` (redirect `/challenges`) | |
-| A challenge | D13 | proposal: `/challenge/:did/:rkey` | |
+| A group | not drawn | `/friends/groups?group=<space uri>` | Its challenges and standings, members, delete |
+| A challenge | D13 | `/challenge/:did/:rkey`; shared links open its record permalink (keep) | Also its `/space/…` form |
 | Join a challenge | D14 | sheet over the challenge | Decision D-3 |
-| Someone's profile | D15 | `/profile/:actor` (keep) | Track this too |
-| You | D16 | `/profile` (keep) | Level, badges, settings rows |
+| Start something together | not drawn | `/friends/groups/new` (redirect `/challenges/new`) | A flow: what it counts, the rules, who it is for |
+| New group | not drawn | `/friends/groups/new-group` | A flow on one page |
+| Someone's profile | D15 | `/profile/:actor`, `/profile/:actor/:tab` (keep) | Track this too; tabs `check-ins` and `badges` (none is Trackers), lists `followers` and `following`; your own DID or handle opens You, except its two lists |
+| You | D16 | `/profile` (keep) | Level, badges, followers and following, settings rows (§10.15), All settings |
+| Edit profile | not drawn | `/profile/edit` | |
+| Settings | not drawn (D16's rows) | `/settings` (keep: Stripe's checkout returns here) | You's rows under headings, plus the few that live only here |
+| Blocked accounts | not drawn | `/settings/blocked` | |
+| Private spaces | not drawn | `/settings/spaces` | |
+| Invite friends | not drawn | `/settings/invites` | |
+| Notifications | not drawn | `/notifications` | |
+| Achievements | not drawn | `/achievements` | |
+| Leaderboard | not drawn | `/leaderboard` | |
+| Landing | not drawn | `/` signed out | |
+| Sign in | not drawn | `/sign-in` (keep) | Returns to the address it was opened at; at `/sign-in`, to the page that sent it there (`/` with none) |
+| Create an account | not drawn | `/create-account` (keep) | |
+| Share to Bluesky | not drawn | sheet over the current route | The composer (`app/Composer.jsx`) |
+| Report | not drawn | sheet over the current route | `screens/moderation/ReportSheet.jsx` |
+| Not found | not drawn | any other address | |
 
-Also keep: `/activity/:did/:rkey`, the `/s` share route (`api/share.js`),
-`?ref=` capture in `main.jsx`, and the OAuth callback paths.
+Signed out (`app/gate.js#signedOutView`), `/` is the landing and
+`/create-account` Create an account, and four kinds of address are public
+pages, read only (`app/nav.js#publicPageOf`; D-22, "Signed-out public pages"
+below): someone's profile with its tabs and people lists
+(`/profile/:actor[/:tab]`, a DID or a handle, yours too), a tracker's
+permalink and its `/history`, a challenge (`/challenge/:did/:rkey` or its
+permalink) and a check-in (`/activity/:did/:rkey` or the entry's
+permalink). Every other address shows the sign-in there and returns to it:
+`/profile`, `/profile/edit` (in any case), a tracker's `/log` and
+`/edit[/:section]`, a folder, the `/space/…` form (a space read needs a
+session), an unknown tab, any other route, and an address with an empty
+segment inside it or a malformed escape. A trailing slash, the query and the
+hash don't change the answer.
 
-Not drawn yet (plan, Phase 6): the logged-out landing and sign-in, the running
-clock, projects, games, lists and journals with images, charts and dashboards,
-auto-tracking setup, folders, spaces, notifications, moderation, achievements,
-composing to Bluesky, supporters and referrals, the leaderboard, export, dark
-mode.
+Check-ins, Settings and its pages, Notifications, Achievements and the
+leaderboard sit under You (`app/nav.js#tabForPath`). Other old addresses go
+somewhere near: `/challenges/…` to Groups and challenges, `/folder/…` to
+Trackers, and `/log`, `/quick-log` and `/record` to Home (`app/routes.jsx`
+REDIRECTS). A folder's permalink opens Trackers grouped by folder.
+
+Also keep the `/s` share route (`api/share.js`, which never forwards the
+OAuth trip's own params) and the `?ref=` capture in `main.jsx`. From the
+sign-in pages, OAuth returns to the address they were opened at, or the page
+that sent them (router state `from`), query included
+(`screens/auth/authWords.js#returnPathFor`), and a failure lands on
+`/?error=` (`backend/api/oauth/callback.js`). Signed in, `/sign-in` and
+`/create-account` go to `/`.
+
+Built with no artboard, from the primitives (most in Phase 6): the landing,
+sign-in and create account; the running clock and a time tracker's page;
+projects; games; journals with photos; boards and their charts;
+auto-tracking ("From another app"); folders; private spaces and groups;
+notifications; moderation; achievements and the leaderboard; the Bluesky
+composer; supporters and invites; export. Dark mode is §3.3a. What was
+decided while building them is below.
 
 **Amounts outside a check-in** (decided while building P3.8): when a tracker's
 goal adds up (a sum goal, such as 20 km a week), logging an amount adds it to
@@ -458,32 +514,143 @@ day's total (§5; owner, 2026-10-20).
 `/trackers/new/goal`, `/trackers/new/who` and `/trackers/new/all` (every
 setting on one page); a tracker's settings at its permalink plus `/edit` and
 `/edit/:section` (`details`, `input`, `goal`, `checkins`, `sharing`,
-`connection`, `more`).
+`connection`, `more`). `/trackers/new?kind=auto` opens with From another app
+chosen (a tracker's settings link there to count records), and
+`?in=personal` starts the who step on your private space (Private spaces'
+Just you).
 
 **Decided while building (not drawn).** States are in §10.5.
 
+- **The check-in.** Celebrations (a goal reached, a level up) and an
+  auto-share preview that arrive during the cards wait for the summary. The
+  summary's Share to Bluesky posts only answers from public trackers outside
+  a space, and the streak only when it shows on your profile; a dataset
+  answer posts its rows' names, and with nothing public answered it posts the
+  check-in alone. It isn't offered when nothing was answered, nor while
+  questions are still to ask.
 - **Log sheet.** A form's repeat fills the last session's first row: "Same
   as Thursday" for a one-row session, "Same as Thursday's Squat" when it had
   several. An empty picker says why: every tracker is archived (See archived
   trackers), the rest log themselves or are projects, or there are none (New
   tracker for both), or the first load failed (Try again).
 - **Check-ins list.** On a phone, New check-in and Change the order stack
-  full width in one column.
+  full width in one column. Pause check-ins pauses them all until a date; a
+  check-in's own page pauses or deletes that one.
 - **Trackers.** With no trackers the empty card offers Show me ideas on a
-  phone (the header's New makes one) and New tracker beside it on desktop.
-  With every tracker archived the list says so above the Archived group,
-  opened, and the board keeps its Board select while boards exist (Group by,
-  Show and New board go). Add a chart with nothing to chart offers only
-  Cancel. An empty project page has no foot (the Steps add field is the way
-  on), and a tracker with nothing ever logged prints no words beside its
-  month.
-- **Groups and challenges.** On desktop (D12) the rail puts Start something
-  together above Starting soon, so Starting soon arriving never moves the
-  primary. A streak challenge counts days ("You 5 days", "2 days to 1st.").
-  Home's rail card for a public board the AppView answered empty says
-  "Standings come online soon." until a read this session proves the AppView
-  live, then the challenge page's "Nobody else has logged anything for it
-  yet."
+  phone, which replays first run (the header's New makes one), and New
+  tracker beside it on desktop. With every tracker archived the list says so
+  above the Archived group, opened, and the board keeps its Board select
+  while boards exist (Group by, Show and New board go). Add a chart with
+  nothing to chart offers only Cancel. An empty project page has no foot
+  (the Steps add field is the way on), and a tracker with nothing ever
+  logged prints no words beside its month.
+- **One glyph and colour per tracker.** The artboards draw line glyphs, never
+  the emoji. The glyph comes from a tracker's emoji, else a word in its name,
+  else how it is logged, else its substrate
+  (`utils/trackerGlyph.js#glyphNameFor`), and its colour is its label, else
+  grey (`#colorIdOf`); every screen draws the same pair.
+- **The running clock.** One clock runs at a time: starting one stops and
+  logs the one running, and says so (a check-in's clock card warns first:
+  "Starting it stops Reading at 42m."). Its strip sits above the tab bar on
+  a phone, at the top on a page with its own bottom bar, and sticky at the
+  top of the content column on desktop; it hides on its own tracker's page.
+  A space tracker's clock stays on this device ("Only on this device"). Stop
+  says what it logged ("Logged 42m of Reading").
+- **A time tracker.** Under the head, the clock running here (Discard, with
+  Undo) or a double stop to resolve ("Keep this stop"; the toast "A timer was
+  stopped on two devices" · Resolve opens the page on that card). After the
+  rows, this week by category and today's sessions, each with Edit and
+  Delete. The foot is the category, Start or Stop, and Add past; the category
+  is one segmented row while its words fit whole, else a select.
+- **A project.** Each step is a checkbox, in order. A linked step ticks
+  itself and reads "Done · linked to …": read only, still in the tab order. A
+  broken link says so, with Relink. Under the steps, the pace against the
+  finish-by date, then Add a step. Edit steps renames, moves, links, unlinks
+  and removes (with Undo). Its check-in card is §10.3.
+- **A game.** The foot is Start a match and Log a past one; in a match, End
+  as a win, End the match, or a sheet that asks how it ended. Rounds are a
+  table; darts cricket scores a turn at a time on the grid of 20 down to 15
+  and the bull. History
+  corrects a finished match. Once matches exist, the format and the column
+  the score adds up are fixed. Its check-in card is §10.3.
+- **Journals** (a list tracker's page). Entries by day, 25 at a time, then
+  "Show older entries". A photo opens the viewer (Previous, Next, ← and →).
+  Edit is the log sheet; Delete has Undo, but an entry with photos asks first
+  and has no Undo, everywhere (`utils/entryActions.js`). Up to four photos,
+  none in a private space.
+- **Boards and charts** (D-4). A board's ⋯ holds Rename, Share to Bluesky and
+  Delete; the new-board sheet says a board is kept off your profile. A chart
+  is a line, bars by day, week, month or year, a calendar, or one figure,
+  with an optional goal line; "Days the goal was met" is offered only with a
+  per-period goal. Arrange moves charts with Move up and Move down. On a
+  phone the Board select and New board get a row above D5's; with no boards
+  yet, New board waits at the end of the board.
+- **Folders** (D-13). Grouped by folder, the list has New folder, and each
+  folder's ⋯ has Edit folder and Delete folder (its trackers stay). The sheet
+  sets the name, the trackers (only those in the public repo) and their
+  order.
+- **Tracker settings.** More: Duplicate, Archive or Unarchive, Export (CSV,
+  JSON), and Delete, which says how many entries go with it. Sharing: who
+  sees it, who can like and reply (the five modes, your default marked) and
+  posting to Bluesky; off your profile, the opt-in says its posts are public
+  on Bluesky anyway, and a tracker in a space prints the hard stop instead.
+  From another app: what it counts and since when, Change, Bring in past
+  history, and Disconnect (what it counted stays).
+- **Friends.** Pull down on a phone to read the feed again. Discover lists
+  other people's public trackers, searchable and narrowed by kind, each a
+  Track this too away. DD5's "You follow them on Bluesky" card hides while
+  there is nobody to show (the AppView dark, or none of them here yet).
+- **Groups and challenges.** On desktop (D12 draws the phone) the rail puts
+  Start something together above Starting soon, so Starting soon arriving
+  never moves the primary; Starting soon hides while the AppView has none.
+  A challenge paints with its own colour, else its template's, else the
+  tracker you count it with (`utils/groups.js#challengeColor`). Gaps name
+  ranks ("4.4 km to 2nd", "6.3 km ahead of 2nd", "Level with 1st"); a
+  streak challenge counts days ("You 5 days", "2 days to 1st."). Home's rail
+  card for a public board the AppView answered empty says "Standings come
+  online soon." until a read this session proves the AppView live, then the
+  challenge page's "Nobody else has logged anything for it yet." A
+  challenge's More holds edit (each field locked with its reason once it
+  starts or someone else joins) and delete for its owner, leave (one joined
+  with a copy offers "Also delete my copy (12 entries)", off by default),
+  and Report on someone else's. On desktop its head is a rounded card and
+  the board sits beside a rail card for the tracker you count it with.
+  Start something together is three steps; New group is one page, and a
+  group left half made offers Finish it.
+- **You.** On desktop the head runs across the top, Settings fills the main
+  column and the level and badges sit in a 340px rail; from 1000 to about
+  1260px the level card and badges sit side by side above Settings. Its rows
+  beyond D16's are §10.15. The Settings page adds Post to Bluesky as you
+  log, Vibrate on a tap (on a touch device that can), Agent access, Replay
+  first run and the version.
+- **Edit profile** uses first run's words: Picture, Choose a picture (and
+  Banner, Choose a banner), About you, and offline "You're offline. A picture
+  needs a connection to save. The rest saves now and syncs later." (first
+  run's line leaves out "You're offline.").
+- **Notifications.** Newest first, grouped by day; each line names the person
+  ("Sam Lee replied") and opens what it is about. A moment after the page
+  opens everything is marked seen; read state is per device.
+- **Achievements** puts its one privacy sentence before the badge choice:
+  "The badge you wear is public. It shows beside your name wherever your
+  level does." A level-up is a toast, never a modal ("Level 7 · Committed",
+  with See it opening Achievements). The leaderboard sits under You, reached
+  from Achievements.
+- **The composer.** The budget reads "275 left" ("167 left, mentions
+  included"); mentions are removable; then the link card, Copy link and
+  Post. Posted, it toasts "Shared to Bluesky" with View. A tracker's first
+  auto-share opens it as a preview, and only posting it is consent: Not now,
+  Esc, the scrim and the close button skip that one post. Every shared link
+  is public, a permalink or your profile, never the Board, and a post about a
+  tracker off your profile says it is public on Bluesky anyway.
+- **Report and block.** The report sheet's privacy sentence sits in its
+  head, which never scrolls. A lapsed sign-in turns Send into Sign in and
+  keeps the draft. Beside every Block: "You won't see each other's check-ins,
+  likes or replies here. They aren't told, but blocks are public records, as
+  on Bluesky." Block has Undo.
+- **Invites.** Share your link (Copy your link where there is no share
+  sheet) and Post the invite on Bluesky. The count comes from the AppView,
+  never a made-up figure; the ladder shows only rewards that exist (D-23).
+  One privacy sentence: who joined through your link is public.
 - **Landing.** On desktop the This week card keeps DD1's card width (786px),
   left-aligned. On a phone Create an account and Sign in share the foot in
   equal halves from 360px and stack below it. The private space adds "Spaces
@@ -491,12 +658,73 @@ setting on one page); a tracker's settings at its permalink plus `/edit` and
   can't know whether the visitor's host serves them. A shared link, its query
   included, survives the landing, sign-in and first run, and first run ends
   on it.
-- **Edit profile** uses first run's words: Picture, Choose a picture, About
-  you, and offline "A picture needs a connection to save. The rest saves now
-  and syncs later."
-- **Achievements** puts its one privacy sentence before the badge choice:
-  "The badge you wear is public. It shows beside your name wherever your
-  level does."
+
+- **Signed-out public pages** (D-22, P6.19). A shared link to a profile, a
+  tracker, a challenge or a check-in opens read only for someone who isn't
+  signed in: what the owner's PDS and the public AppView hold, all of it
+  already public on the network, its figures as honest as signed in (a dark,
+  failed or offline AppView says so; no 0 it can't prove). The page sits in
+  the public layout (`app/PublicLayout.jsx`) with one bar holding the way in
+  (`app/PublicBar.jsx`): Create an account (secondary) and Sign in
+  (primary), both links that carry the page, so OAuth returns to it. On a
+  phone the bar is the landing's foot, where the tab bar would be (equal
+  halves at 56px from 360px, stacked below that). On desktop it is a banner across
+  the canvas at the 1120px measure, a hairline under it: the brand, a link
+  to the landing, at the left, and the pair at 52px at the right (the
+  landing's own header keeps its quieter pair: decided in the P6.19
+  review). No
+  sidebar, tab bar, running clock, sync words, shortcuts or sentence.
+  Nothing writes, and nothing links to a page that isn't public: names,
+  standings and invited rows and the people lists lead to profiles, the
+  follower and following counts to the people lists, and Replies on a phone
+  to the check-in's page.
+  - **A profile** has no Follow (in the head or on the people lists), no
+    Track this too and no tile menus; More holds only Open on Bluesky, and
+    Share moves up beside it. Its tabs replace the address rather than push
+    it, so Back never steps through them. Your own DID or handle is just a
+    profile. On desktop it keeps its centred 800px column, Share and More at
+    the right of the back row (decided in the P6.19 review).
+  - **A tracker** is someone else's tracker's page for every tracker, the
+    owner's own included, and `/history` draws the same page. The eyebrow is
+    "Mira Okafor’s tracker" (the handle when there is no name, "Tracker"
+    until the profile answers); no Track this too or its note, no More.
+  - **A challenge** shows its hero, Standings, the people it invites (and
+    "This challenge is invite only…", the one line a visitor's choice turns
+    on) and its notes, with no Share (it posts), More, foot, Invite, note
+    field or "Join it to add a note.", and no note's More. On desktop a rail
+    holding only Invited is named by that card. One that can't be shown says
+    so in a visitor's words ("It may have been deleted, or the link is
+    wrong."; offline "This challenge needs a connection"), never offering to
+    take it off a list.
+  - **A check-in** is its card and replies, with no Like, reply field,
+    privacy sentence or More on the card or a reply. A thread nobody answered
+    says "No replies yet." only once the AppView has proven live this
+    session, else nothing.
+  - **Likes and replies are figures,** not buttons: the outline heart or the
+    bubble and the count, read "4 likes", "2 replies"; nothing while a count
+    is unknown or 0. On a profile's Check-ins, Replies stays a button (the
+    check-in's page on a phone, its thread inline and read only on desktop);
+    the heart beside it looks the same at rest (decided in the P6.19 review).
+  - **Back.** Pushed from another public page, Back pops. Opened cold, a
+    tracker and a check-in go back to the owner's profile ("Profile"), which
+    then counts as the visit's first page; a profile and a challenge are the
+    root of a shared link: on a phone the back slot holds "What is [App
+    name]?" to the landing, drawn as the sign-in page's own top link (no
+    chevron) and carrying the page so the landing's Sign in still returns
+    here, and on desktop nothing (the brand goes there). Never Friends,
+    Groups and challenges or Trackers. A challenge that can't be shown, and
+    a link whose handle no account has (no profile to go back to), offer the
+    same "What is [App name]?" in the card, unless the back slot already is
+    that link.
+  - **The tab** names the page as its h1 does: "Mira Okafor · [App name]",
+    "Followers · Mira Okafor · [App name]", "Run · [App name]", "100 km in
+    November · [App name]", "Mira Okafor’s check-in · [App name]" ("Tracker",
+    "Challenge" or "Check-in" while it loads or can't be shown). Signed in
+    the tab follows the page's h1, as on every page (§8).
+  - **Off your profile** (unlisted) records reached by a direct link show as
+    they do signed in (§7: the record can still be looked up).
+  - A page whose code didn't load leaves out "Your changes are kept" (§10.5).
+    What the pages leave open is §10.24.
 
 ## 7. Copy
 
@@ -519,15 +747,98 @@ setting on one page); a tracker's settings at its permalink plus `/edit` and
 ## 8. Accessibility
 
 - Targets at least 44×44px.
-- `:focus-visible` ring on everything interactive (§3.5).
+- `:focus-visible` ring on everything interactive (§3.5), white on the
+  check-in's dark page (the skip link's too), never cut off by an overflow
+  ancestor (a ring an ellipsis would clip is drawn round the row instead)
+  and never drawn over the words next to it (a feed card's name is ringed
+  round its hit area: round the name alone it would cut into the meta line).
 - Text colours no lighter than `--faint` (5.1:1). `--icon-dim` is for icons only.
   Control boundaries at least 3:1 (§10.1).
 - One `h1` per screen; a `main` landmark; labelled `nav`s; lists are lists;
-  tabular data is a `table`; `aria-current` for the current page, step and row.
+  tabular data is a `table`; `aria-current` for the current page, step and row
+  (in the tab bar and the sidebar `"page"` on a place's own page, `"true"` on
+  its sub-pages). Landmarks are a page's few parts: the headed groups that
+  make up a page's rows (Settings' sections, a journal's days,
+  Notifications' days) are headings over lists, not a region each.
+- A control's name starts with the words it shows and says them in the order
+  they are drawn (WCAG 2.5.3); anything more follows them: "Add past session
+  for Reading", "Cancel the new tracker" (FocusBar's exit on desktop, its Esc
+  hint `aria-hidden` and given as `aria-keyshortcuts`), "Level 9, Committed.
+  340 XP to 10." Words drawn in boxes side by side are read apart (a real
+  space between the boxes: "Water 8 of 8", not "Water8 of 8"), and words
+  added after a drawn word are one run of hidden text over that word, which
+  is `aria-hidden`, so no space comes before the comma ("History, Run", "See
+  all, Groups and challenges", "5, so far"). What is left is §10.25.
+- Every page's tab reads "<the screen's h1> · [App name]" and follows the h1
+  as it changes ("Settings · [App name]", "History, Run · [App name]"): the
+  three layouts run `hooks/useDocumentTitle.js#useHeadingTitle`, which reads
+  the h1 in `<main>` as a reader hears it. A screen whose h1 doesn't say
+  where you are names itself instead (`useDocumentTitle`, which wins while
+  the screen is up): Home ("Home"), the check-in and its summary ("Evening
+  check-in", "Evening check-in summary"), first run ("Welcome"), the landing,
+  the sign-in pages and, signed out, the public pages (§6).
+- A focused control never sits under something drawn over the page (WCAG
+  2.4.11): the tab bar, the running clock strip, a page's own foot or sticky
+  Save, a toast that stays.
+  - Under 1000px the shell sets the document's scroll padding
+    (`app/Shell.module.css`): it clears the tab bar (60px and the home
+    indicator inset), the strip while a clock runs (`--clock-h`) and a 16px
+    gap, or a toast that stays when that is more (`--toast-room`); on a
+    sub-page with its own foot (`data-tabbar="off"`), that foot
+    (`--tabbar-h`) and the gap, or the toast. Both rules sit in `:where()`,
+    so a page's own rule for a taller foot wins.
+  - On a phone `--tabbar-h` is the height of the bar at the page's foot, so
+    toasts sit above it: the shell sets it for a sub-page's one-row foot,
+    and a page with another bar sets its own (a tracker's page measures its
+    foot; a flow's foot, the check-in summary's Done, a sticky Save over the
+    tab bar, the public bar). A flow's foot, a sub-page's and the summary's
+    Done grow under a toast that stays by just its room over them
+    (`--toast-foot-room`); a sticky Save keeps its height. A flow and a
+    sticky Save write their own scroll padding from the bar's height, the
+    gap and a toast that stays.
+  - On desktop, while a toast that stays reaches over the main column, the
+    page's end padding grows by its room, and so does the scroll padding of
+    a page that sets none of its own.
+  - Whatever a page set, `app/useFocusClear.js` scrolls a control that takes
+    keyboard focus behind the strip or a toast that stays clear of it, 24px
+    apart: a grown foot ends 16px above the toast, and the ring draws 5px
+    outside the control.
+- At 320px a reading wraps rather than losing its end (WCAG 1.4.10): a
+  tracker row's name and subtitle take two lines each before an ellipsis,
+  and a challenge row's line wraps with its time words ("13 days left")
+  kept whole.
 - Native inputs wherever possible (radio, checkbox, text). Custom radios use
   `role="radio"` inside a `radiogroup` with arrow-key support.
 - Sheets and dialogs: §5.
-- Live updates: the undo strip is `role="status"`.
+- A route change moves focus to the new screen's `<main>`, unless the screen
+  put it on a field itself; the first page of a visit starts at the skip
+  link. Back to a page (the back link, the browser's Back, Esc out of a
+  flow) returns focus to the control that opened the page you left, else
+  `<main>` (`app/useRouteFocus.js`).
+- A step in a flow moves focus on: New tracker's Next, Back and the one-page
+  switch let go of it, so it lands on `<main>`, named by the new step's h1;
+  first run puts it on the new step's heading, the check-in on the next
+  question (described "Question 3 of 6").
+- Focus never drops to `<body>` when what holds it goes. A sheet whose
+  opener has gone when it closes gives it to `<main>`, and the page may move
+  it on to what took the opener's place (a challenge's Join becomes Log
+  Run). A toast that goes with focus in it gives it to `<main>` (an open
+  sheet keeps it). A profile's Unblock moves it to Follow (Undo, back to
+  Unblock); Show older's last page, to the first card it brought; a Try
+  again whose card goes, to `<main>`.
+- Toasts (WCAG 2.2.1): one waits while focus or the pointer is in it and runs
+  on with the time it had left; one with an action (Undo, See it) is up at
+  least 8s; none stays unless it stands for a state (§10.5).
+- What changes out of sight is said in a polite status (WCAG 4.1.3), always
+  in the page so its next words are announced, and keyed where the same
+  words can come twice: a reply sent ("Reply sent.", offline "Reply saved.
+  It goes when you're back online."), the people picker ("6 people found",
+  "Mira Okafor added, 1 invited", "Mira Okafor removed"), Show older ("18
+  older check-ins"), a step or a category moved ("Fiction moved to 2 of
+  2."), a Next or Create held back ("Pick a kind to continue", which then
+  describes the kinds it focuses), and the check-in's undo strip. A join and
+  an unblock say so in their toast ("You joined Autumn kilometres. Run
+  counts for it.", "Unblocked Mira Okafor.", with Undo).
 - **Keyboard model in the check-in:** 1 to 5 answer a rating; ← goes back;
   N adds a note; L saves it for later; Esc leaves (answers are kept); Space
   starts a check-in from Home; N opens New tracker elsewhere; / focuses search.
@@ -561,16 +872,23 @@ accessibility, product and privacy, a first-time user) led to:
    `#CFCDD8` (1.6:1 on white), below the 3:1 WCAG 1.4.11 asks for when the
    outline is what identifies the control. Use a `--line-field` of at least
    3:1 (`#8C8A96` is 3.4:1), or give fields a sunken fill that is itself 3:1
-   against the page. Check the result against the artboard's weight.
+   against the page. Check the result against the artboard's weight. Built
+   as `--line-field` (`#8C8A96` light, `#77757F` dark, §3.3a).
 2. **Check-in data.** The check-ins record, each tracker's question, the
    per-occurrence record (answers and "No X today") and the streak are new
    data, decided in D-1, D-2 and D-11 and built in plan Phase 1.
-3. **Cards not drawn.** Yes/no, count, note and clock cards follow the
-   `CheckinCard` anatomy: yes/no is two large buttons (Yes · No, not today)
-   and logs on tap; a count is the number with − and + and quick picks; a note
-   is a text area with Log; a clock shows Start/Stop and the elapsed time.
-4. **Desktop dialog not drawn.** Use a centred dialog, max 520px wide, same
-   anatomy as the phone sheet.
+3. **Cards not drawn.** Yes/no, count, note, choice, clock, project and game
+   cards follow the `CheckinCard` anatomy. Yes/no is two large buttons (Yes ·
+   No, not today) and logs on tap. A count is the number with − and +, quick
+   picks and Log. A note is a text area with "Log the note" ("Save the note"
+   when changing it). A choice is its words as picks, logged on tap. A clock
+   shows the category, Start the clock or Stop with the elapsed time, and
+   "Log a time instead" (minutes, with 15m, 30m and 1h picks); last night's
+   catch-up card logs a time. A project offers "Mark <next step> done". A
+   game points to its page, where a game logged that day counts. They need
+   an artboard or an owner review (`src/ui/README.md`, Known gaps).
+4. **Desktop dialog not drawn.** A centred dialog, max 520px wide
+   (`--dialog-max`), same anatomy as the phone sheet.
 5. **States not drawn.** Empty, loading (skeletons), error, offline and
    syncing, as built in P6.18. Errors use ink text with an icon, never red
    text; offline takes the offline icon.
@@ -591,6 +909,9 @@ accessibility, product and privacy, a first-time user) led to:
      row, glyph, name, figure) over the panel's rows; someone else's has an
      eyebrow line and no figure. A linked board loads as tiles. A thread and a
      challenge's notes show a reply-shaped row while their first read loads.
+     Signed in and offline with nothing on the device, the loading screen
+     says "You're offline" ("Your trackers load as soon as you're back
+     online.") and the app opens on its own once back.
    - **A flow's address** (a check-in, its summary, New tracker, a new
      challenge or group) boots as the flow, never inside the tabs, with a way
      out that works (Esc too): a check-in or a form shows the FocusBar with
@@ -599,7 +920,9 @@ accessibility, product and privacy, a first-time user) led to:
      check-in's boot card has the card's own size and place. It does so only
      once someone may be signed in (the session resolved, or this device had
      one); before that the page is plain, since the sign-in may come next.
-     First run's loading has first run's shape.
+     First run's loading has first run's shape. Known gap: the hint is this
+     device's, so a device whose saved session is refused still boots as the
+     flow before the sign-in.
    - **A failed first load** with nothing on the device is a toast that
      stays, with Try again; a screen that draws its own "didn't load" card
      holds the toast back, and the card is announced instead. Offline there
@@ -611,6 +934,12 @@ accessibility, product and privacy, a first-time user) led to:
      When trackers were made since, Trackers and its board show them under
      the line "Your other trackers didn't load." (offline "Your other
      trackers load once you're back online.").
+   - **A lapsed sign-in** is a toast that stays, with Sign in: "You've been
+     signed out. Your changes are kept on this device until you sign in
+     again." (when the server asks for it again, "Sign in again so your
+     changes can sync. They are kept on this device until then."). Offline
+     there is no Sign in: "You've been signed out. Sign in again once you're
+     back online. Your changes are kept on this device."
    - **An absence needs a whole load.** One of your own records the store
      doesn't hold is gone ("This tracker is gone", "This check-in isn't
      here") only after a load this session came back whole. After a failed
@@ -620,12 +949,24 @@ accessibility, product and privacy, a first-time user) led to:
      that handle" ("The link may be mistyped, or the handle may have
      changed."). Your challenges, follows, likes and blocks follow the same
      rule: until they are known, Join, Follow, Track this too, "No challenges
-     yet" and Starting soon wait or say the load failed. A like or reply gate
+     yet" and Starting soon wait or say the load failed. Someone else's
+     tracker or check-in read off its owner's PDS tells the two answers
+     apart: gone ("This check-in is gone", "It may have been deleted, or the
+     link is wrong."), or no answer ("This check-in didn't load", "Its
+     owner's server didn't answer. Try again in a moment.", with Try again;
+     offline "This check-in needs a connection", read again once back).
+     A like or reply gate
      that needs your follow then reads "Likes and replies wait for who you
      follow, which couldn't be loaded." (offline, "…, which loads when
      you're back online."), and a pressed Follow says "Who you follow
      couldn't be loaded." (offline, "Who you follow loads when you're back
      online.").
+   - **The AppView before it answers.** With no AppView configured, a social
+     surface says it is coming online ("Notifications are coming online").
+     Configured but not yet seen answering this session, an empty answer is
+     hedged ("… may still be coming online.") and no count prints a 0. Once
+     any read has come back with rows, an empty answer is a fact
+     (`hooks/useFriendsAppView`, data-map §3.1).
    - **A read that fails where content shows, or would,** is one ink line
      with the alert icon and a text Try again; offline it is the offline
      icon and the offline words, never a Try again. "Needs a connection" is
@@ -633,6 +974,10 @@ accessibility, product and privacy, a first-time user) led to:
      and leads to Friends), and so does a challenge's people count that failed
      on its own: a line in Standings while the board has one row or none,
      which the standings' Try again reads again.
+   - **A control that needs a connection** (architecture rule 8) says
+     offline why it can't act, beside it or when pressed; it never fails
+     silently. Where pressing it is the way to hear why (Post, Send), it
+     stays focusable with `aria-disabled`.
    - **Blocks fail closed** (owner, 2026-10-20). A feed, thread or
      notifications read whose block read failed fails too: it can't say whom
      to leave out. Someone else's profile (its followers and following
@@ -640,6 +985,10 @@ accessibility, product and privacy, a first-time user) led to:
      read answers, and says it didn't load, with Try again, when it fails
      ("This tracker didn't load", "This check-in didn't load"). An AppView outage hides them
      until it answers; a dark (unconfigured) AppView changes nothing.
+   - **A blocked pair.** Someone you blocked shows only "You blocked Mira
+     Okafor", with Unblock. Someone who blocked you shows only "This profile
+     isn't available" ("This tracker isn't available", "This check-in isn't
+     available").
    - **Out of date.** After a refresh that failed, a line over what still
      shows says so, with Try again: "These may be out of date. The server
      didn't answer." on Trackers and its board, "These figures may be out of
@@ -654,40 +1003,81 @@ accessibility, product and privacy, a first-time user) led to:
      tracker wasn't saved", "The server refused it, so it isn't in your
      account. Make it again.", New tracker), and the toasts that said it was
      made and reverted go.
-   - **Toasts** sit above the tab bar on a phone (at the top while a sheet is
-     open) and bottom right on desktop. On the check-in's page they sit at the
+   - **Toasts** sit above the tab bar on a phone (above a page's own foot or
+     a sticky Save, at the top while a sheet is open) and bottom right on
+     desktop, in the band right of the page's main column where one is
+     marked (at least 280px wide, so under about 1240px one can reach over
+     the column's end: item 25), as beside a dialog. Their region is named
+     "Messages". A toast waits while focus or the pointer is in it and runs
+     on with the time it had left; one with an action lives at least 8s;
+     none stays for ever unless it stands for a state. A toast that stays
+     makes room for itself: the page's end and scroll padding grow by it,
+     a page's own foot grows under it on a phone, and a control focused
+     under it is scrolled clear. On the check-in's page they sit at the
      top: on a phone under the FocusBar, over the card's head; on desktop top
      right, beside the card's column, at least 280px wide (between 1000 and
      about 1240px one can cover the end of the progress and the step count,
      never the card). On a phone a toast that stays (no close button: signed
      out, the first load failed) comes first, and what is under the bar (the
      sync words, then the card or the state) moves down under it; a brief
-     toast lays over the card's head for its 3.5s (owner, 2026-10-20). A pressed toast moves focus to `<main>`.
-   - **A page that didn't load** (its code), offline: "This page didn't
+     toast lays over the card's head for its 3.5s (owner, 2026-10-20). A
+     toast that goes with focus in it (pressed, or taken down by what pushed
+     it) moves focus to `<main>`; with a sheet open, the sheet keeps it.
+   - **A page that didn't load** (its code): "Something went wrong" over
+     "This page didn't load. Your changes are kept. Reload to try again.",
+     with Reload; in a flow, Leave is the way out. Signed out (a public page)
+     it is "Reload to try again." alone: a visitor has no changes here. Offline: "This page didn't
      load. It opens when you're back online.", with no Reload; it reloads
-     once when the connection returns.
+     once when the connection returns. An app-wide sheet that can't open
+     closes with a toast: "Couldn't open that. Try again." (offline, "That
+     needs a connection the first time. Try again when you're back
+     online.").
    - **The check-in's own states** are drawn on its page in its colours (a
      primary is the white button, a secondary a chip): your trackers didn't
      load, your check-ins haven't loaded yet, couldn't be saved, isn't here,
      nothing to ask in it, paused, nothing to ask right now. On a phone its
      loading card fills the page at the card's insets, as the boot's does.
 6. **Dark mode not drawn.** It is required (D-5); §3.3a defines it. Shoot
-   every screen in both themes.
-7. **App name.** The sidebar shows "[App name]".
-8. **Keyboard shortcuts setting.** §8 needs a "Keyboard shortcuts" row in
-   You's settings; D16 doesn't draw it. Add it there.
+   every screen in both themes. The installed app's splash is the check-in
+   ink `#17161D` in both themes: a manifest takes one colour, and a white
+   splash on a dark device is the worse jump (`vite.config.js`). Once the
+   page loads, the browser's theme colour follows the theme and the
+   check-in's page (`index.html`'s two metas, `app/theme.js#setChromeColor`).
+7. **App name.** D-14 is open, so the frontend calls the app "[App name]"
+   everywhere it names it: the sidebar, the sign-in pages, the landing,
+   first run, tab titles, posts and link cards, the OG card and share page,
+   `index.html` and the manifest. It is one constant,
+   `src/constants/app.js#APP_NAME` (with `APP_SHORT_NAME`, `APP_TAGLINE` and
+   `APP_DESCRIPTION`), so naming the app is an edit there, plus
+   `ui/shell/Sidebar.jsx`'s `appName` default (`ui/` imports nothing outside
+   itself). The backend is its own project and names the app apart: the
+   OAuth client metadata's `client_name` (`backend/lib/config.js`), which an
+   account's host may show when you sign in, still says "tracker".
+8. **Keyboard shortcuts setting.** D16 doesn't draw a "Keyboard shortcuts"
+   row; You and Settings carry one ("Keyboard shortcuts · On"), kept per
+   device (D-17).
 9. **Check-ins row.** D16's "Check-in times · 07:00 · 20:30" becomes
    "Check-ins · 3", opening the check-in list (§6). Times are per device, so
    the row never shows them as if they were account settings. D16's "Show my
    check-in streak · Only me" becomes "Show my streak on my profile · Off"
    with one line saying check-in records are public (D-10).
-10. **Reminders.** Scheduled and random check-ins need notifications when the
-    app is closed, which needs web push from the backend (plan P6.3). Until
-    then a due check-in appears when you open the app. Copy for `times` and
-    `random` schedules must not promise a reminder before P6.3 lands.
+10. **Reminders.** A `times` or `random` check-in reminds a device by web
+    push once its "Remind me on this device" switch is on there (P6.3,
+    `docs/design/reminders.md`); `anytime` and `count` check-ins have no
+    moment to remind at. Copy promises a reminder only when one can reach
+    this device: the browser supports push, this app's server says reminders
+    are set up, and notifications are allowed (`hooks/useRemindersLive.js`).
+    Otherwise a due check-in shows when you open the app, and the switch says
+    why ("Reminders aren't set up on this app's server yet, so a check-in
+    shows up when you open the app."). The server needs the deploy steps in
+    `docs/SETUP.md` §8.
 11. **Streak wording.** D3 and D1 say "23-day streak" for a daily check-in.
     For a weekly `count` check-in say weeks ("6-week streak"). With several
-    check-ins, Home's streak is the one for the check-in in the hero.
+    check-ins, Home's streak is the one for the check-in in the hero. You's
+    level card shows the longest current streak across your check-ins ("24
+    days checked in") and leaves out D16's "only you see this": the Show my
+    streak row says who sees it (`utils/youSettings.js#yourStreak`,
+    `#streakNote`).
 12. **Ledger row names stay 37px** (owner, 2026-10-20). A row name in the
     week ledger links to its tracker with a hit area that fills DD1's row
     pitch (32px cells, 5px apart), under §8's 44px: the ledger is a desktop
@@ -697,3 +1087,103 @@ accessibility, product and privacy, a first-time user) led to:
     draw them), on a row of their own under the avatar's, so their 44px
     targets and focus rings stay clear of the handle: about 17px under it on
     a phone, against D15's 10px.
+14. **First run's three steps.** D0a and D0b draw two ("1 of 2"). First run
+    has three: D0a's ideas, how friends see you (not drawn: Use Bluesky,
+    Import and edit or Start fresh when there is a Bluesky profile; a
+    picture, Name and About you; an invite still to answer), and D0b's when
+    and who,
+    so the count reads "1 of 3". A replay with a profile and no invite skips
+    the middle step. It opens when a whole online load finds no trackers, no
+    folders and no `onboardedAt` (`utils/onboarding.js#needsOnboarding`), or
+    when replayed (Settings' Replay first run, Trackers' Show me ideas).
+15. **You's rows beyond D16.** You adds rows D16 doesn't draw: Private spaces
+    (where spaces work), Theme, Keyboard shortcuts (§10.8), Notifications,
+    Support the app (where it is set up, or you support it), You were
+    invited (while an invite waits), Invite friends and Sign out, then an
+    All settings link. Pause check-ins and Show my streak come with the
+    first check-in.
+16. **Who can like and reply.** D16's "Who can like and reply · People you
+    follow" keeps its words, with "For new trackers" under it: the default
+    only reaches trackers made after it changes (owner, 2026-10-20;
+    `docs/MODERATION.md` §2). While any tracker in your public repo uses
+    something else, its sheet offers "Use it for all 10 trackers" (those in
+    your public repo).
+17. **Hide my rank.** D13's More names "hide my rank". It isn't offered: no
+    record can hold it.
+18. **"Start any day".** D12's "Start any day · 1.2k joined" needs a rolling
+    window. The challenge lexicon requires `startDate` and `endDate`, so a
+    challenge says when it starts or how long is left instead ("Starts in 2
+    days", "13 days left").
+19. **Folder order.** Folders keep the store's order among themselves and
+    can't be reordered (that needs a lexicon field); the trackers inside one
+    can be.
+20. **Selected and current states** rest on fills under 3:1 (WCAG 1.4.11):
+    Segmented's raised segment, and the current TabBar and Sidebar pill. The
+    other cues are weight and a text colour change. Open for the owner (the
+    P7.3 pass left it to them): add an ink ring, or accept it and record
+    that here (`src/ui/README.md`, Known gaps).
+21. **Boards and spaces.** A board can't hold a chart of a tracker in a
+    private space (the leak rule); boards inside a space are deferred.
+22. **Your data.** The download leaves out your replies, and its sheet says
+    so.
+23. **Leaving a group** you don't own isn't offered: atproto Spaces has no
+    leave call yet.
+24. **Signed-out public pages** (P6.19, §6). What they leave open:
+    - A sign-in started from a public page that fails or is cancelled at the
+      host comes back to the landing (`/?error=`), not to the page: the
+      backend sends every error to its configured frontend URL, the bare
+      origin, since on those paths it can't read the address the sign-in
+      gave it (`backend/api/oauth/callback.js`). The visitor opens the link
+      again.
+    - The page the bar carries to `/sign-in` and `/create-account` is router
+      state (`from`). A reload keeps it (the browser keeps history state),
+      but the sign-in opened in a new tab or from a copied address has none
+      and returns to `/`.
+    - A device whose saved session the backend then refuses boots with the
+      app's chrome around a loading screen (`hadSession()`) before the
+      public page draws, as a flow's address does (item 5).
+    - The preview harness signs in from a public page (the round trip) but
+      can't end a session, so no run goes from signed in back to signed out.
+    - Opened from someone else's card on a phone, a check-in's meta reads
+      "20:12", not "Evening check-in · 20:12" (signed in too): the card
+      hands the page its items but not its check-in.
+    - Cosmetic: on a link whose handle no account has, the check-in's card
+      sits 8px higher than the tracker's (and is 720px wide on desktop to the
+      tracker's 840); the desktop Invited rail card insets its heading 20px
+      to the Standings card's 24px; a single handle part too long for the
+      300px rail breaks mid-word (ListRow's wrap is the fallback).
+25. **Accessibility** (P7.3, §8). The pass (axe-core's WCAG 2.0 to 2.2 A
+    and AA rules, the accessibility tree and a Tab walk on every screen at
+    both sizes in both themes: `scripts/preview/README.md`,
+    "Accessibility") ends with no violation and no focus problem. What it
+    leaves open:
+    - **axe's "needs review" items are false positives,** left as they
+      are: `th-has-data-cells` on the week ledger (the check-in's group
+      heading, a `th scope="rowgroup"` across the row, which axe can't tie
+      to cells; the table reads right row by row), and `color-contrast` on
+      the "5/8" ring (its words are `aria-hidden`, the ring is an image
+      named with the figures, and it measures 6.8 to 14.8:1), on the
+      check-in's "←" key hint (one arrow, `aria-hidden`, 10.4:1) and where
+      a background overlaps (a sheet's head, a toast that stays, a hover
+      layer the pointer left after a click).
+    - **Names that hold their words without starting with them:** a people
+      picker's match ("Invite Mira Okafor @mira…", the verb hidden first)
+      and the presets and +1 on a tracker's page ("Add 5 km to Run today",
+      "Add 1 to Water"). axe passes them: the words are in the name.
+    - **The tab bar's and the sidebar's badge** reads "You , 5 new
+      notifications": the hidden words follow the word's own box, so a
+      reader hears a space before the comma. One run of hidden text, as
+      Section and the Ledger use, would fix it.
+    - **The desktop toast band** is at least 280px wide, so between 1000
+      and about 1240px a brief toast reaches over the end of the main
+      column (the ledger's Today, a row's figure) for its moment, and it
+      does so at every width on a page with no column marked (Settings,
+      You, Trackers, a tracker's page). A toast that stays makes room there
+      (item 5), but while the page is scrolled part way it can sit over the
+      right end of a sticky Save, which is clear at the page's end, where
+      focus reaches it. For the owner: a narrower toast, a marked column on
+      every page, or accept it.
+    - **The check-in summary** writes no scroll padding for its sticky
+      Done. No walk found a stop under it (the summary rarely scrolls), but
+      a long one could put a focused row there.
+    - **Selected and current fills** (item 20) wait on the owner.

@@ -125,7 +125,7 @@ export function HistoryList({ tracker, items, compact = false, editable = true }
             {!compact && canChange && (
               <Menu
                 className={s.itemMenu}
-                label={`Change the entry from ${it.day}`}
+                label={`Change the entry from ${[it.day, it.at].filter(Boolean).join(', ')}`}
                 items={[
                   ...(canEdit ? [{ label: 'Edit', onSelect: () => (substrate === 'game' ? setMatchRkey(it.entry?.rkey || null) : editEntry(tracker, it.entry)) }] : []),
                   { label: 'Delete', onSelect: () => remove(it, index) },

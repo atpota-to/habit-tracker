@@ -52,7 +52,7 @@ import {
   StepList,
 } from '../../ui'
 import { FocusScreen } from '../../app/FocusLayout.jsx'
-import { GROUPS_PATH, challengePath } from '../../app/nav.js'
+import { GROUPS_PATH, challengePath, isPushed } from '../../app/nav.js'
 import { createChallenge, joinChallenge, joinChallengeByClone, spaceOf, updateTracker, useTrackers } from '../../state/trackerStore.js'
 import { addMember, createGroup, loadSpaceLabel, useSpaces } from '../../state/spaceStore.js'
 import { openBskyCompose } from '../../state/uiStore.js'
@@ -282,7 +282,6 @@ function WhoStep({ draft, patch, spaces, tracker, myGroups, problem, groupRef })
                   <Field
                     ref={groupRef}
                     label="Group name"
-                    placeholder="Morning run crew"
                     value={draft.groupName}
                     maxLength={100}
                     onChange={(e) => patch({ groupName: e.target.value })}
@@ -360,7 +359,7 @@ export default function NewChallenge() {
   const { trackers } = useTrackers()
   const spaces = useSpaces()
   const { online } = useSync()
-  const cameFromApp = useRef(location.key !== 'default')
+  const cameFromApp = useRef(isPushed(location))
   // From a group's page: start in that group. From a profile: with them invited.
   const [draft, setDraft] = useState(() => {
     const d = { ...emptyDraft(new Date()), invitees: seedInvitees(location.state?.invite, session?.did || null) }

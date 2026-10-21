@@ -1,7 +1,9 @@
 // One tracker on the board (D5, DD3): a Tile on its label's tint drawn to fit
 // what it tracks (utils/boardTiles.js#tileModel picks the drawing; this maps
 // it to the chart primitive). On a phone the tile opens the tracker's page;
-// on desktop it selects the tracker for the inspector beside the board.
+// on desktop it selects the tracker for the inspector beside the board. The
+// link is named by the tracker ("Run", "Run. Show in the panel"): the
+// figures are the tile's own words and its chart's text, read once.
 import { Link } from 'react-router-dom'
 import { DayBoxes, HBar, Icons, MiniBars, MiniLine, Ring, Tile, TileQuote, TileSession, TrendLine } from '../../ui'
 import { stepCounter } from '../../state/trackerStore.js'
@@ -79,7 +81,7 @@ export default function BoardTile({ tracker, entries, now, weekOffset = 0, ctx, 
             }
           : undefined
       }
-      linkLabel={`${model.summary}. ${onSelect ? 'Show in the panel' : `Open ${name}`}`}
+      linkLabel={onSelect ? `${name}. Show in the panel` : undefined}
       selected={selected}
       size={phone ? (wide && !row ? 'auto' : 'md') : 'lg'}
       span={wide ? 2 : 1}

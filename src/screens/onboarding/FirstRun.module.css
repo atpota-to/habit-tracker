@@ -417,6 +417,8 @@
   flex-direction: column;
   gap: var(--s-2);
   padding: var(--s-3) var(--gutter) calc(30px + var(--safe-bottom) / 2);
+  /* A toast that stays over the foot: the bar grows under it (ui/Toast.module.css). */
+  padding-top: calc(var(--s-3) + var(--toast-foot-room, 0px));
   background: var(--page);
   box-shadow: var(--shadow-hairline-top);
 }
@@ -453,9 +455,34 @@
   text-align: center;
 }
 
-/* A focused control never parks under the foot (WCAG 2.4.11). */
+/* The status waits, empty, out of the foot's flow (no gap for it), until
+   Next is pressed with nothing picked and it has words. */
+.footNote:empty {
+  position: absolute;
+}
+
+/* A focused control never parks under the foot (WCAG 2.4.11): the foot is
+   12 + 60 + 30px (the setup step's two-line button; 56 on the others) plus
+   half the home indicator inset; the note over it adds 26px. */
 :global(html):has(.foot) {
-  scroll-padding-bottom: calc(102px + var(--safe-bottom) / 2 + var(--s-4));
+  scroll-padding-bottom: calc(102px + var(--safe-bottom) / 2 + var(--toast-foot-room, 0px) + var(--s-4));
+}
+
+:global(html):has(.footNote:not(:empty)) {
+  scroll-padding-bottom: calc(128px + var(--safe-bottom) / 2 + var(--toast-foot-room, 0px) + var(--s-4));
+}
+
+/* On a phone the foot is the bottom bar, so --tabbar-h is its height: a
+   toast sits above it, and a toast that stays grows it by exactly the
+   toast's room (--toast-foot-room, ui/Toast.module.css). */
+@media (max-width: 999.98px) {
+  :global(html):has(.foot) {
+    --tabbar-h: calc(102px + var(--safe-bottom) / 2);
+  }
+
+  :global(html):has(.footNote:not(:empty)) {
+    --tabbar-h: calc(128px + var(--safe-bottom) / 2);
+  }
 }
 
 /* ---- desktop ---------------------------------------------------------- */
@@ -512,7 +539,13 @@
     box-shadow: var(--shadow-hairline);
   }
 
+  /* The foot sticks once a step is taller than the window (More ideas
+     open): 20 + 60 + 24px, the note 26px more. */
   :global(html):has(.foot) {
-    scroll-padding-bottom: 0;
+    scroll-padding-bottom: calc(104px + var(--s-4));
+  }
+
+  :global(html):has(.footNote:not(:empty)) {
+    scroll-padding-bottom: calc(130px + var(--s-4));
   }
 }

@@ -41,6 +41,8 @@ export default function StepsEditor({ steps = [], onChange, space = null }) {
   const latest = useRef(steps)
   latest.current = steps
   const [linking, setLinking] = useState(null) // { id, title, current } | { adding: true }
+  // A move keeps focus on its button; this says where the step went.
+  const [said, setSaid] = useState('')
   const candidates = linkCandidates(trackers, { space })
   // A linked row's line, worked out as the page would ("Linked to Run, 14.1 of 20 km").
   const notes = new Map(resolveMilestones({ value: { milestones: steps } }, trackers, entriesByTracker).map((m) => [m.id, m.linked ? stepNote(m, trackers) : '']))
@@ -67,6 +69,12 @@ export default function StepsEditor({ steps = [], onChange, space = null }) {
       label: 'Undo',
       onAction: () => onChange(restoreStep(latest.current, removed, index)),
     })
+  }
+  const move = (m, i, dir) => {
+    const j = i + dir
+    if (j < 0 || j >= steps.length) return
+    onChange(moveStep(steps, m.id, dir))
+    setSaid(`${(m.title || '').trim() || `Step ${i + 1}`} moved to ${j + 1} of ${steps.length}.`)
   }
   const onLink = (uri) => {
     const l = linking
@@ -110,13 +118,13 @@ export default function StepsEditor({ steps = [], onChange, space = null }) {
                     }
                   }}
                 />
-                <IconButton label={`Move ${name} up`} variant="bare" icon={<Icons.chevronDown size={18} className={s.up} />} aria-disabled={i === 0 || undefined} onClick={() => i > 0 && onChange(moveStep(steps, m.id, -1))} />
+                <IconButton label={`Move ${name} up`} variant="bare" icon={<Icons.chevronDown size={18} className={s.up} />} aria-disabled={i === 0 || undefined} onClick={() => move(m, i, -1)} />
                 <IconButton
                   label={`Move ${name} down`}
                   variant="bare"
                   icon={<Icons.chevronDown size={18} />}
                   aria-disabled={i === steps.length - 1 || undefined}
-                  onClick={() => i < steps.length - 1 && onChange(moveStep(steps, m.id, 1))}
+                  onClick={() => move(m, i, 1)}
                 />
                 <Menu
                   label={`More for ${name}`}
@@ -145,6 +153,9 @@ export default function StepsEditor({ steps = [], onChange, space = null }) {
       ) : (
         <p className={s.note}>That's 100 steps, the most a project holds.</p>
       )}
+      <p className="sr" role="status">
+        {said}
+      </p>
       <LinkStepSheet
         open={!!linking}
         onClose={() => setLinking(null)}

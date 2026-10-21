@@ -32,7 +32,9 @@
   gap: var(--s-2);
 }
 
+/* At the right even with no back link (signed out on desktop). */
 .backTools {
+  margin-left: auto;
   display: flex;
   align-items: center;
   gap: var(--s-2);
@@ -194,13 +196,6 @@
   }
 }
 
-@media (max-width: 999.98px) {
-  /* Keyboard focus never parks under the fixed tab bar (WCAG 2.4.11). */
-  :global(html):has(.page) {
-    scroll-padding-bottom: calc(60px + max(24px, var(--safe-bottom)) + var(--s-4));
-  }
-}
-
 .board {
   min-width: 0;
 }
@@ -228,6 +223,19 @@
 @media (min-width: 1000px) {
   .tileSkeletons {
     --tile-skeleton-h: 186px;
+  }
+}
+
+/* Signed out a tile has no action (PublicTiles): its figure and words alone,
+   106px on a phone and 110px on desktop (a list's three-line quote sets the
+   row). */
+.tileSkeletons.tileSkeletonsBare {
+  --tile-skeleton-h: 106px;
+}
+
+@media (min-width: 1000px) {
+  .tileSkeletons.tileSkeletonsBare {
+    --tile-skeleton-h: 110px;
   }
 }
 

@@ -66,9 +66,11 @@ export function engagementOptions(defaultMode) {
 // AppView is undeployed). The owner can always engage with their own tracker.
 // following/mutuals need the owner→viewer edge, only knowable from the AppView;
 // when it's unknown we DENY (fail-safe for a gate) rather than leak engagement.
+// Signed out (no viewer) nobody can: a like or a reply is a record in your own
+// repo, so it needs an account whatever the mode (P6.19's public pages).
 export function canEngage({ ownerDid, viewerDid, mode = DEFAULT_ENGAGEMENT, rel = null }) {
   const m = norm(mode) || DEFAULT_ENGAGEMENT
-  if (!viewerDid) return m === 'everyone' // logged-out: only fully-open trackers
+  if (!viewerDid) return false
   if (ownerDid && viewerDid === ownerDid) return true
   if (m === 'everyone') return true
   if (m === 'nobody') return false

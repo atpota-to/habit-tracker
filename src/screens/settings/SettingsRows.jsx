@@ -37,7 +37,7 @@
 // Settings page: the same rows under headings, plus Haptics (on a touch
 // device that can vibrate), posting to Bluesky, Replay first run and the
 // app's version.
-import { useMemo, useRef, useState } from 'react'
+import { useId, useMemo, useRef, useState } from 'react'
 import { Button, List, ListRow, ResponsiveSheet, Section } from '../../ui'
 import { CHECKINS_PATH, INVITES_PATH, SPACES_PATH } from '../../app/nav.js'
 import { useLoadRetry } from '../../hooks/useLoadRetry.js'
@@ -120,7 +120,7 @@ function canVibrate() {
   }
 }
 
-/** The rows as data: [{ id, group, title, subtitle?, value?, href?, onClick? }]. */
+/** The rows as data: [{ id, group, title, subtitle?, value?, href?, onClick?, dialog? }]. */
 function useRows({ full, open, theme, referrerName, supporterInHead }) {
   const { preferences, trackers, blocks, status, pendingReferrer } = useTrackers()
   const config = useCheckinConfig()
@@ -138,12 +138,14 @@ function useRows({ full, open, theme, referrerName, supporterInHead }) {
   const count = (config?.value?.checkins || []).filter((c) => c && typeof c.id === 'string').length
   const pause = pauseOf(config?.value, now)
   const when = (word) => (ready ? word : '')
+  // A row that opens a sheet says so: aria-haspopup="dialog" (a sheet is a dialog at every size).
+  const opens = (id) => ({ onClick: () => open(id), dialog: true })
 
   const rows = [
     { id: 'checkins', group: 'checkins', title: 'Check-ins', value: checkinsWord(count, checkinsKnown), href: CHECKINS_PATH },
     // Pausing with nothing to pause means nothing; the row comes with the first check-in.
-    count || pause.paused ? { id: 'pause', group: 'checkins', title: 'Pause check-ins', value: pauseWord(pause, now), onClick: () => open('pause') } : null,
-    { id: 'visibility', group: 'sharing', title: 'New trackers start as', value: when(visibilityWord(defaultVisibilityOf(p))), onClick: () => open('visibility') },
+    count || pause.paused ? { id: 'pause', group: 'checkins', title: 'Pause check-ins', value: pauseWord(pause, now), ...opens('pause') } : null,
+    { id: 'visibility', group: 'sharing', title: 'New trackers start as', value: when(visibilityWord(defaultVisibilityOf(p))), ...opens('visibility') },
     // The default reaches new trackers only (docs/MODERATION.md §2), so the row says its scope.
     {
       id: 'engagement',
@@ -151,7 +153,7 @@ function useRows({ full, open, theme, referrerName, supporterInHead }) {
       title: 'Who can like and reply',
       subtitle: ENGAGEMENT_SCOPE,
       value: when(engagementWord(engagementOf(p))),
-      onClick: () => open('engagement'),
+      ...opens('engagement'),
     },
     // With no check-ins there is no streak to show; the row comes with the first one.
     !checkinsKnown || count
@@ -161,22 +163,22 @@ function useRows({ full, open, theme, referrerName, supporterInHead }) {
           title: 'Show my streak on my profile',
           subtitle: STREAK_HONESTY,
           value: when(onOffWord(showStreakOf(p))),
-          onClick: () => open('streak'),
+          ...opens('streak'),
         }
       : null,
     // Private spaces (P6.10): whether they work here, else how many groups.
     // On You's short list only where they work (D16 draws no dead end);
     // Settings always has it, so the reason stays reachable.
     full || spaces.supported ? { id: 'spaces', group: 'sharing', title: 'Private spaces', value: spacesRowValue(spaces), href: SPACES_PATH } : null,
-    full ? { id: 'autoShare', group: 'sharing', title: 'Post to Bluesky as you log', value: when(p?.autoShareEnabled === false ? 'Paused' : 'On'), onClick: () => open('autoShare') } : null,
-    { id: 'theme', group: 'device', title: 'Theme', value: themeWord(theme), onClick: () => open('theme') },
-    { id: 'keys', group: 'device', title: 'Keyboard shortcuts', value: onOffWord(keyboardShortcuts), onClick: () => open('keys') },
-    full && canVibrate() ? { id: 'haptics', group: 'device', title: 'Vibrate on a tap', value: when(onOffWord(p?.haptics !== false)), onClick: () => open('haptics') } : null,
+    full ? { id: 'autoShare', group: 'sharing', title: 'Post to Bluesky as you log', value: when(p?.autoShareEnabled === false ? 'Paused' : 'On'), ...opens('autoShare') } : null,
+    { id: 'theme', group: 'device', title: 'Theme', value: themeWord(theme), ...opens('theme') },
+    { id: 'keys', group: 'device', title: 'Keyboard shortcuts', value: onOffWord(keyboardShortcuts), ...opens('keys') },
+    full && canVibrate() ? { id: 'haptics', group: 'device', title: 'Vibrate on a tap', value: when(onOffWord(p?.haptics !== false)), ...opens('haptics') } : null,
     { id: 'notifications', group: 'account', title: 'Notifications', value: notificationsWord(unreadCount(items, lastSeen)), href: '/notifications' },
     // "None" only once the blocks are known to be all of them (hooks/useOwnRecords).
     { id: 'blocked', group: 'account', title: 'Blocked accounts', value: own === 'known' || blocks?.length ? blockedWord(blocks?.length) : '', href: '/settings/blocked' },
-    { id: 'data', group: 'account', title: 'Your data', value: when('Download'), onClick: () => open('data') },
-    full ? { id: 'agent', group: 'account', title: 'Agent access', onClick: () => open('agent') } : null,
+    { id: 'data', group: 'account', title: 'Your data', value: when('Download'), ...opens('data') },
+    full ? { id: 'agent', group: 'account', title: 'Agent access', ...opens('agent') } : null,
     support.showStripe || support.patreonUrl || support.isSupporter
       ? {
           id: 'support',
@@ -184,10 +186,10 @@ function useRows({ full, open, theme, referrerName, supporterInHead }) {
           title: 'Support the app',
           // Where the head already wears the Supporter badge (You), the row doesn't say it again.
           value: support.isSupporter && !supporterInHead ? 'Supporter' : '',
-          onClick: () => open('support'),
+          ...opens('support'),
         }
       : null,
-    pendingReferrer?.did ? { id: 'referral', group: 'support', title: 'You were invited', value: referrerName, onClick: () => open('referral') } : null,
+    pendingReferrer?.did ? { id: 'referral', group: 'support', title: 'You were invited', value: referrerName, ...opens('referral') } : null,
     { id: 'invite', group: 'support', title: 'Invite friends', href: INVITES_PATH },
     full ? { id: 'replay', group: 'about', title: 'Replay first run', onClick: () => openOnboarding() } : null,
   ].filter(Boolean)
@@ -216,6 +218,7 @@ function Rows({ rows, label, labelledBy, linkAs }) {
           href={r.href}
           linkAs={r.href ? linkAs : undefined}
           onClick={r.onClick}
+          aria-haspopup={r.dialog ? 'dialog' : undefined}
           size="sm"
           data-row={r.id}
         />
@@ -268,6 +271,7 @@ export default function SettingsRows({ layout = 'list', full = false, labelledBy
   const rowLink = layout === 'sections' ? FromSettingsLink : FromYouLink
   const [sheet, setSheet] = useState(null)
   const close = () => setSheet(null)
+  const groupId = useId()
   const { online } = useSync()
   const { keyboardShortcuts } = useCheckinDevice()
   const [theme, chooseTheme] = useSettingsTheme()
@@ -282,7 +286,7 @@ export default function SettingsRows({ layout = 'list', full = false, labelledBy
   const dataAgain = useLoadRetry('data', sheet === 'data' && !ready, { target: () => dataRef.current })
   // Support that came through Patreon is changed there, not in Stripe's portal.
   const manageOnPatreon = support.isSupporter && support.supporter?.source === 'patreon' && !!support.patreonUrl
-  // Whether the sheet has anything to press (a supporter with Stripe off has only Close).
+  // Whether the sheet has anything to press (a supporter with Stripe off has only Done).
   const supportActions = support.isSupporter ? manageOnPatreon || support.showStripe : support.showStripe || !!support.patreonUrl
 
   const grouped = useMemo(
@@ -322,10 +326,13 @@ export default function SettingsRows({ layout = 'list', full = false, labelledBy
   return (
     <>
       {layout === 'sections' ? (
+        // Headings over lists, not landmarks: six regions each holding a list
+        // of the same name would read "Sharing region, Sharing heading,
+        // Sharing list". Each list is named by its heading.
         <div className={s.sections}>
           {grouped.map((g) => (
-            <Section key={g.id} title={g.title} className={s.panel}>
-              <Rows rows={g.rows} label={g.title} linkAs={rowLink} />
+            <Section key={g.id} as="div" id={`${groupId}-${g.id}`} title={g.title} className={s.panel}>
+              <Rows rows={g.rows} labelledBy={`${groupId}-${g.id}`} linkAs={rowLink} />
               {g.id === 'about' && <About />}
             </Section>
           ))}
@@ -451,9 +458,10 @@ export default function SettingsRows({ layout = 'list', full = false, labelledBy
         }
         // A disabled button can't take focus: offline, focus starts on the sheet itself.
         initialFocus={online && supportActions ? supportRef : undefined}
+        // Not "Close" again: the sheet's × has that name.
         footer={
           <Button variant="secondary" full onClick={close}>
-            Close
+            {support.isSupporter ? 'Done' : 'Not now'}
           </Button>
         }
       >

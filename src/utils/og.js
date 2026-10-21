@@ -1,8 +1,8 @@
 // Builders for the app's dynamic Open Graph surfaces (served by Vercel functions
-// at /api/og and /s — see api/og.js and api/share.js):
+// at /api/og and /s, in api/og.js and api/share.js):
 //
-//   • ogImageUrl(...)  → a PNG card (1200×630) for a challenge / progress / goal
-//                        / record / streak / referral / profile. Used both as the
+//   • ogImageUrl(...)  → a PNG card (1200×630) for a challenge / an invite / progress
+//                        / a goal / a record / a streak / a referral / a profile. Used as the
 //                        Bluesky embed thumbnail (uploaded as a blob) and as the
 //                        og:image on share landing pages.
 //   • shareUrl(...)    → a /s landing page that serves route-specific og:*/twitter:*
@@ -22,8 +22,9 @@ function qs(params = {}) {
   return usp.toString()
 }
 
-// A dynamic OG card image URL. `kind` drives the layout/icon; the rest are the
-// display fields (title, subtitle, value, unit, handle, hue).
+// A dynamic OG card image URL. `kind` picks the card's label; the rest are
+// the display fields (title, subtitle, value, unit, handle). api/og.js still
+// accepts and ignores `hue` from older links.
 export function ogImageUrl(params = {}) {
   return `${appOrigin()}/api/og?${qs(params)}`
 }

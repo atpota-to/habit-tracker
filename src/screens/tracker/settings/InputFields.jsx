@@ -81,7 +81,7 @@ export function HowLogged({ form }) {
   if (draft.substrate === 'number' && !draft.connection && !locked) {
     return (
       <Select
-        label="How it's logged"
+        label="Logged as"
         lead="Logged as"
         look="outline"
         value={draft.inputMethod}

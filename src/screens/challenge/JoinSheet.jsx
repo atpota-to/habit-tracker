@@ -11,9 +11,11 @@
 //     not-encrypted sentence);
 //   - Cancel and Join. A copy wears the colour the challenge shows (`color`).
 //
-// Focus moves to the chosen card's radio on open (spec 5). Joining again,
-// after the tracker you joined with is gone, upserts the same participant
-// record (its rkey is deterministic).
+// Focus moves to the chosen card's radio on open (spec 5). Joining takes
+// the page's Join away with the sheet, so `onJoined` runs before it closes
+// and the page puts focus on what took Join's place (Challenge.jsx). Joining
+// again, after the tracker you joined with is gone, upserts the same
+// participant record (its rkey is deterministic).
 //
 // Writes go through the store's offline-first actions.
 import { useEffect, useRef, useState } from 'react'
@@ -26,7 +28,7 @@ import { TrackerGlyph } from '../shared/TrackerGlyph.jsx'
 import { colorIdOf } from '../../utils/trackerGlyph.js'
 import s from './Challenge.module.css'
 
-export default function JoinSheet({ open, onClose, challenge, displayName, color }) {
+export default function JoinSheet({ open, onClose, onJoined, challenge, displayName, color }) {
   const { trackers } = useTrackers()
   const config = useCheckinConfig()
   const v = challenge?.value || {}
@@ -68,6 +70,7 @@ export default function JoinSheet({ open, onClose, challenge, displayName, color
         if (!res) return
         pushToast(`You joined ${v.name || 'the challenge'}. ${t.value?.name || 'Your tracker'} counts for it.`)
       }
+      onJoined?.()
       onClose?.()
     } finally {
       setBusy(false)

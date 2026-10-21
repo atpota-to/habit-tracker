@@ -59,8 +59,10 @@ the reported user. So a report is POSTed to the BFF backend and stored in a
   and still offers Block.
 - **Never your own.** `utils/moderation.js#canReportTarget` refuses a target
   whose DID is the viewer's, and `screens/moderation/items.jsx#reportItem` (the
-  Report item every More menu uses) leaves the item out then, and when there is
-  no backend (`reportingEnabled`).
+  Report item every More menu uses) leaves the item out then, when there is
+  no backend (`reportingEnabled`), and when there is no viewer: a report is
+  sent as you, so signed out (the public pages, P6.19) nothing offers it, and
+  `app/OverlayHost.jsx` refuses the `report` overlay too.
 - **Where Report is offered** (each a `⋯` More menu, ui/Menu):
   - a person: their profile's head (`screens/profile/Profile.jsx`);
   - a check-in: every entry on someone else's feed card, the lead first
@@ -133,13 +135,13 @@ surfaces. It is **not encryption**; the records stay world-readable.
   narrower mode is chosen.
 - **Settings stamp a real mode.** A tracker's Sharing section
   (`screens/tracker/settings/SharingSection.jsx`) and New tracker use the one
-  control, `WhoFields#EngagementChoice`: the five modes with the account
-  default marked ("Followers · your default"), shown and named as "Likes and
-  replies from" (the visible words are its accessible name). Save writes the mode chosen
-  (`engagementToSave`), never "inherit"; before P6.12 "Your default" saved
-  `undefined`, which left a tracker open to everyone whatever the default
-  said. A tracker in a space can't be liked or replied to and says so instead
-  of the control.
+  control, `WhoFields#EngagementChoice`: the five modes with the account default
+  marked ("Followers · your default"), shown and named as "Who can like and
+  reply" (the visible words are its accessible name). Save writes the mode
+  chosen (`engagementToSave`), never "inherit"; before P6.12 "Your default"
+  saved `undefined`, which left a tracker open to everyone whatever the default
+  said. A tracker in a space can't be liked or replied to and says so instead of
+  the control.
 - Enforcement (pure `utils/engagement.js#canEngage`): the owner can always
   respond to their own tracker; `everyone` allows, `nobody` denies; `followers`
   uses the viewer-to-owner edge (known from the local follow store);
@@ -150,7 +152,11 @@ surfaces. It is **not encryption**; the records stay world-readable.
   on feed items. A card or thread a viewer can't respond to drops like and
   reply for one line saying who can (`utils/friendsFeed.js#cardGate`,
   `hooks/useThread.js`); the AppView is the authoritative surface once the
-  consumer deploys.
+  consumer deploys. With no viewer (signed out, a public page) `canEngage` is
+  false whatever the mode, since a like or a reply is a record in your own
+  repo: the card shows its likes as a figure (its replies too where the
+  thread is open, else Replies only opens it to read) and says nothing
+  about who can respond (`cardGate` and `useThread` give no reason).
 - UI: a tracker's settings, Sharing; New tracker's who step; and the account
   default in Settings ("Who can like and reply", with "Use it for all N
   trackers").
@@ -193,7 +199,10 @@ hides each account's content from the other **on this app's surfaces only**.
   challenge surfaces (`hooks/useChallengeBlocks`: the public board, Starting
   soon, the leaderboard, the people picker, and Discover). A thread and a
   challenge's notes also drop someone the moment you block them from a
-  reply's or note's More menu. A blocked pair never sees each other.
+  reply's or note's More menu. A blocked pair never sees each other. Signed
+  out there is no viewer, so no block applies: a public page shows what
+  anyone can read off the network, likes and replies from blocked accounts
+  included, and offers no Block.
 - **A block check that fails fails closed** (owner, 2026-10-20). A read that
   leaves blocked accounts out can't say whom to leave out when its block read
   fails, so it fails too (`feedService` hands the failure to `onError`): the
@@ -206,7 +215,7 @@ hides each account's content from the other **on this app's surfaces only**.
   unconfigured (dark) AppView counts as an answer, so nothing changes until
   one is configured.
 - UI: Block from a profile, a feed card, a reply, a note and someone else's
-  tracker asks first (`profile/Moderation.jsx#useModeration`); the report
+  tracker asks first (`screens/profile/Moderation.jsx#useModeration`); the report
   sheet's Block, once a report is sent (or where reporting isn't available),
   doesn't, with its line beside it. Every one of them shows the same words
   (`utils/moderation.js#blockWords`): what a block does, "you'll stop following

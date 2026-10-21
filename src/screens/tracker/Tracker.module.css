@@ -38,6 +38,12 @@
   gap: var(--s-2);
 }
 
+/* A yes or no done today: the pick's chosen ring (ui/Pick), drawn without
+   aria-pressed since its word says it (TrackerFoot). */
+.foot [data-done] {
+  box-shadow: inset 0 0 0 2px var(--l-ink);
+}
+
 .footReason {
   font-size: var(--fs-secondary);
   line-height: var(--lh-secondary);
@@ -52,6 +58,9 @@
   bottom: 0;
   z-index: var(--z-bar);
   margin: var(--s-6) calc(-1 * var(--gutter)) calc(-1 * var(--s-6));
+  /* A toast that stays over the foot: room above the bar for it (ui/Toast.module.css).
+     A margin, not a taller bar: the bar's own height is measured (below). */
+  margin-top: calc(var(--s-6) + var(--toast-foot-room, 0px));
   padding: var(--s-3) var(--gutter) max(30px, calc(var(--safe-bottom) + var(--s-3)));
   background: var(--page);
   box-shadow: var(--shadow-hairline-top);

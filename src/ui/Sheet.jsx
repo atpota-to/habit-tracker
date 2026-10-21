@@ -17,7 +17,8 @@
 //   screen reader starts at the title); on close it goes back to whatever had
 //   it before, usually the button that opened it. A sheet opened from a
 //   sheet that is closing (its button opened this one as it went) gives
-//   focus back to that sheet's own opener instead.
+//   focus back to that sheet's own opener instead. An opener that is no
+//   longer on the page hands it to the screen's <main id="main">.
 // - Tab and Shift+Tab cycle inside it. Esc and a press on the scrim call
 //   onClose. Everything else on <body> is inert while it is open, and the
 //   page behind does not scroll. Sheets stack: the topmost one owns Esc.
@@ -230,13 +231,19 @@ export function Modal({
       // Give focus back after the commit: React puts focus back where it was
       // before a commit (the panel), which would undo a move made here. Skip
       // it if this sheet is active again (StrictMode re-runs the effect) or
-      // if something outside it has already taken focus on purpose.
+      // if something outside it has already taken focus on purpose. When the
+      // opener has gone (Join became Log Run, or it was on the page left
+      // behind), focus goes to the screen's <main id="main">, so the next
+      // Tab carries on in the page rather than at the skip link.
       queueMicrotask(() => {
         if (activeRef.current) return
         const now = document.activeElement
         const free = !now || now === document.body || (host && host.contains(now))
-        if (free && previous && previous.isConnected && typeof previous.focus === 'function') {
+        if (!free) return
+        if (previous && previous.isConnected && typeof previous.focus === 'function') {
           previous.focus({ preventScroll: true })
+        } else {
+          document.getElementById('main')?.focus({ preventScroll: true })
         }
       })
     }

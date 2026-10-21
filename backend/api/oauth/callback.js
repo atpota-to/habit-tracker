@@ -18,6 +18,14 @@ const oauthClient = require('../../lib/oauth-client');
 const { frontendSessionStore, callbackReplayStore } = require('../../lib/oauth-storage');
 const config = require('../../lib/config');
 
+// The frontend address with `error` set as a query param (never joined as
+// text, so an address that already carries a query keeps it whole).
+function withError(base, message) {
+  const url = new URL(base);
+  url.searchParams.set('error', message);
+  return url.toString();
+}
+
 module.exports = async (req, res) => {
   // Handle CORS preflight
   if (req.method === 'OPTIONS') {
@@ -54,7 +62,7 @@ module.exports = async (req, res) => {
         }
       }
 
-      return res.redirect(`${defaultFrontendUrl}?error=${encodeURIComponent(errorDescription || error)}`);
+      return res.redirect(withError(defaultFrontendUrl, errorDescription || error));
     }
 
     // Process OAuth callback using the official client
@@ -122,7 +130,6 @@ module.exports = async (req, res) => {
       ? 'This sign-in link has expired or was already used. Please sign in again.'
       : error.message;
 
-    const errorUrl = `${defaultFrontendUrl}?error=${encodeURIComponent(message)}`;
-    res.redirect(errorUrl);
+    res.redirect(withError(defaultFrontendUrl, message));
   }
 };

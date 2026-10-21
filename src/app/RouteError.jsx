@@ -20,8 +20,13 @@
 // and a reload could leave the app for the browser's offline page. So the
 // card says it opens when you're back online, offers no Reload, and the page
 // reloads (once, as above) when the connection returns.
+//
+// "Your changes are kept" is said only to someone who can have changes here:
+// signed in, or (while the session resolves) on a device that had a session.
+// A visitor on a public page (P6.19) has none, so the words leave it out.
 import { useEffect, useId } from 'react'
 import { useRouteError } from 'react-router-dom'
+import { hadSession, useAuth } from '../hooks/useAuth.js'
 import { useSync } from '../state/syncStore.js'
 import { hasPendingReload, reloadForUpdate } from '../utils/versionService.js'
 import { Button, Empty, Icons } from '../ui'
@@ -78,10 +83,19 @@ function useScreenError() {
 
 const WORDS = {
   reload: 'Your changes are kept. Reload to try again.',
+  reloadNoChanges: 'Reload to try again.',
   offline: 'It opens when you’re back online.',
 }
 
+// Can this device hold changes of this person's? Signed in, or not known yet
+// on a device that had a session; never a visitor who isn't signed in.
+function useChangesKept() {
+  const { isReady, isAuthenticated } = useAuth()
+  return isAuthenticated || (!isReady && hadSession())
+}
+
 function ReloadEmpty({ waiting = false, headingLevel = 2 }) {
+  const kept = useChangesKept()
   return (
     <Empty
       icon={<Icons.alert size={22} />}
@@ -95,7 +109,7 @@ function ReloadEmpty({ waiting = false, headingLevel = 2 }) {
         )
       }
     >
-      {waiting ? WORDS.offline : WORDS.reload}
+      {waiting ? WORDS.offline : kept ? WORDS.reload : WORDS.reloadNoChanges}
     </Empty>
   )
 }
@@ -127,6 +141,7 @@ export function ScreenError({ layout = 'shell' }) {
 
 export function RootError() {
   const error = useRouteError()
+  const kept = useChangesKept()
   useEffect(() => {
     if (error) console.warn('[root error]', error)
   }, [error])
@@ -134,7 +149,7 @@ export function RootError() {
     <main id="main" data-screen="error" tabIndex={-1} className={s.root}>
       <div className={s.column}>
         <h1 className={s.title}>Something went wrong</h1>
-        <p className={s.text}>The app couldn’t start. Your changes are kept on this device. Reload to try again.</p>
+        <p className={s.text}>The app couldn’t start. {kept ? 'Your changes are kept on this device. ' : ''}Reload to try again.</p>
         <div>
           <Button onClick={reload}>Reload</Button>
         </div>

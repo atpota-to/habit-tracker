@@ -699,11 +699,14 @@ function sortNewest(entries) {
 
 /**
  * Every entry of a tracker as a line, newest first (the page's History, the
- * inspector's Recent): `[{ id, entry, date, day, time, reading, title, text,
- * flag, images }]`. `reading` is the figure or the summary ("6.1 km",
+ * inspector's Recent): `[{ id, entry, date, day, time, at, reading, title,
+ * text, flag, images }]`. `reading` is the figure or the summary ("6.1 km",
  * "Done", "45m · Fiction · 21:05 to 21:50", "Squat · 5 · 5 · 80 kg",
  * "Won · vs Sam"); `text` the note; `flag` "Imported" or "Automatic" for
- * entries the app did not get by hand.
+ * entries the app did not get by hand. `time` is the clock time the line
+ * shows (none where the reading carries it); `at` the one that tells two
+ * entries of a day apart in a control's name ("Thu 15, 20:41"), none for a
+ * number (one entry a day).
  */
 export function historyItems(tracker, entries = [], { now = new Date(), limit = Infinity } = {}) {
   const substrate = substrateOf(tracker)
@@ -716,7 +719,8 @@ export function historyItems(tracker, entries = [], { now = new Date(), limit = 
     const v = e.value || {}
     if (!v.date) continue
     let reading = ''
-    let time = hhmm(v.startedAt || v.createdAt)
+    const at = substrate === 'number' ? '' : hhmm(v.startedAt || v.createdAt)
+    let time = at
     if (substrate === 'number') {
       reading = figureFor(tracker, e)
       time = ''
@@ -737,6 +741,7 @@ export function historyItems(tracker, entries = [], { now = new Date(), limit = 
       date: v.date,
       day: dayWords(v.date, now),
       time,
+      at,
       reading,
       title: v.title || '',
       text: v.note || '',
@@ -776,7 +781,7 @@ export function mainAction(tracker, entries = [], running = null, { ctx, now = n
     const mine = running && running.trackerUri === tracker.uri
     return {
       main: mine ? { kind: 'stop', label: 'Stop' } : { kind: 'start', label: 'Start' },
-      quick: { kind: 'sheet', label: 'Add past', ariaLabel: `Add a past session to ${name}` },
+      quick: { kind: 'sheet', label: 'Add past', ariaLabel: `Add past session for ${name}` },
       reason: '',
     }
   }
@@ -789,7 +794,7 @@ export function mainAction(tracker, entries = [], running = null, { ctx, now = n
     const when = last.date ? weekdayName(last.date) : ''
     return {
       main: { kind: 'sheet', label: `Log ${name}` },
-      quick: last.rows.length ? { kind: 'repeat', label: 'Same again', ariaLabel: `Log the same as ${when || 'last time'} again` } : null,
+      quick: last.rows.length ? { kind: 'repeat', label: 'Same again', ariaLabel: `Same again: ${when ? `${when}’s session` : 'the last session'}` } : null,
       reason: '',
     }
   }
@@ -808,7 +813,7 @@ export function mainAction(tracker, entries = [], running = null, { ctx, now = n
     const done = (valuesByDate(entries)[dayKey(now)] || 0) >= 1
     return {
       main,
-      quick: { kind: 'toggle', label: done ? 'Done' : 'Mark done', ariaLabel: done ? `${name}, done today. Undo` : `Mark ${name} done today`, pressed: done },
+      quick: { kind: 'toggle', label: done ? 'Done' : 'Mark done', ariaLabel: done ? `Done: ${name} today. Undo` : `Mark done: ${name} today`, pressed: done },
       reason: '',
     }
   }

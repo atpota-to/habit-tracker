@@ -9,8 +9,10 @@
 // (utils/profile.js#effectiveProfile), and the page says so where it applies.
 // The words save offline (the outbox); a picture or a banner is uploaded first
 // and needs a connection, which the page says when there is none. Save and
-// Cancel sit in the foot (the bottom bar on a phone, spec §4.1). While
-// something is unsaved, leaving (Cancel, Back, a tab, a reload) asks first.
+// Cancel sit in the foot (the bottom bar on a phone, sticky at the window's
+// foot on desktop, spec §4.1), and a field Tab lands on is shown whole above
+// it (WCAG 2.4.11). While something is unsaved, leaving (Cancel, Back, a
+// tab, a reload) asks first.
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { useBlocker } from 'react-router-dom'
 import { Avatar, Button, FieldLabel, Field, PrivacyNote, ResponsiveSheet, TextArea } from '../../ui'
@@ -25,6 +27,47 @@ import { BIO_MAX, DISPLAY_NAME_MAX } from '../../utils/profile.js'
 import s from './EditProfile.module.css'
 
 const isImage = (f) => !!f && /^image\//.test(f.type || '')
+
+const TEXT_FIELD = 'textarea, input[type="text"]'
+
+/**
+ * The form's `onFocus`: a text field that keyboard focus lands on is shown
+ * whole, clear of the foot (WCAG 2.4.11). The browser scrolls only the
+ * caret into view, so About you's first line can show while the rest of
+ * its box, and the ring round it, sit under the foot. Once Tab lands on
+ * one, the field (its label, its box and the lines under it) is scrolled
+ * into the page's scroll padding when it fits there, else its box. It
+ * waits a frame, for the browser's own scroll. A tap or a click never
+ * scrolls.
+ */
+function useRevealField() {
+  const pointer = useRef(false)
+  useEffect(() => {
+    const down = () => (pointer.current = true)
+    const key = () => (pointer.current = false)
+    window.addEventListener('pointerdown', down, true)
+    window.addEventListener('keydown', key, true)
+    return () => {
+      window.removeEventListener('pointerdown', down, true)
+      window.removeEventListener('keydown', key, true)
+    }
+  }, [])
+  return useCallback((e) => {
+    const t = e.target
+    if (pointer.current || !(t instanceof Element) || !t.matches(TEXT_FIELD)) return
+    requestAnimationFrame(() => {
+      if (document.activeElement !== t) return
+      const box = t.parentElement
+      const field = t.labels?.[0]?.parentElement
+      if (!box) return
+      const cs = getComputedStyle(document.scrollingElement || document.documentElement)
+      const room = window.innerHeight - (parseFloat(cs.scrollPaddingTop) || 0) - (parseFloat(cs.scrollPaddingBottom) || 0)
+      const whole = field && field.contains(box) && field.getBoundingClientRect().height <= room ? field : box
+      // 'nearest' does nothing when it is in view already, and keeps to the scroll padding.
+      whole.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+    })
+  }, [])
+}
 
 /**
  * A picture (your picture or the banner): its preview, Choose, and Remove.
@@ -99,6 +142,7 @@ export default function EditProfile() {
   const { online } = useSync()
   const d = useProfileDraft()
   const [importing, setImporting] = useState(false)
+  const reveal = useRevealField()
 
   // Leaving with something unsaved asks first; our own moves after a save skip it.
   const bypass = useRef(false)
@@ -155,6 +199,7 @@ export default function EditProfile() {
           <form
             className={s.form}
             noValidate
+            onFocus={reveal}
             onSubmit={(e) => {
               e.preventDefault()
               save()

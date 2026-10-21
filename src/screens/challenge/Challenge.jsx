@@ -29,19 +29,37 @@
 //   - the foot: Invite and the main log action for the tracker you count it
 //     with, named for it ("Log Run", "Start Reading"; the log sheet, or the
 //     clock), or Join (D14's sheet) when you are not in it (or the tracker
-//     you joined with is gone). Not being in it is known only once the store
-//     has loaded your challenges (hooks/useOwnRecords): until then neither is
-//     offered (Join would rewrite your place in it), and after a failed load
-//     the foot says so with Try again. "Hide my rank" is not offered: no
-//     record can say it yet;
+//     you joined with is gone); once you join, focus moves to the main
+//     action that took Join's place. Not being in it is known only once the
+//     store has loaded your challenges (hooks/useOwnRecords): until then
+//     neither is offered (Join would rewrite your place in it), and after a
+//     failed load the foot says so with Try again. "Hide my rank" is not
+//     offered: no record can say it yet;
 //   - Notes (Notes.jsx): the people in it leave notes for each other;
 //   - Report (the one report sheet, screens/moderation/ReportSheet.jsx), from
 //     More, for a challenge someone else made,
 //     where the app has a backend to report to.
 //
-// Phone: D13, the foot in place of the tab bar. Desktop (not drawn): the head
-// as a rounded card, the actions under it, the board beside a rail card for
-// the tracker you count it with.
+// Signed out (a visitor opening a shared link, P6.19, D-22; app/PublicLayout
+// draws the bar with the way in) the page only reads: the hero, Standings
+// (the public board, as honest about a dark AppView as signed in), the
+// people it invites (and that it is invite only, the one line a visitor's
+// choice turns on), the notes without their More menus. No Share (it posts),
+// More, foot, Invite or note field, and none of the sheets is mounted. A
+// challenge is the root of a shared link: Back is nav.js#usePublicBack(null),
+// handed to SolidHero as it comes (pushed, it pops; opened cold on a phone it
+// is "What is [App name]?", drawn as the sign-in page's text link in the
+// band's on-solid colour; on desktop the bar's brand is the way to the
+// landing), and a challenge that can't be shown offers the landing, not
+// Groups and challenges. One in a group's space is never read signed out
+// (hooks/useChallengeRecord says `members`). The tab says its name ("100 km
+// in November · [App name]").
+//
+// Phone: D13, the foot in place of the tab bar (signed out, the public bar's
+// foot). Desktop (not drawn): the head as a rounded card, the actions under
+// it, the board beside a rail card for the tracker you count it with (or the
+// people it invites: alone, that card's heading names the rail; a handle
+// too long for the rail breaks before a dot).
 import { useEffect, useId, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import {
@@ -74,7 +92,7 @@ import {
 } from '../../ui'
 import { Screen, ScreenHeader } from '../../app/Screen.jsx'
 import SyncStatus from '../../app/SyncStatus.jsx'
-import { GROUPS_PATH, profilePath, trackerPath, useBack } from '../../app/nav.js'
+import { GROUPS_PATH, HOME_PATH, isPushed, profilePath, trackerPath, useBack, usePublicBack } from '../../app/nav.js'
 import { openLogSheet } from '../../app/overlays.js'
 import {
   deleteChallenge,
@@ -95,6 +113,8 @@ import { useSync } from '../../state/syncStore.js'
 import { TRACKER_COLLECTIONS } from '../../services/trackerService.js'
 import { SPACE_COPY } from '../../constants/spaces.js'
 import { useAuth } from '../../hooks/useAuth.js'
+import { useSignedOut } from '../../hooks/useSignedOut.js'
+import { useDocumentTitle } from '../../hooks/useDocumentTitle.js'
 import { useIsMobile } from '../../hooks/useIsMobile.js'
 import { useMinute } from '../../hooks/useMinute.js'
 import { useProfiles } from '../../hooks/useProfiles.js'
@@ -114,6 +134,7 @@ import { challengeInvitePayload } from '../../utils/shareText.js'
 import { levelingFromXp } from '../../utils/leveling.js'
 import { daysFmt } from '../../utils/homeModel.js'
 import { isTouchDevice } from '../../utils/device.js'
+import { remoteSpaceWhy } from '../../utils/spacesView.js'
 import { editFields, editModel, leaveModel, othersJoined } from '../../utils/challengeEdit.js'
 import {
   actionWords,
@@ -141,6 +162,7 @@ import ReadFailed from '../friends/ReadFailed.jsx'
 import UnresolvedLink, { unresolved } from '../friends/UnresolvedLink.jsx'
 import { useStoreRetry } from '../groups/OwnUnknown.jsx'
 import { reportItem } from '../moderation/items.jsx'
+import { APP_NAME } from '../auth/Brand.jsx'
 import s from './Challenge.module.css'
 
 const unitWords = (v) => (v?.substrate === 'time' ? '' : String(v?.template?.unit || '').trim())
@@ -173,7 +195,7 @@ function boardRows(ranked, v, { days = false } = {}) {
  * the page (utils/trackerPage.js#mainAction for the tracker you count it
  * with), so the page knows whether there is a foot at all.
  */
-function Foot({ main, tracker, join, canInvite, onInvite, onJoin, retry = null, color, size = 'lg', className }) {
+function Foot({ main, tracker, join, canInvite, onInvite, onJoin, retry = null, color, size = 'lg', className, mainRef }) {
   const name = tracker?.value?.name || ''
   const onMain = () => {
     if (!main || !tracker) return
@@ -200,7 +222,7 @@ function Foot({ main, tracker, join, canInvite, onInvite, onJoin, retry = null, 
         </Button>
       )}
       {main && (
-        <Button variant="label" color={color} size={size} full onClick={onMain}>
+        <Button ref={mainRef} variant="label" color={color} size={size} full onClick={onMain}>
           {actionWords(main, name)}
         </Button>
       )}
@@ -330,29 +352,36 @@ function StandingsBlock({ challenge, board, retry = board.retry, peopleFailed = 
   )
 }
 
+// One row under the card's heading: no list of one, named again "Counted with".
 function CountedWith({ tracker }) {
   return (
     <Card title="Counted with" pad="list">
-      <List label="Counted with">
-        <ListRow
-          title={tracker.value?.name || 'Your tracker'}
-          subtitle={spaceOf(tracker) ? 'A private space' : tracker.value?.visibility === 'public' ? 'Public' : 'Off your profile'}
-          leading={<RowIcon color={colorIdOf(tracker)} icon={<TrackerGlyph tracker={tracker} size={20} />} />}
-          href={trackerPath(tracker.uri)}
-          linkAs={Link}
-        />
-      </List>
+      <ListRow
+        as="div"
+        title={tracker.value?.name || 'Your tracker'}
+        subtitle={spaceOf(tracker) ? 'A private space' : tracker.value?.visibility === 'public' ? 'Public' : 'Off your profile'}
+        leading={<RowIcon color={colorIdOf(tracker)} icon={<TrackerGlyph tracker={tracker} size={20} />} />}
+        href={trackerPath(tracker.uri)}
+        linkAs={Link}
+      />
     </Card>
   )
 }
 
+// A handle too long for the 300px rail breaks before a dot ("@samlee.bsky" /
+// ".social"), as a long address does, not mid-word; ListRow's wrap stays the
+// fallback for one part too long for its line. <wbr> adds no text, so the
+// row still reads "@samlee.bsky.social".
+function handleWords(handle) {
+  return `@${handle}`.split('.').flatMap((part, i) => (i ? [<wbr key={i} />, `.${part}`] : [part]))
+}
+
 function InvitedRow({ person }) {
   const { level } = useUserLevel(person.did)
-  const name = person.displayName || (person.handle ? `@${person.handle}` : 'Someone')
   return (
     <ListRow
-      title={name}
-      subtitle={person.displayName && person.handle ? `@${person.handle}` : undefined}
+      title={person.displayName || (person.handle ? handleWords(person.handle) : 'Someone')}
+      subtitle={person.displayName && person.handle ? handleWords(person.handle) : undefined}
       leading={<Avatar name={person.displayName || person.handle || '?'} src={person.avatar || undefined} size={36} />}
       value={level?.xp ? `Level ${levelingFromXp(level.xp).level}` : undefined}
       href={profilePath(person.did)}
@@ -361,8 +390,13 @@ function InvitedRow({ person }) {
   )
 }
 
-/** The people an invite-only public challenge counts (its allowlist), with their level. */
-function Invited({ challenge, myDid, desk }) {
+/**
+ * The people an invite-only public challenge counts (its allowlist), with
+ * their level. `headingId`: the card is the rail's only one and its heading
+ * names the rail, so the card is no region of its own (one landmark, not
+ * "Invited" inside "The people it invites").
+ */
+function Invited({ challenge, myDid, desk, headingId }) {
   const allow = Array.isArray(challenge.value?.allowlist) ? challenge.value.allowlist : []
   const people = useProfiles(allow.filter((d) => d && d !== myDid))
   if (spaceOf(challenge) || !people.length) return null
@@ -374,7 +408,7 @@ function Invited({ challenge, myDid, desk }) {
     </List>
   )
   return desk ? (
-    <Card title="Invited" pad="list">
+    <Card title="Invited" pad="list" id={headingId} as={headingId ? 'div' : undefined}>
       {list}
     </Card>
   ) : (
@@ -500,6 +534,7 @@ function EditSheet({ open, onClose, challenge, others, copy }) {
 
 function Page({ challenge }) {
   const titleId = useId()
+  const invitedId = useId()
   const phone = useIsMobile()
   const now = useMinute()
   const navigate = useNavigate()
@@ -510,7 +545,9 @@ function Page({ challenge }) {
   const store = useTrackers()
   const { participations, trackers } = store
   const { running } = useTrackerClock()
-  const back = useBack(GROUPS_PATH, 'Groups and challenges')
+  const signedOut = useSignedOut()
+  const appBack = useBack(GROUPS_PATH, 'Groups and challenges')
+  const publicBack = usePublicBack(null)
   const v = challenge.value || {}
   const space = spaceOf(challenge)
   const participation = (participations || []).find((p) => p.value?.challenge === challenge.uri) || null
@@ -533,9 +570,10 @@ function Page({ challenge }) {
     board.retry()
     if (people.failed) people.retry()
   }
-  // Whoever made it, by name, for Report's words ("made by Ana Ruiz", "Block Ana Ruiz").
+  // Whoever made it, by name, for Report's words ("made by Ana Ruiz", "Block
+  // Ana Ruiz"): not read signed out, where there is no Report.
   const makerDid = splitAtUri(challenge.uri)?.did || null
-  const [maker] = useProfiles(!owner && makerDid ? [makerDid] : [])
+  const [maker] = useProfiles(!owner && makerDid && !signedOut ? [makerDid] : [])
   const status = board.status
   const ranked = board.ranked
   const peopleIn = Math.max(ranked.length > 1 ? ranked.length : 0, people.count || 0) || null
@@ -544,7 +582,7 @@ function Page({ challenge }) {
   const unit = inDays ? '' : unitWords(v)
   // Days in words ("1 day", "5 days"); any other figure with the template's unit.
   const fmt = inDays ? daysFmt : fmtFor(v, 'reach')
-  const canInvite = space ? owner && online : phase !== 'ended' && (joined || owner)
+  const canInvite = !signedOut && (space ? owner && online : phase !== 'ended' && (joined || owner))
   const counted = !notInvited(challenge, myDid)
   const open = joinable(v, now)
 
@@ -556,32 +594,55 @@ function Page({ challenge }) {
     act = mainAction(tracker, store.entriesByTracker[tracker.uri] || [], running, { ctx, now })
   }
   const main = act.main
-  const join = !placeUnknown && open && counted && (!joined ? 'join' : trackerGone ? 'again' : null)
+  const join = !signedOut && !placeUnknown && open && counted && (!joined ? 'join' : trackerGone ? 'again' : null)
   const name = tracker?.value?.name || 'Your tracker'
-  // Your challenges didn't load: the foot offers the store's Try again instead of Join.
+  // Your challenges didn't load: the foot offers the store's Try again instead
+  // of Join (signed out the store never loads, so nothing here waits on it).
   const storeRetry = useStoreRetry()
-  const askAgain = placeUnknown && own === 'failed' && phase !== 'ended'
-  useLoadErrorCard(placeUnknown && (own === 'failed' || own === 'offline') && phase !== 'ended')
+  const askAgain = !signedOut && placeUnknown && own === 'failed' && phase !== 'ended'
+  useLoadErrorCard(!signedOut && placeUnknown && (own === 'failed' || own === 'offline') && phase !== 'ended')
   // A board row that is you proves you're in it: then only the tracker is unknown.
   const onBoard = placeUnknown && board.ranked.some((r) => r.you)
   const unknownWords =
-    placeUnknown && phase !== 'ended' && (own === 'failed' || own === 'offline')
+    !signedOut && placeUnknown && phase !== 'ended' && (own === 'failed' || own === 'offline')
       ? onBoard
         ? { online: 'Couldn’t load your challenges, so the tracker you count it with isn’t known yet.', offline: 'The tracker you count it with loads when you’re back online.' }
         : { online: 'Couldn’t load your challenges, so whether you’re in this one isn’t known yet.', offline: 'Whether you’re in it shows when you’re back online.' }
       : null
-  const reason = placeUnknown
-    ? ''
-    : main?.kind === 'unarchive'
-      ? `${name} is archived. Unarchive it to log again.`
-      : !main && act.reason
-        ? act.reason
-        : !joined && open && !counted
-          ? 'This challenge is invite only. Its board counts only the people it invites.'
-          : ''
-  const hasFoot = !!main || !!join || canInvite || askAgain
+  const inviteOnly = 'This challenge is invite only. Its board counts only the people it invites.'
+  // A visitor is told only that it is invite only: signing in may not let them in.
+  const visitorReason = open && !counted ? inviteOnly : ''
+  const reason = signedOut
+    ? visitorReason
+    : placeUnknown
+      ? ''
+      : main?.kind === 'unarchive'
+        ? `${name} is archived. Unarchive it to log again.`
+        : !main && act.reason
+          ? act.reason
+          : !joined && open && !counted
+            ? inviteOnly
+            : ''
+  // Signed out the public bar is the foot.
+  const hasFoot = !signedOut && (!!main || !!join || canInvite || askAgain)
 
   const [joinOpen, setJoinOpen] = useState(false)
+  // A join takes Join away with the sheet: focus goes to the foot's new main
+  // action ("Log Run") once it is there, unless something else has taken it.
+  // Until then it is on the sheet's Join (the sheet plays its exit) or on
+  // <main>, where the sheet hands it when its opener has gone (spec §8,
+  // WCAG 2.4.3).
+  const [afterJoin, setAfterJoin] = useState(false)
+  const mainRef = useRef(null)
+  useEffect(() => {
+    if (!afterJoin || joinOpen) return
+    const el = mainRef.current
+    if (!el) return
+    setAfterJoin(false)
+    const at = document.activeElement
+    const lost = !at || at === document.body || at.id === 'main' || !at.isConnected || !!at.closest?.('[data-overlay="closing"]')
+    if (lost) el.focus()
+  }, [afterJoin, joinOpen, main])
   const [inviteOpen, setInviteOpen] = useState(false)
   const [editOpen, setEditOpen] = useState(false)
   const [confirm, setConfirm] = useState(null) // 'leave' | 'delete'
@@ -611,13 +672,14 @@ function Page({ challenge }) {
     // The leave toast would sit over the sheet's privacy sentence.
     if (leftToast.current) dismissToast(leftToast.current)
     leftToast.current = null
+    setAfterJoin(false)
     setJoinOpen(true)
   }
 
   // From "Starting soon": open the join sheet once, then forget the request
   // (once your challenges are known: you may be in it already).
   useEffect(() => {
-    if (placeUnknown) return
+    if (placeUnknown || signedOut) return
     if (location.state?.join && !joined && joinable(v, now) && counted) {
       setJoinOpen(true)
       navigate(`${location.pathname}${location.search}`, { replace: true, state: { ...location.state, join: false } })
@@ -732,7 +794,8 @@ function Page({ challenge }) {
     }
   }
 
-  const backActions = (
+  // Signed out there is nothing to share (the composer posts) or choose from More.
+  const backActions = signedOut ? undefined : (
     <>
       {/* The sync status on a phone (spec 10.5); desktop has it in the sidebar. */}
       {phone && <SyncStatus layout="phone" surface="solid" />}
@@ -762,6 +825,7 @@ function Page({ challenge }) {
       color={color}
       size={phone ? 'lg' : 'md'}
       className={phone ? s.stickyFoot : s.deskFoot}
+      mainRef={mainRef}
     />
   )
   const reasonNote = unknownWords ? (
@@ -771,16 +835,18 @@ function Page({ challenge }) {
   ) : reason ? (
     <p className={s.reason}>{reason}</p>
   ) : null
-  // The people in it (and whoever made it) leave notes; anyone else reads them.
-  const canNote = joined || owner
-  const noteLine = !canNote && !placeUnknown && open && counted ? 'Join it to add a note.' : ''
+  // The people in it (and whoever made it) leave notes; anyone else reads
+  // them (a visitor with no line: the public bar is the way in).
+  const canNote = !signedOut && (joined || owner)
+  const noteLine = !canNote && !signedOut && !placeUnknown && open && counted ? 'Join it to add a note.' : ''
 
   return (
-    <Screen name="challenge" labelledBy={titleId} className={s.screen} data-tabbar={phone && hasFoot ? 'off' : undefined}>
+    // Signed out on a phone the page doesn't fill the screen: the public bar's foot follows it.
+    <Screen name="challenge" labelledBy={titleId} className={signedOut ? undefined : s.screen} data-tabbar={phone && hasFoot ? 'off' : undefined}>
       <div className={s.page}>
         <SolidHero
           color={color}
-          back={back}
+          back={signedOut ? publicBack : appBack}
           backActions={backActions}
           eyebrow={eyebrowFor({ space: !!space, visibility: v.visibility, count: peopleIn })}
           eyebrowIcon={space ? <Icons.lock size={14} /> : <Icons.globe size={14} />}
@@ -810,48 +876,56 @@ function Page({ challenge }) {
                 <Notes challenge={challenge} canPost={canNote} readOnlyLine={noteLine} desk />
               </MainColumn>
               {(tracker || (!space && Array.isArray(v.allowlist) && v.allowlist.length > 0)) && (
-                <Rail label="About your place in it">
+                // Named for what it holds: your place in it, or, with no tracker of
+                // yours (a visitor's), the Invited card alone, whose heading names
+                // the rail (the label stands in while its people read).
+                <Rail label={tracker ? 'About your place in it' : 'The people it invites'} aria-labelledby={tracker ? undefined : invitedId}>
                   {tracker && <CountedWith tracker={tracker} />}
-                  <Invited challenge={challenge} myDid={myDid} desk />
+                  <Invited challenge={challenge} myDid={myDid} desk headingId={tracker ? undefined : invitedId} />
                 </Rail>
               )}
             </PageColumns>
           )}
         </SolidPanel>
       </div>
-      <JoinSheet open={joinOpen} onClose={() => setJoinOpen(false)} challenge={challenge} displayName={session?.displayName || undefined} color={color} />
-      <InviteSheet open={inviteOpen} onClose={() => setInviteOpen(false)} challenge={challenge} session={session} mine={owner} />
-      {owner && <EditSheet open={editOpen} onClose={() => setEditOpen(false)} challenge={challenge} others={others} copy={leaving.copy ? tracker : null} />}
-      <ResponsiveSheet
-        open={!!confirm}
-        onClose={() => setConfirm(null)}
-        title={confirm === 'delete' ? `Delete ${v.name || 'this challenge'}?` : `Leave ${v.name || 'this challenge'}?`}
-        description={
-          confirm === 'delete'
-            ? 'It goes for everyone. The trackers people joined with stay theirs.'
-            : trackerGone
-              ? 'You come off the board and it leaves your list.'
-              : leaving.copy && dropCopy
-                ? 'You come off the board, and the copy made for it is deleted with everything logged in it. That can’t be undone.'
-                : `You come off the board. ${name} and everything in it stay yours.`
-        }
-        footer={
-          <>
-            <Button variant="secondary" onClick={() => setConfirm(null)}>
-              {confirm === 'delete' ? 'Keep it' : 'Stay in'}
-            </Button>
-            <Button full onClick={doConfirm} busy={busy} busyLabel={confirm === 'delete' ? 'Deleting' : 'Leaving'}>
-              {confirm === 'delete' ? 'Delete' : leaving.copy && dropCopy ? 'Leave and delete' : 'Leave'}
-            </Button>
-          </>
-        }
-      >
-        {confirm === 'leave' && leaving.copy && !trackerGone && (
-          <div className={s.sheetBody}>
-            <Checkbox label={leaving.label} description={leaving.note || undefined} checked={dropCopy} onChange={(e) => setDropCopy(e.target.checked)} />
-          </div>
-        )}
-      </ResponsiveSheet>
+      {/* Every sheet writes: none is mounted signed out. */}
+      {!signedOut && (
+        <>
+          <JoinSheet open={joinOpen} onClose={() => setJoinOpen(false)} onJoined={() => setAfterJoin(true)} challenge={challenge} displayName={session?.displayName || undefined} color={color} />
+          <InviteSheet open={inviteOpen} onClose={() => setInviteOpen(false)} challenge={challenge} session={session} mine={owner} />
+          {owner && <EditSheet open={editOpen} onClose={() => setEditOpen(false)} challenge={challenge} others={others} copy={leaving.copy ? tracker : null} />}
+          <ResponsiveSheet
+            open={!!confirm}
+            onClose={() => setConfirm(null)}
+            title={confirm === 'delete' ? `Delete ${v.name || 'this challenge'}?` : `Leave ${v.name || 'this challenge'}?`}
+            description={
+              confirm === 'delete'
+                ? 'It goes for everyone. The trackers people joined with stay theirs.'
+                : trackerGone
+                  ? 'You come off the board and it leaves your list.'
+                  : leaving.copy && dropCopy
+                    ? 'You come off the board, and the copy made for it is deleted with everything logged in it. That can’t be undone.'
+                    : `You come off the board. ${name} and everything in it stay yours.`
+            }
+            footer={
+              <>
+                <Button variant="secondary" onClick={() => setConfirm(null)}>
+                  {confirm === 'delete' ? 'Keep it' : 'Stay in'}
+                </Button>
+                <Button full onClick={doConfirm} busy={busy} busyLabel={confirm === 'delete' ? 'Deleting' : 'Leaving'}>
+                  {confirm === 'delete' ? 'Delete' : leaving.copy && dropCopy ? 'Leave and delete' : 'Leave'}
+                </Button>
+              </>
+            }
+          >
+            {confirm === 'leave' && leaving.copy && !trackerGone && (
+              <div className={s.sheetBody}>
+                <Checkbox label={leaving.label} description={leaving.note || undefined} checked={dropCopy} onChange={(e) => setDropCopy(e.target.checked)} />
+              </div>
+            )}
+          </ResponsiveSheet>
+        </>
+      )}
     </Screen>
   )
 }
@@ -880,15 +954,22 @@ function State({ title, children, back, loading = false }) {
  * it can be cleared here either way, so a challenge that never comes back
  * doesn't sit in your list for good; for one that may come back, Undo puts
  * your place back as it was.
+ *
+ * Signed out (a visitor) there is no place to clear: the words are a
+ * visitor's (nothing is kept on this device for them), one in a group's
+ * space (`members`) says only its members can open it, and the way on is
+ * `home` (the landing, or null where the back slot already is that link).
  */
-function Unavailable({ uri, back, missing, retry }) {
+function Unavailable({ uri, back, missing, members = false, retry, home = null }) {
   const { online } = useSync()
+  const signedOut = useSignedOut()
   const { participations } = useTrackers()
   const navigate = useNavigate()
   const [busy, setBusy] = useState(false)
-  const place = (participations || []).find((p) => p.value?.challenge === uri) || null
+  const place = signedOut ? null : (participations || []).find((p) => p.value?.challenge === uri) || null
   const joined = !!place
-  const gone = missing
+  // A space signed out is as good as gone here: no read could open it.
+  const gone = missing || members
   const remove = async () => {
     if (busy || !place) return
     setBusy(true)
@@ -912,16 +993,30 @@ function Unavailable({ uri, back, missing, retry }) {
       setBusy(false)
     }
   }
-  const title = gone ? 'This challenge is gone' : online ? 'This challenge can’t be reached' : 'This challenge isn’t on this device yet'
-  const line = gone
-    ? 'It may have been deleted, or it is in a group you are not in.'
-    : online
-      ? joined
-        ? 'Its host didn’t answer. Try again, or take it off your list if it doesn’t come back.'
-        : 'Its host didn’t answer. It may load if you try again.'
-      : joined
-        ? 'It needs a connection to load. You can still take it off your list.'
-        : 'It needs a connection to load. It opens once you are back online.'
+  const title = members
+    ? 'This challenge can’t be shown'
+    : gone
+      ? 'This challenge is gone'
+      : online
+        ? 'This challenge can’t be reached'
+        : signedOut
+          ? 'This challenge needs a connection'
+          : 'This challenge isn’t on this device yet'
+  const line = members
+    ? remoteSpaceWhy('signedout')
+    : gone
+      ? signedOut
+        ? 'It may have been deleted, or the link is wrong.'
+        : 'It may have been deleted, or it is in a group you are not in.'
+      : online
+        ? joined
+          ? 'Its host didn’t answer. Try again, or take it off your list if it doesn’t come back.'
+          : 'Its host didn’t answer. It may load if you try again.'
+        : joined
+          ? 'It needs a connection to load. You can still take it off your list.'
+          : signedOut
+            ? 'It opens once you’re back online.'
+            : 'It needs a connection to load. It opens once you are back online.'
   const removeButton = (
     <Button variant="secondary" onClick={remove} busy={busy} busyLabel="Removing">
       Remove it from your list
@@ -942,6 +1037,8 @@ function Unavailable({ uri, back, missing, retry }) {
             </>
           ) : joined ? (
             removeButton
+          ) : signedOut ? (
+            home
           ) : (
             <Button variant="secondary" href={GROUPS_PATH} linkAs={Link}>
               Groups and challenges
@@ -958,11 +1055,24 @@ function Unavailable({ uri, back, missing, retry }) {
 export default function Challenge({ uri: given, uriStatus, retryUri }) {
   const { did, rkey } = useParams()
   const location = useLocation()
-  const back = useBack(GROUPS_PATH, 'Groups and challenges')
+  const signedOut = useSignedOut()
+  const appBack = useBack(GROUPS_PATH, 'Groups and challenges')
+  const publicBack = usePublicBack(null)
+  const back = signedOut ? publicBack : appBack
   const uri = given || (did && rkey ? `at://${did}/${TRACKER_COLLECTIONS.challenge}/${rkey}` : null)
   const hint = location.state?.hint?.value || null
-  const { challenge, loading, missing, unreachable, retry } = useChallengeRecord(uri, { initial: hint })
+  const { challenge, loading, missing, unreachable, members, retry } = useChallengeRecord(uri, { initial: hint })
   const { status } = useTrackers()
+  // Signed out the tab is the page's h1: the challenge's name once it shows.
+  useDocumentTitle(signedOut ? `${challenge?.value?.name || 'Challenge'} · ${APP_NAME}` : null)
+  // A visitor's way on is the landing, unless the back slot already is that
+  // link (a phone, opened cold: nav.js#usePublicBack).
+  const home = (size) =>
+    signedOut && !(publicBack && !isPushed(location)) ? (
+      <Button variant="secondary" size={size} href={HOME_PATH} linkAs={Link}>
+        What is {APP_NAME}?
+      </Button>
+    ) : null
 
   // A permalink whose handle didn't resolve (app/RecordRoute.jsx): said, not loaded forever.
   if (!uri && unresolved(uriStatus)) {
@@ -973,15 +1083,21 @@ export default function Challenge({ uri: given, uriStatus, retryUri }) {
           retry={retryUri}
           what="challenge"
           action={
-            <Button variant="secondary" size="sm" href={GROUPS_PATH} linkAs={Link}>
-              Groups and challenges
-            </Button>
+            signedOut ? (
+              home('sm')
+            ) : (
+              <Button variant="secondary" size="sm" href={GROUPS_PATH} linkAs={Link}>
+                Groups and challenges
+              </Button>
+            )
           }
         />
       </State>
     )
   }
-  if (!uri || (loading && !challenge) || (!challenge && !missing && !unreachable && status !== 'ready')) return <State back={back} loading />
-  if (!challenge) return <Unavailable uri={uri} back={back} missing={missing} retry={retry} />
+  if (members) return <Unavailable uri={uri} back={back} members home={home()} />
+  // Signed out the store never loads: the read alone says when it is done.
+  if (!uri || (loading && !challenge) || (!challenge && !missing && !unreachable && !signedOut && status !== 'ready')) return <State back={back} loading />
+  if (!challenge) return <Unavailable uri={uri} back={back} missing={missing} retry={retry} home={home()} />
   return <Page challenge={challenge} />
 }

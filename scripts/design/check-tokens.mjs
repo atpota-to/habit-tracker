@@ -365,6 +365,8 @@ for (const file of uiFiles) {
   const text = readFileSync(file, 'utf8')
   for (const m of text.matchAll(/(--[a-zA-Z][\w-]*)\s*:/g)) defined.add(m[1])
   for (const m of text.matchAll(/['"](--[a-zA-Z][\w-]*)['"]\s*:/g)) defined.add(m[1])
+  // Published from JS on an element (Toaster's --toast-room on <html>).
+  for (const m of text.matchAll(/setProperty\(\s*['"`](--[a-zA-Z][\w-]*)['"`]/g)) defined.add(m[1])
 }
 for (const file of uiFiles) {
   const text = stripComments(readFileSync(file, 'utf8'))

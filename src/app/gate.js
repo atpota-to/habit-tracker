@@ -15,7 +15,10 @@
 // screen). The hold ends when any load comes back (`store.settledAt`, partial
 // and failed included), or at once offline or with the backend unreachable
 // (`auth.offline`), where first run never opens.
+//
+// Signed out, `signedOutView(pathname)` says what the address draws.
 import { looksFirstRun, needsOnboarding } from '../utils/onboarding.js'
+import { publicPageOf } from './nav.js'
 
 export const GATE_PHASES = ['booting', 'signed-out', 'onboarding', 'ready']
 
@@ -34,6 +37,29 @@ export function gatePhase({ auth, store, sync, onboardingOpen }) {
   if (onboardingOpen || needsOnboarding(store, sync)) return 'onboarding'
   if (awaitingFirstLoad({ auth, store, sync })) return 'booting'
   return 'ready'
+}
+
+/**
+ * What a signed-out address draws (the phase stays 'signed-out' for all four):
+ *   'landing'         /, the landing (P6.1)
+ *   'create-account'  /create-account
+ *   'public'          a public page (nav.js#publicPageOf: a profile, a
+ *                     tracker, a challenge, a check-in), read-only, through
+ *                     the routes in PublicLayout (P6.19)
+ *   'sign-in'         any other address (a deep link, /sign-in), the sign-in,
+ *                     which returns there after OAuth
+ * A trailing slash, the query and the hash don't change the answer; an
+ * empty segment inside the path or a malformed escape is the sign-in.
+ */
+export function signedOutView(pathname) {
+  const path = String(pathname || '').split(/[?#]/)[0]
+  const p = `/${path.replace(/^\/+|\/+$/g, '')}`
+  if (p === '/') return 'landing'
+  if (p === '/create-account') return 'create-account'
+  // The address as it is: publicPageOf refuses `//profile/x`, which the
+  // router doesn't match either.
+  if (publicPageOf(path)) return 'public'
+  return 'sign-in'
 }
 
 /**

@@ -3,12 +3,20 @@
  *
  * Auth runs through the confidential OAuth client in backend/ (see anisota's
  * cocoon pattern). Flow:
- *   1. signIn() redirects the browser to `${backendUrl}/oauth/login`.
+ *   1. signIn() writes a one-time nonce to this browser (localStorage) and
+ *      redirects to `${backendUrl}/oauth/login` with a redirect_uri carrying
+ *      it as `?signin=<nonce>`.
  *   2. The backend runs the OAuth dance with the user's PDS.
- *   3. The backend redirects back to this app with `?session=<token>&did=<did>`.
- *   4. initialize() captures that token and routes all authed XRPC through
- *      `${backendUrl}/oauth/proxy` (header `X-XRPC-Method`), exposing an `agent`
- *      whose `com.atproto.repo.*` methods mirror @atproto/api's shape.
+ *   3. The backend redirects back to that address, its query kept, with
+ *      `&session=<token>&did=<did>` added (backend/api/oauth/callback.js).
+ *   4. initialize() takes that token only when `signin` names a sign-in this
+ *      browser started in the last SIGN_IN_WINDOW_MS (the nonce is spent
+ *      then), and routes all authed XRPC through `${backendUrl}/oauth/proxy`
+ *      (header `X-XRPC-Method`), exposing an `agent` whose
+ *      `com.atproto.repo.*` methods mirror @atproto/api's shape. A link that
+ *      carries `?session=&did=` without one (someone else's token in a shared
+ *      link) signs nobody in: the params come off the address and the saved
+ *      session, if any, stands.
  *
  * Contract mirrors cocoon's api/oauth/{login,callback,session,proxy}.js exactly.
  *
@@ -37,6 +45,95 @@ const PROFILE_PREFIX = 'tracker-backend-profile-'
 // A connection that hangs (lie-fi, a captive portal) would otherwise hold the
 // app on its skeleton with the snapshot sitting unread.
 const SESSION_CHECK_TIMEOUT_MS = 8000
+
+// The sign-ins this browser started and hasn't seen come back: `[{ nonce,
+// at }]`, newest last. In localStorage, not sessionStorage, since the OAuth
+// return may land in another tab of this origin; a few are kept so two tabs
+// signing in at once both land.
+const SIGN_IN_KEY = 'tracker-backend-signin'
+const SIGN_IN_KEEP = 5
+// How long a started sign-in may take to come back (the host's own pages,
+// a second factor, a new account's form) before its nonce is refused.
+export const SIGN_IN_WINDOW_MS = 15 * 60 * 1000
+// The query params the OAuth trip puts on the way back: they never stay on
+// the address (screens/auth/authWords.js#returnPathFor drops them too).
+export const CALLBACK_PARAMS = ['session', 'did', 'signin', 'error']
+
+const isPending = (x, now) =>
+  !!x && typeof x.nonce === 'string' && !!x.nonce && Number.isFinite(x.at) && x.at <= now + 60_000 && now - x.at < SIGN_IN_WINDOW_MS
+
+/** Pure: the pending sign-ins with `nonce` started at `now` added, stale ones dropped, the newest few kept. */
+export function addPendingSignIn(pending, nonce, now) {
+  const live = (Array.isArray(pending) ? pending : []).filter((x) => isPending(x, now) && x.nonce !== nonce)
+  return [...live, { nonce, at: now }].slice(-SIGN_IN_KEEP)
+}
+
+/**
+ * Pure: does `nonce` name a sign-in started within SIGN_IN_WINDOW_MS of
+ * `now`? `{ ok, pending }`: `pending` is the list without it (a nonce is
+ * good once) and without the stale ones.
+ */
+export function claimPendingSignIn(pending, nonce, now) {
+  const live = (Array.isArray(pending) ? pending : []).filter((x) => isPending(x, now))
+  const ok = typeof nonce === 'string' && !!nonce && live.some((x) => x.nonce === nonce)
+  return { ok, pending: ok ? live.filter((x) => x.nonce !== nonce) : live }
+}
+
+/**
+ * Pure: the OAuth trip's params on an address's query (`'?…'`), and the
+ * query without them: `{ session, did, signin, error, found, search }`, each
+ * param '' when absent, `found` when any was there at all. The backend's
+ * error redirects set `error` as a query param on the configured frontend
+ * URL (backend/api/oauth/callback.js#withError). An address joined as text,
+ * `?signin=…?error=…`, still reads right: a second '?' starts more params
+ * rather than ending up inside `signin`.
+ */
+export function readCallbackQuery(search) {
+  const raw = String(search || '').replace(/^\?/, '')
+  const cut = raw.indexOf('?')
+  const params = new URLSearchParams(cut < 0 ? raw : raw.slice(0, cut))
+  if (cut >= 0) for (const [k, v] of new URLSearchParams(raw.slice(cut + 1))) params.set(k, v)
+  const out = { found: false }
+  for (const k of CALLBACK_PARAMS) {
+    out.found = out.found || params.has(k)
+    out[k] = params.get(k) || ''
+    params.delete(k)
+  }
+  const rest = params.toString()
+  return { ...out, search: rest ? `?${rest}` : '' }
+}
+
+// A fresh nonce: 128 random bits as hex.
+function newNonce() {
+  const bytes = new Uint8Array(16)
+  globalThis.crypto.getRandomValues(bytes)
+  return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('')
+}
+
+// Where the pending list lives: localStorage, else (storage blocked) this
+// tab's sessionStorage, so a same-tab return still lands.
+function signInStores() {
+  const out = []
+  try {
+    if (typeof localStorage !== 'undefined') out.push(localStorage)
+  } catch {}
+  try {
+    if (typeof sessionStorage !== 'undefined') out.push(sessionStorage)
+  } catch {}
+  return out
+}
+function readPending(store) {
+  try {
+    const list = JSON.parse(store.getItem(SIGN_IN_KEY) || '[]')
+    return Array.isArray(list) ? list : []
+  } catch {
+    return []
+  }
+}
+function writePending(store, list) {
+  if (list.length) store.setItem(SIGN_IN_KEY, JSON.stringify(list))
+  else store.removeItem(SIGN_IN_KEY)
+}
 
 // The two 401 codes that mean "sign in again", as opposed to a bad request.
 const SIGN_IN_CODES = { FRONTEND_SESSION_INVALID: 'expired', OAUTH_SESSION_MISSING: 'reauth' }
@@ -204,8 +301,37 @@ export class BackendOAuthClient {
     } catch {}
   }
 
+  // ---- the sign-in trip's nonce ----
+  // Note a sign-in starting; its nonce rides the redirect_uri.
+  _startSignIn() {
+    const nonce = newNonce()
+    const now = Date.now()
+    for (const store of signInStores()) {
+      try {
+        writePending(store, addPendingSignIn(readPending(store), nonce, now))
+        return nonce
+      } catch {}
+    }
+    return nonce
+  }
+  // Spend a returning nonce: true when this browser started that sign-in
+  // within the window.
+  _claimSignIn(nonce) {
+    const now = Date.now()
+    let ok = false
+    for (const store of signInStores()) {
+      try {
+        const claim = claimPendingSignIn(readPending(store), nonce, now)
+        writePending(store, claim.pending)
+        ok = ok || claim.ok
+      } catch {}
+    }
+    return ok
+  }
+
   /**
-   * Restore an existing session, or consume a fresh `?session=&did=` redirect.
+   * Restore an existing session, or consume a fresh `?session=&did=` redirect
+   * from a sign-in this browser started (its `?signin=` nonce).
    * Returns { authenticated, session }.
    */
   async initialize() {
@@ -214,24 +340,21 @@ export class BackendOAuthClient {
       return { authenticated: false, session: null }
     }
 
-    // 1. Consume a callback redirect if present.
+    // 1. Consume a callback redirect if present: only one this browser
+    // asked for. Anything else carrying a token is dropped unread.
     try {
       const url = new URL(window.location.href)
-      const err = url.searchParams.get('error')
-      const sessionParam = url.searchParams.get('session')
-      const didParam = url.searchParams.get('did')
-      if (err) this.authError = err
-      if (sessionParam && didParam) {
-        this._setToken(didParam, sessionParam)
-        this.sessionToken = sessionParam
-        this.userDid = didParam
+      const trip = readCallbackQuery(url.search)
+      if (trip.error) this.authError = trip.error
+      const ours = !!trip.signin && this._claimSignIn(trip.signin)
+      if (ours && trip.session && trip.did) {
+        this._setToken(trip.did, trip.session)
+        this.sessionToken = trip.session
+        this.userDid = trip.did
       }
-      if (sessionParam || didParam || err) {
+      if (trip.found) {
         // Clean the URL so tokens don't linger in history / shares.
-        url.searchParams.delete('session')
-        url.searchParams.delete('did')
-        url.searchParams.delete('error')
-        window.history.replaceState({}, '', url.pathname + url.search + url.hash)
+        window.history.replaceState({}, '', url.pathname + trip.search + url.hash)
       }
     } catch {}
 
@@ -318,15 +441,20 @@ export class BackendOAuthClient {
    * Redirect to the backend to begin OAuth. It returns to the page sign-in
    * started from, or to `redirectPath` (a same-origin path, '/…'): Create an
    * account passes the deep link the visitor arrived on, so a new account
-   * still lands where its invite pointed.
+   * still lands where its invite pointed. The return address carries this
+   * sign-in's nonce (`?signin=`), the only thing initialize() takes a token
+   * with.
    */
   signIn(handle, { redirectPath } = {}) {
     if (!this.backendUrl) throw new Error('VITE_BACKEND_URL is not set.')
     const path = typeof redirectPath === 'string' && /^\/(?!\/)/.test(redirectPath) ? redirectPath : window.location.pathname
-    const redirectUri = window.location.origin + path
+    // Concatenated, not resolved: a path is never read as another host.
+    const back = new URL(window.location.origin + path)
+    for (const k of CALLBACK_PARAMS) back.searchParams.delete(k)
+    back.searchParams.set('signin', this._startSignIn())
     const u = new URL(`${this.backendUrl}/oauth/login`)
     u.searchParams.set('handle', handle)
-    u.searchParams.set('redirect_uri', redirectUri)
+    u.searchParams.set('redirect_uri', back.toString())
     window.location.href = u.toString()
   }
 

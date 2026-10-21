@@ -328,7 +328,7 @@ function PhoneList() {
       </div>
       <Disclosure headingLevel={4} icon={<Icons.check size={18} strokeWidth={2.8} />} title="Morning check-in" meta="Done 07:12 · 2">
         <ul role="list">
-          <TrackerRow color="moss" icon={<Icon.meditate />} name="Meditate" subtitle="13-day streak" action={{ kind: 'toggle', label: 'Mark Meditate done', icon: <Icon.check />, pressed: true }} />
+          <TrackerRow color="moss" icon={<Icon.meditate />} name="Meditate" subtitle="13-day streak" action={{ kind: 'toggle', label: 'Meditate done today', icon: <Icon.check />, pressed: true }} />
           <TrackerRow color="grey" icon={<Icon.weight />} name="Weight" subtitle="71.4 kg · 07:05" action={{ text: 'Log', label: 'Log Weight' }} />
         </ul>
       </Disclosure>
@@ -352,7 +352,7 @@ function PhoneList() {
             icon={<Icon.stretch />}
             name="Stretch"
             subtitle={stretch ? '6-day streak' : '5-day streak'}
-            action={{ kind: 'toggle', label: 'Mark Stretch done', icon: <Icon.check />, pressed: stretch, onClick: () => setStretch((v) => !v) }}
+            action={{ kind: 'toggle', label: 'Stretch done today', icon: <Icon.check />, pressed: stretch, onClick: () => setStretch((v) => !v) }}
           />
           <TrackerRow color="plum" icon={<Icon.mood />} name="Mood" subtitle="Not rated yet · off your profile" action={{ text: 'Rate', label: 'Rate Mood' }} />
           <TrackerRow
@@ -389,7 +389,7 @@ function PhoneList() {
               onClick: () => setClock((v) => !v),
             }}
           />
-          <TrackerRow color="moss" icon={<Icon.stretch />} name="Stretch, done" subtitle="Done · 07:12" action={{ kind: 'toggle', label: 'Mark Stretch done', icon: <Icon.check />, pressed: true }} />
+          <TrackerRow color="moss" icon={<Icon.stretch />} name="Stretch, done" subtitle="Done · 07:12" action={{ kind: 'toggle', label: 'Stretch done today', icon: <Icon.check />, pressed: true }} />
           <TrackerRow color="grey" icon={<Icon.weight />} name="Weight" subtitle="71.4 kg · 07:05" />
         </ul>
       </section>

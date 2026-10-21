@@ -13,7 +13,9 @@
 // The row is an <li> by default, so put rows in a List (a <ul role="list">)
 // or pass as="div". Rules separate rows (not after the last). With href the
 // row is a link, with onClick a button, otherwise static text. A trailing
-// control (a Follow button) sits beside the link, never inside it.
+// control (a Follow button) sits beside the link, never inside it. A title
+// or subtitle too long for its line (a handle in a 300px rail) wraps, never
+// running under the value.
 //
 // Props
 //   title, subtitle, value (right, --dim; a <strong> inside it is ink 800)
@@ -87,12 +89,15 @@ const ListRow = forwardRef(function ListRow(
   const body = (
     <>
       {leading && <span className={s.leading}>{leading}</span>}
+      {/* Real spaces between the title, subtitle and value (the flex boxes
+          draw none), so the row's words read "Bluesky United States
+          Recommended", not "BlueskyUnited StatesRecommended". */}
       <span className={s.text}>
         <span id={titleId} className={s.title}>
           {title}
-        </span>
+        </span>{' '}
         {subtitle && <span className={s.subtitle}>{subtitle}</span>}
-      </span>
+      </span>{' '}
       {value !== undefined && value !== null && <span className={s.value}>{value}</span>}
       {showChevron && <Icons.chevronRight className={s.chevron} size={16} />}
     </>

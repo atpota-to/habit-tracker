@@ -300,9 +300,9 @@ async function enrichEntries(entries, viewerDid, excludeDids = new Set()) {
       fields: e.fields || e.record?.fields || null, // this row's dataset field values
       name: t.name || 'a tracker',
       icon: t.icon || '',
-      // The owner's tape label — the one job colour has in Multitrack. The
-      // column is already selected above; without it every feed line and
-      // inspector swatch draws grey.
+      // The tracker's colour (its label id, utils/labels.js). The column is
+      // already selected above; without it every feed card's chips and notes
+      // draw grey.
       color: t.color || tr.color || '',
       unit: t.unit || tr.unit || '',
       scale: t.scale || tr.scale || 0,
@@ -313,8 +313,9 @@ async function enrichEntries(entries, viewerDid, excludeDids = new Set()) {
       title: e.title || '',
       note: e.note || '',
       choice: e.choice || '',
-      // A time session's real bounds (sql/022), so the Sessions timeline places
-      // a block where it happened instead of backwards from the write.
+      // A time session's real bounds (sql/022). The Friends feed orders by
+      // `createdAt` and reads these only as a fallback
+      // (utils/friendsFeed.js#itemTime).
       startedAt: e.started_at || e.record?.startedAt || null,
       endedAt: e.ended_at || e.record?.endedAt || null,
       images: e.record?.images || [], // attached image blob refs (full record rides the jsonb column)

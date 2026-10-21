@@ -60,9 +60,20 @@ export function recordPathForUri(uri, suffix) {
   return `/profile/${p.did}/${tail}`
 }
 
+// A path segment as the router reads it, or null for a malformed escape
+// (`%E0%A4%A`): such an address matches no record, rather than throwing
+// before the app has drawn (AppRoot reads isFlowPath on every address).
+function decodeSeg(seg) {
+  try {
+    return decodeURIComponent(seg)
+  } catch {
+    return null
+  }
+}
+
 /**
  * Parse a `/profile/...` or `/space/...` path into a tagged descriptor, or
- * null when it is neither:
+ * null when it is neither (or a segment it decodes is malformed):
  *   { kind: 'profile', actor, tab }
  *   { kind: 'record', actor, nsid, rkey, space, suffix }        suffix: history | log | null
  *   { kind: 'record-edit', actor, nsid, rkey, space, section }
@@ -70,15 +81,19 @@ export function recordPathForUri(uri, suffix) {
 export function parseRecordRoute(pathname) {
   const segs = (pathname || '').replace(/^\/+|\/+$/g, '').split('/').filter(Boolean)
   if (segs[0] === 'space') {
-    const [, authority, type, skey, actor, nsid, rkey, suffix, section] = segs.map((x) => decodeURIComponent(x))
+    const decoded = segs.map(decodeSeg)
+    if (decoded.includes(null)) return null
+    const [, authority, type, skey, actor, nsid, rkey, suffix, section] = decoded
     if (!authority || !type || !skey || !actor || !nsid || !rkey) return null
     const space = { authority, type, skey }
     if (suffix === 'edit') return { kind: 'record-edit', actor, nsid, rkey, space, section: section || null }
     return { kind: 'record', actor, nsid, rkey, space, suffix: suffix || null }
   }
   if (segs[0] !== 'profile' || segs.length < 2) return null
-  const actor = decodeURIComponent(segs[1])
-  if (actor === 'edit') return null // /profile/edit is your own profile's editor
+  const actor = decodeSeg(segs[1])
+  if (actor == null) return null
+  // /profile/edit is your own profile's editor (the router matches it in any case).
+  if (actor.toLowerCase() === 'edit') return null
   if (segs.length === 2) return { kind: 'profile', actor, tab: null }
   if (segs.length === 3 && PROFILE_TABS.has(segs[2])) return { kind: 'profile', actor, tab: segs[2] }
   const nsid = segs[2]
@@ -114,7 +129,8 @@ export function isFlowPath(pathname, { firstRun = false, busy = false } = {}) {
   if (p === '/trackers/new' || p.startsWith('/trackers/new/')) return true
   if (/^\/check-in\/[^/]+(\/done)?$/.test(p)) return true
   if (/^\/check-ins\/[^/]+$/.test(p)) return true
-  if (p === '/profile/edit') return true
+  const segs = p.split('/')
+  if (segs.length === 3 && segs[1] === 'profile' && decodeSeg(segs[2])?.toLowerCase() === 'edit') return true
   if (p === '/friends/groups/new' || p === '/friends/groups/new-group') return true
   const rr = parseRecordRoute(p)
   return !!rr && rr.kind === 'record-edit'

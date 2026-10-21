@@ -25,8 +25,14 @@ import s from './TrackerRow.module.css'
  *              - pressed: for a toggle (aria-pressed). A button whose word
  *                changes instead (Start, Stop) leaves it out.
  *              - wide: a 76px button for a word with an icon ("▸ Start")
- *              - href: render the action as a link (opens the log sheet)
+ *              - href: render the action as a link (opens the log sheet).
+ *                An href that is the row's own (a project's "Open") is a
+ *                second way in for a pointer: it leaves the tab order and
+ *                the accessibility tree, so the page is one stop, the row.
  *   as         the root element, "li" (default) or "div"
+ *
+ * The name and the subtitle take up to two lines each before an ellipsis,
+ * so a narrow phone (320px) still shows the reading.
  */
 export default function TrackerRow({
   as: Tag = 'li',
@@ -67,11 +73,14 @@ export default function TrackerRow({
   let actionEl = null
   if (action) {
     const kind = action.kind || 'tint'
+    const again = action.href !== undefined && href !== undefined && action.href === href
     const props = {
       className: s.action,
       'data-kind': kind,
       'data-wide': action.wide || undefined,
-      'aria-label': action.label,
+      'aria-label': again ? undefined : action.label,
+      'aria-hidden': again ? 'true' : undefined,
+      tabIndex: again ? -1 : undefined,
       onClick: action.onClick,
     }
     const inner = (

@@ -3,16 +3,19 @@
 // PdsHostChooser, kept): the host's base URL goes to useAuth().login, which
 // OAuth-redirects to that host's authorize page, where the account is made.
 // We collect no handle and no password. One press at a time: the rows lock
-// while the redirect starts, and unlock if it fails to, or when Back from the
-// host restores this page from the back/forward cache (useRestored).
+// while the redirect starts (the pressed one says "Redirecting", in its name
+// too), and unlock if it fails to, or when Back from the host restores this
+// page from the back/forward cache (useRestored).
 // Offline, a press stays on the page and says why.
 //
 // The address the visitor arrived on (location state `from`, set by the
-// landing and the sign-in page) is where OAuth returns, so a new account
+// landing, the sign-in page and a public page's bar) is where OAuth returns, so a new account
 // made from a shared link lands on that link, not Home. Back goes back in
-// history when the app pushed this page (the landing, or the sign-in), else
-// to `from` (the landing for '/'); "Sign in" is its own link under the hosts,
-// so the way back never loops between the two pages.
+// history when the app pushed this page (the landing, the sign-in, a public
+// page's bar), else to `from` (the landing for '/'); "Sign in" is its own
+// link under the hosts, to /sign-in carrying `from` (a public page draws
+// itself at its address, not the sign-in), so the way back never loops
+// between the two pages.
 import { useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import { useAuth } from '../../hooks/useAuth.js'
@@ -34,8 +37,6 @@ export default function CreateAccount() {
   const [offlineTries, setOfflineTries] = useState(0)
   const online = useOnline()
   const back = useBack(from, 'Back')
-  // The sign-in renders at /sign-in, or at the deep link itself.
-  const signInHref = from === '/' ? '/sign-in' : from
   useRestored(() => setRedirecting(null))
 
   const pick = (h) => {
@@ -81,15 +82,19 @@ export default function CreateAccount() {
       <List label="Choose a host">
         {PDS_HOSTS.map((h) => {
           const here = redirecting === h.id
+          const value = here ? 'Redirecting' : h.recommended ? 'Recommended' : undefined
+          // The name says what the row shows, in its order: the value word
+          // too, so a row on its way to the host is heard as redirecting.
           return (
             <ListRow
               key={h.id}
               title={h.name}
               subtitle={h.region}
-              value={here ? 'Redirecting' : h.recommended ? 'Recommended' : undefined}
+              value={value}
               onClick={() => pick(h)}
+              aria-busy={here || undefined}
               aria-disabled={redirecting && !here ? 'true' : undefined}
-              aria-label={`Create an account on ${h.name}, ${h.region}${h.recommended ? ', recommended' : ''}`}
+              aria-label={`Create an account on ${h.name}, ${h.region}${value ? `, ${value.toLowerCase()}` : ''}`}
             />
           )
         })}
@@ -97,7 +102,7 @@ export default function CreateAccount() {
       <p className={s.small}>You choose a handle and a password on the host’s own page, then come back here signed in. The same account works in Bluesky and other AT Protocol apps.</p>
       <div className={s.or}>
         <p className={s.small}>Already have an account?</p>
-        <Button variant="secondary" href={signInHref} linkAs={Link}>
+        <Button variant="secondary" href="/sign-in" linkAs={Link} state={{ from }}>
           Sign in
         </Button>
       </div>

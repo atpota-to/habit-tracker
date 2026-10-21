@@ -1,10 +1,22 @@
 # Tracker framework: types, input methods & goals
 
-Status: **proposal / not yet built.** This document redesigns how trackers are
-modeled and created. It supersedes the current five-"kind" model
-(`habit` · `target` · `average` · `project` · `logbook`). No real user data
-exists yet (test accounts only), so the plan assumes a clean cut-over rather
-than a migration.
+Status (2026-10-20): **built**. This document is the design rationale for the
+recut of how trackers are modeled and created; the implementation contract is
+`docs/tracker-framework-build-spec.md`. It superseded the old five-"kind" model
+(`habit` · `target` · `average` · `project` · `logbook`). There was no real
+user data (test accounts only), so the recut was a clean cut-over rather than
+a migration. Since it was written:
+
+- the substrate it calls Structured is `dataset` (`to.atpota.tracker.dataset`);
+- Time (the addendum in §3) and a sixth substrate, Game
+  (`to.atpota.tracker.game`, input method scorecard), joined
+  (`src/constants/kinds.js#SUBSTRATE_ORDER`);
+- Number has no Timer input any more (its input methods are toggle, counter,
+  value and rating), so Time is the app's only timer, and the Number Timer in
+  §3, §5, §7 and §8 is history;
+- the running clock is not device-local: it is a PDS singleton,
+  `to.atpota.tracker.timer` (rkey `self`), so a clock started on one device
+  can be stopped on another.
 
 ---
 
@@ -84,7 +96,7 @@ Input methods:
 | Input method | Example |
 |---|---|
 | **Quick note** | one-line inline write box |
-| **Composer** | title + body + up to 4 images (existing `LogComposerSheet`) |
+| **Composer** | title + body + up to 4 images (today the log sheet's journal form, `src/screens/log/JournalBody.jsx`) |
 | **Choice** | pick from a fixed vocabulary (see below) |
 
 **Choice as a List mode, not a fourth substrate.** Logging *which* category
@@ -233,6 +245,19 @@ expressive with fewer top-level concepts.
 
 ## 7. UX flow — creating a tracker
 
+> This is the create flow the recut shipped with, in the legacy UI (deleted at
+> the Concept D swap, plan P2.11). Today's New tracker is four steps at
+> `/trackers/new` (what kind, details, goal, when and who) or everything on one
+> page at `/trackers/new/all` (`src/screens/create/`, spec §6, artboards D7 to
+> D10). Its kinds are `utils/trackerForm.js#KINDS` (Yes or no, A count, An
+> amount, A rating, Time spent, Notes, A form, A project, A game) and
+> `AUTO_KIND` (From another app), each applying a preset through
+> `utils/trackerDraft.js#presetFor`.
+> They map to `(substrate, inputMethod)` as below, except that Timer is now
+> Time spent (Time/Clock), Choice and Text log are two of Notes' three styles
+> (A line, A page, Pick a word), and A game (Game/Scorecard) and From another
+> app (Number/Value with a `connection`) are new.
+
 Preset-forward so nobody has to think in axes, with the axes available underneath
 for power users. Three steps; steps 2–3 are skippable.
 
@@ -326,8 +351,10 @@ Because there's no data to preserve, collapse to the clean shape directly.
 (`jetstream-consumer/src/collections.js`), the MCP server (`mcp/src/rkey.js`), and
 the SQL `collection` filters all move from the old 5 kinds to the 4 substrate
 collections (`number` / `list` / `dataset` / `project`). `TRACKER_KINDS`,
-`buildFields` (`CreateTrackerSheet`), `GoalSettings.jsx`, the onboarding preset
-catalog (`constants/onboardingPresets.js`), the detail sheets, and the analytics
+`buildFields` (then in `CreateTrackerSheet`, now `utils/trackerDraft.js`), the
+goal editor (then `GoalSettings.jsx`, now `screens/tracker/settings/GoalFields.jsx`),
+the onboarding preset catalog (`constants/onboardingPresets.js`), the detail
+sheets (now a tracker's page, `screens/tracker/`), and the analytics
 (`utils/analytics.js` — Number by input method; List by count/distribution;
 Structured per-field + rollups) all move to the substrate + input + goal model.
 Project's `mutateProject` read-merge-write chain gains linked milestones, and goal

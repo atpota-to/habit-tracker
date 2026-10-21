@@ -10,7 +10,8 @@
  *   - utils/engagement.js: a tracker carries its mode (a missing one is
  *     everyone, whatever the owner's default), Save stamps a real mode, the
  *     five options mark the account default ("Followers · your default"),
- *     and the words say "reply", not "comment";
+ *     the words say "reply", not "comment", and with no viewer (signed
+ *     out) no mode lets anyone respond;
  *   - backend/api/moderation/report.js#validateReport: the five subject
  *     types (comment included), strict shapes, the URI's parts agreeing with
  *     the DID and collection sent, no self-report, no reporter handle taken
@@ -229,6 +230,17 @@ check('the gate reads the mode the tracker carries', () => {
   ok(!E.canEngage({ ownerDid: MIRA, viewerDid: ME, mode: E.effectiveEngagement({ value: { engagement: E.engagementToSave('followers') } }), rel }), 'stamped followers holds')
   ok(E.canEngage({ ownerDid: MIRA, viewerDid: ME, mode: E.effectiveEngagement({ value: {} }), rel }), 'no mode is everyone')
   ok(E.canEngage({ ownerDid: MIRA, viewerDid: MIRA, mode: 'nobody' }), 'the owner always can')
+})
+
+check('with no viewer (signed out, a public page: P6.19) the gate is shut for every mode', () => {
+  const every = { viewerFollowsOwner: true, ownerFollowsViewer: true }
+  for (const mode of [...E.ENGAGEMENT_OPTIONS.map((o) => o.value), undefined, null, 'bogus']) {
+    for (const viewerDid of [null, undefined, '']) {
+      ok(!E.canEngage({ ownerDid: MIRA, viewerDid, mode }), `${mode}, viewer ${viewerDid}`)
+      ok(!E.canEngage({ ownerDid: MIRA, viewerDid, mode, rel: every }), `${mode}, viewer ${viewerDid}, every edge`)
+    }
+    ok(!E.canEngage({ ownerDid: null, viewerDid: null, mode }), `${mode}, no owner either: never "the owner always can"`)
+  }
 })
 
 /* ---------------------------------------------------------------- backend */

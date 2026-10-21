@@ -5,7 +5,8 @@ import s from './TabBar.module.css'
  * TabBar: the phone's bottom bar (spec 4.1, 5; D1): 84px including the home
  * indicator inset, four destinations, an icon over a 12px word. The current
  * one has a 60 by 30 pill behind its icon, its word at 800, and
- * aria-current="page".
+ * aria-current: "page" on that page itself, "true" on one of its sub-pages
+ * (Settings under You).
  *
  * Props
  *   items      [{ id, label, href, icon?, badge?, badgeLabel? }]; defaults
@@ -13,6 +14,8 @@ import s from './TabBar.module.css'
  *              draws its own icon. badge: a count on the icon ("3"); the
  *              link's name gets badgeLabel ("3 new")
  *   current    the current item's id
+ *   currentSub the page is one of current's sub-pages, not its own page
+ *              (its link says aria-current="true", not "page")
  *   onNavigate(id, event)   called on a tap (a router can handle it)
  *   linkAs     the router's link component (gets `to`)
  *   label      the nav's name ("Main")
@@ -21,6 +24,7 @@ import s from './TabBar.module.css'
 export default function TabBar({
   items = DESTINATIONS,
   current,
+  currentSub = false,
   onNavigate,
   linkAs,
   label = 'Main',
@@ -40,7 +44,7 @@ export default function TabBar({
                 href={it.href}
                 linkAs={linkAs}
                 className={s.tab}
-                aria-current={on ? 'page' : undefined}
+                aria-current={on ? (currentSub ? 'true' : 'page') : undefined}
                 onClick={onNavigate ? (e) => onNavigate(it.id, e) : undefined}
               >
                 <span className={s.pill}>

@@ -7,13 +7,24 @@
 // the route, through <Outlet/>.
 //
 // The shell also owns: the skip link, focus on <main> after a route change
-// (useRouteFocus; ScrollRestoration in the root does the scrolling), and the
-// app-wide shortcuts (N new tracker, / search; app/keyboard.js).
+// (useRouteFocus; ScrollRestoration in the root does the scrolling), the
+// tab's title from the screen's h1 (useHeadingTitle; FocusLayout and
+// PublicLayout run the same), and the app-wide shortcuts (N new tracker, /
+// search; app/keyboard.js). The place you are in is aria-current="page" in
+// the tab bar and the sidebar on its own page, "true" on its sub-pages
+// (Settings under You).
 //
 // `booting` draws the same chrome around a loading screen while the session
 // or the first load resolves, so a returning user never sees a bare splash.
+//
+// Signed out (the session resolved, nobody signed in, not booting) the routes
+// under it are the public pages (P6.19: gate.js#signedOutView), and Shell
+// draws PublicLayout instead: no places, no account, no shortcuts, one bar
+// with the way in. The app's chrome is AppShell, so each layout keeps its
+// own hooks in order.
 import { Link, Outlet, useLocation } from 'react-router-dom'
 import { useAuth } from '../hooks/useAuth.js'
+import { useSignedOut } from '../hooks/useSignedOut.js'
 import { useAvatarUrl } from '../hooks/useAvatarUrl.js'
 import { useNextCheckin } from '../hooks/useNextCheckin.js'
 import { useClock, useTrackers } from '../state/trackerStore.js'
@@ -27,7 +38,10 @@ import RunningClock from './RunningClock.jsx'
 import SyncStatus from './SyncStatus.jsx'
 import SkipLink from './SkipLink.jsx'
 import BootScreen from './BootScreen.jsx'
+import PublicLayout from './PublicLayout.jsx'
 import { useRouteFocus } from './useRouteFocus.js'
+import { useHeadingTitle } from '../hooks/useDocumentTitle.js'
+import { APP_NAME } from '../constants/app.js'
 import s from './Shell.module.css'
 
 function useAccount() {
@@ -45,6 +59,12 @@ function useAccount() {
 }
 
 export default function Shell({ booting = false, children }) {
+  const signedOut = useSignedOut()
+  if (signedOut && !booting) return <PublicLayout>{children}</PublicLayout>
+  return <AppShell booting={booting}>{children}</AppShell>
+}
+
+function AppShell({ booting, children }) {
   const { pathname } = useLocation()
   const { session } = useAuth()
   const { running } = useClock()
@@ -56,6 +76,7 @@ export default function Shell({ booting = false, children }) {
   const unread = booting ? 0 : unreadCount(items, lastSeen)
 
   useRouteFocus()
+  useHeadingTitle()
   useShortcuts({ n: () => openCreate(), '/': () => focusSearch() }, { enabled: !booting })
 
   const items4 = DESTINATIONS.map((d) =>
@@ -63,6 +84,10 @@ export default function Shell({ booting = false, children }) {
       ? { ...d, badge: unread, badgeLabel: `${unread} new ${unread === 1 ? 'notification' : 'notifications'}` }
       : d,
   )
+  // On the place's own page its link is the page; anywhere under it, the place.
+  const here = `/${pathname.replace(/^\/+|\/+$/g, '')}`
+  const currentHref = items4.find((d) => d.id === current)?.href
+  const currentSub = currentHref != null && currentHref !== here
   const checkin =
     !booting && pathname !== '/' && next
       ? { name: next.name, text: next.text, startLabel: 'Start', href: next.href, ariaLabel: `${next.text}, Start ${next.name}` }
@@ -75,8 +100,10 @@ export default function Shell({ booting = false, children }) {
         <Sidebar
           as="aside"
           label="App"
+          appName={APP_NAME}
           items={items4}
           current={current}
+          currentSub={currentSub}
           linkAs={Link}
           newTracker={{ label: 'New tracker', href: NEW_TRACKER_PATH, kbd: keyboardShortcuts ? 'N' : null }}
           checkin={checkin}
@@ -95,7 +122,7 @@ export default function Shell({ booting = false, children }) {
         {!booting && <RunningClock place="bottom" />}
       </div>
       <div className={s.tabs}>
-        <TabBar items={items4} current={current} linkAs={Link} fixed />
+        <TabBar items={items4} current={current} currentSub={currentSub} linkAs={Link} fixed />
       </div>
     </div>
   )

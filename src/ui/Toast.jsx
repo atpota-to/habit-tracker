@@ -23,10 +23,16 @@
 //
 // Toast props: children (the message), tone 'default' | 'error', icon
 // (overrides the error icon), action { label, onClick }, onDismiss
-// (shows a close button, dismissLabel names it). A toast with no onDismiss
+// (shows a close button, dismissLabel names it); anything else (onFocus,
+// onPointerEnter, data-*) goes to the toast's root, where the Toaster holds
+// its timer while focus or the pointer is inside. A toast with no onDismiss
 // stands for a state and stays while it holds (data-stays): during a
 // check-in on a phone those come first in the region, and the card moves
 // down under them (--toast-hold, app/effects/Toaster.jsx).
+//
+// ToastRegion's label is "Messages" (the bell and the Notifications page
+// already use "Notifications").
+import { forwardRef } from 'react'
 import { createPortal } from 'react-dom'
 import IconButton from './IconButton.jsx'
 import { Icons } from './icons.jsx'
@@ -34,10 +40,10 @@ import s from './Toast.module.css'
 
 const cx = (...a) => a.filter(Boolean).join(' ')
 
-export default function Toast({ tone = 'default', icon, action, onDismiss, dismissLabel = 'Dismiss', className, children }) {
+const Toast = forwardRef(function Toast({ tone = 'default', icon, action, onDismiss, dismissLabel = 'Dismiss', className, children, ...rest }, ref) {
   const lead = icon ?? (tone === 'error' ? <Icons.alert size={20} /> : null)
   return (
-    <div className={cx(s.toast, tone === 'error' && s.error, className)} data-stays={onDismiss ? undefined : ''}>
+    <div ref={ref} {...rest} className={cx(s.toast, tone === 'error' && s.error, className)} data-stays={onDismiss ? undefined : ''}>
       {lead && (
         <span className={s.icon} aria-hidden="true">
           {lead}
@@ -55,9 +61,11 @@ export default function Toast({ tone = 'default', icon, action, onDismiss, dismi
       {onDismiss && <IconButton variant="bare" label={dismissLabel} icon={<Icons.close size={16} />} onClick={onDismiss} className={s.dismiss} />}
     </div>
   )
-}
+})
 
-export function ToastRegion({ urgent = false, inline = false, label = 'Notifications', className, children }) {
+export default Toast
+
+export function ToastRegion({ urgent = false, inline = false, label = 'Messages', className, children }) {
   const region = (
     <div
       role={urgent ? 'alert' : 'status'}

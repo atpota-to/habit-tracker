@@ -292,11 +292,12 @@
   align-self: flex-start;
 }
 
-/* Save at the foot: it sticks above the tab bar on a phone (and to the
-   bottom of the window on desktop) while there is something to save. */
+/* Save at the foot: it sticks above the tab bar on a phone (and the running
+   clock strip over it while one runs, --clock-h; to the bottom of the window
+   on desktop) while there is something to save. */
 .save {
   position: sticky;
-  bottom: calc(60px + max(24px, var(--safe-bottom)));
+  bottom: calc(60px + max(24px, var(--safe-bottom)) + var(--clock-h, 0px));
   z-index: var(--z-bar);
   display: flex;
   flex-direction: column;
@@ -342,24 +343,24 @@
 }
 
 /*
- * Keyboard focus never parks under the fixed tab bar or the sticky Save
- * (WCAG 2.4.11): the document scrolls a focused control clear of them, and
- * a move or a failed save scrolls with the same padding. The tab bar is
- * 60px plus the home indicator inset; Save adds 12 + 56 + 12px (16 + 56 +
- * 16 on desktop), its error line 26px more.
+ * Keyboard focus never parks under the sticky Save (WCAG 2.4.11): the
+ * document scrolls a focused control clear of it, and a move or a failed
+ * save scrolls with the same padding. The shell's rule clears the tab bar
+ * (app/Shell.module.css); on a phone Save sits on it and the clock strip
+ * (--clock-h): the bar is 60px plus the home indicator inset, Save adds
+ * 12 + 56 + 12px (16 + 56 + 16 on desktop), its error line 26px more. Toasts
+ * clear it too (--tabbar-h is what they sit over, ui/Toast.module.css), and
+ * a toast that stays is cleared as well (--toast-room, its gap included).
  */
 @media (max-width: 999.98px) {
-  :global(html):has(.stack),
-  :global(html):has(.form) {
-    scroll-padding-bottom: calc(60px + max(24px, var(--safe-bottom)) + var(--s-4));
-  }
-
   :global(html):has(.save) {
-    scroll-padding-bottom: calc(60px + max(24px, var(--safe-bottom)) + 80px + var(--s-4));
+    --tabbar-h: calc(60px + max(24px, var(--safe-bottom)) + 80px);
+    scroll-padding-bottom: max(calc(60px + max(24px, var(--safe-bottom)) + var(--clock-h, 0px) + 80px + var(--s-4)), var(--toast-room, 0px));
   }
 
   :global(html):has(.saveError) {
-    scroll-padding-bottom: calc(60px + max(24px, var(--safe-bottom)) + 106px + var(--s-4));
+    --tabbar-h: calc(60px + max(24px, var(--safe-bottom)) + 106px);
+    scroll-padding-bottom: max(calc(60px + max(24px, var(--safe-bottom)) + var(--clock-h, 0px) + 106px + var(--s-4)), var(--toast-room, 0px));
   }
 }
 

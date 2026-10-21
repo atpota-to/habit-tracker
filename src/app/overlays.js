@@ -8,16 +8,21 @@
 //   const { open, held } = useOverlays()
 //
 // Kinds: 'compose' (the Bluesky composer, app/Composer.jsx), 'log' (the log
-// sheet) and 'report' (openReport). A group's members and the double-stop
-// resolver are local sheets on their own pages, not app-wide overlays.
+// sheet) and 'report' (openReport). All three act as the account, so signed
+// out (a public page, D-22) OverlayHost closes one at once. A group's members
+// are a block on the group page (screens/groups/GroupPage.jsx, whose sheets
+// for adding people and naming the group are its own), and the double-stop
+// resolver is a card on the tracker's page
+// (screens/tracker/time/ReconcileCard.jsx); neither is an overlay.
 //
-// The Bluesky composer is asked for from inside the tracker store (the first
-// auto-share preview, data-map §2.19), so the root registers
-// `composeHandler` with state/uiStore.js. It must never interrupt a
-// check-in: a payload that arrives while the check-in flow is on screen, or
-// while another overlay is open, is HELD and opens once the flow ends (the
-// summary counts as the end) and nothing else is open. `holdsCompose`
-// decides; OverlayHost releases.
+// The Bluesky composer is asked for through state/uiStore.js#openBskyCompose,
+// by screens and by the tracker store (the first auto-share preview and
+// previewTrackerShare, data-map §2.19), which can't import the app; so
+// OverlayHost registers `composeHandler` there (setBskyComposeHandler). It
+// must never interrupt a check-in: a payload that arrives while the check-in
+// flow is on screen, or while another overlay is open, is HELD and opens once
+// the flow ends (the summary counts as the end) and nothing else is open.
+// `holdsCompose` decides; OverlayHost releases.
 //
 // An overlay holding a draft says so with `setOverlayBusy(id, true)`, and the
 // root defers a pending app update while any is busy (data-map §5.5).

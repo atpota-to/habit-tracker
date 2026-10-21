@@ -67,9 +67,10 @@ import { useProfiles } from '../../hooks/useProfiles.js'
 import { useGroup, useGroupBoard } from '../../hooks/useGroups.js'
 import { isTouchDevice } from '../../utils/device.js'
 import { parseSpaceUri } from '../../utils/spaceUri.js'
-import { challengeColor, colorTrackerFor, memberWords, phaseOf, rowSubtitle } from '../../utils/groups.js'
+import { challengeColor, colorTrackerFor, memberWords, phaseOf } from '../../utils/groups.js'
 import { GROUP_NAME_MAX, boardLine, deleteGroupWords, groupBoardRows, groupPlace, trackersInSpace } from '../../utils/spacesView.js'
 import ChallengeIcon from './ChallengeIcon.jsx'
+import ChallengeLine from './ChallengeLine.jsx'
 import PeoplePicker from './PeoplePicker.jsx'
 import ReadFailed from '../friends/ReadFailed.jsx'
 import s from './Groups.module.css'
@@ -147,7 +148,7 @@ function GroupChallenge({ challenge, myDid, now, trackers, participations }) {
       <ListRow
         as="div"
         title={name}
-        subtitle={<span className={s.oneLine}>{rowSubtitle(v, now)}</span>}
+        subtitle={<ChallengeLine value={v} now={now} />}
         leading={<RowIcon color={color} icon={<ChallengeIcon challenge={challenge} tracker={yours} />} />}
         value={
           place ? (
@@ -432,7 +433,6 @@ function NameSheet({ open, onClose, uri, initial = '' }) {
           label="Name"
           value={value}
           maxLength={GROUP_NAME_MAX}
-          placeholder="Morning run crew"
           autoComplete="off"
           error={tried && !clean ? 'Give the group a name.' : undefined}
           onChange={(e) => setValue(e.target.value)}

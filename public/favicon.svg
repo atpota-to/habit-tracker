@@ -1,23 +1,26 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
-  <!-- MULTITRACK favicon — the icon simplified so it still reads at 16px:
-       two lanes of marks, the playhead, and the record dot at its head.
-       Square corners, flat paper, no gradient. Theme-aware: the night tokens
-       swap in under prefers-color-scheme. Colours are the paper / ink /
-       record tokens from public/theme.css. -->
+  <!-- The favicon: the Concept D mark (src/screens/auth/Brand.jsx, artboard
+       D0a) filling the square, so it still reads at 16px: the rounded tile
+       (corner radius a third of the side), the white dot a third as wide and
+       its soft halo (outer radius 1.6 times the dot's, D0a's 3px on 10px).
+       Theme-aware, as Brand.module.css is: the tile is the check-in colour,
+       so in dark it is the lifted grey with its 1px ring, not a hole in the
+       tab strip. The token names are in the style block (an XML comment
+       can't hold a double hyphen). -->
   <style>
-    .pa { fill: #ECEBE6; }
-    .tx { fill: #1B1B1A; }
+    /* src/ui/tokens.css. Light: tile --checkin #17161D, no ring.
+       Dark: tile --checkin #26252E, ring --solid-ring (white at 18%,
+       1px at 32px as the 1px ring is on the 34px mark).
+       Both: dot --checkin-on #FFFFFF, the halo is it at 22%. */
+    .tile { fill: #17161D; }
+    .ring { display: none; }
     @media (prefers-color-scheme: dark) {
-      .pa { fill: #1C1D1F; }
-      .tx { fill: #E6E4DE; }
+      .tile { fill: #26252E; }
+      .ring { display: inline; }
     }
   </style>
-  <rect class="pa" width="512" height="512"/>
-  <g class="tx">
-    <rect x="44"  y="176" width="170" height="86"/>
-    <rect x="238" y="176" width="86"  height="86"/>
-    <rect x="44"  y="298" width="280" height="86"/>
-    <rect x="352" y="148" width="26"  height="264"/>
-  </g>
-  <circle cx="365" cy="108" r="46" fill="#C0392B"/>
+  <rect class="tile" width="512" height="512" rx="170.67"/>
+  <rect class="ring" x="8" y="8" width="496" height="496" rx="162.67" fill="none" stroke="#FFFFFF" stroke-opacity=".18" stroke-width="16"/>
+  <circle cx="256" cy="256" r="136.53" fill="#FFFFFF" fill-opacity=".22"/>
+  <circle cx="256" cy="256" r="85.33" fill="#FFFFFF"/>
 </svg>

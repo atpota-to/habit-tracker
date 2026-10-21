@@ -10,7 +10,8 @@
 //
 // The referral link carries the referrer's handle as `?ref=…`; the app captures
 // it on first load (before the OAuth redirect, so it survives the round-trip)
-// and writes the referral record after sign-in (see state/trackerStore.js).
+// and, after sign-in, writes the referral record only once the user accepts
+// it (state/trackerStore.js#acceptReferral).
 
 import { supabase } from './supabase.js'
 import { buildAppLink } from '../utils/appLink.js'
@@ -23,8 +24,12 @@ const PENDING_REF_KEY = 'tracker-pending-ref'
 // referrer doesn't hold their referees' records locally, so it can only be
 // scored server-side — the inverse of streaks/dashboards, which are local-only).
 export const REFERRAL_XP = 100 // XP granted per confirmed referral
-export const PREMIUM_SCHEMES_AT = 3 // unlock all premium color schemes for free
-export const SUPPORTER_AT = 10 // unlock supporter-tier perks for free
+// The two rungs below are the legacy ladder's, and nothing offers them now:
+// a colour scheme changes nothing visible and there are no supporter perks
+// yet, so the invites page shows only rewards that exist (D-23,
+// utils/referrals.js#OMITTED_REWARDS).
+export const PREMIUM_SCHEMES_AT = 3 // was: all premium color schemes, free
+export const SUPPORTER_AT = 10 // was: supporter-tier perks, free
 
 // Referral rank names by count (a parallel ladder to leveling TITLES).
 export const REFERRAL_TIERS = [
@@ -38,21 +43,23 @@ export function referralTier(count = 0) {
   for (const t of REFERRAL_TIERS) if (count >= t.min) tier = t
   return tier ? tier.name : null
 }
-// The next reward milestone (for "N more to unlock …" copy), or null if maxed.
+// The next legacy rung ("N more to unlock …"), or null past both. Nothing in
+// the app shows it: its words promise the two rungs above (D-23).
 export function nextReferralReward(count = 0) {
   if (count < PREMIUM_SCHEMES_AT) return { at: PREMIUM_SCHEMES_AT, reward: 'all premium color schemes' }
   if (count < SUPPORTER_AT) return { at: SUPPORTER_AT, reward: 'supporter perks, free' }
   return null
 }
 
-// What a given referral count unlocks.
+// A referral count's XP and tier (what the invites page shows), plus the two
+// legacy rung flags, which nothing shows (D-23).
 export function referralPerks(count = 0) {
   const c = Math.max(0, Number(count) || 0)
   return {
     count: c,
     xp: c * REFERRAL_XP,
-    premiumSchemes: c >= PREMIUM_SCHEMES_AT, // free premium color schemes
-    supporter: c >= SUPPORTER_AT, // free supporter-tier perks
+    premiumSchemes: c >= PREMIUM_SCHEMES_AT, // legacy rung, not shown
+    supporter: c >= SUPPORTER_AT, // legacy rung, not shown
     tier: referralTier(c),
   }
 }
@@ -95,7 +102,8 @@ export async function readReferralCount(did) {
   }
 }
 
-// Count + perks in one call (what the ReferralSection reads).
+// Count + perks in one call. No caller: the invites page reads
+// readReferralCount through hooks/useReferralStats.
 export async function loadReferralStats(did) {
   const count = await loadReferralCount(did)
   return referralPerks(count)

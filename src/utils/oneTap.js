@@ -15,7 +15,8 @@ import { toStored } from './scale.js'
  * @returns {null | {
  *   action: 'toggle'|'step'|'sheet'|'start'|'stop'|'open',
  *   label: string,        the visible word ('Done', '+1', 'Log', 'Start', 'Stop', 'Open')
- *   ariaLabel: string,    the full name for assistive tech
+ *   ariaLabel: string,    the full name for assistive tech (a toggle's never
+ *                         changes: pressed says whether it is done)
  *   done: boolean,        logged today (a toggle that's done, a counter above 0)
  *   pressed: boolean|null a toggle's pressed state (aria-pressed), else null
  *   step: number|null,    a counter's step (scaled)
@@ -36,10 +37,12 @@ export function oneTapFor(tracker, entries = [], running = null) {
     const logged = today != null
     if (input === 'toggle') {
       const done = (today || 0) >= 1
+      // A toggle button keeps one name and says done by aria-pressed, so a
+      // reader hears "Stretch done today, toggle button, pressed".
       return {
         action: 'toggle',
         label: 'Done',
-        ariaLabel: done ? `${name}, done today. Undo` : `Mark ${name} done today`,
+        ariaLabel: `${name} done today`,
         done,
         pressed: done,
         step: null,

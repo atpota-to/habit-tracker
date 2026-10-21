@@ -172,8 +172,9 @@ export default function Notifications() {
             Couldn’t check for new ones. These are from earlier.
           </ReadFailed>
         )}
+        {/* Each day is a heading over its list, not a landmark: a region a day crowds the landmarks out. */}
         {groups.map((g) => (
-          <Section key={g.key} title={g.label} meta={<span className="sr">{g.countText}</span>} className={s.panel}>
+          <Section key={g.key} as="div" title={g.label} meta={<span className="sr">{g.countText}</span>} className={s.panel}>
             <List label={g.label}>
               {g.rows.map(({ n }) => (
                 <Line

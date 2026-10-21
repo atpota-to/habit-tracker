@@ -189,17 +189,70 @@ check('the pause row reads Off, Until tomorrow, or a short day', () => {
 check('D16 level card: Level 9 Committed, 340 XP to 10', () => {
   eq(leveling.xp, 4160, 'the fixture derives 4160 XP')
   const p = Y.levelCardProps(leveling)
-  eq([p.level, p.title, p.xpToNext, p.nextLevel], [9, 'Committed', '340', 10])
+  eq([p.level, p.title, p.xpToNext, p.nextLevel], [9, 'Committed', 340, 10], 'the XP is a number; the card prints it')
   eq(Math.round(p.progress * 100), 62, 'D16 draws the bar at 62%')
-  eq(p.label, 'Level 9, Committed. 340 XP to level 10.')
+  eq(p.label, 'Level 9, Committed. 340 XP to 10.', 'the words the card prints, in order (WCAG 2.5.3)')
 })
 
 check('level card from XP alone, and at zero', () => {
   const p = Y.levelCardProps(levelingFromXp(0))
-  eq([p.level, p.title, p.xpToNext, p.progress], [1, 'Sprout', '100', 0])
+  eq([p.level, p.title, p.xpToNext, p.progress], [1, 'Sprout', 100, 0])
   const q = Y.levelCardProps(levelingFromXp(12345))
-  eq(q.xpToNext, (levelingFromXp(12345).progress.toNext).toLocaleString())
+  eq(q.xpToNext, levelingFromXp(12345).progress.toNext)
+  eq(q.label, `Level ${q.level}, ${q.title}. ${q.xpToNext.toLocaleString()} XP to ${q.nextLevel}.`, 'the label prints the XP as the card does')
 })
+
+// The card itself, rendered from levelCardProps: 1,000 XP or more to go is
+// where a formatted string once came back as "NaN XP to 18" (Number("1,140")).
+{
+  let esbuild = null
+  try {
+    esbuild = await import('esbuild')
+  } catch {
+    esbuild = null
+  }
+  if (!esbuild) {
+    console.log('skip  the level card renders the XP it is given  (esbuild is not installed)')
+  } else {
+    // CSS modules come back as their own class names; nothing here reads them.
+    const css = {
+      name: 'css',
+      setup(build) {
+        build.onResolve({ filter: /\.css$/ }, (args) => ({ path: args.path, namespace: 'css' }))
+        build.onLoad({ filter: /.*/, namespace: 'css' }, () => ({ contents: 'export default new Proxy({}, { get: (_, k) => String(k) })', loader: 'js' }))
+      },
+    }
+    const entry = "import { createElement as h } from 'react'; import { renderToStaticMarkup } from 'react-dom/server'; import LevelCard from './src/ui/LevelCard.jsx'; export const render = (p) => renderToStaticMarkup(h(LevelCard, p));"
+    const out = await esbuild.build({
+      stdin: { contents: entry, resolveDir: fileURLToPath(new URL('..', import.meta.url)), loader: 'jsx' },
+      bundle: true,
+      write: false,
+      format: 'esm',
+      platform: 'node',
+      jsx: 'automatic',
+      logLevel: 'silent',
+      define: { 'process.env.NODE_ENV': '"production"' },
+      // React's server build require()s Node's own modules; a data: URL has no require.
+      banner: { js: `import { createRequire as __cr } from 'node:module'; const require = __cr(${JSON.stringify(fileURLToPath(import.meta.url))});` },
+      plugins: [css],
+    })
+    const { render } = await import(`data:text/javascript;base64,${Buffer.from(out.outputFiles[0].text).toString('base64')}`)
+    const words = (html) => html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim()
+    check('the level card prints the XP it is given, at 1,000 and more to go', () => {
+      const big = levelingFromXp(14160)
+      const p = Y.levelCardProps(big)
+      ok(p.xpToNext >= 1000, `the row needs 1,000 XP or more to go, got ${p.xpToNext}`)
+      const linked = render({ ...p, href: '/achievements', note: '24 days checked in' })
+      const shown = `${p.xpToNext.toLocaleString()} XP to ${p.nextLevel}`
+      ok(!/NaN/.test(linked), `no NaN on the card: ${words(linked)}`)
+      ok(words(linked).includes(shown), `the card prints "${shown}": ${words(linked)}`)
+      ok(linked.includes(`aria-label="${p.label} 24 days checked in."`), 'the name says the same XP the card prints')
+      const plain = render({ level: 9, title: 'Committed', xpToNext: 340, nextLevel: 10 })
+      eq(words(plain), 'Level 9 Committed 340 XP to 10', 'a static card from numbers')
+      eq(words(render({ level: 14, title: 'Dedicated', xpToNext: '1,240', nextLevel: 15 })), 'Level 14 Dedicated 1,240 XP to 15', 'words a caller formatted are printed as given')
+    })
+  }
+}
 
 check('the next title and the achievements note', () => {
   eq(Y.nextTitle(9), { title: 'Dedicated', level: 10 })

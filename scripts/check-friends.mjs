@@ -440,6 +440,18 @@ check('the gate before the store has read your follows: it says why it waits, ne
   eq(F.cardGate(mk('following'), { viewerDid: PREVIEW_DID, own: 'failed', edge: false }).reason, 'Only people the owner follows can respond here.', 'your follow plays no part')
 })
 
+check('the gate with no viewer (signed out, a public page: P6.19): refused, with no sentence, for every mode and a space', () => {
+  const mk = (engagement) => F.clusterItems([row(mira, { name: 'Run', value: 10, engagement, at: '2026-10-18T10:00:00' })])[0]
+  const none = { allowed: false, reason: '', needsEdge: false }
+  for (const mode of [null, 'everyone', 'followers', 'following', 'mutuals', 'nobody']) {
+    eq(F.cardGate(mk(mode), { viewerDid: null }), none, `mode ${mode}`)
+    eq(F.cardGate(mk(mode), { viewerDid: null, follows: () => true, edge: true }), none, `mode ${mode}, with every edge`)
+  }
+  eq(F.cardGate(mk(null)), none, 'no options at all')
+  const space = { ...mk(null), lead: { ...mk(null).lead, uri: `at://${mira.did}/space/to.atpota.tracker.group/3abc/${mira.did}/${TRACKER_COLLECTIONS.entry}/3x` } }
+  eq(F.cardGate(space, { viewerDid: null }), none, 'a lead in a space: no sentence either')
+})
+
 /* ---- merging your own ---- */
 
 check('merge: your store words, the AppView counts, no duplicates', () => {

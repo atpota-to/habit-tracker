@@ -135,7 +135,7 @@ check('a stored day reads the same in every zone and every reader', () => {
 
 check('rule lines (D12, D13, D14)', () => {
   eq(G.ruleLine(autumn.value), 'Most km in October')
-  eq(G.rowSubtitle(autumn.value, now), 'Most km in October · 13 days left')
+  eq(G.rowLine(autumn.value, now), { rule: 'Most km in October', when: '13 days left', words: 'Most km in October · 13 days left' }, 'the row line ChallengeLine draws, in its two parts')
   eq(G.ruleSentence(autumn.value, now), 'Most km in October. Ends Saturday 31 October.')
   eq(G.ruleLine(november.value), 'Reach 100 km between 1 and 30 November')
   eq(G.ruleSentence(november.value, now), 'Reach 100 km in November. Starts Sunday 1 November.', 'each date once')

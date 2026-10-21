@@ -6,6 +6,13 @@
 //   signInErrorWords('access_denied')   "Sign-in was cancelled. …"
 //   signInErrorWords('server_error')    "Couldn’t sign you in. Try again."
 
+import { APP_NAME } from '../../constants/app.js'
+
+// The app's name (constants/app.js, the placeholder until decision D-14 picks
+// one), here for the pure code that words a link with it
+// (app/nav.js#usePublicBack's "What is [App name]?").
+export { APP_NAME }
+
 export const SIGN_IN_WORDS = {
   cancelled: 'Sign-in was cancelled. Try again when you’re ready.',
   expired: 'That sign-in link has expired or was already used. Sign in again.',
@@ -30,8 +37,9 @@ export function signInErrorWords(raw) {
 }
 
 // Query parameters that belong to the trip, not the page: the referral
-// code (kept on the device at boot) and the OAuth callback's own.
-const TRIP_PARAMS = ['ref', 'session', 'did', 'error']
+// code (kept on the device at boot) and the OAuth callback's own, the
+// sign-in's nonce among them (oauth-client-backend.js#CALLBACK_PARAMS).
+const TRIP_PARAMS = ['ref', 'session', 'did', 'signin', 'error']
 
 /**
  * The address a signed-out page should return to after sign-in: the deep
@@ -64,10 +72,13 @@ export function cleanHandle(raw) {
     .toLowerCase()
 }
 
+/** What Sign in says when it's pressed with the field empty. */
+export const NO_HANDLE = 'Type your handle, like alex.bsky.social.'
+
 /**
  * Why a typed handle can't be right, before the redirect ('' when it may be):
  * a handle is a domain ("alex.bsky.social"); a DID or a host's address also
- * signs in, so those pass. Empty is the caller's case (focus the field).
+ * signs in, so those pass. Empty is the caller's case (NO_HANDLE).
  */
 export function handleProblem(raw) {
   const h = cleanHandle(raw)

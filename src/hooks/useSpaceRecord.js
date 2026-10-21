@@ -4,8 +4,8 @@
 //   const { status, reason, record, busy, retry } = useSpaceRecord(uri)
 //   status: 'idle' | 'loading' | 'ready' | 'unavailable'
 //   reason (when unavailable): 'unsupported' | 'personal' | 'offline' |
-//          'refused' | 'signin' | 'missing' | 'partial' | 'error'
-//          (utils/spacesView.js#remoteSpaceWhy)
+//          'refused' | 'signin' | 'signedout' | 'missing' | 'partial' |
+//          'error' (utils/spacesView.js#remoteSpaceWhy)
 //   record: { uri, cid, did, rkey, collection, value } once ready
 //
 // A permissioned record is never on a public endpoint, so it can't be read
@@ -14,7 +14,9 @@
 // through it (spaceService#readAcrossMembers, the BFF's POST /spaces/read),
 // asking for that one member's repo and that one collection. It doesn't try
 // at all where it can't work: spaces off for this account, someone else's
-// personal space (only its owner is ever in it), or offline.
+// personal space (only its owner is ever in it), offline, or signed out
+// (P6.19: no session holds a credential, and the space store never starts,
+// so it says so at once rather than waiting on it).
 //
 // What it has read it keeps, as useRemoteRecord does: going offline only
 // stops a read from starting (the page stays as it was), coming back online
@@ -33,6 +35,7 @@ import { SPACE_TYPES } from '../constants/spaces.js'
 import { parseSpaceUri } from '../utils/spaceUri.js'
 import { spaceReadReason } from '../utils/spacesView.js'
 import { useAuth } from './useAuth.js'
+import { useSignedOut } from './useSignedOut.js'
 
 const IDLE = { status: 'idle', reason: null, record: null, forUri: null }
 
@@ -41,6 +44,7 @@ export function useSpaceRecord(uri) {
   const { oauthClient, session } = useAuth()
   const sp = useSpaces()
   const { online } = useSync()
+  const signedOut = useSignedOut()
   const myDid = session?.did || null
   const known = sp.status === 'ready' || sp.status === 'unsupported'
   const space = p?.spaceUri || null
@@ -48,6 +52,7 @@ export function useSpaceRecord(uri) {
   // Why not to try at all, decided before any read.
   let skip = null
   if (!p || !p.did || !p.collection || !p.rkey) skip = 'missing'
+  else if (signedOut) skip = 'signedout'
   else if (!known) skip = 'wait'
   else if (!sp.supported || !oauthClient?.readSpace) skip = 'unsupported'
   else if (p.type === SPACE_TYPES.personal && p.authority !== myDid) skip = 'personal'

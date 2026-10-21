@@ -97,6 +97,13 @@ function set(patch) {
   state = { ...state, ...patch }
   listeners.forEach((l) => l())
 }
+// No account bound: signed out (initTrackers never ran, or sign-out reset
+// it). Every mutation a page can reach asks this BEFORE its optimistic set():
+// enqueue would drop the op (no DID), so the page would show a follow, a like,
+// a reply or a log that never happened, under an at://null/… uri (P6.19, the
+// public pages; their controls are gone too, this is the backstop). Each
+// refuses with what its callers already take for a refusal.
+const noAccount = () => !did
 function subscribe(l) {
   listeners.add(l)
   return () => listeners.delete(l)
@@ -241,14 +248,16 @@ export function resetTrackers({ forgetSnapshot = false } = {}) {
   setSync({ pending: 0, syncing: false })
 }
 
+// Back online, a signed-in account flushes and reloads. syncStore flips the
+// online flag itself (it listens from load, signed in or out), and its
+// listener was added first, so the flag is already true when this runs;
+// signed out (no agent) there is nothing to resync.
 function attachConnectivityListeners() {
   if (_listenersAttached || typeof window === 'undefined') return
   _listenersAttached = true
   window.addEventListener('online', () => {
-    setSync({ online: true })
-    resync()
+    if (agent && did) resync()
   })
-  window.addEventListener('offline', () => setSync({ online: false }))
 }
 
 // Push pending writes, then pull fresh truth (order matters so a refresh can't
@@ -1496,6 +1505,7 @@ export function previewTrackerShare(tracker, { share, visibility } = {}) {
 // Number writers stamp trackerKind:'number' and are gated on usesDayRkey — List
 // and Dataset entries are TID pages (append), never per-day upserts.
 export async function logNumber(tracker, value, opts = {}) {
+  if (noAccount()) return { ok: false }
   if (!usesDayRkey(tracker)) return { ok: false } // list/dataset append via addListEntry/addRow
   if (refuseArchived(tracker)) return { ok: false }
   // Connected trackers are auto-tracked (read-only); manual logs would be
@@ -1551,6 +1561,7 @@ export function applyPreset(tracker, preset, note) {
 }
 
 export async function clearDay(tracker, date) {
+  if (noAccount()) return
   if (!usesDayRkey(tracker)) return
   if (hasConnection(currentTracker(tracker.uri) || tracker)) return
   const d = date || svc.todayLocalDate()
@@ -1571,6 +1582,7 @@ export async function clearDay(tracker, date) {
 // the same guardrail check as a fresh log so an edit can't push a day out of
 // bounds. `opts.note` (undefined = leave the existing note; '' = clear it).
 export async function editDay(tracker, date, value, opts = {}) {
+  if (noAccount()) return { ok: false }
   if (!usesDayRkey(tracker)) return { ok: false } // list/dataset pages edit via editListEntry/editRow
   // Connected trackers are auto-tracked; a manual edit would fight the next sync.
   if (hasConnection(currentTracker(tracker.uri) || tracker)) {
@@ -1610,6 +1622,7 @@ export async function editDay(tracker, date, value, opts = {}) {
 // multi-per-day toggle (a repeated-per-day habit is a Counter with a
 // timesPerPeriod streak goal, R11) — undo is untapToggle / clearDay.
 export function tapToggle(tracker, entries, opts = {}) {
+  if (noAccount()) return Promise.resolve({ ok: false })
   const note = opts.note
   const today = todayValueScaled(entries) || 0
   // Completing feels weightier than un-completing.
@@ -1664,6 +1677,7 @@ async function _writeCounter(tracker, date, value, opts) {
 }
 
 export function stepCounter(tracker, delta = 1, opts = {}) {
+  if (noAccount()) return Promise.resolve({ ok: false })
   if (!usesDayRkey(tracker)) return Promise.resolve({ ok: false })
   if (refuseArchived(tracker)) return Promise.resolve({ ok: false })
   if (hasConnection(currentTracker(tracker.uri) || tracker)) {
@@ -1707,6 +1721,7 @@ export function stepCounter(tracker, delta = 1, opts = {}) {
 // becomes a record on stop / manual add, flowing through the same optimistic
 // set + outbox as list entries.
 export async function addTimeEntry(tracker, { startedAt, endedAt, category, note, durationSeconds } = {}) {
+  if (noAccount()) return { ok: false }
   if (substrateOf(tracker) !== 'time') return { ok: false }
   if (refuseArchived(tracker)) return { ok: false }
   const startDate = new Date(startedAt)
@@ -1746,6 +1761,7 @@ export async function addTimeEntry(tracker, { startedAt, endedAt, category, note
 // local `date` (the day can move with startedAt). `category`/`note` undefined =
 // leave as-is; '' clears.
 export async function editTimeEntry(tracker, entry, { startedAt, endedAt, category, note } = {}) {
+  if (noAccount()) return { ok: false }
   if (!entry?.rkey) return { ok: false }
   const collection = svc.TRACKER_COLLECTIONS.entry
   const record = { ...entry.value }
@@ -1778,6 +1794,7 @@ export async function editTimeEntry(tracker, entry, { startedAt, endedAt, catego
 }
 
 export async function deleteTimeEntry(tracker, entry) {
+  if (noAccount()) return
   if (!entry?.rkey) return
   const collection = svc.TRACKER_COLLECTIONS.entry
   const entriesByTracker = { ...state.entriesByTracker, [tracker.uri]: (state.entriesByTracker[tracker.uri] || []).filter((e) => e.rkey !== entry.rkey) }
@@ -1871,6 +1888,7 @@ async function clearRunningTimer() {
 // (this device or another, via the loaded singleton), stop+commit it first. The
 // startedAt captured here is persisted to the PDS so another device can continue.
 export async function startClock(tracker, { category, note } = {}) {
+  if (noAccount()) return null
   if (!tracker?.uri) return null
   const prior = state.runningTimer ? await stopClock() : null
   // If the prior clock couldn't be committed (e.g. archived → kept alive), don't
@@ -1950,6 +1968,7 @@ export async function cancelClock() {
 // category and note): the check-in's Undo after "Start the clock" stopped
 // another tracker's clock. Only when no clock runs. Resolves { ok }.
 export async function restoreClock(running) {
+  if (noAccount()) return { ok: false }
   if (state.runningTimer || !running?.trackerUri || !Number.isFinite(Date.parse(running.startedAt || ''))) return { ok: false }
   const next = { trackerUri: running.trackerUri, startedAt: running.startedAt, category: running.category ?? null, note: running.note ?? null }
   set({ runningTimer: next })
@@ -2015,6 +2034,7 @@ export function useTimerConflicts() {
 // and an optional `choice` (for a choice-vocabulary list). Never routed through
 // the per-day upsert paths above. Generalizes the old logbook page (+choice).
 export async function addListEntry(tracker, { text, title, choice, date, images } = {}) {
+  if (noAccount()) return { ok: false }
   const body = String(text || '').trim()
   const pick = String(choice || '').trim()
   if (!body && !pick) return { ok: false } // note-only or choice-only both allowed
@@ -2052,6 +2072,7 @@ export async function addListEntry(tracker, { text, title, choice, date, images 
 // uploaded (already blob refs, so this still rides the outbox); [] removes
 // them all; undefined leaves them as they are.
 export async function editListEntry(tracker, entry, { text, title, choice, images } = {}) {
+  if (noAccount()) return { ok: false }
   if (!entry?.rkey) return { ok: false }
   const body = text !== undefined ? String(text || '').trim() : String(entry.value?.note || '').trim()
   const pick = choice !== undefined ? String(choice || '').trim() : String(entry.value?.choice || '').trim()
@@ -2077,6 +2098,7 @@ export async function editListEntry(tracker, entry, { text, title, choice, image
 }
 
 export async function deleteListEntry(tracker, entry) {
+  if (noAccount()) return
   if (!entry?.rkey) return
   const collection = svc.TRACKER_COLLECTIONS.entry
   set({ entriesByTracker: { ...state.entriesByTracker, [tracker.uri]: (state.entriesByTracker[tracker.uri] || []).filter((e) => e.rkey !== entry.rkey) } })
@@ -2091,6 +2113,7 @@ export async function deleteListEntry(tracker, entry) {
 // count/streak use per-day row counts instead. rkey-addressed merge (never
 // date-keyed) — same proven pattern as list pages.
 export async function addRow(tracker, { fields, date, note, images } = {}) {
+  if (noAccount()) return { ok: false }
   if (refuseArchived(tracker)) return { ok: false }
   const rows = Array.isArray(fields) ? fields.filter((f) => f && f.key != null) : []
   if (!rows.length) return { ok: false }
@@ -2120,6 +2143,7 @@ export async function addRow(tracker, { fields, date, note, images } = {}) {
 
 // Edit one row in place (rkey-addressed). Never introduces a `value` key.
 export async function editRow(tracker, entry, { fields, note } = {}) {
+  if (noAccount()) return { ok: false }
   if (!entry?.rkey) return { ok: false }
   const collection = svc.TRACKER_COLLECTIONS.entry
   const record = { ...entry.value }
@@ -2139,6 +2163,7 @@ export async function editRow(tracker, entry, { fields, note } = {}) {
 }
 
 export async function deleteRow(tracker, entry) {
+  if (noAccount()) return
   if (!entry?.rkey) return
   const collection = svc.TRACKER_COLLECTIONS.entry
   set({ entriesByTracker: { ...state.entriesByTracker, [tracker.uri]: (state.entriesByTracker[tracker.uri] || []).filter((e) => e.rkey !== entry.rkey) } })
@@ -2237,6 +2262,7 @@ function withRounds(tracker, cur, rounds) {
 
 // Start a match: create the in-progress session entry.
 export async function startGameSession(tracker, { opponent, date } = {}) {
+  if (noAccount()) return { ok: false }
   if (refuseArchived(tracker)) return { ok: false }
   const collection = svc.TRACKER_COLLECTIONS.entry
   const rkey = generateRkey()
@@ -2324,6 +2350,7 @@ export async function setGameOpponent(tracker, session, opponent) {
 
 // Abandon / delete a session (in-progress cancel or a finished-match delete).
 export async function deleteGameSession(tracker, session) {
+  if (noAccount()) return
   if (!session?.rkey) return
   const collection = svc.TRACKER_COLLECTIONS.entry
   set({ entriesByTracker: { ...state.entriesByTracker, [tracker.uri]: (state.entriesByTracker[tracker.uri] || []).filter((e) => e.rkey !== session.rkey) } })
@@ -2334,6 +2361,7 @@ export const cancelGameSession = deleteGameSession
 
 // Manually log a completed past match in one shot (rounds already assembled).
 export async function logGameSession(tracker, { rounds, opponent, result, date } = {}) {
+  if (noAccount()) return { ok: false }
   if (refuseArchived(tracker)) return { ok: false }
   const collection = svc.TRACKER_COLLECTIONS.entry
   const rkey = generateRkey()
@@ -2362,6 +2390,7 @@ export async function logGameSession(tracker, { rounds, opponent, result, date }
 // that races the pending delete resolves to the put (record kept); after a flush it
 // simply re-creates it. No-ops if the entry is somehow already back.
 export async function restoreEntry(tracker, entry) {
+  if (noAccount()) return
   if (!entry?.rkey || !entry.value) return
   const collection = svc.TRACKER_COLLECTIONS.entry
   const list = state.entriesByTracker[tracker.uri] || []
@@ -2381,6 +2410,7 @@ export async function restoreEntry(tracker, entry) {
 // broadcast feed without deleting it or touching the tracker's other entries.
 // Substrate-agnostic: every entry is the same …entry collection.
 export async function setEntryVisibility(tracker, entry, visibility) {
+  if (noAccount()) return { ok: false }
   if (!entry?.rkey || !entry.value) return { ok: false }
   const vis = visibility === 'public' ? 'public' : 'unlisted'
   if ((entry.value.visibility || 'unlisted') === vis) return { ok: true }
@@ -2425,6 +2455,7 @@ function keepReachableLinks(milestones, space) {
 // into that space, never the public repo (a project names no parent, so
 // inferSpace can't place it).
 function putProject(tracker, milestones) {
+  if (noAccount()) return Promise.resolve({ ok: false })
   const collection = svc.TRACKER_COLLECTIONS.project
   const space = spaceOf(tracker)
   const record = { ...tracker.value, milestones: stripLinkedDone(keepReachableLinks(milestones, space)), $type: collection, updatedAt: nowIso() }
@@ -2440,6 +2471,7 @@ function refuseLink(project, trackerUri) {
 // Toggle a MANUAL milestone's completion. Refuses LINKED rows — their completion
 // is derived from the linked tracker's goal and must never be hand-set.
 export function toggleMilestone(tracker, milestoneId) {
+  if (noAccount()) return Promise.resolve({ ok: false })
   const cur = currentTracker(tracker.uri) || tracker
   // An archived project is read only, like every archived tracker's logging.
   if (refuseArchived(cur)) return Promise.resolve({ ok: false })
@@ -2618,6 +2650,7 @@ export function projectPercent(project) {
  * challenge templates, linked milestones), so the app doesn't offer it.
  */
 export async function createTracker(substrate, fields, opts = {}) {
+  if (noAccount()) return null
   const collection = svc.TRACKER_COLLECTIONS[substrate]
   const space = opts.space || null
   const rkey = generateRkey()
@@ -2699,6 +2732,7 @@ export async function copyTracker(substrate, record, source, opts = {}) {
 }
 
 export async function updateTracker(tracker, fields) {
+  if (noAccount()) return
   const collection = svc.TRACKER_COLLECTIONS[substrateOf(tracker)]
   const cur = currentTracker(tracker.uri) || tracker
   const record = { ...cur.value, ...fields, $type: collection, updatedAt: nowIso() }
@@ -2757,6 +2791,7 @@ export function setVisibility(tracker, visibility) {
 }
 
 export async function deleteTracker(tracker) {
+  if (noAccount()) return
   const collection = svc.TRACKER_COLLECTIONS[substrateOf(tracker)]
   const space = spaceOf(tracker)
   const entries = state.entriesByTracker[tracker.uri] || []
@@ -2801,6 +2836,7 @@ function reachableMembers(members, space) {
 // Folders are created in the public repo (a group's descriptor folder is
 // written into its space by spaceService).
 export async function createFolder(fields = {}) {
+  if (noAccount()) return null
   const collection = svc.TRACKER_COLLECTIONS.folder
   const rkey = generateRkey()
   const t0 = nowIso()
@@ -2818,6 +2854,7 @@ function currentFolder(uri) {
 }
 
 export async function updateFolder(folder, fields = {}) {
+  if (noAccount()) return
   const collection = svc.TRACKER_COLLECTIONS.folder
   const cur = currentFolder(folder.uri) || folder
   const record = { ...cur.value, ...fields, $type: collection, updatedAt: nowIso() }
@@ -2840,6 +2877,7 @@ export function toggleFolderMember(folder, memberUri) {
 }
 
 export async function deleteFolder(folder) {
+  if (noAccount()) return
   const collection = svc.TRACKER_COLLECTIONS.folder
   set({ folders: state.folders.filter((f) => f.uri !== folder.uri) })
   persist()
@@ -2864,6 +2902,7 @@ function reachableTemplate(record, space) {
 }
 
 export async function createChallenge(fields = {}, opts = {}) {
+  if (noAccount()) return null
   const collection = svc.TRACKER_COLLECTIONS.challenge
   const space = opts.space || null
   const rkey = generateRkey()
@@ -2886,6 +2925,7 @@ export async function createChallenge(fields = {}, opts = {}) {
 }
 
 export async function updateChallenge(challenge, fields = {}) {
+  if (noAccount()) return
   const collection = svc.TRACKER_COLLECTIONS.challenge
   const cur = state.challenges.find((c) => c.uri === challenge.uri) || challenge
   const record = reachableTemplate({ ...cur.value, ...fields, $type: collection, updatedAt: nowIso() }, spaceOf(cur))
@@ -2895,6 +2935,7 @@ export async function updateChallenge(challenge, fields = {}) {
 }
 
 export async function deleteChallenge(challenge) {
+  if (noAccount()) return
   const collection = svc.TRACKER_COLLECTIONS.challenge
   set({ challenges: state.challenges.filter((c) => c.uri !== challenge.uri) })
   persist()
@@ -2907,6 +2948,7 @@ export async function deleteChallenge(challenge) {
 // `substrate` denormalizes the bound tracker's substrate (written to the
 // `trackerKind` field); `joinedVia` records clone vs bind.
 export async function joinChallenge({ challengeUri, trackerUri, substrate, joinedVia, displayName }) {
+  if (noAccount()) return null
   const collection = svc.TRACKER_COLLECTIONS.challengeParticipant
   // Joining a group challenge writes the participant record into the same
   // space the challenge lives in — otherwise it would announce on the public
@@ -2948,6 +2990,7 @@ export async function joinChallenge({ challengeUri, trackerUri, substrate, joine
 // the entries are scored on the leaderboard. Falls back to a bare tracker when
 // the challenge has no template.
 export async function joinChallengeByClone(challenge, displayName) {
+  if (noAccount()) return null
   const v = challenge?.value || {}
   const substrate = v.substrate
   if (!substrate) return null
@@ -2980,6 +3023,7 @@ export async function joinChallengeByClone(challenge, displayName) {
 }
 
 export async function leaveChallenge(challengeUri) {
+  if (noAccount()) return
   const collection = svc.TRACKER_COLLECTIONS.challengeParticipant
   const mine = state.participations.find((p) => p.value?.challenge === challengeUri)
   if (!mine) return
@@ -3000,6 +3044,7 @@ export async function leaveChallenge(challengeUri) {
 // space-form `uri` and `space` for one written into a space, or null when
 // refused.
 export async function postComment({ subjectUri, subjectDid, subjectCollection, text, visibility = 'public' }) {
+  if (noAccount()) return null
   const collection = svc.TRACKER_COLLECTIONS.comment
   const space = spaceOfUri(subjectUri)
   if (space && !spaceAcceptsCollection(parseSpaceUri(space)?.type, collection)) {
@@ -3032,6 +3077,7 @@ export async function postComment({ subjectUri, subjectDid, subjectCollection, t
 // power the following feed and follower/following counts. Deterministic rkey per
 // (me, subject) → re-following upserts (no duplicate); unfollow deletes.
 export async function followUser(subjectDid) {
+  if (noAccount()) return
   // Blocking means no follow (blockUser drops one): unblock first.
   if (!subjectDid || subjectDid === did || isFollowing(subjectDid) || isBlocked(subjectDid)) return
   const collection = svc.TRACKER_COLLECTIONS.follow
@@ -3044,6 +3090,7 @@ export async function followUser(subjectDid) {
 }
 
 export async function unfollowUser(subjectDid) {
+  if (noAccount()) return
   const collection = svc.TRACKER_COLLECTIONS.follow
   const mine = state.follows.find((f) => f.value?.subject === subjectDid)
   const rkey = mine?.rkey || (await deterministicRkey(`${did}|${subjectDid}`))
@@ -3062,6 +3109,7 @@ export async function unfollowUser(subjectDid) {
 // likes, so it can't follow the subject in. Resolves { ok } ({ ok: false,
 // reason: 'space' } when refused).
 export async function likeSubject({ subjectUri, subjectDid, subjectCollection }) {
+  if (noAccount()) return { ok: false }
   if (!subjectUri) return { ok: false }
   if (isSpaceUri(subjectUri)) {
     pushToast(LEAK_REFUSED.like, 'error')
@@ -3082,6 +3130,7 @@ export async function likeSubject({ subjectUri, subjectDid, subjectCollection })
 }
 
 export async function unlikeSubject(subjectUri) {
+  if (noAccount()) return
   const collection = svc.TRACKER_COLLECTIONS.like
   const mine = state.likes.find((l) => l.value?.subject === subjectUri)
   const rkey = mine?.rkey || (await deterministicRkey(`${did}|${subjectUri}`))
@@ -3097,6 +3146,7 @@ export async function unlikeSubject(subjectUri) {
 // Mirrors followUser/unfollowUser exactly. Blocking someone I follow also drops
 // the follow (you can't block-and-follow) — matching Bluesky's block semantics.
 export async function blockUser(subjectDid) {
+  if (noAccount()) return
   if (!subjectDid || subjectDid === did || isBlocked(subjectDid)) return
   const collection = svc.TRACKER_COLLECTIONS.block
   const rkey = await deterministicRkey(`${did}|${subjectDid}`)
@@ -3110,6 +3160,7 @@ export async function blockUser(subjectDid) {
 }
 
 export async function unblockUser(subjectDid) {
+  if (noAccount()) return
   const collection = svc.TRACKER_COLLECTIONS.block
   const mine = state.blocks.find((b) => b.value?.subject === subjectDid)
   const rkey = mine?.rkey || (await deterministicRkey(`${did}|${subjectDid}`))
@@ -3171,6 +3222,7 @@ function currentWidget(uri) {
 }
 
 export async function createDashboard(fields = {}) {
+  if (noAccount()) return null
   const collection = svc.TRACKER_COLLECTIONS.dashboard
   const rkey = generateRkey()
   const t0 = nowIso()
@@ -3183,6 +3235,7 @@ export async function createDashboard(fields = {}) {
 }
 
 export async function updateDashboard(dashboard, fields = {}) {
+  if (noAccount()) return
   const collection = svc.TRACKER_COLLECTIONS.dashboard
   const cur = currentDashboard(dashboard.uri) || dashboard
   const record = { ...cur.value, ...fields, $type: collection, updatedAt: nowIso() }
@@ -3193,6 +3246,7 @@ export async function updateDashboard(dashboard, fields = {}) {
 
 // Delete a dashboard and every widget record it owns (no orphans left behind).
 export async function deleteDashboard(dashboard) {
+  if (noAccount()) return
   const collection = svc.TRACKER_COLLECTIONS.dashboard
   const cur = currentDashboard(dashboard.uri) || dashboard
   const memberUris = new Set(cur.value?.widgets || [])
@@ -3208,6 +3262,7 @@ export async function deleteDashboard(dashboard) {
 
 // Create a widget, then append its URI to the parent dashboard's ordered list.
 export async function createWidget(dashboardUri, fields = {}) {
+  if (noAccount()) return null
   const collection = svc.TRACKER_COLLECTIONS.dashboardWidget
   // A widget is a personal report record in the PUBLIC repo, and it stores the
   // at:// URI of the tracker it charts. For a tracker in a permissioned space
@@ -3232,6 +3287,7 @@ export async function createWidget(dashboardUri, fields = {}) {
 }
 
 export async function updateWidget(widget, fields = {}) {
+  if (noAccount()) return null
   const collection = svc.TRACKER_COLLECTIONS.dashboardWidget
   // Same rule as createWidget: re-pointing a widget at a space tracker is refused.
   if (fields.tracker && !canReference(null, fields.tracker)) {
@@ -3246,6 +3302,7 @@ export async function updateWidget(widget, fields = {}) {
 }
 
 export async function deleteWidget(widget) {
+  if (noAccount()) return
   const collection = svc.TRACKER_COLLECTIONS.dashboardWidget
   const cur = currentWidget(widget.uri) || widget
   set({ widgets: state.widgets.filter((w) => w.uri !== widget.uri) })
@@ -4022,6 +4079,7 @@ export async function completeOnboarding() {
 // in multiple folders. Everything rides the offline-first path, so seeding works
 // offline and syncs later. Returns the created trackers.
 export async function seedOnboarding(items = [], groups = []) {
+  if (noAccount()) return []
   const uriById = new Map()
   const created = []
   for (const it of items) {

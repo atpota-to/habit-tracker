@@ -27,13 +27,28 @@
 // check-in waits for that read, as their tracker, their profile and the feed
 // do: still out, the page stays loading; failed, it says it didn't load, with
 // Try again. Your own entry carries who can see it and Delete in its More
-// menu.
+// menu. A cold read that came back without it says which answer it was:
+// gone (no such record or account), or no answer, with Try again (offline,
+// that it needs a connection).
+//
+// Signed out (a public page under app/PublicLayout's bar; P6.19, D-22) it
+// reads only: the card and its replies with no like button, no reply field,
+// no privacy sentence and no More on the card or any reply (FriendCard,
+// FeedThread). Back on a cold visit is the owner's profile, labelled
+// Profile (app/nav.js#usePublicBack), never Friends, which isn't public; the
+// tab is named after the h1 ("Mira Okafor’s check-in · [App name]"). A
+// permalink whose handle no account has has no owner to go back to (as
+// screens/tracker/Tracker.jsx#PublicTracker): the way on is the landing,
+// the back slot's link on a phone opened cold, else the card's ("What is
+// [App name]?").
 import { useId, useMemo } from 'react'
-import { useLocation, useParams } from 'react-router-dom'
+import { Link, useLocation, useParams } from 'react-router-dom'
 import { Button, Empty, Icons, Loading, SkeletonText } from '../../ui'
 import { Screen, ScreenBody, ScreenHeader } from '../../app/Screen.jsx'
-import { FRIENDS_PATH, useBack, useGoBack } from '../../app/nav.js'
+import { FRIENDS_PATH, HOME_PATH, profilePath, useBack, useGoBack, usePublicBack } from '../../app/nav.js'
 import { useAuth } from '../../hooks/useAuth.js'
+import { useSignedOut } from '../../hooks/useSignedOut.js'
+import { useDocumentTitle } from '../../hooks/useDocumentTitle.js'
 import { useIsMobile } from '../../hooks/useIsMobile.js'
 import { useMinute } from '../../hooks/useMinute.js'
 import { useActivityItem } from '../../hooks/useActivityItem.js'
@@ -51,6 +66,7 @@ import { useModeration, personWords } from '../profile/Moderation.jsx'
 import FriendCard, { personName } from './FriendCard.jsx'
 import UnresolvedLink, { unresolved } from './UnresolvedLink.jsx'
 import MissingRecord from '../shared/MissingRecord.jsx'
+import { APP_NAME } from '../auth/Brand.jsx'
 import s from './Friends.module.css'
 
 export default function Activity({ uri: routeUri = null, uriStatus, retryUri }) {
@@ -58,12 +74,13 @@ export default function Activity({ uri: routeUri = null, uriStatus, retryUri }) 
   const params = useParams()
   const location = useLocation()
   const { session } = useAuth()
+  const signedOut = useSignedOut()
   const { online } = useSync()
   const { trackers, entriesByTracker, checkins, checkinRecords, profile, blocks } = useTrackers()
   const desktop = !useIsMobile()
   const now = useMinute()
   const mod = useModeration()
-  const back = useBack(FRIENDS_PATH, 'Friends')
+  const friendsBack = useBack(FRIENDS_PATH, 'Friends')
   const leave = useGoBack(FRIENDS_PATH)
 
   const parts = routeUri ? splitAtUri(routeUri) : null
@@ -71,13 +88,20 @@ export default function Activity({ uri: routeUri = null, uriStatus, retryUri }) 
   const rkey = parts?.rkey || params.rkey || null
   const given = location.state?.hint?.item || null
   const givenItems = Array.isArray(location.state?.hint?.items) ? location.state.hint.items : null
-  const { item, loading } = useActivityItem(did, rkey, { given, uri: routeUri || null })
+  const { item, loading, failed, busy, retry } = useActivityItem(did, rkey, { given, uri: routeUri || null })
   const viewer = session?.did || null
   const owner = item?.actorDid || did
   const mine = !!viewer && owner === viewer
+  // Signed out the way back is the owner's profile (the permalink's actor
+  // until its handle resolves), the page's public parent; a handle no
+  // account has has none.
+  const noAccount = !routeUri && uriStatus === 'missing'
+  const ownerRef = noAccount ? null : owner || params.actor || null
+  const publicBack = usePublicBack(ownerRef ? { href: profilePath(ownerRef), label: 'Profile' } : null)
+  const back = signedOut ? publicBack : friendsBack
   const own = useOwnRecords()
   const by = useBlockedBy(mine ? null : viewer, owner)
-  const blockedByMe = !mine && !!owner && ((blocks || []).some((b) => b.value?.subject === owner) || (own !== 'known' && by.iBlocked))
+  const blockedByMe = !!viewer && !mine && !!owner && ((blocks || []).some((b) => b.value?.subject === owner) || (own !== 'known' && by.iBlocked))
   const blockedByThem = !mine && !blockedByMe && by.blocked
   // Until the block read can say, nothing of theirs is shown.
   const blockHeld = !mine && !blockedByMe && !by.known && !by.failed
@@ -147,11 +171,27 @@ export default function Activity({ uri: routeUri = null, uriStatus, retryUri }) 
   const ownerName = card ? personName(card) : ''
   const title = blockedByMe || blockedByThem || blockHeld || blockFailed ? 'Check-in' : card ? (mine ? 'Your check-in' : `${ownerName}’s check-in`) : 'Check-in'
   const who = personWords({ handle: item?.actorHandle || undefined, name: item?.actorName || undefined })
+  useDocumentTitle(signedOut ? `${title} · ${APP_NAME}` : null)
 
   let content
   if (!routeUri && unresolved(uriStatus)) {
-    // A permalink whose handle didn't resolve (app/RecordRoute.jsx): said, not loaded forever.
-    content = <UnresolvedLink status={uriStatus} retry={retryUri} what="check-in" />
+    // A permalink whose handle didn't resolve (app/RecordRoute.jsx): said, not
+    // loaded forever. A visitor's way on is the landing, unless the back slot
+    // already is that link (a phone, opened cold: nav.js#usePublicBack `link`).
+    content = (
+      <UnresolvedLink
+        status={uriStatus}
+        retry={retryUri}
+        what="check-in"
+        action={
+          signedOut && !publicBack?.link ? (
+            <Button variant="secondary" size="sm" href={HOME_PATH} linkAs={Link}>
+              What is {APP_NAME}?
+            </Button>
+          ) : undefined
+        }
+      />
+    )
   } else if (!routeUri && uriStatus === 'resolving') {
     content = (
       <Loading label="Loading the check-in">
@@ -201,7 +241,7 @@ export default function Activity({ uri: routeUri = null, uriStatus, retryUri }) 
         now={now}
         layout={desktop ? 'desktop' : 'phone'}
         headingLevel={2}
-        mod={mod}
+        mod={signedOut ? null : mod}
         thread="open"
         countsReady={countsReady}
         onDeleted={leave}
@@ -213,13 +253,25 @@ export default function Activity({ uri: routeUri = null, uriStatus, retryUri }) 
         <SkeletonText lines={3} />
       </Loading>
     )
+  } else if (failed) {
+    // The owner's server didn't answer (useActivityItem): offline it waits
+    // for the connection (and reads again once back), else Try again.
+    content =
+      online === false ? (
+        <MissingRecord why="offline" title="This check-in needs a connection">
+          It opens once you’re back online.
+        </MissingRecord>
+      ) : (
+        <MissingRecord why="failed" title="This check-in didn’t load" onRetry={retry} busy={busy}>
+          Its owner’s server didn’t answer. Try again in a moment.
+        </MissingRecord>
+      )
   } else {
+    // An answer without it (no such record, no such account), after the loading page: announced.
     content = (
-      <Empty icon={<Icons.bubble size={22} />} title="This check-in can’t be shown" live>
-        {online === false
-          ? 'It needs a connection to load. Try again once you’re back online.'
-          : 'It may have been deleted, or the server that hosts it didn’t answer. Try again later.'}
-      </Empty>
+      <MissingRecord why="gone" title="This check-in is gone" live>
+        It may have been deleted, or the link is wrong.
+      </MissingRecord>
     )
   }
 
@@ -229,7 +281,7 @@ export default function Activity({ uri: routeUri = null, uriStatus, retryUri }) 
       <ScreenBody className={s.activityBody}>
         <div className={s.narrow}>{content}</div>
       </ScreenBody>
-      {mod.dialogs}
+      {!signedOut && mod.dialogs}
     </Screen>
   )
 }

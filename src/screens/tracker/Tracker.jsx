@@ -14,22 +14,30 @@
 // the whole history) says it may be out of date, with Try again
 // (shared/LoadNotice).
 // Someone else's public tracker at the same address is read only, with
-// "Track this too" (RemoteTracker). On a phone the sync words (spec §10.5)
+// "Track this too" (RemoteTracker). Signed out (P6.19, D-22) every tracker,
+// the owner's own included, is RemoteTracker's public page, sent there
+// before the page looks for it in the store (which never starts without an
+// account);
+// /history draws the same page, and a link whose handle didn't resolve
+// leads to the owner's profile or the landing, never to Trackers (not
+// public). On a phone the sync words (spec §10.5)
 // sit in the head's back row, since the page has no ScreenHeader to carry
 // them (as RemoteTracker does); on desktop they are in the sidebar. Arriving
 // from the "stopped on two devices" toast (`state.focus = 'reconcile'`,
 // app/effects/ReconcileTimerWatcher), focus goes to that card.
 import { useEffect, useId, useRef } from 'react'
-import { Link, useLocation, useNavigate } from 'react-router-dom'
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { Button, PageBody, SolidHero, SolidPanel } from '../../ui'
 import { Screen, ScreenHeader } from '../../app/Screen.jsx'
 import SyncStatus from '../../app/SyncStatus.jsx'
-import { NEW_TRACKER_PATH, TRACKERS_PATH, trackerPath, trackerSettingsPath, useBack } from '../../app/nav.js'
+import { HOME_PATH, NEW_TRACKER_PATH, TRACKERS_PATH, isPushed, profilePath, trackerPath, trackerSettingsPath, useBack, usePublicBack } from '../../app/nav.js'
 import { openLogSheet } from '../../app/overlays.js'
 import { useTrackers } from '../../state/trackerStore.js'
 import { useSync } from '../../state/syncStore.js'
 import { useLoadErrorCard } from '../../state/loadErrorStore.js'
 import { useAuth } from '../../hooks/useAuth.js'
+import { useSignedOut } from '../../hooks/useSignedOut.js'
+import { useDocumentTitle } from '../../hooks/useDocumentTitle.js'
 import { useIsMobile } from '../../hooks/useIsMobile.js'
 import { useMinute } from '../../hooks/useMinute.js'
 import { useRecordUriState } from '../../hooks/useRecordUri.js'
@@ -47,6 +55,7 @@ import LoadNotice, { loadNotice } from '../shared/LoadNotice.jsx'
 import { TrackerGlyph } from '../shared/TrackerGlyph.jsx'
 import MissingRecord, { useRefusedCard } from '../shared/MissingRecord.jsx'
 import { colorIdOf } from '../../utils/trackerGlyph.js'
+import { APP_NAME } from '../auth/Brand.jsx'
 import s from './Tracker.module.css'
 
 /** Is a record's repo the signed-in account's? */
@@ -110,8 +119,12 @@ const UNRESOLVED = {
   failed: { why: 'failed', title: 'This tracker didn’t load' },
 }
 
-/** A link whose handle didn't resolve to an account (hooks/useResolvedDid#useResolvedActor). */
-function Unresolved({ name, back, status, retry }) {
+/**
+ * A link whose handle didn't resolve to an account (hooks/useResolvedDid#useResolvedActor).
+ * No such account: the way on is your trackers, or signed out the landing
+ * (`home`; PublicTracker leaves it out where the back slot already is that link).
+ */
+function Unresolved({ name, back, status, retry, signedOut = false, home = true }) {
   const titleId = useId()
   const u = UNRESOLVED[status] || UNRESOLVED.missing
   return (
@@ -125,11 +138,15 @@ function Unresolved({ name, back, status, retry }) {
             live
             onRetry={u.why === 'failed' ? retry : undefined}
             action={
-              u.why === 'gone' ? (
+              u.why !== 'gone' || (signedOut && !home) ? undefined : signedOut ? (
+                <Button variant="secondary" size="sm" href={HOME_PATH} linkAs={Link}>
+                  What is {APP_NAME}?
+                </Button>
+              ) : (
                 <Button variant="secondary" size="sm" href={TRACKERS_PATH} linkAs={Link}>
                   All trackers
                 </Button>
-              ) : undefined
+              )
             }
           >
             {u.line}
@@ -151,7 +168,19 @@ function HistoryPage({ tracker }) {
   const notice = store.status === 'ready' ? loadNotice({ ...store, total: 1, online, stale: 'This history may be out of date.' }) : null
   return (
     <Screen name="tracker-history" labelledBy={titleId}>
-      <ScreenHeader back={back} title="History" titleId={titleId} />
+      {/* The artboard's word, with the tracker's name for a reader (and the
+          tab's title): one run of hidden text over the drawn word, since a
+          hidden span after it would be read with a space before its comma. */}
+      <ScreenHeader
+        back={back}
+        title={
+          <>
+            <span aria-hidden="true">History</span>
+            <span className="sr">{`History, ${name}`}</span>
+          </>
+        }
+        titleId={titleId}
+      />
       <PageBody className={s.state}>
         <div className={s.stateInner}>
           <LoadNotice notice={notice} className={s.loadNote} />
@@ -283,7 +312,36 @@ function Page({ tracker }) {
   )
 }
 
-export default function Tracker({ uri, suffix }) {
+/**
+ * Signed out: RemoteTracker's public page for any tracker, /history too.
+ * While a handle in the link resolves, its loading shape; one that didn't
+ * says so. Back is the owner's profile (nav.js#usePublicBack), or with no
+ * account behind the handle none: on a phone opened cold the back slot is
+ * the landing's link ("What is [App name]?"), so the card doesn't offer it
+ * again; on desktop the card's is the one (beside the bar's brand). The tab
+ * names the page (useDocumentTitle); RemoteTracker names it once it has
+ * the uri.
+ */
+function PublicTracker({ uri }) {
+  const target = useRecordUriState()
+  const { actor } = useParams()
+  const phone = useIsMobile()
+  const pushed = isPushed(useLocation())
+  const st = uri || target.uri ? 'ready' : target.status
+  const parent = actor && st !== 'missing' ? { href: profilePath(actor), label: 'Profile' } : null
+  const back = usePublicBack(parent)
+  useDocumentTitle(uri ? null : `Tracker · ${APP_NAME}`)
+  if (uri) return <RemoteTracker uri={uri} />
+  if (st === 'ready' || st === 'resolving') return <TrackerSkeleton back={back} remote />
+  return <Unresolved name="tracker" back={back} status={st} retry={target.retry} signedOut home={!(phone && !pushed && !parent)} />
+}
+
+export default function Tracker(props) {
+  // Signed out the store never starts: the page never looks for it there.
+  return useSignedOut() ? <PublicTracker {...props} /> : <AppTracker {...props} />
+}
+
+function AppTracker({ uri, suffix }) {
   const { session } = useAuth()
   const { trackers, status, loadedAt, settledAt, refused: refusedUris } = useTrackers()
   const { online } = useSync()

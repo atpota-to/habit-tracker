@@ -18,8 +18,13 @@
 // Flows are where most writes happen, so the sync status (offline, "3
 // changes to sync"; spec §10.5) sits on its own line under the FocusBar, at
 // both sizes: there is no sidebar or page header here to carry it.
+//
+// The tab's title follows the screen's h1, as in the shell
+// (useHeadingTitle); a flow whose h1 doesn't say where you are (a check-in
+// card's question) names itself with useDocumentTitle.
 import { Link, Outlet } from 'react-router-dom'
 import { useIsMobile } from '../hooks/useIsMobile.js'
+import { useHeadingTitle } from '../hooks/useDocumentTitle.js'
 import { FocusBar } from '../ui'
 import useIsoLayoutEffect from '../ui/useIsoLayoutEffect.js'
 import { useShortcuts } from './keyboard.js'
@@ -33,6 +38,7 @@ const cx = (...a) => a.filter(Boolean).join(' ')
 
 export default function FocusLayout({ children }) {
   useRouteFocus()
+  useHeadingTitle()
   return (
     <div className={s.layout} data-shell="app" data-layout="focus">
       <SkipLink />

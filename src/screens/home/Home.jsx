@@ -17,6 +17,7 @@
 // a failed first load. The running clock is the shell's.
 //
 // All of it is derived by utils/homeModel.js through hooks/useHomeModel.js.
+// The h1 is the greeting, so the tab names the place: "Home · [App name]".
 import { useId, useRef } from 'react'
 import { Link } from 'react-router-dom'
 import {
@@ -42,6 +43,7 @@ import { useHomeModel } from '../../hooks/useHomeModel.js'
 import { useHomeFriends } from '../../hooks/useHomeFriends.js'
 import { useLoadRetry } from '../../hooks/useLoadRetry.js'
 import { useIsMobile } from '../../hooks/useIsMobile.js'
+import { titleFor, useDocumentTitle } from '../../hooks/useDocumentTitle.js'
 import { useElementWidth } from '../../hooks/useElementWidth.js'
 import { useCheckinDevice } from '../../state/checkinDevice.js'
 import { useSync } from '../../state/syncStore.js'
@@ -222,6 +224,7 @@ const inSpace = (t) => isSpaceUri(t?.uri) || !!t?.space
 
 export default function Home() {
   const titleId = useId()
+  useDocumentTitle(titleFor('Home'))
   const home = useHomeModel()
   const isMobile = useIsMobile()
   const desktop = !isMobile

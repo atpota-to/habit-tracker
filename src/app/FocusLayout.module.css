@@ -27,6 +27,21 @@
   }
 }
 
+/* A toast that stays, over the flow's column on desktop (--toast-room,
+   app/effects/Toaster.jsx; unset while it keeps to the band beside a marked
+   column): the flow's end makes room for it and focus scrolls clear of it
+   (WCAG 2.4.11). On a phone the flow's own foot makes the room
+   (--toast-foot-room, ui/Toast.module.css). */
+@media (min-width: 1000px) {
+  .screen {
+    padding-bottom: var(--toast-room, 0px);
+  }
+
+  :global(html):has(:where(.layout)) {
+    scroll-padding-bottom: var(--toast-room, auto);
+  }
+}
+
 .checkin {
   background: var(--checkin-page);
   color: var(--checkin-ink);

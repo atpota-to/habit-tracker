@@ -18,8 +18,9 @@ import s from './CheckinPanel.module.css'
  *   children      a chart or anything else, under the heading
  *   note          a 13px line at the foot ("Average 3.3. Yesterday: Good.")
  *
- * Stack panels in an <aside aria-label="Context"> beside the card; hide the
- * column under 1000px (spec 4.2: side columns that only add context hide).
+ * Stack panels in an <aside> named for the tracker ("About Mood") beside the
+ * card; hide the column under 1000px (spec 4.2: side columns that only add
+ * context hide).
  */
 export default function CheckinPanel({ title, headingLevel = 2, text, note, className, children }) {
   const id = useId()

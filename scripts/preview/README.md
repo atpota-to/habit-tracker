@@ -10,11 +10,17 @@ node scripts/preview/shoot.mjs / /trackers detail:Run
 node scripts/preview/shoot.mjs --size both --theme both /friends
 node scripts/preview/shoot.mjs --all --out /tmp/shots
 node scripts/preview/shoot.mjs / --logged-out --theme both
+node scripts/preview/shoot.mjs --logged-out person:Mira detail:Mira/Run --size both --theme both
 node scripts/preview/shoot.mjs --social /friends person:Mira --size both --theme both
+node scripts/preview/shoot.mjs --axe --aria --focus-walk 80 / /friends --size both --theme both --out /tmp/a11y
+node scripts/preview/a11y-report.mjs /tmp/a11y
 ```
 
 Writes `scripts/preview/out/<name>-<size>-<theme>.png` and exits 1 if anything
-on the page went wrong (see "Failure checks").
+on the page went wrong (see "Failure checks"). With the accessibility flags
+(`--axe`, `--aria`, `--focus-walk`; see "Accessibility") it also writes
+`<name>-<size>-<theme>.axe.json`, `.aria.txt` and `.focus.json` beside each
+PNG.
 
 ## Files
 
@@ -22,16 +28,21 @@ on the page went wrong (see "Failure checks").
 |---|---|
 | `shoot.mjs` | Starts the dev server, fakes the BFF and the PDS, seeds storage, pins the clock, drives Chromium, checks the DOM contract, writes PNGs. |
 | `fixture.mjs` | `buildFixture(did, now, { theme, variant })` → `{ records, snapshot, storage, device }`: a whole fake repo dated **relative to `now`**, plus the device-local check-in settings to seed. `buildSpaceFixture(did, now)` is the permissioned side for `--spaces`. Deterministic: same `did`, `now` and `variant` give identical output. |
-| `socialFixture.mjs` | `--social`: `buildSocialFixture(base, now, { stripe, bskyBio })` → the people around Alex (`directory`), each one's public repo (`repos`, Alex's is the base fixture's plus `own`), what `--social` adds to Alex's live repo (`own`) and cold paint (`snapshot`), the like the levels view leaves out (`levelsExempt`), the supporters, the Notifications read mark. Nothing is dated after `now`. `buildDirectory(base)` is the people alone (`--referral`); `socialPath` and `socialNames` serve the targets. |
+| `socialFixture.mjs` | `--social` and `--logged-out`: `buildSocialFixture(base, now, { stripe, bskyBio })` → the people around Alex (`directory`), each one's public repo (`repos`, Alex's is the base fixture's plus `own`), what `--social` adds to Alex's live repo (`own`) and cold paint (`snapshot`), the like the levels view leaves out (`levelsExempt`), the supporters, the Notifications read mark. Nothing is dated after `now`. `buildDirectory(base)` is the people alone (`--referral`); `socialPath` and `socialNames` serve the targets. |
 | `appview.mjs` | `--social`: `buildAppView(social, { log, warn, mode })` indexes every repo with the consumer's own registry and row mapper (`jetstream-consumer/src/collections.js`, `mapper.js`), works out the four views the way the SQL does, and answers PostgREST (`handle({ method, url, headers })`, which never throws), as strict about columns as PostgREST (`sqlColumns()` reads them from `sql/*.sql`). `mode` is `--appview`'s. |
-| `socialNet.mjs` | `--social` (identity alone for `--referral`): the public Bluesky AppView (profiles, at most 25 a call; Bluesky follows), the PLC directory and the people's PDS, answered from the same fixture. |
-| `flags.mjs` | The run-wide flags' file-name suffix, the BFF answers they own (Stripe, blob uploads, `--fail-writes`, `--report`, `--first-load`), the `--verbose` write log, the `choose:` and `--goto` steps, `--preload`'s lazy modules, and the `PREVIEW_URL` server check. |
+| `socialNet.mjs` | `--social` and `--logged-out` (identity alone for `--referral`): the public Bluesky AppView (profiles, at most 25 a call; Bluesky follows), the PLC directory and the people's PDS, answered from the same fixture; under `--pds` that PDS fails or holds its reads. |
+| `a11y.mjs` | `--axe`, `--aria`, `--focus-walk`: finds axe-core (`loadAxe`), runs it on the page (`runAxe`) and shapes `<shot>.axe.json` (`axeReport`, `axeLines`); the accessibility tree with inert subtrees left out (`ariaText`); the Tab walk (`focusWalk`, `focusLines`), its ring found by comparing computed styles with the page unfocused. |
+| `a11y-report.mjs` | `node scripts/preview/a11y-report.mjs <dir> [--out <file>\|-]`: every `*.axe.json` and `*.focus.json` under `<dir>` in one markdown report (`collectA11yFiles`, `buildA11yReport`), by rule and by screen. |
+| `flags.mjs` | The run-wide flags' file-name suffix, the BFF answers they own (Stripe, blob uploads, `--fail-writes`, `--report`, `--first-load`), `--pds`'s modes, the `--verbose` write log, the `choose:`, `--absent` and `--goto` steps and the settle after each step, `--preload`'s lazy modules, the `PREVIEW_URL` server check, and signed out (`--logged-out`): the shot names, the screen key and address a page must land on (`--expect-path` compares it decoded), the BFF's 401s, and the fake `/oauth/login` with the sign-in's nonce. |
 
 Nothing under `src/`, `backend/` or `lexicons/` is touched: the harness works
-entirely from outside the app. It imports one app module, the framework-free
-`src/app/theme.js`, for the theme key it seeds (and, for `--social`, the
-consumer's registry and mapper, so the fake AppView's rows are the real
-consumer's). `scripts/check-preview-social.mjs` checks the social side. The
+entirely from outside the app. It imports four framework-free app modules:
+`src/app/theme.js` for the theme key it seeds, `src/app/gate.js#signedOutView`
+and `src/app/nav.js#publicPageOf`, which say what a signed-out address draws,
+and `oauth-client-backend.js#CALLBACK_PARAMS` and `readCallbackQuery`, the
+OAuth trip's params as the app takes them off the address,
+so its names and checks follow the gate (and, for `--social`, the consumer's
+registry and mapper, so the fake AppView's rows are the real consumer's). `scripts/check-preview-social.mjs` checks the social side. The
 type is self-hosted (`src/ui/fonts.css`, `@fontsource`), so shots show the
 real Gabarito and Rethink Sans with no font cache to fetch.
 
@@ -51,7 +62,16 @@ real Gabarito and Rethink Sans with no font cache to fetch.
    run.
 2. **Fake BFF.** A Playwright route on `**/__bff/**`:
    - `/oauth/session` → `{authenticated: true, user: {did, handle, displayName}}`
-     (`{authenticated: false}` under `--logged-out`; held open under `--booting`)
+     (under `--logged-out`, the real backend's 401 unless the request carries
+     the token the fake `/oauth/login` handed back; held open under `--booting`)
+   - `/oauth/login` → 302 straight back to its `redirect_uri`, its query
+     kept (the sign-in's `signin` nonce, `oauth-client-backend.js#signIn`),
+     with `session=<token>&did=<the fixture DID>` added, as the backend's
+     callback redirects (the account's host is left out; any handle signs in
+     as the fixture account), so a sign-in from a step comes back signed in.
+     A `redirect_uri` on another origin, one with no nonce (the app would
+     refuse the token), or one carrying `ref` or the trip's other params, is
+     a failure (see "`--logged-out`")
    - `/oauth/proxy` → a tiny in-memory PDS reading the `X-XRPC-Method` header:
      `com.atproto.repo.listRecords` (paged), `getRecord`, `describeRepo`,
      `putRecord`, `createRecord`, `deleteRecord`, `uploadBlob`,
@@ -70,8 +90,8 @@ real Gabarito and Rethink Sans with no font cache to fetch.
      (create, put, delete, an upload, a report, a Stripe hand-off) is printed.
    Every request to another host (Supabase, `public.api.bsky.app`,
    `plc.directory`, …) gets a harmless empty answer of the right type
-   (images a 1×1 GIF, other DIDs resolve to nothing), unless `--social`
-   answers it (below).
+   (images a 1×1 GIF, other DIDs resolve to nothing), unless `--social` or
+   `--logged-out` answers it (below).
 3. **Seeded storage.** Before any page script runs, an init script writes
    `tracker-had-session`, `tracker-backend-did`,
    `tracker-backend-session-<did>`, the `tracker-cache-v2-<did>` store
@@ -80,7 +100,12 @@ real Gabarito and Rethink Sans with no font cache to fetch.
    `tracker-checkin-device-<did>`, and Later, `tracker-checkin-later-<did>`,
    when it holds something). The app therefore boots **signed in and already
    painted**, then confirms itself against the fake PDS. Signed out, only
-   the theme (and `--no-shortcuts`) land. With `--cold` (and `--first-load`)
+   the theme (and `--no-shortcuts`, `--referral`'s pending invite) land, and
+   what an earlier target's sign-in round trip or `?ref=` left (the token,
+   the session hint, the snapshot, a started sign-in's nonce, the pending
+   invite) is cleared, so every target starts as a stranger's browser; only
+   the sign-in's own return (`?signin=…&session=…`) keeps what it is about to
+   claim. With `--cold` (and `--first-load`)
    the snapshot is not seeded, and one an earlier target's load left behind
    is removed, so every target starts as a new device.
 4. **The clock.** The fixture is built at a moment and the browser clock is
@@ -101,7 +126,17 @@ real Gabarito and Rethink Sans with no font cache to fetch.
    `/notifications` gets another second (and quiet again), because it marks
    itself read 800 ms after its read; the reads `--first-load hold` holds
    don't count either. Then `--preload`, `--offline`, the steps, `--wait`,
-   the checks and the shot.
+   the checks and the shot. A step that leaves the document (a sign-in
+   through the fake `/oauth/login`, a reload) waits for all of this again on
+   the new page, for `ready` when it came back signed in. Every step but
+   `--absent` and `--type` then lets its screen settle
+   (`flags.mjs#settleScreen`): the router keeps the old `<main>` up while a
+   lazy screen's chunk loads (`v7_startTransition`), so it waits until no
+   script the dev server serves is in flight, `main[data-screen]` isn't
+   `loading`, and the address and the screen key have held still for 300 ms
+   (one still moving after 15 s is a note). After the last step the fake
+   BFF goes quiet again and the busy regions get their wait, as on load. On
+   a public page signed out the `aria-busy` wait is 6 s, not 3.
 6. **Contexts.** One browser context per scenario × size × theme (the seeds
    and the fake PDS are per context, so a click path that writes on one pass
    never leaks into the next), up to `--jobs` (4) at a time.
@@ -113,7 +148,8 @@ A run exits 1, listing every problem with its size, theme and path, when:
 - the page logs a `console.error` (React's StrictMode warnings print there,
   so the UI must be warning-free), throws a `pageerror`, shows the Vite error
   overlay, or leaves `#root` empty;
-- a `--click`/`--type`/`--press`/`--goto` step fails;
+- a `--click`/`--type`/`--press`/`--goto` step fails, or an `--absent`
+  control shows;
 - the **DOM contract** breaks: `html[data-app]` is not the phase expected;
   there is not exactly one `<main>`, it is not `main#main`, it has no
   `data-screen` or its `tabindex` is not `-1`; the route error screen
@@ -124,13 +160,61 @@ A run exits 1, listing every problem with its size, theme and path, when:
 - neither web font loaded (the page fell back to the system sans);
 - with `--expect <key>` or under `--all`: the target did not land on
   `main[data-screen="<key>"]`, or a redirect ended at the wrong address;
+  with `--expect-path`, the target ended anywhere else (the path compared
+  segment by segment decoded, so `did%3Aplc%3A…` is `did:plc:…`; the query
+  as it is);
 - without `--social`, a request reached the fake AppView's path (a reused
   server pointing `VITE_SUPABASE_URL` there; a reused server that doesn't fit
-  the run is refused before anything is shot).
+  the run is refused before anything is shot);
+- **signed out** (`--logged-out`, and `--all`'s signed-out rows), until a
+  step signs in:
+  - on a public page (`app/gate.js#signedOutView` says `public`: a profile,
+    a tracker, a challenge, a check-in): there is not exactly one
+    `[data-shell="public"]`, a `[data-shell="signin"]` shows, the bar outside
+    `main` doesn't show exactly one link named "Sign in" (to `/sign-in`) and
+    one named "Create an account" (to `/create-account`), the screen key is
+    not the page's own (`app/nav.js#publicPageOf`: `profile`, `tracker`,
+    `challenge`, `activity`), or a region is still `aria-busy` at the shot
+    (a failure here, not a note: a visitor's page has nothing to wait for,
+    unless `--appview hold` or `--pds hold` holds it on purpose);
+  - on any other address: the public layout shows, or the sign-in's (or the
+    landing's) `[data-shell="signin"]` doesn't, or the screen key is not
+    `landing` (`/`), `create-account` or `sign-in`;
+  - with no steps, the page moved: it must stay at its address, less the
+    `ref`, `session`, `did`, `signin` and `error` the app takes off at boot;
+  - the page called a BFF route that needs a session (`/oauth/proxy`,
+    `/oauth/upload-blob`, `/moderation/report`, `/spaces/read`,
+    `/api/stripe/*`, `/push/*` but `GET /push/config`): it is answered 401,
+    as the real backend answers, and listed;
+  - anything but a GET, HEAD or OPTIONS went to the fake AppView or to another
+    host: a public page writes nothing;
+- with `--axe` (unless `--axe notes`): axe-core finds a WCAG 2.0, 2.1 or 2.2
+  A or AA violation on the page; and always, when `color-contrast` did not
+  run (the shot's colours were never checked) or axe itself failed;
+- with `--focus-walk` (unless `--focus-walk <n> notes`): a Tab stop draws no
+  visible focus indicator, a fixed or sticky element covers its centre, or it
+  is still off-screen after the browser scrolled to it, or Tab can't leave
+  it (a keyboard trap); or the walk failed;
+- `--aria` couldn't read the tree;
+- **back from signing in** (a step went through the fake `/oauth/login`):
+  `html[data-app]` is not `ready` (the scenario's signed-in phase), the
+  address is not where the steps started (or `--expect-path`'s), or it still
+  carries `session`, `did`, `signin`, `ref` or `error`; the fake
+  `/oauth/login` was asked to return to another origin, to an address with
+  no `signin` nonce, or to one carrying the others.
+
+Before anything is shot, a run is refused when two different addresses would
+be written to the same file (`/profile/<Mira's did>` and
+`/profile/miraokafor.bsky.social` are both `profile-mira`): shoot them in
+separate runs.
 
 A failed target is still shot, so the PNG shows what went wrong. A region left
-`aria-busy="true"` at the shot, and a module `--preload` couldn't import, are
-printed as notes, not failures.
+`aria-busy="true"` at the shot (but on a public page signed out), and a module
+`--preload` couldn't import, are printed as notes, not failures; so are axe's
+best-practice findings and what it couldn't decide (needs review), and the
+focus walk's softer findings (a stop marked only by a colour change, partly
+covered, a ring an overflow ancestor cuts, a stop left out of the
+accessibility tree).
 
 ## Flags
 
@@ -154,6 +238,10 @@ printed as notes, not failures.
 --clock <iso|live>   the browser clock only (default: pinned to --now); `live` lets it run
 --tz <IANA>          the time zone for the fixture and the browser (default this machine's)
 --expect <key>       fail unless every target lands on main[data-screen="<key>"]
+--expect-path <p>    fail unless every target ends at that address (pathname + query as the
+                     app leaves it, so no ref; a path or a shortcut: person:Mira), the path
+                     compared segment by segment decoded (did%3Aplc%3A… is did:plc:…). Back
+                     from signing in, the default is where the steps started
 --click <text>       after load, click the control with that accessible name: button, link,
                      tab, radio, checkbox, switch, option, menuitem(radio|checkbox); exact name
                      first, then substring, then any visible text. Repeatable, in order.
@@ -163,6 +251,16 @@ printed as notes, not failures.
                      (the report sheet's Send offline) is pressed anyway, as a person can
 --type <text>        type into the focused element
 --press <key>        press a key (Enter, Escape, Space, n, /)
+--absent <text>      a step: fail if a control (a button, link, tab, … as --click finds them,
+                     or a text field) named exactly <text> shows; ~<text> for a name containing
+                     it, any case (~More: finds "More: report or block Sam"); re:<pattern> (or
+                     re:/<pattern>/<flags>) for a name matching that regular expression. The
+                     controls' names carry more than the word: Follow is "Follow Mira Okafor"
+                     or "Following Mira Okafor. Unfollow", a like "Like, 4 likes", so the bare
+                     word as an exact name proves nothing, and ~Follow also finds
+                     "212 followers".
+                     Signed out: --logged-out person:Mira --absent "re:^Follow\b"
+                     --absent "~Unfollow" --absent "~Like" --absent ~More:
 --goto <path>        move the loaded app to <path> (or a shortcut: checkin:evening, detail:Run)
                      without a reload, through the app's router (app/nav.js#go; a pushState and
                      a popstate event if that can't be had), then wait for its screen. A step,
@@ -173,11 +271,14 @@ printed as notes, not failures.
 --safe-area [t,b]    stand in for a notch phone: sets --safe-top/--safe-bottom (default 59,34,
                      an iPhone 15 Pro; src/ui/tokens.css feeds both from env()) and tints the
                      two bands iOS would cover
---logged-out         nobody signed in (below)
+--logged-out         nobody signed in: the landing, the public pages, the sign-in (below)
 --booting            the boot screen (below)
 --spaces             serve atproto Spaces (below)
 --social             light the AppView up with the social fixture (below)
 --appview <mode>     the AppView misbehaving, implies --social (below): hold | error | empty
+--pds <mode>[:who]   the people's PDS misbehaving, with --social or --logged-out (below):
+                     error (every read 502) | hold (no answer before the shot); :<who> narrows
+                     it to one repo (a key, name, handle or DID; alex for the account's own)
 --unread             with --social, every path opens with five new notifications (below)
 --fail-writes <k>    PDS writes fail (below): 5xx (transient) | 4xx (permanent), optionally
                      :<collection> (4xx:app.bsky.feed.post fails the composer's post alone)
@@ -209,7 +310,21 @@ printed as notes, not failures.
                      the shots match the default ones, except a link to a record the snapshot
                      lacks, which says it didn't load rather than gone)
 --no-shortcuts       turn this device's keyboard shortcuts off (tracker-keyboard-shortcuts = 0)
+--axe [notes]        run axe-core on each shot, after its steps and just before the PNG: the
+                     WCAG 2.0/2.1/2.2 A and AA rules (a violation is a problem; `--axe notes`
+                     makes them notes) and best practice (notes), colour contrast in the theme
+                     shot; writes <shot>.axe.json (below). Needs axe-core (below)
+--aria               write <shot>.aria.txt: the accessibility tree a screen reader is given
+                     (Playwright's ariaSnapshot of <body>, inert subtrees left out)
+--focus-walk [n] [notes]
+                     after the PNG, Tab from the top of the page through up to n stops
+                     (default 60, at most 500): each stop's role, name, tag, box, whether it
+                     is in the viewport, its focus ring and whether a fixed or sticky element
+                     covers it; writes <shot>.focus.json (below). No visible ring, covered,
+                     off-screen or a keyboard trap is a problem (`notes`: a note)
 --jobs <n>           browser contexts in parallel (default 4, max 8)
+--list               print each target's file name, path and expected screen key, and exit
+                     (no server, no browser): what a run would shoot
 --out <dir>          default scripts/preview/out (use your own when several people shoot at once)
 --keep               leave the dev server running and print its URL
 --verbose            echo every console message, page error and failed request, every write
@@ -221,6 +336,9 @@ printed as notes, not failures.
 -h, --help           usage
 ```
 
+`AXE_CORE=<path>` (axe.min.js, or the axe-core folder) points `--axe` at an
+axe-core outside `node_modules`.
+
 ## Targets
 
 Any number of targets can follow the flags. A target is a **path**; the file
@@ -228,8 +346,14 @@ is named from it: `/` → `home`, `/trackers/board` → `trackers-board`,
 `/check-in/evening` → `check-in-evening`, a tracker permalink →
 `tracker-run`, `…/history` → `tracker-run-history`, `…/edit/goal` →
 `tracker-run-edit-goal`, `/profile/<Mira's did>/people` →
-`profile-mira-people`, `/activity/<did>/<rkey>` → `activity-run-2026-10-17`,
-a record in a space → `space-tracker-resting-pulse`.
+`profile-mira-people` (by handle too: `/profile/miraokafor.bsky.social`),
+the account's own profile → `profile-alex` (You is `/profile`, `profile`),
+`/activity/<did>/<rkey>` → `activity-run-2026-10-17`, a record permalink of a
+challenge or an entry → `permalink-challenge-…`, `permalink-mira-activity-…`,
+a record in a space → `space-tracker-resting-pulse`. A permalink naming a
+collection the record under that rkey isn't in (Run's rkey under the
+challenge nsid) is named by its nsid and rkey (`challenge-3mqbrvmol22k2`),
+so it never takes the record's file.
 
 ```
 /  /check-ins  /check-ins/<id>  /check-ins/new  /check-in/<id>  /check-in/<id>/done
@@ -248,9 +372,14 @@ detail:Run                   the tracker's page        (also tracker:Run)
 history:Run  log:Run         …/history, …/log
 settings:Run  settings:Run/goal   …/edit, …/edit/goal
 activity:Run                 /activity/<did>/<rkey> of its latest entry
+activity-link:Run            the same entry at its record permalink, /profile/<did>/<entry nsid>/<rkey>
 checkin:evening  done:morning  checkins:evening  checkins:new
 challenge:"Autumn kilometres"     /challenge/<did>/<rkey>
+challenge-link:"Autumn kilometres"   its record permalink, /profile/<did>/<challenge nsid>/<rkey>:
+                             the address a challenge's share link opens
 person:Mira  person:Mira/people   /profile/<Mira's did>[/people]
+person:Alex  person:me[/<tab>]    the account's own, /profile/alexrivera.bsky.social (by handle,
+                             as its share link names it)
 folder:Body                  the folder permalink (redirects to /trackers?group=folder)
 space:"Resting pulse"        the record in the personal space (with --spaces)
 board:"Weekly review"        /trackers/board?board=<rkey> (with --variant dashboards)
@@ -259,7 +388,8 @@ board:"Weekly review"        /trackers/board?board=<rkey> (with --variant dashbo
 These look names up in the fixture the targets are shot against, so
 `--variant journal detail:Sky` and `--variant connected settings:Posts` work
 (a record only a variant has keeps its rkey in the file name, as before).
-With `--social`, a shortcut can name someone else:
+With `--social` or `--logged-out` (the people's repos are served under
+both), a shortcut can name someone else:
 
 ```
 activity:Mira                the lead (Run, where the likes hang) of her newest public card,
@@ -267,25 +397,34 @@ activity:Mira                the lead (Run, where the likes hang) of her newest 
                              not D11's four-chip card. For D11's and DD5's thread on the full
                              card, open it from the feed: /friends --click "Replies, 1"
 activity:Mira/Reading        her newest entry on that tracker (an unlisted one too: Mira/Mood)
+activity-link:Mira[/<T>]     the same at the entry's record permalink
 detail:Mira/Run              her tracker's page (read off her PDS)
+history:Mira/Run  log:Mira/Run  settings:Mira/Run[/<section>]   its sub-pages (signed out, /history
+                             is the tracker's page, /log and /edit the sign-in)
 person:Rowan[/<tab>]         anyone named in the social fixture, the group members too
                              (and blocked-one, blocked-two: the profile with the blocked banner,
                              shot as profile-blocked-one, profile-blocked-two)
 challenge:"100 km in November"   a challenge someone else made (Alex's resolve as above)
+challenge-link:"100 km in November"   its record permalink
 ```
+
+Without either flag, `detail:Mira/Run` and the rest say they need one.
 
 The legacy `sheet:` targets are gone: every flow is a path (`/trackers/new`,
 `/check-in/evening`), and the app-wide overlays (the log sheet, the composer)
 are opened with `--click` from the screen that owns them.
 
 A non-default scenario renames the file, so shots never overwrite each
-other: `--logged-out` gives `landing` (`/`), `sign-in` (`/sign-in`),
-`sign-in-<name>` (any other path) and `create-account`; `--booting` gives `booting`; a variant is appended
+other: `--logged-out` gives `landing` (`/`; `landing-<query>` with one),
+`sign-in` (`/sign-in`), `create-account`, `public-<name>` on a public page
+(`public-profile-mira`, `public-mira-tracker-run`) and `sign-in-<name>` on
+any other path, which draws the sign-in (`sign-in-friends`); a name an
+`--all` row gives itself is kept; `--booting` gives `booting`; a variant is appended
 (`home-evening-2`), and `--spaces` adds `-with-spaces` (`settings-with-spaces`;
 `/settings/spaces` is `settings-spaces` without the flag and
 `settings-spaces-with-spaces` with it; a space record's own name already
 starts `space-`). The run-wide flags add theirs, in this
-order: `-social`, `-appview-<mode>`, `-unread`, `-referral`, `-referrals-<n>`,
+order: `-social`, `-appview-<mode>`, `-pds-<mode>[-<who>]`, `-unread`, `-referral`, `-referrals-<n>`,
 `-stripe-<mode>`, `-bsky-profile`, `-offline`, `-cold` (alone) or
 `-first-load-<mode>[-warm]` (`-warm` with `--no-cold`), `-fail-writes-<kind>[-<collection>]`,
 `-report-<mode>`, `-share-<tracker>[-<trigger>]` (`friends-social-phone-light.png`, `settings-stripe-supporter-phone-light.png`,
@@ -295,7 +434,7 @@ order: `-social`, `-appview-<mode>`, `-unread`, `-referral`, `-referrals-<n>`,
 ## `--all`
 
 Every row of the route table (`src/app/routes.jsx`, spec §6), at phone and
-desktop in light and dark (220 shots in about three minutes). Each target is
+desktop in light and dark (288 shots in about five and a half minutes). Each target is
 checked against the screen key it must land on, and each redirect against the
 address it must end at:
 
@@ -307,27 +446,99 @@ address it must end at:
 | legacy addresses | `/feed`, `/challenges`, `/challenges/new` (to `/friends/groups/new`), `/insights`, `/folder/new`, `/log`, `/quick-log`, `/record`, `/sign-in` and `/create-account` while signed in | the redirect targets |
 | not found | `/timer/reconcile`, `/compose` | `not-found` |
 | the gate | `/` signed out (the landing), `/trackers/board` signed out (the sign-in at a deep link), `/create-account` signed out, `/` on the `first-run` variant, `/` with the session held | `landing`, `sign-in`, `create-account`, `first-run`, `booting` |
+| signed out: the public pages (P6.19), with the people's repos served and the AppView dark (as `--logged-out`) | Mira's profile and her `/followers`, Alex's own profile by handle (just a profile signed out); Mira's Run and its `/history`; `/challenge/…` (Autumn kilometres) and its record permalink; `/activity/…` (Mira's lead) and the entry permalink | `profile`, `tracker`, `challenge`, `activity`, each in the public layout with its bar (`public-…` files) |
+| signed out: the sign-in next to them | Mira's Run `/edit` and `/log`, the folder permalink, Resting pulse in the personal space (the space form needs a session), an unknown nsid, `/profile`, `/profile/edit`, `/friends` | `sign-in` (`sign-in-…` files) |
 
 `--all` takes `--size`, `--theme`, `--os`, `--now`, `--clock`, `--tz`,
 `--out`, `--wait`, `--full`, `--jobs`, `--safe-area`, `--no-shortcuts`,
 `--tag` and the run-wide flags (`--social`, `--referral`, `--referrals`,
 `--stripe`, `--bsky-profile`, `--offline`, `--preload`, `--cold`, `--share`, which then apply to every
-row; `--share` leaves the first-run row, which has no trackers, as it is); it refuses
-targets, steps (`--goto` too), `--first-load` (its rows couldn't land) and the scenario flags, which it sets per row itself. When a screen lands, add its route here if it has a new address.
+row; `--share` leaves the first-run row, which has no trackers, as it is; `--pds` reaches the
+rows that read the people's PDS, the signed-out ones and, with `--social`, the rest); it refuses
+targets, steps (`--goto` too), `--first-load` (its rows couldn't land), `--expect`,
+`--expect-path` and the scenario flags (`--logged-out` among them: its signed-out rows
+are its own), which it sets per row itself. When a screen lands, add its route here if
+it has a new address. `--all --list` prints the rows without shooting them.
 
-## `--logged-out` (the sign-in)
+## `--logged-out` (a visitor: the landing, the public pages, the sign-in)
 
-The page a stranger sees. The fake BFF answers `/oauth/session` with
-`{authenticated: false}` and only the theme is seeded (no session hint, no
-token, no cache), so the gate settles on `data-app="signed-out"`: `/` renders
-the landing (`data-screen="landing"`), any other path the sign-in
-(`data-screen="sign-in"`, and returns there after OAuth), `/create-account`
-Create an account (`data-screen="create-account"`), all inside
-`[data-shell="signin"]`.
+The browser of someone who isn't signed in. Only the theme is seeded (no
+session hint, no token, no cache) and the fake BFF knows no session, so the
+gate settles on `data-app="signed-out"` and the address decides what draws
+(`app/gate.js#signedOutView`):
+
+- `/` is the landing (`data-screen="landing"`) and `/create-account` Create an
+  account (`create-account`), both in `[data-shell="signin"]`;
+- a **public page** (P6.19, D-22; `app/nav.js#publicPageOf`) reads read-only
+  in the public layout (`[data-shell="public"]`): a profile and its tabs
+  (`/profile/<actor>[/<tab>]`, by DID or handle, the account's own too), a
+  tracker and its `/history` (`tracker`), a challenge (`/challenge/<did>/<rkey>`
+  and its record permalink) and a check-in (`/activity/<did>/<rkey>` and the
+  entry permalink). Its bar holds the way in, Create an account and Sign in:
+  a banner above the page on desktop, the foot on a phone. Files are named
+  `public-<name>`;
+- any other address draws the sign-in there (`sign-in`, and returns there
+  after OAuth): `/friends`, `/profile`, a tracker's `/edit` and `/log`, a
+  folder, the space form. Files are named `sign-in-<name>`.
+
+**What a visitor reads.** As in production, the PLC directory, the people's
+PDS and the public Bluesky API answer (`socialNet.mjs`, over the social
+fixture): their profiles, DID documents and public repos; Alex's repo there is
+the harness's live one, without the three records `--social` adds. The AppView
+stays dark (`VITE_SUPABASE_URL` unset), so a page shows what it read off the
+owner's PDS and says the rest is coming online. `--social` lights the AppView
+too (`--appview hold|error|empty` misbehaves as it does signed in). The
+social shortcuts work without `--social`: `person:Mira`, `detail:Mira/Run`,
+`history:Mira/Run`, `activity:Mira`, `"challenge:100 km in November"`,
+`challenge-link:…`, `person:Alex`. With no viewer nobody's blocks apply, so
+under `--social` Mira's lead reads 4 likes and 2 replies (blocked-one's among
+them), not the 3 and 1 Alex sees (`check-preview-social`'s stranger group).
+
+**Nothing writes.** Until a step signs in, a call to a BFF route that needs a
+session is answered 401, as the real backend answers it, and is a failure, and
+so is any write to the AppView or to another host ("Failure checks"): a public
+page reads the owner's PDS and the AppView directly, and has nothing to send.
+
+**The sign-in round trip.** Signing in from a step comes straight back. The
+bar's Sign in leads to `/sign-in` carrying the page (router state `from`); a
+handle typed there and Enter call `login()`, whose `signIn()` keeps a
+one-time nonce on the device and sends the browser to the fake
+`/oauth/login` with a `redirect_uri` carrying it (`?signin=<nonce>`); that
+answers 302 to the `redirect_uri`, its query kept, with
+`session=<token>&did=<the fixture DID>` added, as the backend's callback does
+(any handle signs in as the fixture account; Create an account's host does
+too). The app takes the token because the nonce is one it started (a link
+carrying `?session=&did=` alone signs nobody in: shot with `--logged-out` it
+stays `signed-out`, the params taken off). `/oauth/session` accepts the
+token, the account loads
+as on a new device (no snapshot, no check-in times, every notification new),
+and the run waits for the app again on the new document. Then it must be
+`ready` at the address the steps started from (or `--expect-path`'s), with no
+`session`, `did`, `signin`, `ref` or `error` left on it. The file keeps the target's
+name (`public-profile-mira-signin` with `--tag signin`), and the next target
+starts signed out again. The handle field needs a click first: a route change
+puts the focus on `<main>`.
+
+`--absent <name>` checks a control is not there, so "nothing that writes" can
+be asserted as well as read off the PNG. Name it as the control is named:
+`--absent "re:^Follow\b"` (Follow is "Follow Mira Okafor"; `~Follow` would
+also find the "212 followers" link), `--absent "~Unfollow"` (the Following
+state), `--absent "~Like"` ("Like, 4 likes"; the read-only figure "4 likes" is
+not a control), `--absent ~More:` for a report or block menu. A run signed
+in with the same checks fails, which is how to see one bite.
 
 ```
 node scripts/preview/shoot.mjs / /sign-in /create-account --logged-out --size both --theme both
 node scripts/preview/shoot.mjs / --logged-out --click "Create an account" --tag hosts
+node scripts/preview/shoot.mjs --logged-out person:Mira detail:Mira/Run activity:Mira "challenge:100 km in November" --size both --theme both
+node scripts/preview/shoot.mjs --logged-out --social person:Mira person:Mira/check-ins "challenge-link:Autumn kilometres" --size both --theme both
+node scripts/preview/shoot.mjs --logged-out person:Alex "/profile/miraokafor.bsky.social?ref=miraokafor.bsky.social" history:Mira/Run
+node scripts/preview/shoot.mjs --logged-out /friends settings:Mira/Run folder:Body          # still the sign-in
+node scripts/preview/shoot.mjs --logged-out --social person:Mira activity:Mira --absent "re:^Follow\b" --absent "~Unfollow" \
+  --absent "~Like" --absent "~Reply to" --absent ~More:                                   # nothing that writes
+node scripts/preview/shoot.mjs --logged-out detail:Mira/Run activity:Mira --pds error --size both   # her server didn't answer
+node scripts/preview/shoot.mjs --logged-out --social person:Mira --click "Sign in" --click "Your handle" \
+  --type alexrivera.bsky.social --press Enter --expect profile --tag signin              # the round trip
 ```
 
 ## `--booting` (the boot screen)
@@ -428,6 +639,8 @@ real state until the consumer deploys. `--social` lights it up:
   PDS `https://pds.preview.test`, which serves their repos (`getRecord`,
   `listRecords` newest first with a cursor, `describeRepo`). Alex's own repo
   there is the harness's live one, so a write in a click path reads back.
+  `--logged-out` serves these hosts too, with the AppView left dark unless
+  `--social` is on as well (see "`--logged-out`").
 - **Alex's own repo** gains three records, under `--social` only: the like on
   Mira's Run (D11 and DD5 draw her heart filled) and `app.bsky.graph.follow`
   records for Priya and Ben, which `getFollows` answers from (DD5's "You follow
@@ -788,6 +1001,169 @@ node scripts/preview/shoot.mjs --social --fail-writes 5xx /friends --click Like 
 node scripts/preview/shoot.mjs --social --fail-writes 4xx:to.atpota.tracker.like /friends --click Like --wait 1500
 ```
 
+## `--pds <error|hold>[:<who>]` (someone's server not answering)
+
+The people's PDS (`socialNet.mjs`, the one host every repo a page reads
+directly lives on) goes wrong, so the failed and loading states of a page
+that reads someone else's records off their server can be shot: a tracker,
+a check-in, a challenge, the Friends cards' check-in heads (a profile falls
+back to its Bluesky profile). It needs the people's repos served, so `--social` or `--logged-out`
+(and `--all`'s signed-out rows); the account's own reads through the fake
+BFF are untouched, and so are the PLC directory, the public Bluesky API and
+the fake AppView.
+
+- `--pds error`: every read answers 502, as a server that isn't answering
+  behind its proxy. The app reads that as failed, not gone
+  (`utils/trackerPage.js#remoteReadFailure`): "This tracker didn't load",
+  "This check-in didn't load", "This challenge can't be reached", each with
+  Try again (which fails again: the server stays down for the run).
+- `--pds hold`: no read is answered before the shot (they are let go after
+  it, uncounted by the quiet wait, as `--appview hold`'s), so the loading
+  shapes show; on a public page signed out a region still `aria-busy` is
+  then not a failure.
+- `:<who>` narrows either to one repo: a key (`mira`), a name, a handle or a
+  DID, `alex` for the account's own public repo. Without it the whole host is
+  down, an unknown repo too.
+
+The file name gains `-pds-<mode>[-<who>]` after `-appview-<mode>`;
+`--verbose` prints each read it failed or held.
+
+```
+node scripts/preview/shoot.mjs --logged-out detail:Mira/Run activity:Mira "challenge:100 km in November" --pds error --size both
+node scripts/preview/shoot.mjs --logged-out detail:Mira/Run activity:Mira --pds hold                      # the loading shapes
+node scripts/preview/shoot.mjs --social detail:Mira/Run /friends --pds error:mira                        # her server only; Ben's and yours load
+```
+
+## Accessibility: `--axe [notes]`, `--aria`, `--focus-walk [n] [notes]` (P7.3)
+
+What `scripts/design/check-controls.mjs` proves of the gallery (keyboard,
+focus rings, 44px targets) and `check-tokens.mjs` of the tokens (contrast in
+both themes), checked on real screens: the screen as the harness draws it,
+with the fixture's data, at its size and in its theme. Each flag writes a file
+beside the PNG, under the same name (`<out>/<name>-<size>-<theme>.<ext>`), and
+the PNG itself is the same with or without them (axe is evaluated rather than
+added as a `<script>` and puts back any scroll it moved; `--aria` and the walk
+run after the shot). Shoot into a fresh `--out`: the report gathers every file
+it finds there, an older run's too.
+
+```
+node scripts/preview/shoot.mjs / detail:Run /friends --size both --theme both --axe --aria --focus-walk 80 --out /tmp/a11y
+node scripts/preview/shoot.mjs --logged-out person:Mira --size both --theme both --axe --aria --focus-walk 80 --out /tmp/a11y
+node scripts/preview/shoot.mjs / --click Log --tag log --theme both --aria --focus-walk 40   # a sheet: its trap, the inert page behind
+node scripts/preview/shoot.mjs --all --axe notes --focus-walk 80 notes --out /tmp/a11y-all   # the whole pass, findings as notes (exit 0)
+node scripts/preview/a11y-report.mjs /tmp/a11y                                                # -> /tmp/a11y/a11y-report.md
+```
+
+**axe-core is optional**, like playwright, and not in `package.json`. `--axe`
+looks for `axe.min.js` at `$AXE_CORE` (the file, or a folder holding it or the
+package), in the repo's `node_modules/axe-core`, then in the global
+`node_modules`, and stops the run before anything starts, with the install
+line, when there is none. Install it for a checkout without touching
+`package.json` or `package-lock.json`:
+
+```
+npm i --no-save --no-package-lock axe-core        # check git status after: both files unchanged
+# or, if npm insists on writing them: install anywhere and point at it
+npm i --prefix /tmp/a11y-tool axe-core && AXE_CORE=/tmp/a11y-tool/node_modules/axe-core/axe.min.js node scripts/preview/shoot.mjs --axe /
+```
+
+### `--axe [notes]` → `<shot>.axe.json`
+
+After the target is ready and its steps ran, just before the PNG, axe-core
+runs on the whole document (`a11y.mjs#runAxe`): `runOnly` the tags
+`wcag2a wcag2aa wcag21a wcag21aa wcag22a wcag22aa` and `best-practice`, the
+harness's own overlays (`[data-preview-overlay]`, the safe-area tint) left
+out. Colour contrast is axe's `color-contrast`, from the computed colours, so
+it runs in whatever theme the shot is in: shoot `--theme both`. A rule tagged
+WCAG A or AA that fails is a **problem** (the run exits 1; one line per shot
+naming the rules, their impact and node counts) unless `--axe notes`;
+best-practice findings and axe's `incomplete` (it couldn't decide: a
+background it can't see through, a table it can't read) are notes. A shot on
+which `color-contrast` didn't run at all is a problem: its colours were never
+checked. The file:
+
+| Key | What it holds |
+|---|---|
+| `tool`, `shot`, `name`, `png`, `path`, `at`, `screen`, `app`, `size`, `theme`, `scenario`, `url`, `mode` | the axe-core version; which shot (`name` is the target, `at` the address it ended at, `screen` its `data-screen`); `mode` is `problems` or `notes` |
+| `violations` | the WCAG A/AA rules that fail, most severe first: `id`, `impact`, `help`, `helpUrl`, `wcag` (the success criteria, `1.4.3`), `tags`, `nodeCount`, and `nodes` (the first 50): each node's `target` (axe's selectors), `html` (the failing node's markup, 400 characters at most), `summary` (axe's failure summary: the contrast ratio and colours, what is missing) and `impact` |
+| `bestPractice`, `incomplete` | the same shape: best-practice rules that fail, and what needs a person to review |
+| `runOnly`, `missing`, `passes`, `inapplicable` | the tags asked for, a required rule that didn't run, and the rule ids that passed or had nothing to check |
+
+### `--aria` → `<shot>.aria.txt`
+
+What a screen reader is given, for spot checks: the landmarks, headings and
+their levels, every control's role and accessible name, states (`[checked]`,
+`[expanded]`, `[level=2]`), lists and their items, link targets. It is
+Playwright's `locator('body').ariaSnapshot()` (YAML), with one difference: an
+open sheet makes the rest of `<body>` `inert`, which the browser's
+accessibility tree leaves out but `ariaSnapshot` would still list, so inert
+subtrees are hidden for the read (and unhidden after) and a comment line on
+top says which (`# left out, as the accessibility tree leaves it out: 1 inert
+subtree(s) (div#root)`). Read it against spec §8: one `h1`, a `main`, labelled
+`nav`s, lists as lists, names that say what a control does and read in a
+sensible order.
+
+### `--focus-walk [n] [notes]` → `<shot>.focus.json`
+
+After the PNG (so the shot is the page untouched), the walk
+(`a11y.mjs#focusWalk`) puts a throwaway start point before everything else in
+`<body>`, so it starts at the top of the page whatever the steps focused (with
+a sheet open, at the sheet: the page behind is inert), moves the pointer off
+the page (no hover state to move as it scrolls), and presses Tab through up
+to `n` stops (default 60). At each stop it records:
+
+| Key | What it holds |
+|---|---|
+| `i`, `role`, `name` | the stop (0-based; the report and the run's lines count from 1), and its role and accessible name as the browser's accessibility tree has them (CDP `Accessibility.getPartialAXTree`); a focusable element left out of the tree is a note |
+| `tag`, `type`, `selector`, `html` | the element, a three-level selector and its markup |
+| `box`, `scroll`, `viewport` | its box after the browser scrolled to it (viewport coordinates; for the 1px hidden input a label rings, the label's), the page's scroll, and `in`, `partly` or `out` of the viewport: `out` is a problem |
+| `focusVisible`, `ring` | whether it matches `:focus-visible`; `ring.drawn`: `yes`, `weak` (a note) or `no` (a problem), `ring.on` and `ring.how` (what drew it: `outline 3px solid rgb(23, 22, 29) offset 2px`, `ancestor 1 outline …`, `::after border …`, `box-shadow … inset`) |
+| `clipped` | an overflow ancestor cuts the ring (a note, as `check-controls` asks of the gallery) |
+| `covered` | `{ by, position }` when a fixed or sticky element that doesn't hold it is drawn at its centre (`document.elementFromPoint`): a problem; four points a quarter in from its edges are probed too, and any under one is a note (partly covered) |
+| `problems`, `notes` | the stop's own |
+
+The ring is found the way a person sees one: before the first Tab the walk
+reads every element's outline, box-shadow, border, background, colour,
+underline and opacity, and its `::before` and `::after`; at each stop it
+reads them again on the element, what it holds, its ancestors five up and
+their children (the `:has(:focus-visible)` pattern: a chip's label rings its
+hidden radio, a select's face rings for its native control). While it reads,
+a style of its own turns CSS transitions and animations off (a field a step
+left focused would still be fading its ring out as the first reading is
+taken, and so seem to have none of its own); it goes when the walk ends, and
+the PNG, taken before, never has it. An outline, shadow or border that
+changed on something visible is a ring; a change of background, colour or
+underline alone is `weak` (spec §3.5 asks for the ring); nothing is `no`. An
+element drawn after the walk began has no baseline: what it draws now is
+taken (`ring.noBaseline`). The walk ends at the limit (`n` stops: a date or
+time field takes a Tab per part, and those presses are one stop), when focus
+comes back to the first stop (a sheet's trap) or to any stop again, or when
+it leaves the document. A stop that keeps focus for 8 Tabs in a row is a
+keyboard trap (WCAG 2.1.2): a problem, and the end of the walk. Problems are
+one line per shot, by kind, naming the stops (`covered by a fixed element:
+12 button "Vibrate on a tap Off", 19 button "Replay first run"`);
+`--focus-walk <n> notes` makes them notes.
+
+### `a11y-report.mjs <dir>` → `<dir>/a11y-report.md`
+
+```
+node scripts/preview/a11y-report.mjs /tmp/a11y                  # writes /tmp/a11y/a11y-report.md
+node scripts/preview/a11y-report.mjs /tmp/a11y --out - | less   # to stdout
+```
+
+Every `*.axe.json` and `*.focus.json` under `<dir>` (any depth) in one
+markdown file: a summary (rules, nodes and shots for the WCAG violations,
+best practice and needs-review; the walk's stops and problems by kind); the
+WCAG violations by rule, most severe first (impact, nodes, shots and screens,
+the commonest targets and in how many shots, a sample target with its html
+and axe's summary, every shot with its node count); best practice the same,
+shorter; needs-review as a table; the walk's problems by kind (shot, stop,
+role, name, selector or what covers it) and its notes; then every screen (the
+target shot) with a row per shot. The same files give the same report. It
+exits 0 once written (the findings are the report's to say) and 1 when there
+is nothing to gather. `scripts/check-preview-social.mjs` checks it on
+synthetic files, and the walk and axe on bare pages.
+
 ## The fixture
 
 Alex Rivera's week from the Concept D artboards (`docs/design/artboards/`, and
@@ -942,12 +1318,19 @@ are the label ids every tracker's `color` field stores, resolved through
 - **No images.** Entry image blobs are not in the fixture; `getBlob` would
   have to be stubbed with real bytes. Avatar and banner are omitted from the
   profile record for the same reason.
+- **A sign-in always succeeds.** The fake `/oauth/login` sends every handle
+  straight back signed in as the fixture account, so a failed OAuth trip
+  can't be driven; the backend sends one to the landing with `?error=<code>`,
+  so shoot `--logged-out "/?error=access_denied"` for its words. A share
+  link's `/s` (a Vercel function) can't be shot either: shoot the path it
+  redirects to.
 - **Some failures can't be shot.** A failed older page (Show older on the
   feeds, a profile's activity or Notifications: `--appview error` fails the
   first page too), a failing people search (the public Bluesky AppView's
-  `searchActorsTypeahead`, which no flag fails) and a Bluesky post held in
-  flight (`--fail-writes` refuses one; nothing holds it). Check those by
-  reading the code.
+  `searchActorsTypeahead`, which no flag fails), a Bluesky post held in
+  flight (`--fail-writes` refuses one; nothing holds it), and a server that
+  comes back: `--pds error` keeps the people's PDS down for the run, so Try
+  again's recovery can't be shot. Check those by reading the code.
 - **Dev server, not a production build.** Screens are rendered by `vite` in
   dev mode (no service worker, no minification). Layout is identical.
 - `scripts/preview/out/` is git-ignored.

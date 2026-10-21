@@ -17,7 +17,7 @@
 //   - Groups: each group space you're in, yours or someone else's, with its
 //     members, opening its page; New group;
 //   - the alpha sentence where spaces work, and the not-encrypted sentence
-//     verbatim, once (decision D-8 is open: SPACE_COPY is the one place).
+//     verbatim, once (decision D-8: `SPACE_COPY.notEncrypted`, the one place).
 //
 // Making the space and re-checking are NET: offline the buttons are off and
 // say why. spaceStore toasts its own failures. Opened from You or from

@@ -7,7 +7,9 @@
 //
 // Kept apart from fixture.mjs so the default harness, and every check script
 // that imports the default fixture, stays exactly as it was: nothing here
-// runs unless --social (or --referral, for the people directory alone) is on.
+// runs unless --social or --logged-out (whose visitor reads the people's
+// repos, with the AppView dark unless --social; --all's signed-out rows
+// too) is on, or --referral, for the people directory alone.
 //
 // What it holds (the artboards' figures, at the artboards' moment):
 //   Mira Okafor   evening check-in 20:12 today: Run 8.4 km ("Canal loop,
@@ -949,11 +951,15 @@ function leadOfNewestCard(list) {
 }
 
 /**
- * A target shortcut that names someone (with --social), or null when it
- * doesn't: `activity:Mira` (their newest entry) and `activity:Mira/Run`
- * (their newest on that tracker), `detail:Mira/Run` (their tracker's page),
- * `person:Rowan[/<tab>]` (anyone in the directory), `challenge:<Name>` for a
- * challenge someone else made ("100 km in November").
+ * A target shortcut that names someone (with --social or --logged-out), or
+ * null when it doesn't: `activity:Mira` (their newest entry) and
+ * `activity:Mira/Run` (their newest on that tracker), `activity-link:` the
+ * same at the entry's record permalink, `detail:Mira/Run` (their tracker's
+ * page; `history:`, `log:` and `settings:Mira/Run[/<section>]` its
+ * sub-pages), `person:Rowan[/<tab>]` (anyone in the directory),
+ * `challenge:<Name>` for a challenge someone else made ("100 km in
+ * November") and `challenge-link:<Name>` its record permalink, the address
+ * its share link opens (utils/shareText.js#challengeSharePath).
  */
 export function socialPath(head, arg, social) {
   if (!social) return null
@@ -965,13 +971,19 @@ export function socialPath(head, arg, social) {
     if (!hit) throw new Error(`${person.displayName} has no ${what} named "${name}". Have: ${list.map((x) => x.value?.name).join(', ')}`)
     return hit
   }
-  if (head === 'challenge') {
+  // A public record's permalink (app/nav.js#trackerPath's shape).
+  const permalink = (uri, suffix = '') => {
+    const m = PUBLIC_URI.exec(uri)
+    return `/profile/${m[1]}/${m[2]}/${m[3]}${suffix ? `/${suffix}` : ''}`
+  }
+  if (head === 'challenge' || head === 'challenge-link') {
     const c = social.challenges.find((x) => lower(x.value?.name) === lower(arg))
-    return c ? `/challenge/${c.did}/${c.rkey}` : null
+    if (!c) return null
+    return head === 'challenge' ? `/challenge/${c.did}/${c.rkey}` : permalink(c.uri)
   }
   if (!person) return null
   if (head === 'person') return `/profile/${person.did}${tail ? `/${tail}` : ''}`
-  if (head === 'activity') {
+  if (head === 'activity' || head === 'activity-link') {
     let list = entriesOf(social, person.did)
     if (tail) {
       const t = byName(trackersOf(social, person.did), tail, 'tracker')
@@ -980,25 +992,33 @@ export function socialPath(head, arg, social) {
     // Without a tracker: the newest card the feed draws, so public entries only.
     else list = list.filter((e) => e.value.visibility === 'public')
     if (!list.length) throw new Error(`${person.displayName || person.handle} has no entries${tail ? ` on ${tail}` : ''}`)
-    return `/activity/${person.did}/${(tail ? list[list.length - 1] : leadOfNewestCard(list)).uri.split('/').pop()}`
+    const e = tail ? list[list.length - 1] : leadOfNewestCard(list)
+    return head === 'activity' ? `/activity/${person.did}/${e.uri.split('/').pop()}` : permalink(e.uri)
   }
-  if ((head === 'detail' || head === 'tracker') && tail) {
-    const t = byName(trackersOf(social, person.did), tail, 'tracker')
-    const m = PUBLIC_URI.exec(t.uri)
-    return `/profile/${m[1]}/${m[2]}/${m[3]}`
+  const sub = { detail: '', tracker: '', history: 'history', log: 'log', settings: 'edit' }
+  if (Object.hasOwn(sub, head) && tail) {
+    // settings:Mira/Run/goal: the tracker is the first part, the section the rest.
+    const [name, ...section] = head === 'settings' ? tail.split('/') : [tail]
+    const t = byName(trackersOf(social, person.did), name, 'tracker')
+    return permalink(t.uri, [sub[head], ...section].filter(Boolean).join('/'))
   }
   return null
 }
 
-/** rkey -> { kind, name } for the social records, so a file name says "run", not "3m2k…". */
+/**
+ * rkey -> { kind, name, collection } for the social records, so a file name
+ * says "run", not "3m2k…" (the collection: shoot.mjs#nameForPath names an
+ * address under another collection by its nsid instead).
+ */
 export function socialNames(social) {
   const names = new Map()
+  const collectionOf = (uri) => uri.split('/').at(-2)
   for (const p of social.directory.values()) {
     if (p.crowd || p.you) continue
     const trackers = new Map(trackersOf(social, p.did).map((t) => [t.uri, t.value.name]))
-    for (const [uri, name] of trackers) names.set(uri.split('/').pop(), { kind: 'tracker', name })
-    for (const e of social.repos[p.did]?.[C.entry] || []) names.set(e.uri.split('/').pop(), { kind: 'entry', name: `${trackers.get(e.value.tracker) || 'entry'} ${e.value.date}` })
+    for (const [uri, name] of trackers) names.set(uri.split('/').pop(), { kind: 'tracker', name, collection: collectionOf(uri) })
+    for (const e of social.repos[p.did]?.[C.entry] || []) names.set(e.uri.split('/').pop(), { kind: 'entry', name: `${trackers.get(e.value.tracker) || 'entry'} ${e.value.date}`, collection: C.entry })
   }
-  for (const c of social.challenges) names.set(c.rkey, { kind: 'challenge', name: c.value.name })
+  for (const c of social.challenges) names.set(c.rkey, { kind: 'challenge', name: c.value.name, collection: collectionOf(c.uri) })
   return names
 }

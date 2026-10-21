@@ -333,8 +333,9 @@ export function boardLine(ranked, v) {
  * useSpaceRecord gives: 'unsupported' (spaces don't work on this account),
  * 'personal' (it is in someone's own space, which only they can open),
  * 'offline', 'refused' (this account isn't let in), 'signin' (this app's
- * session with you lapsed), 'missing' (read, not there), 'partial' (a
- * member's server didn't answer), 'error'.
+ * session with you lapsed), 'signedout' (a visitor: nobody is signed in),
+ * 'missing' (read, not there), 'partial' (a member's server didn't answer),
+ * 'error'.
  */
 export function remoteSpaceWhy(reason) {
   switch (reason) {
@@ -348,6 +349,8 @@ export function remoteSpaceWhy(reason) {
       return 'It’s kept in a private space, and only its members can open it. This account isn’t one of them.'
     case 'signin':
       return 'It’s kept in a private space. Sign in again to open it.'
+    case 'signedout':
+      return 'It’s kept in a private space, which only its members can open once signed in.'
     case 'missing':
       return 'It isn’t in the private space any more. Its owner may have deleted it.'
     case 'partial':

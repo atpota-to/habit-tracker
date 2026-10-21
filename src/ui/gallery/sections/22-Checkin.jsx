@@ -72,6 +72,7 @@ function MoodCard() {
         name="Mood"
         offProfile
         question="How was today, overall?"
+        position="Question 3 of 6"
         hint="Tap an answer to log it and move on."
         peekColor="brick"
         context={
@@ -311,6 +312,7 @@ function DeskCheckin() {
           name="Mood"
           offProfile
           question="How was today, overall?"
+          position="Question 3 of 6"
           hint="Pick one to log it and move on."
           onBack={noop}
           onNote={noop}
@@ -320,7 +322,7 @@ function DeskCheckin() {
             <RatingInput layout="desktop" options={RATING} value={mood} onChange={setMood} labelledBy={questionId} describedBy={hintId} />
           )}
         </CheckinCard>
-        <aside className={s.deskSide} aria-label="Context" data-label="plum">
+        <aside className={s.deskSide} aria-label="About Mood" data-label="plum">
           <CheckinPanel headingLevel={4} title="Mood, this week" note="Average 3.3. Yesterday: Good.">
             <MiniLine
               values={MOOD}

@@ -158,9 +158,11 @@ export default function Leaderboard() {
                 <strong>{formatNum(me.xp)}</strong> XP
               </>
             }
+            // Named by what it shows ("Alex Rivera Level 9 · Committed 4,160
+            // XP", WCAG 2.5.3) in a list named "Your level"; the chevron says
+            // it opens (Achievements).
             href="/achievements"
             linkAs={Link}
-            aria-label={`Your level: level ${me.level}, ${me.title}, ${formatNum(me.xp)} XP. Achievements`}
           />
         </List>
       </>

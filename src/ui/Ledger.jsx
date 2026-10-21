@@ -16,6 +16,22 @@ const WORDS = {
   offProfile: ', off your profile',
 }
 
+// A figure with hidden words after it ("5, so far") is read from one run of
+// hidden text and the drawn figure is aria-hidden: a hidden span after the
+// figure would be read with a space before its comma ("5 , so far").
+function Spoken({ text, more }) {
+  if (!more) return text
+  return (
+    <>
+      <span aria-hidden="true">{text}</span>
+      <span className="sr">
+        {text}
+        {more}
+      </span>
+    </>
+  )
+}
+
 function Cell({ cell, words }) {
   const c = cell == null ? { kind: 'nothing' } : typeof cell === 'string' ? { kind: 'value', text: cell } : cell
   const kind = c.kind || 'value'
@@ -51,15 +67,13 @@ function Cell({ cell, words }) {
     case 'partial':
       return (
         <span className={s.cell} data-kind="partial">
-          {c.text}
-          <span className="sr">{c.sr ?? words.partial}</span>
+          <Spoken text={c.text} more={c.sr ?? words.partial} />
         </span>
       )
     case 'value':
       return (
         <span className={s.cell} data-kind="value">
-          {c.text}
-          {c.sr && <span className="sr">{c.sr}</span>}
+          <Spoken text={c.text} more={c.sr} />
         </span>
       )
     default:
@@ -176,11 +190,12 @@ export default function Ledger({
                 const name = (
                   <>
                     <span className={s.dot} aria-hidden="true" />
-                    <span className={s.nameText}>{r.name}</span>
+                    <span className={s.nameText}>
+                      <Spoken text={r.name} more={r.offProfile ? words.offProfile : null} />
+                    </span>
                     {r.offProfile && (
                       <span className={s.eye}>
                         <Icons.eyeOff size={14} />
-                        <span className="sr">{words.offProfile}</span>
                       </span>
                     )}
                   </>

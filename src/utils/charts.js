@@ -8,7 +8,7 @@
 // widget is a day series for every substrate (the legacy UI drew it as a
 // timeline lane, which is gone, so its word is "Days"); `cellTint` names the
 // label role a calendar cell takes (`--l-solid`, `--l-mark`, `--l-mid`,
-// `--l-soft`) instead of a Multitrack opacity; a widget whose tracker is gone
+// `--l-soft`) instead of an opacity ramp; a widget whose tracker is gone
 // says so in spec §7 words; durations read in the spec's voice ('1h 06m',
 // `formatDurationPadded`), the headline and its share text included.
 

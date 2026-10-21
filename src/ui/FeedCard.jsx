@@ -19,24 +19,34 @@ import s from './FeedCard.module.css'
  *                     supporter badge); it is not part of the link
  *   nameHref / linkAs / onName    open their profile: with nameHref a link,
  *                     with only onName a button. The target covers the
- *                     avatar and the name (at least 44px tall); the ring is
- *                     drawn round the name.
+ *                     avatar and the name (at least 44px tall), and so
+ *                     does the ring (round the name alone it cut into the
+ *                     meta line).
  *   meta              "Evening check-in · 20:12"
  *   items             [{ id, text: "Run 8.4 km", color: "brick" }]
- *   notes             [{ id, tracker: "Run", color, text }]; notePrefix ("On")
+ *   notes             [{ id, tracker: "Run", color, text }]; notePrefix ("On");
+ *                     a note reads "On Run Canal loop, finally dry."
  *   likes             { count, pressed, onToggle }: aria-pressed, named
  *                     "Like, 3 likes"
- *   replies           { count, onClick, expanded?, controls? }: named
- *                     "Replies, 1"; expanded/controls when the thread opens
- *                     inline (desktop)
+ *   replies           { count, onClick, href?, expanded?, controls? }:
+ *                     named "Replies, 1"; expanded/controls when the thread
+ *                     opens inline (desktop); with href a link to the
+ *                     thread's page (through linkAs, as the name), so it
+ *                     can be opened in a new tab (onClick still runs)
  *                     A count of null (or left out) prints no figure, for a
  *                     count the app can't know yet: named "Like", "Replies".
+ *                     Either as { count, readOnly: true }: the figure alone,
+ *                     not a button, for someone who can't respond (signed
+ *                     out, a public page: P6.19): the outline heart or the
+ *                     bubble and the count, read "4 likes", "2 replies";
+ *                     nothing at all while the count is null.
  *   more              a node for the head's right end, normally a <Menu>
  *                     (which owns its button and popup):
  *                     more={<Menu label="More: mute or report" items={…} />}.
  *                     Or { label, onClick } for a plain button that opens
  *                     something else (a sheet): it does not claim a popup.
  *   children          the inline reply thread (FeedReplies), under a rule
+ *                     (none when it renders nothing)
  *   layout            "phone" (an outlined card) or "desktop" (a surface)
  *   headingLevel      the name is a heading (3 by default) so the feed can
  *                     be skimmed by heading
@@ -72,6 +82,47 @@ export default function FeedCard({
   ) : (
     name
   )
+  let likeEl = null
+  if (likes?.readOnly) {
+    if (likes.count != null) likeEl = <Figure kind="like" count={likes.count} one="like" many="likes" icon={<Icons.heart />} />
+  } else if (likes) {
+    likeEl = (
+      <button
+        type="button"
+        className={s.act}
+        data-kind="like"
+        aria-pressed={!!likes.pressed}
+        aria-label={likes.count == null ? 'Like' : `Like, ${likes.count} ${likes.count === 1 ? 'like' : 'likes'}`}
+        onClick={likes.onToggle}
+      >
+        <span className={s.heart} data-label="brick">
+          <Icons.heart filled={!!likes.pressed} />
+        </span>
+        {likes.count != null && <span aria-hidden="true">{likes.count}</span>}
+      </button>
+    )
+  }
+  let replyEl = null
+  if (replies?.readOnly) {
+    if (replies.count != null) replyEl = <Figure kind="replies" count={replies.count} one="reply" many="replies" icon={<Icons.bubble size={18} />} />
+  } else if (replies) {
+    // A link goes somewhere else, so it claims no inline thread.
+    const link = replies.href !== undefined
+    replyEl = (
+      <LinkOrButton
+        className={s.act}
+        href={replies.href}
+        linkAs={LinkAs}
+        aria-label={replies.count == null ? 'Replies' : `Replies, ${replies.count}`}
+        aria-expanded={link || replies.expanded === undefined ? undefined : !!replies.expanded}
+        aria-controls={!link && replies.expanded ? replies.controls : undefined}
+        onClick={replies.onClick}
+      >
+        <Icons.bubble size={18} />
+        {replies.count != null && <span aria-hidden="true">{replies.count}</span>}
+      </LinkOrButton>
+    )
+  }
   let moreEl = null
   if (isValidElement(more)) moreEl = <span className={s.moreSlot}>{more}</span>
   else if (more)
@@ -109,48 +160,34 @@ export default function FeedCard({
 
       {notes.map((n) => (
         <p key={n.id ?? n.text} className={s.note} data-label={labelAttr(n.color, 'FeedCard note')}>
+          {/* A real space ends the prefix: read "On Run Canal loop", not "On RunCanal loop". */}
           <span className={s.on}>
-            {notePrefix} {n.tracker}
+            {notePrefix} {n.tracker}{' '}
           </span>
           {n.text}
         </p>
       ))}
 
-      {(likes || replies) && (
+      {(likeEl || replyEl) && (
         <div className={s.actions}>
-          {likes && (
-            <button
-              type="button"
-              className={s.act}
-              data-kind="like"
-              aria-pressed={!!likes.pressed}
-              aria-label={likes.count == null ? 'Like' : `Like, ${likes.count} ${likes.count === 1 ? 'like' : 'likes'}`}
-              onClick={likes.onToggle}
-            >
-              <span className={s.heart} data-label="brick">
-                <Icons.heart filled={!!likes.pressed} />
-              </span>
-              {likes.count != null && <span aria-hidden="true">{likes.count}</span>}
-            </button>
-          )}
-          {replies && (
-            <button
-              type="button"
-              className={s.act}
-              aria-label={replies.count == null ? 'Replies' : `Replies, ${replies.count}`}
-              aria-expanded={replies.expanded === undefined ? undefined : !!replies.expanded}
-              aria-controls={replies.expanded ? replies.controls : undefined}
-              onClick={replies.onClick}
-            >
-              <Icons.bubble size={18} />
-              {replies.count != null && <span aria-hidden="true">{replies.count}</span>}
-            </button>
-          )}
+          {likeEl}
+          {replyEl}
         </div>
       )}
 
       {children && <div className={s.thread}>{children}</div>}
     </article>
+  )
+}
+
+/** A read-only like or reply figure: the icon and the count, read "4 likes". */
+function Figure({ kind, count, one, many, icon }) {
+  return (
+    <span className={s.figure} data-kind={kind}>
+      <span className={s.figIcon}>{icon}</span>
+      <span aria-hidden="true">{count}</span>
+      <span className="sr">{`${count} ${count === 1 ? one : many}`}</span>
+    </span>
   )
 }
 

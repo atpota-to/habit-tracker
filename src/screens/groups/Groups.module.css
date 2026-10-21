@@ -173,6 +173,8 @@ div.body {
   z-index: var(--z-bar);
   margin: auto calc(-1 * var(--gutter)) 0;
   padding: var(--s-3) var(--gutter) max(30px, calc(var(--safe-bottom) + var(--s-3)));
+  /* A toast that stays over the foot: the bar grows under it (ui/Toast.module.css). */
+  padding-top: calc(var(--s-3) + var(--toast-foot-room, 0px));
   background: var(--page);
   box-shadow: var(--shadow-hairline-top);
   display: flex;
@@ -182,13 +184,15 @@ div.body {
   scroll-padding-bottom: calc(98px + var(--safe-bottom) + var(--s-4));
 }
 
-/* D12's rows hold one line under the title: a long rule ends in an ellipsis
-   (the whole line is still read out). */
-.oneLine {
+/* D12's rows draw one line under the title. A longer one wraps rather than
+   lose its end (the time left, WCAG 1.4.10, at 320px too), the time kept
+   whole on whichever line it lands (ChallengeLine.jsx). */
+.rowLine {
   display: block;
-  overflow: hidden;
+}
+
+.when {
   white-space: nowrap;
-  text-overflow: ellipsis;
 }
 
 /* ---- a group's page ---- */

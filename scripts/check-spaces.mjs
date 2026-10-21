@@ -19,8 +19,9 @@
  *     (the combined total, decision D-9), against the preview fixture's
  *     Crew 400 km league, a member's row opening their tracker in it, and
  *     one shared read for boards that mount together;
- *   - every reason a space tracker can't be shown has its own line, and a
- *     lapsed sign-in isn't called a refusal;
+ *   - every reason a space tracker can't be shown has its own line (a
+ *     lapsed sign-in's and a visitor's too), and a lapsed sign-in isn't
+ *     called a refusal;
  *   - a member's tracker in a group marks Friends, and its cloned goal
  *     reads as a total ("400 km in all");
  *   - no copy here carries an em dash, "PDS", "encrypted" or the word
@@ -331,7 +332,7 @@ group('a group board (the fixture’s Crew 400 km)', () => {
 })
 
 group('someone else’s tracker in a space', () => {
-  const reasons = ['unsupported', 'personal', 'offline', 'refused', 'missing', 'partial', 'error']
+  const reasons = ['unsupported', 'personal', 'offline', 'refused', 'signin', 'signedout', 'missing', 'partial', 'error']
   check('one line per reason, each different', () => {
     const lines = reasons.map((r) => keep(V.remoteSpaceWhy(r)))
     eq(new Set(lines).size, reasons.length)

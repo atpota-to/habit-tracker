@@ -3,6 +3,8 @@
  * --dim, a 16px chevron in --icon-dim, a --rule below each row but the last.
  * D12 rows: 64px with a 40px icon, title 16 / 800, subtitle 13 / 500 --dim.
  * D1 and D16 card rows: 56 to 60px, 20px radius, a 1.5px --line outline.
+ * A title or subtitle too long for its line (a handle in a 300px rail)
+ * wraps inside the text column, never running under the value.
  */
 .list {
   margin: 0;
@@ -83,6 +85,7 @@
   flex-direction: column;
   gap: 1px;
   padding: 6px 0;
+  overflow-wrap: anywhere;
 }
 
 .title {

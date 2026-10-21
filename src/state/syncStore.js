@@ -1,4 +1,5 @@
-// Connectivity + sync status for the header indicator.
+// Connectivity + sync status for the header indicator. The online flag
+// follows the browser's events from load (below), signed in or out.
 import { useSyncExternalStore } from 'react'
 
 // `waited`: changes have been waiting to sync (or a flush running) for
@@ -41,4 +42,14 @@ function subscribe(l) {
 }
 export function useSync() {
   return useSyncExternalStore(subscribe, () => state)
+}
+
+// The browser's online flag, live whatever the auth state: signed out (a
+// public page, P6.19) nothing else listens, and `online` would stay what it
+// was at load (offline words that never clear, a reconnect retry that never
+// fires). Only the flag flips here; for a signed-in account the tracker
+// store adds the resync on reconnect (trackerStore.js).
+if (typeof window !== 'undefined' && window.addEventListener) {
+  window.addEventListener('online', () => setSync({ online: true }))
+  window.addEventListener('offline', () => setSync({ online: false }))
 }

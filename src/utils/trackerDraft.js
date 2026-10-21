@@ -17,14 +17,15 @@
 //     names of at most 20 graphemes and 40 bytes (`cleanRating`).
 //   - a pasted spec without a visibility line leaves it unset, like a typed
 //     draft, so `createTracker` stamps the account default (D-6).
-//   - the option catalogue drops the Multitrack `mark` and its words follow
+//   - the option catalogue drops the legacy `mark` and its words follow
 //     the new-tracker artboard (D7); the read-backs follow spec §7.
 //   - `previewPace` returns `{ pace, label }` (the lane geometry is gone).
 //   - merged with `constants/onboardingPresets.js#buildPresetFields`: an
 //     onboarding preset becomes a draft (`draftFromPreset`) and goes through
 //     `buildFields` like any other (`presetFields`), so first-run trackers
-//     and hand-made ones have one producer. The legacy first run still calls
-//     `buildPresetFields`, which stays as it is until the swap.
+//     and hand-made ones have one producer. Nothing in the app calls
+//     `buildPresetFields` now; it stays as the reference check-tracker-models
+//     compares `presetFields` against.
 
 import { INPUT_METHODS, INPUT_METHOD_META, PRESET_CATALOG, isConnectable } from '../constants/kinds.js'
 import { cleanConnection } from './connection.js'

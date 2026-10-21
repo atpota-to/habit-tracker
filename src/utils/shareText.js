@@ -15,10 +15,11 @@ import { ogImageUrl, shareUrl } from './og.js'
 import { rankDescriptor } from './challenge.js'
 import { pluralize } from './format.js'
 import { isSpaceUri } from './spaceUri.js'
+import { APP_NAME, APP_TAGLINE as TAGLINE } from '../constants/app.js'
 
-// No final brand yet (see CLAUDE.md). Neutral, honest naming.
-export const APP_NAME = 'tracker'
-const TAGLINE = 'Track your habits and goals on the AT Protocol.'
+// The app's name and its one-line description come from constants/app.js,
+// the one place D-14 names the app.
+export { APP_NAME }
 
 // Accountability post body. `event` selects the framing — a routine log, a goal
 // reached, a new personal record, or a streak milestone. `valueText` is the
