@@ -1,7 +1,9 @@
 // useFocusClear(boxes, on): while `on`, a control that takes keyboard focus
 // behind something drawn over the page (the running clock strip, a toast
-// that stays) is scrolled clear of it, with a 16px gap (WCAG 2.4.11, focus
-// not obscured), whatever scroll padding its page set for its own bars.
+// that stays) is scrolled clear of it, with a 24px gap (WCAG 2.4.11, focus
+// not obscured), whatever scroll padding its page set for its own bars: a
+// sticky foot that grows under a toast reaches 16px above it, and the ring
+// draws 5px outside the control.
 // `boxes()` returns the elements to clear; one in the top half of the window
 // clears the control above it, one in the bottom half below it. A control
 // inside something fixed or sticky (the tab bar, a sticky foot, a sheet) is
@@ -10,7 +12,7 @@
 //   useFocusClear(() => [ref.current], shown)
 import { useEffect, useRef } from 'react'
 
-const GAP = 16
+const GAP = 24
 
 // Is `el` inside something fixed or sticky? Scrolling the page would not move it.
 export function inFixed(el) {
@@ -39,8 +41,8 @@ export function useFocusClear(boxes, on) {
           const r = el.getBoundingClientRect()
           if (r.right <= b.left || r.left >= b.right) continue
           const atTop = b.top < window.innerHeight / 2
-          if (atTop && r.top < b.bottom) window.scrollBy(0, r.top - b.bottom - GAP)
-          else if (!atTop && r.bottom > b.top) window.scrollBy(0, r.bottom - b.top + GAP)
+          if (atTop && r.top - GAP < b.bottom) window.scrollBy(0, r.top - b.bottom - GAP)
+          else if (!atTop && r.bottom + GAP > b.top) window.scrollBy(0, r.bottom - b.top + GAP)
         }
       })
     }

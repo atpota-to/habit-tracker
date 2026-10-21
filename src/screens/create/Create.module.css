@@ -155,14 +155,28 @@ div.body {
 /*
  * Keyboard focus never parks under the foot (WCAG 2.4.11): the document
  * scrolls a focused control clear of it. The foot is 12 + 56 + 30px plus
- * half the home indicator inset; the note over it adds 26px.
+ * half the home indicator inset; the note over it adds 26px; a toast that
+ * stays over it adds its room.
  */
 :global(html):has(.foot) {
-  scroll-padding-bottom: calc(98px + var(--safe-bottom) / 2 + var(--s-4));
+  scroll-padding-bottom: calc(98px + var(--safe-bottom) / 2 + var(--toast-foot-room, 0px) + var(--s-4));
 }
 
 :global(html):has(.footNote:not(:empty)) {
-  scroll-padding-bottom: calc(124px + var(--safe-bottom) / 2 + var(--s-4));
+  scroll-padding-bottom: calc(124px + var(--safe-bottom) / 2 + var(--toast-foot-room, 0px) + var(--s-4));
+}
+
+/* On a phone the foot is the bottom bar, so --tabbar-h is its height: a
+   toast sits above it, and a toast that stays grows it by exactly the
+   toast's room (--toast-foot-room, ui/Toast.module.css). */
+@media (max-width: 999.98px) {
+  :global(html):has(.foot) {
+    --tabbar-h: calc(98px + var(--safe-bottom) / 2);
+  }
+
+  :global(html):has(.footNote:not(:empty)) {
+    --tabbar-h: calc(124px + var(--safe-bottom) / 2);
+  }
 }
 
 @media (min-width: 1000px) {

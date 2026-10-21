@@ -524,6 +524,14 @@ function installWalker() {
     }
   }
 
+  // No transitions while the walk reads rings: a field a step left focused
+  // would still be fading its ring out when the baseline is taken, and read
+  // as having none of its own.
+  const still = document.createElement('style')
+  still.setAttribute('data-preview-a11y-still', '')
+  still.textContent = '*, *::before, *::after { transition: none !important; animation-duration: 0s !important; }'
+  document.head.append(still)
+
   // The top of the page: a throwaway start point before everything else.
   window.scrollTo(0, 0)
   document.activeElement?.blur?.()
@@ -542,6 +550,7 @@ function installWalker() {
   window.__previewA11y = {
     done() {
       start.remove()
+      still.remove()
     },
     stop(i) {
       // A ring that transitions in is read as it ends, not a frame in.
