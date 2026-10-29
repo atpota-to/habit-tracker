@@ -1,0 +1,814 @@
+/* The boot screen's place shapes (BootPlaces.jsx): each sizes and spaces its
+   blocks as the screen it stands for draws its parts (the screen's own
+   module is named beside each part), so the page fills in where it waits. */
+
+/* ---- shared parts ---- */
+
+.rowWords {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+/* A section heading (19px display words at 22px on a phone) and its end. */
+.sectionHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-3);
+  min-height: var(--target);
+  padding: 0 6px;
+}
+
+/* ui/TrackerRow: 58px, a 36px tile, the one-tap button at the end. */
+.trackerRow {
+  display: flex;
+  align-items: center;
+  gap: var(--s-3);
+  min-height: 58px;
+  padding: 7px 6px;
+}
+
+/* ui/ListRow: 50px, its value at the end. */
+.valueRow {
+  display: flex;
+  align-items: center;
+  gap: var(--s-3);
+  min-height: var(--row-h-min);
+  padding: 0 6px;
+}
+
+/* A --rule under each row but the last, as the lists draw them. */
+.trackerRow:not(:last-child),
+.valueRow:not(:last-child) {
+  box-shadow: 0 1px 0 var(--rule);
+}
+
+/* ui/Segmented: a 52px track, 4px round its segments, the place's own
+   segment raised (--at of --n). */
+.track {
+  position: relative;
+  display: block;
+  height: 52px;
+  border-radius: var(--r-pick);
+  background: var(--fill);
+}
+
+.thumb {
+  position: absolute;
+  top: var(--s-1);
+  bottom: var(--s-1);
+  left: calc(var(--s-1) + var(--at) * (100% - var(--s-1)) / var(--n));
+  width: calc((100% - var(--s-1)) / var(--n) - var(--s-1));
+  border-radius: var(--r-chip);
+  background: var(--raised);
+  box-shadow: var(--shadow-raised);
+}
+
+/* A switch as wide as its words (desktop): --seg a segment. */
+.trackFit {
+  width: calc(var(--n) * var(--seg, 68px) + 8px);
+}
+
+@media (min-width: 1000px) {
+  .track {
+    border-radius: var(--r-field);
+    background: var(--fill-2);
+  }
+
+  .thumb {
+    border-radius: var(--r-segment);
+  }
+}
+
+/* A card's head: its heading and a link at the end (ui/Card's Section). */
+.cardHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-3);
+  min-height: 24px;
+  margin-bottom: 14px;
+}
+
+.railRow {
+  padding: 0;
+}
+
+/* ui/Tile on a board: the label's tint stands in as the neutral fill. */
+.tile {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+  min-width: 0;
+  min-height: 150px;
+  padding: 16px 18px;
+  border-radius: var(--r-card);
+  background: var(--sunken);
+}
+
+.tile[data-span='2'] {
+  grid-column: span 2;
+  min-height: 138px;
+}
+
+.tileFigure {
+  margin-top: var(--s-1);
+}
+
+/* On the desktop canvas a tile is a surface card, as the other cards. */
+@media (min-width: 1000px) {
+  .tile {
+    min-height: 164px;
+    background: var(--surface);
+    box-shadow: inset 0 0 0 1px var(--fill-2);
+  }
+}
+
+/* ---- Home (screens/home/Home.module.css; ui/CheckinHero, ui/Ledger) ---- */
+
+@media (max-width: 999.98px) {
+  .homeBody.homeBody {
+    padding-top: 14px;
+  }
+}
+
+/* An upright tablet keeps the phone's 560px column, centred with its head. */
+@media (min-width: 600px) and (max-width: 999.98px) {
+  .homeHead {
+    width: 100%;
+    max-width: calc(560px + 2 * var(--gutter));
+    margin: 0 auto;
+  }
+
+  .homeBody.homeBody {
+    max-width: calc(560px + 2 * var(--gutter));
+  }
+}
+
+/* The greeting shrinks on a narrow phone as Home's does (beside a 73px Log
+   and the 44px bell). */
+@media (max-width: 999.98px) {
+  .greet-morning :global(h1) {
+    font-size: clamp(26px, calc((100vw - 184px) / 6.2), var(--fs-title));
+  }
+
+  .greet-afternoon :global(h1) {
+    font-size: clamp(26px, calc((100vw - 184px) / 6.8), var(--fs-title));
+  }
+
+  .greet-evening :global(h1) {
+    font-size: clamp(26px, calc((100vw - 184px) / 6), var(--fs-title));
+  }
+}
+
+@media (min-width: 346px) and (max-width: 999.98px) {
+  .greet-morning :global(h1) {
+    white-space: nowrap;
+  }
+}
+
+@media (min-width: 360px) and (max-width: 999.98px) {
+  .greet-afternoon :global(h1) {
+    white-space: nowrap;
+  }
+}
+
+@media (min-width: 340px) and (max-width: 999.98px) {
+  .greet-evening :global(h1) {
+    white-space: nowrap;
+  }
+}
+
+.homeStack {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.homeSection {
+  margin-top: 12px;
+}
+
+/* The hero: the ink card, its blocks in the chip tone and the sweep in its
+   ink, so they read on it in both themes. */
+.hero {
+  --fill-2: var(--checkin-chip);
+  --ink: var(--checkin-ink);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+  margin-top: 6px;
+  padding: 20px 22px;
+  border-radius: var(--r-hero);
+  background: var(--checkin);
+}
+
+.heroWide {
+  gap: 18px;
+  margin-top: 0;
+  padding: 26px 32px 28px;
+  border-radius: var(--r-hero-desk);
+}
+
+.heroHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-3);
+  min-height: 24px;
+}
+
+.heroMiddle {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 20px;
+}
+
+.heroWords {
+  flex: 999 1 320px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+/* The 50px number line and the 21px line under it (62px and 24px wide). */
+.heroBig {
+  margin: 4px 0;
+}
+
+.heroLine {
+  margin: 3px 0;
+}
+
+.heroWide .heroBig {
+  margin: 5px 0;
+}
+
+.heroWide .heroLine {
+  margin: 4px 0;
+}
+
+.heroGo {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+}
+
+.heroPress {
+  margin-bottom: 3px;
+}
+
+.heroChips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.heroWide .heroChips {
+  gap: 8px;
+}
+
+/* The week: a 112px name column, seven days, a 100px summary. */
+.ledgerCard {
+  min-width: 0;
+}
+
+.ledger {
+  display: grid;
+  grid-template-columns: 112px repeat(7, minmax(0, 1fr)) 100px;
+  column-gap: 6px;
+  row-gap: 6px;
+  align-items: center;
+  min-width: 0;
+}
+
+.ledgerDay {
+  justify-self: center;
+}
+
+.ledgerEnd {
+  justify-self: end;
+}
+
+.ledgerGroup {
+  grid-column: 1 / -1;
+  margin: 14px 0 4px 4px;
+}
+
+.ledgerRow {
+  display: contents;
+}
+
+.ledgerName {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 4px;
+  min-width: 0;
+}
+
+/* ---- Trackers and the board (screens/trackers/Trackers.module.css) ---- */
+
+.trackersBody {
+  padding-top: var(--s-4);
+  padding-bottom: var(--s-10);
+}
+
+.tools {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-2);
+  min-height: var(--target);
+  margin: 6px 0 0 6px;
+}
+
+.groups {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 2px;
+}
+
+.group {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.groupHead {
+  min-height: 36px;
+}
+
+.boardTools {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-2);
+  min-height: var(--target);
+  margin: 6px 0 0 6px;
+}
+
+.boardHead {
+  justify-content: flex-start;
+  min-height: 24px;
+  margin: var(--s-3) 0 10px;
+}
+
+.tiles {
+  min-width: 0;
+}
+
+.deskSearch {
+  width: clamp(180px, 18vw, 320px);
+}
+
+.viewSwitch {
+  flex: none;
+}
+
+@media (min-width: 1000px) {
+  .trackersBody {
+    padding-top: var(--s-5);
+  }
+
+  .tools {
+    margin: 0 0 var(--s-2);
+  }
+
+  .boardTools {
+    justify-content: flex-start;
+    gap: var(--s-3);
+    margin: 0 0 var(--s-2);
+  }
+
+  .boardHead {
+    margin-left: 4px;
+  }
+
+  /* The list keeps its 760px measure, and so does its head. */
+  .listCol {
+    max-width: 760px;
+  }
+
+  .listHead > :first-child {
+    max-width: 760px;
+  }
+
+  /* On the canvas the list sits on a surface card. */
+  .listCol .groups {
+    margin-top: var(--s-2);
+    padding: var(--s-3) var(--s-5);
+    border-radius: var(--r-card);
+    background: var(--surface);
+    box-shadow: 0 0 0 1px var(--fill-2);
+  }
+}
+
+/* ---- Friends (screens/friends/Friends.module.css) ---- */
+
+.friendsBody.friendsBody {
+  padding-top: var(--s-4);
+}
+
+.groupsStrip {
+  display: block;
+  margin-top: var(--s-4);
+}
+
+.stripHead {
+  padding-left: calc(var(--gutter-title) - var(--gutter));
+}
+
+.groupCards {
+  display: flex;
+  gap: 10px;
+  padding: 7px 0 5px;
+  overflow: hidden;
+}
+
+.groupCard {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 169px;
+  height: 108px;
+  padding: var(--s-3) 14px;
+  border-radius: var(--r-choice);
+  background: var(--sunken);
+}
+
+.groupFigure {
+  margin-top: auto;
+}
+
+.feed {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: var(--s-6);
+}
+
+.feedCard {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-3);
+  padding: 14px;
+  border-radius: var(--r-card);
+  box-shadow: inset 0 0 0 1.5px var(--line);
+}
+
+.feedHead {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.feedChips {
+  display: flex;
+  gap: 6px;
+}
+
+.friendsDeskBody.friendsDeskBody {
+  padding-top: var(--s-8);
+  padding-bottom: var(--s-12);
+}
+
+.friendsMain {
+  gap: 14px;
+}
+
+.friendsMain .feed {
+  gap: 14px;
+  margin-top: 0;
+}
+
+.friendsMain .feedCard {
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1px var(--fill-2);
+}
+
+.friendsDeskHead {
+  display: flex;
+  align-items: center;
+  gap: var(--s-3);
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.deskTitle {
+  flex: 1 1 auto;
+  font-family: var(--font-display);
+  font-size: var(--fs-title-xl);
+  line-height: var(--lh-title-xl);
+  font-weight: var(--fw-heavy);
+  letter-spacing: var(--ls-tight);
+}
+
+.friendsDeskTools {
+  flex: 0 1 380px;
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  min-width: 0;
+}
+
+.friendsSearch {
+  flex: 1 1 auto;
+}
+
+.friendsRail.friendsRail {
+  flex-grow: 2000;
+}
+
+/* ---- You (screens/you/You.module.css) ---- */
+
+.youColumn {
+  width: 100%;
+  min-width: 0;
+}
+
+.youHead {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: 14px;
+  min-width: 0;
+  padding: calc(var(--safe-top) + var(--s-3)) var(--gutter) 0 var(--gutter-title);
+}
+
+.youWho {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.youCounts {
+  grid-row: 2;
+  grid-column: 2 / 4;
+  margin: 15px 0;
+}
+
+.youLayout {
+  gap: var(--s-5);
+  padding: 18px var(--gutter) var(--s-10);
+}
+
+.progress {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+
+.levelCard {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 16px 20px;
+  border-radius: var(--r-card);
+  background: var(--sunken);
+}
+
+.badgesRow {
+  display: flex;
+  align-items: center;
+  gap: var(--s-3);
+  min-height: 60px;
+  padding: 0 14px;
+  border-radius: var(--r-button);
+  box-shadow: inset 0 0 0 1.5px var(--line);
+}
+
+.settings {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.settingsHead {
+  padding-left: calc(var(--gutter-title) - var(--gutter));
+}
+
+@media (min-width: 1000px) {
+  .youColumn {
+    max-width: calc(var(--content-max) + 2 * var(--main-pad));
+    margin: 0 auto;
+    padding: var(--s-10) var(--main-pad) var(--s-10);
+  }
+
+  .youHead {
+    padding: 0;
+    column-gap: var(--s-5);
+  }
+
+  .youCounts {
+    margin: 19px 0 15px;
+  }
+
+  .youLayout {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    gap: var(--s-8);
+    padding: var(--s-8) 0 0;
+  }
+
+  .settings {
+    flex: 999 1 560px;
+    padding: var(--s-3) var(--s-5) var(--s-5);
+    border-radius: var(--r-card-lg);
+    background: var(--surface);
+    box-shadow: inset 0 0 0 1px var(--fill-2);
+  }
+
+  .settingsHead {
+    padding-left: 6px;
+  }
+
+  .progress {
+    flex: 1 1 var(--inspector-w);
+    max-width: var(--inspector-w);
+  }
+
+  .levelCard {
+    padding: 16px 18px;
+    background: var(--surface);
+    box-shadow: inset 0 0 0 1px var(--fill-2);
+  }
+
+  .badgesRow {
+    background: var(--surface);
+  }
+}
+
+/* ---- Someone's profile (screens/profile/Profile.module.css) ---- */
+
+.profilePage {
+  min-width: 0;
+}
+
+.profileBack {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: var(--target);
+  padding: calc(var(--safe-top) + var(--s-2)) 20px 0 var(--s-5);
+}
+
+.profileHead {
+  align-items: flex-start;
+  gap: 10px;
+  padding: var(--s-3) var(--gutter) var(--s-10) var(--gutter-title);
+}
+
+.profileName {
+  margin-top: 6px;
+}
+
+.profileChips {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-top: 8px;
+}
+
+.profileActions {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  align-self: stretch;
+  margin-top: 6px;
+}
+
+.profileFollow {
+  flex: 1 1 auto;
+}
+
+.profileTabs {
+  align-self: stretch;
+  margin: var(--s-2) calc(var(--gutter) - var(--gutter-title)) 0 calc(var(--gutter) - var(--gutter-title));
+}
+
+.profileTiles {
+  align-self: stretch;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin: var(--s-3) calc(var(--gutter) - var(--gutter-title)) 0 calc(var(--gutter) - var(--gutter-title));
+}
+
+.profileTiles .tile {
+  min-height: 180px;
+}
+
+@media (min-width: 1000px) {
+  .profilePage {
+    width: 100%;
+    max-width: calc(800px + 2 * var(--main-pad));
+    margin: 0 auto;
+    padding: var(--s-10) var(--main-pad) var(--s-12);
+  }
+
+  .profileBack {
+    padding: 0;
+  }
+
+  .profileHead {
+    padding: var(--s-3) 0 0;
+  }
+
+  .profileActions {
+    align-self: flex-start;
+    width: 420px;
+    max-width: 100%;
+  }
+
+  .profileTabs {
+    align-self: flex-start;
+    width: 420px;
+    margin: var(--s-4) 0 0;
+  }
+
+  .profileTiles {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 14px;
+    margin: var(--s-3) 0 0;
+  }
+}
+
+/* ---- a record's page (screens/tracker/TrackerSkeleton) ---- */
+
+header.recordHero {
+  --l-solid: var(--sunken);
+  --l-on-solid: var(--ink);
+}
+
+.recordBack {
+  margin: 0 var(--s-2);
+}
+
+.recordLine {
+  margin: 4px 0;
+}
+
+.recordFigure {
+  margin-top: 6px;
+}
+
+.recordPanel {
+  padding-bottom: var(--s-6);
+}
+
+/* ---- any other page: the 680px column (Settings, Notifications, Check-ins) ---- */
+
+.subColumn {
+  width: 100%;
+  max-width: calc(680px + 2 * var(--main-pad));
+  margin: 0 auto;
+}
+
+.subBack {
+  margin: 0 var(--s-2);
+}
+
+.subTitle {
+  margin: 3px 0;
+}
+
+.subSection {
+  padding-left: calc(var(--gutter-title) - var(--gutter));
+}
+
+@media (min-width: 1000px) {
+  .subBack {
+    margin: 0 var(--s-2);
+  }
+
+  .subTitle {
+    margin: 7px 0;
+  }
+
+  .subPanel {
+    padding: var(--s-3) var(--s-5) var(--s-2);
+    border-radius: var(--r-card-lg);
+    background: var(--surface);
+    box-shadow: inset 0 0 0 1px var(--fill-2);
+  }
+
+  .subSection {
+    padding-left: 6px;
+  }
+}

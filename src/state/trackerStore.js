@@ -497,6 +497,21 @@ export async function load() {
         },
       )
     const publicOnly = (list) => (list || []).filter((r) => !spaceOf(r))
+    // With nothing painted yet ('loading': no snapshot), the preferences
+    // record goes up the moment its one read lands, long before the rest: an
+    // `onboardedAt` there tells the gate first run won't open, so it draws
+    // the app's chrome around the loading screen (app/gate.js#bootChrome),
+    // and the account's theme applies then too. The load's own set below
+    // takes the same read.
+    const preferencesRead = svc.loadPreferences(agent, did)
+    if (state.status === 'loading') {
+      preferencesRead.then(
+        (p) => {
+          if (p && gen === sessionGen && state.status === 'loading') set({ preferences: p })
+        },
+        () => {},
+      )
+    }
     let occurrencesRead = false
     const [trackers, entriesByTracker, folders, challenges, participations, follows, likes, blocks, dashboards, widgets, preferences, progress, referral, profile, timerRec, checkins, checkinRecords] = await Promise.all([
       svc.loadAllTrackers(agent, did, {
@@ -519,7 +534,7 @@ export async function load() {
       // erasing it, and the next merge-write can't rebuild it from {}. What
       // "we had" is read when the load lands (`held` below), not now: a
       // confirmSingleton read may fill it in meanwhile.
-      keep(svc.loadPreferences(agent, did), undefined, 'preferences'),
+      keep(preferencesRead, undefined, 'preferences'),
       keep(svc.loadProgress(agent, did), undefined, 'progress'),
       keep(svc.loadReferral(agent, did), undefined, 'referral'),
       keep(svc.loadProfile(agent, did), undefined, 'profile'),

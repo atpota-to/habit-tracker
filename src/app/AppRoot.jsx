@@ -13,8 +13,10 @@
 //      booting      the session is resolving (the shell around a loading
 //                   screen for a returning user, else a bare one); or
 //                   signed in with nothing to show yet: the first load (no
-//                   snapshot, or an empty one) is in flight, a bare loading
-//                   screen, which says so when the device is offline. A
+//                   snapshot, or an empty one) is in flight, the loading
+//                   screen inside the shell once the account's preferences
+//                   say it is set up, else bare (first run may be next),
+//                   and it says so when the device is offline. A
 //                   flow's address (a check-in opened from its reminder, New
 //                   tracker) boots in FocusLayout, never inside the tabs,
 //                   once someone may be signed in (a plain page before)
@@ -54,18 +56,20 @@ import Shell from './Shell.jsx'
 import FocusLayout from './FocusLayout.jsx'
 import BootScreen from './BootScreen.jsx'
 import { Lazy, S, preloadScreens } from './screens.jsx'
-import { flowBootShape, gatePhase, signedOutView } from './gate.js'
+import { bootChrome, flowBootShape, gatePhase, signedOutView } from './gate.js'
 import { flowOf } from './nav.js'
 
 // The signed-out landing at / (P6.1): drawn by the gate, not a route.
 const Landing = lazy(() => import('../screens/landing/Landing.jsx'))
 
-function Gate({ phase, auth, sync }) {
+function Gate({ phase, auth, store, sync }) {
   const { pathname } = useLocation()
   if (phase === 'booting') {
-    // The shell's chrome only while a returning user's session resolves.
-    // Signed in with no data to show (no snapshot, or an empty one waiting
-    // for its first load) it may be first run, so the screen is bare rather
+    // The shell's chrome while a returning user's session resolves, and
+    // signed in once the account is known to be set up (its preferences
+    // say so, which the load publishes first: gate.js#bootChrome). Before
+    // that, with no data to show (no snapshot, or an empty one waiting for
+    // its first load), it may be first run, so the screen is bare rather
     // than flashing the tabs before first run replaces them; offline it
     // says why nothing loads. A flow is drawn as the flow (BootScreen), but
     // only for someone who may be signed in: with no session known on this
@@ -81,7 +85,7 @@ function Gate({ phase, auth, sync }) {
         </FocusLayout>
       )
     }
-    if (!auth.isReady) return hadSession() ? <Shell booting /> : <BootScreen />
+    if (bootChrome({ auth, store, offline, hadSession: hadSession() }) === 'shell') return <Shell booting />
     return <BootScreen offline={offline} />
   }
   if (phase === 'signed-out') {
@@ -89,11 +93,12 @@ function Gate({ phase, auth, sync }) {
     // (P6.19) the route itself, so its params, RecordRoute and the screen's
     // error boundary work as signed in (Shell draws PublicLayout around
     // it); any other address (a deep link, /sign-in) the sign-in, which
-    // returns there.
+    // returns there. While one of the three loads the page is plain: the
+    // address's own shape would be the app's, signed in.
     const view = signedOutView(pathname)
     if (view === 'public') return <Outlet />
     const screen = view === 'landing' ? Landing : view === 'create-account' ? S.CreateAccount : S.SignIn
-    return <Lazy screen={screen} />
+    return <Lazy screen={screen} bootShape="neutral" />
   }
   if (phase === 'onboarding') {
     return (
@@ -144,7 +149,7 @@ export default function AppRoot() {
       <Celebration />
       <SignInPrompt />
       <LoadErrorPrompt />
-      <Gate phase={phase} auth={auth} sync={sync} />
+      <Gate phase={phase} auth={auth} store={store} sync={sync} />
     </>
   )
 }

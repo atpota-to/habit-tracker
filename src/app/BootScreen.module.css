@@ -1,14 +1,5 @@
-.body {
-  padding-top: calc(var(--safe-top) + var(--s-4));
-  padding-bottom: var(--s-10);
-}
-
-@media (min-width: 1000px) {
-  .body {
-    padding-top: var(--s-10);
-  }
-}
-
+/* A flow's form while it loads: its title and rows (the places' shapes are
+   BootPlaces.module.css). */
 .blocks {
   display: flex;
   flex-direction: column;

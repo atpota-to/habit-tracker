@@ -1,9 +1,9 @@
 // BootScreen: the screen while the session or the first load resolves
-// (html[data-app="booting"]). Skeleton blocks at a page's real shape, inside
-// the shell's chrome for a returning user while the session resolves (Shell
-// booting) or alone. Home's hero is drawn only at /; any other page is a
-// title over rows (with the back link's place on a sub-page), so a page that
-// is a list of rows doesn't open as a big card first.
+// (html[data-app="booting"]), and a route's loading fallback. Skeleton
+// blocks in the page's own layout (BootPlaces.jsx: Home, Trackers and its
+// board, Friends, You, someone's profile, a tracker's or a challenge's page,
+// any other page), inside the shell's chrome once someone is known to be in
+// the app (gate.js#bootChrome) or alone.
 //
 // A flow (nav.js#flowOf) is drawn as the flow: no tabs, inside FocusLayout
 // (the gate puts it there; a route's loading fallback is already in it). A
@@ -17,7 +17,8 @@
 // `shape` overrides the address: 'first-run' (first run's own column and
 // chips, for its lazy fallback, whatever the address) and 'neutral' (a plain
 // page: a flow's address while nobody is known to be signed in, which may
-// well be the sign-in next).
+// well be the sign-in next, and the landing, the sign-in and Create an
+// account while their code loads).
 //
 // `offline`: signed in with nothing on this device to show yet (no
 // snapshot) and the device is offline, so the first load can't run. Rather
@@ -26,12 +27,14 @@
 // so the sync status shows only for changes still to sync.
 import { useCallback } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
-import { Button, Loading, PageBody, Skeleton, SkeletonRow, SkeletonText } from '../ui'
+import { Button, Loading, Skeleton, SkeletonRow } from '../ui'
 import { useSync } from '../state/syncStore.js'
-import { BOARD_PATH, FRIENDS_PATH, GROUPS_PATH, HOME_PATH, NEW_TRACKER_PATH, TRACKERS_PATH, YOU_PATH, flowOf, useGoBack } from './nav.js'
+import { isPeopleTab, profileTab } from '../utils/friendsProfile.js'
+import { BOARD_PATH, FRIENDS_PATH, GROUPS_PATH, HOME_PATH, NEW_TRACKER_PATH, TRACKERS_PATH, YOU_PATH, flowOf, publicPageOf, useGoBack } from './nav.js'
 import { FocusScreen } from './FocusLayout.jsx'
 import { useShortcuts } from './keyboard.js'
 import { Screen, ScreenHeader } from './Screen.jsx'
+import { BoardBoot, FriendsBoot, HomeBoot, ProfileBoot, RecordBoot, SubBoot, TrackersBoot, YouBoot } from './BootPlaces.jsx'
 import s from './BootScreen.module.css'
 
 const OFFLINE = {
@@ -39,16 +42,30 @@ const OFFLINE = {
   text: 'Your trackers load as soon as you’re back online.',
 }
 
-// The pages with no back link: the four places (and the Trackers board).
-const TAB_PAGES = new Set([TRACKERS_PATH, BOARD_PATH, FRIENDS_PATH, YOU_PATH])
+// The four places (and the Trackers board), each its own shape.
+const PLACES = { [HOME_PATH]: HomeBoot, [TRACKERS_PATH]: TrackersBoot, [BOARD_PATH]: BoardBoot, [FRIENDS_PATH]: FriendsBoot, [YOU_PATH]: YouBoot }
 
+/**
+ * The address's shape: a flow's ('checkin', 'summary', 'form'), or the page
+ * that draws there. Someone's profile and its views are 'profile' (its people
+ * lists are rows: 'sub'); a tracker's permalink and a challenge are
+ * 'record' (a tracker's /history is rows); anything else is 'sub'.
+ */
 function shapeOf(pathname) {
   const p = `/${String(pathname || '').replace(/^\/+|\/+$/g, '')}`
-  if (p === HOME_PATH) return 'home'
+  if (PLACES[p]) return p
   const flow = flowOf(p)
   if (flow) return flow
-  return TAB_PAGES.has(p) ? 'tab' : 'sub'
+  const page = publicPageOf(p)
+  if (page === 'profile') {
+    const tab = p.split('/')[3]
+    return tab && isPeopleTab(profileTab(decodeURIComponent(tab))) ? 'sub' : 'profile'
+  }
+  if (page === 'challenge' || (page === 'tracker' && !/\/history$/.test(p))) return 'record'
+  return 'sub'
 }
+
+const SHAPES = { ...PLACES, profile: ProfileBoot, record: RecordBoot, sub: SubBoot }
 
 // First run's first step: its suggestions, as chips.
 const CHIP_WIDTHS = [82, 68, 62, 80, 62, 106, 92, 64, 74, 74, 92]
@@ -96,35 +113,8 @@ export default function BootScreen({ name = 'booting', label = 'Loading your tra
       </Screen>
     )
   }
-  return (
-    <Screen name={name} label={label}>
-      <h1 className="sr">{label}</h1>
-      <PageBody className={s.body}>
-        <Loading label={label}>
-          {shape === 'home' ? (
-            <div className={s.blocks}>
-              <Skeleton width="55%" height={34} radius={10} />
-              <Skeleton height={180} radius={32} />
-              <SkeletonText lines={2} />
-              <SkeletonRow />
-              <SkeletonRow />
-              <SkeletonRow />
-            </div>
-          ) : (
-            <div className={s.blocks}>
-              {shape === 'sub' && <Skeleton width={72} height={20} radius={10} />}
-              <Skeleton width="55%" height={34} radius={10} />
-              <SkeletonRow />
-              <SkeletonRow />
-              <SkeletonRow />
-              <SkeletonRow />
-              <SkeletonRow />
-            </div>
-          )}
-        </Loading>
-      </PageBody>
-    </Screen>
-  )
+  const Place = SHAPES[shape] || SubBoot
+  return <Place name={name} label={label} />
 }
 
 // A check-in's summary: its light column, and Done at the foot (Esc too),

@@ -37,7 +37,11 @@ src/
     Composer.jsx        the Bluesky composer, drawn by OverlayHost
     SyncStatus.jsx      the offline and syncing words; syncWords.js picks them, pure
     RunningClock.jsx    the strip for the one running clock
-    BootScreen.jsx  RouteError.jsx  SkipLink.jsx
+    BootScreen.jsx      the boot screen and a route's loading fallback: a
+                        flow's or first run's shape, offline, else a place's
+    BootPlaces.jsx      the places' loading shapes (Home, Trackers, the board,
+                        Friends, You, a profile, a record's page, any other)
+    RouteError.jsx  SkipLink.jsx
     pageTransition.js   transitionFor: which way a route change moves, pure
     viewTransitions.js  withPageTransitions (the router's navigate, Back and
                         Forward drawn as view transitions) and stepTransition
