@@ -73,3 +73,22 @@ export function flowBootShape({ auth, isFlow, offline, hadSession }) {
   if (!isFlow || offline) return null
   return auth.isReady || hadSession ? 'flow' : 'neutral'
 }
+
+/**
+ * Whether any other address boots inside the app's chrome (the tab bar, the
+ * sidebar): 'shell', or 'bare' when first run may be what comes next, so no
+ * tabs show before it replaces them.
+ *   the session resolving   'shell' for a device that had one (its snapshot
+ *                           paints the app next), else 'bare'
+ *   signed in, booting      'shell' once the store holds a preferences record
+ *                           with `onboardedAt` (the load publishes it the
+ *                           moment its read lands, before the rest), since
+ *                           first run then never opens; 'bare' until then,
+ *                           offline, and for an account that looks new
+ * `store` is the tracker store's state.
+ */
+export function bootChrome({ auth, store, offline, hadSession }) {
+  if (!auth?.isReady) return hadSession ? 'shell' : 'bare'
+  if (offline) return 'bare'
+  return store?.preferences?.value?.onboardedAt ? 'shell' : 'bare'
+}

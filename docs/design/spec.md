@@ -919,11 +919,22 @@ accessibility, product and privacy, a first-time user) led to:
      3s, so a write that lands at once never moves the page; the sidebar's
      show at once. The offline loading screen shows it only for changes
      still to sync, since its title already says offline.
-   - **Loading** is a skeleton of the page's first shape: Home's hero only at
-     `/`, any other place a title over rows, a sub-page with its back link's
-     place. A tracker's page is its hero band in the skeleton's neutrals (back
-     row, glyph, name, figure) over the panel's rows; someone else's has an
-     eyebrow line and no figure. A linked board loads as tiles. A thread and a
+   - **Loading** is a skeleton of the page's first shape, in its own layout
+     at both sizes (`app/BootPlaces.jsx` for the boot screen): Home's date,
+     greeting and head buttons over the ink hero (its blocks in the chip
+     tone) and today's rows, on desktop the wide hero, the week's ledger card
+     and the rail's card; Trackers its switch, count and rows with their
+     buttons (the board its selects and tiles); Friends its switch, groups
+     and feed cards; You its head, level card, badges and settings rows;
+     someone's profile its head, Follow, tabs and tiles; any other page its
+     back row, title and a panel of rows in the 680px column. A title that
+     needs no data is drawn as itself. The boot screen sits in the app's
+     chrome once the account is known to be set up (its preferences say
+     first run is done; they are read first), and bare before that, so no
+     tabs show before first run. A tracker's or a challenge's page is its
+     hero band in the skeleton's neutrals (back row, glyph, name, figure)
+     over the panel's rows; someone else's has an eyebrow line and no
+     figure. A linked board loads as tiles. A thread and a
      challenge's notes show a reply-shaped row while their first read loads.
      Signed in and offline with nothing on the device, the loading screen
      says "You're offline" ("Your trackers load as soon as you're back
