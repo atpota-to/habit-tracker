@@ -706,8 +706,8 @@ Start fresh, and a pending invite), setup (the Morning and Evening `times`
 check-ins and who sees each: `SetupStep`, `utils/firstRun.js`). Finish writes the
 profile, the trackers (one at a time, no folders), the check-ins and this device's
 times, then `completeOnboarding`; Skip only completes it. Signed out, `/` is the
-landing (`screens/landing/`: a sample week, how your data works in
-`DataLevels.jsx`), `/create-account` is Create an account
+landing (`screens/landing/`: the headline and a sample week's tiles as one
+board, then how your data works in `DataLevels.jsx`), `/create-account` is Create an account
 (`screens/auth/CreateAccount.jsx`: a host from `config/pdsHosts.js`, signed up
 through the same `login()`, since a PDS URL is a valid sign-in identifier), and
 the sign-in (`screens/auth/SignIn.jsx`) returns to the deep link it was opened on,
