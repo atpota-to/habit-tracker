@@ -17,6 +17,7 @@ import { dayKey, dayName, parseDayKey } from './dates.js'
 import { formatNum } from './format.js'
 import { formatDurationPadded } from './duration.js'
 import { projectSteps } from './project.js'
+import { PER_DAY } from './goalForm.js'
 
 const scaleOf = (t) => t?.value?.scale || 0
 
@@ -29,20 +30,44 @@ function onDay(entries, key) {
   return (entries || []).filter((e) => e?.value?.date === key)
 }
 
+const CADENCE_PERIOD = { daily: 'day', weekly: 'week', monthly: 'month', yearly: 'year' }
+
+/**
+ * The window a SUM reach counts over: 'day' | 'week' | 'month' | 'year' |
+ * 'rolling', or null for all time. The goal's `period` (what the goal form
+ * writes), read as the goal engine scopes it (metrics.js#entriesInScope: only
+ * with scope 'current'); a goal with no period falls back to its cadence
+ * (another client, older records).
+ */
+export function sumPeriodOf(g) {
+  if (!g || g.type !== 'reach' || g.aggregation !== 'sum') return null
+  if (g.period) return g.scope === 'current' ? g.period : null
+  return CADENCE_PERIOD[g.cadence?.frequency] || null
+}
+
+// The days a sum's window spans, for its per-day share; null for all time.
+function sumDays(g) {
+  const p = sumPeriodOf(g)
+  if (p === 'rolling') return Math.max(1, Math.floor(Number(g.rollingWindowDays)) || 7)
+  return PER_DAY[p] || null
+}
+
 /**
  * The per-day benchmark a tracker's goal sets, in REAL units (seconds for
- * time): a reach target spread over its cadence when it sums, a streak's
- * times per period, a limit's cap, a range's ceiling. null without a goal.
+ * time): a reach target spread over its window when it sums (none for an
+ * all-time total), a streak's times per period, a limit's cap, a range's
+ * ceiling. null without a goal.
  */
 export function paceFor(tracker) {
   const g = goalOf(tracker)
   if (!g || g.type == null) return null
   const substrate = substrateOf(tracker)
   const tScale = substrate === 'number' ? scaleOf(tracker) : 0
-  const per = { daily: 1, weekly: 7, monthly: 30, yearly: 365 }[g.cadence?.frequency || 'daily'] || 1
   if (g.type === 'reach' && g.targetValue != null) {
     const target = fromStored(Number(g.targetValue) || 0, tScale)
-    return g.aggregation === 'sum' ? target / per : target
+    if (g.aggregation !== 'sum') return target
+    const days = sumDays(g)
+    return days ? target / days : null
   }
   if (g.type === 'limit' && g.targetValue != null) return fromStored(Number(g.targetValue) || 0, tScale)
   if (g.type === 'range' && g.max != null) return fromStored(Number(g.max) || 0, tScale)
@@ -72,9 +97,12 @@ export function keptOnDate(tracker, entries, date, now = new Date(), ctx = undef
     const { done, total } = projectSteps(tracker, ctx, 'kept.keptOnDate')
     return total > 0 && done === total
   }
+  // A reach to come down to ("down to 70 kg") is kept at or under its pace.
+  const down = g.type === 'reach' && g.direction === 'decrease'
   if (substrate === 'time') {
     const secs = day.reduce((n, e) => n + (Number(e.value?.value) || 0), 0)
     if (g.type === 'limit') return secs <= (pace ?? Infinity)
+    if (down) return day.length > 0 && (pace == null || secs <= pace)
     return pace ? secs >= pace : secs > 0
   }
   if (substrate === 'list' || substrate === 'dataset' || substrate === 'game') {
@@ -92,6 +120,7 @@ export function keptOnDate(tracker, entries, date, now = new Date(), ctx = undef
     return v >= min && v <= max
   }
   if (inputMethodOf(tracker) === 'toggle') return v > 0
+  if (down) return pace == null || v <= pace
   return pace ? v >= pace : v > 0
 }
 
@@ -256,10 +285,11 @@ export function weekSummary(tracker, entries, { window, now = new Date(), ctx } 
   }
   if (g?.type === 'reach' && g.targetValue != null && input !== 'toggle') {
     const target = fromStored(Number(g.targetValue) || 0, scale)
-    if (freq === 'weekly' && g.aggregation === 'sum') {
+    const sums = g.aggregation === 'sum'
+    if (sums && sumPeriodOf(g) === 'week') {
       return isTime ? `${formatDurationPadded(sum)} of ${formatDurationPadded(target)}` : withUnit(`${fmtFigure(sum, scale)} of ${fmtShort(target, scale)}`, unit)
     }
-    if (freq === 'daily') {
+    if (sums ? sumPeriodOf(g) === 'day' : freq === 'daily') {
       const n = keptDays()
       return `${n ? plural(n, 'day', 'days') : 'No days'} at ${fmt(target)}`
     }

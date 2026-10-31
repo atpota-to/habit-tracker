@@ -19,6 +19,7 @@ import { fmtReal, fmtShort } from './readings.js'
 import { fieldDisplay, newestFirst, namingField } from './dataset.js'
 import { isSpaceUri } from './spaceUri.js'
 import { hasConnection } from './connection.js'
+import { sumPeriodOf } from './kept.js'
 import {
   CATCH_UP_UNTIL,
   addDays,
@@ -392,16 +393,19 @@ export function stepFor(tracker) {
 export function weeklySumGoal(tracker) {
   const g = goalOf(tracker)
   if (g?.type !== 'reach' || g.aggregation !== 'sum' || g.targetValue == null) return null
-  const weekly = g.period === 'week' || (!g.period && g.cadence?.frequency === 'weekly')
-  if (!weekly) return null
+  if (sumPeriodOf(g) !== 'week') return null
   return { target: fromStored(Number(g.targetValue) || 0, scaleOf(tracker)) }
 }
 
-/** A day's own target (a counter's "8 a day", a latest reach): real units, or null. */
+/**
+ * A day's own target (a counter's "8 a day", a latest reach): real units, or
+ * null. A sum is a day's target only when it sums by the day: a week's, a
+ * month's or an all-time total is not.
+ */
 export function dailyTarget(tracker) {
   const g = goalOf(tracker)
   if (g?.type !== 'reach' || g.targetValue == null) return null
-  if (g.aggregation === 'sum' && (g.period === 'week' || g.cadence?.frequency === 'weekly')) return null
+  if (g.aggregation === 'sum' && sumPeriodOf(g) !== 'day') return null
   if (g.aggregation === 'mean') return null
   return fromStored(Number(g.targetValue) || 0, scaleOf(tracker))
 }

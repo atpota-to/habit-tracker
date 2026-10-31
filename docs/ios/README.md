@@ -20,13 +20,16 @@ five things only the native app has:
 - **Supporting the app** with an App Store subscription through StoreKit
   (24-supporters-storekit.md). The web keeps Stripe and Patreon.
 
-**Status (2026-10-20): specs only. No Swift code has been written yet.** The
-specs were written from the web app's source in full, then each one was
-checked against that source (and against Apple's documentation for the
-research files) and corrected in place: about 5,600 claims checked and about
-250 corrections. 24 and 25, written the same day for the owner's two
-decisions (I-6, I-12), each had a second, adversarial pass: 254 more claims
-checked, 79 corrections. Every spec ends with its own verification log.
+**Status (2026-10-31): specs only. No Swift code has been written yet.** The
+specs were written from the web app's source in full (at 80b1978,
+2026-10-19), then each one was checked against that source (and against
+Apple's documentation for the research files) and corrected in place: about
+5,600 claims checked and about 250 corrections. 24 and 25, written the same
+day for the owner's two decisions (I-6, I-12), each had a second, adversarial
+pass: 254 more claims checked, 79 corrections. On 2026-10-31 they were
+refreshed against the web at `origin/main` (efc5032), with parity with the
+web as the goal; the spaces and groups sections wait for the web's rework of
+that layer. Every spec ends with its own verification log.
 
 ## Next session: start here
 
@@ -45,14 +48,16 @@ checked, 79 corrections. Every spec ends with its own verification log.
    ground truth for looks.
 4. Never block on an open owner question: `00-conventions.md` §8 (I-1 to I-49)
    gives each one a default the build proceeds on. I-6 and I-12 are decided
-   (24 and 25 specify them).
+   (24 and 25 specify them). I-1, I-3 and I-4 carry the web's decisions D-8,
+   D-22 and D-23, and the defaults the web has since built differently follow
+   the web (each dated 2026-10-31).
 
 ## The specs
 
 | File | What it covers |
 |---|---|
 | `port/00-conventions.md` | **Binding.** Layout, targets, entitlements, core types, file ownership, renames, concurrency rules, cross-spec rulings, owner decisions |
-| `port/01-model.md` | Every lexicon as raw-JSON records with typed lens views; rkeys, TIDs, SHA-256/base32, scale, local days, spaces URIs, JS number and date semantics |
+| `port/01-model.md` | Every lexicon as raw-JSON records with typed lens views; rkeys, TIDs, SHA-256/base32, scale, local days, spaces URIs, JS number and date semantics; the app's name and tagline |
 | `port/02-store.md` | `trackerStore.js` and the other stores: state, every action, the outbox, snapshots, load and flush, the running clock, spaces, connections, auto-share |
 | `port/03-services.md` | The BFF client and sign-in state machine, every service, PostgREST queries, public Bluesky calls, the native-redirect backend change, local reminders |
 | `port/04-utils-core.md` | Check-ins (schedules, seeded random moments, flow, merge), goals, metrics, analytics, rollups, leveling, time, datasets, projects, games, journal |
@@ -116,9 +121,14 @@ ios/
   with `Accept: application/json` to get the `authUrl`, so errors show in the
   app. `ASWebAuthenticationSession` then opens that `authUrl`. The BFF
   callback ends at `to.atpota.tracker://oauth/callback?session=…&did=…`
-  (03 §2.5, §3.4). The session token is kept in the Keychain under the App
-  Group access group, so intents and widgets can call the API. The app never
-  holds OAuth tokens.
+  (03 §2.5, §3.4). Only the URL that the app's own authentication session
+  hands back completes a sign-in, and only once; a callback-shaped URL that
+  reaches the app any other way (a link, a notification, a widget) is dropped
+  unread (00 §7 C-15). This is the native form of the web's one-time
+  `?signin=` nonce, which stops a shared link carrying someone's session from
+  signing its visitor in. The session token is kept in the Keychain under the
+  App Group access group, so intents and widgets can call the API. The app
+  never holds OAuth tokens.
 - **Two server changes, nothing else.** The lexicons, the AppView tables
   and every endpoint are reused as they are, except the native redirect and
   App Store supporters (below; every file is in 00 §4.7). Apple Health needs
@@ -126,7 +136,9 @@ ios/
 - Bundle id `to.atpota.tracker`, widgets `to.atpota.tracker.widgets`, App
   Group `group.to.atpota.tracker`. The display name reads
   `$(TRACKER_DISPLAY_NAME)` (default "Tracker") until the app has a name
-  (I-2, D-14).
+  (I-2, D-14). Everything the app shows or posts names it as the web does,
+  from `AppWords` ("[App name]" and the tagline, the web's
+  `src/constants/app.js`; 01 §3.16).
 
 ### The two backend changes
 
@@ -136,7 +148,12 @@ app. 03 §2.5 specifies `NATIVE_REDIRECT_URIS`, an exact-match allowlist with
 an opaque-origin guard, and the callback change. 03 §5.15 has the Node tests
 to add (`backend/scripts/check-native-auth.mjs`). Those two sections write
 the scheme as `tracker://`; read it as `to.atpota.tracker://` throughout
-(C-15). Deploy with
+(C-15). 03 §2.5's callback edit was written against the old
+`` `${defaultFrontendUrl}?error=…` `` lines; on `origin/main` both error
+redirects are `withError(defaultFrontendUrl, …)` (`backend/api/oauth/callback.js`),
+so build the native error redirect on `withError` and re-derive §5.15's web
+vectors from it (00 §4.7). The web's plan already asks for a backend redeploy
+for `withError`; ship S0.5 with it. Deploy with
 `NATIVE_REDIRECT_URIS=to.atpota.tracker://oauth/callback` before sign-in is
 tested from the app (A4.4).
 
@@ -317,7 +334,8 @@ needs no Swift and can land in any session, in any order.
   with their committed outputs. `export-tokens.mjs` waits for K1.4.
 - [ ] **S0.5** Backend: `NATIVE_REDIRECT_URIS` and its tests (03 §2.5,
   §5.15), reading every `tracker://` there as `to.atpota.tracker://` (C-15;
-  `env.example`: `NATIVE_REDIRECT_URIS=to.atpota.tracker://oauth/callback`).
+  `env.example`: `NATIVE_REDIRECT_URIS=to.atpota.tracker://oauth/callback`),
+  on top of `callback.js#withError` as it is on `origin/main` (00 §4.7).
   Check with `cd backend && npm install && node scripts/check-native-auth.mjs`.
   The owner deploys it (a Vercel environment variable); it is needed only
   before A4.4.
@@ -333,7 +351,8 @@ needs no Swift and can land in any session, in any order.
   `backend/api/appstore/{account-token,verify,notifications}.js`, Stripe
   moved onto entitlements and `/api/stripe/status` with `sources` and
   `appStoreConfigured` (§5.8), the web's App Store supporter line and its
-  `scripts/check-referrals.mjs` case (§5.9), `package.json` and
+  `scripts/check-referrals.mjs` case (§5.9, applied to `SettingsRows.jsx` as
+  it is on `origin/main`, 00 §4.7), `package.json` and
   `env.example` (§5.1–§5.2), and `docs/SUPPORTERS.md`, `backend/README.md`
   and `docs/design/data-map.md` §3.11 (§11.3). Check with
   `cd backend && npm install && node scripts/check-appstore.mjs` (84
@@ -350,7 +369,7 @@ needs no Swift and can land in any session, in any order.
   (00 §3.10; 01 §3.6, §4.11, §4.13–4.14; 04 §2.0, §3.2; 06 §3.2; vectors
   01 §6.5–6.6, §6.10, 04 §5.1, 06 §5.1).
 - [ ] **K1.2** Model: `JSONValue`, lenses, `RepoRecord`, `RecordPatch`,
-  enums, defs, records, kinds, spaces, collections, and
+  enums, defs, records, kinds, spaces, collections, `AppWords`, and
   `Util/Core/JSCoercion.swift`, which needs `JSONValue` (00 §3.1–3.4; 01 §4).
   Add lexicon round-trip tests (01 §6, C-51).
 - [ ] **K1.3** Ids and scale: SHA-256, base32, TID, deterministic rkeys,
@@ -406,7 +425,10 @@ across the three specs, not spec by spec (04 §4 "Depends on (other specs)",
 - [ ] **K3.2** Services and `LiveStoreServices` (03 §3).
 - [ ] **K3.3** Store foundations: leaf stores, the outbox and its JSONL log,
   snapshots, the pure store logic including `LeakRule` (02 §4 steps 1–5).
-- [ ] **K3.4** `TrackerStore` core and the entry actions (02 §4 steps 6–7).
+- [ ] **K3.4** `TrackerStore` core and the entry actions (02 §4 steps 6–7),
+  including the web's refusal of every mutation with no account (I-3), the
+  memory of a tracker write refused for good, and a load run again after a
+  failed first load (02).
 - [ ] **K3.5** Trackers, projects, folders, challenges, social, dashboards,
   singletons, check-ins (02 §4 steps 8–10).
 - [ ] **K3.6** Spaces, connections, auto-share, notifications (02 §4 steps
@@ -448,8 +470,10 @@ across the three specs, not spec by spec (04 §4 "Depends on (other specs)",
     `AppContainer.preview` with a fixed clock at the fixture's moment: the
     iOS counterpart of `scripts/preview/shoot.mjs`, which every screen
     comparison uses.
-- [ ] **A4.4** Sign in, create an account, the landing, not found, and the
-  Keychain token store (11 §10–12; 03 §3). Needs S0.5 deployed.
+- [ ] **A4.4** Sign in, create an account, the landing (the web's board since
+  P7.5), not found, and the Keychain token store (11 §10–12; 03 §3), with
+  C-15's rule that only the app's own authentication session completes a
+  sign-in. Needs S0.5 deployed.
 
 ### Phase 5 · Screens
 
@@ -469,10 +493,18 @@ across the three specs, not spec by spec (04 §4 "Depends on (other specs)",
 - [ ] **A5.13** Groups, challenges, Start something together, leaderboard
   (13 §6–9).
 - [ ] **A5.14** You, achievements, edit profile (13 §10, §13, §15).
-- [ ] **A5.15** Settings and its sheets, invites and referrals, private
-  spaces, blocked accounts (13 §11–12, §14, §16–17). Until N6.5 the Support
-  row shows only to existing supporters, read-only (C-93); the Apple Health
-  row and screen come with N6.3b.
+- [ ] **A5.15** Settings and its sheets, Agent access (I-39), invites and
+  referrals, private spaces, blocked accounts (13 §11–12, §14, §16–17). Until
+  N6.5 the Support row shows only to existing supporters, read-only (C-93);
+  the Apple Health row and screen come with N6.3b.
+- [ ] **A5.16** The signed-out public pages (I-3, the web's D-22 and P6.19): a
+  profile and its tabs, a tracker and its history, a challenge and a check-in
+  (the activity page), read only from the owner's PDS and the public AppView,
+  under one bar with Create an account and Sign in that return to the page;
+  the gate's signed-out branch (`signedOutView`), nothing that writes, and
+  Back to the owner's profile or the landing. Built from the signed-out parts
+  of 11, 12 and 13 and the web's `docs/design/data-map.md` §5.7. After A5.8,
+  A5.11, A5.12 and A5.13.
 
 ### Phase 6 · Native only
 
@@ -526,7 +558,7 @@ across the three specs, not spec by spec (04 §4 "Depends on (other specs)",
   (10 §8, §11).
 - [ ] **F7.2** Shots of every screen on iPhone and iPad in light and dark,
   compared with the artboards. Also the offline, "coming online" (AppView
-  dark) and spaces states.
+  dark), spaces and signed-out public page states.
 - [ ] **F7.3** App Store readiness: privacy manifests (the app's
   `NSPrivacyCollectedDataTypes` of 25 §10.4 and 24 §9.5, 00 §2), the purpose
   strings of 25 §10.6, an entitlements review, a check that the owner's
@@ -547,7 +579,9 @@ across the three specs, not spec by spec (04 §4 "Depends on (other specs)",
 
 `00-conventions.md` §8 lists 49 (I-1 to I-49), each with options and the
 default the build uses until you answer; I-6 and I-12 were decided on
-2026-10-20. These change the most:
+2026-10-20. On 2026-10-31, I-1, I-3 and I-4 took the web's decisions (D-8,
+D-22, D-23), and I-2, I-34, I-35, I-36 and I-39 took what the web built.
+These change the most:
 
 - **I-12 (decided 2026-10-20) Apple Health: a clear opt-in flow (25).**
   Figures from Apple Health stay on the device unless you copy a tracker's
@@ -567,8 +601,13 @@ default the build uses until you answer; I-6 and I-12 were decided on
   link).
 - **I-17 Which Apple Intelligence features ship.** Default: only opt-in
   suggestions, nothing that needs a new artboard.
-- **I-2 The app name** (D-14) and **I-1 the not-encrypted sentence** (D-8),
-  both open on the web too.
+- **I-2 The app name** (D-14), still deferred on the web. Until it is
+  decided the app says "[App name]" where the web does, and its home-screen
+  and Siri name is "Tracker".
+- **I-3 Signed-out visitors on a shared link** (D-22, decided on the web):
+  read-only public pages (A5.16). **I-1 the not-encrypted sentence** (D-8) and
+  **I-4 referral rewards** (D-23) are decided on the web too, and the specs
+  follow them.
 - **I-25 The tab bar.** Default: the native iOS 27 glass tab bar and
   toolbars, with Concept D's flat look for the content.
 
@@ -632,4 +671,19 @@ Things the research could not confirm without Xcode. Each spec's
     I-49, C-83 to C-95, pitfalls 41 and 42, §4.7 for the backend, SQL and
     web files) and into this plan (S0.7, K2.10, K3.7, K3.8, N6.3a, N6.3b,
     N6.5, F7.3, F7.4).
+  - No Swift code in `ios/` yet.
+- 2026-10-31 (Linux cloud session, no Xcode), refreshed against the web:
+  - The web moved from 80b1978 to `origin/main` (efc5032): P6.18's states,
+    P6.19's signed-out public pages and sign-in nonce, P7.1 to P7.5. No
+    lexicon or SQL changed.
+  - The owner asked for parity with the web. `00-conventions.md` §8 now
+    follows the web's decisions D-8, D-22 and D-23 (I-1, I-3, I-4) and what
+    the web built since (I-2, I-34, I-35, I-36, I-39), each dated; C-15 and
+    C-41 require that only the app's own authentication session completes a
+    sign-in (the native form of the web's nonce).
+  - This plan gained A5.16 (the public pages) and Agent access in A5.15;
+    S0.5 and S0.7 are to be built on the web files as they are on
+    `origin/main` (`withError`, the changed `SettingsRows.jsx`).
+  - The spaces and groups sections were left for a later pass: the web is
+    rewriting that layer for a newer protocol alpha and Open Social groups.
   - No Swift code in `ios/` yet.

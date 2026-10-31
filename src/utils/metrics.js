@@ -1,6 +1,10 @@
 // Pure metric helpers derived from a tracker's entries. Entries are
 // { value: { date:'YYYY-MM-DD', value:<scaled int>, ... } }.
 
+// goals.js imports this module too. The cycle is safe: goalReached only calls
+// deriveGoalStatus when it runs, never while the modules load.
+import { deriveGoalStatus } from './goals.js'
+
 function localKey(d) {
   const y = d.getFullYear()
   const m = String(d.getMonth() + 1).padStart(2, '0')
@@ -279,20 +283,16 @@ function startOfWeek(d) {
 }
 
 // ---- share-trigger helpers -------------------------------------------------
-// Whether a numeric goal-style tracker has reached its goal. Direction-aware for
-// targets (increase = climb to / decrease = bring down to); averages meet their
-// `target`. Habits/logbooks/projects don't have a single numeric goal here.
-// Whether a number tracker's REACH goal is met (substrate model): reads the
-// embedded value.goal ({ aggregation, targetValue, direction, startValue }).
-// Non-reach / goalless trackers never "reach".
-export function goalReached(tracker, entries) {
+// Whether a tracker's REACH goal is met, for the "Hit the goal" share trigger.
+// It asks the goal engine (goals.js#deriveGoalStatus), so a post never claims
+// a goal the tracker's page does not show as met: the goal's window ("20 km a
+// week" counts this week only) and basis (a game's "10 matches" counts
+// matches, not a score) are the engine's. Non-reach and goalless trackers
+// never "reach".
+export function goalReached(tracker, entries, { now = new Date() } = {}) {
   const goal = tracker?.value?.goal
   if (!goal || goal.type !== 'reach' || goal.targetValue == null) return false
-  const cur =
-    goal.aggregation === 'mean'
-      ? meanScaled(entries)
-      : targetCurrentScaled(entries, goal.aggregation, goal.startValue || 0)
-  return goal.direction === 'decrease' ? cur <= goal.targetValue : cur >= goal.targetValue
+  return deriveGoalStatus(tracker, entries || [], { now }).met === true
 }
 
 // Highest single scaled value ever logged (0 if none).

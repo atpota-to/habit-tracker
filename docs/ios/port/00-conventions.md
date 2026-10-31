@@ -11,16 +11,21 @@ an alias for the canonical one.
 
 Owner questions are in §8 (I-1 … I-49). I-6 and I-12 were decided by the
 owner on 2026-10-20 (24 and 25 specify them); I-42 to I-49 are the questions
-those two specs raised. The build proceeds on each open one's RECOMMENDED
-default until the owner answers; never block on them, and never "decide" one
-differently in code.
+those two specs raised. On 2026-10-31 the specs were refreshed against the web
+at `origin/main` (efc5032; they were written from 80b1978): parity with the
+web is the goal, so I-1, I-3 and I-4 now carry the web's decisions D-8, D-22
+and D-23, and every default the web has since decided or built differently
+follows the web (each entry dates its change). The build proceeds on each open
+one's RECOMMENDED default until the owner answers; never block on them, and
+never "decide" one differently in code.
 
 Contents: 0 decisions recap · 1 repository layout · 2 targets, identifiers,
 entitlements, Info.plist · 3 canonical core types · 4 module ownership (every
 file, plus the backend, SQL and web files outside `ios/`) · 5 rename table ·
 6 concurrency and platform rules · 7 cross-spec conflicts resolved · 8 owner
-decisions (two decided, the rest still open) · Review notes (critic findings
-rejected or applied with a correction).
+decisions (two decided for iOS, several settled by the web, the rest still
+open) · Review notes (critic findings rejected or applied with a correction,
+and the 2026-10-31 refresh).
 
 ---
 
@@ -901,13 +906,22 @@ public struct ToastAction: Sendable { public let label: String; public let perfo
     public struct Toast: Identifiable, Sendable { public let id: Int; public let message: String; public let kind: ToastKind
                                                   public let action: ToastAction?; public let dismissible: Bool }
     public private(set) var toasts: [Toast] = []
+    public static let actionTTL: Duration = .milliseconds(8000)          // ACTION_TTL
     public init()                                                         // the app constructs it (§3 preamble)
     @discardableResult
     public func push(_ message: String, _ kind: ToastKind = .info, ttl: Duration? = .milliseconds(3500),
-                     action: ToastAction? = nil, dismissible: Bool = true) -> Int      // nil or .zero ttl: stays
+                     action: ToastAction? = nil, dismissible: Bool = true) -> Int
+        // nil or .zero ttl: stays; a timed toast with an action lives max(ttl, actionTTL)
     public func dismiss(_ id: Int)
+    public func hold(_ id: Int, _ held: Bool)   // holdToast: held, its clock stops; let go, it runs on with what was left
+    public func isShowing(_ id: Int) -> Bool    // toastShowing
 }
 ```
+
+`hold` and `actionTTL` follow the web's `src/state/toastStore.js` on
+`origin/main` (added 2026-10-31; WCAG 2.2.1): the web holds a toast while
+focus or the pointer is inside it, and the app holds it while VoiceOver or
+keyboard focus is inside it. A toast with no timer is unaffected.
 
 11's `push(message, type:, ttl: 3.5s, action: (label, handler)?)` and 12's
 `tone:`/seconds are this call: `toasts.push(text, .success, ttl: .milliseconds(2500))`.
@@ -940,7 +954,8 @@ public enum NewTrackerStep: String, Sendable, Hashable, Codable, CaseIterable { 
     public var formStep: FormStep? { get }                                        // nil for .all (the one-page form)
 }
 public enum Paths { /* path builders */ }
-public enum RouteParser { /* recordTarget, tabForPath -> Place, isMe, recordKind, legacy redirects (nav.js) */ }
+public enum RouteParser { /* recordTarget, tabForPath -> Place, isMe, recordKind, publicPageOf (I-3), legacy redirects (nav.js) */ }
+// Util/Shell/GatePhase.swift also ports gate.js#signedOutView: landing | createAccount | public | signIn (I-3)
 
 // App/AppRoute.swift (app; nonisolated per A3)
 nonisolated enum AppRoute: Hashable, Codable, Sendable {
@@ -1230,6 +1245,7 @@ to `ios/Packages/TrackerKit/Sources/TrackerKit/` in §4.1, to the package
 | `Model/Kinds.swift` | `kinds.js`: `SubstrateMeta`, `PresetTile`, `Kinds` | 01 | 05 lists it too (reader only) |
 | `Model/Spaces.swift` | `SpaceType`, `SpacePolicy`, `AppAccess`, `SpaceCopy`, `policyLabel` | 01 | |
 | `Model/Features.swift` | `FeatureFlags` (+ `healthCopying = true`, the App Review fallback of 25 §10.2) | 01 | |
+| `Model/AppWords.swift` | `AppWords` (`name`, `tagline`, `description`: the web's `src/constants/app.js`, 01 §3.16, §4.17; I-2) | 01 | 06 `ShareText.appName`/`.tagline` (they now return `AppWords.name`/`.tagline`) |
 | `Model/RecordOrder.swift` | `byEntryTime`, `byOccurrence`, `byNewest`, `Array.stableSorted(by:)` | 01 | 03 `TrackerSort` in `TrackerService.swift` |
 | `Model/RecordBuilders.swift` | `RecordBuilders` (record shapes, `stripLinkedDone`, `toggledMilestones`, `projectPercent`) | 01 | 03 free `stripLinkedDone`/`projectPercent` |
 | `Model/Schemes.swift` | `ColorSchemeDef`, `ColorSchemes` | 04 | |
@@ -1585,7 +1601,7 @@ its own file.
 
 | Folder | Suites | Owner |
 |---|---|---|
-| `Tests/TrackerKitTests/Model/` | `JSONValueTests`, `OrderedJSONTests`, `LensRoundTripTests`, `CollectionsTests`, `KindsTests`, `SpacesTests`, `RecordOrderTests`, `RecordBuilderTests`, `LexiconFixtureTests` (C-51: from `URL(fileURLWithPath: #filePath).deletingLastPathComponent()` walk up until a directory holds both `lexicons/` and `ios/`, i.e. six levels, `<repo>/lexicons`; skips only when no ancestor contains `ios/` (outside a repo checkout); records an `Issue` when one contains `ios/` but no ancestor holds `lexicons/`) | 01 |
+| `Tests/TrackerKitTests/Model/` | `JSONValueTests`, `OrderedJSONTests`, `LensRoundTripTests`, `CollectionsTests`, `KindsTests`, `SpacesTests`, `AppWordsTests`, `RecordOrderTests`, `RecordBuilderTests`, `LexiconFixtureTests` (C-51: from `URL(fileURLWithPath: #filePath).deletingLastPathComponent()` walk up until a directory holds both `lexicons/` and `ios/`, i.e. six levels, `<repo>/lexicons`; skips only when no ancestor contains `ios/` (outside a repo checkout); records an `Issue` when one contains `ios/` but no ancestor holds `lexicons/`) | 01 |
 | `Tests/TrackerKitTests/Util/Core/` | `JSCalendarTests`, `JSFormatTests` (04); `JSNumberTests`, `JSDateTests` (was `LocalDayTests`), `JSCollationTests` (01); `JSTextTests`, `JSLocaleNumberTests`, `FormURLEncodingTests` (06; absorbs 03 `JSEncodingTests`) | 04, 01, 06 |
 | `Tests/TrackerKitTests/Util/` | 01: `ScaleTests`, `SHA256Tests`, `Base32Tests`, `TIDTests`, `RecordKeyTests`, `SpaceURITests`; 04: `DatesTests`, `DurationTests`, `NumMathTests`, `LabelsTests`, `MetricsTests`, `AnalyticsTests`, `RollupTests`, `GameAnalyticsTests`, `GoalEngineTests`, `GoalFormTests`, `GoalTextTests`, `ReadingsTests`, `LevelingTests`, `LevelTextTests`, `SchemesTests`, `PaceTests`, `TimeTrackingTests`, `TimeEntryTests`, `DatasetTests`, `ProjectTests`, `ProjectStepsTests`, `CompletionsTests`, `CricketTests`, `GameTests`, `GameScorecardTests`, `JournalTests`, `CheckinModelTests`, `CheckinStreakTests`, `CheckinFlowTests`, `CheckinFlowMergeTests`, `CheckinSetupTests`, `RemindersTests`, `PushScheduleParityTests`; 05: every suite of 05 §3.1 with `ChartsTests` → `ChartModelsTests`; 06: every suite of 06 §5; 11: `GatePhaseTests`, `SyncWordsTests`, `PathsTests`, `OverlayQueueTests`, `StateToastRuleTests`, `KeyboardRulesTests`, `ThemeTests`, `LevelClaimTests`, `NextCheckinTests`, `CheckinFlowEngineTests`, `CheckinSetupStateTests`, `AuthWordsTests`; 12: `TrackersViewStateTests`, `FolderSheetDraftTests`, `ChartSheetStateTests`, `TrackerSettingsDraftTests`, `CreateTrackerStateTests`, `GoalFormStateTests`, `ConnectionEditorStateTests`, `ConnectionFormStateTests`, `ProjectStepsEditorTests`, `CategoryListEditorTests`, `GameMatchStateTests`, `CricketTurnTests`, `PhotoViewerStateTests`, `ClockWordsTests`; 13: `SettingsRowsTests`, `ThreadGateTests`, `BlockSetTests`, `ActorSearchTests`, `SupportStatusTests`, `ChallengeBoardsTests`; 24: `SupportSheetModelTests` (in `Util/Social/`, 24 §6.8) (each in the subfolder of its source file) | per owner |
 | `Tests/TrackerKitTests/Store/` | `OutboxTests`, `OutboxLogTests`, `RetryableTests` (absorbs 03 §5.3), `LoadJournalTests`, `LocalOverlayTests`, `ClockResolutionTests`, `LeakRuleTests`, `MilestoneOpsTests`, `CheckinSetupNormalizeTests`, `AutoEntryDiffTests`, `SnapshotTests`, `EntryWriterTests`, `RunningClockStoreTests`, `DrainLoadTests`, `SingletonTests`, `CheckinDeviceStoreTests`, `ComposeRequestsTests`, `SpaceStoreTests`, `ReferralStoreTests`, `SharingStoreTests`, `SmallStoresTests`, `IntentInboxTests`, `HealthOverlayTests` (overlay entries never enqueued or persisted; 25 §9.5 step 3's merge: copied days never counted twice, a manual day wins, held days still show), `StoreSignOutTests`; `EntryWriterTests` includes the case "an edit keeps `createdAt` and never writes `updatedAt`" (01 correction 10); 13: `AppViewTrustTests`, `SocialCachesTests`, `ChallengeListModelTests`, `ChallengeBoardModelTests`, `GroupRowsModelTests`, `LevelingModelTests`; 24: `SupportModelTests` (new, 24 §10.1); 25: `HealthDeviceStoreTests` (25 §9.6 D6: a failed read holds writes until `reload()`) | 02, 13, 24, 25 |
@@ -1615,7 +1631,7 @@ Health needs no server change (25 has no SQL: copied figures are ordinary
 | Path | New or changed | Contents | Owner | Item |
 |---|---|---|---|---|
 | `backend/lib/config.js` | changed | `allowedNativeRedirects`, `isAllowedNativeRedirect`, the opaque-origin guard in `isAllowedFrontend`, `isAllowedRedirect` | 03 §2.5 | S0.5 |
-| `backend/api/oauth/login.js`, `callback.js`, `backend/lib/oauth-client.js` | changed | `isAllowedRedirect`; the native error redirect from `appState`; replay | 03 §2.5 | S0.5 |
+| `backend/api/oauth/login.js`, `callback.js`, `backend/lib/oauth-client.js` | changed | `isAllowedRedirect`; the native error redirect from `appState`, built with `callback.js#withError` (on `origin/main`); replay | 03 §2.5 | S0.5 |
 | `backend/scripts/check-native-auth.mjs` | new | 03 §5.15's checks | 03 | S0.5 |
 | `backend/env.example` | changed | `NATIVE_REDIRECT_URIS=to.atpota.tracker://oauth/callback` (S0.5, C-15); the `APPSTORE_*` block of 24 §5.2 (S0.7) | 03, 24 | S0.5, S0.7 |
 | `sql/025_supporters_apple.sql` | new | private `trackerapp_supporter_entitlements` (Stripe, App Store and Patreon rows), `trackerapp_appstore_accounts`, `trackerapp_appstore_notifications`; `trackerapp_supporters` becomes a public view (`did`, `status`) and 016's table is kept as `trackerapp_supporters_016`; the one ordered write path `trackerapp_apply_entitlement(...)` (service role only). Number: the next free one when it lands | 24 §5.3 | S0.7 |
@@ -1629,6 +1645,20 @@ Health needs no server change (25 has no SQL: copied figures are ordinary
 Deploy order for S0.7 (24 §5.11): the backend first, then `sql/025` the same
 day; the other order loses Stripe events (the old webhook answers 200 on a
 failed upsert into the view).
+
+**Re-derive the web-side patches from `origin/main` (2026-10-31).** 03 §2.5
+and 24 §5.9 were written against 80b1978, and the web has since changed files
+in this table. `callback.js` now builds both error redirects with
+`withError(defaultFrontendUrl, message)` (`URL.searchParams.set('error', …)`,
+2614341): write the native error branch on `withError` rather than on the
+old `` `${defaultFrontendUrl}?error=…` `` lines, and deploy S0.5 with the
+backend redeploy the web's plan already asks for. `SettingsRows.jsx` changed
+84 lines (the `opens()` dialog rows, the `agent` row, `NotLoadedNote`,
+`useLoadRetry`, `handleInHead`); `docs/SUPPORTERS.md` (the Support the app
+row and sheet, "Manage your support") and `docs/design/data-map.md` (rewritten
+throughout; §3.11 is still `supporterService.js`) changed too. Apply 24 §5.9
+and §11.3 to the files as they are on `origin/main`. `backend/lib/config.js`
+changed only by a comment above `client_name`.
 
 ---
 
@@ -2030,7 +2060,7 @@ Apply mechanically; a name not listed keeps its spec's spelling.
 | C-12 | Reminder scheduling: 03 one-shot triggers, earliest 60 in 7 days, `userInfo["url"]`, title from `reminderText`, `.ephemeral` granted vs 11 repeating per time × weekday, "under 64", `userInfo["path"]`, hero-words body | One-shot `UNCalendarNotificationTrigger` (from `cal.gregorian` components) for every moment, `times` and `random` alike; horizon 7 days; cap 60 pending; skip paused and finished occurrences at plan time; identifier `checkin.{id}.{date}.{n}`, thread `checkin-{id}`, `userInfo` = the web payload with `url`; title `Reminders.notificationTitle(name)`, body per I-5; category `CHECKIN` (Start, Later); permission `.authorized/.provisional/.ephemeral` → granted; `remindsHere` = switch on ∧ granted ∧ eligibility ok ∧ requests pending (11); re-plan on launch, foreground, `to.atpota.tracker.refresh`, check-in save, pause, finish, time-zone change, permission change; sign-out removes all `checkin.*` pending and delivered. **Accepted deviation:** native reminders have no fire-time veto (the server's `freshVeto`/`isPausedAt`), so a pause set on another device takes effect here at this device's next `load()`/re-plan; until then an already-planned reminder still fires | repeating triggers cannot express pauses, finished occurrences or per-day `days`; 03 §5.14 has vectors for exactly this plan; payload parity with the web push keeps one router path |
 | C-13 | Toast API: 02 vs 11 vs 12; ToastCenter app-side (10) vs TrackerKit (02, 11) | §3.12 in TrackerKit; drawn by `App/Toasts/ToastHost.swift` with `DesignSystem/Overlays/ToastView.swift` | the store pushes toasts and must not import the app |
 | C-14 | Shell: 11 `PhoneShell` + `PadShell` (NavigationSplitView, custom sidebar) vs 23 `.sidebarAdaptable`; 10 `RootView`; breakpoint 1000px vs size class | `AppRootView` → `PhoneShell` (compact width: `TabView`, four `Tab`s, clock in `tabViewBottomAccessory`) or `PadShell` (regular width: `NavigationSplitView`, `AppSidebar` filling 10's `SidebarColumn`, column width min 220 / ideal 232 / max 260); decided by `horizontalSizeClass`, never idiom or width (I-26 confirms iPad portrait) | 23 defers to 11; Concept D's sidebar carries the check-in Start, which `.sidebarAdaptable` cannot draw |
-| C-15 | Sign-in: 03 `ASWebAuthenticator` vs 23 SwiftUI `WebAuthenticationSession`; callback `tracker://` (03, 11, 13) vs A1 | 03's `ASWebAuthenticator` (`@MainActor`, `prefersEphemeralWebBrowserSession = false`) behind `WebAuthenticator`; callback `to.atpota.tracker://oauth/callback`; no `CFBundleURLTypes` registration (the session intercepts its own scheme; registering would open a hijack surface for other apps' links) | `AuthSession` is built at launch, the SwiftUI value exists only inside a view (23 §6.9); A1/A4 fix the scheme |
+| C-15 | Sign-in: 03 `ASWebAuthenticator` vs 23 SwiftUI `WebAuthenticationSession`; callback `tracker://` (03, 11, 13) vs A1 | 03's `ASWebAuthenticator` (`@MainActor`, `prefersEphemeralWebBrowserSession = false`) behind `WebAuthenticator`; callback `to.atpota.tracker://oauth/callback`; no `CFBundleURLTypes` registration (the session intercepts its own scheme; registering would open a hijack surface for other apps' links). **Only the app's own sign-in completes one (2026-10-31, the web's sign-in nonce):** `AuthSession.completeSignIn(callbackURL:)` takes a URL only from the completion handler of the `ASWebAuthenticationSession` this `AuthSession` started for that sign-in, at most once per started session, and only while it is still the sign-in in flight; a URL reaching the app any other way (`onOpenURL`, `onContinueUserActivity`, a universal link once I-7 adds them, a notification's `userInfo["url"]`, a widget, control or intent URL) never reaches it, and one shaped `to.atpota.tracker://oauth/callback?session=…&did=…` is dropped unread; `RouteParser` removes `session`, `did`, `signin` and `error` (the web's `CALLBACK_PARAMS`) from any address before routing it, as `returnPathFor` and `/s` do on the web | `AuthSession` is built at launch, the SwiftUI value exists only inside a view (23 §6.9); A1/A4 fix the scheme. Until P6.19's review the web took a session from any address carrying `?session=&did=`, so a shared link could sign its visitor into someone else's account (D-22's note); it now takes one only with the one-time `?signin=` nonce its own `signIn()` stored (`oauth-client-backend.js#claimPendingSignIn`). The auth session's own completion is the native equivalent: 03 §2.5's `isAllowedNativeRedirect` refuses a query on the native redirect, so a nonce there would need a backend change |
 | C-16 | Processes: 21 §3.4 needs the store to accept writes from the widget process (controls may run there); 02's outbox has one writer (the app) | Mutating intents declare `allowedExecutionTargets = .main`. When an intent nevertheless runs outside the app process, its `@Dependency` is `InboxIntentService` (TrackerIntents/Shared, §4.2), which never touches the outbox: it appends an `InboxRequest` (§3.17: `id`, `at` ISO, `day`, and one kind per mutating `TrackerIntentService` method: logNumber, setDone(true/false), clearDay, startClock, stopClock, addListEntry) to `inbox/intents.jsonl` through `CoordinatedInboxFile` (`NSFileCoordinator`), updates `SharedClockMirror` optimistically, and posts `InboxSignal`. The app's `IntentInbox` (TrackerKit, Linux-safe over the injected `InboxFile`) drains on launch, foreground and the signal, replaying each request in order through the normal store actions **with the request's `at`/`day`** (02 adds the time parameters listed in §3.17), so a replay hours later records the moment the person acted. Widgets read only `widgets/widget-snapshot.json` (`WidgetSnapshotReader`; written by `App/Effects/WidgetSnapshotWriter.swift` after store changes, debounced, and after each challenge-board read) and the clock and Focus mirrors, never the store snapshot | one writer keeps the JSONL outbox's ordering and coalescing guarantees (02 §3.5); replaying through store actions keeps leak checks, guardrails and toasts in one place; the full snapshot is too large for widget memory; TrackerKit must build on Linux, where neither `NSFileCoordinator` nor Darwin notifications exist; a suspended app runs no handler, so the stamp must travel with the request |
 | C-17 | Keychain group: 21 `keychain-access-groups $(AppIdentifierPrefix)to.atpota.tracker.shared` vs A4 App Group | `kSecAttrAccessGroup = "group.to.atpota.tracker"` with only the application-groups entitlement | A4; one group for files, defaults and Keychain |
 | C-18 | Store root: 02 App Group container; 20 Health caches out of iCloud | store files under the App Group's `Library/Application Support/TrackerStore/`, excluded from backup; Health anchors, any Health overlay cache and the Health device file (C-88) in the app sandbox's Application Support, excluded from backup; no CloudKit or `NSUbiquitousKeyValueStore` anywhere | 20 §8.5 (App Review 5.1.3(ii)); the PDS is the source of truth, like the web's IndexedDB |
@@ -2056,7 +2086,7 @@ Apply mechanically; a name not listed keeps its spec's spelling.
 | C-38 | `UserLevelCache` (03 actor) vs 13's `SocialCaches.userLevels` | `UserLevelCache` stays the one level cache (services use it for feed enrichment); `SocialCaches` (a `@MainActor @Observable` class, 13's first option) reads levels through it and exposes version counters for views | an actor cannot be observed; the services need the cache off the main actor |
 | C-39 | `ConfirmSheet` defined by 13, absent from 10 | lives in `DesignSystem/Overlays/ConfirmSheet.swift` (13's spec), used by 11/12/13; 12's `DeletePhotosSheet` builds on it | one confirm primitive |
 | C-40 | App Intents in a package vs a framework target (21 unverified) | start with the package (`TrackerIntentsPackage` + app/widget packages including it). If Xcode 27's extractor misses package types (intents absent from Shortcuts), move `Sources/TrackerIntents/` unchanged into an Xcode framework target `TrackerIntents` in project.yml and drop the package product; nothing else moves | A1 fallback |
-| C-41 | One `TrackerApp` (11, 20, 21, 23 each sketch one) | one `App/TrackerApp.swift`: `init` builds `AppContainer.shared`, registers `TrackerBackend`, calls `TrackerShortcuts.updateAppShortcutParameters()`; `@UIApplicationDelegateAdaptor(AppDelegate.self)` (Health observers at launch); `WindowGroup { AppRootView() }` with `onOpenURL` (capture `?ref=` first, then `RouteParser`), `onContinueUserActivity`, `scenePhase` (foreground resync 30 s floor, notifications refresh ≤ 1/min, `persistNow` on background), `.backgroundTask(.appRefresh(BackgroundTasks.refreshID))` and `(…healthRefreshID)`, **the only registration of either identifier**: nothing calls `BGTaskScheduler.shared.register` (registering one id twice raises at launch); `BackgroundTasks.scheduleRefresh()`/`scheduleHealthRefresh()` only submit requests. **Notification delegate:** `AppContainer.live()` (run from `TrackerApp.init`) builds `ReminderCenter`, whose `init` assigns `UNUserNotificationCenter.current().delegate` to its strongly held `nonisolated ReminderDelegate` (it hops to `@MainActor` to route `userInfo["url"]`) and calls `registerCategories()`; `AppDelegate.application(_:didFinishLaunchingWithOptions:)` touches `AppContainer.shared` too, so both happen before launch finishes. From N6.5, `AppContainer.live()` also calls `appStore.start()`, so `Transaction.updates` is observed from that same moment (24 §7.1) | Apple requires the delegate before launch finishes (a cold-launch tap is lost otherwise) and the property is weak |
+| C-41 | One `TrackerApp` (11, 20, 21, 23 each sketch one) | one `App/TrackerApp.swift`: `init` builds `AppContainer.shared`, registers `TrackerBackend`, calls `TrackerShortcuts.updateAppShortcutParameters()`; `@UIApplicationDelegateAdaptor(AppDelegate.self)` (Health observers at launch); `WindowGroup { AppRootView() }` with `onOpenURL` (capture `?ref=` first, then `RouteParser`; never `completeSignIn`, C-15), `onContinueUserActivity`, `scenePhase` (foreground resync 30 s floor, notifications refresh ≤ 1/min, `persistNow` on background), `.backgroundTask(.appRefresh(BackgroundTasks.refreshID))` and `(…healthRefreshID)`, **the only registration of either identifier**: nothing calls `BGTaskScheduler.shared.register` (registering one id twice raises at launch); `BackgroundTasks.scheduleRefresh()`/`scheduleHealthRefresh()` only submit requests. **Notification delegate:** `AppContainer.live()` (run from `TrackerApp.init`) builds `ReminderCenter`, whose `init` assigns `UNUserNotificationCenter.current().delegate` to its strongly held `nonisolated ReminderDelegate` (it hops to `@MainActor` to route `userInfo["url"]`) and calls `registerCategories()`; `AppDelegate.application(_:didFinishLaunchingWithOptions:)` touches `AppContainer.shared` too, so both happen before launch finishes. From N6.5, `AppContainer.live()` also calls `appStore.start()`, so `Transaction.updates` is observed from that same moment (24 §7.1) | Apple requires the delegate before launch finishes (a cold-launch tap is lost otherwise) and the property is weak |
 | C-42 | Store API names used by screens (11 `initTrackers`, 13 `getDefaultVisibility()`) | 02's names (`initialize(did:handle:)`, `defaultVisibility`) | 02 owns the API |
 | C-43 | 02 Q3 cold-start overlay | on `initialize`, lay queued outbox ops over the painted snapshot with `LocalOverlay` (an improvement over the JS, never worse) | a lost debounced snapshot write can no longer show pre-edit data offline |
 | C-44 | 02 Q6 background drain | `to.atpota.tracker.refresh` flushes the outbox (inside `beginBackgroundTask`), re-plans reminders, refreshes notifications and the badge, rewrites the widget snapshot; no timer-based retry loop beyond the JS triggers | the JS triggers plus iOS's own scheduling cover it |
@@ -2127,30 +2157,74 @@ answered in §7 and not repeated here.
 resolves; their entries now state the decision. The questions the two specs
 raised are I-42 to I-46 (25) and I-47 to I-49 (24).
 
+**Settled by the web, followed on 2026-10-31.** After these specs were
+written the web's owner decided D-8, D-22 and D-23 (2026-10-20), and the web
+built P6.18's fixes, the signed-out public pages (P6.19), Agent access and
+one constant for the app's name (P7.2). The owner's direction for the refresh
+is parity with the web. So I-1, I-3 and I-4 state the web's decisions, I-32
+and I-37 record rulings the web's owner made, and I-2, I-34, I-35, I-36 and
+I-39 take what the web built as their default; each entry says what it was.
+I-30 records the one web ruling iOS keeps apart from, and why.
+
 **Copy, identity, accounts**
 
-- **I-1 (D-8) The not-encrypted sentence.** Options: the shipped constant
-  ("A space limits who can ask for the data — it is not encryption. Your PDS,
-  and any app you sign in to, can still read it.") or D-8's proposal ("A space
-  limits who can ask for the data. It isn't encrypted: the server that hosts
-  your account, and any app you sign in to, can still read it."). **Default:
-  the shipped constant verbatim (`SpaceCopy.notEncrypted`), one constant every
-  surface reads; switch both apps together when decided.** Touches 01, 10, 11,
-  12, 13, 20 §8.
-- **I-2 (D-14) App name.** Options: a name now, or keep the working title.
-  **Default: `CFBundleDisplayName` = `$(TRACKER_DISPLAY_NAME)` = "Tracker";
-  every web "[App name]" reads one constant from the bundle display name; Siri
-  phrases use `\(.applicationName)`.** Touches 10, 11, 13, 21 §16.4, 23.
-- **I-3 (D-22) Signed-out visitors on a shared link.** Options: sign in first;
-  read-only public pages for profile, tracker, challenge, activity; only the
-  challenge page public. **Default: sign in first (today's behaviour); the
-  router keeps the target across sign-in, and `RouteParser` already resolves
-  those routes so option 2 can be added without route changes.** Touches 11,
-  13, 06.
-- **I-4 (D-23) What referral rewards promise.** Options: only what exists;
-  build what the rungs unlock; drop the ladder. **Default: only what exists
-  (referral XP, recruiter/evangelist/ambassador badges, tier name); no scheme
-  or perk rungs.** Touches 03, 06, 13.
+- **I-1 (D-8) The not-encrypted sentence. DECIDED on the web (owner,
+  2026-10-20: D-8's proposal); followed here 2026-10-31.**
+  `SpaceCopy.notEncrypted` = "A space limits who can ask for the data. It
+  isn’t encrypted: the server that hosts your account, and any app you sign in
+  to, can still read it." (01 §3.15 verbatim: U+2019, no dash), one constant
+  every surface reads. Was: the old shipped constant (01 §3.15 before
+  2026-10-31: "it is not encryption", "Your PDS") until decided. Touches 01,
+  10, 11, 12, 13, 20 §8, 25.
+- **I-2 (D-14) App name.** Still deferred on the web. Options: a name now, or
+  keep the working title. **Default (changed 2026-10-31 to follow the web's
+  P7.2, one constant for the name): every name the app shows or writes reads
+  `AppWords.name` (01 §3.16, §4.17), the web's `APP_NAME`, "[App name]" until
+  D-14: the screens' "[App name]" ("What is [App name]?", the brand, a public
+  page's title), composed posts and link cards, which also read
+  `AppWords.tagline` (the web's `APP_TAGLINE`), so a post from either app
+  names the app the same way. The bundle display name stays
+  `CFBundleDisplayName` = `$(TRACKER_DISPLAY_NAME)` = "Tracker": it is the
+  home-screen label and the name Siri hears in every App Shortcut phrase
+  (`\(.applicationName)`), and a bracketed placeholder can't be spoken. At
+  D-14 set all three: `APP_NAME` on the web (and `backend/lib/config.js`'s
+  `client_name`), `AppWords`, and `TRACKER_DISPLAY_NAME`.** Was: every web
+  "[App name]" read the bundle display name, and 06's posts said "tracker".
+  Whether "[App name]" may appear in real posts before D-14 is an open
+  question on the web too (`docs/design/plan.md`, "Next session" item 3).
+  Touches 01, 06, 10, 11, 13, 21 §16.4, 23.
+- **I-3 (D-22) Signed-out visitors on a shared link. DECIDED on the web
+  (owner, 2026-10-20: option 2, read-only public pages, built in P6.19);
+  followed here 2026-10-31.** Signed out, an address draws by
+  `signedOutView` (`src/app/gate.js`): `/` the landing, `/create-account`
+  Create an account, a public page (`publicPageOf`, `src/app/nav.js`: a
+  profile and its tabs, a tracker's permalink and its `/history`, a challenge
+  or a check-in at `/challenge/…`, `/activity/…` or the record's permalink),
+  else the sign-in at that address, which returns there after signing in (the
+  router keeps the target, as before). A public page reads only what is
+  already public (the owner's PDS and the public AppView, with no viewer
+  DID) and writes nothing: each screen drops its writing controls signed out,
+  the store refuses every mutation with no account before any optimistic
+  change, and the log, report and compose overlays are refused. Likes and
+  replies show as figures; one bar offers Create an account and Sign in, both
+  returning to the page; Back on a cold visit goes to the owner's profile (a
+  tracker, a check-in) or, on a phone, to the landing ("What is [App name]?":
+  a profile, a challenge). A board, a folder, a tracker's `/log` and `/edit`,
+  `/profile`, `/profile/edit` and the `/space/…` form still show the sign-in.
+  On iOS these pages open from any address the app receives while signed out
+  (a universal link once I-7 claims these paths); `RouteParser` already
+  resolves the routes, so they need no route changes. Web sources:
+  `docs/design/data-map.md` §5.7 and the "Signed out" rows of §6.6, §6.9,
+  §6.10, §6.11; `src/app/PublicLayout.jsx`, `PublicBar.jsx`,
+  `hooks/useSignedOut.js`. Was: sign in first. Touches 02 (the no-account
+  guards), 06 (`canEngage` with no viewer is false), 10 (read-only figures,
+  the text-link Back), 11 (the gate, the bar, overlays), 12 (a tracker read
+  signed out), 13 (a profile, a challenge, an activity page).
+- **I-4 (D-23) What referral rewards promise. DECIDED on the web (owner,
+  2026-10-20: only what exists); the default already matched, recorded
+  2026-10-31.** Referral XP, the recruiter, evangelist and ambassador badges
+  and the tier name; no scheme or perk rungs (the web's `referralPerks` still
+  computes them and nothing shows them). Touches 03, 06, 13.
 - **I-5 Reminder copy on iOS.** Options for the privacy sentence: 11's
   "Reminders are set on this device. Their times stay here." or the web's
   server sentence; for the notification: the web push copy (title "Time for
@@ -2172,10 +2246,13 @@ raised are I-42 to I-46 (25) and I-47 to I-49 (24).
   N6.5, the build behaves as the old default (status read-only, C-93). Still
   open: I-47 to I-49. Touches 03, 13, 24.
 - **I-7 Production web origin and universal links.** Options: name the origin
-  and claim `/s`, `/profile/*`, `/space/*` with an AASA file plus
-  `applinks:` (links open the app), or links always open Safari. **Default:
+  and claim `/s`, `/profile/*`, `/challenge/*`, `/activity/*`, `/space/*`
+  with an AASA file plus `applinks:` (links open the app), or links always
+  open Safari. **Default:
   origin from `TRACKER_WEB_APP_URL`; no Associated Domains until the origin and
   AASA exist; `?ref=` capture works for any link the app does receive.**
+  `/challenge/*` and `/activity/*` were added to the options on 2026-10-31:
+  with `/profile/*` they are the addresses I-3's public pages answer.
   Touches 03, 06, 11, 13, 23.
 - **I-8 Sign-out scope.** `/oauth/logout` ends every session of the DID, web
   included. Options: keep; add a this-device-only logout. **Default: keep.**
@@ -2186,7 +2263,11 @@ raised are I-42 to I-46 (25) and I-47 to I-49 (24).
 - **I-10 Callback hardening.** Options: `?session=&did=` in the custom-scheme
   redirect (ASWebAuthenticationSession hands it only to the app); a one-time
   `code` exchanged at `POST /oauth/native/exchange`. **Default: `?session=`
-  for v1; the exchange is a later backend change.** Touches 03.
+  for v1; the exchange is a later backend change.** Either way C-15's rule
+  holds and is not an option (2026-10-31, after the web's sign-in nonce): only
+  the URL the app's own `ASWebAuthenticationSession` hands back completes a
+  sign-in, once; a callback-shaped URL reaching the app any other way is
+  dropped unread. Touches 03, 11.
 - **I-11 Custom AppView and PLC overrides in iOS Settings.** Options: expose;
   keep them KV-only. **Default: not exposed (keys honoured for debugging).**
   Touches 03, 13.
@@ -2354,7 +2435,12 @@ raised are I-42 to I-46 (25) and I-47 to I-49 (24).
   the 96/84/76pt display numbers. Options: add a 2pt ink ring or underline /
   accept; 44pt rows / accept; caps at `.xxxLarge` with scale-down / uncapped.
   **Default: add the 2pt ink underline on the selected segment; 44pt Ledger
-  rows; keep the caps.** Touches 10, 11.
+  rows; keep the caps.** Recorded 2026-10-31: the web's owner ruled that its
+  ledger row names stay 37px (spec.md §10 item 12, 2026-10-20) because the web
+  ledger is a desktop list read with a pointer; iOS keeps 44pt rows because
+  its ledger is touched, on iPad as on iPhone, so this is not a parity gap.
+  The selected-segment and current-pill contrast is still open on the web
+  (spec.md §10 item 20). Touches 10, 11.
 - **I-31 Keyboard-shortcuts row on iPhone.** Options: hidden unless a hardware
   keyboard is attached; always shown. **Default: hidden on iPhone without a
   hardware keyboard; always shown on iPad.** Touches 11, 13.
@@ -2363,7 +2449,9 @@ raised are I-42 to I-46 (25) and I-47 to I-49 (24).
 
 - **I-32 Artboard vs build copy** (D6 "Log a run" vs "Log {name}", "7 runs" vs
   "7 days", Arrange on the default board, D10's "Leave both off…" line).
-  **Default: the build's words.** Touches 12.
+  **Default: the build's words.** The first is decided on the web (owner,
+  2026-10-20, spec.md's `Button` entry): a tracker's main action reads "Log"
+  and its name as typed ("Log Run"), recorded 2026-10-31. Touches 12.
 - **I-33 Straight vs curly apostrophes** in a few build strings. **Default: as
   the web ships them (tests compare text); normalise both apps together.**
   Touches 10, 11, 12, 13.
@@ -2371,22 +2459,49 @@ raised are I-42 to I-46 (25) and I-47 to I-49 (24).
   error, the unknown-joiners end-date hint, worn-badge and referral privacy
   sentences, the per-mode "Use it for all" toasts, the Achievements XP note,
   the "also counts for another challenge" leave wording, "This profile isn’t
-  available"). **Default: ship the proposed words.** Touches 11, 12, 13.
-- **I-35 Profile field vocabulary.** Options: Photo/Bio (Edit profile) or
-  picture/About you (first run). **Default: keep each screen's web words.**
+  available"). **Default (changed 2026-10-31): the words the web shipped for
+  each fix (P6.18, #158), which the screen specs quote from `origin/main`;**
+  for example the leaderboard's "The social feed didn’t answer just now. Your
+  own level is below.", `utils/challengeEdit.js`'s `LOCK.unknown` "Fixed
+  until who has joined can be read.", `utils/youSettings.js#engagementAppliedWords`
+  and `#xpDifferenceWords`, and `leaveModel`'s words. Was: ship the proposed
+  words. Touches 11, 12, 13.
+- **I-35 Profile field vocabulary. Settled by the web (P6.18), followed
+  2026-10-31.** Edit profile and first run's profile step both say "Picture"
+  and "About you" (Edit profile: "Choose a picture", "Choose another
+  picture", "Remove picture", "Your Bluesky picture shows instead."). Was:
+  keep each screen's web words (then Photo/Bio and picture/About you).
   Touches 11, 13.
 - **I-36 First-run "How your data works" disclosure and the DataLevels space
-  card.** Options: keep as the web; drop the repeated disclosure; hide the space
-  card where spaces are unsupported. **Default: keep the disclosure; hide the
-  space card when `SpaceStore.supported` is false.** Touches 11.
-- **I-37 The sum-goal rule.** The check-in amount card sets the day's total;
-  the log sheet adds to the day for sum goals. **Default: keep both behaviours
-  behind one TrackerKit function, as the web does.** Touches 04, 11.
+  card. Settled by the web (P6.18), followed 2026-10-31.** First run's setup
+  step has no disclosure (its one sentence under the visibility picks says the
+  same); `DataLevels` is the landing's alone and always draws all three
+  cards, the space card reading "Only the people in it can ask for it. Spaces
+  are new, so you may not be able to make one yet." then
+  `SpaceCopy.notEncrypted`, because the landing can't know whether a
+  visitor's account gets spaces (`src/screens/landing/DataLevels.jsx`). Was:
+  keep the disclosure; hide the space card when `SpaceStore.supported` is
+  false. Touches 11.
+- **I-37 The sum-goal rule. DECIDED on the web (owner, 2026-10-20, spec.md
+  §5 and "Amounts outside a check-in"); the default already matched, recorded
+  2026-10-31.** The check-in amount card always writes the day's total;
+  outside a check-in (the log sheet, a tracker's page and its quick picks) an
+  amount adds to the day for a sum goal. **Keep both behaviours behind one
+  TrackerKit function, as the web does.** Touches 04, 11.
 - **I-38 Friends strip vs Groups at a day's edge.** Options: port faithfully;
   build the strip's lifecycle from `phaseOf`/`whenWords`. **Default: port
   faithfully.** Touches 06, 13.
-- **I-39 Agent instructions (SKILL.md export) in iOS v1.** **Default: not in v1
-  (no web screen uses it); the TrackerKit port stays tested.** Touches 05, 13.
+- **I-39 Agent instructions (SKILL.md export) in iOS v1.** **Default (changed
+  2026-10-31 to follow the web, which built it in P6.18): an Agent access row
+  in Settings (the Settings page only, not You) opening a sheet that copies
+  the instructions or saves them as `SKILL.md` (on iOS through the system's
+  share or save sheet), naming the handle, DID, host and the trackers logged
+  by hand (`loggableTrackers`: number, time, list and dataset; never archived,
+  connected or in a space, and the sheet says how many were left out for
+  being in a space).** Web sources: `src/screens/settings/AgentSheet.jsx`,
+  `utils/agentInstructions.js`, `utils/youSettings.js`
+  (`AGENT_ACCESS_WORDS`, `agentTrackersWords`, `agentSpaceWords`). Was: not
+  in v1 (no web screen used it). Touches 05, 13.
 
 **Lexicon and web-parity fixes (both apps, or keep)**
 
@@ -2450,3 +2565,38 @@ a correction, or rejected, one line each:
 - §6.3's import rule for StoreKit and HealthKitUI is derived from 24 §7 ("the one StoreKit owner"), 24 §8.2 (`manageSubscriptionsSheet` on the sheet), pitfall 41 and 25 §9.7.
 - The earlier note above naming `health.syncHere` as a `UserDefaults` key is superseded by C-88; 25 moved it into `health-device.json` because `UserDefaults` is backed up.
 - §1.1's "`scripts/` is not changed by the port" now says Swift port: S0.7 is a web change and adds a `sources` case to `scripts/check-referrals.mjs` (24 §5.9).
+
+**Refresh against the web at `origin/main` (2026-10-31).** These conventions
+were written from the web at 80b1978 (2026-10-19); the web is now at efc5032
+(71 commits: P6.18's states, P6.19's public pages and sign-in nonce, P7.1 to
+P7.5). No lexicon or SQL changed. Each item was checked against the source on
+`origin/main`, one line each:
+
+- §8 I-1, I-3 and I-4 state the web's decisions D-8, D-22 and D-23 (owner,
+  2026-10-20). I-3 changes the default from "sign in first" to the web's
+  read-only public pages; I-1 quotes the new `SPACE_COPY.notEncrypted`.
+- §8 I-2, I-34, I-35, I-36 and I-39 now default to what the web built (one
+  name constant, `AppWords`, while the bundle display name stays "Tracker" for
+  Siri; the shipped p618 words; "Picture" and "About you"; no first-run
+  disclosure and an always-drawn space card; Agent access in Settings). I-32
+  and I-37 record the web owner's rulings; I-30 records why iOS keeps 44pt
+  ledger rows; I-7's options add `/challenge/*` and `/activity/*`; I-10 points
+  at C-15.
+- §7 C-15 and C-41: a sign-in completes only from the app's own
+  `ASWebAuthenticationSession` answer, once; any other callback-shaped URL is
+  dropped and the trip's params never reach the router. This is the native
+  form of the web's `?signin=` nonce (2614341), a security fix.
+- §3.12 `ToastCenter` gains `actionTTL`, `hold` and `isShowing` (the web's
+  `ACTION_TTL`, `holdToast`, `toastShowing`); §3.14 names `publicPageOf` and
+  `signedOutView`.
+- §4.1 and §4.6 add `Model/AppWords.swift` and `AppWordsTests` (01 §3.16,
+  §4.17); §4.7 says the S0.5 and S0.7 web-side patches must be re-derived
+  from `origin/main` (`withError` in `callback.js`, the changed
+  `SettingsRows.jsx`, `docs/SUPPORTERS.md` and `data-map.md`).
+- C-32 and C-75 are unchanged: the web now does what they rule (`soloFigure`
+  and `deriveStats` take the moment; `remindsHere` needs the switch and the
+  permission), so they are no longer deviations.
+- Left for the spaces pass (unchanged on purpose): §3.3 `RepoRecord.space`,
+  §3.7's space calls, the space files of §4.1, §5's space renames, C-28,
+  C-36, C-61 and the space owner questions (I-21, I-22, I-42's space option,
+  I-46).

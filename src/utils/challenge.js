@@ -5,6 +5,7 @@
 import { SUBSTRATE_ORDER, isChallengeEligible, substrateOf } from '../constants/kinds.js'
 import { spaceOfUri } from './spaceUri.js'
 import { astVars, rollupAstsFor } from './dataset.js'
+import { dayKey, parseDayKey } from './dates.js'
 
 // A short human label for how a challenge ranks participants, derived from its
 // substrate + goal (parallels src/utils/goals.js goal types).
@@ -22,12 +23,20 @@ export function rankDescriptor(value) {
   return 'Ranked by goal'
 }
 
-// Lifecycle bucket from the challenge window vs now: 'upcoming' | 'active' | 'ended'.
+// A stored challenge date's day: its date part, which a challenge writes as
+// noon UTC on the chosen day (groups.js#dayIso), so it is that day everywhere.
+const dayPart = (iso) => /^(\d{4}-\d{2}-\d{2})/.exec(String(iso || ''))?.[1] || ''
+
+// Lifecycle bucket from the challenge window vs now: 'upcoming' | 'active' |
+// 'ended', by local days, so a challenge runs all of its first and last day
+// (comparing the stored instants would end it at noon UTC on its last day).
+// The same rule as groups.js#phaseOf.
 export function challengeLifecycle(value, now = new Date()) {
-  const start = value?.startDate ? new Date(value.startDate) : null
-  const end = value?.endDate ? new Date(value.endDate) : null
-  if (start && now < start) return 'upcoming'
-  if (end && now > end) return 'ended'
+  const today = dayKey(now instanceof Date ? now : new Date(now))
+  const start = dayPart(value?.startDate)
+  const end = dayPart(value?.endDate)
+  if (start && today < start) return 'upcoming'
+  if (end && today > end) return 'ended'
   return 'active'
 }
 
@@ -43,7 +52,7 @@ export const LIFECYCLE_LABEL = { upcoming: 'Upcoming', active: 'Active', ended: 
  * pulled out of a group space — same engine, same numbers, wherever the data
  * came from. Returns the `deriveGoalStatus` shape, or a project-shaped summary.
  */
-export function challengeProgressFor(challengeValue, tracker, entries, { substrateOf, deriveGoalStatus }) {
+export function challengeProgressFor(challengeValue, tracker, entries, { substrateOf, deriveGoalStatus, now = new Date() }) {
   if (!challengeValue || !tracker) return null
   const start = challengeValue.startDate ? String(challengeValue.startDate).slice(0, 10) : '0000-00-00'
   const end = challengeValue.endDate ? String(challengeValue.endDate).slice(0, 10) : '9999-12-31'
@@ -75,7 +84,14 @@ export function challengeProgressFor(challengeValue, tracker, entries, { substra
   // against the same objective even if they bound a tracker with a different one.
   const goal = challengeValue.goal
   const shim = goal && goal.type ? { ...tracker, value: { ...tracker.value, goal } } : tracker
-  return deriveGoalStatus(shim, within)
+  // An ended challenge is read as it stood at the close of its last day: read
+  // from today, a streak walks back from a day after the window and a limit or
+  // a period goal reads an empty current period.
+  const clock = now instanceof Date ? now : new Date(now)
+  const close = parseDayKey(end)
+  close.setHours(23, 59, 59, 999)
+  const at = Number.isFinite(close.getTime()) && close < clock ? close : clock
+  return deriveGoalStatus(shim, within, { now: at })
 }
 
 /** Rank participants by progress, most-complete first. Ties keep input order. */

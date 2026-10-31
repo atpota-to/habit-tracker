@@ -45,7 +45,8 @@ This spec builds on:
   `jsTruthy`, `jsLocaleCompare`, `stableSorted(by:)`, `JSDate.parse`,
   `SpaceURI` (`isSpaceUri`, `parse`, `spaceOf`, `rkeyOf`, `buildSpaceUri`,
   `buildSpaceRecordUri`, `sameRepo`), `buildAtUri`, `TrackerCollection` /
-  `TRACKER_COLLECTIONS`, `SpaceCopy`.
+  `TRACKER_COLLECTIONS`, `SpaceCopy`, `AppWords` (`name`, `tagline`: the
+  web's `src/constants/app.js`).
 - `04-utils-core.md`: `JSCalendar` (local time, `dayKey`, `parseLocal`,
   `startOfDay`, `addingDays`), `JSFormat.formatNum` / `formatReading` /
   `pluralize`, `DateWords` (+ `DateTemplate`), `DurationText.formatDuration` /
@@ -68,6 +69,10 @@ This spec builds on:
   `Drafts.buildFields(_:now:) -> JSONObject`. This file writes them
   `TrackerDraft.clampText` / `TrackerDraft.buildFields` below; read those as
   the `Drafts` functions (naming conflict logged in the verification log).
+  Also 05's `OwnRecordsState` (`known`, `wait`, `offline`, `failed`: the web's
+  `utils/ownRecords.js#ownRecordsState`, how far the store's lists of your own
+  follows and likes can be read as the whole of them), which the like and
+  reply gates take.
 - `13-screens-social-you.md` §20: the screen side lists these modules by the
   TrackerKit type names used below (with three renames, section 6).
 
@@ -127,10 +132,17 @@ unmarked rows ran with the default `en-US` locale. Swift tests pin
    first 10 characters.
 7. **The engagement gate fails safe.** `following` and `mutuals` need the
    owner→viewer follow edge, which only the AppView knows; `nil` (unknown) or
-   `false` denies. A logged-out viewer passes only `everyone`. The owner always
-   passes. An unknown or missing mode is `everyone`. Full truth table in 2.10.
+   `false` denies. A signed-out viewer passes no mode at all, `everyone`
+   included: a like or a reply is a record in your own repo, so it needs an
+   account (the signed-out public pages, D-22). The owner always passes. An
+   unknown or missing mode is `everyone`. Until the store has read your own
+   follows, a gate that needs your follow and does not find it says why it
+   waits (`FOLLOWS_UNKNOWN`) instead of saying you don't follow them. Full
+   truth table in 2.10.
 8. **Like counts fold in your local tap without double counting.**
-   `count = max(0, appViewLikeCount + (likedLocally ? 1 : 0) - (likedByMe ? 1 : 0))`.
+   `count = max(0, appViewLikeCount + (liked ? 1 : 0) - (likedByMe ? 1 : 0))`,
+   where `liked` is your local like, or, until the store has read your likes,
+   the AppView's `likedByMe` unless you took it back this session (2.10).
 9. **Feed cards cluster on the card's newest item, not the chain.** A
    person's free-standing entries join their latest card when on the same local
    day and `card.newest - t <= 60 min`; entries 40 minutes apart in a chain
@@ -160,7 +172,11 @@ unmarked rows ran with the default `en-US` locale. Swift tests pin
     `“ ”` around names and quotes, U+2026 `…`, U+00B7 `·` (always with a space
     either side), U+2013 `–` in date ranges (` – `), U+00D7 `×` in dataset rows.
     No em dash (U+2014) anywhere except `formatReading`'s default dash, which
-    nothing here reaches. The app name is the literal `tracker` (`APP_NAME`).
+    nothing here reaches. The app name is `AppWords.name` (01 §4.17, the web's
+    `APP_NAME` from `src/constants/app.js`, `[App name]` until D-14) and the
+    tagline `AppWords.tagline` (`APP_TAGLINE`, `Check in once or twice a day.
+    Track anything.`), with one exception: `shareBoard.js` keeps its own copy
+    of the old tagline (2.18).
 14. **Nothing here is public that the web would keep private.**
     `shareableTracker` (public visibility AND not in a space),
     `myFeedItems` (public tracker outside any space, and an entry whose own
@@ -229,16 +245,16 @@ One line per export: `name(signature)`: purpose. "→" is the return.
 - `rowWords(schema, fields)` → string: "Squat · 5 × 5 · 80 kg".
 - `occurrenceIndex(records, config)` → `(item) => occ | null`.
 - `clusterItems(items, { occurrenceOf, gapMin, leads })` → cards.
-- `cardLikes(card, likes)` → `{ liked, count, likedUris }`.
+- `cardLikes(card, likes, { known, unliked })` → `{ liked, count, likedUris }`.
 - `answerableItem(it)` → bool.
 - `hasCounts(it)` → bool.
 - `withCounts(items, counts)` → items (same array when nothing filled).
-- `cardFigures(card, likes, { known, thread, needThread, countsReady, threadCount })` → `{ liked, likedUris, likes, replies }`.
+- `cardFigures(card, likes, { known, likesKnown, unliked, thread, needThread, countsReady, threadCount })` → `{ liked, likedUris, likes, replies }`.
 - `listWords(names)` → "Run, Water and Stretch".
 - `entryNames(items)` → `[{ short, long }]`.
 - `offProfileWords(off, total)` → string | undefined.
 - `cardWords(card, now)` → `{ meta, chips, notes, shown }`.
-- `cardGate(card, { viewerDid, follows, edge })` → `{ allowed, reason, needsEdge }`.
+- `cardGate(card, { viewerDid, follows, edge, own })` → `{ allowed, reason, needsEdge }`.
 - `mergeOwnItems(appItems, ownItems)` → items.
 - `dailyTarget(tracker)` → real | null.
 - `decorateOwnItem(item, tracker, defaultEngagement)` → item.
@@ -303,7 +319,7 @@ Window: `dayOf(iso)`, `dayIso(key)`, `phaseOf(v, now)`, `windowDays(v, now)` →
 `{ total, elapsed, left, startsIn }`, `whenWords(v, now)`, `longDay(key)`,
 `dayMonth(key)`, `monthOf(key)`, `wholeMonth(v)`.
 Rule: `fmtFor(v, kind)` → formatter, `hasTarget(v)`, `whatWords(v)`,
-`ruleLine(v)`, `ruleSentence(v, now)`, `rowSubtitle(v, now)`.
+`ruleLine(v)`, `ruleSentence(v, now)`, `rowLine(v, now)` → `{ rule, when, words }`.
 Colour: `challengeColor(challenge, tracker)`, `colorTrackerFor(challenge, tracker, trackers, spaceOf)`,
 `challengeGlyph(v, trackerGlyph)`.
 Ranks: `rankOrder(v)`, `rankRows(rows, v)`, `gapWords(ranked, v, fmt, unit)`.
@@ -367,9 +383,10 @@ Starting: `SCRATCH_KINDS`, `sourceTrackers(trackers)`, `metricOf(draft, trackers
 
 ### 1.13 `challengeEdit.js`
 
-`LOCK` (5 strings), `othersJoined(count, ownerIn)`, `targetField(v)`,
+`LOCK` (6 strings), `othersJoined(count, ownerIn)`, `targetField(v)`,
 `targetToStored(v, real)`, `editModel(challenge, { now, others })`,
-`editFields(challenge, draft, model)`, `leaveModel({ challenge, participation, tracker, entries })`.
+`editFields(challenge, draft, model)`,
+`leaveModel({ challenge, participation, tracker, entries, participations, nameOf })` → `{ copy, entries, label, also, note }`.
 
 ### 1.14 `challengeView.js`
 
@@ -385,7 +402,8 @@ Starting: `SCRATCH_KINDS`, `sourceTrackers(trackers)`, `metricOf(draft, trackers
 `engagementLabel(mode)`, `effectiveEngagement(tracker)`,
 `engagementToSave(mode)`, `engagementOptions(defaultMode)`,
 `canEngage({ ownerDid, viewerDid, mode, rel })`, `needsOwnerEdge(mode)`,
-`engagementBlockedReason(mode)`, `likeCountWithLocal(item, likes, uri)`.
+`needsViewerEdge(mode)`, `FOLLOWS_UNKNOWN`, `FOLLOW_WAITS`,
+`engagementBlockedReason(mode)`, `likeCountWithLocal(item, likes, uri, { known, unliked })`.
 
 ### 1.16 `moderation.js`
 
@@ -422,7 +440,7 @@ Starting: `SCRATCH_KINDS`, `sourceTrackers(trackers)`, `metricOf(draft, trackers
 
 ### 1.21 `shareText.js`
 
-`APP_NAME = 'tracker'`, `logPostText({...})`, `logCardEmbed({...})`,
+`APP_NAME` (re-exported from `constants/app.js`), `logPostText({...})`, `logCardEmbed({...})`,
 `accountabilityPost({...})` → `{ message, embed, link, ogImageUrl }`,
 `challengeInviteText({...})` (legacy "league" words, kept), `challengeCardEmbed({...})`
 (legacy), `referralInviteText()`, `inviteCardEmbed({ link, handle })`,
@@ -452,9 +470,9 @@ Starting: `SCRATCH_KINDS`, `sourceTrackers(trackers)`, `metricOf(draft, trackers
 
 ### 1.23 `shareBoard.js`
 
-`chartShareable(widget, tracker, entries)`, `chartLine(widget, tracker, entries)`,
-`chartSharePayload({ widget, tracker, entries, session })`,
-`boardSharePayload({ dashboard, widgets, trackers, entriesByTracker, session })`.
+`chartShareable(widget, tracker, entries, now)`, `chartLine(widget, tracker, entries, now)`,
+`chartSharePayload({ widget, tracker, entries, session, now })`,
+`boardSharePayload({ dashboard, widgets, trackers, entriesByTracker, session, now })`.
 
 ### 1.24 `shareLog.js`
 
@@ -552,9 +570,9 @@ Where each length is used (exhaustive for this scope):
   pre-round) `friendsProfile.fmt`.
 - `n.toLocaleString()` with no options = `formatNum` (max 3 digits). Used by
   `friendsFeed.itemReading` counter target, `friendsGroups.featuredLine`,
-  `friendsProfile.countWords`, `challengeEdit.leaveModel`.
-- `c.toLocaleString('en-GB')` in `referrals.countWords` is **pinned to en-GB**,
-  whatever the device locale (`1200` → `"1,200"`).
+  `friendsProfile.countWords`, `challengeEdit.leaveModel`, and
+  `referrals.countWords` (the device locale: `1200` → `"1,200"` in en-GB and
+  en-US, `"1.200"` in de-DE; it was pinned to en-GB before 2026-10-31).
 - `Math.round(x)` = `jsRound` (floor(x + 0.5) semantics, half toward +∞).
   `Math.trunc` = `.rounded(.towardZero)`. `Math.floor` = `.rounded(.down)`.
 - `Number(x)` coercions on JSON values: `jsNumber` (01-model): `null` → 0,
@@ -947,9 +965,13 @@ stable sort cards by at desc, then newest desc
 recently **created** free card only. Items of one person with an occurrence
 and without one never share a card.
 
-**`cardLikes(card, likes = [])`**: over `card.items` skipping no-`uri`, `live`,
-milestone items: `r = likeCountWithLocal(it, likes, it.uri)`; `count += r.count`;
+**`cardLikes(card, likes = [], { known = true, unliked = null })`**: over
+`card.items` skipping no-`uri`, `live`, milestone items:
+`r = likeCountWithLocal(it, likes, it.uri, { known, unliked })`; `count += r.count`;
 `r.liked` → push uri. `{ liked: likedUris.length > 0, count, likedUris }`.
+`known` is false until the store has read your likes (05's
+`OwnRecordsState` is not `known`); `unliked` is the set of subjects you took
+back this session (the web's `hooks/useUnliked.js`).
 
 **`answerableItem(it)`** = `!!it.uri && !it.live && it.type !== 'milestone'`.
 **`hasCounts(it)`** = `typeof it.likeCount === 'number'` (Swift: `likeCount != nil`).
@@ -958,18 +980,27 @@ milestone items: `r = likeCountWithLocal(it, likes, it.uri)`; `count += r.count`
 a `uri` and no counts, `c = counts.get(uri)`; found → copy with
 `likeCount: Number(c.likeCount) || 0, likedByMe: !!c.likedByMe, commentCount: Number(c.commentCount) || 0`.
 
-**`cardFigures(card, likes, { known = true, thread = null, needThread = false, countsReady = true, threadCount = 0 })`**:
+**`cardFigures(card, likes, { known = true, likesKnown = true, unliked = null, thread = null, needThread = false, countsReady = true, threadCount = 0 })`**:
 
 ```
-agg = cardLikes(card, likes); base = { liked: agg.liked, likedUris: agg.likedUris }
+agg = cardLikes(card, likes, { known: likesKnown, unliked }); base = { liked: agg.liked, likedUris: agg.likedUris }
 !known                    → { ...base, likes: null, replies: null }
-thread && thread.loaded   → leadOwn = answerableItem(lead) ? likeCountWithLocal(lead, likes).count : 0
+thread && thread.loaded   → leadOwn = answerableItem(lead) ? likeCountWithLocal(lead, likes, lead.uri, { known: likesKnown, unliked }).count : 0
+                            leadLiked = !!thread.liked && answerableItem(lead)    // the thread's own word on your like of the lead
+                            liked: base.liked || leadLiked
+                            likedUris: leadLiked && lead.uri not in base.likedUris ? [...base.likedUris, lead.uri] : base.likedUris
                             likes: countsReady ? max(0, agg.count - leadOwn + (Number(thread.likeCount) || 0)) : null
                             replies: max(0, Number(thread.replies) || 0)
 needThread                → likes: null, replies: null
 else                      → likes: countsReady ? agg.count : null
                             replies: max(Number(lead?.commentCount) || 0, Number(threadCount) || 0)
 ```
+
+Two different "known"s: `known` says whether the figures can be printed at
+all (the AppView's counts); `likesKnown` and `unliked` are `cardLikes`' (has
+the store read your likes, and what you took back). `thread.liked` is the
+open thread's own reading of your like (`ThreadReading.liked`), which counts
+as pressed whether or not the store has read your likes.
 
 **`listWords(names)`**: drop falsy; 0 → `''`; 1 → it; else
 `${all but last joined ', '} and ${last}` (no Oxford comma).

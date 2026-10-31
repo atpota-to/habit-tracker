@@ -188,19 +188,31 @@ function deriveStreak(tracker, entries, goal, now) {
 
 function deriveReach(goal, series, outputScale, targetScale, unit, now) {
   const agg = series.basisCount ? 'sum' : goal.aggregation || 'latest'
+  const hasStart = goal.startValue != null && Number.isFinite(Number(goal.startValue))
   const startScaled = Number(goal.startValue) || 0
   // `scope`/`period` narrow the entries to the current period. They were only
   // honoured for `mean`; a summed reach ("20 km a week") needs the same window,
   // and the shared #goal def already carries the fields for every aggregation.
   // `latest` is a single reading, so a window changes nothing for it.
   const scoped = goal.scope && agg !== 'latest' ? entriesInScope(series.list, goal, now) : series.list
-  const raw = agg === 'mean' ? meanScaled(scoped) : targetCurrentScaled(scoped, agg, startScaled)
-  const currentReal = fromStored(raw, outputScale)
+  const empty = !(scoped || []).length
   const targetReal = fromStored(Number(goal.targetValue) || 0, targetScale)
   const startReal = fromStored(startScaled, targetScale)
   const direction = goal.direction || 'increase'
-  const met = direction === 'increase' ? currentReal >= targetReal : currentReal <= targetReal
   const disp = series.fmt || round
+  // No reading is not a 0: a latest goal with nothing logged (and no start
+  // value to stand in) or a mean with nothing in its window has no figure. A
+  // 0 would read "down to 70 kg" as met before the first weigh-in, tick a
+  // step linked to it and rank a member who never logged first. A sum of
+  // nothing is a real 0.
+  if (empty && (agg === 'mean' || (agg === 'latest' && !hasStart))) {
+    return shape({ type: 'reach', met: false, progress: 0, current: null, target: targetReal, unit, direction, label: 'no logs yet' })
+  }
+  // The start value stands in for a latest reading until there is one. It is
+  // stored at the target's scale, which is not the series' for a dataset field.
+  const raw = agg === 'mean' ? meanScaled(scoped) : targetCurrentScaled(scoped, agg, startScaled)
+  const currentReal = empty && agg === 'latest' ? startReal : fromStored(raw, outputScale)
+  const met = direction === 'increase' ? currentReal >= targetReal : currentReal <= targetReal
   return shape({
     type: 'reach',
     met,

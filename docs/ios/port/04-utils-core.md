@@ -2578,7 +2578,7 @@ weekWindow(now, now)`; `thisWeek = between(Mon, Sun)`.
 | game | `${thisWeek.length} played · ${wins this week} won${auto}` |
 | project | `${done} of ${total} steps` (`projectSteps(tracker, ctx, 'readings.trackerReading')`) |
 | number counter | `target = paceFor(t)`; `n = today's real or 0`; target ? `${fmtReal(n)} of ${fmtShort(target)} today${auto}` : `${fmtReal(n)} today${auto}` |
-| number toggle | period = habitPeriod; within = entries in that period; kept = value > 0; `${kept} of ${within.length || kept} done ${PERIOD_THIS[period] || 'today'}${auto}` |
+| number toggle | period = habitPeriod; `scope = PERIOD_THIS[period] \|\| 'today'`; within = entries in that period; kept = value > 0; `of = goal.type === 'streak' ? habitTarget(t) : within.length`; `!of` → `Not done yet ${scope}${auto}`; `kept > of` → `${kept} done ${scope}${auto}`; else `${kept} of ${of} done ${scope}${auto}` (never "0 of 0") |
 | number rating | today logged → `${word ? `${word} · ` : ''}${fmtReal(today)}${auto}` else `Not rated today${auto}` |
 | number, reach goal with target | `${withUnit(`${fmtReal(status.current ?? 0)} of ${fmtShort(target)}`, unit)}${auto}` (`deriveGoalStatus(..., { now })`) |
 | number, logged today | `${withUnit(fmtReal(today), unit)} today${auto}` |
@@ -2618,8 +2618,8 @@ last entry of today); `withUnit(s, unit) = `${s}${unit ? ` ${unit}` : ''}``.
   time → `secs = today + max(0, liveSeconds)`; 0 → null; `{ fig: formatDurationPadded, sub: 'today' }`.
   project → no milestones → null; `{ fig: `${done} of ${total}`, sub: 'steps' }`.
   list/dataset/game → entries Monday..today; 0 → null; `{ fig: String(n), sub: 'note(s) this week' | 'row(s) this week' | 'played this week' }`.
-  number → `status = deriveGoalStatus(tracker, entries)` (**no `now` passed: the
-  real clock**; Swift passes `now`); reach with a finite target > 0 →
+  number → `status = deriveGoalStatus(tracker, entries, { now })` (the
+  moment passed in, as Swift does); reach with a finite target > 0 →
   `{ fig: `${fmtReal(current ?? 0)} of ${fmtShort(target)}`, sub: `${unit || 'so far'} ${scope}` }`
   with `scope = aggregation 'latest' || freq 'daily' ? 'today' : `this ${PERIOD_LABEL[freq] || 'week'}``;
   else the last entry today (none or non-finite → null); counter with a pace →
@@ -2866,8 +2866,10 @@ directly (the JS probes the closure; same answers: 1, 3, 10). The icons
 #### 2.14.4 `deriveStats(state)`
 
 `state = { trackers, entriesByTracker, folders, challenges, participations,
-dashboards, follows, likes, referrals }` (store state; `referrals` injected by
-`useLeveling` from the AppView).
+dashboards, follows, likes, referrals, now }` (store state; `referrals`
+injected by `useLeveling` from the AppView; `now` optional, a valid `Date`
+else the real clock: the moment streaks are read at, which `useLeveling`
+passes as its minute tick).
 
 ```
 byUri = trackers by uri; days = Set(); entries = 0; autoEntries = 0
@@ -2890,8 +2892,9 @@ bestStreak = max of the same per tracker (list/dataset/game streaks are not coun
     follows, likes, referrals: max(0, Number(state.referrals) || 0) }
 ```
 
-`habitStreak` here uses the real clock (no `now` argument): Swift passes
-`now` from the store's clock. The `days` set uses the raw `v.date` string
+`habitStreak` (both in `streakSum` and `bestStreakOf`) reads at `state.now`
+(`now` above); Swift's `deriveStats(_:now:)` passes the store's clock the
+same way. The `days` set uses the raw `v.date` string
 (no validation). `seenManual`/`seenAuto` are per tracker. The SQL views
 (`sql/017`, `018`, `022`) implement the same de-duplication; the AppView XP is
 authoritative when online (`02-store.md`), this is the offline fallback.
@@ -5362,6 +5365,9 @@ meals Curry, Curry, Soup; strength five rows; darts win (301), loss, live1).
 | `trackerReading` reading / garden / strength / darts / kitchen / water / floss / mood / posts / weight / sleep | `2h 06m this week` / `2 notes this week` / `2 sessions this week` / `3 played · 1 won` / `3 of 4 steps` (water met) / `3 of 8 today` / `1 of 1 done today` / `good · 4` / `4 today · auto` / `71.2 kg this week` / `6.2 h today` |
 | without ctx: kitchen reading / runningTotal / soloFigure | `2 of 4 steps` / `2 of 4 steps` / `2 of 4`, three warnings starting `readings.trackerReading`, `readings.runningTotal`, `readings.soloFigure` |
 | `trackerReading(mood, [])`, `(old, [])` | `Not rated today`, `0 this week` |
+| `trackerReading(floss, [])`; `floss-open` (toggle, no goal) with `[]`, with a `0` today, with a `1` today | `0 of 1 done today`; `Not done yet today`, `0 of 1 done today`, `1 of 1 done today` |
+| a toggle with a weekly streak ×3: `[]`; `1` on days -5, -4, -3, -1; `1` on day -5 and `0` on day -1 | `0 of 3 done this week`; `4 done this week`; `1 of 3 done this week` |
+| `runningTotal(floss-open, [], day 0)` (unchanged on the web: the running total still divides by the days answered) | `0 of 0 done today` |
 | `runningTotal(water, day 0)` / day -2 | `3 of 8 today` / `8 of 8 that day` |
 | `runningTotal(run, day -2)` / day -9 | `14.1 of 20 this week` / `7.5 of 20 that week` |
 | `runningTotal(strength, day -2)`, `(reading, day 0)` | `2 rows that day`, `1h 31m today` |
@@ -5847,3 +5853,35 @@ re-export) appears in sections 1 to 3. The one gap was
   another device while this one is offline (the iPhone would still fire
   until it next syncs). Open question 3 should decide whether the backend
   keeps sending push to iOS too.
+
+**2026-10-31: refresh against the web at `origin/main` (efc5032).** The
+spec above was written from 80b1978 (2026-10-19). `git diff 80b1978 efc5032`
+over every file in this spec's scope changes five: `readings.js` and
+`leveling.js` in behaviour (7a9bedc; 383ee70 only rewords leveling's
+comments), and `duration.js`,
+`levelText.js` and `constants/schemes.js` in comments only (the levelText
+example title is now "Committed"; scheme ids and their legacy unlock
+functions stay, shown nowhere, D-23). Read at efc5032 with `git show`, and
+the new rows re-run in node 22 under `TZ=Europe/London` against the efc5032
+modules (scratchpad only). Changed here:
+
+1. 2.11.3 `trackerReading`, number toggle: out of `habitTarget` when the
+   goal is a streak, else out of the days answered; nothing to count out of
+   → `Not done yet {scope}`; more kept than asked → `{kept} done {scope}`
+   (7a9bedc). The bench's new pins (`0 of 1 done today` for a streak with
+   nothing today, `Not done yet today` for a toggle with no goal) and three
+   computed weekly rows are in 5.11; the old `floss` pin `1 of 1 done today`
+   is unchanged (its goal is a daily streak ×1).
+2. 2.11.5 `soloFigure`: the web now passes `{ now }` to `deriveGoalStatus`,
+   so the note that it read the real clock is gone (C-32 is now matched).
+3. 2.14.4 `deriveStats`: `state.now` (optional) is the moment `habitStreak`
+   reads streaks at, in `streakSum` and `bestStreakOf`; Swift already took
+   `now`.
+
+Checked and left: the drift report's two other toggle citations (2.11.4's
+`runningTotal` row and correction 7 above) describe `runningTotal`, whose
+toggle text is unchanged at efc5032 (`${cur} of ${within.length || cur} done
+${word}`, so an empty no-goal toggle still reads `0 of 0 done today` there;
+pinned in 5.11 for parity). The leak-rule consumers in 1.1, 1.4, 1.16 and
+3.8 (no check-in asks about a space tracker; same-repo milestone links) are
+left for the spaces pass.

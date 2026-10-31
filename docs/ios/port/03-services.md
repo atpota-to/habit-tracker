@@ -41,6 +41,24 @@ Constants:
 | `SESSION_CHECK_TIMEOUT_MS` | `8000` | `/oauth/session` timeout before launching offline |
 | `SIGN_IN_CODES` | `{ FRONTEND_SESSION_INVALID: 'expired', OAUTH_SESSION_MISSING: 'reauth' }` | the two 401 codes that mean "sign in again" |
 | `isTransientStatus(s)` | `s >= 500 \|\| s === 408 \|\| s === 429` | a session-check status that is not an answer |
+| `SIGN_IN_KEY` | `'tracker-backend-signin'` | the sign-ins this browser started and hasn't seen come back: `[{ nonce, at }]`, newest last; localStorage, else (storage blocked) this tab's sessionStorage |
+| `SIGN_IN_KEEP` | `5` | pending sign-ins kept, so two tabs signing in at once both land |
+| `SIGN_IN_WINDOW_MS` (exported) | `15 * 60 * 1000` | how long a started sign-in may take to come back before its nonce is refused |
+| `CALLBACK_PARAMS` (exported) | `['session', 'did', 'signin', 'error']` | the OAuth trip's params; they never stay on the address |
+
+Pure exports (asserted by the shell checks):
+
+| Name | Signature | Purpose |
+|---|---|---|
+| `addPendingSignIn` | `(pending, nonce, now) => pending` | the live entries minus any with the same nonce, plus `{ nonce, at: now }`, the last `SIGN_IN_KEEP` kept |
+| `claimPendingSignIn` | `(pending, nonce, now) => { ok, pending }` | `ok` when a live entry has that nonce; `pending` = the live list without it when `ok` (a nonce is good once), else the live list |
+| `readCallbackQuery` | `(search) => { session, did, signin, error, found, search }` | the trip's params off a `'?…'` query (each `''` when absent; `found` when any was present) and the query without them |
+
+An entry is live (`isPending`) when its `nonce` is a non-empty string, `at`
+is finite, `at <= now + 60_000` and `now - at < SIGN_IN_WINDOW_MS`.
+`readCallbackQuery` reads a second `?` inside the query as the start of more
+params (`?signin=a?error=b` gives `signin 'a'`, `error 'b'`), the later value
+winning for a repeated key.
 
 Instance state: `backendUrl` (`VITE_BACKEND_URL` with trailing `/` stripped),
 `sessionToken`, `userDid`, `session` (`{ did, sub, handle, displayName, avatar }`),
@@ -61,9 +79,11 @@ Instance state: `backendUrl` (`VITE_BACKEND_URL` with trailing `/` stripped),
 | `_applySession` | `(data) => void` | apply a confirmed `/oauth/session` answer |
 | `_checkSession` | `() => Promise<{ res, data }>` | `GET /oauth/session` with the 8 s abort timeout; throws on network error/abort |
 | `_tokenFor` / `_setToken` / `_clearToken` | `(did[, token])` | token storage with the active pointer |
-| `initialize` | `() => Promise<{ authenticated, session, offline? }>` | consume a callback redirect or restore the saved token, then validate |
+| `_startSignIn` | `() => nonce` | a fresh 128-bit nonce (32 lowercase hex), added to the pending list in the first store that accepts the write |
+| `_claimSignIn` | `(nonce) => bool` | spend a returning nonce in every store; true when either held it live |
+| `initialize` | `() => Promise<{ authenticated, session, offline? }>` | consume a callback redirect only when its `signin` nonce is this browser's, else restore the saved token; then validate |
 | `revalidate` | `() => Promise<status>` | ask the backend about the saved session again; never signs out |
-| `signIn` | `(handle, { redirectPath }?) => void` | navigate to `${backend}/oauth/login?handle&redirect_uri` |
+| `signIn` | `(handle, { redirectPath }?) => void` | navigate to `${backend}/oauth/login?handle&redirect_uri`, the return address carrying `?signin=<nonce>` |
 | `signOut` | `() => Promise<void>` | best-effort `POST /oauth/logout`, then clear all local auth state and emit |
 | `proxyCall` | `(httpMethod, xrpcMethod, params = {}, body = null, { atprotoProxy }?) => Promise<data>` | one XRPC call through `/oauth/proxy` |
 | `readSpace` | `(space, collections, { dids }?) => Promise<{ records, members, partial, failures }>` | `POST /spaces/read` |
@@ -212,7 +232,7 @@ never throws); `createBskyPost(agent, did, { text, facets, embed, langs }) => { 
 
 ### 1.11 `src/services/bskyService.js`
 
-`searchActorsTypeahead(query, limit = 8) => [{ did, handle, displayName, avatar }]` (never throws);
+`searchActorsTypeahead(query, limit = 8, { onError }) => [{ did, handle, displayName, avatar }]` (never throws; `onError` hears a search that didn't answer);
 `getProfiles(dids) => Map<did, { did, handle, displayName, avatar, description }>` (never throws).
 
 ### 1.12 `src/services/friendsService.js`
@@ -229,19 +249,24 @@ Tables: `ENTRY_TABLE='trackerapp_entry_records'`, `TRACKER_TABLE='trackerapp_tra
 
 | Name | Signature | Purpose |
 |---|---|---|
-| `loadBlockExclusion` | `(viewerDid, extra = [], { localOutgoing = false }) => Set<did>` | both-direction block set; never throws |
+| `loadBlockEdges` | `(viewerDid, { onError }) => { outgoing: Set<did>, incoming: Set<did> }` | the AppView's block rows on either side of the viewer; never throws |
+| `loadBlockExclusion` | `(viewerDid, extra = [], { localOutgoing = false, onError }) => Set<did>` | both-direction block set over `loadBlockEdges`; never throws |
 | `loadRelationship` | `(viewerDid, ownerDid) => { viewerFollowsOwner, ownerFollowsViewer }` (each bool\|null) | engagement gate input |
 | `excludeAuthors` (private) | `(query, set) => query` | `did NOT IN (...)` |
-| `loadGlobalFeed` | `({ viewerDid, blockedDids, limit = 40, before, onError }) => item[]` | everyone's public activity |
-| `loadFollowingFeed` | `({ did, followees, blockedDids, limit = 40, before, onError }) => { items, followingCount }` | |
-| `loadUserFeed` | `({ did, viewerDid, blockedDids, limit = 30, before }) => item[]` | one actor's public activity |
+| `loadGlobalFeed` | `({ viewerDid, blockedDids, localOutgoing = false, limit = 40, before, onError }) => item[]` | everyone's public activity |
+| `loadFollowingFeed` | `({ did, followees, blockedDids, localOutgoing = false, limit = 40, before, onError }) => { items, followingCount }` | |
+| `loadUserFeed` | `({ did, viewerDid, blockedDids, localOutgoing = false, limit = 30, before, onError }) => item[]` | one actor's public activity |
 | `loadSupporterSet` | `(dids) => Set<did>` | lenient (empty Set on any failure) |
 | `enrichEntries` (private) | `(rows, viewerDid, excludeSet) => item[]` | rows → feed items |
-| `loadFollowingDids` | `(did) => did[]` | |
-| `loadFollowerDids` | `(did, limit = 200) => did[]` | newest first |
-| `loadPublicTrackers` | `(did, limit = 30) => discoveryRow[]` | |
-| `loadFollowCounts` | `(did) => { followers, following }` | |
-| `loadEngagement` | `(subjectUri, viewerDid, blockedDids) => { likeCount, likedByMe, comments }` | one thread |
+| `loadFollowingDids` | `(did, { onError }) => did[]` | |
+| `loadFollowerDids` | `(did, limit = 200, { onError }) => did[]` | newest first |
+| `loadPublicTrackers` | `(did, limit = 30, { onError }) => discoveryRow[]` | |
+| `loadFollowCounts` | `(did, { onError }) => { followers, following }` | |
+| `loadEngagement` | `(subjectUri, viewerDid, blockedDids, { localOutgoing = false, onError }) => { likeCount, likedByMe, comments }` | one thread |
+
+Every `onError` is optional and hears a read that failed while the call
+still answers its empty value, so a screen can tell "couldn't load" from
+"nothing yet" (architecture rule 9: a failed load is never read as none).
 | `FEED_SUBJECT_COLLECTION` | `'to.atpota.tracker.entry'` | |
 
 ### 1.14 `src/services/challengeService.js`
@@ -266,12 +291,12 @@ Tables: `ENTRY_TABLE='trackerapp_entry_records'`, `TRACKER_TABLE='trackerapp_tra
 
 `LEVELS_VIEW='trackerapp_levels'`, `COLS='did,handle,xp,equipped_badge'`,
 `toLevel(row) => { did, handle, xp, equippedBadge } | null`;
-`loadLevel(did) => level|null`; `loadLevels(dids) => Map<did, level>`;
-`loadLeaderboard({ limit = 50 }) => level[]`.
+`loadLevel(did, { onError }) => level|null`; `loadLevels(dids) => Map<did, level>`;
+`loadLeaderboard({ limit = 50, onError }) => level[]`.
 
 ### 1.17 `src/services/notificationService.js`
 
-`loadNotificationsResult(did, limit = 50, blockedDids = []) => { ok, items }`;
+`loadNotificationsResult(did, limit = 50, blockedDids = [], { localOutgoing = ownRecordsNow() === 'known' }) => { ok, items }`;
 `loadNotifications(did, limit, blockedDids) => items` (the same, `[]` on failure).
 
 ### 1.18 `src/services/referralService.js`
@@ -418,15 +443,26 @@ pointer. The per-DID profile cache `tracker-backend-profile-<did>` holds
 lowercase hex chars (32 random bytes) and live 30 days from creation on the
 server (fixed, not sliding; §2.4.12).
 
-**`initialize()`** (launch; on iOS also after the web auth session returns):
+**`initialize()`** (launch; on iOS the same steps run inside
+`completeSignIn`, §2.5 and §3.4):
 
 1. No `backendUrl` → `authError = 'VITE_BACKEND_URL is not set.'`, return
    `{ authenticated: false, session: null }`.
-2. Callback consumption (web: from `window.location`; iOS: from the callback
-   URL `ASWebAuthenticationSession` returns): read `error`, `session`, `did`.
-   `error` → `authError = error`. Both `session` AND `did` present →
-   `_setToken(did, session)`, adopt as `sessionToken`/`userDid`. (Web then
-   strips the three params from the address bar; iOS has nothing to strip.)
+2. Callback consumption. Web: `trip = readCallbackQuery(location.search)`.
+   `trip.error` → `authError = trip.error`, whoever started the trip (the
+   backend's error redirects land on the bare frontend URL, which carries no
+   nonce). The token is taken only when the trip is this browser's:
+   `ours = !!trip.signin && _claimSignIn(trip.signin)` (the nonce is spent
+   by the claim); `ours && trip.session && trip.did` →
+   `_setToken(did, session)`, adopt as `sessionToken`/`userDid`. Anything
+   else carrying `session`/`did` (someone's token in a shared link, a trip
+   older than 15 minutes, a nonce already spent) is dropped unread and the
+   saved session, if any, stands (step 3). When `trip.found`, the address
+   becomes `pathname + trip.search + hash`: the four `CALLBACK_PARAMS` come
+   off, any other query param and the hash stay. iOS: the launch
+   `initialize()` reads no URL at all; this step exists only in
+   `completeSignIn(callbackURL:attempt:)`, with the attempt standing in for
+   the nonce (§2.5 "Only the app's own sign-in completes one").
 3. No token yet → restore the active DID's token (`ACTIVE_DID_KEY` →
    `SESSION_PREFIX + did`).
 4. Still no token → `{ authenticated: false, session: null }` (authError kept).
@@ -466,9 +502,15 @@ It NEVER clears the token, the agent or the queue.
 
 **`signIn(handle, { redirectPath })`** (web): redirect path must match
 `/^\/(?!\/)/` (a same-origin path, not `//host`), else `window.location.pathname`;
-`redirect_uri = window.location.origin + path`; navigate to
-`${backendUrl}/oauth/login?handle=<h>&redirect_uri=<uri>`. Throws
-`'VITE_BACKEND_URL is not set.'` without a backend. iOS: §2.5.
+`back = new URL(window.location.origin + path)` (concatenated, never
+resolved, so a path is never read as another host); the four
+`CALLBACK_PARAMS` are deleted from `back`; `back.searchParams.set('signin',
+_startSignIn())`; navigate to
+`${backendUrl}/oauth/login?handle=<h>&redirect_uri=<back>` (both set with
+`searchParams.set`). Throws `'VITE_BACKEND_URL is not set.'` without a
+backend. The nonce never reaches the authorization server: it rides inside
+the backend's `appState` (§2.4.1) and comes back on the callback's
+redirect, whose existing query is kept (§2.4.2). iOS: §2.5.
 
 **`signOut()`**: if a token, `POST /oauth/logout` with Bearer (errors
 swallowed); then `_clearToken(did)`, `_clearProfile(did)`, null token/did/
@@ -577,7 +619,12 @@ Params from the AS: `code`, `state`, `iss` on success; `error`,
 - `error` param: the code tries `JSON.parse(params.get('state'))` to find a
   redirect, but that param is the library's opaque key, never our JSON, so
   it always falls back to `config.frontendUrl` →
-  `302 ${frontendUrl}?error=<encodeURIComponent(error_description || error)>`.
+  `302 withError(frontendUrl, error_description || error)`.
+  `withError(base, message)` is `new URL(base)`, then
+  `searchParams.set('error', message)`, then `toString()`: form encoding
+  (space → `+`, `:` → `%3A`), a query the base already has is kept, and a
+  bare origin gains its `/` (`https://app.example` →
+  `https://app.example/?error=Denied`).
 - success: `handleCallback(params)` (the library consumes and deletes the
   state row, exchanges the code); `appState` parsed;
   redirect = `stateData.redirect_uri` when `isAllowedFrontend`, else
@@ -586,15 +633,18 @@ Params from the AS: `code`, `state`, `iss` on success; `error`,
   `OAUTH_CALLBACK_REPLAY_TTL_MS` default 5 min, with a SHA-256 user-agent
   fingerprint); `302 <redirect with searchParams.set('session', token) and
   searchParams.set('did', did)>` (existing query params on the redirect are
-  kept).
+  kept, so the web's `?signin=<nonce>` comes back first:
+  `…?signin=<nonce>&session=<token>&did=<did>`).
 - any thrown error: first `callbackReplayStore.recall(stateKey, { userAgent })`,
   which polls every 500 ms for up to `OAUTH_CALLBACK_REPLAY_WAIT_MS` (default
   8 s) for a recorded outcome with the same UA fingerprint; found → the same
   `302 …?session=&did=` (to `done.redirect` when allowed, else frontendUrl).
-  Not found → `302 ${frontendUrl}?error=<msg>` where msg is
+  Not found → `302 withError(frontendUrl, msg)` where msg is
   `'This sign-in link has expired or was already used. Please sign in again.'`
   when the message matches `/Unknown authorization session/`, else the error
-  message (`Authentication failed: …`).
+  message (`Authentication failed: …`). Both error redirects go to the bare
+  frontend URL, never to the trip's return address, so a web sign-in error
+  carries no nonce (§2.2 step 2 reads `error` without one).
 
 #### 2.4.3 `GET /oauth/session`
 
@@ -912,14 +962,17 @@ failure (today it is lost when the error is re-wrapped):
    `tracker://oauth/callback?session=<token>&did=<did>`; keep the 302.
    `ASWebAuthenticationSession` intercepts a redirect to its callback scheme.
 2. The `error` param branch: drop the dead `JSON.parse(params.get('state'))`
-   and instead let `handleCallback(params)` run (`@atproto/oauth-client@0.6.1`
+   block (it still sits before `return res.redirect(withError(defaultFrontendUrl, …))`
+   on main) and instead let `handleCallback(params)` run (`@atproto/oauth-client@0.6.1`
    reads and deletes the state row, then throws `OAuthCallbackError` carrying
    `state = appState` when `error` is present). In the catch, resolve the
    error target from `error.appState`: parse it, and when its `redirect_uri` is
-   `isAllowedNativeRedirect`, send `302 <redirect_uri>?error=<msg>` (built with
-   `URL.searchParams.set('error', msg)`), else today's `${frontendUrl}?error=`
-   (web parity: a web sign-in error still lands on the root; extending this to
-   web redirects is a separate, optional improvement). `msg` keeps today's
+   `isAllowedNativeRedirect`, send `302 withError(redirect_uri, msg)` (the
+   handler's own helper, added in 2614341), else today's
+   `withError(defaultFrontendUrl, msg)` (web parity: a web sign-in error still
+   lands on the root, plan.md's known gap "a failed OAuth lands on the bare
+   origin"; extending this to web redirects is a separate, optional
+   improvement, and would bring the web's nonce back on its error). `msg` keeps today's
    words: `error_description || error` for the `error`-param path, the
    expired-link sentence for `Unknown authorization session`, else the error
    message. Skip `callbackReplayStore.recall` when the request carries the
@@ -930,31 +983,85 @@ failure (today it is lost when the error is re-wrapped):
    reports `canceledLogin` to the app, and the state row expires after 1 h.)
 3. Replay: `config.isAllowedRedirect(done.redirect)`.
 
-**Optional hardening (recommended, owner decision):** instead of putting the
-token in the callback URL, the callback could append a one-time
-`code=<random>` (stored in `trackerapp_oauth_state` as `native:<code>` →
-`{ token, did }`, TTL 2 min) and the app would `POST /oauth/native/exchange
-{ code }` → `{ success, session, did }`. With `ASWebAuthenticationSession` the
-callback URL is handed to the app only (never to Safari's history), so
-`?session=&did=` is acceptable for v1; the exchange removes the token from any
-redirect log.
+**Only the app's own sign-in completes one (required; the web's sign-in
+nonce, 2614341).** The web takes a `?session=&did=` only when the trip's
+`?signin=` nonce is one its own `signIn()` stored (§2.2), because until P6.19
+a shared link carrying someone's session signed its visitor into that
+account (decisions.md D-22, note). The native equivalent is the
+authentication session itself, and the port must hold to it:
+
+1. A sign-in completes only through `AuthSession.login(handle:)`, which
+   mints a `SignInAttempt` (`BFFClient.beginSignIn()`), presents the web
+   sheet, and hands `BFFClient.completeSignIn(callbackURL:attempt:)` the URL
+   that the completion handler of the `ASWebAuthenticationSession` started
+   for that attempt returned. `beginSignIn` and `completeSignIn` are
+   `internal` to TrackerKit, so the app target cannot call them, and nothing
+   public takes a callback URL.
+2. `completeSignIn` accepts the URL only when `attempt` is the attempt in
+   flight, and spends it whatever happens next (at most once per started
+   session). The attempt lives in memory only: a relaunch, a second
+   `beginSignIn`, a cancelled sheet or a finished completion leaves none in
+   flight. With no matching attempt, or a URL whose scheme, host and path
+   are not `AppConfig.oauthCallbackURL`'s, the URL is dropped unread: no
+   token stored, `authError` unchanged, no request.
+3. A URL that reaches the app any other way (`onOpenURL`,
+   `onContinueUserActivity`, a universal link once I-7 adds them, a
+   notification's `userInfo["url"]`, a widget, control or intent URL) never
+   reaches `completeSignIn`, even one shaped
+   `tracker://oauth/callback?session=…&did=…`, and is dropped unread. The app
+   registers no `CFBundleURLTypes` for the callback scheme (the auth session
+   intercepts its own scheme), so another app cannot open it into the app at
+   all; the router also strips `session`, `did`, `signin` and `error` from
+   any address before routing it (00 §7 C-15, C-41).
+
+The check is the session's identity, not a nonce in the URL: the
+`isAllowedNativeRedirect` above refuses a query on the native redirect, so the
+backend gives the app nothing to compare against. This leaves one case the
+web's nonce covers and the auth session does not: a page shown inside the
+sheet (the authorization server of the host the person typed) can itself
+redirect to `tracker://oauth/callback?session=<a token it holds>&did=…`, and
+the sheet hands that URL back as its result. The hardening below closes it.
+
+**Optional hardening (recommended, owner decision):**
+- *Nonce on the native redirect.* `login` would send
+  `redirect_uri=tracker://oauth/callback?signin=<the attempt's 32-hex nonce>`
+  and `completeSignIn` would require that `signin` back. The backend change:
+  `isAllowedNativeRedirect` admits a query that is exactly one `signin`
+  param matching `/^[0-9a-f]{32}$/` (and nothing else), and the §5.15 vector
+  `"tracker://oauth/callback?x=1"` stays false. The nonce rides in the
+  backend's `appState`, which the authorization server never sees, so a page
+  in the sheet cannot echo it.
+- *Code exchange.* Instead of putting the token in the callback URL, the
+  callback could append a one-time `code=<random>` (stored in
+  `trackerapp_oauth_state` as `native:<code>` → `{ token, did }`, TTL 2 min)
+  and the app would `POST /oauth/native/exchange { code }` →
+  `{ success, session, did }`. With `ASWebAuthenticationSession` the callback
+  URL is handed to the app only (never to Safari's history), so
+  `?session=&did=` is acceptable for v1; the exchange removes the token from
+  any redirect log (it does not close the in-sheet case on its own).
 
 **Recommended native flow** (TrackerKit `AuthSession` + app `WebAuthenticator`):
+0. `attempt = BFFClient.beginSignIn()` (replaces any earlier attempt). A
+   `login` while one is already in flight returns without starting another.
 1. `GET ${backend}/oauth/login?handle=<h>&redirect_uri=<encoded tracker://oauth/callback>`
    with `Accept: application/json`. 200 → `authUrl`; 4xx/5xx → show `error`
-   in-app without opening a web sheet (bad handle, backend down).
+   in-app without opening a web sheet (bad handle, backend down), and the
+   attempt is abandoned.
 2. Present `ASWebAuthenticationSession(url: authUrl, callback: .customScheme("tracker"))`
    with `prefersEphemeralWebBrowserSession = false` (reuse the PDS's login
-   cookies, like the web). User cancel → `authError = 'access_denied'`
-   (the screens spec maps it to "Sign-in was cancelled…").
-3. Callback URL → `completeSignIn(callbackURL)` = §2.2 `initialize()` steps
-   2–9 with the URL's `session`, `did`, `error` query items. The backend
-   builds them with `URLSearchParams` (`searchParams.set`), so decode as form
-   data: `+` → space, then percent-decode (`URLComponents.queryItems` leaves
-   `+` as is). The web path's `?error=` uses `encodeURIComponent` (`%20`);
-   form decoding reads both.
+   cookies, like the web). User cancel → the attempt is abandoned and
+   `authError = 'access_denied'` (the screens spec maps it to "Sign-in was
+   cancelled…").
+3. The completion handler's URL → `completeSignIn(callbackURL:attempt:)` =
+   §2.2 `initialize()` step 2 in its native form (the rule above), then steps
+   3–9, with the URL's `session`, `did`, `error` query items. The backend
+   builds every one of them with `URLSearchParams` (`searchParams.set`, and
+   `withError` on both error paths since 2614341), so decode as form data:
+   `+` → space, then percent-decode (`URLComponents.queryItems` leaves `+` as
+   is).
 4. The web's `redirectPath` (return to the deep link the visitor came from) is
-   kept in the app's router across the sheet; nothing round-trips.
+   kept in the app's router across the sheet; nothing round-trips, so there
+   is nothing to strip from a return address either.
 
 `signOut` from iOS still calls `/oauth/logout`, which signs out EVERY session
 of the DID including the web app (open question).
@@ -1026,7 +1133,7 @@ called by the frontend):
 | `trackerapp_like_records` | table (014) | `subject,did` / `did` | `subject=in.(…)` / `subject=eq.` | feed |
 | `trackerapp_comment_records` | table (013) | `subject,did` / `uri,did,handle,text,created_at,indexed_at` | `visibility=eq.public`, `subject=in.(…)` / `subject=eq.`, `order=indexed_at.asc` | feed |
 | `trackerapp_follow_records` | table (014) | `subject_did` / `did` / HEAD count | `did=eq.` / `subject_did=eq.`, `order=indexed_at.desc`, `limit=200`; counts: `did=eq.&subject_did=eq.` | feed |
-| `trackerapp_block_records` | table (021) | `did,subject_did` | `subject_did=eq.<viewer>` or `or=(did.eq.<viewer>,subject_did.eq.<viewer>)` | feed |
+| `trackerapp_block_records` | table (021) | `did,subject_did` | always `or=(did.eq.<viewer>,subject_did.eq.<viewer>)` (`loadBlockEdges`) | feed |
 | `trackerapp_supporters` | table (016) | `did` (NEVER `*`: the row holds `stripe_customer`) | `status=eq.active`, `did=in.(…)` | feed, supporter |
 | `trackerapp_tracker_discovery` | view (014): public, non-archived trackers + `save_count` | `uri,did,handle,kind,name,description,icon,unit,save_count,created_at,record` / `did,name,created_at` | `kind=eq.`, `name=ilike.%t%`, `did=eq.` / `did=in.(…)`, orders below | discovery, feed, friends |
 | `trackerapp_levels` | view (017→018→019→022→023) | `did,handle,xp,equipped_badge` | `did=eq.` (maybeSingle) / `did=in.(…)` / `order=xp.desc&limit=50` | leveling |
@@ -1066,6 +1173,14 @@ Backend-only (service role; never from the app): `trackerapp_oauth_sessions`,
 `appView` = `getAppViewUrl()` (default `https://public.api.bsky.app`, user
 override). `plc` = `getPlcDirectoryUrl()` (default `https://plc.directory`).
 Never hardcode either at a call site (CLAUDE.md "Identity").
+
+None of these, and none of the Supabase reads in §2.6, needs a session:
+they are what a signed-out visitor's public page reads (D-22: a profile, a
+tracker and its history, a challenge, a check-in, from the owner's PDS and
+the public AppView). Signed out there is no `viewerDid`, so block exclusion
+is skipped (§2.8.7: no viewer → `extra` only) and `likedByMe` is false;
+nothing in this file writes for a visitor (the store refuses every mutation
+without an account, 02).
 
 did:web note: the JS takes everything after `did:web:` as the host with no
 `%3A` decoding and no path segments; atproto only allows hostname did:web, so
@@ -1239,8 +1354,14 @@ occurrence. They differ by one letter: always use the keys.)
 
 #### 2.8.5 `bskyService`
 
-- `searchActorsTypeahead`: `q = (query || '').trim()`, empty → `[]` without a
-  request; `!ok` → `[]`; actors mapped to `{ did, handle, displayName: displayName || '', avatar: avatar || '' }`.
+- `searchActorsTypeahead(query, limit = 8, { onError })`: `q = (query || '').trim()`,
+  empty → `[]` without a request (and no `onError`); `!ok` →
+  `onError?.(new Error(\`HTTP ${status}\`))`, `[]`; a throw (offline, a bad
+  body) → `onError?.(e)`, `[]`; actors mapped to
+  `{ did, handle, displayName: displayName || '', avatar: avatar || '' }`.
+  The pickers pass `onError` so "nobody matches" and "the search didn't
+  answer" read differently (`hooks/useActorSearch.js`'s `failed`, with Try
+  again); the sign-in field's suggestions ignore it.
 - `getProfiles`: unique truthy DIDs (first-occurrence order); chunks of 25,
   awaited ONE AFTER ANOTHER; a `!ok` or thrown chunk is skipped; Map in
   response order: `{ did, handle, displayName || '', avatar || '', description || '' }`.
@@ -1262,15 +1383,30 @@ occurrence. They differ by one letter: always use the keys.)
 
 #### 2.8.7 `feedService`
 
-- `loadBlockExclusion(viewer, extra, { localOutgoing })`: start from the
-  truthy `extra`; no AppView or viewer → that set. `localOutgoing`:
-  `select=did,subject_did&subject_did=eq.<viewer>` (incoming only: the store
-  is authoritative for your own blocks, an AppView row can be stale after an
-  Unblock); else `or=(did.eq.<viewer>,subject_did.eq.<viewer>)`. For each row:
-  `did === viewer && subject_did` → add `subject_did` ONLY when not
-  `localOutgoing`; else `subject_did === viewer && did` → add `did`. Error /
-  throw → the set so far. EVERY read surface passes the store's blocks and
-  `localOutgoing: true`.
+- `loadBlockEdges(viewer, { onError })`: no AppView or viewer →
+  `{ outgoing: ∅, incoming: ∅ }` without a request. Else always the one
+  query `select=did,subject_did&or=(did.eq.<viewer>,subject_did.eq.<viewer>)`.
+  For each row: `did === viewer && subject_did` → `outgoing.add(subject_did)`
+  (you blocked them); else `subject_did === viewer && did` →
+  `incoming.add(did)` (they blocked you). Error answer or throw →
+  `onError?.(e)` and the empty edges.
+- `loadBlockExclusion(viewer, extra, { localOutgoing = false, onError })`:
+  start from the truthy `extra` (the store's own blocks); no AppView or viewer
+  → that set. Else `loadBlockEdges(viewer, { onError })`; add every
+  `incoming` DID, and every `outgoing` DID only when NOT `localOutgoing`. So
+  `localOutgoing` drops the AppView's outgoing half (the store is
+  authoritative for your own blocks once it has loaded them, and an AppView
+  row can be stale after an Unblock); it no longer changes the query. A
+  failed block read still answers `extra` and tells `onError`.
+- **Blocks fail closed** (owner decision, spec.md "Blocks fail closed"). The
+  caller's `blockedDids` and `localOutgoing` come from one place (the web's
+  `hooks/useOwnRecords.js#ownBlockRead()`): the store's blocks, and
+  `localOutgoing: true` only once the own-records state reads `known`
+  (05's `ownRecordsState`: a load this session came back complete, or an
+  offline snapshot with no load yet). After a failed first load the store
+  holds no blocks, so the AppView's rows of who you blocked count. Every
+  read below that leaves blocked accounts out treats a failed block read as
+  a failed read (`onError`, its empty answer), never as "nobody is blocked".
 - `loadRelationship(viewer, owner)`: `{ null, null }` when no AppView, a DID
   missing, or `viewer === owner`. Two HEAD counts in parallel
   (`did=viewer&subject_did=owner`, `did=owner&subject_did=viewer`):
@@ -1278,19 +1414,29 @@ occurrence. They differ by one letter: always use the keys.)
   `false`, not unknown; only a thrown request returns the nulls.
 - `excludeAuthors`: only when the set is non-empty:
   `did=not.in.(<dids joined by ','>)` (no quoting).
-- `loadGlobalFeed`: no AppView → `[]`. Exclusion first (localOutgoing). Query
-  `select=*`, `visibility=eq.public`, `or=(backfill.is.null,backfill.eq.false)`,
+- `loadGlobalFeed({ viewerDid, blockedDids, localOutgoing = false, … })`: no
+  AppView → `[]`. Exclusion first (`loadBlockExclusion(viewerDid,
+  blockedDids, { localOutgoing })`); a failed block read →
+  `onError?.(thatError)`, `[]`, no entry query. Query `select=*`,
+  `visibility=eq.public`, `or=(backfill.is.null,backfill.eq.false)`,
   `order=indexed_at.desc`, `limit`, exclusion, `indexed_at=lt.<before>` when
   `before`. Error → `onError?.(error)`, `[]`. Throw → `onError?.(e)`, `[]`.
-- `loadFollowingFeed`: no AppView → `{ items: [], followingCount: followees.filter(Boolean).length }`
-  (not de-duplicated; null followees → 0). Targets = unique truthy `followees`
-  when non-empty, else `loadFollowingDids(did)`; minus the exclusion set.
-  None → `{ items: [], followingCount: 0 }`. Query as global but `did=in.(targets)`
-  (no exclusion clause). Error → `onError`, `{ items: [], followingCount: targets.length }`.
-  Throw → `onError`, `{ items: [], followingCount: 0 }`.
-- `loadUserFeed`: no AppView or did → `[]`; the profile on either side of a
-  block → `[]`; `did=eq.<did>` + the global filters; any failure → `[]` (no
-  `onError`).
+- `loadFollowingFeed({ did, followees, blockedDids, localOutgoing = false, … })`:
+  no AppView → `{ items: [], followingCount: followees.filter(Boolean).length }`
+  (not de-duplicated; null followees → 0). Exclusion over `did`; a failed
+  block read → `onError`, `{ items: [], followingCount: followees.filter(Boolean).length }`
+  (the same count as the dark answer), no entry query. Targets = unique
+  truthy `followees` when non-empty, else `loadFollowingDids(did)` (no
+  `onError` passed: a failed graph read reads as no targets); minus the
+  exclusion set. None → `{ items: [], followingCount: 0 }`. Query as global
+  but `did=in.(targets)` (no exclusion clause). Error → `onError`,
+  `{ items: [], followingCount: targets.length }`. Throw → `onError`,
+  `{ items: [], followingCount: 0 }`.
+- `loadUserFeed({ did, viewerDid, blockedDids, localOutgoing = false, …, onError })`:
+  no AppView or did → `[]`; exclusion over `viewerDid`, a failed block read →
+  `onError`, `[]`; the profile on either side of a block → `[]` (no entry
+  query); `did=eq.<did>` + the global filters; error or throw →
+  `onError?.(e)`, `[]`.
 - `loadSupporterSet`: unique truthy; none or no AppView → empty Set;
   `select=did&status=eq.active&did=in.(…)`; failure → empty Set.
 - `enrichEntries(entries, viewer, exclude)`: drop rows by excluded `did`;
@@ -1325,15 +1471,27 @@ occurrence. They differ by one letter: always use the keys.)
   truthiness: `0`, `''`, `false`, `null` all fall through (so a stored
   `scale: 0` falls to `tr.scale`).
 - Pagination: the next page passes the last item's `indexedAt` as `before`.
-- `loadFollowingDids`: `select=subject_did&did=eq.` → unique truthy; failure → `[]`.
-- `loadFollowerDids`: `select=did&subject_did=eq.&order=indexed_at.desc&limit=200` → unique truthy.
-- `loadPublicTrackers`: discovery view, `did=eq.`, `order=created_at.desc`, `limit=30`; failure → `[]`.
-- `loadFollowCounts`: two HEAD counts; `{ followers: count || 0, following: count || 0 }`; throw → zeros.
-- `loadEngagement(subject, viewer, blocked)`: no AppView/subject →
-  `{ likeCount: 0, likedByMe: false, comments: [] }`. Exclusion and the two
-  reads in parallel: likes `select=did&subject=eq.`; comments
+- The four profile reads take `{ onError }` the same way (no AppView or did →
+  their empty answer, no request, no `onError`):
+  - `loadFollowingDids(did, { onError })`: `select=subject_did&did=eq.` → unique truthy; error or throw → `onError`, `[]`.
+  - `loadFollowerDids(did, limit = 200, { onError })`: `select=did&subject_did=eq.&order=indexed_at.desc&limit=200` → unique truthy; error or throw → `onError`, `[]`.
+  - `loadPublicTrackers(did, limit = 30, { onError })`: discovery view, `did=eq.`, `order=created_at.desc`, `limit=30`; error or throw → `onError`, `[]`.
+  - `loadFollowCounts(did, { onError })`: two HEAD counts in parallel;
+    either answer's error → `onError?.(followers.error || following.error)`
+    (once), and the result is still `{ followers: count || 0, following: count || 0 }`;
+    throw → `onError`, zeros. The caller, not the service, decides not to
+    print a count that came back with an error.
+- `loadEngagement(subject, viewer, blocked, { localOutgoing = false, onError })`:
+  no AppView/subject → `{ likeCount: 0, likedByMe: false, comments: [] }`.
+  Exclusion and the two reads in parallel: likes `select=did&subject=eq.`;
+  comments
   `select=uri,did,handle,text,created_at,indexed_at&visibility=eq.public&subject=eq.&order=indexed_at.asc`.
-  Excluded DIDs dropped from both. `comments: [{ uri, did, handle, text, createdAt: created_at || indexed_at }]`.
+  The first failure among the block read, the likes answer and the comments
+  answer (in that order of hearing) → `onError?.(it)` once and the zero
+  answer, so a thread says it couldn't load instead of reading as nobody
+  having answered. A throw → `onError`, the zero answer. Else excluded DIDs
+  dropped from both; `likedByMe = !!viewer && likes.some(did === viewer)`;
+  `comments: [{ uri, did, handle, text, createdAt: created_at || indexed_at }]`.
 
 #### 2.8.8 `challengeService`
 
@@ -1383,11 +1541,14 @@ Every call returns, never throws. `answered` = the AppView replied; `failed` = i
 #### 2.8.10 `levelingService`
 
 - `toLevel(row)`: `null` for no row; `{ did, handle: handle || null, xp: Number(xp) || 0, equippedBadge: equipped_badge || '' }`.
-- `loadLevel(did)`: `did=eq.` maybeSingle; error/throw → `null`.
-- `loadLevels(dids)`: unique truthy; `did=in.(…)`; Map by `row.did`; failure → empty Map.
-- `loadLeaderboard({ limit = 50 })`: `order=xp.desc&limit`; mapped, filtered
-  `xp > 0`; failure → `[]`. (The comment promises a DID tiebreak; the query
-  has none. Keep the query.)
+- `loadLevel(did, { onError })`: no AppView or did → `null`, no request;
+  `did=eq.` maybeSingle; error or throw → `onError?.(e)`, `null`; no row →
+  `null` (no level yet, no `onError`).
+- `loadLevels(dids)`: unique truthy; `did=in.(…)`; Map by `row.did`; failure → empty Map (no `onError`).
+- `loadLeaderboard({ limit = 50, onError })`: `order=xp.desc&limit`; mapped,
+  filtered `xp > 0`; error or throw → `onError?.(e)`, `[]`, so the
+  leaderboard can tell "couldn't load" from "not running yet". (The comment
+  promises a DID tiebreak; the query has none. Keep the query.)
 - XP weights live in the SQL view (parity with `utils/leveling.js#XP`):
   manual entries ×12, auto ×3, active days ×4, manual milestones ×30,
   trackers ×20, folders ×8, challenges created ×50, joined ×30, follows ×6,
@@ -1396,12 +1557,20 @@ Every call returns, never throws. `answered` = the AppView replied; `failed` = i
 
 #### 2.8.11 `notificationService`
 
-`loadNotificationsResult(did, limit = 50, blocked = [])`: no AppView/did →
-`{ ok: false, items: [] }`. In parallel the query
-(`select=*&recipient_did=eq.&order=indexed_at.desc&limit`) and the exclusion
-(localOutgoing). Query error → `{ ok: false, items: [] }`; else rows minus
-those whose `actor_did` is excluded (only filtered when the set is non-empty).
-Throw → `{ ok: false, items: [] }`. Read-state is client-side (store spec).
+`loadNotificationsResult(did, limit = 50, blocked = [], { localOutgoing })`:
+no AppView/did → `{ ok: false, items: [] }`. In parallel the query
+(`select=*&recipient_did=eq.&order=indexed_at.desc&limit`) and
+`loadBlockExclusion(did, blocked, { localOutgoing, onError })`. Query error
+OR a failed block read → `{ ok: false, items: [] }` (it can't say whom to
+leave out, so the caller keeps what it already shows); else
+`{ ok: true, items: rows minus those whose actor_did is excluded }` (only
+filtered when the set is non-empty). Throw → `{ ok: false, items: [] }`.
+`localOutgoing` defaults on the web to `ownRecordsNow() === 'known'` (the
+service reads the store); the Swift service takes it as a parameter and
+`NotificationStore` passes the own-records state (§3.8). The store's call
+(`state/notificationStore.js`) passes only `blockedDids()`, so it gets that
+default. `loadNotifications` passes no options either. Read-state is
+client-side (store spec).
 
 #### 2.8.12 `referralService`
 
@@ -1634,7 +1803,7 @@ ios/Packages/TrackerKit/Sources/TrackerKit/
       BFFClient.swift            actor: token, session, status, initialize/revalidate/signIn/signOut,
                                  proxyCall, readSpace, uploadBlob, status stream
       BFFModels.swift            BFFSessionInfo, BFFCapabilities, AuthStatus, SignInReason, InitializeResult,
-                                 SessionResponse (Decodable), SpaceReadResult, SpaceReadRecord
+                                 SignInAttempt, SessionResponse (Decodable), SpaceReadResult, SpaceReadRecord
       SessionTokenStore.swift    protocol + InMemorySessionTokenStore
       WebAuthenticator.swift     protocol (implemented in the app with ASWebAuthenticationSession)
       AuthSession.swift          @MainActor @Observable: the useAuth.js state the UI observes
@@ -1765,6 +1934,8 @@ public struct AuthStatus: Sendable, Equatable {
   public var offline: Bool; public var needsSignIn: Bool; public var signInReason: SignInReason?; public var session: BFFSessionInfo?
 }
 public struct InitializeResult: Sendable, Equatable { public var authenticated: Bool; public var session: BFFSessionInfo?; public var offline: Bool? }
+/// One sign-in the app started (the web's `?signin=` nonce, held in memory instead of storage). Opaque outside TrackerKit.
+public struct SignInAttempt: Sendable, Equatable { let id: String }   // 32 lowercase hex from SystemRandomNumberGenerator
 /// The GET /oauth/session body (fields beyond these are ignored).
 struct SessionResponse: Decodable {
   var success: Bool?; var authenticated: Bool?; var oauthSessionMissing: Bool?; var code: String?; var error: String?
@@ -1796,8 +1967,16 @@ public actor BFFClient {
   public nonisolated let statusUpdates: AsyncStream<AuthStatus>   // onChange / _emit
   public func status() -> AuthStatus                              // getStatus
 
-  public func initialize() async -> InitializeResult                       // §2.2 steps 1, 3–9 (launch)
-  public func completeSignIn(callbackURL: URL) async -> InitializeResult   // §2.2 step 2 from the callback URL, then 3–9
+  public func initialize() async -> InitializeResult                       // §2.2 steps 1, 3–9 (launch; reads no URL)
+  func beginSignIn() -> SignInAttempt                                      // internal: the attempt in flight (replaces any earlier one; memory only)
+  func abandonSignIn(_ attempt: SignInAttempt)                             // internal: cancel or a failed resolveAuthURL; no-op for another attempt
+  func completeSignIn(callbackURL: URL, attempt: SignInAttempt) async -> InitializeResult
+      // internal: §2.5 "Only the app's own sign-in completes one". attempt == the one in flight →
+      // spend it (none in flight afterwards); then, when scheme/host/path == config.oauthCallbackURL's,
+      // §2.2 step 2 (error → authError; session + did → setToken) and steps 3–9. A stale or unknown
+      // attempt, or a URL that is not the callback: drop the URL unread (no token, authError unchanged,
+      // no request) and return the state as it stands:
+      // InitializeResult(authenticated: sessionToken != nil && session != nil, session: session, offline: offline).
   public func revalidate() async -> AuthStatus                             // single-flight (a stored Task)
   public func loginURL(handle: String) throws -> URL                       // ${backend}/oauth/login?handle=&redirect_uri=<oauthCallbackURL>
   public func resolveAuthURL(handle: String) async throws -> URL           // the same with Accept: application/json → authUrl (§2.5)
@@ -1826,10 +2005,16 @@ Implementation notes (all §2.2/§2.3 rules hold verbatim):
 - The 8 s timeout applies only to `/oauth/session`.
 - Single-flight `revalidate`: store `Task<AuthStatus, Never>?`; callers await
   the same task; clear it when done.
+- The attempt in flight is one `SignInAttempt?` on the actor, never written to
+  `KeyValueStore` or the Keychain: a sign-in the app did not start in this
+  process cannot complete. `signOut` clears it too. Tests reach the internal
+  methods with `@testable import TrackerKit`.
 
 ```swift
 public protocol WebAuthenticator: Sendable {
   /// Present the system web auth sheet and return the callback URL. Throws WebAuthError.cancelled on user cancel.
+  /// The URL returned is the one the completion handler of the session started by THIS call delivered, and only that:
+  /// an implementation never resumes the call from any other source (no shared continuation an onOpenURL path could reach).
   @MainActor func authenticate(url: URL, callbackScheme: String) async throws -> URL
 }
 public enum WebAuthError: Error, Sendable, Equatable { case cancelled, failed(String) }
@@ -1847,7 +2032,11 @@ public final class AuthSession {     // hooks/useAuth.js
   public let client: BFFClient
   public init(client: BFFClient, web: any WebAuthenticator, kv: any KeyValueStore, coordinator: any SignOutCoordinator)
   public func start() async                                 // ensureInit + watchClient (status stream → state; offline→online triggers spaces refresh via coordinator)
-  public func login(handle: String) async                   // resolveAuthURL → web.authenticate → client.completeSignIn; cancel → authError = "access_denied"
+  public func login(handle: String) async                   // the only way a sign-in completes (§2.5): a login in flight → return;
+                                                            // attempt = client.beginSignIn() → resolveAuthURL → web.authenticate →
+                                                            // client.completeSignIn(callbackURL: <that call's URL>, attempt:);
+                                                            // cancel → client.abandonSignIn(attempt), authError = "access_denied"
+                                                            // (no public API takes a callback URL)
   public func logout(discardClock: Bool = false) async -> SignOutResult   // signOutEverywhere (store spec owns the coordinator steps)
   public func revalidate() async
   public func connectivityRestored()                        // window 'online' → revalidate when offline
@@ -1872,7 +2061,8 @@ App target:
   // @MainActor: the session and its presentation anchor are main-actor UI objects, and the
   // isolation makes the class Sendable (WebAuthenticator: Sendable) under Swift 6.
   // Keep a strong reference to the running ASWebAuthenticationSession until it completes.
-  // ASWebAuthenticationSession(url:, callback: .customScheme(scheme), completionHandler:)
+  // ASWebAuthenticationSession(url:, callback: .customScheme(scheme), completionHandler:); the
+  // completion handler resumes this call's continuation and nothing else does (§2.5).
   // prefersEphemeralWebBrowserSession = false; presentationContextProvider = key window
   // ASWebAuthenticationSessionError.canceledLogin → WebAuthError.cancelled
 }
@@ -2152,7 +2342,7 @@ public struct ActorSummary: Sendable, Equatable, Codable { public var did: Strin
 public struct BskyProfile: Sendable, Equatable, Codable { public var did: String; public var handle: String; public var displayName: String; public var avatar: String; public var description: String }
 public struct BskyService: Sendable {
   public init(appView: PublicAppView)
-  public func searchActorsTypeahead(_ query: String?, limit: Int = 8) async -> [ActorSummary]
+  public func searchActorsTypeahead(_ query: String?, limit: Int = 8, onError: (@Sendable (any Error) -> Void)? = nil) async -> [ActorSummary]
   public func getProfiles(_ dids: [String?]) async -> OrderedProfiles     // ordered map did → BskyProfile (response order)
 }
 public struct OrderedProfiles: Sendable, Equatable { public var order: [String]; public var byDid: [String: BskyProfile]; public subscript(did: String) -> BskyProfile? { get } }
@@ -2170,30 +2360,38 @@ public struct FeedItem: Sendable, Hashable, Codable, Identifiable { /* every key
 public struct Relationship: Sendable, Equatable { public var viewerFollowsOwner: Bool?; public var ownerFollowsViewer: Bool? }
 public struct ThreadComment: Sendable, Equatable, Codable { public var uri: String; public var did: String; public var handle: String?; public var text: String?; public var createdAt: String? }
 public struct Engagement: Sendable, Equatable { public var likeCount: Int; public var likedByMe: Bool; public var comments: [ThreadComment] }
+public struct BlockEdges: Sendable, Equatable { public var outgoing: Set<String>; public var incoming: Set<String> }
+public typealias ReadFailure = @Sendable (any Error) -> Void   // the JS `onError`: called at most once, before the call returns
 public struct FeedService: Sendable {
   public static let subjectCollection = "to.atpota.tracker.entry"
   public init(db: AppViewClient?, bsky: BskyService, levels: LevelingService, levelCache: UserLevelCache)
-  public func loadBlockExclusion(viewerDid: String?, extra: [String] = [], localOutgoing: Bool = false) async -> Set<String>
+  public func loadBlockEdges(viewerDid: String?, onError: ReadFailure? = nil) async -> BlockEdges
+  public func loadBlockExclusion(viewerDid: String?, extra: [String] = [], localOutgoing: Bool = false, onError: ReadFailure? = nil) async -> Set<String>
   public func loadRelationship(viewerDid: String?, ownerDid: String?) async -> Relationship
-  public func loadGlobalFeed(viewerDid: String?, blockedDids: [String] = [], limit: Int = 40, before: String? = nil, onError: (@Sendable (Error) -> Void)? = nil) async -> [FeedItem]
-  public func loadFollowingFeed(did: String?, followees: [String]? = nil, blockedDids: [String] = [], limit: Int = 40, before: String? = nil, onError: (@Sendable (Error) -> Void)? = nil) async -> (items: [FeedItem], followingCount: Int)
-  public func loadUserFeed(did: String?, viewerDid: String?, blockedDids: [String] = [], limit: Int = 30, before: String? = nil) async -> [FeedItem]
+  public func loadGlobalFeed(viewerDid: String?, blockedDids: [String] = [], localOutgoing: Bool = false, limit: Int = 40, before: String? = nil, onError: ReadFailure? = nil) async -> [FeedItem]
+  public func loadFollowingFeed(did: String?, followees: [String]? = nil, blockedDids: [String] = [], localOutgoing: Bool = false, limit: Int = 40, before: String? = nil, onError: ReadFailure? = nil) async -> (items: [FeedItem], followingCount: Int)
+  public func loadUserFeed(did: String?, viewerDid: String?, blockedDids: [String] = [], localOutgoing: Bool = false, limit: Int = 30, before: String? = nil, onError: ReadFailure? = nil) async -> [FeedItem]
   public func loadSupporterSet(_ dids: [String?]) async -> Set<String>
-  public func loadFollowingDids(_ did: String?) async -> [String]
-  public func loadFollowerDids(_ did: String?, limit: Int = 200) async -> [String]
-  public func loadPublicTrackers(_ did: String?, limit: Int = 30) async -> [DiscoveryRow]
-  public func loadFollowCounts(_ did: String?) async -> (followers: Int, following: Int)
-  public func loadEngagement(subjectUri: String?, viewerDid: String?, blockedDids: [String] = []) async -> Engagement
+  public func loadFollowingDids(_ did: String?, onError: ReadFailure? = nil) async -> [String]
+  public func loadFollowerDids(_ did: String?, limit: Int = 200, onError: ReadFailure? = nil) async -> [String]
+  public func loadPublicTrackers(_ did: String?, limit: Int = 30, onError: ReadFailure? = nil) async -> [DiscoveryRow]
+  public func loadFollowCounts(_ did: String?, onError: ReadFailure? = nil) async -> (followers: Int, following: Int)
+  public func loadEngagement(subjectUri: String?, viewerDid: String?, blockedDids: [String] = [], localOutgoing: Bool = false, onError: ReadFailure? = nil) async -> Engagement
   func enrichEntries(_ rows: [JSONObject], viewerDid: String?, exclude: Set<String>) async -> [FeedItem]
 }
+// Callers pass `blockedDids` and `localOutgoing` together, from the store's one helper over the web's
+// hooks/useOwnRecords.js#ownBlockRead (the store's blocks; localOutgoing only while the own-records
+// state is `known`, 05). The default `localOutgoing: false` lets the AppView's outgoing rows count: the
+// safe side. A caller that needs "did it fail" after the await records the error in a Mutex (C-78).
 public actor UserLevelCache {          // hooks/useUserLevel.js module cache
   public func prime(_ levels: [String: UserLevel])
   public func cached(_ did: String) -> UserLevel?? // .none = unknown, .some(nil) = known none
-  public func level(for did: String, loader: LevelingService) async -> UserLevel?
-  // JS parity (hooks/useUserLevel.js): prime() sets only the DIDs present in the map (a DID with
-  // no level row stays unknown); level(for:) caches whatever loadLevel answered, INCLUDING nil
-  // from a failed or dark read, for the process lifetime (no expiry, no retry). Not loaded at all
-  // when the AppView is dark (returns nil without caching).
+  public func level(for did: String, loader: LevelingService) async -> (level: UserLevel?, failed: Bool)
+  // JS parity (hooks/useUserLevel.js on efc5032): prime() sets only the DIDs present in the map (a DID
+  // with no level row stays unknown); level(for:) caches what loadLevel ANSWERED, including nil for
+  // "no level row", for the process lifetime, but never a failed read (loadLevel's onError fired):
+  // that returns (nil, true) uncached, and the next call, a Try again or coming back online reads
+  // again. Not loaded at all when the AppView is dark (returns (nil, false) without caching).
 }
 
 // ChallengeService.swift
@@ -2229,17 +2427,19 @@ public struct UserLevel: Sendable, Equatable, Codable { public var did: String; 
 public struct LevelingService: Sendable {
   public static let columns = "did,handle,xp,equipped_badge"
   public init(db: AppViewClient?)
-  public func loadLevel(_ did: String?) async -> UserLevel?
+  public func loadLevel(_ did: String?, onError: ReadFailure? = nil) async -> UserLevel?
   public func loadLevels(_ dids: [String?]) async -> [String: UserLevel]
-  public func loadLeaderboard(limit: Int = 50) async -> [UserLevel]
+  public func loadLeaderboard(limit: Int = 50, onError: ReadFailure? = nil) async -> [UserLevel]
   static func toLevel(_ row: JSONObject?) -> UserLevel?
 }
 
 // NotificationService.swift
 public struct NotificationService: Sendable {
   public init(db: AppViewClient?, feed: FeedService)
-  public func loadNotificationsResult(did: String?, limit: Int = 50, blockedDids: [String] = []) async -> (ok: Bool, items: [JSONObject])
-  public func loadNotifications(did: String?, limit: Int = 50, blockedDids: [String] = []) async -> [JSONObject]
+  public func loadNotificationsResult(did: String?, limit: Int = 50, blockedDids: [String] = [], localOutgoing: Bool = false) async -> (ok: Bool, items: [JSONObject])
+  public func loadNotifications(did: String?, limit: Int = 50, blockedDids: [String] = [], localOutgoing: Bool = false) async -> [JSONObject]
+  // localOutgoing: no store default in TrackerKit's services (the web reads ownRecordsNow() here);
+  // NotificationStore passes the own-records state, as every feed caller does.
 }
 
 // ReferralService.swift
@@ -2436,12 +2636,13 @@ exact unless marked.
 Each row: stored state → scripted `/oauth/session` → expected result and state.
 
 1. No `backendURL` → `initialize()` = `{ authenticated: false, session: nil }`, `authError == "VITE_BACKEND_URL is not set."`, no request.
-2. `completeSignIn(tracker://oauth/callback?session=abc&did=did:plc:x)`, session 200
+2. `a = beginSignIn()`; `completeSignIn(tracker://oauth/callback?session=abc&did=did:plc:x, attempt: a)`, session 200
    `{ success, authenticated: true, oauthSessionMissing: false, capabilities: { spaces: true }, user: { did: "did:plc:x", handle: "x.test", displayName: "X", avatar: "a", followersCount: 3 } }`
    → `{ authenticated: true, offline: false }`; `tokens.token(for: "did:plc:x") == "abc"`, `activeDid == "did:plc:x"`;
    `session == { did: "did:plc:x", sub: "did:plc:x", handle: "x.test", displayName: "X", avatar: "a" }`;
    `capabilities.spaces == true`; profile cache key `tracker-backend-profile-did:plc:x` written; `authError == nil`.
-3. `completeSignIn(…?error=access_denied)` with no stored token → `{ authenticated: false }`, `authError == "access_denied"`, no session request.
+3. `completeSignIn(…?error=access_denied, attempt: beginSignIn())` with no stored token → `{ authenticated: false }`, `authError == "access_denied"`, no session request.
+   `…?error=This+sign-in+link+has+expired` → `authError == "This sign-in link has expired"` (form decoding).
 4. The same with a stored valid token → authenticated, `authError == nil` (stale error dropped).
 5. Stored token, `isKnownOffline() == true` → `{ authenticated: true, offline: true }`, NO request; session from cache when `cache.session.did == did`, else `{ did, sub: did }`; capabilities from cache or `{ spaces: false }`.
 6. Stored token, transport throws → offline as 5. Statuses 500, 503 (`VALIDATION_TRANSIENT_ERROR`), 408, 429 → offline as 5.
@@ -2460,6 +2661,19 @@ Each row: stored state → scripted `/oauth/session` → expected result and sta
 19. `proxyCall` with no token → `XRPCError.notAuthenticated` (status nil), no request.
 20. `signOut()` → one `POST <backend>/oauth/logout` with the Bearer; then token, pointer and profile cache removed, session nil, capabilities `{ spaces: false }`, all flags false, one yield. A thrown logout request still clears everything.
 21. `resolveAuthURL` with `Accept: application/json` → `200 { authUrl }` → that URL; `400 { error: "Invalid redirect_uri. Must be an allowed frontend URL." }` → throws with that message (native redirect missing from `NATIVE_REDIRECT_URIS`).
+22. Only the app's own sign-in completes one (§2.5). With no stored token: `a = beginSignIn()`, `b = beginSignIn()`,
+    `completeSignIn(tracker://oauth/callback?session=abc&did=did:plc:x, attempt: a)` → `{ authenticated: false }`, no token stored,
+    no request (a was replaced by b). `completeSignIn(<same URL>, attempt: b)` → signed in as row 2. Then
+    `completeSignIn(tracker://oauth/callback?session=zzz&did=did:plc:evil, attempt: b)` → unchanged (`did:plc:x`, token `abc`),
+    no request (b already spent).
+23. `a = beginSignIn()`; `completeSignIn(tracker://evil/callback?session=abc&did=did:plc:x, attempt: a)` and
+    `(other://oauth/callback?…, attempt: a)` → dropped unread, no token, no request; `a` is spent (a later
+    `completeSignIn(<the real callback>, attempt: a)` is dropped too).
+24. `a = beginSignIn()`; `abandonSignIn(a)`; `completeSignIn(tracker://oauth/callback?session=abc&did=did:plc:x, attempt: a)` → dropped.
+    With a stored valid token, a dropped URL leaves the saved session standing and makes no request.
+25. `AuthSession.login(handle:)` with a `WebAuthenticator` double returning `tracker://oauth/callback?session=abc&did=did:plc:x`
+    → signed in; the same double throwing `.cancelled` → `authError == "access_denied"`, no token. `AuthSession` has no
+    member taking a URL (the app target cannot complete a sign-in from `onOpenURL`).
 
 ### 5.3 Store contract (`RetryableTests`, shared with 02-store)
 
@@ -2555,21 +2769,25 @@ Responses (`AppViewClientTests`):
 
 ### 5.9 `BskyService` / `FriendsService`
 
-- `searchActorsTypeahead("  ")` → `[]`, no request; a 500 → `[]`; actors lacking `displayName` → `""`.
+- `searchActorsTypeahead("  ")` → `[]`, no request, `onError` not called; a 500 → `[]` and `onError` hears `"HTTP 500"` once; a thrown request → `[]` and `onError` hears that error; a 200 → `onError` not called; actors lacking `displayName` → `""`.
 - `getProfiles` of 26 unique DIDs plus `nil`, `""` and a duplicate → 2 requests in order (25 actors, then 1); a chunk answering 500 is skipped, the other's profiles kept.
 - `loadBskyFollows(max: 200)` with pages of 100 + cursor → limits `100`, `100`, stops at 200; `max: 150` → `100`, `50`; an empty page stops; the first page 500 → `{ [], answered: false }`; the second page throwing → the first page's follows, `answered: true`.
 - `loadPublicTrackerNames` of 120 DIDs → 3 queries (50, 50, 20) with `limit` 400, 400, 160; a failing chunk leaves `answered` true when another answered.
 
 ### 5.10 `FeedService` (from `check-preview-social.mjs`'s hidden-rule checks + computed)
 
-- `loadBlockExclusion(viewer: V, extra: [E], localOutgoing: false)`, rows `[{did:V, subject_did:A}, {did:B, subject_did:V}]` → `{E, A, B}`; `localOutgoing: true` sends `subject_did=eq.V`, and with rows `[{did:V, subject_did:A}, {did:B, subject_did:V}]` returns `{E, B}`; no AppView → `{E}`; an error answer → `{E}`.
+- `loadBlockEdges(V)` with rows `[{did:V, subject_did:A}, {did:B, subject_did:V}, {did:V, subject_did:null}]` → `{ outgoing: {A}, incoming: {B} }`; the query is `select=did%2Csubject_did&or=%28did.eq.V%2Csubject_did.eq.V%29`; an error answer → empty edges and `onError` once; no AppView or no viewer → empty edges, no request, no `onError`.
+- `loadBlockExclusion(viewer: V, extra: [E], localOutgoing: false)`, rows `[{did:V, subject_did:A}, {did:B, subject_did:V}]` → `{E, A, B}`; `localOutgoing: true` sends the SAME `or=` query and returns `{E, B}`; no AppView → `{E}`; an error answer → `{E}` and `onError` once.
+- Blocks fail closed: `loadGlobalFeed` whose block read answers an error → `[]`, `onError` hears the block error, NO entry query; the same for `loadUserFeed` (`[]`) and `loadFollowingFeed(followees: ["a","b"])` (`{ [], 2 }`); `loadEngagement` whose block read fails → `{ 0, false, [] }` and `onError` once even though the likes and comments answered; `loadNotificationsResult` whose block read fails → `{ ok: false, items: [] }`.
+- `loadNotificationsResult(V, blockedDids: [], localOutgoing: false)` with block rows `[{did:V, subject_did:A}]` and notifications from actors `A`, `C` → `{ ok: true, items: [C] }`; `localOutgoing: true` → `[A, C]` (the store's empty list is then the whole of your blocks).
 - `loadRelationship(V, V)` → `{nil, nil}`, no request; error answers → `{false, false}`; a thrown request → `{nil, nil}`.
-- `loadUserFeed(did: X)` where X is in the exclusion set → `[]` with no entry query.
+- `loadUserFeed(did: X)` where X is in the exclusion set → `[]` with no entry query and no `onError`; its entry query answering an error → `[]` and `onError`.
 - `loadFollowingFeed` with no AppView and `followees ["a","a",""]` → `followingCount == 2`; all targets blocked → `{ [], 0 }`, no entry query.
+- `loadFollowCounts` with the followers count answering an error and following `5` → `{ 0, 5 }` and `onError` once; both answering → no `onError`. `loadFollowingDids`, `loadFollowerDids`, `loadPublicTrackers`: an error answer → `[]` and `onError`; no AppView → `[]`, no `onError`.
 - Enrichment of entry row `{uri:U, did:"did:plc:m", handle:"m.test", tracker_uri:"T", tracker_kind:null, entry_date:"2026-10-18", value:5, created_at:null, indexed_at:"2026-10-18T19:00:00+00:00", record:{images:[{alt:"a"}]}}` with tracker row `{uri:"T", name:"Run", kind:"number", scale:0, unit:null, record:{scale:1, unit:"km", color:"moss", goal:{type:"reach"}}}`, no profile, no level, likes `[{subject:U, did:V}, {subject:U, did:BLOCKED}]`, comments `[{subject:U, did:"did:plc:s"}]`, exclusion `{BLOCKED}` →
   `actorHandle "m.test"`, `actorName "m.test"`, `actorAvatar ""`, `actorXp nil`, `actorFlair ""`, `actorSupporter false`, `substrate "number"`, `inputMethod nil`, `name "Run"`, `color "moss"`, `unit "km"`, `scale 1`, `goal {type:"reach"}`, `date "2026-10-18"`, `value 5`, `createdAt "2026-10-18T19:00:00+00:00"`, `images [{alt:"a"}]`, `likeCount 1`, `likedByMe true`, `commentCount 1`, `engagement nil`, `fields nil`.
 - A tracker row missing → `name "a tracker"`, `substrate` from the entry or `"number"`.
-- `loadEngagement` drops an excluded liker and commenter; `comments[i].createdAt` falls back to `indexed_at`.
+- `loadEngagement` drops an excluded liker and commenter; `comments[i].createdAt` falls back to `indexed_at`; the comments answer erroring with the likes fine → `{ 0, false, [] }` and `onError` once.
 
 ### 5.11 `ChallengeService`
 
@@ -2585,6 +2803,8 @@ Responses (`AppViewClientTests`):
 From `scripts/check-referrals.mjs`, `scripts/check-moderation.mjs`, `scripts/check-social-models.mjs`:
 
 - `toLevel({did:"d", handle:null, xp:"120", equipped_badge:null})` → `{d, nil, 120, ""}`; `xp: "abc"` → `0`; the leaderboard drops `xp == 0` rows.
+- `loadLevel`: `[]` (no row) → `nil`, no `onError`; an error answer or a throw → `nil` and `onError` once. `loadLeaderboard`: an error answer → `[]` and `onError`; no AppView → `[]`, no request, no `onError`.
+- `UserLevelCache.level(for:)`: a failed `loadLevel` → `(nil, true)` and a second call makes a second request; a `[]` answer → `(nil, false)`, cached (no second request); `prime(["did:plc:a": L])` → `cached("did:plc:a") == .some(L)`, `cached("did:plc:b") == .none`.
 - `ReferralLadder.tier`: 0 → nil, 1 → Friend, 2 → Friend, 3 → Advocate, 9 → Advocate, 10 → Ambassador, 24 → Ambassador, 25 → Champion, 99 → Champion (equals `referralSteps()`' ranks: `[(1,"Friend"),(3,"Advocate"),(10,"Ambassador"),(25,"Champion")]`).
 - `perks(3)` → `{3, 300, premiumSchemes true, supporter false, "Advocate"}`; `perks(10)` → `supporter true`, `"Ambassador"`; `perks(-4)` → `{0, 0, false, false, nil}`.
 - `nextReward(0)` and `(2)` → `{3, "all premium color schemes"}`; `(3)`, `(9)` → `{10, "supporter perks, free"}`; `(10)` → nil.
@@ -2649,14 +2869,14 @@ With `FRONTEND_URL=https://app.example`, `NATIVE_REDIRECT_URIS=tracker://oauth/c
 - `isAllowedFrontend("tracker://oauth/callback")` false; with `FRONTEND_URL=tracker://x` still false (opaque-origin guard); `isAllowedRedirect("https://app.example/s?x")` true.
 - login: `redirect_uri=tracker://oauth/callback` → not 400; `redirect_uri=evil://x` → 400.
 - callback success with appState `{redirect_uri:"tracker://oauth/callback"}` → `302 Location: tracker://oauth/callback?session=<64 hex>&did=<did>`.
-- callback `?error=access_denied&error_description=Denied&state=<key>` whose stored appState names the native redirect → `302 Location: tracker://oauth/callback?error=Denied`, answered without the 8 s replay wait; the same with a web appState → `${FRONTEND_URL}?error=Denied` (unchanged); an unknown state → `${FRONTEND_URL}?error=This%20sign-in%20link%20has%20expired%20or%20was%20already%20used.%20Please%20sign%20in%20again.` (encodeURIComponent).
+- callback `?error=access_denied&error_description=Denied&state=<key>` whose stored appState names the native redirect → `302 Location: tracker://oauth/callback?error=Denied`, answered without the 8 s replay wait; the same with a web appState → `https://app.example/?error=Denied` (as on main: `withError` over the bare origin adds the `/`); an unknown state → `https://app.example/?error=This+sign-in+link+has+expired+or+was+already+used.+Please+sign+in+again.` (form encoding); a native failure message `Authentication failed: x y` → `tracker://oauth/callback?error=Authentication+failed%3A+x+y`. (`withError` outputs run in node 22 for this refresh; the handler changes themselves are still a proposal.)
 - replay of the same callback (same UA) within 5 min → the same native Location.
 
 ---
 
 ## 6. Open questions (for the owner)
 
-1. **Native callback**: scheme `tracker://oauth/callback` (matches specs 11/13) or a reverse-DNS scheme / universal link; and whether to add the one-time code exchange (§2.5) instead of `?session=` in the redirect.
+1. **Native callback**: scheme `tracker://oauth/callback` (matches specs 11/13) or a reverse-DNS scheme / universal link; whether to add the attempt's nonce to the native redirect (§2.5 "Optional hardening": a small backend change that closes the one case the web's `?signin=` nonce covers and the auth session alone does not); and whether to add the one-time code exchange instead of `?session=` in the redirect.
 2. **Sign-out scope**: `/oauth/logout` deletes every frontend session of the DID, so signing out on the iPhone signs the web app out too (and vice versa). Keep, or add a "this device only" logout?
 3. **30-day fixed session**: the BFF token never renews; users re-sign-in monthly on every device. Add sliding expiry or a renew endpoint?
 4. **Reminders**: confirm local notifications replace web push on iOS (no APNs in the backend; D-1 then holds without exception) and the native copy (spec 11 §7.4).
@@ -2816,3 +3036,61 @@ with `/usr/local/bin/swiftc` 6.4.1 (`-swift-version 6 -strict-concurrency=comple
    (one implementation must own `seedFor`/`lcg`/`randomMinutes`/`zonedInstant`).
 8. `jsTrim`: this file says "the utils spec (02-store names it)"; 06-utils-social
    `Util/Core/JSText.swift` owns it (consistent, but the pointer should name 06).
+
+### 2026-10-31: refresh against the web at `origin/main` (efc5032)
+
+The specs above were written from 80b1978 (2026-10-19). This pass read, at
+efc5032 with `git show`, `oauth-client-backend.js`,
+`backend/api/oauth/callback.js`, `backend/lib/config.js`,
+`src/services/{feedService,levelingService,notificationService,bskyService,referralService}.js`
+and their callers that fix the contract (`src/hooks/{useOwnRecords,useUserLevel,useActorSearch,useChallengeBlocks}.js`,
+`src/utils/ownRecords.js`, `src/state/notificationStore.js`), plus
+`git diff 80b1978 efc5032` for every other file in this spec's scope (no
+lexicon or SQL change; the backend changed only `callback.js` and a comment
+in `config.js`). Re-run in node 22: `withError`'s outputs (§2.4.2, §5.15),
+and every new §5.9, §5.10 and §5.12 service vector against the efc5032
+modules driven by a scripted fake Supabase client and a fake `fetch`
+(scratchpad only). Swift was not compiled in this pass (no `swiftc` on this
+machine).
+
+Changed:
+
+1. Sign-in nonce (2614341, a security fix). §1.1 gains `SIGN_IN_KEY`,
+   `SIGN_IN_KEEP`, `SIGN_IN_WINDOW_MS`, `CALLBACK_PARAMS`,
+   `addPendingSignIn`, `claimPendingSignIn`, `readCallbackQuery`,
+   `_startSignIn`, `_claimSignIn`; §2.2 step 2 and `signIn` describe the
+   web's nonce. New in §2.5, required: a sign-in completes only through
+   `AuthSession.login`, from the URL the completion handler of the
+   `ASWebAuthenticationSession` started for that `SignInAttempt` returned,
+   at most once; any other URL is dropped unread. §3.4 adds `SignInAttempt`,
+   `beginSignIn`, `abandonSignIn`, and makes `completeSignIn(callbackURL:attempt:)`
+   internal; §5.2 rows 2 to 4 take the attempt and rows 22 to 25 are new.
+   The in-sheet case the web's nonce covers and the auth session does not is
+   written down, with a nonce on the native redirect as recommended
+   hardening (§6 question 1).
+2. `withError` (2614341): §2.4.2's two error redirects, §2.5's callback patch
+   (rebased on the helper) and step 3's decoding note; §5.15's web-appState
+   and unknown-state vectors are now `https://app.example/?error=Denied` and
+   the `+`-encoded sentence.
+3. Blocks fail closed (ab28f85, ff6e599): `loadBlockEdges` is new and always sends the
+   `or=` query; `localOutgoing` only drops the outgoing half and comes from
+   the own-records state, never a hard-coded `true`; the three feeds,
+   `loadEngagement` and `loadNotificationsResult` fail on a failed block
+   read. §1.13, §2.6's table row, §2.8.7, §2.8.11, §3.8, §5.10.
+4. `onError` on `loadFollowingDids`, `loadFollowerDids`,
+   `loadPublicTrackers`, `loadFollowCounts`, `loadUserFeed`,
+   `loadEngagement`, `loadLevel`, `loadLeaderboard` and
+   `searchActorsTypeahead` (7a9bedc, acdac79, ab28f85). §1.11, §1.13, §1.16, §2.8.5,
+   §2.8.7, §2.8.10, §3.8 (`ReadFailure`), §5.9, §5.12.
+5. Not in the drift report: `hooks/useUserLevel.js` (acdac79, ab28f85) no
+   longer caches a failed level read (`retry`, read again on reconnect). §3.8
+   `UserLevelCache.level(for:)` now returns `(level, failed)` and caches only
+   answers; §5.12 vector added. This reverses the 2026-10-20 "Added" note
+   above (failed reads cached as known-none).
+6. Signed-out public pages (D-22): §2.7 says the public-host and AppView
+   reads need no session and what a visitor's read leaves out.
+
+Left for the spaces pass (unchanged here): the agent's `com.atproto.space.*`
+and `simplespace` rows, `readSpace`, `/spaces/read`, the `space:` scopes and
+`ENABLE_SPACES`, the proxy's space NSIDs, `spaceService`, `SpaceService`,
+§5.6, and the space-credential 401s in §2.3.

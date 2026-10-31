@@ -2,7 +2,8 @@
 
 Scope of this file: every `lexicons/*.json` (23 record lexicons and the 2 space
 declarations), `src/constants/kinds.js`, `src/constants/spaces.js`,
-`src/constants/features.js`, `src/utils/scale.js`, `src/utils/tid.js`,
+`src/constants/features.js`, `src/constants/app.js` (the app's name and
+tagline, added on the web after 80b1978), `src/utils/scale.js`, `src/utils/tid.js`,
 `src/utils/spaceUri.js`, the registry and record (de)serialisation helpers in
 `src/services/trackerService.js`, and the in-memory record shapes the store
 (`src/state/trackerStore.js`) builds from them. Also the resolved decisions
@@ -221,6 +222,9 @@ differ in the challenge copy. One Swift type serves all.
 `allowList(allowed)`), `policyLabel(policy)`, `DESTINATION`, `SPACE_COPY` (values verbatim in 3.15).
 
 **`src/constants/features.js`**: `SHOW_PROFILE_BANNER = false`.
+
+**`src/constants/app.js`**: `APP_NAME`, `APP_SHORT_NAME`, `APP_TAGLINE`,
+`APP_DESCRIPTION` (values verbatim in 3.16). No imports, plain strings.
 
 **`src/utils/scale.js`**: `clampScale` (private), `toStored(value, scale=0)`,
 `fromStored(stored, scale=0)`, `formatStored(stored, scale=0)`.
@@ -1178,18 +1182,39 @@ export const SPACE_COPY = {
   personalSub:   'Saved to a permissioned repo on your PDS. Off the firehose.',
   groupLabel:    'Group space',
   groupSub:      'Only members of the group can read it.',
-  notEncrypted:  'A space limits who can ask for the data — it is not encryption. Your PDS, and any app you sign in to, can still read it.',
+  notEncrypted:  'A space limits who can ask for the data. It isn’t encrypted: the server that hosts your account, and any app you sign in to, can still read it.',
   alpha:         'Spaces are alpha software on the AT Protocol side. Treat anything you put in one as testable, not durable.',
   unsupported:   'Your PDS doesn’t serve spaces yet. Everything still works on the public network; this turns on by itself once your host ships support.',
 }
 ```
 
-`notEncrypted` contains U+2014 (em dash, the one allowed); `unsupported`
-contains U+2019 (right single quote). Copy them byte for byte; check-spaces
-asserts no other copy rewords "not encryption".
+`notEncrypted` is D-8's decided wording (owner, 2026-10-20; the web's
+constant since 7a9bedc). It and `unsupported` each contain U+2019 (right
+single quote) once, and no `SPACE_COPY` value contains a dash. Copy them byte
+for byte; check-spaces asserts no other copy rewords "not encryption".
 
 `features.js`: `SHOW_PROFILE_BANNER = false` (banner hidden in view and editor;
 the blob stays on the record and must be preserved).
+
+### 3.16 `app.js` constants (verbatim)
+
+```js
+export const APP_NAME = '[App name]'
+export const APP_SHORT_NAME = APP_NAME
+export const APP_TAGLINE = 'Check in once or twice a day. Track anything.'
+export const APP_DESCRIPTION = `${APP_TAGLINE} Your data lives in your own account.`
+```
+
+The one place the web names the app (decision D-14, still deferred): the
+screens (`screens/auth/Brand.jsx` and `authWords.js` re-export `APP_NAME`),
+composed Bluesky posts and link cards (`utils/shareText.js` re-exports
+`APP_NAME` and reads `APP_TAGLINE` as the default line), the OG card and
+share page (`api/og.js`, `api/share.js`), and the PWA manifest and
+`index.html` (`vite.config.js`). `APP_NAME` is the bracketed placeholder until
+D-14 picks a name. The backend keeps its own copy (`backend/lib/config.js`'s
+`client_name: 'tracker'`), which the port does not read. On iOS every
+user-visible name, post and link card reads `AppWords` (4.17); only the bundle
+display name differs (00 §8 I-2).
 
 ---
 
@@ -1223,6 +1248,7 @@ the blob stays on the record and must be preserved).
 | `Model/Kinds.swift` | `kinds.js` constants and predicates. |
 | `Model/Spaces.swift` | `SpaceType`, `spaceCollections`, `spaceAcceptsCollection`, `SpacePolicy`, `AppAccess`, `policyLabel`, `TrackerDestination`, `SpaceCopy`. |
 | `Model/Features.swift` | `FeatureFlags.showProfileBanner = false`. |
+| `Model/AppWords.swift` | `AppWords.name`, `.tagline`, `.description` (`app.js`, 3.16, 4.17). |
 | `Model/RecordOrder.swift` | `byEntryTime`, `byOccurrence`, `byNewest`, `stableSorted(by:)`. |
 | `Model/RecordBuilders.swift` | Pure halves of `trackerService.js` (record shapes, `stripLinkedDone`, `toggledMilestones`, `projectPercent`, tracker create/update merges). |
 | `Util/Scale.swift` | `Scale.clamp`, `toStored`, `fromStored`, `formatStored`. |
@@ -1239,7 +1265,7 @@ the blob stays on the record and must be preserved).
 | `Services/TrackerService.swift` | Network halves of `trackerService.js` over `RepoClient` (owned by `Net/`). |
 | `Services/ProjectWriteQueue.swift` | The global FIFO behind `mutateProject`. |
 
-Tests: `Tests/TrackerKitTests/{JSONValueTests, LensRoundTripTests, CollectionsTests, ScaleTests, JSNumberTests, SHA256Tests, Base32Tests, TIDTests, RecordKeyTests, SpaceURITests, KindsTests, SpacesTests, LocalDayTests, RecordOrderTests, RecordBuilderTests, TrackerServiceTests}.swift`
+Tests: `Tests/TrackerKitTests/{JSONValueTests, LensRoundTripTests, CollectionsTests, ScaleTests, JSNumberTests, SHA256Tests, Base32Tests, TIDTests, RecordKeyTests, SpaceURITests, KindsTests, SpacesTests, AppWordsTests, LocalDayTests, RecordOrderTests, RecordBuilderTests, TrackerServiceTests}.swift`
 (section 6 lists the vectors). `TrackerServiceTests` uses an in-memory
 `RepoClient` fake.
 
@@ -2267,6 +2293,23 @@ until nil/empty. A listed record's `rkey` is the last `/` segment of its `uri`.
   would pass `ISO_DATE_RE`). Use explicit `[0-9]` / `.asciiOnlyDigits()` or a
   byte check over `utf8` for `LocalDay.isValid` and `occurrenceRkey`.
 
+### 4.17 `Model/AppWords.swift`
+
+```swift
+public enum AppWords {
+    public static let name = "[App name]"                                          // APP_NAME (3.16)
+    public static let tagline = "Check in once or twice a day. Track anything."    // APP_TAGLINE
+    public static let description = "\(tagline) Your data lives in your own account."   // APP_DESCRIPTION
+}
+```
+
+`APP_SHORT_NAME` has no Swift twin: the home-screen label is the bundle
+display name, `$(TRACKER_DISPLAY_NAME)` (00 §8 I-2). Every screen string
+the web writes with `APP_NAME` ("What is [App name]?", the brand, a public
+page's title) and every composed post and link card (06's share text) reads
+`AppWords`, never the bundle display name, so D-14 changes the same words on
+both apps.
+
 ---
 
 ## 5. Port order and dependencies
@@ -2282,7 +2325,7 @@ until nil/empty. A listed record's `rkey` is the last `/` segment of its `uri`.
 | 7 | `SHA256`, `Base32`, `TID`, `RecordKeys` | Synchronization | store writers, MCP parity |
 | 8 | `SpaceURI` (+ leak-rule helpers), `Spaces` | 1, 3 | store routing, spaces service |
 | 9 | `LocalDay` | Foundation | store writers, goals, analytics |
-| 10 | `Kinds`, `Features` | 3, 4 | every screen and util |
+| 10 | `Kinds`, `Features`, `AppWords` | 3, 4 (`AppWords`: none) | every screen and util; share text |
 | 11 | `JSCollation`, `RecordOrder` | 4 | store, services |
 | 12 | `RecordBuilders` | 4, 6, 7, 9 | services, store |
 | 13 | `TrackerService`, `ProjectWriteQueue` | 12 + `Net/RepoClient` | store `load()` |
@@ -2558,7 +2601,11 @@ entry) T; ("nope", entry) F; (personal, timer) F.
 `SpaceType.personal.collections` / `.group.collections` equal the lexicon
 `collections` arrays byte for byte (if the lexicon JSON is bundled as a test
 resource, assert against it directly). `SpaceCopy.notEncrypted` equals the
-3.15 string exactly (contains U+2014 once).
+3.15 string exactly (contains U+2019 once and no U+2014).
+`AppWords.name` = `[App name]`; `AppWords.tagline` = `Check in once or twice a
+day. Track anything.`; `AppWords.description` = the tagline, one space, then
+`Your data lives in your own account.` (3.16; `AppWordsTests`, beside
+`SpacesTests`).
 
 ### 6.10 Ordering (`RecordOrderTests`)
 
@@ -2932,3 +2979,23 @@ appears in a lens (6.14 asserts it).
     vs tools 6.2 with iOS/macOS 27 (21-appintents-siri) vs tools 6.4 with
     `.v27` (23-swiftui-xcode27).
 13. **`auto` entries:** number-only here vs time sessions too in 20-healthkit.
+
+### Refresh against the web at `origin/main` (2026-10-31)
+
+Re-read against `origin/main` (efc5032) for the 71 commits since 80b1978.
+`git diff 80b1978 origin/main -- lexicons sql` is empty, so every record
+shape, rkey and lens above stands. `scale.js`, `tid.js`, `spaceUri.js` and
+`trackerService.js` are unchanged; `kinds.js` changed only in comments.
+Changed here:
+
+- 3.15 and 6.9: `SPACE_COPY.notEncrypted` is D-8's decided wording ("A space
+  limits who can ask for the data. It isn’t encrypted: …"), with U+2019 and no
+  em dash; the old "the one allowed" em-dash remark is gone.
+- Added `src/constants/app.js` to the scope: 1.3, 3.16 (verbatim), 4.1,
+  4.17 `Model/AppWords.swift`, 5 step 10, and the `AppWordsTests` vectors in
+  6.9, so screens, posts and link cards name the app as the web does (00 §8
+  I-2).
+
+Left for the spaces pass, unchanged on purpose: 1.1's two space
+declarations, 2.9, 3.4, the rest of 3.15 (`SPACE_TYPES`, `POLICY`,
+`APP_ACCESS`), 4.10 and 6.7.
