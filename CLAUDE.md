@@ -106,7 +106,10 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   `reminders.md` (web push), `artboards/` (reference `.dc.html` + `png/` renders).
 - `docs/`: `SETUP.md` deploy and config; `SPACES.md` atproto Spaces (private data);
   `MODERATION.md` reports, who can like and reply, blocks; `SUPPORTERS.md`;
-  `OG.md` share cards; `tracker-framework*.md` the data model.
+  `OG.md` share cards; `tracker-framework*.md` the data model; `ios/` the native
+  SwiftUI port, specs only so far (`ios/README.md` first, then
+  `ios/port/00-conventions.md`, binding over the other specs; the code will live
+  in `ios/`).
 
 ## Commands
 
