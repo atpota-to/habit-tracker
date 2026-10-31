@@ -476,7 +476,7 @@ the comment at the head of its file names any artboard it borrows from.
 | Notifications | not drawn | `/notifications` | |
 | Achievements | not drawn | `/achievements` | |
 | Leaderboard | not drawn | `/leaderboard` | |
-| Landing | not drawn | `/` signed out | |
+| Landing | not drawn (a board, P7.5) | `/` signed out | |
 | Sign in | not drawn | `/sign-in` (keep) | Returns to the address it was opened at; at `/sign-in`, to the page that sent it there (`/` with none) |
 | Create an account | not drawn | `/create-account` (keep) | |
 | Share to Bluesky | not drawn | sheet over the current route | The composer (`app/Composer.jsx`) |
@@ -667,13 +667,29 @@ Just you).
   sheet) and Post the invite on Bluesky. The count comes from the AppView,
   never a made-up figure; the ladder shows only rewards that exist (D-23).
   One privacy sentence: who joined through your link is public.
-- **Landing.** On desktop the This week card keeps DD1's card width (786px),
-  left-aligned. On a phone Create an account and Sign in share the foot in
-  equal halves from 360px and stack below it. The private space adds "Spaces
-  are new, so you may not be able to make one yet.", since a signed-out page
-  can't know whether the visitor's host serves them. A shared link, its query
-  included, survives the landing, sign-in and first run, and first run ends
-  on it.
+- **Landing** (a board since P7.5, the owner's pick of five directions:
+  more shown, less said). The page is one board of the sample week's real
+  tiles, the headline its first cell: a tile on the check-in ink
+  (`--checkin`, `data-surface="dark"`) holding the h1, the way in on desktop
+  (Create an account on the queue chip's fill, Sign in white) and "Sign in
+  with Bluesky, or any account on the AT Protocol." On desktop the board is
+  four across at DD3's 14px, rows at least a large tile tall (164px): the
+  headline two by two at the top left with Run, Water, Stretch and Mood
+  beside it, Reading and Kitchen reno under it, the challenge's standings two
+  by two beside those (its gap line at the card's foot), then Weight and
+  Garden log; it fits a 1280 by 800 window. On a phone it is two across: the
+  headline the whole width, six tiles (Run and Mood wide, as on the
+  board), then the challenge. Each tile is a different way of keeping
+  track, so "Track anything" is shown, not explained; nothing on it opens.
+  A "Sample" line under the board says whose week it is (a visually hidden
+  "A sample week" heads the tiles). The one section of words left is How
+  your data works, under the board. The landing's header keeps its quieter
+  pair; on a phone Create an account and Sign in share the foot in equal
+  halves from 360px and stack below it. The private space adds "Spaces are
+  new, so you may not be able to make one yet.", since a signed-out page
+  can't know whether the visitor's host serves them. A shared link, its
+  query included, survives the landing, sign-in and first run, and first run
+  ends on it.
 
 - **Signed-out public pages** (D-22, P6.19). A shared link to a profile, a
   tracker, a challenge or a check-in opens read only for someone who isn't

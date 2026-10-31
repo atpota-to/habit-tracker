@@ -118,39 +118,18 @@ group('landing week · deterministic for its moment, a whole fortnight, a readin
 
 /* ---- what the landing draws ------------------------------------------- */
 
-group('landing model · the hero is the evening, 6 to go, at any hour', () => {
-  for (const [label, now] of MOMENTS) {
-    const m = M.landingModel(now)
-    ok(m.hero.name === 'Evening check-in', `${label}: named "Evening check-in"`)
-    ok(m.hero.remaining === 6, `${label}: 6 to go (${m.hero.remaining})`)
-    eq(m.hero.queue.map((q) => q.name), ['Water', 'Stretch', 'Mood', 'Run', 'Strength', 'Garden log'], `${label}: the queue in ask order`)
-    eq(m.hero.queue.map((q) => q.color), ['slate', 'moss', 'plum', 'brick', 'kraft', 'mustard'], `${label}: each chip in its tracker's label`)
-    ok(m.hero.line === 'About 2 minutes', `${label}: "About 2 minutes" (${m.hero.line})`)
-    ok(m.hero.streak === '23-day streak', `${label}: "23-day streak" (${m.hero.streak})`)
-    ok(!EM_DASH.test(JSON.stringify(m.hero)), `${label}: no em dash`)
-  }
-})
-
-group('landing model · the Mood card (D2)', () => {
-  const m = M.landingModel(MOMENTS[0][1])
-  ok(m.mood.question === 'How was today, overall?' && m.mood.color === 'plum' && m.mood.offProfile, 'question, colour, off your profile')
-  eq(m.mood.options.map((o) => o.label), ['Awful', 'Low', 'Okay', 'Good', 'Great'], 'five answers, 1 to 5')
-  eq(m.mood.values, [3, 4, 2, 3, 4, 4, null], "the last six days, today still to come")
-  eq(m.mood.labels, ['M', 'T', 'W', 'T', 'F', 'S', 'Today'], "a Sunday's day letters")
-  ok(m.mood.chartLabel === 'The last six days: 3, 4, 2, 3, 4, 4. Yesterday was Good.', `the chart's words (${m.mood.chartLabel})`)
-  const wed = M.landingModel(MOMENTS[2][1])
-  eq(wed.mood.labels, ['M', 'T', 'W', 'T', 'F', 'S', 'Today'], "a Wednesday's visit draws the Sunday before")
-})
-
 group('landing model · a whole week whatever day someone visits', () => {
   const sig = (m) =>
     JSON.stringify({
-      hero: m.hero,
-      tiles: m.tiles.map((t) => [t.model.kind, t.model.value, t.model.unit, t.model.meta, t.model.metaShort, t.model.caption]),
-      ledger: m.ledger,
-      mood: m.mood.values,
+      tiles: m.tiles.map((t) => [t.model.kind, t.model.value, t.model.unit, t.model.meta, t.model.metaShort, t.model.caption, t.model.chart]),
     })
-  const filled = (m) => m.ledger.days.filter((_, i) => m.ledger.groups.some((g) => g.rows.some((r) => !['nothing', 'pending', 'empty'].includes(r.cells[i]?.kind)))).length
+  // The days Monday to Saturday (the moment's six before it) with at least one entry.
+  const filled = (m) => {
+    const days = new Set()
+    for (let o = 1; o <= 6; o++) days.add(dayKey(new Date(m.moment.getFullYear(), m.moment.getMonth(), m.moment.getDate() - o)))
+    const hit = new Set(Object.values(m.sample.entriesByTracker).flat().map((e) => e.value.date).filter((d) => days.has(d)))
+    return hit.size
+  }
   let week = null
   // Monday 19 to Sunday 25 October 2026, at the small hours, breakfast, lunch, the evening and midnight.
   for (let day = 19; day <= 25; day++) {
@@ -161,13 +140,13 @@ group('landing model · a whole week whatever day someone visits', () => {
       ok(m.moment.getDay() === 0 && m.moment.getHours() === 20 && m.moment.getMinutes() === 20, `${label}: drawn on a Sunday at 20:20`)
       ok(m.moment.getTime() - now.getTime() < 22 * 3600 * 1000 && now.getTime() - m.moment.getTime() < 7 * 86400 * 1000, `${label}: the Sunday on or before the visit`)
       ok(filled(m) >= 5, `${label}: at least five days of the week have something (${filled(m)})`)
-      eq(m.ledger.days.map((d) => d.short), ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Today'], `${label}: the days by name, never a date`)
       ok(`${m.tiles[0].model.value} ${m.tiles[0].model.unit}` === '14.1 of 20 km', `${label}: Run 14.1 of 20 km (${m.tiles[0].model.value} ${m.tiles[0].model.unit})`)
       const st = m.tiles[2].model
       const run = (st.chart?.days || []).slice(0, -1).reverse().findIndex((d) => d !== 'done')
       const boxes = run === -1 ? (st.chart?.days || []).length - 1 : run
       ok(Number(st.value) === boxes && boxes > 0, `${label}: Stretch's ${st.value} days running matches its ${boxes} done boxes`)
-      ok(m.mood.values.slice(0, 6).every((v) => v != null), `${label}: six days of mood before today`)
+      const mood = m.tiles.find((t) => t.tracker.value.name === 'Mood').model
+      ok((mood.chart?.values || []).slice(0, 6).every((v) => v != null), `${label}: six days of mood before today`)
       if (day < 25) {
         if (!week) week = sig(m)
         ok(sig(m) === week, `${label}: the same sample all week`)
@@ -179,20 +158,19 @@ group('landing model · a whole week whatever day someone visits', () => {
   ok(L.landingMoment(new Date('nope')) instanceof Date && Number.isFinite(L.landingMoment(new Date('nope')).getTime()), 'an invalid moment reads as now')
 })
 
-group('landing model · tiles and the week ledger (DD1)', () => {
+group('landing model · the board (P7.5)', () => {
   const m = M.landingModel(MOMENTS[0][1])
   eq(m.tiles.map((t) => t.tracker.value.name), M.LANDING_TILES, 'the board in order')
-  eq(m.tiles.map((t) => t.model.kind), ['bars', 'ring', 'boxes', 'split', 'steps', 'trend'], 'each drawn to fit what it tracks')
+  eq(m.tiles.map((t) => t.model.kind), ['bars', 'ring', 'boxes', 'line', 'split', 'steps', 'trend', 'quote'], 'each drawn to fit what it tracks, no two alike')
   ok(`${m.tiles[0].model.value} ${m.tiles[0].model.unit}` === '14.1 of 20 km', `Run reads 14.1 of 20 km (${m.tiles[0].model.value} ${m.tiles[0].model.unit})`)
-  ok(m.tiles[4].model.value === '5 of 9' && m.tiles[4].model.caption === 'Next: Splashback', 'Kitchen reno: 5 of 9, next Splashback')
-  eq(m.ledger.groups.map((g) => g.title), ['Evening check-in', 'Morning check-in', 'Not in a check-in'], 'grouped by check-in, then the rest')
-  ok(m.ledger.footnote === 'Mood is off your profile. The rest is public. Dashed days are still to come tonight.', `the footnote (${m.ledger.footnote})`)
-  const water = m.ledger.groups[0].rows.find((r) => r.name === 'Water')
-  ok(water.cells[6].kind === 'partial' && water.cells[6].text === '5', 'Water today: 5 so far, still to come')
-  const run = m.ledger.groups[0].rows.find((r) => r.name === 'Run')
-  ok(run.summary === '14.1 of 20 km', `Run this week (${run.summary})`)
-  ok(!m.ledger.groups.flatMap((g) => g.rows).some((r) => r.href), 'no row links anywhere (nothing to open signed out)')
+  ok(m.tiles[5].model.value === '5 of 9' && m.tiles[5].model.caption === 'Next: Splashback', 'Kitchen reno: 5 of 9, next Splashback')
+  const mood = m.tiles[3]
+  ok(mood.tracker.value.visibility !== 'public', 'Mood is the one tile off the profile (its eye-slash)')
+  const garden = m.tiles[7].model
+  ok(garden.chart?.text && garden.chart.text.length <= 80, `Garden log quotes its last note (${garden.chart?.text})`)
+  ok(!m.tiles.some((t) => t.model.href), 'no tile links anywhere (nothing to open signed out)')
   ok(m.challenge.rows.filter((r) => r.you).length === 1 && /to 2nd/.test(m.challenge.line) && !/Mira|Jonas/.test(m.challenge.line), 'standings name ranks, not people')
+  ok(!EM_DASH.test(JSON.stringify(m.tiles.map((t) => t.model))) && !EM_DASH.test(JSON.stringify(m.challenge)), 'no em dash')
 })
 
 /* ---- D0a's ideas ------------------------------------------------------ */
