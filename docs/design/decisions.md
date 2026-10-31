@@ -34,10 +34,12 @@ Status key: `open` · `decided` · `deferred`.
 | D-21 | What "No" on a yes/no card writes | P3.6 | decided (rec) |
 | D-22 | What a signed-out visitor sees on a shared link | P6.14, P6.19, P7.3 | decided |
 | D-23 | What referral rewards promise | P6.15 | decided |
+| D-24 | The app's own groups, Open Social groups, or both | P6.10, spaces | decided |
+| D-25 | What keeps the iOS port current | docs/ios | decided |
 
 The owner accepted the recommendations on 2026-10-19, with the changes noted
 under D-7, D-11 and D-15, and decided D-8, D-22 and D-23 on 2026-10-20 (each
-to its recommendation).
+to its recommendation), and D-24 and D-25 on 2026-10-31.
 
 ---
 
@@ -353,3 +355,33 @@ recruiter, evangelist and ambassador badges and the tier name. Rungs come back
 when there is something real behind them. The invites page (P6.15) is built
 this way.
 
+## D-24 · The app's own groups, Open Social groups, or both
+
+A group here has been a `to.atpota.tracker.group` space anchored on the
+account of the person who made it (P6.10). Open Social groups work another
+way: a group is an account of its own on a group host (opensocial.fyi is the
+reference host), and apps keep their records in the group's spaces, as
+atmosphere-online's Rainshare does.
+
+**Options.** Keep only the app's own groups, ported to the current spaces
+alpha; replace them with Open Social groups, so every new group is made on a
+group host; or offer both.
+
+**Recommendation.** Both. The app's own groups need nothing beyond a PDS that
+serves spaces; Open Social groups bring the groups people already belong to.
+
+**Decision.** Both, side by side (owner, 2026-10-31). The app's own groups move
+to the October 29 spaces alpha, and the Open Social groups you are in can hold
+a challenge, its people and standings in a space of the group's.
+
+## D-25 · What keeps the iOS port current
+
+The iOS app is specs only (`docs/ios/`), written from the web app as of
+2026-10-19 on `claude/ios-swiftui-port`, and the web app has moved since.
+
+**Options.** Refresh the specs on the working branch; write a drift report and
+leave the specs alone; or update the spec branch in place.
+
+**Decision.** Refresh the specs on the working branch (owner, 2026-10-31):
+`docs/ios/` now lives on main's line, and a change to the web app that a spec
+describes updates that spec in the same change.
