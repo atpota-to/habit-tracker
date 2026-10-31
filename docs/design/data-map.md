@@ -1246,14 +1246,20 @@ itself, signed in or out (§5.7).
 `app/gate.js#gatePhase({ auth, store, sync, onboardingOpen })`, written on
 `<html data-app>` by `app/AppRoot.jsx` (the preview harness waits on it):
 
-- **booting**: the session is resolving (a returning user sees the shell
-  around a loading screen, `hadSession()`, anyone else a bare one); or signed
-  in with the first load still in flight (no snapshot); or signed in, online,
-  with a snapshot that looks like first run and no load back yet this session
+- **booting**: the session is resolving; or signed in with the first load
+  still in flight (no snapshot); or signed in, online, with a snapshot that
+  looks like first run and no load back yet this session
   (`awaitingFirstLoad`, so Home doesn't paint and then get pulled into first
   run). The hold ends when any load comes back (`settledAt`), or at once
   offline or with the backend unreachable (`auth.offline`). Offline with no
-  snapshot it says why nothing loads.
+  snapshot it says why nothing loads. `gate.js#bootChrome` says whether the
+  loading screen sits in the shell: while the session resolves for a device
+  that had one (`hadSession()`), and signed in once the store holds a
+  preferences record with `onboardedAt` (the load publishes that record the
+  moment its one read lands, before the rest, while there is no snapshot;
+  `onboardedAt` means first run never opens); anyone else sees it bare, so
+  no tabs show before first run. The loading screen itself is the page's
+  own shape (`app/BootPlaces.jsx`, spec §10.5).
 - **signed-out**: nobody is signed in; `gate.js#signedOutView(pathname)` says
   what the address draws: `'landing'` at `/`, `'create-account'` at
   `/create-account`, `'public'` for a public page (`nav.js#publicPageOf`,

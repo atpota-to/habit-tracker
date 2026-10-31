@@ -6,7 +6,7 @@
 //                     the crafted ones that aren't), isPushed / canGoBack /
 //                     goBack (a cold Back's parent is still the visit's first
 //                     page; hooks/useYouBack.js#backParent reads the same)
-//   app/gate.js       gatePhase, flowBootShape, signedOutView
+//   app/gate.js       gatePhase, flowBootShape, bootChrome, signedOutView
 //   app/pageTransition.js  transitionFor: which way a route change moves (a
 //                     push, back, another place, into or out of a flow, a
 //                     step), and the routes that are one screen
@@ -457,6 +457,22 @@ await group('gate · flowBootShape', () => {
   ok(F({ auth: { isReady: true, isAuthenticated: true } }) === 'flow', 'a flow, signed in: as the flow')
   ok(F({ isFlow: false }) === null && F({ isFlow: false, hadSession: true }) === null, 'any other address: not a flow boot')
   ok(F({ offline: true, hadSession: true }) === null, 'offline: BootScreen says why')
+})
+
+await group('gate · bootChrome', () => {
+  const inn = { isReady: true, isAuthenticated: true }
+  const setUp = { status: 'loading', preferences: { value: { onboardedAt: '2026-10-01T08:00:00Z' } } }
+  const B = (o) => gate.bootChrome({ auth: inn, store: { status: 'loading', preferences: null }, offline: false, hadSession: false, ...o })
+  ok(B({ auth: { isReady: false } }) === 'bare', 'the session resolving, none on this device: bare')
+  ok(B({ auth: { isReady: false }, hadSession: true }) === 'shell', 'the session resolving on a device that had one: the shell')
+  ok(B({}) === 'bare', 'signed in, the first load out, nothing known: bare (first run may be next)')
+  ok(B({ store: { status: 'loading', preferences: { value: { theme: 'dark' } } } }) === 'bare', 'preferences without onboardedAt: bare')
+  ok(B({ store: setUp }) === 'shell', 'preferences say set up: the shell (first run never opens)')
+  ok(B({ store: setUp, offline: true }) === 'bare', 'offline: bare, the loading screen says why')
+  ok(B({ store: { status: 'ready', preferences: null, trackers: [] } }) === 'bare', 'an empty snapshot waiting on its first load: bare')
+  // The rule bootChrome stands on: onboardedAt means first run never opens.
+  const ready = { ...setUp, status: 'ready', trackers: [], folders: [], loadedAt: 1, settledAt: 1 }
+  ok(gate.gatePhase({ auth: inn, store: ready, sync: { online: true }, onboardingOpen: false }) === 'ready', 'set up with no trackers: ready, not onboarding')
 })
 
 await group('overlays · store and holdsCompose', () => {

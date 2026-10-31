@@ -54,7 +54,8 @@ removed at P7.1; nothing in the code follows them. The shell lives under
     `FocusLayout.jsx` and `PublicLayout.jsx` (a public page signed out),
     `Screen.jsx` (`<main>`, the header), `RecordRoute.jsx` (the record
     permalinks), `overlays.js` + `OverlayHost.jsx` (app-wide sheets),
-    `Composer.jsx` (the Bluesky composer), `RunningClock.jsx`, `SyncStatus.jsx`,
+    `Composer.jsx` (the Bluesky composer), `BootScreen.jsx` + `BootPlaces.jsx` (the
+    loading screen in each page's own shape), `RunningClock.jsx`, `SyncStatus.jsx`,
     `nav.js` (paths and the `open*` movers), `pageTransition.js` +
     `viewTransitions.js` (page and step transitions), `keyboard.js`, `theme.js`,
     `effects/` (one global effect per file).

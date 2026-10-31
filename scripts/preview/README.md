@@ -900,7 +900,11 @@ the paragraph on `-warm` below for what that shows):
   the shot (and answered after it), so the first load never lands. The gate
   holds the boot screen (`data-app="booting"`, `data-screen="booting"`); the
   run accepts `ready` too, should the app draw its own loading shapes instead.
-  The held reads don't count for the quiet wait.
+  The held reads don't count for the quiet wait. The preferences `getRecord`
+  isn't held, so the fixture account's `onboardedAt` lands and the boot
+  screen sits in the shell (`gate.js#bootChrome`); with `--variant first-run`
+  (no preferences) it stays bare, though that run then reports that first run
+  never opened.
 
 **What no mode reaches.** You's and Achievements' loading shapes (the level
 and badge skeletons) draw while the store's status is `idle` or `loading`,
