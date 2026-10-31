@@ -34,6 +34,7 @@
 
 import { useSyncExternalStore } from 'react'
 import * as spaces from '../services/spaceService.js'
+import { APP_NAME } from '../constants/app.js'
 import { GONE_REFUSALS, SPACE_TYPES } from '../constants/spaces.js'
 import { normalizeCapabilities } from '../../oauth-client-backend.js'
 import { TRACKER_COLLECTIONS } from '../services/trackerService.js'
@@ -70,8 +71,11 @@ let visits = {}
 const confirmed = new Set()
 const labelTried = new Map() // uri -> when a name was last looked for and not found
 const labelInflight = new Set()
+// Spaces a write of yours named (noteSpaceWrite), by when: a listing that
+// was already on its way keeps them, since it may predate the write.
+const writtenAt = new Map() // uri -> ms
 
-const NO_CAPS = { spaces: false, spaceTypes: { personal: false, group: false, hostedGroup: false }, spacesEnv: false, spacesRefused: false, groups: false, spacesWildcard: false }
+const NO_CAPS = { spaces: false, spaceTypes: { personal: false, group: false, hostedGroup: false }, spacesEnv: false, spacesRefused: false, groups: false, spacesWildcard: false, groupHosts: [] }
 
 let state = {
   // 'idle' | 'checking' | 'ready' | 'unsupported'
@@ -266,8 +270,14 @@ export function allSpaceUris() {
   return uniq([state.personal, ...listed.group.filter((u) => groupKindOf(u) === 'own'), ...listed.hostedGroup.filter((u) => groupKindOf(u) === 'hosted')])
 }
 
-/** Does this session's sign-in cover this space type? (Unknown: yes, and the PDS says.) */
+/**
+ * Does this session's sign-in cover this space type? Unknown (no account
+ * here yet, or a backend that names no types): yes, and the PDS says. The
+ * tracker store's drain asks before this store has the session, at boot,
+ * and must not hold a write for a grant it simply hasn't read yet.
+ */
 export function spaceTypeCovered(type) {
+  if (!did || state.status === 'idle') return true
   const t = state.capabilities?.spaceTypes
   if (!t) return true
   if (type === SPACE_TYPES.personal) return t.personal !== false
@@ -276,17 +286,33 @@ export function spaceTypeCovered(type) {
   return false
 }
 
-/** The group row for a space URI: one in your list, else one you visited from a link. */
-export function groupRowFor(uri) {
-  return state.groups.find((g) => g.uri === uri) || null
+/**
+ * The group row for a space URI: one in your list, else one you opened from
+ * a link (useGroup's invitee and not-yet-listed states), with what the group
+ * host said of it; null for anything else.
+ */
+export function groupRowFor(uri, s = state) {
+  const listedRow = (s.groups || []).find((g) => g.uri === uri)
+  if (listedRow) return listedRow
+  const v = visits[uri]
+  if (!v || (v.status !== 'invitee' && v.status !== 'ready')) return null
+  const kind = groupKindOf(uri)
+  if (kind === 'own') return { ...ownRow(uri), joined: false }
+  if (kind === 'hosted') return hostedRow(uri, false)
+  return null
 }
 
 /**
  * Is a group closed to you (its last read was refused as not a member,
- * deleted or switched off)? The tracker store refuses new writes into it.
+ * deleted or switched off, or its group host's last answer said you aren't
+ * a member or it is switched off)? The tracker store refuses new writes
+ * into it.
  */
 export function isGroupClosed(uri) {
-  return GONE_REFUSALS.has(state.refusedBySpace[uri])
+  if (GONE_REFUSALS.has(state.refusedBySpace[uri])) return true
+  if (groupKindOf(uri) !== 'hosted') return false
+  const h = hostedByDid[parseSpaceUri(uri)?.authority]
+  return !!h && h.detail === 'ready' && (h.vouched === false || !!h.deactivated)
 }
 
 /**
@@ -374,6 +400,7 @@ export function resetSpaces({ forgetCache = false } = {}) {
   confirmed.clear()
   labelTried.clear()
   labelInflight.clear()
+  writtenAt.clear()
   spaces.resetSupportCache(was)
   set({
     status: 'idle',
@@ -418,6 +445,7 @@ export async function refreshSpaces({ force = false } = {}) {
   if (!agent || !did) return { answered: false, listed: false }
   const g = gen
   const me = did
+  const startedAt = Date.now()
   set({ capabilities: capabilitiesOf(oauthClient) })
   const probe = await spaces.probeSupport(oauthClient, { force, did: me })
   if (g !== gen) return { answered: false, listed: false }
@@ -458,7 +486,10 @@ export async function refreshSpaces({ force = false } = {}) {
     }
     const type = LISTINGS.find(([k]) => k === r.key)[1]
     // A listing only names spaces of its own type; the personal one is yours.
-    listed[r.key] = uniq(r.uris.filter((u) => parseSpaceUri(u)?.type === type && (r.key !== 'personal' || parseSpaceUri(u).authority === me)))
+    const fresh = r.uris.filter((u) => parseSpaceUri(u)?.type === type && (r.key !== 'personal' || parseSpaceUri(u).authority === me))
+    // A space a write named while this listing was out may not be in it yet.
+    const since = listed[r.key].filter((u) => (writtenAt.get(u) || 0) >= startedAt)
+    listed[r.key] = uniq([...fresh, ...since])
   }
   const personal = ok.personal ? listed.personal.find((u) => parseSpaceUri(u)?.skey === 'self') || null : state.personal
   set({ status: 'ready', supported: true, reason: null, personal, error: failure?.message || null, errorStatus: failure?.status ?? null })
@@ -496,7 +527,7 @@ export function refreshHosted({ force = false } = {}) {
   const p = (async () => {
     try {
       // Lookup off: only the groups you hold data in, never "which groups am I in".
-      const { rows, truncated } = await spaces.loadHostedGroups(oauthClient, { also: heldDids, all: state.lookup })
+      const { rows, truncated, partial } = await spaces.loadHostedGroups(oauthClient, { also: heldDids, all: state.lookup })
       if (g !== gen) return state.hosted
       const next = {}
       const members = { ...state.membersBySpace }
@@ -517,6 +548,13 @@ export function refreshHosted({ force = false } = {}) {
           if (part.name) labels[r.uri] = part.name
         }
       }
+      // What the host didn't say this time isn't an answer: a host that
+      // didn't answer, or groups past the read's cap, keep what was known,
+      // and so does a group link you opened.
+      for (const [d, prev] of Object.entries(hostedByDid)) {
+        if (next[d]) continue
+        if (partial || truncated || confirmed.has(hostedSpaceUri(d))) next[d] = prev
+      }
       hostedByDid = next
       setGroups({ hosted: { status: 'ready', truncated }, membersBySpace: members, membersStateBySpace: memberStates, labelsBySpace: labels })
       writeCache()
@@ -529,6 +567,46 @@ export function refreshHosted({ force = false } = {}) {
   })
   hostedInflight = p
   return p
+}
+
+// One group's fresh word from its host (spaceService#loadHostedGroup) into
+// the store: its row's hosted part, its roster and its name. `listed` (the
+// host lists you in it) is kept as it was, or set when the host vouches for
+// you.
+function mergeHostedView(groupDid, r) {
+  const { roster, ...part } = r
+  const uri = hostedSpaceUri(groupDid)
+  const prev = hostedByDid[groupDid]
+  hostedByDid = { ...hostedByDid, [groupDid]: { ...part, listed: !!prev?.listed || part.vouched === true } }
+  if (part.added) stuck.delete(uri)
+  setGroups({
+    membersBySpace: { ...state.membersBySpace, [uri]: roster },
+    membersStateBySpace: { ...state.membersStateBySpace, [uri]: 'ready' },
+    labelsBySpace: part.name ? { ...state.labelsBySpace, [uri]: part.name } : state.labelsBySpace,
+  })
+  writeCache()
+  return part
+}
+
+/**
+ * Read one group on a group host again (its page was opened): whether this
+ * app is added, who can read it, who is in it. Asked only where the host
+ * may be asked (the lookup is on, you hold data in it, or you said to open
+ * its link). Keeps what was known when the host doesn't answer. Resolves
+ * its hosted part, or null.
+ */
+export async function refreshHostedGroup(uri) {
+  if (groupKindOf(uri) !== 'hosted' || !agent || !did || hostedStatus() === 'off') return null
+  if (!state.lookup && !listed.hostedGroup.includes(uri) && !confirmed.has(uri)) return null
+  const g = gen
+  const groupDid = parseSpaceUri(uri).authority
+  try {
+    const r = await spaces.loadHostedGroup(oauthClient, groupDid)
+    if (g !== gen || !r?.did) return null
+    return mergeHostedView(groupDid, r)
+  } catch {
+    return null
+  }
 }
 
 /**
@@ -557,9 +635,12 @@ export async function setHostedLookup(on) {
 
 /**
  * Add this app to an Open Social group (you hold the group's space.create
- * action). NET. Resolves `{ ok, uri?, stuck? }`: `stuck` when the host says
- * the space exists but the group doesn't list it (half made, or an admin
- * removed it on the group's site), which nothing here can fix.
+ * action). NET. Resolves `{ ok, uri?, stuck?, refused? }`: `stuck` when the
+ * host says the space exists but the group doesn't list it (half made, or
+ * an admin removed it on the group's site), which nothing here can fix;
+ * `refused` the host's other no ('forbidden': you may not add it after all,
+ * the row's canAdd turns off; 'deactivated': the group is switched off;
+ * 'unknown-host'), each said in a toast.
  */
 export async function addAppToGroup(groupDid) {
   if (!agent || !did || !groupDid) return { ok: false }
@@ -582,23 +663,38 @@ export async function addAppToGroup(groupDid) {
       .loadHostedGroup(oauthClient, groupDid)
       .then((r) => {
         if (g !== gen || !r?.did) return
-        const { roster, ...part } = r
-        hostedByDid = { ...hostedByDid, [groupDid]: { ...part, listed: hostedByDid[groupDid]?.listed ?? true } }
-        setGroups({ membersBySpace: { ...state.membersBySpace, [uri]: roster } })
-        writeCache()
+        mergeHostedView(groupDid, r)
       })
       .catch(() => {})
     return { ok: true, uri }
   } catch (e) {
     if (g !== gen) return { ok: false }
-    if (e?.code === 'GroupRefused' && e.refused === 'stuck') {
+    const refused = e?.code === 'GroupRefused' ? e.refused || null : null
+    if (refused === 'stuck') {
       stuck.add(uri)
       setGroups()
       writeCache()
       return { ok: false, stuck: true }
     }
-    pushToast('Couldn’t add it to the group. Try again.', 'error')
-    return { ok: false, error: e }
+    // The host's no, as the row shows it: you may not add it after all, or
+    // the group is switched off. Neither is fixed by trying again.
+    const prev = hostedByDid[groupDid]
+    if (refused === 'forbidden' && prev) {
+      hostedByDid = { ...hostedByDid, [groupDid]: { ...prev, canAdd: false } }
+      setGroups()
+      writeCache()
+      pushToast(`An admin of the group can add ${APP_NAME}.`, 'error')
+      return { ok: false, refused }
+    }
+    if (refused === 'deactivated' && prev) {
+      hostedByDid = { ...hostedByDid, [groupDid]: { ...prev, deactivated: true } }
+      setGroups()
+      writeCache()
+      pushToast('This group is switched off.', 'error')
+      return { ok: false, refused }
+    }
+    pushToast(refused ? 'Couldn’t add it to the group.' : 'Couldn’t add it to the group. Try again.', 'error')
+    return { ok: false, refused, error: e }
   }
 }
 
@@ -639,7 +735,9 @@ export function noteSpaceWrite(space) {
   if (!did || !space) return
   const kind = groupKindOf(space)
   const key = kind === 'own' ? 'group' : kind === 'hosted' ? 'hostedGroup' : null
-  if (!key || listed[key].includes(space)) return
+  if (!key) return
+  writtenAt.set(space, Date.now())
+  if (listed[key].includes(space)) return
   listed[key] = [...listed[key], space]
   const { [space]: _visit, ...rest } = visits
   visits = rest
@@ -957,10 +1055,7 @@ export async function openGroup(uri) {
     const groupDid = parseSpaceUri(uri).authority
     const r = await spaces.loadHostedGroup(oauthClient, groupDid)
     if (g !== gen) return null
-    const { roster, ...part } = r
-    hostedByDid = { ...hostedByDid, [groupDid]: { ...part, listed: !!hostedByDid[groupDid]?.listed || part.vouched === true } }
-    setGroups({ membersBySpace: { ...state.membersBySpace, [uri]: roster }, labelsBySpace: part.name ? { ...state.labelsBySpace, [uri]: part.name } : state.labelsBySpace })
-    writeCache()
+    const part = mergeHostedView(groupDid, r)
     return visit(part.deactivated ? { status: 'refused', refused: 'deactivated' } : part.vouched === false ? { status: 'refused', refused: 'not-member' } : { status: 'ready' })
   } catch (e) {
     if (g !== gen) return null

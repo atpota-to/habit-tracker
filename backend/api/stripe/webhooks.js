@@ -5,6 +5,8 @@
  * request while STRIPE_WEBHOOK_SECRET is unset: an unsigned body is never read
  * as an event), then updates the supporter's row in trackerapp_supporters:
  *   - subscription paying on one of our plans → status 'active', tier from the price
+ *   - paying on another price → the row that already tracks it stays active
+ *     (lib/stripe#keepTrackedSubscription); no other row is touched
  *   - lapsed/cancelled/deleted → status 'inactive', but only on the row that
  *     tracks that subscription (lib/stripe#endSupporterSubscription)
  *
@@ -22,6 +24,7 @@ const {
   planForSubscription,
   upsertSupporter,
   endSupporterSubscription,
+  keepTrackedSubscription,
   resolveUserDid,
 } = require('../../lib/stripe');
 
@@ -117,12 +120,18 @@ async function applySubscription(stripe, payload) {
     return;
   }
 
-  // Only our own plans count; any other price in the account never turns the
-  // badge on, and only ends a row that already tracks it.
+  // Only our own plans start a supporter row tracking a subscription; any
+  // other price in the account never turns a badge on. A row that already
+  // tracks one stays with it (its price may have left PLAN_ENV since).
   const tier = planForSubscription(subscription);
   const customer = idOf(subscription.customer);
 
-  if (tier && ACTIVE_STATUSES.has(subscription.status)) {
+  if (ACTIVE_STATUSES.has(subscription.status)) {
+    if (!tier) {
+      const outcome = await keepTrackedSubscription(did, subscription.id);
+      console.log(`ℹ️ Subscription ${subscription.id} pays on a price that is not one of our plans: ${outcome === 'active' ? `${did}'s row tracks it and stays active` : 'no row tracks it, nothing changed'}`);
+      return;
+    }
     const saved = await upsertSupporter(did, {
       handle: handle || undefined,
       status: 'active',

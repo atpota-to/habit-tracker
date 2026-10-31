@@ -529,7 +529,7 @@ export function hostedPartFrom(view, { host = null, basic = null } = {}) {
     handle,
     name: String(g.displayName || basic?.displayName || handle || '').trim(),
     url: safeSite(g.url || basic?.url) || (handle ? `https://${handle}` : null),
-    host: host || basic?.host || null,
+    host: host || (typeof view?.host === 'string' ? view.host : null) || basic?.host || null,
     canAdd: !!viewer && Array.isArray(viewer.actions) && viewer.actions.includes('space.create'),
     added: !!space,
     // Private only while the host says who reads it and that isn't anyone.
@@ -575,7 +575,9 @@ async function mapLimit(items, n, fn) {
  * `all: false` reads only those, without asking which groups you're in
  * (the lookup is off, but you hold data in a group of theirs).
  *
- * Resolves `{ rows, truncated }`. A row whose detail failed keeps what the
+ * Resolves `{ rows, truncated, partial }`. `partial`: a configured host
+ * didn't answer, so groups of yours on it may be missing from `rows` (not
+ * an answer that you left them). A row whose detail failed keeps what the
  * list said and carries `detail: 'error'`; one the host refused carries
  * `refused` (unknown-host: the group isn't on a host this app knows). The
  * list itself failing throws.
@@ -599,7 +601,7 @@ export async function loadHostedGroups(oauthClient, { also = [], all = true } = 
       return { ...part, listed: !!basic, detail: e?.code === 'GroupRefused' ? 'refused' : 'error', refused: e?.code === 'GroupRefused' ? e.refused || null : null }
     }
   })
-  return { rows, truncated: !!listed?.truncated }
+  return { rows, truncated: !!listed?.truncated, partial: !!listed?.partial || (Array.isArray(listed?.failures) && listed.failures.length > 0) }
 }
 
 /** One group's hosted part, read afresh (a group page opened from a link). */

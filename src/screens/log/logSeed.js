@@ -22,10 +22,12 @@ export function sheetDate({ entry = null, edit = false, initialDate = null, day 
  * entry turning up; 'day' when only the day changed and the figure (an
  * amount, a count, a rating, a yes or no) wasn't touched, so it reads the
  * new day's; '' when nothing needs it. A day change never clears what was
- * typed: a row, a note, a session's times.
+ * typed: a row, a note, a session's times. Nor does the entry going from
+ * the store while it is edited (deleted on another device): what was typed
+ * stays, to be saved as a new entry.
  */
 export function reseedFor(prev, next, { figureTouched = false } = {}) {
-  if (!prev || prev.uri !== next.uri || prev.rkey !== next.rkey || !!prev.found !== !!next.found) return 'all'
+  if (!prev || prev.uri !== next.uri || prev.rkey !== next.rkey || (!prev.found && next.found)) return 'all'
   if (prev.date === next.date || figureTouched) return ''
   return 'day'
 }

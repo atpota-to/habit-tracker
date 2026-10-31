@@ -133,7 +133,8 @@ function actorView(a) {
     did: a.did,
     handle: typeof a.handle === 'string' && HANDLE_RE.test(a.handle) ? a.handle : undefined,
     displayName: str(a.displayName, 640),
-    avatar: str(a.avatar, 2048),
+    // A picture the host serves: only an https address goes to the browser.
+    avatar: httpsUrl(a.avatar),
   });
 }
 

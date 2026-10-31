@@ -8,8 +8,11 @@
 // addresses, with redirects refused.
 //
 // The DNS check runs before fetch makes its own lookup, so a host that
-// answers differently the second time (DNS rebinding) is not covered. Stdio
-// mode does not use this: there the person sets ATPROTO_SERVICE themselves.
+// answers differently the second time (DNS rebinding) gets past it. https is
+// what holds then: a server on an inner address can't show a certificate for
+// the public name, so the TLS handshake fails before any request is sent.
+// Stdio mode does not use this: there the person sets ATPROTO_SERVICE
+// themselves.
 
 import dns from 'node:dns'
 import { BlockList, isIP } from 'node:net'

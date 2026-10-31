@@ -27,9 +27,9 @@
 // A hosted group not added yet has nothing to read. Reads are NET; offline
 // the last known name, count and challenges stay.
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { groupConfirmed, joinGroup, loadMembers, loadSpaceLabel, openGroup, refreshHosted, useSpaces } from '../state/spaceStore.js'
+import { groupConfirmed, groupRowFor, joinGroup, loadMembers, loadSpaceLabel, openGroup, refreshHostedGroup, useSpaces } from '../state/spaceStore.js'
 import { spaceOf, useTrackers } from '../state/trackerStore.js'
-import { groupKindOf, parseSpaceUri, spaceOfUri } from '../utils/spaceUri.js'
+import { groupKindOf, spaceOfUri } from '../utils/spaceUri.js'
 import { dayOf, phaseOf, rankRows } from '../utils/groups.js'
 import { useAuth } from './useAuth.js'
 import { useProfiles } from './useProfiles.js'
@@ -194,33 +194,34 @@ export function useGroup(uri, now = new Date()) {
   const visit = uri ? sp.visits?.[uri] : undefined
   const known = sp.status === 'ready' || sp.status === 'unsupported'
 
-  // A visited group (opened from a link, not in your list) as a row too.
+  // A visited group (opened from a link, not in your list) as a row too:
+  // the store's row for it, with what its host said of a hosted one.
   const day = now.toDateString()
   const visitedRow = useMemo(() => {
     if (listedRow || !uri || !kind || !visit || (visit.status !== 'invitee' && visit.status !== 'ready')) return null
-    const p = parseSpaceUri(uri)
-    const base =
-      kind === 'own'
-        ? { uri, kind, authority: p.authority, skey: p.skey, mine: false, joined: false, name: '' }
-        : { uri, kind, authority: p.authority, skey: p.skey, mine: false, joined: false, did: p.authority, name: '' }
-    return fullRow(base, { spaces: sp, challenges, participations, today: new Date(day), oauthClient })
+    const base = groupRowFor(uri, sp)
+    return base ? fullRow(base, { spaces: sp, challenges, participations, today: new Date(day), oauthClient }) : null
   }, [listedRow, uri, kind, visit, sp, challenges, participations, day, version, oauthClient]) // eslint-disable-line react-hooks/exhaustive-deps
   const group = listedRow || visitedRow
 
-  // Opened online: read its members and challenges again.
+  // Opened online: read its members and challenges again. A group on a
+  // group host is read afresh from its host (that one group: whether this
+  // app is added, who can read it, who is in it), added or not; an app-made
+  // group's members from the group itself.
   const reading = !!group && readable(group)
+  const hasGroup = !!group
   useEffect(() => {
-    if (!uri || !reading) return undefined
+    if (!uri || !hasGroup || (!reading && kind !== 'hosted')) return undefined
     let alive = true
-    loadMembers(uri)
+    const people = kind === 'hosted' ? refreshHostedGroup(uri) : loadMembers(uri)
+    Promise.resolve(people)
       .catch(() => {})
       .finally(() => alive && setFresh(true))
-    loadGroupChallenges(oauthClient, uri, { force: true })
-    if (kind === 'hosted') refreshHosted().catch(() => {})
+    if (reading) loadGroupChallenges(oauthClient, uri, { force: true })
     return () => {
       alive = false
     }
-  }, [uri, reading, oauthClient, nonce, kind])
+  }, [uri, hasGroup, reading, oauthClient, nonce, kind])
 
   const confirm = useCallback(() => (uri ? openGroup(uri) : Promise.resolve(null)), [uri])
   const join = useCallback(async () => {
@@ -249,6 +250,9 @@ export function useGroup(uri, now = new Date()) {
     refused = 'unsupported'
   } else if (listedRow) {
     refused = listedRow.refused || (listedRow.kind === 'hosted' ? listedRow.hostRefused : null) || null
+    // A hosted group whose host no longer lists you as a member (you left on
+    // its site, or were taken out): not open to you, whatever you hold there.
+    if (!refused && listedRow.kind === 'hosted' && listedRow.vouched === false) refused = 'not-member'
     // A hosted group whose host says you're in it but whose read was refused.
     if (refused === 'not-member' && listedRow.kind === 'hosted' && listedRow.vouched) refused = 'closed-to-members'
     if (listedRow.kind === 'hosted' && listedRow.deactivated) refused = 'deactivated'

@@ -12,9 +12,10 @@ const { sessionStore, stateStore, requestLock } = require('./oauth-storage');
 const { TtlCache } = require('./ttl-cache');
 
 // Per-instance cache of DID -> restored OAuthSession. Reusing a still-valid
-// session on a warm instance lets callers skip client.restore(), which is what
-// reads oauth_sessions AND takes the cross-instance refresh lock — so the lock
-// now fires only on real refreshes (cache miss / { fresh: true }).
+// session on a warm instance lets callers skip client.restore(), which reads
+// oauth_sessions. A restore takes the cross-instance refresh lock only for a
+// refresh, a read within 60 s of the token's expiry, or a read while another
+// instance holds the lock (oauth-storage.js#requestLock).
 // Self-healing: a stale cached token surfaces as "Invalid token" on the XRPC
 // call, and callers re-restore with { fresh: true }. Short, env-tunable TTL.
 const OAUTH_SESSION_CACHE_TTL_MS = parseInt(process.env.OAUTH_SESSION_CACHE_TTL_MS, 10) || 60000;

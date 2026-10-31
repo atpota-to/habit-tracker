@@ -25,8 +25,11 @@
  *   - the store against a fake agent and a fake group host: the three
  *     filtered listings, createGroupSteps, refreshSpaces' answers, a failed
  *     listing keeping what it had, joinGroup, refusals noted per space,
- *     writableGroups, the hosted lookup only when asked, a stuck add, and
- *     your own hosted records never depending on the host;
+ *     writableGroups, the hosted lookup only when asked, a stuck or
+ *     forbidden add, a lookup a host didn't fully answer keeping what it
+ *     didn't mention, an opened group link's row, a space written to while
+ *     a listing was out, and your own hosted records never depending on the
+ *     host;
  *   - who is in a group: the authority first, the owner seeing who hasn't
  *     joined, everyone else only who has (loadGroupMembers);
  *   - readSpace and groupHost throwing on a refusal, the capabilities read
@@ -34,8 +37,9 @@
  *   - a group board as Standings rows against the preview fixture, and a
  *     member scored only from their own tracker and entries (space-board-1);
  *   - the tracker store: one load at a cold start with spaces (space-1),
- *     the space lane (a held space op never blocks public ones), the held
- *     words, and a write into a group closed to you refused;
+ *     the space lane (a held space op never blocks public ones, and a host
+ *     without spaces holds it too), the held words, and a write into a
+ *     group closed to you refused;
  *   - every reason a space tracker can't be shown has its own line, and a
  *     lapsed sign-in isn't called a refusal;
  *   - no copy here carries an em dash, "PDS", "encrypted" or the word
@@ -673,12 +677,21 @@ const hostView = (did, { added = false, readableBy = ['member'], canAdd = false,
 const host = {
   getActorGroups: () => ({ groups: [{ did: 'did:plc:grpa', handle: 'grpa.opensocial.fyi', memberCount: 7, host: 'https://opensocial.fyi' }, { did: 'did:plc:grpb', handle: 'grpb.opensocial.fyi' }, { did: 'did:plc:grpc', handle: 'grpc.opensocial.fyi' }], truncated: false }),
   getGroup: ({ group: g }) =>
-    g === 'did:plc:grpa' ? hostView(g, { added: true }) : g === 'did:plc:grpb' ? hostView(g, { canAdd: true }) : g === 'did:plc:grpc' ? hostView(g, { added: true, readableBy: ['public'] }) : null,
+    g === 'did:plc:grpa'
+      ? hostView(g, { added: true })
+      : g === 'did:plc:grpb'
+        ? hostView(g, { canAdd: true })
+        : g === 'did:plc:grpc'
+          ? hostView(g, { added: true, readableBy: ['public'] })
+          : g === 'did:plc:grpv'
+            ? { host: 'opensocial.fyi', group: { did: g, handle: 'grpv.opensocial.fyi', displayName: 'Visitors' }, spaces: [] }
+            : null,
 }
 const groupHost = async (method, params) => {
   fake.hostCalls.push(method)
   if (fake.failHost) throw xrpcError(502, 'host_unreachable')
   if (method === 'createSpace') {
+    if (fake.addRefusal) throw Object.assign(new Error('Group host refused'), { code: 'GroupRefused', refused: fake.addRefusal, status: 200 })
     if (params.group === 'did:plc:grpb') throw Object.assign(new Error('Group host refused'), { code: 'GroupRefused', refused: 'stuck', status: 200 })
     return { uri: U.hostedSpaceUri(params.group) }
   }
@@ -752,6 +765,7 @@ await store.lookUpHostedGroups()
 S.lookupCalls = [...fake.hostCalls]
 S.rows = Object.fromEntries(store.getSpaceState().groups.filter((g) => g.kind === 'hosted').map((g) => [g.did, g]))
 S.writableAfter = store.writableGroups().map((g) => g.uri)
+S.hostedLabel = store.getSpaceState().labelsBySpace[HOSTED_A]
 S.urisWithHost = store.allSpaceUris()
 S.add = await store.addAppToGroup('did:plc:grpb')
 S.stuckRow = store.getSpaceState().groups.find((g) => g.did === 'did:plc:grpb')
@@ -764,6 +778,41 @@ fake.failHost = false
 // Turned off: the host is no longer asked for groups you hold nothing in.
 await store.setHostedLookup(false)
 S.offRows = store.getSpaceState().groups.filter((g) => g.kind === 'hosted').map((g) => g.did)
+// Back on, then a lookup where one host didn't answer: what it didn't say stays.
+await store.setHostedLookup(true)
+const fullList = host.getActorGroups
+host.getActorGroups = () => ({ groups: [{ did: 'did:plc:grpa', handle: 'grpa.opensocial.fyi', host: 'https://opensocial.fyi' }], truncated: false, partial: true, failures: [{ host: 'other.test', code: 'host-unreachable' }] })
+await store.refreshHosted({ force: true })
+S.partialRows = store.getSpaceState().groups.filter((g) => g.kind === 'hosted').map((g) => g.did).sort()
+host.getActorGroups = fullList
+// The host's no to an add, said and shown.
+fake.addRefusal = 'forbidden'
+S.forbidden = await store.addAppToGroup('did:plc:grpb')
+S.forbiddenRow = store.getSpaceState().groups.find((g) => g.did === 'did:plc:grpb')
+fake.addRefusal = null
+// A group link that isn't yours, opened: its row carries what the host said,
+// and a later lookup that doesn't list it keeps it.
+const VISITED = U.hostedSpaceUri('did:plc:grpv')
+S.visit = await store.openGroup(VISITED)
+S.visitedRow = store.groupRowFor(VISITED)
+await store.refreshHosted({ force: true })
+S.visitedAfter = store.groupRowFor(VISITED)
+S.visitedOneRead = (fake.hostCalls.length = 0, await store.refreshHostedGroup(VISITED), [...fake.hostCalls])
+// A write into a space while a listing is out: the listing doesn't drop it.
+const WRITTEN = `at://did:plc:owner/space/${SPACE_TYPES.group}/3kwritten`
+const listSpaces = agent.com.atproto.space.listSpaces
+agent.com.atproto.space.listSpaces = async (p) => {
+  const out = await listSpaces(p)
+  if (p.spaceType === SPACE_TYPES.group) store.noteSpaceWrite(WRITTEN)
+  return out
+}
+await store.refreshSpaces({ force: true })
+agent.com.atproto.space.listSpaces = listSpaces
+S.writtenKept = store.allSpaceUris().includes(WRITTEN)
+// Before an account is here (the drain at boot), a space type is never
+// counted as not covered: the PDS says.
+store.resetSpaces()
+S.coveredBeforeInit = [SPACE_TYPES.personal, SPACE_TYPES.group, SPACE_TYPES.hostedGroup].map((t) => store.spaceTypeCovered(t))
 
 group('the store against a fake agent and group host', () => {
   check('the fake agent passes both gates', () => eq(S.ready, true))
@@ -817,7 +866,7 @@ group('the store against a fake agent and group host', () => {
     eq([a.added, a.private, a.open, a.handle, a.memberCount, a.joined], [true, true, false, 'grpa.opensocial.fyi', 7, true])
     eq([S.rows['did:plc:grpb'].added, S.rows['did:plc:grpb'].canAdd, S.rows['did:plc:grpb'].joined], [false, true, false])
     eq([S.rows['did:plc:grpc'].open, S.rows['did:plc:grpc'].private], [true, false])
-    eq(store.getSpaceState().labelsBySpace[HOSTED_A], 'Group a', 'its name, for every reader of labelsBySpace')
+    eq(S.hostedLabel, 'Group a', 'its name, for every reader of labelsBySpace')
   })
   check('writableGroups: yours and joined app-made ones, a hosted one added and private', () => {
     ok(S.writableAfter.includes(S.half.uri) && S.writableAfter.includes(INVITED), 'app-made')
@@ -835,6 +884,19 @@ group('the store against a fake agent and group host', () => {
     ok(S.urisHostDown.includes(HOSTED_A))
   })
   check('the lookup off: only groups you hold data in stay', () => eq(S.offRows, ['did:plc:grpa']))
+  check('a lookup a host didn’t fully answer keeps the groups it didn’t mention', () => eq(S.partialRows, ['did:plc:grpa', 'did:plc:grpb', 'did:plc:grpc']))
+  check('a forbidden add: no Add any more, and a toast, not "try again"', () => {
+    eq([S.forbidden.ok, S.forbidden.refused], [false, 'forbidden'])
+    eq(S.forbiddenRow.canAdd, false)
+  })
+  check('an opened group link: its row has the host’s word, and a lookup keeps it', () => {
+    eq(S.visit.status, 'ready')
+    eq([S.visitedRow?.kind, S.visitedRow?.handle, S.visitedRow?.added, S.visitedRow?.joined, S.visitedRow?.host], ['hosted', 'grpv.opensocial.fyi', false, false, 'opensocial.fyi'])
+    eq(S.visitedAfter?.handle, 'grpv.opensocial.fyi')
+    eq(S.visitedOneRead, ['getGroup'], 'its page reads that one group, not every group')
+  })
+  check('a space written to while a listing was out stays among yours', () => eq(S.writtenKept, true))
+  check('no account yet: every space type counts as covered (the PDS says)', () => eq(S.coveredBeforeInit, [true, true, true]))
 })
 
 // ---- who is in a group ----
@@ -901,6 +963,7 @@ const O = {}
   O.capsNone = oauth.normalizeCapabilities(null)
   O.capsFull = oauth.normalizeCapabilities({ spaces: true, spaceTypes: { personal: true, group: true, hostedGroup: true }, spacesEnv: true, groups: true, spacesWildcard: true })
   O.capsNoHosted = oauth.normalizeCapabilities({ spaces: true, spaceTypes: { personal: true, group: true, hostedGroup: false }, groups: true })
+  O.capsHosts = oauth.normalizeCapabilities({ spaces: true, groupHosts: ['opensocial.fyi', 'bad host!', 7] })
   O.trip = oauth.readCallbackQuery('?group=at%3A%2F%2Fx&signin=n1&error=invalid_scope&error_description=Unable+to+retrieve+space+declarations')
 }
 
@@ -918,6 +981,7 @@ group('the BFF client', () => {
     eq([O.capsNone.spaces, O.capsNone.spacesEnv], [false, false])
     eq([O.capsFull.groups, O.capsFull.spacesWildcard], [true, true])
     eq(O.capsNoHosted.groups, false, 'groups need the hosted grant too')
+    eq([O.capsHosts.groupHosts, O.capsNone.groupHosts], [['opensocial.fyi'], []], 'the host names, for the lookup’s words')
   })
   check('a failed sign-in comes back to its own page, its code and description apart', () => {
     eq([O.trip.error, O.trip.description, O.trip.signin, O.trip.search], ['invalid_scope', 'Unable to retrieve space declarations', 'n1', '?group=at%3A%2F%2Fx'])
@@ -1081,6 +1145,20 @@ if (esbuild) {
   await settle()
   T.laneWritten = [...written]
   T.laneKept = [...ops.values()].filter((o) => o.space === PERSONAL).length
+  // A host that doesn't serve spaces at all: held as well, never dropped.
+  B.resetTrackers()
+  ops.clear()
+  B.initTrackers(ag, ME, 'me.test')
+  await settle(60)
+  written.length = 0
+  spacePut = async () => {
+    throw xrpcError(404, 'XRPCNotSupported')
+  }
+  await B.createTracker('number', { name: 'Pulse three', inputMethod: 'value' }, { space: PERSONAL })
+  await B.flush()
+  await settle()
+  T.unsupportedKept = [...ops.values()].filter((o) => o.space === PERSONAL).length
+  T.unsupportedHeld = B.sync.getSync().held
   // A group closed to you: a new tracker in it is refused, with one toast.
   const CLOSED = `at://did:plc:owner/space/${SPACE_TYPES.group}/3kclosed`
   B.spaces.noteSpaceRead(CLOSED, 'deleted')
@@ -1112,6 +1190,7 @@ group('the tracker store and spaces', () => {
     eq(T.laneWritten, [`public ${TRACKER_COLLECTIONS.number}`])
     eq(T.laneKept, 1)
   })
+  check('a host that doesn’t serve spaces: the write is held, not dropped', () => eq([T.unsupportedKept, T.unsupportedHeld], [1, 1]))
   check('a new tracker in a group closed to you is refused, with one toast', () => {
     eq([T.closedTracker, T.closedQueued], [null, 0])
     eq(T.closedToasts, ['This group isn’t open to you any more.'])

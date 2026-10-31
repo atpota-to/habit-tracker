@@ -330,13 +330,26 @@ await group('outbound host rules', async () => {
     'https://user:pw@pds.example.com',
     'ftp://pds.example.com',
     'not a url',
+    'https://localhost./',
+    'https://printer.local./',
+    'https://127.0.0.1./',
   ]) ok(!U(u), `refused: ${u}`);
+  ok(U('https://pds.example.com./'), 'a trailing dot on a public name is still that name');
   ok(U('http://localhost:2583', { allowInsecure: true }), 'allowInsecure lets local development through');
 
-  for (const ip of ['127.0.0.1', '10.0.0.1', '172.16.5.4', '192.168.1.1', '169.254.169.254', '100.64.0.1', '0.0.0.0', '224.0.0.1', '::1', '::', 'fe80::1', 'fd00::1', '::ffff:127.0.0.1', '::ffff:7f00:1', 'ff02::1']) {
+  for (const ip of [
+    '127.0.0.1', '10.0.0.1', '172.16.5.4', '192.168.1.1', '169.254.169.254', '100.64.0.1', '0.0.0.0', '224.0.0.1',
+    '::1', '::', 'fe80::1', 'fd00::1', '::ffff:127.0.0.1', '::ffff:7f00:1', 'ff02::1',
+    // the same addresses written other ways, and v4 carried inside v6
+    '0:0:0:0:0:0:0:1', '0000::0001', '::127.0.0.1', '::7f00:1', '::ffff:0:7f00:1', '::FFFF:A9FE:A9FE',
+    '64:ff9b::10.0.0.1', '64:ff9b::a00:1', '64:ff9b:1::1', '2002:7f00:1::', '2002:c0a8:101::1', '2001:0:4136:e378::1',
+    'fec0::1', '2001:db8::1', 'FE80::1%eth0', 'not:an:address',
+  ]) {
     ok(S.isPrivateAddress(ip), `private: ${ip}`);
   }
-  for (const ip of ['8.8.8.8', '1.1.1.1', '2606:4700:4700::1111', '172.32.0.1']) ok(!S.isPrivateAddress(ip), `public: ${ip}`);
+  for (const ip of ['8.8.8.8', '1.1.1.1', '2606:4700:4700::1111', '172.32.0.1', '::ffff:8.8.8.8', '64:ff9b::8.8.8.8', '2002:808:808::1', '2a00:1450:4001:82a::200e']) {
+    ok(!S.isPrivateAddress(ip), `public: ${ip}`);
+  }
 
   eq(S.didDocumentUrl(ME, { plcUrl: 'https://plc.directory/' }), `https://plc.directory/${ME}`, 'did:plc through the PLC directory');
   eq(S.didDocumentUrl('did:web:example.com'), 'https://example.com/.well-known/did.json', 'did:web');
@@ -769,6 +782,13 @@ await group('where paging stops, and the caps', async () => {
   const budget = fakeWorld({ budget: 6, writers: [ME, W2, W3, OUT] });
   const b = await budget.client.readSpace(budget.session, ME, GROUP_SPACE, { collections: [C('entry')] });
   ok(b.truncated === true && b.partial === true, 'the call budget: truncated and partial');
+
+  // The assembled answer stays under a function's 4.5 MB response limit.
+  const big = (i) => ({ collection: C('entry'), rkey: `big${i}`, value: { note: 'x'.repeat(1_000_000) } });
+  const heavy = fakeWorld({ writers: [W2, W3], records: { [W2]: [big(1), big(2)], [W3]: [big(3), big(4)] } });
+  const hv = await heavy.client.readSpace(heavy.session, ME, GROUP_SPACE, { collections: [C('entry')] });
+  ok(hv.records.length === 3 && hv.truncated === true && hv.partial === true, `records past 3.5 MB: cut, truncated (${hv.records.length})`);
+  ok(Buffer.byteLength(JSON.stringify({ success: true, data: hv })) < 4_500_000, 'the whole answer is under 4.5 MB');
 });
 
 // ─── the group host ─────────────────────────────────────────────────────────
@@ -838,8 +858,8 @@ const groupView = (did, extra = {}) => ({
     ...extra.group,
   },
   members: [
-    { actor: { did: ME, handle: 'me.test', displayName: 'Me', pronouns: 'they' }, roles: ['member'] },
-    { actor: { did: W3, handle: 'w3.test' }, roles: ['admin', 'member'] },
+    { actor: { did: ME, handle: 'me.test', displayName: 'Me', pronouns: 'they', avatar: 'https://h1.example/img/actor/me/bafy' }, roles: ['member'] },
+    { actor: { did: W3, handle: 'w3.test', avatar: 'javascript:alert(1)' }, roles: ['admin', 'member'] },
   ],
   roles: [{ key: 'admin', name: 'Admin' }],
   bindings: [{ role: 'admin' }],
@@ -887,6 +907,7 @@ await group('group host calls', async () => {
   const tw = await twin.client.getGroup(twin.session, ME, { group: AUTH });
   eq(tw.spaces, [{ uri: G.hostedSpaceUri(AUTH), type: 'to.atpota.tracker.hostedGroup', readableBy: ['member'], writableBy: ['member'], credentialScopes: [{ role: 'admin', scopes: ['*'] }] }], 'only the exact URI, with its access as the host reports it');
   ok(!('pronouns' in g.members[0].actor), 'members\' actors cut down');
+  ok(g.members[0].actor.avatar === 'https://h1.example/img/actor/me/bafy' && !('avatar' in g.members[1].actor), 'a member\'s picture only as an https address');
   await b.client.getGroup(b.session, ME, { group: AUTH });
   eq(b.st.calls.length, 2, 'kept a minute');
   b.clock.now += 61_000;

@@ -339,7 +339,7 @@ export function newGroupWhy(d = {}, { online = true, supported = true, tried = f
 }
 
 /**
- * Making a group is several writes (the space, each person, then its name:
+ * Making a group is several writes (the space, its name, then each person:
  * utils/spacesCreate.js#runGroupSteps), so a create that failed at the first
  * step may still have made the space (the answer was lost on the way back).
  * After it, the spaces are listed again; this says what that found, from

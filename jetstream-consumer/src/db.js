@@ -61,12 +61,16 @@ export function _setClient(fake) {
 const NOTIFICATIONS = 'trackerapp_notifications';
 const PURGE_RPC = 'trackerapp_purge_accounts';
 
-// table -> Map(key -> entry). entry = { op:'upsert'|'delete', conflictKey, row, uri, t }
+// table -> Map(key -> entry). entry = { op:'upsert'|'delete', conflictKey, row, uri, t, seq }
 const buffers = new Map();
-// reason_uri -> { keep: Set(key), t }
+// reason_uri -> { keep: Set(key), t, seq }
 const prunes = new Map();
-// did -> { status, t }
+// did -> { status, t, seq }
 const purges = new Map();
+// The order things were enqueued in. A failed flush puts its purges, prunes
+// and rows back together, and only a purge or prune enqueued after a row may
+// drop it (one enqueued before it already had its chance, and the row is newer).
+let seq = 0;
 
 let inFlight = null;
 let retryAt = 0;
@@ -132,7 +136,7 @@ export function enqueueUpsert({ table, conflictKey, key, row, t = null }) {
     return;
   }
   holdCursor(t);
-  put(table, key, { op: 'upsert', conflictKey, row, uri: row.uri, t });
+  put(table, key, { op: 'upsert', conflictKey, row, uri: row.uri, t, seq: ++seq });
   maybeFlush();
 }
 
@@ -143,7 +147,7 @@ export function enqueueDelete({ table, uri, key = uri, t = null }) {
   }
   holdCursor(t);
   // Keyed like the upsert of the same record, so the later of the two wins.
-  put(table, key, { op: 'delete', uri, t });
+  put(table, key, { op: 'delete', uri, t, seq: ++seq });
   maybeFlush();
 }
 
@@ -160,7 +164,7 @@ export function enqueuePrune({ reasonUri, keep = [], t = null }) {
   holdCursor(t);
   const had = prunes.get(reasonUri);
   if (had) finish([had]);
-  prunes.set(reasonUri, { keep: keepSet, t });
+  prunes.set(reasonUri, { keep: keepSet, t, seq: ++seq });
   const b = buffers.get(NOTIFICATIONS);
   if (b) {
     for (const [k, e] of b) {
@@ -182,7 +186,7 @@ export function enqueuePurge({ did, status, t = null }) {
   holdCursor(t);
   const had = purges.get(did);
   if (had) finish([had]);
-  purges.set(did, { status: status || null, t });
+  purges.set(did, { status: status || null, t, seq: ++seq });
   // Its buffered writes are older than the purge: drop them.
   const theirs = byAccount(did);
   for (const [table, b] of buffers) {
@@ -323,9 +327,14 @@ function mergeBack(snap) {
     const b = new Map();
     for (const [k, e] of entries) {
       if (e.done) continue;
-      const purged = e.op === 'upsert' && purges.has(table === NOTIFICATIONS ? e.row?.actor_did : e.row?.did);
+      // Dropped only by a purge or prune enqueued after it: one put back from
+      // the same flush came first, and this row (an account active again, a
+      // like given again) is the newer word.
+      const purge = e.op === 'upsert' ? purges.get(table === NOTIFICATIONS ? e.row?.actor_did : e.row?.did) : null;
       const prune = table === NOTIFICATIONS && e.op === 'upsert' ? prunes.get(e.row?.reason_uri) : null;
-      if (fresh.has(k) || purged || (prune && !prune.keep.has(k))) finish([e]);
+      const purged = !!purge && purge.seq > e.seq;
+      const pruned = !!prune && prune.seq > e.seq && !prune.keep.has(k);
+      if (fresh.has(k) || purged || pruned) finish([e]);
       else b.set(k, e);
     }
     for (const [k, e] of fresh) b.set(k, e);

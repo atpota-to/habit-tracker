@@ -409,6 +409,30 @@ export function columnError(table, columns, params) {
   return { body: { code: '42703', details: null, hint: null, message: `column ${table}.${bad.name} does not exist` }, where: bad.where }
 }
 
+/**
+ * The tables a client may read only some columns of (column privileges in
+ * the SQL): `table -> the granted columns`. sql/025 grants anon and
+ * authenticated `did` and `status` of trackerapp_supporters.
+ */
+export const COLUMN_GRANTS = {
+  trackerapp_supporters: ['did', 'status'],
+}
+
+/**
+ * Postgres's answer to a read naming a column the client wasn't granted, `*`
+ * included (no `select` is `*`): PostgREST passes on 42501 as a 401 to the
+ * anon key. `{ body, where }`, or null.
+ */
+export function grantError(table, params) {
+  const granted = COLUMN_GRANTS[table]
+  if (!granted) return null
+  const named = namedColumns(params)
+  for (const it of parseSelect(params.get('select'))) if (it.kind !== 'col') named.push({ name: '*', where: 'select' })
+  const bad = named.find((c) => c.name === '*' || !granted.includes(c.name))
+  if (!bad) return null
+  return { body: { code: '42501', details: null, hint: null, message: `permission denied for table ${table}` }, where: bad.where }
+}
+
 // ------------------------------------------------------------- PostgREST
 
 /** Split on top-level commas, keeping parentheses and double-quoted runs whole. */
@@ -761,10 +785,8 @@ export function buildAppView(social, { log = null, warn = null, mode = null } = 
     columns.set(t, set)
   }
   for (const [v, list] of Object.entries(VIEW_COLUMNS)) columns.set(v, new Set(list))
-  // sql/025's feed view is `SELECT e.*` over the entry table; the supporters
-  // table grants a client its `did` and `status` columns only.
+  // sql/025's feed view is `SELECT e.*` over the entry table.
   columns.set('trackerapp_feed_entries', new Set(columns.get('trackerapp_entry_records') || []))
-  columns.set('trackerapp_supporters', new Set(['did', 'status']))
   const said = new Set()
   const note = (msg) => {
     if (!log || said.has(msg)) return
@@ -808,6 +830,11 @@ export function buildAppView(social, { log = null, warn = null, mode = null } = 
     }
     const known = sources.get(name) || (columns.has(name) ? [] : null)
     if (!known) note(`unknown table or view ${name} answered []`)
+    const denied = grantError(name, url.searchParams)
+    if (denied) {
+      shout(`401 for ${method} ${name}: ${denied.body.message} (in the ${denied.where}; ${url.search.slice(0, 300)})`)
+      return reply(401, denied.body)
+    }
     const bad = columnError(name, columns.get(name) || null, url.searchParams)
     if (bad) {
       shout(`400 for ${method} ${name}: ${bad.body.message} (in the ${bad.where}; ${url.search.slice(0, 300)})`)

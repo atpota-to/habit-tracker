@@ -17,7 +17,7 @@ export const FEED_PAGE = 40
  * - It refetches when the scope, your DID, your blocks or (for Following)
  *   the people you follow change: your local follows and blocks are in the
  *   key, so a fresh follow or block counts at once.
- * - `loadMore()` reads the page before the last item's `indexedAt` and drops
+ * - `loadMore()` reads the page before the last item's `cursor` (its indexed_at and uri) and drops
  *   any item already held (an item can straddle the cursor).
  * - A full page means there is probably an older one (`hasMore`).
  * - An answer for a scope you have since left is dropped.
@@ -115,7 +115,7 @@ export function useFeed(scope = 'global', { pageSize = FEED_PAGE } = {}) {
   }, [active, fetchPage, pageSize, scope])
 
   const loadMore = useCallback(async () => {
-    const cursor = items[items.length - 1]?.indexedAt
+    const cursor = items[items.length - 1]?.cursor
     if (!active || !cursor || moreBusy.current) return
     const id = req.current
     moreBusy.current = true

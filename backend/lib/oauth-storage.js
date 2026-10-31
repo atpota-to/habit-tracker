@@ -13,9 +13,9 @@ const { TtlCache } = require('./ttl-cache');
 // requestLock below: an optimistic run (`locked: false`) is handed the stored
 // session without its refresh token, so it can read but never refresh.
 const sessionScope = new AsyncLocalStorage();
-// Token sets handed out without their refresh token, to whether they were near
-// expiry. Keyed by the copy itself, so it travels with the value through the
-// library and is gone with it.
+// Token sets handed out without their refresh token, to whether the read must
+// run again under the lock (`mustLock`). Keyed by the copy itself, so it
+// travels with the value through the library and is gone with it.
 const withheldTokenSets = new WeakMap();
 // The library refreshes in 'auto' mode once a token expires within 10s plus up
 // to 30s of jitter (session-getter.js#isStale). Inside this window a read waits
@@ -33,14 +33,47 @@ function expiresSoon(tokenSet) {
  * optimistic run the copy has no refresh token: the library refuses to refresh
  * without one (TokenRefreshError, before any network call), and requestLock
  * then runs the section again under the lock with the whole session.
+ *
+ * `held` says the section was running somewhere when this was read (see
+ * sectionHeld): the token read may be the one that run is replacing.
  */
-function sessionForScope(session) {
+function sessionForScope(session, held = false) {
   const scope = sessionScope.getStore();
   if (!scope || scope.locked || !session?.tokenSet?.refresh_token) return session;
   const { refresh_token, ...tokenSet } = session.tokenSet;
-  withheldTokenSets.set(tokenSet, { nearExpiry: expiresSoon(tokenSet) });
+  withheldTokenSets.set(tokenSet, { mustLock: held || expiresSoon(tokenSet) });
   scope.withheld = true;
   return { ...session, tokenSet };
+}
+
+/**
+ * Whether the session critical section for `sub` is running (or waiting to)
+ * anywhere, read beside an optimistic store read. A refresh rotates the
+ * tokens, and the PDS stops honouring the old access token once it has, so a
+ * read made while a refresh runs (a forced one, after an invalid_token, comes
+ * while the token is far from expiry) would hand out a token about to die,
+ * and its 401 would force yet another refresh. Such a read waits on the lock
+ * instead, as every read did before.
+ *
+ * In this instance that is the in-process lock; across instances, a row in
+ * the lock table. A row a crashed holder left counts too: reads then wait on
+ * the lock as they all did before, until the row's TTL lets a locked run take
+ * it over and release it. A lock table that can't be read counts as held, so
+ * the read falls back to the lock rather than to a guess.
+ */
+async function sectionHeld(supabase, sub) {
+  const key = `${SESSION_LOCK_PREFIX}${sub}`;
+  if (memoryLock.locks.has(key)) return true;
+  try {
+    const { data, error } = await supabase
+      .from('trackerapp_oauth_locks')
+      .select('key')
+      .eq('key', key)
+      .maybeSingle();
+    return !!error || !!data;
+  } catch {
+    return true;
+  }
 }
 
 // Per-instance cache of frontend session token -> { userDid, expiresAt }.
@@ -101,11 +134,17 @@ class SupabaseSessionStore {
         return undefined;
       }
 
-      const { data, error } = await supabase
-        .from('trackerapp_oauth_sessions')
-        .select('session_data')
-        .eq('sub', sub)
-        .single();
+      // An optimistic read also asks, in parallel, whether the critical
+      // section is running anywhere (sectionHeld).
+      const scope = sessionScope.getStore();
+      const [{ data, error }, held] = await Promise.all([
+        supabase
+          .from('trackerapp_oauth_sessions')
+          .select('session_data')
+          .eq('sub', sub)
+          .single(),
+        scope && !scope.locked ? sectionHeld(supabase, sub) : false,
+      ]);
 
       if (error) {
         if (error.code === 'PGRST116') {
@@ -118,7 +157,7 @@ class SupabaseSessionStore {
       }
 
       console.log(`✅ [SessionStore] Session retrieved for: ${sub}`);
-      return sessionForScope(data?.session_data);
+      return sessionForScope(data?.session_data, held);
     } catch (error) {
       console.error('❌ [SessionStore] Error getting session:', error);
       return undefined;
@@ -701,7 +740,8 @@ class MemoryLock {
  * session critical section (keyed `@atproto-oauth-client-<did>`), so wrapping
  * the refresh in this lock means only one instance refreshes a given user's
  * tokens at a time; the rest wait and then read the winner's freshly-rotated
- * tokens. requestLock below takes it only when a refresh can happen.
+ * tokens. requestLock below takes it only when a refresh can happen or a read
+ * could overlap one.
  *
  * Fail-open by design: if Supabase is unavailable, the RPC errors, or we can't
  * acquire within maxWaitMs, we still run fn(). A transient false positive is far
@@ -797,12 +837,15 @@ function runLocked(key, fn) {
  *   - needs a refresh (the token is stale, or a forced refresh after the PDS
  *     said invalid_token): the library refuses without a refresh token, and
  *     the section runs again under both locks with the whole session;
- *   - reads a token inside REFRESH_WINDOW_MS of expiry: it runs again under
- *     the locks anyway, so a read near expiry waits for a refresh another
- *     instance may be making, as before.
- * A refresh therefore still only ever happens holding the lock. In-process
- * concurrency without the lock is the library's own: CachedGetter runs one
- * read or refresh per key at a time and hands its result to the rest.
+ *   - reads a token inside REFRESH_WINDOW_MS of expiry, or while the section
+ *     is running somewhere (sectionHeld): it runs again under the locks
+ *     anyway, so a read waits for a refresh another instance may be making,
+ *     as before.
+ * A refresh therefore still only ever happens holding the lock, and a read
+ * never overlaps one it can see. In-process concurrency without the lock is
+ * the library's own: CachedGetter runs one read or refresh per key at a time
+ * and hands its result to the rest. An optimistic read costs the session read
+ * and, beside it, one look at the lock table: no acquire, no release, no wait.
  * Any other key is locked every time, as the contract asks.
  *
  * The library answers the refused refresh with sessionStore.del() and its
@@ -824,7 +867,7 @@ async function requestLock(key, fn) {
     if (scope.withheld) return runLocked(key, fn);
     throw error;
   }
-  if (withheldTokenSets.get(result?.tokenSet)?.nearExpiry) return runLocked(key, fn);
+  if (withheldTokenSets.get(result?.tokenSet)?.mustLock) return runLocked(key, fn);
   return result;
 }
 

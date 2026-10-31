@@ -77,6 +77,8 @@ export const CALLBACK_EXTRA_PARAMS = ['error_description']
  *                   a group host configured)
  *   spacesWildcard  the grant is the development form, space:*, which also
  *                   lets the app manage every space you own, in any app
+ *   groupHosts      the configured group hosts' names ("opensocial.fyi"),
+ *                   for the words that say which host a lookup asks
  */
 export function normalizeCapabilities(raw) {
   const c = raw && typeof raw === 'object' ? raw : {}
@@ -94,6 +96,7 @@ export function normalizeCapabilities(raw) {
     spacesRefused: c.spacesRefused === true,
     groups: c.groups === true && (t ? t.hostedGroup === true : false),
     spacesWildcard: c.spacesWildcard === true,
+    groupHosts: Array.isArray(c.groupHosts) ? c.groupHosts.filter((h) => typeof h === 'string' && /^[a-z0-9.-]+$/i.test(h)).slice(0, 8) : [],
   }
 }
 

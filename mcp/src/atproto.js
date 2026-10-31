@@ -380,6 +380,12 @@ export class TrackerRepo {
       throw new Error(`"${t.name}" needs ${missing.map((f) => `"${f.key}"`).join(', ')} on every row.`)
     }
     if (rowFields.length === 0) throw new Error('A dataset row needs at least one field value.')
+    // The app's form saves every yes/no, 0 when it is left unticked
+    // (src/utils/dataset.js#draftToFields), so a row's averages count it the
+    // same whichever way it was logged.
+    for (const f of t.fields || []) {
+      if (f.type === 'toggle' && !written.has(f.key)) rowFields.push({ key: f.key, value: 0 })
+    }
 
     const rkey = generateTid()
     const record = {

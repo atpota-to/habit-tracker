@@ -55,7 +55,8 @@ export function useSpaceSettings() {
   const groups = useMemo(() => [...rows.groups].sort((a, b) => rank(a) - rank(b)), [rows.groups])
   const setLookup = useCallback((on) => setHostedLookup(!!on), [])
   const retryHosted = useCallback(() => refreshHosted({ force: true }), [])
-  const host = (sp.groups || []).find((g) => g.kind === 'hosted' && g.host)?.host || undefined
+  // The host the lookup asks: the one this app's server names, else one a group came from.
+  const host = sp.capabilities?.groupHosts?.[0] || (sp.groups || []).find((g) => g.kind === 'hosted' && g.host)?.host || undefined
 
   const recheck = useCallback(async () => {
     if (busy.current) return

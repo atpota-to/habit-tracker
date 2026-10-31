@@ -284,3 +284,37 @@ test('consumer-4: a DID document claiming someone else’s handle is stored as u
   assert.equal(resolver.isHandleSyntax('localhost'), false);
   assert.equal(resolver.isHandleSyntax('a.local'), false);
 });
+
+// ---- consumer-3: a failed flush puts back only what nothing newer replaced ----------
+
+test('consumer-3: an unlike and a like again during an outage leave the like and its notification', async () => {
+  const s = 'at://did:plc:bob/to.atpota.tracker.entry/e1';
+  await ingestCommit(def('like'), 'did:plc:amy', commit('like', 'create', 'L', like(s), '3q1'));
+  await flushAll();
+  await ingestCommit(def('like'), 'did:plc:amy', commit('like', 'delete', 'L', undefined, '3q2'));
+  await ingestCommit(def('like'), 'did:plc:amy', commit('like', 'create', 'L', like(s), '3q3'));
+  sb.failNext(1); // the prune's read fails, so the whole flush is put back
+  await flushAll();
+  await flushAll();
+  assert.equal(sb.rows('trackerapp_like_records').length, 1, 'the like');
+  assert.equal(sb.rows('trackerapp_notifications').length, 1, 'its notification');
+});
+
+test('consumer-3: a purge put back after an outage keeps the writes that came after it, and drops the ones before', async () => {
+  const s = 'at://did:plc:bob/to.atpota.tracker.entry/e1';
+  accounts.onAccount({ did: 'did:plc:amy', active: false, status: 'deactivated' });
+  await ingestCommit(def('like'), 'did:plc:amy', commit('like', 'create', 'L1', like(s), '3r1'));
+  sb.failNext(1); // the purge fails
+  await flushAll();
+  await flushAll();
+  assert.deepEqual(sb.rows('trackerapp_like_records').map((r) => r.uri.split('/').pop()), ['L1'], 'the like after the purge');
+  // A purge that arrives while a flush is out drops the older rows put back.
+  await ingestCommit(def('like'), 'did:plc:amy', commit('like', 'create', 'L2', like(`${s}2`), '3r2'));
+  sb.failNext(1000);
+  const out = db.flush({ force: true });
+  accounts.onAccount({ did: 'did:plc:amy', active: false, status: 'takendown' });
+  await out;
+  sb.failNext(0);
+  await flushAll();
+  assert.equal(sb.rows('trackerapp_like_records').length, 0, 'purged, and L2 not written after it');
+});

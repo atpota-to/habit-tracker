@@ -18,7 +18,7 @@ fresh TID rkeys, many a day, and nothing is overwritten.
 | `log` | Upsert a number tracker's datapoint for a day. A yes/no tracker defaults to `1` (done); other number trackers take a real number. Re-logging the same day overwrites it. Omit `date` for today. |
 | `log_session` | Append a session to a time tracker: `minutes` (ending now, or starting at `startedAt` when given) or `startedAt` + `endedAt`, with an optional `category` (it must be one of the tracker's categories when it has any). Stored as whole seconds, on the day it started. |
 | `log_note` | Append a text entry (with an optional `title`) to a list tracker. |
-| `log_row` | Append a row to a dataset tracker: one value per field, by the field's `key` (`value` for numbers, ratings, durations and yes/no, `text`, or `choice`). A choice must be one of the field's vocabulary, and a required field must be given, as in the app's form. |
+| `log_row` | Append a row to a dataset tracker: one value per field, by the field's `key` (`value` for numbers, ratings, durations and yes/no, `text`, or `choice`). A choice must be one of the field's vocabulary, a required field must be given, and a yes/no left out is saved as 0 (no), as in the app's form. |
 | `get_entries` | Recent entries for a tracker (unscaled), newest first: up to `limit` (default 30, at most 365), optionally `since` a date. |
 | `clear_day` | Delete a number tracker's datapoint for a date. |
 

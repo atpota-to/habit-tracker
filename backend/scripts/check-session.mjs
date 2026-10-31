@@ -8,6 +8,8 @@
  * share, and a fake PDS whose refresh tokens are single use. It asserts:
  *   - a read of a token that is not near expiry takes no cross-instance lock
  *     (no acquire RPC), and parallel reads share one store read;
+ *   - a read made while a refresh runs, here or on another instance, waits
+ *     for it and ends on the rotated token;
  *   - a refresh still happens only under the lock: tokens near expiry, forced
  *     refreshes and the jitter window, across two instances, never replay a
  *     refresh token, and every caller ends on the rotated token;
@@ -66,11 +68,31 @@ const clone = (v) => (v === undefined ? undefined : JSON.parse(JSON.stringify(v)
 const db = {
   sessions: new Map(),
   locks: new Map(),
-  stats: { acquire: 0, release: 0, reads: 0, writes: 0 },
+  stats: { acquire: 0, release: 0, reads: 0, writes: 0, lockReads: 0 },
   latencyMs: 3,
+  lockTableFails: false,
 };
 const fakeSupabase = {
   from(table) {
+    if (table === 'trackerapp_oauth_locks') {
+      // The lock row an optimistic read checks for (oauth-storage.js#sectionHeld).
+      return {
+        select() {
+          return {
+            eq(_col, key) {
+              return {
+                async maybeSingle() {
+                  await sleep(db.latencyMs);
+                  db.stats.lockReads++;
+                  if (db.lockTableFails) return { data: null, error: { message: 'fetch failed' } };
+                  return { data: db.locks.has(key) ? { key } : null, error: null };
+                },
+              };
+            },
+          };
+        },
+      };
+    }
     if (table !== 'trackerapp_oauth_sessions') throw new Error(`unexpected table ${table}`);
     return {
       select() {
@@ -197,7 +219,7 @@ function seed(expiresInMs) {
   });
 }
 function resetStats() {
-  db.stats = { acquire: 0, release: 0, reads: 0, writes: 0 };
+  db.stats = { acquire: 0, release: 0, reads: 0, writes: 0, lockReads: 0 };
   pds.refreshes = 0;
   pds.replays = 0;
   db.locks.clear();
@@ -236,6 +258,7 @@ group('1. reads of a fresh token take no lock');
   ok(db.stats.acquire === 0, `no cross-instance lock was taken (acquire RPCs: ${db.stats.acquire})`);
   ok(db.stats.release === 0, `no lock was released (release RPCs: ${db.stats.release})`);
   ok(db.stats.reads <= 2, `parallel reads share a store read per instance (reads: ${db.stats.reads})`);
+  ok(db.stats.lockReads <= 2, `and one look at the lock table per instance (lock reads: ${db.stats.lockReads})`);
   ok(pds.refreshes === 0, 'nothing refreshed');
   ok(elapsed < 150, `30 parallel reads finish quickly (${elapsed} ms)`);
   ok(!!db.sessions.get(DID).tokenSet.refresh_token, 'the stored session keeps its refresh token');
@@ -283,9 +306,52 @@ group('3. forced refreshes on two instances never replay');
 }
 
 /* ==========================================================================
-   4. The jitter window: some callers would refresh, some not
+   4. A read while a refresh runs waits for its rotated token
    ========================================================================== */
-group('4. the jitter window is read under the lock');
+group('4. a read during a refresh elsewhere waits for it');
+{
+  // A forced refresh comes while the token is far from expiry, so only the
+  // lock table (or this instance's own lock) says one is running. A read that
+  // went ahead would get the token being replaced, which the PDS stops
+  // honouring once it has rotated.
+  for (let round = 0; round < 5; round++) {
+    seed(10 * 60e3);
+    resetStats();
+    pds.latencyMs = 120;
+    const before = pds.n;
+    // The reads start once B holds the lock, mid-refresh.
+    const holding = (async () => {
+      while (!db.locks.size) await sleep(1);
+    })();
+    const results = await settle([
+      getB.getSession(DID, true),
+      holding.then(() => getA.getSession(DID)),
+      holding.then(() => getB.getSession(DID)),
+    ]);
+    pds.latencyMs = 15;
+    ok(errors(results).length === 0, `round ${round}: no call failed (${errors(results).map((e) => e.message).join('; ')})`);
+    ok(pds.refreshes === 1 && pds.replays === 0, `round ${round}: one refresh, no replay (refreshes ${pds.refreshes}, replays ${pds.replays})`);
+    const reads = values(results).slice(1).map((s) => s.tokenSet.access_token);
+    ok(reads.length === 2 && reads.every((t) => t === `at-${before + 1}`), `round ${round}: reads on either instance end on the rotated token (${reads.join(', ')})`);
+  }
+
+  // Once it is over, reads go back to taking no lock.
+  resetStats();
+  const [after] = await settle([getA.getSession(DID)]);
+  ok(after.status === 'fulfilled' && db.stats.acquire === 0, `after the refresh a read takes no lock again (acquire RPCs: ${db.stats.acquire})`);
+
+  // A lock table that can't be read is not taken to mean free.
+  db.lockTableFails = true;
+  resetStats();
+  const [blind] = await settle([getA.getSession(DID)]);
+  db.lockTableFails = false;
+  ok(blind.status === 'fulfilled' && db.stats.acquire > 0, `a lock table that can't be read sends the read through the lock (acquire RPCs: ${db.stats.acquire})`);
+}
+
+/* ==========================================================================
+   5. The jitter window: some callers would refresh, some not
+   ========================================================================== */
+group('5. the jitter window is read under the lock');
 {
   for (let round = 0; round < 5; round++) {
     seed(35e3);
@@ -302,9 +368,9 @@ group('4. the jitter window is read under the lock');
 }
 
 /* ==========================================================================
-   5. The edges: refused refreshes, allowStale, other keys, outside reads
+   6. The edges: refused refreshes, allowStale, other keys, outside reads
    ========================================================================== */
-group('5. edges');
+group('6. edges');
 {
   // A refresh the PDS refuses for good surfaces as the library's error, once.
   seed(5e3);
@@ -341,9 +407,9 @@ group('5. edges');
 }
 
 /* ==========================================================================
-   6. upload-blob reads session failures as what they are
+   7. upload-blob reads session failures as what they are
    ========================================================================== */
-group('6. upload-blob: session and upload errors');
+group('7. upload-blob: session and upload errors');
 {
   // B is the oauth-storage copy in require.cache, the one the handler loads.
   const validations = [];

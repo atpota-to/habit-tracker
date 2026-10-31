@@ -147,7 +147,9 @@ function outboundUrl(raw, { allowInsecure = false } = {}) {
   if (allowInsecure) return url.protocol === 'https:' || url.protocol === 'http:' ? url : null;
   if (url.protocol !== 'https:') return null;
   if (url.port !== '') return null;
-  const host = url.hostname.toLowerCase();
+  // A trailing dot names the same host ("localhost." is localhost), so the
+  // name rules below read the name without it.
+  const host = url.hostname.toLowerCase().replace(/\.+$/, '');
   if (!host || isIpLiteral(host)) return null;
   if (!host.includes('.')) return null; // single-label names are local
   if (host === 'localhost' || LOCAL_SUFFIXES.some((s) => host.endsWith(s))) return null;

@@ -554,11 +554,17 @@ await check("a profile's week is one lean read (blocks, then the entries dated M
   eq((await feed.loadUserWeek({ did: BLOCKER, from: mon, viewerDid: PREVIEW_DID, blockedDids: BLOCKED_DIDS })).items, [], 'a blocked pair')
 })
 
-await check('supporters: a client reads did and status of the active rows only (sql/025); the Stripe ids answer 400', async () => {
-  const all = await from('trackerapp_supporters').select('*')
-  ok(all.data.length > 0 && all.data.every((r) => r.status === 'active' && Object.keys(r).sort().join() === 'did,status'), JSON.stringify(all.data))
-  const ids = await from('trackerapp_supporters').select('did,stripe_customer')
-  eq(ids.error?.code, '42703', 'stripe_customer')
+await check('supporters: a client reads did and status of the active rows only (sql/025); `*` and the Stripe ids are refused', async () => {
+  const badge = await from('trackerapp_supporters').select('did,status')
+  ok(badge.data.length > 0 && badge.data.every((r) => r.status === 'active' && Object.keys(r).sort().join() === 'did,status'), JSON.stringify(badge.data))
+  // The app's own read (supporterService, feedService), as it sends it.
+  const mine = await feed.loadSupporterSet(badge.data.map((r) => r.did))
+  eq(mine.size, badge.data.length, 'loadSupporterSet')
+  // Column privileges: naming anything else, `*` too, is permission denied.
+  for (const cols of ['*', 'did,stripe_customer', 'handle']) {
+    const res = await from('trackerapp_supporters').select(cols)
+    eq([res.status, res.error?.code], [401, '42501'], cols)
+  }
 })
 
 // A stranger (signed out, P6.19): no viewer, so nobody's blocks are theirs.

@@ -1166,7 +1166,10 @@ export function flush() {
 // held, the sync words say so (syncStore `held`, app/SyncStatus.jsx): a new
 // sign-in drains them.
 const _heldSpaceOps = new Map() // op key -> the held op's id
-const HELD_SPACE_CODES = new Set(['ScopeMissingError', 'InsufficientScope', 'MethodNotImplemented'])
+// A sign-in that doesn't cover the write, or a host (or this app's server)
+// that doesn't serve spaces: the same write fails the same way until that
+// changes, and dropping it would lose data that exists nowhere else.
+const HELD_SPACE_CODES = new Set(['ScopeMissingError', 'InsufficientScope', 'MethodNotImplemented', 'XRPCNotSupported', 'NotImplemented'])
 function holdsSpaceOp(e) {
   if (!e) return false
   return HELD_SPACE_CODES.has(e.code) || e.status === 501 || (e.status === 403 && /missing required scope/i.test(String(e.message || '')))

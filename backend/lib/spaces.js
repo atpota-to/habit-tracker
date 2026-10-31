@@ -661,6 +661,29 @@ const OUTBOUND_TIMEOUT_MS = 10_000;
 const OUTBOUND_MAX_BYTES = 5 * 1024 * 1024;
 const OUTBOUND_BUDGET = 200;
 
+/** An IPv6 address as its eight 16-bit groups (an embedded dotted IPv4 tail folded in), or null. */
+function ipv6Groups(ip) {
+  let h = String(ip).toLowerCase().split('%')[0];
+  const tail = h.match(/^(.*:)(\d+\.\d+\.\d+\.\d+)$/);
+  if (tail) {
+    if (net.isIP(tail[2]) !== 4) return null;
+    const [a, b, c, d] = tail[2].split('.').map(Number);
+    h = `${tail[1]}${((a << 8) | b).toString(16)}:${((c << 8) | d).toString(16)}`;
+  }
+  const halves = h.split('::');
+  if (halves.length > 2) return null;
+  const part = (s) => (s ? s.split(':') : []);
+  const head = part(halves[0]);
+  const rest = halves.length === 2 ? part(halves[1]) : [];
+  const fill = halves.length === 2 ? 8 - head.length - rest.length : 0;
+  if (fill < 0 || (halves.length === 1 && head.length !== 8)) return null;
+  const groups = [...head, ...Array(fill).fill('0'), ...rest].map((g) => (/^[0-9a-f]{1,4}$/.test(g) ? parseInt(g, 16) : NaN));
+  return groups.length === 8 && groups.every(Number.isInteger) ? groups : null;
+}
+
+/** The IPv4 address in two 16-bit groups, dotted. */
+const v4Of = (hi, lo) => `${hi >> 8}.${hi & 0xff}.${lo >> 8}.${lo & 0xff}`;
+
 /** An address no request may reach: loopback, private, link-local, CGNAT, multicast, reserved. */
 function isPrivateAddress(ip) {
   const v = net.isIP(ip);
@@ -679,16 +702,29 @@ function isPrivateAddress(ip) {
     return false;
   }
   if (v === 6) {
-    const h = ip.toLowerCase();
-    if (h === '::' || h === '::1') return true;
-    const mapped = h.match(/^::ffff:(\d+\.\d+\.\d+\.\d+)$/) || h.match(/^64:ff9b::(\d+\.\d+\.\d+\.\d+)$/);
-    if (mapped) return isPrivateAddress(mapped[1]);
-    if (/^::ffff:/.test(h) || /^64:ff9b:/.test(h)) return true; // mapped, in hex form
-    if (/^f[cd]/.test(h)) return true; // fc00::/7 unique local
-    if (/^fe[89ab]/.test(h)) return true; // fe80::/10 link-local
-    if (/^ff/.test(h)) return true; // multicast
-    if (/^2001:0?db8:/.test(h)) return true; // documentation
-    if (/^100::/.test(h)) return true; // discard
+    // Read as groups, so every way of writing an address (zeros spelled out,
+    // an IPv4 tail) is judged the same.
+    const g = ipv6Groups(ip);
+    if (!g) return true;
+    const zeros = (from, to) => g.slice(from, to).every((x) => x === 0);
+    if (zeros(0, 5)) {
+      // ::/96 (unspecified, loopback, IPv4-compatible) and ::ffff:0:0/96 (IPv4-mapped)
+      if (g[5] === 0) return true;
+      if (g[5] === 0xffff) return isPrivateAddress(v4Of(g[6], g[7]));
+    }
+    if (zeros(0, 4) && g[4] === 0xffff && g[5] === 0) return true; // ::ffff:0:a.b.c.d (SIIT)
+    if (g[0] === 0x64 && g[1] === 0xff9b) {
+      // NAT64: the well-known prefix carries a v4 address; the local-use one is local
+      return zeros(2, 6) ? isPrivateAddress(v4Of(g[6], g[7])) : true;
+    }
+    if (g[0] === 0x2002) return isPrivateAddress(v4Of(g[1], g[2])); // 6to4
+    if (g[0] === 0x2001 && g[1] === 0) return true; // Teredo
+    if (g[0] === 0x2001 && g[1] === 0xdb8) return true; // documentation
+    if (g[0] === 0x100 && zeros(1, 4)) return true; // discard
+    if ((g[0] & 0xfe00) === 0xfc00) return true; // fc00::/7 unique local
+    if ((g[0] & 0xffc0) === 0xfe80) return true; // fe80::/10 link-local
+    if ((g[0] & 0xffc0) === 0xfec0) return true; // fec0::/10 site-local
+    if ((g[0] & 0xff00) === 0xff00) return true; // multicast
     return false;
   }
   return true; // not an address at all: refuse
@@ -752,7 +788,9 @@ async function readCapped(res, max) {
  * resolved-address check, no redirects, a timeout, a byte cap, and one unit
  * of the request's budget. Resolves `{ status, ok, json }` (json null when the
  * body isn't JSON); throws OutboundError when the request can't be made or
- * doesn't complete.
+ * doesn't complete. The request resolves the name again itself; a name whose
+ * answer changes in between (DNS rebinding) still has to pass TLS for that
+ * name on port 443 to reach anything.
  */
 async function safeFetch(rawUrl, init, ctx) {
   const url = outboundUrl(rawUrl, { allowInsecure: !!ctx.allowInsecure });
@@ -891,6 +929,9 @@ const MAX_WRITERS = 1000;
 const LIST_RECORDS_LIMIT = 1000;
 const MAX_RECORD_PAGES_PER_WRITER = 10;
 const MAX_RECORDS = 20_000;
+// The assembled answer stays well under a Vercel function's 4.5 MB response
+// limit: past this many bytes of records the read stops and says truncated.
+const MAX_RECORD_BYTES = 3_500_000;
 const READ_CONCURRENCY = 8;
 
 /**
@@ -1127,15 +1168,19 @@ function createSpaceClient(deps = {}) {
       for (const r of list) {
         if (!r || !wanted.has(r.collection) || !isRecordKey(r.rkey)) continue;
         if (rctx.recordCount >= MAX_RECORDS) return { records, truncated: true };
-        rctx.recordCount += 1;
-        records.push({
+        const record = {
           uri: `${rctx.space}/${did}/${r.collection}/${r.rkey}`,
           did,
           collection: r.collection,
           rkey: r.rkey,
           cid: typeof r.cid === 'string' ? r.cid : null,
           value: r.value && typeof r.value === 'object' && !Array.isArray(r.value) ? r.value : null,
-        });
+        };
+        const size = Buffer.byteLength(JSON.stringify(record));
+        if (rctx.recordBytes + size > MAX_RECORD_BYTES) return { records, truncated: true };
+        rctx.recordCount += 1;
+        rctx.recordBytes += size;
+        records.push(record);
       }
       const next = typeof res.json.cursor === 'string' && res.json.cursor ? res.json.cursor : null;
       if (!next || list.length < LIST_RECORDS_LIMIT || next === cursor) return { records };
@@ -1154,7 +1199,7 @@ function createSpaceClient(deps = {}) {
    * { space, refused } when the space can't be read.
    */
   async function readSpace(session, userDid, space, { collections, dids = null, allowWriter = null, alsoRead = [] } = {}) {
-    const rctx = { session, userDid, space, out: outbound(), gen: 0, reminted: false, recordCount: 0 };
+    const rctx = { session, userDid, space, out: outbound(), gen: 0, reminted: false, recordCount: 0, recordBytes: 0 };
     try {
       rctx.current = getCredential(session, userDid, space, rctx.out);
       await rctx.current;

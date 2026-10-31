@@ -31,13 +31,21 @@ const rest = url && anonKey ? restUrl(url) : null
 // reads there (queries hit trackerapp.trackerapp_*). The schema must be added to
 // the project's API "Exposed schemas" before these reads work. The anon key goes
 // as both headers supabase-js sends: `apikey`, and the bearer token PostgREST
-// reads the role from.
-export const supabase = rest
-  ? new PostgrestClient(rest, {
+// reads the role from. This module runs before main.jsx keeps a `?ref=`, so a
+// key that can't be a header value leaves the AppView off rather than throwing
+// and stopping the boot.
+function client(base) {
+  try {
+    return new PostgrestClient(base, {
       schema: 'trackerapp',
       headers: { apikey: anonKey, Authorization: `Bearer ${anonKey}` },
     })
-  : null
+  } catch {
+    return null
+  }
+}
+
+export const supabase = rest ? client(rest) : null
 
 export function requireSupabase() {
   if (!supabase) {

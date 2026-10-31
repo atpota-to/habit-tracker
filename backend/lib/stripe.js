@@ -151,6 +151,31 @@ async function endSupporterSubscription(did, subscriptionId, recordIfMissing = n
   return inserted && inserted.length ? 'recorded' : 'kept';
 }
 
+/**
+ * A subscription still paying, on a price that is not one of our plans (now):
+ * keep on only the row that already tracks it, with the same compare-and-set
+ * as endSupporterSubscription. A row tracks a subscription only once it paid
+ * on one of our plans, so this is a plan whose price id has since left
+ * PLAN_ENV (a new price for the plan) or was changed in the billing portal:
+ * that supporter keeps the badge. A price that was never ours turns no row on.
+ *
+ * Returns 'active' (the tracking row is on) or 'kept' (no row tracks it).
+ * Throws (err.code === SUPPORTER_WRITE_FAILED) when it couldn't write.
+ */
+async function keepTrackedSubscription(did, subscriptionId) {
+  if (!did || !subscriptionId) return 'kept';
+  const supabase = getSupabaseClient();
+  if (!supabase) throw supporterWriteError('Supabase unavailable');
+  const { data, error } = await supabase
+    .from(SUPPORTERS_TABLE)
+    .update({ status: 'active', updated_at: new Date().toISOString() })
+    .eq('did', did)
+    .eq('stripe_subscription', subscriptionId)
+    .select('did');
+  if (error) throw supporterWriteError(error.message);
+  return data && data.length ? 'active' : 'kept';
+}
+
 /** The code on the error getSupporter throws when it couldn't read the row. */
 const SUPPORTER_READ_FAILED = 'SUPPORTER_READ_FAILED';
 
@@ -227,6 +252,7 @@ module.exports = {
   planForSubscription,
   upsertSupporter,
   endSupporterSubscription,
+  keepTrackedSubscription,
   getSupporter,
   SUPPORTER_READ_FAILED,
   SUPPORTER_WRITE_FAILED,

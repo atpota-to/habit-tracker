@@ -369,6 +369,11 @@ set, sign-in asks for nothing new and the app offers no private space.
 | `PLC_URL` | optional: the PLC directory for a `did:plc` (default `https://plc.directory`; the same variable as reminders). |
 | `APP_NAME` | optional: the name a group host shows for the space the app adds to a group (default `[App name]`, decision D-14). |
 
+Publishing the lexicons (step 1 below) runs on your machine, not the backend,
+and reads `LEXICON_HANDLE` (the publishing account's handle or DID),
+`LEXICON_APP_PASSWORD` (an app password for it) and, optionally,
+`LEXICON_PDS` (its PDS, when the handle doesn't lead there).
+
 **What each scope form asks for.** `typed` adds one grant per space type,
 with no collections:
 
@@ -403,9 +408,15 @@ group host calls use, so no `rpc:` scope is needed.
    LEXICON_HANDLE=<publisher handle> LEXICON_APP_PASSWORD=<app password> \
      node scripts/publish-lexicons.mjs              # publish
    ```
-   Use an app password, never the account password.
-2. **Add the DNS record it prints**, `_lexicon.tracker.atpota.to TXT "did=<publisher did>"`,
-   and wait until it resolves (`dig TXT _lexicon.tracker.atpota.to`).
+   Use an app password, never the account password. The script finds the
+   account's PDS from the handle; set `LEXICON_PDS` (an `https://` origin) when
+   it can't, or pass the DID as `LEXICON_HANDLE`.
+2. **Add the DNS records it prints**, one per NSID authority:
+   `_lexicon.tracker.atpota.to TXT "did=<publisher did>"` (every space type and
+   `membership` resolve through this one) and
+   `_lexicon.dashboard.tracker.atpota.to TXT "did=<publisher did>"` (the board
+   widget record; spaces don't need it). Wait until they resolve
+   (`dig TXT _lexicon.tracker.atpota.to`).
    Authorization servers cache lexicons for a few minutes, so a declaration
    changed later (a new collection) reaches tokens only after that cache turns
    over and the token refreshes.
@@ -454,8 +465,8 @@ spaces, per device), or once their own PDS already lists one of these spaces.
 
 The group's host keeps a copy of everything in its spaces, and the group's
 admins decide who can read it; they can open it to anyone. The app reads the
-space's access on every load and stops offering a group as private while
-anyone can read it.
+space's access each time it asks the host about the group, and stops offering
+the group as a place for private data while anyone can read it.
 
 ### What the backend calls, and its limits
 
@@ -466,8 +477,9 @@ from its authority's PDS and each writer's records from their own PDS. Every
 host it calls must be `https://` on the default port, a DNS name that resolves
 to public addresses only (no IP literals, no `localhost` or private names), with
 no redirects followed, 10 s and 5 MB per response, and at most 200 calls per
-read. Answers are cut down to the space type's collections; errors come back
-as codes, never a host's text. A person may make 120 reads and 60 group host
+read. Answers are cut down to the space type's collections and to about
+3.5 MB of records (a Vercel function answers 4.5 MB at most; a read cut short
+says `truncated`); errors come back as codes, never a host's text. A person may make 120 reads and 60 group host
 calls a minute (per backend instance). Signing out drops that instance's
 credentials for the account; another instance's end on their own.
 

@@ -190,7 +190,7 @@ export function buildServer(getRepo) {
             }),
           )
           .min(1)
-          .describe('One entry per field; supply exactly one of value/text/choice per field, matching its type. A field marked required must be given (a yes/no may be left out).'),
+          .describe('One entry per field; supply exactly one of value/text/choice per field, matching its type. A field marked required must be given. A yes/no left out is saved as 0 (no).'),
         date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional().describe('Local civil date YYYY-MM-DD; defaults to today.'),
         note: z.string().max(3000).optional().describe('Optional note attached to the row.'),
       },

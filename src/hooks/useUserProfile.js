@@ -45,7 +45,7 @@ const EMPTY = {
  * - Their custom profile record (`to.atpota.tracker.profile`, rkey `self`) is
  *   read off their PDS; yours comes from the store. It wins field by field
  *   over Bluesky (`effective`, from `utils/profile.js#effectiveProfile`).
- * - `loadOlder()` pages their activity by `indexedAt`, dropping repeats. A
+ * - `loadOlder()` pages their activity by the last item's `cursor`, dropping repeats. A
  *   page that didn't come back keeps `feedMore` and sets `olderFailed`, so
  *   the page can say so and offer it again.
  * - `failed` says which AppView reads came back with an error (`counts`,
@@ -146,7 +146,7 @@ export function useUserProfile(did, { actor = null, active = true } = {}) {
   const custom = isMe ? myProfile?.value || null : customProfile
 
   const loadOlder = useCallback(async () => {
-    const cursor = data.feed[data.feed.length - 1]?.indexedAt
+    const cursor = data.feed[data.feed.length - 1]?.cursor
     if (!cursor || !did) return
     let failedPage = false
     const page = await loadUserFeed({

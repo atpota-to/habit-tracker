@@ -240,6 +240,7 @@ await group('the log sheet · its day, and what another day re-seeds (screens/lo
   eq(ls.reseedFor(at('2026-10-18'), at('2026-10-18', { uri: 'at://me/water' })), 'all', 'another tracker: everything')
   eq(ls.reseedFor(at('2026-10-18', { rkey: 'a' }), at('2026-10-18', { rkey: 'b' })), 'all', 'another entry: everything')
   eq(ls.reseedFor(at('2026-10-18', { rkey: 'a' }), at('2026-10-12', { rkey: 'a', found: true })), 'all', 'the entry turning up: everything, from it')
+  eq(ls.reseedFor(at('2026-10-12', { rkey: 'a', found: true }), at('2026-10-12', { rkey: 'a' })), '', 'the entry going from the store mid-edit: what was typed stays')
 })
 
 await group('one figure everywhere (review fixes)', () => {

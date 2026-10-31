@@ -408,6 +408,26 @@ group('3. ordering, retries and prices (stripe-1, stripe-3)');
   rows('trackerapp_supporters').set(y, { did: y, status: 'active', source: 'manual', tier: 'monthly' });
   await deliver(event('customer.subscription.deleted', subscription({ did: y, status: 'canceled' })));
   ok(supporter(y)?.status === 'active', 'a subscription the row does not track cannot end it');
+
+  // The plan's price id is replaced (prices can't be edited in Stripe, so a new
+  // price means a new id): a supporter still paying on the old one keeps it.
+  const r2 = 'did:plc:benchrotatedaaaaaaaaaaaa';
+  const legacy = subscription({ did: r2, price: 'price_monthly' });
+  await deliver(event('customer.subscription.created', legacy));
+  process.env.STRIPE_PRICE_MONTHLY = 'price_monthly_v2';
+  r = await deliver(event('customer.subscription.updated', legacy));
+  ok(r.status === 200 && supporter(r2)?.status === 'active' && supporter(r2)?.tier === 'monthly', `a renewal on a price that left PLAN_ENV keeps the badge (got ${r.status} ${supporter(r2)?.status} ${supporter(r2)?.tier})`);
+  // ... and a foreign price beside it changes nothing.
+  r = await deliver(event('customer.subscription.created', subscription({ did: r2, price: 'price_someone_elses' })));
+  ok(r.status === 200 && supporter(r2)?.stripe_subscription === legacy.id, 'a foreign price never takes over a supporter row');
+  r = await deliver(event('customer.subscription.deleted', { ...legacy, status: 'canceled' }));
+  ok(r.status === 200 && supporter(r2)?.status === 'inactive', `the old price ending still ends it (got ${supporter(r2)?.status})`);
+  process.env.STRIPE_PRICE_MONTHLY = 'price_monthly';
+
+  // A paying subscription on a foreign price, with no row: nothing is written.
+  const f2 = 'did:plc:benchforeigntwoaaaaaaaaa';
+  r = await deliver(event('customer.subscription.updated', subscription({ did: f2, price: 'price_someone_elses' })));
+  ok(r.status === 200 && !supporter(f2), 'a foreign price writes no row');
 }
 
 /* ==========================================================================
