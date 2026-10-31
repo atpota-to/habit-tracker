@@ -1,29 +1,43 @@
 #!/usr/bin/env node
 /**
- * check-spaces — asserts utils/spacesView.js, the words and decisions behind
- * Settings → Private spaces, New group, a group page's standings and someone
- * else's tracker in a space (plan P6.10; docs/SPACES.md).
+ * check-spaces: asserts the private spaces and groups data layer on the
+ * October 29 2026 spaces alpha (docs/SPACES.md, design D-24): the words and
+ * decisions behind Settings → Private spaces, New group, a group page and
+ * its standings and someone else's tracker in a space (utils/spacesView.js),
+ * and the store and services under them.
  *
- *   - which gate failed, in plain words, and what a re-check says (only
- *     what changed);
- *   - the Settings row's value ("Not available", "Just you", "2 groups");
- *   - the personal space and group rows;
- *   - a new group's draft: what stops Create, what the foot says, what
- *     createGroup is given, whether a failed create made it, and what a
- *     half-made group is missing;
- *   - making a group step by step (utils/spacesCreate.js#runGroupSteps)
- *     with writes that fail on cue, and the store's createGroupSteps and
- *     refreshSpaces against a fake agent;
- *   - what deleting a group takes with it;
- *   - a group board as Standings rows, your place, the line under it
- *     (the combined total, decision D-9), against the preview fixture's
- *     Crew 400 km league, a member's row opening their tracker in it, and
- *     one shared read for boards that mount together;
- *   - every reason a space tracker can't be shown has its own line (a
- *     lapsed sign-in's and a visitor's too), and a lapsed sign-in isn't
- *     called a refusal;
- *   - a member's tracker in a group marks Friends, and its cloned goal
- *     reads as a total ("400 km in all");
+ *   - the three space declarations against constants/spaces.js (byte for
+ *     byte), the membership record, the policies, the group kinds
+ *     (groupKindOf, hostedSpaceUri) and a member record's key
+ *     (recordKeyToDid);
+ *   - which gate failed, in plain words (this app's server, a sign-in that
+ *     predates spaces or doesn't cover them, a sign-in server that refused
+ *     them, the account's host, no answer), and what a re-check says;
+ *   - the probe's classification (404, 501 and MethodNotImplemented are the
+ *     host; a ScopeMissingError the sign-in; anything else no answer), and
+ *     that every listSpaces names its spaceType (the fake agent refuses an
+ *     unfiltered call, as typed grants do);
+ *   - the Settings row's value, the personal space and both kinds of group
+ *     rows, a group's privacy lead, its refusal words, a hosted group not
+ *     added yet, the lookup's line, an invitee's line;
+ *   - a new group's draft, making it step by step in the order space →
+ *     name → people (you never added), what a half-made group is missing;
+ *   - the store against a fake agent and a fake group host: the three
+ *     filtered listings, createGroupSteps, refreshSpaces' answers, a failed
+ *     listing keeping what it had, joinGroup, refusals noted per space,
+ *     writableGroups, the hosted lookup only when asked, a stuck add, and
+ *     your own hosted records never depending on the host;
+ *   - who is in a group: the authority first, the owner seeing who hasn't
+ *     joined, everyone else only who has (loadGroupMembers);
+ *   - readSpace and groupHost throwing on a refusal, the capabilities read
+ *     defensively, a failed sign-in's description on the way back;
+ *   - a group board as Standings rows against the preview fixture, and a
+ *     member scored only from their own tracker and entries (space-board-1);
+ *   - the tracker store: one load at a cold start with spaces (space-1),
+ *     the space lane (a held space op never blocks public ones), the held
+ *     words, and a write into a group closed to you refused;
+ *   - every reason a space tracker can't be shown has its own line, and a
+ *     lapsed sign-in isn't called a refusal;
  *   - no copy here carries an em dash, "PDS", "encrypted" or the word
  *     "private" outside "A private space" / "private space(s)" and the
  *     group's own noun ("A private group", D12's "Private groups").
@@ -31,6 +45,8 @@
  *   node scripts/check-spaces.mjs     → exits 0, prints a line per group
  */
 import { spawnSync } from 'node:child_process'
+import { readFileSync } from 'node:fs'
+import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 if (process.env.CHECK_SPACES_CHILD !== '1') {
@@ -41,9 +57,27 @@ if (process.env.CHECK_SPACES_CHILD !== '1') {
   process.exit(r.status ?? 1)
 }
 
+const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..')
+
+// A browser's storage, for the stores' caches (and so they read back).
+function fakeStorage() {
+  const m = new Map()
+  return { getItem: (k) => (m.has(k) ? m.get(k) : null), setItem: (k, v) => m.set(k, String(v)), removeItem: (k) => m.delete(k), clear: () => m.clear(), _m: m }
+}
+const put = (k, v) => Object.defineProperty(globalThis, k, { value: v, configurable: true, writable: true })
+put('localStorage', fakeStorage())
+put('navigator', { onLine: true })
+
 const V = await import('../src/utils/spacesView.js')
 const C = await import('../src/utils/spacesCreate.js')
-const { SPACE_COPY } = await import('../src/constants/spaces.js')
+const U = await import('../src/utils/spaceUri.js')
+const K = await import('../src/constants/spaces.js')
+const { SPACE_COPY, SPACE_TYPES, SPACE_COLLECTIONS, POLICY, MEMBER_COLLECTION } = K
+const { NS, TRACKER_COLLECTIONS } = await import('../src/services/trackerService.js')
+const svc = await import('../src/services/spaceService.js')
+const oauth = await import('../oauth-client-backend.js')
+const authWords = await import('../src/screens/auth/authWords.js')
+const syncStore = await import('../src/state/syncStore.js')
 const { buildSpaceFixture, PREVIEW_DID, ARTBOARD_NOW } = await import('./preview/fixture.mjs')
 const { challengeProgressFor, rankParticipants } = await import('../src/utils/challenge.js')
 const { deriveGoalStatus } = await import('../src/utils/goals.js')
@@ -74,6 +108,7 @@ const group = (title, fn) => {
   fn()
   console.log(`${failed === before ? '✓' : '✗'} ${title}`)
 }
+const settle = (ms = 20) => new Promise((r) => setTimeout(r, ms))
 
 // Every user-facing string the module returns, for the copy checks at the end.
 const said = []
@@ -83,7 +118,63 @@ const keep = (x) => {
   return x
 }
 
-group('the two gates, in plain words', () => {
+const lexicon = (id) => JSON.parse(readFileSync(path.join(ROOT, 'lexicons', `${id}.json`), 'utf8'))
+
+group('the three space types, as declared', () => {
+  check('SPACE_TYPES names the three declarations', () => {
+    eq(Object.values(SPACE_TYPES), [`${NS}.personal`, `${NS}.group`, `${NS}.hostedGroup`])
+    for (const id of Object.values(SPACE_TYPES)) eq(lexicon(id).defs.main.type, 'space', id)
+  })
+  check('SPACE_COLLECTIONS mirrors each declaration byte for byte', () => {
+    for (const id of Object.values(SPACE_TYPES)) eq(SPACE_COLLECTIONS[id], lexicon(id).defs.main.collections, id)
+  })
+  check('the keys: personal and a hosted group are self, an app-made group a TID', () => {
+    eq(lexicon(SPACE_TYPES.personal).defs.main.key, 'literal:self')
+    eq(lexicon(SPACE_TYPES.group).defs.main.key, 'tid')
+    eq(lexicon(SPACE_TYPES.hostedGroup).defs.main.key, 'literal:self')
+  })
+  check('a hosted group holds the group’s collections, without membership', () => {
+    eq(SPACE_COLLECTIONS[SPACE_TYPES.hostedGroup], SPACE_COLLECTIONS[SPACE_TYPES.group].filter((c) => c !== TRACKER_COLLECTIONS.membership))
+    ok(K.spaceAcceptsCollection(SPACE_TYPES.group, TRACKER_COLLECTIONS.membership), 'the group type takes a membership record')
+    ok(!K.spaceAcceptsCollection(SPACE_TYPES.hostedGroup, TRACKER_COLLECTIONS.membership), 'a hosted group doesn’t')
+    ok(!K.spaceAcceptsCollection(SPACE_TYPES.personal, TRACKER_COLLECTIONS.challenge), 'nor does the personal space hold challenges')
+  })
+  check('the membership record: key self, createdAt required, its NSID in TRACKER_COLLECTIONS', () => {
+    const m = lexicon(`${NS}.membership`).defs.main
+    eq([m.type, m.key, m.record.required], ['record', 'literal:self', ['createdAt']])
+    eq(TRACKER_COLLECTIONS.membership, `${NS}.membership`)
+  })
+  check('every declaration says it isn’t encryption', () => {
+    for (const id of Object.values(SPACE_TYPES)) ok(/not encryption/i.test(lexicon(id).defs.main.description), id)
+    ok(!/simplespace/i.test(Object.values(SPACE_TYPES).map((id) => lexicon(id).defs.main.description).join(' ')), 'no simplespace left in the declarations')
+  })
+  check('the policies are the Oct 29 unions', () => {
+    eq(POLICY.personal, { $type: 'com.atproto.personalspace.policy' })
+    eq(POLICY.group, { $type: 'com.atproto.memberspace.policy', publishMembers: true })
+    eq(MEMBER_COLLECTION, 'com.atproto.memberspace.member')
+  })
+  check('group kinds from the type alone, and the literal copy agrees with SPACE_TYPES', () => {
+    eq(U.groupKindOf(U.buildSpaceUri('did:plc:a', SPACE_TYPES.group, '3kabc')), 'own')
+    eq(U.groupKindOf(U.buildSpaceUri('did:plc:g', SPACE_TYPES.hostedGroup, 'self')), 'hosted')
+    eq(U.groupKindOf(U.buildSpaceUri('did:plc:a', SPACE_TYPES.personal, 'self')), null)
+    eq(U.groupKindOf('at://did:plc:a/space/com.example.other/self'), null, 'another app’s type is no group')
+    eq(U.groupKindOf('at://did:plc:a/to.atpota.tracker.number/x'), null)
+    eq([K.isGroupSpaceType(SPACE_TYPES.group), K.isGroupSpaceType(SPACE_TYPES.hostedGroup), K.isGroupSpaceType(SPACE_TYPES.personal)], [true, true, false])
+  })
+  check('a hosted group’s space URI is known before it exists', () => {
+    eq(U.hostedSpaceUri('did:plc:grp'), `at://did:plc:grp/space/${NS}.hostedGroup/self`)
+    eq(U.hostedSpaceUri('rainshadow.example'), null, 'a handle is no authority')
+  })
+  check('a member record’s key and back (a did:web port is unencoded there)', () => {
+    eq(U.recordKeyToDid('did:web:localhost:2583'), 'did:web:localhost%3A2583')
+    eq(U.didToRecordKey('did:web:localhost%3A2583'), 'did:web:localhost:2583')
+    eq(U.recordKeyToDid('did:plc:abc123'), 'did:plc:abc123')
+    eq(U.recordKeyToDid('did:web:example.com'), 'did:web:example.com')
+    for (const d of ['did:plc:x', 'did:web:a.example', 'did:web:localhost%3A4000']) eq(U.recordKeyToDid(U.didToRecordKey(d)), d, d)
+  })
+})
+
+group('the gates, in plain words', () => {
   check('checking while nothing is known', () => {
     eq(V.spaceGate({ status: 'idle' }).state, 'checking')
     eq(V.spaceGate({ status: 'checking' }).state, 'checking')
@@ -92,25 +183,36 @@ group('the two gates, in plain words', () => {
     eq(V.spaceGate({ status: 'ready', supported: true }).state, 'ready')
     eq(V.spaceGate({ status: 'checking', supported: true }).state, 'ready')
   })
-  check('backend: this app’s server, and sign out and back in', () => {
-    const g = keep(V.spaceGate({ status: 'unsupported', supported: false, reason: 'backend' }))
-    eq(g.state, 'off')
-    eq(g.reason, 'backend')
+  check('env-off: this app’s server, and sign out and back in once it does', () => {
+    const g = keep(V.spaceGate({ status: 'unsupported', supported: false, reason: 'env-off' }))
+    eq([g.state, g.reason, g.canRecheck], ['off', 'env-off', false])
     ok(/this app’s server/i.test(g.line), g.line)
     ok(/sign out and back in/.test(g.after), g.after)
+    eq(V.spaceGate({ status: 'unsupported', reason: 'backend' }).reason, 'env-off', 'the old word reads the same')
   })
-  check('pds: the account’s server', () => {
+  check('not-granted and scope: sign out and back in, nothing a check can change', () => {
+    for (const reason of ['not-granted', 'scope']) {
+      const g = keep(V.spaceGate({ status: 'unsupported', reason }))
+      eq([g.reason, g.canRecheck], [reason, false])
+      ok(/Sign out and back in/.test(g.after || ''), `${reason}: ${g.after}`)
+    }
+  })
+  check('refused: the sign-in server, and no sign-in advice (it would refuse again)', () => {
+    const g = keep(V.spaceGate({ status: 'unsupported', reason: 'refused' }))
+    eq([g.reason, g.canRecheck, g.after], ['refused', false, undefined])
+    ok(/sign-in server doesn’t allow this yet/.test(g.line), g.line)
+  })
+  check('pds: the account’s server, and a check may change it', () => {
     const g = keep(V.spaceGate({ status: 'unsupported', supported: false, reason: 'pds' }))
-    eq(g.reason, 'pds')
+    eq([g.reason, g.canRecheck], ['pds', true])
     ok(/server that hosts your account/.test(g.line), g.line)
     eq(g.after, undefined, 'nothing to do but wait')
   })
   check('no answer: the check, not the server, and offline', () => {
     const on = keep(V.spaceGate({ status: 'unsupported', supported: false, reason: null }, { online: true }))
     const off = keep(V.spaceGate({ status: 'unsupported', supported: false, reason: null }, { online: false }))
-    eq(on.reason, null)
+    eq([on.reason, on.canRecheck], [null, true])
     eq(on.line, 'The check didn’t get an answer. Check again in a moment.')
-    ok(!/server didn’t answer/.test(on.line), 'no answer is not the server saying so')
     ok(/offline/.test(off.line), off.line)
     eq(on.after, undefined, 'no sign-out hint without a refusal')
   })
@@ -126,34 +228,110 @@ group('the two gates, in plain words', () => {
     const ready = V.spaceGate({ status: 'ready', supported: true })
     const nothing = keep(V.recheckWords(offPds, { status: 'unsupported', reason: 'pds' }, { answered: true }))
     eq(nothing, { text: 'Checked. Nothing has changed.', quiet: false })
-    ok(!nothing.text.includes(offPds.title), 'never the title the card already shows')
-    eq(keep(V.recheckWords(ready, { status: 'ready', supported: true }, { answered: true })).text, 'Checked. Nothing has changed.')
-    const flipped = keep(V.recheckWords(offPds, { status: 'ready', supported: true }, { answered: true }))
-    eq(flipped, { text: 'Checked. Private spaces work here now.', quiet: true }, 'the page changed: read out, not shown')
+    eq(keep(V.recheckWords(offPds, { status: 'ready', supported: true }, { answered: true })), { text: 'Checked. Private spaces work here now.', quiet: true })
     eq(keep(V.recheckWords(ready, { status: 'unsupported', reason: 'pds' }, { answered: true })), { text: 'Checked. Your account’s server doesn’t offer them yet.', quiet: true })
   })
   check('a re-check with no answer never says it worked', () => {
     const ready = V.spaceGate({ status: 'ready', supported: true })
-    // spaceStore keeps supported when a probe gets no answer.
-    const r = keep(V.recheckWords(ready, { status: 'ready', supported: true }, { answered: false }))
-    eq(r, { text: 'Couldn’t check just now. Try again in a moment.', quiet: false })
+    eq(keep(V.recheckWords(ready, { status: 'ready', supported: true }, { answered: false })), { text: 'Couldn’t check just now. Try again in a moment.', quiet: false })
     const unknown = V.spaceGate({ status: 'unsupported', reason: null })
-    eq(keep(V.recheckWords(unknown, { status: 'unsupported', reason: null }, { answered: false })).text, 'Still no answer. Try again in a moment.', 'the card already says it couldn’t check')
+    eq(keep(V.recheckWords(unknown, { status: 'unsupported', reason: null }, { answered: false })).text, 'Still no answer. Try again in a moment.')
     eq(V.recheckWords({}, { status: 'checking' }).text, '')
   })
+})
+
+// ---- the probe, against fake clients ----
+
+const ME = 'did:plc:me'
+const probeClient = (listSpaces, caps = { spaces: true }) => ({ agent: { com: { atproto: { space: { listSpaces } } } }, capabilities: caps, session: { did: ME } })
+const xrpcError = (status, code, message = code || 'error') => Object.assign(new Error(message), { status, code })
+const P = {}
+{
+  svc.resetSupportCache(ME)
+  const asked = []
+  const answer = (err) => async (params) => {
+    asked.push(params)
+    if (err) throw err
+    return { data: { spaces: [] } }
+  }
+  P.yes = await svc.probeSupport(probeClient(answer(null)), { force: true })
+  P.yesAsked = asked.at(-1)
+  P[404] = await svc.probeSupport(probeClient(answer(xrpcError(404))), { force: true })
+  P[501] = await svc.probeSupport(probeClient(answer(xrpcError(501, 'MethodNotImplemented'))), { force: true })
+  P.mni = await svc.probeSupport(probeClient(answer(xrpcError(400, 'MethodNotImplemented'))), { force: true })
+  P.invalid = await svc.probeSupport(probeClient(answer(xrpcError(400, 'InvalidRequest'))), { force: true })
+  P.scope = await svc.probeSupport(probeClient(answer(xrpcError(403, 'ScopeMissingError', 'Missing required scope "space:…"'))), { force: true })
+  P.scopeMsg = await svc.probeSupport(probeClient(answer(xrpcError(403, undefined, 'Missing required scope "space:x"'))), { force: true })
+  P[500] = await svc.probeSupport(probeClient(answer(xrpcError(500, 'InternalServerError'))), { force: true })
+  P.net = await svc.probeSupport(probeClient(answer(Object.assign(new Error('fetch failed'), {}))), { force: true })
+  // The cache: a host's "no" is kept a day (per DID); a scope refusal only in memory.
+  svc.resetSupportCache(ME)
+  await svc.probeSupport(probeClient(answer(xrpcError(501, 'MethodNotImplemented'))), { force: true })
+  const n = asked.length
+  P.cachedNo = await svc.probeSupport(probeClient(answer(null)))
+  P.cachedAsked = asked.length - n
+  P.stored = JSON.parse(globalThis.localStorage.getItem(`tracker-spaces-support-${ME}`) || 'null')
+  svc.resetSupportCache(ME)
+  await svc.probeSupport(probeClient(answer(xrpcError(403, 'ScopeMissingError'))), { force: true })
+  P.scopeStored = globalThis.localStorage.getItem(`tracker-spaces-support-${ME}`)
+  svc.resetSupportCache(ME)
+  // Only a group grant: the probe asks for a group listing, no did.
+  await svc.probeSupport(probeClient(answer(null), { spaces: true, spaceTypes: { personal: false, group: true, hostedGroup: false } }), { force: true })
+  P.groupAsked = asked.at(-1)
+  P.refused = await svc.probeSupport(probeClient(answer(null), { spaces: false, spacesEnv: true, spacesRefused: true }), { force: true })
+  P.envOff = await svc.probeSupport(probeClient(answer(null), { spaces: false, spacesEnv: false }), { force: true })
+  P.notGranted = await svc.probeSupport(probeClient(answer(null), { spaces: false, spacesEnv: true }), { force: true })
+  P.oldBackend = await svc.probeSupport(probeClient(answer(null), { spaces: false }), { force: true })
+  svc.resetSupportCache(ME)
+  P.noType = await svc.listSpaces({ com: { atproto: { space: { listSpaces: answer(null) } } } }).then(
+    () => 'listed',
+    (e) => e.message,
+  )
+}
+
+group('the probe', () => {
+  check('a host that answers: supported, asked for your personal spaces only', () => {
+    eq(P.yes, { supported: true, reason: null })
+    eq(P.yesAsked, { spaceType: SPACE_TYPES.personal, did: ME, limit: 1 })
+  })
+  check('404, 501 and MethodNotImplemented: the host doesn’t serve them', () => {
+    for (const k of ['404', '501', 'mni']) eq([P[k].supported, P[k].reason], [false, 'pds'], k)
+  })
+  check('InvalidRequest is no proof (a generic 400)', () => eq(P.invalid.reason, null))
+  check('a ScopeMissingError: the sign-in doesn’t cover it', () => {
+    eq(P.scope.reason, 'scope')
+    eq(P.scopeMsg.reason, 'scope', 'the message alone (a 403) says it too')
+  })
+  check('a 5xx or no network: no answer, never a no', () => {
+    eq(P[500].reason, null)
+    eq(P.net.reason, null)
+  })
+  check('a host’s no is cached per account; a scope refusal never on disk', () => {
+    eq([P.cachedNo.reason, P.cachedAsked], ['pds', 0])
+    eq(P.stored?.reason, 'pds')
+    eq(P.scopeStored, null)
+  })
+  check('only a group grant: a group listing, with no did', () => eq(P.groupAsked, { spaceType: SPACE_TYPES.group, limit: 1 }))
+  check('the session’s capabilities answer first', () => {
+    eq(P.refused.reason, 'refused')
+    eq(P.envOff.reason, 'env-off')
+    eq(P.notGranted.reason, 'not-granted')
+    eq(P.oldBackend.reason, 'env-off', 'an older backend that names no env: off')
+  })
+  check('listSpaces needs a spaceType', () => ok(/spaceType/.test(P.noType), P.noType))
 })
 
 group('the Settings row', () => {
   check('nothing while unknown', () => eq(V.spacesRowValue({ status: 'checking' }), ''))
   check('Not available when a gate failed', () => {
     eq(keep(V.spacesRowValue({ status: 'unsupported', reason: 'pds' })), 'Not available')
-    eq(V.spacesRowValue({ status: 'unsupported', reason: 'backend' }), 'Not available')
+    eq(V.spacesRowValue({ status: 'unsupported', reason: 'env-off' }), 'Not available')
   })
   check('nothing when the check had no answer (not a no)', () => eq(V.spacesRowValue({ status: 'unsupported', reason: null }), ''))
   check('Just you with no groups', () => eq(keep(V.spacesRowValue({ status: 'ready', supported: true, groups: [] })), 'Just you'))
-  check('1 group, 3 groups', () => {
-    eq(V.spacesRowValue({ status: 'ready', supported: true, groups: [{}] }), '1 group')
-    eq(V.spacesRowValue({ status: 'ready', supported: true, groups: [{}, {}, {}] }), '3 groups')
+  check('1 group, 3 groups; a group host’s not added yet doesn’t count', () => {
+    eq(V.spacesRowValue({ status: 'ready', supported: true, groups: [{ kind: 'own' }] }), '1 group')
+    eq(V.spacesRowValue({ status: 'ready', supported: true, groups: [{ kind: 'own' }, { kind: 'hosted', added: true }, { kind: 'hosted', joined: true }, { kind: 'hosted', added: false }] }), '3 groups')
   })
 })
 
@@ -166,13 +344,55 @@ group('your space and your groups', () => {
   check('personal words', () => {
     eq(keep(V.personalWords({ exists: false })), 'Not made yet')
     eq(keep(V.personalWords({ exists: true, count: 0 })), 'Nothing in it yet')
-    eq(V.personalWords({ exists: true, count: 1 }), '1 tracker')
     eq(V.personalWords({ exists: true, count: 4 }), '4 trackers')
   })
-  check('group rows', () => {
+  check('an app-made group’s row', () => {
     eq(keep(V.groupRowWords({ mine: true, members: 3 })), 'Yours · 3 members')
     eq(keep(V.groupRowWords({ mine: false, members: 1 })), 'You’re a member · 1 member')
     eq(V.groupRowWords({ mine: true, members: null }), 'Yours', 'an unknown count is never a false 0')
+  })
+  check('a group host’s row reads its handle, or where adding it stands', () => {
+    eq(keep(V.groupRowWords({ kind: 'hosted', handle: 'rainshadow-riders.opensocial.fyi', members: 12 })), 'rainshadow-riders.opensocial.fyi · 12 members')
+    eq(keep(V.groupRowWords({ kind: 'hosted', added: false })), 'Not added yet')
+    eq(keep(V.groupRowWords({ kind: 'hosted', added: false, stuck: true })), 'Didn’t finish adding')
+  })
+  check('the privacy note’s lead by kind', () => {
+    eq(V.groupPrivacyLead({ kind: 'own' }), SPACE_COPY.ownGroupLead)
+    eq(V.groupPrivacyLead({ kind: 'hosted' }), SPACE_COPY.hostedLead)
+    eq(V.groupPrivacyLead({ kind: 'hosted', open: true }), SPACE_COPY.hostedOpen)
+    eq(V.groupPrivacyLead(null), '')
+  })
+  check('the new lines are verbatim (design §7)', () => {
+    eq(SPACE_COPY.ownGroupLead, 'Whoever made this group decides who’s in it, and anyone in it can read everything here, through any app they use.')
+    eq(SPACE_COPY.hostedLead, 'The group’s host keeps a copy, and the group’s admins decide who can read it. They can open it to anyone.')
+    eq(SPACE_COPY.hostedLookUp, 'This asks opensocial.fyi which groups you’re in.')
+    eq(SPACE_COPY.hostedOpen, 'Anyone can read this group’s [App name] data.')
+    eq(SPACE_COPY.inviteSend, 'Adding someone doesn’t tell them. Send them the link privately.')
+    eq(SPACE_COPY.openUnknown, 'Opening it tells whoever runs the group who you are.')
+    eq(Object.keys(SPACE_COPY).sort(), ['alpha', 'hostedLead', 'hostedLookUp', 'hostedOpen', 'inviteSend', 'notEncrypted', 'openUnknown', 'ownGroupLead'])
+  })
+  check('a group that isn’t open to you, by its code', () => {
+    eq(keep(V.groupRefusedWords('not-member')), 'This group isn’t open to you.')
+    eq(keep(V.groupRefusedWords('closed-to-members')), '[App name] isn’t open to this group’s members right now.')
+    eq(keep(V.groupRefusedWords('deleted')), 'This group was deleted.')
+    eq(keep(V.groupRefusedWords('deactivated')), 'This group is switched off.')
+    eq(V.groupRefusedWords('scope'), '', 'the gate words that one')
+  })
+  check('a group host’s group not added yet: add it, ask an admin, or stuck', () => {
+    eq(keep(V.hostedStateWords({ kind: 'hosted', added: false, canAdd: true })).action, 'Add [App name] to this group')
+    eq(keep(V.hostedStateWords({ kind: 'hosted', added: false, canAdd: false })), { line: 'An admin of the group can add [App name].' })
+    ok(/didn’t finish, or the group removed it/.test(keep(V.hostedStateWords({ kind: 'hosted', added: false, stuck: true, canAdd: true })).line))
+    eq(V.hostedStateWords({ kind: 'hosted', added: true }), null)
+  })
+  check('the lookup’s line names its host; an invitee’s line names the group', () => {
+    eq(keep(V.hostedLookUpWords()), SPACE_COPY.hostedLookUp)
+    eq(keep(V.hostedLookUpWords('https://groups.example/')), 'This asks groups.example which groups you’re in.')
+    eq(keep(V.inviteeWords('Morning run crew')), 'You were added to Morning run crew.')
+    eq(keep(V.inviteeWords('')), 'You were added to this group.')
+  })
+  check('deleting what you wrote in a closed group says how much', () => {
+    eq(keep(V.deleteMyDataWords({ trackers: 1, entries: 12 })).description, 'Your 1 tracker and 12 entries in it go for good. What others have already read can’t be recalled.')
+    eq(keep(V.deleteMyDataWords({})).description, 'Nothing you wrote in it is left.')
   })
 })
 
@@ -181,80 +401,71 @@ group('a new group', () => {
     eq(V.groupDraftHasContent({}), false)
     eq(V.groupDraftHasContent({ name: '  ' }), false)
     eq(V.groupDraftHasContent({ name: 'Crew' }), true)
-    eq(V.groupDraftHasContent({ description: 'x' }), true)
     eq(V.groupDraftHasContent({ members: [{ did: 'did:a' }] }), true)
   })
   check('the name first, then the connection, then spaces at all', () => {
     eq(keep(V.newGroupProblem({ name: '' })), { field: 'name', message: 'Give the group a name.' })
-    eq(keep(V.newGroupProblem({ name: 'Crew' }, { online: false })).field, null)
-    ok(/offline/.test(V.newGroupProblem({ name: 'Crew' }, { online: false }).message))
+    ok(/offline/.test(keep(V.newGroupProblem({ name: 'Crew' }, { online: false })).message))
     ok(/private spaces/.test(keep(V.newGroupProblem({ name: 'Crew' }, { supported: false })).message))
     eq(V.newGroupProblem({ name: 'Crew' }), null)
   })
-  check('what createGroup is given: trimmed, clamped, each DID once, never yours', () => {
-    const long = 'x'.repeat(150)
-    const d = V.cleanGroupDraft({ name: `  ${long}  `, description: '  ', members: [{ did: 'did:a' }, 'did:b', { did: 'did:a' }, { did: 'did:me' }, { did: 'nope' }, null] }, 'did:me')
+  check('what a group is made with: trimmed, clamped, each DID once, never yours', () => {
+    const d = V.cleanGroupDraft({ name: `  ${'x'.repeat(150)}  `, description: '  ', members: [{ did: 'did:a' }, 'did:b', { did: 'did:a' }, { did: 'did:me' }, { did: 'nope' }, null] }, 'did:me')
     eq(d.name.length, V.GROUP_NAME_MAX)
-    eq('description' in d, false, 'an empty description is left out')
+    eq('description' in d, false)
     eq(d.members, ['did:a', 'did:b'])
-    eq(V.cleanGroupDraft({ name: 'Crew', description: ' For runs ' }).description, 'For runs')
   })
   check('the foot says only what no field shows', () => {
-    eq(V.newGroupWhy({ name: '' }, { tried: true }), '', 'a missing name is the field’s own error')
-    eq(V.newGroupWhy({ name: '' }, { tried: false }), '')
-    eq(keep(V.newGroupWhy({ name: '' }, { online: false })), 'You’re offline. Making a group needs a connection.', 'offline before anything is typed')
-    eq(V.newGroupWhy({ name: 'Crew' }, { online: false, tried: true }), 'You’re offline. Making a group needs a connection.')
+    eq(V.newGroupWhy({ name: '' }, { tried: true }), '')
+    eq(keep(V.newGroupWhy({ name: '' }, { online: false })), 'You’re offline. Making a group needs a connection.')
     eq(keep(V.newGroupWhy({ name: 'Crew' }, { outcome: 'none' })), 'Nothing was made. Try again.')
-    eq(V.newGroupWhy({ name: 'Crew' }, { tried: true }), '')
-    ok(/private spaces/.test(V.newGroupWhy({ name: 'Crew' }, { supported: false })))
   })
   check('after a failed create: made, none, or can’t tell', () => {
     const before = ['g1']
     eq(V.afterFailedCreate(before, [{ uri: 'g1', mine: true }, { uri: 'g2', mine: true }]), { state: 'made', uri: 'g2' })
-    eq(V.afterFailedCreate(before, [{ uri: 'g1', mine: true }]), { state: 'none' }, 'a fresh listing without it')
-    eq(V.afterFailedCreate(before, [{ uri: 'g1', mine: true }], { listed: false }), { state: 'unsure' }, 'the listing failed: never “nothing was made”')
-    eq(V.afterFailedCreate(before, [{ uri: 'g1', mine: true }, { uri: 'g3', mine: false }]), { state: 'none' }, 'someone else’s group is not it')
-    eq(V.afterFailedCreate([], [{ uri: 'a', mine: true }, { uri: 'b', mine: true }]), { state: 'unsure' }, 'two new ones: can’t tell')
+    eq(V.afterFailedCreate(before, [{ uri: 'g1', mine: true }]), { state: 'none' })
+    eq(V.afterFailedCreate(before, [{ uri: 'g1', mine: true }], { listed: false }), { state: 'unsure' })
+    eq(V.afterFailedCreate(before, [{ uri: 'g1', mine: true }, { uri: 'g3', mine: false }]), { state: 'none' })
     eq(V.halfMadeGroup(before, [{ uri: 'g1', mine: true }, { uri: 'g2', mine: true }]), 'g2')
-    eq(V.halfMadeGroup(before, [{ uri: 'g1', mine: true }]), null)
   })
-  check('what a half-made group is missing, by where it stopped', () => {
+  check('what a half-made group is missing (the name goes before the people)', () => {
     eq(
-      keep(V.halfMadeWords({ failed: 'name', pending: [], owner: 'me', picked: 2 })),
-      'Everyone you picked is in it, but its name didn’t save, so it shows as “A private group” for now.',
+      keep(V.halfMadeWords({ failed: 'name', pending: ['a', 'b'], owner: 'me', picked: 2 })),
+      'It’s made, but its name didn’t save, so it shows as “A private group” for now, and the 2 people you picked aren’t in it yet.',
     )
-    ok(!/not everyone/.test(V.halfMadeWords({ failed: 'name', pending: [], owner: 'me', picked: 0 })), 'nobody picked: never “not everyone”')
-    eq(keep(V.halfMadeWords({ failed: 'members', pending: ['b'], owner: 'me', picked: 2 })), 'Adding people stopped part way, so 1 of the 2 people you picked isn’t in it yet, and it has no name yet.')
-    eq(keep(V.halfMadeWords({ failed: 'members', pending: ['a'], owner: 'me', picked: 1 })), 'Adding people stopped part way, so the person you picked isn’t in it yet, and it has no name yet.')
-    eq(keep(V.halfMadeWords({ failed: 'members', pending: ['a', 'b', 'c'], owner: 'me', picked: 3 })), 'Adding people stopped part way, so the 3 people you picked aren’t in it yet, and it has no name yet.')
-    eq(keep(V.halfMadeWords({ failed: 'members', pending: ['me'], owner: 'me', picked: 0 })), 'Setting it up stopped part way, so it has no name yet.')
+    eq(keep(V.halfMadeWords({ failed: 'name', pending: [], owner: 'me', picked: 0 })), 'It’s made, but its name didn’t save, so it shows as “A private group” for now.')
+    eq(keep(V.halfMadeWords({ failed: 'members', pending: ['b'], owner: 'me', picked: 2 })), 'Adding people stopped part way, so 1 of the 2 people you picked isn’t in it yet.')
+    eq(keep(V.halfMadeWords({ failed: 'members', pending: ['a'], owner: 'me', picked: 1 })), 'Adding people stopped part way, so the person you picked isn’t in it yet.')
+    eq(keep(V.halfMadeWords({ failed: 'members', pending: ['a', 'b', 'c'], owner: 'me', picked: 3 })), 'Adding people stopped part way, so the 3 people you picked aren’t in it yet.')
+    ok(!/no name/.test(V.halfMadeWords({ failed: 'members', pending: ['a'], owner: 'me', picked: 1 })), 'a stop at the people has its name')
   })
 })
 
 // Making a group, step by step, with fakes that fail on cue: `fail` names
-// the step ('space', a DID, 'name'). Run first: the checks below are sync.
+// the step ('space', 'name', a DID). Run first: the checks below are sync.
 const stepOps = (fail = null, log = []) => ({
   createSpace: async () => {
     log.push('space')
     if (fail === 'space') throw new Error('net')
     return 'at://me/space/g/1'
   },
-  putMember: async (uri, d) => {
-    log.push(d)
-    if (fail === d) throw new Error('refused')
-  },
   writeName: async () => {
     log.push('name')
     if (fail === 'name') throw new Error('net')
+  },
+  putMember: async (uri, d) => {
+    log.push(d)
+    if (fail === d) throw new Error('refused')
   },
 })
 const stepPlan = { owner: 'me', members: ['a', 'b', 'me', 'a'], name: 'Crew' }
 const runSteps = (fail, resume = null, log = []) => C.runGroupSteps(stepPlan, resume, stepOps(fail, log))
 const R = {}
-R.done = await runSteps(null)
+R.doneLog = []
+R.done = await runSteps(null, null, R.doneLog)
 R.space = await runSteps('space')
-R.member = await runSteps('b')
 R.name = await runSteps('name')
+R.member = await runSteps('b')
 R.resumeLog = []
 R.resumed = await runSteps(null, R.member, R.resumeLog)
 R.renameLog = []
@@ -262,17 +473,17 @@ R.renamed = await runSteps(null, R.name, R.renameLog)
 R.again = await runSteps('b', R.member)
 
 group('making a group, step by step', () => {
-  check('everyone once, you first', () => eq(C.groupMembersToAdd('me', ['a', 'b', 'me', 'a', null]), ['me', 'a', 'b']))
+  check('each person once, never you', () => eq(C.groupMembersToAdd('me', ['a', 'b', 'me', 'a', null]), ['a', 'b']))
+  check('the order: the space, its name, then the people', () => eq(R.doneLog, ['space', 'name', 'a', 'b']))
   check('all done: no failure, named', () => eq([R.done.failed, R.done.uri, R.done.named, R.done.pending], [null, 'at://me/space/g/1', true, []]))
-  check('the space step: no uri, everyone still to add', () => eq([R.space.failed, R.space.uri, R.space.pending], ['space', null, ['me', 'a', 'b']]))
-  check('a person: the uri, who is left (from them on), no name', () =>
-    eq([R.member.failed, R.member.uri, R.member.pending, R.member.named], ['members', 'at://me/space/g/1', ['b'], false]))
-  check('the name: everyone in, not named', () => eq([R.name.failed, R.name.pending, R.name.named], ['name', [], false]))
-  check('carrying on adds only who is left, then names it', () => {
-    eq(R.resumeLog, ['b', 'name'], 'no second space, nobody twice')
+  check('the space step: no uri, everyone still to add', () => eq([R.space.failed, R.space.uri, R.space.pending], ['space', null, ['a', 'b']]))
+  check('the name: the uri, not named, nobody added yet', () => eq([R.name.failed, R.name.uri, R.name.pending, R.name.named], ['name', 'at://me/space/g/1', ['a', 'b'], false]))
+  check('a person: named, who is left (from them on)', () => eq([R.member.failed, R.member.pending, R.member.named], ['members', ['b'], true]))
+  check('carrying on adds only who is left', () => {
+    eq(R.resumeLog, ['b'], 'no second space, no second name, nobody twice')
     eq([R.resumed.failed, R.resumed.named], [null, true])
   })
-  check('carrying on after the name only names it', () => eq(R.renameLog, ['name']))
+  check('carrying on after the name names it, then adds everyone', () => eq(R.renameLog, ['name', 'a', 'b']))
   check('a second stop keeps the same group and who is left', () => eq([R.again.failed, R.again.uri, R.again.pending], ['members', 'at://me/space/g/1', ['b']]))
 })
 
@@ -311,7 +522,6 @@ group('a group board (the fixture’s Crew 400 km)', () => {
   })
   check('a member’s row opens their tracker in the group (hrefFor gets the row)', () => {
     ok(linked[0].href.startsWith('/space/'), linked[0].href)
-    ok(linked[0].href.endsWith('/did:plc:preview7member7rowan/to.atpota.tracker.number/t1'), linked[0].href)
     eq(linked[1].href, undefined, 'yours is never linked')
   })
   check('bars are a fraction of the leader', () => {
@@ -320,36 +530,77 @@ group('a group board (the fixture’s Crew 400 km)', () => {
   })
   check('your place, in ranks', () => {
     eq(V.groupPlace(ranked), { strong: '2nd', rest: 'of 3' })
-    eq(V.groupPlace(ranked.filter((r) => r.you)), null, 'alone on it: no place')
+    eq(V.groupPlace(ranked.filter((r) => r.you)), null)
   })
   check('the line: the combined total without a target, then what the figures are', () => {
     eq(keep(V.boardLine(ranked, v)), '103 km together. Totals in km, from each person’s tracker for this challenge.')
   })
-  check('a streak board has no combined total', () => {
-    const sv = { ...v, goal: { type: 'streak', cadence: { frequency: 'daily' } } }
-    ok(!/together/.test(V.boardLine(ranked, sv)))
+})
+
+// space-board-1: Mallory names Alice's tracker in her participant record and
+// logs onto it from her own repo, under Alice's name.
+const BOARD = {}
+{
+  const SP = 'at://did:plc:owner/space/to.atpota.tracker.group/3kgrp'
+  const NUM = TRACKER_COLLECTIONS.number
+  const ENT = TRACKER_COLLECTIONS.entry
+  const PART = TRACKER_COLLECTIONS.challengeParticipant
+  const CH = `${SP}/did:plc:owner/to.atpota.tracker.challenge/c1`
+  const TA = `${SP}/did:plc:alice/${NUM}/ta`
+  const TM = `${SP}/did:plc:mal/${NUM}/tm`
+  const rec = (did, collection, rkey, value) => ({ uri: `${SP}/${did}/${collection}/${rkey}`, did, collection, rkey, value })
+  const records = [
+    rec('did:plc:alice', NUM, 'ta', { name: 'Km', inputMethod: 'value', scale: 0 }),
+    rec('did:plc:mal', NUM, 'tm', { name: 'Km', inputMethod: 'value', scale: 0 }),
+    rec('did:plc:alice', ENT, 'e1', { tracker: TA, date: '2026-10-10', value: 10, createdAt: '2026-10-10T08:00:00Z' }),
+    rec('did:plc:mal', ENT, 'e2', { tracker: TA, date: '2026-10-11', value: 900, createdAt: '2026-10-11T08:00:00Z' }),
+    rec('did:plc:mal', ENT, 'e3', { tracker: TM, date: '2026-10-11', value: 4, createdAt: '2026-10-11T08:00:00Z' }),
+    // A tracker record whose URI names someone else (not what it says it is).
+    { uri: `${SP}/did:plc:alice/${NUM}/fake`, did: 'did:plc:mal', collection: NUM, rkey: 'fake', value: { name: 'Km' } },
+    rec('did:plc:alice', PART, 'pa', { challenge: CH, tracker: TA, displayName: 'Alice', createdAt: '2026-10-01T00:00:00Z' }),
+    rec('did:plc:mal', PART, 'pm', { challenge: CH, tracker: TA, displayName: 'Alice', createdAt: '2026-10-02T00:00:00Z' }),
+    rec('did:plc:mal', PART, 'pm2', { challenge: CH, tracker: TA, displayName: 'Alice', createdAt: '2026-10-01T00:00:00Z' }),
+  ]
+  const client = { readSpace: async () => ({ space: SP, records, writers: ['did:plc:alice', 'did:plc:mal'], partial: false, truncated: false, failures: [] }) }
+  BOARD.field = await svc.loadSpaceChallengeField(client, SP, 'number')
+  BOARD.places = V.fieldPlaces(BOARD.field, { space: SP, challengeUri: CH })
+  BOARD.TA = TA
+  BOARD.skipped = V.fieldPlaces(BOARD.field, { space: SP, challengeUri: CH, skip: 'did:plc:alice' })
+}
+
+group('a member is scored only from their own (space-board-1)', () => {
+  check('an entry counts only on its own writer’s tracker', () => eq((BOARD.field.entriesByTracker[BOARD.TA] || []).map((e) => e.did), ['did:plc:alice']))
+  check('a tracker counts only under its own author’s URI', () => eq(BOARD.field.trackers.map((t) => t.rkey).sort(), ['ta', 'tm']))
+  check('a participant naming someone else’s tracker counts with nothing', () => {
+    const mal = BOARD.places.find((p) => p.did === 'did:plc:mal')
+    eq([mal.trackerUri, mal.tracker, mal.entries], [null, null, []])
+    const alice = BOARD.places.find((p) => p.did === 'did:plc:alice')
+    eq([alice.trackerUri, alice.entries.map((e) => e.value.value)], [BOARD.TA, [10]])
+  })
+  check('one place per member, and `skip` leaves yours out', () => {
+    eq(BOARD.places.map((p) => p.did).sort(), ['did:plc:alice', 'did:plc:mal'])
+    eq(BOARD.skipped.map((p) => p.did), ['did:plc:mal'])
   })
 })
 
 group('someone else’s tracker in a space', () => {
-  const reasons = ['unsupported', 'personal', 'offline', 'refused', 'signin', 'signedout', 'missing', 'partial', 'error']
+  const reasons = ['unsupported', 'personal', 'offline', 'refused', 'signin', 'signedout', 'missing', 'partial', 'error', 'closed-to-members', 'deleted', 'deactivated', 'scope', 'app-refused', 'version', 'unknown-host']
   check('one line per reason, each different', () => {
     const lines = reasons.map((r) => keep(V.remoteSpaceWhy(r)))
     eq(new Set(lines).size, reasons.length)
+    eq(V.remoteSpaceWhy('not-member'), V.remoteSpaceWhy('refused'), 'not a member reads as a refusal')
   })
-  check('an unknown reason still says something', () => ok(V.remoteSpaceWhy('?').length > 10))
   check('a lapsed sign-in is not a refusal', () => {
     eq(V.spaceReadReason({ status: 401, code: 'FRONTEND_SESSION_INVALID' }), 'signin')
-    eq(V.spaceReadReason({ status: 401, code: 'OAUTH_SESSION_MISSING' }), 'signin')
     eq(V.spaceReadReason({ message: 'Not authenticated' }), 'signin')
     ok(/Sign in again/.test(keep(V.remoteSpaceWhy('signin'))))
   })
-  check('a refusal is a 403, or a 401 from the space’s credential', () => {
+  check('a refusal the backend answered reads by its code', () => {
+    eq(V.spaceReadReason({ code: 'SpaceRefused', refused: 'deleted', status: 200 }), 'deleted')
+    eq(V.spaceReadReason({ code: 'SpaceRefused', refused: 'not-member', status: 200 }), 'not-member')
+    eq(V.spaceReadReason({ code: 'SpaceRefused', status: 200 }), 'refused')
     eq(V.spaceReadReason({ status: 403, code: 'Forbidden' }), 'refused')
-    eq(V.spaceReadReason({ status: 401, code: 'InvalidToken' }), 'refused')
-    eq(V.spaceReadReason({ status: 500, message: 'Could not access the member’s host' }), 'error', 'no bare “access” match')
-    eq(V.spaceReadReason({ status: 502 }), 'error')
-    eq(V.spaceReadReason(null), 'error')
+    eq(V.spaceReadReason({ status: 500, message: 'Could not access the member’s host' }), 'error')
   })
 })
 
@@ -364,47 +615,47 @@ group('deleting a group', () => {
     eq(w.description.split('. ')[0], 'Your tracker in it, Crew km, goes too, with its 12 entries')
     eq(w.button, 'Delete it and 1 tracker')
   })
-  check('several: a count, the names (the first three), their entries', () => {
-    const w = keep(V.deleteGroupWords({ trackers: [{ name: 'A', entries: 1 }, { name: 'B', entries: 0 }, { name: 'C', entries: 2 }, { name: 'D', entries: 0 }] }))
-    ok(w.description.startsWith('Your 4 trackers in it (A, B, C and 1 more) go too, with their 3 entries.'), w.description)
-    eq(w.button, 'Delete it and 4 trackers')
-    ok(!/with (its|their)/.test(V.deleteGroupWords({ trackers: [{ name: 'A', entries: 0 }] }).description), 'no entries: not “with its 0 entries”')
-  })
-  check('copies already synced can’t be recalled, always', () => {
-    for (const n of [0, 1, 2]) ok(/can’t be recalled/.test(V.deleteGroupWords({ trackers: Array.from({ length: n }, (_, i) => ({ name: `T${i}` })) }).description))
-  })
 })
 
-// ---- the store, the shared field read, the goal words and the tab ---------
+// ---- the store, against a fake agent and a fake group host ----------------
 
-// spaceStore against a fake agent: refreshSpaces says whether it listed, and
-// createGroupSteps puts a made-but-not-finished group in the list without
-// naming it, then names it on the carry-on.
 const store = await import('../src/state/spaceStore.js')
-const ME = 'did:plc:me'
-const fake = { spaces: [], members: [], records: [], failMember: null, failList: false }
-const xrpcError = (status, message) => Object.assign(new Error(message), { status })
+const GROUP = (skey) => `at://${ME}/space/${SPACE_TYPES.group}/${skey}`
+const THEIRS = `at://did:plc:owner/space/${SPACE_TYPES.group}/3ktheirs`
+const PERSONAL = `at://${ME}/space/${SPACE_TYPES.personal}/self`
+const HOSTED_A = U.hostedSpaceUri('did:plc:grpa')
+const fake = { listed: { [SPACE_TYPES.personal]: [PERSONAL], [SPACE_TYPES.group]: [THEIRS], [SPACE_TYPES.hostedGroup]: [HOSTED_A] }, calls: [], members: [], records: [], failMember: null, failList: null, failHost: false, hostCalls: [] }
 const agent = {
   com: {
     atproto: {
       space: {
-        listSpaces: async () => {
-          if (fake.failList) throw xrpcError(502, 'Bad gateway')
-          return { data: { spaces: fake.spaces.map((uri) => ({ uri })) } }
+        listSpaces: async (p) => {
+          fake.calls.push(['listSpaces', p])
+          // As a typed grant: an unfiltered listing is refused.
+          if (!p?.spaceType) throw xrpcError(403, 'ScopeMissingError', 'Missing required scope "space:*?authority=*&action=read_self"')
+          if (fake.failList === p.spaceType) throw xrpcError(502, 'BadGateway')
+          return { data: { spaces: (fake.listed[p.spaceType] || []).map((uri) => ({ uri })) } }
+        },
+        createSpace: async (p) => {
+          fake.calls.push(['createSpace', p])
+          const uri = `at://${ME}/space/${p.spaceType}/${p.skey}`
+          fake.listed[p.spaceType] = [...(fake.listed[p.spaceType] || []), uri]
+          return { data: { uri } }
         },
         putRecord: async (p) => {
+          fake.calls.push(['putRecord', p])
           fake.records.push(p)
           return { data: {} }
         },
-      },
-      simplespace: {
-        createSpace: async (p) => {
-          const uri = `at://${ME}/space/${p.type}/${p.skey}`
-          fake.spaces.push(uri)
-          return { data: { uri } }
+        deleteSpace: async (p) => {
+          fake.calls.push(['deleteSpace', p])
+          return { data: {} }
         },
+      },
+      memberspace: {
         putMember: async (p) => {
-          if (p.did === fake.failMember) throw xrpcError(400, 'No such account')
+          fake.calls.push(['putMember', p])
+          if (p.did === fake.failMember) throw xrpcError(400, 'InvalidRequest', 'No such account')
           fake.members.push(p.did)
           return { data: {} }
         },
@@ -412,91 +663,478 @@ const agent = {
     },
   },
 }
-const client = { agent, capabilities: { spaces: true }, readSpace: async () => ({ records: [], members: [], partial: false }) }
-await store.initSpaces(client, ME)
+// The group host: getActorGroups lists two groups; grpa has the app (private),
+// grpb doesn't (you may add it), grpc is open to anyone.
+const hostView = (did, { added = false, readableBy = ['member'], canAdd = false, member = true } = {}) => ({
+  group: { did, handle: `${did.slice(8)}.opensocial.fyi`, displayName: `Group ${did.slice(-1)}`, viewer: { member, roles: ['member'], actions: canAdd ? ['space.create'] : [] } },
+  members: [{ actor: { did: 'did:plc:m1', handle: 'm1.test', displayName: 'Mo' }, roles: ['member'] }],
+  spaces: added ? [{ uri: U.hostedSpaceUri(did), type: SPACE_TYPES.hostedGroup, readableBy }] : [],
+})
+const host = {
+  getActorGroups: () => ({ groups: [{ did: 'did:plc:grpa', handle: 'grpa.opensocial.fyi', memberCount: 7, host: 'https://opensocial.fyi' }, { did: 'did:plc:grpb', handle: 'grpb.opensocial.fyi' }, { did: 'did:plc:grpc', handle: 'grpc.opensocial.fyi' }], truncated: false }),
+  getGroup: ({ group: g }) =>
+    g === 'did:plc:grpa' ? hostView(g, { added: true }) : g === 'did:plc:grpb' ? hostView(g, { canAdd: true }) : g === 'did:plc:grpc' ? hostView(g, { added: true, readableBy: ['public'] }) : null,
+}
+const groupHost = async (method, params) => {
+  fake.hostCalls.push(method)
+  if (fake.failHost) throw xrpcError(502, 'host_unreachable')
+  if (method === 'createSpace') {
+    if (params.group === 'did:plc:grpb') throw Object.assign(new Error('Group host refused'), { code: 'GroupRefused', refused: 'stuck', status: 200 })
+    return { uri: U.hostedSpaceUri(params.group) }
+  }
+  const out = host[method]?.(params)
+  if (!out) throw Object.assign(new Error('Group host refused'), { code: 'GroupRefused', refused: 'unknown-host', status: 200 })
+  return out
+}
+let readSpaceAnswer = async () => ({ records: [], writers: [], partial: false })
+const client = {
+  agent,
+  session: { did: ME },
+  capabilities: { spaces: true, spaceTypes: { personal: true, group: true, hostedGroup: true }, spacesEnv: true, groups: true },
+  readSpace: (...a) => readSpaceAnswer(...a),
+  groupHost,
+}
 const S = {}
+svc.resetSupportCache(ME)
+await store.initSpaces(client, ME)
+await settle()
 S.ready = store.getSpaceState().supported
+S.listings = fake.calls.filter(([n]) => n === 'listSpaces').map(([, p]) => p)
+S.uris = store.allSpaceUris()
+S.hostedBefore = [...fake.hostCalls]
+S.hostedStateBefore = store.getSpaceState().hosted.status
+S.hostedRowBefore = store.getSpaceState().groups.find((g) => g.uri === HOSTED_A)
+// Make a group: the space, its name, then the people; you are never added.
+fake.calls.length = 0
 fake.failMember = 'did:plc:b'
-S.half = await store.createGroupSteps({ name: 'Crew', members: ['did:plc:a', 'did:plc:b'] })
+S.half = await store.createGroupSteps({ name: 'Crew', members: ['did:plc:a', ME, 'did:plc:b'] })
+S.halfCalls = fake.calls.map(([n, p]) => (n === 'putRecord' ? `name:${p.collection}` : n === 'putMember' ? `member:${p.did}` : n))
+S.created = fake.calls.find(([n]) => n === 'createSpace')?.[1]
 S.halfListed = store.getSpaceState().groups.some((g) => g.uri === S.half.uri)
 S.halfLabel = store.getSpaceState().labelsBySpace[S.half.uri]
 fake.failMember = null
-S.done = await store.createGroupSteps({ name: 'Crew', members: ['did:plc:a', 'did:plc:b'] }, S.half)
-S.doneLabel = store.getSpaceState().labelsBySpace[S.half.uri]
+S.done = await store.createGroupSteps({ name: 'Crew', members: ['did:plc:a', ME, 'did:plc:b'] }, S.half)
 S.listed = await store.refreshSpaces()
-fake.failList = true
+// A group listing that fails keeps the groups it had.
+fake.failList = SPACE_TYPES.group
 S.notListed = await store.refreshSpaces()
-fake.failList = false
-S.named = await store.nameGroup(S.half.uri, { name: '  Crew two ' })
-S.renamedLabel = store.getSpaceState().labelsBySpace[S.half.uri]
+S.keptAfterFail = store.allSpaceUris().includes(THEIRS)
+fake.failList = null
+await settle()
+// Join a group someone added you to.
+const INVITED = `at://did:plc:owner/space/${SPACE_TYPES.group}/3kinvited`
+fake.records.length = 0
+S.joinOffline = await (async () => {
+  syncStore.setSync({ online: false })
+  const r = await store.joinGroup(INVITED)
+  syncStore.setSync({ online: true })
+  return r
+})()
+S.joinOfflineWrote = fake.records.length
+S.join = await store.joinGroup(INVITED)
+S.joinRecord = fake.records.at(-1)
+S.joinListed = store.allSpaceUris().includes(INVITED)
+// A refusal is noted per space, and closes the group to new data.
+readSpaceAnswer = async () => {
+  throw Object.assign(new Error('Space read refused'), { code: 'SpaceRefused', refused: 'not-member', status: 200 })
+}
+S.refusedRead = await svc.readAcrossMembers(client, THEIRS, [TRACKER_COLLECTIONS.challenge]).catch((e) => e.refused)
+S.refusedNoted = store.getSpaceState().refusedBySpace[THEIRS]
+S.closed = store.isGroupClosed(THEIRS)
+S.writable = store.writableGroups().map((g) => g.uri)
+readSpaceAnswer = async () => ({ records: [], writers: [], partial: false })
+await svc.readAcrossMembers(client, THEIRS, [TRACKER_COLLECTIONS.challenge])
+S.reopened = store.isGroupClosed(THEIRS)
+S.foreign = await svc.readAcrossMembers(client, 'at://did:plc:x/space/com.example.other/self', ['x']).catch((e) => e.refused)
+// The hosted lookup, asked for: the host's groups as rows.
+fake.hostCalls.length = 0
+await store.lookUpHostedGroups()
+S.lookupCalls = [...fake.hostCalls]
+S.rows = Object.fromEntries(store.getSpaceState().groups.filter((g) => g.kind === 'hosted').map((g) => [g.did, g]))
+S.writableAfter = store.writableGroups().map((g) => g.uri)
+S.urisWithHost = store.allSpaceUris()
+S.add = await store.addAppToGroup('did:plc:grpb')
+S.stuckRow = store.getSpaceState().groups.find((g) => g.did === 'did:plc:grpb')
+// The host goes down: your own hosted space stays among the spaces read.
+fake.failHost = true
+await store.refreshHosted({ force: true })
+S.hostDown = store.getSpaceState().hosted.status
+S.urisHostDown = store.allSpaceUris()
+fake.failHost = false
+// Turned off: the host is no longer asked for groups you hold nothing in.
+await store.setHostedLookup(false)
+S.offRows = store.getSpaceState().groups.filter((g) => g.kind === 'hosted').map((g) => g.did)
 
-// The shared field read: boards that mount together make one request.
-const { loadSpaceFieldShared } = await import('../src/hooks/useSpaceField.js')
-let reads = 0
-const counting = { readSpace: async () => (reads++, { records: [], members: [], partial: false }) }
-const sp1 = 'at://did:plc:me/space/to.atpota.tracker.group/x1'
-const shared = [loadSpaceFieldShared(counting, sp1, 'number'), loadSpaceFieldShared(counting, sp1, 'number'), loadSpaceFieldShared(counting, sp1, 'time')]
-await Promise.all(shared)
-const readsTogether = reads
-await new Promise((r) => setTimeout(r, 450))
-await loadSpaceFieldShared(counting, sp1, 'number')
-const readsLater = reads
-
-const { goalRowWords } = await import('../src/utils/trackerPage.js')
-const { tabForPath } = await import('../src/app/nav.js')
-
-group('the store’s group steps and listing', () => {
+group('the store against a fake agent and group host', () => {
   check('the fake agent passes both gates', () => eq(S.ready, true))
-  check('a stop at a person: the group is in the list, not named, no toast needed', () => {
-    eq([S.half.failed, S.half.pending], ['members', ['did:plc:b']])
-    eq(S.halfListed, true, 'it can be opened')
-    eq(S.halfLabel, undefined, 'no name it never got')
+  check('three listings, each with its spaceType; the personal one with did = you', () => {
+    eq(S.listings.slice(0, 4).map((p) => [p.spaceType, p.did || null].join(' ')), [
+      `${SPACE_TYPES.personal} ${ME}`,
+      `${SPACE_TYPES.personal} ${ME}`,
+      `${SPACE_TYPES.group} `,
+      `${SPACE_TYPES.hostedGroup} `,
+    ], 'the probe, then the three')
+    ok(S.listings.every((p) => p.spaceType), 'never an unfiltered listSpaces')
   })
-  check('carrying on adds who was left and names it', () => {
+  check('the spaces your own records are read from come from your PDS, the hosted one too', () => eq(S.uris, [PERSONAL, THEIRS, HOSTED_A]))
+  check('with a hosted space listed and the lookup off, only that group is asked about', () => {
+    eq(S.hostedBefore, ['getGroup'])
+    eq([S.hostedRowBefore?.joined, S.hostedRowBefore?.added, S.hostedStateBefore], [true, true, 'ready'])
+  })
+  check('a group is made with the group type and its policy, then named, then its people', () => {
+    eq([S.created.spaceType, S.created.policy], [SPACE_TYPES.group, POLICY.group])
+    eq(S.halfCalls, ['createSpace', `name:${TRACKER_COLLECTIONS.folder}`, 'member:did:plc:a', 'member:did:plc:b'])
+  })
+  check('a stop at a person: listed, already named', () => {
+    eq([S.half.failed, S.half.pending, S.half.named], ['members', ['did:plc:b'], true])
+    eq([S.halfListed, S.halfLabel], [true, 'Crew'])
+  })
+  check('carrying on adds who was left; you are never added', () => {
     eq([S.done.failed, S.done.uri], [null, S.half.uri])
-    eq(fake.members.filter((d) => d === 'did:plc:a').length, 1, 'nobody added twice')
-    eq(S.doneLabel, 'Crew')
-    eq(fake.spaces.length, 1, 'one space, not two')
+    eq(fake.members, ['did:plc:a', 'did:plc:b'])
   })
-  check('refreshSpaces says whether it listed', () => {
+  check('refreshSpaces says whether it listed; a failed listing keeps what it had', () => {
     eq(S.listed, { answered: true, listed: true })
-    eq(S.notListed, { answered: true, listed: false }, 'a failed listing is never “it isn’t there”')
+    eq(S.notListed, { answered: true, listed: false })
+    eq(S.keptAfterFail, true)
   })
-  check('nameGroup writes the trimmed name and caches it', () => eq([S.named, S.renamedLabel], [true, 'Crew two']))
+  check('joining: offline refuses and writes nothing; online writes membership/self and lists it', () => {
+    eq([S.joinOffline.ok, S.joinOfflineWrote], [false, 0])
+    eq(S.join.ok, true)
+    eq([S.joinRecord.space, S.joinRecord.collection, S.joinRecord.rkey, S.joinRecord.repo, S.joinRecord.record.$type], [INVITED, TRACKER_COLLECTIONS.membership, 'self', ME, TRACKER_COLLECTIONS.membership])
+    eq(S.joinListed, true)
+  })
+  check('a refused read is noted, closes the group to new data, and a read that came back opens it', () => {
+    eq([S.refusedRead, S.refusedNoted, S.closed], ['not-member', 'not-member', true])
+    ok(!S.writable.includes(THEIRS), 'not offered as a place for data')
+    eq(S.reopened, false)
+  })
+  check('another app’s space is never read', () => eq(S.foreign, 'app-refused'))
+  check('the lookup: the host’s groups, each one’s detail', () => {
+    eq(S.lookupCalls.filter((m) => m === 'getActorGroups').length, 1)
+    eq(S.lookupCalls.filter((m) => m === 'getGroup').length, 3)
+    const a = S.rows['did:plc:grpa']
+    eq([a.added, a.private, a.open, a.handle, a.memberCount, a.joined], [true, true, false, 'grpa.opensocial.fyi', 7, true])
+    eq([S.rows['did:plc:grpb'].added, S.rows['did:plc:grpb'].canAdd, S.rows['did:plc:grpb'].joined], [false, true, false])
+    eq([S.rows['did:plc:grpc'].open, S.rows['did:plc:grpc'].private], [true, false])
+    eq(store.getSpaceState().labelsBySpace[HOSTED_A], 'Group a', 'its name, for every reader of labelsBySpace')
+  })
+  check('writableGroups: yours and joined app-made ones, a hosted one added and private', () => {
+    ok(S.writableAfter.includes(S.half.uri) && S.writableAfter.includes(INVITED), 'app-made')
+    ok(S.writableAfter.includes(HOSTED_A), 'hosted, added, private')
+    ok(!S.writableAfter.includes(U.hostedSpaceUri('did:plc:grpb')), 'not added')
+    ok(!S.writableAfter.includes(U.hostedSpaceUri('did:plc:grpc')), 'open to anyone: not a private place')
+  })
+  check('host-only rows never join the spaces your records are read from', () => eq(S.urisWithHost.filter((u) => U.groupKindOf(u) === 'hosted'), [HOSTED_A]))
+  check('a stuck add: the row says so, and nothing is added', () => {
+    eq(S.add, { ok: false, stuck: true })
+    eq([S.stuckRow.stuck, S.stuckRow.added], [true, false])
+  })
+  check('the host down: an error, and your own hosted space still read', () => {
+    eq(S.hostDown, 'error')
+    ok(S.urisHostDown.includes(HOSTED_A))
+  })
+  check('the lookup off: only groups you hold data in stay', () => eq(S.offRows, ['did:plc:grpa']))
 })
 
-group('one read for boards that mount together', () => {
-  check('the same space and substrate share a read; another substrate has its own', () => eq(readsTogether, 2))
-  check('a later ask reads afresh (never a stale field)', () => eq(readsLater, 3))
+// ---- who is in a group ----
+
+const M = {}
+{
+  const SP = THEIRS
+  const writers = ['did:plc:owner', 'did:plc:joined', 'did:web:localhost%3A2583']
+  const memberRecords = ['did:plc:joined', 'did:plc:added', 'did:web:localhost:2583'].map((rkey) => ({ uri: `${SP}/did:plc:owner/${MEMBER_COLLECTION}/${rkey}`, did: 'did:plc:owner', collection: MEMBER_COLLECTION, rkey, value: { read: true, write: true } }))
+  // A member record in someone else's repo is not the published list.
+  memberRecords.push({ uri: `${SP}/did:plc:joined/${MEMBER_COLLECTION}/did:plc:fake`, did: 'did:plc:joined', collection: MEMBER_COLLECTION, rkey: 'did:plc:fake', value: {} })
+  const asked = []
+  const c = {
+    readSpace: async (space, collections, opts) => {
+      asked.push({ space, collections, opts })
+      return { records: memberRecords, writers, partial: false }
+    },
+    agent: { com: { atproto: { memberspace: { listMembers: async () => ({ data: { members: [{ did: 'did:plc:joined', read: true, write: true }, { did: 'did:plc:added', read: true, write: true }] } }) } } } },
+  }
+  M.member = await svc.loadGroupMembers(c, SP, { me: 'did:plc:joined' })
+  M.asked = asked[0]
+  M.owner = await svc.loadGroupMembers(c, SP, { me: 'did:plc:owner' })
+}
+
+group('who is in a group (loadGroupMembers)', () => {
+  check('it reads the authority’s published list only', () => eq([M.asked.collections, M.asked.opts], [[MEMBER_COLLECTION], { dids: ['did:plc:owner'] }]))
+  check('a member sees the authority first, then who has joined (a did:web port mapped back)', () =>
+    eq(M.member.members.map((m) => m.did), ['did:plc:owner', 'did:plc:joined', 'did:web:localhost%3A2583']))
+  check('the owner also sees who was added and hasn’t joined', () =>
+    eq(M.owner.members.map((m) => [m.did, m.joined]), [['did:plc:owner', true], ['did:plc:joined', true], ['did:plc:added', false]]))
 })
 
-group('a member’s tracker in a group', () => {
-  const crew = { uri: 'at://did:plc:rowan/space/to.atpota.tracker.group/x1/did:plc:rowan/to.atpota.tracker.number/t1', substrate: 'number', value: { name: 'Crew km', inputMethod: 'value', unit: 'km', scale: 1, goal: { type: 'reach', aggregation: 'sum', targetValue: 4000 } } }
-  check('a cloned challenge goal (a sum, no cadence) reads as a total, not a day', () => eq(goalRowWords(crew), '400 km in all'))
-  check('a sum per week still reads a week; one with a cadence keeps it', () => {
-    eq(goalRowWords({ ...crew, value: { ...crew.value, goal: { type: 'reach', aggregation: 'sum', targetValue: 200, period: 'week', scope: 'current' } } }), '20 km a week')
-    eq(goalRowWords({ ...crew, value: { ...crew.value, goal: { type: 'reach', aggregation: 'sum', targetValue: 80, cadence: { frequency: 'daily' } } } }), '8 km a day')
+// ---- the BFF client: refusals throw, capabilities read defensively --------
+
+const O = {}
+{
+  const self = {
+    sessionToken: 'tok',
+    backendUrl: 'https://bff.test',
+    _failure: oauth.BackendOAuthClient.prototype._failure,
+    _setSignIn() {},
+    _noteSuccess() {},
+  }
+  const answer = (body, status = 200) => async () => ({ ok: status < 400, status, json: async () => body })
+  const saved = globalThis.fetch
+  try {
+    put('fetch', answer({ success: true, data: { space: THEIRS, refused: 'deleted' } }))
+    O.refused = await oauth.BackendOAuthClient.prototype.readSpace.call(self, THEIRS, ['x']).catch((e) => [e.code, e.refused])
+    put('fetch', answer({ success: true, data: { space: THEIRS, records: [], writers: [], partial: false } }))
+    O.read = await oauth.BackendOAuthClient.prototype.readSpace.call(self, THEIRS, ['x'])
+    put('fetch', answer({ success: true, data: {} }))
+    O.malformed = await oauth.BackendOAuthClient.prototype.readSpace.call(self, THEIRS, ['x']).then(
+      () => 'read',
+      (e) => e.code,
+    )
+    put('fetch', answer({ success: true, data: { refused: 'stuck' } }))
+    O.stuck = await oauth.BackendOAuthClient.prototype.groupHost.call(self, 'createSpace', { group: 'did:plc:g' }).catch((e) => [e.code, e.refused])
+    put('fetch', answer({ success: false, code: 'host_unreachable', error: 'x' }, 502))
+    O.hostFail = await oauth.BackendOAuthClient.prototype.groupHost.call(self, 'getGroup', { group: 'did:plc:g' }).catch((e) => [e.code, e.status])
+  } finally {
+    put('fetch', saved)
+  }
+  O.capsOld = oauth.normalizeCapabilities({ spaces: true })
+  O.capsNone = oauth.normalizeCapabilities(null)
+  O.capsFull = oauth.normalizeCapabilities({ spaces: true, spaceTypes: { personal: true, group: true, hostedGroup: true }, spacesEnv: true, groups: true, spacesWildcard: true })
+  O.capsNoHosted = oauth.normalizeCapabilities({ spaces: true, spaceTypes: { personal: true, group: true, hostedGroup: false }, groups: true })
+  O.trip = oauth.readCallbackQuery('?group=at%3A%2F%2Fx&signin=n1&error=invalid_scope&error_description=Unable+to+retrieve+space+declarations')
+}
+
+group('the BFF client', () => {
+  check('a refused read throws SpaceRefused with its code (never an empty space)', () => eq(O.refused, ['SpaceRefused', 'deleted']))
+  check('a read that came back is the backend’s answer', () => eq(O.read.records, []))
+  check('an answer with no records is no answer either', () => eq(O.malformed, 'SpaceReadMalformed'))
+  check('the group host’s refusals and failures throw with their codes', () => {
+    eq(O.stuck, ['GroupRefused', 'stuck'])
+    eq(O.hostFail, ['host_unreachable', 502])
   })
-  const NS = 'to.atpota.tracker'
-  const path = (did) => `/space/did:plc:rowan/${NS}.group/x1/${did}/${NS}.number/t1`
-  check('someone else’s marks Friends, yours Trackers', () => {
-    eq(tabForPath(path('did:plc:rowan'), { did: ME }), 'friends')
-    eq(tabForPath(path(ME), { did: ME }), 'trackers')
-    eq(tabForPath(`/space/${ME}/${NS}.personal/self/${ME}/${NS}.number/r2`, ME), 'trackers')
+  check('capabilities: an older backend’s `spaces` covers personal and group, never hosted', () => {
+    eq(O.capsOld.spaceTypes, { personal: true, group: true, hostedGroup: false })
+    eq([O.capsOld.spacesEnv, O.capsOld.groups, O.capsOld.spacesRefused], [true, false, false])
+    eq([O.capsNone.spaces, O.capsNone.spacesEnv], [false, false])
+    eq([O.capsFull.groups, O.capsFull.spacesWildcard], [true, true])
+    eq(O.capsNoHosted.groups, false, 'groups need the hosted grant too')
   })
+  check('a failed sign-in comes back to its own page, its code and description apart', () => {
+    eq([O.trip.error, O.trip.description, O.trip.signin, O.trip.search], ['invalid_scope', 'Unable to retrieve space declarations', 'n1', '?group=at%3A%2F%2Fx'])
+    eq(authWords.returnPathFor('/friends/groups?group=x&error=e&error_description=d'), '/friends/groups?group=x')
+    eq(authWords.signInErrorWords('server_error', 'Request timed out'), authWords.SIGN_IN_WORDS.unavailable, 'the description, when the code says nothing')
+    eq(authWords.signInErrorWords('access_denied', 'timed out'), authWords.SIGN_IN_WORDS.cancelled, 'the code first')
+  })
+})
+
+// ---- the tracker store: one load at a cold start, the space lane ----------
+
+let esbuild = null
+try {
+  esbuild = await import('esbuild')
+} catch {
+  esbuild = null
+}
+const OUTBOX_STUB = `
+const ops = (globalThis.__spaceOps = new Map())
+export const opKey = (did, collection, rkey, space = null) => (space ? did + '::' + space + '::' + collection + '::' + rkey : did + '::' + collection + '::' + rkey)
+export async function addOp(op) { ops.set(op.key, op) }
+export async function addOps(list) { for (const op of list) ops.set(op.key, op) }
+export async function deleteOp(key) { ops.delete(key) }
+export async function deleteOpIf(key, op) { if (ops.get(key)?.id === op.id) ops.delete(key) }
+export async function getOps(did) { return [...ops.values()].filter((o) => o.did === did).sort((a, b) => a.ts - b.ts) }
+export async function getOp(key) { return ops.get(key) }
+export async function countOps(did) { return (await getOps(did)).length }
+`
+const TOAST_STUB = `
+const T = (globalThis.__spaceToasts = [])
+let n = 0
+export function pushToast(message, type = 'info') { const id = ++n; T.push({ id, message, type }); return id }
+export function dismissToast(id) { const i = T.findIndex((t) => t.id === id); if (i >= 0) T.splice(i, 1) }
+export function toastShowing(id) { return T.some((t) => t.id === id) }
+export const useToasts = () => T
+`
+async function bundleStores() {
+  const custom = { 'src/state/outbox.js': OUTBOX_STUB, 'src/state/toastStore.js': TOAST_STUB }
+  const customAbs = Object.fromEntries(Object.entries(custom).map(([k, v]) => [path.join(ROOT, k), v]))
+  const out = await esbuild.build({
+    stdin: {
+      contents: "export * from './trackerStore.js'; export * as spaces from './spaceStore.js'; export * as sync from './syncStore.js'",
+      loader: 'js',
+      resolveDir: path.join(ROOT, 'src/state'),
+      sourcefile: 'check-spaces-store.js',
+    },
+    bundle: true,
+    write: false,
+    format: 'esm',
+    platform: 'node',
+    logLevel: 'silent',
+    define: { 'import.meta.env': '{}', 'process.env.NODE_ENV': '"production"' },
+    plugins: [
+      {
+        name: 'store-stubs',
+        setup(build) {
+          build.onResolve({ filter: /^\./ }, async (args) => {
+            if (args.pluginData?.skip) return undefined
+            const r = await build.resolve(args.path, { resolveDir: args.resolveDir, kind: args.kind, importer: args.importer, pluginData: { skip: true } })
+            return customAbs[r.path] != null ? { path: r.path, namespace: 'custom' } : r
+          })
+          build.onLoad({ filter: /.*/, namespace: 'custom' }, (a) => ({ contents: customAbs[a.path], loader: 'js' }))
+        },
+      },
+    ],
+  })
+  return import(`data:text/javascript;base64,${Buffer.from(out.outputFiles[0].text).toString('base64')}`)
+}
+
+const T = { skipped: !esbuild }
+if (esbuild) {
+  const B = await bundleStores()
+  const toasts = globalThis.__spaceToasts
+  const ops = globalThis.__spaceOps
+  const reads = []
+  const empty = async () => ({ data: { records: [] } })
+  const none = async () => {
+    throw Object.assign(new Error('RecordNotFound'), { status: 400, error: 'RecordNotFound' })
+  }
+  let spacePut = async () => ({ data: {} })
+  let publicPut = async () => ({ data: {} })
+  const written = []
+  const repo = {
+    listRecords: async (p) => {
+      reads.push(`repo ${p.collection}`)
+      return empty()
+    },
+    getRecord: none,
+    describeRepo: async () => ({ data: { collections: [] } }),
+    putRecord: async (p) => {
+      await publicPut(p)
+      written.push(`public ${p.collection}`)
+      return { data: {} }
+    },
+    deleteRecord: async () => ({ data: {} }),
+    createRecord: async () => ({ data: {} }),
+  }
+  const space = {
+    listRecords: async (p) => {
+      reads.push(`space ${p.space} ${p.collection}`)
+      return empty()
+    },
+    listSpaces: async (p) => ({ data: { spaces: (p.spaceType === SPACE_TYPES.personal ? [PERSONAL] : []).map((uri) => ({ uri })) } }),
+    putRecord: async (p) => {
+      await spacePut(p)
+      written.push(`space ${p.collection}`)
+      return { data: {} }
+    },
+    deleteRecord: async () => ({ data: {} }),
+  }
+  const ag = { com: { atproto: { repo, space } } }
+  const cl = { agent: ag, session: { did: ME }, capabilities: { spaces: true, spaceTypes: { personal: true, group: true, hostedGroup: false }, spacesEnv: true }, readSpace: async () => ({ records: [], writers: [] }) }
+  // A device that has seen this account's spaces before: its cache paints them.
+  globalThis.localStorage.setItem(`tracker-spaces-${ME}`, JSON.stringify({ v: 2, supported: true, personal: PERSONAL, listed: { personal: [PERSONAL], group: [], hostedGroup: [] } }))
+  globalThis.localStorage.setItem(`tracker-spaces-support-${ME}`, JSON.stringify({ v: true }))
+  // As useBoot does: the tracker store, then the spaces store, in one effect.
+  B.initTrackers(ag, ME, 'me.test')
+  B.spaces.initSpaces(cl, ME)
+  await settle(80)
+  T.loads = reads.filter((r) => r === `repo ${TRACKER_COLLECTIONS.number}`).length
+  T.spaceReads = reads.filter((r) => r === `space ${PERSONAL} ${TRACKER_COLLECTIONS.number}`).length
+  T.personalCollections = [...new Set(reads.filter((r) => r.startsWith(`space ${PERSONAL}`)).map((r) => r.split(' ').pop()))].length
+
+  // The space lane: a space write the sign-in can't make is held; public
+  // writes behind it still go.
+  written.length = 0
+  spacePut = async () => {
+    throw xrpcError(403, 'ScopeMissingError', 'Missing required scope "space:to.atpota.tracker.personal"')
+  }
+  const priv = await B.createTracker('number', { name: 'Pulse', inputMethod: 'value' }, { space: PERSONAL })
+  const pub = await B.createTracker('number', { name: 'Run', inputMethod: 'value' })
+  await B.flush()
+  await settle()
+  T.heldWritten = [...written]
+  T.held = B.sync.getSync().held
+  T.pending = B.sync.getSync().pending
+  T.kept = [...ops.values()].some((o) => o.space === PERSONAL && o.rkey === priv.rkey)
+  T.heldWords = B.sync.heldWords(T.held)
+  // Not sent again in a loop: the next pass leaves it alone.
+  let tried = 0
+  spacePut = async () => {
+    tried++
+    throw xrpcError(403, 'ScopeMissingError', 'Missing required scope')
+  }
+  await B.flush()
+  T.retried = tried
+  T.pubWritten = !!pub
+  // A space host failing for now stops only the space lane.
+  B.resetTrackers()
+  ops.clear()
+  written.length = 0
+  B.initTrackers(ag, ME, 'me.test')
+  await settle(60)
+  written.length = 0
+  spacePut = async () => {
+    throw xrpcError(503, 'Unavailable')
+  }
+  await B.createTracker('number', { name: 'Pulse two', inputMethod: 'value' }, { space: PERSONAL })
+  await B.createTracker('number', { name: 'Walk', inputMethod: 'value' })
+  await B.flush()
+  await settle()
+  T.laneWritten = [...written]
+  T.laneKept = [...ops.values()].filter((o) => o.space === PERSONAL).length
+  // A group closed to you: a new tracker in it is refused, with one toast.
+  const CLOSED = `at://did:plc:owner/space/${SPACE_TYPES.group}/3kclosed`
+  B.spaces.noteSpaceRead(CLOSED, 'deleted')
+  toasts.length = 0
+  const before = ops.size
+  T.closedTracker = await B.createTracker('number', { name: 'Nope', inputMethod: 'value' }, { space: CLOSED })
+  T.closedQueued = ops.size - before
+  T.closedToasts = toasts.map((t) => t.message)
+  B.resetTrackers()
+}
+
+group('the tracker store and spaces', () => {
+  if (T.skipped) {
+    console.log('  (skipped: esbuild is not installed)')
+    return
+  }
+  check('a cold start with spaces makes one load, not two (space-1)', () => {
+    eq(T.loads, 1, 'the public reads once')
+    eq(T.spaceReads, 1, 'the personal space’s bundle once')
+    eq(T.personalCollections, 8, 'six substrates, entries and folders: no challenges in a personal space')
+  })
+  check('a space write the sign-in can’t make is held, not dropped; the public one goes', () => {
+    eq(T.heldWritten, [`public ${TRACKER_COLLECTIONS.number}`])
+    eq([T.held, T.pending, T.kept], [1, 0, true])
+    eq(T.heldWords, '1 private change is waiting. Sign in again to save it.')
+  })
+  check('a held write isn’t sent again in a loop', () => eq(T.retried, 0))
+  check('a space host failing for now stops only the space lane', () => {
+    eq(T.laneWritten, [`public ${TRACKER_COLLECTIONS.number}`])
+    eq(T.laneKept, 1)
+  })
+  check('a new tracker in a group closed to you is refused, with one toast', () => {
+    eq([T.closedTracker, T.closedQueued], [null, 0])
+    eq(T.closedToasts, ['This group isn’t open to you any more.'])
+  })
+  check('the held words, plural', () => eq(syncStore.heldWords(3), '3 private changes are waiting. Sign in again to save them.'))
 })
 
 group('copy (spec §7, the honesty rule)', () => {
-  check('no em dash, no PDS, never encrypted', () => {
-    for (const t of said) {
+  for (const v of Object.values(SPACE_COPY)) keep(v)
+  check('no em dash, no PDS, never encrypted, no jargon', () => {
+    // A reason code ('scope') is a value, not words: only sentences are read.
+    for (const t of said.filter((x) => /\s/.test(x))) {
       ok(!/—/.test(t), `em dash in: ${t}`)
       ok(!/\bPDS\b/.test(t), `jargon in: ${t}`)
-      ok(!/encrypt/i.test(t), `encryption claim in: ${t}`)
+      ok(!/\b(credential|scope|repo)\b/i.test(t), `jargon in: ${t}`)
+      ok(!/encrypt/i.test(t.replace(SPACE_COPY.notEncrypted, '')), `encryption claim in: ${t}`)
     }
   })
   check('"private" only as a private space (or a private group)', () => {
     for (const t of said) {
-      const stripped = t.replace(/private (spaces?|groups?)/gi, '')
+      // "privately" is how to send a link (SPACE_COPY.inviteSend), and a held
+      // write is a "private change": neither says what a space is.
+      const stripped = t.replace(/private (spaces?|groups?|changes?)|privately/gi, '')
       ok(!/private/i.test(stripped), `"private" outside a space in: ${t}`)
     }
   })

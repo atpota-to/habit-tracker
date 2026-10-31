@@ -1048,8 +1048,20 @@ enum IntentFailure {
     }
     static let noMoodTracker = AppIntentError(description: "There's no mood tracker yet.")
     static let noClock = AppIntentError(description: "No timer is running.")
+    static var signedOut: AppIntentError {                             // AppWords.name: "[App name]" until D-14
+        AppIntentError(description: "Sign in to \(AppWords.name) first.")
+    }
 }
 ```
+
+**Signed out.** With no account on this device the store refuses every
+write (the web's `trackerStore#noAccount` guard, which returns without
+writing), so a write would otherwise report a log that never happened. The
+service checks first: its reads return empty (`trackers()`, `checkIns()`,
+`runningClock()` and the rest, so pickers, widgets and controls show
+nothing to act on) and every write throws `IntentFailure.signedOut` before
+it reaches the store. `StartCheckInIntent`, which opens the app, lands on
+the app's signed-out screens instead.
 
 ### 7.1 Log a value (number: counter, value or rating)
 
@@ -2573,3 +2585,16 @@ session titles and URLs.
   `Double` result.
 - The "between two and five" App Shortcuts wording couldn't be found in the
   current HIG or the WWDC25-244 transcript.
+
+### Refresh against the web, 2026-10-31
+
+Checked against `origin/main` (efc5032) from the baseline 80b1978. No intent
+cites a changed web function (`utils/scale.js`, `utils/checkin.js`,
+`utils/goals.js` and `utils/exportData.js` are unchanged), and the phrases
+still take the name from `\(.applicationName)` (D-14 deferred). One change:
+the web store now refuses every mutation with no account
+(`trackerStore#noAccount`), so §7 gains the signed-out rule and
+`IntentFailure.signedOut` ("Sign in to [App name] first.", through
+`AppWords.name`); without it an intent would confirm a log the store
+dropped. Left for the spaces pass: the intents and entity queries that
+refuse or hide space trackers.

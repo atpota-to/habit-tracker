@@ -6,6 +6,8 @@
 const oauthClient = require('../../lib/oauth-client');
 const { frontendSessionStore, sessionStore } = require('../../lib/oauth-storage');
 const { deleteSubscriptionsForDid: deletePushSubscriptionsForDid } = require('../../lib/push-store');
+const { evictCredentials: evictSpaceCredentials } = require('../../lib/spaces');
+const { evictUser: evictGroupHostCache } = require('../../lib/groupHost');
 
 module.exports = async (req, res) => {
   // Handle CORS preflight
@@ -46,6 +48,12 @@ module.exports = async (req, res) => {
     if (userDid) {
       console.log(`🔐 [Logout] Logging out user: ${userDid}`);
       console.log(`🔐 [Logout] Session token being used: ${sessionToken.substring(0, 20)}...`);
+
+      // Space credentials (and their keys) and the group hosts' answers this
+      // instance holds for the account. Per instance: another instance's
+      // copies end on their own (a credential within ten minutes).
+      evictSpaceCredentials(userDid);
+      evictGroupHostCache(userDid);
 
       // Revoke the OAuth session with the PDS
       try {

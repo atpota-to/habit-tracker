@@ -1,155 +1,226 @@
-// atproto Spaces (permissioned data — proposal 0016) client.
+// atproto Spaces (permissioned data, proposal 0016; the October 29 2026 alpha)
+// client.
 //
 // Everything here goes through the same BFF agent the public repo calls use, so
-// auth stays swappable: `agent.com.atproto.space.*` for records in a space and
-// `agent.com.atproto.simplespace.*` for the spaces themselves. The one exception
-// is `readAcrossMembers`, which needs a space credential and therefore runs in
-// the backend (see oauth-client-backend.js#readSpace).
+// auth stays swappable: `agent.com.atproto.space.*` for records in your own
+// repo in a space and for the spaces themselves, and
+// `agent.com.atproto.memberspace.*` for a group's member list. Two reads go
+// through the backend instead, since they need what the browser never holds:
+// `readAcrossMembers` (another member's repo needs a space credential:
+// oauthClient.readSpace, POST /spaces/read) and the group host calls (an Open
+// Social group's own server, with service auth the backend mints:
+// oauthClient.groupHost, POST /groups/host).
 //
 // Spaces are ALPHA and most PDSes don't serve them yet, so nothing in the app
 // may assume support: call `probeSupport` first and degrade to the public
 // network. Read docs/SPACES.md.
 
-import { SPACE_TYPES, PERSONAL_SKEY, POLICY, APP_ACCESS } from '../constants/spaces.js'
-import { buildSpaceUri, parseSpaceUri } from '../utils/spaceUri.js'
+import { SPACE_TYPES, PERSONAL_SKEY, POLICY, MEMBER_COLLECTION, isAppSpaceType } from '../constants/spaces.js'
+import { buildSpaceUri, groupKindOf, hostedSpaceUri, parseSpaceUri, recordKeyToDid } from '../utils/spaceUri.js'
 import { generateTid } from '../utils/tid.js'
 import { TRACKER_COLLECTIONS, TRACKER_SUBSTRATES, byEntryTime } from './trackerService.js'
 
-const SUPPORT_KEY = 'tracker-spaces-support'
+const SUPPORT_PREFIX = 'tracker-spaces-support-'
 
-// Error codes a PDS returns when it simply doesn't implement Spaces, as opposed
-// to implementing them and refusing this particular request.
-const UNSUPPORTED_CODES = new Set([
-  'MethodNotImplemented',
-  'InvalidRequest',
-  'XRPCNotSupported',
-  'NotImplemented',
-])
+// What a PDS says when it simply doesn't implement Spaces (the Oct 29
+// methods), as opposed to implementing them and refusing this request.
+// InvalidRequest is NOT one: it's XRPC's generic 400, and a malformed
+// request is no proof a host lacks spaces.
+const UNSUPPORTED_CODES = new Set(['MethodNotImplemented', 'XRPCNotSupported', 'NotImplemented'])
 
-function looksUnsupported(err) {
+/** Does this error mean the host doesn't serve spaces at all? */
+export function looksUnsupported(err) {
   if (!err) return false
   if (err.status === 404 || err.status === 501) return true
-  if (UNSUPPORTED_CODES.has(err.code)) return true
-  return /unknown (xrpc )?method|not implemented|unsupported/i.test(err.message || '')
+  return UNSUPPORTED_CODES.has(err.code)
+}
+
+/**
+ * Does this error mean the session's grant doesn't cover the call (the PDS's
+ * ScopeMissingError, a 403 "Missing required scope …")? Signing out and back
+ * in gets a grant that does, unless the sign-in server refuses the grant.
+ */
+export function looksScopeMissing(err) {
+  if (!err) return false
+  if (err.code === 'ScopeMissingError' || err.code === 'InsufficientScope') return true
+  return err.status === 403 && /missing required scope|insufficient.?scope/i.test(String(err.message || ''))
 }
 
 // ---- capability detection ----
 
-let _supportCache = null
-
-// A "no" is only true until the host ships support, and Spaces are rolling out
-// right now — so a negative answer expires and we ask again. A "yes" doesn't
-// need one: a host that served listSpaces once isn't going to stop, and if it
-// does the call simply fails and the UI degrades.
+// Per DID: a "yes" is kept (a host that served listSpaces once isn't going to
+// stop, and if it does the calls fail and the UI degrades); a "no" from the
+// host expires after a day and is asked again, since Spaces are rolling out
+// right now. A scope refusal is kept for this session only (in memory): a
+// new sign-in may well have the grant.
 const NO_TTL_MS = 24 * 60 * 60 * 1000
+const _support = new Map() // did -> { v: true } | { v: false, reason, at }
 
-function readCachedSupport() {
-  if (_supportCache !== null) return _supportCache
+function readCachedSupport(did) {
+  if (_support.has(did)) {
+    const c = _support.get(did)
+    if (c.v === true || c.reason === 'scope' || Date.now() - (c.at || 0) < NO_TTL_MS) return c
+    _support.delete(did)
+  }
   try {
-    const raw = JSON.parse(localStorage.getItem(SUPPORT_KEY) || 'null')
-    if (raw?.v === true) return (_supportCache = true)
-    if (raw?.v === false && Date.now() - (raw.at || 0) < NO_TTL_MS) return (_supportCache = false)
+    const raw = JSON.parse(localStorage.getItem(SUPPORT_PREFIX + did) || 'null')
+    if (raw?.v === true) return _support.set(did, { v: true }).get(did)
+    if (raw?.v === false && raw.reason === 'pds' && Date.now() - (raw.at || 0) < NO_TTL_MS) return _support.set(did, raw).get(did)
   } catch {}
   return null
 }
 
-function cacheSupport(value) {
-  _supportCache = value
+function cacheSupport(did, value) {
+  _support.set(did, value)
+  if (value.reason === 'scope') return
   try {
-    localStorage.setItem(SUPPORT_KEY, JSON.stringify({ v: value, at: Date.now() }))
+    localStorage.setItem(SUPPORT_PREFIX + did, JSON.stringify(value))
   } catch {}
 }
 
 /** Forget the cached probe (after sign-out, or when the user asks to re-check). */
-export function resetSupportCache() {
-  _supportCache = null
+export function resetSupportCache(did = null) {
+  if (did) _support.delete(did)
+  else _support.clear()
   try {
-    localStorage.removeItem(SUPPORT_KEY)
+    if (did) localStorage.removeItem(SUPPORT_PREFIX + did)
+    // The old, browser-wide key (before the probe was cached per account).
+    localStorage.removeItem('tracker-spaces-support')
   } catch {}
+}
+
+/**
+ * Why this session can't use spaces before any call is made, from the
+ * backend's /oauth/session capabilities (oauth-client-backend.js
+ * #normalizeCapabilities), or null when it can try:
+ *   'refused'      the sign-in server refused the space grant (this session
+ *                  came from the fallback): signing in again won't help
+ *   'env-off'      this app's server hasn't turned spaces on
+ *   'not-granted'  it has, but this session's grant predates that: sign out
+ *                  and back in
+ */
+export function capabilityReason(caps = {}) {
+  if (caps.spacesRefused) return 'refused'
+  if (caps.spaces === true) return null
+  return caps.spacesEnv === true ? 'not-granted' : 'env-off'
 }
 
 /**
  * Does this account's PDS actually serve Spaces?
  *
- * Two gates, both of which must pass: the backend has to have requested the
- * `space:` OAuth grants (otherwise every call fails on scope no matter what the
- * PDS supports), and the PDS has to answer `listSpaces`. The probe result is
- * cached in localStorage so the app doesn't pay a round-trip on every paint.
+ * Two gates, both of which must pass: the session's grant has to hold the
+ * `space:` scopes (capabilityReason), and the PDS has to answer `listSpaces`
+ * for a type the grant covers (personal, with `did` = you, since that grant's
+ * authority is you; else a group type, whose grant is `authority=*`). An
+ * unfiltered listSpaces is never sent: under typed grants it is refused.
  *
- * Returns { supported, reason } — `reason` is 'backend' | 'pds' | null.
+ * Returns { supported, reason }: `reason` is capabilityReason's, or 'pds'
+ * (404, 501, MethodNotImplemented: the host doesn't serve them; asked again
+ * after a day), 'scope' (the PDS said the grant doesn't cover it: sign out
+ * and back in), or null (no answer: offline, a 5xx; never cached).
  */
-export async function probeSupport(oauthClient, { force = false } = {}) {
-  if (!oauthClient?.agent) return { supported: false, reason: 'backend' }
-  if (oauthClient.capabilities?.spaces !== true) return { supported: false, reason: 'backend' }
+export async function probeSupport(oauthClient, { force = false, did = null } = {}) {
+  const me = did || oauthClient?.session?.did || oauthClient?.userDid || null
+  if (!oauthClient?.agent || !me) return { supported: false, reason: null }
+  const caps = oauthClient.capabilities || {}
+  const gate = capabilityReason(caps)
+  if (gate) return { supported: false, reason: gate }
 
   if (!force) {
-    const cached = readCachedSupport()
-    if (cached !== null) return { supported: cached, reason: cached ? null : 'pds' }
+    const cached = readCachedSupport(me)
+    if (cached) return { supported: cached.v === true, reason: cached.v === true ? null : cached.reason }
   }
 
+  const types = caps.spaceTypes || {}
+  const probe =
+    types.personal !== false
+      ? { spaceType: SPACE_TYPES.personal, did: me }
+      : types.group
+        ? { spaceType: SPACE_TYPES.group }
+        : types.hostedGroup
+          ? { spaceType: SPACE_TYPES.hostedGroup }
+          : null
+  if (!probe) return { supported: false, reason: 'not-granted' }
   try {
-    await oauthClient.agent.com.atproto.space.listSpaces({ limit: 1 })
-    cacheSupport(true)
+    await oauthClient.agent.com.atproto.space.listSpaces({ ...probe, limit: 1 })
+    cacheSupport(me, { v: true })
     return { supported: true, reason: null }
   } catch (err) {
     if (looksUnsupported(err)) {
-      cacheSupport(false)
+      cacheSupport(me, { v: false, reason: 'pds', at: Date.now() })
       return { supported: false, reason: 'pds' }
     }
-    // Anything else (offline, a 5xx, an expired session) is not evidence either
-    // way — don't poison the cache with it.
+    if (looksScopeMissing(err)) {
+      cacheSupport(me, { v: false, reason: 'scope', at: Date.now() })
+      return { supported: false, reason: 'scope', error: err }
+    }
+    // Anything else (offline, a 5xx, an expired session) is not evidence
+    // either way: don't poison the cache with it.
     return { supported: false, reason: null, error: err }
   }
 }
 
 // ---- spaces ----
 
-/** Every space this account holds a repo in. */
-export async function listSpaces(agent, { type } = {}) {
+const LIST_PAGES = 20 // 100 a page: 2000 spaces of one type is a lot of groups
+
+/**
+ * Every space of one type this account holds a repo in or is the authority
+ * of (a member's PDS lists a group once they have written anything into it,
+ * and for good). `spaceType` is required: an unfiltered call needs a
+ * wildcard grant and is refused under the typed ones. `did` filters by
+ * authority (the personal type's grant needs it: `did` = you).
+ */
+export async function listSpaces(agent, { spaceType, did = null } = {}) {
+  if (!spaceType) throw new Error('listSpaces needs a spaceType')
   const out = []
+  const seen = new Set()
   let cursor
-  do {
-    const res = await agent.com.atproto.space.listSpaces({ limit: 100, cursor, ...(type ? { type } : {}) })
-    for (const s of res?.data?.spaces || []) if (s?.uri) out.push(s.uri)
-    cursor = res?.data?.cursor
-  } while (cursor)
+  for (let page = 0; page < LIST_PAGES; page++) {
+    const res = await agent.com.atproto.space.listSpaces({ spaceType, ...(did ? { did } : {}), limit: 100, ...(cursor ? { cursor } : {}) })
+    for (const s of res?.data?.spaces || []) {
+      if (typeof s?.uri === 'string' && !seen.has(s.uri)) {
+        seen.add(s.uri)
+        out.push(s.uri)
+      }
+    }
+    const next = res?.data?.cursor
+    if (!next || next === cursor || !(res?.data?.spaces || []).length) break
+    cursor = next
+  }
   return out
 }
 
-/** Describe a space: { uri, readPolicy, writePolicy, appAccess }. */
+/** Describe a space you own: { uri, policy }. (The owner's alone on the alpha.) */
 export async function getSpace(agent, space) {
-  const res = await agent.com.atproto.simplespace.getSpace({ space })
+  const res = await agent.com.atproto.space.getSpace({ space })
   return res?.data || null
 }
 
 /**
- * Create a space. Defaults are the private ones: only listed members may read,
- * only listed members' writes are tracked, any app the member authorizes may
- * access it (`open` app access keeps public clients — including this one —
- * working without a client attestation).
+ * Create a space of `spaceType` under this account, with one policy
+ * (constants/spaces.js#POLICY). Resolves its URI. The authority is always
+ * the caller; `skey` defaults to a TID on the PDS.
  */
-export async function createSpace(agent, type, { skey, readPolicy, writePolicy, appAccess } = {}) {
-  const res = await agent.com.atproto.simplespace.createSpace({
-    type,
-    ...(skey ? { skey } : {}),
-    readPolicy: readPolicy || POLICY.memberList,
-    writePolicy: writePolicy || POLICY.memberList,
-    appAccess: appAccess || APP_ACCESS.open,
-  })
+export async function createSpace(agent, spaceType, { skey, policy } = {}) {
+  if (!spaceType || !policy?.$type) throw new Error('createSpace needs a spaceType and a policy')
+  const res = await agent.com.atproto.space.createSpace({ spaceType, ...(skey ? { skey } : {}), policy })
   return res?.data?.uri || null
 }
 
-export async function updateSpace(agent, space, { readPolicy, writePolicy, appAccess }) {
-  await agent.com.atproto.simplespace.updateSpace({
-    space,
-    ...(readPolicy ? { readPolicy } : {}),
-    ...(writePolicy ? { writePolicy } : {}),
-    ...(appAccess ? { appAccess } : {}),
-  })
+/** Replace a space's policy, whole (a different $type drops its member list). */
+export async function updateSpace(agent, space, policy) {
+  if (!policy?.$type) throw new Error('updateSpace needs a policy')
+  await agent.com.atproto.space.updateSpace({ space, policy })
 }
 
 export async function deleteSpace(agent, space) {
-  await agent.com.atproto.simplespace.deleteSpace({ space })
+  await agent.com.atproto.space.deleteSpace({ space })
+}
+
+/** Delete every record of yours in a space (your own repo there). */
+export async function clearMySpaceRecords(agent, space, did) {
+  await agent.com.atproto.space.clearRecords({ space, repo: did })
 }
 
 /**
@@ -158,39 +229,22 @@ export async function deleteSpace(agent, space) {
  * `createSpace` rejects a duplicate rather than upserting, so a
  * SpaceAlreadyExists is the success path on every run after the first: the URI
  * is fully determined by (authority, type, skey), so we can name it ourselves.
+ * Its authority reads and writes it by being its authority: nobody is added.
  */
 export async function ensurePersonalSpace(agent, did) {
   const uri = buildSpaceUri(did, SPACE_TYPES.personal, PERSONAL_SKEY)
   try {
-    const created = await createSpace(agent, SPACE_TYPES.personal, { skey: PERSONAL_SKEY })
-    // The authority is the only member of their own private space.
-    await putMember(agent, created || uri, did, { read: true, write: true }).catch(() => {})
-    return created || uri
+    return (await createSpace(agent, SPACE_TYPES.personal, { skey: PERSONAL_SKEY, policy: POLICY.personal })) || uri
   } catch (err) {
     if (err?.code === 'SpaceAlreadyExists') return uri
     throw err
   }
 }
 
-/**
- * A fresh group space under this account, keyed by TID.
- *
- * A simplespace space has no name of its own — it's just (authority, type,
- * skey) — so the group's identity is a DESCRIPTOR record the creator writes
- * into it: a `folder`, which already means "a named collection of trackers"
- * and is in the group space type's declared collections. Members read it to
- * learn what the group is called.
- */
-export async function createGroupSpace(agent, did, { name, description, members = [] } = {}) {
-  const skey = generateTid()
-  const uri = (await createSpace(agent, SPACE_TYPES.group, { skey })) || buildSpaceUri(did, SPACE_TYPES.group, skey)
-  // The creator is a member of their own group; everyone else is invited.
-  const dids = [did, ...members.filter((m) => m && m !== did)]
-  for (const m of dids) {
-    await putMember(agent, uri, m, { read: true, write: true })
-  }
-  if (name) await writeSpaceDescriptor(agent, did, uri, { name, description })
-  return uri
+/** A new app-made group's space under this account (a TID skey on the PDS). */
+export async function createGroupSpace(agent, did, { skey = null } = {}) {
+  const uri = await createSpace(agent, SPACE_TYPES.group, { ...(skey ? { skey } : {}), policy: POLICY.group })
+  return uri || (skey ? buildSpaceUri(did, SPACE_TYPES.group, skey) : null)
 }
 
 /** Write (or replace) the folder record that names a group space. */
@@ -212,58 +266,136 @@ export async function writeSpaceDescriptor(agent, did, space, { name, descriptio
 }
 
 /**
- * The human name of a space, read from its descriptor.
+ * The human name of a group.
  *
- * For a space you created the descriptor is in your own repo, so it arrives
- * with the ordinary load. For one you were invited to it's in the AUTHORITY's
- * repo, which needs a space credential — hence the backend round-trip.
+ * An app-made group: a group space has no name of its own, so its name is a
+ * DESCRIPTOR record its owner writes into it, a `folder` (docs/SPACES.md).
+ * Only the AUTHORITY's records count (a member could write a folder too, and
+ * would rename the group for everyone): its named folder, else one of its
+ * challenges' names, for a space made for one challenge and never named. One
+ * read through the backend, of the authority's repo only.
  *
- * A simplespace space has no name field, so the name is a DESCRIPTOR record
- * written into it: a `folder`, which already means "a named collection of
- * trackers" (docs/SPACES.md). That record is the deliberate answer, so it
- * wins. A challenge name is the fallback, for a space created for one
- * challenge and never given a descriptor — otherwise a group that runs a
- * league would silently rename itself after the league.
+ * A group on a group host: its own name on the host (`displayName`, else its
+ * handle), from `group` (the host's view, when the caller has it).
+ *
+ * Resolves the name, or null when there is none yet; throws when the read
+ * fails (a refusal too: see readAcrossMembers), so a miss is never cached as
+ * "no name".
  */
-export async function loadSpaceLabel(oauthClient, space) {
-  const out = await readAcrossMembers(oauthClient, space, [
-    TRACKER_COLLECTIONS.challenge,
-    TRACKER_COLLECTIONS.folder,
-  ])
-  const records = out?.records || []
-  const folder = records.find((r) => r.collection === TRACKER_COLLECTIONS.folder && r.value?.name)
-  if (folder) return folder.value.name
-  const challenge = records.find((r) => r.collection === TRACKER_COLLECTIONS.challenge && r.value?.name)
-  return challenge?.value?.name || null
+export async function loadSpaceLabel(oauthClient, space, { group = null } = {}) {
+  const kind = groupKindOf(space)
+  if (kind === 'hosted') return group ? String(group.displayName || group.handle || '').trim() || null : null
+  const authority = parseSpaceUri(space)?.authority
+  if (!authority) return null
+  const out = await readAcrossMembers(oauthClient, space, [TRACKER_COLLECTIONS.folder, TRACKER_COLLECTIONS.challenge], { dids: [authority] })
+  const records = (out?.records || []).filter((r) => r?.did === authority)
+  const folder = records.find((r) => r.collection === TRACKER_COLLECTIONS.folder && String(r.value?.name || '').trim())
+  if (folder) return String(folder.value.name).trim()
+  const challenge = records.find((r) => r.collection === TRACKER_COLLECTIONS.challenge && String(r.value?.name || '').trim())
+  return challenge ? String(challenge.value.name).trim() : null
 }
 
-// ---- membership ----
+// ---- membership (an app-made group you own) ----
 
-export async function listMembers(agent, space) {
+// The member list is the owner's alone to change or list, and the owner is
+// never on it (an authority reads and writes its own space by being it).
+function assertOwnGroup(space, me) {
+  const p = parseSpaceUri(space)
+  if (!p || groupKindOf(space) !== 'own' || !me || p.authority !== me) {
+    throw Object.assign(new Error('Only the person who made this group can change who’s in it.'), { code: 'NotSpaceOwner' })
+  }
+  return p
+}
+
+/** The member list, as its owner reads it: [{ did, read, write }]. */
+export async function listMembers(agent, space, { me = null } = {}) {
+  if (me) assertOwnGroup(space, me)
   const out = []
+  const seen = new Set()
   let cursor
-  do {
-    const res = await agent.com.atproto.simplespace.listMembers({ space, limit: 100, cursor })
-    for (const m of res?.data?.members || []) out.push({ did: m.did, read: !!m.read, write: !!m.write })
-    cursor = res?.data?.cursor
-  } while (cursor)
+  for (let page = 0; page < LIST_PAGES; page++) {
+    const res = await agent.com.atproto.memberspace.listMembers({ space, limit: 100, ...(cursor ? { cursor } : {}) })
+    for (const m of res?.data?.members || []) {
+      if (!m?.did || seen.has(m.did)) continue
+      seen.add(m.did)
+      out.push({ did: m.did, read: !!m.read, write: !!m.write })
+    }
+    const next = res?.data?.cursor
+    if (!next || next === cursor || !(res?.data?.members || []).length) break
+    cursor = next
+  }
   return out
 }
 
-/** Add a member or change their access. `read`/`write` are replaced together. */
-export async function putMember(agent, space, did, { read = true, write = true } = {}) {
-  await agent.com.atproto.simplespace.putMember({ space, did, read, write })
+/**
+ * Add a member (read and write, the only access the app gives) to a group
+ * you made. Adding someone tells them nothing: they find it from the link
+ * you send them. Never the owner (a no-op).
+ */
+export async function putMember(agent, space, did, { me, read = true, write = true } = {}) {
+  const p = assertOwnGroup(space, me)
+  if (did === p.authority) return
+  await agent.com.atproto.memberspace.putMember({ space, did, read, write })
 }
 
 /**
- * Remove a member.
+ * Remove a member from a group you made.
  *
  * This closes the door going forward: the authority stops minting credentials
- * for them. It does NOT retract data they already synced, and it cannot — the
- * records were handed to their app in the clear. Say so in the UI.
+ * for them, and their repo leaves the writer set. It does NOT retract data
+ * they already read, and it cannot: the records were handed to their app in
+ * the clear. Say so in the UI.
  */
-export async function removeMember(agent, space, did) {
-  await agent.com.atproto.simplespace.removeMember({ space, did })
+export async function removeMember(agent, space, did, { me } = {}) {
+  const p = assertOwnGroup(space, me)
+  if (did === p.authority) return
+  await agent.com.atproto.memberspace.removeMember({ space, did })
+}
+
+/**
+ * Who is in an app-made group: its authority first, then its members.
+ *
+ * The owner reads the member list itself (listMembers); anyone else reads
+ * the list the owner publishes, the `com.atproto.memberspace.member` records
+ * in the authority's repo there (rkey = the member's DID, mapped back with
+ * recordKeyToDid). Either way the writer set says who has joined (written
+ * anything there, the Join's membership record included): someone added who
+ * hasn't joined is shown to the owner alone.
+ *
+ * Resolves `{ members: [{ did, joined, owner }], partial }`. `joined` is
+ * null for the owner's own list when the writer set couldn't be read (who is
+ * in it is still known). Throws when nothing could be read.
+ */
+export async function loadGroupMembers(oauthClient, space, { me = null } = {}) {
+  const p = parseSpaceUri(space)
+  if (!p || groupKindOf(space) !== 'own') throw new Error('Not a group this app made')
+  const authority = p.authority
+  const owner = !!me && authority === me
+  let read = null
+  let readError = null
+  try {
+    read = await readAcrossMembers(oauthClient, space, [MEMBER_COLLECTION], { dids: [authority] })
+  } catch (e) {
+    readError = e
+  }
+  let dids
+  if (owner) {
+    dids = (await listMembers(oauthClient.agent, space)).map((m) => m.did)
+  } else {
+    if (readError) throw readError
+    dids = (read?.records || []).filter((r) => r?.collection === MEMBER_COLLECTION && r.did === authority && r.rkey).map((r) => recordKeyToDid(r.rkey))
+  }
+  const writers = read ? new Set(read.writers || []) : null
+  const members = [{ did: authority, joined: true, owner: true }]
+  const seen = new Set([authority])
+  for (const did of dids) {
+    if (!did || !String(did).startsWith('did:') || seen.has(did)) continue
+    seen.add(did)
+    const joined = writers ? writers.has(did) : null
+    if (!owner && !joined) continue
+    members.push({ did, joined, owner: false })
+  }
+  return { members, partial: !!read?.partial || (owner && !!readError) }
 }
 
 // ---- records (the caller's own repo in a space) ----
@@ -277,21 +409,17 @@ export async function deleteSpaceRecord(agent, space, did, collection, rkey) {
   await agent.com.atproto.space.deleteRecord({ space, repo: did, collection, rkey })
 }
 
-export async function getSpaceRecord(agent, space, did, collection, rkey) {
-  const res = await agent.com.atproto.space.getRecord({ space, repo: did, collection, rkey })
-  return res?.data || null
-}
-
 /**
- * One collection from one repo in a space, as { uri, cid, rkey, value } — the
+ * One collection from one repo in a space, as { uri, cid, rkey, value }: the
  * same shape loadTrackersOfKind returns for the public repo, so callers can
- * treat the two interchangeably.
+ * treat the two interchangeably. Your own repo only (by OAuth); another
+ * member's needs a credential (readAcrossMembers).
  */
 export async function listSpaceRecords(agent, space, did, collection) {
   const out = []
   let cursor
-  do {
-    const res = await agent.com.atproto.space.listRecords({ space, repo: did, collection, limit: 100, cursor })
+  for (let page = 0; page < 50; page++) {
+    const res = await agent.com.atproto.space.listRecords({ space, repo: did, collection, limit: 100, ...(cursor ? { cursor } : {}) })
     for (const r of res?.data?.records || []) {
       out.push({
         uri: `${space}/${did}/${r.collection || collection}/${r.rkey}`,
@@ -303,29 +431,194 @@ export async function listSpaceRecords(agent, space, did, collection) {
         value: r.value ?? null,
       })
     }
-    cursor = res?.data?.cursor
-  } while (cursor)
+    const next = res?.data?.cursor
+    if (!next || next === cursor) break
+    cursor = next
+  }
   return out
 }
 
 // ---- reads across members ----
 
+// Who hears how each read through the backend went: state/spaceStore.js
+// keeps `refusedBySpace` from it (a group that refused you isn't offered for
+// new data). One listener at a time; it is told (space, code | null): null
+// for a read that came back, the refusal's code for a refusal, nothing for a
+// failure that said neither (offline, a 5xx).
+let _onRead = null
+export function onSpaceRead(fn) {
+  _onRead = typeof fn === 'function' ? fn : null
+}
+function noteRead(space, code) {
+  try {
+    _onRead?.(space, code)
+  } catch {}
+}
+
 /**
- * Every member's records for the given collections in a space.
+ * Every writer's records for the given collections in a space.
  *
- * Runs in the backend, which holds the DPoP key the space credential is bound
- * to. Returns { records, members, partial, failures }; `partial` is true when a
- * member's host couldn't be read, and the caller must surface that rather than
- * present a short list as the whole group.
+ * Runs in the backend, which does the space credential exchange
+ * (oauth-client-backend.js#readSpace). Resolves `{ records, writers,
+ * partial, truncated, failures }`: `partial` is true when a writer's host
+ * couldn't be read, and the caller must surface that rather than present a
+ * short list as the whole group. A refusal throws (`code: 'SpaceRefused'`,
+ * `refused`), as does anything that isn't one of this app's space types.
  */
 export async function readAcrossMembers(oauthClient, space, collections, opts = {}) {
   if (!oauthClient?.readSpace) throw new Error('Space reads are not available')
-  return oauthClient.readSpace(space, collections, opts)
+  if (!isAppSpaceType(parseSpaceUri(space)?.type)) {
+    throw Object.assign(new Error('Not one of this app’s spaces'), { code: 'SpaceRefused', refused: 'app-refused', status: 200 })
+  }
+  try {
+    const out = await oauthClient.readSpace(space, collections, opts)
+    noteRead(space, null)
+    return out
+  } catch (e) {
+    if (e?.code === 'SpaceRefused') noteRead(space, e.refused || null)
+    throw e
+  }
 }
 
-/** Convenience: is this URI a space this account is the authority for? */
+/** Convenience: is this URI a group this app made, and is this account its owner? */
 export function isOwnSpace(spaceUri, did) {
-  return parseSpaceUri(spaceUri)?.authority === did
+  return groupKindOf(spaceUri) === 'own' && !!did && parseSpaceUri(spaceUri)?.authority === did
+}
+
+// ---- groups on a group host (Open Social) ----
+
+// Only an https: address, so a group's site link can't run script.
+function safeSite(url) {
+  try {
+    const u = new URL(String(url))
+    return u.protocol === 'https:' ? u.toString() : null
+  } catch {
+    return null
+  }
+}
+
+/**
+ * The group row's hosted part from a group host's getGroup answer
+ * (state/spaceStore.js's row, design §6.4), plus its roster. `basic` is the
+ * same group as getActorGroups listed it (memberCount, url), when it did.
+ * The app's space is found by its exact URI, never by type: an admin could
+ * make another space of the same type under another key.
+ */
+export function hostedPartFrom(view, { host = null, basic = null } = {}) {
+  const g = view?.group || {}
+  const did = g.did || basic?.did || null
+  const uri = hostedSpaceUri(did)
+  const spaces = Array.isArray(view?.spaces) ? view.spaces : []
+  const space = uri ? spaces.find((s) => s?.uri === uri) || null : null
+  const readableBy = Array.isArray(space?.readableBy) ? space.readableBy.map(String) : null
+  const viewer = g.viewer && typeof g.viewer === 'object' ? g.viewer : null
+  const roster = (Array.isArray(view?.members) ? view.members : [])
+    .map((m) => ({
+      did: m?.actor?.did || null,
+      handle: m?.actor?.handle || null,
+      name: String(m?.actor?.displayName || '').trim() || null,
+      roles: Array.isArray(m?.roles) ? m.roles.map(String) : [],
+      joined: true,
+    }))
+    .filter((m) => typeof m.did === 'string' && m.did.startsWith('did:'))
+  const handle = g.handle || basic?.handle || null
+  const count = Number.isFinite(basic?.memberCount) ? basic.memberCount : roster.length || null
+  return {
+    did,
+    uri,
+    handle,
+    name: String(g.displayName || basic?.displayName || handle || '').trim(),
+    url: safeSite(g.url || basic?.url) || (handle ? `https://${handle}` : null),
+    host: host || basic?.host || null,
+    canAdd: !!viewer && Array.isArray(viewer.actions) && viewer.actions.includes('space.create'),
+    added: !!space,
+    // Private only while the host says who reads it and that isn't anyone.
+    private: !!space && !!readableBy && !readableBy.includes('public'),
+    open: !!readableBy && readableBy.includes('public'),
+    access: space ? { readableBy, writableBy: Array.isArray(space.writableBy) ? space.writableBy : null, credentialScopes: Array.isArray(space.credentialScopes) ? space.credentialScopes : null } : null,
+    memberCount: count,
+    deactivated: !!g.deactivated,
+    // The host listed you as a member (null: it didn't say).
+    vouched: viewer ? !!viewer.member : null,
+    roster,
+  }
+}
+
+/** A group host's roster for one group: [{ did, handle, name, roles, joined }]. */
+export async function loadHostedRoster(oauthClient, groupDid) {
+  if (!oauthClient?.groupHost) throw new Error('Group hosts are not available')
+  const view = await oauthClient.groupHost('getGroup', { group: groupDid })
+  return hostedPartFrom(view).roster
+}
+
+// At most this many group host calls at a time.
+const HOST_CONCURRENCY = 4
+async function mapLimit(items, n, fn) {
+  const out = new Array(items.length)
+  let next = 0
+  const run = async () => {
+    while (next < items.length) {
+      const i = next++
+      out[i] = await fn(items[i], i)
+    }
+  }
+  await Promise.all(Array.from({ length: Math.min(n, items.length) }, run))
+  return out
+}
+
+/**
+ * The Open Social groups you're in, as group rows' hosted parts: every group
+ * the configured hosts list for you (getActorGroups), then each one's detail
+ * (getGroup, at most four at a time). `also` names groups to read the detail
+ * of even if the host doesn't list them (a hosted space your own PDS lists,
+ * whose group you may have left on its site, or that was switched off).
+ * `all: false` reads only those, without asking which groups you're in
+ * (the lookup is off, but you hold data in a group of theirs).
+ *
+ * Resolves `{ rows, truncated }`. A row whose detail failed keeps what the
+ * list said and carries `detail: 'error'`; one the host refused carries
+ * `refused` (unknown-host: the group isn't on a host this app knows). The
+ * list itself failing throws.
+ */
+export async function loadHostedGroups(oauthClient, { also = [], all = true } = {}) {
+  if (!oauthClient?.groupHost) throw new Error('Group hosts are not available')
+  const listed = all ? await oauthClient.groupHost('getActorGroups', {}) : { groups: [], truncated: false }
+  const basics = new Map()
+  for (const g of Array.isArray(listed?.groups) ? listed.groups : []) {
+    if (typeof g?.did === 'string' && g.did.startsWith('did:') && !basics.has(g.did)) basics.set(g.did, g)
+  }
+  const dids = [...basics.keys()]
+  for (const d of also || []) if (typeof d === 'string' && d.startsWith('did:') && !basics.has(d) && !dids.includes(d)) dids.push(d)
+  const rows = await mapLimit(dids, HOST_CONCURRENCY, async (did) => {
+    const basic = basics.get(did) || null
+    try {
+      const view = await oauthClient.groupHost('getGroup', { group: did })
+      return { ...hostedPartFrom(view, { basic }), listed: !!basic, detail: 'ready' }
+    } catch (e) {
+      const part = hostedPartFrom({ group: { did } }, { basic })
+      return { ...part, listed: !!basic, detail: e?.code === 'GroupRefused' ? 'refused' : 'error', refused: e?.code === 'GroupRefused' ? e.refused || null : null }
+    }
+  })
+  return { rows, truncated: !!listed?.truncated }
+}
+
+/** One group's hosted part, read afresh (a group page opened from a link). */
+export async function loadHostedGroup(oauthClient, groupDid) {
+  if (!oauthClient?.groupHost) throw new Error('Group hosts are not available')
+  const view = await oauthClient.groupHost('getGroup', { group: groupDid })
+  return { ...hostedPartFrom(view), listed: false, detail: 'ready' }
+}
+
+/**
+ * Add this app's space to an Open Social group (a member holding the group's
+ * space.create action; the host decides). Resolves `{ uri }`; throws a
+ * `GroupRefused` with `refused: 'stuck'` when the host says it exists but the
+ * group doesn't list it (half made, or removed on the group's site).
+ */
+export async function addAppToGroup(oauthClient, groupDid) {
+  if (!oauthClient?.groupHost) throw new Error('Group hosts are not available')
+  const out = await oauthClient.groupHost('createSpace', { group: groupDid })
+  return { uri: out?.uri || hostedSpaceUri(groupDid) }
 }
 
 // ---- loading the app's own data out of a space ----
@@ -386,7 +679,9 @@ async function loadOwnSpaceCollection(agent, did, space, collection) {
  * dropped support mid-session, can't take the public-repo load down with it.
  * But empty is not the same as absent: every collection whose read failed is
  * named in `failed` (NSIDs), so the caller can keep what it already holds for
- * it and never read a blip as "this record was deleted".
+ * it and never read a blip as "this record was deleted". A personal space
+ * holds no challenges or participants (its type doesn't declare them), so
+ * those aren't read there.
  */
 export async function loadSpaceBundle(agent, did, space) {
   const failed = []
@@ -395,6 +690,8 @@ export async function loadSpaceBundle(agent, did, space) {
       failed.push(collection)
       return empty
     })
+  const group = !!groupKindOf(space)
+  const none = Promise.resolve([])
   const [trackers, entriesByTracker, folders, challenges, participations] = await Promise.all([
     loadSpaceTrackers(agent, did, space, {
       onError: (substrate) => {
@@ -407,20 +704,25 @@ export async function loadSpaceBundle(agent, did, space) {
     }),
     read(TRACKER_COLLECTIONS.entry, loadSpaceEntriesByTracker(agent, did, space), {}),
     read(TRACKER_COLLECTIONS.folder, loadSpaceFolders(agent, did, space), []),
-    read(TRACKER_COLLECTIONS.challenge, loadOwnSpaceCollection(agent, did, space, TRACKER_COLLECTIONS.challenge), []),
-    read(TRACKER_COLLECTIONS.challengeParticipant, loadOwnSpaceCollection(agent, did, space, TRACKER_COLLECTIONS.challengeParticipant), []),
+    group ? read(TRACKER_COLLECTIONS.challenge, loadOwnSpaceCollection(agent, did, space, TRACKER_COLLECTIONS.challenge), []) : none,
+    group ? read(TRACKER_COLLECTIONS.challengeParticipant, loadOwnSpaceCollection(agent, did, space, TRACKER_COLLECTIONS.challengeParticipant), []) : none,
   ])
   return { space, trackers, entriesByTracker, folders, challenges, participations, failed: [...new Set(failed)] }
 }
 
 /**
- * A group challenge's whole field: every member's participant record, the
+ * A group challenge's whole field: every writer's participant record, the
  * trackers they bound, and their entries.
  *
  * This is the private leaderboard's data source. It exists because permissioned
  * repos never reach the firehose, so the Supabase AppView that powers public
- * leaderboards has nothing to index — the standings have to be assembled from
+ * leaderboards has nothing to index: the standings have to be assembled from
  * the member repos directly, which is what the backend credential path does.
+ *
+ * An entry counts only for a tracker in its own writer's repo (the record's
+ * `did` is the tracker URI's author), as the public board's SQL has
+ * `e.did = p.did`: a member can't log onto someone else's tracker. The
+ * participant-to-tracker check is useSpaceLeaderboard's.
  */
 export async function loadSpaceChallengeField(oauthClient, space, substrate) {
   const trackerCollection = TRACKER_COLLECTIONS[substrate]
@@ -430,18 +732,22 @@ export async function loadSpaceChallengeField(oauthClient, space, substrate) {
     ...(trackerCollection ? [trackerCollection] : []),
   ]
   const out = await readAcrossMembers(oauthClient, space, collections)
-  const records = out?.records || []
+  const records = (out?.records || []).filter((r) => r && typeof r.did === 'string' && r.value)
 
   const participants = records.filter((r) => r.collection === TRACKER_COLLECTIONS.challengeParticipant)
-  const trackers = records.filter((r) => r.collection === trackerCollection)
+  // A tracker only under its own author's URI (the backend builds the URI
+  // from the writer's DID; a mismatch is a record that isn't what it says).
+  const trackers = records.filter((r) => r.collection === trackerCollection && parseSpaceUri(r.uri)?.did === r.did)
   const entriesByTracker = {}
   for (const r of records) {
     if (r.collection !== TRACKER_COLLECTIONS.entry) continue
     const t = r.value?.tracker
-    if (!t) continue
+    if (typeof t !== 'string') continue
+    const owner = parseSpaceUri(t)
+    if (!owner || owner.spaceUri !== space || owner.did !== r.did) continue
     ;(entriesByTracker[t] ||= []).push(r)
   }
   for (const t of Object.keys(entriesByTracker)) entriesByTracker[t].sort(byEntryTime)
 
-  return { participants, trackers, entriesByTracker, partial: !!out?.partial, members: out?.members || [] }
+  return { participants, trackers, entriesByTracker, partial: !!out?.partial, truncated: !!out?.truncated, writers: out?.writers || [] }
 }

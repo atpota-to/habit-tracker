@@ -10,7 +10,9 @@
  *
  * Config (env):
  *   STRIPE_SECRET_KEY               sk_… secret key
- *   STRIPE_WEBHOOK_SECRET           whsec_… (webhook signature verification)
+ *   STRIPE_WEBHOOK_SECRET           whsec_… (webhook signature verification;
+ *                                   required: without it the webhook refuses
+ *                                   every event with a 503)
  *   STRIPE_PRICE_MONTHLY            price_… for the monthly supporter plan
  *   STRIPE_PRICE_YEARLY            price_… for the yearly supporter plan
  * (Any additional plans can be added to PLAN_ENV below.)
@@ -59,7 +61,29 @@ function planForPriceId(priceId) {
   return null;
 }
 
+/**
+ * The plan a subscription pays for: the first of its items on one of our
+ * configured prices, or null when none is (any other recurring price in the
+ * Stripe account is not a supporter plan).
+ */
+function planForSubscription(subscription) {
+  for (const item of subscription?.items?.data || []) {
+    const plan = planForPriceId(item?.price?.id);
+    if (plan) return plan;
+  }
+  return null;
+}
+
 const SUPPORTERS_TABLE = 'trackerapp_supporters';
+
+/** The code on the error endSupporterSubscription throws when it couldn't write. */
+const SUPPORTER_WRITE_FAILED = 'SUPPORTER_WRITE_FAILED';
+
+function supporterWriteError(message) {
+  const err = new Error(`Couldn't save supporter status: ${message}`);
+  err.code = SUPPORTER_WRITE_FAILED;
+  return err;
+}
 
 /**
  * Upsert a supporter row keyed by DID. Only overwrites the fields provided
@@ -81,6 +105,50 @@ async function upsertSupporter(did, fields) {
     return false;
   }
   return true;
+}
+
+/**
+ * A subscription stopped paying: turn the DID's row off, but only while the row
+ * still tracks that subscription. That is one UPDATE ... WHERE did AND
+ * stripe_subscription, a compare-and-set, so an older subscription ending (or
+ * its event arriving late) never turns off the newer one that replaced it,
+ * even when the two events are handled at once. A row no subscription tracks
+ * (a supporter added by hand) is never touched.
+ *
+ * With no row for the DID at all, `recordIfMissing` (fields) inserts one as
+ * inactive, never over a row that exists: a first subscription that has not
+ * paid yet still leaves its ids for later. Pass null to record nothing.
+ *
+ * Returns 'ended', 'recorded' or 'kept' (nothing changed: the row tracks
+ * another subscription, or there was nothing to record). Throws
+ * (err.code === SUPPORTER_WRITE_FAILED) when it couldn't write,
+ * so the webhook answers 500 and Stripe sends the event again.
+ */
+async function endSupporterSubscription(did, subscriptionId, recordIfMissing = null) {
+  if (!did || !subscriptionId) return 'kept';
+  const supabase = getSupabaseClient();
+  if (!supabase) throw supporterWriteError('Supabase unavailable');
+  const updatedAt = new Date().toISOString();
+
+  const { data: ended, error } = await supabase
+    .from(SUPPORTERS_TABLE)
+    .update({ status: 'inactive', updated_at: updatedAt })
+    .eq('did', did)
+    .eq('stripe_subscription', subscriptionId)
+    .select('did');
+  if (error) throw supporterWriteError(error.message);
+  if (ended && ended.length) return 'ended';
+  if (!recordIfMissing) return 'kept';
+
+  const { data: inserted, error: insertError } = await supabase
+    .from(SUPPORTERS_TABLE)
+    .upsert(
+      { did, ...recordIfMissing, status: 'inactive', stripe_subscription: subscriptionId, updated_at: updatedAt },
+      { onConflict: 'did', ignoreDuplicates: true }
+    )
+    .select('did');
+  if (insertError) throw supporterWriteError(insertError.message);
+  return inserted && inserted.length ? 'recorded' : 'kept';
 }
 
 /** The code on the error getSupporter throws when it couldn't read the row. */
@@ -156,9 +224,12 @@ module.exports = {
   isStripeConfigured,
   priceIdForPlan,
   planForPriceId,
+  planForSubscription,
   upsertSupporter,
+  endSupporterSubscription,
   getSupporter,
   SUPPORTER_READ_FAILED,
+  SUPPORTER_WRITE_FAILED,
   resolveUserDid,
   PLAN_ENV,
 };

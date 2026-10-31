@@ -30,7 +30,7 @@ if (process.env.CHECK_GROUPS_CHILD !== '1') {
 const { buildFixture, ARTBOARD_NOW, PREVIEW_DID } = await import('./preview/fixture.mjs')
 const G = await import('../src/utils/groups.js')
 const E = await import('../src/utils/challengeEdit.js')
-const { challengeProgressFor } = await import('../src/utils/challenge.js')
+const { challengeProgressFor, challengeLifecycle } = await import('../src/utils/challenge.js')
 const { deriveGoalStatus } = await import('../src/utils/goals.js')
 const { substrateOf } = await import('../src/constants/kinds.js')
 
@@ -108,6 +108,37 @@ check('the window in local days (D12 "13 days left")', () => {
   eq(G.phaseOf(autumn.value, new Date('2026-11-01T00:10')), 'ended')
   eq(G.whenWords(autumn.value, new Date('2026-11-02T09:00')), 'Ended')
   eq(G.whenWords(november.value, new Date('2026-10-31T10:00')), 'Starts tomorrow')
+})
+
+check('challengeLifecycle runs the first and last day whole, as phaseOf does', () => {
+  // The days are stored at noon UTC; read as instants, Autumn kilometres
+  // would end at noon on 31 October and November would start at noon.
+  const moments = [
+    [autumn, '2026-10-31T21:00', 'active'],
+    [autumn, '2026-11-01T00:10', 'ended'],
+    [november, '2026-11-01T08:00', 'active'],
+    [november, '2026-10-31T23:30', 'upcoming'],
+  ]
+  for (const [c, at, want] of moments) {
+    const when = new Date(at)
+    eq([challengeLifecycle(c.value, when), G.phaseOf(c.value, when)], [want, want], `${c.value.name} at ${at}`)
+  }
+})
+
+check('an ended challenge is scored as it stood at its close', () => {
+  const two = (d) => `${d}`.padStart(2, '0')
+  const days = (from, to, value) => Array.from({ length: to - from + 1 }, (_, i) => ({ value: { date: `2026-10-${two(from + i)}`, value } }))
+  const t = { uri: 'at://x/to.atpota.tracker.number/s', value: { inputMethod: 'toggle', scale: 0 }, substrate: 'number' }
+  const streak = { substrate: 'number', startDate: G.dayIso('2026-10-01'), endDate: G.dayIso('2026-10-20'), goal: { type: 'streak', cadence: { frequency: 'daily' } } }
+  const later = new Date('2026-10-31T12:00')
+  const a = challengeProgressFor(streak, t, days(1, 31, 1), { substrateOf, deriveGoalStatus, now: later })
+  const b = challengeProgressFor(streak, t, days(15, 31, 1), { substrateOf, deriveGoalStatus, now: later })
+  eq([a.current, b.current], [20, 6], 'every day of the window, and its last six')
+  eq(G.rankRows([{ id: 'A', current: a.current }, { id: 'B', current: b.current }], streak).map((r) => r.rank), [1, 2], 'they do not tie')
+  const cap = { substrate: 'number', startDate: G.dayIso('2026-10-01'), endDate: G.dayIso('2026-10-20'), goal: { type: 'limit', targetValue: 2, cadence: { frequency: 'weekly' } } }
+  eq(challengeProgressFor(cap, t, days(1, 20, 9), { substrateOf, deriveGoalStatus, now: later }).met, false, 'over the cap in its last week is not met')
+  const during = challengeProgressFor(streak, t, days(1, 31, 1), { substrateOf, deriveGoalStatus, now: new Date('2026-10-10T12:00') })
+  eq(during.current, 10, 'while it runs, read now')
 })
 
 check('a stored day reads the same in every zone and every reader', () => {

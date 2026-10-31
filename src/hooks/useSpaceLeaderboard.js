@@ -6,6 +6,7 @@ import { substrateOf } from '../constants/kinds.js'
 import { deriveGoalStatus } from '../utils/goals.js'
 import { spaceOf, useTrackers } from '../state/trackerStore.js'
 import { useSync } from '../state/syncStore.js'
+import { fieldPlaces } from '../utils/spacesView.js'
 
 const NONE = []
 // How long the outbox must stay drained before a re-read, so a write that is
@@ -39,10 +40,22 @@ function placeSignature(mine, entries) {
  * the outbox. The field is read again once those writes are up, so the
  * others' rows are fresh as well.
  *
- * Returns { rows, loading, partial, error, retry }. `partial` means at least
- * one member's host didn't answer — the board is incomplete and must say so
- * rather than present a short list as the final word. `retry()` reads it
- * again (a Try again).
+ * Each member is scored only from their own: a participant record counts
+ * only with a tracker in the same writer's repo in this space (its URI's
+ * author is the participant's DID), and only that writer's entries on it
+ * (spaceService#loadSpaceChallengeField), as the public board's SQL has
+ * `e.did = p.did`. A member can't take another's score or log onto their
+ * tracker. One row per member (their latest participant record). The name
+ * a participant record carries is self-declared, so it is never shown:
+ * `displayName` is null and the board names each member from the group's
+ * roster or their profile (useGroups#useGroupBoard).
+ *
+ * Returns { rows, loading, partial, error, refused, retry }. `partial` means
+ * at least one member's host didn't answer (or a cap was hit): the board is
+ * incomplete and must say so rather than present a short list as the final
+ * word. `refused` is the refusal's code when the read was refused (the
+ * group isn't open to you any more…), never an empty board. `retry()` reads
+ * it again (a Try again).
  */
 export function useSpaceLeaderboard(challenge) {
   const { oauthClient, session } = useAuth()
@@ -53,7 +66,7 @@ export function useSpaceLeaderboard(challenge) {
   const substrate = challenge?.value?.substrate
   const uri = challenge?.uri
 
-  const [state, setState] = useState({ field: null, loading: false, partial: false, error: null })
+  const [state, setState] = useState({ field: null, loading: false, partial: false, error: null, refused: null })
   const [reads, setReads] = useState(0)
 
   // Your place in it on this device.
@@ -81,20 +94,21 @@ export function useSpaceLeaderboard(challenge) {
   useEffect(() => {
     if (!space || !uri || !oauthClient?.readSpace) {
       readWith.current = null
-      setState({ field: null, loading: false, partial: false, error: null })
+      setState({ field: null, loading: false, partial: false, error: null, refused: null })
       return undefined
     }
     let alive = true
     readWith.current = signature
-    setState((s) => ({ ...s, loading: true, error: null }))
+    setState((s) => ({ ...s, loading: true, error: null, refused: null }))
 
     // Boards of the same (space, substrate) that mount together share one read.
     loadSpaceFieldShared(oauthClient, space, substrate)
       .then((field) => {
-        if (alive) setState({ field, loading: false, partial: field.partial, error: null })
+        if (alive) setState({ field, loading: false, partial: !!field.partial || !!field.truncated, error: null, refused: null })
       })
       .catch((e) => {
-        if (alive) setState((s) => ({ field: s.field, loading: false, partial: s.partial, error: e.message }))
+        const refused = e?.code === 'SpaceRefused' ? e.refused || null : null
+        if (alive) setState((s) => ({ field: refused ? null : s.field, loading: false, partial: s.partial, error: e.message || 'error', refused }))
       })
 
     return () => {
@@ -109,25 +123,20 @@ export function useSpaceLeaderboard(challenge) {
     if (!space || !uri || !challenge?.value) return []
     const score = (tracker, entries) =>
       tracker ? challengeProgressFor(challenge.value, { ...tracker, substrate }, entries || [], { substrateOf, deriveGoalStatus }) : null
-    const byUri = new Map((field?.trackers || []).map((t) => [t.uri, t]))
     // Once the store has loaded, it is the word on your own place: the field
     // may not have caught up with a join, a leave or a log on this device.
     const local = ready && !!myDid
-    const out = (field?.participants || [])
-      .filter((p) => p.value?.challenge === uri && !(local && p.did === myDid))
-      .map((p) => {
-        const tracker = byUri.get(p.value?.tracker)
-        return {
-          did: p.did,
-          displayName: p.value?.displayName || null,
-          trackerUri: p.value?.tracker || null,
-          status: tracker ? score(tracker, field.entriesByTracker[tracker.uri]) : null,
-        }
-      })
+    // Each member scored only from their own tracker and entries (space-board-1).
+    const out = fieldPlaces(field, { space, challengeUri: uri, skip: local ? myDid : null }).map((p) => ({
+      did: p.did,
+      displayName: null,
+      trackerUri: p.trackerUri,
+      status: p.tracker ? score(p.tracker, p.entries) : null,
+    }))
     if (local && mine && field) {
       out.push({
         did: myDid,
-        displayName: mine.value?.displayName || null,
+        displayName: null,
         trackerUri: mine.value?.tracker || null,
         status: score(myTracker, myEntries),
       })
@@ -138,5 +147,5 @@ export function useSpaceLeaderboard(challenge) {
   }, [state.field, space, uri, challenge?.value, substrate, ready, myDid, signature])
 
   const retry = useCallback(() => setReads((n) => n + 1), [])
-  return { rows, loading: state.loading, partial: state.partial, error: state.error, retry }
+  return { rows, loading: state.loading, partial: state.partial, error: state.error, refused: state.refused, retry }
 }

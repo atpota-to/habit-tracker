@@ -777,7 +777,7 @@ Extending doc 21 §3.1:
 
 ```
 TrackerKit/Intelligence/                 Foundation only; unit-tested on Linux
-  LogCatalog.swift        CatalogTracker (alias, uri, name, shape), LogCatalog.build(from:) (= loggableTrackers rules)
+  LogCatalog.swift        CatalogTracker (alias, uri, name, shape), LogCatalog.build(from:) (agentInstructions' `loggable` rules, space trackers kept)
   ProposedLog.swift       ProposedLog, DayRef, RowValue
   LogValidation.swift     scale (toStored), checkGuardrail, ranges, vocab, clamps → [ValidatedLog]
   QuickParse.swift        deterministic fallback for "Log in words"
@@ -911,12 +911,20 @@ the on-device unavailable states. That the same items remain in 27 is
 Trackers search fields. Doc 21's App Intent can open it too (§11.9). Its
 place in Concept D needs an artboard (open question 1).
 
-**Catalog.** `LogCatalog.build(from: store)` keeps the trackers an agent may
-log. Those are the rules of `utils/agentInstructions.js#loggableTrackers`:
+**Catalog.** `LogCatalog.build(from: store)` keeps the trackers the model may
+log:
 
 - `number`, `time`, `list` or `dataset` substrate;
 - not archived;
 - not connected, since connected trackers log themselves.
+
+These are the `loggable` rules of `utils/agentInstructions.js`, without the
+space exclusion its `loggableTrackers` adds on `origin/main`: an outside
+agent writes public records straight to the public repo, where a record
+naming a space tracker would publish the space (the leak rule), so Agent
+access leaves space trackers out. Here every write goes through
+`TrackerStore`, which writes a space tracker's entry into its space, so a
+space tracker stays in the catalog (rule 6 above).
 
 Each tracker gets a short alias (`t1…tN`) and a one-line description. The
 line always comes from the record's configuration, never from its
@@ -1625,7 +1633,8 @@ All use `’` (doc 12 §12.3 item 2), no exclamation marks and no em dashes.
 ## 16. Testing
 
 1. **Linux (`swift test`, TrackerKit).** Cover every pure piece:
-   - `LogCatalog.build` honours the loggable rules;
+   - `LogCatalog.build` honours the loggable rules (an archived, a connected
+     and a project tracker are left out; a space tracker is kept);
    - `LogValidation` handles scale, guardrails, unit conversion, the
      note-substring check and days;
    - `QuickParse` vectors;
@@ -1933,3 +1942,15 @@ Residual concerns:
   per-device variant assignment and `.vision` on `core3` all remain open.
 - The `supportsImageGeneration` name from session 375 has no DocC page;
   only `supportsImagePlayground` [18.1] is documented.
+
+### Refresh against the web, 2026-10-31
+
+Checked against `origin/main` (efc5032) from the baseline 80b1978.
+`utils/agentInstructions.js#loggableTrackers` now also leaves out space
+trackers (for an outside agent that writes public records, the leak rule).
+§11.1's catalog no longer cites that function as its rule: it keeps the
+`loggable` rules (substrate, not archived, not connected) and keeps space
+trackers, since every write here goes through `TrackerStore` (rule 6); the
+§10.1's file list and §16's test say the same. `utils/spec.js` is
+unchanged; `utils/trackerDraft.js` and `constants/kinds.js` changed only in
+comments.

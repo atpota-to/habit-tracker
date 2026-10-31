@@ -15,6 +15,9 @@ process.env.TZ = 'Europe/London'
 import * as J from '../src/utils/journal.js'
 import * as D from '../src/utils/dashboard.js'
 import * as E from '../src/utils/entryActions.js'
+import * as I from '../src/utils/images.js'
+import { TYPE_WORDS } from '../src/utils/charts.js'
+import { readFileSync } from 'node:fs'
 
 let failures = 0
 let checks = 0
@@ -252,6 +255,29 @@ group('charts: the sheet’s draft and the record it writes', () => {
   for (const list of [D.RANGES, D.PERIODS, D.AGGREGATIONS, D.STATS]) for (const o of list) plain(o.label, 'option')
 })
 
+group('charts: every kind and setting the sheet writes, the widget lexicon declares', () => {
+  const lex = JSON.parse(readFileSync(new URL('../lexicons/to.atpota.tracker.dashboard.widget.json', import.meta.url), 'utf8'))
+  const kinds = lex.defs.main.record.properties.type.enum
+  for (const sub of ['number', 'time', 'list', 'dataset', 'game']) {
+    for (const k of TYPE_WORDS(sub, 'area')) ok(kinds.includes(k.id), `${sub}: "${k.id}" is a declared chart kind`)
+  }
+  const props = lex.defs.config.properties
+  const written = [
+    D.draftFields({ ...D.defaultDraft(garden), type: 'distribution' }, garden),
+    D.draftFields({ ...D.defaultDraft(reading), type: 'distribution' }, reading),
+    D.draftFields(D.defaultDraft(strength), strength),
+    D.draftFields({ ...D.defaultDraft(strength), source: 'field:reps', type: 'stat' }, strength),
+    D.draftFields(D.defaultDraft(run), run),
+  ]
+  for (const f of written) {
+    ok(kinds.includes(f.type), `${f.type} is declared`)
+    for (const [k, v] of Object.entries(f.config)) {
+      ok(k in props, `config.${k} is declared`)
+      if (props[k]?.enum) ok(props[k].enum.includes(v), `config.${k} "${v}" is one the lexicon allows`)
+    }
+  }
+})
+
 group('charts: tiles', () => {
   // Run: 10 km every other day for 60 days.
   const runVals = Array.from({ length: 60 }, (_, i) => (i % 2 ? 10 : null))
@@ -443,6 +469,44 @@ group('charts: a figure is as of the moment given, never the real clock (P6.18)'
   const lineLater = D.widgetTile({ value: { type: 'line', tracker: daily.uri, config: { rangeDays: 7 } } }, daily, done, later)
   ok(lineLater.note === 'Nothing logged yet.' || /Nothing/.test(lineLater.alt || lineLater.note), `a week on, the last 7 days have nothing: ${lineLater.note} / ${lineLater.alt}`)
 })
+
+group('photos: only a format with no metadata goes up as it is', () => {
+  // The blobs are public: a JPEG, HEIC or WebP can carry its GPS location in EXIF.
+  for (const type of ['image/jpeg', 'image/heic', 'image/heif', 'image/webp', '']) ok(I.keepsOriginal(type, null) === false, `${type || 'no type'} is always redrawn`)
+  ok(I.keepsOriginal('image/gif', null) === true, 'a GIF keeps its format')
+  const chunk = (t, data = []) => [0, 0, 0, data.length, ...[...t].map((c) => c.charCodeAt(0)), ...data, 0, 0, 0, 0]
+  const png = (...chunks) => new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, ...chunk('IHDR', Array(13).fill(0)), ...chunks.flat(), ...chunk('IDAT', [1, 2, 3]), ...chunk('IEND')])
+  ok(I.keepsOriginal('image/png', png()) === true, 'a PNG with no metadata keeps its format')
+  for (const t of ['eXIf', 'tEXt', 'iTXt', 'zTXt', 'tIME', 'caBX']) ok(I.keepsOriginal('image/png', png(chunk(t, [1, 2]))) === false, `a PNG with ${t} is redrawn`)
+  ok(I.pngHasMetadata(new Uint8Array([1, 2, 3])) === true, 'bytes that are not a PNG are not vouched for')
+  const whole = png()
+  ok(I.pngHasMetadata(whole.slice(0, whole.length - 12)) === true, 'a PNG cut off before its IEND is not vouched for')
+})
+
+{
+  // A failed PDS lookup (offline, a PLC blip) is not remembered for the session.
+  const was = { fetch: globalThis.fetch, now: Date.now }
+  let up = false
+  let clock = was.now()
+  Date.now = () => clock
+  globalThis.fetch = async () => {
+    if (!up) throw new Error('offline')
+    return { ok: true, json: async () => ({ id: 'did:plc:photos', service: [{ id: '#atproto_pds', type: 'AtprotoPersonalDataServer', serviceEndpoint: 'https://pds.example' }] }) }
+  }
+  const before = failures
+  try {
+    const photo = { image: { ref: { $link: 'bafyphoto' } } }
+    ok((await I.resolveImageUrl('did:plc:photos', photo)) === null, 'offline: no address')
+    up = true
+    clock += 31_000
+    const url = await I.resolveImageUrl('did:plc:photos', photo)
+    ok(url === 'https://pds.example/xrpc/com.atproto.sync.getBlob?did=did%3Aplc%3Aphotos&cid=bafyphoto', `back online, it asks again: ${url}`)
+  } finally {
+    globalThis.fetch = was.fetch
+    Date.now = was.now
+  }
+  console.log(`${failures === before ? '✓' : '✗'} photos: a failed lookup of someone's PDS is asked again`)
+}
 
 console.log(`\n${checks - failures} of ${checks} checks passed`)
 if (failures) process.exit(1)

@@ -75,7 +75,9 @@ export default defineConfig({
         theme_color: '#17161D',
         background_color: '#17161D',
         display: 'standalone',
-        orientation: 'portrait',
+        // Any way up: an installed app on a tablet or a foldable turns to
+        // landscape, where the sidebar layout (from 1000px, spec §4) lives.
+        orientation: 'any',
         start_url: '/',
         scope: '/',
         categories: ['productivity', 'lifestyle', 'health'],

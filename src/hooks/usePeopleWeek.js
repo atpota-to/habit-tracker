@@ -4,27 +4,26 @@
 //
 //   const week = usePeopleWeek(did)  // { byTracker, loading, partial }
 //
-// Their activity is paged newest first by when the AppView indexed it
-// (feedService.loadUserFeed), so the reader keeps paging until a page
-// reaches back past Monday's midnight: everything older was indexed before
-// the week began, so it can't hold an entry for this week. That makes the
-// figures independent of how far the Check-ins tab has paged. A busy
-// account that runs past the page cap is marked `partial`, and the tiles
-// then say "lately" rather than present an undercount as the week's total.
+// One lean read (feedService.loadUserWeek): their public entries dated
+// Monday or later, only the columns the figures need, none of the feed's
+// enrichment. That keeps the figures independent of how far the Check-ins
+// tab has paged. A busy account past the read's cap is marked `partial`, and
+// the tiles then say "lately" rather than present an undercount as the
+// week's total.
 //
 // `byTracker` is `{ [trackerUri]: entry[] }` in the store's entry shape
 // (feedItem.entriesFromItems), this week's entries only. Degrades to empty
 // while the AppView is dark, like every AppView read.
 import { useEffect, useState } from 'react'
 import { useAuth } from './useAuth.js'
-import { loadUserFeed } from '../services/feedService.js'
+import { loadUserWeek, WEEK_ROWS } from '../services/feedService.js'
 import { entriesFromItems } from '../utils/feedItem.js'
 import { weekWindow } from '../utils/dates.js'
 import { markAppViewLive } from './useFriendsAppView.js'
 import { ownBlockRead } from './useOwnRecords.js'
 
-export const WEEK_PAGE = 50
-export const WEEK_MAX_PAGES = 8
+/** The most entries the week's read takes (past it the figures are `partial`). */
+export const WEEK_LIMIT = WEEK_ROWS
 
 const EMPTY = { key: '', byTracker: {}, loading: false, partial: false }
 
@@ -33,7 +32,6 @@ export function usePeopleWeek(did, { active = true, now = new Date() } = {}) {
   const viewerDid = session?.did || null
   const wk = weekWindow(now, now)
   const from = wk.cols[0].key
-  const monday = wk.start.getTime()
   const key = active && did ? `${did}|${from}` : ''
   const [state, setState] = useState(EMPTY)
 
@@ -45,19 +43,8 @@ export function usePeopleWeek(did, { active = true, now = new Date() } = {}) {
     let alive = true
     setState({ key, byTracker: {}, loading: true, partial: false })
     ;(async () => {
-      const items = []
-      let before = null
-      let partial = false
-      for (let page = 0; page < WEEK_MAX_PAGES; page++) {
-        const got = await loadUserFeed({ did, viewerDid, ...ownBlockRead(), limit: WEEK_PAGE, before })
-        if (!alive) return
-        items.push(...got)
-        const last = got[got.length - 1]
-        const lastAt = Date.parse(last?.indexedAt || last?.createdAt || '')
-        if (got.length < WEEK_PAGE || !last?.indexedAt || (Number.isFinite(lastAt) && lastAt < monday)) break
-        before = last.indexedAt
-        if (page === WEEK_MAX_PAGES - 1) partial = true
-      }
+      const { items, partial } = await loadUserWeek({ did, from, viewerDid, ...ownBlockRead(), limit: WEEK_LIMIT })
+      if (!alive) return
       if (items.length) markAppViewLive()
       const thisWeek = items.filter((i) => i?.date && i.date >= from)
       setState({ key, byTracker: entriesFromItems(thisWeek), loading: false, partial })
@@ -65,7 +52,7 @@ export function usePeopleWeek(did, { active = true, now = new Date() } = {}) {
     return () => {
       alive = false
     }
-    // `monday` follows `from`; viewerDid only changes on a new sign-in.
+    // `from` is in the key; viewerDid only changes on a new sign-in.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key, viewerDid])
 

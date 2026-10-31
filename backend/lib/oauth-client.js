@@ -234,7 +234,13 @@ class OAuthClientWrapper {
     } catch (error) {
       console.error('❌ [OAuth Client] Failed to generate login URL:', error);
       console.error('❌ [OAuth Client] Error stack:', error.stack);
-      throw new Error(`Failed to initiate OAuth flow: ${error.message}`);
+      // Keep the authorization server's own code (an OAuthResponseError's
+      // `error`, e.g. invalid_scope from PAR): login.js falls back to the base
+      // scope on it.
+      const wrapped = new Error(`Failed to initiate OAuth flow: ${error.message}`, { cause: error });
+      wrapped.oauthError = typeof error?.error === 'string' ? error.error : undefined;
+      wrapped.oauthErrorDescription = typeof error?.errorDescription === 'string' ? error.errorDescription : undefined;
+      throw wrapped;
     }
   }
 
@@ -256,7 +262,17 @@ class OAuthClientWrapper {
       };
     } catch (error) {
       console.error('❌ OAuth callback error:', error);
-      throw new Error(`Authentication failed: ${error.message}`);
+      // The library's OAuthCallbackError carries the app's own state (the
+      // return address, the handle, whether spaces were asked for) whenever the
+      // state was ours, an `?error=` from the authorization server included;
+      // and a failed token exchange carries the server's code on its cause.
+      // api/oauth/callback.js reads both.
+      const wrapped = new Error(`Authentication failed: ${error.message}`, { cause: error });
+      wrapped.state = typeof error?.state === 'string' ? error.state : null;
+      const cause = error?.cause;
+      wrapped.oauthError = typeof cause?.error === 'string' ? cause.error : undefined;
+      wrapped.oauthErrorDescription = typeof cause?.errorDescription === 'string' ? cause.errorDescription : undefined;
+      throw wrapped;
     }
   }
 

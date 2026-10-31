@@ -5,7 +5,7 @@
  * (utils/boardGroups.js, utils/boardTiles.js#rowReading), the board's tiles
  * (tileModel), a tracker page's head, month, rows and foot
  * (utils/trackerPage.js) and the log sheet's day, picks, write and words
- * (utils/trackerPageLog.js). The figures are the artboards' (D4, D5, D6,
+ * (utils/trackerPageLog.js, screens/log/logSeed.js). The figures are the artboards' (D4, D5, D6,
  * D4b, DD3) at their moment, Sunday 18 October 2026, 20:20.
  *
  *   node scripts/check-trackers.mjs     → exits 0, prints a line per group
@@ -35,6 +35,7 @@ const G = await import('../src/utils/trackerGlyph.js')
 const bt = await import('../src/utils/boardTiles.js')
 const bg = await import('../src/utils/boardGroups.js')
 const lg = await import('../src/utils/trackerPageLog.js')
+const ls = await import('../src/screens/log/logSeed.js')
 const { deriveGoalStatus } = await import('../src/utils/goals.js')
 
 let failures = 0
@@ -215,6 +216,30 @@ await group('the log sheet (D4b)', () => {
   ok(/project/.test(lg.refusalFor(T('Kitchen reno'))), 'a project is ticked on its page')
   eq(lg.loggableTrackers(S.trackers).length, 9, 'the picker leaves the project out')
   ok(!lg.refusalFor(T('Run')), 'Run takes entries')
+})
+
+await group('the log sheet · its day, and what another day re-seeds (screens/log/logSeed.js)', () => {
+  // History's Edit on a number day (no rkey): the day it opened, past midnight too.
+  const late = new Date('2026-10-18T23:59:00')
+  const past = new Date('2026-10-19T00:00:30')
+  const day = lg.dayChoiceFor('2026-10-17', late)
+  const picked = lg.logDateFor('yesterday', null, late)
+  eq(ls.sheetDate({ edit: true, initialDate: '2026-10-17', day, picked, now: late }), '2026-10-17', 'an edit opened at 23:59 is on its day')
+  eq(ls.sheetDate({ edit: true, initialDate: '2026-10-17', day, picked, now: past }), '2026-10-17', 'and stays on it after midnight (not 2026-10-18)')
+  eq(ls.sheetDate({ edit: true, initialDate: '2026-10-18', day: 'today', now: past }), '2026-10-18', 'an edit of today stays on that day')
+  eq(ls.sheetDate({ entry: { value: { date: '2026-10-12' } }, edit: true, initialDate: '2026-10-17', now }), '2026-10-12', 'an entry keeps its own day')
+  eq(ls.sheetDate({ day: 'yesterday', now }), '2026-10-17', 'a new entry follows the day picker')
+  eq(ls.sheetDate({ day: 'pick', picked: '2026-10-14', now }), '2026-10-14', 'a picked day')
+  eq(ls.sheetDate({ day: 'pick', picked: '2026-10-20', now }), null, 'never a future day')
+  // A day change keeps what was typed; only an untouched figure reads the new day's.
+  const at = (date, o = {}) => ({ uri: 'at://me/run', rkey: null, date, found: false, ...o })
+  eq(ls.reseedFor(null, at('2026-10-18')), 'all', 'the first seed is everything')
+  eq(ls.reseedFor(at('2026-10-18'), at('2026-10-18')), '', 'the same subject: nothing')
+  eq(ls.reseedFor(at('2026-10-18'), at('2026-10-17')), 'day', 'another day: its figure, nothing typed')
+  eq(ls.reseedFor(at('2026-10-18'), at('2026-10-17'), { figureTouched: true }), '', 'another day after the figure was changed: it stays')
+  eq(ls.reseedFor(at('2026-10-18'), at('2026-10-18', { uri: 'at://me/water' })), 'all', 'another tracker: everything')
+  eq(ls.reseedFor(at('2026-10-18', { rkey: 'a' }), at('2026-10-18', { rkey: 'b' })), 'all', 'another entry: everything')
+  eq(ls.reseedFor(at('2026-10-18', { rkey: 'a' }), at('2026-10-12', { rkey: 'a', found: true })), 'all', 'the entry turning up: everything, from it')
 })
 
 await group('one figure everywhere (review fixes)', () => {

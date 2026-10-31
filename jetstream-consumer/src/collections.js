@@ -20,7 +20,10 @@
 //
 // Every row also gets these BASE columns automatically (present on all tables),
 // written by mapper.buildRow():
-//   did, collection, type, created_at, cid, uri, indexed_at, handle
+//   did, collection, type, created_at, cid, uri, handle
+// (indexed_at is the column's DEFAULT, set once on insert). buildRow also fits
+// every value to its column's type, so a new column of a non-text type is
+// added to the type sets at the top of mapper.js.
 //
 // To add a collection: copy an entry, set nsid/table/fields, done. If the new
 // table uses snake_case or lowercase columns, spell the mapping out explicitly

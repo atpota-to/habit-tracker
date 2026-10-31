@@ -1,35 +1,85 @@
 /**
- * Cross-member read of a shared space.
+ * Read a space across its writers (POST /spaces/read).
  *
- * POST with the frontend session token (Bearer) and { space, collections[] }.
- * We mint a space credential for this user (see lib/spaces.js), ask the space
- * host which repos hold data in the space, and pull each member's permissioned
- * repo directly from its host. The result is the assembled view the frontend
- * uses in place of an AppView query.
+ * POST with the frontend session token (Bearer) and JSON
+ *   { space, collections: string[], dids?: string[] }
+ * `space` is one of the app's three space types; every collection must be one
+ * that type declares (plus com.atproto.memberspace.member in an app-made
+ * group, for its published members). `dids` narrows the writers read; it never
+ * widens them.
  *
- * Why the backend and not the browser: a space credential is DPoP-bound to a
- * key the requester holds, and re-minting per page load would mean generating
- * and storing that key in the browser. The confidential client already holds
- * keys, already has the user's OAuth session, and can cache one credential
- * across the whole space for its 2h life.
+ * We mint a space credential for this user (lib/spaces.js), ask the space's
+ * authority which repos hold data in it, and read each writer's repo from its
+ * own PDS, once, filtered here to the asked-for collections. For an Open
+ * Social group's space we first read the group's roster from its host
+ * (lib/groupHost.js) and leave out writers who aren't on it (the host keeps
+ * people who left in the writer set). A roster that can't be read fails the
+ * request: it is never read as "everyone".
  *
- * Why not the Jetstream consumer / Supabase AppView: permissioned repos are
- * deliberately non-rebroadcastable — there is no relay and no firehose for
- * them. Private data can only be assembled by pulling from each member's host,
- * which is exactly what this does.
+ * Why the backend and not the browser: the credential is bound to a key the
+ * caller holds and signs every request with, and the delegation token behind
+ * it is the user's. Both stay in the confidential client.
  *
- * Response: { success, data: { records, members, partial, failures } }
- *   partial=true means at least one member's host failed; the caller should say
- *   so rather than present an incomplete view as complete.
+ * Why not the Jetstream consumer / Supabase AppView: permissioned repos have
+ * no firehose. Private data can only be assembled by pulling from each
+ * writer's host, which is exactly what this does.
+ *
+ * Responses (all bodies JSON):
+ *   200 { success: true, data: { space, records: [{ uri, did, collection, rkey, cid, value }],
+ *         writers, partial, truncated, failures: [{ did, code }] } }
+ *       partial: some writer couldn't be read, or a cap was hit (say so, don't
+ *       present it as complete); truncated: a cap was hit (writers, records,
+ *       pages or the call budget).
+ *   200 { success: true, data: { space, refused } }   the space can't be read, for a
+ *       reason (lib/spaces.js#REFUSAL_CODES): unsupported, scope, not-member,
+ *       deleted, app-refused, version, deactivated, unknown-host
+ *   400 { success: false, code: 'bad-request', error }
+ *   401 { success: false, authenticated: false } | { code: 'OAUTH_SESSION_MISSING' }
+ *   404 { success: false, code: 'not_configured' }   spaces are off on this server
+ *   429 { success: false, code: 'rate_limited' }      more than 120 reads a minute
+ *   502 { success: false, code }  host-unreachable, host-unresolved, host-error,
+ *       bad-response, roster-unavailable, pds-error: a host failed; try again
+ *   503 { success: false, code: 'VALIDATION_TRANSIENT_ERROR' }
+ * A code, never a remote host's message.
  */
 
-const oauthClient = require('../../lib/oauth-client');
-const { frontendSessionStore } = require('../../lib/oauth-storage');
-const { readSpaceCollection, parseSpaceUri, evictCredentials } = require('../../lib/spaces');
+const config = require('../../lib/config');
+const { validateReadRequest, readSpace, createRateLimiter, OutboundError } = require('../../lib/spaces');
 
-const MAX_COLLECTIONS = 8;
+const READS_PER_MINUTE = 120;
+const limiter = createRateLimiter({ max: READS_PER_MINUTE, windowMs: 60_000 });
 
-module.exports = async (req, res) => {
+const OUTBOUND_CODES = {
+  'blocked-host': 'host-unresolved',
+  unresolved: 'host-unresolved',
+  timeout: 'host-unreachable',
+  unreachable: 'host-unreachable',
+  'too-large': 'bad-response',
+  'bad-response': 'bad-response',
+  'host-error': 'host-error',
+  budget: 'host-unreachable',
+};
+
+/** A thrown read failure as { status, code } for the browser (pure). */
+function failureOf(err) {
+  if (err instanceof OutboundError) return { status: 502, code: OUTBOUND_CODES[err.code] || 'host-error' };
+  if (err?.name === 'GroupHostError') {
+    if (err.code === 'session') return { status: 401, code: 'OAUTH_SESSION_MISSING' };
+    return { status: err.status && err.status >= 400 ? err.status : 502, code: err.code === 'roster-unavailable' ? 'roster-unavailable' : err.code };
+  }
+  if (err?.status === 401) return { status: 401, code: 'OAUTH_SESSION_MISSING' };
+  if (Number.isInteger(err?.status)) return { status: 502, code: 'pds-error' };
+  return { status: 500, code: 'internal' };
+}
+
+/** Is this a dead or rotated access token on the user's own PDS (worth one fresh restore)? */
+const isTokenProblem = (err) =>
+  (err?.name === 'GroupHostError' && err.code === 'session') ||
+  (!(err instanceof OutboundError) &&
+    err?.name !== 'GroupHostError' &&
+    (err?.status === 401 || err?.error === 'InvalidToken' || err?.error === 'ExpiredToken' || /invalid token/i.test(err?.message || '')));
+
+async function handler(req, res) {
   if (req.method === 'OPTIONS') {
     res.setHeader('Access-Control-Allow-Origin', '*');
     res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
@@ -43,6 +93,10 @@ module.exports = async (req, res) => {
     return res.status(405).json({ success: false, error: 'Method not allowed' });
   }
 
+  const oauthClient = require('../../lib/oauth-client');
+  const { frontendSessionStore } = require('../../lib/oauth-storage');
+  const groupHost = require('../../lib/groupHost');
+
   try {
     const authHeader = req.headers.authorization;
     if (!authHeader || !authHeader.startsWith('Bearer ')) {
@@ -50,28 +104,24 @@ module.exports = async (req, res) => {
     }
     const validation = await frontendSessionStore.validateWithDetails(authHeader.substring(7));
     if (!validation.userDid) {
-      return res.status(validation.error ? 503 : 401).json({ success: false, authenticated: false });
+      if (validation.error) {
+        return res.status(503).json({ success: false, authenticated: false, code: 'VALIDATION_TRANSIENT_ERROR' });
+      }
+      return res.status(401).json({ success: false, authenticated: false });
     }
     const userDid = validation.userDid;
 
-    const body = req.body || {};
-    const space = String(body.space || '').trim();
-    const parsed = parseSpaceUri(space);
-    if (!parsed) {
-      return res.status(400).json({ success: false, error: 'A valid space URI is required' });
+    if (!config.spacesEnabled) {
+      return res.status(404).json({ success: false, code: 'not_configured', error: 'Spaces are off on this server' });
+    }
+    if (!limiter.take(userDid)) {
+      return res.status(429).json({ success: false, code: 'rate_limited', error: 'Too many reads. Try again in a minute.' });
     }
 
-    const collections = (Array.isArray(body.collections) ? body.collections : [body.collection])
-      .filter((c) => typeof c === 'string' && c.includes('.'))
-      .slice(0, MAX_COLLECTIONS);
-    if (!collections.length) {
-      return res.status(400).json({ success: false, error: 'At least one collection is required' });
-    }
-    const dids = Array.isArray(body.dids)
-      ? body.dids.filter((d) => typeof d === 'string' && d.startsWith('did:')).slice(0, 500)
-      : null;
+    const request = validateReadRequest(req.body);
+    if (!request.ok) return res.status(400).json({ success: false, code: 'bad-request', error: request.error });
 
-    const session = await oauthClient.restoreSession(userDid);
+    let session = await oauthClient.restoreSession(userDid);
     if (!session) {
       return res.status(401).json({
         success: false,
@@ -80,38 +130,40 @@ module.exports = async (req, res) => {
       });
     }
 
-    const records = [];
-    const failures = [];
-    let members = [];
-    let partial = false;
+    const run = async (s) => {
+      const options = { collections: request.collections, dids: request.dids };
+      if (request.type === config.SPACE_TYPES.hostedGroup) {
+        // The host decides who is in the group; ask before any token goes out.
+        if (config.groupHosts.length === 0) return { space: request.space, refused: 'unknown-host' };
+        const roster = await groupHost.rosterFor(s, userDid, request.authority);
+        if (roster.refused) return { space: request.space, refused: roster.refused };
+        options.allowWriter = (did) => roster.roster.has(did);
+      } else {
+        // An app-made group's owner holds its published members, whether or
+        // not they have written anything else.
+        options.alsoRead = [request.authority];
+      }
+      return readSpace(s, userDid, request.space, options);
+    };
 
-    // Sequential across collections so one credential is minted, then reused.
-    for (const collection of collections) {
-      const out = await readSpaceCollection(session, userDid, parsed.spaceUri, collection, { dids });
-      records.push(...out.records);
-      members = out.members;
-      partial = partial || out.partial;
-      failures.push(...out.failures);
+    let data;
+    try {
+      data = await run(session);
+    } catch (err) {
+      // A token rotated under us (a concurrent refresh): read the winner's and try once more.
+      if (!isTokenProblem(err)) throw err;
+      session = await oauthClient.restoreSession(userDid, { fresh: true });
+      if (!session) throw Object.assign(new Error('session gone'), { status: 401 });
+      data = await run(session);
     }
-
-    return res.json({
-      success: true,
-      data: { space: parsed.spaceUri, records, members, partial, failures },
-    });
+    return res.json({ success: true, data });
   } catch (error) {
-    // A rejected credential is the one failure worth clearing state for: the
-    // next request re-mints instead of replaying a credential the authority has
-    // stopped honouring (a member was removed, or the space was deleted).
-    if (error.status === 401 || error.status === 403) {
-      try {
-        const v = await frontendSessionStore.validateWithDetails(
-          (req.headers.authorization || '').substring(7),
-        );
-        if (v.userDid) evictCredentials(v.userDid);
-      } catch {}
-    }
-    const status = error.status || 500;
-    console.error(`❌ [Spaces] read failed (${status}):`, error.message);
-    return res.status(status).json({ success: false, error: error.message, code: error.error });
+    const { status, code } = failureOf(error);
+    console.error(`❌ [Spaces] read failed (${status} ${code}): ${error?.name || 'Error'}`);
+    return res.status(status).json({ success: false, code });
   }
-};
+}
+
+module.exports = handler;
+module.exports.failureOf = failureOf;
+module.exports.READS_PER_MINUTE = READS_PER_MINUTE;

@@ -13,7 +13,10 @@ import {
   dayInTz,
   todayInTz,
   isValidDate,
+  clampText,
+  ENTRY_LIMITS,
 } from './rkey.js'
+import { ServiceNotAllowed } from './netguard.js'
 
 const DEFAULT_SERVICE = 'https://bsky.social'
 
@@ -25,11 +28,13 @@ export class TrackerRepo {
   }
 
   // Authenticate with an app password (never the account's main password).
-  static async login({ service, identifier, password, timezone } = {}) {
+  // `fetch` replaces the agent's fetch; the hosted server passes one that
+  // checks every address it is sent to (netguard.js).
+  static async login({ service, identifier, password, timezone, fetch } = {}) {
     if (!identifier || !password) {
       throw new Error('Missing credentials: identifier and app password are required')
     }
-    const agent = new AtpAgent({ service: service || DEFAULT_SERVICE })
+    const agent = new AtpAgent({ service: service || DEFAULT_SERVICE, ...(fetch ? { fetch } : {}) })
     await agent.login({ identifier, password })
     const did = agent.session?.did
     if (!did) throw new Error('Login succeeded but no DID was returned')
@@ -70,7 +75,12 @@ export class TrackerRepo {
       LOGGABLE.map((substrate) =>
         this.#listAll(COLLECTIONS[substrate])
           .then((recs) => recs.map((r) => normalizeTracker(substrate, r)))
-          .catch(() => []),
+          .catch((e) => {
+            // A request the hosted server's guard refused is an answer to
+            // pass on, not an empty collection.
+            if (e instanceof ServiceNotAllowed || e?.cause instanceof ServiceNotAllowed) throw e.cause ?? e
+            return []
+          }),
       ),
     )
     let trackers = lists.flat()
@@ -148,7 +158,7 @@ export class TrackerRepo {
       visibility: t.visibility || 'unlisted',
       createdAt: new Date().toISOString(),
     }
-    if (note) record.note = String(note).slice(0, 3000)
+    if (note) record.note = clampText(note, ENTRY_LIMITS.note)
 
     const res = await this.agent.com.atproto.repo.putRecord({
       repo: this.did,
@@ -211,11 +221,8 @@ export class TrackerRepo {
 
     let choice
     if (category !== undefined && category !== null && String(category).trim()) {
-      // entry `choice` caps: ≤ 100 graphemes AND ≤ 200 bytes. Clamp by code point
-      // then, for heavy multibyte input, trim until the UTF-8 byte length fits.
-      choice = Array.from(String(category).trim()).slice(0, 100)
-      while (Buffer.byteLength(choice.join(''), 'utf8') > 200) choice.pop()
-      choice = choice.join('')
+      // entry `choice` caps: at most 100 graphemes AND 200 bytes.
+      choice = clampText(String(category).trim(), ENTRY_LIMITS.choice)
       const cats = Array.isArray(t.categories) ? t.categories : []
       if (cats.length > 0 && !cats.includes(choice)) {
         throw new Error(`Unknown category "${choice}" — "${t.name}" has categories: ${cats.join(', ')}.`)
@@ -239,7 +246,7 @@ export class TrackerRepo {
       createdAt: new Date().toISOString(),
     }
     if (choice) record.choice = choice
-    if (note) record.note = String(note).slice(0, 3000)
+    if (note) record.note = clampText(note, ENTRY_LIMITS.note)
 
     const res = await this.agent.com.atproto.repo.putRecord({
       repo: this.did,
@@ -285,11 +292,11 @@ export class TrackerRepo {
       trackerKind: 'list',
       date: day,
       value: 1,
-      note: body.slice(0, 3000),
+      note: clampText(body, ENTRY_LIMITS.note),
       visibility: t.visibility || 'unlisted',
       createdAt: new Date().toISOString(),
     }
-    if (title) record.title = String(title).slice(0, 200)
+    if (title) record.title = clampText(title, ENTRY_LIMITS.title)
 
     const res = await this.agent.com.atproto.repo.putRecord({
       repo: this.did,
@@ -328,6 +335,7 @@ export class TrackerRepo {
 
     const schema = new Map((t.fields || []).map((f) => [f.key, f]))
     const rowFields = []
+    const seen = new Set()
     for (const fv of fields) {
       if (!fv || typeof fv.key !== 'string') throw new Error('Each field value needs a string `key`.')
       const def = schema.get(fv.key)
@@ -335,13 +343,24 @@ export class TrackerRepo {
         const known = [...schema.keys()].join(', ') || '(none)'
         throw new Error(`Unknown field "${fv.key}" — dataset "${t.name}" has fields: ${known}.`)
       }
+      if (seen.has(fv.key)) throw new Error(`Field "${fv.key}" is given twice; send one value per field.`)
+      seen.add(fv.key)
       const out = { key: fv.key }
       if (def.type === 'text') {
         if (fv.text === undefined || fv.text === null) throw new Error(`Field "${fv.key}" is text — provide \`text\`.`)
-        out.text = String(fv.text).slice(0, 30000)
+        // Like the app's form, blank text is no answer: the field is left out.
+        const text = clampText(String(fv.text).trim(), ENTRY_LIMITS.text)
+        if (!text) continue
+        out.text = text
       } else if (def.type === 'choice') {
         if (fv.choice === undefined || fv.choice === null) throw new Error(`Field "${fv.key}" is choice — provide \`choice\`.`)
-        out.choice = String(fv.choice).slice(0, 200)
+        const choice = clampText(String(fv.choice).trim(), ENTRY_LIMITS.choice)
+        if (!choice) continue
+        const vocab = Array.isArray(def.vocabulary) ? def.vocabulary : []
+        if (vocab.length > 0 && !vocab.includes(choice)) {
+          throw new Error(`"${choice}" isn't a choice for "${fv.key}"; "${t.name}" offers: ${vocab.join(', ')}.`)
+        }
+        out.choice = choice
       } else {
         // number | rating | duration | toggle -> scaled integer value.
         if (fv.value === undefined || fv.value === null) {
@@ -353,6 +372,14 @@ export class TrackerRepo {
       }
       rowFields.push(out)
     }
+    // The app's form refuses a row that leaves a required field empty
+    // (src/utils/dataset.js#missingRequired); a yes/no always has an answer.
+    const written = new Set(rowFields.map((fv) => fv.key))
+    const missing = (t.fields || []).filter((f) => f.required && f.type !== 'toggle' && !written.has(f.key))
+    if (missing.length > 0) {
+      throw new Error(`"${t.name}" needs ${missing.map((f) => `"${f.key}"`).join(', ')} on every row.`)
+    }
+    if (rowFields.length === 0) throw new Error('A dataset row needs at least one field value.')
 
     const rkey = generateTid()
     const record = {
@@ -365,7 +392,7 @@ export class TrackerRepo {
       createdAt: new Date().toISOString(),
     }
     // NOTE: `value` intentionally omitted for dataset rows (R15).
-    if (note) record.note = String(note).slice(0, 3000)
+    if (note) record.note = clampText(note, ENTRY_LIMITS.note)
 
     const res = await this.agent.com.atproto.repo.putRecord({
       repo: this.did,

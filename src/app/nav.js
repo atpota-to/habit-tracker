@@ -21,6 +21,7 @@
 // from a shared link still leads into the app rather than out of it. That
 // replace carries `state.firstOfVisit`, so the parent is still the visit's
 // first page and its own Back follows the same rule instead of popping out.
+// Any other replace of the visit's first page carries it too (keepVisit).
 
 import { useCallback, useMemo, useRef } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
@@ -359,6 +360,19 @@ export function isPushed(location) {
 
 /** The location state a cold Back's replace carries: the parent is still the visit's first page. */
 export const FIRST_OF_VISIT = Object.freeze({ firstOfVisit: true })
+
+/**
+ * The location state for a replace that puts another page in place of
+ * `location` (a /log link becoming the tracker's page, a made tracker's page
+ * after its flow, a copy's page after Duplicate). A replace gets a fresh key,
+ * so on the visit's first page FIRST_OF_VISIT comes along: the new page is
+ * still the first, and its Back goes to its parent, not out of the app.
+ * Pushed, `state` is kept as it is.
+ */
+export function keepVisit(location, state) {
+  if (isPushed(location)) return state
+  return { ...(state || {}), ...FIRST_OF_VISIT }
+}
 
 /** Did the app push the current page (so Back can pop it)? */
 export function canGoBack(location = getLocation()) {

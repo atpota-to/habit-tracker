@@ -191,12 +191,16 @@ export function useThread(uri, item) {
     // A like names the owner as its subject; there is none until the item
     // lands. Signed out there is nobody to like it.
     if (!ownerDid || !viewerDid) return
+    // Taking your own like back is never refused, whatever the gate says now.
+    if (liked) {
+      unlike(uri)
+      return
+    }
     if (!allowed) {
       pushToast(reason || LIMITED, 'info')
       return
     }
-    if (liked) unlike(uri)
-    else likeSubject({ subjectUri: uri, subjectDid: ownerDid, subjectCollection: FEED_SUBJECT_COLLECTION })
+    likeSubject({ subjectUri: uri, subjectDid: ownerDid, subjectCollection: FEED_SUBJECT_COLLECTION })
   }, [allowed, reason, liked, uri, ownerDid, viewerDid])
 
   const reply = useCallback(

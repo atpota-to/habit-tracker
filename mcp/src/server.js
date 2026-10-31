@@ -102,7 +102,17 @@ export function buildServer(getRepo) {
           ...(t.goal?.type ? { goal: t.goal.type } : {}),
           ...(t.vocabulary ? { vocabulary: t.vocabulary } : {}),
           ...(t.categories ? { categories: t.categories } : {}),
-          ...(t.fields ? { fields: t.fields.map((f) => ({ key: f.key, label: f.label, type: f.type })) } : {}),
+          ...(t.fields
+            ? {
+                fields: t.fields.map((f) => ({
+                  key: f.key,
+                  label: f.label,
+                  type: f.type,
+                  ...(f.required ? { required: true } : {}),
+                  ...(Array.isArray(f.vocabulary) && f.vocabulary.length ? { vocabulary: f.vocabulary } : {}),
+                })),
+              }
+            : {}),
           ...(t.connected ? { autoTracked: true, loggable: false } : {}),
           ...(t.archived ? { archived: true } : {}),
           value_hint: valueHint(t),
@@ -175,12 +185,12 @@ export function buildServer(getRepo) {
             z.object({
               key: z.string().describe('The #field key from the dataset schema.'),
               value: z.number().optional().describe('Real numeric value for number/rating/duration/toggle fields (toggle: 1/0).'),
-              text: z.string().optional().describe('Text value for a text field.'),
-              choice: z.string().optional().describe('Chosen label for a choice field.'),
+              text: z.string().optional().describe('Text value for a text field (kept to 3000 characters).'),
+              choice: z.string().optional().describe('Chosen label for a choice field: one of the field\'s vocabulary.'),
             }),
           )
           .min(1)
-          .describe('One entry per field; supply exactly one of value/text/choice per field, matching its type.'),
+          .describe('One entry per field; supply exactly one of value/text/choice per field, matching its type. A field marked required must be given (a yes/no may be left out).'),
         date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional().describe('Local civil date YYYY-MM-DD; defaults to today.'),
         note: z.string().max(3000).optional().describe('Optional note attached to the row.'),
       },

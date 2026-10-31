@@ -58,6 +58,44 @@ export const SIGN_IN_WINDOW_MS = 15 * 60 * 1000
 // The query params the OAuth trip puts on the way back: they never stay on
 // the address (screens/auth/authWords.js#returnPathFor drops them too).
 export const CALLBACK_PARAMS = ['session', 'did', 'signin', 'error']
+// Also the trip's, and dropped the same way: a failed sign-in's description,
+// which the backend sends beside the error's code (backend/api/oauth/
+// callback.js), on whatever address the sign-in was started from.
+export const CALLBACK_EXTRA_PARAMS = ['error_description']
+
+/**
+ * Pure: what the backend's /oauth/session says this deployment and this
+ * session can do with atproto Spaces, read defensively (an older backend
+ * sends only `{ spaces }`, an offline launch the cached copy):
+ *
+ *   spaces          the granted scope holds a space: grant
+ *   spaceTypes      { personal, group, hostedGroup }: which types it covers
+ *   spacesEnv       this app's server has spaces turned on (ENABLE_SPACES)
+ *   spacesRefused   this session came from the fallback after the sign-in
+ *                   server refused the space grant (invalid_scope)
+ *   groups          Open Social groups can be looked up (hostedGroup granted,
+ *                   a group host configured)
+ *   spacesWildcard  the grant is the development form, space:*, which also
+ *                   lets the app manage every space you own, in any app
+ */
+export function normalizeCapabilities(raw) {
+  const c = raw && typeof raw === 'object' ? raw : {}
+  const spaces = c.spaces === true
+  const t = c.spaceTypes && typeof c.spaceTypes === 'object' ? c.spaceTypes : null
+  return {
+    spaces,
+    // An older backend names no types: its grant was the personal and group ones.
+    spaceTypes: {
+      personal: t ? t.personal === true : spaces,
+      group: t ? t.group === true : spaces,
+      hostedGroup: t ? t.hostedGroup === true : false,
+    },
+    spacesEnv: typeof c.spacesEnv === 'boolean' ? c.spacesEnv : spaces,
+    spacesRefused: c.spacesRefused === true,
+    groups: c.groups === true && (t ? t.hostedGroup === true : false),
+    spacesWildcard: c.spacesWildcard === true,
+  }
+}
 
 const isPending = (x, now) =>
   !!x && typeof x.nonce === 'string' && !!x.nonce && Number.isFinite(x.at) && x.at <= now + 60_000 && now - x.at < SIGN_IN_WINDOW_MS
@@ -82,11 +120,13 @@ export function claimPendingSignIn(pending, nonce, now) {
 /**
  * Pure: the OAuth trip's params on an address's query (`'?…'`), and the
  * query without them: `{ session, did, signin, error, found, search }`, each
- * param '' when absent, `found` when any was there at all. The backend's
- * error redirects set `error` as a query param on the configured frontend
- * URL (backend/api/oauth/callback.js#withError). An address joined as text,
- * `?signin=…?error=…`, still reads right: a second '?' starts more params
- * rather than ending up inside `signin`.
+ * param '' when absent, `found` when any was there at all, plus
+ * `description` when the backend sent `error_description` beside the
+ * error's code. The backend's error redirects put the two on the address the
+ * sign-in started from (its nonce kept), or on the configured frontend URL
+ * when it couldn't recover that (backend/api/oauth/callback.js). An address
+ * joined as text, `?signin=…?error=…`, still reads right: a second '?'
+ * starts more params rather than ending up inside `signin`.
  */
 export function readCallbackQuery(search) {
   const raw = String(search || '').replace(/^\?/, '')
@@ -99,8 +139,13 @@ export function readCallbackQuery(search) {
     out[k] = params.get(k) || ''
     params.delete(k)
   }
+  const description = params.get('error_description') || ''
+  for (const k of CALLBACK_EXTRA_PARAMS) {
+    out.found = out.found || params.has(k)
+    params.delete(k)
+  }
   const rest = params.toString()
-  return { ...out, search: rest ? `?${rest}` : '' }
+  return { ...out, ...(description ? { description } : {}), search: rest ? `?${rest}` : '' }
 }
 
 // A fresh nonce: 128 random bits as hex.
@@ -142,6 +187,16 @@ const SIGN_IN_CODES = { FRONTEND_SESSION_INVALID: 'expired', OAUTH_SESSION_MISSI
 // backend is down or overloaded, so the saved session stands for now.
 const isTransientStatus = (status) => status >= 500 || status === 408 || status === 429
 
+// A refusal the backend answered with (HTTP 200, `{ refused: <code> }`), as
+// an Error every caller's failure path takes.
+function refusal(message, code, name) {
+  const err = new Error(message)
+  err.code = name
+  err.refused = code || null
+  err.status = 200
+  return err
+}
+
 export class BackendOAuthClient {
   constructor() {
     this.backendUrl = (import.meta.env.VITE_BACKEND_URL || '').replace(/\/+$/, '')
@@ -150,7 +205,10 @@ export class BackendOAuthClient {
     this.session = null // { did, sub, handle, displayName, avatar }
     this.agent = null
     this.authError = null
-    this.capabilities = { spaces: false }
+    // The failed sign-in's description, beside `authError` (its code), when
+    // the backend sent one: screens/auth/authWords.js#signInErrorWords reads both.
+    this.authErrorDescription = null
+    this.capabilities = normalizeCapabilities(null)
     this.offline = false
     this.needsSignIn = false
     this.signInReason = null // 'expired' | 'reauth' | null
@@ -171,9 +229,9 @@ export class BackendOAuthClient {
       } catch {}
     })
   }
-  /** { offline, needsSignIn, signInReason, session } as of now. */
+  /** { offline, needsSignIn, signInReason, session, capabilities } as of now. */
   getStatus() {
-    return { offline: this.offline, needsSignIn: this.needsSignIn, signInReason: this.signInReason, session: this.session }
+    return { offline: this.offline, needsSignIn: this.needsSignIn, signInReason: this.signInReason, session: this.session, capabilities: this.capabilities }
   }
   _setSignIn(reason) {
     const needs = !!reason
@@ -233,7 +291,7 @@ export class BackendOAuthClient {
     const cached = this._readProfile(this.userDid)
     const s = cached?.session
     this.session = s && s.did === this.userDid ? s : { did: this.userDid, sub: this.userDid }
-    this.capabilities = cached?.capabilities || { spaces: false }
+    this.capabilities = normalizeCapabilities(cached?.capabilities)
     this.offline = true
     this.agent = this._buildAgent()
     return { authenticated: true, session: this.session, offline: true }
@@ -243,10 +301,11 @@ export class BackendOAuthClient {
   _applySession(data) {
     const u = data.user || { did: this.userDid }
     this.userDid = u.did
-    // What the backend deployment can serve. `spaces` is false unless the
-    // backend requested the `space:` OAuth grants at login, so the UI can hide
-    // the Spaces surfaces rather than offer calls that must fail on scope.
-    this.capabilities = data.capabilities || { spaces: false }
+    // What the backend deployment and this session can do with spaces
+    // (normalizeCapabilities): `spaces` is false unless the scope this
+    // session was GRANTED holds a space: grant, so the UI can hide the Spaces
+    // surfaces rather than offer calls that must fail on scope.
+    this.capabilities = normalizeCapabilities(data.capabilities)
     this.session = {
       did: u.did,
       sub: u.did,
@@ -345,8 +404,15 @@ export class BackendOAuthClient {
     try {
       const url = new URL(window.location.href)
       const trip = readCallbackQuery(url.search)
-      if (trip.error) this.authError = trip.error
       const ours = !!trip.signin && this._claimSignIn(trip.signin)
+      // A failed sign-in's error: one this browser started (its nonce came
+      // back with it), or one an older backend sent to the bare origin with
+      // no nonce. An error on a link carrying someone else's nonce is not
+      // about this browser and is dropped unread, like their session.
+      if ((trip.error || trip.description) && (ours || !trip.signin)) {
+        this.authError = trip.error || trip.description
+        this.authErrorDescription = trip.error && trip.description ? trip.description : null
+      }
       if (ours && trip.session && trip.did) {
         this._setToken(trip.did, trip.session)
         this.sessionToken = trip.session
@@ -402,6 +468,7 @@ export class BackendOAuthClient {
     // good token was already in storage — that error is stale, and printing
     // it over a working session would be a lie.
     this.authError = null
+    this.authErrorDescription = null
     return { authenticated: true, session: this.session, offline: false }
   }
 
@@ -476,7 +543,7 @@ export class BackendOAuthClient {
     this.userDid = null
     this.session = null
     this.agent = null
-    this.capabilities = { spaces: false }
+    this.capabilities = normalizeCapabilities(null)
     this.offline = false
     this.needsSignIn = false
     this.signInReason = null
@@ -519,16 +586,25 @@ export class BackendOAuthClient {
   }
 
   /**
-   * Assemble one or more collections across every member repo in a space.
+   * Assemble one or more collections across every writer's repo in a space.
    *
-   * This is the one read that can't go through `agent` + the XRPC proxy: pulling
-   * ANOTHER member's permissioned repo needs a space credential, which is
-   * DPoP-bound to a key the requester holds. That key belongs in the
-   * confidential backend, not the browser, so the backend does the credential
-   * dance and returns the assembled view (backend/api/spaces/read.js).
+   * This is the one read that can't go through `agent` + the XRPC proxy:
+   * reading ANOTHER member's permissioned repo needs a space credential,
+   * signed for with a key minted for it, and neither the credential, the key
+   * nor the delegation token behind them belongs in the browser. So the
+   * backend does the credential exchange and returns the assembled view
+   * (backend/api/spaces/read.js, docs/SPACES.md).
    *
-   * Resolves { records, members, partial, failures }. `partial` means at least
-   * one member's host failed — show it, don't hide it.
+   *   readSpace(space, collections, { dids })   `dids` narrows whose repos are
+   *                                             read; it never widens them
+   *
+   * Resolves `{ space, records: [{ uri, did, collection, rkey, value }],
+   * writers, partial, truncated, failures: [{ did, code }] }`. `partial`
+   * means at least one writer's host failed and `truncated` that a cap was
+   * hit: show it, don't hide it. A refusal (the space isn't open to you, it
+   * was deleted, your sign-in doesn't cover it…) THROWS, an Error with
+   * `code: 'SpaceRefused'` and `refused: <code>` (constants/spaces.js
+   * #REFUSAL_CODES), so no caller can read a refusal as an empty space.
    */
   async readSpace(space, collections, opts = {}) {
     if (!this.sessionToken) throw new Error('Not authenticated')
@@ -546,7 +622,42 @@ export class BackendOAuthClient {
     })
     const data = await res.json().catch(() => ({}))
     if (!res.ok || data.success === false) throw this._failure(res, data, `Space read failed (${res.status})`)
-    return data.data
+    const out = data.data
+    if (out && typeof out === 'object' && out.refused) throw refusal('Space read refused', out.refused, 'SpaceRefused')
+    if (!out || typeof out !== 'object' || !Array.isArray(out.records)) throw refusal('Space read gave no records', null, 'SpaceReadMalformed')
+    this._noteSuccess()
+    return out
+  }
+
+  /**
+   * One call to a group host (an Open Social group's own server) on your
+   * behalf, through the backend, which mints the service auth for it
+   * (backend/api/groups/host.js): only `getActorGroups` `{ cursor? }`,
+   * `getGroup` `{ group }` and `createSpace` `{ group }`.
+   *
+   * Resolves the host's answer (getActorGroups: `{ groups, cursor?,
+   * truncated }`, each group tagged with its `host`; getGroup: the host's
+   * getGroup output; createSpace: `{ uri }`). A refusal (`unknown-host`: the
+   * group isn't on a host this app knows; `stuck`: the space exists but the
+   * group doesn't list it) THROWS an Error with `code: 'GroupRefused'` and
+   * `refused`, as a failure does with the backend's `code`.
+   */
+  async groupHost(method, params = {}) {
+    if (!this.sessionToken) throw new Error('Not authenticated')
+    const res = await fetch(`${this.backendUrl}/groups/host`, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${this.sessionToken}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ method, params: params || {} }),
+    })
+    const data = await res.json().catch(() => ({}))
+    if (!res.ok || data.success === false) throw this._failure(res, data, `Group host call failed (${res.status})`)
+    const out = data.data
+    if (out && typeof out === 'object' && out.refused) throw refusal('Group host refused', out.refused, 'GroupRefused')
+    this._noteSuccess()
+    return out || {}
   }
 
   /** An object shaped like an @atproto/api Agent for the calls this app makes. */
@@ -566,29 +677,33 @@ export class BackendOAuthClient {
             // suggest lexicons the user can auto-track (connectionService).
             describeRepo: (params) => wrap(self.proxyCall('GET', 'com.atproto.repo.describeRepo', params)),
           },
-          // atproto Spaces (permissioned data). Same shape as `repo` above, plus
-          // a `space` URI on every call. These reach the PDS through the same
-          // proxy; the backend passes them through raw because the SDK it pins
-          // predates Spaces (see backend/lib/spaces.js).
+          // atproto Spaces (permissioned data, the October 29 2026 alpha).
+          // Records in your own repo in a space: the shape of `repo` above,
+          // plus a `space` URI on every call; and the spaces themselves
+          // (createSpace with a `spaceType` and one `policy`). These reach your
+          // PDS through the same proxy, which passes only this app's three
+          // space types and sends them out raw, since the SDK the backend pins
+          // predates Spaces (backend/api/oauth/proxy.js, lib/spaces.js). The
+          // credential methods (getDelegationToken, getSpaceCredential) are
+          // never here: they run in the backend only.
           space: {
-            createRecord: (params) => wrap(self.proxyCall('POST', 'com.atproto.space.createRecord', {}, params)),
             putRecord: (params) => wrap(self.proxyCall('POST', 'com.atproto.space.putRecord', {}, params)),
             deleteRecord: (params) => wrap(self.proxyCall('POST', 'com.atproto.space.deleteRecord', {}, params)),
             getRecord: (params) => wrap(self.proxyCall('GET', 'com.atproto.space.getRecord', params)),
             listRecords: (params) => wrap(self.proxyCall('GET', 'com.atproto.space.listRecords', params)),
+            clearRecords: (params) => wrap(self.proxyCall('POST', 'com.atproto.space.clearRecords', {}, params)),
             listSpaces: (params) => wrap(self.proxyCall('GET', 'com.atproto.space.listSpaces', params)),
+            createSpace: (params) => wrap(self.proxyCall('POST', 'com.atproto.space.createSpace', {}, params)),
+            updateSpace: (params) => wrap(self.proxyCall('POST', 'com.atproto.space.updateSpace', {}, params)),
+            deleteSpace: (params) => wrap(self.proxyCall('POST', 'com.atproto.space.deleteSpace', {}, params)),
+            getSpace: (params) => wrap(self.proxyCall('GET', 'com.atproto.space.getSpace', params)),
           },
-          // com.atproto.simplespace — the space-management implementation every
-          // PDS must support. Creating, configuring and populating the member
-          // list of a space all live here.
-          simplespace: {
-            createSpace: (params) => wrap(self.proxyCall('POST', 'com.atproto.simplespace.createSpace', {}, params)),
-            updateSpace: (params) => wrap(self.proxyCall('POST', 'com.atproto.simplespace.updateSpace', {}, params)),
-            deleteSpace: (params) => wrap(self.proxyCall('POST', 'com.atproto.simplespace.deleteSpace', {}, params)),
-            getSpace: (params) => wrap(self.proxyCall('GET', 'com.atproto.simplespace.getSpace', params)),
-            putMember: (params) => wrap(self.proxyCall('POST', 'com.atproto.simplespace.putMember', {}, params)),
-            removeMember: (params) => wrap(self.proxyCall('POST', 'com.atproto.simplespace.removeMember', {}, params)),
-            listMembers: (params) => wrap(self.proxyCall('GET', 'com.atproto.simplespace.listMembers', params)),
+          // A group space's member list (com.atproto.memberspace.policy): the
+          // owner's alone to change or list.
+          memberspace: {
+            putMember: (params) => wrap(self.proxyCall('POST', 'com.atproto.memberspace.putMember', {}, params)),
+            removeMember: (params) => wrap(self.proxyCall('POST', 'com.atproto.memberspace.removeMember', {}, params)),
+            listMembers: (params) => wrap(self.proxyCall('GET', 'com.atproto.memberspace.listMembers', params)),
           },
         },
       },

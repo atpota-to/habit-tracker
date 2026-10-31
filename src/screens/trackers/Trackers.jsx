@@ -20,7 +20,7 @@ import { useLoadErrorCard } from '../../state/loadErrorStore.js'
 import { useIsMobile } from '../../hooks/useIsMobile.js'
 import { useMinute } from '../../hooks/useMinute.js'
 import { useTrackerGroups } from '../../hooks/useTrackerGroups.js'
-import { useTrackerClock } from '../../hooks/useTrackerClock.js'
+import { useLiveSeconds, useTrackerClock } from '../../hooks/useTrackerClock.js'
 import { countTrackers, filterGroups } from '../../utils/boardGroups.js'
 import { archivedTracks, matchesQuery } from '../../utils/trackers.js'
 import { TrackersHeader, TrackersPhoneTop } from './TrackersTop.jsx'
@@ -139,19 +139,15 @@ export function ListState({ status, total, query, onClear, online = true, phone 
   return null
 }
 
-function Rows({ list, store, now, running, liveFor }) {
+// A row with the running clock's seconds when it runs on this tracker: only that row ticks.
+function LiveRow(props) {
+  const liveSeconds = useLiveSeconds(props.running, props.tracker.uri)
+  return <TrackerListRow {...props} liveSeconds={liveSeconds} />
+}
+
+function Rows({ list, store, now, running }) {
   const ctx = { trackers: store.trackers, entriesByTracker: store.entriesByTracker }
-  return list.map((t) => (
-    <TrackerListRow
-      key={t.uri}
-      tracker={t}
-      entries={store.entriesByTracker[t.uri] || []}
-      now={now}
-      ctx={ctx}
-      running={running}
-      liveSeconds={liveFor(t.uri)}
-    />
-  ))
+  return list.map((t) => <LiveRow key={t.uri} tracker={t} entries={store.entriesByTracker[t.uri] || []} now={now} ctx={ctx} running={running} />)
 }
 
 export default function Trackers() {
@@ -164,7 +160,8 @@ export default function Trackers() {
   const { online } = useSync()
   const groups = useTrackerGroups(view.group, { withEmpty: true })
   const now = useMinute()
-  const { running, liveFor } = useTrackerClock()
+  // The rows read the running clock's seconds themselves (LiveRow), so the list doesn't render every second.
+  const { running } = useTrackerClock({ tick: false })
 
   const total = countTrackers(groups)
   const shown = filterGroups(groups, view.query)
@@ -182,7 +179,7 @@ export default function Trackers() {
   // Every tracker archived: nothing to group, so the page says so over the
   // Archived group, opened (Home's words, AllArchived).
   const allArchived = !blocked && !searching && total === 0 && archived.length > 0
-  const rowProps = { store, now, running, liveFor }
+  const rowProps = { store, now, running }
   // Grouped by folder, New folder: in the tools row on desktop, at the list's end on a phone.
   const byFolder = view.group === 'folder'
   const archivedFold = archived.length > 0 && (

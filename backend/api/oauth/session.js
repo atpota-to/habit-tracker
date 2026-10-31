@@ -2,15 +2,55 @@
  * OAuth Session Endpoint
  * Returns current session info to the frontend.
  *
- * Used by the frontend to check whether a session is valid and to get user info.
+ * Used by the frontend to check whether a session is valid and to get user info,
+ * and what this session can do (`capabilities`, from `buildCapabilities`):
+ *
+ *   spaces          the GRANTED scope holds a space: grant (and ENABLE_SPACES is on)
+ *   spaceTypes      { personal, group, hostedGroup }: what the grant covers for each
+ *                   type (lib/spaces.js#spaceCoverage; a space:* grant covers all)
+ *   spacesEnv       ENABLE_SPACES
+ *   spacesRefused   the sign-in fell back to the base scope because the account's
+ *                   authorization server refused the space grants
+ *   groups          Open Social groups can work: hostedGroup is covered and
+ *                   GROUP_HOSTS names a host
+ *   spacesWildcard  the grant is the wide space:* form (the Private spaces
+ *                   setting says what that lets the app do)
+ *   groupHosts      the configured group hosts' names, for the words that name them
+ *
+ * `buildCapabilities` is pure and exported for backend/scripts/check-spaces.mjs;
+ * the other requires are lazy.
  */
 
-const oauthClient = require('../../lib/oauth-client');
-const { frontendSessionStore } = require('../../lib/oauth-storage');
-const { Agent } = require('@atproto/api');
 const config = require('../../lib/config');
+const { spaceCoverage, spacesRefusedKey } = require('../../lib/spaces');
 
-module.exports = async (req, res) => {
+/** Pure: the session's capabilities from the deployment and the granted scope. */
+function buildCapabilities({ spacesEnabled, grantedScope, userDid, groupHosts = [], spacesRefused = false }) {
+  const coverage = spacesEnabled
+    ? spaceCoverage(grantedScope, userDid)
+    : { any: false, wildcard: false, personal: false, group: false, hostedGroup: false };
+  return {
+    spaces: coverage.any,
+    spaceTypes: { personal: coverage.personal, group: coverage.group, hostedGroup: coverage.hostedGroup },
+    spacesEnv: !!spacesEnabled,
+    spacesRefused: !!spacesEnabled && !coverage.any && !!spacesRefused,
+    groups: coverage.hostedGroup && groupHosts.length > 0,
+    spacesWildcard: coverage.wildcard,
+    groupHosts: groupHosts.map((origin) => {
+      try {
+        return new URL(origin).hostname;
+      } catch {
+        return null;
+      }
+    }).filter(Boolean),
+  };
+}
+
+async function handler(req, res) {
+  const oauthClient = require('../../lib/oauth-client');
+  const { frontendSessionStore, stateStore } = require('../../lib/oauth-storage');
+  const { Agent } = require('@atproto/api');
+
   // Handle CORS preflight
   if (req.method === 'OPTIONS') {
     res.setHeader('Access-Control-Allow-Origin', '*');
@@ -139,15 +179,37 @@ module.exports = async (req, res) => {
 
     console.log(`✅ [Session] Session valid for: ${userDid}`);
 
+    // What this session can do, from the scope it was actually GRANTED (the
+    // stored token set, read without a refresh), so the frontend doesn't offer
+    // a surface every call would refuse on scope alone.
+    let grantedScope = null;
+    if (oauthSession) {
+      try {
+        grantedScope = (await oauthSession.getTokenInfo(false))?.scope ?? null;
+      } catch (scopeError) {
+        console.warn(`⚠️ [Session] Could not read the granted scope for ${userDid}: ${scopeError.message}`);
+      }
+    }
+    let spacesRefused = false;
+    if (config.spacesEnabled && !spaceCoverage(grantedScope, userDid).any) {
+      try {
+        spacesRefused = !!(await stateStore.get(spacesRefusedKey(userDid)));
+      } catch {}
+    }
+    const capabilities = buildCapabilities({
+      spacesEnabled: config.spacesEnabled,
+      grantedScope,
+      userDid,
+      groupHosts: config.groupHosts,
+      spacesRefused,
+    });
+
     res.json({
       success: true,
       authenticated: true,
       // Flag if the OAuth session is missing so the frontend can trigger recovery
       oauthSessionMissing: !oauthSession,
-      // What this deployment can do, so the frontend doesn't offer a surface the
-      // backend can't serve. `spaces` false means no `space:` grant was ever
-      // requested at login, so every space call would fail on scope alone.
-      capabilities: { spaces: config.spacesEnabled === true },
+      capabilities,
       user: {
         did: userDid,
         ...profile
@@ -162,4 +224,7 @@ module.exports = async (req, res) => {
       authenticated: false
     });
   }
-};
+}
+
+module.exports = handler;
+module.exports.buildCapabilities = buildCapabilities;

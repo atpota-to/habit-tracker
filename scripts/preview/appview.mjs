@@ -12,9 +12,10 @@
 // per row) so a run is deterministic, and someone else's row whose
 // `indexed_at` would be after the fixture's `now` isn't indexed yet, so it
 // isn't there (Alex's own rows are indexed as the store holds them). The views
-// are worked out the way the SQL defines them (sql/014 discovery, sql/018
-// referrals, sql/022 challenge leaderboard: number, time and list, sql/023
-// levels); the named people's XP is their artboard level (their history
+// are worked out the way the SQL defines them (sql/014 discovery, and as
+// sql/025 re-cuts them: referrals, the challenge leaderboard of number, time
+// and list, levels and the feed entries); the named people's XP is their
+// artboard level (their history
 // reaches back further than the fixture), everyone else's is the SQL's sum
 // over their indexed rows, Alex's included, which is the parity the app's
 // utils/leveling.js keeps. The one exception: `social.levelsExempt` (the like
@@ -169,21 +170,33 @@ export function computeViews(tables, social) {
       save_count: saves.get(t.uri) || 0,
     }))
 
-  // ---- trackerapp_referrals (sql/018)
-  const refCounts = groupCount(T('trackerapp_referral_records'), (r) => r.referrer_did)
+  // ---- trackerapp_referrals (sql/025: a referral of yourself counts for nothing)
+  const refCounts = groupCount(
+    T('trackerapp_referral_records').filter((r) => r.referrer_did !== r.did),
+    (r) => r.referrer_did,
+  )
   const referrals = [...refCounts].map(([did, n]) => ({ referrer_did: did, handle: handles.get(did) ?? null, referrals: n }))
 
-  // ---- trackerapp_challenge_leaderboard (sql/022, which sql/023 leaves
-  // alone): number, time (seconds sum like a number) and list; entries count
-  // regardless of the tracker's visibility (enrolment is the grant).
+  // ---- trackerapp_challenge_leaderboard (sql/025): number, time (seconds
+  // sum like a number) and list; entries count regardless of the tracker's
+  // visibility (enrolment is the grant); one participant record per
+  // (challenge, DID), the newest; an allowlist only when it is an array;
+  // `score` the measure the board ranks by.
   const challengeByUri = new Map(T('trackerapp_challenge_records').map((c) => [c.uri, c]))
   const entriesByTracker = new Map()
   for (const e of entries) {
     if (!entriesByTracker.has(e.tracker_uri)) entriesByTracker.set(e.tracker_uri, [])
     entriesByTracker.get(e.tracker_uri).push(e)
   }
-  const board = new Map()
+  const newestPart = new Map()
   for (const p of T('trackerapp_challenge_participant_records')) {
+    if (!p.challenge_uri || !p.tracker_uri) continue
+    const k = `${p.challenge_uri}|${p.did}`
+    const had = newestPart.get(k)
+    if (!had || String(p.created_at || '') > String(had.created_at || '')) newestPart.set(k, p)
+  }
+  const board = new Map()
+  for (const p of newestPart.values()) {
     const c = challengeByUri.get(p.challenge_uri)
     if (!c || !BOARD_SUBSTRATES.includes(c.substrate)) continue
     const allow = Array.isArray(c.allowlist) ? c.allowlist : null
@@ -207,20 +220,22 @@ export function computeViews(tables, social) {
     }
     board.set(key, row)
   }
-  const leaderboard = [...board.values()].map(({ days, ...r }) => ({ ...r, days_logged: days.size }))
+  const leaderboard = [...board.values()].map(({ days, ...r }) => ({
+    ...r,
+    days_logged: days.size,
+    score: r.rank_by === 'days_logged' ? days.size : r.total,
+  }))
 
-  // ---- trackerapp_levels (sql/023: entries de-duped per active day for the
-  // many-per-day kinds, milestones manual only, the weights of leveling.js)
-  const MANY = new Set(['time', 'list', 'dataset', 'game'])
+  // ---- trackerapp_levels (sql/025: entries de-duped per (tracker, day, auto)
+  // for every kind, milestones manual only, follows and likes once per
+  // subject, no self-referrals, the weights of leveling.js)
   const entryRows = new Map() // did -> { manual, auto, days:Set }
   const seen = new Set()
   for (const e of entries) {
     if (e.backfill === true) continue
-    if (MANY.has(e.tracker_kind)) {
-      const k = `${e.did}|${e.tracker_uri}|${e.entry_date}|${e.auto}`
-      if (seen.has(k)) continue
-      seen.add(k)
-    }
+    const k = `${e.did}|${e.tracker_uri}|${e.entry_date}|${e.auto}`
+    if (seen.has(k)) continue
+    seen.add(k)
     const s = entryRows.get(e.did) || { manual: 0, auto: 0, days: new Set() }
     if (e.auto === true) s.auto++
     else s.manual++
@@ -230,25 +245,49 @@ export function computeViews(tables, social) {
   const trackerCounts = groupCount(trackers, (r) => r.did)
   const milestones = new Map()
   for (const t of trackers) {
-    const done = (Array.isArray(t.milestones) ? t.milestones : []).filter((m) => m && m.done === true && m.trackerUri == null).length
+    const done = (Array.isArray(t.milestones) ? t.milestones : []).filter((m) => m && typeof m === 'object' && m.done === true && m.trackerUri == null).length
     milestones.set(t.did, (milestones.get(t.did) || 0) + done)
   }
   const folders = groupCount(T('trackerapp_folder_records'), (r) => r.did)
   const created = groupCount(T('trackerapp_challenge_records'), (r) => r.did)
   const joined = groupCount(T('trackerapp_challenge_participant_records'), (r) => r.did)
-  const followCounts = groupCount(follows, (r) => r.did)
+  const distinctCount = (rows, keyOf, valueOf) => {
+    const m = new Map()
+    for (const r of rows) {
+      const k = keyOf(r)
+      const v = valueOf(r)
+      if (k == null || v == null) continue
+      if (!m.has(k)) m.set(k, new Set())
+      m.get(k).add(v)
+    }
+    return new Map([...m].map(([k, set]) => [k, set.size]))
+  }
+  const followCounts = distinctCount(follows, (r) => r.did, (r) => r.subject_did)
   const exempt = social.levelsExempt || new Set()
-  const likes = groupCount(
+  const likes = distinctCount(
     T('trackerapp_like_records').filter((r) => !exempt.has(r.uri)),
     (r) => r.did,
+    (r) => r.subject,
   )
   const universe = new Set([...entryRows.keys(), ...trackerCounts.keys(), ...folders.keys(), ...created.keys(), ...joined.keys(), ...followCounts.keys(), ...likes.keys(), ...refCounts.keys()])
+  // The levels view's handle (sql/025): the progress record's, else the
+  // trackers' and follows', else the entries'.
+  const maxHandle = (rows) => {
+    const m = new Map()
+    for (const r of rows) {
+      if (!r.handle || r.handle === 'unknown') continue
+      if (!m.has(r.did) || r.handle > m.get(r.did)) m.set(r.did, r.handle)
+    }
+    return m
+  }
+  const ownHandles = maxHandle([...trackers, ...follows])
+  const entryHandles = maxHandle(entries)
   const levels = [...universe].map((did) => {
     const e = entryRows.get(did) || { manual: 0, auto: 0, days: new Set() }
     const n = (m) => m.get(did) || 0
     const row = {
       did,
-      handle: progress.get(did)?.handle ?? handles.get(did) ?? null,
+      handle: progress.get(did)?.handle ?? ownHandles.get(did) ?? entryHandles.get(did) ?? null,
       manual_entries: e.manual,
       auto_entries: e.auto,
       active_days: e.days.size,
@@ -280,11 +319,17 @@ export function computeViews(tables, social) {
     return row
   })
 
+  // ---- trackerapp_feed_entries (sql/025): public entries of a tracker that
+  // is public, or isn't indexed
+  const trackerByUri = new Map(trackers.map((t) => [t.uri, t]))
+  const feedEntries = entries.filter((e) => e.visibility === 'public' && (!trackerByUri.has(e.tracker_uri) || trackerByUri.get(e.tracker_uri).visibility === 'public'))
+
   return {
     trackerapp_tracker_discovery: discovery,
     trackerapp_referrals: referrals,
     trackerapp_challenge_leaderboard: leaderboard,
     trackerapp_levels: levels,
+    trackerapp_feed_entries: feedEntries,
   }
 }
 
@@ -327,9 +372,9 @@ export const VIEW_COLUMNS = {
   trackerapp_tracker_discovery: ['uri', 'did', 'handle', 'kind', 'name', 'description', 'icon', 'unit', 'visibility', 'created_at', 'record', 'save_count'],
   // sql/018_referrals.sql
   trackerapp_referrals: ['referrer_did', 'handle', 'referrals'],
-  // sql/022_time_substrate.sql (a materialized view)
-  trackerapp_challenge_leaderboard: ['challenge_uri', 'participant_did', 'participant_handle', 'total', 'days_logged', 'rank_by'],
-  // sql/023_game_substrate.sql
+  // sql/025_review_fixes.sql (a materialized view)
+  trackerapp_challenge_leaderboard: ['challenge_uri', 'participant_did', 'participant_handle', 'total', 'days_logged', 'rank_by', 'score'],
+  // sql/025_review_fixes.sql (same columns as sql/023's)
   trackerapp_levels: ['did', 'handle', 'manual_entries', 'auto_entries', 'active_days', 'milestones', 'trackers', 'folders', 'challenges_created', 'challenges_joined', 'follows', 'likes', 'equipped_badge', 'xp', 'referrals'],
 }
 
@@ -698,7 +743,11 @@ export function runQuery(rows, params, headers = {}, note = () => {}) {
  */
 export function buildAppView(social, { log = null, warn = null, mode = null } = {}) {
   const tables = indexRepos(social)
-  tables.set('trackerapp_supporters', social.supporters.map((s) => ({ ...s })))
+  // sql/025: a client reads only `did` and `status`, and only the active rows.
+  tables.set(
+    'trackerapp_supporters',
+    social.supporters.filter((s) => s.status === 'active').map((s) => ({ did: s.did, status: s.status })),
+  )
   const views = computeViews(tables, social)
   const sources = new Map([...tables, ...Object.entries(views)])
   // Each table's columns: the SQL's plus whatever the consumer wrote; each
@@ -712,6 +761,10 @@ export function buildAppView(social, { log = null, warn = null, mode = null } = 
     columns.set(t, set)
   }
   for (const [v, list] of Object.entries(VIEW_COLUMNS)) columns.set(v, new Set(list))
+  // sql/025's feed view is `SELECT e.*` over the entry table; the supporters
+  // table grants a client its `did` and `status` columns only.
+  columns.set('trackerapp_feed_entries', new Set(columns.get('trackerapp_entry_records') || []))
+  columns.set('trackerapp_supporters', new Set(['did', 'status']))
   const said = new Set()
   const note = (msg) => {
     if (!log || said.has(msg)) return

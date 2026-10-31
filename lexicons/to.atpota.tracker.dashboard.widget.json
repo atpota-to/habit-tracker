@@ -4,7 +4,7 @@
   "defs": {
     "main": {
       "type": "record",
-      "description": "One visualization on a dashboard — a chart or stat bound to a tracker's entries. Backlinks to its parent `dashboard` and the `tracker` it charts (both durable AT-URIs, since the referenced records are mutable). `type` selects the chart (heatmap/line/area/bar/stat); `config` carries chart-specific options (date range, aggregation period, goal line, stat kind). The owning dashboard record embeds the ordered list of these widgets' AT-URIs. All PDS records are world-readable and on the firehose.",
+      "description": "One visualization on a dashboard: a chart or stat bound to a tracker's entries. Backlinks to its parent `dashboard` and the `tracker` it charts (both durable AT-URIs, since the referenced records are mutable). `type` selects the chart (heatmap/line/area/bar/stat/distribution); `config` carries chart-specific options (date range, aggregation period, goal line, stat kind, a dataset's source). The owning dashboard record embeds the ordered list of these widgets' AT-URIs. All PDS records are world-readable and on the firehose.",
       "key": "tid",
       "record": {
         "type": "object",
@@ -22,8 +22,8 @@
           },
           "type": {
             "type": "string",
-            "enum": ["heatmap", "line", "area", "bar", "stat"],
-            "description": "chart kind: heatmap = calendar contribution grid; line/area = time series; bar = per-period totals; stat = single headline number"
+            "enum": ["heatmap", "line", "area", "bar", "stat", "distribution"],
+            "description": "chart kind: heatmap = calendar contribution grid; line/area = time series; bar = per-period totals; stat = single headline number; distribution = a list's entries split by choice, or a time tracker's sessions split by category (added after the first five)"
           },
           "title": {
             "type": "string",
@@ -63,6 +63,16 @@
           "description": "which headline number a stat widget shows"
         },
         "showGoal": { "type": "boolean", "description": "draw the tracker's goal/target line where applicable" },
+        "basis": {
+          "type": "string",
+          "enum": ["count", "field", "rollup"],
+          "description": "dataset trackers: what the chart reads; count = rows per day, field/rollup = the #field or #rollup named by `fieldKey`"
+        },
+        "fieldKey": {
+          "type": "string",
+          "maxLength": 64,
+          "description": "dataset trackers: the field or rollup key when basis is field or rollup"
+        },
         "color": { "type": "string", "maxLength": 32, "description": "override chart color; defaults to the tracker's color / kind token" }
       }
     }

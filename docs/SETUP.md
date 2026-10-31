@@ -21,6 +21,8 @@ deferred to the social phase) — plus **Supabase**.
 - ▢ **Backfill** the backend's `FRONTEND_URL` once the frontend domain exists, redeploy (§3).
 - ▢ **Verify** login + a write reaching your PDS (§5).
 - ▢ **Reminders** (optional): VAPID keys, `CRON_SECRET`, `sql/024`, the cron (§8).
+- ▢ **Private spaces and groups** (optional, alpha): publish the lexicons, the
+  `_lexicon` DNS record, then `ENABLE_SPACES` (§9). Order matters.
 
 The consumer / AppView (§6) stays deferred until the social phase.
 
@@ -107,6 +109,9 @@ import the same repo twice.
 | `OAUTH_CLIENT_ID` | `https://<backend-domain>/oauth-client-metadata.json` |
 | `OAUTH_REDIRECT_URI` | `https://<backend-domain>/oauth/callback` |
 | `FRONTEND_URL` | `https://<frontend-domain>` (allowed redirect target) |
+
+Private spaces and Open Social groups add their own variables, all off by
+default: `ENABLE_SPACES`, `SPACE_SCOPES`, `GROUP_HOSTS` (§9).
 
 > **Set `BASE_URL`, `OAUTH_CLIENT_ID`, and `OAUTH_REDIRECT_URI` explicitly** to your
 > stable backend domain. If you don't, they fall back to Vercel's per-deployment
@@ -231,6 +236,21 @@ See `jetstream-consumer/README.md` for the systemd unit and details.
   the push service expired the subscription (the next send deletes it). Opening
   that check-in's setup on the device shows the switch's real state; turn it
   on again.
+- **A failed sign-in comes back with `?error=<code>&error_description=…`.** The
+  callback sends a failed sign-in back to the page it started from (its
+  `?signin=` nonce kept): `access_denied` (the person cancelled at their host),
+  `expired` (the link was already used, or is past its hour), `invalid_scope`
+  (the host refused the scope even without spaces), otherwise the host's own
+  OAuth code or `server_error`. A login that can't start (an unknown handle, a
+  client that didn't initialize) does the same from `/oauth/login`, with the
+  reason in `error_description`. A script that sends `Accept: application/json`
+  still gets JSON.
+- **Spaces are on but Private spaces says sign in again.** The session was
+  granted before `ENABLE_SPACES` was set (or before a declaration it needs was
+  published): `/oauth/session`'s `capabilities.spaceTypes` reads the scope the
+  session actually holds. Signing out and in again asks for it. If it then says
+  the account's sign-in server doesn't allow this yet, that server refused the
+  space grants and the sign-in fell back (§9).
 
 ## 8. Check-in reminders (web push) — ▢ optional
 
@@ -315,3 +335,156 @@ isn't lost).
 `backend/`) asserts the schedule maths and that the random moments match the
 app's; with `web-push` installed it also signs and encrypts a test push with a
 generated key pair.
+
+## 9. Private spaces and Open Social groups (atproto Spaces): ▢ optional, alpha
+
+Private spaces keep a tracker, a group's challenges and their entries off the
+public network: a record written into a space is not on the firehose, so no
+relay or AppView sees it. It is access control, not encryption: the account's
+host, the space's host and every app a member signs in to read it in the
+clear. Design: `docs/SPACES.md`. The app speaks the **October 29 2026 spaces
+alpha** (`0.0.0-spaces-alpha-20261029171913`): Bluesky's spaces-alpha PDS and
+Open Social group hosts such as opensocial.fyi. A host on an older alpha
+answers with refusals the app words as "can't reach it now".
+
+Three kinds of space, one lexicon each (`lexicons/`):
+
+| Space type | What it is | Who reads it |
+|---|---|---|
+| `to.atpota.tracker.personal` | your private trackers (skey `self`) | only you |
+| `to.atpota.tracker.group` | a group made in the app (skey a TID) | the people its owner added |
+| `to.atpota.tracker.hostedGroup` | the app's space in an Open Social group (skey `self`) | whoever the group's admins choose (its members, at first); the group's host keeps a copy |
+
+Everything here is **env-gated** and off by default. Until `ENABLE_SPACES` is
+set, sign-in asks for nothing new and the app offers no private space.
+
+### Backend env
+
+| Var | Value |
+|-----|-------|
+| `ENABLE_SPACES` | `true` turns spaces on (the master switch). Unset: off. |
+| `SPACE_SCOPES` | `typed` (the default, and the only production setting) or `wildcard` (development, or an authorization server that can't resolve lexicons). See below. |
+| `GROUP_HOSTS` | Open Social group hosts, comma-separated `https://` origins. Unset means `https://opensocial.fyi` while spaces are on; `off` (or empty) turns Open Social groups off. |
+| `SPACES_ALLOW_INSECURE_HOSTS` | `true` lets the spaces reads and the group host calls reach `http://`, ports, `localhost` and private addresses, **for local development only**. Ignored when `NODE_ENV=production`. Never set it on a deployment. |
+| `PLC_URL` | optional: the PLC directory for a `did:plc` (default `https://plc.directory`; the same variable as reminders). |
+| `APP_NAME` | optional: the name a group host shows for the space the app adds to a group (default `[App name]`, decision D-14). |
+
+**What each scope form asks for.** `typed` adds one grant per space type,
+with no collections:
+
+```
+space:to.atpota.tracker.personal?manage=create&manage=update&manage=delete
+space:to.atpota.tracker.group?authority=*&manage=create&manage=update&manage=delete
+space:to.atpota.tracker.hostedGroup?authority=*      (only while GROUP_HOSTS names a host)
+```
+
+The authorization server resolves each named type as a published
+`"type": "space"` lexicon when it asks for consent, and fills in the
+declaration's collections when it issues (and refreshes) the token. That is why
+the lexicons must be published first (below). `wildcard` asks instead for one
+`space:*?authority=*` grant naming the collections itself: it lets the app read
+every space you can read, and create, re-policy or delete every space you own,
+in any app. The backend's proxy and `/spaces/read` refuse every space type but
+the three, so the app never uses that breadth, but the grant is that wide, and
+the Private spaces setting says so when it is on.
+
+`transition:generic` grants no space access; it does cover the service auth the
+group host calls use, so no `rpc:` scope is needed.
+
+### Deploy, in this order
+
+1. **Publish the lexicons.** Every `lexicons/*.json`, the four space-related
+   ones above all (`personal`, `group` with `to.atpota.tracker.membership` in its
+   collections, `hostedGroup`, `membership`), goes into a publishing account's
+   repo as `com.atproto.lexicon.schema` records:
+   ```bash
+   LEXICON_HANDLE=<publisher handle> LEXICON_APP_PASSWORD=<app password> \
+     node scripts/publish-lexicons.mjs --dry-run    # validate and print, write nothing
+   LEXICON_HANDLE=<publisher handle> LEXICON_APP_PASSWORD=<app password> \
+     node scripts/publish-lexicons.mjs              # publish
+   ```
+   Use an app password, never the account password.
+2. **Add the DNS record it prints**, `_lexicon.tracker.atpota.to TXT "did=<publisher did>"`,
+   and wait until it resolves (`dig TXT _lexicon.tracker.atpota.to`).
+   Authorization servers cache lexicons for a few minutes, so a declaration
+   changed later (a new collection) reaches tokens only after that cache turns
+   over and the token refreshes.
+3. **Turn spaces on**: set `ENABLE_SPACES=true` on the backend (leave
+   `SPACE_SCOPES` unset for `typed`) and redeploy it. If any typed declaration
+   can't be resolved, a Bluesky authorization server refuses the sign-in with
+   `invalid_scope`; the backend then signs that person in once more without
+   spaces (below), so sign-in keeps working while spaces don't.
+4. **Deploy the frontend.** Joining a group writes
+   `to.atpota.tracker.membership`, which a token can write only once the group
+   declaration that lists it was published (step 1) and the token was issued
+   after that.
+5. **Existing sessions** keep the scope they were granted. Anyone signed in
+   before step 3 signs out and in again to get the space grants; the Private
+   spaces setting tells them to.
+
+### When an authorization server refuses spaces
+
+A refusal shows up at the authorization page (the callback receives
+`error=invalid_scope`), or when the token is issued (`invalid_request` naming a
+lexicon), and sometimes already at PAR. In every case the backend starts the
+sign-in once more with the base scope only (`/oauth/login?…&spaces=off`),
+keeping the person's handle, the page they started on and its `?signin=`
+nonce. A sign-in that already left spaces out is never retried, so this can't
+loop. The session then reports `capabilities.spacesRefused`, and the app says
+the account's sign-in server doesn't allow private spaces yet, without telling
+them to sign in again (it wouldn't help).
+
+`/oauth/session` reports, from the scope the session was actually granted:
+`spaces`, `spaceTypes: { personal, group, hostedGroup }`, `spacesEnv`,
+`spacesRefused`, `groups` (hostedGroup granted and a group host configured),
+`spacesWildcard` and `groupHosts` (their names).
+
+### Open Social groups
+
+With spaces on and `GROUP_HOSTS` naming a host, the app can show the groups a
+person is in there, and an admin of a group (anyone holding the group's
+`space.create`) can add the app to it: the host makes
+`at://<group>/space/to.atpota.tracker.hostedGroup/self`, readable by the
+group's members, with nothing written as the group. The backend calls a host
+with standard service auth minted by the person's own PDS, only for
+`getActorGroups`, `getGroup` and `createSpace` (`POST /groups/host`), and only on
+the configured hosts. Asking a host tells it who the person is and that they
+use this app, so the app asks only after the person turns the lookup on (Private
+spaces, per device), or once their own PDS already lists one of these spaces.
+
+The group's host keeps a copy of everything in its spaces, and the group's
+admins decide who can read it; they can open it to anyone. The app reads the
+space's access on every load and stops offering a group as private while
+anyone can read it.
+
+### What the backend calls, and its limits
+
+`/spaces/read` mints a space credential per person and space (a fresh P-256
+key each time, kept in memory on the backend instance only, reused until a
+minute before it ends, at most ten minutes), then reads the space's writer set
+from its authority's PDS and each writer's records from their own PDS. Every
+host it calls must be `https://` on the default port, a DNS name that resolves
+to public addresses only (no IP literals, no `localhost` or private names), with
+no redirects followed, 10 s and 5 MB per response, and at most 200 calls per
+read. Answers are cut down to the space type's collections; errors come back
+as codes, never a host's text. A person may make 120 reads and 60 group host
+calls a minute (per backend instance). Signing out drops that instance's
+credentials for the account; another instance's end on their own.
+
+### Rate limiting the sign-in routes
+
+Nothing in the code throttles `/oauth/login` and `/oauth/callback` by address:
+each login sends a pushed authorization request and writes a state row. A
+made-up callback is answered at once (it no longer waits for a replay), but a
+Vercel Firewall rate-limit rule on those two paths (for example 30 requests a
+minute per IP) is still worth adding.
+
+### Check
+
+`npm run check` in `backend/` runs `scripts/check-spaces.mjs` among the others:
+the credential's did:key and RFC 9421 signature (verified as the PDS verifies
+it), the refusal codes, the cache and its single retry, paging and the caps,
+the backend's copy of each declaration's collections against `lexicons/`, the
+outbound host rules, the proxy's allow-list, the group host calls, the scope
+strings and per-type coverage, and the sign-in fallback, all against fakes,
+with no network.

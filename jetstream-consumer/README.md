@@ -81,29 +81,53 @@ self-notifications.
 > an `archived_at` column will **not** match an `archivedAt` record field. Map it
 > explicitly: `{ archivedAt: 'archived_at' }`.
 
-Until a table exists the consumer logs `Table does not exist — skipping` once and
-drops those rows, then continues; create the tables (run the SQL) and restart.
+Until a table exists the consumer logs `Table does not exist: skipping` once and
+drops those rows, then continues, and asks again every minute
+(`MISSING_TABLE_RECHECK_MS`), so applying the SQL needs no restart. A missing
+*column* is different: those rows wait and are retried (see below), so apply a
+migration before deploying a registry change that writes its columns.
 
 ## How it works
 
 ```
-Jetstream ws ──▶ router (index.js) ──▶ batch writer (db.js) ──▶ Supabase
-                      │
-                      ├─▶ handle resolver (resolver.js)  [background, off write path]
-                      └─▶ cursor (cursor.js)             [throttled to disk]
+Jetstream ws ──▶ router (index.js) ──▶ ingest (ingest.js) ──▶ batch writer (db.js) ──▶ Supabase
+                      │                     │
+                      │                     └─▶ handle resolver (resolver.js)  [verified, cached]
+                      ├─▶ account events (accounts.js) ──▶ purge / read back (repo.js)
+                      └─▶ cursor (cursor.js)             [throttled to disk, behind unwritten rows]
 ```
 
-- **Leveled logging** (`src/logger.js`) — quiet at `info`; per-event detail at `debug`.
-- **Multi-host subscribe + dedupe** (`src/jetstream.js`) — consumes several
-  Jetstream instances at once; duplicates are harmless (idempotent upsert by uri,
-  deletes de-duped).
-- **Handle resolution with caching** (`src/resolver.js`) — handles are resolved
-  before a row is saved (so feeds never show a placeholder), cached +
-  in-flight-deduped, and refreshed on firehose identity (rename) events.
-- **Batched, de-duplicated writes** (`src/db.js`) — buffered per table, de-duped
-  by conflict key (fixes "ON CONFLICT cannot affect row twice").
-- **Cursor persistence** (`src/cursor.js`) — resumes from `tracker-cursor.txt`
-  (5 s rewind) so a quick restart loses no events.
+- **Leveled logging** (`src/logger.js`): quiet at `info`; per-event detail at `debug`.
+- **Multi-host subscribe** (`src/jetstream.js`): consumes several Jetstream
+  instances at once. Duplicates are harmless: upserts are idempotent by uri, and
+  `src/ingest.js` keeps the newest repo revision (`commit.rev`) applied per
+  record, so a late or replayed copy of an older commit (the second host, a
+  reconnect's rewind, a create still waiting on its handle) never undoes a newer
+  one. Deletes are never skipped as duplicates.
+- **Values made safe** (`src/mapper.js`): records come from anyone, so each
+  value is fitted to its column (integers, dates, timestamps, text) and NUL
+  characters and unpaired surrogates are stripped, in jsonb too. `indexed_at` is
+  the column's default, set once on insert: an edit, a replay or a backfill
+  re-run doesn't move old activity to the top of the feeds.
+- **Verified handles** (`src/resolver.js`): a handle is stored only when the DID
+  document claims it and it resolves back to that DID (DNS TXT, then
+  `/.well-known/atproto-did`, then the Bluesky AppView); anything else is stored
+  as `unknown`. Resolved before a row is saved, cached + in-flight-deduped, and
+  refreshed (and verified) on identity events, notifications' `actor_handle` too.
+- **Batched writes that don't lose rows** (`src/db.js`): buffered per table,
+  de-duped by conflict key. A row Postgres refuses is split out of its batch
+  and dropped alone; a passing failure (an outage, a timeout, a missing column)
+  keeps the rows and retries with a growing wait (`RETRY_MAX_MS`), dropping the
+  oldest past `MAX_BUFFERED_ROWS`. Shutdown waits for the flush in progress.
+- **Notifications follow their record**: deleting a like, follow, reply or
+  referral deletes its notification; an edited challenge drops the invites it
+  no longer sends (needs `sql/025`'s `reason_uri` index).
+- **Account events** (`src/accounts.js`): an account deleted, taken down,
+  suspended or deactivated is purged (`sql/025`'s `trackerapp_purge_accounts`);
+  one that comes back is read back from its PDS.
+- **Cursor persistence** (`src/cursor.js`): resumes from `tracker-cursor.txt`
+  (5 s rewind). The saved position stays at the oldest event whose rows aren't
+  written yet, so an outage, a crash or a restart replays them.
 
 ## Run locally
 
@@ -132,6 +156,10 @@ its **own** directory `/root/tracker-jetstream-consumer` (anisota's lives in
 [`tracker-jetstream.service`](tracker-jetstream.service) (already points at the
 tracker dir + `.env`).
 
+Apply the SQL through `sql/025_review_fixes.sql` first: this consumer calls its
+`trackerapp_purge_accounts`, reads `trackerapp_inactive_accounts` and prunes
+notifications by `reason_uri`.
+
 ```bash
 # from repo root — note the DISTINCT target dir (not anisota's)
 rsync -av --exclude node_modules --exclude .env jetstream-consumer/ root@HOST:/root/tracker-jetstream-consumer/
@@ -151,8 +179,20 @@ scp jetstream-consumer/src/collections.js root@HOST:/root/tracker-jetstream-cons
 ssh root@HOST 'systemctl restart tracker-jetstream && journalctl -u tracker-jetstream -n 25 --no-pager'
 ```
 
+## Tests
+
+```bash
+npm install
+npm test        # node --test: ordering, bad values, outages, notifications, accounts, handles
+```
+
+No network: Supabase is `test/fakeSupabase.js` and the PLC directory, handle
+hosts and DNS are stubbed.
+
 ## Configuration
 
 All knobs live in [`src/config.js`](src/config.js) and are overridable via env.
 See [`.env.template`](.env.template). The only required vars are `SUPABASE_URL`
-and `SUPABASE_KEY` (service-role key).
+and `SUPABASE_KEY` (service-role key). `DELETE_DEDUP_WINDOW_MS` and
+`DELETE_CACHE_MAX` are gone (deletes are ordered by revision instead:
+`REV_CACHE_TTL_MS`, `REV_CACHE_MAX`).

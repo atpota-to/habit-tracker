@@ -8,11 +8,24 @@ import { useSyncExternalStore } from 'react'
 // Kept here rather than per placement, so a page that mounts mid-wait knows.
 export const WAIT_MS = 3000
 
+// `held`: private changes (writes into a space) the outbox keeps but this
+// session can't save: its sign-in doesn't cover that kind of space, or the
+// account's server stopped serving them (trackerStore's space lane). They
+// are not in `pending`, which counts what will sync by itself; a new
+// sign-in drains them. heldWords says so.
 let state = {
   online: typeof navigator !== 'undefined' ? navigator.onLine : true,
   pending: 0,
+  held: 0,
   syncing: false,
   waited: false,
+}
+
+/** The line for held private changes, or '' when there are none. */
+export function heldWords(held) {
+  const n = Number(held) || 0
+  if (n <= 0) return ''
+  return n === 1 ? '1 private change is waiting. Sign in again to save it.' : `${n} private changes are waiting. Sign in again to save them.`
 }
 let waitTimer = null
 const listeners = new Set()

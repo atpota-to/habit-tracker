@@ -102,6 +102,35 @@ export function todayInTz(tz) {
   return dayInTz(new Date(), tz)
 }
 
+// The entry lexicon's string limits (lexicons/to.atpota.tracker.entry.json):
+// each is a grapheme count and a UTF-8 byte count, and both must hold.
+export const ENTRY_LIMITS = {
+  note: { graphemes: 3000, bytes: 30000 },
+  title: { graphemes: 200, bytes: 640 },
+  choice: { graphemes: 100, bytes: 200 },
+  text: { graphemes: 3000, bytes: 30000 }, // #fieldValue.text
+}
+
+const segmenter = typeof Intl !== 'undefined' && Intl.Segmenter ? new Intl.Segmenter(undefined, { granularity: 'grapheme' }) : null
+
+// A string held to a lexicon string's two limits: at most `graphemes`
+// graphemes AND at most `bytes` UTF-8 bytes, cut on a grapheme boundary (never
+// mid-emoji). Same as the app's src/utils/trackerDraft.js#clampText.
+export function clampText(s, { graphemes, bytes = Infinity }) {
+  const t = String(s ?? '')
+  const parts = segmenter ? Array.from(segmenter.segment(t), (x) => x.segment) : Array.from(t)
+  const out = []
+  let used = 0
+  for (const g of parts) {
+    if (out.length >= graphemes) break
+    const b = Buffer.byteLength(g, 'utf8')
+    if (used + b > bytes) break
+    out.push(g)
+    used += b
+  }
+  return out.join('')
+}
+
 // Loose YYYY-MM-DD validation.
 export function isValidDate(d) {
   return typeof d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d)

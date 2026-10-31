@@ -12,6 +12,7 @@ import { habitStreak, habitPeriod, habitTarget } from './metrics.js'
 import { dailyItemCounts } from './analytics.js'
 import { substrateOf, goalOf } from '../constants/kinds.js'
 import { UNLOCKABLE_SCHEMES } from '../constants/schemes.js'
+import { isSpaceUri } from './spaceUri.js'
 
 // ---- XP weights -------------------------------------------------------------
 // Tuned so leveling feels rewarding early and slows gracefully. Manual logs are
@@ -130,14 +131,22 @@ export const BADGES = [
 export const BADGES_BY_ID = Object.fromEntries(BADGES.map((b) => [b.id, b]))
 
 // ---- derivation -------------------------------------------------------------
+// Records in a space earn nothing, XP or badges: the AppView can never see
+// them (no firehose for permissioned data), so scoring them here would break
+// the SQL-JS parity contract and let private activity raise a public level or
+// a badge you can equip on your profile (docs/SPACES.md).
+const inSpace = (r) => !!r?.space || isSpaceUri(r?.uri)
+const publicOnly = (list) => (list || []).filter((r) => !inSpace(r))
+
 // Roll the store's raw records up into the counts used by XP + badges. `state`
 // is the trackerStore shape ({ trackers, entriesByTracker, folders, challenges,
 // participations, follows, likes, dashboards }), plus an optional `now` (a
-// Date: the moment streaks are read at; the real clock without one).
+// Date: the moment streaks are read at; the real clock without one). Space
+// records are left out first (above).
 export function deriveStats(state = {}) {
   const now = state.now instanceof Date && !Number.isNaN(state.now.getTime()) ? state.now : new Date()
-  const trackers = state.trackers || []
-  const entriesByTracker = state.entriesByTracker || {}
+  const trackers = publicOnly(state.trackers)
+  const entriesByTracker = Object.fromEntries(Object.entries(state.entriesByTracker || {}).filter(([uri]) => !isSpaceUri(uri)))
   const byUri = Object.fromEntries(trackers.map((t) => [t.uri, t]))
   const days = new Set()
   let entries = 0
@@ -202,9 +211,9 @@ export function deriveStats(state = {}) {
     bestStreak: bestStreakOf(trackers, entriesByTracker, now),
     milestones,
     trackers: trackers.length,
-    folders: (state.folders || []).length,
-    challengesCreated: (state.challenges || []).length,
-    challengesJoined: (state.participations || []).length,
+    folders: publicOnly(state.folders).length,
+    challengesCreated: publicOnly(state.challenges).length,
+    challengesJoined: publicOnly(state.participations).filter((p) => !isSpaceUri(p.value?.challenge)).length,
     dashboards: (state.dashboards || []).length,
     follows: (state.follows || []).length,
     likes: (state.likes || []).length,

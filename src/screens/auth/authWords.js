@@ -1,10 +1,13 @@
 // The sign-in pages' words for what went wrong, pure. The OAuth callback
-// returns `?error=` with whatever the account's host or the backend said:
-// an OAuth code ("access_denied"), the host's description of it, or one of
-// the backend's own sentences. A code is never shown as it is.
+// returns to the address the sign-in started from (its deep link, or `/`)
+// with `?error=` (an OAuth code, "access_denied") and `error_description`
+// (the host's or the backend's description) as separate params; an older
+// backend sent one or the other alone to the bare origin. Either way a code
+// is never shown as it is: the code is read first, then the description.
 //
-//   signInErrorWords('access_denied')   "Sign-in was cancelled. …"
-//   signInErrorWords('server_error')    "Couldn’t sign you in. Try again."
+//   signInErrorWords('access_denied')               "Sign-in was cancelled. …"
+//   signInErrorWords('server_error', 'Timed out')   "Your account’s host isn’t answering …"
+//   signInErrorWords('server_error')                "Couldn’t sign you in. Try again."
 
 import { APP_NAME } from '../../constants/app.js'
 
@@ -28,18 +31,26 @@ const RULES = [
   [/VITE_BACKEND_URL/, 'notSetUp'],
 ]
 
-/** Plain words for an OAuth or sign-in error ('' for none). */
-export function signInErrorWords(raw) {
+/**
+ * Plain words for an OAuth or sign-in error ('' for none): its code (or a
+ * sentence), then its description when the code alone says nothing more.
+ */
+export function signInErrorWords(raw, description = null) {
   const text = raw == null ? '' : String(raw).trim()
-  if (!text) return ''
-  for (const [re, key] of RULES) if (re.test(text)) return SIGN_IN_WORDS[key]
+  const more = description == null ? '' : String(description).trim()
+  if (!text && !more) return ''
+  for (const t of [text, more]) {
+    if (!t) continue
+    for (const [re, key] of RULES) if (re.test(t)) return SIGN_IN_WORDS[key]
+  }
   return SIGN_IN_WORDS.generic
 }
 
 // Query parameters that belong to the trip, not the page: the referral
 // code (kept on the device at boot) and the OAuth callback's own, the
-// sign-in's nonce among them (oauth-client-backend.js#CALLBACK_PARAMS).
-const TRIP_PARAMS = ['ref', 'session', 'did', 'signin', 'error']
+// sign-in's nonce among them (oauth-client-backend.js#CALLBACK_PARAMS and
+// #CALLBACK_EXTRA_PARAMS).
+const TRIP_PARAMS = ['ref', 'session', 'did', 'signin', 'error', 'error_description']
 
 /**
  * The address a signed-out page should return to after sign-in: the deep

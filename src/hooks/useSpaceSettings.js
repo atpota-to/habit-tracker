@@ -2,9 +2,19 @@
 // docs/SPACES.md "Turning it on").
 //
 //   const m = useSpaceSettings()
-//   m.gate       utils/spacesView.js#spaceGate: 'checking' | 'ready' | 'off' (+ words)
+//   m.gate       utils/spacesView.js#spaceGate: 'checking' | 'ready' | 'off' (+ words,
+//                and `canRecheck`: whether Check again could change it)
 //   m.personal   { uri, exists, trackers, words }  your own space ("Just you")
-//   m.groups     useGroupRows' rows (name, members, mine), yours first
+//   m.groups     useGroupRows' rows (both kinds: name, members, mine, kind,
+//                handle, added…), yours first, then the ones you're in, then a
+//                group host's that haven't added this app
+//   m.hosted     the group host lookup: { status: 'off' | 'idle' | 'loading' |
+//                'ready' | 'error', truncated }; `m.lookup` whether this device
+//                looks your groups up there; `m.setLookup(on)` turns it on
+//                (and looks now) or off; `m.lookUpWords` what it tells which
+//                host (utils/spacesView.js#hostedLookUpWords)
+//   m.wildcard   this sign-in's grant is the development form, which lets the
+//                app manage every private space you own (one line says so)
 //   m.recheck()  re-probe both gates (refreshSpaces({ force: true })), then
 //                say what changed in `m.said` ({ text, quiet }: recheckWords;
 //                quiet words are for a screen reader, the page shows the rest)
@@ -15,10 +25,10 @@
 //
 // The writers are NET and spaceStore toasts its own failures.
 import { useCallback, useMemo, useRef, useState } from 'react'
-import { ensurePersonalSpace, getSpaceState, refreshSpaces, useSpaces } from '../state/spaceStore.js'
+import { ensurePersonalSpace, getSpaceState, refreshHosted, refreshSpaces, setHostedLookup, useSpaces } from '../state/spaceStore.js'
 import { spaceOf, useTrackers } from '../state/trackerStore.js'
 import { useSync } from '../state/syncStore.js'
-import { personalWords, recheckWords, spaceGate, trackersInSpace } from '../utils/spacesView.js'
+import { hostedLookUpWords, personalWords, recheckWords, spaceGate, trackersInSpace } from '../utils/spacesView.js'
 import { useGroupRows } from './useGroups.js'
 import { useMinute } from './useMinute.js'
 
@@ -40,7 +50,12 @@ export function useSpaceSettings() {
     const list = trackersInSpace(trackers, sp.personal, spaceOf).sort((a, b) => String(a.value?.name || '').localeCompare(String(b.value?.name || '')))
     return { uri: sp.personal || null, exists: !!sp.personal, trackers: list, words: personalWords({ exists: !!sp.personal, count: list.length }) }
   }, [trackers, sp.personal])
-  const groups = useMemo(() => [...rows.groups].sort((a, b) => Number(b.mine) - Number(a.mine)), [rows.groups])
+  // Yours, then the ones you're in, then a group host's not added yet.
+  const rank = (g) => (g.mine ? 0 : g.kind === 'hosted' && !g.added && !g.joined ? 2 : 1)
+  const groups = useMemo(() => [...rows.groups].sort((a, b) => rank(a) - rank(b)), [rows.groups])
+  const setLookup = useCallback((on) => setHostedLookup(!!on), [])
+  const retryHosted = useCallback(() => refreshHosted({ force: true }), [])
+  const host = (sp.groups || []).find((g) => g.kind === 'hosted' && g.host)?.host || undefined
 
   const recheck = useCallback(async () => {
     if (busy.current) return
@@ -70,7 +85,24 @@ export function useSpaceSettings() {
     }
   }, [making])
 
-  return { sp, gate, personal, groups, recheck, checking, said, makePersonal, making, online }
+  return {
+    sp,
+    gate,
+    personal,
+    groups,
+    hosted: sp.hosted,
+    lookup: !!sp.lookup,
+    setLookup,
+    retryHosted,
+    lookUpWords: hostedLookUpWords(host),
+    wildcard: !!sp.capabilities?.spacesWildcard,
+    recheck,
+    checking,
+    said,
+    makePersonal,
+    making,
+    online,
+  }
 }
 
 export default useSpaceSettings

@@ -1,0 +1,18 @@
+{
+  "lexicon": 1,
+  "id": "to.atpota.tracker.membership",
+  "defs": {
+    "main": {
+      "type": "record",
+      "description": "I joined this group: written by a person into their own repo in an app-made group space (to.atpota.tracker.group) its owner added them to. Its only job is to be a write. A PDS lists a space (com.atproto.space.listSpaces) once its account has written anything into it, and someone who was just added and hasn't logged anything there has nothing else to write, so without this the group would stay invisible in their own list. It carries nothing private and is never deleted by the app (there is no leaving a group on the alpha: only its owner can take someone off its member list).",
+      "key": "literal:self",
+      "record": {
+        "type": "object",
+        "required": ["createdAt"],
+        "properties": {
+          "createdAt": { "type": "string", "format": "datetime" }
+        }
+      }
+    }
+  }
+}

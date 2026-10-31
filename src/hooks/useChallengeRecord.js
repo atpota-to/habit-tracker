@@ -17,7 +17,10 @@ import { groupChallengeByUri, loadGroupChallenges } from './useGroupsChallenges.
  *     for now and is tried again next time.
  *   - A challenge in a group space is read across the group's members
  *     (useGroups#loadGroupChallenges, the BFF's /spaces/read): a member who
- *     isn't its owner holds nothing of it in their own repo.
+ *     isn't its owner holds nothing of it in their own repo. It is gone only
+ *     after a whole read of the group that didn't hold it, or a refusal that
+ *     says the group is gone for you (not a member, deleted, switched off);
+ *     any other refusal is "can't reach it now".
  *   - Public challenges read are kept on this device per account, so a
  *     joined one still opens offline (it is a public record already).
  *   - Signed out (a visitor, P6.19) a public challenge reads as above; one
@@ -95,9 +98,12 @@ export function readChallenge(uri, { oauthClient = null, did = null, force = fal
         unreachable.delete(uri)
         return session.get(uri)
       }
-      // Only a whole, successful read of the group says it is gone.
-      if (out?.status === 'ready' && !out.partial) session.set(uri, null)
-      else unreachable.add(uri)
+      // Only a whole, successful read of the group says it is gone, or a
+      // refusal that the group is gone for you.
+      if ((out?.status === 'ready' && !out.partial) || out?.status === 'refused') {
+        session.set(uri, null)
+        unreachable.delete(uri)
+      } else unreachable.add(uri)
       return null
     })
   } else {

@@ -16,6 +16,10 @@
 //                           backend didn't answer at launch)
 //   a flush in flight       "Syncing" / "Syncing 3 changes"
 //   queued, online          "3 changes to sync"
+//   private changes held    "2 private changes are waiting. Sign in again
+//                           to save them." (syncStore#heldWords: writes
+//                           into a space this session's sign-in can't save;
+//                           a lasting state, so drawn at once, online)
 //
 // The words are not a live region (a write would announce "Syncing" every
 // time); one hidden polite line speaks only when the connection changes
@@ -30,7 +34,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useAuth } from '../hooks/useAuth.js'
 import { useSignedOut } from '../hooks/useSignedOut.js'
-import { useSync } from '../state/syncStore.js'
+import { heldWords, useSync } from '../state/syncStore.js'
 import { Icons } from '../ui'
 import { connectionOf, syncShown, syncWords } from './syncWords.js'
 import s from './SyncStatus.module.css'
@@ -57,12 +61,15 @@ export default function SyncStatus({ layout = 'sidebar', surface, className }) {
   const sync = useSync()
   const { offline: unreachable } = useAuth()
   const state = { ...sync, unreachable: !!unreachable }
-  const words = syncWords(state)
   const connection = connectionOf(state)
+  // Held private changes last until a new sign-in, so they are said at once;
+  // offline (or the server out of reach) says that first.
+  const held = connection === 'online' && !sync.syncing && !(Number(sync.pending) > 0) ? heldWords(sync.held) : ''
+  const words = held || syncWords(state)
   const notice = useConnectivityNotice(connection)
   const signedOut = useSignedOut()
   if (signedOut) return null
-  const drawn = !!words && (layout !== 'phone' || syncShown(state))
+  const drawn = !!words && (!!held || layout !== 'phone' || syncShown(state))
   return (
     <>
       <span role="status" className="sr">

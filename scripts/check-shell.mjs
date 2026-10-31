@@ -386,6 +386,27 @@ await group('nav · isPushed, canGoBack and goBack (a cold Back, F1)', () => {
   ok(!youBack.backParent({ key: 'k6', state: { from: 'you', firstOfVisit: true } }, 'settings').pushed, 'a first page is not pushed under You either')
 })
 
+await group('nav · keepVisit (a replace of the visit’s first page keeps it first)', async () => {
+  ok(eq(nav.keepVisit({ key: 'default', state: null }), { firstOfVisit: true }), 'the first entry: the replace carries the mark')
+  ok(eq(nav.keepVisit({ key: 'k2', state: { firstOfVisit: true } }, { toast: 3 }), { toast: 3, firstOfVisit: true }), 'a parent a cold Back put there: still marked, its own state kept')
+  ok(nav.keepVisit({ key: 'k1', state: null }, { toast: 3 })?.toast === 3 && !nav.keepVisit({ key: 'k1', state: null }, { toast: 3 }).firstOfVisit, 'pushed: the state as it is')
+  ok(nav.keepVisit({ key: 'k1', state: null }) === undefined, 'pushed with no state: none')
+  // Against React Router's own history: a replace gets a fresh key, so only the mark keeps the page the visit's first.
+  const { createMemoryHistory, createRouter } = await import('@remix-run/router')
+  const history = createMemoryHistory({ initialEntries: ['/profile/x/to.atpota.tracker.number/abc/log'] })
+  const router = createRouter({ history, routes: [{ path: '*' }] }).initialize()
+  try {
+    ok(!nav.isPushed(router.state.location), 'a /log link opened cold is the first page')
+    await router.navigate('/profile/x/to.atpota.tracker.number/abc', { replace: true })
+    ok(nav.isPushed(router.state.location) && history.index === 0, 'a bare replace reads as pushed with nothing to pop (the bug)')
+    await router.navigate('/profile/x/to.atpota.tracker.number/abc/log', { replace: true, state: nav.FIRST_OF_VISIT })
+    await router.navigate('/profile/x/to.atpota.tracker.number/abc', { replace: true, state: nav.keepVisit(router.state.location) })
+    ok(!nav.isPushed(router.state.location) && history.index === 0, 'keepVisit: still the first page, so Back replaces with the parent')
+  } finally {
+    router.dispose()
+  }
+})
+
 await group('gate · gatePhase', () => {
   const ready = { status: 'ready', loadedAt: 1, trackers: [{}], folders: [], preferences: { value: { onboardedAt: 'x' } } }
   const empty = { status: 'ready', loadedAt: 1, trackers: [], folders: [], preferences: null }
@@ -1386,6 +1407,86 @@ await group('share · /s never forwards the OAuth trip’s params (A4)', async (
   const got = await dest('/profile/did:plc:mira?session=TOKEN&did=did:plc:evil&signin=n1&error=e&tab=1', '&ref=jonas')
   ok(got === '/profile/did:plc:mira?tab=1&ref=jonas', `session, did, signin and error dropped, the rest kept (${got})`)
   ok((await dest('/challenge/did:plc:jonas/c1')) === '/challenge/did:plc:jonas/c1', 'a plain address passes')
+})
+
+// GoalWatcher (app/effects) works its completion snapshot out per tracker and
+// keeps what a write didn't touch. Bundled, as the store is, with the store
+// and the celebrations stubbed; each entries array counts its reads, so a
+// tracker worked out again shows up.
+await group('effects · GoalWatcher’s snapshot reuses what a write didn’t touch', async () => {
+  if (!esbuild) return
+  const stubs = {
+    'src/state/trackerStore.js': 'export const useTrackers = () => ({})',
+    'src/state/celebrationStore.js': 'export const celebrate = () => 0; export const retractCelebration = () => {}; export const useCelebrationsHeld = () => false',
+  }
+  const stubAbs = Object.fromEntries(Object.entries(stubs).map(([k, v]) => [path.join(ROOT, k), v]))
+  const out = await esbuild.build({
+    entryPoints: [path.join(ROOT, 'src/app/effects/GoalWatcher.jsx')],
+    bundle: true,
+    write: false,
+    format: 'esm',
+    platform: 'node',
+    logLevel: 'silent',
+    jsx: 'automatic',
+    define: { 'process.env.NODE_ENV': '"production"' },
+    plugins: [
+      {
+        name: 'watcher-stubs',
+        setup(build) {
+          build.onResolve({ filter: /^\./ }, async (args) => {
+            if (args.pluginData?.skip) return undefined
+            const r = await build.resolve(args.path, { resolveDir: args.resolveDir, kind: args.kind, importer: args.importer, pluginData: { skip: true } })
+            return stubAbs[r.path] != null ? { path: r.path, namespace: 'stub' } : r
+          })
+          build.onLoad({ filter: /.*/, namespace: 'stub' }, (a) => ({ contents: stubAbs[a.path], loader: 'js' }))
+        },
+      },
+    ],
+  })
+  const W = await import(`data:text/javascript;base64,${Buffer.from(out.outputFiles[0].text).toString('base64')}`)
+  const { completionSnapshot } = await load('src/utils/completions.js')
+  const { buildFixture } = await load('scripts/preview/fixture.mjs')
+  const now = new Date()
+  const fx = await buildFixture(undefined, now)
+  const reads = new Map()
+  const counted = (uri, list) =>
+    new Proxy(list, {
+      get(t, k, r) {
+        reads.set(uri, (reads.get(uri) || 0) + 1)
+        return Reflect.get(t, k, r)
+      },
+    })
+  const run = fx.snapshot.trackers.find((t) => t.value?.name === 'Run')
+  const water = fx.snapshot.trackers.find((t) => t.value?.name === 'Water')
+  const kitchen = fx.snapshot.trackers.find((t) => t.value?.name === 'Kitchen reno')
+  // A project step linked to Run, so a project is in the mix.
+  const project = { ...kitchen, value: { ...kitchen.value, milestones: [...kitchen.value.milestones, { id: 'linked', title: 'Run it', trackerUri: run.uri, order: 99 }] } }
+  const trackers = fx.snapshot.trackers.map((t) => (t === kitchen ? project : t))
+  let ebt = Object.fromEntries(Object.entries(fx.snapshot.entriesByTracker).map(([u, l]) => [u, counted(u, l)]))
+  const same = (a, b) => eq([...a.met], [...b.met]) && eq([...a.streaks], [...b.streaks])
+  ok(same(W.cachedCompletionSnapshot(trackers, ebt, now), completionSnapshot(trackers, ebt)), 'the first snapshot is completionSnapshot’s, in tracker order')
+  reads.clear()
+  const again = W.cachedCompletionSnapshot(trackers, ebt, now)
+  const readNow = [...reads.keys()]
+  ok(readNow.every((u) => u === run.uri), `nothing changed: only the project’s linked tracker is read again (${readNow.map((u) => trackers.find((t) => t.uri === u)?.value?.name).join(', ') || 'none'})`)
+  ok(same(again, completionSnapshot(trackers, ebt)), 'and the answer is the same')
+  // A write to Water: a new array for it, every other tracker's kept.
+  const day = fx.snapshot.entriesByTracker[water.uri].at(-1)
+  ebt = { ...ebt, [water.uri]: counted(water.uri, [...fx.snapshot.entriesByTracker[water.uri], { ...day, rkey: 'extra', value: { ...day.value, value: 20 } }]) }
+  reads.clear()
+  const afterWrite = W.cachedCompletionSnapshot(trackers, ebt, now)
+  const readWrite = [...reads.keys()]
+  ok(readWrite.includes(water.uri) && readWrite.every((u) => u === water.uri || u === run.uri), `a write to Water works out Water again, nothing else (${readWrite.map((u) => trackers.find((t) => t.uri === u)?.value?.name).join(', ')})`)
+  ok(same(afterWrite, completionSnapshot(trackers, ebt)), 'and agrees with completionSnapshot after it')
+  // Another day: every goal is read again (a day's goal met yesterday isn't met today).
+  reads.clear()
+  W.cachedCompletionSnapshot(trackers, ebt, new Date(now.getTime() + 86400000))
+  ok(reads.has(water.uri) && reads.size > 2, `the next day works each one out again (${reads.size} read)`)
+  // A tracker whose record changed (a new goal) is worked out again.
+  const water2 = { ...water, value: { ...water.value, goal: { ...water.value.goal, targetValue: 1 } } }
+  const t2 = trackers.map((t) => (t === water ? water2 : t))
+  reads.clear()
+  ok(same(W.cachedCompletionSnapshot(t2, ebt, now), completionSnapshot(t2, ebt)) && reads.has(water.uri), 'a changed record is worked out again')
 })
 
 if (failures.length) {

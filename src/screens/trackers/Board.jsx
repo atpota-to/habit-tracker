@@ -18,7 +18,7 @@ import { useLoadErrorCard } from '../../state/loadErrorStore.js'
 import { useIsMobile } from '../../hooks/useIsMobile.js'
 import { useMinute } from '../../hooks/useMinute.js'
 import { useTrackerGroups } from '../../hooks/useTrackerGroups.js'
-import { useTrackerClock } from '../../hooks/useTrackerClock.js'
+import { useLiveSeconds, useTrackerClock } from '../../hooks/useTrackerClock.js'
 import { countTrackers, filterGroups } from '../../utils/boardGroups.js'
 import { archivedTracks } from '../../utils/trackers.js'
 import { TrackersHeader, TrackersPhoneTop } from './TrackersTop.jsx'
@@ -78,6 +78,12 @@ function BoardPending({ why, onDefault }) {
   )
 }
 
+// A tile with the running clock's seconds when it runs on this tracker: only that tile ticks.
+function LiveTile(props) {
+  const liveSeconds = useLiveSeconds(props.running, props.tracker.uri)
+  return <BoardTile {...props} liveSeconds={liveSeconds} />
+}
+
 const WEEKS = [
   { value: 0, label: 'This week' },
   { value: -1, label: 'Last week' },
@@ -94,7 +100,8 @@ export default function Board() {
   const { online } = useSync()
   const groups = useTrackerGroups(view.group)
   const now = useMinute()
-  const { liveFor } = useTrackerClock()
+  // The tiles read the running clock's seconds themselves (LiveTile), so the board doesn't render every second.
+  const { running } = useTrackerClock({ tick: false })
   const inspectorTitleId = useId()
   // Where focus goes once the panel has closed: the tile that opened it, or
   // (when that tile is gone) the page.
@@ -224,14 +231,14 @@ export default function Board() {
               )}
               <Grid labelledBy={g.title ? headId : undefined} label={g.title ? undefined : 'Your trackers'}>
                 {g.trackers.map((t) => (
-                  <BoardTile
+                  <LiveTile
                     key={t.uri}
                     tracker={t}
                     entries={store.entriesByTracker[t.uri] || []}
                     now={now}
                     weekOffset={weekOffset}
                     ctx={ctx}
-                    liveSeconds={liveFor(t.uri)}
+                    running={running}
                     phone={phone}
                     selected={selectedTracker?.uri === t.uri}
                     onSelect={phone ? undefined : select}
@@ -299,9 +306,10 @@ export default function Board() {
               </Button>
             }
             onClose={() => close()}
-            foot={<TrackerFoot tracker={selectedTracker} size="md" />}
+            // Keyed by the tracker, so the next one selected opens fresh (its month, its foot's category), not on the last one's.
+            foot={<TrackerFoot key={selectedTracker.uri} tracker={selectedTracker} size="md" />}
           >
-            <TrackerBody tracker={selectedTracker} compact headingLevel={3} />
+            <TrackerBody key={selectedTracker.uri} tracker={selectedTracker} compact headingLevel={3} />
             <Button variant="text" size="sm" href={trackerPath(selectedTracker.uri)} linkAs={Link}>
               {`Open ${selectedTracker.value?.name || 'the tracker'}’s page`}
             </Button>

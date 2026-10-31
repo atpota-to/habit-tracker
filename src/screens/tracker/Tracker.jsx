@@ -30,7 +30,7 @@ import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { Button, PageBody, SolidHero, SolidPanel } from '../../ui'
 import { Screen, ScreenHeader } from '../../app/Screen.jsx'
 import SyncStatus from '../../app/SyncStatus.jsx'
-import { HOME_PATH, NEW_TRACKER_PATH, TRACKERS_PATH, isPushed, profilePath, trackerPath, trackerSettingsPath, useBack, usePublicBack } from '../../app/nav.js'
+import { HOME_PATH, NEW_TRACKER_PATH, TRACKERS_PATH, isPushed, keepVisit, profilePath, trackerPath, trackerSettingsPath, useBack, usePublicBack } from '../../app/nav.js'
 import { openLogSheet } from '../../app/overlays.js'
 import { useTrackers } from '../../state/trackerStore.js'
 import { useSync } from '../../state/syncStore.js'
@@ -41,7 +41,7 @@ import { useDocumentTitle } from '../../hooks/useDocumentTitle.js'
 import { useIsMobile } from '../../hooks/useIsMobile.js'
 import { useMinute } from '../../hooks/useMinute.js'
 import { useRecordUriState } from '../../hooks/useRecordUri.js'
-import { useTrackerClock } from '../../hooks/useTrackerClock.js'
+import { useLiveSeconds, useTrackerClock } from '../../hooks/useTrackerClock.js'
 import { heroModel, mainAction, missingState } from '../../utils/trackerPage.js'
 import { splitAtUri } from '../../utils/permalinks.js'
 import TrackerBody, { TrackerHistorySection } from './TrackerBody.jsx'
@@ -242,6 +242,40 @@ function useReconcileArrival() {
   }, [location.key, location.state])
 }
 
+/**
+ * The head in the tracker's colour with this week's figure. It reads the
+ * running clock's seconds itself, so while this tracker's clock runs only the
+ * head ticks, not the page under it.
+ */
+function Hero({ tracker, entries, now, ctx, running, back, phone, titleId }) {
+  const liveSeconds = useLiveSeconds(running, tracker.uri)
+  const h = heroModel(tracker, entries, { now, ctx, liveSeconds })
+  const name = tracker.value?.name || 'Untitled'
+  return (
+    <SolidHero
+      color={colorIdOf(tracker)}
+      back={back}
+      backActions={
+        <>
+          {phone && <SyncStatus layout="phone" surface="solid" />}
+          <Button variant="text" size="sm" href={trackerSettingsPath(tracker.uri)} linkAs={Link} aria-label={`Edit ${name}`}>
+            Edit
+          </Button>
+        </>
+      }
+      icon={<TrackerGlyph tracker={tracker} size={24} />}
+      title={name}
+      titleId={titleId}
+      description={tracker.value?.archivedAt ? 'Archived' : undefined}
+      figureLabel={h.label || undefined}
+      value={h.value ?? undefined}
+      unit={h.unit || undefined}
+      progress={h.progress || undefined}
+      note={h.note || undefined}
+    />
+  )
+}
+
 function Page({ tracker }) {
   const titleId = useId()
   useReconcileArrival()
@@ -249,14 +283,13 @@ function Page({ tracker }) {
   const store = useTrackers()
   const { online } = useSync()
   const now = useMinute()
-  const { liveFor, running } = useTrackerClock()
+  // Only the head prints the running seconds (Hero), so the page renders when the clock starts or stops.
+  const { running } = useTrackerClock({ tick: false })
   const back = useBack(TRACKERS_PATH, 'Trackers')
   const entries = store.entriesByTracker[tracker.uri] || []
   // Only a refresh that failed: a failed first load is the app's toast.
   const notice = store.status === 'ready' ? loadNotice({ ...store, total: 1, online, stale: 'These figures may be out of date.' }) : null
   const ctx = { trackers: store.trackers, entriesByTracker: store.entriesByTracker }
-  const h = heroModel(tracker, entries, { now, ctx, liveSeconds: liveFor(tracker.uri) })
-  const name = tracker.value?.name || 'Untitled'
   // On a phone the foot is the page's bottom bar (D6), so the tab bar steps
   // aside for it (app/Shell.module.css, data-tabbar="off").
   const act = mainAction(tracker, entries, running, { ctx, now })
@@ -268,27 +301,7 @@ function Page({ tracker }) {
   return (
     <Screen name="tracker" labelledBy={titleId} data-tabbar={phone && hasFoot ? 'off' : undefined}>
       <div className={s.page}>
-        <SolidHero
-          color={colorIdOf(tracker)}
-          back={back}
-          backActions={
-            <>
-              {phone && <SyncStatus layout="phone" surface="solid" />}
-              <Button variant="text" size="sm" href={trackerSettingsPath(tracker.uri)} linkAs={Link} aria-label={`Edit ${name}`}>
-                Edit
-              </Button>
-            </>
-          }
-          icon={<TrackerGlyph tracker={tracker} size={24} />}
-          title={name}
-          titleId={titleId}
-          description={tracker.value?.archivedAt ? 'Archived' : undefined}
-          figureLabel={h.label || undefined}
-          value={h.value ?? undefined}
-          unit={h.unit || undefined}
-          progress={h.progress || undefined}
-          note={h.note || undefined}
-        />
+        <Hero tracker={tracker} entries={entries} now={now} ctx={ctx} running={running} back={back} phone={phone} titleId={titleId} />
         <SolidPanel className={s.panel}>
           <LoadNotice notice={notice} className={s.loadNote} />
           {!phone && time && <TimeConflicts tracker={tracker} />}
@@ -367,14 +380,16 @@ function AppTracker({ uri, suffix }) {
   const refused = !!why && (refusedUris || []).includes(uri)
   useRefusedCard(uri, refused)
 
-  // …/log opens the log sheet over the page once, and the address becomes the page's.
+  // …/log opens the log sheet over the page once, and the address becomes the
+  // page's: opened cold, still the visit's first page, so Back leads to Trackers.
+  const location = useLocation()
   const opened = useRef(false)
   useEffect(() => {
     if (suffix !== 'log' || !tracker || opened.current) return
     opened.current = true
     openLogSheet(tracker.uri)
-    navigate(trackerPath(tracker.uri), { replace: true })
-  }, [suffix, tracker, navigate])
+    navigate(trackerPath(tracker.uri), { replace: true, state: keepVisit(location) })
+  }, [suffix, tracker, navigate, location])
 
   const name = suffix === 'history' ? 'tracker-history' : 'tracker'
   if (!uri) {

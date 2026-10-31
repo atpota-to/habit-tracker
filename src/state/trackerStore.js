@@ -33,7 +33,7 @@ import { getPendingRef, clearPendingRef } from '../services/referralService.js'
 import { spaceOfUri, parseSpaceUri, buildSpaceRecordUri, isSpaceUri } from '../utils/spaceUri.js'
 import { challengeProgressFor } from '../utils/challenge.js'
 import * as spaceSvc from '../services/spaceService.js'
-import { getSpaceState, allSpaceUris, subscribeSpaces } from './spaceStore.js'
+import { getSpaceState, allSpaceUris, subscribeSpaces, noteSpaceWrite, isGroupClosed, spaceTypeCovered } from './spaceStore.js'
 import { spaceAcceptsCollection } from '../constants/spaces.js'
 import { ogImageUrl, shareUrl } from '../utils/og.js'
 import { resolveHandleToDid } from '../utils/didResolver.js'
@@ -198,7 +198,7 @@ export function initTrackers(agentArg, didArg, handleArg) {
   }
 
   attachConnectivityListeners()
-  outbox.countOps(did).then((n) => setSync({ pending: n, online: isOnline() })).catch(() => {})
+  outbox.countOps(did).then((n) => setSync({ pending: pendingCount(n), online: isOnline() })).catch(() => {})
   resync()
 }
 
@@ -238,6 +238,9 @@ export function resetTrackers({ forgetSnapshot = false } = {}) {
   _confirming.clear()
   _spaceTrackerReads = new Map()
   _spaceFailStreak = new Map()
+  _spaceMergeAhead = 0
+  _heldSpaceOps.clear()
+  _lastSpaceCaps = null
   _refused.clear()
   _claimed.clear()
   _deletedTrackers.clear()
@@ -245,7 +248,7 @@ export function resetTrackers({ forgetSnapshot = false } = {}) {
   retries = 0
   initCheckinDevice(null)
   set({ ...INITIAL_STATE })
-  setSync({ pending: 0, syncing: false })
+  setSync({ pending: 0, held: 0, syncing: false })
 }
 
 // Back online, a signed-in account flushes and reloads. syncStore flips the
@@ -265,8 +268,15 @@ function attachConnectivityListeners() {
 let _lastResyncAt = 0
 async function resync() {
   _lastResyncAt = Date.now()
-  await flush()
-  await load()
+  // The load this resync runs is on its way from now (it waits on the flush
+  // first), so a change in the space set meanwhile needs no load of its own.
+  const ahead = holdSpaceMerge()
+  try {
+    await flush()
+    await load({ ahead })
+  } finally {
+    ahead.release()
+  }
 }
 
 // ---- foreground resync ----
@@ -455,7 +465,7 @@ let appliedLoadSeq = 0
 // Loads in flight that started from 'error' (`state.retrying` while any is).
 let retries = 0
 
-export async function load() {
+export async function load({ ahead = null } = {}) {
   if (!agent || !did) return
   // Offline there's nothing to read. A painted snapshot is already 'ready';
   // without one the store stays 'loading' rather than calling an account it
@@ -474,6 +484,12 @@ export async function load() {
   const gen = sessionGen
   const seq = ++loadSeq
   const token = beginLoad()
+  // This load merges the space set as it is when its public reads land
+  // (spaces, space-1): until then a change in the set needs no load of its
+  // own. The space bundles it can already name start now, beside the public
+  // reads, rather than after them.
+  const spaceHold = ahead || holdSpaceMerge()
+  const earlyBundles = startSpaceBundles()
   // Snapshot the running-clock epoch: if the user starts/stops the clock while
   // these reads are in flight, the PDS snapshot below is stale for the clock.
   const timerEpochAtStart = timerEpoch
@@ -556,7 +572,9 @@ export async function load() {
     // if the PDS stopped serving spaces, or a group was deleted out from under
     // us, the public-repo load still lands intact.
     const spaceReads = new Map()
-    const { partial: spacePartial, ...merged } = await mergeSpaceData({ trackers, entriesByTracker, folders, challenges, participations }, spaceReads)
+    // From here the merge reads the space state as it is now.
+    spaceHold.release()
+    const { partial: spacePartial, ...merged } = await mergeSpaceData({ trackers, entriesByTracker, folders, challenges, participations }, spaceReads, earlyBundles)
     if (spacePartial) partial = true
     const queuedOps = await outbox.getOps(did).catch(() => [])
     // Checked after the last await, so nothing local can slip in before set().
@@ -589,6 +607,7 @@ export async function load() {
     if (state.status !== 'ready') set({ status: 'error', error: e.message, settledAt: Date.now() })
     else set({ settledAt: Date.now() })
   } finally {
+    if (!ahead) spaceHold.release()
     endLoad(token)
     if (retry && gen === sessionGen) {
       retries = Math.max(0, retries - 1)
@@ -684,17 +703,58 @@ let _spaceTrackerReads = new Map()
 // running clock (`_spaceTrackerReads` only names collections that read).
 const SPACE_FAIL_LIMIT = 3
 let _spaceFailStreak = new Map()
+
+// space-1: how many loads (a resync's included, from before its flush) have
+// yet to reach their space merge. While one has, a change in the space set
+// needs no load of its own: that load merges the set as it is then. On a
+// cold start the boot's resync is on its way when the cached space set
+// settles, so the launch makes one load, not two.
+let _spaceMergeAhead = 0
+function holdSpaceMerge() {
+  let held = true
+  _spaceMergeAhead++
+  return {
+    release() {
+      if (!held) return
+      held = false
+      _spaceMergeAhead = Math.max(0, _spaceMergeAhead - 1)
+    },
+  }
+}
+// The space bundles a load can name at its start (the space state already
+// known and supported), read beside the public reads. The merge uses these
+// for the spaces still in the set then and reads any new one itself.
+function startSpaceBundles() {
+  const st = getSpaceState()
+  if (st.status !== 'ready' || !st.supported) return new Map()
+  return new Map(allSpaceUris().map((uri) => [uri, spaceSvc.loadSpaceBundle(agent, did, uri)]))
+}
+
+// What the session's sign-in covers, as the held space ops last saw it: a
+// change (a new sign-in's capabilities) lets them try again.
+let _lastSpaceCaps = null
 subscribeSpaces(() => {
   if (!agent || !did) return
   const st = getSpaceState()
+  const caps = JSON.stringify(st.capabilities?.spaceTypes || null)
+  if (_lastSpaceCaps !== null && caps !== _lastSpaceCaps && _heldSpaceOps.size) {
+    _heldSpaceOps.clear()
+    setSync({ held: 0 })
+    scheduleFlush()
+  }
+  _lastSpaceCaps = caps
   if (st.status === 'checking') return
-  const key = `${st.supported}:${allSpaceUris().join('|')}`
+  // `dataEpoch` moves when your own records in a space were deleted here
+  // (spaceStore#deleteMyData): that space is read again.
+  const key = `${st.supported}:${st.dataEpoch || 0}:${allSpaceUris().join('|')}`
   if (key === _lastSpaceKey) return
   const first = _lastSpaceKey === null
   _lastSpaceKey = key
   // Nothing to fold in on the first settle if there are no spaces: the load
   // already running covers it.
   if (first && !allSpaceUris().length) return
+  // A load still on its way to its merge folds the new set in.
+  if (_spaceMergeAhead > 0) return
   load()
 })
 
@@ -705,7 +765,7 @@ subscribeSpaces(() => {
 // whose space trackers didn't read as empty), until the space has failed
 // SPACE_FAIL_LIMIT loads in a row (see `_spaceFailStreak`).
 const SPACE_TRACKER_COLLECTIONS = svc.TRACKER_SUBSTRATES.map((s) => svc.TRACKER_COLLECTIONS[s])
-async function mergeSpaceData(base, read = null) {
+async function mergeSpaceData(base, read = null, early = new Map()) {
   const spaceState = getSpaceState()
   // Not known yet whether spaces work (the probe is still out, or got no
   // answer): keep the space records the store already holds. Dropping them
@@ -719,7 +779,7 @@ async function mergeSpaceData(base, read = null) {
 
   let bundles = []
   try {
-    bundles = await Promise.all(uris.map((uri) => spaceSvc.loadSpaceBundle(agent, did, uri)))
+    bundles = await Promise.all(uris.map((uri) => early.get(uri) || spaceSvc.loadSpaceBundle(agent, did, uri)))
     _spaceFailStreak.delete('*')
   } catch {
     const streak = (_spaceFailStreak.get('*') || 0) + 1
@@ -1095,6 +1155,26 @@ export function flush() {
   return p
 }
 
+// ---- the space lane (atproto Spaces) ----
+// Space ops drain in a lane of their own: a space op that fails for now (a
+// 5xx, a host that's down) stops only the space ops queued behind it, never
+// the public ones, and the other way round. A space op the session can't
+// write at all (its sign-in doesn't cover that space type, or the host
+// answers that it doesn't serve spaces) is HELD: kept in the outbox, not
+// dropped, and not sent again this session (a held op would fail the same
+// way each pass), until a new sign-in's capabilities change. While any are
+// held, the sync words say so (syncStore `held`, app/SyncStatus.jsx): a new
+// sign-in drains them.
+const _heldSpaceOps = new Map() // op key -> the held op's id
+const HELD_SPACE_CODES = new Set(['ScopeMissingError', 'InsufficientScope', 'MethodNotImplemented'])
+function holdsSpaceOp(e) {
+  if (!e) return false
+  return HELD_SPACE_CODES.has(e.code) || e.status === 501 || (e.status === 403 && /missing required scope/i.test(String(e.message || '')))
+}
+const isHeld = (op) => _heldSpaceOps.has(op.key) && _heldSpaceOps.get(op.key) === op.id
+// The ops waiting to sync, less the held ones (they're said apart).
+const pendingCount = (n) => Math.max(0, (Number(n) || 0) - _heldSpaceOps.size)
+
 async function _drainOutbox() {
   if (!isOnline()) {
     setSync({ online: false })
@@ -1104,7 +1184,11 @@ async function _drainOutbox() {
   const gen = sessionGen
   const ops = await outbox.getOps(did)
   if (gen !== sessionGen) return
-  setSync({ pending: ops.length, syncing: ops.length > 0, online: true })
+  // A held op that was replaced (a newer edit under its key) or went is
+  // held no longer: the newer one is tried once.
+  const live = new Map(ops.map((o) => [o.key, o.id]))
+  for (const [key, id] of _heldSpaceOps) if (live.get(key) !== id) _heldSpaceOps.delete(key)
+  setSync({ pending: pendingCount(ops.length), held: _heldSpaceOps.size, syncing: ops.length > _heldSpaceOps.size, online: true })
   let reload = false
   let leaked = false
   // The puts this pass threw away: a refused tracker's uri, else null.
@@ -1118,8 +1202,22 @@ async function _drainOutbox() {
     if (leaked) pushToast('A change that would have made private space data public wasn’t saved.', 'error')
     if (reload) load()
   }
+  // Each lane stops at its first op that fails for now; the other goes on.
+  let publicStopped = false
+  let spaceStopped = false
+  const hold = (op) => {
+    _heldSpaceOps.set(op.key, op.id)
+    setSync({ held: _heldSpaceOps.size })
+  }
   for (const op of ops) {
     if (gen !== sessionGen) return
+    if (op.space ? spaceStopped : publicStopped) continue
+    if (op.space && isHeld(op)) continue
+    // A space type this session's sign-in doesn't cover: held unsent.
+    if (op.space && !spaceTypeCovered(parseSpaceUri(op.space)?.type)) {
+      hold(op)
+      continue
+    }
     // The leak rule's backstop: every writer refuses to put a space URI in a
     // public record, but an op queued before one of them learned to (the
     // outbox outlives a deploy), or a writer that forgot, would publish the
@@ -1134,9 +1232,9 @@ async function _drainOutbox() {
     try {
       // An op carrying a `space` is a write into a permissioned repo (atproto
       // Spaces): same CRUD, a different namespace, and one extra `space` arg.
-      // Everything else about the queue — coalescing, retry, the 4xx drop — is
-      // identical, which is the whole point of routing here rather than giving
-      // spaces their own queue.
+      // Coalescing and the 4xx drop are the same as a public op's; a failure
+      // for now stops only its own lane, and a write the session can't make
+      // at all is held (see the space lane above).
       // A check-in occurrence is merged with the PDS copy first (_occSeen).
       const occurrence = isOccurrencePut(op)
       const record = occurrence ? await mergedOccurrence(op) : op.record
@@ -1158,13 +1256,27 @@ async function _drainOutbox() {
       journalFlushed(op)
       if (op.type === 'put') clearRefused(op)
       if (occurrence) occurrenceFlushed(op, record)
-      setSync({ pending: await outbox.countOps(did) })
+      setSync({ pending: pendingCount(await outbox.countOps(did)) })
     } catch (e) {
       if (gen !== sessionGen) return
+      if (op.space && holdsSpaceOp(e)) {
+        hold(op)
+        continue
+      }
       if (retryable(e)) {
+        // Leave this and the rest of its lane queued; we'll retry on
+        // reconnect. A server's failure for now (a 5xx, 429, 408) stops only
+        // its own lane. Offline, the network gone or the session lapsed,
+        // every op would fail the same way: the pass stops.
+        const whole = !isOnline() || e?.status == null || e.code === 'FRONTEND_SESSION_INVALID' || e.code === 'OAUTH_SESSION_MISSING' || e.code === 'VALIDATION_TRANSIENT_ERROR'
+        if (!whole) {
+          if (op.space) spaceStopped = true
+          else publicStopped = true
+          continue
+        }
         setSync({ online: isOnline(), syncing: false })
         settle()
-        return // leave this and the rest queued; we'll retry on reconnect
+        return
       }
       await outbox.deleteOpIf(op.key, op) // permanent: drop
       journalFlushed(op, true)
@@ -1176,18 +1288,22 @@ async function _drainOutbox() {
   }
   const left = await outbox.countOps(did)
   if (gen !== sessionGen) return
-  setSync({ pending: left, syncing: false, online: true })
+  setSync({ pending: pendingCount(left), held: _heldSpaceOps.size, syncing: false, online: true })
   settle()
-  // Every op this pass read was written or dropped, so what's left was queued
-  // (or replaced, deleteOpIf) while it ran. The flush its enqueue scheduled may
-  // have fired mid-drain and only joined this one (flush() hands back the
-  // in-flight promise), so nothing else would pick it up: drain again.
-  if (left > 0) scheduleFlush()
+  // A lane that stopped on a failure for now waits for the next trigger
+  // (reconnect, the next write, a resync), as a stopped pass always has.
+  if (publicStopped || spaceStopped) return
+  // Every op this pass read was written, dropped or held, so what's left
+  // beyond the held ones was queued (or replaced, deleteOpIf) while it ran.
+  // The flush its enqueue scheduled may have fired mid-drain and only joined
+  // this one (flush() hands back the in-flight promise), so nothing else
+  // would pick it up: drain again.
+  if (pendingCount(left) > 0) scheduleFlush()
 }
 
 async function bumpPending() {
   try {
-    setSync({ pending: await outbox.countOps(did) })
+    setSync({ pending: pendingCount(await outbox.countOps(did)) })
   } catch {
     setSync({ pending: getSync().pending })
   }
@@ -1282,8 +1398,30 @@ function inferSpace(collection, record) {
 // `space` is optional on all three: pass an atproto Spaces URI to write into a
 // permissioned repo instead of the public one. It rides the op so the drain can
 // pick the namespace, and it is part of the coalescing key.
+//
+// A put into a group whose last read said it's closed to you (not a member
+// any more, deleted, switched off) is refused, with a toast: your PDS would
+// take it, but nobody else would ever read it. A deletion still goes through
+// (tidying up what you wrote there). The reload puts back what the screen
+// changed before the write was refused.
+let _closedToastAt = 0
+// A new write into a group closed to you: said once (a burst of writes says
+// it once), and true so the writer stops before changing anything.
+function refuseClosedGroup(space) {
+  if (!space || !isGroupClosed(space)) return false
+  if (Date.now() - _closedToastAt > 2000) pushToast('This group isn’t open to you any more.', 'error')
+  _closedToastAt = Date.now()
+  return true
+}
 const enqueuePut = (collection, rkey, record, space = null) => {
   const dest = space || inferSpace(collection, record)
+  if (refuseClosedGroup(dest)) {
+    load()
+    return Promise.resolve()
+  }
+  // Your PDS lists a space once you've written there: the space store counts
+  // it among yours now, so this store reads your records from it.
+  if (dest) noteSpaceWrite(dest)
   return enqueue({ key: outbox.opKey(did, collection, rkey, dest), did, type: 'put', collection, rkey, record, space: dest, ts: Date.now() })
 }
 const enqueueDelete = (collection, rkey, space = null) =>
@@ -2668,6 +2806,7 @@ export async function createTracker(substrate, fields, opts = {}) {
   if (noAccount()) return null
   const collection = svc.TRACKER_COLLECTIONS[substrate]
   const space = opts.space || null
+  if (refuseClosedGroup(space)) return null
   const rkey = generateRkey()
   const t0 = nowIso()
   const record = { $type: collection, ...fields, createdAt: t0, updatedAt: t0 }
@@ -2920,6 +3059,7 @@ export async function createChallenge(fields = {}, opts = {}) {
   if (noAccount()) return null
   const collection = svc.TRACKER_COLLECTIONS.challenge
   const space = opts.space || null
+  if (refuseClosedGroup(space)) return null
   const rkey = generateRkey()
   const t0 = nowIso()
   const record = reachableTemplate({ $type: collection, visibility: 'public', ...fields, createdAt: t0, updatedAt: t0 }, space)
@@ -2969,6 +3109,7 @@ export async function joinChallenge({ challengeUri, trackerUri, substrate, joine
   // space the challenge lives in — otherwise it would announce on the public
   // firehose that you joined something private, and name the group's URI.
   const space = spaceOfUri(challengeUri)
+  if (refuseClosedGroup(space)) return null
   // The record names the tracker too, so the tracker has to live where the
   // challenge does: a space tracker bound to a public challenge would publish
   // the space, and one from another space would show it to the group.

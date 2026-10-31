@@ -1,19 +1,27 @@
 /**
  * Stripe webhooks — keep supporter status in sync with the subscription.
  *
- * Verifies the Stripe signature over the RAW request body, then upserts the
- * supporter's row in trackerapp_supporters:
- *   - subscription active  → status 'active', tier from the price
- *   - subscription lapsed/cancelled/deleted → status 'inactive'
+ * Verifies the Stripe signature over the RAW request body (and refuses every
+ * request while STRIPE_WEBHOOK_SECRET is unset: an unsigned body is never read
+ * as an event), then updates the supporter's row in trackerapp_supporters:
+ *   - subscription paying on one of our plans → status 'active', tier from the price
+ *   - lapsed/cancelled/deleted → status 'inactive', but only on the row that
+ *     tracks that subscription (lib/stripe#endSupporterSubscription)
+ *
+ * Each event is read against Stripe's CURRENT view of its subscription, fetched
+ * by id, not the event's snapshot: Stripe neither orders nor de-duplicates
+ * deliveries, so a payload can be older than what has happened since.
  *
  * The DID is carried through Stripe metadata from checkout (see
- * create-checkout-session.js) and recovered via resolveUserDid() fallbacks.
+ * create-checkout-session.js, which takes it from the signed-in session) and
+ * recovered via resolveUserDid() fallbacks.
  */
 
 const {
   getStripe,
-  planForPriceId,
+  planForSubscription,
   upsertSupporter,
+  endSupporterSubscription,
   resolveUserDid,
 } = require('../../lib/stripe');
 
@@ -33,6 +41,12 @@ async function getRawBody(req) {
 // A subscription is "supporting" while Stripe still considers it paying.
 const ACTIVE_STATUSES = new Set(['active', 'trialing', 'past_due']);
 
+const SUBSCRIPTION_EVENTS = new Set([
+  'customer.subscription.created',
+  'customer.subscription.updated',
+  'customer.subscription.deleted',
+]);
+
 module.exports = async (req, res) => {
   if (req.method !== 'POST') {
     return res.status(405).json({ success: false, error: 'Method not allowed' });
@@ -43,35 +57,30 @@ module.exports = async (req, res) => {
     return res.status(503).json({ success: false, error: 'Stripe is not configured.' });
   }
 
+  // Fail closed: without the secret nothing can tell Stripe from anyone else.
+  const endpointSecret = process.env.STRIPE_WEBHOOK_SECRET;
+  if (!endpointSecret) {
+    console.error('❌ STRIPE_WEBHOOK_SECRET not set: refusing the webhook (Stripe keeps retrying it).');
+    return res.status(503).json({ success: false, error: 'Stripe webhooks are not configured.' });
+  }
+
   let event;
   try {
     const rawBody = await getRawBody(req);
     const signature = req.headers['stripe-signature'];
-    const endpointSecret = process.env.STRIPE_WEBHOOK_SECRET;
-    if (endpointSecret) {
-      event = stripe.webhooks.constructEvent(rawBody, signature, endpointSecret);
-    } else {
-      console.warn('⚠️ STRIPE_WEBHOOK_SECRET not set — skipping signature verification.');
-      event = JSON.parse(rawBody.toString());
-    }
+    event = stripe.webhooks.constructEvent(rawBody, signature, endpointSecret);
   } catch (err) {
     console.error('❌ Webhook signature verification failed:', err.message);
     return res.status(400).json({ success: false, error: 'Signature verification failed' });
   }
 
   try {
-    switch (event.type) {
-      case 'customer.subscription.created':
-      case 'customer.subscription.updated':
-        await syncSubscription(stripe, event.data.object);
-        break;
-      case 'customer.subscription.deleted':
-        await deactivateSubscription(stripe, event.data.object);
-        break;
-      default:
-        // Other events (invoice.*, checkout.session.completed) aren't needed —
-        // subscription.* events already carry everything we persist.
-        console.log(`📋 Unhandled Stripe event: ${event.type}`);
+    if (SUBSCRIPTION_EVENTS.has(event.type)) {
+      await applySubscription(stripe, event.data.object);
+    } else {
+      // Other events (invoice.*, checkout.session.completed) aren't needed —
+      // subscription.* events already carry everything we persist.
+      console.log(`📋 Unhandled Stripe event: ${event.type}`);
     }
 
     res.json({ success: true, received: true, event_type: event.type });
@@ -82,39 +91,59 @@ module.exports = async (req, res) => {
   }
 };
 
-async function syncSubscription(stripe, subscription) {
+/**
+ * The subscription as Stripe has it now. One Stripe no longer has reads as
+ * ended. Any other failure throws, so the event answers 500 and is retried.
+ */
+async function currentSubscription(stripe, payload) {
+  if (!payload || !payload.id) throw new Error('Subscription event without a subscription id');
+  try {
+    return await stripe.subscriptions.retrieve(payload.id);
+  } catch (error) {
+    if (error && (error.code === 'resource_missing' || error.statusCode === 404)) {
+      return { ...payload, status: 'canceled' };
+    }
+    throw error;
+  }
+}
+
+const idOf = (value) => (typeof value === 'string' ? value : value?.id) || undefined;
+
+async function applySubscription(stripe, payload) {
+  const subscription = await currentSubscription(stripe, payload);
   const { did, handle } = await resolveUserDid(stripe, subscription);
   if (!did) {
     console.warn('⚠️ No user_did for subscription', subscription.id, '- skipping.');
     return;
   }
 
-  const priceId = subscription.items?.data?.[0]?.price?.id;
-  const tier = planForPriceId(priceId);
-  const active = ACTIVE_STATUSES.has(subscription.status);
+  // Only our own plans count; any other price in the account never turns the
+  // badge on, and only ends a row that already tracks it.
+  const tier = planForSubscription(subscription);
+  const customer = idOf(subscription.customer);
 
-  await upsertSupporter(did, {
-    handle: handle || undefined,
-    status: active ? 'active' : 'inactive',
-    tier: tier || undefined,
-    source: 'stripe',
-    stripe_customer: subscription.customer || undefined,
-    stripe_subscription: subscription.id || undefined,
-  });
-
-  console.log(`✅ Supporter ${did} → ${active ? 'active' : 'inactive'} (${tier || 'unknown tier'})`);
-}
-
-async function deactivateSubscription(stripe, subscription) {
-  const { did } = await resolveUserDid(stripe, subscription);
-  if (!did) {
-    console.warn('⚠️ No user_did for deleted subscription', subscription.id, '- skipping.');
+  if (tier && ACTIVE_STATUSES.has(subscription.status)) {
+    const saved = await upsertSupporter(did, {
+      handle: handle || undefined,
+      status: 'active',
+      tier,
+      source: 'stripe',
+      stripe_customer: customer,
+      stripe_subscription: subscription.id,
+    });
+    if (!saved) throw new Error(`Couldn't save supporter status for ${did}`);
+    console.log(`✅ Supporter ${did} → active (${tier})`);
     return;
   }
-  await upsertSupporter(did, {
-    status: 'inactive',
-    stripe_customer: subscription.customer || undefined,
-    stripe_subscription: subscription.id || undefined,
-  });
-  console.log(`✅ Supporter ${did} → inactive (subscription deleted)`);
+
+  const outcome = await endSupporterSubscription(
+    did,
+    subscription.id,
+    tier ? { handle: handle || undefined, tier, source: 'stripe', stripe_customer: customer } : null
+  );
+  if (outcome === 'kept') {
+    console.log(`ℹ️ Subscription ${subscription.id} (${subscription.status}) isn't the one ${did}'s row tracks: row left as is`);
+  } else {
+    console.log(`✅ Supporter ${did} → inactive (${subscription.status}, ${outcome})`);
+  }
 }

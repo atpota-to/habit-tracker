@@ -38,6 +38,10 @@ module.exports = async (req, res) => {
 
     const validation = await frontendSessionStore.validateWithDetails(token);
     if (!validation.userDid) {
+      // Couldn't ask is not "signed out".
+      if (validation.error) {
+        return res.status(503).json({ error: 'Session validation temporarily unavailable, please retry' });
+      }
       return res.status(401).json({ error: 'Invalid or expired session' });
     }
 

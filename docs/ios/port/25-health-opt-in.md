@@ -230,8 +230,10 @@ words, never tappable).
 | `HealthWords.consentVersion` | `1` (bump when a consent sentence changes meaning; §9.5) |
 
 `SpaceCopy.notEncrypted` is not a `HealthWords` string: views append the
-one shared constant. Its shipped wording contains a dash; I-1 (D-8) decides
-the wording for both apps, and this file follows whatever it becomes.
+one shared constant. I-1 (D-8) is decided for both apps (2026-10-20): "A
+space limits who can ask for the data. It isn’t encrypted: the server that
+hosts your account, and any app you sign in to, can still read it." It has
+no dash, so a screen that appends it still meets the copy rules above.
 
 ### 2.5 What it reads: the presets and their words
 
@@ -2144,3 +2146,15 @@ the corrections below.
   as "no incentive" are choices, not Apple's words.
 - No iOS SDK here: the SwiftUI, HealthKit and HealthKitUI calls were checked
   against DocC signatures, not compiled.
+
+### Refresh against the web, 2026-10-31
+
+Checked against `origin/main` (efc5032) from the baseline 80b1978. D-8 is
+decided (2026-10-20) and `SPACE_COPY.notEncrypted` has no dash now, so §2.4's
+caveat about the shipped wording is replaced by the decided sentence. The web
+sources §1 and §3 lean on still hold: the feeds and `loadUserFeed` filter on
+the entry's `visibility = 'public'` and drop `backfill`, `TEMPLATE_KEYS`
+still carries no `health`, and `utils/leveling.js` keeps its XP weights (its
+badge stats now read `state.now`; auto entries still score, backfill none).
+Left for the spaces pass: the copy into a private space (§1's table, §4.2,
+§5's privacy note rows, §9.5, the space rows of §7 and §11).

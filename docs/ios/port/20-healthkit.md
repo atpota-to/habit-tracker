@@ -1469,3 +1469,13 @@ in full. §12 gains items 14 and 15.
   another app's sample at the same instant. Not documented either way **[unverified]**.
 - With wall-clock sync versions, two devices that edit the same entry within clock-skew distance can let the
   older edit win in Health. The owner should decide on the entry `updatedAt` proposal (§10).
+
+### Refresh against the web, 2026-10-31
+
+Checked against `origin/main` (efc5032) from the baseline 80b1978. No web
+change in that range touches what this file ports: `lexicons/`, `sql/`,
+`utils/connection.js`, `utils/tid.js`, `utils/scale.js` and the store's
+connection actions are unchanged, and §8 names `SPACE_COPY.notEncrypted`
+without quoting it, so the wording decided under D-8 (2026-10-20) needs no
+edit here. Nothing changed in this file. Left for the spaces pass: §8 item 3
+and the space rows that copy Health figures into a space tracker.

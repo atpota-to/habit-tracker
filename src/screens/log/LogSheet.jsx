@@ -65,6 +65,7 @@ import {
 import { TrackerGlyph } from '../shared/TrackerGlyph.jsx'
 import { colorIdOf } from '../../utils/trackerGlyph.js'
 import { AmountBody, CountBody, FormBody, MatchBody, RatingBody, SessionBody, YesNoBody, ratingChoices } from './LogBodies.jsx'
+import { reseedFor, sheetDate } from './logSeed.js'
 import s from './LogSheet.module.css'
 
 const NUMBER_KINDS = ['amount', 'count', 'rating', 'yesno']
@@ -199,7 +200,7 @@ export default function LogSheet({ open, onClose, trackerUri = null, date: initi
   const today = dayKey(now)
   const [day, setDay] = useState(() => dayChoiceFor(initialDate, now))
   const [picked, setPicked] = useState(() => (initialDate && dayChoiceFor(initialDate, now) === 'pick' ? initialDate : logDateFor('yesterday', null, now)))
-  const date = entry ? entry.value?.date : logDateFor(day, picked, now)
+  const date = sheetDate({ entry, edit, initialDate, day, picked, now })
 
   // ---- the inputs (one set of state; each kind reads its own)
   const plan = useMemo(() => (tracker && (kind === 'amount' || kind === 'count') ? amountPlan(tracker, entries, date || today, { now, edit }) : null), [tracker, entries, kind, date, today, now, edit])
@@ -234,17 +235,36 @@ export default function LogSheet({ open, onClose, trackerUri = null, date: initi
     setTouched(true)
     set(...args)
   }
+  // The figure (an amount, a count, a rating, a yes or no) changed by hand:
+  // another day keeps it rather than reading that day's.
+  const figureTyped = useRef(false)
+  const touchFigure = (set) => (...args) => {
+    figureTyped.current = true
+    touch(set)(...args)
+  }
 
-  // Seed the inputs when the tracker, the day or the entry changes.
-  const seedKey = `${uri}|${date}|${rkey}`
+  // Seed the inputs when the tracker or the entry changes. Another day only
+  // reads that day's figure, and only while it wasn't changed by hand: what
+  // was typed (a row, a note, a session) stays (logSeed.js#reseedFor).
+  const seeded = useRef(null)
+  const seedKey = `${uri}|${date}|${rkey}|${!!entry}`
   useEffect(() => {
     if (!tracker) return
+    const next = { uri, rkey, date, found: !!entry }
+    const scope = reseedFor(seeded.current, next, { figureTouched: figureTyped.current })
+    seeded.current = next
+    const seedFigure = () => {
+      if (plan) setAmount(plan.initial)
+      if (kind === 'rating') setRating(existingReal)
+      if (kind === 'yesno') setYes(existingReal == null ? null : existingReal >= 1)
+    }
+    if (scope === 'day') seedFigure()
+    if (scope !== 'all') return
     setError('')
     setTried(false)
     setTouched(false)
-    if (plan) setAmount(plan.initial)
-    if (kind === 'rating') setRating(existingReal)
-    if (kind === 'yesno') setYes(existingReal == null ? null : existingReal >= 1)
+    figureTyped.current = false
+    seedFigure()
     if (NUMBER_KINDS.includes(kind)) {
       const n = entries.find((e) => e.value?.date === date)?.value?.note || ''
       setNote(edit ? n : '')
@@ -264,7 +284,9 @@ export default function LogSheet({ open, onClose, trackerUri = null, date: initi
       setSession({ startMin: seed.startMin, endMin: seed.endMin, category: seed.category || (!entry ? tracker.value?.categories?.[0] || '' : ''), touched: false })
       setNote(seed.note || '')
     }
-    // Seed once per tracker, day and entry; later edits to the store don't reset what is typed.
+    // Seed once per tracker and entry (a new day reads only its figure); later
+    // edits to the store don't reset what is typed. seedKey names uri, date,
+    // rkey and whether the entry is found.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [seedKey, !!tracker])
 
@@ -512,13 +534,13 @@ export default function LogSheet({ open, onClose, trackerUri = null, date: initi
           ) : (
             <DayPicker day={day} onDay={setDay} date={picked} onDate={setPicked} max={today} dateHint={day === 'pick' && !date ? 'Pick a day up to today.' : undefined} />
           )}
-          {kind === 'amount' && plan && <AmountBody tracker={tracker} plan={plan} value={amount} onChange={touch(setAmount)} color={color} inputRef={inputRef} />}
-          {kind === 'count' && plan && <CountBody tracker={tracker} plan={plan} value={amount} onChange={touch(setAmount)} color={color} inputRef={inputRef} />}
+          {kind === 'amount' && plan && <AmountBody tracker={tracker} plan={plan} value={amount} onChange={touchFigure(setAmount)} color={color} inputRef={inputRef} />}
+          {kind === 'count' && plan && <CountBody tracker={tracker} plan={plan} value={amount} onChange={touchFigure(setAmount)} color={color} inputRef={inputRef} />}
           {kind === 'rating' && (
-            <RatingBody tracker={tracker} value={rating} onChange={touch(setRating)} inputRef={inputRef} hint={existingReal != null && !edit ? `${dayChoiceFor(date, now) === 'today' ? 'Today' : 'That day'} is rated already. Saving changes it.` : ''} />
+            <RatingBody tracker={tracker} value={rating} onChange={touchFigure(setRating)} inputRef={inputRef} hint={existingReal != null && !edit ? `${dayChoiceFor(date, now) === 'today' ? 'Today' : 'That day'} is rated already. Saving changes it.` : ''} />
           )}
           {kind === 'yesno' && (
-            <YesNoBody tracker={tracker} value={yes} onChange={touch(setYes)} inputRef={inputRef} hint={existingReal != null && !edit ? `${dayChoiceFor(date, now) === 'today' ? 'Today' : 'That day'} is logged already. Saving changes it.` : ''} />
+            <YesNoBody tracker={tracker} value={yes} onChange={touchFigure(setYes)} inputRef={inputRef} hint={existingReal != null && !edit ? `${dayChoiceFor(date, now) === 'today' ? 'Today' : 'That day'} is logged already. Saving changes it.` : ''} />
           )}
           {listKind && (
             <JournalBody

@@ -50,7 +50,7 @@ const { buildFixture, ARTBOARD_NOW, PREVIEW_DID } = await import('./preview/fixt
 if (ARTBOARD_NOW !== PINNED_AT) throw new Error(`check-you pins the clock at ${PINNED_AT}, but the fixture's moment is ${ARTBOARD_NOW}: update PINNED_AT`)
 const Y = await import('../src/utils/youSettings.js')
 const { deriveLeveling, levelingFromXp, BADGES } = await import('../src/utils/leveling.js')
-const { exportDocument, trackerCsv } = await import('../src/utils/exportData.js')
+const { exportDocument, trackerCsv, exportTrackerCsv } = await import('../src/utils/exportData.js')
 const N = await import('../src/utils/youNotifications.js')
 const B = await import('../src/hooks/useYouBack.js')
 const AI = await import('../src/utils/agentInstructions.js')
@@ -501,6 +501,59 @@ check('one tracker\'s CSV: a game is one row per match, its scores at the scorin
   eq(c[1].split(',').slice(5, 8), ['40', '0', '2'], 'cricket: my points after closing 20 and scoring two more')
   const number = trackerCsv({ substrate: 'number', value: { name: 'Run', scale: 1, unit: 'km' } }, [{ value: { date: '2026-10-15', value: 80 } }]).split('\n')
   eq(number[1], '2026-10-15,8,km,,,', 'number keeps its own scale')
+})
+
+check('one tracker\'s CSV: text a spreadsheet would run stays text, and the file says it is UTF-8', () => {
+  const list = { substrate: 'list', uri: 'at://did:plc:x/to.atpota.tracker.list/l', value: { name: 'Journal' } }
+  const lines = trackerCsv(list, [{ value: { date: '2026-10-15', title: 'a\rb', note: '=HYPERLINK("http://x","y")', choice: '@SUM(1)' } }]).split('\n')
+  eq(lines[1], `2026-10-15,,"a\rb","'=HYPERLINK(""http://x"",""y"")",'@SUM(1)`, 'a formula gets a leading quote; a lone return is quoted')
+  const weight = trackerCsv({ substrate: 'number', value: { name: 'Weight', scale: 1, unit: 'kg' } }, [{ value: { date: '2026-10-15', value: -4, note: '-0.4' } }, { value: { date: '2026-10-16', value: 5, note: '+ a walk' } }]).split('\n')
+  eq([weight[1], weight[2]], ['2026-10-15,-0.4,kg,-0.4,,', "2026-10-16,0.5,kg,'+ a walk,,"], 'a number, or text that is only a number, stays as it is')
+  const was = { Blob: globalThis.Blob, document: globalThis.document, create: URL.createObjectURL, revoke: URL.revokeObjectURL }
+  let saved = ''
+  try {
+    globalThis.Blob = class {
+      constructor(parts) {
+        saved = parts.join('')
+      }
+    }
+    globalThis.document = { createElement: () => ({ click() {}, remove() {} }), body: { appendChild() {} } }
+    URL.createObjectURL = () => 'blob:x'
+    URL.revokeObjectURL = () => {}
+    exportTrackerCsv(list, [])
+  } finally {
+    globalThis.Blob = was.Blob
+    globalThis.document = was.document
+    URL.createObjectURL = was.create
+    URL.revokeObjectURL = was.revoke
+  }
+  eq([saved.charCodeAt(0), saved.slice(1, 5)], [0xfeff, 'date'], 'the download starts with a byte order mark, then the header')
+})
+
+check('a tracker in a space earns no XP and no badge (docs/SPACES.md: the AppView cannot see it)', () => {
+  const sp = 'at://did:plc:me/space/to.atpota.tracker.personal/self'
+  const t = { uri: `${sp}/did:plc:me/to.atpota.tracker.number/p1`, substrate: 'number', space: sp, value: { name: 'Private', goal: { type: 'streak', cadence: { frequency: 'daily' } } } }
+  const days = Array.from({ length: 30 }, (_, i) => {
+    const d = new Date(now)
+    d.setDate(d.getDate() - i)
+    const date = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+    return { rkey: date, value: { date, value: 1 } }
+  })
+  const proj = { uri: `${sp}/did:plc:me/to.atpota.tracker.project/p2`, substrate: 'project', space: sp, value: { milestones: [{ id: 'a', done: true }] } }
+  const group = 'at://did:plc:me/space/to.atpota.tracker.group/3grp'
+  const withSpace = {
+    ...state,
+    now,
+    trackers: [...state.trackers, t, proj],
+    entriesByTracker: { ...state.entriesByTracker, [t.uri]: days },
+    folders: [...(state.folders || []), { uri: `${sp}/did:plc:me/to.atpota.tracker.folder/f`, value: {} }],
+    challenges: [...(state.challenges || []), { uri: `${group}/did:plc:me/to.atpota.tracker.challenge/c`, value: {} }],
+    participations: [...(state.participations || []), { uri: `${group}/did:plc:me/to.atpota.tracker.challengeParticipant/p`, value: { challenge: `${group}/did:plc:me/to.atpota.tracker.challenge/c` } }],
+  }
+  const lv = deriveLeveling(withSpace)
+  eq([lv.xp, lv.level], [leveling.xp, leveling.level], 'the same XP and level as without it')
+  eq(lv.earnedIds, leveling.earnedIds, 'the same badges')
+  eq(lv.stats.trackers, leveling.stats.trackers, 'its trackers are not counted')
 })
 
 console.log(`\n${passed} passed, ${failed} failed`)

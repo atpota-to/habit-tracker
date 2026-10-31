@@ -8,8 +8,14 @@ import { Button, Checkbox, Field, FieldLabel, Icons, Segmented, Select, Stepper 
 import { FIELD_TYPES, isValidExpr, numericFieldKeys, serializeFields, slug } from '../../../utils/dataset.js'
 import { precisionOptions } from '../../../utils/trackerForm.js'
 import { generateRkey } from '../../../utils/tid.js'
+import { clampText } from '../../../utils/trackerDraft.js'
 import WordsEditor from './WordsEditor.jsx'
 import s from './Form.module.css'
+
+// A column's or a total's name, held to the lexicon's #field.label and
+// #rollup.label: 40 graphemes and 80 bytes (40 CJK characters are 120).
+const NAME_MAX = 40
+const nameOf = (v) => clampText(v, NAME_MAX, 80)
 
 const MAX_FIELDS = 32
 const MAX_ROLLUPS = 16
@@ -67,11 +73,11 @@ function Column({ row, index, onChange, onRemove, canRemove, locked, keepKey, no
         <Field
           label="Name"
           value={row.label}
-          maxLength={64}
+          maxLength={NAME_MAX}
           autoComplete="off"
           placeholder={nameExample}
           onChange={(e) => {
-            const label = e.target.value
+            const label = nameOf(e.target.value)
             // A new column's key is made from its name; a stored one keeps its
             // key, which entries, totals and a goal already point at.
             set(keepKey ? { label } : { label, key: slug(label) })
@@ -170,12 +176,12 @@ function Total({ row, index, onChange, onRemove, keys, keepKey }) {
         <Field
           label="Name"
           value={row.label || ''}
-          maxLength={40}
+          maxLength={NAME_MAX}
           placeholder="Volume"
           autoComplete="off"
           onChange={(e) => {
             // A stored total keeps its key (a goal or a chart may name it).
-            const label = e.target.value
+            const label = nameOf(e.target.value)
             set(keepKey ? { label } : { label, key: slug(label) })
           }}
         />

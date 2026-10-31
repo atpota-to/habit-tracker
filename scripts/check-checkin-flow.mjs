@@ -35,6 +35,7 @@ import {
   cardKindFor,
   cardMeta,
   challengePeriodWords,
+  dailyTarget,
   clockOnCard,
   clockSessionFor,
   countPicks,
@@ -201,6 +202,18 @@ group('the card header (D2b, D2c)', () => {
   eq(m(weight), null, 'an open measurement says nothing')
   eq(m(reading), null, 'a clock prints its own total')
   eq(m(reno), '5 of 9 steps', 'a project')
+})
+
+group('a sum is a day’s target only when it sums by the day', () => {
+  const counter = (goal) => ({ substrate: 'number', uri: 'at://did:plc:t/to.atpota.tracker.number/c', value: { name: 'Push-ups', inputMethod: 'counter', scale: 0, goal } })
+  const sum = (extra) => counter({ type: 'reach', aggregation: 'sum', targetValue: 300, ...extra })
+  eq(dailyTarget(sum({ period: 'month', scope: 'current' })), null, 'a month’s total')
+  eq(dailyTarget(sum({})), null, 'an all-time total')
+  eq(dailyTarget(sum({ period: 'week', scope: 'current' })), null, 'a week’s total')
+  eq(dailyTarget(sum({ period: 'day', scope: 'current' })), 300, 'a day’s total')
+  eq(dailyTarget(sum({ cadence: { frequency: 'daily' } })), 300, 'a daily cadence and no period (an older record)')
+  eq(dailyTarget(counter({ type: 'reach', aggregation: 'latest', targetValue: 8 })), 8, 'a latest target')
+  eq(cardMeta(sum({ period: 'month', scope: 'current' }), 'count', [], TODAY), null, 'no "Goal 300 a day" for a month')
 })
 
 group('quick picks and where an amount starts (D2b)', () => {

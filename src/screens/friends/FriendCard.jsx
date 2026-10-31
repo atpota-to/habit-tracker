@@ -166,13 +166,22 @@ export default function FriendCard({ card, viewerDid, now, layout = 'phone', hea
     threadCount,
   })
   const liked = fig.liked
+  // Your own like stays yours to take back when the gate has since closed
+  // (you unfollowed, the owner narrowed who can respond): its button stays
+  // on the card, and taking it back is never refused. Once shown it stays
+  // for the card's life, so pressing it never takes the focus away with it.
+  const [ownLike, setOwnLike] = useState(false)
+  if (liked && !ownLike) setOwnLike(true)
   const toggleLike = () => {
+    if (liked) {
+      fig.likedUris.forEach((u) => unlike(u))
+      return
+    }
     if (!allowed) {
       pushToast(reason || 'Responses are limited here.', 'info')
       return
     }
-    if (liked) fig.likedUris.forEach((u) => unlike(u))
-    else likeSubject({ subjectUri: lead.uri, subjectDid: card.actorDid, subjectCollection: FEED_SUBJECT_COLLECTION })
+    likeSubject({ subjectUri: lead.uri, subjectDid: card.actorDid, subjectCollection: FEED_SUBJECT_COLLECTION })
   }
   // Nothing to count reads as no figure (D11, DD5), never a 0.
   const replyCount = fig.replies || null
@@ -303,7 +312,7 @@ export default function FriendCard({ card, viewerDid, now, layout = 'phone', hea
         meta={words.meta}
         items={words.chips}
         notes={words.notes}
-        likes={answerable && signedOut ? { count: likeCount, readOnly: true } : answerable && allowed ? { count: likeCount, pressed: liked, onToggle: toggleLike } : undefined}
+        likes={answerable && signedOut ? { count: likeCount, readOnly: true } : answerable && (allowed || ownLike) ? { count: likeCount, pressed: liked, onToggle: toggleLike } : undefined}
         replies={reads ? replies : undefined}
         more={more}
       >

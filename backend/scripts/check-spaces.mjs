@@ -1,0 +1,1173 @@
+#!/usr/bin/env node
+/**
+ * check-spaces: the backend's spaces and Open Social groups test bench
+ * (design: the October 29 2026 spaces alpha, decision D-24).
+ *
+ * Asserts, with no network (every host is a fake driven through injected
+ * fetch, DNS and clock):
+ *   - the credential key's did:key (base58btc of 0x80 0x24 || compressed point),
+ *     round-tripped through decompression and checked against @atproto/crypto
+ *   - the RFC 9421 signature base, the four headers, and a signature verified
+ *     with WebCrypto and with @atproto/crypto the way the PDS verifies it
+ *   - the audience per method, the credential cache's 60 s margin, the single
+ *     re-mint on a 401, the InvalidDelegationToken retry, the refusal codes,
+ *     RepoNotFound as empty, where paging stops, the call budget, `dids`,
+ *     the roster filter
+ *   - lib/config.js's SPACE_COLLECTIONS copy against lexicons/*.json
+ *   - the outbound host rules (URLs, addresses, DID documents, GROUP_HOSTS)
+ *   - the proxy's allow-list and its refusals (review finding proxy-1)
+ *   - the group host's method/param allow-list, its fixed createSpace input,
+ *     `stuck`, unknown-host, the cache, and that no host text comes back
+ *   - the scope strings, per-type coverage from a granted scope, capabilities
+ *   - the sign-in fallback's decisions, and the callback itself with stubbed
+ *     stores (review findings cb-1 and cb-2)
+ *
+ *   node scripts/check-spaces.mjs     (or: npm run check)  → exits 0 when all pass
+ */
+
+import { createRequire, Module } from 'node:module';
+import { readFileSync, existsSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { dirname, join } from 'node:path';
+
+const HERE = dirname(fileURLToPath(import.meta.url));
+const BACKEND = join(HERE, '..');
+const ROOT = join(BACKEND, '..');
+const require = createRequire(import.meta.url);
+
+// The environment the modules read when they load.
+process.env.NODE_ENV = 'development';
+process.env.ENABLE_SPACES = 'true';
+process.env.FRONTEND_URL = 'https://app.example';
+process.env.OAUTH_REDIRECT_URI = 'https://api.example/oauth/callback';
+process.env.OAUTH_CLIENT_ID = 'https://api.example/oauth-client-metadata.json';
+delete process.env.GROUP_HOSTS;
+delete process.env.SPACE_SCOPES;
+delete process.env.SPACES_ALLOW_INSECURE_HOSTS;
+
+const quiet = (fn) => {
+  const saved = [console.log, console.warn, console.error];
+  console.log = console.warn = console.error = () => {};
+  try {
+    return fn();
+  } finally {
+    [console.log, console.warn, console.error] = saved;
+  }
+};
+const quietAsync = async (fn) => {
+  const saved = [console.log, console.warn, console.error];
+  console.log = console.warn = console.error = () => {};
+  try {
+    return await fn();
+  } finally {
+    [console.log, console.warn, console.error] = saved;
+  }
+};
+
+const config = quiet(() => require('../lib/config.js'));
+const S = quiet(() => require('../lib/spaces.js'));
+const G = quiet(() => require('../lib/groupHost.js'));
+const proxy = quiet(() => require('../api/oauth/proxy.js'));
+const login = quiet(() => require('../api/oauth/login.js'));
+const callback = quiet(() => require('../api/oauth/callback.js'));
+const sessionApi = quiet(() => require('../api/oauth/session.js'));
+const readApi = quiet(() => require('../api/spaces/read.js'));
+let atCrypto = null;
+try {
+  atCrypto = require('@atproto/crypto');
+} catch {}
+
+let failures = 0;
+let checks = 0;
+function ok(cond, what) {
+  checks++;
+  if (!cond) {
+    failures++;
+    console.error(`  ✗ ${what}`);
+  }
+}
+const eq = (a, b, what) => ok(JSON.stringify(a) === JSON.stringify(b), `${what}: got ${JSON.stringify(a)}, want ${JSON.stringify(b)}`);
+async function group(name, fn) {
+  console.log(name);
+  await fn();
+}
+
+const subtle = globalThis.crypto.subtle;
+const enc = (s) => new TextEncoder().encode(s);
+const T = S.SPACE_TYPES || config.SPACE_TYPES;
+const ME = 'did:plc:aaaaaaaaaaaaaaaaaaaaaaaa';
+const AUTH = 'did:plc:bbbbbbbbbbbbbbbbbbbbbbbb';
+const W2 = 'did:plc:cccccccccccccccccccccccc';
+const W3 = 'did:plc:dddddddddddddddddddddddd';
+const OUT = 'did:plc:eeeeeeeeeeeeeeeeeeeeeeee';
+const GROUP_SPACE = `at://${AUTH}/space/${config.SPACE_TYPES.group}/3kgroupabc22`;
+const HOSTED_SPACE = `at://${AUTH}/space/${config.SPACE_TYPES.hostedGroup}/self`;
+const C = (n) => `to.atpota.tracker.${n}`;
+
+async function verifyWith(did, data, sig) {
+  const key = await subtle.importKey('raw', S.publicKeyFromDidKey(did), { name: 'ECDSA', namedCurve: 'P-256' }, false, ['verify']);
+  return subtle.verify({ name: 'ECDSA', hash: 'SHA-256' }, key, sig, data);
+}
+
+// ─── did:key ────────────────────────────────────────────────────────────────
+
+await group('did:key (P-256)', async () => {
+  eq(S.base58btcEncode(Uint8Array.from([0, 0, 1])), '112', 'base58btc keeps leading zeros');
+  eq(S.base58btcEncode(enc('hello world')), 'StV1DL6CwTryKyV', 'base58btc of "hello world"');
+  eq([...S.base58btcDecode('StV1DL6CwTryKyV')], [...enc('hello world')], 'base58btc decodes');
+
+  for (let i = 0; i < 8; i++) {
+    const key = await S.newCredentialKey();
+    ok(key.did.startsWith('did:key:zDn'), `a P-256 did:key starts did:key:zDn (${key.did})`);
+    const bytes = S.base58btcDecode(key.did.slice('did:key:z'.length));
+    ok(bytes.length === 35 && bytes[0] === 0x80 && bytes[1] === 0x24, 'multicodec 0x80 0x24 then 33 bytes');
+    ok(bytes[2] === 0x02 || bytes[2] === 0x03, 'a compressed point');
+    const raw = new Uint8Array(await subtle.exportKey('raw', key.publicKey));
+    eq([...S.publicKeyFromDidKey(key.did)], [...raw], 'decompressing the did:key gives the exported public key back');
+    eq(S.didKeyFromPublicKey(raw), key.did, 'and encodes back to the same did:key');
+    if (atCrypto) {
+      const parsed = atCrypto.parseDidKey(key.did);
+      ok(parsed.jwtAlg === 'ES256', '@atproto/crypto reads it as an ES256 key');
+      eq(atCrypto.formatDidKey('ES256', bytes.subarray(2)), key.did, '@atproto/crypto formats the same did:key');
+    }
+  }
+  let threw = false;
+  try {
+    S.publicKeyFromDidKey('did:key:zQ3shokFTS3brHcDQrn82RUDfCZESWL1ZdCEJwekUDPQiYBme'); // a secp256k1 key
+  } catch {
+    threw = true;
+  }
+  ok(threw, 'a secp256k1 did:key is refused');
+  if (!atCrypto) console.log('  (note: @atproto/crypto not installed here; the cross-checks were skipped)');
+});
+
+// ─── the signature ──────────────────────────────────────────────────────────
+
+await group('RFC 9421 signature', async () => {
+  const PARAMS = '("authorization" "atproto-space-audience");tag="atproto-space-credential"';
+  eq(S.SIGNATURE_PARAMS, PARAMS, 'the signature params, exactly');
+  eq(
+    S.signatureBase('Atproto-Space-Credential abc.def.ghi', 'did:plc:writer'),
+    `"authorization": Atproto-Space-Credential abc.def.ghi\n"atproto-space-audience": did:plc:writer\n"@signature-params": ${PARAMS}`,
+    'the signature base, LF-joined, no trailing newline'
+  );
+  eq(S.signatureBase('  x  ', ' did:plc:y '), `"authorization": x\n"atproto-space-audience": did:plc:y\n"@signature-params": ${PARAMS}`, 'values are trimmed');
+
+  const key = await S.newCredentialKey();
+  const h = await S.credentialHeaders({ credential: 'aaa.bbb.ccc', key }, 'did:plc:writer');
+  eq(h.authorization, 'Atproto-Space-Credential aaa.bbb.ccc', 'Authorization');
+  eq(h['atproto-space-audience'], 'did:plc:writer', 'Atproto-Space-Audience');
+  eq(h['signature-input'], `atproto-space-credential=${PARAMS}`, 'Signature-Input');
+  const m = /^atproto-space-credential=:([A-Za-z0-9+/]+={0,2}):$/.exec(h.signature);
+  ok(!!m, `Signature is the labelled byte sequence (${h.signature})`);
+  const sig = new Uint8Array(Buffer.from(m ? m[1] : '', 'base64'));
+  ok(m && m[1].length % 4 === 0, 'base64 is padded');
+  ok(sig.length === 64, 'a raw 64-byte r||s');
+  const base = enc(S.signatureBase(h.authorization, h['atproto-space-audience']));
+  ok(await verifyWith(key.did, base, sig), 'WebCrypto verifies it with the did:key');
+  if (atCrypto) {
+    const valid = await atCrypto.verifySignature(key.did, base, sig, { format: 'compact', allowMalleableSig: true });
+    ok(valid === true, '@atproto/crypto verifies it as the PDS does (compact, either S)');
+  }
+  ok(!(await verifyWith(key.did, enc(S.signatureBase(h.authorization, 'did:plc:other')), sig)), 'a different audience does not verify');
+});
+
+// ─── audience, exp, refusals ────────────────────────────────────────────────
+
+await group('audience, exp and refusals', async () => {
+  eq(S.audienceFor('com.atproto.space.listRecords', { space: GROUP_SPACE, repo: W2 }), W2, 'listRecords is addressed to its repo');
+  eq(S.audienceFor('com.atproto.space.getRecord', { space: GROUP_SPACE, repo: W3 }), W3, 'getRecord too');
+  eq(S.audienceFor('com.atproto.space.listRepos', { space: GROUP_SPACE }), AUTH, 'listRepos is addressed to the authority');
+  let threw = false;
+  try {
+    S.audienceFor('com.atproto.space.putRecord', { space: GROUP_SPACE, repo: W2 });
+  } catch {
+    threw = true;
+  }
+  ok(threw, 'putRecord is never credentialed');
+
+  const jwt = (p) => `${Buffer.from('{}').toString('base64url')}.${Buffer.from(JSON.stringify(p)).toString('base64url')}.sig`;
+  eq(S.jwtExp(jwt({ exp: 1234 })), 1234, 'jwtExp reads exp');
+  eq(S.jwtExp('nonsense'), null, 'jwtExp of a non-JWT is null');
+
+  const D = S.delegationRefusal;
+  eq(D({ status: 501, error: 'MethodNotImplemented' }), 'unsupported', 'delegation 501');
+  eq(D({ status: 404 }), 'unsupported', 'delegation 404');
+  eq(D({ status: 400, error: 'XRPCNotSupported' }), 'unsupported', 'delegation XRPCNotSupported');
+  eq(D({ status: 403, error: 'ScopeMissingError' }), 'scope', 'delegation ScopeMissingError');
+  eq(D({ status: 403, error: 'InsufficientScope' }), 'scope', 'delegation InsufficientScope');
+  eq(D({ status: 500, error: 'InternalServerError' }), null, 'delegation 500 is a failure, not a refusal');
+  eq(D({ status: 401, error: 'InvalidToken' }), null, 'delegation 401 is a session problem');
+
+  const R = S.credentialRefusal;
+  eq(R({ status: 400, error: 'SpaceNotFound' }), 'not-member', 'SpaceNotFound');
+  eq(R({ status: 400, error: 'UserNotAuthorized' }), 'not-member', 'UserNotAuthorized (older hosts)');
+  eq(R({ status: 400, error: 'NotAuthorized' }), 'not-member', 'NotAuthorized');
+  eq(R({ status: 400, error: 'SpaceDeleted' }), 'deleted', 'SpaceDeleted');
+  eq(R({ status: 400, error: 'AppNotAuthorized' }), 'app-refused', 'AppNotAuthorized');
+  eq(R({ status: 400, error: 'InvalidClientAttestation' }), 'app-refused', 'InvalidClientAttestation');
+  eq(R({ status: 400, error: 'InvalidDelegationToken' }), 'retry', 'InvalidDelegationToken is retried');
+  eq(R({ status: 501 }), 'unsupported', 'an authority without spaces');
+  eq(R({ status: 502 }), null, 'a 502 is a failure');
+  eq(R({ status: 400, error: 'InvalidRequest' }), null, 'InvalidRequest is a failure');
+  for (const code of ['unsupported', 'scope', 'not-member', 'deleted', 'app-refused', 'version', 'deactivated', 'unknown-host']) {
+    ok(S.REFUSAL_CODES.includes(code), `refusal code ${code} is listed`);
+  }
+});
+
+// ─── scopes, coverage, capabilities ─────────────────────────────────────────
+
+await group('scopes and coverage', async () => {
+  eq(
+    config.buildSpaceScopes({ mode: 'typed', groupHosts: ['https://opensocial.fyi'] }),
+    [
+      'space:to.atpota.tracker.personal?manage=create&manage=update&manage=delete',
+      'space:to.atpota.tracker.group?authority=*&manage=create&manage=update&manage=delete',
+      'space:to.atpota.tracker.hostedGroup?authority=*',
+    ],
+    'typed scopes, with a group host'
+  );
+  eq(config.buildSpaceScopes({ mode: 'typed', groupHosts: [] }).length, 2, 'no hostedGroup grant without a group host');
+  const wild = config.buildSpaceScopes({ mode: 'wildcard', groupHosts: [] });
+  ok(wild.length === 1 && wild[0].startsWith('space:*?authority=*&collection='), 'wildcard: one space:* grant');
+  for (const c of [...new Set(Object.values(config.SPACE_COLLECTIONS).flat())]) {
+    ok(wild[0].includes(`collection=${c}&`) || wild[0].includes(`collection=${c}`), `wildcard names ${c}`);
+  }
+  ok(/action=read&action=create&action=update&action=delete&manage=create&manage=update&manage=delete$/.test(wild[0]), 'wildcard actions and manage');
+  eq(config.buildOAuthScope({ spacesEnabled: false, mode: 'typed', groupHosts: [] }), 'atproto transition:generic', 'spaces off: the base scope');
+  eq(config.buildOAuthScope({ spacesEnabled: true, mode: 'typed', groupHosts: [], spaces: 'off' }), 'atproto transition:generic', 'spaces=off: the base scope');
+  ok(config.buildOAuthScope({ spacesEnabled: true, mode: 'typed', groupHosts: [] }).startsWith('atproto transition:generic space:'), 'spaces on: base plus grants');
+  ok(quiet(() => config.clientMetadata).scope === config.OAUTH_SCOPE, 'the client metadata declares what sign-in asks for');
+  ok(config.OAUTH_SCOPE.startsWith(config.BASE_OAUTH_SCOPE), 'the declaration includes the base scope (the fallback stays inside it)');
+  eq(config.parseSpaceScopesMode('WILDCARD'), 'wildcard', 'SPACE_SCOPES=wildcard');
+  eq(quiet(() => config.parseSpaceScopesMode('bogus')), 'typed', 'an unknown SPACE_SCOPES is typed');
+
+  const g = S.parseSpaceGrant('space:to.atpota.tracker.group');
+  eq(g, { type: C('group'), authority: 'self', skey: '*', collection: null, action: ['read', 'create', 'update', 'delete'], manage: null }, 'a bare grant\'s defaults');
+  eq(S.parseSpaceGrant('space:to.atpota.tracker.group?authority=*&colour=red'), null, 'an unknown param makes it unparseable');
+  eq(S.parseSpaceGrant('space:to.atpota.tracker.group?action=fly'), null, 'an unknown action too');
+  eq(S.parseSpaceGrant('repo:to.atpota.tracker.group'), null, 'not a space grant');
+
+  const cols = (type) => config.SPACE_COLLECTIONS[type].map((c) => `collection=${c}`).join('&');
+  const granted = [
+    'atproto transition:generic',
+    `space:${T.personal}?authority=${encodeURIComponent(ME)}&${cols(T.personal)}&manage=create&manage=update&manage=delete`,
+    `space:${T.group}?authority=*&${cols(T.group)}&manage=create&manage=update&manage=delete`,
+    `space:${T.hostedGroup}?authority=*&${cols(T.hostedGroup)}`,
+  ].join(' ');
+  eq(S.spaceCoverage(granted, ME), { any: true, wildcard: false, personal: true, group: true, hostedGroup: true }, 'a granted typed scope covers all three');
+  const noMembership = granted.replace(`&collection=${C('membership')}`, '');
+  eq(S.spaceCoverage(noMembership, ME).group, false, 'a group grant from before membership was declared does not cover groups');
+  eq(S.spaceCoverage(granted.replace(/&manage=create&manage=update&manage=delete/, ''), ME).personal, false, 'personal needs manage=create');
+  eq(S.spaceCoverage(granted.replace(`space:${T.group}?authority=*`, `space:${T.group}?authority=self`), ME).group, false, 'groups need authority=* (others\' groups)');
+  eq(S.spaceCoverage(`space:${T.group}?authority=*&manage=create&manage=update&manage=delete`, ME).group, false, 'a bare grant the server never expanded writes nothing');
+  eq(S.spaceCoverage('atproto transition:generic', ME), { any: false, wildcard: false, personal: false, group: false, hostedGroup: false }, 'no space grant');
+  eq(S.spaceCoverage(null, ME).any, false, 'no scope at all');
+  const wildGranted = `atproto transition:generic ${wild[0]}`;
+  eq(S.spaceCoverage(wildGranted, ME), { any: true, wildcard: true, personal: true, group: true, hostedGroup: true }, 'space:* covers all three');
+
+  const B = sessionApi.buildCapabilities;
+  eq(
+    B({ spacesEnabled: true, grantedScope: granted, userDid: ME, groupHosts: ['https://opensocial.fyi'] }),
+    {
+      spaces: true,
+      spaceTypes: { personal: true, group: true, hostedGroup: true },
+      spacesEnv: true,
+      spacesRefused: false,
+      groups: true,
+      spacesWildcard: false,
+      groupHosts: ['opensocial.fyi'],
+    },
+    'capabilities, all granted'
+  );
+  const off = B({ spacesEnabled: false, grantedScope: granted, userDid: ME, groupHosts: [] });
+  ok(off.spaces === false && off.spacesEnv === false && off.groups === false && off.spaceTypes.group === false, 'ENABLE_SPACES off: nothing, whatever was granted');
+  const refused = B({ spacesEnabled: true, grantedScope: 'atproto transition:generic', userDid: ME, groupHosts: ['https://opensocial.fyi'], spacesRefused: true });
+  ok(refused.spacesRefused === true && refused.spaces === false && refused.groups === false, 'a fallback session: spacesRefused');
+  ok(B({ spacesEnabled: true, grantedScope: granted, userDid: ME, groupHosts: [], spacesRefused: true }).spacesRefused === false, 'spacesRefused only while nothing was granted');
+  ok(B({ spacesEnabled: true, grantedScope: granted, userDid: ME, groupHosts: [] }).groups === false, 'groups need a group host');
+});
+
+// ─── the backend's copy of the declarations ─────────────────────────────────
+
+await group('SPACE_COLLECTIONS against the lexicons', async () => {
+  const expectKey = { [T.personal]: 'literal:self', [T.group]: 'tid', [T.hostedGroup]: 'literal:self' };
+  for (const type of Object.values(T)) {
+    const file = join(ROOT, 'lexicons', `${type}.json`);
+    if (!existsSync(file)) {
+      ok(false, `lexicons/${type}.json exists`);
+      continue;
+    }
+    const lex = JSON.parse(readFileSync(file, 'utf8'));
+    const main = lex?.defs?.main;
+    ok(lex.id === type && main?.type === 'space', `${type} is a "type": "space" declaration`);
+    eq(main?.key, expectKey[type], `${type}'s key`);
+    eq([...(main?.collections || [])].sort(), [...config.SPACE_COLLECTIONS[type]].sort(), `${type}'s collections match backend/lib/config.js`);
+  }
+  ok(config.SPACE_COLLECTIONS[T.group].includes(C('membership')), 'the group type declares membership');
+  ok(!config.SPACE_COLLECTIONS[T.hostedGroup].includes(C('membership')), 'the hosted type does not');
+  ok(existsSync(join(ROOT, 'lexicons', `${C('membership')}.json`)), 'lexicons/to.atpota.tracker.membership.json exists');
+});
+
+// ─── outbound host rules ────────────────────────────────────────────────────
+
+await group('outbound host rules', async () => {
+  const U = (u, o) => !!config.outboundUrl(u, o);
+  for (const u of ['https://pds.example.com', 'https://bsky.social/xrpc/x', 'https://opensocial.fyi']) ok(U(u), `allowed: ${u}`);
+  for (const u of [
+    'http://pds.example.com',
+    'https://pds.example.com:8443',
+    'https://127.0.0.1',
+    'https://10.1.2.3',
+    'https://[::1]',
+    'https://0x7f000001',
+    'https://2130706433',
+    'https://localhost',
+    'https://api.localhost',
+    'https://printer.local',
+    'https://svc.internal',
+    'https://intranet',
+    'https://user:pw@pds.example.com',
+    'ftp://pds.example.com',
+    'not a url',
+  ]) ok(!U(u), `refused: ${u}`);
+  ok(U('http://localhost:2583', { allowInsecure: true }), 'allowInsecure lets local development through');
+
+  for (const ip of ['127.0.0.1', '10.0.0.1', '172.16.5.4', '192.168.1.1', '169.254.169.254', '100.64.0.1', '0.0.0.0', '224.0.0.1', '::1', '::', 'fe80::1', 'fd00::1', '::ffff:127.0.0.1', '::ffff:7f00:1', 'ff02::1']) {
+    ok(S.isPrivateAddress(ip), `private: ${ip}`);
+  }
+  for (const ip of ['8.8.8.8', '1.1.1.1', '2606:4700:4700::1111', '172.32.0.1']) ok(!S.isPrivateAddress(ip), `public: ${ip}`);
+
+  eq(S.didDocumentUrl(ME, { plcUrl: 'https://plc.directory/' }), `https://plc.directory/${ME}`, 'did:plc through the PLC directory');
+  eq(S.didDocumentUrl('did:web:example.com'), 'https://example.com/.well-known/did.json', 'did:web');
+  eq(S.didDocumentUrl('did:web:localhost%3A2583'), null, 'did:web with a port: refused');
+  eq(S.didDocumentUrl('did:web:localhost%3A2583', { allowInsecure: true }), 'http://localhost:2583/.well-known/did.json', '... unless local development');
+  eq(S.didDocumentUrl('did:web:example.com:user:alice'), null, 'did:web with a path: refused');
+  eq(S.didDocumentUrl('did:plc:short'), null, 'a malformed did:plc');
+  eq(S.didDocumentUrl('did:key:zDnaexample'), null, 'did:key has no document here');
+
+  const doc = (endpoint, id = W2, sid = '#atproto_pds') => ({ id, service: [{ id: sid, type: 'AtprotoPersonalDataServer', serviceEndpoint: endpoint }] });
+  eq(S.pdsFromDocument(doc('https://pds.example.com/'), W2), 'https://pds.example.com', '#atproto_pds origin');
+  eq(S.pdsFromDocument(doc('https://pds.example.com', W2, `${W2}#atproto_pds`), W2), 'https://pds.example.com', 'the full-id form');
+  eq(S.pdsFromDocument(doc('https://pds.example.com', W3), W2), null, 'a document for another DID');
+  eq(S.pdsFromDocument(doc('http://pds.example.com'), W2), null, 'an http endpoint');
+  eq(S.pdsFromDocument(doc('https://169.254.169.254'), W2), null, 'an address endpoint');
+  eq(S.pdsFromDocument(doc('https://pds.example.com', W2, '#atproto_space_host'), W2), null, '#atproto_space_host is not honoured');
+
+  const P = (raw, o) => quiet(() => config.parseGroupHosts(raw, o));
+  eq(P(undefined, { spacesEnabled: true }), ['https://opensocial.fyi'], 'GROUP_HOSTS unset: opensocial.fyi');
+  eq(P('', { spacesEnabled: true }), [], 'GROUP_HOSTS empty: off');
+  eq(P('off', { spacesEnabled: true }), [], 'GROUP_HOSTS=off');
+  eq(P(undefined, { spacesEnabled: false }), [], 'spaces off: no group hosts');
+  eq(P('opensocial.fyi, https://groups.example.org', { spacesEnabled: true }), ['https://opensocial.fyi', 'https://groups.example.org'], 'a list');
+  eq(P('http://groups.example.org,https://x.example/path', { spacesEnabled: true }), [], 'http and paths are dropped');
+
+  // safeFetch: no redirects, the budget, the byte cap, the address check.
+  const seen = [];
+  const fakeFetch = async (url, init) => {
+    seen.push(init);
+    return new Response(url.includes('big') ? 'x'.repeat(2000) : '{"a":1}', { status: 200 });
+  };
+  const ctx = { fetch: fakeFetch, lookup: null, budget: { left: 2 } };
+  const r = await S.safeFetch('https://pds.example.com/a', {}, ctx);
+  ok(r.ok && r.json?.a === 1, 'safeFetch reads JSON');
+  ok(seen[0].redirect === 'error' && !!seen[0].signal, 'redirect: error, with a timeout signal');
+  let code = null;
+  try {
+    await S.safeFetch('https://pds.example.com/big', {}, { ...ctx, maxBytes: 100 });
+  } catch (e) {
+    code = e.code;
+  }
+  eq(code, 'too-large', 'a body over the cap');
+  code = null;
+  try {
+    await S.safeFetch('https://pds.example.com/b', {}, ctx);
+    await S.safeFetch('https://pds.example.com/c', {}, ctx);
+  } catch (e) {
+    code = e.code;
+  }
+  eq(code, 'budget', 'the call budget ends the requests');
+  code = null;
+  try {
+    await S.safeFetch('https://rebind.example.com/', {}, { fetch: fakeFetch, lookup: async () => ['127.0.0.1'] });
+  } catch (e) {
+    code = e.code;
+  }
+  eq(code, 'blocked-host', 'a name that resolves to a private address');
+  code = null;
+  try {
+    await S.safeFetch('https://127.0.0.1/', {}, { fetch: fakeFetch, lookup: null });
+  } catch (e) {
+    code = e.code;
+  }
+  eq(code, 'blocked-host', 'an address literal');
+});
+
+// ─── request checks ─────────────────────────────────────────────────────────
+
+await group('/spaces/read request checks', async () => {
+  const V = S.validateReadRequest;
+  const good = V({ space: GROUP_SPACE, collections: [C('challenge'), C('entry')] });
+  ok(good.ok && good.type === T.group && good.authority === AUTH, 'a group read');
+  ok(V({ space: GROUP_SPACE, collections: ['com.atproto.memberspace.member'] }).ok, 'published members, in a group');
+  ok(!V({ space: `at://${ME}/space/${T.personal}/self`, collections: ['com.atproto.memberspace.member'] }).ok, '... not in a personal space');
+  ok(!V({ space: HOSTED_SPACE, collections: ['com.atproto.memberspace.member'] }).ok, '... not in a hosted group');
+  ok(!V({ space: `at://${ME}/space/${T.personal}/self`, collections: [C('challenge')] }).ok, 'a collection the type does not declare');
+  ok(!V({ space: `at://${ME}/space/${T.personal}/other`, collections: [C('entry')] }).ok, 'a personal space not at self');
+  ok(!V({ space: `at://${AUTH}/space/fyi.opensocial.chat/chat`, collections: [C('entry')] }).ok, 'another app\'s space type');
+  ok(!V({ space: `${GROUP_SPACE}/${W2}/${C('entry')}/3kabc`, collections: [C('entry')] }).ok, 'a record URI is not a space');
+  ok(!V({ space: GROUP_SPACE, collections: [] }).ok, 'no collections');
+  ok(!V({ space: GROUP_SPACE, collections: [C('entry')], dids: ['alice.bsky.social'] }).ok, 'dids must be DIDs');
+  ok(!V({ space: GROUP_SPACE, collections: [C('entry')], dids: Array.from({ length: 501 }, () => W2) }).ok, 'at most 500 dids');
+  ok(!V('{"space":1}').ok, 'a text body');
+  eq(V({ space: GROUP_SPACE, collections: [C('entry'), C('entry')], dids: [W2, W2] }).collections, [C('entry')], 'duplicates folded');
+
+  const F = readApi.failureOf;
+  eq(F(new S.OutboundError('timeout', 'secret')), { status: 502, code: 'host-unreachable' }, 'a timeout');
+  eq(F(new S.OutboundError('blocked-host', 'secret')), { status: 502, code: 'host-unresolved' }, 'a refused host');
+  eq(F(Object.assign(new Error('Invalid token'), { status: 401 })), { status: 401, code: 'OAUTH_SESSION_MISSING' }, 'a dead session');
+  eq(F(new Error('boom')), { status: 500, code: 'internal' }, 'anything else');
+});
+
+await group('proxy allow-list (proxy-1)', async () => {
+  const P = (nsid, httpMethod = 'GET', args = {}, more = {}) =>
+    proxy.checkProxyCall({ nsid, httpMethod, query: httpMethod === 'GET' ? args : {}, body: httpMethod === 'POST' ? args : null, userDid: ME, spacesEnabled: true, ...more });
+
+  for (const nsid of [
+    'sessionManager.fetchHandler',
+    'sessionManager.sessionGetter.getSession',
+    'constructor.constructor',
+    'com.atproto.server.getServiceAuth',
+    'com.atproto.space.getDelegationToken',
+    'com.atproto.space.getSpaceCredential',
+    'com.atproto.space.importRepo',
+    'com.atproto.space.importSpaceMeta',
+    'com.atproto.space.exportSpaceMeta',
+    'com.atproto.space.removeWriter',
+    'com.atproto.space.registerNotify',
+    'com.atproto.space.unregisterNotify',
+    'com.atproto.space.applyWrites',
+    'com.atproto.simplespace.createSpace',
+    'com.atproto.repo.applyWrites',
+    'com.atproto.identity.updateHandle',
+    'app.bsky.feed.getTimeline',
+    'chat.bsky.convo.listConvos',
+    '../../etc/passwd',
+  ]) {
+    const v = P(nsid, 'GET', { space: GROUP_SPACE });
+    ok(!v.ok, `refused: ${nsid}`);
+  }
+  const src = readFileSync(join(BACKEND, 'api', 'oauth', 'proxy.js'), 'utf8');
+  ok(!/xrpcMethod\.split\(/.test(src) && !/current\[part\]/.test(src), 'the proxy never walks the method name as properties');
+
+  for (const [nsid, http] of [
+    ['com.atproto.repo.createRecord', 'POST'],
+    ['com.atproto.repo.putRecord', 'POST'],
+    ['com.atproto.repo.deleteRecord', 'POST'],
+    ['com.atproto.repo.getRecord', 'GET'],
+    ['com.atproto.repo.listRecords', 'GET'],
+    ['com.atproto.repo.describeRepo', 'GET'],
+    ['app.bsky.actor.getProfile', 'GET'],
+  ]) {
+    ok(P(nsid, http, { repo: ME, collection: C('entry'), rkey: 'x', record: {} }).ok, `allowed: ${nsid}`);
+    ok(!P(nsid, http === 'GET' ? 'POST' : 'GET', { repo: ME }).ok, `${nsid} with the wrong HTTP method`);
+  }
+  ok(!proxy.checkProxyCall({ nsid: 'com.atproto.repo.putRecord', httpMethod: 'POST', body: 'https://attacker.example/x', userDid: ME, spacesEnabled: true }).ok, 'a text body is refused (the SSRF shape)');
+
+  const put = (space, collection, repo = ME) => P('com.atproto.space.putRecord', 'POST', { space, repo, collection, rkey: 'self', record: { $type: collection } });
+  ok(put(GROUP_SPACE, C('membership')).ok, 'a membership write into a group');
+  ok(put(GROUP_SPACE, C('entry')).ok, 'an entry into a group');
+  ok(put(HOSTED_SPACE, C('challenge')).ok, 'a challenge into a hosted group');
+  ok(!put(HOSTED_SPACE, C('membership')).ok, 'no membership in a hosted group');
+  ok(!put(`at://${ME}/space/${T.personal}/self`, C('challenge')).ok, 'no challenge in a personal space');
+  ok(!put(GROUP_SPACE, C('entry'), W2).ok, 'someone else\'s repo');
+  ok(!put(`at://${AUTH}/space/fyi.opensocial.chat/chat`, 'fyi.opensocial.chat.message').ok, 'another app\'s space');
+  ok(!put(GROUP_SPACE, 'com.atproto.memberspace.member').ok, 'a published member record is never written');
+  ok(P('com.atproto.space.listRecords', 'GET', { space: GROUP_SPACE, repo: ME, collection: 'com.atproto.memberspace.member' }).ok, 'reading published members');
+
+  ok(!P('com.atproto.space.listSpaces', 'GET', {}).ok, 'an unfiltered listSpaces');
+  ok(!P('com.atproto.space.listSpaces', 'GET', { spaceType: 'fyi.opensocial.members' }).ok, 'listSpaces of another type');
+  for (const type of Object.values(T)) ok(P('com.atproto.space.listSpaces', 'GET', { spaceType: type, did: ME }).ok, `listSpaces of ${type}`);
+
+  const create = (spaceType, skey, policy) => P('com.atproto.space.createSpace', 'POST', { spaceType, skey, policy });
+  ok(create(T.personal, 'self', { $type: 'com.atproto.personalspace.policy' }).ok, 'the personal space');
+  ok(!create(T.personal, 'other', { $type: 'com.atproto.personalspace.policy' }).ok, 'a personal space not at self');
+  ok(!create(T.personal, 'self', { $type: 'com.atproto.memberspace.policy' }).ok, 'a personal space with a member policy');
+  ok(create(T.group, '3kgroupabc22', { $type: 'com.atproto.memberspace.policy', publishMembers: true }).ok, 'a group');
+  ok(!create(T.group, '3kgroupabc22', { $type: 'com.atproto.memberspace.policy', publicRead: true }).ok, 'a group open to everyone');
+  ok(!create(T.hostedGroup, 'self', { $type: 'com.atproto.memberspace.policy' }).ok, 'a hosted group space (the host makes it)');
+  ok(!P('com.atproto.space.updateSpace', 'POST', { space: GROUP_SPACE, policy: { $type: 'com.atproto.memberspace.policy', publicWrite: true } }).ok, 'opening a group to every writer');
+  ok(!P('com.atproto.space.deleteSpace', 'POST', { space: HOSTED_SPACE }).ok, 'deleting a hosted group\'s space');
+  ok(P('com.atproto.space.deleteSpace', 'POST', { space: GROUP_SPACE }).ok, 'deleting your own group');
+  ok(P('com.atproto.space.clearRecords', 'POST', { space: HOSTED_SPACE, repo: ME }).ok, 'clearing your own records');
+  ok(!P('com.atproto.space.clearRecords', 'POST', { space: HOSTED_SPACE, repo: W2 }).ok, 'clearing someone else\'s');
+
+  ok(P('com.atproto.memberspace.putMember', 'POST', { space: GROUP_SPACE, did: W2, read: true, write: true }).ok, 'adding a member');
+  ok(!P('com.atproto.memberspace.putMember', 'POST', { space: GROUP_SPACE, did: ME, read: true, write: true }).ok, 'adding the owner');
+  ok(!P('com.atproto.memberspace.putMember', 'POST', { space: `at://${ME}/space/${T.personal}/self`, did: W2, read: true, write: true }).ok, 'a member list on a personal space');
+  ok(!P('com.atproto.memberspace.listMembers', 'GET', { space: HOSTED_SPACE }).ok, 'a member list on a hosted group');
+
+  const offV = P('com.atproto.space.putRecord', 'POST', { space: GROUP_SPACE, repo: ME, collection: C('entry'), rkey: 'x', record: {} }, { spacesEnabled: false });
+  eq([offV.status, offV.code], [501, 'MethodNotImplemented'], 'spaces off: answered as a PDS without them (the outbox holds the op)');
+
+  eq(proxy.proxyTargetOf('did:web:api.bsky.app#bsky_appview'), ['did:web:api.bsky.app', 'bsky_appview'], 'a proxy target');
+  eq(proxy.proxyTargetOf('https://evil.example'), null, 'not a did#service');
+  eq(proxy.proxyTargetOf('did:web:api.bsky.app'), null, 'no service id');
+});
+
+// ─── the credential flow and the read, on a fake network ────────────────────
+
+const PDS_OF = { [ME]: 'https://pds-me.test', [AUTH]: 'https://pds-auth.test', [W2]: 'https://pds-w2.test', [W3]: 'https://pds-w3.test', [OUT]: 'https://pds-out.test' };
+const json = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
+
+function fakeWorld(opts = {}) {
+  const clock = { now: 1_800_000_000_000 };
+  const st = { tokens: 0, exchanges: [], listRepos: 0, listRecords: {}, credentialed: [], badRequests: [], creds: new Map(), unauthorized: 0 };
+  const writers = opts.writers || [ME, W2, W3];
+  const session = {
+    did: ME,
+    async fetchHandler(path) {
+      const url = new URL(path, 'https://pds-me.test');
+      if (url.pathname === '/xrpc/com.atproto.space.getDelegationToken') {
+        if (opts.delegation) {
+          const o = opts.delegation(st.tokens);
+          if (o) return json({ error: o.error, message: 'the PDS says something private' }, o.status);
+        }
+        st.tokens += 1;
+        return json({ token: `dt-${st.tokens}` });
+      }
+      return json({ error: 'MethodNotImplemented' }, 501);
+    },
+  };
+  async function verify(init, audience) {
+    const h = init.headers || {};
+    const auth = h.authorization || '';
+    if (!auth.startsWith('Atproto-Space-Credential ')) return 'scheme';
+    const cred = auth.slice('Atproto-Space-Credential '.length);
+    const bound = st.creds.get(cred);
+    if (!bound) return 'unknown-credential';
+    if (clock.now / 1000 > bound.exp) return 'expired';
+    if (h['atproto-space-audience'] !== audience) return 'audience';
+    if (h['signature-input'] !== `atproto-space-credential=${S.SIGNATURE_PARAMS}`) return 'signature-input';
+    const m = /^atproto-space-credential=:(.+):$/.exec(h.signature || '');
+    if (!m) return 'signature';
+    const sig = new Uint8Array(Buffer.from(m[1], 'base64'));
+    const valid = sig.length === 64 && (await verifyWith(bound.kid, enc(S.signatureBase(auth, h['atproto-space-audience'])), sig));
+    return valid ? null : 'bad-signature';
+  }
+  async function fetch(href, init = {}) {
+    const url = new URL(href);
+    if (url.origin === 'https://plc.test') {
+      const did = url.pathname.slice(1);
+      if (!PDS_OF[did]) return json({ message: 'not found' }, 404);
+      return json({ id: did, service: [{ id: '#atproto_pds', type: 'AtprotoPersonalDataServer', serviceEndpoint: PDS_OF[did] }] });
+    }
+    const nsid = url.pathname.replace('/xrpc/', '');
+    if (nsid === 'com.atproto.space.getSpaceCredential') {
+      if (url.origin !== PDS_OF[AUTH]) return json({ error: 'SpaceNotFound' }, 400);
+      const n = st.exchanges.length;
+      const body = JSON.parse(init.body);
+      st.exchanges.push({ body, authorization: (init.headers || {}).authorization, method: init.method });
+      try {
+        S.publicKeyFromDidKey(body.credentialKid);
+      } catch {
+        return json({ error: 'InvalidRequest', message: 'credentialKid must be a P-256 did:key' }, 400);
+      }
+      if (opts.exchange) {
+        const o = opts.exchange(n, body);
+        if (o) return json({ error: o.error, message: 'the authority says something private' }, o.status || 400);
+      }
+      const exp = Math.floor(clock.now / 1000) + (opts.life || 600);
+      const credential = `${Buffer.from('{"typ":"atproto-space-credential+jwt"}').toString('base64url')}.${Buffer.from(
+        JSON.stringify({ iss: AUTH, sub: body.space, cnf: { kid: body.credentialKid }, exp, jti: `j${n}` })
+      ).toString('base64url')}.sig${n}`;
+      st.creds.set(credential, { kid: body.credentialKid, exp });
+      return json({ credential });
+    }
+    if (nsid === 'com.atproto.space.listRepos') {
+      st.listRepos += 1;
+      const why = await verify(init, AUTH);
+      st.credentialed.push({ nsid, audience: (init.headers || {})['atproto-space-audience'], why });
+      if (opts.unauthorized && st.unauthorized < opts.unauthorized) {
+        st.unauthorized += 1;
+        return json({ error: 'CredentialRevoked', message: 'revoked' }, 401);
+      }
+      if (why) return json({ error: 'AuthRequired', message: why }, 401);
+      if (opts.listRepos) return json(...[].concat(opts.listRepos(st.listRepos, url.searchParams)));
+      return json({ repos: writers.map((did, i) => ({ did, repoRev: 'r', data: { $bytes: '' }, spaceRev: String(i + 1) })), cursor: String(writers.length) });
+    }
+    if (nsid === 'com.atproto.space.listRecords') {
+      const repo = url.searchParams.get('repo');
+      st.listRecords[repo] = (st.listRecords[repo] || 0) + 1;
+      if (url.origin !== PDS_OF[repo]) return json({ error: 'RepoNotFound' }, 400);
+      const why = await verify(init, repo);
+      st.credentialed.push({ nsid, audience: (init.headers || {})['atproto-space-audience'], why, repo });
+      if (why) return json({ error: 'AuthRequired', message: why }, 401);
+      if (url.searchParams.get('collection')) st.badRequests.push('listRecords was sent a collection');
+      if (url.searchParams.get('limit') !== '1000') st.badRequests.push('listRecords limit is not 1000');
+      const o = opts.records?.[repo];
+      if (typeof o === 'function') return json(...[].concat(o(st.listRecords[repo], url.searchParams)));
+      if (o && o.status) return json({ error: o.error, message: 'the writer\'s PDS says something private' }, o.status);
+      const recs = o || [
+        { collection: C('entry'), rkey: `e-${repo.slice(-4)}`, cid: 'bafy1', value: { $type: C('entry'), value: 1 } },
+        { collection: C('challenge'), rkey: 'c1', cid: 'bafy2', value: { $type: C('challenge') } },
+        { collection: 'fyi.opensocial.access', rkey: 'self', cid: 'bafy3', value: {} },
+        { collection: C('entry'), rkey: '../bad', cid: 'bafy4', value: {} },
+      ];
+      return json({ records: recs });
+    }
+    return json({ error: 'MethodNotImplemented' }, 501);
+  }
+  const client = S.createSpaceClient({ fetch, lookup: null, now: () => clock.now, plcUrl: 'https://plc.test', allowInsecure: false, budget: opts.budget });
+  return { clock, st, session, client };
+}
+
+await group('the credential flow and the read', async () => {
+  const w = fakeWorld();
+  const out = await w.client.readSpace(w.session, ME, GROUP_SPACE, { collections: [C('entry')], alsoRead: [AUTH] });
+  ok(!out.refused, `the read is not refused (${out.refused})`);
+  eq(out.writers, [ME, W2, W3], 'the writer set');
+  eq(out.records.map((r) => r.uri).sort(), [ME, W2, W3].map((d) => `${GROUP_SPACE}/${d}/${C('entry')}/e-${d.slice(-4)}`).sort(), 'records of the asked-for collection only, URIs built');
+  ok(out.partial === false && out.truncated === false && out.failures.length === 0, 'complete');
+  const ex = w.st.exchanges[0];
+  ok(ex && ex.method === 'POST' && !ex.authorization, 'getSpaceCredential: a POST with no Authorization header');
+  eq(Object.keys(ex.body).sort(), ['credentialKid', 'delegationToken', 'space'], 'its body: space, credentialKid, delegationToken');
+  ok(ex.body.space === GROUP_SPACE && ex.body.delegationToken === 'dt-1' && ex.body.credentialKid.startsWith('did:key:zDn'), 'the space, the token, a P-256 did:key');
+  ok(w.st.credentialed.every((c) => c.why === null), `every credentialed request verified (${w.st.credentialed.map((c) => c.why).filter(Boolean)})`);
+  ok(w.st.credentialed.filter((c) => c.nsid.endsWith('listRepos')).every((c) => c.audience === AUTH), 'listRepos addressed to the authority');
+  ok(w.st.credentialed.filter((c) => c.nsid.endsWith('listRecords')).every((c) => c.audience === c.repo), 'listRecords addressed to each writer');
+  eq(w.st.badRequests, [], 'listRecords: once per writer, no collection, limit 1000');
+  eq(Object.entries(w.st.listRecords).sort(), [[ME, 1], [W2, 1], [W3, 1]].sort(), 'one listRecords per writer');
+
+  // The cache: reused until a minute before exp.
+  w.clock.now += 539_000;
+  await w.client.readSpace(w.session, ME, GROUP_SPACE, { collections: [C('entry')] });
+  eq(w.st.tokens, 1, 'reused at 539 s of 600');
+  w.clock.now += 2_000;
+  await w.client.readSpace(w.session, ME, GROUP_SPACE, { collections: [C('entry')] });
+  eq(w.st.tokens, 2, 'minted again at 541 s (inside the 60 s margin)');
+  w.client.evictCredentials(ME);
+  await w.client.readSpace(w.session, ME, GROUP_SPACE, { collections: [C('entry')] });
+  eq(w.st.tokens, 3, 'evicted at sign-out: minted again');
+
+  const mixed = await w.client.readSpace(w.session, ME, GROUP_SPACE, { collections: [C('entry'), C('challenge')] });
+  eq(mixed.records.length, 6, 'two collections from one listRecords per writer');
+  ok(!mixed.records.some((r) => r.collection === 'fyi.opensocial.access' || r.rkey === '../bad'), 'other collections and bad rkeys are dropped');
+});
+
+await group('a 401, once and for good', async () => {
+  const once = fakeWorld({ unauthorized: 1 });
+  const a = await once.client.readSpace(once.session, ME, GROUP_SPACE, { collections: [C('entry')] });
+  ok(!a.refused && a.records.length === 3, 'one 401: re-minted and retried');
+  eq(once.st.tokens, 2, 'a new delegation token for the re-mint');
+  ok(once.st.exchanges[0].body.credentialKid !== once.st.exchanges[1].body.credentialKid, 'and a new key');
+
+  const always = fakeWorld({ unauthorized: 99 });
+  const b = await always.client.readSpace(always.session, ME, GROUP_SPACE, { collections: [C('entry')] });
+  eq(b.refused, 'version', 'a 401 that survives the re-mint: the two ends disagree');
+  eq(always.st.tokens, 2, 'exactly one re-mint, then it gives up');
+  eq(always.st.listRepos, 2, 'listRepos tried twice');
+});
+
+await group('refusals end to end', async () => {
+  const cases = [
+    [{ exchange: () => ({ error: 'SpaceNotFound' }) }, 'not-member'],
+    [{ exchange: () => ({ error: 'UserNotAuthorized' }) }, 'not-member'],
+    [{ exchange: () => ({ error: 'SpaceDeleted' }) }, 'deleted'],
+    [{ exchange: () => ({ error: 'AppNotAuthorized' }) }, 'app-refused'],
+    [{ exchange: () => ({ error: 'InvalidDelegationToken' }) }, 'version'],
+    [{ delegation: () => ({ status: 403, error: 'ScopeMissingError' }) }, 'scope'],
+    [{ delegation: () => ({ status: 501, error: 'MethodNotImplemented' }) }, 'unsupported'],
+    [{ exchange: () => ({ status: 501, error: 'MethodNotImplemented' }) }, 'unsupported'],
+  ];
+  for (const [opts, want] of cases) {
+    const w = fakeWorld(opts);
+    const out = await w.client.readSpace(w.session, ME, GROUP_SPACE, { collections: [C('entry')] });
+    eq(out, { space: GROUP_SPACE, refused: want }, `refused: ${want}`);
+    ok(!JSON.stringify(out).includes('private'), 'no host text in the answer');
+  }
+  const retry = fakeWorld({ exchange: (n) => (n === 0 ? { error: 'InvalidDelegationToken' } : null) });
+  const out = await retry.client.readSpace(retry.session, ME, GROUP_SPACE, { collections: [C('entry')] });
+  ok(!out.refused && out.records.length === 3, 'InvalidDelegationToken once: a fresh token, then it works');
+  eq(retry.st.tokens, 2, 'two tokens');
+  const twice = fakeWorld({ exchange: () => ({ error: 'InvalidDelegationToken' }) });
+  await twice.client.readSpace(twice.session, ME, GROUP_SPACE, { collections: [C('entry')] });
+  eq(twice.st.exchanges.length, 2, 'retried once only');
+
+  let thrown = null;
+  const down = fakeWorld({ exchange: () => ({ status: 503, error: 'InternalServerError' }) });
+  try {
+    await down.client.readSpace(down.session, ME, GROUP_SPACE, { collections: [C('entry')] });
+  } catch (e) {
+    thrown = e;
+  }
+  ok(thrown instanceof S.OutboundError && thrown.code === 'unreachable', 'an authority that fails is an error, not a refusal');
+});
+
+await group('writers: missing, failing, narrowed, filtered', async () => {
+  const w = fakeWorld({ records: { [W2]: { status: 400, error: 'RepoNotFound' }, [W3]: { status: 500, error: 'InternalServerError' } } });
+  const out = await w.client.readSpace(w.session, ME, GROUP_SPACE, { collections: [C('entry')] });
+  eq(out.records.map((r) => r.did), [ME], 'RepoNotFound reads as no records');
+  eq(out.failures, [{ did: W3, code: 'unreachable' }], 'a failing writer is a failure, by code');
+  ok(out.partial === true && out.truncated === false, 'partial, not truncated');
+  ok(!JSON.stringify(out).includes('private'), 'no writer text in the answer');
+
+  const n = fakeWorld();
+  const narrowed = await n.client.readSpace(n.session, ME, GROUP_SPACE, { collections: [C('entry')], dids: [W2, OUT] });
+  eq(narrowed.records.map((r) => r.did), [W2], '`dids` is intersected with the writer set');
+  ok(!n.st.listRecords[OUT], 'a DID outside the writer set is never read');
+
+  const r = fakeWorld();
+  const roster = new Set([ME, W3]);
+  const filtered = await r.client.readSpace(r.session, ME, HOSTED_SPACE, { collections: [C('entry')], allowWriter: (d) => roster.has(d) });
+  eq(filtered.writers, [ME, W3], 'writers off the roster are left out');
+  ok(!r.st.listRecords[W2], 'and never read');
+
+  const o = fakeWorld({ writers: [W2] });
+  const owner = await o.client.readSpace(o.session, ME, GROUP_SPACE, {
+    collections: ['com.atproto.memberspace.member'],
+    dids: [AUTH],
+    alsoRead: [AUTH],
+  });
+  ok(o.st.listRecords[AUTH] === 1 && owner.failures.length === 0, 'the owner\'s published members are read though the owner never wrote');
+});
+
+await group('where paging stops, and the caps', async () => {
+  const many = Array.from({ length: 1000 }, (_, i) => `did:plc:${String(i).padStart(24, 'a').replace(/[0-9]/g, (d) => 'abcdefghij'[d])}`);
+  // A full page (with one DID twice), then a short one.
+  const page1 = [...many.slice(0, 999), many[0]].map((did) => ({ did }));
+  const pages = fakeWorld({
+    listRepos: (n) => (n === 1 ? { repos: page1, cursor: 'c1' } : { repos: [{ did: W2 }, { did: many[1] }], cursor: 'c2' }),
+  });
+  const out = await pages.client.readSpace(pages.session, ME, GROUP_SPACE, { collections: [C('entry')], dids: [W2] });
+  eq(pages.st.listRepos, 2, 'a full page, then a short one: two pages');
+  ok(out.writers.length === 1000 && out.truncated === false, `deduplicated across pages (${out.writers.length})`);
+  ok(pages.st.listRecords[W2] === 1, 'the narrowed writer from the second page is read');
+
+  const capped = fakeWorld({
+    listRepos: (n) => (n === 1 ? { repos: many.map((did) => ({ did })), cursor: 'c1' } : { repos: [{ did: W2 }, { did: W3 }], cursor: 'c2' }),
+  });
+  const cap = await capped.client.readSpace(capped.session, ME, GROUP_SPACE, { collections: [C('entry')], dids: [many[5]] });
+  ok(cap.writers.length === 1000 && cap.truncated === true && cap.partial === true, 'more than 1000 writers: capped, truncated');
+
+  const empty = fakeWorld({ listRepos: () => ({ repos: [], cursor: 'still' }) });
+  const e = await empty.client.readSpace(empty.session, ME, GROUP_SPACE, { collections: [C('entry')] });
+  ok(empty.st.listRepos === 1 && e.writers.length === 0, 'an empty page ends it, cursor or not');
+
+  const recPages = fakeWorld({
+    writers: [W2],
+    records: {
+      [W2]: (n) => ({
+        records: Array.from({ length: n === 1 ? 1000 : 5 }, (_, i) => ({ collection: C('entry'), rkey: `r${n}-${i}`, value: {} })),
+        cursor: `p${n}`,
+      }),
+    },
+  });
+  const rp = await recPages.client.readSpace(recPages.session, ME, GROUP_SPACE, { collections: [C('entry')] });
+  ok(recPages.st.listRecords[W2] === 2 && rp.records.length === 1005, 'listRecords pages by cursor until a short page');
+
+  const budget = fakeWorld({ budget: 6, writers: [ME, W2, W3, OUT] });
+  const b = await budget.client.readSpace(budget.session, ME, GROUP_SPACE, { collections: [C('entry')] });
+  ok(b.truncated === true && b.partial === true, 'the call budget: truncated and partial');
+});
+
+// ─── the group host ─────────────────────────────────────────────────────────
+
+await group('group host requests', async () => {
+  const V = G.validateGroupHostRequest;
+  ok(V({ method: 'getActorGroups' }).ok, 'getActorGroups');
+  ok(V({ method: 'getActorGroups', params: { cursor: 'abc' } }).ok, 'getActorGroups with a cursor');
+  ok(!V({ method: 'getActorGroups', params: { actor: W2 } }).ok, 'getActorGroups for someone else');
+  ok(V({ method: 'getGroup', params: { group: AUTH } }).ok, 'getGroup');
+  ok(!V({ method: 'getGroup', params: {} }).ok, 'getGroup without a group');
+  ok(!V({ method: 'getGroup', params: { group: 'rainshadow-riders.opensocial.fyi' } }).ok, 'getGroup with a handle');
+  ok(V({ method: 'createSpace', params: { group: AUTH } }).ok, 'createSpace');
+  for (const extra of ['type', 'skey', 'name', 'readableBy', 'writableBy', 'credentialScopes']) {
+    ok(!V({ method: 'createSpace', params: { group: AUTH, [extra]: 'x' } }).ok, `createSpace refuses ${extra}`);
+  }
+  for (const method of ['leaveGroup', 'getGroupAuth', 'updateSpace', 'deleteSpace', 'listSpaceRecords', '__proto__', 'constructor', 'toString']) {
+    ok(!V({ method, params: {} }).ok, `refused: ${method}`);
+  }
+  ok(!V('getGroup').ok, 'a text body');
+  eq(G.hostedSpaceUri(AUTH), `at://${AUTH}/space/to.atpota.tracker.hostedGroup/self`, 'the app\'s space in a group');
+  eq(G.didWebFor('https://opensocial.fyi'), 'did:web:opensocial.fyi', 'the host\'s did:web');
+  eq(G.didWebFor('http://localhost:4000'), 'did:web:localhost%3A4000', 'with a port');
+  eq(G.decodeCursor(G.encodeCursor({ 'https://a.example': 'x' }), ['https://a.example']), { 'https://a.example': 'x' }, 'the cursor round trip');
+  eq(G.decodeCursor(G.encodeCursor({ 'https://evil.example': 'x' }), ['https://a.example']), null, 'a cursor naming another host');
+});
+
+function fakeHosts(opts = {}) {
+  const st = { serviceAuth: [], calls: [], sleeps: [] };
+  const clock = { now: 1_800_000_000_000 };
+  const session = {
+    did: ME,
+    async fetchHandler(path) {
+      const url = new URL(path, 'https://pds-me.test');
+      if (url.pathname === '/xrpc/com.atproto.server.getServiceAuth') {
+        st.serviceAuth.push({ aud: url.searchParams.get('aud'), lxm: url.searchParams.get('lxm') });
+        return json({ token: `sa-${st.serviceAuth.length}` });
+      }
+      return json({ error: 'MethodNotImplemented' }, 501);
+    },
+  };
+  async function fetch(href, init = {}) {
+    const url = new URL(href);
+    const host = url.origin;
+    if (url.pathname === '/.well-known/did.json') return json({ id: opts.didOf?.[host] || G.didWebFor(host) });
+    const method = url.pathname.replace('/xrpc/fyi.opensocial.', '');
+    const call = { host, method, auth: (init.headers || {}).authorization, params: Object.fromEntries(url.searchParams), body: init.body ? JSON.parse(init.body) : null };
+    st.calls.push(call);
+    const handler = opts[host]?.[method];
+    if (!handler) return json({ error: 'GroupNotFound', message: 'unknown group' }, 400);
+    const r = handler(call, st.calls.filter((c) => c.host === host && c.method === method).length);
+    return json(r.body || r, r.status || 200);
+  }
+  const client = G.createGroupHostClient({ fetch, lookup: null, now: () => clock.now, sleep: async (ms) => st.sleeps.push(ms), hosts: opts.hosts || ['https://h1.example', 'https://h2.example'], allowInsecure: false, appName: '[App name]' });
+  return { st, clock, session, client };
+}
+
+const groupView = (did, extra = {}) => ({
+  group: {
+    did,
+    handle: 'rainshadow-riders.h1.example',
+    displayName: 'Rainshadow Riders',
+    url: 'https://rainshadow-riders.h1.example',
+    meta: 'at://x/space/fyi.opensocial.meta/self',
+    rules: [{ text: 'be kind' }],
+    viewer: { member: true, roles: ['member'], actions: ['space.create'], accepted: true },
+    ...extra.group,
+  },
+  members: [
+    { actor: { did: ME, handle: 'me.test', displayName: 'Me', pronouns: 'they' }, roles: ['member'] },
+    { actor: { did: W3, handle: 'w3.test' }, roles: ['admin', 'member'] },
+  ],
+  roles: [{ key: 'admin', name: 'Admin' }],
+  bindings: [{ role: 'admin' }],
+  spaces: [
+    { uri: `at://${did}/space/fyi.opensocial.chat/chat`, type: 'fyi.opensocial.chat', name: 'Chat', readableBy: ['member'] },
+    ...(extra.spaces || []),
+  ],
+  joinRequests: [{ did: OUT }],
+});
+
+await group('group host calls', async () => {
+  // getActorGroups: actor is always me, three pages at most, then a cursor.
+  const pagesOf = (n) => ({ groups: Array.from({ length: 100 }, (_, i) => ({ did: `did:plc:${'abcdefghijklmnopqrstuvwx'.slice(0, 22)}${'abcdefghij'[n]}${'abcdefghij'[i % 10]}`, handle: `g${n}-${i}.h1.example`, sampleMembers: [{ did: W2 }], memberCount: 3, url: 'http://insecure.example' })), cursor: `c${n}` });
+  const a = fakeHosts({ hosts: ['https://h1.example'], 'https://h1.example': { getActorGroups: (c, n) => pagesOf(n) } });
+  const listed = await a.client.getActorGroups(a.session, ME, {});
+  eq(a.st.calls.length, 3, 'three pages at most');
+  ok(a.st.calls.every((c) => c.params.actor === ME && c.params.limit === '100'), 'actor=<me>, limit=100');
+  ok(listed.truncated === true && typeof listed.cursor === 'string', 'truncated, with a cursor to go on');
+  ok(listed.groups[0].host === 'h1.example' && !('sampleMembers' in listed.groups[0]) && !('url' in listed.groups[0]), 'cut down: no sample members, no http url');
+  eq(a.st.serviceAuth.length, 3, 'a fresh service-auth token for every call');
+  ok(a.st.serviceAuth.every((s) => s.aud === 'did:web:h1.example#opensocial' && s.lxm === 'fyi.opensocial.getActorGroups'), 'aud = <host did>#opensocial, lxm = the method');
+  ok(a.st.calls.every((c, i) => c.auth === `Bearer sa-${i + 1}`), 'sent as Bearer');
+  await a.client.getActorGroups(a.session, ME, { cursor: listed.cursor });
+  eq(a.st.calls[3].params.cursor, 'c3', 'the cursor goes on from the last page');
+
+  // getGroup: host by host, GroupNotFound means "not here".
+  const b = fakeHosts({ 'https://h2.example': { getGroup: () => groupView(AUTH) } });
+  const g = await b.client.getGroup(b.session, ME, { group: AUTH });
+  ok(g.host === 'h2.example' && g.group.did === AUTH, 'found on the second host');
+  eq(b.st.calls.map((c) => c.host), ['https://h1.example', 'https://h2.example'], 'asked in turn, no DID resolution');
+  ok(!('rules' in g.group) && !('meta' in g.group) && !('joinRequests' in g) && !('bindings' in g), 'cut down to what the app shows');
+  ok(g.spaces.length === 0, 'other apps\' spaces are left out');
+  const twin = fakeHosts({
+    hosts: ['https://h1.example'],
+    'https://h1.example': {
+      getGroup: () =>
+        groupView(AUTH, {
+          spaces: [
+            { uri: `at://${AUTH}/space/to.atpota.tracker.hostedGroup/other`, type: 'to.atpota.tracker.hostedGroup', readableBy: ['public'] },
+            { uri: G.hostedSpaceUri(AUTH), type: 'to.atpota.tracker.hostedGroup', readableBy: ['member'], writableBy: ['member'], credentialScopes: [{ role: 'admin', scopes: ['*'] }] },
+          ],
+        }),
+    },
+  });
+  const tw = await twin.client.getGroup(twin.session, ME, { group: AUTH });
+  eq(tw.spaces, [{ uri: G.hostedSpaceUri(AUTH), type: 'to.atpota.tracker.hostedGroup', readableBy: ['member'], writableBy: ['member'], credentialScopes: [{ role: 'admin', scopes: ['*'] }] }], 'only the exact URI, with its access as the host reports it');
+  ok(!('pronouns' in g.members[0].actor), 'members\' actors cut down');
+  await b.client.getGroup(b.session, ME, { group: AUTH });
+  eq(b.st.calls.length, 2, 'kept a minute');
+  b.clock.now += 61_000;
+  await b.client.getGroup(b.session, ME, { group: AUTH });
+  eq(b.st.calls.length, 4, 'asked again after a minute');
+
+  const c = fakeHosts({});
+  eq(await c.client.getGroup(c.session, ME, { group: AUTH }), { refused: 'unknown-host' }, 'on no configured host: unknown-host');
+  const d = fakeHosts({ 'https://h1.example': { getGroup: () => ({ status: 500, body: { error: 'InternalServerError', message: 'host secret' } }) } });
+  let err = null;
+  try {
+    await d.client.getGroup(d.session, ME, { group: AUTH });
+  } catch (e) {
+    err = e;
+  }
+  ok(err instanceof G.GroupHostError && err.code === 'host-unreachable' && !String(err.message).includes('secret'), 'a failing host is an error, not unknown-host, and no host text');
+
+  const bad = fakeHosts({ hosts: ['https://h1.example'], didOf: { 'https://h1.example': 'did:web:evil.example' }, 'https://h1.example': { getGroup: () => groupView(AUTH) } });
+  err = null;
+  try {
+    await bad.client.getGroup(bad.session, ME, { group: AUTH });
+  } catch (e) {
+    err = e;
+  }
+  ok(err?.code === 'host-misconfigured' && bad.st.serviceAuth.length === 0, 'a host whose DID is not its own name gets no token');
+});
+
+await group('adding the app to a group', async () => {
+  const uri = G.hostedSpaceUri(AUTH);
+  const added = { spaces: [{ uri, type: 'to.atpota.tracker.hostedGroup', name: '[App name]', readableBy: ['member'] }] };
+
+  const fresh = fakeHosts({ hosts: ['https://h1.example'], 'https://h1.example': { getGroup: (c, n) => groupView(AUTH, n > 1 ? added : {}), createSpace: () => ({ uri }) } });
+  eq(await fresh.client.createSpace(fresh.session, ME, { group: AUTH }), { uri }, 'added');
+  const create = fresh.st.calls.find((c) => c.method === 'createSpace');
+  eq(create.body, { group: AUTH, type: 'to.atpota.tracker.hostedGroup', skey: 'self', name: '[App name]', readableBy: ['member'] }, 'the fixed input: no writableBy, no credentialScopes');
+  ok(fresh.st.serviceAuth.some((s) => s.lxm === 'fyi.opensocial.createSpace'), 'its own service-auth token');
+
+  const already = fakeHosts({ hosts: ['https://h1.example'], 'https://h1.example': { getGroup: () => groupView(AUTH, added), createSpace: () => ({ uri }) } });
+  eq(await already.client.createSpace(already.session, ME, { group: AUTH }), { uri }, 'already there: success');
+  ok(!already.st.calls.some((c) => c.method === 'createSpace'), 'without asking to create it again');
+
+  const late = fakeHosts({ hosts: ['https://h1.example'], 'https://h1.example': { getGroup: (c, n) => groupView(AUTH, n >= 3 ? added : {}), createSpace: () => ({ status: 400, body: { error: 'SpaceAlreadyExists', message: 'exists' } }) } });
+  eq(await late.client.createSpace(late.session, ME, { group: AUTH }), { uri }, 'SpaceAlreadyExists, listed on the second look');
+  eq(late.st.sleeps, [3000], 'after waiting a few seconds');
+
+  const stuck = fakeHosts({ hosts: ['https://h1.example'], 'https://h1.example': { getGroup: () => groupView(AUTH), createSpace: () => ({ status: 400, body: { error: 'SpaceAlreadyExists' } }) } });
+  eq(await stuck.client.createSpace(stuck.session, ME, { group: AUTH }), { refused: 'stuck' }, 'SpaceAlreadyExists, never listed: stuck');
+  eq(stuck.st.calls.filter((c) => c.method === 'getGroup').length, 3, 'read before, then twice after');
+
+  const forbidden = fakeHosts({ hosts: ['https://h1.example'], 'https://h1.example': { getGroup: () => groupView(AUTH), createSpace: () => ({ status: 400, body: { error: 'Forbidden', message: 'missing space.create' } }) } });
+  eq(await forbidden.client.createSpace(forbidden.session, ME, { group: AUTH }), { refused: 'forbidden' }, 'without space.create: forbidden');
+
+  const off = fakeHosts({ hosts: ['https://h1.example'], 'https://h1.example': { getGroup: () => ({ group: { did: AUTH, handle: 'x.h1.example', deactivated: true } }) } });
+  eq(await off.client.createSpace(off.session, ME, { group: AUTH }), { refused: 'deactivated' }, 'a switched-off group');
+
+  const roster = fakeHosts({ hosts: ['https://h1.example'], 'https://h1.example': { getGroup: () => groupView(AUTH, added) } });
+  const r = await roster.client.rosterFor(roster.session, ME, AUTH);
+  ok(r.roster instanceof Set && r.roster.has(ME) && r.roster.has(W3) && !r.roster.has(W2), 'the roster');
+  const left = fakeHosts({ hosts: ['https://h1.example'], 'https://h1.example': { getGroup: () => ({ group: { did: AUTH, handle: 'x.h1.example', viewer: { member: false, roles: [], actions: [] } } }) } });
+  eq(await left.client.rosterFor(left.session, ME, AUTH), { refused: 'not-member' }, 'not a member any more');
+  eq(await off.client.rosterFor(off.session, ME, AUTH), { refused: 'deactivated' }, 'switched off');
+  const hidden = fakeHosts({ hosts: ['https://h1.example'], 'https://h1.example': { getGroup: () => ({ group: { did: AUTH, handle: 'x.h1.example', viewer: { member: true, roles: [], actions: [] } } }) } });
+  let err = null;
+  try {
+    await hidden.client.rosterFor(hidden.session, ME, AUTH);
+  } catch (e) {
+    err = e;
+  }
+  ok(err?.code === 'roster-unavailable', 'a roster the host didn\'t give is an error, never "everyone"');
+});
+
+// ─── sign-in: the fallback's decisions ──────────────────────────────────────
+
+await group('sign-in fallback decisions', async () => {
+  const allowed = (u) => {
+    try {
+      return new URL(u).origin === 'https://app.example';
+    } catch {
+      return false;
+    }
+  };
+  const base = { frontendUrl: 'https://app.example', loginUrl: 'https://api.example/oauth/login', isAllowedFrontend: allowed };
+  const back = 'https://app.example/challenge/did:plc:x/3k?signin=nonce1';
+  const st = { handle: 'alice.test', redirect_uri: back, spaces: 'on' };
+  const D = (o) => callback.callbackFailureRedirect({ ...base, ...o });
+
+  const retry = D({ errorCode: 'invalid_scope', errorDescription: 'Unable to retrieve space declarations', appState: st });
+  eq(retry.kind, 'retry-without-spaces', 'invalid_scope with spaces on: sign in again without them');
+  const ru = new URL(retry.location);
+  ok(ru.origin + ru.pathname === 'https://api.example/oauth/login', 'through /oauth/login');
+  eq([ru.searchParams.get('handle'), ru.searchParams.get('redirect_uri'), ru.searchParams.get('spaces'), ru.searchParams.get('fallback')], ['alice.test', back, 'off', 'scope'], 'same handle, same return address (nonce kept), spaces=off');
+  eq(D({ errorCode: 'invalid_request', errorDescription: 'Could not resolve Lexicon for NSID to.atpota.tracker.group', appState: st }).kind, 'retry-without-spaces', 'a declaration that failed at token issuance too');
+  const noLoop = D({ errorCode: 'invalid_scope', appState: { ...st, spaces: 'off' } });
+  eq(noLoop.kind, 'error', 'a spaces=off trip is never retried');
+  eq(new URL(noLoop.location).searchParams.get('error'), 'invalid_scope', '... and says why');
+  eq(D({ errorCode: 'invalid_scope', appState: { redirect_uri: back, spaces: 'on' } }).kind, 'error', 'no handle, no retry');
+
+  const deny = D({ errorCode: 'access_denied', errorDescription: 'User\u0000 denied', appState: st });
+  const du = new URL(deny.location);
+  eq(du.origin + du.pathname, 'https://app.example/challenge/did:plc:x/3k', 'Deny goes back to the deep link (cb-2)');
+  eq([du.searchParams.get('signin'), du.searchParams.get('error'), du.searchParams.get('error_description')], ['nonce1', 'access_denied', 'User  denied'], 'nonce kept, the code and the description apart');
+  eq(D({ errorCode: 'access_denied', appState: null }).location, 'https://app.example/?error=access_denied', 'no state: the frontend');
+  eq(new URL(D({ errorCode: 'access_denied', appState: { redirect_uri: 'https://evil.example/x' } }).location).origin, 'https://app.example', 'a return address on another origin is refused');
+  eq(new URL(D({ errorCode: 'Weird Code!<script>', appState: st }).location).searchParams.get('error'), 'server_error', 'an odd code is server_error');
+  ok(new URL(D({ errorCode: 'access_denied', errorDescription: 'x'.repeat(1000), appState: st }).location).searchParams.get('error_description').length === 300, 'descriptions are capped');
+  eq(callback.parseAppState('{"a":1}'), { a: 1 }, 'app state parsed');
+  eq(callback.parseAppState('nonce-not-json'), null, 'the library\'s nonce is not app state');
+
+  const L = (q, spacesEnabled = true) => login.loginPlan(q, { spacesEnabled, frontendUrl: 'https://app.example', isAllowedFrontend: allowed, now: 5 });
+  eq(L({ handle: ' alice.test ', redirect_uri: back }), { handle: 'alice.test', prompt: undefined, state: { handle: 'alice.test', redirect_uri: back, spaces: 'on', timestamp: 5 } }, 'the app state: handle, return address, spaces');
+  eq(L({ handle: 'a.test', spaces: 'off' }).state.spaces, 'off', 'spaces=off narrows');
+  eq(L({ handle: 'a.test' }, false).state.spaces, 'off', 'spaces off on the server: off');
+  eq(L({ handle: 'a.test', spaces: 'off', fallback: 'scope' }).state.fallback, true, 'a fallback trip is marked');
+  eq(L({ handle: 'a.test', fallback: 'scope' }).state.fallback, undefined, '... only with spaces=off');
+  eq(L({ handle: 'a.test', redirect_uri: 'https://evil.example' }).status, 400, 'a return address on another origin');
+  eq(L({}).status, 400, 'no handle');
+  eq(L({ handle: 'a.test', prompt: 'create' }).prompt, 'create', 'prompt=create passes');
+  eq(L({ handle: 'a.test', prompt: 'evil' }).prompt, undefined, 'an unknown prompt does not');
+  eq(L({ handle: 'a.test', redirect_uri: back, scope: 'atproto', client_id: 'x' }).state.redirect_uri, back, 'other query params are not passed on');
+  ok(login.isScopeRefusal({ oauthError: 'invalid_scope' }) && !login.isScopeRefusal({ oauthError: 'invalid_request' }), 'isScopeRefusal');
+});
+
+// ─── the callback itself, with stubbed stores (cb-1, cb-2) ──────────────────
+
+await group('the callback (cb-1, cb-2)', async () => {
+  const realStorage = quiet(() => require('../lib/oauth-storage.js'));
+  const rows = new Map();
+  let reads = 0;
+  const store = {
+    async get(key) {
+      reads++;
+      const r = rows.get(key);
+      return r && r.until > Date.now() ? r.value : undefined;
+    },
+    async set(key, value, ttlMs = 3600_000) {
+      rows.set(key, { value, until: Date.now() + ttlMs });
+    },
+    async del(key) {
+      rows.delete(key);
+    },
+  };
+  const replay = new realStorage.CallbackReplayStore(store);
+  let callbackImpl = async () => {
+    throw new Error('not set');
+  };
+  const fakeClient = { handleCallback: (p) => callbackImpl(p) };
+  const fakeStorage = { stateStore: store, callbackReplayStore: replay, frontendSessionStore: { create: async () => 'fs-token' } };
+  const put = (rel, exports) => {
+    const file = join(BACKEND, rel);
+    const m = new Module(file);
+    m.filename = file;
+    m.loaded = true;
+    m.exports = exports;
+    require.cache[file] = m;
+  };
+  put('lib/oauth-client.js', fakeClient);
+  put('lib/oauth-storage.js', fakeStorage);
+  const res = () => ({ redirected: null, statusCode: 200, status(c) { this.statusCode = c; return this; }, redirect(u) { this.redirected = u; return this; }, json() { return this; }, setHeader() {}, end() { return this; } });
+  const call = async (query, ua = 'ua-1') => {
+    const r = res();
+    await quietAsync(() => callback({ method: 'GET', url: `/oauth/callback?${query}`, headers: { 'user-agent': ua } }, r));
+    return r;
+  };
+  const unknown = () => {
+    throw Object.assign(new Error('Authentication failed: Unknown authorization session "x"'), { state: null });
+  };
+
+  // cb-1: a made-up state answers at once, in a few reads, writing nothing.
+  callbackImpl = async () => unknown();
+  reads = 0;
+  let t = Date.now();
+  const junk = await call('state=junk&code=x');
+  ok(Date.now() - t < 1000, `a made-up state answers at once (${Date.now() - t} ms)`);
+  ok(reads <= 4, `in a few reads (${reads})`);
+  ok(![...rows.keys()].some((k) => k.includes('junk')), 'and writes nothing');
+  eq(new URL(junk.redirected).searchParams.get('error'), 'expired', 'the code: expired');
+
+  // A duplicate of a callback in flight still waits for the original's answer.
+  rows.set('pending:dup', { value: { at: 1 }, until: Date.now() + 60_000 });
+  setTimeout(() => rows.set('done:dup', { value: { did: ME, token: 'tok-1', redirect: 'https://app.example/x?signin=n2', ua: require('crypto').createHash('sha256').update('ua-1').digest('hex').slice(0, 32) }, until: Date.now() + 60_000 }), 700);
+  t = Date.now();
+  const dup = await call('state=dup&code=x');
+  const du = new URL(dup.redirected);
+  ok(du.searchParams.get('session') === 'tok-1' && du.searchParams.get('signin') === 'n2', 'a duplicate in flight is replayed, signed in');
+  ok(Date.now() - t >= 600, 'after waiting for the original');
+
+  // The original marks itself in flight before the exchange.
+  rows.set('orig', { value: { iss: 'x' }, until: Date.now() + 60_000 });
+  callbackImpl = async () => ({ userDID: ME, state: JSON.stringify({ redirect_uri: 'https://app.example/g?group=1&signin=n3', spaces: 'on', handle: 'me.test' }) });
+  const okRes = await call('state=orig&code=x');
+  ok(rows.has('pending:orig'), 'the original notes itself in flight');
+  const ou = new URL(okRes.redirected);
+  ok(ou.pathname === '/g' && ou.searchParams.get('session') === 'fs-token' && ou.searchParams.get('did') === ME && ou.searchParams.get('signin') === 'n3', 'signed in, back to the deep link');
+
+  // cb-2: Deny lands on the deep link, the nonce kept.
+  callbackImpl = async () => {
+    throw Object.assign(new Error('Authentication failed: OAuth callback error'), { state: JSON.stringify({ handle: 'me.test', redirect_uri: 'https://app.example/challenge/a/b?signin=n4', spaces: 'on' }) });
+  };
+  t = Date.now();
+  const deny = await call('error=access_denied&error_description=The+user+said+no&state=libnonce');
+  const dn = new URL(deny.redirected);
+  eq(dn.origin + dn.pathname, 'https://app.example/challenge/a/b', 'Deny: back to the challenge it started from');
+  eq([dn.searchParams.get('signin'), dn.searchParams.get('error'), dn.searchParams.get('error_description')], ['n4', 'access_denied', 'The user said no'], 'with the nonce, the code and the description');
+  ok(Date.now() - t < 1000, 'without the replay wait');
+
+  // The fallback, on the callback.
+  const fb = await call('error=invalid_scope&error_description=Unable+to+retrieve+space+declarations&state=libnonce');
+  const fu = new URL(fb.redirected);
+  ok(fu.origin === 'https://api.example' && fu.pathname === '/oauth/login' && fu.searchParams.get('spaces') === 'off', 'invalid_scope: signs in again without spaces');
+  eq(fu.searchParams.get('redirect_uri'), 'https://app.example/challenge/a/b?signin=n4', 'keeping the return address and its nonce');
+
+  // A fallback sign-in is remembered for /oauth/session; a full one clears it.
+  rows.set('fb', { value: { iss: 'x' }, until: Date.now() + 60_000 });
+  callbackImpl = async () => ({ userDID: ME, state: JSON.stringify({ redirect_uri: 'https://app.example/', spaces: 'off', fallback: true, handle: 'me.test' }) });
+  await call('state=fb&code=x');
+  ok(rows.has(S.spacesRefusedKey(ME)), 'a fallback sign-in notes that spaces were refused');
+  callbackImpl = async () => ({ userDID: ME, state: JSON.stringify({ redirect_uri: 'https://app.example/', spaces: 'on', handle: 'me.test' }) });
+  await call('state=fb2&code=x');
+  ok(!rows.has(S.spacesRefusedKey(ME)), 'a sign-in that got spaces clears it');
+
+  // login: PAR refusing the space grants asks once more for the base scope.
+  const asked = [];
+  put('lib/oauth-client.js', {
+    async generateLoginUrl(handle, options) {
+      asked.push({ handle, ...options });
+      if (asked.length === 1) throw Object.assign(new Error('Failed to initiate OAuth flow: OAuth "invalid_scope" error'), { oauthError: 'invalid_scope' });
+      return 'https://pds.example/oauth/authorize?request_uri=x';
+    },
+  });
+  const lr = res();
+  await quietAsync(() => login({ method: 'GET', query: { handle: 'alice.test', redirect_uri: 'https://app.example/x?signin=n5' }, headers: {} }, lr));
+  eq(asked.length, 2, 'login: one retry');
+  ok(asked[0].scope !== config.BASE_OAUTH_SCOPE && asked[0].scope.includes('space:'), 'first with the space grants');
+  eq(asked[1].scope, config.BASE_OAUTH_SCOPE, 'then the base scope');
+  eq(JSON.parse(asked[1].state).spaces, 'off', 'marked spaces off');
+  eq(JSON.parse(asked[1].state).fallback, true, 'and as a fallback');
+  eq(JSON.parse(asked[1].state).redirect_uri, 'https://app.example/x?signin=n5', 'the return address kept');
+  eq(lr.redirected, 'https://pds.example/oauth/authorize?request_uri=x', 'off to the authorization server');
+  asked.length = 0;
+  put('lib/oauth-client.js', {
+    async generateLoginUrl(handle, options) {
+      asked.push({ handle, ...options });
+      throw Object.assign(new Error('Failed to initiate OAuth flow: could not resolve'), { oauthError: undefined });
+    },
+  });
+  const lf = res();
+  await quietAsync(() => login({ method: 'GET', query: { handle: 'nobody.test', redirect_uri: 'https://app.example/x?signin=n6' }, headers: {} }, lf));
+  ok(asked.length === 1, 'any other failure is not retried');
+  const lfu = new URL(lf.redirected);
+  ok(lfu.pathname === '/x' && lfu.searchParams.get('signin') === 'n6' && lfu.searchParams.get('error') === 'server_error', 'and goes back to the page with a code');
+
+  // /spaces/read and /groups/host: their early answers.
+  put('lib/oauth-storage.js', { frontendSessionStore: { async validateWithDetails() { return { userDid: ME }; } } });
+  put('lib/oauth-client.js', { async restoreSession() { return null; } });
+  const hostApi = quiet(() => require('../api/groups/host.js'));
+  const post = async (h, body) => {
+    const r = res();
+    let sent = null;
+    r.json = function (b) {
+      sent = b;
+      return this;
+    };
+    await quietAsync(() => h({ method: 'POST', headers: { authorization: 'Bearer t' }, body }, r));
+    return { status: r.statusCode, body: sent };
+  };
+  let rr = await post(readApi, { space: GROUP_SPACE, collections: ['app.bsky.feed.post'] });
+  eq([rr.status, rr.body.code], [400, 'bad-request'], '/spaces/read: a collection the type doesn\'t declare');
+  rr = await post(readApi, { space: GROUP_SPACE, collections: [C('entry')] });
+  eq([rr.status, rr.body.code], [401, 'OAUTH_SESSION_MISSING'], '/spaces/read: no OAuth session');
+  rr = await post(hostApi, { method: 'leaveGroup', params: { group: AUTH } });
+  eq([rr.status, rr.body.code], [400, 'bad-request'], '/groups/host: a method it doesn\'t offer');
+  let last = null;
+  for (let i = 0; i < readApi.READS_PER_MINUTE + 1; i++) last = await post(readApi, { space: GROUP_SPACE, collections: [C('entry')] });
+  eq([last.status, last.body.code], [429, 'rate_limited'], `/spaces/read: past ${readApi.READS_PER_MINUTE} a minute`);
+
+  delete require.cache[join(BACKEND, 'lib/oauth-client.js')];
+  delete require.cache[join(BACKEND, 'lib/oauth-storage.js')];
+});
+
+console.log(`\n${checks - failures}/${checks} checks passed`);
+if (failures) {
+  console.error(`${failures} failed`);
+  process.exit(1);
+}

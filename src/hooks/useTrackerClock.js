@@ -2,7 +2,13 @@
 // it has run, ticking once a second while it runs and not at all otherwise:
 // `{ running, liveSeconds, liveFor(uri) }`. `liveFor(uri)` is the elapsed
 // seconds when the clock is on that tracker, else 0 (a time tracker's
-// reading counts its running session toward today).
+// reading counts its running session toward today). With `{ tick: false }`
+// it never ticks.
+//
+// useLiveSeconds(running, uri) → the same seconds for one tracker, ticking
+// only while the clock is on it: a list hands each row `running` and the row
+// reads its own seconds, so the running row ticks and the rest of the list
+// holds still.
 //
 // Also the clock's two writes with their words (data-map §2.8: every stop
 // says what it logged): startClockWithToast and stopClockWithToast.
@@ -53,17 +59,34 @@ export async function startClockWithToast(tracker, { category } = {}) {
   return prior
 }
 
-export function useTrackerClock() {
-  const { running } = useClock()
+// A re-render once a second while a clock started at `startedAt` runs.
+function useSecondTick(startedAt) {
   const [, setTick] = useState(0)
   useEffect(() => {
-    if (!running) return undefined
+    if (!startedAt) return undefined
     const id = setInterval(() => setTick((t) => t + 1), 1000)
     return () => clearInterval(id)
-  }, [running])
+  }, [startedAt])
+}
+
+/**
+ * `tick: false` for a screen that only asks whether a clock runs (or hands
+ * its rows `running` for useLiveSeconds): it renders when the clock starts or
+ * stops, not every second.
+ */
+export function useTrackerClock({ tick = true } = {}) {
+  const { running } = useClock()
+  useSecondTick(tick ? running?.startedAt : null)
   const liveSeconds = running ? elapsedSeconds(running.startedAt) : 0
   const liveFor = (uri) => (running && running.trackerUri === uri ? liveSeconds : 0)
   return { running, liveSeconds, liveFor }
+}
+
+/** The running clock's seconds on tracker `uri` (0 when it runs elsewhere or not at all), ticking only while it runs there. */
+export function useLiveSeconds(running, uri) {
+  const on = running && uri && running.trackerUri === uri ? running.startedAt : null
+  useSecondTick(on)
+  return on ? elapsedSeconds(on) : 0
 }
 
 export default useTrackerClock

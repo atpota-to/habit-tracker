@@ -1,0 +1,25 @@
+{
+  "lexicon": 1,
+  "id": "to.atpota.tracker.hostedGroup",
+  "defs": {
+    "main": {
+      "type": "space",
+      "description": "This app's space inside a group that is an account of its own on a group host, such as an Open Social group (atproto Spaces / permissioned data, proposal 0016; the October 29 2026 alpha). The authority is the group's own DID, not any member's, and the skey is the literal 'self', so the space's address is fixed before it exists. A member of the group holding the space.create action adds it on the group host (fyi.opensocial.createSpace); the host governs it as a managed space and decides, request by request, who may read and write it from the group's own rules (its members, at first). Every member keeps their own permissioned repo for the space on their own PDS. IMPORTANT: a space is an ACCESS PERIMETER, not encryption. The group host keeps its own copy of what members write here, and the group's admins decide who can read it: they can narrow it to some roles, or open it to anyone. Every member, every member's PDS, the group host, and any app a reader authorizes can read it in the clear.",
+      "key": "literal:self",
+      "name": "Tracker group space",
+      "collections": [
+        "to.atpota.tracker.challenge",
+        "to.atpota.tracker.challengeParticipant",
+        "to.atpota.tracker.number",
+        "to.atpota.tracker.time",
+        "to.atpota.tracker.list",
+        "to.atpota.tracker.dataset",
+        "to.atpota.tracker.game",
+        "to.atpota.tracker.project",
+        "to.atpota.tracker.entry",
+        "to.atpota.tracker.folder",
+        "to.atpota.tracker.comment"
+      ]
+    }
+  }
+}

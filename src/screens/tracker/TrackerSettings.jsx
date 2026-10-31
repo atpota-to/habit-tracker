@@ -11,7 +11,7 @@
 // Shown from this device's copy after a refresh that failed, it says the
 // settings may be out of date, with Try again (shared/LoadNotice).
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
-import { Link, useBlocker } from 'react-router-dom'
+import { Link, useBlocker, useLocation } from 'react-router-dom'
 import { Button, Empty, Icons, Loading, MainColumn, PageColumns, Rail, ResponsiveSheet, SkeletonText } from '../../ui'
 import { Page } from '../../app/Screen.jsx'
 import { NEW_TRACKER_PATH, TRACKERS_PATH, trackerPath, trackerSettingsPath, useBack } from '../../app/nav.js'
@@ -112,6 +112,11 @@ function Settings({ tracker, entries, section }) {
   // connection being edited (ConnectionSection, which writes on its own
   // Save) counts too.
   const bypass = useRef(false)
+  // A bypass is for one move: once it lands (Leave from a section back to these settings) the question is back.
+  const { key: locationKey } = useLocation()
+  useEffect(() => {
+    bypass.current = false
+  }, [locationKey])
   const [connDirty, setConnDirty] = useState(false)
   // Which question a blocked move asks: the connection's (its form keeps its
   // draft only while it is on screen, so even a move to another section of

@@ -75,6 +75,23 @@
       ]
     },
     {
+      "source": "/groups/(.*)",
+      "headers": [
+        {
+          "key": "Access-Control-Allow-Origin",
+          "value": "*"
+        },
+        {
+          "key": "Access-Control-Allow-Methods",
+          "value": "POST, OPTIONS"
+        },
+        {
+          "key": "Access-Control-Allow-Headers",
+          "value": "X-Requested-With, Content-Type, Authorization"
+        }
+      ]
+    },
+    {
       "source": "/push/(.*)",
       "headers": [
         {
@@ -124,6 +141,10 @@
     {
       "source": "/spaces/read",
       "destination": "/api/spaces/read"
+    },
+    {
+      "source": "/groups/host",
+      "destination": "/api/groups/host"
     },
     {
       "source": "/push/config",

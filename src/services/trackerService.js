@@ -51,6 +51,11 @@ export const TRACKER_COLLECTIONS = {
   // singleton (rkey 'self'); `checkin` is one record per occurrence.
   checkins: `${NS}.checkins`,
   checkin: `${NS}.checkin`,
+  // atproto Spaces: "I joined this group", written once (rkey 'self') into
+  // your own repo in an app-made group space you were added to, so your own
+  // PDS lists the group (state/spaceStore.js#joinGroup). Only the group type
+  // declares it; it is never in the public repo.
+  membership: `${NS}.membership`,
 }
 // The six tracker substrates that carry their own collection.
 export const TRACKER_SUBSTRATES = ['number', 'time', 'list', 'dataset', 'game', 'project']

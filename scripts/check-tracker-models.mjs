@@ -625,6 +625,23 @@ group('project and kept', () => {
     const dsNoGoal = mk('dataset', 'dsn', { name: 'DS', inputMethod: 'form', fields: [] })
     ok(wsum(dsNoGoal, ents(dsNoGoal, [[1, {}], [1, {}], [3, {}]])) === '2 sessions', 'a dataset without a count goal reads sessions')
     ok(kept.ledgerDays(all, byT, { window: win, now })[6].text.endsWith('so far') && kept.ledgerDays(all, byT, { window: win, now })[0].text.includes(' of '), 'the day counts read "N of M" and today "N so far"')
+    // A sum's window is the goal's period, as the goal form writes it (period
+    // and scope, no cadence); a cadence stands in only without a period.
+    const formRun = mk('number', 'frun', { name: 'Run', inputMethod: 'value', unit: 'km', scale: 1, goal: goalForm.goalFromForm({ aggregation: 'sum', direction: 'increase', targetValue: '20', sumPeriod: 'week' }, goalForm.goalContext({ type: 'reach', substrate: 'number', inputMethod: 'value', scale: 1, unit: 'km' })) })
+    ok(formRun.value.goal.period === 'week' && !formRun.value.goal.cadence, 'the goal form writes a weekly sum as a period')
+    ok(Math.abs(kept.paceFor(formRun) - 20 / 7) < 1e-9, `a form-made 20 km a week paces 2.86 a day: ${kept.paceFor(formRun)}`)
+    ok(wsum(formRun, ents(formRun, [[3, 80], [5, 61]])) === '14.1 of 20 km', `a form-made weekly sum reads its week: ${wsum(formRun, ents(formRun, [[3, 80], [5, 61]]))}`)
+    const formTime = mk('time', 'ftime', { name: 'TF', inputMethod: 'clock', goal: { type: 'reach', aggregation: 'sum', direction: 'increase', targetValue: 10800, period: 'week', scope: 'current' } })
+    ok(wsum(formTime, ents(formTime, [[1, 3960], [2, 3600]])) === '2h 06m of 3h', 'a form-made weekly time sum')
+    const allTime = mk('number', 'harvest', { name: 'Harvest', inputMethod: 'value', unit: 'kg', scale: 0, goal: { type: 'reach', aggregation: 'sum', targetValue: 500 } })
+    ok(kept.paceFor(allTime) === null, 'an all-time total sets no daily pace')
+    ok(kept.paceFor(mk('number', 'month', { name: 'M', inputMethod: 'value', scale: 0, goal: { type: 'reach', aggregation: 'sum', targetValue: 304, period: 'month', scope: 'current' } })) === 10, 'a month sums over 30.4 days, as the goal form says')
+    ok(kept.sumPeriodOf({ type: 'reach', aggregation: 'sum', period: 'week' }) === null, 'a period without scope current is all time, as the goal engine reads it')
+    // A reach to come down to is kept at or under its target.
+    const down = mk('number', 'down', { name: 'Weight', inputMethod: 'value', unit: 'kg', scale: 1, goal: { type: 'reach', aggregation: 'latest', direction: 'decrease', targetValue: 700 } })
+    ok(kept.keptOnDate(down, ents(down, [[2, 850]]), key(2), now) === false, '85 kg is not "down to 70 kg"')
+    ok(kept.keptOnDate(down, ents(down, [[2, 690]]), key(2), now) === true, '69 kg is')
+    ok(kept.keptOnDate(down, [], key(2), now) === false, 'no weigh-in is not kept')
   }
 })
 
@@ -832,6 +849,11 @@ group('goal words', () => {
   ok(goalText.specLine(null) === '', 'specLine(null)')
 
   ok(goalText.runOut('', NOW) === '' && goalText.runOut('x', NOW) === '', 'runOut of nothing')
+  // Counted in local days: the due day reads "due today" from its first hour to its last.
+  const dueIso = dates.dateToIso('2026-11-05')
+  ok(goalText.runOut(dueIso, new Date(2026, 10, 4, 13)) === '1 day left', `the afternoon before: ${goalText.runOut(dueIso, new Date(2026, 10, 4, 13))}`)
+  ok(goalText.runOut(dueIso, new Date(2026, 10, 5, 0, 5)) === 'due today' && goalText.runOut(dueIso, new Date(2026, 10, 5, 20)) === 'due today', 'the due day, morning and evening')
+  ok(goalText.runOut(dueIso, new Date(2026, 10, 6, 9)) === '1 day over', 'the day after')
 
   const wordCases = [
     [run, undefined],
@@ -859,6 +881,29 @@ group('goal words', () => {
   const dlWords = goalText.goalWords(run, { type: 'reach', aggregation: 'latest', targetValue: 650, direction: 'decrease', deadline })
   ok(dlWords === `Down to 65 km · latest · by ${dates.shortDate('2026-10-31')}`, `a deadline reads as the local date: ${dlWords}`)
   ok(goalText.paceWords(run, { type: 'reach', aggregation: 'sum', period: 'week', targetValue: 200 }) === '2.9 km a day', 'paceWords')
+})
+
+group('goal engine: no reading is not a 0', () => {
+  const kg = (goal) => tracker('number', 'nr', { name: 'Weight', inputMethod: 'value', unit: 'kg', scale: 1, goal })
+  const down = kg({ type: 'reach', aggregation: 'latest', direction: 'decrease', targetValue: 700 })
+  const none = deriveGoalStatus(down, [], { now: NOW })
+  ok(none.met === false && none.current === null && !none.indeterminate, `nothing weighed is not "down to 70 kg": ${JSON.stringify(none)}`)
+  ok(deriveGoalStatus(down, [entry(down, { date: day(0), value: 690 })], { now: NOW }).met === true, 'a 69 kg reading is')
+  // A mean with nothing in its window yet (a new week) has no figure.
+  const mean = kg({ type: 'reach', aggregation: 'mean', direction: 'decrease', targetValue: 50, period: 'week', scope: 'current' })
+  const monday = new Date(2026, 8, 21, 8)
+  const lastWeek = deriveGoalStatus(mean, [entry(mean, { date: day(0), value: 90 })], { now: monday })
+  ok(lastWeek.met === false && lastWeek.current === null, `a mean under 5 with nothing logged this week is not met: ${JSON.stringify(lastWeek)}`)
+  // A step linked to it does not tick itself, and does not read as broken or loading.
+  const step = project.resolveMilestones({ value: { milestones: [{ id: 'm', title: 'Hit 70', trackerUri: down.uri }] } }, [down], { [down.uri]: [] }, NOW)[0]
+  ok(step.done === false && !step.broken && !step.indeterminate, 'a linked step waits for the first reading')
+  // A start value stands in for a latest reading, read at the target's scale.
+  const ds = tracker('dataset', 'nrd', { name: 'Lifts', inputMethod: 'form', fields: [{ key: 'w', label: 'Weight', type: 'number', scale: 1, unit: 'kg' }], goal: { type: 'reach', basis: 'field', key: 'w', aggregation: 'latest', direction: 'increase', targetValue: 1000, startValue: 200 } })
+  const start = deriveGoalStatus(ds, [], { now: NOW })
+  ok(start.current === 20 && start.met === false, `a field goal's start value is 20.0 kg, not 200: ${JSON.stringify(start)}`)
+  // A sum of nothing is a real 0.
+  const sum = deriveGoalStatus(kg({ type: 'reach', aggregation: 'sum', targetValue: 200, period: 'week', scope: 'current' }), [], { now: NOW })
+  ok(sum.current === 0 && sum.met === false, 'an empty sum reads 0')
 })
 
 /* ==========================================================================

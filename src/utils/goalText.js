@@ -13,7 +13,7 @@ import { fromStored } from './scale.js'
 import { formatNum } from './format.js'
 import { formatDurationPadded } from './duration.js'
 import { substrateOf, inputMethodOf, goalOf } from '../constants/kinds.js'
-import { isoToDate, shortDate } from './dates.js'
+import { isoToDate, shortDate, dayKey, parseDayKey } from './dates.js'
 import { goalScaleOf, goalMeasure } from './trackerSettings.js'
 
 const num6 = (n) => {
@@ -90,13 +90,15 @@ const PERIOD_WORD = { daily: 'day', weekly: 'week', monthly: 'month', yearly: 'y
 
 /**
  * "6 weeks left", "3 days left", "due today", "4 days over": the run-out to a
- * due date, or '' without one. A date already past says so.
+ * due date, or '' without one. A date already past says so. Counted in local
+ * days, so the due day reads "due today" all day and "1 day over" only from
+ * the next.
  */
 export function runOut(targetDate, now = new Date()) {
   if (!targetDate) return ''
-  const end = new Date(targetDate)
-  if (Number.isNaN(end.getTime())) return ''
-  const days = Math.round((end - now) / 864e5)
+  const due = isoToDate(targetDate)
+  if (!due) return ''
+  const days = Math.round((parseDayKey(due) - parseDayKey(dayKey(now))) / 864e5)
   if (days < 0) return `${-days} ${-days === 1 ? 'day' : 'days'} over`
   if (days === 0) return 'due today'
   if (days < 14) return `${days} ${days === 1 ? 'day' : 'days'} left`

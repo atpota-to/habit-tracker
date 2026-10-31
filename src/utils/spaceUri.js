@@ -11,7 +11,8 @@
 // disambiguation rule from the spec, and `isSpaceUri` is its only implementation
 // — parse with these helpers rather than splitting a URI by hand.
 //
-// No React, no store, no network: this file is safe to import anywhere.
+// No React, no store, no network, and no imports: this file is safe to
+// import anywhere (a pure util, scripts/check-social-models.mjs).
 
 const SPACE_MARKER = 'space'
 
@@ -74,6 +75,52 @@ export function rkeyOfUri(uri) {
   if (typeof uri !== 'string') return null
   const parts = uri.split('/')
   return parts.length >= 5 ? parts[parts.length - 1] : null
+}
+
+// The two group space types: a literal copy of constants/spaces.js
+// #SPACE_TYPES (that file reads services/trackerService.js, which a pure util
+// may not import), asserted against it by scripts/check-spaces.mjs.
+const GROUP_TYPE = 'to.atpota.tracker.group'
+const HOSTED_TYPE = 'to.atpota.tracker.hostedGroup'
+const groupType = () => GROUP_TYPE
+const hostedType = () => HOSTED_TYPE
+
+/**
+ * Which kind of group a space is, from its type alone: 'own' (a group this
+ * app made: its authority is the person who made it), 'hosted' (an Open
+ * Social group's space for this app: its authority is the group), or null
+ * (not a group: a personal space, another app's type, not a space URI).
+ */
+export function groupKindOf(spaceUri) {
+  const type = parseSpaceUri(spaceUri)?.type
+  if (!type) return null
+  if (type === groupType()) return 'own'
+  if (type === hostedType()) return 'hosted'
+  return null
+}
+
+/**
+ * The space a group on a group host keeps for this app: its key is the
+ * literal 'self', so the address is known before the space exists (a group
+ * page's link is always `?group=<space uri>`).
+ */
+export function hostedSpaceUri(groupDid) {
+  if (typeof groupDid !== 'string' || !groupDid.startsWith('did:')) return null
+  return buildSpaceUri(groupDid, hostedType(), 'self')
+}
+
+/**
+ * A DID as a record key and back: a published member record
+ * (com.atproto.memberspace.member) is keyed by its member's DID, and a record
+ * key can't hold '%', so a did:web's percent-encoded port is left unencoded
+ * there (did:web:localhost%3A2583 is stored as did:web:localhost:2583). The
+ * same rule as the PDS's util/did-rkey.js.
+ */
+export function didToRecordKey(did) {
+  return String(did || '').replace('%3A', ':')
+}
+export function recordKeyToDid(rkey) {
+  return String(rkey || '').replace(/^(did:web:[^:]+):(\d+)$/, '$1%3A$2')
 }
 
 /** A short, stable label for a space ("group · 3kp2…"), for debug/spec lines. */

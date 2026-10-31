@@ -14,7 +14,11 @@ import { loadLevels } from './levelingService.js'
 import { primeUserLevels } from '../hooks/useUserLevel.js'
 import { TRACKER_COLLECTIONS } from './trackerService.js'
 
-const ENTRY_TABLE = 'trackerapp_entry_records'
+// The entries a feed may show (sql/025): public entries of trackers that are
+// still public. An entry is stamped with its tracker's visibility when it is
+// written, so a tracker switched to "Off your profile" would otherwise keep
+// every earlier entry on the feeds.
+const FEED_VIEW = 'trackerapp_feed_entries'
 const TRACKER_TABLE = 'trackerapp_tracker_records'
 const FOLLOW_TABLE = 'trackerapp_follow_records'
 const LIKE_TABLE = 'trackerapp_like_records'
@@ -97,10 +101,56 @@ function excludeAuthors(query, excludeSet) {
   return query
 }
 
+// ---- paging -----------------------------------------------------------------
+
+// The feeds are ordered newest first by (indexed_at, uri) and paged on that
+// pair. indexed_at alone ties: the consumer stamps a whole batch in one
+// transaction, so a page boundary inside a tie would skip the rest of it.
+// Each item carries `cursor` ("<indexed_at>|<uri>"); pass the last one as
+// `before`. A bare indexed_at (an older caller) still pages, strictly older.
+export function feedCursor(row) {
+  return row?.indexed_at && row?.uri ? `${row.indexed_at}|${row.uri}` : null
+}
+
+// A cursor value goes into a PostgREST logic tree, where `,` `(` `)` and `"`
+// are syntax; the consumer's timestamps and at:// URIs never hold one.
+const plain = (v) => typeof v === 'string' && v !== '' && !/[,()"\\]/.test(v)
+
+function parseCursor(before) {
+  if (typeof before !== 'string' || !before) return null
+  const bar = before.indexOf('|')
+  const at = bar < 0 ? before : before.slice(0, bar)
+  const uri = bar < 0 ? '' : before.slice(bar + 1)
+  if (!plain(at)) return null
+  return plain(uri) ? { at, uri } : { at }
+}
+
+/** Newest first, ties by uri, then only the rows older than `before`. */
+function newestFirst(q, before) {
+  q = q.order('indexed_at', { ascending: false }).order('uri', { ascending: false })
+  const c = parseCursor(before)
+  if (!c) return q
+  if (!c.uri) return q.lt('indexed_at', c.at)
+  // The lte bounds the index scan; the or() breaks the tie on uri.
+  return q.lte('indexed_at', c.at).or(`indexed_at.lt.${c.at},and(indexed_at.eq.${c.at},uri.lt.${c.uri})`)
+}
+
+/** The same order in memory (merging the Following feed's parts). */
+function compareNewestFirst(a, b) {
+  const x = Date.parse(a.indexed_at) || 0
+  const y = Date.parse(b.indexed_at) || 0
+  if (x !== y) return y - x
+  if (a.indexed_at !== b.indexed_at) return a.indexed_at < b.indexed_at ? 1 : -1
+  return a.uri === b.uri ? 0 : a.uri < b.uri ? 1 : -1
+}
+
+/** A follow list is read this many DIDs at a time (each goes in the URL). */
+export const FOLLOW_CHUNK = 100
+
 // ---- feeds ----------------------------------------------------------------
 
-// Global feed: everyone's public activity, newest first. `before` is an
-// indexed_at cursor (the last item of the previous page) for older pages.
+// Global feed: everyone's public activity, newest first. `before` is the
+// last item's `cursor` (see feedCursor) for older pages.
 // `onError` (optional) hears a read that failed, which still answers empty,
 // so a screen can tell "couldn't load" from "nothing yet"; a block read that
 // failed fails the page too (it can't say who to leave out). `blockedDids`
@@ -116,14 +166,11 @@ export async function loadGlobalFeed({ viewerDid = null, blockedDids = [], local
       return []
     }
     let q = supabase
-      .from(ENTRY_TABLE)
+      .from(FEED_VIEW)
       .select('*')
-      .eq('visibility', 'public')
-      .or('backfill.is.null,backfill.eq.false') // keep imported history out of the feed
-      .order('indexed_at', { ascending: false })
+      .eq('backfill', false) // keep imported history out of the feed
       .limit(limit)
-    q = excludeAuthors(q, exclude)
-    if (before) q = q.lt('indexed_at', before)
+    q = excludeAuthors(newestFirst(q, before), exclude)
     const { data, error } = await q
     if (error) {
       onError?.(error)
@@ -157,21 +204,32 @@ export async function loadFollowingFeed({ did, followees = null, blockedDids = [
         : await loadFollowingDids(did)
     ).filter((d) => !exclude.has(d)) // never surface a blocked account, even if followed
     if (!targets.length) return { items: [], followingCount: targets.length }
-    let q = supabase
-      .from(ENTRY_TABLE)
-      .select('*')
-      .eq('visibility', 'public')
-      .or('backfill.is.null,backfill.eq.false') // keep imported history out of the feed
-      .in('did', targets)
-      .order('indexed_at', { ascending: false })
-      .limit(limit)
-    if (before) q = q.lt('indexed_at', before)
-    const { data, error } = await q
-    if (error) {
-      onError?.(error)
+    // Every followed DID goes in the URL, so a long list is read in parts of
+    // FOLLOW_CHUNK, each its own newest `limit`, and merged: the newest
+    // `limit` of all of them are among those.
+    const parts = []
+    for (let i = 0; i < targets.length; i += FOLLOW_CHUNK) parts.push(targets.slice(i, i + FOLLOW_CHUNK))
+    const answers = await Promise.all(
+      parts.map((part) =>
+        newestFirst(
+          supabase
+            .from(FEED_VIEW)
+            .select('*')
+            .eq('backfill', false) // keep imported history out of the feed
+            .in('did', part)
+            .limit(limit),
+          before,
+        ),
+      ),
+    )
+    const failed = answers.find((a) => a.error)
+    if (failed) {
+      onError?.(failed.error)
       return { items: [], followingCount: targets.length }
     }
-    const items = await enrichEntries(data || [], did, exclude)
+    const rows = answers.flatMap((a) => a.data || [])
+    if (parts.length > 1) rows.sort(compareNewestFirst)
+    const items = await enrichEntries(rows.slice(0, limit), did, exclude)
     return { items, followingCount: targets.length }
   } catch (e) {
     onError?.(e)
@@ -193,15 +251,7 @@ export async function loadUserFeed({ did, viewerDid = null, blockedDids = [], lo
     }
     // If the profile being viewed is on either side of a block, show nothing.
     if (exclude.has(did)) return []
-    let q = supabase
-      .from(ENTRY_TABLE)
-      .select('*')
-      .eq('did', did)
-      .eq('visibility', 'public')
-      .or('backfill.is.null,backfill.eq.false')
-      .order('indexed_at', { ascending: false })
-      .limit(limit)
-    if (before) q = q.lt('indexed_at', before)
+    const q = newestFirst(supabase.from(FEED_VIEW).select('*').eq('did', did).eq('backfill', false).limit(limit), before)
     const { data, error } = await q
     if (error) {
       onError?.(error)
@@ -214,10 +264,65 @@ export async function loadUserFeed({ did, viewerDid = null, blockedDids = [], lo
   }
 }
 
+// One user's public entries dated `from` (YYYY-MM-DD) or later, for the
+// week's figures on their profile's tiles (hooks/usePeopleWeek). Only the
+// entry columns those figures read, one request, filtered by the entry's
+// day rather than paged by when it was indexed; none of the enrichment the
+// feeds do (likes, replies, profiles, levels, supporters). Answers
+// `{ items, partial }`: `items` in the feed item shape
+// utils/feedItem.js#entriesFromItems reads, `partial` when `limit` rows came
+// back (there may be more). Blocks and `onError` as for loadUserFeed.
+export const WEEK_ROWS = 1000
+export async function loadUserWeek({ did, from, viewerDid = null, blockedDids = [], localOutgoing = false, limit = WEEK_ROWS, onError = null } = {}) {
+  const none = { items: [], partial: false }
+  if (!supabase || !did || !from) return none
+  try {
+    let blockFailed = null
+    const exclude = await loadBlockExclusion(viewerDid, blockedDids, { localOutgoing, onError: (e) => (blockFailed = e) })
+    if (blockFailed) {
+      onError?.(blockFailed)
+      return none
+    }
+    if (exclude.has(did)) return none
+    const { data, error } = await supabase
+      .from(FEED_VIEW)
+      .select('uri,tracker_uri,entry_date,value,note,title,choice,fields,created_at,indexed_at')
+      .eq('did', did)
+      .eq('backfill', false)
+      .gte('entry_date', from)
+      .order('entry_date', { ascending: false })
+      .order('uri', { ascending: false })
+      .limit(limit)
+    if (error) {
+      onError?.(error)
+      return none
+    }
+    const rows = data || []
+    const items = rows.map((e) => ({
+      id: e.uri,
+      uri: e.uri,
+      trackerUri: e.tracker_uri,
+      date: e.entry_date,
+      value: e.value,
+      note: e.note || '',
+      title: e.title || '',
+      choice: e.choice || '',
+      fields: e.fields || null,
+      createdAt: e.created_at || e.indexed_at,
+      indexedAt: e.indexed_at,
+    }))
+    return { items, partial: rows.length >= limit }
+  } catch (e) {
+    onError?.(e)
+    return none
+  }
+}
+
 // ---- supporters (public badge) ---------------------------------------------
 
-// Which of `dids` actively support the app. The supporters table is public-read
-// by design (sql/016 — it's a badge, not a secret). Returns a Set of DIDs.
+// Which of `dids` actively support the app. The badge is public by design
+// (sql/016), but only `did` and `status` of the active rows are (sql/025): the
+// Stripe ids and the lapsed history stay with the backend. Returns a Set of DIDs.
 export async function loadSupporterSet(dids = []) {
   const unique = [...new Set((dids || []).filter(Boolean))]
   if (!supabase || !unique.length) return new Set()
@@ -321,6 +426,7 @@ async function enrichEntries(entries, viewerDid, excludeDids = new Set()) {
       images: e.record?.images || [], // attached image blob refs (full record rides the jsonb column)
       createdAt: e.created_at || e.indexed_at,
       indexedAt: e.indexed_at,
+      cursor: feedCursor(e), // pass the last item's as `before` for the next page
       likeCount: likeCount[e.uri] || 0,
       likedByMe: !!likedByMe[e.uri],
       commentCount: commentCount[e.uri] || 0,

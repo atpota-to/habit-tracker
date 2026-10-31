@@ -57,17 +57,35 @@ export const config = {
   // Batch writer: flush buffered rows when either limit is hit.
   batchMaxRows: int('BATCH_MAX_ROWS', 100),
   batchFlushMs: int('BATCH_FLUSH_MS', 1000),
+  // A write that fails for a passing reason (a Supabase outage, a timeout, a
+  // column a migration hasn't added yet) stays buffered and is tried again,
+  // waiting longer each time up to retryMaxMs. Past maxBufferedRows the
+  // oldest of those are dropped (and logged), so an outage can't exhaust the
+  // heap; the saved cursor stays behind every row still waiting.
+  retryMaxMs: int('RETRY_MAX_MS', 60000),
+  maxBufferedRows: int('MAX_BUFFERED_ROWS', 20000),
+  // A table seen missing is skipped (its rows dropped), then asked about
+  // again this often, so applying a migration needs no restart.
+  missingTableRecheckMs: int('MISSING_TABLE_RECHECK_MS', 60000),
 
-  // Handle resolution (DID -> handle) runs in the background, off the write path.
+  // Handle resolution (DID -> handle): a handle is stored only once it is
+  // verified both ways (the DID document claims it, and it resolves back to
+  // the DID); cached, negatively too.
   handleCacheTtlMs: int('HANDLE_CACHE_TTL_MS', 60 * 60 * 1000), // 1h for found
   handleNegativeTtlMs: int('HANDLE_NEGATIVE_TTL_MS', 10 * 60 * 1000), // 10m for failures
   handleMaxCache: int('HANDLE_MAX_CACHE', 20000),
   handleConcurrency: int('HANDLE_CONCURRENCY', 4),
   handleHttpTimeoutMs: int('HANDLE_HTTP_TIMEOUT_MS', 10000),
 
-  // Delete de-duplication window (the firehose can replay deletes on reconnect).
-  deleteDedupWindowMs: int('DELETE_DEDUP_WINDOW_MS', 60000),
-  deleteCacheMax: int('DELETE_CACHE_MAX', 5000),
+  // Ordering: the newest repo revision applied per record uri, so a replayed
+  // or late copy of an older commit (a reconnect's rewind, the second
+  // Jetstream host) never undoes a newer one. Kept this long, at most this many.
+  revCacheTtlMs: int('REV_CACHE_TTL_MS', 15 * 60 * 1000),
+  revCacheMax: int('REV_CACHE_MAX', 100000),
+
+  // Account events: purged accounts that come back are re-read from their PDS
+  // in a batch this often.
+  reactivationCheckMs: int('REACTIVATION_CHECK_MS', 5000),
 
   // Reconnect backoff for the websocket.
   reconnectBaseMs: int('RECONNECT_BASE_MS', 1000),

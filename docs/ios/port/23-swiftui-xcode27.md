@@ -2021,9 +2021,20 @@ struct SwiftUIWebAuthenticator: WebAuthenticator {
   An https callback on the BFF domain avoids the custom-scheme hijack risk; it is a v2
   option and would need `com.apple.developer.associated-domains` plus a hosted AASA file
   (the exact service prefix to use for this is **[?]**).
+- **A sign-in is accepted only from the session the app started (required).** The web had
+  this hole: a link carrying `?session=&did=` signed its visitor into that account (D-22's
+  note), so it now takes a session only with a one-time nonce its own `signIn()` stored
+  (`oauth-client-backend.js#claimPendingSignIn`, within 15 minutes, once). The native
+  rule: `completeSignIn` takes only the URL that `authenticate` returned to the `login` call
+  that started it, once, and only while that call is waiting. A `tracker://oauth/callback…`
+  URL that reaches the app any other way (`onOpenURL`, a universal link, a widget or
+  notification URL, a Shortcut) is dropped unread: never parsed for `session` or `did`,
+  never stored, never logged. `AuthSession` holds no "pending sign-in" that an opened URL
+  could complete.
 - A custom callback scheme used only by `ASWebAuthenticationSession` does not need
   `CFBundleURLTypes` **[?]**. Register it anyway only if deep links (`tracker://…` from
-  outside) are wanted.
+  outside) are wanted; then the app's `onOpenURL` router must recognise the
+  `oauth/callback` path and discard it before any other parsing (above).
 - Concurrency: `WebAuthenticationSession` is a `@MainActor` struct. Call it from a MainActor
   `Task`; don't pass it into `@concurrent` code.
 
@@ -2481,3 +2492,15 @@ the Charts `_ConditionalContent` 27.0 note; the Simulator-signing fallback.
 - The order of `ReorderDifference.sources` is undocumented.
 - XcodeGen does not check that a referenced package product exists; a missing
   `TrackerIntents` product would only fail in Xcode's package resolution.
+
+### Refresh against the web, 2026-10-31
+
+Checked against `origin/main` (efc5032) from the baseline 80b1978. Nothing in
+the web diff touches the toolchain. One security change: the web now takes a
+sign-in only with a one-time nonce its own `signIn()` stored
+(`oauth-client-backend.js#claimPendingSignIn`, 2614341), after a shared link
+carrying `?session=&did=` signed its visitor in. §6.9 now requires the native
+equivalent: `completeSignIn` accepts only the URL the `authenticate` call of
+the `login` that started it returned, once; an `oauth/callback` URL arriving
+any other way is dropped unread, and an `onOpenURL` router discards that path
+first. Left for the spaces pass: the Liquid Glass note on space surfaces.

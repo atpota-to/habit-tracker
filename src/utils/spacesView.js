@@ -4,13 +4,20 @@
 // §6.12).
 //
 //   - which gate failed, in plain words (spaceGate): this app's server has
-//     not turned spaces on ('backend'), the server that hosts the account
+//     not turned spaces on ('env-off'), your sign-in predates that
+//     ('not-granted') or doesn't cover them ('scope'), your account's sign-in
+//     server refused them ('refused'), the server that hosts the account
 //     doesn't offer them ('pds'), or the check didn't get an answer (null);
 //     and what a re-check says, only what changed (recheckWords);
 //   - the Settings row's short value (spacesRowValue): "Not available",
 //     "Just you", "2 groups";
 //   - your personal space and your groups as rows (personalWords,
-//     groupRowWords);
+//     groupRowWords: both kinds, a group on a group host by its handle);
+//   - a group's one privacy note's lead by its kind (groupPrivacyLead), why
+//     a group isn't open to you (groupRefusedWords), a group on a group host
+//     not added yet (hostedStateWords), the lookup's line
+//     (hostedLookUpWords), an invitee's line (inviteeWords), and deleting
+//     what you wrote in a group that's closed to you (deleteMyDataWords);
 //   - a new group's draft: what stops Create and what the foot says
 //     (newGroupProblem, newGroupWhy), what it writes (cleanGroupDraft), and
 //     after a failed create, whether it was made (afterFailedCreate) and
@@ -20,14 +27,18 @@
 //     the line under them (boardLine: the combined total without a target,
 //     decision D-9, then what the figures are);
 //   - why someone else's tracker in a space can't be shown (remoteSpaceWhy,
-//     spaceReadReason).
+//     spaceReadReason: a refusal by its code).
 //
 // The not-encrypted sentence is never worded here: every surface renders
-// `constants/spaces.js#SPACE_COPY.notEncrypted` verbatim (decision D-8 is
-// open, so the owner's choice stays a one-line change). Copy follows spec §7:
-// sentence case, no em dashes, the three visibility words, ranks not names.
+// `constants/spaces.js#SPACE_COPY.notEncrypted` verbatim (decision D-8), and
+// the group leads come from SPACE_COPY too. Copy follows spec §7: sentence
+// case, no em dashes, the three visibility words, ranks not names; a group
+// is a group, never a "space".
 
+import { APP_NAME } from '../constants/app.js'
+import { GROUP_HOST_DEFAULT, SPACE_COPY } from '../constants/spaces.js'
 import { boardNote, fmtFor, ordinal, rankOrder, togetherWords } from './groups.js'
+import { parseSpaceUri } from './spaceUri.js'
 import { clampText } from './trackerDraft.js'
 
 const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
@@ -41,26 +52,62 @@ const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
  *
  *   { state: 'checking' }                       nothing known yet
  *   { state: 'ready' }                          both gates pass
- *   { state: 'off', reason, title, line, after? }   a gate failed, or the
- *                                               check had no answer
+ *   { state: 'off', reason, title, line, after?, canRecheck }
+ *                                               a gate failed, or the check
+ *                                               had no answer
  *
- * `reason` is spaceStore's: 'backend' (this app's server hasn't asked for
- * the space: grant), 'pds' (the account's host doesn't serve spaces) or null
- * (no answer: offline, a server error, a session that lapsed or a grant the
- * host refused). `after` is the one thing to do beyond waiting: sign out and
- * back in, once the app's server turns them on, or when the check was
- * refused (a 401 or 403, or a scope error, in `sp.errorStatus` / `sp.error`).
+ * `reason` is spaceStore's (services/spaceService.js#probeSupport):
+ * 'env-off' (this app's server hasn't turned them on), 'not-granted' (it
+ * has, since you signed in), 'scope' (your account's server says your
+ * sign-in doesn't cover them), 'refused' (your account's sign-in server
+ * refused them: signing in again won't help), 'pds' (the account's host
+ * doesn't serve them) or null (no answer: offline, a server error, a
+ * session that lapsed). `after` is the one thing to do beyond waiting: sign
+ * out and back in. `canRecheck` is whether Check again could change it (only
+ * the host's answer and no answer can; the rest need a new sign-in, or the
+ * app's server, or nothing).
  */
 export function spaceGate(sp = {}, { online = true } = {}) {
   if (sp.supported) return { state: 'ready' }
   if (sp.status === 'idle' || sp.status === 'checking') return { state: 'checking' }
-  if (sp.reason === 'backend') {
+  const signInAgain = 'Sign out and back in to use them.'
+  if (sp.reason === 'env-off' || sp.reason === 'backend') {
     return {
       state: 'off',
-      reason: 'backend',
+      reason: 'env-off',
       title: 'Not switched on for this app yet',
       line: 'This app’s server hasn’t turned private spaces on, so everything you track stays on the public network for now.',
       after: 'Once it does, sign out and back in to use them.',
+      canRecheck: false,
+    }
+  }
+  if (sp.reason === 'not-granted') {
+    return {
+      state: 'off',
+      reason: 'not-granted',
+      title: 'Sign in again to use them',
+      line: 'This app’s server turned private spaces on after you signed in, so your sign-in doesn’t cover them yet.',
+      after: signInAgain,
+      canRecheck: false,
+    }
+  }
+  if (sp.reason === 'scope') {
+    return {
+      state: 'off',
+      reason: 'scope',
+      title: 'Sign in again to use them',
+      line: 'The server that hosts your account says your sign-in doesn’t cover private spaces.',
+      after: signInAgain,
+      canRecheck: false,
+    }
+  }
+  if (sp.reason === 'refused') {
+    return {
+      state: 'off',
+      reason: 'refused',
+      title: 'Not allowed by your account yet',
+      line: 'Your account’s sign-in server doesn’t allow this yet, so everything you track stays on the public network for now.',
+      canRecheck: false,
     }
   }
   if (sp.reason === 'pds') {
@@ -69,6 +116,7 @@ export function spaceGate(sp = {}, { online = true } = {}) {
       reason: 'pds',
       title: 'Your account’s server doesn’t offer them yet',
       line: 'A private space is kept by the server that hosts your account, and most don’t offer one yet. Everything still works on the public network, and this turns on by itself once yours does.',
+      canRecheck: true,
     }
   }
   const refused = sp.errorStatus === 401 || sp.errorStatus === 403 || /scope/i.test(String(sp.error || ''))
@@ -78,6 +126,7 @@ export function spaceGate(sp = {}, { online = true } = {}) {
     title: 'Couldn’t check just now',
     line: online ? 'The check didn’t get an answer. Check again in a moment.' : 'You’re offline. Checking needs a connection.',
     ...(online && refused ? { after: 'If it keeps happening, sign out and back in.' } : {}),
+    canRecheck: true,
   }
 }
 
@@ -109,11 +158,13 @@ export function recheckWords(before = {}, sp = {}, { online = true, answered = t
 /**
  * The Settings row's value: '' while nothing is known (or the check had no
  * answer, which isn't a no), "Not available" (a gate failed), "Just you"
- * (spaces work, no groups), "1 group", "3 groups".
+ * (spaces work, no groups), "1 group", "3 groups". A group counts once it is
+ * yours to use: one you made or joined, or a group host's that has added
+ * this app (not one only listed by the host).
  */
 export function spacesRowValue(sp = {}) {
   if (!sp.supported) return sp.status === 'idle' || sp.status === 'checking' || sp.reason == null ? '' : 'Not available'
-  const n = (sp.groups || []).length
+  const n = (sp.groups || []).filter((g) => g && (g.kind !== 'hosted' || g.added || g.joined)).length
   return n ? plural(n, 'group') : 'Just you'
 }
 
@@ -136,10 +187,99 @@ export function personalWords({ exists = false, count = 0 } = {}) {
   return count ? plural(count, 'tracker') : 'Nothing in it yet'
 }
 
-/** A group row's subtitle: "Yours · 3 members", "You’re a member · 3 members", "Yours". */
-export function groupRowWords({ mine = false, members = null } = {}) {
-  const who = mine ? 'Yours' : 'You’re a member'
-  return Number(members) > 0 ? `${who} · ${plural(Number(members), 'member')}` : who
+/**
+ * A group row's subtitle. A group this app made: "Yours · 3 members",
+ * "You’re a member · 3 members", "Yours". A group on a group host reads its
+ * handle ("rainshadow-riders.opensocial.fyi · 12 members"), or, before this
+ * app is in it, "Not added yet" or "Didn’t finish adding".
+ */
+export function groupRowWords({ mine = false, members = null, kind = 'own', handle = null, added = true, stuck = false } = {}) {
+  const count = Number(members) > 0 ? ` · ${plural(Number(members), 'member')}` : ''
+  if (kind === 'hosted') {
+    if (stuck) return 'Didn’t finish adding'
+    if (!added) return 'Not added yet'
+    return handle ? `${handle}${count}` : `A group${count}`
+  }
+  return `${mine ? 'Yours' : 'You’re a member'}${count}`
+}
+
+/**
+ * The lead of a group's one privacy note (spec §7: on its page and wherever
+ * it is picked as a place for data, then SPACE_COPY.notEncrypted): a group
+ * this app made, ownGroupLead; one on a group host, hostedLead, or
+ * hostedOpen once its admins have opened it to anyone.
+ */
+export function groupPrivacyLead(row = null) {
+  if (!row) return ''
+  if (row.kind === 'hosted') return row.open ? SPACE_COPY.hostedOpen : SPACE_COPY.hostedLead
+  return SPACE_COPY.ownGroupLead
+}
+
+/**
+ * Why a group's page can't show it, by the refusal's code (useGroup's
+ * `refused`); '' for a code the Private spaces gate words instead
+ * (spaceGate: unsupported, scope, …).
+ */
+export function groupRefusedWords(code) {
+  switch (code) {
+    case 'not-member':
+      return 'This group isn’t open to you.'
+    case 'closed-to-members':
+      return `${APP_NAME} isn’t open to this group’s members right now.`
+    case 'deleted':
+      return 'This group was deleted.'
+    case 'deactivated':
+      return 'This group is switched off.'
+    case 'unknown-host':
+      return `This group is on a server ${APP_NAME} doesn’t know.`
+    default:
+      return ''
+  }
+}
+
+/**
+ * A group on a group host that this app isn't in yet, for its page:
+ * `{ line, action? }`. Stuck (the host made it but the group doesn't list
+ * it): what happened and who can fix it, no action. Not added, and you may
+ * add it: the action and what it does. Not added, and you may not: who can.
+ * null once it is added.
+ */
+export function hostedStateWords(row = null) {
+  if (!row || row.kind !== 'hosted') return null
+  if (row.stuck) return { line: `Adding ${APP_NAME} didn’t finish, or the group removed it. Its admins can sort it out on the group’s site.` }
+  if (row.added) return null
+  if (row.canAdd) return { action: `Add ${APP_NAME} to this group`, line: 'Its members can then start challenges in it and log to them.' }
+  return { line: `An admin of the group can add ${APP_NAME}.` }
+}
+
+/** The line beside Look them up: what the lookup tells which host (a host name or its address). */
+export function hostedLookUpWords(host = GROUP_HOST_DEFAULT) {
+  const name = String(host || '').trim().replace(/^https?:\/\//, '').replace(/[/?#].*$/, '') || GROUP_HOST_DEFAULT
+  return name === GROUP_HOST_DEFAULT ? SPACE_COPY.hostedLookUp : `This asks ${name} which groups you’re in.`
+}
+
+/** An invitee's line on a group's page, over Join. */
+export function inviteeWords(name) {
+  const n = String(name || '').trim()
+  return n ? `You were added to ${n}.` : 'You were added to this group.'
+}
+
+/**
+ * Deleting what you wrote in a group that's no longer open to you, for its
+ * confirm: how much of yours goes (the store's own records there:
+ * `{ trackers, entries, other }` counts), `{ description, button }`.
+ */
+export function deleteMyDataWords({ trackers = 0, entries = 0, other = 0 } = {}) {
+  const t = Number(trackers) || 0
+  const e = Number(entries) || 0
+  const o = Number(other) || 0
+  if (!t && !e && !o) return { description: 'Nothing you wrote in it is left.', button: 'Delete what I wrote' }
+  const parts = [t && plural(t, 'tracker'), e && plural(e, 'entry', 'entries'), o && plural(o, 'other record')].filter(Boolean)
+  const list = parts.length > 1 ? `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}` : parts[0]
+  return {
+    description: `Your ${list} in it go for good. What others have already read can’t be recalled.`,
+    button: 'Delete what I wrote',
+  }
 }
 
 /* ==========================================================================
@@ -226,26 +366,22 @@ export function halfMadeGroup(beforeUris = [], groupsAfter = []) {
 
 /**
  * What a group that was made but not finished is missing, in one sentence,
- * from runGroupSteps' result: `failed` ('members' or 'name'), `pending` (the
- * DIDs not added yet, yours too when it stopped there), `owner` (your DID)
- * and `picked` (how many people you chose). The people are added before the
- * name, so a stop while adding them means it has no name yet either.
+ * from runGroupSteps' result: `failed` ('name' or 'members'), `pending` (the
+ * DIDs not added yet), `owner` (your DID, never added) and `picked` (how
+ * many people you chose). The name is written before the people are added,
+ * so a stop at the name means nobody you picked is in it yet either.
  */
 export function halfMadeWords({ failed, pending = [], owner = null, picked = 0 } = {}) {
   const left = (pending || []).filter((d) => d && d !== owner).length
+  const nobody = picked === 1 ? 'the person you picked isn’t' : `the ${picked} people you picked aren’t`
   if (failed === 'name') {
     return picked > 0
-      ? 'Everyone you picked is in it, but its name didn’t save, so it shows as “A private group” for now.'
+      ? `It’s made, but its name didn’t save, so it shows as “A private group” for now, and ${nobody} in it yet.`
       : 'It’s made, but its name didn’t save, so it shows as “A private group” for now.'
   }
-  if (!left) return 'Setting it up stopped part way, so it has no name yet.'
-  const who =
-    left >= picked
-      ? picked === 1
-        ? 'the person you picked isn’t'
-        : `the ${picked} people you picked aren’t`
-      : `${left} of the ${picked} people you picked ${left === 1 ? 'isn’t' : 'aren’t'}`
-  return `Adding people stopped part way, so ${who} in it yet, and it has no name yet.`
+  if (!left) return 'Setting it up stopped part way.'
+  const who = left >= picked ? nobody : `${left} of the ${picked} people you picked ${left === 1 ? 'isn’t' : 'aren’t'}`
+  return `Adding people stopped part way, so ${who} in it yet.`
 }
 
 /**
@@ -275,6 +411,37 @@ export function deleteGroupWords({ trackers = [] } = {}) {
 /* ==========================================================================
    A group challenge's standings (Standings rows)
    ========================================================================== */
+
+/**
+ * Each member's place in a group challenge's field
+ * (services/spaceService.js#loadSpaceChallengeField), before scoring: one per
+ * member, from their latest participant record for this challenge, with the
+ * tracker they count with only when it is their own, in this space (its
+ * URI's author is the participant), and that tracker's entries (the field
+ * holds only its writer's own). So a member can't count another's tracker,
+ * or log onto it (space-board-1; the public board's SQL has `e.did = p.did`).
+ * `skip` leaves a DID out (yours, which the store's copy stands for).
+ *
+ *   fieldPlaces(field, { space, challengeUri, skip }) → [{ did, trackerUri, tracker, entries }]
+ */
+export function fieldPlaces(field, { space = null, challengeUri = null, skip = null } = {}) {
+  if (!field || !space || !challengeUri) return []
+  const byUri = new Map((field.trackers || []).map((t) => [t.uri, t]))
+  const latest = new Map()
+  for (const p of field.participants || []) {
+    if (!p?.did || p.did === skip || p.value?.challenge !== challengeUri) continue
+    const at = String(p.value?.createdAt || '')
+    const prev = latest.get(p.did)
+    if (!prev || at > String(prev.value?.createdAt || '')) latest.set(p.did, p)
+  }
+  return [...latest.values()].map((p) => {
+    const t = p.value?.tracker
+    const at = typeof t === 'string' ? parseSpaceUri(t) : null
+    const trackerUri = at && at.spaceUri === space && at.did === p.did ? t : null
+    const tracker = trackerUri ? byUri.get(trackerUri) || null : null
+    return { did: p.did, trackerUri, tracker, entries: tracker ? field.entriesByTracker?.[trackerUri] || [] : [] }
+  })
+}
 
 /**
  * useGroupBoard's ranked rows as Standings rows: rank, name (yours is
@@ -335,7 +502,9 @@ export function boardLine(ranked, v) {
  * 'offline', 'refused' (this account isn't let in), 'signin' (this app's
  * session with you lapsed), 'signedout' (a visitor: nobody is signed in),
  * 'missing' (read, not there), 'partial' (a member's server didn't answer),
- * 'error'.
+ * 'error'; or a refusal's own code (constants/spaces.js#REFUSAL_CODES):
+ * 'not-member', 'closed-to-members', 'deleted', 'deactivated', 'scope',
+ * 'app-refused', 'version', 'unknown-host'.
  */
 export function remoteSpaceWhy(reason) {
   switch (reason) {
@@ -346,7 +515,22 @@ export function remoteSpaceWhy(reason) {
     case 'offline':
       return 'It’s kept in a private space. Opening it needs a connection.'
     case 'refused':
+    case 'not-member':
       return 'It’s kept in a private space, and only its members can open it. This account isn’t one of them.'
+    case 'closed-to-members':
+      return `It’s kept in a group, and ${APP_NAME} isn’t open to its members right now.`
+    case 'deleted':
+      return 'It was kept in a group that was deleted.'
+    case 'deactivated':
+      return 'It’s kept in a group that is switched off right now.'
+    case 'scope':
+      return 'It’s kept in a private space. Sign out and back in to open it.'
+    case 'app-refused':
+      return `It’s kept in a private space that doesn’t let ${APP_NAME} open it.`
+    case 'version':
+      return `It’s kept in a private space on a server ${APP_NAME} can’t read yet.`
+    case 'unknown-host':
+      return `It’s kept in a group on a server ${APP_NAME} doesn’t know.`
     case 'signin':
       return 'It’s kept in a private space. Sign in again to open it.'
     case 'signedout':
@@ -366,13 +550,16 @@ export function remoteSpaceWhy(reason) {
 const SIGN_IN_CODES = new Set(['FRONTEND_SESSION_INVALID', 'OAUTH_SESSION_MISSING'])
 
 /**
- * Why a read through POST /spaces/read failed, for remoteSpaceWhy:
- * 'signin' (a lapsed session: sign in again, not "you aren't a member"),
- * 'refused' (a 403, or a 401 the space's credential path gave: not a
- * member), else 'error' (a server error, a timeout: try again later).
+ * Why a read through POST /spaces/read failed, for remoteSpaceWhy: a
+ * refusal's own code (the backend answered `{ refused }`, which
+ * oauth-client-backend.js#readSpace throws as `SpaceRefused`); 'signin' (a
+ * lapsed session: sign in again, not "you aren't a member"); 'refused' (a
+ * 401 or 403 the backend gave without a code); else 'error' (a server error,
+ * a timeout: try again later).
  */
 export function spaceReadReason(e) {
   if (!e) return 'error'
+  if (e.code === 'SpaceRefused') return e.refused || 'refused'
   if (SIGN_IN_CODES.has(e.code) || e.message === 'Not authenticated') return 'signin'
   if (e.status === 403 || e.status === 401 || /not a member|forbidden/i.test(String(e.message || ''))) return 'refused'
   return 'error'

@@ -7,7 +7,8 @@
   "scripts": {
     "start": "node src/index.js",
     "dry-run": "DRY_RUN=true LOG_LEVEL=debug node src/index.js",
-    "dev": "LOG_LEVEL=debug node --watch src/index.js"
+    "dev": "LOG_LEVEL=debug node --watch src/index.js",
+    "test": "node --test test/consumer.test.js"
   },
   "engines": {
     "node": ">=18"

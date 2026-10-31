@@ -1,33 +1,40 @@
-// useGroupRows(): your private groups (atproto group spaces) for D12, each
-// with its name, how many members it has and what it is doing together.
+// useGroupRows(): your private groups for D12, both kinds (the ones this app
+// made, and Open Social groups on a group host), each with its name, how
+// many are in it and what it is doing together.
 //
-//   const { supported, status, groups } = useGroupRows()
-//   groups: [{ uri, name, mine, members: number | null, memberList: [{ did }] | null,
+//   const { supported, status, groups, hosted, lookup } = useGroupRows()
+//   groups: [{ ...the group row (state/spaceStore.js: uri, kind, authority,
+//              mine, joined, name, and a hosted group's handle, url, host,
+//              canAdd, added, stuck, private, open, access, deactivated,
+//              vouched, hostRefused),
+//              members: number | null, memberList: [{ did, joined, … }] | null,
+//              refused: code | null,
 //              challenge: { uri, value } | null, challenges: [{ uri, value }],
-//              challengesState: 'loading' | 'ready' | 'error' }]
+//              challengesState: 'loading' | 'ready' | 'error' | 'refused' }]
 //
-// The name comes from the group's descriptor record (spaceStore#loadSpaceLabel,
-// one read the first time, then cached); the members from
-// spaceStore#loadMembers (a member who isn't the group's owner may be refused
-// the list, which leaves the count unknown, never a false 0). The group's
-// challenges are read across every member's repo (the BFF's /spaces/read,
-// loadGroupChallenges below): a member who isn't the owner holds none of them
-// in their own repo, so the store's `challenges` alone would leave their row
-// at "Nothing running yet". Your own records in the space (the store's) are
-// folded in, so one you just made shows before the read. `challenge` is the
-// one the row names: a running one first (yours or one you joined before
-// others), else the next to start, else the latest. Reads are NET; offline
+// An app-made group's name comes from its owner's descriptor record
+// (spaceStore#loadSpaceLabel: one read, cached once found, asked again a
+// while after a miss), a hosted group's from its host. Who is in it from
+// spaceStore#loadMembers (the owner first; a member who isn't the owner
+// sees only who has joined), or a hosted group's roster; a count is never a
+// false 0. The group's challenges are read across every member's repo (the
+// BFF's /spaces/read, loadGroupChallenges below): a member who isn't the
+// owner holds none of them in their own repo, so the store's `challenges`
+// alone would leave their row at "Nothing running yet". Your own records in
+// the space (the store's) are folded in, so one you just made shows before
+// the read. `challenge` is the one the row names: a running one first (yours
+// or one you joined before others), else the next to start, else the latest.
+// A hosted group not added yet has nothing to read. Reads are NET; offline
 // the last known name, count and challenges stay.
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { loadMembers, loadSpaceLabel, useSpaces } from '../state/spaceStore.js'
+import { groupConfirmed, joinGroup, loadMembers, loadSpaceLabel, openGroup, refreshHosted, useSpaces } from '../state/spaceStore.js'
 import { spaceOf, useTrackers } from '../state/trackerStore.js'
-import { spaceOfUri } from '../utils/spaceUri.js'
+import { groupKindOf, parseSpaceUri, spaceOfUri } from '../utils/spaceUri.js'
 import { dayOf, phaseOf, rankRows } from '../utils/groups.js'
 import { useAuth } from './useAuth.js'
+import { useProfiles } from './useProfiles.js'
 import { useSpaceLeaderboard } from './useSpaceLeaderboard.js'
 import { groupChallengesOf, isGroupReadInflight, loadGroupChallenges, useGroupCacheVersion } from './useGroupsChallenges.js'
-
-const asked = new Set()
 
 // The group-challenge cache lives in its own module (no store import), so
 // useChallengeRecord can read through it without pulling in the boards.
@@ -46,50 +53,65 @@ function sortGroupChallenges(list, today) {
   })
 }
 
+// Is there anything of the group's to read? A hosted group's space exists
+// only once this app was added to it.
+const readable = (g) => g && (g.kind === 'own' || (g.kind === 'hosted' && g.added))
+
+/** A group row with its name, people and challenges, for any row the store has (in your list or opened from a link). */
+function fullRow(g, ctx) {
+  const { spaces, challenges, participations, today, oauthClient } = ctx
+  const own = (challenges || []).filter((c) => spaceOf(c) === g.uri)
+  const read = readable(g) ? groupChallengesOf(g.uri) : { status: 'ready', challenges: [] }
+  const byUri = new Map((read?.challenges || []).map((c) => [c.uri, c]))
+  for (const c of own) byUri.set(c.uri, c)
+  const inside = sortGroupChallenges([...byUri.values()], today)
+  const joinedUris = new Set((participations || []).filter((p) => spaceOfUri(p.value?.challenge) === g.uri).map((p) => p.value.challenge))
+  const challenge = inside.find((c) => joinedUris.has(c.uri) && phaseOf(c.value, today) !== 'ended') || inside[0] || null
+  const members = spaces.membersBySpace?.[g.uri]
+  const count = Array.isArray(members) && members.length ? members.length : g.kind === 'hosted' && Number(g.memberCount) > 0 ? Number(g.memberCount) : null
+  const refused = spaces.refusedBySpace?.[g.uri] || (read?.status === 'refused' ? read.refused : null) || null
+  return {
+    ...g,
+    name: spaces.labelsBySpace?.[g.uri] || g.name || '',
+    mine: !!g.mine,
+    members: count,
+    memberList: Array.isArray(members) && members.length ? members : null,
+    refused,
+    challenge,
+    challenges: inside,
+    challengesState: read ? read.status : isGroupReadInflight(g.uri) || oauthClient?.readSpace ? 'loading' : 'error',
+  }
+}
+
 export function useGroupRows(now = new Date()) {
   const spaces = useSpaces()
   const { oauthClient } = useAuth()
   const { challenges, participations } = useTrackers()
   const version = useGroupCacheVersion()
 
-  const uris = (spaces.groups || []).map((g) => g.uri).join(' ')
+  // Names and people are asked for each time the list changes; the store
+  // dedupes and caches what it finds, so a miss is asked again later.
+  const rows = spaces.groups || []
+  const key = rows.map((g) => `${g.uri}:${readable(g) ? 1 : 0}`).join(' ')
   useEffect(() => {
-    for (const uri of uris ? uris.split(' ') : []) {
-      if (!asked.has(uri)) {
-        asked.add(uri)
-        loadSpaceLabel(uri).catch(() => {})
-        loadMembers(uri).catch(() => {})
-      }
-      if (groupChallengesOf(uri)?.status !== 'ready') loadGroupChallenges(oauthClient, uri)
+    for (const g of rows) {
+      if (!readable(g)) continue
+      if (!spaces.labelsBySpace?.[g.uri]) loadSpaceLabel(g.uri).catch(() => {})
+      if (g.kind === 'own' && spaces.membersBySpace?.[g.uri] === undefined && spaces.membersStateBySpace?.[g.uri] !== 'loading') loadMembers(g.uri).catch(() => {})
+      const read = groupChallengesOf(g.uri)
+      if (!read || read.status === 'error') loadGroupChallenges(oauthClient, g.uri)
     }
-  }, [uris, oauthClient])
+    // `key` stands for the rows; the maps are read as guards.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key, oauthClient])
 
   const day = now.toDateString()
   const groups = useMemo(() => {
-    const today = new Date(day)
-    return (spaces.groups || []).map((g) => {
-      const own = (challenges || []).filter((c) => spaceOf(c) === g.uri)
-      const read = groupChallengesOf(g.uri)
-      const byUri = new Map((read?.challenges || []).map((c) => [c.uri, c]))
-      for (const c of own) byUri.set(c.uri, c)
-      const inside = sortGroupChallenges([...byUri.values()], today)
-      const joinedUris = new Set((participations || []).filter((p) => spaceOfUri(p.value?.challenge) === g.uri).map((p) => p.value.challenge))
-      const challenge = inside.find((c) => joinedUris.has(c.uri) && phaseOf(c.value, today) !== 'ended') || inside[0] || null
-      const members = spaces.membersBySpace?.[g.uri]
-      return {
-        uri: g.uri,
-        name: spaces.labelsBySpace?.[g.uri] || '',
-        mine: !!g.mine,
-        members: Array.isArray(members) && members.length ? members.length : null,
-        memberList: Array.isArray(members) && members.length ? members : null,
-        challenge,
-        challenges: inside,
-        challengesState: read ? read.status : isGroupReadInflight(g.uri) || oauthClient?.readSpace ? 'loading' : 'error',
-      }
-    })
+    const ctx = { spaces, challenges, participations, today: new Date(day), oauthClient }
+    return rows.map((g) => fullRow(g, ctx))
   }, [spaces, challenges, participations, day, version, oauthClient]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  return { supported: !!spaces.supported, status: spaces.status, groups, busy: !!spaces.busy }
+  return { supported: !!spaces.supported, status: spaces.status, groups, busy: !!spaces.busy, hosted: spaces.hosted, lookup: !!spaces.lookup }
 }
 
 /**
@@ -97,20 +119,31 @@ export function useGroupRows(now = new Date()) {
  * assembled from the members' repos, so it works today), ranked by the
  * challenge's rule (utils/groups.js#rankRows), with your row marked.
  *
- *   const { ranked, rows, loading, partial, error } = useGroupBoard(challenge, myDid)
+ *   const { ranked, rows, loading, partial, error, refused } = useGroupBoard(challenge, myDid)
  *   ranked: [{ id, did, name, trackerUri, current, progress, status, you, rank }]
  *   (trackerUri: the tracker each member counts with, in the space)
  *
- * A challenge that isn't in a space (or `active` false) reads nothing.
+ * Names are never the self-declared one a participant record carries: a
+ * hosted group's come from its host's roster, an app-made group's from each
+ * member's profile (as the group page's members do). A challenge that isn't
+ * in a space (or `active` false) reads nothing.
  */
 export function useGroupBoard(challenge, myDid, active = true) {
-  const board = useSpaceLeaderboard(active && challenge && spaceOf(challenge) ? challenge : null)
+  const space = challenge ? spaceOf(challenge) : null
+  const board = useSpaceLeaderboard(active && space ? challenge : null)
+  const sp = useSpaces()
+  const roster = space ? sp.membersBySpace?.[space] || null : null
+  const hosted = groupKindOf(space) === 'hosted'
+  const dids = useMemo(() => (hosted ? [] : (board.rows || []).map((r) => r.did).filter((d) => d && d !== myDid)), [hosted, board.rows, myDid])
+  const profiles = useProfiles(dids)
   const ranked = useMemo(() => {
     if (!challenge) return []
+    const fromRoster = new Map((roster || []).map((m) => [m.did, m.name || (m.handle ? `@${m.handle}` : null)]))
+    const fromProfile = new Map((profiles || []).map((p) => [p.did, p.displayName || (p.handle ? `@${p.handle}` : null)]))
     const rows = (board.rows || []).map((r) => ({
       id: r.did,
       did: r.did,
-      name: r.displayName,
+      name: fromRoster.get(r.did) || fromProfile.get(r.did) || null,
       trackerUri: r.trackerUri || null,
       current: r.status?.current ?? null,
       progress: r.status?.progress ?? null,
@@ -118,35 +151,120 @@ export function useGroupBoard(challenge, myDid, active = true) {
       you: !!myDid && r.did === myDid,
     }))
     return rankRows(rows, challenge.value)
-  }, [board.rows, challenge, myDid])
+  }, [board.rows, challenge, myDid, roster, profiles])
   return { ...board, ranked }
 }
 
 /**
- * One group space for its page: the row useGroupRows builds for it (or a
- * bare one while the spaces load), re-reading its members and challenges
- * when the page opens online, so a change someone else made shows.
- * `retry()` reads both again (a Try again after a read that failed).
+ * One group for its page (design §6.5), always by its space URI
+ * (`?group=<space uri>`):
+ *
+ *   const { status, refused, group, confirm, join, joining, membersLoaded,
+ *           retry, … } = useGroup(uri)
+ *   status: 'loading'    the spaces are still being checked, or a link is
+ *                        being opened
+ *           'confirm'    a group link that isn't in your list: nothing has
+ *                        been read; `confirm()` opens it (SPACE_COPY
+ *                        .openUnknown says what that tells whom)
+ *           'ready'      one of yours (`group` is its row)
+ *           'invitee'    an app-made group you can read but haven't joined:
+ *                        `join()` (NET; spaceStore#joinGroup)
+ *           'refused'    with `refused`: the refusal's code
+ *                        (utils/spacesView.js#groupRefusedWords; a hosted
+ *                        group whose host says you're a member but that
+ *                        refused the read is 'closed-to-members'), or
+ *                        'unsupported' where spaces don't work here
+ *           'error'      the link couldn't be opened just now: `retry()`
+ *
+ * Opened online, its members and challenges are read again, so a change
+ * someone else made shows. `retry()` reads them again (a Try again after a
+ * read that failed).
  */
 export function useGroup(uri, now = new Date()) {
   const state = useGroupRows(now)
+  const sp = useSpaces()
   const { oauthClient } = useAuth()
+  const { challenges, participations } = useTrackers()
+  const version = useGroupCacheVersion()
   const [fresh, setFresh] = useState(false)
   const [nonce, setNonce] = useState(0)
+  const [joining, setJoining] = useState(false)
+  const kind = groupKindOf(uri)
+  const listedRow = state.groups.find((g) => g.uri === uri) || null
+  const visit = uri ? sp.visits?.[uri] : undefined
+  const known = sp.status === 'ready' || sp.status === 'unsupported'
+
+  // A visited group (opened from a link, not in your list) as a row too.
+  const day = now.toDateString()
+  const visitedRow = useMemo(() => {
+    if (listedRow || !uri || !kind || !visit || (visit.status !== 'invitee' && visit.status !== 'ready')) return null
+    const p = parseSpaceUri(uri)
+    const base =
+      kind === 'own'
+        ? { uri, kind, authority: p.authority, skey: p.skey, mine: false, joined: false, name: '' }
+        : { uri, kind, authority: p.authority, skey: p.skey, mine: false, joined: false, did: p.authority, name: '' }
+    return fullRow(base, { spaces: sp, challenges, participations, today: new Date(day), oauthClient })
+  }, [listedRow, uri, kind, visit, sp, challenges, participations, day, version, oauthClient]) // eslint-disable-line react-hooks/exhaustive-deps
+  const group = listedRow || visitedRow
+
+  // Opened online: read its members and challenges again.
+  const reading = !!group && readable(group)
   useEffect(() => {
-    if (!uri) return
+    if (!uri || !reading) return undefined
     let alive = true
     loadMembers(uri)
       .catch(() => {})
       .finally(() => alive && setFresh(true))
     loadGroupChallenges(oauthClient, uri, { force: true })
+    if (kind === 'hosted') refreshHosted().catch(() => {})
     return () => {
       alive = false
     }
-  }, [uri, oauthClient, nonce])
-  const retry = useCallback(() => setNonce((n) => n + 1), [])
-  const group = state.groups.find((g) => g.uri === uri) || null
-  return { ...state, group, membersLoaded: fresh, retry }
+  }, [uri, reading, oauthClient, nonce, kind])
+
+  const confirm = useCallback(() => (uri ? openGroup(uri) : Promise.resolve(null)), [uri])
+  const join = useCallback(async () => {
+    if (!uri || joining) return { ok: false }
+    setJoining(true)
+    try {
+      return await joinGroup(uri)
+    } finally {
+      setJoining(false)
+    }
+  }, [uri, joining])
+  const retry = useCallback(() => {
+    if (uri && !listedRow && visit?.status === 'error') openGroup(uri)
+    setNonce((n) => n + 1)
+  }, [uri, listedRow, visit])
+
+  // What the page shows.
+  let status
+  let refused = null
+  if (!uri || !kind) {
+    status = 'refused'
+    refused = 'not-member'
+  } else if (!known) status = 'loading'
+  else if (!sp.supported) {
+    status = 'refused'
+    refused = 'unsupported'
+  } else if (listedRow) {
+    refused = listedRow.refused || (listedRow.kind === 'hosted' ? listedRow.hostRefused : null) || null
+    // A hosted group whose host says you're in it but whose read was refused.
+    if (refused === 'not-member' && listedRow.kind === 'hosted' && listedRow.vouched) refused = 'closed-to-members'
+    if (listedRow.kind === 'hosted' && listedRow.deactivated) refused = 'deactivated'
+    status = refused ? 'refused' : 'ready'
+  } else if (!visit) status = groupConfirmed(uri) ? 'loading' : 'confirm'
+  else if (visit.status === 'loading') status = 'loading'
+  else if (visit.status === 'error') status = 'error'
+  else if (visit.status === 'refused') {
+    status = 'refused'
+    refused = visit.refused || 'not-member'
+  } else {
+    refused = sp.refusedBySpace?.[uri] || null
+    status = refused ? 'refused' : visit.status === 'invitee' ? 'invitee' : 'ready'
+  }
+
+  return { ...state, status, refused, group, confirm, join, joining, membersLoaded: fresh, retry }
 }
 
 export default useGroupRows

@@ -3,7 +3,7 @@
 // challenges you could join, and the first person you follow who is in one.
 //
 // The consumer indexes every challenge, participant record and entry; the
-// `trackerapp_challenge_leaderboard` view (sql/022) sums each participant's
+// `trackerapp_challenge_leaderboard` view (sql/025) sums each participant's
 // entries inside the window and counts the days logged. Like feedService,
 // every call degrades to an empty answer, never throws, and says whether the
 // AppView actually answered (`answered`), so a screen can tell "nobody has
@@ -40,7 +40,9 @@ const dark = (uri) => !supabase || !uri || isSpaceUri(uri)
 /**
  * A public challenge's board: the view's rows `[{ participant_did,
  * participant_handle, total, days_logged, rank_by }]` as stored (scaled
- * integers for a number challenge). Empty while dark or on an error.
+ * integers for a number challenge), leaders first: ordered by `score`, the
+ * measure the board ranks by (sql/025), so a board past `limit` keeps its
+ * top rows. Empty while dark or on an error.
  */
 export async function loadChallengeStandings(uri, { limit = 200 } = {}) {
   if (dark(uri)) return { rows: [], answered: false, failed: false }
@@ -49,6 +51,8 @@ export async function loadChallengeStandings(uri, { limit = 200 } = {}) {
       .from(LEADERBOARD)
       .select('participant_did,participant_handle,total,days_logged,rank_by')
       .eq('challenge_uri', uri)
+      .order('score', { ascending: false, nullsFirst: false })
+      .order('participant_did', { ascending: true })
       .limit(limit)
     if (error || !Array.isArray(data)) return { rows: [], answered: false, failed: true }
     return { rows: data, answered: true, failed: false }

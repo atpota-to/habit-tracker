@@ -9,6 +9,11 @@
 //     be reached at launch. Rechecked when the network or the app comes back.
 //   - `needsSignIn` (+ `signInReason` 'expired' | 'reauth'): the session is
 //     over. Writes keep queuing; prompt `login(session.handle || session.did)`.
+//
+// `capabilities` is what this session's sign-in covers with atproto Spaces
+// (oauth-client-backend.js#normalizeCapabilities: spaces, spaceTypes,
+// groups, …); when a new answer from the backend changes it, the spaces store
+// checks again.
 import { useEffect, useState } from 'react'
 import { BackendOAuthClient } from '../../oauth-client-backend.js'
 import { resetTrackers, settleLocalClock } from '../state/trackerStore.js'
@@ -47,6 +52,7 @@ let _state = {
   offline: false,
   needsSignIn: false,
   signInReason: null,
+  capabilities: null,
 }
 let _initPromise = null
 let _watching = false
@@ -75,10 +81,12 @@ function watchClient(client) {
   client.onChange((s) => {
     if (!_state.isAuthenticated) return
     const wasOffline = _state.offline
-    setState({ offline: s.offline, needsSignIn: s.needsSignIn, signInReason: s.signInReason, session: s.session || _state.session })
+    const capsChanged = !!s.capabilities && JSON.stringify(s.capabilities) !== JSON.stringify(_state.capabilities)
+    setState({ offline: s.offline, needsSignIn: s.needsSignIn, signInReason: s.signInReason, session: s.session || _state.session, capabilities: s.capabilities || _state.capabilities })
     // Back from an offline launch: the spaces probe ran without the backend
-    // (or on cached capabilities), so ask again now that it can answer.
-    if (wasOffline && !s.offline) refreshSpaces().catch(() => {})
+    // (or on cached capabilities), so ask again now that it can answer. The
+    // same when the backend's word on this session's grant changed.
+    if ((wasOffline && !s.offline) || capsChanged) refreshSpaces().catch(() => {})
   })
   if (typeof window === 'undefined') return
   const recheck = () => {
@@ -108,10 +116,11 @@ async function ensureInit() {
         offline: authenticated && client.offline,
         needsSignIn: authenticated && client.needsSignIn,
         signInReason: authenticated ? client.signInReason : null,
+        capabilities: authenticated ? client.capabilities : null,
       })
     } catch (e) {
       rememberSession(false)
-      setState({ isReady: true, isAuthenticated: false, session: null, authError: e.message, offline: false, needsSignIn: false, signInReason: null })
+      setState({ isReady: true, isAuthenticated: false, session: null, authError: e.message, offline: false, needsSignIn: false, signInReason: null, capabilities: null })
     }
   })()
   return _initPromise
@@ -150,7 +159,7 @@ async function signOutEverywhere(opts) {
   resetTrackers({ forgetSnapshot: true })
   resetSpaces({ forgetCache: true })
   rememberSession(false)
-  setState({ isAuthenticated: false, session: null, offline: false, needsSignIn: false, signInReason: null })
+  setState({ isAuthenticated: false, session: null, offline: false, needsSignIn: false, signInReason: null, capabilities: null })
   // Reminders (P6.3): the browser's push subscription is dropped before the
   // reload can cut it off (offline, the backend's logout couldn't delete it).
   await settleDeviceSignOut()

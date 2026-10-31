@@ -107,7 +107,7 @@ elsewhere · 12 owner questions · verification log.
 | `sql/016_supporters.sql` | `trackerapp_supporters` (did PK, handle, status, tier, source, stripe_customer, stripe_subscription), RLS on, **public SELECT on every column** |
 | `src/services/supporterService.js` | `startCheckout`, `openBillingPortal`, `fetchSupportInfo` (`ok:false` = unknown), `readSupporterSet` (strict) |
 | `src/hooks/useSupportInfo.js`, `useSupportReturn.js`, `useSupporters.js` | one shared reading, 3 s re-read, 3/8/15 s re-check after checkout; the return toast; the batched badge cache (5 min TTL) |
-| `src/screens/settings/SettingsRows.jsx` | the `Support the app` row and sheet: `You’re a supporter. Thank you.` / the pitch; `Monthly`, `Yearly`, `On Patreon`; `Manage your support` or `Manage on Patreon`; `Checkout shows the price before you pay, and you can stop any time.`; `You’re offline. Supporting needs a connection.` |
+| `src/screens/settings/SettingsRows.jsx` | the `Support the app` row (it opens the sheet as a dialog) and sheet: `You’re a supporter. Thank you.` / the pitch; `Monthly`, `Yearly`, `On Patreon`; `Manage your support` or `Manage on Patreon`; `Checkout shows the price before you pay, and you can stop any time.`; `You’re offline. Supporting needs a connection.`; the foot `Done` for a supporter, else `Not now` |
 | `src/screens/you/SupporterBadge.jsx` | the heart chip, `.sm` 28 pt and `.xs` 22 pt, never coloured |
 
 No migration after 016 touches the supporters table.
@@ -1576,7 +1576,12 @@ supporter can still reach the portal).
 branch: when `sources` has `apple` and not `stripe`, no `Manage your
 support` button (the Stripe portal has nothing to show) and the note
 `You support the app through the App Store. You can change it in your Apple
-Account settings.`; Patreon as today. The web never offers Stripe checkout to
+Account settings.`; Patreon as today. Write the patch against `origin/main`
+(efc5032 or later), not the 2026-10-20 file: `SettingsRows.jsx` changed
+around it since (rows open their sheets through `opens(id)`, the Agent
+access row, `NotLoadedNote`, `useLoadRetry`, `handleInHead`, and the foot
+now `Done` or `Not now`), though the supporter branch itself and
+`useSupportInfo.js` are unchanged. The web never offers Stripe checkout to
 anyone the status calls a supporter (unchanged). The root
 `scripts/check-referrals.mjs`'s backend support-status cases gain one for
 `sources`.
@@ -2348,6 +2353,10 @@ public enum SupportWords {
     public static let restoring = "Restoring"
     public static let manage = "Manage your support"
 
+    // The foot: never "Close", the × button's name.
+    public static let done = "Done"          // a supporter
+    public static let notNow = "Not now"     // everyone else
+
     public static func planWord(_ plan: SupportPlan) -> String {
         switch plan {
         case .monthly: "Monthly"
@@ -3006,8 +3015,9 @@ Hidden when the App Store sells neither plan here and you don't support.
 
 ### 8.2 The sheet
 
-10's `SheetScaffold`, as every Settings sheet (13 §12), title `Support the app`, description per §8.3, foot `Close`
-(secondary, full width). Body, in order:
+10's `SheetScaffold`, as every Settings sheet (13 §12), title `Support the app`, description per §8.3, foot
+`Done` when `SupportSheetModel.isSupporter(inputs)`, else `Not now` (secondary, full width; the web's
+words, not `Close`, which the sheet's × already says). Body, in order:
 
 1. The **reading** (15/500 `dim`), when the state has one.
 2. The **actions**: plan buttons side by side, the first primary (ink), the
@@ -3743,3 +3753,15 @@ free after 25.
 - 25-health-opt-in.md was being edited during this pass; the numbers read
   (I-42 to I-46, C-83 to C-88, no new pitfalls) decide I-47 to I-49, C-89
   to C-92 and pitfalls 41 to 42. Renumber again if 25 changes.
+
+### Refresh against the web, 2026-10-31
+
+Checked against `origin/main` (efc5032) from the baseline 80b1978.
+`backend/api/stripe/*`, `backend/lib/stripe.js`, `useSupportInfo.js`,
+`supporterService.js` and `sql/` are unchanged, so §4 to §7 stand. In
+`SettingsRows.jsx` the support sheet's supporter branch is unchanged but the
+foot now reads `Done` for a supporter and `Not now` otherwise (never
+`Close`, the × button's name): §1.1, §6.5 (`SupportWords.done`, `.notNow`)
+and §8.2 follow. §5.9 now says to write S0.7's web patch against
+`origin/main`, since the file changed around it (`opens(id)`, Agent access,
+`NotLoadedNote`, `useLoadRetry`, `handleInHead`).

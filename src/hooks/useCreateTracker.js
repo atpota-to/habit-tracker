@@ -1,6 +1,6 @@
 import { useCallback, useMemo, useRef, useState } from 'react'
 import { createFolder, toggleCheckinTracker, toggleFolderMember, useCheckinConfig, useTrackers } from '../state/trackerStore.js'
-import { ensurePersonalSpace, useSpaces } from '../state/spaceStore.js'
+import { ensurePersonalSpace, useSpaces, writableGroups } from '../state/spaceStore.js'
 import { useSync } from '../state/syncStore.js'
 import { pushToast } from '../state/toastStore.js'
 import { useCheckinDevice } from '../state/checkinDevice.js'
@@ -22,8 +22,12 @@ import { clampText, withDefaultGoal } from '../utils/trackerDraft.js'
  *               that logs itself from another app (a check-in skips those)
  *   visibility  'public' | 'unlisted' | 'space': the choice, else the account
  *               default (D-6); setVisibility(v)
- *   defaultVisibility, defaultEngagement, spaces ([{ value, label }] when
- *               Spaces work, else null), spaceUri, setSpaceUri, online
+ *   defaultVisibility, defaultEngagement, spaces ([{ value, label, kind,
+ *               open }] when Spaces work, else null: "Just you" (kind
+ *               'personal'), then every group you can put data in
+ *               (spaceStore#writableGroups: kind 'own' or 'hosted', for the
+ *               privacy note's lead), spaceUri, setSpaceUri, spaceKind (the
+ *               picked one's kind), online
  *   folders     the folders it can be filed in (none for a space tracker);
  *               folderIds, setFolderIds; newFolder, setNewFolder
  *   seedGoal()  give a yes or no its habit goal once, as the goal step opens
@@ -57,10 +61,13 @@ export function useCreateTracker(initial) {
   const spaces = useMemo(() => {
     if (!sp.supported) return null
     return [
-      { value: '', label: 'Just you' },
-      ...(sp.groups || []).map((g) => ({ value: g.uri, label: sp.labelsBySpace?.[g.uri] || 'A group' })),
+      { value: '', label: 'Just you', kind: 'personal', open: false },
+      ...writableGroups(sp).map((g) => ({ value: g.uri, label: sp.labelsBySpace?.[g.uri] || g.name || 'A group', kind: g.kind, open: !!g.open })),
     ]
-  }, [sp.supported, sp.groups, sp.labelsBySpace])
+  }, [sp])
+  // A group picked earlier that's no longer one you can put data in reads as unpicked.
+  const pickedSpace = spaceUri && (spaces || []).some((o) => o.value === spaceUri) ? spaceUri : ''
+  const spaceKind = (spaces || []).find((o) => o.value === pickedSpace)?.kind || 'personal'
   const visibility = choice === 'space' && !spaces ? defaultVisibility : choice || defaultVisibility
   const inSpace = visibility === 'space'
   const defaultEngagement = preferences?.value?.defaultEngagement || 'everyone'
@@ -98,7 +105,7 @@ export function useCreateTracker(initial) {
     try {
       let space = null
       if (inSpace) {
-        space = spaceUri || sp.personal || null
+        space = pickedSpace || sp.personal || null
         if (!space) {
           if (!online) {
             pushToast("You're offline. A private space is made the first time you use one, so try again when you're back.", 'error')
@@ -136,7 +143,7 @@ export function useCreateTracker(initial) {
     } finally {
       setBusy(false)
     }
-  }, [busy, submitting, draft, inSpace, spaceUri, sp.personal, online, choice, submit, checkinIds, folderIds, folders, newFolder])
+  }, [busy, submitting, draft, inSpace, pickedSpace, sp.personal, online, choice, submit, checkinIds, folderIds, folders, newFolder])
 
   return {
     ...td,
@@ -158,8 +165,9 @@ export function useCreateTracker(initial) {
     defaultVisibility,
     defaultEngagement,
     spaces,
-    spaceUri,
+    spaceUri: pickedSpace,
     setSpaceUri,
+    spaceKind,
     inSpace,
     online,
     creating: busy || submitting,

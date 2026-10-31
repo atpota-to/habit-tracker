@@ -31,7 +31,11 @@
  * of a block, a closed reply gate) are checked by driving the app's OWN
  * services (src/services/feedService.js, notificationService.js, bundled
  * with esbuild against the fake AppView), so a regression in a read rule
- * fails here, not only in a shot. So is what a stranger (no viewer) reads.
+ * fails here, not only in a shot. So is what a stranger (no viewer) reads,
+ * and sql/025's reads: the feeds paged on (indexed_at, uri) through a tie,
+ * a tracker switched off the profile taking its earlier entries with it,
+ * Following read in parts, standings leaders first, a profile's lean week
+ * read, and the supporters table's two client columns.
  *
  * `gap` checks set what the app works out, through its own pure code and
  * the queries its hooks send to this fixture (D15's Sleep tile, the
@@ -147,13 +151,28 @@ const from = (t) => client.from(t)
 const SERVICE_ORIGIN = 'http://preview.test'
 const net = makeSocialNet({ directory: social.directory, repos: social.repos, did: PREVIEW_DID, counts: av.followCounts })
 const realFetch = globalThis.fetch
+// Which fake AppView the app's services read (withAppView swaps in another
+// for one check), and every AppView URL they asked for.
+let serviceAv = av
+const appViewUrls = []
+async function withAppView(other, fn) {
+  const was = serviceAv
+  serviceAv = other
+  appViewUrls.length = 0
+  try {
+    return await fn()
+  } finally {
+    serviceAv = was
+  }
+}
 globalThis.fetch = async (u, init = {}) => {
   const url = new URL(String(u))
   let res
   if (url.origin === SERVICE_ORIGIN && url.pathname.startsWith(A.APPVIEW_PATH)) {
     const headers = {}
     new Headers(init.headers || {}).forEach((v, k) => (headers[k] = v))
-    res = av.handle({ method: init.method || 'GET', url, headers })
+    appViewUrls.push(String(u))
+    res = serviceAv.handle({ method: init.method || 'GET', url, headers })
   } else res = net.handle(url, 'fetch')
   if (!res) return realFetch ? new Response('{}', { status: 200, headers: { 'content-type': 'application/json' } }) : null
   const body = res.status === 204 || (init.method || 'GET') === 'HEAD' ? null : res.body
@@ -178,6 +197,7 @@ async function bundled(rel) {
 }
 const feed = await bundled('src/services/feedService.js')
 const notifications = await bundled('src/services/notificationService.js')
+const challenges = await bundled('src/services/challengeService.js')
 
 // ------------------------------------------------------------- the fixture
 
@@ -423,6 +443,122 @@ await check("HIDDEN: All, Following and Mira's profile never show her unlisted M
   // …and they are there to hide: the table holds every one of them.
   const { data } = await from('trackerapp_entry_records').select('did,tracker_uri,visibility').or(`tracker_uri.eq.${mood.uri},did.eq.${BLOCKED_DIDS[0]},did.eq.${BLOCKER}`)
   eq([...new Set(data.map((e) => `${e.did === MIRA ? 'mira' : e.did === BLOCKER ? 'blocker' : 'blocked-one'} ${e.visibility}`))].sort(), ['blocked-one public', 'blocker public', 'mira unlisted'])
+})
+
+// The review's AppView fixes (sql/025 and the reads over it).
+await check('feeds page on (indexed_at, uri): a page boundary inside a tie loses nothing, Show older to the end sees every row once', async () => {
+  // A backfill or a fast catch-up stamps a whole batch in one transaction:
+  // give every public entry one of three instants.
+  const tied = A.buildAppView(S.buildSocialFixture(base, now), { warn: (m) => warnings.push(m) })
+  const stamps = ['2026-10-18T10:00:00.000Z', '2026-10-17T10:00:00.000Z', '2026-10-16T10:00:00.000Z']
+  tied.tables.get('trackerapp_entry_records').forEach((e, i) => (e.indexed_at = stamps[i % 3]))
+  await withAppView(tied, async () => {
+    const all = await feed.loadGlobalFeed({ viewerDid: PREVIEW_DID, blockedDids: BLOCKED_DIDS, limit: 1000 })
+    ok(all.length > 60, `rows ${all.length}`)
+    const seen = []
+    let before = null
+    for (let i = 0; i < 200; i++) {
+      const page = await feed.loadGlobalFeed({ viewerDid: PREVIEW_DID, blockedDids: BLOCKED_DIDS, limit: 7, before })
+      seen.push(...page.map((x) => x.id))
+      if (page.length < 7) break
+      before = page[page.length - 1].cursor
+      ok(typeof before === 'string' && before.includes('|'), `a cursor: ${before}`)
+    }
+    eq(seen.length, new Set(seen).size, 'no row twice')
+    eq([...seen].sort(), all.map((x) => x.id).sort(), 'every row')
+    // A bare indexed_at (an older caller) still pages, strictly older.
+    const older = await feed.loadGlobalFeed({ viewerDid: PREVIEW_DID, blockedDids: BLOCKED_DIDS, limit: 1000, before: stamps[0] })
+    ok(older.length > 0 && older.every((x) => x.indexedAt !== stamps[0]), 'bare timestamp')
+    // The profile feed pages the same way.
+    const hers = await feed.loadUserFeed({ did: MIRA, viewerDid: PREVIEW_DID, blockedDids: BLOCKED_DIDS, limit: 1000 })
+    const paged = []
+    before = null
+    for (let i = 0; i < 200; i++) {
+      const page = await feed.loadUserFeed({ did: MIRA, viewerDid: PREVIEW_DID, blockedDids: BLOCKED_DIDS, limit: 5, before })
+      paged.push(...page.map((x) => x.id))
+      if (page.length < 5) break
+      before = page[page.length - 1].cursor
+    }
+    eq(paged, hers.map((x) => x.id), "Mira's, in order")
+  })
+})
+
+await check("a tracker switched to Off your profile takes its earlier public entries off All, Following and the profile", async () => {
+  const sf = S.buildSocialFixture(base, now)
+  const run = Object.values(sf.repos[MIRA]).flat().find((r) => r.value?.name === 'Run' && !r.value?.source)
+  ok(run && run.value.visibility === 'public', 'Mira has a public Run')
+  const entries = sf.repos[MIRA][ENTRY].filter((e) => e.value.tracker === run.uri)
+  ok(entries.length > 0 && entries.every((e) => e.value.visibility === 'public'), 'its entries were stamped public')
+  run.value = { ...run.value, visibility: 'unlisted' }
+  const flipped = A.buildAppView(sf, { warn: (m) => warnings.push(m) })
+  await withAppView(flipped, async () => {
+    const runs = (items) => items.filter((i) => i.trackerUri === run.uri)
+    eq(runs(await feed.loadGlobalFeed({ viewerDid: PREVIEW_DID, blockedDids: BLOCKED_DIDS, limit: 1000 })).length, 0, 'All')
+    eq(runs((await feed.loadFollowingFeed({ did: PREVIEW_DID, blockedDids: BLOCKED_DIDS, limit: 1000 })).items).length, 0, 'Following')
+    eq(runs(await feed.loadUserFeed({ did: MIRA, viewerDid: null, blockedDids: [], limit: 1000 })).length, 0, 'her profile')
+    eq(Object.keys((await feed.loadUserWeek({ did: MIRA, from: '2026-10-12' })).items.reduce((m, i) => ({ ...m, [i.trackerUri]: 1 }), {})).includes(run.uri), false, 'her week')
+  })
+  // …and before the switch they are there.
+  ok((await feed.loadUserFeed({ did: MIRA, viewerDid: null, blockedDids: [], limit: 1000 })).some((i) => i.trackerUri === run.uri), 'shown while public')
+})
+
+await check('Following reads a long follow list in parts of 100 (every URL under 8 KB), the same rows as one read', async () => {
+  const followees = [...new Set([...(social.repos[PREVIEW_DID]?.['to.atpota.tracker.follow'] || []).map((f) => f.value.subject), ...Array.from({ length: 420 }, (_, i) => S.crowdPerson(i).did)])]
+  ok(followees.length > 300, `followees ${followees.length}`)
+  const long = await withAppView(av, async () => {
+    const r = await feed.loadFollowingFeed({ did: PREVIEW_DID, followees, blockedDids: BLOCKED_DIDS, limit: 40 })
+    const reads = appViewUrls.filter((u) => u.includes('/trackerapp_feed_entries?'))
+    eq(reads.length, Math.ceil(r.followingCount / feed.FOLLOW_CHUNK), 'reads')
+    ok(reads.every((u) => u.length < 8192), `longest ${Math.max(...reads.map((u) => u.length))}`)
+    return r
+  })
+  eq(long.items.length, 40, 'a full page')
+  // The same newest 40 as filtering one big read by hand.
+  const blocked = await feed.loadBlockExclusion(PREVIEW_DID, BLOCKED_DIDS)
+  const want = av.views.trackerapp_feed_entries
+    .filter((e) => e.backfill === false && followees.includes(e.did) && !blocked.has(e.did))
+    .sort((a, b) => Date.parse(b.indexed_at) - Date.parse(a.indexed_at) || (a.uri < b.uri ? 1 : -1))
+    .slice(0, 40)
+    .map((e) => e.uri)
+  eq(long.items.map((i) => i.id), want, 'newest first, merged')
+  // And the next page carries on from the cursor.
+  const next = await feed.loadFollowingFeed({ did: PREVIEW_DID, followees, blockedDids: BLOCKED_DIDS, limit: 40, before: long.items.at(-1).cursor })
+  ok(next.items.length > 0 && !next.items.some((i) => want.includes(i.id)), 'page two')
+})
+
+await check('challenge standings come leaders first by the board measure (score), so a cut-off board keeps its top', async () => {
+  const autumn = base.snapshot.challenges.find((c) => c.value.name === 'Autumn kilometres')
+  const top = await challenges.loadChallengeStandings(autumn.uri, { limit: 2 })
+  eq(top.rows.map((r) => [r.participant_handle.split('.')[0], r.total]), [['jonasberg', 583], ['miraokafor', 520]])
+  const read = base.snapshot.challenges.find((c) => c.value.name === 'Read every day')
+  const rows = (await challenges.loadChallengeStandings(read.uri)).rows
+  const measure = rows[0]?.rank_by === 'days_logged' ? 'days_logged' : 'total'
+  ok(rows.length > 1, 'rows')
+  ok(rows.every((r, i) => i === 0 || Number(rows[i - 1][measure]) >= Number(r[measure])), `ordered by ${measure}`)
+})
+
+await check("a profile's week is one lean read (blocks, then the entries dated Monday on), the same figures as paging the feed", async () => {
+  const mon = '2026-10-12'
+  const lean = await withAppView(av, async () => {
+    const r = await feed.loadUserWeek({ did: MIRA, from: mon, viewerDid: PREVIEW_DID, blockedDids: BLOCKED_DIDS })
+    eq(appViewUrls.map((u) => new URL(u).pathname.split('/').pop()), ['trackerapp_block_records', 'trackerapp_feed_entries'], 'requests')
+    return r
+  })
+  eq(lean.partial, false, 'whole')
+  const paged = (await feed.loadUserFeed({ did: MIRA, viewerDid: PREVIEW_DID, blockedDids: BLOCKED_DIDS, limit: 1000 })).filter((i) => i.date >= mon)
+  const key = (i) => `${i.trackerUri}|${i.date}|${i.value}|${i.note}`
+  eq(lean.items.map(key).sort(), paged.map(key).sort(), 'the same entries')
+  const run = trackerOf('mira', 'Run')
+  eq(lean.items.filter((i) => i.trackerUri === run.uri).reduce((a, i) => a + i.value, 0), 321, 'Run 32.1 km')
+  eq((await feed.loadUserWeek({ did: MIRA, from: mon, limit: 3 })).partial, true, 'a capped read says partial')
+  eq((await feed.loadUserWeek({ did: BLOCKER, from: mon, viewerDid: PREVIEW_DID, blockedDids: BLOCKED_DIDS })).items, [], 'a blocked pair')
+})
+
+await check('supporters: a client reads did and status of the active rows only (sql/025); the Stripe ids answer 400', async () => {
+  const all = await from('trackerapp_supporters').select('*')
+  ok(all.data.length > 0 && all.data.every((r) => r.status === 'active' && Object.keys(r).sort().join() === 'did,status'), JSON.stringify(all.data))
+  const ids = await from('trackerapp_supporters').select('did,stripe_customer')
+  eq(ids.error?.code, '42703', 'stripe_customer')
 })
 
 // A stranger (signed out, P6.19): no viewer, so nobody's blocks are theirs.

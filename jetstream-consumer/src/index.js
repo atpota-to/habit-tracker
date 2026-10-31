@@ -1,83 +1,55 @@
 // index.js
-// Entrypoint: wires the firehose -> router -> batch writer, plus background
-// handle resolution, cursor persistence, stats, and graceful shutdown.
+// Entrypoint: wires the firehose -> router -> batch writer, plus handle
+// resolution, account events, cursor persistence, stats, and graceful shutdown.
 
 import { config, assertConfig } from './config.js';
 import { logger } from './logger.js';
 import { BY_NSID, WANTED_COLLECTIONS, ALL_TABLES } from './collections.js';
-import { recordCursor, flushCursor } from './cursor.js';
-import { buildRow, makeUri } from './mapper.js';
-import { enqueueUpsert, enqueueDelete, startWriter, stopWriter, getStats, resetStats } from './db.js';
-import { resolveHandle, onIdentity, isTracked } from './resolver.js';
+import { recordCursor, flushCursor, holdCursor, releaseCursor } from './cursor.js';
+import { startWriter, stopWriter, getStats, resetStats } from './db.js';
+import { ingestCommit } from './ingest.js';
+import { onIdentity, isTracked } from './resolver.js';
+import { onAccount, startAccounts, stopAccounts } from './accounts.js';
 import { connectJetstream } from './jetstream.js';
 
 assertConfig();
-
-// --- delete de-dup (the firehose replays deletes on reconnect) ---------------
-const recentDeletes = new Map(); // uri -> ts
-function isDuplicateDelete(uri) {
-  const now = Date.now();
-  const last = recentDeletes.get(uri);
-  if (last && now - last < config.deleteDedupWindowMs) return true;
-  recentDeletes.set(uri, now);
-  if (recentDeletes.size > config.deleteCacheMax) {
-    for (const [u, ts] of recentDeletes) {
-      if (now - ts > config.deleteDedupWindowMs) recentDeletes.delete(u);
-    }
-  }
-  return false;
-}
 
 // --- counters ----------------------------------------------------------------
 let received = 0;
 let matched = 0;
 
 // --- event router ------------------------------------------------------------
+// Each event holds its time_us against the saved cursor while it is handled
+// (a create waits on its handle), and each row it enqueues holds it until
+// written, so the cursor never passes an event whose rows aren't in the
+// database yet. Deletes are never de-duplicated: ingest.js orders every
+// commit by its repo revision instead.
 async function onEvent(event) {
   received++;
-  if (event.time_us) recordCursor(event.time_us);
-
-  if (event.kind === 'identity') {
-    const did = event.identity?.did;
-    const handle = event.identity?.handle;
-    if (did && handle && isTracked(did)) await onIdentity(did, handle);
-    return;
-  }
-
-  if (event.kind !== 'commit') return;
-
-  const def = BY_NSID.get(event.commit.collection);
-  if (!def) return;
-
-  const { operation, rkey, record } = event.commit;
-  const { did } = event;
-
-  if (operation === 'delete') {
-    const uri = makeUri(did, def.nsid, rkey);
-    if (isDuplicateDelete(uri)) return;
-    matched++;
-    enqueueDelete({ table: def.table, uri });
-    logger.debug('Delete', { collection: def.nsid, uri });
-    return;
-  }
-
-  // create / update — resolve the handle BEFORE saving so the row lands correct.
-  if (def.filter && !def.filter(record)) return;
-  matched++;
-  const handle = await resolveHandle(did, def.table);
-  enqueueUpsert(buildRow(def, event, handle));
-  logger.debug('Upsert queued', { collection: def.nsid, op: operation, did, handle });
-
-  // Derived notifications (challenge invites/joins, comment replies). Each
-  // notify() returns ready-to-upsert rows for trackerapp_notifications, keyed by
-  // a synthetic `key`. Self-notifications (recipient === author) are skipped.
-  if (def.notify) {
-    const uri = makeUri(did, def.nsid, rkey);
-    for (const n of def.notify({ record, did, handle, uri })) {
-      if (n && n.recipient_did && n.recipient_did !== did) {
-        enqueueUpsert({ table: 'trackerapp_notifications', conflictKey: 'key', key: n.key, row: n });
-      }
+  const t = event.time_us ?? null;
+  holdCursor(t);
+  if (t != null) recordCursor(t);
+  try {
+    if (event.kind === 'identity') {
+      const did = event.identity?.did;
+      const handle = event.identity?.handle;
+      if (did && isTracked(did)) await onIdentity(did, handle);
+      return;
     }
+
+    if (event.kind === 'account') {
+      onAccount(event.account, t);
+      return;
+    }
+
+    if (event.kind !== 'commit') return;
+
+    const def = BY_NSID.get(event.commit?.collection);
+    if (!def) return;
+    const result = await ingestCommit(def, event.did, event.commit, { t });
+    if (result === 'upsert' || result === 'delete') matched++;
+  } finally {
+    releaseCursor(t);
   }
 }
 
@@ -93,10 +65,7 @@ function logStats() {
     received,
     matched,
     rps: (received / elapsed).toFixed(1),
-    upserts: s.upserts,
-    deletes: s.deletes,
-    errors: s.errors,
-    skipped: s.skipped,
+    ...s,
     mem_mb: mem,
   });
   received = 0;
@@ -114,6 +83,7 @@ logger.info('Starting Tracker Jetstream consumer', {
 });
 
 startWriter();
+startAccounts();
 const stream = connectJetstream({ onEvent });
 
 if (config.statsIntervalMs > 0) {
@@ -129,8 +99,9 @@ async function shutdown(signal) {
   logger.info('Shutting down', { signal });
   if (statsTimer) clearInterval(statsTimer);
   stream.close();
-  await stopWriter(); // flushes remaining rows
-  flushCursor();
+  stopAccounts();
+  await stopWriter(); // waits for the flush in progress, then writes what is left
+  flushCursor(); // at or before anything still unwritten
   logger.info('Shutdown complete');
   process.exit(0);
 }

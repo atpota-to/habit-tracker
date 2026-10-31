@@ -23,6 +23,7 @@ import * as O from '../src/utils/friendsOccurrences.js'
 import * as B from '../src/utils/friendsBluesky.js'
 import { PROFILE_TABS as ROUTED_TABS, parseRecordRoute } from '../src/utils/permalinks.js'
 import { notificationTitle } from '../src/utils/youNotifications.js'
+import { readOccurrences } from '../src/hooks/usePeopleStreak.js'
 
 let passed = 0
 let failed = 0
@@ -502,6 +503,53 @@ check('the streak shows only when its owner chose to (D-10, D-16)', () => {
   const st = P.bestStreak(true, config, S.checkinRecords, NOW)
   ok(st && st.length >= 23, `the evening's 23 days (got ${st?.length})`)
   eq(st.unit, 'day')
+})
+
+// Someone else's streak is read off their PDS (hooks/usePeopleStreak.js). The
+// listing runs by rkey, `<id>-<date>-<n>`: a plain read of the first pages
+// holds one check-in's history only, so each check-in is read from its own
+// newest day. 600 days of Morning and Evening, Morning missed 3 to 6 days ago.
+const streakRead = await (async () => {
+  const pad = (n) => String(n).padStart(2, '0')
+  const dayOf = (back) => {
+    const d = new Date(NOW.getFullYear(), NOW.getMonth(), NOW.getDate() - back, 12)
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
+  }
+  const config = { checkins: ['morning', 'evening', 'eve'].map((id) => ({ id, name: id, trackers: [`at://x/${TRACKER_COLLECTIONS.number}/${id}`], schedule: { kind: 'times', count: 1 } })) }
+  const records = []
+  for (let back = 0; back < 600; back++) {
+    const date = dayOf(back)
+    for (const id of ['morning', 'evening']) {
+      if (id === 'morning' && back >= 3 && back <= 6) continue
+      records.push({ uri: `at://x/${TRACKER_COLLECTIONS.checkin}/${id}-${date}-1`, value: { checkin: id, date, n: 1, answered: [`at://x/${TRACKER_COLLECTIONS.number}/${id}`], skipped: [], startedAt: `${date}T08:00:00Z`, finishedAt: `${date}T08:01:00Z` } })
+    }
+  }
+  const rk = (r) => r.uri.split('/').pop()
+  const listing = [...records].sort((a, b) => (rk(a) < rk(b) ? 1 : -1))
+  let calls = 0
+  // A PDS page: rkeys below the cursor, newest first, 100 at most.
+  const listPage = async (cursor) => {
+    calls++
+    const rows = listing.filter((r) => !cursor || rk(r) < cursor).slice(0, 100)
+    return { records: rows, cursor: rows.length === 100 ? rk(rows[99]) : undefined }
+  }
+  const latest = O.dayAfter(dayOf(0))
+  const read = await readOccurrences(listPage, O.checkinIds({ value: config }), latest)
+  const readCalls = calls
+  const all = await readOccurrences(listPage, O.checkinIds({ value: config }), latest, { pages: 7 })
+  return { config, records, listing, read, readCalls, all }
+})()
+
+check('a profile streak reads each check-in from its own newest day (usePeopleStreak)', () => {
+  const { config, records, listing, read, readCalls, all } = streakRead
+  eq(P.bestStreak(true, config, records, NOW), { length: 600, unit: 'day' }, 'every record: the evening’s 600 days')
+  eq(P.bestStreak(true, config, listing.slice(0, 500), NOW), { length: 3, unit: 'day' }, 'the first 500 by rkey are all mornings (the old read)')
+  ok(read.some((r) => r.uri.includes('/evening-')) && read.some((r) => r.uri.includes('/morning-')), 'both check-ins are read')
+  ok(read.every((r) => !r.uri.includes('/eve-')), 'a check-in named like the start of another reads only its own')
+  eq(P.bestStreak(true, config, read, NOW), { length: 500, unit: 'day' }, 'five pages a check-in: the evening’s newest 500 days, not the morning’s 3')
+  ok(readCalls <= 3 * 5, `a few pages a check-in, at most (${readCalls} pages)`)
+  eq(all.length, records.length, 'with room for it, every occurrence once (each read stops where the next id begins)')
+  eq(P.bestStreak(true, config, all, NOW), { length: 600, unit: 'day' }, 'and the whole streak')
 })
 
 const rowOf = (t) => ({ uri: t.uri, did: PREVIEW_DID, handle: 'alexrivera.bsky.social', kind: t.substrate, name: t.value.name, record: t.value })

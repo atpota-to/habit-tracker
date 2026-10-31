@@ -1,16 +1,37 @@
 // db.js
 // Supabase client + a small batch writer.
 //
-// Matched records are buffered per-table and flushed on a timer or when the
-// buffer fills. Within a flush, entries are de-duplicated by their conflict key
-// (last write wins) — this both reduces writes and avoids Postgres's
-// "ON CONFLICT DO UPDATE cannot affect row a second time" error when the same
-// uri shows up twice in one batch (e.g. rapid like/unlike).
+// Matched records are buffered and flushed on a timer or when the buffer
+// fills. Four kinds of work, applied in this order within a flush:
+//   1. account purges (an account deleted, taken down, suspended or
+//      deactivated: every row it wrote, through trackerapp_purge_accounts);
+//   2. notification prunes (the notifications a deleted or edited record no
+//      longer derives, by the record's uri: reason_uri);
+//   3. deletes, by uri;
+//   4. upserts, by conflict key.
+// The buffer holds one entry per conflict key (last write wins), which both
+// cuts writes and avoids "ON CONFLICT DO UPDATE cannot affect row a second
+// time". Anything enqueued after a purge or a prune is newer than it, and
+// running purges and prunes first keeps it.
+//
+// Failures:
+//   * a row Postgres refuses (bad input, a constraint: SQLSTATE classes 21,
+//     22, 23, 54) fails its whole batch, so the batch is split in halves and
+//     retried down to the one row, which alone is dropped and logged;
+//   * a passing failure (an outage, a timeout, a missing column a migration
+//     will add) keeps everything not yet written buffered, and the next try
+//     waits longer each time (up to retryMaxMs); past maxBufferedRows the
+//     oldest waiting rows are dropped;
+//   * a missing table drops its rows and is asked about again after
+//     missingTableRecheckMs, so applying the migration needs no restart.
+// Each entry holds its event's time_us against the saved cursor (cursor.js)
+// until it is written or dropped, so a restart replays whatever was waiting.
 
 import { createClient } from '@supabase/supabase-js';
 import WebSocket from 'ws';
 import { config } from './config.js';
 import { logger } from './logger.js';
+import { holdCursor, releaseCursor } from './cursor.js';
 
 // Node 18 has no global WebSocket; recent supabase-js refuses to init without it
 // (it's only needed for Realtime, which we don't use). Polyfill from `ws`.
@@ -19,29 +40,61 @@ if (typeof globalThis.WebSocket === 'undefined') {
 }
 
 // All AppView tables live in the dedicated `trackerapp` Postgres schema, so
-// default every query there — the registry's table names (trackerapp_*) then
+// default every query there: the registry's table names (trackerapp_*) then
 // resolve to trackerapp.trackerapp_*. The schema must be in the project's API
 // "Exposed schemas" list for PostgREST to accept these writes.
-const supabase = createClient(config.supabaseUrl, config.supabaseKey, {
-  auth: { persistSession: false },
-  db: { schema: 'trackerapp' },
-});
+let supabase = null;
+function client() {
+  if (!supabase) {
+    supabase = createClient(config.supabaseUrl, config.supabaseKey, {
+      auth: { persistSession: false },
+      db: { schema: 'trackerapp' },
+    });
+  }
+  return supabase;
+}
+/** For tests: answer every query with `fake` (a supabase-js lookalike). */
+export function _setClient(fake) {
+  supabase = fake;
+}
 
-// table -> Map(key -> entry). entry = { op:'upsert'|'delete', conflictKey, row, uri }
+const NOTIFICATIONS = 'trackerapp_notifications';
+const PURGE_RPC = 'trackerapp_purge_accounts';
+
+// table -> Map(key -> entry). entry = { op:'upsert'|'delete', conflictKey, row, uri, t }
 const buffers = new Map();
-let buffered = 0;
-let flushing = false;
+// reason_uri -> { keep: Set(key), t }
+const prunes = new Map();
+// did -> { status, t }
+const purges = new Map();
+
+let inFlight = null;
+let retryAt = 0;
+let retryDelay = 0;
 let timer = null;
 
-// Tables that don't exist yet: warn once, then silently skip.
-const missingTables = new Set();
+// Tables (and the purge function) seen missing: name -> when. Skipped until
+// missingTableRecheckMs has passed, then tried again.
+const missing = new Map();
 
-const stats = { upserts: 0, deletes: 0, errors: 0, skipped: 0 };
+const stats = { upserts: 0, deletes: 0, pruned: 0, purged: 0, errors: 0, skipped: 0, retries: 0, dropped: 0 };
 export function getStats() {
   return { ...stats };
 }
 export function resetStats() {
-  stats.upserts = stats.deletes = stats.errors = stats.skipped = 0;
+  for (const k of Object.keys(stats)) stats[k] = 0;
+}
+
+function isMissing(name) {
+  const since = missing.get(name);
+  if (since == null) return false;
+  if (Date.now() - since < config.missingTableRecheckMs) return true;
+  missing.delete(name); // ask again
+  return false;
+}
+function markMissing(name, what = 'Table') {
+  if (!missing.has(name)) logger.warn(`${what} does not exist: skipping, asking again later`, { name, inMs: config.missingTableRecheckMs });
+  missing.set(name, Date.now());
 }
 
 function bufferFor(table) {
@@ -53,60 +106,150 @@ function bufferFor(table) {
   return b;
 }
 
-export function enqueueUpsert({ table, conflictKey, key, row }) {
-  if (missingTables.has(table)) {
+/** Everything waiting to be written. */
+export function pendingCount() {
+  let n = prunes.size + purges.size;
+  for (const b of buffers.values()) n += b.size;
+  return n;
+}
+
+/** Is a purge of `did` waiting (or being written)? */
+export function hasPendingPurge(did) {
+  return purges.has(did) || inFlightPurges.has(did);
+}
+const inFlightPurges = new Set();
+
+function put(table, key, entry) {
+  const b = bufferFor(table);
+  const had = b.get(key);
+  if (had) finish([had]);
+  b.set(key, entry);
+}
+
+export function enqueueUpsert({ table, conflictKey, key, row, t = null }) {
+  if (isMissing(table)) {
     stats.skipped++;
     return;
   }
-  bufferFor(table).set(key, { op: 'upsert', conflictKey, row, uri: row.uri });
-  buffered++;
+  holdCursor(t);
+  put(table, key, { op: 'upsert', conflictKey, row, uri: row.uri, t });
   maybeFlush();
 }
 
-export function enqueueDelete({ table, uri }) {
-  if (missingTables.has(table)) {
+export function enqueueDelete({ table, uri, key = uri, t = null }) {
+  if (isMissing(table)) {
     stats.skipped++;
     return;
   }
-  // Keyed by uri so a delete supersedes a buffered upsert of the same record.
-  bufferFor(table).set(uri, { op: 'delete', uri });
-  buffered++;
+  holdCursor(t);
+  // Keyed like the upsert of the same record, so the later of the two wins.
+  put(table, key, { op: 'delete', uri, t });
+  maybeFlush();
+}
+
+/**
+ * Remove the notifications derived from `reasonUri`, except `keep` (their
+ * keys). Buffered notification upserts it would remove are dropped now.
+ */
+export function enqueuePrune({ reasonUri, keep = [], t = null }) {
+  if (isMissing(NOTIFICATIONS)) {
+    stats.skipped++;
+    return;
+  }
+  const keepSet = new Set(keep);
+  holdCursor(t);
+  const had = prunes.get(reasonUri);
+  if (had) finish([had]);
+  prunes.set(reasonUri, { keep: keepSet, t });
+  const b = buffers.get(NOTIFICATIONS);
+  if (b) {
+    for (const [k, e] of b) {
+      if (e.op === 'upsert' && e.row?.reason_uri === reasonUri && !keepSet.has(k)) {
+        b.delete(k);
+        finish([e]);
+      }
+    }
+  }
+  maybeFlush();
+}
+
+const byAccount = (did) => (table, e) =>
+  table === NOTIFICATIONS ? e.row?.actor_did === did : e.row?.did === did || (e.op === 'delete' && String(e.uri).startsWith(`at://${did}/`));
+
+/** Purge every row `did` wrote (its account is gone or inactive). */
+export function enqueuePurge({ did, status, t = null }) {
+  if (!did) return;
+  holdCursor(t);
+  const had = purges.get(did);
+  if (had) finish([had]);
+  purges.set(did, { status: status || null, t });
+  // Its buffered writes are older than the purge: drop them.
+  const theirs = byAccount(did);
+  for (const [table, b] of buffers) {
+    for (const [k, e] of b) {
+      if (theirs(table, e)) {
+        b.delete(k);
+        finish([e]);
+      }
+    }
+  }
+  for (const [r, p] of prunes) {
+    if (r.startsWith(`at://${did}/`)) {
+      prunes.delete(r);
+      finish([p]);
+    }
+  }
   maybeFlush();
 }
 
 function maybeFlush() {
-  if (buffered >= config.batchMaxRows) flush();
+  if (pendingCount() >= config.batchMaxRows) flush();
 }
+
+// ---- errors -------------------------------------------------------------------
 
 function isMissingTable(error) {
-  return error?.code === '42P01' || /Could not find the table|does not exist/i.test(error?.message || '');
+  // A missing column ("column x of relation y does not exist") is not a
+  // missing table: those rows wait for the migration.
+  if (error?.code === '42703' || error?.code === 'PGRST204') return false;
+  return error?.code === '42P01' || error?.code === 'PGRST205' || /Could not find the table|^relation .* does not exist/i.test(error?.message || '');
+}
+function isMissingFunction(error) {
+  return error?.code === '42883' || error?.code === 'PGRST202' || /Could not find the function/i.test(error?.message || '');
+}
+/** A row Postgres refuses: bad input, a constraint, too big. Retrying won't help. */
+function isDataError(error) {
+  return /^(21|22|23|54)/.test(String(error?.code || ''));
 }
 
-export async function flush() {
-  if (flushing || buffered === 0) return;
-  flushing = true;
+// ---- the flush ----------------------------------------------------------------
 
-  // Snapshot and clear buffers up front so new events accumulate cleanly.
-  const snapshot = [...buffers.entries()];
-  buffers.clear();
-  buffered = 0;
-
-  try {
-    for (const [table, entries] of snapshot) {
-      await flushTable(table, [...entries.values()]);
-    }
-  } finally {
-    flushing = false;
-    // If events piled up during the await, flush again.
-    if (buffered >= config.batchMaxRows) flush();
-  }
+/**
+ * Write everything buffered. Returns the flush in progress if one is (so a
+ * caller can await it); waits out a retry backoff unless `force`.
+ */
+export function flush({ force = false } = {}) {
+  if (inFlight) return inFlight;
+  if (pendingCount() === 0) return Promise.resolve();
+  if (!force && Date.now() < retryAt) return Promise.resolve();
+  inFlight = run()
+    .catch((err) => {
+      logger.error('Flush threw', { err: String(err?.stack || err) });
+    })
+    .finally(() => {
+      inFlight = null;
+      // If events piled up during the await, flush again.
+      if (pendingCount() >= config.batchMaxRows && Date.now() >= retryAt) flush();
+    });
+  return inFlight;
 }
 
-// PostgREST puts `in` filter values in the URL, so deletes must be chunked
-// small to stay under URI length limits (a big replay can buffer thousands).
-// Upserts go in the POST body, so they can be larger.
-const DELETE_CHUNK = 50;
-const UPSERT_CHUNK = 500;
+/** Wait for the flush in progress, if any. */
+export async function whenIdle() {
+  if (inFlight) await inFlight;
+}
+
+class Passing extends Error {}
 
 function chunk(arr, n) {
   const out = [];
@@ -114,66 +257,221 @@ function chunk(arr, n) {
   return out;
 }
 
-async function flushTable(table, entries) {
-  const deletes = entries.filter((e) => e.op === 'delete').map((e) => e.uri);
-  const upserts = entries.filter((e) => e.op === 'upsert');
+// PostgREST puts `in` filter values in the URL, so deletes must be chunked
+// small to stay under URI length limits (a big replay can buffer thousands).
+// Upserts go in the POST body, so they can be larger.
+const DELETE_CHUNK = 50;
+const KEY_CHUNK = 25; // notification keys are longer than uris
+const UPSERT_CHUNK = 500;
+const PURGE_CHUNK = 100;
 
-  // Group upserts by conflict key (normally just one group per table).
-  const groups = new Map();
-  for (const e of upserts) {
-    if (!groups.has(e.conflictKey)) groups.set(e.conflictKey, []);
-    groups.get(e.conflictKey).push(e.row);
+async function run() {
+  // Snapshot and clear up front so new events accumulate cleanly.
+  const snap = {
+    purges: [...purges],
+    prunes: [...prunes],
+    tables: [...buffers].map(([table, b]) => [table, [...b]]),
+  };
+  purges.clear();
+  prunes.clear();
+  buffers.clear();
+  for (const [did] of snap.purges) inFlightPurges.add(did);
+
+  try {
+    await writePurges(snap.purges);
+    await writePrunes(snap.prunes);
+    for (const [table, list] of snap.tables) await writeTable(table, list.map(([, e]) => e));
+    retryDelay = 0;
+    retryAt = 0;
+  } catch (err) {
+    if (!(err instanceof Passing)) logger.error('Flush threw', { err: String(err?.stack || err) });
+    stats.retries++;
+    retryDelay = Math.min(retryDelay ? retryDelay * 2 : config.batchFlushMs, config.retryMaxMs);
+    retryAt = Date.now() + retryDelay;
+    mergeBack(snap);
+    logger.warn('Write failed; keeping the rows to try again', { err: err.message, inMs: retryDelay, waiting: pendingCount() });
+  } finally {
+    inFlightPurges.clear();
   }
+}
+
+/** Written or dropped for good: let go of its cursor hold (once). */
+function finish(items) {
+  for (const e of items) {
+    if (!e || e.done) continue;
+    e.done = true;
+    releaseCursor(e.t);
+  }
+}
+
+/** Put what a failed flush didn't finish back, unless something newer replaced it. */
+function mergeBack(snap) {
+  for (const [did, p] of snap.purges) {
+    if (p.done) continue;
+    if (purges.has(did)) finish([p]);
+    else purges.set(did, p);
+  }
+  for (const [r, p] of snap.prunes) {
+    if (p.done) continue;
+    if (prunes.has(r)) finish([p]);
+    else prunes.set(r, p);
+  }
+  for (const [table, entries] of snap.tables) {
+    // The entries put back go first (they are older), then what came in
+    // during the flush.
+    const fresh = buffers.get(table) || new Map();
+    const b = new Map();
+    for (const [k, e] of entries) {
+      if (e.done) continue;
+      const purged = e.op === 'upsert' && purges.has(table === NOTIFICATIONS ? e.row?.actor_did : e.row?.did);
+      const prune = table === NOTIFICATIONS && e.op === 'upsert' ? prunes.get(e.row?.reason_uri) : null;
+      if (fresh.has(k) || purged || (prune && !prune.keep.has(k))) finish([e]);
+      else b.set(k, e);
+    }
+    for (const [k, e] of fresh) b.set(k, e);
+    buffers.set(table, b);
+  }
+  // Past the cap, drop the oldest waiting rows (the ones put back, first in
+  // each table).
+  let over = pendingCount() - config.maxBufferedRows;
+  if (over > 0) {
+    const n = over;
+    for (const b of buffers.values()) {
+      for (const [k, e] of b) {
+        if (over <= 0) break;
+        b.delete(k);
+        finish([e]);
+        over--;
+      }
+    }
+    stats.dropped += n - over;
+    logger.error('Buffer full: dropped the oldest waiting rows', { dropped: n - over, max: config.maxBufferedRows });
+  }
+}
+
+async function writePurges(list) {
+  const todo = list.map(([did, p]) => ({ did, p }));
+  if (!todo.length) return;
+  if (config.dryRun) {
+    logger.info('[dry-run] would purge accounts', { count: todo.length });
+    return finish(todo.map((x) => x.p));
+  }
+  if (isMissing(PURGE_RPC)) {
+    stats.skipped += todo.length;
+    return finish(todo.map((x) => x.p));
+  }
+  for (const part of chunk(todo, PURGE_CHUNK)) {
+    const { data, error } = await client().rpc(PURGE_RPC, { p_dids: part.map((x) => x.did), p_statuses: part.map((x) => x.p.status) });
+    if (error && isMissingFunction(error)) {
+      markMissing(PURGE_RPC, 'Function (apply sql/025)');
+      stats.skipped += todo.filter((x) => !x.p.done).length;
+      return finish(todo.map((x) => x.p));
+    }
+    if (error && !isDataError(error)) throw new Passing(`purge: ${error.message || error.code || 'failed'}`);
+    if (error) {
+      stats.errors++;
+      logger.error('Purge refused', { count: part.length, err: error.message, code: error.code });
+    } else {
+      stats.purged += part.length;
+      logger.info('Purged inactive accounts', { asked: part.length, hadRows: data });
+    }
+    finish(part.map((x) => x.p));
+  }
+}
+
+async function writePrunes(list) {
+  if (!list.length) return;
+  if (config.dryRun || isMissing(NOTIFICATIONS)) {
+    if (config.dryRun) logger.info('[dry-run] would prune notifications', { count: list.length });
+    return finish(list.map(([, p]) => p));
+  }
+  for (const part of chunk(list, DELETE_CHUNK)) {
+    const keepOf = new Map(part);
+    const { data, error } = await client().from(NOTIFICATIONS).select('key,reason_uri').in('reason_uri', part.map(([r]) => r));
+    if (error && isMissingTable(error)) {
+      markMissing(NOTIFICATIONS);
+      return finish(list.map(([, p]) => p));
+    }
+    if (error) throw new Passing(`prune read: ${error.message || error.code || 'failed'}`);
+    const stale = (data || []).filter((n) => !keepOf.get(n.reason_uri)?.keep.has(n.key)).map((n) => n.key);
+    for (const keys of chunk(stale, KEY_CHUNK)) {
+      const res = await client().from(NOTIFICATIONS).delete().in('key', keys);
+      if (res.error && !isDataError(res.error)) throw new Passing(`prune: ${res.error.message || res.error.code || 'failed'}`);
+      if (res.error) stats.errors++;
+      else stats.pruned += keys.length;
+    }
+    finish(part.map(([, p]) => p));
+  }
+}
+
+/**
+ * Send a queue of parts with `send(part)`; a part refused for its data is
+ * split in halves until the bad row is alone, then dropped. Returns false
+ * when the table turned out to be missing.
+ */
+async function sendSplitting(table, parts, send, what) {
+  const queue = [...parts];
+  while (queue.length) {
+    const part = queue.shift();
+    if (part.every((e) => e.done)) continue;
+    const { error } = await send(part);
+    if (!error) {
+      stats[what === 'delete' ? 'deletes' : 'upserts'] += part.length;
+      finish(part);
+    } else if (isMissingTable(error)) {
+      markMissing(table);
+      return false;
+    } else if (isDataError(error)) {
+      if (part.length > 1) queue.unshift(part.slice(0, part.length >> 1), part.slice(part.length >> 1));
+      else {
+        stats.errors++;
+        logger.error(`${what === 'delete' ? 'Delete' : 'Row'} refused; dropped`, { table, uri: part[0].uri, err: error.message, code: error.code });
+        finish(part);
+      }
+    } else throw new Passing(`${table} ${what}: ${error.message || error.code || 'failed'}`);
+  }
+  return true;
+}
+
+/** Write one table's entries: deletes, then upserts by conflict key. */
+async function writeTable(table, entries) {
+  const deletes = entries.filter((e) => e.op === 'delete');
+  const upserts = entries.filter((e) => e.op === 'upsert');
 
   if (config.dryRun) {
     logger.info('[dry-run] would write', { table, upserts: upserts.length, deletes: deletes.length });
     stats.upserts += upserts.length;
     stats.deletes += deletes.length;
-    return;
+    return finish(entries);
   }
 
+  const gone = () => {
+    stats.skipped += entries.filter((e) => !e.done).length;
+    finish(entries);
+  };
+  // Deletes, chunked (the uris go in the URL).
+  const del = (part) => client().from(table).delete().in('uri', part.map((e) => e.uri));
+  if (!(await sendSplitting(table, chunk(deletes, DELETE_CHUNK), del, 'delete'))) return gone();
+
+  // Upserts, grouped by conflict key (normally one group per table).
+  const groups = new Map();
+  for (const e of upserts) {
+    if (!groups.has(e.conflictKey)) groups.set(e.conflictKey, []);
+    groups.get(e.conflictKey).push(e);
+  }
   for (const [conflictKey, rows] of groups) {
-    for (const part of chunk(rows, UPSERT_CHUNK)) {
-      const { error } = await supabase.from(table).upsert(part, { onConflict: conflictKey, ignoreDuplicates: false });
-      if (error) {
-        if (isMissingTable(error)) {
-          if (!missingTables.has(table)) {
-            missingTables.add(table);
-            logger.warn('Table does not exist — skipping until it is created', { table });
-          }
-          stats.skipped += part.length;
-        } else {
-          stats.errors++;
-          logger.error('Upsert failed', { table, count: part.length, err: error.message, code: error.code });
-        }
-      } else {
-        stats.upserts += part.length;
-        logger.debug('Upserted', { table, count: part.length });
-      }
-    }
-  }
-
-  for (const part of chunk(deletes, DELETE_CHUNK)) {
-    const { error } = await supabase.from(table).delete().in('uri', part);
-    if (error) {
-      if (isMissingTable(error)) {
-        missingTables.add(table);
-      } else {
-        stats.errors++;
-        logger.error('Delete failed', { table, count: part.length, err: error.message, code: error.code });
-      }
-    } else {
-      stats.deletes += part.length;
-      logger.debug('Deleted', { table, count: part.length });
-    }
+    const up = (part) => client().from(table).upsert(part.map((e) => e.row), { onConflict: conflictKey, ignoreDuplicates: false });
+    if (!(await sendSplitting(table, chunk(rows, UPSERT_CHUNK), up, 'upsert'))) return gone();
   }
 }
 
+// ---- handles ------------------------------------------------------------------
+
 /** Update rows for a DID to a freshly-resolved handle (only where it differs). */
-export async function backfillHandle(table, did, handle) {
-  if (config.dryRun || missingTables.has(table)) return;
+export async function backfillHandle(table, did, handle, column = 'handle', didColumn = 'did') {
+  if (config.dryRun || isMissing(table)) return;
   try {
-    const { error } = await supabase.from(table).update({ handle }).eq('did', did).neq('handle', handle);
+    const { error } = await client().from(table).update({ [column]: handle }).eq(didColumn, did).neq(column, handle);
     if (error && !isMissingTable(error)) {
       logger.debug('Handle backfill failed', { table, did, err: error.message });
     }
@@ -182,14 +480,48 @@ export async function backfillHandle(table, did, handle) {
   }
 }
 
+/** The notifications an account caused carry its handle too. */
+export function backfillActorHandle(did, handle) {
+  return backfillHandle(NOTIFICATIONS, did, handle, 'actor_handle', 'actor_did');
+}
+
+/** Read rows (accounts.js asks which DIDs were purged and can come back). */
+export async function selectIn(table, column, values, columns = column) {
+  if (!values.length) return { data: [], error: null };
+  if (isMissing(table)) return { data: [], error: null };
+  const res = await client().from(table).select(columns).in(column, values);
+  if (res.error && isMissingTable(res.error)) {
+    markMissing(table);
+    return { data: [], error: null };
+  }
+  return res;
+}
+
+/** Delete rows by one column (accounts.js clears a re-read account). */
+export async function deleteIn(table, column, values) {
+  if (!values.length || config.dryRun) return { error: null };
+  return client().from(table).delete().in(column, values);
+}
+
+// ---- lifecycle ----------------------------------------------------------------
+
 export function startWriter() {
   if (timer) return;
-  timer = setInterval(flush, config.batchFlushMs);
+  timer = setInterval(() => flush(), config.batchFlushMs);
   if (timer.unref) timer.unref();
 }
 
-export async function stopWriter() {
+/** Stop the timer and write what is left: waits for the flush in progress, then tries again. */
+export async function stopWriter({ deadlineMs = 10000 } = {}) {
   if (timer) clearInterval(timer);
   timer = null;
-  await flush();
+  const until = Date.now() + deadlineMs;
+  while (Date.now() < until) {
+    await whenIdle();
+    const before = pendingCount();
+    if (before === 0) return;
+    await flush({ force: true });
+    if (pendingCount() >= before) break; // no progress (a passing failure): leave it for the replay
+  }
+  if (pendingCount()) logger.warn('Stopping with rows unwritten; the saved cursor replays them', { waiting: pendingCount() });
 }

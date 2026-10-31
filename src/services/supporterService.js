@@ -33,14 +33,17 @@ function postForm(action, fields) {
 }
 
 // Begin a supporter subscription. `plan` is a plan name the backend maps to a
-// Stripe price ("monthly" | "yearly"). Redirects to Stripe Checkout.
+// Stripe price ("monthly" | "yearly"). Redirects to Stripe Checkout. The
+// backend reads the account off the session token (sent as a form field, as
+// for the portal), never off a DID the page sends; the handle is only shown.
 export function startCheckout(oauthClient, plan) {
   if (!BACKEND_URL) throw new Error('Support is not configured (VITE_BACKEND_URL).')
-  const session = oauthClient?.session
+  const token = oauthClient?.sessionToken
+  if (!token) throw new Error('Not signed in.')
   postForm(`${BACKEND_URL}/api/stripe/create-checkout-session`, {
     plan,
-    user_did: session?.did || '',
-    user_handle: session?.handle || '',
+    session_token: token,
+    user_handle: oauthClient?.session?.handle || '',
   })
 }
 

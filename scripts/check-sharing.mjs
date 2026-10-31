@@ -44,6 +44,8 @@ const T = await import('../src/utils/shareText.js')
 const C = await import('../src/utils/shareCompose.js')
 const B = await import('../src/utils/shareBoard.js')
 const L = await import('../src/utils/shareLog.js')
+const { goalReached } = await import('../src/utils/metrics.js')
+const { deriveGoalStatus } = await import('../src/utils/goals.js')
 const { readFileSync } = await import('node:fs')
 const { postBudget, utf8Len, POST_MAX_GRAPHEMES } = await import('../src/utils/richtext.js')
 const { shareUrl, ogImageUrl } = await import('../src/utils/og.js')
@@ -284,6 +286,39 @@ await check('shareLog: the other figures', () => {
   eq(T.accountabilityPost({ name: 'Weight', substrate: 'number', figure: wf }).message, 'Logged Weight: 71.4 kg', 'a reading post')
   eq(L.logShareFigure(run, [], { valueScaled: 102 }).valueText, '10.2 km', 'a record: that one value')
   eq(L.logShareFigure(tracker('Garden log'), [], { now }), { valueText: '', period: '', total: false, streak: 0 }, 'a list: no figure')
+})
+
+await check('goalReached: "Hit the goal" fires only when the goal engine says met', () => {
+  // A week of 3 km a day, Monday 26 Oct to Saturday 31 Oct 2026.
+  const at = new Date(2026, 9, 31, 12)
+  const key = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+  const days = (from, to, value) => {
+    const out = []
+    for (let d = from; d <= to; d++) out.push({ value: { date: key(new Date(2026, 9, d)), value } })
+    return out
+  }
+  const km = { substrate: 'number', value: { name: 'Run', inputMethod: 'value', scale: 1, unit: 'km', goal: { type: 'reach', aggregation: 'sum', direction: 'increase', targetValue: 200, period: 'week', scope: 'current' } } }
+  const fiveDays = [...days(1, 25, 30), ...days(26, 30, 30)]
+  eq(deriveGoalStatus(km, fiveDays, { now: at }).label, '15 / 20 km', 'the week so far')
+  ok(goalReached(km, fiveDays, { now: at }) === false, '15 of 20 km this week is not the goal, whatever the month adds up to')
+  ok(goalReached(km, [...fiveDays, ...days(31, 31, 60)], { now: at }) === true, '21 km this week is')
+  const darts = { substrate: 'game', value: { name: 'Darts', goal: { type: 'reach', basis: 'count', targetValue: 10 } } }
+  const match = (d) => ({ value: { date: key(new Date(2026, 9, d)), value: 21, endedAt: 'x', result: 'win' } })
+  ok(goalReached(darts, [match(30)], { now: at }) === false, 'a game counts matches: one match scoring 21 is not 10 matches')
+  ok(goalReached(darts, Array.from({ length: 10 }, (_, i) => match(20 + i)), { now: at }) === true, 'ten matches are')
+  const weight = { substrate: 'number', value: { name: 'Weight', inputMethod: 'value', scale: 1, unit: 'kg', goal: { type: 'reach', aggregation: 'latest', direction: 'decrease', targetValue: 700 } } }
+  ok(goalReached(weight, [], { now: at }) === false, 'nothing weighed yet is not "down to 70 kg"')
+  ok(goalReached({ value: { goal: { type: 'streak', cadence: { frequency: 'daily' } } } }, days(1, 31, 1)) === false, 'a streak never "reaches"')
+})
+
+await check('accountabilityPost: a streak names its cadence', () => {
+  const week = T.accountabilityPost({ name: 'Gym', substrate: 'number', event: 'streak', figure: { streak: 7, streakUnit: 'week' } })
+  eq(week.message, '7-week streak on Gym.', 'the post')
+  eq(week.embed.external.title, '7-week streak: Gym', 'the card')
+  eq(params(week.link).get('unit'), 'weeks', 'the OG unit')
+  eq(T.accountabilityPost({ name: 'Gym', substrate: 'number', figure: { valueText: '1', streak: 4, streakUnit: 'month' } }).message, 'Logged Gym: 1 · 4-month streak', 'a log carrying the streak')
+  const day = T.accountabilityPost({ name: 'Stretch', substrate: 'number', event: 'streak', figure: { streak: 30 } })
+  eq([day.message, params(day.link).get('unit')], ['30-day streak on Stretch.', 'days'], 'no unit given: days')
 })
 
 await check('accountabilityPost: "Include the figure" off leaves every figure out', () => {

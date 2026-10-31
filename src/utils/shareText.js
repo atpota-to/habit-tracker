@@ -21,16 +21,22 @@ import { APP_NAME, APP_TAGLINE as TAGLINE } from '../constants/app.js'
 // the one place D-14 names the app.
 export { APP_NAME }
 
+// The periods a streak counts in (metrics.js#PERIOD_LABEL's words).
+const STREAK_UNITS = new Set(['day', 'week', 'month', 'year'])
+
 // Accountability post body. `event` selects the framing — a routine log, a goal
 // reached, a new personal record, or a streak milestone. `valueText` is the
-// already-formatted datapoint (e.g. "5 km"), `streak` an optional day count.
+// already-formatted datapoint (e.g. "5 km"), `streak` an optional count of
+// periods, each a `streakUnit` ('day' | 'week' | 'month' | 'year', the goal's
+// cadence; a day without one), so a weekly streak reads "7-week streak".
 // `period` names the window a total covers ("this week": "Run this week: 14.1
 // of 20 km"); `total` marks a running total with no window ("Run so far: …"),
 // so a sum is never worded as if it were one log. `includeStreak: false` is
 // the settings' "Include the figure" off: the post names the tracker and
 // carries no figure at all (no value, no streak, no count).
-export function logPostText({ trackerName, kind, valueText, streak, note, custom, includeStreak = true, event = 'log', period = '', total = false } = {}) {
+export function logPostText({ trackerName, kind, valueText, streak, streakUnit = 'day', note, custom, includeStreak = true, event = 'log', period = '', total = false } = {}) {
   const lines = []
+  const per = STREAK_UNITS.has(streakUnit) ? streakUnit : 'day'
   if (custom && String(custom).trim()) lines.push(String(custom).trim())
   const name = trackerName || 'my tracker'
   const figure = includeStreak !== false
@@ -41,12 +47,12 @@ export function logPostText({ trackerName, kind, valueText, streak, note, custom
   } else if (event === 'record') {
     lines.push(`New best on ${name}${val ? `: ${val}` : ''}.`)
   } else if (event === 'streak') {
-    lines.push(figure && streak ? `${streak}-day streak on ${name}.` : `Kept my streak going on ${name}.`)
+    lines.push(figure && streak ? `${streak}-${per} streak on ${name}.` : `Kept my streak going on ${name}.`)
   } else if (kind === 'time') {
     // `valueText` is an already-formatted duration (formatDuration) when the
     // caller supplies one; without it the post still reads honestly.
     let head = val ? `${val} of ${name} today` : `Logged time on ${name} today`
-    if (figure && streak >= 2) head += ` · ${streak}-day streak`
+    if (figure && streak >= 2) head += ` · ${streak}-${per} streak`
     lines.push(head)
   } else if (kind === 'list') {
     const snippet = note ? `: “${String(note).replace(/\s+/g, ' ').trim().slice(0, 140)}”` : ''
@@ -55,7 +61,7 @@ export function logPostText({ trackerName, kind, valueText, streak, note, custom
     lines.push(`Milestone done on ${name}${val ? ` (${val})` : ''}.`)
   } else {
     let head = !val ? `Logged ${name}` : when ? `${name}${when}: ${val}` : total ? `${name} so far: ${val}` : `Logged ${name}: ${val}`
-    if (figure && streak >= 2) head += ` · ${streak}-day streak`
+    if (figure && streak >= 2) head += ` · ${streak}-${per} streak`
     lines.push(head)
   }
   return lines.join('\n')
@@ -65,13 +71,14 @@ export function logPostText({ trackerName, kind, valueText, streak, note, custom
 // tune the card copy; `image` (optional) is a pre-uploaded thumb blob ref.
 // `period` follows the figure ("14.1 of 20 km this week"); `nameOnly` (the
 // figure turned off) keeps every figure off the card too.
-export function logCardEmbed({ link, trackerName, event = 'log', valueText, streak, image, period = '', nameOnly = false }) {
+export function logCardEmbed({ link, trackerName, event = 'log', valueText, streak, streakUnit = 'day', image, period = '', nameOnly = false }) {
   const name = trackerName || 'My tracker'
   const val = nameOnly ? '' : valueText
+  const per = STREAK_UNITS.has(streakUnit) ? streakUnit : 'day'
   let title = `${name} · ${APP_NAME}`
   if (event === 'goal') title = `Goal reached: ${name}`
   else if (event === 'record') title = `Personal record: ${name}`
-  else if (event === 'streak') title = nameOnly || !streak ? `Streak: ${name}` : `${streak}-day streak: ${name}`
+  else if (event === 'streak') title = nameOnly || !streak ? `Streak: ${name}` : `${streak}-${per} streak: ${name}`
   return externalEmbed({
     uri: link,
     title,
@@ -83,7 +90,8 @@ export function logCardEmbed({ link, trackerName, event = 'log', valueText, stre
 /**
  * A tracker's accountability post (auto-share and its previews), whole:
  * `{ message, embed, link, ogImageUrl }`. The figure comes from
- * utils/shareLog.js#logShareFigure (`{ valueText, period, total, streak }`);
+ * utils/shareLog.js#logShareFigure (`{ valueText, period, total, streak,
+ * streakUnit }`, the unit 'day' when it names none);
  * `share` is the tracker's share config (or a draft of it, for Preview):
  * its `message` heads the post and `includeStreak: false` leaves every
  * figure out, from the text, the card and the OG image alike. The link goes
@@ -92,12 +100,13 @@ export function logCardEmbed({ link, trackerName, event = 'log', valueText, stre
 export function accountabilityPost({ name, substrate, event = 'log', figure = {}, note, share = null, handle, ref, to = '/' } = {}) {
   const nameOnly = share?.includeStreak === false
   const title = String(name || '').trim() || 'My tracker'
-  const { valueText = '', period = '', total = false, streak = 0 } = figure || {}
+  const { valueText = '', period = '', total = false, streak = 0, streakUnit = 'day' } = figure || {}
+  const per = STREAK_UNITS.has(streakUnit) ? streakUnit : 'day'
   const og = { kind: event, title, handle: handle || undefined, subtitle: 'Public accountability on the AT Protocol' }
   if (!nameOnly) {
     if (event === 'streak' && streak) {
       og.value = String(streak)
-      og.unit = 'days'
+      og.unit = streak === 1 ? per : `${per}s`
     } else if (valueText) {
       og.value = period ? `${valueText} ${period}` : valueText
     }
@@ -110,12 +119,13 @@ export function accountabilityPost({ name, substrate, event = 'log', figure = {}
     period,
     total,
     streak,
+    streakUnit: per,
     note,
     event,
     custom: share?.message,
     includeStreak: !nameOnly,
   })
-  const embed = logCardEmbed({ link, trackerName: name, event, valueText, period, streak, nameOnly })
+  const embed = logCardEmbed({ link, trackerName: name, event, valueText, period, streak, streakUnit: per, nameOnly })
   return { message, embed, link, ogImageUrl: ogImageUrl(og) }
 }
 

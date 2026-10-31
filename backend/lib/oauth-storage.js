@@ -6,7 +6,42 @@
 
 const { getSupabaseClient, isSupabaseAvailable } = require('./supabase');
 const crypto = require('crypto');
+const { AsyncLocalStorage } = require('async_hooks');
 const { TtlCache } = require('./ttl-cache');
+
+// Which run of the session critical section a store read belongs to. See
+// requestLock below: an optimistic run (`locked: false`) is handed the stored
+// session without its refresh token, so it can read but never refresh.
+const sessionScope = new AsyncLocalStorage();
+// Token sets handed out without their refresh token, to whether they were near
+// expiry. Keyed by the copy itself, so it travels with the value through the
+// library and is gone with it.
+const withheldTokenSets = new WeakMap();
+// The library refreshes in 'auto' mode once a token expires within 10s plus up
+// to 30s of jitter (session-getter.js#isStale). Inside this window a read waits
+// on the lock, as every read did before, so it never races a refresh.
+const REFRESH_WINDOW_MS = 60 * 1000;
+
+function expiresSoon(tokenSet) {
+  if (tokenSet.expires_at == null) return false; // the library never refreshes these on its own
+  const at = new Date(tokenSet.expires_at).getTime();
+  return !Number.isFinite(at) || at < Date.now() + REFRESH_WINDOW_MS;
+}
+
+/**
+ * The stored session as the current critical section may see it. Inside an
+ * optimistic run the copy has no refresh token: the library refuses to refresh
+ * without one (TokenRefreshError, before any network call), and requestLock
+ * then runs the section again under the lock with the whole session.
+ */
+function sessionForScope(session) {
+  const scope = sessionScope.getStore();
+  if (!scope || scope.locked || !session?.tokenSet?.refresh_token) return session;
+  const { refresh_token, ...tokenSet } = session.tokenSet;
+  withheldTokenSets.set(tokenSet, { nearExpiry: expiresSoon(tokenSet) });
+  scope.withheld = true;
+  return { ...session, tokenSet };
+}
 
 // Per-instance cache of frontend session token -> { userDid, expiresAt }.
 // Tokens are opaque 30-day randoms, so the mapping is stable for the token's life.
@@ -83,7 +118,7 @@ class SupabaseSessionStore {
       }
 
       console.log(`✅ [SessionStore] Session retrieved for: ${sub}`);
-      return data?.session_data;
+      return sessionForScope(data?.session_data);
     } catch (error) {
       console.error('❌ [SessionStore] Error getting session:', error);
       return undefined;
@@ -91,6 +126,14 @@ class SupabaseSessionStore {
   }
 
   async del(sub) {
+    // An optimistic run that read the session without its refresh token and
+    // then needed a refresh fails with TokenRefreshError, and the library
+    // answers that error with del(). Nothing is wrong with the session: the
+    // refresh runs next, under the lock. Keep this even if del() below stops
+    // being a no-op.
+    const scope = sessionScope.getStore();
+    if (scope && !scope.locked && scope.withheld) return;
+
     // INTENTIONALLY A NO-OP for library-initiated deletions.
     //
     // The @atproto/oauth-client-node library calls del() when a token refresh
@@ -656,8 +699,9 @@ class MemoryLock {
  *
  * @atproto/oauth-client-node calls the configured `requestLock` around its
  * session critical section (keyed `@atproto-oauth-client-<did>`), so wrapping
- * that with this lock means only one instance refreshes a given user's tokens
- * at a time; the rest wait and then read the winner's freshly-rotated tokens.
+ * the refresh in this lock means only one instance refreshes a given user's
+ * tokens at a time; the rest wait and then read the winner's freshly-rotated
+ * tokens. requestLock below takes it only when a refresh can happen.
  *
  * Fail-open by design: if Supabase is unavailable, the RPC errors, or we can't
  * acquire within maxWaitMs, we still run fn(). A transient false positive is far
@@ -732,12 +776,64 @@ const frontendSessionStore = new FrontendSessionStore();
 const memoryLock = new MemoryLock();
 const distributedLock = new SupabaseLock();
 
+// The prefix of the library's session critical section (session-getter.js#get).
+const SESSION_LOCK_PREFIX = '@atproto-oauth-client-';
+
+function runLocked(key, fn) {
+  return memoryLock.lock(key, () => distributedLock.lock(key, () => sessionScope.run({ locked: true }, fn)));
+}
+
+/**
+ * The library's requestLock (RuntimeLock: `(name, fn) => Promise`).
+ *
+ * The library takes it on EVERY token read, not just refreshes: each proxied
+ * XRPC call goes OAuthSession.fetchHandler -> getTokenSet('auto') ->
+ * SessionGetter.get -> requestLock. Locking all of them cost three Supabase
+ * round trips a call and queued a page's parallel reads behind one another.
+ *
+ * So a session section first runs optimistically, without the lock, and its
+ * store read withholds the refresh token (sessionForScope). That run either
+ *   - reads a token that is not near expiry: done, no lock taken;
+ *   - needs a refresh (the token is stale, or a forced refresh after the PDS
+ *     said invalid_token): the library refuses without a refresh token, and
+ *     the section runs again under both locks with the whole session;
+ *   - reads a token inside REFRESH_WINDOW_MS of expiry: it runs again under
+ *     the locks anyway, so a read near expiry waits for a refresh another
+ *     instance may be making, as before.
+ * A refresh therefore still only ever happens holding the lock. In-process
+ * concurrency without the lock is the library's own: CachedGetter runs one
+ * read or refresh per key at a time and hands its result to the rest.
+ * Any other key is locked every time, as the contract asks.
+ *
+ * The library answers the refused refresh with sessionStore.del() and its
+ * onDelete hook. del() ignores it (see SupabaseSessionStore#del), and
+ * lib/oauth-client.js sets no onDelete hook; one added there would need to
+ * ignore it too.
+ */
+async function requestLock(key, fn) {
+  if (typeof key !== 'string' || !key.startsWith(SESSION_LOCK_PREFIX)) return runLocked(key, fn);
+
+  const scope = { locked: false, withheld: false };
+  let result;
+  try {
+    result = await sessionScope.run(scope, fn);
+  } catch (error) {
+    // With the refresh token withheld, the only way this run fails is the
+    // library declining a refresh it needs. Anything else would fail the same
+    // way under the lock, so running it again there is safe either way.
+    if (scope.withheld) return runLocked(key, fn);
+    throw error;
+  }
+  if (withheldTokenSets.get(result?.tokenSet)?.nearExpiry) return runLocked(key, fn);
+  return result;
+}
+
 module.exports = {
   sessionStore,
   stateStore,
   callbackReplayStore,
   frontendSessionStore,
-  requestLock: (key, fn) => memoryLock.lock(key, () => distributedLock.lock(key, fn)),
+  requestLock,
   // Also export classes for testing
   SupabaseSessionStore,
   SupabaseStateStore,

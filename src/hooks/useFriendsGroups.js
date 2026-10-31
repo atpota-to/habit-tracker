@@ -7,10 +7,13 @@
 //   (running ending soonest, upcoming, recently ended): the ones you created
 //   (the store's `challenges`) and the ones you joined, read publicly off
 //   their owners' PDSes (hooks/useHomeChallenges, cached for the session).
-// - `groups`: your private groups (state/spaceStore), each with its name
-//   (from its descriptor record, read once) and its member count when known
-//   (read once for a group you own; only the owner may list members).
-//   A group that runs a challenge you can see still lists once as a group.
+// - `groups`: your private groups (state/spaceStore), both kinds, each with
+//   its name (an app-made group's from its owner's descriptor record, a
+//   group host's from the host) and how many are in it when known (an
+//   app-made group's published member list, which every member can read; a
+//   group host's count). `kind`, `added` and `joined` say which: a group on
+//   a group host that hasn't added this app holds nothing yet. A group that
+//   runs a challenge you can see still lists once as a group.
 // - `featured`: the next upcoming challenge you haven't joined, yours or a
 //   public one from the AppView (hooks/useFeaturedChallenge), or null; null
 //   too until the store has loaded your challenges (`own`), so it never
@@ -45,20 +48,29 @@ export function useFriendsGroups(now = new Date()) {
   const groupKey = groupList.map((g) => g.uri).join(' ')
   useEffect(() => {
     for (const g of groupList) {
-      if (spaces.labelsBySpace[g.uri] === undefined) loadSpaceLabel(g.uri)
-      // Only a group's owner can list its members; the count is read once.
-      if (g.mine && spaces.membersBySpace[g.uri] === undefined) loadMembers(g.uri)
+      if (g.kind !== 'own') continue
+      // Both loaders dedupe and cache what they find; a miss is asked again later.
+      if (!spaces.labelsBySpace[g.uri]) loadSpaceLabel(g.uri)
+      if (spaces.membersBySpace[g.uri] === undefined && spaces.membersStateBySpace?.[g.uri] !== 'loading') loadMembers(g.uri)
     }
-    // The two maps are read as guards; both loaders cache what they read.
+    // The maps are read as guards.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [groupKey])
 
-  const groups = groupList.map((g) => ({
-    uri: g.uri,
-    mine: !!g.mine,
-    name: spaces.labelsBySpace[g.uri] || 'A private group',
-    members: Array.isArray(spaces.membersBySpace[g.uri]) ? spaces.membersBySpace[g.uri].length : null,
-  }))
+  const groups = groupList.map((g) => {
+    const list = spaces.membersBySpace[g.uri]
+    const count = Array.isArray(list) && list.length ? list.length : g.kind === 'hosted' && Number(g.memberCount) > 0 ? Number(g.memberCount) : null
+    return {
+      uri: g.uri,
+      kind: g.kind,
+      mine: !!g.mine,
+      joined: !!g.joined,
+      added: g.kind === 'hosted' ? !!g.added : true,
+      handle: g.handle || null,
+      name: spaces.labelsBySpace[g.uri] || g.name || 'A private group',
+      members: count,
+    }
+  })
 
   const ownState = useOwnRecords()
   const featured = useFeaturedChallenge(entries, now, { active: ownState === 'known' })

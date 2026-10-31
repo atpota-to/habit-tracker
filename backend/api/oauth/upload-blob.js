@@ -3,11 +3,42 @@
  * Handles binary blob uploads (images, etc.) through the backend proxy.
  *
  * The frontend sends the blob as base64 in JSON, and we forward it to the PDS.
+ * Session failures answer in proxy.js's shape and codes, which the frontend's
+ * oauth-client-backend.js#_failure reads: 503 VALIDATION_TRANSIENT_ERROR when
+ * the session store couldn't be asked, 401 FRONTEND_SESSION_INVALID for an
+ * unknown token, 401 OAUTH_SESSION_MISSING when the PDS grant is dead. Any
+ * other PDS refusal keeps its own status and XRPC error code.
  */
 
 const oauthClient = require('../../lib/oauth-client');
 const { frontendSessionStore } = require('../../lib/oauth-storage');
 const { Agent } = require('@atproto/api');
+
+// How long to wait before re-restoring after an "Invalid token", as proxy.js
+// does: time for a concurrent refresh to write its rotated tokens.
+const TOKEN_RETRY_DELAY_MS = 1200;
+
+// The HTTP status the PDS answered with, or null when there was none. An
+// XRPCError's `status` is a ResponseType, and the ones below 100 (1 Unknown for
+// a network failure, 2 InvalidResponse) are not HTTP statuses.
+function httpStatusOf(error) {
+  const status = error && (error.status || error.statusCode);
+  return Number.isInteger(status) && status >= 100 && status <= 599 ? status : null;
+}
+
+// The PDS rejected the access token itself. OAuthSession.fetchHandler has
+// already forced one refresh by then, so this is a token-rotation race (another
+// request rotated it) or a dead grant. Classified by status and code; the
+// message is only read on a 401, where the PDS may put "Invalid token" there.
+function isInvalidToken(error) {
+  if (httpStatusOf(error) !== 401) return false;
+  return (
+    error.error === 'InvalidToken' ||
+    error.error === 'ExpiredToken' ||
+    error.error === 'invalid_token' ||
+    /\binvalid token\b/i.test(error.message || '')
+  );
+}
 
 module.exports = async (req, res) => {
   // Handle CORS preflight
@@ -42,17 +73,28 @@ module.exports = async (req, res) => {
 
     const sessionToken = authHeader.substring(7);
 
-    // Validate frontend session and get user DID
-    const userDid = await frontendSessionStore.validate(sessionToken);
-    if (!userDid) {
+    // Validate frontend session and get user DID. A store that couldn't be
+    // asked is not an invalid session.
+    const validation = await frontendSessionStore.validateWithDetails(sessionToken);
+    if (!validation.userDid) {
+      if (validation.error) {
+        console.warn(`⚠️ [UploadBlob] Transient validation failure: ${validation.error}`);
+        return res.status(503).json({
+          success: false,
+          error: 'Session validation temporarily unavailable, please retry',
+          code: 'VALIDATION_TRANSIENT_ERROR'
+        });
+      }
       return res.status(401).json({
         success: false,
-        error: 'Invalid or expired session'
+        error: 'Invalid or expired session',
+        code: 'FRONTEND_SESSION_INVALID'
       });
     }
+    const userDid = validation.userDid;
 
     // Get blob data from request body
-    const { blob, encoding } = req.body;
+    const { blob, encoding } = req.body || {};
 
     if (!blob) {
       return res.status(400).json({
@@ -69,7 +111,7 @@ module.exports = async (req, res) => {
     }
 
     // Restore the OAuth session for this user
-    const oauthSession = await oauthClient.restoreSession(userDid);
+    let oauthSession = await oauthClient.restoreSession(userDid);
     if (!oauthSession) {
       return res.status(401).json({
         success: false,
@@ -78,14 +120,12 @@ module.exports = async (req, res) => {
       });
     }
 
-    // Create an Agent with the OAuth session
-    const agent = new Agent(oauthSession);
-
     // Convert base64 blob to Uint8Array
     const blobBuffer = Buffer.from(blob, 'base64');
     const uint8Array = new Uint8Array(blobBuffer);
 
-    // Upload the blob using the agent, retrying transient 5xx failures.
+    // Upload the blob, retrying transient 5xx failures and, once, an "Invalid
+    // token" on a freshly restored session (proxy.js#callWithTokenRetry).
     // Blob uploads are content-addressed and idempotent (re-uploading the same
     // bytes returns the same CID), so they are safe to retry — unlike record
     // writes. Cold serverless instances / transient PDS hiccups make the first
@@ -93,14 +133,38 @@ module.exports = async (req, res) => {
     const MAX_ATTEMPTS = 3;
     let result;
     let lastError;
+    let tokenRetried = false;
     for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
       try {
-        result = await agent.uploadBlob(uint8Array, { encoding });
+        result = await new Agent(oauthSession).uploadBlob(uint8Array, { encoding });
         break;
       } catch (uploadError) {
-        const status = uploadError.status || uploadError.statusCode;
-        const isTransient = !status || status >= 500 || status === 408 || status === 429;
         lastError = uploadError;
+
+        if (isInvalidToken(uploadError)) {
+          if (!tokenRetried) {
+            tokenRetried = true;
+            console.warn('⚠️ [UploadBlob] "Invalid token": likely a token rotation race, re-restoring the session');
+            await new Promise(r => setTimeout(r, TOKEN_RETRY_DELAY_MS));
+            const freshSession = await oauthClient.restoreSession(userDid, { fresh: true });
+            if (freshSession) {
+              oauthSession = freshSession;
+              attempt--; // the token retry doesn't spend a transient retry
+              continue;
+            }
+          }
+          // Rejected again on a fresh session: the grant behind it is dead.
+          console.warn(`⚠️ [UploadBlob] OAuth session dead for ${userDid}: needs re-authentication`);
+          oauthClient.evictSession(userDid);
+          return res.status(401).json({
+            success: false,
+            error: 'OAuth session expired. Automatic re-authentication required.',
+            code: 'OAUTH_SESSION_MISSING'
+          });
+        }
+
+        const status = httpStatusOf(uploadError);
+        const isTransient = !status || status >= 500 || status === 408 || status === 429;
         if (isTransient && attempt < MAX_ATTEMPTS - 1) {
           console.warn(`⚠️ [UploadBlob] Upload attempt ${attempt + 1}/${MAX_ATTEMPTS} failed (${status || 'network error'}) — retrying`);
           await new Promise(r => setTimeout(r, 1000 * Math.pow(2, attempt)));
@@ -125,21 +189,12 @@ module.exports = async (req, res) => {
   } catch (error) {
     console.error('❌ [UploadBlob] Error:', error.message);
 
-    // Check if it's an auth error
-    const errorMessage = error.message?.toLowerCase() || '';
-    if (errorMessage.includes('expired') ||
-        errorMessage.includes('invalid') ||
-        errorMessage.includes('unauthorized')) {
-      return res.status(401).json({
-        success: false,
-        error: 'Session expired. Please re-authenticate.',
-        code: 'SESSION_EXPIRED'
-      });
-    }
-
-    res.status(error.status || 500).json({
+    // The PDS's own status and XRPC code (BlobTooLarge, InvalidMimeType, ...),
+    // never a guess from the message's words.
+    res.status(httpStatusOf(error) || 500).json({
       success: false,
-      error: error.message
+      error: error.message,
+      code: error.error
     });
   }
 };

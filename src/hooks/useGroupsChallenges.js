@@ -5,12 +5,18 @@
 // group rows (useGroups), a challenge's page and Your challenges
 // (useChallengeRecord, useChallengeList). It imports no store, so the record
 // reader stays light.
+//
+// A refusal is not an empty group (architecture rule 9): a read the backend
+// refused says 'refused' with its code when the code means the group is gone
+// for you (not a member, deleted, switched off; constants/spaces.js
+// #GONE_REFUSALS), and 'error' for every other refusal (can't reach it now).
 import { useSyncExternalStore } from 'react'
 import { readAcrossMembers } from '../services/spaceService.js'
 import { TRACKER_COLLECTIONS } from '../services/trackerService.js'
+import { GONE_REFUSALS } from '../constants/spaces.js'
 import { spaceOfUri } from '../utils/spaceUri.js'
 
-const groupCache = new Map() // space -> { status: 'ready' | 'error', challenges, partial, at }
+const groupCache = new Map() // space -> { status: 'ready' | 'error' | 'refused', refused, challenges, partial, at }
 const groupInflight = new Map()
 const groupListeners = new Set()
 let groupVersion = 0
@@ -21,10 +27,13 @@ const notify = () => {
 
 /**
  * Every challenge record in a group space, from all its members' repos.
- * Resolves `{ status, challenges: [{ uri, cid, rkey, did, space, value }], partial }`
- * (`partial`: a member's host didn't answer, so one may be missing) or null
- * when space reads aren't available. Never throws; a failed read keeps what
- * was read before and says 'error'. Cached for the session; `force` re-reads.
+ * Resolves `{ status, refused, challenges: [{ uri, cid, rkey, did, space,
+ * value }], partial }` (`partial`: a member's host didn't answer, or a cap
+ * was hit, so one may be missing) or null when space reads aren't available.
+ * Never throws: a failed read keeps what was read before and says 'error'
+ * (with the refusal's code when it was one that isn't final); a refusal that
+ * means the group is gone for you says 'refused' and holds none. Cached for
+ * the session; `force` re-reads.
  */
 export function loadGroupChallenges(oauthClient, space, { force = false } = {}) {
   if (!space || !oauthClient?.readSpace) return Promise.resolve(null)
@@ -37,13 +46,17 @@ export function loadGroupChallenges(oauthClient, space, { force = false } = {}) 
       const challenges = (out?.records || [])
         .filter((r) => r && r.collection === collection && r.value && r.uri)
         .map((r) => ({ uri: r.uri, cid: r.cid || null, rkey: r.rkey, did: r.did, space, value: r.value }))
-      const entry = { status: 'ready', challenges, partial: !!out?.partial, at: Date.now() }
+      const entry = { status: 'ready', refused: null, challenges, partial: !!out?.partial || !!out?.truncated, at: Date.now() }
       groupCache.set(space, entry)
       return entry
     })
-    .catch(() => {
+    .catch((e) => {
       const prev = groupCache.get(space)
-      const entry = { status: 'error', challenges: prev?.challenges || [], partial: true, at: Date.now() }
+      const refused = e?.code === 'SpaceRefused' ? e.refused || null : null
+      const entry =
+        refused && GONE_REFUSALS.has(refused)
+          ? { status: 'refused', refused, challenges: [], partial: false, at: Date.now() }
+          : { status: 'error', refused, challenges: prev?.challenges || [], partial: true, at: Date.now() }
       groupCache.set(space, entry)
       return entry
     })
@@ -55,7 +68,7 @@ export function loadGroupChallenges(oauthClient, space, { force = false } = {}) 
   return p
 }
 
-/** What the last read of a group held: `{ status, challenges, partial }` or undefined (never read). */
+/** What the last read of a group held: `{ status, refused, challenges, partial }` or undefined (never read). */
 export function groupChallengesOf(space) {
   return groupCache.get(space)
 }

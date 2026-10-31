@@ -26,9 +26,14 @@ const slug = (s) =>
     .replace(/^-+|-+$/g, '')
     .slice(0, 60) || 'tracker'
 
-function csvCell(v) {
-  const s = v == null ? '' : String(v)
-  return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s
+// One CSV cell. Text a spreadsheet would run as a formula (a cell starting
+// with = + - @, a tab or a return: a note, an opponent's name or a choice
+// copied from someone else's tracker) gets a leading ' so it stays text. A
+// number, or text that is only a number ("-0.4"), stays as it is.
+export function csvCell(v) {
+  let s = v == null ? '' : String(v)
+  if (typeof v !== 'number' && /^[=+\-@\t\r]/.test(s) && !/^[-+]?\d+(\.\d+)?$/.test(s)) s = `'${s}`
+  return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s
 }
 
 // Local wall-clock time (HH:MM:SS) from an ISO timestamp, matching the date
@@ -125,9 +130,11 @@ export function trackerCsv(tracker, entries, ctx = null) {
   return [head, ...rows].map((r) => r.map(csvCell).join(',')).join('\n')
 }
 
-// The one-tracker spreadsheet download (tracker settings, More). `ctx` as trackerCsv's.
+// The one-tracker spreadsheet download (tracker settings, More). `ctx` as
+// trackerCsv's. The byte order mark tells Excel the file is UTF-8, which it
+// otherwise reads as the system code page, garbling accents and emoji.
 export function exportTrackerCsv(tracker, entries, ctx = null) {
-  downloadFile(`${slug(tracker?.value?.name)}.csv`, 'text/csv;charset=utf-8', trackerCsv(tracker, entries, ctx))
+  downloadFile(`${slug(tracker?.value?.name)}.csv`, 'text/csv;charset=utf-8', `\uFEFF${trackerCsv(tracker, entries, ctx)}`)
 }
 
 // The raw records (tracker + entries) exactly as they live in the PDS.

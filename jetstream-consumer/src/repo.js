@@ -1,0 +1,119 @@
+// repo.js
+// Read a whole repo from its PDS (com.atproto.repo.listRecords) through the
+// same registry and ingest path the live consumer uses. backfill.js runs it
+// once over many repos; accounts.js runs it for an account that is active
+// again after its rows were purged.
+
+import { logger } from './logger.js';
+import { BY_NSID, WANTED_COLLECTIONS } from './collections.js';
+import { ingestCommit } from './ingest.js';
+
+const HTTP_TIMEOUT_MS = 15000;
+const PLC = 'https://plc.directory'; // matches resolver.js (ops code, not app code)
+const BSKY = 'https://public.api.bsky.app';
+const PAGE = 100; // listRecords page size (max)
+
+export async function getJson(url) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), HTTP_TIMEOUT_MS);
+  try {
+    const res = await fetch(url, {
+      signal: controller.signal,
+      headers: { 'User-Agent': 'TrackerBackfill/1.0', Accept: 'application/json' },
+    });
+    if (!res.ok) {
+      logger.debug('GET not ok', { url, status: res.status });
+      return null;
+    }
+    return await res.json();
+  } catch (err) {
+    logger.debug('GET threw', { url, err: String(err) });
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/** handle (or did) -> did */
+export async function toDid(handleOrDid) {
+  if (handleOrDid.startsWith('did:')) return handleOrDid;
+  const handle = handleOrDid.replace(/^@/, '');
+  const data = await getJson(`${BSKY}/xrpc/com.atproto.identity.resolveHandle?handle=${encodeURIComponent(handle)}`);
+  if (!data?.did) throw new Error(`could not resolve handle: ${handleOrDid}`);
+  return data.did;
+}
+
+/** did -> PDS service endpoint (did:plc via the PLC directory, did:web via well-known). */
+export async function resolvePds(did) {
+  let doc;
+  if (did.startsWith('did:web:')) {
+    const parts = did.slice('did:web:'.length).split(':').map(decodeURIComponent);
+    const host = parts[0];
+    const path = parts.length > 1 ? `/${parts.slice(1).join('/')}/did.json` : '/.well-known/did.json';
+    doc = await getJson(`https://${host}${path}`);
+  } else {
+    doc = await getJson(`${PLC}/${encodeURIComponent(did)}`);
+  }
+  const svc = Array.isArray(doc?.service)
+    ? doc.service.find((s) => s.id === '#atproto_pds' || s.type === 'AtprotoPersonalDataServer')
+    : null;
+  if (!svc?.serviceEndpoint) throw new Error(`no #atproto_pds endpoint for ${did}`);
+  return svc.serviceEndpoint.replace(/\/$/, '');
+}
+
+/** The repo's newest revision (com.atproto.sync.getLatestCommit), or null. */
+export async function latestRev(pds, did) {
+  const data = await getJson(`${pds}/xrpc/com.atproto.sync.getLatestCommit?did=${encodeURIComponent(did)}`);
+  return typeof data?.rev === 'string' ? data.rev : null;
+}
+
+/**
+ * Async-iterate every record in a repo collection, following the cursor.
+ * Throws when a page doesn't come back, so a caller can tell a short read
+ * from the end of the collection.
+ */
+export async function* listRecords(pds, did, collection) {
+  let cursor;
+  do {
+    const url = new URL(`${pds}/xrpc/com.atproto.repo.listRecords`);
+    url.searchParams.set('repo', did);
+    url.searchParams.set('collection', collection);
+    url.searchParams.set('limit', String(PAGE));
+    if (cursor) url.searchParams.set('cursor', cursor);
+    const data = await getJson(url.toString());
+    if (!data) throw new Error(`listRecords failed: ${collection}`);
+    for (const rec of data.records || []) yield rec; // { uri, cid, value }
+    cursor = data.cursor;
+  } while (cursor);
+}
+
+const rkeyOf = (uri) => uri.split('/').pop();
+
+/**
+ * Ingest every record of `did` in the registry's collections. `onCollection`
+ * (optional) hears each collection's count as it goes (and at its end) and may flush. Returns
+ * { listed, failed }: `failed` names collections whose read broke off.
+ */
+export async function syncRepo(did, { onCollection = null } = {}) {
+  const pds = await resolvePds(did);
+  const rev = await latestRev(pds, did);
+  let listed = 0;
+  const failed = [];
+  for (const collection of WANTED_COLLECTIONS) {
+    const def = BY_NSID.get(collection);
+    let n = 0;
+    try {
+      for await (const rec of listRecords(pds, did, collection)) {
+        const commit = { operation: 'create', collection, rkey: rkeyOf(rec.uri), record: rec.value, cid: rec.cid, rev };
+        if ((await ingestCommit(def, did, commit, { fromRepoRead: true })) === 'upsert') n++;
+        if (onCollection && n && n % 200 === 0) await onCollection(collection, n, false);
+      }
+    } catch (err) {
+      failed.push(collection);
+      logger.error('listRecords failed', { did, collection, err: String(err) });
+    }
+    if (onCollection) await onCollection(collection, n, true);
+    listed += n;
+  }
+  return { pds, listed, failed };
+}

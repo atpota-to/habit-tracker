@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "vercel dev",
     "keys": "node scripts/generate-oauth-keys.js",
-    "check": "node scripts/check-push.mjs",
+    "check": "node scripts/check-push.mjs && node scripts/check-session.mjs && node scripts/check-stripe.mjs && node scripts/check-spaces.mjs",
     "vapid": "node scripts/generate-vapid-keys.js"
   },
   "keywords": [

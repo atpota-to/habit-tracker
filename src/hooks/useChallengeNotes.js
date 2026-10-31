@@ -24,7 +24,11 @@
 // again (`retrying` while it does), and it reads again by itself when the
 // device comes back online.
 //
-//   const { notes, loading, failed, retry, retrying, busy, post } = useChallengeNotes(challenge)
+// A group's read the backend refused (the group isn't open to you any more,
+// it was deleted…) is a failure too, never "no notes": `refused` carries its
+// code (constants/spaces.js#REFUSAL_CODES).
+//
+//   const { notes, loading, failed, refused, retry, retrying, busy, post } = useChallengeNotes(challenge)
 //   notes: [{ id, uri, did, text, createdAt, mine }], oldest first
 //   post(text) → Promise<boolean>
 import { useCallback, useEffect, useMemo, useState } from 'react'
@@ -95,7 +99,7 @@ async function readGroup(oauthClient, space, subject) {
     notes: (out?.records || [])
       .filter((r) => r?.collection === TRACKER_COLLECTIONS.comment && r.value?.subject === subject)
       .map((r) => ({ uri: r.uri, did: r.did || splitAtUri(r.uri)?.did || null, text: r.value.text, createdAt: r.value.createdAt })),
-    partial: !!out?.partial,
+    partial: !!out?.partial || !!out?.truncated,
   }
 }
 
@@ -104,7 +108,7 @@ export function useChallengeNotes(challenge) {
   const myDid = session?.did || null
   const uri = challenge?.uri || null
   const space = challenge ? spaceOf(challenge) : null
-  const [read, setRead] = useState({ uri: null, notes: [], loading: false, partial: false, failed: false })
+  const [read, setRead] = useState({ uri: null, notes: [], loading: false, partial: false, failed: false, refused: null })
   const [kept, setKeptState] = useState(() => (uri ? keptFor(myDid, uri) : []))
   const [busy, setBusy] = useState(false)
   const [nonce, setNonce] = useState(0)
@@ -117,7 +121,7 @@ export function useChallengeNotes(challenge) {
     if (!uri) return undefined
     let alive = true
     // Try again keeps the notes it showed until the read lands.
-    setRead((prev) => (nonce && prev.uri === uri ? { ...prev, loading: true } : { uri, notes: [], loading: true, partial: false, failed: false }))
+    setRead((prev) => (nonce && prev.uri === uri ? { ...prev, loading: true } : { uri, notes: [], loading: true, partial: false, failed: false, refused: null }))
     const { blockedDids, localOutgoing } = ownBlockRead()
     const blocked = new Set(blockedDids)
     let failed = false
@@ -141,15 +145,16 @@ export function useChallengeNotes(challenge) {
       .then(({ notes, partial }) => {
         if (!alive) return
         const shown = notes.filter((n) => n.did === myDid || !blocked.has(n.did))
-        setRead({ uri, notes: shown, loading: false, partial, failed })
+        setRead({ uri, notes: shown, loading: false, partial, failed, refused: null })
         // A note this device kept that the read now returns needs keeping no longer.
         const have = new Set(shown.map((n) => n.uri).filter(Boolean))
         const left = keptFor(myDid, uri).filter((n) => !n.uri || !have.has(n.uri))
         setKept(myDid, uri, left)
         setKeptState(left)
       })
-      .catch(() => {
-        if (alive) setRead((prev) => ({ uri, notes: prev.uri === uri ? prev.notes : [], loading: false, partial: false, failed: true }))
+      .catch((e) => {
+        const refused = e?.code === 'SpaceRefused' ? e.refused || null : null
+        if (alive) setRead((prev) => ({ uri, notes: prev.uri === uri ? prev.notes : [], loading: false, partial: false, failed: true, refused }))
       })
     return () => {
       alive = false
@@ -206,6 +211,7 @@ export function useChallengeNotes(challenge) {
     loading: !mineRead || (read.loading && !read.failed),
     partial: read.partial,
     failed: mineRead && read.failed,
+    refused: mineRead ? read.refused : null,
     retry,
     retrying: mineRead && read.failed && read.loading,
     busy,

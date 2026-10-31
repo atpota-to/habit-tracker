@@ -9,8 +9,11 @@
 // redirect and said under the field, with focus put there (a press made from
 // the field, Enter, moves no focus, so a hidden status says it instead);
 // otherwise the handle goes to useAuth().login, which redirects to the
-// account's host. An error from the OAuth callback (useAuth().authError) is
-// shown above the form in plain words, never as the raw code (authWords.js).
+// account's host. An error from the OAuth callback is shown above the form
+// in plain words, never as the raw code (authWords.js): useAuth().authError
+// (its code) with the client's authErrorDescription beside it, read off
+// whatever address the sign-in returned to, since the backend sends a failed
+// sign-in back to the deep link it started from.
 // Create an account carries this address along (location state `from`), so a
 // new account lands on the deep link too. Back from the host restores the
 // page from the back/forward cache with its busy state, so a restore unlocks
@@ -35,7 +38,7 @@ import { useOnline } from './useOnline.js'
 import s from './Auth.module.css'
 
 export default function SignIn() {
-  const { login, authError } = useAuth()
+  const { login, authError, oauthClient } = useAuth()
   const online = useOnline()
   const [handle, setHandle] = useState('')
   const [busy, setBusy] = useState(false)
@@ -89,7 +92,7 @@ export default function SignIn() {
     }
   }
 
-  const shown = error || signInErrorWords(authError)
+  const shown = error || signInErrorWords(authError, oauthClient?.authErrorDescription)
 
   return (
     <AuthFrame

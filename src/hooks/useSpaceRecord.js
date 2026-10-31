@@ -5,7 +5,10 @@
 //   status: 'idle' | 'loading' | 'ready' | 'unavailable'
 //   reason (when unavailable): 'unsupported' | 'personal' | 'offline' |
 //          'refused' | 'signin' | 'signedout' | 'missing' | 'partial' |
-//          'error' (utils/spacesView.js#remoteSpaceWhy)
+//          'error', or a refusal's own code ('not-member', 'deleted',
+//          'deactivated', 'scope', 'app-refused', 'version', 'unknown-host':
+//          constants/spaces.js#REFUSAL_CODES; utils/spacesView.js#remoteSpaceWhy
+//          words each)
 //   record: { uri, cid, did, rkey, collection, value } once ready
 //
 // A permissioned record is never on a public endpoint, so it can't be read
@@ -31,7 +34,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { readAcrossMembers } from '../services/spaceService.js'
 import { useSpaces } from '../state/spaceStore.js'
 import { useSync } from '../state/syncStore.js'
-import { SPACE_TYPES } from '../constants/spaces.js'
+import { SPACE_TYPES, isAppSpaceType } from '../constants/spaces.js'
 import { parseSpaceUri } from '../utils/spaceUri.js'
 import { spaceReadReason } from '../utils/spacesView.js'
 import { useAuth } from './useAuth.js'
@@ -55,6 +58,8 @@ export function useSpaceRecord(uri) {
   else if (signedOut) skip = 'signedout'
   else if (!known) skip = 'wait'
   else if (!sp.supported || !oauthClient?.readSpace) skip = 'unsupported'
+  // Another app's kind of space: the backend reads only this app's three.
+  else if (!isAppSpaceType(p.type)) skip = 'app-refused'
   else if (p.type === SPACE_TYPES.personal && p.authority !== myDid) skip = 'personal'
   else if (!online) skip = 'offline'
 
@@ -84,7 +89,7 @@ export function useSpaceRecord(uri) {
         const rec = (out?.records || []).find((r) => r && r.did === p.did && r.rkey === p.rkey && (r.collection || p.collection) === p.collection && r.value)
         if (rec) setState({ status: 'ready', reason: null, record: { ...rec, uri: rec.uri || uri, collection: rec.collection || p.collection }, forUri: uri })
         // A member's server that didn't answer isn't an absence.
-        else if (out?.partial) setState((s) => (held(s) ? s : { status: 'unavailable', reason: 'partial', record: null, forUri: uri }))
+        else if (out?.partial || out?.truncated) setState((s) => (held(s) ? s : { status: 'unavailable', reason: 'partial', record: null, forUri: uri }))
         else setState({ status: 'unavailable', reason: 'missing', record: null, forUri: uri })
       })
       .catch((e) => {
