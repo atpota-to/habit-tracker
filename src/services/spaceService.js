@@ -857,6 +857,28 @@ export async function loadSpaceBundle(agent, did, space) {
 // backend/lib/spaces.js#validateReadRequest; it refuses a longer list).
 export const SPACE_READ_MAX_DIDS = 500
 
+// A group's participant records, one read for every board that asks at
+// once: a group page draws a board per challenge, and boards of different
+// substrates (hooks/useSpaceField shares only the same one) need the same
+// first read. Joined within PART_SHARE_MS of the first and while it is out,
+// as useSpaceField's window, so no board is handed a read from before a
+// change on this device.
+const PART_SHARE_MS = 400
+const _partReads = new Map() // space -> { at, client, promise }
+function readParticipants(oauthClient, space) {
+  const now = Date.now()
+  const hit = _partReads.get(space)
+  if (hit && hit.client === oauthClient && now - hit.at < PART_SHARE_MS) return hit.promise
+  const promise = readAcrossMembers(oauthClient, space, [TRACKER_COLLECTIONS.challengeParticipant])
+  const entry = { at: now, client: oauthClient, promise }
+  _partReads.set(space, entry)
+  const drop = () => {
+    if (_partReads.get(space) === entry) _partReads.delete(space)
+  }
+  promise.then(drop, drop)
+  return promise
+}
+
 /**
  * A group challenge's whole field: every writer's participant record, the
  * trackers they bound, and their entries.
@@ -868,8 +890,9 @@ export const SPACE_READ_MAX_DIDS = 500
  *
  * Two reads through the backend (FE5), so a big group's board doesn't pull
  * every member's every entry: the participant records first (one collection,
- * every member: one round trip), then the entries and trackers of that
- * substrate only from the members who count with a tracker of it (the
+ * every member: one round trip, shared by the boards of every substrate
+ * that read at once, readParticipants), then the entries and trackers of
+ * that substrate only from the members who count with a tracker of it (the
  * participants' DIDs, `dids`: a second round trip, and only when anyone
  * does). In the backend that is one listing per member, then two per
  * participant, where one read of the three collections was three per
@@ -887,7 +910,7 @@ export async function loadSpaceChallengeField(oauthClient, space, substrate) {
   const PART = TRACKER_COLLECTIONS.challengeParticipant
   const ENTRY = TRACKER_COLLECTIONS.entry
   const real = (r) => r && typeof r.did === 'string' && r.value
-  const first = await readAcrossMembers(oauthClient, space, [PART])
+  const first = await readParticipants(oauthClient, space)
   const participants = (first?.records || []).filter((r) => real(r) && r.collection === PART)
   // Who counts with a tracker of this substrate of their own in this space:
   // only their entries and trackers can score (utils/spacesView.js#fieldPlaces).

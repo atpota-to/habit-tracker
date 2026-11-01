@@ -50,8 +50,12 @@ export function ownHeadAnswer(url, { pds, did, head }) {
   return { status: mine ? 200 : 400, contentType: 'application/json', headers: { 'access-control-allow-origin': '*', 'cache-control': 'no-store' }, body: JSON.stringify(body) }
 }
 
-/** --stripe <mode>: what the fake BFF's /api/stripe/status says. */
-export const STRIPE_MODES = ['off', 'configured', 'supporter']
+/**
+ * --stripe <mode>: what the fake BFF's /api/stripe/status says. error: a 503
+ * (the status didn't load: hooks/useSupportInfo's `known` stays false);
+ * hold: no answer before the shot (shoot.mjs holds it), then as configured.
+ */
+export const STRIPE_MODES = ['off', 'configured', 'supporter', 'error', 'hold']
 
 /**
  * --report <mode>: what the fake BFF's /moderation/report answers, so every
@@ -486,8 +490,11 @@ const json = (body, status = 200, headers = {}) => ({
 /**
  * The BFF routes these flags own, or null for shoot.mjs#handleBff's own:
  *   /api/stripe/status                with --stripe: off (not configured),
- *                                     configured (no subscription) or
- *                                     supporter (an active monthly one)
+ *                                     configured (no subscription),
+ *                                     supporter (an active monthly one),
+ *                                     error (503: the status didn't load)
+ *                                     or hold (held until the shot by
+ *                                     shoot.mjs, then as configured)
  *   /api/stripe/create-checkout-session, /api/stripe/create-portal-session
  *                                     a form POST the app navigates with:
  *                                     answered 204, so the page stays put
@@ -507,6 +514,7 @@ export function bffExtra(route, { http, xrpc = '', postData, stripe, failWrites 
   if (failed) return failed
   const refused = route === '/moderation/report' && http === 'POST' ? reportAnswer(report) : null
   if (refused) return refused
+  if (route === '/api/stripe/status' && stripe === 'error') return { status: 503, contentType: 'application/json', body: JSON.stringify({ success: false, error: 'unavailable' }) }
   if (route === '/api/stripe/status' && stripe) {
     return json({
       success: true,

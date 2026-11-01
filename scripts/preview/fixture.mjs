@@ -1085,7 +1085,9 @@ export function buildFixture(did = PREVIEW_DID, now = new Date(), opts = {}) {
       const rkey = tidAt(played.getTime(), 950)
       plays.push({ uri: uriOf('fm.teal.alpha.feed.play', rkey), cid: fakeCid(`play/${i}`), value: { $type: 'fm.teal.alpha.feed.play', trackName: `Track ${(i % 23) + 1}`, artistName, artists: [{ artistName }], duration: 180 + (i % 120), playedTime: iso(played), createdAt: iso(played) } })
     }
-    tracker('number', 12, {
+    // Made a day before Posts (connected), so the two never share an rkey
+    // when the variants combine (a tracker's rkey is its creation time).
+    tracker('number', 13, {
       name: 'Artists heard',
       description: 'Every artist I play on teal.fm.',
       inputMethod: 'value',
@@ -1119,7 +1121,8 @@ export function buildFixture(did = PREVIEW_DID, now = new Date(), opts = {}) {
       const rkey = tidAt(written.getTime(), 960)
       walks.push({ uri: uriOf(NSID, rkey), cid: fakeCid(`walk/${i}`), value: { $type: NSID, distance: 2400 + ((i * 37) % 1800), startedAt: iso(started), createdAt: iso(written) } })
     }
-    tracker('number', 12, {
+    // A day before Artists heard (uncounted), for the same reason.
+    tracker('number', 14, {
       name: 'Night walks',
       description: 'Every walk the watch logs.',
       inputMethod: 'value',

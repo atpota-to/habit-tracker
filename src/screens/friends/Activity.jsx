@@ -33,7 +33,11 @@
 // cut short for good says it can't be opened here, spacesView.js
 // #activityFailWords). A check-in in a group that isn't one of yours, from a
 // link, asks first and reads nothing until Open it
-// (screens/shared/SpaceLinkConfirm), as the group's own page does.
+// (screens/shared/SpaceLinkConfirm), as the group's own page does. On an
+// account where private spaces don't work it never asks: it can't be opened
+// here (useActivityItem's `refused` 'unsupported'), or, where the spaces
+// check had no answer, it says so with Try again (which checks again); a
+// refusal the read named says why, never that the server didn't answer.
 //
 // Signed out (a public page under app/PublicLayout's bar; P6.19, D-22) it
 // reads only: the card and its replies with no like button, no reply field,
@@ -58,13 +62,14 @@ import { useMinute } from '../../hooks/useMinute.js'
 import { useActivityItem } from '../../hooks/useActivityItem.js'
 import { useFriendsCounts } from '../../hooks/useFriendsCounts.js'
 import { useSync } from '../../state/syncStore.js'
+import { useSpaces } from '../../state/spaceStore.js'
 import { getDefaultEngagement, isFollowing, spaceOf, useTrackers } from '../../state/trackerStore.js'
 import { unblockAccount, useBlockedBy } from '../../hooks/useChallengeBlocks.js'
 import { useOwnRecords } from '../../hooks/useOwnRecords.js'
 import { TRACKER_COLLECTIONS, buildAtUri } from '../../services/trackerService.js'
 import { splitAtUri } from '../../utils/permalinks.js'
-import { spaceOfUri } from '../../utils/spaceUri.js'
-import { activityFailWords } from '../../utils/spacesView.js'
+import { groupKindOf, isSpaceUri, spaceOfUri } from '../../utils/spaceUri.js'
+import { activityFailWords, spaceGate } from '../../utils/spacesView.js'
 import { myFeedItems } from '../../utils/feedItem.js'
 import { cardGate, clusterItems, decorateAppItem, decorateOwnItem, occurrenceIndex, withCounts } from '../../utils/friendsFeed.js'
 import { effectiveProfile } from '../../utils/profile.js'
@@ -95,7 +100,8 @@ export default function Activity({ uri: routeUri = null, uriStatus, retryUri }) 
   const rkey = parts?.rkey || params.rkey || null
   const given = location.state?.hint?.item || null
   const givenItems = Array.isArray(location.state?.hint?.items) ? location.state.hint.items : null
-  const { item, loading, failed, busy, retry, confirm, open, cut } = useActivityItem(did, rkey, { given, uri: routeUri || null })
+  const { item, loading, failed, busy, retry, confirm, open, cut, refused } = useActivityItem(did, rkey, { given, uri: routeUri || null })
+  const sp = useSpaces()
   const viewer = session?.did || null
   const owner = item?.actorDid || did
   const mine = !!viewer && owner === viewer
@@ -269,8 +275,13 @@ export default function Activity({ uri: routeUri = null, uriStatus, retryUri }) 
     // for the connection (and reads again once back), else Try again. In a
     // group, a listing of the owner's records that stopped short of it for
     // good (`cut`: they hold more there than one read brings back) says so,
-    // Try again kept (activityFailWords).
-    const words = activityFailWords({ offline: online === false, cut })
+    // Try again kept (activityFailWords). In a space where private spaces
+    // don't work (or their check had no answer) it is worded by the gate,
+    // and a refusal the read named by its code.
+    const inSpace = isSpaceUri(routeUri)
+    const known = sp.status === 'ready' || sp.status === 'unsupported'
+    const gate = inSpace && !signedOut && (refused === 'unsupported' || (!refused && known && !sp.supported)) ? spaceGate(sp, { online: online !== false }) : null
+    const words = activityFailWords({ offline: online === false, cut, refused, gate, group: inSpace && !!groupKindOf(spaceOfUri(routeUri)) })
     content = (
       <MissingRecord why={words.why} title={words.title} onRetry={words.why === 'failed' ? retry : undefined} busy={busy}>
         {words.line}

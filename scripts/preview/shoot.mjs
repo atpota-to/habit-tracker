@@ -320,7 +320,8 @@ Flags
   --share <T>[:trig]   tracker T posts to Bluesky as you log (its share config on, every log;
                        trig: cadence (default) | goal | record | streak) and preferences.
                        autoShareEnabled is true, so logging it opens the first post's preview
-  --stripe <mode>      the fake BFF's /api/stripe/status: off | configured | supporter
+  --stripe <mode>      the fake BFF's /api/stripe/status: off | configured | supporter | error
+                       (503: the status didn't load) | hold (no answer before the shot)
   --report <mode>      the fake BFF's /moderation/report: sent (default) | not-set-up | signed-out
                        | rate-limited | error | hold (no answer before the shot: Send stays busy)
   --bsky-profile       an app.bsky.actor.profile record in the account's own repo
@@ -1732,6 +1733,7 @@ async function main() {
       const held =
         (scenario.booting && url.pathname === `${BFF_PATH}/oauth/session`) ||
         (opts.report === 'hold' && url.pathname === `${BFF_PATH}/moderation/report`) ||
+        (opts.stripe === 'hold' && url.pathname === `${BFF_PATH}/api/stripe/status`) ||
         // --groups hold: the group host's every answer, the roster a hosted
         // group's read asks for first among them.
         (opts.groups === 'hold' && (url.pathname === `${BFF_PATH}/groups/host` || (url.pathname === `${BFF_PATH}/spaces/read` && readsHostedGroup(req.postData())))) ||
@@ -1887,7 +1889,7 @@ async function main() {
     try {
       for (const job of unit.jobs) {
         currentPath = job.path
-        if (scenario.booting || holding || opts.report === 'hold' || opts.firstLoad === 'hold') hold = deferred()
+        if (scenario.booting || holding || opts.report === 'hold' || opts.stripe === 'hold' || opts.firstLoad === 'hold') hold = deferred()
         // Every target's first load is a first load, and a signed-out one
         // starts signed out.
         firstLoadSeen.clear()

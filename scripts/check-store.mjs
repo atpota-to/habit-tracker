@@ -2595,6 +2595,39 @@ await group('clock-7: a public tracker missing after a whole public read is gone
   S.spaces.resetSpaces()
 })
 
+// clock-8 (verify:data6, D3): a public tracker is judged by the public read
+// of its own collection. Another public listing failing (follows) says
+// nothing of it: missing after a whole time listing, it is gone. The time
+// listing failing is no answer: the session is written from the clock's
+// fields, as before.
+await group('clock-8: a public tracker missing after its own collection read whole is gone, whatever another public listing did (verify:data6, D3)', async () => {
+  for (const failing of [C.follow, C.time]) {
+    freshDevice()
+    const S = await freshStore()
+    const pds = clockPds()
+    S.initTrackers(pds.agent, DID, 'me')
+    await sleep(500)
+    pds.setHooks({
+      listRecords: async (c) => {
+        if (c === failing) throw Object.assign(new Error('Upstream unavailable'), { status: 502 })
+      },
+    })
+    const gStart = ago(900)
+    pds.col(C.timer).set('self', { $type: C.timer, tracker: P, startedAt: gStart, createdAt: gStart })
+    await S.startClock(S.trackerByUri(X))
+    await sleep(900)
+    await S.flush()
+    await sleep(900)
+    await S.flush()
+    await sleep(300)
+    const forP = [...pds.col(C.entry).values()].filter((e) => e.tracker === P)
+    ok(pds.col(C.timer).get('self')?.tracker === X, `${failing} failing: the new clock goes up`)
+    if (failing === C.follow) ok(forP.length === 0, `the follows listing failing, the time listing whole: nothing written for the gone tracker (${forP.length})`)
+    else ok(forP.length === 1 && forP[0].visibility === 'unlisted' && forP[0].startedAt === gStart, `the time listing failing: the session is written from the clock's fields, unlisted (${forP.length}, ${forP[0]?.visibility})`)
+    S.resetTrackers()
+  }
+})
+
 await group('copy: no em dash in anything the store said', async () => {
   ok(!copy.some((w) => /—/.test(w)), `an em dash in: ${copy.filter((w) => /—/.test(w)).join(' | ')}`)
 })

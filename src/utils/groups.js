@@ -520,11 +520,14 @@ export function eyebrowFor({ space = false, open = false, visibility, count = nu
 /**
  * The note under a board: "Totals in km, from each person's tracker for this
  * challenge." `days`: the board counts the days logged (the AppView's board
- * for a streak), not the current run.
+ * for a streak), not the current run. A figure that isn't a sum says what it
+ * is ("Averages in km" for a goal on the mean of the days logged, "Latest
+ * figures in kg" on the latest), never a total.
  */
 export function boardNote(v, { days = false } = {}) {
   const g = v?.goal
   const u = unitOf(v)
+  const figures = g?.aggregation === 'mean' ? 'Averages' : g?.aggregation === 'latest' ? 'Latest figures' : 'Totals'
   const what =
     v?.substrate === 'project'
       ? 'Steps done'
@@ -533,12 +536,12 @@ export function boardNote(v, { days = false } = {}) {
           ? 'Days logged'
           : 'Streaks in days'
         : v?.substrate === 'time'
-          ? 'Totals in hours and minutes'
+          ? `${figures} in hours and minutes`
           : countsEntries(v)
             ? 'Entries'
             : u
-              ? `Totals in ${u}`
-              : 'Totals'
+              ? `${figures} in ${u}`
+              : figures
   return `${what}, from each person’s tracker for this challenge.`
 }
 

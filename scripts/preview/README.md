@@ -332,7 +332,8 @@ accessibility tree).
                      and preferences.autoShareEnabled is true, so logging it opens the first
                      post's preview; trig is cadence (default) | goal | record | streak (below)
 --stripe <mode>      what the fake BFF's /api/stripe/status says: off (not configured),
-                     configured (no subscription) or supporter (an active one)
+                     configured (no subscription), supporter (an active one), error (a 503)
+                     or hold (no answer before the shot)
 --report <mode>      what the fake BFF's /moderation/report answers (below): sent (default) |
                      not-set-up | signed-out | rate-limited | error | hold
 --bsky-profile       an app.bsky.actor.profile record in the account's own repo
@@ -896,9 +897,9 @@ The words (`--spaces <words>`, comma-separated, in any order; a bare
   (`space:"Steady 10"`).
 - `opened`: Commons gardeners, which its admins opened to anyone, holds your
   **Seed swaps** (a count of packets) and two days, written while it was
-  members only; your PDS lists the space, so the store reads it: its row
-  says open to anyone and Home's private sentence leaves it out
-  (`space:"Seed swaps"`, `/trackers`, `/`). Any write into it is a failure
+  members only; your PDS lists the space, so the store reads it: its page
+  and its Trackers row say open to anyone (`space:"Seed swaps"`,
+  `/trackers`). Both still offer a log, and any write into it is a failure
   of the run (the app keeps no private data in an open group), so shoot it
   without logging.
 - `own-challenge` (with `refused`): Track club also holds **Lap ladder**, a
@@ -951,7 +952,7 @@ node scripts/preview/shoot.mjs --spaces budget "group:Rainshadow riders" "space:
 node scripts/preview/shoot.mjs --spaces cut "space-entry:Rowan/Crew km" "group:Morning run crew" /settings/spaces --size phone,wide
 node scripts/preview/shoot.mjs --spaces gone "space-entry:Rowan/Crew km"
 node scripts/preview/shoot.mjs --spaces idle "space:Crew 400 km" "space:Steady 10" "group:Morning run crew"
-node scripts/preview/shoot.mjs --spaces opened "space:Seed swaps" /trackers /
+node scripts/preview/shoot.mjs --spaces opened "space:Seed swaps" /trackers --full
 node scripts/preview/shoot.mjs --spaces refused,own-challenge "space:Lap ladder" --click Join --click "A new tracker for this" --click "nth:1:Join" --tag copy
 ```
 
@@ -1161,18 +1162,24 @@ node scripts/preview/shoot.mjs --share Stretch /trackers --click "Mark Stretch d
 node scripts/preview/shoot.mjs --share Run:goal log:Run --click "Log 5.9 km" --tag goal
 ```
 
-## `--stripe <off|configured|supporter>`
+## `--stripe <off|configured|supporter|error|hold>`
 
 What `/api/stripe/status` says (without the flag it answers an empty success,
 which the app reads as "unknown", as before): `off` (Stripe isn't set up: the
 Support row goes), `configured` (no subscription: Monthly and Yearly),
-`supporter` (an active monthly one: "Supporter", Manage). Checkout and the
+`supporter` (an active monthly one: "Supporter", Manage), `error` (a 503: the
+status didn't load, so the support sheet holds Monthly and Yearly back, reads
+it again on opening and then says "Your supporter status didn’t load." with
+Try again) or `hold` (no answer before the shot: the sheet says it is
+checking). Checkout and the
 billing portal are form POSTs; the fake BFF answers them 204, so the page
 stays put, and `--verbose` prints the Stripe URL it would have opened.
 
 ```
 node scripts/preview/shoot.mjs --stripe supporter /settings --full
 node scripts/preview/shoot.mjs --stripe configured --verbose /settings --click "Support the app" --click Monthly --tag checkout
+node scripts/preview/shoot.mjs --stripe error /settings --click "Support the app" --tag unknown
+node scripts/preview/shoot.mjs --stripe hold /settings --click "Support the app" --tag checking
 ```
 
 ## `--report <sent|not-set-up|signed-out|rate-limited|error|hold>`

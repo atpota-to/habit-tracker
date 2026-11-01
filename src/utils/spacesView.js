@@ -1116,7 +1116,8 @@ export function remoteSpaceWhy(reason, { group = false, own = false } = {}) {
  * this sign-in doesn't cover the space's type (`covered` false). Its page
  * says it can't be opened here, never that it is gone or that you should
  * open a group you can't read (architecture rule 9: what wasn't read proves
- * nothing). `{ title, line, recheck? }`, or null when nothing stops the read
+ * nothing); a sign-in that doesn't cover them yet ('not-granted', 'scope')
+ * says to sign out and back in. `{ title, line, recheck? }`, or null when nothing stops the read
  * (`gate` ready or still checking, and the type covered). `what` names the
  * record ('tracker', 'challenge'); `group` whether it is in a group (either
  * kind; never called a space). Where the check had no answer it isn't a no:
@@ -1125,7 +1126,10 @@ export function remoteSpaceWhy(reason, { group = false, own = false } = {}) {
 export function unreadSpaceWords(what = 'record', { gate = null, covered = true, group = false, own = false } = {}) {
   if (gate && gate.state === 'off') {
     if (gate.reason == null) return { title: group ? 'Couldn’t check whether groups work here' : 'Couldn’t check whether private spaces work here', line: gate.line, recheck: true }
-    return { title: `This ${what} can’t be opened here`, line: remoteSpaceWhy('unsupported', { group, own }) }
+    // A sign-in that doesn't cover them yet ('not-granted', 'scope'): a new
+    // one opens it, so it says that, never that spaces aren't available.
+    const signIn = gate.reason === 'not-granted' || gate.reason === 'scope'
+    return { title: `This ${what} can’t be opened here`, line: remoteSpaceWhy(signIn ? 'scope' : 'unsupported', { group, own }) }
   }
   if (covered === false) return { title: `This ${what} can’t be opened here`, line: remoteSpaceWhy('scope', { group, own }) }
   return null
@@ -1138,14 +1142,29 @@ export function unreadSpaceWords(what = 'record', { gate = null, covered = true,
  * load may not have read them yet), unreadSpaceWords' answer when this
  * session reads no space or not that space's type (`covered`:
  * spaceStore#spaceTypeCovered of its type), else null (it was read: gone
- * is gone). `sp` is spaceStore's state.
+ * is gone). `sp` is spaceStore's state. `listed` is whether the space is
+ * one the store reads your records from (spaceStore#allSpaceUris): one
+ * that isn't, while the listing of your spaces didn't come back whole
+ * (`ownListing` for a group; the listing's `error` for your private
+ * space), wasn't read either, so it waits while that listing is out and
+ * otherwise says it didn't load (`why` 'failed', with Try again: `retry`,
+ * list them again) or, offline, that it needs a connection (`why`
+ * 'offline'), never gone. Once a whole listing leaves it out, gone is gone.
  */
-export function ownSpaceRecordState(uri, sp = {}, { online = true, covered = true, what = 'tracker' } = {}) {
+export function ownSpaceRecordState(uri, sp = {}, { online = true, covered = true, listed = true, what = 'tracker' } = {}) {
   const space = spaceOfUri(uri)
   if (!space) return null
   const gate = spaceGate(sp, { online })
   if (gate.state === 'checking') return 'wait'
-  return unreadSpaceWords(what, { gate, covered, group: !!groupKindOf(space), own: true })
+  const group = !!groupKindOf(space)
+  const unread = unreadSpaceWords(what, { gate, covered, group, own: true })
+  if (unread || listed !== false) return unread
+  // Not listed yet this session ('idle': a cached answer before its refresh).
+  if (sp.ownListing === 'loading' || sp.ownListing === 'idle' || sp.ownListing == null) return 'wait'
+  const whole = group ? sp.ownListing === 'ready' : !sp.error
+  if (whole) return null
+  if (online === false) return { why: 'offline', title: `This ${what} needs a connection`, line: remoteSpaceWhy('offline', { group, own: true }) }
+  return { why: 'failed', title: `This ${what} didn’t load`, line: remoteSpaceWhy('error', { group, own: true }), retry: true }
 }
 
 /**
@@ -1155,11 +1174,24 @@ export function ownSpaceRecordState(uri, sp = {}, { online = true, covered = tru
  * the connection. In a group, a listing of the owner's records there that
  * stopped short of it for good (`cut`: they hold more there than one read
  * brings back, spaceService#readCutShort) says so, since reading again
- * brings the same; its Try again stays. Anything else is no answer, with
- * Try again.
+ * brings the same; its Try again stays. In a space, on an account where
+ * private spaces don't work (`refused` 'unsupported', useActivityItem's,
+ * worded by `gate`, spaceGate's result, when it says why), it can't be
+ * opened here: plain words ('unread'), no Try again; where the spaces check
+ * itself had no answer (`gate` off with no reason) it says so, with Try
+ * again (the hook checks again). Another refusal the read named
+ * (`refused`, a code remoteSpaceWhy words) says why, with Try again; never
+ * that the owner's server didn't answer. `group`: it is in a group (either
+ * kind), never called a space. Anything else is no answer, with Try again.
  */
-export function activityFailWords({ offline = false, cut = false } = {}) {
+export function activityFailWords({ offline = false, cut = false, refused = null, gate = null, group = false } = {}) {
   if (offline) return { why: 'offline', title: 'This check-in needs a connection', line: 'It opens once you’re back online.' }
+  if (refused === 'unsupported' || (gate && gate.state === 'off')) {
+    const w = unreadSpaceWords('check-in', { gate: gate?.state === 'off' ? gate : null, group })
+    if (w?.recheck) return { why: 'failed', title: w.title, line: w.line }
+    return { why: 'unread', title: w?.title || 'This check-in can’t be opened here', line: w?.line || remoteSpaceWhy('unsupported', { group }) }
+  }
+  if (refused) return { why: 'failed', title: 'This check-in can’t be opened here', line: remoteSpaceWhy(refused, { group }) }
   if (cut) return { why: 'failed', title: 'This check-in can’t be opened here', line: `Its owner has more in this group than ${APP_NAME} can read at once.` }
   return { why: 'failed', title: 'This check-in didn’t load', line: 'Its owner’s server didn’t answer. Try again in a moment.' }
 }

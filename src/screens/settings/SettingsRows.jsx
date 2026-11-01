@@ -301,8 +301,10 @@ export default function SettingsRows({ layout = 'list', full = false, labelledBy
       .catch(() => {})
       .finally(() => setSupportRead((r) => ({ ...r, reading: false, done: r.done + 1 })))
   }
-  const supportOffer = supportOfferState(support, supportRead)
   const supportOpen = sheet === 'support'
+  // Just opened, before its read goes out: checking, never "didn't load"
+  // before anything was asked (and no Try again to take the first focus).
+  const supportOffer = supportOfferState(support, { ...supportRead, pending: supportOpen && online && supportRead.done === 0 })
   useEffect(() => {
     if (!supportOpen) {
       setSupportRead({ reading: false, asked: false, done: 0 })
@@ -321,6 +323,16 @@ export default function SettingsRows({ layout = 'list', full = false, labelledBy
     const el = document.activeElement
     if (!el || el === document.body) supportRef.current?.focus?.()
   }, [supportOffer, supportOpen])
+  // The failure line is said once each time a read comes back without the
+  // status: a status region that is already there, filled just after (a
+  // region mounted with its words in it isn't reliably read out).
+  const [supportSaid, setSupportSaid] = useState('')
+  useEffect(() => {
+    setSupportSaid('')
+    if (!supportOpen || supportOffer !== 'failed') return
+    const t = setTimeout(() => setSupportSaid(SUPPORT_UNKNOWN_WORDS), 60)
+    return () => clearTimeout(t)
+  }, [supportOpen, supportOffer, supportRead.done])
 
   const grouped = useMemo(
     () => GROUPS.map((g) => ({ ...g, rows: rows.filter((r) => r.group === g.id) })).filter((g) => g.rows.length),
@@ -517,14 +529,17 @@ export default function SettingsRows({ layout = 'list', full = false, labelledBy
             )
           ) : (
             <>
+              <span role="status" className="sr">
+                {supportSaid}
+              </span>
               {supportOffer === 'checking' && (
                 <Loading label="Checking your supporter status">
                   <SkeletonText lines={1} />
                 </Loading>
               )}
               {supportOffer === 'failed' && (
-                // Keyed by the reads that came back, so a second failure says so again.
-                <p key={supportRead.done} className={s.sheetAlert} role="status">
+                // Read out by the status region above, once per read that came back.
+                <p className={s.sheetAlert} aria-hidden="true">
                   <AlertIcon />
                   <span>{SUPPORT_UNKNOWN_WORDS}</span>
                 </p>

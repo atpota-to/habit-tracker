@@ -2409,6 +2409,21 @@ await check('--variant undated (H3): a count dated by another field over more re
   eq(listNames('--variant', 'undated', 'detail:Night walks').status, 0)
 })
 
+await check('verify:ui6: the connected variants combine: each tracker keeps its own rkey (connected, uncounted and undated made the same minute shared one)', () => {
+  for (const variant of ['uncounted,undated', 'connected,uncounted', 'connected,undated', 'connected,uncounted,undated']) {
+    const f = buildFixture(PREVIEW_DID, now, { variant })
+    for (const [collection, rows] of Object.entries(f.records)) {
+      if (!collection.startsWith('to.atpota.tracker.') || collection.endsWith('.entry')) continue
+      const seen = new Map()
+      for (const r of rows) seen.set(r.uri, (seen.get(r.uri) || 0) + 1)
+      const twice = [...seen].filter(([, n]) => n > 1).map(([u]) => u)
+      eq(twice, [], `${variant}: ${collection} holds no record twice`)
+    }
+    const names = f.snapshot.trackers.map((t) => t.value.name)
+    for (const want of variant.split(',').map((v) => ({ connected: 'Posts', uncounted: 'Artists heard', undated: 'Night walks' })[v])) ok(names.includes(want), `${variant}: ${want} is there`)
+  }
+})
+
 await check('the level the --social You shows (F2): the higher of the view’s 4160 and this device’s 4162, online too; the README says so, and that a held AppView read fails at the app’s deadline', async () => {
   const { levelShown } = await bundled('src/hooks/useLeveling.js')
   const shown = levelShown(deriveLeveling(social.snapshot), av.views.trackerapp_levels.find((r) => r.did === PREVIEW_DID).xp)

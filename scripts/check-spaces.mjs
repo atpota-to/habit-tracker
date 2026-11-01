@@ -651,6 +651,14 @@ const FIELD = {}
     )
     .then(() => 'read', (e) => [e.code, e.refused])
   FIELD.TA = TA
+  // verify:data6: a group page draws a board per challenge; boards of two
+  // substrates that read at once share the participants' read (the same
+  // collection from every member), each then reading its own second part.
+  FIELD.twoCalls = []
+  const two = fakeRead(all, FIELD.twoCalls)
+  await Promise.all([svc.loadSpaceChallengeField(two, SP, 'number'), svc.loadSpaceChallengeField(two, SP, 'time')])
+  // A read after those have landed is a fresh one.
+  await svc.loadSpaceChallengeField(two, SP, 'number')
 }
 
 group('a group board in two narrow reads (FE5, D5)', () => {
@@ -689,6 +697,16 @@ group('a group board in two narrow reads (FE5, D5)', () => {
     eq(svc.SPACE_READ_MAX_DIDS, 500)
   })
   check('a refusal of the second read is the board’s refusal, never an empty board', () => eq(FIELD.refused, ['SpaceRefused', 'not-member']))
+  check('boards of two substrates read at once share one read of the participants; a later board reads afresh (verify:data6)', () => {
+    const TIME = TRACKER_COLLECTIONS.time
+    eq(FIELD.twoCalls, [
+      [PART, null],
+      [`${ENT},${NUM}`, ['did:plc:alice']],
+      [`${ENT},${TIME}`, ['did:plc:bob']],
+      [PART, null],
+      [`${ENT},${NUM}`, ['did:plc:alice']],
+    ])
+  })
 })
 
 group('a member is scored only from their own (space-board-1)', () => {
@@ -1344,6 +1362,14 @@ const exp = (mod, name) => (typeof mod?.[name] === 'function' ? mod[name] : () =
   membersAnswer = async () => ({ records: [memberRec('did:plc:joined')], writers: ['did:plc:owner', 'did:plc:joined'], partial: false })
   await store.loadMembers(THEIRS)
   W.membersWhole = [store.getSpaceState().membersStateBySpace[THEIRS], THEIRS in (store.getSpaceState().membersPartialBySpace || {})]
+  // verify:data6: a group's page asks for its members from three places as
+  // it opens (the rows, the page, Friends' strip): one read answers them all.
+  let memberReads = 0
+  membersAnswer = async () => (memberReads++, await settle(20), { records: [memberRec('did:plc:joined')], writers: ['did:plc:owner', 'did:plc:joined'], partial: false })
+  const asks = await Promise.all([store.loadMembers(THEIRS), store.loadMembers(THEIRS), store.loadMembers(THEIRS)])
+  W.membersOnce = [memberReads, asks.map((m) => m.length)]
+  await store.loadMembers(THEIRS)
+  W.membersOnce.push(memberReads)
 
   // A record's link into a group (F2-5): read at once only where the group is yours.
   const STRANGER = `at://did:plc:stranger/space/${SPACE_TYPES.group}/3kstranger`
@@ -1427,6 +1453,7 @@ group('the space store: uncovered types, Delete what I wrote, members read in pa
     eq(W.membersPartial, ['ready', true, ['did:plc:owner', 'did:plc:joined']])
     eq(W.membersWhole, ['ready', false], 'a whole read clears it')
   })
+  check('who is in a group, asked for three times at once: one read answers them all; a later ask reads again (verify:data6)', () => eq(W.membersOnce, [1, [2, 2, 2], 2]))
   check('a link into a group: open where it is yours, confirm where it isn’t, wait before the store knows (F2-5)', () => {
     eq(W.waitBefore, 'wait')
     eq(W.earlyRead, 'ready', 'a read asked before the store knew waits, then goes for a listed group')
@@ -1911,6 +1938,71 @@ if (esbuild) {
   globalThis.__hookAuth = { oauthClient: hookClient, session: { did: ME, handle: 'me.test' } }
 }
 
+// verify:data6 (D1): a challenge link into a group of yours while the spaces
+// store is still finding out which groups those are, for longer than
+// loadGroupChallenges waits (whenSpacesKnown; 60 ms in this copy of the
+// store, 10 s in the app). Nothing was asked of the person, so it is no
+// 'unread' (a page that would wait for good, since nothing reads it again):
+// it couldn't be read, with Try again, as before D1.
+if (esbuild) {
+  const SS = path.join(ROOT, 'src/state/spaceStore.js')
+  const slowStubs = {
+    ...Object.fromEntries(Object.entries(HOOK_STUBS).map(([k, v]) => [path.join(ROOT, k), v])),
+    [SS]: `import * as real from 'real:${SS}'\nexport * from 'real:${SS}'\nexport function whenSpacesKnown() { return real.whenSpacesKnown(60) }`,
+  }
+  const out = await esbuild.build({
+    stdin: { contents: "export { readChallenge, readState } from './useChallengeRecord.js'; export * as spaces from '../state/spaceStore.js'", loader: 'js', resolveDir: path.join(ROOT, 'src/hooks'), sourcefile: 'check-spaces-slow.js' },
+    bundle: true,
+    write: false,
+    format: 'esm',
+    platform: 'node',
+    logLevel: 'silent',
+    define: { 'import.meta.env': '{}', 'process.env.NODE_ENV': '"production"' },
+    plugins: [
+      {
+        name: 'slow-spaces',
+        setup(build) {
+          build.onResolve({ filter: /^react$/ }, () => ({ path: 'react', namespace: 'custom-react' }))
+          build.onLoad({ filter: /.*/, namespace: 'custom-react' }, () => ({ contents: REACT_STUB, loader: 'js' }))
+          build.onResolve({ filter: /^real:/ }, (args) => ({ path: args.path.slice(5) }))
+          build.onResolve({ filter: /^\./ }, async (args) => {
+            if (args.pluginData?.skip) return undefined
+            const r = await build.resolve(args.path, { resolveDir: args.resolveDir, kind: args.kind, importer: args.importer, pluginData: { skip: true } })
+            return slowStubs[r.path] != null ? { path: r.path, namespace: 'custom' } : r
+          })
+          build.onLoad({ filter: /.*/, namespace: 'custom' }, (a) => ({ contents: slowStubs[a.path], loader: 'js' }))
+        },
+      },
+    ],
+  })
+  const SL = await import(`data:text/javascript;base64,${Buffer.from(`${out.outputFiles[0].text}\n// slow`).toString('base64')}`)
+  const MINE = `at://did:plc:owner/space/${SPACE_TYPES.group}/3kmineslow`
+  const CHS = `${MINE}/did:plc:owner/${TRACKER_COLLECTIONS.challenge}/3kchslow`
+  let release
+  const listed = new Promise((r) => (release = r))
+  let slowReads = 0
+  const slowClient = {
+    session: { did: ME },
+    capabilities: { spaces: true, spacesEnv: true, spaceTypes: { personal: true, group: true, hostedGroup: false } },
+    agent: { com: { atproto: { space: { listSpaces: async ({ spaceType }) => (await listed, { data: { spaces: spaceType === SPACE_TYPES.group ? [{ uri: MINE }] : [] } }) } } } },
+    readSpace: async (space, collections) => {
+      if (collections.includes(TRACKER_COLLECTIONS.challenge)) slowReads++
+      return { space, records: [{ uri: CHS, did: 'did:plc:owner', collection: TRACKER_COLLECTIONS.challenge, rkey: '3kchslow', value: { $type: TRACKER_COLLECTIONS.challenge, name: 'Row 50 km' } }], writers: ['did:plc:owner'], partial: false }
+    },
+  }
+  const meSlow = 'did:plc:meslow'
+  localStorage.removeItem(`tracker-spaces-${meSlow}`)
+  localStorage.removeItem(`tracker-spaces-support-${meSlow}`)
+  SL.spaces.initSpaces(slowClient, meSlow)
+  const first = await SL.readChallenge(CHS, { oauthClient: slowClient, did: meSlow })
+  H.slowWait = [first, SL.spaces.getSpaceState().status, SL.readState(CHS), slowReads]
+  release()
+  await settle(80)
+  const again = await SL.readChallenge(CHS, { oauthClient: slowClient, did: meSlow, force: true })
+  H.slowAfter = [SL.spaces.spaceLinkState(MINE), again?.value?.name || null, SL.readState(CHS), slowReads]
+  SL.spaces.resetSpaces()
+}
+
 group('a record’s link into a group: asked first, then read (F2-5); one entry’s read (F4-5)', () => {
   if (H.skipped) {
     console.log('  (skipped: esbuild is not installed)')
@@ -1941,6 +2033,10 @@ group('a record’s link into a group: asked first, then read (F2-5); one entry�
   check('a challenge in a group not opened yet reads nothing and stays unread, never unreachable (D1)', () => {
     eq(H.challengeAsk, [null, 'unread', 0])
     eq(H.challengeOpened, ['Swim 20 km', 'ready', 1], 'once it is opened, it reads')
+  })
+  check('a challenge link while the spaces store is still finding out your groups: unreachable with Try again, never unread for good (verify:data6, D1)', () => {
+    eq(H.slowWait, [null, 'checking', 'unreachable', 0], 'nothing read, nothing asked of the person: it couldn’t be read yet')
+    eq(H.slowAfter, ['open', 'Row 50 km', 'ready', 1], 'once the store knows it is yours, Try again reads it')
   })
   check('spaces off for the account: a group link never asks, says it can’t be opened here, reads nothing (D7)', () => {
     eq(H.offEntry, [false, true, 'unsupported', false, 0], 'an entry: failed, refused unsupported, no confirm')

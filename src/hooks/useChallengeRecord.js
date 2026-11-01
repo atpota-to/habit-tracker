@@ -5,6 +5,7 @@ import { isSpaceUri, spaceOfUri } from '../utils/spaceUri.js'
 import { useAuth } from './useAuth.js'
 import { useSignedOut } from './useSignedOut.js'
 import { groupChallengeByUri, loadGroupChallenges } from './useGroupsChallenges.js'
+import { spaceLinkState } from '../state/spaceStore.js'
 
 /*
  * Reading a challenge you don't hold in the store: one you joined in someone
@@ -75,7 +76,9 @@ export function cachedChallenge(uri, did = storedFor) {
 /**
  * 'ready' | 'gone' | 'unreachable' | 'loading' | 'unread' for a uri not in
  * the store. A challenge in a group the person hasn't said to open yet
- * (loadGroupChallenges' 'confirm') is 'unread': nothing was read.
+ * (loadGroupChallenges' 'confirm', while the group still waits for that) is
+ * 'unread': nothing was read. One whose read gave up waiting for the spaces
+ * store to know the account's groups is 'unreachable' (Try again).
  */
 export function readState(uri) {
   if (inflight.has(uri)) return 'loading'
@@ -104,12 +107,16 @@ export function readChallenge(uri, { oauthClient = null, did = null, force = fal
       }
       // Only a whole, successful read of the group says it is gone, or a
       // refusal that the group is gone for you. A group that waits for the
-      // person to say to open it (`confirm`) read nothing: the challenge
-      // stays 'unread', never 'unreachable', for every surface that asks.
+      // person to say to open it (`confirm`, and its link still asks) read
+      // nothing: the challenge stays 'unread', never 'unreachable', for
+      // every surface that asks. A `confirm` that only means the wait for
+      // the spaces store ran out (the link still 'wait', or 'open' by now)
+      // asked the person nothing, and nothing would read it again: it
+      // couldn't be read, so its page offers Try again.
       if ((out?.status === 'ready' && !out.partial) || out?.status === 'refused') {
         session.set(uri, null)
         unreachable.delete(uri)
-      } else if (out?.status === 'confirm') unreachable.delete(uri)
+      } else if (out?.status === 'confirm' && spaceLinkState(spaceOfUri(uri)) === 'confirm') unreachable.delete(uri)
       else unreachable.add(uri)
       return null
     })

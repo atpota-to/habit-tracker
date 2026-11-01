@@ -317,6 +317,13 @@ check('eyebrow and board note (D13)', () => {
   eq(G.eyebrowFor({ space: true, open: true, count: 3 }), 'Group · 3 people', 'a group host’s group opened to anyone isn’t private')
   eq(G.boardNote(autumn.value), 'Totals in km, from each person’s tracker for this challenge.')
   eq(G.boardNote(reading.value), 'Streaks in days, from each person’s tracker for this challenge.')
+  // verify:ui6 (the idle fixture's Steady 10): a figure that isn't a sum is never called a total.
+  const reach = (aggregation, extra = {}) => ({ ...autumn.value, goal: { ...autumn.value.goal, type: 'reach', aggregation }, ...extra })
+  eq(G.boardNote(reach('mean')), 'Averages in km, from each person’s tracker for this challenge.', 'an average')
+  eq(G.boardNote(reach('latest', { template: { ...autumn.value.template, unit: 'kg' } })), 'Latest figures in kg, from each person’s tracker for this challenge.', 'the latest')
+  eq(G.boardNote(reach('sum')), 'Totals in km, from each person’s tracker for this challenge.', 'a sum stays a total')
+  eq(G.boardNote({ substrate: 'time', goal: { type: 'reach', aggregation: 'mean', targetValue: 3600 } }), 'Averages in hours and minutes, from each person’s tracker for this challenge.')
+  for (const a of ['mean', 'latest']) plainWords(G.boardNote(reach(a)), `board note ${a}`)
 })
 
 /* ---- the AppView's board measures what you are scored by ---- */
@@ -1177,7 +1184,7 @@ check('a record link into a group that isn’t yours asks before reading, on eve
   ok(/if \(space && priv\.status === 'confirm'\) return <SpaceLinkConfirm name="tracker" uri=\{space\} back=\{back\} onOpen=\{priv\.open\} \/>/.test(rt), 'a member’s tracker asks, and Open it reads (useSpaceRecord#open)')
   ok(rt.indexOf("priv.status === 'confirm'") < rt.indexOf('if (!showable || blockHeld || blockFailed)'), 'before the “can’t be shown” line')
   const ac = read('src/screens/friends/Activity.jsx')
-  ok(/confirm, open, cut \} = useActivityItem\(/.test(ac), 'a check-in reads confirm, open and cut')
+  ok(/confirm, open, cut(, refused)? \} = useActivityItem\(/.test(ac), 'a check-in reads confirm, open and cut')
   ok(/<SpaceLinkConfirm name="activity" uri=\{spaceOfUri\(routeUri\)\} back=\{back\} onOpen=\{open\} \/>/.test(ac), 'a check-in in a group asks, and Open it reads (useActivityItem#open)')
   ok(ac.indexOf('confirm && !card') < ac.indexOf('} else if (failed) {'), 'before the “didn’t load” line')
   const ch = read('src/screens/challenge/Challenge.jsx')
@@ -1254,7 +1261,68 @@ check('a check-in cut short in a group says it can’t be opened here, Try again
   eq(V.activityFailWords({}).title, 'This check-in didn’t load')
   eq(V.activityFailWords({ offline: true, cut: true }).why, 'offline', 'offline says it waits for the connection first')
   const ac = readFileSync(new URL('../src/screens/friends/Activity.jsx', import.meta.url), 'utf8')
-  ok(/activityFailWords\(\{ offline: online === false, cut \}\)/.test(ac) && /onRetry=\{words\.why === 'failed' \? retry : undefined\}/.test(ac), 'the page words it by cut and keeps Try again')
+  ok(/activityFailWords\(\{ offline: online === false, cut, refused, gate, group: /.test(ac) && /onRetry=\{words\.why === 'failed' \? retry : undefined\}/.test(ac), 'the page words it by cut and keeps Try again')
+})
+
+check('verify:ui6: a sign-in that doesn’t cover spaces yet says to sign in again, never that they aren’t available (U1, U6)', () => {
+  const at = (type, skey) => `at://${PREVIEW_DID}/space/${type}/${skey}/${PREVIEW_DID}/to.atpota.tracker.number/w`
+  const crew = at('to.atpota.tracker.group', '3kcrew')
+  const personal = at('to.atpota.tracker.personal', 'self')
+  for (const reason of ['not-granted', 'scope']) {
+    const sp = { status: 'unsupported', supported: false, reason }
+    eq(V.ownSpaceRecordState(crew, sp), { title: 'This tracker can’t be opened here', line: 'It’s kept in a private group. Sign out and back in to open it.' }, `${reason}: a group of yours`)
+    eq(V.ownSpaceRecordState(personal, sp).line, 'It’s kept in your private space. Sign out and back in to open it.', `${reason}: your own space`)
+    eq(V.unreadSpaceWords('challenge', { gate: V.spaceGate(sp), group: true }).line, 'It’s kept in a private group. Sign out and back in to open it.', `${reason}: a group's challenge`)
+  }
+  // The gates a new sign-in can't help keep their words.
+  for (const reason of ['env-off', 'refused', 'pds']) eq(V.ownSpaceRecordState(crew, { status: 'unsupported', reason }).line, 'It’s kept in a private group, and private spaces aren’t available on this account.', reason)
+})
+
+check('verify:ui6: one of your trackers in a space your spaces listing didn’t bring back is never “gone” (U1, rule 9)', () => {
+  const at = (type, skey) => `at://${PREVIEW_DID}/space/${type}/${skey}/${PREVIEW_DID}/to.atpota.tracker.number/w`
+  const crew = at('to.atpota.tracker.group', '3kcrew')
+  const personal = at('to.atpota.tracker.personal', 'self')
+  const ready = { status: 'ready', supported: true }
+  // The listing of your groups failed (spaceStore's ownListing 'error') and doesn't name it.
+  eq(V.ownSpaceRecordState(crew, { ...ready, ownListing: 'error', error: 'HTTP 502' }, { listed: false }), { why: 'failed', title: 'This tracker didn’t load', line: 'It’s kept in a private group, and it couldn’t be read just now. Try again later.', retry: true }, 'a group listing that failed: didn’t load, Try again')
+  eq(V.ownSpaceRecordState(crew, { ...ready, ownListing: 'loading' }, { listed: false }), 'wait', 'still listing: wait')
+  eq(V.ownSpaceRecordState(crew, { ...ready, ownListing: 'idle' }, { listed: false }), 'wait', 'not listed yet this session: wait')
+  eq(V.ownSpaceRecordState(crew, { ...ready, ownListing: 'ready' }, { listed: false }), null, 'a whole listing without it: gone is gone')
+  eq(V.ownSpaceRecordState(crew, { ...ready, ownListing: 'error' }, { listed: true }), null, 'listed (from the cache) and read: as the store says')
+  eq(V.ownSpaceRecordState(personal, { ...ready, ownListing: 'ready', error: 'HTTP 502' }, { listed: false }).title, 'This tracker didn’t load', 'your private space’s listing failed (its error): didn’t load')
+  eq(V.ownSpaceRecordState(personal, { ...ready, ownListing: 'ready', error: null }, { listed: false }), null, 'listed whole without it: gone')
+  eq(V.ownSpaceRecordState(crew, { ...ready, ownListing: 'error' }, { listed: false, online: false }), { why: 'offline', title: 'This tracker needs a connection', line: 'It’s kept in a private group. Opening it needs a connection.' }, 'offline: it needs a connection')
+  for (const w of [V.ownSpaceRecordState(crew, { ...ready, ownListing: 'error' }, { listed: false }), V.ownSpaceRecordState(personal, { ...ready, error: 'x', ownListing: 'ready' }, { listed: false })]) {
+    plainWords(w.title, 'listing title')
+    plainWords(w.line, 'listing line')
+  }
+  const own = readFileSync(new URL('../src/screens/tracker/OwnSpaceRecord.jsx', import.meta.url), 'utf8')
+  ok(/listed: !space \|\| allSpaceUris\(\)\.includes\(space\)/.test(own), 'the page asks whether the store reads that space')
+  ok(/words\.retry \|\| words\.why === 'offline'/.test(own) && /onRetry=\{recheck\}/.test(own), 'didn’t load: Try again lists your spaces again')
+  // Once it can be read (Check again answered, the listing came back) the
+  // store's load of that space hasn't landed: wait for it, never gone between.
+  ok(/\(settledAt \|\| 0\) === held\.current\.settled/.test(own) && /out = 'wait'/.test(own), 'it waits for the next load to settle before taking the store’s word')
+})
+
+check('verify:ui6: a check-in in a group where spaces don’t work can’t be opened here, never “its server didn’t answer” (D7, screen half)', () => {
+  eq(V.activityFailWords({ refused: 'unsupported', group: true }), { why: 'unread', title: 'This check-in can’t be opened here', line: 'It’s kept in a private group, and private spaces aren’t available on this account.' }, 'spaces off: plain words, no Try again')
+  const pds = V.spaceGate({ status: 'unsupported', reason: 'pds' })
+  eq(V.activityFailWords({ refused: 'unsupported', gate: pds, group: true }).why, 'unread')
+  const scope = V.spaceGate({ status: 'unsupported', reason: 'scope' })
+  eq(V.activityFailWords({ refused: 'unsupported', gate: scope, group: true }).line, 'It’s kept in a private group. Sign out and back in to open it.', 'a sign-in that doesn’t cover them: sign in again')
+  const none = V.activityFailWords({ gate: V.spaceGate({ status: 'unsupported', reason: null }), group: true })
+  eq([none.why, none.title], ['failed', 'Couldn’t check whether groups work here'], 'the spaces check had no answer: says so, Try again checks again')
+  eq(V.activityFailWords({ refused: 'closed-to-members', group: true }), { why: 'failed', title: 'This check-in can’t be opened here', line: 'It’s kept in a group, and [App name] isn’t open to its members right now.' }, 'a refusal the read named says why')
+  eq(V.activityFailWords({ refused: 'unsupported', offline: true }).why, 'offline', 'offline first')
+  eq(V.activityFailWords({}).line, 'Its owner’s server didn’t answer. Try again in a moment.', 'no answer: as before')
+  for (const w of [V.activityFailWords({ refused: 'unsupported', group: true }), none, V.activityFailWords({ refused: 'app-refused', group: true })]) {
+    plainWords(w.title, 'activity title')
+    plainWords(w.line, 'activity line')
+    ok(!/server didn’t answer/.test(w.line), `never the server for a refusal: ${w.line}`)
+  }
+  const ac = readFileSync(new URL('../src/screens/friends/Activity.jsx', import.meta.url), 'utf8')
+  ok(/const \{ item, loading, failed, busy, retry, confirm, open, cut, refused \} = useActivityItem\(/.test(ac), 'the page takes refused')
+  ok(/refused === 'unsupported' \|\| \(!refused && known && !sp\.supported\)\) \? spaceGate\(sp/.test(ac), 'and the spaces gate where they don’t work')
 })
 
 check('a members read in part shows no count on Private spaces either (wave 5c item 3)', () => {

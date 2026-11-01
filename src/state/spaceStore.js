@@ -608,6 +608,7 @@ export function resetSpaces({ forgetCache = false } = {}) {
   writtenAt.clear()
   hostedNow.clear()
   confirming.clear()
+  membersInflight.clear()
   spaces.resetSupportCache(was)
   set({
     status: 'idle',
@@ -1099,6 +1100,10 @@ function partialMembers(space, partial, from = state.membersPartialBySpace) {
   return partial ? { ...rest, [space]: true } : rest
 }
 
+// The members reads out now (space -> promise): a group's page asks from
+// several places as it opens (its rows, the page, Friends' strip), and one
+// read answers them all.
+const membersInflight = new Map()
 /**
  * Who is in a group, into `membersBySpace`: an app-made group's authority
  * first, then its members (services/spaceService.js#loadGroupMembers: the
@@ -1110,10 +1115,18 @@ function partialMembers(space, partial, from = state.membersPartialBySpace) {
  * `membersPartialBySpace[space]` true: who was found, and someone may be
  * missing.
  */
-export async function loadMembers(space) {
-  if (!agent || !space) return state.membersBySpace[space] || []
+export function loadMembers(space) {
+  if (!agent || !space) return Promise.resolve(state.membersBySpace[space] || [])
   const kind = groupKindOf(space)
-  if (!kind) return []
+  if (!kind) return Promise.resolve([])
+  if (membersInflight.has(space)) return membersInflight.get(space)
+  const p = readMembers(space, kind).finally(() => {
+    if (membersInflight.get(space) === p) membersInflight.delete(space)
+  })
+  membersInflight.set(space, p)
+  return p
+}
+async function readMembers(space, kind) {
   const g = gen
   set({ membersStateBySpace: { ...state.membersStateBySpace, [space]: 'loading' } })
   try {

@@ -436,11 +436,13 @@ export function xpRows(sources = []) {
  * sheet asked for when it opened is out) or 'failed' (no answer: checkout
  * would only refuse, so the sheet says the status didn't load, with Try
  * again; `asked` once that was pressed, so the line and its button stay
- * while it reads again). A supporter's sheet has nothing to sell.
+ * while it reads again). `pending`: the sheet has just opened and the read
+ * it asks for hasn't gone out yet, which is checking too (never "didn't
+ * load" before anything was asked). A supporter's sheet has nothing to sell.
  */
-export function supportOfferState({ known = false, isSupporter = false, showStripe = false } = {}, { reading = false, asked = false } = {}) {
+export function supportOfferState({ known = false, isSupporter = false, showStripe = false } = {}, { reading = false, asked = false, pending = false } = {}) {
   if (isSupporter || !showStripe || known) return 'offer'
-  return reading && !asked ? 'checking' : 'failed'
+  return (reading || pending) && !asked ? 'checking' : 'failed'
 }
 
 /** The support sheet's line when this account's supporter status didn't come back. */

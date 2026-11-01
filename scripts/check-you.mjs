@@ -402,7 +402,16 @@ check('the support sheet holds Monthly and Yearly back until the status is known
   eq(Y.supportOfferState({ ...unknown, showStripe: false }), 'offer', 'no checkout here: nothing to hold back')
   eq(Y.SUPPORT_UNKNOWN_WORDS, 'Your supporter status didn’t load.')
   const src = readFileSync(new URL('../src/screens/settings/SettingsRows.jsx', import.meta.url), 'utf8')
-  ok(/supportOfferState\(support, supportRead\)/.test(src), 'the sheet asks it')
+  ok(/supportOfferState\(support, \{ \.\.\.supportRead, pending: supportOpen && online && supportRead\.done === 0 \}\)/.test(src), 'the sheet asks it')
+  // verify:ui6: just opened, before its read goes out, it is checking: never
+  // "didn't load" (or a Try again that takes the first focus and then goes).
+  eq(Y.supportOfferState(unknown, { pending: true }), 'checking', 'opened, the read not out yet: checking')
+  eq(Y.supportOfferState(unknown, { pending: true, asked: true }), 'failed', 'Try again pressed: the line stays')
+  // The failure is said by a status region already there, filled just after,
+  // once per read that came back (a region mounted with its words isn't read out).
+  ok(/<span role="status" className="sr">\s*\{supportSaid\}/.test(src) && /setTimeout\(\(\) => setSupportSaid\(SUPPORT_UNKNOWN_WORDS\), 60\)/.test(src), 'the failure line is announced through a standing status region')
+  ok(/\}, \[supportOpen, supportOffer, supportRead\.done\]\)/.test(src), 'again for each read that came back')
+  ok(!/className=\{s\.sheetAlert\} role="status"/.test(src), 'not a status mounted with its words in it')
   ok(/support\.showStripe && supportOffer === 'offer' && \(\s*<>\s*<Button ref=\{supportRef\} size="sm" onClick=\{\(\) => support\.support\('monthly'\)\}/.test(src), 'Monthly and Yearly only once it is known')
   ok(/\{SUPPORT_UNKNOWN_WORDS\}/.test(src) && /readSupport\(true\)/.test(src) && /support\.retry\(\)/.test(src), 'the line, and Try again reading the status again')
 })

@@ -493,6 +493,7 @@ export function resetTrackers({ forgetSnapshot = false } = {}) {
   _timerWaits.clear()
   _timerWantsLoad = false
   _lastPublicPartial = false
+  _publicTrackerFails = new Set()
   _heldSpaceOps.clear()
   _waitingSpaces.clear()
   _lastSpaceCaps = null
@@ -862,6 +863,8 @@ export async function load({ ahead = null } = {}) {
     // and keeping them here too would list them twice. A failed entries read
     // fails the whole load and the store keeps everything.
     let partial = false
+    // The substrates whose public tracker listing failed (trackerReadWhole).
+    const trackerReadFails = new Set()
     const confirmed = new Set() // the singletons whose read came back
     const keep = (p, fallback, singleton) =>
       p.then(
@@ -923,6 +926,7 @@ export async function load({ ahead = null } = {}) {
       svc.loadAllTrackers(agent, did, {
         onError: (substrate) => {
           partial = true
+          trackerReadFails.add(substrate)
           return publicOnly(state.trackers).filter((t) => t.substrate === substrate)
         },
       }),
@@ -976,6 +980,7 @@ export async function load({ ahead = null } = {}) {
     appliedLoadSeq = seq
     _appliedSpaceKey = mergedSpaceKey
     _lastPublicPartial = !publicWhole
+    _publicTrackerFails = trackerReadFails
     // What this load couldn't read in each space marks the records kept
     // for it (markHeld), and a space whose entries it listed only in part
     // is cut (trimmedDay). Before the marks below are worked out.
@@ -3368,8 +3373,9 @@ async function timerPlan(op) {
 // stops and is tried again) while a load runs, and is planned again once
 // one that began after the wait has landed. Still not there then: none,
 // when that load read the tracker's own place whole (the tracker is gone):
-// the public read for a public tracker, however a space's read went, and
-// that space's read of its collection for one in a space
+// the public listing of its collection for a public tracker, however a
+// space's read or another public listing went, and that space's read of
+// its collection for one in a space
 // (trackerReadWhole); otherwise, or once TIMER_WAIT_MS has passed with no
 // load landing, the session is written from the clock's own fields
 // (commitClockFromFields).
@@ -3377,15 +3383,23 @@ const TIMER_WAIT_MS = 60 * 1000
 const _timerWaits = new Map() // op id -> { seq: loadSeq at the wait, at: ms }
 let _timerWantsLoad = false
 // Whether the last applied load's public read came back partial (a read
-// that failed). A space read's failure says nothing of a public tracker:
-// one of those is judged by its own space's read (trackerReadWhole).
+// that failed), and which substrates' public tracker listings failed in it.
+// A space read's failure says nothing of a public tracker, nor does another
+// public listing's (follows, folders): one is judged by the listing of its
+// own collection (trackerReadWhole).
 let _lastPublicPartial = false
+let _publicTrackerFails = new Set()
 // Did the last applied load read whole the collection this tracker would
-// be in? A public one: the public read wasn't partial. One in a space: that
-// space's read of its collection came back whole (`_spaceTrackerReads`; a
-// space the merge didn't read, or a type it didn't cover, isn't).
+// be in? A public one: its substrate's public listing came back (a URI that
+// names no tracker collection: the public read wasn't partial). One in a
+// space: that space's read of its collection came back whole
+// (`_spaceTrackerReads`; a space the merge didn't read, or a type it didn't
+// cover, isn't).
 function trackerReadWhole(uri) {
-  if (!isSpaceUri(uri)) return !_lastPublicPartial
+  if (!isSpaceUri(uri)) {
+    const substrate = SUBSTRATE_OF[String(uri || '').split('/')[3]]
+    return substrate ? !_publicTrackerFails.has(substrate) : !_lastPublicPartial
+  }
   const p = parseSpaceUri(uri)
   return !!p?.collection && !!_spaceTrackerReads.get(p.spaceUri)?.has(p.collection)
 }
