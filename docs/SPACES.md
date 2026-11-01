@@ -721,8 +721,12 @@ until a load lists the space's entries whole. The snapshot keeps the cut spaces
 
 ### Delete what I wrote
 
-On a group closed to you whose records the store still holds, the group page
-offers **Delete what I wrote** and says how many records go. It calls
+On a group closed to you (any of the closed codes) whose records the store
+still holds, and whose type this sign-in covers (without the grant the clear
+would be refused for `scope`), the group page offers **Delete what I wrote**
+and says how many records go (`GroupPage.jsx`, `utils/groups.js#isClosedCode`
+over `CLOSED_CODES`, a checked copy of `CLOSED_SPACE_CODES`). It works for
+every closed code, since it asks nothing of the group's authority or host. It calls
 `spaceStore#deleteMyData`: `com.atproto.space.clearRecords` on your repo in that
 space, over the network (offline it says it needs a connection).
 

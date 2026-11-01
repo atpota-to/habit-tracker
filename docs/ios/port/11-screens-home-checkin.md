@@ -2086,10 +2086,10 @@ top padding, the foot at the column's bottom):
    the flow on that card and revert it there; shown only
    when the carried plan's occurrence is the one on screen and its tracker is
    in this check-in); then a
-   secondary — `Carry on` while questions are still to ask (resume the flow),
+   secondary (`Carry on` while questions are still to ask, resuming the flow,
    else `Share to Bluesky` when something was answered (composer with
    `checkinSummaryPayload`: only public, non-space answers; dataset as row
-   names; the streak only when `preferences.showStreak`) — and the primary
+   names; the streak only when `preferences.showStreak`)), and the primary
    `Done`.
 
 ---

@@ -4001,7 +4001,7 @@ cells = keys.map(key => future = key > today; today = key === todayKey; c = futu
 oneTapFor(tracker, entries = [], running = null):
   !tracker?.uri → null; archivedAt → null; name = value.name || 'this tracker'
   number: hasConnection → null
-    today = todayValueScaled(entries)     // 04 metrics: valuesByDate(entries)[localKey(new Date())]  — REAL CLOCK
+    today = todayValueScaled(entries)     // 04 metrics: valuesByDate(entries)[localKey(new Date())]; the real clock
     toggle → done = (today || 0) >= 1 → { action: 'toggle', label: 'Done', ariaLabel: `${name} done today`, done, pressed: done, step: null }
     counter → stepReal = Number(entry?.step) > 0 ? Number(step) : 1; step = toStored(stepReal, scale) || 1
               { action: 'step', label: `+${stepReal}`, ariaLabel: `Add ${stepReal} to ${name}`, done: (today || 0) > 0, pressed: null, step }

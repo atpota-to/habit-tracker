@@ -1763,7 +1763,7 @@ struct TrackerMoreMenu: View {
                     Task { failure = await store.delete(t.uri) }          // returns StoreFailure?
                 }
             }
-            // alert(error: Binding<E?>, actions: () -> A) where E: LocalizedError — title = errorDescription
+            // alert(error: Binding<E?>, actions: () -> A) where E: LocalizedError; title = errorDescription
             .alert(error: $failure) {
                 Button("OK", role: .cancel) {}
             }

@@ -572,7 +572,7 @@ row or a hand-added `legacy:` row refuses nothing, as on the web today
 | `REFUND` (any `revocationType` but a family revoke, incl. `REFUND_PRORATED`) | 5 | `refunded` | off |
 | `REVOKE`, or `revocationType` `FAMILY_REVOKE` | 5 | `revoked` | off |
 | `REFUND_REVERSED` | 1 | back to `active` | on |
-| verify (no notification) | — | from `revocationDate`, renewal info (`isInBillingRetryPeriod`, grace date) or `expiresDate` | |
+| verify (no notification) | none | from `revocationDate`, renewal info (`isInBillingRetryPeriod`, grace date) or `expiresDate` | |
 | `TEST`, `CONSUMPTION_REQUEST`, `PRICE_INCREASE`, `RENEWAL_EXTENSION`, `REFUND_DECLINED`, `EXTERNAL_PURCHASE_TOKEN`, `METADATA_UPDATE`, `MIGRATION`, `PRICE_CHANGE`, `RESCIND_CONSENT`, `ONE_TIME_CHARGE` (until plan B) | | unchanged | |
 | another product, `FAMILY_SHARED` or `ASSIGNED` ownership | | ignored (200) | |
 
@@ -1813,7 +1813,7 @@ Run here: `84/84 checks passed`.
 ```js
 #!/usr/bin/env node
 /**
- * check-appstore — the App Store supporter bench (docs/ios/port/24 §5.10).
+ * check-appstore: the App Store supporter bench (docs/ios/port/24 §5.10).
  *
  * Pure: no network, no Supabase, no Apple library. Asserts the mapping from
  * Apple's signed data to an entitlement, the union rule (and its parity with
@@ -3317,9 +3317,9 @@ The background refresh task (C-41) does nothing StoreKit-related.
 | `.success(.verified)`, backend 400/422 | nothing more (logged) | yes |
 | `.success(.verified)`, backend unreachable | local state shows `active`; re-checks at 3, 8, 15 s | **no**: `Transaction.updates` hands it back at the next launch, and the notification may light the badge first |
 | `.success(.unverified)` | error toast `unverified` | no |
-| `.pending` | `pending` state until `Transaction.updates` delivers it (then the approved toast) | — |
-| `.userCancelled` | nothing | — |
-| throws | the toast from `StoreKitMapping.words(for:)` | — |
+| `.pending` | `pending` state until `Transaction.updates` delivers it (then the approved toast) | none |
+| `.userCancelled` | nothing | none |
+| throws | the toast from `StoreKitMapping.words(for:)` | none |
 | `environment == .xcode` | local state only | yes, without posting |
 
 ---
