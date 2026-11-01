@@ -93,14 +93,18 @@ function ChallengeTile({ entry }) {
  * The groups to show, both kinds (utils/friendsGroups.js#stripGroups: never
  * one closed to you, or a group host's that hasn't added this app), each
  * with what the store says of it that the Friends hook doesn't carry
- * (whether its admins opened it, whether its host still lists you).
+ * (whether its admins opened it, whether its host still lists you or knows
+ * it at all). A group host's group is named by its host (its handle when it
+ * has no name), never "A private group": its admins may have opened it.
  */
 function useStripGroups(groups) {
   const sp = useSpaces()
   const rows = new Map((sp.groups || []).map((g) => [g.uri, g]))
   const full = (groups || []).map((g) => {
     const r = rows.get(g.uri)
-    return r ? { ...g, open: !!r.open, deactivated: !!r.deactivated, vouched: r.vouched ?? null } : g
+    if (!r) return g
+    const name = r.kind === 'hosted' ? sp.labelsBySpace?.[g.uri] || r.name || r.handle || 'A group' : g.name
+    return { ...g, name, open: !!r.open, deactivated: !!r.deactivated, vouched: r.vouched ?? null, hostRefused: r.hostRefused || null }
   })
   return stripGroups(full, sp.refusedBySpace)
 }

@@ -760,7 +760,7 @@ check('group kinds: the page’s head, before and after its name', () => {
   eq(V.groupKicker({ kind: 'own' }, 3), 'Private group · 3 members')
   eq(V.groupKicker({ kind: 'own' }, null), 'Private group', 'an unknown count is never a false 0')
   eq(V.groupKicker({ kind: 'hosted', handle: HANDLE }, 12), `${HANDLE} · 12 members`)
-  eq(V.groupKicker({ kind: 'hosted' }, 0), 'Group')
+  eq(V.groupKicker({ kind: 'hosted' }, 0), '', 'no handle yet: the title says “A group” already')
   eq(V.groupWaitTitle('own'), 'A private group')
   eq(V.groupWaitTitle('hosted'), 'A group', 'a group host’s may be open to anyone')
 })
@@ -794,6 +794,38 @@ check('group kinds: why a group can’t be shown, by its code', () => {
     plainWords(p.title, code)
     plainWords(p.line, code)
   }
+})
+
+check('group kinds: "unsupported" where private spaces work, or where the check had no answer', () => {
+  const ready = V.spaceGate({ supported: true })
+  // Spaces work: it's this group, never "your account's server doesn't offer them".
+  const off = V.groupRefusedPage('unsupported', ready, { hostedOff: true })
+  eq(off, { title: 'This group can’t be opened here', line: 'Groups on other servers aren’t available on this account.' }, 'a group host this sign-in can’t reach')
+  eq(V.groupRefusedPage('unsupported', ready).line, `It’s on a server ${APP_NAME} can’t read yet.`, 'a server that can’t be read')
+  ok(!/doesn’t offer/.test(V.groupRefusedPage('unsupported', ready).line), 'never the account’s gate words when the gate is open')
+  // No answer from the check isn't a no (architecture rule 9): it says so and offers Check again.
+  const none = V.groupRefusedPage('unsupported', V.spaceGate({ status: 'unsupported', reason: null }))
+  eq([none.title, none.recheck], ['Couldn’t check whether groups work here', true])
+  ok(!/aren’t available/.test(none.title), 'no answer: never "aren’t available"')
+  eq(V.groupRefusedPage('unsupported', V.spaceGate({ status: 'unsupported', reason: null }, { online: false })).line, 'You’re offline. Checking needs a connection.')
+  eq(V.groupRefusedPage('unsupported', V.spaceGate({ status: 'unsupported', reason: 'pds' })).recheck, undefined, 'a real no has no Check again here')
+  for (const p of [off, none]) {
+    plainWords(p.title, 'unsupported')
+    plainWords(p.line, 'unsupported')
+  }
+})
+
+check('group kinds: a group named by its handle never says it twice, and one no host knows says so', () => {
+  const named = { uri: hostedUri, kind: 'hosted', handle: HANDLE, name: HANDLE, added: true, private: true, known: true }
+  eq(V.groupListLine(named, { members: 3 }), '3 members', 'the title is the handle already')
+  eq(V.spacesGroupLine({ ...named, members: 3 }), '3 members')
+  eq(V.groupKicker(named, 3), '3 members')
+  eq(V.groupListLine({ ...named, name: 'Rainshadow riders' }, { members: 3 }), `${HANDLE} · 3 members`, 'a display name keeps the handle beside it')
+  eq(V.spacesGroupLine({ ...named, name: 'Rainshadow riders', members: 3 }), `${HANDLE} · 3 members`)
+  const nowhere = { uri: hostedUri, kind: 'hosted', known: false, joined: true, hostRefused: 'unknown-host' }
+  eq(V.groupListLine(nowhere, { idle: true }), 'Can’t be opened here')
+  eq(V.spacesGroupLine(nowhere, { hostDown: true }), 'Can’t be opened here', 'its own host’s answer, not the lookup’s')
+  plainWords(V.groupListLine(nowhere), 'unknown host')
 })
 
 check('group kinds: members, their place, the people not joined yet', () => {

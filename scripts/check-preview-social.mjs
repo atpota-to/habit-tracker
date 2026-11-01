@@ -1636,7 +1636,7 @@ await check('--spaces [words] (read ahead, as --clock), --groups error|hold|trun
   ok(lone.status === 1 && lone.stderr.includes('--groups needs --spaces'), lone.stderr.trim())
   // Every group the fixture names has a state, a page and a space URI of its kind.
   const all = PF.buildSpaceFixture(PREVIEW_DID, now, { variant: 'invitee,refused' }).groups
-  eq(all.map((g) => `${g.key}:${g.state}`), ['crew:yours', 'rainshadow:added-private', 'tidepool:not-added-can-add', 'lantern:not-added-cannot-add', 'quarry:stuck', 'commons:open', 'sunday:invitee', 'hill:removed', 'harbour:left'])
+  eq(all.map((g) => `${g.key}:${g.state}`), ['crew:yours', 'rainshadow:added-private', 'tidepool:not-added-can-add', 'lantern:not-added-cannot-add', 'quarry:stuck', 'commons:open', 'sunday:invitee', 'hill:removed', 'harbour:left', 'track:deleted', 'dune:deactivated', 'orchard:closed-to-members'])
   for (const g of all) eq(g.uri.split('/')[4], g.kind === 'own' ? T.group : T.hostedGroup, g.name)
 })
 
@@ -1657,7 +1657,7 @@ await check('the session and the probe: the typed grants as issued cover all thr
     const personal = await caught(w.client.agent.com.atproto.space.listSpaces({ spaceType: T.personal }))
     eq([personal?.status, personal?.code, svc.looksScopeMissing(personal)], [403, 'ScopeMissingError', true], "the alpha's, for the personal type without did")
     const simple = await caught(w.client.proxyCall('POST', 'com.atproto.simplespace.createSpace', {}, { type: T.group }))
-    eq([simple?.status, simple?.code, svc.looksUnsupported(simple)], [501, 'MethodNotImplemented', true])
+    eq([simple?.status, simple?.code], [400, 'MethodNotSupported'], "what the real proxy answers: it isn't on its list")
     const credential = await caught(w.client.proxyCall('GET', 'com.atproto.space.getDelegationToken', { space: w.sf.groupUri }))
     eq([credential?.status, credential?.code], [400, 'MethodNotSupported'], 'the credential methods never pass the proxy')
     eq(w.problems.length, 4, `each one is a problem of the run: ${w.problems.join(' | ')}`)
@@ -1708,6 +1708,7 @@ await check('a group made in the app: created with its policy, named, members pu
     const sunday = w.group('sunday').uri
     const notMine = await caught(agent.com.atproto.memberspace.listMembers({ space: sunday }))
     eq([notMine?.status, notMine?.code], [400, 'NotSpaceOwner'])
+    ok(w.problems.at(-1).includes('NotSpaceOwner'), 'an owner-only call on a group someone else made is a problem of the run')
     eq(await svc.loadSpaceLabel(w.client, sunday), 'Sunday swim')
     eq((await svc.loadGroupMembers(w.client, sunday, { me: PREVIEW_DID })).members.map((m) => m.did), [imani.did, rowan.did], 'you were added, and only the joined show to a member')
     ok(!(await svc.listSpaces(agent, { spaceType: T.group })).includes(sunday), "not listed: you haven't written into it")
@@ -1732,7 +1733,7 @@ await check('a group made in the app: created with its policy, named, members pu
     // The member records are the PDS's to write; the app's write of one is refused (by the proxy first).
     const direct = await caught(svc.putSpaceRecord(agent, w.sf.groupUri, PREVIEW_DID, MEMBER, rowan.did, { $type: MEMBER, read: true, write: true }))
     eq(direct?.status, 400)
-    eq(w.problems.length, 1, w.problems.join(' | '))
+    eq(w.problems.length, 2, w.problems.join(' | '))
   })
 })
 
@@ -1747,6 +1748,8 @@ await check('Open Social groups as the data layer reads them: the five states, a
     eq(state, {
       'commons-garden': [true, true, false, true, false, true],
       'lantern-hikers': [true, false, false, false, false, true],
+      // Readable by its admins only: the host shows a member nothing of who reads it.
+      'orchard-walkers': [true, true, false, false, false, true],
       quarry: [true, false, false, false, true, true],
       'rainshadow-riders': [true, true, true, false, false, true],
       tidepool: [true, false, false, false, true, true],
@@ -1754,7 +1757,7 @@ await check('Open Social groups as the data layer reads them: the five states, a
     }, '[listed, added, private, open, canAdd, vouched]')
     const rain = rows.find((r) => r.did === did('rainshadow'))
     eq([rain.name, rain.url, rain.host, rain.memberCount], ['Rainshadow riders', 'https://rainshadow-riders.opensocial.fyi', 'opensocial.fyi', 3])
-    eq(rain.roster.map((m) => [m.handle, m.roles.join()]), [['alexrivera.bsky.social', 'member'], ['wren.tracker.test', 'admin'], ['dara.tracker.test', 'member']])
+    eq(rain.roster.map((m) => [m.handle, m.roles.join()]), [['alexrivera.bsky.social', 'member'], ['wren.tracker.test', 'admin,member'], ['dara.tracker.test', 'member']])
     eq(rows.find((r) => r.did === did('tidepool')).url, 'https://tidepool.example/', "the group's own site")
     // Its challenge, read across the three members.
     const field = await svc.loadSpaceChallengeField(w.client, w.group('rainshadow').uri, 'number')
@@ -1789,6 +1792,10 @@ await check('Open Social groups as the data layer reads them: the five states, a
   await withFetch(many, async () => {
     const { rows, truncated } = await svc.loadHostedGroups(many.client)
     eq([truncated, rows.length], [true, 5])
+    // With the cursor the backend gives then, which its own client reads back.
+    const first = await many.client.groupHost('getActorGroups', {})
+    const next = await many.client.groupHost('getActorGroups', { cursor: first.cursor })
+    eq([typeof first.cursor, next.groups.length, next.truncated], ['string', 0, false])
     eq((await svc.loadHostedGroup(many.client, many.group('rainshadow').did)).added, true)
     eq(many.problems.length, 0, many.problems.join(' | '))
   })
@@ -1841,6 +1848,18 @@ await check('spaceStore over the fakes: the rows of both kinds, writable groups,
     eq([store.isGroupClosed(harbour), store.groupRowFor(harbour).vouched], [true, false], 'the host no longer lists you')
     await caught(svc.readAcrossMembers(w.client, hill, [`${PF.NS}.folder`]))
     eq([store.getSpaceState().refusedBySpace[hill], store.isGroupClosed(hill)], ['not-member', true])
+    // The other three closed ones, as their first read finds them.
+    for (const [key, code] of [
+      ['track', 'deleted'],
+      ['dune', 'deactivated'],
+      ['orchard', 'not-member'],
+    ]) {
+      const uri = w.group(key).uri
+      ok(store.allSpaceUris().includes(uri), `${key}: your records there are still read`)
+      eq((await caught(svc.readAcrossMembers(w.client, uri, [`${PF.NS}.challenge`])))?.refused, code, key)
+      eq(store.getSpaceState().refusedBySpace[uri], code, `${key}: noted`)
+    }
+    eq([store.groupRowFor(w.group('orchard').uri).vouched, store.groupRowFor(w.group('dune').uri).deactivated], [true, true], "Orchard's host vouches for you (so its page says closed-to-members); Dune's is switched off")
     eq(store.writableGroups().map((g) => keyOf(w, g.uri)), ['crew', 'rainshadow'])
     eq(await store.deleteMyData(hill), true)
     eq(w.world.inspect.rows(hill, PREVIEW_DID).length, 0)
@@ -1859,17 +1878,144 @@ await check('spaceStore over the fakes: the rows of both kinds, writable groups,
   }
 })
 
-await check('--spaces on this device: the lookup and the spaces cache seeded (a returning device), none with --cold; README names every flag, word and group', () => {
+await check('--spaces on this device: the lookup and the spaces cache seeded (a returning device, from the app’s own store), none with --cold; README names every flag, word and group', async () => {
   const sf = PF.buildSpaceFixture(PREVIEW_DID, now)
   const d = SP.spacesDeviceStorage(sf)
   eq(d.set[`tracker-hosted-lookup-${PREVIEW_DID}`], 'on')
   const cache = JSON.parse(d.set[`tracker-spaces-${PREVIEW_DID}`])
   eq([cache.v, cache.supported, cache.personal, cache.listed.group, cache.listed.hostedGroup, cache.stuck], [2, true, sf.personalUri, [sf.groupUri], [sf.groups.find((g) => g.key === 'rainshadow').uri], [sf.groups.find((g) => g.key === 'quarry').uri]])
   eq(SP.spacesDeviceStorage(PF.buildSpaceFixture(PREVIEW_DID, now, { variant: 'lookup-off' }), { cold: true }), { set: {}, remove: [`tracker-hosted-lookup-${PREVIEW_DID}`, `tracker-spaces-${PREVIEW_DID}`] })
+  // What a device that last saw everything answer keeps: the app's own store writes it.
+  const seeded = await SP.returningDeviceCache(sf, SELF)
+  ok(globalThis.localStorage === undefined || typeof globalThis.localStorage.getItem === 'function', 'the borrowed localStorage is given back')
+  const hostedNames = Object.values(seeded.hostedByDid).map((h) => [h.name, h.added, h.detail])
+  eq(hostedNames.find((h) => h[0] === 'Rainshadow riders'), ['Rainshadow riders', true, 'ready'])
+  eq(Object.keys(seeded.hostedByDid).length, 5, 'the five groups the host lists')
+  eq(seeded.labelsBySpace[sf.groupUri], 'Morning run crew', "an app-made group's name, read from inside it")
+  const withSeed = JSON.parse(SP.spacesDeviceStorage(sf, { cache: seeded }).set[`tracker-spaces-${PREVIEW_DID}`])
+  eq([withSeed.hostedByDid, withSeed.labelsBySpace, withSeed.stuck], [seeded.hostedByDid, seeded.labelsBySpace, [sf.groups.find((g) => g.key === 'quarry').uri]])
   eq(SP.spacesDeviceStorage(null), { set: {}, remove: [] })
   const readme = readFileSync(fileURLToPath(new URL('./preview/README.md', import.meta.url)), 'utf8')
   for (const w of [...PF.SPACES_VARIANTS, ...PF.SPACES_GATES, '--groups error', '--groups hold', 'group:<Name>', 'space:<Tracker|Challenge>']) ok(readme.includes(w), `README: ${w}`)
   for (const g of PF.buildSpaceFixture(PREVIEW_DID, now, { variant: 'invitee,refused' }).groups) ok(readme.includes(g.name), `README: ${g.name}`)
+})
+
+await check('the fakes as the alpha and the backend answer: the grants a session holds, the reads under each gate, a writer whose server is down, what a host shows of a space you can’t read, a read or a delete making nobody a writer', async () => {
+  const NS = PF.NS
+  // No space: grant (not-granted, signin-refused): the PDS refuses every space call on scope, the read says scope, and neither fails the run (the store may drain a held write).
+  for (const gate of ['not-granted', 'signin-refused']) {
+    const g = spacesWorld(gate)
+    const list = g.world.proxy('com.atproto.space.listSpaces', { http: 'GET', params: { spaceType: T.group } })
+    const put = g.world.proxy('com.atproto.space.putRecord', { http: 'POST', body: { space: g.sf.groupUri, repo: PREVIEW_DID, collection: `${NS}.entry`, rkey: 'x', record: { $type: `${NS}.entry` } } })
+    eq([list.status, JSON.parse(list.body).code, put.status], [403, 'ScopeMissingError', 403], gate)
+    eq(JSON.parse(g.world.read(JSON.stringify({ space: g.sf.groupUri, collections: [`${NS}.challenge`] })).body).data, { space: g.sf.groupUri, refused: 'scope' }, `${gate}: getDelegationToken needs a read grant`)
+    eq(g.problems, [], gate)
+  }
+  // The PDS gates: the delegation token is the first thing a read asks for.
+  for (const [gate, code] of [
+    ['pds-off', 'unsupported'],
+    ['scope', 'scope'],
+  ]) {
+    const g = spacesWorld(gate)
+    eq(JSON.parse(g.world.read(JSON.stringify({ space: g.sf.groupUri, collections: [`${NS}.challenge`] })).body).data.refused, code, gate)
+    // A hosted group's roster is asked first: a host that has no such group says so before any token.
+    eq(JSON.parse(g.world.read(JSON.stringify({ space: 'at://did:plc:nosuchgroup/space/to.atpota.tracker.hostedGroup/self', collections: [`${NS}.challenge`] })).body).data.refused, 'unknown-host', `${gate}: the roster first`)
+  }
+  // --groups hold holds a hosted group's read too (the backend asks its host first), never another's.
+  const base = spacesWorld('')
+  eq([base.group('rainshadow').uri, base.sf.groupUri, base.sf.personalUri].map((space) => SP.readsHostedGroup(JSON.stringify({ space, collections: [] }))).concat(SP.readsHostedGroup('not json')), [true, false, false, false])
+  // --groups error: the host fails before it can say "no such group".
+  const down = spacesWorld('', { groups: 'error' })
+  const unknown = down.world.read(JSON.stringify({ space: 'at://did:plc:nosuchgroup/space/to.atpota.tracker.hostedGroup/self', collections: [`${NS}.challenge`] }))
+  eq([unknown.status, JSON.parse(unknown.body).code], [502, 'host-unreachable'])
+  // --spaces partial: Rowan's and Dara's own servers don't answer; their records are left out and named, never read as none.
+  const part = spacesWorld('partial')
+  const [rowan] = PF.SPACE_MEMBERS
+  const dara = PF.SPACE_PEOPLE.find((p) => p.displayName === 'Dara')
+  for (const [space, gone] of [
+    [part.sf.groupUri, rowan.did],
+    [part.group('rainshadow').uri, dara.did],
+  ]) {
+    const d = JSON.parse(part.world.read(JSON.stringify({ space, collections: [`${NS}.entry`] })).body).data
+    eq([d.partial, d.truncated, d.failures], [true, false, [{ did: gone, code: 'unreachable' }]], space)
+    ok(d.writers.includes(gone) && !d.records.some((r) => r.did === gone), 'still a writer, none of their records')
+  }
+  eq(JSON.parse(part.world.read(JSON.stringify({ space: part.sf.personalUri, collections: [`${NS}.entry`] })).body).data.partial, false, 'your own space reads whole')
+  await withFetch(part, async () => {
+    const field = await svc.loadSpaceChallengeField(part.client, part.group('rainshadow').uri, 'number')
+    eq(field.writers.length, 3, 'the board knows Dara wrote')
+  })
+  // A space whose access the host won't show you: added, neither private nor open (so never offered for data), and its read refused.
+  const ref = spacesWorld('refused')
+  const orchard = ref.group('orchard')
+  await withFetch(ref, async () => {
+    const view = await ref.client.groupHost('getGroup', { group: orchard.did })
+    eq([view.group.viewer.member, view.spaces.length, view.spaces[0].readableBy], [true, 1, undefined])
+    eq((await caught(svc.readAcrossMembers(ref.client, orchard.uri, [`${NS}.challenge`])))?.refused, 'not-member')
+    eq((await svc.loadHostedGroup(ref.client, ref.group('dune').did)).deactivated, true, 'switched off')
+  })
+  // Deleting your own group, then making it again: a deleted space has no policy left.
+  const own = spacesWorld('')
+  await withFetch(own, async () => {
+    const made = await svc.createGroupSpace(own.client.agent, PREVIEW_DID, { skey: '3zzpreviewagn' })
+    await svc.deleteSpace(own.client.agent, made)
+    eq(await svc.createGroupSpace(own.client.agent, PREVIEW_DID, { skey: '3zzpreviewagn' }), made, 'made again')
+  })
+  // A read or an idempotent delete of your own repo in a group never makes you one of its writers.
+  const inv = spacesWorld('invitee')
+  const sunday = inv.group('sunday').uri
+  const before = inv.world.inspect.writers(sunday)
+  inv.world.proxy('com.atproto.space.listRecords', { http: 'GET', params: { space: sunday, repo: PREVIEW_DID, collection: `${NS}.entry` } })
+  inv.world.proxy('com.atproto.space.getRecord', { http: 'GET', params: { space: sunday, repo: PREVIEW_DID, collection: `${NS}.membership`, rkey: 'self' } })
+  inv.world.proxy('com.atproto.space.deleteRecord', { http: 'POST', body: { space: sunday, repo: PREVIEW_DID, collection: `${NS}.entry`, rkey: 'x' } })
+  eq(inv.world.inspect.writers(sunday), before)
+  ok(!before.includes(PREVIEW_DID), "you haven't written there")
+  eq(inv.problems, [])
+})
+
+await check('what the app must never do on the wire, each a problem of the run: a public record naming a space, one space naming another, private data in an open group, an owner-only call on someone else’s group, a Join into your own group, a write into a group closed to you', () => {
+  const NS = PF.NS
+  const w = spacesWorld('invitee,refused')
+  const pub = (record, collection = `${NS}.folder`) => w.world.proxy('com.atproto.repo.putRecord', { http: 'POST', body: { repo: PREVIEW_DID, collection, rkey: 'x', record } })
+  const into = (space, collection, record, rkey = 'x') => w.world.proxy('com.atproto.space.putRecord', { http: 'POST', body: { space, repo: PREVIEW_DID, collection, rkey, record: { $type: collection, ...record } } })
+  const problems = () => w.problems.splice(0)
+  const pulse = `${w.sf.personalUri}/${PREVIEW_DID}/${NS}.number/3abcabcabcabc`
+  // Fine: a public folder of public trackers, an entry in your group, Join as an invitee, a Bluesky post with no group in it.
+  pub({ $type: `${NS}.folder`, name: 'Mine', members: [`at://${PREVIEW_DID}/${NS}.number/3abc`] })
+  into(w.sf.groupUri, `${NS}.entry`, { tracker: `${w.sf.groupUri}/${PREVIEW_DID}/${NS}.number/3abc`, value: 1 })
+  into(w.group('sunday').uri, `${NS}.membership`, { createdAt: now.toISOString() }, 'self')
+  pub({ $type: 'app.bsky.feed.post', text: 'Ran today', facets: [] }, 'app.bsky.feed.post')
+  eq(problems(), [], 'none of those')
+  // The leak rule: as a record's own field, as a group link in a post, as a space record's permalink.
+  pub({ $type: `${NS}.folder`, name: 'Leak', members: [pulse] })
+  pub({ $type: 'app.bsky.feed.post', text: 'Join us', embed: { $type: 'app.bsky.embed.external', external: { uri: `https://app.test/friends/groups?group=${encodeURIComponent(w.sf.groupUri)}` } } }, 'app.bsky.feed.post')
+  pub({ $type: 'app.bsky.feed.post', text: 'My pulse', facets: [{ features: [{ $type: 'app.bsky.richtext.facet#link', uri: `https://app.test/space/${PREVIEW_DID}/${T.personal}/self/${PREVIEW_DID}/${NS}.number/3abc` }] }] }, 'app.bsky.feed.post')
+  let p = problems()
+  eq(p.length, 3, p.join(' | '))
+  ok(p.every((m) => m.includes('a public record must never name a space')), p[0])
+  // Between spaces: a group record naming your personal space.
+  into(w.sf.groupUri, `${NS}.number`, { name: 'Copy', source: { uri: pulse } })
+  p = problems()
+  ok(p.length === 1 && p[0].includes('must never name one in another'), p.join(' | '))
+  // An open group: never a place for private data.
+  into(w.group('commons').uri, `${NS}.number`, { name: 'Plot 4' })
+  p = problems()
+  ok(p.length === 1 && p[0].includes('opened that group to anyone'), p.join(' | '))
+  // Roles: someone else's group (owner-only calls), a Join into your own.
+  w.world.proxy('com.atproto.memberspace.putMember', { http: 'POST', body: { space: w.group('sunday').uri, did: 'did:plc:preview7member7sol', read: true, write: true } })
+  w.world.proxy('com.atproto.space.deleteSpace', { http: 'POST', body: { space: w.group('sunday').uri } })
+  into(w.sf.groupUri, `${NS}.membership`, { createdAt: now.toISOString() }, 'self')
+  p = problems()
+  eq(p.length, 3, p.join(' | '))
+  ok(p[0].includes('NotSpaceOwner') && p[1].includes('NotSpaceOwner') && p[2].includes('a Join into a group you made'), p.join(' | '))
+  // Closed to you: taken off (Hill repeats), deleted (Track club), switched off (Dune runners), left on its site (Harbour rowers), not added (Lantern hikers).
+  for (const key of ['hill', 'track', 'dune', 'harbour', 'lantern']) into(w.group(key).uri, `${NS}.entry`, { value: 1 })
+  p = problems()
+  eq(p.length, 5, p.join(' | '))
+  ok(p.every((m) => m.includes('drops the write and nobody sees it')), p.join(' | '))
+  // Clearing what you wrote there is always fine.
+  w.world.proxy('com.atproto.space.clearRecords', { http: 'POST', body: { space: w.group('hill').uri, repo: PREVIEW_DID } })
+  eq(problems(), [])
 })
 
 console.log(`\ncheck-preview-social: ${passed} passed${gaps ? `, ${gaps} known gap(s) against the artboards (README "Known gaps")` : ''}${failed ? `, ${failed} failed` : ''}`)

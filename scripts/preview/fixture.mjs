@@ -1460,9 +1460,16 @@ export { tidAt, fakeCid, dateKey, dayOf, at, plusMin, rng }
 //   Commons gardeners    Open Social, added, open to anyone
 //   with `--spaces invitee`:
 //   Sunday swim          Imani's, lists you as a member, you haven't joined
-//   with `--spaces refused`:
-//   Hill repeats         Imani's, she took you off; your tracker is still there
-//   Harbour rowers       Open Social, you left it on its site; yours is still there
+//   with `--spaces refused` (closed to you, and each still holds a tracker
+//   of yours, so its page offers Delete what I wrote):
+//   Hill repeats         Imani's, she took you off (not-member)
+//   Track club           Rowan's, he deleted it (deleted)
+//   Harbour rowers       Open Social, you left it on its site (not-member)
+//   Dune runners         Open Social, switched off (deactivated)
+//   Orchard walkers      Open Social, you're in it, its admins made the app's
+//                        data readable by admins only (closed-to-members)
+//   with `--spaces partial`: Rowan's and Dara's servers don't answer a group
+//   read, so a board across members is missing them and says so
 //
 // A record inside a space lives in the writer's own repo for that space, so
 // the shape is space → repo did → collection → rows, what
@@ -1482,7 +1489,7 @@ export const SPACE_POLICY = {
 }
 // --spaces <words> (comma-separated): the fixture's other states, and the
 // gates (spaces.mjs: what the sign-in or the PDS says; at most one).
-export const SPACES_VARIANTS = ['invitee', 'refused', 'lookup-off']
+export const SPACES_VARIANTS = ['invitee', 'refused', 'lookup-off', 'partial']
 export const SPACES_GATES = ['not-granted', 'signin-refused', 'wildcard', 'pds-off', 'scope']
 
 // Two other members of the group. Not real DIDs: nothing resolves them, and
@@ -1509,6 +1516,10 @@ export const HOST_ROLE_ACTIONS = {
   admin: ['member.invite', 'member.remove', 'space.create', 'space.configure', 'space.delete'],
   member: [],
 }
+// An admin's roles: the reference host gives a group's founder both
+// (packages/group-host/src/bootstrap.ts), and a space readable by `member`
+// is read by holders of that role (access.ts#canRead), admins included.
+const ADMIN = ['admin', 'member']
 export const hostedUriOf = (groupDid) => `at://${groupDid}/space/${SPACE_NS.hostedGroup}/self`
 
 /** The --spaces words as a list, fixture words then a gate ('on' and '' are the plain fixture). */
@@ -1550,11 +1561,13 @@ export function buildSpaceFixture(did = PREVIEW_DID, now = new Date(), { variant
   const spaces = []
   const members = {}
   const groups = []
-  const made = (uri, authority, type, skey, policy, list = null) => {
-    spaces.push({ uri, type, skey, authority, policy })
+  // `deleted`: its owner deleted it (deleteSpace tombstones it and takes
+  // the owner's own repo there; the members' repos stay, unread).
+  const made = (uri, authority, type, skey, policy, list = null, { deleted = false } = {}) => {
+    spaces.push({ uri, type, skey, authority, policy, ...(deleted ? { deleted: true } : {}) })
     if (list) members[uri] = list.map((d) => ({ did: d, read: true, write: true }))
     // publishMembers: the owner's repo holds a member record per member.
-    if (list && policy.publishMembers) for (const d of list) put(uri, authority, MEMBER_NSID, d.replace('%3A', ':'), { $type: MEMBER_NSID, read: true, write: true })
+    if (list && policy.publishMembers && !deleted) for (const d of list) put(uri, authority, MEMBER_NSID, d.replace('%3A', ':'), { $type: MEMBER_NSID, read: true, write: true })
   }
   const numberTrack = (space, repo, when, fields) =>
     put(space, repo, C.number, tidAt(when.getTime()), {
@@ -1756,7 +1769,7 @@ export function buildSpaceFixture(did = PREVIEW_DID, now = new Date(), { variant
     description: 'Gravel rides east of the ridge, most weekends.',
     members: [
       { did, roles: ['member'] },
-      { did: wren.did, roles: ['admin'] },
+      { did: wren.did, roles: ADMIN },
       { did: dara.did, roles: ['member'] },
     ],
     made: true,
@@ -1789,7 +1802,7 @@ export function buildSpaceFixture(did = PREVIEW_DID, now = new Date(), { variant
     description: 'Cold water, early mornings.',
     url: 'https://tidepool.example',
     members: [
-      { did, roles: ['admin'] },
+      { did, roles: ADMIN },
       { did: wren.did, roles: ['member'] },
     ],
     spaces: [{ uri: `at://${tidepool}/space/dev.rainshare.board/rainshare`, type: 'dev.rainshare.board', name: 'Rainshare', readableBy: ['member'] }],
@@ -1805,7 +1818,7 @@ export function buildSpaceFixture(did = PREVIEW_DID, now = new Date(), { variant
     description: 'Night walks on the last Friday of the month.',
     members: [
       { did, roles: ['member'] },
-      { did: dara.did, roles: ['admin'] },
+      { did: dara.did, roles: ADMIN },
       { did: wren.did, roles: ['member'] },
     ],
     state: 'not-added-cannot-add',
@@ -1823,7 +1836,7 @@ export function buildSpaceFixture(did = PREVIEW_DID, now = new Date(), { variant
     displayName: 'Quarry climbers',
     description: 'Bouldering at the old quarry.',
     members: [
-      { did, roles: ['admin'] },
+      { did, roles: ADMIN },
       { did: dara.did, roles: ['member'] },
     ],
     made: true,
@@ -1840,7 +1853,7 @@ export function buildSpaceFixture(did = PREVIEW_DID, now = new Date(), { variant
     description: 'The plots behind the library.',
     members: [
       { did, roles: ['member'] },
-      { did: wren.did, roles: ['admin'] },
+      { did: wren.did, roles: ADMIN },
       { did: dara.did, roles: ['member'] },
     ],
     made: true,
@@ -1906,7 +1919,7 @@ export function buildSpaceFixture(did = PREVIEW_DID, now = new Date(), { variant
       displayName: 'Harbour rowers',
       description: 'Sculls out of the north basin.',
       members: [
-        { did: wren.did, roles: ['admin'] },
+        { did: wren.did, roles: ADMIN },
         { did: dara.did, roles: ['member'] },
       ],
       made: true,
@@ -1916,6 +1929,57 @@ export function buildSpaceFixture(did = PREVIEW_DID, now = new Date(), { variant
     })
     const rowing = numberTrack(harbourUri, did, at(now, 33, 18), { name: 'Rowing', color: 'slate' })
     logDays(harbourUri, did, rowing, [[33, 62], [26, 71], [19, 80]])
+
+    // Rowan's, and he deleted it: its read says `deleted`. Nobody can read
+    // its name any more (it was in his repo there).
+    const trackSkey = tidAt(at(now, 52, 18).getTime())
+    const trackUri = `at://${rowan.did}/space/${SPACE_NS.group}/${trackSkey}`
+    made(trackUri, rowan.did, SPACE_NS.group, trackSkey, SPACE_POLICY.group, [did, imani.did], { deleted: true })
+    const laps = numberTrack(trackUri, did, at(now, 50, 18), { name: 'Track laps', inputMethod: 'counter', unit: 'laps', scale: 0, color: 'mustard' })
+    logDays(trackUri, did, laps, [[50, 12], [43, 14]])
+    groups.push({ key: 'track', name: 'Track club', kind: 'own', uri: trackUri, authority: rowan.did, state: 'deleted', note: 'Rowan deleted it; your tracker and 2 days are still there' })
+
+    // An Open Social group that's switched off: the host leaves it out of
+    // your groups and answers getGroup with `deactivated` alone.
+    const dune = 'did:plc:preview7group7dune'
+    const duneUri = hostGroup('dune', {
+      did: dune,
+      handle: 'dune-runners.opensocial.fyi',
+      displayName: 'Dune runners',
+      description: 'Sand, at low tide.',
+      deactivated: true,
+      members: [
+        { did, roles: ['member'] },
+        { did: wren.did, roles: ADMIN },
+      ],
+      made: true,
+      spaces: [appSpace(dune, ['member'])],
+      state: 'deactivated',
+      note: 'Switched off; your tracker and 2 days are still there',
+    })
+    const sand = numberTrack(duneUri, did, at(now, 45, 18), { name: 'Sand runs', color: 'kraft' })
+    logDays(duneUri, did, sand, [[45, 41], [38, 52]])
+
+    // An Open Social group you're in, whose admins made the app's data
+    // readable by admins only: the host still vouches for you, the read is
+    // refused, and the host shows you nothing of who reads it.
+    const orchard = 'did:plc:preview7group7orchard'
+    const orchardUri = hostGroup('orchard', {
+      did: orchard,
+      handle: 'orchard-walkers.opensocial.fyi',
+      displayName: 'Orchard walkers',
+      description: 'Sunday walks through the old orchards.',
+      members: [
+        { did, roles: ['member'] },
+        { did: dara.did, roles: ADMIN },
+      ],
+      made: true,
+      spaces: [appSpace(orchard, ['admin'])],
+      state: 'closed-to-members',
+      note: 'Readable by its admins only; your tracker and 2 days are still there',
+    })
+    const walks = numberTrack(orchardUri, did, at(now, 36, 18), { name: 'Orchard walks', color: 'moss' })
+    logDays(orchardUri, did, walks, [[36, 63], [29, 58]])
   }
 
   return {
@@ -1939,5 +2003,8 @@ export function buildSpaceFixture(did = PREVIEW_DID, now = new Date(), { variant
     // remembers that adding the app to Quarry climbers didn't finish.
     device: { lookup: !has('lookup-off'), stuck: [quarryUri] },
     people: SPACE_PEOPLE,
+    // `partial`: the people whose own servers don't answer a group read
+    // (/spaces/read leaves their records out and names them in `failures`).
+    pdsDown: has('partial') ? [rowan.did, dara.did] : [],
   }
 }

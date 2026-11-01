@@ -672,6 +672,7 @@ check('groups strip: both kinds, never one closed to you or not added yet', () =
   ]
   const refused = { 'own-gone': 'not-member', 'h-closed': 'closed-to-members', 'own-mine': 'scope' }
   eq(G.stripGroups(groups, refused).map((g) => g.uri), ['own-mine', 'own-in', 'h-added', 'h-held'], 'a refusal that isn’t "closed" keeps it')
+  eq(G.stripGroups([{ uri: 'h-nowhere', kind: 'hosted', joined: true, hostRefused: 'unknown-host' }]), [], 'one no host of this app knows: it can’t be opened')
   eq(G.stripGroups(null), [])
 })
 
@@ -689,6 +690,9 @@ check('groups strip: a card and a row read the group’s kind', () => {
   const open = G.groupTileWords({ ...hosted, open: true })
   eq([open.kicker, open.open], ['Group', true], 'opened to anyone: no "private"')
   eq(G.groupTileWords({ kind: 'hosted', members: 0 }).subtitle, 'Private group', 'no handle: its kind')
+  // A group with no display name is named by its handle: the card never says it twice.
+  const named = G.groupTileWords({ ...hosted, name: hosted.handle })
+  eq([named.line, named.subtitle], ['12 members', 'Private group'])
 })
 
 

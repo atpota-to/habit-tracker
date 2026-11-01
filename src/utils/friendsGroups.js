@@ -201,7 +201,8 @@ export function stripGroups(groups = [], refusedBySpace = {}) {
   return (groups || []).filter((g) => {
     if (!g?.uri || CLOSED.has(refusedBySpace?.[g.uri])) return false
     if (g.kind !== 'hosted') return true
-    return (g.added || g.joined) && !g.deactivated && g.vouched !== false
+    // One none of this app's group hosts knows can't be opened: Groups and challenges says so.
+    return (g.added || g.joined) && !g.deactivated && g.vouched !== false && !g.hostRefused
   })
 }
 
@@ -218,7 +219,9 @@ export function groupTileWords(group = {}) {
   if (group.kind !== 'hosted') return { kicker: 'Private group', line: members, subtitle: 'Private group', members, open: false }
   const open = !!group.open
   const kicker = open ? 'Group' : 'Private group'
-  const handle = String(group.handle || '').trim()
+  // A group with no display name is named by its handle: never twice on one card.
+  const raw = String(group.handle || '').trim()
+  const handle = raw && raw !== String(group.name || '').trim() ? raw : ''
   return { kicker, line: [handle, members].filter(Boolean).join(' · '), subtitle: handle || kicker, members, open }
 }
 

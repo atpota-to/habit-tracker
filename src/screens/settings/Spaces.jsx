@@ -32,11 +32,12 @@
 // Making the space and re-checking are NET: offline the buttons are off and
 // say why. spaceStore toasts its own failures. Opened from You or from
 // Settings, its way back names which (hooks/useYouBack).
-import { useId, useMemo } from 'react'
+import { useId, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Button, Checkbox, Empty, Icons, List, ListRow, Loading, PrivacyNote, RowIcon, Section, SkeletonRow } from '../../ui'
 import { Screen, ScreenBody, ScreenHeader } from '../../app/Screen.jsx'
 import { NEW_GROUP_PATH, NEW_TRACKER_PATH, TRACKERS_PATH, groupPagePath, trackerPath } from '../../app/nav.js'
+import { refreshSpaces } from '../../state/spaceStore.js'
 import { SPACE_COPY } from '../../constants/spaces.js'
 import { useSpaceSettings } from '../../hooks/useSpaceSettings.js'
 import { useYouBack } from '../../hooks/useYouBack.js'
@@ -165,7 +166,19 @@ function Lookup({ m }) {
 
 function Groups({ m }) {
   // While the group host is read (or didn't answer), no groups isn't "No groups yet".
-  const hostWaits = m.lookup && (m.hosted.status === 'loading' || m.hosted.status === 'error')
+  const hostWaits = m.lookup && (m.hosted.status === 'loading' || m.hosted.status === 'error' || m.hosted.status === 'idle')
+  // Nor while your own groups' listing didn't come back (architecture rule 9).
+  const listFailed = !!m.sp?.error
+  const [retrying, setRetrying] = useState(false)
+  const retry = async () => {
+    if (retrying) return
+    setRetrying(true)
+    try {
+      await refreshSpaces({ force: true })
+    } finally {
+      setRetrying(false)
+    }
+  }
   // In the order Groups and challenges lists them: one closed to you last.
   const groups = useMemo(() => sortGroupRows(m.groups), [m.groups])
   return (
@@ -184,6 +197,10 @@ function Groups({ m }) {
             />
           ))}
         </List>
+      ) : listFailed ? (
+        <ReadFailed onRetry={retry} busy={retrying} offline="Your groups need a connection." className={s.line}>
+          Couldn’t load your groups.
+        </ReadFailed>
       ) : hostWaits ? null : (
         <p className={s.line}>No groups yet.</p>
       )}

@@ -80,7 +80,7 @@ import {
 } from './fixture.mjs'
 // --spaces: the permissioned side (the alpha PDS's space methods,
 // /spaces/read, /groups/host and the group host), and --groups.
-import { GROUPS_MODES, makeSpacesWorld, parseGroups, parseSpacesArg, sessionCapabilities, spacesDeviceStorage } from './spaces.mjs'
+import { GROUPS_MODES, makeSpacesWorld, parseGroups, parseSpacesArg, readsHostedGroup, returningDeviceCache, sessionCapabilities, spacesDeviceStorage } from './spaces.mjs'
 // Framework-free and importable from Node (check-tokens.mjs does the same):
 // the harness seeds exactly the key the app reads.
 import { THEME_KEY } from '../../src/app/theme.js'
@@ -195,7 +195,8 @@ Targets (paths; the file is named from the path, e.g. /trackers/board -> tracker
   With --spaces: space:<Tracker|Challenge> (a record in a space: Resting pulse, Crew 400 km,
   Ridge 200 km)  group:<Name> (a group's page, /friends/groups?group=<space uri>:
   Morning run crew, Rainshadow riders, Tidepool swimmers, Lantern hikers, Quarry climbers,
-  Commons gardeners; with invitee Sunday swim; with refused Hill repeats, Harbour rowers)
+  Commons gardeners; with invitee Sunday swim; with refused Hill repeats, Track club, Harbour
+  rowers, Dune runners, Orchard walkers)
   With --social or --logged-out: activity:<Person>[/<Tracker>]  activity-link:<Person>[/<Tracker>]
   detail:<Person>/<Tracker>  history: log: settings:<Person>/<Tracker>
   challenge:<their challenge>  challenge-link:<their challenge>
@@ -262,14 +263,17 @@ Flags
   --spaces [words]     serve atproto Spaces as the October 29 alpha (the typed space: grants, your
                        private space, Morning run crew and five Open Social groups, /spaces/read,
                        /groups/host). Optional comma-separated words: invitee (Imani's Sunday swim
-                       lists you and you haven't joined), refused (two groups closed to you that hold
-                       records of yours), lookup-off (this device doesn't look your groups up);
+                       lists you and you haven't joined), refused (five groups closed to you that hold
+                       records of yours: taken off, deleted, left, switched off, closed to members),
+                       lookup-off (this device doesn't look your groups up), partial (Rowan's and
+                       Dara's servers don't answer a group read);
                        and at most one gate: not-granted, signin-refused, wildcard (the space:*
                        grant), pds-off (the PDS doesn't serve spaces), scope (the PDS says the
                        grant doesn't cover it)
-  --groups <mode>      the group host misbehaving (with --spaces): error (it answers 503) | hold (no
-                       /groups/host answer before the shot) | truncated (more of your groups than
-                       the backend reads: getActorGroups says truncated)
+  --groups <mode>      the group host misbehaving (with --spaces): error (it answers 503, so a hosted
+                       group's read fails too) | hold (no /groups/host answer, nor a hosted group's
+                       read, before the shot) | truncated (more of your groups than the backend
+                       reads: getActorGroups says truncated)
   --social             light the AppView up: a fake PostgREST with the social fixture (friends'
                        check-ins, likes, replies, follows, notifications, levels, standings,
                        discovery, supporters, referrals) and their profiles, DIDs and PDS repos
@@ -1121,7 +1125,7 @@ function resolvePath(raw, fixture, spaceFixture, social = null) {
     case 'group': {
       if (!spaceFixture) throw new Error('group:<Name> needs --spaces')
       const g = spaceFixture.groups.find((x) => lower(x.name) === lower(arg) || x.key === lower(arg))
-      if (!g) throw new Error(`No group named "${arg}" in the space fixture${spaceFixture.variant.length ? ` (--spaces ${spaceFixture.variant.join(',')})` : ''}. Have: ${spaceFixture.groups.map((x) => x.name).join(', ')} (invitee adds Sunday swim; refused adds Hill repeats and Harbour rowers)`)
+      if (!g) throw new Error(`No group named "${arg}" in the space fixture${spaceFixture.variant.length ? ` (--spaces ${spaceFixture.variant.join(',')})` : ''}. Have: ${spaceFixture.groups.map((x) => x.name).join(', ')} (invitee adds Sunday swim; refused adds Hill repeats, Track club, Harbour rowers, Dune runners and Orchard walkers)`)
       return groupPagePath(g.uri)
     }
     case 'sheet':
@@ -1180,7 +1184,7 @@ function baseScenarioName(name, path, sc, explicit = false) {
 // each with the screen key it must land on and, for a redirect, the address.
 // `social`: the social fixture, for the public pages a visitor reads signed
 // out (Mira's, off her PDS).
-function allJobs(fixture, spaceFixture, social) {
+function allJobs(fixture, spaceFixture, social, now) {
   const me = fixture.did
   const s = fixture.snapshot
   const run = byName(s.trackers, 'Run', 'tracker')
@@ -1191,6 +1195,10 @@ function allJobs(fixture, spaceFixture, social) {
   const mira = FRIENDS.find((f) => f.key === 'mira')
   const pulse = byName(spaceTrackers(spaceFixture), 'Resting pulse', 'space tracker')
   const rainshadow = spaceFixture.groups.find((g) => g.key === 'rainshadow')
+  // The groups closed to you, and a group read missing two people.
+  const CLOSED = 'refused,partial'
+  const closed = buildSpaceFixture(me, now, { variant: CLOSED }).groups
+  const closedGroup = (key) => groupPagePath(closed.find((g) => g.key === key).uri)
   const miraRun = socialPath('detail', 'Mira/Run', social)
   const miraLead = socialPath('activity', 'Mira', social)
   const IN = { variant: 'artboard' }
@@ -1244,6 +1252,12 @@ function allJobs(fixture, spaceFixture, social) {
     job('/friends/groups', 'groups', { scenario: { ...IN, spaces: 'on' } }),
     job(groupPagePath(rainshadow.uri), 'groups', { scenario: { ...IN, spaces: 'on' } }),
     job('/settings/spaces', 'spaces', { scenario: { ...IN, spaces: 'on' } }),
+    // closed to you (deleted, closed to members) and a board missing two
+    // people: the refusal pages and the wire rules over them
+    job('/friends/groups', 'groups', { scenario: { ...IN, spaces: CLOSED } }),
+    job(closedGroup('track'), 'groups', { name: 'group-track-club', scenario: { ...IN, spaces: CLOSED } }),
+    job(closedGroup('orchard'), 'groups', { name: 'group-orchard-walkers', scenario: { ...IN, spaces: CLOSED } }),
+    job(closedGroup('crew'), 'groups', { name: 'group-morning-run-crew', scenario: { ...IN, spaces: CLOSED } }),
     // legacy addresses
     job('/feed', 'friends', { expectPath: '/friends' }),
     job('/challenges', 'groups', { expectPath: '/friends/groups' }),
@@ -1351,7 +1365,7 @@ async function main() {
   // --expect-path: a path or a shortcut, the address every target must end at.
   const expectPath = opts.expectPath ? resolvePath(opts.expectPath, targetFixture, opts.spaces ? baseSpaces : null, baseSocial) : null
   const jobs = opts.all
-    ? allJobs(baseFixture, baseSpaces, baseSocial)
+    ? allJobs(baseFixture, baseSpaces, baseSocial, now)
     : opts.targets.map((raw) => ({ path: resolvePath(raw, targetFixture, opts.spaces ? baseSpaces : null, baseSocial), screen: opts.expect, expectPath, scenario: cliScenario }))
   for (const j of jobs) {
     j.scenario = { loggedOut: false, booting: false, variant: 'artboard', spaces: false, ...j.scenario, ...runFlags }
@@ -1449,8 +1463,11 @@ async function main() {
     // getProfiles answers for the people in the groups (and the account,
     // which is in them too), so a member list reads as people, not DIDs.
     const spaceProfiles = spaceFixture ? world.profiles : null
-    // This device: the group host lookup and the spaces cache.
-    const spaceDevice = spacesDeviceStorage(spaceFixture, { cold: opts.cold })
+    // This device: the group host lookup and the spaces cache, as a device
+    // that last saw everything answer has it (the app's own store, run once
+    // per --spaces value; --cold, none).
+    const seedCache = spaceFixture && !opts.cold ? await returningDeviceCache(spaceFixture, { did: fixture.did, handle: fixture.handle, displayName: fixture.displayName }) : null
+    const spaceDevice = spacesDeviceStorage(spaceFixture, { cold: opts.cold, cache: seedCache })
     const repo = makeRepo(fixture)
     // --bsky-profile: the account's own Bluesky profile record (first run's Use Bluesky).
     if (opts.bskyProfile) repo.put('app.bsky.actor.profile', 'self', bskyProfileRecord(fixture))
@@ -1575,7 +1592,7 @@ async function main() {
     // The fake BFF, with a count of requests in flight so a shot waits for
     // the store's load to finish. --booting holds /oauth/session open until
     // the shot is taken, --report hold a report's POST and --groups hold
-    // every /groups/host call.
+    // every /groups/host call and every read of a hosted group.
     const activity = { inflight: 0, last: 0 }
     let hold = null
     // --first-load fail: the collections whose first read has failed, per target.
@@ -1590,7 +1607,9 @@ async function main() {
       const held =
         (scenario.booting && url.pathname === `${BFF_PATH}/oauth/session`) ||
         (opts.report === 'hold' && url.pathname === `${BFF_PATH}/moderation/report`) ||
-        (opts.groups === 'hold' && url.pathname === `${BFF_PATH}/groups/host`) ||
+        // --groups hold: the group host's every answer, the roster a hosted
+        // group's read asks for first among them.
+        (opts.groups === 'hold' && (url.pathname === `${BFF_PATH}/groups/host` || (url.pathname === `${BFF_PATH}/spaces/read` && readsHostedGroup(req.postData())))) ||
         firstLoad === 'hold'
           ? hold
           : null

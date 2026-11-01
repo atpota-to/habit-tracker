@@ -36,9 +36,9 @@ import { useId, useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { Button, Card, Empty, Icons, List, ListRow, Loading, MainColumn, PageColumns, PrivacyNote, Rail, RowIcon, Section, Skeleton, SkeletonRow } from '../../ui'
 import { Screen, ScreenBody, ScreenHeader } from '../../app/Screen.jsx'
-import { FRIENDS_PATH, GROUPS_PATH, NEW_CHALLENGE_PATH, NEW_GROUP_PATH, challengePath, groupPagePath, useBack } from '../../app/nav.js'
+import { FRIENDS_PATH, NEW_CHALLENGE_PATH, NEW_GROUP_PATH, challengePath, groupPagePath, useBack } from '../../app/nav.js'
 import { entriesFor, spaceOf, useTrackers } from '../../state/trackerStore.js'
-import { lookUpHostedGroups, refreshHosted, useSpaces } from '../../state/spaceStore.js'
+import { lookUpHostedGroups, refreshHosted, refreshSpaces, useSpaces } from '../../state/spaceStore.js'
 import { pushToast } from '../../state/toastStore.js'
 import { useSync } from '../../state/syncStore.js'
 import { SPACE_COPY } from '../../constants/spaces.js'
@@ -164,7 +164,9 @@ function GroupRow({ group, myDid, now, hostDown }) {
   const v = group.challenge?.value
   const together = v ? togetherWords(board.rows, v) : ''
   const running = v ? (phaseOf(v, now) === 'ended' ? '' : v.name) : ''
-  const idle = !v && group.challengesState !== 'loading'
+  // "Nothing running yet" only once its challenges were read: a read that
+  // failed isn't none (architecture rule 9).
+  const idle = !v && group.challengesState === 'ready'
   const line = groupListLine(group, { members: group.members, together, running, idle, hostDown })
   const hosted = group.kind === 'hosted'
   return (
@@ -187,8 +189,10 @@ function GroupRow({ group, myDid, now, hostDown }) {
 function HostedPart({ hosted, lookup, host, hasRows, online }) {
   const words = hostedReadWords(host)
   const [busy, setBusy] = useState(false)
+  const netId = useId()
   if (hosted.status === 'off') return null
   if (!lookup) {
+    const offline = online === false
     const look = async () => {
       if (busy) return
       if (online === false) {
@@ -205,10 +209,14 @@ function HostedPart({ hosted, lookup, host, hasRows, online }) {
     return (
       <>
         <ListRow as="div" title={hostedLookUpTitle(host)} subtitle={hostedLookUpWords(host)} leading={<RowIcon tone="neutral" icon={<Icons.search size={18} />} />} />
+        {/* Offline it stays in reach and the line beside it says why (architecture rule 8). */}
         <div className={s.blockAction}>
-          <Button variant="secondary" size="sm" onClick={look} busy={busy} busyLabel="Looking" aria-disabled={online === false || undefined}>
+          <Button variant="secondary" size="sm" onClick={look} busy={busy} busyLabel="Looking" aria-disabled={offline || undefined} aria-describedby={offline ? netId : undefined}>
             Look them up
           </Button>
+          <p id={netId} className={s.line} role="status">
+            {offline ? words.offline : ''}
+          </p>
         </div>
       </>
     )
@@ -231,12 +239,24 @@ function HostedPart({ hosted, lookup, host, hasRows, online }) {
   return null
 }
 
-function PrivateGroups({ groups, hosted, lookup, host, myDid, now, online, desk }) {
+function PrivateGroups({ groups, hosted, lookup, host, myDid, now, online, desk, listFailed = false }) {
   // A group without a challenge (P6.10): its own short flow.
   const action = { label: 'New group', href: NEW_GROUP_PATH, linkAs: Link }
   // While the group host is read (or its read failed) the list isn't all of
   // them yet: "No private groups yet" waits for an answer.
   const hostWaits = lookup && (hosted.status === 'loading' || hosted.status === 'error' || hosted.status === 'idle')
+  // Your own groups' listing didn't come back (spaceStore's `error`): none
+  // known isn't none (architecture rule 9).
+  const [retrying, setRetrying] = useState(false)
+  const retry = async () => {
+    if (retrying) return
+    setRetrying(true)
+    try {
+      await refreshSpaces({ force: true })
+    } finally {
+      setRetrying(false)
+    }
+  }
   // A group host's row it has answered for: one only your own listing knows
   // (`known` false) isn't the lookup's answer, so the lookup still shows it waits.
   const hasHosted = groups.some((g) => g.kind === 'hosted' && g.known !== false)
@@ -248,6 +268,10 @@ function PrivateGroups({ groups, hosted, lookup, host, myDid, now, online, desk 
             <GroupRow key={g.uri} group={g} myDid={myDid} now={now} hostDown={hosted.status === 'error'} />
           ))}
         </List>
+      ) : listFailed ? (
+        <ReadFailed onRetry={retry} busy={retrying} offline="Your groups need a connection." className={s.line}>
+          Couldn’t load your groups.
+        </ReadFailed>
       ) : hostWaits ? null : (
         <p className={s.line}>No private groups yet. Start something together and keep it to a group.</p>
       )}
@@ -349,7 +373,7 @@ function GroupsList() {
           <MainColumn className={s.main}>
             <YourChallenges items={listed} now={now} myDid={myDid} online={online} own={own} desk={desk} />
             {showGroups && (
-              <PrivateGroups groups={groups} hosted={groupState.hosted} lookup={groupState.lookup} host={host} myDid={myDid} now={now} online={online} desk={desk} />
+              <PrivateGroups groups={groups} hosted={groupState.hosted} lookup={groupState.lookup} host={host} myDid={myDid} now={now} online={online} desk={desk} listFailed={!!sp.error} />
             )}
             {phone && discovery.items.length > 0 && <StartingSoon items={discovery.items} now={now} />}
           </MainColumn>

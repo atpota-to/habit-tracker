@@ -485,7 +485,9 @@ export default function NewChallenge() {
       const fields = challengeFields(draft, { trackers, myDid: session?.did || null })
       const challenge = await createChallenge(fields, { space })
       if (draft.takePart) {
-        if (tracker && bindsAsIs(tracker, draft, spaceOf) && sameRepo(tracker.uri, challenge.uri)) {
+        // The leak rule (utils/spaceUri.js#sameRepo, over the records' spaces, never their URIs): a
+        // public place may only name a public tracker, a group's only one in that group.
+        if (tracker && bindsAsIs(tracker, draft, spaceOf) && sameRepo({ space: spaceOf(tracker) }, { space: spaceOf(challenge) })) {
           await joinChallenge({ challengeUri: challenge.uri, trackerUri: tracker.uri, substrate: fields.substrate, joinedVia: 'bind', displayName })
         } else {
           // The copy wears the colour the challenge shows, so it looks the same once you're in.

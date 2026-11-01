@@ -63,7 +63,7 @@ import {
 import { Screen, ScreenBody, ScreenHeader } from '../../app/Screen.jsx'
 import { GROUPS_PATH, NEW_CHALLENGE_PATH, challengePath, groupPagePath, profilePath, trackerPath, useBack } from '../../app/nav.js'
 import { spaceOf, useTrackers } from '../../state/trackerStore.js'
-import { addAppToGroup, addMember, deleteGroup, deleteMyData, nameGroup, removeMember, useSpaces, useWritableGroups } from '../../state/spaceStore.js'
+import { addAppToGroup, addMember, deleteGroup, deleteMyData, nameGroup, refreshSpaces, removeMember, useSpaces, useWritableGroups } from '../../state/spaceStore.js'
 import { pushToast } from '../../state/toastStore.js'
 import { useSync } from '../../state/syncStore.js'
 import { SPACE_COPY } from '../../constants/spaces.js'
@@ -664,9 +664,24 @@ function RefusedPage({ uri, code, group, back }) {
   const store = useTrackers()
   const [asking, setAsking] = useState(false)
   const [busy, setBusy] = useState(false)
+  const [checking, setChecking] = useState(false)
+  const [checkedAgain, setCheckedAgain] = useState(false)
   const netId = useId()
   const offline = online === false
-  const words = groupRefusedPage(code, spaceGate(sp, { online }))
+  // A group host's group where this sign-in doesn't reach group hosts.
+  const hostedOff = groupKindOf(uri) === 'hosted' && !sp.capabilities?.groups
+  const words = groupRefusedPage(code, spaceGate(sp, { online }), { hostedOff })
+  // The spaces check had no answer: not a no, so Check again (as New group's).
+  const recheck = async () => {
+    if (checking) return
+    setChecking(true)
+    try {
+      const r = await refreshSpaces({ force: true }).catch(() => null)
+      setCheckedAgain(!r?.answered)
+    } finally {
+      setChecking(false)
+    }
+  }
   const name = group?.name || group?.handle || ''
   const mine = myRecordsIn(uri, store, spaceOf)
   const holds = isClosedCode(code) && mine.trackers + mine.entries + mine.other > 0
@@ -687,6 +702,18 @@ function RefusedPage({ uri, code, group, back }) {
   return (
     <StatePage title={words.title} kicker={name || (group ? groupKicker(group) : groupKindOf(uri) === 'own' ? groupKicker({ kind: 'own' }) : undefined)} back={back} announce={[words.title, words.line].filter(Boolean).join('. ')}>
       {words.line && <p className={g.lede}>{words.line}</p>}
+      {words.recheck && (
+        <>
+          <div className={g.actions}>
+            <Button variant="secondary" size="sm" onClick={recheck} busy={checking} busyLabel="Checking" disabled={offline}>
+              Check again
+            </Button>
+          </div>
+          <p className={g.netLine} role="status">
+            {online && checkedAgain ? 'Still no answer. Try again in a moment.' : ''}
+          </p>
+        </>
+      )}
       {(site || holds) && (
         <div className={g.actions}>
           {site && (

@@ -333,7 +333,7 @@ export default function NewGroup() {
   if (gate.state === 'off') {
     return statePage({
       title: 'Groups aren’t available here',
-      lede: 'A group is a private space, and private spaces don’t work on this account yet.',
+      lede: 'Groups need private spaces, which don’t work on this account yet.',
       actions: (
         <Button full href={SPACES_PATH} linkAs={Link} replace>
           See why

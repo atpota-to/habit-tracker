@@ -322,6 +322,19 @@ export function rowClosedCode(row = {}) {
 // only that its host didn't answer (`hostDown`), or nothing while it's read.
 const unknownHosted = (row) => row.kind === 'hosted' && row.known === false
 const HOST_DOWN = 'Its host didn’t answer'
+// A group host's group none of this app's hosts knows (its host refused it
+// as unknown-host): its page says so in full.
+const HOST_REFUSED = 'Can’t be opened here'
+
+/**
+ * A group host's handle where its row or page shows it beside the name: ''
+ * when the name is the handle (a group with no display name is named by its
+ * handle), so the same words never sit twice in one row.
+ */
+function shownHandle(row = {}) {
+  const handle = String(row.handle || '').trim()
+  return handle && String(row.name || '').trim() !== handle ? handle : ''
+}
 
 /**
  * A group's line on Private spaces: closed to you, else groupRowWords
@@ -331,7 +344,12 @@ const HOST_DOWN = 'Its host didn’t answer'
 export function spacesGroupLine(row = {}, { hostDown = false } = {}) {
   const closed = groupClosedLine(rowClosedCode(row))
   if (closed) return closed
+  if (row.kind === 'hosted' && row.hostRefused) return HOST_REFUSED
   if (unknownHosted(row)) return hostDown ? HOST_DOWN : ''
+  if (row.kind === 'hosted' && row.added && !row.stuck) {
+    const count = Number(row.members) > 0 ? plural(Number(row.members), 'member') : ''
+    return [shownHandle(row), count].filter(Boolean).join(' · ')
+  }
   return groupRowWords({ mine: !!row.mine, members: row.members, kind: row.kind || 'own', handle: row.handle || null, added: row.kind !== 'hosted' || !!row.added, stuck: !!row.stuck })
 }
 
@@ -348,12 +366,13 @@ export function spacesGroupLine(row = {}, { hostDown = false } = {}) {
 export function groupListLine(row = {}, { members = null, together = '', running = '', idle = false, hostDown = false } = {}) {
   const closed = groupClosedLine(rowClosedCode(row))
   if (closed) return closed
+  if (row.kind === 'hosted' && row.hostRefused) return HOST_REFUSED
   if (unknownHosted(row)) return hostDown ? HOST_DOWN : ''
   const count = Number(members) > 0 ? plural(Number(members), 'member') : ''
   const doing = together || running
   if (row.kind === 'hosted') {
     if (row.stuck || !row.added) return groupRowWords({ kind: 'hosted', added: !!row.added, stuck: !!row.stuck })
-    return [row.handle, count, doing].filter(Boolean).join(' · ')
+    return [shownHandle(row), count, doing].filter(Boolean).join(' · ')
   }
   return [count, doing].filter(Boolean).join(' · ') || (idle ? 'Nothing running yet' : '')
 }
@@ -364,7 +383,9 @@ export function groupListLine(row = {}, { members = null, together = '', running
  */
 export function groupKicker(row = {}, members = null) {
   const count = Number(members) > 0 ? plural(Number(members), 'member') : ''
-  const what = row.kind === 'hosted' ? row.handle || 'Group' : 'Private group'
+  // A group host's group its host hasn't named yet has no kicker: its title
+  // already says "A group" (or is its handle).
+  const what = row.kind === 'hosted' ? shownHandle(row) : 'Private group'
   return [what, count].filter(Boolean).join(' · ')
 }
 
@@ -392,9 +413,14 @@ export function openGroupWords(kind, { handle = null, did = null } = {}) {
  * A group page that can't show the group, by the refusal's code (useGroup's
  * `refused`): `{ title, line }`. The codes the Private spaces gate words
  * ('unsupported', 'scope') take its words: `gate` is spaceGate's result for
- * this account ('unsupported'), else its words for that reason.
+ * this account ('unsupported'), else its words for that reason. Where private
+ * spaces work here (`gate` ready), 'unsupported' is about the group: one on a
+ * group host this sign-in can't reach (`hostedOff`), else a server that
+ * can't be read. Where the check had no answer (`gate` off with no reason),
+ * it is not a no: the gate's line says so, and `recheck` (as New group's)
+ * offers Check again.
  */
-export function groupRefusedPage(code, gate = null) {
+export function groupRefusedPage(code, gate = null, { hostedOff = false } = {}) {
   switch (code) {
     case 'not-member':
       return { title: 'This group isn’t open to you', line: 'It may have been deleted, or you’re not in it.' }
@@ -415,6 +441,12 @@ export function groupRefusedPage(code, gate = null) {
       return { title: 'Sign in again to open it', line: `${g.line} ${g.after}` }
     }
     case 'unsupported': {
+      if (gate && gate.state === 'ready') {
+        return hostedOff
+          ? { title: 'This group can’t be opened here', line: 'Groups on other servers aren’t available on this account.' }
+          : { title: 'This group can’t be opened here', line: `It’s on a server ${APP_NAME} can’t read yet.` }
+      }
+      if (gate && gate.state === 'off' && gate.reason == null) return { title: 'Couldn’t check whether groups work here', line: gate.line, recheck: true }
       const g = gate && gate.state === 'off' ? gate : spaceGate({ status: 'unsupported', reason: 'pds' })
       return { title: 'Groups aren’t available here', line: g.after ? `${g.line} ${g.after}` : g.line }
     }
