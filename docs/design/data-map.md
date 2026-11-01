@@ -6,15 +6,20 @@ next; this file lets a screen builder wire a screen to the data layer
 (`src/state/`, `src/services/`, the pure `src/utils/`, `src/constants/`) and
 see which screens already call what.
 
-Surveyed at commit `47283fa` (2026-10-21, after P7.3, the accessibility
-pass) for what P7.3 changed: the title hooks, the toast store and the
-Toaster, the focus helpers and the autofocus guard (§1.3, §4.1, §5.3,
-§5.7). The rest was surveyed at `0be6772` (2026-10-20, after P6.18 and
-P7.2), and the signed-out public pages (P6.19, D-22: §5.7 and the "Signed
-out" rows in §6) at `2614341`. When you change an export, update its row
-here in the same PR. Every name here exists in the code, except the deleted
-legacy files that §4.3, §7 and §8 keep as a record; a proposal says it is
-one.
+Surveyed again on 2026-11-01, on the branch that moved private spaces to
+the October 29 2026 alpha, added Open Social groups beside the app's own
+(D-24) and reworked the store and outbox after a whole-repo review: the
+auth client and its deadlines (§1.1), the store's state and selectors
+(§1.2, §1.3), the drain (§2.1), spaces (§2.20, §3.13), the toasts (§2.23),
+the feeds (§3.2), supporters (§3.11), the utils (§4), the storage keys
+(§5.6), every screen that branch touched (§6) and the harness (§10).
+Before that: `47283fa` (2026-10-21, after P7.3, the accessibility pass) for
+the title hooks, the toast store and the Toaster, the focus helpers and the
+autofocus guard; `0be6772` (2026-10-20, after P6.18 and P7.2) for the rest;
+and `2614341` for the signed-out public pages (P6.19, D-22: §5.7 and the
+"Signed out" rows in §6). When you change an export, update its row here in
+the same PR. Every name here exists in the code, except the deleted legacy
+files that §4.3, §7 and §8 keep as a record; a proposal says it is one.
 
 **Tags used throughout**
 
@@ -24,7 +29,7 @@ one.
 | NET | Needs the network now. Say so in the UI when offline (architecture rule 8). |
 | AV | Reads the Supabase AppView. Returns an empty value when Supabase is unset or the consumer is dark; almost never throws. |
 | PDS | Unauthenticated read of someone's PDS, the PLC directory or the public Bluesky AppView. |
-| BFF | Authenticated call to `backend/` with the frontend session token. |
+| BFF | Authenticated call to `backend/` with the frontend session token. Every one has a deadline (§1.1). |
 
 **Six rules that prevent most bugs**
 
@@ -57,17 +62,18 @@ one.
 
 ### 1.1 Auth: `hooks/useAuth.js`
 
-`const { isReady, isAuthenticated, offline, needsSignIn, signInReason, session, authError, oauthClient, login, logout, revalidate } = useAuth()`
+`const { isReady, isAuthenticated, offline, needsSignIn, signInReason, session, capabilities, authError, oauthClient, login, logout, revalidate } = useAuth()`
 
 | Field | Shape | Notes |
 |---|---|---|
-| `isReady` | bool | false until `oauthClient.initialize()` settles |
+| `isReady` | bool | false until `oauthClient.initialize()` settles, or at once for a device signed in before: it paints on the profile and capabilities it last confirmed while `/oauth/session` answers, and the stores hold every read and write until it does (`useAuth.js#signInEarly`, `trackerStore#holdLoadsUntil`, which passes the hold to `spaceStore#holdSpacesUntil`); a no then signs out and resets them |
 | `isAuthenticated` | bool | true on an offline cold launch with a saved token (`offline` is then true): the snapshot paints and writes queue (`oauth-client-backend.js#_enterOffline`) |
 | `offline` | bool | signed in on the saved session because the backend couldn't be reached at launch; checked again on `online` and when the page becomes visible |
 | `needsSignIn`, `signInReason` | bool, `'expired' \| 'reauth' \| null` | the session is over; writes keep queuing and `effects/SignInPrompt` asks you to sign in again |
 | `session` | `{ did, sub, handle, displayName, avatar } \| null` | Bluesky profile fetched by the BFF |
+| `capabilities` | `oauth-client-backend.js#normalizeCapabilities`'s shape \| null | what this session's sign-in covers: `{ spaces, spaceTypes: { personal, group, hostedGroup }, spacesEnv, spacesRefused, groups, spacesWildcard, groupHosts, scopeUnknown? }`. `scopeUnknown` (the backend couldn't read the granted scope) is no "not granted": the client keeps what it confirmed for that account this session, else the cached profile's, and never caches it. Screens read it through `state/spaceStore.js` (§2.20) |
 | `authError` | string \| null | from `?error=` on the OAuth callback |
-| `oauthClient` | `BackendOAuthClient` singleton | `.agent`, `.capabilities.spaces`, `.readSpace()`, `.proxyCall()`, `.sessionToken` |
+| `oauthClient` | `BackendOAuthClient` singleton | `.agent`, `.capabilities`, `.readSpace()`, `.groupHost()`, `.proxyCall()`, `.sessionToken` |
 | `login(handleOrHostUrl, { redirectPath? })` | full-page redirect | a handle, a DID, or a PDS/entryway URL for Create an account (`config/pdsHosts.js#PDS_HOSTS[i].host`). OAuth returns to `redirectPath` (a same-origin path) or to this page's path, with this sign-in's one-time nonce on it (`?signin=`, §5.7); the sign-in passes `screens/auth/authWords.js#returnPathFor(path)` (§5.2) |
 | `logout({ discardClock?, reload? })` → `{ ok }` | async | signs out, forgets this device's snapshot, check-in times and spaces cache (`resetTrackers({ forgetSnapshot: true })`, `resetSpaces({ forgetCache: true })`), drops the push subscription and reloads `/`. A clock on a space tracker is committed first; when it can't be, the first call refuses with a toast and a second within a minute discards it. Queued writes stay in the outbox |
 | `revalidate()` | Promise | asks the backend about the session again |
@@ -80,13 +86,54 @@ carry `.code` and `.status`):
 
 ```
 com.atproto.repo.{createRecord, putRecord, deleteRecord, getRecord, listRecords, describeRepo}
-com.atproto.space.{createRecord, putRecord, deleteRecord, getRecord, listRecords, listSpaces}
-com.atproto.simplespace.{createSpace, updateSpace, deleteSpace, getSpace, putMember, removeMember, listMembers}
+com.atproto.space.{putRecord, deleteRecord, getRecord, listRecords, clearRecords,
+                   listSpaces, createSpace, updateSpace, deleteSpace, getSpace}
+com.atproto.memberspace.{putMember, removeMember, listMembers}   (an app-made group's owner only)
 app.bsky.actor.getProfile          (unused)
 uploadBlob(bytes, { encoding })    POST /oauth/upload-blob, NET
 ```
 
-Anything else: `oauthClient.proxyCall('GET'|'POST', nsid, params, body, { atprotoProxy: getAppViewProxyHeader() })`.
+The space methods are the October 29 alpha's: a `space` URI on every record
+call, `createSpace({ spaceType, skey?, policy })` with one policy
+(`constants/spaces.js#POLICY`); the agent has no space `createRecord`, so
+every record goes up as a put under its own rkey. The backend passes only
+this app's three space types. The
+credential calls (`getDelegationToken`, `getSpaceCredential`) never reach
+the browser. Nothing calls `com.atproto.simplespace.*` any more (the alpha
+dropped it, and the harness fails a run that does).
+
+Anything else: `oauthClient.proxyCall('GET'|'POST', nsid, params, body, { atprotoProxy: getAppViewProxyHeader(), timeoutMs })`.
+
+Two calls go to backend endpoints of their own, both NET and BFF:
+
+- `oauthClient.readSpace(space, collections, { dids?, record? })` (POST
+  `/spaces/read`): another member's records in a space, which need a space
+  credential only the backend holds. `dids` narrows whose repos are read;
+  `record: { did, collection, rkey }` asks one writer's host for one record
+  (`com.atproto.space.getRecord`). Resolves `{ space, records: [{ uri, did,
+  collection, rkey, cid, value }], writers, partial, truncated,
+  writersTruncated, failures: [{ did, code, collections }] }`; the codes are
+  `backend/lib/spaces.js#READ_FAILURE_CODES` (`unresolved`, `timeout`,
+  `unreachable`, `refused`, `error`, `bad-response`, `too-large`,
+  `truncated`, `budget`). A refusal throws `code: 'SpaceRefused'` with
+  `refused` (`constants/spaces.js#REFUSAL_CODES`), an answer with no
+  `records` throws `SpaceReadMalformed`. Call it through
+  `services/spaceService.js#readAcrossMembers` (§3.13), never directly.
+- `oauthClient.groupHost(method, params)` (POST `/groups/host`): an Open
+  Social group host, asked with service auth the backend mints, only
+  `getActorGroups` `{ cursor? }`, `getGroup` `{ group }` and `createSpace`
+  `{ group }`. A refusal throws `code: 'GroupRefused'` with `refused`
+  (`unknown-host`, `stuck`, `forbidden`, `deactivated`).
+
+Every call through the backend has a deadline
+(`oauth-client-backend.js#fetchJson`, over the fetch and its JSON body):
+`PROXY_TIMEOUT_MS` 30 s for the proxy, `SPACE_READ_TIMEOUT_MS` 45 s for
+`readSpace` and `groupHost`, `UPLOAD_TIMEOUT_MS` 120 s for `uploadBlob`,
+`CLEAR_RECORDS_TIMEOUT_MS` 120 s for `com.atproto.space.clearRecords`, and 8
+s for the session check. A call that runs out throws `code: 'TIMEOUT'` with
+no `status`, which the drain treats as a network failure and keeps queued
+(§2.1). A failure with no JSON answer from the backend carries `bodyless:
+true` (`spaceService` halves a space listing's page for one).
 
 ### 1.2 `useTrackers()` (`state/trackerStore.js`)
 
@@ -114,9 +161,32 @@ re-renders every subscriber. For heavy screens add a selector hook in
 | `timerConflicts` | `[{ trackerUri, startedAt, sessions: [{ rkey, endedAt, seconds }] }]` | sessions stopped on two devices |
 | `pendingReferrer` | `{ did, ref } \| null` | resolved `?ref=` inviter awaiting accept or decline |
 | `checkinRecords` | `Record[]` | every check-in occurrence, oldest first (`trackerService.byOccurrence`); §2.7 |
+| `connectionNotes` | `{ [trackerUri]: 'uncounted' \| 'undated' }` | what a connected tracker's last forward sync couldn't do, this launch only; read it through `useConnectionNote(uri)` (§2.13) |
 
-`Record` = `{ uri, cid, rkey, space?, value }`. `Singleton` = `{ uri, cid, rkey: 'self', value }`.
+`Record` = `{ uri, cid, rkey, space?, held?, value }`. `Singleton` = `{ uri, cid, rkey: 'self', value }`.
 Records created optimistically have `cid: null`.
+
+`held` marks a tracker, folder, challenge or participation in a space this
+session can't write or couldn't read whole (entries go by their tracker's):
+
+- a closed group's code (`'not-member'`, `'closed-to-members'`, `'deleted'`,
+  `'deactivated'`, `'unknown-host'`, `'app-refused'`, `'version'`:
+  `constants/spaces.js#CLOSED_SPACE_CODES`), from `spaceStore#spaceHeldCode`,
+  which counts the refusal this device cached, so a cold launch marks them at
+  once;
+- a capability code under a definite no for spaces as a whole (the probe's
+  `'env-off'`, `'not-granted'`, `'refused'`, `'pds'`, `'scope'`), and
+  `'not-granted'` for a space type this sign-in doesn't cover; `'scope'` or
+  `'unsupported'` when this session's read of the space was refused for the
+  sign-in or the host;
+- `'unreachable'`: the last load couldn't read that collection in the space
+  whole (a failure for now, a listing cut at its page cap, a refusal for good
+  with no closed code known), so it shows as this device last had it.
+
+What a screen does with it is `utils/spacesView.js#heldKind(code)`: `'closed'`
+(nothing can be logged or changed: `closedLockOf(tracker)` gives `{ code,
+line }`), `'stale'` (shown as last had, and what you change still goes) or
+null. A read of the space that comes back open clears it.
 
 Non-reactive selectors (read current state, subscribe to nothing):
 `getTrackerState()` (the whole store),
@@ -137,20 +207,39 @@ absent: a null `useCheckinConfig()` alone may be a failed read, so never print
 "No check-ins yet" on it), `useCheckinOccurrences()` (`state.checkinRecords`).
 `claimRefused(uri)` (and `useClaimRefused(uri, active)`, which claims each
 refusal while `active`) is for a screen that says itself a tracker wasn't
-saved: the dropped-write toast then counts it out (§2.1).
+saved: the dropped-write toast then counts it out (§2.1). More narrow
+subscriptions: `useLoadSettled()` (a load this session came back at all,
+`settledAt` set; the reminders hook waits on it), `useConnectionNote(uri)`
+(`connectionNotes[uri]` or null), `useClock()` and `useTimerConflicts()`
+(their slice only).
+
+`CLOSED_REFUSAL` (`{ ok: false, refused: 'closed' }`, frozen) is what an
+action that puts a record into a group closed to you resolves, having
+changed nothing and toasted why (§2.20); the actions whose success is the new
+record (`createTracker`, `copyTracker`, `createChallenge`, `joinChallenge`,
+`joinChallengeByClone`, `postComment`) resolve null instead, as for every
+refusal. A deletion into a closed group still goes. A screen that says
+"Saved" or "Connected" checks the answer first
+(`hooks/useTrackerSettings.js#save` resolves false and keeps the draft;
+`useConnectionEditor`'s save and disconnect, JoinSheet, More's Archive, a
+session edit, a challenge edit and a folder edit do the same).
+`forgetSpaceRecords(space, before?)` drops the ops queued into a space and
+your records there from the store and the snapshot; the store calls it itself
+once `spaceStore`'s `cleared` names the space (Delete what I wrote, §2.20),
+and the checks call it directly.
 
 ### 1.3 Other hooks and small stores
 
 | Hook or store | Returns | Notes |
 |---|---|---|
-| `useClock()` (trackerStore) | `{ running }` (= `runningTimer`) | does not tick |
-| `useTrackerClock()` (`hooks/useTrackerClock.js`) | `{ running, liveSeconds, liveFor(uri) }` | ticks once a second while a clock runs, not at all otherwise; `liveFor(uri)` is the elapsed seconds when the clock is on that tracker, else 0. The same file has the clock's writes with their words: `startClockWithToast(tracker, { category? })` (starts in the last session's category, `lastCategoryFor`) and `stopClockWithToast()` ("Logged 1h 06m of Reading") |
+| `useClock()` (trackerStore) | `{ running }` (= `runningTimer`) | does not tick; re-renders only when the clock changes |
+| `useTrackerClock({ tick = true })` (`hooks/useTrackerClock.js`) | `{ running, liveSeconds, liveFor(uri) }` | ticks once a second while a clock runs, not at all otherwise; `{ tick: false }` never ticks (TrackerFoot, TimeFoot, TimeParts, the challenge page: they only ask whether a clock runs). `liveFor(uri)` is the elapsed seconds when the clock is on that tracker, else 0. `useLiveSeconds(running, uri)` ticks for one tracker only, so on Trackers and the board only the running row re-renders (TimeParts and the inspector's figure use it; TimeTop keeps the full tick). The same file has the clock's writes with their words: `startClockWithToast(tracker, { category? })` (starts in the last session's category, `lastCategoryFor`) and `stopClockWithToast()` ("Logged 1h 06m of Reading") |
 | `useTimerConflicts()` (trackerStore) | `timerConflicts` | |
 | `useForegroundResync()` (trackerStore) | | mounted once in `app/AppRoot.jsx`: `refresh()` when the page becomes visible or comes back from the back-forward cache, at most every 30 s counting every other resync (`startForegroundResync` is the plain form) |
-| `useSync()` (`state/syncStore.js`) | `{ online, pending, syncing, waited }` | `online` follows the browser's `online` and `offline` events from load, signed in or out (syncStore's own listeners, §5.7); the rest is written by trackerStore. Feeds the sync status slot (spec §10.5). `waited`: changes have waited 3 s without a break (the store's own timer) |
+| `useSync()` (`state/syncStore.js`) | `{ online, pending, held, heldClosed, heldWhy, syncing, waited }` | `online` follows the browser's `online` and `offline` events from load, signed in or out (syncStore's own listeners, §5.7); the rest is written by trackerStore. Feeds the sync status slot (spec §10.5). `waited`: changes have waited 3 s without a break (the store's own timer). `held`: private changes the outbox keeps but this session can't save, not counted in `pending`; `heldWhy` their counts by reason (`'not-granted'`, `'scope'`, `'closed'`, `'env-off'`, `'refused'`, `'pds'`, `'unsupported'`, `'unreachable'`), `heldClosed` the `'closed'` count. `heldWords(held, why = heldWhy)` is the line: only a hold a new sign-in can release says to sign in again, a closed group says its group isn't open to you, the rest say they are waiting and why |
 | `useSignedOut()` (`hooks/useSignedOut.js`) | bool | the session has resolved and nobody is signed in (`isReady && !isAuthenticated`): the one flag a public page drops what writes on (§5.7); false while the session resolves. Never infer it from the store being `idle` or `useOwnRecords()` saying `wait`: signed out both hold for good |
 | `useHeadingTitle()`, `useDocumentTitle(title)` (`hooks/useDocumentTitle.js`) | | the browser tab's name (WCAG 2.4.2). `useHeadingTitle`, run by the three layouts (`AppShell`, `FocusLayout`, `PublicLayout`), keeps it "<the screen's h1> · [App name]" ("Settings · [App name]", "History, Run · [App name]"), following the h1 in `<main id="main">` as a reader hears it (its aria-label, else its words without aria-hidden parts, `headingWords(el)`); no h1 yet, the app's name alone. `useDocumentTitle` names the tab while mounted and wins over the h1 ("Mira Okafor · [App name]"); when it goes the newest claim left wins, else the h1 again, and with no layout following the h1 the title it found comes back. A falsy title claims nothing, so a public page passes null signed in and its tab follows its h1. The public pages signed out, sign-in and Create an account (`AuthFrame`), the landing, first run ("Welcome"), Home ("Home"), the check-in and its summary use it; `titleFor(words)` → "<words> · [App name]" (the app's name alone for none) builds Home's, the check-in's and its summary's. check-shell asserts `headingWords` and `titleFor` |
-| `useLeveling()` (`hooks/useLeveling.js`) | `{ stats, xp, sources, level, progress, title, earnedIds, earnedBadges, source: 'appview'\|'local', status, referrals, referralPerks, equippedBadge, claimedLevel, hasProgressRecord }` | local `deriveLeveling`, with the AppView XP swapped in when it loads (AV, falls back to local) |
+| `useLeveling()` (`hooks/useLeveling.js`) | `{ stats, xp, sources, level, progress, title, earnedIds, earnedBadges, source: 'appview'\|'local', status, referrals, referralPerks, equippedBadge, claimedLevel, hasProgressRecord }` | the higher of the local derivation (`utils/leveling.js#cachedDeriveLeveling`, cached per tracker) and the AppView's XP (`levelShown`; `source` says which): an AppView total below this device's count never lowers it. Every mounted instance shares one AppView read per change (`sharedLevelRead`). AV, falls back to local |
 | `useUserLevel(did)` | `{ level, loading, failed, retrying, retry }`, `level` = `{ xp, equippedBadge } \| null` | someone else's level (AV, module cache primed by feedService); a failed read is never cached and is read again on `retry()`, the next mount and coming back online; level and title via `utils/leveling.js#levelingFromXp(xp)` |
 | `useOwnRecords()` (`hooks/useOwnRecords.js`) | `'known' \| 'wait' \| 'offline' \| 'failed'` | whether the store's lists of your own challenges, participations, follows, likes and blocks are the whole of them (`utils/ownRecords.js#ownRecordsState`: a whole load this session, or a snapshot painted offline with no load yet). Offer Join, Follow, Track this too or "none" on an absence only when `known`. One answer for every list: after a partial load it can't say which read failed. `ownRecordsNow()` outside React; `ownBlockRead()` → `{ blockedDids, localOutgoing }` for the AppView reads (§3.2) |
 | `useLoadRetry(key, shown, { retry, target })` (`hooks/useLoadRetry.js`) | `{ ref, busy, attempt, retry }` | Try again on a screen's own "didn't load" card: holds the load-error toast back while `shown` or busy (§5.3), busy while it reads and while the store's `retrying`, focus to `target()` (default `<main>`) when the card goes and back to Try again when it fails again; key the card's `Empty live` by `attempt` |
@@ -160,8 +249,9 @@ saved: the dropped-write toast then counts it out (§2.1).
 | `useRemindersLive(asked)` (`hooks/useRemindersLive.js`) | bool | web push supported here, the server says reminders are set up, and notifications are allowed: copy that promises a reminder asks this as well as the device flag; `asked` false answers false without asking the server |
 | `useCheckinDevice()` (`state/checkinDevice.js`) | this device's check-in settings | times, windows, reminder flags, Later, Let go and the keyboard-shortcuts switch, kept in localStorage (§2.7) |
 | `useNotifications()` (`state/notificationStore.js`) | `{ items, lastSeen, loading, failed }` | with `unreadCount(items, lastSeen)`, `refreshNotifications()`, `markAllRead()`, `tsOf(n)`; read state is per device; `failed`: the last read didn't answer (a failed block read too), and the items already shown stay |
-| `useSpaces()` (`state/spaceStore.js`) | `{ status: 'idle'\|'checking'\|'ready'\|'unsupported', supported, reason: 'backend'\|'pds'\|null, personal, groups: [{ uri, authority, skey, mine }], membersBySpace, labelsBySpace, busy, error, errorStatus }` | `errorStatus`: the HTTP status of the last failed probe or listing (a 401 or 403 is a refusal signing in again can fix); §2.20 |
-| `useSpaceLeaderboard(challenge)` | `{ rows: [{ did, displayName, trackerUri, status }], loading, partial, error, retry }` | private group standings, BFF `/spaces/read`, NET; screens reach it through `hooks/useGroups.js` |
+| `useSpaces()` (`state/spaceStore.js`) | the space store's state (§2.20) | `{ status, supported, reason, capabilities, personal, groups, membersBySpace, membersStateBySpace, membersPartialBySpace, labelsBySpace, refusedBySpace, spaceReads, ownListing, hosted, lookup, visits, dataEpoch, cleared, clearing, opened, busy, error, errorStatus }`; `useWritableGroups()` is `writableGroups(state)` as a hook |
+| `useSpaceLeaderboard(challenge)` | `{ rows: [{ did, displayName: null, trackerUri, status }], loading, partial, error, refused, retry }` | a group challenge's standings, from the members' repos (`spaceService#loadSpaceChallengeField` through `hooks/useSpaceField.js`), NET; your own row from the store once it has loaded. `displayName` is always null (a participant's is self-declared): `hooks/useGroups.js#useGroupBoard` names each member from the group host's roster or their profile, and screens reach the board through it |
+| `useSpaceRecord(uri)` (`hooks/useSpaceRecord.js`) | `{ status: 'idle'\|'loading'\|'ready'\|'unavailable'\|'confirm', reason, record, busy, retry, open }` | someone else's record in a space, read through `/spaces/read` for that member and collection (RemoteTracker's space case). `'confirm'`: a group that isn't one of yours, nothing read until `open()` (`spaceStore#confirmSpaceLink`). `reason` when unavailable: `'unsupported'` (checked before the confirm, so no "Open this group?" where nothing could open), `'personal'`, `'offline'`, `'refused'`, `'signin'`, `'signedout'`, `'missing'`, `'partial'`, `'error'` (the spaces check got no answer: `retry()` checks again) or a refusal's code; `utils/spacesView.js#remoteSpaceWhy` words each |
 | `useToasts()`, `pushToast(message, type = 'info', ttl = 3500, action = null, { dismissible = true } = {})` → id, `dismissToast(id)`, `toastShowing(id)`, `holdToast(id, held)`, `ACTION_TTL` (`state/toastStore.js`) | `toasts[]` | `type` info, success, error; `action = { label, onAction }`, and a timed toast with one lives at least `ACTION_TTL` (8000 ms) whatever its `ttl`; `ttl` 0 is sticky (no timer); `dismissible: false` has no close button (§5.3). `holdToast(id, true)` stops a timed toast's clock (the Toaster calls it while focus or the pointer is inside), `holdToast(id, false)` runs it on with the time it had left; a sticky toast is unaffected (WCAG 2.2.1). check-shell asserts both |
 | `useCelebration()` (`state/celebrationStore.js`) | `{ pending, held, retracted }` | `celebrate({ title, kind })` → id, `retractCelebration(id)` (a completion taken back: dropped if not said yet, else its toast comes down), `clearCelebration()`, `holdCelebrations()` → release (the check-in's cards hold them; they are said once the last hold goes), `useCelebrationsHeld()` |
 | `useOnboarding()`, `openOnboarding()`, `closeOnboarding()` | `{ open }` | manual replay latch |
@@ -280,9 +370,10 @@ means it returns a Promise. Every write is OFF unless marked NET.
 |---|---|---|
 | `initTrackers(agent, did, handle?)` | paints the snapshot `tracker-cache-v2-<did>`, binds `state/checkinDevice.js` to the DID, attaches the online listener, counts the outbox, then flush and load. Idempotent per DID; a different DID resets the store first | `app/effects/useBoot.js` calls it once signed in (§5.2) |
 | `resetTrackers({ forgetSnapshot })` | sign-out: memory back to empty and no agent; a load or drain still in flight drops its result. `forgetSnapshot` also deletes the snapshot and this device's check-in times and Later. The outbox is kept (its ops are keyed by DID and drain at the next sign-in) | `useAuth().logout` |
-| `load()` async | reads every collection in parallel. A collection whose read fails keeps what the store holds and the load counts as partial (`loadedAt` stays, `settledAt` moves); a failed entries read fails the whole load and keeps everything. Every write still queued or in flight is laid back over the result (`overlayLocalWrites`), so a record written while the reads ran doesn't vanish. Then it merges the space bundles, resolves a pending referrer and forward-syncs connected trackers. Started from `error`, it keeps `error` and sets `retrying` | NET (no-op offline) |
+| `holdLoadsUntil(answered)` | a device signed in before paints its snapshot before `/oauth/session` answers (`useAuth`, §1.1): until `answered` resolves, loads and drains wait, then go on (true) or stop (false: useAuth resets the store). It hands the same hold to `spaceStore#holdSpacesUntil` | `hooks/useAuth.js` |
+| `load()` async | reads every collection in parallel. It asks the account's host for its head first (`com.atproto.sync.getLatestCommit`) and skips the public reads, and the syncs of public connected trackers, while the head equals the rev of the last whole read and nothing was written, refused or laid over from another tab since; spaces are read every time. A collection whose read fails keeps what the store holds and the load counts as partial (`loadedAt` stays, `settledAt` moves); a failed entries read fails the whole load and keeps everything. Every write still queued or in flight is laid back over the result (`overlayLocalWrites`), so a record written while the reads ran doesn't vanish. Then it merges the space bundles (§2.20: a space read that fails for now, or a definite refusal of a space still in your list, keeps your records there, marked `held`; only a space that leaves your list takes them), resolves a pending referrer and forward-syncs connected trackers, three at a time. Started from `error`, it keeps `error` and sets `retrying` | NET (no-op offline) |
 | `refresh()` async | flush, then load (pull to refresh) | NET |
-| `flush()` → Promise | drains the outbox oldest `ts` first; a concurrent caller gets the in-flight promise, so `await flush()` really waits. A public put whose record names a space URI anywhere is dropped before it is sent (the leak rule's backstop, toast "A change that would have made private space data public wasn't saved."). A retryable error (offline, no status, 5xx, 408, 429, or the codes `FRONTEND_SESSION_INVALID`, `OAUTH_SESSION_MISSING` and `VALIDATION_TRANSIENT_ERROR`) stops the drain and leaves the rest queued; any other error drops the op: dropped **puts** are said in one toast ("A change couldn't be saved and was reverted.", or "N changes couldn't be saved and were reverted.": a pass that drops more while it is up replaces it with the running count) and reload once the pass ends, a dropped **delete** goes silently. A dropped put of a tracker record is noted in `refused` (§1.2); a refusal a screen has claimed (`claimRefused`) is left out of the toast's count | NET |
+| `flush()` → Promise | drains the outbox, one drain at a time across tabs and windows (the Web Lock `tracker-outbox-<did>`; a tab that finds it taken tries again in 3 s). Each op is read again from the outbox just before it is written, so a newer edit from any tab wins. Two lanes, public and space, each stopping at its own first failure for now and keeping its own retry wait (5 s, doubling to 5 min, back to 5 s after a pass that stops on nothing); a concurrent caller gets the in-flight promise, so `await flush()` really waits. A public put whose record names a space URI anywhere is dropped before it is sent (the leak rule's backstop, toast "A change that would have made something in a private space public wasn't saved.", or "…in a private group…", §2.23). A retryable error (offline, no status, a `TIMEOUT`, 5xx, 408, 429, or the codes `FRONTEND_SESSION_INVALID`, `OAUTH_SESSION_MISSING` and `VALIDATION_TRANSIENT_ERROR`) stops its lane and leaves the rest queued; a space op the sign-in or the host can't take is held (§2.20); any other error drops the op: dropped **puts** are said in one toast ("A change couldn't be saved and was reverted.", or "N changes couldn't be saved and were reverted.": a pass that drops more while it is up replaces it with the running count) and reload once the pass ends, a dropped **delete** goes silently. A dropped put of a tracker record is noted in `refused` (§1.2); a refusal a screen has claimed (`claimRefused`) is left out of the toast's count | NET |
 | `syncConnectedTracker(t, { history = false })` async → `{ ok, capped?, changed? }` | the connection reconcile behind `refreshConnection` and `backfillConnectedTracker` (§2.13); `load()` runs it forward for every connected tracker | NET |
 | `startForegroundResync()`, `useForegroundResync()` | §1.3 | |
 
@@ -290,12 +381,30 @@ Risks left: a failed entries read fails the whole load; the store keeps
 everything, `settledAt` moves and `loadedAt` doesn't, so a screen built on
 `utils/trackerPage.js#missingState` or `screens/shared/LoadNotice.jsx#loadNotice`
 says the figures may be out of date (Home and Friends show the cache without a
-word: plan, "Known gaps P6.18 left"). There is no periodic retry beyond
-reconnect and the foreground resync.
+word: plan, "Known gaps P6.18 left"). A load has no periodic retry beyond
+reconnect and the foreground resync; a drain's failure for now is tried
+again on its lane's wait.
 
 Outbox ops are keyed `did::collection::rkey`, or `did::space::collection::rkey`
 for a write into a space (`state/outbox.js#opKey`); a later write to the same
-key replaces the queued op.
+key replaces the queued op. When IndexedDB won't open (or takes 5 s) the
+outbox keeps ops in memory (`outbox.isDurable()` false) and the store says so
+once ("This browser won’t let the app keep changes offline. Keep it open
+until they’ve synced."). `outbox.discardSpace(did, space, { before })` drops
+a space's queued ops (Delete what I wrote, §2.20).
+
+The snapshot (`tracker-cache-v2-<did>`) is written 400 ms after changes
+stop, at once on hide or close and for a clock on a space tracker. It is
+held to 2.5M characters by keeping fewer days (730, 365, 180, 90, then 30);
+a cut snapshot carries `trimmedBefore`, and one that won't fit at 30 days is
+removed rather than left stale. A write that builds on a day's value
+(`stepCounter`, `tapToggle`, `editDay`, `clearDay`, an add) is refused with
+"That day hasn’t loaded yet. Try again in a moment." on a day before
+`trimmedBefore`, or on an empty day of a space whose entries were listed
+only in part (`cutScopes`), until a load reads them. A tracker deleted while
+its entries are still the cut snapshot's is kept in
+`tracker-orphans-v1-<did>`, and the first load that reads its entries whole
+deletes the rest.
 
 ### 2.2 Logging, by input method
 
@@ -379,7 +488,7 @@ publishes its history.
 |---|---|
 | `createTracker(substrate, fields, { space? })` async → tracker | TID rkey; record `{ $type, ...fields, createdAt, updatedAt }`. Visibility left undefined takes `preferences.defaultVisibility` (`getDefaultVisibility()`, absent: unlisted, D-6); a space forces unlisted. Stamps `engagement` from `preferences.defaultEngagement` unless set or `'everyone'`. Clamps `prompt`; drops a `source` the destination can't reference and unlinks a step whose tracker it can't reference (the step stays, plain and not done: the leak rule, `keepReachableLinks`). `fields` must already be lexicon-shaped: build them with `utils/trackerDraft.js#buildFields(draft)` (`draftFromPreset(preset)` for a preset) |
 | `copyTracker(substrate, record, source { uri, did?, handle? }, { space?, visibility? })` async | Track this too, Duplicate, Discover save: strips timestamps, archive and the source's visibility, so the copy takes the account default (D-20; `visibility` overrides), resets manual milestones (and strips `done` off linked ones), re-stamps `connection.connectedAt` and drops `backfilledAt`, adds `source`; keeps `share`, `engagement` and `goal` as they were. Track this too passes someone else's record through `utils/trackerPage.js#foreignCopy` first, which drops their `share` and `engagement` and unlinks their linked steps (`screens/friends/trackToo.js#trackThisToo`, `screens/tracker/RemoteTracker.jsx`); Duplicate passes the tracker's own value with a renamed copy |
-| `updateTracker(t, fields)` async | merge; a key set to `undefined` is removed. Name, description, icon, color (`undefined` for grey), prompt, unit, presets, rating labels, counter step, categories, vocabulary, fields, rollups |
+| `updateTracker(t, fields)` async | merge; a key set to `undefined` is removed; resolves nothing, or `CLOSED_REFUSAL` for a tracker whose group is closed to you (§1.2), and so do the writers built on it (`toggleArchive`, `setGoal`, …). Name, description, icon, color (`undefined` for grey), prompt, unit, presets, rating labels, counter step, categories, vocabulary, fields, rollups |
 | `toggleArchive(t)` | reads the passed object's `archivedAt` |
 | `setVisibility(t, 'public' \| 'unlisted')` | |
 | `setTrackerEngagement(t, mode \| '')` | `''` clears it, and viewers then read everyone (the account default is never inherited). Tracker settings save a real mode instead: `updateTracker(t, { engagement: utils/engagement.js#engagementToSave(mode) })` |
@@ -437,7 +546,8 @@ From D-1, D-2, D-11, D-17 and D-19; the lexicons are in §9.
 
 Rules: a space tracker never goes into `checkins.trackers[]` or an
 occurrence (both are public: the leak rule): the setup writes drop it and say
-"Trackers in a private space can't be in a check-in.", and the answer calls
+"Trackers in a private space can't be in a check-in." ("…in a private
+group…" for a group's tracker), and the answer calls
 return `{ ok: false }`; a skip is never an entry and earns no XP; a number
 tracker logged today outside a check-in counts as answered, except a counter,
 whose day is a running count (`utils/checkin.js#asksAgainAfterLogging`);
@@ -482,6 +592,21 @@ and snapshot (`isLocalClock`), a singleton naming a space tracker (written
 before that rule) is moved to the device and deleted at the next load, and
 the strip says "Only on this device" (`app/RunningClock.jsx`).
 
+The singleton is never written blind: each timer op names the clocks this
+device knew it could hold, and the drain reads it first (`timerPlan`). A
+clock not on that list is never overwritten or deleted; the later start
+wins, and the earlier clock is committed as a session ending where the later
+began. A clock committed for a tracker this store hasn't loaded waits up to
+60 s for a load (`TIMER_WAIT_MS`): dropped only when that load read the
+tracker's own collection whole without it, else written from the clock's own
+fields. A category or note change never puts back a clock stopped on another
+device or in another tab (it shows stopped, with a toast, §2.23). A clock
+on a tracker whose group is closed to you still stops: the session is kept
+in the outbox, held while the group is closed (`evenIfClosed`), and the
+strip and the page show its category as words, not a select
+(`spacesView#closedLockOf`; "Stop still works, and keeps the session on
+this device.", `CLOSED_STOP_WORDS`).
+
 ### 2.9 Lists
 
 `addListEntry(t, { text?, title?, choice?, date?, images? })` async → `{ ok, rkey }`
@@ -491,11 +616,17 @@ check, so pass list trackers only; `images` is cut to 4),
 `utils/images.js#uploadEntryImages(oauthClient, [{ file, alt }])` →
 `[{ image, alt }]` (NET: refuse offline and say so; images cannot ride the
 outbox), then `addListEntry({ ..., images })`. Show them with
-`resolveImageUrl(did, img)` (async, NET). Max `MAX_ENTRY_IMAGES` (4);
-`prepareImage` passes a file of 950 KB or less through untouched (unless it is
-HEIC/HEIF) and re-encodes anything larger as JPEG, long edge at most 2048px,
-under 950 KB, throwing "That image is too large even after resizing." when no
-quality step fits. Both upload helpers call it, so a screen never does. The
+`resolveImageUrl(did, img)` (async, NET). Max `MAX_ENTRY_IMAGES` (4).
+Blobs are public, so `prepareImage` sends nothing with its metadata: a PNG
+of 950 KB or less with no metadata chunk goes up as it is
+(`keepsOriginal`, `pngHasMetadata`), a GIF of that size goes up without its
+comment, plain-text and application blocks but with every frame and its
+loop count (`gifWithoutMetadata`); anything else (a JPEG, HEIC or WebP,
+which can carry EXIF and a location; a PNG with metadata; a larger file; a
+GIF that doesn't parse) is redrawn with its long edge at most 2048px, as a
+PNG first for a PNG, WebP or GIF, then as a JPEG, under 950 KB, throwing
+"That image is too large even after resizing." when no quality step fits.
+Both upload helpers call it, so a screen never does. The
 log sheet re-picks an entry's word, or None, through `editListEntry(…, {
 choice })` (`screens/log/JournalBody.jsx`); a journal's page, its photos and
 the composer's rules are `utils/journal.js` (photos through
@@ -557,7 +688,9 @@ Reads: `projectMilestoneStatus(project)` →
 (use this one, not `trackerService.projectPercent`). A linked target needs an
 active goal, not archived, same repo. "Mark the next step": the first
 milestone with `!done && !linked`. Pace: `utils/pace.js#projectPace({
-startDate, targetDate, actualPct, today })`. The steps a page, its settings
+startDate, targetDate, actualPct, today })`; `projectSteps.js#paceLine` says
+"Past 28 Nov, with steps to go." only from the local day after the finish-by
+day. The steps a page, its settings
 and New tracker read: `utils/project.js` (`resolveMilestones`, `stepsInOrder`,
 `linkedNote`, `projectSpan`) and `utils/projectSteps.js` (the steps model, its
 edits and words), with `hooks/useProjectSteps.js` for the writes.
@@ -580,6 +713,24 @@ refused with a toast (§2.23).
 | `fetchRepoCollections()` → NSID[] (`describeRepo`; `null` when the read failed, never throws) | NET |
 | `fetchSampleFields(collection)` → `{ sample, fields: [{ path, preview }], count }` (`{ sample: null, fields: [] }` with no `count` on failure) | NET |
 
+A read takes at most 40 pages of 100 (`connectionService.listForeignRecords`,
+§3.12). A forward read stops near the connected day only when a record's day
+is when it was written (`utils/connection.js#datedByKey`), else it reads the
+whole collection. A read the cap cut never rewrites or deletes a day on or
+before the last one it reached (`partialReadFloor`), and writes nothing at
+all for a `distinct` count (`uncounted`) or a day taken from another field
+(`undated`). The note lands in `state.connectionNotes` (`useConnectionNote`,
+§1.2), and `screens/tracker/settings/connectionNote.js` words it:
+`connectionNoteWords(note, connection)`, then `notedHero` (the tracker page's
+head and the board inspector show "New ones aren’t being counted." in the
+figure's place, and the week figures go), `notedTile` (a board tile and the
+settings preview's tile), the Trackers row and Home's ledger
+(`homeModel#notedLedger`, "Not counted" in the week column) the same; the
+settings' connection section says why and what would work.
+`backfillWithFeedback` toasts "There are too many records to tell which ones
+are new, so nothing was brought in." (or "…to read them all…" for
+`undated`).
+
 Build the config with `utils/connection.js#cleanConnection(draft)` (a blank
 date field is the source's usual one, `usualDateField`); filter ops
 `FILTER_OPS`; summaries with `summarizeEntries`. `deriveEntries` works out a
@@ -593,7 +744,7 @@ why. `distinct` and `sum` need a field: `utils/connectionForm.js#connectionBlock
 
 | Call | Does |
 |---|---|
-| `createChallenge(fields, { space? })` async | default public (unlisted in a space); `fields.template` from `utils/challenge.js#templateFromTracker` (New challenge builds the whole record with `utils/groups.js#challengeFields`) |
+| `createChallenge(fields, { space? })` async | default public (unlisted in a space); `fields.template` from `utils/challenge.js#templateFromTracker` (New challenge builds the whole record with `utils/groups.js#challengeFields`). Into a group closed to you it, `joinChallenge` and `joinChallengeByClone` resolve null with the closed toast (§1.2) |
 | `updateChallenge(c, fields)`, `deleteChallenge(c)` async | substrate and template are fixed after create |
 | `joinChallenge({ challengeUri, trackerUri, substrate, joinedVia?, displayName? })` async → participation \| null | bind your tracker; deterministic rkey (rejoining upserts); written into the challenge's space if it has one; a tracker kept anywhere but where the challenge is is refused (null, toast, §2.23) |
 | `joinChallengeByClone(challenge, displayName?)` async → tracker \| null | copy the template (`inputMethod`, `unit`, `scale`, `rating`, `vocabulary`, `categories`, `fields`, `rollups`; a project's milestones reset with `startDate` now) plus the challenge goal into a new public (or in-space, unlisted) tracker named after the challenge, back-link it with `source: { uri: challenge }`, and join with `joinedVia: 'clone'`. `null` when the challenge has no `substrate` |
@@ -634,7 +785,7 @@ out, and the template carries no `roundFields`, `scoring`, `format` or
 |---|---|
 | `followUser(did)`, `unfollowUser(did)` | deterministic rkey; follow no-ops on yourself, someone you follow, or someone you block |
 | `likeSubject({ subjectUri, subjectDid?, subjectCollection? })` → `{ ok }`, `unlikeSubject(subjectUri)` | for feed items, `subjectCollection = feedService.FEED_SUBJECT_COLLECTION`; a space subject is refused (`{ ok: false, reason: 'space' }`, toast) |
-| `postComment({ subjectUri, subjectDid?, subjectCollection?, text, visibility = 'public' })` async → `{ uri, rkey, space?, value }` \| null | **not kept in state**: hold your own replies in a module cache until the AppView indexes them. On a group-space subject the comment is written into that space (the group type declares `comment`, visibility unlisted) and the returned `uri` is space-form; on a personal-space subject it is refused (null, toast) |
+| `postComment({ subjectUri, subjectDid?, subjectCollection?, text, visibility = 'public' })` async → `{ uri, rkey, space?, value }` \| null | **not kept in state**: hold your own replies in a module cache until the AppView indexes them. On a subject in a group of either kind the comment is written into that group (both group types declare `comment`, visibility unlisted) and the returned `uri` is space-form; on a personal-space subject it is refused (null, toast) |
 | `blockUser(did)`, `unblockUser(did)` | block also unfollows; never notifies |
 | `setDefaultEngagement(mode)`, `getDefaultEngagement()` | account default "Who can like and reply": what new trackers are stamped with (`createTracker`), never read by a viewer; `applyEngagementToAll` stamps it onto existing ones |
 
@@ -718,7 +869,7 @@ in `main.jsx` before the router. Ladder: §3.6.
 | `setAutoShareEnabled(bool)`, `isAutoShareEnabled()` | account-wide switch |
 | `previewTrackerShare(t, { share?, visibility? })` | builds a post and calls `openBskyCompose(payload)` (`state/uiStore.js`: queued until `app/OverlayHost.jsx` registers `app/overlays.js#composeHandler`, then drawn by `app/Composer.jsx` over `hooks/useBskyCompose.js`); `share` is the settings' draft (Message, Include the figure), so the preview is what those settings would post; the payload names the tracker in `subject` and carries the draft's `visibility`, so the composer's privacy sentence reads the choice on screen, saved or not |
 | `markTrackerShared(trackerUri)` | the composer's hook calls it only after a first-run preview **posts**. Not now, Esc, the scrim and the close button skip that one post and record nothing, so the next one previews again (P6.14) |
-| auto-share (private) | fires after a new number day, every time session, list entry, row, finished match and completed milestone. Stops when: share is off, the account switch is off, connected, archived, **in a space**. Until a tracker's first preview is posted on this device, each post opens the composer; after that they post silently (NET, not the outbox; offline fails silently) and toast "Shared to Bluesky" |
+| auto-share (private) | fires after a new number day, every time session, list entry, row, finished match and completed milestone. Stops when: share is off, the account switch is off, connected, archived, **in a space**. Until a tracker's first preview is posted on this device, each post opens the composer; after that they post silently (NET, not the outbox) and toast "Shared to Bluesky". The trigger in effect is `utils/shareTriggers.js#triggerFor`. A post that can't go out (offline, a failure for now) waits on this device, the latest per tracker (`tracker-share-pending-<did>`), and goes out after the next load from one tab (Web Lock `tracker-share-<did>`); a goal or streak milestone latches only once its post is sent |
 
 `openBskyCompose` payload: `{ kind: 'log' | 'challenge' | 'invite', message,
 mentions?: [{ did, handle, displayName? }], embed?: { $type, external: { uri,
@@ -748,27 +899,120 @@ where it opens over D3.
 
 ### 2.20 Spaces (`state/spaceStore.js`)
 
-`initSpaces(oauthClient, did)` (`app/effects/useBoot.js`),
-`refreshSpaces({ force })` → `{ answered, listed }`,
-`ensurePersonalSpace()` → uri \| null, `createGroup({ name, description,
-members })` → uri \| null, `createGroupSteps(draft, resume?)` → `{ uri, failed:
-null \| 'space' \| 'members' \| 'name', pending, named, error }` (New group:
-says where it stopped and carries on from there, never toasts;
-`utils/spacesCreate.js`), `nameGroup(space, { name, description? })` → bool
-(a group whose name was never written), `loadSpaceLabel(space)` → name \|
-null (cached in `labelsBySpace`), `loadMembers(space)` → `[{ did, read, write
-}]` (`[]` when refused), `addMember(space, did, access = { read: true, write:
-true })` → bool, `removeMember(space, did)` → bool, `deleteGroup(space)` →
-bool, `resetSpaces({ forgetCache })` (sign-out calls it). The writers and
-loaders are NET and toast their own failures (§2.23); `allSpaceUris()`,
-`getSpaceState()` and `subscribeSpaces(listener)` read memory.
-Records go into a space through trackerStore (`createTracker(…, { space })`;
-children follow the parent URI they name). Every space surface shows
-`constants/spaces.js#SPACE_COPY.notEncrypted` verbatim (its wording is D-8's).
-Gate every cross-reference with `utils/spaceUri.js#sameRepo(a, b)`.
-`createGroup` adds members one at a time, so a mid-way failure leaves a
-half-made group; `createGroupSteps` is the one that reports it. The settings
-page and a group's page read `utils/spacesView.js`.
+Three space types (`constants/spaces.js#SPACE_TYPES`): `personal` (skey
+`self`, a personalspace only you read), `group` (skey a TID, a group this app
+made: a memberspace whose owner adds and removes people and publishes the
+member list as `com.atproto.memberspace.member` records) and `hostedGroup`
+(skey `self`, the app's space inside an Open Social group: the authority is
+the group's own DID on a group host, and the host's admins decide who reads
+it, up to anyone). `utils/spaceUri.js#groupKindOf(uri)` says `'own'`,
+`'hosted'` or null; parse space URIs only with that file. The store reads
+`services/spaceService.js` (§3.13) and nothing from `trackerStore`, so
+`trackerStore` can import it.
+
+**Lifecycle.** `initSpaces(oauthClient, did)` (`app/effects/useBoot.js`)
+paints the cache (`tracker-spaces-<did>`: whether spaces work, your personal
+space, the listings per type, the group host's word on each group, the names
+read, and each space's last refusal), then `refreshSpaces({ force })` →
+`{ answered, listed }`: the probe (`spaceService.probeSupport`), then three
+filtered listings (personal with `did` = you, then the two group types; never
+an unfiltered one). A type this sign-in doesn't cover isn't listed and keeps
+its last listing; a listing that fails keeps that type's spaces. Afterwards
+it reads the group host in the background (`refreshHosted`) and confirms,
+two at a time, every group someone else runs that you hold records in and
+nothing has read this session (`confirmSpace`). `holdSpacesUntil(answered)`
+holds all of it while the session's answer is out (§2.1).
+`resetSpaces({ forgetCache })` is sign-out's.
+
+**State** (`useSpaces()`, `getSpaceState()`, `subscribeSpaces(listener)`):
+
+| Field | Meaning |
+|---|---|
+| `status`, `supported`, `reason` | `'idle' \| 'checking' \| 'ready' \| 'unsupported'`; why not: `'env-off'`, `'not-granted'`, `'refused'`, `'pds'`, `'scope'`, or null (no answer, not a no) |
+| `capabilities` | the sign-in's coverage (§1.1) |
+| `personal` | your private space's URI once made |
+| `groups` | the group rows, both kinds: `{ uri, kind: 'own' \| 'hosted', authority, skey, mine, joined, name }`, and for a hosted group `did, handle, url, host, canAdd, added, stuck, private, open, access, memberCount, deactivated, vouched, known, hostRefused` |
+| `membersBySpace`, `membersStateBySpace`, `membersPartialBySpace` | who is in each group (`[{ did, joined, owner?, handle?, name?, roles? }]`), its read's state (`'loading' \| 'ready' \| 'error'`; a failed read keeps what was known), and `true` when the last read came back in part |
+| `labelsBySpace` | group names found (an app-made group's from its owner's descriptor folder, a hosted group's from its host) |
+| `refusedBySpace` | each space's last refusal code, cached on the device |
+| `spaceReads` | this session's reads only: `'open'` or the last refusal's code; a space not read yet has no entry |
+| `ownListing` | the listing of your groups: `'idle' \| 'loading' \| 'ready' \| 'error'`; `'ready'` once both group listings came back whole this session, and it stays so. "No groups" is said only when `'ready'` |
+| `hosted`, `lookup` | the group host read (`{ status: 'off' \| 'idle' \| 'loading' \| 'ready' \| 'error', truncated }`) and whether this device looks your groups up there (`tracker-hosted-lookup-<did>`) |
+| `visits`, `opened` | group links opened that aren't in your list (`openGroup`), and every link you said to open this session |
+| `cleared`, `clearing`, `dataEpoch` | Delete what I wrote: `clearing[uri]` while the clear is out (the tracker store sends nothing into that space), `cleared[uri]` once it came back (the tracker store forgets your records and queued ops there), `dataEpoch` bumped so the space is read again |
+| `busy`, `error`, `errorStatus` | a write out; the last failed probe or listing's message and HTTP status (a 401 or 403 is a refusal signing in again can fix) |
+
+**Reads** (memory only): `allSpaceUris()` (the spaces your own records are
+read from, personal first; never from the group host), `spaceTypeCovered(type)`
+(true while nothing is known), `groupRowFor(uri, s?)` (a listed row, else a
+visited one, else null), `isSpaceClosed(uri)` → the closed code or null
+(`'not-member'`, `'closed-to-members'`, `'deleted'`, `'deactivated'`,
+`'unknown-host'`, `'app-refused'`, `'version'`: this session's read, else the
+refusal this device cached, else the group host's word; `isGroupClosed` is
+its yes or no), `spaceHeldCode(uri)` (what your records there carry as
+`held`, §1.2), `spaceWriteState(uri)` → `'open' \| 'closed' \| 'held' \|
+'unread'` (for the drain: `'unread'` is a group someone else runs that
+nothing has read yet this session), `writableGroups(s?)` and
+`useWritableGroups()` (the groups you can put data in: an app-made one you
+made or joined, a hosted one that added the app and keeps it private; never
+one closed to you or of a type the sign-in doesn't cover),
+`spaceLinkState(uri, s?)` → `'open' \| 'confirm' \| 'wait'` (may a record's
+link into this group be read now: `'confirm'` for a group that isn't yours
+and that you haven't said to open this session, `'wait'` until the store
+knows your groups), `whenSpacesKnown(ms = 10000)` → bool, `groupConfirmed(uri)`,
+`visitOf(uri)`.
+
+**Writers and reads that go out**, all NET; each toasts its own failure
+(§2.23) unless noted:
+
+| Call | Does |
+|---|---|
+| `confirmSpace(uri)` → `'open'` \| code \| null | reads a group once (your own records there through `/spaces/read`) so this session knows whether a write would reach it; single-flight; null is no answer (asked again later), and so is a refusal code this build doesn't know. No toast |
+| `noteSpaceRead(space, code?)`, `noteSpaceWrite(space)` | what a read found (every `readAcrossMembers` reports through `onSpaceRead`); a space the tracker store queued a write into joins your list at once (your PDS lists a space once you wrote there) |
+| `ensurePersonalSpace()` → uri \| null | makes your private space on first use |
+| `createGroupSteps({ name, description, members }, resume?)` → `{ uri, failed: null \| 'space' \| 'name' \| 'members', pending, named, error }` | New group, step by step (`utils/spacesCreate.js#runGroupSteps`: the space, its name, then each person); pass the result back as `resume` to finish; never toasts. You are never added (the authority reads and writes by being it) |
+| `nameGroup(space, { name, description? })` → bool | names a group of yours that has none |
+| `loadSpaceLabel(space)` → name \| null | cached once found; a miss is asked again after a minute. A hosted group's comes from its host, never a call of its own. No toast |
+| `loadMembers(space)` → members | one read in flight per space; an app-made group's owner sees who was added and hasn't joined (`joined: false`), anyone else only who joined; `joined: null` when the writer list was cut or couldn't be read (the read is then partial). A hosted group's roster from its host, asked only where the host may be. No toast |
+| `addMember(space, did)`, `removeMember(space, did)` → bool | an app-made group you made only (read and write; it tells them nothing) |
+| `deleteGroup(space)` → bool | a group you made |
+| `deleteMyData(space)` → bool | Delete what I wrote in a group closed to you (`com.atproto.space.clearRecords` on your own repo there); offline it refuses with a toast |
+| `joinGroup(space)` → `{ ok }` | Join an app-made group you were added to: writes `to.atpota.tracker.membership/self` there, so your PDS lists it from then on; not queued; offline it refuses. There is no Leave (the alpha has none) |
+| `openGroup(uri)` → visit | opens a group link you said to open: an app-made group's name (an invitee if it reads), a hosted group's word from its host. No toast |
+| `refreshHosted({ force })`, `refreshHostedGroup(uri)` | the group host's groups, or one group, asked only when the lookup is on, you hold data in the group, or you opened its link (asking tells the host who you are). No toast |
+| `lookUpHostedGroups()`, `setHostedLookup(on)` | turn this device's lookup on (and look now) or off (off forgets what the host said of groups you hold nothing in) |
+| `addAppToGroup(groupDid)` → `{ ok, uri?, stuck?, refused?, offline? }` | Add [App name] to an Open Social group, for a member holding `space.create`; `stuck` when the host says the space exists but the group doesn't list it; `refused` `'forbidden'` turns the row's `canAdd` off, `'deactivated'` marks it switched off. Words: `utils/spacesView.js#addAppRefusedWords` |
+
+**What the tracker store does with it.** Records go into a space through
+trackerStore (`createTracker(…, { space })`; children follow the parent URI
+they name, `inferSpace`, and only into a space whose type declares the
+collection, `spaceAcceptsCollection`). Space ops drain in their own lane
+(§2.1). A put into a group closed to you is refused before anything changes
+(`CLOSED_REFUSAL`, the toast "{why} That change wasn’t saved.", §2.23); one
+already queued is held (`'closed'`) until a read says the group is open; a
+deletion still goes. An op into a group someone else runs that nothing has
+read this session waits while `confirmSpace` reads it. A space op the
+sign-in or the host can't take (`ScopeMissingError`, 501, …) is held
+(`'caps'`), or (`'read'`) when this session's read of that space was refused
+for the sign-in or the host; a new sign-in, or a later read, lets it go.
+`useSync().held` and `heldWhy` count them (§1.3). Loading, `loadSpaceBundle`
+(§3.13) names each failed collection and how sure it is: a failure for now
+keeps your records there, held `'unreachable'`; a definite refusal of a
+space still in your list keeps them too, held with the group's closed code
+(asked of the backend once when the read named none; in your private space,
+`'unreachable'`); only a space that
+leaves `allSpaceUris()` takes them with it. A listing cut at its page cap
+merges with what the store held and marks the space's entries cut. Once
+`cleared` names a space the store calls `forgetSpaceRecords` (§1.2), and a
+put that may have landed during the clear is deleted again.
+
+Every space surface shows `constants/spaces.js#SPACE_COPY.notEncrypted`
+verbatim (its wording is D-8's), after the lead for the place's kind
+(`utils/spacesView.js#groupPrivacyLead`, `spaceChoiceLead`, `pickedGroupLead`,
+`SPACE_COPY.hostedLead`); a group is never called a space on screen. Gate
+every cross-reference with `utils/spaceUri.js#sameRepo(a, b)`, passing the
+records (they carry `space`), never their URIs. The settings page, a group's
+page and every place a held tracker shows read `utils/spacesView.js` (§4.5).
 
 ### 2.21 Dashboards (D-4: extra boards on Trackers)
 
@@ -804,28 +1048,41 @@ spec §7 voice when you touch them; "lexicon" is jargon):
 | This milestone completes automatically from its linked tracker. | info |
 | Unarchive this tracker to save the running session | info, 4 s |
 | Shared to Bluesky | success, 2.5 s |
+| Couldn’t post to Bluesky. It will go out later. / You’re offline, so the post to Bluesky will go out when you’re back online. (the post waits on this device) | info, 4 s |
+| Couldn’t post to Bluesky. | error |
 | Brought in N days (, from your latest records only). / Nothing new to bring in. | success |
+| There are too many records to tell which ones are new, so nothing was brought in. / There are too many records to read them all, so nothing was brought in. | info |
 | Couldn't bring in past history. Try again. / Bringing in past history needs a connection. Try again when you're back online. | error |
 | A change couldn't be saved and was reverted. / N changes couldn't be saved and were reverted. (one toast, the count running on while it is up) | error |
-| A change that would have made private space data public wasn't saved. | error |
+| A change that would have made something in a private space public wasn’t saved. (`a private group` for a group's, `a private space or a private group` for both) | error |
 | Couldn't queue an offline change. | error |
+| This browser won’t let the app keep changes offline. Keep it open until they’ve synced. (the outbox fell back to memory, once) | info, 8 s |
+| That day hasn’t loaded yet. Try again in a moment. (a write on a day the cut snapshot left out, §2.1) | info |
+| {why} That change wasn’t saved. (a put into a group closed to you, `groupRefusedWords(code)`: "This group was deleted.", "This group isn’t open to you.", "[App name] isn’t open to this group’s members right now.", "This group is switched off.", "This group is on a server [App name] doesn’t know.", else "This group isn’t open to you right now."; once for a burst) | error |
 | This clock's tracker is gone, so its session wasn't saved. / This clock's tracker hasn't loaded yet. Try again in a moment. | info, 4 s |
-| Trackers in a private space can't be added to a dashboard yet. | error |
-| A tracker in a private space can only be in a folder in the same space. / A project can only link to a private tracker kept in the same space. / Only a tracker kept in the same place as the challenge can join it. / Likes aren't available in a private space yet. / Replies aren't available in a private space yet. (the leak refusals, `LEAK_REFUSED`) | error |
-| Trackers in a private space can't be in a check-in. | error |
+| This clock was stopped on another device. / This clock was stopped in another tab. (a category or note change met a clock stopped elsewhere) | info, 4 s |
+| The leak refusals (`LEAK_REFUSED`, worded by where the private record is, `privatePlace`: "a private space", "a private group", or both): Trackers in a private space can’t be added to a dashboard yet. / A tracker in a private space can only be in a folder in the same space. / A project can only link to a private tracker kept in the same space. / Only a tracker kept in the same place as the challenge can join it. / Likes aren’t available in a private space yet. / Replies aren’t available in a private space yet. / Trackers in a private space can’t be in a check-in. ("…in a private group…", "…in the same group.") | error |
 | You can have up to 32 check-ins. | info |
 | Your settings haven't loaded yet. Try again in a moment. / Your profile hasn't loaded yet. … / Your check-ins haven't loaded yet. … | info, 4 s |
 
-`state/spaceStore.js` pushes its own, all `error`: "Couldn't create your
-private space.", "Couldn't create the group space.", "Couldn't name the
-group.", "Couldn't delete the space.", and the server's message (else
-"Couldn't add that member." / "Couldn't remove that member.") from
-`addMember`/`removeMember`. Toasts outside the stores: a stopped or switched
-clock ("Logged 1h 06m of Reading", `hooks/useTrackerClock.js` and
-`screens/home/HomeToday.jsx`), a post
-("Shared to Bluesky" with View, `hooks/useBskyCompose.js`), a level-up and a
+`state/spaceStore.js` pushes its own, all `error`: "Couldn’t create your
+private space.", "Couldn’t name the group.", "Only the person who made this
+group can add people.", "Couldn’t add them. Try again.", "Couldn’t take them
+out. Try again.", "Couldn’t delete the group.", "Deleting it needs a
+connection." / "Couldn’t delete it. Try again." (Delete what I wrote),
+"Joining needs a connection." / "Couldn’t join the group. Try again.", and
+Add [App name]'s refusals (`utils/spacesView.js#addAppRefusedWords`: "An
+admin of the group can add [App name].", "This group is switched off.",
+"Adding it needs a connection.", "Couldn’t add it to the group. Try
+again.", …). `createGroupSteps` never toasts. Toasts outside the stores: a
+stopped or switched clock ("Logged 1h 06m of Reading",
+`hooks/useTrackerClock.js` and `screens/home/HomeToday.jsx`), a post
+("Shared to Bluesky" with View, `hooks/useBskyCompose.js`), the composer's
+refusal of something private ("That’s in a private group, so it isn’t posted
+to Bluesky.", `utils/shareCompose.js#spaceRefusedToast`), a level-up and a
 double-stop (§5.3), a completion (`effects/Celebration.jsx`), an overlay that
-couldn't open (`app/OverlayHost.jsx`), and sign-out's clock warning
+couldn't open (`app/OverlayHost.jsx`), the Stripe return
+(`hooks/useSupportReturn.js`, §3.11), and sign-out's clock warning
 (`hooks/useAuth.js`).
 
 Haptics: `tapToggle`, `stepCounter`, `toggleMilestone`, `likeSubject` call
@@ -845,8 +1102,8 @@ and BFF extras.
 | Channel | Config | Offline | AppView dark |
 |---|---|---|---|
 | BFF XRPC proxy (`oauthClient.agent`) | `VITE_BACKEND_URL` + `/oauth/proxy` | throws (`err.status` undefined) | n/a |
-| BFF extras (`/spaces/read`, `/oauth/upload-blob`, `/moderation/report`, `/api/stripe/*`, `/push/*`) | `VITE_BACKEND_URL` | throws or `null`s | n/a |
-| Supabase AppView | `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`, schema `trackerapp` | caught, empty | empty |
+| BFF extras (`/spaces/read`, `/groups/host`, `/oauth/upload-blob`, `/moderation/report`, `/api/stripe/*`, `/push/*`) | `VITE_BACKEND_URL`; spaces and group hosts also need the backend's `ENABLE_SPACES` (group hosts: `GROUP_HOSTS`, opensocial.fyi when unset, `off` for none) | throws or `null`s | n/a |
+| Supabase AppView | `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`, schema `trackerapp`; a bare `PostgrestClient` (`@supabase/postgrest-js`), one attempt per read (`retry: false`) with a 15 s deadline over the whole answer (`APPVIEW_TIMEOUT_MS`, `timeoutFetch`), so a read that times out says it didn't load | caught, empty | empty |
 | Public Bluesky AppView | `utils/appViewService.js#getAppViewUrl()` (default `https://public.api.bsky.app`) | `[]`, empty Map, null | n/a |
 | PLC directory | `utils/plcDirectoryService.js#getPlcDirectoryUrl()` | throws | n/a |
 | Someone's PDS | from their DID doc | throws | n/a |
@@ -873,7 +1130,8 @@ that failed fails the read it guards, since it can't say whom to leave out.
 | Call | Returns | Dark |
 |---|---|---|
 | `loadGlobalFeed({ viewerDid, blockedDids = [], localOutgoing, limit = 40, before = null, onError })` | `FeedItem[]`, public, non-backfill, newest `indexed_at` first, blocked authors removed | `[]` |
-| `loadFollowingFeed({ did, followees = null, blockedDids = [], localOutgoing, limit = 40, before = null, onError })` | `{ items, followingCount }` (pass `follows.map(f => f.value.subject)`) | `{ items: [], followingCount: followees.length }` |
+| `loadFollowingFeed({ did, followees = null, blockedDids = [], localOutgoing, limit = 40, before = null, onError })` | `{ items, followingCount, hasMore }` (pass `follows.map(f => f.value.subject)`). `followingCount` is null when it can't say (no local follows and the follow list or block read failed: a failed read, never nobody); `hasMore` comes from the feed's own reads, so a short page still offers the next | `{ items: [], followingCount: followees.length, hasMore: false }` |
+| `loadUserWeek({ did, from, viewerDid, blockedDids, localOutgoing, limit = WEEK_ROWS, onError })` | `{ items, partial }`: their public entries dated `from` or later, only the columns a week's figures read, none of the feed's enrichment; `partial` when `limit` (1000) rows came back | `{ items: [], partial: false }` |
 | `loadUserFeed({ did, viewerDid, blockedDids, localOutgoing, limit = 30, before, onError })` | `FeedItem[]` (`[]` if blocked either way) | `[]` |
 | `loadEngagement(subjectUri, viewerDid, blockedDids, { localOutgoing, onError })` | `{ likeCount, likedByMe, comments: [{ uri, did, handle, text, createdAt }] }` | zeros |
 | `loadRelationship(viewerDid, ownerDid)` | `{ viewerFollowsOwner, ownerFollowsViewer }` (bool \| null) | both null (deny) |
@@ -885,12 +1143,18 @@ that failed fails the read it guards, since it can't say whom to leave out.
 | `loadBlockExclusion(viewerDid, extra = [], { localOutgoing = false, onError })` | `Set<did>` (blocks both ways; with `localOutgoing` only who blocked you, since your own come from the store and an Unblock must count at once; until the store's blocks are known the AppView's outgoing rows count too). `hooks/useChallengeBlocks(viewerDid)` is the cached both-ways set screens use; `useBlockedBy(viewerDid, owner)` → `{ known, blocked, iBlocked, failed, busy, retry }` is one account's side of it (`blocked`: they blocked you; `iBlocked`: the AppView's row of your block, counted only while the store's aren't known; `busy` while the read runs, a Try again after a failure included). A screen about someone else (their profile and its people lists, their tracker, their check-in) shows nothing of theirs until `known`, and fails closed when `failed` (owner, 2026-10-20) | `Set(extra)` |
 | `FEED_SUBJECT_COLLECTION` | `TRACKER_COLLECTIONS.entry` | |
 
-Paging: page size N; `hasMore = page.length === N`; next
-`before = items.at(-1).indexedAt`; dedupe appended items by `id`. Always pass
-`...ownBlockRead()` (the store's blocks, and whether they are the whole of
-them). The Following feed
-puts every followee DID in a GET URL; very large follow sets can exceed URL
-limits.
+The feeds read the AppView's `trackerapp_feed_entries` view (`sql/025`: a
+public entry whose tracker is still public, so switching a tracker off your
+profile takes its earlier entries off the feeds), newest first by
+`(indexed_at, uri)`. Paging: each item carries `cursor`
+(`feedCursor(row)`, `"<indexed_at>|<uri>"`); pass the last one as `before`
+(a bare `indexed_at` still pages, strictly older); dedupe appended items by
+`id`. `hooks/useFeed.js` offers an older page on the Following feed's
+`hasMore` and on a full page elsewhere. Always pass `...ownBlockRead()` (the
+store's blocks, and whether they are the whole of them). Following reads up
+to `FOLLOW_CHUNK` (100) followed accounts at once; past that it reads each
+part of 100 for keys only (`uri`, `indexed_at`), merges them, then reads the
+page's own rows whole, `URI_CHUNK` (50) URIs a read.
 
 ### 3.3 `services/levelingService.js` (AV)
 
@@ -998,12 +1262,28 @@ not a PDS record; the reported person is never told.
 (form POST, navigates away), `openBillingPortal(oauthClient)`,
 `fetchSupportInfo(oauthClient)` → `{ ok, supporter: { active, tier, source } | null,
 stripeConfigured: bool | null }` (never throws; `ok: false` with both unknown
-when it couldn't ask; `hooks/useSupportInfo.js`).
-Show Stripe when `stripeEnabled && stripeConfigured !== false`. Stripe returns
-to `/settings?support=success&session_id=…` or `?support=cancelled`:
+when it couldn't ask). The status can be `{ active: false, tier: null,
+source: 'stripe' }` for an account that only opened checkout; the app reads
+only `active` and `source`. `hooks/useSupportInfo.js` returns `{ supporter,
+isSupporter, known, stripeConfigured, showStripe, patreonUrl, starting,
+support, manage, retry }`, one reading shared by every component: `known`
+once the backend answered for this account (`supporter: null` before that is
+unknown, not "not a supporter"), and `support(plan)` opens checkout only
+after an answered read says this account isn't paying (`checkoutGate`,
+`beginCheckout`). Show Stripe when `stripeEnabled && stripeConfigured !==
+false`; the support sheet (`screens/settings/SettingsRows.jsx`) reads the
+status again as it opens and holds Monthly and Yearly until it is known
+(`utils/youSettings.js#supportOfferState` → `'offer' | 'checking' |
+'failed'`; "Your supporter status didn’t load." with Try again,
+`SUPPORT_UNKNOWN_WORDS`). Stripe returns to
+`/settings?support=success&session_id=…` or `?support=cancelled`; the
+backend's form answers return to `?support=already` (checkout refused to an
+account that already pays) or `?support=error&reason=unavailable|signed_out|not_found|failed&from=checkout|manage[&plan=…]`.
 `hooks/useSupportReturn.js`, mounted by `screens/settings/Settings.jsx`,
-toasts it, strips the params and, after a success, reads your status again a
-few times (the webhook can land after the first read).
+toasts each (`supportReturnNote(params)`, with Try again where it can help:
+checkout again through `beginCheckout`, or the portal), strips the params
+and, after a success, reads your status again a few times
+(`recheckSupportAfterCheckout`; the webhook can land after the first read).
 `readSupporterSet(dids)` → `Set<did>` \| null (null: couldn't ask; the badge
 beside names reads it through `hooks/useSupporters.js`;
 `feedService.loadSupporterSet` is the lenient twin feed enrichment uses).
@@ -1011,27 +1291,36 @@ beside names reads it through `hooks/useSupporters.js`;
 ### 3.12 `services/connectionService.js`
 
 Called through the store (§2.13); don't call it from a screen. Exports
-`listForeignRecords(agent, did, collection, { maxPages = 40 })` →
-`{ records, capped }` (100 a page, so at most about 4,000 records),
+`listForeignRecords(agent, did, collection, { maxPages = 40, stopBefore })` →
+`{ records, capped, oldest }` (newest record key first, 100 a page, so at most
+about 4,000 records; `stopBefore` (ms) stops once a page ends on a record
+whose TID key is older; `capped` only when the cap stopped it with records it
+needed left; `oldest` the last record read, `{ at, value }`),
 `listRepoCollections`, `previewConnection`, `fetchSampleFields`.
 
 ### 3.13 `services/spaceService.js`
 
-Called through `spaceStore` (§2.20), the store's `load()`
-(`loadSpaceBundle`) and the group hooks (`useSpaceField`,
-`useGroupsChallenges`, `useChallengeNotes`, `useSpaceRecord`); don't call it
-from a screen.
-`loadSpaceChallengeField(oauthClient, space, substrate)` is the group
-standings source; `readAcrossMembers` (BFF `/spaces/read`) reads other
-members' repos; `probeSupport`/`resetSupportCache` own the cached capability
-probe (`tracker-spaces-support`, a "no" expires after 24 h). Pure and safe
-anywhere: `isOwnSpace(spaceUri, did)`.
+Called through `spaceStore` (§2.20), the store's `load()` and drain, and the
+space hooks (`useSpaceField`, `useGroupsChallenges`, `useChallengeNotes`,
+`useSpaceRecord`, `useActivityItem`); don't call it from a screen.
+
+| Group | Calls |
+|---|---|
+| Support | `probeSupport(oauthClient, { force, did })` → `{ supported, reason, error? }`: the sign-in's gate first (`capabilityReason(caps)`: `'refused'`, `'env-off'`, `'not-granted'`, null for `scopeUnknown`), then one `listSpaces` of a type the grant covers (personal with `did` = you, else a group type; never unfiltered). `'pds'` (404, 501, MethodNotImplemented) is cached per DID for 24 h (`tracker-spaces-support-<did>`), `'scope'` for the session only, a yes for good; no answer is never cached. `resetSupportCache(did?)`, `looksUnsupported(err)`, `looksScopeMissing(err)` |
+| Spaces | `listSpaces(agent, { spaceType, did? })` (required type, 20 pages of 100), `getSpace`, `createSpace(agent, spaceType, { skey, policy })`, `updateSpace`, `deleteSpace`, `clearMySpaceRecords(agent, space, did)` (`clearRecords`), `ensurePersonalSpace(agent, did)` (`SpaceAlreadyExists` is success), `createGroupSpace(agent, did, { skey })`, `writeSpaceDescriptor(agent, did, space, { name, description, rkey })` (the folder that names a group), `loadSpaceLabel(oauthClient, space, { group })` (the authority's named folder, else one of its challenges' names; throws on a failed read, so a miss is never cached) |
+| Members (an app-made group) | `listMembers`, `putMember`, `removeMember` (owner only, `NotSpaceOwner` otherwise; never the owner), `loadGroupMembers(oauthClient, space, { me })` → `{ members: [{ did, joined: true \| false \| null, owner }], partial }` (the owner reads `listMembers`, anyone else the published `com.atproto.memberspace.member` records; `joined` from the writer list, null when it was cut, `writersTruncated`, or couldn't be read; a member who isn't the owner sees only `true`) |
+| Your own records in a space | `putSpaceRecord`, `deleteSpaceRecord`, `listSpaceRecords(agent, space, did, collection)` (1000 a page, `SPACE_LIST_LIMIT`, until the cursor runs out; a page too big for the backend, a 413 or a `bodyless` 5xx, is asked again at half the size down to 100; a safety stop at 250 pages, `SPACE_LIST_MAX_PAGES`, or a repeated cursor marks the array `truncated`), `loadSpaceTrackers`, `loadSpaceEntriesByTracker`, `loadSpaceFolders` |
+| One pass for the store | `loadSpaceBundle(agent, did, space)` → `{ space, trackers, entriesByTracker, folders, challenges, participations, failed, failedWhy, failedCode, truncated }`; never throws. `failed` names the collections whose read failed, `failedWhy` how sure (`spaceReadFailureKind(err)`: `'definite'` for a closing refusal or the alpha's SpaceNotFound, `'transient'` for anything else), `failedCode` the closed code a definite one named (`spaceReadClosedCode(err)`: a refusal's own, or the alpha's SpaceDeleted as `'deleted'`, AppNotAuthorized and InvalidClientAttestation as `'app-refused'`), `truncated` the collections listed only in part. A personal space reads no challenges or participants |
+| Across members (BFF `/spaces/read`) | `readAcrossMembers(oauthClient, space, collections, { dids?, record? })` (`oauthClient.readSpace`, §1.1, with `partial` set whenever a failure is named or the read was cut; only this app's three types; tells `onSpaceRead(fn)` how it went, which `spaceStore` keeps as `refusedBySpace` and `spaceReads`), `readCutShort(out, did, collection)` (a `'truncated'` failure: reading again gets the same), `loadSpaceChallengeField(oauthClient, space, substrate)` → `{ participants, trackers, entriesByTracker, partial, truncated, writers }`: two reads, every member's participant records (shared by every board on the page that asks within 400 ms, the module's own `readParticipants`, not exported), then entries and that substrate's trackers only from the participants who count with their own tracker in the space (`dids`, up to `SPACE_READ_MAX_DIDS` 500, else everyone); an entry counts only on its own writer's tracker |
+| Group hosts (BFF `/groups/host`) | `loadHostedGroups(oauthClient, { also, all })` → `{ rows, truncated, partial }` (getActorGroups when `all`, then getGroup for each, four at a time; `also` names groups to read even if the host doesn't list them), `loadHostedGroup(oauthClient, groupDid)`, `loadHostedRoster`, `addAppToGroup(oauthClient, groupDid)` (createSpace), `hostedPartFrom(view, { host, basic })` (the row's hosted part: the app's space found by its exact URI, `private` only while the host names who reads it and that isn't anyone) |
+| Pure | `isOwnSpace(spaceUri, did)` |
 
 ### 3.14 Images (`utils/images.js`, NET)
 
 `uploadEntryImages(oauthClient, [{ file, alt }])`, `uploadBlobImage(oauthClient, file)`,
 `resolveImageUrl(did, img)` (async; PDS cached per DID), `imageCid(img)`,
-`prepareImage(file)` (§2.9), `MAX_ENTRY_IMAGES`. Online and
+`prepareImage(file)` (§2.9, with `keepsOriginal`, `pngHasMetadata` and
+`gifWithoutMetadata`), `MAX_ENTRY_IMAGES`. Online and
 signed in only; gate on `useSync().online` and `oauthClient.agent?.uploadBlob`.
 
 ### 3.15 Shapes services return
@@ -1043,7 +1332,8 @@ and the cold activity mapper `feedItemFromRecords`):
 { id, uri /* entry at-uri = like and reply subject */, actorDid, actorHandle, actorName, actorAvatar,
   actorXp, actorFlair, actorSupporter, trackerUri, engagement /* null = everyone (the tracker sets none) */,
   substrate, inputMethod, fieldSchema, fields, name, icon, color, unit, scale, goal, rating /* the tracker's, from its record */, date, value,
-  title, note, choice, startedAt, endedAt, images, createdAt, indexedAt /* cursor */,
+  title, note, choice, startedAt, endedAt, images, createdAt, indexedAt,
+  cursor /* "<indexed_at>|<uri>", the next page's `before` */,
   likeCount, likedByMe, commentCount }
 // myFeedItems adds: result, type ('entry'|'milestone'), rkey, total, mine: true, tracker, entry
 // runningItem: { id: `${uri}:live`, live: true, ... } (no record: no like, no reply; no caller)
@@ -1083,7 +1373,9 @@ PDS. Pure parts: `utils/reminders.js`; design: `docs/design/reminders.md`.
 ### 3.17 `services/challengeService.js` (AV; never throws)
 
 A public challenge's cross-user board and who is in it, read from the
-`trackerapp_challenge_leaderboard` view (`sql/022`) and the indexed challenge
+`trackerapp_challenge_leaderboard` view (rebuilt in `sql/025` with one
+participant row per challenge and DID and a `score` the read orders by,
+leaders first) and the indexed challenge
 and participant rows. Each answers empty when the AppView is dark and says
 whether it answered, so a screen can tell "nobody yet" from "not on yet" and
 from "couldn't read it": `loadChallengeStandings(uri, { limit = 200 })` →
@@ -1125,10 +1417,10 @@ hidden rather than claim nobody you follow is here. Through
 | `utils/goals.js` | `deriveGoalStatus` | the one goal engine |
 | `utils/metrics.js` | `habitStreak`, `forgivingStreak`, `successCount`, `loggedPeriodCount`, `periodData`, `periodProgress`, `lastNPeriods` (streak boxes), `lastNDays`, `heatmapDays`, `todayState`, `todayValueScaled`, `valuesByDate`, `recentValues`, `targetCurrentScaled`, `meanScaled`, `habitPeriod`, `habitTarget`, `habitRate`, `habitMultiPerDay`, `habitPerDayMax`, `PERIOD_LABEL`, `PERIOD_THIS`, `goalReached`, `allTimeMaxScaled`, `streakMilestone`, `STREAK_MILESTONES` (3, 7, 14, 30, 60, 100, 150, 200, 365, 500, 1000), `entriesInScope` | Monday weeks; real clock (§4.4); no imports |
 | `utils/analytics.js` | `localKey`, `parseDay`, `dailyItemCounts` (alias `dailyCountEntries`), `dailyDurationTotals`, `withinRange`, `series`, `fillDays`, `buckets`, `fillBuckets`, `bucketLabel`, `calendarCells`, `maxValue`, `distributionByChoice`, `durationByCategory`, `sessionsForDay` (→ `[{ rkey, startedAt, endedAt, seconds, category, note, entry }]`), `findSessionConflicts`, `fieldSeries`, `rollupSeries`, `parseRollupExpr`, `evalRollup`, game helpers (§2.11) | real numbers out, local-day buckets |
-| `utils/leveling.js` | `XP`, `cumulativeXpForLevel`, `levelForXp`, `levelProgress`, `TITLES`, `titleForLevel`, `titleUnlockedBetween`, `schemesUnlockedBetween`, `nextSchemeUnlock`, `BADGES`, `BADGES_BY_ID`, `deriveStats`, `computeXp`, `levelingFromXp`, `deriveLeveling` | XP weights are a parity contract with `trackerapp_levels` SQL; check-in records must not score (D-2); imports `constants/schemes.js` for the scheme unlocks |
+| `utils/leveling.js` | `XP`, `cumulativeXpForLevel`, `levelForXp`, `levelProgress`, `TITLES`, `titleForLevel`, `titleUnlockedBetween`, `schemesUnlockedBetween`, `nextSchemeUnlock`, `BADGES`, `BADGES_BY_ID`, `deriveStats`, `computeXp`, `levelingFromXp`, `deriveLeveling`, `cachedDeriveLeveling` (cached per tracker, what `useLeveling` calls) | XP weights and counting rules are a parity contract with `sql/025`'s `trackerapp_levels`: entries once per (tracker, day, `auto`) for every substrate; `auto`, `backfill` and a step's `done` only when exactly `true`; a date only when it is a real YYYY-MM-DD; follows and likes as distinct `value.subject`s (an object subject counts nothing); every public participant record; no self-referral; nothing in a space. Check-in records must not score (D-2); imports `constants/schemes.js` for the scheme unlocks |
 | `utils/challenge.js` | `rankDescriptor`, `challengeLifecycle`, `LIFECYCLE_LABEL`, `challengeProgressFor`, `rankParticipants`, `TEMPLATE_KEYS`, `CHALLENGE_SUBSTRATES`, `templateFromTracker`, `templateFromDraft` (no caller), `buildTemplate`, `metricFor`, `goalAggregation`, `compatibleTrackers` | §2.14 |
-| `utils/connection.js` | `hasConnection`, `getByPath`, `recordLocalDate`, `localDateOf`, `FILTER_OPS`, `matchesFilters`, `flattenPaths`, `deriveEntries`, `cleanConnection`, `summarizeEntries`, `summarizePreview`, `looksLikeNsid`, `previewWindowStart` | the form's rules are `utils/connectionForm.js` (P6.9): `KNOWN_SOURCES` (from `connection.js`, with `knownSource`, `usualDateField`, `countsRecords`, `unitFor`), `sourceOf`, `sourceChoices`, `typedError` and `hiddenWhy` (never this app's own or one-per-account records), `namePlaceholderFor`, `metricOptions`, `metricTitle`, `fieldChoices`, `dateChoices`, `editableConnection`, `chooseSource`, `chooseMetric`, the condition editors, `connectionBlocker`, `readyConnection`, `followUnit`, `withSource`, `withMetric`, `previewFacts`, `previewWords`, `last7Label`, and for a tracker's settings `connectOffer` (nothing logged yet, not a rating), `sourceLocked` (once it has counted), `definitionChanged`, `recountWords`, `checkinStopWords`, `summaryRows` (`scripts/check-connection.mjs`) |
-| `utils/spaceUri.js` | `buildSpaceUri`, `buildSpaceRecordUri`, `isSpaceUri`, `parseSpaceUri`, `spaceOfUri`, `rkeyOfUri`, `shortSpaceLabel`, `sameRepo` | parse space URIs only with this |
+| `utils/connection.js` | `hasConnection`, `getByPath`, `recordLocalDate`, `localDateOf`, `FILTER_OPS`, `matchesFilters`, `flattenPaths`, `deriveEntries`, `cleanConnection`, `summarizeEntries`, `summarizePreview`, `looksLikeNsid`, `previewWindowStart`, and for a read the page cap cut `datedByKey`, `partialReadFloor`, `startOfLocalDay`, `tidTime` (§2.13) | the form's rules are `utils/connectionForm.js` (P6.9): `KNOWN_SOURCES` (from `connection.js`, with `knownSource`, `usualDateField`, `countsRecords`, `unitFor`), `sourceOf`, `sourceChoices`, `typedError` and `hiddenWhy` (never this app's own or one-per-account records), `namePlaceholderFor`, `metricOptions`, `metricTitle`, `fieldChoices`, `dateChoices`, `editableConnection`, `chooseSource`, `chooseMetric`, the condition editors, `connectionBlocker`, `readyConnection`, `followUnit`, `withSource`, `withMetric`, `previewFacts`, `previewWords`, `last7Label`, and for a tracker's settings `connectOffer` (nothing logged yet, not a rating), `sourceLocked` (once it has counted), `definitionChanged`, `recountWords`, `checkinStopWords`, `summaryRows` (`scripts/check-connection.mjs`) |
+| `utils/spaceUri.js` | `buildSpaceUri`, `buildSpaceRecordUri`, `isSpaceUri`, `parseSpaceUri`, `spaceOfUri`, `rkeyOfUri`, `groupKindOf` (`'own'`, `'hosted'` or null), `hostedSpaceUri(groupDid)` (the app's space in an Open Social group, skey `self`), `didToRecordKey`, `recordKeyToDid` (a published member record's key), `shortSpaceLabel`, `sameRepo` | parse space URIs only with this; `sameRepo` takes records or `{ space }` objects, never URIs; it holds the two group type NSIDs as literals |
 | `utils/tid.js` | `generateTid`, `generateRkey`, `deterministicEntryRkey` (async), `deterministicRkey` (async) | `crypto.subtle`: HTTPS or localhost only. Over a LAN IP on http, number logging breaks, and so do follow, like, block and joining a challenge (their rkeys come from `deterministicRkey`) |
 | `utils/guardrails.js` | `checkGuardrail`, `hasGuardrail` | the store enforces; the UI shows hints |
 | `utils/engagement.js` | §2.15, plus `ENGAGEMENT_MODES`, `DEFAULT_ENGAGEMENT` (`'everyone'`), `needsViewerEdge`, `FOLLOWS_UNKNOWN`, `FOLLOW_WAITS`, `likeCountWithLocal` | |
@@ -1149,7 +1441,7 @@ hidden rather than claim nobody you follow is here. Through
 | `constants/kinds.js` | `SUBSTRATES` (`NUMBER` … `PROJECT`), `SUBSTRATE_ORDER` (six, game included), `SUBSTRATE_META`, `INPUT_METHODS`, `INPUT_METHOD_META`, `GOAL_TYPES`, `GOALS_FOR_INPUT`, `REACH_AGG_FOR_INPUT`, `PRESET_CATALOG`, `substrateOf`, `inputMethodOf`, `goalOf`, `hasActiveGoal`, `usesDayRkey`, `usesTidRkey`, `isConnectable`, `isChallengeEligible`, `canAttachImages`, `goalsForInput` | `PRESET_CATALOG` has no list-note preset (it is `utils/trackerDraft.js#NOTE_PRESET`); `isChallengeEligible` admits `game`, which the challenge lexicons don't (§2.14); `goalsForInput('project')` is `[]`, and an unknown pair is `['none']` |
 | `constants/onboardingPresets.js` | `PERSONAS`, `ESSENTIALS`, `PRESETS`, `getPersona(id)`, `getPreset(id)`, `buildPresetFields(preset)` | `PERSONAS` and `PRESETS` feed `utils/firstRunIdeas.js`; `buildPresetFields` is superseded by `trackerDraft.js#draftFromPreset` and no longer called (§2.17) |
 | `constants/app.js` | `APP_NAME` (`'[App name]'` until D-14), `APP_SHORT_NAME`, `APP_TAGLINE`, `APP_DESCRIPTION` | no imports, plain values: the manifest (`vite.config.js`), `index.html`'s title, description and `apple-mobile-web-app-title` (the `appWords` plugin fills `%APP_NAME%` and `%APP_DESCRIPTION%`), `api/og.js` and `api/share.js` import it; `app/Shell.jsx` passes it to the sidebar; screens read the name through `screens/auth/Brand.jsx`, and `screens/auth/authWords.js` (for `app/nav.js`) and `utils/shareText.js` re-export it. Naming the app is an edit here |
-| `constants/spaces.js` | `SPACE_TYPES`, `PERSONAL_SKEY`, `SPACE_COLLECTIONS`, `spaceAcceptsCollection`, `POLICY`, `APP_ACCESS`, `policyLabel`, `DESTINATION`, `SPACE_COPY` | must match the two space lexicons byte for byte |
+| `constants/spaces.js` | `SPACE_TYPES` (`personal`, `group`, `hostedGroup`), `GROUP_SPACE_TYPES`, `isGroupSpaceType`, `isAppSpaceType`, `PERSONAL_SKEY`, `HOSTED_SKEY`, `MEMBER_COLLECTION` (`com.atproto.memberspace.member`), `SPACE_COLLECTIONS`, `spaceAcceptsCollection`, `POLICY` (personalspace, memberspace with `publishMembers`), `REFUSAL_CODES`, `GONE_REFUSALS`, `CLOSED_SPACE_CODES`, `GROUP_HOST_DEFAULT` (`opensocial.fyi`), `SPACE_COPY` (`notEncrypted`, `alpha`, `ownGroupLead`, `hostedLead`, `hostedLookUp`, `hostedOpen`, `inviteSend`, `openUnknown`, …) | `SPACE_COLLECTIONS` must match the three space lexicons byte for byte (only the app-made group declares `…membership`) |
 | `constants/gamePresets.js` | `GAME_TEMPLATES`, `toDraftRoundFields` | emits the legacy field-builder draft row (`dataset.js#newField` keeps that shape); New tracker and `settings/GameEditor.jsx` start from it |
 | `constants/schemes.js`, `features.js`, `emojis.js` | | schemes are visually inert and nothing shows them: D-23 took the scheme rung off the invites ladder (`utils/referrals.js#OMITTED_REWARDS`), and `leveling.js#schemesUnlockedBetween` and `nextSchemeUnlock` have no caller; the ids stay for the `preferences.scheme` enum. (`uiStyles.js` was deleted at the swap: its one importer, the legacy `utils/theme.js`, is gone, and the `preferences.uiStyle` ids live on in the lexicon enum only; `PreferencesSync` drops the field, D-12.) |
 | `config/pdsHosts.js` | `PDS_HOSTS [{ id, name, host, domain, region, recommended? }]` | Create an account |
@@ -1210,15 +1502,15 @@ through a hook of the same area.
 
 | Area | Modules |
 |---|---|
-| Home, one tap | `homeModel.js` (through `hooks/useHomeModel.js`: `homeCheckins`, `todayTrackers`, `soFarToday`, `newWeekReadings`, `weekLedger` over `kept.js#ledgerRows`; `friendsToday` for `useHomeFriends`), `homeLetGo.js`, `oneTap.js`, `kept.js` (`ledgerRows`, `weekSummary`, `keptOnDate`), `readings.js` (`trackerReading`) |
+| Home, one tap | `homeModel.js` (through `hooks/useHomeModel.js`: `homeCheckins`, `todayTrackers`, `soFarToday`, `newWeekReadings`, `weekLedger` over `kept.js#ledgerRows`; `friendsToday` for `useHomeFriends`; `notedLedger`, `NOT_COUNTED` for a connection that isn't counting), `homeLetGo.js`, `oneTap.js`, `kept.js` (`ledgerRows`, `weekSummary`, `keptOnDate`, `sumPeriodOf`), `readings.js` (`trackerReading`) |
 | The check-in, its summary, setup | `checkin.js`, `checkinFlow.js` (`hooks/useCheckinFlow.js`), `checkinFlowMerge.js`, `checkinSetup.js` (`hooks/useCheckinSetup.js`), `reminders.js` |
-| A tracker's page, History, the log sheet | `trackerPage.js` (`heroModel`, `mainAction`, `missingState`, `askedIn`, `weekStats`, `monthModel`, `rowWords`, `goalRowWords`, `historyItems`, `foreignCopy`), `trackerPageLog.js` (`amountPlan`, `numberWrite`, `presetWrite`, `refusalFor`, `logKindOf`), `entryActions.js` |
+| A tracker's page, History, the log sheet | `trackerPage.js` (`heroModel`, `mainAction`, `missingState`, `askedIn`, `weekStats`, `monthModel`, `rowWords`, `goalRowWords`, `historyItems`, `foreignCopy`), `trackerPageLog.js` (`amountPlan`, `numberWrite`, `presetWrite`, `refusalFor`, `logKindOf`, `privacyFor`, `logDateFor`), `entryActions.js`; beside the screens, `screens/tracker/settings/connectionNote.js` (`connectionNoteWords`, `notedHero`, `notedTile`) and `previewReadings.js` (the settings preview's row and tile), `screens/log/logSeed.js` (`sheetDate`, `reseedFor`), `screens/shared/useEntryPrivacy.js` |
 | New tracker and its settings | `trackerForm.js` (`createBlocker`, `settingsBlocker`, `stepForPath`, `keepRowIds`, `draftFromTracker`, `settingsPatch`), `trackerDraft.js` (`buildFields`, `draftFromPreset`, `NOTE_PRESET`), `trackerSettings.js` (`lockNote`, `goalEquals`, `goalPeriods`), `goalForm.js`, `goalText.js`, `connectionForm.js` |
 | Trackers and boards | `boardGroups.js` (`checkinGroups`, `folderGroups`, `filterGroups`, the folder edits; `hooks/useTrackerGroups.js`), `boardTiles.js` (`rowReading`, `tileModel`, `boardWeek`), `trackers.js` (`matchesQuery`, `archivedTracks`, `isSpaceDescriptor`), `dashboard.js`, `charts.js` |
 | The substrates | `journal.js` (list), `dataset.js`, `game.js` and `gameScorecard.js`, `project.js` and `projectSteps.js`, `timeTracking.js` and `timeEntry.js` (time) |
-| Friends and profiles | `friendsFeed.js` (the cards), `friendsOccurrences.js`, `friendsProfile.js`, `friendsGroups.js` (the strip and the featured card, `featuredFromDiscovery`), `friendsBluesky.js`, `feedItem.js` (`myFeedItems`, `feedItemFromRecords`) |
-| Groups, challenges, spaces | `groups.js` (`gapWords`, `challengeColor`, `challengeFields`), `groupsNotes.js`, `challengeEdit.js`, `challengeView.js`, `challenge.js`, `spacesView.js`, `spacesCreate.js` |
-| You, settings, social | `youSettings.js` (`levelCardProps`, `badgeGallery`, `agentSpaceWords`), `youNotifications.js`, `notifications.js`, `levelText.js`, `referrals.js`, `moderation.js` (`reportSubject`, `reportFailure`, `personWords`, `blockWords`), `shareCompose.js`, `shareBoard.js`, `shareLog.js`, `shareTriggers.js` |
+| Friends and profiles | `friendsFeed.js` (the cards; `followsNobody`, `spaceEngageWords`), `friendsOccurrences.js`, `friendsProfile.js`, `friendsGroups.js` (the strip and the featured card, `featuredFromDiscovery`, `stripGroups`, `groupTileWords`), `friendsBluesky.js`, `feedItem.js` (`myFeedItems`, `feedItemFromRecords`) |
+| Groups, challenges, spaces | `groups.js` (`gapWords`, `challengeColor`, `challengeFields`, `rankedBoard`, `readingOf` (no figure for a reach with nothing logged), `boardNote`, `togetherWords`, `sortGroupRows`, `splitMembers`, `myRecordsIn`, `inviteMode`, `createNeedsNet`, `createNetWords`, `isClosedCode`, `profilesByDid`), `groupsNotes.js`, `challengeEdit.js`, `challengeView.js`, `challenge.js`, `spacesView.js` (the gate `spaceGate`; a group's words: `groupPrivacyLead`, `groupRefusedWords`, `groupRefusedPage`, `closedGroupWords`, `hostedStateWords`, `inviteeWords`, `openGroupWords`; lists: `groupsListState`, `groupsNoteLead`, `spacesGroupLine`, `groupListLine`; boards: `fieldPlaces`, `groupBoardRows`, `heardFromRows`, `partialBoardWords`, `partialMembersWords`, `partialChallengesWords`, `partialGroupPageWords`, `shownMemberCount`; a tracker in a space: `trackerVisibility`, `spaceRowWord`, `heldKind`, `heldRowWords`, `heldRowOf`, `closedLockOf`, `closedTrackerWords`, `CLOSED_STOP_WORDS`, `heldSpacesLine`; reads that couldn't be made: `remoteSpaceWhy`, `unreadSpaceWords`, `ownSpaceRecordState`, `activityFailWords`, `spaceReadReason`; New group: `newGroupProblem`, `afterFailedCreate`, `halfMadeWords`; `addAppRefusedWords`, `joinPrivacy`), `spacesCreate.js` (`runGroupSteps`, `groupMembersToAdd`) |
+| You, settings, social | `youSettings.js` (`levelCardProps`, `badgeGallery`, `agentSpaceWords`, `supportOfferState`, `SUPPORT_UNKNOWN_WORDS`), `youNotifications.js`, `notifications.js`, `levelText.js`, `referrals.js`, `moderation.js` (`reportSubject`, `reportFailure`, `personWords`, `blockWords`), `shareCompose.js` (`payloadPlace`, `spaceRefusedToast`), `shareBoard.js`, `shareLog.js`, `shareTriggers.js` |
 | First run, the landing | `firstRun.js`, `firstRunIdeas.js`, `firstRunProfile.js`, `onboarding.js` (`needsOnboarding`, `looksFirstRun`), `landingModel.js`, `landingSample.js` |
 | Every screen's glyph and colour | `trackerGlyph.js` (§1.4, `scripts/check-glyphs.mjs`) |
 
@@ -1237,14 +1529,21 @@ through a hook of the same area.
 | 5 | `app/AppRoot.jsx` | the app-wide effects (§5.3), then the gate (§5.2) |
 
 Import-time side effects: `trackerStore` subscribes to `spaceStore` and
-reloads when the set of spaces changes; `syncStore` seeds `online` from
+reloads when the set of spaces changes (`spaceKey`: whether spaces work,
+`dataEpoch`, every space URI and whether this sign-in covers its type), and
+drops a space's records once `cleared` names it; `syncStore` seeds `online` from
 `navigator.onLine` and listens to the browser's `online` and `offline` events
 itself, signed in or out (§5.7).
 
 ### 5.2 The gate
 
 `app/gate.js#gatePhase({ auth, store, sync, onboardingOpen })`, written on
-`<html data-app>` by `app/AppRoot.jsx` (the preview harness waits on it):
+`<html data-app>` by `app/AppRoot.jsx` (the preview harness waits on it).
+`AppRoot` itself reads no store (only the session, through `useBoot`), so a
+write doesn't redraw it or the effects under it: its `GateRoot` follows the
+tracker store and hands the memoised `Gate` only the phase, the boot chrome,
+whether auth is ready and whether it is offline, and the reminders effect is
+a leaf of its own (`AppReminders`).
 
 - **booting**: the session is resolving; or signed in with the first load
   still in flight (no snapshot); or signed in, online, with a snapshot that
@@ -1336,7 +1635,7 @@ Drawn by the shell rather than mounted at the root:
 |---|---|
 | `app/RunningClock.jsx` (in Shell) | the running-clock strip: elapsed ticking, the category, Stop (`stopClockWithToast`), the name opens the tracker; a space clock says "Only on this device". It publishes its measured height on `<html>` while it shows (`--clock-h` at the bottom, which the page's end padding, the shell's scroll padding, toasts and sticky Saves add; `--sticky-top` when sticky on desktop), and scrolls a control that takes keyboard focus behind it clear (`useFocusClear`, below). Not drawn signed out (`PublicLayout` has none) |
 | `app/useFocusClear.js` (`useFocusClear(boxes, on)`, `inFixed(el)`; in RunningClock and the Toaster) | while `on`, a control that takes keyboard focus (`:focus-visible`) under one of `boxes()` (the clock strip; the toasts that stay) is scrolled clear of it with a 24px gap, whatever scroll padding its page set (WCAG 2.4.11). A box in the top half of the window leaves the control below it, one in the bottom half above it; a control inside something fixed or sticky (the tab bar, a sticky foot, a sheet) is left alone (`inFixed`) |
-| `app/SyncStatus.jsx` over `app/syncWords.js` | "Offline" / "Offline · 3 changes to sync", "Can’t reach the server" (`useAuth().offline`; with the same count), "Syncing" / "Syncing 3 changes", "3 changes to sync", nothing when synced; under the account in the sidebar; on a phone its own line under a tab page's title (in the back row on a sub-page), and under a flow's bar at both sizes. Those in-page placements draw offline and unreachable at once and the online words only once `waited`, so a write that lands never moves the page (spec §10.5). Signed out it draws nothing, wherever a screen places it: its words are about your changes |
+| `app/SyncStatus.jsx` over `app/syncWords.js` | "Offline" / "Offline · 3 changes to sync", "Can’t reach the server" (`useAuth().offline`; with the same count), "Syncing" / "Syncing 3 changes", "3 changes to sync", nothing when synced; online with nothing else to say, the held private changes by why (`syncStore#heldWords(held, heldWhy)`, §1.3), never cut short (they wrap, in a rounded box on a phone); under the account in the sidebar; on a phone its own line under a tab page's title, on a sub-page or a tracker's or challenge's hero at the right of the back row while it fits beside the back link, else on a line under it (`app/Screen.jsx#BackWithSync`), and under a flow's bar at both sizes. Those in-page placements draw offline and unreachable at once and the online words only once `waited`, so a write that lands never moves the page (spec §10.5). Signed out it draws nothing, wherever a screen places it: its words are about your changes |
 | the notifications badge | `unreadCount` on the You tab (Shell; `ui/shell/navIcons.jsx#badgeText` caps it at `99+`; the link's name adds ", 5 new notifications", read with a space before the comma: spec §10.25), and on the Notifications row in settings |
 | `hooks/useSupportReturn.js` | the Stripe return, mounted by `screens/settings/Settings.jsx` (§3.11) |
 
@@ -1474,8 +1773,13 @@ Storage keys (localStorage unless named): `tracker-had-session`,
 sessionStorage when localStorage refuses, §5.7),
 `tracker-backend-profile-<did>` (the last confirmed profile and capabilities,
 for an offline launch), `tracker-pending-ref`, `ui-theme` (the theme cache),
-`tracker-cache-v2-<did>` (snapshot), `tracker-notif-seen-<did>`,
-`tracker-spaces-<did>`, `tracker-spaces-support`, `tracker-share-<did>`,
+`tracker-cache-v2-<did>` (snapshot), `tracker-orphans-v1-<did>` (trackers
+deleted while the snapshot was cut, §2.1), `tracker-notif-seen-<did>`,
+`tracker-spaces-<did>` (the spaces cache, §2.20), `tracker-spaces-support-<did>`
+(a "no" from the spaces probe, 24 h; the old browser-wide
+`tracker-spaces-support` is removed on reset), `tracker-hosted-lookup-<did>`
+(Look them up on this device), `tracker-share-<did>`,
+`tracker-share-pending-<did>` (auto-posts waiting, §2.19),
 `tracker-appview-url`, `tracker-plc-directory-url`, `tracker-last-clock`, the
 device check-in keys (`tracker-checkin-device-<did>`,
 `tracker-checkin-later-<did>`, `tracker-home-letgo-<did>`,
@@ -1486,7 +1790,10 @@ device check-in keys (`tracker-checkin-device-<did>`,
 (`hooks/useChallengeNotes.js`); sessionStorage `screen-error-reload` (the
 route error page's one reload per path for a stale chunk, `app/RouteError.jsx`)
 and `report-draft:<type>:<subject>` (an unsent report kept across a sign-in,
-`utils/moderation.js#reportDraftKey`); IndexedDB `tracker-outbox-v2`/`ops`. The legacy
+`utils/moderation.js#reportDraftKey`); IndexedDB `tracker-outbox-v2`/`ops`
+(in memory when it won't open); the Web Locks `tracker-outbox-<did>` (one
+drain at a time) and `tracker-share-<did>` (one tab sends the waiting
+posts). The legacy
 UI's keys (`tracker-color-mode`, `tracker-color-scheme`, `tracker-ui-style`,
 `tracker-hand`, `tracker-tl-zoom`, `tracker-feed-view`,
 `trackerapp:keepAwake`) are read nowhere now.
@@ -1544,6 +1851,14 @@ viewer DID. What makes it work:
   popping out of the app. Signed out a profile's tab press replaces the
   address too, carrying it when the page wasn't pushed
   (`screens/profile/Profile.jsx#TabLink`). No such replace lands on a flow.
+  `keepVisit(location, state)` is the state for any replace that puts
+  another page in place of this one: FIRST_OF_VISIT when this is the visit's
+  first page, else the state as it was (and the same object when there is
+  nothing to merge, so a `<Navigate replace state>` is stable). It rides a
+  tracker's `/log` redirect, New tracker's step redirects and Create,
+  Duplicate in a tracker's More, New group, Start something together, the
+  check-in to its summary and back, a group's and a challenge's delete, the
+  challenge's join flag, and first run's finish.
 - **The tab's name.** `PublicLayout`'s `useHeadingTitle()` follows the h1
   until the page names itself: each public page signed out calls
   `hooks/useDocumentTitle` with "<h1> · [App name]" (spec §6), which wins;
@@ -1627,11 +1942,12 @@ viewer makes too, with no viewer DID.
 | Several check-ins: soonest in the hero, the rest as rows | same | OFF |
 | So far today, still to come | `homeModel.soFarToday`, the queue minus answered | OFF |
 | No check-ins or nothing due: today's trackers, each logged in one tap | `homeModel.todayTrackers`, `hooks/useOneTap.js` (§2.2) | OFF |
+| A tracker in a space on today's list: where it is in its row ("your private space", "private group", "open to anyone": `homeModel` over `spacesView#spaceRowWord`, with `spaceStore#groupRowFor`); one note over the rows (`homeModel#spaceSentence`: "Resting pulse is in your private space.", "Crew km is in a private group.", then `SPACE_COPY.notEncrypted`; a tracker in a group opened to anyone is left out of it); one whose group is closed to you has no one-tap action and says why (`spacesView#closedLockOf`, `heldRowOf`) | `screens/home/HomeToday.jsx` | OFF |
 | A new week's readings | `homeModel.newWeekReadings` | OFF |
 | Next morning: last night's check-in open until noon (D1b), or Let it go | `utils/checkin.js#catchUpFor`, `utils/homeLetGo.js`, `checkinDevice.setLetGo` | OFF |
-| Week ledger (desktop): one row per tracker grouped by check-in, days across, This week column | `homeModel.weekLedger` over `kept.js#ledgerRows`, `weekSummary`; `dates.weekWindow` | OFF |
+| Week ledger (desktop): one row per tracker grouped by check-in, days across, This week column; a connected tracker that isn't counting has unmarked days and "Not counted" in its week column | `homeModel.weekLedger` over `kept.js#ledgerRows`, `weekSummary`; `dates.weekWindow`; `homeModel#notedLedger` over `state.connectionNotes` | OFF |
 | Friends rail (desktop) | `hooks/useHomeFriends.js` (`useFeed('following')`, `homeModel.friendsToday`) | AV |
-| Challenge rail (desktop): the public board's top three and the gap ("4.4 km to 2nd.", "Level with 1st") | `screens/home/HomeChallenge.jsx`: `useJoinedChallenge`, `useChallengeBoard`, `challengeSelfProgress`, `homeModel.rankLine` (over `groups.js#gapWords`) | OFF, AV, NET |
+| Challenge rail (desktop): the board's top three and the gap ("4.4 km to 2nd.", "Level with 1st"), public or a group's; a board read in part gives only your own figure, never a place (`groups.js#rankedBoard`); a reach with nothing logged in its window shows no figure (`readingOf`); a group's note leads with its kind's line (a group host's: `spacesView#hostedStandingsLead`; an app-made group's: "Only the group’s members can see these standings.") | `screens/home/HomeChallenge.jsx`: `useJoinedChallenge`, `useChallengeBoard`, `challengeSelfProgress`, `homeModel.rankLine` (over `groups.js#gapWords`), `spaceStore#groupRowFor` | OFF, AV, NET |
 | Space press to start (`Space` key) | `app/keyboard.js` | |
 
 ### 6.2 The check-in (P3.4 to P3.7)
@@ -1649,7 +1965,7 @@ viewer makes too, with no viewer DID.
 | Back | previous card; the answer stays | |
 | Undo and Add a note in the undo strip | `restoreEntry`/`clearDay`/delete per §2.3 and `unanswerOccurrence`; note via `editDay(t, date, v, { note })` or `editListEntry`/`editRow`/`editTimeEntry` | OFF |
 | Leave (keeps answers) | nothing to write; occurrence stays without `finishedAt` | |
-| Summary: change any answer, what's public, streak, share (D3) | §2.3 edit calls on exactly the entry the occurrence lists (`entries`, D-19); `finishOccurrence`; Share to Bluesky with `shareText#checkinSummaryPayload` (public, non-space answers only) | OFF, NET |
+| Summary: change any answer, what's public, streak, share (D3), where you stand in a challenge ("Now 2nd in Autumn kilometres") | §2.3 edit calls on exactly the entry the occurrence lists (`entries`, D-19); `finishOccurrence`; Share to Bluesky with `shareText#checkinSummaryPayload` (public, non-space answers only); the challenge line through `useChallengeBoard`, with no place from a group board read in part (`groups.js#rankedBoard`) and no figure for a reach with nothing logged (`readingOf`) | OFF, NET |
 | Celebrations and the first auto-share preview during a check-in | held until the summary (`holdCelebrations`, `app/overlays.js#holdsCompose`, §2.19) | NET |
 
 ### 6.3 Check-in setup (P3.9)
@@ -1672,9 +1988,12 @@ viewer makes too, with no viewer DID.
 |---|---|---|
 | Log today, yesterday or a picked day, by substrate | §2.2 "Past day" column; `app/overlays.js#openLogSheet(trackerUri?, { date? })` opens `screens/log/LogSheet.jsx`, whose body is picked by substrate (`LogBodies.jsx`, `JournalBody.jsx`; `trackerPageLog.js#logKindOf`): number a day editor, time a session, list the composer, dataset the form, game a finished match | OFF |
 | Day already logged: "saving rewrites it" | `editDay` vs `logNumber({ date })`; date ≤ today | OFF |
-| Pick a tracker first (the sheet's picker, with its own "didn't load" card) | `trackerPageLog.js#loggableTrackers`: not archived, not connected, not projects (`refusalFor` says why for the rest) | |
+| Pick a tracker first (the sheet's picker, with its own "didn't load" card) | `trackerPageLog.js#loggableTrackers`: not archived, not connected, not projects (`refusalFor` says why for the rest), and none whose group is closed to you (`spacesView#closedLockOf`); a space tracker's row says where it is (`spaceRowWord` with `spaceStore#groupRowFor`) | |
+| A tracker whose group is closed to you, opened straight at its sheet: refused, its line in place of the form | `closedLockOf(tracker).line` | |
+| The day it logs to, kept through an edit that crosses midnight; what a change of day re-seeds | `screens/log/logSeed.js#sheetDate`, `reseedFor` (over `trackerPageLog.js#logDateFor`) | |
+| Who can read the entry, by where the tracker is: "X is in your private space, so only you can ask for this entry.", "…in a private group, so only its members can ask…", "…in a group, so only the people its admins let in can ask…", "X’s group is open to anyone, so anyone can read this entry and its note.", each then `notEncrypted`; the match sheet the same | `screens/shared/useEntryPrivacy.js` over `trackerPageLog.js#privacyFor(tracker, what, { group })` | |
 | Time session entry: day, start, end (past midnight = start day), category, note | `addTimeEntry`, `editTimeEntry`; `utils/timeEntry.js` (`parseMin` accepts `7:30`, `730`, `7h30`; `sessionTimes`, `canSaveSession`); edit with untouched times saves category and note only | OFF |
-| List composer: title, body, a word or None, up to 4 photos with alt text | `hooks/useImageDrafts.js`, `uploadEntryImages` (NET) then `addListEntry` or `editListEntry`; `utils/journal.js#composerBlocker` says why it can't save | NET for photos |
+| List composer: title, body, a word or None, up to 4 photos with alt text (none in a space: "Photos can’t go in your private space yet." / "…in a private group yet.") | `hooks/useImageDrafts.js`, `uploadEntryImages` (NET) then `addListEntry` or `editListEntry`; `utils/journal.js#composerBlocker` says why it can't save, `spacePhotosWords(space)` why there are no photos | NET for photos |
 | Dataset form: one control per field type, note, photos, repeat from a row | `addRow`, `editRow`; `dataset.js#draftToFields`, `ratingOptions`, `missingRequired`; native select past 12 choices (`SELECT_AT`) | OFF |
 
 ### 6.5 Trackers: list and board (P4.1, P4.2)
@@ -1682,17 +2001,17 @@ viewer makes too, with no viewer DID.
 | Capability | Calls | Mode |
 |---|---|---|
 | Group by check-in or by folder (D-13), "Not in a check-in" | `hooks/useTrackerGroups.js` over `utils/boardGroups.js#checkinGroups`, `folderGroups`; `filterGroups`, `countTrackers` | OFF |
-| One-tap action per tracker | `hooks/useOneTap.js` (§2.2) | OFF |
-| Reading per tracker | `utils/boardTiles.js#rowReading`, the live clock's elapsed (`useTrackerClock`) | OFF |
+| One-tap action per tracker (none on a tracker whose group is closed to you: the row says why, "Its group was deleted", `spacesView#heldRowOf`, `closedLockOf`) | `hooks/useOneTap.js` (§2.2) | OFF |
+| Reading per tracker: the figure, where a space tracker is ("· your private space", "· private group", "· open to anyone": `spacesView#spaceRowWord` with `spaceStore#groupRowFor`), "· may be out of date" for a record held `'stale'`, "New ones aren’t being counted" in the figure's place for a connection that isn't counting | `utils/boardTiles.js#rowReading(tracker, entries, { group, noted, liveSeconds, … })`, `useConnectionNote` with `connectionNote.js#connectionNoteWords`, the running row's seconds through `useLiveSeconds` (§1.3) | OFF |
 | Search name and description, empty-search state | `utils/trackers.js#matchesQuery` | |
 | Archived trackers reachable (collapsed) | `utils/trackers.js#archivedTracks` | |
-| Board tiles (seven drawings) and inspector (desktop) | `utils/boardTiles.js#tileModel`, `boardWeek`; `analytics.*`, `deriveGoalStatus`, `charts.js` | OFF |
-| Custom dashboards as extra boards (D-4); add, edit, reorder, delete charts. A linked board (`?board=<rkey>`) falls back to the default only after a whole load came back without it | §2.21; `utils/dashboard.js#widgetTile` over `charts.js#widgetModel`, `CHARTABLE`; `hooks/useDashboardBoard()` → `{ boards, dashboard, boardUri, setBoard, pending }`, `pending` the reason it isn't shown yet (`wait`, `offline`, `failed`) or null | OFF |
+| Board tiles (seven drawings) and inspector (desktop); a tile for a connection that isn't counting says so with no figure or chart; a tile or inspector for a tracker whose group is closed to you takes no action (the inspector's foot gets the lock, its body only reads) | `utils/boardTiles.js#tileModel`, `boardWeek`; `analytics.*`, `deriveGoalStatus`, `charts.js`; `connectionNote.js#notedTile`, `notedHero`; `closedLockOf` | OFF |
+| Custom dashboards as extra boards (D-4); add, edit, reorder, delete charts. A linked board (`?board=<rkey>`) falls back to the default only after a whole load came back without it. The chart sheet's picker names where a space tracker is ("Crew km (private group)"), and picking one says why it can't be charted ("Crew km is in a private group. Charts of private trackers can’t go on a board yet.", or "…in your private space…") | §2.21; `utils/dashboard.js#widgetTile` over `charts.js#widgetModel`, `CHARTABLE`, `chartRefusal`; `spacesView#spaceRowWord`; `hooks/useDashboardBoard()` → `{ boards, dashboard, boardUri, setBoard, pending }`, `pending` the reason it isn't shown yet (`wait`, `offline`, `failed`) or null | OFF |
 | Share a board or a chart to Bluesky (P6.14): a board from its ⋯ (the public charts' figures, landing on your profile; offered while one may be posted), a chart from its sheet (under the picture; waits while the sheet holds changes) | `openBskyCompose` with `utils/shareBoard.js#boardSharePayload`, `chartSharePayload`; `utils/og.js` | NET |
 | Folder create, rename, reorder members, delete, on the list grouped by folder (`FolderTools`: New folder, a folder's ⋯ Edit and Delete) | §2.6; `utils/boardGroups.js#folderPickList`, `moveMember`, `folderMembersToSave` | OFF |
 | Pull to refresh | `refresh()` | NET |
 | Empty: no trackers yet, with "Not sure" replaying first run | `openOnboarding()` | |
-| Loading skeleton, error with retry, the out-of-date line after a refresh that failed (spec §10.5) | `status`, `error`, `refresh()`; `screens/shared/LoadNotice.jsx#loadNotice({ ...store, total, online, stale })` (`null` when there is nothing to say) | |
+| Loading skeleton, error with retry, the out-of-date line after a refresh that failed ("These may be out of date: [App name] couldn’t read them all.", spec §10.5) | `status`, `error`, `refresh()`; `screens/shared/LoadNotice.jsx#loadNotice({ ...store, total, online, stale })` (`null` when there is nothing to say) | |
 | Start the last clock (the legacy Record transport) | **gap**: no screen offers it; `utils/clock.js#armedClockTracker` (running → last used → only time tracker) and the unreferenced `hooks/useArmedClock.js` are kept for it (§7.4) | OFF |
 
 ### 6.6 A tracker's page (P4.3; also P6.4 to P6.7 for the substrates)
@@ -1711,9 +2030,12 @@ viewer makes too, with no viewer DID.
 | Game: record (played, W-L-D, % won, best), head to head, results, new or resume match, scorecard (opponent, rounds per side, cricket grid, result, discard), wake lock | §2.11; `utils/game.js`, `utils/gameScorecard.js`, `hooks/useGameMatch.js`, `hooks/useCricketTurn.js`; `useWakeLock` | OFF |
 | Project: pace, steps (manual toggle, linked status line), add, rename, unlink, remove, reorder, link a step to a tracker | §2.12; `utils/projectSteps.js` (`stepsModel`, `paceLine`, `linkCandidates`, `linkedTitle`, `finishByWords`), `hooks/useProjectSteps.js` | OFF |
 | Running clock: start, stop, category, discard, "running on another tracker: start here" | §2.8; `startClockWithToast`, `stopClockWithToast`, `timeTracking.js#clockModel` | OFF |
-| Connected: "Tracked automatically from …", no log actions | `hasConnection` | |
+| Connected: "Tracked automatically from …", no log actions; one whose last catch-up couldn't count shows "New ones aren’t being counted." in the head's figure (said once: the week figures and the Counts row leave it out) | `hasConnection`; `useConnectionNote`, `connectionNote.js#connectionNoteWords`, `notedHero` | |
+| Who can see it, and its one privacy note: a tracker in a group reads "A private group", or "Open to anyone" (the public icon) once a group host's admins open it; the note leads with the group's kind (`groupPrivacyLead`), or "Only you can ask for {name}." in your private space, then `notEncrypted` | `utils/trackerPage.js#visibilityOf` through `spacesView#trackerVisibility(vis, group)`, `spaceStore#groupRowFor` (`TrackerBody.jsx`) | |
+| A tracker of yours whose group is closed to you (held with a closed code): one line at its foot ("The group it was in was deleted, so you can’t log to it or edit it.", by code), its actions, Save and More's Duplicate and Archive in reach as aria-disabled controls described by that line, the steps, history, a match in play, the clock's Discard and today's sessions only read; Stop stays live for a clock already running ("Stop still works, and keeps the session on this device."), and More's Delete still works (deletions go through) | `spacesView#closedLockOf(tracker)` → `{ code, line }` (`closedTrackerWords`), `CLOSED_STOP_WORDS`; passed as `lock` to `TrackerFoot` and `locked` to `TrackerBody` (`TimeParts` and `GameParts` ask it themselves; `FullHistory` gets `editable` false) | OFF |
+| One of yours at a space-form link this session doesn't read (spaces off on this account, the sign-in doesn't cover that kind of space, or the listing of your spaces didn't come back whole and doesn't name it): "This tracker can’t be opened here" with why, "This tracker didn’t load" with Try again (lists again), or offline that it needs a connection; it waits while the spaces check or listing is out, never says gone | `tracker/OwnSpaceRecord.jsx` (`useOwnSpaceState(uri, active)` over `spacesView#ownSpaceRecordState`, `spaceStore#allSpaceUris`, `spaceTypeCovered`, `refreshSpaces`); its settings page the same | NET |
 | Archived: "Unarchive to log" | `toggleArchive` | OFF |
-| Someone else's tracker (read-only) and Track this too | `hooks/useRemoteRecord` (`getRecordFromPds`, never for space records) → `{ record, status, busy, retry }`, status `idle`, `loading`, `ready`, `missing` (an answer of no), `offline` or `failed` (no answer; `retry` reads again, `busy` meanwhile); `useBlockedBy` holds the page until `known` and fails it closed when `failed` (§3.2); `copyTracker` over `utils/trackerPage.js#foreignCopy` (`screens/tracker/RemoteTracker.jsx`; a space tracker's copy stays in its space). Track this too holds until `useOwnRecords()` is `known` (busy while `wait`; held with its reason, `screens/friends/trackToo.js#TRACK_TOO_WAITS`, when `failed` or `offline`); with a copy (`value.source.uri`) it is "Tracking it", which opens your copy | PDS, AV |
+| Someone else's tracker (read-only) and Track this too | `hooks/useRemoteRecord` (`getRecordFromPds`, never for space records) → `{ record, status, busy, retry }`, status `idle`, `loading`, `ready`, `missing` (an answer of no), `offline` or `failed` (no answer; `retry` reads again, `busy` meanwhile); a member's tracker in a group through `hooks/useSpaceRecord` (§1.3), which asks "Open this group?" first for a group that isn't yours (`screens/shared/SpaceLinkConfirm.jsx`, `SPACE_COPY.openUnknown`; Open it confirms the link for the session, `spaceStore#confirmSpaceLink`, and moves focus to the new page's `<main>`) and words why it can't be shown with `spacesView#remoteSpaceWhy(reason, { group })`; `useBlockedBy` holds the page until `known` and fails it closed when `failed` (§3.2); `copyTracker` over `utils/trackerPage.js#foreignCopy` (`screens/tracker/RemoteTracker.jsx`; a space tracker's copy stays in its space, offered only into a group you can write, `useWritableGroups`). Track this too holds until `useOwnRecords()` is `known` (busy while `wait`; held with its reason, `screens/friends/trackToo.js#TRACK_TOO_WAITS`, when `failed` or `offline`); with a copy (`value.source.uri`) it is "Tracking it", which opens your copy | PDS, AV |
 | Signed out (a public page): every tracker, the owner's own included, is someone else's tracker's page, and `/history` the same page. The eyebrow names the owner ("Mira Okafor’s tracker", the handle when there is no name, "Tracker" until the profile answers); no Track this too or its note, no More, no back-row actions, no block dialogs. Back is the owner's profile; a link whose handle no account has offers "What is [App name]?" in its card unless the back slot is that link. The tab: "<name> · [App name]" ("Tracker · [App name]" until it shows) | `screens/tracker/Tracker.jsx#PublicTracker` sends it to `RemoteTracker` before anything asks the store (`AppTracker` is the signed-in page): `useRemoteRecord`, `getProfiles` and `personWords`; `usePublicBack({ href: profilePath(owner), label: 'Profile' })` (the link's actor while it resolves), or null when no account has the handle (`Unresolved`); `useDocumentTitle`; a space is never read (`useSpaceRecord` says `'signedout'`) | PDS |
 | Your tracker missing from the store: gone, didn't load, offline, or refused | `missingState(store, online)`; `wasRefused(uri)` (§1.2); `screens/shared/MissingRecord.jsx`, whose `useRefusedCard(uri, active)` claims the refusal (`useClaimRefused`) and dismisses the made toast that New tracker, Duplicate or Track this too passed as navigation state (`madeState(toastId)`) | OFF |
 | Keep awake on a live match | `useWakeLock` (`game/GameParts.jsx`); focus mode dropped | |
@@ -1733,10 +2055,15 @@ viewer makes too, with no viewer DID.
 | Dataset fields and rollups (type and precision fixed once you log; at least one field) | `updateTracker({ fields, rollups })`; `utils/dataset.js` (`serializeFields`, `serializeRollups`, `FIELD_TYPES`). Reading the stored tracker again keeps the column rows' ids (`utils/trackerForm.js#keepRowIds`), so a stored change doesn't remount the rows or move focus (games' columns too) | OFF |
 | Game settings: what it starts from, against someone, the score columns, the scored column, who wins, who decides the result (format, a cricket scorecard and the scored column fixed once matches exist) | `updateTracker`; `screens/tracker/settings/GameEditor.jsx` over `utils/gameScorecard.js` (`gameLocks`, `resultModes`, `scoreFieldOptions`) | OFF |
 | Goal: add, change, remove; last periods; Save only when changed | §2.5 | OFF |
-| Who can see it (Public, Off your profile; a space shows the not-encrypted sentence and locks it) | `setVisibility` | OFF |
+| Who can see it (Public, Off your profile; a tracker in a space can't change it: "A private space", or for a group "A private group" or "Open to anyone", with the place's lead and the not-encrypted sentence) | `setVisibility`; `settings/WhoFields.jsx#VisibilityChoice` over `spacesView#trackerVisibility`, `groupPrivacyLead`, `spaceStore#groupRowFor`, `loadSpaceLabel` (an app-made group's name) | OFF |
 | Who can like and reply ("Likes and replies from": one of the five modes, your default marked; choosing a narrower one says the likes and replies it has stay) | `updateTracker({ engagement: engagementToSave(mode) })` | OFF |
 | Auto-share to Bluesky: on, trigger, every N (1 to 365), include the figure, message (max 200), preview; space and connected show why not | §2.19 | OFF write, NET post |
 | Auto-tracking: source, counts, field, filters, suggest fields, preview, import past, backfill now, disconnect | §2.13; `hooks/useConnectionEditor.js`, `hooks/useConnectionForm.js` | NET |
+| Save: writes only what changed and says "Saved"; a refused tracker write keeps the draft and says nothing saved (`save()` resolves false); "Saved, but some changes didn’t go through." when only a check-in or folder change was refused | `hooks/useTrackerSettings.js` | OFF |
+| The preview's row and tile read as Trackers and the board do (where a space tracker is, a group opened to anyone, a connection's note) | `screens/tracker/settings/previewReadings.js` (`previewReadings`, `previewNoted`) through `hooks/useTrackerSettingsPreview.js` | |
+| A tracker whose group is closed to you: the lock line, Save and every section's actions (From another app's Connect, Change it, Bring in past history, Disconnect; More's Duplicate and Archive) aria-disabled beside it; Delete still works | `spacesView#closedLockOf` (`TrackerSettings.jsx`, `settings/MoreSection.jsx`, `settings/ConnectionSection.jsx`) | |
+| A connection that isn't counting: why, and what would work ("There are too many {many} to tell which values are new, so nothing new is counted. …", or for a day from another field "…Leaving “The date it counts on” blank would work.") | `useConnectionNote`, `connectionNote.js#connectionNoteWords` (`settings/ConnectionSection.jsx`) | |
+| One of yours at a space-form link this session doesn't read | `tracker/OwnSpaceRecord.jsx`, as on its page (§6.6) | NET |
 | Spec text and copy spec | dropped with paste-a-spec (`utils/spec.js` is unreferenced, §7.4) | |
 | Duplicate (stays in the same repo) | `copyTracker(substrate, value, undefined, { space: spaceOf(t) })` | OFF |
 | Archive, unarchive | `toggleArchive` | OFF |
@@ -1754,7 +2081,7 @@ viewer makes too, with no viewer DID.
 | Per-kind setup (the §6.7 rows), game templates (darts, racket, cards, golf; cricket mode) | `constants/gamePresets.js#GAME_TEMPLATES` | |
 | Project steps, linked steps, due date | `trackerDraft.js#serializeMilestones`, `projectSteps.js#linkCandidates`; linked targets need a goal and the same repo | |
 | Label, emoji (suggested from the name), description, the check-in question | `utils/emojiSearch.js#suggestEmojis` | |
-| Where it's saved (public or a space; fixed at create) | `useSpaces`, `ensurePersonalSpace` (NET) | |
+| Where it's saved (public or "A private space", then In which space: Just you, or a group you can put data in, either kind; fixed at create). The note under the choice leads with the picked place's kind, then `notEncrypted` | `hooks/useCreateTracker.js` (`spaces`, `spaceUri`, `spaceKind`) over `useSpaces`, `spaceStore#writableGroups`, `ensurePersonalSpace` (NET, made on demand at Create); `spacesView#spaceChoiceLead` (`settings/WhoFields.jsx#VisibilityChoice`) | |
 | Who can see it, who can reply, folder, which check-ins ask for it | default from `getDefaultVisibility()`; `trackerForm.js#VISIBILITY`, `folderChoices` (`hooks/useCreateTracker.js`) | |
 | Goal step | `utils/goalForm.js`, `hooks/useGoalForm.js` | |
 | Auto-track a collection, with optional import | §2.13 | NET |
@@ -1769,21 +2096,23 @@ viewer makes too, with no viewer DID.
 | Capability | Calls | Mode |
 |---|---|---|
 | Following, All, Discover (the scope remembered on this device) | `hooks/useFriendsFeed.js` over `useFeed` (`loadFollowingFeed`, `loadGlobalFeed`); `hooks/useFriendsDiscover.js` (`loadDiscoverTrackers`, caught) | AV |
+| "You don’t follow anyone yet" only once your follows are known (the store read them, or the AppView answered this session) | `utils/friendsFeed.js#followsNobody({ scope, followingCount, followsKnown, live })`, `useOwnRecords`, `useFriendsAppView` | |
 | Card: who, check-in and time, logged items on their tints, notes on their tracker | `FeedItem`; `utils/friendsFeed.js` (`clusterItems`, `cardWords`); grouped by check-in (§3.15) | AV, PDS |
 | Like and unlike with your tap counted at once | `likeSubject`, `unlikeSubject`, `likeCountWithLocal` | OFF |
 | Replies (inline on desktop): read, post, keep yours until indexed | `loadEngagement`, `postComment`; `hooks/useThread.js` | AV, OFF |
-| Engagement gate and its reason | `canEngage`, `loadRelationship` when `needsOwnerEdge`; `friendsFeed.js#cardGate` | AV |
-| Older activity | paging by `indexedAt`; `useFeed` and `useFriendsFeed` return `failed` (the first page) and `moreFailed` (an older one) | AV |
+| Engagement gate and its reason; an entry in a space takes no like or reply ("Likes and replies aren’t available in a private group yet.", or "…in a private space yet.") | `canEngage`, `loadRelationship` when `needsOwnerEdge`; `friendsFeed.js#cardGate`, `spaceEngageWords(uri)` (`FeedThread`, `hooks/useThread.js`) | AV |
+| Older activity | paging by each item's `cursor` (§3.2); Show older on the Following feed's `hasMore`, a full page elsewhere; `useFeed` and `useFriendsFeed` return `failed` (the first page) and `moreFailed` (an older one, which keeps `hasMore`) | AV |
 | Pull to refresh | refetch (`hooks/useFriendsPull.js`) | AV |
 | You follow nobody: people search with Follow | `useActorSearch`, `followUser` | PDS, OFF |
 | Discover: search, filter by kind, popular or recent, Track this too (held as on a tracker's page, §6.6), report | `loadDiscoverTrackers`, `screens/friends/trackToo.js#trackThisToo`, `openReport` | AV |
 | Your own items while the AppView is dark | `hooks/useFriendsFeed.js#useOwnItems` over `feedItem.js#myFeedItems` (public, non-space entries; `includeUnlisted` keeps the rest), merged with `friendsFeed.js#mergeOwnItems` | OFF |
 | Your own logged entry: Public or Off your profile, delete with Undo | `setEntryVisibility`, delete per §2.3 | OFF |
-| Activity permalink `/activity/:did/:rkey` (cold: entry, its tracker, profile from the PDS) | `feedItem.js#feedItemFromRecords`, `hooks/useActivityItem.js` → `{ uri, item, loading, failed, busy, retry }`: a cold read tied to its entry, loading until it answers, `failed` (no answer: Try again, read again once back online) told apart from gone (`utils/trackerPage.js#remoteReadFailure`); `getRecordFromPds` ×2, `getProfiles` | PDS |
+| Activity permalink `/activity/:did/:rkey` (cold: entry, its tracker, profile from the PDS) | `feedItem.js#feedItemFromRecords`, `hooks/useActivityItem.js` → `{ uri, item, loading, failed, refused, cut, confirm, busy, retry, open }`: a cold read tied to its entry, loading until it answers, `failed` (no answer: Try again, read again once back online) told apart from gone (`utils/trackerPage.js#remoteReadFailure`); `getRecordFromPds` ×2, with the owner's `getProfiles` beside them | PDS |
+| A member's check-in in a group (the space-form permalink): "Open this group?" first for a group that isn't yours (`confirm`, `open()`, `SpaceLinkConfirm`); then the entry and the tracker it names, each read as one record (`/spaces/read`'s `record`, `com.atproto.space.getRecord` on that member's host; a backend without it lists that one collection). A read cut short for good says "This check-in can’t be opened here" / "Its owner has more in this group than [App name] can read at once." (`cut`, with Try again); spaces off on this account says it can't be opened here with no Try again (`refused: 'unsupported'`, never the confirm); the spaces check unanswered says "Couldn’t check whether groups work here" with Try again; a named refusal says why | `useActivityItem` over `spaceService#readAcrossMembers` with `{ dids, record }`, `readCutShort`; `spaceStore#spaceLinkState`, `confirmSpaceLink`, `refreshSpaces`; `spacesView#activityFailWords({ offline, cut, refused, gate, group })`, `spaceGate`, `remoteSpaceWhy` (`friends/Activity.jsx`) | BFF |
 | Signed out, the activity page (a public page): the card and its replies read only, no Like, reply field, privacy sentence or More on the card or a reply; the replies are a figure there too, since the thread is always open; "No replies yet." only once the AppView has proven live. Back is the owner's profile (none when no account has the handle, and its card then offers "What is [App name]?"). The tab: "<h1> · [App name]" | `FriendCard` with `mod={null}` and `replies: { count, readOnly: true }`, `FeedThread` (its signed-out branch, `useFriendsAppView().live`); `usePublicBack({ href: profilePath(owner), label: 'Profile' })` (the permalink's actor until it resolves); `UnresolvedLink`'s `action`; `useDocumentTitle` | PDS, AV |
 | Dark state copy ("Not switched on yet") | `useFriendsAppView()` (§3.1): an empty answer is a fact only once the AppView is proven live | |
 | "You follow them on Bluesky" card (DD5) | `hooks/useFriendsBluesky.js` (§3.18), `friends/BlueskyCard.jsx` | PDS, AV |
-| Groups and challenges strip, and the featured challenge ("214 people in, including Jonas") | `hooks/useFriendsGroups.js` (`useHomeChallenges`, `useFeaturedChallenge`, `utils/friendsGroups.js#challengeEntries`, `featuredFromDiscovery`); `friends/GroupsStrip.jsx` on `useChallengeBoard` | OFF, AV |
+| Groups and challenges strip, and the featured challenge ("214 people in, including Jonas"). Groups of both kinds: an app-made one you're in, a group host's that added the app; never one closed to you, switched off or no longer listing you. Names: an app-made group's descriptor name, else "A private group"; a hosted group's host name, its handle, else "A group" (the last ones known survive an answer that leaves them out). The strip's note leads with `groupsNoteLead` | `hooks/useFriendsGroups.js` (`useHomeChallenges`, `useFeaturedChallenge`, `groupName`, `utils/friendsGroups.js#challengeEntries`, `featuredFromDiscovery`, `stripGroups`, `groupTileWords`); `friends/GroupsStrip.jsx` (`useStripGroups` over `useSpaces`' `labelsBySpace`, `refusedBySpace`) on `useChallengeBoard`, with `groups.js#rankedBoard` | OFF, AV |
 | A failed read says so, with Try again | `screens/friends/ReadFailed.jsx` (the feed, an older page, people search, a thread, notes, notifications, a challenge's board, a group's standings, challenges and members), `useRetryFocus` | AV |
 
 ### 6.10 Someone's profile (P5.2)
@@ -1794,7 +2123,7 @@ viewer makes too, with no viewer DID.
 | Head: avatar, name, bio (custom profile wins field by field), level and flair, supporter badge | `getProfiles`, `getRecordFromPds(did, TRACKER_COLLECTIONS.profile, 'self')`, `effectiveProfile`, `useUserLevel`, `loadSupporterSet` | PDS, AV |
 | Follow, followers and following counts and lists | `followUser`; `loadFollowCounts`, `loadFollowerDids`, `loadFollowingDids`, `getProfiles` (count = max of the AppView count and the list length; your own following = `follows.length`) | AV |
 | Activity, paged; cards grouped by check-in | `loadUserFeed`; `useFriendsOccurrences` (§3.15) | AV, PDS |
-| Their week and check-in streak (the streak only when their `preferences.showStreak`) | `hooks/usePeopleWeek.js` (their week from `loadUserFeed`, AV), `hooks/usePeopleStreak.js` (their check-ins off their PDS); `utils/friendsProfile.js` (`trackerTile`, `bestStreak`, `streakWords`) | AV, PDS |
+| Their week and check-in streak (the streak only when their `preferences.showStreak`) | `hooks/usePeopleWeek.js` → `{ byTracker, loading, partial }` (one lean read, `feedService.loadUserWeek`, of their public entries since Monday, so the figures don't depend on how far the Check-ins tab paged; `partial` past 1000 rows, and the tiles then say "lately"), `hooks/usePeopleStreak.js` (their preferences, then their check-ins and each check-in's newest occurrences off their PDS; only answers are cached for the session: a 400 or 404 is no streak, any other failure is asked again on the next visit); `utils/friendsProfile.js` (`trackerTile`, `bestStreak`, `streakWords`) | AV, PDS |
 | Their public trackers, Track this too | `loadPublicTrackers`; `screens/profile/PublicTiles.jsx` over `screens/friends/trackToo.js#trackThisToo` (§3.4) | AV, OFF |
 | Invite to a challenge | the challenge create flow with the invitee | |
 | Report, block, unblock; blocked state hides everything. Someone who blocked you: "This profile isn't available", and their week, streak and level aren't read; a block read that failed holds every part on its failed state, with Try again | `openReport`, `blockUser`, `unblockUser`, `blocks`; `useBlockedBy(viewerDid, owner)` (§3.2) | OFF, BFF, AV |
@@ -1802,20 +2131,32 @@ viewer makes too, with no viewer DID.
 | Load all of it in one place | `hooks/useUserProfile.js` (adds `failed: { counts, feed, trackers, people }`, `retry()`, `olderFailed`), `hooks/useProfiles.js` | |
 | Signed out (a public page): the same reads, with no viewer, so no block applies. No Follow in the head or on the people lists, no Track this too and no tile menus (the loading tiles take a bare tile's height), More holds only Open on Bluesky ("More for Mira Okafor: open on Bluesky"), and Share moves up beside it. The Check-ins cards read only: the likes a figure, Replies still opens the check-in on a phone and the read-only thread inline on desktop. A tab press replaces the address. Back pops when pushed; opened cold it is the landing's link on a phone and none on desktop. Your own DID or handle is just a profile. The tab: "Mira Okafor · [App name]", "Followers · Mira Okafor · [App name]", "Can’t find this account · [App name]" | `useBlockedBy(null, owner)` (known at once); `FollowButton` draws nothing; `PublicTile` has no action, `.tileSkeletonsBare`; `FriendCard` with `mod={null}`; `TabLink` with `replace` (carrying `FIRST_OF_VISIT` when not pushed); `usePublicBack(null)`; no `isMe` without a session; `useDocumentTitle` | PDS, AV |
 
-### 6.11 Groups and challenges (P5.3, P5.4, P6.10)
+### 6.11 Groups and challenges (P5.3, P5.4, P6.10, D-24)
+
+Two kinds of group sit side by side (D-24): the ones this app made, and the
+Open Social groups you're in on a group host. On screen a group is a private
+group (or, once a host's admins open it, one open to anyone), never a space.
 
 | Capability | Calls | Mode |
 |---|---|---|
-| List: all, mine, joined; lifecycle, what it ranks, goal, window, days left, your standing, your tracker | `hooks/useChallengeList.js`, `useGroupRows` and `useGroupBoard` (`hooks/useGroups.js`); `challenges`, `participations`, `getRecordFromPds` for joined, `challengeLifecycle`, `rankDescriptor`, `challengeSelfProgress`; `challengeView.js`, `groups.js` | OFF, PDS |
-| A challenge: head ("Public challenge · 214 people"), your standing and pace, the field | `useChallengeRecord`, `challengeSelfProgress`, `useChallengeBoard` (public standings §3.17, groups `useSpaceLeaderboard`), `useChallengePeople` | OFF, AV, NET |
-| Join: your compatible tracker by default, or a copy (D-3); offered only once `useOwnRecords()` is `known` (else whether you're in it isn't known) | `joinChallenge`, `joinChallengeByClone`, `compatibleTrackers` | OFF |
+| Your challenges: all you made or joined; lifecycle, what it ranks, goal, window, days left, your standing ("3rd of 6", else your own figure), your tracker. A joined one in a group that isn't yours waits for Open on its page (`'confirm'`, never a spinner: "It’s in a group you haven’t opened here yet. Open it to see it."), one gone or out of reach says so (`groups.js#unreadChallengeWords`); "No challenges yet" only once your own records are known (`screens/groups/OwnUnknown.jsx`) | `hooks/useChallengeList.js` → `{ items: [{ uri, challenge, participation, tracker, mine, state: 'ready' \| 'loading' \| 'confirm' \| 'missing' \| 'unreachable' }], loading }`, over `useChallengeRecord#readChallenge` (`getRecordFromPds` for a public one, `useGroupsChallenges#loadGroupChallenges` for one in a group) and `spaceStore#spaceLinkState`; `challengeLifecycle`, `rankDescriptor`, `challengeSelfProgress`, `useGroupBoard`, `groups.js#rankedBoard`, `standingFor`; `challengeView.js`, `groups.js` | OFF, PDS, BFF |
+| Private groups (only where spaces work), both kinds, sorted yours, joined, added hosted, not added, closed last: an app-made group's members and its combined total without a target (D-9, "268 km together"; none for an average or a latest figure); a hosted group by its handle and count, "Not added yet", "Didn’t finish adding"; "Nothing running yet" only after its challenges were read; no member count from a read in part. "No private groups yet" only once `ownListing` is `'ready'`, else a loading row, or "Couldn’t load your groups." with Try again. One privacy note (`groupsNoteLead`, then `notEncrypted`) | `hooks/useGroups.js#useGroupRows` → `{ supported, status, groups, busy, hosted, lookup }` (each row adds `members`, `memberList`, `membersPartial`, `refused`, `challenge`, `challenges`, `challengesState`, `challengesPartial`; names from `spaceStore#loadSpaceLabel`, people from `loadMembers`, challenges from `loadGroupChallenges`, a partial read asked again with `force`); `groups.js#sortGroupRows`, `togetherWords`; `spacesView#groupsListState`, `groupListLine`, `shownMemberCount`; `spaceStore#refreshSpaces({ force: true })` for Try again (`groups/Groups.jsx`) | NET |
+| Look your groups up on the group host (per device): "Your groups on opensocial.fyi", Look them up, described by `SPACE_COPY.hostedLookUp` (and why not, offline); on, the hosted part waits while the host is read, says when it failed (Try again), and when the host listed more than were read | `spaceStore#lookUpHostedGroups`, `refreshHosted`; `spacesView#hostedLookUpTitle`, `hostedLookUpWords`, `hostedReadWords` | NET |
+| A group's page (`?group=<space uri>`), by `useGroup`'s status: `loading`; `confirm` (a link not in your list: "Open this group?", nothing read until Open it; focus then goes to the new page's `<main>`); `error` (Try again); `refused` (the code's words, and Delete what I wrote when the store holds your records in a group closed to you, saying how many first; not offered again once `cleared` has it); `invitee` ("You were added to …", Join); `ready` | `hooks/useGroups.js#useGroup(uri)` → `{ status, refused, group, confirm, join, joining, membersLoaded, retry, … }` over `spaceStore#groupRowFor`, `openGroup`, `joinGroup`, `refreshHostedGroup`, `loadMembers`, `loadGroupChallenges`; `spacesView#groupRefusedPage`, `inviteeWords`, `deleteMyDataWords`; `groups.js#myRecordsIn`, `isClosedCode`; `spaceStore#deleteMyData`; `screens/shared/SpaceLinkConfirm.jsx` (`StatePage`) (`groups/GroupPage.jsx`) | NET |
+| A group's page, ready, made by this app: its challenges with their standings (your place, ranked rows, the combined total without a target; the note under each board says what its figures are, "Totals in km", "Averages in km", "Latest figures in kg"), a member's row opening their tracker in the group, else their profile; Start a challenge here for anyone who can write in it; who is in it and, for its owner, who was added and hasn't joined yet with Copy invite link (`SPACE_COPY.inviteSend`); for the owner Add people, Remove, Delete the group and, for one never named, Name it | `useGroupBoard(challenge, myDid)` (over `useSpaceLeaderboard`, §1.3) with `spacesView#groupBoardRows`, `boardLine`, `groups.js#boardNote`, `togetherWords`; `groups.js#splitMembers` (only `joined: false` goes under "Added, hasn’t joined yet", `ADDED_NOT_JOINED`), `profilesByDid`, `spacesView#memberRoleWords`; `spaceStore#addMember`, `removeMember`, `deleteGroup`, `nameGroup`; `spacesView#deleteGroupWords` | NET |
+| A group's page, ready, on a group host: added and private, its challenges, Start a challenge here, the host's roster and Open the group's site; added and open to anyone, the same without Start (`SPACE_COPY.hostedOpen` in the note); not added yet, Add [App name] to this group for a member who holds `space.create`, else who can and the site; one whose add didn't finish, Add [App name] again for whoever may, with how it went beside it; one the host hasn't answered for waits, then says it didn't reach the host, with Try again. Never Add people or Delete: its admins run it | `spaceStore#addAppToGroup`, `refreshHostedGroup`; `spacesView#hostedStateWords`, `addAppRefusedWords`, `groupKicker`, `groupPlace` | NET |
+| A board read in part (some members couldn't be read: a server that didn't answer, the call budget, a writer list cut short): the members heard from with their figures and no rank, bar or total, yours first, under "Not every member could be read, so someone may be missing. Places show once they can be." with Try again; the challenges list and the members list in part say so the same way ("…so a challenge may be missing.", "…so someone may be missing."), and one line for both when the list and a board are in part | `screens/groups/HeardFrom.jsx` over `spacesView#heardFromRows`, `partialBoardWords`; `partialChallengesWords`, `partialMembersWords`, `partialGroupPageWords`; `groups.js#rankedBoard` | BFF |
+| One privacy note per group page: the lead for the group's kind (`groupPrivacyLead`: `SPACE_COPY.ownGroupLead`, or `hostedLead` for a group host's), then `notEncrypted` | `utils/spacesView.js#groupPrivacyLead` | |
+| A challenge: head ("Public challenge · 214 people", "Private group · 6 people", or "Group · …" with a globe for one its host's admins opened to anyone; `groups.js#eyebrowFor`), your standing and pace, the field (public standings §3.17; a group's from the members' repos, partial as above); in a group that isn't yours, "Open this group?" first (`SpaceLinkConfirm`); where spaces don't work here, "This challenge can’t be opened here" (or Check again), never the confirm | `useChallengeRecord` (with `readState(uri)`: `'unread'` only while the group waits for Open; a read that gave up waiting for the spaces store is `'unreachable'`, with Try again), `challengeSelfProgress`, `useChallengeBoard` (public, or `useGroupBoard`), `useChallengePeople`, `useTrackerClock({ tick: false })`; `groups.js#eyebrowFor`, `readingOf`, `boardNote`; `spaceStore#spaceLinkState`, `confirmSpaceLink`, `groupRowFor`, `refreshSpaces`; `spacesView#unreadSpaceWords`, `remoteSpaceWhy`, `hostedStandingsLead`, `heardFromRows` (`challenge/Challenge.jsx`) | OFF, AV, BFF |
+| A challenge in a group closed to you: its standings and notes say the group isn't open to you, by code, with no Try again | `spaceStore#isSpaceClosed`, `spacesView#closedGroupWords` (`StandingsBlock`, `Notes`'s `closed`) | |
+| Join: your compatible tracker by default, or a copy (D-3); offered only once `useOwnRecords()` is `known` (else whether you're in it isn't known). In a group host's group the note opens with `SPACE_COPY.hostedLead`, then what joining shows to everyone who can read the group | `joinChallenge`, `joinChallengeByClone`, `compatibleTrackers`; `groups.js#joinModel`; `spacesView#joinPrivacy`; `spaceStore#isSpaceClosed`, `groupRowFor` (`challenge/JoinSheet.jsx`; no second toast after a closed-group refusal) | OFF |
 | Leave, edit (owner), delete (owner) | `leaveChallenge`, `updateChallenge`, `deleteChallenge`; `utils/challengeEdit.js` (`editModel`, `editFields`, `leaveModel`, `othersJoined`) | OFF |
-| Invite on Bluesky (public) or add members (space) | `shareText#challengeInvitePayload`, `resolveDidToHandle`, `openBskyCompose`; `addMember` | NET |
+| Invite, by `groups.js#inviteMode(space, myDid)`: `'public'` a Bluesky post that mentions them; `'add'` (a group you made) add them; `'link'` (an app-made group someone else made) pass its link on ("Only the person who made the group can add people. Someone they’ve added joins from its link."); none in a group host's group | `shareText#challengeInvitePayload`, `resolveDidToHandle`, `openBskyCompose`; `spaceStore#addMember`; `spacesView#groupDoneWords`; `friends/share.js#copyLink` (`challenge/InviteSheet.jsx`) | NET |
 | Invited people with their level | `resolveDidToHandle`, `useUserLevel` | PDS, AV |
-| Notes on a challenge | `hooks/useChallengeNotes.js`: everyone's from the AppView (`loadEngagement`, public) or across the group (`readAcrossMembers`, space), yours at once (`postComment({ subjectCollection: TRACKER_COLLECTIONS.challenge })`); `utils/groupsNotes.js` | OFF, AV, BFF |
+| Notes on a challenge | `hooks/useChallengeNotes.js` → `{ notes, loading, failed, refused, retry, retrying, busy, post }`: everyone's from the AppView (`loadEngagement`, public) or across the group (`readAcrossMembers`, space; a refusal is a failure, never "no notes"), yours at once (`postComment({ subjectCollection: TRACKER_COLLECTIONS.challenge })`); `utils/groupsNotes.js` | OFF, AV, BFF |
 | Report a challenge | `openReport` | BFF |
-| Create from a tracker or from scratch; name, emoji, description, dates, where it runs, invitees, visibility; then compose the invite | `groups/NewChallenge.jsx`: `utils/groups.js#challengeFields` (over `challenge.js#templateFromTracker`), `draftBlocker`; `createChallenge`; `useActorSearch` | OFF |
-| Groups: New group (`/friends/groups/new-group`, `createGroupSteps`); a group's page (`?group=`): members add and remove, delete the group, name one never named, the group total without a target (D-9) | §2.20; `groups/GroupPage.jsx` over `hooks/useGroups.js#useGroup`, `useGroupBoard`, `addMember`, `removeMember`, `deleteGroup`, `nameGroup`, `utils/spacesView.js` | NET |
+| Start something together (`/friends/groups/new`): from a tracker or from scratch; name, emoji, description, dates, who it is for (a public challenge or a private group: one you can write, either kind, or a new one), invitees; then compose the invite. Create needs a connection only to make a new group or add people to one you made; otherwise the challenge and your joining it queue, and the done screen says members can open it once it syncs | `groups/NewChallenge.jsx`: `utils/groups.js#challengeFields` (over `challenge.js#templateFromTracker`), `draftBlocker`, `groupChoices`, `createNeedsNet`, `createNetWords`, `takePartWords`, `inviteMode`; `createChallenge`, `joinChallenge`, `joinChallengeByClone`; `spaceStore#useWritableGroups`, `createGroupSteps`, `addMember`, `loadSpaceLabel`; `spacesView#pickedGroupLead`; `useActorSearch` | OFF, NET |
+| New group (`/friends/groups/new-group`): name, about, people; made step by step and finished from where it stopped (`failed`, `pending`); after a failed create it lists your groups again to tell a group that wasn't made from an answer that was lost; where spaces don't work, why | `spaceStore#createGroupSteps`, `refreshSpaces`, `getSpaceState`; `spacesCreate.js#groupMembersToAdd`; `spacesView#newGroupProblem`, `newGroupWhy`, `afterFailedCreate`, `halfMadeWords`, `groupRowWords`, `spaceGate` (`groups/NewGroup.jsx`, made over the network, not queued) | NET |
 | Bound tracker not public: say past entries keep their old visibility | §2.3 note | |
 | Signed out (a public page, both addresses): the hero, Standings (honest while the AppView is dark), the people it invites and the invite-only line, the notes read only (no field, no per-note More, no line under them). No Share, More, sync words, foot, Invite or "Join it to add a note.", and none of its sheets. On a phone the page no longer fills the screen (the public foot follows it); on desktop a rail holding only Invited takes that card's heading as its name. A challenge that can't be shown offers "What is [App name]?" (left out where the back slot is that link) in a visitor's words, never Remove; one in a space says it can't be shown. The tab: "<name> · [App name]" ("Challenge · [App name]" until it shows) | `useChallengeBoard`; `Notes` (`poster` false); `JoinSheet`, `InviteSheet`, `EditSheet` and the confirm sheet not mounted; the maker's `useProfiles` read (only for Report's words) skipped, and the loading test doesn't wait on the store; `.screen` dropped; `usePublicBack(null)` handed to `SolidHero` as it comes; `Unavailable`, `UnresolvedLink`; `useChallengeRecord`'s `members`; `useDocumentTitle` | PDS, AV |
 
@@ -1838,9 +2179,10 @@ viewer makes too, with no viewer DID.
 | Theme: System, Light, Dark | `hooks/useSettingsTheme.js`: `setTheme`, `savePreferences({ theme })` | OFF |
 | Haptics (where supported) | `setHaptics`, `isHapticsSupported` | OFF |
 | Blocked accounts (a row's shape while a snapshot's load is on its way and it holds no blocks; "Your blocks didn't load" after a failed load) | `blocks`, `getProfiles`, `unblockUser`, `useOwnRecords` | OFF |
-| Private spaces and groups (`/settings/spaces`: which gate failed, check again, your personal space and its trackers, your groups) | §2.20; `settings/Spaces.jsx`, `hooks/useSpaceSettings.js`, `utils/spacesView.js` | NET |
+| Private spaces and groups (`/settings/spaces`): whether spaces work here and, when not, which gate failed in plain words, with Check again only where a check could change it; Just you (your personal space, made on demand, and its first few trackers); Groups of both kinds, sorted as Groups and challenges, a closed one saying so, no member count from a read in part; the group host lookup on or off (what it tells which host beside it); how many trackers this device still shows from spaces it can't read now; the alpha sentence, the wide-grant line under `SPACE_SCOPES=wildcard`, then `notEncrypted` once. "No groups yet." only once `ownListing` is `'ready'`, else a loading row or "Couldn’t load your groups." with Try again | §2.20; `settings/Spaces.jsx` over `hooks/useSpaceSettings.js` → `{ gate, personal, groups, hosted, lookup, setLookup, lookUpWords, wildcard, recheck, said, checking, makePersonal, making, online }` (`spaceStore#refreshSpaces({ force: true })`, `ensurePersonalSpace`, `setHostedLookup`); `spacesView#spaceGate`, `recheckWords`, `groupsListState`, `groupsNoteLead`, `spacesGroupLine`, `heldKind`, `heldSpacesLine`, `hostedLookUpTitle`, `hostedReadWords`, `wildcardWords`; `groups.js#sortGroupRows` | NET |
+| The Private spaces row's value: "Just you", "2 groups", "Not available" (nothing while the check is out or had no answer); on You only where spaces work | `spacesView#spacesRowValue(useSpaces())` (`settings/SettingsRows.jsx`) | |
 | Auto-share switch for every tracker | `setAutoShareEnabled` | OFF |
-| Supporters: monthly or yearly checkout, manage, Patreon, status, return toast (P6.15) | §3.11; `hooks/useSupportInfo.js`, `useSupportReturn` | BFF |
+| Supporters: monthly or yearly checkout, manage, Patreon, status, return toast (P6.15). The sheet reads the status again as it opens ("Checking your supporter status") and offers Monthly and Yearly only once it is known; no answer says "Your supporter status didn’t load." with Try again, announced once per failed read | §3.11; `hooks/useSupportInfo.js` (`known`, `retry`, `beginCheckout`), `useSupportReturn`; `utils/youSettings.js#supportOfferState`, `SUPPORT_UNKNOWN_WORDS` (`settings/SettingsRows.jsx`) | BFF |
 | Invites (`/settings/invites`): share or copy your link, post the invite, how many joined, the ladder; accept or decline an invite (P6.15) | `settings/Invites.jsx`: `hooks/useReferralStats.js` (`readReferralCount`), `utils/referrals.js#invitesModel`, `shareText#referralInvitePayload`, `openBskyCompose`, `screens/friends/share.js`; the invite prompt `hooks/useReferralInvite.js` (`settings/ReferralSheet.jsx`, first run's profile step): `acceptReferral`, `declineReferral`, `followUser` | AV, NET, OFF |
 | Download my data (P6.17) | `exportAllJson(state)` over `exportDocument` (every record kind), `downloadFile` | |
 | Agent access, a row on the Settings page opening `screens/settings/AgentSheet.jsx`: copy the instructions, download `SKILL.md`, how many trackers they name (never one in a space; the note says how many are left out) | `buildAgentInstructions`, `buildSkillFile` through `downloadFile`, `loggableTrackers`, `spaceTrackersLeftOut` with `utils/youSettings.js#agentSpaceWords`; `resolvePdsEndpoint` best effort, capped at 4 s (without it the file says how to resolve the PDS) | PDS |
@@ -1859,7 +2201,7 @@ never lose an answer):
 | 1. Ideas (D0a): what to keep track of, from the ideas or typed | `onboarding/IdeasStep.jsx` over `utils/firstRunIdeas.js` (`IDEAS`, `ideaGroups`); a typed one `customIdea`, `findIdea` | |
 | 2. You: how friends see you (use Bluesky, import and edit, or start fresh), and a pending invite (accept, with an optional follow, or decline); left out on a replay that already has a profile and no invite | `onboarding/ProfileStep.jsx` with `hooks/useReferralInvite.js` (`pendingReferrer`, `acceptReferral`, `declineReferral`, `getProfiles`); `FirstRun.jsx` reads `firstRunProfile.js#probeBskyProfile` (NET) and holds the draft (`useProfileDraft`) | OFF, NET |
 | 3. Setup (D0b): when to check in, and who sees each one | `onboarding/SetupStep.jsx` (`firstRun.js#CHECKIN_TIMES`, `checkinSetup.js#PRIVACY_LINE`, `reminders.js#deviceReminds`); `FirstRun.jsx`'s `firstRun.js#planCheckins`, `startTimes`, `startVisibility` | |
-| Finish ("First check-in", "Not now", or "Done" with no check-in): the profile, the trackers, the Morning and Evening `times` check-ins with this device's times, then done | `commitOnboardingProfile` with `profileWrite`; `seedOnboarding([item], [])` for each of `seedItemsFor(…)`, one at a time, skipping ideas already tracked or seeded by an earlier try; `createCheckin` (or `updateCheckin` on a replay), `setCheckinDevice` (`checkinWrites`, `deviceTimesWrite`); `completeOnboarding()`; it opens the check-in, Home, or the shared link first run opened on | OFF |
+| Finish ("First check-in", "Not now", or "Done" with no check-in): the profile, the trackers, the Morning and Evening `times` check-ins with this device's times, then done | `commitOnboardingProfile` with `profileWrite`; `seedOnboarding([item], [])` for each of `seedItemsFor(…)`, one at a time, skipping ideas already tracked or seeded by an earlier try; `createCheckin` (or `updateCheckin` on a replay), `setCheckinDevice` (`checkinWrites`, `deviceTimesWrite`); `completeOnboarding()`; it opens the check-in, Home, or the shared link first run opened on (a replace carrying `nav.js#keepVisit`, §5.7) | OFF |
 | Who sees what: D0b's "Who can see each one", no more (no "How your data works" disclosure); the three visibility words with the not-encrypted sentence are the landing's alone (`screens/landing/DataLevels.jsx`) | copy | |
 | Stays open while trackers seed | latch with `openOnboarding()` on mount; `closeOnboarding()` at the end | |
 
@@ -1881,13 +2223,13 @@ never lose an answer):
 
 | Capability | Calls | Mode |
 |---|---|---|
-| Running clock anywhere: elapsed, the category, Stop, open its tracker (P6.4) | `app/RunningClock.jsx`: `useClock`, `useTrackers` (its tracker), `stopClockWithToast`, `setClockCategory`; a space clock says "Only on this device" (`isLocalClock`) | OFF |
+| Running clock anywhere: elapsed, the category, Stop, open its tracker (P6.4) | `app/RunningClock.jsx`: `useClock`, `useTrackers` (its tracker), `stopClockWithToast`, `setClockCategory`; a space clock says "Only on this device" (`isLocalClock`); on a tracker whose group is closed to you the category is words, not a select, and Stop still works (`spacesView#closedLockOf`, §2.8) | OFF |
 | Double-stop toast and resolve | `useTimerConflicts` (§5.3), `resolveTimerConflict` on the tracker's page | OFF |
 | Level-up toast | §5.3 | OFF |
 | Goal-met and streak celebrations | §5.3 | |
-| Sync status | `useSync`, `app/SyncStatus.jsx` over `app/syncWords.js` (§5.3) | |
+| Sync status, held private changes by why | `useSync`, `app/SyncStatus.jsx` over `app/syncWords.js` and `syncStore#heldWords` (§5.3) | |
 | Report and block from any person, tracker, entry, reply, note or challenge (P6.12; never signed out, where `reportItem` has no viewer, §5.7) | `openReport` target `{ type: 'account' \| 'tracker' \| 'entry' \| 'comment' \| 'challenge', did, uri?, collection?, handle?, name?, label?, noun? }` (`noun: 'note'` for a note on a challenge; menus build it with `screens/moderation/items.jsx#reportItem`), `submitReport`; Block through `screens/moderation/block.js#blockWithUndo` (`blockUser`, Undo, focus to the toast's Undo), its words `utils/moderation.js#blockWords`, a person named by `personWords` | BFF, OFF |
-| Bluesky composer: edit message, remove mentions, link card, copy link, post, skip on first run (skips that one post only; only a post marks the tracker shared) (P6.14) | `app/Composer.jsx` over `hooks/useBskyCompose.js`: `sendComposedPost`, `markTrackerShared`; `richtext.js#postBudget`, `hostOf`; `utils/shareCompose.js` | NET |
+| Bluesky composer: edit message, remove mentions, link card, copy link, post, skip on first run (skips that one post only; only a post marks the tracker shared) (P6.14); anything in a space is refused a second time, with a toast by where it is ("That’s in a private group, so it isn’t posted to Bluesky.") | `app/Composer.jsx` over `hooks/useBskyCompose.js`: `sendComposedPost`, `markTrackerShared`; `richtext.js#postBudget`, `hostOf`; `utils/shareCompose.js` (`composeBlocker`, `spaceRefusedToast`, `payloadPlace`) | NET |
 | Empty, loading, error, offline, syncing states (P6.18) | `status`, `retrying`, `loadedAt`/`settledAt` (`trackerPage.js#missingState`, `screens/shared/LoadNotice.jsx`, `screens/shared/MissingRecord.jsx`), `refused` (`wasRefused`, `useClaimRefused`), `useOwnRecords`, `useLoadRetry`, `useLoadErrorCard`, `useRetryFocus`, `screens/friends/ReadFailed.jsx`, `useFriendsAppView`, `useSync` and `app/syncWords.js` | |
 | An overlay that can't open (offline, its code not cached) | `app/OverlayHost.jsx`'s error boundary closes it with a toast (§5.3) | |
 | Focus after a route change, and back to the opener on Back | `app/useRouteFocus.js` (§5.3) | |
@@ -2071,7 +2413,13 @@ Imports to preserve that cross module boundaries:
 `hooks/useOwnRecords.js#ownRecordsNow` (a service importing a hook module, as
 `feedService` does with `useUserLevel.js#primeUserLevels`);
 `state/trackerStore.js` subscribes to `spaceStore` and imports `shareStore`,
-`syncStore`, `toastStore`, `outbox`, `checkinDevice` and `uiStore`;
+`syncStore`, `toastStore`, `outbox`, `checkinDevice` and `uiStore` (and
+`utils/spacesView.js#groupRefusedWords` for the closed-group toast);
+`state/spaceStore.js` reads `services/spaceService.js`, never
+`trackerStore`, and imports `toastStore`, `syncStore#getSync`,
+`oauth-client-backend.js#normalizeCapabilities`, `utils/spacesCreate.js` and
+`utils/spacesView.js#addAppRefusedWords`; `utils/homeModel.js` and
+`utils/boardTiles.js` import `utils/spacesView.js#spaceRowWord`;
 `state/checkinDevice.js` imports `services/pushService.js` (sign-out drops the
 push subscription). `state/` never imports `app/`.
 
@@ -2446,17 +2794,23 @@ visibility) and D-21 (a yes/no "No" is a recorded 0) in `decisions.md`.
 `scripts/preview/shoot.mjs` (its `README.md` has every flag, target and
 variant): the dev server spawn (vite with `VITE_BACKEND_URL=<origin>/__bff`,
 so no CORS), the same-origin fake BFF (`/oauth/session`, `/oauth/login`,
-`/oauth/proxy`, `/oauth/upload-blob`, `/spaces/read`, Stripe and
-moderation stubs), the in-memory fake PDS (a new collection needs no harness
-change: add rows to `fixture.records`), the space fakes (`--spaces`), the
+`/oauth/proxy`, `/oauth/upload-blob`, `/spaces/read`, `/groups/host`, Stripe
+and moderation stubs), the in-memory fake PDS (a new collection needs no
+harness change: add rows to `fixture.records`; its DID document names a host
+that answers `getLatestCommit`, so the head gate runs in shoots), the space
+fakes (`--spaces`, `scripts/preview/spaces.mjs`: the October 29 alpha PDS,
+`/spaces/read` with its one-record form and failure codes, `/groups/host`
+and an Open Social host, over the backend's own `checkProxyCall`,
+`validateReadRequest`, `buildCapabilities` and group host client), the
 off-origin stubs (images as a 1×1 GIF, other DIDs resolve to nothing, and
 Supabase unset so every AV read is empty unless `--social` lights a fake
 AppView built from the consumer's own mapper), session and snapshot seeding,
 the failure checks (any `console.error`, `pageerror`, the Vite overlay, an
 empty `#root`, a failed step, a page that scrolls sideways), and the steps
 and flags its README lists: the `--click`, `--type`, `--press`, `choose:`,
-`--goto` and `--absent` (a control that must not show: an exact name,
-`~part` or `re:<pattern>`) steps; `--size phone|desktop|both|wide`,
+`--goto`, `--resync` (the `online` event, noting how often the head was
+asked and how many public reads the load made) and `--absent` (a control
+that must not show: an exact name, `~part` or `re:<pattern>`) steps; `--size phone|desktop|both|wide`,
 `--theme`, `--os`, `--now`, `--clock`, `--tz`, `--variant`, `--all`,
 `--expect`, `--expect-path` (the address a target must end at, compared
 decoded), `--list` (print the names, paths and screen keys without
@@ -2464,8 +2818,17 @@ shooting), `--tag`, `--out`, `--keep`, `--verbose`; and state flags such as
 `--logged-out`, `--booting`, `--offline`, `--preload`, `--cold`,
 `--first-load`, `--appview`, `--pds error|hold[:<who>]` (the people's PDS
 failing or held), `--fail-writes`, `--report`, `--stripe`, `--referral`,
-`--referrals`, `--share`, `--bsky-profile`, `--unread`, `--spaces` and
-`--social`.
+`--referrals`, `--share`, `--bsky-profile`, `--unread`, `--spaces [words]`
+(fixture words such as `invitee`, `refused`, `partial`, `cut`, `timeout`,
+`budget`, `unreachable`, `returning`, `opened`, `own-challenge`, and at most
+one gate: `not-granted`, `signin-refused`, `wildcard`, `pds-off`, `scope`),
+`--groups error|hold|truncated|slow` and `--social`. Under `--spaces` the
+shortcuts `space:<Tracker|Challenge>`, `group:<Name>` and
+`space-entry:<Person>/<Tracker>` look the space fixture's records up. The run
+fails on any `com.atproto.simplespace.*` call, an unfiltered `listSpaces`, a
+proxy call or a `/spaces/read` or `/groups/host` request the real backend
+would refuse, a public record that names a space, and a write into a group
+closed to you.
 
 Signed out (`--logged-out`, and `--all`'s signed-out rows) the people's PLC,
 PDS and Bluesky answer from the social fixture with the AppView dark unless
@@ -2552,7 +2915,7 @@ answered and skipped sets matching the entries; no forgiven rest day inside
 either run; generate them from the entries. Device state (the §2.7 keys):
 morning 07:00, evening 20:30, mood window 10:00 to 20:00, Later empty.
 
-Variants (the first seven; `scripts/preview/README.md` "Variants" lists the rest: `depth`, `double-stop`, `journal`, `dashboards`, `connected`, `no-trackers`, `all-archived`, `reminders-off`):
+Variants (the first seven; `scripts/preview/README.md` "Variants" lists the rest: `depth`, `double-stop`, `journal`, `dashboards`, `connected`, `no-trackers`, `all-archived`, `reminders-off`, `uncounted` (a `distinct` connection over the sync's cap, Artists heard), `undated` (a day from another field over the cap, Night walks)):
 
 | Variant | Records | Shoots |
 |---|---|---|
@@ -2568,7 +2931,10 @@ The fixture keeps `preferences.autoShareEnabled: false` and
 `progress.claimedLevel: 99` (keeps the level-up toast off shots), and carries
 `defaultVisibility: 'unlisted'` and `defaultEngagement: 'following'` (D16).
 Under `--spaces` the personal space holds "Resting pulse" (not "Weight", which
-clashes with the public one) and the group is D12's Morning run crew.
+clashes with the public one), the app-made group you made is D12's Morning
+run crew, and the fixture adds groups of both kinds (Rainshadow riders on the
+fake Open Social host among them); `scripts/preview/README.md` "The groups"
+lists them and which word turns on each state.
 
 Social seeds for `--social` (fake DIDs such as `did:plc:preview7friend7mira`):
 Mira Okafor (Evening check-in 20:12: Run 8.4 km, Water 8 of 8, Meditate,
@@ -2615,7 +2981,13 @@ The check scripts now: `scripts/check-checkin.mjs`, `check-checkin-flow.mjs`,
 `check-groups.mjs`, `check-spaces.mjs`, `check-moderation.mjs`,
 `check-sharing.mjs`, `check-referrals.mjs`, `check-reminders.mjs`,
 `check-welcome.mjs`, `check-you.mjs`, `check-glyphs.mjs`,
-`check-social-models.mjs`, `check-preview-social.mjs`, `check-shell.mjs`, and
+`check-social-models.mjs`, `check-preview-social.mjs`, `check-shell.mjs`,
+`check-store.mjs` (the store and outbox run whole against a fake PDS, an
+in-memory IndexedDB and two tabs: connection sync, the clock, the outbox, the
+snapshot, resync, sharing, boot, spaces), `cd backend && npm run check` (the
+reminder schedule, the session lock and restores, the Stripe endpoints, the
+space calls, `/spaces/read` and the group host), `cd jetstream-consumer &&
+npm test`, and
 `scripts/design/check-tokens.mjs` (contrast of every token pair in both
 themes, no hex outside `tokens.css`, the pre-paint script in step) and
 `check-controls.mjs` (keyboard, focus and targets in the gallery). There is

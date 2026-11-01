@@ -11,7 +11,8 @@ Read with:
 
 - `docs/design/plan.md`: the build plan, with checkboxes. Tick items as they land.
 - `docs/design/decisions.md`: the product decisions behind this spec (D-1 to
-  D-23); only D-14, the app name, is still open.
+  D-25); only D-14, the app name, is still open. D-24 puts the app's own
+  groups and Open Social groups side by side.
 - `docs/design/artboards/*.dc.html`: the reference artboards (sources), and
   `docs/design/artboards/png/*.png` (renders of them, regenerate with
   `node scripts/design/shoot-artboards.mjs --out docs/design/artboards/png`).
@@ -74,9 +75,11 @@ on top of these places.
    outline, still to come is a dashed outline. No success green, no failure
    red. People are never coloured (avatars are neutral).
 4. **Say who can see it, plainly.** Any surface that writes or shows data says
-   who sees it in plain words. New trackers start **Off your profile**. Never
-   call anything private or encrypted unless it is in a space, and then show the
-   not-encrypted sentence (§7).
+   who sees it in plain words. New trackers start **Off your profile**. Call
+   something private only when it is in a space (your own, or a group's), never
+   call anything encrypted, and show the not-encrypted sentence beside it
+   (§7). A group is called a group, never a space, and one whose admins
+   opened it to anyone isn't called private.
 5. **No scores on people.** Friends' cards list what someone logged, never
    "3 of 4". Challenge copy names ranks, not people ("4.4 km to 2nd").
 6. **Plain words over jargon.** "An amount", "How precise · fixed once you log",
@@ -453,15 +456,15 @@ the comment at the head of its file names any artboard it borrows from.
 | Check-in done | D3 | `/check-in/:id/done` | Every answer changeable; says what's public; Share to Bluesky beside Done |
 | Trackers, list | D4 | `/trackers` | Grouped by check-in, or by folder (`?group=folder`, where folders are made and edited); one-tap actions; search; archived trackers folded at the foot |
 | Trackers, board | D5, DD3 | `/trackers/board` (redirect `/insights`) | Tiles; inspector on desktop; your boards and their charts in the Board select (`?board=<rkey>`, D-4) |
-| A tracker | D6, DD3 inspector | `/profile/:actor/:nsid/:rkey` and its `/space/…` form (keep) | `…/history` the whole history, `…/log` the page with the log sheet open; someone else's is read only, with Track this too |
+| A tracker | D6, DD3 inspector | `/profile/:actor/:nsid/:rkey` and its `/space/…` form (keep) | `…/history` the whole history, `…/log` the page with the log sheet open; someone else's is read only, with Track this too; one in a group that isn't yours asks first ("Open this group?") |
 | Tracker settings | not drawn | the permalink plus `/edit`, `/edit/:section` | Below |
 | Log something | D4b | sheet over the current route | Today, yesterday or a picked day; opened without a tracker, it asks which first |
 | New tracker | D7–D10, DD4 | `/trackers/new` (keep) | Four steps; previews where it will show; or "Set everything on one page" (not drawn) |
 | First run | D0a, D0b | no route: the gate shows it in focus mode | Three steps (§10.14); ends by offering the first check-in |
 | Friends | D11, DD5 | `/friends` (redirect `/feed`) | Following · All · Discover |
 | A check-in and its replies | D11, DD5 (the thread) | `/activity/:did/:rkey` (keep), or the entry's permalink | The feed card with its thread open |
-| Groups and challenges | D12 | `/friends/groups` (redirect `/challenges`) | |
-| A group | not drawn | `/friends/groups?group=<space uri>` | Its challenges and standings, members, delete |
+| Groups and challenges | D12 | `/friends/groups` (redirect `/challenges`) | Your challenges, Private groups (both kinds, D-24), Starting soon |
+| A group | not drawn | `/friends/groups?group=<space uri>` | The ask for a group that isn't yours; its challenges and standings, members; for its owner Add people, Remove, Copy invite link and Delete; in an Open Social group, Add [App name] to this group |
 | A challenge | D13 | `/challenge/:did/:rkey`; shared links open its record permalink (keep) | Also its `/space/…` form |
 | Join a challenge | D14 | sheet over the challenge | Decision D-3 |
 | Start something together | not drawn | `/friends/groups/new` (redirect `/challenges/new`) | A flow: what it counts, the rules, who it is for |
@@ -471,7 +474,7 @@ the comment at the head of its file names any artboard it borrows from.
 | Edit profile | not drawn | `/profile/edit` | |
 | Settings | not drawn (D16's rows) | `/settings` (keep: Stripe's checkout returns here) | You's rows under headings, plus the few that live only here |
 | Blocked accounts | not drawn | `/settings/blocked` | |
-| Private spaces | not drawn | `/settings/spaces` | |
+| Private spaces | not drawn | `/settings/spaces` | Whether spaces work here and why not, Just you, Groups of both kinds, the group host lookup |
 | Invite friends | not drawn | `/settings/invites` | |
 | Notifications | not drawn | `/notifications` | |
 | Achievements | not drawn | `/achievements` | |
@@ -514,9 +517,10 @@ that sent them (router state `from`), query included
 Built with no artboard, from the primitives (most in Phase 6): the landing,
 sign-in and create account; the running clock and a time tracker's page;
 projects; games; journals with photos; boards and their charts;
-auto-tracking ("From another app"); folders; private spaces and groups;
-notifications; moderation; achievements and the leaderboard; the Bluesky
-composer; supporters and invites; export. Dark mode is §3.3a. What was
+auto-tracking ("From another app"); folders; private spaces and both kinds
+of group, the app's own and Open Social's (D-24); notifications;
+moderation; achievements and the leaderboard; the Bluesky composer;
+supporters and invites; export. Dark mode is §3.3a. What was
 decided while building them is below.
 
 **Amounts outside a check-in** (decided while building P3.8): when a tracker's
@@ -548,7 +552,10 @@ Just you).
   as Thursday" for a one-row session, "Same as Thursday's Squat" when it had
   several. An empty picker says why: every tracker is archived (See archived
   trackers), the rest log themselves or are projects, or there are none (New
-  tracker for both), or the first load failed (Try again).
+  tracker for both), or the first load failed (Try again). Its one privacy
+  sentence names where the entry goes, by where the tracker is (§7;
+  `screens/shared/useEntryPrivacy.js`), and a match's sheets use the same
+  words.
 - **Check-ins list.** On a phone, New check-in and Change the order stack
   full width in one column. Pause check-ins pauses them all until a date; a
   check-in's own page pauses or deletes that one.
@@ -593,7 +600,9 @@ Just you).
   "Show older entries". A photo opens the viewer (Previous, Next, ← and →).
   Edit is the log sheet; Delete has Undo, but an entry with photos asks first
   and has no Undo, everywhere (`utils/entryActions.js`). Up to four photos,
-  none in a private space.
+  none in a space: in place of Add photos the composer says "Photos can’t
+  go in your private space yet." or "Photos can’t go in a private group
+  yet." (`utils/journal.js#spacePhotosWords`).
 - **Boards and charts** (D-4). A board's ⋯ holds Rename, Share to Bluesky and
   Delete; the new-board sheet says a board is kept off your profile. A chart
   is a line, bars by day, week, month or year, a calendar, or one figure,
@@ -609,13 +618,46 @@ Just you).
   JSON), and Delete, which says how many entries go with it. Sharing: who
   sees it, who can like and reply (the five modes, your default marked) and
   posting to Bluesky; off your profile, the opt-in says its posts are public
-  on Bluesky anyway, and a tracker in a space prints the hard stop instead.
-  From another app: what it counts and since when, Change, Bring in past
-  history, and Disconnect (what it counted stays).
+  on Bluesky anyway, and a tracker in a space prints the hard stop instead:
+  Who can see it fixed where it was made ("A private space: just you", "A
+  private group: Crew", "Open to anyone: …" once an Open Social group's
+  admins open it), the note led by its group's kind, then "It can't be
+  moved out." From another app: what it counts and since when,
+  Change, Bring in past history, and Disconnect (what it counted stays).
+  Save writes only what changed and says "Saved, but some changes didn’t go
+  through." when a check-in or folder change was refused; when the
+  tracker's own write is refused the store's toast says why, the edit stays
+  in the form, and nothing says "Saved".
+- **A connection that isn't counting** (`trackerStore#useConnectionNote`:
+  `uncounted`, a count of new values over more records than one read takes,
+  or `undated`, a day taken from another field over the same). Nothing it
+  shows may read as a figure (architecture rule 9): the head says "New ones
+  aren’t being counted." in the figure's place and This week is left out;
+  its Trackers row, board tile, the board's inspector and the settings
+  preview say "New ones aren’t being counted"; Home's desktop ledger leaves
+  its days unmarked and its week column reads "Not counted". Its settings
+  say why and what would work (`settings/connectionNote.js`): "There are
+  too many plays to tell which values are new, so nothing new is counted.
+  Counting how many plays there are would work, but it counts every play,
+  not just new values." for `uncounted`; "There are too many posts to read
+  them all, and each one’s day comes from another field, so nothing new is
+  counted. Leaving “The date it counts on” blank would work." for
+  `undated`. Bring in past history then says "There are too many records
+  to tell which ones are new, so nothing was brought in." ("…to read them
+  all…" for `undated`).
 - **Friends.** Pull down on a phone to read the feed again. Discover lists
   other people's public trackers, searchable and narrowed by kind, each a
   Track this too away. DD5's "You follow them on Bluesky" card hides while
   there is nobody to show (the AppView dark, or none of them here yet).
+  Following says "You don’t follow anyone yet" only once your follows are
+  known: the store has read them, or the AppView answered this session
+  (`utils/friendsFeed.js#followsNobody`). A read of whom you follow, or of
+  your blocks, that failed is "Couldn’t load check-ins" ("The social feed
+  didn’t answer just now.", Try again), never nobody. Show older follows
+  the Following feed's own reads (`feedService#loadFollowingFeed`'s
+  `hasMore`). The groups strip's note is "Only members can open a group and
+  see its standings." (or "Only members can open a group, unless its admins
+  open it to anyone." with an Open Social group in it).
 - **Groups and challenges.** On desktop (D12 draws the phone) the rail puts
   Start something together above Starting soon, so Starting soon arriving
   never moves the primary; Starting soon hides while the AppView has none.
@@ -631,8 +673,213 @@ Just you).
   with a copy offers "Also delete my copy (12 entries)", off by default),
   and Report on someone else's. On desktop its head is a rounded card and
   the board sits beside a rail card for the tracker you count it with.
-  Start something together is three steps; New group is one page, and a
-  group left half made offers Finish it.
+  In a group closed to you, its standings and notes each say why in one
+  line, with no Try again ("This group was deleted.",
+  `utils/spacesView.js#closedGroupWords`). Start something together is
+  three steps; New group is one page, and a group left half made offers
+  Finish it.
+- **Private groups** (Groups and challenges, where spaces work or while you
+  have any) list both kinds of group in one order: yours, the ones you
+  joined, an Open Social group that has added [App name], one that hasn't,
+  and one closed to you last (`utils/groups.js#sortGroupRows`). A group this
+  app made reads who is in it and what it is doing ("3 members · 361 km
+  together", or "Nothing running yet" once its challenges were read). An
+  Open Social group reads its handle first ("rainshadow-riders.opensocial.fyi
+  · 12 members"), or "Not added yet", "Didn’t finish adding", "Its host
+  didn’t answer" or "Can’t be opened here". A closed one reads "Not open to
+  you", "Deleted" or "Switched off" (`spacesView#groupListLine`). With the
+  group host lookup off on this device, one row, "Your groups on
+  opensocial.fyi", offers Look them up, described by "This asks
+  opensocial.fyi which groups you’re in."; once on, the host's part says
+  while it reads, says "Couldn’t look up your groups on opensocial.fyi."
+  with Try again, and says "You’re in more groups on opensocial.fyi than
+  this shows." when the host listed more than were read. "No private groups
+  yet. Start something together and keep it to a group." waits until your
+  own groups were listed whole this session (`spaceStore`'s `ownListing`):
+  until then a "Loading your groups" row, and a listing that didn't come
+  back says "Couldn’t load your groups." with Try again (offline, "Your
+  groups need a connection."). The one privacy note leads with "Only
+  members can open a group." ("…, unless its admins open it to anyone."
+  once an Open Social group is listed), then the not-encrypted sentence.
+- **A group's page** (`screens/groups/GroupPage.jsx`) draws one state at a
+  time (`hooks/useGroups.js#useGroup`). While the spaces are checked it is
+  the group's name, or "A private group" ("A group" for an Open Social
+  one), over a loading row. A group that isn't in your list asks first ("A
+  link into a group that isn't yours", below). "This group didn’t open"
+  ("Couldn’t open the group.", Try again) is a read that failed. A refusal
+  is its code's title and line (`spacesView#groupRefusedPage`: "This group
+  isn’t open to you" with "It may have been deleted, or you’re not in it.",
+  "This group was deleted", "This group is switched off", "This group
+  can’t be opened here" with why, and, where the spaces check had no
+  answer, "Couldn’t check whether groups work here" with Check again).
+  In a group that was deleted, switched off or isn't open to you, where the
+  store still holds what you wrote there, Delete what I wrote says how much
+  goes and asks first ("Your 2 trackers and 41 entries in it go for good.
+  What others have already read can’t be recalled."). Someone added to a
+  group who hasn't joined reads "You were added to Crew." with Join. A group you can read
+  has Challenges, Members, Open the group’s site for an Open Social group,
+  the one privacy note (its kind's lead, then the not-encrypted sentence)
+  and, for its owner, Delete the group; on desktop the site, the note and
+  Delete sit in a rail card ("About this group").
+  - **Challenges.** Each is its row (your place on the right, "2nd of 3")
+    over its standings and the line under them: the combined total where
+    the figures add up (D-9; never an average or the latest figures), then
+    what they are ("103 km together. Totals in km, from each person’s
+    tracker for this challenge."; "Averages in km, …", "Latest figures in
+    kg, …": `utils/groups.js#boardNote`). Short of a board it says "Nobody
+    in the group has joined it yet.", "Only you so far. The standings show
+    once someone else joins.", "One member has joined so far." or "Nobody
+    has logged anything for it yet."
+    An ended one reads its standings only on See how it ended. Start a
+    challenge here is offered in a group you can put data in
+    (`spaceStore#writableGroups`), so not in an Open Social group its
+    admins opened to anyone.
+  - **Members.** Who is in it, its owner first ("Owner"; "Admin" on an Open
+    Social roster). Its owner also sees "Added, hasn’t joined yet" under
+    them, with Copy invite link and "Adding someone doesn’t tell them. Send
+    them the link privately.", and has Add people and Remove (each confirm
+    names what goes). Anyone else in a group this app made reads "Only the
+    group’s owner can add or remove people."; an Open Social group offers
+    neither, since its admins run it on its own site.
+  - **An Open Social group [App name] isn't in yet.** "Add [App name] to
+    this group" for a member who may ("With [App name] in it, its members
+    can start challenges here and log to them."), else "An admin of the
+    group can add [App name]." and Open the group’s site. One whose add
+    didn't finish says "Adding [App name] didn’t finish, or the group
+    removed it. Its admins can sort it out on the group’s site.", with Add
+    [App name] again for whoever may and how it went beside it ("It still
+    didn’t finish."). One whose host hasn't answered waits, then says
+    "Couldn’t reach the group’s host." with Try again, busy while it asks.
+
+  Everything that changes a group needs a connection: offline its buttons
+  stay in reach and a line beside them says why.
+- **A group read in part** (architecture rule 9). Standings that came back
+  without every member never rank: the members heard from, yours first and
+  the rest by name, each with a figure and no place, bar or total
+  (`screens/groups/HeardFrom.jsx`, `spacesView#heardFromRows`), under "Not
+  every member could be read, so someone may be missing. Places show once
+  they can be." with Try again. With nobody heard from it is that line
+  alone, never "Nobody in the group has joined it yet." Everywhere else a
+  place would show (the challenge's hero, its row on Groups and challenges,
+  the Friends strip, Home's card, the check-in summary's "Now 2nd in …") gives
+  your own figure instead (`utils/groups.js#rankedBoard`). The other reads
+  across a group's members share the opening: a members list ("…, so
+  someone may be missing.", and no member count in the head or the row), a
+  group's challenges ("…, so a challenge may be missing.", never "Nothing
+  running yet"), and a page whose list and a board both came back short,
+  which gets one line ("…, so a challenge or someone’s figures may be
+  missing. Places show once they can be.") whose Try again reads them all.
+  The opening holds however the read fell short: a member's server didn't
+  answer, the read ran out of room for someone, or the group lists more
+  writers than one read takes.
+- **Start something together's who step** ("Who’s it for?", Where it runs)
+  offers "A public challenge" ("Anyone with the link can join. Names and
+  totals show on the board.") and, where spaces work, "A private group"
+  ("Only the group’s members can open it." until it is chosen); where they
+  don't, it is the line "A public challenge". Chosen, a private group holds
+  Which group (the groups you can put data in, of both kinds, named so no
+  two read the same: "Crew, made 3 October", `utils/groups.js#groupChoices`)
+  or A new group with its Group name. The one privacy note leads with the
+  picked group's kind (`spacesView#pickedGroupLead`; a new group is one this
+  app makes), adds "Its members see how Reading is set up." when your
+  tracker's setup goes with it, then the not-encrypted sentence; a public
+  one says "The challenge, its board and who joined are public." People are
+  added only to a group you made or a new one ("They become members of the
+  group."); otherwise a hint says who decides ("Only the person who made
+  the group can add people.", or "The group’s admins decide who’s in it."
+  for an Open Social group). Take part says when your tracker can't count
+  as it is ("Reading is in a private group, so a new one set up the same
+  way counts for you.", or "… in another group, … in the group."). Create
+  needs a connection only to make a group or to add people to yours
+  (`utils/groups.js#createNeedsNet`): offline, the reason shows above Create
+  before it is pressed ("You’re offline. Making a group needs a
+  connection.", "You’re offline. Adding people to the group needs a
+  connection."), and in an existing group the challenge and your joining it
+  queue, so the done screen says "The group’s members can open it once it
+  syncs." Done offers Open it, and Copy invite link in a group you made.
+- **Private spaces** (`/settings/spaces`). While the check runs it says
+  "Checking whether private spaces work on this account". Where spaces
+  don't work it names the gate that failed (`spacesView#spaceGate`): "Not
+  switched on for this app yet", "Sign in again to use them", "Not allowed
+  by your account yet", "Your account’s server doesn’t offer them yet" or
+  "Couldn’t check just now", each with its line; only the last two offer
+  Check again, which says only what changed ("Checked. Nothing has
+  changed."). Off offers no space, so it carries no privacy sentence. Where
+  they work: Just you (your personal space: "It’s made the first time you
+  keep a tracker in it, or now." with Make it now, else its first five
+  trackers, or New tracker opening on it with `?in=personal`); Groups
+  (both kinds, in Groups and challenges' order, a closed one saying so, no
+  count beside the title, and the same loading, failed and "No groups yet."
+  rule); Look up my groups on opensocial.fyi (on or off on this device,
+  described by what it asks); New group; then On this account: "Private
+  spaces work here." with the alpha sentence, how many of your trackers
+  show as this device last had them (below), and, with the wide
+  development grant, "This sign-in lets [App name] open every private space
+  you can, and change or delete the ones you own, whichever app made
+  them." The one privacy note is the not-encrypted sentence, led by
+  Groups and challenges' line when there are groups.
+- **A tracker in a group closed to you** (the store's `held` with a closed
+  code: the group was deleted, switched off or isn't open to you;
+  `spacesView#closedLockOf`). Its page keeps every control in reach and
+  writes nothing. The foot is one line, "The group it was in was deleted,
+  so you can’t log to it or edit it." ("The group it’s in isn’t open to you
+  any more, …", "The group it’s in is switched off, …", "[App name] isn’t
+  open to its group’s members right now, …", "The group it’s in can’t be
+  opened here, …"), beside its actions, which are `aria-disabled` and
+  described by it; a press says it again. Settings' Save, More's Duplicate
+  and Archive and every action in From another app are held the same way;
+  its steps, history, the match in play and today's sessions only read.
+  Two things still work: More's Delete, which tidies your own copy, and
+  Stop on a clock that was running when the group closed ("Stop still
+  works, and keeps the session on this device." follows the line; on
+  other pages the running clock shows its category as words, not a
+  select). The log sheet refuses it and its picker leaves it out. Its row
+  on Trackers and Home has no one-tap action and says "Its group was
+  deleted" ("Its group isn’t open to you", "Its group is switched off",
+  "Its group can’t be opened here") in place of its reading, and its board
+  tile has no +. Only a group is ever closed: your private space never is.
+- **Records this device can't read now** (the store's `held` with any
+  other code: a space read that failed for now, a listing cut short, a
+  sign-in or host that doesn't cover spaces at the moment;
+  `spacesView#heldKind` `'stale'`) show as this device last had them, and
+  what you change waits in the outbox. Such a tracker's row on Trackers
+  adds "· may be out of date" to its reading, and Private spaces says once
+  how many: "Your 3
+  trackers in your private space show as this device last had them." ("…
+  in groups", "… in your private space and in groups"). The sync words say
+  why such changes wait (§10.5).
+- **A link into a group that isn't yours** (a group's page, or a member's
+  tracker, a check-in or a challenge in a group you didn't make, aren't
+  listed in and haven't opened this session: `spaceStore#spaceLinkState`
+  `'confirm'`) reads nothing until you say so, because reading tells whoever
+  runs the group who you are. The page is "Open this group?", the group's
+  address as one row ("A private group", "Made by @mira.bsky.social"; or "A
+  group" over the Open Social group's handle), "Opening it tells whoever
+  runs the group who you are.", then Back and Open it
+  (`screens/shared/SpaceLinkConfirm.jsx`; offline, Open it stays in reach
+  and says "Opening it needs a connection."). Open it confirms the group for
+  the session and the page reads. On an account where spaces don't work, or
+  where the spaces check had no answer, nothing asks: the record says it
+  can't be opened here (next).
+- **A record in a space this session can't read.** One of your own
+  trackers (or its settings) at a space link the store's whole load didn't
+  read is never gone (`tracker/OwnSpaceRecord.jsx`,
+  `spacesView#ownSpaceRecordState`): it says "This tracker can’t be opened
+  here" with why ("It’s kept in your private space, and private spaces
+  aren’t available on this account.", or "It’s kept in your private space.
+  Sign out and back in to open it." when this sign-in doesn't cover it; "a
+  private group" for a group), "Couldn’t check whether private spaces work
+  here" with Check again when the check had no answer, or "This tracker
+  didn’t load" with Try again (offline, "This tracker needs a connection")
+  while the listing of your spaces didn't come back whole. A challenge and a
+  check-in in a group say the same on such an account ("This challenge
+  can’t be opened here", "This check-in can’t be opened here", with no Try
+  again; "Couldn’t check whether groups work here" when the check had no
+  answer). Someone else's tracker in a group that refused the read says why
+  by its code (`spacesView#remoteSpaceWhy`: "It’s kept in a private group,
+  and only its members can open it. This account isn’t one of them."), and
+  a check-in whose owner keeps more there than one read brings back says
+  "Its owner has more in this group than [App name] can read at once."
 - **You.** On desktop the head runs across the top, Settings fills the main
   column and the level and badges sit in a 340px rail; from 1000 to about
   1260px the level card and badges sit side by side above Settings. Its rows
@@ -667,6 +914,17 @@ Just you).
   sheet) and Post the invite on Bluesky. The count comes from the AppView,
   never a made-up figure; the ladder shows only rewards that exist (D-23).
   One privacy sentence: who joined through your link is public.
+- **Supporting** (the Support the app row's sheet). Monthly and Yearly wait
+  until this account's supporter status is known, since checkout would
+  only refuse otherwise (`utils/youSettings.js#supportOfferState`). Opening
+  the sheet reads it again ("Checking your supporter status", a loading
+  row); with no answer the sheet says "Your supporter status didn’t load."
+  with Try again (offline, no Try again), and when Try again brings it
+  back, Monthly takes the focus. On Patreon, where it is set up, never
+  waits. Stripe's way back to `/settings?support=…` is a toast for each
+  answer (`hooks/useSupportReturn.js`: "You’re already a supporter, so
+  nothing was charged.", "Couldn’t start checkout. Nothing was charged."
+  with Try again, "Sign in again to start checkout. Nothing was charged.").
 - **Landing** (a board since P7.5, the owner's pick of five directions:
   more shown, less said). The page is one board of the sample week's real
   tiles, the headline its first cell: a tile on the check-in ink
@@ -762,12 +1020,54 @@ Just you).
 
 - Plain sentences in sentence case. Friendly, never cute. No exclamation marks.
   No em dashes in UI copy.
-- **Visibility words.** Use exactly these three:
+- **Visibility words.** A tracker's three choices are exactly these
+  (`utils/trackerForm.js#VISIBILITY`):
   - **Public**: on your profile and in friends' feeds.
   - **Off your profile** (`visibility: unlisted`): kept off feeds and your
     public profile. Say honestly that the record can still be looked up.
-  - **A private space**: only members can ask for it; always followed by the
-    not-encrypted sentence (wording: decision D-8).
+  - **A private space**: only you, or a group you pick, can ask for it;
+    always with the not-encrypted sentence (D-8), word for word: "A space
+    limits who can ask for the data. It isn’t encrypted: the server that
+    hosts your account, and any app you sign in to, can still read it."
+    (`constants/spaces.js#SPACE_COPY.notEncrypted`).
+- **A group is a group, never a space.** Once a tracker is in one it reads
+  by where it is (`utils/spacesView.js#trackerVisibility`, `#spaceRowWord`):
+  Who can see it says "A private space" for your own, "A private group"
+  for a group of either kind, and "Open to anyone" (the public icon) once an
+  Open Social group's admins open it; a list row adds "· your private
+  space", "· private group" or "· open to anyone" to its reading. Sentences
+  split the same way: your own is "your private space" ("Photos can’t go in
+  your private space yet."), a group "a private group" ("Likes and replies
+  aren’t available in a private group yet."), and an Open Social group,
+  whose admins decide who reads it, "a group". The UI never says
+  credential, scope, PDS or repo.
+- **One privacy note where a group is shown or picked as a place for
+  data:** the lead for its kind, then the not-encrypted sentence. A group
+  this app made: "Whoever made this group decides who’s in it, and anyone
+  in it can read everything here, through any app they use." An Open
+  Social group: "The group’s host keeps a copy, and the group’s admins
+  decide who can read it. They can open it to anyone.", or once they have,
+  "Anyone can read this group’s [App name] data." A list of groups: "Only
+  members can open a group." Your own space, on a tracker's page: "Only you
+  can ask for Mood." Where an entry is written the sentence says where it
+  goes (`utils/trackerPageLog.js#privacyFor`): "Mood is in your private
+  space, so only you can ask for this entry.", "Crew km is in a private
+  group, so only its members can ask for this entry.", "Hill climbs is in a
+  group, so only the people its admins let in can ask for this entry.",
+  "Garden swap’s group is open to anyone, so anyone can read this entry and
+  its note."
+- **Before a group is read**, a link into one that isn't yours says
+  "Opening it tells whoever runs the group who you are."
+  (`SPACE_COPY.openUnknown`). After people are added: "Adding someone
+  doesn’t tell them. Send them the link privately." (`SPACE_COPY.inviteSend`).
+- **A read across a group's members that fell short** opens "Not every
+  member could be read" and never says a server failed when none did (§6,
+  "A group read in part").
+- **A group closed to you** is said by its code in the same words
+  everywhere (`spacesView#groupRefusedWords` and its page, row and lock
+  forms): it was deleted, it is switched off, it isn't open to you, [App
+  name] isn't open to its members right now, or it is on a server [App
+  name] doesn't know.
 - One privacy sentence per screen at most, where the decision is made or the
   data is shown ("Mood is off your profile. The rest is public.").
 - Ranks, not people: "4.4 km to 2nd", not "4.4 km behind Mira".
@@ -857,7 +1157,19 @@ Just you).
   Run). A toast that goes with focus in it gives it to `<main>` (an open
   sheet keeps it). A profile's Unblock moves it to Follow (Undo, back to
   Unblock); Show older's last page, to the first card it brought; a Try
-  again whose card goes, to `<main>`.
+  again whose card goes, to `<main>`. Open it on a link into a group
+  replaces its page once or twice (the record's loading page, then the
+  record), so for 8s, until a key or a press, focus left on nothing goes to
+  `<main>` (`screens/shared/SpaceLinkConfirm.jsx#keepFocusOnMain`). Join on
+  a group's page, and Add [App name] to this group once it answers (added,
+  stuck or refused, its button goes), give it to `<main>`; Add [App name]
+  again that came back stuck keeps it; the support sheet's Try again that
+  brings the status back gives it to Monthly.
+- A control a lock holds (a tracker in a group closed to you, §6) stays in
+  reach and in the tab order, `aria-disabled` and described by the lock's
+  one line, and a press says the line again. Look them up is described by
+  what it asks ("This asks opensocial.fyi which groups you’re in."), and
+  offline by why it can't.
 - Toasts (WCAG 2.2.1): one waits while focus or the pointer is in it and runs
   on with the time it had left; one with an action (Undo, See it) is up at
   least 8s; none stays unless it stands for a state (§10.5).
@@ -871,6 +1183,24 @@ Just you).
   describes the kinds it focuses), and the check-in's undo strip. A join and
   an unblock say so in their toast ("You joined Autumn kilometres. Run
   counts for it.", "Unblocked Mira Okafor.", with Undo).
+  - A status that mounts with its words in it isn't reliably read out, so
+    one that arrives with a state fills just after it mounts (60ms): a read
+    that failed where its content would be (`screens/friends/ReadFailed.jsx`,
+    "Couldn’t load your groups."), and a page that turns into another
+    one-state page, which says its title and line (`StatePage` in
+    `screens/shared/SpaceLinkConfirm.jsx`: a group's loading page becoming
+    "This group was deleted", the ask "Open this group?").
+  - The support sheet's "Your supporter status didn’t load." is said once
+    per read that comes back without the status, from a region already in
+    the sheet; its line on screen is `aria-hidden`.
+  - Private spaces' Check again says only what changed ("Checked. Nothing
+    has changed."; "Checked. Private spaces work here now." is read out but
+    not shown, since the page itself changes), from one region at the
+    page's root that stays mounted while the page swaps between Off and
+    Ready.
+  - A line that only says why a button can't act offline sits in a status
+    beside it ("Adding it needs a connection.", "Opening it needs a
+    connection."), empty while online.
 - **Keyboard model in the check-in:** 1 to 5 answer a rating; ← goes back;
   N adds a note; L saves it for later; Esc leaves (answers are kept); Space
   starts a check-in from Home; N opens New tracker elsewhere; / focuses search.
@@ -926,15 +1256,25 @@ accessibility, product and privacy, a first-time user) led to:
    text; offline takes the offline icon.
    - **Sync status** (nothing when all is synced): under the account in the
      desktop sidebar. On a phone, a tab page gives it a line of its own under
-     the title (the top right holds the page's icon buttons), a sub-page puts
-     it at the right of the back row (a tracker's hero too), and first run
-     keeps it in its top row beside the step count while the words fit whole,
-     else on a line under that row. A flow centres it under the FocusBar at
-     both sizes. In the page, Offline and "Can't reach the server" show at
-     once, but Syncing and "3 changes to sync" only once changes have waited
-     3s, so a write that lands at once never moves the page; the sidebar's
-     show at once. The offline loading screen shows it only for changes
-     still to sync, since its title already says offline.
+     the title (the top right holds the page's icon buttons), a sub-page's
+     back row (a tracker's or a challenge's hero too) puts it at the right
+     while it fits whole beside the back link, else on a line of its own
+     under it (`app/Screen.jsx#BackWithSync`), so no back row lays the page
+     out wider than the screen, and first run keeps it in its top row beside
+     the step count by the same rule. A flow centres it under the FocusBar
+     at both sizes. In the page, Offline and "Can't reach the server" show
+     at once, but Syncing and "3 changes to sync" only once changes have
+     waited 3s, so a write that lands at once never moves the page; the
+     sidebar's show at once. The offline loading screen shows it only for
+     changes still to sync, since its title already says offline.
+     Private changes held for a space say why, by reason
+     (`state/syncStore.js#heldWords`): "1 private change is waiting. Sign in
+     again to save it." only where a new sign-in releases it; "1 change
+     can’t be saved: its group isn’t open to you." for a closed group; else
+     that they wait and on what ("2 private changes are waiting: their
+     server isn’t answering.", "… this app’s server hasn’t turned private
+     spaces on."). They are a lasting state, shown at once, and are never
+     cut: they wrap, and the pill grows round them.
    - **Loading** is a skeleton of the page's first shape, in its own layout
      at both sizes (`app/BootPlaces.jsx` for the boot screen): Home's date,
      greeting and head buttons over the ink hero (its blocks in the chip
@@ -992,7 +1332,16 @@ accessibility, product and privacy, a first-time user) led to:
      that handle" ("The link may be mistyped, or the handle may have
      changed."). Your challenges, follows, likes and blocks follow the same
      rule: until they are known, Join, Follow, Track this too, "No challenges
-     yet" and Starting soon wait or say the load failed. Someone else's
+     yet", "You don’t follow anyone yet" and Starting soon wait or say the
+     load failed, and so does a list of your groups ("No private groups
+     yet", "No groups yet.") until your groups were listed whole. A read
+     that came back in part is never read as everyone (§6, "A group read in
+     part"), and a record in a space this session doesn't read says it
+     can't be opened here, never that it is gone (§6). A write that builds
+     on a day the store hasn't read (a day before the device copy's cut, or
+     an empty day in a space whose entries were listed only in part) is
+     refused with "That day hasn’t loaded yet. Try again in a moment." until
+     a load reads it. Someone else's
      tracker or check-in read off its owner's PDS tells the two answers
      apart: gone ("This check-in is gone", "It may have been deleted, or the
      link is wrong."), or no answer ("This check-in didn't load", "Its
@@ -1032,13 +1381,17 @@ accessibility, product and privacy, a first-time user) led to:
      Okafor", with Unblock. Someone who blocked you shows only "This profile
      isn't available" ("This tracker isn't available", "This check-in isn't
      available").
-   - **Out of date.** After a refresh that failed, a line over what still
-     shows says so, with Try again: "These may be out of date. The server
-     didn't answer." on Trackers and its board, "These figures may be out of
-     date." on a tracker's page, "This history may be out of date." on its
-     History, "These settings may be out of date." over its settings. With
-     nothing to say it takes no room. Home and Friends show cached figures
-     without it (a known gap).
+   - **Out of date.** After a refresh that didn't read everything, a line
+     over what still shows says so, with Try again: "These may be out of
+     date: [App name] couldn’t read them all." on Trackers and its board (a
+     server that didn't answer and a space listing cut at its cap are both
+     that; `screens/shared/LoadNotice.jsx#STALE_LINE`), "These figures may
+     be out of date." on a tracker's page, "This history may be out of
+     date." on its History, "These settings may be out of date." over its
+     settings. With nothing to say it takes no room. Home and Friends show
+     cached figures without it (a known gap). A record kept from a space
+     this device can't read now carries its own "· may be out of date" (§6,
+     "Records this device can't read now").
    - **Changes the server refuses** get one toast: "A change couldn't be
      saved and was reverted.", or "3 changes couldn't be saved and were
      reverted.", the count running on while it is up. A new tracker the
@@ -1166,11 +1519,17 @@ accessibility, product and privacy, a first-time user) led to:
     P7.3 pass left it to them): add an ink ring, or accept it and record
     that here (`src/ui/README.md`, Known gaps).
 21. **Boards and spaces.** A board can't hold a chart of a tracker in a
-    private space (the leak rule); boards inside a space are deferred.
+    space (the leak rule); boards inside a space are deferred. Add a chart
+    lists such a tracker with where it is ("Crew km (private group)") and
+    says "Crew km is in a private group. Charts of private trackers can’t
+    go on a board yet." ("… is in your private space. …";
+    `utils/dashboard.js#chartRefusal`).
 22. **Your data.** The download leaves out your replies, and its sheet says
     so.
-23. **Leaving a group** you don't own isn't offered: atproto Spaces has no
-    leave call yet.
+23. **Leaving a group** you don't own isn't offered: the spaces alpha has
+    no leave call. Join in a group this app made writes a membership record
+    (`to.atpota.tracker.membership`), which the app never deletes; an Open
+    Social group is joined and left on its own site.
 24. **Signed-out public pages** (P6.19, §6). What they leave open:
     - A sign-in started from a public page that fails or is cancelled at the
       host comes back to the landing (`/?error=`), not to the page: the
@@ -1230,3 +1589,26 @@ accessibility, product and privacy, a first-time user) led to:
       Done. No walk found a stop under it (the summary rarely scrolls), but
       a long one could put a focused row there.
     - **Selected and current fills** (item 20) wait on the owner.
+26. **Words that still say "space" for a group.** §7 has a group called a
+    group. These lines still say "a space" for a tracker that may be in a
+    group, and should be worded by where it is, as
+    `utils/spacesView.js#spaceRowWord` does:
+    - Sharing's hard stop, "A tracker in a space never posts to Bluesky,
+      and it can't be liked or replied to, so nothing here leaves the
+      space." (`screens/tracker/settings/SharingSection.jsx`);
+    - New tracker's who step, "A tracker in a space can't be liked or
+      replied to." (`settings/WhoFields.jsx#ENGAGEMENT_SPACE_REASON`);
+    - "Check-ins are public records, so a tracker in a space can't be in
+      one. Log it yourself from Trackers." (`screens/tracker/TrackerSettings.jsx`,
+      `hooks/useCreateTracker.js`), and a check-in's setup row, "In a
+      space, so it can’t be added: anyone can look up a check-in"
+      (`utils/checkinSetup.js#notAskedWhy`);
+    - Agent access, "Your tracker in a space isn’t in them, because what an
+      agent logs is public." (`utils/youSettings.js#agentSpaceWords`).
+27. **An Open Social group opened to anyone.** Once a group host's admins
+    open a group to anyone, a tracker of yours in it reads "Open to anyone"
+    on its page and its row, and the group is no longer offered as a place
+    for new private data (`spaceStore#writableGroups`), but the tracker
+    still offers Log and its quick pick, and an entry still goes into the
+    group. Whether a member's new entries should go there is open; the
+    preview harness counts any write into such a group as a failure.

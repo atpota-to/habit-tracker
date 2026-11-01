@@ -380,7 +380,7 @@ tracker `{ substrate, uri, rkey, space?, value }`; `e` = an entry
 | `presetWrite` | `(tracker, preset) → { value, opts: { op, note } }` | a quick pick's write |
 | `logLabel` | `(kind, { value, unit, scale, plan, word, yes, seconds, edit }) → string` | the primary button |
 | `sheetHeading` | `(tracker, entries, { now, edit, ctx }) → { title, description }` | title and the line under it |
-| `privacyFor` | `(tracker, what = 'entry and its note') → { kind, text }` | the one privacy sentence |
+| `privacyFor` | `(tracker, what = 'entry and its note', { group = null }) → { kind, text, open? }` | the one privacy sentence, by where a space tracker is (`group`: spaceStore's row for its group) |
 | `longDay` | `(date, locale) → string` | "Saturday 17 October" |
 
 ### 1.7 `trackerGlyph.js`
@@ -445,12 +445,14 @@ tracker `{ substrate, uri, rkey, space?, value }`; `e` = an entry
 | `todayTrackers` | `({ trackers, entriesByTracker, config, now }) → { todo, done, all }` | Home without a check-in due |
 | `steadySplit` | `(today, pins) → { todo, done }` | rows pressed stay put |
 | `rowReading` | `(tracker, entries, now, ctx) → string` | a Home row's reading |
-| `trackerSubtitle` | `(tracker, entries, now, ctx, { offProfile = true }) → string` | the line under a Home row |
+| `trackerSubtitle` | `(tracker, entries, now, ctx, { offProfile = true, group = null }) → string` | the line under a Home row (a space tracker's word from `spacesView#spaceRowWord`) |
 | `newWeekReadings` | `({ trackers, entriesByTracker, config, now }) → row[]` | Monday's "A new week" |
 | `weekFigure` | `(tracker, entries, summary, win, now) → string` | the ledger's "This week" |
-| `spaceSentence` | `(names) → string` | |
+| `spaceSentence` | `(items) → string` | a name, or `{ name, group, open }` per item: "Crew km is in a private group." |
 | `visibilitySentence` | `(rows) → string` | |
 | `weekLedger` | `({ trackers, entriesByTracker, config, order, pending, pendingWord, now, hrefFor }) → ledger` | the desktop week |
+| `NOT_COUNTED` | `'Not counted'` | a noted row's week column, and each of its days read aloud |
+| `notedLedger` | `(ledger, noted = {}) → ledger` | a connected tracker that isn't counting drawn with no figure and no marks |
 | `friendsToday` | `(items, now, myDid = null) → person[]` | people you follow who logged today |
 | `FRIENDS_FAILED` | `'Friends’ check-ins didn’t load just now.'` | the strip's words after a failed read |
 | `friendsQuiet` | `({ configured, following, loading, people, online, live, failed }) → string \| null` | the empty-state words |
@@ -487,7 +489,7 @@ tracker `{ substrate, uri, rkey, space?, value }`; `e` = an entry
 |---|---|---|
 | `boardWeek` | `(now, weekOffset = 0) → window` | `weekWindow(now + 7·offset days, now)` |
 | `tileModel` | `(tracker, entries, { now, weekOffset, ctx, liveSeconds }) → tile` | one board tile |
-| `rowReading` | `(tracker, entries, { now, ctx, running, liveSeconds }) → string` | the Trackers list row's line |
+| `rowReading` | `(tracker, entries, { now, ctx, running, liveSeconds, group = null, noted = null }) → string` | the Trackers list row's line (`group`: a space tracker's group row; `noted`: a connection note's words, in the figure's place) |
 
 ### 1.14 `charts.js` (widget models)
 
@@ -531,7 +533,7 @@ tracker `{ substrate, uri, rkey, space?, value }`; `e` = an entry
 | `placeChart` | `(order = [], uri, index) → uri[]` | Undo after Remove |
 | `chartPickList` | `(trackers = []) → tracker[]` | live chartable trackers by name |
 | `archivedChartable` | `(trackers = []) → Int` | how many archived trackers could be charted once unarchived |
-| `chartRefusal` | `(tracker, dashboard) → string` | why it can't be charted here |
+| `chartRefusal` | `(tracker, dashboard) → string` | why it can't be charted here (a group is "a private group", your own "your private space") |
 | `chartKinds` | `(current) → [{ value, label }]` | |
 | `RANGES`, `PERIODS`, `AGGREGATIONS`, `STATS` | const | the chart sheet options |
 | `ratePeriod` | `(tracker) → period \| null` | when "how often met" has an answer |
@@ -553,7 +555,8 @@ tracker `{ substrate, uri, rkey, space?, value }`; `e` = an entry
 
 | Export | Signature | Purpose |
 |---|---|---|
-| `paceFor` | `(tracker) → Double \| null` | the per-day benchmark a goal sets (real units) |
+| `sumPeriodOf` | `(goal) → 'day'\|'week'\|'month'\|'year'\|'rolling' \| null` | the window a SUM reach counts over (null: all time); also read by 04's `checkinFlow` |
+| `paceFor` | `(tracker) → Double \| null` | the per-day benchmark a goal sets (real units; null for an all-time sum) |
 | `keptOnDate` | `(tracker, entries, date, now, ctx) → Bool \| null` | was the goal met on that day |
 | `keptOn` | `(trackers, entriesByTracker, date, now) → { kept, total }` | |
 | `weekSummary` | `(tracker, entries, { window, now, ctx }) → string` | the row's "This week" |
@@ -622,6 +625,10 @@ tracker `{ substrate, uri, rkey, space?, value }`; `e` = an entry
 | `getByPath` | `(obj, path) → any` | dot path |
 | `recordLocalDate` | `(rec, dateField = 'createdAt') → day \| null` | local day of a record |
 | `localDateOf` | `(iso) → day \| null` | local day of an ISO |
+| `tidTime` | `(rkey, now = Date.now()) → ms \| null` | the time a TID record key was made (null for any other key) |
+| `startOfLocalDay` | `(date) → ms \| null` | local midnight of a `YYYY-MM-DD` |
+| `datedByKey` | `(connection) → bool` | is a record's day the day it was written (`createdAt`, or the source's usual date field)? |
+| `partialReadFloor` | `(oldest, connection) → day \| null` | the last day a read the page cap cut may have seen only part of (`'9999-12-31'`: none whole) |
 | `FILTER_OPS` | const (5) | condition operators |
 | `matchesFilters` | `(rec, filters) → bool` | AND of conditions |
 | `flattenPaths` | `(obj, prefix = '', out = [], seen = 0) → [{ path, preview, array? }]` | sample fields |
@@ -682,8 +689,9 @@ tracker `{ substrate, uri, rkey, space?, value }`; `e` = an entry
 | Export | Signature | Purpose |
 |---|---|---|
 | `downloadFile` | `(filename, mime, content)` | browser download (DOM; app target replaces) |
+| `csvCell` | `(v) → string` | one CSV cell: quoted when needed, a leading `'` before text a spreadsheet would run as a formula |
 | `trackerCsv` | `(tracker, entries, ctx = null) → string` | one tracker as CSV |
-| `exportTrackerCsv` | `(tracker, entries, ctx)` | download `<slug>.csv` |
+| `exportTrackerCsv` | `(tracker, entries, ctx)` | download `<slug>.csv`, a UTF-8 byte order mark first |
 | `exportTrackerJson` | `(tracker, entries)` | download `<slug>.json` (reads the clock) |
 | `exportDocument` | `(state = {}, now) → doc` | the whole account as one document |
 | `exportAllJson` | `(state)` | download `tracker-data.json` |
@@ -705,11 +713,14 @@ tracker `{ substrate, uri, rkey, space?, value }`; `e` = an entry
 | Export | Signature | Purpose |
 |---|---|---|
 | `MAX_ENTRY_IMAGES` | `4` | |
-| `prepareImage` | `async (file) → Blob` | downscale/re-encode to fit 950,000 bytes (DOM canvas; app target) |
+| `pngHasMetadata` | `(bytes) → bool` | does a PNG hold a metadata chunk (true for anything that doesn't read as a whole PNG) |
+| `gifWithoutMetadata` | `(bytes) → bytes \| null` | a GIF with every block but the frames, their timing and the loop count cut out; the same bytes when nothing was cut; null when it doesn't read as a GIF |
+| `keepsOriginal` | `(type, bytes) → bool` | may a small file keep its format (a PNG with no metadata, a GIF that reads) |
+| `prepareImage` | `async (file) → Blob` | strip metadata and fit 950,000 bytes: a small clean PNG or a cleaned GIF as it is, else redrawn (PNG first for PNG, WebP and GIF, then JPEG) (DOM canvas; app target) |
 | `uploadEntryImages` | `async (oauthClient, drafts) → [{ image, alt? }]` | upload and build `#image[]` (network) |
 | `uploadBlobImage` | `async (oauthClient, file) → blobRef` | one blob ref (network) |
 | `imageCid` | `(img) → string \| null` | the CID inside a blob ref |
-| `resolveImageUrl` | `async (did, img) → url \| null` | public getBlob URL, PDS cached per DID (network) |
+| `resolveImageUrl` | `async (did, img) → url \| null` | public getBlob URL, PDS cached per DID, a failed lookup kept 30 s (network) |
 
 ### 1.26 `emojiSearch.js` and `constants/emojis.js`
 
@@ -789,9 +800,12 @@ tracker `{ substrate, uri, rkey, space?, value }`; `e` = an entry
 
 ### 1.32 `youSettings.js`, `youNotifications.js`
 
-See section 2.31 for the full list (55 exports in `youSettings.js`, 4 in
+See section 2.31 for the full list (57 exports in `youSettings.js`, 4 in
 `youNotifications.js`: `notificationTitle(n, name = '')`,
 `notificationQuote(n)`, `notificationMeta(n, isNew)`, `actorInitials(n)`).
+New on this branch: `supportOfferState(info, opts)` and
+`SUPPORT_UNKNOWN_WORDS` (the support sheet, 2.31.4); `xpDifferenceWords` lost
+its "hasn’t counted your latest" branch (2.31.3).
 
 ### 1.33 `agentInstructions.js`
 
@@ -829,6 +843,21 @@ See section 2.31 for the full list (55 exports in `youSettings.js`, 4 in
 | Export | Signature | Purpose |
 |---|---|---|
 | `ownRecordsState` | `(store = {}, online = true) → 'known'\|'wait'\|'offline'\|'failed'` | how far the store's lists of your own social records (challenges made and joined, follows, blocks) can be read as the whole of them (section 2.5.8) |
+
+### 1.37 `screens/tracker/settings/connectionNote.js`, `previewReadings.js`
+
+Pure modules that sit in a screen folder on the web (asserted by
+`check-connection.mjs` and `check-trackers.mjs`); the port keeps them in
+TrackerKit beside `Connections`, because Trackers, the board, Home's ledger
+and a tracker's page all read them.
+
+| Export | Signature | Purpose |
+|---|---|---|
+| `connectionNoteWords` | `(note, connection = null) → { row, settings } \| null` | the words for the store's connection note (`'uncounted'`, `'undated'`, 02 §2.11) |
+| `notedHero` | `(hero, noted) → hero` | a tracker page's head with no figure while its connection isn't counting |
+| `notedTile` | `(model, noted) → tile` | a board tile with no figure and no chart, the note's words instead |
+| `previewReadings` | `(t, entries, { now, ctx, group, noted }) → { tile, subtitle }` | the settings preview's tile and Trackers row, read as the list and the board read them |
+| `previewNoted` | `(note, stored, draft) → { row, settings } \| null` | the stored connection's note words while the draft still counts what it does |
 
 ---
 
@@ -2457,12 +2486,22 @@ else    → edit ? 'Save' : 'Log it'
   `fig = h.value != null && h.value !== '' ? `${h.label}: ${h.value}${h.unit ? ` ${h.unit}` : ''}` : ''`;
   `{ title: edit ? `Edit ${name}` : titleFor(...), description: fig }`.
   Vector: Run → `'This week: 14.1 of 20 km'`.
-- `privacyFor(tracker, what = 'entry and its note')`:
-  `first = what.split(' ')[0]`; public →
-  `${name} is public, so this ${what} will be too.`; space →
-  `${name} is in a private space, so only its members can ask for this ${first}.`;
-  off-profile → `${name} is off your profile, so this ${first} is too. It can still be looked up.`
-  (`name = value.name || 'This tracker'`).
+- `privacyFor(tracker, what = 'entry and its note', { group = null })` →
+  `{ kind, text, open? }` (`name = value.name || 'This tracker'`;
+  `first = what.split(' ')[0]`):
+  - public → `{ kind: 'public', text: `${name} is public, so this ${what} will be too.` }`;
+  - space (`visibilityOf`'s `kind`), by where it is: `kind =
+    groupKindOf(tracker.space || spaceOfUri(tracker.uri))`:
+    - `hosted` and `group?.open` (the host's `readableBy` says anyone) →
+      `{ kind: 'space', open: true, text: `${name}’s group is open to anyone, so anyone can read this ${what}.` }`
+      (the whole `what`; the screen still adds `SPACE_COPY.notEncrypted`);
+    - `hosted` → `${name} is in a group, so only the people its admins let in can ask for this ${first}.`;
+    - `own` (a group this app made) → `${name} is in a private group, so only its members can ask for this ${first}.`;
+    - otherwise (your own personal space) → `${name} is in your private space, so only you can ask for this ${first}.`;
+  - off-profile → `${name} is off your profile, so this ${first} is too. It can still be looked up.`
+  `group` is spaceStore's row for the tracker's space (02's `groupRowFor`);
+  without one a hosted group reads as its admins decide. A group is never
+  called a space.
 - `longDay(date, locale)`: `''` for none;
   `parseDayKey(date).toLocaleDateString(locale, { weekday: 'long', day: 'numeric', month: 'long' })`
   (`'2026-10-17'`, en-GB → `'Saturday 17 October'`).

@@ -2,8 +2,9 @@
 
 Moderation and safety for the app and its AppView. Three features:
 **private reports**, **who can like and reply** (engagement gates) on trackers,
-and **account blocks**. Plan item P6.12 rebuilt the surfaces for the Concept D
-UI; this file says where each part lives now.
+and **account blocks**; and what the AppView does with an account its host
+takes down (§4). Plan item P6.12 rebuilt the surfaces for the Concept D UI;
+this file says where each part lives now.
 
 Guiding stance (adapted from anisota's `MODERATION_GUIDE.md`): be gentle and
 honest. Tell the user what a control does and, just as important, what it does
@@ -132,7 +133,11 @@ surfaces. It is **not encryption**; the records stay world-readable.
   has stay (they are records in other people's repos, and threads still show
   them), so the words never promise they go: "No new likes or replies", and a
   tracker's settings say "Likes and replies it already has stay." when a
-  narrower mode is chosen.
+  narrower mode is chosen. Your own like stays yours to take back: when the
+  gate has closed since you liked something (you unfollowed, the owner
+  narrowed who can respond), its button stays on the card and in the thread,
+  and pressing it to unlike is never refused (`screens/friends/FriendCard.jsx`,
+  `hooks/useThread.js`).
 - **Settings stamp a real mode.** A tracker's Sharing section
   (`screens/tracker/settings/SharingSection.jsx`) and New tracker use the one
   control, `WhoFields#EngagementChoice`: the five modes with the account default
@@ -141,7 +146,10 @@ surfaces. It is **not encryption**; the records stay world-readable.
   chosen (`engagementToSave`), never "inherit"; before P6.12 "Your default"
   saved `undefined`, which left a tracker open to everyone whatever the default
   said. A tracker in a space can't be liked or replied to and says so instead of
-  the control.
+  the control. On a card or in a thread the line names where the entry is
+  (`utils/friendsFeed.js#spaceEngageWords`): "Likes and replies aren’t
+  available in a private group yet." for a group, "…in a private space yet."
+  for a private space.
 - Enforcement (pure `utils/engagement.js#canEngage`): the owner can always
   respond to their own tracker; `everyone` allows, `nobody` denies; `followers`
   uses the viewer-to-owner edge (known from the local follow store);
@@ -228,6 +236,34 @@ hides each account's content from the other **on this app's surfaces only**.
   owner blocked you says it isn't available); Settings, **Blocked accounts**
   (`/settings/blocked`) lists them with Unblock, each with Undo.
 
+## 4. Accounts their host takes down
+
+The app takes no account down itself. An account's host or the relay can
+take one down or suspend it, and its owner can deactivate or delete it. Each
+of these reaches the consumer as an account event, and it purges every
+row the account wrote from the AppView (`sql/025`'s
+`trackerapp_purge_accounts`, called from `jetstream-consumer/src/accounts.js`):
+its trackers, entries, folders, challenges and participants, replies,
+follows, likes, blocks, progress and referral, and the notifications it
+caused. So a taken-down account drops off every feed, count, thread,
+leaderboard and level, and a block it made stops applying while it is gone
+(its own content is gone with it). A deleted account also loses the
+notifications it received and its check-in reminders.
+
+Every status but deleted is remembered (`trackerapp_inactive_accounts`, service
+role only), and an account that comes back is read back from its PDS, its
+rows at their own time. Only a deactivated account is checked on a schedule
+(every 6 hours, at its own PDS): a takedown or a suspension can be another
+service's, and its PDS answering "active" wouldn't lift it, so a taken-down or
+suspended account comes back only with its own event (or `node
+src/backfill.js <did>`). Reminders follow the same signal on their own: the
+send run asks the account's PDS (`com.atproto.sync.getRepoStatus`) and sends
+nothing to a deactivated, taken-down or suspended account
+(`docs/design/reminders.md`).
+
+All of this runs in the consumer, so it waits on the consumer's deploy, like
+the rest of cross-user enforcement.
+
 ## Honest limits
 
 - Blocks and gates are **discoverability walls on this app's surfaces**, not
@@ -242,8 +278,11 @@ hides each account's content from the other **on this app's surfaces only**.
 
 ## Deploy order
 
-Apply `sql/021_moderation.sql` (all tables/columns) **before** redeploying the
-consumer: `db.js` treats a missing table/column as a real error, so a block
-upsert or the `engagement` promotion would fail otherwise. Redeploy the backend
-for the `comment` subject type, the `not_configured` answers, the repeat and
-rate answers, and the session-only reporter.
+Apply `sql/021_moderation.sql` (all tables and columns) and
+`sql/025_review_fixes.sql` **before** deploying the consumer. Without
+`trackerapp_block_records` the consumer drops every block it sees (it asks
+about the table again every minute); without the `engagement` column the
+tracker rows wait in its buffer, and the oldest are dropped past
+`MAX_BUFFERED_ROWS`; without `025` it drops the account purges (§4). Redeploy
+the backend for the `comment` subject type, the `not_configured` answers, the
+repeat and rate answers, and the session-only reporter.

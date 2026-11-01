@@ -82,8 +82,16 @@ src/
     friends/ groups/ challenge/ profile/ you/ settings/ notifications/
     achievements/ leaderboard/ moderation/ onboarding/ auth/ landing/ notfound/
     tracker/            also game/ journal/ project/ time/ (the parts of a page
-                        that fit what it tracks) and settings/ (its rows)
-    shared/             pieces several areas draw: MissingRecord, LoadNotice, TrackerGlyph
+                        that fit what it tracks) and settings/ (its rows);
+                        OwnSpaceRecord (one of yours in a space this session
+                        doesn't read)
+    groups/             Groups and challenges, a group's page (GroupPage,
+                        HeardFrom for a board read in part), New group, Start
+                        something together
+    shared/             pieces several areas draw: MissingRecord, LoadNotice,
+                        TrackerGlyph, SpaceLinkConfirm (the ask before a group
+                        is read, and StatePage, a page that is one state),
+                        useEntryPrivacy (where an entry goes, in words)
   hooks/                kept hooks plus new view hooks (useHomeModel,
                         useCheckinFlow, useNextCheckin, useOwnRecords,
                         useLoadRetry, ...); useSignedOut (the one signed-out
@@ -93,18 +101,25 @@ src/
                         itself)
   utils/                kept logic plus new pure models (checkin.js,
                         homeModel.js, trackerGlyph.js, trackerPage.js,
-                        ownRecords.js, ...); a few kept modules touch the
+                        ownRecords.js, groups.js, spacesView.js (the words and
+                        decisions for spaces and groups), spaceUri.js (the
+                        space URI form), ...); a few kept modules touch the
                         device or the network (images.js, versionService.js,
                         didResolver.js, plcDirectoryService.js, haptics.js, ...)
   state/                the store (trackerStore.js) and its outbox, and small
                         stores: syncStore, toastStore, checkinDevice,
                         celebrationStore, loadErrorStore, notificationStore,
-                        onboardingStore, shareStore, spaceStore; router.js (the
-                        navigate bridge) and uiStore.js (the composer hand-off)
-  services/             the PDS, AppView and backend calls (data-map §3)
+                        onboardingStore, shareStore, spaceStore (which spaces
+                        and groups this account reaches, their members, each
+                        group's closed code); router.js (the navigate bridge)
+                        and uiStore.js (the composer hand-off)
+  services/             the PDS, AppView and backend calls (data-map §3);
+                        spaceService.js, the space and group host calls
   constants/            the kept vocabulary and presets (kinds.js, schemes.js,
-                        spaces.js, ...) and app.js: the app's name, short
-                        name, tagline and description (D-14)
+                        ...); spaces.js (the space types and what each holds,
+                        the policies, the refusal and closed codes, SPACE_COPY);
+                        and app.js: the app's name, short name, tagline and
+                        description (D-14)
   config/               pdsHosts.js, the hosts Create an account offers
 ```
 
@@ -172,28 +187,75 @@ timeline engine) was deleted at the swap (plan P2.11). Nothing in `app/`,
    `app/useFocusClear.js` keep a focused control clear of the rest. A
    desktop toast keeps beside a column marked `data-column="main"`
    (`MainColumn` marks itself); under about 1240px, and on a page whose
-   column isn't marked, it can reach over the column's end (spec §10.25). What changes out of sight is
-   said in a polite status. Check a screen with the harness's `--axe`,
+   column isn't marked, it can reach over the column's end (spec §10.25).
+   What changes out of sight is said in a polite status, filled just after
+   it mounts when it arrives with a state (`screens/friends/ReadFailed.jsx`,
+   `StatePage` in `screens/shared/SpaceLinkConfirm.jsx`). A control that a
+   lock or the connection holds stays in reach, `aria-disabled` and
+   described by why (spec §8). Check a screen with the harness's `--axe`,
    `--aria` and `--focus-walk` (Verification).
 7. **Copy follows spec §7.** Plain, sentence case, no em dashes in UI copy, the
    three visibility words exactly, one privacy sentence per screen. Keep copy
-   that changes what you do; cut copy that explains the design.
+   that changes what you do; cut copy that explains the design. A group is
+   worded by where it is (`utils/spacesView.js#spaceRowWord`,
+   `#trackerVisibility`, `#remoteSpaceWhy` take the group's kind), never as a
+   space; the space and group leads and `notEncrypted` come from
+   `constants/spaces.js#SPACE_COPY`, and `notEncrypted` is rendered as it
+   is, never reworded.
 8. **Offline stays offline.** Use the store's optimistic actions. Anything that
-   needs the network (image upload, AppView reads, Bluesky posts) says so in
-   the UI when offline instead of failing silently.
-9. **A failed load is never read as none.** An own record or list the store
-   doesn't hold is gone, empty or "not yours" only after a whole load this
-   session (`utils/trackerPage.js#missingState`, `hooks/useOwnRecords`,
-   data-map §1.2 and §1.3); until then the screen waits, or says it didn't
-   load. A failed first load is said once: by a screen's own card
-   (`hooks/useLoadRetry.js`, with Try again) or, where no screen draws one, by
-   the app-wide toast (`app/effects/LoadErrorPrompt.jsx`,
+   needs the network (image upload, AppView reads, Bluesky posts, making or
+   changing a group) says so in the UI when offline instead of failing
+   silently. Every call has a deadline, and a timeout is a failed read, said
+   as one: through the backend 30 s by the proxy, 45 s for a space read or
+   the group host, 120 s for an upload or clearing a space
+   (`oauth-client-backend.js`, a timeout is `code: 'TIMEOUT'`, so the drain
+   keeps a write queued), and every AppView read 15 s, tried once
+   (`services/supabase.js#APPVIEW_TIMEOUT_MS`).
+9. **A failed load is never read as none, and a partial read never as
+   everyone.** An own record or list the store doesn't hold is gone, empty
+   or "not yours" only after a whole load this session
+   (`utils/trackerPage.js#missingState`, `hooks/useOwnRecords`, data-map
+   §1.2 and §1.3); until then the screen waits, or says it didn't load. A
+   failed first load is said once: by a screen's own card
+   (`hooks/useLoadRetry.js`, with Try again) or, where no screen draws one,
+   by the app-wide toast (`app/effects/LoadErrorPrompt.jsx`,
    `state/loadErrorStore.js`). The lists of your own social records (the
    challenges you made and joined, follows, blocks) read
    `utils/ownRecords.js#ownRecordsState`; a missing record says why with
    `screens/shared/MissingRecord.jsx`, which also says when the server
    refused a new tracker for good (the store's `refused`). States as built:
    spec §10.5.
+   - **A read that came back in part** says what it found and that more may
+     be missing; it never states a total, a rank or a count over everyone.
+     A group board missing members lists those heard from with no place or
+     total (`utils/spacesView.js#heardFromRows`, `screens/groups/HeardFrom.jsx`),
+     and every other place a rank would show gives your own figure
+     (`utils/groups.js#rankedBoard` hands back no rows for a partial board).
+     A members read in part shows no member count
+     (`spacesView#shownMemberCount`). A list of your groups says "none" only
+     once `spaceStore`'s `ownListing` is `'ready'` (`spacesView#groupsListState`).
+     A connected tracker whose read the cap cut writes no day it couldn't
+     see (`utils/connection.js#partialReadFloor`), nothing at all for a
+     distinct count or a day from another field, and then shows no figure
+     (`screens/tracker/settings/connectionNote.js#notedHero`, `#notedTile`,
+     `utils/homeModel.js#notedLedger`).
+   - **Held marks.** What the store keeps from a space it couldn't read
+     whole, or can't write, carries `held: <code>` (a closed group's code,
+     the sign-in's, or `'unreachable'`), and a failed space read never
+     empties a space that is still in your list; only a space that leaves
+     the list takes its records with it. Screens read the mark only through
+     `utils/spacesView.js#heldKind`: `'closed'` (a group only) locks the
+     record (`closedLockOf`: one line, its controls in reach and
+     `aria-disabled`), `'stale'` shows it as this device last had it
+     (`heldRowOf`, "May be out of date"). A link to your own record in a
+     space this session doesn't read says it can't be opened here or didn't
+     load (`spacesView#ownSpaceRecordState`), never gone.
+   - **A day the store hasn't read** can't be built on: a write that reads
+     the day's value (`stepCounter`, `tapToggle`, `editDay`, `clearDay`) on
+     a day before the cut snapshot's `trimmedBefore`, or on an empty day of
+     a space whose entries were listed only in part (`cutScopes`), is
+     refused ("That day hasn’t loaded yet. Try again in a moment.") until a
+     load reads it.
 10. **The data layer never imports the app.** `state/`, `services/` and
     `utils/` never import `app/` or `screens/`, and `utils/` imports none of
     `state/`, `hooks/` or `ui/` either. Where the store needs the UI (the
@@ -202,6 +264,36 @@ timeline engine) was deleted at the swap (plan P2.11). Nothing in `app/`,
     registers the handler with `setBskyComposeHandler`). Code outside a
     component navigates through `state/router.js`, which
     `app/effects/RouterBridge.jsx` fills.
+    The space lane keeps its stores one-directional:
+    `state/spaceStore.js` calls `services/spaceService.js` and never
+    imports `trackerStore`, so the tracker store can import it and listen
+    (`subscribeSpaces`). What the tracker store learns about a space goes
+    back through spaceStore's own calls (`noteSpaceRead` for a closed code
+    a read named, `confirmSpace` to ask the backend), and what spaceStore
+    learns (a group closed, `cleared` after Delete what I wrote) reaches the
+    tracker store through its subscription. `state/syncStore.js` imports
+    neither: both write into it (`setSync`; the held changes by reason,
+    `heldWhy`), and `app/SyncStatus.jsx` reads it.
+11. **Spaces go through their owners.** A space URI is parsed and built
+    only by `utils/spaceUri.js` (`parseSpaceUri`, `spaceOfUri`,
+    `buildSpaceUri`, `buildSpaceRecordUri`, `groupKindOf`), never by hand.
+    Every cross-reference between records passes
+    `utils/spaceUri.js#sameRepo` (the store's `canReference`: the leak rule,
+    `docs/SPACES.md`). The closed codes are one list,
+    `constants/spaces.js#CLOSED_SPACE_CODES`: the codes
+    `spaceStore#isSpaceClosed` refuses a put on and holds a queued op for,
+    `services/spaceService.js` names from a failed read, the store marks
+    records with, and `utils/spacesView.js#heldKind` and `#closedGroupWords`
+    lock and word; no other module should keep a list of its own.
+    `GONE_REFUSALS` (`not-member`, `deleted`, `deactivated`) is the
+    narrower "gone for you" set (`hooks/useActivityItem.js`,
+    `hooks/useGroupsChallenges.js`). One list of its own remains:
+    `utils/groups.js#isClosedCode` (`GONE_REFUSALS` and
+    `closed-to-members`), which orders group rows and decides whether a
+    group's page offers Delete what I wrote. Writes into a space ride the
+    outbox like any other; only a group's own changes (making one, adding
+    and removing people, adding [App name], deleting it, Delete what I
+    wrote) are spaceStore calls made now, which need a connection.
 
 ## Theme
 
@@ -284,6 +376,18 @@ timeline engine) was deleted at the swap (plan P2.11). Nothing in `app/`,
   tabs) on a page that wasn't pushed. The three flows (`NewTracker`,
   `NewGroup`, `NewChallenge`) ask it too, though no such replace lands on a
   flow.
+- Every other replace that puts a page in place of the current one carries
+  `nav.js#keepVisit(location, state)`, so on the visit's first page the new
+  page is still the first and its Back goes to its parent, not out of the
+  app: a tracker's `…/log` becoming its page; New tracker's step replaces
+  and redirects, its Create and More's Duplicate; New group's and Start
+  something together's way out when opened cold, and the group or
+  challenge they land on; a group's delete; a challenge's delete, leave and
+  its join flag; the check-in to its summary and back; first run's finish.
+  Pushed, it returns `state` as it is; with nothing to merge it returns
+  `FIRST_OF_VISIT` or `state` itself, never a new object, so a `<Navigate
+  replace state={keepVisit(location)}>` doesn't see a new state on every
+  render.
 - The DOM contract the preview harness relies on: `<html data-app>` says
   which side of the gate is showing; every screen's root is one
   `<main id="main" data-screen="<route-key>" tabIndex={-1}>` holding exactly
@@ -369,10 +473,27 @@ writes nothing. Behind it the store refuses every mutation with no account
 ## Verification
 
 - `npm run build` must pass.
-- The check scripts that cover what you touched pass (`node
-  scripts/check-*.mjs`: the check-in, its flow and setup, the shell, Home,
-  Trackers, the tracker models and form, Friends, groups, the social models,
-  the glyphs and the rest, by name).
+- The check scripts for the area you touched pass (`node
+  scripts/check-<name>.mjs`):
+  - check-ins: `check-checkin`, `check-checkin-flow`, `check-checkin-setup`,
+    `check-reminders`, `check-home`;
+  - trackers: `check-trackers`, `check-tracker-form`, `check-tracker-models`,
+    `check-timeprojgame`, `check-journalboard`, `check-connection`,
+    `check-glyphs`;
+  - people: `check-friends`, `check-groups` (groups, challenges, joining),
+    `check-spaces` (the space declarations, the gates, both kinds of group,
+    the space store and services against a fake agent and group host),
+    `check-moderation`, `check-sharing`, `check-referrals`, `check-you`,
+    `check-social-models`;
+  - the shell: `check-shell` (nav, the gate, overlays, keyboard),
+    `check-welcome` (the landing, first run);
+  - the data layer: `check-store` (the store and outbox run whole against a
+    fake PDS, an in-memory IndexedDB and two tabs);
+  - the harness's fakes: `check-preview-social`.
+
+  A lexicon or a space declaration also takes `npm run lint:lexicons`; the
+  backend `cd backend && npm install && npm run check`; the consumer `cd
+  jetstream-consumer && npm test`.
 - `node scripts/design/check-tokens.mjs`: contrast of every declared token
   pair in both themes, no hex in `src/` outside `tokens.css`, rule 1's
   imports, no import of the deleted legacy UI from `app/`, `screens/` or
@@ -383,8 +504,11 @@ writes nothing. Behind it the store refuses every mutation with no account
   Checks).
 - The preview harness (`scripts/preview/shoot.mjs`, flags in
   `scripts/preview/README.md`) shoots each screen at phone and desktop sizes
-  in light and dark; compare with `docs/design/artboards/png/`. For a
-  screen's accessibility add `--axe` (axe-core's WCAG A and AA rules, a
+  in light and dark; compare with `docs/design/artboards/png/`. A space or
+  group screen is shot with `--spaces [words]` (the alpha, both kinds of
+  group, a fake Open Social host; words such as `partial`, `refused`,
+  `cut`) and `--groups` (the group host misbehaving). For a screen's
+  accessibility add `--axe` (axe-core's WCAG A and AA rules, a
   violation fails the run), `--aria` (the accessibility tree) and
   `--focus-walk` (a Tab walk: a stop with no ring, covered or off-screen, or
   a keyboard trap fails it), then `scripts/preview/a11y-report.mjs <dir>`

@@ -116,6 +116,7 @@ ios/Tracker/Screens/
     ChallengeIcon.swift
     ChallengeLine.swift            a challenge row's line: the rule, then the time kept whole (ChallengeLine.jsx)
     OwnUnknownView.swift           your challenges while the store can't say (OwnUnknown.jsx), + StoreRetry
+    HeardFromView.swift            a group board read in part: the members heard from, no rank, then the one line (HeardFrom.jsx)
   Challenge/
     ChallengeView.swift            D13 (+ ChallengePageModel.swift)
     ChallengeStandingsSection.swift
@@ -140,6 +141,9 @@ ios/Tracker/Screens/
 
 `ReferralPromptCard` (the first-run card form of the referral question) lives
 in `Settings/ReferralSheet.swift` and is used by first run (file 11 §9.2).
+`SpaceLinkConfirmView` and its `StatePage` (the web's
+`screens/shared/SpaceLinkConfirm.jsx`) live in `Screens/Shared/SpaceLinkConfirmView.swift`
+(00 §4.3), since file 12's `RemoteTrackerView` uses them too.
 
 ### 1.2 Routes in this slice
 
@@ -348,6 +352,8 @@ the web paths they serve:
 | `LoadFailedCard(again:)` | `you/LoadFailed.jsx` | You, Achievements |
 | `NotLoadedNote(what:, again:)` | `settings/NotLoadedNote.jsx` | Your data, Agent access |
 | `MissingRecordView`, `TryAgainButton` (file 12 §7.10; reused, not redefined) | `shared/MissingRecord.jsx` | the activity page, `UnresolvedLinkView` |
+| `HeardFromView(rows:, unit:, compact:, label:, color:, onRetry:, busy:, line:)` | `groups/HeardFrom.jsx` | a group's page (each partial board), a challenge's Standings |
+| `SpaceLinkConfirmView(name:, uri:, back:, onOpen:)` and `StatePage(name:, title:, kicker:, back:, announce:)` (`Screens/Shared/`) | `shared/SpaceLinkConfirm.jsx` | a group's page (its one-state pages and the ask), the activity page, a challenge, file 12's `RemoteTrackerView` |
 
 **`ReadFailedLine`** (port of `ReadFailed.jsx`): one line where the content
 would be, ink with the 16 pt alert icon (never red, spec 10.5), the words,
@@ -409,6 +415,55 @@ again` (secondary sm, busy `Loading`; `LoadRetry`, focus to the sheet's
 primary when it lands), offline `Your trackers didn’t load. They load when
 you’re back online.` and no button.
 
+**`HeardFromView`** (port of `HeardFrom.jsx`): a group board some members
+couldn't be read for (a server that didn't answer, a read that ran out of
+time or room, or a writer list cut short). `rows` are
+`SpacesView.heardFromRows(ranked, v, days:, hrefFor:)`: yours first, then the
+others by name (named before unnamed), so the order is never read as a
+ranking; no rank and no bar against a leader. With rows, a list labelled
+`label` (default `Figures so far`) on the challenge's colour (`data-label`):
+each row (sm when `compact`, else md with a 32 pt avatar, yours the ink
+`You`) titled `You` or the name (else `A member`), value the figure (yours
+**strong**, the unit as hidden words), no chevron, yours `.isSelected`, a
+member's row a link (their tracker in the group, else their profile). Then
+the caller's line (what the figures are), then, unless `line` is false, a
+`ReadFailedLine` `SpacesView.partialBoardWords()` (`Not every member could be
+read, so someone may be missing. Places show once they can be.`) with Try
+again (`onRetry`, busy while it reads). With nobody heard from, only that
+line (an empty list says nothing). Never a place, a lead or a total
+(architecture rule 9).
+
+**`SpaceLinkConfirmView`** (port of `SpaceLinkConfirm.jsx`): the ask before
+anything of a group that isn't one of yours is read (a group's page, and a
+link into one: a member's tracker, a check-in, a challenge; `SpaceStore
+.linkState(space) == .confirm`), because reading tells whoever runs the group
+who you are. A `StatePage` titled `SpacesView.openGroupWords(kind, handle:,
+did:).title`, `Open this group?`; a `Card` (pad list) holding a one-row list
+labelled `The group`: title `A private group` (an app-made group) or `A
+group` (hosted), subtitle `Made by @{handle}` (else `Made by {did}`) for an
+app-made group, the hosted group's handle (else its DID), leading a neutral
+lock `RowIcon`; the handle from the authority's profile. Then the lede
+`SPACE_COPY.openUnknown` (`Opening it tells whoever runs the group who you
+are.`, body 600 `ink2`) and the actions in a wrapping row: `Back` (secondary,
+the screen's back) and `Open it` (primary, busy `Opening`). Offline `Open it`
+stays in reach, a press toasts `Opening it needs a connection.` (info,
+`OPEN_NEEDS_NET`) and the status line under the actions says the same
+(caption 600 `dim`). Open it runs `onOpen` (the group page's
+`confirm()`, a record screen's `SpaceStore.confirmLink(space)` then its
+read again). **Focus**: the page that replaces this one may pass through its
+own loading page first, so for 8 s, until a key or a tap, VoiceOver focus
+that lands on nothing goes to the new screen (the web's `keepFocusOnMain`
+over a `MutationObserver`; on iOS post `.screenChanged` with the new
+screen's title after each swap in that window).
+
+**`StatePage`**: a page that is one state (a group's loading, refused and
+didn't-open pages, the ask): the screen's header (back, optional kicker,
+the title as `h1`), then the body (14 pt under the title on a phone, a
+column max 560 pt in line with the title's words; on iPad no inset) with
+16 pt between its parts. One page turning into another says the new one
+politely: `announce` (the title and line), posted about 60 ms after it
+appears so VoiceOver hears it once.
+
 `ConfirmSheet` is a `SheetScaffold` with a content-sized detent: title,
 message (the web's `description`), an optional body (a checkbox), and the
 foot "keep" secondary on the left and the confirming primary `full` on the
@@ -444,7 +499,10 @@ D14's sheet. VoiceOver focus starts on the title.
 not `.ready` or `.resolving`; `groups/OwnUnknown.jsx`
 `OwnUnknown`/`useStoreRetry`/`OWN_FAILED`/`OWN_OFFLINE` →
 `OwnUnknownView`/`StoreRetry`; `groups/ChallengeLine.jsx` → `ChallengeLine`;
-`you/LoadFailed.jsx` → `LoadFailedCard`; `settings/AgentSheet.jsx` →
+`you/LoadFailed.jsx` → `LoadFailedCard`; `groups/HeardFrom.jsx` →
+`HeardFromView`; `shared/SpaceLinkConfirm.jsx`
+`SpaceLinkConfirm`/`StatePage`/`OPEN_NEEDS_NET` →
+`SpaceLinkConfirmView`/`StatePage`/`SpaceLinkConfirmView.needsNet`; `settings/AgentSheet.jsx` →
 `AgentAccessSheet`; `settings/NotLoadedNote.jsx` → `NotLoadedNote`;
 `hooks/useUnliked.js` `unlike`/`useUnliked` → `Unliked`; `GroupsStrip.jsx` `GroupsCarousel`/`GroupsCard`/
 `FeaturedChallenge` → `GroupsCarousel`/`GroupsRailCard`/
@@ -555,11 +613,24 @@ holds; the first card is a region of its own); padding top 32, bottom 48.
   `Starts in 2 days` while Groups' row says `Ends today` or `Starts
   tomorrow` (verified with node at UTC−7: end `2026-10-20T12:00Z`, now
   `2026-10-20T17:00Z`). Port it as the web does and log it (§19.1 item 22).
-- `groups`: only when spaces are supported (`spaceStore.supported`): each
-  group space `{ uri, mine, name, members }`, `name` from its descriptor
-  (`loadSpaceLabel`, read once) else `A private group`; `members` a count
-  read once for a group you own (`loadMembers`; only the owner may list),
-  else nil.
+- `groups`: only when spaces are supported (`SpaceStore.supported`), both
+  kinds (D-24): each row `{ uri, kind, mine, joined, added, handle, name,
+  members }`. `name` (`FriendsGroups.groupName(row, labels:)`): the label
+  or the row's name, else a hosted group's handle, else `A group` (hosted:
+  its admins may have opened it, so never "private"), else `A private
+  group`. `members`: the members list's length when it holds anyone (an
+  app-made group's published member list, which every member can read),
+  else a hosted row's `memberCount` above 0, else nil. For each app-made
+  row the label and the members are read once (`loadLabel`, `loadMembers`:
+  the store dedupes and caches them). The strip then shows only
+  `FriendsGroups.stripGroups(groups, refusedBySpace)`: never a group
+  closed to you (`not-member`, `closed-to-members`, `deleted`,
+  `deactivated`), and a hosted group only once it added this app or you
+  hold data there, while it isn't switched off, still lists you
+  (`vouched != false`) and a host knows it (no `hostRefused`); a hosted row
+  takes its name from the store (`labelsBySpace`, else the host's name,
+  else its handle, else `A group`) and `open` from the row. The others wait
+  on Groups and challenges.
 - `own`: `OwnRecords.state(store, online:)` (§1.3): an empty `entries`
   means none only once it is `.known`.
 - `featured`: nil until `own == .known` (discovery reads nothing until
@@ -607,16 +678,22 @@ URI. **Its icon**: `ChallengeIcon` (§6.9).
     `Challenge · 13 days left`). Name (row-sm 800, two lines max). Figure at
     the foot (display 26/28 at 800): `{strong}` then `{rest}` at secondary
     size 700 ("3rd of 6"). Tap → `.challenge(uri:)`.
-  - **Group card**: `fill` background. Kicker: a 12 pt lock glyph and
-    `Private group` in `ink3`. Name. Members at the foot (caption 600
-    `ink3`): `4 members` / `1 member` (TrackerKit `membersText`, empty when
-    unknown). Tap → **the group's page** `.group(uri:)` (the web does too
-    since P6.18, `groupPagePath`; §19.1 item 6).
+  - **Group card**: `fill` background. Words `FriendsGroups.groupTileWords
+    (group)`: kicker (in `ink3`) a 12 pt lock glyph and `Private group`, or,
+    for a hosted group its admins opened to anyone, a globe and `Group`.
+    Name. At the foot (caption 600 `ink3`) the `line`: an app-made group's
+    members (`4 members` / `1 member`, TrackerKit `membersText`, empty when
+    unknown); a hosted group's handle (when it isn't the name) then its
+    members, joined by ` · `. Tap → **the group's page** `.group(uri:)` (the
+    web does too since P6.18, `groupPagePath`; §19.1 item 6).
   - Accessibility: each card one element, label `"{kicker}, {name}, {figure}"`;
-    the group card `"Private group, {name}, {members}"`.
-- Under the cards, when any group or any space challenge shows: the space
-  note, `PrivacyNote(kind: .space(notEncrypted: SPACE_COPY.notEncrypted))`
-  with `Private groups and their standings are in a private space.`
+    the group card `"{kicker}, {name}, {line}"`.
+- Under the cards, when any group or any group challenge shows: the one
+  privacy note, `PrivacyNote(kind: .space(notEncrypted:
+  SPACE_COPY.notEncrypted))` led by `SpacesView.groupsNoteLead(groups,
+  standings: true)`: `Only members can open a group and see its
+  standings.`, or, with a hosted group shown, `Only members can open a
+  group, unless its admins open it to anyone.`
 
 **iPad: `GroupsRailCard` (DD5).** A `Card` titled `Groups and challenges`
 with the action `See all` (→ `.groups`), padding "list".
@@ -632,10 +709,13 @@ with the action `See all` (→ `.groups`), padding "list".
   `compact`, because the figure is built from `standingFor`'s `{ strong,
   rest }` as `{ big, small }`; `compact: "in a row"` belongs to the unused
   `FriendsGroups.challengeFigure`), no chevron, links to
-  the challenge); a group row (title the name, subtitle `Private group`,
-  leading neutral `RowIcon` with a 16 pt lock, value the members text, links
-  to the group page).
-- The same space note under the list.
+  the challenge); a group row (title the name, subtitle `groupTileWords`'
+  `subtitle`: `Private group` for an app-made group; a hosted group's handle
+  (when it isn't the name), else its kicker (`Private group`, or `Group`
+  when open to anyone); leading neutral `RowIcon` with
+  a 16 pt lock, or a globe when open; value the members text; links to the
+  group page).
+- The same privacy note under the list.
 
 **iPad: `FeaturedChallengeCard` (DD5).** Only when `featured` is non-nil. A
 tint `Card` in the challenge's colour, a section labelled by its title:
@@ -656,9 +736,15 @@ challenge page opens its join sheet once).
   follows' subjects, blockedDids:, localOutgoing:, limit: 40, before:)` or
   `loadGlobalFeed(viewerDid:, blockedDids:, localOutgoing:, limit: 40,
   before:)` (the pair from §1.3, so a failed block read fails the page),
-  both with an `onError` so a failed read is `failed`, not empty. Paged by
-  `indexedAt`: `hasMore` when a page is full (40); `loadMore()` reads before
-  the last item's `indexedAt` and drops items already held (by `id`); an
+  both with an `onError` so a failed read is `failed`, not empty. Each AppView
+  read is one attempt with a 15 s deadline over the whole answer (file 03,
+  `APPVIEW_TIMEOUT_MS`), so a read that hangs says it didn't load. Paged
+  newest first on `(indexedAt, uri)` (each item's `cursor`, `feedCursor`):
+  Following says itself whether an older page may follow (`hasMore` from its
+  own reads: past 100 followed accounts it reads each part of 100 for keys
+  only, merges them, then the page's own rows, 50 URIs a read; file 03
+  owns the two-step read), All when a page is full (40); `loadMore()` reads
+  before the last item's cursor and drops items already held (by `id`); an
   older page that doesn't come back keeps `hasMore` and sets `moreFailed`,
   so `loadMore()` asks for it again. The
   read key includes your local follows (Following) and blocks, so a fresh
@@ -711,6 +797,8 @@ challenge page opens its join sheet once).
   items read offline),
   `configured` (`AppViewTrust.configured`), `live`, `followingCount`
   (configured: the Following read's count; dark: `follows.count`),
+  `followsKnown` (`OwnRecords.state(store, online:) == .known`: the store has
+  read your own follows),
   `ownOnly` (All, settled, not failed, and dark or the AppView returned
   nothing), `online`, `refresh()`, `loadMore()`. Any read with items calls
   `AppViewTrust.markLive()`.
@@ -749,14 +837,21 @@ apart on phone, 14 on iPad, in a `LazyVStack`):
 | offline | offline | `You’re offline` (live) | `Friends’ check-ins load when you’re back online.` | none |
 | `failed` | alert | `Couldn’t load check-ins` (live) | `The social feed didn’t answer just now.` | `Try again` (secondary sm, busy `Loading again` while `refreshing`) → refresh; when it brings cards, focus goes to the title |
 | not configured, `followingCount > 0` | people | `Friends’ check-ins are coming online` | `You follow {n} {person|people}. Their public check-ins will show here once the social feed is switched on.` | `Find people` (secondary sm, search glyph) |
-| not configured, Following and you follow nobody | people | `Friends’ check-ins are coming online` | `Find people to follow now. Their public check-ins will show here once the social feed is switched on.` | then `FindPeopleSection` (§2.9) |
+| not configured, Following and you follow nobody (known) | people | `Friends’ check-ins are coming online` | `Find people to follow now. Their public check-ins will show here once the social feed is switched on.` | then `FindPeopleSection` (§2.9) |
 | not configured, All, you follow nobody | people | `Friends’ check-ins are coming online` | the same `Find people to follow now. …` | `Find people` |
-| Following and you follow nobody | people | `You don’t follow anyone yet` | `Find people by name or handle, or see everyone’s check-ins in All.` | then `FindPeopleSection` |
+| Following and you follow nobody (known) | people | `You don’t follow anyone yet` | `Find people by name or handle, or see everyone’s check-ins in All.` | then `FindPeopleSection` |
 | otherwise, `live` | people | `Nothing here yet` | Following: `The people you follow haven’t shared a check-in lately.`; All: `No one has shared a public check-in lately.` | none |
 | otherwise, not live | people | `Nothing here yet` | `Check-ins show here once people share them. The social feed may still be coming online.` | none |
 
 `Find people` opens the phone search row (iPad: focuses the header field).
-(`people(n)`: `1 person`, `{n} people`.)
+(`people(n)`: `1 person`, `{n} people`.) "You follow nobody (known)" is
+`FriendsFeed.followsNobody(scope:, followingCount:, followsKnown:, live:)`:
+Following, a count of 0, and either the store read your follows
+(`followsKnown`) or the AppView answered (`live`). A failed first load with
+the AppView dark lists nobody without meaning it, so then it never says
+`You don’t follow anyone yet`: not configured, the coming-online row says
+`Find people to follow now. …` with its `Find people` button and no finder
+under it; configured, `Nothing here yet`.
 
 ### 2.6 One card (`FriendCardView`, port of `FriendCard.jsx`)
 
@@ -996,7 +1091,7 @@ card's Replies, a notification (like, reply). Tab: Friends. Signed out it
 is a public page (below).
 
 **Model** (`ActivityModel`; port of `useActivityItem` → `{ uri, item,
-loading, failed, busy, retry }`):
+loading, failed, refused, cut, confirm, open(), busy, retry }`):
 
 - The item: the card the app opened it from (hint), else your own entry
   from the store (offline, off-profile included: it is your thread), else
@@ -1012,6 +1107,24 @@ loading, failed, busy, retry }`):
   server error), which `retry()` reads again (`busy` while it does, the
   failed state kept so its Try again keeps focus) and which is read again
   by itself once the device is back online.
+- **An entry in a group** (a `/space/…` permalink): someone else's is read
+  through `/spaces/read` (the one-record form, file 03), and the link's
+  group decides first, from `SpaceStore` (signed in):
+  - spaces don't work on this account (the check answered no): nothing is
+    read and nothing asked; `failed` with `refused: unsupported` and
+    `retry()` reads nothing;
+  - the spaces check got no answer (`reason == nil` and the client can read
+    spaces): `failed` with no `refused` (it didn't load), and `retry()`
+    checks spaces again (`refresh(force: true)`);
+  - a group that isn't one of yours (`linkState(space) == .confirm`):
+    `confirm` (and `failed`), nothing read; `open()` confirms the link
+    (`SpaceStore.confirmLink(space)`) and reads;
+  - read: a refusal carries its code (`refused`): `not-member`, `deleted`
+    and `deactivated` mean gone, any other is `failed` with that code; a
+    listing of the owner's records in the group that stopped short of this
+    one for good (they hold more there than one read brings back; file 03's
+    `readCutShort`) is `failed` with `cut` (reading again brings the same,
+    but Try again stays).
 - Blocked by you: the store's blocks hold the owner, or (while your own
   records aren't `.known`) `BlockedBy.iBlocked`. Blocked by them: (not
   you, not blocked by you) `BlockedBy(viewer: mine ? nil : viewer, owner:)
@@ -1046,6 +1159,8 @@ in a narrow column):
     action `Unblock` (secondary sm) → `unblockAccount(viewer, owner)` (§1.3; OFF).
   - blocked by them: `This check-in isn’t available` (live), `You and this
     account can’t see each other’s check-ins, likes or replies here.`
+  - `confirm` and no card: the whole page is `SpaceLinkConfirmView(name:
+    "activity", uri: the entry's space, onOpen: open)` (§1.4).
   - the block read failed: offline `MissingRecordView(why: .offline,
     title: "This check-in needs a connection")` / `It opens once you’re
     back online.`; else `MissingRecordView(why: .failed, title: "This
@@ -1056,11 +1171,31 @@ in a narrow column):
     `countsReady`, `onDeleted` → go back (fallback Friends).
   - loading: `LoadingRegion` `Loading the check-in` with three skeleton
     lines.
-  - the cold read failed: offline `MissingRecordView(why: .offline, title:
-    "This check-in needs a connection")` / `It opens once you’re back
-    online.`; else `MissingRecordView(why: .failed, title: "This check-in
-    didn’t load", onRetry: retry, busy:)` / `Its owner’s server didn’t
-    answer. Try again in a moment.`
+  - the cold read failed: `SpacesView.activityFailWords(offline:, cut:,
+    refused:, gate:, group:)` → `MissingRecordView(why:, title:, onRetry:
+    why == .failed ? retry : nil, busy:)` with its line. `gate` is
+    `spaceGate` (signed in, a space URI, and `refused == unsupported` or,
+    with nothing refused, the spaces check answered no); `group` the URI's
+    group kind:
+    - offline → `.offline`, `This check-in needs a connection` / `It opens
+      once you’re back online.`;
+    - spaces don't work here (`refused == unsupported`, or the gate is off):
+      the gate's words for a check-in, `.unread`, no Try again: `This
+      check-in can’t be opened here` / `It’s kept in a private group, and
+      private spaces aren’t available on this account.` (a sign-in that
+      doesn't cover them: `It’s kept in a private group. Sign out and back
+      in to open it.`); where the spaces check had no answer, `.failed`
+      with Try again: `Couldn’t check whether groups work here` / the gate's
+      line;
+    - another refusal the read named → `.failed`, `This check-in can’t be
+      opened here` / `SpacesView.remoteSpaceWhy(code, group:)` (§12's
+      words: `It’s kept in a private group, and only its members can open
+      it. This account isn’t one of them.`, …), never that the server didn't
+      answer;
+    - `cut` → `.failed`, `This check-in can’t be opened here` / `Its owner
+      has more in this group than [App name] can read at once.`;
+    - otherwise → `.failed`, `This check-in didn’t load` / `Its owner’s
+      server didn’t answer. Try again in a moment.`
   - otherwise (an answer without it, after the loading state):
     `MissingRecordView(why: .gone, title: "This check-in is gone", live:
     true)` / `It may have been deleted, or the link is wrong.`
@@ -1862,23 +1997,50 @@ handle is just a profile). Inside file 11 §2.15's `PublicShell`:
   challenge you made (the store's `challenges`, your repo and spaces) or
   joined (your `participations`; one in someone else's repo is read with
   `ChallengeReads.read(uri)`, §7.2). Items `{ uri, challenge?,
-  participation?, tracker?, mine, state: ready | loading | missing |
-  unreachable }`, sorted: running (ending soonest), upcoming (starting
-  soonest), ended (most recent first); same day → the one you joined or
-  made first, then by name. Recompute on day change and when any remote
-  read lands.
-- **`GroupRowsModel`** (port of `useGroupRows(now)`): `supported`
-  (`spaceStore.supported`), and each group space `{ uri, name, mine, members
-  (count or nil), memberList, challenge (the one the row names: one you
-  joined that hasn't ended, else running, else next, else latest),
-  challenges, challengesState: loading | ready | error }`. Reads (NET, once
-  per space per session): `loadSpaceLabel`, `loadMembers` (a non-owner may
-  be refused: unknown, never 0), and the group's challenges across every
-  member's repo (`GroupChallenges.load(space)`, port of
-  `useGroupsChallenges.loadGroupChallenges`: the BFF's `/spaces/read` for
-  the challenge collection; cached per space; a failed read keeps what it
-  had and says `error`); your own records in the space (the store's) are
-  folded in so a fresh one shows before the read.
+  participation?, tracker?, mine, state: ready | loading | confirm | missing
+  | unreachable }`. `confirm` is a challenge you joined in a group that isn't
+  one of yours and that this session hasn't said to open
+  (`SpaceStore.linkState(space) == .confirm`, file 02 §3.8): nothing is read
+  (reading would tell whoever runs the group who you are), so it is never
+  `loading`; once that link opens (`linkState == .open`) the list reads it.
+  Sorted: running (ending soonest), upcoming (starting soonest), ended (most
+  recent first); same day → the one you joined or made first, then by name.
+  Recompute on day change, when any remote read lands and when the spaces
+  store changes (a link opening).
+- **`GroupRowsModel`** (port of `useGroupRows(now)`): `supported`,
+  `status`, `hosted` (`SpaceStore.hosted`: `{ status: off | idle | loading |
+  ready | error, truncated }`), `lookup` (this device looks your groups up on
+  the group host) and `groups`: one row per `SpaceStore.groups` entry, both
+  kinds (decision D-24: a group this app made, `kind: .own`, and an Open
+  Social group on a group host, `kind: .hosted`, file 02 §1.17's row), each
+  with:
+  - `name`: `labelsBySpace[uri]`, else the row's own name (a hosted group's
+    host name or handle);
+  - `members`: the members list's length when it holds anyone, else a
+    hosted row's `memberCount` above 0, else nil (never a false 0);
+    `memberList` (nil while unread); `membersPartial`
+    (`membersPartialBySpace`: the last read of who is in it came back in
+    part, so `members` and `memberList` are who was found);
+  - `refused`: `refusedBySpace[uri]`, else the challenges read's refusal;
+  - `challenge` (the one the row names: one you joined that hasn't ended,
+    else the first of running, upcoming, latest ended), `challenges`,
+    `challengesState: loading | ready | error | refused`,
+    `challengesPartial` (the last challenges read came back in part, so one
+    may be missing).
+
+  A row is **readable** when it is `.own`, or `.hosted` and added (a hosted
+  group's space exists only once this app was added to it); a hosted group
+  not added has nothing to read. For each readable row, when the list
+  changes: `loadLabel(uri)` unless labelled; for an `.own` row
+  `loadMembers(uri)` when it was never read and no read is out (one read in
+  flight per space, shared by every caller); and the group's challenges
+  across every member's repo (`GroupChallenges.load(space, force:)`, port
+  of `useGroupsChallenges.loadGroupChallenges`: the BFF's `/spaces/read`
+  for the challenge collection; cached per space; a failed read keeps what
+  it had and says `error`) when never read, failed, or read in part (`force:
+  true` then, since the cache keeps a partial read as ready). Your own
+  records in the space (the store's) are folded in, so a fresh one shows
+  before the read. Offline the last known name, count and challenges stay.
 - **`ChallengeDiscoveryModel`** (port of `useChallengeDiscovery`):
   `challengeService.loadOpenChallenges(exclude: listed URIs, blocked:
   BlockSet.both, viewerDid:, limit: 6)` (AV): upcoming public challenges
@@ -1887,8 +2049,13 @@ handle is just a profile). Inside file 11 §2.15's `PublicShell`:
   while dark (the section hides: never sample data). It reads nothing
   (`enabled: false`) until your own challenges are `.known` (§1.3): until
   then `exclude` would leave yours in.
-- **`GroupBoardModel`** (port of `useGroupBoard` over `useSpaceLeaderboard`,
-  §7.3).
+- **`GroupBoardModel`** (port of `useGroupBoard(challenge, myDid, active)`
+  over `useSpaceLeaderboard`, §7.3): the board's rows ranked by
+  `Groups.rankRows`, each `{ id, did, name, trackerUri, current, progress,
+  status, you, rank }`. Names never come from the participant record (it is
+  self-declared): a hosted group's from its host's roster (`name`, else
+  `@handle`), an app-made group's from each member's profile (display name,
+  else `@handle`), else nil. `active: false` reads nothing.
 
 ### 6.3 Phone layout (D12)
 
@@ -1910,12 +2077,58 @@ the tab bar is hidden on this page (`.toolbarVisibility(.hidden, for:
    **some group row's named challenge** (`group.challenge?.uri == it.uri`,
    it shows under that group); the group's other challenges still list
    here. Items with no record sort last.
-4. **Private groups** (only when spaces are supported, or you hold groups):
-   `Section` with the action `New group` (→ New group cover). A list
-   labelled `Private groups` of group rows, or the line `No private groups
-   yet. Start something together and keep it to a group.` (secondary 600
-   `dim`). Then `PrivacyNote(kind: .space(notEncrypted:))` `Only members
-   can open a group.` (13/18 500 `ink3`, 8 under the rows).
+4. **Private groups** (only when spaces are supported, or rows exist):
+   `Section` with the action `New group` (→ New group cover). The rows in
+   `Groups.sortGroupRows` order (yours, then the ones you joined, then a
+   hosted group that added this app, then one that hasn't or didn't finish,
+   and one closed to you last; stable within each). What shows in their
+   place is `SpacesView.groupsListState(count:, listing:
+   SpaceStore.ownListing, hostWaits:)`, where `hostWaits` = the lookup is
+   on and `hosted.status` is `idle`, `loading` or `error` (architecture
+   rule 9: none known is not none):
+   - `.list`: a list labelled `Private groups` of group rows (§6.4);
+   - `.failed` (your own listing didn't come back): `ReadFailedLine`
+     `Couldn’t load your groups.`, offline `Your groups need a
+     connection.`, Try again → `SpaceStore.refresh(force: true)` (busy
+     while it runs);
+   - `.waiting` (not back yet this session): `LoadingRegion` `Loading your
+     groups` holding one skeleton row;
+   - `.host` (yours are known, the host's part is still being read and says
+     so itself): nothing;
+   - `.none`: the line `No private groups yet. Start something together and
+     keep it to a group.` (secondary 600 `dim`).
+
+   Then **the group host's part** (`HostedPart`; `host` = the first of
+   `capabilities.groupHosts`, else a hosted row's `host`, else
+   `opensocial.fyi`, worded by `SpacesView.hostLabel`, which drops the
+   scheme and any path):
+   - `hosted.status == .off` (this sign-in reaches no group host): nothing.
+   - The lookup off on this device: a row (not a link) titled
+     `SpacesView.hostedLookUpTitle(host)` (`Your groups on
+     opensocial.fyi`), subtitle `hostedLookUpWords(host)` (`This asks
+     opensocial.fyi which groups you’re in.`, `SPACE_COPY.hostedLookUp`
+     for the default host), leading a neutral search `RowIcon`; under it
+     `Look them up` (secondary sm, busy `Looking`, its hint the row's
+     subtitle) → `SpaceStore.setHostedLookup(true)` (the web's
+     `lookUpHostedGroups`: on for this account on this device, then read).
+     Offline it stays in reach, a press toasts `Looking up your groups on
+     opensocial.fyi needs a connection.` (info) and the status line beside
+     it says the same.
+   - On, `.loading` and no hosted row the host has answered for:
+     `LoadingRegion` `Looking up your groups on opensocial.fyi` (one
+     skeleton row).
+   - On, `.error`: `ReadFailedLine` `Couldn’t look up your groups on
+     opensocial.fyi.`, offline `Looking up your groups on opensocial.fyi
+     needs a connection.`, Try again → `SpaceStore.refreshHosted(force:
+     true)`.
+   - On, `.ready` and `truncated`: `You’re in more groups on
+     opensocial.fyi than this shows.`
+
+   Then the one privacy note, `PrivacyNote(kind: .space(notEncrypted:
+   SPACE_COPY.notEncrypted))` (13/18 500 `ink3`, 8 under the rows) leading
+   with `SpacesView.groupsNoteLead(groups)`: `Only members can open a
+   group.`, or, when any row is hosted, `Only members can open a group,
+   unless its admins open it to anyone.`
 5. **Starting soon** (only when discovery has items): `h2` `Starting soon`,
    a two-column grid (gap 10) of tinted cards (min height 96, padding
    12/14, radius 20, the label's tint, `ink`): the name (row 800; else `A
@@ -1949,31 +2162,58 @@ the tab bar is hidden on this page (`.toolbarVisibility(.hidden, for:
 - leading `RowIcon(color:)` with `ChallengeIcon(challenge, tracker)`;
 - value: joined and the board loading → a 56×14 skeleton; a standing →
   **strong** then rest (`3rd of 6`, `17 of 18 days`, `47.6 km`, `47.6 of
-  100 km`); joined with nothing to read → no value and a chevron; not
-  joined → `Not joined`;
+  100 km`); a board read in part gives your own figure, never a place
+  (`Groups.rankedBoard`); joined with nothing to read → no value and a
+  chevron; not joined → `Not joined`;
 - the board is the challenge page's (`ChallengeBoardModel`, active only
   when joined), so the row and the page agree; → `.challenge(uri:)`.
 
-**Unread row** (a joined challenge whose record isn't here): leading a
-neutral trophy `RowIcon`; missing → title `A challenge that’s gone`,
-subtitle `It was deleted. Open it to take it off your list.`; unreachable →
-title `A challenge you joined`, subtitle online `Its host didn’t answer.
-Open it to try again or remove it.`, offline `It needs a connection to
-load. Open it to remove it.` → `.challenge(uri:)` (its unavailable page
-offers the removal, §7.13).
+**Unread row** (a joined challenge whose record isn't here; leading a
+neutral trophy `RowIcon`), worded by `Groups.unreadChallengeWords(state,
+online:)`: `missing` → title `A challenge that’s gone`, subtitle `It was
+deleted. Open it to take it off your list.`; `confirm` → title `A challenge
+you joined`, subtitle `It’s in a group you haven’t opened here yet. Open it
+to see it.` (its page asks first, §7.1); otherwise title `A challenge you
+joined`, subtitle online `Its host didn’t answer. Open it to try again or
+remove it.`, offline `It needs a connection to load. Open it to remove
+it.` → `.challenge(uri:)` (its unavailable page offers the removal,
+§7.13).
 
-**Group row**: title the name (else `A private group`); subtitle
-`Groups.groupLine({ members, together, running })` on one line: the parts
-`{n} member(s)` (only when the count is known and above 0) and `together
-|| running`, joined by ` · `, e.g. `4 members · 268 km together`
-(decision D-9: a combined total with no target; `togetherWords` sums the
-board when the goal adds up: never for a streak, a range, a mean or a
-project), `4 members · {the row challenge's name}` (`running` is the name
-only while that challenge hasn't ended), or just `4 members`. Only when
-that line is empty, there is no row challenge and `challengesState !=
-loading` does it read `Nothing running yet`; empty → no subtitle. Leading a
-neutral `RowIcon` with an 18 pt lock; → `.group(uri:)`. The row's
-`GroupBoardModel` reads the board of the row's challenge.
+**Group row** (both kinds): title the name, else a hosted group's handle,
+else `A group` (hosted: its admins may have opened it, so never "private")
+or `A private group` (own). Subtitle `SpacesView.groupListLine(row,
+members: SpacesView.shownMemberCount(members, partial: membersPartial),
+together:, running:, idle:, hostDown: hosted.status == .error)` on one
+line, first that applies:
+
+- closed to you (`SpacesView.rowClosedCode`: the row's `refused` when it
+  closes it, else a hosted row switched off or no longer listing you,
+  `vouched == false`): `Not open to you` (`not-member`,
+  `closed-to-members`), `Deleted`, `Switched off`;
+- a hosted row none of this app's hosts knows (`hostRefused`): `Can’t be
+  opened here`;
+- a hosted row the host hasn't answered for yet (`known == false`: it
+  comes from your own listing alone): `Its host didn’t answer` when
+  `hostDown`, else nothing (never `Not added yet`);
+- hosted: stuck → `Didn’t finish adding`; not added → `Not added yet`;
+  added → the parts `{handle}` (only when it isn't the name), `{n}
+  member(s)` and `together || running`, joined by ` · `
+  (`rainshadow-riders.opensocial.fyi · 12 members`);
+- own: the parts `{n} member(s)` and `together || running`, joined by ` ·
+  `, e.g. `4 members · 268 km together` (decision D-9: a combined total
+  with no target), `4 members · {the row challenge's name}`, or just `4
+  members`; when that is empty and `idle` (no row challenge,
+  `challengesState == ready` and not `challengesPartial`), `Nothing running
+  yet`; else no subtitle.
+
+`together` is `Groups.togetherWords(board.rows, v)` from the row's
+`GroupBoardModel` (the row challenge's board), only when that board isn't
+partial (a total over the members heard from isn't the group's) and only
+when the goal adds up: never for a streak, a range, a mean, the latest
+reading or a project. `running` is the row challenge's name while it hasn't
+ended. Members come only from a whole read (`shownMemberCount`). Leading a
+neutral `RowIcon` with an 18 pt lock, or a globe for a hosted group its
+admins opened to anyone (`open`); → `.group(uri:)`.
 
 **Swipe actions** (native addition): none on these rows (leaving or
 deleting asks on the challenge page).
@@ -1982,8 +2222,8 @@ deleting asks on the challenge page).
 
 `PageColumns`: the main column holds `Your challenges` and `Private groups`
 as surface `Card`s (`pad: list`; the groups card carries the `New group`
-action and the space note), gap 24; the rail, labelled `Start something
-together`, holds a sunken start `Card`: the line (body 600
+action, the host's part and the privacy note), gap 24; the rail, labelled
+`Start something together`, holds a sunken start `Card`: the line (body 600
 `ink2`) `A challenge with anyone on Bluesky, or a private group with people
 you invite.` (spaces unsupported: `A challenge with anyone on Bluesky.`) and
 the `Start something together` button (md); then `Starting soon` (a
@@ -1991,114 +2231,303 @@ one-column stack of the same tinted cards, only with items), after the
 primary so its landing never moves it. No foot; the tab bar/sidebar
 stays.
 
-### 6.6 A private group's page (`GroupPage.jsx`; not drawn, D12's rows)
+### 6.6 A group's page (`GroupPage.jsx`; not drawn, D12's rows)
 
 **Entry**: `.group(uri:)` from a group row, the carousel card, Private
-spaces' group rows, New group (with an optional handoff `{ add: [person],
-name }` from a group that was made but not finished).
+spaces' group rows, a link someone shared (the page is always
+`?group=<space uri>`; a hosted group's space URI is fixed before the space
+exists, `SpaceURI.hostedSpaceUri(groupDid)`), New group (with an optional
+handoff `{ add: [person], name }` from a group that was made but not
+finished).
 
-**Model** (`GroupPageModel`, port of `useGroup(uri, now)`): the group row
-from `GroupRowsModel`, re-reading its members and its challenges
-(`force`) when the page opens online. `owner` = the space URI's authority
-is you. The owner's descriptor folder (in the store) names it until the
-label read lands; `unnamed` = owner, no label, no descriptor, store ready.
+**Model** (`GroupPageModel`, port of `useGroup(uri, now)` → `{ status,
+refused, group, confirm(), join(), joining, membersLoaded, retry() }`):
 
-**Not found**: while the spaces are still being checked: title `A private
-group`, `LoadingRegion` `Loading the group`; otherwise title `This group
-isn’t open to you`, `EmptyState` (live) `It isn’t one of your groups` / `It
-may have been deleted, or you were taken out of it.` with the action
-`Groups and challenges` (secondary) → `.groups`.
+| When | `status` |
+|---|---|
+| no URI, or not a group's space URI | `.refused`, `not-member` |
+| the spaces store not `ready` or `unsupported` yet | `.loading` |
+| spaces don't work on this account | `.refused`, `unsupported` |
+| in your list: the row's `refused`, else a hosted row's `hostRefused`; a hosted row no longer listing you (`vouched == false`) → `not-member`; `not-member` on a hosted row that still lists you (`vouched == true`) → `closed-to-members`; a hosted row switched off → `deactivated` | `.refused` with that code, else `.ready` |
+| not in your list, no visit yet | `SpaceStore.linkConfirmed(uri)` ? `.loading` : `.confirm` |
+| a visit (`SpaceStore.visit(uri)`) loading / error / refused | `.loading` / `.error` / `.refused` (its code, else `not-member`) |
+| a visit that read it | `refusedBySpace[uri]` → `.refused`; else `.invitee` (an app-made group you can read but haven't joined) or `.ready` |
 
-**Head**: back `Groups and challenges`; kicker `Private group · {4
-members}` (else `Private group`); title the name (else `A private group`);
-when `unnamed`, a trailing `Name it` (secondary sm, disabled offline) in
-the navigation bar → the name sheet.
+`group` is the listed row, else (a visit that read it) the store's row for
+it (`SpaceStore.groupRow(for:)`) built out as §6.2's rows are. Opened
+online with a group: a hosted group is read afresh from its host
+(`refreshHostedGroup(uri)`: whether this app is added, who can read it, who
+is in it), added or not; an app-made group's members are read again
+(`loadMembers`); and a readable group's challenges (`GroupChallenges.load
+(force: true)`). `membersLoaded` turns true once that first read settles.
+`confirm()` is `SpaceStore.openGroup(uri)`; `retry()` opens a visit that
+failed again, and reads again.
 
-**Challenges** (`Section`/iPad `Card` titled `Challenges`):
+**The page by status.** Every state but `.ready` and `.invitee` is one
+`StatePage` (§1.4: the header with back `Groups and challenges`, an
+optional kicker, the title as `h1`, and a body column max 560 at the title's
+inset, its new state announced once):
 
-- none and loading → `LoadingRegion` `Loading the group’s challenges`;
-  none → `Its challenges couldn’t be read just now. They need a
-  connection.` (read error) or `Nothing running yet.`
-- a list labelled `The group’s challenges`, each item:
-  - the challenge row (as §6.4, as a non-list `div`): title, subtitle
-    `ChallengeLine` (`rowLine`), icon (the colour and glyph from the tracker you count it
-    with), value your place `{2nd} of {3}` (`groupPlace`: only on a board of
-    2+ with your figure), else a chevron; → `.challenge(uri:)`;
-  - under it, the board foot:
+- `.loading`: title the row's name, else `SpacesView.groupWaitTitle(kind)`
+  (`A group` for a hosted URI, `A private group` for an app-made one);
+  `LoadingRegion` `Loading the group` (three lines).
+- `.confirm`: `SpaceLinkConfirmView(uri:, onOpen: confirm)` (§1.4).
+- `.error`: title `This group didn’t open`; `ReadFailedLine` `Couldn’t open
+  the group.`, offline `Opening the group needs a connection.`, Try again →
+  `retry()`.
+- `.refused` (or no row): the refused page (below).
+- `.ready`, `.invitee`: the body (below).
+
+**The refused page.** Words `SpacesView.groupRefusedPage(code, gate:
+SpacesView.spaceGate(..., online:), hostedOff:)` (`hostedOff`: a hosted URI
+while `capabilities.groups` is false):
+
+| Code | Title | Line |
+|---|---|---|
+| `not-member` | `This group isn’t open to you` | `It may have been deleted, or you’re not in it.` |
+| `closed-to-members` | `[App name] isn’t open to this group’s members right now` | `Its admins can change that on the group’s site.` |
+| `deleted` | `This group was deleted` | none |
+| `deactivated` | `This group is switched off` | none |
+| `unknown-host` | `This group can’t be opened here` | `It’s on a server [App name] doesn’t know.` |
+| `app-refused` | `This group can’t be opened here` | `It doesn’t let [App name] open it.` |
+| `version` | `This group can’t be opened here` | `It’s on a server [App name] can’t read yet.` |
+| `scope` | `Sign in again to open it` | `The server that hosts your account says your sign-in doesn’t cover private spaces. Sign out and back in to use them.` |
+| `unsupported`, spaces work here | `This group can’t be opened here` | `hostedOff`: `Groups on other servers aren’t available on this account.`; else `It’s on a server [App name] can’t read yet.` |
+| `unsupported`, the check had no answer | `Couldn’t check whether groups work here` | the gate's line, with Check again |
+| `unsupported`, a gate failed | `Groups aren’t available here` | the gate's line, then its `after` when it has one |
+| anything else | `This group can’t be opened here` | none |
+
+- Kicker: the group's name or handle, else `SpacesView.groupKicker(row)`,
+  else `Private group` for an app-made URI.
+- Check again (only for the no-answer row): secondary sm, busy `Checking`,
+  disabled offline → `SpaceStore.refresh(force: true)`; online and still no
+  answer, the status line `Still no answer. Try again in a moment.`
+- `Open the group’s site` (secondary sm, opens Safari): a hosted group,
+  `closed-to-members`, with a `url`.
+- **Delete what I wrote**: when the code closes the group to you
+  (`Groups.isClosedCode`: `not-member`, `closed-to-members`, `deleted`,
+  `deactivated`), it wasn't cleared this session (`SpaceStore.cleared[uri]`)
+  and the store holds records of yours there (`Groups.myRecordsIn(uri,
+  store, spaceOf:)` → `{ trackers, entries, other }`, any above 0): the
+  button `Delete what I wrote` (secondary sm; offline it stays in reach, a
+  press toasts `Deleting it needs a connection.` (info) and the status line
+  under it says so) → a `ConfirmSheet`: title `Delete what you wrote in
+  {name}?` (else `Delete what you wrote in this group?`), message
+  `SpacesView.deleteMyDataWords(mine).description`: `Your {1 tracker, 12
+  entries and 2 other records} in it go for good. What others have already
+  read can’t be recalled.` (the parts present, joined by `, ` and a last `
+  and `), buttons `Keep it` / `Delete what I wrote` (busy `Deleting`).
+  `SpaceStore.deleteMyData(uri)` (NET); success → toast `What you wrote in
+  {name | the group} is deleted.` (success) and the sheet closes.
+
+**The body** (`.ready`, `.invitee`):
+
+- `owner` = an app-made group whose authority is you (`kind == .own &&
+  mine`). `name` = the row's name, else (owner) the name on your own
+  descriptor folder in the space (the store holds it, so it stands in until
+  the label read lands), else a hosted group's handle or `A group`, else `A
+  private group`. `unnamed` = owner, no name, no descriptor, the store
+  ready. `canStart` = `.ready` and the row is in
+  `SpaceStore.writableGroups`.
+- A hosted group's part: the host hasn't answered for it (`known ==
+  false`) → `off` when `hosted.status == .off`, else `unreached` once
+  `membersLoaded`, else `waiting`; stuck → `stuck`; not added →
+  `not-added`; else `added`.
+- **Head**: back `Groups and challenges`; kicker
+  `SpacesView.groupKicker(row, shownMemberCount(members, partial:))`: an
+  app-made group `Private group · 4 members` (`Private group` with no
+  count); a hosted group its handle when that isn't the title, then the
+  count (`rainshadow-riders.opensocial.fyi · 12 members`), or nothing; title
+  `name`; when `unnamed`, a trailing `Name it` (secondary sm) in the back
+  row: offline it stays in reach, its accessibility label `Name it (needs a
+  connection)`, and a press toasts `Naming it needs a connection.` (info).
+- **Invitee** (`.invitee`): a `Card` (md) first: `SpacesView.inviteeWords
+  (name)` (`You were added to {name}.`, else `You were added to this
+  group.`), then `Join` (primary, busy `Joining`; offline it stays in reach
+  and the status line under it says `Joining needs a connection.`) →
+  `join()` (`SpaceStore.joinGroup`: a network write of your membership
+  record, which toasts its own offline `Joining needs a connection.` and
+  failure `Couldn’t join the group. Try again.`); joined → toast `You’re in
+  {name} now.` (success), the members read again, VoiceOver focus to the
+  screen (Join goes with the card).
+- **Challenges** (`Section`/iPad `Card` titled `Challenges`): a hosted
+  group's part other than `added` draws the hosted block (below); else:
+  - none and `challengesState == loading` → `LoadingRegion` `Loading the
+    group’s challenges`;
+  - none and `error` → `ReadFailedLine` `Couldn’t load its challenges.`,
+    offline `Its challenges need a connection.`, Try again → `retry()`;
+  - none and `challengesPartial` → `ReadFailedLine`
+    `SpacesView.partialChallengesWords()` (`Not every member could be read,
+    so a challenge may be missing.`), the same offline words; never `Nothing
+    running yet`;
+  - none → `Nothing running yet.`
+  - else a list labelled `The group’s challenges` (each below); then, when
+    `challengesPartial`, a `ReadFailedLine` under the list:
+    `SpacesView.partialGroupPageWords(list: true, boards:)` when any of the
+    boards is partial too (`Not every member could be read, so a challenge
+    or someone’s figures may be missing. Places show once they can be.`,
+    its Try again reads the list and every partial board again, and the
+    boards then leave out their own line), else `partialChallengesWords()`
+    with Try again → `retry()`.
+  - `canStart`: `Start a challenge here` (secondary sm, plus) →
+    `openNewChallenge(group: uri)`.
+- **Each challenge**:
+  - the row (as §6.4, as a non-list row): title, `ChallengeLine`, icon (the
+    colour and glyph from the tracker you count it with); value your place
+    `{2nd} of {3}` (`SpacesView.groupPlace(ranked, partial:)`: a board of 2+
+    with your figure, never on a partial board), else on a partial board
+    your own figure (`standingFor`), else a chevron; → `.challenge(uri:)`.
+  - under it, the board foot, first that applies:
     - ended and not asked: a text button `See how it ended` (accessible
       `See how {name} ended`); asking reads its board (an ended one is read
       only when asked);
     - loading and no rows: `LoadingRegion` `Loading the standings for
       {name}` (two lines);
-    - no rows: read error → `Its standings couldn’t be read just now. They
-      need a connection.`; else `Nobody in the group has joined it yet.`
-    - rows: when 2+ rows and any has a figure, compact `Standings` (label
-      `Standings, {name}`, colour, unit unless time; a member's row links
-      their tracker in the group, else their profile) and the line
-      `SpacesView.boardLine(ranked, v)` (`103 km together. Totals in km, from
-      each person’s tracker for this challenge.`); one row → yours `Only you
-      so far. The standings show once someone else joins.`, else `One
-      member has joined so far.`; several without figures → `Nobody has
-      logged anything for it yet.`; `partial` adds `Some members’ servers
-      didn’t answer, so someone may be missing.`
-- owner: `Start one in this group` (secondary sm, plus) →
-  `openNewChallenge(group: uri)`.
+    - no rows and (a read error, or not partial): error → `ReadFailedLine`
+      `Couldn’t load its standings.`, offline `Its standings need a
+      connection.` (busy while the board reads); else `Nobody in the group
+      has joined it yet.`
+    - partial: `HeardFromView` (§1.4) with `SpacesView.heardFromRows(ranked,
+      v, hrefFor:)`, compact, labelled `Figures so far, {name}`, the
+      challenge's colour and the unit (none for time), Try again →
+      `board.retry()`; with rows, the line `SpacesView.boardLine(ranked, v,
+      partial: true)` (only what the figures are: no total); its own partial
+      line left out when the page's one line says it;
+    - rows: 2+ rows and any has a figure → compact `Standings` (label
+      `Standings, {name}`) and the line `SpacesView.boardLine(ranked, v)`:
+      `{together}. {boardNote}` (`103 km together. Totals in km, from each
+      person’s tracker for this challenge.`; `Averages in km, …` for a goal
+      on the mean and `Latest figures in kg, …` for the latest, which have
+      no total); one row → yours `Only you so far. The standings show once
+      someone else joins.`, else `One member has joined so far.`; several
+      without figures → `Nobody has logged anything for it yet.`
+    - a member's row opens their tracker in the group (`trackerUri`), else
+      their profile.
+- **The hosted block** (titled `Challenges`), by the part:
+  - `waiting`: `LoadingRegion` `Loading the group` (two lines);
+  - `unreached`: `ReadFailedLine` `Couldn’t reach the group’s host.`,
+    offline `The group’s host needs a connection.`, Try again →
+    `SpaceStore.refreshHostedGroup(uri)`, **busy while it asks** (its own
+    `asking` flag, so a second press does nothing);
+  - `off`: `Groups on other servers aren’t available on this account.`
+  - `stuck`: `SpacesView.hostedStateWords(row).line` (`Adding [App name]
+    didn’t finish, or the group removed it. Its admins can sort it out on
+    the group’s site.`); where you may add it (`canAdd`), `Add [App name]
+    again` (secondary sm, busy `Adding`) and its status line: offline
+    `Adding it needs a connection.`; after a try that came back stuck `It
+    still didn’t finish.`; after a refusal `SpacesView.addAppRefusedWords
+    (code)`. The button keeps VoiceOver focus while it is still there; a
+    refusal that takes it away (`forbidden` turns `canAdd` off,
+    `deactivated` or `unknown-host` closes the page) moves focus to the
+    screen, never to nothing. Then `Open the group’s site`.
+  - `not-added`, `canAdd`: the line `With [App name] in it, its members can
+    start challenges here and log to them.` and `Add [App name] to this
+    group` (primary sm, plus, busy `Adding`; offline it stays in reach, its
+    status line and a press's toast say `Adding it needs a connection.`);
+  - `not-added`, not `canAdd`: `An admin of the group can add [App name].`
+    and `Open the group’s site`.
+  - Adding (`SpaceStore.addAppToGroup(did)`, NET; the store toasts its own
+    offline and refusal words): `ok` → toast `[App name] is in {name |
+    handle | the group} now.` (success); added, stuck or refused (not from
+    Add again), VoiceOver focus moves to the screen (the button goes with
+    what it offered). `addAppRefusedWords`: `forbidden` → `An admin of the
+    group can add [App name].`; `deactivated` → `This group is switched
+    off.`; `unknown-host` → `This group is on a server [App name] doesn’t
+    know.`; `not-member` → `This group isn’t open to you.`; `stuck` → the
+    stuck line; `offline` → `Adding it needs a connection.`; no answer →
+    `Couldn’t add it to the group. Try again.`; any other refusal →
+    `Couldn’t add it to the group.`
+- **Members** (`Section`/`Card` `Members`; none while the hosted part is
+  `waiting`, `unreached` or `off`):
+  - no list yet: before `membersLoaded` → `LoadingRegion` `Loading the
+    members`; after → `ReadFailedLine` `Couldn’t load the members.`,
+    offline `The members need a connection.`, Try again → `retry()`.
+  - `Groups.splitMembers(memberList, authority: hosted ? nil :
+    authority)` → `joined` (the owner first, then each who joined) and
+    `pending` (`joined == false`, never the owner: added, hasn't joined).
+    A member whose `joined` is nil (the writer list was cut before them, or
+    couldn't be read) is listed with the people in it, never as pending,
+    and that read is partial. A list labelled `Members` of `joined`: you →
+    title `You`, the ink avatar `You`, no link; others → title the roster's
+    `name` (a hosted group's), else the display name, else `@handle`, else
+    `A member`; subtitle `@handle` when named; 36 pt avatar; value
+    `SpacesView.memberRoleWords(m, authority:)`: `Owner` (the app-made
+    group's authority), `Admin` (a hosted member with the `admin` role), else
+    none; → profile. Profiles are looked up by DID (`Groups.profilesByDid`),
+    never by place, so a list that shifts keeps each name on its row.
+  - partial (`membersPartialBySpace[uri]`): under the list,
+    `ReadFailedLine` `SpacesView.partialMembersWords()` (`Not every member
+    could be read, so someone may be missing.`), offline `Someone may be
+    missing. Loading the rest needs a connection.`, busy while the members
+    read is out.
+  - the owner, with pending people: an `h3` `Added, hasn’t joined yet`
+    (`SpacesView.ADDED_NOT_JOINED`) and a list labelled the same.
+  - the owner sees a trailing `Remove` text button on each other row
+    (accessible `Remove {name} from the group`; offline it stays in reach
+    and a press toasts `Changing who’s in it needs a connection.`) → the
+    remove confirm. Native: also a swipe action `Remove` (destructive).
+  - the owner: `Add people` (secondary sm, invite glyph) → the add sheet,
+    and, with pending people, `Copy invite link` (secondary sm, share glyph)
+    → `ShareActions.copyLink(the group page's URL, "Invite link")`; offline
+    `Add people` stays in reach, a press toasts and the status line says
+    `Changing who’s in it needs a connection.`; under them, with pending
+    people, `SPACE_COPY.inviteSend` (`Adding someone doesn’t tell them.
+    Send them the link privately.`).
+  - an app-made group you don't own: `Only the group’s owner can add or
+    remove people.` A hosted group: nothing (its admins run it on its site).
+- **The site**: a hosted group with a `url`, unless the hosted block
+  already offers it (`stuck`, or `not-added` without `canAdd`): `Open the
+  group’s site` (secondary sm; Safari).
+- **The note**: `PrivacyNote(kind: .space(notEncrypted:))` led by
+  `SpacesView.groupPrivacyLead(row)`: an app-made group
+  `SPACE_COPY.ownGroupLead` (`Whoever made this group decides who’s in it,
+  and anyone in it can read everything here, through any app they use.`);
+  a hosted group `hostedLead` (`The group’s host keeps a copy, and the
+  group’s admins decide who can read it. They can open it to anyone.`), or
+  `hostedOpen` once its admins opened it (`Anyone can read this group’s
+  [App name] data.`).
+- **Delete** (owner): `Delete the group` (secondary, xmark; phone lg full,
+  iPad md; offline it stays in reach, a press toasts and the status line
+  says `Deleting the group needs a connection.`) → the delete confirm.
+  Leaving a group isn't offered (the alpha has no Leave, spec §10.23), and
+  a hosted group never offers Add people or Delete.
+- **Order**: phone: the invitee card, Challenges, Members, the site, the
+  note, Delete. iPad: the main column (the invitee card, Challenges,
+  Members as cards) and a rail labelled `About this group` with a card
+  holding the site, the note and Delete.
 
-**Members** (`Section`/`Card` `Members`):
-
-- members unread: before the first read `LoadingRegion` `Loading the
-  members`; after: owner `The members couldn’t be read just now. They need
-  a connection.`, others `Only the group’s owner can see who’s in it.`
-- a list labelled `Members`: you → title `You`, leading the ink avatar
-  `You`, no link; others → title the display name or `@handle` (else `A
-  member`), subtitle `@handle` when named, 36 pt avatar, → profile; value
-  `Owner` on the space's authority; owner sees a trailing `Remove` text
-  button (accessible `Remove {name} from the group`, disabled offline) →
-  the remove confirm. Native: also a swipe action `Remove` (destructive) for
-  the owner.
-- owner: `Add people` (secondary sm, invite glyph, disabled offline) → the
-  add sheet; offline line `Changing who’s in it needs a connection.`;
-  others: `Only the group’s owner can add or remove people.`
-
-**The note**: `PrivacyNote(kind: .space)` `Only members can open a group.`
-(phone: after Members; iPad: in the rail card).
-
-**Delete** (owner): `Delete the group` (secondary, xmark; phone lg full,
-iPad md; disabled offline) → the delete confirm. Leaving a group you don't
-own isn't offered (Spaces has no "leave").
-
-**iPad**: main column (Challenges, Members as cards) and a rail labelled
-`About this group` with a card holding the note and Delete.
-
-**Sheets**:
+**Sheets** (the owner's; every write is NET and `SpaceStore` toasts its
+own failures):
 
 - **Add people** (opens at once when a handoff carries people): title `Add
-  people to {name | the group}`, message `They can open the group and
-  everything in it, and join its challenges.`; body `PeoplePicker(label:
-  "Who to add", verb: "Add", exclude: current members)` (focus the search
-  on open unless touch) and `PrivacyNote(.space)` `Members can open the group
-  and everything in it.`; foot `Cancel` / `Add them` (busy `Adding`,
-  disabled with nobody or offline). Send: `addMember(space, did)` for each
-  (NET, `spaceStore` toasts its own failures: the server's message, else
-  `Couldn’t add that member.`); toast, only when at least one was added,
-  `{name} is in {group} now.` (one; the web names the **first picked**
-  person even if a different one was the one that went through: name the
-  one actually added) or `{n} people are in {group} now.` (`{group}` the
-  name, else `the group`); then the picks clear and the sheet closes, even
-  when nobody was added; Cancel/close also clears the picks.
+  people to {name | the group}`, message `SPACE_COPY.inviteSend`; body
+  `PeoplePicker(label: "Who to add", verb: "Add", exclude: current
+  members)` (focus the search on open unless touch), offline with people
+  picked the line `Adding people needs a connection.`, then
+  `PrivacyNote(.space)` with `SPACE_COPY.ownGroupLead`; foot `Cancel` /
+  `Add them` (busy `Adding`, disabled with nobody; offline with people it
+  stays in reach and a press toasts `Adding people needs a connection.`).
+  Send: `addMember(space, did)` for each (failure toast `Couldn’t add
+  them. Try again.`); when at least one went in, toast
+  `SpacesView.groupDoneWords(.added, name:, count:, who:)`: `Added {name}
+  to {group}.` for one, `Added {n} people to {group}.` (`{group}` the
+  name, else `the group`; the web names the **first picked** person even
+  if a different one was the one that went through: name the one actually
+  added); then the picks clear and the sheet closes, even when nobody was
+  added; Cancel/close also clears the picks.
 - **Name the group**: title `Name the group`; a `Field` `Name`, max 100,
-  placeholder `Morning run crew`, prefilled from the handoff; error `Give the
-  group a name.` on save with nothing; offline line `Naming it needs a
-  connection.`; foot `Cancel` / `Save the name` (busy `Saving`, disabled
-  offline). `nameGroup(uri, { name: trimmed, clipped to 100 })` (NET);
-  toast `It’s called {name} now.`; `spaceStore` toasts a failure itself
-  (`Couldn’t name the group.`, error).
+  no placeholder, prefilled from the handoff; error `Give the group a
+  name.` on save with nothing; offline line `Naming it needs a
+  connection.`; foot `Cancel` / `Save the name` (busy `Saving`; offline it
+  stays in reach and a press toasts the offline line). `nameGroup(uri, {
+  name: trimmed, clipped to 100 })`; toast `It’s called {name} now.`;
+  failure `Couldn’t name the group.`
 - **Remove confirm**: title `Remove {name} from {group}?`, message `They
   can’t open the group any more. What their apps have already synced can’t
-  be recalled.`, buttons `Keep them` / `Remove` (busy `Removing`, disabled
-  offline). `removeMember` (NET); toast `{name} is out of {group}.`; a
-  failure toasts the server's message, else `Couldn’t remove that
-  member.` (from `spaceStore`).
+  be recalled.`, buttons `Keep them` / `Remove` (busy `Removing`; offline
+  the body line `Removing them needs a connection.`, and a press toasts
+  it). `removeMember`; toast `{name} is out of {group}.`; failure
+  `Couldn’t take them out. Try again.`
 - **Delete confirm**: title `Delete {group}?`, message and button from
   `SpacesView.deleteGroupWords(trackers: yours in the space with their entry
   counts)`: no trackers → `Everyone loses access to the group, its
@@ -2111,9 +2540,9 @@ own isn't offered (Spaces has no "leave").
   their {n entries}. …` / `Delete it and {3} trackers`. The `, with
   its/their {n} entr(y|ies)` clause is left out when the entries total 0;
   a nameless tracker reads `Untitled` (verified with node). Keep button
-  `Keep it`; busy `Deleting`; disabled offline. `deleteGroup(uri)` (NET;
-  `spaceStore` toasts `Couldn’t delete the space.` on failure); toast
-  `{group} is deleted.`; then replace with `.groups`.
+  `Keep it`; busy `Deleting`; offline the body line `Deleting the group
+  needs a connection.` `deleteGroup(uri)` (failure `Couldn’t delete the
+  group.`); toast `{group} is deleted.`; then replace with `.groups`.
 
 ### 6.7 New group (`NewGroup.jsx`; a flow)
 
@@ -2125,9 +2554,13 @@ cold.
 
 **Model** (`NewGroupModel`): draft `{ name, members: [person] }`;
 `SpacesView.spaceGate(spaces, online:)`; `newGroupProblem`, `newGroupWhy`,
-`cleanGroupDraft`; create = `spaceStore.createGroupSteps(clean, resume)`
-(NET: the space, each person (you first), then its name); outcomes per
-`SpacesView.afterFailedCreate` and `halfMadeWords`.
+`cleanGroupDraft`; create = `SpaceStore.createGroupSteps(clean, resume)`
+(NET, in this order: the space, its name, then each person; `groupMembersToAdd`
+never adds you); outcomes per `SpacesView.afterFailedCreate` and
+`halfMadeWords`. A space step that failed lists the spaces again to tell:
+found → made but not finished (it carries on from the name); a fresh listing
+without it → nothing was made (`Nothing was made. Try again.`); a listing
+that failed → it can't tell.
 
 **States** (each a centred page: an `h1`, one lede, a foot with a status
 line (announced) and the actions):
@@ -2135,27 +2568,31 @@ line (announced) and the actions):
 | State | Title | Lede | Status (foot) | Actions |
 |---|---|---|---|---|
 | spaces not known yet (cold link) | `Make a private group` | `LoadingRegion` `Checking whether private spaces work on this account` | | |
-| the check had no answer | `Couldn’t check whether groups work here` | `spaceGate.line` (+ ` {after}`): online `The check didn’t get an answer. Check again in a moment.` (+ ` If it keeps happening, sign out and back in.` when refused); offline `You’re offline. Checking needs a connection.` | after a check: `Still no answer. Try again in a moment.` | `Check again` (busy `Checking`, disabled offline) → `refreshSpaces(force: true)` |
-| spaces off here | `Groups aren’t available here` | `A group is a private space, and private spaces don’t work on this account yet.` | | `See why` → replace with `.spaces` (§16) |
+| the check had no answer | `Couldn’t check whether groups work here` | `spaceGate.line` (+ ` {after}`): online `The check didn’t get an answer. Check again in a moment.` (+ ` If it keeps happening, sign out and back in.` when refused); offline `You’re offline. Checking needs a connection.` | after a check: `Still no answer. Try again in a moment.` | `Check again` (busy `Checking`, disabled offline) → `refresh(force: true)` |
+| spaces off here | `Groups aren’t available here` | `Groups need private spaces, which don’t work on this account yet.` | | `See why` → replace with `.spaces` (§16) |
 | made, not finished | `The group is made, but not finished` | `halfMadeWords` (below) | offline `You’re offline. Finishing it needs a connection.`; after a retry `It still didn’t finish. Try again in a moment.` | `Open it as it is` (secondary) → `.group(uri:, handoff: { add: the people not added, name: when unnamed })`; `Finish it` (busy `Finishing`, disabled offline) |
 | couldn't tell whether it was made | `Couldn’t tell whether it was made` | `The answer didn’t come back. Check again before trying once more, so you don’t end up with two groups.` | offline `You’re offline. Checking needs a connection.`; after a check `Still couldn’t tell. Try again in a moment.` | `Check again` (busy `Checking`) |
 
-`halfMadeWords`: name failed → picked people → `Everyone you picked is in
-it, but its name didn’t save, so it shows as “A private group” for now.`,
-none picked → `It’s made, but its name didn’t save, so it shows as “A
-private group” for now.`; stopped with nobody left → `Setting it up stopped
-part way, so it has no name yet.`; else `Adding people stopped part way, so
-{the person you picked isn’t | the {n} people you picked aren’t | {k} of the
-{n} people you picked {isn’t|aren’t}} in it yet, and it has no name yet.`
+`halfMadeWords` (the name is written before the people, so a stop at the
+name means nobody picked is in it yet either): name failed → picked people
+→ `It’s made, but its name didn’t save, so it shows as “A private group”
+for now, and {the person you picked isn’t | the {n} people you picked
+aren’t} in it yet.`, none picked → `It’s made, but its name didn’t save, so
+it shows as “A private group” for now.`; stopped with nobody left →
+`Setting it up stopped part way.`; else `Adding people stopped part way, so
+{the person you picked isn’t | the {n} people you picked aren’t | {k} of
+the {n} people you picked {isn’t|aren’t}} in it yet.`
 
 **The form** (phone: one column; iPad: the form max 520 beside a preview):
 
 - `h1` `Make a private group` (32/36 phone, 36/42 iPad).
-- `Field` `Name`, max 100, placeholder `Morning run crew`, no autocomplete;
-  error (after a try) `Give the group a name.`
+- `Field` `Name`, max 100, no placeholder, no autocomplete; error (after a
+  try) `Give the group a name.`
 - `PeoplePicker(label: "Who’s in it", verb: "Add", hint: "You’re in it. You
   can add people later too.")`.
-- `PrivacyNote(.space)` `Members can open the group and everything in it.`
+- `PrivacyNote(.space)` with `SPACE_COPY.ownGroupLead`, then
+  `notEncrypted`. Adding someone doesn't tell them: the group's page offers
+  Copy invite link for the people who haven't joined.
 - Foot (sticky; a hairline): the why line (announced, `newGroupWhy`):
   unsupported `Groups need private spaces, which aren’t available on this
   account.`; offline (from the start) `You’re offline. Making a group needs
@@ -2230,6 +2667,24 @@ featured card (with `join`), a notification (invite, join), Home's rail
 the record is read; `join: true` opens the join sheet once, if you can join
 (then the request is forgotten).
 
+A challenge in a group, signed in, from a link (not in the store): where
+private spaces don't work on this account the page never asks to open the
+group (nothing of it could be read): `SpacesOff`, worded by
+`SpacesView.unreadSpaceWords("challenge", gate:, group:)`, a page titled
+`Challenge` holding an `EmptyState` (live): a sign-in that doesn't cover them
+(`not-granted`, `scope`) → `This challenge can’t be opened here` / `It’s
+kept in a private group. Sign out and back in to open it.`; another failed
+gate → `This challenge can’t be opened here` / `It’s kept in a private
+group, and private spaces aren’t available on this account.`; the check had
+no answer → `Couldn’t check whether groups work here` / the gate's line,
+with `Check again` (secondary, busy `Checking`, disabled offline) →
+`SpaceStore.refresh(force: true)`; the others' action is `Groups and
+challenges` (secondary → `.groups`). Where spaces work and the group isn't
+one of yours (`SpaceStore.linkState(space) == .confirm`), the page is
+`SpaceLinkConfirmView(name: "challenge", uri: space, onOpen:)` (§1.4):
+nothing is read until Open it, which confirms the link
+(`SpaceStore.confirmLink(space)`) and reads again.
+
 ### 7.2 Reading the record (`ChallengeReads`, port of `useChallengeRecord` + `useGroupsChallenges`)
 
 - Yours: from the store (`challenges`).
@@ -2239,8 +2694,14 @@ the record is read; `join: true` opens the join sheet once, if you can join
   next time. Public challenges read are kept on this device per account
   (they are public records) so a joined one opens offline.
 - One in a group space: read across the group's members
-  (`GroupChallenges.load(space)`); only a whole, successful read of the
-  group says it is gone.
+  (`GroupChallenges.load(space)`, through `/spaces/read`): only a whole read
+  of the group that didn't hold it, or a refusal that the group is gone for
+  you (`not-member`, `deleted`, `deactivated`), says it is gone; any other
+  refusal is unreachable for now. `ChallengeReads.readState(uri)` →
+  `ready | gone | unreachable | loading | unread`: `unread` while its group
+  still waits for Open (nothing was read, so never `unreachable`); a read
+  that gave up waiting for the spaces store to know your groups is
+  `unreachable`, with Try again.
 - One read per URI per session unless `retry()`; deduped while in flight.
 - `{ challenge, local, loading, missing, unreachable, members, retry }`
   (`members`: signed out with a space URI; nothing is read, §7.15).
@@ -2252,21 +2713,27 @@ the record is read; `join: true` opens the join sheet once, if you can join
   page agree; `cachedChallenge(uri, myDid)` names another challenge where
   this device knows it (the leave sheet, §7.8).
 
-**Page state**: a permalink whose handle didn't resolve →
+**Page state** (first that applies): a permalink whose handle didn't
+resolve →
 `UnresolvedLinkView(status:, retry:, what: "challenge", action: Groups and
 challenges (secondary sm → .groups))` under the title `Challenge` (§1.2);
 no URI, or loading with nothing to show, or (not found yet
 and the store not ready; signed out the store never loads, so the read
 alone says when it is done) → the loading state: title `Challenge`,
-`LoadingRegion` `Loading the challenge` (three lines). Nothing and not
-loading → the unavailable page (§7.13). Else the page.
+`LoadingRegion` `Loading the challenge` (three lines). Before the loading
+state: signed out with a space URI → the unavailable page's `members` row
+(§7.13); spaces off here → `SpacesOff` (§7.1); a group that asks first →
+`SpaceLinkConfirmView` (§7.1). Nothing and not loading → the unavailable
+page (§7.13). Else the page.
 
 ### 7.3 The board (`ChallengeBoardModel`, port of `useChallengeBoard`; shared with Groups' rows, Friends' cards and Home's rail)
 
 Inputs: the challenge, `myDid`, `joined`, the tracker you count it with,
 `active` (false reads nothing), `now`. Output `{ kind: group | public |
 none, ranked, loading, partial, error, measure, status, answered, retry }`
-(`retry` reads the board again: the standings' Try again):
+(`retry` reads the board again: the standings' Try again). A board read in
+part ranks nobody: `Groups.rankedBoard(board)` is empty then, so the hero
+gives your own figure and the head no count of people:
 
 - `status` (joined): `store.challengeSelfProgress(challenge)` (the goal
   engine over your tracker's entries inside the window).
@@ -2281,7 +2748,14 @@ none, ranked, loading, partial, error, measure, status, answered, retry }`
   (online, outbox drained, 700 ms settle) the field is read again. Ranked by
   `Groups.rankRows(rows, v)` (order: `desc`, `asc` for limits with a target
   and decreasing reaches, `progress` for ranges; ties share a rank).
-  `partial` when a member's host didn't answer; `error` a read error.
+  `partial` when not every member could be read (a server that didn't
+  answer, a read that ran out of time or of its call budget, or a writer
+  list cut short); `error` a read error. The field is two reads through
+  `/spaces/read` (every member's participant records, shared by the boards
+  of every substrate on a page that read within 400 ms, then entries and
+  trackers only for the participants who count with their own tracker of
+  that substrate; file 03 owns the call): either read partial makes the
+  board partial, a refusal of either is the board's.
 - **A public challenge** → `ChallengeStandings` (port of
   `useChallengeStandings`): only when `Groups.boardMeasure(v)` is `total`
   (a reach that adds up: number sum, list entries) or `days` (a streak, read
@@ -2341,10 +2815,13 @@ The page fills the screen; the tab bar is hidden when there is a foot.
      challenge`, listing only the present words ("More: leave or report the
      challenge", "More: edit, leave or delete the challenge").
    Band content (title 34/38 phone, the big figure 64/60):
-   - eyebrow with a 14 pt icon (lock in a space, else globe):
-     `Groups.eyebrowFor(space:, visibility:, count:)`: `Public challenge`,
-     `Challenge by link` (unlisted), `Private group`, with ` · {6 people}`
-     when known (`max(board rows when 2+, people count)`);
+   - eyebrow with a 14 pt icon (lock in a group, globe for a public one
+     and for a hosted group its admins opened to anyone):
+     `Groups.eyebrowFor(space:, open:, visibility:, count:)` (`open` the
+     group row's, `SpaceStore.groupRow(for: space)?.hosted?.open`): `Public
+     challenge`, `Challenge by link` (unlisted), `Private group`, `Group`
+     (open to anyone), with ` · {6 people}` when known (`max(board rows when
+     2+, people count)`; none from a board read in part);
    - title the name (else `Challenge`), the screen's `h1`;
    - description `Groups.ruleSentence(v, now)`: `Most km in October. Ends
      Saturday 31 October.`; `Reach 100 km in November. Starts Sunday 1
@@ -2402,8 +2879,9 @@ in while its people read) holds:
 
 - **Counted with** (`Card`): one row under the card's heading (no list of
   one), titled your tracker's name (else
-  `Your tracker`), subtitle `A private space` / `Public` / `Off your
-  profile`, leading the tracker's `RowIcon` and glyph, → the tracker page.
+  `Your tracker`), subtitle `A private group` (a tracker in a group, either
+  kind), `A private space` (your own), `Public` / `Off your profile`,
+  leading the tracker's `RowIcon` and glyph, → the tracker page.
 - **Invited** (as a card; a handle too long for the rail breaks before a
   dot, `@samlee.bsky` / `.social`, and still reads whole).
 
@@ -2421,12 +2899,19 @@ straight under):
   numbers at the template's decimals, streak/days plain), the bar fraction
   of the leader (or leader/value for an `asc` board), a row → that person's
   profile), then the note `Groups.boardNote(v, days:)`: `Totals in km, from
-  each person’s tracker for this challenge.` (`Days logged, …`, `Streaks in
-  days, …`, `Totals in hours and minutes, …`, `Entries, …`, `Steps done,
-  …`, `Totals, …`); `partial` → `Some members’ hosts didn’t answer, so
-  someone may be missing.`; joined but not counted → `It counts only the
-  people it invites, so the board leaves you out.`; then the people-count
-  line below when it applies.
+  each person’s tracker for this challenge.` (`Averages in km, …` for a
+  goal on the mean, `Latest figures in kg, …` for the latest, `Days logged,
+  …`, `Streaks in days, …`, `Totals in hours and minutes, …` (`Averages in
+  hours and minutes, …`), `Entries, …`, `Steps done, …`, `Totals, …`);
+  joined but not counted → `It counts only the people it invites, so the
+  board leaves you out.`; then the people-count line below when it applies.
+- partial (a group's board some members couldn't be read for, with rows or
+  without an error): `HeardFromView` (§1.4) with
+  `SpacesView.heardFromRows(ranked, v, days:, hrefFor: the profile)`, the
+  unit and colour, Try again → `retry` (busy while the board reads), and,
+  with rows, the note `Groups.boardNote(v, days:)` before its one line
+  (`Not every member could be read, so someone may be missing. Places show
+  once they can be.`). No place and no count of people.
 - **The read-failed line** (`ReadFailedLine`, §1.4; Try again →
   `board.retry()` and, when the people count failed too,
   `ChallengePeople.retry()`, busy while the board reads): with no rows, a
@@ -2450,9 +2935,19 @@ straight under):
   else the note, first that applies:
   - tracker gone: `The tracker you counted it with is gone, so nothing
     counts for you now. Join again to count with another.`
-  - a group's: error → `The group’s standings couldn’t be read just now.
-    They need a connection.`; upcoming → `The standings start when the
-    challenge does.`; else `Nobody in the group has joined yet.`
+  - a group closed to you (`SpaceStore.closedCode(space)`, a code in
+    `CLOSED_SPACE_CODES`) whose read failed: the note
+    `SpacesView.closedGroupWords(code)`, a definite no, so no Try again:
+    `This group isn’t open to you.` (`not-member`), `[App name] isn’t open
+    to this group’s members right now.`, `This group was deleted.`, `This
+    group is switched off.`, `This group is on a server [App name] doesn’t
+    know.` (`unknown-host`), `This group doesn’t let [App name] open it.`
+    (`app-refused`), `This group is on a server [App name] can’t read yet.`
+    (`version`);
+  - a group's: error (not upcoming) → `ReadFailedLine` `Couldn’t load the
+    group’s standings.`, offline `The group’s standings need a connection.`;
+    upcoming → `The standings start when the challenge does.`; else `Nobody
+    in the group has joined yet.`
   - joined, not counted: `It counts only the people it invites, so its
     board leaves you out.`
   - upcoming: `The standings start when the challenge does.`
@@ -2467,9 +2962,12 @@ straight under):
     online. Until then this is your own figure, from {tracker name | your
     tracker}.`, else
     `Everyone’s standings show here once they’re online.`
-- in a space, under it: `PrivacyNote(.space)` `Only the group’s members can
-  see these standings and notes.` (when you can post notes) or `Only the
-  group’s members can see these standings.`
+- in a group, under it: `PrivacyNote(.space(notEncrypted:))`, led for an
+  app-made group by `Only the group’s members can see these standings and
+  notes.` (when you can post notes) or `Only the group’s members can see
+  these standings.`, and for a hosted group by
+  `SpacesView.hostedStandingsLead(row)` (`hostedLead`, or `hostedOpen` once
+  its admins opened it).
 
 **Invited** (an invite-only public challenge: its `allowlist` minus you;
 names from `getProfiles`; hidden when none or in a space): `Section`/`Card`
@@ -2482,8 +2980,10 @@ value `Level {n}` when their XP is known (`UserLevelCache`), → profile.
 Shown when there is a main action, a join, you can invite, or your place
 needs asking again (below); never signed out (§7.15).
 
-- `canInvite`: in a space → you own the group and are online; public → not
-  ended and (joined or owner).
+- `canInvite`: in a group → `Groups.inviteMode(space, myDid)` is non-nil
+  (an app-made group: `add` for its owner, `link` for anyone else in it; a
+  hosted group: nil, its admins run it on its own site); public → not ended
+  and (joined or owner).
 - **Your place unknown** (`placeUnknown`, §7.4): neither Join nor Join
   again is offered (Join would rewrite your place in it), and the
   `join: true` request waits for your records. When the store's load
@@ -2611,30 +3111,47 @@ challenge. No close button (Cancel is the way out; swipe down dismisses).
 
 ### 7.10 Invite (`InviteSheet.jsx`)
 
-- Title: space → `Add people to the group`; else `Invite people to {name}`
-  (else `this challenge`).
-- Description: space → `They can see the group’s challenges and join
-  them.`; invite only and not yours (`closed`) → `Mention them in a post on
-  Bluesky with a link to it. It counts only the people its maker invites,
-  so they can’t count unless its maker adds them.`; else `Mention them in a
-  post on Bluesky with a link to the challenge.`
-- Body: `PeoplePicker(label: space ? "Who to add" : "Who to invite", verb:
-  space ? "Add" : "Invite")` (search focused on open unless touch); then
-  `PrivacyNote(.space)` `Members can open the group and everything in it.`
-  or `PrivacyNote(.public)` `The post is public on Bluesky, like any post.`
-- Foot `Cancel` / space → `Add them` (busy `Adding`), else `Write the post`
-  (busy `Opening the post`). It is never `.disabled` (the web since P6.18,
-  architecture rule 8, §19.1 item 7): with nobody picked it stays in reach,
-  its hint `Pick someone to invite first.`, and a press moves focus to the
-  search field; offline a press toasts (info) `Sharing to Bluesky needs a
-  connection.` (the space case's own words belong to the spaces pass).
-- Send: space → `addMember` per person (NET), toast `{name} is in the group
-  now.` / `{n} people are in the group now.`; public → when you made it and
-  it is invite only, add them to the allowlist (`updateChallenge(challenge,
-  { allowlist })`, OFF); then close and open the composer with
-  `challengeInvitePayload(challenge:, mentions: people, session:)` (the
-  invitees @-mentioned, the link card, the OG image). The payload is nil
-  for a space challenge (never posted).
+What it does follows `mode` (`Groups.inviteMode(space, myDid)`): `public`
+(not in a group), `add` (an app-made group you made), `link` (an app-made
+group someone else made). A hosted group never opens this sheet (`nil`:
+its admins run it on its own site).
+
+- **`link`**: title `Invite people to the group`, message `Only the person
+  who made the group can add people. Someone they’ve added joins from its
+  link.`; body `PrivacyNote(.space(notEncrypted:))` with
+  `SPACE_COPY.ownGroupLead`; foot `Cancel` / `Copy invite link` (primary) →
+  `ShareActions.copyLink(the group page's URL, "Invite link")`, closing on
+  success.
+- **`add`** and **`public`**:
+  - Title: `add` → `Add people to the group`; else `Invite people to
+    {name}` (else `this challenge`).
+  - Message: `add` → `SPACE_COPY.inviteSend` (`Adding someone doesn’t tell
+    them. Send them the link privately.`); invite only and not yours
+    (`closed`) → `Mention them in a post on Bluesky with a link to it. It
+    counts only the people its maker invites, so they can’t count unless its
+    maker adds them.`; else `Mention them in a post on Bluesky with a link
+    to the challenge.`
+  - Body: `PeoplePicker(label: add ? "Who to add" : "Who to invite", verb:
+    add ? "Add" : "Invite")` (search focused on open unless touch); then
+    `PrivacyNote(.space(notEncrypted:))` with `SPACE_COPY.ownGroupLead`, or
+    `PrivacyNote(.public)` `The post is public on Bluesky, like any post.`
+  - Foot `Cancel` / `add` → `Add them` (busy `Adding`), else `Write the
+    post` (busy `Opening the post`). It is never `.disabled` (architecture
+    rule 8, §19.1 item 7): with nobody picked it stays in reach, its hint
+    `Pick someone to add first.` (`add`) or `Pick someone to invite first.`,
+    and a press moves focus to the search field; offline a press toasts
+    (info) `Adding people needs a connection.` (`add`) or `Sharing to
+    Bluesky needs a connection.`
+  - Send: `add` → `addMember(space, did)` per person (NET; the store toasts
+    a failure); when any went in, toast `Added {name} to the group.` (one)
+    or `Added {n} people to the group.` (`groupDoneWords`, success, 6 s)
+    with the action `Copy invite link` (adding someone doesn't tell them),
+    then close. `public` → when you made it and it is invite only, add them
+    to the allowlist (`updateChallenge(challenge, { allowlist })`, OFF);
+    then close and open the composer with `challengeInvitePayload(challenge:,
+    mentions: people, session:)` (the invitees @-mentioned, the link card,
+    the OG image). The payload is nil for a challenge in a group (never
+    posted: a post would name the group in public).
 
 ### 7.11 The owner's edit (`EditSheet`, `utils/challengeEdit.js`)
 
@@ -2704,7 +3221,8 @@ challenge as its subject.
   does, keeping the notes it showed), and it reads again by itself when
   the device comes back online.
 - Group challenge: every member's from the group (`readAcrossMembers(space,
-  [comment])`, BFF), works today.
+  [comment])`, BFF), works today. A read the group refused carries its code
+  (`refused`).
 - Your posted notes kept on this device until a read returns them
   (`tracker-challenge-notes-<did>`, 30 per challenge). Blocked either way
   dropped (your own blocks at once). Merged and sorted oldest first
@@ -2720,7 +3238,12 @@ a `Card` on iPad). Hidden when you can't post, there are none and the read
 didn't fail (a failed read keeps the card, even for someone who can't post).
 
 - Who can post: joined or owner, signed in.
-- Above the notes: a failed read → `ReadFailedLine` `Couldn’t load the
+- Above the notes: a failed read in a group closed to you (the read's own
+  refusal when it is one of `CLOSED_SPACE_CODES`, else the page's
+  `SpaceStore.closedCode(space)`) → the note
+  `SpacesView.closedGroupWords(code)` (§7.6's words), a definite no: no Try
+  again, no note field (the store would refuse the note) and no `Join it to
+  add a note.`; any other failed read → `ReadFailedLine` `Couldn’t load the
   notes.` (offline `The notes load when you’re back online.`) with Try
   again (busy while `retrying`); else, while the first read is out and you
   can post, a note's place (a 32 pt circle and a 60% × 14 line, a
@@ -2764,7 +3287,10 @@ already is that link), never Remove or `Groups and challenges`: gone →
 wrong.`; unreachable online → as above (`Try again`); offline → `This
 challenge needs a connection` / `It opens once you’re back online.` (One
 in a group's space is never read signed out and says only that it can't
-be shown: that row belongs to the spaces pass, file 06's `remoteSpaceWhy`.)
+be shown: title `This challenge can’t be shown`, message
+`SpacesView.remoteSpaceWhy(.signedout, group: true)`, `It’s kept in a private
+group, which only its members can open once signed in.`, and the same way
+on.)
 
 ### 7.14 Accessibility and idioms
 
@@ -2833,9 +3359,22 @@ displayName }`).
   trackers:, now:, step:)` (the last step checks every step);
   `challengeFields(draft, trackers:, myDid:)`; `draftRule`; `bindsAsIs`;
   `takePartWords`; `setupLeaves`; `groupChoices`.
-- Your groups (`spaces.groups` where `mine`) with their names
-  (`loadSpaceLabel` for any not read yet, since this flow can open without
-  Groups having been visited).
+- The groups a challenge can be put in: `SpaceStore.writableGroups` (both
+  kinds: an app-made group you made or joined, and a hosted group that
+  added this app and keeps it private; never a closed group, nor a hosted
+  group its admins opened to anyone; file 02 §3.8), each `{ uri, skey,
+  kind, open, name }` with its name (`labelsBySpace`, else the row's;
+  `loadLabel` for any app-made one not read yet, since this flow can open
+  without Groups having been visited; a hosted group's comes with the
+  host's answer).
+- A group it opened with (`hint.group`) that isn't among them once the
+  groups are known (`status == .ready` and `hosted.status != .loading`)
+  reads as unpicked (`group = nil`).
+- `netNeed` = `Groups.createNeedsNet(draft, myDid)`: `group` (a new group
+  is made now, on the server that hosts your account, not queued), `people`
+  (the people picked are added to a group you made, now), or nil (an
+  existing group with nobody to add, or a public challenge: the challenge
+  and your joining queue like any write).
 - Leaving with a source chosen asks first (§8.7).
 
 ### 8.3 Chrome
@@ -2913,37 +3452,64 @@ displayName }`).
 
 - Spaces supported: `ChoiceGroup` legend `Where it runs`: `A public
   challenge` / `Anyone with the link can join. Names and totals show on the
-  board.`; `A private group` / `Only the people you add can open it.`, which
-  when chosen holds: `Which group` (a `SelectMenu`: `A new group` then your
-  groups, `groupChoices` naming duplicates `Crew, made 3 October` / `(2)`),
-  and with a new group a `Field` `Group name`, placeholder `Morning run
-  crew`, max 100, error `Name the new group, or pick one.`
+  board.`; `A private group` / `Only the group’s members can open it.`
+  (the description only while it isn't chosen: once chosen the privacy note
+  under it says who can read the group picked), which when chosen holds:
+  `Which group` (a `SelectMenu`, only when there are writable groups: `A new
+  group` then those groups, `groupChoices` naming duplicates `Crew, made 3
+  October` / `(2)`, a nameless one `A private group`), and with a new group
+  a `Field` `Group name`, no placeholder, max 100, error `Name the new
+  group, or pick one.`
   Unsupported: the plain line `A public challenge` (one place it can run:
   a line, not a choice of one).
-- The privacy sentence: group → `PrivacyNote(.space)` `Only members can open
-  a group, and they see how {tracker name} is set up.` when its setup
-  leaves a space (`setupLeaves`), else `Only members can open a group.`;
-  public → `PrivacyNote(.public)` `The challenge, its board and who joined
-  are public, and so is how {tracker name} is set up.` / `The challenge,
-  its board and who joined are public.`
-- `PeoplePicker`: group → label `Add people`, verb `Add`, hint `They become
-  members of the group.`; public → `Invite people`, `Invite`, hint `Only
-  the people you invite, and you, count on the board. Leave it empty to let
-  anyone join.`
+- The privacy sentence: group → `PrivacyNote(.space(notEncrypted:))` with
+  `SpacesView.pickedGroupLead(picked, leaves:, setupName:)`: the picked
+  group's lead (`groupPrivacyLead`: an app-made group, and a new one,
+  `SPACE_COPY.ownGroupLead`; a hosted group `hostedLead`), then, when its
+  setup leaves a space (`setupLeaves`), ` Its members see how {tracker name
+  | your tracker} is set up.`; public → `PrivacyNote(.public)` `The
+  challenge, its board and who joined are public, and so is how {tracker
+  name} is set up.` / `The challenge, its board and who joined are public.`
+- People: only a public challenge, a new group or a group you made takes
+  people here (`inviteMode(group) == .add`): `PeoplePicker`: group → label
+  `Add people`, verb `Add`, hint `They become members of the group.`;
+  public → `Invite people`, `Invite`, hint `Only the people you invite, and
+  you, count on the board. Leave it empty to let anyone join.` Someone
+  else's group shows a line instead (secondary 600): a hosted group `The
+  group’s admins decide who’s in it.`, an app-made one `Only the person who
+  made the group can add people.`
 - `Checkbox` (on by default): `takePartWords`: `Take part, counting {Run}`
   when it binds as it is; else `Take part with a tracker set up for it`
-  with (when checked) the reason: `{Run} is in a private space, so a new
-  one set up the same way counts for you{ in the group}.`; `{Run} is off your
+  with (when checked) the reason: a tracker in a group (a group is never
+  called a space) `{Run} is in a private group, so a new one set up the same
+  way counts for you.` for a public challenge, `{Run} is in another group,
+  so a new one set up the same way counts for you in the group.` for a
+  group challenge; your own space `{Run} is in a private space, so a new one
+  set up the same way counts for you{ in the group}.`; `{Run} is off your
   profile, so a new public one set up the same way counts for you.`; `{Run}
   isn’t in the group, so a new one set up the same way counts for you
   there.`
+- Offline on this step, when `netNeed` isn't nil, Create stays in reach
+  (described by the line) and the foot says why before it is pressed
+  (`Groups.createNetWords(netNeed)`, announced): `You’re offline. Making a
+  group needs a connection.` (`group`) or `You’re offline. Adding people
+  to the group needs a connection.` (`people`).
 
 ### 8.5 Create
 
-1. A group: offline → toast `Making a private group needs a connection.`
-   (error) and stop. An existing group → `addMember` each invitee (NET);
-   a new one → `createGroup({ name: groupName, members: invitees' DIDs })`
-   (NET; nil stops).
+1. A group: offline with a `netNeed` → toast `createNetWords(netNeed)`
+   (error) and stop; a group it can't take (`group` not among the writable
+   groups) → toast `You can’t start a challenge in that group.` (error)
+   and stop. An existing group you made → `addMember` each invitee (NET;
+   failures toast from the store and don't stop it); someone else's group
+   takes nobody here. A new group → `SpaceStore.createGroupSteps({ name:
+   groupName trimmed, members: invitees' DIDs })` (NET: the space, its name,
+   then each person); `stale` or `unsupported` stops silently; no `uri` →
+   toast `Couldn’t make the group.` (error) and stop; made part way, it is
+   still yours and finished from its page: `failed == name` → toast `The
+   group was made, but its name didn’t save. Name it from its page.`,
+   `failed == members` → `The group was made, but not everyone was added.
+   Add them from its page.` (both error), and it goes on.
 2. `createChallenge(challengeFields(...), space:)` (OFF; a public one
    carries the invitees plus you as its `allowlist`; a group's members are
    its list). It returns `RepoRecord?` (file 02): nil (no account) stops
@@ -2954,10 +3520,9 @@ displayName }`).
    })`; else `joinChallengeByClone(challenge, displayName)` and give the
    copy `challengeColor(challenge, colorTrackerFor(challenge, nil,
    trackers, spaceOf))` when that is not `grey` and the copy has no colour.
-   An existing group's invitees are added one by one before the create
-   (`addMember`, failures toast from `spaceStore` and don't stop it); a new
-   group that `createGroup` can't make (nil) stops before anything else is
-   written.
+   The challenge in an existing group (and your joining it) queues like any
+   write, offline too; only making a group or adding people needs the
+   connection now.
 4. Show the done state (the steps all done, the page doesn't jump).
 
 ### 8.6 Preview (iPad) and the done state
@@ -2967,11 +3532,15 @@ displayName }`).
   in October`), leading `RowIcon` in `challengeColor` with `ChallengeIcon`
   (counted tracker only when it binds as it is and you take part); or
   `Pick what it counts and give it a name to see it here.`
-- **Done**: `h1` `{name} is ready` (else `It is ready`); lede: group → `The
-  group’s members can open it now.`; invitees → `Post the invite so they
-  hear about it. It mentions them on Bluesky.`; else `Share it to Bluesky so
-  people can find it.` Foot: group → `Open the
-  challenge` (primary) → replace with `.challenge(uri:)`; public → a status
+- **Done**: `h1` `{name} is ready` (else `It is ready`); lede: group →
+  online `The group’s members can open it now.`, offline (made offline, it
+  waits in the outbox) `The group’s members can open it once it syncs.`;
+  invitees → `Post the invite so they hear about it. It mentions them on
+  Bluesky.`; else `Share it to Bluesky so people can find it.` Foot: group
+  → in a group you made, `Copy invite link` (secondary on phone, outline on
+  iPad) → `copyLink(the group page's URL, "Invite link")`, with, when you
+  added people, the line `SPACE_COPY.inviteSend` above the buttons; then
+  `Open it` (primary) → replace with `.challenge(uri:)`; public → a status
   line above the buttons (offline `Sharing to Bluesky needs a
   connection.`, else empty), `Open
   it` (secondary/outline) and the primary `Write the invite post` (with
@@ -3797,11 +4366,19 @@ always; You only where spaces work), New group's `See why`.
 
 ### 16.2 Model (`SpaceSettingsModel`, port of `useSpaceSettings`)
 
-`gate = SpacesView.spaceGate(spaceStore, online:)`; `personal` (`{ uri,
-exists, trackers (yours in it, by name), words }`); `groups` (the group rows,
-yours first); `recheck()` (`refreshSpaces(force: true)`, NET) which sets
-`said` = `SpacesView.recheckWords(before, after, online:, answered:)`;
-`makePersonal()` (`ensurePersonalSpace()`, NET; `spaceStore` toasts its own
+`gate = SpacesView.spaceGate(SpaceStore.gateInput, online:)` (`checking`,
+`ready`, or `off` with its `reason`, words and `canRecheck`); `personal`
+(`{ uri, exists, trackers (yours in it, by name), words }`); `groups`
+(`GroupRowsModel`'s rows, both kinds: yours first, then the ones you're in,
+then a hosted group that hasn't added this app); `hosted` and `lookup` (the
+group host lookup, as §6.3); `setLookup(on)` (`SpaceStore.setHostedLookup`:
+on looks now, off forgets it for this account on this device);
+`retryHosted()` (`refreshHosted(force: true)`); `lookUpWords`
+(`hostedLookUpWords(host)`); `wildcard` (`capabilities.spacesWildcard`: this
+sign-in's grant is the wide development form); `recheck()`
+(`refresh(force: true)`, NET) which sets `said` =
+`SpacesView.recheckWords(before, after, online:, answered:)`;
+`makePersonal()` (`ensurePersonalSpace()`, NET; the store toasts its own
 failure `Couldn’t create your private space.`).
 
 ### 16.3 Layout (sub-page titled `Private spaces`; iPad 680 pt column, sections as panels)
@@ -3811,19 +4388,34 @@ swap between Off and Ready under it).
 
 - **Checking**: `LoadingRegion` `Checking whether private spaces work on
   this account` (two skeleton rows).
-- **Off** (`EmptyState`, lock icon): title and words from the gate:
-  - `backend`: `Not switched on for this app yet` / `This app’s server
+- **Off** (`EmptyState`, lock icon): title and words from the gate (the
+  line, then ` {after}` when it has one), then, when the store still shows
+  trackers from spaces it can't read now, the held line (below):
+  - `env-off`: `Not switched on for this app yet` / `This app’s server
     hasn’t turned private spaces on, so everything you track stays on the
     public network for now. Once it does, sign out and back in to use
-    them.` No `Check again` (only a new sign-in can change it).
+    them.` No `Check again` (only the app's server and a new sign-in can
+    change it).
+  - `not-granted`: `Sign in again to use them` / `This app’s server turned
+    private spaces on after you signed in, so your sign-in doesn’t cover
+    them yet. Sign out and back in to use them.` No `Check again`.
+  - `scope`: `Sign in again to use them` / `The server that hosts your
+    account says your sign-in doesn’t cover private spaces. Sign out and
+    back in to use them.` No `Check again`.
+  - `refused` (your account's sign-in server refused the grant; the session
+    came from the server's fallback): `Not allowed by your account yet` /
+    `Your account’s sign-in server doesn’t allow this yet, so everything you
+    track stays on the public network for now. Once it does, sign out and
+    back in to use them.` No `Check again`.
   - `pds`: `Your account’s server doesn’t offer them yet` / `A private space
     is kept by the server that hosts your account, and most don’t offer one
     yet. Everything still works on the public network, and this turns on by
     itself once yours does.` with `Check again`.
   - no answer: `Couldn’t check just now` / online `The check didn’t get an
     answer. Check again in a moment.` (+ ` If it keeps happening, sign out
-    and back in.` when refused) / offline `You’re offline. Checking needs a
-    connection.`, with `Check again`.
+    and back in.` when the last failure was a 401, a 403 or names the scope)
+    / offline `You’re offline. Checking needs a connection.`, with `Check
+    again`.
   - `Check again` (secondary sm, busy `Checking`, disabled offline; offline
     line `You’re offline. Checking needs a connection.` unless the words
     above already say it), then the shown result (not when quiet): `Checked.
@@ -3843,24 +4435,60 @@ swap between Off and Ready under it).
      `Untitled`), subtitle `Archived` when archived, leading the tracker's
      `RowIcon` and glyph, → the tracker; more → a row `{n} more` / `In
      Trackers` → Trackers.
-  2. **Groups** (meta `{n} group(s)`): a list labelled `Your groups`: title
-     the name (else `A private group`), subtitle `groupRowWords`: `Yours ·
-     {3} members`, `You’re a member · {3} members`, `Yours`, `You’re a
-     member`; leading a neutral lock `RowIcon`; → `.group(uri:)`. None: `No
-     groups yet.` Then `New group` (secondary sm, plus) → New group cover.
+  2. **Groups** (no count beside the title: the rows are the reading, and
+     You's row counts only the groups you can use), in `Groups.sortGroupRows`
+     order (one closed to you last), shown by
+     `SpacesView.groupsListState(count:, listing: SpaceStore.ownListing,
+     hostWaits:)` as §6.3 item 4 is: `.list` → a list labelled `Your
+     groups`: title the name (else a hosted group's handle or `A group`,
+     else `A private group`), subtitle `SpacesView.spacesGroupLine(row,
+     hostDown: hosted.status == .error)` (closed → `Not open to you`,
+     `Deleted`, `Switched off`; a hosted group no host knows `Can’t be
+     opened here`; one its host hasn't answered for `Its host didn’t
+     answer` or nothing; a hosted group added → `{handle when not the name}
+     · {n} members`; else `groupRowWords`: `Yours · 3 members`, `You’re a
+     member · 3 members`, `Yours`, `Not added yet`, `Didn’t finish adding`;
+     no count from a read in part), leading a neutral lock `RowIcon` (a
+     globe for a hosted group open to anyone), → `.group(uri:)`; `.failed`
+     → `ReadFailedLine` `Couldn’t load your groups.` / offline `Your groups
+     need a connection.` with Try again (`refresh(force: true)`, busy while
+     it runs); `.waiting` → `LoadingRegion` `Loading your groups` (one
+     skeleton row); `.host` → nothing; `.none` → `No groups yet.`
+     Then the lookup (unless `hosted.status == .off`): a `Checkbox`
+     `SpacesView.hostedLookUpTitle(host, setting: true)` (`Look up my groups
+     on opensocial.fyi`), its description `lookUpWords` (`This asks
+     opensocial.fyi which groups you’re in.`), checked by `lookup`,
+     toggling `setLookup`; under it, while on: loading → `LoadingRegion`
+     `Looking up your groups on opensocial.fyi`; error → `ReadFailedLine`
+     `Couldn’t look up your groups on opensocial.fyi.` / offline `Looking up
+     your groups on opensocial.fyi needs a connection.` with Try again →
+     `retryHosted()`; ready and truncated → `You’re in more groups on
+     opensocial.fyi than this shows.` Then `New group` (secondary sm, plus) →
+     New group cover.
   3. **On this account**: `Private spaces work here. {SPACE_COPY.alpha}`
      (`Spaces are alpha software on the AT Protocol side. Treat anything you
-     put in one as testable, not durable.`) and `Check again` with its
-     result line.
-  4. `PrivacyNote(.space(notEncrypted:))` `Only a space’s members can ask for
-     what’s in it.` followed by `SPACE_COPY.notEncrypted` verbatim (D-8
-     open: one constant; today `A space limits who can ask for the data — it
-     is not encryption. Your PDS, and any app you sign in to, can still read
-     it.`, recommended `A space limits who can ask for the data. It isn’t
-     encrypted: the server that hosts your account, and any app you sign in
-     to, can still read it.`).
+     put in one as testable, not durable.`); the held line when there is
+     one; with the wide development grant (`wildcard`), `SpacesView
+     .wildcardWords()`: `This sign-in lets [App name] open every private
+     space you can, and change or delete the ones you own, whichever app
+     made them.`; then `Check again` with its result line.
+  4. `PrivacyNote(.space(notEncrypted:))`: with groups, the lead
+     `SpacesView.groupsNoteLead(groups)` (`Only members can open a group.`,
+     or with a hosted one `Only members can open a group, unless its admins
+     open it to anyone.`), then `SPACE_COPY.notEncrypted` verbatim (D-8: `A
+     space limits who can ask for the data. It isn’t encrypted: the server
+     that hosts your account, and any app you sign in to, can still read
+     it.`); with no groups, the sentence alone (it already says a space
+     limits who can ask).
 
----
+**The held line** (`SpacesView.heldSpacesLine(personal:, groups:)`, counted
+from the store's trackers whose `held` is a `stale` code,
+`SpacesView.heldKind(code) == .stale`: under a definite no from the spaces
+check, or a space read that failed for now, so they show as this device
+last had them), said once on the page (in Off's message, or in On this
+account): one → `Your tracker {in your private space | in groups | in your
+private space and in groups} shows as this device last had it.`; several →
+`Your {n} trackers {…} show as this device last had them.`; none → nothing.
 
 ## 17. Blocked accounts (`settings/Blocked.jsx`)
 

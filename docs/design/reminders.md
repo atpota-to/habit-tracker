@@ -27,17 +27,47 @@ says so.
    (`CRON_SECRET`): an outside one by default, or a Vercel cron on a paid plan
    (`backend/vercel.json` has no `crons` block, since a frequent one fails
    every deploy on Hobby; `docs/SETUP.md` §8). Each schedule row carries its next moment
-   (`next_due_at`), so a run reads only the rows that are due, claims each one
-   (a version check, so overlapping runs never send twice), works out the next
-   moment, and sends with `web-push` and the VAPID keys. Before sending it reads
-   two public records from the user's PDS, best effort: the check-ins record
-   (deleted, paused, renamed or re-scheduled elsewhere wins over the stored copy)
-   and the occurrence record `<id>-<date>-<n>` (already finished: no reminder).
-   A check-in the record doesn't list is never reminded about (its row goes
-   after a day). A moment more than 30 minutes late is skipped, not sent. A
-   re-send (a save, a sync) keeps a moment that is due but not yet sent, and
-   bumps the row's claim, so a run that read the row before it can't send the
-   old schedule's moment over the new one.
+   (`next_due_at`), so a run reads only the rows that are due (up to 200, six
+   at a time), decides each moment, claims the row (a version check, so
+   overlapping runs never send twice) and moves it on to its next moment, and
+   sends with `web-push` and the VAPID keys. To decide, it first asks the
+   user's PDS, best effort, whether the account is active
+   (`com.atproto.sync.getRepoStatus`) and, at the same time, for the public
+   check-ins record (deleted, paused, renamed or re-scheduled elsewhere wins
+   over the stored copy), then reads the occurrence record `<id>-<date>-<n>`
+   (already finished: no reminder). All three come before the claim, so once a
+   row is claimed only the send is left. A deactivated, taken-down or
+   suspended account (or one its PDS no longer has) gets no reminder (skip
+   reason `inactive`); its schedule stays and moves on, for when the account
+   comes back. When the PDS cached for an account says it isn't active and the
+   DID document now names another PDS (an account that moved), only the new
+   PDS's answer counts, and the check-ins record is read there. A read that
+   gets no answer never stops a reminder. A check-in the record doesn't list is
+   never reminded about (its row goes after a day). A moment more than 30
+   minutes late is skipped, not sent. A re-send (a save, a sync) keeps a moment
+   that is due but not yet sent, and bumps the row's claim, so a run that read
+   the row before it can't send the old schedule's moment over the new one.
+
+   **The host rules.** Every read the run makes for an account (its DID
+   document from `PLC_URL` or the `did:web` host, then `getRepoStatus` and the
+   two record reads at its PDS) keeps to the backend's outbound host rules,
+   the ones spaces use (`lib/config.js#outboundUrl`, `lib/spaces.js#safeFetch`):
+   `https` on the default port, to a DNS name whose addresses are all public,
+   no redirects, 4 s and 1 MB per request. A DID document that names any other
+   PDS (http, a port, an IP literal, a local name, a private address) gets no
+   request, and its reminders still go out, as when a read couldn't be made;
+   a paused or deleted check-in on such an account isn't seen.
+   `SPACES_ALLOW_INSECURE_HOSTS=true` lifts the rules for a local PDS or PLC,
+   outside production only.
+
+   **The run's clock** (`lib/push.js#RUN_TIMING`), inside the function's 30 s:
+   every read gives up 15 s after the run started, and no row starts after
+   that. A reminder is claimed only before 15 s, so the claim, the send (8 s at
+   most) and `markSent` end by 27 s; a moment found not due (late, paused,
+   done) needs only its claim, so it is still moved on until 25 s. A row left
+   unclaimed stays due and is counted `skipped.budget`; the next run, 5
+   minutes on, takes it. The run answers counts only: `{ success, due, sent,
+   gone, failed, skipped: { reason: n } }`.
 5. **Random moments match the app.** `backend/lib/push-schedule.js` carries a
    copy of `src/utils/checkin.js`'s seed rule (FNV-1a of `id|date`), its LCG,
    the stratified draw and the default window, and converts the local wall
@@ -60,6 +90,11 @@ says so.
    (the reload waits for it), and the backend's logout deletes every
    subscription of the account (logout ends every session of the account
    already). A push service that answers 404 or 410 deletes its subscription.
+   A deleted account's subscriptions and schedules go when the consumer purges
+   the account (`sql/025`'s `trackerapp_purge_accounts`, which deletes them
+   once `sql/024` is applied); until the consumer is deployed they stay, and
+   the run skips them as `inactive` whenever the PDS answers that it no longer
+   has the account.
 
 ## The row's states
 
@@ -104,7 +139,9 @@ true; so does the check-ins list's line while any check-in reminds this device
 ## Verifying it
 
 - `node backend/scripts/check-push.mjs`: the seed rule and draws agree with the
-  app; moments, time zones, DST, the next moment, staleness, and input checks.
+  app; moments, time zones, DST, the next moment, staleness, and input checks;
+  the send run's skips (inactive and moved accounts among them), its reads
+  under the host rules, and its clock against `vercel.json`'s 30 s.
 - `node scripts/check-reminders.mjs`: the row's states and the schedule the
   device sends.
 - The row's states in the preview harness: a dev build reads `?push=<state>`

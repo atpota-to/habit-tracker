@@ -10,6 +10,8 @@ Scope of this file, every one read in full:
   `projectSteps.js`, `completions.js`, `game.js`, `gameScorecard.js`,
   `cricket.js`, `journal.js`.
 - `src/constants/gamePresets.js`, `src/constants/schemes.js`.
+- `src/hooks/useLeveling.js`'s pure exports (`levelShown`, `sharedLevelRead`;
+  the hook itself is 13 §10.2's `LevelingModel`).
 - `backend/lib/push-schedule.js` (the reminders' server twin, 2.5.1) and its
   bench `backend/scripts/check-push.mjs`.
 - The benches that assert them: `scripts/check-checkin.mjs`,
@@ -44,7 +46,7 @@ otherwise.
 
 ---
 
-## 0. The fifteen facts a builder must not get wrong
+## 0. The sixteen facts a builder must not get wrong
 
 1. **Local days are JS local days.** Every day key is `YYYY-MM-DD` of the
    device's local civil day, built with `getFullYear/getMonth/getDate`. Day
@@ -109,12 +111,17 @@ otherwise.
     names, and `localeCompare(b, 'en', { sensitivity: 'base' })` in
     `trackerChoices` (case- and accent-insensitive primary compare, 0 on ties,
     then the URI).
-14. **Leveling XP mirrors SQL (`sql/017`, `sql/018`, `sql/022`).** Weights:
+14. **Leveling XP mirrors SQL (`sql/017`, re-cut last in `sql/025`), its
+    counting rules included.** Weights:
     `entry 12, autoEntry 3, activeDay 4, milestone 30, tracker 20, folder 8,
     challengeCreated 50, challengeJoined 30, follow 6, like 2, referral 100`.
-    Many-per-day substrates (`time`, `list`, `dataset`, `game`) score per
-    `(tracker, date)`; backfilled entries never score; linked milestones never
-    score. Level curve `cumulativeXp(L) = 50·L·(L-1)`.
+    Every substrate scores once per `(tracker, date, auto)`, number included;
+    `auto`, `backfill` and a step's `done` count only when exactly `true`; a
+    date counts only when it is a real `YYYY-MM-DD` (`realDay`); follows and
+    likes count distinct subjects; records in a space score nothing; backfilled
+    entries and linked milestones never score. Level curve
+    `cumulativeXp(L) = 50·L·(L-1)`. The level shown is the higher of this
+    count and the AppView's (`levelShown`, 2.14.5).
 15. **Nothing here reads the clock except where the JS defaults `now = new
     Date()`.** Swift takes `now: Date` and `calendar: JSCalendar` (time zone)
     as parameters everywhere; where JS reads the real clock with no parameter
@@ -122,6 +129,11 @@ otherwise.
     `todayValueScaled`, `forgivingStreak`, `format.relativeTime`,
     `format.dayLabel`), Swift adds a `now:` parameter with a default of
     `Date()` so behaviour is the same but tests can pin it.
+16. **No reading is not a 0.** A reach goal on the latest reading with nothing
+    logged and no `startValue`, or on a mean with nothing in its window,
+    derives `current: nil`, `met: false`, `progress: 0`, label `no logs yet`
+    (2.6.5). A sum of nothing is a real 0. Screens and boards read `nil` as no
+    figure (06's `readingOf`), never as `0 kg`.
 
 ---
 
@@ -214,8 +226,8 @@ Out-of-scope deps: `kinds.substrateOf/inputMethodOf/usesDayRkey` (01-model),
 | `sessionTimesFor` | `(date, seconds, {now, startedAt}) → {startedAt, endedAt} \| null` | when a typed duration happened |
 | `realValue` | `(tracker, entry) → number \| null` | unscaled entry value |
 | `stepFor` | `(tracker) → number` | `1/10^scale` (scale clamped 0..6) |
-| `weeklySumGoal` | `(tracker) → {target} \| null` | weekly summed reach |
-| `dailyTarget` | `(tracker) → number \| null` | a day's own target |
+| `weeklySumGoal` | `(tracker) → {target} \| null` | a sum whose window is a week (`kept.sumPeriodOf`) |
+| `dailyTarget` | `(tracker) → number \| null` | a day's own target (a sum only when it sums by the day) |
 | `weekSum` | `(tracker, entries, date, {excludeDate}) → number` | Monday-week real sum up to date |
 | `amountPicks` | `(tracker, entries, date) → [{value,label,sub?}]` | amount quick picks (≤3) |
 | `countPicks` | `(tracker) → [{value,label,sub?}]` | count quick picks (≤3) |
@@ -244,7 +256,7 @@ Out-of-scope deps: `kinds.substrateOf/inputMethodOf/usesDayRkey` (01-model),
 | `privacySentence` | `(trackers) → {kind, text} \| null` | the one privacy sentence |
 | `streakWords` | `(checkin, result) → {value, rule} \| null` | streak with its rule |
 
-Out-of-scope deps: `scale.fromStored`, `dataset.fieldDisplay/newestFirst/namingField` (in scope), `readings.fmtReal/fmtShort` (in scope), `kinds.goalOf`.
+Out-of-scope deps: `scale.fromStored`, `dataset.fieldDisplay/newestFirst/namingField` (in scope), `readings.fmtReal/fmtShort` (in scope), `kinds.goalOf`, `kept.sumPeriodOf` (05 §2.16: the window a summed reach counts over).
 
 ### 1.3 `checkinFlowMerge.js`
 
@@ -371,7 +383,7 @@ Out-of-scope deps: `kinds.REACH_AGG_FOR_INPUT`, `kinds.goalsForInput` (01-model
 |---|---|---|
 | `goalLine` | `(goal, scale, substrate) → string` | spec-grammar line |
 | `INPUT_WORDS` | const | input methods in words |
-| `runOut` | `(targetDate, now) → string` | "6 weeks left" |
+| `runOut` | `(targetDate, now) → string` | "6 weeks left", in local days |
 | `goalClause` | `(tracker) → string \| null` | "goal 20 km a week" |
 | `specLine` | `(tracker, {goal, now}) → string` | "Time · a timer · goal 30m a day" |
 | `goalWords` | `(tracker, goal?) → string` | settings row phrase |
@@ -407,7 +419,7 @@ Out-of-scope deps: `trackerSettings.goalScaleOf(v, goal)` and
 | `meanScaled` | `(entries) → number` | mean, 0 empty |
 | `recentValues` | `(entries, n) → number[]` | last n values |
 | `todayValueScaled` | `(entries) → value \| undefined` | reads the real clock |
-| `goalReached` | `(tracker, entries) → bool` | reach met (share triggers) |
+| `goalReached` | `(tracker, entries, { now }) → bool` | reach met per the goal engine (share triggers) |
 | `allTimeMaxScaled` | `(entries) → number` | max ≥ 0 |
 | `STREAK_MILESTONES` | const `[3,7,14,30,60,100,150,200,365,500,1000]` | |
 | `streakMilestone` | `(streak) → int` | streak if a milestone else 0 |
@@ -497,7 +509,18 @@ or ''), `plusDays(n, from)`, `hhmm(x)` ('' when none), `shortDate(iso)` ("Aug
 `levelProgress(xp)`, `TITLES`, `titleForLevel(level)`,
 `schemesUnlockedBetween(from, to)`, `titleUnlockedBetween(from, to)`,
 `nextSchemeUnlock(level)`, `BADGES`, `BADGES_BY_ID`, `deriveStats(state)`,
-`computeXp(stats)`, `levelingFromXp(xp)`, `deriveLeveling(state)`.
+`computeXp(stats)`, `levelingFromXp(xp)`, `deriveLeveling(state)`,
+`cachedDeriveLeveling(state)` (the same answer, reusing what didn't change).
+Private but load-bearing: `inSpace`, `publicOnly`, `realDay`,
+`tallyEntries`, `streakOf`, `stepsDone`, `distinctSubjects`, `statsOf`,
+`levelingOf`. Out-of-scope deps: `spaceUri.isSpaceUri` (01-model),
+`dates.dayKey` (in scope).
+
+`hooks/useLeveling.js` exports two pure helpers the port keeps in TrackerKit
+beside `Leveling` (the hook itself is 13 §10.2's `LevelingModel`):
+`levelShown(local, remoteXp)` (the higher of the two) and
+`sharedLevelRead(did, key)` (one AppView read per account and local count
+while it is out; 2.14.5).
 
 `levelText.js`: `levelWords({level, title, progress})` →
 `{head, xp, toNext, pct, into, span, left}`.
@@ -609,8 +632,9 @@ limit, locale})`, `photoLabel(index, count)`, `photoName(img, index, count)`,
 `stepPhoto(index, count, dir)`, `keptPhotos(entry, removed)`,
 `photoRoom(kept)`, `imagesForEdit(entry, removed, uploaded)`,
 `composerBlocker(kind, {text, choice})`, `choiceOptions(vocabulary,
-current)`, `SPACE_PHOTOS`, `deleteEntryWords(item)`, `savedWords(name,
-{edit})`.
+current)`, `spacePhotosWords(space)`, `SPACE_PHOTOS`,
+`deleteEntryWords(item)`, `savedWords(name, {edit})`. Out-of-scope dep:
+`spaceUri.groupKindOf` (01-model).
 
 ---
 ## 2. Semantics and gotchas the port must preserve
@@ -668,7 +692,8 @@ Pinned (Europe/London unless noted):
 including their DST quirks):
 
 - `goals.daysSinceLastPositive`: `Math.round((startOfDay(now) - startOfDay(last)) / 86400000)`.
-- `goalText.runOut`: `Math.round((end - now) / 864e5)` (end = `new Date(targetDate)`).
+- `goalText.runOut`: `Math.round((parseDayKey(isoToDate(targetDate)) - parseDayKey(dayKey(now))) / 864e5)`:
+  two local midnights, so a 23- or 25-hour day still rounds to one day.
 - `pace.daysBetween`: `Math.round((startOfDay(b) - startOfDay(a)) / 86400000)`.
 - `dates.isoWeek`: `Math.ceil(((x - jan1) / 86400000 + 1) / 7)` on local midnights.
 - `analytics.fillDays`: the span check `Math.round((end - start) / 864e5) + 1 > 1830`.
@@ -1407,11 +1432,17 @@ in. One rest day a week is fine.` (`1 day`, `24 days`).
 - `stepFor(tracker)`: `scale = clamp(scale, 0, 6)`; `Number((1 / 10 ** scale).toFixed(scale))`
   (`1`, `0.1`, ..., `0.000001`).
 - `weeklySumGoal(tracker)`: reach, aggregation `sum`, `targetValue != null`,
-  and (`period === 'week'` or, with no period, cadence `weekly`) →
-  `{ target: fromStored(Number(targetValue) || 0, scale) }`.
-- `dailyTarget(tracker)`: reach with a target, not a weekly sum (`period
-  week` or cadence weekly), not mean → `fromStored(target, scale)`.
-  (A `latest` reach with cadence daily is a daily target: Water 8.)
+  and `kept.sumPeriodOf(goal) === 'week'` →
+  `{ target: fromStored(Number(targetValue) || 0, scale) }`. `sumPeriodOf`
+  (05 §2.16) reads the goal's `period` only with `scope: 'current'` (as the
+  goal engine scopes it), and a goal with no `period` by its cadence
+  (`daily` → day, `weekly` → week, `monthly` → month, `yearly` → year); a
+  `period` without `scope: 'current'` is all time, so `{ period: 'week' }`
+  alone is no weekly sum.
+- `dailyTarget(tracker)`: reach with a target; not a mean; a sum only when
+  `sumPeriodOf(goal) === 'day'` (a week's, a month's or an all-time total is
+  no day's target) → `fromStored(target, scale)`. A `latest` reach is a
+  day's target whatever its cadence (Water 8).
 - `weekSum(tracker, entries, date, { excludeDate })`: sum of
   `fromStored(value, scale)` for entries with `weekStart(date) <= d <= date`,
   `d !== excludeDate`, finite value. 0 when the date is invalid. Floating
@@ -2058,22 +2089,41 @@ day). The forgiving-rate branch ignores `now` (it is all-time).
 
 ```
 agg = basisCount ? 'sum' : goal.aggregation || 'latest'
+hasStart = goal.startValue != null && Number.isFinite(Number(goal.startValue))
 startScaled = Number(goal.startValue) || 0
 scoped = goal.scope && agg !== 'latest' ? entriesInScope(series, goal, now) : series
-raw = agg === 'mean' ? meanScaled(scoped) : targetCurrentScaled(scoped, agg, startScaled)
-currentReal = fromStored(raw, outputScale)
+empty = !(scoped || []).length
 targetReal = fromStored(Number(goal.targetValue) || 0, targetScale)
 startReal = fromStored(startScaled, targetScale)
 direction = goal.direction || 'increase'
+// No reading is not a 0 (fact 16): nothing to read and no start to stand in.
+if empty && (agg === 'mean' || (agg === 'latest' && !hasStart)):
+   → shape({ type: 'reach', met: false, progress: 0, current: null, target: targetReal, unit, direction, label: 'no logs yet' })
+raw = agg === 'mean' ? meanScaled(scoped) : targetCurrentScaled(scoped, agg, startScaled)
+currentReal = empty && agg === 'latest' ? startReal : fromStored(raw, outputScale)   // the start stands in, at the target's scale
 met = direction === 'increase' ? currentReal >= targetReal : currentReal <= targetReal
 progress = clamp01(targetFraction(currentReal, startReal, targetReal, direction))
 label = `${disp(currentReal)} / ${disp(targetReal)} ${unit}`.trim()        // disp = fmt (time: formatDuration) || round
 ```
 
+- The early return covers a project's own goal too (its reach reads the
+  latest by default), so a project with a reach goal and no entries reads
+  `current: nil`, `no logs yet`. A sum (any reach with `basisCount`, a list,
+  a game, a dataset row count) with nothing in its window is a real `0`.
+- `hasStart` follows the JS literally: `startValue: ''` is `Number('') = 0`,
+  finite, so it counts as a start of 0 (an empty decrease reach then reads
+  `current 0`, `met true`). The goal form never writes `''` (a blank start
+  value writes no key, 5.14); Swift's `JSONValue` lens must still read a
+  stored `""` as a start of 0, not as none.
+- The start stands in at `targetScale` (the scale the goal stores it at),
+  which for a dataset field is the field's scale, not the series'.
+
 - `targetCurrentScaled(entries, agg, start)`: `vals = entries.map(e =>
   e.value?.value || 0)`; `sum` → total; otherwise (latest, or anything else)
-  → the last value, or `startScaled` when there are no entries. So an empty
-  latest reach reads `current = start` (80 kg for a start of 800 at scale 1).
+  → the last value, or `startScaled` when there are no entries. The engine
+  no longer reaches that fallback for an empty latest reach (it takes
+  `startReal` itself, or returns early without a start); it stays for its
+  other caller, the store (`trackerStore` imports it).
 - `meanScaled`: mean of the same `vals`, 0 when empty.
 - `entriesInScope(entries, { period, scope, rollingWindowDays }, now)`: only
   `scope === 'current'` filters; `period` `day` → start of today; `week` →
@@ -2184,10 +2234,16 @@ given (a project with a goal falls to the number-like branch).
 - `recentValues(entries, n = 14)`: `entries.slice(-n).map(e => e.value?.value || 0)`.
 - `todayValueScaled(entries)`: real clock; `valuesByDate[today]` (may be
   undefined).
-- `goalReached(tracker, entries)`: reach with a target; `cur = mean ?
-  meanScaled(entries) : targetCurrentScaled(entries, aggregation, startValue || 0)`
-  over **all** entries (no scope); `decrease ? cur <= target : cur >= target`.
-  Scaled comparison (both at the tracker scale).
+- `goalReached(tracker, entries, { now = new Date() })`: `goal =
+  tracker.value.goal`; not a reach, or `targetValue == null` → false; else
+  `deriveGoalStatus(tracker, entries || [], { now }).met === true`. It asks
+  the goal engine, so the "Hit the goal" share trigger never claims a goal
+  the tracker's page doesn't show as met: the goal's window ("20 km a week"
+  counts this week only), its basis (a game's "10 matches" counts matches)
+  and the no-reading rule (fact 16) are the engine's. `metrics.js` imports
+  `goals.js` and `goals.js` imports `metrics.js`; the cycle is safe in JS
+  because `goalReached` only calls the engine when it runs. Swift has no
+  load-order issue (`Metrics.goalReached` calls `GoalEngine`).
 - `allTimeMaxScaled(entries)`: max of `Number(value) || 0`, floor 0.
 - `streakMilestone(streak)`: `STREAK_MILESTONES.includes(streak) ? streak : 0`.
 - `habitPeriod`, `habitTarget` (`floor(Number(timesPerPeriod))`, `>= 1` else
@@ -2470,9 +2526,14 @@ const PER_DAY = { day: 1, week: 7, month: 30.4, year: 365 }
 
 #### 2.10.3 `runOut(targetDate, now)`
 
-`end = new Date(targetDate)`; invalid → `''`; `days = Math.round((end - now) / 864e5)`;
-`< 0` → `${-days} day(s) over`; 0 → `due today`; `< 14` → `${days} day(s) left`;
-else `${Math.round(days / 7)} weeks left`.
+No `targetDate` → `''`; `due = isoToDate(targetDate)` (the local day of the
+instant, `''` for an invalid date) → `''`; `days = Math.round((parseDayKey(due)
+- parseDayKey(dayKey(now))) / 864e5)` (counted in local days, so the due day
+reads `due today` all day and `1 day over` only from the next); `< 0` →
+`${-days} day(s) over`; 0 → `due today`; `< 14` → `${days} day(s) left`;
+else `${Math.round(days / 7)} weeks left`. JS parses a bare `YYYY-MM-DD` as
+UTC midnight, so west of UTC `isoToDate` gives the day before; the goal form
+stores `dateToIso` (local midnight), which round-trips.
 
 #### 2.10.4 `goalClause`, `specLine`
 
@@ -2580,7 +2641,7 @@ weekWindow(now, now)`; `thisWeek = between(Mon, Sun)`.
 | number counter | `target = paceFor(t)`; `n = today's real or 0`; target ? `${fmtReal(n)} of ${fmtShort(target)} today${auto}` : `${fmtReal(n)} today${auto}` |
 | number toggle | period = habitPeriod; `scope = PERIOD_THIS[period] \|\| 'today'`; within = entries in that period; kept = value > 0; `of = goal.type === 'streak' ? habitTarget(t) : within.length`; `!of` → `Not done yet ${scope}${auto}`; `kept > of` → `${kept} done ${scope}${auto}`; else `${kept} of ${of} done ${scope}${auto}` (never "0 of 0") |
 | number rating | today logged → `${word ? `${word} · ` : ''}${fmtReal(today)}${auto}` else `Not rated today${auto}` |
-| number, reach goal with target | `${withUnit(`${fmtReal(status.current ?? 0)} of ${fmtShort(target)}`, unit)}${auto}` (`deriveGoalStatus(..., { now })`) |
+| number, reach goal with target | `${withUnit(`${fmtReal(status.current ?? 0)} of ${fmtShort(target)}`, unit)}${auto}` (`deriveGoalStatus(..., { now })`); an empty latest reach without a start now derives `current: null` (2.6.5), which this still prints as `0.0 of 70 kg` (open question 8) |
 | number, logged today | `${withUnit(fmtReal(today), unit)} today${auto}` |
 | number, else | `${withUnit(fmtReal(sum this week), unit)} this week${auto}` |
 
@@ -2801,6 +2862,9 @@ id to its colour roles (`10-design-system.md`).
 
 #### 2.14.1 XP weights (verbatim; SQL parity)
 
+Mirrored by `trackerapp_levels` (`sql/017`, re-cut in `018`, `019`, `022`,
+`023` and last in `025`), weights and counting rules alike (2.14.4).
+
 ```js
 export const XP = {
   entry: 12, autoEntry: 3, activeDay: 4, milestone: 30, tracker: 20, folder: 8,
@@ -2869,37 +2933,91 @@ directly (the JS probes the closure; same answers: 1, 3, 10). The icons
 dashboards, follows, likes, referrals, now }` (store state; `referrals`
 injected by `useLeveling` from the AppView; `now` optional, a valid `Date`
 else the real clock: the moment streaks are read at, which `useLeveling`
-passes as its minute tick).
+passes as its minute tick). The counting rules are `sql/025`'s
+`trackerapp_levels` view's, exactly (the parity contract of 2.14.1 covers the
+rules, not just the weights). The AppView XP wins when it is higher (2.14.5);
+this is the offline and pre-deploy figure.
 
 ```
-byUri = trackers by uri; days = Set(); entries = 0; autoEntries = 0
-for [uri, list] of entriesByTracker:
-   sub = byUri[uri] ? substrateOf(byUri[uri]) : 'number'          // entries of a deleted tracker score as number
-   manyPerDay = sub in { time, list, dataset, game }
-   for e of list:
-      v = e.value || {}
-      if v.backfill → skip                                         // imported history: no XP, no active day
-      if v.date → days.add(v.date)                                 // auto entries count as active days too
-      if manyPerDay: key = v.date || e.rkey
-           v.auto ? (first time key in seenAuto → autoEntries++) : (first time key in seenManual → entries++)
-      else v.auto ? autoEntries++ : entries++
-milestones = Σ over project trackers of milestones with done truthy and no trackerUri
-streakSum = Σ over trackers with goal type 'streak': number → habitStreak(entries, habitPeriod, habitTarget)
-                                                     time   → habitStreak(dailyItemCounts(entries), ...)
-bestStreak = max of the same per tracker (list/dataset/game streaks are not counted)
-→ { entries, autoEntries, activeDays: days.size, streakSum, bestStreak, milestones, trackers: trackers.length,
-    folders, challengesCreated: challenges.length, challengesJoined: participations.length, dashboards,
-    follows, likes, referrals: max(0, Number(state.referrals) || 0) }
+inSpace(r) = !!r?.space || isSpaceUri(r?.uri)
+publicOnly(list) = (list || []).filter(r => !inSpace(r))        // records in a space earn nothing, XP or badges
+
+realDay(v):                       // a real calendar day, read as the consumer's mapper.js#toDate reads one
+  m = typeof v === 'string' ? /^(\d{4})-(\d{2})-(\d{2})$/.exec(v) : null; !m → false
+  [y, mo, d] = numbers; y < 1 || mo < 1 || mo > 12 || d < 1 → false
+  dt = new Date(Date.UTC(2000, mo - 1, d)); dt.setUTCFullYear(y)     // years 1 to 9999, no two-digit-year shift
+  → dt.getUTCMonth() === mo - 1 && dt.getUTCDate() === d              // '2026-02-30' false, '2024-02-29' true
+
+tallyEntries(list):               // one tracker's entries, the view's count
+  seen = Set(); days = Set(); entries = 0; autoEntries = 0
+  for e of list || []:
+     v = e?.value || {}
+     if v.backfill === true → skip                          // imported history: no XP, no active day
+     date = realDay(v.date) ? v.date : ''                   // not a real day → dateless (the consumer stores NULL)
+     if date: days.add(date)                                // auto entries count as active days too
+     auto = v.auto === true
+     key = `${auto ? 'a' : 'm'}:${date}`; if seen.has(key) → skip; seen.add(key)
+     auto ? autoEntries++ : entries++
+  → { entries, autoEntries, days }
+
+streakOf(t, list, now):           // badges only, never XP (no SQL parity)
+  goalOf(t)?.type !== 'streak' → 0
+  series = number → list || []; time → dailyItemCounts(list || []); else none → 0
+  → habitStreak(series, habitPeriod(t), habitTarget(t), now)
+
+stepsDone(t):                     // manual steps only, as sql/025 reads them
+  substrateOf(t) !== 'project' or !Array.isArray(t.value?.milestones) → 0
+  → count of m where m && typeof m === 'object' && !Array.isArray(m) && m.done === true && m.trackerUri == null
+
+distinctSubjects(list):           // the view's COUNT(DISTINCT subject)
+  seen = Set(); for r of list || []: subject = r?.value?.subject
+     subject == null || typeof subject === 'object' → skip      // an object or array (a strongRef another client wrote) is no subject
+     seen.add(String(subject))                                  // a number or true/false counts as its text: 5 and '5' are one
+  → seen.size
+
+deriveStats(state) = statsOf(state, { tally: tallyEntries, streak: streakOf, subjects: distinctSubjects })
+statsOf(state, parts):
+  now = valid Date state.now, else new Date()
+  trackers = publicOnly(state.trackers)
+  for [uri, list] of entriesByTracker: skip isSpaceUri(uri); t = parts.tally(list); add up entries, autoEntries; union days
+  for t of trackers: streak = parts.streak(t, entriesByTracker?.[t.uri], now); streakSum += streak; bestStreak = max; milestones += stepsDone(t)
+  → { entries, autoEntries, activeDays: days.size, streakSum, bestStreak, milestones,
+      trackers: trackers.length, folders: publicOnly(folders).length,
+      challengesCreated: publicOnly(challenges).length,
+      challengesJoined: publicOnly(participations).length,      // every public participant record, no filter on the challenge URI
+      dashboards: (dashboards || []).length,                      // badges only; never filtered (boards are never in a space)
+      follows: parts.subjects(follows), likes: parts.subjects(likes),
+      referrals: max(0, Number(state.referrals) || 0) }
 ```
 
-`habitStreak` (both in `streakSum` and `bestStreakOf`) reads at `state.now`
-(`now` above); Swift's `deriveStats(_:now:)` passes the store's clock the
-same way. The `days` set uses the raw `v.date` string
-(no validation). `seenManual`/`seenAuto` are per tracker. The SQL views
-(`sql/017`, `018`, `022`) implement the same de-duplication; the AppView XP is
-authoritative when online (`02-store.md`), this is the offline fallback.
+What changed from `origin/main` and must not be ported the old way:
 
-#### 2.14.5 `computeXp`, `levelingFromXp`, `deriveLeveling`
+- Every substrate de-dupes on `(date, auto)` per tracker, number included,
+  and an entry under a tracker the store doesn't hold (a deleted one) is
+  counted the same way. There is no "number scores per entry" branch any
+  more: three rows a client wrote for one number day score once.
+- Entries with no real date are one row per tracker and kind (`'m:'`,
+  `'a:'`), as SQL's `DISTINCT` reads a `NULL` date; they are never an
+  active day. A date the consumer would store as `NULL` (`'2026-10-1'`,
+  `'2026-02-30'`, `'0000-01-01'`, `null`, a number) is dateless.
+- `auto` and `backfill` count only when exactly `true` (`auto: 'yes'` is a
+  manual entry, `backfill: 1` is scored).
+- A participant record counts even when it names a challenge in a space (a
+  leak this app never writes, but the consumer indexes it). A participant
+  record in a space does not (it is in a space itself).
+- A tracker, folder or challenge in a space, and the entries keyed by a
+  space tracker's URI, score nothing; so do a space tracker's streaks.
+- The account's own referral record never scores here; the view leaves out
+  a self-referral too, so the injected `referrals` already excludes it.
+
+Swift: `Leveling.deriveStats(_:now:)` takes the store's records, not counts
+(`LevelingInput` in 3.7), since the space filter needs each record's `uri`
+and `space`, and the follow and like counts need each `value.subject`.
+`realDay` must reproduce `setUTCFullYear` exactly: build the date from the
+three numbers with a proleptic Gregorian `Calendar` in UTC and compare the
+components back, never `DateFormatter` (which shifts two-digit years).
+
+#### 2.14.5 `computeXp`, `levelingFromXp`, `deriveLeveling`, `cachedDeriveLeveling`, `levelShown`
 
 ```
 sources (fixed order, count > 0 only):
@@ -2909,8 +3027,60 @@ sources (fixed order, count > 0 only):
   each { key, label, count, xp: count * XP[key] }
 total = Σ xp
 levelingFromXp(xp) = { xp: progress.xp, level, progress, title }
-deriveLeveling(state) = { stats, xp, sources, level, progress, title, earnedIds, earnedBadges }
+deriveLeveling(state) = levelingOf(deriveStats(state))
+levelingOf(stats) = { stats, xp, sources, level, progress, title, earnedIds, earnedBadges }
 ```
+
+`cachedDeriveLeveling(state)` gives `deriveLeveling(state)`'s answer while
+reusing what didn't change. The store replaces a record or a list when it
+changes and never edits one in place, so parts are kept per object:
+
+```
+tallies:       WeakMap(entries array → tallyEntries(it))
+streaks:       WeakMap(tracker record → { list, day, streak }): reused while its entries array and dayKey(now) are the same
+subjectCounts: WeakMap(follows or likes array → distinctSubjects(it))
+a key that isn't an object is worked out fresh each time
+INPUTS = ['trackers', 'entriesByTracker', 'folders', 'challenges', 'participations', 'follows', 'likes', 'dashboards']
+last = { inputs, referrals, day, result }
+cachedDeriveLeveling(state):
+  day = dayKey(validNow(state.now)); referrals = max(0, Number(state.referrals) || 0)
+  last && last.day === day && last.referrals === referrals && every INPUTS[i] is the same object (===) → last.result
+  result = levelingOf(statsOf(state, KEPT)); last = { inputs, referrals, day, result }; → result
+```
+
+Swift (iOS-only design): the store's arrays are value types, so "the same
+object" becomes a revision the store hands out per list (how it counts them
+is 02's to say); cache the tally per `(trackerUri, entriesRevision)`, the
+streak per `(trackerUri, recordRevision, entriesRevision, day)`, and the
+subject counts per `followsRevision` / `likesRevision`. The answer must equal
+`deriveLeveling` for the same input (a test runs both over the same states,
+5.13). An array edited in place would keep its old tally in the JS; Swift's
+copy-on-write arrays can't be edited behind the cache's back.
+
+`levelShown(local, remoteXp)` (exported by `hooks/useLeveling.js`, pure): the
+xp, level, progress and title to show, from this device's count (`local`, a
+`deriveLeveling` answer) and the AppView's total (`remoteXp`, null until it
+answers):
+
+```
+xp = remoteXp == null || remoteXp === '' ? NaN : Number(remoteXp)
+own = max(0, Number(local?.xp) || 0)
+!Number.isFinite(xp) || xp < own → { xp: local?.xp ?? own, level: local?.level, progress: local?.progress, title: local?.title, source: 'local' }
+else → { ...levelingFromXp(xp), source: 'appview' }          // equal counts read 'appview'
+```
+
+The view sums the same records with the same weights, so it is below this
+device's count only while it hasn't indexed the latest writes (a write in the
+outbox, or on its way through the relay and the consumer); a read made at the
+moment of a write is always such an answer, so it never lowers what this
+device counts. It is higher when it counts what this device can't (a
+referral, records a load here didn't bring), and then it wins. `useLeveling`
+spreads the local answer (stats, sources, earned badges stay local), then
+the shown fields over it. `sharedLevelRead(did, key)`: one
+`levelingService.loadLevel(did)` per account while it is out, shared by
+every caller asking with the same `key` (the local XP); it resolves the
+AppView's XP or null (no row, or the read failed), and once it settles the
+next call reads again. 13 §10.2's `LevelingModel` is its Swift caller.
 
 #### 2.14.6 `levelWords({ level, title, progress })`
 
@@ -3240,9 +3410,12 @@ export const SELECT_AT = 12
   else `{ value: [shortDate(isoToDate(td)), runOut(td, now)].filter(Boolean).join(' · '), set: true }`.
 - `paceLine(project, ctx, now)`: needs `startDate` and `targetDate`;
   `projectProgress`; no total, indeterminate or complete → `''`;
-  `projectPace(...)` no pace → `''`; `when = shortDate(isoToDate(targetDate))`;
-  target already past (`new Date(td) < now`) → `Past ${when}, with steps to go.`;
-  `onPace` → `On pace for ${when}.` else `Behind the pace for ${when}.`.
+  `projectPace(...)` no pace → `''`; `due = isoToDate(targetDate)`; `when =
+  shortDate(due)`; the finish-by day already past in local days (`due &&
+  due < dayKey(now)`, a string compare of day keys, as `runOut` counts) →
+  `Past ${when}, with steps to go.`, so the finish-by day itself is never
+  past until it ends; `onPace` → `On pace for ${when}.` else `Behind the pace
+  for ${when}.`.
 - Draft edits (all return new arrays):
   - `addStep(steps, { id, title = '', trackerUri })`: at 100 → unchanged;
     row `{ id, title: String(title ?? '') }` plus `trackerUri` when truthy,
@@ -3477,8 +3650,17 @@ toDraftRoundFields(fields) = fields.map(f => ({ id: f.id || generateRkey(), key:
 ```js
 export const JOURNAL_LIMITS = Object.freeze({ title: 200, text: 3000, alt: 1000, choice: 100, photos: 4 })
 export const JOURNAL_PAGE = 25
-export const SPACE_PHOTOS = 'Photos can’t go in a private space yet.'
+export function spacePhotosWords(space) {
+  return groupKindOf(space) ? 'Photos can’t go in a private group yet.' : 'Photos can’t go in your private space yet.'
+}
+export const SPACE_PHOTOS = spacePhotosWords(null)    // 'Photos can’t go in your private space yet.'
 ```
+
+- `spacePhotosWords(space)`: the composer's line in place of Add photos for a
+  tracker in a space (photos are public blobs, the leak rule). `space` is the
+  tracker's space URI; a group of either kind (`groupKindOf` names `own` or
+  `hosted`) is a private group, never a space; your own personal space (and
+  anything `groupKindOf` doesn't know) is "your private space".
 
 - `newestEntries(entries)`: entries with a `value.date`; sort by date desc,
   then `createdAt` desc (`String(... || '')`), then rkey desc.
@@ -3545,7 +3727,7 @@ swift-foundation on Linux).
 | `Util/Goals/GoalForm.swift` | `goalForm.js` | `GoalFormModel`, `GoalFormDraft`, `GoalContext`, `GoalBinding`, `GoalBindingOption`, `GoalKindWords` |
 | `Util/Goals/GoalText.swift` | `goalText.js` (+ `goalScaleOf`, `goalMeasure.unit`) | `GoalText` |
 | `Util/Readings.swift` | `readings.js` | `Readings`, `SoloFigure`, `RunningTotal`, `WeekNumberFigures`, `PickerBounds`, `NumberWrite`, `QuickInput` |
-| `Util/Leveling/Leveling.swift` | `leveling.js` | `XPWeights`, `LevelCurve`, `LevelProgress`, `LevelTitle`, `Badge`, `LevelStat`, `LevelStats`, `XPSource`, `LevelingInput`, `Leveling`, `LevelingSummary` |
+| `Util/Leveling/Leveling.swift` | `leveling.js`, `hooks/useLeveling.js#levelShown` | `XPWeights`, `LevelCurve`, `LevelProgress`, `LevelTitle`, `Badge`, `LevelStat`, `LevelStats`, `XPSource`, `LevelingInput`, `Leveling`, `LevelingSummary`, `LevelingCache`, `LevelingRevisions`, `LevelSource`, `LevelShown` |
 | `Util/Leveling/LevelText.swift` | `levelText.js` | `LevelWords` |
 | `Model/Schemes.swift` | `constants/schemes.js` | `ColorSchemeDef`, `ColorSchemes` (ids = 01-model `PaletteScheme`) |
 | `Util/Pace.swift` | `pace.js` | `Pace`, `TargetPace`, `ProjectPaceResult` |
@@ -3750,7 +3932,7 @@ public struct Metrics: Sendable {
     public static func meanScaled(_ e: [DayValue]) -> Double
     public static func recentValues(_ e: [DayValue], n: Int = 14) -> [Double]
     public func todayValueScaled(_ e: [DayValue], now: Date = Date()) -> Double??     // .none: no entry; .some(nil): entry without value
-    public static func goalReached(_ t: TrackerRef, _ e: [DayValue]) -> Bool
+    public static func goalReached(_ t: TrackerRef, _ e: [EntryRef], now: Date, goals: GoalEngine) -> Bool   // goals.deriveGoalStatus(t, entries: e, now: now).met == true
     public static func allTimeMaxScaled(_ e: [DayValue]) -> Double
     public static func streakMilestone(_ streak: Int) -> Int
     public func entriesInScope(_ e: [DayValue], period: String?, scope: String?, rollingWindowDays: Double?, now: Date) -> [DayValue]
@@ -3985,10 +4167,12 @@ public struct LevelStats: Sendable, Hashable {
     public func value(_ s: LevelStat) -> Int
 }
 public struct XPSource: Sendable, Hashable { public var key: String; public var label: String; public var count: Int; public var xp: Int }
-public struct LevelingInput: Sendable {     // the store state slice
+public struct LevelingInput: Sendable {     // the store state slice: records, not counts (2.14.4)
     public var trackers: [TrackerRef]; public var entriesByTracker: [String: [EntryRef]]
-    public var folders: Int; public var challenges: Int; public var participations: Int; public var dashboards: Int
-    public var follows: Int; public var likes: Int; public var referrals: Int        // AppView-injected
+    public var folders: [FolderRef]; public var challenges: [ChallengeRef]; public var participations: [ParticipantRef]
+    public var dashboards: Int                                   // never filtered: a count is enough
+    public var follows: [FollowRef]; public var likes: [LikeRef]  // distinct value.subject (an object subject counts nothing)
+    public var referrals: Int                                    // AppView-injected
 }
 public struct LevelingSummary: Sendable, Hashable {
     public var stats: LevelStats?; public var xp: Int; public var sources: [XPSource]; public var level: Int
@@ -4002,6 +4186,23 @@ public struct Leveling: Sendable {
     public static func computeXp(_ s: LevelStats) -> (total: Int, sources: [XPSource])
     public static func fromXp(_ xp: Int) -> LevelingSummary         // levelingFromXp (stats nil, no badges)
     public func derive(_ s: LevelingInput, now: Date) -> LevelingSummary
+    static func realDay(_ v: JSONValue?) -> Bool                 // a string YYYY-MM-DD that is a real day, years 1...9999
+}
+/// cachedDeriveLeveling: the same answer as Leveling.derive, reusing parts per revision (2.14.5). A final class
+/// owned by LevelingModel (MainActor); not Sendable state shared across actors.
+public final class LevelingCache {
+    public init(leveling: Leveling)
+    public func derive(_ s: LevelingInput, revisions: LevelingRevisions, now: Date) -> LevelingSummary
+}
+public struct LevelingRevisions: Sendable, Hashable {        // iOS-only: the store's change counters stand in for JS object identity
+    public var trackers: [String: Int]; public var entries: [String: Int]
+    public var folders: Int, challenges: Int, participations: Int, follows: Int, likes: Int, dashboards: Int
+}
+public enum LevelSource: String, Sendable { case local, appview }
+public struct LevelShown: Sendable, Hashable {
+    public var xp: Int; public var level: Int; public var progress: LevelProgress; public var title: String; public var source: LevelSource
+    /// levelShown(local, remoteXp): the AppView's total wins when it is a finite number at or above the local XP.
+    public static func make(local: LevelingSummary, remoteXp: JSONValue?) -> LevelShown
 }
 
 // Util/Leveling/LevelText.swift
@@ -4311,7 +4512,8 @@ public struct Journal: Sendable {
     public let cal: JSCalendar; public let words: DateWords; public let dates: Dates
     public static let limits = (title: 200, text: 3000, alt: 1000, choice: 100, photos: 4)
     public static let page = 25
-    public static let spacePhotos = "Photos can\u{2019}t go in a private space yet."
+    public static func spacePhotosWords(_ space: String?) -> String   // SpaceURI.groupKindOf(space) != nil ? "Photos can\u{2019}t go in a private group yet." : "Photos can\u{2019}t go in your private space yet."
+    public static let spacePhotos = spacePhotosWords(nil)              // SPACE_PHOTOS
     public static func newestEntries(_ e: [EntryRef]) -> [EntryRef]
     public func dayHeading(_ date: String?, now: Date) -> String
     public static func photosOf(_ e: EntryRef) -> [EntryImage]
@@ -4658,7 +4860,7 @@ TrackerKit.
 | 2 | `JSFormat`, `DateWords` | 1 | 01-model `jsNumberString`, `jsToFixed`, `jsRound` |
 | 3 | `Duration`, `NumMath`, `Labels`, `Schemes` | 2 | 01-model `PaletteScheme` |
 | 4 | `Dates` | 1, 2 | |
-| 5 | `Metrics` | 1 | 01-model `Goal`, `Cadence`, `TrackerRef` |
+| 5 | `Metrics` | 1 (and 8 for `goalReached`, which is handed a `GoalEngine`) | 01-model `Goal`, `Cadence`, `TrackerRef` |
 | 6 | `Rollup` | | |
 | 7 | `Analytics`, `GameAnalytics` | 1, 2, 5 (shapes), 6 | 01-model `EntryRef`, `FieldValue`, `GameRound`, `ScoringRule`, `Scale` |
 | 8 | `GoalEngine` | 3, 5, 7 | 01-model `Kinds` (`substrateOf`, `goalOf`) |
@@ -4666,14 +4868,14 @@ TrackerKit.
 | 10 | `GoalForm` | 3, 4 | kinds `REACH_AGG_FOR_INPUT`, `GOALS_FOR_INPUT` |
 | 11 | `Project`, `ProjectSteps`, `Completions` | 4, 8, 9 | `spaceUri.spaceOfUri`, `trackerPage.goalRowWords`, `trackerDraft.clampText` |
 | 12 | `Readings` | 2, 3, 4, 5, 7, 8, 11 | `kept.paceFor/keptOnDate`, `connection.unitFor/hasConnection`, feed `FeedItem` |
-| 13 | `Leveling`, `LevelText` | 3, 5, 7 | |
+| 13 | `Leveling`, `LevelingCache`, `LevelShown`, `LevelText` | 3, 4 (`dayKey`), 5, 7 | 01-model `SpaceURI.isSpaceUri`; the store's revisions (02) for `LevelingCache` |
 | 14 | `ClockMemory`, `TimeTracking`, `TimeEntry` | 4, 7 | 02-store `KeyValueStore`, `RunningClock`; `trackerDraft.clampCategory` |
 | 15 | `Dataset` | 2, 4, 6 | 01-model `generateTid` |
 | 16 | `Cricket`, `Game`, `GameScorecard`, `GamePresets` | 2, 7, 15 | |
-| 17 | `Journal` | 4 | 01-model `EntryImage` |
+| 17 | `Journal` | 4 | 01-model `EntryImage`, `SpaceURI.groupKindOf` |
 | 18 | `CheckinModel`, `CheckinQueue`, `CheckinStreak` | 1 | 01-model `CheckinDef`, `CheckinSchedule`, `PauseStretch`, `OccurrenceRef`; `spaceUri.isSpaceUri`, `connection.hasConnection` |
 | 19 | `CheckinFlowMerge` | | |
-| 20 | `CheckinFlow` | 2, 3, 15, 18, 12 (`fmtReal`/`fmtShort`) | |
+| 20 | `CheckinFlow` | 2, 3, 15, 18, 12 (`fmtReal`/`fmtShort`) | 05 `Kept.sumPeriodOf` |
 | 21 | `CheckinSetup`, `Reminders` | 18 | `trackerGlyph.colorIdOf` (= `TrackerLabels.colorIdOf`), `trackerPage.sourceName` |
 
 Steps 1 to 4 gate everything else. 6, 15-17 and 18-19 are independent of the
@@ -5108,6 +5310,9 @@ streak cadence weekly timesPerPeriod 3).
 | `streakWords(evening, {24, day})` | `{ '24 days', 'Days you checked in. One rest day a week is fine.' }` |
 | weekly count 2, `{6, week}`; anytime `{1, day}`; `{0}`; count 3/day `{2}`; count 3/week `{1, week}` | `{ '6 weeks', 'Weeks you checked in twice.' }`; `{ '1 day', 'Days you checked in.' }`; nil; `{ '2 days', 'Days you checked in 3 times. One rest day a week is fine.' }`; `{ '1 week', 'Weeks you checked in 3 times.' }` |
 | `weeklySumGoal(run)`, `dailyTarget(run)`, `dailyTarget(water)` | `{target: 20}`, nil, 8 |
+| `dailyTarget` of a Push-ups counter reaching a sum of 300: `{period month, scope current}`, `{}` (all time), `{period week, scope current}`, `{period day, scope current}`, `{cadence daily}` (no period); a latest target 8 | nil, nil, nil, 300, 300; 8 (`check-checkin-flow` "a sum is a day’s target only when it sums by the day") |
+| `cardMeta` of the month's sum (count card) | nil (no "Goal 300 a day") |
+| `weeklySumGoal` of a sum 20 with `{period week}` and no scope; `{cadence weekly}` (no period); `{period week, scope all, cadence weekly}` | nil, `{target: 20}`, nil |
 | `weekSum(run, runE, TODAY)`, excluding 17 Oct | 14.1, 8 |
 | `rowChanges(rows, same fields)` | keep 2, edit 0, add 0, remove 0 |
 | second row weight 600 | keep `[row1]`, edit `[row2]` |
@@ -5259,7 +5464,12 @@ values re-run against `backend/lib/push-schedule.js`):
 | tracker nil | `type none, indeterminate true` |
 | reach latest 700 decrease kg; 718 | `met false, progress 1, current 71.8, target 70, direction decrease, label '71.8 / 70 kg'` |
 | same + startValue 800 | `progress 0.8200000000000003` |
-| same, no entries | `met false, progress 0, current 80, label '80 / 70 kg'` |
+| same, no entries | `met false, progress 0, current 80, label '80 / 70 kg'` (the start stands in) |
+| reach latest 700 decrease kg, no startValue, no entries (also with no aggregation) | `met false, progress 0, current nil, target 70, label 'no logs yet'` |
+| same with `startValue: ''`, no entries | `met true, progress 0, current 0, label '0 / 70 kg'` (`''` reads as a start of 0) |
+| reach mean 40 week current; one entry on 11 Oct (outside the week); also with no entries | `met false, progress 0, current nil, target 4, label 'no logs yet'` |
+| reach sum 200 week current km; one entry on 9 Oct (outside) | `met false, progress 0, current 0, label '0 / 20 km'` (a sum of nothing is 0) |
+| dataset field weight latest 1000, no rows; with `startValue: 900` | `current nil, 'no logs yet'`; `current 90, label '90 / 100 kg'` |
 | reach sum 200 week current km; 75 (9 Oct), 80 (15), 61 (17) | `met false, progress 0.705, current 14.1, target 20, label '14.1 / 20 km'` |
 | reach sum 200 (no scope) | `met true, progress 1, current 21.6, label '21.6 / 20 km'` |
 | reach mean 4 week current; 1 (11 Oct), 3, 4, 5 (12-14) | `met true, current 4, label '4 / 4'` |
@@ -5290,7 +5500,8 @@ values re-run against `backend/lib/push-schedule.js`):
 | dataset field `gone` | `indeterminate true, met nil` |
 | dataset without a basis | `indeterminate true` |
 | goal type `'weird'` | `type 'weird', indeterminate true` |
-| project with goal reach 1, no entries | `met false, current 0, target 1, label '0 / 1'` |
+| project with goal reach 1, no entries | `met false, progress 0, current nil, target 1, label 'no logs yet'` (a latest reach with nothing to read) |
+| list reach count 10, no entries | `met false, current 0, label '0 / 10 items'` |
 | `check-trackers.mjs`: latest decrease 700 kg with `cadence daily`, or `period day scope current`, or both; 718 on 17 Oct, now `D(2026,9,18,7,0)` | `current 71.8, met false`; + 699 on 18 Oct → `met true` |
 | water linked (reach sum 8 daily) with 9 today | `met true` |
 
@@ -5309,7 +5520,9 @@ values re-run against `backend/lib/push-schedule.js`):
 | `successCount([0, 2, 1], daily, 1)`, `loggedPeriodCount` | 2, 3 |
 | `entriesInScope([11, 12, 25 Oct], {week, current}, NOW)` dates | `['2026-10-12','2026-10-25']` (no upper bound) |
 | `targetCurrentScaled([3, nil, 5], sum, 9)`, `([], latest, 9)`, `meanScaled([3, 4])` | 8, 9, 3.5 |
-| `goalReached({reach 10 sum}, [4, 6])`, `allTimeMaxScaled([4, 'x', -2])` | true, 4 |
+| `goalReached({reach 10 sum}, [4, 6], {now: NOW})`, `allTimeMaxScaled([4, 'x', -2])` | true, 4 |
+| `goalReached({reach sum 200 week current, scale 1}, [300 on 9 Oct])`; `[300 on 17 Oct]` (NOW) | false (outside this week), true |
+| `goalReached({reach latest 700 decrease}, [])`; a streak goal; a reach with no target | false, false, false |
 | `streakMilestone(7)`, `(8)` | 7, 0 |
 
 ### 5.10 Analytics and rollups (`AnalyticsTests`, `RollupTests`, `GameAnalyticsTests`)
@@ -5446,8 +5659,23 @@ meals Curry, Curry, Soup; strength five rows; darts win (301), loss, live1).
 | deriveStats: two list entries the same day for one tracker | entries 1, activeDays 1 (per active day) |
 | a `backfill: true` entry | no XP, no active day |
 | an `auto` number entry | autoEntries 1 |
-| entries under an unknown tracker URI | scored per entry (number) |
+| three number rows on one day (one tracker) | entries 1, activeDays 1 |
+| a manual and an `auto` entry on one day | entries 1, autoEntries 1, activeDays 1 |
+| `auto: 'yes'`; `backfill: 1` | each a manual entry (entries 1, activeDays 1) |
+| entries under an unknown tracker URI: one on 17 Oct, two on 18 Oct | entries 2, activeDays 2 (per day, like any tracker) |
+| dates `'2026-10-1'`, `'2026-02-30'`, `'2026-02-28'`, `'2024-02-29'`, `'2025-02-29'`, `''`, `null`, `'0000-01-01'`, `'9999-12-31'` on one tracker | entries 4 (the six dateless are one), activeDays 3 |
+| two entries with no date (`undefined`, `'x'`) | entries 1, activeDays 0 |
+| follows with subjects `'did:a'`, `'did:a'`, `{uri}`, `['a']`, `5`, `'5'`, `true`, none, `null` | follows 3 (`did:a`, `5`, `true`) |
+| a public tracker, a space tracker (space URI) and one with `space` set; an entry on the space tracker; a public folder and a folder in a group; a challenge in a space; two public participant records, one naming a group challenge | trackers 1, entries 0, folders 1, challengesCreated 0, challengesJoined 2 |
+| a daily-streak number tracker in a space (3 days) beside a public one (2 days) | streakSum 2, bestStreak 2 |
+| project steps `{done: true}`, `{done: 1}`, `{done: true, trackerUri: 'at://x'}`, `{done: true, trackerUri: null}`, `null`, `[true]`, `'done'` | milestones 2 |
+| project `milestones` an object, not an array | milestones 0 |
 | a linked done milestone | milestones 0 |
+| `cachedDeriveLeveling(s)` twice with the same input objects (a new state object around them) | the same answer object; `xp` equals `deriveLeveling(s).xp` (36 for one number entry on 18 Oct) |
+| the same with `referrals: 1`; with `now` on the next day | a new answer (xp 136); a new answer (xp 36) |
+| `levelShown(local xp 68 (level 1, Sprout), r)` for r = `null`, `''`, `undefined`, `10`, `'abc'`, `-5`, `Infinity` | source `local`, xp 68, level 1, toNext 32 |
+| r = `68`, `69`, `'500'`, `4162` | source `appview`; xp 68 / 69 / 500 (level 3, Habitual, toNext 100) / 4162 (level 9, Committed, toNext 338) |
+| `levelShown(null, 50)`; `(null, null)` | `{ xp 50, level 1, Sprout, appview }`; `{ xp 0, source local }` (level, progress, title absent) |
 | `levelWords({9, 'Committed', {560, 900}})` | head `9 · Committed`, toNext `340 XP to 10`, left 340, pct 62 |
 | `levelWords({7, 'Sapling', {240, 700}}).xp` | `240 of 700 XP to level 8` |
 | `levelWords({1, '', {0, 100}}).head` | `1` |
@@ -5501,7 +5729,11 @@ note, 0}`; `ctxD = {reach, dataset, form, scale 1, basis field, bindKey weight}`
 | `goalLine({limit 8100 daily}, 0, time)` | `limit 2h 15m daily` |
 | `goalClause(reading)`, `(run)`, floss weekly ×3, `(coffee)`, `(sleep)` | `goal 30m a day`, `goal 20 km a week`, `goal 3 times a week`, `goal under 2 a day`, `goal 7 h to 9 h` |
 | `specLine(reading)`, `(meals)`, `(run, goal: false)`, nil | `Time · a timer · goal 30m a day`, `List · pick a word · Pasta, Curry, Soup and 2 more`, `Number · an amount · km`, `''` |
-| `runOut('', NOW2)`, `('x', NOW2)` | `''` |
+| `runOut('', NOW2)`, `('x', NOW2)`, `('2026-13-01', NOW2)` | `''` |
+| `runOut('2026-10-18', D(2026,9,18,23,59))`, `(…, D(2026,9,18,0,1))` | `due today`, `due today` |
+| `runOut('2026-10-17', D(2026,9,18,0,1))`, `('2026-10-19', D(2026,9,18,23,59))` | `1 day over`, `1 day left` |
+| `runOut('2026-10-18T23:00:00.000Z', D(2026,9,18,9))` (00:00 on the 19th in London) | `1 day left` |
+| `runOut` at `D(2026,9,18,9)`: `'2026-10-31'`, `'2026-11-01'`, `'2026-11-30'`, `'2026-10-04'` | `13 days left`, `2 weeks left`, `6 weeks left`, `14 days over` |
 | `goalWords(run, nil)` | `No goal, just a record` |
 | `goalWords(run, {reach sum week 200})` | `Reach 20 km · in total · every week` |
 | `goalWords(floss, {streak weekly ×3 rate 80})` | `Streak · 3 times a week · 80% forgiving` |
@@ -5586,6 +5818,8 @@ local day of start).
 | `stepsModel(PROJECT, {[RUN], {RUN: []}})` | ids `a,b,c,d`; states `done, todo, linked, broken`; notes match `Done (13 Jul|Jul 13)`, `Due (27 Oct|Oct 27)`, `Linked to Run…`, contains `gone`; `stepsMeta` `1 of 4` |
 | `finishByWords(PROJECT, NOW)` | matches `^(28 Nov|Nov 28) · 6 weeks left$`; none → `Not set` |
 | `paceLine(PROJECT, ctx, NOW)` | `Behind the pace for (28 Nov|Nov 28).`; without startDate `''` |
+| `paceLine` of a project started 1 Oct, one of four steps done, finish by `'2026-10-18'` at `D(2026,9,18,23,59)` (en-US) | `Behind the pace for Oct 18.` (its own day is not past) |
+| the same finishing `'2026-10-17'` at `D(2026,9,18,0,1)` | `Past Oct 17, with steps to go.` |
 | draft: add (blank, done false, untitled), rename, remove (index 1), restore, restore twice (same array), move, link (no done/doneAt), unlink (`trackerUri nil marker`, done false), 100 cap | as `check-timeprojgame.mjs` |
 | `linkedLine({linked, u1, label '14.1 / 20 km'})` | `Linked to Run · 14.1 of 20 km` |
 | `linkedLine({linked, done, u2, '13 day streak'})` | `Done · linked to Meditate · 13-day streak` |
@@ -5646,6 +5880,7 @@ local day of start).
 | composer: note `'  '`; composer `x`; choice Rain; choice text x; choice nothing | blocked; `''`; `''`; `''`; blocked |
 | `choiceOptions([' Clear','Rain','Rain','','Fog'], '')`, `(['Clear'], 'Sleet')`, `(['Clear'], 'Clear')` | `['Clear','Rain','Fog']`, `['Sleet','Clear']`, `['Clear']` |
 | `savedWords('Garden log')` | `Added to Garden log` |
+| `spacePhotosWords(nil)`, `(personal space URI)`, `(group space URI)`, `(hostedGroup space URI)`; `SPACE_PHOTOS` | `Photos can’t go in your private space yet.` ×2, `Photos can’t go in a private group yet.` ×2; the first |
 | `photoLabel(0, 3)`, `(0, 1)`; `photoName(alt ' Beans ')`, no alt at 1 of 2; `stepPhoto(0,3,-1)`, `(2,3,1)`, `(1,3,1)` | `Photo 1 of 3`, `Photo`; `Beans`, `Photo 2 of 2, no description`; 0, 2, 2 |
 | limits | title 200, text 3000, alt 1000, photos 4 |
 
@@ -5686,6 +5921,19 @@ local day of start).
 7. **`levelWords()` with no argument** returns head `'undefined'` in JS (the
    bench asserts it). Swift's non-optional `level` cannot produce it; drop that
    one assertion.
+8. **`trackerReading` for an empty latest reach.** The goal engine now gives
+   `current: null` (fact 16), and the challenge surfaces read it as no figure
+   (06's `readingOf`), but `readings.js#trackerReading`'s reach row still
+   prints `fmtReal(status.current ?? 0)`, so a Weight row with a "down to
+   70 kg" goal and no weigh-in reads `0.0 of 70 kg` (run in node, 2026-11-01).
+   The port follows the web until it changes; the owner should say whether a
+   row should read `Not logged yet` (or nothing) instead.
+9. **`notAskedWhy` calls a group a space.** `checkinSetup.js#notAskedWhy`
+   still says `In a space, so it can’t be added: anyone can look up a
+   check-in` for a tracker in a group too, while the branch's copy rule is
+   that user-facing words never call a group a space (06 §2.27). The port
+   keeps the web's string; the owner may want `In a private group, so …` for
+   a group tracker.
 
 ---
 
@@ -5897,3 +6145,36 @@ files in scope only three benches changed since 80b1978:
 `check-checkin.mjs` changes a comment; `check-journalboard.mjs` changes
 `charts.js` alt text and `entryActions.js#deleteEntry`, neither in this
 file's scope (05). Nothing to correct; no spaces-layer text changed.
+
+**2026-11-01: pass 2, against this branch (working tree over `cd47124`).**
+`git diff efc5032` over this spec's scope changes seven files: `leveling.js`
+(the counting rules of `sql/025`, space records left out,
+`cachedDeriveLeveling`), `goals.js` (no reading is not a 0), `metrics.js`
+(`goalReached` asks the goal engine, with `now`), `goalText.js` (`runOut` in
+local days), `projectSteps.js` (`paceLine`'s "Past" by local day),
+`checkinFlow.js` (`weeklySumGoal` and `dailyTarget` read `kept.sumPeriodOf`)
+and `journal.js` (`spacePhotosWords`); plus `hooks/useLeveling.js`
+(`levelShown`, `sharedLevelRead`). Read whole at the working tree. Changed
+here: facts 14 and 16; 1.2, 1.8, 1.9, 1.13 and 1.18 inventories; 2.0.1's
+`runOut` line; 2.2.4; 2.6.5 (the early return, `hasStart`, the start at the
+target's scale); 2.7 `goalReached`; 2.10.3; 2.14.1, 2.14.4 (rewritten) and
+2.14.5 (`cachedDeriveLeveling`, `levelShown`, `sharedLevelRead`); 2.18.2
+`paceLine`; 2.20; 3.1, 3.4, 3.7 (`LevelingInput` takes records;
+`LevelingCache`, `LevelingRevisions`, `LevelShown`), 3.10; 4; 5.4, 5.8, 5.9,
+5.13, 5.14, 5.17, 5.19; open questions 8 and 9.
+
+Every new or changed row in section 5 was run in node 22 under
+`TZ=Europe/London` against the working-tree modules (scratchpad scripts; the
+hook's `levelShown` was evaluated from its source text, since the hook file
+imports React). The old 5.13 row "entries under an unknown tracker URI:
+scored per entry" and the 5.8 row "project with goal reach 1, no entries:
+current 0, label '0 / 1'" no longer hold and were replaced. `check-checkin-flow`,
+`check-tracker-models`, `check-timeprojgame`, `check-journalboard`,
+`check-trackers` and `check-social-models` pass on the working tree.
+
+Checked and left: the leak-rule consumers in 1.1 (`checkin.js#queueFor`
+skips space URIs), 1.4 (`checkinSetup.js`'s `inSpace`, `savedTrackerUris`)
+and 1.16 (`projectSteps.js#canLinkFrom` over `spaceOfUri`) are unchanged on
+this branch; the constants they and `heldKind` read (`CLOSED_SPACE_CODES`,
+`REFUSAL_CODES`, `SPACE_COPY`, `groupKindOf`) are 01's (§3.15, verbatim
+there, checked against `src/constants/spaces.js` the same day).

@@ -7,9 +7,10 @@ backend contract it relies on.
 |---|---|
 | BFF auth client | `oauth-client-backend.js` (and its caller `src/hooks/useAuth.js` for the singleton rules) |
 | Services | `src/services/{bskyService,challengeService,connectionService,discoveryService,feedService,friendsService,levelingService,notificationService,postService,pushService,referralService,reportService,spaceService,supabase,supporterService,trackerService}.js` |
+| Spaces vocabulary the services read | `src/constants/spaces.js`, `src/utils/spaceUri.js` (owned by 01 and 04; named here for `REFUSAL_CODES`, `CLOSED_SPACE_CODES`, `POLICY`, `groupKindOf`, `hostedSpaceUri`, `recordKeyToDid`) |
 | Identity / hosts | `src/utils/{appViewService,plcDirectoryService,didResolver,versionService}.js` |
-| Backend HTTP | `backend/api/oauth/{login,callback,session,logout,proxy,upload-blob}.js`, `backend/api/spaces/read.js`, `backend/api/moderation/report.js`, `backend/api/push/{config,send,subscription}.js`, `backend/api/stripe/{create-checkout-session,create-portal-session,status,webhooks}.js`, `backend/api/{client-metadata,jwks}.js`, `backend/vercel.json` |
-| Backend libs the contract depends on | `backend/lib/{config,oauth-storage,oauth-client,spaces,stripe,push,push-schedule,push-store,supabase,ttl-cache}.js` |
+| Backend HTTP | `backend/api/oauth/{login,callback,session,logout,proxy,upload-blob}.js`, `backend/api/spaces/read.js`, `backend/api/groups/host.js`, `backend/api/moderation/report.js`, `backend/api/push/{config,send,subscription}.js`, `backend/api/stripe/{create-checkout-session,create-portal-session,status,webhooks}.js`, `backend/api/{client-metadata,jwks}.js`, `backend/vercel.json` |
+| Backend libs the contract depends on | `backend/lib/{config,oauth-storage,oauth-client,restore,spaces,groupHost,stripe,push,push-schedule,push-store,supabase,ttl-cache}.js` |
 | SQL the frontend reads | `sql/001`…`sql/024` (every table, view and RPC named below) |
 | Check scripts | `scripts/check-moderation.mjs`, `scripts/check-referrals.mjs`, `scripts/check-sharing.mjs` (postService part), `scripts/check-reminders.mjs`, `scripts/check-social-models.mjs` (reportService part), `scripts/check-preview-social.mjs` (PostgREST + hosts parts), `backend/scripts/check-push.mjs` |
 | Library behaviour verified at source | `@supabase/postgrest-js@2.108.2` and `@supabase/supabase-js@2.108.2` (the lockfile's resolved versions), `@atproto/oauth-client@0.6.1` (callback/appState) |
@@ -45,14 +46,21 @@ Constants:
 | `SIGN_IN_KEEP` | `5` | pending sign-ins kept, so two tabs signing in at once both land |
 | `SIGN_IN_WINDOW_MS` (exported) | `15 * 60 * 1000` | how long a started sign-in may take to come back before its nonce is refused |
 | `CALLBACK_PARAMS` (exported) | `['session', 'did', 'signin', 'error']` | the OAuth trip's params; they never stay on the address |
+| `CALLBACK_EXTRA_PARAMS` (exported) | `['error_description']` | the failed sign-in's description the backend sends beside `error` (§2.4.2); dropped from the address the same way |
+| `PROXY_TIMEOUT_MS` (exported) | `30 * 1000` | the whole of one `/oauth/proxy` call, headers and body |
+| `SPACE_READ_TIMEOUT_MS` (exported) | `45 * 1000` | one `/spaces/read` or `/groups/host` call |
+| `UPLOAD_TIMEOUT_MS` (exported) | `120 * 1000` | one `/oauth/upload-blob` call |
+| `CLEAR_RECORDS_TIMEOUT_MS` (exported) | `120 * 1000` | `com.atproto.space.clearRecords` through the proxy (Delete what I wrote; the host carries on whether or not anyone waits) |
 
-Pure exports (asserted by the shell checks):
+Pure exports (asserted by the shell checks and `scripts/check-spaces.mjs`):
 
 | Name | Signature | Purpose |
 |---|---|---|
 | `addPendingSignIn` | `(pending, nonce, now) => pending` | the live entries minus any with the same nonce, plus `{ nonce, at: now }`, the last `SIGN_IN_KEEP` kept |
 | `claimPendingSignIn` | `(pending, nonce, now) => { ok, pending }` | `ok` when a live entry has that nonce; `pending` = the live list without it when `ok` (a nonce is good once), else the live list |
-| `readCallbackQuery` | `(search) => { session, did, signin, error, found, search }` | the trip's params off a `'?…'` query (each `''` when absent; `found` when any was present) and the query without them |
+| `readCallbackQuery` | `(search) => { session, did, signin, error, found, search, description? }` | the trip's params off a `'?…'` query (each `''` when absent; `found` when any of `CALLBACK_PARAMS` or `error_description` was present), `description` only when `error_description` was non-empty, and the query without all five |
+| `normalizeCapabilities` | `(raw) => capabilities` | `/oauth/session`'s `capabilities` read defensively (§2.4.3): `spaces` only `=== true`; `spaceTypes` each `=== true`, or, from an older backend that names no types, `personal` and `group` = `spaces` and `hostedGroup` false; `spacesEnv` the boolean sent, else `spaces`; `spacesRefused`, `spacesWildcard` `=== true`; `groups` `=== true` and only with `spaceTypes.hostedGroup` true; `groupHosts` the strings matching `/^[a-z0-9.-]+$/i`, at most 8; `scopeUnknown: true` present only when sent as `true` |
+| `fetchJson` | `(url, init, ms = PROXY_TIMEOUT_MS) => { res, data }` | `fetch` then `res.json()` (`{}` when the body isn't JSON), both inside one `ms` deadline; past it, an `Error('The server didn’t answer in time.')` with `code: 'TIMEOUT'`, `name: 'TimeoutError'` and no `status` (a body the deadline cut off is no answer, not an empty one) |
 
 An entry is live (`isPending`) when its `nonce` is a non-empty string, `at`
 is finite, `at <= now + 60_000` and `now - at < SIGN_IN_WINDOW_MS`.
@@ -68,26 +76,30 @@ iOS ports none of the nonce storage (`SIGN_IN_KEY`, `SIGN_IN_KEEP`,
 handler of the `ASWebAuthenticationSession` this `AuthSession` started, at
 most once and only while that sign-in is in flight, and the `SignInAttempt`
 held in memory stands in for the nonce (§2.5, §3.4; 00 C-15, I-10). No other
-path calls it. `CALLBACK_PARAMS` survives as the four names `RouteParser`
-strips from every address (00 C-15).
+path calls it. `CALLBACK_PARAMS` and `CALLBACK_EXTRA_PARAMS` survive as the
+five names `RouteParser` strips from every address (00 C-15).
 
 Instance state: `backendUrl` (`VITE_BACKEND_URL` with trailing `/` stripped),
 `sessionToken`, `userDid`, `session` (`{ did, sub, handle, displayName, avatar }`),
-`agent`, `authError`, `capabilities` (`{ spaces: false }` default), `offline`,
-`needsSignIn`, `signInReason` (`'expired' | 'reauth' | null`), `_listeners`
-(Set), `_revalidating` (single-flight promise).
+`agent`, `authError` (a failed sign-in's code), `authErrorDescription` (its
+description, only beside a code), `capabilities` (`normalizeCapabilities(null)`
+by default: everything false, `groupHosts: []`), `_capsConfirmedFor` (the DID
+whose capabilities a `/oauth/session` answer confirmed in this process, not a
+cached copy), `offline`, `needsSignIn`, `signInReason` (`'expired' | 'reauth' |
+null`), `_listeners` (Set), `_revalidating` (single-flight promise).
 
 | Member | Signature | Purpose |
 |---|---|---|
 | `onChange` | `(fn) => unsubscribe` | subscribe to status changes |
 | `_emit` | `() => void` | call every listener with `getStatus()`, swallowing listener errors |
-| `getStatus` | `() => { offline, needsSignIn, signInReason, session }` | current status snapshot |
+| `getStatus` | `() => { offline, needsSignIn, signInReason, session, capabilities }` | current status snapshot |
 | `_setSignIn` | `(reason: 'expired'\|'reauth'\|null) => void` | set needsSignIn/signInReason; emits only on a change |
-| `_failure` | `(res, data, fallback) => Error{code,status}` | turn a failed backend response into an Error; raises needsSignIn on the two session 401s |
-| `_noteSuccess` | `() => void` | after a successful proxy call: clear `'reauth'`; if offline, `revalidate()` (fire and forget) |
-| `_readProfile` / `_writeProfile` / `_clearProfile` | `(did)` | the per-DID profile cache |
+| `_failure` | `(res, data, fallback) => Error{code,status,bodyless?}` | turn a failed backend response into an Error; raises needsSignIn on the two session 401s (§2.3) |
+| `_noteSuccess` | `() => void` | after a successful proxy call, space read or group host call: clear `'reauth'`; if offline, `revalidate()` (fire and forget) |
+| `_readProfile` / `_writeProfile` / `_clearProfile` | `(did)` | the per-DID profile cache; `_writeProfile` never stores a `scopeUnknown` answer (it keeps the copy's last known capabilities, or none) |
 | `_enterOffline` | `() => { authenticated: true, session, offline: true }` | sign in on the saved token without the backend's word |
 | `_applySession` | `(data) => void` | apply a confirmed `/oauth/session` answer |
+| `_capabilitiesFrom` | `(raw, did) => capabilities` | the capabilities an answer leaves this client with (§2.2): a known answer as is (and confirmed for `did`); a `scopeUnknown` one keeps what this process confirmed for `did`, else the cached profile's known copy, else the unknown answer |
 | `_checkSession` | `() => Promise<{ res, data }>` | `GET /oauth/session` with the 8 s abort timeout; throws on network error/abort |
 | `_tokenFor` / `_setToken` / `_clearToken` | `(did[, token])` | token storage with the active pointer |
 | `_startSignIn` | `() => nonce` | a fresh 128-bit nonce (32 lowercase hex), added to the pending list in the first store that accepts the write |
@@ -96,11 +108,15 @@ Instance state: `backendUrl` (`VITE_BACKEND_URL` with trailing `/` stripped),
 | `revalidate` | `() => Promise<status>` | ask the backend about the saved session again; never signs out |
 | `signIn` | `(handle, { redirectPath }?) => void` | navigate to `${backend}/oauth/login?handle&redirect_uri`, the return address carrying `?signin=<nonce>` |
 | `signOut` | `() => Promise<void>` | best-effort `POST /oauth/logout`, then clear all local auth state and emit |
-| `proxyCall` | `(httpMethod, xrpcMethod, params = {}, body = null, { atprotoProxy }?) => Promise<data>` | one XRPC call through `/oauth/proxy` |
-| `readSpace` | `(space, collections, { dids }?) => Promise<{ records, members, partial, failures }>` | `POST /spaces/read` |
+| `proxyCall` | `(httpMethod, xrpcMethod, params = {}, body = null, { atprotoProxy, timeoutMs }?) => Promise<data>` | one XRPC call through `/oauth/proxy`, within `timeoutMs` (default `PROXY_TIMEOUT_MS`) |
+| `readSpace` | `(space, collections, { dids, record }?) => Promise<{ space, records, writers, partial, truncated, writersTruncated, failures }>` | `POST /spaces/read` (§2.4.7) within `SPACE_READ_TIMEOUT_MS`; a refusal THROWS (§2.3) |
+| `groupHost` | `(method, params = {}) => Promise<data>` | `POST /groups/host` (§2.4.13) within `SPACE_READ_TIMEOUT_MS`; a refusal THROWS; resolves `data`, or `{}` when it is null |
 | `_buildAgent` | `() => agent` | an object shaped like `@atproto/api`'s Agent (below) |
 
-The agent (`_buildAgent`), every method resolves `{ data }`:
+The agent (`_buildAgent`), every method resolves `{ data }`. The space rows are
+the October 29 2026 alpha: `com.atproto.simplespace.*` is gone, and the agent
+never offers the credential methods (`getDelegationToken`,
+`getSpaceCredential`), which run in the backend only.
 
 | Path | HTTP | NSID |
 |---|---|---|
@@ -110,12 +126,13 @@ The agent (`_buildAgent`), every method resolves `{ data }`:
 | `com.atproto.repo.getRecord(params)` | GET | `com.atproto.repo.getRecord` |
 | `com.atproto.repo.listRecords(params)` | GET | `com.atproto.repo.listRecords` |
 | `com.atproto.repo.describeRepo(params)` | GET | `com.atproto.repo.describeRepo` |
-| `com.atproto.space.{createRecord,putRecord,deleteRecord}` | POST | `com.atproto.space.*` |
-| `com.atproto.space.{getRecord,listRecords,listSpaces}` | GET | `com.atproto.space.*` |
-| `com.atproto.simplespace.{createSpace,updateSpace,deleteSpace,putMember,removeMember}` | POST | `com.atproto.simplespace.*` |
-| `com.atproto.simplespace.{getSpace,listMembers}` | GET | `com.atproto.simplespace.*` |
+| `com.atproto.space.{putRecord,deleteRecord,createSpace,updateSpace,deleteSpace}` | POST | `com.atproto.space.*` |
+| `com.atproto.space.clearRecords(params)` | POST, `timeoutMs: CLEAR_RECORDS_TIMEOUT_MS` | `com.atproto.space.clearRecords` |
+| `com.atproto.space.{getRecord,listRecords,listSpaces,getSpace}` | GET | `com.atproto.space.*` |
+| `com.atproto.memberspace.{putMember,removeMember}` | POST | `com.atproto.memberspace.*` |
+| `com.atproto.memberspace.listMembers(params)` | GET | `com.atproto.memberspace.listMembers` |
 | `app.bsky.actor.getProfile(params)` | GET + `X-Atproto-Proxy: did:web:api.bsky.app#bsky_appview` | `app.bsky.actor.getProfile` (unused today, kept) |
-| `uploadBlob(bytes, { encoding })` | `POST /oauth/upload-blob` JSON `{ blob: base64, encoding }` | returns `{ data: { blob } }` |
+| `uploadBlob(bytes, { encoding })` | `POST /oauth/upload-blob` JSON `{ blob: base64, encoding }`, within `UPLOAD_TIMEOUT_MS` | returns `{ data: { blob } }` |
 
 ### 1.2 `src/utils/appViewService.js`
 
@@ -163,8 +180,12 @@ no iOS equivalent (§2.10).
 
 ### 1.6 `src/services/supabase.js`
 
-`supabase = createClient(VITE_SUPABASE_URL, VITE_SUPABASE_ANON_KEY, { db: { schema: 'trackerapp' } })`
-or `null` when either is missing. `requireSupabase()` throws
+`supabase = new PostgrestClient('<VITE_SUPABASE_URL>/rest/v1', { schema: 'trackerapp', headers: { apikey, Authorization: 'Bearer <anon>' }, retry: false, fetch: timeoutFetch(fetch, APPVIEW_TIMEOUT_MS) })`
+(a bare `@supabase/postgrest-js` client since this branch, §2.6), or `null`
+when either value is missing, the URL isn't `http(s)`, or the client can't be
+built. `APPVIEW_TIMEOUT_MS = 15_000` (exported); `timeoutFetch(fetchImpl, ms)`
+(exported): the request and its whole body within `ms`, else an
+`AbortError`. `requireSupabase()` throws
 `'Supabase is not configured (set VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY).'`
 (unused). Hooks only ever test `!!supabase` ("the AppView is configured"); every
 query lives in a service.
@@ -193,7 +214,9 @@ query lives in a service.
 | `appendEntry` | `(agent, did, { trackerUri, substrate, date, note, title, choice, fields, images, visibility = 'unlisted' }) => entry` | TID rkey (list/dataset; direct path) |
 | `loadEntries` | `(agent, did, trackerUri) => entry[]` | every entry, filtered client-side, `byEntryTime` |
 | `byEntryTime` | `(a, b) => number` | date, createdAt ascending |
-| `loadEntriesByTracker` | `(agent, did) => { [trackerUri]: entry[] }` | one pass over `…entry`, grouped, each `byEntryTime` |
+| `loadEntriesByTracker` | `(agent, did) => { [trackerUri]: entry[] }` | one pass over `…entry`, grouped through `entryForStore`, each `byEntryTime` |
+| `entryTrackerUri` | `(value) => uri\|null` | the tracker an entry names, read as the consumer reads it: a non-empty string, else a strongRef's non-empty `uri` |
+| `entryForStore` | `(r, extra = {}) => { tracker, entry }\|null` | an entry as the store keeps it: filed under `entryTrackerUri`, `value.tracker` rewritten to that string when it was a strongRef, `rkey` = `r.rkey` or the URI's last segment, `extra` (e.g. `{ space }`) spread in; null when it names no tracker |
 | `deleteEntry` / `deleteEntryForDate` | `(agent, did, rkey)` / `(agent, did, trackerUri, date)` | direct path |
 | `stripLinkedDone` (private) | `(milestones) => milestones` | drop `done`/`doneAt` on rows with `trackerUri` |
 | `mutateProject` | `(agent, did, rkey, mutator, { space })` | serialized (module-global chain) read-merge-write |
@@ -202,34 +225,59 @@ query lives in a service.
 
 ### 1.8 `src/services/spaceService.js`
 
+The October 29 2026 alpha (`com.atproto.space.*`, `com.atproto.memberspace.*`,
+policy objects) and Open Social group hosts (D-24). Everything goes through
+the BFF: the agent's space methods for your own repo in a space and for the
+spaces themselves, `oauthClient.readSpace` (`/spaces/read`) for another
+member's repo, `oauthClient.groupHost` (`/groups/host`) for a group host.
+
 | Name | Signature | Purpose |
 |---|---|---|
-| `SUPPORT_KEY` | `'tracker-spaces-support'` | cached probe `{ v: bool, at: ms }` |
-| `UNSUPPORTED_CODES` | `{'MethodNotImplemented','InvalidRequest','XRPCNotSupported','NotImplemented'}` | |
-| `looksUnsupported` (private) | `(err) => bool` | 404/501, a code above, or message `/unknown (xrpc )?method\|not implemented\|unsupported/i` |
-| `NO_TTL_MS` | `24 * 60 * 60 * 1000` | a cached "no" expires; a "yes" never does |
-| `resetSupportCache` | `() => void` | forget memory + stored probe |
-| `probeSupport` | `(oauthClient, { force }) => { supported, reason: 'backend'\|'pds'\|null, error? }` | two gates: backend capability, PDS `listSpaces` |
-| `listSpaces` | `(agent, { type }) => string[]` | paged URIs |
-| `getSpace` | `(agent, space) => data\|null` | |
-| `createSpace` | `(agent, type, { skey, readPolicy, writePolicy, appAccess }) => uri\|null` | defaults memberList/memberList/open |
-| `updateSpace` / `deleteSpace` | | |
+| `SUPPORT_PREFIX` (private) | `'tracker-spaces-support-'` | the probe cached per DID: `{ v: true }` or `{ v: false, reason: 'pds', at }` |
+| `UNSUPPORTED_CODES` (private) | `{'MethodNotImplemented','XRPCNotSupported','NotImplemented'}` | (`InvalidRequest` is NOT one: XRPC's generic 400 proves nothing) |
+| `looksUnsupported` | `(err) => bool` | status 404 or 501, or a code above |
+| `looksScopeMissing` | `(err) => bool` | code `ScopeMissingError`/`InsufficientScope`, or a 403 whose message matches `/missing required scope\|insufficient.?scope/i` |
+| `NO_TTL_MS` (private) | `24 * 60 * 60 * 1000` | a cached "no" from the host expires; a "yes" never does |
+| `resetSupportCache` | `(did = null) => void` | forget that DID's probe (all, without one), memory and storage, plus the old browser-wide key `tracker-spaces-support` |
+| `capabilityReason` | `(caps) => 'refused'\|'env-off'\|'not-granted'\|null` | why this session can't use spaces before any call, from `/oauth/session`'s capabilities; null when it can try, or when `scopeUnknown` |
+| `probeSupport` | `(oauthClient, { force, did }) => { supported, reason, error? }` | the capability gate, then one `listSpaces` for a type the grant covers (§2.8.2) |
+| `listSpaces` | `(agent, { spaceType, did }) => uri[]` | every space of one type you hold a repo in or are the authority of; `spaceType` required (throws `'listSpaces needs a spaceType'`); 100 a page, at most `LIST_PAGES = 20` pages |
+| `getSpace` | `(agent, space) => { uri, policy }\|null` | the owner's alone on the alpha |
+| `createSpace` | `(agent, spaceType, { skey, policy }) => uri\|null` | throws `'createSpace needs a spaceType and a policy'` without both |
+| `updateSpace` | `(agent, space, policy)` | replace the policy, whole |
+| `deleteSpace` | `(agent, space)` | |
+| `clearMySpaceRecords` | `(agent, space, did)` | `clearRecords` on your own repo there (Delete what I wrote) |
 | `ensurePersonalSpace` | `(agent, did) => uri` | create-or-name the `self` personal space |
-| `createGroupSpace` | `(agent, did, { name, description, members }) => uri` | TID skey, members, descriptor folder |
+| `createGroupSpace` | `(agent, did, { skey }) => uri\|null` | a new app-made group's space (TID skey from the PDS unless given) |
 | `writeSpaceDescriptor` | `(agent, did, space, { name, description, rkey }) => { rkey, value }` | the folder record that names a group |
-| `loadSpaceLabel` | `(oauthClient, space) => string\|null` | folder name, else challenge name |
-| `listMembers` / `putMember` / `removeMember` | | membership |
-| `putSpaceRecord` / `deleteSpaceRecord` / `getSpaceRecord` | | own repo in a space |
-| `listSpaceRecords` | `(agent, space, did, collection) => [{ uri, cid, rkey, did, space, collection, value }]` | paged |
-| `readAcrossMembers` | `(oauthClient, space, collections, opts) => oauthClient.readSpace(...)` | throws `'Space reads are not available'` without `readSpace` |
-| `isOwnSpace` | `(spaceUri, did) => bool` | authority === did |
-| `loadSpaceTrackers` / `loadSpaceEntriesByTracker` / `loadSpaceFolders` / `loadOwnSpaceCollection` | | the app's data out of one space |
-| `loadSpaceBundle` | `(agent, did, space) => { space, trackers, entriesByTracker, folders, challenges, participations, failed }` | never throws |
-| `loadSpaceChallengeField` | `(oauthClient, space, substrate) => { participants, trackers, entriesByTracker, partial, members }` | the private league's data |
+| `loadSpaceLabel` | `(oauthClient, space, { group }) => string\|null` | an app-made group's name from the AUTHORITY's records only; a hosted group's from the host's view; throws when the read fails |
+| `listMembers` / `putMember` / `removeMember` | `(agent, space, …, { me })` | the member list of an app-made group you own (`NotSpaceOwner` otherwise); never the owner |
+| `loadGroupMembers` | `(oauthClient, space, { me }) => { members: [{ did, joined, owner }], partial }` | who is in an app-made group, the authority first |
+| `putSpaceRecord` / `deleteSpaceRecord` | `(agent, space, did, collection, rkey[, record])` | your own repo in a space |
+| `SPACE_LIST_LIMIT` (exported) | `1000` | `listRecords`' page |
+| `SPACE_LIST_MAX_PAGES` (exported) | `250` | the safety stop; reaching it marks the read `truncated` |
+| `listSpaceRecords` | `(agent, space, did, collection) => rows (+ rows.truncated)` | one collection of one repo in a space, paged to the end |
+| `spaceReadClosedCode` | `(err) => code\|null` | the closed code a failed read of your own records names |
+| `spaceReadFailureKind` | `(err) => 'definite'\|'transient'` | how sure that failure is |
+| `onSpaceRead` | `(fn \| null) => void` | the one listener told `(space, code \| null)` after each read through the backend (`state/spaceStore.js` keeps `refusedBySpace` from it) |
+| `readAcrossMembers` | `(oauthClient, space, collections, { dids, record }) => answer` | `/spaces/read` through `oauthClient.readSpace`, `partial` made to agree with what the answer names |
+| `readCutShort` | `(out, did, collection) => bool` | did this read stop short of that writer's records of that collection for a reason reading again won't change (`truncated`) |
+| `isOwnSpace` | `(spaceUri, did) => bool` | an app-made group whose authority is `did` |
+| `hostedPartFrom` | `(view, { host, basic }) => part` | a group host's `getGroup` answer as the group row's hosted part, plus its roster |
+| `loadHostedRoster` | `(oauthClient, groupDid) => member[]` | the host's roster for one group |
+| `loadHostedGroups` | `(oauthClient, { also, all }) => { rows, truncated, partial }` | the Open Social groups you're in, each with its detail |
+| `loadHostedGroup` | `(oauthClient, groupDid) => part` | one group read afresh |
+| `addAppToGroup` | `(oauthClient, groupDid) => { uri }` | add the app's space to an Open Social group |
+| `loadSpaceTrackers` / `loadSpaceEntriesByTracker` / `loadSpaceFolders` | | the app's data out of one space, in the public loaders' shapes |
+| `loadSpaceBundle` | `(agent, did, space) => { space, trackers, entriesByTracker, folders, challenges, participations, failed, failedWhy, failedCode, truncated }` | never throws |
+| `SPACE_READ_MAX_DIDS` (exported) | `500` | the most DIDs one `/spaces/read` may name (the backend's `MAX_DIDS`) |
+| `readParticipants` (private) | `(oauthClient, space) => answer` | one participants read shared by every board that asks within 400 ms |
+| `loadSpaceChallengeField` | `(oauthClient, space, substrate) => { participants, trackers, entriesByTracker, partial, truncated, writers }` | the private league's data, in two reads |
 
 ### 1.9 `src/services/connectionService.js`
 
-`PAGE = 100`, `DEFAULT_MAX_PAGES = 40`. `listForeignRecords(agent, did, collection, { maxPages }) => { records: value[], capped }`;
+`PAGE = 100`, `DEFAULT_MAX_PAGES = 40`. `listForeignRecords(agent, did, collection, { maxPages, stopBefore }) => { records: value[], capped, oldest }`
+(newest record key first; `stopBefore` (ms) stops once a page ends on a record whose TID key was made before then; `capped` only when the page cap stopped a read that still needed records; `oldest` = `{ at: <its key's TID time or null>, value }` of the last record read, or null);
 `listRepoCollections(agent, did) => string[] | null` (never throws; null = couldn't list);
 `previewConnection(agent, did, connection, scale = 0) => { records: count, entries, capped }`;
 `fetchSampleFields(agent, did, collection) => { sample, fields: [{ path, preview }], count }` (never throws; on error `{ sample: null, fields: [] }` WITHOUT `count`).
@@ -253,7 +301,7 @@ never throws); `createBskyPost(agent, did, { text, facets, embed, langs }) => { 
 
 ### 1.13 `src/services/feedService.js`
 
-Tables: `ENTRY_TABLE='trackerapp_entry_records'`, `TRACKER_TABLE='trackerapp_tracker_records'`,
+Tables: `FEED_VIEW='trackerapp_feed_entries'` (sql/025; was `ENTRY_TABLE`), `TRACKER_TABLE='trackerapp_tracker_records'`,
 `FOLLOW_TABLE='trackerapp_follow_records'`, `LIKE_TABLE='trackerapp_like_records'`,
 `COMMENT_TABLE='trackerapp_comment_records'`, `SUPPORTER_TABLE='trackerapp_supporters'`,
 `BLOCK_TABLE='trackerapp_block_records'`.
@@ -265,8 +313,11 @@ Tables: `ENTRY_TABLE='trackerapp_entry_records'`, `TRACKER_TABLE='trackerapp_tra
 | `loadRelationship` | `(viewerDid, ownerDid) => { viewerFollowsOwner, ownerFollowsViewer }` (each bool\|null) | engagement gate input |
 | `excludeAuthors` (private) | `(query, set) => query` | `did NOT IN (...)` |
 | `loadGlobalFeed` | `({ viewerDid, blockedDids, localOutgoing = false, limit = 40, before, onError }) => item[]` | everyone's public activity |
-| `loadFollowingFeed` | `({ did, followees, blockedDids, localOutgoing = false, limit = 40, before, onError }) => { items, followingCount }` | |
+| `loadFollowingFeed` | `({ did, followees, blockedDids, localOutgoing = false, limit = 40, before, onError }) => { items, followingCount, hasMore }` | `followingCount` null when unknown |
 | `loadUserFeed` | `({ did, viewerDid, blockedDids, localOutgoing = false, limit = 30, before, onError }) => item[]` | one actor's public activity |
+| `loadUserWeek` | `({ did, from, viewerDid, blockedDids, localOutgoing = false, limit = WEEK_ROWS, onError }) => { items, partial }` | one actor's public entries from a day on, for a profile's tiles (`WEEK_ROWS = 1000`) |
+| `feedCursor` | `(row) => '<indexed_at>\|<uri>' \| null` | an item's paging cursor |
+| `FOLLOW_CHUNK`, `URI_CHUNK` | `100`, `50` | DIDs per Following read; URIs per whole-row read |
 | `loadSupporterSet` | `(dids) => Set<did>` | lenient (empty Set on any failure) |
 | `enrichEntries` (private) | `(rows, viewerDid, excludeSet) => item[]` | rows → feed items |
 | `loadFollowingDids` | `(did, { onError }) => did[]` | |
@@ -332,7 +383,7 @@ still answers its empty value, so a screen can tell "couldn't load" from
 ### 1.20 `src/services/supporterService.js`
 
 `PATREON_URL = VITE_PATREON_URL || ''`; `stripeEnabled = !!BACKEND_URL`;
-`postForm(action, fields)` (private hidden form POST); `startCheckout(oauthClient, plan)`;
+`postForm(action, fields)` (private hidden form POST); `startCheckout(oauthClient, plan)` (throws `'Not signed in.'` without a session token; the form carries `session_token` and `user_handle`, never a DID: the backend reads the account off the token, and answers a form POST only with a 303, to Stripe or back to `/settings?support=error&reason=…` / `?support=already`);
 `openBillingPortal(oauthClient)`; `fetchSupportInfo(oauthClient) => { ok, supporter, stripeConfigured }`;
 `readSupporterSet(dids) => Set|null` (strict twin of `feedService.loadSupporterSet`).
 
@@ -366,12 +417,13 @@ Ledger: `sentEndpoint(did)`, `sentFingerprint(did, checkinId, endpoint)`,
 | `GET\|POST /oauth/proxy` | Bearer | every XRPC call | yes |
 | `POST /oauth/upload-blob` | Bearer | `agent.uploadBlob` | yes |
 | `POST /spaces/read` | Bearer | `readSpace` | yes |
+| `POST /groups/host` | Bearer | `groupHost` | yes (Open Social groups, D-24) |
 | `POST /moderation/report` | Bearer | `submitReport` | yes |
 | `GET /push/config` | none | `getPushConfig` | no (local notifications) |
 | `POST /push/subscription` | Bearer | `putReminder`/`deleteReminder`/`reminderStatus` | no |
 | `GET\|POST /push/send` | `Bearer CRON_SECRET` | the cron | no |
-| `POST /api/stripe/create-checkout-session` | none (form) | `startCheckout` | owner decision (§2.11) |
-| `POST /api/stripe/create-portal-session` | Bearer or form `session_token` | `openBillingPortal` | owner decision |
+| `POST /api/stripe/create-checkout-session` | form `session_token` or Bearer | `startCheckout` | no (C-93; 24) |
+| `POST /api/stripe/create-portal-session` | Bearer or form `session_token` | `openBillingPortal` | no (C-93; 24) |
 | `GET /api/stripe/status` | Bearer | `fetchSupportInfo` | yes (read-only) |
 | `POST /api/stripe/webhooks` | Stripe signature | Stripe | n/a |
 | `GET /oauth-client-metadata.json`, `GET /jwks.json` | none | the AS | n/a |
@@ -459,18 +511,27 @@ server (fixed, not sliding; §2.4.12).
 
 1. No `backendUrl` → `authError = 'VITE_BACKEND_URL is not set.'`, return
    `{ authenticated: false, session: null }`.
-2. Callback consumption. Web: `trip = readCallbackQuery(location.search)`.
-   `trip.error` → `authError = trip.error`, whoever started the trip (the
-   backend's error redirects land on the bare frontend URL, which carries no
-   nonce). The token is taken only when the trip is this browser's:
-   `ours = !!trip.signin && _claimSignIn(trip.signin)` (the nonce is spent
-   by the claim); `ours && trip.session && trip.did` →
+2. Callback consumption. Web: `trip = readCallbackQuery(location.search)`
+   and `ours = !!trip.signin && _claimSignIn(trip.signin)` (the nonce is
+   spent by the claim). A failed sign-in's error is taken when the trip is
+   this browser's, or carries no nonce at all (a redirect to the bare
+   frontend URL: the backend's when it couldn't recover the app state, such
+   as `?error=expired` for an unknown state, or an older backend's):
+   `(trip.error || trip.description) && (ours
+   || !trip.signin)` → `authError = trip.error || trip.description` and
+   `authErrorDescription = trip.error && trip.description ? trip.description
+   : null`. The backend now sends every error back to the trip's own return
+   address with its nonce kept, `error` a code and `error_description` beside
+   it (§2.4.2), so an error on a link carrying someone else's nonce is
+   dropped unread like their session. The token is taken only when the trip
+   is this browser's: `ours && trip.session && trip.did` →
    `_setToken(did, session)`, adopt as `sessionToken`/`userDid`. Anything
    else carrying `session`/`did` (someone's token in a shared link, a trip
    older than 15 minutes, a nonce already spent) is dropped unread and the
    saved session, if any, stands (step 3). When `trip.found`, the address
    becomes `pathname + trip.search + hash`: the four `CALLBACK_PARAMS` come
-   off, any other query param and the hash stay. iOS: the launch
+   off, and so does `error_description`; any other query param and the
+   hash stay. iOS: the launch
    `initialize()` reads no URL at all; this step exists only in
    `completeSignIn(callbackURL:attempt:)`, with the attempt standing in for
    the nonce (§2.5 "Only the app's own sign-in completes one").
@@ -485,17 +546,26 @@ server (fixed, not sliding; §2.4.12).
    `sessionToken = null`, `session = null`, return `{ authenticated: false, session: null }`.
    (`userDid` is NOT cleared; the profile cache is NOT cleared; queued outbox
    ops stay keyed by DID.)
-9. Else `_applySession(data)`; then `authError = null` (a stale `?error=` is
-   dropped when signed in anyway); return `{ authenticated: true, session, offline: false }`.
+9. Else `_applySession(data)`; then `authError = null` and
+   `authErrorDescription = null` (a stale `?error=` is dropped when signed in
+   anyway); return `{ authenticated: true, session, offline: false }`.
 
 **`_enterOffline()`**: profile from cache; `session = cached.session` only if
 `cached.session.did === userDid`, else `{ did: userDid, sub: userDid }`;
-`capabilities = cached.capabilities || { spaces: false }`; `offline = true`;
-`agent` built; returns `{ authenticated: true, session, offline: true }`.
-`needsSignIn`/`signInReason` are not touched.
+`capabilities = normalizeCapabilities(cached?.capabilities)` (all false
+without a copy); `offline = true`; `agent` built; returns
+`{ authenticated: true, session, offline: true }`. `needsSignIn`/`signInReason`
+are not touched.
 
 **`_applySession(data)`**: `u = data.user || { did: userDid }`; `userDid = u.did`;
-`capabilities = data.capabilities || { spaces: false }`;
+`capabilities = _capabilitiesFrom(data.capabilities, u.did)`: the answer
+normalized; when it is known (no `scopeUnknown`) it is taken and noted as
+confirmed for `u.did` (`_capsConfirmedFor`); when the backend couldn't read
+the granted scope (`scopeUnknown: true`, §2.4.3) the capabilities this
+process already confirmed for `u.did` stand (if they are known), else the
+cached profile's copy for `u.did` when it is known, else that unknown answer
+(which is never cached: `_writeProfile` keeps the copy's last known
+capabilities instead);
 `session = { did: u.did, sub: u.did, handle: u.handle, displayName: u.displayName, avatar: u.avatar }`
 (the extra profile fields the endpoint returns are dropped); `offline = false`;
 `needsSignIn = !!data.oauthSessionMissing`; `signInReason = oauthSessionMissing ? 'reauth' : null`
@@ -525,8 +595,9 @@ redirect, whose existing query is kept (§2.4.2). iOS: §2.5.
 
 **`signOut()`**: if a token, `POST /oauth/logout` with Bearer (errors
 swallowed); then `_clearToken(did)`, `_clearProfile(did)`, null token/did/
-session/agent, `capabilities = { spaces: false }`, `offline = false`,
-`needsSignIn = false`, `signInReason = null`, `_emit()`. The full sign-out
+session/agent, `capabilities = normalizeCapabilities(null)`,
+`_capsConfirmedFor = null`, `offline = false`, `needsSignIn = false`,
+`signInReason = null`, `_emit()`. The full sign-out
 sequence (store resets, the running clock guard, reminder removal) is the
 store/screens spec's `AuthSession.logout()`; it calls this.
 
@@ -547,33 +618,81 @@ let code = data?.code
 if (res.status === 401 && !SIGN_IN_CODES[code] && data?.authenticated === false) code = 'FRONTEND_SESSION_INVALID'
 if (res.status === 401 && SIGN_IN_CODES[code]) this._setSignIn(SIGN_IN_CODES[code])
 const err = new Error(data?.error || fallback); err.code = code; err.status = res.status
+if (!data || typeof data !== 'object' || (data.success === undefined && data.error === undefined && data.code === undefined)) err.bodyless = true
 ```
 
-So: only a 401 that names one of the two session codes, or a 401 body with
-`authenticated: false` (e.g. `/spaces/read`'s session check, which has no
-code), ends the session. Any other 401 (a space credential refused, the
-upload endpoint's `SESSION_EXPIRED`, the upload endpoint's code-less
-`Invalid or expired session`) is about that call only.
+**The 401s that end a session, and the ones that don't.** Only a 401 that
+names one of the two session codes (`FRONTEND_SESSION_INVALID` → `'expired'`,
+`OAUTH_SESSION_MISSING` → `'reauth'`), or a 401 body with `authenticated:
+false` and no code (`/spaces/read`'s and `/groups/host`'s check of an unknown
+token), ends the session; the last is tagged `FRONTEND_SESSION_INVALID` here
+so the outbox keeps the op. Every other 401 is about that one call and leaves
+the session alone, because signing in again couldn't fix it: a header-less
+401 (`Missing authorization`, which a client with a token never sees), a
+writer's host refusing a space credential (that surfaces inside a read's
+`failures`, never as a status), an upstream service refusing auth.
+
+**A 503 `VALIDATION_TRANSIENT_ERROR` is never a sign-out.** Every endpoint
+answers it when the session store couldn't be asked, or the OAuth session
+couldn't be restored just now (§2.4.14), or a backend whose OAuth client
+failed to initialize can't restore one: `/oauth/session` (the client launches
+offline), `/oauth/proxy`, `/oauth/upload-blob`, `/spaces/read` and
+`/groups/host` (the call fails for now and an outbox op stays queued). The
+code is only read; `_failure` never raises `needsSignIn` on a 503, whatever
+the body says.
+
+**A bodyless failure** (`err.bodyless`): the platform in front of the backend
+answered instead of the backend (no JSON, or JSON with none of `success`,
+`error`, `code`), such as a response over the function's size limit.
+`listSpaceRecords` reads a 413, or a bodyless 500 to 504 with no code, as a
+page too large and asks for it again at half the size (§2.8.2).
+
+**Refusals throw.** `/spaces/read` and `/groups/host` answer a definite "no"
+with HTTP 200 and `{ success: true, data: { refused: <code> } }`. The client
+turns it into an Error, so no caller can read a refusal as an empty answer:
+
+| From | `message` | `code` | `refused` | `status` |
+|---|---|---|---|---|
+| `readSpace`, `data.refused` | `'Space read refused'` | `'SpaceRefused'` | the code (§2.4.7) | `200` |
+| `readSpace`, `data` without a `records` array | `'Space read gave no records'` | `'SpaceReadMalformed'` | `null` | `200` |
+| `groupHost`, `data.refused` | `'Group host refused'` | `'GroupRefused'` | the code (§2.4.13) | `200` |
+
+**Timeouts.** Every call through the backend runs inside one deadline that
+covers the headers and the body (`fetchJson`): the proxy 30 s, a space read
+and a group host call 45 s, an upload 120 s, `clearRecords` 120 s
+(`proxyCall`'s `timeoutMs`), the session check 8 s (that one is an abort and
+`initialize`'s offline path, below). Past it the call throws `code:
+'TIMEOUT'`, `name: 'TimeoutError'`, message `'The server didn’t answer in
+time.'` and **no `status`**, which every caller takes for a network failure:
+the store's drain keeps the write queued and tries again.
 
 Fallback messages: proxy `Proxy call failed (${status})`, space read
-`Space read failed (${status})`, upload `'uploadBlob failed'`. A body that
-isn't JSON reads as `{}` (status still set). A thrown fetch propagates as is
-(no `status`). `proxyCall`/`readSpace` without a token throw
+`Space read failed (${status})`, group host `Group host call failed
+(${status})`, upload `'uploadBlob failed'`. A body that isn't JSON reads as
+`{}` (status still set, `bodyless` true). A thrown fetch propagates as is (no
+`status`). `proxyCall`, `readSpace` and `groupHost` without a token throw
 `new Error('Not authenticated')` (no status, no code). `uploadBlob` does not
 check: without a token it sends `Bearer null` and gets the endpoint's
 code-less 401. Swift: throw `XRPCError.notAuthenticated` before sending (same
 outcome for every caller: uploads are not outbox ops).
 
-`proxyCall` also treats `res.ok` with `data.success === false` as a failure.
-On success it calls `_noteSuccess()` (only proxyCall does; `readSpace` and
-`uploadBlob` don't) and resolves `data.data`.
+`proxyCall`, `readSpace` and `groupHost` also treat `res.ok` with
+`data.success === false` as a failure. On success each calls `_noteSuccess()`
+(`uploadBlob` doesn't) and resolves `data.data` (`groupHost`: `data.data ||
+{}`).
 
 **What the store depends on** (`trackerStore.js#retryable`, spec 02): an op
 stays queued when offline, when `code ∈ {FRONTEND_SESSION_INVALID,
-OAUTH_SESSION_MISSING, VALIDATION_TRANSIENT_ERROR}`, when `status == null`,
-or when `status >= 500 || 408 || 429`; any other error drops the op. So the
-Swift error MUST carry the backend `code` verbatim and the HTTP status, and
-transport failures MUST have `status == nil`.
+OAUTH_SESSION_MISSING, VALIDATION_TRANSIENT_ERROR}`, when `status == null`
+(a timeout included), or when `status >= 500 || 408 || 429`; any other error
+drops the op, except a space op the store holds: `code ∈ {ScopeMissingError,
+InsufficientScope, MethodNotImplemented, XRPCNotSupported, NotImplemented}`,
+status 501, or a 403 whose message matches `/missing required scope/i`
+(`trackerStore.js#holdsSpaceOp`, spec 02). The proxy answers every space
+NSID with `501 MethodNotImplemented` while the server has spaces off
+(§2.4.5), so a queued private write is held there too, not dropped. So the
+Swift error MUST carry the backend `code` verbatim, the HTTP status and the
+message, and transport failures and timeouts MUST have `status == nil`.
 
 **Record-not-found** (`trackerService#isRecordNotFound`, and the store's copy):
 `e.code === 'RecordNotFound' || e.status === 404 || /could not locate record/i.test(e.message)`.
@@ -586,76 +705,131 @@ the proxy forwards status 400 and `code: 'RecordNotFound'`. Public PDS reads
 JSON responses carry `success` (except the Stripe POSTs' `{ error }` bodies
 and the metadata/JWKS documents). `vercel.json` adds
 `Access-Control-Allow-Origin: *` to every route (`/api/*`, `/oauth/*`,
-`/moderation/*`, `/spaces/*`, `/push/*`) and most handlers also set it and
-answer `OPTIONS` with 200 (`/push/send` and `/api/stripe/webhooks` answer
-`OPTIONS` with 405). CORS is irrelevant to a native client.
-`vercel.json` gives every function `maxDuration: 30` s.
+`/moderation/*`, `/spaces/*`, `/groups/*`, `/push/*`) and most handlers also
+set it and answer `OPTIONS` with 200 (`/push/send` and `/api/stripe/webhooks`
+answer `OPTIONS` with 405). CORS is irrelevant to a native client.
+`vercel.json` gives `api/oauth/proxy.js` `maxDuration: 60` s and every other
+function 30 s. Every endpoint that needs the user's OAuth session restores it
+the same way (§2.4.14).
 
 #### 2.4.1 `GET /oauth/login`
 
-Query: `handle` (required; a handle, a DID, or a PDS/entryway URL for Create
-an account), `redirect_uri` or `redirect_url` (optional), `scope` (ignored),
-and ANY other query param, which is passed through into the authorization
-request options (`client.authorize(handle, { ...otherOptions, scope, state })`;
-the AS may honour e.g. `prompt`). Do not send stray params.
+`loginPlan(query, …)` (pure, exported) reads only these params; anything else
+is ignored (nothing is passed through to the authorization server any more):
 
-- `400 { success:false, error:'Handle is required for OAuth flow' }`
-- redirect given and `!config.isAllowedFrontend(redirect)` →
-  `400 { success:false, error:'Invalid redirect_uri. Must be an allowed frontend URL.' }`
-- `state = JSON.stringify({ redirect_uri: redirect || config.frontendUrl, timestamp: Date.now() })`
-  becomes the library's `appState` (the library's own random state key is
-  what appears in the URL).
+- `handle` (required; trimmed; a handle, a DID, or a PDS/entryway URL for
+  Create an account; at most 512 characters) →
+  `400 { success:false, error:'Handle is required for OAuth flow' }` when
+  empty or longer;
+- `redirect_uri`, else `redirect_url` (optional): when given and not a string
+  or `!config.isAllowedFrontend(redirect)` →
+  `400 { success:false, error:'Invalid redirect_uri. Must be an allowed frontend URL.' }`;
+- `prompt`: kept only when one of `login`, `none`, `consent`,
+  `select_account`, `create`;
+- `spaces`: `'off'` asks for the base scope (it only narrows); any other value
+  or none asks for the space grants while the server has spaces on;
+- `fallback`: `'scope'` (with `spaces=off`, sent by the callback's retry)
+  marks the coming session as one whose authorization server refused the
+  space grants (`spacesRefused`, §2.4.3).
+
+The app state the library keeps server side under its own random `state`
+key (only that key appears in the URL): `JSON.stringify({ handle,
+redirect_uri: redirect || config.frontendUrl, spaces: 'on' | 'off',
+fallback?: true, timestamp })`. The callback reads it back on success and on
+an error alike (§2.4.2).
+
+The scope requested is `config.buildOAuthScope(…)` (§2.4.11): the base
+`atproto transition:generic`, plus the `space:` grants when the server has
+spaces on and the plan's `spaces` is `'on'`. When PAR refuses that scope
+(`invalid_scope`, `isScopeRefusal`), login asks once more with the base scope
+and `{ spaces: 'off', fallback: true }` in its state.
+
 - `Accept` contains `application/json` →
   `200 { success:true, authUrl, handle, message:'Visit the authUrl to complete authentication' }`;
   otherwise `302 Location: authUrl`.
-- failure (handle resolution, AS metadata, authorize error) →
-  `500 { success:false, error }`, the message prefixed
+- failure (handle resolution, AS metadata, authorize error) with `Accept:
+  application/json` → `500 { success:false, error }`, the message prefixed
   `Failed to initiate OAuth flow: ` by `generateLoginUrl` (the text after
   the prefix is the library's or the backend resolver's message, e.g. its
   DoH + `public.api.bsky.app` fallback throws `Failed to resolve identity: <handle>`;
-  show it as is, never parse it).
-  When the OAuth client itself failed to initialize (bad client metadata or
-  keys) the init error's message is sent UNprefixed (`ensureInitialized`
-  throws before the try).
-
-OAuth scope requested: `atproto transition:generic`, plus (only when
-`ENABLE_SPACES === 'true'`)
-`space:to.atpota.tracker.personal?manage=create&manage=update&manage=delete space:to.atpota.tracker.group?authority=*&manage=create&manage=update&manage=delete`.
+  show it as is, never parse it). When the OAuth client itself failed to
+  initialize (bad client metadata or keys) the init error's message is sent
+  UNprefixed (`ensureInitialized` throws before the try). Without that
+  `Accept` (a browser, or the auth sheet following the callback's retry), the
+  failure is `302 withError(state.redirect_uri, 'server_error', message)`:
+  the return address with `error=server_error` and `error_description` = the
+  message cut to 300 characters, both set with `searchParams.set`.
 
 #### 2.4.2 `GET /oauth/callback` (the AS redirects the browser here)
 
 Params from the AS: `code`, `state`, `iss` on success; `error`,
 `error_description`, `state` on denial.
 
-- `error` param: the code tries `JSON.parse(params.get('state'))` to find a
-  redirect, but that param is the library's opaque key, never our JSON, so
-  it always falls back to `config.frontendUrl` →
-  `302 withError(frontendUrl, error_description || error)`.
-  `withError(base, message)` is `new URL(base)`, then
-  `searchParams.set('error', message)`, then `toString()`: form encoding
-  (space → `+`, `:` → `%3A`), a query the base already has is kept, and a
-  bare origin gains its `/` (`https://app.example` →
-  `https://app.example/?error=Denied`).
-- success: `handleCallback(params)` (the library consumes and deletes the
-  state row, exchanges the code); `appState` parsed;
-  redirect = `stateData.redirect_uri` when `isAllowedFrontend`, else
-  `frontendUrl`; `sessionToken = frontendSessionStore.create(did)` (30 days);
-  the outcome is recorded for replay (`done:<stateKey>`, TTL
-  `OAUTH_CALLBACK_REPLAY_TTL_MS` default 5 min, with a SHA-256 user-agent
-  fingerprint); `302 <redirect with searchParams.set('session', token) and
-  searchParams.set('did', did)>` (existing query params on the redirect are
-  kept, so the web's `?signin=<nonce>` comes back first:
-  `…?signin=<nonce>&session=<token>&did=<did>`).
-- any thrown error: first `callbackReplayStore.recall(stateKey, { userAgent })`,
-  which polls every 500 ms for up to `OAUTH_CALLBACK_REPLAY_WAIT_MS` (default
-  8 s) for a recorded outcome with the same UA fingerprint; found → the same
-  `302 …?session=&did=` (to `done.redirect` when allowed, else frontendUrl).
-  Not found → `302 withError(frontendUrl, msg)` where msg is
-  `'This sign-in link has expired or was already used. Please sign in again.'`
-  when the message matches `/Unknown authorization session/`, else the error
-  message (`Authentication failed: …`). Both error redirects go to the bare
-  frontend URL, never to the trip's return address, so a web sign-in error
-  carries no nonce (§2.2 step 2 reads `error` without one).
+The handler runs `oauthClient.handleCallback(params)` on success and on an
+`error` param alike: the library reads (and spends) its state row and, on
+failure, throws an `OAuthCallbackError` whose `state` is the app state
+login wrote (the wrapper keeps it as `error.state`, and a failed token
+exchange's own code and description as `oauthError` and
+`oauthErrorDescription`). Nothing parses the URL's `state`.
+
+- success: `appState` parsed; redirect = `appState.redirect_uri` when
+  `isAllowedFrontend`, else `frontendUrl`; `sessionToken =
+  frontendSessionStore.create(did)` (30 days); the outcome is recorded for
+  replay (`done:<stateKey>`, TTL `OAUTH_CALLBACK_REPLAY_TTL_MS` default
+  5 min, with a SHA-256 user-agent fingerprint); with spaces on, the
+  account's "spaces refused" flag is set when `appState.fallback === true`
+  (kept 400 days) and cleared when `appState.spaces === 'on'`; then `302
+  <redirect with searchParams.set('session', token) and searchParams.set('did',
+  did)>` (existing query params on the redirect are kept, so the web's
+  `?signin=<nonce>` comes back first: `…?signin=<nonce>&session=<token>&did=<did>`).
+- one request redeems a code: before redeeming, a request whose state row
+  exists writes a `pending:<stateKey>` claim (insert if absent, 5 min). A
+  second request for the same state that loses the claim waits for the
+  first one's recorded outcome (`callbackReplayStore.recall`, polling every
+  500 ms for up to `OAUTH_CALLBACK_REPLAY_WAIT_MS`, default 8 s, same UA
+  fingerprint) and replays it; with no outcome and the state row still
+  there it redeems the code itself; with neither it redirects as an
+  `expired` error to `frontendUrl`.
+- any thrown error, with no `error` param, when the state was spent
+  (`Unknown authorization session` or `invalid_grant`): the recorded outcome
+  is recalled (waited for only while the `pending:` claim says one was in
+  flight) and replayed: the same `302 …?session=&did=` to `done.redirect`
+  when allowed, else `frontendUrl`. A request carrying `error` never waits
+  for a replay.
+- otherwise `callbackFailureRedirect({ errorCode, errorDescription,
+  appState: parseAppState(error.state), frontendUrl, loginUrl,
+  isAllowedFrontend })` (pure, exported) decides. `errorCode`: the `error`
+  param, else `'expired'` for an unknown state, else the exchange's
+  `oauthError`, else `'server_error'`; any code not matching
+  `/^[a-z0-9_]{1,64}$/` becomes `'server_error'`. `errorDescription`: the
+  `error_description` param (or the exchange's), control characters made
+  spaces, trimmed, at most 300 characters; none for an unknown state.
+  - The space grants were refused and the sign-in had asked for them
+    (`appState.spaces === 'on'` and a handle): the code is `invalid_scope`,
+    or `invalid_scope`/`invalid_request` with a description matching
+    `/space declaration|lexicon/i` (a declaration the authorization server
+    couldn't look up). → `302 /oauth/login?handle=…&redirect_uri=<the return
+    address>&spaces=off`, plus `&fallback=scope` only for a refusal of the
+    grants themselves (a failed lookup is a passing condition and records
+    nothing, so that session reads as not granted). A `spaces: 'off'` trip
+    is never retried, so this cannot loop.
+  - Everything else → `302` to the return address (`appState.redirect_uri`
+    when `isAllowedFrontend`, else `frontendUrl`) with `searchParams.set('error',
+    code)` and `error_description` set when there is one (else removed). So
+    a web sign-in error now comes back to the page it started from with its
+    `?signin=` nonce kept (§2.2 step 2), not to the bare origin.
+
+Computed with the exported function (node 22, `frontendUrl
+https://app.example`):
+
+| Inputs | `location` |
+|---|---|
+| `access_denied`, `Denied`, return `https://app.example/profile?signin=abc` | `https://app.example/profile?signin=abc&error=access_denied&error_description=Denied` |
+| `expired`, no app state | `https://app.example/?error=expired` |
+| `invalid_scope`, `Scope not allowed`, spaces on | `https://bff.example/oauth/login?handle=x.test&redirect_uri=https%3A%2F%2Fapp.example%2F%3Fsignin%3Dabc&spaces=off&fallback=scope` |
+| `invalid_scope`, `Unable to retrieve space declarations`, spaces on | the same without `&fallback=scope` |
+| `invalid_scope`, spaces off | `https://app.example/?signin=abc&error=invalid_scope&error_description=x` |
+| `Bad Code!`, `line1\nline2`, return on another origin | `https://app.example/?error=server_error&error_description=line1+line2` |
 
 #### 2.4.3 `GET /oauth/session`
 
@@ -664,21 +838,44 @@ Header `Authorization: Bearer <token>`. Only GET (else `405 { success:false, err
 | Status | Body |
 |---|---|
 | 401 | `{ success:false, error:'Missing or invalid authorization header', authenticated:false }` (no code) |
-| 503 | `{ success:false, error:'Session validation temporarily unavailable, please retry', authenticated:false, code:'VALIDATION_TRANSIENT_ERROR' }` |
+| 503 | `{ success:false, error:'Session validation temporarily unavailable, please retry', authenticated:false, code:'VALIDATION_TRANSIENT_ERROR' }` (the session store couldn't be asked) |
 | 401 | `{ success:false, error:'Invalid or expired session', authenticated:false, code:'FRONTEND_SESSION_INVALID' }` |
-| 200 | `{ success:true, authenticated:true, oauthSessionMissing: bool, capabilities: { spaces: bool }, user: { did, handle?, displayName?, avatar?, description?, followersCount?, followsCount?, postsCount?, banner? } }` |
+| 503 | `{ success:false, authenticated:false, error:'Your session could not be checked just now. Try again.', code:'VALIDATION_TRANSIENT_ERROR' }` (a restore threw; §2.4.14) |
+| 200 | `{ success:true, authenticated:true, oauthSessionMissing: bool, capabilities, user: { did, handle?, displayName?, avatar?, description?, followersCount?, followsCount?, postsCount?, banner? } }` |
 | 500 | `{ success:false, error, authenticated:false }` |
 
-`oauthSessionMissing: true` (with 200) means the token is good but the PDS
-grant behind it could not be restored after 3 attempts (delays 800 ms, 1600 ms):
-the client sets `needsSignIn` with `'reauth'`. The profile comes from
-`agent.getProfile` (retried once after 1.2 s on an "Invalid token" race);
-missing profile → `user` is `{ did }` only. The fixed waits alone add up to
-4.5 s in the worst case (token validation 300 + 600 ms, restore 800 + 1600 ms,
-profile retry 1200 ms) before any I/O, and each restore can also wait up to
-6 s on the cross-instance refresh lock (§2.4.12), so a slow answer CAN
-exceed the client's 8 s timeout; the client then launches offline and
-`revalidate()` asks again (harmless, by design).
+`oauthSessionMissing: true` (with 200) means the token is good but every
+restore try found no PDS grant (§2.4.14): the client sets `needsSignIn` with
+`'reauth'`. The profile comes from `agent.getProfile` (retried once after
+1.2 s on an "Invalid token" race); missing profile → `user` is `{ did }`
+only. The fixed waits alone add up to 4.5 s in the worst case (token
+validation 300 + 600 ms, restore 800 + 1600 ms, profile retry 1200 ms) before
+any I/O, and each restore can also wait up to 6 s on the cross-instance
+refresh lock (§2.4.12), so a slow answer CAN exceed the client's 8 s timeout;
+the client then launches offline and `revalidate()` asks again (harmless, by
+design).
+
+`capabilities` (`buildCapabilities`, pure, exported) says what this deployment
+and this session's GRANTED scope (the stored token set, read without a
+refresh) can do with spaces:
+
+| Field | Meaning |
+|---|---|
+| `spaces` | the granted scope holds a `space:` grant (and the server has spaces on) |
+| `spaceTypes` | `{ personal, group, hostedGroup }`: what the grant covers per type (`lib/spaces.js#spaceCoverage`: personal = make, read and write your own; group = make and manage your own groups, read and write anyone's; hostedGroup = read and write any group's `self` space; a `space:*` grant covers all three) |
+| `spacesEnv` | `ENABLE_SPACES` is on |
+| `spacesRefused` | spaces on, no space grant, and this account's sign-in came from the fallback after its authorization server refused the grants (§2.4.2) |
+| `groups` | `spaceTypes.hostedGroup` and `GROUP_HOSTS` names a host |
+| `spacesWildcard` | the grant is the wide `space:*` form (`SPACE_SCOPES=wildcard`) |
+| `groupHosts` | the configured hosts' names (`opensocial.fyi`), for the words that say which host a lookup asks |
+| `scopeUnknown` | present, `true`, only when spaces are on and the granted scope couldn't be read (no OAuth session restored, or its token set unreadable): then `spaces`, each `spaceTypes` entry, `groups` and `spacesWildcard` are `null`, not false, and `spacesRefused` is false (not looked up) |
+
+So a session whose grant was not restored (`oauthSessionMissing: true`)
+always carries `scopeUnknown`. With spaces off on the server the answer is a
+known no (`spaces: false`, `spacesEnv: false`, everything false, `groupHosts:
+[]`), never unknown. The client reads it through `normalizeCapabilities`
+(§1.1) and never takes `scopeUnknown` for "no space grant" (§2.2,
+§2.8.2).
 
 #### 2.4.4 `POST /oauth/logout`
 
@@ -686,7 +883,10 @@ Header Bearer (optional). Always `200`:
 `{ success:true, message:'No session to logout' }` without a header;
 `{ success:true, message:'Logged out successfully' }`; or on an internal
 error `{ success:true, message:'Logged out (with errors)', error }`.
-Effects for a valid token: revoke the OAuth tokens with the PDS
+Effects for a valid token: drop the space credentials (and their keys) and
+the group host answers this backend instance holds for the DID (another
+instance's copies end on their own, a credential within ten minutes); revoke
+the OAuth tokens with the PDS
 (`session.signOut()`, falling back to `client.revoke`), force-delete the
 OAuth session row, **delete every frontend session of the DID** (every
 device and the web app are signed out), delete every push subscription of
@@ -695,10 +895,54 @@ the DID. An invalid token: that single token row is deleted. Non-POST → 405.
 #### 2.4.5 `GET|POST /oauth/proxy`
 
 Headers: `Authorization: Bearer <token>`, `X-XRPC-Method: <nsid>` (a
-`?method=` query param also works but is then forwarded as an XRPC param:
-never use it), optional `X-Atproto-Proxy: <did>#<serviceId>`. GET carries the
-XRPC params in the query string; POST carries the JSON input as the body
-(`Content-Type: application/json`).
+`?method=` query param still works when the header is absent, and is then
+not forwarded as a param; always send the header), optional `X-Atproto-Proxy:
+<did>#<serviceId>` (honoured only for `app.bsky.actor.getProfile`, and only in
+the `did:<method>:<id>#<service>` shape). GET carries the XRPC params in the
+query string; POST carries the JSON input as the body (`Content-Type:
+application/json`).
+
+**Only the app's own methods pass** (`checkProxyCall`, pure, exported; the
+Agent's properties are never walked by the header's segments):
+
+- the NSID must match `/^[a-zA-Z][a-zA-Z0-9-]*(\.[a-zA-Z0-9][a-zA-Z0-9-]*)+$/`
+  and be at most 317 characters → else `400 InvalidRequest 'X-XRPC-Method
+  must be an NSID'`; GET or POST only → else `405 MethodNotAllowed`.
+- Agent methods (each a generated `@atproto/api` method called by name):
+  `com.atproto.repo.{createRecord,putRecord,deleteRecord}` (POST, a JSON
+  object body required, else `400 InvalidRequest 'A JSON body is
+  required'`), `com.atproto.repo.{getRecord,listRecords,describeRepo}` and
+  `app.bsky.actor.getProfile` (GET). The wrong verb → `405 MethodNotAllowed
+  '<nsid> is a GET'`.
+- Space methods (any NSID under `com.atproto.{space,memberspace,managedspace,
+  personalspace,simplespace}.`): with spaces off on the server, every one →
+  `501 MethodNotImplemented 'Spaces are off on this server'` (answered like a
+  host without spaces, so a queued private write is held rather than
+  dropped, §2.3). Otherwise `lib/spaces.js#checkSpaceCall` allows exactly:
+
+  | NSID | Verb | The rule (`args` = the query for GET, the body for POST) |
+  |---|---|---|
+  | `com.atproto.space.{createRecord,putRecord}` | POST | `space` one of the app's three types (a bare space URI; personal and hostedGroup only at skey `self`); `repo` = you; `collection` declared by that type; a `record` object |
+  | `com.atproto.space.deleteRecord` | POST | as above, no `record` |
+  | `com.atproto.space.{getRecord,listRecords}` | GET | `space` as above; `collection`, when sent, readable for that type (its declared ones, plus `com.atproto.memberspace.member` in an app-made group) |
+  | `com.atproto.space.clearRecords` | POST | `space` as above; `repo` = you |
+  | `com.atproto.space.listSpaces` | GET | `spaceType` one of the three (an unfiltered call is refused); `did`, when sent, a DID |
+  | `com.atproto.space.createSpace` | POST | `spaceType` personal or group (a group host makes the hostedGroup one); personal at `skey: 'self'`; `skey`, when sent, a record key; `policy`: personal `{ $type: 'com.atproto.personalspace.policy' }`, group `{ $type: 'com.atproto.memberspace.policy', … }` never with `publicRead` or `publicWrite` true |
+  | `com.atproto.space.updateSpace` | POST | `space` as above; the same policy rule |
+  | `com.atproto.space.{deleteSpace,getSpace}` | POST, GET | `space` as above, never a hostedGroup one |
+  | `com.atproto.memberspace.{putMember,removeMember}` | POST | `space` an app-made group; `did` a DID; `putMember` never for yourself |
+  | `com.atproto.memberspace.listMembers` | GET | `space` an app-made group |
+
+  Anything else → `400 MethodNotSupported '<nsid> is not offered through this
+  proxy'`, among them every method that mints a token for another service
+  (`com.atproto.server.getServiceAuth`, `com.atproto.space.getDelegationToken`,
+  `getSpaceCredential`), the migration and notify methods, `applyWrites`, and
+  every `com.atproto.simplespace.*`. A refused rule → `400 InvalidRequest`
+  with a fixed English message (`'repo must be your own'`, `'that collection
+  is not declared by this space type'`, `'spaceType must be one of the app's
+  space types'`, `'a group host makes that space'`, `'a group is never open to
+  everyone'`, `'only a group has a member list'`, `'the owner is always in
+  their group'`, …), never shown to a person.
 
 Query coercion on the server (strings in, typed out):
 - booleans `reverse, validate, includeTakedowns, includeItemCount, includePins, excludeValues` → `=== 'true'`;
@@ -710,32 +954,40 @@ Steps and answers:
 | Condition | Status | Body |
 |---|---|---|
 | no/invalid Authorization header | 401 | `{ success:false, error:'Missing or invalid authorization header' }` (no code) |
-| session store transient failure | 503 | `{ …, code:'VALIDATION_TRANSIENT_ERROR' }` |
+| session store transient failure | 503 | `{ success:false, error:'Session validation temporarily unavailable, please retry', code:'VALIDATION_TRANSIENT_ERROR' }` |
 | token unknown/expired | 401 | `{ success:false, error:'Invalid or expired session', code:'FRONTEND_SESSION_INVALID' }` |
 | no method | 400 | `{ success:false, error:'Missing X-XRPC-Method header or method query parameter' }` |
-| OAuth session not restorable (3 tries: 800/1600 ms) | 401 | `{ success:false, error:'OAuth session missing. Automatic re-authentication required.', code:'OAUTH_SESSION_MISSING' }` |
-| upstream "Invalid token" twice (1.2 s re-restore between) | 401 | `{ success:false, error:'OAuth session expired. Automatic re-authentication required.', code:'OAUTH_SESSION_MISSING' }` |
-| upstream XRPC error | upstream status, or 500 | `{ success:false, error: message, code: <upstream error name, e.g. RecordNotFound, InvalidRequest, InvalidSwap, MethodNotImplemented> }` |
-| method not on the pinned Agent | 500 | `{ success:false, error:'Unknown XRPC method: <nsid>' }` (no code) |
+| `checkProxyCall` refuses | 400 / 405 / 501 | `{ success:false, error, code }` (above) |
+| OAuth session not restorable (§2.4.14) | 401 | `{ success:false, error:'OAuth session missing. Automatic re-authentication required.', code:'OAUTH_SESSION_MISSING' }` |
+| a restore threw, or no time left before `ANSWER_BY_MS` for a restore wait, a space call or the token retry | 503 | `{ success:false, error:'Your session could not be checked just now. Try again.', code:'VALIDATION_TRANSIENT_ERROR' }` |
+| upstream "Invalid token" twice (1.2 s wait and a fresh restore between) | 401 | `{ success:false, error:'OAuth session expired. Automatic re-authentication required.', code:'OAUTH_SESSION_MISSING' }` |
+| a space call to your PDS ran out of time | 504 | `{ success:false, error:'<nsid>: no answer in time', code:'UpstreamTimeout' }` |
+| upstream XRPC error | upstream status, or 500 | `{ success:false, error: message, code: <upstream error name, e.g. RecordNotFound, InvalidRequest, InvalidSwap, SpaceAlreadyExists, SpaceNotFound, SpaceDeleted, NotSpaceOwner, ScopeMissingError, MethodNotImplemented> }` |
 | success | 200 | `{ success:true, data: <the XRPC output> }` |
 
-`com.atproto.space.*` / `com.atproto.simplespace.*` (regex
-`/^com\.atproto\.(space|simplespace)\.[a-zA-Z][a-zA-Z0-9]*$/`) bypass the
-Agent and go out raw through the OAuth session's fetch handler (GET params:
-array values are appended as repeated params there). A GET with a custom,
-non-Bluesky `X-Atproto-Proxy` that fails with a 5xx or a network error is
-retried once against `did:web:api.bsky.app#bsky_appview`. Writes are never
-retried by the proxy except on the "Invalid token" race.
+Space calls bypass the Agent and go out raw through the OAuth session's fetch
+handler to your own PDS (`rawXrpc`; GET array values become repeated params).
+Each is given up on after 20 s, `clearRecords` after 55 s, and never later
+than `ANSWER_BY_MS = 58 s` after the request came in; one left under
+`MIN_CALL_MS = 1 s` isn't made (503 above). After an "Invalid token" the
+proxy waits `TOKEN_RETRY_WAIT_MS = 1.2 s` and restores afresh only while
+3.2 s remain before the 58 s (`RESTORE_MIN_LEFT_MS` 2 s on top), else the
+503. Agent calls and the restore tries have no timeout of their own and run
+up to the function's 60 s; the client gives up on any call at 30 s (§2.3). A
+GET with a custom, non-Bluesky `X-Atproto-Proxy` that fails with a 5xx or a
+network error is retried once against `did:web:api.bsky.app#bsky_appview`.
+Writes are never retried by the proxy except on the "Invalid token" race.
 
-Outputs the app reads (`data`):
+Outputs the app reads (`data`; the alpha's lexicons):
 - `putRecord` / `createRecord` → `{ uri, cid, commit?, validationStatus? }`
 - `deleteRecord` → `{ commit? }` (may be `{}`)
 - `getRecord` → `{ uri, cid?, value }`
 - `listRecords` → `{ records: [{ uri, cid, value }], cursor? }`
 - `describeRepo` → `{ handle, did, didDoc, collections: [nsid], handleIsCorrect }`
-- `com.atproto.space.listRecords` → `{ records: [{ collection?, rkey, cid, value }], cursor? }`
-- `com.atproto.space.listSpaces` → `{ spaces: [{ uri, … }], cursor? }`
-- `com.atproto.simplespace.createSpace` → `{ uri }`; `getSpace` → `{ uri, readPolicy, writePolicy, appAccess }`; `listMembers` → `{ members: [{ did, read, write }], cursor? }`
+- `com.atproto.space.listRecords` → `{ records: [{ collection?, rkey, cid, value }], cursor? }` (the alpha's PDS sends a cursor only with a full page)
+- `com.atproto.space.listSpaces` → `{ spaces: [{ uri }], cursor? }` (`limit` 1 to 100)
+- `com.atproto.space.createSpace` → `{ uri }` (`SpaceAlreadyExists` when it exists); `getSpace` → `{ uri, policy }` (the owner only); `clearRecords` → `{}`
+- `com.atproto.memberspace.listMembers` → `{ members: [{ did, read, write }], cursor? }` (the owner only)
 - `app.bsky.actor.getProfile` → the profile view.
 
 #### 2.4.6 `POST /oauth/upload-blob`
@@ -743,45 +995,163 @@ Outputs the app reads (`data`):
 Header Bearer. Body JSON `{ blob: <standard base64 with padding>, encoding: <mime> }`
 (the client sends `opts.encoding || 'application/octet-stream'`). Vercel's
 request-body limit (4.5 MB) caps the raw blob at ~3.3 MB; the app sends at
-most 976 KB (post thumbs) / 950 KB (entry images).
+most 976 KB (post thumbs) / 950 KB (entry images). Session failures answer in
+the proxy's shapes and codes (since this branch: no more code-less 401 or
+`SESSION_EXPIRED`).
 
 | Condition | Status | Body |
 |---|---|---|
 | non-POST | 405 | `{ success:false, error:'Method not allowed' }` |
 | no header | 401 | `{ success:false, error:'Missing or invalid authorization header' }` |
-| invalid token, OR a transient session-store failure (this endpoint uses `validate()`, which collapses `validateWithDetails`' transient errors into "no DID") | 401 | `{ success:false, error:'Invalid or expired session' }` (NO code: does not raise needsSignIn) |
+| session store transient failure | 503 | `{ success:false, error:'Session validation temporarily unavailable, please retry', code:'VALIDATION_TRANSIENT_ERROR' }` |
+| invalid token | 401 | `{ success:false, error:'Invalid or expired session', code:'FRONTEND_SESSION_INVALID' }` |
 | missing blob / encoding | 400 | `'Missing blob data'` / `'Missing encoding/content-type'` |
-| OAuth session not restorable (single try, no retry loop) | 401 | `{ success:false, error:'OAuth session not found or expired. Please re-authenticate.', code:'OAUTH_SESSION_MISSING' }` |
-| upload error message containing `expired`/`invalid`/`unauthorized` (lowercased) | 401 | `{ success:false, error:'Session expired. Please re-authenticate.', code:'SESSION_EXPIRED' }` |
-| other upload error | error.status or 500 | `{ success:false, error }` |
+| a restore threw, or no time left (restores answer within 25 s, §2.4.14) | 503 | `{ success:false, error:'Your session could not be checked just now. Try again.', code:'VALIDATION_TRANSIENT_ERROR' }` |
+| OAuth session not restorable | 401 | `{ success:false, error:'OAuth session not found or expired. Please re-authenticate.', code:'OAUTH_SESSION_MISSING' }` |
+| the PDS rejects the token twice (a 401 with `InvalidToken`, `ExpiredToken`, `invalid_token` or "invalid token"; 1.2 s and a fresh restore between) | 401 | `{ success:false, error:'OAuth session expired. Automatic re-authentication required.', code:'OAUTH_SESSION_MISSING' }` |
+| other upload error | the PDS's HTTP status (100 to 599), else 500 | `{ success:false, error, code: <the PDS's XRPC error, e.g. BlobTooLarge, InvalidMimeType> }` |
 | success | 200 | `{ success:true, data: { blob: { $type:'blob', ref: { $link: <cid> }, mimeType, size } } }` |
 
-The server retries the PDS upload up to 3 times on `!status || >=500 || 408 || 429`
-(waits 1 s, 2 s). Blob uploads are content-addressed, so a client retry is safe.
+The server retries the PDS upload up to 3 times on no status, `>= 500`, 408
+or 429 (waits 1 s, 2 s); the token retry doesn't spend one of them. Blob
+uploads are content-addressed, so a client retry is safe.
 
 #### 2.4.7 `POST /spaces/read`
 
-Header Bearer. Body `{ space: <space URI>, collections: [nsid] | collection: nsid, dids?: [did] }`.
-Server rules: `space` trimmed and parsed (`at://{authority}/space/{type}/{skey}[…]`,
-authority must start with `did:`); collections: strings containing `.`, at
-most 8 (extra silently dropped); `dids`: strings starting `did:`, at most 500.
+Reading another member's repo in a space needs a space credential, which the
+space's authority mints in exchange for a delegation token from your own PDS,
+bound to a P-256 key the backend holds and signs every request with (RFC
+9421). The key, the credential and the token never leave the backend
+(`lib/spaces.js`), so a native client reads other members through this
+endpoint exactly as the web does. Your OWN repo in a space is read through the
+proxy (§2.4.5, `com.atproto.space.listRecords`), never here.
+
+Header Bearer. Body JSON, one of two forms:
+
+- a space across its writers: `{ space, collections: [nsid] | collection: nsid, dids?: [did] }`;
+- one record: `{ space, record: { did, collection, rkey }, collections?: [collection], dids?: [did] }`.
+
+`validateReadRequest` (pure, exported): `space` trimmed, a bare space URI of
+one of the app's three types (`at://{did}/space/{type}/{skey}`; the personal
+and hostedGroup types only at skey `self`; a record URI is refused);
+collections de-duplicated, at least one, each readable for that type (its
+declared collections, plus `com.atproto.memberspace.member` in an app-made
+group only); `record` a DID, a collection the type declares and a record key,
+`collections` (when sent) only its collection, its `did` one of `dids` (when
+sent); `dids` an array of at most 500 DIDs (`MAX_DIDS`; the client's
+`SPACE_READ_MAX_DIDS`), de-duplicated. `dids` narrows the writers read; it
+never widens them.
 
 | Condition | Status | Body |
 |---|---|---|
-| no header | 401 | `{ success:false, error:'Missing authorization' }` |
-| invalid token / transient | 401 / 503 | `{ success:false, authenticated:false }` (no code; the client tags the 401 as FRONTEND_SESSION_INVALID) |
-| bad space | 400 | `{ success:false, error:'A valid space URI is required' }` |
-| no collections | 400 | `{ success:false, error:'At least one collection is required' }` |
-| OAuth session missing | 401 | `{ …, code:'OAUTH_SESSION_MISSING' }` |
-| a host error | its status or 500 | `{ success:false, error, code }` (on 401/403 the cached credential is evicted first) |
-| success | 200 | `{ success:true, data: { space, records: [{ did, collection, rkey, cid, uri, value }], members: [did], partial: bool, failures: [{ did, error }] } }` |
+| non-POST | 405 | `{ success:false, error:'Method not allowed' }` |
+| no header | 401 | `{ success:false, error:'Missing authorization' }` (no code: no sign-in) |
+| session store transient failure | 503 | `{ success:false, authenticated:false, code:'VALIDATION_TRANSIENT_ERROR' }` (never a sign-out) |
+| invalid token | 401 | `{ success:false, authenticated:false }` (the client tags it `FRONTEND_SESSION_INVALID`) |
+| spaces off on the server | 404 | `{ success:false, code:'not_configured', error:'Spaces are off on this server' }` |
+| more than 120 reads a minute for this account | 429 | `{ success:false, code:'rate_limited', error:'Too many reads. Try again in a minute.' }` |
+| a request `validateReadRequest` refuses | 400 | `{ success:false, code:'bad-request', error }` (e.g. `'space must be a space of one of the app's types'`, `'At least one collection is required'`, `'A collection is not one this space type declares'`, `'dids must be at most 500 DIDs'`, `'record must be { did, collection, rkey }'`, `'The record's did must be one of dids'`, `'With a record, collections names only its collection'`) |
+| no OAuth session after every restore try | 401 | `{ success:false, error:'OAuth session missing. Automatic re-authentication required.', code:'OAUTH_SESSION_MISSING' }` |
+| a restore threw, or a token rotated under the read with under 10 s left to read again | 503 | `{ success:false, error:'Your session could not be checked just now. Try again.', code:'VALIDATION_TRANSIENT_ERROR' }` |
+| a host failed | 502 | `{ success:false, code }`, `code` ∈ `host-unreachable` (a timeout, a network failure, the call budget), `host-unresolved` (a DID that didn't lead to a usable host, a host the outbound rules refuse), `host-error`, `bad-response` (an answer that isn't what was asked, or too large), `roster-unavailable` (a hosted group's roster couldn't be read), `pds-error` (your own PDS answered an error), or a group host's own code from the roster read (`host-auth`, `host-misconfigured`, `service-auth`, §2.4.13) |
+| the group host refused service auth on scope | 403 | `{ success:false, code:'scope' }` |
+| anything else | 500 | `{ success:false, code:'internal' }` |
+| a refusal | **200** | `{ success:true, data: { space, refused } }` |
+| an answer | 200 | `{ success:true, data: { space, records, writers, partial, truncated, writersTruncated, failures } }` |
 
-Record order: collections in request order; within one, members in order
-(the authority's `listRepos` order, or the `dids` given); within a member, page
-order. Caps: ~1000 member DIDs from `listRepos`, 5000 records per member per
-collection, 8 member reads in parallel. `uri` is
-`${spaceUri}/${did}/${collection}/${rkey}`. `partial: true` when any member
-read failed; the caller must say so.
+A code, never a remote host's message. `refused` is one of
+`lib/spaces.js#REFUSAL_CODES` (the client mirrors them as
+`constants/spaces.js#REFUSAL_CODES`):
+
+| `refused` | Means | From |
+|---|---|---|
+| `unsupported` | your PDS (or the authority's) doesn't serve spaces | `getDelegationToken` 404/501/`MethodNotImplemented`, `getSpaceCredential` 404/501 |
+| `scope` | the session's grant doesn't cover the space: sign in again | `getDelegationToken` 403 `ScopeMissingError`/`InsufficientScope` |
+| `not-member` | the authority won't issue you a credential (the alpha says `SpaceNotFound` to a refused reader, so it doesn't say whether the space exists) | `SpaceNotFound`, older hosts' `UserNotAuthorized`/`NotAuthorized`; a hosted group whose host doesn't list you as a member |
+| `deleted` | the space was deleted | `SpaceDeleted` |
+| `app-refused` | the space admits only certain apps | `AppNotAuthorized`, `InvalidClientAttestation` |
+| `version` | the hosts disagree on the alpha's shape | `InvalidDelegationToken` twice (a fresh token is minted once first), or the authority still answering 401 to a freshly minted credential |
+| `deactivated` | an Open Social group that is switched off | the host's `getGroup` |
+| `unknown-host` | a hosted group's authority isn't a group on a configured host (or no host is configured) | `GROUP_HOSTS` |
+
+Of these, `not-member`, `deleted` and `deactivated` mean the group is gone
+for you (`GONE_REFUSALS`); the client's closed set (`CLOSED_SPACE_CODES`, a
+write there reaches nobody) adds `unknown-host`, `app-refused`, `version` and
+its own `closed-to-members` (a host that lists you but refused the read);
+`scope` and `unsupported` are about this sign-in or your host, not the group.
+A refusal other than `scope` or `unsupported` evicts that cached credential.
+
+The answer:
+
+| Field | Meaning |
+|---|---|
+| `records` | `[{ uri, did, collection, rkey, cid, value }]`, `uri` = `${space}/${did}/${collection}/${rkey}`, in writer DID order; within a writer, a record from each asked-for collection in turn (so a heavy writer's entries never crowd out their tracker or participant record), each collection's in page order. A writer named in `failures` may still have records here (what was read before it stopped). Never rely on the order; key by `uri` |
+| `writers` | the writer set: the DIDs the authority's `listRepos` names (after a hosted group's roster filter), in its order; `dids` doesn't narrow this list. Readers who never wrote are never in it |
+| `partial` | some writer's records are missing or incomplete, or a cap was hit: say so, never present the list as the whole group |
+| `truncated` | a cap was hit (writers, records, bytes, pages or the call budget): a failure coded `truncated` or `budget`, or `writersTruncated` |
+| `writersTruncated` | the authority listed more writers than are read (they can't be named) |
+| `failures` | `[{ did, code, collections }]`, one per writer whose records are missing or incomplete; `collections` the asked-for ones not read to the end (all of them when the repo was listed unfiltered) |
+
+Failure `code`s (`lib/spaces.js#READ_FAILURE_CODES`): `unresolved` (the DID
+didn't lead to a usable PDS), `timeout` (its PDS didn't answer in time, or the
+read's deadline came first, begun or not), `unreachable` (a network failure
+or a 5xx), `refused` (its PDS answered 401 or 403 to the credential: that
+writer's host, not the space; the cached credential is kept), `error`
+(another 4xx, or something unexpected), `bad-response`, `too-large` (one
+record over the per-request byte cap), `truncated` (read in part: its share,
+or the page cap, ran out) and `budget` (not read at all: the call budget had
+no room for it). A failure is always a partial read, never a refusal of the
+space; a code this build doesn't know is treated the same (§2.8.2).
+
+How the backend reads (so the port knows what "partial" can mean; nothing
+here is the client's to do):
+
+- The writer set: `com.atproto.space.listRepos` on the authority's PDS (its
+  DID document's `#atproto_pds`), 1000 a page, at most 5 pages (`MAX_WRITERS`
+  1000; more sets `writersTruncated`). In an app-made group the authority is
+  read too even when it wrote nothing else (its repo holds the published
+  members). For a hosted group the backend first reads the roster from the
+  group host (`getGroup`, §2.4.13, before any token goes out) and drops
+  writers not on it (the host keeps people who left in the writer set); a
+  roster that can't be read fails the request (502 `roster-unavailable`),
+  never "everyone"; a host that says you're not a member answers `refused:
+  'not-member'`, a switched-off group `deactivated`.
+- Each writer on its own PDS, in DID order, 8 at a time: up to 3 asked-for
+  collections are listed one by one (`collection=`), more as one unfiltered
+  listing filtered in the backend; `listRecords` 1000 a page (a page over the
+  byte cap is asked again at half the size, down to 1), at most 10 pages per
+  writer and collection. `RepoNotFound` or `[]` is no records, not a failure.
+- One read has 200 outbound calls (`OUTBOUND_BUDGET`), 20,000 records and
+  ~3.5 MB of records, shared out equally between the writers (then up to 3
+  rounds hand what the others left to those cut short), so a slow or a heavy
+  writer never crowds out the rest, and the same space reads the same way each
+  time. Every request has a 10 s timeout and a 5 MB byte cap, `https:` only on
+  the default port to a public name (no IP literals, no local or private
+  addresses, no redirects; `SPACES_ALLOW_INSECURE_HOSTS=true` lifts that
+  outside production only).
+- The whole request has `READ_DEADLINE_MS = 20 s` from its start (under the
+  function's 30 s): writers not read by then are named `timeout` and what was
+  read comes back, partial. The client waits up to 45 s (§2.3).
+- The credential is cached per (you, space) until a minute before it expires
+  (600 s by default) and reused across reads. Only the authority's 401
+  (`listRepos`) mints it again, once per read; a 401 or 403 that stays evicts
+  it. Sign-out evicts all of yours (§2.4.4).
+- A token that rotated under the read (a concurrent refresh) is read again
+  with a fresh restore when at least 10 s (`MIN_SECOND_RUN_MS`) remain, else
+  503.
+
+The one-record form runs after the same credential, writer-set and roster
+checks, then asks that writer's PDS for the record alone
+(`com.atproto.space.getRecord` with the credential and the alpha's
+`Atproto-Space-Want-Mac` header). The answer has the usual shape: `records`
+holds that record, or nothing when it isn't there (the DID isn't in the
+writer set or isn't the app-made group's owner, or the host says
+`RecordNotFound`/`RepoNotFound`), with a failure for that writer when it
+couldn't be read (a writer list cut short before reaching that DID names it
+`truncated`). `partial` and `truncated` then speak of that record only, and
+`writersTruncated` of the listing. (An account the alpha's KEM-key backfill
+hasn't reached can't serve a credentialed `getRecord`; that read names the
+writer `unreachable`, while list reads of the same writer still work.)
 
 #### 2.4.8 `POST /moderation/report`
 
@@ -844,23 +1214,26 @@ must be https on `fcm.googleapis.com`, `android.googleapis.com`,
 
 #### 2.4.10 Stripe
 
-- `POST /api/stripe/create-checkout-session` — body (form-urlencoded from the
-  web's hidden form, JSON also parsed) `{ plan: 'monthly'|'yearly', price_id?, user_did, user_handle }`.
-  NOT authenticated. `503 { error:'Stripe is not configured on this backend.' }`;
-  `400 { error:'Unknown or missing plan / price_id.' }`;
-  `303 Location: <Stripe Checkout URL>`; `500 { success:false, error }`.
-  `success_url = ${FRONTEND_URL}/settings?support=success&session_id={CHECKOUT_SESSION_ID}`,
-  `cancel_url = ${FRONTEND_URL}/settings?support=cancelled` (always the WEB app).
-  Metadata `{ user_did, user_handle, plan, source:'tracker-app' }` on the session and subscription.
-- `POST /api/stripe/create-portal-session` — token from `Authorization: Bearer`
-  or body `session_token`. `503 { error:'Stripe is not configured on this backend.' }`
-  (checked first); `401 { error:'Missing session token' }`;
-  `401 { error:'Invalid or expired session' }` (a transient validation failure
-  also lands here); `503 { error:'Supporter status unavailable. Try again.' }`;
-  `404 { error:'No Stripe customer on file for this account.' }`;
-  `303 Location: <portal URL>` (`return_url = ${FRONTEND_URL}/settings`);
-  `500 { success:false, error }`. Both Stripe POSTs answer a non-POST with
-  `405 { error:'Method not allowed' }`.
+- `POST /api/stripe/create-checkout-session` and `POST
+  /api/stripe/create-portal-session` (rewritten on this branch; iOS calls
+  neither, C-93, and 24 owns supporters there). The account is the session's:
+  the frontend session token as a form field `session_token` (a form POST
+  can't set a header) or `Authorization: Bearer`; never a DID the client
+  sends (checkout's body is `{ plan: 'monthly'|'yearly', session_token,
+  user_handle }`, the handle only shown). One account, one paying
+  subscription: checkout refuses an account whose row tracks a subscription
+  Stripe says still pays, reuses the customer Stripe has, and records each
+  Checkout Session (`stripe_checkout_session`, sql/025) so the next one
+  settles it first. Every answer to a FORM caller is a `303`: to Stripe, or
+  back to `${FRONTEND_URL}/settings` with `support=error&reason=<unavailable|
+  signed_out|not_found|failed>` (plus `from=checkout|manage` and `plan`) or
+  `support=already`; a BEARER caller gets JSON instead (`{ success: false,
+  error, code: <reason> }`, `409 { code: 'already_supporter' }`, `503
+  unavailable` with `'Stripe did not answer in time. Try again.'`). Either
+  answers within 25 s; Stripe calls give up after 8 s without a byte and are
+  tried once more. `success_url`, `cancel_url` and the portal's `return_url`
+  stay the WEB app's `/settings`. Both answer a non-POST with `405 { error:
+  'Method not allowed' }`.
 - `GET /api/stripe/status` — Bearer.
   `401 { success:false, authenticated:false, error:'Missing authorization' }`;
   `401`/`503 { success:false, authenticated:false }`;
@@ -883,8 +1256,42 @@ must be https on `fcm.googleapis.com`, `android.googleapis.com`,
   `grant_types ['authorization_code','refresh_token']`, `response_types ['code']`,
   `application_type 'web'`, `dpop_bound_access_tokens: true`,
   `token_endpoint_auth_method 'private_key_jwt'` (ES256, `jwks_uri ${baseUrl}/jwks.json`)
-  when keys exist, else `'none'`. The AS only ever redirects to the BFF's https
+  when keys exist, else `'none'`, `scope` = the union of everything a
+  sign-in may request (`OAUTH_SCOPE`, below), `client_name 'tracker'` (until
+  D-14 names the app). The AS only ever redirects to the BFF's https
   callback, so a native app needs NO change here (§2.5).
+- Spaces (`config.js`, a literal copy of the three space declarations that
+  `backend/scripts/check-spaces.mjs` asserts against the lexicons):
+  `ENABLE_SPACES === 'true'` is the master switch (`spacesEnabled`).
+  `SPACE_TYPES` = `to.atpota.tracker.{personal,group,hostedGroup}`;
+  `SPACE_COLLECTIONS`: personal = the six substrates, `entry`, `folder`;
+  hostedGroup = `challenge`, `challengeParticipant`, the same eight,
+  `comment`; group = hostedGroup's plus `membership`.
+  `SPACE_SCOPES` = `typed` (the default and the only production setting;
+  any other value warns and reads typed) or `wildcard` (development).
+  `GROUP_HOSTS`: comma-separated origins (bare names take `https://`), unset =
+  `https://opensocial.fyi` while spaces are on, empty or `off`/`none`/`false`
+  = Open Social groups off; each must be a plain https origin that passes the
+  outbound rules. `SPACES_ALLOW_INSECURE_HOSTS=true` lifts those rules outside
+  production only. `PLC_URL` (default `https://plc.directory`) resolves every
+  `did:plc` for spaces and reminders and must pass the same rules. `APP_NAME`
+  (default `[App name]`) is the name a group host shows for the space the app
+  adds.
+- `buildOAuthScope({ spacesEnabled, mode, groupHosts, spaces })` (pure):
+  without spaces, or `spaces: 'off'`, the base `atproto transition:generic`;
+  typed, the base plus
+  `space:to.atpota.tracker.personal?manage=create&manage=update&manage=delete`,
+  `space:to.atpota.tracker.group?authority=*&manage=create&manage=update&manage=delete`
+  and, only while `GROUP_HOSTS` names a host, `space:to.atpota.tracker.hostedGroup?authority=*`
+  (no `collection=`: the authorization server fills in each declaration's
+  collections when it issues and refreshes the token, so the declarations
+  must be published at `_lexicon.tracker.atpota.to` first, or consent fails
+  with `invalid_scope` and the callback falls back, §2.4.2); wildcard, the
+  base plus one `space:*?authority=*&collection=…` grant naming every
+  collection of the three types with `action=read|create|update|delete` and
+  `manage=create|update|delete`, which lets the app read every space you can
+  read and manage every space you own, in any app (the proxy and
+  `/spaces/read` still refuse every type but the three).
 
 #### 2.4.12 `backend/lib/oauth-storage.js` (frontend sessions)
 
@@ -905,6 +1312,83 @@ must be https on `fcm.googleapis.com`, `android.googleapis.com`,
 - `CallbackReplayStore` (§2.4.2) and the two-tier refresh lock
   (`requestLock` = in-memory + `trackerapp_acquire_oauth_lock` RPC, TTL 20 s,
   wait ≤ 6 s, fail-open).
+
+#### 2.4.13 `POST /groups/host`
+
+An Open Social group (D-24) is an atproto account whose PDS is a group host
+(opensocial.fyi); the host is the authority of the group's spaces and decides
+who reads them. The app asks the host only through this endpoint, which
+mints standard service auth for each call (`com.atproto.server.getServiceAuth`
+through your OAuth session, covered by `transition:generic`, fresh every call,
+audience `<host DID>#opensocial`, `lxm` the one method), sends it as a Bearer
+token straight to the host, and answers with codes, never the host's text.
+Only hosts in `GROUP_HOSTS` are ever called; a group DID is never resolved to
+find a host. Calling a host tells it who you are and that you use this app,
+so the client asks only once the person has turned the lookup on, or your
+PDS already lists a hosted group space (spec 02's `SpaceStore`).
+
+Header Bearer. Body JSON `{ method, params }`, only these methods and params
+(`validateGroupHostRequest`, pure; any other key is `'<method> takes no
+<key>'`):
+
+| `method` | `params` | `data` |
+|---|---|---|
+| `getActorGroups` | `{ cursor? }` (a string ≤ 4096; opaque, the backend's own) | `{ groups: [{ did, handle, displayName?, avatar?, url?, memberCount?, host }], truncated, cursor?, partial, failures: [{ host, code }] }`: every configured host, `fyi.opensocial.getActorGroups?actor=<you>&limit=100`, at most 3 pages a host (`truncated` and a `cursor` to go on when one had more), de-duplicated by DID; `host` the host's name; `partial` when a host failed (its code in `failures`), and every asked host failing is an error with the first one's code |
+| `getGroup` | `{ group }` (a DID) | `{ host, group: { did, handle, displayName?, description?, url?, avatar?, deactivated?, viewer?: { member, roles, actions } }, members?: [{ actor: { did, handle?, displayName?, avatar? }, roles }], spaces?: [{ uri, type, name?, readableBy?, writableBy?, credentialScopes? }] }` from the first configured host that has the group (`GroupNotFound` = not on that host); `members` and `spaces` only when the host shows them (to members), `spaces` only the app's exact `at://<group>/space/to.atpota.tracker.hostedGroup/self`; or `{ refused: 'unknown-host' }` when no configured host has it. Kept 60 s per (you, group) in the backend |
+| `createSpace` | `{ group }` | add the app's space to the group (`fyi.opensocial.createSpace { group, type: 'to.atpota.tracker.hostedGroup', skey: 'self', name: APP_NAME, readableBy: ['member'] }`, for a member holding `space.create`): `{ uri }`, or `{ refused }` with `unknown-host`, `deactivated` (the group is switched off), `forbidden` (the host said `Forbidden`) or `stuck` (the host says it exists but the group's index doesn't list it, after one read now and one 3 s later: half made, or removed on the group's site). Already listed is success |
+
+Answers cut down to the fields the app shows: a handle matching
+`/^[a-zA-Z0-9.-]{1,253}$/`, names ≤ 640 characters, a description ≤ 3000,
+`url` and an actor's `avatar` only as `https:` URLs without credentials, a
+group's `avatar` only as a CID-shaped string, `roles` and `actions` lists of
+strings.
+
+| Condition | Status | Body |
+|---|---|---|
+| non-POST | 405 | `{ success:false, error:'Method not allowed' }` |
+| no header | 401 | `{ success:false, error:'Missing authorization' }` |
+| session store transient failure | 503 | `{ success:false, authenticated:false, code:'VALIDATION_TRANSIENT_ERROR' }` |
+| invalid token | 401 | `{ success:false, authenticated:false }` (tagged `FRONTEND_SESSION_INVALID` by the client) |
+| spaces off, or no `GROUP_HOSTS` | 404 | `{ success:false, code:'not_configured', error:'Open Social groups are off on this server' }` |
+| more than 60 calls a minute for this account | 429 | `{ success:false, code:'rate_limited', error:'Too many calls. Try again in a minute.' }` |
+| a request the check refuses, or a cursor that isn't the backend's | 400 | `{ success:false, code:'bad-request', error }` |
+| a restore threw, or no time left (restores answer within 25 s) | 503 | `{ success:false, error:'Your session could not be checked just now. Try again.', code:'VALIDATION_TRANSIENT_ERROR' }` |
+| no OAuth session, or service auth refused your token twice (a fresh restore between) | 401 | `{ success:false, code:'OAUTH_SESSION_MISSING' }` (with `error` on the first) |
+| service auth refused on scope | 403 | `{ success:false, code:'scope' }` |
+| a host failed | 502 | `{ success:false, code }`, `code` ∈ `host-unreachable` (a timeout, a network failure, a 5xx), `host-error`, `host-auth` (the host refused the service auth), `host-misconfigured` (its `/.well-known/did.json` isn't the `did:web` of its own name, or can't be read safely), `bad-response`, `service-auth` (your PDS wouldn't mint the token) |
+| anything else | 500 | `{ success:false, code:'internal' }` |
+| an answer or a refusal | 200 | `{ success:true, data }` |
+
+The host's DID comes from `{host}/.well-known/did.json` (kept an hour) and
+must be `did:web:<the host's own name>` (a port as `%3A<port>`), so a token
+is never minted for any other audience. Hosts pass the same outbound rules
+as the space reads (§2.4.7), with a budget of 40 calls per request.
+`/spaces/read` uses the same `getGroup` read for a hosted group's roster.
+
+#### 2.4.14 Restoring the OAuth session (`backend/lib/restore.js`)
+
+Every endpoint that needs the user's OAuth session for a request
+(`/oauth/proxy`, `/oauth/session`, `/oauth/upload-blob`, `/spaces/read`,
+`/groups/host`) restores it through `restoreWithRetry`, because one empty
+restore is not "the grant is gone": a session store read that failed for a
+moment, or a refresh another instance won (the PDS rotates the refresh
+token), looks the same. Three tries (`RESTORE_ATTEMPTS`), 800 ms then
+1600 ms apart (`RESTORE_WAIT_MS × n`), each in strict mode (the network, a
+timeout or an authorization server's 5xx during a refresh is thrown, not
+answered "none"; a client that failed to initialize throws too). A wait that
+would leave under `RESTORE_MIN_LEFT_MS = 2 s` before the endpoint's own
+deadline isn't started (the proxy's 58 s; upload and group host 25 s;
+`/spaces/read` its 20 s read deadline; `/oauth/session` has none). The
+outcome:
+
+- `{ session }`: go on;
+- `{ missing: true }`, every try found none: `401 OAUTH_SESSION_MISSING`
+  (the client's `'reauth'`), or `/oauth/session`'s `200 oauthSessionMissing:
+  true`;
+- `{ transient: true }`, a try threw or the deadline left no time: `503 {
+  success: false, error: 'Your session could not be checked just now. Try
+  again.', code: 'VALIDATION_TRANSIENT_ERROR' }` (`/oauth/session` adds
+  `authenticated: false`). Never a sign-out (§2.3).
 
 ### 2.5 Native sign-in: the backend change it needs
 
@@ -954,48 +1438,55 @@ isAllowedRedirect(url) { return this.isAllowedFrontend(url) || this.isAllowedNat
 
 `backend/env.example`: `NATIVE_REDIRECT_URIS=to.atpota.tracker://oauth/callback`.
 
-**Change, `login.js`:** validate with `config.isAllowedRedirect(frontendRedirect)`
-(same 400 body otherwise). `stateData` unchanged.
-
-**Change, `lib/oauth-client.js#handleCallback`:** keep the library's appState on
-failure (today it is lost when the error is re-wrapped):
+**Change, `login.js` and `callback.js`: one line each (re-derived 2026-11-01
+from this branch's rewrite).** Both handlers now hand an `isAllowedFrontend`
+function to their pure planners, and the callback already does everything the
+earlier patch had to add: it runs `handleCallback` on an `error` param, so the
+library spends the state row and hands back the app state on its
+`OAuthCallbackError` (`lib/oauth-client.js` keeps it as `error.state`); it
+sends every error to the trip's own return address through
+`callbackFailureRedirect`; and it never waits for a replay when the request
+carries `error`. So the native change is only which addresses count:
 
 ```js
-} catch (error) {
-  const e = new Error(`Authentication failed: ${error.message}`);
-  e.appState = error && typeof error.state === 'string' ? error.state : null; // OAuthCallbackError.state
-  throw e;
-}
+// api/oauth/login.js, in handler()
+const plan = loginPlan(req.query, {
+  spacesEnabled: config.spacesEnabled,
+  frontendUrl: config.frontendUrl,
+  isAllowedFrontend: (u) => config.isAllowedRedirect(u),   // was config.isAllowedFrontend(u)
+});
+// api/oauth/callback.js, in handler()
+const isAllowedFrontend = (u) => config.isAllowedRedirect(u);  // was config.isAllowedFrontend(u)
 ```
 
-**Change, `callback.js`:**
-1. Success: accept `stateData.redirect_uri` when `config.isAllowedRedirect(…)`
-   (instead of `isAllowedFrontend`). `new URL('to.atpota.tracker://oauth/callback')`
-   parses (host `oauth`, path `/callback`) and `searchParams.set` works for
-   non-special schemes, so the existing builder yields
-   `to.atpota.tracker://oauth/callback?session=<token>&did=<did>`; keep the 302.
-   `ASWebAuthenticationSession` intercepts a redirect to its callback scheme.
-2. The `error` param branch: drop the dead `JSON.parse(params.get('state'))`
-   block (it still sits before `return res.redirect(withError(defaultFrontendUrl, …))`
-   on main) and instead let `handleCallback(params)` run (`@atproto/oauth-client@0.6.1`
-   reads and deletes the state row, then throws `OAuthCallbackError` carrying
-   `state = appState` when `error` is present). In the catch, resolve the
-   error target from `error.appState`: parse it, and when its `redirect_uri` is
-   `isAllowedNativeRedirect`, send `302 withError(redirect_uri, msg)` (the
-   handler's own helper, added in 2614341), else today's
-   `withError(defaultFrontendUrl, msg)` (web parity: a web sign-in error still
-   lands on the root, plan.md's known gap "a failed OAuth lands on the bare
-   origin"; extending this to web redirects is a separate, optional
-   improvement, and would bring the web's nonce back on its error). `msg` keeps today's
-   words: `error_description || error` for the `error`-param path, the
-   expired-link sentence for `Unknown authorization session`, else the error
-   message. Skip `callbackReplayStore.recall` when the request carries the
-   `error` param: a denial never has a completed twin, and recall would poll
-   for its full 8 s before answering. Without this change, a denied native
-   sign-in strands the auth sheet on the web app. (A user who closes the
-   sheet never reaches the callback at all: `ASWebAuthenticationSession`
-   reports `canceledLogin` to the app, and the state row expires after 1 h.)
-3. Replay: `config.isAllowedRedirect(done.redirect)`.
+That one callback line covers the three places the return address is
+checked: the success redirect, the replay (`done.redirect`) and
+`callbackFailureRedirect`. What a native trip then gets (computed with the
+exported `callbackFailureRedirect`, node 22, a stand-in `isAllowedFrontend`
+admitting the native URL):
+
+- success: `to.atpota.tracker://oauth/callback?session=<64 hex>&did=<did>`
+  (`new URL('to.atpota.tracker://oauth/callback')` parses as host `oauth`,
+  path `/callback`, and `searchParams.set` works for a non-special scheme);
+  `ASWebAuthenticationSession` intercepts a redirect to its callback scheme.
+- a denial: `to.atpota.tracker://oauth/callback?error=access_denied&error_description=Denied`.
+- the space grants refused (the sign-in asked for them): `302
+  https://<backend>/oauth/login?handle=x.test&redirect_uri=to.atpota.tracker%3A%2F%2Foauth%2Fcallback&spaces=off&fallback=scope`.
+  The sheet follows it as a browser would: login sees no `Accept:
+  application/json`, so it answers `302 authUrl` for the base scope, and the
+  trip comes back to the native redirect as usual. A login failure on that
+  second leg comes back as `…oauth/callback?error=server_error&error_description=<message>`.
+- a callback whose state is unknown (expired after an hour, or spent with no
+  outcome to replay) has no app state, so it still lands on `FRONTEND_URL`
+  with `?error=expired`, the web app inside the sheet. Nothing names the
+  native redirect then; the person closes the sheet (`canceledLogin`, an
+  `access_denied` to the app). Rare for a trip the app just started.
+
+Without the change, `login` answers a native `redirect_uri` with the 400
+(`resolveAuthURL` throws it, §5.2 row 21), and an error after consent would
+strand the sheet on the web app. (A user who closes the sheet never reaches
+the callback at all: `ASWebAuthenticationSession` reports `canceledLogin` to
+the app, and the state row expires after 1 h.)
 
 **Only the app's own sign-in completes one (required; the web's sign-in
 nonce, 2614341).** The web takes a `?session=&did=` only when the trip's
@@ -1025,8 +1516,9 @@ authentication session itself, and the port must hold to it:
    `to.atpota.tracker://oauth/callback?session=…&did=…`, and is dropped unread. The app
    registers no `CFBundleURLTypes` for the callback scheme (the auth session
    intercepts its own scheme), so another app cannot open it into the app at
-   all; the router also strips `session`, `did`, `signin` and `error` from
-   any address before routing it (00 §7 C-15, C-41).
+   all; the router also strips `session`, `did`, `signin`, `error` and
+   `error_description` from any address before routing it (00 §7 C-15,
+   C-41).
 
 The check is the session's identity, not a nonce in the URL: the
 `isAllowedNativeRedirect` above refuses a query on the native redirect, so the
@@ -1044,7 +1536,11 @@ the sheet hands that URL back as its result. The hardening below closes it.
   param matching `/^[0-9a-f]{32}$/` (and nothing else), and the §5.15 vector
   `"to.atpota.tracker://oauth/callback?x=1"` stays false. The nonce rides in the
   backend's `appState`, which the authorization server never sees, so a page
-  in the sheet cannot echo it.
+  in the sheet cannot echo it. Since this branch's callback rewrite the
+  error redirects keep the return address's query too (§2.4.2), so an
+  error would come back with the nonce as well, as the web's does, and the
+  spaces fallback's retry passes `redirect_uri` through unchanged. Still an
+  owner question (00 §8 I-10); v1 ships without it.
 - *Code exchange.* Instead of putting the token in the callback URL, the
   callback could append a one-time `code=<random>` (stored in
   `trackerapp_oauth_state` as `native:<code>` → `{ token, did }`, TTL 2 min)
@@ -1068,11 +1564,14 @@ the sheet hands that URL back as its result. The hardening below closes it.
    cancelled…").
 3. The completion handler's URL → `completeSignIn(callbackURL:attempt:)` =
    §2.2 `initialize()` step 2 in its native form (the rule above), then steps
-   3–9, with the URL's `session`, `did`, `error` query items. The backend
-   builds every one of them with `URLSearchParams` (`searchParams.set`, and
-   `withError` on both error paths since 2614341), so decode as form data:
-   `+` → space, then percent-decode (`URLComponents.queryItems` leaves `+` as
-   is).
+   3–9, with the URL's `session`, `did`, `error` and `error_description`
+   query items: `authError = error ?? description` and
+   `authErrorDescription = description` only beside an `error`, as the web
+   does (§2.2 step 2; 11's sign-in words read both). `error` is a code now
+   (`access_denied`, `expired`, `invalid_scope`, `server_error`, …), never a
+   sentence. The backend builds every param with `URLSearchParams`
+   (`searchParams.set`), so decode as form data: `+` → space, then
+   percent-decode (`URLComponents.queryItems` leaves `+` as is).
 4. The web's `redirectPath` (return to the deep link the visitor came from) is
    kept in memory across the sheet (`login(_:returnTo:)` holds it beside the
    attempt, and the app's router takes it once the sign-in completes, §3.4);
@@ -1085,14 +1584,21 @@ of the DID including the web app (open question).
 ### 2.6 The Supabase AppView (PostgREST) contract
 
 **Configuration.** `VITE_SUPABASE_URL` + `VITE_SUPABASE_ANON_KEY`; either
-missing → the AppView is "not configured" (`supabase === null`) and every
-service answers its dark value without a request. Schema `trackerapp`.
+missing, a URL that isn't `http(s)`, or a key that can't be a header value →
+the AppView is "not configured" (`supabase === null`) and every service
+answers its dark value without a request. Schema `trackerapp`. Since this
+branch the web builds a bare `@supabase/postgrest-js` `PostgrestClient` on
+`<SUPABASE_URL>/rest/v1` (not supabase-js: the app only reads), with
+`retry: false` and a `timeoutFetch` deadline (`APPVIEW_TIMEOUT_MS = 15_000`)
+that covers the request AND its whole body, also for a fetch that ignores its
+abort signal. **Every AppView read is one attempt**; past 15 s it fails as an
+`AbortError` (an error answer, `status 0`), so the screen says it didn't load
+with Try again, and the feeds read again once the device is back online.
 
-**Request shape** (supabase-js 2.108.2, verified at source):
+**Request shape** (postgrest-js 2.108.2, verified at source):
 - URL `${SUPABASE_URL}/rest/v1/<table>?<query>`.
 - Headers on every request: `apikey: <anonKey>`, `Authorization: Bearer <anonKey>`
   (the same key, whatever its format), `Accept-Profile: trackerapp` (GET/HEAD).
-  (supabase-js also sends `X-Client-Info`; optional.)
 - `.select(cols)` → `select=<cols with whitespace removed outside double quotes>`.
 - `.select(cols, { count: 'exact', head: true })` → method `HEAD`, header
   `Prefer: count=exact`; the count is `parseInt` of the part after `/` in the
@@ -1122,11 +1628,10 @@ Non-2xx → `error` = the parsed JSON body (`{ code, message, details, hint }`),
 two 404 special cases are NOT errors: a 404 whose body is a JSON ARRAY →
 `data: []`, `status: 200`; a 404 with an EMPTY body → `error: null`,
 `data: null`, `status: 204`. A thrown fetch → `error = { message: '<name>: <message>', code: '', details, hint }`,
-`status: 0`. GET/HEAD are retried up to 3 times (`DEFAULT_MAX_RETRIES`) on a
-fetch error (not an abort) or status 520/503: delay `min(1000 * 2^attempt, 30000)` ms
-(1 s, 2 s, 4 s), or for a STATUS retry `max(0, parseInt(Retry-After) || 0)`
-seconds when that header is present; header `X-Retry-Count: <n>` on retries.
-Every service checks `error` and maps to its own empty/failed answer.
+`status: 0`. **No retries** (`retry: false`): a GET that fails to fetch, or
+answers 503 or 520, is that one answer (before this branch postgrest-js retried
+it three times over 1, 2 and 4 s, so an offline read took 7 s to say it didn't
+load). Every service checks `error` and maps to its own empty/failed answer.
 
 **Numbers.** `bigint` columns (`value`, `id`, counts) arrive as JSON numbers;
 `numeric` (`SUM(value)` → `total`) arrives as a JSON number; decode
@@ -1144,24 +1649,25 @@ called by the frontend):
 
 | Object | Kind (sql) | Columns read | Filters / order / limit | Service |
 |---|---|---|---|---|
-| `trackerapp_entry_records` | table (010, +015 `auto`,`backfill`, +017 `title`, +019 `choice`,`fields`, +022 `started_at`,`ended_at`, +023 `rounds`,`opponent`,`result`) | `*` | `visibility=eq.public`, `or=(backfill.is.null,backfill.eq.false)`, `did=not.in.(…)` / `did=in.(…)` / `did=eq.`, `indexed_at=lt.<cursor>`, `order=indexed_at.desc`, `limit=40` (user feed `30`) | feed |
+| `trackerapp_feed_entries` | view (025): `trackerapp_entry_records` rows that are public and whose tracker is public now (or isn't indexed) | `*`; the Following keys read `uri,indexed_at`; the week read `uri,tracker_uri,entry_date,value,note,title,choice,fields,created_at,indexed_at` | `backfill=eq.false`, `did=not.in.(…)` / `did=in.(…)` (at most 100 a read) / `uri=in.(…)` (at most 50) / `did=eq.`, `order=indexed_at.desc,uri.desc`, the cursor (§2.8.7), `limit=40` (user feed `30`); week: `entry_date=gte.<from>`, `order=entry_date.desc,uri.desc`, `limit=1000` | feed |
 | `trackerapp_tracker_records` | table (010, +014 `source_uri`,`source_did`, +019 `input_method`,`goal`,`rating`,`vocabulary`,`fields`,`rollups`, +021 `engagement`, +022 `categories`, +023 `format`,`round_fields`,`scoring`) | enrich: `uri,name,icon,kind,input_method,unit,scale,color,fields,engagement,record`; savers: `did,handle,created_at` | enrich: `uri=in.(…)`; savers: `source_uri=eq.`, `order=created_at.desc`, `limit=12` | feed, discovery |
 | `trackerapp_like_records` | table (014) | `subject,did` / `did` | `subject=in.(…)` / `subject=eq.` | feed |
 | `trackerapp_comment_records` | table (013) | `subject,did` / `uri,did,handle,text,created_at,indexed_at` | `visibility=eq.public`, `subject=in.(…)` / `subject=eq.`, `order=indexed_at.asc` | feed |
 | `trackerapp_follow_records` | table (014) | `subject_did` / `did` / HEAD count | `did=eq.` / `subject_did=eq.`, `order=indexed_at.desc`, `limit=200`; counts: `did=eq.&subject_did=eq.` | feed |
 | `trackerapp_block_records` | table (021) | `did,subject_did` | always `or=(did.eq.<viewer>,subject_did.eq.<viewer>)` (`loadBlockEdges`) | feed |
-| `trackerapp_supporters` | table (016) | `did` (NEVER `*`: the row holds `stripe_customer`) | `status=eq.active`, `did=in.(…)` | feed, supporter |
+| `trackerapp_supporters` | table (016; since 025 anon and authenticated read only `did` and `status`, of active rows) | `did` (NEVER `*`) | `status=eq.active`, `did=in.(…)` | feed, supporter |
 | `trackerapp_tracker_discovery` | view (014): public, non-archived trackers + `save_count` | `uri,did,handle,kind,name,description,icon,unit,save_count,created_at,record` / `did,name,created_at` | `kind=eq.`, `name=ilike.%t%`, `did=eq.` / `did=in.(…)`, orders below | discovery, feed, friends |
-| `trackerapp_levels` | view (017→018→019→022→023) | `did,handle,xp,equipped_badge` | `did=eq.` (maybeSingle) / `did=in.(…)` / `order=xp.desc&limit=50` | leveling |
+| `trackerapp_levels` | view (017→018→019→022→023→025) | `did,handle,xp,equipped_badge` | `did=eq.` (maybeSingle) / `did=in.(…)` / `order=xp.desc&limit=50` | leveling |
 | `trackerapp_notifications` | table (013) | `*` (`id,key,recipient_did,type,actor_did,actor_handle,subject_uri,subject_collection,reason_uri,created_at,indexed_at,record`) | `recipient_did=eq.`, `order=indexed_at.desc`, `limit=50` | notifications |
-| `trackerapp_referrals` | view (018): `referrer_did, handle, referrals` | `referrals` / `referrer_did,handle,referrals` | `referrer_did=eq.` (maybeSingle) / `order=referrals.desc&limit=25` | referral |
-| `trackerapp_challenge_leaderboard` | MATERIALIZED view (022): `challenge_uri, participant_did, participant_handle, total, days_logged, rank_by` | `participant_did,participant_handle,total,days_logged,rank_by` | `challenge_uri=eq.`, `limit=200` (no order) | challenge |
+| `trackerapp_referrals` | view (018→025): `referrer_did, handle, referrals` | `referrals` / `referrer_did,handle,referrals` | `referrer_did=eq.` (maybeSingle) / `order=referrals.desc&limit=25` | referral |
+| `trackerapp_challenge_leaderboard` | MATERIALIZED view (rebuilt in 025, one row per challenge and DID): `challenge_uri, participant_did, participant_handle, total, days_logged, rank_by, score` | `participant_did,participant_handle,total,days_logged,rank_by` | `challenge_uri=eq.`, `order=score.desc.nullslast,participant_did.asc`, `limit=200` (so a board past the limit keeps its leaders) | challenge |
 | `trackerapp_challenge_records` | table (010, +012 `visibility`,`allowlist`, +020 `substrate`,`goal`,`template`) | `uri,did,handle,name,start_date,end_date,visibility,record` | upcoming: `visibility=eq.public&start_date=gt.<now>&order=start_date.asc&limit=24`; running: `…&start_date=lte.<now>&end_date=gte.<now>&order=start_date.desc&limit=24` | challenge |
 | `trackerapp_challenge_participant_records` | table (010) | HEAD count / `did,created_at` | `challenge_uri=eq.`; `did=in.(…)`, `order=created_at.asc`, `limit=1` | challenge |
 
 Notification `type` values: `challenge_invite | challenge_join | comment | follow | like | referral`.
 `rank_by` is `'days_logged'` when the challenge goal type is `streak`, else
-`'total'`; SUM-scorable substrates on the board: `number`, `time`, `list`.
+`'total'`; `score` is `days_logged` for a streak board, else `total`;
+SUM-scorable substrates on the board: `number`, `time`, `list`.
 The materialized view is stale until refreshed (`REFRESH MATERIALIZED VIEW CONCURRENTLY`).
 
 Backend-only (service role; never from the app): `trackerapp_oauth_sessions`,
@@ -1226,8 +1732,12 @@ dashboard: to.atpota.tracker.dashboard  dashboardWidget: to.atpota.tracker.dashb
 preferences: to.atpota.tracker.preferences  progress: to.atpota.tracker.progress
 referral: to.atpota.tracker.referral    profile: to.atpota.tracker.profile
 timer: to.atpota.tracker.timer          checkins: to.atpota.tracker.checkins
-checkin: to.atpota.tracker.checkin
+checkin: to.atpota.tracker.checkin      membership: to.atpota.tracker.membership
 ```
+
+(`membership`, new on this branch: "I joined this group", rkey `self`, written
+once into your own repo in an app-made group space you were added to; only
+the group type declares it, and it is never in the public repo.)
 
 (`checkins` is the setup singleton, rkey `self`; `checkin` is one record per
 occurrence. They differ by one letter: always use the keys.)
@@ -1266,7 +1776,10 @@ occurrence. They differ by one letter: always use the keys.)
   dataset carries NO `value` key; `title`, `note`, `choice` only when truthy;
   `fields` / `images` only when non-empty arrays; TID rkey.
 - `loadEntries` filters `r.value?.tracker === trackerUri` client-side.
-  `loadEntriesByTracker` skips entries with no `tracker`.
+  `loadEntriesByTracker` files each entry through `entryForStore` (a
+  strongRef `{ uri, cid }` tracker reads as its `uri`, and the stored value's
+  `tracker` becomes that string, so a later rewrite keeps the lexicon's
+  shape) and skips entries that name no tracker.
 - `deleteEntryForDate` recomputes the deterministic rkey.
 - `stripLinkedDone`: for each milestone with a truthy `trackerUri`, remove
   `done` and `doneAt`; others untouched; non-array input returned as is.
@@ -1287,51 +1800,275 @@ occurrence. They differ by one letter: always use the keys.)
 
 #### 2.8.2 `spaceService`
 
-- `probeSupport`: no agent or `capabilities.spaces !== true` →
-  `{ supported: false, reason: 'backend' }` (no request). Unless `force`, a
-  cached answer: memory, else stored `{ v: true }` (forever) or
-  `{ v: false, at }` younger than 24 h → `{ supported: cached, reason: cached ? null : 'pds' }`.
-  The in-memory value, once set (by a read of the stored probe or a probe),
-  has NO expiry for the process lifetime; only `resetSupportCache()` or
-  `force` clears or bypasses it. Both answers are stored as `{ v, at: Date.now() }`.
-  Else `space.listSpaces({ limit: 1 })`: ok → cache true; `looksUnsupported`
-  → cache false, `reason: 'pds'`; any other error (offline, 5xx, session) →
-  `{ supported: false, reason: null, error }` and NOTHING cached.
-- `createSpace` body: `{ type, skey? , readPolicy: readPolicy || {$type:'com.atproto.simplespace.defs#memberListPolicy'}, writePolicy: (same default), appAccess: appAccess || {$type:'com.atproto.simplespace.defs#open'} }`.
-- `updateSpace` sends only the given policies.
+The October 29 2026 alpha and Open Social groups, as built on this branch
+(`src/services/spaceService.js`). Nothing may assume a host serves spaces:
+the store probes first and degrades to the public network.
+
+**Capability probing** (`capabilityReason`, `probeSupport`):
+
+- `capabilityReason(caps)`: `caps.scopeUnknown === true` → `null` (nothing
+  known is no reason); `caps.spacesRefused` → `'refused'` (the sign-in server
+  refused the grant: signing in again won't help); `caps.spaces === true` →
+  `null`; else `caps.spacesEnv === true ? 'not-granted' : 'env-off'` (so an
+  empty object reads `'env-off'`).
+- `probeSupport(oauthClient, { force, did })`: `me = did || session.did ||
+  userDid`; no agent or no `me` → `{ supported: false, reason: null }`, no
+  request. A `capabilityReason` → `{ supported: false, reason }`, no request.
+  Unless `force`, the cache for `me`: memory, else storage
+  (`tracker-spaces-support-<did>`): `{ v: true }` forever, or `{ v: false,
+  reason: 'pds', at }` younger than 24 h; a `'scope'` answer lives in memory
+  only, for the process. A hit → `{ supported: v, reason: v ? null : reason }`.
+  Then, when the backend couldn't read the granted scope (`scopeUnknown`) and
+  nothing was cached → `{ supported: false, reason: null }`: no request,
+  nothing cached (the store then treats every type as covered and lets the
+  host say, 02). Otherwise one `space.listSpaces({ …, limit: 1 })` for a type
+  the grant covers, never unfiltered: `spaceTypes.personal !== false` →
+  `{ spaceType: personal, did: me }` (the personal grant's authority is you);
+  else `spaceTypes.group` → `{ spaceType: group }`; else
+  `spaceTypes.hostedGroup` → `{ spaceType: hostedGroup }`; else `{ supported:
+  false, reason: 'not-granted' }`, no request. The answer: success → cache
+  `{ v: true }`, `{ true, null }`; `looksUnsupported` (404, 501, or
+  `MethodNotImplemented`/`XRPCNotSupported`/`NotImplemented`) → cache `{ v:
+  false, reason: 'pds', at: now }`, `{ false, 'pds' }`; `looksScopeMissing`
+  → cache `'scope'` in memory only, `{ false, 'scope', error }`; anything else
+  (offline, a 5xx, a timeout, an expired session) → `{ false, null, error }`
+  and NOTHING cached.
+- The reasons the store words (02's `SpaceStore.reason`, 06's gate words):
+  `'env-off'`, `'not-granted'`, `'refused'`, `'pds'`, `'scope'`, or `null`
+  (unknown: offline, a transient error, an unreadable scope).
+
+**The spaces themselves:**
+
+- `listSpaces(agent, { spaceType, did })`: throws `'listSpaces needs a
+  spaceType'` without one. Pages `{ spaceType, did?, limit: 100, cursor? }`
+  (the first without `cursor`), keeping each new `uri` string once, until a
+  page has no cursor, repeats the cursor it was given, or is empty; at most
+  20 pages.
+- `getSpace` → `data || null`. `createSpace(agent, spaceType, { skey, policy
+  })`: throws `'createSpace needs a spaceType and a policy'` without a
+  `spaceType` or a `policy.$type`; body `{ spaceType, skey?, policy }`;
+  resolves `data.uri || null`. `updateSpace(agent, space, policy)` (throws
+  `'updateSpace needs a policy'`), body `{ space, policy }`: the policy is
+  replaced whole. `deleteSpace` `{ space }`. `clearMySpaceRecords(agent,
+  space, did)` → `clearRecords({ space, repo: did })` (the 120 s wait).
+- `POLICY` (01): personal `{ $type: 'com.atproto.personalspace.policy' }`;
+  group `{ $type: 'com.atproto.memberspace.policy', publishMembers: true }`
+  (everyone in it can see who else is: the owner's PDS publishes a
+  `com.atproto.memberspace.member` record per member in its repo there).
 - `ensurePersonalSpace(agent, did)`: `uri = at://${did}/space/to.atpota.tracker.personal/self`;
-  try create (skey `self`) then `putMember(created || uri, did, read+write)`
-  (its error swallowed); return `created || uri`; error code
-  `SpaceAlreadyExists` → `uri`; other errors throw.
-- `createGroupSpace`: skey = TID; `uri = created || buildSpaceUri(did, group, skey)`;
-  members = `[did, ...members not equal to did and truthy]`, each `putMember`
-  SEQUENTIALLY (an error aborts); descriptor only when `name`.
-- `writeSpaceDescriptor` record:
-  `{ $type: folder, name: String(name || '').slice(0, 200), description?: String(description).slice(0, 3000), members: [], visibility: 'unlisted', createdAt: now, updatedAt: now }`
-  via `space.putRecord({ space, repo: did, collection: folder, rkey, record })`.
-- `loadSpaceLabel`: `readSpace(space, [challenge, folder])`; first folder
-  record with a truthy `value.name` wins; else first challenge with a name;
-  else `null`.
-- `listMembers`: paged `{ space, limit: 100, cursor }` → `{ did, read: !!read, write: !!write }`.
-- `listSpaceRecords`: paged `{ space, repo: did, collection, limit: 100, cursor }`;
-  each `{ uri: \`${space}/${did}/${r.collection || collection}/${r.rkey}\`, cid, rkey, did, space, collection: r.collection || collection, value: r.value ?? null }`.
-- `loadSpaceTrackers`: per substrate, shape `{ substrate, uri, cid, rkey, space, value }`;
-  NOT sorted (unlike the public loader); a failed substrate → `onError(substrate, e)` or `[]`.
-- `loadSpaceEntriesByTracker`: group by `value.tracker`, each `byEntryTime`.
-- `loadSpaceBundle`: never throws; `failed` = NSIDs whose read failed
-  (de-duplicated, insertion order); a failed tracker substrate adds that
-  substrate's NSID.
-- `loadSpaceChallengeField(oauthClient, space, substrate)`: reads
-  `[challengeParticipant, entry, trackerCollection?]` (the tracker collection
-  only for a known substrate); participants / trackers by `collection`;
-  entries grouped by `value.tracker` and `byEntryTime`; `partial: !!out.partial`,
-  `members: out.members || []`.
+  `createSpace(personal, { skey: 'self', policy: POLICY.personal })` → its
+  uri, else `uri`; `SpaceAlreadyExists` → `uri`; other errors throw. Nobody is
+  added (its authority reads and writes it by being it).
+- `createGroupSpace(agent, did, { skey })` → `createSpace(group, { skey?,
+  policy: POLICY.group })`'s uri, else (with a `skey`) the URI built from it,
+  else `null`. No members and no descriptor here (the store's
+  `createGroupSteps` adds those step by step).
+- `writeSpaceDescriptor` record: `{ $type: folder, name: String(name ||
+  '').slice(0, 200), description?: String(description).slice(0, 3000),
+  members: [], visibility: 'unlisted', createdAt: now, updatedAt: now }` via
+  `space.putRecord({ space, repo: did, collection: folder, rkey: rkey ||
+  TID, record })`; resolves `{ rkey, value }`.
+- `loadSpaceLabel(oauthClient, space, { group })`: a hosted group →
+  `(group.displayName || group.handle || '').trim() || null` from the host's
+  view when given, else `null` (no read). An app-made group: ONE read
+  through the backend of the authority's repo only, `readAcrossMembers(space,
+  [folder, challenge], { dids: [authority] })`, keeping records whose `did`
+  is the authority (a member could write a folder too and would rename the
+  group for everyone): the first folder with a non-blank `name`, trimmed;
+  else the first challenge's name; else `null`. A failed read (a refusal
+  too) throws, so a miss is never cached as "no name".
+
+**Membership of an app-made group** (the owner's alone to change or list;
+the owner is never on the list):
+
+- `listMembers`, `putMember`, `removeMember` take `{ me }`; when `me` isn't
+  the authority of an app-made group (or `space` isn't one) they throw
+  `Object.assign(new Error('Only the person who made this group can change
+  who’s in it.'), { code: 'NotSpaceOwner' })` (`listMembers` checks only when
+  `me` is given). `putMember`/`removeMember` for the authority's own DID do
+  nothing. `listMembers`: paged `{ space, limit: 100, cursor? }` (20 pages)
+  → `[{ did, read: !!read, write: !!write }]`, each DID once. `putMember`
+  sends `{ space, did, read: true, write: true }` (the only access the app
+  gives); adding someone tells them nothing. `removeMember` closes the door
+  going forward (no new credentials; their repo leaves the writer set) and
+  cannot take back what they already read.
+- `loadGroupMembers(oauthClient, space, { me })` → `{ members: [{ did, joined,
+  owner }], partial }`; throws `'Not a group this app made'` for anything
+  but an app-made group. It first reads the published member records,
+  `readAcrossMembers(space, ['com.atproto.memberspace.member'], { dids:
+  [authority] })` (that read's `writers` is the writer set). Then:
+  - the owner (`me === authority`) takes the list from `listMembers` (a
+    failure there throws); everyone else takes it from the member records
+    whose `did` is the authority, each rkey mapped back with
+    `recordKeyToDid` (`did:web:host:8443` → `did:web:host%3A8443`), and
+    rethrows a failed read;
+  - the authority comes first, `{ did: authority, joined: true, owner: true
+    }`; then each DID once (starting `did:`), `joined` three-valued: `true`
+    (in the writer set); `false` (the whole writer set was read and they
+    aren't in it: added, hasn't joined); `null`, not known, when the writer
+    set couldn't be read (the owner's own list) or the backend cut it short
+    before them (`writersTruncated`). Non-owners keep only `joined === true`;
+    the owner sees everyone. The group page (06's `groups.js#splitMembers`)
+    puts only `false` under "Added, hasn’t joined yet" and lists `null` with
+    the people in it, the read then being partial;
+  - `partial` = the read's `partial`, or (owner) the read failing.
+
+**Your own records in a space** (through the proxy, OAuth only):
+
+- `putSpaceRecord(agent, space, did, collection, rkey, record)` →
+  `space.putRecord({ space, repo: did, collection, rkey, record })`,
+  `data || null`; `deleteSpaceRecord` → `space.deleteRecord({ space, repo,
+  collection, rkey })`.
+- `listSpaceRecords(agent, space, did, collection)` reads to the end:
+  `{ space, repo: did, collection, limit, cursor? }`, `limit` starting at
+  `SPACE_LIST_LIMIT = 1000`; loop while the answer has a cursor. A page the
+  backend couldn't hand back whole (a 413, or a 500 to 504 with no `code`
+  and `bodyless`, the platform's response cap) is asked again at half the
+  limit, floor 100 (`1000 → 500 → 250 → 125 → 100`, then the error is
+  thrown). A page that came back counts toward `SPACE_LIST_MAX_PAGES = 250`;
+  reaching it, or a host handing back the cursor it was given, stops the
+  loop and sets `truncated = true` on the returned array: what it holds was
+  read, not all there is. Any other failed page throws. Each row: `{ uri:
+  ${space}/${did}/${r.collection || collection}/${r.rkey}, cid, rkey, did,
+  space, collection: r.collection || collection, value: r.value ?? null }`.
+- `spaceReadClosedCode(err)`: `raw = err.code === 'SpaceRefused' ?
+  err.refused : err.refused || err.code || err.error`; the alpha's own
+  answers map to the app's codes (`SpaceDeleted` → `'deleted'`,
+  `AppNotAuthorized` and `InvalidClientAttestation` → `'app-refused'`, also
+  when only `err.error` names them); the result only when it is in
+  `CLOSED_SPACE_CODES` (`not-member`, `closed-to-members`, `deleted`,
+  `deactivated`, `unknown-host`, `app-refused`, `version`), else `null`. So
+  `SpaceNotFound` (the alpha tells a refused reader that too: "not a member"
+  or "not there"), `scope`, a 502 and a code this build doesn't know are all
+  `null`.
+- `spaceReadFailureKind(err)`: `'definite'` when `spaceReadClosedCode(err)`
+  names a code, when `code` or `error` is `SpaceNotFound`, or for a 404 whose
+  message matches `/space not found/i`; else `'transient'` (a 5xx, 408, 429,
+  no network, a timeout, a sign-in that doesn't cover it, a host that doesn't
+  serve spaces right now, a plain 404, an unknown refusal code, `null`). A
+  transient failure says nothing about what is there.
+- `loadSpaceTrackers(agent, did, space, { onError })`: per substrate
+  `listSpaceRecords`, shape `{ substrate, uri, cid, rkey, space, value }`, NOT
+  sorted; a failed substrate → `onError(substrate, e)` or `[]`.
+  `loadSpaceEntriesByTracker`: the entry rows through
+  `trackerService#entryForStore(…, { space })` (the public loader's
+  reading), grouped by tracker URI, each `byEntryTime`; throws on a failed
+  read. `loadSpaceFolders`: `{ uri, cid, rkey, space, value }`; throws.
+- `loadSpaceBundle(agent, did, space)` never throws. It reads, in parallel,
+  the six tracker collections, `entry` and `folder`, plus `challenge` and
+  `challengeParticipant` only in a group of either kind (a personal space's
+  type doesn't declare them). A failed collection reads as empty and is
+  named: `failed` (NSIDs in that asked order: the six substrates, entry,
+  folder, challenge, challengeParticipant), `failedWhy` (`{ [nsid]:
+  spaceReadFailureKind }`), `failedCode` (`{ [nsid]: code }`, only for a
+  definite failure that named its closed code, so the store need not ask the
+  backend which it was; the alpha's `SpaceNotFound` names none) and
+  `truncated` (NSIDs whose listing stopped before its end, in the same
+  order). Shape `{ space, trackers, entriesByTracker, folders, challenges,
+  participations, failed, failedWhy, failedCode, truncated }`; challenges and
+  participations `[]` in a personal space. Vector (node 22): `time` a 503,
+  `entry` `SpaceDeleted`, `folder` `SpaceNotFound` → `failed: [time, entry,
+  folder]`, `failedWhy: { time: 'transient', entry: 'definite', folder:
+  'definite' }`, `failedCode: { entry: 'deleted' }`, `truncated: []`.
+
+**Reads across members** (through the backend, §2.4.7):
+
+- `readAcrossMembers(oauthClient, space, collections, { dids, record })`:
+  no `readSpace` → throws `'Space reads are not available'`; a space URI that
+  isn't one of the three types → throws `{ message: 'Not one of this app’s
+  spaces', code: 'SpaceRefused', refused: 'app-refused', status: 200 }`
+  without a request. Otherwise `oauthClient.readSpace(space, collections, {
+  dids, record })` and the answer normalized (`readAnswer`): `failures` keeps
+  only object entries; `truncated = !!out.truncated`; `partial = !!out.partial
+  || truncated || failures.length > 0`, so a failure with a code this build
+  doesn't know (a newer backend's, or `refused`, a writer's own host
+  refusing) is a partial read, never a refusal of the space. Every other
+  field passes through. After the read the one `onSpaceRead` listener hears
+  `(space, null)` for an answer, `(space, refused)` for a `SpaceRefused`, and
+  nothing for any other failure (offline, a 5xx).
+- `readCutShort(out, did, collection)`: a failure for that `did` with code
+  `'truncated'` whose `collections` is absent or includes `collection`
+  (reading again won't change it); false for a timeout, an unreachable host,
+  `budget` or an unknown code.
+- `isOwnSpace(spaceUri, did)`: `groupKindOf === 'own'` and the authority is
+  `did`.
+
+**Open Social groups** (through the backend, §2.4.13):
+
+- `hostedPartFrom(view, { host, basic })`: the group row's hosted part plus
+  its roster, from `getGroup`'s answer (`basic` = the same group as
+  `getActorGroups` listed it, when it did). `did` = `view.group.did ||
+  basic.did`; `uri = hostedSpaceUri(did)`; the app's space is the entry of
+  `view.spaces` with exactly that `uri` (never one of the same type under
+  another skey). Fields: `handle`, `name` (`displayName || basic.displayName
+  || handle`, trimmed), `url` (the group's `https:` URL, else
+  `https://<handle>`), `host` (`host || view.host || basic.host`), `canAdd`
+  (`viewer.actions` includes `'space.create'`), `added` (the space is
+  listed), `private` (added, `readableBy` known and without `'public'`),
+  `open` (`readableBy` includes `'public'`), `access` (`{ readableBy,
+  writableBy, credentialScopes }` or `null`), `memberCount`
+  (`basic.memberCount`, else the roster's length, else `null`),
+  `deactivated`, `vouched` (`viewer.member`, `null` when the host gave no
+  viewer), `roster` (`[{ did, handle, name, roles, joined: true }]`, DIDs
+  only).
+- `loadHostedRoster(oauthClient, groupDid)` → `hostedPartFrom(getGroup).roster`.
+- `loadHostedGroups(oauthClient, { also = [], all = true })`: with `all`,
+  `getActorGroups {}` (its failure throws); `also` adds DIDs to read the
+  detail of even when the host doesn't list them (a hosted space your own
+  PDS lists: a group you may have left on its site, or one switched off);
+  `all: false` reads only those, without asking which groups you're in.
+  Each group's `getGroup`, at most 4 at a time: `{ ...hostedPartFrom(view, {
+  basic }), listed, detail: 'ready' }`, or on a failure the list's part with
+  `detail: 'refused'` and `refused` (a `GroupRefused`, e.g. `unknown-host`) or
+  `detail: 'error'`. Resolves `{ rows, truncated, partial }` (`partial`: a
+  configured host didn't answer, so groups of yours on it may be missing, not
+  an answer that you left them).
+- `loadHostedGroup(oauthClient, groupDid)` → `{ ...hostedPartFrom(getGroup),
+  listed: false, detail: 'ready' }` (a group page opened from a link).
+- `addAppToGroup(oauthClient, groupDid)` → `{ uri: out.uri ||
+  hostedSpaceUri(groupDid) }`; a refusal throws (`GroupRefused`, `refused:
+  'stuck'`, `'forbidden'`, `'deactivated'`, `'unknown-host'`).
+
+**The private group board** (`loadSpaceChallengeField(oauthClient, space,
+substrate)`), two reads so a big group's board doesn't pull every member's
+every entry:
+
+1. The participant records of every member: `readParticipants(space)` =
+   `readAcrossMembers(space, [challengeParticipant])`, shared by every board
+   that asks within `PART_SHARE_MS = 400` ms of the first and while it is
+   out, for the same client (a group page draws a board per challenge, and
+   boards of different substrates need the same first read: N substrates make
+   N + 1 reads, not 2N).
+2. Who counts: a participant whose `value.tracker` parses as a record in this
+   same space, written by that participant (`did` = the record's `did`), in
+   this substrate's collection. When anyone counts, one more read of `[entry,
+   <substrate collection>]` with `dids` = their sorted DIDs (or no `dids` at
+   all past `SPACE_READ_MAX_DIDS = 500`); nobody counts → no second read.
+
+Kept from the second read: records whose `did` counts; trackers whose URI's
+author is the record's `did`; entries whose `value.tracker` is in this space
+and authored by the entry's own `did` (a member can't log onto someone
+else's tracker, as the public board's SQL has `e.did = p.did`), grouped by
+tracker URI and sorted `byEntryTime`. Resolves `{ participants, trackers,
+entriesByTracker, partial, truncated, writers }`: `partial`/`truncated` when
+either read was, `writers` the first read's. A refusal or failure of either
+read throws (the board's refusal or failure).
 
 #### 2.8.3 `connectionService`
 
-- `listForeignRecords`: empty collection → `{ records: [], capped: false }`;
-  pages of 100 while a cursor exists and `pages < maxPages` (40, ≈ 4000
-  records); `records` are the raw `value`s; `capped = !!cursor` after the loop.
+- `listForeignRecords(agent, did, collection, { maxPages = 40, stopBefore = null })`:
+  empty collection → `{ records: [], capped: false, oldest: null }`; pages of
+  100 (`listRecords`' default order, newest record key first) while a cursor
+  exists and `pages < maxPages` (≈ 4000 records); `records` are the raw
+  `value`s. After each page, with `stopBefore` set and a cursor left: when the
+  page's last record's rkey is a TID whose time (`utils/connection.js#tidTime`,
+  04/05) is before `stopBefore`, the cursor is dropped and the read ends there
+  (every later record is older still: a forward sync from `connectedAt` needs
+  nothing older). `capped = !!cursor` after the loop, so it is true only when
+  the page cap stopped a read that still needed records (the store then never
+  treats a day it may have seen in part as whole: 05's `partialReadFloor`).
+  `oldest` = `{ at: tidTime(<last record's rkey>), value }` of the last record
+  read, or null.
 - `listRepoCollections`: `describeRepo({ repo: did })` → `collections || []`; error → `null`.
 - `previewConnection(agent, did, connection, scale)`: no `connection.collection`
   → `{ records: 0, entries: [], capped: false }`; else read (capped) and
@@ -1430,29 +2167,69 @@ occurrence. They differ by one letter: always use the keys.)
   `false`, not unknown; only a thrown request returns the nulls.
 - `excludeAuthors`: only when the set is non-empty:
   `did=not.in.(<dids joined by ','>)` (no quoting).
+- **The feed view and its order (this branch, `sql/025`).** The three feeds
+  read `trackerapp_feed_entries` (a public entry whose tracker is public now,
+  or isn't indexed), always `backfill=eq.false`, newest first by
+  `(indexed_at, uri)`: `order=indexed_at.desc,uri.desc` (`newestFirst`).
+  Each item carries `cursor = feedCursor(row)` = `"<indexed_at>|<uri>"` (null
+  without either); the next page passes the last item's `cursor` as
+  `before`. `parseCursor(before)`: the part before the first `|` is `at`, the
+  rest `uri`; a part holding `,` `(` `)` `"` or `\` (PostgREST logic syntax)
+  is no part (`at` bad → no cursor at all; `uri` bad → `at` alone). With both:
+  `indexed_at=lte.<at>&or=(indexed_at.lt.<at>,and(indexed_at.eq.<at>,uri.lt.<uri>))`;
+  with `at` only (a bare `indexed_at` from an older caller):
+  `indexed_at=lt.<at>`. In memory (merging Following's parts) the same order
+  is `compareNewestFirst`: `Date.parse(indexed_at)` descending (unparsable
+  = 0), then the raw `indexed_at` strings descending, then `uri` descending.
 - `loadGlobalFeed({ viewerDid, blockedDids, localOutgoing = false, … })`: no
   AppView → `[]`. Exclusion first (`loadBlockExclusion(viewerDid,
   blockedDids, { localOutgoing })`); a failed block read →
   `onError?.(thatError)`, `[]`, no entry query. Query `select=*`,
-  `visibility=eq.public`, `or=(backfill.is.null,backfill.eq.false)`,
-  `order=indexed_at.desc`, `limit`, exclusion, `indexed_at=lt.<before>` when
-  `before`. Error → `onError?.(error)`, `[]`. Throw → `onError?.(e)`, `[]`.
-- `loadFollowingFeed({ did, followees, blockedDids, localOutgoing = false, … })`:
-  no AppView → `{ items: [], followingCount: followees.filter(Boolean).length }`
-  (not de-duplicated; null followees → 0). Exclusion over `did`; a failed
-  block read → `onError`, `{ items: [], followingCount: followees.filter(Boolean).length }`
-  (the same count as the dark answer), no entry query. Targets = unique
-  truthy `followees` when non-empty, else `loadFollowingDids(did)` (no
-  `onError` passed: a failed graph read reads as no targets); minus the
-  exclusion set. None → `{ items: [], followingCount: 0 }`. Query as global
-  but `did=in.(targets)` (no exclusion clause). Error → `onError`,
-  `{ items: [], followingCount: targets.length }`. Throw → `onError`,
-  `{ items: [], followingCount: 0 }`.
+  `backfill=eq.false`, the order and cursor above, `limit`, then the
+  exclusion. Error → `onError?.(error)`, `[]`. Throw → `onError?.(e)`, `[]`.
+- `loadFollowingFeed({ did, followees, blockedDids, localOutgoing = false, … })`
+  → `{ items, followingCount, hasMore }`. `local` = the unique truthy
+  `followees`. No AppView → `{ items: [], followingCount: local.length,
+  hasMore: false }`. `known` = `local.length || null` (the count when a read
+  fails: the local list's, else unknown, never 0). Exclusion over `did`; a
+  failed block read → `onError`, `{ [], known, false }`, no entry query.
+  Targets: `local` when non-empty, else `loadFollowingDids(did, { onError })`;
+  a failed graph read → `onError`, `{ [], followingCount: null, false }`.
+  Minus the exclusion set; none → `{ [], 0, false }`. Then `followingRows`:
+  - up to `FOLLOW_CHUNK = 100` targets: one read, `select=*`,
+    `backfill=eq.false`, `did=in.(targets)`, the order, `limit`, the cursor;
+    `more` = a full page came back;
+  - more targets: per part of 100, the KEYS only (`select=uri,indexed_at`,
+    same filters, order, limit and cursor), all in parallel; any failure is
+    the read's error. The keys are merged in `compareNewestFirst` order. A
+    part that answered `limit` keys may hold older ones it didn't send, so the
+    merged list is whole only down to the newest of those parts' last keys
+    (`whole`). Then the page's own rows whole, `URI_CHUNK = 50` URIs a read
+    (`uri=in.(…)`, `backfill=eq.false`), taking keys in order up to `whole`,
+    at most two passes until `limit` rows (a row that left the feed between
+    the two reads leaves a gap the next keys fill); `more` = some part sent
+    `limit` keys, or keys are left that this page didn't take (never from how
+    many rows came back). Rows sorted `compareNewestFirst`, the first `limit`.
+  An error → `onError`, `{ [], followingCount: targets.length, false }`; a
+  throw → `onError`, `{ [], known, false }`. Else `{ items:
+  enrichEntries(rows), followingCount: targets.length, hasMore: !!more }`.
 - `loadUserFeed({ did, viewerDid, blockedDids, localOutgoing = false, …, onError })`:
   no AppView or did → `[]`; exclusion over `viewerDid`, a failed block read →
   `onError`, `[]`; the profile on either side of a block → `[]` (no entry
-  query); `did=eq.<did>` + the global filters; error or throw →
-  `onError?.(e)`, `[]`.
+  query); `select=*&did=eq.<did>&backfill=eq.false`, the order, cursor and
+  `limit`; error or throw → `onError?.(e)`, `[]`.
+- `loadUserWeek({ did, from, viewerDid, blockedDids, localOutgoing = false,
+  limit = WEEK_ROWS (1000), onError })` (new, for a profile's tiles,
+  13's `usePeopleWeek`) → `{ items, partial }`. No AppView, did or `from` →
+  `{ [], false }`; exclusion as `loadUserFeed` (a failure → `onError`, the
+  empty answer; `did` excluded → empty). One read: `select=uri,tracker_uri,
+  entry_date,value,note,title,choice,fields,created_at,indexed_at`,
+  `did=eq.`, `backfill=eq.false`, `entry_date=gte.<from>`,
+  `order=entry_date.desc,uri.desc`, `limit`. Items `{ id: uri, uri,
+  trackerUri: tracker_uri, date: entry_date, value, note: note || '', title:
+  title || '', choice: choice || '', fields: fields || null, createdAt:
+  created_at || indexed_at, indexedAt: indexed_at }` (no enrichment);
+  `partial` when `limit` rows came back.
 - `loadSupporterSet`: unique truthy; none or no AppView → empty Set;
   `select=did&status=eq.active&did=in.(…)`; failure → empty Set.
 - `enrichEntries(entries, viewer, exclude)`: drop rows by excluded `did`;
@@ -1486,7 +2263,8 @@ occurrence. They differ by one letter: always use the keys.)
   Order = the query's order (newest `indexed_at` first). `||` is JS
   truthiness: `0`, `''`, `false`, `null` all fall through (so a stored
   `scale: 0` falls to `tr.scale`).
-- Pagination: the next page passes the last item's `indexedAt` as `before`.
+- Pagination: the next page passes the last item's `cursor` (feedCursor) as
+  `before`; each enriched item carries `cursor` beside the keys above.
 - The four profile reads take `{ onError }` the same way (no AppView or did →
   their empty answer, no request, no `onError`):
   - `loadFollowingDids(did, { onError })`: `select=subject_did&did=eq.` → unique truthy; error or throw → `onError`, `[]`.
@@ -1516,7 +2294,10 @@ Every call returns, never throws. `answered` = the AppView replied; `failed` = i
 - `loadChallengeStandings(uri, { limit = 200 })`: dark → `{ rows: [], answered: false, failed: false }`;
   error or non-array → `{ rows: [], answered: false, failed: true }`; else
   the raw rows `{ participant_did, participant_handle, total, days_logged, rank_by }`
-  (scaled ints for number; seconds for time; UNORDERED: the caller ranks by `rank_by`).
+  (scaled ints for number; seconds for time), leaders first since this branch:
+  `order=score.desc.nullslast,participant_did.asc` (`score`, sql/025, is
+  `days_logged` for a streak board, else `total`), so a board past `limit`
+  keeps its top rows. The caller still ranks the rows itself by `rank_by`.
 - `countChallengePeople(uri)`: dark → `{ count: null, answered: false, failed: false }`
   (no request). HEAD count on participants (`select=challenge_uri`,
   `Prefer: count=exact`, `challenge_uri=eq.<uri>`); `n = Number(res.count)`;
@@ -1817,19 +2598,20 @@ ios/Packages/TrackerKit/Sources/TrackerKit/
     JSONBody.swift               JSONValue <-> Data helpers, lenient number/ISO-date accessors
     BFF/
       BFFClient.swift            actor: token, session, status, initialize/revalidate/signIn/signOut,
-                                 proxyCall, readSpace, uploadBlob, status stream
+                                 proxyCall, readSpace, groupHost, uploadBlob, status stream, the call deadlines
       BFFModels.swift            BFFSessionInfo, BFFCapabilities, AuthStatus, SignInReason, InitializeResult,
-                                 SignInAttempt, SessionResponse (Decodable), SpaceReadResult, SpaceReadRecord
+                                 SignInAttempt, SessionResponse (Decodable), SpaceReadResult, SpaceReadRecord,
+                                 SpaceReadFailure, SpaceRecordKey, GroupHostMethod
       SessionTokenStore.swift    protocol + InMemorySessionTokenStore
       WebAuthenticator.swift     protocol (implemented in the app with ASWebAuthenticationSession)
       AuthSession.swift          @MainActor @Observable: the useAuth.js state the UI observes
-      RepoAgent.swift            protocol RepoAgent (3 primitives) + typed extensions (repo/space/simplespace/bsky)
+      RepoAgent.swift            protocol RepoAgent (the primitives) + typed extensions (repo/space/memberspace/bsky)
       XRPCAgent.swift            struct XRPCAgent: RepoAgent over BFFClient
       AtprotoOutputs.swift       GetRecordOutput, ListRecordsOutput, WriteOutput, DescribeRepoOutput,
-                                 SpaceListRecordsOutput, ListSpacesOutput, ListMembersOutput
+                                 SpaceListRecordsOutput, SpaceMember
     AppView/
       PostgRESTQuery.swift       query builder value type (select/eq/gt/gte/lt/lte/ilike/in/not/or/order/limit/maybeSingle/head count)
-      AppViewClient.swift        executes queries; PostgRESTResponse, PostgRESTError; retries
+      AppViewClient.swift        executes queries; PostgRESTResponse, PostgRESTError; one attempt, 15 s deadline
     Public/
       HostSettings.swift         AppView URL + PLC URL overrides (KeyValueStore keys)
       PublicAppView.swift        buildXrpcUrl + GET helpers against the Bluesky AppView
@@ -1838,7 +2620,8 @@ ios/Packages/TrackerKit/Sources/TrackerKit/
     TrackerCollections.swift     NS, TrackerCollections, trackerSubstrates
     TrackerService.swift         trackerService.js (loaders, singletons, direct writes, sorts, projectPercent)
     ProjectWriteChain.swift      actor serializing mutateProject
-    SpaceService.swift           spaceService.js (+ SpaceSupportCache)
+    SpaceService.swift           spaceService.js (+ SpaceSupportCache, SpaceReadNotes, ParticipantReadShare,
+                                 the hosted-group parts, SpaceReadFailureKind)
     ConnectionService.swift      connectionService.js
     PostService.swift            postService.js
     BskyService.swift            bskyService.js
@@ -1909,7 +2692,8 @@ public struct HTTPRequest: Sendable {
   public var url: URL
   public var headers: [String: String] = [:]
   public var body: Data? = nil
-  public var timeout: TimeInterval? = nil       // the 8 s session check
+  public var timeout: TimeInterval? = nil       // a whole-call deadline (headers AND body): 8 s session check,
+                                                // 30 s proxy, 45 s space read and group host, 120 s upload and clearRecords
   public var followRedirects: Bool = true       // false only for the Stripe link-out
 }
 public struct HTTPResponse: Sendable {
@@ -1924,13 +2708,16 @@ public protocol HTTPTransport: Sendable {
 }
 public final class URLSessionTransport: HTTPTransport, @unchecked Sendable  // URLSession + a delegate for followRedirects=false
 
-// XRPCError.swift  (the shape 02-store §3.3 expects)
-public struct XRPCError: Error, Sendable, Equatable, CustomStringConvertible {
-  public var status: Int?      // nil = no response, or "Not authenticated"
-  public var code: String?     // backend code verbatim
+// XRPCError.swift  (the shape 02-store §3.3 expects; 00 §3.5 binds it)
+public struct XRPCError: Error, Sendable, Hashable, CustomStringConvertible {
+  public var status: Int?      // nil = no response, a timeout, or "Not authenticated"
+  public var code: String?     // backend code verbatim ("SpaceRefused", "GroupRefused", "TIMEOUT", …)
   public var message: String
-  public init(status: Int?, code: String?, message: String)
+  public var refused: String?  // a refusal's code (§2.3), nil otherwise
+  public var bodyless: Bool    // no JSON answer of the backend's own (§2.3)
+  public init(status: Int?, code: String?, message: String, refused: String? = nil, bodyless: Bool = false)
   public static let notAuthenticated = XRPCError(status: nil, code: nil, message: "Not authenticated")
+  public static let timeout = XRPCError(status: nil, code: "TIMEOUT", message: "The server didn’t answer in time.")
   public var isRecordNotFound: Bool   // code == "RecordNotFound" || status == 404 || message ~ /could not locate record/i
   public var description: String { message }
 }
@@ -1941,13 +2728,29 @@ public func isTransientStatus(_ s: Int) -> Bool   // s >= 500 || s == 408 || s =
 
 ```swift
 public enum SignInReason: String, Sendable, Codable { case expired, reauth }
-public struct BFFCapabilities: Codable, Sendable, Equatable { public var spaces: Bool = false }
+/// /oauth/session's `capabilities`, normalized (§1.1 normalizeCapabilities, §2.4.3). Equality is the web's
+/// JSON.stringify comparison: AuthSession re-asks the spaces store when a new answer differs.
+public struct BFFCapabilities: Codable, Sendable, Hashable {
+  public struct SpaceTypes: Codable, Sendable, Hashable { public var personal = false, group = false, hostedGroup = false
+                                                          public init() {} }
+  public var spaces = false
+  public var spaceTypes = SpaceTypes()
+  public var spacesEnv = false
+  public var spacesRefused = false
+  public var groups = false
+  public var spacesWildcard = false
+  public var groupHosts: [String] = []        // /^[a-z0-9.-]+$/i, at most 8
+  public var scopeUnknown = false             // encoded only when true; never written to the profile cache
+  public init()
+  public static func normalized(_ raw: JSONValue?) -> BFFCapabilities   // normalizeCapabilities: lenient, never throws
+}
 public struct BFFSessionInfo: Codable, Sendable, Equatable {
   public var did: String; public var sub: String
   public var handle: String?; public var displayName: String?; public var avatar: String?
 }
 public struct AuthStatus: Sendable, Equatable {
   public var offline: Bool; public var needsSignIn: Bool; public var signInReason: SignInReason?; public var session: BFFSessionInfo?
+  public var capabilities: BFFCapabilities                          // getStatus() carries it since this branch
 }
 public struct InitializeResult: Sendable, Equatable { public var authenticated: Bool; public var session: BFFSessionInfo?; public var offline: Bool? }
 /// One sign-in the app started (the web's `?signin=` nonce, held in memory instead of storage). Opaque outside TrackerKit.
@@ -1955,7 +2758,7 @@ public struct SignInAttempt: Sendable, Equatable { let id: String }   // 32 lowe
 /// The GET /oauth/session body (fields beyond these are ignored).
 struct SessionResponse: Decodable {
   var success: Bool?; var authenticated: Bool?; var oauthSessionMissing: Bool?; var code: String?; var error: String?
-  var capabilities: BFFCapabilities?
+  var capabilities: JSONValue?                                      // read through BFFCapabilities.normalized
   var user: User?; struct User: Decodable { var did: String; var handle: String?; var displayName: String?; var avatar: String? }
 }
 
@@ -1974,8 +2777,10 @@ public actor BFFClient {
   public private(set) var sessionToken: String?
   public private(set) var userDid: String?
   public private(set) var session: BFFSessionInfo?
-  public private(set) var capabilities: BFFCapabilities
-  public private(set) var authError: String?
+  public private(set) var capabilities: BFFCapabilities          // _capabilitiesFrom's rule (§2.2): a scopeUnknown answer keeps
+                                                                  // what this process confirmed for the DID, else the cached copy
+  public private(set) var authError: String?                      // the failed sign-in's code
+  public private(set) var authErrorDescription: String?           // its description, only beside a code
   public private(set) var offline: Bool
   public private(set) var needsSignIn: Bool
   public private(set) var signInReason: SignInReason?
@@ -1989,7 +2794,8 @@ public actor BFFClient {
   func completeSignIn(callbackURL: URL, attempt: SignInAttempt) async -> InitializeResult
       // internal: §2.5 "Only the app's own sign-in completes one". attempt == the one in flight →
       // spend it (none in flight afterwards); then, when scheme/host/path == config.oauthCallbackURL's,
-      // §2.2 step 2 (error → authError; session + did → setToken) and steps 3–9. A stale or unknown
+      // §2.2 step 2 (error / error_description → authError, authErrorDescription; session + did → setToken)
+      // and steps 3–9. A stale or unknown
       // attempt, or a URL that is not the callback: drop the URL unread (no token, authError unchanged,
       // no request) and return the state as it stands:
       // InitializeResult(authenticated: sessionToken != nil && session != nil, session: session, offline: offline).
@@ -1999,32 +2805,85 @@ public actor BFFClient {
   public func signOut() async
 
   public func proxyCall(_ method: HTTPMethod, _ nsid: String, params: QueryItems = [],
-                        body: JSONObject? = nil, atprotoProxy: String? = nil) async throws -> JSONValue
-  public func readSpace(space: String, collections: [String], dids: [String]? = nil) async throws -> SpaceReadResult
+                        body: JSONObject? = nil, atprotoProxy: String? = nil,
+                        timeout: TimeInterval = BFFClient.proxyTimeout) async throws -> JSONValue
+  public func readSpace(space: String, collections: [String], dids: [String]? = nil,
+                        record: SpaceRecordKey? = nil) async throws -> SpaceReadResult      // a refusal throws (§2.3)
+  public func groupHost(_ method: GroupHostMethod, params: JSONObject = [:]) async throws -> JSONValue   // data, or [:] when null
   public func uploadBlob(_ bytes: Data, encoding: String?) async throws -> JSONValue   // returns data (`{ blob }`)
+  public static let sessionCheckTimeout: TimeInterval = 8, proxyTimeout: TimeInterval = 30,
+                    spaceReadTimeout: TimeInterval = 45, uploadTimeout: TimeInterval = 120,
+                    clearRecordsTimeout: TimeInterval = 120
 
   public nonisolated var agent: XRPCAgent { get }
 }
 ```
 
 Implementation notes (all §2.2/§2.3 rules hold verbatim):
-- `failure(status:body:fallback:)` reproduces `_failure` and calls the
-  sign-in setter (which yields on `statusUpdates` only on a change).
+- `failure(status:body:fallback:)` reproduces `_failure` (the `authenticated:
+  false` tag, the two sign-in codes, `bodyless`) and calls the sign-in setter
+  (which yields on `statusUpdates` only on a change). A 503 never touches the
+  sign-in state.
+- Deadlines: every call except the session check runs inside one deadline
+  that covers the request and the whole body (the web's `fetchJson`): race
+  `transport.send` against `Task.sleep(for:)` in a task group and cancel the
+  loser; set `HTTPRequest.timeout` to the same value so `URLSession` doesn't
+  stop first with another error, and map a `URLError.timedOut` to the same
+  outcome. Past it, throw `XRPCError.timeout` (status nil, code `"TIMEOUT"`),
+  which the store retries. `/oauth/session` keeps its 8 s abort and the
+  offline path (§2.2 step 6).
 - `proxyCall` GET: `URL = backend + "/oauth/proxy" + ("?" + JSEncoding.formQuery(params) when non-empty)`,
   headers `Authorization`, `X-XRPC-Method`, optional `X-Atproto-Proxy`; POST:
   `Content-Type: application/json`, body `body ?? [:]`. Decode the reply as
-  JSON (non-JSON → `[:]`); `!(200..<300) || success == false` → throw the
-  failure; else `noteSuccess()` (clears `.reauth`; when offline, starts a
-  detached `revalidate()`), return `data["data"] ?? .null`.
-- `uploadBlob`: `{ blob: bytes.base64EncodedString(), encoding: encoding ?? "application/octet-stream" }`.
+  JSON (non-JSON → `[:]`, `bodyless`); `!(200..<300) || success == false` →
+  throw the failure; else `noteSuccess()` (clears `.reauth`; when offline,
+  starts a detached `revalidate()`), return `data["data"] ?? .null`.
+- `readSpace`: `POST backend + "/spaces/read"`, JSON `{ space, collections,
+  dids? (only when given), record? (only when given) }`, within 45 s. A
+  failure as above (fallback `Space read failed (<status>)`); then
+  `data.refused` (a non-empty string) → throw `XRPCError(status: 200, code:
+  "SpaceRefused", message: "Space read refused", refused: <code>)`; `data` not
+  an object or without a `records` array → `XRPCError(status: 200, code:
+  "SpaceReadMalformed", message: "Space read gave no records")`; else
+  `noteSuccess()` and decode `SpaceReadResult` leniently (below).
+- `groupHost`: `POST backend + "/groups/host"`, JSON `{ method, params }`,
+  within 45 s; fallback `Group host call failed (<status>)`; `data.refused` →
+  `XRPCError(status: 200, code: "GroupRefused", message: "Group host
+  refused", refused: <code>)`; else `noteSuccess()` and `data ?? [:]`.
+- `uploadBlob`: `{ blob: bytes.base64EncodedString(), encoding: encoding ?? "application/octet-stream" }`, within 120 s.
 - `signOut`: best-effort POST `/oauth/logout`, then local clears and yield.
-- The 8 s timeout applies only to `/oauth/session`.
 - Single-flight `revalidate`: store `Task<AuthStatus, Never>?`; callers await
   the same task; clear it when done.
 - The attempt in flight is one `SignInAttempt?` on the actor, never written to
   `KeyValueStore` or the Keychain: a sign-in the app did not start in this
   process cannot complete. `signOut` clears it too. Tests reach the internal
   methods with `@testable import TrackerKit`.
+
+```swift
+// BFFModels.swift (space reads and group hosts)
+public struct SpaceRecordKey: Sendable, Hashable, Codable { public var did: String; public var collection: String; public var rkey: String
+                                                            public init(did: String, collection: String, rkey: String) }
+public struct SpaceReadRecord: Sendable, Hashable, Codable {
+  public var uri: String; public var did: String; public var collection: String; public var rkey: String
+  public var cid: String?; public var value: JSONObject?
+}
+public struct SpaceReadFailure: Sendable, Hashable, Codable {
+  public var did: String?; public var code: String?; public var collections: [String]?   // codes kept verbatim, known or not
+}
+public struct SpaceReadResult: Sendable, Hashable, Codable {
+  public var space: String?
+  public var records: [SpaceReadRecord]
+  public var writers: [String]            // the backend's `writers` (was `members` before this branch)
+  public var partial: Bool                // as sent; SpaceService.readAcrossMembers makes it agree with the rest
+  public var truncated: Bool
+  public var writersTruncated: Bool
+  public var failures: [SpaceReadFailure] // non-object entries dropped while decoding
+}
+public enum GroupHostMethod: String, Sendable { case getActorGroups, getGroup, createSpace }
+```
+
+Decoding is lenient, as the JS reads it: a missing array is `[]`, a missing
+boolean `false`, a record without a `value` object keeps `value == nil`.
 
 ```swift
 public protocol WebAuthenticator: Sendable {
@@ -2041,13 +2900,15 @@ public final class AuthSession {     // hooks/useAuth.js
   public private(set) var isAuthenticated = false
   public private(set) var session: BFFSessionInfo?
   public private(set) var authError: String?
+  public private(set) var authErrorDescription: String?    // beside authError, for 11's signInErrorWords(code, description)
   public private(set) var offline = false
   public private(set) var needsSignIn = false
   public private(set) var signInReason: SignInReason?
+  public private(set) var capabilities: BFFCapabilities?   // nil signed out; what this session's sign-in covers (§2.4.3)
   public var hadSession: Bool { get }                       // kv "tracker-had-session" == "1"
   public let client: BFFClient
   public init(client: BFFClient, web: any WebAuthenticator, kv: any KeyValueStore, coordinator: any SignOutCoordinator)
-  public func start() async                                 // ensureInit + watchClient (status stream → state; offline→online triggers spaces refresh via coordinator)
+  public func start() async                                 // ensureInit + watchClient + the early sign-in (below)
   public var signedOut: Bool { isReady && !isAuthenticated } // useSignedOut: false while the session resolves (11 §2.15)
   public private(set) var returnTo: String?                 // the page a completed sign-in lands on; see the note below
   public func takeReturnTo() -> String?                     // the router reads it once after a sign-in; nil afterwards
@@ -2064,7 +2925,10 @@ public final class AuthSession {     // hooks/useAuth.js
 public protocol SignOutCoordinator: Sendable {
   @MainActor func settleLocalClock() -> Bool                // store
   @MainActor func resetAfterSignOut() async                 // resetTrackers(forgetSnapshot) + resetSpaces(forgetCache) + device.settleSignOut (reminders removed)
-  @MainActor func spacesNeedRefresh()                       // refreshSpaces after leaving offline
+  @MainActor func spacesNeedRefresh()                       // refreshSpaces: after leaving offline, or when the capabilities changed
+  @MainActor func holdLoadsUntilAnswered() -> @MainActor (Bool) -> Void   // 02's holdLoadsUntil: no load reads or writes until
+                                                            // the returned closure is called with the session's answer
+  @MainActor func resetAfterEarlySignIn() async             // the early sign-in was wrong: resetTrackers() + resetSpaces(), caches kept
 }
 public struct SignOutResult: Sendable, Equatable { public var ok: Bool; public var reason: String? }   // reason "clock"
 ```
@@ -2072,6 +2936,37 @@ public struct SignOutResult: Sendable, Equatable { public var ok: Bool; public v
 The 60 s discard-clock confirmation window and its toast text are the
 store/screens spec's (`useAuth.js#signOutEverywhere`); `AuthSession.logout`
 follows it exactly.
+
+**`start()`** (`useAuth.js#ensureInit`, `watchClient`, `signInEarly`,
+`settleEarly`, from this branch's store hardening):
+1. Watch `client.statusUpdates`. While authenticated, each status replaces
+   `offline`, `needsSignIn`, `signInReason`, `session` (kept when the status
+   has none) and `capabilities`; when this one left offline, or its
+   capabilities differ from the ones held (`!=`, the web's `JSON.stringify`
+   compare), call `coordinator.spacesNeedRefresh()`.
+2. **The early sign-in.** A device signed in before is taken as signed in at
+   once, on the profile and capabilities it last confirmed, while
+   `/oauth/session` answers, so the snapshot paints first. Only when there is
+   a saved token for the active DID, the path monitor isn't unsatisfied, the
+   client holds no session yet, and the profile cache has a `session` whose
+   `did` is that DID (`BFFClient.restoreEarly() -> (session, capabilities)?`,
+   internal: it restores the token and sets the client's capabilities to the
+   cached copy, normalized, with no request). Then: `hold =
+   coordinator.holdLoadsUntilAnswered()`; `isReady = true`, `isAuthenticated
+   = true`, that `session` and `capabilities`, `authError = nil`, every flag
+   false. (The web also skips it for a sign-in coming back; on iOS the launch
+   reads no URL, so that case doesn't arise.)
+3. `await client.initialize()`; `rememberSession(authenticated)`; apply the
+   result: `isReady`, `isAuthenticated`, `session`, `authError`,
+   `authErrorDescription`, and `offline`, `needsSignIn`, `signInReason` and
+   `capabilities` only when authenticated (else false/nil).
+4. After an early sign-in: `hold(authenticated)`. Not authenticated (the
+   session was over) → `await coordinator.resetAfterEarlySignIn()`.
+   Authenticated with capabilities that differ from the early ones →
+   `coordinator.spacesNeedRefresh()` (the spaces store probed on the
+   cached ones).
+5. A throw from `initialize` (it shouldn't) reads as signed out with
+   `authError = error.message`, and releases an early hold with `false`.
 
 `login(_:returnTo:)` is the web's `login(handle, { redirectPath })` (11 §11:
 `auth.login(cleanHandle(handle), returnTo:)`; the sign-in prompt calls it
@@ -2109,8 +3004,12 @@ final class KeychainTokenStore: SessionTokenStore {
 ```swift
 public protocol RepoAgent: Sendable {
   func query(_ nsid: String, params: QueryItems, atprotoProxy: String?) async throws -> JSONValue   // GET via proxy
-  func procedure(_ nsid: String, input: JSONObject) async throws -> JSONValue                       // POST via proxy
+  func queryOrdered(_ nsid: String, params: QueryItems, atprotoProxy: String?) async throws -> OrderedJSON   // 00 C-33
+  func procedure(_ nsid: String, input: JSONObject, timeout: TimeInterval?) async throws -> JSONValue     // POST via proxy; nil = 30 s
   func uploadBlob(_ bytes: Data, encoding: String?) async throws -> JSONValue                       // { blob }
+}
+public extension RepoAgent {
+  func procedure(_ nsid: String, input: JSONObject) async throws -> JSONValue { try await procedure(nsid, input: input, timeout: nil) }
 }
 public struct XRPCAgent: RepoAgent { let client: BFFClient }
 
@@ -2129,17 +3028,18 @@ public extension RepoAgent {
   func getRecord(repo: String, collection: String, rkey: String) async throws -> GetRecordOutput
   func listRecords(repo: String, collection: String, limit: Int = 100, cursor: String? = nil) async throws -> ListRecordsOutput
   func describeRepo(repo: String) async throws -> [String]?          // collections
-  // com.atproto.space
+  // com.atproto.space (the Oct 29 alpha): your own repo in a space, and the spaces you own
   func spacePutRecord(space: String, repo: String, collection: String, rkey: String, record: JSONObject) async throws -> JSONObject?
   func spaceDeleteRecord(space: String, repo: String, collection: String, rkey: String) async throws
   func spaceGetRecord(space: String, repo: String, collection: String, rkey: String) async throws -> JSONObject?
-  func spaceListRecords(space: String, repo: String, collection: String, limit: Int = 100, cursor: String? = nil) async throws -> SpaceListRecordsOutput
-  func listSpaces(limit: Int, cursor: String? = nil, type: String? = nil) async throws -> (uris: [String], cursor: String?)
-  // com.atproto.simplespace
-  func createSpace(_ input: JSONObject) async throws -> String?      // data.uri
-  func updateSpace(_ input: JSONObject) async throws
+  func spaceListRecords(space: String, repo: String, collection: String, limit: Int = 1000, cursor: String? = nil) async throws -> SpaceListRecordsOutput
+  func spaceClearRecords(space: String, repo: String) async throws  // procedure(…, timeout: BFFClient.clearRecordsTimeout)
+  func listSpaces(spaceType: String, did: String? = nil, limit: Int = 100, cursor: String? = nil) async throws -> (uris: [String], cursor: String?)
+  func createSpace(spaceType: String, skey: String? = nil, policy: JSONObject) async throws -> String?   // data.uri
+  func updateSpace(space: String, policy: JSONObject) async throws
   func deleteSpace(space: String) async throws
-  func getSpace(space: String) async throws -> JSONObject?
+  func getSpace(space: String) async throws -> JSONObject?           // { uri, policy }, the owner only
+  // com.atproto.memberspace (an app-made group you own)
   func putMember(space: String, did: String, read: Bool, write: Bool) async throws
   func removeMember(space: String, did: String) async throws
   func listMembers(space: String, limit: Int = 100, cursor: String? = nil) async throws -> (members: [SpaceMember], cursor: String?)
@@ -2149,8 +3049,15 @@ public extension RepoAgent {
 public struct SpaceMember: Sendable, Equatable, Codable { public var did: String; public var read: Bool; public var write: Bool }
 ```
 
+There is no `com.atproto.simplespace` extension and nothing that reaches
+`getDelegationToken`, `getSpaceCredential`, `getServiceAuth` or any method the
+proxy refuses (§2.4.5): the port must not add them. `listSpaces` always names
+its `spaceType` (the proxy refuses an unfiltered call).
+
 Test double: `FakeRepoAgent` (an in-memory repo per collection with TID-ish
-ordering and cursors, scripted errors) in the test support target.
+ordering and cursors, scripted errors, an in-memory space repo per space that
+refuses an unfiltered `listSpaces` as typed grants do) in the test support
+target.
 
 ### 3.6 AppView (PostgREST)
 
@@ -2189,7 +3096,7 @@ public struct PostgRESTResponse: Sendable {
 }
 public struct AppViewClient: Sendable {
   public init?(config: AppConfig, transport: any HTTPTransport)          // nil when not configured (supabase === null)
-  public func execute(_ q: PostgRESTQuery) async -> PostgRESTResponse    // never throws; retries GET/HEAD per §2.6
+  public func execute(_ q: PostgRESTQuery) async -> PostgRESTResponse    // never throws; ONE attempt within 15 s (body included), §2.6
 }
 ```
 
@@ -2286,6 +3193,9 @@ public enum TrackerSort {                                  // exported comparato
 }
 public func stripLinkedDone(_ milestones: [JSONValue]) -> [JSONValue]
 public func projectPercent(_ project: JSONObject?, resolveDone: ((JSONObject) -> Bool?)? = nil) -> Double
+public func entryTrackerUri(_ value: JSONObject?) -> String?                      // trackerService.js#entryTrackerUri
+public func entryForStore(uri: String, cid: String?, rkey: String?, value: JSONObject,
+                          space: String? = nil) -> (tracker: String, entry: RepoRecord)?   // #entryForStore; nil = names no tracker
 // ONE module-global chain (JS `_projectWriteChain`). An actor alone does NOT serialize:
 // it is re-entrant at every `await`, so a plain `func run(op) { try await op() }`
 // interleaves two runs (verified with swiftc 6.4.1: a-read, b-read, b-write, a-write).
@@ -2305,57 +3215,138 @@ actor ProjectWriteChain {
 }
 // (compiled with -swift-version 6 -strict-concurrency=complete on Linux; two concurrent runs log a-read, a-write, b-read, b-write)
 
-// SpaceService.swift
-public enum SpaceProbeReason: String, Sendable { case backend, pds }
+// SpaceService.swift (spaceService.js; §2.8.2)
+public enum SpaceProbeReason: String, Sendable, Codable { case envOff = "env-off", notGranted = "not-granted", refused, pds, scope }
 public struct SpaceProbe: Sendable, Equatable { public var supported: Bool; public var reason: SpaceProbeReason?; public var error: XRPCError? }
-public actor SpaceSupportCache {      // memory + kv "tracker-spaces-support" {v, at}
+public enum SpaceSupportAnswer: Sendable, Equatable { case yes, no(SpaceProbeReason, at: Date) }   // .no(.pds) or .no(.scope)
+public actor SpaceSupportCache {      // memory + kv "tracker-spaces-support-<did>" ({v:true} | {v:false,reason:"pds",at})
   public init(kv: any KeyValueStore, now: @escaping @Sendable () -> Date)
-  public func cached() -> Bool?; public func store(_ v: Bool); public func reset()
+  public func cached(did: String) -> SpaceSupportAnswer?      // yes forever; .no(.pds) under 24 h; .no(.scope) this process only
+  public func store(_ answer: SpaceSupportAnswer, did: String) // .no(.scope) is never written to kv
+  public func reset(did: String?)                             // nil = every DID; also removes the old key "tracker-spaces-support"
 }
+public actor SpaceReadNotes {         // spaceService.js#onSpaceRead: the one listener (SpaceStore sets it)
+  public init()
+  public func listen(_ fn: (@Sendable (_ space: String, _ refused: String?) -> Void)?)
+  func note(_ space: String, _ refused: String?)
+}
+actor ParticipantReadShare {          // readParticipants: one participants read per space within 400 ms, while it is out
+  func participants(_ space: String, read: @escaping @Sendable () async throws -> SpaceReadResult) async throws -> SpaceReadResult
+}
+public enum SpaceReadFailureKind: String, Sendable, Codable { case definite, transient }
+public struct SpaceRecordPage: Sendable, Equatable { public var records: [SpaceRecord]; public var truncated: Bool }
+public struct GroupMember: Sendable, Hashable, Codable {   // a membersBySpace entry (02's SpaceStore holds them)
+  public var did: String; public var joined: Bool?; public var owner: Bool
+  public var handle: String?; public var name: String?; public var roles: [String]
+}
+public struct GroupMembersRead: Sendable, Equatable { public var members: [GroupMember]; public var partial: Bool }
+public struct HostedAccess: Sendable, Hashable, Codable { public var readableBy: [String]?; public var writableBy: [String]?; public var credentialScopes: [JSONValue]? }
+public enum HostedDetail: String, Sendable, Codable { case ready, refused, error }
+public struct HostedGroupPart: Sendable, Hashable, Codable {   // hostedPartFrom (+ listed/detail/refused from loadHostedGroups)
+  public var did: String?; public var uri: String?; public var handle: String?; public var name: String
+  public var url: String?; public var host: String?
+  public var canAdd: Bool; public var added: Bool
+  public var isPrivate: Bool          // JS `private` (a Swift keyword; 00 §5)
+  public var isOpen: Bool             // JS `open`
+  public var access: HostedAccess?; public var memberCount: Int?; public var deactivated: Bool
+  public var vouched: Bool?           // the host listed you as a member; nil = it didn't say
+  public var roster: [GroupMember]
+  public var listed: Bool = false; public var detail: HostedDetail = .ready; public var refused: String? = nil
+}
+public struct HostedGroupsRead: Sendable, Equatable { public var rows: [HostedGroupPart]; public var truncated: Bool; public var partial: Bool }
 public struct SpaceService: Sendable {
-  public init(agent: any RepoAgent, client: BFFClient, cache: SpaceSupportCache, ids: any IDSource, clock: any StoreClock)
-  public func probeSupport(capabilities: BFFCapabilities, hasAgent: Bool, force: Bool = false) async -> SpaceProbe
-  public func listSpaces(type: String? = nil) async throws -> [String]
+  public init(agent: any RepoAgent, client: BFFClient, cache: SpaceSupportCache, notes: SpaceReadNotes,
+              ids: any IDSource, clock: any StoreClock)
+  public static let listLimit = 1000, listMaxPages = 250, readMaxDids = 500   // SPACE_LIST_LIMIT, SPACE_LIST_MAX_PAGES, SPACE_READ_MAX_DIDS
+  // capability
+  public static func looksUnsupported(_ e: any Error) -> Bool
+  public static func looksScopeMissing(_ e: any Error) -> Bool
+  public static func capabilityReason(_ caps: BFFCapabilities) -> SpaceProbeReason?
+  public func probeSupport(capabilities: BFFCapabilities, did: String?, force: Bool = false) async -> SpaceProbe
+  public func resetSupportCache(did: String? = nil) async
+  // spaces
+  public func listSpaces(spaceType: String, did: String? = nil) async throws -> [String]
   public func getSpace(_ space: String) async throws -> JSONObject?
-  public func createSpace(type: String, skey: String? = nil, readPolicy: JSONObject? = nil, writePolicy: JSONObject? = nil, appAccess: JSONObject? = nil) async throws -> String?
-  public func updateSpace(_ space: String, readPolicy: JSONObject?, writePolicy: JSONObject?, appAccess: JSONObject?) async throws
+  public func createSpace(spaceType: String, skey: String? = nil, policy: JSONObject) async throws -> String?
+  public func updateSpace(_ space: String, policy: JSONObject) async throws
   public func deleteSpace(_ space: String) async throws
+  public func clearMySpaceRecords(_ space: String, did: String) async throws
   public func ensurePersonalSpace(did: String) async throws -> String
-  public func createGroupSpace(did: String, name: String?, description: String?, members: [String]) async throws -> String
+  public func createGroupSpace(did: String, skey: String? = nil) async throws -> String?
   public func writeSpaceDescriptor(did: String, space: String, name: String?, description: String?, rkey: String? = nil) async throws -> (rkey: String, value: JSONObject)
-  public func loadSpaceLabel(_ space: String) async throws -> String?
-  public func listMembers(_ space: String) async throws -> [SpaceMember]
-  public func putMember(_ space: String, did: String, read: Bool = true, write: Bool = true) async throws
-  public func removeMember(_ space: String, did: String) async throws
+  public func loadSpaceLabel(_ space: String, group: HostedGroupPart? = nil) async throws -> String?
+  // an app-made group's members
+  public func listMembers(_ space: String, me: String? = nil) async throws -> [SpaceMember]
+  public func putMember(_ space: String, did: String, me: String) async throws          // read and write; never the owner
+  public func removeMember(_ space: String, did: String, me: String) async throws
+  public func loadGroupMembers(_ space: String, me: String?) async throws -> GroupMembersRead
+  // your own records in a space
   public func putSpaceRecord(space: String, did: String, collection: String, rkey: String, record: JSONObject) async throws -> JSONObject?
   public func deleteSpaceRecord(space: String, did: String, collection: String, rkey: String) async throws
-  public func getSpaceRecord(space: String, did: String, collection: String, rkey: String) async throws -> JSONObject?
-  public func listSpaceRecords(space: String, did: String, collection: String) async throws -> [SpaceRecord]
-  public func readAcrossMembers(space: String, collections: [String], dids: [String]? = nil) async throws -> SpaceReadResult
-  public static func isOwnSpace(_ spaceUri: String, did: String) -> Bool
-  public func loadSpaceTrackers(did: String, space: String, onError: (@Sendable (Substrate, Error) -> [RepoRecord])? = nil) async -> [RepoRecord]
+  public func listSpaceRecords(space: String, did: String, collection: String) async throws -> SpaceRecordPage
+  public static func spaceReadClosedCode(_ e: any Error) -> String?
+  public static func spaceReadFailureKind(_ e: (any Error)?) -> SpaceReadFailureKind
+  public func loadSpaceTrackers(did: String, space: String, onError: (@Sendable (Substrate, any Error) -> [RepoRecord])? = nil) async -> [RepoRecord]
   public func loadSpaceEntriesByTracker(did: String, space: String) async throws -> [String: [RepoRecord]]
   public func loadSpaceFolders(did: String, space: String) async throws -> [RepoRecord]
-  public func loadSpaceBundle(did: String, space: String) async -> SpaceBundle   // 02-store's type; failed as an ordered, de-duplicated [String]
-  public func loadSpaceChallengeField(space: String, substrate: String) async throws -> SpaceChallengeField
+  public func loadSpaceBundle(did: String, space: String) async -> SpaceBundle   // never throws (00 §3.7's shape)
+  // reads across members (the backend)
+  public func readAcrossMembers(space: String, collections: [String], dids: [String]? = nil,
+                                record: SpaceRecordKey? = nil) async throws -> SpaceReadResult      // partial made to agree
+  public static func readCutShort(_ out: SpaceReadResult, did: String, collection: String) -> Bool
+  public static func isOwnSpace(_ spaceUri: String, did: String?) -> Bool
+  public func loadSpaceChallengeField(space: String, substrate: Substrate) async throws -> SpaceChallengeField
+  // Open Social groups (the backend)
+  public static func hostedPartFrom(_ view: JSONObject, host: String? = nil, basic: JSONObject? = nil) -> HostedGroupPart
+  public func loadHostedRoster(groupDid: String) async throws -> [GroupMember]
+  public func loadHostedGroups(also: [String] = [], all: Bool = true) async throws -> HostedGroupsRead
+  public func loadHostedGroup(groupDid: String) async throws -> HostedGroupPart
+  public func addAppToGroup(groupDid: String) async throws -> String   // the space URI
 }
 public struct SpaceRecord: Sendable, Equatable, Codable { public var uri: String; public var cid: String?; public var rkey: String; public var did: String; public var space: String; public var collection: String; public var value: JSONValue? }
-public struct SpaceReadRecord: Sendable, Equatable, Codable { public var did: String; public var collection: String; public var rkey: String; public var cid: String?; public var uri: String; public var value: JSONValue? }
-public struct SpaceReadResult: Sendable, Equatable, Codable { public var space: String?; public var records: [SpaceReadRecord]; public var members: [String]; public var partial: Bool; public var failures: [Failure]
-  public struct Failure: Sendable, Equatable, Codable { public var did: String; public var error: String } }
-public struct SpaceChallengeField: Sendable, Equatable { public var participants: [SpaceReadRecord]; public var trackers: [SpaceReadRecord]; public var entriesByTracker: [String: [SpaceReadRecord]]; public var partial: Bool; public var members: [String] }
-let unsupportedSpaceCodes: Set<String> = ["MethodNotImplemented", "InvalidRequest", "XRPCNotSupported", "NotImplemented"]
-func looksUnsupported(_ e: Error) -> Bool
+public struct SpaceChallengeField: Sendable, Equatable {
+  public var participants: [SpaceReadRecord]; public var trackers: [SpaceReadRecord]
+  public var entriesByTracker: [String: [SpaceReadRecord]]
+  public var partial: Bool; public var truncated: Bool
+  public var writers: [String]        // the first read's (was `members`)
+}
+```
 
+Porting notes for `SpaceService`:
+- Every rule is §2.8.2's. The web's module-level state becomes the two
+  actors: `SpaceSupportCache` (the probe) and `SpaceReadNotes` (the
+  `onSpaceRead` listener; `readAcrossMembers` awaits `notes.note(space,
+  nil)` after an answer and `notes.note(space, refused)` after a
+  `SpaceRefused`, and nothing after another failure), plus
+  `ParticipantReadShare` (stores `(at, Task)` per space; a call within
+  400 ms of the stored one, while its task is out, awaits that task; the
+  entry is dropped when its task settles).
+- `NotSpaceOwner`: throw `XRPCError(status: nil, code: "NotSpaceOwner",
+  message: "Only the person who made this group can change who’s in it.")`
+  (U+2019), as the JS throws a coded Error without a status, so the store's
+  `retryable` would keep it queued were it ever an op (it isn't: membership
+  is network only).
+- `loadGroupMembers`' `joined` is three-valued: `true`, `false`, `nil` (not
+  known: the writer set couldn't be read, or was cut short before them).
+  Never coerce `nil` to `false` (the group page lists `nil` with the people
+  in it and only `false` as "Added, hasn’t joined yet", 06, 13).
+- `readAcrossMembers` on a URI that isn't one of the three types throws
+  `XRPCError(status: 200, code: "SpaceRefused", message: "Not one of this
+  app’s spaces", refused: "app-refused")` without a request.
+
+```swift
 // ConnectionService.swift
 public struct ConnectionService: Sendable {
   public static let page = 100, defaultMaxPages = 40
   public init(agent: any RepoAgent)
-  public func listForeignRecords(did: String, collection: String?, maxPages: Int = 40) async throws -> (records: [JSONValue], capped: Bool)
+  public func listForeignRecords(did: String, collection: String?, maxPages: Int = 40, stopBefore: Date? = nil) async throws -> ForeignRecordsPage
   public func listRepoCollections(did: String) async -> [String]?
   public func previewConnection(did: String, connection: JSONObject, scale: Int = 0) async throws -> ConnectionPreview   // 02-store's type: records count, entries, capped
   public func fetchSampleFields(did: String, collection: String?) async -> SampleFields
 }
+public struct ForeignRecordsPage: Sendable, Equatable { public var records: [JSONValue]; public var capped: Bool
+  public var oldest: ForeignOldest? }                 // the last record read
+public struct ForeignOldest: Sendable, Equatable { public var at: Date?; public var value: JSONValue }   // `at`: its TID key's time, nil when not a TID
 public struct SampleFields: Sendable, Equatable { public var sample: JSONValue?; public var fields: [FieldPath]; public var count: Int? }   // FieldPath {path, preview} from utils/connection
 
 // PostService.swift
@@ -2387,7 +3378,8 @@ public struct FriendsService: Sendable {
 }
 
 // FeedService.swift
-public struct FeedItem: Sendable, Hashable, Codable, Identifiable { /* every key of §2.8.7, JS names; value/goal/rating/fields/fieldSchema/images as JSONValue */ }
+public struct FeedItem: Sendable, Hashable, Codable, Identifiable { /* every key of §2.8.7, JS names (`cursor` included); value/goal/rating/fields/fieldSchema/images as JSONValue */ }
+public struct FeedWeekItem: Sendable, Hashable, Codable, Identifiable { /* loadUserWeek's keys: id, uri, trackerUri, date, value, note, title, choice, fields, createdAt, indexedAt */ }
 public struct Relationship: Sendable, Equatable { public var viewerFollowsOwner: Bool?; public var ownerFollowsViewer: Bool? }
 public struct ThreadComment: Sendable, Equatable, Codable { public var uri: String; public var did: String; public var handle: String?; public var text: String?; public var createdAt: String? }
 public struct Engagement: Sendable, Equatable { public var likeCount: Int; public var likedByMe: Bool; public var comments: [ThreadComment] }
@@ -2400,8 +3392,11 @@ public struct FeedService: Sendable {
   public func loadBlockExclusion(viewerDid: String?, extra: [String] = [], localOutgoing: Bool = false, onError: ReadFailure? = nil) async -> Set<String>
   public func loadRelationship(viewerDid: String?, ownerDid: String?) async -> Relationship
   public func loadGlobalFeed(viewerDid: String?, blockedDids: [String] = [], localOutgoing: Bool = false, limit: Int = 40, before: String? = nil, onError: ReadFailure? = nil) async -> [FeedItem]
-  public func loadFollowingFeed(did: String?, followees: [String]? = nil, blockedDids: [String] = [], localOutgoing: Bool = false, limit: Int = 40, before: String? = nil, onError: ReadFailure? = nil) async -> (items: [FeedItem], followingCount: Int)
+  public func loadFollowingFeed(did: String?, followees: [String]? = nil, blockedDids: [String] = [], localOutgoing: Bool = false, limit: Int = 40, before: String? = nil, onError: ReadFailure? = nil) async -> (items: [FeedItem], followingCount: Int?, hasMore: Bool)   // nil count = unknown
   public func loadUserFeed(did: String?, viewerDid: String?, blockedDids: [String] = [], localOutgoing: Bool = false, limit: Int = 30, before: String? = nil, onError: ReadFailure? = nil) async -> [FeedItem]
+  public func loadUserWeek(did: String?, from: String?, viewerDid: String?, blockedDids: [String] = [], localOutgoing: Bool = false, limit: Int = 1000, onError: ReadFailure? = nil) async -> (items: [FeedWeekItem], partial: Bool)
+  public static func feedCursor(indexedAt: String?, uri: String?) -> String?     // "<indexed_at>|<uri>"; `before` takes the last item's
+  public static let followChunk = 100, uriChunk = 50, weekRows = 1000
   public func loadSupporterSet(_ dids: [String?]) async -> Set<String>
   public func loadFollowingDids(_ did: String?, onError: ReadFailure? = nil) async -> [String]
   public func loadFollowerDids(_ did: String?, limit: Int = 200, onError: ReadFailure? = nil) async -> [String]
@@ -2624,7 +3619,7 @@ public struct AppVersion: Sendable, Equatable { public var version: String; publ
 5. **Public hosts**: `HostSettings`, `PublicAppView`, `IdentityResolver`.
 6. **AppView**: `PostgRESTQuery`, `AppViewClient` (§5.4).
 7. **TrackerService** + `LiveStoreServices` → unblocks the store spec.
-8. **ConnectionService**, **SpaceService** (needs `readSpace`), **PostService**.
+8. **ConnectionService**, **SpaceService** (needs `readSpace` and `groupHost`), **PostService**.
 9. **Social reads**: `BskyService` → `LevelingService` + `UserLevelCache` →
    `FeedService` → `NotificationService`; then `ChallengeService`,
    `DiscoveryService`, `FriendsService`, `ReferralService`,
@@ -2661,6 +3656,8 @@ exact unless marked.
 | getProfiles `["did:plc:a", "did:web:ex.com"]` query | `actors=did%3Aplc%3Aa&actors=did%3Aweb%3Aex.com` |
 | `BFFClient.loginURL(handle: "alice.bsky.social")` (callback `to.atpota.tracker://oauth/callback`) | `<backend>/oauth/login?handle=alice.bsky.social&redirect_uri=to.atpota.tracker%3A%2F%2Foauth%2Fcallback` |
 | uploadBlob body for bytes `[0,1,2,250,251,252,253,254,255]`, no encoding | `{"blob":"AAEC+vv8/f7/","encoding":"application/octet-stream"}` |
+| `readSpace(space: "at://did:plc:owner/space/to.atpota.tracker.group/3kgroup", collections: ["to.atpota.tracker.entry"], dids: ["did:plc:a"], record: (did:plc:a, to.atpota.tracker.entry, 3k))` | `POST <backend>/spaces/read`, headers `Authorization: Bearer <t>`, `Content-Type: application/json`, body `{"space":"at://did:plc:owner/space/to.atpota.tracker.group/3kgroup","collections":["to.atpota.tracker.entry"],"dids":["did:plc:a"],"record":{"did":"did:plc:a","collection":"to.atpota.tracker.entry","rkey":"3k"}}` (no `dids`/`record` keys when not given) |
+| `groupHost(.getActorGroups)` | `POST <backend>/groups/host`, body `{"method":"getActorGroups","params":{}}` |
 
 ### 5.2 BFF state machine (`BFFClientTests`)
 
@@ -2671,11 +3668,15 @@ Each row: stored state → scripted `/oauth/session` → expected result and sta
    `{ success, authenticated: true, oauthSessionMissing: false, capabilities: { spaces: true }, user: { did: "did:plc:x", handle: "x.test", displayName: "X", avatar: "a", followersCount: 3 } }`
    → `{ authenticated: true, offline: false }`; `tokens.token(for: "did:plc:x") == "abc"`, `activeDid == "did:plc:x"`;
    `session == { did: "did:plc:x", sub: "did:plc:x", handle: "x.test", displayName: "X", avatar: "a" }`;
-   `capabilities.spaces == true`; profile cache key `tracker-backend-profile-did:plc:x` written; `authError == nil`.
-3. `completeSignIn(…?error=access_denied, attempt: beginSignIn())` with no stored token → `{ authenticated: false }`, `authError == "access_denied"`, no session request.
-   `…?error=This+sign-in+link+has+expired` → `authError == "This sign-in link has expired"` (form decoding).
+   `capabilities == BFFCapabilities.normalized({ spaces: true })` (an older backend's answer: `spaceTypes` personal and group true,
+   hostedGroup false, `spacesEnv` true, the rest false, `groupHosts` []); profile cache key `tracker-backend-profile-did:plc:x`
+   written with those capabilities; `authError == nil`.
+3. `completeSignIn(…?error=access_denied, attempt: beginSignIn())` with no stored token → `{ authenticated: false }`, `authError == "access_denied"`,
+   `authErrorDescription == nil`, no session request. `…?error=invalid_scope&error_description=Unable+to+retrieve+space+declarations` →
+   `authError == "invalid_scope"`, `authErrorDescription == "Unable to retrieve space declarations"` (form decoding);
+   `…?error_description=x+y` alone → `authError == "x y"`, `authErrorDescription == nil`.
 4. The same with a stored valid token → authenticated, `authError == nil` (stale error dropped).
-5. Stored token, `isKnownOffline() == true` → `{ authenticated: true, offline: true }`, NO request; session from cache when `cache.session.did == did`, else `{ did, sub: did }`; capabilities from cache or `{ spaces: false }`.
+5. Stored token, `isKnownOffline() == true` → `{ authenticated: true, offline: true }`, NO request; session from cache when `cache.session.did == did`, else `{ did, sub: did }`; capabilities `normalized(cache.capabilities)`, all false without a copy.
 6. Stored token, transport throws → offline as 5. Statuses 500, 503 (`VALIDATION_TRANSIENT_ERROR`), 408, 429 → offline as 5.
 7. 401 `{ code: "FRONTEND_SESSION_INVALID", authenticated: false }` → `{ authenticated: false, session: nil }`; token AND active pointer removed; `userDid` still `"did:plc:x"`; profile cache kept.
 8. 200 `{ authenticated: false }` → as 7.
@@ -2683,14 +3684,19 @@ Each row: stored state → scripted `/oauth/session` → expected result and sta
 10. `revalidate()`: 401 `{ code: "OAUTH_SESSION_MISSING" }` → `offline false, needsSignIn true, .reauth`, one yield; 401 without code → `.expired`; 400 → `.expired`; 503 or a thrown request → no change, no yield; 200 authenticated → applied, one yield; two concurrent calls → ONE request, both get the same status; no token → returns the status without a request.
 11. `proxyCall` 401 `{ success: false, error: "Invalid or expired session", code: "FRONTEND_SESSION_INVALID" }` → throws `XRPCError(status: 401, code: "FRONTEND_SESSION_INVALID", message: "Invalid or expired session")`; `needsSignIn/.expired`; one yield. The same failure again → no second yield.
 12. `readSpace` 401 `{ success: false, authenticated: false }` → `XRPCError(401, "FRONTEND_SESSION_INVALID", "Space read failed (401)")`, `.expired`.
-13. `proxyCall` 401 `{ code: "SESSION_EXPIRED" }` → `XRPCError(401, "SESSION_EXPIRED", …)`, sign-in state unchanged.
+    `readSpace` 401 `{ success: false, error: "Missing authorization" }` → `XRPCError(401, nil, "Missing authorization")`, sign-in state
+    unchanged. `groupHost` 401 `{ success: false, code: "OAUTH_SESSION_MISSING" }` → `XRPCError(401, "OAUTH_SESSION_MISSING",
+    "Group host call failed (401)")`, `.reauth`. `groupHost` 403 `{ success: false, code: "scope" }` → `XRPCError(403, "scope", …)`, unchanged.
+13. `proxyCall` 401 `{ code: "SESSION_EXPIRED" }` → `XRPCError(401, "SESSION_EXPIRED", …)`, sign-in state unchanged (no endpoint sends
+    that code since this branch; the row pins the rule for any other 401 code).
 14. `proxyCall` 200 while `.reauth` → cleared to nil (yield); while `.expired` → stays.
 15. `proxyCall` 200 while offline → a `/oauth/session` request follows (revalidate).
 16. `proxyCall` 400 `{ success: false, error: "Could not locate record: at://did:plc:x/to.atpota.tracker.profile/self", code: "RecordNotFound" }` → `isRecordNotFound == true`.
-17. `proxyCall` 502 with an HTML body → `XRPCError(502, nil, "Proxy call failed (502)")`.
+17. `proxyCall` 502 with an HTML body → `XRPCError(502, nil, "Proxy call failed (502)", bodyless: true)`; 502
+    `{ success: false, error: "Upstream failed", code: "UpstreamFailure" }` → `bodyless == false`.
 18. `proxyCall` 200 `{ success: false, error: "x" }` → throws `XRPCError(200, nil, "x")`.
 19. `proxyCall` with no token → `XRPCError.notAuthenticated` (status nil), no request.
-20. `signOut()` → one `POST <backend>/oauth/logout` with the Bearer; then token, pointer and profile cache removed, session nil, capabilities `{ spaces: false }`, all flags false, one yield. A thrown logout request still clears everything.
+20. `signOut()` → one `POST <backend>/oauth/logout` with the Bearer; then token, pointer and profile cache removed, session nil, capabilities `BFFCapabilities()` (all false), all flags false, one yield. A thrown logout request still clears everything.
 21. `resolveAuthURL` with `Accept: application/json` → `200 { authUrl }` → that URL; `400 { error: "Invalid redirect_uri. Must be an allowed frontend URL." }` → throws with that message (native redirect missing from `NATIVE_REDIRECT_URIS`).
 22. Only the app's own sign-in completes one (§2.5). With no stored token: `a = beginSignIn()`, `b = beginSignIn()`,
     `completeSignIn(to.atpota.tracker://oauth/callback?session=abc&did=did:plc:x, attempt: a)` → `{ authenticated: false }`, no token stored,
@@ -2707,12 +3713,41 @@ Each row: stored state → scripted `/oauth/session` → expected result and sta
     `authError == "access_denied"`, no token, `signedOut == true`, `takeReturnTo() == nil`; `returnTo: "//evil.example"` → signed in,
     `takeReturnTo() == nil`. `AuthSession` has no member taking a URL (the app target cannot complete a sign-in from `onOpenURL`).
 
+26. Never a sign-out on 503: `proxyCall`, `readSpace`, `groupHost` and `uploadBlob` answered 503 `{ success: false, authenticated: false,
+    code: "VALIDATION_TRANSIENT_ERROR" }` → each throws `XRPCError(503, "VALIDATION_TRANSIENT_ERROR", "<fallback> (503)")`, no yield,
+    `needsSignIn == false`; `initialize` answered 503 → offline as row 5.
+27. Refusals throw (status 200): `readSpace` → `{ success: true, data: { space, refused: "not-member" } }` → `XRPCError(200,
+    "SpaceRefused", "Space read refused", refused: "not-member")`; `{ success: true, data: { space } }` (no records) →
+    `XRPCError(200, "SpaceReadMalformed", "Space read gave no records", refused: nil)`; `groupHost` → `{ success: true, data: {
+    refused: "stuck" } }` → `XRPCError(200, "GroupRefused", "Group host refused", refused: "stuck")`; `groupHost` → `{ success:
+    true, data: null }` → `[:]`. `readSpace` and `groupHost` answers that came back call `noteSuccess` (a `.reauth` clears).
+28. Deadlines: a transport that never answers → `proxyCall` throws `XRPCError.timeout` (status nil, code `"TIMEOUT"`, message
+    `The server didn’t answer in time.`) at 30 s; `readSpace` and `groupHost` at 45 s; `uploadBlob` and `spaceClearRecords` at
+    120 s; headers that came with a body that stalls count the same (one deadline). `RetryableTests` keeps the op.
+29. Capabilities that couldn't be read: after row 2 (known capabilities confirmed for `did:plc:x`), `revalidate()` answered 200 with
+    `capabilities: { spaces: null, spaceTypes: { personal: null, group: null, hostedGroup: null }, spacesEnv: true, groups: null,
+    groupHosts: ["opensocial.fyi"], scopeUnknown: true }` → `capabilities` unchanged and the profile cache's copy unchanged. A fresh
+    client whose cache holds known capabilities and whose first answer is that unknown one → the cached copy. No cache at all →
+    `normalized(answer)`: everything false, `spacesEnv` true, `groupHosts ["opensocial.fyi"]`, `scopeUnknown` true, and the profile
+    cache is written without `capabilities`.
+30. `normalized`: `nil` → all false, `groupHosts []`; `{ spaces: true, spaceTypes: { personal: true, group: true, hostedGroup: false },
+    groups: true }` → `groups == false` (no hostedGroup); `{ spaces: true, groupHosts: ["opensocial.fyi", "bad host!", 7] }` →
+    `groupHosts == ["opensocial.fyi"]`.
+31. The early sign-in (`AuthSession.start`): a stored token for `did:plc:x`, a cached profile `{ session: { did: "did:plc:x", … },
+    capabilities }`, online → before any answer `isAuthenticated == true`, that session, `capabilities` the cached ones, and
+    `holdLoadsUntilAnswered` called once; the session then answers 401 `FRONTEND_SESSION_INVALID` → the hold's closure gets `false`,
+    `resetAfterEarlySignIn` runs, `isAuthenticated == false`. Answered 200 with other capabilities → the closure gets `true` and
+    `spacesNeedRefresh` runs once. With `isKnownOffline() == true`, or a cached session for another DID → no early sign-in.
+
 ### 5.3 Store contract (`RetryableTests`, shared with 02-store)
 
 `XRPCError` cases the store must classify (online): `(nil, nil, "x")` → retry;
 `(401, "FRONTEND_SESSION_INVALID")`, `(401, "OAUTH_SESSION_MISSING")`,
 `(503, "VALIDATION_TRANSIENT_ERROR")`, `(500, nil)`, `(429, nil)`, `(408, nil)` → retry;
-`(400, "InvalidRequest")`, `(401, "SESSION_EXPIRED")`, `(403, nil)`, `(404, nil)` → drop.
+`(nil, "TIMEOUT")` → retry; `(200, "SpaceRefused")` → drop unless it is a held space op (02);
+`(400, "InvalidRequest")`, `(401, "SESSION_EXPIRED")`, `(403, nil)`, `(404, nil)` → drop. A space op answered
+`(400, "ScopeMissingError")`, `(403, "InsufficientScope")`, `(501, "MethodNotImplemented")`, `(501, nil)` or
+`(403, nil, "Missing required scope …")` is held, not dropped (02's `holdsSpaceOp`).
 
 ### 5.4 PostgREST requests (`PostgRESTQueryTests`)
 
@@ -2722,8 +3757,10 @@ Exact `queryString` (the part after `/rest/v1/<table>?`), produced by
 
 | Query | Method | Query string |
 |---|---|---|
-| global feed, `before`, exclusion `{did:plc:a, did:plc:b}` | GET | `select=*&visibility=eq.public&or=%28backfill.is.null%2Cbackfill.eq.false%29&order=indexed_at.desc&limit=40&did=not.in.%28did%3Aplc%3Aa%2Cdid%3Aplc%3Ab%29&indexed_at=lt.2026-10-18T19%3A20%3A00.123456%2B00%3A00` |
-| following feed, `in` `["did:plc:a","did:plc:b","did:plc:a","x,y"]` | GET | `select=*&visibility=eq.public&or=%28backfill.is.null%2Cbackfill.eq.false%29&did=in.%28did%3Aplc%3Aa%2Cdid%3Aplc%3Ab%2C%22x%2Cy%22%29&order=indexed_at.desc&limit=40` |
+| global feed (`trackerapp_feed_entries`), `before` = `2026-10-18T19:20:00.123456+00:00\|at://did:plc:a/to.atpota.tracker.entry/3k`, exclusion `{did:plc:a, did:plc:b}` | GET | `select=*&backfill=eq.false&limit=40&order=indexed_at.desc%2Curi.desc&indexed_at=lte.2026-10-18T19%3A20%3A00.123456%2B00%3A00&or=%28indexed_at.lt.2026-10-18T19%3A20%3A00.123456%2B00%3A00%2Cand%28indexed_at.eq.2026-10-18T19%3A20%3A00.123456%2B00%3A00%2Curi.lt.at%3A%2F%2Fdid%3Aplc%3Aa%2Fto.atpota.tracker.entry%2F3k%29%29&did=not.in.%28did%3Aplc%3Aa%2Cdid%3Aplc%3Ab%29` |
+| following feed (≤ 100 targets), `in` `["did:plc:a","did:plc:b","did:plc:a","x,y"]` | GET | `select=*&backfill=eq.false&did=in.%28did%3Aplc%3Aa%2Cdid%3Aplc%3Ab%2C%22x%2Cy%22%29&limit=40&order=indexed_at.desc%2Curi.desc` |
+| following keys (one part of a longer list), a bare `indexed_at` cursor | GET | `select=uri%2Cindexed_at&backfill=eq.false&did=in.%28did%3Aplc%3Aa%29&limit=40&order=indexed_at.desc%2Curi.desc&indexed_at=lt.2026-10-18T19%3A20%3A00.123456%2B00%3A00` |
+| challenge standings | GET | `select=participant_did%2Cparticipant_handle%2Ctotal%2Cdays_logged%2Crank_by&challenge_uri=eq.at%3A%2F%2Fdid%3Aplc%3Ao%2Fto.atpota.tracker.challenge%2F3c&order=score.desc.nullslast%2Cparticipant_did.asc&limit=200` |
 | block exclusion (both directions), viewer `did:plc:viewer` | GET | `select=did%2Csubject_did&or=%28did.eq.did%3Aplc%3Aviewer%2Csubject_did.eq.did%3Aplc%3Aviewer%29` |
 | relationship count | HEAD + `Prefer: count=exact` | `select=*&did=eq.did%3Aplc%3Aviewer&subject_did=eq.did%3Aplc%3Ao` |
 | discovery, kind time, search "read", popular | GET | `select=uri%2Cdid%2Chandle%2Ckind%2Cname%2Cdescription%2Cicon%2Cunit%2Csave_count%2Ccreated_at%2Crecord&kind=eq.time&name=ilike.%25read%25&order=save_count.desc%2Ccreated_at.desc&limit=60` |
@@ -2735,7 +3772,7 @@ Responses (`AppViewClientTests`):
 - maybeSingle: `[]` → `data == nil`, no error; `[row]` → `row`; `[a, b]` → `error.code == "PGRST116"`, `status == 406`, `data == nil`.
 - 400 `{ "code": "42703", "message": "column trackerapp_levels.xpp does not exist" }` → that error, `data == nil`.
 - transport failure → `status == 0`, `error.code == ""`.
-- GET answered 503, 503, 503, 503 → 4 attempts (delays 1 s, 2 s, 4 s; `X-Retry-Count: 1…3`), then the 503 error; `Retry-After: 2` → a 2 s wait. A POST is never retried (none is sent).
+- GET answered 503 → ONE attempt, the 503 error (no retries since this branch: `retry: false`); a transport that stalls after the headers → `status == 0`, an abort error, at 15 s.
 - No URL or key → `AppViewClient(config:…) == nil`.
 
 ### 5.5 `TrackerService`
@@ -2764,17 +3801,94 @@ Responses (`AppViewClientTests`):
 
 ### 5.6 `SpaceService`
 
-- `looksUnsupported`: status 404 → true; 501 → true; `code: "MethodNotImplemented"` at 400 → true; message `"Unknown XRPC method: com.atproto.space.listSpaces"` → true; `"Not Implemented"` → true; `(401, "FRONTEND_SESSION_INVALID")` → false; `(nil, nil, "The network connection was lost.")` → false.
-- `probeSupport(capabilities: {spaces:false})` → `{ false, .backend }`, no request; stored `{v:false, at: now − 23 h}` → `{ false, .pds }`, no request; `at: now − 25 h` → probes; probe 501 → stores `{v:false}`, `.pds`; probe 503 → `{ false, nil, error }`, nothing stored; probe 200 → stores `{v:true}`; `force: true` skips the cache.
-- `listSpaceRecords(space: "at://did:plc:a/space/to.atpota.tracker.group/3kg", did: "did:plc:b", collection: "to.atpota.tracker.entry")` with a record `{ rkey: "3k", cid: "c", value: {a:1} }` (no collection) → `{ uri: "at://did:plc:a/space/to.atpota.tracker.group/3kg/did:plc:b/to.atpota.tracker.entry/3k", cid: "c", rkey: "3k", did: "did:plc:b", space: <space>, collection: "to.atpota.tracker.entry", value: {a:1} }`; a record without `value` → `value == nil`.
-- `ensurePersonalSpace(did: "did:plc:x")`: createSpace throws code `SpaceAlreadyExists` → `"at://did:plc:x/space/to.atpota.tracker.personal/self"`; createSpace body `{ type: "to.atpota.tracker.personal", skey: "self", readPolicy: {$type:"com.atproto.simplespace.defs#memberListPolicy"}, writePolicy: {same}, appAccess: {$type:"com.atproto.simplespace.defs#open"} }`; a failing putMember is swallowed.
-- `loadSpaceLabel`: records `[challenge {name:"League"}, folder {name:""}, folder {name:"Family"}]` → `"Family"`; `[challenge {name:"League"}]` → `"League"`; `[]` → `nil`.
-- `writeSpaceDescriptor(name: 250 × "a")` → `name` has 200 UTF-16 units; record has `members: []`, `visibility: "unlisted"`.
-- `loadSpaceBundle` with the entry read failing and the `time` tracker read failing → `failed == ["to.atpota.tracker.time", "to.atpota.tracker.entry"]` order of failure, de-duplicated; `entriesByTracker == [:]`.
+Every row was computed by driving `src/services/spaceService.js` with fake
+agents and clients in node 22 (the space `S` below is
+`at://did:plc:owner/space/to.atpota.tracker.group/3kgroup`, `ME` `did:plc:me`).
+
+- `looksUnsupported`: status 404 → true; 501 → true; `(400, "MethodNotImplemented")` → true; `(400, "InvalidRequest")` → **false**;
+  `(500, nil, "Unknown XRPC method")` → false; `(nil, nil, "offline")` → false. `looksScopeMissing`: `(403, "ScopeMissingError")`,
+  `(400, "InsufficientScope")`, `(403, nil, "Missing required scope \"space:…\"")` → true; `(403, nil, "Forbidden")` → false.
+- `capabilityReason`: `{}` → `.envOff`; `{ scopeUnknown: true, spacesEnv: false }` → nil; `{ spacesRefused: true, spacesEnv: true }`
+  → `.refused`; `{ spaces: true }` → nil; `{ spaces: false, spacesEnv: true }` → `.notGranted`.
+- `probeSupport`, capabilities `spaces: true`, types personal and group, spacesEnv true:
+  - a fresh DID → one `listSpaces(spaceType: "to.atpota.tracker.personal", did: <did>, limit: 1)`; 200 → `{ true, nil }`, stored
+    `{"v":true}`; the same DID again → no request, `{ true, nil }`.
+  - `spaceTypes.personal == false`, group true → the probe is `(spaceType: "to.atpota.tracker.group", limit: 1)` with no `did`; only
+    hostedGroup → `(spaceType: "to.atpota.tracker.hostedGroup", limit: 1)`; none → `{ false, .notGranted }`, no request.
+  - probe 501 → `{ false, .pds }`, stored `{"v":false,"reason":"pds","at":<ms>}`; a stored `.pds` 23 h old → no request; 25 h → probes.
+  - probe `(403, "ScopeMissingError")` → `{ false, .scope, error }`, nothing in storage (memory only).
+  - probe 503 → `{ false, nil, error }`, nothing stored. `{ spaces: false, spacesEnv: false }` → `{ false, .envOff }`, no request.
+  - `{ scopeUnknown: true, spacesEnv: true }` with nothing cached → `{ false, nil }`, no request, nothing stored; with a stored
+    `{"v":true}` → `{ true, nil }`, no request. `force: true` skips the cache (not the capability gate).
+- `listSpaces(spaceType: personal, did: ME)` over pages `{ spaces: [a, b], cursor: "c1" }`, `{ spaces: [b, c], cursor: "c1" }` →
+  `[a, b, c]` in two requests (`limit 100`, the second with `cursor c1`, then the repeated cursor stops it). With no `spaceType` →
+  throws `listSpaces needs a spaceType`.
+- `listSpaceRecords(space: S, did: ME, collection: "to.atpota.tracker.entry")`, pages: 1 `{ records: [{ rkey: "3k1", cid: "c1", value:
+  {a:1} }, { collection: "x.y.z", rkey: "3k2", cid: "c2" }], cursor: "k1" }`; 2 and 3 a bodyless 500; 4 `{ records: [{ rkey: "3k3",
+  cid: "c3", value: {b:2} }], cursor: "k1" }` → requests with `limit` 1000, 1000 (`cursor k1`), 500, 250; rows `S/did:plc:me/
+  to.atpota.tracker.entry/3k1` (value `{a:1}`), `S/did:plc:me/x.y.z/3k2` (collection `x.y.z`, value nil), `…/3k3`; `truncated == true`
+  (the repeated cursor). Every page a 413 → limits `1000, 500, 250, 125, 100`, then throws the 413. A host that always sends a new
+  cursor → exactly 250 page requests, `truncated == true`.
+- `spaceReadClosedCode`: `SpaceRefused`/`deleted` → `"deleted"`; `SpaceRefused`/`scope` → nil; code `SpaceDeleted` → `"deleted"`;
+  `AppNotAuthorized` → `"app-refused"`; `InvalidClientAttestation` → `"app-refused"`; `SpaceNotFound` → nil;
+  `SpaceRefused`/`brand-new` → nil; a 502 → nil. `spaceReadFailureKind`: `SpaceDeleted` → `.definite`; `SpaceNotFound` → `.definite`;
+  404 `"Space not found"` → `.definite`; 404 `"Not Found"` → `.transient`; `ScopeMissingError` → `.transient`; `TIMEOUT` →
+  `.transient`; `SpaceRefused`/`unsupported` → `.transient`; nil → `.transient`.
+- `loadSpaceBundle(did: ME, space: S)` with `time` a 503, `entry` `SpaceDeleted`, `folder` `SpaceNotFound`, `number` one record →
+  asked (once each) the six substrates, entry, folder, challenge, challengeParticipant; `failed == [time, entry, folder]` (full NSIDs),
+  `failedWhy == { time: .transient, entry: .definite, folder: .definite }`, `failedCode == { entry: "deleted" }`, `truncated == []`,
+  one tracker `{ substrate: number, uri: S/did:plc:me/to.atpota.tracker.number/r1, cid: "c", rkey: "r1", space: S, value: { name:
+  "Run" } }`. The personal space `at://did:plc:me/space/to.atpota.tracker.personal/self` → only the eight tracker, entry and folder
+  collections are asked.
+- `readAcrossMembers` normalizes: `{ partial: false, truncated: false, failures: [{ did: "did:plc:x", code: "brand-new" }] }` →
+  `partial == true`, the failure kept verbatim; `{ partial: false, truncated: true }` → `partial == true`; `failures: [nil, 3, { did:
+  "a", code: "timeout" }]` → `[{ did: "a", code: "timeout" }]`, `partial == true`; a space of another type
+  (`at://did:plc:x/space/com.example.other/self`) → throws `(200, "SpaceRefused", refused: "app-refused")` with no request; no
+  `readSpace` → throws `Space reads are not available`. The notes listener hears `(S, nil)` after an answer, `(S, "not-member")` after
+  that refusal, and nothing after a 502.
+- `readCutShort`: `[{ did: a, code: truncated, collections: [c1] }]` → `(a, c1)` true, `(a, c2)` false; `[{ did: a, code: truncated }]`
+  → `(a, c2)` true; `[{ did: a, code: timeout, collections: [c1] }]` → false.
+- `loadGroupMembers(S)`, the read answering member records (all in the authority's repo `did:plc:owner`) with rkeys `did:plc:mira`,
+  `did:web:host.example:8443`, `did:plc:notjoined`, plus one in `did:plc:mira`'s repo (rkey `did:plc:sneak`, ignored), and `writers:
+  [did:plc:mira, did:web:host.example%3A8443]`; the owner's `listMembers` answering mira, notjoined and the owner:
+  - as `did:plc:mira` → `[{ owner, joined, owner: true }, { did:plc:mira, joined: true }, { did:web:host.example%3A8443, joined: true }]`,
+    `partial: false`;
+  - as the owner → `[owner, { did:plc:mira, true }, { did:plc:notjoined, false }]`;
+  - the read failing (502): as the owner → the same three with mira and notjoined `joined: nil`, `partial: true`; as mira → throws.
+  - a read with `writersTruncated: true` (and `partial: true`) → as the owner, notjoined `joined: nil`, `partial: true`; as mira, notjoined left out.
+- `loadSpaceChallengeField(space: S, substrate: .number)`, participants a (tracker `S/did:plc:a/to.atpota.tracker.number/t1`), b (the
+  same tracker: a's, so b doesn't count) and c (a list tracker) → the first read `collections [challengeParticipant]` with no `dids`;
+  the second `[entry, to.atpota.tracker.number]` with `dids [did:plc:a]`; `trackers == [S/did:plc:a/to.atpota.tracker.number/t1]`;
+  that tracker's entries in `byEntryTime` order (`2026-10-01` before `2026-10-02`); `partial == true` (the second read's); `writers ==
+  [a, b, c]`; three participants. `substrate: .time` with nobody counting → one read only, no trackers.
+- `hostedPartFrom(view)` for `group { did: did:plc:grp, handle: rainshadow-riders.opensocial.fyi, displayName: "Rainshadow Riders",
+  viewer: { member: true, roles: [member], actions: [space.create] } }`, `members [{ actor: { did: did:plc:mira, handle: mira.test,
+  displayName: " Mira " }, roles: [admin] }, { actor: { did: "not-a-did" } }]`, `spaces [{ uri: at://did:plc:grp/space/
+  to.atpota.tracker.hostedGroup/self, readableBy: [member] }]`, host `opensocial.fyi` → `uri` that URI, `name "Rainshadow Riders"`, `url
+  https://rainshadow-riders.opensocial.fyi`, `canAdd`, `added`, `isPrivate`, `!isOpen`, `memberCount 1`, `vouched true`, `roster [{
+  did:plc:mira, mira.test, "Mira", [admin], joined: true }]`. With `readableBy [member, public]`, a `javascript:` url, no viewer and
+  `basic.memberCount 12` → `isPrivate false`, `isOpen true`, `url https://g.opensocial.fyi`, `vouched nil`, `memberCount 12`.
+- `loadHostedGroups(also: [did:plc:g3, did:plc:g1, "junk"])` with the list `[g1 (memberCount 4), g2]` (`truncated: true`), g2's
+  `getGroup` refused `unknown-host`, g3's a 502 → rows `g1 { listed, .ready, memberCount 4 }`, `g2 { listed, .refused, refused:
+  "unknown-host" }`, `g3 { listed: false, .error }` (junk dropped), `truncated: true`, `partial: false`. `all: false, also: [g1]` → no
+  `getActorGroups`, one `getGroup`, `g1 { listed: false, .ready }`.
+- `ensurePersonalSpace(did: ME)`: createSpace throws `SpaceAlreadyExists` → `at://did:plc:me/space/to.atpota.tracker.personal/self`;
+  its body `{ spaceType: "to.atpota.tracker.personal", skey: "self", policy: { $type: "com.atproto.personalspace.policy" } }`.
+  `createGroupSpace(did: ME)` → body `{ spaceType: "to.atpota.tracker.group", policy: { $type: "com.atproto.memberspace.policy",
+  publishMembers: true } }` (no `skey`), the answer's uri.
+- `loadSpaceLabel(S)`: the read is `[folder, challenge]` with `dids [did:plc:owner]`; records (all the owner's) `[challenge "League",
+  folder " ", folder " Family "]` → `"Family"`; `[challenge "League"]` → `"League"`; a folder in a member's repo only → nil. A hosted
+  space with `group { displayName: "", handle: g.opensocial.fyi }` → `"g.opensocial.fyi"`, no read; without a group → nil.
+- `writeSpaceDescriptor(name: 250 × "a", rkey: "r1")` → `name` has 200 UTF-16 units; keys `$type, name, members, visibility,
+  createdAt, updatedAt`; `space.putRecord({ space: S, repo: ME, collection: to.atpota.tracker.folder, rkey: "r1", … })`.
+- `putMember(S, did: did:plc:x, me: ME)` → throws `NotSpaceOwner` with `Only the person who made this group can change who’s in it.`;
+  `me: did:plc:owner` for the owner's own DID → no request; for `did:plc:x` → `putMember { space: S, did: did:plc:x, read: true,
+  write: true }`.
 
 ### 5.7 `ConnectionService`
 
 - 45 available pages, default cap → exactly 40 requests, `capped == true`; 3 pages → `capped == false`.
+- `stopBefore` set and the first page's last record a TID whose time is before it, with a cursor left → one request, `capped == false`, `oldest.at` that time; a last rkey that isn't a TID never stops the read early (`oldest.at == nil`).
 - `listRepoCollections`: throw → `nil`; `{ collections: [] }` → `[]`; missing key → `[]`.
 - `previewConnection` with no `collection` → `{ records: 0, entries: [], capped: false }`, no request.
 - `fetchSampleFields` throw → `{ sample: nil, fields: [], count: nil }`.
@@ -2810,11 +3924,13 @@ Responses (`AppViewClientTests`):
 
 - `loadBlockEdges(V)` with rows `[{did:V, subject_did:A}, {did:B, subject_did:V}, {did:V, subject_did:null}]` → `{ outgoing: {A}, incoming: {B} }`; the query is `select=did%2Csubject_did&or=%28did.eq.V%2Csubject_did.eq.V%29`; an error answer → empty edges and `onError` once; no AppView or no viewer → empty edges, no request, no `onError`.
 - `loadBlockExclusion(viewer: V, extra: [E], localOutgoing: false)`, rows `[{did:V, subject_did:A}, {did:B, subject_did:V}]` → `{E, A, B}`; `localOutgoing: true` sends the SAME `or=` query and returns `{E, B}`; no AppView → `{E}`; an error answer → `{E}` and `onError` once.
-- Blocks fail closed: `loadGlobalFeed` whose block read answers an error → `[]`, `onError` hears the block error, NO entry query; the same for `loadUserFeed` (`[]`) and `loadFollowingFeed(followees: ["a","b"])` (`{ [], 2 }`); `loadEngagement` whose block read fails → `{ 0, false, [] }` and `onError` once even though the likes and comments answered; `loadNotificationsResult` whose block read fails → `{ ok: false, items: [] }`.
+- Blocks fail closed: `loadGlobalFeed` whose block read answers an error → `[]`, `onError` hears the block error, NO entry query; the same for `loadUserFeed` (`[]`) and `loadFollowingFeed(followees: ["a","b"])` (`{ [], 2, hasMore: false }`); with no followees and the block read failing → `followingCount nil` (unknown, never 0); `loadEngagement` whose block read fails → `{ 0, false, [] }` and `onError` once even though the likes and comments answered; `loadNotificationsResult` whose block read fails → `{ ok: false, items: [] }`.
 - `loadNotificationsResult(V, blockedDids: [], localOutgoing: false)` with block rows `[{did:V, subject_did:A}]` and notifications from actors `A`, `C` → `{ ok: true, items: [C] }`; `localOutgoing: true` → `[A, C]` (the store's empty list is then the whole of your blocks).
 - `loadRelationship(V, V)` → `{nil, nil}`, no request; error answers → `{false, false}`; a thrown request → `{nil, nil}`.
 - `loadUserFeed(did: X)` where X is in the exclusion set → `[]` with no entry query and no `onError`; its entry query answering an error → `[]` and `onError`.
-- `loadFollowingFeed` with no AppView and `followees ["a","a",""]` → `followingCount == 2`; all targets blocked → `{ [], 0 }`, no entry query.
+- `loadFollowingFeed` with no AppView and `followees ["a","a",""]` → `followingCount == 2`, `hasMore false`; all targets blocked → `{ [], 0, false }`, no entry query; no followees and `loadFollowingDids` answering an error → `{ [], nil, false }` and `onError`.
+- `feedCursor({ indexed_at: "2026-10-18T19:20:00.123456+00:00", uri: "at://did:plc:a/to.atpota.tracker.entry/3k" })` → `"2026-10-18T19:20:00.123456+00:00|at://did:plc:a/to.atpota.tracker.entry/3k"`; missing either → nil. A `before` whose uri part holds `,` → the bare `indexed_at=lt.` form; whose `indexed_at` part holds `(` → no cursor at all.
+- Following over 101 targets → two key reads (`select=uri,indexed_at`, 100 and 1 DIDs), then the page's rows `select=*&uri=in.(…)` 50 URIs a read; `hasMore` true when a part sent `limit` keys, even when fewer than `limit` rows came back.
 - `loadFollowCounts` with the followers count answering an error and following `5` → `{ 0, 5 }` and `onError` once; both answering → no `onError`. `loadFollowingDids`, `loadFollowerDids`, `loadPublicTrackers`: an error answer → `[]` and `onError`; no AppView → `[]`, no `onError`.
 - Enrichment of entry row `{uri:U, did:"did:plc:m", handle:"m.test", tracker_uri:"T", tracker_kind:null, entry_date:"2026-10-18", value:5, created_at:null, indexed_at:"2026-10-18T19:00:00+00:00", record:{images:[{alt:"a"}]}}` with tracker row `{uri:"T", name:"Run", kind:"number", scale:0, unit:null, record:{scale:1, unit:"km", color:"moss", goal:{type:"reach"}}}`, no profile, no level, likes `[{subject:U, did:V}, {subject:U, did:BLOCKED}]`, comments `[{subject:U, did:"did:plc:s"}]`, exclusion `{BLOCKED}` →
   `actorHandle "m.test"`, `actorName "m.test"`, `actorAvatar ""`, `actorXp nil`, `actorFlair ""`, `actorSupporter false`, `substrate "number"`, `inputMethod nil`, `name "Run"`, `color "moss"`, `unit "km"`, `scale 1`, `goal {type:"reach"}`, `date "2026-10-18"`, `value 5`, `createdAt "2026-10-18T19:00:00+00:00"`, `images [{alt:"a"}]`, `likeCount 1`, `likedByMe true`, `commentCount 1`, `engagement nil`, `fields nil`.
@@ -2899,12 +4015,14 @@ From `scripts/check-referrals.mjs`, `scripts/check-moderation.mjs`, `scripts/che
 With `FRONTEND_URL=https://app.example`, `NATIVE_REDIRECT_URIS=to.atpota.tracker://oauth/callback`:
 - `isAllowedNativeRedirect("to.atpota.tracker://oauth/callback")` true; `"to.atpota.tracker://oauth/callback?x=1"`, `"to.atpota.tracker://oauth/callback#f"`, `"to.atpota.tracker://evil/callback"`, `"to.atpota.tracker://oauth/other"`, `"other://oauth/callback"`, `"https://app.example/"` false.
 - `isAllowedFrontend("to.atpota.tracker://oauth/callback")` false; with `FRONTEND_URL=to.atpota.tracker://x` still false (opaque-origin guard); `isAllowedRedirect("https://app.example/s?x")` true.
-- login: `redirect_uri=to.atpota.tracker://oauth/callback` → not 400; `redirect_uri=evil://x` → 400.
-- callback success with appState `{redirect_uri:"to.atpota.tracker://oauth/callback"}` → `302 Location: to.atpota.tracker://oauth/callback?session=<64 hex>&did=<did>`.
-- callback `?error=access_denied&error_description=Denied&state=<key>` whose stored appState names the native redirect → `302 Location: to.atpota.tracker://oauth/callback?error=Denied`, answered without the 8 s replay wait; the same with a web appState → `https://app.example/?error=Denied` (as on main: `withError` over the bare origin adds the `/`); an unknown state → `https://app.example/?error=This+sign-in+link+has+expired+or+was+already+used.+Please+sign+in+again.` (form encoding); a native failure message `Authentication failed: x y` → `to.atpota.tracker://oauth/callback?error=Authentication+failed%3A+x+y`. (`withError` outputs run in node 22 for this refresh; the handler changes themselves are still a proposal.)
-- replay of the same callback (same UA) within 5 min → the same native Location.
-
----
+- `loginPlan({ handle: "x.test", redirect_uri: "to.atpota.tracker://oauth/callback" }, { isAllowedFrontend: config.isAllowedRedirect, … })` → a plan whose `state.redirect_uri` is the native URL; `redirect_uri: "evil://x"` → `{ status: 400 }`. (Today, with `isAllowedFrontend`, the native URL is the 400.)
+- callback success with appState `{ redirect_uri: "to.atpota.tracker://oauth/callback" }` → `302 Location: to.atpota.tracker://oauth/callback?session=<64 hex>&did=<did>`.
+- `callbackFailureRedirect` with `isAllowedFrontend: config.isAllowedRedirect` (rows run in node 22 with a stand-in admitting the native URL):
+  `access_denied`, `Denied`, appState `{ redirect_uri: <native>, handle: "x.test", spaces: "on" }` →
+  `{ kind: "error", location: "to.atpota.tracker://oauth/callback?error=access_denied&error_description=Denied" }`;
+  `invalid_scope`, `nope`, the same appState → `{ kind: "retry-without-spaces", location: "https://<backend>/oauth/login?handle=x.test&redirect_uri=to.atpota.tracker%3A%2F%2Foauth%2Fcallback&spaces=off&fallback=scope", remembered: true }`;
+  no appState → `https://app.example/?error=expired` (an unknown state still lands on the web app, §2.5).
+- the `?error=` request is answered without the 8 s replay wait (already true of `callback.js`); a replay of the same callback (same UA) within 5 min → the same native Location.
 
 ## 6. Open questions (for the owner)
 
@@ -2916,6 +4034,8 @@ With `FRONTEND_URL=https://app.example`, `NATIVE_REDIRECT_URIS=to.atpota.tracker
 6. **Web origin on iOS**: invite links, `/s` share URLs and OG image URLs need the web app's public origin (`VITE_APP_URL`); confirm the production URL and whether those links should open the iOS app as universal links.
 7. **AppView/PLC overrides**: expose the custom AppView and PLC directory settings in iOS Settings (the web reads them from localStorage only)?
 8. **`or` filter quoting**: block exclusion embeds the viewer DID unquoted in `or=(did.eq.<did>,…)`; a `did:web` with dots may parse differently in PostgREST. Keep parity or quote?
+9. **The nonce on the native redirect** (00 §8 I-10) stays open: v1 ships without it (question 1). Since this branch the backend keeps the return address's query on every redirect, success and error, so adding it is the one `isAllowedNativeRedirect` change §2.5 describes.
+10. **A native trip whose state is unknown** (an expired or spent callback with nothing to replay) still lands on `FRONTEND_URL` inside the sheet (§2.5). Accept (the person closes the sheet), or teach the callback to send an unknown-state error to a native redirect named some other way (it has no app state to read one from)?
 
 ---
 
@@ -3166,3 +4286,85 @@ Names used here and in 00 (C-15, §3), 02, 11, 13 and 23 agree
 `UserLevelCache.level(for:)` → `(level, failed)`, the `localOutgoing`
 parameters, `searchActorsTypeahead(…, onError:)`). No spaces-layer text
 changed.
+
+### 2026-11-01: pass 2, spaces on the October 29 alpha, Open Social groups and this branch's other service changes
+
+Written against this branch's code (HEAD `cd47124`), read in full or hunk by
+hunk: `oauth-client-backend.js`, `src/services/{spaceService,feedService,
+supabase,challengeService,connectionService,supporterService,trackerService}.js`,
+`src/constants/spaces.js`, `src/utils/spaceUri.js`, `src/hooks/useAuth.js`,
+`src/state/trackerStore.js` (`retryable`, `holdsSpaceOp`, `HELD_SPACE_CODES`),
+`backend/api/oauth/{login,callback,session,logout,proxy,upload-blob}.js`,
+`backend/api/spaces/read.js`, `backend/api/groups/host.js`,
+`backend/api/stripe/{create-checkout-session,status}.js`,
+`backend/lib/{config,restore,groupHost,oauth-client}.js`, the parts of
+`backend/lib/spaces.js` this file cites (refusals, grants, coverage, the
+proxy rules, `validateReadRequest`, the caps, the credential cache, the
+writer and record reads, `READ_FAILURE_CODES`), `backend/lib/stripe.js`'s
+return helpers, `backend/vercel.json`, and `sql/025_review_fixes.sql`'s feed
+view and leaderboard. Re-run in node 22 (scratch scripts only): every §5.6
+row against `spaceService.js` with fake agents and clients;
+`normalizeCapabilities`, `readCallbackQuery`, `readSpace`, `groupHost` and
+`fetchJson` against a fake `fetch` (the §5.2 rows 3, 12, 26 to 30); the
+backend's exported pure functions (`callbackFailureRedirect`, `loginPlan`,
+`isScopeRefusal`, `buildOAuthScope`, `checkProxyCall`, `spaceCallTimeoutMs`,
+`validateReadRequest`, `buildCapabilities`, `failureOf`,
+`validateGroupHostRequest`, `hostedSpaceUri`, `didWebFor`, `transientBody`)
+for §2.4.1 to §2.4.7, §2.4.13, §2.5 and §5.15; the §5.4 query strings with the
+installed `@supabase/postgrest-js` (2.118.0 in `node_modules`; the lockfile
+pins 2.108.2, whose query building the strings assume unchanged).
+`node scripts/check-spaces.mjs`: 157 passed. No Swift was compiled (no
+toolchain here).
+
+Changed:
+
+1. Spaces (ios-drift §16, the 03 rows): §1.1's agent rows are the alpha's
+   (`com.atproto.space.*` with `createSpace`/`updateSpace`/`deleteSpace`/
+   `getSpace`/`clearRecords`, `com.atproto.memberspace.*`; no `simplespace`,
+   no credential methods); `readSpace(…, { dids, record })` and `groupHost`
+   are new members; §1.8 and §2.8.2 rewritten from `spaceService.js` (probe
+   with `capabilityReason`, `scopeUnknown` and per-DID caching; policies;
+   `listSpaceRecords` to the end, 1000 a page, the halving retry and the
+   250-page cap with `truncated`; `spaceReadClosedCode` and
+   `spaceReadFailureKind`; `loadSpaceBundle`'s `failedWhy`, `failedCode`,
+   `truncated`; `readAcrossMembers`' normalization; `loadGroupMembers`;
+   the hosted-group reads; the two-read board with `readParticipants`);
+   §2.4.5 the proxy's allow-list and the alpha's outputs; §2.4.7
+   `/spaces/read` (both forms, the answer with `writers`, `partial`,
+   `truncated`, `writersTruncated` and `failures` with codes and
+   collections, the refusals, the statuses); §2.4.13 `/groups/host` and
+   §2.4.14 the restores are new; §2.4.3 `capabilities`; §2.4.11 the spaces
+   config and scope strings; §3.1, §3.4, §3.5, §3.8 and §5.6 follow.
+2. The error model (§2.3): which 401s end a session, the 503
+   `VALIDATION_TRANSIENT_ERROR` never a sign-out on any endpoint, `bodyless`,
+   refusals that throw at status 200, the deadlines and `TIMEOUT`, the held
+   space codes. `XRPCError` gains `refused`, `bodyless` and `.timeout` (00
+   §3.5 follows).
+3. Sign-in: `login.js` reads only its listed params (nothing passes through
+   now) and falls back to the base scope on PAR's `invalid_scope`;
+   `callback.js` runs the library on an error too and sends every failure to
+   the trip's own return address (nonce kept) with `error` a code and
+   `error_description` beside it, or retries without spaces; §2.2 step 2
+   reads `error_description` (`authErrorDescription`). §2.5's backend patch
+   is now one line in each handler (`isAllowedRedirect`), with the native
+   outcomes computed; §5.15 rewritten.
+4. `AuthSession` gains `capabilities`, `authErrorDescription` and the early
+   sign-in (`useAuth.js#signInEarly`), and `SignOutCoordinator` two members
+   for it (`holdLoadsUntilAnswered`, `resetAfterEarlySignIn`).
+5. Not spaces, this branch: the AppView client is a bare postgrest-js
+   client, one attempt, a 15 s deadline over the body (§1.6, §2.6, §5.4);
+   the feeds read `trackerapp_feed_entries` ordered and paged on
+   `(indexed_at, uri)`, Following reads in parts past 100 accounts and
+   says `hasMore`, `followingCount` may be unknown, `loadUserWeek` is new
+   (§1.13, §2.8.7, §5.10); standings order by `score` (§2.6, §2.8.8);
+   `listForeignRecords` takes `stopBefore` and answers `oldest` (§1.9,
+   §2.8.3, §5.7); `membership` joins `TRACKER_COLLECTIONS` and entries file
+   through `entryForStore` (§1.7, §2.8.1); `/oauth/upload-blob` answers in
+   the proxy's codes (§2.4.6); Stripe's checkout and portal take the session
+   token and answer a form with 303s (§1.20, §2.4.10).
+
+Supersedes the 2026-10-31 entry's "Left for the spaces pass" list. Pending
+in the code round as this was written (wave 6b, described here as the code
+stands): E1 (`loadGroupMembers`' `joined` past a cut writer list) landed
+while this pass ran and §2.8.2 and §5.6 follow it; E2 to E10 touch no
+service contract in this file.

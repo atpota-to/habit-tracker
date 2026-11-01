@@ -1,6 +1,6 @@
 # iOS port spec 01: the model (lexicons, records, keys, addressing)
 
-Scope of this file: every `lexicons/*.json` (23 record lexicons and the 2 space
+Scope of this file: every `lexicons/*.json` (24 record lexicons and the 3 space
 declarations), `src/constants/kinds.js`, `src/constants/spaces.js`,
 `src/constants/features.js`, `src/constants/app.js` (the app's name and
 tagline, added on the web after 80b1978), `src/utils/scale.js`, `src/utils/tid.js`,
@@ -34,8 +34,9 @@ needs an Apple-only framework.
    `to.atpota.tracker`; keys `number time list dataset game project entry folder
    challenge challengeParticipant comment follow like block dashboard
    dashboardWidget(=dashboard.widget) preferences progress referral profile timer
-   checkins checkin`. `checkins` (setup singleton) and `checkin` (one occurrence)
-   differ by one letter; always go through the enum.
+   checkins checkin membership`. `checkins` (setup singleton) and `checkin` (one
+   occurrence) differ by one letter; always go through the enum. `membership`
+   is only ever written into an app-made group space, never the public repo.
 3. **Six substrates, in this order:** `['number','time','list','dataset','game','project']`
    (`TRACKER_SUBSTRATES` = `SUBSTRATE_ORDER`). Each has its own collection.
    In memory the tracker object carries `substrate` (never on the wire). The
@@ -91,15 +92,22 @@ needs an Apple-only framework.
 10. **Spaces:** a permissioned record URI is
     `at://{authority}/space/{spaceType}/{skey}/{authorDid}/{collection}/{rkey}`,
     told apart from a public URI only by the literal second path segment
-    `space` (`isSpaceUri`). A public record may never store a space URI (the
-    leak rule). `SPACE_COPY.notEncrypted` is the one sentence every surface
-    offering a space must show, verbatim.
+    `space` (`isSpaceUri`). There are three space types (3.15): your own
+    `personal` space, a `group` this app made, and a `hostedGroup`, this
+    app's space inside an Open Social group, whose authority is the group's
+    own DID and whose skey is `self` (`hostedSpaceUri`). The kind of a group
+    comes from its type alone (`groupKindOf`: `own`, `hosted` or nil). A
+    public record may never store a space URI (the leak rule).
+    `SPACE_COPY.notEncrypted` is the one sentence every surface offering a
+    space must show, verbatim. A record the store keeps for a space it can't
+    read or write right now carries an in-memory `held` code (1.4); it is
+    never written to the PDS.
 
 ---
 
 ## 1. Inventory
 
-### 1.1 Lexicon files (25)
+### 1.1 Lexicon files (27)
 
 | File (NSID) | Type | Key | Required | Purpose |
 |---|---|---|---|---|
@@ -126,15 +134,21 @@ needs an Apple-only framework.
 | `to.atpota.tracker.timer` | record | `literal:self` | tracker, startedAt, createdAt | The one running clock; exists only while running. |
 | `to.atpota.tracker.checkins` | record | `literal:self` | checkins, createdAt | Check-in setup: ids, names, ordered trackers, schedule shape, pauses. |
 | `to.atpota.tracker.checkin` | record | `any` | checkin, date, n, startedAt, createdAt | One check-in occurrence: answered/skipped/entries. |
-| `to.atpota.tracker.personal` | **space** | `literal:self` | n/a | One private space per account; name "Private tracking". |
-| `to.atpota.tracker.group` | **space** | `tid` | n/a | Shared group/challenge space; name "Tracker group". |
+| `to.atpota.tracker.membership` | record | `literal:self` | createdAt | "I joined this group": written once by an invitee into their own repo in an app-made group space. Never in the public repo, never deleted by the app. |
+| `to.atpota.tracker.personal` | **space** | `literal:self` | n/a | One private space per account; name "Private tracking"; policy `com.atproto.personalspace.policy`. |
+| `to.atpota.tracker.group` | **space** | `tid` | n/a | A group this app made (authority: the person who made it); name "Tracker group"; policy `com.atproto.memberspace.policy` with `publishMembers: true`. |
+| `to.atpota.tracker.hostedGroup` | **space** | `literal:self` | n/a | This app's space inside an Open Social group (authority: the group's own DID); name "Tracker group space"; made and governed by the group host (`fyi.opensocial.createSpace`), never by the app's `createSpace`. |
 
 `scripts/validate-lexicons.js` rules (port as a test over the bundled JSON if
 the iOS target ships them): `lexicon === 1`; id starts `to.atpota.tracker.`;
 filename equals `${id}.json`; `defs.main.type` is `record` or `space`; a record
-has `defs.main.key` and `record.required` includes `createdAt`; a space has
-`key`, a non-blank `name`, a non-empty `collections` array with no `*` and every
-item an NSID with at least 3 dot-separated segments.
+has `defs.main.key` matching `^(tid|nsid|any|literal:[A-Za-z0-9._:~-]+)$` and
+`record.required` includes `createdAt`; a space has `key` equal to `tid` or
+`literal:self`, a non-blank `name` of at most 64 characters (the consent
+screen's label), a `description` matching `/not encryption/i`, and a non-empty
+`collections` array with no `*`, every item an NSID with at least 3
+dot-separated segments that is also a record lexicon in the same folder, and
+none listed twice.
 
 ### 1.2 Shared object defs (duplicated per lexicon; one Swift type each)
 
@@ -196,7 +210,9 @@ differ in the challenge copy. One Swift type serves all.
 | `appendEntry` | `async (agent, did, { trackerUri, substrate, date, note, title, choice, fields, images, visibility='unlisted' }) => { rkey, uri, cid, value }` | List/dataset append at a TID (value conditional, R15). |
 | `loadEntries` | `async (agent, did, trackerUri) => rec[]` | Full entry scan filtered by `value.tracker === trackerUri`, sorted `byEntryTime`. |
 | `byEntryTime` | comparator | `date`, then `createdAt`, ascending. |
-| `loadEntriesByTracker` | `async (agent, did) => { [trackerUri]: rec[] }` | Full scan grouped by tracker, each list sorted `byEntryTime`; entries without `tracker` skipped. |
+| `entryTrackerUri` | `(value) => string \| null` | The tracker an entry names, read as the consumer reads it: a non-empty string `tracker`, else a strongRef's non-empty string `tracker.uri`, else null (2.4). |
+| `entryForStore` | `(r, extra = {}) => { tracker, entry } \| null` | An entry as the store files it: under `entryTrackerUri`, with `value.tracker` rewritten to that string when it was a strongRef (the same object when it was already the string); `entry = { uri, cid, rkey: r.rkey \|\| last uri segment, ...extra, value }`. Null for an entry naming no tracker. The space loader passes `extra = { space }`. |
+| `loadEntriesByTracker` | `async (agent, did) => { [trackerUri]: rec[] }` | Full scan through `entryForStore`, grouped by its `tracker`, each list sorted `byEntryTime`; entries naming no tracker skipped. |
 | `deleteEntry` | `async (agent, did, rkey)` | deleteRecord in `entry`. |
 | `deleteEntryForDate` | `async (agent, did, trackerUri, date)` | Recompute day rkey, delete. |
 | `stripLinkedDone` (private) | `(milestones) => milestones` | Drop `done`/`doneAt` from rows with `trackerUri`. |
@@ -216,10 +232,14 @@ differ in the challenge copy. One Swift type serves all.
 `canAttachImages(t) = substrate ∈ {list,dataset}`;
 `goalsForInput(substrate, inputMethod) = GOALS_FOR_INPUT[substrate==='project' ? 'project' : substrate+':'+inputMethod] ?? ['none']`.
 
-**`src/constants/spaces.js`**: `SPACE_TYPES` (`personal`, `group` NSIDs),
-`PERSONAL_SKEY = 'self'`, `SPACE_COLLECTIONS`, `spaceAcceptsCollection(spaceType, collection)`,
-`POLICY` (`public`, `memberList`, `managingApp(app)`), `APP_ACCESS` (`open`,
-`allowList(allowed)`), `policyLabel(policy)`, `DESTINATION`, `SPACE_COPY` (values verbatim in 3.15).
+**`src/constants/spaces.js`**: `SPACE_TYPES` (`personal`, `group`, `hostedGroup`
+NSIDs), `GROUP_SPACE_TYPES`, `isGroupSpaceType(type)`, `isAppSpaceType(type)`,
+`PERSONAL_SKEY = 'self'`, `HOSTED_SKEY = 'self'`, `MEMBER_COLLECTION`,
+`SPACE_COLLECTIONS`, `spaceAcceptsCollection(spaceType, collection)`, `POLICY`
+(`personal`, `group`), `REFUSAL_CODES`, `GONE_REFUSALS`, `CLOSED_SPACE_CODES`,
+`GROUP_HOST_DEFAULT`, `SPACE_COPY` (values verbatim in 3.15). The October 29
+alpha has no `com.atproto.simplespace`, so `APP_ACCESS`, `policyLabel` and
+`DESTINATION` are gone, as are the old destination labels in `SPACE_COPY`.
 
 **`src/constants/features.js`**: `SHOW_PROFILE_BANNER = false`.
 
@@ -234,15 +254,19 @@ differ in the challenge copy. One Swift type serves all.
 `deterministicRkey(input)` (async), private `base32FromBytes`, `B32_SORTABLE`,
 `B32_LOWER`, `_lastMicros`, `_clockId`.
 
-**`src/utils/spaceUri.js`**: `buildSpaceUri(authority, type, skey)`,
+**`src/utils/spaceUri.js`** (no imports): `buildSpaceUri(authority, type, skey)`,
 `buildSpaceRecordUri(spaceUri, authorDid, collection, rkey)`, `isSpaceUri(uri)`,
-`parseSpaceUri(uri)`, `spaceOfUri(uri)`, `rkeyOfUri(uri)`,
-`shortSpaceLabel(spaceUri)`, `sameRepo(a, b)`.
+`parseSpaceUri(uri)`, `spaceOfUri(uri)`, `rkeyOfUri(uri)`, `groupKindOf(spaceUri)`,
+`hostedSpaceUri(groupDid)`, `didToRecordKey(did)`, `recordKeyToDid(rkey)`,
+`shortSpaceLabel(spaceUri)`, `sameRepo(a, b)`. It keeps its own literal copy of
+the two group type NSIDs (a pure util may not import `trackerService.js`);
+`check-spaces.mjs` asserts the copy against `SPACE_TYPES`.
 
 **Store-side pure helpers that are part of the model contract** (live in
-`trackerStore.js` / `outbox.js`, ported into TrackerKit `Util/` because other
-modules depend on them): `spaceOf(tracker)`, `canReference(dest, uri)`,
-`namesSpace(v, depth)`, `inferSpace(collection, record)`, `PARENT_URI_FIELDS`,
+`trackerStore.js` / `outbox.js`; 00 §7 C-28 puts the leak-rule ones in
+`Store/Pure/LeakRule.swift` and `opKey` on `OutboxOp`, the rest stay with the
+store, 02): `spaceOf(tracker)`, `canReference(dest, uri)`, `namesSpace(v,
+depth)`, `inferSpace(collection, record)`, `PARENT_URI_FIELDS`,
 `opKey(did, collection, rkey, space)`, store `stripLinkedDone`,
 `keepReachableLinks`, `clampText` (code points), `PROMPT_MAX = 120`,
 `occRkey`, `CHECKIN_ID_RE`, `ISO_DATE_RE`, `KNOWN_SCHEDULE_KINDS`.
@@ -251,9 +275,10 @@ modules depend on them): `spaceOf(tracker)`, `canReference(dest, uri)`,
 
 | Slice | Shape | Notes |
 |---|---|---|
-| `trackers` | `[{ substrate, uri, cid, rkey, space?, value }]` | `substrate` comes from the collection it was loaded from. `space` only for space records. Sorted `byNewest`. |
-| `entriesByTracker` | `{ [trackerUri]: [{ uri, cid, rkey, space?, value }] }` | Keyed by the exact string in `value.tracker` (space-form URIs included). Each list sorted `byEntryTime`. A load leaves **no key** for a tracker without entries, while local deletes can leave `[]` (and `overlayLocalWrites` deletes emptied keys); treat absent and empty alike. Optimistic entries are `{ rkey, value }` (no uri, no cid). |
-| `folders`, `challenges`, `participations`, `follows`, `likes`, `blocks`, `dashboards`, `widgets`, `checkinRecords` | `[{ uri, cid, rkey, space?, value }]` | `checkinRecords` sorted `byOccurrence`; the rest newest first. |
+| `trackers` | `[{ substrate, uri, cid, rkey, space?, held?, value }]` | `substrate` comes from the collection it was loaded from. `space` only for space records. `held` only on a space record (below). Sorted `byNewest`. |
+| `entriesByTracker` | `{ [trackerUri]: [{ uri, cid, rkey, space?, value }] }` | Keyed by `entryTrackerUri(value)` (a string `tracker`, or a strongRef's `uri`; space-form URIs included), and `value.tracker` is that string in the store (`entryForStore`), so a rewrite of the record writes the lexicon's shape. Each list sorted `byEntryTime`. A load leaves **no key** for a tracker without entries, while local deletes can leave `[]` (and `overlayLocalWrites` deletes emptied keys); treat absent and empty alike. Optimistic entries are `{ rkey, value }` (no uri, no cid). Entries carry no `held`: they go by their tracker's. |
+| `folders`, `challenges`, `participations` | `[{ uri, cid, rkey, space?, held?, value }]` | Newest first. `held` as for trackers. |
+| `follows`, `likes`, `blocks`, `dashboards`, `widgets`, `checkinRecords` | `[{ uri, cid, rkey, value }]` | Public repo only. `checkinRecords` sorted `byOccurrence`; the rest newest first. |
 | `preferences`, `progress`, `referral`, `profile`, `checkins` | `{ uri, cid, rkey:'self', value } \| null` | Null = confirmed absent or never read (see store spec for `known`). |
 | `runningTimer` | `{ trackerUri, startedAt, category: string\|null, note: string\|null } \| null` | UI shape, NOT the record shape. Record is `{ tracker, startedAt, category?, note?, createdAt }`. |
 | comment (returned, not stored) | `{ uri, rkey, space?, value }` | |
@@ -261,6 +286,23 @@ modules depend on them): `spaceOf(tracker)`, `canReference(dest, uri)`,
 `cid` is `null` for anything created locally until the next load replaces it.
 `uri` for a public record is `at://<did>/<nsid>/<rkey>`; for a space record it
 is the space-record form and `space` holds the bare space URI.
+
+**`held`** (an in-memory and snapshot field, never in a record value, never
+written to the PDS): on a tracker, folder, challenge or participation kept in a
+space, the reason this session can't treat it as a fresh read or can't write
+it. The store sets and clears it (02 §2.10 "Held marks"); a screen reads it to
+lock or mark the row. The codes:
+
+| Code | Meaning | Writes |
+|---|---|---|
+| `env-off`, `not-granted`, `refused`, `pds`, `scope` | spaces don't work this session (the spaces check's reason), or (`not-granted`) this sign-in doesn't cover that space type | kept in the outbox, held |
+| `not-member`, `closed-to-members`, `deleted`, `deactivated`, `unknown-host`, `app-refused`, `version` | the group is closed to you (`CLOSED_SPACE_CODES`) | new writes refused; queued puts held; deletes still go |
+| `scope`, `unsupported` | this session's read of that space was refused for the sign-in or the host | kept in the outbox, held |
+| `unreachable` | the store kept it because the last load couldn't read its collection in that space whole (a failure for now, a listing cut at its cap, a refusal for good with no closed code known) | still go: it shows "as this device last had it" |
+
+A space nothing has read yet this session carries no mark. The snapshot keeps
+the field as it stands; a cold launch keeps only a closed code until the
+spaces store has painted its cache (02 §1.3).
 
 ---
 
@@ -424,7 +466,7 @@ device-local; that is stale. The running clock is the `timer` singleton
 
 | Key | Type | Written for | Notes |
 |---|---|---|---|
-| `tracker` | at-uri (R) | all | Parent tracker URI (space-form for a space tracker). Durable URI, not strongRef. |
+| `tracker` | at-uri (R) | all | Parent tracker URI (space-form for a space tracker). The app writes a durable URI string, never a strongRef. **Read** it as the consumer does (`trackerService#entryTrackerUri`): a non-empty string, else an object's non-empty string `uri` (a strongRef from an older or other client), else none, and the entry is skipped. The store keeps it normalised to the string (1.4). |
 | `trackerKind` | enum[`number`,`time`,`list`,`dataset`,`game`] | all (store always stamps) | Parent substrate string. Old/foreign entries may lack it; readers fall back to `'number'` (`utils/feedItem.js`). |
 | `date` | string(10) (R) | all | Local civil day `YYYY-MM-DD`. Time session: local day of `startedAt` (no midnight split). |
 | `value` | integer | number, time, list, game(optional) | R15, section 3.7. **Absent for dataset.** |
@@ -449,8 +491,9 @@ device-local; that is stale. The running clock is the `timer` singleton
 string(2000/1000); `members` (R) array(1000) at-uri, ordered (trackers and/or
 challenges in the owner's repo); `color` string(32); `icon` string(64);
 `visibility` (R) enum default `unlisted`; `archivedAt`, `createdAt` (R),
-`updatedAt` datetime. A group space's name is a *descriptor folder* written
-into the space: `{ name, description?, members: [], visibility: 'unlisted', createdAt, updatedAt }`
+`updatedAt` datetime. An app-made group's name is a *descriptor folder* its
+owner writes into the group space (only the authority's folder counts when
+the name is read: a member could write a folder too): `{ name, description?, members: [], visibility: 'unlisted', createdAt, updatedAt }`
 where `name` is cut to its first 200 and `description` (only when non-empty)
 to its first 3000 **UTF-16 code units** (JS `String#slice`) (`spaceService.writeSpaceDescriptor`).
 If the cut splits a surrogate pair JS keeps a lone surrogate; Swift cannot
@@ -474,11 +517,15 @@ app copies are exactly `TEMPLATE_KEYS = ['inputMethod','unit','scale','rating','
 
 **challengeParticipant** (`any`): `challenge` (R) at-uri; `tracker` (R)
 at-uri; `trackerKind` enum[`number`,`time`,`list`,`dataset`,`project`];
-`joinedVia` enum[`clone`,`bind`]; `displayName` string(100); `createdAt` (R).
+`joinedVia` enum[`clone`,`bind`]; `displayName` string(100 bytes); `createdAt` (R).
+The store writes `displayName` trimmed and cut to whole graphemes within 64
+graphemes and 100 bytes (`trackerDraft.js#clampText(s, 64, 100)`), and leaves
+the key out when that is empty.
 
 **comment** (`tid`): `subject` (R) at-uri; `subjectDid` did; `subjectCollection`
 string(128); `text` (R) string(3000/1500); `visibility` enum default **`public`**
-(forced `unlisted` in a space); `createdAt` (R).
+(forced `unlisted` in a space); `createdAt` (R). The store writes `text`
+trimmed and cut to whole graphemes within 1500 graphemes and 3000 bytes.
 
 **follow** (`any`): `subject` (R) did; `createdAt` (R).
 **block** (`any`): `subject` (R) did; `createdAt` (R).
@@ -492,16 +539,19 @@ string(32); `icon` string(64); `visibility` enum default `unlisted`;
 `archivedAt`, `createdAt` (R), `updatedAt`.
 
 **dashboard.widget** (`tid`): `dashboard` (R) at-uri; `tracker` at-uri;
-`type` (R) enum[`heatmap`,`line`,`area`,`bar`,`stat`] (+ off-lexicon
-`distribution`, 2.10); `title` string(400/200); `config` `#config`;
+`type` (R) enum[`heatmap`,`line`,`area`,`bar`,`stat`,`distribution`]
+(`distribution`: a list's entries split by choice, or a time tracker's
+sessions split by category); `title` string(400/200); `config` `#config`;
 `createdAt` (R), `updatedAt`.
 
 **`#config`**: `rangeDays` int[0..3650] (0/absent = all history); `period`
 enum[`day`,`week`,`month`,`year`]; `aggregation`
 enum[`sum`,`mean`,`max`,`min`,`last`,`count`]; `stat`
 enum[`total`,`average`,`current`,`streak`,`best`,`days`,`rate`]; `showGoal`
-boolean; `color` string(32). Off-lexicon: `basis` (`count`|`field`|`rollup`)
-and `fieldKey` (dataset source).
+boolean; `basis` enum[`count`,`field`,`rollup`] (dataset trackers: rows per
+day, or the `#field`/`#rollup` named by `fieldKey`); `fieldKey` string(64);
+`color` string(32). (`distribution`, `basis` and `fieldKey` were written
+before the lexicon declared them; it declares all three now.)
 
 ### 2.7 Singletons (rkey `self`)
 
@@ -567,18 +617,36 @@ datetime; `createdAt` (R), `updatedAt`. rkey = `<checkin>-<date>-<n>`. Empty
 `answered`/`skipped` are written as `[]` at start; empty `entries` is removed
 (`undefined`). Space URIs are never listed.
 
-### 2.9 Space declarations
+### 2.9 Space declarations and the membership record
 
-**`to.atpota.tracker.personal`**: key `literal:self`; name `Private tracking`;
-collections (in order): number, time, list, dataset, game, project, entry, folder.
+Space types are `"type": "space"` lexicons (the October 29 2026 alpha of
+proposal 0016). Each names its key rule, a short `name` for the OAuth consent
+screen, and the `collections` a `space:` grant of that type covers when the
+token is issued (a collection missing here is one the app can't write into
+that space). Every description says the space is an access perimeter, not
+encryption (validate-lexicons checks it).
 
-**`to.atpota.tracker.group`**: key `tid`; name `Tracker group`; collections (in
-order): challenge, challengeParticipant, number, time, list, dataset, game,
-project, entry, folder, comment.
+| Type | Key | Name | Authority | Made with | Collections (in order) |
+|---|---|---|---|---|---|
+| `to.atpota.tracker.personal` | `literal:self` | `Private tracking` | you | `com.atproto.space.createSpace` + `{ $type: 'com.atproto.personalspace.policy' }` | number, time, list, dataset, game, project, entry, folder |
+| `to.atpota.tracker.group` | `tid` | `Tracker group` | the person who made it | `com.atproto.space.createSpace` + `{ $type: 'com.atproto.memberspace.policy', publishMembers: true }`; members through `com.atproto.memberspace.putMember`/`removeMember` | challenge, challengeParticipant, number, time, list, dataset, game, project, entry, folder, comment, **membership** |
+| `to.atpota.tracker.hostedGroup` | `literal:self` | `Tracker group space` | the Open Social group's own DID | the group host (`fyi.opensocial.createSpace`, by a member holding `space.create`), never the app; the host decides who reads and writes | challenge, challengeParticipant, number, time, list, dataset, game, project, entry, folder, comment (no membership) |
 
-Neither declares `timer`, `preferences`, `like`, `dashboard`,
-`dashboard.widget`, `follow`, `block`, `checkins`, `checkin`, `progress`,
-`referral`, `profile`. A space is an access perimeter, not encryption.
+None declares `timer`, `preferences`, `like`, `dashboard`, `dashboard.widget`,
+`follow`, `block`, `checkins`, `checkin`, `progress`, `referral`, `profile`.
+Only `group` declares `membership`. A published member list
+(`com.atproto.memberspace.member`, one record per member in the authority's
+repo in the group space, rkey = the member's DID through `didToRecordKey`) is
+written by the PDS, never by the app; the app only reads it (`MEMBER_COLLECTION`).
+
+**`to.atpota.tracker.membership`** (record, key `literal:self`): `{ createdAt
+(R) datetime }` plus `$type`. An invitee writes it into their own repo in an
+app-made group space they were added to (`spaceStore#joinGroup`: a network
+write, not queued). Its only job is to be a write: a PDS lists a space
+(`listSpaces`) once its account has written anything into it, and someone
+just added who hasn't logged anything has nothing else to write. It carries
+nothing private and the app never deletes it (there is no Leave on the alpha:
+only the owner can take someone off the member list).
 
 ### 2.10 Fields the web app writes that no lexicon declares
 
@@ -589,8 +657,6 @@ The Swift model must read, write and preserve these exactly like the web app.
 | number, list, dataset trackers | `share` | `#share` shape | `trackerStore.saveShareConfig` writes `share` on any tracker. |
 | any `share` object | `trigger` | `cadence` \| `goal` \| `record` \| `streak` (read default `cadence`; a stored trigger the tracker can no longer offer reads as `cadence`) | Sharing settings. |
 | challenge `template` | `icon` | string | `buildTemplate` from a tracker. |
-| dashboard.widget | `type` | `distribution` | Charts editor. |
-| widget `config` | `basis`, `fieldKey` | `basis` ∈ `count`/`field`/`rollup`; `fieldKey` = the field/rollup key | `utils/charts.js#widgetConfig` (dataset only, not for distribution). |
 | preferences | `autoShareEnabled` | boolean | Settings kill switch. |
 | preferences `quickLog.items[]` | `type` | `'tracker'` \| `'folder'` | `utils/quicklog.js#normalizeQuickLog`. |
 | preferences `quickLog.items[]` (legacy read) | `presetId` | string, read as `tap` | Older clients. |
@@ -613,11 +679,15 @@ The Swift model must read, write and preserve these exactly like the web app.
    `milestones` 200 versus dataset 32 / 16 and project 256.
 7. `#goal` description in challenge says "number/list/dataset"; shape identical.
 8. The build spec lists 4 substrates and 15 lexicons; the tree has 6
-   substrates (time, game added) and 25 files. The tree wins.
+   substrates (time, game added) and 27 files. The tree wins.
 9. The group descriptor folder (`spaceService.writeSpaceDescriptor`) cuts
    `description` to 3000 UTF-16 code units, more than the folder lexicon's
    `description` limit (2000 bytes / 1000 graphemes). Port the JS cut as is;
    a long description may be refused by a validating PDS (see 7).
+10. `entry.tracker` is declared an at-uri string, but records from older or
+    other clients may hold a strongRef (`{ uri, cid }`). Read both
+    (`entryTrackerUri`, 2.4); write only the string. The consumer reads it
+    the same way, so a strongRef entry counts in the AppView too.
 
 ---
 
@@ -637,6 +707,7 @@ export const TRACKER_COLLECTIONS = {
   profile: `${NS}.profile`, timer: `${NS}.timer`,
   checkins: `${NS}.checkins`,   // setup singleton (rkey 'self')
   checkin: `${NS}.checkin`,     // one record per occurrence
+  membership: `${NS}.membership`, // "I joined this group" (rkey 'self'), only inside an app-made group space
 }
 export const TRACKER_SUBSTRATES = ['number', 'time', 'list', 'dataset', 'game', 'project']
 ```
@@ -647,7 +718,9 @@ export const TRACKER_SUBSTRATES = ['number', 'time', 'list', 'dataset', 'game', 
   elsewhere.
 - Singleton collections: `preferences`, `progress`, `referral`, `profile`,
   `timer`, `checkins`. The store's `SINGLETON_SLICE` covers all but `timer`
-  (resolved on its own).
+  (resolved on its own). `membership` also has rkey `self`, but it lives only
+  in a group space and is never loaded into the store: `spaceStore#joinGroup`
+  writes it, and the writer set of a group read says who joined.
 - `trackerService.js` itself touches one foreign collection:
   `app.bsky.actor.profile` (rkey `self`, `loadBskyProfileRecord`). Other
   foreign collections belong to the services spec: `app.bsky.feed.post`
@@ -680,8 +753,9 @@ number-only, R7).
 | like | `deterministicRkey("${myDid}\|${subjectUri}")` | Same unlike rule. |
 | challengeParticipant | `deterministicRkey("${myDid}\|${challengeUri}")` | Re-joining upserts. |
 | preferences, progress, referral, profile, timer, checkins | `self` | |
+| membership (in an app-made group space only) | `self` | Written once by `joinGroup`; a second Join overwrites it. |
 | checkin (occurrence) | `${checkinId}-${date}-${n}` | `checkinId` matches `^[a-z0-9][a-z0-9-]{0,31}$`, `date` matches `^\d{4}-\d{2}-\d{2}$`, `n` (after JS `Math.trunc(Number(n))`) integer 1...99; else refused (null). |
-| space skey | personal `self`, group TID | |
+| space skey | personal `self`, group TID, hostedGroup `self` | A hosted group's space URI is fixed before the space exists: `hostedSpaceUri(groupDid)`. |
 | Ids inside records | TID | milestone `id`, preset `id`, quick-log folder `id`. |
 | check-in `id` (`newCheckinId(wanted)`) | slug, TID fallback | `wanted` lowercased, every run of `[^a-z0-9-]` → `-`, runs of `-` collapsed, cut to 28 chars, leading/trailing `-` trimmed. Empty → TID. Unused (by any check-in in the setup **and** any occurrence's `checkin`) → the slug; else the first free `${slug}-2` ... `${slug}-999`; else TID. Ids are never reused. |
 
@@ -750,6 +824,24 @@ Exact helper semantics (`spaceUri.js`):
   `skey === 'self' ? leaf : leaf + ' · ' + skey` (U+00B7 with a space each side).
 - `sameRepo(a, b)`: `(a?.space || null) === (b?.space || null)`. Takes the
   record **objects** (their `space` property), not URIs; `''` counts as null.
+- `groupKindOf(s)`: `type = parseSpaceUri(s)?.type`; `'own'` when it is
+  `to.atpota.tracker.group`, `'hosted'` when `to.atpota.tracker.hostedGroup`,
+  else null (a personal space, another app's type, not a space URI). Works on
+  a bare space URI and on a record URI inside one (the type is the same).
+- `hostedSpaceUri(groupDid)`: null unless `typeof groupDid === 'string' &&
+  groupDid.startsWith('did:')`; else `buildSpaceUri(groupDid,
+  'to.atpota.tracker.hostedGroup', 'self')`. A group page link is always
+  `?group=<space uri>`, so a hosted group's link exists before its space does.
+- `didToRecordKey(did)`: `String(did || '').replace('%3A', ':')`. JS
+  `String#replace` with a string pattern replaces the **first** occurrence
+  only (`did:web:a.b%3A80%3A1` → `did:web:a.b:80%3A1`); keep that. A record
+  key can't hold `%`, so a did:web's percent-encoded port is stored unencoded
+  in a published member record's key (the PDS's own `util/did-rkey.js` rule).
+- `recordKeyToDid(rkey)`: `String(rkey || '').replace(/^(did:web:[^:]+):(\d+)$/, '$1%3A$2')`:
+  only a did:web with exactly one `:`-separated all-digit tail gets `%3A`
+  back (`did:web:localhost:2583` → `did:web:localhost%3A2583`;
+  `did:web:a.b:80:1` and `did:web:a.b:x` unchanged). `\d` is ASCII 0-9 here
+  (no `u` flag): match ASCII digits only in Swift.
 
 Store-side helpers (port with them):
 
@@ -775,6 +867,9 @@ A tracker's destination is fixed at create. A tracker created in a space has
 visibility forced to `unlisted`; so does a challenge or comment in a space.
 A copy of a space tracker made elsewhere drops `source`; linked milestones that
 point into another space become plain not-done steps (`keepReachableLinks`).
+Where a record may be written also depends on the group: a put into a group
+closed to you is refused before anything changes, and a write into a group
+someone else runs waits until this session has read it (02 §2.10).
 
 ### 3.5 Scaled integers (`scale.js`, verbatim)
 
@@ -973,8 +1068,12 @@ plus `note` when truthy. Service `appendEntry`:
   for that substrate) or `[]`; the lists are concatenated in substrate order
   and stably sorted **newest first** by `String(updatedAt || createdAt || '')`.
 - `loadEntries(trackerUri)` scans the whole entry collection and keeps records
-  whose `value.tracker === trackerUri` (exact string equality).
-  `loadEntriesByTracker` skips entries with a falsy `tracker`.
+  whose `value.tracker === trackerUri` (exact string equality; a strongRef
+  entry does not match there). `loadEntriesByTracker` (the store's loader)
+  files each entry through `entryForStore` (1.3): a strongRef's `uri` counts,
+  `value.tracker` comes back as that string, and an entry naming no tracker is
+  skipped. The space loader (`spaceService#loadSpaceBundle`) does the same,
+  with `space` on each entry.
 - Singleton reads: `getRecord(repo, collection, rkey: 'self')`. Not found
   (`code === 'RecordNotFound'` or `status === 404` or message matching
   `/could not locate record/i`) → `null`; **every other error throws** (a
@@ -1156,42 +1255,63 @@ Project is neither day-rkey nor TID-rkey (it has no entries).
 ### 3.15 `spaces.js` constants (verbatim)
 
 ```js
-export const SPACE_TYPES = { personal: `${NS}.personal`, group: `${NS}.group` }
+export const SPACE_TYPES = { personal: `${NS}.personal`, group: `${NS}.group`, hostedGroup: `${NS}.hostedGroup` }
+export const GROUP_SPACE_TYPES = [SPACE_TYPES.group, SPACE_TYPES.hostedGroup]
+isGroupSpaceType(type) = GROUP_SPACE_TYPES.includes(type)
+isAppSpaceType(type)   = type === SPACE_TYPES.personal || isGroupSpaceType(type)
 export const PERSONAL_SKEY = 'self'
+export const HOSTED_SKEY = 'self'
+export const MEMBER_COLLECTION = 'com.atproto.memberspace.member'   // written by the PDS, read by the app
+const GROUP_COLLECTIONS = [challenge, challengeParticipant, number, time, list, dataset, game, project, entry, folder, comment]
 export const SPACE_COLLECTIONS = {
-  [SPACE_TYPES.personal]: [number, time, list, dataset, game, project, entry, folder],
-  [SPACE_TYPES.group]:    [challenge, challengeParticipant, number, time, list, dataset, game, project, entry, folder, comment],
-}   // byte-identical to the lexicons' `collections`; the OAuth `space:` grant defaults to this set
+  [SPACE_TYPES.personal]:    [number, time, list, dataset, game, project, entry, folder],
+  [SPACE_TYPES.group]:       [...GROUP_COLLECTIONS, membership],
+  [SPACE_TYPES.hostedGroup]: [...GROUP_COLLECTIONS],
+}   // byte-identical to the lexicons' `collections` (check-spaces.mjs asserts it)
 spaceAcceptsCollection(spaceType, collection) = (SPACE_COLLECTIONS[spaceType] || []).includes(collection)
 export const POLICY = {
-  public:     { $type: 'com.atproto.simplespace.defs#publicPolicy' },
-  memberList: { $type: 'com.atproto.simplespace.defs#memberListPolicy' },
-  managingApp: (managingApp) => ({ $type: 'com.atproto.simplespace.defs#managingAppPolicy', managingApp }),
-}
-export const APP_ACCESS = {
-  open: { $type: 'com.atproto.simplespace.defs#open' },
-  allowList: (allowed) => ({ $type: 'com.atproto.simplespace.defs#allowList', allowed }),
-}
-policyLabel(p): t = p?.$type || ''; t.endsWith('#publicPolicy') → 'Anyone';
-  '#memberListPolicy' → 'Members only'; '#managingAppPolicy' → 'App-decided'; else 'Unknown'
-export const DESTINATION = { public: 'public', personal: 'personal', group: 'group' }
+  personal: { $type: 'com.atproto.personalspace.policy' },
+  group:    { $type: 'com.atproto.memberspace.policy', publishMembers: true },
+}   // com.atproto.space.createSpace's `policy` (an open union); no policy names its owner
+export const REFUSAL_CODES = ['not-member', 'deleted', 'deactivated', 'unsupported', 'scope', 'app-refused', 'version', 'unknown-host']
+export const GONE_REFUSALS = new Set(['not-member', 'deleted', 'deactivated'])
+export const CLOSED_SPACE_CODES = new Set(['not-member', 'closed-to-members', 'deleted', 'deactivated', 'unknown-host', 'app-refused', 'version'])
+export const GROUP_HOST_DEFAULT = 'opensocial.fyi'
 export const SPACE_COPY = {
-  publicLabel:   'Public network',
-  publicSub:     'Saved to your public repo. On the firehose, like a Bluesky post.',
-  personalLabel: 'Private space',
-  personalSub:   'Saved to a permissioned repo on your PDS. Off the firehose.',
-  groupLabel:    'Group space',
-  groupSub:      'Only members of the group can read it.',
-  notEncrypted:  'A space limits who can ask for the data. It isn’t encrypted: the server that hosts your account, and any app you sign in to, can still read it.',
-  alpha:         'Spaces are alpha software on the AT Protocol side. Treat anything you put in one as testable, not durable.',
-  unsupported:   'Your PDS doesn’t serve spaces yet. Everything still works on the public network; this turns on by itself once your host ships support.',
+  notEncrypted: 'A space limits who can ask for the data. It isn’t encrypted: the server that hosts your account, and any app you sign in to, can still read it.',
+  alpha:        'Spaces are alpha software on the AT Protocol side. Treat anything you put in one as testable, not durable.',
+  ownGroupLead: 'Whoever made this group decides who’s in it, and anyone in it can read everything here, through any app they use.',
+  hostedLead:   'The group’s host keeps a copy, and the group’s admins decide who can read it. They can open it to anyone.',
+  hostedLookUp: `This asks ${GROUP_HOST_DEFAULT} which groups you’re in.`,     // "This asks opensocial.fyi which groups you’re in."
+  hostedOpen:   `Anyone can read this group’s ${APP_NAME} data.`,              // "Anyone can read this group’s [App name] data."
+  inviteSend:   'Adding someone doesn’t tell them. Send them the link privately.',
+  openUnknown:  'Opening it tells whoever runs the group who you are.',
 }
 ```
 
-`notEncrypted` is D-8's decided wording (owner, 2026-10-20; the web's
-constant since 7a9bedc). It and `unsupported` each contain U+2019 (right
-single quote) once, and no `SPACE_COPY` value contains a dash. Copy them byte
-for byte; check-spaces asserts no other copy rewords "not encryption".
+What the codes mean:
+
+- `REFUSAL_CODES` are the codes the backend gives for a refused space read or
+  group host call (never the host's own words). An unknown code is no answer
+  (02 §2.23 `confirmSpace`).
+- `GONE_REFUSALS`: the three that mean the group is gone for you
+  (`loadGroupChallenges` and `readChallenge` treat only these as gone).
+- `CLOSED_SPACE_CODES`: the refusals that close a group to you. A write there
+  reaches nobody (the alpha takes it on your PDS and the authority drops it),
+  so the store writes nothing new there and a screen offers no log or change.
+  `closed-to-members` is the client's own code (a group host that lists you
+  as a member but refused the read), never one the backend sends. `scope` and
+  `unsupported` are about this sign-in or your host, not the group: writes
+  then wait in the outbox.
+
+`notEncrypted` is D-8's decided wording (owner, 2026-10-20; the web's constant
+since 7a9bedc). The other new lines (`ownGroupLead`, `hostedLead`,
+`hostedLookUp`, `hostedOpen`, `inviteSend`, `openUnknown`) came with the
+groups work and still wait for the owner's sign-off (00 §8). Every value uses U+2019 for its
+apostrophes and none contains a dash; copy them byte for byte (check-spaces
+asserts no other copy rewords "not encryption"). `hostedLookUp` names
+`GROUP_HOST_DEFAULT`; a screen that knows another host names it instead
+(`spacesView#hostedLookUpWords`, 06). `hostedOpen` reads `APP_NAME` (3.16).
 
 `features.js`: `SHOW_PROFILE_BANNER = false` (banner hidden in view and editor;
 the blob stays on the record and must be preserved).
@@ -1252,7 +1372,7 @@ I-2).
 | `Model/Records/Singletons.swift` | `PreferencesValue`, `QuickLogLayout`, `QuickLogItem`, `QuickLogTrackerItem`, `QuickLogFolderItem`, `ProgressValue`, `ReferralValue`, `ProfileValue`, `TimerValue`. |
 | `Model/Records/Checkins.swift` | `CheckinsValue`, `CheckinDef`, `PauseStretch`, `CheckinSchedule`, `CheckinOccurrenceValue`. |
 | `Model/Kinds.swift` | `kinds.js` constants and predicates. |
-| `Model/Spaces.swift` | `SpaceType`, `spaceCollections`, `spaceAcceptsCollection`, `SpacePolicy`, `AppAccess`, `policyLabel`, `TrackerDestination`, `SpaceCopy`. |
+| `Model/Spaces.swift` | `SpaceType`, `GroupKind`, `spaceAcceptsCollection`, `isGroupSpaceType`, `isAppSpaceType`, `SpacePolicy`, `SpaceRefusal` (+ `goneCodes`, `closedCodes`), `HeldCode`, `memberCollection`, `groupHostDefault`, `SpaceCopy`. |
 | `Model/Features.swift` | `FeatureFlags.showProfileBanner = false`. |
 | `Model/AppWords.swift` | `AppWords.name`, `.tagline`, `.description` (`app.js`, 3.16, 4.17). |
 | `Model/RecordOrder.swift` | `byEntryTime`, `byOccurrence`, `byNewest`, `stableSorted(by:)`. |
@@ -1266,7 +1386,7 @@ I-2).
 | `Util/TID.swift` | `TID.encode`, `TIDGenerator`, `generateTid()`. |
 | `Util/RecordKeys.swift` | `deterministicEntryRkey`, `deterministicRkey`, `followRkey`/`likeRkey`/`blockRkey`/`participantRkey`, `occurrenceRkey`, `isValidCheckinId`. |
 | `Util/AtURI.swift` | `buildAtUri`, `collectionOfPublicUri`. |
-| `Util/SpaceURI.swift` | `SpaceURI` helpers + `canReference`, `namesSpace`, `inferSpace`, `spaceOf`, `opKey`. |
+| `Util/SpaceURI.swift` | `SpaceURI` (build, parse, `groupKind`, `hostedSpace`, `didToRecordKey`, `recordKeyToDid`, `sameRepo`). The leak-rule helpers live in 02's `Store/Pure/LeakRule.swift` and `opKey` on `OutboxOp` (00 §7 C-28). |
 | `Util/LocalDay.swift` | `LocalDay.string(from:timeZone:)`, `ISOTime.string(_:)`, `ISOTime.now`, `JSDate.parse(_:timeZone:)`. |
 | `Services/TrackerService.swift` | Network halves of `trackerService.js` over `RepoClient` (owned by `Net/`). |
 | `Services/ProjectWriteQueue.swift` | The global FIFO behind `mutateProject`. |
@@ -1488,16 +1608,18 @@ public struct RecordRef<Value: LexiconObject>: Sendable, Hashable, Codable {
     public var cid: String?       // nil until a load replaces the optimistic copy
     public var rkey: String
     public var space: String?     // bare space URI when the record lives in a permissioned repo
+    public var held: String?      // in-memory hold code (1.4), space records only; never in `value`
     public var value: Value
 }
 
-/// `{ substrate, uri, cid, rkey, space?, value }`.
+/// `{ substrate, uri, cid, rkey, space?, held?, value }`.
 public struct TrackerRef: Sendable, Hashable, Codable {
     public var substrate: Substrate
     public var uri: String
     public var cid: String?
     public var rkey: String
     public var space: String?
+    public var held: String?      // as RecordRef.held
     public var value: TrackerValue
     // Decoding a cached ref: `substrate`, else legacy `kind`, else Substrate(collection: value.lexType),
     // else the collection segment of `uri` (public: parts[3]; space: parsed collection). Throws only if all fail.
@@ -1535,8 +1657,16 @@ public extension TrackerRef {
 ```
 
 Snapshot JSON (store persistence) uses exactly these keys: `substrate`, `uri`,
-`cid`, `rkey`, `space`, `value`. `cid: nil` is omitted on encode; decode
-accepts null or missing.
+`cid`, `rkey`, `space`, `held`, `value`. `cid: nil` and `held: nil` are
+omitted on encode; decode accepts null or missing. `held` is a raw `String?`
+so a code a newer build wrote survives a round trip; read it with
+`HeldCode(rawValue:)` (4.10), where an unknown code reads as nil and a screen
+treats the record as not held.
+
+00 §3.3 (binding) replaces `RecordRef<V>` and `TrackerRef` with one
+`RepoRecord` (raw `value`, typed lenses); the field set above is what that
+envelope carries, `held` included, so 00 §3.3's `RepoRecord` gains
+`public var held: String?` with the same coding rule.
 
 ### 4.5 Enums (raw values are the wire strings)
 
@@ -1572,11 +1702,11 @@ public enum ScoringAggregation: String, LexEnum { case sum, last, count, mean }
 public enum ScoringDirection: String, LexEnum { case high, low }
 public enum GameResult: String, LexEnum { case win, loss, draw }
 public enum JoinedVia: String, LexEnum { case clone, bind }
-public enum WidgetType: String, LexEnum { case heatmap, line, area, bar, stat, distribution }  // distribution: off-lexicon
+public enum WidgetType: String, LexEnum { case heatmap, line, area, bar, stat, distribution }  // all six declared now
 public enum WidgetPeriod: String, LexEnum { case day, week, month, year }
 public enum WidgetAggregation: String, LexEnum { case sum, mean, max, min, last, count }
 public enum WidgetStat: String, LexEnum { case total, average, current, streak, best, days, rate }
-public enum WidgetSourceBasis: String, LexEnum { case count, field, rollup }                  // off-lexicon config.basis
+public enum WidgetSourceBasis: String, LexEnum { case count, field, rollup }                  // config.basis (declared now)
 public enum Hand: String, LexEnum { case right, left }
 public enum ThemePreference: String, LexEnum { case system, light, dark }
 public enum PaletteScheme: String, LexEnum {                                                  // not "ColorScheme" (SwiftUI clash)
@@ -1588,7 +1718,7 @@ public enum QuickLogSize: String, LexEnum { case full, square }
 public enum ScheduleKind: String, LexEnum { case anytime, times, random, count }              // knownValues (open)
 public enum SchedulePeriod: String, LexEnum { case day, week }                                // knownValues (open)
 public enum ShareTrigger: String, LexEnum { case cadence, goal, record, streak }               // off-lexicon share.trigger
-public enum TrackerDestination: String, CaseIterable, Sendable { case `public`, personal, group }
+// (No TrackerDestination: `DESTINATION` left spaces.js with the alpha; a destination is a space URI or nil.)
 ```
 
 Closed enums are safe here because unknown wire values are never lost (they
@@ -1750,7 +1880,13 @@ public extension Kinds {
 
 ```swift
 public struct EntryValue: LexiconRecord {        // collection .entry
-    tracker: String?; trackerKind: Substrate?; date: String?; value: Int?
+    tracker: String?                             // the raw string only; a strongRef reads nil here
+    var trackerUri: String? {                    // trackerService#entryTrackerUri: what every reader files it under
+        if case .string(let s)? = raw["tracker"] { return s.isEmpty ? nil : s }
+        if case .string(let u)? = raw["tracker"]?.objectValue?["uri"] { return u.isEmpty ? nil : u }
+        return nil
+    }
+    trackerKind: Substrate?; date: String?; value: Int?
     choice: String?; startedAt: String?; endedAt: String?
     fields: [FieldValue]?; rounds: [GameRound]?; opponent: String?; result: GameResult?
     title: String?; note: String?; images: [EntryImage]?
@@ -1854,8 +1990,11 @@ public enum TrackerCollection: String, CaseIterable, Sendable {   // order = TRA
     case preferences, progress, referral, profile, timer
     case checkins       // setup singleton (rkey "self")
     case checkin        // one occurrence
+    case membership     // rkey "self", only inside an app-made group space (2.9)
     public var nsid: String { "\(trackerNS).\(rawValue)" }
     public init?(nsid: String)                // strips "\(trackerNS)." then init(rawValue:)
+    /// The public-repo singletons the store loads. `membership` has rkey "self" too but is
+    /// never loaded or held by the store, so it is not one.
     public var isSingleton: Bool { [.preferences, .progress, .referral, .profile, .timer, .checkins].contains(self) }
     public var substrate: Substrate? { Substrate(rawValue: rawValue) }   // the six tracker collections
 }
@@ -1913,42 +2052,81 @@ A `Substrate?` that is nil (unknown) answers false to every predicate and
 
 ```swift
 public enum SpaceType: String, CaseIterable, Sendable {
-    case personal, group
+    case personal, group, hostedGroup
     public var nsid: String { "\(trackerNS).\(rawValue)" }
     public init?(nsid: String)
-    public var keyRule: String { self == .personal ? "literal:self" : "tid" }
-    public var displayName: String { self == .personal ? "Private tracking" : "Tracker group" }
-    public var collections: [TrackerCollection] {
+    public var keyRule: String { self == .group ? "tid" : "literal:self" }
+    public var displayName: String {                     // the lexicon `name` (consent screen)
+        switch self { case .personal: "Private tracking"; case .group: "Tracker group"; case .hostedGroup: "Tracker group space" }
+    }
+    public var collections: [TrackerCollection] {        // byte-identical to the lexicons (3.15)
+        let groupish: [TrackerCollection] = [.challenge, .challengeParticipant, .number, .time, .list, .dataset, .game, .project, .entry, .folder, .comment]
         switch self {
-        case .personal: [.number, .time, .list, .dataset, .game, .project, .entry, .folder]
-        case .group: [.challenge, .challengeParticipant, .number, .time, .list, .dataset, .game, .project, .entry, .folder, .comment]
+        case .personal: return [.number, .time, .list, .dataset, .game, .project, .entry, .folder]
+        case .group: return groupish + [.membership]
+        case .hostedGroup: return groupish
         }
     }
+    public var isGroup: Bool { self != .personal }      // GROUP_SPACE_TYPES
 }
+/// groupKindOf's answer: an app-made group or an Open Social group's space for this app.
+public enum GroupKind: String, Sendable, Hashable { case own, hosted }
 public let personalSkey = "self"
+public let hostedSkey = "self"
+public let memberCollection = "com.atproto.memberspace.member"   // MEMBER_COLLECTION: the PDS writes it
+public let groupHostDefault = "opensocial.fyi"                   // GROUP_HOST_DEFAULT
 /// JS spaceAcceptsCollection(spaceTypeNsid, collectionNsid): false for any foreign space type.
 public func spaceAcceptsCollection(_ spaceType: String?, _ collection: String) -> Bool
-public enum SpacePolicy {
-    public static let `public`: JSONObject = ["$type": "com.atproto.simplespace.defs#publicPolicy"]
-    public static let memberList: JSONObject = ["$type": "com.atproto.simplespace.defs#memberListPolicy"]
-    public static func managingApp(_ app: String) -> JSONObject { ["$type": "com.atproto.simplespace.defs#managingAppPolicy", "managingApp": .string(app)] }
+public func isGroupSpaceType(_ type: String?) -> Bool              // group or hostedGroup NSID
+public func isAppSpaceType(_ type: String?) -> Bool                // any of the three NSIDs
+public enum SpacePolicy {                                          // com.atproto.space.createSpace `policy`
+    public static let personal: JSONObject = ["$type": "com.atproto.personalspace.policy"]
+    public static let group: JSONObject = ["$type": "com.atproto.memberspace.policy", "publishMembers": true]
 }
-public enum AppAccess {
-    public static let open: JSONObject = ["$type": "com.atproto.simplespace.defs#open"]
-    public static func allowList(_ allowed: JSONValue) -> JSONObject { ["$type": "com.atproto.simplespace.defs#allowList", "allowed": allowed] }
+/// The backend's refusal codes for a space read or a group host call (REFUSAL_CODES),
+/// plus the client's own `closed-to-members`. Raw values are the wire strings.
+public enum SpaceRefusal: String, CaseIterable, Sendable, Hashable {
+    case notMember = "not-member", deleted, deactivated, unsupported, scope
+    case appRefused = "app-refused", version, unknownHost = "unknown-host"
+    case closedToMembers = "closed-to-members"                     // never sent by the backend
+    /// REFUSAL_CODES in its JS order (closedToMembers is not one).
+    public static let backendCodes: [SpaceRefusal] = [.notMember, .deleted, .deactivated, .unsupported, .scope, .appRefused, .version, .unknownHost]
+    public static let goneCodes: Set<SpaceRefusal> = [.notMember, .deleted, .deactivated]                    // GONE_REFUSALS
+    public static let closedCodes: Set<SpaceRefusal> = [.notMember, .closedToMembers, .deleted, .deactivated, .unknownHost, .appRefused, .version]   // CLOSED_SPACE_CODES
+    public var closesGroup: Bool { Self.closedCodes.contains(self) }
 }
-public func policyLabel(_ policy: JSONObject?) -> String   // "Anyone" | "Members only" | "App-decided" | "Unknown"
-public enum SpaceCopy { public static let publicLabel, publicSub, personalLabel, personalSub, groupLabel, groupSub, notEncrypted, alpha, unsupported: String }  // 3.15 verbatim
+/// The `held` codes of 1.4 (raw = the string the store and the snapshot keep).
+public enum HeldCode: String, CaseIterable, Sendable, Hashable {
+    case envOff = "env-off", notGranted = "not-granted", refused, pds, scope           // spaces as a whole, or the sign-in
+    case notMember = "not-member", closedToMembers = "closed-to-members", deleted, deactivated
+    case unknownHost = "unknown-host", appRefused = "app-refused", version             // closed (CLOSED_SPACE_CODES)
+    case unsupported, unreachable                                                      // this session's read
+    public var closesGroup: Bool { SpaceRefusal(rawValue: rawValue)?.closesGroup ?? false }
+}
+public enum SpaceCopy {   // 3.15 verbatim; one `public static let` per key
+    public static let notEncrypted = "A space limits who can ask for the data. It isn’t encrypted: the server that hosts your account, and any app you sign in to, can still read it."
+    public static let alpha = "Spaces are alpha software on the AT Protocol side. Treat anything you put in one as testable, not durable."
+    public static let ownGroupLead = "Whoever made this group decides who’s in it, and anyone in it can read everything here, through any app they use."
+    public static let hostedLead = "The group’s host keeps a copy, and the group’s admins decide who can read it. They can open it to anyone."
+    public static let hostedLookUp = "This asks \(groupHostDefault) which groups you’re in."
+    public static var hostedOpen: String { "Anyone can read this group’s \(AppWords.name) data." }
+    public static let inviteSend = "Adding someone doesn’t tell them. Send them the link privately."
+    public static let openUnknown = "Opening it tells whoever runs the group who you are."
+}
 ```
 
-(Shorthand, here and in 4.9: a `static let` with no initializer does not
-compile. Write one `public static let notEncrypted = "…"` per key with the
-3.15 text, and give the `Kinds` tables their 3.14 values inline.)
+`SpacePolicy.group`'s `publishMembers` is a JSON boolean (`JSONValue` is
+`ExpressibleByBooleanLiteral`, below). `HeldCode` and `SpaceRefusal` share raw
+values on purpose, so a refusal noted on a read becomes the record's mark as
+is (02 §2.10). There is no `AppAccess`, `policyLabel` or destination enum any
+more: the alpha has no app-access policy, and a destination is a space URI or
+nil.
 
 (`JSONValue` should conform to `ExpressibleByStringLiteral`,
 `ExpressibleByIntegerLiteral`, `ExpressibleByBooleanLiteral`,
 `ExpressibleByArrayLiteral`, `ExpressibleByDictionaryLiteral` so these read
-naturally.)
+naturally. A `static let` with no initializer does not compile; write each
+`Kinds` table of 4.9 with its 3.14 values inline.)
 
 ```swift
 public struct ParsedSpaceURI: Sendable, Hashable {
@@ -1964,19 +2142,27 @@ public enum SpaceURI {
     public static func spaceOf(_ uri: String?) -> String?
     public static func rkeyOf(_ uri: String?) -> String?   // may return "" exactly where JS does
     public static func shortLabel(_ spaceUri: String?) -> String
+    /// JS groupKindOf: from the parsed type alone; nil for personal, foreign types, non-space URIs.
+    public static func groupKind(_ uri: String?) -> GroupKind?
+    /// JS hostedSpaceUri: nil unless `groupDid` starts with "did:".
+    public static func hostedSpace(groupDid: String?) -> String?
+    /// JS didToRecordKey: the FIRST "%3A" becomes ":" (String#replace with a string pattern).
+    public static func didToRecordKey(_ did: String?) -> String
+    /// JS recordKeyToDid: ^(did:web:[^:]+):([0-9]+)$ → "$1%3A$2" (ASCII digits only), else unchanged.
+    public static func recordKeyToDid(_ rkey: String?) -> String
     /// JS sameRepo(a, b) over the two records' `space` values ("" == nil).
     public static func sameRepo(_ a: String?, _ b: String?) -> Bool
 }
 // Implementation notes: drop the "at://" prefix with `uri.dropFirst(5)` after a
 // `hasPrefix("at://")` check; split with `split(separator: "/", omittingEmptySubsequences: false)`;
-// "falsy" means nil or "".
-
-public func canReference(_ dest: String?, _ uri: String?) -> Bool   // leak rule
-public func namesSpace(_ v: JSONValue?, depth: Int = 0) -> Bool    // depth > 16 → false
-public let parentURIFields = ["tracker", "challenge", "subject"]
-public func inferSpace(collection: String, record: JSONObject) -> String?
-public func opKey(did: String, collection: String, rkey: String, space: String? = nil) -> String
+// "falsy" means nil or "". `groupKind` compares the parsed type with SpaceType.group.nsid and
+// SpaceType.hostedGroup.nsid (the JS keeps its own literal copy; Swift has one constant).
 ```
+
+The leak-rule helpers (`canReference`, `namesSpace`, `inferSpace`, `spaceOf`,
+`parentURIFields`) are `Store/Pure/LeakRule.swift`'s and `opKey` is
+`OutboxOp.key(did:collection:rkey:space:)` (00 §5 renames, §7 C-28); 3.4
+keeps their exact semantics and 6.7 their vectors.
 
 ### 4.11 `Util/Scale.swift` and `Util/JSNumber.swift`
 
@@ -2203,6 +2389,12 @@ public enum RecordBuilders {
     public static func toggledMilestones(_ milestones: [JSONValue], id: String, now: String) -> [JSONValue]
     /// svc projectPercent over the project VALUE: weights `m.weight || 1` (JS truthiness), linked → resolveDone == true.
     public static func projectPercent(_ project: TrackerValue?, resolveDone: ((Milestone) -> Bool?)? = nil) -> Double
+    /// svc entryTrackerUri: a non-empty string `tracker`, else a non-empty string `tracker.uri`, else nil.
+    public static func entryTrackerUri(_ value: JSONObject?) -> String?
+    /// svc entryForStore: the entry filed under entryTrackerUri, its `value.tracker` rewritten to that
+    /// string when it was an object (left as is when already the string); rkey = `rkey` ?? the URI's last
+    /// segment; `space` set when given. nil when the entry names no tracker.
+    public static func entryForStore(uri: String, cid: String?, rkey: String?, value: JSONObject, space: String? = nil) -> (tracker: String, entry: RepoRecord)?
 }
 ```
 
@@ -2282,6 +2474,10 @@ public actor ProjectWriteQueue {
 them **in substrate order** (not completion order), concatenates, then
 `stableSorted(by: byNewest)`. Paging loops: `limit: 100`, follow `cursor`
 until nil/empty. A listed record's `rkey` is the last `/` segment of its `uri`.
+`loadEntriesByTracker` files every listed entry through
+`RecordBuilders.entryForStore` (3.10), and so does 03's space loader (with
+`space`), so a strongRef entry is kept under its tracker and every later
+read of `entry.tracker` sees the string.
 
 ### 4.16 Concurrency and Linux notes
 
@@ -2334,7 +2530,7 @@ display name through `\(.applicationName)` (00 §8 I-2, 21 §16.4).
 | 5 | `RecordRef` (+ `TrackerRef` decode fallbacks) | 3, 4, `SpaceURI.parse` (step 8) for the URI fallback | store snapshot |
 | 6 | `Scale`, `JSNumber`, `JSString` | 1 | goals/analytics/format ports |
 | 7 | `SHA256`, `Base32`, `TID`, `RecordKeys` | Synchronization | store writers, MCP parity |
-| 8 | `SpaceURI` (+ leak-rule helpers), `Spaces` | 1, 3 | store routing, spaces service |
+| 8 | `SpaceURI` (+ `groupKind`, `hostedSpace`, the record-key mapping), `Spaces` (+ `SpaceRefusal`, `HeldCode`) | 1, 3 | store routing and held marks (02), the spaces service (03), the spaces views (06) |
 | 9 | `LocalDay` | Foundation | store writers, goals, analytics |
 | 10 | `Kinds`, `Features`, `AppWords` | 3, 4 (`AppWords`: none) | every screen and util; share text; `TrackerIntents` (21's `IntentFailure.signedOut`) |
 | 11 | `JSCollation`, `RecordOrder` | 4 | store, services |
@@ -2569,6 +2765,27 @@ nil (stops at the first field that names a space).
 `opKey`: (did:plc:me, to.atpota.tracker.entry, r1) → `did:plc:me::to.atpota.tracker.entry::r1`;
 with space S → `did:plc:me::S::to.atpota.tracker.entry::r1`.
 
+Groups (run in node against `src/utils/spaceUri.js`):
+
+| Call | Expected |
+|---|---|
+| `groupKind("at://did:plc:me/space/to.atpota.tracker.group/3kgrp")` | `.own` |
+| `groupKind("at://did:plc:grp/space/to.atpota.tracker.hostedGroup/self")` | `.hosted` |
+| `groupKind(<that group's record> …/3kgrp/did:plc:you/to.atpota.tracker.entry/r1)` | `.own` |
+| `groupKind("at://did:plc:me/space/to.atpota.tracker.personal/self")` | nil |
+| `groupKind("at://did:plc:me/space/com.example.other/self")` | nil |
+| `groupKind("at://did:plc:me/to.atpota.tracker.number/r")`, `""`, nil | nil |
+| `groupKind("at://did:plc:me/space/to.atpota.tracker.group")` (no skey) | nil |
+| `hostedSpace(groupDid: "did:plc:grp")` | `at://did:plc:grp/space/to.atpota.tracker.hostedGroup/self` |
+| `hostedSpace(groupDid: "did:web:groups.example")` | `at://did:web:groups.example/space/to.atpota.tracker.hostedGroup/self` |
+| `hostedSpace(groupDid: "plc:x")`, `""`, nil | nil |
+| `shortLabel(<the hosted space>)` | `hostedGroup` |
+| `didToRecordKey("did:web:localhost%3A2583")` | `did:web:localhost:2583` |
+| `didToRecordKey("did:web:a.b%3A80%3A1")` | `did:web:a.b:80%3A1` (first only) |
+| `didToRecordKey("did:plc:abc")`, `""` | unchanged |
+| `recordKeyToDid("did:web:localhost:2583")` | `did:web:localhost%3A2583` |
+| `recordKeyToDid("did:web:a.b:80:1")`, `"did:web:a.b:x"`, `"did:web:host"`, `"did:plc:abc"`, `""` | unchanged |
+
 ### 6.8 Kinds (`KindsTests`)
 
 Predicates per substrate (`usesDayRkey`, `usesTidRkey`, `isConnectable`,
@@ -2596,23 +2813,40 @@ timer) `[none]`; (time, clock) `[none, streak, reach, limit]`; (list, choice)
 `Kinds.inputMethods[.number]` = `[toggle, counter, value, rating]`;
 `Kinds.substrateMeta[.game]?.label` = `Games`;
 `Kinds.inputMethodMeta[.rating]?.blurb` = `1–5 / mood` (U+2013).
-`TrackerCollection.allCases.map(\.nsid)` equals the 23 values of 3.1 in that
-order; `TrackerCollection.dashboardWidget.nsid` = `to.atpota.tracker.dashboard.widget`;
+`TrackerCollection.allCases.map(\.nsid)` equals the 24 values of 3.1 in that
+order (`membership` last); `TrackerCollection.dashboardWidget.nsid` = `to.atpota.tracker.dashboard.widget`;
 `TrackerCollection(nsid: "to.atpota.tracker.checkin")` = `.checkin` and
 `(nsid: "to.atpota.tracker.checkins")` = `.checkins`;
 `Substrate.allCases.map(\.collection.nsid)` = the six tracker NSIDs in order.
 
 ### 6.9 Spaces constants (`SpacesTests`)
 
-`policyLabel`: `SpacePolicy.public` → `Anyone`; `.memberList` → `Members only`;
-`.managingApp("did:web:x")` → `App-decided`; `{}` → `Unknown`; nil → `Unknown`;
-`{"$type":"x#publicPolicyX"}` → `Unknown`.
-`spaceAcceptsCollection`: (personal, comment) F; (group, comment) T; (personal,
-entry) T; ("nope", entry) F; (personal, timer) F.
-`SpaceType.personal.collections` / `.group.collections` equal the lexicon
-`collections` arrays byte for byte (if the lexicon JSON is bundled as a test
-resource, assert against it directly). `SpaceCopy.notEncrypted` equals the
-3.15 string exactly (contains U+2019 once and no U+2014).
+`spaceAcceptsCollection` (node, `src/constants/spaces.js`): (personal,
+comment) F; (group, comment) T; (hostedGroup, comment) T; (group, membership)
+T; (hostedGroup, membership) F; (personal, membership) F; (hostedGroup,
+challenge) T; (personal, challenge) F; (hostedGroup, dashboard.widget) F;
+(personal, entry) T; ("nope", entry) F; (personal, timer) F.
+`isGroupSpaceType`: group T, hostedGroup T, personal F, `"x"` F, nil F.
+`isAppSpaceType`: all three T, `"x"` F.
+`SpaceType.personal/.group/.hostedGroup.collections.count` = 8 / 12 / 11, each
+equal to the lexicon `collections` array byte for byte (if the lexicon JSON is
+bundled as a test resource, assert against it directly); `SpaceType.group`'s
+last is `.membership`. `SpaceType.hostedGroup.keyRule` = `literal:self`,
+`.group.keyRule` = `tid`. `SpacePolicy.personal` encodes (sorted keys) to
+`{"$type":"com.atproto.personalspace.policy"}`, `.group` to
+`{"$type":"com.atproto.memberspace.policy","publishMembers":true}`.
+`SpaceRefusal.backendCodes.map(\.rawValue)` = `[not-member, deleted,
+deactivated, unsupported, scope, app-refused, version, unknown-host]`;
+`goneCodes` = {not-member, deleted, deactivated}; `closedCodes` = {not-member,
+closed-to-members, deleted, deactivated, unknown-host, app-refused, version};
+`.scope.closesGroup` and `.unsupported.closesGroup` false.
+`HeldCode(rawValue: "unreachable")` = `.unreachable`; `HeldCode(rawValue:
+"deleted")?.closesGroup` = true; `HeldCode(rawValue: "env-off")?.closesGroup`
+= false; `HeldCode(rawValue: "bogus")` = nil.
+Every `SpaceCopy` value equals 3.15 byte for byte (`hostedLookUp` = `This asks
+opensocial.fyi which groups you’re in.`, `hostedOpen` = `Anyone can read this
+group’s [App name] data.`); every apostrophe is U+2019 (never U+0027) and
+no value contains U+2013, U+2014 or a hyphen.
 `AppWords.name` = `[App name]`; `AppWords.tagline` = `Check in once or twice a
 day. Track anything.`; `AppWords.description` = the tagline, one space, then
 `Your data lives in your own account.` (3.16; `AppWordsTests`, beside
@@ -2725,20 +2959,25 @@ with `fields.visibility = "public"` → `visibility: "public"` (fields win).
 13. **Defaults are not written.** A freshly built `TrackerValue()` with only
     `name` set encodes to `{"name": ...}`: no `visibility`, `scale`,
     `engagement`, etc.; `effectiveVisibility == .unlisted`.
-14. **Every lexicon example.** For each of the 23 record lexicons, build a
+14. **Every lexicon example.** For each of the 24 record lexicons, build a
     maximal record (every declared key set) from the field tables in section 2,
     decode it with the matching lens, re-encode, and assert byte equality with
     `.sortedKeys`; then assert each typed getter returns the value set.
 
 ### 6.14 Lexicon fixtures (optional `LexiconFixtureTests`, if `lexicons/*.json` is copied into test resources)
 
-Port `scripts/validate-lexicons.js`: 25 files; each `lexicon == 1`; id prefix
-`to.atpota.tracker.`; filename `== id + ".json"`; records have `key` and
-`required ∋ createdAt`; the 2 spaces have `key`, non-blank `name`, non-empty
-NSID `collections` without `*`. Plus: every record lexicon's `main.record.properties`
-keys ⊆ the matching lens's known keys (catches a lexicon field the Swift model
-forgot); `#goal`/`#cadence` property sets equal across number, time, list,
-dataset, game, challenge; `SpaceType.*.collections` equal the space files.
+Port `scripts/validate-lexicons.js` (1.1's rules): 27 files; each
+`lexicon == 1`; id prefix `to.atpota.tracker.`; filename `== id + ".json"`;
+records have a record-key-type `key` and `required ∋ createdAt`; the 3 spaces
+have `key` ∈ {`tid`, `literal:self`}, a non-blank `name` of at most 64
+characters, a description saying "not encryption", and non-empty NSID
+`collections` without `*`, each a record lexicon in the folder, none twice.
+Plus: every record lexicon's `main.record.properties` keys ⊆ the matching
+lens's known keys (catches a lexicon field the Swift model forgot; the widget
+`#config` now declares `basis` and `fieldKey`); `#goal`/`#cadence` property
+sets equal across number, time, list, dataset, game, challenge;
+`SpaceType.*.collections` equal the space files; `membership`'s only
+property is `createdAt` (required).
 
 ### 6.15 Service behaviour with a fake `RepoClient` (`TrackerServiceTests`)
 
@@ -2759,7 +2998,17 @@ dataset, game, challenge; `SpaceType.*.collections` equal the space files.
   final order newest first by `updatedAt || createdAt`, ties in substrate
   order.
 - `loadEntries(trackerUri:)` keeps only exact `value.tracker` matches; sorted
-  `byEntryTime`. `loadEntriesByTracker` drops entries without `tracker`.
+  `byEntryTime`. `loadEntriesByTracker` drops entries naming no tracker.
+- `entryForStore` / `loadEntriesByTracker` with strongRefs (node,
+  `trackerService.js`; `check-store.mjs` "entry-1"): `entryTrackerUri` of
+  `{tracker: "at://a/b/c"}` → `at://a/b/c`; `{tracker: ""}` → nil;
+  `{tracker: {uri: "at://a/b/c", cid: "bafy"}}` → `at://a/b/c`; `{tracker:
+  {uri: ""}}`, `{tracker: {cid: "x"}}`, `{tracker: 42}`, `{tracker: {uri: 5}}`,
+  `{}` and nil → nil. An entry `e1` whose `tracker` is
+  `{uri: "at://did:plc:me/to.atpota.tracker.number/t1", cid: "bafy"}` is filed
+  under that URI with `value.tracker` the bare string, `rkey "e1"` from its
+  URI; one whose `tracker` is already the string keeps its value untouched;
+  `{date: "x"}` (no tracker) is skipped; a space entry gets `space` set.
 - `createTracker(.number, fields)` puts at a fresh TID rkey in
   `to.atpota.tracker.number`, record has `visibility: "unlisted"` unless
   fields set it, returned `cid` from the put response or nil.
@@ -3030,4 +3279,53 @@ Changed here:
 
 Left for the spaces pass, unchanged on purpose: 1.1's two space
 declarations, 2.9, 3.4, the rest of 3.15 (`SPACE_TYPES`, `POLICY`,
-`APP_ACCESS`), 4.10 and 6.7.
+`APP_ACCESS`), 4.10 and 6.7. (Done in pass 2, below.)
+
+### Pass 2: spaces on the October 29 alpha, Open Social groups (2026-11-01)
+
+Re-read against this branch (`claude/gracious-clarke-i18xpk`, cd47124):
+`lexicons/` (`git diff efc5032 HEAD -- lexicons scripts/validate-lexicons.js`:
+`hostedGroup.json` and `membership.json` new, `group.json` and
+`personal.json` re-described for the alpha with `membership` added to the
+group's collections, `dashboard.widget.json` declaring `distribution`,
+`basis` and `fieldKey`), `src/constants/spaces.js`, `src/utils/spaceUri.js`
+and `src/services/trackerService.js` (`TRACKER_COLLECTIONS.membership`,
+`entryTrackerUri`, `entryForStore`), in full. Vectors in 6.7, 6.9 and 6.15
+were produced by running those modules in node 22; `scripts/check-store.mjs`
+(227 passed, 0 failed, run here) covers "entry-1".
+
+Changed:
+
+- Scope and 1.1: 27 lexicon files (24 records, 3 spaces); the
+  `membership` record and the `hostedGroup` space type; each space's policy
+  and authority; validate-lexicons' new rules (key types, the 64-character
+  name, the "not encryption" description, collections that must be record
+  lexicons here, no repeats).
+- 0 facts 2 and 10, 3.1, 3.3, 4.8, 6.8: `membership` in the registry (rkey
+  `self`, only inside an app-made group space, not a store singleton); the
+  three space types and their skeys.
+- 1.3: `trackerService`'s `entryTrackerUri` and `entryForStore`;
+  `constants/spaces.js` and `utils/spaceUri.js` export lists (`APP_ACCESS`,
+  `policyLabel`, `DESTINATION` and the simplespace policies gone;
+  `groupKindOf`, `hostedSpaceUri`, `didToRecordKey`, `recordKeyToDid`,
+  `GROUP_SPACE_TYPES`, `REFUSAL_CODES`, `GONE_REFUSALS`,
+  `CLOSED_SPACE_CODES`, `MEMBER_COLLECTION` new).
+- 1.4 and 4.4: the in-memory `held` code on space records, its codes and
+  who sets them; entries filed by `entryTrackerUri`.
+- 2.4, 2.11 item 10, 3.10, 4.7, 4.15, 6.15: an entry's `tracker` read as a
+  string or a strongRef's `uri`, kept as the string.
+- 2.5: the participant's `displayName` and a comment's `text` are clamped
+  to their lexicon limits by the store; the descriptor folder is the
+  authority's only.
+- 2.6, 2.10, 4.5: the widget's `distribution`, `basis` and `fieldKey` are
+  declared now (no longer off-lexicon).
+- 2.9: the three declarations (key, name, authority, how each is made,
+  collections) and the membership record.
+- 3.4: `groupKindOf`, `hostedSpaceUri`, `didToRecordKey` (first `%3A` only)
+  and `recordKeyToDid`.
+- 3.15, 4.10, 6.9: `spaces.js` verbatim for the alpha (three types, the
+  personal and memberspace policies, the refusal code lists, the new
+  `SPACE_COPY` lines); Swift `SpaceType.hostedGroup`, `GroupKind`,
+  `SpaceRefusal`, `HeldCode`, `SpacePolicy.personal/.group`; the leak-rule
+  helpers pointed at 02's `LeakRule` (00 C-28).
+- 4.1, 5: the `Model/Spaces.swift` and `Util/SpaceURI.swift` rows.
