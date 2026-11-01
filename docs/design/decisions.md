@@ -440,9 +440,12 @@ saved."); one already queued stays in the outbox, held, until a read says the
 group is open again; a deletion still goes. The tracker's page says why in one
 line and keeps its controls in reach but switched off. Two things still work:
 Stop on a clock that was already running (the session stays on this device),
-and More's Delete. The group's page offers Delete what I wrote
-(`spaceStore#deleteMyData`, the alpha's `clearRecords`), which also discards
-what is queued for the group. History, the journal and the board's inspector
+and More's Delete. The group's page offers Delete what I wrote for every one
+of those codes, where this sign-in covers the group's type
+(`spaceStore#deleteMyData`, the alpha's `clearRecords` on your own PDS, which
+asks nothing of the group's authority or host), and it also discards what is
+queued for the group. A challenge in such a group offers no Join, no Invite
+and no "Join it to add a note.". History, the journal and the board's inspector
 hide an entry's Edit and Delete there, though the store would let that
 deletion through. Open: whether deletions should still go (c), and whether
 History should offer an entry's Delete in a closed group. Delete what I wrote
@@ -503,7 +506,9 @@ of staying for as long as the space is listed.
 does that do to a tracker of yours already in it?
 
 **Why it matters.** "A private group" stops being true: anyone can read what
-you log there. The alpha still lets a member write into such a space.
+you log there. The alpha still lets a member write into such a space (a
+memberspace's `publicRead` doesn't stop a member's write), and an Open
+Social host decides who writes by `writableBy`, not `readableBy`.
 
 **Options.** (a) Keep taking your logs, and say plainly that they are public.
 (b) Refuse new writes into it, as for a closed group, and hold Log with the
@@ -512,10 +517,14 @@ you log there. The alpha still lets a member write into such a space.
 **Default (2026-11-01, pending the owner).** (a). A group opened to anyone is
 never offered as a place for a new tracker or challenge
 (`spaceStore#writableGroups` offers a group host's group only while it keeps
-it private). A tracker already there reads "Open to anyone" under Who can see
-it, its rows say "open to anyone", and the log sheet says "{name}’s group is
+it private), and More's Duplicate makes no copy there: it stays in reach
+with "Its group is open to anyone, so a copy can’t be made there."
+(`utils/spacesView.js#copyLockOf`), since a copy stays in the repo it came
+from. A tracker already there reads "Open to anyone" under Who can see it,
+its rows say "open to anyone", and the log sheet says "{name}’s group is
 open to anyone, so anyone can read this entry and its note." with
-`SPACE_COPY.notEncrypted` (`utils/trackerPageLog.js#privacyFor`).
+`SPACE_COPY.notEncrypted` (`utils/trackerPageLog.js#privacyFor`). Open:
+whether (b) is wanted after all.
 
 ## D-30 · Asking a group host which groups you're in
 

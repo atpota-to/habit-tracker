@@ -2738,7 +2738,11 @@ What it counted stays.`
    `Connected. It starts counting once you're back online.`, `Saved.
    Bringing in past history…`, `Saved.`, `Saved. Counting the past
    again…`, `Saved. It counts the new way from {12 Oct}.`, `Saved. It counts
-   the new way from now on.`; a blocked save toasts `{reason}.`
+   the new way from now on.`; a blocked save toasts `{reason}.`. A save the
+   store refuses (`updateTracker` or `connectTracker` returning
+   `OkResult.refusal == .closedGroup`: the group is closed to you, and the
+   store has already said so) writes nothing more, toasts nothing else and
+   leaves the form as it was (`useConnectionEditor.js:183-187`).
 
 Leaving with an unsaved connection edit asks (`Leave without saving the
 connection?`, `Your change to what {name} counts isn't saved yet.`, `Keep
@@ -3230,7 +3234,7 @@ projects, games), `check-journalboard.mjs` (journal, dashboards),
 | `Sharing/ShareTriggers.swift`, `Sharing/ShareCompose.swift` | `utils/shareTriggers.js`, `utils/shareCompose.js` | `TRIGGERS`, `triggersFor`, `triggerFor`, `clampEvery`, `shareUnitWords`, `everyText`, `autoShareWords` |
 | `Social/Engagement.swift` | `utils/engagement.js` | `ENGAGEMENT_OPTIONS`, `engagementOptions(default)`, `effectiveEngagement`, `engagementToSave`, `engagementLabel` |
 | `Spaces/SpacesView.swift`, `Moderation/Moderation.swift` | `utils/spacesView.js`, `utils/moderation.js` | `remoteSpaceWhy`, `personWords` |
-| `Export/ExportData.swift` | `utils/exportData.js` | `trackerCsv(tracker, entries, ctx)` (a project writes its steps) as `Data` + `{slug(name)}.csv` (`text/csv;charset=utf-8`); the JSON file has **no** pure builder on the web (it is built inline in `exportTrackerJson`): `{ exportedAt: ISO now, tracker: { uri, value }, entries: [{ rkey, value }] }`, pretty-printed (2-space), `{slug(name)}.json`, `application/json`; port it as `trackerJson(tracker, entries, now:)` (05 already names it) taking `now` instead of `new Date()` |
+| `Export/ExportData.swift` | `utils/exportData.js` | `trackerCsv(tracker, entries, ctx)` (a project writes its steps; every cell, the header row too, through 05's `csvCell`, which quotes on `"`, `,`, `\r` or `\n` and puts a `'` before text a spreadsheet would run as a formula) as `Data` + `{slug(name)}.csv` (`text/csv;charset=utf-8`), the file's text led by a UTF-8 byte order mark (`\uFEFF`, `exportData.js:137`) so a spreadsheet reads it as UTF-8; the JSON file has **no** pure builder on the web (it is built inline in `exportTrackerJson`): `{ exportedAt: ISO now, tracker: { uri, value }, entries: [{ rkey, value }] }`, pretty-printed (2-space), `{slug(name)}.json`, `application/json`; port it as `trackerJson(tracker, entries, now:)` (05 already names it) taking `now` instead of `new Date()` |
 | `Emoji/EmojiSearch.swift` | `utils/emojiSearch.js` | `suggestEmojis(name, limit)` |
 | shared, already in other files | `utils/goals.js`, `metrics.js`, `analytics.js`, `readings.js` (`fmtReal`, `fmtShort`, `figureFor`, `weekNumberFigures`), `kept.js` (`paceFor`), `dates.js`, `duration.js` (`formatDurationPadded`, `formatElapsed`), `format.js`, `scale.js`, `labels.js`, `trackerGlyph.js`, `constants/kinds.js`, `constants/gamePresets.js`, `constants/onboardingPresets.js`, `constants/spaces.js` | the engines the models above call |
 

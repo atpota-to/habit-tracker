@@ -912,8 +912,10 @@ Built on the DesignSystem `FeedCard` (file 10 §9.10). Inputs: the card,
 - **Gate note**: answerable, not allowed and a reason → a caption 600 `dim`
   line in place of the buttons (`Only followers can respond here.`, `Only
   people the owner follows can respond here.`, `Only mutuals can respond
-  here.`, `Responses are turned off here.`, `Likes and replies aren’t
-  available in a private space yet.`; while your follows aren't `.known`
+  here.`, `Responses are turned off here.`, in a space by where it is
+  (`FriendsFeed.spaceEngageWords(uri)`, 06: `Likes and replies aren’t
+  available in a private group yet.` in a group of either kind, else
+  `Likes and replies aren’t available in a private space yet.`); while your follows aren't `.known`
   and the mode needs your follow, `Likes and replies wait for who you
   follow, which couldn’t be loaded.` / `Likes and replies wait for who you
   follow, which loads when you’re back online.`, file 06's
@@ -1006,7 +1008,9 @@ Built on the DesignSystem `FeedCard` (file 10 §9.10). Inputs: the card,
   itself always lets the owner in), and signed out nobody may (reason `""`:
   the thread says nothing about why). Reasons, first that applies: a running
   clock → `Still running. It files when you stop the clock.`; in a space →
-  `Likes and replies aren’t available in a private space yet.`; you blocked
+  `FriendsFeed.spaceEngageWords(uri)` (`useThread.js:171`: `Likes and
+  replies aren’t available in a private group yet.` in a group, else `Likes
+  and replies aren’t available in a private space yet.`); you blocked
   the owner (and it isn't yours) → `You blocked this account, so you can’t
   like or reply.`; item not known yet → `""`; your follows not `.known`
   (the item known, the gate closed, not yours, signed in,
@@ -1110,8 +1114,13 @@ loading, failed, refused, cut, confirm, open(), busy, retry }`):
   failed state kept so its Try again keeps focus) and which is read again
   by itself once the device is back online.
 - **An entry in a group** (a `/space/…` permalink): someone else's is read
-  through `/spaces/read` (the one-record form, file 03), and the link's
-  group decides first, from `SpaceStore` (signed in):
+  through `/spaces/read` in its one-record form,
+  `SpaceService.readAcrossMembers(space:collections: [entry], dids: [did],
+  record: SpaceRecordKey(did:collection:rkey:))` (03 §3.8;
+  `useActivityItem.js:72-76`), then its tracker the same way when the entry
+  names one of that member's trackers in the same space (a tracker that
+  doesn't read is no name), and the link's group decides first, from
+  `SpaceStore` (signed in):
   - spaces don't work on this account (the check answered no): nothing is
     read and nothing asked; `failed` with `refused: unsupported` and
     `retry()` reads nothing;
@@ -1707,10 +1716,15 @@ subject → `.activity(uri:)`; anything else → the record's permalink route
   current streak across their check-ins (`FriendsProfile.bestStreak`), `{
   length, unit }` or nil.
 - `week` (`PeopleWeek`, port of `usePeopleWeek`, AV, the §1.3 block pair):
-  their public activity paged 50 at a time (at most 8 pages) until a page reaches back
-  past Monday's midnight (D-18), this week's entries grouped by tracker
-  (`FeedItem.entriesFromItems`); `partial` when the cap was hit (tiles then
-  say "lately").
+  one lean read, `FeedService.loadUserWeek(did:from:viewerDid:blockedDids:
+  localOutgoing:limit:)` (03 §2.8.7), of their public entries (backfill
+  left out) dated from this week's Monday (`weekWindow(now, now)`'s first
+  day, D-18) on, at most `WEEK_LIMIT` (`WEEK_ROWS`, 1000) rows and none of
+  the feeds' enrichment; their blocked pair answers nothing. The entries
+  dated this week are grouped by tracker (`FeedItem.entriesFromItems`);
+  `partial` when the limit came back full (tiles then say "lately"). Any
+  entry marks the AppView live; a failed read reads as no entries, not
+  partial (`usePeopleWeek.js:44-50`, `feedService.js:327-369`).
 
 ### 5.3 Phone layout (D15), top to bottom
 
@@ -3661,11 +3675,14 @@ link builds `[.achievements]`.
 
 ### 10.2 Model (`LevelingModel`, port of `useLeveling`)
 
-- Local: `Leveling.derive(trackers, entriesByTracker, folders, challenges,
-  participations, follows, likes, dashboards, referrals, now:)` (recomputed
-  when the data changes and when the local day does: streak badges are
-  read at `now`, the minute clock) (TrackerKit port
-  of `utils/leveling.js`, the cached form `cachedDeriveLeveling`; XP
+- Local: `LevelingCache.derive(_:revisions:now:)` over a `LevelingInput`
+  (the store's trackers, entries by tracker, folders, challenges,
+  participations, follows and likes as records, dashboards, the referral
+  count) with the store's `LevelingRevisions` (04 §2.14.5: the port of
+  `cachedDeriveLeveling`, the same answer as `Leveling.derive(_:now:)`,
+  reusing what no revision changed; the model owns the cache), recomputed
+  when the data changes and when the local day does (streak badges are
+  read at `now`, the minute clock) (TrackerKit port of `utils/leveling.js`; XP
   weights mirror the levels view, `sql/017` re-cut through `025`: entry 12,
   autoEntry 3, activeDay 4, milestone 30, tracker 20, folder 8,
   challengeCreated 50, challengeJoined 30, follow 6, like 2, referral 100;
@@ -3688,7 +3705,8 @@ link builds `[.achievements]`.
   indexed yet, which a read made at the moment of a write always is) never
   lowers it (`source: local`); an equal or higher one (referrals, records a
   load here missed) wins, as `levelingFromXp(remoteXp)` for `xp`, `level`,
-  `progress`, `title` (`source: appview`); with no answer, local.
+  `progress`, `title` (`source: appview`); with no answer, local. Swift:
+  `LevelShown.make(local:remoteXp:)` (04 §2.14.5).
 - `equippedBadge` and `claimedLevel` from the store's `progress` record.
 
 ### 10.3 Layout
@@ -4051,7 +4069,12 @@ the app through StoreKit 2, and `24-supporters-storekit.md` §8 owns the
 row and the sheet on iOS (its plans, prices, states, links and toasts),
 superseding this section's Stripe and Patreon buttons and §12.8. This
 section's server rules (`SupportModel`'s shared reading) still hold (file
-24 §6).
+24 §6). The wait-until-known rule above holds on iOS too, through 24's own
+model rather than `YouSettings.supportOfferState`: `SupportSheetModel`'s
+`checking` and `statusFailed` states (24 §6.4) show `Checking your
+supporter status` and `Your supporter status didn’t load.` with `Try
+again` (24 §8.2), reading again through `SupportModel.retry()` and a
+`SupportStatusRead` the sheet holds for each opening.
 
 ### 12.8 Stripe's return (`useSupportReturn`)
 
@@ -4773,7 +4796,7 @@ groups and friends checks in `check-tracker-models`).
 | `Notifications` (`TYPE_WORD`, `notificationTime`, `textFor`, `targetFor`, `clockFor`, `groupByDay`) and `YouNotifications` (`notificationTitle`, `notificationQuote`, `notificationMeta`, `actorInitials`) | `utils/notifications.js`, `utils/youNotifications.js` | notifications, intents |
 | `NotificationStore` (items, `lastSeen` per device, `refresh`, `markAllRead`, `unreadCount`) | `state/notificationStore.js` | You badge, settings row, notifications |
 | `Moderation` (`REPORT_TYPES`, `whoWords`, `personWords`, `blockWords`, `ownerWords`, `snippet`, `canReportTarget`, `reportSubject`, `reportTitle`, `reportDetail`, `reportFailure`, `FAILURE_WORDS`, `reportDraftKey`) and `ReportService` (`REPORT_REASONS`, `REPORT_DETAILS_MAX`, `submit`) | `utils/moderation.js`, `services/reportService.js` | report sheet, menus, block |
-| `Leveling` (`XP`, `cumulativeXpForLevel`, `levelForXp`, `levelProgress`, `TITLES`, `titleForLevel`, `BADGES` with tests, `deriveStats`, `computeXp`, `levelingFromXp`, `deriveLeveling`) and `LevelText.levelWords` | `utils/leveling.js`, `utils/levelText.js` | You, Achievements, profile, leaderboard, level-up effect |
+| `Leveling` (`XP`, `cumulativeXpForLevel`, `levelForXp`, `levelProgress`, `TITLES`, `titleForLevel`, `BADGES` with tests, `deriveStats`, `computeXp`, `levelingFromXp`, `deriveLeveling`), `LevelingCache` (`cachedDeriveLeveling`), `LevelShown` (`levelShown`), `sharedLevelRead` and `LevelText.levelWords` | `utils/leveling.js`, `hooks/useLeveling.js` (its pure exports), `utils/levelText.js` | You, Achievements, profile, leaderboard, level-up effect |
 | `YouSettings` (`checkinsWord`, `defaultVisibilityOf`, `visibilityWord`, `visibilityChoices`, `engagementOf`, `engagementWord`, `engagementChoices`, `ENGAGEMENT_SCOPE`, `ENGAGEMENT_SHEET_WORDS`, `showStreakOf`, `onOffWord`, `STREAK_HONESTY`, `STREAK_HONESTY_FULL`, `streakChoices`, `THEME_WORDS`, `themeWord`, `themeChoices`, `shortcutChoices`, `autoShareChoices`, `notificationsWord`, `blockedWord`, `dayAfterKey`, `startOfDayKey`, `longDay`, `shortDay`, `pauseOf`, `pauseWord`, `pauseChoices`, `pauseEnd`, `yourStreak`, `streakNote`, `levelCardProps`, `nextTitle`, `levelNote`, `badgeLook`, `badgeGallery`, `stackOrder`, `badgesWord`, `xpRows`, `xpRowsTotal`, `xpDifferenceWords`, `engagementAppliedWords`, `AGENT_ACCESS_WORDS`, `agentTrackersWords`, `agentSpaceWords`, `signOutWarning`, `hasDeviceCheckinSettings`, `SIGN_OUT_DEVICE_LINE`, `signOutMessage`, `youName`, `shortDid`, `blockedAccountWords`, `YOUR_DATA_WORDS`, `updateCheckWords`, `engagementTargets`) | `utils/youSettings.js` | You, Settings, Achievements, Blocked |
 | `SettingsRowsModel.rows(...)` (the row table of §11.2 as data, with the shown conditions) | `settings/SettingsRows.jsx#useRows` | You, Settings |
 | `Referrals` (`REFERRAL_BADGE_IDS`, `OMITTED_REWARDS`, `badgeThreshold`, `referralSteps`, `stepWords`, `peopleWords`, `nextStep`, `countWords(…, locale:)`, `invitesModel(…, locale:)`, `answerWords`, `inviteQuestion`, `INVITE_PUBLIC`, `INVITES_PUBLIC`) and `ReferralService` (`REFERRAL_XP`, `REFERRAL_TIERS`, `referralTier`, `referralPerks`, `captureRef`, pending ref) | `utils/referrals.js`, `services/referralService.js` | Invites, referral sheet, first run |

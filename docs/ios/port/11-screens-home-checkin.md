@@ -193,8 +193,9 @@ sign-in: a URL shaped like the OAuth callback (`AppConfig.oauthCallbackURL`'s
 `oauth/callback` path, `…?session=…&did=…`) arriving here is dropped unread,
 never parsed for `session` or `did`, never stored or logged; `RouteParser`
 discards that path before any other parsing (00 §7 C-41, 23 §6.9) and
-removes `session`, `did`, `signin` and `error` (the web's `CALLBACK_PARAMS`)
-from any other address before routing it. The app registers no
+removes `session`, `did`, `signin`, `error` and `error_description` (the
+web's `CALLBACK_PARAMS` and `CALLBACK_EXTRA_PARAMS`) from any other address
+before routing it. The app registers no
 `CFBundleURLTypes` for the callback scheme. This closes the hole the web
 closed in P6.19: a link carrying someone's `?session=&did=` signed its
 visitor into that account.
@@ -628,8 +629,11 @@ one (02 §1.17 owns the counting):
 
 They are joined by a space, so a mix reads as two or three sentences. Held
 changes last (until a new sign-in, a group opening again, a server
-answering), so on a phone they are drawn at once, not after `waited`; the
-pill is marked held so its words may wrap onto more lines (file 10 §9.6's
+answering), so on a phone they are drawn at once, not after `waited`
+(`held` is not busy: only `pending` and `syncing` start or keep the 3 s
+wait, `syncStore.js#setSync`, 02 §1.17); `SyncStatusView` reads
+`SyncStatus.held`, `heldWhy` and `heldLine`, and `heldClosed` is the
+`closed` part of `held`; the pill is marked held so its words may wrap onto more lines (file 10 §9.6's
 held pill), never cut short.
 
 **When the words draw** (`SyncWords.shown(online:, unreachable:, waited:)`,
@@ -1374,9 +1378,11 @@ start early).
 - Row (`TrackerRow`): label-colour glyph (`RowIcon` + `TrackerGlyph`), name,
   subtitle `trackerSubtitle(…)` (the reading · `automatic` · `your private
   space` / `private group` / `open to anyone` (`spaceRowWord`, by the
-  group's row) or `off your profile`; a tracker whose group is closed to you
-  shows the held words in place of the reading (`Its group isn’t open to
-  you`, …, file 12 §2.5) and no one-tap action; on iPad the off-profile word is dropped when the
+  group's row) or `off your profile`; a held tracker draws 00 §4.3's
+  `HeldRowNote` (`Shared/HeldLines.swift`, file 12 §2.5): one whose group
+  is closed to you shows the held words in place of the reading (`Its
+  group isn’t open to you`, …) and no one-tap action, one held until it can
+  sync keeps its reading with ` · may be out of date`; on iPad the off-profile word is dropped when the
   ledger footnote already says it), tapping the row opens the tracker page.
   Readings (`rowReading`): a yes/no reads its streak (`13-day streak`) or
   `Done today` / `Not done today` / `Not done yet`; a clock with time today
@@ -1588,8 +1594,12 @@ scored from their repos.
   group is never called a space): an app-made group `Only the group’s
   members can see these standings.`; a hosted group
   `SpacesView.hostedStandingsLead(row)` (`hostedLead`, or `hostedOpen` once
-  its admins opened it); your own space `These standings are in a private
-  space.`
+  its admins opened it); your own space `These standings are in your
+  private space.`; any other space `These standings are in a private
+  space.` (`HomeChallenge.jsx:217-226`). Neither of the last two is reached
+  today: your own space's type declares no challenges, so only a sign-in
+  that opens every space, or a space of a type this build doesn't know,
+  could read one there.
 
 ### 3.9 Home accessibility and native idioms
 
@@ -2438,8 +2448,9 @@ Body, top to bottom:
    anyone `{Name}’s group is open to anyone, so anyone can read this {entry
    and its note}.`; each in a space + the not-encrypted sentence.
    **Closed**: on a tracker whose group is closed to you
-   (`SpacesView.closedLockOf(t)`), the sheet's refusal is the lock line
-   (file 12 §7.4) and it writes nothing; the picker (`+ Log`) leaves such
+   (`SpacesView.closedLockOf(t)`), the sheet's refusal is the lock line,
+   drawn by 00 §4.3's `ClosedLockLine` (`Shared/HeldLines.swift`, file 12
+   §7.4), and it writes nothing; the picker (`+ Log`) leaves such
    trackers out (`loggableTrackers` minus the closed ones). A picker whose
    only live trackers are closed falls into the `itself` words (`Your
    trackers log themselves, …`), which is not why: still so on the web
@@ -2500,8 +2511,13 @@ function (`AmountPlan`, with `presetWrite` following it), as the web does in
   go in a private group yet.` in a group). Over-picking toasts
   `Up to 4 images {an entry|a row}.`; an upload attempted offline throws
   `Images need a connection. Remove them or reconnect.`
-- Images are resized on device (long edge ≤ 2048, ≤ 950 KB JPEG) by
-  TrackerKit `ImagePrep` before `uploadBlob` (NET).
+- Images are prepared on device before `uploadBlob` (NET) by `ImagePrep`,
+  the port of `images.js#prepareImage` (file 05 §2.25): metadata is always
+  stripped; a file of at most 950,000 bytes that is a PNG with no metadata,
+  or a GIF that still reads once cleaned (`keepsOriginal`,
+  `gifWithoutMetadata`), keeps its format; anything else is redrawn, long
+  edge at most 2048, as PNG first for a PNG, WebP or GIF, then as JPEG, to
+  fit 950,000 bytes.
 
 ---
 
@@ -2691,7 +2707,9 @@ Recompute only when the sample's week changes.
    trailing end, quiet (`Create an account` text + `Sign in` outline,
    small), so the headline's Sign in stays the one solid button.
 2. An OAuth error (from a failed sign-in) in plain words with the alert icon
-   (`signInErrorWords`), announced.
+   (`signInErrorWords(auth.authError)`: the landing passes the code alone,
+   `Landing.jsx:134`; the sign-in passes its description too, §11.1),
+   announced.
 3. **The board**, one grid (two columns on a phone, four on iPad):
    - **The headline tile** on the check-in ink (`--checkin`, dark surface):
      `h1` `Check in once or twice a day. Track anything.`, then on iPad the
@@ -2753,10 +2771,15 @@ Headings at the 22 pt inset on phone (p618 alignment fix).
 Auth on iOS: `AuthModel` (TrackerKit; 03's `AuthSession`) drives the BFF
 OAuth with `ASWebAuthenticationSession` (the callback URL
 `AppConfig.oauthCallbackURL`, 00 §7 C-15), storing the BFF session token in
-the Keychain; `isReady`, `isAuthenticated`, `session`, `authError`,
-`offline`, `needsSignIn`, `signInReason` as in data-map §1.1. A cancelled
-web session maps to `access_denied` → `Sign-in was cancelled. Try again
-when you’re ready.` `hadSession` is a UserDefaults flag.
+the Keychain; `isReady`, `isAuthenticated`, `session`, `authError` (a
+failed sign-in's code), `authErrorDescription` (its description, only
+beside a code), `offline`, `needsSignIn`, `signInReason` as in data-map
+§1.1. A cancelled web session maps to `access_denied` → `Sign-in was
+cancelled. Try again when you’re ready.` `hadSession` is a UserDefaults
+flag. `TrackerApp` calls `auth.start()` once at launch (03 §3.4): it
+watches the client and runs the early sign-in, so a device signed in before
+paints from its snapshot as signed in while `/oauth/session` answers, with
+the stores' loads held until it does (§2.11).
 
 **A sign-in completes only as the result of the authentication session the
 app itself started (required; the web's sign-in nonce, 2614341).**
@@ -2832,8 +2855,15 @@ again.` · `Your account’s host isn’t answering right now. Try again in a
 moment.` · `Sign-in isn’t set up on this copy of the app yet.` · `Couldn’t
 sign you in. Try again.`
 
-The mapping (first rule that matches the trimmed raw error; empty → no
-words; nothing matches → the generic sentence). Port the regexes exactly,
+`signInErrorWords(code, description)` takes the failed sign-in's code and,
+beside it, its description (`authWords.js#signInErrorWords(raw,
+description)`): the screen passes `auth.authError` and
+`auth.authErrorDescription` (03 §3.4; the callback's `error` is a code such
+as `access_denied`, `expired`, `invalid_scope` or `server_error`, and
+`error_description` the host's or the backend's words). The mapping: both
+trimmed and empty → no words; else the rules below are tried against the
+code, then against the description, and the first that matches gives the
+words; nothing matches → the generic sentence. Port the regexes exactly,
 case-insensitive except the last:
 
 | Regex | Words |
@@ -2843,8 +2873,11 @@ case-insensitive except the last:
 | `temporarily_unavailable\|unavailable\|timed? ?out\|timeout\|ECONN\|fetch failed\|network` (i) | host not answering |
 | `VITE_BACKEND_URL` (case-sensitive; natively: the BFF base URL is missing from Info.plist) | not set up |
 
-Verified vectors (node): `access_denied` → cancelled · `invalid_grant` →
-expired · `fetch failed` → host not answering · `boom` → generic.
+Verified vectors (node, 2026-11-01): `access_denied` → cancelled ·
+`invalid_grant` → expired · `fetch failed` → host not answering · `boom` →
+generic · (`server_error`, `Timed out`) → host not answering ·
+(`server_error`, nil) → generic · (nil, `User denied`) → cancelled ·
+(`''`, `x`) → generic.
 `handleProblem` vectors: `alex bsky` → no spaces · `al_ex.bsky` → letters,
 numbers, dots and dashes · `alex` → full handle · `@Alex.Bsky.Social`,
 `did:plc:x`, `https://pds.x` → no problem. `cleanHandle` trims, drops one
@@ -2855,8 +2888,9 @@ pathname with its query): `/` for anything not starting with a single `/`;
 otherwise resolve it as a URL against a placeholder origin (dot segments
 resolve), `/` again when the resolved path no longer starts with a single
 `/` or is `/sign-in` or `/create-account` (a trailing slash allowed); drop
-the trip's query params `ref`, `session`, `did`, `signin` and `error`; drop
-the hash; return path + query. **Parity trap:** deleting from
+the trip's query params `ref`, `session`, `did`, `signin`, `error` and
+`error_description` (`authWords.js` `TRIP_PARAMS`); drop the hash; return
+path + query. **Parity trap:** deleting from
 `URLSearchParams` re-serializes the whole query as
 `application/x-www-form-urlencoded` (space → `+`, every byte but ASCII
 alphanumerics and `*-._` percent-encoded, a bare key gains `=`), and the
@@ -2864,7 +2898,8 @@ path is percent-encoded as a URL path; `URLComponents` does neither, so
 port the WHATWG serializer. Verified (node, `origin/main`):
 `/friends/groups?group=at://did:plc:a/x&ref=alice` →
 `/friends/groups?group=at%3A%2F%2Fdid%3Aplc%3Aa%2Fx` ·
-`/x?session=s&did=d&signin=n&error=e&k=1` → `/x?k=1` · `/profile/a/../b` →
+`/x?session=s&did=d&signin=n&error=e&k=1` → `/x?k=1` ·
+`/x?error_description=a` → `/x` · `/profile/a/../b` →
 `/profile/b` · `//evil.com`, `/.//host`, `https://x.test/a`, `/sign-in/`,
 `/create-account`, nil → `/` · `/a b?q=1 2#h` → `/a%20b?q=1+2` ·
 `/x?k=a%20b` → `/x?k=a+b` · `/x?a` → `/x?a=` · `/x?` → `/x` · `/x?ref=me` →

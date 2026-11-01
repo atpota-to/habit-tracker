@@ -615,7 +615,11 @@ Just you).
   sets the name, the trackers (only those in the public repo) and their
   order.
 - **Tracker settings.** More: Duplicate, Archive or Unarchive, Export (CSV,
-  JSON), and Delete, which says how many entries go with it. Sharing: who
+  JSON), and Delete, which says how many entries go with it. A copy stays
+  where its tracker is, so in a group opened to anyone Duplicate stays in
+  reach, makes nothing and says "Its group is open to anyone, so a copy
+  can’t be made there." under the buttons and on a press
+  (`utils/spacesView.js#copyLockOf`, §10.27). Sharing: who
   sees it, who can like and reply (the five modes, your default marked) and
   posting to Bluesky; off your profile, the opt-in says its posts are public
   on Bluesky anyway, and a tracker in a space prints the hard stop instead:
@@ -675,7 +679,11 @@ Just you).
   the board sits beside a rail card for the tracker you count it with.
   In a group closed to you, its standings and notes each say why in one
   line, with no Try again ("This group was deleted.",
-  `utils/spacesView.js#closedGroupWords`). Start something together is
+  `utils/spacesView.js#closedGroupWords`), and it offers no Join, no Invite
+  and no "Join it to add a note.". Your challenges waits on your groups'
+  listing as Private groups does: when it didn't come back, "A challenge in
+  one of your groups may be missing." sits under the list, or in place of
+  "No challenges yet" (`spacesView#challengesGroupsShort`). Start something together is
   three steps; New group is one page, and a group left half made offers
   Finish it.
 - **Private groups** (Groups and challenges, where spaces work or while you
@@ -698,7 +706,10 @@ Just you).
   own groups were listed whole this session (`spaceStore`'s `ownListing`):
   until then a "Loading your groups" row, and a listing that didn't come
   back says "Couldn’t load your groups." with Try again (offline, "Your
-  groups need a connection."). The one privacy note leads with "Only
+  groups need a connection."), or, under rows it could show (a group host's,
+  or the last ones read), "Couldn’t load all your groups, so some may be
+  missing." (`spacesView#groupsListShort`). Try again keeps the line on
+  screen, busy, until the read answers (`#listingShown`). The one privacy note leads with "Only
   members can open a group." ("…, unless its admins open it to anyone."
   once an Open Social group is listed), then the not-encrypted sentence.
 - **A group's page** (`screens/groups/GroupPage.jsx`) draws one state at a
@@ -877,8 +888,10 @@ Just you).
   again; "Couldn’t check whether groups work here" when the check had no
   answer). Someone else's tracker in a group that refused the read says why
   by its code (`spacesView#remoteSpaceWhy`: "It’s kept in a private group,
-  and only its members can open it. This account isn’t one of them."), and
-  a check-in whose owner keeps more there than one read brings back says
+  and only its members can open it. This account isn’t one of them."), one
+  read only in part says "It’s kept in a private group, and not all of it
+  could be read. Try again later." (whether a server didn't answer or the
+  read was cut), and a check-in whose owner keeps more there than one read brings back says
   "Its owner has more in this group than [App name] can read at once."
 - **You.** On desktop the head runs across the top, Settings fills the main
   column and the level and badges sit in a 340px rail; from 1000 to about
@@ -1589,26 +1602,43 @@ accessibility, product and privacy, a first-time user) led to:
       Done. No walk found a stop under it (the summary rarely scrolls), but
       a long one could put a focused row there.
     - **Selected and current fills** (item 20) wait on the owner.
-26. **Words that still say "space" for a group.** §7 has a group called a
-    group. These lines still say "a space" for a tracker that may be in a
-    group, and should be worded by where it is, as
-    `utils/spacesView.js#spaceRowWord` does:
-    - Sharing's hard stop, "A tracker in a space never posts to Bluesky,
-      and it can't be liked or replied to, so nothing here leaves the
-      space." (`screens/tracker/settings/SharingSection.jsx`);
-    - New tracker's who step, "A tracker in a space can't be liked or
-      replied to." (`settings/WhoFields.jsx#ENGAGEMENT_SPACE_REASON`);
-    - "Check-ins are public records, so a tracker in a space can't be in
-      one. Log it yourself from Trackers." (`screens/tracker/TrackerSettings.jsx`,
-      `hooks/useCreateTracker.js`), and a check-in's setup row, "In a
+26. **Words by where a tracker is.** §7 has a group called a group. The
+    lines that said "a space" for a tracker that may be in a group now say
+    where it is (`utils/groups.js#spacePlace`: "your private space", "a
+    private group", or "a group" for an Open Social one), and in New
+    tracker, which doesn't pass the place it picked, words true of each
+    ("a private space or a private group", `groups.js#SPACE_OR_GROUP`):
+    - Sharing's hard stop: "It never posts to Bluesky, and it can’t be
+      liked or replied to, so nothing here leaves the group." ("…your
+      private space.", `screens/tracker/settings/SharingSection.jsx`);
+    - who can like and reply in New tracker: "A tracker in a private space
+      or a private group can’t be liked or replied to."
+      (`settings/WhoFields.jsx#engagementSpaceReason`), and folders: "Folders
+      are public records, so a tracker in a private space or a private group
+      isn’t filed in one." (`#FolderChoice`, by its place in settings);
+    - check-ins: "Check-ins are public records, so a tracker in a private
+      group can’t be in one. Log it yourself from Trackers."
+      (`utils/checkinSetup.js#spaceCheckinsWords`, by place in settings, both
+      places in New tracker), and a check-in's setup row: "In your private
       space, so it can’t be added: anyone can look up a check-in"
-      (`utils/checkinSetup.js#notAskedWhy`);
-    - Agent access, "Your tracker in a space isn’t in them, because what an
-      agent logs is public." (`utils/youSettings.js#agentSpaceWords`).
-27. **An Open Social group opened to anyone.** Once a group host's admins
-    open a group to anyone, a tracker of yours in it reads "Open to anyone"
-    on its page and its row, and the group is no longer offered as a place
-    for new private data (`spaceStore#writableGroups`), but the tracker
-    still offers Log and its quick pick, and an entry still goes into the
-    group. Whether a member's new entries should go there is open; the
-    preview harness counts any write into such a group as a failure.
+      (`#notAskedWhy`).
+    Two pre-existing lines still say "space" for a tracker that may be in a
+    group: Agent access, "Your tracker in a space isn’t in them, because
+    what an agent logs is public." (`utils/youSettings.js#agentSpaceWords`),
+    and the caption of Home's desktop ledger, read aloud, "Your trackers
+    outside spaces, Monday to Sunday" (`utils/homeModel.js`).
+27. **An Open Social group opened to anyone** (D-29, a default waiting for
+    the owner). The alpha lets a member write into a space opened to
+    anyone, and Open Social's `writableBy`, not `readableBy`, decides who
+    writes, so a tracker of yours already in such a group keeps taking
+    your logs: it reads "Open to anyone" on its page and its row, and the
+    log sheet says "{name}’s group is open to anyone, so anyone can read
+    this entry and its note." with the not-encrypted sentence. The group is
+    never a place for anything new: Who can see it and Start something
+    together don't offer it (`spaceStore#writableGroups` keeps a group
+    host's group only while it is private), and More's Duplicate stays in
+    reach but makes no copy there, with "Its group is open to anyone, so a
+    copy can’t be made there." beside it (`utils/spacesView.js#copyLockOf`;
+    a copy stays in the repo it came from). The preview harness fails a run
+    that makes a new tracker or challenge in such a group, not one that
+    logs to a tracker already there (`scripts/preview/spaces.mjs#checkSpaceWrite`).

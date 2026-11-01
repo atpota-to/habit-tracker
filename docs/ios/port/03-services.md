@@ -30,7 +30,7 @@ types from `02-store.md` §3.2 (`JSONValue`, `JSONObject`, `RepoRecord`,
 One line each: name, signature, purpose. "Never throws" means every failure
 becomes the documented empty answer.
 
-### 1.1 `oauth-client-backend.js` — `class BackendOAuthClient`
+### 1.1 `oauth-client-backend.js`: `class BackendOAuthClient`
 
 Constants:
 
@@ -1234,13 +1234,13 @@ must be https on `fcm.googleapis.com`, `android.googleapis.com`,
   tried once more. `success_url`, `cancel_url` and the portal's `return_url`
   stay the WEB app's `/settings`. Both answer a non-POST with `405 { error:
   'Method not allowed' }`.
-- `GET /api/stripe/status` — Bearer.
+- `GET /api/stripe/status`: Bearer.
   `401 { success:false, authenticated:false, error:'Missing authorization' }`;
   `401`/`503 { success:false, authenticated:false }`;
   `503 { success:false, authenticated:true, error:'Supporter status unavailable' }`;
   `200 { success:true, authenticated:true, stripeConfigured: bool, supporter: { active, tier: 'monthly'|'yearly'|null, source } | null }`;
   `500 { success:false, error }`. `supporter: null` with 200 means "not a supporter".
-- `POST /api/stripe/webhooks` — Stripe only. Active statuses
+- `POST /api/stripe/webhooks`: Stripe only. Active statuses
   `active, trialing, past_due`.
 
 #### 2.4.11 `backend/lib/config.js`
@@ -3519,8 +3519,16 @@ public struct SupporterService: Sendable {
   public func portalURL(token: String?) async throws -> URL                                 // Bearer POST, 303 Location
 }
 
-// LiveStoreServices.swift — the 02-store `StoreServices` protocol over the services above
+// LiveStoreServices.swift: the 02-store `StoreServices` protocol over the services above
 public struct LiveStoreServices: StoreServices { /* TrackerService, ConnectionService, SpaceService, PostService, IdentityResolver */ }
+//   repoPds(did:): com.atproto.repo.describeRepo { repo: did } through the agent; its didDoc's first service with id #atproto_pds or type
+//     AtprotoPersonalDataServer (extractPdsEndpoint) when it starts http:// or https://, trailing slashes cut, else nil; a failed call throws
+//     (trackerStore.js#lookUpRepoPds)
+//   latestCommitRev(pds:did:): GET <pds>/xrpc/com.atproto.sync.getLatestCommit?did=<did> straight to the PDS, no
+//     session, aborted after 3 s (REPO_HEAD_TIMEOUT_MS); `rev` when a non-empty string, else nil; nil on any
+//     failure (trackerStore.js#repoHead)
+// LiveSpaceStoreServices (same file): 02 §3.8's SpaceStoreServices over SpaceService and BFFClient
+public struct LiveSpaceStoreServices: SpaceStoreServices { /* SpaceService, BFFClient */ }
 ```
 
 ### 3.9 Reminders
@@ -3614,8 +3622,8 @@ public struct AppVersion: Sendable, Equatable { public var version: String; publ
    `XRPCError`, `AppConfig`. (Unit-test the encoders first: §5.1.)
 3. **BFF**: `SessionTokenStore` (in-memory), `BFFClient`, `RepoAgent` +
    `XRPCAgent`, `AuthSession`. Test the state machine against `MockTransport` (§5.2).
-4. **Backend native-redirect change** (§2.5) — needed before an end-to-end
-   sign-in on a device; can land in parallel with 2–3.
+4. **Backend native-redirect change** (§2.5), needed before an end-to-end
+   sign-in on a device; it can land in parallel with 2–3.
 5. **Public hosts**: `HostSettings`, `PublicAppView`, `IdentityResolver`.
 6. **AppView**: `PostgRESTQuery`, `AppViewClient` (§5.4).
 7. **TrackerService** + `LiveStoreServices` → unblocks the store spec.
@@ -4030,7 +4038,7 @@ With `FRONTEND_URL=https://app.example`, `NATIVE_REDIRECT_URIS=to.atpota.tracker
 2. **Sign-out scope**: `/oauth/logout` deletes every frontend session of the DID, so signing out on the iPhone signs the web app out too (and vice versa). Keep, or add a "this device only" logout?
 3. **30-day fixed session**: the BFF token never renews; users re-sign-in monthly on every device. Add sliding expiry or a renew endpoint?
 4. **Reminders**: confirm local notifications replace web push on iOS (no APNs in the backend; D-1 then holds without exception) and the native copy (spec 11 §7.4).
-5. **Supporters on iOS**: hide Stripe (App Store 3.1.1) and show status read-only, link out where allowed, or move to StoreKit 2 (App Store Server Notifications into `trackerapp_supporters`)? Stripe's success/cancel URLs point at the web app's `/settings`.
+5. **Supporters on iOS**: decided by the owner on 2026-10-20 (00 §8 I-6): StoreKit 2 subscriptions and App Store Server Notifications, specified in `24-supporters-storekit.md` (its `sql/026_supporters_apple.sql` turns `trackerapp_supporters` into a view). Stripe's success and cancel URLs still point at the web app's `/settings`.
 6. **Web origin on iOS**: invite links, `/s` share URLs and OG image URLs need the web app's public origin (`VITE_APP_URL`); confirm the production URL and whether those links should open the iOS app as universal links.
 7. **AppView/PLC overrides**: expose the custom AppView and PLC directory settings in iOS Settings (the web reads them from localStorage only)?
 8. **`or` filter quoting**: block exclusion embeds the viewer DID unquoted in `or=(did.eq.<did>,…)`; a `did:web` with dots may parse differently in PostgREST. Keep parity or quote?

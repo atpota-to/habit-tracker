@@ -1718,7 +1718,8 @@ public enum QuickLogSize: String, LexEnum { case full, square }
 public enum ScheduleKind: String, LexEnum { case anytime, times, random, count }              // knownValues (open)
 public enum SchedulePeriod: String, LexEnum { case day, week }                                // knownValues (open)
 public enum ShareTrigger: String, LexEnum { case cadence, goal, record, streak }               // off-lexicon share.trigger
-// (No TrackerDestination: `DESTINATION` left spaces.js with the alpha; a destination is a space URI or nil.)
+// (No TrackerDestination: `DESTINATION` left spaces.js with the alpha; a destination is a space URI or nil.
+//  New tracker's `?in=personal` start is 00 §3.14's NewTrackerStart.)
 ```
 
 Closed enums are safe here because unknown wire values are never lost (they

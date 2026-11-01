@@ -37,14 +37,19 @@ PNG.
 | `flags.mjs` | The run-wide flags' file-name suffix, the BFF answers they own (Stripe, blob uploads, `--fail-writes`, `--report`, `--first-load`), `--pds`'s modes, the `--verbose` write log, the `choose:`, `--absent` and `--goto` steps and the settle after each step, `--preload`'s lazy modules, the `PREVIEW_URL` server check, and signed out (`--logged-out`): the shot names, the screen key and address a page must land on (`--expect-path` compares it decoded), the BFF's 401s, and the fake `/oauth/login` with the sign-in's nonce. |
 
 Nothing under `src/`, `backend/` or `lexicons/` is touched: the harness works
-entirely from outside the app. It imports four framework-free app modules:
+entirely from outside the app. It imports a few framework-free app modules:
 `src/app/theme.js` for the theme key it seeds, `src/app/gate.js#signedOutView`
 and `src/app/nav.js#publicPageOf`, which say what a signed-out address draws,
-and `oauth-client-backend.js#CALLBACK_PARAMS` and `readCallbackQuery`, the
-OAuth trip's params as the app takes them off the address,
-so its names and checks follow the gate (and, for `--social`, the consumer's
-registry and mapper, so the fake AppView's rows are the real consumer's). `scripts/check-preview-social.mjs` checks the social side. The
-type is self-hosted (`src/ui/fonts.css`, `@fontsource`), so shots show the
+`oauth-client-backend.js#CALLBACK_PARAMS` and `readCallbackQuery`, the OAuth
+trip's params as the app takes them off the address, and
+`src/constants/app.js#APP_NAME`, so its names and checks follow the gate. For
+`--social` it imports the consumer's registry and mapper, so the fake
+AppView's rows are the real consumer's. For `--spaces` it calls the backend's
+own `lib/config.js`, `lib/spaces.js`, `lib/groupHost.js`, `api/oauth/proxy.js`
+and `api/oauth/session.js` (`spaces.mjs#loadBackend`), and runs the app's
+`spaceStore` and `spaceService` once in Node to seed a returning device
+(`spaces.mjs#withSeedWorld`). `scripts/check-preview-social.mjs` checks the
+social side. The type is self-hosted (`src/ui/fonts.css`, `@fontsource`), so shots show the
 real Gabarito and Rethink Sans with no font cache to fetch.
 
 ## How it works
@@ -298,7 +303,10 @@ accessibility tree).
                      --goto starts: <name>-step<n>-<ms>ms-<size>-<theme>.png, then the shot
 --motion-rate <r>    play the app's motion at r times its speed (0.25: four times slower),
                      so the frames land mid-move: every --dur-* token over r (default 1)
---full               full-page screenshot instead of the viewport
+--full               full-page screenshot instead of the viewport (the viewport is made as
+                     tall as the page at its own width for the shot, so no width query
+                     moves mid-capture, then put back; at most 16384 device px:
+                     shoot.mjs#fullShot)
 --safe-area [t,b]    stand in for a notch phone: sets --safe-top/--safe-bottom (default 59,34,
                      an iPhone 15 Pro; src/ui/tokens.css feeds both from env()) and tints the
                      two bands iOS would cover
@@ -821,7 +829,9 @@ The words (`--spaces <words>`, comma-separated, in any order; a bare
   runners (`deactivated`) and Orchard walkers (`closed-to-members`).
 - `partial`: Rowan's and Dara's own servers don't answer a group read, so
   Crew 400 km's board is missing Rowan and Ridge 200 km's is missing Dara,
-  and each says so.
+  and each says so ("Not every member could be read, so someone may be
+  missing. Places show once they can be.", `spacesView#partialBoardWords`),
+  listing the members heard from with no place or total.
 - `lookup-off`: this device doesn't look your groups up on the host: only
   the group you hold data in (Rainshadow riders) is asked about, and Groups
   offers Look them up (`--click "Look them up"` turns it on and lists the rest).
@@ -909,13 +919,17 @@ The words (`--spaces <words>`, comma-separated, in any order; a bare
   (the host's `writableBy`; the alpha's `publicRead` changes who reads, not
   who writes), and the page says anyone can read it. Only making something
   new there (a tracker or a challenge, which the app never offers) is a
-  failure of the run.
+  failure of the run: More's Duplicate on Seed swaps stays in reach but makes
+  no copy, saying why beside it ("Its group is open to anyone, so a copy
+  can’t be made there.", `spacesView#copyLockOf`).
 - `own-challenge` (with `refused`): Track club also holds **Lap ladder**, a
   challenge you made there before Rowan deleted the group, running until
   three weeks after `now`, which you never joined. The store reads it from
-  your own repo, so its page opens (`space:"Lap ladder"`) and offers Join;
-  joining, with Track laps or a new tracker, is refused by the store (the
-  group is closed) with its one toast, and nothing is written.
+  your own repo, so its page opens (`space:"Lap ladder"`) and says "This
+  group was deleted." (`spacesView#closedGroupWords`). A group closed to you
+  takes no one new, so the page offers no Join and no Invite, and has no
+  foot; a join the store were asked for would be refused with its one toast,
+  and nothing written.
 - `unlisted`: your PDS answers 502 (`UpstreamFailure`) to
   `com.atproto.space.listSpaces` for both group types (your private space
   still lists), and this device has no spaces cache (`spacesDeviceStorage`
@@ -924,12 +938,15 @@ The words (`--spaces <words>`, comma-separated, in any order; a bare
   trackers in a group (`space:"Crew km"`) says **This tracker didn't load**
   with Try again (it lists them again), never that it is gone. Groups
   (`/friends/groups`) shows the group host's groups as rows when the lookup
-  is on, and says nothing of yours missing (a known gap); with `lookup-off`
-  too there is no row, and Private groups says **Couldn't load your
-  groups.** with Try again. A read word: a returning device's seeds are made
-  without it, and a returning device (`returning,unlisted`, or a word that
-  needs `returning`) keeps its spaces cache, as under a gate: it knows your
-  groups from before, and only this launch's listing fails.
+  is on, with **Couldn’t load all your groups, so some may be missing.** and
+  Try again under them, and Your challenges says **A challenge in one of your
+  groups may be missing.** (`spacesView#groupsListShort`,
+  `challengesGroupsShort`); with `lookup-off` too there is no row, and
+  Private groups says **Couldn’t load your groups.** with Try again. A read
+  word: a returning device's seeds are made without it, and a returning
+  device (`returning,unlisted`, or a word that needs `returning`) keeps its
+  spaces cache, as under a gate: it knows your groups from before, and only
+  this launch's listing fails.
 
 And at most one gate, what the sign-in or the PDS says (the Private spaces
 setting's reasons; with a gate that shuts spaces, no spaces cache is seeded):
@@ -978,7 +995,7 @@ node scripts/preview/shoot.mjs --spaces opened "space:Seed swaps" /trackers --fu
 node scripts/preview/shoot.mjs --spaces opened "space:Seed swaps" --click "Add 1 to Seed swaps" --tag logged
 node scripts/preview/shoot.mjs --spaces unlisted "space:Crew km" /friends/groups
 node scripts/preview/shoot.mjs --spaces unlisted,lookup-off /friends/groups /settings/spaces
-node scripts/preview/shoot.mjs --spaces refused,own-challenge "space:Lap ladder" --click Join --click "A new tracker for this" --click "nth:1:Join" --tag copy
+node scripts/preview/shoot.mjs --spaces refused,own-challenge "space:Lap ladder" --absent Join --absent Invite
 ```
 
 ## `--social` (the AppView lit up)
@@ -999,13 +1016,18 @@ real state until the consumer deploys. `--social` lights it up:
   `_challenge_participant_records`, `_folder_records`, `_progress_records`,
   `_referral_records`, `trackerapp_notifications` (derived by the consumer's
   notify() hooks), `trackerapp_supporters`, and the views worked out as the SQL
-  defines them: `trackerapp_levels` (sql/023's sum; the named people carry
-  their artboard level, Alex's is the sum over Alex's own indexed rows, which
-  is exactly `deriveLeveling`, 4160, less the one like below),
-  `trackerapp_challenge_leaderboard` (sql/022, which sql/023 leaves alone:
-  number, time and list, allowlists enforced, entries counted whatever their
-  visibility), `trackerapp_tracker_discovery` (public, not archived,
-  `save_count` from the copies' `source_uri`) and `trackerapp_referrals`.
+  defines them: `trackerapp_levels` (as `sql/025` re-cuts it: entries once
+  per tracker, day and `auto`, follows and likes once per subject, no
+  self-referral; the named people carry their artboard level, Alex's is the
+  sum over Alex's own indexed rows, which is exactly `deriveLeveling`, 4160,
+  less the one like below), `trackerapp_challenge_leaderboard` (as `sql/025`
+  rebuilds it: number, time and list, one participant record per challenge
+  and DID, an allowlist only when it is an array, entries counted whatever
+  their visibility, and `score`), `trackerapp_feed_entries` (`sql/025`: a
+  public entry whose tracker is public or not indexed),
+  `trackerapp_tracker_discovery` (public, not archived, `save_count` from the
+  copies' `source_uri`) and `trackerapp_referrals` (`sql/025`: no
+  self-referrals).
   Someone else's row the consumer wouldn't have indexed by `now` (its time
   plus the few seconds' lag) isn't there; Alex's own rows are indexed as the
   store holds them. It reads what supabase-js sends: `select` (columns,
@@ -1162,8 +1184,9 @@ crowd accounts' repos (1 to 100, dated days back), which the fake AppView
 indexes with the consumer's own mapper, so `trackerapp_referrals` counts `n`
 for Alex. It implies `--social` (only the fake AppView answers the count). The
 invites page then reads "4 people" and marks the ladder's steps Reached up to
-where you are; the levels view adds 100 XP per person, as `sql/018` does, so
-You's level moves with it. The file name gains `-referrals-<n>`.
+where you are; the levels view adds 100 XP per person (`XP.referral`, the
+weight `sql/025`'s levels view keeps), and the referral count reaches this
+device's own count too (`useLeveling`), so You's level moves with it. The file name gains `-referrals-<n>`.
 
 ```
 node scripts/preview/shoot.mjs --referrals 4 /settings/invites --size both --theme both

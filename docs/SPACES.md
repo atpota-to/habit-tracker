@@ -142,7 +142,8 @@ member counts as joined when they are in the space's writer set. Only the
 owner sees people added who haven't joined yet, and only when the whole writer
 set was read: someone the writer set couldn't vouch for (it failed, or was cut
 short before them) is listed with the people in the group, and the page says
-someone may be missing.
+"Not every member could be read, so someone may be missing."
+(`spacesView#partialMembersWords`).
 
 A group space has no name field, so an app-made group's name is a
 **descriptor record**: a `folder` its owner writes into the space. Only the
@@ -333,9 +334,11 @@ getDelegationToken    your PDS, through the OAuth session (single use, 60 s)
 `Authorization: Atproto-Space-Credential <jwt>`, `Atproto-Space-Audience`
 (the repo's DID for a repo read, the authority's for `listRepos`) and an RFC
 9421 signature over those two headers (label `atproto-space-credential`, ECDSA
-P-256). A credential lives 600 s unless it says otherwise; the backend caches
-one per person and space until a minute before it ends, at most 500 per
-instance. Only the authority's 401 re-mints it, once per read; a writer's PDS
+P-256). A credential lives 600 s by default and 3600 s at most, as its own
+`exp` says; the backend caches one per person and space until a minute before
+that `exp` (taking 600 s when it names none), at most 500 per instance
+(`CREDENTIAL_MARGIN_MS`, `DEFAULT_CREDENTIAL_LIFE_S`). Only the authority's
+401 re-mints it, once per read; a writer's PDS
 answering 401 or 403 marks that writer `refused` and keeps the credential. An
 `InvalidDelegationToken` gets one fresh token, then reads as `version`.
 Credentials are dropped at sign-out (`api/oauth/logout.js`) and after any
@@ -357,10 +360,11 @@ credential, writer-set and roster checks. A credentialed `getRecord` must send
 `Atproto-Space-Want-Mac: type="atproto-space-record", ver=1, key_share="<did:key>"`
 with a fresh P-256 key each time, or the alpha answers `400 BadSpaceMac`; the
 MAC that comes back isn't checked. `RecordNotFound` or `RepoNotFound` is an
-empty answer, a definite no. A writer whose account has no `#atproto_kem` key
-yet (an account from before the alpha added them) can't answer a credentialed
-`getRecord`; the host fails with a server error, which reads as `unreachable`,
-while list reads of the same writer still work. The Activity page reads a
+empty answer, a definite no. The alpha's PDS source (not this repo) shows a
+writer whose account has no `#atproto_kem` key yet (an account from before the
+alpha added them) can't answer a credentialed `getRecord`; the host most likely
+fails with a server error, which the backend reads as `unreachable`, while list
+reads of the same writer still work. The Activity page reads a
 member's check-in this way (`hooks/useActivityItem.js`).
 
 **Limits, and fair shares.** One read has 20 s from the request's start;
@@ -440,16 +444,22 @@ one that may pass next time.
 ### A group's challenge board
 
 The members-only standings come from `spaceService#loadSpaceChallengeField` in
-two reads. The first reads every member's `challengeParticipant` records; the
-boards of every substrate on one group page that ask within 400 ms share it.
-The second reads `entry` and that substrate's tracker collection, only from
-the participants who count with a tracker of their own of that substrate in
-this space (as `dids`; with more than 500, from every member). An entry scores
-only for a tracker in its own writer's repo, as the public board's SQL has it,
-so a member can't log onto someone else's tracker. Either read partial makes
-the board partial, and a partial board draws no rank, lead or total
-(`utils/groups.js#rankedBoard`): a screen states your own figure instead, since
-a rank over the members heard from would read as everyone.
+two reads. The first reads every member's `challengeParticipant` records
+(the module's own `readParticipants`, not exported); the boards of every
+substrate on one group page that ask within 400 ms share it. The second reads
+`entry` and that substrate's tracker collection, only from the participants
+who count with a tracker of their own of that substrate in this space (as
+`dids`; with more than 500, from every member), and isn't made when nobody
+does. An entry scores only for a tracker in its own writer's repo, as the
+public board's SQL has it, so a member can't log onto someone else's tracker.
+Either read partial makes the board partial, and a refusal of either is the
+board's refusal. A partial board draws no rank, lead or total
+(`utils/groups.js#rankedBoard` gives it no rows), since a rank over the members
+heard from would read as everyone. A group's page and the challenge list the
+members heard from and their figures instead, yours first and then by name
+(`screens/groups/HeardFrom.jsx`, `spacesView#heardFromRows`), under "Not every
+member could be read, so someone may be missing. Places show once they can
+be." (`spacesView#partialBoardWords`).
 
 ### Open Social groups: POST /groups/host
 
@@ -494,7 +504,8 @@ switch on Private spaces, per account and per device,
 `spaceStore#setHostedLookup`; `SPACE_COPY.hostedLookUp` says what it tells the
 host), or when your own PDS already lists one of the group's spaces, or when
 you opened a group's link. With the lookup off, the app asks only about the
-groups you hold data in.
+groups you hold data in. Off until you turn it on is decision D-30, the default
+the code ships with, pending the owner.
 
 From the host's answer a group row knows `canAdd` (`viewer.actions` includes
 `space.create`), `added` (the exact `hostedSpaceUri` is in `spaces[]`; never
@@ -509,16 +520,26 @@ and writing as the group are the group's own site's business, not the app's.
 your app-made groups from your PDS's group listing, Open Social groups from
 the hosted listing merged with the host's word, and groups the host lists for
 you where you hold nothing yet. `ownListing` is `'ready'` once both group
-listings came back whole this session; "No groups yet" is said only then, and
-a listing that failed says it didn't load.
+listings came back whole this session, and an empty list is said only then
+("No private groups yet" on Groups and challenges). A listing that failed says
+"Couldn't load your groups." with Try again, and when other rows still show,
+"Couldn't load all your groups, so some may be missing."
+(`spacesView#groupsListShort`); Your challenges then says a challenge in one of
+your groups may be missing instead of "No challenges yet".
 
-`writableGroups()` is the list New tracker's Which space, Start something
-together and Settings offer as a place for data: an app-made group you made or
-joined, or an Open Social group that has added the app and keeps it private,
-isn't switched off and hasn't dropped you; never a group closed to you or of a
-type this sign-in doesn't cover. A group whose admins opened it to anyone is
-no longer offered for new private data. What you already keep there reads
-"Open to anyone", and the store still writes to it.
+`writableGroups()` (`state/spaceStore.js`) is the list New tracker's place
+picker (`settings/WhoFields.jsx#VisibilityChoice`), Start something together
+and Settings offer as a place for data: an app-made group you made or joined,
+or an Open Social group that has added the app and keeps it private, isn't
+switched off and hasn't dropped you; never a group closed to you or of a type this sign-in doesn't
+cover. A group whose admins opened it to anyone is never offered for a new
+tracker or challenge, and More's Duplicate makes no copy there (a copy stays
+where its tracker is; `spacesView#copyLockOf` holds the button with "Its group
+is open to anyone, so a copy can’t be made there."). A tracker of yours already
+in such a group reads "Open to anyone", and Log, edits and deletes still go:
+the host lets a member write whoever may read, and the log sheet says anyone
+can read the entry (decision D-29, the default the code ships with, pending
+the owner).
 
 `useGroup(uri)` (`hooks/useGroups.js`) gives a group's page its state:
 `confirm` (a link that isn't one of yours: see
@@ -663,8 +684,13 @@ A new write into a closed group is refused before anything changes: the action
 resolves `CLOSED_REFUSAL` (`{ ok: false, refused: 'closed' }`, or `null` for
 actions whose answer is the new record) and toasts why, since your PDS would
 take the write but nobody else would ever read it. Deletions still go, and
-Stop on a clock already running keeps its session, held in the outbox. Your
-personal space is never closed.
+Stop on a clock already running keeps its session, held in the outbox. The
+tracker's page says why in one line and keeps its controls in reach but
+switched off; History, the journal and the board's inspector hide an entry's
+Edit and Delete there; a challenge in the group offers no Join and no Invite.
+Your personal space is never closed. This is decision D-26, the default the
+code ships with, pending the owner (open there: whether deletions should still
+go, and whether History should offer an entry's Delete).
 
 What you wrote in a closed group stays in the store for as long as the group is
 in your list, marked with its code, so its tracker pages show it locked and
@@ -678,8 +704,10 @@ your private records. The store keeps what it held for each collection that
 didn't read whole, marks those records held `unreachable` (shown "May be out of
 date"; what you change still goes), and the load stays partial, so the app
 doesn't treat the account as loaded. A refusal for good with no closed code (as
-in your personal space) is marked the same way; after three such loads in a
-row the load stops counting it as partial, and the records still stay. Under a
+in your personal space) is marked the same way; the load stays partial for
+the first two such loads in a row and takes the refusal as its answer from the
+third (`SPACE_FAIL_LIMIT`), and the records still stay. Keeping them is
+decision D-28, the default the code ships with, pending the owner. Under a
 definite no from the gates, every space record keeps what this device had and
 carries the reason (`env-off`, `not-granted`, `refused`, `pds`, `scope`). A
 space whose type this sign-in doesn't cover is never read at all (no refused
@@ -727,7 +755,8 @@ On `'confirm'` the screen shows the group's address and
 are.") with Back and Open it (`screens/shared/SpaceLinkConfirm.jsx`, used by
 the group page, `RemoteTracker`, Activity and the challenge page). Open it
 confirms the group for this session (`confirmSpaceLink`) and reads; focus goes
-to the new page's `<main>`.
+to the new page's `<main>`. Asking first is decision D-27, the default the code
+ships with, pending the owner.
 
 Where spaces don't work on the account, a link into a group never asks: it says
 the record can't be opened here. When the spaces check itself got no answer, it

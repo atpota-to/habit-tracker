@@ -30,10 +30,14 @@ Trackers · Friends · You), specified in `docs/design/`:
 - `docs/design/plan.md`: the phased build plan with checkboxes. Read its
   "Next session: start here" section first (what's left and in what order),
   then pick the next unchecked item, tick it and log the session in the same PR.
-- `docs/design/decisions.md`: product decisions D-1 to D-25; all are decided
-  except D-14 (the app name), which is deferred. D-24 puts the app's own groups
-  and Open Social groups side by side; under D-25 a change to the web app that
-  an iOS spec (`docs/ios/`) describes updates that spec in the same change. Ask
+- `docs/design/decisions.md`: product decisions D-1 to D-30. D-1 to D-25 are
+  decided except D-14 (the app name), which is deferred. D-24 puts the app's own
+  groups and Open Social groups side by side; under D-25 a change to the web app
+  that an iOS spec (`docs/ios/`) describes updates that spec in the same change.
+  D-26 to D-30 (a group closed to you, the ask before a group link, records kept
+  when a space can't be read, logging to a group opened to anyone, the group
+  host lookup off by default) are defaults the code ships with, waiting for the
+  owner: build on them, but don't present them as the owner's decisions. Ask
   the owner rather than guessing an undecided one.
 - `docs/design/artboards/*.dc.html` and `png/`: the reference artboards.
 
@@ -944,6 +948,11 @@ first run's profile step and the You were invited row.
 (monthly/yearly, run through the BFF: `backend/api/stripe/{create-checkout-session,create-portal-session,webhooks,status}.js`;
 the price ids live only on the backend as `STRIPE_PRICE_MONTHLY`/`_YEARLY`, and the
 user's DID/handle ride Stripe metadata) and a **Patreon** link (`VITE_PATREON_URL`).
+`STRIPE_WEBHOOK_SECRET` is required: without it the webhook answers every event
+503 and no badge ever turns on (`api/stripe/webhooks.js`). Changing a price
+means listing the old one in `STRIPE_PRICE_PREVIOUS` (`plan:price_…` pairs,
+`lib/stripe.js#previousPrices`), or a checkout opened on the old price and paid
+later never gets a badge.
 The webhook upserts `trackerapp_supporters` (`sql/016`; since `sql/025` anon and
 authenticated read only `did` and `status`, of active rows: the badge), read back
 through the authenticated `status` endpoint. One account, one paying subscription:
@@ -992,8 +1001,11 @@ enforcement lives at the read surfaces in both directions
 (`feedService.loadBlockExclusion`, seeded with local optimistic blocks): feeds,
 counts, threads, notifications and the leaderboard drop the pair, a blocked
 profile shows only that it is blocked, and a failed block read fails closed.
-Managed at `/settings/blocked`. Deploy `sql/021` BEFORE the consumer (a missing
-column or table is a real upsert error).
+Managed at `/settings/blocked`. Apply `sql/021` (and `025`) BEFORE the
+consumer: without the block table it drops every block row it sees (asking
+again every minute), and without the `engagement` column it holds the tracker
+rows in its buffer (`MAX_BUFFERED_ROWS`, the oldest dropped past it;
+`jetstream-consumer/src/db.js`).
 
 **atproto Spaces (private data)**: the permissioned-data extension
 ([proposal 0016](https://github.com/bluesky-social/proposals/tree/main/0016-permissioned-data))
@@ -1031,7 +1043,8 @@ budget shared fairly between writers, every writer cut short named, a hosted
 group's writers filtered by the host's roster). An Open Social host is asked only
 through `POST /groups/host` (`lib/groupHost.js`: `fyi.opensocial.getActorGroups`,
 `getGroup`, `createSpace`, with service auth your PDS mints, only to hosts in
-`GROUP_HOSTS`), and only for Look them up turned on (per device), a group your
+`GROUP_HOSTS`), and only for Look them up turned on (per device, off until you
+turn it on: default D-30), a group your
 PDS already lists, or a group link you chose to open, since asking tells the
 host who you are. There
 is **no firehose for permissioned data**, so the consumer/AppView can never index
@@ -1046,7 +1059,7 @@ collection. A tracker's destination is **fixed at create** (moving one would
 rewrite its URI and every URI referencing it). **The space lane:** space ops drain
 apart from public ones, with their own retry wait. A space op the sign-in or the
 host can't take is **held** (kept, never dropped, not sent again this session),
-as is a put into a group closed to you; an op into a group someone else runs
+as is a put into a group closed to you (default D-26); an op into a group someone else runs
 waits until a read this session confirms the group (`spaceStore#confirmSpace`);
 the sync words say why, per reason (`syncStore#heldWords`: sign in again, the
 group isn't open to you, or what the changes wait on). Records the store keeps
@@ -1054,12 +1067,12 @@ for a space it can't write, or couldn't read whole, carry `held: <code>`: a
 closed group's code, the sign-in's, or `'unreachable'` ("May be out of date"). A
 read that fails for now, or a definite refusal of your own records in a space
 still in your list, never empties it; only a space that leaves your list takes
-its records with it. **The record-link confirm:** a link to a tracker, a
+its records with it (default D-28). **The record-link confirm:** a link to a tracker, a
 check-in or a challenge in a group that isn't yours asks "Open this group?"
 before reading anything (`spaceStore#spaceLinkState` `'confirm'`,
 `screens/shared/SpaceLinkConfirm.jsx`, `SPACE_COPY.openUnknown`), as a group's
 page does, because reading tells whoever runs the group who you are; Open it
-confirms it for the session. The `space:` OAuth grant is **env-gated**
+confirms it for the session (default D-27). The `space:` OAuth grant is **env-gated**
 (`ENABLE_SPACES`, default off; `SPACE_SCOPES`, `GROUP_HOSTS`; the typed grants
 need the space lexicons published first, `docs/SETUP.md` §9), and PDS support is
 probed and cached. **The leak
@@ -1074,7 +1087,11 @@ likes or replies, no Agent access, and a clock that stays on this device. UI: "A
 private space" is the third choice under Who can see it
 (`settings/WhoFields.jsx#VisibilityChoice`, with In which space and
 `SPACE_COPY.notEncrypted` in its description) in New tracker and settings, where
-`spaceStore#writableGroups` offers only groups that keep it private; Start
+`spaceStore#writableGroups` offers only groups that keep it private (a group
+its admins opened to anyone is never offered for a new tracker or challenge,
+and Duplicate makes no copy there, `spacesView#copyLockOf`; a tracker of yours
+already in one reads "Open to anyone" and still takes your logs, since a member
+may write there: default D-29); Start
 something together asks Who it is for (a public challenge or a private group);
 `/settings/spaces` (`screens/settings/Spaces.jsx`: whether spaces work here and why
 not, Just you, Groups of both kinds, the group host lookup); Groups lists both
@@ -1125,9 +1142,12 @@ and `hooks/`. The
 theme is System, Light or Dark (`app/theme.js`, `preferences.theme`).
 
 **Deferred.** The deploy steps nothing in the code can do (`plan.md`,
-`docs/SETUP.md`): apply the SQL through `sql/025` (025 before the backend's
-checkout, the frontend that reads `trackerapp_feed_entries` and `score`, and the
-consumer; then refresh the leaderboard once), the VAPID keys + `CRON_SECRET` + a
+`docs/SETUP.md`): apply the SQL in file-name order through `sql/025` (only
+`001`, `002` and `010` to `014_social_graph_engagement` are recorded as applied;
+025 before the backend's checkout, the frontend that reads
+`trackerapp_feed_entries` and `score`, and the consumer; then refresh the
+leaderboard once, and re-apply 025 after re-running an older migration it
+replaces, SETUP §1), the VAPID keys + `CRON_SECRET` + a
 scheduler for reminders, for spaces the published lexicons and their `_lexicon`
 DNS record before `ENABLE_SPACES` (Open Social groups then come on with
 opensocial.fyi unless `GROUP_HOSTS` names others or `off`), and

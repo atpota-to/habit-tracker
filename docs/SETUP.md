@@ -140,6 +140,7 @@ version:
 | `016` | the narrowed supporters read: its "Public read access" policy comes back, so the lapsed rows' `did` and `status` show again |
 | `018`, `019`, `022`, `023` | the `trackerapp_levels` counting rules (`018` also `trackerapp_referrals`) |
 | `010`, `012`, `020`, `022` | the leaderboard: it is dropped and rebuilt without `score`, and the frontend's standings read fails |
+| `014_social_graph_engagement.sql`, `015` | nothing that breaks: the feed indexes `025` dropped (`idx_trackerapp_entry_records_did_indexed`, `…_feed`) come back beside its own, and every entry write keeps two more indexes up to date |
 | `017_leveling.sql` | nothing: after `018` it stops with an error at its levels view (it lacks the later `referrals` column), and the view stays as it was |
 
 `trackerapp_feed_entries` is `SELECT e.*` over the entry table as it was when
@@ -710,13 +711,16 @@ with standard service auth minted by the person's own PDS, only for
 `getActorGroups`, `getGroup` and `createSpace` (`POST /groups/host`), and only
 on the configured hosts. Asking a host tells it who the person is and that
 they use this app, so the app asks only after the person turns the lookup on
-(Private spaces, per device), for a group their own PDS already lists, or for
-a group link they chose to open.
+(Look them up on Groups and challenges, or Private spaces; per device, and off
+until then: decision D-30, a default pending the owner), for a group their own
+PDS already lists, or for a group link they chose to open.
 
 The group's host keeps a copy of everything in its spaces, and the group's
 admins decide who can read it; they can open it to anyone. The app reads the
-space's access each time it asks the host about the group, and stops offering
-the group as a place for private data while anyone can read it.
+space's access each time it asks the host about the group, and while anyone
+can read it never offers the group for a new tracker or challenge; a tracker
+of yours already there still takes your logs, and says anyone can read them
+(decision D-29, the default the code ships with, pending the owner).
 
 ### Check
 
@@ -801,10 +805,12 @@ and on an upload after 120 s.
 
 **`/spaces/read`** (30 s function). It mints a space credential per person and
 space (a fresh P-256 key each time, kept in memory on that backend instance
-only, reused until a minute before the credential ends: ten minutes when the
-authority names no end), reads the space's writers from its authority and each
-writer's records from their own PDS. One read has 20 s from the request's
-start; writers not finished by then are named `timeout` and the rest comes
+only). A credential lives 600 s by default and 3600 s at most, as its own
+`exp` says; it is reused until a minute before that `exp`, and taken as 600 s
+when it names none (`lib/spaces.js`, `CREDENTIAL_MARGIN_MS`,
+`DEFAULT_CREDENTIAL_LIFE_S`). The read then lists the space's writers from its
+authority and each writer's records from their own PDS. One read has 20 s from
+the request's start; writers not finished by then are named `timeout` and the rest comes
 back. A read makes at most 200 calls (8 at a time), 10 s and 5 MB each, and
 returns at most 20,000 records and about 3.5 MB of them (a Vercel function
 answers 4.5 MB at most), from at most 1000 writers. The calls, records and

@@ -271,8 +271,8 @@ dropped public puts of a pass named (`spaceUrisIn`, the same walk as
 `namesSpace`, depth 16). So `widget` for a tracker in your private space reads
 "Trackers in a private space can’t be added to a dashboard yet." and for one
 in a group "Trackers in a private group can’t be added to a dashboard yet."
-(This wording is wave 6b item E2's, read from the working tree before that
-round was committed; the committed one said "a private space" everywhere.)
+(This wording landed in 1781e0f, `trackerStore.js:2503-2526`; before it every
+refusal said "a private space".)
 
 `NOT_LOADED` (verbatim):
 
@@ -1481,7 +1481,8 @@ own host, never through the BFF) changes with every commit to the repo, by
 this app or any other. `_repoPds` is found once a session from
 `agent.com.atproto.repo.describeRepo({ repo: did })`'s DID document
 (`extractPdsEndpoint`; an `http(s)://` origin, trailing slashes cut, else
-`null`). `repoHead(pds)` fetches with a 3 s abort and answers `data.rev` (a
+`null`); a describeRepo that fails leaves it unknown, so the next load asks
+again (Swift: `repoPds(did:)` throws). `repoHead(pds)` fetches with a 3 s abort and answers `data.rev` (a
 non-empty string) or `null` on any failure. The head is asked only for a load
 from `'ready'` (a painted store) and before the reads start, so a commit that
 lands while they run moves it past what is kept. A load whose public read
@@ -1857,7 +1858,7 @@ unless two stops share a startedAt, which a load will surface).
 { $type, tracker, trackerKind: 'time', date: todayLocalDate(startDate), value /* whole seconds */, startedAt: start.toISOString(), endedAt: end.toISOString(), visibility, createdAt, choice? /* trimmed category */, note? /* trimmed */ }
 // list (TID rkey)
 { $type, tracker, trackerKind: 'list', date: date || today, value: 1, visibility, createdAt, note? , choice?, title?, images? /* slice(0, 4) */ }
-// dataset (TID rkey) — NO value key, ever (R15)
+// dataset (TID rkey): NO value key, ever (R15)
 { $type, tracker, trackerKind: 'dataset', date: date || today, fields /* [{key, value?|text?|choice?}] with key != null */, visibility, createdAt, note?, images? }
 // game (TID rkey)
 { $type, tracker, trackerKind: 'game', date: date || today, rounds: [{ index, fields, oppFields? }], startedAt, endedAt?, result? /* win|loss|draw */, opponent?, value? /* my scored total, scaled */, visibility, createdAt }
@@ -3109,7 +3110,8 @@ ios/Packages/TrackerKit/Sources/TrackerKit/Store/
     SnapshotCache.swift           per-DID snapshot file, debounced writes, flushNow()
     KeyValueStore.swift           protocol + UserDefaultsKeyValueStore + MemoryKeyValueStore
   Pure/                           (no store state; unit-test these first)
-    LeakRule.swift                namesSpace, canReference, spaceOf, inferSpace, LeakRefused strings
+    LeakRule.swift                namesSpace, spaceUrisIn, canReference, spaceOf, inferSpace, LeakPlace + place(of:)
+                                  (privatePlace), words(_:_:) (leakWords: the LEAK_REFUSED strings by place)
     LoadJournal.swift             writeClock/journal/activeLoads + localWrites(for:queued:)
     LocalOverlay.swift            overlayLocalWrites(...)
     ClockResolution.swift         resolveClock(...) as a pure function of its inputs
@@ -3216,7 +3218,7 @@ public typealias RecordPatch = [String: PatchValue]
 public enum ToastKind: String, Sendable { case info, success, error }
 public enum HapticKind: String, Sendable { case light, medium }
 public struct OkResult: Sendable, Equatable { public var ok: Bool; public var rkey: String? = nil; public var refusal: StoreRefusal? = nil }
-// 00 §3.16 owns StoreRefusal; this spec needs two more cases there:
+// 00 §3.16 owns StoreRefusal and holds these two cases (2026-11-01):
 //   .closedGroup(String)  the closed code; message = closedWords(code) (§2.21); JS { ok: false, refused: 'closed' }
 //   .dayNotLoaded         message "That day hasn’t loaded yet. Try again in a moment."; JS { ok: false, refused: 'not-loaded' }
 public extension OkResult {                                   // CLOSED_REFUSAL and the unread-day refusal
@@ -3261,7 +3263,7 @@ public protocol IDSource: Sendable {
 @MainActor public protocol ConnectivityProvider: AnyObject { var isOnline: Bool { get } }   // true until known otherwise
 
 /// Everything the store calls on the network. Implemented in Services/ over Net/ (BFF XRPC).
-/// Errors: XRPCError { status: Int?, code: String?, message: String } — status nil for transport failures.
+/// Errors: XRPCError { status: Int?, code: String?, message: String }; status nil for transport failures.
 public protocol StoreServices: Sendable {
   // services/trackerService.js
   func loadTrackers(did: String, substrate: Substrate) async throws -> [RepoRecord]        // paged listRecords, substrate stamped
@@ -3276,7 +3278,7 @@ public protocol StoreServices: Sendable {
   func spacePutRecord(space: String, did: String, collection: String, rkey: String, record: JSONObject) async throws
   func spaceDeleteRecord(space: String, did: String, collection: String, rkey: String) async throws
   // the head gate (§2.5): describeRepo's DID document → the PDS origin; getLatestCommit on it, public, 3 s
-  func repoPds(did: String) async -> String?                                               // nil: couldn't be found
+  func repoPds(did: String) async throws -> String?                                        // throws: ask on the next load; nil: none named
   func latestCommitRev(pds: String, did: String) async -> String?                          // nil on any failure or after 3 s
   // services/connectionService.js
   func listForeignRecords(did: String, collection: String, maxPages: Int, stopBefore: Date?) async throws
@@ -3287,7 +3289,7 @@ public protocol StoreServices: Sendable {
   // services/spaceService.js (never throws)
   func loadSpaceBundle(did: String, space: String) async -> SpaceBundle
   // SpaceBundle { space, trackers, entriesByTracker, folders, challenges, participations,
-  //               failed: [String] (ordered, de-duplicated), failedWhy: [String: SpaceReadFailure] (.definite | .transient),
+  //               failed: [String] (ordered, de-duplicated), failedWhy: [String: SpaceReadFailureKind] (.definite | .transient),
   //               failedCode: [String: String] (a definite failure's closed code), truncated: [String] }
   // services/postService.js
   func sendComposedPost(did: String, post: ComposedPost) async throws
@@ -3297,9 +3299,11 @@ public protocol StoreServices: Sendable {
 ```
 
 00 §3.7 holds the binding signature of `StoreServices` and `SpaceBundle`
-(owner 02 for the shape): the members above that are new in this pass
+(owner 02 for the shape), the members new in this pass included
 (`repoPds`, `latestCommitRev`, `listForeignRecords`' `stopBefore` and
-`oldest`, `SpaceBundle`'s `failedWhy`, `failedCode`, `truncated`) go there.
+`oldest` as 03's `ForeignRecordsPage`, `SpaceBundle`'s `failedWhy`,
+`failedCode`, `truncated`); where the sketch above differs (the tuple, the
+older `JSONValue`, `RepoRecord` and clock shapes), 00 wins.
 The timer read-compare reads the singleton through `loadSingleton(did:,
 collection: .timer)`. The spaces store needs its own services
 (`SpaceStoreServices`, §3.8), and the tracker store asks the spaces store
@@ -3903,24 +3907,27 @@ public struct ToastAction: Sendable { public let label: String; public let perfo
   public func markMilestone(did: String, trackerUri: String, event: String)
 }
 
-/// What the spaces store calls (03's SpaceService and the BFF client implement it; a fake backs the tests).
+/// What the spaces store calls (03's LiveSpaceStoreServices over SpaceService and the BFF client; a fake backs
+/// the tests). The value types are 03's (Services/SpaceService.swift, Net/BFF/BFFModels.swift).
 public protocol SpaceStoreServices: Sendable {
   var capabilities: BFFCapabilities? { get async }                                   // normalizeCapabilities
-  func probeSupport(did: String, force: Bool) async -> SpaceProbe                    // { supported, reason: SpaceGateReason?, error }
+  func probeSupport(capabilities: BFFCapabilities, did: String, force: Bool) async -> SpaceProbe   // 03: { supported, reason: SpaceProbeReason?, error }
+  func listenToReads(_ fn: (@Sendable (_ space: String, _ refused: String?) -> Void)?) async   // SpaceReadNotes.listen (spaces.onSpaceRead)
   func listSpaces(spaceType: String, did: String?) async throws -> [String]          // never unfiltered
   func ensurePersonalSpace(did: String) async throws -> String
-  func createGroupSpace(did: String, skey: String) async throws -> String
-  func writeSpaceDescriptor(did: String, space: String, name: String?, description: String?) async throws
+  func createGroupSpace(did: String, skey: String) async throws -> String?
+  @discardableResult
+  func writeSpaceDescriptor(did: String, space: String, name: String?, description: String?) async throws -> (rkey: String, value: JSONObject)
   func putMember(space: String, did: String, me: String) async throws
   func removeMember(space: String, did: String, me: String) async throws
   func deleteSpace(_ space: String) async throws
   func clearMySpaceRecords(space: String, did: String) async throws                  // clearRecords, 120 s
   func putSpaceRecord(space: String, did: String, collection: String, rkey: String, record: JSONObject) async throws
-  func loadSpaceLabel(_ space: String) async throws -> String?
-  func loadGroupMembers(_ space: String, me: String) async throws -> (members: [SpaceStore.Member], partial: Bool)
-  func loadHostedRoster(groupDid: String) async throws -> [SpaceStore.Member]
-  func loadHostedGroups(also: [String], all: Bool) async throws -> (rows: [HostedPart], truncated: Bool, partial: Bool)
-  func loadHostedGroup(groupDid: String) async throws -> HostedPart
+  func loadSpaceLabel(_ space: String, group: HostedGroupPart?) async throws -> String?
+  func loadGroupMembers(_ space: String, me: String) async throws -> GroupMembersRead
+  func loadHostedRoster(groupDid: String) async throws -> [GroupMember]
+  func loadHostedGroups(also: [String], all: Bool) async throws -> HostedGroupsRead
+  func loadHostedGroup(groupDid: String) async throws -> HostedGroupPart
   func addAppToGroup(groupDid: String) async throws -> String                         // throws GroupRefused(code)
   func confirmRead(space: String, did: String) async throws                          // readAcrossMembers(space, [folder], dids: [did]); throws SpaceRefused(code)
   var canReadSpaces: Bool { get }                                                    // the client can readSpace
@@ -3929,16 +3936,14 @@ public protocol SpaceStoreServices: Sendable {
 
 @MainActor @Observable public final class SpaceStore {
   public enum Status: String, Sendable { case idle, checking, ready, unsupported }
-  public enum Reason: String, Sendable { case envOff = "env-off", notGranted = "not-granted", refused, pds, scope }
+  public typealias Reason = SpaceProbeReason                                       // 03: env-off, not-granted, refused, pds, scope
   public enum OwnListing: String, Sendable { case idle, loading, ready, error }
   public enum HostedStatus: String, Sendable { case off, idle, loading, ready, error }
   public enum WriteState: String, Sendable { case open, closed, held, unread }
   public enum LinkState: String, Sendable { case open, confirm, wait }
   public enum MembersState: String, Sendable { case loading, ready, error }
-  public struct Member: Codable, Sendable, Hashable {
-    public var did: String; public var joined: Bool?; public var owner: Bool
-    public var handle: String?; public var name: String?; public var roles: [String]?
-  }
+  public typealias Member = GroupMember                                            // 03: did, joined: Bool? (nil = not known), owner,
+                                                                                   // handle?, name?, roles ([] for an app-made group)
   public struct GroupRow: Sendable, Hashable, Identifiable {                         // §1.17's row
     public var uri: String; public var kind: GroupKind; public var authority: String; public var skey: String
     public var mine: Bool; public var joined: Bool; public var name: String
@@ -3990,7 +3995,7 @@ public protocol SpaceStoreServices: Sendable {
   public func confirm(_ uri: String) async -> String?                               // confirmSpace: "open", a code, nil = no answer
   public var writableGroups: [GroupRow] { get }
   @discardableResult public func refreshHosted(force: Bool = false) async -> HostedState
-  @discardableResult public func refreshHostedGroup(_ uri: String) async -> HostedPart?
+  @discardableResult public func refreshHostedGroup(_ uri: String) async -> HostedGroupPart?   // mergeHostedView's part, roster left out
   public func setHostedLookup(_ on: Bool) async                                     // lookUpHostedGroups = setHostedLookup(true)
   public func addAppToGroup(_ groupDid: String) async -> AddAppResult               // { ok, uri?, stuck, refused?, offline }
   public func ensurePersonalSpace() async -> String?
@@ -4010,21 +4015,27 @@ public protocol SpaceStoreServices: Sendable {
   @discardableResult public func openGroup(_ uri: String) async -> Visit?
   public func visit(_ uri: String) -> Visit?
 }
-public struct HostedPart: Codable, Sendable, Hashable {                             // spaceService#hostedPartFrom + listed/detail/refused
-  public var did: String; public var uri: String?; public var handle: String?; public var name: String
-  public var url: String?; public var host: String?; public var canAdd: Bool; public var added: Bool
-  public var stuck: Bool; public var `private`: Bool; public var open: Bool; public var access: JSONObject?
-  public var memberCount: Int?; public var deactivated: Bool; public var vouched: Bool?
-  public var known: Bool; public var hostRefused: String?                           // the row's derived fields
-  public var listed: Bool; public var detail: String?                               // cache-only bookkeeping
+public struct HostedPart: Sendable, Hashable {                                      // a hosted row's own fields (spaceStore#hostedRow)
+  public var did: String; public var handle: String?; public var url: String?; public var host: String?
+  public var canAdd: Bool; public var added: Bool; public var stuck: Bool
+  public var isPrivate: Bool; public var isOpen: Bool                               // JS `private`, `open` (00 §5)
+  public var access: HostedAccess?; public var memberCount: Int?; public var deactivated: Bool; public var vouched: Bool?
+  public var known: Bool                                                            // the host has answered for it (detail == .ready)
+  public var hostRefused: String?                                                   // the host's refusal for it (unknown-host)
 }
+// The cache (`hostedByDid`, kv) keeps 03's HostedGroupPart per group DID, with its `listed` and `detail`;
+// hostedRow builds HostedPart from that part, `stuck` and this session's word.
 ```
 
 `SpaceStoreServices` is a new protocol (iOS-only shape over 03's
-`SpaceService` and `BFFClient`): it lets the spaces store be tested with a
-fake, as `StoreServices` does for the tracker store, and names exactly the
-calls of §2.23. Its `SpaceProbe.reason` is the five capability reasons
-(03 owns `SpaceProbe` and the probe's caching). The tracker store reads the
+`SpaceService` and `BFFClient`, implemented by 03's
+`LiveSpaceStoreServices`): it lets the spaces store be tested with a fake,
+as `StoreServices` does for the tracker store, and names exactly the calls
+of §2.23. Its value types are 03's: `SpaceProbe` with `SpaceProbeReason`
+(the five capability reasons; 03 owns the probe's caching), `GroupMember`,
+`GroupMembersRead`, `HostedGroupPart`, `HostedGroupsRead`. `HostedPart` is
+the store's own: the hosted fields of a group row, which the cache's
+`HostedGroupPart` doesn't carry (`stuck`, `known`, `hostRefused`). The tracker store reads the
 spaces store directly (`closedCode`, `heldCode`, `writeState`,
 `typeCovered`, `confirm`, `noteWrite`, `noteRead`, `allSpaceUris`,
 `cleared`, `clearing`, `capabilities`, `dataEpoch`), never through services.

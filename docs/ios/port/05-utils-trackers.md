@@ -2307,7 +2307,7 @@ tracker page at its link, its settings and a board in `?board=` read it
 
 ```
 loadNotice({ status, loadedAt, settledAt, total, online = true,          // screens/shared/LoadNotice.jsx
-             stale = 'These may be out of date. The server didn’t answer.' }):
+             stale = STALE_LINE }):   // STALE_LINE = `These may be out of date: ${APP_NAME} couldn’t read them all.`
   !total                                              → null
   status === 'error'                                  → online ? { text: 'Your other trackers didn’t load.', retry: true }
                                                                : { text: 'Your other trackers load once you’re back online.', retry: false, offline: true }
@@ -2330,8 +2330,9 @@ default. Swift: `TrackerPage.loadNotice(status:loadedAt:settledAt:total:online:s
 -> LoadNotice?` with `public struct LoadNotice: Sendable, Hashable { public
 var text: String; public var retry: Bool; public var offline: Bool }`
 (`offline` false where the JS leaves it out) and `stale: String =
-TrackerPage.staleDefault` (`These may be out of date. The server didn’t
-answer.`).
+TrackerPage.staleDefault` (the web's `STALE_LINE`, `These may be out of
+date: [App name] couldn’t read them all.`, `LoadNotice.jsx:13`, with
+`AppWords.name` for `[App name]`).
 
 ```
 remoteReadFailure(e):
@@ -4223,7 +4224,16 @@ byDate = recordLocalDate(oldest.value, connection?.dateField || 'createdAt')
   order says nothing about time. `oldest` is `{ at, value }` from
   `connectionService.listForeignRecords` (03): `at` is `tidTime` of the last
   key read. `'9999-12-31'` is a day key no real day is after, so `date >
-  floor` is false for every day.
+  floor` is false for every day. These are the store's inputs, not a
+  screen's (02 §2.11, `trackerStore.js:1734-1735`): the forward sync passes
+  `stopBefore = startOfLocalDay(connectedDate) - FORWARD_READ_MARGIN_MS`
+  (none for a history read, a distinct count, or a source whose day isn't
+  its key's, `!datedByKey(conn)`) to 03's
+  `StoreServices.listForeignRecords(did:collection:maxPages:stopBefore:)`,
+  and feeds a capped page's `ForeignOldest` (`at` a `Date` there; `tidTime`
+  gives ms, so the Swift port converts) to `partialReadFloor`. The entries
+  the sync compares are filed by tracker through `entryForStore` (01 §1.3:
+  a strongRef `tracker` reads as its `uri`).
 - `testFilter(rec, f)` (private): `v = getByPath(rec, f.path)`;
   `op = f.op || 'eq'`; exists → `v != null && v !== ''`; absent →
   `v == null || v === '' || (Array.isArray(v) && v.length === 0)`;
@@ -4323,7 +4333,9 @@ The store notes what a connected tracker's last forward sync couldn't do
 distinct count over more records than one read takes, so it can't tell which
 values are new, and counted nothing) or `'undated'` (its day comes from
 another field over more records than one read takes: a record not read could
-fall on any day, so no day can be counted as whole). These say so.
+fall on any day, so no day can be counted as whole). These say so. A
+screen reads the note through `TrackerStore.connectionNote(for:)` (02 §3.4,
+the web's `useConnectionNote`) and passes it here.
 
 - `connectionNoteWords(note, connection = null)` → `{ row, settings }` or
   null (no note, or one it doesn't know). `{ one, many } =
@@ -5674,7 +5686,7 @@ outputs.
 | `Util/FirstRun/Onboarding.swift` | `onboarding.js` | `Onboarding` (`needsOnboarding`, `looksFirstRun`, `buildGroups`, `groupPresetIds`, `defaultFolderIds`, `folderDefsFor`, `seedItemsFor`; 11 calls `Onboarding.needsOnboarding/looksFirstRun`), `SuggestionGroup`, `FolderDef` |
 | `Model/OnboardingPresets.swift` | `constants/onboardingPresets.js` | `OnboardingPreset`, `Persona`, `OnboardingPresets` (`personas`, `essentials`, `all`, `preset(_:)`, `persona(_:)`); data in `Resources/onboarding-presets.json` |
 | `Util/Landing/Landing.swift` | `landingModel.js`, `landingSample.js` | `LandingSample` (`weekDid`, `time`, `moment(_:)`, `buildWeek(_:)`), `LandingModel` (`tiles`, `challenge`, `model(now:)`), `LandingWeek`, `LandingScreen` |
-| `Util/You/YouSettings.swift` | `youSettings.js` | `YouSettings` (all 57 exports; 13's name; with `supportOfferState(known:isSupporter:showStripe:reading:asked:pending:) -> SupportOffer` and `supportUnknownWords`), `SupportOffer` (`offer`, `checking`, `failed`), `PauseChoice`, `PauseEnd`, `LevelCard`, `BadgeLook`, `BadgeGallery`, `XPRow`, `YouName`, `BlockedAccountWords` (`BackParent` is NOT in `youSettings.js`: it ports `hooks/useYouBack.js#backParent`, outside this scope, owned by 13; check-you tests both) |
+| `Util/You/YouSettings.swift` | `youSettings.js` | `YouSettings` (all 57 exports; 13's name; with `supportOfferState(known:isSupporter:showStripe:reading:asked:pending:) -> SupportOfferState` and `supportUnknownWords`), `SupportOfferState` (`offer`, `checking`, `failed`; not `SupportOffer`, which is 24 §6.3's StoreKit plan and price in the same module; iOS's own sheet applies the rule through 24's `SupportSheetModel`), `PauseChoice`, `PauseEnd`, `LevelCard`, `BadgeLook`, `BadgeGallery`, `XPRow`, `YouName`, `BlockedAccountWords` (`BackParent` is NOT in `youSettings.js`: it ports `hooks/useYouBack.js#backParent`, outside this scope, owned by 13; check-you tests both) |
 | `Util/You/YouNotifications.swift` | `youNotifications.js` | `YouNotifications` (`title`, `quote`, `meta`, `actorInitials`) |
 | `Util/Agent/AgentInstructions.swift` | `agentInstructions.js` | `AgentInstructions` (`loggableTrackers`, `spaceTrackersLeftOut`, `build(_:)`, `skillFile(_:)`; 13 calls `AgentInstructions.build`), `AgentContext` |
 | `Services/ImageService.swift` | `images.js` network half | `ImageService` (`uploadEntryImages`, `uploadBlobImage`, `resolveImageUrl(did:image:)`; 12's name; 13 writes `Images.uploadBlobImage`, the same function), `EntryImageDraft`, `PreparedImage` (protocol the app's `ImagePrep` output satisfies), `maxEntryImages = 4` |
@@ -7057,7 +7069,7 @@ A record the store doesn't hold (group "states and loose ends"):
 | `remoteReadFailure(new Error('No PDS endpoint found for did:plc:x (did:plc:x)'))` | `missing` |
 | `remoteReadFailure(new TypeError('Failed to fetch'))` / `(new SyntaxError('Unexpected token <'))` | `failed` / `failed` |
 
-`loadNotice` (generated from `origin/main`'s `screens/shared/LoadNotice.jsx`;
+`loadNotice` (generated from this branch's `screens/shared/LoadNotice.jsx`, re-run 2026-11-01;
 no bench asserts it):
 
 | Call | Result |
@@ -7065,7 +7077,7 @@ no bench asserts it):
 | `{ status: 'error', total: 0, online: true }`; `{ status: 'ready', settledAt: 5, loadedAt: null }` (no `total`) | `null` / `null` |
 | `{ status: 'error', total: 3, online: true }` (and with `online` left out) | `{ text: 'Your other trackers didn’t load.', retry: true }` |
 | `{ status: 'error', total: 3, online: false }` | `{ text: 'Your other trackers load once you’re back online.', retry: false, offline: true }` |
-| `{ status: 'ready', settledAt: 5, loadedAt: null, total: 2, online: true }` | `{ text: 'These may be out of date. The server didn’t answer.', retry: true }` |
+| `{ status: 'ready', settledAt: 5, loadedAt: null, total: 2, online: true }` | `{ text: 'These may be out of date: [App name] couldn’t read them all.', retry: true }` (node, 2026-11-01) |
 | the same with `total: 1, stale: 'This history may be out of date.'` | `{ text: 'This history may be out of date.', retry: true }` |
 | `{ status: 'ready', settledAt: 5, loadedAt: null, total: 2, online: false }` | `null` |
 | `{ status: 'ready', settledAt: 5, loadedAt: 5, total: 2 }`; `{ status: 'ready', settledAt: null, loadedAt: null, total: 2 }`; `{ status: 'loading', settledAt: 5, total: 2 }` | `null` / `null` / `null` |

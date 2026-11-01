@@ -205,12 +205,15 @@ timeline engine) was deleted at the swap (plan P2.11). Nothing in `app/`,
 8. **Offline stays offline.** Use the store's optimistic actions. Anything that
    needs the network (image upload, AppView reads, Bluesky posts, making or
    changing a group) says so in the UI when offline instead of failing
-   silently. Every call has a deadline, and a timeout is a failed read, said
-   as one: through the backend 30 s by the proxy, 45 s for a space read or
-   the group host, 120 s for an upload or clearing a space
-   (`oauth-client-backend.js`, a timeout is `code: 'TIMEOUT'`, so the drain
-   keeps a write queued), and every AppView read 15 s, tried once
-   (`services/supabase.js#APPVIEW_TIMEOUT_MS`).
+   silently. Every call the app waits on has a deadline, and a timeout is a
+   failed read, said as one: through the backend 30 s by the proxy, 45 s for
+   a space read or the group host, 120 s for an upload or clearing a space,
+   8 s for the session check (`oauth-client-backend.js#fetchJson`,
+   `PROXY_TIMEOUT_MS`, `SPACE_READ_TIMEOUT_MS`, `UPLOAD_TIMEOUT_MS`,
+   `CLEAR_RECORDS_TIMEOUT_MS`, `SESSION_CHECK_TIMEOUT_MS`; a timeout is
+   `code: 'TIMEOUT'`, so the drain keeps a write queued), and every AppView
+   read 15 s, tried once (`services/supabase.js#APPVIEW_TIMEOUT_MS`). Only
+   sign-out's revoke, which is best effort, has none.
 9. **A failed load is never read as none, and a partial read never as
    everyone.** An own record or list the store doesn't hold is gone, empty
    or "not yours" only after a whole load this session
@@ -233,7 +236,9 @@ timeline engine) was deleted at the swap (plan P2.11). Nothing in `app/`,
      (`utils/groups.js#rankedBoard` hands back no rows for a partial board).
      A members read in part shows no member count
      (`spacesView#shownMemberCount`). A list of your groups says "none" only
-     once `spaceStore`'s `ownListing` is `'ready'` (`spacesView#groupsListState`).
+     once `spaceStore`'s `ownListing` is `'ready'` (`spacesView#groupsListState`),
+     and while that listing is out, rows shown and Your challenges each say
+     one may be missing (`#groupsListShort`, `#challengesGroupsShort`).
      A connected tracker whose read the cap cut writes no day it couldn't
      see (`utils/connection.js#partialReadFloor`), nothing at all for a
      distinct count or a day from another field, and then shows no figure
@@ -287,13 +292,17 @@ timeline engine) was deleted at the swap (plan P2.11). Nothing in `app/`,
     lock and word; no other module should keep a list of its own.
     `GONE_REFUSALS` (`not-member`, `deleted`, `deactivated`) is the
     narrower "gone for you" set (`hooks/useActivityItem.js`,
-    `hooks/useGroupsChallenges.js`). One list of its own remains:
-    `utils/groups.js#isClosedCode` (`GONE_REFUSALS` and
-    `closed-to-members`), which orders group rows and decides whether a
-    group's page offers Delete what I wrote. Writes into a space ride the
-    outbox like any other; only a group's own changes (making one, adding
-    and removing people, adding [App name], deleting it, Delete what I
-    wrote) are spaceStore calls made now, which need a connection.
+    `hooks/useGroupsChallenges.js`). One copy remains:
+    `utils/groups.js#CLOSED_CODES` (read by `#isClosedCode`, which orders
+    group rows and decides whether a group's page offers Delete what I
+    wrote), because `constants/spaces.js` imports
+    `services/trackerService.js` and the pure modules that read `groups.js`
+    (`utils/challengeView.js`) stay off services (data-map §7);
+    `scripts/check-groups.mjs` asserts the two match code for code. Writes
+    into a space ride the outbox like any other; only a group's own changes
+    (making one, adding and removing people, adding [App name], deleting
+    it, Delete what I wrote) are spaceStore calls made now, which need a
+    connection.
 
 ## Theme
 

@@ -350,7 +350,8 @@ Standing: `daysLogged(entries, v, now, { misses })`, `standingFor({ v, status, b
 `boardValue(v, status)`, `eyebrowFor({ space, open, visibility, count })`, `boardNote(v, { days })`,
 `togetherWords(rows, v)`.
 Groups: `tidTime(key)`, `groupChoices(groups)`, `groupLine({ members, together, running })`.
-The two kinds (D-24): `isClosedCode(code)`, `sortGroupRows(groups)`,
+The two kinds (D-24): `CLOSED_CODES`, `isClosedCode(code)`, `sortGroupRows(groups)`,
+`SPACE_OR_GROUP`, `spacePlace(where)`,
 `splitMembers(list, authority)` → `{ joined, pending }`, `profilesByDid(rows)`
 → `Map`, `myRecordsIn(space, store, spaceOf)` → `{ trackers, entries, other }`,
 `inviteMode(space, myDid)` → `'public'|'add'|'link'|null`,
@@ -1642,17 +1643,35 @@ passes as is.
   `[members ? memberWords(members) : '', together || running].filter(Boolean).join(' · ')`.
 
 **The two kinds of group (D-24): one this app made, one on a group host.**
-- `CLOSED` (private) = `{ 'not-member', 'closed-to-members', 'deleted',
-  'deactivated' }`; **`isClosedCode(code)`** = `CLOSED.has(code)`: a group
-  closed to you by its refusal's code (what you wrote in it can only be
-  deleted). (Narrower than 01's `CLOSED_SPACE_CODES`, which also closes
-  `unknown-host`, `app-refused`, `version` for writes.)
+- **`CLOSED_CODES`** (exported) = `{ 'not-member', 'closed-to-members',
+  'deleted', 'deactivated', 'unknown-host', 'app-refused', 'version' }`,
+  01's `CLOSED_SPACE_CODES` code for code (a copy, because
+  `constants/spaces.js` reaches `services/` and this pure module may reach
+  only utils and constants; `scripts/check-groups.mjs` asserts the two
+  agree). **`isClosedCode(code)`** = `CLOSED_CODES.has(code)`: a group
+  closed to you by its refusal's code, so what you wrote in it can only be
+  deleted. Delete what I wrote works for every one of them: it is
+  `com.atproto.space.clearRecords` on your own PDS under your own sign-in,
+  and asks nothing of the group's authority or host, which is what
+  `unknown-host`, `app-refused` and `version` are about (`groups.js:648-664`).
 - `rowRank(g)` (private): no `g` → 9; `isClosedCode(g.refused)` or (hosted
-  and (`g.deactivated` or `g.vouched === false`)) → 5; own → `g.mine ? 0 :
-  1`; hosted → `g.added ? 2 : 3`. **`sortGroupRows(groups)`**: stable sort by
+  and (`g.deactivated` or `g.vouched === false` or
+  `isClosedCode(g.hostRefused)`)) → 5; own → `g.mine ? 0 : 1`; hosted →
+  `g.added ? 2 : 3`. **`sortGroupRows(groups)`**: stable sort by
   `rowRank` (index tiebreak): yours, then the ones you joined, then a group
   host's that added this app, then one that hasn't (or didn't finish), and
-  one closed to you last.
+  one closed to you last (by its last read's refusal, or what its host said:
+  switched off, no longer listing you, or none of this app's hosts knows it).
+- `PLACES` (private) = `{ personal: 'your private space', own: 'a private
+  group', hosted: 'a group' }`. **`SPACE_OR_GROUP`** = `'a private space or a
+  private group'`: the place before it is known (New tracker's who step,
+  which may not say which is picked), true of your own space and of every
+  group New tracker offers (`writableGroups` keeps those private).
+  **`spacePlace(where)`**: `where` one of `PLACES`' keys (New tracker's pick
+  by kind) → that; else not a space URI (`parseSpaceUri` nil, `''`, nil) →
+  `''`; else `PLACES[groupKindOf(where) || 'personal']`. A group is a group,
+  never a space (spec §7); callers write `spacePlace(x) || SPACE_OR_GROUP`
+  where the place may be unknown.
 - **`splitMembers(list = [], authority = null)`** → `{ joined, pending }`:
   walk `list` (spaceStore's `membersBySpace[uri]`, `{ did, joined, owner? }`),
   skipping a missing `did` and repeats; `m.joined === false && m.did !==
@@ -1781,8 +1800,9 @@ passes as is.
 - `takePartWords(tracker, draft, spaceOf)`: name = `jsTrim(tracker.value.name) || 'your tracker'`;
   binds → `{ label: `Take part, counting ${name}`, description: '' }`; label
   `'Take part with a tracker set up for it'`; no tracker → no description; in a space →
-  `where = groupKindOf(spaceOf(tracker)) ? (group ? 'another group' : 'a private group') : 'a private space'`
-  (a group of either kind is never called a space);
+  `at = spaceOf(tracker)`; `where = groupKindOf(at) && group ? 'another group' : spacePlace(at) || 'your private space'`
+  (your own space `your private space`, a group this app made `a private group`, an Open Social group
+  `a group`; a group is never called a space);
   `${name} is in ${where}, so a new one set up the same way counts for you${group ? ' in the group' : ''}.`;
   not group and not public → `${name} is off your profile, so a new public one set up the same way counts for you.`;
   group → `${name} isn’t in the group, so a new one set up the same way counts for you there.`; else ''.
@@ -3021,7 +3041,11 @@ partialGroupPageWords({ list = false, boards = false }) = list && boards
   their order isn't read as a ranking.
 
 **A record you hold in a space this session can't write** (the store's
-`held`, 02).
+`held`, 02; the codes are 01 §1.4's `HeldCode`). The tracker store's
+closed-group toasts (02's `closedWords`, `trackerStore.js:2568`) read this
+file's `groupRefusedWords`, and the spaces store's Add toasts read
+`addAppRefusedWords` (`spaceStore.js:892-940`), so the page and the toast
+say one thing.
 
 - `heldKind(code)`: none → nil; in `CLOSED_SPACE_CODES` → `'closed'` (its
   group is closed to you: nothing can be logged or changed); any other code
@@ -3690,7 +3714,10 @@ public enum Groups {
     /// The rows a board may rank out loud: all of a whole board, none of a partial one.
     public static func rankedBoard(_ board: (ranked: [RankedRow], partial: Bool)?) -> [RankedRow]
     // the two kinds of group (2.8)
-    public static func isClosedCode(_ code: String?) -> Bool              // not-member, closed-to-members, deleted, deactivated
+    public static let closedCodes = Set(SpaceRefusal.closedCodes.map(\.rawValue))   // CLOSED_CODES; one module, so no copy (01 §4.10)
+    public static func isClosedCode(_ code: String?) -> Bool              // closedCodes.contains(code)
+    public static let spaceOrGroup = "a private space or a private group" // SPACE_OR_GROUP
+    public static func spacePlace(_ where: String?) -> String             // "your private space" | "a private group" | "a group" | ""
     public static func sortGroupRows(_ groups: [GroupRowView]) -> [GroupRowView]
     public static func splitMembers(_ list: [SpaceStore.Member], authority: String?) -> (joined: [SpaceStore.Member], pending: [SpaceStore.Member])
     public static func profilesByDid<P: Sendable>(_ rows: [P], did: (P) -> String?) -> [String: P]   // first per DID wins
@@ -3830,10 +3857,10 @@ public enum SpacesCreate {
 }
 
 // Util/Social/Spaces/SpacesView.swift
-/// SpaceStore's state as spaceGate and ownSpaceRecordState read it (02 §3.8 `SpaceStore`; built by the app's view model,
-/// so the words stay pure and testable on Linux).
+/// SpaceStore's state as spaceGate and ownSpaceRecordState read it, built by 02 §3.8's `SpaceStore.gateInput` (06 owns
+/// the fields), so the words stay pure and testable on Linux.
 public struct SpaceGateInput: Sendable, Hashable {
-    public var status: String?; public var supported: Bool; public var reason: String?   // SpaceStore.Reason raw values; "backend" reads as "env-off"
+    public var status: String?; public var supported: Bool; public var reason: String?   // SpaceStore.Reason (03's SpaceProbeReason) raw values: env-off, not-granted, refused, pds, scope; "backend" (the old name) reads as "env-off"
     public var error: String?; public var errorStatus: Int?
     public var groups: [GroupRowView] = []                                                // spacesRowValue counts the usable ones
     public var ownListing: String? = nil                                                  // "idle" | "loading" | "ready" | "error"
@@ -4949,7 +4976,7 @@ cards = clusterItems(miraEvening + jonasMorning + miraMorning)
 - `bindsAsIs` / `takePartWords` / `setupLeaves` (`spaceOf = t.space`): public Run in a public challenge → binds,
   `{Take part, counting Run, ""}`; unlisted Mood → copy, `Mood is off your profile, so a new public one set up the same way counts for you.`;
   `Crew km` in its own group → binds; with `group: nil` → not; `Resting pulse` in the personal space → not, description
-  `Resting pulse is in a private space, so a new one set up the same way counts for you.`; no tracker → label only;
+  `Resting pulse is in your private space, so a new one set up the same way counts for you.`; no tracker → label only;
   `setupLeaves(personal, public)` true; `(inGroup, other group)` true; `(inGroup, own group)` false; `(public Run)` false.
 - `groupChoices` (TIDs from `tid(ms) = ((ms * 1000) << 10 | 7)` in the sortable base32 alphabet, 13 chars;
   `t = Date.UTC(2026, 9, 3, 9, 30)`): `tidTime(tid(t))` → t; `"self"`, `""` → nil; one `Morning run crew` → that label;
@@ -4972,9 +4999,13 @@ cards = clusterItems(miraEvening + jonasMorning + miraMorning)
   `aggregation: 'mean'` and unit cups → `Averages in cups, …`.
   `togetherWords([70, 80], …)`: sum km → `150 km together`; latest kg, no aggregation, mean → `''`; list → `150 entries together`;
   limit cups → `150 cups together`.
-  `sortGroupRows([h1 hosted, c own closed 'deleted' mine, j own, h2 hosted added, m own mine, h3 hosted added vouched false])` →
-  `[m, j, h2, h1, c, h3]`. `isClosedCode` true for `not-member`, `closed-to-members`, `deleted`, `deactivated`; false for
-  `unknown-host`, `version`.
+  `sortGroupRows([h1 hosted, c own closed 'deleted' mine, j own, h2 hosted added, m own mine, h3 hosted added vouched false,
+  h4 hosted added hostRefused 'unknown-host', v own refused 'version'])` → `[m, j, h2, h1, c, h3, h4, v]`. `isClosedCode` true
+  for `not-member`, `closed-to-members`, `deleted`, `deactivated`, `unknown-host`, `app-refused`, `version`; false for
+  `unreachable`, `refused`, nil; `CLOSED_CODES` equals 01's `CLOSED_SPACE_CODES`.
+  `spacePlace(personal space URI)`, `('personal')` → `your private space`; `(own group URI)`, `('own')` → `a private group`;
+  `(hosted group URI)`, `('hosted')` → `a group`; `('')`, nil, a public record's URI → `''`. `SPACE_OR_GROUP` →
+  `a private space or a private group`.
   `splitMembers([b true, own true owner, c false, d null, b again, (no did), own2 false], 'own2')` → joined `[own, b, d, own2]`,
   pending `[c]` (a null `joined` is with the people in it; the authority is never pending).
   `profilesByDid([{a,1}, {a,2}, {no did}, nil, {b}])` → `a → {a,1}`, `b → {b}`.
@@ -4986,10 +5017,11 @@ cards = clusterItems(miraEvening + jonasMorning + miraMorning)
   `You’re offline. Making a group needs a connection.`; `('people')` → `You’re offline. Adding people to the group needs a connection.`;
   nil → `''`.
   `takePartWords` description for Run (public visibility): in your private space, public challenge →
-  `Run is in a private space, so a new one set up the same way counts for you.`; in a group, public challenge →
-  `Run is in a private group, so …`; in another group beside a group challenge →
-  `Run is in another group, so a new one set up the same way counts for you in the group.`; in your private space beside a group
-  challenge → `Run is in a private space, so … counts for you in the group.`
+  `Run is in your private space, so a new one set up the same way counts for you.`; in a group this app made, public challenge
+  → `Run is in a private group, so …`; in an Open Social group, public challenge → `Run is in a group, so …`; in another group
+  (either kind) beside a group challenge → `Run is in another group, so a new one set up the same way counts for you in the
+  group.`; in your private space beside a group challenge → `Run is in your private space, so … counts for you in the
+  group.`
   `joinSentence(ownGroupChallenge)` → `Joining shows your name and November km to the group’s members. …`; `(…, { hosted: true })` →
   `Joining shows your name and November km to everyone who can read the group. Leave any time; what you log stays yours.`;
   `(…, { open: true })` → `Anyone can read this group, so your name and November km show to anyone who opens it. Leave any time; what you log stays yours.`
