@@ -441,12 +441,19 @@ check('the gate on an entry in a space names where it is: a group is a group, ne
   const own = F.cardGate(mk(`at://${mira.did}/space/${SPACE_TYPES.group}/3abc/${entry}`), { viewerDid: PREVIEW_DID })
   eq([own.allowed, own.reason], [false, 'Likes and replies aren’t available in a private group yet.'], 'a group this app made')
   const hosted = F.cardGate(mk(`at://did:plc:crew/space/${SPACE_TYPES.hostedGroup}/self/${entry}`), { viewerDid: PREVIEW_DID })
-  eq(hosted.reason, 'Likes and replies aren’t available in a private group yet.', 'a group on a group host')
+  // wave 6e L11: an Open Social group is "a group" (spec §7: its admins decide who reads it, and can open it to anyone).
+  eq(hosted.reason, 'Likes and replies aren’t available in a group yet.', 'a group on a group host')
   const personal = F.cardGate(mk(`at://${mira.did}/space/${SPACE_TYPES.personal}/self/${entry}`), { viewerDid: PREVIEW_DID })
   eq(personal.reason, 'Likes and replies aren’t available in a private space yet.', 'someone’s own space stays a space')
+  const mine = F.cardGate(mk(`at://${PREVIEW_DID}/space/${SPACE_TYPES.personal}/self/${PREVIEW_DID}/${TRACKER_COLLECTIONS.entry}/3x`), { viewerDid: PREVIEW_DID })
+  eq(mine.reason, 'Likes and replies aren’t available in your private space yet.', 'your own is your private space')
   // The thread under the card says the same (FeedThread maps useThread's words).
   const thread = readFileSync(new URL('../src/screens/friends/FeedThread.jsx', import.meta.url), 'utf8')
-  ok(/spaceEngageWords\(item\.uri\)/.test(thread) && /\{\(reason \|\| readOnlyNote\)/.test(thread), 'the thread line takes the same words')
+  // wave 6e L5: useThread words a space by its place itself, so the thread passes its reason on as it comes (no second mapping).
+  ok(/const reason = thread\.reason\n/.test(thread) && /\{\(reason \|\| readOnlyNote\)/.test(thread), 'the thread line takes the same words')
+  ok(!/spaceEngageWords/.test(thread.replace(/\/\/.*$/gm, '')), 'and maps nothing itself')
+  const hook = readFileSync(new URL('../src/hooks/useThread.js', import.meta.url), 'utf8')
+  ok(/inSpace\s*\?\s*spaceEngageWords\(uri\)/.test(hook), 'useThread words a space by its place')
 })
 
 check('Following says you follow nobody only when that is known (wave 6 U12, F1)', () => {

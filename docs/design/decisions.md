@@ -445,7 +445,9 @@ of those codes, where this sign-in covers the group's type
 (`spaceStore#deleteMyData`, the alpha's `clearRecords` on your own PDS, which
 asks nothing of the group's authority or host), and it also discards what is
 queued for the group. A challenge in such a group offers no Join, no Invite
-and no "Join it to add a note.". History, the journal and the board's inspector
+and no "Join it to add a note.", says once that the group is closed, and,
+when you count it with a tracker there, its foot offers only Stop on a
+running clock. History, the journal and the board's inspector
 hide an entry's Edit and Delete there, though the store would let that
 deletion through. Open: whether deletions should still go (c), and whether
 History should offer an entry's Delete in a closed group. Delete what I wrote
@@ -520,7 +522,10 @@ never offered as a place for a new tracker or challenge
 it private), and More's Duplicate makes no copy there: it stays in reach
 with "Its group is open to anyone, so a copy can’t be made there."
 (`utils/spacesView.js#copyLockOf`), since a copy stays in the repo it came
-from. A tracker already there reads "Open to anyone" under Who can see it,
+from; Join doesn't offer a new tracker for a challenge there; and the store
+refuses a new tracker in a group host's group it doesn't offer, with a toast
+("This group is open to anyone, so a new tracker can’t go in it.",
+`trackerStore#createTracker`). A tracker already there reads "Open to anyone" under Who can see it,
 its rows say "open to anyone", and the log sheet says "{name}’s group is
 open to anyone, so anyone can read this entry and its note." with
 `SPACE_COPY.notEncrypted` (`utils/trackerPageLog.js#privacyFor`). Open:

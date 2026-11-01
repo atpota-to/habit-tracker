@@ -147,9 +147,11 @@ surfaces. It is **not encryption**; the records stay world-readable.
   saved `undefined`, which left a tracker open to everyone whatever the default
   said. A tracker in a space can't be liked or replied to and says so instead of
   the control. On a card or in a thread the line names where the entry is
-  (`utils/friendsFeed.js#spaceEngageWords`): "Likes and replies aren’t
-  available in a private group yet." for a group, "…in a private space yet."
-  for a private space.
+  (`utils/friendsFeed.js#spaceEngageWords`, over `utils/groups.js#spacePlace`):
+  "Likes and replies aren’t available in a private group yet." for a group
+  made in the app, "…in a group yet." for an Open Social group, "…in your
+  private space yet." on a card for your own space, and "…in a private space
+  yet." for someone else's (and in a thread, which doesn't say whose).
 - Enforcement (pure `utils/engagement.js#canEngage`): the owner can always
   respond to their own tracker; `everyone` allows, `nobody` denies; `followers`
   uses the viewer-to-owner edge (known from the local follow store);

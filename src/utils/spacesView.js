@@ -49,7 +49,7 @@
 
 import { APP_NAME } from '../constants/app.js'
 import { CLOSED_SPACE_CODES, GROUP_HOST_DEFAULT, SPACE_COPY } from '../constants/spaces.js'
-import { boardNote, fmtFor, joinSentence, ordinal, rankOrder, readingOf, togetherWords } from './groups.js'
+import { boardNote, fmtFor, joinSentence, newTrackerGroupWords, ordinal, rankOrder, readingOf, togetherWords } from './groups.js'
 import { groupKindOf, parseSpaceUri, spaceOfUri } from './spaceUri.js'
 import { clampText } from './trackerDraft.js'
 
@@ -354,6 +354,24 @@ export function challengesGroupsShort(listing) {
 }
 
 /**
+ * Whether Your challenges waits before it may say "No challenges yet": a
+ * challenge you made or joined in one of your groups is read only once the
+ * spaces store knows whether spaces work here (`status` 'idle' or
+ * 'checking': a first launch with no spaces cache) and has your own groups'
+ * first listing back this session (`listing`, as listingShown draws it:
+ * 'loading', or 'idle' while spaces are known to work and the listing
+ * hasn't begun). Architecture rule 9: none read yet is not none. A listing
+ * that failed says so instead (challengesGroupsShort), and one that came
+ * back, or a definite no ('unsupported' with nothing to list), waits for
+ * nothing.
+ */
+export function challengesGroupsWait({ status = 'idle', listing = 'idle' } = {}) {
+  if (status === 'idle' || status === 'checking') return true
+  if (listing === 'loading') return true
+  return listing === 'idle' && status === 'ready'
+}
+
+/**
  * spaceStore's `ownListing` as Groups and challenges draws it: while a
  * listing that failed is read again (Try again, or back online: 'loading'
  * after 'error'), the failed one stands until it answers, so its line stays
@@ -366,24 +384,33 @@ export function listingShown(listing, settled = null) {
   return listing === 'loading' && settled === 'error' ? 'error' : listing
 }
 
-/** A group that's closed to you, in a row's few words ('' for one that isn't). */
+/**
+ * A group that's closed to you, in a row's few words ('' for one that
+ * isn't): every code in CLOSED_SPACE_CODES has its words, so a row sorted
+ * with the closed ones (groups.js#sortGroupRows) says why it sits there. One
+ * this app can't open (a host it doesn't know, an app or a version the host
+ * refuses) says so.
+ */
 export function groupClosedLine(code) {
   if (code === 'not-member' || code === 'closed-to-members') return 'Not open to you'
   if (code === 'deleted') return 'Deleted'
   if (code === 'deactivated') return 'Switched off'
+  if (code === 'unknown-host' || code === 'app-refused' || code === 'version') return HOST_REFUSED
   return ''
 }
 
 /**
  * Why a group row is closed to you, as a refusal's code: its last read's
- * (useGroupRows' `refused`, when it closes it), else what its group host
- * said (switched off, or no longer listing you); null when it isn't.
+ * (useGroupRows' `refused`, when it is a closed code), else what its group
+ * host said (switched off, no longer listing you, or a refusal of its own
+ * that closes it, as unknown-host); null when it isn't.
  */
 export function rowClosedCode(row = {}) {
-  if (row.refused && groupClosedLine(row.refused)) return row.refused
+  if (row.refused && CLOSED_SPACE_CODES.has(row.refused)) return row.refused
   if (row.kind === 'hosted') {
     if (row.deactivated) return 'deactivated'
     if (row.vouched === false) return 'not-member'
+    if (row.hostRefused && CLOSED_SPACE_CODES.has(row.hostRefused)) return row.hostRefused
   }
   return null
 }
@@ -1099,17 +1126,50 @@ export const OPEN_GROUP_COPY = 'Its group is open to anyone, so a copy can’t b
  * opened it to anyone (`group`: spaceStore's row for its space,
  * groupRowFor, `open`; code 'open'), which is never offered as a place for
  * new data: spaceStore#writableGroups keeps private ones only, and so New
- * tracker's Which space never lists it. A group whose row isn't known yet
- * holds nothing here.
+ * tracker's Which space never lists it. Nor in any other group host's group
+ * the caller says writableGroups doesn't offer (`writable` false: one that
+ * hasn't added this app, 'not-added', or whose row doesn't say yet that it
+ * is private, 'unknown'), which trackerStore#createTracker refuses, in its
+ * toast's words (groups.js#newTrackerGroupWords), as joinCopyLockOf does.
+ * Without `writable` a group whose row isn't known yet holds nothing here.
  */
-export function copyLockOf(tracker, group = null) {
+export function copyLockOf(tracker, group = null, { writable = true } = {}) {
   const closed = closedLockOf(tracker)
   if (closed) return closed
   const space = spaceOfRecord(tracker)
-  if (groupKindOf(space) !== 'hosted' || group?.kind !== 'hosted' || !group.open) return null
-  if (group.uri && group.uri !== space) return null
-  return { code: 'open', line: OPEN_GROUP_COPY }
+  if (groupKindOf(space) !== 'hosted') return null
+  const row = group?.kind === 'hosted' && (!group.uri || group.uri === space) ? group : null
+  if (row?.open) return { code: 'open', line: OPEN_GROUP_COPY }
+  if (writable !== false) return null
+  return { code: row?.known && !row.added ? 'not-added' : 'unknown', line: newTrackerGroupWords(row) }
 }
+
+/**
+ * Why the join sheet offers no "A new tracker for this": `{ code, line }`,
+ * or null when it may make one. joinChallengeByClone makes the copy in the
+ * challenge's group, so none is offered in a group closed to you
+ * (`closed`: spaceStore#isSpaceClosed's code, closedGroupWords), nor in a
+ * group host's group that isn't one you can put new data in (`writable`
+ * false: not in spaceStore#writableGroups), which trackerStore#createTracker
+ * refuses, in its toast's words (groups.js#newTrackerGroupWords over
+ * `group`, groupRowFor): one its admins opened to anyone ('open'), one that
+ * hasn't added this app ('not-added'), one whose row doesn't say yet that
+ * it is private ('unknown': it may turn out open). A public challenge, a
+ * group this app made and your own space are never held here (short of
+ * closed): the store takes a copy there.
+ */
+export function joinCopyLockOf(challenge, { group = null, writable = false, closed = null } = {}) {
+  const space = spaceOfUri(challenge?.uri)
+  if (!space) return null
+  if (closed && CLOSED_SPACE_CODES.has(closed) && groupKindOf(space)) return { code: closed, line: closedGroupWords(closed) }
+  if (groupKindOf(space) !== 'hosted' || writable) return null
+  const row = group && (!group.uri || group.uri === space) ? group : null
+  const code = row?.open ? 'open' : row?.known && !row.added ? 'not-added' : 'unknown'
+  return { code, line: newTrackerGroupWords(row) }
+}
+
+/** The join sheet's line when none of your trackers can count for a challenge there and no new one can be made (joinCopyLockOf held). */
+export const JOIN_NONE_IN_GROUP = 'None of your trackers in the group can count for it.'
 
 /** A held tracker's few words in a list row (heldRowWords); '' when it isn't held, or carries a closed code outside a group. */
 export function heldRowOf(tracker) {

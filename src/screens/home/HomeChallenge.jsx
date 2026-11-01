@@ -87,7 +87,9 @@ function RailChallenge({ picked, now, pendingAt, spaceNote = true, online = true
   const appView = useFriendsAppView()
   const board = useChallengeBoard(challenge, { myDid: session?.did || null, joined: true, tracker, now })
   const when = whenText(challengeLifecycle(v, now), challengeWindow(v, now))
-  const meta = [space ? 'Group challenge' : v.visibility === 'public' ? 'Public challenge' : 'Challenge', when].filter(Boolean).join(' · ')
+  // A space that isn't a group (only a sign-in that opens every space reads
+  // a challenge there, as the note below says) is never called a group.
+  const meta = [space ? (groupKindOf(space) ? 'Group challenge' : 'Private challenge') : v.visibility === 'public' ? 'Public challenge' : 'Challenge', when].filter(Boolean).join(' · ')
   // Nothing logged yet is no reading (`current` null), never "0 kg".
   const mine = readingOf(status?.current)
 

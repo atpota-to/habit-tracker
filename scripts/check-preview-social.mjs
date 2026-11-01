@@ -1912,6 +1912,56 @@ await check('--spaces on this device: the lookup and the spaces cache seeded (a 
   for (const g of PF.buildSpaceFixture(PREVIEW_DID, now, { variant: 'invitee,refused' }).groups) ok(readme.includes(g.name), `README: ${g.name}`)
 })
 
+await check('unopenable: Ferry crew (its server refuses every read, version) and Pier anglers (on no host this app knows, unknown-host) still hold a tracker of yours: each row sorts with the closed ones, says it can’t be opened here, and its page offers Delete what I wrote (wave 6e L16)', async () => {
+  const SVq = await import('../src/utils/spacesView.js')
+  const GQ = await import('../src/utils/groups.js')
+  const NS = PF.NS
+  const w = spacesWorld('unopenable')
+  const ferry = w.group('ferry')
+  const pier = w.group('pier')
+  ok(!!ferry && !!pier, 'the word adds both groups')
+  eq([ferry.kind, pier.kind], ['own', 'hosted'])
+  eq(JSON.parse(w.world.read(JSON.stringify({ space: ferry.uri, collections: [`${NS}.folder`] })).body).data, { space: ferry.uri, refused: 'version' }, 'Ferry crew: every read is refused version')
+  eq(JSON.parse(w.world.read(JSON.stringify({ space: pier.uri, collections: [`${NS}.folder`] })).body).data, { space: pier.uri, refused: 'unknown-host' }, 'Pier anglers: and unknown-host')
+  ok(w.world.inspect.rows(ferry.uri, PREVIEW_DID).length > 0 && w.world.inspect.rows(pier.uri, PREVIEW_DID).length > 0, 'your records are still in both')
+  eq(PF.buildSpaceFixture(PREVIEW_DID, now).groups.some((g) => g.key === 'ferry' || g.key === 'pier'), false, 'only with the word')
+  const readme = readFileSync(fileURLToPath(new URL('./preview/README.md', import.meta.url)), 'utf8')
+  ok(readme.includes('- `unopenable`:') && readme.includes('Ferry crew') && readme.includes('Pier anglers') && readme.includes('--spaces unopenable'), 'README says what the word does, and how to shoot it')
+  // The app's own spaceStore over it, booted as the browser boots it.
+  const mem = new Map()
+  const hadStorage = 'localStorage' in globalThis
+  globalThis.localStorage = { getItem: (k) => (mem.has(k) ? mem.get(k) : null), setItem: (k, v) => mem.set(k, String(v)), removeItem: (k) => mem.delete(k), clear: () => mem.clear() }
+  const saved = globalThis.fetch
+  try {
+    store.resetSpaces({ forgetCache: true })
+    mem.clear()
+    for (const [k, v] of Object.entries(SP.spacesDeviceStorage(w.sf).set)) mem.set(k, v)
+    globalThis.fetch = w.fetch
+    await store.initSpaces(w.client, PREVIEW_DID)
+    await store.refreshHosted()
+    ok(store.allSpaceUris().includes(ferry.uri) && store.allSpaceUris().includes(pier.uri), 'your PDS lists both, so your records there are read')
+    // Ferry crew's first read (confirmSpace) says version; the host's answer says unknown-host of Pier anglers.
+    eq(await store.confirmSpace(ferry.uri), 'version', 'Ferry crew’s confirm read is refused')
+    eq([store.isSpaceClosed(ferry.uri), store.isSpaceClosed(pier.uri)], ['version', 'unknown-host'], 'both closed to you, as the store refuses writes there')
+    const rows = store.getSpaceState().groups
+    const fr = rows.find((g) => g.uri === ferry.uri)
+    const pr = rows.find((g) => g.uri === pier.uri)
+    eq(pr?.hostRefused, 'unknown-host', 'the host’s refusal on the row')
+    // As useGroupRows gives the row its last read's refusal.
+    const ferryRow = { ...fr, refused: store.getSpaceState().refusedBySpace[ferry.uri] }
+    eq([SVq.groupListLine(ferryRow, { members: 2 }), SVq.groupListLine(pr, { members: 2 }), SVq.spacesGroupLine(ferryRow), SVq.spacesGroupLine(pr)], ['Can’t be opened here', 'Can’t be opened here', 'Can’t be opened here', 'Can’t be opened here'], 'each row says it can’t be opened here')
+    const sorted = GQ.sortGroupRows(rows.map((g) => (g.uri === ferry.uri ? ferryRow : g))).map((g) => g.uri)
+    ok(sorted.indexOf(ferry.uri) > sorted.indexOf(w.sf.groupUri) && sorted.indexOf(pier.uri) > sorted.indexOf(w.group('rainshadow').uri), 'both sort after the open ones')
+    ok(GQ.isClosedCode('version') && GQ.isClosedCode('unknown-host'), 'and their pages offer Delete what I wrote (isClosedCode)')
+    ok(!store.writableGroups().some((g) => g.uri === ferry.uri || g.uri === pier.uri), 'neither is offered as a place for new data')
+    eq(w.problems, [], 'nothing the app did there was a failure')
+  } finally {
+    globalThis.fetch = saved
+    store.resetSpaces({ forgetCache: true })
+    if (!hadStorage) delete globalThis.localStorage
+  }
+})
+
 const SV = await import('../src/utils/spacesView.js')
 await check('unlisted: the listing of your groups answers 502 on a device with no spaces cache, so spaceStore’s ownListing is error: your tracker in a group didn’t load (Try again), and with the lookup off Groups couldn’t load your groups (wave 6b E10)', async () => {
   const NS = PF.NS

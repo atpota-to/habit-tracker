@@ -244,13 +244,19 @@ const droppedWords = (count) => (count === 1 ? 'A change couldn’t be saved and
 ```
 
 `LEAK_REFUSED` (verbatim, curly apostrophes), worded by where the private
-record is (`leakWords(kind, uris)`; a group is a private group, never a
-space):
+record is (`leakWords(kind, uris)`; a group is never called a space):
 
 ```js
-// uris → the spaces they name: none of them a group → { place: 'a private space', noun: 'space' };
-// all groups → { place: 'a private group', noun: 'group' }; a mix → { place: 'a private space or a private group', noun: 'space or group' }
-function privatePlace(uris) { … }   // groups by groupKindOf(spaceOfUri(u)); a URI that names no space is left out
+// uris → the spaces they name (a URI that names none is left out), in utils/groups.js#placesWords's words with
+// me = this store's did: your own space 'your private space', someone else's 'a private space', a group this app
+// made 'a private group', an Open Social group 'a group'; a space and a group together joined with ' or '
+// ('your private space or a private group'); groups of both kinds 'a group'; none named → 'a private space'.
+// noun: 'space' (no group among them), 'group' (all groups), 'space or group' (a mix).
+function privatePlace(uris) {
+  const spaces = …map(spaceOfUri).filter(Boolean); const groups = spaces.filter((sp) => groupKindOf(sp)).length
+  const place = placesWords(spaces, { me: did }) || 'a private space'
+  return { place, noun: !groups ? 'space' : groups === spaces.length ? 'group' : 'space or group' }
+}
 const LEAK_REFUSED = {
   folder:    ({ place, noun }) => `A tracker in ${place} can only be in a folder in the same ${noun}.`,
   widget:    ({ place }) => `Trackers in ${place} can’t be added to a dashboard yet.`,
@@ -265,14 +271,17 @@ const leakWords = (kind, uris = []) => LEAK_REFUSED[kind](privatePlace(uris))
 ```
 
 The URIs each refusal words by: `folder` the members it dropped; `widget` the
-widget's `tracker`; `milestone` the link; `like` and `comment` the subject;
+widget's `tracker`; `milestone` the project's own space, or the link for a
+public project (`spaceOf(project) || trackerUri`); `like` and `comment` the subject;
 `checkin` the space trackers in the list; `drained` every space URI the
 dropped public puts of a pass named (`spaceUrisIn`, the same walk as
 `namesSpace`, depth 16). So `widget` for a tracker in your private space reads
-"Trackers in a private space can’t be added to a dashboard yet." and for one
-in a group "Trackers in a private group can’t be added to a dashboard yet."
-(This wording landed in 1781e0f, `trackerStore.js:2503-2526`; before it every
-refusal said "a private space".)
+"Trackers in your private space can’t be added to a dashboard yet.", for one
+in a group this app made "Trackers in a private group can’t be added to a
+dashboard yet." and for one in an Open Social group "Trackers in a group
+can’t be added to a dashboard yet." (Groups worded apart from spaces landed
+in 1781e0f; the last code round words each kind of group and your own space
+apart, through `utils/groups.js#placesWords`.)
 
 `NOT_LOADED` (verbatim):
 
@@ -490,6 +499,7 @@ still `idle`.
 | `refuseClosedGroup(space)` | private `→ bool` | `code = space ? isSpaceClosed(space) : null`; none → false; toast `closedWords(code)` (`'error'`) unless one went in the last 2 s (a burst says it once); `_closedToastAt = now`; true |
 | `spaceOfTarget(target)` | private | a string → `spaceOfUri`, else `spaceOf(record)`; `\|\| null` |
 | `closedRefusal(target)` | private `→ CLOSED_REFUSAL \| null` | `refuseClosedGroup(spaceOfTarget(target)) ? CLOSED_REFUSAL : null` |
+| `refuseUnofferedGroup(space)` | private `→ bool` | a new tracker (`createTracker`, so `copyTracker` and `joinChallengeByClone` too) into a group on a group host (`groupKindOf(space) === 'hosted'`) that `spaceStore#writableGroups` doesn't offer (it offers one only once the host's row says the app is added and the group kept private, not switched off, not closed to you and covered by this sign-in, `spaceStore.js:506-514`): toast `newTrackerGroupWords(groupRowFor(space))` (`'error'`), true; any other space, or a hosted group it offers, false. What you already keep there stays writable (a member may write, E9) |
 | `askClosedCode(space)` / `noteClosedCode(space, code)` | private | §2.10 |
 | `forgetSpaceRecords(space, before = now)` | exported async `→ n` | §2.10 "Delete what I wrote" |
 
@@ -647,7 +657,7 @@ account check), so every milestone write does.
 | `stripLinkedDone` | private | rows with `trackerUri` lose `done`/`doneAt` |
 | `keepReachableLinks` | private `(milestones, space)` | a row whose `trackerUri` can't be referenced from `space` → `{ ...rowWithoutTrackerUri, done: false }` |
 | `putProject` | private `(tracker, milestones)` | no account → `{ok:false}`; closed → `CLOSED_REFUSAL`; `record = { ...tracker.value, milestones: stripLinkedDone(keepReachableLinks(ms, spaceOf(tracker))), $type: project, updatedAt: nowIso() }`; replace tracker value in state; persist; `enqueuePut(project, tracker.rkey, record, spaceOf(tracker))` |
-| `refuseLink` | private `(project, trackerUri)` | can't reference → toast `leakWords('milestone', trackerUri)` (`'error'`), true |
+| `refuseLink` | private `(project, trackerUri)` | can't reference → toast `leakWords('milestone', spaceOf(project) \|\| trackerUri)` (`'error'`: the project's own place when it is private, a public project's the tracker's), true |
 | `toggleMilestone` | `(tracker, milestoneId) → Promise` | `cur = currentTracker(uri) \|\| tracker`; closed (on `cur`) → `CLOSED_REFUSAL`; archived (`refuseArchived`, so it toasts `This tracker is archived. Unarchive it to log.`) → `{ok:false}`; an id that matches no row still rewrites the record unchanged (fresh `updatedAt`, haptic `'light'`); linked target → toast 'This milestone completes automatically from its linked tracker.' `{ok:false}`; `haptic(becomingDone ? 'medium' : 'light')`; flip `done`, `doneAt = !m.done ? nowIso() : undefined`; putProject; if becoming done → `maybeAutoShareMilestone(cur)` |
 | `addMilestone` | `(tracker, title)` | append `{ id: generateRkey(), title, done: false, order: ms.length }` (no trim, no archived check) |
 | `addLinkedMilestone` | `(tracker, { trackerUri, title })` | no trackerUri → `{ok:false}`; refuseLink → `{ok:false}`; append `{ id, title, trackerUri, order: ms.length }` |
@@ -666,7 +676,9 @@ account check), so every milestone write does.
 account (§1.3); every other row here writes through one of them. In a group
 closed to you `createTracker` (and so `copyTracker`) resolves `null` with the
 toast, and `updateTracker` (and every row writing through it) resolves
-`CLOSED_REFUSAL`; `deleteTracker` still goes.
+`CLOSED_REFUSAL`; `deleteTracker` still goes. `createTracker` also resolves
+`null`, with its own toast, for a new tracker in a group host's group that
+`writableGroups` doesn't offer (`refuseUnofferedGroup`, §1.5).
 
 | Export | Signature | Behaviour |
 |---|---|---|
@@ -760,7 +772,7 @@ and `setShowStreak` rows refuse through `savePreferences`.
 | `cleanPauses(list)` | private | §2.18 |
 | `endPausesAt(pauses, at)` | private | §2.18 |
 | `cleanCheckinTrackers(list)` | private | strings starting `at://`, not space, de-duplicated in order, at most 64 |
-| `refuseSpaceTrackers(list)` | private | any space URI → toast `leakWords('checkin', <those URIs>)` ('Trackers in a private space can’t be in a check-in.', or 'a private group' for group trackers; `'error'`) and true |
+| `refuseSpaceTrackers(list)` | private | any space URI → toast `leakWords('checkin', <those URIs>)` ('Trackers in your private space can’t be in a check-in.', 'a private group' for trackers in a group this app made, 'a group' for an Open Social group's; `'error'`) and true |
 | `normalizeSchedule(schedule)` | private | §2.18 |
 | `normalizeCheckin(c)` | private | §2.18 |
 | `newCheckinId(wanted)` | private | §2.18 |
@@ -2402,6 +2414,7 @@ state AND exactly one coalesced outbox op whose record has `value: 10`.
 if noAccount(): return null
 collection = TRACKER_COLLECTIONS[substrate]; space = opts.space || null
 if refuseClosedGroup(space): return null            // a group closed to you: toast, nothing made
+if refuseUnofferedGroup(space): return null         // a group host's group writableGroups doesn't offer: toast, nothing made
 rkey = TID; t0 = nowIso()
 record = { $type: collection, ...fields, createdAt: t0, updatedAt: t0 }
 if record.visibility === undefined: record.visibility = getDefaultVisibility()      // 'public' only if preferences say so
@@ -2502,7 +2515,8 @@ if project: record.milestones = (tpl.milestones || []).map(({ done, doneAt, ...m
 if v.goal && v.goal.type: record.goal = v.goal
 space = spaceOf(challenge); if space: record.visibility = 'unlisted'
 tracker = await createTracker(substrate, record, { space })
-if !tracker: return null                                             // refused (a group closed to you): nothing made
+if !tracker: return null                                             // refused (a group closed to you, a group host's group
+                                                                     // not offered for new data, signed out): nothing made
 await updateTracker(tracker, { source: { uri: challenge.uri } })     // a second put on the same key (coalesces)
 await joinChallenge({ challengeUri: challenge.uri, trackerUri: tracker.uri, substrate, joinedVia: 'clone', displayName })
 return tracker
@@ -2758,10 +2772,11 @@ set({ referral: { uri, cid: null, rkey: 'self', value: record } }); persist(); p
 | Where | Message | Type, ttl |
 |---|---|---|
 | drain drop of puts, one per pass (`droppedWords(count)`, §2.4) | `A change couldn’t be saved and was reverted.` (count 1); `` `${count} changes couldn’t be saved and were reverted.` `` (count 2 or more, e.g. `2 changes couldn’t be saved and were reverted.`) | error |
-| drain leak backstop (after the dropped toast) | `leakWords('drained', <the space URIs the dropped puts named>)`: `A change that would have made something in a private space public wasn’t saved.` (or `a private group`, or `a private space or a private group`) | error |
+| drain leak backstop (after the dropped toast) | `leakWords('drained', <the space URIs the dropped puts named>)`: `A change that would have made something in your private space public wasn’t saved.` (or `a private group`, `a group`, `your private space or a private group`, …: §1.1's place words) | error |
 | outbox write failed | `Couldn’t queue an offline change.` | error |
 | outbox not durable, once a session | `This browser won’t let the app keep changes offline. Keep it open until they’ve synced.` (iOS words: §3.5) | info, 8000 |
 | a write into a group closed to you (`closedWords(code)`, at most once per 2 s) | `This group isn’t open to you. That change wasn’t saved.` (`not-member`); `[App name] isn’t open to this group’s members right now. That change wasn’t saved.` (`closed-to-members`); `This group was deleted. That change wasn’t saved.` (`deleted`); `This group is switched off. That change wasn’t saved.` (`deactivated`); `This group is on a server [App name] doesn’t know. That change wasn’t saved.` (`unknown-host`); `This group isn’t open to you right now. That change wasn’t saved.` (`app-refused`, `version`: `groupRefusedWords` has none) | error |
+| a new tracker in a group host's group not offered for new data (`refuseUnofferedGroup`: `utils/groups.js#newTrackerGroupWords(row)`) | `This group is open to anyone, so a new tracker can’t go in it.` (`row.open`); `This group hasn’t added [App name] yet, so a new tracker can’t go in it.` (`row.known && !row.added`); `This group hasn’t loaded, so a new tracker can’t go in it.` (otherwise) | error |
 | a day the store hasn't read | `That day hasn’t loaded yet. Try again in a moment.` | info |
 | clock: another device stopped it (`timerFlushed`) | `This clock was stopped on another device.` | info, 4000 |
 | clock: another tab stopped it (web only) | `This clock was stopped in another tab.` | info, 4000 |
@@ -2777,7 +2792,7 @@ set({ referral: { uri, cid: null, rkey: 'self', value: record } }); persist(); p
 | linked milestone toggle | `This milestone completes automatically from its linked tracker.` | info |
 | leak refusals | `leakWords(kind, uris)` (§1.1 `LEAK_REFUSED`) | error |
 | singleton not loaded | `NOT_LOADED.*` | info, 4000 |
-| check-in space tracker | `leakWords('checkin', …)`: `Trackers in a private space can’t be in a check-in.` / `Trackers in a private group can’t be in a check-in.` | error |
+| check-in space tracker | `leakWords('checkin', …)`: `Trackers in your private space can’t be in a check-in.` / `Trackers in a private group can’t be in a check-in.` / `Trackers in a group can’t be in a check-in.` | error |
 | check-in cap | `You can have up to 32 check-ins.` | info |
 | backfill | §2.11 | error / info / success |
 | spaceStore | `Couldn’t create your private space.`, `Couldn’t name the group.`, `Only the person who made this group can add people.`, `Couldn’t add them. Try again.`, `Couldn’t take them out. Try again.`, `Couldn’t delete the group.`, `Deleting it needs a connection.`, `Couldn’t delete it. Try again.`, `Joining needs a connection.`, `Couldn’t join the group. Try again.`, and adding the app to a group: `addAppRefusedWords(code)` (§2.23) | error |
@@ -3363,6 +3378,11 @@ public final class TrackerStore {
   public private(set) var known: Set<SingletonSlice> = []      // observed: checkinsKnown depends on it
   public var loadSettled: Bool { settledAt != nil }            // useLoadSettled: observing it tracks settledAt alone
   public func connectionNote(for trackerUri: String?) -> ConnectionNote?   // useConnectionNote
+  public private(set) var levelingRevisions = LevelingRevisions(trackers: [:], entries: [:], folders: 0, challenges: 0,
+      participations: 0, follows: 0, likes: 0, dashboards: 0)   // iOS-only (04 §2.14.5's cache key, standing in for
+      // the JS `===` on each list): `folders`, `challenges`, `participations`, `follows`, `likes`, `dashboards` each count
+      // up whenever that slice is assigned; `trackers[uri]` whenever that tracker's record changes, `entries[uri]` whenever
+      // its entry list does (a removed tracker drops both keys). Memory only, never in the snapshot; a reset starts again.
 
   // ---- dependencies (ObservationIgnored) ----
   public init(services: any StoreServices, outbox: Outbox, snapshots: SnapshotCache, kv: any KeyValueStore,
@@ -3955,7 +3975,7 @@ public protocol SpaceStoreServices: Sendable {
   public private(set) var status: Status = .idle
   public private(set) var supported = false
   public private(set) var reason: Reason? = nil
-  public private(set) var capabilities: BFFCapabilities = .none
+  public private(set) var capabilities = BFFCapabilities()              // NO_CAPS (03 §3.4: all false, no hosts)
   public private(set) var personal: String? = nil
   public private(set) var groups: [GroupRow] = []
   public private(set) var membersBySpace: [String: [Member]] = [:]
@@ -4024,7 +4044,8 @@ public struct HostedPart: Sendable, Hashable {                                  
   public var hostRefused: String?                                                   // the host's refusal for it (unknown-host)
 }
 // The cache (`hostedByDid`, kv) keeps 03's HostedGroupPart per group DID, with its `listed` and `detail`;
-// hostedRow builds HostedPart from that part, `stuck` and this session's word.
+// hostedRow builds HostedPart from that part, `stuck` and this session's word. 06's GroupRowView (the flattened
+// row its words read, 06 §3.8) is built from a GroupRow and its `hosted`; the store doesn't vend it (00 §4.1).
 ```
 
 `SpaceStoreServices` is a new protocol (iOS-only shape over 03's
@@ -4074,7 +4095,9 @@ for this). `TrackerStore` registers in `init` (the JS registers at module load).
   answers. Before `initialize`, the glue calls `store.holdLoads(until:)` with
   that answer (which also holds the spaces store): nothing is read or written
   until it says yes; a no signs out and resets both stores. 03 owns the
-  session side; the store side is only the hold.
+  session side; the store side is only the hold, which `StoreSignOut` (00
+  C-47) serves to `AuthSession`: `holdLoadsUntilAnswered()` and
+  `resetAfterEarlySignIn()` (`reset()` of both stores, caches kept).
 - **Sign-out** (`useAuth.signOutEverywhere`): `settleLocalClock()`; if false and
   not confirmed within 60 s → toast 'The running clock is only on this device
   and can’t be saved yet. Sign out again to discard it.' (`info`, 6000) and stop;
@@ -4288,10 +4311,15 @@ queued delete's `clocks` names it.
 | `inferSpace(comment, { subject: <record in hosted group H> })` | H (`at://did:plc:grp/space/to.atpota.tracker.hostedGroup/self`) |
 | `inferSpace(membership, { tracker: <record in group g> })` | the group space (the group type declares `membership`; the store never writes one) |
 | `inferSpace(membership, { tracker: <record in H> })` | nil |
-| `leakWords('widget', SP)` | `Trackers in a private space can’t be added to a dashboard yet.` |
+| `leakWords('widget', SP)` (the store's did `ME`) | `Trackers in your private space can’t be added to a dashboard yet.` |
+| `leakWords('widget', <record in did:plc:other's personal space>)` | `Trackers in a private space can’t be added to a dashboard yet.` |
 | `leakWords('widget', <record in group g>)` | `Trackers in a private group can’t be added to a dashboard yet.` |
-| `leakWords('folder', [SP, <record in g>])` | `A tracker in a private space or a private group can only be in a folder in the same space or group.` |
+| `leakWords('widget', <record in H>)` | `Trackers in a group can’t be added to a dashboard yet.` |
+| `leakWords('folder', [SP, <record in g>])` | `A tracker in your private space or a private group can only be in a folder in the same space or group.` |
+| `leakWords('folder', [SP, <record in H>])` | `A tracker in your private space or a group can only be in a folder in the same space or group.` |
+| `leakWords('folder', [<record in g>, <record in H>])` | `A tracker in a group can only be in a folder in the same group.` |
 | `leakWords('drained', [<g uri>])` | `A change that would have made something in a private group public wasn’t saved.` |
+| `leakWords('drained', [])` | `A change that would have made something in a private space public wasn’t saved.` |
 | `leakWords('challenge')` | `Only a tracker kept in the same place as the challenge can join it.` |
 
 ### 5.8 Milestones (computed + check-timeprojgame.mjs)
@@ -4493,8 +4521,8 @@ three space types.
   (joined, from rkey did:web:localhost:2583)]`; a member sees only the joined
   ones; a member record in someone else's repo is ignored. A writer list cut
   short (`writersTruncated`) → a person past the cut reads `joined == nil`
-  (not "hasn't joined"), and the read is partial (wave 6b item E1, read from
-  the working tree before that round was committed).
+  (not "hasn't joined"), and the read is partial (wave 6b item E1, landed in
+  1781e0f, `spaceService.js:411`).
 - The fifth group: a sign-in that doesn't cover hosted groups keeps the
   hosted space last listed (`allSpaceUris` still has it, `ownListing`
   `.ready`) and reads nothing from it. `deleteMyData` → true, `cleared[space]`
@@ -4698,7 +4726,7 @@ three space types.
     snapshot (`.ready`) nothing is published early; a reset before the read
     lands → nothing published.
 
-### 5.18b Store hardening and spaces (`scripts/check-store.mjs`, 227 checks)
+### 5.18b Store hardening and spaces (`scripts/check-store.mjs`, 261 checks)
 
 `check-store.mjs` runs the real store and outbox against a fake PDS, fake
 IndexedDB and fake spaces store (`TZ=Europe/London`); its groups are this
@@ -4748,6 +4776,9 @@ tests over `FakeStoreServices` and `MemoryOutboxLog`.
 | uncovered-1 | a group this sign-in doesn't cover is never asked for your records; they stay, held `not-granted`; a sign-in that covers it reads them |
 | closedask-1 | a refusal that named no code is asked of the backend again on a later load, once a load |
 | closedcode-1 | a listing that names its closed code (`SpaceDeleted`) marks the group with it, asking the backend nothing |
+| spacewords-1 | the store's refusals call a group a group and a space a space (`leakWords` by place, §1.1): a like, a reply, a chart, a folder and a check-in on a tracker in a group this app made say `a private group` (`Trackers in a private group can’t be added to a dashboard yet.`), in an Open Social group `a group`, in your own space `your private space` |
+| spacewords-2 | a link refusal is worded by the project's own place: a project in a group says `A project can only link to a private tracker kept in the same group.` whatever it tried to link, one in your own space `… in the same space.` |
+| newgroup-1 | `writableGroups` offers a group host's private group only; a new tracker, a Duplicate and a challenge's clone into one opened to anyone, one that hasn't added the app or one whose row isn't known resolve `nil` with `newTrackerGroupWords`' toast (`This group is open to anyone, so a new tracker can’t go in it.`, …) and nothing new shows there |
 | copy | no store string contains an em dash |
 
 ### 5.19 Singletons
@@ -5191,3 +5222,38 @@ Changed:
     early sign-in glue.
 14. §4 port order; §5.7, §5.13 rewritten, §5.18 #3 and #5, §5.18b new;
     §6 Q3 settled, Q6 reworded, Q10 and Q11 new.
+
+### 2026-11-01: final cross-check against 00, 01 and 03, and the last code round
+
+Against `ce418d1` and the last code round's working tree (wave 6e), which
+changed `trackerStore.js` in two places this file quotes. Changed:
+
+1. §1.1 `privatePlace` and the leak words: places now come from
+   `utils/groups.js#placesWords` with the store's DID ("your private space",
+   "a private space" for someone else's, "a private group" for one this app
+   made, "a group" for an Open Social group), and the examples, §1.14's
+   check-in row, §2.21's rows, §5.7's vectors (recomputed in node over
+   `groups.js` and `spaceUri.js`) and §5.18b's `spacewords-1` follow them.
+   The `milestone` refusal words by the project's own place
+   (`refuseLink`, `trackerStore.js:4186`), as `spacewords-2` asserts.
+2. `refuseUnofferedGroup` (`trackerStore.js:2594`): §1.5's row, §1.11,
+   §2.15's `createTracker`, §2.16's clone, §2.21's toast
+   (`newTrackerGroupWords`) and §5.18b's `newgroup-1`.
+3. §3.2 and §3.3 point at 00 for what 00 now holds (`StoreRefusal`'s two
+   cases, `StoreServices`' new members); `failedWhy` is
+   `[String: SpaceReadFailureKind]` (03's name; `SpaceReadFailure` is the
+   `/spaces/read` failure struct); `repoPds(did:)` throws when
+   `describeRepo` fails, so the next load asks again, as `lookUpRepoPds`
+   leaves `_repoPds` unknown then (`trackerStore.js:768`).
+4. §3.4 gains `levelingRevisions` (iOS-only: 04 §2.14.5's cache key).
+5. §3.8: `SpaceStoreServices` uses 03's value types (`SpaceProbe` with
+   `SpaceProbeReason`, `GroupMember`, `GroupMembersRead`, `HostedGroupPart`,
+   `HostedGroupsRead`), takes `probeSupport(capabilities:did:force:)`,
+   `loadSpaceLabel(_:group:)` and `listenToReads(_:)` (`SpaceReadNotes`),
+   and `createGroupSpace` answers `String?` as 03's does; `SpaceStore.Reason`
+   and `.Member` alias 03's types; `HostedPart` keeps only a hosted row's own
+   fields, with `isPrivate`/`isOpen` (00 §5). 03's `LiveSpaceStoreServices`
+   implements it.
+6. §3.9's early sign-in names `StoreSignOut` (00 C-47).
+7. §5.18b: `check-store.mjs` now runs 261 checks, 261 passed (run here);
+   wave 6b's E1 and E2 are described as landed (1781e0f).

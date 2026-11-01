@@ -1088,10 +1088,12 @@ private space" is the third choice under Who can see it
 (`settings/WhoFields.jsx#VisibilityChoice`, with In which space and
 `SPACE_COPY.notEncrypted` in its description) in New tracker and settings, where
 `spaceStore#writableGroups` offers only groups that keep it private (a group
-its admins opened to anyone is never offered for a new tracker or challenge,
-and Duplicate makes no copy there, `spacesView#copyLockOf`; a tracker of yours
-already in one reads "Open to anyone" and still takes your logs, since a member
-may write there: default D-29); Start
+its admins opened to anyone is never offered for a new tracker or challenge:
+`trackerStore#createTracker` refuses one in a group host's group
+`writableGroups` doesn't offer, Duplicate makes no copy there
+(`spacesView#copyLockOf`) and the join sheet offers no new tracker
+(`joinCopyLockOf`); a tracker of yours already in one reads "Open to anyone"
+and still takes your logs, since a member may write there: default D-29); Start
 something together asks Who it is for (a public challenge or a private group);
 `/settings/spaces` (`screens/settings/Spaces.jsx`: whether spaces work here and why
 not, Just you, Groups of both kinds, the group host lookup); Groups lists both

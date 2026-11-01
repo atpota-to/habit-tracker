@@ -1627,6 +1627,29 @@ export { React, renderToString }
   }
 } else skip('hooks', 'esbuild is not installed')
 
+// wave 6e L11: why an entry in a space takes no like or reply, by where it
+// is (spec §7): a group this app made "a private group", an Open Social
+// group "a group", your own space "your private space" (the viewer is its
+// owner), someone else's "a private space".
+{
+  const FF = await import('../src/utils/friendsFeed.js')
+  const HOSTED = `at://did:plc:club/space/${NS}.hostedGroup/self`
+  const MIRA_SPACE = `at://${MIRA}/space/${NS}.personal/self`
+  const entry = (space, who) => `${space}/${who}/${NS}.entry/e1`
+  const said = (uri, viewer) => FF.spaceEngageWords(uri, viewer)
+  await group('friendsFeed · a space’s like and reply words name the place (wave 6e L11)', () => {
+    ok(said(entry(GROUP, MIRA), DID) === 'Likes and replies aren’t available in a private group yet.', `a group this app made (${said(entry(GROUP, MIRA), DID)})`)
+    ok(said(entry(HOSTED, MIRA), DID) === 'Likes and replies aren’t available in a group yet.', `an Open Social group is a group (${said(entry(HOSTED, MIRA), DID)})`)
+    ok(said(entry(SPACE, DID), DID) === 'Likes and replies aren’t available in your private space yet.', `your own space, you viewing (${said(entry(SPACE, DID), DID)})`)
+    ok(said(entry(MIRA_SPACE, MIRA), DID) === 'Likes and replies aren’t available in a private space yet.', 'someone else’s space')
+    ok(said(entry(SPACE, DID)) === 'Likes and replies aren’t available in a private space yet.', 'no viewer given: a private space, never yours')
+    const card = (uri, actorDid) => ({ actorDid, lead: { uri } })
+    const gate = (uri, actorDid) => FF.cardGate(card(uri, actorDid), { viewerDid: DID })
+    ok(!gate(entry(SPACE, DID), DID).allowed && gate(entry(SPACE, DID), DID).reason === 'Likes and replies aren’t available in your private space yet.', `cardGate passes the viewer: your own entry (${gate(entry(SPACE, DID), DID).reason})`)
+    ok(gate(entry(HOSTED, MIRA), MIRA).reason === 'Likes and replies aren’t available in a group yet.', 'and an Open Social group’s')
+  })
+}
+
 console.log('')
 if (failures) {
   console.error(`check-social-models: ${failures} of ${checks} checks FAILED${skipped ? ` (${skipped} groups skipped)` : ''}`)

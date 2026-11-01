@@ -330,9 +330,9 @@ tracker `{ substrate, uri, rkey, space?, value }`; `e` = an entry
 |---|---|---|
 | `plural` | `(n, one, many) → string` | `${formatNum(n)} ${one\|many}` (grouped) |
 | `firstEntryDay` | `(entries) → string \| null` | the oldest entry day as "Jun 2" (locale) |
-| `visibilityWords` | `(tracker) → string` | 'public' / 'off your profile' / 'a private space' |
+| `visibilityWords` | `(tracker, group = null) → string` | 'public' / 'off your profile' / where it is in a space: 'your private space', 'private group', 'open to anyone' |
 | `settingsSummary` | `(tracker, entries = []) → string` | "Number · km · 71 entries since Jun 2 · public" |
-| `lockNote` | `(count) → string` | "Fixed once you log: ..." |
+| `lockNote` | `(count, { canCopy = true }) → string` | "Fixed once you log: ...", pointing to Duplicate only where it makes a copy |
 | `goalScaleOf` | `(v, goal) → Int` | the scale a goal's figures are written in |
 | `goalMeasure` | `(tracker, entries, goal) → { points, scale, unit, fmt }` | the real per-day series a goal reads |
 | `goalPeriod` | `(goal) → 'day'\|'week'\|'month'\|'year'` | the bucket a goal is read in |
@@ -536,7 +536,7 @@ tracker `{ substrate, uri, rkey, space?, value }`; `e` = an entry
 | `placeChart` | `(order = [], uri, index) → uri[]` | Undo after Remove |
 | `chartPickList` | `(trackers = []) → tracker[]` | live chartable trackers by name |
 | `archivedChartable` | `(trackers = []) → Int` | how many archived trackers could be charted once unarchived |
-| `chartRefusal` | `(tracker, dashboard) → string` | why it can't be charted here (a group is "a private group", your own "your private space") |
+| `chartRefusal` | `(tracker, dashboard) → string` | why it can't be charted here (by `spacePlace`: "your private space", "a private group", an Open Social group "a group") |
 | `chartKinds` | `(current) → [{ value, label }]` | |
 | `RANGES`, `PERIODS`, `AGGREGATIONS`, `STATS` | const | the chart sheet options |
 | `ratePeriod` | `(tracker) → period \| null` | when "how often met" has an answer |
@@ -1535,7 +1535,12 @@ export const ONE_PAGE = 'all'
   a blocker; else `stepId`.
 - `stepValue(stepId, d, { visibility, space })`: kind → the kind's title;
   details → trimmed name; goal → `d.goal.type ? goalLineFor(d.goal, shapeOf(d)) : 'No goal'`;
-  who → `space ? 'A private space' : VISIBILITY[visibility || d.visibility || 'unlisted']?.title || ''`.
+  who → `space ? whoSpaceWords(space) : VISIBILITY[visibility || d.visibility || 'unlisted']?.title || ''`,
+  where `whoSpaceWords(space)` (private) = `space === 'own' || space === 'hosted' || groupKindOf(space) ?
+  'A private group' : VISIBILITY.space.title` (`A private space`): `space` is where the who step put it, by kind
+  (`NewTracker.jsx` passes `'personal'`, `'own'` or `'hosted'`; a space URI reads by its kind), null outside a
+  space; New tracker offers only groups that keep it private (`writableGroups`), so a group of either kind reads
+  `A private group`.
 
 #### 2.3.8 Ideas search
 
@@ -1693,7 +1698,7 @@ else null
 export const VISIBILITY = {
   public: { title: 'Public', description: 'On your profile and in the feed. Like a Bluesky post, anyone can read it.' },
   unlisted: { title: 'Off your profile', description: 'Kept out of the feed and off your profile. Still public data, like an unlisted link.' },
-  space: { title: 'A private space', description: "Only you, or a group you pick. It can't be moved out later." },   // ASCII apostrophe
+  space: { title: 'A private space', description: 'Only you, or a group you pick. It can’t be moved out later.' },   // U+2019
 }
 ```
 
@@ -1881,16 +1886,25 @@ different tracker reads fresh).
   null; `new Date(`${first}T00:00:00`)` invalid → null; else
   `toLocaleDateString(undefined, { month: 'short', day: 'numeric' })`
   (en-US "Jun 2").
-- `visibilityWords(tracker)`: `tracker.space` → `'a private space'`
-  (only `space`, not a space URI); `value.visibility === 'public'` →
-  `'public'`; else `'off your profile'`.
+- `visibilityWords(tracker, group = null)`: in a space (`space =
+  tracker.space || spaceOfUri(tracker.uri)`): not a group → `'your private
+  space'`; a group → `group?.kind === 'hosted' && group.open ? 'open to
+  anyone' : 'private group'` (`group` is the spaces store's row,
+  `groupRowFor`, or null, read as private; the same words as 06's
+  `spacesView#spaceRowWord`, kept here because that module reaches
+  `services/`, and `scripts/check-tracker-models.mjs` asserts they agree);
+  else `value.visibility === 'public'` → `'public'`; else `'off your
+  profile'`.
 - `settingsSummary(tracker, entries = [])`: `SUBSTRATE_META[substrateOf].label`;
   then the first of: `unit`; `${plural(categories.length, 'category', 'categories')}`;
   `${plural(fields.length, 'field', 'fields')}`;
   `${plural(milestones.length, 'step', 'steps')}`; then `n` entries:
   `since ? `${plural(n, 'entry', 'entries')} since ${since}` : plural(...)`, or
   `'nothing logged yet'`; then `visibilityWords`. Joined `' · '`.
-- `lockNote(count)` = `` `Fixed once you log: ${plural(count, 'entry', 'entries')} already use it. Duplicate the tracker to start fresh.` ``
+- `lockNote(count, { canCopy = true } = {})`: `fixed = `Fixed once you log: ${plural(count, 'entry', 'entries')} already use it.``;
+  `canCopy ? `${fixed} Duplicate the tracker to start fresh.` : fixed`. The caller passes `canCopy: false` where
+  06's `copyLockOf(tracker, group)` holds (a group closed to you, or an Open Social group its admins opened to
+  anyone), where More's own line says why Duplicate makes no copy.
 - `goalScaleOf(v, goal)`: field + key → that field's `scale || 0`; count or
   rollup → 0; else `v?.scale || 0`.
 - `goalMeasure(tracker, entries = [], goal = null)`:
@@ -3203,7 +3217,10 @@ groups: for id of ids: c's trackers that are usable and not used yet (marking us
 rest = usable trackers (store order) not used → { id: 'none', title: groups.length ? 'Not in a check-in' : undefined, rows }
 rows = all rows; anyPending = some cell kind pending|partial
 footnote = [visibilitySentence(rows), anyPending ? `Dashed days are still to come ${pendingWord}.` : ''].filter(Boolean).join(' ')
-caption = `${spacesLeftOut ? 'Your trackers outside spaces' : 'Every tracker'}, Monday to Sunday${groups.length > 1 || list.length ? ', grouped by check-in' : ''}`
+leftOut = live, non-project trackers in a space; inGroups = how many of them are in a group (either kind)
+outside = !leftOut.length ? '' : !inGroups ? 'Your trackers outside your private space'
+        : inGroups === leftOut.length ? 'Your trackers outside groups' : 'Your trackers outside your private space and groups'
+caption = `${outside || 'Every tracker'}, Monday to Sunday${groups.length > 1 || list.length ? ', grouped by check-in' : ''}`
 → { caption, days, groups, footnote, footnoteKind: rows.some(offProfile) ? 'off-profile' : 'public', words: { pending: pendingWords }, empty: rows.length === 0 }
 ```
 
@@ -3707,10 +3724,12 @@ taken → `You have a board called “${n}” already.` : ''
   archived → `${name} is archived. Unarchive it to chart it.`; project →
   `${name} is a project. Its steps show on its page, not in a chart.`; not
   chartable (game) → `${name} can't be charted yet.` (ASCII `'`);
-  `!sameRepo(dashboard || {}, tracker)` → `where = groupKindOf(tracker.space
-  || spaceOfUri(tracker.uri)) ? 'a private group' : 'your private space'`;
+  `!sameRepo(dashboard || {}, tracker)` → `where = spacePlace(tracker.space
+  || spaceOfUri(tracker.uri)) || spacePlace('personal')` (06's
+  `groups.js#spacePlace`: `your private space`, `a private group` for a group
+  this app made, `a group` for an Open Social group);
   `${name} is in ${where}. Charts of private trackers can’t go on a board yet.`
-  (U+2019; a group of either kind is never called a space); else `''`.
+  (U+2019; a group is never called a space); else `''`.
 
 #### 2.15.3 Chart sheet options (verbatim)
 
@@ -5119,10 +5138,21 @@ figure, with no note), so a count over the total says nothing; the old
   1 → `'They name the one tracker you log by hand.'`; else
   `` `They name the ${c} trackers you log by hand.` `` (`n` =
   `AgentInstructions.loggableTrackers(trackers).count`).
-- `agentSpaceWords(n)`: same `c`; 0 → `''`; else
-  `` `${c === 1 ? 'Your tracker in a space isn’t' : `Your ${c} trackers in a space aren’t`} in them, because what an agent logs is public.` ``
-  (`n` = `spaceTrackersLeftOut(trackers).count`). The sheet joins the two
-  non-empty readings with a space.
+- `agentSpaceWords(left)`: `left` is the list
+  (`AgentInstructions.spaceTrackersLeftOut(trackers)`) or a bare count; `c`
+  its length (or the count, as above); 0 → `''`; else
+  `` `${c === 1 ? `Your tracker in ${where} isn’t` : `Your ${c} trackers in ${where} aren’t`} in them, because what an agent logs is public.` ``,
+  `where` by place (a group is never a space): from a list, `agentPlaces`
+  (private): the spaces of the trackers, `groups` = the distinct group
+  spaces; one group → `spacePlace(it)` (`a private group`, or `a group` for
+  an Open Social group), several → `groups`; no group → `your private
+  space`; your own space and groups → `your private space and {groups
+  words}`; from a bare count, where the places aren't known, words true of
+  each: one → `your private space or a group`, several → `your private
+  space or groups` (an Open Social group may be open to anyone, so not
+  "private"). The sheet joins the two non-empty readings with a space;
+  `AgentSheet.jsx:76` passes the count today (2026-11-01, wave 6e
+  uncommitted).
 - `updateCheckWords(found)`: true →
   `'A new version is ready. It opens the next time you come back to the app.'`;
   false → `'You have the latest version.'`; else
@@ -7107,11 +7137,14 @@ complete one).
 - `rollupDetail(strength.rollups[0], strength.fields)` → `'Reps × Weight'`.
 - `settingsSummary(garden unlisted, [])` ends
   `'nothing logged yet · off your profile'`;
-  `visibilityWords({ space: 'at://x', value: { visibility: 'public' } })` →
-  `'a private space'`.
+  `visibilityWords` (node, 2026-11-01): a tracker in your private space → `'your private space'`; in a group this
+  app made, or an Open Social group with no row → `'private group'`; an Open Social group whose row says `open` →
+  `'open to anyone'`; a public tracker → `'public'`. `settingsSummary` of an empty tracker in a group →
+  `'nothing logged yet · private group'`.
 - `lockNote(71)` →
   `'Fixed once you log: 71 entries already use it. Duplicate the tracker to start fresh.'`;
-  `lockNote(1)` contains `'1 entry already'`.
+  `lockNote(1)` contains `'1 entry already'`; `lockNote(1, { canCopy: false })` →
+  `'Fixed once you log: 1 entry already use it.'`.
 - `categoryRows(reading, entries, NOW)` → `uncategorised 1`,
   `uncategorisedSeconds 3960`, `weekTotal 7560`; rows carry no `tint`.
 - `configLine(kitchen, [], 'project', null, ctx).status` →
@@ -7424,7 +7457,7 @@ Other states (same file; the variant and moments are in the script):
 | `trackerSubtitle(Mood, { offProfile: false })` | `Not rated yet` |
 | Weight in a space | `71.4 kg today · private space` |
 | auto-tracked | never in todo or done; `steadySplit(base, new Map())` = base; a pressed row keeps its place while pinned |
-| ledger caption | `Every tracker, Monday to Sunday`; with a space tracker `Your trackers outside spaces, Monday to Sunday` |
+| ledger caption | `Every tracker, Monday to Sunday`; with a tracker in your private space `Your trackers outside your private space, Monday to Sunday`; with only group trackers left out `Your trackers outside groups, Monday to Sunday`; with both `Your trackers outside your private space and groups, Monday to Sunday` (node, 2026-11-01) |
 | empty input | `hasCheckins false`; `soFarToday({ now })` `[]`; `newWeekReadings` `[]`; `todayTrackers` `{ todo: [], done: [], all: [] }`; `steadySplit(null, null)` `{ todo: [], done: [] }`; `weekLedger({ now }).empty` true; `friendsToday(null, now)` `[]`; `homeCheckins({ config: null, now: Invalid })` `hasCheckins false` |
 | Monday morning Run | `trackerSubtitle` `0 of 20 km`; new week `0 of 20 km · last week 20.0`; Sunday `14.1 of 20 km` |
 | let go (route) | before: `['resume', '2026-10-18']`; after: `['start', '2026-10-19']`; Home has no evening catch-up, hero `Morning check-in` |
@@ -7566,7 +7599,8 @@ Tiles (`tileModel(T, E, { now, ctx })`):
   a public board → `Pulse is in your private space. Charts of private
   trackers can’t go on a board yet.`; one in a group (either kind) →
   `Crew is in a private group. Charts of private trackers can’t go on a board
-  yet.` (never `same space`); the same space →
+  yet.` in a group this app made, `Seeds is in a group. …` in an Open Social
+  group (node, 2026-11-01; never `same space`); the same space →
   `''`; a project → mentions `project`; archived → `archived`; `null` → not empty.
 - `defaultDraft`: Run (weekly sum) → `bar`, `showGoal`; Mood (rating) →
   `line`, `rangeDays 30`; Water (count) → `heatmap`; Weight (measure) →
@@ -8057,11 +8091,14 @@ Agent access: `agentTrackersWords(7)` →
 `'They name the 7 trackers you log by hand.'`; `(1)` →
 `'They name the one tracker you log by hand.'`; `(0)` → `''`.
 `agentSpaceWords(2)` →
-`'Your 2 trackers in a space aren’t in them, because what an agent logs is public.'`;
-`(1)` → `'Your tracker in a space isn’t in them, because what an agent logs is public.'`;
-`(0)` → `''`. These, `AGENT_ACCESS_WORDS`, every `engagementAppliedWords`
+`'Your 2 trackers in your private space or groups aren’t in them, because what an agent logs is public.'`;
+`(1)` → `'Your tracker in your private space or a group isn’t in them, because what an agent logs is public.'`;
+`(0)` → `''`; lists (node, 2026-11-01): one in your private space → `Your tracker in your private space isn’t …`;
+one in a group this app made → `… in a private group isn’t …`; one in an Open Social group → `… in a group isn’t …`;
+two in two groups → `Your 2 trackers in groups aren’t …`; one in your space and one in a group this app made →
+`Your 2 trackers in your private space and a private group aren’t …`. These, `AGENT_ACCESS_WORDS`, every `engagementAppliedWords`
 sentence and both `xpDifferenceWords` sentences are in the copy list above
-(no em dash, `!`, `private` or `encrypt`).
+(no em dash, `!` or `encrypt`, and no `private` outside a space: `agentSpaceWords` names where the trackers are, so it may say `private space` or `private group`; `check-you.mjs` asserts it).
 
 Sign-out: `signOutWarning(0)` `''`; `(1)` →
 `'One change hasn’t synced yet. It stays on this device and syncs the next time you sign in here.'`;
@@ -8724,12 +8761,14 @@ what this spec recommends; none blocks starting the port.
 24. **A group called a space in a few leftover words.** The branch's copy
     rule is that user-facing words never call a group a space, but three
     strings in this file's scope still do for a tracker in a group:
-    `trackerForm.stepValue('who', …)` (`A private space` under New tracker's
-    done Who step, whatever space was chosen), `homeModel.weekLedger`'s
-    caption (`Your trackers outside spaces, Monday to Sunday…`), and
-    `trackerPage.visibilityOf`'s `A private space` (the screens override it
-    with 06's `trackerVisibility` for a group, so only a caller that skips it
-    shows the old word). The port keeps the web's strings; owner to confirm.
+    `trackerForm.stepValue('who', …)`, `homeModel.weekLedger`'s caption and
+    `trackerPage.visibilityOf`'s `A private space`. Wave 6e (uncommitted on
+    2026-11-01 when read) words the first two by place (`A private group`
+    under the done Who step for a group; `Your trackers outside groups` /
+    `… your private space` / `… your private space and groups`), as 2.3.7
+    and 2.10.8 now say; `visibilityOf` still says `A private space` (the
+    screens override it with 06's `trackerVisibility` for a group, so only a
+    caller that skips it shows the old word).
 25. **Wave 6b and 6c.** None of wave 6b's items changes a module in this
     file's scope. Its E9 (a group host's group opened to anyone: may a member
     write there?) landed in `1781e0f` on the screen's side: a member may, as

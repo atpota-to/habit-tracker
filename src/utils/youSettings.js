@@ -12,6 +12,8 @@ import { ENGAGEMENT_OPTIONS, engagementLabel } from './engagement.js'
 import { BADGES, TITLES, XP } from './leveling.js'
 import { levelWords } from './levelText.js'
 import { VISIBILITY } from './trackerForm.js'
+import { spacePlace } from './groups.js'
+import { groupKindOf, spaceOfUri } from './spaceUri.js'
 
 const pad = (n) => String(n).padStart(2, '0')
 const validDate = (d) => d instanceof Date && !Number.isNaN(d.getTime())
@@ -564,12 +566,33 @@ export function agentTrackersWords(n) {
   return c === 1 ? 'They name the one tracker you log by hand.' : `They name the ${c} trackers you log by hand.`
 }
 
-/** The sheet's line for the trackers left out because they are in a space, or '' (none). */
-export function agentSpaceWords(n) {
-  const c = Math.max(0, Math.floor(Number(n) || 0))
+/**
+ * The sheet's line for the trackers left out because they are in a space,
+ * or '' (none), by where they are (spec §7, a group is never a space): one
+ * tracker by its place (utils/groups.js#spacePlace: "your private space",
+ * "a private group", "a group"); several by the places they're in ("your
+ * private space", the one group's place, "groups", or both). `left` is the
+ * list (agentInstructions.js#spaceTrackersLeftOut); a bare count, where the
+ * places aren't known, is worded true of each ("your private space or a
+ * group": an Open Social group may be open to anyone, so not "private").
+ */
+export function agentSpaceWords(left) {
+  const list = Array.isArray(left) ? left.filter(Boolean) : null
+  const c = list ? list.length : Math.max(0, Math.floor(Number(left) || 0))
   if (!c) return ''
-  const which = c === 1 ? 'Your tracker in a space isn’t' : `Your ${c} trackers in a space aren’t`
+  const where = list ? agentPlaces(list) : c === 1 ? `${spacePlace('personal')} or ${spacePlace('hosted')}` : `${spacePlace('personal')} or groups`
+  const which = c === 1 ? `Your tracker in ${where} isn’t` : `Your ${c} trackers in ${where} aren’t`
   return `${which} in them, because what an agent logs is public.`
+}
+// Where trackers in spaces are, in agentSpaceWords' words: your private
+// space, the one group they share, "groups" for several, or both.
+function agentPlaces(list) {
+  const spaces = list.map((t) => t?.space || spaceOfUri(t?.uri)).filter(Boolean)
+  const groups = [...new Set(spaces.filter((sp) => groupKindOf(sp)))]
+  const own = spaces.some((sp) => !groupKindOf(sp))
+  const inGroups = groups.length === 1 ? spacePlace(groups[0]) : groups.length ? 'groups' : ''
+  if (!inGroups) return spacePlace('personal')
+  return own ? `${spacePlace('personal')} and ${inGroups}` : inGroups
 }
 
 /** The toast after "Check for a new version": true found, false none, null couldn't check. */

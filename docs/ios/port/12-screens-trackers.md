@@ -1670,7 +1670,8 @@ photos per entry (kept plus new); new photos need a connection (`Images
 need a connection. Remove them or reconnect.`); more than the room left
 toasts `Up to 4 images {an entry|a row}.`; a tracker in a space takes no
 photos (`Journal.spacePhotosWords(space)`): `Photos can’t go in your private
-space yet.`, in a group `Photos can’t go in a private group yet.`
+space yet.`, in a group this app made `Photos can’t go in a private group
+yet.`, in an Open Social group `Photos can’t go in a group yet.`
 
 ### 8.3 Project: the steps (`project/ProjectSteps.jsx`, `LinkStepSheet.jsx`; `useProjectSteps`, `utils/projectSteps.js`, `utils/project.js`)
 
@@ -1855,7 +1856,7 @@ title), Return submits; `Played before` with up to four recent opponents as
 a `PickGroup`; the privacy line (`privacyFor(t, "match")`): `{name} is
 public, so this match will be too.` / `{name} is off your profile, so this
 match is too. It can still be looked up.`; in a space
-(`TrackerPageLog.privacyFor(t, what, group:)`, `group` the spaces store's
+(`TrackerPageLog.privacy(for:what:group:)`, the web's `privacyFor`, `group` the spaces store's
 row): your own `{name} is in your private space, so only you can ask for
 this match.`, an app-made group `{name} is in a private group, so only its
 members can ask for this match.`, a hosted group `{name} is in a group, so
@@ -2257,7 +2258,10 @@ In order:
    capitalised, else `Posts`).
 2. `ConceptField(label: "What the check-in asks", maxLength: 120,
    placeholder: questionFor(shape))` (the question the check-in words from
-   the name, file 11 §4.4). Absent for a tracker that logs itself.
+   the name, file 11 §4.4). Absent for a tracker that logs itself, and for
+   one in a space (check-ins are public records, so none can ask about it;
+   `DetailsFields.jsx#PromptField`'s `inSpace`, passed by the settings'
+   Details and New tracker's Details step).
 3. `ConceptTextArea(label: "Description", note: "optional", rows: 2,
    maxLength: 1000)`.
 4. `Colour`: `Swatches` (seven labels, grey when none; surface `page` on a
@@ -2271,7 +2275,12 @@ In order:
    nameless) and `ConceptField(label: "New folder", note: "optional",
    maxLength: 100)` (Return never submits); with none, just the field
    (placeholder `Body`); in a space: `Folders are public records, so a
-   tracker in a space isn't filed in one.`
+   tracker in {place} isn’t filed in one.`, `{place}` where it is,
+   `Groups.spacePlace` (06): `your private space`, `a private group` (a
+   group this app made) or `a group` (an Open Social group); the settings
+   pass the tracker's space, New tracker the place picked, and with none
+   the words true of each place, `a private space or a private group`
+   (`WhoFields.jsx#FolderChoice`).
 
 ### 10.5 How you log it (`InputSection`, `InputFields.jsx`, the editors)
 
@@ -2287,7 +2296,12 @@ In order:
      Counted from another app}` with, when connected, the lock line
      `Disconnect it under From another app to log it by hand.`, or, when
      logged, `Fixed once you log: {n} entr{y|ies} already use it. Duplicate
-     the tracker to start fresh.` (lock icon 14, 13/18 at 600 `ink3`).
+     the tracker to start fresh.`, without its last sentence where Duplicate
+     makes no copy (`TrackerSettings.lockNote(count, canCopy:)`, 05; the
+     page passes `canCopy` = no `duplicateLockOf(tracker, spaces)`, More's
+     test over 06's `copyLockOf`: a group closed to you, or an Open Social
+     group opened to anyone; wave 6e L3, uncommitted when read on
+     2026-11-01) (lock icon 14, 13/18 at 600 `ink3`).
 2. **Unit and precision** (`UnitPrecision`; amount, count, from another
    app): `ConceptField(label: "Unit", maxLength: 16, placeholder: "km"
    (amount) / "glasses" (count) / the source's plural (another app))`
@@ -2513,9 +2527,11 @@ it needs no other. Change them under Steps.`).
 page a connected tracker has no Check-ins section (From another app says
 why); its own `…/edit/checkins` still answers.
 
-- Blocked (shown instead of choices): in a space `Check-ins are public
-  records, so a tracker in a space can't be in one. Log it yourself from
-  Trackers.`; connected `It logs itself from another app, so a check-in has
+- Blocked (shown instead of choices): in a space
+  `CheckinSetup.spaceCheckinsWords(tracker.space)` (04 §2.4.5), by where it
+  is: `Check-ins are public records, so a tracker in {your private space |
+  a private group | a group} can’t be in one. Log it yourself from
+  Trackers.` (`TrackerSettings.jsx`); connected `It logs itself from another app, so a check-in has
   nothing to ask.`; archived `It's archived, so no check-in asks about it.
   Unarchive it to be asked again.`
 - No check-ins: `You have no check-ins yet, so you log it yourself from
@@ -2538,10 +2554,11 @@ In a space (`SpaceVisibility(label:, space:)`): a read row `Who can see it`
 `A private group` (a group, either kind), `Open to anyone` (a hosted group
 its admins opened); `{label}` the group's name or `Just you`. Then
 `PrivacyNote(kind: .space(notEncrypted:))` led, in a group, by
-`groupPrivacyLead(row)` followed by ` It can't be moved out.`, and for your
-own space by `It can't be moved out.` alone; then the note `A tracker in a
-space never posts to Bluesky, and it can't be liked or replied to, so
-nothing here leaves the space.` Nothing else.
+`groupPrivacyLead(row)` followed by ` It can’t be moved out.`, and for your
+own space by `It can’t be moved out.` alone; then the note `It never posts
+to Bluesky, and it can’t be liked or replied to, so nothing here leaves
+{the group | your private space}.` (`the group` in a group of either kind,
+`SharingSection.jsx`). Nothing else.
 
 Otherwise:
 
@@ -2875,7 +2892,11 @@ starts at the first step still to do (`reachableStep`).
   and who` with a state (done: a check; current: the ink-ringed card; to
   do: its number) and a value under it (done: `An amount`, `Run`, `20 km a
   week, in total` / `No goal`, `Off your profile` / `Public` / `A private
-  space`; to do: `Optional`, `Check-in and sharing`), done steps are buttons
+  space` (your own) / `A private group` (a group of either kind:
+  `TrackerForm.stepValue('who', draft, visibility:, space: spaceKind)`,
+  `spaceKind` `personal`, `own` or `hosted`, `NewTracker.jsx:180`, wave 6e,
+  uncommitted when read on 2026-11-01); to do: `Optional`, `Check-in and
+  sharing`), done steps are buttons
   that go back to them; then the one-page link (on the one page the step
   list is not drawn, only `Go step by step`). The **form** (360 to 520
   pt): title 36/42, the body, the foot under the form (`Back` outline, the
@@ -2965,8 +2986,8 @@ starts at the first step still to do (`reachableStep`).
   2. `VisibilityChoice` (legend `Who can see it`): `Public`, `Off your
      profile` (the account default carries a `Default` badge: D-6, absent
      means Off your profile), and, where Spaces work, `A private space` /
-     `Only you, or a group you pick. It can't be moved out later. {not
-     encrypted}` (with only your own space: `Only you. It can't be moved out
+     `Only you, or a group you pick. It can’t be moved out later. {not
+     encrypted}` (with only your own space: `Only you. It can’t be moved out
      later. {not encrypted}`); the not-encrypted sentence stays on screen
      while a space is offered: in the card's words until it is chosen, then
      in the one privacy note under the choice. The places offered are
@@ -2982,8 +3003,13 @@ starts at the first step still to do (`reachableStep`).
      already says only you; a group its kind's lead, `ownGroupLead` or
      `hostedLead`). A choice that is no longer offered (a group that closed)
      reads as your own space.
-  3. `EngagementChoice` (default marked; in a space `A tracker in a space
-     can't be liked or replied to.`).
+  3. `EngagementChoice` (default marked; in a space
+     `engagementSpaceReason(place)`: `A tracker in {place} can’t be liked or
+     replied to.`). The who step's three lines (this one, the check-ins
+     line and the folders note) name the same place, the one picked
+     (`useCreateTracker`'s `place = spacePlace(spaceKind)`, `spaceKind`
+     `personal`, `own` or `hosted`): the check-ins line is
+     `spaceCheckinsWords(spaceKind)`.
   4. `FolderChoice` (§10.4 step 6).
 - **One page** (`/trackers/new/all`, `OnePage`): title `Everything on one
   page`; sections `What it tracks` (the kind grid), and once a kind is
@@ -3050,6 +3076,13 @@ The iPad rail (and the settings rail): heading `How it will look`.
 3. Offline with `Bring in past history` ticked: the import is deferred.
 4. `store.createTracker(substrate, buildFields(draft), space:)` with
    `visibility` only when chosen (else the account default is stamped, D-6).
+   The store refuses a new tracker (and so a copy, and a challenge's clone)
+   into an Open Social group that `SpaceStore.writableGroups` doesn't offer
+   (opened to anyone, not added, or a row not known yet), with the toast
+   `Groups.newTrackerGroupWords(row)` and nil, writing nothing
+   (`trackerStore.js#refuseUnofferedGroup`, wave 6e L1, uncommitted when
+   read); New tracker never offers such a group, so the toast is a
+   backstop. A tracker you already keep there stays writable.
    A connection then runs `backfillWithFeedback` (toast `Bringing in past
    history…`) or `refreshConnection`.
 5. Not in a space: folder memberships and a new folder; check-ins that ask
@@ -3286,8 +3319,8 @@ read from the source:
 | `MAX_STEPS` (re-exported by `settings/StepsEditor.jsx` from `utils/projectSteps.js`) | 100 steps; titles 200 graphemes / 400 UTF-8 bytes |
 | Folder name (`trackers/FolderTools.jsx`, module-private `MAX_NAME`) | 64 (trimmed, then cut to 64); a folder made from a tracker's settings or New tracker is clamped to 100 graphemes / 200 bytes instead |
 | `SECTION_IDS`, `SECTION_TITLES` (`settings/Sections.jsx`) | `details input goal checkins sharing connection more` → `Details`, `How you log it` (`Steps` for a project), `Goal`, `Check-ins`, `Sharing`, `From another app`, `More`; the Goal section's meta is `Optional` |
-| `SPACE_ONLY_YOU` (`settings/WhoFields.jsx`) | `Only you. It can't be moved out later.` (the space card's words when your own space is the only one) |
-| `ENGAGEMENT_SPACE_REASON` (`settings/WhoFields.jsx`) | `A tracker in a space can't be liked or replied to.` |
+| `SPACE_ONLY_YOU` (`settings/WhoFields.jsx`) | `Only you. It can’t be moved out later.` (the space card's words when your own space is the only one) |
+| `engagementSpaceReason(place)` (`settings/WhoFields.jsx`) | `` `A tracker in ${place \|\| SPACE_OR_GROUP} can’t be liked or replied to.` `` (`place`: `Groups.spacePlace` words); `ENGAGEMENT_SPACE_REASON` is it with no place: `A tracker in a private space or a private group can’t be liked or replied to.` |
 | `NEW_AUTO_TRACKER_PATH` (`settings/ConnectionSection.jsx`) | `/trackers/new?kind=auto` → `FlowRoute.newTracker(step: .kind, kind: .auto)` |
 | `isMine(uri, did)` (`tracker/Tracker.jsx`) | `splitAtUri(uri)?.did == did` (both non-nil): your repo, so a missing tracker is "gone", not someone else's |
 | `GONE_TITLE`, `GONE_LINE`, `UNRESOLVED` (`tracker/Tracker.jsx`, module-private) | the §7.1 state words by `why`: titles `This tracker didn’t load`, `This tracker isn’t on this device yet`, `This tracker is gone`, `This tracker wasn’t saved`; lines (offline, gone, refused) and the unresolved handle's three cards, quoted in §7.1 |
@@ -3470,7 +3503,7 @@ leak refusals) and `src/ui/tokens.css`.
   had not named (`NAME_MAX`, `PROMPT_MAX`, `DESCRIPTION_MAX`, `MAX_PICKS`,
   `SHARE_MESSAGE_MAX`, `MAX_FIELDS`, `MAX_ROLLUPS`, `blankColumn`,
   `MAX_STEPS`, the folder name limit, `SECTION_IDS`/`SECTION_TITLES`,
-  `SPACE_ONLY_YOU`, `ENGAGEMENT_SPACE_REASON`, `NEW_AUTO_TRACKER_PATH`,
+  `SPACE_ONLY_YOU`, `engagementSpaceReason`, `NEW_AUTO_TRACKER_PATH`,
   `isMine`, `useTrackerName`, `focusTimeFoot`/`focusGameFoot`,
   `useBoardControls`, `holdUndo`/`dropUndo`, `ARMED_MS`, the connection
   form's delay and list size, `segmentsFit`'s first paint, `cardStart`).

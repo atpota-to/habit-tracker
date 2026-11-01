@@ -485,19 +485,46 @@ await check('shareCompose: a draft that moved, a payload worth drawing', () => {
   ok(C.namesSpace({ subject: pulse.uri }) && !C.namesSpace({ subject: run.uri }), 'namesSpace')
 })
 
-await check('shareCompose: something in a group is in a private group, never a space (E2)', () => {
+await check('shareCompose: something in a group is in a group, never a space (E2, wave 6e L11)', () => {
   const group = `at://did:plc:rowan/space/to.atpota.tracker.group/3kcrew/did:plc:rowan/to.atpota.tracker.number/c1`
   const hosted = `at://did:plc:club/space/to.atpota.tracker.hostedGroup/self/${PREVIEW_DID}/to.atpota.tracker.number/c2`
   const blocked = (payload) => C.composeBlocker({ payload, message: 'Hi' })?.text
   const told = (payload) => (typeof C.spaceRefusedToast === 'function' ? C.spaceRefusedToast(payload) : 'no spaceRefusedToast')
   eq(blocked({ subject: group }), 'This is in a private group, so it can’t go on Bluesky.', 'a group')
-  eq(blocked({ trackerUri: hosted }), 'This is in a private group, so it can’t go on Bluesky.', 'a group host’s group')
-  eq(blocked({ subject: pulse.uri }), 'This is in a private space, so it can’t go on Bluesky.', 'your private space')
+  // An Open Social group, whose admins decide who reads it, is "a group";
+  // your own space "your private space" (spec §7).
+  eq(blocked({ trackerUri: hosted }), 'This is in a group, so it can’t go on Bluesky.', 'a group host’s group')
+  eq(blocked({ subject: pulse.uri }), 'This is in your private space, so it can’t go on Bluesky.', 'your private space')
   eq(told({ subject: group }), 'That’s in a private group, so it isn’t posted to Bluesky.', 'the toast for a group')
-  eq(told({ trackerUri: pulse.uri }), 'That’s in a private space, so it isn’t posted to Bluesky.', 'and for your private space')
+  eq(told({ trackerUri: hosted }), 'That’s in a group, so it isn’t posted to Bluesky.', 'and for a group host’s group')
+  eq(told({ trackerUri: pulse.uri }), 'That’s in your private space, so it isn’t posted to Bluesky.', 'and for your private space')
+  eq(told({ subject: group, trackerUri: hosted }), 'That’s in a group, so it isn’t posted to Bluesky.', 'groups of both kinds: a group')
+  eq(told({ subject: pulse.uri, trackerUri: group }), 'That’s in your private space or a private group, so it isn’t posted to Bluesky.', 'both places')
   eq(told({ subject: run.uri }), null, 'nothing private: no toast')
   const src = readFileSync(new URL('../src/app/Composer.jsx', import.meta.url), 'utf8')
   ok(src.includes('spaceRefusedToast(payload)') && !/private space/.test(src.replace(/\/\/.*$/gm, '')), 'the composer’s toast comes from spaceRefusedToast, with no words of its own')
+})
+
+// wave 6e L11: the place words payloadPlace (and the store's refusals) read,
+// utils/groups.js#placesWords.
+await check('groups.js#placesWords: one place, or both, a group never a space', async () => {
+  const { placesWords } = await import('../src/utils/groups.js')
+  const P = 'at://did:plc:me/space/to.atpota.tracker.personal/self'
+  const OTHER = 'at://did:plc:mira/space/to.atpota.tracker.personal/self'
+  const G = 'at://did:plc:rowan/space/to.atpota.tracker.group/3kcrew'
+  const H = 'at://did:plc:club/space/to.atpota.tracker.hostedGroup/self'
+  eq(placesWords([P]), 'your private space')
+  eq(placesWords([`${G}/did:plc:rowan/to.atpota.tracker.number/3k`]), 'a private group', 'a record’s URI reads its space')
+  eq(placesWords([H]), 'a group', 'an Open Social group')
+  eq(placesWords([G, H]), 'a group', 'groups of both kinds')
+  eq(placesWords([P, G]), 'your private space or a private group')
+  eq(placesWords([P, H]), 'your private space or a group')
+  eq(placesWords([OTHER], { me: 'did:plc:me' }), 'a private space', 'someone else’s space, the viewer given')
+  eq(placesWords([P], { me: 'did:plc:me' }), 'your private space', 'yours, the viewer given')
+  eq(placesWords([OTHER]), 'your private space', 'no viewer: read as yours, as spacePlace does')
+  eq(placesWords([]), '')
+  eq(placesWords(['at://did:plc:me/to.atpota.tracker.number/3k', null, 7]), '', 'nothing in a space')
+  eq(placesWords(G), 'a private group', 'one given bare')
 })
 
 /* ------------------------------------------------------- the composed post */

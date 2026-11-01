@@ -43,7 +43,7 @@ import Preview from '../create/Preview.jsx'
 import { CheckinsSection, DetailsSection, GoalSection, InputSection, SECTION_IDS, SECTION_TITLES } from './settings/Sections.jsx'
 import SharingSection from './settings/SharingSection.jsx'
 import ConnectionSection from './settings/ConnectionSection.jsx'
-import MoreSection from './settings/MoreSection.jsx'
+import MoreSection, { duplicateLockOf } from './settings/MoreSection.jsx'
 import { useTrackerName } from './useTrackerName.js'
 import s from './settings/Settings.module.css'
 import f from './settings/Form.module.css'
@@ -170,7 +170,9 @@ function Settings({ tracker, entries, section }) {
 
   if (!st.draft) return null
 
-  const form = { ...st.form, surface: isMobile ? 'page' : 'canvas', categoryNote: categoryNote(tracker, entries) }
+  // How you log it's lock note points to Duplicate only where More's
+  // Duplicate makes a copy (the same test: MoreSection#duplicateLockOf).
+  const form = { ...st.form, surface: isMobile ? 'page' : 'canvas', categoryNote: categoryNote(tracker, entries), canCopy: !duplicateLockOf(tracker, spaces) }
   const show = (id) => !section || section === id
   const project = st.draft.substrate === 'project'
   const storedGoal = tracker.value?.goal

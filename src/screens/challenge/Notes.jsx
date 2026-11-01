@@ -20,7 +20,10 @@
 //   - In a group closed to you (`closed`, the page's spaceStore
 //     #isSpaceClosed, or the read's own refusal), a read that didn't come
 //     back says why (spacesView#closedGroupWords), a definite no: no Try
-//     again, and no note field (the store would refuse the note).
+//     again, and no note field (the store would refuse the note). Said once
+//     on the page (spec §7): where the standings or the foot already said
+//     it (`closedSaid`), the notes say nothing of it, and with no note to
+//     show there is no Notes at all.
 //   - While the first read is on its way, a note's place (an avatar and a
 //     line, as the thread's replies have) holds the field where it lands.
 //
@@ -43,7 +46,7 @@ import { CLOSED_SPACE_CODES } from '../../constants/spaces.js'
 import ReadFailed from '../friends/ReadFailed.jsx'
 import s from './Challenge.module.css'
 
-export default function Notes({ challenge, canPost = false, readOnlyLine = '', closed = null, desk = false }) {
+export default function Notes({ challenge, canPost = false, readOnlyLine = '', closed = null, closedSaid = false, desk = false }) {
   const { online } = useSync()
   const v = challenge?.value || {}
   const space = !!spaceOf(challenge)
@@ -52,6 +55,8 @@ export default function Notes({ challenge, canPost = false, readOnlyLine = '', c
   // store says of the group (a refused board read, the cache), once this
   // read didn't come back. Its words, not "couldn't load".
   const shut = space && failed ? (CLOSED_SPACE_CODES.has(refused) ? refused : closed) || null : null
+  // The page already said the group is closed to you: not again here.
+  const said = !!shut && closedSaid
   const profiles = useProfiles([...new Set(notes.filter((n) => !n.mine && n.did).map((n) => n.did))])
   const byDid = new Map((profiles || []).map((p) => [p.did, p]))
   const [value, setValue] = useState('')
@@ -68,7 +73,7 @@ export default function Notes({ challenge, canPost = false, readOnlyLine = '', c
     return { id: n.id, name, initials: n.mine && myInitials ? myInitials : undefined, text: n.text, ...(more ? { more } : {}) }
   })
 
-  if (!poster && !rows.length && !failed) return null
+  if (!poster && !rows.length && (!failed || said)) return null
 
   const send = async (text) => {
     if (!(await post(text))) return
@@ -83,7 +88,7 @@ export default function Notes({ challenge, canPost = false, readOnlyLine = '', c
   const privacy = notesPrivacy(v, { space })
   const waits = online === false ? 'Yours goes when you’re back online.' : ''
   const trouble = shut ? (
-    <p className={s.note}>{closedGroupWords(shut)}</p>
+    said ? null : <p className={s.note}>{closedGroupWords(shut)}</p>
   ) : failed ? (
     <ReadFailed onRetry={retry} busy={retrying} offline="The notes load when you’re back online." className={s.notesFailed}>
       Couldn’t load the notes.

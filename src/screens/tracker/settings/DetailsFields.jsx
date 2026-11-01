@@ -31,14 +31,15 @@ export function NameField({ form, autoFocus = false, inputRef }) {
   )
 }
 
-export function PromptField({ form }) {
+export function PromptField({ form, inSpace = false }) {
   const { draft, patch } = form
   // The stand-in a check-in words from the name, shown as the example.
   const example = useMemo(() => questionFor({ ...shapeOf(draft), name: draft.name || namePlaceholder(draft.substrate, draft.inputMethod) }), [draft])
   // A tracker that logs itself is never asked about (step 4 and its
-  // Check-ins say so), so it has no question to word. A stored one keeps
-  // what it had: it is asked again once disconnected.
-  if (kindOf(draft) === 'auto') return null
+  // Check-ins say so), so it has no question to word; nor one in a space
+  // (`inSpace`: check-ins are public records, so none can ask about it). A
+  // stored one keeps what it had: it is asked again once disconnected.
+  if (kindOf(draft) === 'auto' || inSpace) return null
   return (
     <Field
       label="What the check-in asks"

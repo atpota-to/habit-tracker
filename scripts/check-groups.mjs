@@ -1369,7 +1369,9 @@ check('a challenge reading with nothing logged is no figure, never 0 (wave 5c it
 
 check('joining by copy into a group closed to you says one thing (wave 5c item 21)', () => {
   const src = readFileSync(new URL('../src/screens/challenge/JoinSheet.jsx', import.meta.url), 'utf8')
-  ok(/if \(!\(inSpace && isSpaceClosed\(spaceOf\(challenge\)\)\)\) pushToast\('This challenge can’t be joined with a copy\.', 'error'\)/.test(src), 'the store’s closed toast stands alone')
+  // wave 6e L1: the held test is joinCopyLockOf, which takes the closed code first (and a group host's group that takes no new tracker).
+  ok(/closed: isSpaceClosed\(space\) \}\)\s*if \(!held\) pushToast\('This challenge can’t be joined with a copy\.', 'error'\)/.test(src), 'the store’s closed toast stands alone')
+  ok(V.joinCopyLockOf({ uri: 'at://did:plc:mira/space/to.atpota.tracker.group/3abc/did:plc:mira/to.atpota.tracker.challenge/3c' }, { closed: 'not-member' })?.code === 'not-member', 'a closed group holds the copy, whatever its kind')
 })
 
 check('verify:ui (wave 5c): a board member with nothing logged is no figure and no part of the scale, on the challenge page too', () => {
@@ -1475,10 +1477,11 @@ check('a challenge in a group closed to you says why its standings and notes can
   const ch = read('src/screens/challenge/Challenge.jsx')
   ok(/const closed = space \? isSpaceClosed\(space\) : null/.test(ch), 'the page asks the spaces store whether the group is closed to you')
   ok((ch.match(/group=\{groupRow\} closed=\{closed\}/g) || []).length === 2 && (ch.match(/<Notes challenge=\{challenge\} canPost=\{canNote\} readOnlyLine=\{noteLine\} closed=\{closed\}/g) || []).length === 2, 'and tells the standings and the notes, on a phone and on desktop')
-  ok(/const shut = space && board\.error && closed \? <p className=\{s\.note\}>\{closedGroupWords\(closed\)\}<\/p> : null/.test(ch) && /const trouble = shut\n\s+\? shut/.test(ch), 'the standings say why, in place of "Couldn’t load the group’s standings." and its Try again')
+  // wave 6e L4: that test (a space, closed, its read errored, nothing of it shown) is standingsSayClosed, which the page asks too.
+  ok(/const shut = standingsSayClosed\(space, board, closed\) \? <p className=\{s\.note\}>\{closedGroupWords\(closed\)\}<\/p> : null/.test(ch) && /return !!\(space && closed && board\.error && /.test(ch) && /const trouble = shut\n\s+\? shut/.test(ch), 'the standings say why, in place of "Couldn’t load the group’s standings." and its Try again')
   const notes = read('src/screens/challenge/Notes.jsx')
   ok(/const shut = space && failed \? \(CLOSED_SPACE_CODES\.has\(refused\) \? refused : closed\) \|\| null : null/.test(notes), 'the notes take the read’s own refusal, or the page’s word')
-  ok(/const trouble = shut \? \(\s*<p className=\{s\.note\}>\{closedGroupWords\(shut\)\}<\/p>\s*\) : failed \? \(/.test(notes), 'and say why in place of "Couldn’t load the notes." and its Try again')
+  ok(/const trouble = shut \? \(\s*said \? null : <p className=\{s\.note\}>\{closedGroupWords\(shut\)\}<\/p>\s*\) : failed \? \(/.test(notes), 'and say why in place of "Couldn’t load the notes." and its Try again (unless the page already did: wave 6e L4)')
   ok(/const poster = canPost && !signedOut && !shut/.test(notes) && /readOnlyLine && !signedOut && !shut &&/.test(notes), 'with no note field and no "Join it to add a note."')
 })
 
@@ -1507,7 +1510,7 @@ check('wave 6c G1: Duplicate makes no copy in a group opened to anyone, nor in o
   eq(typeof V.copyLockOf, 'function', 'spacesView words the lock')
   eq(V.copyLockOf(inHosted(), row({ open: true })), { code: 'open', line: 'Its group is open to anyone, so a copy can’t be made there.' }, 'opened to anyone')
   eq(V.copyLockOf(inHosted(), row({ private: true })), null, 'a group that keeps it private takes the copy')
-  eq(V.copyLockOf(inHosted(), null), null, 'a row not known yet holds nothing here')
+  eq(V.copyLockOf(inHosted(), null), null, 'a row not known yet holds nothing here (unless the caller says writableGroups doesn’t offer it: check-trackers, verify:screens)')
   eq(V.copyLockOf(inHosted(), row({ open: true, uri: 'at://did:plc:other/space/to.atpota.tracker.hostedGroup/self' })), null, 'another group’s row says nothing of this one')
   eq(V.copyLockOf(inGroup(null), { kind: 'own', open: true }), null, 'a group this app made is never open to anyone')
   eq(V.copyLockOf(inPersonal(null), row({ open: true })), null, 'your own space')
@@ -1535,7 +1538,8 @@ check('wave 6c G3: your groups’ listing out says so under the rows there are, 
   const src = readFileSync(new URL('../src/screens/groups/Groups.jsx', import.meta.url), 'utf8')
   ok(/const short = shows === 'list' \? groupsListShort\(\{ count: groups\.length, listing \}\) : null/.test(src), 'Private groups asks under its rows')
   ok(/<ReadFailed onRetry=\{retry\} busy=\{retrying\} offline=\{short\.offline\} className=\{s\.line\}>\s*\{short\.online\}/.test(src), 'with Try again, the same read again')
-  ok(/groupsOut=\{showGroups \? challengesGroupsShort\(listing\) : ''\}/.test(src), 'Your challenges is told')
+  // verify:screens (wave 6e L6): told wherever the listing is out, not only where groups show (see below).
+  ok(/groupsOut=\{challengesGroupsShort\(listing\)\}/.test(src), 'Your challenges is told')
   ok(/\) : !items\.length && short \? \(\s*short\s*\) : items\.length \?/.test(src), 'and says it in place of "No challenges yet"')
 })
 
@@ -1583,6 +1587,161 @@ check('wave 6d K1: where something in a space is, in a sentence’s words, never
   const hosted = { uri: `${hostedUri}/${ME}/to.atpota.tracker.number/h`, space: hostedUri, value: { name: 'Hill climbs', visibility: 'unlisted' } }
   eq(G.takePartWords(hosted, { where: 'public' }, spaceOfT).description, 'Hill climbs is in a group, so a new one set up the same way counts for you.')
   eq(G.takePartWords(hosted, { where: 'group', group: ownUri() }, spaceOfT).description, 'Hill climbs is in another group, so a new one set up the same way counts for you in the group.')
+})
+
+check('wave 6e L12: a row refused version, app-refused or a host’s unknown-host says it can’t be opened here, as its sort puts it with the closed ones', () => {
+  const own = { uri: ownUri('did:plc:mira'), kind: 'own', mine: false, members: 3 }
+  const hosted = { uri: hostedUri, kind: 'hosted', handle: HANDLE, added: true, private: true, known: true }
+  for (const code of ['version', 'app-refused', 'unknown-host']) {
+    eq(V.groupClosedLine(code), 'Can’t be opened here', `${code}: its row's few words`)
+    eq(V.rowClosedCode({ ...own, refused: code }), code, `${code}: an app-made group's own refusal`)
+    eq(V.groupListLine({ ...own, refused: code }, { members: 3, idle: true }), 'Can’t be opened here', `${code}: Groups and challenges`)
+    eq(V.spacesGroupLine({ ...own, refused: code }), 'Can’t be opened here', `${code}: Private spaces`)
+    eq(V.groupListLine({ ...hosted, refused: code }, { members: 12 }), 'Can’t be opened here', `${code}: a group host's, refused its read`)
+  }
+  eq(V.rowClosedCode({ ...hosted, hostRefused: 'unknown-host' }), 'unknown-host', 'the host’s own refusal closes a hosted row')
+  eq(V.groupListLine({ ...hosted, hostRefused: 'unknown-host' }, { members: 12 }), 'Can’t be opened here')
+  eq(V.rowClosedCode({ ...own, hostRefused: 'unknown-host' }), null, 'hostRefused is a group host’s word, never an app-made group’s')
+  eq(V.rowClosedCode({ ...own, refused: 'scope' }), null, 'scope is no closed code: the gate words it')
+  eq(V.rowClosedCode({ ...hosted, hostRefused: 'forbidden' }), null, 'a host refusal that isn’t a closed code closes nothing')
+  // Every closed code a row can sort by has its row's words, and they agree with the sort.
+  for (const code of CLOSED_SPACE_CODES_K2) {
+    ok(!!V.groupClosedLine(code), `${code} has a row line`)
+    ok(G.isClosedCode(V.rowClosedCode({ ...own, refused: code })), `${code}: rowClosedCode agrees with sortGroupRows`)
+  }
+  plainWords(V.groupClosedLine('version'), 'groupClosedLine(version)')
+})
+
+check('wave 6e L2: Private spaces’ Groups says your listing didn’t come back under the rows it has, and holds it through a read again', () => {
+  const src = readFileSync(new URL('../src/screens/settings/Spaces.jsx', import.meta.url), 'utf8')
+  ok(/const short = shows === 'list' \? groupsListShort\(\{ count: groups\.length, listing \}\) : null/.test(src), 'Groups asks under its rows, as Private groups does')
+  ok(/<ReadFailed onRetry=\{retry\} busy=\{retrying\} offline=\{short\.offline\} className=\{s\.line\}>\s*\{short\.online\}/.test(src), 'with Try again, the same read again')
+  ok(/if \(own === 'ready' \|\| own === 'error'\) settled\.current = own/.test(src) && /const listing = listingShown\(own, settled\.current\)/.test(src), 'the page draws the listing through listingShown')
+  ok(/<Groups m=\{m\} listing=\{listing\} \/>/.test(src) && !/const listing = m\.sp\?\.ownListing/.test(src), 'and Groups reads that, never the store’s own field')
+  // What it draws in each state: rows with the listing out say so; a read again keeps it.
+  eq(V.groupsListShort({ count: 2, listing: V.listingShown('loading', 'error') })?.online, 'Couldn’t load all your groups, so some may be missing.')
+  eq(V.groupsListState({ count: 0, listing: V.listingShown('loading', 'error') }), 'failed', 'no rows: Couldn’t load your groups stays while it reads again')
+})
+
+check('wave 6e L13: Home’s challenge card calls a challenge a group challenge only in a group', () => {
+  const home = readFileSync(new URL('../src/screens/home/HomeChallenge.jsx', import.meta.url), 'utf8')
+  ok(/space \? \(groupKindOf\(space\) \? 'Group challenge' : 'Private challenge'\) : v\.visibility === 'public' \? 'Public challenge' : 'Challenge'/.test(home), 'a space that isn’t a group reads "Private challenge"')
+  ok(!/\[space \? 'Group challenge' :/.test(home), 'never "Group challenge" for any space')
+  plainWords('Private challenge', 'HomeChallenge meta')
+})
+
+check('wave 6e L4: a challenge in a group closed to you says so once, and its foot offers nothing the store refuses', () => {
+  const ch = readFileSync(new URL('../src/screens/challenge/Challenge.jsx', import.meta.url), 'utf8')
+  const notes = readFileSync(new URL('../src/screens/challenge/Notes.jsx', import.meta.url), 'utf8')
+  ok(/function standingsSayClosed\(space, board, closed\) \{\s*return !!\(space && closed && board\.error && !\(board\.ranked \|\| \[\]\)\.length\)/.test(ch), 'one test of whether Standings says it')
+  ok(/const shut = standingsSayClosed\(space, board, closed\) \? <p className=\{s\.note\}>\{closedGroupWords\(closed\)\}<\/p> : null/.test(ch), 'Standings says it by that test')
+  ok(/const closedInStandings = standingsSayClosed\(space, board, closed\)/.test(ch), 'and the page asks the same')
+  // The foot: Stop on a running clock is the one write the store lets through (TrackerFoot's LockedFoot).
+  ok(/closedLockOf\(tracker\) \|\| \(closed && spaceOf\(tracker\) === space \? \{ code: closed, line: closedTrackerWords\(closed\) \} : null\)/.test(ch), 'the tracker you count it with is locked with its group')
+  ok(/const main = trackerLock && !stops \? null : act\.main/.test(ch), 'its main action is withheld, Stop aside')
+  ok(/const lockLine = trackerLock \? \[closedInStandings \? '' : trackerLock\.line, stops \? CLOSED_STOP_WORDS : ''\]\.filter\(Boolean\)\.join\(' '\) : ''/.test(ch), 'the foot says why only where Standings didn’t, and that Stop still works')
+  ok(/: trackerLock\s*\? lockLine\s*: main\?\.kind === 'unarchive'/.test(ch), 'the reason line takes it')
+  ok(/const closedSaid = closedInStandings \|\| !!lockLine/.test(ch), 'said in Standings or by the foot')
+  ok((ch.match(/closedSaid=\{closedSaid\}/g) || []).length === 2, 'both Notes (phone and desktop) are told')
+  // Notes: not again, and no empty card.
+  ok(/closed = null, closedSaid = false, desk = false \}\) \{/.test(notes), 'Notes takes closedSaid')
+  ok(/const said = !!shut && closedSaid/.test(notes), 'its own line knows')
+  ok(/if \(!poster && !rows\.length && \(!failed \|\| said\)\) return null/.test(notes), 'with nothing else to show there is no Notes')
+  ok(/shut \? \(\s*said \? null : <p className=\{s\.note\}>\{closedGroupWords\(shut\)\}<\/p>\s*\) : failed \?/.test(notes), 'and with notes it has, no second line')
+  eq(V.CLOSED_STOP_WORDS, 'Stop still works, and keeps the session on this device.', 'the Stop line, as the tracker’s page says it')
+  ok((ch.match(/notes=\{canNote && !closed\}/g) || []).length === 2, 'the standings’ privacy note names the notes only where one can be posted')
+})
+
+check('wave 6e L1: the join sheet offers no new tracker where the store would refuse one in its group, and says why beside the choices', () => {
+  eq(typeof V.joinCopyLockOf, 'function', 'spacesView words the lock')
+  const hostedSpace = 'at://did:plc:commons/space/to.atpota.tracker.hostedGroup/self'
+  const inHosted = { uri: `${hostedSpace}/did:plc:ana/to.atpota.tracker.challenge/3ch`, value: { name: 'Seed swap sprint' } }
+  const row = (patch) => ({ uri: hostedSpace, kind: 'hosted', known: true, added: true, private: false, open: false, ...patch })
+  // In the store's own refusal's words (groups.js#newTrackerGroupWords), so the sheet and the store's toast agree.
+  eq(V.joinCopyLockOf(inHosted, { group: row({ open: true }), writable: false }), { code: 'open', line: 'This group is open to anyone, so a new tracker can’t go in it.' }, 'opened to anyone (spaceStore#writableGroups keeps private ones only)')
+  eq(V.joinCopyLockOf(inHosted, { group: null, writable: false }), { code: 'unknown', line: 'This group hasn’t loaded, so a new tracker can’t go in it.' }, 'no row yet: it may turn out open, and the store refuses it')
+  eq(V.joinCopyLockOf(inHosted, { group: row({ known: false, added: false }), writable: false }).code, 'unknown', 'its host hasn’t answered for it')
+  eq(V.joinCopyLockOf(inHosted, { group: row({}), writable: false }).code, 'unknown', 'answered, but not whether anyone can read it')
+  eq(V.joinCopyLockOf(inHosted, { group: row({ private: true, added: false }), writable: false }), { code: 'not-added', line: 'This group hasn’t added [App name] yet, so a new tracker can’t go in it.' }, 'private, but this app isn’t in it')
+  eq(V.joinCopyLockOf(inHosted, { group: row({ private: true }), writable: true }), null, 'a group you can put data in takes the copy')
+  eq(V.joinCopyLockOf(inHosted, { group: row({ open: true, uri: 'at://did:plc:other/space/to.atpota.tracker.hostedGroup/self' }), writable: false }).code, 'unknown', 'another group’s row says nothing of this one')
+  for (const g of [null, row({ open: true }), row({ private: true, added: false }), row({})]) eq(V.joinCopyLockOf(inHosted, { group: g, writable: false }).line, G.newTrackerGroupWords(g), 'the store’s toast, word for word')
+  eq(V.joinCopyLockOf(inHosted, { group: row({ private: true }), writable: false, closed: 'deleted' }), { code: 'deleted', line: 'This group was deleted.' }, 'a group closed to you: its words')
+  const own = { uri: `${ownUri('did:plc:mira')}/did:plc:mira/to.atpota.tracker.challenge/3ch`, value: {} }
+  eq(V.joinCopyLockOf(own, { group: null, writable: false }), null, 'a group this app made: the store takes a copy there')
+  eq(V.joinCopyLockOf({ uri: 'at://did:plc:ana/to.atpota.tracker.challenge/3ch', value: {} }, { writable: false, closed: 'deleted' }), null, 'a public challenge')
+  for (const w of [V.JOIN_NONE_IN_GROUP, V.joinCopyLockOf(inHosted, { group: row({ open: true }) }).line]) plainWords(w, 'join lock')
+  const sheet = readFileSync(new URL('../src/screens/challenge/JoinSheet.jsx', import.meta.url), 'utf8')
+  ok(/const copyLock = inSpace \? joinCopyLockOf\(challenge, \{ group: groupRow, writable: writableGroups\(sp\)\.some\(\(g\) => g\.uri === space\), closed: isSpaceClosed\(space\) \}\) : null/.test(sheet), 'the sheet reads the lock from the group’s row and writableGroups, as the store refuses')
+  ok(/\{!copyLock && \(\s*<ChoiceCard ref=\{model\.options\.length \? undefined : firstRef\} value="copy"/.test(sheet), '"A new tracker for this" only where it may be made')
+  ok(/\{copyLock && <p className=\{s\.note\}>\{canJoin \? copyLock\.line : `\$\{copyLock\.line\} \$\{JOIN_NONE_IN_GROUP\}`\}<\/p>\}/.test(sheet), 'and the line says why, beside the choices')
+  ok(/const start = copyLock && model\.defaultValue === 'copy' \? null : model\.defaultValue/.test(sheet) && /const picked = \(choice === 'copy' && copyLock \? null : choice\) \?\? start/.test(sheet), 'a copy is never the choice there')
+  ok(/const canJoin = model\.options\.length > 0 \|\| !copyLock/.test(sheet) && /canJoin \? \(/.test(sheet) && /Close\s*<\/Button>/.test(sheet), 'nothing to count with and no copy: only Close')
+  ok(/if \(busy \|\| !picked\) return/.test(sheet), 'Join with nothing picked does nothing')
+  ok(/const held = inSpace && joinCopyLockOf\(challenge, \{ group: groupRowFor\(space\), writable: writableGroups\(\)\.some\(\(g\) => g\.uri === space\), closed: isSpaceClosed\(space\) \}\)\s*if \(!held\) pushToast/.test(sheet), 'a refusal the store toasted for its group gets no second toast')
+})
+
+check('wave 6e L6: on a first launch Your challenges waits for your groups’ first listing, never "No challenges yet" before it', () => {
+  eq(typeof V.challengesGroupsWait, 'function', 'spacesView says when it waits')
+  // The probe (a first launch with no spaces cache), then the first listing.
+  eq(V.challengesGroupsWait({ status: 'idle', listing: 'idle' }), true, 'before the spaces store asks: not known')
+  eq(V.challengesGroupsWait({ status: 'checking', listing: 'idle' }), true, 'while it asks whether spaces work')
+  eq(V.challengesGroupsWait({ status: 'checking', listing: 'loading' }), true)
+  eq(V.challengesGroupsWait({ status: 'ready', listing: 'loading' }), true, 'spaces work, your groups not listed yet (a cached device too)')
+  eq(V.challengesGroupsWait({ status: 'ready', listing: 'idle' }), true, 'a cache says they work and the listing hasn’t begun')
+  eq(V.challengesGroupsWait({ status: 'unsupported', listing: 'loading' }), true, 'a cached no is asked again: it waits for the answer')
+  eq(V.challengesGroupsWait({ status: 'ready', listing: 'ready' }), false, 'listed whole: an empty list is none')
+  eq(V.challengesGroupsWait({ status: 'unsupported', listing: 'idle' }), false, 'a definite no: nothing to list, nothing to wait for')
+  eq(V.challengesGroupsWait({ status: 'ready', listing: 'error' }), false, 'a failed listing says so instead (challengesGroupsShort)')
+  eq(V.challengesGroupsWait({ status: 'ready', listing: V.listingShown('loading', 'error') }), false, 'read again after it failed: the failure stands, never a wait')
+  eq(V.challengesGroupsWait({ status: 'ready', listing: V.listingShown('loading', 'ready') }), true, 'the shown listing decides')
+  const src = readFileSync(new URL('../src/screens/groups/Groups.jsx', import.meta.url), 'utf8')
+  ok(/groupsWait=\{challengesGroupsWait\(\{ status: sp\.status, listing \}\)\}/.test(src), 'Groups and challenges asks with the listing as it draws it')
+  ok(/const body = !items\.length && \(own !== 'known' \|\| \(groupsWait && !short\)\) \? \(\s*\s*(\/\/[^\n]*\n\s*)?<OwnUnknown own=\{own !== 'known' \? own : online === false \? 'offline' : 'wait'\} className=\{s\.unknown\} \/>/.test(src), 'an empty list waits, a row’s shape (offline, that they load once back online), in place of "No challenges yet"')
+  ok(!/groupsWait=\{showGroups/.test(src), 'not only where groups show: on a first launch none do until spaces are known to work')
+})
+
+// verify:screens (wave 6e L6): a first launch with no spaces cache whose
+// spaces check gets no answer (the PDS answers listSpaces 502) leaves the
+// spaces store 'unsupported' with no reason and the listing 'error': no
+// group row shows (showGroups false), so Your challenges must still say a
+// challenge in a group may be missing, never "No challenges yet".
+const probeFail = await (async () => {
+  const mem = new Map()
+  const had = 'localStorage' in globalThis
+  const prev = globalThis.localStorage
+  globalThis.localStorage = { getItem: (k) => (mem.has(k) ? mem.get(k) : null), setItem: (k, v) => mem.set(k, String(v)), removeItem: (k) => mem.delete(k), clear: () => mem.clear() }
+  const SS = await import('../src/state/spaceStore.js')
+  try {
+    const err = Object.assign(new Error('Upstream'), { status: 502, code: 'UpstreamFailure' })
+    const client = {
+      capabilities: { spaces: true, spacesEnv: true, spaceTypes: { personal: true, group: true, hostedGroup: false } },
+      agent: { com: { atproto: { space: { listSpaces: async () => { throw err } } } } },
+      session: { did: 'did:plc:probe7first7launch' },
+    }
+    await SS.initSpaces(client, 'did:plc:probe7first7launch')
+    const st = SS.getSpaceState()
+    return { status: st.status, reason: st.reason, ownListing: st.ownListing, showGroups: !!st.supported || st.groups.length > 0 }
+  } finally {
+    SS.resetSpaces({ forgetCache: true })
+    if (had) globalThis.localStorage = prev
+    else delete globalThis.localStorage
+  }
+})()
+check('verify:screens (wave 6e L6): a first launch whose spaces check got no answer lists no group, and Your challenges still says one may be missing', () => {
+  eq(probeFail, { status: 'unsupported', reason: null, ownListing: 'error', showGroups: false }, 'the spaces store after the probe failed for now')
+  eq(V.challengesGroupsWait({ status: probeFail.status, listing: probeFail.ownListing }), false, 'it waits for nothing more')
+  eq(V.challengesGroupsShort(probeFail.ownListing), 'A challenge in one of your groups may be missing.', 'so the line takes "No challenges yet"’s place')
+  const src = readFileSync(new URL('../src/screens/groups/Groups.jsx', import.meta.url), 'utf8')
+  ok(!/groupsOut=\{showGroups/.test(src) && /groupsOut=\{challengesGroupsShort\(listing\)\}/.test(src), 'Groups and challenges tells Your challenges even where no group shows')
+})
+
+check('verify:screens (wave 6e L1): the join sheet always joins with the card it shows checked', () => {
+  const sheet = readFileSync(new URL('../src/screens/challenge/JoinSheet.jsx', import.meta.url), 'utf8')
+  // Opened before the group's row came in (the copy held, nothing of yours to count), then the row lifts the lock:
+  // "A new tracker for this" is the default as it stands, checked, so Join isn't a button that does nothing.
+  ok(/const picked = \(choice === 'copy' && copyLock \? null : choice\) \?\? start/.test(sheet), 'nothing chosen falls back to the default as it stands now')
+  ok(/<ChoiceGroup legend="Count it with" value=\{picked\} onChange=\{setChoice\}>/.test(sheet), 'and the group shows that choice')
 })
 
 console.log(`\n${passed} passed, ${failed} failed`)

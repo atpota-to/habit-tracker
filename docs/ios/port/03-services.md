@@ -2789,6 +2789,8 @@ public actor BFFClient {
   public func status() -> AuthStatus                              // getStatus
 
   public func initialize() async -> InitializeResult                       // §2.2 steps 1, 3–9 (launch; reads no URL)
+  func restoreEarly() -> (session: BFFSessionInfo, capabilities: BFFCapabilities)?   // internal: AuthSession.start step 2 (below);
+                                                                           // the saved token and the cached profile, no request
   func beginSignIn() -> SignInAttempt                                      // internal: the attempt in flight (replaces any earlier one; memory only)
   func abandonSignIn(_ attempt: SignInAttempt)                             // internal: cancel or a failed resolveAuthURL; no-op for another attempt
   func completeSignIn(callbackURL: URL, attempt: SignInAttempt) async -> InitializeResult
@@ -4044,6 +4046,7 @@ With `FRONTEND_URL=https://app.example`, `NATIVE_REDIRECT_URIS=to.atpota.tracker
 8. **`or` filter quoting**: block exclusion embeds the viewer DID unquoted in `or=(did.eq.<did>,…)`; a `did:web` with dots may parse differently in PostgREST. Keep parity or quote?
 9. **The nonce on the native redirect** (00 §8 I-10) stays open: v1 ships without it (question 1). Since this branch the backend keeps the return address's query on every redirect, success and error, so adding it is the one `isAllowedNativeRedirect` change §2.5 describes.
 10. **A native trip whose state is unknown** (an expired or spent callback with nothing to replay) still lands on `FRONTEND_URL` inside the sheet (§2.5). Accept (the person closes the sheet), or teach the callback to send an unknown-state error to a native redirect named some other way (it has no app state to read one from)?
+11. **The head gate's host** (02 §2.5, `LiveStoreServices.latestCommitRev`): the web fetches `getLatestCommit` straight from the PDS address the account's own DID document names, with none of the host rules the backend's outbound calls keep to (https on the default port, public addresses only). The port does the same (the address is the signed-in account's own host, and the answer only skips reads). Apply the backend's rules on iOS too, or keep parity?
 
 ---
 
@@ -4376,3 +4379,22 @@ in the code round as this was written (wave 6b, described here as the code
 stands): E1 (`loadGroupMembers`' `joined` past a cut writer list) landed
 while this pass ran and §2.8.2 and §5.6 follow it; E2 to E10 touch no
 service contract in this file.
+
+### 2026-11-01: final cross-check against 00, 01 and 02
+
+- §3.4 `BFFClient` lists `restoreEarly()` (the early sign-in's internal
+  restore, which `AuthSession.start` already named).
+- §3.8 `LiveStoreServices` says how it answers 02's head gate
+  (`repoPds(did:)` over `describeRepo` and `extractPdsEndpoint`, throwing on
+  a failed call; `latestCommitRev(pds:did:)` straight to the PDS with the 3 s
+  abort, `trackerStore.js:768-799`) and names `LiveSpaceStoreServices`, 02
+  §3.8's seam over `SpaceService` and `BFFClient`.
+- §6: question 5 (supporters on iOS) is marked decided (I-6, 24); new
+  question 11 (host rules for the head gate's fetch).
+- Re-checked against the code: the four deadlines
+  (`oauth-client-backend.js:212-219`), the proxy's 58 s and `clearRecords`'
+  55 s (`backend/api/oauth/proxy.js:51-55`), `/spaces/read`'s answer and
+  `READ_FAILURE_CODES` (`backend/lib/spaces.js:1094`), the 503
+  `VALIDATION_TRANSIENT_ERROR` bodies, `SPACE_LIST_LIMIT`/`MIN`/`MAX_PAGES`
+  (`spaceService.js:433-437`) and `hostedPartFrom` (:633). No em dash is
+  left in this file (five went: a heading, two list items and two comments).

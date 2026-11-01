@@ -73,7 +73,7 @@ export default function AgentSheet({ open, onClose }) {
     }
   }
 
-  const count = ready ? [agentTrackersWords(loggableTrackers(trackers).length), agentSpaceWords(spaceTrackersLeftOut(trackers).length)].filter(Boolean).join(' ') : ''
+  const count = ready ? [agentTrackersWords(loggableTrackers(trackers).length), agentSpaceWords(spaceTrackersLeftOut(trackers))].filter(Boolean).join(' ') : ''
   return (
     <ResponsiveSheet
       open={open}

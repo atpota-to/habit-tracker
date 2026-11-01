@@ -18,6 +18,7 @@ import { formatNum } from './format.js'
 import { fromStored, formatStored } from './scale.js'
 import { dayKey } from './dates.js'
 import { projectSteps } from './project.js'
+import { groupKindOf, spaceOfUri } from './spaceUri.js'
 
 /** "2 entries" / "1 entry", the count grouped like every other figure. */
 export const plural = (n, one, many) => `${formatNum(n)} ${n === 1 ? one : many}`
@@ -34,9 +35,22 @@ export function firstEntryDay(entries) {
   return Number.isNaN(dt.getTime()) ? null : dt.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
 }
 
-/** Who sees a tracker, in the spec's words: 'public', 'off your profile' or 'a private space'. */
-export function visibilityWords(tracker) {
-  if (tracker?.space) return 'a private space'
+/**
+ * Who sees a tracker, in the spec's words: 'public' or 'off your profile';
+ * in a space, where it is, as a list row says it: 'your private space',
+ * 'private group', or 'open to anyone' for a group host's group its admins
+ * opened (a group is never called a space). `group` is spaceStore's row for
+ * its space (groupRowFor) or null, read as private. The same words as
+ * spacesView#spaceRowWord, kept here because that module reaches services/
+ * and this one is read by pure modules (goalText, onboarding);
+ * scripts/check-tracker-models.mjs asserts the two agree.
+ */
+export function visibilityWords(tracker, group = null) {
+  const space = tracker?.space || spaceOfUri(tracker?.uri)
+  if (space) {
+    if (!groupKindOf(space)) return 'your private space'
+    return group?.kind === 'hosted' && group.open ? 'open to anyone' : 'private group'
+  }
   return tracker?.value?.visibility === 'public' ? 'public' : 'off your profile'
 }
 
@@ -64,10 +78,15 @@ export function settingsSummary(tracker, entries = []) {
 
 /**
  * Why a setting cannot change, with the count that fixes it: changing it
- * would re-read figures already written.
+ * would re-read figures already written. It points to Duplicate only where
+ * Duplicate makes a copy (`canCopy`): not, the caller says, where
+ * spacesView#copyLockOf holds for the tracker and its group's row (a group
+ * closed to you, or a group host's group its admins opened to anyone),
+ * where More's own line says why.
  */
-export function lockNote(count) {
-  return `Fixed once you log: ${plural(count, 'entry', 'entries')} already use it. Duplicate the tracker to start fresh.`
+export function lockNote(count, { canCopy = true } = {}) {
+  const fixed = `Fixed once you log: ${plural(count, 'entry', 'entries')} already use it.`
+  return canCopy ? `${fixed} Duplicate the tracker to start fresh.` : fixed
 }
 
 /**

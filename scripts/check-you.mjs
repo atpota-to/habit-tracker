@@ -147,12 +147,20 @@ check('no em dashes and no exclamation marks in any copy', () => {
     Y.SUPPORT_UNKNOWN_WORDS,
     Y.AGENT_ACCESS_WORDS,
     Y.agentTrackersWords(7),
-    Y.agentSpaceWords(1),
-    Y.agentSpaceWords(2),
   ]
   for (const t of texts) {
     ok(!/[—!]/.test(t), `"${t}"`)
     ok(!/\bprivate\b|\bencrypt/i.test(t), `never private or encrypted outside a space: "${t}"`)
+  }
+  // Agent access's line about trackers in spaces (wave 6e L8): it names where
+  // they are, never encrypted, and never calls a group a space.
+  const P = 'at://did:plc:me/space/to.atpota.tracker.personal/self'
+  const G = 'at://did:plc:rowan/space/to.atpota.tracker.group/3kcrew'
+  const H = 'at://did:plc:club/space/to.atpota.tracker.hostedGroup/self'
+  const at = (sp, r) => ({ space: sp, uri: `${sp}/did:plc:me/to.atpota.tracker.number/${r}` })
+  for (const t of [Y.agentSpaceWords(1), Y.agentSpaceWords(2), Y.agentSpaceWords([at(P, 'a')]), Y.agentSpaceWords([at(G, 'a'), at(H, 'b')]), Y.agentSpaceWords([at(P, 'a'), at(H, 'b')])]) {
+    ok(!/[—!']/.test(t) && !/\bencrypt/i.test(t), `"${t}"`)
+    ok(!/\bin a space\b|\bspaces\b/.test(t), `never "a space" for where a tracker may be in a group: "${t}"`)
   }
 })
 
@@ -431,9 +439,27 @@ check('agent access names how many trackers the instructions cover', () => {
   eq(Y.agentTrackersWords(7), 'They name the 7 trackers you log by hand.')
   eq(Y.agentTrackersWords(1), 'They name the one tracker you log by hand.')
   eq(Y.agentTrackersWords(0), '', 'none: no reading')
-  eq(Y.agentSpaceWords(2), 'Your 2 trackers in a space aren’t in them, because what an agent logs is public.')
-  eq(Y.agentSpaceWords(1), 'Your tracker in a space isn’t in them, because what an agent logs is public.')
   eq(Y.agentSpaceWords(0), '', 'none in a space: no line')
+  // wave 6e L8: by where they are (utils/groups.js#spacePlace), a group never
+  // called a space; a bare count, the places unknown, true of each.
+  eq(Y.agentSpaceWords(2), 'Your 2 trackers in your private space or groups aren’t in them, because what an agent logs is public.')
+  eq(Y.agentSpaceWords(1), 'Your tracker in your private space or a group isn’t in them, because what an agent logs is public.')
+  const P = 'at://did:plc:me/space/to.atpota.tracker.personal/self'
+  const G = 'at://did:plc:rowan/space/to.atpota.tracker.group/3kcrew'
+  const G2 = 'at://did:plc:imani/space/to.atpota.tracker.group/3kswim'
+  const H = 'at://did:plc:club/space/to.atpota.tracker.hostedGroup/self'
+  const at = (sp, r) => ({ space: sp, uri: `${sp}/did:plc:me/to.atpota.tracker.number/${r}` })
+  const tail = 'in them, because what an agent logs is public.'
+  eq(Y.agentSpaceWords([at(P, 'a')]), `Your tracker in your private space isn’t ${tail}`, 'one, in your own')
+  eq(Y.agentSpaceWords([at(G, 'a')]), `Your tracker in a private group isn’t ${tail}`, 'one, in a group this app made')
+  eq(Y.agentSpaceWords([at(H, 'a')]), `Your tracker in a group isn’t ${tail}`, 'one, in an Open Social group (spec §7)')
+  eq(Y.agentSpaceWords([{ uri: `${G}/did:plc:me/to.atpota.tracker.number/x` }]), `Your tracker in a private group isn’t ${tail}`, 'read from its URI')
+  eq(Y.agentSpaceWords([at(P, 'a'), at(P, 'b')]), `Your 2 trackers in your private space aren’t ${tail}`, 'several in your own')
+  eq(Y.agentSpaceWords([at(G, 'a'), at(G, 'b')]), `Your 2 trackers in a private group aren’t ${tail}`, 'several in one group')
+  eq(Y.agentSpaceWords([at(G, 'a'), at(G2, 'b'), at(H, 'c')]), `Your 3 trackers in groups aren’t ${tail}`, 'several in several groups')
+  eq(Y.agentSpaceWords([at(P, 'a'), at(H, 'b')]), `Your 2 trackers in your private space and a group aren’t ${tail}`, 'your own and one group')
+  eq(Y.agentSpaceWords([at(P, 'a'), at(G, 'b'), at(H, 'c')]), `Your 3 trackers in your private space and groups aren’t ${tail}`, 'your own and groups')
+  eq(Y.agentSpaceWords([]), '', 'an empty list: no line')
 })
 
 check('agent access never names a tracker in a space (its recipe writes public entries)', () => {

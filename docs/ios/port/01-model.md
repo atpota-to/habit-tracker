@@ -1307,7 +1307,7 @@ What the codes mean:
 `notEncrypted` is D-8's decided wording (owner, 2026-10-20; the web's constant
 since 7a9bedc). The other new lines (`ownGroupLead`, `hostedLead`,
 `hostedLookUp`, `hostedOpen`, `inviteSend`, `openUnknown`) came with the
-groups work and still wait for the owner's sign-off (00 §8). Every value uses U+2019 for its
+groups work and still wait for the owner's sign-off (00 §8 I-50). Every value uses U+2019 for its
 apostrophes and none contains a dash; copy them byte for byte (check-spaces
 asserts no other copy rewords "not encryption"). `hostedLookUp` names
 `GROUP_HOST_DEFAULT`; a screen that knows another host names it instead
@@ -3330,3 +3330,16 @@ Changed:
   `SpaceRefusal`, `HeldCode`, `SpacePolicy.personal/.group`; the leak-rule
   helpers pointed at 02's `LeakRule` (00 C-28).
 - 4.1, 5: the `Model/Spaces.swift` and `Util/SpaceURI.swift` rows.
+
+### 2026-11-01: final cross-check against 00, 02 and 03
+
+- 00 §4.1's `Model/Spaces.swift` and `Util/SpaceURI.swift` rows now use this
+  file's §4.10 names (`SpaceRefusal.closedCodes` and friends, `SpaceType.collections`,
+  `SpaceURI.groupKind`), and 00 §3.3's `RepoRecord` carries §1.4's `held`.
+- §3.15's note on the new `SPACE_COPY` lines points at 00 §8 I-50.
+- §4.5's note on the removed `TrackerDestination` names its replacement for
+  New tracker's start, 00 §3.14's `NewTrackerStart`.
+- Re-checked against the code: the 27 lexicons (24 records, 3 spaces), the
+  three declarations' `key`, `name` and `collections`, `constants/spaces.js`
+  in full (codes, policies, `SPACE_COPY`), and §1.4's held codes against
+  `trackerStore.js#heldCodeFor` (:1605) and `markHeld` (:1622) in the last code round's working tree.

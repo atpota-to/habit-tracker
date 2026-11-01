@@ -270,7 +270,7 @@ One line per export: `name(signature)`: purpose. "→" is the return.
 - `entryNames(items)` → `[{ short, long }]`.
 - `offProfileWords(off, total)` → string | undefined.
 - `cardWords(card, now)` → `{ meta, chips, notes, shown }`.
-- `spaceEngageWords(uri)` → why an entry in a space can't be liked or replied to, by where it is.
+- `spaceEngageWords(uri, viewerDid = null)` → why an entry in a space can't be liked or replied to, by where it is.
 - `cardGate(card, { viewerDid, follows, edge, own })` → `{ allowed, reason, needsEdge }`.
 - `followsNobody({ scope, followingCount, followsKnown, live })` → bool: may the Following feed say you follow nobody.
 - `mergeOwnItems(appItems, ownItems)` → items.
@@ -349,9 +349,10 @@ Standing: `daysLogged(entries, v, now, { misses })`, `standingFor({ v, status, b
 `boardMeasure(v)`, `boardSelfValue(v, { status, entries, now })`,
 `boardValue(v, status)`, `eyebrowFor({ space, open, visibility, count })`, `boardNote(v, { days })`,
 `togetherWords(rows, v)`.
-Groups: `tidTime(key)`, `groupChoices(groups)`, `groupLine({ members, together, running })`.
+Groups: `tidTime(key)`, `groupChoices(groups)`, `unreadChallengeWords(state, { online })`,
+`groupLine({ members, together, running })`.
 The two kinds (D-24): `CLOSED_CODES`, `isClosedCode(code)`, `sortGroupRows(groups)`,
-`SPACE_OR_GROUP`, `spacePlace(where)`,
+`SPACE_OR_GROUP`, `spacePlace(where)`, `placesWords(wheres, { me })`, `newTrackerGroupWords(row)`,
 `splitMembers(list, authority)` → `{ joined, pending }`, `profilesByDid(rows)`
 → `Map`, `myRecordsIn(space, store, spaceOf)` → `{ trackers, entries, other }`,
 `inviteMode(space, myDid)` → `'public'|'add'|'link'|null`,
@@ -417,7 +418,8 @@ partial })`, `heardFromRows(ranked, v, { days, hrefFor })`.
 A record you hold that this session can't write (the store's `held`):
 `heldKind(code)`, `closedTrackerWords(code)`, `CLOSED_STOP_WORDS`,
 `heldRowWords(code)`, `closedLockOf(tracker)`, `OPEN_GROUP_COPY`,
-`copyLockOf(tracker, group)`, `heldRowOf(tracker)`,
+`copyLockOf(tracker, group)`, `joinCopyLockOf(challenge, { group, writable, closed })`, `JOIN_NONE_IN_GROUP`,
+`challengesGroupsWait({ status, listing })`, `heldRowOf(tracker)`,
 `heldSpacesLine({ personal, groups })`.
 Records in a space this session can't show: `remoteSpaceWhy(reason, { group,
 own })`, `unreadSpaceWords(what, { gate, covered, group, own })`,
@@ -1103,7 +1105,7 @@ shown = chips.length > 0 || notes.length > 0
 
 ```
 no viewerDid, or lead missing, no uri, live, or milestone → { allowed: false, reason: '', needsEdge: false }
-isSpaceUri(lead.uri) → { false, spaceEngageWords(lead.uri), false }
+isSpaceUri(lead.uri) → { false, spaceEngageWords(lead.uri, viewerDid), false }
 ownerDid = card.actorDid; mode = lead.engagement || 'everyone'
 mine = !!viewerDid && ownerDid === viewerDid
 needsEdge = !mine && needsOwnerEdge(mode)       // raw mode: an unknown string needs no edge
@@ -1124,12 +1126,17 @@ and a mutuals gate whose owner→viewer edge is `false` is settled whatever
 your follows say (the plain reason). `following` never waits: your follow
 plays no part in it.
 
-**`spaceEngageWords(uri)`**: `groupKindOf(spaceOfUri(uri))` (a group of
-either kind) → `'Likes and replies aren’t available in a private group yet.'`;
-else (your own or someone's private space) → `'Likes and replies aren’t
-available in a private space yet.'` A group is never called a space.
-`cardGate` gives it for a space lead, and the thread's gate (13's
-`useThread`) words a space entry with it too.
+**`spaceEngageWords(uri, viewerDid = null)`**: `space = spaceOfUri(uri)`;
+`mine = !!viewerDid && parseSpaceUri(space)?.authority === viewerDid`;
+`where = groupKindOf(space) || mine ? spacePlace(space) : 'a private
+space'`; `` `Likes and replies aren’t available in ${where} yet.` ``. So a
+group this app made reads `a private group`, an Open Social group `a
+group`, your own private space (the viewer is its owner) `your private
+space`, and someone else's, or any private space when no viewer is given, `a
+private space`. A group is never called a space. `cardGate` gives it for a
+space lead with its `viewerDid`; the thread's gate (13's `useThread`) words
+a space entry with it too, passing no viewer (`useThread.js:171`), so your
+own private space reads `a private space` there.
 
 **`followsNobody({ scope, followingCount, followsKnown = false, live = false })`**:
 `scope === 'following' && followingCount === 0 && (!!followsKnown || !!live)`.
@@ -1341,7 +1348,7 @@ prints `0th`, `-1th`.)
 ```
 joinedBy = Map(p.value.challenge → p) for participations with a challenge (last wins)
 for c in challenges (dedupe by uri, first wins; skip without uri or value):
-    lifecycle = Challenge.lifecycle(v, now)                       // instants (fact 5)
+    lifecycle = Challenge.lifecycle(v, now)                       // local days on the date part (fact 5); `when` below still reads instants
     if ended: end = Date.parse(`${String(v.endDate).slice(0, 10)}T23:59:59`) (LOCAL); no endDate → NaN
               drop if !isFinite(end) || now - end > 7 * DAY
     space = c.space || spaceOfUri(c.uri) || null
@@ -1549,7 +1556,7 @@ DD5's row its `subtitle` under the name and `members` on the right.
 - **`rankedBoard(board)`** = `board && !board.partial ? board.ranked || [] :
   []`: the rows of a board (`useChallengeBoard`'s or `useGroupBoard`'s `{
   ranked, partial }`) that can be ranked out loud: all of them on a whole
-  board, none on one some members' servers didn't answer for. A rank, a lead
+  board, none on one read in part. A rank, a lead
   ("4.4 km to 2nd") or a total over a partial board would be over the members
   heard from only, so a screen states your own figure instead (architecture
   rule 9: a partial read is never read as everyone; `spacesView.heardFromRows`
@@ -1639,6 +1646,17 @@ passes as is.
   (the local day of the instant: en-GB `3 October`, en-US `October 3`); then
   any label still repeated is numbered `" (1)"`, `" (2)"` in order (all of
   them). `[{ value: g.uri, label }]`.
+- **`unreadChallengeWords(state, { online = true } = {})`** → `{ title,
+  subtitle }`: a row on Your challenges for one you joined whose record
+  isn't here, by `useChallengeList`'s item `state` (`groups.js:629-636`):
+  `'missing'` → `{ 'A challenge that’s gone', 'It was deleted. Open it to
+  take it off your list.' }`; `'confirm'` (in a group that isn't one of
+  yours yet, so nothing was read: its page asks Open it first, never that a
+  host didn't answer) → `{ 'A challenge you joined', 'It’s in a group you
+  haven’t opened here yet. Open it to see it.' }`; anything else → `{ 'A
+  challenge you joined', online ? 'Its host didn’t answer. Open it to try
+  again or remove it.' : 'It needs a connection to load. Open it to remove
+  it.' }`.
 - `groupLine({ members = null, together = '', running = '' })` =
   `[members ? memberWords(members) : '', together || running].filter(Boolean).join(' · ')`.
 
@@ -1672,6 +1690,24 @@ passes as is.
   `''`; else `PLACES[groupKindOf(where) || 'personal']`. A group is a group,
   never a space (spec §7); callers write `spacePlace(x) || SPACE_OR_GROUP`
   where the place may be unknown.
+- **`placesWords(wheres = [], { me = null } = {})`**: where several things
+  kept in spaces are, in one sentence's words. For each URI that parses as a
+  space (or a record in one; anything else skipped): a group this app made
+  counts `own`, an Open Social group `hosted`, any other space your own,
+  unless `me` is given and isn't its authority (someone else's: `a private
+  space`). `space = otherSpace ? 'a private space' : ownSpace ? 'your
+  private space' : ''`; `group = hosted ? 'a group' : own ? 'a private
+  group' : ''` (a private group is a group too, so both kinds read `a
+  group`); `[space, group].filter(Boolean).join(' or ')`; `''` when none is
+  in a space. 06's `shareCompose.payloadPlace` reads it.
+- **`newTrackerGroupWords(row = null)`**: why a new tracker (New tracker's,
+  a copy, a challenge's clone) can't go in an Open Social group, as the
+  tracker store's refusal says it (02's `createTracker` makes one only in a
+  group `SpaceStore.writableGroups` offers; `row` is the spaces store's row,
+  `groupRowFor`, or nil): `row.open` → `This group is open to anyone, so a
+  new tracker can’t go in it.`; `row.known && !row.added` → `This group
+  hasn’t added [App name] yet, so a new tracker can’t go in it.`; else
+  `This group hasn’t loaded, so a new tracker can’t go in it.`
 - **`splitMembers(list = [], authority = null)`** → `{ joined, pending }`:
   walk `list` (spaceStore's `membersBySpace[uri]`, `{ did, joined, owner? }`),
   skipping a missing `did` and repeats; `m.joined === false && m.did !==
@@ -2252,8 +2288,10 @@ message `widgetPostText({ title: heading, valueText, sublabel })`; embed
   `{ `Couldn’t find ${who}, so they aren’t mentioned`, `Remove ${who}` }`.
 - `overWords(b, mentions)`: not over → nil; `Too long by ${over}. A Bluesky post holds ${max} ${mentions ? 'characters, mentions included' : 'characters'}.`
 - `payloadPlace(p)`: `uris = [p.subject, p.trackerUri]` that are space URIs;
-  none → nil; any in a group of either kind (`groupKindOf(spaceOfUri(u))`) →
-  `'a private group'` (never a space); else `'a private space'`.
+  none → nil; else `Groups.placesWords(uris) || nil` (2.8): `a private
+  group` for a group this app made, `a group` for an Open Social group,
+  `your private space` for your own (what you post is yours), and the two
+  joined by ` or ` when the payload names both (never a space).
 - `spaceRefusedToast(p)`: `place = payloadPlace(p)` → `That’s in ${place}, so
   it isn’t posted to Bluesky.` or nil (the composer's toast when it is opened
   on something private: it closes and nothing is posted).
@@ -2812,10 +2850,14 @@ else (no answer) → refused = errorStatus 401 | 403 || /scope/i.test(String(err
   listing is out: a challenge in a group the store doesn't know of isn't
   read, and an empty list isn't none); else `''`.
 - `groupClosedLine(code)`: `not-member` | `closed-to-members` → `Not open to
-  you`; `deleted` → `Deleted`; `deactivated` → `Switched off`; else `''`.
-- `rowClosedCode(row = {})`: `row.refused` when `groupClosedLine` words it;
+  you`; `deleted` → `Deleted`; `deactivated` → `Switched off`;
+  `unknown-host` | `app-refused` | `version` → `HOST_REFUSED` (`Can’t be
+  opened here`); else `''`. Every code in 01's `CLOSED_SPACE_CODES` has its
+  words, so a row `sortGroupRows` puts with the closed ones says why.
+- `rowClosedCode(row = {})`: `row.refused` when it is in `CLOSED_SPACE_CODES`;
   hosted: `deactivated` → `'deactivated'`, `vouched === false` →
-  `'not-member'`; else null.
+  `'not-member'`, `hostRefused` in `CLOSED_SPACE_CODES` → that code; else
+  null.
 - Private: `unknownHosted(row) = hosted && row.known === false` (a group
   host's group it hasn't answered for: its row comes from your own listing
   alone); `HOST_DOWN = 'Its host didn’t answer'`; `HOST_REFUSED = 'Can’t be
@@ -3087,6 +3129,29 @@ say one thing.
   to anyone is never offered as a place for new data (02's `writableGroups`
   keeps private ones only, and New tracker's Which space never lists it).
   A group whose row isn't known yet holds nothing here (nil).
+- **`joinCopyLockOf(challenge, { group = null, writable = false, closed = null })`**
+  → `{ code, line }` or nil: why the join sheet offers no "A new tracker for
+  this". `joinChallengeByClone` makes the copy in the challenge's group, so:
+  no space → nil; `closed` (the spaces store's `isSpaceClosed` code) in
+  `CLOSED_SPACE_CODES` and a group → `{ closed, closedGroupWords(closed) }`;
+  not an Open Social group, or `writable` (the group is in
+  `writableGroups`) → nil; else `row = group` when its `uri` is absent or
+  the challenge's space; `code = row.open ? 'open' : row.known && !row.added
+  ? 'not-added' : 'unknown'` and `line = Groups.newTrackerGroupWords(row)`,
+  the tracker store's own refusal words (02's `createTracker`). A public
+  challenge, a group this app made and your own space are never held here,
+  short of closed.
+- **`JOIN_NONE_IN_GROUP = 'None of your trackers in the group can count for
+  it.'`**: the sheet's line after `joinCopyLockOf`'s when none of yours can
+  count either (so nothing can be joined there).
+- **`challengesGroupsWait({ status = 'idle', listing = 'idle' })`** → Bool:
+  whether Your challenges waits before it may say "No challenges yet"
+  (architecture rule 9: none read yet is not none). `status` `idle` or
+  `checking` (a first launch with no spaces cache) → true; `listing`
+  (`listingShown`'s) `loading` → true; `listing === 'idle' && status ===
+  'ready'` → true (spaces work and the listing hasn't begun); else false (a
+  listing that failed says so instead, `challengesGroupsShort`; one that
+  came back, or a definite no, waits for nothing).
 - `heldRowOf(tracker)`: a closed code outside a group → `''`; else
   `heldRowWords(tracker.held)`.
 - `heldSpacesLine({ personal = 0, groups = 0 })`: `p`, `g` = non-negative
@@ -3416,8 +3481,8 @@ public enum FriendsFeed {
     public static let ratingWords = ["Awful", "Low", "Okay", "Good", "Great"]
     public static let weekday = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]
     public static let month = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
-    public static let spaceReason = "Likes and replies aren’t available in a private space yet."          // a personal space; a group reads groupSpaceReason (spaceEngageWords)
-    public static let groupSpaceReason = "Likes and replies aren’t available in a private group yet."
+    public static let spaceReason = "Likes and replies aren’t available in a private space yet."          // someone else's personal space, or no viewer; spaceEngageWords words the rest by place
+    public static let groupSpaceReason = "Likes and replies aren’t available in a private group yet."   // a group this app made
     public static let limitedReason = "Responses are limited here."
 
     public static func itemTime(_ item: FeedItem?) -> Double?
@@ -3448,7 +3513,7 @@ public enum FriendsFeed {
     public static func cardGate(_ card: FeedCard?, viewerDid: String?, follows: (String?) -> Bool = { _ in false },
                                 edge: Bool? = nil, own: OwnRecordsState = .known) -> CardGate
     /// "…in a private group yet." for a group of either kind, else "…in a private space yet." (2.3).
-    public static func spaceEngageWords(_ uri: String?) -> String
+    public static func spaceEngageWords(_ uri: String?, viewerDid: String? = nil) -> String
     public static func followsNobody(scope: String?, followingCount: Int?, followsKnown: Bool = false, live: Bool = false) -> Bool
     public static func mergeOwnItems(_ appItems: [FeedItem], _ ownItems: [FeedItem]) -> [FeedItem]
     public static func dailyTarget(_ tracker: TrackerValue?) -> Double?     // the value: decorateAppItem has no TrackerRef to pass
@@ -3718,6 +3783,8 @@ public enum Groups {
     public static func isClosedCode(_ code: String?) -> Bool              // closedCodes.contains(code)
     public static let spaceOrGroup = "a private space or a private group" // SPACE_OR_GROUP
     public static func spacePlace(_ where: String?) -> String             // "your private space" | "a private group" | "a group" | ""
+    public static func placesWords(_ wheres: [String], me: String? = nil) -> String   // "" when none is in a space
+    public static func newTrackerGroupWords(_ row: GroupRowView?) -> String
     public static func sortGroupRows(_ groups: [GroupRowView]) -> [GroupRowView]
     public static func splitMembers(_ list: [SpaceStore.Member], authority: String?) -> (joined: [SpaceStore.Member], pending: [SpaceStore.Member])
     public static func profilesByDid<P: Sendable>(_ rows: [P], did: (P) -> String?) -> [String: P]   // first per DID wins
@@ -3732,6 +3799,7 @@ public enum Groups {
     // groups
     public static func tidTime(_ key: String?) -> Double?
     public static func groupChoices(_ groups: [(uri: String, name: String?, skey: String?)], words: DateWords) -> [GroupChoice]
+    public static func unreadChallengeWords(_ state: String?, online: Bool = true) -> (title: String, subtitle: String)   // "missing" | "confirm" | else
     public static func groupLine(members: Int? = nil, together: String = "", running: String = "") -> String
 }
 
@@ -3870,8 +3938,9 @@ public struct SpaceGateInput: Sendable, Hashable {
 public struct GroupRowView: Sendable, Hashable {
     public var uri: String?; public var kind: GroupKind?                 // 01 .own / .hosted
     public var name: String?; public var handle: String?; public var members: Int?
-    public var mine = false, joined = false, isOpen = false
-    public var added = false, stuck = false, canAdd = false, deactivated = false, hostRefused = false
+    public var mine = false, joined = false, isOpen = false, isPrivate = false   // JS `open`, `private`
+    public var added = false, stuck = false, canAdd = false, deactivated = false
+    public var hostRefused: String? = nil                               // the host's refusal code (spaceStore.js:298, as unknown-host), nil when none
     public var vouched: Bool? = nil, known: Bool? = nil                 // nil = not said
     public var membersPartial = false
     public var refused: String? = nil                                   // a refusal's raw code (01 REFUSAL_CODES, closed-to-members)
@@ -3929,6 +3998,7 @@ public enum SpacesView {
     public static func groupsListState(count: Int = 0, listing: String = "idle", hostWaits: Bool = false) -> GroupsListState
     public static func groupsListShort(count: Int = 0, listing: String = "idle") -> (online: String, offline: String)?
     public static func challengesGroupsShort(_ listing: String?) -> String
+    public static func challengesGroupsWait(status: String?, listing: String?) -> Bool
     public static func groupClosedLine(_ code: String?) -> String
     public static func rowClosedCode(_ row: GroupRowView) -> String?
     public static func spacesGroupLine(_ row: GroupRowView, hostDown: Bool = false) -> String
@@ -3981,6 +4051,8 @@ public enum SpacesView {
     public static func closedLockOf(_ t: TrackerRef?) -> ClosedLock?     // reads t.held and its space (02 RepoRecord.held)
     public static let openGroupCopy = "Its group is open to anyone, so a copy can\u{2019}t be made there."   // OPEN_GROUP_COPY
     public static func copyLockOf(_ t: TrackerRef?, group: GroupRowView? = nil) -> ClosedLock?          // code "open" for a group opened to anyone
+    public static func joinCopyLockOf(_ c: ChallengeRef?, group: GroupRowView? = nil, writable: Bool = false, closed: String? = nil) -> ClosedLock?   // closed code | "open" | "not-added" | "unknown"
+    public static let joinNoneInGroup = "None of your trackers in the group can count for it."   // JOIN_NONE_IN_GROUP
     public static func heldRowOf(_ t: TrackerRef?) -> String
     public static func heldSpacesLine(personal: Int = 0, groups: Int = 0) -> String
     // a record in a space this session can't show
@@ -4244,7 +4316,7 @@ public enum ShareCompose {
     public static func bskyPostUrl(_ uri: String?, handle: String?) -> String?
     public static func isComposable(_ p: SharePayload?) -> Bool
     public static func namesSpace(_ p: SharePayload?) -> Bool
-    public static func payloadPlace(_ p: SharePayload?) -> String?        // "a private group" | "a private space" | nil
+    public static func payloadPlace(_ p: SharePayload?) -> String?        // Groups.placesWords: "a private group" | "a group" | "your private space" | both joined by " or " | nil
     public static func spaceRefusedToast(_ p: SharePayload?) -> String?
     public static func postableMentions(_ m: [ComposeMention]) -> [ComposeMention]
     public static func draftBudget(_ message: String?, mentions: [ComposeMention], max: Int = 300) -> DraftBudget
@@ -4748,8 +4820,10 @@ cards = clusterItems(miraEvening + jonasMorning + miraMorning)
   Jonas's `run` and `stretch`, `startedAt 07:29`, `finishedAt 07:40` (local): Jonas Run 07:30 and Stretch 07:40 → 1 card,
   meta `Morning check-in · 07:40`.
 
-- `spaceEngageWords` for an entry in a group this app made, in a group host's group → `Likes and replies aren’t available in a
-  private group yet.`; in a personal space → `… in a private space yet.`; `cardGate` of a lead in a group (viewer set) →
+- `spaceEngageWords` (node, 2026-11-01) for an entry in a group this app made → `Likes and replies aren’t available in a
+  private group yet.`; in a group host's group → `… in a group yet.`; in a personal space, no viewer → `… in a private
+  space yet.`; your own personal space with you as the viewer → `… in your private space yet.`; someone else's with you
+  as the viewer → `… in a private space yet.`; `cardGate` of a lead in a group this app made (viewer set) →
   `{ false, 'Likes and replies aren’t available in a private group yet.', false }`.
 - `followsNobody({ following, 0, followsKnown })`, `({ following, 0, live })` → true; `({ following, 0 })`,
   `({ following, nil, followsKnown })`, `({ all, 0, followsKnown })` → false.
@@ -4983,6 +5057,10 @@ cards = clusterItems(miraEvening + jonasMorning + miraMorning)
   unnamed → `A private group`; two unnamed 9 days apart → `A private group, made 3 October`, `… made 12 October`;
   `[Crew t, Crew t + 1 min, Crew 'notatid']` → `["Crew, made 3 October (1)", "Crew, made 3 October (2)", "Crew"]`.
   Computed `tidTime("3l3qo2vutsw2b")` → 1725911162251; uppercase → nil.
+- `unreadChallengeWords` (node, 2026-11-01): `('missing')`, also offline → `A challenge that’s gone` / `It was deleted. Open
+  it to take it off your list.`; `('confirm')`, also offline → `A challenge you joined` / `It’s in a group you haven’t
+  opened here yet. Open it to see it.`; `('failed')`, nil → `A challenge you joined` / `Its host didn’t answer. Open it to
+  try again or remove it.`; `('failed', { online: false })` → `… / It needs a connection to load. Open it to remove it.`
 - Notes (`me = did:plc:me`): read `[mira 'Out in the rain' 10-17, me 'Week one done' 10-12, jonas '   ' 10-18]`, kept
   `[me 'Week one done' (same uri), me 'Just now' 10-18 20:20]` → texts `["Week one done", "Out in the rain", "Just now"]`, mine
   `[true, false, true]`; a space note read and kept with the same URI → 1. `noteAuthor(mine)` → `You`; `(displayName Mira Okafor)` →
@@ -5006,6 +5084,12 @@ cards = clusterItems(miraEvening + jonasMorning + miraMorning)
   `spacePlace(personal space URI)`, `('personal')` → `your private space`; `(own group URI)`, `('own')` → `a private group`;
   `(hosted group URI)`, `('hosted')` → `a group`; `('')`, nil, a public record's URI → `''`. `SPACE_OR_GROUP` →
   `a private space or a private group`.
+  `placesWords` (node, 2026-11-01): `[personal]` → `your private space`; `[own group]` → `a private group`; `[hosted]` →
+  `a group`; `[personal, own]` → `your private space or a private group`; `[personal, hosted]` → `your private space or a
+  group`; `[own, hosted]` → `a group`; `[someone else's personal]` → `your private space`, with `{ me }` not its authority
+  → `a private space`. `newTrackerGroupWords({ open })` → `This group is open to anyone, …`; `({ known, added: false })` →
+  `This group hasn’t added [App name] yet, so a new tracker can’t go in it.`; nil, `({ known, added })` → `This group
+  hasn’t loaded, so a new tracker can’t go in it.`
   `splitMembers([b true, own true owner, c false, d null, b again, (no did), own2 false], 'own2')` → joined `[own, b, d, own2]`,
   pending `[c]` (a null `joined` is with the people in it; the authority is never pending).
   `profilesByDid([{a,1}, {a,2}, {no did}, nil, {b}])` → `a → {a,1}`, `b → {b}`.
@@ -5149,9 +5233,12 @@ cards = clusterItems(miraEvening + jonasMorning + miraMorning)
   `{ready}` → none; `{count 1, error}` → list (and `groupsListShort({1, error})` → `{ online: 'Couldn’t load all your groups, so some
   may be missing.', offline: 'Your groups need a connection.' }`; `({0, error})`, `({2, ready})` → nil; `challengesGroupsShort('error')`
   → `A challenge in one of your groups may be missing.`, else `''`).
-- `groupClosedLine` → `Not open to you` (not-member, closed-to-members), `Deleted`, `Switched off`, `''` (unknown-host).
-  `rowClosedCode`: `{refused deleted}` → deleted; `{refused unknown-host}` → nil; hosted deactivated → deactivated; hosted
-  `vouched false` → not-member; own `vouched false` → nil.
+- `groupClosedLine` (node, 2026-11-01) → `Not open to you` (not-member, closed-to-members), `Deleted`, `Switched off`,
+  `Can’t be opened here` (unknown-host, app-refused, version), `''` (scope, nil).
+  `rowClosedCode`: `{refused deleted}` → deleted; `{refused unknown-host}` → unknown-host; `{refused version}` → version;
+  `{refused scope}` → nil; hosted deactivated → deactivated; hosted `vouched false` → not-member; own `vouched false` → nil;
+  hosted `hostRefused unknown-host` → unknown-host; hosted `hostRefused` another code → nil. `spacesGroupLine` of an own
+  row refused `version`, or a hosted row `hostRefused` → `Can’t be opened here`.
 - With `H = { hosted, added, known, handle riders.opensocial.fyi, name Rainshadow riders, members 12 }`: `spacesGroupLine` → own mine 3
   `Yours · 3 members`; own 3 with `membersPartial` → `You’re a member` (no count); `H` → `riders.opensocial.fyi · 12 members`; named by
   its handle → `12 members`; `known false` → `''`, with `hostDown` → `Its host didn’t answer`; `hostRefused` → `Can’t be opened here`;
@@ -5241,6 +5328,13 @@ cards = clusterItems(miraEvening + jonasMorning + miraMorning)
   tracker → nil; a stale code → nil. `heldRowOf`: the group tracker → `Its group was deleted`; the personal one → `''`; stale → `May be out
   of date`. `copyLockOf(hosted tracker, { hosted, open, uri its space })` → `{ open, Its group is open to anyone, so a copy can’t be made
   there. }`; a row for another space, a closed row, or no row → nil; a closed lock wins.
+- `joinCopyLockOf` (node, 2026-11-01): a public challenge, one in a group this app made, an Open Social group's with
+  `writable` → nil; an Open Social group's whose row is `open` → `{ open, This group is open to anyone, so a new tracker
+  can’t go in it. }`; no row → `{ unknown, This group hasn’t loaded, so a new tracker can’t go in it. }`; a row `{ private,
+  known }` not added → `{ not-added, This group hasn’t added [App name] yet, so a new tracker can’t go in it. }`; a group
+  this app made with `closed: 'deleted'` → `{ deleted, This group was deleted. }`. `challengesGroupsWait({})`,
+  `({ checking })`, `({ ready, loading })`, `({ ready, idle })` → true; `({ ready, ready })`, `({ unsupported, idle })`,
+  `({ ready, error })` → false.
 - `heldSpacesLine({})` → `''`; `({ personal 1 })` → `Your tracker in your private space shows as this device last had it.`;
   `({ groups 3 })` → `Your 3 trackers in groups show as this device last had them.`; `({1, 1})` → `Your 2 trackers in your private space
   and in groups show as this device last had them.`; `({ 2.7, -1 })` → `Your 2 trackers in your private space show as …`
@@ -5406,9 +5500,12 @@ on 2026-10-31; a test reads both from `AppWords`, so naming the app (D-14) chang
   `logCardEmbed({ Floss, streak, 3, month })` title → `3-month streak: Floss`; `accountabilityPost({ Floss, streak, figure
   { streak 1, week } })` → OG `unit=week` (`weeks` above 1), message `1-week streak on Floss.`; `logShareFigure` of a weekly
   toggle streak with entries on 12 and 18 Oct (one week) at `D(2026,9,18,20)` → `{ streak 1, streakUnit week }`.
-- `payloadPlace({ subject in a group })` → `a private group`; `({ trackerUri in a personal space })` → `a private space`; a public
-  subject → nil. `spaceRefusedToast(group subject)` → `That’s in a private group, so it isn’t posted to Bluesky.`; `({})` → nil.
-  `composeBlocker({ trackerUri in a group })` → `{ space, 'This is in a private group, so it can’t go on Bluesky.' }`.
+- `payloadPlace` (node, 2026-11-01): `({ subject in a group this app made })` → `a private group`; `({ subject in an Open
+  Social group })` → `a group`; `({ trackerUri in your personal space })` → `your private space`; a subject in your space
+  and a tracker in a group this app made → `your private space or a private group`; a public subject → nil.
+  `spaceRefusedToast(Open Social group subject)` → `That’s in a group, so it isn’t posted to Bluesky.`; `({})` → nil.
+  `composeBlocker({ trackerUri in a group this app made })` → `{ space, 'This is in a private group, so it can’t go on
+  Bluesky.' }`; in an Open Social group `This is in a group, …`; in your space `This is in your private space, …`.
 
 ### 5.18 Permalinks (`PermalinksTests`; check-tracker-models, check-shell, check-friends, computed)
 

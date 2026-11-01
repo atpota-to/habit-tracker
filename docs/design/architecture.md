@@ -238,7 +238,9 @@ timeline engine) was deleted at the swap (plan P2.11). Nothing in `app/`,
      (`spacesView#shownMemberCount`). A list of your groups says "none" only
      once `spaceStore`'s `ownListing` is `'ready'` (`spacesView#groupsListState`),
      and while that listing is out, rows shown and Your challenges each say
-     one may be missing (`#groupsListShort`, `#challengesGroupsShort`).
+     one may be missing (`#groupsListShort`, `#challengesGroupsShort`); an
+     empty Your challenges waits while the groups are first listed
+     (`#challengesGroupsWait`).
      A connected tracker whose read the cap cut writes no day it couldn't
      see (`utils/connection.js#partialReadFloor`), nothing at all for a
      distinct count or a day from another field, and then shows no figure

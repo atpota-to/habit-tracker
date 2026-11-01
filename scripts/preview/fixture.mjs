@@ -1547,6 +1547,12 @@ export { tidAt, fakeCid, dateKey, dayOf, at, plusMin, rng }
 //                        data readable by admins only (closed-to-members)
 //   with `--spaces partial`: Rowan's and Dara's servers don't answer a group
 //   read, so a board across members is missing them and says so
+//   with `--spaces unopenable` (this app can't open them, and each still
+//   holds a tracker of yours, so its page offers Delete what I wrote):
+//   Ferry crew           Imani's, her server is on a version of the alpha
+//                        this app can't read (version)
+//   Pier anglers         Open Social, on no host this app knows
+//                        (unknown-host)
 //
 // A record inside a space lives in the writer's own repo for that space, so
 // the shape is space → repo did → collection → rows, what
@@ -1608,7 +1614,11 @@ export const SPACE_POLICY = {
 //               group types; your private space still lists), and this
 //               device has no spaces cache: a launch that never learns which
 //               groups are yours (spaceStore ownListing 'error')
-export const SPACES_VARIANTS = ['invitee', 'refused', 'lookup-off', 'partial', 'unheard', 'clock', 'empty', 'returning', 'unreachable', 'unreachable-entries', 'capped', 'unconfirmed', 'queued', 'timeout', 'budget', 'cut', 'gone', 'idle', 'opened', 'own-challenge', 'unlisted']
+//   unopenable  two groups this app can't open that still hold a tracker of
+//               yours: Ferry crew (every read refused 'version') and Pier
+//               anglers (the host refuses it 'unknown-host', and so does
+//               every read); both sort with the closed groups
+export const SPACES_VARIANTS = ['invitee', 'refused', 'lookup-off', 'partial', 'unheard', 'clock', 'empty', 'returning', 'unreachable', 'unreachable-entries', 'capped', 'unconfirmed', 'queued', 'timeout', 'budget', 'cut', 'gone', 'idle', 'opened', 'own-challenge', 'unlisted', 'unopenable']
 export const SPACES_GATES = ['not-granted', 'signin-refused', 'wildcard', 'pds-off', 'scope']
 // The words that say what this launch's reads meet, never what the device
 // last saw: a returning device's seeds (spaces.mjs#returningDeviceCache,
@@ -1708,8 +1718,11 @@ export function buildSpaceFixture(did = PREVIEW_DID, now = new Date(), { variant
   const groups = []
   // `deleted`: its owner deleted it (deleteSpace tombstones it and takes
   // the owner's own repo there; the members' repos stay, unread).
-  const made = (uri, authority, type, skey, policy, list = null, { deleted = false } = {}) => {
-    spaces.push({ uri, type, skey, authority, policy, ...(deleted ? { deleted: true } : {}) })
+  // `refuse`: every read of it across members is refused with that code
+  // (a server this app can't read: 'version'; one that admits only other
+  // apps: 'app-refused'), and nothing written there is seen.
+  const made = (uri, authority, type, skey, policy, list = null, { deleted = false, refuse = null } = {}) => {
+    spaces.push({ uri, type, skey, authority, policy, ...(deleted ? { deleted: true } : {}), ...(refuse ? { refuse } : {}) })
     if (list) members[uri] = list.map((d) => ({ did: d, read: true, write: true }))
     // publishMembers: the owner's repo holds a member record per member.
     if (list && policy.publishMembers && !deleted) for (const d of list) put(uri, authority, MEMBER_NSID, d.replace('%3A', ':'), { $type: MEMBER_NSID, read: true, write: true })
@@ -2230,6 +2243,30 @@ export function buildSpaceFixture(did = PREVIEW_DID, now = new Date(), { variant
     })
     const walks = numberTrack(orchardUri, did, at(now, 36, 18), { name: 'Orchard walks', color: 'moss' })
     logDays(orchardUri, did, walks, [[36, 63], [29, 58]])
+  }
+
+  // ---- --spaces unopenable: two groups this app can't open that still hold
+  //      a tracker of yours (your PDS lists a space you wrote into, for
+  //      good): each row sorts with the closed ones and says it can't be
+  //      opened here, and each page offers Delete what I wrote.
+  if (has('unopenable')) {
+    // Imani's, on a server this app can't read yet: every read of it across
+    // members is refused 'version'. Nobody can read its name here.
+    const ferrySkey = tidAt(at(now, 30, 18).getTime())
+    const ferryUri = `at://${imani.did}/space/${SPACE_NS.group}/${ferrySkey}`
+    made(ferryUri, imani.did, SPACE_NS.group, ferrySkey, SPACE_POLICY.group, [did], { refuse: 'version' })
+    descriptor(ferryUri, imani.did, at(now, 30, 18.1), 'Ferry crew', 'The 7:10 across, every weekday.')
+    const crossings = numberTrack(ferryUri, did, at(now, 28, 19), { name: 'Crossings', inputMethod: 'counter', unit: 'crossings', scale: 0, color: 'slate' })
+    logDays(ferryUri, did, crossings, [[28, 2], [21, 2]])
+    groups.push({ key: 'ferry', name: 'Ferry crew', kind: 'own', uri: ferryUri, authority: imani.did, state: 'version', note: "Imani's, on a server this app can't read; your tracker and 2 days are still there" })
+    // An Open Social group on no host this app knows: the group host answers
+    // getGroup GroupNotFound (the backend's unknown-host, the row's
+    // hostRefused), and the backend refuses every read of it the same way.
+    const pier = 'did:plc:preview7group7pier'
+    const pierUri = hostedUriOf(pier)
+    const catches = numberTrack(pierUri, did, at(now, 26, 18), { name: 'Catches', inputMethod: 'counter', unit: 'fish', scale: 0, color: 'kraft' })
+    logDays(pierUri, did, catches, [[26, 3], [19, 1]])
+    groups.push({ key: 'pier', name: 'Pier anglers', kind: 'hosted', uri: pierUri, did: pier, handle: 'pier-anglers.opensocial.fyi', state: 'unknown-host', note: 'On no host this app knows; your tracker and 2 days are still there' })
   }
 
   // ---- --spaces clock: a clock running on this device, 42 minutes in, on a

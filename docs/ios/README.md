@@ -58,14 +58,14 @@ Every spec ends with its own verification log.
    where 00 §7 or §8 records a deliberate deviation (for example C-12, C-43,
    C-45, C-60, I-41(a)); the artboards (`docs/design/artboards/png/`) are the
    ground truth for looks.
-4. Never block on an open owner question: `00-conventions.md` §8 (I-1 to I-49)
+4. Never block on an open owner question: `00-conventions.md` §8 (I-1 to I-50)
    gives each one a default the build proceeds on. I-6 and I-12 are decided
    (24 and 25 specify them). I-1, I-3 and I-4 carry the web's decisions D-8,
    D-22 and D-23, and the defaults the web has since built differently follow
    the web (each dated 2026-10-31). Two that pass 2 left open are listed
    under [Decisions for the owner](#decisions-for-the-owner): I-10 (a nonce
    on the native redirect) and I-30 (44pt ledger rows against the web's
-   37pt).
+   37pt); I-50 is the group and space copy waiting for sign-off.
 
 ### Reading order
 
@@ -153,7 +153,8 @@ summary is 00 C-96.
   migration is now `sql/026_supporters_apple.sql`, after
   `sql/025_review_fixes.sql`, and follows the web's one paying subscription
   per account and its not-loaded support sheet (24).
-- **Still open**: I-10 and I-30 ([below](#decisions-for-the-owner)). No
+- **Still open**: I-10 and I-30, and the copy in I-50
+  ([below](#decisions-for-the-owner)). No
   Swift was compiled in either pass; vectors changed in pass 2 are written,
   not run.
 
@@ -202,7 +203,12 @@ ios/
   in a space through `/oauth/proxy` (`com.atproto.space.*`,
   `com.atproto.memberspace.*`), another member's through `/spaces/read`,
   an Open Social group host only through `/groups/host`. The app never holds
-  a space credential, as it never holds an OAuth token (03 §2.4).
+  a space credential, as it never holds an OAuth token (03 §2.4). This is
+  authored on the web and off until the owner deploys it: the space
+  lexicons published and their `_lexicon` DNS record, then
+  `ENABLE_SPACES=true` on the backend (`docs/SETUP.md` §9; `GROUP_HOSTS`
+  defaults to opensocial.fyi). Until then the app, like the web, says
+  private spaces don't work here.
 - **Two server changes, nothing else.** The lexicons, the AppView tables
   and every endpoint are reused as they are, except the native redirect and
   App Store supporters (below; every file is in 00 §4.7). Apple Health needs
@@ -220,9 +226,9 @@ ios/
 so the current `isAllowedFrontend` origin check can't be extended to the
 app. 03 §2.5 specifies `NATIVE_REDIRECT_URIS`, an exact-match allowlist with
 an opaque-origin guard, and the callback change. 03 §5.15 has the Node tests
-to add (`backend/scripts/check-native-auth.mjs`). Those two sections write
-the scheme as `tracker://`; read it as `to.atpota.tracker://` throughout
-(C-15). On this branch sign-in was rewritten for spaces: `login.js` plans
+to add (`backend/scripts/check-native-auth.mjs`), both with the scheme
+`to.atpota.tracker://` (C-15). On this branch sign-in was rewritten for
+spaces: `login.js` plans
 through the pure `loginPlan`, and `callback.js` reads the app state on an
 error too and sends every failure to the trip's own return address through
 the exported `callbackFailureRedirect` (or retries once without spaces). So
@@ -412,8 +418,8 @@ needs no Swift and can land in any session, in any order.
   C-57; needed before S0.2's first build) and `export-icons.mjs` (10 §7),
   with their committed outputs. `export-tokens.mjs` waits for K1.4.
 - [ ] **S0.5** Backend: `NATIVE_REDIRECT_URIS` and its tests (03 §2.5,
-  §5.15), reading every `tracker://` there as `to.atpota.tracker://` (C-15;
-  `env.example`: `NATIVE_REDIRECT_URIS=to.atpota.tracker://oauth/callback`),
+  §5.15; `env.example`:
+  `NATIVE_REDIRECT_URIS=to.atpota.tracker://oauth/callback`, C-15),
   on this branch's `login.js#loginPlan` and `callback.js#callbackFailureRedirect`
   (one line in each handler, 00 §4.7).
   Check with `cd backend && npm install && node scripts/check-native-auth.mjs`.
@@ -661,12 +667,12 @@ across the three specs, not spec by spec (04 §4 "Depends on (other specs)",
 
 ## Decisions for the owner
 
-`00-conventions.md` §8 lists 49 (I-1 to I-49), each with options and the
+`00-conventions.md` §8 lists 50 (I-1 to I-50), each with options and the
 default the build uses until you answer; I-6 and I-12 were decided on
 2026-10-20. On 2026-10-31, I-1, I-3 and I-4 took the web's decisions (D-8,
 D-22, D-23), and I-2, I-34, I-35, I-36 and I-39 took what the web built.
 On 2026-11-01 (pass 2) the spaces and groups followed the web's D-24 and
-D-25 (00 C-96); no owner question was added. These change the most:
+D-25 (00 C-96), and I-50 was added for their copy. These change the most:
 
 - **I-12 (decided 2026-10-20) Apple Health: a clear opt-in flow (25).**
   Figures from Apple Health stay on the device unless you copy a tracker's
@@ -713,6 +719,17 @@ Two questions pass 2 could not settle from the code, both still open:
   10 §9.9 writes the 44pt pitch as 32pt cells plus 12pt between rows, a
   geometry the owner hasn't seen. **Default: 44pt (00 binds until you
   answer); the answer changes 10 or 11, not both.**
+
+And one list to agree:
+
+- **I-50 The group and space copy.** The specs quote the web's new lines
+  (`SPACE_COPY`'s six new leads, the held-change sync lines, the
+  closed-group and leak toasts, the group pages' words) as its source has
+  them; the web lists the flagged ones under "Copy waiting for sign-off" in
+  `docs/design/plan.md`. The port adds one line of its own, the not-durable
+  outbox toast "[App name] can’t keep changes on this device right now. Keep
+  it open until they’ve synced." (02 §3.5), since the web's names a browser.
+  **Default: the web's words, and that line.**
 
 ## Known risks (check these first in Xcode)
 
@@ -772,8 +789,8 @@ Things the research could not confirm without Xcode. Each spec's
   - Wrote `port/24-supporters-storekit.md` and `port/25-health-opt-in.md`,
     each with an author's pass and an adversarial pass (254 claims checked
     in the second passes, 79 corrections). 24's TrackerKit Swift ran 16
-    tests on Swift 6.4.1; its backend code passed 84 checks; `sql/025` was
-    applied twice in PGlite.
+    tests on Swift 6.4.1; its backend code passed 84 checks; its migration
+    (then numbered `sql/025`, now `sql/026`) was applied twice in PGlite.
   - Folded both into `00-conventions.md` (I-6 and I-12 decided, I-42 to
     I-49, C-83 to C-95, pitfalls 41 and 42, §4.7 for the backend, SQL and
     web files) and into this plan (S0.7, K2.10, K3.7, K3.8, N6.3a, N6.3b,
@@ -820,4 +837,14 @@ Things the research could not confirm without Xcode. Each spec's
   - This file: the status, [What pass 2 changed](#what-pass-2-changed), the
     reading order, S0.5 on this branch's sign-in, S0.7 with 026, K3.6 and
     A5.13, I-10 and I-30 as open owner questions.
+  - Final cross-check (same day) of 00 to 03 and this file against each
+    other and the code, after the last code round: 00 now holds every
+    shared type, file and rename the other three use (`RepoRecord.held`,
+    the store's refusals and its new files, the head gate's two calls, the
+    spaces store's seam on 03's types, `NewTrackerStart` for the removed
+    `TrackerDestination`), 02 follows the store's place words and its
+    refusal of a new tracker in a group a host doesn't offer, and §8 gains
+    I-50 (the copy waiting for sign-off). This file: I-50, the
+    authored-but-off state of spaces, and the scheme notes, which no longer
+    apply (03 writes `to.atpota.tracker://` throughout).
   - No Swift code in `ios/` yet.

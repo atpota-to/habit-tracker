@@ -290,8 +290,10 @@ Flags
                        budget), cut (Morning run crew's writer list stops before Rowan), gone
                        (Rowan deleted his latest Crew km day), idle (Imani logged nothing on Crew
                        400 km), opened (your Seed swaps in Commons gardeners, open to anyone),
-                       own-challenge (with refused: Lap ladder, yours, in Track club);
-                       and at most one gate: not-granted, signin-refused, wildcard (the space:*
+                       own-challenge (with refused: Lap ladder, yours, in Track club), unlisted
+                       (your groups' listing answers 502, no spaces cache), unopenable (Ferry crew,
+                       refused version, and Pier anglers, on no host the app knows, each holding a
+                       tracker of yours); and at most one gate: not-granted, signin-refused, wildcard (the space:*
                        grant), pds-off (the PDS doesn't serve spaces), scope (the PDS says the
                        grant doesn't cover it)
   --groups <mode>      the group host misbehaving (with --spaces): error (it answers 503, so a hosted
@@ -1212,7 +1214,7 @@ function resolvePath(raw, fixture, spaceFixture, social = null) {
     case 'group': {
       if (!spaceFixture) throw new Error('group:<Name> needs --spaces')
       const g = spaceFixture.groups.find((x) => lower(x.name) === lower(arg) || x.key === lower(arg))
-      if (!g) throw new Error(`No group named "${arg}" in the space fixture${spaceFixture.variant.length ? ` (--spaces ${spaceFixture.variant.join(',')})` : ''}. Have: ${spaceFixture.groups.map((x) => x.name).join(', ')} (invitee adds Sunday swim; refused adds Hill repeats, Track club, Harbour rowers, Dune runners and Orchard walkers)`)
+      if (!g) throw new Error(`No group named "${arg}" in the space fixture${spaceFixture.variant.length ? ` (--spaces ${spaceFixture.variant.join(',')})` : ''}. Have: ${spaceFixture.groups.map((x) => x.name).join(', ')} (invitee adds Sunday swim; refused adds Hill repeats, Track club, Harbour rowers, Dune runners and Orchard walkers; unopenable adds Ferry crew and Pier anglers)`)
       return groupPagePath(g.uri)
     }
     case 'sheet':

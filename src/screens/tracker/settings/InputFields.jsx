@@ -17,12 +17,16 @@ import GameEditor from './GameEditor.jsx'
 import { ConnectionDraftFields, autoUnitHint } from './ConnectionFields.jsx'
 import s from './Form.module.css'
 
-/** "Fixed once you log: 71 entries already use it." with a lock. */
-export function LockNote({ count, children }) {
+/**
+ * "Fixed once you log: 71 entries already use it." with a lock, and "Duplicate
+ * the tracker to start fresh." only where Duplicate makes a copy (`canCopy`,
+ * the form's: TrackerSettings asks More's duplicateLockOf).
+ */
+export function LockNote({ count, canCopy = true, children }) {
   return (
     <p className={s.lock}>
       <Icons.lock size={14} />
-      <span>{children || lockNote(count)}</span>
+      <span>{children || lockNote(count, { canCopy })}</span>
     </p>
   )
 }
@@ -104,7 +108,7 @@ export function HowLogged({ form }) {
         <span className={s.readValue}>{inputWords(draft)}</span>
       </div>
       {/* One that logs itself changes under From another app, not here. */}
-      {draft.connection ? <LockNote>Disconnect it under From another app to log it by hand.</LockNote> : locked && <LockNote count={locks.count} />}
+      {draft.connection ? <LockNote>Disconnect it under From another app to log it by hand.</LockNote> : locked && <LockNote count={locks.count} canCopy={form.canCopy !== false} />}
     </div>
   )
 }

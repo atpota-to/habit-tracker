@@ -43,7 +43,8 @@ export function DetailsSection({ form, withEmoji = false, folders = null, headin
     <SectionWrap bare={bare} title={SECTION_TITLES.details} headingLevel={headingLevel}>
       <Body>
         <NameField form={form} />
-        <PromptField form={form} />
+        {/* No check-in asks about a tracker in a space (folders say where it is). */}
+        <PromptField form={form} inSpace={!!folders?.inSpace} />
         <DescriptionField form={form} />
         <ColourField form={form} />
         {withEmoji && <EmojiField form={form} />}

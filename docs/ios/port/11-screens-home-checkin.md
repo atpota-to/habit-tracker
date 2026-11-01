@@ -304,7 +304,7 @@ else `.neutral`. Verified (node, `origin/main`): `bootChrome` → `shell`
   route `ScreenFallback`). Swift views don't lazy-load: drop them.
 
 Launch: a plain `LaunchScreen` in `--page` colour (white / `#131218`), no
-logo animation, so the boot view follows seamlessly.
+logo animation, so the boot view that follows it shows no change of colour.
 
 ### 2.2 Routes (`routes.jsx`, `screens.jsx`, `RecordRoute.jsx`, `nav.js`)
 
@@ -796,10 +796,11 @@ trackerUri?, firstRun?, subject?, visibility?, omitted?, omittedAll? }`.
 
 Refused before it draws (and closes at once): nothing composable
 (`isComposable`), or the payload names a space (`namesSpace`); the second
-toasts `ShareCompose.spaceRefusedToast(payload)`: `That’s in a private
-group, so it isn’t posted to Bluesky.` when what it names is in a group
-(either kind; a group is never called a space), else `That’s in a private
-space, so it isn’t posted to Bluesky.`
+toasts `ShareCompose.spaceRefusedToast(payload)`: `That’s in {place}, so
+it isn’t posted to Bluesky.`, `{place}` by where what it names is
+(`payloadPlace`, 06: `a private group` for a group this app made, `a group`
+for an Open Social group, `your private space` for your own, both joined by
+` or `; a group is never called a space).
 
 Layout (a `.large` sheet; iPad form sheet):
 
@@ -843,8 +844,8 @@ Layout (a `.large` sheet; iPad form sheet):
   public, and the people you mention are told.` · `Bluesky posts are public:
   anyone can see this one.`
 - Why Post waits (a line with the alert icon by Post, except "over", which
-  is the field's error): `This is in {a private group | a private space},
-  so it can’t go on Bluesky.` (`payloadPlace`, as the toast above) · `Sign in to post to Bluesky.` · `You’re offline. Posting needs
+  is the field's error): `This is in {place}, so it can’t go on Bluesky.`
+  (`payloadPlace`, as the toast above) · `Sign in to post to Bluesky.` · `You’re offline. Posting needs
   a connection.` · `Write something to post.` Announce once when it starts to
   wait (`blockerAnnouncement`; `Too long for a Bluesky post.` while over;
   nothing for empty).
@@ -1552,7 +1553,11 @@ scored from their repos.
 
 - Head (a button to the challenge): `RowIcon` in the challenge's colour with
   its glyph; `h2` name (`Challenge` fallback); meta `{Group challenge |
-  Public challenge | Challenge} · {13 days left}` (`ChallengeView.whenText`,
+  Private challenge | Public challenge | Challenge} · {13 days left}` (`Group
+  challenge` in a group of either kind; `Private challenge` in a space that
+  isn't a group, which only a sign-in that opens every space reads, so a
+  space is never called a group; `HomeChallenge.jsx`, wave 6e L13,
+  uncommitted when read on 2026-11-01; `ChallengeView.whenText`,
   which is nil past the window or with no window: then the kind alone, never
   a dangling ` · `).
 - Standings (`Standings compact`, label `Standings`): the top three, your row
@@ -2233,9 +2238,12 @@ the stored one.
    check-ins, the most there can be. Delete one to make another.`; `This
    check-in was deleted, on this device or another, so there’s nothing to
    save it to.` The store's own toast for a space tracker: `Trackers in
-   {place} can’t be in a check-in.`, `{place}` by where they are: `a private
-   space` (your own), `a private group`, or `a private space or a private
-   group` (02 owns the leak words).
+   {place} can’t be in a check-in.`, `{place}` by where they are
+   (`Groups.placesWords(spaces, me: did)`, 06): `your private space` (your
+   own), `a private group` (a group this app made), `a group` (an Open
+   Social group), or both joined by ` or `, and `a private space` for
+   someone else's (02 owns the leak words; `trackerStore.js#privatePlace`,
+   wave 6e L11, uncommitted when read on 2026-11-01).
 
 Leave guard: while dirty, intercept back (custom back button + swipe-back
 disabled via `.navigationBarBackButtonHidden` + own button, or
@@ -2426,7 +2434,8 @@ Body, top to bottom:
      with unit), missing required → `Fill in {Reps and Weight} to log this
      row.`, photos (new rows only; §8.3) or, in a space,
      `Journal.spacePhotosWords(space)`: `Photos can’t go in your private
-     space yet.`, in a group `Photos can’t go in a private group yet.`
+     space yet.`, in a group this app made `Photos can’t go in a private
+     group yet.`, in an Open Social group `Photos can’t go in a group yet.`
    - session (time): `Start` and `End` time pickers (minute steps), the
      duration line `{1h 06m}` (`0m`) + ` · past midnight, so it counts on the
      day it started`, category picks (tap again to clear). Seed: the session
@@ -2508,7 +2517,8 @@ function (`AmountPlan`, with `presetWrite` following it), as the web does in
   `{n} of 4. That is the most an entry holds.` / `{n} of 4. Remove one to
   save.` / offline `New photos need a connection. You can save without
   them.` / space `Photos can’t go in your private space yet.` (`Photos can’t
-  go in a private group yet.` in a group). Over-picking toasts
+  go in a private group yet.` in a group this app made, `Photos can’t go in
+  a group yet.` in an Open Social group). Over-picking toasts
   `Up to 4 images {an entry|a row}.`; an upload attempted offline throws
   `Images need a connection. Remove them or reconnect.`
 - Images are prepared on device before `uploadBlob` (NET) by `ImagePrep`,
@@ -2976,7 +2986,7 @@ every row, card and sheet in this slice.
 
 ---
 
-## 15. Known issues from `docs/design/p618-findings.md`, and where they stand
+## 15. Known issues from the P6.18 findings list (`docs/design/p618-findings.md`, retired in `c80354c`), and where they stand
 
 The web fixed most of these in P6.18 and P6.19 (#158, #159). The screen
 sections above now specify the web's fix; port from those sections, not

@@ -601,20 +601,23 @@ holds; the first card is a region of its own); padding top 32, bottom 48.
   when, kind, name }` where `kind` is `Group challenge` in a space, else
   `Challenge`, `name` the record's name else `Challenge`, and `when` is
   `Starts in 2 days` / `13 days left` / `Ends today` / `Ended`. Recompute
-  when the hour changes. **Parity trap:** this list does NOT use
-  `Groups.phaseOf`/`whenWords` (local calendar days). `lifecycle` is
-  `Challenge.challengeLifecycle` (instants: `now < Date(startDate)`, `now >
-  Date(endDate)`, and a challenge stores noon UTC), and `when` is
+  when the hour changes. **Parity trap:** `lifecycle` is
+  `Challenge.lifecycle(_:now:)` (the web's `challengeLifecycle`: local days
+  on the date part, as `Groups.phaseOf`, file 06 fact 5), but `when` does
+  NOT use `Groups.whenWords`: it is
   `ChallengeView.whenText(lifecycle, challengeWindow(v, now))` (`Starts in
   {ceil((start − now)/day)} day(s)` with the start parsed as local noon of
   its date part, `{round((end − now)/day)} day(s) left`, `Ends today` at 0,
   never `Starts tomorrow`), falling back to `Ended` for an ended one. An
   ended challenge stays while `now − (endDate's date part at local
   23:59:59) ≤ 7 days`; ties sort by end/start instant then name
-  (`localeCompare`). So at the same instant the strip can say `Ended` or
-  `Starts in 2 days` while Groups' row says `Ends today` or `Starts
-  tomorrow` (verified with node at UTC−7: end `2026-10-20T12:00Z`, now
-  `2026-10-20T17:00Z`). Port it as the web does and log it (§19.1 item 22).
+  (`localeCompare`). So at the same instant the strip can say `Starts in
+  2 days` while Groups' row says `Starts tomorrow`; the two now agree on
+  the phase, so the old `Ended` against `Ends today` no longer happens
+  (node at UTC−7, 2026-11-01: now `2026-10-20T17:00Z`; start
+  `2026-10-21T12:00Z` → `Starts in 2 days` / `Starts tomorrow`; end
+  `2026-10-20T12:00Z` → `Ends today` both; `friendsGroups.js:47-80`). Port
+  it as the web does and log it (§19.1 item 22).
 - `groups`: only when spaces are supported (`SpaceStore.supported`), both
   kinds (D-24): each row `{ uri, kind, mine, joined, added, handle, name,
   members }`. `name` (`FriendsGroups.groupName(row, labels:)`): the label
@@ -755,7 +758,7 @@ challenge page opens its join sheet once).
   after a failed first page reads it again by itself. `settled` is false
   until the scope's first read comes back; until then the feed shows its
   skeleton, never your own cards alone.
-- **Your own items in All** (OFF): TrackerKit `FeedItem.myFeedItems(trackers
+- **Your own items in All** (OFF): TrackerKit `FeedItem.mine(trackers
   not in a space, entriesByTracker, did:, handle:)` filtered to entries, a
   URI built for optimistic entries (`buildAtUri(did, entry, rkey)`),
   decorated with your name (`effectiveProfile(profile, session).displayName
@@ -913,9 +916,10 @@ Built on the DesignSystem `FeedCard` (file 10 §9.10). Inputs: the card,
   line in place of the buttons (`Only followers can respond here.`, `Only
   people the owner follows can respond here.`, `Only mutuals can respond
   here.`, `Responses are turned off here.`, in a space by where it is
-  (`FriendsFeed.spaceEngageWords(uri)`, 06: `Likes and replies aren’t
-  available in a private group yet.` in a group of either kind, else
-  `Likes and replies aren’t available in a private space yet.`); while your follows aren't `.known`
+  (`FriendsFeed.spaceEngageWords(uri, viewerDid:)`, 06: `Likes and replies
+  aren’t available in {a private group | a group | your private space | a
+  private space} yet.`: a group this app made, an Open Social group, your
+  own space, someone else's); while your follows aren't `.known`
   and the mode needs your follow, `Likes and replies wait for who you
   follow, which couldn’t be loaded.` / `Likes and replies wait for who you
   follow, which loads when you’re back online.`, file 06's
@@ -1008,9 +1012,11 @@ Built on the DesignSystem `FeedCard` (file 10 §9.10). Inputs: the card,
   itself always lets the owner in), and signed out nobody may (reason `""`:
   the thread says nothing about why). Reasons, first that applies: a running
   clock → `Still running. It files when you stop the clock.`; in a space →
-  `FriendsFeed.spaceEngageWords(uri)` (`useThread.js:171`: `Likes and
-  replies aren’t available in a private group yet.` in a group, else `Likes
-  and replies aren’t available in a private space yet.`); you blocked
+  `FriendsFeed.spaceEngageWords(uri)` with no viewer (`useThread.js:171`;
+  the inline thread shows `thread.reason` as it is, `FeedThread.jsx`):
+  `Likes and replies aren’t available in a private group yet.` in a group
+  this app made, `… in a group yet.` in an Open Social group, else `… in a
+  private space yet.`; you blocked
   the owner (and it isn't yours) → `You blocked this account, so you can’t
   like or reply.`; item not known yet → `""`; your follows not `.known`
   (the item known, the gate closed, not yours, signed in,
@@ -1612,7 +1618,7 @@ name, batched `getProfiles`; else `@handle`; else `Someone`):
 Subtitle: a reply's own words (`notificationQuote`, whitespace collapsed,
 body 400 `ink2`, two lines max), then the meta line: `New` (800 `ink`) when
 its time is after `seenAtOpen`, ` · `, and the clock `18:50`
-(`clockFor`, 24-hour). The line opens `Notifications.targetFor(n)`:
+(`clockFor`, 24-hour). The line opens `Notifications.target(n)` (the web's `targetFor`):
 follow/referral → the actor's profile (`.profile(actor: handle ?? did)`);
 invite/join or a challenge subject → `.challenge(uri:)`; like or an entry
 subject → `.activity(uri:)`; anything else → the record's permalink route
@@ -1721,7 +1727,7 @@ subject → `.activity(uri:)`; anything else → the record's permalink route
   left out) dated from this week's Monday (`weekWindow(now, now)`'s first
   day, D-18) on, at most `WEEK_LIMIT` (`WEEK_ROWS`, 1000) rows and none of
   the feeds' enrichment; their blocked pair answers nothing. The entries
-  dated this week are grouped by tracker (`FeedItem.entriesFromItems`);
+  dated this week are grouped by tracker (`FeedItem.entries(from:)`, the web's `entriesFromItems`);
   `partial` when the limit came back full (tiles then say "lately"). Any
   entry marks the AppView live; a failed read reads as no entries, not
   partial (`usePeopleWeek.js:44-50`, `feedService.js:327-369`).
@@ -2087,7 +2093,15 @@ the tab bar is hidden on this page (`.toolbarVisibility(.hidden, for:
 3. **Your challenges** (`Section`): a list labelled `Your challenges` of
    challenge rows (§6.4); a row still being read is a skeleton row; a row
    whose record isn't here is an unread row. Empty and your own records not
-   `.known`: `OwnUnknownView(own:)` (§1.4), never a guess. Empty: `EmptyState` (heading
+   `.known`: `OwnUnknownView(own:)` (§1.4), never a guess. Empty while your
+   groups aren't listed yet this session (`SpacesView.challengesGroupsWait(
+   status: SpaceStore.status, listing:)` true: whether spaces work isn't
+   known yet, a first launch with no spaces cache, or your own groups'
+   listing hasn't come back; a challenge in a group is read only once it
+   is listed), and nothing short to say: `OwnUnknownView` as well, in its
+   waiting form (`offline` when the device is offline), never `No
+   challenges yet` (`Groups.jsx#YourChallenges`'s `groupsWait`, wave 6e,
+   uncommitted when read on 2026-11-01). Empty: `EmptyState` (heading
    level 3) `No challenges yet` / `Start one with friends, or open one
    someone shares with you.` Left out here: a challenge in a space that is
    **some group row's named challenge** (`group.challenge?.uri == it.uri`,
@@ -2121,7 +2135,9 @@ the tab bar is hidden on this page (`.toolbarVisibility(.hidden, for:
    offline `Your groups need a connection.`, with the same Try again. And
    while that listing is out, Your challenges (item 3) says
    `SpacesView.challengesGroupsShort(listing)`, `A challenge in one of your
-   groups may be missing.` (a `ReadFailedLine` with no Try again of its own:
+   groups may be missing.`, whether or not the groups section shows (a first
+   launch whose spaces check got no answer shows none, and its groups
+   weren't listed either) (a `ReadFailedLine` with no Try again of its own:
    under the list when it has rows, in place of `No challenges yet` when it
    has none), since a challenge in a group the store doesn't know of isn't
    read.
@@ -2334,9 +2350,16 @@ while `capabilities.groups` is false):
 - `Open the group’s site` (secondary sm, opens Safari): a hosted group,
   `closed-to-members`, with a `url`.
 - **Delete what I wrote**: when the code closes the group to you
-  (`Groups.isClosedCode`: `not-member`, `closed-to-members`, `deleted`,
-  `deactivated`), it wasn't cleared this session (`SpaceStore.cleared[uri]`)
-  and the store holds records of yours there (`Groups.myRecordsIn(uri,
+  (`Groups.isClosedCode`, the seven `CLOSED_SPACE_CODES`: `not-member`,
+  `closed-to-members`, `deleted`, `deactivated`, `unknown-host`,
+  `app-refused`, `version`; the delete is your own PDS's
+  `clearRecords` under your own sign-in and asks nothing of the group's
+  authority or host), it wasn't cleared this session
+  (`SpaceStore.cleared[uri]`), this sign-in covers the group's space type
+  (`SpaceStore.typeCovered(type)`, the web's `spaceTypeCovered`: an Open
+  Social group needs its grant, which a server with no group hosts, the
+  usual `unknown-host`, doesn't give; `GroupPage.jsx:761-766`) and the store
+  holds records of yours there (`Groups.myRecordsIn(uri,
   store, spaceOf:)` → `{ trackers, entries, other }`, any above 0): the
   button `Delete what I wrote` (secondary sm; offline it stays in reach, a
   press toasts `Deleting it needs a connection.` (info) and the status line
@@ -2872,7 +2895,14 @@ The page fills the screen; the tab bar is hidden when there is a foot.
      days, never the template's unit: no unit, and days in words (`1 day`,
      `5 days`, the web's `homeModel.daysFmt`).
 2. **The panel** (`SolidPanel`, rising over the band, padding 20/16):
-   1. the reason line (secondary 600 `ink2`) when there is one: archived →
+   1. the reason line (secondary 600 `ink2`) when there is one, first that
+      applies: the tracker you count it with is in a group closed to you
+      (joined, not ended: `SpacesView.closedLockOf(tracker)`, else the
+      page's `SpaceStore.closedCode(space)` when the tracker is in the
+      challenge's group) → the lock line `closedTrackerWords(code)` (file
+      12 §7.4), left out when Standings already said the group is closed,
+      then ` Stop still works, and keeps the session on this device.`
+      (`CLOSED_STOP_WORDS`) when the main action is Stop; archived →
       `{tracker name} is archived. Unarchive it to log again.`; the tracker
       page's own reason (`TrackerPage.mainAction(...).reason`, e.g. "It logs
       itself from another app"); not joined, joinable, invite only →
@@ -3030,7 +3060,11 @@ needs asking again (below); never signed out (§7.15).
   Journal`, `Unarchive Run`, `{label}: {name}`. Tap: `sheet` → log sheet
   (`OverlayCenter.openLogSheet(trackerUri:)`), `start` → start the clock
   with its toast, `stop` → stop with its toast, `milestone` →
-  `toggleMilestone`, `unarchive` → `toggleArchive(tracker)`.
+  `toggleMilestone`, `unarchive` → `toggleArchive(tracker)`. With the
+  tracker in a group closed to you (above) only Stop on a clock already
+  running is offered (the store's one write there, as file 12's
+  `LockedFoot`); no other main action (`Challenge.jsx#Page`'s
+  `trackerLock`, wave 6e L4, uncommitted when read on 2026-11-01).
 - **Join** (`label`, full): not in a group closed to you, joinable (has a
   substrate, not ended, not a game), counted and your place known → not joined: `Join`; joined but the tracker is gone:
   `Join again` → the join sheet (dismissing a "You left" toast first).
@@ -3108,13 +3142,32 @@ challenge. No close button (Cancel is the way out; swipe down dismisses).
   - The default each time it opens: the first compatible tracker, else the
     copy (D-3). Focus starts on the first card (the first compatible
     tracker, else the copy), which is the default.
+  - **No copy where the store would refuse one** (wave 6e L1, uncommitted
+    when read on 2026-11-01): `SpacesView.joinCopyLockOf(challenge, group:
+    groupRowFor(space), writable: writableGroups contains space, closed:
+    SpaceStore.closedCode(space))` holds (a group closed to you; an Open
+    Social group its admins opened to anyone, one that hasn't added [App
+    name], or one whose row doesn't say yet that it is private): the copy
+    card isn't offered, and its `line` stands under the choices
+    (`newTrackerGroupWords`: `This group is open to anyone, so a new
+    tracker can’t go in it.`, `This group hasn’t added [App name] yet, so a
+    new tracker can’t go in it.`, `This group hasn’t loaded, so a new
+    tracker can’t go in it.`; closed, `closedGroupWords`). A copy picked
+    before the lock came is no pick. With no compatible tracker either,
+    nothing can be joined: no choices, no privacy sentence, the line then
+    `{line} None of your trackers in the group can count for it.`
+    (`JOIN_NONE_IN_GROUP`), and the foot is one `Close` (secondary, full).
+    The tracker store's own refusal (`createTracker`, 02) is a backstop, and
+    when it answered nil for that reason the sheet adds no second toast.
 - The one privacy sentence (`PrivacyNote(size: .md, tone: .ink)`):
   public (globe) `Groups.joinSentence(challenge)`: `Joining is public: your
   name and {November km | your km | October time | your time | your days |
   your progress} show on the board. Leave any time; what you log stays
   yours.`; in a space (lock, + not-encrypted) `Joining shows your name and
   {…} to the group’s members. Leave any time; what you log stays yours.`
-- Foot `Cancel` / `Join` (busy `Joining`).
+  Shown only where you can join.
+- Foot `Cancel` / `Join` (busy `Joining`), or `Close` alone when nothing can
+  be joined (above).
 - Join with a tracker: `joinChallenge({ challengeUri, trackerUri,
   substrate, joinedVia: "bind", displayName: session.displayName })` (OFF;
   the participant rkey is deterministic, so joining again upserts); toast
@@ -3265,15 +3318,18 @@ challenge as its subject.
 
 **View** (`Section` titled `Notes` on phone, 20 pt after the section above;
 a `Card` on iPad). Hidden when you can't post, there are none and the read
-didn't fail (a failed read keeps the card, even for someone who can't post).
+didn't fail (a failed read keeps the card, even for someone who can't post),
+and also when the only thing to say is that the group is closed to you and
+the page has said it already (`closedSaid`: Standings or the foot's reason
+line), so the fact is said once (spec §7).
 
 - Who can post: joined or owner, signed in.
 - Above the notes: a failed read in a group closed to you (the read's own
   refusal when it is one of `CLOSED_SPACE_CODES`, else the page's
   `SpaceStore.closedCode(space)`) → the note
-  `SpacesView.closedGroupWords(code)` (§7.6's words), a definite no: no Try
-  again, no note field (the store would refuse the note) and no `Join it to
-  add a note.`; any other failed read → `ReadFailedLine` `Couldn’t load the
+  `SpacesView.closedGroupWords(code)` (§7.6's words), unless the page has
+  said it (`closedSaid`), a definite no either way: no Try again, no note
+  field (the store would refuse the note) and no `Join it to add a note.`; any other failed read → `ReadFailedLine` `Couldn’t load the
   notes.` (offline `The notes load when you’re back online.`) with Try
   again (busy while `retrying`); else, while the first read is out and you
   can post, a note's place (a 32 pt circle and a 60% × 14 line, a
@@ -3885,9 +3941,13 @@ system `List`/`Form`, whose look is iOS grouped-insets, not D16).
     (`They name the one tracker you log by hand.` / `They name the {n}
     trackers you log by hand.`; empty at 0) and
     `agentSpaceWords(AgentInstructions.spaceTrackersLeftOut(trackers).count)`
-    (`Your tracker in a space isn’t in them, because what an agent logs is
-    public.` / `Your {n} trackers in a space aren’t in them, because what
-    an agent logs is public.`; empty at 0); nothing when both are empty.
+    (the count form, which words the place true of each: `Your tracker in
+    your private space or a group isn’t in them, because what an agent logs
+    is public.` / `Your {n} trackers in your private space or groups aren’t
+    in them, because what an agent logs is public.`; empty at 0; file 05
+    §2.31 for the list form, which names the places; wave 6e L8,
+    uncommitted when read on 2026-11-01, `AgentSheet.jsx:76` still passing
+    the count); nothing when both are empty.
     While the store isn't ready (inside the shell: its first load failed)
     `NotLoadedNote(what: "the instructions")` (§1.4), its Try again's
     focus target `Download SKILL.md`.
@@ -4507,12 +4567,15 @@ swap between Off and Ready under it).
   2. **Groups** (no count beside the title: the rows are the reading, and
      You's row counts only the groups you can use), in `Groups.sortGroupRows`
      order (one closed to you last), shown by
-     `SpacesView.groupsListState(count:, listing: SpaceStore.ownListing,
-     hostWaits:)` as §6.3 item 4 is: `.list` → a list labelled `Your
+     `SpacesView.groupsListState(count:, listing:, hostWaits:)` as §6.3
+     item 4 is, with `listing` = `SpacesView.listingShown(SpaceStore
+     .ownListing, settled)` (a failed listing read again stands until the
+     read answers, as on Groups and challenges): `.list` → a list labelled `Your
      groups`: title the name (else a hosted group's handle or `A group`,
      else `A private group`), subtitle `SpacesView.spacesGroupLine(row,
      hostDown: hosted.status == .error)` (closed → `Not open to you`,
-     `Deleted`, `Switched off`; a hosted group no host knows `Can’t be
+     `Deleted`, `Switched off`, or `Can’t be opened here` for `unknown-host`,
+     `app-refused` and `version`; a hosted group no host knows `Can’t be
      opened here`; one its host hasn't answered for `Its host didn’t
      answer` or nothing; a hosted group added → `{handle when not the name}
      · {n} members`; else `groupRowWords`: `Yours · 3 members`, `You’re a
@@ -4522,7 +4585,12 @@ swap between Off and Ready under it).
      → `ReadFailedLine` `Couldn’t load your groups.` / offline `Your groups
      need a connection.` with Try again (`refresh(force: true)`, busy while
      it runs); `.waiting` → `LoadingRegion` `Loading your groups` (one
-     skeleton row); `.host` → nothing; `.none` → `No groups yet.`
+     skeleton row); `.host` → nothing; `.none` → `No groups yet.` With rows
+     but your own listing out, `SpacesView.groupsListShort(count:, listing:)`
+     adds a `ReadFailedLine` under the list, `Couldn’t load all your groups,
+     so some may be missing.` / offline `Your groups need a connection.`,
+     with the same Try again (`settings/Spaces.jsx`, wave 6e L2, uncommitted
+     when read on 2026-11-01).
      Then the lookup (unless `hosted.status == .off`): a `Checkbox`
      `SpacesView.hostedLookUpTitle(host, setting: true)` (`Look up my groups
      on opensocial.fyi`), its description `lookUpWords` (`This asks
@@ -4624,7 +4692,7 @@ An empty list is "No one is blocked" only once your own records are
 
 ## 19. Known issues to fix in the port, and open questions
 
-### 19.1 Known issues (from `docs/design/p618-findings.md`, verified against the code, plus what this mapping found)
+### 19.1 Known issues (from the P6.18 findings list, `docs/design/p618-findings.md`, retired in `c80354c`; verified against the code, plus what this mapping found)
 
 Status on `origin/main` (efc5032), checked 2026-10-31: the web's P6.18
 (#158) fixed most of these with its own words, and the port takes the
@@ -4706,16 +4774,16 @@ made (I-34). Each item says which.
     `Sat`, `12 Oct`): still so on the web; see open question 4 (I-29: web
     parity).
 22. **Friends' strip and Groups disagree at a day's edge** (found in this
-    verification): `FriendsGroups.challengeEntries` uses the instant-based
-    `challengeLifecycle` and `ChallengeView.whenText`, while Groups' rows
-    and the challenge page use `Groups.phaseOf`/`whenWords` (local calendar
-    days). On a challenge's last day after noon UTC the strip reads `Ended`
-    (it stays listed for 7 more days) while Groups reads `Ends today`; the
-    day before a
-    start the strip reads `Starts in 2 days` where Groups reads `Starts
-    tomorrow` (verified with node, TZ UTC−7). Still so on the web; port
-    faithfully (I-38); the fix is to build the strip's `lifecycle` and
-    `when` from `phaseOf` and `whenWords` (owner to confirm).
+    verification, narrowed 2026-11-01): `challengeLifecycle` now reads local
+    days on the date part, as `Groups.phaseOf` does, so the strip no longer
+    reads `Ended` on a challenge's last day. Its `when` is still
+    `ChallengeView.whenText` over `challengeWindow`'s instants, while
+    Groups' rows and the challenge page use `Groups.whenWords` (local
+    calendar days): the day before a start the strip reads `Starts in 2
+    days` where Groups reads `Starts tomorrow` (node, TZ UTC−7, now
+    `2026-10-20T17:00Z`, start `2026-10-21T12:00Z`). Still so on the web;
+    port faithfully (I-38); the fix is to build the strip's `when` from
+    `whenWords` (owner to confirm).
 23. **`Add it to the your check-in`** (`groups.js#joinModel` names a
     nameless check-in `"your"`, so `checkinWords` never reaches `Add it to a
     check-in`): still so on the web; keep the name nil in the port.

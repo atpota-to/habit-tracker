@@ -317,7 +317,7 @@ accessibility tree).
                      lookup-off | partial | unheard | clock | empty | returning |
                      unreachable | unreachable-entries | capped | unconfirmed | queued |
                      timeout | budget | cut | gone | idle | opened | own-challenge |
-                     unlisted, and at most one gate: not-granted | signin-refused |
+                     unlisted | unopenable, and at most one gate: not-granted | signin-refused |
                      wildcard | pds-off | scope
 --groups <mode>      the group host misbehaving, with --spaces (below): error (it answers
                      503 to everything) | hold (no /groups/host answer before the shot) |
@@ -811,6 +811,8 @@ opens a group's page, `/friends/groups?group=<space uri>` (its file is
 | **Track club** (`refused`) | made in the app by Rowan, `at://did:plc:preview7member7rowan/space/to.atpota.tracker.group/<tid>` | he deleted it: its read is refused `deleted`, and its name is gone with his repo there; your **Track laps** tracker and two days are still in yours | `group:"Track club"`, `space:"Track laps"` |
 | **Dune runners** (`refused`) | Open Social, `dune-runners.opensocial.fyi` (`…preview7group7dune`) | switched off: the host leaves it out of your groups and answers `getGroup` with `deactivated` alone, its read is refused `deactivated`; your **Sand runs** tracker and two days are still there | `group:"Dune runners"`, `space:"Sand runs"` |
 | **Orchard walkers** (`refused`) | Open Social, `orchard-walkers.opensocial.fyi` (`…preview7group7orchard`) | you're a member, the app is added, and its admins made the app's data readable by admins only: the host still vouches for you and shows you nothing of who reads it, its read is refused `not-member`, so the page says `closed-to-members`; your **Orchard walks** tracker and two days are still there | `group:"Orchard walkers"`, `space:"Orchard walks"` |
+| **Ferry crew** (`unopenable`) | made in the app by Imani, `at://did:plc:preview7member7imani/space/to.atpota.tracker.group/<tid>` | on a server this app can't read yet: every read of it is refused `version`, so its name is never read here; your **Crossings** tracker and two days are still in your repo there | `group:"Ferry crew"`, `space:Crossings` |
+| **Pier anglers** (`unopenable`) | Open Social, `at://did:plc:preview7group7pier/space/to.atpota.tracker.hostedGroup/self` | on no host this app knows: the group host answers `getGroup` `GroupNotFound` (the row's `hostRefused` `unknown-host`) and its read is refused `unknown-host`; your **Catches** tracker and two days are still there | `group:"Pier anglers"`, `space:Catches` |
 
 The personal space, `at://<you>/space/to.atpota.tracker.personal/self`, holds
 **Resting pulse** (number · value, bpm, plum) with four days of entries (not
@@ -930,6 +932,16 @@ The words (`--spaces <words>`, comma-separated, in any order; a bare
   takes no one new, so the page offers no Join and no Invite, and has no
   foot; a join the store were asked for would be refused with its one toast,
   and nothing written.
+- `unopenable`: adds two groups this app can't open, each still holding a
+  tracker of yours (your PDS lists a space you wrote into): **Ferry crew**,
+  Imani's, whose every read is refused `version` (a server on a version of
+  the alpha this app can't read), and **Pier anglers**, an Open Social group
+  on no host this app knows (the host's `getGroup` says `GroupNotFound`, so
+  the row's `hostRefused` is `unknown-host`, and its read is refused the
+  same). Both are closed codes: on Groups and Private spaces each row sorts
+  with the closed ones and reads "Can’t be opened here"
+  (`spacesView#groupClosedLine`), each page offers Delete what I wrote, and
+  neither is offered as a place for new data.
 - `unlisted`: your PDS answers 502 (`UpstreamFailure`) to
   `com.atproto.space.listSpaces` for both group types (your private space
   still lists), and this device has no spaces cache (`spacesDeviceStorage`
@@ -996,6 +1008,7 @@ node scripts/preview/shoot.mjs --spaces opened "space:Seed swaps" --click "Add 1
 node scripts/preview/shoot.mjs --spaces unlisted "space:Crew km" /friends/groups
 node scripts/preview/shoot.mjs --spaces unlisted,lookup-off /friends/groups /settings/spaces
 node scripts/preview/shoot.mjs --spaces refused,own-challenge "space:Lap ladder" --absent Join --absent Invite
+node scripts/preview/shoot.mjs --spaces unopenable /friends/groups /settings/spaces "group:Ferry crew" "group:Pier anglers"
 ```
 
 ## `--social` (the AppView lit up)

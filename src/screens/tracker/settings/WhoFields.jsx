@@ -69,7 +69,7 @@ export function CheckinChoice({ checkins = [], device, value = [], onChange, blo
 }
 
 /** A private space's words when your own space is the only one (no groups yet, P6.10). */
-export const SPACE_ONLY_YOU = "Only you. It can't be moved out later."
+export const SPACE_ONLY_YOU = 'Only you. It can’t be moved out later.'
 
 /**
  * Who can see it. `value` is 'public', 'unlisted' or 'space'; `fallback` is
@@ -155,7 +155,7 @@ export function SpaceVisibility({ label, space = null }) {
  */
 export const engagementSpaceReason = (place = '') => `A tracker in ${place || SPACE_OR_GROUP} can’t be liked or replied to.`
 
-/** New tracker's who step (P6.10), which doesn't pass the place it picked. */
+/** In words true of each place, for a caller that doesn't know which (New tracker's who step passes the place it picked). */
 export const ENGAGEMENT_SPACE_REASON = engagementSpaceReason()
 
 /**

@@ -177,7 +177,7 @@ export default function NewTracker() {
       id: st.id,
       title: st.title,
       state,
-      value: state === 'done' ? stepValue(st.id, c.draft, { visibility: c.visibility, space: c.inSpace ? 'space' : null }) || st.hint : state === 'todo' ? st.hint : undefined,
+      value: state === 'done' ? stepValue(st.id, c.draft, { visibility: c.visibility, space: c.inSpace ? c.spaceKind || 'personal' : null }) || st.hint : state === 'todo' ? st.hint : undefined,
       onSelect: state === 'done' ? () => go(st.id) : undefined,
     }
   })

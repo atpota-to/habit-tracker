@@ -39,7 +39,8 @@ import { fieldDisplay } from './dataset.js'
 import { labelOf } from './labels.js'
 import { RESULT_WORD } from './game.js'
 import { readOccurrence } from './checkin.js'
-import { groupKindOf, isSpaceUri, spaceOfUri } from './spaceUri.js'
+import { groupKindOf, isSpaceUri, parseSpaceUri, spaceOfUri } from './spaceUri.js'
+import { spacePlace } from './groups.js'
 import { canEngage, engagementBlockedReason, FOLLOWS_UNKNOWN, likeCountWithLocal, needsOwnerEdge, needsViewerEdge } from './engagement.js'
 
 /** A person's entries this close together (minutes, same day) share a card. */
@@ -517,12 +518,17 @@ export function cardWords(card, now = new Date()) {
 }
 
 /**
- * Why an entry in a space can't be liked or replied to, by where it is: a
- * group is never called a space ('a private group'), your own or someone's
- * private space is 'a private space'.
+ * Why an entry in a space can't be liked or replied to, by where it is
+ * (utils/groups.js#spacePlace, spec §7): a group is never called a space,
+ * one this app made "a private group", an Open Social group "a group"; your
+ * own private space (`viewerDid` is its owner) "your private space", and
+ * someone else's, or any when the viewer isn't given, "a private space".
  */
-export function spaceEngageWords(uri) {
-  return groupKindOf(spaceOfUri(uri)) ? 'Likes and replies aren’t available in a private group yet.' : 'Likes and replies aren’t available in a private space yet.'
+export function spaceEngageWords(uri, viewerDid = null) {
+  const space = spaceOfUri(uri)
+  const mine = !!viewerDid && parseSpaceUri(space)?.authority === viewerDid
+  const where = groupKindOf(space) || mine ? spacePlace(space) : 'a private space'
+  return `Likes and replies aren’t available in ${where} yet.`
 }
 
 /**
@@ -541,7 +547,7 @@ export function spaceEngageWords(uri) {
 export function cardGate(card, { viewerDid = null, follows = () => false, edge = null, own = 'known' } = {}) {
   const lead = card?.lead
   if (!viewerDid || !lead || !lead.uri || lead.live || lead.type === 'milestone') return { allowed: false, reason: '', needsEdge: false }
-  if (isSpaceUri(lead.uri)) return { allowed: false, reason: spaceEngageWords(lead.uri), needsEdge: false }
+  if (isSpaceUri(lead.uri)) return { allowed: false, reason: spaceEngageWords(lead.uri, viewerDid), needsEdge: false }
   const ownerDid = card.actorDid
   const mode = lead.engagement || 'everyone'
   const mine = !!viewerDid && ownerDid === viewerDid

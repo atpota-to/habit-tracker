@@ -4,7 +4,9 @@
 // it leaves; a failure says so. A copy is made where its tracker is, so
 // Duplicate stays in reach but makes none in a group closed to you, or in
 // one a group host's admins opened to anyone (never a place for new data),
-// with the line why beside it (spacesView#copyLockOf).
+// or in any group host's group spaceStore#writableGroups doesn't offer (the
+// store refuses a new tracker there), with the line why beside it
+// (duplicateLockOf, over spacesView#copyLockOf).
 import { useId, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { Button, ResponsiveSheet } from '../../../ui'
@@ -17,10 +19,23 @@ import { plural } from '../../../utils/trackerSettings.js'
 import { copyName } from '../../../utils/trackerForm.js'
 import { SECTION_TITLES, SectionWrap } from './Sections.jsx'
 import { madeState } from '../../shared/MissingRecord.jsx'
-import { groupRowFor, useSpaces } from '../../../state/spaceStore.js'
+import { groupRowFor, useSpaces, writableGroups } from '../../../state/spaceStore.js'
 import { closedLockOf, copyLockOf } from '../../../utils/spacesView.js'
 import { groupKindOf } from '../../../utils/spaceUri.js'
 import s from './Form.module.css'
+
+/**
+ * Why Duplicate makes no copy of `tracker` (spacesView#copyLockOf), from the
+ * spaces store as `sp` has it: its group's row, and whether a group host's
+ * group is one writableGroups offers, as trackerStore#createTracker asks
+ * before it makes the copy. How you log it's lock note reads it too, so it
+ * points to Duplicate only where Duplicate makes one. null when it can.
+ */
+export function duplicateLockOf(tracker, sp) {
+  const space = spaceOf(tracker)
+  const kind = groupKindOf(space)
+  return copyLockOf(tracker, kind ? groupRowFor(space, sp) : null, { writable: kind !== 'hosted' || writableGroups(sp).some((g) => g.uri === space) })
+}
 
 /**
  * @param {{ tracker: object, entries?: object[], onLeave?: () => void }} props
@@ -43,11 +58,12 @@ export default function MoreSection({ tracker, entries = [], onLeave, headingLev
   const locked = (fn) => (lock ? () => pushToast(lock.line, 'info') : fn)
   const lockProps = lock ? { 'aria-disabled': true, 'aria-describedby': lockId } : {}
   // Duplicate's own lock: the closed group's (the line above), or a group
-  // opened to anyone, whose line sits under Duplicate and Archive (Archive
-  // only edits what is there, so it stays live).
+  // opened to anyone or otherwise not offered for new data, whose line sits
+  // under Duplicate and Archive (Archive only edits what is there, so it
+  // stays live).
   const sp = useSpaces()
   const space = spaceOf(tracker)
-  const copyLock = copyLockOf(tracker, groupKindOf(space) ? groupRowFor(space, sp) : null)
+  const copyLock = duplicateLockOf(tracker, sp)
   const copyId = useId()
   const copyProps = copyLock ? { 'aria-disabled': true, 'aria-describedby': lock ? lockId : copyId } : {}
   const onDuplicate = copyLock ? () => pushToast(copyLock.line, 'info') : () => duplicate()

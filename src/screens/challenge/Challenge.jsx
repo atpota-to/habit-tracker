@@ -31,7 +31,10 @@
 //   - the people it invites, for an invite-only public challenge;
 //   - the foot: Invite and the main log action for the tracker you count it
 //     with, named for it ("Log Run", "Start Reading"; the log sheet, or the
-//     clock), or Join (D14's sheet) when you are not in it (or the tracker
+//     clock; in a group closed to you none but Stop on a clock already
+//     running, the store's one write there, and the group's being closed is
+//     said once on the page: in Standings, else beside the foot, never again
+//     in Notes), or Join (D14's sheet) when you are not in it (or the tracker
 //     you joined with is gone); once you join, focus moves to the main
 //     action that took Join's place. Not being in it is known only once the
 //     store has loaded your challenges (hooks/useOwnRecords): until then
@@ -141,7 +144,7 @@ import { challengeInvitePayload } from '../../utils/shareText.js'
 import { levelingFromXp } from '../../utils/leveling.js'
 import { daysFmt } from '../../utils/homeModel.js'
 import { isTouchDevice } from '../../utils/device.js'
-import { closedGroupWords, heardFromRows, hostedStandingsLead, remoteSpaceWhy, spaceGate, unreadSpaceWords } from '../../utils/spacesView.js'
+import { CLOSED_STOP_WORDS, closedGroupWords, closedLockOf, closedTrackerWords, heardFromRows, hostedStandingsLead, remoteSpaceWhy, spaceGate, unreadSpaceWords } from '../../utils/spacesView.js'
 import { groupKindOf, isSpaceUri, spaceOfUri } from '../../utils/spaceUri.js'
 import { editFields, editModel, leaveModel, othersJoined } from '../../utils/challengeEdit.js'
 import {
@@ -250,6 +253,16 @@ function Foot({ main, tracker, join, canInvite, onInvite, onJoin, retry = null, 
   )
 }
 
+/**
+ * Whether Standings says a group is closed to you (`closed`, the page's
+ * spaceStore#isSpaceClosed): its board's read was refused and none of it
+ * shows. The page asks too, so the fact is said once (spec §7): the foot and
+ * Notes leave it out when Standings has said it.
+ */
+function standingsSayClosed(space, board, closed) {
+  return !!(space && closed && board.error && !(board.ranked || []).length)
+}
+
 function StandingsBlock({ challenge, board, retry = board.retry, peopleFailed = false, joined, tracker, trackerGone, counted, now, color, notes = false, live = false, group = null, closed = null, desk }) {
   const v = challenge.value || {}
   const space = spaceOf(challenge)
@@ -303,7 +316,7 @@ function StandingsBlock({ challenge, board, retry = board.retry, peopleFailed = 
     // A group closed to you (`closed`, spaceStore#isSpaceClosed: its read
     // was refused, the group deleted or switched off…): a definite no, so
     // why, and no Try again; never "couldn't load", whatever else holds.
-    const shut = space && board.error && closed ? <p className={s.note}>{closedGroupWords(closed)}</p> : null
+    const shut = standingsSayClosed(space, board, closed) ? <p className={s.note}>{closedGroupWords(closed)}</p> : null
     const trouble = shut
       ? shut
       : trackerGone
@@ -646,7 +659,21 @@ function Page({ challenge }) {
     const ctx = { trackers: store.trackers, entriesByTracker: store.entriesByTracker }
     act = mainAction(tracker, store.entriesByTracker[tracker.uri] || [], running, { ctx, now })
   }
-  const main = act.main
+  // The tracker you count it with is in a group closed to you (it is in the
+  // challenge's group): the store refuses every write to it but Stop on a
+  // clock already running (as TrackerFoot's LockedFoot), so the foot offers
+  // no other. The group being closed is said once (spec §7): in Standings
+  // when its read was refused, else here, beside what the foot withholds;
+  // Notes then leaves it out.
+  const trackerLock =
+    joined && tracker && phase !== 'ended'
+      ? closedLockOf(tracker) || (closed && spaceOf(tracker) === space ? { code: closed, line: closedTrackerWords(closed) } : null)
+      : null
+  const stops = act.main?.kind === 'stop'
+  const main = trackerLock && !stops ? null : act.main
+  const closedInStandings = standingsSayClosed(space, board, closed)
+  const lockLine = trackerLock ? [closedInStandings ? '' : trackerLock.line, stops ? CLOSED_STOP_WORDS : ''].filter(Boolean).join(' ') : ''
+  const closedSaid = closedInStandings || !!lockLine
   const join = !signedOut && !placeUnknown && !closed && open && counted && (!joined ? 'join' : trackerGone ? 'again' : null)
   const name = tracker?.value?.name || 'Your tracker'
   // Your challenges didn't load: the foot offers the store's Try again instead
@@ -669,13 +696,15 @@ function Page({ challenge }) {
     ? visitorReason
     : placeUnknown
       ? ''
-      : main?.kind === 'unarchive'
-        ? `${name} is archived. Unarchive it to log again.`
-        : !main && act.reason
-          ? act.reason
-          : !joined && open && !counted
-            ? inviteOnly
-            : ''
+      : trackerLock
+        ? lockLine
+        : main?.kind === 'unarchive'
+          ? `${name} is archived. Unarchive it to log again.`
+          : !main && act.reason
+            ? act.reason
+            : !joined && open && !counted
+              ? inviteOnly
+              : ''
   // Signed out the public bar is the foot.
   const hasFoot = !signedOut && (!!main || !!join || canInvite || askAgain)
 
@@ -892,6 +921,9 @@ function Page({ challenge }) {
   // The people in it (and whoever made it) leave notes; anyone else reads
   // them (a visitor with no line: the public bar is the way in).
   const canNote = !signedOut && (joined || owner)
+  // The standings' privacy note names the notes only where they can be
+  // posted: in a group closed to you there is no note field, and with the
+  // group's being closed said in Standings there may be no Notes at all.
   const noteLine = !canNote && !signedOut && !placeUnknown && !closed && open && counted ? 'Join it to add a note.' : ''
 
   return (
@@ -918,16 +950,16 @@ function Page({ challenge }) {
           {phone ? (
             <>
               {reasonNote}
-              <StandingsBlock challenge={challenge} board={board} retry={retryReads} peopleFailed={people.failed} joined={joined} tracker={tracker} trackerGone={trackerGone} counted={counted} now={now} color={color} notes={canNote} live={av.live && board.answered} group={groupRow} closed={closed} />
+              <StandingsBlock challenge={challenge} board={board} retry={retryReads} peopleFailed={people.failed} joined={joined} tracker={tracker} trackerGone={trackerGone} counted={counted} now={now} color={color} notes={canNote && !closed} live={av.live && board.answered} group={groupRow} closed={closed} />
               <Invited challenge={challenge} myDid={myDid} />
-              <Notes challenge={challenge} canPost={canNote} readOnlyLine={noteLine} closed={closed} />
+              <Notes challenge={challenge} canPost={canNote} readOnlyLine={noteLine} closed={closed} closedSaid={closedSaid} />
               {foot}
             </>
           ) : (
             <PageColumns>
               <MainColumn>
-                <StandingsBlock challenge={challenge} board={board} retry={retryReads} peopleFailed={people.failed} joined={joined} tracker={tracker} trackerGone={trackerGone} counted={counted} now={now} color={color} notes={canNote} live={av.live && board.answered} group={groupRow} closed={closed} desk />
-                <Notes challenge={challenge} canPost={canNote} readOnlyLine={noteLine} closed={closed} desk />
+                <StandingsBlock challenge={challenge} board={board} retry={retryReads} peopleFailed={people.failed} joined={joined} tracker={tracker} trackerGone={trackerGone} counted={counted} now={now} color={color} notes={canNote && !closed} live={av.live && board.answered} group={groupRow} closed={closed} desk />
+                <Notes challenge={challenge} canPost={canNote} readOnlyLine={noteLine} closed={closed} closedSaid={closedSaid} desk />
               </MainColumn>
               {(tracker || (!space && Array.isArray(v.allowlist) && v.allowlist.length > 0)) && (
                 // Named for what it holds: your place in it, or, with no tracker of

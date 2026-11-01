@@ -304,6 +304,7 @@ Constants: `WEEKDAYS`, `ALL_DAYS`, `SETUP_KINDS`, `PRIVACY_LINE`, `NAME_MAX`,
 | `validateDraft` | `(draft, {asked, missing, nameHint}) → {field: words}` | errors |
 | `windowCrossesMidnight` | `(w) → bool` | to < from |
 | `notAskedWhy` | `(tracker) → string` | why a tracker isn't asked |
+| `spaceCheckinsWords` | `(where) → string` | why no check-in can ask about a tracker in a space, by where it is (a tracker's settings and New tracker's who step) |
 | `trackerChoices` | `(trackers, included) → rows` | pickable trackers |
 | `orderRows` | `(list, trackersByUri) → rows` | the ask order shown |
 | `trackerCounts` | `(list, trackersByUri) → {asked, missing}` | counts for validation |
@@ -803,7 +804,8 @@ place as `record.space || spaceOfUri(record.uri)`:
 | `checkin.queueFor` (2.1.15), `checkinSetup` `canAsk`, `savedTrackerUris`, `notAskedWhy`, `toggleIn` (2.4.5) | `isSpaceUri` | a check-in is a public record, so it never names a space tracker (the leak rule) |
 | `projectSteps.canLinkFrom`, `linkCandidates` (2.18.2) | `spaceOfUri` | a project names only trackers in its own repo (public, or its own space) |
 | `leveling` `inSpace`, `publicOnly` (2.14.4) | `isSpaceUri`, `record.space` | records in a space earn nothing (the AppView can never see them) |
-| `journal.spacePhotosWords` (2.20) | `groupKindOf` | a group is "a private group", your own space "your private space" |
+| `journal.spacePhotosWords` (2.20) | 06's `Groups.spacePlace` | a group this app made is "a private group", an Open Social group "a group", your own space "your private space" |
+| `checkinSetup.notAskedWhy`, `spaceCheckinsWords` (2.4.5) | 06's `Groups.spacePlace`, `spaceOrGroup` | the words by place: "your private space", "a private group", an Open Social group "a group"; "a private space or a private group" when the place isn't known |
 
 None of these modules reads `CLOSED_SPACE_CODES`, `REFUSAL_CODES` or
 `SPACE_COPY`: those are 01's (§3.15, verbatim against
@@ -1824,9 +1826,15 @@ const NAMES = ['Evening', 'Morning', 'Midday', 'Night', 'Weekend review']
 
 #### 2.4.5 Trackers in a check-in
 
-- `notAskedWhy(t)`: space → `In a space, so it can’t be added: anyone can look up a check-in`;
+- `notAskedWhy(t)`: space → `` `In ${spacePlace(t.space || spaceOfUri(t.uri)) || SPACE_OR_GROUP}, so it can’t be added: anyone can look up a check-in` ``
+  (06's `groups.js#spacePlace`: `In your private space, …`, `In a private group, …` for a group this app
+  made, `In a group, …` for an Open Social group; a group is never called a space);
   connected → `` `Logs itself from ${sourceName(t.value.connection.collection)}, so a check-in doesn’t ask it` ``;
   archived → `Archived, so it isn’t asked`; else `''`.
+- `spaceCheckinsWords(where)` = `` `Check-ins are public records, so a tracker in ${spacePlace(where) || SPACE_OR_GROUP} can’t be in one. Log it yourself from Trackers.` ``
+  (`checkinSetup.js:568-570`): `where` is the space's URI, or New tracker's pick by kind (`'personal'`, `'own'`,
+  `'hosted'`); with none, `a private space or a private group`, true of each place. A tracker's settings
+  (`TrackerSettings.jsx`) and New tracker's who step (`useCreateTracker.js`) show it (12).
 - `trackerChoices(trackers, included)`: skip no-uri; skip archived unless
   included; `blocked = inSpace ? 'space' : connected && !on ? 'connected' : null`;
   row `{ uri, name: trimmed || 'Untitled', color: colorIdOf(t), included, blocked, archived, connected, why }`;
@@ -3022,7 +3030,8 @@ What changed from `origin/main` and must not be ported the old way:
 - `auto` and `backfill` count only when exactly `true` (`auto: 'yes'` is a
   manual entry, `backfill: 1` is scored).
 - A participant record counts even when it names a challenge in a space (a
-  leak this app never writes, but the consumer indexes it). A participant
+  leak this app never writes, but the consumer, authored and not yet
+  deployed, would index it, and `sql/025`'s view counts it). A participant
   record in a space does not (it is in a space itself).
 - A tracker, folder or challenge in a space, and the entries keyed by a
   space tracker's URI, score nothing; so do a space tracker's streaks.
@@ -3670,16 +3679,17 @@ toDraftRoundFields(fields) = fields.map(f => ({ id: f.id || generateRkey(), key:
 export const JOURNAL_LIMITS = Object.freeze({ title: 200, text: 3000, alt: 1000, choice: 100, photos: 4 })
 export const JOURNAL_PAGE = 25
 export function spacePhotosWords(space) {
-  return groupKindOf(space) ? 'Photos can’t go in a private group yet.' : 'Photos can’t go in your private space yet.'
+  return `Photos can’t go in ${spacePlace(space) || spacePlace('personal')} yet.`   // 06's groups.js#spacePlace
 }
 export const SPACE_PHOTOS = spacePhotosWords(null)    // 'Photos can’t go in your private space yet.'
 ```
 
 - `spacePhotosWords(space)`: the composer's line in place of Add photos for a
   tracker in a space (photos are public blobs, the leak rule). `space` is the
-  tracker's space URI; a group of either kind (`groupKindOf` names `own` or
-  `hosted`) is a private group, never a space; your own personal space (and
-  anything `groupKindOf` doesn't know) is "your private space".
+  tracker's space URI, worded by 06's `Groups.spacePlace` (a group is never
+  a space): a group this app made "a private group", an Open Social group
+  "a group" (its admins can open it to anyone), your own personal space, and
+  anything that isn't a space URI, "your private space".
 
 - `newestEntries(entries)`: entries with a `value.date`; sort by date desc,
   then `createdAt` desc (`String(... || '')`), then rkey desc.
@@ -4531,7 +4541,7 @@ public struct Journal: Sendable {
     public let cal: JSCalendar; public let words: DateWords; public let dates: Dates
     public static let limits = (title: 200, text: 3000, alt: 1000, choice: 100, photos: 4)
     public static let page = 25
-    public static func spacePhotosWords(_ space: String?) -> String   // SpaceURI.groupKindOf(space) != nil ? "Photos can\u{2019}t go in a private group yet." : "Photos can\u{2019}t go in your private space yet."
+    public static func spacePhotosWords(_ space: String?) -> String   // "Photos can\u{2019}t go in \(Groups.spacePlace(space) or "your private space") yet."
     public static let spacePhotos = spacePhotosWords(nil)              // SPACE_PHOTOS
     public static func newestEntries(_ e: [EntryRef]) -> [EntryRef]
     public func dayHeading(_ date: String?, now: Date) -> String
@@ -4822,6 +4832,7 @@ public struct CheckinSetup: Sendable {
     public static func validateDraft(_ d: CheckinDraft, asked: Int? = nil, missing: Int = 0, nameHint: String = "Evening") -> DraftErrors
     public static func windowCrossesMidnight(_ w: CheckinWindow?) -> Bool
     public static func notAskedWhy(_ t: TrackerRef?) -> String
+    public static func spaceCheckinsWords(_ where: String?) -> String   // a space URI or "personal" | "own" | "hosted"; nil: either place
     public static func trackerChoices(_ t: [TrackerRef], included: [String]) -> [TrackerChoice]
     public static func orderRows(_ list: [String], _ byUri: [String: TrackerRef]) -> [OrderRow]
     public static func trackerCounts(_ list: [String], _ byUri: [String: TrackerRef]) -> (asked: Int, missing: Int)
@@ -5429,7 +5440,7 @@ phone = `{ …, answered: [], skipped: [], startedAt: '2026-10-18T20:20:00.000Z'
 | connected tracker on → `[]`; off → `[]` | |
 | `moveIn(['a','b','c'],'b',-1)`, `(…,'b',+1)`, `'a' -1`, `'c' +1`, `(['a','gone','b'],'b',-1, shown)`, `(['a'],'x',1)` | `{['b','a','c'],0,3}`, `{['a','c','b'],2,3}`, nil, nil, `{['b','gone','a'],0,2}`, nil |
 | `movedWords('Run', -1, 1, 6)`, `('Run', 1, 5, 6)` | `Run moved up, 2 of 6.`, `Run moved down, 6 of 6.` |
-| `trackerChoices` with a space tracker `Aardvark` | last, blocked `space`, why `In a space, so it can’t be added: anyone can look up a check-in`; archived not included left out; Run included color `brick`; Weight color `grey`; unblocked sorted by name (`localeCompare 'en' base`) |
+| `trackerChoices` with a space tracker `Aardvark` (in your private space) | last, blocked `space`, why `In your private space, so it can’t be added: anyone can look up a check-in`; archived not included left out; Run included color `brick`; Weight color `grey`; unblocked sorted by name (`localeCompare 'en' base`) |
 | archived but included | `[('Old', archived, included, 'Archived, so it isn’t asked')]` |
 | Run made connected (`app.bsky.feed.post`) | not `canAsk`; choice blocked `connected`, why `Logs itself from your Bluesky posts, so a check-in doesn’t ask it`; included → blocked nil; evening counts `{asked 5, missing 0}`; row subtitle `Every day at 20:30 · 5 trackers`; `trackerCounts([run, 'at://gone/x/y'])` → `{0, 1}` |
 | `askedTrackers({trackers: [run, gone, archived, space, run]})` | `[Run]` |
@@ -5899,7 +5910,7 @@ local day of start).
 | composer: note `'  '`; composer `x`; choice Rain; choice text x; choice nothing | blocked; `''`; `''`; `''`; blocked |
 | `choiceOptions([' Clear','Rain','Rain','','Fog'], '')`, `(['Clear'], 'Sleet')`, `(['Clear'], 'Clear')` | `['Clear','Rain','Fog']`, `['Sleet','Clear']`, `['Clear']` |
 | `savedWords('Garden log')` | `Added to Garden log` |
-| `spacePhotosWords(nil)`, `(personal space URI)`, `(group space URI)`, `(hostedGroup space URI)`; `SPACE_PHOTOS` | `Photos can’t go in your private space yet.` ×2, `Photos can’t go in a private group yet.` ×2; the first |
+| `spacePhotosWords(nil)`, `(personal space URI)`, `(group space URI)`, `(hostedGroup space URI)`; `SPACE_PHOTOS` | `Photos can’t go in your private space yet.` ×2, `Photos can’t go in a private group yet.`, `Photos can’t go in a group yet.`; the first (node, 2026-11-01) |
 | `photoLabel(0, 3)`, `(0, 1)`; `photoName(alt ' Beans ')`, no alt at 1 of 2; `stepPhoto(0,3,-1)`, `(2,3,1)`, `(1,3,1)` | `Photo 1 of 3`, `Photo`; `Beans`, `Photo 2 of 2, no description`; 0, 2, 2 |
 | limits | title 200, text 3000, alt 1000, photos 4 |
 
@@ -5947,12 +5958,12 @@ local day of start).
    70 kg" goal and no weigh-in reads `0.0 of 70 kg` (run in node, 2026-11-01).
    The port follows the web until it changes; the owner should say whether a
    row should read `Not logged yet` (or nothing) instead.
-9. **`notAskedWhy` calls a group a space.** `checkinSetup.js#notAskedWhy`
-   still says `In a space, so it can’t be added: anyone can look up a
-   check-in` for a tracker in a group too, while the branch's copy rule is
-   that user-facing words never call a group a space (06 §2.27). The port
-   keeps the web's string; the owner may want `In a private group, so …` for
-   a group tracker.
+9. **`notAskedWhy` called a group a space (settled 2026-11-01).** The web
+   now words it by place (`In your private space, …`, `In a private group,
+   …`, `In a group, …`, wave 6d K1), and the check-in line a tracker's
+   settings and New tracker show is `spaceCheckinsWords`. Both follow the
+   web; the new lines are for the owner's sign-off with the rest of the
+   group copy.
 
 ---
 
@@ -5972,7 +5983,7 @@ type-checked and run with swiftc 6.4.1 (Linux, `-swift-version 6`).
 **Benches run:** `check-checkin-flow` 210/210, `check-checkin-setup` 33/33,
 `check-reminders` 281/281, `check-tracker-models` 759/759 (hooks group skipped:
 no esbuild), `check-timeprojgame` 139/139, `check-journalboard` 233/233,
-`backend/scripts/check-push` 38 599/38 599. `check-checkin` passes every model
+`backend/scripts/check-push.mjs` 38 599/38 599. `check-checkin` passes every model
 group, then stops at its last group on `import 'react'` from
 `src/state/checkinDevice.js` (no `node_modules` here), so its final
 store-facing assertions were not run.

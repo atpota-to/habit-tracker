@@ -6,7 +6,8 @@
 // draft; app/Composer.jsx draws it; scripts/check-sharing.mjs pins these.
 
 import { POST_MAX_GRAPHEMES, postBudget } from './richtext.js'
-import { groupKindOf, isSpaceUri, spaceOfUri } from './spaceUri.js'
+import { isSpaceUri } from './spaceUri.js'
+import { placesWords } from './groups.js'
 
 const BSKY_POST = 'app.bsky.feed.post'
 
@@ -34,14 +35,16 @@ export function namesSpace(payload) {
 }
 
 /**
- * Where the private record a payload names is, in the screens' words: 'a
- * private group' when it is in a group of either kind (never a space, spec
- * §7), 'a private space' otherwise, or null when it names none.
+ * Where the private record a payload names is, in the screens' words
+ * (utils/groups.js#placesWords, spec §7: a group is never a space): "a
+ * private group" for one this app made, "a group" for an Open Social group,
+ * "your private space" for your own (what you post is yours), or null when
+ * it names none.
  */
 export function payloadPlace(payload) {
   const uris = [payload?.subject, payload?.trackerUri].filter((u) => isSpaceUri(u))
   if (!uris.length) return null
-  return uris.some((u) => groupKindOf(spaceOfUri(u))) ? 'a private group' : 'a private space'
+  return placesWords(uris) || null
 }
 
 /** The composer's toast when it is opened on something private (it closes; nothing is posted), or null. */

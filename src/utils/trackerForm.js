@@ -29,7 +29,7 @@ import { fromStored, toStored } from './scale.js'
 import { labelOf } from './labels.js'
 import { isoToDate } from './dates.js'
 import { connectionBlocker, recordsWords, sourceOf } from './connectionForm.js'
-import { sameRepo } from './spaceUri.js'
+import { groupKindOf, sameRepo } from './spaceUri.js'
 import { fieldsToRows, isValidExpr, numericFieldKeys, rollupsToRows, serializeFields, serializeRollups, slug } from './dataset.js'
 import {
   EMPTY_DRAFT,
@@ -433,14 +433,24 @@ export function reachableStep(stepId, d) {
   return stepId
 }
 
-/** The words under a done step ("An amount", "Run", "20 km a week, in total", "Off your profile"). */
+/**
+ * The words under a done step ("An amount", "Run", "20 km a week, in total",
+ * "Off your profile"). `space` is where the who step put it, by kind
+ * (NewTracker.jsx: 'personal', 'own' or 'hosted'; a space URI reads by its
+ * kind too), null outside a space: Who can see it's reading (spec §7), "A
+ * private space" for your own and "A private group" for a group of either
+ * kind (New tracker offers only groups that keep it private:
+ * spaceStore#writableGroups).
+ */
 export function stepValue(stepId, d, { visibility, space } = {}) {
   if (stepId === 'kind') return kindById(kindOf(d))?.title || ''
   if (stepId === 'details') return (d?.name || '').trim()
   if (stepId === 'goal') return d?.goal?.type ? goalLineFor(d.goal, shapeOf(d)) : 'No goal'
-  if (stepId === 'who') return space ? 'A private space' : VISIBILITY[visibility || d?.visibility || 'unlisted']?.title || ''
+  if (stepId === 'who') return space ? whoSpaceWords(space) : VISIBILITY[visibility || d?.visibility || 'unlisted']?.title || ''
   return ''
 }
+// The who step's reading for a tracker in a space (stepValue).
+const whoSpaceWords = (space) => (space === 'own' || space === 'hosted' || groupKindOf(space) ? 'A private group' : VISIBILITY.space.title)
 
 /* ==========================================================================
    Ideas (the onboarding presets, searched by name)
@@ -778,7 +788,7 @@ export const VISIBILITY = {
   },
   space: {
     title: 'A private space',
-    description: "Only you, or a group you pick. It can't be moved out later.",
+    description: 'Only you, or a group you pick. It can’t be moved out later.',
   },
 }
 

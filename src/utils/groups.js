@@ -25,6 +25,7 @@
 // Copy follows spec §7: sentence case, no em dashes, units after values,
 // durations as "1h 06m", dates in the reader's locale.
 
+import { APP_NAME } from '../constants/app.js'
 import { substrateOf, inputMethodOf } from '../constants/kinds.js'
 import { LABEL_IDS, labelOf } from './labels.js'
 import { formatNum } from './format.js'
@@ -703,6 +704,50 @@ export function spacePlace(where) {
   if (typeof where === 'string' && Object.prototype.hasOwnProperty.call(PLACES, where)) return PLACES[where]
   if (!parseSpaceUri(where)) return ''
   return PLACES[groupKindOf(where) || 'personal']
+}
+
+/**
+ * Where several things kept in spaces are, in one sentence's words: the
+ * place they share (spacePlace), else both, "your private space or a
+ * private group" ("… or a group" once an Open Social group is among them,
+ * and "a group" for groups of both kinds: a private group is a group too).
+ * `wheres` are space URIs or record URIs in one (anything else is skipped).
+ * `me`: the viewer's DID, where a private space may be someone else's,
+ * which is then "a private space"; without it every private space is yours,
+ * as in spacePlace. '' when none is in a space.
+ */
+export function placesWords(wheres = [], { me = null } = {}) {
+  let ownSpace = false
+  let otherSpace = false
+  let ownGroups = 0
+  let hostedGroups = 0
+  for (const w of Array.isArray(wheres) ? wheres : [wheres]) {
+    const p = parseSpaceUri(w)
+    if (!p) continue
+    const kind = groupKindOf(p.spaceUri)
+    if (kind === 'own') ownGroups++
+    else if (kind === 'hosted') hostedGroups++
+    else if (me && p.authority !== me) otherSpace = true
+    else ownSpace = true
+  }
+  const space = otherSpace ? 'a private space' : ownSpace ? PLACES.personal : ''
+  const group = hostedGroups ? PLACES.hosted : ownGroups ? PLACES.own : ''
+  return [space, group].filter(Boolean).join(' or ')
+}
+
+/**
+ * Why a new tracker (New tracker's, a copy, a challenge's clone) can't go
+ * in a group on a group host, as the tracker store's refusal says it
+ * (trackerStore#createTracker, which makes one only in a group
+ * spaceStore#writableGroups offers). `row` is spaceStore's row for it
+ * (groupRowFor), or null when it isn't known: its admins opened it to
+ * anyone; it hasn't added this app; or the host's word on it hasn't come
+ * in, so it isn't known to be private.
+ */
+export function newTrackerGroupWords(row = null) {
+  if (row?.open) return 'This group is open to anyone, so a new tracker can’t go in it.'
+  if (row?.known && !row.added) return `This group hasn’t added ${APP_NAME} yet, so a new tracker can’t go in it.`
+  return 'This group hasn’t loaded, so a new tracker can’t go in it.'
 }
 
 /**

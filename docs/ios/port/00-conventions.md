@@ -1048,7 +1048,7 @@ appear, so routes stay `Codable` for state restoration. **Every type in an
 `Codable, Hashable, Sendable`, and declares `Codable` in its own file** (a raw
 `String` enum gets no `Codable` unless declared; an app-side extension would
 be a retroactive conformance). So 06's `ProfileTab` and 05's `KindID` add
-`Codable` where they are declared (`NewTrackerStart` above declares it) (reproduced: without
+`Codable` where they are declared, as `NewTrackerStart` above does (reproduced: without
 it, `FlowRoute`/`AppRoute` fail with "does not conform to protocol
 'Decodable'"). `FormStep` no longer rides a route (`NewTrackerStep` does).
 
@@ -1116,14 +1116,14 @@ built on `PreviewStoreServices`. DesignGallery and every `#Preview` use
 | `EngagementCounts` | 03, `Services/FeedService.swift` | `{ likeCount, likedByMe, comments: [ThreadComment] }` (was 03's `Engagement` struct) |
 | `BFFCapabilities` | 03, `Net/BFF/BFFModels.swift` | 03 §3.4: `spaces`, `spaceTypes { personal, group, hostedGroup }`, `spacesEnv`, `spacesRefused`, `groups`, `spacesWildcard`, `groupHosts`, `scopeUnknown`; `normalized(_:)` is the web's `normalizeCapabilities`; read by 02's `SpaceStore` and 06's gate words (added 2026-11-01) |
 | `SpaceReadResult`, `SpaceReadRecord`, `SpaceReadFailure`, `SpaceRecordKey` | 03, `Net/BFF/BFFModels.swift` | 03 §3.4: `/spaces/read`'s answer (`writers`, `partial`, `truncated`, `writersTruncated`, `failures [{ did?, code?, collections? }]`); `members` is gone (added 2026-11-01) |
-| `SpaceReadFailureKind`, `GroupMember`, `GroupMembersRead`, `HostedGroupPart`, `HostedGroupsRead`, `SpaceChallengeField` | 03, `Services/SpaceService.swift` | 03 §3.8; `HostedGroupPart.isPrivate`/`isOpen` are the JS `private`/`open` (§5); `GroupMember.joined` is `Bool?` (nil = not known) (added 2026-11-01) |
+| `SpaceProbe`, `SpaceProbeReason`, `SpaceSupportAnswer`, `SpaceReadFailureKind`, `SpaceRecord`, `SpaceRecordPage`, `GroupMember`, `GroupMembersRead`, `HostedAccess`, `HostedDetail`, `HostedGroupPart`, `HostedGroupsRead`, `SpaceChallengeField` | 03, `Services/SpaceService.swift` (`GroupHostMethod` beside `SpaceRecordKey` in `BFFModels.swift`) | 03 §3.8; `HostedGroupPart.isPrivate`/`isOpen` are the JS `private`/`open` (§5); `GroupMember.joined` is `Bool?` (nil = not known) (added 2026-11-01) |
 | `ReportSubject`, `ReportType` | 06, `Util/Social/Moderation.swift` | 06 §3.9; `ReportService.submitReport` takes it |
 | `PersonRef` | 06, `Util/Social/Moderation.swift` | `{ did: String?, handle: String?, name: String?, avatar: String? }` (13 needs did/avatar) |
 | `AppViewState` | 06, `Util/Social/AppViewState.swift` | `case dark, unknown, live, offline` (offline: profile screens only) |
 | `SharePayload` | 06, `Util/Social/Share/ShareText.swift` | the composer payload; `ComposeRequests.open(_: SharePayload)` (02's `ComposePayload`) |
 | `ImageService`, `PreparedImage`, `EntryImageDraft` | 05, `Services/ImageService.swift` | `actor ImageService { init(agent: any RepoAgent, identity: IdentityResolver) }` |
 | `PreparedJPEG`, `ImagePrep` | 05, app `Platform/ImagePrep.swift` | `PreparedJPEG: PreparedImage`; strips ALL metadata (C-56) |
-| `StoreRefusal`, `OkResult` | 02, `Store/Core/StoreTypes.swift` | `OkResult { ok, rkey?, refusal: StoreRefusal? }`; `CounterResult` and `ConnectionSyncResult` carry `refusal` too (02 §3.2); `public enum StoreRefusal: Sendable, Hashable { case archived, connected, guardrail(String), linkedMilestone, clockOrphaned, clockNotLoaded, clockArchived, leak(LeakRefusal, LeakPlace), notLoaded(NotLoadedRefusal), checkinCap, space(String), closedGroup(String), dayNotLoaded; public var message: String }`, `message` = the exact 02 §2.21 text (`guardrail` carries `checkGuardrail(...).message`; `space` the spaces store's fixed toast, which no longer appends `e.message`; `closedGroup` the closed code, its message `closedWords(code)`, the JS `{ ok: false, refused: 'closed' }`; `dayNotLoaded` "That day hasn’t loaded yet. Try again in a moment.", the JS `refused: 'not-loaded'`); `LeakRefusal: String` raw `folder widget milestone challenge like comment checkin drained` (the old `checkinSpaceTracker` is `.leak(.checkin, place)`); `LeakPlace` (`space`, `group`, `spaceOrGroup`: the JS `privatePlace(uris)`, a group of either kind being a private group, never a space) comes from `LeakRule.place(of:)` over the URIs the refusal names (02 §1.1), and the message is `LeakRule.words(kind, place)`, 02's `LEAK_REFUSED` verbatim; `NotLoadedRefusal: String` raw `preferences profile checkins`, `message` = 02's `NOT_LOADED` text (a raw-value enum cannot hold a dynamic message; added 2026-11-01: `closedGroup`, `dayNotLoaded`, `LeakPlace`, `checkin`, `drained`) |
+| `StoreRefusal`, `OkResult` | 02, `Store/Core/StoreTypes.swift` | `OkResult { ok, rkey?, refusal: StoreRefusal? }`; `CounterResult` and `ConnectionSyncResult` carry `refusal` too (02 §3.2); `public enum StoreRefusal: Sendable, Hashable { case archived, connected, guardrail(String), linkedMilestone, clockOrphaned, clockNotLoaded, clockArchived, leak(LeakRefusal, LeakPlace), notLoaded(NotLoadedRefusal), checkinCap, space(String), closedGroup(String), dayNotLoaded; public var message: String }`, `message` = the exact 02 §2.21 text (`guardrail` carries `checkGuardrail(...).message`; `space` the spaces store's fixed toast, which no longer appends `e.message`; `closedGroup` the closed code, its message `closedWords(code)`, the JS `{ ok: false, refused: 'closed' }`; `dayNotLoaded` "That day hasn’t loaded yet. Try again in a moment.", the JS `refused: 'not-loaded'`); `LeakRefusal: String` raw `folder widget milestone challenge like comment checkin drained` (the old `checkinSpaceTracker` is `.leak(.checkin, place)`); `LeakPlace: Sendable, Hashable { place: String; noun: String }` is the JS `privatePlace(uris)`: `place` from 06's `Groups.placesWords(_:me:)` over the spaces the URIs name (your own space "your private space", someone else's "a private space", an app-made group "a private group", an Open Social group "a group"; a space and a group joined with " or ", groups of both kinds "a group"; "a private space" when none is named), `noun` `space`, `group` or `space or group`; `LeakRule.place(of:me:)` builds it over the URIs the refusal names (02 §1.1), and the message is `LeakRule.words(kind, place)`, 02's `LEAK_REFUSED` verbatim (a group is never called a space); `NotLoadedRefusal: String` raw `preferences profile checkins`, `message` = 02's `NOT_LOADED` text (a raw-value enum cannot hold a dynamic message; added 2026-11-01: `closedGroup`, `dayNotLoaded`, `LeakPlace`, `checkin`, `drained`) |
 | `AutoEntryDiff` | 02, `Store/Pure/AutoEntryDiff.swift` | §7 C-9 |
 | `HealthLink` | 20, `Model/Defs/HealthLink.swift` | §7 C-8 (+ `publishFrom`, 25 §9.3) |
 | `HealthPolicy`, `HealthPresets`, `HealthTier`, `HealthFlags` | 25, `Util/Health/HealthPolicy.swift` | 25 §9.4; the allow-list of everyday metrics decides the tier (C-83) |
@@ -1288,7 +1288,7 @@ to `ios/Packages/TrackerKit/Sources/TrackerKit/` in §4.1, to the package
 | `Model/Features.swift` | `FeatureFlags` (+ `healthCopying = true`, the App Review fallback of 25 §10.2) | 01 | |
 | `Model/AppWords.swift` | `AppWords` (`name`, `tagline`, `description`: the web's `src/constants/app.js`, 01 §3.16, §4.17; I-2) | 01 | 06 `ShareText.appName`/`.tagline` (they now return `AppWords.name`/`.tagline`) |
 | `Model/RecordOrder.swift` | `byEntryTime`, `byOccurrence`, `byNewest`, `Array.stableSorted(by:)` | 01 | 03 `TrackerSort` in `TrackerService.swift` |
-| `Model/RecordBuilders.swift` | `RecordBuilders` (record shapes, `stripLinkedDone`, `toggledMilestones`, `projectPercent`) | 01 | 03 free `stripLinkedDone`/`projectPercent` |
+| `Model/RecordBuilders.swift` | `RecordBuilders` (record shapes, `stripLinkedDone`, `toggledMilestones`, `projectPercent`, `entryTrackerUri`, `entryForStore`) | 01 | 03 free `stripLinkedDone`/`projectPercent`/`entryTrackerUri`/`entryForStore` |
 | `Model/Schemes.swift` | `ColorSchemeDef`, `ColorSchemes` | 04 | |
 | `Model/GamePresets.swift` | `GameTemplate`, `GamePresets` | 04 | |
 | `Model/OnboardingPresets.swift` | `OnboardingPreset`, `Persona`, `OnboardingPresets` | 05 | |
@@ -1335,7 +1335,7 @@ to `ios/Packages/TrackerKit/Sources/TrackerKit/` in §4.1, to the package
 | `Util/Analytics/GameAnalytics.swift` | `GameAnalytics` | 04 | |
 | `Util/Goals/GoalEngine.swift`, `GoalForm.swift`, `GoalText.swift` | goal engine, form, words | 04 | 12 `Forms/GoalForm.swift`; 05 "Goals" |
 | `Util/Goals/GoalFormState.swift` | `GoalFormState` (useGoalForm reducer) | 12 | 12 §13 |
-| `Util/Leveling/Leveling.swift`, `LevelText.swift` | leveling (+ `LevelingCache`, a final class the MainActor `LevelingModel` owns, `LevelingRevisions`, `LevelSource`, `LevelShown`: `cachedDeriveLeveling` and `useLeveling#levelShown`, 04 §2.14.5; added 2026-11-01), `LevelWords` | 04 | |
+| `Util/Leveling/Leveling.swift`, `LevelText.swift` | leveling (+ `LevelingCache`, a `@MainActor` final class the `LevelingModel` owns (§6.1), `LevelingRevisions`, `LevelSource`, `LevelShown`: `cachedDeriveLeveling` and `useLeveling#levelShown`, 04 §2.14.5; added 2026-11-01), `LevelWords` | 04 | |
 | `Util/Time/ClockMemory.swift` | `ClockMemory`, `Clocks` (incl. `armedClockTracker`) | 04 | 12 `Time/Clock.swift`, `LastClockStore`, `ArmedClock` |
 | `Util/Time/TimeTracking.swift`, `TimeEntry.swift` | time tracking, time entry form | 04 | 12 `Time/TimeTracking.swift` |
 | `Util/Time/ClockWords.swift` | `ClockWords.stopped/startedOver` (clock toast words) | 12 | 12 §13 |
@@ -1417,10 +1417,10 @@ to `ios/Packages/TrackerKit/Sources/TrackerKit/` in §4.1, to the package
 | `Store/Core/StoreTypes.swift` | `LoadStatus`, `SingletonSlice`, `RunningClock`, `PendingReferrer`, result structs, `OkResult`, `StoreRefusal`, `SpaceBundle`, `ReferralReason`, `CounterOp`, `MilestoneStatus`, `ProjectPercent`, `ConnectionNote` (`uncounted`, `undated`), `ClockRef` (a timer op's `clocks` item) | 01 `RunningClock`; 02 `RecordPatch`, `SessionConflict`, `ToastKind`, `HapticKind` (moved out) |
 | `Store/Core/StoreEnvironment.swift` | `StoreClock`, `SystemStoreClock`, `FixedStoreClock`, `IDSource`, `ConnectivityProvider`, `StoreServices`, `StoreFiles` | |
 | `Store/Core/StoreCollections.swift` | slice maps keyed by `TrackerCollection` | |
-| `Store/Outbox/OutboxOp.swift`, `Outbox.swift`, `OutboxLog.swift` | outbox; `OutboxOp.key(did:collection:rkey:space:)`; `Outbox.removeQueued(where:) throws` beside `delete(key:)` (one `{"del": key}` log line per op; the Health purge on stop, 25 §9.5 step 5) | 01 `opKey` |
+| `Store/Outbox/OutboxOp.swift`, `Outbox.swift`, `OutboxLog.swift` | outbox; `OutboxOp.key(did:collection:rkey:space:)`; `Outbox.add` never throws (an op the log won't take stays in memory and `isDurable` turns false, 02 §3.5; added 2026-11-01); `Outbox.removeQueued(where:) throws` beside `delete(key:)` (one `{"del": key}` log line per op; the Health purge on stop, 25 §9.5 step 5) | 01 `opKey` |
 | `Store/Persistence/StoreSnapshot.swift`, `SnapshotCache.swift`, `KeyValueStore.swift` | persistence | |
 | `Store/Persistence/SharedContainer.swift` | App Group id and URL | 21 §3.3 (owner 21) |
-| `Store/Pure/LeakRule.swift` | `LeakRule.canReference/namesSpace/spaceUrisIn/inferSpace/spaceOf/parentURIFields`, `LeakPlace` and `LeakRule.place(of:)` (the JS `privatePlace`), `LeakRule.words(_:_:)` (`leakWords`, the `LEAK_REFUSED` strings) | 01 `Util/SpaceURI.swift` helpers |
+| `Store/Pure/LeakRule.swift` | `LeakRule.canReference/namesSpace/spaceUrisIn/inferSpace/spaceOf/parentURIFields`, `LeakPlace` and `LeakRule.place(of:me:)` (the JS `privatePlace`, over 06's `Groups.placesWords`), `LeakRule.words(_:_:)` (`leakWords`, the `LEAK_REFUSED` strings) | 01 `Util/SpaceURI.swift` helpers |
 | `Store/Pure/LoadJournal.swift`, `LocalOverlay.swift`, `ClockResolution.swift`, `Retryable.swift`, `MilestoneOps.swift`, `CheckinSetupNormalize.swift`, `GameScoring.swift`, `SpaceMerge.swift` | pure store logic | |
 | `Store/Pure/HeldMarks.swift`, `SnapshotTrim.swift`, `TimerPlan.swift` | pure store logic added 2026-11-01 (02 §3.1): `markHeld` over a slice from `heldCodeFor`'s inputs; the snapshot's horizon loop and `trimmedDay`; `clockRef`, the `clocks` merge, `timerPlan`'s decision and `trackerReadWhole` | |
 | `Store/Pure/AutoEntryDiff.swift` | `AutoEntryDiff` | 02 `ConnectionDiff.swift`; 20 `reconcile`, `DerivedEntry`, `EntryOp` |
@@ -1454,7 +1454,7 @@ to `ios/Packages/TrackerKit/Sources/TrackerKit/` in §4.1, to the package
 |---|---|
 | `Services/TrackerService.swift` | 01 `Services/TrackerService.swift` (merged here) |
 | `Services/ProjectWriteChain.swift` | 01 `Services/ProjectWriteQueue.swift` |
-| `Services/SpaceService.swift`, `ConnectionService.swift`, `PostService.swift`, `BskyService.swift`, `FriendsService.swift`, `FeedService.swift` (no `FeedItem`), `UserLevelCache.swift`, `ChallengeService.swift`, `DiscoveryService.swift`, `LevelingService.swift`, `NotificationService.swift`, `ReferralService.swift`, `ReportService.swift`, `LiveStoreServices.swift` | |
+| `Services/SpaceService.swift`, `ConnectionService.swift`, `PostService.swift`, `BskyService.swift`, `FriendsService.swift`, `FeedService.swift` (no `FeedItem`), `UserLevelCache.swift`, `ChallengeService.swift`, `DiscoveryService.swift`, `LevelingService.swift`, `NotificationService.swift`, `ReferralService.swift`, `ReportService.swift`, `LiveStoreServices.swift` (`LiveStoreServices` and `LiveSpaceStoreServices`, 03 §3.8) | |
 | `Services/SupporterService.swift` (owner 03, behaviour 24 §6.6: `SupporterInfo.sources` decoded leniently, `appAccountToken(token:)`, `verifyAppStore(token:signedTransaction:signedRenewalInfo:)`, `SupportVerifyAnswer`) | 03 §3.8's `checkoutURL`, `portalURL`, `patreonURL`, `stripeEnabled` (removed, C-93) |
 | `Services/ImageService.swift` (owner 05) | 12 `ImageService.resolveImageUrl`; 13 `Images.uploadBlobImage` |
 | `Services/ProfileProbe.swift` (owner 05) | |
@@ -1767,7 +1767,7 @@ Apply mechanically; a name not listed keeps its spec's spelling.
 | 03 | `TrackerNS.ns`, `TrackerCollections.<name>`, `TrackerCollections.collection(for:)`, `TrackerCollections.substrates` | `trackerNS`, `TrackerCollection.<case>.nsid`, `substrate.collection.nsid`, `Substrate.order` |
 | 03 | `todayLocalDate(_:calendar:)` | `cal.dayKey(_:)` |
 | 03 | `TrackerSort.byNewest/byEntryTime/byOccurrence/stableSorted` | free `byNewest`, `byEntryTime`, `byOccurrence`, `Array.stableSorted(by:)` (01) |
-| 03 | free `stripLinkedDone`, `projectPercent` | `RecordBuilders.stripLinkedDone`, `RecordBuilders.projectPercent` |
+| 03 | free `stripLinkedDone`, `projectPercent`, `entryTrackerUri`, `entryForStore` | `RecordBuilders.stripLinkedDone`, `.projectPercent`, `.entryTrackerUri`, `.entryForStore` (01 §4.15; 03's loaders and 02's space merge call the one) |
 | 03 | `mutateProject(… (JSONObject) -> JSONObject?)` | `mutateProject(… @escaping @Sendable (inout TrackerValue) -> Void)` |
 | 03 | `Engagement` (struct, `loadEngagement`) | `EngagementCounts` |
 | 03 | `FeedItem` placeholder | 06's `FeedItem` |
@@ -1923,7 +1923,7 @@ Apply mechanically; a name not listed keeps its spec's spelling.
 
 | Module | Default isolation | Explicitly `@MainActor` | Actors |
 |---|---|---|---|
-| `TrackerKit` | nonisolated (+ `NonisolatedNonsendingByDefault`, `InferIsolatedConformances`) | `TrackerStore`, `Outbox`, `SyncStatus`, `ToastCenter`, `SpaceStore`, `CheckinDeviceStore`, `ShareLedger`, `CelebrationCenter`, `LoadErrorCards`, `NotificationStore`, `OnboardingState`, `ComposeRequests`, `AuthSession`, `AppViewTrust`, `SocialCaches`, `IntentInbox` drain, `StoreSignOut`, `HealthOverlay`, `HealthDeviceStore`, `LevelingModel`, `ChallengeListModel`, `ChallengeBoardModel`, `GroupRowsModel`, `GroupBoardModel`, `SupportModel` | `BFFClient`, `IdentityResolver`, `UserLevelCache`, `SpaceSupportCache`, `SpaceReadNotes`, `ParticipantReadShare`, `ImageService`, `ProjectWriteChain`, `SnapshotWriter` |
+| `TrackerKit` | nonisolated (+ `NonisolatedNonsendingByDefault`, `InferIsolatedConformances`) | `TrackerStore`, `Outbox`, `SyncStatus`, `ToastCenter`, `SpaceStore`, `CheckinDeviceStore`, `ShareLedger`, `CelebrationCenter`, `LoadErrorCards`, `NotificationStore`, `OnboardingState`, `ComposeRequests`, `AuthSession`, `AppViewTrust`, `SocialCaches`, `IntentInbox` drain, `StoreSignOut`, `HealthOverlay`, `HealthDeviceStore`, `LevelingModel`, `LevelingCache` (04's cache, used only by `LevelingModel`; declared `@MainActor` so it is `Sendable` as §6.2 asks, added 2026-11-01), `ChallengeListModel`, `ChallengeBoardModel`, `GroupRowsModel`, `GroupBoardModel`, `SupportModel` | `BFFClient`, `IdentityResolver`, `UserLevelCache`, `SpaceSupportCache`, `SpaceReadNotes`, `ParticipantReadShare`, `ImageService`, `ProjectWriteChain`, `SnapshotWriter` |
 | `TrackerIntents` | nonisolated (21 §4.3; intent/entity types are inferred nonisolated anyway) | `TimerActivityController`, `SharedClockMirror.write`, helpers that touch the store | none |
 | `TrackerIntelligence` | nonisolated (22 §9.1: `@Generable` extension conformances fail in a MainActor-default module) | `IntelligenceService`, `WeeklyReflectionViewModel` | none |
 | App, widget, Xcode tests | `MainActor` (A3) | default | none |
@@ -2140,7 +2140,7 @@ Apply mechanically; a name not listed keeps its spec's spelling.
 | C-25 | Name collisions between app views/view models and TrackerKit types (`FeedCard`, `TileQuote`, `LevelCard`, `TrackerGlyph`, `GoalFormModel`, `PreviewModel`, `SettingsRowsModel`, `Charts` vs Apple's `Charts` module, `GoalScope`, `TrackerIdea`, `ChartDraft`, `QueueItem`, `NoteInput`, `CatchUpCard`), and between TrackerKit and Apple frameworks (`Visibility` vs SwiftUI, `SHA256` vs CryptoKit) | TrackerKit models that collide take the renames of §5 (`CatchUpCardModel`, `ChallengeNoteInput`, `TrackerVisibility`; the app's queue row is `CheckinQueue.Row`); every app-target `@Observable` screen class ends in `ViewModel`; app code never imports CryptoKit (§6.3); §1.2's Mac check keeps the TrackerKit/app type-name intersection empty | an app type shadows a TrackerKit type silently inside the app module; two imported modules with one name make it ambiguous (a compile error at every use) |
 | C-26 | Router shapes (11 vs 13 vs 23) | §3.14 | 23 defers to 11; 13's restorability rule keeps routes small |
 | C-27 | `ArmedClock`: 12 ports it; 11 says dead code | port the pure choice only, as 04's `Clocks.armedClockTracker` + `ClockMemory` (key `tracker-last-clock`), used by `StartTimerIntent`, `TimerControl` and the toggle control; no screen uses it | 21 needs "the timer to start" without a named tracker |
-| C-28 | Leak-rule helpers in 01 `SpaceURI.swift` and 02 `LeakRule.swift`; two `namesSpace` | `Store/Pure/LeakRule.swift` owns `canReference`, `namesSpace` (deep JSON scan, depth > 16 false), `spaceUrisIn` (the same walk, collecting the URIs), `inferSpace`, `spaceOf`, `parentURIFields`, and the refusal words worded by place (`LeakPlace`, `place(of:)`, `words(_:_:)`: the JS `privatePlace` and `leakWords`; amended 2026-11-01); `ShareCompose.namesSpace(payload)` (06) is the different, payload-level JS function and keeps its name | two JS functions, two homes |
+| C-28 | Leak-rule helpers in 01 `SpaceURI.swift` and 02 `LeakRule.swift`; two `namesSpace` | `Store/Pure/LeakRule.swift` owns `canReference`, `namesSpace` (deep JSON scan, depth > 16 false), `spaceUrisIn` (the same walk, collecting the URIs), `inferSpace`, `spaceOf`, `parentURIFields`, and the refusal words worded by place (`LeakPlace`, `place(of:me:)`, `words(_:_:)`: the JS `privatePlace` and `leakWords`; amended 2026-11-01); `ShareCompose.namesSpace(payload)` (06) is the different, payload-level JS function and keeps its name | two JS functions, two homes |
 | C-29 | `TrackerService` in 01 and 03; mutator shapes; `ProjectWriteQueue` vs `ProjectWriteChain` | 03 owns `Services/TrackerService.swift` and `ProjectWriteChain` (tail-`Task` chain); mutator `(inout TrackerValue) -> Void` (JS `mutator(value) \|\| value`); pure halves stay in 01's `RecordBuilders` | 03's chain is the verified serializer; the lens mutator covers both JS return styles |
 | C-30 | `TrackerDraft`: 05 value struct, 23 `@Observable` class, 02 `updateTracker(_:mutate: (inout TrackerDraft))` | `TrackerDraft` is 05's `Sendable` value; the screen holds it in `TrackerDraftViewModel`; the store's typed convenience is `updateTracker(_:mutate: (inout TrackerValue) -> Void)` reducing to a `RecordPatch` | values test on Linux; the store patches records, not drafts |
 | C-31 | `now`/calendar/locale defaults (`= Date()`, `= .current`) in 05, 06, 04's `JSCalendar.init` | no defaults in TrackerKit; only `SystemStoreClock`, `SystemIDSource`, `TIDGenerator` read the system | A6; a hidden clock read is a compile error, not a flaky test |
@@ -2159,7 +2159,7 @@ Apply mechanically; a name not listed keeps its spec's spelling.
 | C-44 | 02 Q6 background drain | `to.atpota.tracker.refresh` flushes the outbox (inside `beginBackgroundTask`), re-plans reminders, refreshes notifications and the badge, rewrites the widget snapshot; no retry loop beyond the JS's own (amended 2026-11-01: the JS now retries each drain lane on its own wait, 5 s doubling to 5 min, and the port keeps that, 02 §2.4) | the JS triggers and retries plus iOS's own scheduling cover it |
 | C-45 | 02 Q7 `markAllRead` with an unparsable date | unparsable dates are ignored by the max; `lastSeen` stays finite | NaN in memory has no meaning; harmless deviation |
 | C-46 | 02 Q8 keyboard-shortcuts flag | kept (D-17, per device, key `tracker-keyboard-shortcuts`); row visibility per I-31 | D-17 is decided |
-| C-47 | 02 Q9 / 03: who removes reminders on sign-out; who implements 03's `SignOutCoordinator` | TrackerKit `Store/StoreSignOut.swift`: `@MainActor final class StoreSignOut: SignOutCoordinator` over the store, `SpaceStore` and `CheckinDeviceStore`, built by `AppContainer.live()` before `AuthSession` (whose `init` takes it); `resetAfterSignOut` → `CheckinDeviceStore.settleSignOut` → `ReminderCenter.removeAll()` (through 02's reminder sink). **Amended by 25:** it also removes this account's Health device entries (`HealthDeviceStore.removeAll(did:)`, matched by each key's record DID through `SpaceURI`, so a group-space tracker is handled), forgets its overlay, and calls the app's Health stop through a sink the app sets, as for reminders (observers and background delivery; anchors and hashes only when no account on the device still has a link, 25 §6, §7). **Amended 2026-11-01:** it also serves the early sign-in (03 §3.4 `start()`): `holdLoadsUntilAnswered()` is 02's `TrackerStore.holdLoadsUntil` (no load reads or writes until the returned closure gets the session's answer), `resetAfterEarlySignIn()` is `resetTrackers()` + `resetSpaces()` with the caches kept | the coordinator already sequences sign-out; a separate object breaks the AppContainer ⇄ AuthSession init cycle and tests on Linux |
+| C-47 | 02 Q9 / 03: who removes reminders on sign-out; who implements 03's `SignOutCoordinator` | TrackerKit `Store/StoreSignOut.swift`: `@MainActor final class StoreSignOut: SignOutCoordinator` over the store, `SpaceStore` and `CheckinDeviceStore`, built by `AppContainer.live()` before `AuthSession` (whose `init` takes it); `resetAfterSignOut` → `CheckinDeviceStore.settleSignOut` → `ReminderCenter.removeAll()` (through 02's reminder sink). **Amended by 25:** it also removes this account's Health device entries (`HealthDeviceStore.removeAll(did:)`, matched by each key's record DID through `SpaceURI`, so a group-space tracker is handled), forgets its overlay, and calls the app's Health stop through a sink the app sets, as for reminders (observers and background delivery; anchors and hashes only when no account on the device still has a link, 25 §6, §7). **Amended 2026-11-01:** it also serves the early sign-in (03 §3.4 `start()`): `holdLoadsUntilAnswered()` makes the session's answer a `Task<Bool, Never>`, hands it to 02's `TrackerStore.holdLoads(until:)` (the web's `holdLoadsUntil`, which holds `SpaceStore.hold(until:)` too) and returns the closure that settles it (no load reads or writes until then), `resetAfterEarlySignIn()` is `resetTrackers()` + `resetSpaces()` with the caches kept | the coordinator already sequences sign-out; a separate object breaks the AppContainer ⇄ AuthSession init cycle and tests on Linux |
 | C-48 | User activity spelling `checkIn` | `to.atpota.tracker.checkin` | §5 spelling rule; nothing shipped yet |
 | C-49 | 03 Q8 PostgREST `or=` quoting | quote a value with PostgREST double quotes only when it contains `,`, `(`, `)` or `"` (the rule 03 already applies to `in`); a `did:plc` request is byte-identical to the web's | parity where it matters, safety for exotic `did:web` |
 | C-50 | 01 Q3 `1.0 → 1`; Q4 utf8 equality; Q5 optimistic uri | accept all three | semantically identical in atproto; JS `===` is code-unit equality; no JS path reads a missing uri |
@@ -2826,3 +2826,46 @@ checked against this branch's code (HEAD `cd47124`), one line each:
 - Not settled here, left to the specs that own them (§4): the wave 6b items
   still in flight when this was written (wave6b E1 to E10), described in 03
   as the code stood.
+
+**Final cross-check of 00 to 03 (2026-11-01).** Against this branch's code
+(`ce418d1` and the last code round's working tree), with the five writers'
+cross-file asks applied where they name 00:
+
+- §3.3 `RepoRecord` gains `held` (01 §1.4's code; encoded only when set,
+  never inside `value`, never sent).
+- §3.7 `StoreServices` gains the head gate's `repoPds(did:)` (throws when
+  `describeRepo` fails, so the next load asks again; nil when the DID
+  document names no http(s) PDS) and `latestCommitRev(pds:did:)`, both as
+  02 §2.5 and 03 §3.8 now say them.
+- §3.14 `FlowRoute.newTracker`'s `startIn` is `NewTrackerStart?`
+  (`.personal`, the web's `?in=personal`): 01's `TrackerDestination` left with
+  the alpha, so the old payload type no longer existed.
+- §3.16 `StoreRefusal` gains `closedGroup(code)` and `dayNotLoaded`, and
+  `leak` carries the place (`LeakPlace`: the JS `privatePlace`), with
+  `LeakRefusal`'s `checkin` and `drained`; new rows for 02's
+  `SpaceStoreServices`, `GroupRow` and `HostedPart`, 03's space value types,
+  and `TrackerSnapshot`'s `groupOpen` and `closedLine` (21).
+- §4.1: `Model/Spaces.swift` and `Util/SpaceURI.swift` now list 01 §4.10's
+  names (they listed free constants 01 doesn't declare); the store's new
+  pure files (`HeldMarks`, `SnapshotTrim`, `TimerPlan`) and `+Spaces`;
+  `StoreTypes` gains `ConnectionNote` and `ClockRef`; `LeakRule` owns
+  `spaceUrisIn` and the words by place; `Outbox.add` never throws; 04's
+  `LevelingCache` family, 05's `PreviewReadings`, `ImageBytes` and
+  `ConnectionNoteWords`, 06's `GroupRowView`, 24's `SupportStatusRead`;
+  `RecordBuilders` owns `entryTrackerUri` and `entryForStore`.
+- §4.3 adds 10's `BackWithSyncRow`; §4.6 the store's `HeldMarksTests`,
+  `SnapshotTrimTests`, `TimerPlanTests` and `StoreHardeningTests`.
+- §4.7: 026's row says what it does now (the active-only view, the private
+  checkouts table) and drops "24 still writes 025"; the Stripe rows add
+  `create-checkout-session.js` and `check-stripe.mjs`, the docs row
+  `docs/SETUP.md`; the deploy-order reason is 24 §5.11's (this branch's
+  webhook already answers 500 on a failed write).
+- §5: 05's `SupportOffer` → `SupportOfferState` (24 owns `SupportOffer`);
+  02's local space names → 03's; the `open` → `isOpen` row names 06's
+  signatures; 03's free `entryForStore` → `RecordBuilders`.
+- §6.1 `LevelingCache` is `@MainActor` (§6.2: every public type is
+  `Sendable`). C-16, C-28, C-43, C-44 and C-47 amended as dated in each.
+- §8 gains I-50 (the group and space copy waiting for sign-off, and the one
+  iOS-only toast); I-10 and I-30 stay open.
+- The table cells that held a dash read "not set", "none" or nothing; no
+  line of this file has an em dash.

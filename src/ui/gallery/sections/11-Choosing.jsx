@@ -178,7 +178,7 @@ function WhoSees() {
       value: 'space',
       title: 'A private space',
       description:
-        "Only you, or a group you pick. It can't be moved out later. A space limits who can ask for the data. It isn't encrypted: the server that hosts your account, and any app you sign in to, can still read it.",
+        'Only you, or a group you pick. It can’t be moved out later. A space limits who can ask for the data. It isn’t encrypted: the server that hosts your account, and any app you sign in to, can still read it.',
     },
   ]
   return (

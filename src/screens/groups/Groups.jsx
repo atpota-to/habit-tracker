@@ -34,8 +34,11 @@
 //     rail on desktop.
 //
 // "No challenges yet" is said only once the store has loaded your own
-// (hooks/useOwnRecords): until then a row's shape, and after a failed load
-// that they couldn't load, with Try again (OwnUnknown.jsx).
+// (hooks/useOwnRecords) and your groups were first listed this session, or
+// spaces are known not to work here (spacesView#challengesGroupsWait: a
+// challenge in a group is read only once it is listed): until then a row's
+// shape, and after a failed load that they couldn't load, with Try again
+// (OwnUnknown.jsx).
 //
 // Phone: D12, the foot bar in place of the tab bar. Desktop (not drawn):
 // the lists in cards, the primary and then Starting soon in the rail (DD5's
@@ -74,6 +77,7 @@ import {
 } from '../../utils/groups.js'
 import {
   challengesGroupsShort,
+  challengesGroupsWait,
   groupListLine,
   groupsListShort,
   groupsListState,
@@ -148,10 +152,14 @@ function UnreadRow({ item, online }) {
 // `groupsOut`: the listing of your own groups is out (challengesGroupsShort's
 // line, '' when it isn't), so a challenge in one may be missing: said under
 // the list, and in place of "No challenges yet" (architecture rule 9).
-function YourChallenges({ items, now, myDid, online, own, desk, groupsOut = '' }) {
+// `groupsWait`: your groups aren't listed yet this session (or whether
+// spaces work here isn't known yet: challengesGroupsWait), so a challenge in
+// one isn't read yet: an empty list waits rather than say "No challenges yet".
+function YourChallenges({ items, now, myDid, online, own, desk, groupsOut = '', groupsWait = false }) {
   const short = groupsOut ? <ReadFailed className={`${s.line} ${s.challengesShort}`}>{groupsOut}</ReadFailed> : null
-  const body = !items.length && own !== 'known' ? (
-    <OwnUnknown own={own} className={s.unknown} />
+  const body = !items.length && (own !== 'known' || (groupsWait && !short)) ? (
+    // Waiting on your groups offline (a launch whose spaces check can't answer): that they load once back online.
+    <OwnUnknown own={own !== 'known' ? own : online === false ? 'offline' : 'wait'} className={s.unknown} />
   ) : !items.length && short ? (
     short
   ) : items.length ? (
@@ -433,7 +441,18 @@ function GroupsList() {
       <ScreenBody className={s.body}>
         <PageColumns>
           <MainColumn className={s.main}>
-            <YourChallenges items={listed} now={now} myDid={myDid} online={online} own={own} desk={desk} groupsOut={showGroups ? challengesGroupsShort(listing) : ''} />
+            <YourChallenges
+              items={listed}
+              now={now}
+              myDid={myDid}
+              online={online}
+              own={own}
+              desk={desk}
+              // Not only where groups show: a first launch whose spaces check got
+              // no answer shows none, and its groups weren't listed either.
+              groupsOut={challengesGroupsShort(listing)}
+              groupsWait={challengesGroupsWait({ status: sp.status, listing })}
+            />
             {showGroups && (
               <PrivateGroups groups={groups} hosted={groupState.hosted} lookup={groupState.lookup} host={host} myDid={myDid} now={now} online={online} desk={desk} listing={listing} />
             )}

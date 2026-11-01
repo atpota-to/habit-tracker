@@ -84,6 +84,10 @@
  *     group, never a space, and one in your private space still a space
  *     (spacewords-1, E2); a private project's link refusal names its own
  *     place (spacewords-2)
+ *   - wave 6e: a new tracker goes in a group host's group only when it is
+ *     offered for new data, and what you keep there still takes your logs
+ *     (newgroup-1, L1); the refusals call an Open Social group "a group"
+ *     and your own space "your private space" (spacewords-1, L11)
  *
  *   node scripts/check-store.mjs     → exits 0, prints a line per group
  */
@@ -2632,8 +2636,10 @@ await group('clock-8: a public tracker missing after its own collection read who
   }
 })
 
-// spacewords-1 (E2): a refusal about a record in a group calls it a private
-// group, never a space; one in your private space still says space.
+// spacewords-1 (E2, wave 6e L11): a refusal about a record in a group calls
+// it a group, never a space (a private group for one this app made, a group
+// for an Open Social one); one in your private space says your private space,
+// and one in someone else's a private space.
 await group('spacewords-1: the store’s refusals call a group a group, and a space a space (E2)', async () => {
   const S = await freshStore()
   const pds = makePds()
@@ -2662,6 +2668,9 @@ await group('spacewords-1: the store’s refusals call a group a group, and a sp
     checkinGroup: await toast(() => S.createCheckin({ name: 'Crew', trackers: [hostedTracker] })),
     checkinMine: await toast(() => S.createCheckin({ name: 'Me', trackers: [myTracker] })),
     checkinBoth: await toast(() => S.createCheckin({ name: 'Both', trackers: [myTracker, groupTracker] })),
+    likeTheirs: await toast(() => S.likeSubject({ subjectUri: `at://did:plc:rowan/space/${SPACE_TYPES.personal}/self/did:plc:rowan/${C.entry}/3lbent00004a`, subjectDid: 'did:plc:rowan', subjectCollection: C.entry })),
+    folderHosted: await toast(() => S.createFolder({ name: 'Club', members: [hostedTracker] })),
+    checkinGroups: await toast(() => S.createCheckin({ name: 'Groups', trackers: [groupTracker, hostedTracker] })),
   }
   // A project linking to a tracker in a group it isn't in.
   pds.col(C.project).set('3lbprj000001a', { $type: C.project, name: 'Marathon', milestones: [], visibility: 'public', createdAt: T0, updatedAt: T0 })
@@ -2675,20 +2684,25 @@ await group('spacewords-1: the store’s refusals call a group a group, and a sp
   await S.flush()
   await sleep(300)
   got.drained = said().join(' | ')
+  // wave 6e L11: an Open Social group, whose admins decide who reads it, is
+  // "a group"; your own space "your private space" (spec §7).
   const words = {
     likeGroup: 'Likes aren’t available in a private group yet.',
-    likeHosted: 'Likes aren’t available in a private group yet.',
-    likeMine: 'Likes aren’t available in a private space yet.',
-    commentMine: 'Replies aren’t available in a private space yet.',
+    likeHosted: 'Likes aren’t available in a group yet.',
+    likeMine: 'Likes aren’t available in your private space yet.',
+    commentMine: 'Replies aren’t available in your private space yet.',
     widgetGroup: 'Trackers in a private group can’t be added to a dashboard yet.',
-    widgetMine: 'Trackers in a private space can’t be added to a dashboard yet.',
+    widgetMine: 'Trackers in your private space can’t be added to a dashboard yet.',
     folderGroup: 'A tracker in a private group can only be in a folder in the same group.',
-    folderMine: 'A tracker in a private space can only be in a folder in the same space.',
-    checkinGroup: 'Trackers in a private group can’t be in a check-in.',
-    checkinMine: 'Trackers in a private space can’t be in a check-in.',
-    checkinBoth: 'Trackers in a private space or a private group can’t be in a check-in.',
+    folderMine: 'A tracker in your private space can only be in a folder in the same space.',
+    checkinGroup: 'Trackers in a group can’t be in a check-in.',
+    checkinMine: 'Trackers in your private space can’t be in a check-in.',
+    checkinBoth: 'Trackers in your private space or a private group can’t be in a check-in.',
     milestoneGroup: 'A project can only link to a private tracker kept in the same group.',
     drained: 'A change that would have made something in a private group public wasn’t saved.',
+    likeTheirs: 'Likes aren’t available in a private space yet.',
+    folderHosted: 'A tracker in a group can only be in a folder in the same group.',
+    checkinGroups: 'Trackers in a group can’t be in a check-in.',
   }
   for (const [k, w] of Object.entries(words)) ok(got[k] === w, `${k}: “${w}” (said “${got[k]}”)`)
   ok(!pds.col(C.folder).has('3lbleak0001a'), 'the leaking put never went up')
@@ -2726,6 +2740,109 @@ await group('spacewords-2: a project in a group refusing a link says the same gr
   }
   for (const [k, w] of Object.entries(words)) ok(got[k] === w, `${k}: “${w}” (said “${got[k]}”)`)
   S.resetTrackers()
+})
+
+// newgroup-1 (wave 6e L1): a new tracker (New tracker's, a copy, a
+// challenge's clone) goes in a group on a group host only when
+// spaceStore#writableGroups offers it. One its admins opened to anyone, one
+// that hasn't added this app, or one whose row isn't known yet is refused
+// with a toast, resolving null and queueing nothing; a tracker you already
+// keep there still takes your logs (a member may write, E9).
+await group('newgroup-1: a new tracker goes only in a group host’s group offered for new data (wave 6e L1)', async () => {
+  const S = await freshStore()
+  const pds = makePds()
+  const hosted = (d) => `at://${d}/space/${SPACE_TYPES.hostedGroup}/self`
+  const PRIV = hosted('did:plc:grpa')
+  const OPEN = hosted('did:plc:grpc')
+  const NOTADDED = hosted('did:plc:grpb')
+  const UNKNOWN = hosted('did:plc:grpz')
+  const OWN = `at://${DID}/space/${SPACE_TYPES.group}/3kmine`
+  const rows = new Map()
+  const col = (sp, c) => {
+    const k = `${sp}|${c}`
+    if (!rows.has(k)) rows.set(k, new Map())
+    return rows.get(k)
+  }
+  const writes = []
+  pds.agent.com.atproto.space = {
+    listRecords: async ({ space, collection }) => ({ data: { records: [...col(space, collection)].map(([rkey, value]) => ({ collection, rkey, cid: 'c', value })) } }),
+    putRecord: async ({ space, collection, rkey, record }) => {
+      writes.push(['put', space, collection, rkey])
+      col(space, collection).set(rkey, structuredClone(record))
+      return { data: {} }
+    },
+    deleteRecord: async ({ space, collection, rkey }) => {
+      col(space, collection).delete(rkey)
+      return { data: {} }
+    },
+    listSpaces: async ({ spaceType }) => ({ data: { spaces: (spaceType === SPACE_TYPES.hostedGroup ? [PRIV, OPEN, NOTADDED] : spaceType === SPACE_TYPES.group ? [OWN] : []).map((uri) => ({ uri })) } }),
+  }
+  // The group host: grpa has added the app and keeps it private, grpc's
+  // admins opened it to anyone, grpb hasn't added it; grpz it doesn't know.
+  const view = (d, { added = true, readableBy = ['member'] } = {}) => ({
+    group: { did: d, handle: `${d.slice(8)}.opensocial.fyi`, displayName: d.slice(8), viewer: { member: true, roles: ['member'], actions: [] } },
+    members: [{ actor: { did: DID, handle: 'me.test' }, roles: ['member'] }],
+    spaces: added ? [{ uri: hosted(d), type: SPACE_TYPES.hostedGroup, readableBy }] : [],
+  })
+  const groupHost = async (method, params) => {
+    if (method === 'getActorGroups') return { groups: [], truncated: false }
+    if (method === 'getGroup' && params.group === 'did:plc:grpa') return view(params.group)
+    if (method === 'getGroup' && params.group === 'did:plc:grpc') return view(params.group, { readableBy: ['public'] })
+    if (method === 'getGroup' && params.group === 'did:plc:grpb') return view(params.group, { added: false })
+    throw Object.assign(new Error('Group host refused'), { code: 'GroupRefused', refused: 'unknown-host', status: 200 })
+  }
+  const counter = (name) => ({ $type: C.number, name, inputMethod: 'counter', unit: 'laps', visibility: 'unlisted', createdAt: T0, updatedAt: T0 })
+  col(OPEN, C.number).set('3lbopen00001a', counter('Pool laps'))
+  const openUri = buildSpaceRecordUri(OPEN, DID, C.number, '3lbopen00001a')
+  const client = {
+    agent: pds.agent,
+    session: { did: DID },
+    capabilities: { spaces: true, spacesEnv: true, groups: true, spaceTypes: { personal: true, group: true, hostedGroup: true } },
+    readSpace: async (space) => ({ space, records: [], writers: [], partial: false, truncated: false, failures: [] }),
+    groupHost,
+  }
+  localStorage.setItem(`tracker-spaces-support-${DID}`, JSON.stringify({ v: true }))
+  S.initTrackers(pds.agent, DID, 'me.test')
+  S.spaces.initSpaces(client, DID)
+  await sleep(1200)
+  const offered = S.spaces.writableGroups().map((g) => g.uri)
+  ok(offered.includes(PRIV) && !offered.includes(OPEN) && !offered.includes(NOTADDED) && !offered.includes(UNKNOWN), `writableGroups offers the private one only (${offered.join(', ')})`)
+  const row = S.spaces.groupRowFor(OPEN)
+  ok(row?.open === true && S.spaces.groupRowFor(NOTADDED)?.known === true && S.spaces.groupRowFor(NOTADDED)?.added === false && !S.spaces.groupRowFor(UNKNOWN), 'the rows as the host said')
+  const opsIn = async (space) => (await S.outbox.getOps(DID)).filter((o) => o.space === space && o.collection === C.number)
+  const tries = async (fn) => {
+    globalThis.__toasts.length = 0
+    const out = await fn()
+    return { out, words: said().join(' | ') }
+  }
+  const fields = { name: 'Laps', inputMethod: 'counter', unit: 'laps' }
+  const open = await tries(() => S.createTracker('number', fields, { space: OPEN }))
+  const notAdded = await tries(() => S.createTracker('number', fields, { space: NOTADDED }))
+  const unknown = await tries(() => S.createTracker('number', fields, { space: UNKNOWN }))
+  ok(open.out === null && open.words === 'This group is open to anyone, so a new tracker can’t go in it.', `a group opened to anyone: refused (${open.out?.uri || null}; “${open.words}”)`)
+  ok(notAdded.out === null && notAdded.words === 'This group hasn’t added [App name] yet, so a new tracker can’t go in it.', `one that hasn't added the app: refused (“${notAdded.words}”)`)
+  ok(unknown.out === null && unknown.words === 'This group hasn’t loaded, so a new tracker can’t go in it.', `one whose row isn't known: refused (“${unknown.words}”)`)
+  const copied = await tries(() => S.copyTracker('number', S.trackerByUri(openUri)?.value || counter('Pool laps'), null, { space: OPEN }))
+  ok(copied.out === null && copied.words === open.words, `Duplicate makes no copy there (“${copied.words}”)`)
+  const challenge = { uri: `${OPEN}/did:plc:owner/${C.challenge}/3lbch000001a`, space: OPEN, value: { $type: C.challenge, name: 'Lap club', substrate: 'number', goal: { type: 'reach', aggregation: 'sum', targetValue: 100 }, template: { inputMethod: 'counter', unit: 'laps' } } }
+  const clone = await tries(() => S.joinChallengeByClone(challenge, 'Me'))
+  ok(clone.out === null && clone.words === open.words, `nor a challenge's clone (“${clone.words}”)`)
+  ok(!S.getTrackerState().trackers.some((t) => [OPEN, NOTADDED, UNKNOWN].includes(t.space) && t.uri !== openUri), 'nothing new shown in them')
+  ok((await opsIn(OPEN)).length === 0 && (await opsIn(NOTADDED)).length === 0 && (await opsIn(UNKNOWN)).length === 0, 'and nothing queued for them')
+  ok(!(await S.outbox.getOps(DID)).some((o) => o.collection === C.challengeParticipant), 'nor a participant record for the clone')
+  // What you keep there stays writable (E9).
+  const kept = S.trackerByUri(openUri)
+  const tap = kept ? await S.stepCounter(kept, 1) : null
+  ok(tap?.ok === true && (await S.outbox.getOps(DID)).some((o) => o.space === OPEN && o.collection === C.entry), `a tracker you keep in a group opened to anyone still takes your logs (${JSON.stringify(tap)})`)
+  // The places New tracker offers still take one.
+  const inPriv = await tries(() => S.createTracker('number', fields, { space: PRIV }))
+  const inOwn = await tries(() => S.createTracker('number', fields, { space: OWN }))
+  const pub = await tries(() => S.createTracker('number', fields))
+  ok(inPriv.out?.space === PRIV && !inPriv.words && (await opsIn(PRIV)).length === 1, `an offered group host's group takes it (${inPriv.out?.uri}; “${inPriv.words}”)`)
+  ok(inOwn.out?.space === OWN && !inOwn.words, 'a group this app made, as before')
+  ok(!!pub.out && !pub.out.space && !pub.words, 'and the public repo')
+  S.resetTrackers()
+  S.spaces.resetSpaces()
 })
 
 await group('copy: no em dash in anything the store said', async () => {

@@ -35,8 +35,9 @@ import { getPendingRef, clearPendingRef } from '../services/referralService.js'
 import { spaceOfUri, parseSpaceUri, buildSpaceRecordUri, isSpaceUri, groupKindOf } from '../utils/spaceUri.js'
 import { challengeProgressFor } from '../utils/challenge.js'
 import * as spaceSvc from '../services/spaceService.js'
-import { getSpaceState, allSpaceUris, subscribeSpaces, noteSpaceWrite, noteSpaceRead, isSpaceClosed, spaceHeldCode, spaceWriteState, confirmSpace, spaceTypeCovered, holdSpacesUntil } from './spaceStore.js'
+import { getSpaceState, allSpaceUris, subscribeSpaces, noteSpaceWrite, noteSpaceRead, isSpaceClosed, spaceHeldCode, spaceWriteState, confirmSpace, spaceTypeCovered, holdSpacesUntil, groupRowFor, writableGroups } from './spaceStore.js'
 import { groupRefusedWords } from '../utils/spacesView.js'
+import { newTrackerGroupWords, placesWords } from '../utils/groups.js'
 import { CLOSED_SPACE_CODES, spaceAcceptsCollection } from '../constants/spaces.js'
 import { ogImageUrl, shareUrl } from '../utils/og.js'
 import { resolveHandleToDid, extractPdsEndpoint } from '../utils/didResolver.js'
@@ -2500,15 +2501,17 @@ export function canReference(dest, uri) {
   return !target || target === (dest || null)
 }
 
-// Where the private records `uris` name are, in the screens' words: a group
-// (either kind) is a private group, never a space (spec §7); your own, or a
-// space of a type this build doesn't know, a private space.
+// Where the private records `uris` name are, in the screens' words
+// (utils/groups.js#placesWords, spec §7): a group is never a space, one this
+// app made "a private group" and an Open Social group, whose admins decide
+// who reads it, "a group"; your own space "your private space", anyone
+// else's (or a space of a type this build doesn't know, not yours) "a
+// private space".
 function privatePlace(uris) {
   const spaces = (Array.isArray(uris) ? uris : [uris]).map((u) => (typeof u === 'string' ? spaceOfUri(u) : null)).filter(Boolean)
   const groups = spaces.filter((sp) => groupKindOf(sp)).length
-  if (!groups) return { place: 'a private space', noun: 'space' }
-  if (groups === spaces.length) return { place: 'a private group', noun: 'group' }
-  return { place: 'a private space or a private group', noun: 'space or group' }
+  const place = placesWords(spaces, { me: did }) || 'a private space'
+  return { place, noun: !groups ? 'space' : groups === spaces.length ? 'group' : 'space or group' }
 }
 
 // The one-line reasons a write is refused under the leak rule, worded by
@@ -2582,6 +2585,18 @@ const spaceOfTarget = (target) => (typeof target === 'string' ? spaceOfUri(targe
 // CLOSED_REFUSAL (toasted) when a put on `target` would go into a group
 // closed to you, else null.
 const closedRefusal = (target) => (refuseClosedGroup(spaceOfTarget(target)) ? CLOSED_REFUSAL : null)
+// A new tracker (New tracker's, a copy, a challenge's clone) goes in a group
+// on a group host only when spaceStore#writableGroups offers it: one whose
+// admins opened it to anyone, one that hasn't added this app, or one whose
+// row isn't known yet (it may turn out open) is refused before anything
+// changes, with a toast (utils/groups.js#newTrackerGroupWords), and true.
+// What you already keep there stays writable: a member may write (E9).
+function refuseUnofferedGroup(space) {
+  if (!space || groupKindOf(space) !== 'hosted') return false
+  if (writableGroups().some((g) => g.uri === space)) return false
+  pushToast(newTrackerGroupWords(groupRowFor(space)), 'error')
+  return true
+}
 // `evenIfClosed`: a session a stopped clock commits is kept in the outbox
 // (the drain holds it while the group is closed), never thrown away.
 const enqueuePut = (collection, rkey, record, space = null, { evenIfClosed = false } = {}) => {
@@ -4357,12 +4372,17 @@ export function projectPercent(project) {
  * A tracker's destination is fixed at create. Moving one later would rewrite its
  * own at:// URI and every URI pointing at it (folder members, dashboard widgets,
  * challenge templates, linked milestones), so the app doesn't offer it.
+ *
+ * Resolves null, writing nothing, when refused: signed out, a group closed to
+ * you, or a group on a group host that spaceStore#writableGroups doesn't
+ * offer (refuseUnofferedGroup), each with its toast.
  */
 export async function createTracker(substrate, fields, opts = {}) {
   if (noAccount()) return null
   const collection = svc.TRACKER_COLLECTIONS[substrate]
   const space = opts.space || null
   if (refuseClosedGroup(space)) return null
+  if (refuseUnofferedGroup(space)) return null
   const rkey = generateRkey()
   const t0 = nowIso()
   const record = { $type: collection, ...fields, createdAt: t0, updatedAt: t0 }
@@ -4757,7 +4777,8 @@ export async function joinChallengeByClone(challenge, displayName) {
   const space = spaceOf(challenge)
   if (space) record.visibility = 'unlisted'
   const tracker = await createTracker(substrate, record, { space })
-  // Refused (a group closed to you, signed out): nothing was made.
+  // Refused (a group closed to you, a group host's group not offered for
+  // new data, signed out): nothing was made.
   if (!tracker) return null
   // Backlink to the challenge as the copy source (parity with copyTracker).
   await updateTracker(tracker, { source: { uri: challenge.uri } })

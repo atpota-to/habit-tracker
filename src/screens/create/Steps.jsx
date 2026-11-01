@@ -12,7 +12,7 @@ import { KindConfig, UnitPrecision } from '../tracker/settings/InputFields.jsx'
 import PicksEditor from '../tracker/settings/PicksEditor.jsx'
 import { ConnectionDraftFields } from '../tracker/settings/ConnectionFields.jsx'
 import GoalFields from '../tracker/settings/GoalFields.jsx'
-import { CheckinChoice, ENGAGEMENT_SPACE_REASON, EngagementChoice, FolderChoice, VisibilityChoice } from '../tracker/settings/WhoFields.jsx'
+import { CheckinChoice, EngagementChoice, FolderChoice, VisibilityChoice, engagementSpaceReason } from '../tracker/settings/WhoFields.jsx'
 import { TrackerGlyph } from '../shared/TrackerGlyph.jsx'
 import { PreviewCard } from './Preview.jsx'
 import s from './Create.module.css'
@@ -124,7 +124,7 @@ export function DetailsStep({ c, isMobile, nameRef, tried = false, onPreview }) 
         </section>
       )}
       <NameField form={form} inputRef={nameRef} />
-      <PromptField form={form} />
+      <PromptField form={form} inSpace={c.inSpace} />
       <UnitPrecision form={form} />
       <ColourField form={{ ...form, surface: isMobile ? 'page' : 'canvas' }} />
       {(kindOf(c.draft) === 'amount' || kindOf(c.draft) === 'count') && <PicksEditor form={{ ...form, surface: isMobile ? 'page' : 'canvas' }} />}
@@ -138,9 +138,13 @@ export function GoalStep({ c }) {
   return <GoalFields draft={c.draft} goal={c.draft.goal} onChange={(goal) => c.patch({ goal })} />
 }
 
-/** FolderChoice's props from the create hook (for step 4 and the one page). */
+/**
+ * FolderChoice's props from the create hook (for step 4 and the one page):
+ * `place` names where it goes (useCreateTracker's spacePlace words), so the
+ * who step's three lines name the same place.
+ */
 export function folderProps(c) {
-  return { folders: c.folders, value: c.folderIds, onChange: c.setFolderIds, newFolder: c.newFolder, onNewFolder: c.setNewFolder, inSpace: c.inSpace }
+  return { folders: c.folders, value: c.folderIds, onChange: c.setFolderIds, newFolder: c.newFolder, onNewFolder: c.setNewFolder, inSpace: c.inSpace, place: c.place }
 }
 
 /** Step 4 (D10): which check-ins ask for it, who can see it and reply, and its folders. */
@@ -156,7 +160,7 @@ export function WhoStep({ c }) {
         spaceUri={c.spaceUri}
         onSpace={c.setSpaceUri}
       />
-      <EngagementChoice value={c.draft.engagement} onChange={(engagement) => c.patch({ engagement })} defaultEngagement={c.defaultEngagement} blocked={c.inSpace ? ENGAGEMENT_SPACE_REASON : ''} />
+      <EngagementChoice value={c.draft.engagement} onChange={(engagement) => c.patch({ engagement })} defaultEngagement={c.defaultEngagement} blocked={c.inSpace ? engagementSpaceReason(c.place) : ''} />
       <FolderChoice {...folderProps(c)} />
     </>
   )

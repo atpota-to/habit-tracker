@@ -619,7 +619,15 @@ check('ledger caption says when space trackers are left out', () => {
   eq(H.weekLedger(st).caption, 'Every tracker, Monday to Sunday')
   const w = st.trackers.find((x) => x.value.name === 'Weight')
   const spaced = { ...w, uri: 'at://did:plc:x/space/to.atpota.tracker.personal/self/did:plc:x/to.atpota.tracker.number/w' }
-  eq(H.weekLedger({ ...st, trackers: [...st.trackers, spaced] }).caption, 'Your trackers outside spaces, Monday to Sunday')
+  // wave 6e L9: by the places left out, a group never called a space.
+  eq(H.weekLedger({ ...st, trackers: [...st.trackers, spaced] }).caption, 'Your trackers outside your private space, Monday to Sunday')
+  const inGroup = { ...w, uri: 'at://did:plc:rowan/space/to.atpota.tracker.group/3kcrew/did:plc:x/to.atpota.tracker.number/g' }
+  const inHosted = { ...w, space: 'at://did:plc:club/space/to.atpota.tracker.hostedGroup/self', uri: 'at://did:plc:club/space/to.atpota.tracker.hostedGroup/self/did:plc:x/to.atpota.tracker.number/h' }
+  eq(H.weekLedger({ ...st, trackers: [...st.trackers, inGroup] }).caption, 'Your trackers outside groups, Monday to Sunday', 'a group this app made')
+  eq(H.weekLedger({ ...st, trackers: [...st.trackers, inHosted, inGroup] }).caption, 'Your trackers outside groups, Monday to Sunday', 'groups of both kinds')
+  eq(H.weekLedger({ ...st, trackers: [...st.trackers, spaced, inHosted] }).caption, 'Your trackers outside your private space and groups, Monday to Sunday', 'both places')
+  const archived = { ...inGroup, value: { ...inGroup.value, archivedAt: '2026-10-01T00:00:00Z' } }
+  eq(H.weekLedger({ ...st, trackers: [...st.trackers, archived] }).caption, 'Every tracker, Monday to Sunday', 'an archived one leaves nothing out')
 })
 
 check('model is total on empty input', () => {

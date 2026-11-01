@@ -717,6 +717,7 @@ export function makeSpacesWorld(sf, { self, groups = null, onProblem = () => {} 
     const s = registry.get(space)
     if (!s) return 'no such group'
     if (s.deleted) return 'its owner deleted it'
+    if (s.refuse) return `its server refuses this app (${s.refuse})`
     const me = (members.get(space) || []).find((m) => m.did === did)
     if (!me) return collection === MEMBERSHIP_NSID ? "its owner hasn't added you" : "its owner hasn't added you, or took you off"
     if (me.write === false) return "its owner doesn't let you write"
@@ -1004,6 +1005,8 @@ export function makeSpacesWorld(sf, { self, groups = null, onProblem = () => {} 
       const s = registry.get(req.space)
       if (!s) return refused(req.space, 'not-member')
       if (s.deleted) return refused(req.space, 'deleted')
+      // --spaces unopenable: a group this app can't open (its server's own refusal).
+      if (s.refuse) return refused(req.space, s.refuse)
       const list = members.get(req.space) || []
       const me = list.find((m) => m.did === did)
       if (s.authority !== did && !(me && me.read !== false)) return refused(req.space, 'not-member')

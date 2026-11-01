@@ -11,8 +11,11 @@ Read with:
 
 - `docs/design/plan.md`: the build plan, with checkboxes. Tick items as they land.
 - `docs/design/decisions.md`: the product decisions behind this spec (D-1 to
-  D-25); only D-14, the app name, is still open. D-24 puts the app's own
-  groups and Open Social groups side by side.
+  D-30). D-14, the app name, is deferred, and D-26 to D-30 are defaults the
+  code ships with until the owner decides them (a group closed to you, the
+  ask before a group link, records kept when a space can't be read, logging
+  into a group opened to anyone, the group host lookup off by default).
+  D-24 puts the app's own groups and Open Social groups side by side.
 - `docs/design/artboards/*.dc.html`: the reference artboards (sources), and
   `docs/design/artboards/png/*.png` (renders of them, regenerate with
   `node scripts/design/shoot-artboards.mjs --out docs/design/artboards/png`).
@@ -625,8 +628,9 @@ Just you).
   on Bluesky anyway, and a tracker in a space prints the hard stop instead:
   Who can see it fixed where it was made ("A private space: just you", "A
   private group: Crew", "Open to anyone: …" once an Open Social group's
-  admins open it), the note led by its group's kind, then "It can't be
-  moved out." From another app: what it counts and since when,
+  admins open it), the note led by its group's kind, then "It can’t be
+  moved out."; Details has no "What the check-in asks" for it, since no
+  check-in can ask about a tracker in a space. From another app: what it counts and since when,
   Change, Bring in past history, and Disconnect (what it counted stays).
   Save writes only what changed and says "Saved, but some changes didn’t go
   through." when a check-in or folder change was refused; when the
@@ -677,15 +681,26 @@ Just you).
   with a copy offers "Also delete my copy (12 entries)", off by default),
   and Report on someone else's. On desktop its head is a rounded card and
   the board sits beside a rail card for the tracker you count it with.
-  In a group closed to you, its standings and notes each say why in one
-  line, with no Try again ("This group was deleted.",
-  `utils/spacesView.js#closedGroupWords`), and it offers no Join, no Invite
-  and no "Join it to add a note.". Your challenges waits on your groups'
-  listing as Private groups does: when it didn't come back, "A challenge in
-  one of your groups may be missing." sits under the list, or in place of
-  "No challenges yet" (`spacesView#challengesGroupsShort`). Start something together is
-  three steps; New group is one page, and a group left half made offers
-  Finish it.
+  In a group closed to you it offers no Join, no Invite and no "Join it to
+  add a note.", and it says why once, with no Try again
+  (`utils/spacesView.js#closedGroupWords`, "This group was deleted."): in
+  Standings when their read was refused, else beside the foot, else in
+  Notes. If you count it with a tracker in that group, the foot offers
+  nothing but Stop on a clock already running and says the tracker's lock
+  line (below, "A tracker in a group closed to you"). Join leaves out "A
+  new tracker for this" where the store would refuse one in the group (a
+  group host's group opened to anyone, without [App name], or not yet known
+  to be private: `spacesView#joinCopyLockOf`) and says why under the
+  choices ("This group is open to anyone, so a new tracker can’t go in
+  it.", "This group hasn’t added [App name] yet, so …", "This group hasn’t
+  loaded, so …"; with none of yours to count either, "None of your
+  trackers in the group can count for it." and only Close). Your challenges
+  waits while the spaces are checked and your groups are first listed
+  (`spacesView#challengesGroupsWait`), and when that listing didn't come
+  back, "A challenge in one of your groups may be missing." sits under the
+  list, or in place of "No challenges yet" (`#challengesGroupsShort`).
+  Start something together is three steps; New group is one page, and a
+  group left half made offers Finish it.
 - **Private groups** (Groups and challenges, where spaces work or while you
   have any) list both kinds of group in one order: yours, the ones you
   joined, an Open Social group that has added [App name], one that hasn't,
@@ -695,10 +710,13 @@ Just you).
   Open Social group reads its handle first ("rainshadow-riders.opensocial.fyi
   · 12 members"), or "Not added yet", "Didn’t finish adding", "Its host
   didn’t answer" or "Can’t be opened here". A closed one reads "Not open to
-  you", "Deleted" or "Switched off" (`spacesView#groupListLine`). With the
+  you", "Deleted", "Switched off" or, for a group on a server [App name]
+  doesn't know, one that doesn't let it in or one it can't read yet, "Can’t
+  be opened here" (`spacesView#groupListLine`, `#groupClosedLine`). With the
   group host lookup off on this device, one row, "Your groups on
   opensocial.fyi", offers Look them up, described by "This asks
-  opensocial.fyi which groups you’re in."; once on, the host's part says
+  opensocial.fyi which groups you’re in." (off until you turn it on, D-30,
+  a default); once on, the host's part says
   while it reads, says "Couldn’t look up your groups on opensocial.fyi."
   with Try again, and says "You’re in more groups on opensocial.fyi than
   this shows." when the host listed more than were read. "No private groups
@@ -821,7 +839,8 @@ Just you).
   trackers, or New tracker opening on it with `?in=personal`); Groups
   (both kinds, in Groups and challenges' order, a closed one saying so, no
   count beside the title, and the same loading, failed and "No groups yet."
-  rule); Look up my groups on opensocial.fyi (on or off on this device,
+  rule, with "Couldn’t load all your groups, so some may be missing." under
+  rows it shows while your own listing is out); Look up my groups on opensocial.fyi (on or off on this device,
   described by what it asks); New group; then On this account: "Private
   spaces work here." with the alpha sentence, how many of your trackers
   show as this device last had them (below), and, with the wide
@@ -829,9 +848,9 @@ Just you).
   you can, and change or delete the ones you own, whichever app made
   them." The one privacy note is the not-encrypted sentence, led by
   Groups and challenges' line when there are groups.
-- **A tracker in a group closed to you** (the store's `held` with a closed
-  code: the group was deleted, switched off or isn't open to you;
-  `spacesView#closedLockOf`). Its page keeps every control in reach and
+- **A tracker in a group closed to you** (D-26, a default; the store's
+  `held` with a closed code: the group was deleted, switched off or isn't
+  open to you; `spacesView#closedLockOf`). Its page keeps every control in reach and
   writes nothing. The foot is one line, "The group it was in was deleted,
   so you can’t log to it or edit it." ("The group it’s in isn’t open to you
   any more, …", "The group it’s in is switched off, …", "[App name] isn’t
@@ -849,8 +868,8 @@ Just you).
   deleted" ("Its group isn’t open to you", "Its group is switched off",
   "Its group can’t be opened here") in place of its reading, and its board
   tile has no +. Only a group is ever closed: your private space never is.
-- **Records this device can't read now** (the store's `held` with any
-  other code: a space read that failed for now, a listing cut short, a
+- **Records this device can't read now** (D-28, a default; the store's
+  `held` with any other code: a space read that failed for now, a listing cut short, a
   sign-in or host that doesn't cover spaces at the moment;
   `spacesView#heldKind` `'stale'`) show as this device last had them, and
   what you change waits in the outbox. Such a tracker's row on Trackers
@@ -859,10 +878,10 @@ Just you).
   trackers in your private space show as this device last had them." ("…
   in groups", "… in your private space and in groups"). The sync words say
   why such changes wait (§10.5).
-- **A link into a group that isn't yours** (a group's page, or a member's
-  tracker, a check-in or a challenge in a group you didn't make, aren't
-  listed in and haven't opened this session: `spaceStore#spaceLinkState`
-  `'confirm'`) reads nothing until you say so, because reading tells whoever
+- **A link into a group that isn't yours** (D-27, a default; a group's
+  page, or a member's tracker, a check-in or a challenge in a group you
+  didn't make, aren't listed in and haven't opened this session:
+  `spaceStore#spaceLinkState` `'confirm'`) reads nothing until you say so, because reading tells whoever
   runs the group who you are. The page is "Open this group?", the group's
   address as one row ("A private group", "Made by @mira.bsky.social"; or "A
   group" over the Open Social group's handle), "Opening it tells whoever
@@ -1049,10 +1068,15 @@ Just you).
   for a group of either kind, and "Open to anyone" (the public icon) once an
   Open Social group's admins open it; a list row adds "· your private
   space", "· private group" or "· open to anyone" to its reading. Sentences
-  split the same way: your own is "your private space" ("Photos can’t go in
-  your private space yet."), a group "a private group" ("Likes and replies
-  aren’t available in a private group yet."), and an Open Social group,
-  whose admins decide who reads it, "a group". The UI never says
+  split the same way (`utils/groups.js#spacePlace`): your own is "your
+  private space" ("Photos can’t go in your private space yet."), a group
+  this app made "a private group" ("Likes and replies aren’t available in
+  a private group yet."), and an Open Social group, whose admins decide
+  who reads it, "a group" ("Photos can’t go in a group yet."). Several at
+  once join their places ("your private space or a private group",
+  `#placesWords`); someone else's private space is "a private space"; and
+  a line said before the place is known uses words true of each ("a
+  private space or a private group", `#SPACE_OR_GROUP`). The UI never says
   credential, scope, PDS or repo.
 - **One privacy note where a group is shown or picked as a place for
   data:** the lead for its kind, then the not-encrypted sentence. A group
@@ -1078,9 +1102,10 @@ Just you).
   "A group read in part").
 - **A group closed to you** is said by its code in the same words
   everywhere (`spacesView#groupRefusedWords` and its page, row and lock
-  forms): it was deleted, it is switched off, it isn't open to you, [App
-  name] isn't open to its members right now, or it is on a server [App
-  name] doesn't know.
+  forms, `#closedGroupWords` for the last two): it was deleted, it is
+  switched off, it isn't open to you, [App name] isn't open to its members
+  right now, it is on a server [App name] doesn't know, it doesn't let [App
+  name] open it, or it is on a server [App name] can't read yet.
 - One privacy sentence per screen at most, where the decision is made or the
   data is shown ("Mood is off your profile. The rest is public.").
 - Ranks, not people: "4.4 km to 2nd", not "4.4 km behind Mira".
@@ -1604,29 +1629,36 @@ accessibility, product and privacy, a first-time user) led to:
     - **Selected and current fills** (item 20) wait on the owner.
 26. **Words by where a tracker is.** §7 has a group called a group. The
     lines that said "a space" for a tracker that may be in a group now say
-    where it is (`utils/groups.js#spacePlace`: "your private space", "a
-    private group", or "a group" for an Open Social one), and in New
-    tracker, which doesn't pass the place it picked, words true of each
-    ("a private space or a private group", `groups.js#SPACE_OR_GROUP`):
+    where it is (`utils/groups.js#spacePlace`, `#placesWords`), and New
+    tracker names the place picked in its who step's lines and in the
+    step's summary ("A private group"):
     - Sharing's hard stop: "It never posts to Bluesky, and it can’t be
       liked or replied to, so nothing here leaves the group." ("…your
       private space.", `screens/tracker/settings/SharingSection.jsx`);
-    - who can like and reply in New tracker: "A tracker in a private space
-      or a private group can’t be liked or replied to."
-      (`settings/WhoFields.jsx#engagementSpaceReason`), and folders: "Folders
-      are public records, so a tracker in a private space or a private group
-      isn’t filed in one." (`#FolderChoice`, by its place in settings);
-    - check-ins: "Check-ins are public records, so a tracker in a private
-      group can’t be in one. Log it yourself from Trackers."
-      (`utils/checkinSetup.js#spaceCheckinsWords`, by place in settings, both
-      places in New tracker), and a check-in's setup row: "In your private
-      space, so it can’t be added: anyone can look up a check-in"
-      (`#notAskedWhy`).
-    Two pre-existing lines still say "space" for a tracker that may be in a
-    group: Agent access, "Your tracker in a space isn’t in them, because
-    what an agent logs is public." (`utils/youSettings.js#agentSpaceWords`),
-    and the caption of Home's desktop ledger, read aloud, "Your trackers
-    outside spaces, Monday to Sunday" (`utils/homeModel.js`).
+    - who can like and reply and folders: "A tracker in a private group
+      can’t be liked or replied to." (`settings/WhoFields.jsx#engagementSpaceReason`),
+      "Folders are public records, so a tracker in your private space
+      isn’t filed in one." (`#FolderChoice`);
+    - check-ins: "Check-ins are public records, so a tracker in a group
+      can’t be in one. Log it yourself from Trackers."
+      (`utils/checkinSetup.js#spaceCheckinsWords`), and a check-in's setup
+      row, "In your private space, so it can’t be added: anyone can look up
+      a check-in" (`#notAskedWhy`);
+    - Agent access, which the sheet words from a count, so in words true
+      of each place: "Your tracker in your private space or a group isn’t
+      in them, because what an agent logs is public." ("Your 3 trackers in
+      your private space or groups aren’t …", `utils/youSettings.js#agentSpaceWords`);
+    - Home's desktop ledger, read aloud: "Your trackers outside your private
+      space, Monday to Sunday" ("… outside groups", "… outside your private
+      space and groups", `utils/homeModel.js`);
+    - the leak refusals, the composer's refusals, the photo line, the chart
+      refusal and the like and reply gate, which name an Open Social group
+      "a group" and your own space "your private space"
+      (`state/trackerStore.js#privatePlace`, `utils/shareCompose.js`,
+      `utils/journal.js#spacePhotosWords`, `utils/dashboard.js#chartRefusal`,
+      `utils/friendsFeed.js#spaceEngageWords`).
+    "A private space" stays the name of Who can see it's third choice (§7),
+    and the words for someone else's private space.
 27. **An Open Social group opened to anyone** (D-29, a default waiting for
     the owner). The alpha lets a member write into a space opened to
     anyone, and Open Social's `writableBy`, not `readableBy`, decides who
@@ -1639,6 +1671,11 @@ accessibility, product and privacy, a first-time user) led to:
     host's group only while it is private), and More's Duplicate stays in
     reach but makes no copy there, with "Its group is open to anyone, so a
     copy can’t be made there." beside it (`utils/spacesView.js#copyLockOf`;
-    a copy stays in the repo it came from). The preview harness fails a run
+    a copy stays in the repo it came from). Join leaves out "A new tracker
+    for this" there (§6, Groups and challenges), and behind every screen the
+    store refuses a new tracker in a group host's group that `writableGroups`
+    doesn't offer, with a toast ("This group is open to anyone, so a new
+    tracker can’t go in it.", `trackerStore#createTracker`, so also
+    `copyTracker` and `joinChallengeByClone`). The preview harness fails a run
     that makes a new tracker or challenge in such a group, not one that
     logs to a tracker already there (`scripts/preview/spaces.mjs#checkSpaceWrite`).

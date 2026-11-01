@@ -31,6 +31,7 @@ import * as readings from '../src/utils/readings.js'
 import * as trackersM from '../src/utils/trackers.js'
 import * as folders from '../src/utils/folders.js'
 import * as settings from '../src/utils/trackerSettings.js'
+import { copyLockOf, spaceRowWord } from '../src/utils/spacesView.js'
 import * as goalText from '../src/utils/goalText.js'
 import * as goalForm from '../src/utils/goalForm.js'
 import * as dataset from '../src/utils/dataset.js'
@@ -806,9 +807,30 @@ group('tracker settings', () => {
 
   const unlisted = { ...garden, value: { ...garden.value, visibility: 'unlisted' } }
   ok(settings.settingsSummary(unlisted, []).endsWith('nothing logged yet · off your profile'), 'an unlisted tracker is off your profile')
-  ok(settings.visibilityWords({ space: 'at://x', value: { visibility: 'public' } }) === 'a private space', 'a space tracker is in a private space')
   ok(settings.lockNote(71) === 'Fixed once you log: 71 entries already use it. Duplicate the tracker to start fresh.', 'lockNote')
   ok(settings.lockNote(1).includes('1 entry already'), 'lockNote counts one entry')
+  {
+    // wave 6e L10: a tracker in a space reads by where it is, a group never
+    // a space, the same words as spacesView#spaceRowWord.
+    const at = (space) => ({ substrate: 'number', space, uri: `${space}/did:plc:me/to.atpota.tracker.number/3k`, value: { name: 'Pulse', visibility: 'public' } })
+    const mine = at('at://did:plc:me/space/to.atpota.tracker.personal/self')
+    const crew = at('at://did:plc:rowan/space/to.atpota.tracker.group/3kcrew')
+    const club = at('at://did:plc:club/space/to.atpota.tracker.hostedGroup/self')
+    const openRow = { kind: 'hosted', open: true, uri: club.space }
+    ok(settings.visibilityWords(mine) === 'your private space', `your own space (${settings.visibilityWords(mine)})`)
+    ok(settings.visibilityWords(crew) === 'private group', `a group this app made is a private group, never a space (${settings.visibilityWords(crew)})`)
+    ok(settings.visibilityWords(club) === 'private group' && settings.visibilityWords(club, openRow) === 'open to anyone', `an Open Social group, private until its admins open it (${settings.visibilityWords(club, openRow)})`)
+    ok(settings.visibilityWords({ uri: crew.uri, value: {} }) === 'private group', 'read from the URI when `space` is missing')
+    for (const [t, g] of [[mine, null], [crew, null], [club, null], [club, openRow], [club, { kind: 'hosted', open: false }], [garden, null]]) {
+      const row = spaceRowWord(t, g)
+      ok(!row || settings.visibilityWords(t, g) === row, `the same words as spaceRowWord (${row || 'outside a space'})`)
+    }
+    ok(settings.settingsSummary(crew, []).endsWith(' · private group'), 'and the summary line says so')
+    // wave 6e L3: the lock points to Duplicate only where Duplicate copies.
+    ok(settings.lockNote(71, { canCopy: false }) === 'Fixed once you log: 71 entries already use it.', 'no Duplicate where it makes no copy')
+    ok(settings.lockNote(71, { canCopy: true }) === settings.lockNote(71), 'a copy can be made: as before')
+    ok(!!copyLockOf(club, openRow) && !!copyLockOf({ ...crew, held: 'deleted' }) && !copyLockOf(crew), 'the two places copyLockOf holds, which a caller passes as canCopy: false')
+  }
 
   const cr = settings.categoryRows(reading, eOf(reading), NOW)
   ok(cr.uncategorised === 1 && cr.uncategorisedSeconds === 3960 && cr.weekTotal === 7560, 'uncategorised sessions are counted apart')

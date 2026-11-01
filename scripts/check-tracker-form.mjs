@@ -136,6 +136,22 @@ group('the step list says what was chosen', () => {
   ok(F.stepValue('who', d, { space: 'at://x' }) === 'A private space', 'a space')
 })
 
+// wave 6e L7: once the who step is done, its summary names the place it
+// picked by kind (NewTracker.jsx passes 'personal', 'own' or 'hosted'), as
+// Who can see it reads it (spec §7): a group is never a private space.
+group('wave 6e L7: the who step’s summary names the place it picked', () => {
+  const d = { ...F.pickKind(EMPTY_DRAFT, 'amount'), name: 'Run' }
+  const who = (space) => F.stepValue('who', d, { visibility: 'unlisted', space })
+  ok(who('personal') === 'A private space', `your own: A private space (${who('personal')})`)
+  ok(who('own') === 'A private group', `a group this app made: A private group (${who('own')})`)
+  ok(who('hosted') === 'A private group', `an Open Social group New tracker offers (private only): A private group (${who('hosted')})`)
+  ok(who(null) === 'Off your profile' && who(undefined) === 'Off your profile', 'outside a space: the visibility word')
+  ok(who('at://did:plc:rowan/space/to.atpota.tracker.group/3kcrew') === 'A private group' && who('at://did:plc:club/space/to.atpota.tracker.hostedGroup/self') === 'A private group', 'a group’s URI reads by its kind')
+  ok(who('at://did:plc:me/space/to.atpota.tracker.personal/self') === 'A private space' && who('space') === 'A private space', 'your own space’s URI, and the older word, a private space')
+  const screen = readFileSync(new URL('../src/screens/create/NewTracker.jsx', import.meta.url), 'utf8')
+  ok(/space: c\.inSpace \? c\.spaceKind \|\| 'personal' : null/.test(screen), 'New tracker passes the picked kind (the interface)')
+})
+
 group('goal lines', () => {
   const run = { substrate: 'number', inputMethod: 'value', scale: 1, unit: 'km' }
   ok(F.goalLineFor({ type: 'streak', cadence: { frequency: 'daily' } }, run) === 'Every day', 'streak')
@@ -305,6 +321,10 @@ group('project steps keep what they had', () => {
 group('who can see it', () => {
   ok(F.VISIBILITY.public.title === 'Public' && F.VISIBILITY.unlisted.title === 'Off your profile' && F.VISIBILITY.space.title === 'A private space', 'the three words')
   for (const v of Object.values(F.VISIBILITY)) ok(!/—|private[^ ]/i.test(v.description) && !/encrypt/i.test(v.description), `no em dash, never "encrypted" (${v.title})`)
+  // wave 6e L15: the space choice's description sits beside notEncrypted's
+  // curly apostrophes, so it uses them too.
+  for (const v of Object.values(F.VISIBILITY)) ok(!/'/.test(v.title + v.description), `curly apostrophes only (${v.title}: ${v.description})`)
+  ok(F.VISIBILITY.space.description === 'Only you, or a group you pick. It can’t be moved out later.', `the space choice (${F.VISIBILITY.space.description})`)
 })
 
 group('check-in membership', () => {
@@ -501,7 +521,7 @@ group('settings: a stored change read again keeps the column rows (P6.18)', () =
 group('wave 6d K1: New tracker says where a space tracker goes, a group never called a space', () => {
   const hook = readFileSync(new URL('../src/hooks/useCreateTracker.js', import.meta.url), 'utf8')
   ok(!/a tracker in a space/.test(hook), 'no "a tracker in a space" left in the hook')
-  ok(/\? spaceCheckinsWords\(\)/.test(hook), 'the check-ins line in words true of each place, as the who step’s like and reply and folders lines (checkinSetup#spaceCheckinsWords)')
+  ok(/\? spaceCheckinsWords\(spaceKind\)/.test(hook), 'the check-ins line by the place picked, as the who step’s like and reply and folders lines (checkinSetup#spaceCheckinsWords; wave 6e L7)')
   ok(/const place = inSpace \? spacePlace\(spaceKind\) : ''/.test(hook) && /\n\s+place,\n/.test(hook), 'and the hook gives the place in words to the who step')
 })
 

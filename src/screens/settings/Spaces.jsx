@@ -20,7 +20,11 @@
 //     this app made that you're in, yours first, with their members, and the
 //     Open Social groups you're in, by their handle, "Not added yet" or
 //     "Didn’t finish adding" before this app is in one; a group closed to
-//     you says so. Look up my groups on opensocial.fyi turns the group host
+//     you says so. Until your own groups' listing came back whole it waits,
+//     or says it didn't load, and with rows from elsewhere (a group host's,
+//     the last listing) that some may be missing, with Try again (spacesView
+//     #groupsListShort, held through a read again by #listingShown). Look up
+//     my groups on opensocial.fyi turns the group host
 //     lookup on or off on this device (what it tells which host beside it),
 //     and says while it reads, when the read failed (Try again) and when the
 //     host listed more than were read; New group;
@@ -34,7 +38,7 @@
 // Making the space and re-checking are NET: offline the buttons are off and
 // say why. spaceStore toasts its own failures. Opened from You or from
 // Settings, its way back names which (hooks/useYouBack).
-import { useId, useMemo, useState } from 'react'
+import { useId, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Button, Checkbox, Empty, Icons, List, ListRow, Loading, PrivacyNote, RowIcon, Section, SkeletonRow } from '../../ui'
 import { Screen, ScreenBody, ScreenHeader } from '../../app/Screen.jsx'
@@ -44,7 +48,7 @@ import { SPACE_COPY } from '../../constants/spaces.js'
 import { useSpaceSettings } from '../../hooks/useSpaceSettings.js'
 import { useYouBack } from '../../hooks/useYouBack.js'
 import { sortGroupRows } from '../../utils/groups.js'
-import { groupsListState, groupsNoteLead, heldKind, heldSpacesLine, hostedLookUpTitle, hostedReadWords, spacesGroupLine, wildcardWords } from '../../utils/spacesView.js'
+import { groupsListShort, groupsListState, groupsNoteLead, heldKind, heldSpacesLine, hostedLookUpTitle, hostedReadWords, listingShown, spacesGroupLine, wildcardWords } from '../../utils/spacesView.js'
 import { groupKindOf } from '../../utils/spaceUri.js'
 import { spaceOf, useTrackers } from '../../state/trackerStore.js'
 import ReadFailed from '../friends/ReadFailed.jsx'
@@ -168,12 +172,12 @@ function Lookup({ m }) {
   )
 }
 
-function Groups({ m }) {
+function Groups({ m, listing = 'idle' }) {
   // While the group host is read (or didn't answer), no groups isn't "No groups yet".
   const hostWaits = m.lookup && (m.hosted.status === 'loading' || m.hosted.status === 'error' || m.hosted.status === 'idle')
   // Nor before your own groups' listing came back whole this session: it
-  // waits, or says it didn't load (spaceStore's `ownListing`; architecture rule 9).
-  const listing = m.sp?.ownListing
+  // waits, or says it didn't load (spaceStore's `ownListing` as the page
+  // draws it, listingShown; architecture rule 9).
   const [retrying, setRetrying] = useState(false)
   const retry = async () => {
     if (retrying) return
@@ -187,6 +191,9 @@ function Groups({ m }) {
   // In the order Groups and challenges lists them: one closed to you last.
   const groups = useMemo(() => sortGroupRows(m.groups), [m.groups])
   const shows = groupsListState({ count: groups.length, listing, hostWaits })
+  // Rows, but your own groups' listing didn't come back: one of yours may be
+  // missing (a group host's rows, or what this device listed last).
+  const short = shows === 'list' ? groupsListShort({ count: groups.length, listing }) : null
   return (
     // No count beside the title: the rows are the reading (You's row counts only the groups you can use).
     <Section title="Groups" className={s.panel}>
@@ -213,6 +220,11 @@ function Groups({ m }) {
         </Loading>
       ) : shows === 'host' ? null : (
         <p className={s.line}>No groups yet.</p>
+      )}
+      {short && (
+        <ReadFailed onRetry={retry} busy={retrying} offline={short.offline} className={s.line}>
+          {short.online}
+        </ReadFailed>
       )}
       <Lookup m={m} />
       <div className={s.actions}>
@@ -241,12 +253,12 @@ function useHeldLine() {
   return heldSpacesLine({ personal, groups })
 }
 
-function Ready({ m }) {
+function Ready({ m, listing }) {
   const held = useHeldLine()
   return (
     <div className={s.sections}>
       <JustYou m={m} />
-      <Groups m={m} />
+      <Groups m={m} listing={listing} />
       <Section title="On this account" className={s.panel}>
         <p className={s.line}>Private spaces work here. {SPACE_COPY.alpha}</p>
         {held && <p className={s.line}>{held}</p>}
@@ -282,6 +294,14 @@ export default function Spaces() {
   const back = useYouBack('settings')
   const titleId = useId()
   const m = useSpaceSettings()
+  // Your own groups' listing as the page draws it: read again after it
+  // failed (Try again, Check again, back online), the failure stands until
+  // the read answers (spacesView#listingShown), as on Groups and challenges.
+  const settled = useRef(null)
+  const own = m.sp?.ownListing
+  if (own === 'ready' || own === 'error') settled.current = own
+  else if (own === 'idle') settled.current = null
+  const listing = listingShown(own, settled.current)
   return (
     <Screen name="spaces" labelledBy={titleId}>
       <div className={s.column}>
@@ -297,7 +317,7 @@ export default function Spaces() {
               <SkeletonRow />
             </Loading>
           ) : m.gate.state === 'ready' ? (
-            <Ready m={m} />
+            <Ready m={m} listing={listing} />
           ) : (
             <Off m={m} />
           )}

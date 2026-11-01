@@ -44,7 +44,7 @@ import {
   DEFAULT_RANDOM_WINDOW,
 } from './checkin.js'
 import { substrateOf, inputMethodOf, goalOf, hasActiveGoal } from '../constants/kinds.js'
-import { isSpaceUri } from './spaceUri.js'
+import { groupKindOf, isSpaceUri, spaceOfUri } from './spaceUri.js'
 import { spaceRowWord } from './spacesView.js'
 import { laterWithLetGo, letGoKey, withLetGo } from './homeLetGo.js'
 import { hasConnection } from './connection.js'
@@ -905,7 +905,11 @@ export function weekLedger({ trackers = [], entriesByTracker = {}, config = null
   const inSpace = (t) => isSpaceUri(t?.uri) || !!t?.space
   const usable = (t) => live(t) && substrateOf(t) !== 'project' && !inSpace(t)
   const byUri = new Map((trackers || []).filter(usable).map((t) => [t.uri, t]))
-  const spacesLeftOut = (trackers || []).some((t) => live(t) && substrateOf(t) !== 'project' && inSpace(t))
+  // The trackers in spaces it leaves out, named by where they are (spec §7:
+  // a group is never a space).
+  const leftOut = (trackers || []).filter((t) => live(t) && substrateOf(t) !== 'project' && inSpace(t))
+  const inGroups = leftOut.filter((t) => groupKindOf(t.space || spaceOfUri(t.uri))).length
+  const outside = !leftOut.length ? '' : !inGroups ? 'Your trackers outside your private space' : inGroups === leftOut.length ? 'Your trackers outside groups' : 'Your trackers outside your private space and groups'
   const { list } = configOf(config)
   const ids = [...order.filter((id) => list.some((c) => c.id === id)), ...list.map((c) => c.id).filter((id) => !order.includes(id))]
   const used = new Set()
@@ -943,7 +947,7 @@ export function weekLedger({ trackers = [], entriesByTracker = {}, config = null
   const sentence = visibilitySentence(rows)
   const footnote = [sentence, anyPending ? `Dashed days are still to come ${pendingWord}.` : ''].filter(Boolean).join(' ')
   return {
-    caption: `${spacesLeftOut ? 'Your trackers outside spaces' : 'Every tracker'}, Monday to Sunday${groups.length > 1 || list.length ? ', grouped by check-in' : ''}`,
+    caption: `${outside || 'Every tracker'}, Monday to Sunday${groups.length > 1 || list.length ? ', grouped by check-in' : ''}`,
     days,
     groups,
     footnote,

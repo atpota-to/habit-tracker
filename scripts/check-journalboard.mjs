@@ -122,7 +122,9 @@ group('journal: photos kept, removed, added, never more than four', () => {
   // By where it is (wave 6 U9): a group is a private group, never a space.
   ok(J.spacePhotosWords('at://did:plc:x/space/to.atpota.tracker.personal/self') === 'Photos can’t go in your private space yet.', 'your own space')
   ok(J.spacePhotosWords('at://did:plc:x/space/to.atpota.tracker.group/3kcrew') === 'Photos can’t go in a private group yet.', 'a group this app made')
-  ok(J.spacePhotosWords('at://did:plc:swim/space/to.atpota.tracker.hostedGroup/self') === 'Photos can’t go in a private group yet.', 'a group on a group host')
+  // wave 6e L11: an Open Social group, whose admins decide who reads it, is "a group" (spec §7).
+  ok(J.spacePhotosWords('at://did:plc:swim/space/to.atpota.tracker.hostedGroup/self') === 'Photos can’t go in a group yet.', `a group on a group host: ${J.spacePhotosWords('at://did:plc:swim/space/to.atpota.tracker.hostedGroup/self')}`)
+  ok(J.SPACE_PHOTOS === 'Photos can’t go in your private space yet.' && J.spacePhotosWords(null) === J.SPACE_PHOTOS, 'no space given: your own')
   const sheet = readFileSync(new URL('../src/screens/log/LogSheet.jsx', import.meta.url), 'utf8')
   ok(!/SPACE_PHOTOS/.test(sheet) && (sheet.match(/spacePhotosWords\(spaceOf\(tracker\)\)/g) || []).length === 2, 'the log sheet words both places by the tracker\'s space')
 })
@@ -230,7 +232,8 @@ group('charts: which trackers, on which board (the sameRepo rule)', () => {
   const crew = { ...T('number', 'Crew km', { inputMethod: 'value', unit: 'km' }), space: 'at://did:plc:x/space/to.atpota.tracker.group/3kcrew' }
   ok(D.chartRefusal(crew, pub) === 'Crew km is in a private group. Charts of private trackers can’t go on a board yet.', `a group tracker: ${D.chartRefusal(crew, pub)}`)
   const hosted = { ...T('number', 'Swim', { inputMethod: 'value' }), space: 'at://did:plc:swim/space/to.atpota.tracker.hostedGroup/self' }
-  ok(D.chartRefusal(hosted, pub).startsWith('Swim is in a private group.'), `a group host's group: ${D.chartRefusal(hosted, pub)}`)
+  // wave 6e L11: an Open Social group is "a group", never "a private group" (spec §7).
+  ok(D.chartRefusal(hosted, pub) === 'Swim is in a group. Charts of private trackers can’t go on a board yet.', `a group host's group: ${D.chartRefusal(hosted, pub)}`)
   ok(D.chartRefusal(kitchen, pub).includes('project'), 'a project says why')
   ok(D.chartRefusal(archived, pub).includes('archived'), 'archived says why')
   ok(D.chartRefusal(null, pub) !== '', 'nothing picked')

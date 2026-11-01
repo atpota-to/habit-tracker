@@ -20,10 +20,10 @@ import { clampText, withDefaultGoal } from '../utils/trackerDraft.js'
  *   blocker     what stops Create, in words ('' when nothing)
  *   checkins, device, checkinIds, setCheckinIds
  *   checkinsBlocked  why no check-in can ask about it ('' when one can): a
- *               tracker in a space (check-ins are public records), in words
- *               true of each place, as the who step's other two lines say
- *               it (they aren't told which is picked), or one that logs
- *               itself from another app (a check-in skips those)
+ *               tracker in a space (check-ins are public records), by the
+ *               place picked (spaceKind's words), as the who step's other
+ *               two lines say it (`place`), or one that logs itself from
+ *               another app (a check-in skips those)
  *   visibility  'public' | 'unlisted' | 'space': the choice, else the account
  *               default (D-6); setVisibility(v)
  *   defaultVisibility, defaultEngagement, spaces ([{ value, label, kind,
@@ -32,8 +32,8 @@ import { clampText, withDefaultGoal } from '../utils/trackerDraft.js'
  *               (spaceStore#writableGroups: kind 'own' or 'hosted', for the
  *               privacy note's lead), spaceUri, setSpaceUri, spaceKind (the
  *               picked one's kind), place (where it goes, in a sentence's
- *               words: utils/groups.js#spacePlace, '' outside a space, for
- *               the who step's lines once they all take it), online
+ *               words: utils/groups.js#spacePlace, '' outside a space: the
+ *               who step's lines on likes and folders take it), online
  *   folders     the folders it can be filed in (none for a space tracker);
  *               folderIds, setFolderIds; newFolder, setNewFolder
  *   seedGoal()  give a yes or no its habit goal once, as the goal step opens
@@ -82,7 +82,7 @@ export function useCreateTracker(initial) {
   const defaultEngagement = preferences?.value?.defaultEngagement || 'everyone'
   const auto = kindOf(draft) === 'auto'
   const checkinsBlocked = inSpace
-    ? spaceCheckinsWords()
+    ? spaceCheckinsWords(spaceKind)
     : auto
       ? 'It logs itself from another app, so a check-in has nothing to ask.'
       : ''

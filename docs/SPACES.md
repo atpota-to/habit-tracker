@@ -521,11 +521,16 @@ your app-made groups from your PDS's group listing, Open Social groups from
 the hosted listing merged with the host's word, and groups the host lists for
 you where you hold nothing yet. `ownListing` is `'ready'` once both group
 listings came back whole this session, and an empty list is said only then
-("No private groups yet" on Groups and challenges). A listing that failed says
-"Couldn't load your groups." with Try again, and when other rows still show,
-"Couldn't load all your groups, so some may be missing."
-(`spacesView#groupsListShort`); Your challenges then says a challenge in one of
-your groups may be missing instead of "No challenges yet".
+("No private groups yet" on Groups and challenges, "No groups yet." on Private
+spaces). A listing that failed says "Couldn’t load your groups." with Try
+again, and when other rows still show (a group host's, or the last listing),
+"Couldn’t load all your groups, so some may be missing."
+(`spacesView#groupsListShort`, on both pages; `listingShown` keeps the failure
+up while it is read again). Your challenges waits while the first listing is
+out, or while it isn't known whether spaces work here
+(`spacesView#challengesGroupsWait`), and after a failed listing says "A
+challenge in one of your groups may be missing." (`challengesGroupsShort`),
+never "No challenges yet".
 
 `writableGroups()` (`state/spaceStore.js`) is the list New tracker's place
 picker (`settings/WhoFields.jsx#VisibilityChoice`), Start something together
@@ -533,9 +538,20 @@ and Settings offer as a place for data: an app-made group you made or joined,
 or an Open Social group that has added the app and keeps it private, isn't
 switched off and hasn't dropped you; never a group closed to you or of a type this sign-in doesn't
 cover. A group whose admins opened it to anyone is never offered for a new
-tracker or challenge, and More's Duplicate makes no copy there (a copy stays
-where its tracker is; `spacesView#copyLockOf` holds the button with "Its group
-is open to anyone, so a copy can’t be made there."). A tracker of yours already
+tracker or challenge. The store holds to that too: `trackerStore#createTracker`
+(and so `copyTracker` and `joinChallengeByClone`) refuses a new tracker in a
+group host's group `writableGroups` doesn't offer (opened to anyone, without
+the app, or one whose row isn't known yet), writing nothing, with a toast
+(`utils/groups.js#newTrackerGroupWords`: "This group is open to anyone, so a
+new tracker can’t go in it.", or that it hasn't added the app, or hasn't
+loaded). The screens ask first, so the toast is a backstop: More's Duplicate
+makes no copy there (a copy stays where its tracker is; `spacesView#copyLockOf`
+holds the button with "Its group is open to anyone, so a copy can’t be made
+there."), and a challenge's join sheet leaves out A new tracker for this, with
+the reason under the choices (`spacesView#joinCopyLockOf`: "Its group is open
+to anyone, so a new tracker can’t be made there.", or that it isn't known yet
+whether it is), and offers only Close when none of your trackers can count
+either. A tracker of yours already
 in such a group reads "Open to anyone", and Log, edits and deletes still go:
 the host lets a member write whoever may read, and the log sheet says anyone
 can read the entry (decision D-29, the default the code ships with, pending
@@ -687,7 +703,11 @@ take the write but nobody else would ever read it. Deletions still go, and
 Stop on a clock already running keeps its session, held in the outbox. The
 tracker's page says why in one line and keeps its controls in reach but
 switched off; History, the journal and the board's inspector hide an entry's
-Edit and Delete there; a challenge in the group offers no Join and no Invite.
+Edit and Delete there; a challenge in the group offers no Join and no Invite,
+and when you count it with a tracker there, its foot offers nothing but Stop on
+a clock already running. The page says the group is closed once: in the
+standings when their read was refused, else beside the foot, never again in
+the notes (`Challenge.jsx`, `Notes.jsx`).
 Your personal space is never closed. This is decision D-26, the default the
 code ships with, pending the owner (open there: whether deletions should still
 go, and whether History should offer an entry's Delete).
