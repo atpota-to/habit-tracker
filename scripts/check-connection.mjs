@@ -444,5 +444,19 @@ await (async () => {
   console.log(`${failures === before ? '✓' : '✗'} ${name}`)
 })()
 
+{
+  // Wave 4 verify (V4): a tracker whose group is closed to you can't be
+  // connected, changed, backfilled or disconnected (each writes there, and the
+  // store refuses it): each action in From another app goes through the lock,
+  // so a press says why instead of "Connected" after the store's refusal.
+  const { readFileSync } = await import('node:fs')
+  const src = readFileSync(new URL('../src/screens/tracker/settings/ConnectionSection.jsx', import.meta.url), 'utf8')
+  group('a closed group holds every connection action (V4)', () => {
+    ok(/const lock = closedLockOf\(tracker\)/.test(src), 'reads the lock')
+    for (const fn of ['save', 'begin', 'ed.backfill', '() => setConfirm(true)']) ok(src.includes(`onClick={held(${fn})}`), `${fn} goes through the lock`)
+    ok(!/onClick=\{(save|begin|ed\.backfill)\}/.test(src), 'no action writes past the lock')
+  })
+}
+
 console.log(`\n${checks - failures}/${checks} checks passed`)
 process.exit(failures ? 1 : 0)
