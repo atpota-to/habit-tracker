@@ -58,7 +58,7 @@ import {
   StepList,
 } from '../../ui'
 import { FocusScreen } from '../../app/FocusLayout.jsx'
-import { GROUPS_PATH, challengePath, groupPagePath, isPushed } from '../../app/nav.js'
+import { GROUPS_PATH, challengePath, groupPagePath, isPushed, keepVisit } from '../../app/nav.js'
 import { stepTransition } from '../../app/viewTransitions.js'
 import { createChallenge, joinChallenge, joinChallengeByClone, spaceOf, updateTracker, useTrackers } from '../../state/trackerStore.js'
 import { addMember, createGroupSteps, loadSpaceLabel, useSpaces, useWritableGroups } from '../../state/spaceStore.js'
@@ -445,8 +445,9 @@ export default function NewChallenge() {
 
   const exit = useCallback(() => {
     if (cameFromApp.current) navigate(-1)
-    else navigate(GROUPS_PATH, { replace: true })
-  }, [navigate])
+    // Opened cold, Groups and challenges takes its place as the visit's first page (keepVisit), so its Back stays in the app.
+    else navigate(GROUPS_PATH, { replace: true, state: keepVisit(location) })
+  }, [navigate, location])
 
   const create = async () => {
     setBusy(true)
@@ -561,7 +562,8 @@ export default function NewChallenge() {
     const group = !!space
     // A group you made: the link the people you added open to join (adding someone doesn't tell them).
     const yours = group && inviteMode(space, session?.did || null) === 'add'
-    const open = () => navigate(challengePath(made.uri), { replace: true })
+    // Started on the visit's first page, the challenge's page is still the first (keepVisit): its Back goes to Groups and challenges.
+    const open = () => navigate(challengePath(made.uri), { replace: true, state: keepVisit(location) })
     return (
       <FocusScreen name="new-challenge" labelledBy={titleId} title="Start something together" exit={{ label: 'Close', ariaLabel: 'Close', onClick: open }} bodyClassName={s.body}>
         <div className={s.columns}>

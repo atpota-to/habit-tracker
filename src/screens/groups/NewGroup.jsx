@@ -34,7 +34,7 @@ import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { Link, useBlocker, useLocation, useNavigate } from 'react-router-dom'
 import { Button, Card, Field, Icons, List, ListRow, Loading, PrivacyNote, ResponsiveSheet, RowIcon, SkeletonText } from '../../ui'
 import { FocusScreen } from '../../app/FocusLayout.jsx'
-import { GROUPS_PATH, SPACES_PATH, groupPagePath, isPushed } from '../../app/nav.js'
+import { GROUPS_PATH, SPACES_PATH, groupPagePath, isPushed, keepVisit } from '../../app/nav.js'
 import { createGroupSteps, getSpaceState, refreshSpaces, useSpaces } from '../../state/spaceStore.js'
 import { pushToast } from '../../state/toastStore.js'
 import { useSync } from '../../state/syncStore.js'
@@ -124,8 +124,9 @@ export default function NewGroup() {
 
   const exit = useCallback(() => {
     if (cameFromApp.current) navigate(-1)
-    else navigate(GROUPS_PATH, { replace: true })
-  }, [navigate])
+    // Opened cold, Groups and challenges takes its place as the visit's first page (keepVisit), so its Back stays in the app.
+    else navigate(GROUPS_PATH, { replace: true, state: keepVisit(location) })
+  }, [navigate, location])
 
   const gate = spaceGate(sp, { online })
   const problem = newGroupProblem(draft, { online, supported: !!sp.supported })
@@ -135,7 +136,8 @@ export default function NewGroup() {
   const finished = (uri) => {
     done.current = true
     pushToast(`${clean.name} is ready.`)
-    navigate(groupPagePath(uri), { replace: true })
+    // A replace gets a fresh key: on the visit's first page the group's page carries the mark, so its Back goes to Groups and challenges.
+    navigate(groupPagePath(uri), { replace: true, state: keepVisit(location) })
   }
   // A space that exists without everything in it: say what's missing.
   const madeButNot = (r) => {
@@ -223,7 +225,7 @@ export default function NewGroup() {
   const openAsIs = () => {
     const left = new Set(half?.pending || [])
     const add = (draft.members || []).filter((p) => left.has(p.did))
-    navigate(groupPagePath(half.uri), { replace: true, state: { add, ...(half.named ? {} : { name: clean.name }) } })
+    navigate(groupPagePath(half.uri), { replace: true, state: keepVisit(location, { add, ...(half.named ? {} : { name: clean.name }) }) })
   }
 
   const frame = (children, { exitLabel = 'Cancel' } = {}) => (

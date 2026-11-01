@@ -190,6 +190,50 @@ const SIGN_IN_CODES = { FRONTEND_SESSION_INVALID: 'expired', OAUTH_SESSION_MISSI
 // backend is down or overloaded, so the saved session stands for now.
 const isTransientStatus = (status) => status >= 500 || status === 408 || status === 429
 
+// How long a call through the backend may take before it is given up on. A
+// fetch that never answers would otherwise hold whatever awaits it: the
+// tracker store's drain holds the outbox's Web Lock ('tracker-outbox-<did>')
+// for as long as one write is out, and every other tab's drain waits on it.
+// Generous, since the backend may itself wait on a slow PDS (and a space
+// read on several); an upload carries a photo. A call that times out throws
+// an Error with `code: 'TIMEOUT'` and no `status`, which every caller takes
+// for a network failure: the store's drain keeps the write queued and tries
+// again (trackerStore#retryable).
+export const PROXY_TIMEOUT_MS = 30 * 1000
+export const SPACE_READ_TIMEOUT_MS = 45 * 1000
+export const UPLOAD_TIMEOUT_MS = 120 * 1000
+// fetch, then the JSON body (`{}` when it isn't JSON), both within `ms`:
+// a response whose headers came but whose body stalls holds nothing either.
+// Resolves `{ res, data }`.
+export async function fetchJson(url, init = {}, ms = PROXY_TIMEOUT_MS) {
+  const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null
+  let timedOut = false
+  const timer = ctrl
+    ? setTimeout(() => {
+        timedOut = true
+        ctrl.abort()
+      }, ms)
+    : null
+  const timeout = () => {
+    const err = new Error('The server didn’t answer in time.')
+    err.code = 'TIMEOUT'
+    err.name = 'TimeoutError'
+    return err
+  }
+  try {
+    const res = await fetch(url, ctrl ? { ...init, signal: ctrl.signal } : init)
+    const data = await res.json().catch(() => ({}))
+    // A body cut off by the wait is no answer, not an empty one.
+    if (timedOut) throw timeout()
+    return { res, data }
+  } catch (e) {
+    if (timedOut) throw e?.code === 'TIMEOUT' ? e : timeout()
+    throw e
+  } finally {
+    if (timer) clearTimeout(timer)
+  }
+}
+
 // A refusal the backend answered with (HTTP 200, `{ refused: <code> }`), as
 // an Error every caller's failure path takes.
 function refusal(message, code, name) {
@@ -581,8 +625,7 @@ export class BackendOAuthClient {
       init.body = JSON.stringify(body || {})
     }
 
-    const res = await fetch(url, init)
-    const data = await res.json().catch(() => ({}))
+    const { res, data } = await fetchJson(url, init, PROXY_TIMEOUT_MS)
     if (!res.ok || data.success === false) throw this._failure(res, data, `Proxy call failed (${res.status})`)
     this._noteSuccess()
     return data.data
@@ -611,19 +654,22 @@ export class BackendOAuthClient {
    */
   async readSpace(space, collections, opts = {}) {
     if (!this.sessionToken) throw new Error('Not authenticated')
-    const res = await fetch(`${this.backendUrl}/spaces/read`, {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${this.sessionToken}`,
-        'Content-Type': 'application/json',
+    const { res, data } = await fetchJson(
+      `${this.backendUrl}/spaces/read`,
+      {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${this.sessionToken}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          space,
+          collections: Array.isArray(collections) ? collections : [collections],
+          ...(opts.dids ? { dids: opts.dids } : {}),
+        }),
       },
-      body: JSON.stringify({
-        space,
-        collections: Array.isArray(collections) ? collections : [collections],
-        ...(opts.dids ? { dids: opts.dids } : {}),
-      }),
-    })
-    const data = await res.json().catch(() => ({}))
+      SPACE_READ_TIMEOUT_MS,
+    )
     if (!res.ok || data.success === false) throw this._failure(res, data, `Space read failed (${res.status})`)
     const out = data.data
     if (out && typeof out === 'object' && out.refused) throw refusal('Space read refused', out.refused, 'SpaceRefused')
@@ -647,15 +693,18 @@ export class BackendOAuthClient {
    */
   async groupHost(method, params = {}) {
     if (!this.sessionToken) throw new Error('Not authenticated')
-    const res = await fetch(`${this.backendUrl}/groups/host`, {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${this.sessionToken}`,
-        'Content-Type': 'application/json',
+    const { res, data } = await fetchJson(
+      `${this.backendUrl}/groups/host`,
+      {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${this.sessionToken}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ method, params: params || {} }),
       },
-      body: JSON.stringify({ method, params: params || {} }),
-    })
-    const data = await res.json().catch(() => ({}))
+      SPACE_READ_TIMEOUT_MS,
+    )
     if (!res.ok || data.success === false) throw this._failure(res, data, `Group host call failed (${res.status})`)
     const out = data.data
     if (out && typeof out === 'object' && out.refused) throw refusal('Group host refused', out.refused, 'GroupRefused')
@@ -723,15 +772,18 @@ export class BackendOAuthClient {
         let binary = ''
         const arr = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes)
         for (let i = 0; i < arr.length; i++) binary += String.fromCharCode(arr[i])
-        const res = await fetch(`${self.backendUrl}/oauth/upload-blob`, {
-          method: 'POST',
-          headers: {
-            Authorization: `Bearer ${self.sessionToken}`,
-            'Content-Type': 'application/json',
+        const { res, data } = await fetchJson(
+          `${self.backendUrl}/oauth/upload-blob`,
+          {
+            method: 'POST',
+            headers: {
+              Authorization: `Bearer ${self.sessionToken}`,
+              'Content-Type': 'application/json',
+            },
+            body: JSON.stringify({ blob: btoa(binary), encoding: opts.encoding || 'application/octet-stream' }),
           },
-          body: JSON.stringify({ blob: btoa(binary), encoding: opts.encoding || 'application/octet-stream' }),
-        })
-        const data = await res.json().catch(() => ({}))
+          UPLOAD_TIMEOUT_MS,
+        )
         if (!res.ok || data.success === false) throw self._failure(res, data, 'uploadBlob failed')
         return { data: data.data }
       },

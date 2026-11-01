@@ -2,7 +2,7 @@
 // Delete, which says how many entries go with it and asks first. A delete
 // leaves the page first and then deletes, so the page never shows the gap
 // it leaves; a failure says so.
-import { useState } from 'react'
+import { useId, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { Button, ResponsiveSheet } from '../../../ui'
 import { TRACKERS_PATH, keepVisit, trackerPath } from '../../../app/nav.js'
@@ -14,6 +14,7 @@ import { plural } from '../../../utils/trackerSettings.js'
 import { copyName } from '../../../utils/trackerForm.js'
 import { SECTION_TITLES, SectionWrap } from './Sections.jsx'
 import { madeState } from '../../shared/MissingRecord.jsx'
+import { closedLockOf } from '../../../utils/spacesView.js'
 import s from './Form.module.css'
 
 /**
@@ -28,6 +29,14 @@ export default function MoreSection({ tracker, entries = [], onLeave, headingLev
   const { trackers, entriesByTracker } = useTrackers()
   const [confirm, setConfirm] = useState(false)
   const [busy, setBusy] = useState(false)
+  // Its group is closed to you: Duplicate and Archive write there, so they
+  // stay in reach but write nothing, with the line why beside them. Export
+  // only reads, and Delete still works: it tidies your own copy, which the
+  // store lets through into a closed group (as Delete what I wrote does).
+  const lock = closedLockOf(tracker)
+  const lockId = useId()
+  const locked = (fn) => (lock ? () => pushToast(lock.line, 'info') : fn)
+  const lockProps = lock ? { 'aria-disabled': true, 'aria-describedby': lockId } : {}
   const v = tracker.value || {}
   const name = v.name || 'this tracker'
   const archived = !!v.archivedAt
@@ -77,11 +86,16 @@ export default function MoreSection({ tracker, entries = [], onLeave, headingLev
   return (
     <SectionWrap bare={bare} title={SECTION_TITLES.more} headingLevel={headingLevel}>
       <div className={s.stack}>
+        {lock && (
+          <p id={lockId} className={s.note}>
+            {lock.line}
+          </p>
+        )}
         <div className={s.actions}>
-          <Button variant="secondary" size="sm" onClick={duplicate} busy={busy && !confirm} busyLabel="Copying">
+          <Button variant="secondary" size="sm" onClick={locked(duplicate)} busy={busy && !confirm} busyLabel="Copying" {...lockProps}>
             Duplicate
           </Button>
-          <Button variant="secondary" size="sm" onClick={archive}>
+          <Button variant="secondary" size="sm" onClick={locked(archive)} {...lockProps}>
             {archived ? 'Unarchive' : 'Archive'}
           </Button>
         </div>

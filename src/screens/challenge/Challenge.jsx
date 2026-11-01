@@ -15,7 +15,9 @@
 //     people"), the name, the rule and the end, and your rank big ("3rd")
 //     with your total and the gap in ranks, not names ("4.4 km to 2nd");
 //   - Standings (hooks/useChallengeBoard): a private group's board,
-//     assembled from the members' repos (works today); a public challenge's
+//     assembled from the members' repos (works today; one some members'
+//     servers didn't answer for lists the members heard from with no place,
+//     and the hero gives your own figure: ../groups/HeardFrom.jsx); a public challenge's
 //     cross-user board from the AppView once it is online, and until then
 //     your own figure with an honest note (one still to start says its
 //     standings start when it does; an empty board says nobody has logged
@@ -92,7 +94,7 @@ import {
 } from '../../ui'
 import { Screen, ScreenHeader } from '../../app/Screen.jsx'
 import SyncStatus from '../../app/SyncStatus.jsx'
-import { GROUPS_PATH, HOME_PATH, isPushed, profilePath, trackerPath, useBack, usePublicBack } from '../../app/nav.js'
+import { GROUPS_PATH, HOME_PATH, isPushed, keepVisit, profilePath, trackerPath, useBack, usePublicBack } from '../../app/nav.js'
 import { openLogSheet } from '../../app/overlays.js'
 import {
   deleteChallenge,
@@ -135,7 +137,7 @@ import { challengeInvitePayload } from '../../utils/shareText.js'
 import { levelingFromXp } from '../../utils/leveling.js'
 import { daysFmt } from '../../utils/homeModel.js'
 import { isTouchDevice } from '../../utils/device.js'
-import { hostedStandingsLead, remoteSpaceWhy } from '../../utils/spacesView.js'
+import { heardFromRows, hostedStandingsLead, remoteSpaceWhy } from '../../utils/spacesView.js'
 import { groupKindOf } from '../../utils/spaceUri.js'
 import { editFields, editModel, leaveModel, othersJoined } from '../../utils/challengeEdit.js'
 import {
@@ -153,6 +155,7 @@ import {
   ordinal,
   phaseOf,
   rankOrder,
+  rankedBoard,
   ruleSentence,
   standingFor,
 } from '../../utils/groups.js'
@@ -164,6 +167,7 @@ import Notes from './Notes.jsx'
 import ReadFailed from '../friends/ReadFailed.jsx'
 import UnresolvedLink, { unresolved } from '../friends/UnresolvedLink.jsx'
 import { useStoreRetry } from '../groups/OwnUnknown.jsx'
+import HeardFrom from '../groups/HeardFrom.jsx'
 import { reportItem } from '../moderation/items.jsx'
 import { APP_NAME } from '../auth/Brand.jsx'
 import s from './Challenge.module.css'
@@ -245,6 +249,10 @@ function StandingsBlock({ challenge, board, retry = board.retry, peopleFailed = 
   const unit = countsDays(v, board) ? '' : unitWords(v)
   const upcoming = phaseOf(v, now) === 'upcoming'
   const rows = boardRows(board.ranked, v, { days })
+  // Some members' servers didn't answer: only what came back, never a place
+  // (with nobody heard from, only that: never "Nobody has joined"). A read
+  // that failed outright says so instead.
+  const partial = !!board.partial && (rows.length > 0 || !board.error)
   // Ink with the alert icon and Try again online; offline, that it needs a connection.
   const failed = (online, offline) => (
     <ReadFailed onRetry={retry} busy={board.loading} offline={offline} className={s.readFailed}>
@@ -264,12 +272,17 @@ function StandingsBlock({ challenge, board, retry = board.retry, peopleFailed = 
         <SkeletonText lines={3} />
       </Loading>
     )
+  } else if (partial) {
+    body = (
+      <HeardFrom rows={heardFromRows(board.ranked, v, { days, hrefFor: (did) => profilePath(did) })} unit={unit} color={color} onRetry={retry} busy={board.loading} lineClassName={s.readFailed}>
+        {rows.length > 0 && <p className={s.note}>{boardNote(v, { days })}</p>}
+      </HeardFrom>
+    )
   } else if (rows.length) {
     body = (
       <>
         <Standings rows={rows} color={color} unit={unit || undefined} linkAs={Link} ariaLabel="Standings" />
         <p className={s.note}>{boardNote(v, { days })}</p>
-        {board.partial && <p className={s.note}>Some members’ hosts didn’t answer, so someone may be missing.</p>}
         {joined && !counted && <p className={s.note}>It counts only the people it invites, so the board leaves you out.</p>}
         {countFailed}
       </>
@@ -587,7 +600,9 @@ function Page({ challenge }) {
   const makerDid = splitAtUri(challenge.uri)?.did || null
   const [maker] = useProfiles(!owner && makerDid && !signedOut ? [makerDid] : [])
   const status = board.status
-  const ranked = board.ranked
+  // A board some members' servers didn't answer for ranks nobody: the hero
+  // gives your own figure, and the head no count of people (rankedBoard).
+  const ranked = rankedBoard(board)
   const peopleIn = Math.max(ranked.length > 1 ? ranked.length : 0, people.count || 0) || null
   const you = ranked.find((r) => r.you)
   const inDays = countsDays(v, board)
@@ -697,7 +712,7 @@ function Page({ challenge }) {
     if (placeUnknown || signedOut) return
     if (location.state?.join && !joined && joinable(v, now) && counted) {
       setJoinOpen(true)
-      navigate(`${location.pathname}${location.search}`, { replace: true, state: { ...location.state, join: false } })
+      navigate(`${location.pathname}${location.search}`, { replace: true, state: keepVisit(location, { ...location.state, join: false }) })
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [placeUnknown])
@@ -716,7 +731,7 @@ function Page({ challenge }) {
         {gap && <span>{gap}</span>}
       </>
     )
-  } else if (joined && !trackerGone && phase !== 'upcoming' && board.loading && !ranked.length) {
+  } else if (joined && !trackerGone && phase !== 'upcoming' && board.loading && !board.ranked.length) {
     // The board is still being read: no figure yet, rather than your own
     // figure that turns into a rank a moment later (as the Friends card does).
     // The rank's shape (its line, and the words beside it), so nothing moves when it lands.
@@ -802,7 +817,7 @@ function Page({ challenge }) {
         forgetGroupChallenge(challenge.uri)
         pushToast(`${v.name || 'The challenge'} is deleted.`)
         setConfirm(null)
-        navigate(GROUPS_PATH, { replace: true })
+        navigate(GROUPS_PATH, { replace: true, state: keepVisit(location) })
       }
     } finally {
       setBusy(false)
@@ -980,6 +995,7 @@ function Unavailable({ uri, back, missing, members = false, retry, home = null }
   const signedOut = useSignedOut()
   const { participations } = useTrackers()
   const navigate = useNavigate()
+  const location = useLocation()
   const [busy, setBusy] = useState(false)
   const place = signedOut ? null : (participations || []).find((p) => p.value?.challenge === uri) || null
   const joined = !!place
@@ -1003,7 +1019,7 @@ function Unavailable({ uri, back, missing, members = false, retry, home = null }
                 joinChallenge({ challengeUri: uri, trackerUri: p.tracker, substrate: p.trackerKind, joinedVia: p.joinedVia, displayName: p.displayName }),
             },
       )
-      navigate(GROUPS_PATH, { replace: true })
+      navigate(GROUPS_PATH, { replace: true, state: keepVisit(location) })
     } finally {
       setBusy(false)
     }

@@ -35,7 +35,8 @@ import { getPendingRef, clearPendingRef } from '../services/referralService.js'
 import { spaceOfUri, parseSpaceUri, buildSpaceRecordUri, isSpaceUri } from '../utils/spaceUri.js'
 import { challengeProgressFor } from '../utils/challenge.js'
 import * as spaceSvc from '../services/spaceService.js'
-import { getSpaceState, allSpaceUris, subscribeSpaces, noteSpaceWrite, isGroupClosed, spaceTypeCovered } from './spaceStore.js'
+import { getSpaceState, allSpaceUris, subscribeSpaces, noteSpaceWrite, isSpaceClosed, spaceHeldCode, spaceWriteState, confirmSpace, spaceTypeCovered, holdSpacesUntil } from './spaceStore.js'
+import { groupRefusedWords } from '../utils/spacesView.js'
 import { spaceAcceptsCollection } from '../constants/spaces.js'
 import { ogImageUrl, shareUrl } from '../utils/og.js'
 import { resolveHandleToDid, extractPdsEndpoint } from '../utils/didResolver.js'
@@ -65,7 +66,11 @@ let sessionGen = 0
 // (status 'error', which it keeps meanwhile: see load()). `refused` is the
 // at:// URIs of trackers whose write the server turned down for good this
 // session (see the outbox flush): a new array whenever it changes.
-const INITIAL_STATE = { status: 'idle', trackers: [], entriesByTracker: {}, folders: [], challenges: [], participations: [], follows: [], likes: [], blocks: [], dashboards: [], widgets: [], preferences: null, progress: null, referral: null, profile: null, runningTimer: null, timerConflicts: [], pendingReferrer: null, checkins: null, checkinRecords: [], loadedAt: null, settledAt: null, error: null, retrying: false, refused: [] }
+// `connectionNotes` is, per connected tracker's URI, what its last forward
+// sync couldn't do ('uncounted': a distinct count over more records than one
+// read takes, so nothing was counted), cleared by a sync that counted; never
+// in the snapshot (useConnectionNote).
+const INITIAL_STATE = { status: 'idle', trackers: [], entriesByTracker: {}, folders: [], challenges: [], participations: [], follows: [], likes: [], blocks: [], dashboards: [], widgets: [], preferences: null, progress: null, referral: null, profile: null, runningTimer: null, timerConflicts: [], pendingReferrer: null, checkins: null, checkinRecords: [], loadedAt: null, settledAt: null, error: null, retrying: false, refused: [], connectionNotes: {} }
 let state = { ...INITIAL_STATE }
 // The 'self' singletons whose value the PDS confirmed (a record, or null for
 // absent): by a load this session, or by the one the snapshot was saved after.
@@ -146,6 +151,15 @@ const SNAPSHOT_BUDGET = 2500000 // characters, well inside every browser's quota
 const SNAPSHOT_HORIZONS = [730, 365, 180, 90, 30] // days kept, as the snapshot is cut
 let _persistTimer = null
 let _snapHorizon = null // the days the last snapshot kept (null: all)
+// A snapshot cut to fit painted the store (its `trimmedBefore`): the days
+// before it aren't in the store until a load reads the entries again, so a
+// write that builds on a day's value there (stepCounter, tapToggle,
+// editDay, clearDay, a +add) would build on nothing and could write over
+// what the PDS holds. `_trimmed` is that day and the scopes whose entries
+// are still the snapshot's ('public', and each space the snapshot held
+// entries in); each goes as a load reads its entries, and it is null once
+// none is left. See refuseTrimmedDay and the orphan sweep (deleteTracker).
+let _trimmed = null // { before: 'YYYY-MM-DD', scopes: Set<'public' | space uri> }
 function persist() {
   if (!did || _persistTimer) return
   _persistTimer = setTimeout(() => {
@@ -165,6 +179,84 @@ function persistNow() {
   persist()
   flushPersist()
 }
+// A write that builds on a day's value, on a day the store hasn't read
+// since a cut snapshot painted it (see `_trimmed`): refused, with a toast,
+// until a load reads that tracker's entries. → true when refused.
+function trimmedDay(tracker, date) {
+  if (!_trimmed || !date || date >= _trimmed.before) return false
+  return _trimmed.scopes.has(spaceOf(tracker) || 'public')
+}
+function refuseTrimmedDay(tracker, date) {
+  if (!trimmedDay(tracker, date)) return false
+  pushToast('That day hasn’t loaded yet. Try again in a moment.', 'info')
+  return true
+}
+// A load read these scopes' entries whole: the snapshot's cut no longer
+// stands for them.
+function entriesReadFor(scopes) {
+  if (!_trimmed) return
+  for (const sc of scopes) _trimmed.scopes.delete(sc)
+  if (!_trimmed.scopes.size) _trimmed = null
+}
+
+// ---- the orphan sweep ----
+// A tracker deleted while its scope's entries are still the cut snapshot's
+// leaves the entries on the days before the cut, which the store never saw,
+// on the PDS: they'd orphan there (world-readable, and back on every load).
+// Its URI is kept (in this device's storage, so a closed app keeps it too)
+// and the first load that reads its scope's entries deletes what it finds
+// under it (sweepOrphans).
+const orphansKey = (d) => `tracker-orphans-v1-${d}`
+let _orphans = [] // [{ uri, space }]
+function readOrphans(d) {
+  try {
+    const list = JSON.parse(localStorage.getItem(orphansKey(d)) || '[]')
+    return Array.isArray(list) ? list.filter((o) => o && typeof o.uri === 'string') : []
+  } catch {
+    return []
+  }
+}
+function writeOrphans() {
+  if (!did) return
+  try {
+    if (_orphans.length) localStorage.setItem(orphansKey(did), JSON.stringify(_orphans))
+    else localStorage.removeItem(orphansKey(did))
+  } catch {}
+}
+// After a load landed: the entries still filed under a deleted tracker
+// whose scope that load read are deleted (the queued deletes already took
+// the ones the store knew of off the slices). `read` is the scopes this load
+// read the entries of whole ('public', and each space whose read came back):
+// an orphan in any other scope waits for a load that reads it (a launch
+// after the delete may not know its space was cut, and a failed read of it
+// shows none of its entries).
+function sweepOrphans(read = []) {
+  if (!_orphans.length || !did) return
+  const left = []
+  const ops = []
+  let entriesByTracker = null
+  for (const o of _orphans) {
+    const scope = o.space || 'public'
+    if (_trimmed?.scopes.has(scope) || !read.includes(scope)) {
+      left.push(o)
+      continue
+    }
+    if (state.trackers.some((t) => t.uri === o.uri)) continue
+    const list = (entriesByTracker || state.entriesByTracker)[o.uri] || []
+    if (!list.length) continue
+    entriesByTracker = { ...(entriesByTracker || state.entriesByTracker) }
+    delete entriesByTracker[o.uri]
+    for (const e of list) if (e.rkey) ops.push({ type: 'delete', collection: svc.TRACKER_COLLECTIONS.entry, rkey: e.rkey, space: o.space || null })
+  }
+  _orphans = left
+  writeOrphans()
+  if (entriesByTracker) {
+    set({ entriesByTracker })
+    persist()
+  }
+  if (ops.length) enqueueOps(ops).catch(() => {})
+}
+
 const daysAgo = (n) => svc.todayLocalDate(new Date(Date.now() - n * 86400000))
 const recentOnly = (list, cut) => (list || []).filter((r) => !r?.value?.date || r.value.date >= cut)
 function writeSnapshot() {
@@ -199,7 +291,10 @@ function writeSnapshot() {
         if (kept.length) entriesByTracker[uri] = kept
       }
     }
-    const json = JSON.stringify({ ...base, entriesByTracker, checkinRecords: cut ? recentOnly(state.checkinRecords, cut) : state.checkinRecords, ...(cut ? { trimmedBefore: cut } : {}) })
+    // A store still painted from a cut snapshot is no whole copy either:
+    // the later of the two days is what this one holds from.
+    const before = [cut, _trimmed?.before].filter(Boolean).sort().pop() || null
+    const json = JSON.stringify({ ...base, entriesByTracker, checkinRecords: cut ? recentOnly(state.checkinRecords, cut) : state.checkinRecords, ...(before ? { trimmedBefore: before } : {}) })
     if (json.length <= SNAPSHOT_BUDGET) {
       try {
         localStorage.setItem(key, json)
@@ -234,15 +329,33 @@ export function initTrackers(agentArg, didArg, handleArg) {
   initCheckinDevice(did)
 
   const cached = readCache(did)
+  _trimmed = null
+  _orphans = readOrphans(did)
   if (cached && cached.trackers) {
     known = new Set(Array.isArray(cached.known) ? cached.known.filter((k) => SINGLETON_LOADERS[k]) : [])
+    if (typeof cached.trimmedBefore === 'string' && cached.trimmedBefore) {
+      const scopes = new Set(['public'])
+      for (const uri of Object.keys(cached.entriesByTracker || {})) {
+        const sp = spaceOfUri(uri)
+        if (sp) scopes.add(sp)
+      }
+      // A space tracker whose every entry is older than the cut has none in
+      // the snapshot, but its space was cut all the same.
+      for (const t of cached.trackers) {
+        const sp = spaceOf(t)
+        if (sp) scopes.add(sp)
+      }
+      _trimmed = { before: cached.trimmedBefore, scopes }
+    }
+    // `held` marks are this session's word (withHeldMarks): a snapshot's
+    // from another launch don't paint.
     set({
       status: 'ready',
-      trackers: cached.trackers,
+      trackers: markHeld(cached.trackers),
       entriesByTracker: cached.entriesByTracker || {},
-      folders: cached.folders || [],
-      challenges: cached.challenges || [],
-      participations: cached.participations || [],
+      folders: markHeld(cached.folders || []),
+      challenges: markHeld(cached.challenges || []),
+      participations: markHeld(cached.participations || []),
       follows: cached.follows || [],
       likes: cached.likes || [],
       blocks: cached.blocks || [],
@@ -309,9 +422,12 @@ export function resetTrackers({ forgetSnapshot = false } = {}) {
     _persistTimer = null
   } else flushPersist()
   _snapHorizon = null
+  _trimmed = null
+  _orphans = []
   if (forgetSnapshot && did) {
     try {
       localStorage.removeItem(cacheKey(did))
+      localStorage.removeItem(orphansKey(did))
     } catch {}
     forgetCheckinDeviceAccount(did)
   }
@@ -345,6 +461,7 @@ export function resetTrackers({ forgetSnapshot = false } = {}) {
   _spaceFailStreak = new Map()
   _spaceMergeAhead = 0
   _heldSpaceOps.clear()
+  _waitingSpaces.clear()
   _lastSpaceCaps = null
   _refused.clear()
   _claimed.clear()
@@ -353,7 +470,7 @@ export function resetTrackers({ forgetSnapshot = false } = {}) {
   retries = 0
   initCheckinDevice(null)
   set({ ...INITIAL_STATE })
-  setSync({ pending: 0, held: 0, syncing: false })
+  setSync({ pending: 0, held: 0, heldClosed: 0, syncing: false })
 }
 
 // Back online, a signed-in account flushes and reloads. syncStore flips the
@@ -662,6 +779,9 @@ export function holdLoadsUntil(answered) {
   hold.then(() => {
     if (_authHold === hold) _authHold = null
   })
+  // The spaces store waits on the same answer (app/effects/useBoot.js
+  // starts it beside this one): its probe, listings and reads go out after.
+  holdSpacesUntil(hold)
 }
 
 export async function load({ ahead = null } = {}) {
@@ -806,7 +926,7 @@ export async function load({ ahead = null } = {}) {
     const spaceReads = new Map()
     // From here the merge reads the space state as it is now.
     spaceHold.release()
-    const { partial: spacePartial, ...merged } = await mergeSpaceData({ trackers, entriesByTracker, folders, challenges, participations }, spaceReads, earlyBundles)
+    const { partial: spacePartial, entriesRead: spaceEntriesRead, ...merged } = await mergeSpaceData({ trackers, entriesByTracker, folders, challenges, participations }, spaceReads, earlyBundles)
     if (spacePartial) partial = true
     const queuedOps = await outbox.getOps(did).catch(() => [])
     // Checked after the last await, so nothing local can slip in before set().
@@ -816,7 +936,7 @@ export async function load({ ahead = null } = {}) {
     if (occurrencesRead) noteOccurrencesSeen(checkinRecords, local)
     const held = (slice, v) => (confirmed.has(slice) ? v : state[slice] || null)
     const singletons = { preferences: held('preferences', preferences), progress: held('progress', progress), referral: held('referral', referral), profile: held('profile', profile), checkins: held('checkins', checkins) }
-    const slices = overlayLocalWrites({ ...merged, follows, likes, blocks, dashboards, widgets, ...singletons, checkinRecords }, local)
+    const slices = withHeldMarks(overlayLocalWrites({ ...merged, follows, likes, blocks, dashboards, widgets, ...singletons, checkinRecords }, local))
     const timerLocal = local.get(outbox.opKey(did, svc.TRACKER_COLLECTIONS.timer, 'self'))
     const clock = resolveClock(timerRec, timerLocal, timerEpochAtStart)
     // What the singleton holds, as this device now knows it (timerClocks),
@@ -827,6 +947,11 @@ export async function load({ ahead = null } = {}) {
     _spaceTrackerReads = spaceReads
     set({ status: 'ready', ...slices, runningTimer: clock.running, timerConflicts, loadedAt: partial ? state.loadedAt : Date.now(), settledAt: Date.now(), error: null })
     _snapHorizon = null
+    // The public entries always read whole here (a failed read fails the
+    // load), and so did each space's whose read came back.
+    const entriesRead = ['public', ...(spaceEntriesRead || [])]
+    entriesReadFor(entriesRead)
+    sweepOrphans(entriesRead)
     // The rev this whole public read was taken at, kept while nothing is
     // written from here (enqueue and a dropped write clear it). Only for a
     // read with no public change laid over it (another tab's still queued,
@@ -917,7 +1042,7 @@ async function commitClockAt(running, endedAt) {
   if (!tracker || tracker.value?.archivedAt) return
   if (!(Date.parse(endedAt) - Date.parse(running.startedAt) >= 1000)) return
   if ((state.entriesByTracker[tracker.uri] || []).some((e) => e.value?.startedAt === running.startedAt)) return
-  await addTimeEntry(tracker, { startedAt: running.startedAt, endedAt, category: running.category, note: running.note })
+  await addTimeEntry(tracker, { startedAt: running.startedAt, endedAt, category: running.category, note: running.note }, { evenIfClosed: true })
 }
 
 /**
@@ -988,11 +1113,19 @@ subscribeSpaces(() => {
   const st = getSpaceState()
   const caps = JSON.stringify(st.capabilities?.spaceTypes || null)
   if (_lastSpaceCaps !== null && caps !== _lastSpaceCaps && _heldSpaceOps.size) {
-    _heldSpaceOps.clear()
-    setSync({ held: 0 })
-    scheduleFlush()
+    // A new sign-in: everything held for what the sign-in covered is tried
+    // again (a group closed to you stays held: that's the group's word).
+    releaseHeld((h) => h.why !== 'closed')
   }
   _lastSpaceCaps = caps
+  // A group that read open again lets its held writes go, and writes that
+  // waited for a space's first read go once it has an answer.
+  releaseHeld((h) => h.why === 'closed' && !isSpaceClosed(h.space))
+  if (_waitingSpaces.size && [..._waitingSpaces].some((sp) => spaceWriteState(sp) !== 'unread')) {
+    _waitingSpaces.clear()
+    scheduleFlush()
+  }
+  refreshHeldMarks()
   if (st.status === 'checking') return
   // `dataEpoch` moves when your own records in a space were deleted here
   // (spaceStore#deleteMyData): that space is read again.
@@ -1022,7 +1155,7 @@ async function mergeSpaceData(base, read = null, early = new Map()) {
   // would empty every space tracker from the screen and the snapshot until
   // the probe settles and reloads.
   const unknown = spaceState.status === 'idle' || spaceState.status === 'checking' || (!spaceState.supported && spaceState.reason == null)
-  if (unknown) return withHeldSpaceRecords(base)
+  if (unknown) return { ...withHeldSpaceRecords(base), entriesRead: [] }
   // A definite no (this sign-in doesn't cover spaces, the sign-in server or
   // the account's host refused them, this app's server has them off) says
   // nothing about the records themselves: they weren't read, not found
@@ -1030,9 +1163,9 @@ async function mergeSpaceData(base, read = null, early = new Map()) {
   // into a space it can't reach, and marks each one `held` (the reason) so
   // no screen takes it for a fresh read. A sign-in that covers spaces reads
   // them afresh and the mark goes.
-  if (!spaceState.supported) return withHeldSpaceRecords(base, spaceState.reason || 'unsupported')
+  if (!spaceState.supported) return { ...withHeldSpaceRecords(base), entriesRead: [] }
   const uris = allSpaceUris()
-  if (!uris.length) return base
+  if (!uris.length) return { ...base, entriesRead: [] }
 
   let bundles = []
   try {
@@ -1041,8 +1174,8 @@ async function mergeSpaceData(base, read = null, early = new Map()) {
   } catch {
     const streak = (_spaceFailStreak.get('*') || 0) + 1
     _spaceFailStreak.set('*', streak)
-    if (streak >= SPACE_FAIL_LIMIT) return { ...base, partial: false }
-    return { ...withHeldSpaceRecords(base), partial: true }
+    if (streak >= SPACE_FAIL_LIMIT) return { ...base, partial: false, entriesRead: [] }
+    return { ...withHeldSpaceRecords(base), partial: true, entriesRead: [] }
   }
 
   const trackers = [...base.trackers]
@@ -1052,6 +1185,8 @@ async function mergeSpaceData(base, read = null, early = new Map()) {
   const entriesByTracker = { ...base.entriesByTracker }
   const C = svc.TRACKER_COLLECTIONS
   let partial = false
+  // The spaces whose entries this load read (the trimmed snapshot's cut).
+  const entriesRead = []
   for (const b of bundles) {
     const failed = new Set(b.failed || [])
     const streak = failed.size ? (_spaceFailStreak.get(b.space) || 0) + 1 : 0
@@ -1072,20 +1207,20 @@ async function mergeSpaceData(base, read = null, early = new Map()) {
       for (const [uri, entries] of Object.entries(state.entriesByTracker)) {
         if (spaceOfUri(uri) === b.space) entriesByTracker[uri] = entries
       }
-    }
+    } else if (!failed.has(C.entry)) entriesRead.push(b.space)
     for (const [uri, entries] of Object.entries(b.entriesByTracker)) {
       entriesByTracker[uri] = entries
     }
   }
   // Same ordering rule as loadAllTrackers, applied to the union.
   trackers.sort(byNewest)
-  return { trackers, entriesByTracker, folders, challenges, participations, partial }
+  return { trackers, entriesByTracker, folders, challenges, participations, partial, entriesRead }
 }
 
-// A public-repo load plus the space records already in the store; with
-// `reason`, each marked `held: reason` (see mergeSpaceData).
-function withHeldSpaceRecords(base, reason = null) {
-  const held = (list) => (list || []).filter((r) => spaceOf(r)).map((r) => (reason && r.held !== reason ? { ...r, held: reason } : r))
+// A public-repo load plus the space records already in the store (see
+// mergeSpaceData); load() marks them held (withHeldMarks).
+function withHeldSpaceRecords(base) {
+  const held = (list) => (list || []).filter((r) => spaceOf(r))
   const entriesByTracker = { ...base.entriesByTracker }
   for (const [uri, entries] of Object.entries(state.entriesByTracker)) {
     if (isSpaceUri(uri)) entriesByTracker[uri] = entries
@@ -1096,6 +1231,65 @@ function withHeldSpaceRecords(base, reason = null) {
     folders: [...base.folders, ...held(state.folders)],
     challenges: [...base.challenges, ...held(state.challenges)],
     participations: [...base.participations, ...held(state.participations)],
+  }
+}
+
+// ---- held: what this session can't write ----
+// A record in a space this session can't write carries `held: <code>`, so
+// no screen offers a write there as if it would land (interface item 1):
+//   - the capability codes, under a definite no for spaces as a whole: the
+//     probe's reason ('env-off' | 'not-granted' | 'refused' | 'pds' |
+//     'scope'), and 'not-granted' for a space type this sign-in doesn't
+//     cover;
+//   - per space, what a read THIS session found (spaceStore#spaceHeldCode):
+//     'not-member' | 'closed-to-members' | 'deleted' | 'deactivated' |
+//     'unknown-host' | 'app-refused' | 'version' (closed to you), or
+//     'scope' | 'unsupported' (the read was refused for the sign-in or the
+//     host).
+// A space nothing has read yet this session carries none. Trackers,
+// folders, challenges and participations are marked; entries go by their
+// tracker's.
+function heldCodeFor(space) {
+  if (!space) return null
+  const st = getSpaceState()
+  if (st.status === 'idle' || st.status === 'checking') return null
+  if (!st.supported) return st.reason || null
+  if (!spaceTypeCovered(parseSpaceUri(space)?.type)) return 'not-granted'
+  return spaceHeldCode(space)
+}
+function markHeld(list) {
+  if (!Array.isArray(list)) return list
+  const codes = new Map()
+  let changed = false
+  const out = list.map((r) => {
+    const sp = spaceOf(r)
+    if (!sp) return r
+    if (!codes.has(sp)) codes.set(sp, heldCodeFor(sp))
+    const code = codes.get(sp)
+    if ((r.held || null) === code) return r
+    changed = true
+    if (code) return { ...r, held: code }
+    const { held: _held, ...rest } = r
+    return rest
+  })
+  return changed ? out : list
+}
+const HELD_SLICES = ['trackers', 'folders', 'challenges', 'participations']
+function withHeldMarks(slices) {
+  for (const k of HELD_SLICES) if (slices[k]) slices[k] = markHeld(slices[k])
+  return slices
+}
+// The spaces store learnt something (a read, a host's answer, a new
+// sign-in): the marks follow at once, without a load.
+function refreshHeldMarks() {
+  const patch = {}
+  for (const k of HELD_SLICES) {
+    const next = markHeld(state[k])
+    if (next !== state[k]) patch[k] = next
+  }
+  if (Object.keys(patch).length) {
+    set(patch)
+    persist()
   }
 }
 
@@ -1111,6 +1305,24 @@ export const refresh = resync
 // (value.auto === true) are ever overwritten or removed — manual logs are safe.
 
 const _syncing = new Set() // tracker URIs with an in-flight sync (de-dupe)
+// What a connected tracker's last forward sync couldn't do (state
+// .connectionNotes, useConnectionNote): 'uncounted', or null to clear it.
+function noteConnection(uri, note) {
+  if (!uri || (state.connectionNotes[uri] || null) === (note || null)) return
+  const next = { ...state.connectionNotes }
+  if (note) next[uri] = note
+  else delete next[uri]
+  set({ connectionNotes: next })
+}
+/**
+ * The note on a connected tracker's last forward sync, for its page and its
+ * settings: 'uncounted' when it counts distinct values over more records
+ * than one read takes, so it couldn't tell which are new and counted
+ * nothing; null otherwise. Kept for this launch only.
+ */
+export function useConnectionNote(trackerUri) {
+  return useSyncExternalStore(subscribe, () => (trackerUri && state.connectionNotes[trackerUri]) || null)
+}
 // A tracker that exists and wasn't deleted this session: a sync that finds it
 // gone stops before it writes, or its entry puts would land over the deletes
 // deleteTracker queued under the same keys and bring the entries back.
@@ -1131,6 +1343,9 @@ export async function syncConnectedTracker(tracker, { history = false } = {}) {
   if (!isConnectable(cur)) return { ok: false }
   const conn = cur.value?.connection
   if (!conn?.collection || _syncing.has(cur.uri)) return { ok: false }
+  // Its entries are still a cut snapshot's: a manual log on a day the store
+  // can't see would look like a day to fill. The load that reads them syncs.
+  if (_trimmed?.scopes.has(spaceOf(cur) || 'public')) return { ok: false }
   _syncing.add(cur.uri)
   try {
     const scale = cur.value?.scale || 0
@@ -1153,7 +1368,12 @@ export async function syncConnectedTracker(tracker, { history = false } = {}) {
     // A read the page cap cut short saw only the newest records. A value
     // first seen in it may well have been seen before, so a distinct count
     // can't be worked out from it at all: nothing is written.
-    if (capped && distinct) return { ok: true, capped, changed: 0, uncounted: true }
+    if (capped && distinct) {
+      if (!history) noteConnection(cur.uri, 'uncounted')
+      return { ok: true, capped, changed: 0, uncounted: true }
+    }
+    // It counted: a note from an earlier sync no longer stands.
+    noteConnection(cur.uri, null)
     // Otherwise the days on or before the last one it reached may be missing
     // records: they are neither rewritten (a partial count) nor deleted.
     const floor = capped ? partialReadFloor(oldest, conn) : null
@@ -1224,7 +1444,9 @@ export async function syncConnectedTracker(tracker, { history = false } = {}) {
     // Deleted while the keys were worked out: stop before anything is written.
     // From here to the state change nothing awaits, so a delete can't slip in.
     if (!trackerStands(cur.uri)) return { ok: false }
-    if (refuseClosedGroup(space)) return { ok: false }
+    // A background sync into a group closed to you writes nothing, and says
+    // nothing (it runs after every load).
+    if (space && isSpaceClosed(space)) return { ok: false, refused: 'closed' }
     const merged = [...manual, ...nextAuto.values()].sort(byEntryTime)
     set({ entriesByTracker: { ...state.entriesByTracker, [cur.uri]: merged } })
     persist()
@@ -1503,7 +1725,18 @@ function resetRetry() {
 // way each pass), until a new sign-in's capabilities change. While any are
 // held, the sync words say so (syncStore `held`, app/SyncStatus.jsx): a new
 // sign-in drains them.
-const _heldSpaceOps = new Map() // op key -> the held op's id
+//
+// Two more reasons a space op waits (D1), both kept in the outbox, never
+// dropped: a put into a group that is closed to you (spaceStore
+// #isSpaceClosed: not a member any more, deleted, switched off, …) is held
+// ('closed') until a read says the group is open again, and every op into a
+// group someone else runs that nothing has read yet this session waits
+// (unsent, still counted as to sync) while spaceStore#confirmSpace reads it:
+// a cold device never writes into a group it hasn't confirmed. A deletion
+// into a closed group still goes (it tidies your own copy there).
+const _heldSpaceOps = new Map() // op key -> { id, why: 'caps' | 'closed', space }
+// The spaces with ops waiting on their first read this session.
+const _waitingSpaces = new Set()
 // A sign-in that doesn't cover the write, or a host (or this app's server)
 // that doesn't serve spaces: the same write fails the same way until that
 // changes, and dropping it would lose data that exists nowhere else.
@@ -1512,9 +1745,30 @@ function holdsSpaceOp(e) {
   if (!e) return false
   return HELD_SPACE_CODES.has(e.code) || e.status === 501 || (e.status === 403 && /missing required scope/i.test(String(e.message || '')))
 }
-const isHeld = (op) => _heldSpaceOps.has(op.key) && _heldSpaceOps.get(op.key) === op.id
+const isHeld = (op) => _heldSpaceOps.get(op.key)?.id === op.id
 // The ops waiting to sync, less the held ones (they're said apart).
 const pendingCount = (n) => Math.max(0, (Number(n) || 0) - _heldSpaceOps.size)
+// The held counts as syncStore takes them: `held` all of them (heldWords),
+// `heldClosed` the ones held because their group is closed to you, which
+// signing in again won't save.
+function heldSync() {
+  let closed = 0
+  for (const h of _heldSpaceOps.values()) if (h.why === 'closed') closed++
+  return { held: _heldSpaceOps.size, heldClosed: closed }
+}
+// Let held ops go (those `which` picks) and drain again.
+function releaseHeld(which) {
+  let n = 0
+  for (const [key, h] of _heldSpaceOps) {
+    if (!which(h)) continue
+    _heldSpaceOps.delete(key)
+    n++
+  }
+  if (!n) return
+  bumpPending()
+  setSync(heldSync())
+  scheduleFlush()
+}
 
 async function _drainOutbox() {
   if (!isOnline()) {
@@ -1528,8 +1782,9 @@ async function _drainOutbox() {
   // A held op that was replaced (a newer edit under its key) or went is
   // held no longer: the newer one is tried once.
   const live = new Map(ops.map((o) => [o.key, o.id]))
-  for (const [key, id] of _heldSpaceOps) if (live.get(key) !== id) _heldSpaceOps.delete(key)
-  setSync({ pending: pendingCount(ops.length), held: _heldSpaceOps.size, syncing: ops.length > _heldSpaceOps.size, online: true })
+  for (const [key, h] of _heldSpaceOps) if (live.get(key) !== h.id || (h.why === 'closed' && !isSpaceClosed(h.space))) _heldSpaceOps.delete(key)
+  _waitingSpaces.clear()
+  setSync({ pending: pendingCount(ops.length), ...heldSync(), syncing: ops.length > _heldSpaceOps.size, online: true })
   let reload = false
   let leaked = false
   // The puts this pass threw away: a refused tracker's uri, else null.
@@ -1546,9 +1801,11 @@ async function _drainOutbox() {
   // Each lane stops at its first op that fails for now; the other goes on.
   let publicStopped = false
   let spaceStopped = false
-  const hold = (op) => {
-    _heldSpaceOps.set(op.key, op.id)
-    setSync({ held: _heldSpaceOps.size })
+  // Ops into a space nothing has read yet this session, skipped this pass.
+  let waiting = 0
+  const hold = (op, why = 'caps') => {
+    _heldSpaceOps.set(op.key, { id: op.id, why, space: op.space })
+    setSync(heldSync())
   }
   for (const op of ops) {
     if (gen !== sessionGen) return
@@ -1564,6 +1821,25 @@ async function _drainOutbox() {
     if (op.space && !spaceTypeCovered(parseSpaceUri(op.space)?.type)) {
       hold(op)
       continue
+    }
+    // Would the group take it? Closed to you: a put is held (a deletion
+    // goes). Its read refused for the sign-in or the host: held. Not read
+    // yet this session: it waits for the read (asked for below).
+    if (op.space) {
+      const ws = spaceWriteState(op.space)
+      if (ws === 'closed' && op.type === 'put') {
+        hold(op, 'closed')
+        continue
+      }
+      if (ws === 'held') {
+        hold(op)
+        continue
+      }
+      if (ws === 'unread') {
+        _waitingSpaces.add(op.space)
+        waiting++
+        continue
+      }
     }
     // The leak rule's backstop: every writer refuses to put a space URI in a
     // public record, but an op queued before one of them learned to (the
@@ -1647,21 +1923,36 @@ async function _drainOutbox() {
   }
   const left = await outbox.countOps(did)
   if (gen !== sessionGen) return
-  setSync({ pending: pendingCount(left), held: _heldSpaceOps.size, syncing: false, online: true })
+  setSync({ pending: pendingCount(left), ...heldSync(), syncing: false, online: true })
   settle()
+  // The spaces whose ops waited: read each, then drain again (or later, when
+  // nothing answered: the retry's wait, never a loop).
+  for (const sp of _waitingSpaces) {
+    confirmSpace(sp).then(
+      (r) => {
+        if (gen !== sessionGen) return
+        if (r) scheduleFlush()
+        else scheduleRetry()
+      },
+      () => {},
+    )
+  }
   // A lane that stopped on a failure for now is tried again (scheduleRetry),
   // or sooner by the next trigger (reconnect, the next write, a resync).
   if (publicStopped || spaceStopped) {
     scheduleRetry()
     return
   }
-  resetRetry()
+  // While ops wait on a space's read, the wait before it is asked again
+  // grows (scheduleRetry above): a read that keeps getting no answer is not
+  // asked every few seconds for as long as it fails.
+  if (!waiting) resetRetry()
   // Every op this pass read was written, dropped or held, so what's left
   // beyond the held ones was queued (or replaced, deleteOpIf) while it ran.
   // The flush its enqueue scheduled may have fired mid-drain and only joined
   // this one (flush() hands back the in-flight promise), so nothing else
   // would pick it up: drain again.
-  if (pendingCount(left) > 0) scheduleFlush()
+  if (pendingCount(left) - waiting > 0) scheduleFlush()
 }
 
 async function bumpPending() {
@@ -1774,23 +2065,42 @@ function inferSpace(collection, record) {
 // permissioned repo instead of the public one. It rides the op so the drain can
 // pick the namespace, and it is part of the coalescing key.
 //
-// A put into a group whose last read said it's closed to you (not a member
-// any more, deleted, switched off) is refused, with a toast: your PDS would
-// take it, but nobody else would ever read it. A deletion still goes through
-// (tidying up what you wrote there). The reload puts back what the screen
-// changed before the write was refused.
+// A put into a group that is closed to you (spaceStore#isSpaceClosed: not a
+// member any more, deleted, switched off, …) is refused before anything
+// changes, with a toast: your PDS would take it, but nobody else would ever
+// read it (interface item 3). Every action that puts a record into a space
+// asks first (closedRefusal) and resolves CLOSED_REFUSAL, writing nothing;
+// the ones whose success is the new record (createTracker, copyTracker,
+// createChallenge, joinChallenge, joinChallengeByClone, postComment)
+// resolve null, as they do for every refusal. A deletion still goes through
+// (tidying up what you wrote there).
+export const CLOSED_REFUSAL = Object.freeze({ ok: false, refused: 'closed' })
 let _closedToastAt = 0
+// The toast: why, then that the change didn't land.
+function closedWords(code) {
+  return `${groupRefusedWords(code) || 'This group isn’t open to you right now.'} That change wasn’t saved.`
+}
 // A new write into a group closed to you: said once (a burst of writes says
 // it once), and true so the writer stops before changing anything.
 function refuseClosedGroup(space) {
-  if (!space || !isGroupClosed(space)) return false
-  if (Date.now() - _closedToastAt > 2000) pushToast('This group isn’t open to you any more.', 'error')
+  const code = space ? isSpaceClosed(space) : null
+  if (!code) return false
+  if (Date.now() - _closedToastAt > 2000) pushToast(closedWords(code), 'error')
   _closedToastAt = Date.now()
   return true
 }
-const enqueuePut = (collection, rkey, record, space = null) => {
+// The space a write on `target` lands in: a record (a tracker, a folder, a
+// challenge), or a URI under one.
+const spaceOfTarget = (target) => (typeof target === 'string' ? spaceOfUri(target) : spaceOf(target)) || null
+// CLOSED_REFUSAL (toasted) when a put on `target` would go into a group
+// closed to you, else null.
+const closedRefusal = (target) => (refuseClosedGroup(spaceOfTarget(target)) ? CLOSED_REFUSAL : null)
+// `evenIfClosed`: a session a stopped clock commits is kept in the outbox
+// (the drain holds it while the group is closed), never thrown away.
+const enqueuePut = (collection, rkey, record, space = null, { evenIfClosed = false } = {}) => {
   const dest = space || inferSpace(collection, record)
-  if (refuseClosedGroup(dest)) {
+  // The backstop: every writer asks before its optimistic change.
+  if (!evenIfClosed && refuseClosedGroup(dest)) {
     load()
     return Promise.resolve()
   }
@@ -2129,6 +2439,8 @@ export function previewTrackerShare(tracker, { share, visibility } = {}) {
 export async function logNumber(tracker, value, opts = {}) {
   if (noAccount()) return { ok: false }
   if (!usesDayRkey(tracker)) return { ok: false } // list/dataset append via addListEntry/addRow
+  const shut = closedRefusal(tracker)
+  if (shut) return shut
   if (refuseArchived(tracker)) return { ok: false }
   // Connected trackers are auto-tracked (read-only); manual logs would be
   // clobbered on the next refresh, so refuse them up front.
@@ -2137,6 +2449,9 @@ export async function logNumber(tracker, value, opts = {}) {
     return { ok: false }
   }
   const date = opts.date || svc.todayLocalDate()
+  // A day the store hasn't read since a cut snapshot: a set would write over
+  // a value it can't see, an add would add to nothing.
+  if (refuseTrimmedDay(tracker, date)) return { ok: false, refused: 'not-loaded' }
   const collection = svc.TRACKER_COLLECTIONS.entry
   const rkey = await deterministicEntryRkey(tracker.uri, date)
   let next = value
@@ -2187,6 +2502,7 @@ export async function clearDay(tracker, date) {
   if (!usesDayRkey(tracker)) return
   if (hasConnection(currentTracker(tracker.uri) || tracker)) return
   const d = date || svc.todayLocalDate()
+  if (refuseTrimmedDay(tracker, d)) return { ok: false, refused: 'not-loaded' }
   const collection = svc.TRACKER_COLLECTIONS.entry
   const rkey = await deterministicEntryRkey(tracker.uri, d)
   // A serialized counter burst on this (tracker,date) has an accumulator seeded
@@ -2206,6 +2522,9 @@ export async function clearDay(tracker, date) {
 export async function editDay(tracker, date, value, opts = {}) {
   if (noAccount()) return { ok: false }
   if (!usesDayRkey(tracker)) return { ok: false } // list/dataset pages edit via editListEntry/editRow
+  const shut = closedRefusal(tracker)
+  if (shut) return shut
+  if (refuseTrimmedDay(tracker, date)) return { ok: false, refused: 'not-loaded' }
   // Connected trackers are auto-tracked; a manual edit would fight the next sync.
   if (hasConnection(currentTracker(tracker.uri) || tracker)) {
     pushToast('It logs itself from another app, so there’s nothing to log by hand.')
@@ -2247,6 +2566,8 @@ export function tapToggle(tracker, entries, opts = {}) {
   if (noAccount()) return Promise.resolve({ ok: false })
   const note = opts.note
   const today = todayValueScaled(entries) || 0
+  const shut = today >= 1 ? null : closedRefusal(tracker)
+  if (shut) return Promise.resolve(shut)
   // Completing feels weightier than un-completing.
   haptic(today >= 1 ? 'light' : 'medium')
   return today >= 1 ? clearDay(tracker) : logNumber(tracker, 1, { note })
@@ -2301,13 +2622,17 @@ async function _writeCounter(tracker, date, value, opts) {
 export function stepCounter(tracker, delta = 1, opts = {}) {
   if (noAccount()) return Promise.resolve({ ok: false })
   if (!usesDayRkey(tracker)) return Promise.resolve({ ok: false })
+  const shut = closedRefusal(tracker)
+  if (shut) return Promise.resolve(shut)
   if (refuseArchived(tracker)) return Promise.resolve({ ok: false })
   if (hasConnection(currentTracker(tracker.uri) || tracker)) {
     pushToast('It logs itself from another app, so there’s nothing to log by hand.')
     return Promise.resolve({ ok: false })
   }
-  haptic('light')
   const date = opts.date || svc.todayLocalDate()
+  // The day's value is what a step builds on: not one a cut snapshot left out.
+  if (refuseTrimmedDay(tracker, date)) return Promise.resolve({ ok: false, refused: 'not-loaded' })
+  haptic('light')
   const key = `${tracker.uri}::${date}`
   const prior = _counterState.get(key)
   // Seed the running value from local state on the FIRST tap of this
@@ -2342,9 +2667,11 @@ export function stepCounter(tracker, delta = 1, opts = {}) {
 // the `…timer/self` singleton (startClock/stopClock below) — a session only
 // becomes a record on stop / manual add, flowing through the same optimistic
 // set + outbox as list entries.
-export async function addTimeEntry(tracker, { startedAt, endedAt, category, note, durationSeconds } = {}) {
+export async function addTimeEntry(tracker, { startedAt, endedAt, category, note, durationSeconds } = {}, { evenIfClosed = false } = {}) {
   if (noAccount()) return { ok: false }
   if (substrateOf(tracker) !== 'time') return { ok: false }
+  const shut = evenIfClosed ? null : closedRefusal(tracker)
+  if (shut) return shut
   if (refuseArchived(tracker)) return { ok: false }
   const startDate = new Date(startedAt)
   const endDate = new Date(endedAt)
@@ -2372,7 +2699,7 @@ export async function addTimeEntry(tracker, { startedAt, endedAt, category, note
   const list = [...(state.entriesByTracker[tracker.uri] || []), { rkey, value: record }].sort(byEntryTime)
   set({ entriesByTracker: { ...state.entriesByTracker, [tracker.uri]: list } })
   persist()
-  await enqueuePut(collection, rkey, record)
+  await enqueuePut(collection, rkey, record, null, { evenIfClosed })
   // Every stopped/added session is a fresh datapoint — eligible for auto-share.
   maybeAutoShare(tracker, { isNew: true, note: body, valueScaled: value }).catch(() => {})
   return { ok: true, rkey }
@@ -2385,6 +2712,8 @@ export async function addTimeEntry(tracker, { startedAt, endedAt, category, note
 export async function editTimeEntry(tracker, entry, { startedAt, endedAt, category, note } = {}) {
   if (noAccount()) return { ok: false }
   if (!entry?.rkey) return { ok: false }
+  const shut = closedRefusal(tracker)
+  if (shut) return shut
   const collection = svc.TRACKER_COLLECTIONS.entry
   const record = { ...entry.value }
   if (startedAt !== undefined || endedAt !== undefined) {
@@ -2502,9 +2831,36 @@ async function timerClocks(...also) {
   for (const r of refs) if (r && !out.some((o) => o.tracker === r.tracker && o.startedAt === r.startedAt)) out.push(r)
   return out
 }
+// ---- another tab's clock, still queued (D12) ----
+// Every tab queues its timer op under the one key, so an op this tab queues
+// replaces whatever another tab queued there before a drain wrote it. A put
+// of a clock this tab doesn't show running (not its clock, not one it is
+// knowingly replacing) is another tab's clock that never reached the PDS:
+// replacing it blind would lose that clock without a session. So a put
+// here commits it first, ending where this one began (as startClock does
+// with the clock it stops), or yields to it when it began later (a later
+// start wins, as a load decides between devices); and a delete here leaves
+// it queued, knowing what the delete knew, so it takes this tab's stopped
+// clock down when it is written. The drain's read-compare is unchanged.
+async function foreignQueuedClock(...known) {
+  let queued = null
+  try {
+    queued = await outbox.getOp(timerOpKey())
+  } catch {}
+  if (queued?.type !== 'put' || queued.space) return null
+  const clock = clockFrom(queued.record)
+  if (!clock || isLocalClock(clock)) return null
+  if ([state.runningTimer, ...known].some((k) => k && sameClock(k, clock))) return null
+  return { clock, op: queued }
+}
 async function enqueueTimerDelete(...also) {
   if (!did) return
+  const foreign = await foreignQueuedClock(...also)
   const clocks = await timerClocks(...also)
+  if (foreign) {
+    await enqueue({ key: timerOpKey(), did, type: 'put', collection: svc.TRACKER_COLLECTIONS.timer, rkey: 'self', record: foreign.op.record, space: null, ts: Date.now(), clocks })
+    return
+  }
   await enqueue({ key: timerOpKey(), did, type: 'delete', collection: svc.TRACKER_COLLECTIONS.timer, rkey: 'self', space: null, ts: Date.now(), clocks })
 }
 const isTimerOp = (op) => !op.space && op.collection === svc.TRACKER_COLLECTIONS.timer && op.rkey === 'self' && Array.isArray(op.clocks)
@@ -2563,6 +2919,23 @@ async function putRunningTimer(running, replaces = null) {
   }
   if (running.category) record.category = running.category
   if (running.note) record.note = running.note
+  // Another tab's clock still queued (see foreignQueuedClock).
+  const foreign = await foreignQueuedClock(running, replaces)
+  if (foreign) {
+    const theirs = foreign.clock
+    if (Date.parse(theirs.startedAt) > Date.parse(running.startedAt)) {
+      // It began later: it runs, this one ends where it began, and its put
+      // stays queued as it is.
+      if (sameClock(state.runningTimer, running)) {
+        bumpTimerEpoch()
+        set({ runningTimer: theirs })
+        persist()
+      }
+      await commitClockAt(running, theirs.startedAt)
+      return
+    }
+    await commitClockAt(theirs, running.startedAt)
+  }
   const clocks = await timerClocks(replaces)
   await enqueue({ key: timerOpKey(), did, type: 'put', collection, rkey: 'self', record, space: null, ts: Date.now(), clocks })
 }
@@ -2588,6 +2961,10 @@ async function clearRunningTimer() {
 export async function startClock(tracker, { category, note } = {}) {
   if (noAccount()) return null
   if (!tracker?.uri) return null
+  // Its session would go into a group closed to you: refused before the
+  // clock running now is stopped.
+  const shut = closedRefusal(tracker)
+  if (shut) return shut
   const prior = state.runningTimer ? await stopClock() : null
   // If the prior clock couldn't be committed (e.g. archived → kept alive), don't
   // clobber it with a new one.
@@ -2645,12 +3022,19 @@ async function doStopClock() {
     pushToast('Unarchive this tracker to save the running session', 'info', 4000)
     return null
   }
-  const result = await addTimeEntry(tracker, {
-    startedAt: running.startedAt,
-    endedAt: nowIso(),
-    category: running.category,
-    note: running.note,
-  })
+  // A clock already running when its group closed to you still stops: its
+  // session is kept in the outbox (held while the group is closed), so it
+  // never blocks every other clock and is never thrown away.
+  const result = await addTimeEntry(
+    tracker,
+    {
+      startedAt: running.startedAt,
+      endedAt: nowIso(),
+      category: running.category,
+      note: running.note,
+    },
+    { evenIfClosed: true },
+  )
   // Only clear once the session is safely committed; on a hard refusal keep it.
   if (result?.ok) await clearRunningTimer()
   return result
@@ -2668,6 +3052,8 @@ export async function cancelClock() {
 export async function restoreClock(running) {
   if (noAccount()) return { ok: false }
   if (state.runningTimer || !running?.trackerUri || !Number.isFinite(Date.parse(running.startedAt || ''))) return { ok: false }
+  const shut = closedRefusal(running.trackerUri)
+  if (shut) return shut
   const next = { trackerUri: running.trackerUri, startedAt: running.startedAt, category: running.category ?? null, note: running.note ?? null }
   set({ runningTimer: next })
   persist()
@@ -2736,6 +3122,8 @@ export async function addListEntry(tracker, { text, title, choice, date, images 
   const body = String(text || '').trim()
   const pick = String(choice || '').trim()
   if (!body && !pick) return { ok: false } // note-only or choice-only both allowed
+  const shut = closedRefusal(tracker)
+  if (shut) return shut
   if (refuseArchived(tracker)) return { ok: false }
   const collection = svc.TRACKER_COLLECTIONS.entry
   const rkey = generateRkey()
@@ -2772,6 +3160,8 @@ export async function addListEntry(tracker, { text, title, choice, date, images 
 export async function editListEntry(tracker, entry, { text, title, choice, images } = {}) {
   if (noAccount()) return { ok: false }
   if (!entry?.rkey) return { ok: false }
+  const shut = closedRefusal(tracker)
+  if (shut) return shut
   const body = text !== undefined ? String(text || '').trim() : String(entry.value?.note || '').trim()
   const pick = choice !== undefined ? String(choice || '').trim() : String(entry.value?.choice || '').trim()
   if (!body && !pick) return { ok: false }
@@ -2812,6 +3202,8 @@ export async function deleteListEntry(tracker, entry) {
 // date-keyed) — same proven pattern as list pages.
 export async function addRow(tracker, { fields, date, note, images } = {}) {
   if (noAccount()) return { ok: false }
+  const shut = closedRefusal(tracker)
+  if (shut) return shut
   if (refuseArchived(tracker)) return { ok: false }
   const rows = Array.isArray(fields) ? fields.filter((f) => f && f.key != null) : []
   if (!rows.length) return { ok: false }
@@ -2843,6 +3235,8 @@ export async function addRow(tracker, { fields, date, note, images } = {}) {
 export async function editRow(tracker, entry, { fields, note } = {}) {
   if (noAccount()) return { ok: false }
   if (!entry?.rkey) return { ok: false }
+  const shut = closedRefusal(tracker)
+  if (shut) return shut
   const collection = svc.TRACKER_COLLECTIONS.entry
   const record = { ...entry.value }
   if (fields !== undefined) {
@@ -2961,6 +3355,8 @@ function withRounds(tracker, cur, rounds) {
 // Start a match: create the in-progress session entry.
 export async function startGameSession(tracker, { opponent, date } = {}) {
   if (noAccount()) return { ok: false }
+  const shut = closedRefusal(tracker)
+  if (shut) return shut
   if (refuseArchived(tracker)) return { ok: false }
   const collection = svc.TRACKER_COLLECTIONS.entry
   const rkey = generateRkey()
@@ -2982,6 +3378,8 @@ export async function startGameSession(tracker, { opponent, date } = {}) {
 
 // Append a round to a live session, recomputing the running total.
 export async function addGameRound(tracker, session, round) {
+  const shut = closedRefusal(tracker)
+  if (shut) return shut
   const cur = currentSession(tracker.uri, session.rkey)
   if (!cur) return { ok: false }
   const rounds = [...(cur.value.rounds || [])]
@@ -2992,6 +3390,8 @@ export async function addGameRound(tracker, session, round) {
 
 // Edit one round in place (index-addressed).
 export async function editGameRound(tracker, session, index, round) {
+  const shut = closedRefusal(tracker)
+  if (shut) return shut
   const cur = currentSession(tracker.uri, session.rkey)
   if (!cur) return { ok: false }
   const rounds = (cur.value.rounds || []).map((r, i) => (i === index ? { index: i, ...normalizeRound(round) } : r))
@@ -3001,6 +3401,8 @@ export async function editGameRound(tracker, session, index, round) {
 
 // Delete one round, re-indexing the remainder.
 export async function deleteGameRound(tracker, session, index) {
+  const shut = closedRefusal(tracker)
+  if (shut) return shut
   const cur = currentSession(tracker.uri, session.rkey)
   if (!cur) return { ok: false }
   const rounds = (cur.value.rounds || []).filter((_, i) => i !== index).map((r, i) => ({ ...r, index: i }))
@@ -3011,6 +3413,8 @@ export async function deleteGameRound(tracker, session, index) {
 // End a match: stamp endedAt + result (derived unless manual/none or explicit),
 // then fire the auto-share cadence (a finished match is the shareable datapoint).
 export async function endGameSession(tracker, session, { result } = {}) {
+  const shut = closedRefusal(tracker)
+  if (shut) return shut
   const cur = currentSession(tracker.uri, session.rkey)
   if (!cur) return { ok: false }
   const record = stampResult(tracker, withGameTotal(tracker, { ...cur.value, endedAt: nowIso() }), result)
@@ -3024,6 +3428,8 @@ export async function endGameSession(tracker, session, { result } = {}) {
 // never auto-shares, since a correction is not a new match. A result that
 // isn't win/loss/draw clears it. → { ok }
 export async function setGameResult(tracker, session, result) {
+  const shut = closedRefusal(tracker)
+  if (shut) return shut
   const cur = currentSession(tracker.uri, session?.rkey)
   if (!cur) return { ok: false }
   const record = { ...cur.value }
@@ -3036,6 +3442,8 @@ export async function setGameResult(tracker, session, result) {
 // Change who a match was played against (a typo would split head to head):
 // rkey-addressed, the match keeps everything else. A blank name clears it.
 export async function setGameOpponent(tracker, session, opponent) {
+  const shut = closedRefusal(tracker)
+  if (shut) return shut
   const cur = currentSession(tracker.uri, session?.rkey)
   if (!cur) return { ok: false }
   const record = { ...cur.value }
@@ -3060,6 +3468,8 @@ export const cancelGameSession = deleteGameSession
 // Manually log a completed past match in one shot (rounds already assembled).
 export async function logGameSession(tracker, { rounds, opponent, result, date } = {}) {
   if (noAccount()) return { ok: false }
+  const shut = closedRefusal(tracker)
+  if (shut) return shut
   if (refuseArchived(tracker)) return { ok: false }
   const collection = svc.TRACKER_COLLECTIONS.entry
   const rkey = generateRkey()
@@ -3090,6 +3500,8 @@ export async function logGameSession(tracker, { rounds, opponent, result, date }
 export async function restoreEntry(tracker, entry) {
   if (noAccount()) return
   if (!entry?.rkey || !entry.value) return
+  const shut = closedRefusal(tracker)
+  if (shut) return shut
   const collection = svc.TRACKER_COLLECTIONS.entry
   const list = state.entriesByTracker[tracker.uri] || []
   if (list.some((e) => e.rkey === entry.rkey)) return
@@ -3110,6 +3522,8 @@ export async function restoreEntry(tracker, entry) {
 export async function setEntryVisibility(tracker, entry, visibility) {
   if (noAccount()) return { ok: false }
   if (!entry?.rkey || !entry.value) return { ok: false }
+  const shut = closedRefusal(tracker)
+  if (shut) return shut
   const vis = visibility === 'public' ? 'public' : 'unlisted'
   if ((entry.value.visibility || 'unlisted') === vis) return { ok: true }
   const collection = svc.TRACKER_COLLECTIONS.entry
@@ -3154,6 +3568,8 @@ function keepReachableLinks(milestones, space) {
 // inferSpace can't place it).
 function putProject(tracker, milestones) {
   if (noAccount()) return Promise.resolve({ ok: false })
+  const shut = closedRefusal(tracker)
+  if (shut) return Promise.resolve(shut)
   const collection = svc.TRACKER_COLLECTIONS.project
   const space = spaceOf(tracker)
   const record = { ...tracker.value, milestones: stripLinkedDone(keepReachableLinks(milestones, space)), $type: collection, updatedAt: nowIso() }
@@ -3171,6 +3587,8 @@ function refuseLink(project, trackerUri) {
 export function toggleMilestone(tracker, milestoneId) {
   if (noAccount()) return Promise.resolve({ ok: false })
   const cur = currentTracker(tracker.uri) || tracker
+  const shut = closedRefusal(cur)
+  if (shut) return Promise.resolve(shut)
   // An archived project is read only, like every archived tracker's logging.
   if (refuseArchived(cur)) return Promise.resolve({ ok: false })
   const target = (cur.value.milestones || []).find((m) => m.id === milestoneId)
@@ -3435,6 +3853,8 @@ export async function updateTracker(tracker, fields) {
   // A tracker deleted this session: a put would bring it back (a sync or an
   // import still finishing, a page open on a stale copy).
   if (_deletedTrackers.has(tracker?.uri)) return
+  const shut = closedRefusal(tracker)
+  if (shut) return shut
   const collection = svc.TRACKER_COLLECTIONS[substrateOf(tracker)]
   const cur = currentTracker(tracker.uri) || tracker
   const record = { ...cur.value, ...fields, $type: collection, updatedAt: nowIso() }
@@ -3479,14 +3899,17 @@ export async function connectTracker(tracker, connection) {
   const conn = { ...connection, connectedAt }
   // The days before connectedAt are still the ones an import brought in.
   if (same && prev?.backfilledAt && !conn.backfilledAt) conn.backfilledAt = prev.backfilledAt
-  await updateTracker(tracker, { connection: conn })
+  const res = await updateTracker(tracker, { connection: conn })
+  if (res?.refused) return res
   await refreshConnection(tracker) // reads the freshly-updated tracker from state
 }
 // Stop auto-tracking. The already-materialized entries are real logs, so we keep
 // them (manual logging re-enables and the user can edit/delete them from now on);
 // only the connection config is removed so no further sync runs.
 export async function disconnectTracker(tracker) {
-  await updateTracker(tracker, { connection: undefined })
+  const res = await updateTracker(tracker, { connection: undefined })
+  if (!res?.refused) noteConnection(tracker?.uri, null)
+  return res
 }
 export function setVisibility(tracker, visibility) {
   return updateTracker(tracker, { visibility })
@@ -3497,6 +3920,13 @@ export async function deleteTracker(tracker) {
   const collection = svc.TRACKER_COLLECTIONS[substrateOf(tracker)]
   const space = spaceOf(tracker)
   const entries = state.entriesByTracker[tracker.uri] || []
+  // Its entries on the days a cut snapshot left out aren't known here yet:
+  // the next load that reads them deletes them (sweepOrphans).
+  if (_trimmed?.scopes.has(space || 'public') && !_orphans.some((o) => o.uri === tracker.uri)) {
+    _orphans = [..._orphans, { uri: tracker.uri, space }]
+    writeOrphans()
+  }
+  noteConnection(tracker.uri, null)
   const nextE = { ...state.entriesByTracker }
   delete nextE[tracker.uri]
   set({ trackers: state.trackers.filter((t) => t.uri !== tracker.uri), entriesByTracker: nextE })
@@ -3510,8 +3940,9 @@ export async function deleteTracker(tracker) {
   // One bulk transaction: per-op enqueues would be O(N) IDB round-trips and
   // widen the window where closing the app strands un-enqueued deletes.
   await enqueueDeletes(svc.TRACKER_COLLECTIONS.entry, entries.map((e) => e.rkey).filter(Boolean), space)
-  // Drop the deleted tracker from any folder that referenced it.
-  const affected = state.folders.filter((f) => (f.value?.members || []).includes(tracker.uri))
+  // Drop the deleted tracker from any folder that referenced it (not one in
+  // a group closed to you: nothing can be written there).
+  const affected = state.folders.filter((f) => (f.value?.members || []).includes(tracker.uri) && !isSpaceClosed(spaceOf(f)))
   for (const f of affected) {
     await updateFolder(f, { members: (f.value?.members || []).filter((m) => m !== tracker.uri) })
   }
@@ -3557,6 +3988,8 @@ function currentFolder(uri) {
 
 export async function updateFolder(folder, fields = {}) {
   if (noAccount()) return
+  const shut = closedRefusal(currentFolder(folder.uri) || folder)
+  if (shut) return shut
   const collection = svc.TRACKER_COLLECTIONS.folder
   const cur = currentFolder(folder.uri) || folder
   const record = { ...cur.value, ...fields, $type: collection, updatedAt: nowIso() }
@@ -3629,8 +4062,10 @@ export async function createChallenge(fields = {}, opts = {}) {
 
 export async function updateChallenge(challenge, fields = {}) {
   if (noAccount()) return
-  const collection = svc.TRACKER_COLLECTIONS.challenge
   const cur = state.challenges.find((c) => c.uri === challenge.uri) || challenge
+  const shut = closedRefusal(cur)
+  if (shut) return shut
+  const collection = svc.TRACKER_COLLECTIONS.challenge
   const record = reachableTemplate({ ...cur.value, ...fields, $type: collection, updatedAt: nowIso() }, spaceOf(cur))
   set({ challenges: state.challenges.map((c) => (c.uri === challenge.uri ? { ...c, value: record } : c)) })
   persist()
@@ -3728,6 +4163,8 @@ export async function joinChallengeByClone(challenge, displayName) {
   const space = spaceOf(challenge)
   if (space) record.visibility = 'unlisted'
   const tracker = await createTracker(substrate, record, { space })
+  // Refused (a group closed to you, signed out): nothing was made.
+  if (!tracker) return null
   // Backlink to the challenge as the copy source (parity with copyTracker).
   await updateTracker(tracker, { source: { uri: challenge.uri } })
   await joinChallenge({ challengeUri: challenge.uri, trackerUri: tracker.uri, substrate, joinedVia: 'clone', displayName })
@@ -3763,6 +4200,7 @@ export async function postComment({ subjectUri, subjectDid, subjectCollection, t
     pushToast(LEAK_REFUSED.comment, 'error')
     return null
   }
+  if (refuseClosedGroup(space)) return null
   const rkey = generateRkey()
   const record = {
     $type: collection,
@@ -4913,6 +5351,11 @@ export function useCheckinOccurrences() {
 }
 export function useTrackers() {
   return useSyncExternalStore(subscribe, () => state)
+}
+// Has a load this session come back at all (`settledAt` set)? A slice, so a
+// screen or an effect that needs only this doesn't re-render on every write.
+export function useLoadSettled() {
+  return useSyncExternalStore(subscribe, () => !!state.settledAt)
 }
 // The whole store, non-reactive: for code outside React (an effect deciding
 // the first-run gate with needsOnboarding(getTrackerState(), getSync())).

@@ -22,7 +22,7 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { FocusScreen } from '../../app/FocusLayout.jsx'
-import { CHECKINS_PATH, HOME_PATH, checkinDonePath, checkinSetupPath, useGoBack } from '../../app/nav.js'
+import { CHECKINS_PATH, HOME_PATH, checkinDonePath, checkinSetupPath, keepVisit, useGoBack } from '../../app/nav.js'
 import { preloadScreen } from '../../app/screens.jsx'
 import { useShortcuts } from '../../app/keyboard.js'
 import { useIsMobile } from '../../hooks/useIsMobile.js'
@@ -91,8 +91,14 @@ export default function Checkin() {
   // strip can still undo it (spec §2.2), and the card it reopened (if it
   // did), whose row takes focus there again.
   const reopened = initial?.from === 'summary' ? initial.card || null : null
+  // A replace gets a fresh key: opened cold, the summary is still the visit's
+  // first page (keepVisit), so a card it reopens leaves for Home, not out of
+  // the app. The location is read when it goes, so the flow's callbacks keep
+  // their identity.
+  const where = useRef(location)
+  where.current = location
   const toSummary = useCallback(
-    (rkey, { last = null } = {}) => navigate(checkinDonePath(id), { replace: true, state: rkey ? { rkey, last, card: reopened } : null }),
+    (rkey, { last = null } = {}) => navigate(checkinDonePath(id), { replace: true, state: keepVisit(where.current, rkey ? { rkey, last, card: reopened } : null) }),
     [navigate, id, reopened],
   )
   const flow = useCheckinFlow(id, { initial, onDone: toSummary, onSummary: toSummary })

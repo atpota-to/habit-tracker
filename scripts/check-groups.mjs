@@ -937,5 +937,127 @@ check('group kinds: every way adding this app to a group can be refused', () => 
   for (const c of ['forbidden', 'deactivated', 'unknown-host', 'stuck', 'offline', null]) plainWords(V.addAppRefusedWords(c), `addAppRefusedWords(${c})`)
 })
 
+/* ==========================================================================
+   Wave 4: partial boards, held records, the groups list, people by DID
+   ========================================================================== */
+
+// A board two members heard from, a third whose server didn't answer.
+const crew = { value: { substrate: 'number', goal: { type: 'reach', aggregation: 'sum', targetValue: 4000, direction: 'increase' }, template: { unit: 'km', scale: 1 } } }
+const heard = G.rankRows(
+  [
+    { id: 'me', did: 'did:me', current: 37.9, you: true, status: { type: 'reach', current: 37.9, target: 400 } },
+    { id: 'imani', did: 'did:imani', name: 'Imani', current: 16.3 },
+  ],
+  crew.value,
+)
+
+check('a partial board states no place, lead or total (U1)', () => {
+  eq(G.rankedBoard({ ranked: heard, partial: false }).length, 2, 'a whole board ranks')
+  eq(G.rankedBoard({ ranked: heard, partial: true }), [], 'a partial board ranks nobody')
+  eq(G.rankedBoard(null), [], 'no board')
+  eq(V.groupPlace(heard), { strong: '1st', rest: 'of 2' }, 'a whole board gives your place')
+  eq(V.groupPlace(heard, { partial: true }), null, 'never a place among the members heard from')
+  ok(/together/.test(V.boardLine(heard, crew.value)), 'a whole board sums the group')
+  ok(!/together/.test(V.boardLine(heard, crew.value, { partial: true })), 'never a total over the members heard from')
+  eq(G.gapWords(G.rankedBoard({ ranked: heard, partial: true }), crew.value), '', 'no lead')
+  // The hero and a row give your own figure instead.
+  eq(G.standingFor({ v: crew.value, status: heard[0].status, board: G.rankedBoard({ ranked: heard, partial: true }).length > 1 ? heard : null }), { strong: '37.9', rest: 'of 400 km', kind: 'target' })
+  const rows = V.heardFromRows(heard.slice().reverse(), crew.value, { hrefFor: (did) => `/p/${did}` })
+  eq(rows.map((r) => r.name), ['You', 'Imani'], 'yours first, then by name')
+  ok(rows.every((r) => !('rank' in r) && !('fraction' in r)), 'no rank and no bar')
+  eq(rows[1].href, '/p/did:imani')
+  eq(rows[0].href, undefined, 'your own row links nowhere')
+})
+
+check('one partial line for a group page and a challenge (U2)', () => {
+  eq(V.partialBoardWords(), 'Some members’ servers didn’t answer, so someone may be missing. Places show once they do.')
+  plainWords(V.partialBoardWords(), 'partialBoardWords')
+})
+
+check('no groups only once your own listing came back whole (U10)', () => {
+  eq(V.groupsListState({ count: 2, listing: 'loading' }), 'list', 'rows show whatever the listing says')
+  eq(V.groupsListState({ count: 0, listing: 'idle' }), 'waiting')
+  eq(V.groupsListState({ count: 0, listing: 'loading' }), 'waiting')
+  eq(V.groupsListState({ count: 0, listing: 'error' }), 'failed')
+  eq(V.groupsListState({ count: 0, listing: 'ready' }), 'none')
+  eq(V.groupsListState({ count: 0, listing: 'ready', hostWaits: true }), 'host')
+  eq(V.groupsListState({}), 'waiting', 'nothing known is not none')
+})
+
+const inGroup = (held) => ({ uri: 'at://did:me/space/to.atpota.tracker.group/3abc/did:me/to.atpota.tracker.number/3xyz', held, value: { name: 'Track laps' } })
+const inPersonal = (held) => ({ uri: 'at://did:me/space/to.atpota.tracker.personal/self/did:me/to.atpota.tracker.number/3xyz', held, value: { name: 'Pulse' } })
+
+check('a tracker in a group closed to you: one line, and it locks its writes (U6)', () => {
+  for (const code of ['not-member', 'closed-to-members', 'deleted', 'deactivated', 'unknown-host', 'app-refused', 'version']) {
+    eq(V.heldKind(code), 'closed', code)
+    const lock = V.closedLockOf(inGroup(code))
+    ok(lock && lock.code === code, `${code} locks`)
+    ok(/so you can’t log to it or change it\.$/.test(lock.line), `${code}: says what it means`)
+    plainWords(lock.line, `closedTrackerWords(${code})`)
+  }
+  eq(V.closedLockOf(inGroup('deleted')).line, 'The group it was in was deleted, so you can’t log to it or change it.')
+  eq(V.closedLockOf(inGroup('closed-to-members')).line, `${APP_NAME} isn’t open to its group’s members right now, so you can’t log to it or change it.`)
+  eq(V.closedLockOf(inPersonal('not-member')).line, 'Its private space can’t be opened here, so you can’t log to it or change it.', 'your own space is never a group')
+  for (const code of [null, undefined, 'env-off', 'not-granted', 'refused', 'pds', 'scope', 'unsupported']) eq(V.closedLockOf(inGroup(code)), null, `${code} doesn't lock: its writes wait in the outbox`)
+})
+
+check('a tracker held under a definite no says it may be out of date (U7)', () => {
+  for (const code of ['env-off', 'not-granted', 'refused', 'pds', 'scope', 'unsupported']) {
+    eq(V.heldKind(code), 'stale', code)
+    eq(V.heldRowOf(inGroup(code)), 'May be out of date', code)
+  }
+  eq(V.heldKind(null), null)
+  eq(V.heldRowOf(inGroup(null)), '', 'read this session: nothing to say')
+  eq(V.heldRowOf(inGroup('deleted')), 'Its group was deleted')
+  eq(V.heldRowOf(inGroup('not-member')), 'Its group isn’t open to you')
+  eq(V.heldRowOf(inGroup('deactivated')), 'Its group is switched off')
+  eq(V.heldRowOf(inGroup('version')), 'Its group can’t be opened here')
+  eq(V.heldSpacesLine({}), '', 'none held')
+  eq(V.heldSpacesLine({ personal: 1 }), 'Your tracker in your private space shows as this device last had it.')
+  eq(V.heldSpacesLine({ groups: 2 }), 'Your 2 trackers in groups show as this device last had them.')
+  eq(V.heldSpacesLine({ personal: 1, groups: 2 }), 'Your 3 trackers in your private space and in groups show as this device last had them.')
+  for (const w of [V.heldSpacesLine({ personal: 1, groups: 2 }), V.heldRowOf(inGroup('scope')), V.heldRowOf(inPersonal('deleted'))]) plainWords(w, 'held words')
+})
+
+check('people are looked up by DID, never by place (U11)', () => {
+  const rows = [
+    { did: 'did:b', displayName: 'Bea' },
+    { did: 'did:a', displayName: 'Ana' },
+  ]
+  const by = G.profilesByDid(rows)
+  // The list changed (did:a moved first) before its profiles were read again: each keeps its own name.
+  eq(['did:a', 'did:b'].map((d) => by.get(d)?.displayName), ['Ana', 'Bea'])
+  eq(by.get('did:c'), undefined, 'a DID not read yet has no one else’s name')
+  eq(G.profilesByDid(null).size, 0)
+})
+
+check('a stuck group: Add again says how it went (U4)', () => {
+  // GroupPage's Add again: 'stuck' has its own line, a refusal its code's words.
+  eq(V.addAppRefusedWords('forbidden'), `An admin of the group can add ${APP_NAME}.`)
+  ok(V.hostedStateWords({ kind: 'hosted', stuck: true, canAdd: true }).line, 'the stuck line stays over Add again')
+})
+
+const { readFileSync } = await import('node:fs')
+check('a replace on a visit’s first page keeps the visit (U9: nav.js#keepVisit)', () => {
+  for (const f of ['src/screens/groups/NewGroup.jsx', 'src/screens/groups/NewChallenge.jsx', 'src/screens/groups/GroupPage.jsx', 'src/screens/challenge/Challenge.jsx']) {
+    const src = readFileSync(new URL(`../${f}`, import.meta.url), 'utf8')
+    const replaces = src.split('\n').filter((l) => /navigate\(.*replace: true/.test(l))
+    ok(replaces.length > 0, `${f}: has its replaces`)
+    for (const l of replaces) ok(/keepVisit\(/.test(l), `${f}: a replace keeps the visit: ${l.trim().slice(0, 90)}`)
+  }
+})
+
+check('a partial board with nobody heard from never says nobody joined (wave 4 verify, V3)', () => {
+  // A group page's challenge and a challenge's standings: `partial` holds
+  // with no rows too, so the partial line shows rather than "Nobody in the
+  // group has joined", and HeardFrom draws no empty list.
+  const gp = readFileSync(new URL('../src/screens/groups/GroupPage.jsx', import.meta.url), 'utf8')
+  ok(/const partial = !!board\.partial\n/.test(gp) && /!rows\.length && \(board\.error \|\| !partial\)/.test(gp), 'GroupPage: an empty partial board goes to the partial line')
+  const ch = readFileSync(new URL('../src/screens/challenge/Challenge.jsx', import.meta.url), 'utf8')
+  ok(/const partial = !!board\.partial && \(rows\.length > 0 \|\| !board\.error\)/.test(ch), 'Challenge: an empty partial board goes to the partial line')
+  const hf = readFileSync(new URL('../src/screens/groups/HeardFrom.jsx', import.meta.url), 'utf8')
+  ok(/rows\.length > 0 && \(/.test(hf), 'HeardFrom: no empty list')
+})
+
 console.log(`\n${passed} passed, ${failed} failed`)
 process.exit(failed ? 1 : 0)

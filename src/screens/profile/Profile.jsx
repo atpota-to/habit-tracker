@@ -105,6 +105,7 @@ import FollowButton from './FollowButton.jsx'
 import { useModeration, personWords } from './Moderation.jsx'
 import { reportItem } from '../moderation/items.jsx'
 import { splitAtUri } from '../../utils/permalinks.js'
+import { profilesByDid } from '../../utils/groups.js'
 import { APP_NAME } from '../auth/Brand.jsx'
 import s from './Profile.module.css'
 
@@ -866,6 +867,10 @@ function PeopleList({ did, actor, tab, hint }) {
   // Nobody either side of a block is listed (blocking means no follow).
   const dids = all.filter((d) => !exclude.has(d))
   const rows = useProfiles(dids)
+  // By DID, never by place: while a changed list (a block landing, a follow
+  // read again) is read afresh, the rows still hold the last list's people,
+  // and a name looked up by place would sit on someone else's row.
+  const byDid = useMemo(() => profilesByDid(rows), [rows])
   const title = tab === 'following' ? 'Following' : 'Followers'
   // The tab says whose list it is, as the line under the h1 does: "Followers · Mira Okafor · [App name]".
   useDocumentTitle(signedOut ? [title, known, APP_NAME].filter(Boolean).join(' · ') : null)
@@ -926,10 +931,11 @@ function PeopleList({ did, actor, tab, hint }) {
   } else {
     content = (
       <List label={title}>
-        {dids.map((d, i) => {
+        {dids.map((d) => {
           const me = d === viewer
+          const found = byDid.get(d)
           // Your own row names you even when Bluesky has no profile for you.
-          const r = me ? { did: d, ...rows[i], displayName: rows[i]?.displayName || session?.displayName || '', handle: rows[i]?.handle || session?.handle || '' } : rows[i] || { did: d }
+          const r = me ? { did: d, ...found, displayName: found?.displayName || session?.displayName || '', handle: found?.handle || session?.handle || '' } : found || { did: d }
           const named = r.displayName || (r.handle ? `@${r.handle}` : '')
           // With no name to show, the DID tells one account from the next.
           const sub = r.displayName && r.handle ? `@${r.handle}` : !r.handle ? d : undefined

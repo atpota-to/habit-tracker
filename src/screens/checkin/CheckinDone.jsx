@@ -29,7 +29,7 @@ import { forwardRef, useCallback, useEffect, useId, useMemo, useRef, useState } 
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { Screen } from '../../app/Screen.jsx'
 import SyncStatus from '../../app/SyncStatus.jsx'
-import { CHECKINS_PATH, HOME_PATH, challengePath, checkinPath } from '../../app/nav.js'
+import { CHECKINS_PATH, HOME_PATH, challengePath, checkinPath, keepVisit } from '../../app/nav.js'
 import { useShortcuts } from '../../app/keyboard.js'
 import { useSync } from '../../state/syncStore.js'
 import { useTrackers, challengeSelfProgress, useCheckinsKnown } from '../../state/trackerStore.js'
@@ -45,6 +45,7 @@ import { substrateOf } from '../../constants/kinds.js'
 import { colorIdOf } from '../../utils/trackerGlyph.js'
 import { dayKey, readOccurrence, streak } from '../../utils/checkin.js'
 import { challengeLifecycle } from '../../utils/challenge.js'
+import { rankedBoard } from '../../utils/groups.js'
 import { readingText, valueFormatter } from '../../utils/challengeView.js'
 import {
   answerReading,
@@ -228,9 +229,10 @@ export default function CheckinDone() {
       lastAnswer={lastAnswer?.uri && occ.rkey === given && items.some((x) => x.uri === lastAnswer.uri) ? lastAnswer : null}
       reopened={occ.rkey === given ? reopened : null}
       onDone={done}
-      onChange={(uri) => navigate(checkinPath(id), { replace: true, state: { rkey: occ.rkey, card: uri, from: 'summary' } })}
-      onCarryOn={() => navigate(checkinPath(id), { replace: true, state: { rkey: occ.rkey } })}
-      onUndo={(l) => navigate(checkinPath(id), { replace: true, state: { rkey: occ.rkey, card: l.uri, undo: l } })}
+      // The card and the summary swap by replace: on the visit's first page each carries the mark (keepVisit), so the card's Leave goes Home, not out of the app.
+      onChange={(uri) => navigate(checkinPath(id), { replace: true, state: keepVisit(location, { rkey: occ.rkey, card: uri, from: 'summary' }) })}
+      onCarryOn={() => navigate(checkinPath(id), { replace: true, state: keepVisit(location, { rkey: occ.rkey }) })}
+      onUndo={(l) => navigate(checkinPath(id), { replace: true, state: keepVisit(location, { rkey: occ.rkey, card: l.uri, undo: l }) })}
     />
   )
 }
@@ -278,7 +280,8 @@ function Summary({ id, checkin, name, occ, o, items, st, now, today, layout, las
   const active = !!challenge && challengeLifecycle(challenge.value, now) === 'active'
   const raceTracker = active ? st.trackers.find((t) => t.uri === part?.value?.tracker) || null : null
   const board = useChallengeBoard(active ? challenge : null, { myDid: session?.did || null, joined: true, tracker: raceTracker, active, now })
-  const race = active ? challengeLine(challenge, part, st, raceRank(board.ranked)) : null
+  // A group board some members' servers didn't answer for gives no place ("Now 2nd"): rankedBoard.
+  const race = active ? challengeLine(challenge, part, st, raceRank(rankedBoard(board))) : null
 
   return (
     <Screen name="checkin-done" labelledBy={titleId} className={s.screen}>

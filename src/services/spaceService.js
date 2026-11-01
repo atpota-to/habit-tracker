@@ -18,7 +18,7 @@
 import { SPACE_TYPES, PERSONAL_SKEY, POLICY, MEMBER_COLLECTION, isAppSpaceType } from '../constants/spaces.js'
 import { buildSpaceUri, groupKindOf, hostedSpaceUri, parseSpaceUri, recordKeyToDid } from '../utils/spaceUri.js'
 import { generateTid } from '../utils/tid.js'
-import { TRACKER_COLLECTIONS, TRACKER_SUBSTRATES, byEntryTime } from './trackerService.js'
+import { TRACKER_COLLECTIONS, TRACKER_SUBSTRATES, byEntryTime, entryForStore } from './trackerService.js'
 
 const SUPPORT_PREFIX = 'tracker-spaces-support-'
 
@@ -654,9 +654,10 @@ export async function loadSpaceEntriesByTracker(agent, did, space) {
   const rows = await listSpaceRecords(agent, space, did, TRACKER_COLLECTIONS.entry)
   const byTracker = {}
   for (const r of rows) {
-    const t = r.value?.tracker
-    if (!t) continue
-    ;(byTracker[t] ||= []).push({ uri: r.uri, cid: r.cid, rkey: r.rkey, space, value: r.value })
+    // As the public loader reads it (trackerService#entryForStore).
+    const got = entryForStore({ uri: r.uri, cid: r.cid, rkey: r.rkey, value: r.value }, { space })
+    if (!got) continue
+    ;(byTracker[got.tracker] ||= []).push(got.entry)
   }
   for (const t of Object.keys(byTracker)) byTracker[t].sort(byEntryTime)
   return byTracker

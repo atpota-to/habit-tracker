@@ -30,7 +30,7 @@ import { SPACE_COPY } from '../../constants/spaces.js'
 import { useAuth } from '../../hooks/useAuth.js'
 import { useMinute } from '../../hooks/useMinute.js'
 import { useChallengeBoard } from '../../hooks/useChallengeBoard.js'
-import { challengeColor, colorTrackerFor, standingFor } from '../../utils/groups.js'
+import { challengeColor, colorTrackerFor, rankedBoard, standingFor } from '../../utils/groups.js'
 import { featuredKicker, featuredLine, groupTileWords, stripGroups } from '../../utils/friendsGroups.js'
 import { groupsNoteLead } from '../../utils/spacesView.js'
 import ChallengeIcon from '../groups/ChallengeIcon.jsx'
@@ -58,7 +58,9 @@ function useFigure(entry) {
   // figure that turns into a rank a moment later.
   if (board.loading) return { loading: true }
   const entries = tracker ? entriesByTracker?.[tracker.uri] || entriesFor(tracker.uri) : null
-  const standing = standingFor({ v: entry.challenge.value || {}, status: board.status, board: board.ranked.length > 1 ? board.ranked : null, entries, now })
+  // A board some members' servers didn't answer for gives your own figure, never a place (rankedBoard).
+  const ranked = rankedBoard(board)
+  const standing = standingFor({ v: entry.challenge.value || {}, status: board.status, board: ranked.length > 1 ? ranked : null, entries, now })
   return standing ? { big: standing.strong, small: standing.rest || '' } : null
 }
 

@@ -29,6 +29,18 @@ import { useFeaturedChallenge } from './useFeaturedChallenge.js'
 import { challengeEntries } from '../utils/friendsGroups.js'
 import { useOwnRecords } from './useOwnRecords.js'
 
+// A row's name: an app-made group's from its owner's descriptor record (the
+// labels), else 'A private group'; a group host's group is named by the
+// host (its display name, else its handle), the name the device last knew
+// while the host is held up or down (spaceStore keeps it in its cache), else
+// 'A group' (it may be open to anyone, so never 'private').
+export function groupName(g, labels = {}) {
+  const known = String(labels?.[g.uri] || g.name || '').trim()
+  if (known) return known
+  if (g.kind === 'hosted') return String(g.handle || '').trim() || 'A group'
+  return 'A private group'
+}
+
 export function useFriendsGroups(now = new Date()) {
   const { challenges, participations } = useTrackers()
   const spaces = useSpaces()
@@ -67,7 +79,7 @@ export function useFriendsGroups(now = new Date()) {
       joined: !!g.joined,
       added: g.kind === 'hosted' ? !!g.added : true,
       handle: g.handle || null,
-      name: spaces.labelsBySpace[g.uri] || g.name || 'A private group',
+      name: groupName(g, spaces.labelsBySpace),
       members: count,
     }
   })

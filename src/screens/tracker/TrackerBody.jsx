@@ -17,7 +17,10 @@ import {
   Section,
 } from '../../ui'
 import { SPACE_COPY } from '../../constants/spaces.js'
-import { useCheckinConfig, useTrackers } from '../../state/trackerStore.js'
+import { spaceOf, useCheckinConfig, useConnectionNote, useTrackers } from '../../state/trackerStore.js'
+import { useSpaces } from '../../state/spaceStore.js'
+import { groupKindOf } from '../../utils/spaceUri.js'
+import { groupPrivacyLead } from '../../utils/spacesView.js'
 import { CHECKINS_PATH, checkinSetupPath, trackerSettingsPath } from '../../app/nav.js'
 import { useMinute } from '../../hooks/useMinute.js'
 import { useLiveSeconds, useTrackerClock } from '../../hooks/useTrackerClock.js'
@@ -28,6 +31,7 @@ import { bestByName, bestPerField, lastSession } from '../../utils/dataset.js'
 import { finishByWords } from '../../utils/projectSteps.js'
 import { hasConnection } from '../../utils/connection.js'
 import { sourceOf } from '../../utils/connectionForm.js'
+import { connectionNoteWords } from './settings/connectionNote.js'
 import History from './History.jsx'
 import TimeParts, { TimeTop } from './time/TimeParts.jsx'
 import GameParts, { GameTop } from './game/GameParts.jsx'
@@ -107,6 +111,12 @@ function MonthSection({ tracker, entries, now, compact, headingLevel }) {
 
 function AboutRows({ tracker, editable }) {
   const config = useCheckinConfig()
+  // The group it is in, as your list has it (a group host's says whether its admins opened it).
+  const sp = useSpaces()
+  const space = spaceOf(tracker)
+  const group = groupKindOf(space) ? (sp.groups || []).find((g) => g.uri === space) || { kind: groupKindOf(space) } : null
+  // Its last catch-up couldn't count (useConnectionNote): said on the Counts row; settings say why.
+  const noted = connectionNoteWords(useConnectionNote(tracker.uri), tracker.value?.connection)
   const asked = askedIn(tracker, config?.value?.checkins || [])
   const goal = goalRowWords(tracker)
   const vis = visibilityOf(tracker)
@@ -131,7 +141,13 @@ function AboutRows({ tracker, editable }) {
           <ListRow size="md" title="Finish by" value={finishBy.value} {...link(trackerSettingsPath(tracker.uri, 'input'))} />
         )}
         {hasConnection(tracker) && (
-          <ListRow size="md" title="Counts" value={sourceOf(tracker.value.connection.collection).name} {...link(trackerSettingsPath(tracker.uri, 'connection'))} />
+          <ListRow
+            size="md"
+            title="Counts"
+            subtitle={noted?.row || undefined}
+            value={sourceOf(tracker.value.connection.collection).name}
+            {...link(trackerSettingsPath(tracker.uri, 'connection'))}
+          />
         )}
         <ListRow
           size="md"
@@ -146,9 +162,10 @@ function AboutRows({ tracker, editable }) {
         />
       </List>
       {vis.kind === 'space' && (
-        // "A private space" always comes with the not-encrypted sentence (spec §7, D-8).
+        // "A private space" always comes with the not-encrypted sentence (spec §7, D-8),
+        // led by who can ask: you alone in your own space, else its group's kind (a group is never a "space").
         <PrivacyNote kind="space" notEncrypted={SPACE_COPY.notEncrypted} className={s.note}>
-          {`Only the space's members can ask for ${tracker.value?.name || 'this tracker'}.`}
+          {group ? groupPrivacyLead(group) : `Only you can ask for ${tracker.value?.name || 'this tracker'}.`}
         </PrivacyNote>
       )}
     </>
@@ -213,7 +230,7 @@ function LiveFigure({ tracker, entries, now, ctx }) {
  *   a time tracker's double stop to the caller (the desktop page draws it
  *   above its foot).
  */
-export default function TrackerBody({ tracker, compact = false, headingLevel = 2, editable = true, history = true, conflicts = true }) {
+export default function TrackerBody({ tracker, compact = false, headingLevel = 2, editable = true, history = true, conflicts = true, locked = false }) {
   const store = useTrackers()
   const now = useMinute()
   const entries = store.entriesByTracker[tracker.uri] || []
@@ -226,23 +243,24 @@ export default function TrackerBody({ tracker, compact = false, headingLevel = 2
       {/* What is happening now comes first: a double stop or the running clock, the match in play, a project's steps. */}
       {substrate === 'time' && <TimeTop tracker={tracker} headingLevel={headingLevel} compact={compact} conflicts={conflicts} />}
       {substrate === 'game' && <GameTop tracker={tracker} headingLevel={headingLevel} compact={compact} />}
-      {substrate === 'project' && <ProjectSteps tracker={tracker} ctx={ctx} headingLevel={headingLevel} editable={editable} compact={compact} now={now} />}
+      {/* `locked`: its group is closed to you (the foot says so): its steps and history only read. */}
+      {substrate === 'project' && <ProjectSteps tracker={tracker} ctx={ctx} headingLevel={headingLevel} editable={editable && !locked} compact={compact} now={now} />}
       {substrate !== 'project' && <MonthSection {...props} />}
       <AboutRows tracker={tracker} editable={editable} />
       {substrate === 'number' && !compact && <NumberWeek {...props} />}
       {substrate === 'time' && <TimeParts {...props} />}
       {substrate === 'dataset' && !compact && <DatasetParts {...props} />}
       {substrate === 'game' && <GameParts {...props} />}
-      {history && substrate !== 'project' && <History tracker={tracker} entries={entries} now={now} compact={compact} headingLevel={headingLevel} />}
+      {history && substrate !== 'project' && <History tracker={tracker} entries={entries} now={now} compact={compact} headingLevel={headingLevel} editable={!locked} />}
     </div>
   )
 }
 
 /** The history for the page's rail on desktop (the page passes history={false} to the body). */
-export function TrackerHistorySection({ tracker }) {
+export function TrackerHistorySection({ tracker, locked = false }) {
   const store = useTrackers()
   const now = useMinute()
   if (substrateOf(tracker) === 'project') return null
-  return <History tracker={tracker} entries={store.entriesByTracker[tracker.uri] || []} now={now} />
+  return <History tracker={tracker} entries={store.entriesByTracker[tracker.uri] || []} now={now} editable={!locked} />
 }
 

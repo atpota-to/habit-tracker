@@ -85,7 +85,12 @@ real Gabarito and Rethink Sans with no font cache to fetch.
      so anything you log during a session reads back consistently; the
      fixture reuses the app's `deterministicEntryRkey`, so re-logging a day
      upserts the fixture's own entry. A new collection needs no harness
-     change: add its rows to `fixture.records`.
+     change: add its rows to `fixture.records`. `describeRepo`'s DID
+     document names the account's PDS (`socialFixture.mjs#SOCIAL_PDS`), and
+     that host answers `com.atproto.sync.getLatestCommit` for the account
+     with a rev that moves on every write, so the store's head gate
+     (`trackerStore#repoHead`: a load whose repo hasn't moved since the last
+     whole read reads nothing from it) runs as it does against a real PDS.
    - `/spaces/read` and `/groups/host` (`spaces.mjs`; with spaces off, the
      real backend's 404 `not_configured`), `/oauth/upload-blob` (a blob ref with a CID of its own
      per upload), `/oauth/logout`, `/moderation/report` (accepted, with a
@@ -272,6 +277,10 @@ accessibility tree).
                      without a reload, through the app's router (app/nav.js#go; a pushState and
                      a popstate event if that can't be had), then wait for its screen. A step,
                      in order with --click, --type and --press (below)
+--resync             a step: the browser's 'online' event, so the store flushes and loads again;
+                     a note says how often the repo's head was asked and how many reads of your
+                     public repo the load made (none when the head hadn't moved since the last
+                     whole read)
 --tag <suffix>       appended to the name: <name>-<tag>-<size>-<theme>.png
 --wait <ms>          extra settle time before the shot
 --motion <ms,...>    let motion run (no reduced motion: page transitions, sheets, a flow's
@@ -1158,6 +1167,20 @@ it landed (`--goto /check-in/evening: through the router, / (home) ->
 ```
 node scripts/preview/shoot.mjs / --variant evening:2 --now 2026-10-18T20:40 --clock 2026-10-19T07:30 --click "Let it go" --goto /check-in/evening --tag letgo
 node scripts/preview/shoot.mjs --offline /trackers --goto checkin:evening --tag checkin   # opening it offline queues its occurrence: "1 change to sync"
+```
+
+## `--resync` (a load with nothing moved reads nothing)
+
+A step: it fires the browser's `online` event, which the tracker store
+answers as it does a reconnect (flush, then load), and waits for the reads
+to settle. Its note counts the times the account's repo head was asked for
+(`com.atproto.sync.getLatestCommit` on the fake PDS) and the reads of the
+public repo through the proxy. The first load at a launch has no head to
+compare against, so the first `--resync` reads everything; a second one with
+nothing written between reads nothing.
+
+```
+node scripts/preview/shoot.mjs / --resync --resync   # note: … 25 read(s); then … 0 read(s) of your public repo (its head hadn’t moved since the last whole read)
 ```
 
 ## `--appview <hold|error|empty>` and `--fail-writes <5xx|4xx>[:<collection>]` (P6.18)

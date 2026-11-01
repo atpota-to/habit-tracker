@@ -411,6 +411,31 @@ export function byEntryTime(a, b) {
 
 // All entries in the repo, grouped by tracker URI → { [trackerUri]: entry[] }.
 // Used by the dashboard to show per-tracker state with a single read.
+/**
+ * The tracker an entry record names, read as the consumer reads it
+ * (jetstream-consumer/src/collections.js: a string at-uri, or a strongRef's
+ * `uri` from an older or other client), or null when it names none.
+ */
+export function entryTrackerUri(value) {
+  const t = value?.tracker
+  if (typeof t === 'string') return t || null
+  return typeof t?.uri === 'string' && t.uri ? t.uri : null
+}
+
+/**
+ * An entry record as the store keeps it: filed under entryTrackerUri, with
+ * `tracker` as that string (the lexicon's shape), so every later read of
+ * `value.tracker`, and a rewrite of the record, sees the same tracker the
+ * entry was filed under. null for one that names no tracker (there is
+ * nothing to show it under: the consumer indexes it with no tracker).
+ */
+export function entryForStore(r, extra = {}) {
+  const t = entryTrackerUri(r?.value)
+  if (!t) return null
+  const value = r.value.tracker === t ? r.value : { ...r.value, tracker: t }
+  return { tracker: t, entry: { uri: r.uri, cid: r.cid, rkey: r.rkey || String(r.uri || '').split('/').pop(), ...extra, value } }
+}
+
 export async function loadEntriesByTracker(agent, did) {
   const collection = TRACKER_COLLECTIONS.entry
   const byTracker = {}
@@ -419,9 +444,9 @@ export async function loadEntriesByTracker(agent, did) {
     const res = await agent.com.atproto.repo.listRecords({ repo: did, collection, limit: 100, cursor })
     const page = res?.data?.records || []
     for (const r of page) {
-      const t = r.value?.tracker
-      if (!t) continue
-      ;(byTracker[t] ||= []).push({ uri: r.uri, cid: r.cid, rkey: r.uri.split('/').pop(), value: r.value })
+      const got = entryForStore({ uri: r.uri, cid: r.cid, value: r.value })
+      if (!got) continue
+      ;(byTracker[got.tracker] ||= []).push(got.entry)
     }
     cursor = res?.data?.cursor
   } while (cursor)

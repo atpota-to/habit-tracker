@@ -47,7 +47,7 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import { Button, FocusBar, Icons, ResponsiveSheet } from '../../ui'
 import { useShortcuts } from '../../app/keyboard.js'
-import { checkinPath, go } from '../../app/nav.js'
+import { checkinPath, go, keepVisit } from '../../app/nav.js'
 import { stepTransition } from '../../app/viewTransitions.js'
 import SyncStatus from '../../app/SyncStatus.jsx'
 import { useAuth } from '../../hooks/useAuth.js'
@@ -103,7 +103,11 @@ export default function FirstRun() {
   // Where finishing goes when it opens no check-in: the address a first run
   // opened on, its query too (a shared link survives sign-in: OAuth returns
   // to the whole address; the sign-in pages are '/'), or Home on a replay.
-  const { pathname, search } = useLocation()
+  const location = useLocation()
+  const { pathname, search } = location
+  // Read when finishing goes: a replace of the visit's first page keeps the mark (keepVisit).
+  const where = useRef(location)
+  where.current = location
   const arrivedAt = useRef(null)
   if (arrivedAt.current === null) arrivedAt.current = looksFirstRun(store) ? returnPathFor(pathname + search) : '/'
 
@@ -321,8 +325,9 @@ export default function FirstRun() {
       const target = open && first ? ids[first.id] || null : null
       const landing = arrivedAt.current || '/'
       // Over a shared link the check-in is pushed, so leaving it goes back to the link.
-      if (target) go(checkinPath(target), { replace: landing === '/' })
-      else go(landing, { replace: true })
+      // A replace on the visit's first page keeps the mark (nav.js#keepVisit), so the page's Back stays in the app.
+      if (target) go(checkinPath(target), landing === '/' ? { replace: true, state: keepVisit(where.current) } : {})
+      else go(landing, { replace: true, state: keepVisit(where.current) })
     }, open ? 'checkin' : 'home')
 
   const next = () => {

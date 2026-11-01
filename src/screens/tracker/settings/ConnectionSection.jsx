@@ -14,12 +14,18 @@
 // follows them (onConnected, onDisconnected), and an edit open here counts as
 // unsaved for the page's leave guard (onDirty). Focus follows the body as it
 // swaps: into the form when it opens, back to the section's action after.
+//
+// One whose group is closed to you (utils/spacesView.js#closedLockOf): every
+// action here writes to it, so each stays in reach but writes nothing, with
+// the line why beside them (as More does).
 import { useEffect, useId, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Button, Field, ResponsiveSheet } from '../../../ui'
 import { NEW_TRACKER_PATH } from '../../../app/nav.js'
 import { useConnectionEditor } from '../../../hooks/useConnectionEditor.js'
-import { useCheckinConfig, useTrackers } from '../../../state/trackerStore.js'
+import { useCheckinConfig, useConnectionNote, useTrackers } from '../../../state/trackerStore.js'
+import { pushToast } from '../../../state/toastStore.js'
+import { closedLockOf } from '../../../utils/spacesView.js'
 import { askedIn } from '../../../utils/trackerPage.js'
 import { changesSource, checkinStopWords, recountWords, summaryRows } from '../../../utils/connectionForm.js'
 import { shortDate } from '../../../utils/dates.js'
@@ -27,6 +33,7 @@ import { colorIdOf } from '../../../utils/trackerGlyph.js'
 import ConnectionFields, { autoUnitHint } from './ConnectionFields.jsx'
 import { PrecisionField } from './FieldsEditor.jsx'
 import { SECTION_TITLES, SectionWrap } from './Sections.jsx'
+import { connectionNoteWords } from './connectionNote.js'
 import f from './Form.module.css'
 
 /** New tracker with "From another app" already chosen. */
@@ -72,9 +79,22 @@ export default function ConnectionSection({ tracker, online = true, onConnected,
   const config = useCheckinConfig()
   const entries = entriesByTracker?.[tracker.uri] || EMPTY
   const ed = useConnectionEditor(tracker, { onSaved: onConnected, entries })
+  const noted = connectionNoteWords(useConnectionNote(tracker.uri), tracker.value?.connection)
   const [confirm, setConfirm] = useState(false)
   const [tried, setTried] = useState(false)
   const whyId = useId()
+  // Its group is closed to you: connecting, changing, bringing in history and
+  // disconnecting would all write there, so they stay in reach but write
+  // nothing, with the line why beside them.
+  const lock = closedLockOf(tracker)
+  const lockId = useId()
+  const held = (fn) => (lock ? () => pushToast(lock.line, 'info') : fn)
+  const lockProps = lock ? { 'aria-disabled': true, 'aria-describedby': lockId } : {}
+  const lockLine = lock ? (
+    <p id={lockId} className={f.note}>
+      {lock.line}
+    </p>
+  ) : null
   const name = tracker.value?.name || 'this tracker'
   const inner = bare ? headingLevel : headingLevel + 1
   const c = ed.connection
@@ -182,6 +202,7 @@ export default function ConnectionSection({ tracker, online = true, onConnected,
             {ed.blocker}.
           </p>
         )}
+        {lockLine}
         <div className={f.actions}>
           <Button variant="secondary" size="sm" onClick={cancel} disabled={ed.saving}>
             Cancel
@@ -191,8 +212,9 @@ export default function ConnectionSection({ tracker, online = true, onConnected,
             size="sm"
             busy={ed.saving}
             busyLabel={ed.connected ? 'Saving' : 'Connecting'}
-            aria-describedby={tried && ed.blocker ? whyId : undefined}
-            onClick={save}
+            aria-describedby={lock ? lockId : tried && ed.blocker ? whyId : undefined}
+            aria-disabled={lock ? true : undefined}
+            onClick={held(save)}
           >
             {ed.connected ? 'Save the connection' : 'Connect it'}
           </Button>
@@ -215,14 +237,17 @@ export default function ConnectionSection({ tracker, online = true, onConnected,
           It logs itself, so there’s nothing to log by hand. It catches up each time you open the app.
           {online ? '' : " Bringing in past history needs a connection, and you're offline."}
         </p>
+        {/* Its last catch-up couldn't count (useConnectionNote): why, and what would work. */}
+        {noted && <p className={f.note}>{noted.settings}</p>}
+        {lockLine}
         <div className={f.actions}>
-          <Button ref={actionRef} variant="secondary" size="sm" onClick={begin}>
+          <Button ref={actionRef} variant="secondary" size="sm" onClick={held(begin)} {...lockProps}>
             Change it
           </Button>
-          <Button variant="secondary" size="sm" busy={ed.backfilling} busyLabel="Bringing in past history" disabled={!online} onClick={ed.backfill}>
+          <Button variant="secondary" size="sm" busy={ed.backfilling} busyLabel="Bringing in past history" disabled={!online} onClick={held(ed.backfill)} {...lockProps}>
             Bring in past history
           </Button>
-          <Button variant="secondary" size="sm" onClick={() => setConfirm(true)}>
+          <Button variant="secondary" size="sm" onClick={held(() => setConfirm(true))} {...lockProps}>
             Disconnect
           </Button>
         </div>
@@ -240,9 +265,10 @@ export default function ConnectionSection({ tracker, online = true, onConnected,
             <span className={f.readValue}>{value}</span>
           </li>
         </ul>
+        {ed.offer.can && lockLine}
         <div className={f.actions}>
           {ed.offer.can ? (
-            <Button ref={actionRef} variant="secondary" size="sm" onClick={begin}>
+            <Button ref={actionRef} variant="secondary" size="sm" onClick={held(begin)} {...lockProps}>
               {ed.again ? 'Connect it again' : 'Connect it'}
             </Button>
           ) : (

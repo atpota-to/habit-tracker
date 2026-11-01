@@ -87,7 +87,7 @@ import { THEME_KEY } from '../../src/app/theme.js'
 // --social and the other run-wide flags (README.md): the fake AppView, the
 // social fixture, the other hosts, and the BFF answers and steps they add.
 import { APPVIEW_ANON_KEY, APPVIEW_MODES, APPVIEW_PATH, buildAppView } from './appview.mjs'
-import { buildDirectory, buildSocialFixture, findPerson, referrerRef, socialNames, socialPath } from './socialFixture.mjs'
+import { SOCIAL_PDS, buildDirectory, buildSocialFixture, findPerson, referrerRef, socialNames, socialPath } from './socialFixture.mjs'
 import { makeSocialNet } from './socialNet.mjs'
 import {
   BSKY_BIO,
@@ -97,6 +97,7 @@ import {
   addressProblem,
   applyShare,
   bearerOf,
+  accountDidDoc,
   bffExtra,
   bskyProfileRecord,
   chooseOption,
@@ -110,6 +111,7 @@ import {
   landingAddress,
   lazyModuleUrls,
   loginAnswer,
+  ownHeadAnswer,
   parseFailWrites,
   parseFirstLoad,
   parsePds,
@@ -244,6 +246,10 @@ Flags
   --goto <path>        a step: move the loaded app to <path> (or a shortcut, checkin:evening)
                        without a reload, through the app's router (app/nav.js#go, else pushState
                        and popstate); in order with --click/--type/--press
+  --resync             a step: the browser's 'online' event, so the store flushes and loads
+                       again; a note says how many reads of your public repo it made (none
+                       when its head, com.atproto.sync.getLatestCommit on the account's own
+                       fake PDS, hadn't moved since the last whole read)
   --tag <suffix>       appended to the name: <name>-<tag>-<size>-<theme>.png
   --wait <ms>          extra settle time before the shot
   --motion <ms,...>    let motion run (no reduced motion: page transitions, sheets, a flow's
@@ -462,6 +468,7 @@ function parseArgs(argv) {
     else if (a === '--type') o.steps.push({ kind: 'type', arg: val() })
     else if (a === '--press') o.steps.push({ kind: 'press', arg: val() })
     else if (a === '--goto') o.steps.push({ kind: 'goto', arg: val() })
+    else if (a === '--resync') o.steps.push({ kind: 'resync', arg: '' })
     else if (a === '--absent') {
       const v = val()
       absentName(v) // a pattern that isn't one is refused now, not mid-run
@@ -542,7 +549,7 @@ function parseArgs(argv) {
   if (o.all) {
     const clash = [
       o.targets.length && 'targets',
-      o.steps.length && '--click/--type/--press/--goto/--absent',
+      o.steps.length && '--click/--type/--press/--goto/--absent/--resync',
       o.variant && '--variant',
       o.loggedOut && '--logged-out',
       o.booting && '--booting',
@@ -674,16 +681,27 @@ function makeRepo(fixture) {
     return repo.get(c)
   }
   let seq = 0
+  // The repo's head: its rev moves on every commit (a put or a delete), as
+  // a PDS's does, so the store's head gate (trackerStore#repoHead, asked of
+  // com.atproto.sync.getLatestCommit) skips a load only when nothing moved.
+  let commits = 0
+  const rev = () => `3mpreview${commits.toString(36).padStart(4, '0')}`
   return {
     list: (c) => [...col(c).values()],
     get: (c, rkey) => col(c).get(rkey) || null,
     put(c, rkey, value) {
       const row = { uri: `at://${fixture.did}/${c}/${rkey}`, cid: `bafyreipreview${(++seq).toString(36)}`, value }
       col(c).set(rkey, row)
+      commits++
       return row
     },
-    del: (c, rkey) => col(c).delete(rkey),
+    del: (c, rkey) => {
+      commits++
+      return col(c).delete(rkey)
+    },
     collections: () => [...repo.entries()].filter(([, m]) => m.size).map(([c]) => c),
+    rev,
+    head: () => ({ cid: `bafyreipreviewhead${commits.toString(36)}`, rev: rev() }),
   }
 }
 
@@ -722,7 +740,9 @@ function handleXrpc(repo, fixture, method, params, body) {
       return ok({
         did: fixture.did,
         handle: fixture.handle,
-        didDoc: {},
+        // Its host is the fake PDS (socialFixture.mjs#SOCIAL_PDS), where the
+        // store asks for the repo's head (flags.mjs#ownHeadAnswer).
+        didDoc: accountDidDoc(fixture, SOCIAL_PDS),
         collections: repo.collections(),
         handleIsCorrect: true,
       })
@@ -1594,6 +1614,9 @@ async function main() {
     // the shot is taken, --report hold a report's POST and --groups hold
     // every /groups/host call and every read of a hosted group.
     const activity = { inflight: 0, last: 0 }
+    // Reads of the account's public repo through the proxy, and the times
+    // its head was asked for (a --resync step's note).
+    const repoReads = { reads: 0, heads: 0 }
     let hold = null
     // --first-load fail: the collections whose first read has failed, per target.
     const firstLoadSeen = new Set()
@@ -1601,6 +1624,7 @@ async function main() {
       const req = route.request()
       const url = new URL(req.url())
       const xrpc = req.headers()['x-xrpc-method']
+      if ((xrpc === 'com.atproto.repo.listRecords' || xrpc === 'com.atproto.repo.getRecord') && url.searchParams.get('repo') === fixture.did) repoReads.reads++
       // --first-load: the account's own reads fail (each collection's first)
       // or are held until the shot (all of them).
       const firstLoad = firstLoadAction(url.pathname.slice(BFF_PATH.length), { xrpc, params: url.searchParams, did: fixture.did, mode: opts.firstLoad, seen: firstLoadSeen })
@@ -1704,7 +1728,10 @@ async function main() {
           if (opts.verbose) console.log(`    ${label} ${currentPath} --pds hold: ${u.pathname.slice('/xrpc/'.length)} ${u.searchParams.get('repo') || ''} held until the shot`)
           await until?.promise
         }
-        const theirs = net && net.handle(u, req.resourceType())
+        // The account's own head first: its PDS is the people's fake one.
+        const head = ownHeadAnswer(u, { pds: SOCIAL_PDS, did: fixture.did, head: repo.head })
+        if (head) repoReads.heads++
+        const theirs = head || (net && net.handle(u, req.resourceType()))
         if (opts.verbose && pds?.mode === 'error' && theirs?.status === 502) console.log(`    ${label} ${currentPath} --pds error: ${u.pathname.slice('/xrpc/'.length)} ${u.searchParams.get('repo') || ''} answered 502`)
         if (theirs) activity.inflight++
         await route.fulfill(theirs || stubExternal(u, req.resourceType(), spaceProfiles)).catch(() => {})
@@ -1794,7 +1821,20 @@ async function main() {
                 opts.motion && ['click', 'press', 'goto'].includes(step.kind)
                   ? shootFrames(page, opts.motion, (ms) => join(outDir, `${job.name}-step${n + 1}-${ms}ms-${sizeName}-${themeLabel}.png`))
                   : null
-              await runStep(page, step, opts.verbose ? (m) => console.log(`    ${tag(m)}`) : null)
+              if (step.kind === 'resync') {
+                // --resync: what the app does back online (trackerStore's
+                // 'online' listener): flush, then load. Its reads of the
+                // public repo are counted while it settles.
+                const reads0 = repoReads.reads
+                const heads0 = repoReads.heads
+                const rev0 = repo.rev()
+                await page.evaluate(() => window.dispatchEvent(new Event('online')))
+                await page.waitForTimeout(250)
+                await waitQuiet(activity)
+                const reads = repoReads.reads - reads0
+                const moved = repo.rev() !== rev0
+                notes.push(tag(`--resync: the head asked ${repoReads.heads - heads0} time(s); ${reads} read(s) of your public repo${reads ? '' : ' (its head hadn’t moved since the last whole read)'}${moved ? '; the flush wrote, so the head moved' : ''}`))
+              } else await runStep(page, step, opts.verbose ? (m) => console.log(`    ${tag(m)}`) : null)
               for (const f of (await frames) || []) notes.push(tag(`--motion: ${f}`))
               // The step left the document: back from signing in, the gate
               // settles on the account's phase (ready); anything else on the

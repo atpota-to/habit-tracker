@@ -6,6 +6,7 @@
 // A yes or no's pick changes its word ("Mark done", then "Done"), so it is
 // not a toggle button (ui/TrackerRow's rule): its name says what a press
 // does, and done keeps the pressed look (data-done) without aria-pressed.
+import { useId } from 'react'
 import { Button, Pick } from '../../ui'
 import { addRow, logNumber, stepCounter, tapToggle, toggleArchive, toggleMilestone, useTrackers } from '../../state/trackerStore.js'
 import { pushToast } from '../../state/toastStore.js'
@@ -22,7 +23,50 @@ import TimeFoot from './time/TimeFoot.jsx'
 import GameFoot from './game/GameFoot.jsx'
 import s from './Tracker.module.css'
 
-export default function TrackerFoot({ tracker, size = 'lg', className }) {
+/**
+ * A tracker whose group is closed to you (`lock`: utils/spacesView.js
+ * #closedLockOf): the one line why, and beside it the actions it would have
+ * (whatever kind it is), in reach but writing nothing (aria-disabled, the
+ * line describing them; a press says it again). Stop, on a clock already
+ * running, is the one that still works.
+ */
+function LockedFoot({ tracker, main, quick, lock, size, className }) {
+  const id = useId()
+  const say = () => pushToast(lock.line, 'info')
+  const color = colorIdOf(tracker)
+  // A clock that was running when its group closed still stops: the store
+  // keeps its session on this device rather than lose it, so Stop is never
+  // held (Discard beside the clock would be the only way out).
+  const stops = main?.kind === 'stop'
+  return (
+    <div className={[s.lockedFoot, className].filter(Boolean).join(' ')} data-label={color}>
+      <p id={id} className={s.footReason}>
+        {lock.line}
+      </p>
+      {(main || quick) && (
+        <div className={s.foot}>
+          {quick && (
+            <Button variant="secondary" size={size} onClick={say} aria-disabled aria-describedby={id} aria-label={quick.ariaLabel}>
+              {quick.label}
+            </Button>
+          )}
+          {main &&
+            (stops ? (
+              <Button variant="label" color={color} size={size} full onClick={() => stopClockWithToast()}>
+                {main.label}
+              </Button>
+            ) : (
+              <Button variant="label" color={color} size={size} full onClick={say} aria-disabled aria-describedby={id}>
+                {main.label}
+              </Button>
+            ))}
+        </div>
+      )}
+    </div>
+  )
+}
+
+export default function TrackerFoot({ tracker, size = 'lg', className, lock = null }) {
   const store = useTrackers()
   const now = useMinute()
   // Only whether a clock runs, and where (mainAction's Start or Stop): no ticking.
@@ -32,6 +76,7 @@ export default function TrackerFoot({ tracker, size = 'lg', className }) {
   const { main, quick, reason } = mainAction(tracker, entries, running, { ctx, now })
   const name = tracker.value?.name || 'Tracker'
   const color = colorIdOf(tracker)
+  if (lock) return <LockedFoot tracker={tracker} main={main} quick={quick} lock={lock} size={size} className={className} />
   // A timer's foot chooses the category before Start (time/TimeFoot); a
   // game's starts, scores and ends a match (game/GameFoot). Archived, they
   // fall through to Unarchive.

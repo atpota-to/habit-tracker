@@ -34,12 +34,12 @@
 
 import { useSyncExternalStore } from 'react'
 import * as spaces from '../services/spaceService.js'
-import { APP_NAME } from '../constants/app.js'
-import { GONE_REFUSALS, SPACE_TYPES } from '../constants/spaces.js'
+import { REFUSAL_CODES, SPACE_TYPES } from '../constants/spaces.js'
 import { normalizeCapabilities } from '../../oauth-client-backend.js'
 import { TRACKER_COLLECTIONS } from '../services/trackerService.js'
 import { groupKindOf, hostedSpaceUri, parseSpaceUri } from '../utils/spaceUri.js'
 import { runGroupSteps } from '../utils/spacesCreate.js'
+import { addAppRefusedWords } from '../utils/spacesView.js'
 import { generateTid } from '../utils/tid.js'
 import { pushToast } from './toastStore.js'
 import { getSync } from './syncStore.js'
@@ -74,6 +74,13 @@ const labelInflight = new Set()
 // Spaces a write of yours named (noteSpaceWrite), by when: a listing that
 // was already on its way keeps them, since it may predate the write.
 const writtenAt = new Map() // uri -> ms
+// The group DIDs whose host answered for them this session (refreshHosted,
+// a group's own read): what it said of them is this session's word, not
+// the cache's.
+const hostedNow = new Set()
+// A read of a space to see whether a write into it would reach the group
+// (confirmSpace), by URI, while it is out.
+const confirming = new Map()
 
 const NO_CAPS = { spaces: false, spaceTypes: { personal: false, group: false, hostedGroup: false }, spacesEnv: false, spacesRefused: false, groups: false, spacesWildcard: false, groupHosts: [] }
 
@@ -96,6 +103,17 @@ let state = {
   // uri -> the code the last read of that space was refused with
   // (constants/spaces.js#REFUSAL_CODES); a read that came back clears it.
   refusedBySpace: {},
+  // uri -> how the reads of that space went THIS session: 'open' (one came
+  // back) or the last refusal's code. Unlike refusedBySpace (which a cold
+  // launch takes from the cache), nothing here is older than the session: a
+  // space not read yet has no entry.
+  spaceReads: {},
+  // The listing of your own groups (the group and hosted group listings of
+  // your own PDS): 'idle' (not asked, or spaces don't work here), 'loading',
+  // 'ready' (both came back whole this session; it stays ready when a later
+  // one fails, the list then keeps what that one listed), 'error'. An empty
+  // list of groups reads as none only when 'ready'.
+  ownListing: 'idle',
   // The group host read: 'off' (not available to this session), 'idle' (not
   // asked for on this device), 'loading', 'ready', 'error'; `truncated`
   // when the host listed more groups than were read.
@@ -150,12 +168,19 @@ spaces.onSpaceRead((space, code) => noteSpaceRead(space, code))
  */
 export function noteSpaceRead(space, code = null) {
   if (!space || !did) return
+  const read = code || 'open'
   const cur = state.refusedBySpace[space] || null
-  if (cur === (code || null)) return
-  const next = { ...state.refusedBySpace }
-  if (code) next[space] = code
-  else delete next[space]
-  set({ refusedBySpace: next })
+  const same = cur === (code || null)
+  if (same && state.spaceReads[space] === read) return
+  const patch = state.spaceReads[space] === read ? {} : { spaceReads: { ...state.spaceReads, [space]: read } }
+  if (!same) {
+    const next = { ...state.refusedBySpace }
+    if (code) next[space] = code
+    else delete next[space]
+    patch.refusedBySpace = next
+  }
+  set(patch)
+  if (!same) writeCache()
 }
 
 // ---- the cache ----
@@ -175,9 +200,20 @@ function writeCache() {
   try {
     localStorage.setItem(
       CACHE_PREFIX + did,
-      JSON.stringify({ v: 2, supported: state.supported, personal: state.personal, listed, hostedByDid, stuck: [...stuck], labelsBySpace: state.labelsBySpace }),
+      JSON.stringify({ v: 2, supported: state.supported, personal: state.personal, listed, hostedByDid, stuck: [...stuck], labelsBySpace: state.labelsBySpace, refusedBySpace: cachedRefusals() }),
     )
   } catch {}
+}
+// The last refusal of each space you hold records in (the cache's copy of
+// refusedBySpace): a cold launch knows a group was closed to you before any
+// read this session (isSpaceClosed).
+function cachedRefusals() {
+  const keep = new Set(allSpaceUris())
+  return Object.fromEntries(Object.entries(state.refusedBySpace).filter(([uri, code]) => keep.has(uri) && REFUSAL_CODES.includes(code)))
+}
+function refusalsFromCache(c) {
+  const raw = c?.refusedBySpace && typeof c.refusedBySpace === 'object' ? c.refusedBySpace : {}
+  return Object.fromEntries(Object.entries(raw).filter(([uri, code]) => typeof uri === 'string' && groupKindOf(uri) && REFUSAL_CODES.includes(code)))
 }
 function readLookup(d) {
   try {
@@ -227,7 +263,7 @@ function hostedRow(uri, joined) {
     skey: p.skey,
     mine: false,
     joined,
-    name: h?.name || state.labelsBySpace[uri] || '',
+    name: h?.name || state.labelsBySpace[uri] || h?.handle || '',
     did: p.authority,
     handle: h?.handle || null,
     url: h?.url || null,
@@ -302,30 +338,154 @@ export function groupRowFor(uri, s = state) {
   return null
 }
 
+// The refusals that close a group to you: a write there reaches nobody (the
+// alpha takes it on your PDS and the group's authority drops it). 'scope' and
+// 'unsupported' are about this sign-in or your host, not the group: a write
+// then is held in the outbox (trackerStore's space lane), not lost.
+const CLOSED_CODES = new Set(['not-member', 'closed-to-members', 'deleted', 'deactivated', 'unknown-host', 'app-refused', 'version'])
+
+// Why a group is closed to you, as useGroup words it (hooks/useGroups.js):
+// the last read's refusal, else the group host's refusal of it; a hosted
+// group whose host no longer lists you is 'not-member', one whose host lists
+// you but refused the read 'closed-to-members', one switched off
+// 'deactivated'. `fresh`: only what was learnt this session (spaceReads, the
+// host's answers this session), never the cache.
+function closedCodeOf(uri, s = state, fresh = false) {
+  const kind = groupKindOf(uri)
+  if (!kind) return null
+  let code = (fresh ? s.spaceReads?.[uri] : s.refusedBySpace?.[uri]) || null
+  if (code === 'open') code = null
+  if (kind === 'hosted') {
+    const groupDid = parseSpaceUri(uri)?.authority
+    const h = !fresh || hostedNow.has(groupDid) ? hostedByDid[groupDid] || null : null
+    if (h) {
+      code = code || h.refused || null
+      if (!code && h.vouched === false) code = 'not-member'
+      if (code === 'not-member' && h.vouched === true) code = 'closed-to-members'
+      if (h.deactivated) code = 'deactivated'
+    }
+  }
+  return code && CLOSED_CODES.has(code) ? code : null
+}
+
 /**
- * Is a group closed to you (its last read was refused as not a member,
- * deleted or switched off, or its group host's last answer said you aren't
- * a member or it is switched off)? The tracker store refuses new writes
- * into it.
+ * Is a group closed to you? The refusal's code ('not-member',
+ * 'closed-to-members', 'deleted', 'deactivated', 'unknown-host',
+ * 'app-refused', 'version') when a read this session, or the last one this
+ * device cached, said so, or the group host's last answer did (it no longer
+ * lists you, it is switched off, it doesn't know the group); else null.
+ * The tracker store writes nothing new into such a group.
  */
+export function isSpaceClosed(uri) {
+  return closedCodeOf(uri, state, false)
+}
+
+/** isSpaceClosed as a yes or no (the older name). */
 export function isGroupClosed(uri) {
-  if (GONE_REFUSALS.has(state.refusedBySpace[uri])) return true
-  if (groupKindOf(uri) !== 'hosted') return false
-  const h = hostedByDid[parseSpaceUri(uri)?.authority]
-  return !!h && h.detail === 'ready' && (h.vouched === false || !!h.deactivated)
+  return !!isSpaceClosed(uri)
+}
+
+/**
+ * What a record of yours in this space carries as `held` (interface item 1):
+ * the closing refusal's code, or 'scope' / 'unsupported' when this session's
+ * read of it was refused for the sign-in or the host, learnt THIS session
+ * only; null for a space not read yet this session, or one that read open.
+ * (The tracker store adds the capability codes itself.)
+ */
+export function spaceHeldCode(uri) {
+  const closed = closedCodeOf(uri, state, true)
+  if (closed) return closed
+  const read = state.spaceReads[uri]
+  return read === 'scope' || read === 'unsupported' ? read : null
+}
+
+/**
+ * What a write into this space would meet now, for the tracker store's
+ * drain: 'open' (your private space, a group you made, or one whose read
+ * came back this session), 'closed' (isSpaceClosed), 'held' (this
+ * session's read was refused for the sign-in or the host) or 'unread' (a
+ * group someone else runs that nothing has read yet this session: a write
+ * waits until one does, see confirmSpace).
+ */
+export function spaceWriteState(uri) {
+  if (isSpaceClosed(uri)) return 'closed'
+  const kind = groupKindOf(uri)
+  if (!kind) return 'open'
+  if (kind === 'own' && !!did && parseSpaceUri(uri)?.authority === did) return 'open'
+  const read = state.spaceReads[uri]
+  if (read === 'open') return 'open'
+  if (read === 'scope' || read === 'unsupported') return 'held'
+  return 'unread'
+}
+
+/**
+ * Read a group space once (one small read through the backend, of your own
+ * records there) so this session knows whether a write into it would reach
+ * the group: spaceReads and refusedBySpace take the answer. Single-flight
+ * per space. Resolves 'open', the refusal's code, or null when nothing
+ * answered (offline, a server error: ask again later).
+ */
+export function confirmSpace(uri) {
+  if (!groupKindOf(uri) || !agent || !did || typeof oauthClient?.readSpace !== 'function') return Promise.resolve(null)
+  if (confirming.has(uri)) return confirming.get(uri)
+  const g = gen
+  const me = did
+  const client = oauthClient
+  const p = (async () => {
+    if (!(await sessionAnswered()) || g !== gen) return null
+    try {
+      await spaces.readAcrossMembers(client, uri, [TRACKER_COLLECTIONS.folder], { dids: [me] })
+      if (g !== gen) return null
+      // readAcrossMembers notes it already; said again so no answer is ever
+      // left unnoted (a drain waiting on it would ask again and again).
+      noteSpaceRead(uri, null)
+      return 'open'
+    } catch (e) {
+      if (g !== gen || e?.code !== 'SpaceRefused') return null
+      const code = e.refused || 'not-member'
+      // A refusal this build doesn't know (a newer backend) says neither open
+      // nor closed: no answer, so the write waits and it is asked again
+      // later (the drain's growing wait), never at once.
+      if (!REFUSAL_CODES.includes(code)) return null
+      noteSpaceRead(uri, code)
+      return code
+    }
+  })().finally(() => {
+    if (confirming.get(uri) === p) confirming.delete(uri)
+  })
+  confirming.set(uri, p)
+  return p
+}
+
+// After a listing: read each group someone else runs that you hold records
+// in and nothing has read yet this session (closed by the cache's last
+// refusal included: it may have opened again, and its records carry the
+// code only once this session says so), two at a time, so a closed one is
+// known before anything is written into it.
+const CONFIRM_CONCURRENCY = 2
+const othersGroup = (u) => !!groupKindOf(u) && !(groupKindOf(u) === 'own' && parseSpaceUri(u)?.authority === did)
+function confirmListedGroups() {
+  const queue = allSpaceUris().filter((u) => othersGroup(u) && state.spaceReads[u] === undefined)
+  if (!queue.length) return
+  const run = async () => {
+    while (queue.length) await confirmSpace(queue.shift())
+  }
+  for (let i = 0; i < Math.min(CONFIRM_CONCURRENCY, queue.length); i++) run().catch(() => {})
 }
 
 /**
  * The groups you can put data in, for New challenge's Who step, New
  * tracker's Which space and Settings: one this app made that you made or
  * joined, or a group host's that has added this app and keeps it private;
- * never one whose last read said it's closed to you, or one your sign-in
- * doesn't cover.
+ * never one that is closed to you (isSpaceClosed), or one your sign-in
+ * doesn't cover. A listed group nothing has read yet this session is
+ * offered: a write into it waits until a read says it is open
+ * (spaceWriteState 'unread').
  */
 export function writableGroups(s = state) {
   if (!s.supported) return []
   return (s.groups || []).filter((g) => {
-    if (!g || GONE_REFUSALS.has(s.refusedBySpace?.[g.uri])) return false
+    if (!g || closedCodeOf(g.uri, s, false)) return false
     if (g.kind === 'own') return (g.mine || g.joined) && spaceTypeCovered(SPACE_TYPES.group)
     if (g.kind === 'hosted') return g.added && g.private && !g.deactivated && g.vouched !== false && spaceTypeCovered(SPACE_TYPES.hostedGroup)
     return false
@@ -348,6 +508,29 @@ function hostedStatus() {
   return state.hosted.status === 'off' ? 'idle' : state.hosted.status
 }
 
+// ---- waiting on the session's word (boot) ----
+// A device signed in before paints before the backend has said the session
+// still stands (hooks/useAuth.js#signInEarly; trackerStore#holdLoadsUntil
+// passes its hold on here). Until it answers nothing is asked of the
+// account's PDS, the backend's space reads or a group host: the cache
+// paints, then the probe and the listings go (true) or nothing does
+// (false: the session is over, and useAuth resets this store).
+let _hold = null
+export function holdSpacesUntil(answered) {
+  const hold = Promise.resolve(answered).then(
+    (ok) => ok !== false,
+    () => false,
+  )
+  _hold = hold
+  hold.then(() => {
+    if (_hold === hold) _hold = null
+  })
+}
+// Resolves true once the session stands (at once without a hold).
+function sessionAnswered() {
+  return _hold ? _hold : Promise.resolve(true)
+}
+
 export async function initSpaces(client, didArg) {
   if (!client?.agent || !didArg) return
   oauthClient = client
@@ -367,6 +550,7 @@ export async function initSpaces(client, didArg) {
       capabilities: capabilitiesOf(client),
       personal: cached.personal || null,
       labelsBySpace: cached.labelsBySpace && typeof cached.labelsBySpace === 'object' ? Object.fromEntries(Object.entries(cached.labelsBySpace).filter(([, v]) => typeof v === 'string' && v)) : {},
+      refusedBySpace: refusalsFromCache(cached),
       lookup,
       status: cached.supported ? 'ready' : 'unsupported',
     })
@@ -401,6 +585,8 @@ export function resetSpaces({ forgetCache = false } = {}) {
   labelTried.clear()
   labelInflight.clear()
   writtenAt.clear()
+  hostedNow.clear()
+  confirming.clear()
   spaces.resetSupportCache(was)
   set({
     status: 'idle',
@@ -413,6 +599,8 @@ export function resetSpaces({ forgetCache = false } = {}) {
     membersStateBySpace: {},
     labelsBySpace: {},
     refusedBySpace: {},
+    spaceReads: {},
+    ownListing: 'idle',
     hosted: { status: 'off', truncated: false },
     lookup: false,
     visits: {},
@@ -444,9 +632,13 @@ const LISTINGS = [
 export async function refreshSpaces({ force = false } = {}) {
   if (!agent || !did) return { answered: false, listed: false }
   const g = gen
+  if (!(await sessionAnswered()) || g !== gen) return { answered: false, listed: false }
   const me = did
   const startedAt = Date.now()
-  set({ capabilities: capabilitiesOf(oauthClient) })
+  // Whether your own groups were listed whole this session (ownListing):
+  // once they were, a later refresh doesn't take it back.
+  const wasReady = state.ownListing === 'ready'
+  set({ capabilities: capabilitiesOf(oauthClient), ...(wasReady ? {} : { ownListing: 'loading' }) })
   const probe = await spaces.probeSupport(oauthClient, { force, did: me })
   if (g !== gen) return { answered: false, listed: false }
   if (!probe.supported) {
@@ -456,10 +648,11 @@ export async function refreshSpaces({ force = false } = {}) {
     // make the next load drop every space record from the store and the
     // snapshot until a later probe happened to succeed.
     if (probe.reason == null && state.supported) {
-      set({ error: probe.error?.message || null, errorStatus })
+      set({ error: probe.error?.message || null, errorStatus, ownListing: wasReady || state.ownListing === 'ready' ? 'ready' : 'error' })
       return { answered: false, listed: false }
     }
-    set({ status: 'unsupported', supported: false, reason: probe.reason, error: probe.reason == null ? probe.error?.message || null : null, errorStatus: probe.reason == null ? errorStatus : null, hosted: { status: 'off', truncated: false } })
+    // A definite no has nothing to list; no answer is a listing that failed.
+    set({ status: 'unsupported', supported: false, reason: probe.reason, error: probe.reason == null ? probe.error?.message || null : null, errorStatus: probe.reason == null ? errorStatus : null, hosted: { status: 'off', truncated: false }, ownListing: probe.reason != null ? 'idle' : 'error' })
     writeCache()
     return { answered: probe.reason != null, listed: false }
   }
@@ -492,10 +685,15 @@ export async function refreshSpaces({ force = false } = {}) {
     listed[r.key] = uniq([...fresh, ...since])
   }
   const personal = ok.personal ? listed.personal.find((u) => parseSpaceUri(u)?.skey === 'self') || null : state.personal
-  set({ status: 'ready', supported: true, reason: null, personal, error: failure?.message || null, errorStatus: failure?.status ?? null })
+  // Your own groups are the two group listings; the personal one isn't a group.
+  // Ready as it is now, not as it was when this refresh began: another one
+  // may have listed them whole meanwhile.
+  const whole = !!ok.group && !!ok.hostedGroup
+  set({ status: 'ready', supported: true, reason: null, personal, error: failure?.message || null, errorStatus: failure?.status ?? null, ownListing: whole || wasReady || state.ownListing === 'ready' ? 'ready' : 'error' })
   setGroups({ hosted: { ...state.hosted, status: hostedStatus() } })
   writeCache()
   refreshHosted().catch(() => {})
+  confirmListedGroups()
   return { answered: true, listed: !!ok.group }
 }
 
@@ -526,6 +724,7 @@ export function refreshHosted({ force = false } = {}) {
   set({ hosted: { ...state.hosted, status: 'loading' } })
   const p = (async () => {
     try {
+      if (!(await sessionAnswered()) || g !== gen) return state.hosted
       // Lookup off: only the groups you hold data in, never "which groups am I in".
       const { rows, truncated, partial } = await spaces.loadHostedGroups(oauthClient, { also: heldDids, all: state.lookup })
       if (g !== gen) return state.hosted
@@ -540,8 +739,9 @@ export function refreshHosted({ force = false } = {}) {
         const { roster, ...part } = r
         // `listed`: the host lists you in it (or you said to open it).
         const listedNow = part.listed || (!state.lookup && !!prev?.listed && heldDids.includes(r.did))
-        next[r.did] = r.detail === 'ready' || !prev ? { ...part, listed: listedNow } : { ...prev, listed: listedNow, detail: r.detail, refused: r.refused || null }
+        next[r.did] = r.detail === 'ready' || !prev ? keepNames({ ...part, listed: listedNow }, prev) : { ...prev, listed: listedNow, detail: r.detail, refused: r.refused || null }
         if (r.added) stuck.delete(r.uri)
+        if (r.detail === 'ready') hostedNow.add(r.did)
         if (r.detail === 'ready') {
           members[r.uri] = roster
           memberStates[r.uri] = 'ready'
@@ -573,11 +773,21 @@ export function refreshHosted({ force = false } = {}) {
 // the store: its row's hosted part, its roster and its name. `listed` (the
 // host lists you in it) is kept as it was, or set when the host vouches for
 // you.
+// A group host's answer that leaves the name or handle out (a switched-off
+// group is answered with `deactivated` alone) keeps the last ones known, so
+// its row still names it, and the cache keeps them for a launch while the
+// host is held up or down.
+function keepNames(part, prev) {
+  if (!prev) return part
+  return { ...part, name: part.name || prev.name || '', handle: part.handle || prev.handle || null, url: part.url || prev.url || null }
+}
+
 function mergeHostedView(groupDid, r) {
   const { roster, ...part } = r
   const uri = hostedSpaceUri(groupDid)
   const prev = hostedByDid[groupDid]
-  hostedByDid = { ...hostedByDid, [groupDid]: { ...part, listed: !!prev?.listed || part.vouched === true } }
+  hostedNow.add(groupDid)
+  hostedByDid = { ...hostedByDid, [groupDid]: keepNames({ ...part, listed: !!prev?.listed || part.vouched === true }, prev) }
   if (part.added) stuck.delete(uri)
   setGroups({
     membersBySpace: { ...state.membersBySpace, [uri]: roster },
@@ -601,6 +811,7 @@ export async function refreshHostedGroup(uri) {
   const g = gen
   const groupDid = parseSpaceUri(uri).authority
   try {
+    if (!(await sessionAnswered()) || g !== gen) return null
     const r = await spaces.loadHostedGroup(oauthClient, groupDid)
     if (g !== gen || !r?.did) return null
     return mergeHostedView(groupDid, r)
@@ -645,7 +856,7 @@ export async function setHostedLookup(on) {
 export async function addAppToGroup(groupDid) {
   if (!agent || !did || !groupDid) return { ok: false }
   if (getSync().online === false) {
-    pushToast('Adding it needs a connection.', 'error')
+    pushToast(addAppRefusedWords('offline'), 'error')
     return { ok: false, offline: true }
   }
   const g = gen
@@ -683,17 +894,17 @@ export async function addAppToGroup(groupDid) {
       hostedByDid = { ...hostedByDid, [groupDid]: { ...prev, canAdd: false } }
       setGroups()
       writeCache()
-      pushToast(`An admin of the group can add ${APP_NAME}.`, 'error')
+      pushToast(addAppRefusedWords('forbidden'), 'error')
       return { ok: false, refused }
     }
     if (refused === 'deactivated' && prev) {
       hostedByDid = { ...hostedByDid, [groupDid]: { ...prev, deactivated: true } }
       setGroups()
       writeCache()
-      pushToast('This group is switched off.', 'error')
+      pushToast(addAppRefusedWords('deactivated'), 'error')
       return { ok: false, refused }
     }
-    pushToast(refused ? 'Couldn’t add it to the group.' : 'Couldn’t add it to the group. Try again.', 'error')
+    pushToast(addAppRefusedWords(refused || 'error'), 'error')
     return { ok: false, refused, error: e }
   }
 }
@@ -833,6 +1044,7 @@ export async function loadSpaceLabel(space) {
   labelInflight.add(space)
   const g = gen
   try {
+    if (!(await sessionAnswered()) || g !== gen) return null
     const name = await spaces.loadSpaceLabel(oauthClient, space)
     if (g !== gen) return null
     if (name) {
@@ -863,6 +1075,7 @@ export async function loadMembers(space) {
   const g = gen
   set({ membersStateBySpace: { ...state.membersStateBySpace, [space]: 'loading' } })
   try {
+    if (!(await sessionAnswered()) || g !== gen) throw new Error('Signed out')
     let members
     if (kind === 'own') {
       members = (await spaces.loadGroupMembers(oauthClient, space, { me: did })).members

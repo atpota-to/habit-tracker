@@ -145,9 +145,9 @@ export function HistoryList({ tracker, items, compact = false, editable = true }
  * The History section of a tracker's page (or "Recent" in the inspector, or
  * "Journal" for a list).
  */
-export default function History({ tracker, entries, now, compact = false, headingLevel = 2, limit }) {
+export default function History({ tracker, entries, now, compact = false, headingLevel = 2, limit, editable = true }) {
   // A list's history is its journal: day headings, titles and photos (journal/Journal.jsx).
-  if (!compact && substrateOf(tracker) === 'list') return <Journal tracker={tracker} entries={entries} now={now} headingLevel={headingLevel} />
+  if (!compact && substrateOf(tracker) === 'list') return <Journal tracker={tracker} entries={entries} now={now} headingLevel={headingLevel} editable={editable} />
   const max = limit ?? (compact ? 3 : 10)
   const all = historyItems(tracker, entries, { now })
   const items = all.slice(0, max)
@@ -161,7 +161,7 @@ export default function History({ tracker, entries, now, compact = false, headin
       action={more ? { label: 'See all', href: trackerHistoryPath(tracker.uri), linkAs: Link } : undefined}
     >
       {items.length ? (
-        <HistoryList tracker={tracker} items={items} compact={compact} />
+        <HistoryList tracker={tracker} items={items} compact={compact} editable={editable} />
       ) : (
         <p className={s.note}>{list ? (listWords(tracker).one === 'pick' ? 'Nothing picked yet.' : 'Nothing written yet.') : 'Nothing logged yet.'}</p>
       )}
@@ -170,10 +170,10 @@ export default function History({ tracker, entries, now, compact = false, headin
 }
 
 /** The whole history, a page at a time (…/history). */
-export function FullHistory({ tracker, entries, now, headingLevel = 2 }) {
+export function FullHistory({ tracker, entries, now, headingLevel = 2, editable = true }) {
   const [shown, setShown] = useState(50)
   const wrapRef = useRef(null)
-  if (substrateOf(tracker) === 'list') return <Journal tracker={tracker} entries={entries} now={now} headingLevel={headingLevel} full />
+  if (substrateOf(tracker) === 'list') return <Journal tracker={tracker} entries={entries} now={now} headingLevel={headingLevel} full editable={editable} />
   const all = historyItems(tracker, entries, { now })
   const items = all.slice(0, shown)
   const more = () => {
@@ -185,7 +185,7 @@ export function FullHistory({ tracker, entries, now, headingLevel = 2 }) {
   return (
     <Section title={`${all.length} ${all.length === 1 ? 'entry' : 'entries'}`} headingLevel={headingLevel}>
       <div ref={wrapRef}>
-        <HistoryList tracker={tracker} items={items} />
+        <HistoryList tracker={tracker} items={items} editable={editable} />
       </div>
       {all.length > shown && (
         <Button variant="secondary" size="sm" className={s.more} onClick={more}>

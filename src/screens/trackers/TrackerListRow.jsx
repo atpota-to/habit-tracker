@@ -1,7 +1,9 @@
 // One tracker in the Trackers list (D4): its colour and icon, its name, the
 // reading under it, and its one-tap action (hooks/useOneTap.js: a toggle, a
 // plus, Log or Rate or Note for the log sheet, Start and Stop for a clock).
-// The row opens the tracker's page.
+// The row opens the tracker's page. One in a space this session can't write
+// says so (utils/spacesView.js#heldRowOf): its group closed to you, with no
+// action, or that it may be out of date.
 import { Link } from 'react-router-dom'
 import { TrackerRow, Icons } from '../../ui'
 import { useOneTap } from '../../hooks/useOneTap.js'
@@ -11,6 +13,7 @@ import { substrateOf, inputMethodOf } from '../../constants/kinds.js'
 import { rowReading } from '../../utils/boardTiles.js'
 import { TrackerGlyph } from '../shared/TrackerGlyph.jsx'
 import { colorIdOf } from '../../utils/trackerGlyph.js'
+import { closedLockOf, heldRowOf } from '../../utils/spacesView.js'
 
 // The word on a "sheet" action (D4): Rate a rating, Note a list, else Log.
 function sheetWord(tracker) {
@@ -28,9 +31,16 @@ export function stopWithToast() {
 export default function TrackerListRow({ tracker, entries, now, ctx, running, liveSeconds = 0, as }) {
   const tap = useOneTap(tracker)
   const name = tracker.value?.name || 'Untitled'
-  const subtitle = rowReading(tracker, entries, { now, ctx, running, liveSeconds })
+  const reading = rowReading(tracker, entries, { now, ctx, running, liveSeconds })
+  // One in a space this session can't write (the store's `held`): its group
+  // closed to you, said in place of the reading and with no one-tap action
+  // (its page says why); or shown as this device last had it, which the
+  // reading carries.
+  const held = heldRowOf(tracker)
+  const closed = !!closedLockOf(tracker)
+  const subtitle = closed || !reading ? held || reading : held ? `${reading} · ${held.charAt(0).toLowerCase()}${held.slice(1)}` : reading
   let action
-  if (tap) {
+  if (tap && !closed) {
     const base = { label: tap.ariaLabel, onClick: tap.onPress }
     if (tap.action === 'toggle') action = { ...base, kind: 'toggle', icon: <Icons.check size={20} />, pressed: tap.pressed }
     else if (tap.action === 'step') action = { ...base, icon: <Icons.plus size={20} /> }

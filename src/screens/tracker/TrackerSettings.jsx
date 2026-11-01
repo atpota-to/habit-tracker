@@ -32,6 +32,8 @@ import { hasConnection } from '../../utils/connection.js'
 import { formatDurationPadded } from '../../utils/duration.js'
 import { categoryRows, goalPeriods } from '../../utils/trackerSettings.js'
 import { missingState } from '../../utils/trackerPage.js'
+import { closedLockOf } from '../../utils/spacesView.js'
+import { pushToast } from '../../state/toastStore.js'
 import MissingRecord, { useRefusedCard } from '../shared/MissingRecord.jsx'
 import LoadNotice, { loadNotice } from '../shared/LoadNotice.jsx'
 import Preview from '../create/Preview.jsx'
@@ -102,6 +104,7 @@ function Settings({ tracker, entries, section }) {
   const live = useTrackerSettingsPreview(tracker, st.draft, st.changes?.fields, entries)
   const reveal = useTrackerSettingsReveal()
   const previewId = useId()
+  const lockId = useId()
   const names = useMemo(() => new Map(trackers.map((t) => [t.uri, t.value?.name || 'a tracker'])), [trackers])
   const linkedName = (uri) => names.get(uri) || 'another tracker'
   const [confirmRemove, setConfirmRemove] = useState(false)
@@ -148,7 +151,13 @@ function Settings({ tracker, entries, section }) {
   }, [dirty])
 
   const removal = removalWords(st.removed)
+  // Its group is closed to you: Save stays in reach but writes nothing, with the line why beside it.
+  const lock = closedLockOf(tracker)
   const save = async () => {
+    if (lock) {
+      pushToast(lock.line, 'info')
+      return false
+    }
     if (st.blocker) return st.save()
     if (removal && !confirmRemove) {
       setConfirmRemove(true)
@@ -222,16 +231,22 @@ function Settings({ tracker, entries, section }) {
           {show('more') && <MoreSection tracker={tracker} entries={entries} bare={!!section} onLeave={allowLeave} />}
           {st.dirty && (
             <div className={s.save}>
-              {st.blocker && (
-                <p className={s.saveNote} role="status">
-                  {st.blocker}
+              {lock ? (
+                <p id={lockId} className={s.saveNote}>
+                  {lock.line}
                 </p>
+              ) : (
+                st.blocker && (
+                  <p className={s.saveNote} role="status">
+                    {st.blocker}
+                  </p>
+                )
               )}
               <div className={s.saveRow}>
                 <Button variant="secondary" onClick={st.reset} disabled={st.saving}>
                   Discard
                 </Button>
-                <Button type="submit" full busy={st.saving} busyLabel="Saving" disabled={!!st.blocker}>
+                <Button type="submit" full busy={st.saving} busyLabel="Saving" disabled={!lock && !!st.blocker} aria-disabled={lock ? true : undefined} aria-describedby={lock ? lockId : undefined}>
                   Save changes
                 </Button>
               </div>

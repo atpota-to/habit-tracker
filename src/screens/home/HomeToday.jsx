@@ -16,6 +16,7 @@ import { formatDurationPadded } from '../../utils/duration.js'
 import { dayKey } from '../../utils/checkin.js'
 import { isSpaceUri } from '../../utils/spaceUri.js'
 import { spaceSentence, steadySplit, trackerSubtitle } from '../../utils/homeModel.js'
+import { closedLockOf, heldRowOf } from '../../utils/spacesView.js'
 import { colorIdOf } from '../../utils/trackerGlyph.js'
 import { checkinDonePath, trackerPath } from '../../app/nav.js'
 import { TrackerGlyph } from '../shared/TrackerGlyph.jsx'
@@ -74,12 +75,14 @@ function TodayRow({ tracker, now, where, onPress, offProfile }) {
   const [stopping, setStopping] = useState(false)
   const entries = entriesByTracker?.[tracker.uri] || []
   const name = tracker.value?.name || 'Untitled'
-  const subtitle = trackerSubtitle(tracker, entries, now, { trackers, entriesByTracker }, { offProfile })
+  // Its group closed to you: said in place of the reading, and no one-tap action (its page says why).
+  const closed = !!closedLockOf(tracker)
+  const subtitle = closed ? heldRowOf(tracker) : trackerSubtitle(tracker, entries, now, { trackers, entriesByTracker }, { offProfile })
   // Pressing pins the row where it is for the rest of the visit.
   const pin = () => onPress?.(tracker.uri, where)
 
   let action
-  if (tap) {
+  if (tap && !closed) {
     const base = {
       label: tap.ariaLabel,
       onClick: () => {

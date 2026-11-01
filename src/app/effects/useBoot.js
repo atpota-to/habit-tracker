@@ -24,6 +24,10 @@ export function useBoot() {
       initNotifications(session.did)
       // Nothing waits on the Spaces probe: the app is complete on the public
       // network, and the space surfaces appear only if it comes back supported.
+      // During an early sign-in (hooks/useAuth.js#signInEarly) this runs
+      // before /oauth/session answers: it paints its cache at once, and its
+      // probe, listings and reads wait for the answer, as the tracker store's
+      // loads do (trackerStore#holdLoadsUntil holds both).
       initSpaces(oauthClient, session.did)
     }
   }, [isAuthenticated, oauthClient, session])

@@ -13,6 +13,10 @@
 // Shown from this device's copy after a refresh that failed, the panel (and
 // the whole history) says it may be out of date, with Try again
 // (shared/LoadNotice).
+// One of yours whose group is closed to you (the store's `held`: deleted,
+// switched off, not open to you) says so in one line at the foot, beside its
+// actions, which stay in reach but write nothing; its steps and history only
+// read (utils/spacesView.js#closedLockOf).
 // Someone else's public tracker at the same address is read only, with
 // "Track this too" (RemoteTracker). Signed out (P6.19, D-22) every tracker,
 // the owner's own included, is RemoteTracker's public page, sent there
@@ -44,6 +48,7 @@ import { useRecordUriState } from '../../hooks/useRecordUri.js'
 import { useLiveSeconds, useTrackerClock } from '../../hooks/useTrackerClock.js'
 import { heroModel, mainAction, missingState } from '../../utils/trackerPage.js'
 import { splitAtUri } from '../../utils/permalinks.js'
+import { closedLockOf } from '../../utils/spacesView.js'
 import TrackerBody, { TrackerHistorySection } from './TrackerBody.jsx'
 import TrackerFoot from './TrackerFoot.jsx'
 import { TimeConflicts } from './time/TimeParts.jsx'
@@ -184,7 +189,7 @@ function HistoryPage({ tracker }) {
       <PageBody className={s.state}>
         <div className={s.stateInner}>
           <LoadNotice notice={notice} className={s.loadNote} />
-          <FullHistory tracker={tracker} entries={store.entriesByTracker[tracker.uri] || []} now={now} />
+          <FullHistory tracker={tracker} entries={store.entriesByTracker[tracker.uri] || []} now={now} editable={!closedLockOf(tracker)} />
         </div>
       </PageBody>
     </Screen>
@@ -293,7 +298,10 @@ function Page({ tracker }) {
   // On a phone the foot is the page's bottom bar (D6), so the tab bar steps
   // aside for it (app/Shell.module.css, data-tabbar="off").
   const act = mainAction(tracker, entries, running, { ctx, now })
-  const hasFoot = !!(act.main || act.quick || act.reason)
+  // Its group is closed to you (the store's `held`): the foot says why in
+  // one line, beside its controls, which stay in reach but write nothing.
+  const lock = closedLockOf(tracker)
+  const hasFoot = !!(act.main || act.quick || act.reason || lock)
   const footRef = useRef(null)
   useFootHeight(footRef, phone && hasFoot)
   // On desktop a double stop comes before the foot, so Start is not the first thing under the head.
@@ -305,18 +313,18 @@ function Page({ tracker }) {
         <SolidPanel className={s.panel}>
           <LoadNotice notice={notice} className={s.loadNote} />
           {!phone && time && <TimeConflicts tracker={tracker} />}
-          {!phone && <TrackerFoot tracker={tracker} size="md" className={s.deskFoot} />}
+          {!phone && <TrackerFoot tracker={tracker} size="md" className={s.deskFoot} lock={lock} />}
           <div className={s.cols}>
-            <TrackerBody tracker={tracker} history={phone} conflicts={phone} />
+            <TrackerBody tracker={tracker} history={phone} conflicts={phone} locked={!!lock} />
             {!phone && (
               <div className={s.rail}>
-                <TrackerHistorySection tracker={tracker} />
+                <TrackerHistorySection tracker={tracker} locked={!!lock} />
               </div>
             )}
           </div>
           {phone && hasFoot && (
             <div ref={footRef} className={s.stickyFoot} data-sticky-foot="">
-              <TrackerFoot tracker={tracker} />
+              <TrackerFoot tracker={tracker} lock={lock} />
             </div>
           )}
         </SolidPanel>

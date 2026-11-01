@@ -15,7 +15,9 @@
 //     with Join (NET), over what you can already read in it;
 //   - ready, a group this app made: its challenges with their standings
 //     (useGroups#useGroupBoard: your place, ranked rows, the combined total
-//     without a target, D-9), a member's row opening their tracker in it
+//     without a target, D-9; a board some members' servers didn't answer
+//     for gives your own figure and the members heard from, never a place
+//     or a total, HeardFrom.jsx), a member's row opening their tracker in it
 //     (the space case of RemoteTracker), else their profile; Start a
 //     challenge here for anyone who can write in it; who is in it and, for
 //     its owner, who was added and hasn't joined yet, with Copy invite link
@@ -29,9 +31,10 @@
 //     added and open to anyone, the same without Start (SPACE_COPY
 //     .hostedOpen in the note: it isn't a place for new private data); not
 //     added yet, Add [App name] to this group for whoever may, else who can
-//     and the site; one whose add didn't finish, who can sort it out; one the
-//     host hasn't answered for waits, then says it didn't reach the host,
-//     with Try again. Never Add people or Delete: its admins run it.
+//     and the site; one whose add didn't finish, who can sort it out, and Add
+//     [App name] again for whoever may (how it went beside it); one the host
+//     hasn't answered for waits, then says it didn't reach the host, with Try
+//     again (busy while it asks). Never Add people or Delete: its admins run it.
 //
 // One privacy note: the lead for the group's kind, then the not-encrypted
 // sentence verbatim (D-8). Everything that changes a group is NET (spaceStore
@@ -61,12 +64,13 @@ import {
   Standings,
 } from '../../ui'
 import { Screen, ScreenBody, ScreenHeader } from '../../app/Screen.jsx'
-import { GROUPS_PATH, NEW_CHALLENGE_PATH, challengePath, groupPagePath, profilePath, trackerPath, useBack } from '../../app/nav.js'
-import { spaceOf, useTrackers } from '../../state/trackerStore.js'
-import { addAppToGroup, addMember, deleteGroup, deleteMyData, nameGroup, refreshSpaces, removeMember, useSpaces, useWritableGroups } from '../../state/spaceStore.js'
+import { GROUPS_PATH, NEW_CHALLENGE_PATH, challengePath, groupPagePath, keepVisit, profilePath, trackerPath, useBack } from '../../app/nav.js'
+import { entriesFor, spaceOf, useTrackers } from '../../state/trackerStore.js'
+import { addAppToGroup, addMember, deleteGroup, deleteMyData, nameGroup, refreshHostedGroup, refreshSpaces, removeMember, useSpaces, useWritableGroups } from '../../state/spaceStore.js'
 import { pushToast } from '../../state/toastStore.js'
 import { useSync } from '../../state/syncStore.js'
 import { SPACE_COPY } from '../../constants/spaces.js'
+import { APP_NAME } from '../../constants/app.js'
 import { useAuth } from '../../hooks/useAuth.js'
 import { useIsMobile } from '../../hooks/useIsMobile.js'
 import { useMinute } from '../../hooks/useMinute.js'
@@ -74,10 +78,11 @@ import { useProfiles } from '../../hooks/useProfiles.js'
 import { useGroup, useGroupBoard } from '../../hooks/useGroups.js'
 import { isTouchDevice } from '../../utils/device.js'
 import { groupKindOf, parseSpaceUri } from '../../utils/spaceUri.js'
-import { challengeColor, colorTrackerFor, isClosedCode, myRecordsIn, phaseOf, splitMembers } from '../../utils/groups.js'
+import { challengeColor, colorTrackerFor, isClosedCode, myRecordsIn, phaseOf, profilesByDid, splitMembers, standingFor } from '../../utils/groups.js'
 import {
   ADDED_NOT_JOINED,
   GROUP_NAME_MAX,
+  addAppRefusedWords,
   boardLine,
   deleteGroupWords,
   deleteMyDataWords,
@@ -88,6 +93,7 @@ import {
   groupPrivacyLead,
   groupRefusedPage,
   groupWaitTitle,
+  heardFromRows,
   hostedStateWords,
   inviteeWords,
   memberRoleWords,
@@ -97,6 +103,7 @@ import {
 } from '../../utils/spacesView.js'
 import ChallengeIcon from './ChallengeIcon.jsx'
 import ChallengeLine from './ChallengeLine.jsx'
+import HeardFrom from './HeardFrom.jsx'
 import PeoplePicker from './PeoplePicker.jsx'
 import ReadFailed from '../friends/ReadFailed.jsx'
 import { copyLink } from '../friends/share.js'
@@ -130,7 +137,12 @@ function GroupChallenge({ challenge, myDid, now, trackers, participations }) {
   const yours = (part && (trackers || []).find((t) => t.uri === part.value?.tracker)) || null
   const color = challengeColor(challenge, colorTrackerFor(challenge, yours, trackers, spaceOf))
   const rows = groupBoardRows(board.ranked, v, { hrefFor: memberHref })
-  const place = groupPlace(board.ranked)
+  // Some members' servers didn't answer: no place, no total, only what came
+  // back (with nobody heard from, only that: never "Nobody has joined").
+  const partial = !!board.partial
+  const place = groupPlace(board.ranked, { partial })
+  // Your own figure where there is no place to give (rule 9: never a place among the members heard from).
+  const mine = partial ? standingFor({ v, status: board.ranked.find((r) => r.you)?.status || null, entries: yours ? entriesFor(yours.uri) : null, now }) : null
   const unit = v.substrate === 'time' ? '' : String(v.template?.unit || '').trim()
   const counted = rows.some((r) => r.value)
   let foot
@@ -148,13 +160,19 @@ function GroupChallenge({ challenge, myDid, now, trackers, participations }) {
         <SkeletonText lines={2} />
       </Loading>
     )
-  } else if (!rows.length) {
+  } else if (!rows.length && (board.error || !partial)) {
     foot = board.error ? (
       <ReadFailed onRetry={board.retry} busy={board.loading} offline="Its standings need a connection.">
         Couldn’t load its standings.
       </ReadFailed>
     ) : (
       <p className={g.line}>Nobody in the group has joined it yet.</p>
+    )
+  } else if (partial) {
+    foot = (
+      <HeardFrom rows={heardFromRows(board.ranked, v, { hrefFor: memberHref })} unit={unit} compact label={`Figures so far, ${name}`} color={color} onRetry={board.retry} busy={board.loading}>
+        {rows.length > 0 && <p className={g.line}>{boardLine(board.ranked, v, { partial })}</p>}
+      </HeardFrom>
     )
   } else {
     const shown = rows.length > 1 && counted
@@ -169,7 +187,6 @@ function GroupChallenge({ challenge, myDid, now, trackers, participations }) {
       <>
         {shown && <Standings rows={rows} color={color} unit={unit || undefined} compact linkAs={Link} ariaLabel={`Standings, ${name}`} />}
         <p className={g.line}>{line}</p>
-        {board.partial && <p className={g.line}>Some members’ servers didn’t answer, so someone may be missing.</p>}
       </>
     )
   }
@@ -181,13 +198,13 @@ function GroupChallenge({ challenge, myDid, now, trackers, participations }) {
         subtitle={<ChallengeLine value={v} now={now} />}
         leading={<RowIcon color={color} icon={<ChallengeIcon challenge={challenge} tracker={yours} />} />}
         value={
-          place ? (
+          place || mine ? (
             <>
-              <strong>{place.strong}</strong> {place.rest}
+              <strong>{(place || mine).strong}</strong> {(place || mine).rest}
             </>
           ) : undefined
         }
-        chevron={!place}
+        chevron={!place && !mine}
         href={challengePath(challenge.uri)}
         linkAs={Link}
       />
@@ -256,9 +273,14 @@ function ChallengesBlock({ group, now, canStart, desk, myDid, onRetry }) {
  * hasn't answered for, where its challenges would be: `part` is 'waiting',
  * 'unreached', 'off', 'not-added' or 'stuck'.
  */
-function HostedBlock({ group, part, desk, online, onRetry }) {
+function HostedBlock({ group, part, desk, online }) {
   const netId = useId()
+  const againId = useId()
   const [busy, setBusy] = useState(false)
+  // Try again on a host that didn't answer: busy while it's asked again.
+  const [asking, setAsking] = useState(false)
+  // How the last Add again went, said beside it: '' | 'stuck' | a refusal's code.
+  const [tried, setTried] = useState('')
   const offline = online === false
   const words = hostedStateWords(group)
   const site = group.url ? (
@@ -266,16 +288,32 @@ function HostedBlock({ group, part, desk, online, onRetry }) {
       Open the group’s site
     </Button>
   ) : null
-  const add = async () => {
+  const add = async ({ again = false } = {}) => {
     if (busy) return
+    if (offline) {
+      pushToast('Adding it needs a connection.', 'info')
+      return
+    }
     setBusy(true)
+    if (again) setTried('')
     try {
       const r = await addAppToGroup(group.did)
       if (r?.ok) pushToast(groupDoneWords('app', { name: group.name || group.handle }), 'success')
+      // Add again that comes back stuck or refused says so beside it, and keeps its focus.
+      if (again && !r?.ok) setTried(r?.stuck ? 'stuck' : r?.offline ? 'offline' : r?.refused || 'error')
       // Added, stuck or refused, the button goes with what it offered: focus waits on the page.
-      if (r?.ok || r?.stuck || r?.refused) document.getElementById('main')?.focus({ preventScroll: true })
+      else if (r?.ok || r?.stuck || r?.refused) document.getElementById('main')?.focus({ preventScroll: true })
     } finally {
       setBusy(false)
+    }
+  }
+  const askAgain = async () => {
+    if (asking) return
+    setAsking(true)
+    try {
+      await refreshHostedGroup(group.uri)
+    } finally {
+      setAsking(false)
     }
   }
   let body
@@ -287,9 +325,37 @@ function HostedBlock({ group, part, desk, online, onRetry }) {
     )
   } else if (part === 'unreached') {
     body = (
-      <ReadFailed onRetry={onRetry} offline="The group’s host needs a connection." className={s.line}>
+      <ReadFailed onRetry={askAgain} busy={asking} offline="The group’s host needs a connection." className={s.line}>
         Couldn’t reach the group’s host.
       </ReadFailed>
+    )
+  } else if (part === 'stuck') {
+    // Adding it didn't finish: try once more (the host may have caught up),
+    // where you may add it; else who can sort it out, on the group's site.
+    const again = group.canAdd ? (tried === 'stuck' ? 'It still didn’t finish.' : tried ? addAppRefusedWords(tried) : '') : ''
+    body = (
+      <>
+        <p className={s.line}>{words?.line}</p>
+        {group.canAdd && (
+          <div className={s.blockAction}>
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => add({ again: true })}
+              busy={busy}
+              busyLabel="Adding"
+              aria-disabled={offline || undefined}
+              aria-describedby={offline || again ? againId : undefined}
+            >
+              {`Add ${APP_NAME} again`}
+            </Button>
+            <p id={againId} className={[s.line, g.netLine].join(' ')} role="status">
+              {offline ? 'Adding it needs a connection.' : again}
+            </p>
+          </div>
+        )}
+        {site && <div className={s.blockAction}>{site}</div>}
+      </>
     )
   } else if (part === 'off') {
     body = <p className={s.line}>Groups on other servers aren’t available on this account.</p>
@@ -300,7 +366,7 @@ function HostedBlock({ group, part, desk, online, onRetry }) {
         <div className={s.blockAction}>
           <Button
             size="sm"
-            onClick={add}
+            onClick={() => add()}
             busy={busy}
             busyLabel="Adding"
             aria-disabled={offline || undefined}
@@ -366,7 +432,7 @@ function MembersBlock({ group, owner, authority, myDid, online, loaded, onAdd, o
   const dids = (group.memberList || []).filter((m) => !m.name || !hosted).map((m) => m.did)
   const people = useProfiles(dids)
   // By DID, never by place: a list that shifts (someone removed) keeps each name on its row.
-  const byDid = useMemo(() => new Map((people || []).map((p) => [p.did, p])), [people])
+  const byDid = useMemo(() => profilesByDid(people), [people])
   // Offline the owner's buttons stay in reach and point at the line that says why.
   const netId = useId()
   const offline = online === false
@@ -853,7 +919,7 @@ function GroupBody({ uri, group, state, back, myDid, now }) {
         if (await deleteGroup(uri)) {
           pushToast(`${name} is deleted.`)
           setConfirm(null)
-          navigate(GROUPS_PATH, { replace: true })
+          navigate(GROUPS_PATH, { replace: true, state: keepVisit(location) })
         }
       }
     } finally {
@@ -887,7 +953,7 @@ function GroupBody({ uri, group, state, back, myDid, now }) {
   ) : null
   const challenges =
     hostedPart && hostedPart !== 'added' ? (
-      <HostedBlock group={group} part={hostedPart} desk={desk} online={online} onRetry={readAgain} />
+      <HostedBlock group={group} part={hostedPart} desk={desk} online={online} />
     ) : (
       <ChallengesBlock group={group} now={now} canStart={canStart} desk={desk} myDid={myDid} onRetry={readAgain} />
     )

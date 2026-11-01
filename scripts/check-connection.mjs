@@ -13,6 +13,7 @@ import { cleanConnection, countsRecords, deriveEntries, partialReadFloor, startO
 import { listForeignRecords } from '../src/services/connectionService.js'
 import { createBlocker, kindOf, pickKind } from '../src/utils/trackerForm.js'
 import { EMPTY_DRAFT } from '../src/utils/trackerDraft.js'
+import { connectionNoteWords } from '../src/screens/tracker/settings/connectionNote.js'
 
 let failures = 0
 let checks = 0
@@ -378,6 +379,16 @@ function tidAt(ms, clock = 0) {
   }
   return out
 }
+
+group('U8: a distinct count that couldn’t tell what’s new says so, and what would work', () => {
+  const posts = { collection: 'app.bsky.feed.post', metric: 'distinct', field: 'langs' }
+  const w = connectionNoteWords('uncounted', posts)
+  ok(w && w.row === 'New ones aren’t being counted', `the page's Counts row says it (${w?.row})`)
+  ok(w && w.settings === 'There are too many posts to tell which ones are new, so nothing new is counted. Change it to count how many posts there are instead.', `settings say why and what would work (${w?.settings})`)
+  ok(/too many records/.test(connectionNoteWords('uncounted', { collection: 'com.example.thing', metric: 'distinct' })?.settings || ''), 'an unknown source names records')
+  ok(connectionNoteWords(null, posts) === null && connectionNoteWords('other', posts) === null, 'nothing to say without the note')
+  ok(!EM_DASH.test(`${w?.row} ${w?.settings}`) && !/\b(PDS|repo|scope|credential)\b/i.test(`${w?.row} ${w?.settings}`), 'plain words')
+})
 
 group('conn-1: a read the page cap cut short is never taken for whole', () => {
   const at = Date.UTC(2026, 5, 19, 10, 0)

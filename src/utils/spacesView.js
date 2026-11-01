@@ -49,7 +49,7 @@
 import { APP_NAME } from '../constants/app.js'
 import { GROUP_HOST_DEFAULT, SPACE_COPY } from '../constants/spaces.js'
 import { boardNote, fmtFor, ordinal, rankOrder, togetherWords } from './groups.js'
-import { parseSpaceUri } from './spaceUri.js'
+import { groupKindOf, parseSpaceUri, spaceOfUri } from './spaceUri.js'
 import { clampText } from './trackerDraft.js'
 
 const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
@@ -293,6 +293,23 @@ export function hostedReadWords(host = GROUP_HOST_DEFAULT) {
     offline: `Looking up your groups on ${h} needs a connection.`,
     truncated: `You’re in more groups on ${h} than this shows.`,
   }
+}
+
+/**
+ * What a list of your groups shows in place of rows (Groups and challenges'
+ * Private groups, Private spaces' Groups), from spaceStore's `ownListing`
+ * (whether the listing of your own groups came back whole this session):
+ * 'list' (there are rows), 'failed' (it didn't come back: Try again),
+ * 'waiting' (not back yet: a loading row), 'host' (yours are known, the group
+ * host's part is still being read and says so itself: nothing here), 'none'
+ * (no groups: said only once the listing came back whole). Architecture rule
+ * 9: none known is not none.
+ */
+export function groupsListState({ count = 0, listing = 'idle', hostWaits = false } = {}) {
+  if (count > 0) return 'list'
+  if (listing === 'error') return 'failed'
+  if (listing !== 'ready') return 'waiting'
+  return hostWaits ? 'host' : 'none'
 }
 
 /** A group that's closed to you, in a row's few words ('' for one that isn't). */
@@ -754,23 +771,168 @@ export function groupBoardRows(ranked, v, { hrefFor = null } = {}) {
   })
 }
 
-/** Your place on a group board, "2nd" "of 3"; null off the board or alone on it. */
-export function groupPlace(ranked) {
+/**
+ * Your place on a group board, "2nd" "of 3"; null off the board or alone on
+ * it, and null on a board some members' servers didn't answer for
+ * (`partial`): a place among the members heard from isn't your place.
+ */
+export function groupPlace(ranked, { partial = false } = {}) {
   const rows = ranked || []
   const you = rows.find((r) => r.you)
-  if (!you || rows.length < 2 || you.current == null) return null
+  if (partial || !you || rows.length < 2 || you.current == null) return null
   return { strong: ordinal(you.rank), rest: `of ${rows.length}` }
 }
 
 /**
  * The line under a group's standings: the combined total where the figures
  * add up (D-9, no shared target: "103 km together"), then what they are
- * ("Totals in km, from each person’s tracker for this challenge.").
+ * ("Totals in km, from each person’s tracker for this challenge."). On a
+ * board some members' servers didn't answer for (`partial`) there is no
+ * total: it would be a total over the members heard from, not the group.
  */
-export function boardLine(ranked, v) {
-  const together = togetherWords(ranked, v)
+export function boardLine(ranked, v, { partial = false } = {}) {
+  const together = partial ? '' : togetherWords(ranked, v)
   const what = boardNote(v, { days: v?.goal?.type === 'streak' })
   return together ? `${together}. ${what}` : what
+}
+
+/**
+ * The one line under a group board some members' servers didn't answer for
+ * (a group's page and a challenge's, the same words): someone may be
+ * missing, and no place is given until they answer.
+ */
+export function partialBoardWords() {
+  return 'Some members’ servers didn’t answer, so someone may be missing. Places show once they do.'
+}
+
+/**
+ * A group board some members' servers didn't answer for, as plain rows: the
+ * members heard from and their figures, with no rank and no bar against a
+ * leader (either would claim a place over everyone). Yours first, then the
+ * others by name, so their order isn't read as a ranking. `days`: the
+ * figures are days. `hrefFor(did, row)` links a member's row (none for
+ * yours).
+ *
+ *   heardFromRows(ranked, v, { days, hrefFor }) → [{ id, did, name, value, you, href }]
+ */
+export function heardFromRows(ranked, v, { days = false, hrefFor = null } = {}) {
+  const fmt = fmtFor(v, days || v?.goal?.type === 'streak' ? 'streak' : 'reach')
+  const rows = (ranked || []).map((r, i) => {
+    const cur = Number(r.current)
+    const known = r.current != null && Number.isFinite(cur)
+    return {
+      id: r.id || r.did || String(i),
+      did: r.did || null,
+      name: r.you ? 'You' : r.name || 'A member',
+      named: !!r.name,
+      value: known ? fmt(cur) : '',
+      you: !!r.you,
+      href: r.you || !r.did || !hrefFor ? undefined : hrefFor(r.did, r),
+    }
+  })
+  const you = rows.filter((r) => r.you)
+  const others = rows
+    .filter((r) => !r.you)
+    .sort((a, b) => (a.named === b.named ? a.name.localeCompare(b.name) || String(a.id).localeCompare(String(b.id)) : a.named ? -1 : 1))
+  return [...you, ...others].map(({ named, ...r }) => r)
+}
+
+/* ==========================================================================
+   A record of yours in a space this session can't write (trackerStore's
+   `held`)
+   ========================================================================== */
+
+// The refusals that close a group to you: a write there would reach nobody,
+// so the store writes nothing (spaceStore#isSpaceClosed). Any other held
+// code (this sign-in or your host doesn't cover spaces now: 'env-off',
+// 'not-granted', 'refused', 'pds', 'scope'; a group's server this app can't
+// read: 'unsupported') keeps what you change in the outbox until it can go.
+const CLOSED_HELD = new Set(['not-member', 'closed-to-members', 'deleted', 'deactivated', 'unknown-host', 'app-refused', 'version'])
+
+/**
+ * What a record's `held` code means for what a screen offers: 'closed' (its
+ * group is closed to you: nothing here can be logged or changed), 'stale'
+ * (it shows as this device last had it: it may be out of date, and what you
+ * change waits to sync), or null (not held: read this session, or not in a
+ * space).
+ */
+export function heldKind(code) {
+  if (!code) return null
+  return CLOSED_HELD.has(code) ? 'closed' : 'stale'
+}
+
+/**
+ * The one line on a tracker's page (and in the log sheet) when its group is
+ * closed to you, by the code, which also stands beside the controls that
+ * would write ("The group it’s in is switched off, so you can’t log to it or
+ * change it."). `group` false: a record in your own private space.
+ */
+export function closedTrackerWords(code, { group = true } = {}) {
+  const tail = 'so you can’t log to it or change it.'
+  if (!group) return `Its private space can’t be opened here, ${tail}`
+  switch (code) {
+    case 'not-member':
+      return `The group it’s in isn’t open to you any more, ${tail}`
+    case 'closed-to-members':
+      return `${APP_NAME} isn’t open to its group’s members right now, ${tail}`
+    case 'deleted':
+      return `The group it was in was deleted, ${tail}`
+    case 'deactivated':
+      return `The group it’s in is switched off, ${tail}`
+    default:
+      return `The group it’s in can’t be opened here, ${tail}`
+  }
+}
+
+/**
+ * A held record's few words in a list row (Trackers): its group closed to
+ * you ("Its group was deleted"), or 'May be out of date'; '' when it isn't
+ * held. `group` false: your own private space.
+ */
+export function heldRowWords(code, { group = true } = {}) {
+  const kind = heldKind(code)
+  if (kind === 'stale') return 'May be out of date'
+  if (kind !== 'closed') return ''
+  if (!group) return 'Its private space can’t be opened here'
+  if (code === 'not-member' || code === 'closed-to-members') return 'Its group isn’t open to you'
+  if (code === 'deleted') return 'Its group was deleted'
+  if (code === 'deactivated') return 'Its group is switched off'
+  return 'Its group can’t be opened here'
+}
+
+// The space a record is in (as trackerStore#spaceOf has it, without the store).
+const spaceOfRecord = (r) => r?.space || spaceOfUri(r?.uri) || null
+
+/**
+ * A tracker of yours whose group is closed to you, for the screens that
+ * would write to it: `{ code, line }` (the one line, closedTrackerWords), or
+ * null when it can be written (not held, or held only until it can sync).
+ */
+export function closedLockOf(tracker) {
+  const code = tracker?.held || null
+  if (heldKind(code) !== 'closed') return null
+  return { code, line: closedTrackerWords(code, { group: !!groupKindOf(spaceOfRecord(tracker)) }) }
+}
+
+/** A held tracker's few words in a list row (heldRowWords, for its kind of space); '' when it isn't held. */
+export function heldRowOf(tracker) {
+  return heldRowWords(tracker?.held || null, { group: !!groupKindOf(spaceOfRecord(tracker)) })
+}
+
+/**
+ * Private spaces' line when the store still shows trackers from spaces it
+ * can't read now (held 'stale': under a definite no from the spaces check):
+ * how many, where, and that they show as this device last had them. ''
+ * for none. `personal`: how many are in your own private space; `groups`:
+ * how many are in groups.
+ */
+export function heldSpacesLine({ personal = 0, groups = 0 } = {}) {
+  const p = Math.max(0, Math.trunc(Number(personal) || 0))
+  const g = Math.max(0, Math.trunc(Number(groups) || 0))
+  const n = p + g
+  if (!n) return ''
+  const where = p && g ? 'in your private space and in groups' : p ? 'in your private space' : 'in groups'
+  return n === 1 ? `Your tracker ${where} shows as this device last had it.` : `Your ${n} trackers ${where} show as this device last had them.`
 }
 
 /* ==========================================================================

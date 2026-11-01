@@ -12,6 +12,7 @@ import { tileModel } from '../../utils/boardTiles.js'
 import { toStored } from '../../utils/scale.js'
 import { visibilityOf } from '../../utils/trackerPage.js'
 import { colorIdOf } from '../../utils/trackerGlyph.js'
+import { closedLockOf } from '../../utils/spacesView.js'
 
 function Chart({ model, phone, wide }) {
   const c = model.chart
@@ -53,8 +54,10 @@ export default function BoardTile({ tracker, entries, now, weekOffset = 0, ctx, 
   const half = phone && !wide
   const compact = half && model.compact
   const meta = half ? '' : phone ? model.meta : model.metaShort || model.meta
+  // Its group closed to you: no plus (its page says why).
+  const closed = !!closedLockOf(tracker)
   const action =
-    model.action?.kind === 'step'
+    !closed && model.action?.kind === 'step'
       ? { label: model.action.label, icon: <Icons.plus size={20} />, onClick: () => stepCounter(tracker, toStored(model.action.step, tracker.value?.scale || 0) || 1) }
       : undefined
   return (

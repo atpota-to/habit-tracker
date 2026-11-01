@@ -24,6 +24,7 @@
 // A pinned zone, so every machine reads the same days (as check-checkin.mjs).
 process.env.TZ = 'Europe/London'
 
+import { readFileSync } from 'node:fs'
 import { buildFixture } from './preview/fixture.mjs'
 import { progressFor, queueFor, streak } from '../src/utils/checkin.js'
 import { mergeOccurrenceValues, sameOccurrence } from '../src/utils/checkinFlowMerge.js'
@@ -562,6 +563,17 @@ group('the streak, with its rule (D3, spec §10.11)', () => {
   eq(streakWords(D.checkin('evening'), { length: 0, unit: 'day' }), null, 'no streak, no card')
   const res0 = streak(A.checkin('evening'), A.s.checkinRecords, NOW, { device: A.fx.device.settings.evening })
   eq(res0.length, 23, 'before tonight: 23 (D1)')
+})
+
+group('U9: the card and the summary swap by replace, keeping the visit (nav.js#keepVisit)', () => {
+  // A replace gets a fresh key: on the visit's first page each one carries
+  // the mark, or the next Leave reads as pushed and goes back out of the app.
+  for (const f of ['src/screens/checkin/Checkin.jsx', 'src/screens/checkin/CheckinDone.jsx']) {
+    const src = readFileSync(new URL(`../${f}`, import.meta.url), 'utf8')
+    const replaces = src.split('\n').filter((l) => /navigate\(.*replace: true/.test(l))
+    ok(replaces.length > 0, `${f}: has its replaces`)
+    for (const l of replaces) ok(/keepVisit\(/.test(l), `${f}: a replace keeps the visit: ${l.trim().slice(0, 90)}`)
+  }
 })
 
 if (failures) {

@@ -34,7 +34,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useAuth } from './useAuth.js'
 import { useSync } from '../state/syncStore.js'
-import { useCheckinConfig, useCheckinsKnown, useTrackers } from '../state/trackerStore.js'
+import { useCheckinConfig, useCheckinsKnown, useLoadSettled } from '../state/trackerStore.js'
 import { deviceSettingsFor, setCheckinDevice, useCheckinDevice } from '../state/checkinDevice.js'
 import { getNavigator } from '../state/router.js'
 import { pushToast } from '../state/toastStore.js'
@@ -278,7 +278,9 @@ export function useAppReminders() {
   const { online } = useSync()
   const config = useCheckinConfig()
   const known = useCheckinsKnown()
-  const { settledAt } = useTrackers()
+  // Only whether a load has come back: the whole store would re-render this
+  // (it sits in AppRoot) on every write.
+  const settled = useLoadSettled()
   const deviceSnap = useCheckinDevice()
   const timezone = useDeviceTimeZone()
   const [permission, setPermission] = useState(() => push.notificationPermission())
@@ -316,7 +318,7 @@ export function useAppReminders() {
     )
     // deviceSnap is the snapshot deviceSettingsFor reads.
   }, [checkins, deviceSnap, timezone, pausedUntil]) // eslint-disable-line react-hooks/exhaustive-deps
-  const loaded = known && !!settledAt
+  const loaded = known && settled
   useEffect(() => {
     if (!did || !known || online === false || print === '[]') return
     syncReminders({ oauthClient, did, checkins, deviceSnap, pausedUntil, known: loaded, timezone })

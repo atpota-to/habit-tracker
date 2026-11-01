@@ -758,6 +758,26 @@ S.writable = store.writableGroups().map((g) => g.uri)
 readSpaceAnswer = async () => ({ records: [], writers: [], partial: false })
 await svc.readAcrossMembers(client, THEIRS, [TRACKER_COLLECTIONS.challenge])
 S.reopened = store.isGroupClosed(THEIRS)
+// What closes a group (isSpaceClosed), what your records there carry
+// (spaceHeldCode, this session's word only) and what a write meets
+// (spaceWriteState), by what its read said.
+const refusedWith = (code) => async () => {
+  throw Object.assign(new Error('Space read refused'), { code: 'SpaceRefused', refused: code, status: 200 })
+}
+const readNow = () => svc.readAcrossMembers(client, THEIRS, [TRACKER_COLLECTIONS.folder]).catch(() => null)
+const sayOf = (uri) => [store.isSpaceClosed(uri), store.spaceHeldCode(uri), store.spaceWriteState(uri)]
+readSpaceAnswer = refusedWith('deleted')
+await readNow()
+S.deletedSays = sayOf(THEIRS)
+readSpaceAnswer = refusedWith('scope')
+await readNow()
+S.scopeSays = sayOf(THEIRS)
+readSpaceAnswer = async () => ({ records: [], writers: [], partial: false })
+await readNow()
+S.openSays = sayOf(THEIRS)
+S.unreadSays = sayOf(INVITED)
+S.yoursSays = [store.spaceWriteState(PERSONAL), store.spaceWriteState(S.half.uri)]
+S.ownListingAfterInit = store.getSpaceState().ownListing
 S.foreign = await svc.readAcrossMembers(client, 'at://did:plc:x/space/com.example.other/self', ['x']).catch((e) => e.refused)
 // The hosted lookup, asked for: the host's groups as rows.
 fake.hostCalls.length = 0
@@ -767,6 +787,22 @@ S.rows = Object.fromEntries(store.getSpaceState().groups.filter((g) => g.kind ==
 S.writableAfter = store.writableGroups().map((g) => g.uri)
 S.hostedLabel = store.getSpaceState().labelsBySpace[HOSTED_A]
 S.urisWithHost = store.allSpaceUris()
+// A hosted group whose host lists you, but whose read is refused: closed to
+// its members; then the host answers it with `deactivated` alone, and its
+// row keeps the name and handle it last knew.
+readSpaceAnswer = refusedWith('not-member')
+await svc.readAcrossMembers(client, HOSTED_A, [TRACKER_COLLECTIONS.folder]).catch(() => null)
+S.closedToMembers = store.isSpaceClosed(HOSTED_A)
+readSpaceAnswer = async () => ({ records: [], writers: [], partial: false })
+await svc.readAcrossMembers(client, HOSTED_A, [TRACKER_COLLECTIONS.folder]).catch(() => null)
+const fullGroup = host.getGroup
+host.getGroup = (p) => (p.group === 'did:plc:grpa' ? { host: 'opensocial.fyi', group: { did: 'did:plc:grpa', deactivated: true } } : fullGroup(p))
+await store.refreshHostedGroup(HOSTED_A)
+const offRow = store.getSpaceState().groups.find((g) => g.uri === HOSTED_A)
+S.switchedOff = [offRow?.name, offRow?.handle, store.isSpaceClosed(HOSTED_A), store.writableGroups().some((g) => g.uri === HOSTED_A)]
+S.cachedNames = JSON.parse(localStorage.getItem(`tracker-spaces-${ME}`) || '{}').hostedByDid?.['did:plc:grpa']
+host.getGroup = fullGroup
+await store.refreshHostedGroup(HOSTED_A)
 S.add = await store.addAppToGroup('did:plc:grpb')
 S.stuckRow = store.getSpaceState().groups.find((g) => g.did === 'did:plc:grpb')
 // The host goes down: your own hosted space stays among the spaces read.
@@ -809,9 +845,35 @@ agent.com.atproto.space.listSpaces = async (p) => {
 await store.refreshSpaces({ force: true })
 agent.com.atproto.space.listSpaces = listSpaces
 S.writtenKept = store.allSpaceUris().includes(WRITTEN)
+// The last refusal is kept in this device's cache: a cold launch knows the
+// group is closed before any read (writes refused), though its records carry
+// no held code until a read this session says so.
+readSpaceAnswer = refusedWith('deleted')
+await readNow()
+store.resetSpaces()
+const relaunch = store.initSpaces(client, ME)
+S.coldSays = sayOf(THEIRS)
+await relaunch
+await settle()
+S.coldAfterRead = sayOf(THEIRS)
+readSpaceAnswer = async () => ({ records: [], writers: [], partial: false })
+// ownListing: 'error' while your own groups haven't been listed whole this
+// session (an empty list isn't none), 'ready' once they have, and it stays.
+store.resetSpaces()
+fake.failList = SPACE_TYPES.group
+await store.initSpaces(client, ME)
+S.ownListingFailed = store.getSpaceState().ownListing
+fake.failList = null
+await store.refreshSpaces()
+S.ownListingThen = store.getSpaceState().ownListing
+fake.failList = SPACE_TYPES.hostedGroup
+await store.refreshSpaces()
+S.ownListingSticks = store.getSpaceState().ownListing
+fake.failList = null
 // Before an account is here (the drain at boot), a space type is never
 // counted as not covered: the PDS says.
 store.resetSpaces()
+S.ownListingReset = store.getSpaceState().ownListing
 S.coveredBeforeInit = [SPACE_TYPES.personal, SPACE_TYPES.group, SPACE_TYPES.hostedGroup].map((t) => store.spaceTypeCovered(t))
 
 group('the store against a fake agent and group host', () => {
@@ -896,6 +958,26 @@ group('the store against a fake agent and group host', () => {
     eq(S.visitedOneRead, ['getGroup'], 'its page reads that one group, not every group')
   })
   check('a space written to while a listing was out stays among yours', () => eq(S.writtenKept, true))
+  check('isSpaceClosed, spaceHeldCode and spaceWriteState follow what the read said (D1)', () => {
+    eq(S.deletedSays, ['deleted', 'deleted', 'closed'], 'deleted: closed, held, a put held')
+    eq(S.scopeSays, [null, 'scope', 'held'], 'refused for the sign-in: not closed, held, a write held for a new sign-in')
+    eq(S.openSays, [null, null, 'open'], 'a read that came back: open')
+    eq(S.unreadSays, [null, null, 'unread'], 'joined, never read this session: a write waits for the read')
+    eq(S.yoursSays, ['open', 'open'], 'your private space and a group you made never wait')
+  })
+  check('a hosted group that lists you but refused the read is closed to its members', () => eq(S.closedToMembers, 'closed-to-members'))
+  check('a host that answers a group with `deactivated` alone: switched off, and its name and handle kept (D8)', () => {
+    eq(S.switchedOff, ['Group a', 'grpa.opensocial.fyi', 'deactivated', false])
+    eq([S.cachedNames?.name, S.cachedNames?.handle], ['Group a', 'grpa.opensocial.fyi'], 'kept in this device’s cache too')
+  })
+  check('a cold launch takes the last refusal from the cache: closed, though nothing is held until a read', () => {
+    eq(S.coldSays, ['deleted', null, 'closed'])
+    eq(S.coldAfterRead, ['deleted', 'deleted', 'closed'], 'the listing’s read this session says it again')
+  })
+  check('ownListing: ready once your own groups listed whole this session, else error; idle signed out (D7)', () => {
+    eq(S.ownListingAfterInit, 'ready')
+    eq([S.ownListingFailed, S.ownListingThen, S.ownListingSticks, S.ownListingReset], ['error', 'ready', 'ready', 'idle'])
+  })
   check('no account yet: every space type counts as covered (the PDS says)', () => eq(S.coveredBeforeInit, [true, true, true]))
 })
 
@@ -1167,6 +1249,22 @@ if (esbuild) {
   T.closedTracker = await B.createTracker('number', { name: 'Nope', inputMethod: 'value' }, { space: CLOSED })
   T.closedQueued = ops.size - before
   T.closedToasts = toasts.map((t) => t.message)
+  // Adding the app to a group: each no says what utils/spacesView.js#
+  // addAppRefusedWords says (D9).
+  let addRefusal = null
+  cl.groupHost = async () => {
+    if (addRefusal === 'error') throw xrpcError(502, 'host-unreachable')
+    throw Object.assign(new Error('Group host refused'), { code: 'GroupRefused', refused: addRefusal, status: 200 })
+  }
+  T.addToasts = []
+  for (const code of ['forbidden', 'deactivated', 'unknown-host', 'error', 'offline']) {
+    toasts.length = 0
+    addRefusal = code
+    if (code === 'offline') B.sync.setSync({ online: false })
+    await B.spaces.addAppToGroup('did:plc:grpz')
+    if (code === 'offline') B.sync.setSync({ online: true })
+    T.addToasts.push([code, toasts.map((t) => t.message).join(' | ')])
+  }
   B.resetTrackers()
 }
 
@@ -1193,9 +1291,12 @@ group('the tracker store and spaces', () => {
   check('a host that doesn’t serve spaces: the write is held, not dropped', () => eq([T.unsupportedKept, T.unsupportedHeld], [1, 1]))
   check('a new tracker in a group closed to you is refused, with one toast', () => {
     eq([T.closedTracker, T.closedQueued], [null, 0])
-    eq(T.closedToasts, ['This group isn’t open to you any more.'])
+    eq(T.closedToasts, ['This group was deleted. That change wasn’t saved.'])
   })
   check('the held words, plural', () => eq(syncStore.heldWords(3), '3 private changes are waiting. Sign in again to save them.'))
+  check('adding the app: every no in addAppRefusedWords’ words, none worded twice (D9)', () => {
+    for (const [code, said] of T.addToasts) eq(said, V.addAppRefusedWords(code), code)
+  })
 })
 
 group('copy (spec §7, the honesty rule)', () => {

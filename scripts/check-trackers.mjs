@@ -489,5 +489,18 @@ await group('a running clock ticks only the parts that print it (tick-1)', async
   ok(top.length > 0 && top.every((a) => a === ''), 'TimeTop keeps the tick: it prints the elapsed time')
 })
 
+await group('a tracker whose group closed: what the store still lets through stays live (wave 4 verify)', async () => {
+  // The store's exceptions to a closed group's refusal: a clock already
+  // running still stops (its session is kept, never lost), and deletions go
+  // through (they tidy your own copy). The locked foot and More keep those live.
+  const { readFileSync } = await import('node:fs')
+  const src = (rel) => readFileSync(new URL(`../${rel}`, import.meta.url), 'utf8')
+  const foot = src('src/screens/tracker/TrackerFoot.jsx')
+  const locked = foot.slice(foot.indexOf('function LockedFoot('), foot.indexOf('export default function TrackerFoot('))
+  ok(/main\?\.kind === 'stop'/.test(locked) && /onClick=\{\(\) => stopClockWithToast\(\)\}/.test(locked), 'V1: the locked foot keeps Stop live on a running clock (else Discard is the only way out)')
+  const more = src('src/screens/tracker/settings/MoreSection.jsx')
+  ok(/onClick=\{\(\) => setConfirm\(true\)\}>\s*\n\s*Delete \{name\}/.test(more) && !/locked\(\(\) => setConfirm\(true\)\)/.test(more), 'V2: More’s Delete is never held for a closed group (the store deletes there)')
+})
+
 console.log(`\n${checks - failures} of ${checks} checks passed`)
 process.exit(failures ? 1 : 0)

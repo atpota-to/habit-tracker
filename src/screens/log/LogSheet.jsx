@@ -5,7 +5,8 @@
 // which one first. Then: which day (Today, Yesterday or a picked day), the
 // input for what it tracks, its quick picks, a note, the one privacy
 // sentence, and Cancel · "Log 5.9 km". A tracker that takes nothing by hand
-// (auto-tracked, archived, a project) says why.
+// (auto-tracked, archived, a project, or one whose group is closed to you)
+// says why; the picker never offers one whose group is closed to you.
 //
 // History's Edit opens it on one entry (openOverlay('log', { trackerUri,
 // date, rkey, edit: true })): a number day by its date, anything else by its
@@ -41,6 +42,7 @@ import { useLogSheetBusy } from '../../hooks/useLogSheetBusy.js'
 import { useLoadRetry } from '../../hooks/useLoadRetry.js'
 import { useMinute } from '../../hooks/useMinute.js'
 import { SPACE_COPY } from '../../constants/spaces.js'
+import { closedLockOf } from '../../utils/spacesView.js'
 import { substrateOf } from '../../constants/kinds.js'
 import { fromStored, toStored } from '../../utils/scale.js'
 import { dayKey } from '../../utils/dates.js'
@@ -79,7 +81,7 @@ const STORE = { logNumber, editDay }
  * there is something to pick.
  */
 function pickerEmpty(trackers, { failed, unloaded }) {
-  if (loggableTrackers(trackers).length) return ''
+  if (loggableTrackers(trackers).some((t) => !closedLockOf(t))) return ''
   if (failed) return 'failed'
   if (unloaded) return 'unloaded'
   const live = (trackers || []).filter((t) => t?.uri && !t.value?.archivedAt)
@@ -139,7 +141,8 @@ function Said({ words }) {
  * and again after each Try again that fails (`attempt`).
  */
 function Picker({ trackers, entriesByTracker, now, onPick, ready = true, empty = '', online = true, attempt = 0 }) {
-  const list = loggableTrackers(trackers)
+  // Not one whose group is closed to you: nothing logged there would go anywhere.
+  const list = loggableTrackers(trackers).filter((t) => !closedLockOf(t))
   if (empty === 'failed') {
     const words = emptyWords(empty, trackers, { online })
     return (
@@ -189,7 +192,8 @@ export default function LogSheet({ open, onClose, trackerUri = null, date: initi
   const kind = logKindOf(tracker)
   const color = tracker ? colorIdOf(tracker) : 'grey'
   const name = tracker?.value?.name || 'Tracker'
-  const refusal = tracker ? refusalFor(tracker) : ''
+  // Its group closed to you comes first: nothing else about it matters until it opens again.
+  const refusal = tracker ? closedLockOf(tracker)?.line || refusalFor(tracker) : ''
   const ctx = { trackers: store.trackers, entriesByTracker: store.entriesByTracker }
   const privacyId = useId()
   const inputRef = useRef(null)

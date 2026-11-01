@@ -2018,5 +2018,24 @@ await check('what the app must never do on the wire, each a problem of the run: 
   eq(problems(), [])
 })
 
+await check('the account’s own host answers its repo head, and the head moves with every write (D11: the store’s head gate runs in a shoot)', async () => {
+  const pds = S.SOCIAL_PDS
+  const doc = F.accountDidDoc({ did: PREVIEW_DID, handle: 'alex.tracker.test' }, pds)
+  const { extractPdsEndpoint } = await import('../src/utils/didResolver.js')
+  eq(extractPdsEndpoint(doc), pds, 'the store finds the host in describeRepo’s DID document')
+  let n = 0
+  const head = () => ({ cid: `bafy${n}`, rev: `rev${n}` })
+  const at = (did) => new URL(`${pds}/xrpc/com.atproto.sync.getLatestCommit?did=${encodeURIComponent(did)}`)
+  const a = F.ownHeadAnswer(at(PREVIEW_DID), { pds, did: PREVIEW_DID, head })
+  ok(a?.status === 200 && a.headers['access-control-allow-origin'] === '*', 'answered, readable from the app’s origin')
+  n++
+  const b = F.ownHeadAnswer(at(PREVIEW_DID), { pds, did: PREVIEW_DID, head })
+  ok(JSON.parse(a.body).rev !== JSON.parse(b.body).rev, 'a write moves the rev')
+  eq(F.ownHeadAnswer(at('did:plc:someone'), { pds, did: PREVIEW_DID, head })?.status, 400, 'someone else’s repo isn’t this account’s')
+  eq(F.ownHeadAnswer(new URL(`${pds}/xrpc/com.atproto.repo.listRecords`), { pds, did: PREVIEW_DID, head }), null, 'anything else goes on to the people’s hosts')
+  const shoot = readFileSync(new URL('./preview/shoot.mjs', import.meta.url), 'utf8')
+  ok(/didDoc: accountDidDoc\(fixture, SOCIAL_PDS\)/.test(shoot) && /ownHeadAnswer\(u, \{ pds: SOCIAL_PDS/.test(shoot), 'the fake BFF’s describeRepo and the external route use them')
+})
+
 console.log(`\ncheck-preview-social: ${passed} passed${gaps ? `, ${gaps} known gap(s) against the artboards (README "Known gaps")` : ''}${failed ? `, ${failed} failed` : ''}`)
 process.exit(failed ? 1 : 0)

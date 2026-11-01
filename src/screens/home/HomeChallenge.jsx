@@ -28,7 +28,7 @@ import { challengeLifecycle } from '../../utils/challenge.js'
 import { groupKindOf } from '../../utils/spaceUri.js'
 import { hostedStandingsLead } from '../../utils/spacesView.js'
 import { challengeWindow, valueFormatter, whenText } from '../../utils/challengeView.js'
-import { challengeColor, fmtFor, rankOrder } from '../../utils/groups.js'
+import { challengeColor, fmtFor, rankOrder, rankedBoard } from '../../utils/groups.js'
 import { daysFmt, rankLine, whenAsked } from '../../utils/homeModel.js'
 import ChallengeIcon from '../groups/ChallengeIcon.jsx'
 import { challengePath } from '../../app/nav.js'
@@ -90,8 +90,10 @@ function RailChallenge({ picked, now, pendingAt, spaceNote = true, online = true
   const meta = [space ? 'Group challenge' : v.visibility === 'public' ? 'Public challenge' : 'Challenge', when].filter(Boolean).join(' · ')
   const mine = status && Number.isFinite(Number(status.current)) ? Number(status.current) : null
 
-  // The standings, ranked as the challenge's page ranks them (ties share a rank).
-  const ranked = board.ranked || []
+  // The standings, ranked as the challenge's page ranks them (ties share a
+  // rank); a group board some members' servers didn't answer for ranks
+  // nobody, so the card gives your own figure (rankedBoard).
+  const ranked = rankedBoard(board)
   const top = ranked.slice(0, 3)
   const youAt = ranked.findIndex((r) => r.you)
   if (youAt >= 3) top[2] = ranked[youAt]

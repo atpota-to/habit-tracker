@@ -34,6 +34,7 @@ import TrackerFoot from '../tracker/TrackerFoot.jsx'
 import { TrackerGlyph } from '../shared/TrackerGlyph.jsx'
 import MissingRecord from '../shared/MissingRecord.jsx'
 import { colorIdOf } from '../../utils/trackerGlyph.js'
+import { closedLockOf } from '../../utils/spacesView.js'
 import s from './Trackers.module.css'
 import b from '../boards/Boards.module.css'
 
@@ -307,9 +308,9 @@ export default function Board() {
             }
             onClose={() => close()}
             // Keyed by the tracker, so the next one selected opens fresh (its month, its foot's category), not on the last one's.
-            foot={<TrackerFoot key={selectedTracker.uri} tracker={selectedTracker} size="md" />}
+            foot={<TrackerFoot key={selectedTracker.uri} tracker={selectedTracker} size="md" lock={closedLockOf(selectedTracker)} />}
           >
-            <TrackerBody key={selectedTracker.uri} tracker={selectedTracker} compact headingLevel={3} />
+            <TrackerBody key={selectedTracker.uri} tracker={selectedTracker} compact headingLevel={3} locked={!!closedLockOf(selectedTracker)} />
             <Button variant="text" size="sm" href={trackerPath(selectedTracker.uri)} linkAs={Link}>
               {`Open ${selectedTracker.value?.name || 'the tracker'}’s page`}
             </Button>

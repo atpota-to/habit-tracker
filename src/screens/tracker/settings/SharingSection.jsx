@@ -8,7 +8,7 @@
 // as they are now, saved or not), and the composer's privacy sentence reads
 // the visibility chosen here, saved or not.
 import { Button, Checkbox, Field, Select, Stepper } from '../../../ui'
-import { previewTrackerShare } from '../../../state/trackerStore.js'
+import { previewTrackerShare, spaceOf } from '../../../state/trackerStore.js'
 import { hasConnection } from '../../../utils/connection.js'
 import { clampEvery, shareUnitWords, triggersFor } from '../../../utils/shareTriggers.js'
 import { autoShareWords } from '../../../utils/shareCompose.js'
@@ -29,7 +29,8 @@ export default function SharingSection({ tracker, draft, patch, share, setShare,
     return (
       <SectionWrap bare={bare} title={SECTION_TITLES.sharing} headingLevel={headingLevel}>
         <div className={s.stack}>
-          <SpaceVisibility label={spaceLabel} />
+          {/* Its space leads the note with the group's kind (one this app made, or a group host's). */}
+          <SpaceVisibility label={spaceLabel} space={spaceOf(tracker)} />
           <p className={s.note}>A tracker in a space never posts to Bluesky, and it can't be liked or replied to, so nothing here leaves the space.</p>
         </div>
       </SectionWrap>

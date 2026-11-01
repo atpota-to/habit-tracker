@@ -340,6 +340,18 @@ export function rankOrder(v) {
 const num = (x) => (Number.isFinite(Number(x)) && x !== null && x !== '' ? Number(x) : null)
 
 /**
+ * The rows of a board that can be ranked out loud (useChallengeBoard's or
+ * useGroupBoard's `{ ranked, partial }`): all of them on a whole board, none
+ * on one some members' servers didn't answer for. A rank, a lead ("4.4 km
+ * to 2nd") or a total over a partial board would be over the members heard
+ * from only, so a screen states your own figure instead (architecture rule
+ * 9: a partial read is never read as everyone).
+ */
+export function rankedBoard(board) {
+  return board && !board.partial ? board.ranked || [] : []
+}
+
+/**
  * Rank a board: rows `[{ id, current, progress?, you? }]` (real numbers) →
  * a sorted copy, each with `rank` (ties share one, as "1, 2, 2, 4"). Rows
  * with nothing to read go last.
@@ -632,6 +644,18 @@ export function splitMembers(list = [], authority = null) {
   const head = joined.findIndex((m) => m.did === authority || m.owner)
   if (head > 0) joined.unshift(...joined.splice(head, 1))
   return { joined, pending }
+}
+
+/**
+ * People's profiles by DID (`hooks/useProfiles`' rows), for any list of
+ * people a page draws: a group's members, someone's followers. Rows are
+ * always looked up by DID, never by place: while a list that changed is
+ * read afresh, the rows still hold the last list's people, in its order.
+ */
+export function profilesByDid(rows = []) {
+  const out = new Map()
+  for (const p of rows || []) if (p?.did && !out.has(p.did)) out.set(p.did, p)
+  return out
 }
 
 /**

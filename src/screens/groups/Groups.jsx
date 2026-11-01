@@ -14,6 +14,9 @@
 //     opensocial.fyi", Look them up, SPACE_COPY.hostedLookUp beside it); on,
 //     the hosted part waits while the host is read, says when the read
 //     failed (Try again) and when the host listed more than were read.
+//     "No private groups yet" only once your own groups' listing came back
+//     whole this session (spaceStore's `ownListing`): until then it waits, and
+//     a listing that didn't come back says so with Try again.
 //     Then the one privacy note, its lead and the not-encrypted sentence
 //     verbatim (decision D-8: `SPACE_COPY.notEncrypted`). Each group opens
 //     its page (GroupPage.jsx, `?group=<space uri>` on this address). New
@@ -57,12 +60,13 @@ import {
   joinedCount,
   longDay,
   phaseOf,
+  rankedBoard,
   sortGroupRows,
   standingFor,
   togetherWords,
   whenWords,
 } from '../../utils/groups.js'
-import { groupListLine, groupsNoteLead, hostedLookUpTitle, hostedLookUpWords, hostedReadWords } from '../../utils/spacesView.js'
+import { groupListLine, groupsListState, groupsNoteLead, hostedLookUpTitle, hostedLookUpWords, hostedReadWords } from '../../utils/spacesView.js'
 import ChallengeIcon from './ChallengeIcon.jsx'
 import ChallengeLine from './ChallengeLine.jsx'
 import GroupPage from './GroupPage.jsx'
@@ -73,10 +77,12 @@ import s from './Groups.module.css'
 function ChallengeRow({ item, now, myDid }) {
   const { challenge, tracker, participation } = item
   const v = challenge.value || {}
-  // The same board the challenge's page draws, so the row and the hero agree ("3rd of 6").
+  // The same board the challenge's page draws, so the row and the hero agree
+  // ("3rd of 6"); one some members' servers didn't answer for gives your own figure.
   const board = useChallengeBoard(challenge, { myDid, joined: !!participation, tracker, active: !!participation, now })
+  const ranked = rankedBoard(board)
   const standing = participation
-    ? standingFor({ v, status: board.status, board: board.ranked.length > 1 ? board.ranked : null, entries: tracker ? entriesFor(tracker.uri) : null, now })
+    ? standingFor({ v, status: board.status, board: ranked.length > 1 ? ranked : null, entries: tracker ? entriesFor(tracker.uri) : null, now })
     : null
   const { trackers } = useTrackers()
   const color = challengeColor(challenge, colorTrackerFor(challenge, tracker, trackers, spaceOf))
@@ -162,7 +168,8 @@ function YourChallenges({ items, now, myDid, online, own, desk }) {
 function GroupRow({ group, myDid, now, hostDown }) {
   const board = useGroupBoard(group.challenge, myDid)
   const v = group.challenge?.value
-  const together = v ? togetherWords(board.rows, v) : ''
+  // A total over the members heard from isn't the group's: none on a partial board.
+  const together = v && !board.partial ? togetherWords(board.rows, v) : ''
   const running = v ? (phaseOf(v, now) === 'ended' ? '' : v.name) : ''
   // "Nothing running yet" only once its challenges were read: a read that
   // failed isn't none (architecture rule 9).
@@ -239,14 +246,15 @@ function HostedPart({ hosted, lookup, host, hasRows, online }) {
   return null
 }
 
-function PrivateGroups({ groups, hosted, lookup, host, myDid, now, online, desk, listFailed = false }) {
+function PrivateGroups({ groups, hosted, lookup, host, myDid, now, online, desk, listing = 'idle' }) {
   // A group without a challenge (P6.10): its own short flow.
   const action = { label: 'New group', href: NEW_GROUP_PATH, linkAs: Link }
   // While the group host is read (or its read failed) the list isn't all of
   // them yet: "No private groups yet" waits for an answer.
   const hostWaits = lookup && (hosted.status === 'loading' || hosted.status === 'error' || hosted.status === 'idle')
-  // Your own groups' listing didn't come back (spaceStore's `error`): none
-  // known isn't none (architecture rule 9).
+  // Your own groups' listing (spaceStore's `ownListing`): "No private groups
+  // yet" only once it came back whole this session; until then it waits, and
+  // one that didn't come back says so (architecture rule 9: none known isn't none).
   const [retrying, setRetrying] = useState(false)
   const retry = async () => {
     if (retrying) return
@@ -260,19 +268,24 @@ function PrivateGroups({ groups, hosted, lookup, host, myDid, now, online, desk,
   // A group host's row it has answered for: one only your own listing knows
   // (`known` false) isn't the lookup's answer, so the lookup still shows it waits.
   const hasHosted = groups.some((g) => g.kind === 'hosted' && g.known !== false)
+  const shows = groupsListState({ count: groups.length, listing, hostWaits })
   const body = (
     <>
-      {groups.length ? (
+      {shows === 'list' ? (
         <List label="Private groups">
           {groups.map((g) => (
             <GroupRow key={g.uri} group={g} myDid={myDid} now={now} hostDown={hosted.status === 'error'} />
           ))}
         </List>
-      ) : listFailed ? (
+      ) : shows === 'failed' ? (
         <ReadFailed onRetry={retry} busy={retrying} offline="Your groups need a connection." className={s.line}>
           Couldn’t load your groups.
         </ReadFailed>
-      ) : hostWaits ? null : (
+      ) : shows === 'waiting' ? (
+        <Loading label="Loading your groups">
+          <SkeletonRow />
+        </Loading>
+      ) : shows === 'host' ? null : (
         <p className={s.line}>No private groups yet. Start something together and keep it to a group.</p>
       )}
       <HostedPart hosted={hosted} lookup={lookup} host={host} hasRows={hasHosted} online={online} />
@@ -373,7 +386,7 @@ function GroupsList() {
           <MainColumn className={s.main}>
             <YourChallenges items={listed} now={now} myDid={myDid} online={online} own={own} desk={desk} />
             {showGroups && (
-              <PrivateGroups groups={groups} hosted={groupState.hosted} lookup={groupState.lookup} host={host} myDid={myDid} now={now} online={online} desk={desk} listFailed={!!sp.error} />
+              <PrivateGroups groups={groups} hosted={groupState.hosted} lookup={groupState.lookup} host={host} myDid={myDid} now={now} online={online} desk={desk} listing={sp.ownListing} />
             )}
             {phone && discovery.items.length > 0 && <StartingSoon items={discovery.items} now={now} />}
           </MainColumn>

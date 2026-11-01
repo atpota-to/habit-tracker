@@ -24,6 +24,8 @@
 //     lookup on or off on this device (what it tells which host beside it),
 //     and says while it reads, when the read failed (Try again) and when the
 //     host listed more than were read; New group;
+//   - how many of your trackers this device still shows from spaces it
+//     can't read now, as it last had them (the store's `held`), once;
 //   - the alpha sentence where spaces work, and, when this sign-in's grant
 //     is the wide development form, that it lets this app open and manage
 //     every private space you own; then the not-encrypted sentence verbatim,
@@ -42,7 +44,9 @@ import { SPACE_COPY } from '../../constants/spaces.js'
 import { useSpaceSettings } from '../../hooks/useSpaceSettings.js'
 import { useYouBack } from '../../hooks/useYouBack.js'
 import { sortGroupRows } from '../../utils/groups.js'
-import { groupsNoteLead, hostedLookUpTitle, hostedReadWords, spacesGroupLine, wildcardWords } from '../../utils/spacesView.js'
+import { groupsListState, groupsNoteLead, heldKind, heldSpacesLine, hostedLookUpTitle, hostedReadWords, spacesGroupLine, wildcardWords } from '../../utils/spacesView.js'
+import { groupKindOf } from '../../utils/spaceUri.js'
+import { spaceOf, useTrackers } from '../../state/trackerStore.js'
 import ReadFailed from '../friends/ReadFailed.jsx'
 import { TrackerGlyph } from '../shared/TrackerGlyph.jsx'
 import { colorIdOf } from '../../utils/trackerGlyph.js'
@@ -167,8 +171,9 @@ function Lookup({ m }) {
 function Groups({ m }) {
   // While the group host is read (or didn't answer), no groups isn't "No groups yet".
   const hostWaits = m.lookup && (m.hosted.status === 'loading' || m.hosted.status === 'error' || m.hosted.status === 'idle')
-  // Nor while your own groups' listing didn't come back (architecture rule 9).
-  const listFailed = !!m.sp?.error
+  // Nor before your own groups' listing came back whole this session: it
+  // waits, or says it didn't load (spaceStore's `ownListing`; architecture rule 9).
+  const listing = m.sp?.ownListing
   const [retrying, setRetrying] = useState(false)
   const retry = async () => {
     if (retrying) return
@@ -181,10 +186,11 @@ function Groups({ m }) {
   }
   // In the order Groups and challenges lists them: one closed to you last.
   const groups = useMemo(() => sortGroupRows(m.groups), [m.groups])
+  const shows = groupsListState({ count: groups.length, listing, hostWaits })
   return (
     // No count beside the title: the rows are the reading (You's row counts only the groups you can use).
     <Section title="Groups" className={s.panel}>
-      {groups.length ? (
+      {shows === 'list' ? (
         <List label="Your groups">
           {groups.map((g) => (
             <ListRow
@@ -197,11 +203,15 @@ function Groups({ m }) {
             />
           ))}
         </List>
-      ) : listFailed ? (
+      ) : shows === 'failed' ? (
         <ReadFailed onRetry={retry} busy={retrying} offline="Your groups need a connection." className={s.line}>
           Couldn’t load your groups.
         </ReadFailed>
-      ) : hostWaits ? null : (
+      ) : shows === 'waiting' ? (
+        <Loading label="Loading your groups">
+          <SkeletonRow />
+        </Loading>
+      ) : shows === 'host' ? null : (
         <p className={s.line}>No groups yet.</p>
       )}
       <Lookup m={m} />
@@ -214,13 +224,32 @@ function Groups({ m }) {
   )
 }
 
+/**
+ * The trackers this device still shows from spaces it can't read now (the
+ * store's `held`, short of a group closed to you): how many and where, as
+ * this device last had them. '' for none.
+ */
+function useHeldLine() {
+  const { trackers } = useTrackers()
+  let personal = 0
+  let groups = 0
+  for (const t of trackers || []) {
+    if (heldKind(t?.held) !== 'stale') continue
+    if (groupKindOf(spaceOf(t))) groups++
+    else personal++
+  }
+  return heldSpacesLine({ personal, groups })
+}
+
 function Ready({ m }) {
+  const held = useHeldLine()
   return (
     <div className={s.sections}>
       <JustYou m={m} />
       <Groups m={m} />
       <Section title="On this account" className={s.panel}>
         <p className={s.line}>Private spaces work here. {SPACE_COPY.alpha}</p>
+        {held && <p className={s.line}>{held}</p>}
         {m.wildcard && <p className={s.line}>{wildcardWords()}</p>}
         <CheckAgain m={m} />
       </Section>
@@ -234,6 +263,8 @@ function Ready({ m }) {
 
 function Off({ m }) {
   const g = m.gate
+  // What this device still shows from your spaces isn't current: said once, here.
+  const held = useHeldLine()
   // This app's server, your sign-in or your account's sign-in server: no
   // check can change those (the grant comes with the session), so there is
   // no Check again (spaceGate's `canRecheck`).
@@ -241,7 +272,7 @@ function Off({ m }) {
   return (
     <div className={s.sections}>
       <Empty title={g.title} icon={<Icons.lock size={22} />} action={action} className={s.off}>
-        {g.after ? `${g.line} ${g.after}` : g.line}
+        {[g.after ? `${g.line} ${g.after}` : g.line, held].filter(Boolean).join(' ')}
       </Empty>
     </div>
   )

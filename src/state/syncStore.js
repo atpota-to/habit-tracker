@@ -12,20 +12,33 @@ export const WAIT_MS = 3000
 // session can't save: its sign-in doesn't cover that kind of space, or the
 // account's server stopped serving them (trackerStore's space lane). They
 // are not in `pending`, which counts what will sync by itself; a new
-// sign-in drains them. heldWords says so.
+// sign-in drains them. heldWords says so. `heldClosed`: how many of the held
+// ones wait because their group is closed to you (not a member any more,
+// deleted, switched off), which signing in again won't save: they go if a
+// read says the group is open again.
 let state = {
   online: typeof navigator !== 'undefined' ? navigator.onLine : true,
   pending: 0,
   held: 0,
+  heldClosed: 0,
   syncing: false,
   waited: false,
 }
 
-/** The line for held private changes, or '' when there are none. */
-export function heldWords(held) {
+/**
+ * The line for held private changes, or '' when there are none. `closed`:
+ * how many of them wait on a group closed to you (by default the store's
+ * own count, so a caller that passes only `held` still gets them right).
+ */
+export function heldWords(held, closed = state.heldClosed) {
   const n = Number(held) || 0
   if (n <= 0) return ''
-  return n === 1 ? '1 private change is waiting. Sign in again to save it.' : `${n} private changes are waiting. Sign in again to save them.`
+  const shut = Math.min(n, Math.max(0, Number(closed) || 0))
+  const rest = n - shut
+  const signIn = rest === 1 ? '1 private change is waiting. Sign in again to save it.' : `${rest} private changes are waiting. Sign in again to save them.`
+  const gone = shut === 1 ? '1 change can’t be saved: its group isn’t open to you.' : `${shut} changes can’t be saved: their groups aren’t open to you.`
+  if (!shut) return signIn
+  return rest ? `${signIn} ${gone}` : gone
 }
 let waitTimer = null
 const listeners = new Set()

@@ -367,11 +367,16 @@ export const FIRST_OF_VISIT = Object.freeze({ firstOfVisit: true })
  * after its flow, a copy's page after Duplicate). A replace gets a fresh key,
  * so on the visit's first page FIRST_OF_VISIT comes along: the new page is
  * still the first, and its Back goes to its parent, not out of the app.
- * Pushed, `state` is kept as it is.
+ * Pushed, `state` is kept as it is. With nothing to merge (no state, an
+ * empty one, or one that already says so) it hands back FIRST_OF_VISIT or
+ * `state` itself, never a new object, so a <Navigate replace state={…}>
+ * rendered with it doesn't see a new state on every render.
  */
 export function keepVisit(location, state) {
   if (isPushed(location)) return state
-  return { ...(state || {}), ...FIRST_OF_VISIT }
+  if (state == null || (typeof state === 'object' && !Object.keys(state).length)) return FIRST_OF_VISIT
+  if (typeof state === 'object' && state.firstOfVisit === true) return state
+  return { ...state, ...FIRST_OF_VISIT }
 }
 
 /** Did the app push the current page (so Back can pop it)? */

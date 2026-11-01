@@ -19,6 +19,37 @@ import { publicPageOf } from '../../src/app/nav.js'
 // address (the sign-in's `signin` nonce among them), as the app reads them.
 import { CALLBACK_PARAMS, readCallbackQuery } from '../../oauth-client-backend.js'
 
+// ---- the account's own host (the store's head gate) ----
+
+/**
+ * The signed-in account's DID document, as the fake BFF's describeRepo gives
+ * it: its #atproto_pds is `pds`, the host the store asks for the repo's head
+ * (trackerStore#lookUpRepoPds, utils/didResolver.js#extractPdsEndpoint).
+ */
+export function accountDidDoc({ did, handle }, pds) {
+  return {
+    '@context': ['https://www.w3.org/ns/did/v1'],
+    id: did,
+    alsoKnownAs: handle ? [`at://${handle}`] : [],
+    verificationMethod: [],
+    service: [{ id: '#atproto_pds', type: 'AtprotoPersonalDataServer', serviceEndpoint: pds }],
+  }
+}
+
+/**
+ * The account's repo head, asked of its PDS straight from the browser
+ * (trackerStore#repoHead: GET <pds>/xrpc/com.atproto.sync.getLatestCommit
+ * ?did=), with Access-Control-Allow-Origin as a PDS sends it. `head()` is the
+ * fake repo's `{ cid, rev }`, whose rev moves on every write. null for any
+ * other request, which goes on to the people's hosts and the stubs.
+ */
+export function ownHeadAnswer(url, { pds, did, head }) {
+  if (url.origin !== new URL(pds).origin || url.pathname !== '/xrpc/com.atproto.sync.getLatestCommit') return null
+  const mine = url.searchParams.get('did') === did
+  const body = mine ? head() : { error: 'RepoNotFound', message: `Could not find repo for DID: ${url.searchParams.get('did')}` }
+  return { status: mine ? 200 : 400, contentType: 'application/json', headers: { 'access-control-allow-origin': '*', 'cache-control': 'no-store' }, body: JSON.stringify(body) }
+}
+
 /** --stripe <mode>: what the fake BFF's /api/stripe/status says. */
 export const STRIPE_MODES = ['off', 'configured', 'supporter']
 

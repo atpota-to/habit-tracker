@@ -391,6 +391,11 @@ await group('nav · keepVisit (a replace of the visit’s first page keeps it fi
   ok(eq(nav.keepVisit({ key: 'k2', state: { firstOfVisit: true } }, { toast: 3 }), { toast: 3, firstOfVisit: true }), 'a parent a cold Back put there: still marked, its own state kept')
   ok(nav.keepVisit({ key: 'k1', state: null }, { toast: 3 })?.toast === 3 && !nav.keepVisit({ key: 'k1', state: null }, { toast: 3 }).firstOfVisit, 'pushed: the state as it is')
   ok(nav.keepVisit({ key: 'k1', state: null }) === undefined, 'pushed with no state: none')
+  // A <Navigate replace state={keepVisit(location)}> renders it on every
+  // render: nothing to merge hands back the same object, never a new one.
+  ok(nav.keepVisit({ key: 'default', state: null }) === nav.FIRST_OF_VISIT && nav.keepVisit({ key: 'default' }, {}) === nav.FIRST_OF_VISIT, 'nothing to merge: FIRST_OF_VISIT itself, the same object each render')
+  const marked = { toast: 3, firstOfVisit: true }
+  ok(nav.keepVisit({ key: 'default' }, marked) === marked, 'a state that already carries the mark is handed back as it is')
   // Against React Router's own history: a replace gets a fresh key, so only the mark keeps the page the visit's first.
   const { createMemoryHistory, createRouter } = await import('@remix-run/router')
   const history = createMemoryHistory({ initialEntries: ['/profile/x/to.atpota.tracker.number/abc/log'] })
