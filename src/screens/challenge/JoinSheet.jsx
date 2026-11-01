@@ -23,7 +23,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Button, Checkbox, ChoiceCard, ChoiceGroup, PrivacyNote, ResponsiveSheet } from '../../ui'
 import { joinChallenge, joinChallengeByClone, spaceOf, toggleCheckinTracker, updateTracker, useCheckinConfig, useTrackers } from '../../state/trackerStore.js'
 import { pushToast } from '../../state/toastStore.js'
-import { groupRowFor, useSpaces } from '../../state/spaceStore.js'
+import { groupRowFor, isSpaceClosed, useSpaces } from '../../state/spaceStore.js'
 import { SPACE_COPY } from '../../constants/spaces.js'
 import { checkinWords, joinModel, ruleLine } from '../../utils/groups.js'
 import { joinPrivacy } from '../../utils/spacesView.js'
@@ -64,7 +64,9 @@ export default function JoinSheet({ open, onClose, onJoined, challenge, displayN
       if (choice === 'copy') {
         const tracker = await joinChallengeByClone(challenge, displayName)
         if (!tracker) {
-          pushToast('This challenge can’t be joined with a copy.', 'error')
+          // Its group closed to you: the store already said why (one
+          // message, never a second on top of it).
+          if (!(inSpace && isSpaceClosed(spaceOf(challenge)))) pushToast('This challenge can’t be joined with a copy.', 'error')
           return
         }
         // The copy wears the colour the challenge shows, so it looks the same once you're in.

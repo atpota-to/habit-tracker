@@ -6,6 +6,7 @@
 // a random moment waiting, a weekly count, no check-ins at all, done for the
 // day). Pure Node, no browser: `node scripts/check-home.mjs`.
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import { buildFixture, PREVIEW_DID, CHECKIN_DEVICE_KEYS } from './preview/fixture.mjs'
 import * as H from '../src/utils/homeModel.js'
 import * as G from '../src/utils/trackerGlyph.js'
@@ -132,10 +133,21 @@ check('visibility sentence from the rows', () => {
 })
 
 check('space sentence', () => {
-  eq(H.spaceSentence(['Resting pulse']), 'Resting pulse is in a private space.')
-  eq(H.spaceSentence(['Resting pulse', 'Crew km']), 'Resting pulse and Crew km are in private spaces.')
-  eq(H.spaceSentence(['a', 'b', 'c', 'd']), '4 of these are in private spaces.')
+  eq(H.spaceSentence(['Resting pulse']), 'Resting pulse is in your private space.')
+  eq(H.spaceSentence(['Resting pulse', 'Sleep']), 'Resting pulse and Sleep are in your private space.', 'an account has one private space, never "private spaces"')
+  eq(H.spaceSentence(['a', 'b', 'c', 'd']), '4 of these are in your private space.')
+  // A group is never called a space (wave 5c item 17).
+  eq(H.spaceSentence([{ name: 'Crew km', group: true }]), 'Crew km is in a private group.')
+  eq(H.spaceSentence([{ name: 'Crew km', group: true }, { name: 'Cycling', group: true }]), 'Crew km and Cycling are in private groups.')
+  eq(H.spaceSentence([{ name: 'Resting pulse', group: false }, { name: 'Crew km', group: true }]), 'Resting pulse and Crew km are in your private space or a private group.')
   eq(H.spaceSentence([]), '')
+  // verify:ui (wave 5c): a group host's group its admins opened to anyone isn't private, so it isn't named as private.
+  eq(H.spaceSentence([{ name: 'Cycling', group: true, open: true }]), '', 'an open group: no private sentence')
+  eq(H.spaceSentence([{ name: 'Cycling', group: true, open: true }, { name: 'Crew km', group: true }]), 'Crew km is in a private group.', 'only the private one is named')
+  {
+    const today = readFileSync(new URL('../src/screens/home/HomeToday.jsx', import.meta.url), 'utf8')
+    assert.ok(/open: kind === 'hosted' && !!groupRowFor\(space, sp\)\?\.open/.test(today) && /\.filter\(\(x\) => !x\.open\)/.test(today), 'Home leaves a tracker in an open group out of its private sentence')
+  }
 })
 
 check('rank line names ranks, not people', () => {
@@ -555,7 +567,14 @@ check('row readings: yes/no streak, clock today, rating not yet', () => {
   eq(H.trackerSubtitle(t('Mood'), st.entriesByTracker[t('Mood').uri], st.now, ctx, { offProfile: false }), 'Not rated yet')
   // A tracker in a space says so; an auto-tracked one says why it has no button.
   const spaced = { ...t('Weight'), uri: 'at://did:plc:x/space/to.atpota.tracker.personal/self/did:plc:x/to.atpota.tracker.number/w' }
-  eq(H.trackerSubtitle(spaced, st.entriesByTracker[t('Weight').uri], st.now, ctx), '71.4 kg today · private space')
+  eq(H.trackerSubtitle(spaced, st.entriesByTracker[t('Weight').uri], st.now, ctx), '71.4 kg today · your private space')
+  // In a group, where it is, never a "space" (wave 5c item 17): private, or
+  // open to anyone where a group host's admins opened it (its row says).
+  const inGroup = { ...t('Weight'), uri: 'at://did:plc:owner/space/to.atpota.tracker.group/3kgroup/did:plc:x/to.atpota.tracker.number/w' }
+  eq(H.trackerSubtitle(inGroup, st.entriesByTracker[t('Weight').uri], st.now, ctx), '71.4 kg today · private group')
+  const hostedT = { ...t('Weight'), uri: 'at://did:plc:host/space/to.atpota.tracker.hostedGroup/self/did:plc:x/to.atpota.tracker.number/w' }
+  eq(H.trackerSubtitle(hostedT, st.entriesByTracker[t('Weight').uri], st.now, ctx, { group: { kind: 'hosted', open: true } }), '71.4 kg today · open to anyone')
+  eq(H.trackerSubtitle(hostedT, st.entriesByTracker[t('Weight').uri], st.now, ctx, { group: { kind: 'hosted', open: false } }), '71.4 kg today · private group')
   const auto = { ...t('Weight'), value: { ...t('Weight').value, visibility: 'public', connection: { collection: 'app.bsky.feed.post', metric: 'count' } } }
   assert.match(H.trackerSubtitle(auto, st.entriesByTracker[t('Weight').uri], st.now, ctx), / · automatic$/)
 })

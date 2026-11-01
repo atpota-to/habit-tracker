@@ -73,6 +73,56 @@ async function subscriptionStillPaying(stripe, subscriptionId) {
   }
 }
 
+const idOf = (value) => (typeof value === 'string' ? value : value && value.id) || null;
+
+/**
+ * The last Checkout Session this backend opened for an account, settled
+ * before it opens another. A checkout paid before its webhook has written
+ * the row leaves the row nothing to refuse a second subscription with, so
+ * each checkout records its session on the row (recordCheckoutSession) and
+ * the next one asks Stripe about it by id, a read Stripe answers at once
+ * (its search lags by up to a minute). Answers:
+ *   'clear'    nothing in the way: none recorded, expired, one Stripe doesn't
+ *              have (another mode's keys), or paid for a subscription that
+ *              has since ended
+ *   'paying'   paid, and its subscription still pays
+ *   'unknown'  Stripe couldn't be asked, or an open one couldn't be closed
+ * One still open (a tab left on Stripe's page) is expired first, so it can
+ * never be paid beside the new one.
+ */
+async function settlePriorCheckout(stripe, sessionId) {
+  if (!sessionId) return 'clear';
+  const read = async () => {
+    try {
+      return await stripe.checkout.sessions.retrieve(sessionId);
+    } catch (error) {
+      if (error && error.code === 'resource_missing') return { status: 'expired' };
+      console.warn(`⚠️ Could not ask Stripe about checkout ${sessionId}: ${error && error.message}`);
+      return null;
+    }
+  };
+  let session = await read();
+  if (session && session.status === 'open') {
+    try {
+      session = await stripe.checkout.sessions.expire(sessionId);
+    } catch (error) {
+      // Paid or expired meanwhile (Stripe expires only an open one), or
+      // Stripe failed: ask again.
+      console.warn(`⚠️ Could not expire checkout ${sessionId}: ${error && error.message}`);
+      session = await read();
+      if (session && session.status === 'open') return 'unknown';
+    }
+  }
+  if (!session) return 'unknown';
+  if (session.status === 'expired') return 'clear';
+  if (session.status !== 'complete') return 'unknown';
+  const subscriptionId = idOf(session.subscription);
+  if (!subscriptionId) return 'clear';
+  const paying = await subscriptionStillPaying(stripe, subscriptionId);
+  if (paying === null) return 'unknown';
+  return paying ? 'paying' : 'clear';
+}
+
 /** Resolve a plan name (e.g. "monthly") to its configured Stripe price id. */
 function priceIdForPlan(plan) {
   const envVar = PLAN_ENV[plan];
@@ -171,8 +221,10 @@ async function upsertSupporter(did, fields) {
  * (a supporter added by hand) is never touched.
  *
  * With no row for the DID at all, `recordIfMissing` (fields) inserts one as
- * inactive, never over a row that exists: a first subscription that has not
- * paid yet still leaves its ids for later. Pass null to record nothing.
+ * inactive, never over a row that tracks a subscription or is on: a first
+ * subscription that has not paid yet still leaves its ids for later. The row
+ * its checkout made (inactive, no subscription yet) takes them the same way.
+ * Pass null to record nothing.
  *
  * Returns 'ended', 'recorded' or 'kept' (nothing changed: the row tracks
  * another subscription, or there was nothing to record). Throws
@@ -203,7 +255,50 @@ async function endSupporterSubscription(did, subscriptionId, recordIfMissing = n
     )
     .select('did');
   if (insertError) throw supporterWriteError(insertError.message);
-  return inserted && inserted.length ? 'recorded' : 'kept';
+  if (inserted && inserted.length) return 'recorded';
+
+  // The row a checkout made (recordCheckoutSession: inactive, tracking no
+  // subscription yet) takes the ids too; a row that tracks another
+  // subscription, or one that is on (a comped supporter), is never touched.
+  const { data: filled, error: fillError } = await supabase
+    .from(SUPPORTERS_TABLE)
+    .update({ ...recordIfMissing, status: 'inactive', stripe_subscription: subscriptionId, updated_at: updatedAt })
+    .eq('did', did)
+    .eq('status', 'inactive')
+    .is('stripe_subscription', null)
+    .select('did');
+  if (fillError) throw supporterWriteError(fillError.message);
+  return filled && filled.length ? 'recorded' : 'kept';
+}
+
+/**
+ * Record the Checkout Session just opened for `did` on its row, the one
+ * settlePriorCheckout reads next time. A compare-and-set on what the row
+ * held when this checkout read it (`prior`, a session id or null, and
+ * whether the row existed at all), so of two checkouts that read the same
+ * row at once only one is recorded: 'recorded', or 'lost' when another got
+ * there first (the caller then expires its own session, so the only one
+ * that can be paid is the recorded one). A new row is inactive and tracks
+ * no subscription until the webhook says one pays. Throws
+ * (err.code === SUPPORTER_WRITE_FAILED) when it couldn't write.
+ */
+async function recordCheckoutSession(did, { exists, prior }, sessionId) {
+  if (!did || !sessionId) throw supporterWriteError('no account or session to record');
+  const supabase = getSupabaseClient();
+  if (!supabase) throw supporterWriteError('Supabase unavailable');
+  const updatedAt = new Date().toISOString();
+  let write;
+  if (!exists) {
+    write = supabase
+      .from(SUPPORTERS_TABLE)
+      .upsert({ did, stripe_checkout_session: sessionId, updated_at: updatedAt }, { onConflict: 'did', ignoreDuplicates: true });
+  } else {
+    write = supabase.from(SUPPORTERS_TABLE).update({ stripe_checkout_session: sessionId, updated_at: updatedAt }).eq('did', did);
+    write = prior ? write.eq('stripe_checkout_session', prior) : write.is('stripe_checkout_session', null);
+  }
+  const { data, error } = await write.select('did');
+  if (error) throw supporterWriteError(error.message);
+  return data && data.length ? 'recorded' : 'lost';
 }
 
 /**
@@ -352,6 +447,8 @@ module.exports = {
   supportReturnUrl,
   supportResponder,
   subscriptionStillPaying,
+  settlePriorCheckout,
+  recordCheckoutSession,
   upsertSupporter,
   endSupporterSubscription,
   keepTrackedSubscription,

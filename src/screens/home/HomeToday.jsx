@@ -8,13 +8,14 @@ import { useCallback, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { List, ListRow, PrivacyNote, RowIcon, Section, TrackerRow, Icons } from '../../ui'
 import { useOneTap } from '../../hooks/useOneTap.js'
-import { stopClock, useClock, useTrackers } from '../../state/trackerStore.js'
+import { spaceOf, stopClock, useClock, useTrackers } from '../../state/trackerStore.js'
+import { groupRowFor, useSpaces } from '../../state/spaceStore.js'
 import { pushToast } from '../../state/toastStore.js'
 import { SPACE_COPY } from '../../constants/spaces.js'
 import { elapsedSeconds } from '../../utils/clock.js'
 import { formatDurationPadded } from '../../utils/duration.js'
 import { dayKey } from '../../utils/checkin.js'
-import { isSpaceUri } from '../../utils/spaceUri.js'
+import { groupKindOf, isSpaceUri } from '../../utils/spaceUri.js'
 import { spaceSentence, steadySplit, trackerSubtitle } from '../../utils/homeModel.js'
 import { closedLockOf, heldRowOf } from '../../utils/spacesView.js'
 import { colorIdOf } from '../../utils/trackerGlyph.js'
@@ -77,7 +78,11 @@ function TodayRow({ tracker, now, where, onPress, offProfile }) {
   const name = tracker.value?.name || 'Untitled'
   // Its group closed to you: said in place of the reading, and no one-tap action (its page says why).
   const closed = !!closedLockOf(tracker)
-  const subtitle = closed ? heldRowOf(tracker) : trackerSubtitle(tracker, entries, now, { trackers, entriesByTracker }, { offProfile })
+  // In a space, where it is, by its group's row (spacesView#spaceRowWord).
+  const sp = useSpaces()
+  const space = spaceOf(tracker)
+  const group = space ? groupRowFor(space, sp) : null
+  const subtitle = closed ? heldRowOf(tracker) : trackerSubtitle(tracker, entries, now, { trackers, entriesByTracker }, { offProfile, group })
   // Pressing pins the row where it is for the rest of the visit.
   const pin = () => onPress?.(tracker.uri, where)
 
@@ -171,7 +176,18 @@ const inSpace = (t) => isSpaceUri(t?.uri) || !!t?.space
 export function TodayTrackers({ today, now, headingLevel = 2, offProfile = true, sectionClassName, titles = ['Still to log today', 'Logged today'] }) {
   const [pins, pin] = usePins(now)
   const { todo, done } = steadySplit(today, pins)
-  const spaced = [...todo, ...done].filter(inSpace).map((t) => t.value?.name || 'Untitled')
+  // A tracker in a group says so, never "space" (homeModel#spaceSentence);
+  // one in a group host's group its admins opened to anyone isn't private,
+  // so it isn't in the sentence (its row says "open to anyone").
+  const sp = useSpaces()
+  const spaced = [...todo, ...done]
+    .filter(inSpace)
+    .map((t) => {
+      const space = spaceOf(t)
+      const kind = groupKindOf(space)
+      return { name: t.value?.name || 'Untitled', group: !!kind, open: kind === 'hosted' && !!groupRowFor(space, sp)?.open }
+    })
+    .filter((x) => !x.open)
   const row = (t, where) => <TodayRow key={t.uri} tracker={t} now={now} where={where} onPress={pin} offProfile={offProfile} />
   return (
     <>

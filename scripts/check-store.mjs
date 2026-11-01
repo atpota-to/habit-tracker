@@ -62,6 +62,18 @@
  *     lands (space-ahead-1); an unmoved head pages no connected source
  *     (load-2); held changes worded by why (held-3); the lanes' retry
  *     waits apart (retry-2)
+ *   - wave 5c: a refusal for good never empties a space that is still
+ *     yours, and a group's records take its closed code (spacecut-1,
+ *     closedhold-1); a space type the sign-in doesn't cover is never read,
+ *     and is read once it is (uncovered-1); Delete what I wrote isn't
+ *     undone by a load that read the queue before it, or by a put already
+ *     on its way (clear-2); a category change in one tab doesn't undo
+ *     another tab's stop still queued (clock-5)
+ *   - verifier (wave 5c): a load whose merge read a group before Delete
+ *     what I wrote and that applies after it lays nothing back, and a put
+ *     that landed while the clear was out but whose answer was lost is
+ *     deleted again (clear-3); an Undo of a stop or a discard while its
+ *     delete is on its way keeps the clock (clock-6)
  *
  *   node scripts/check-store.mjs     → exits 0, prints a line per group
  */
@@ -122,7 +134,7 @@ function fakeIndexedDB() {
             objectStoreNames: { contains: (n) => stores.has(n) },
             createObjectStore: (n, o) => stores.set(n, { keyPath: o.keyPath, data: new Map() }),
             close() {},
-            transaction(n) {
+            transaction(n, mode = 'readonly') {
               const st = stores.get(n)
               const tx = { oncomplete: null, onerror: null, onabort: null, pending: 1 }
               const done = () => {
@@ -133,6 +145,18 @@ function fakeIndexedDB() {
                 (...a) => {
                   tx.pending++
                   const rr = req()
+                  // globalThis.__idbReadDelay (ms): a read answers late, with
+                  // what the store held when it was asked (a readonly
+                  // transaction's snapshot), so a write can land meanwhile.
+                  const late = mode !== 'readwrite' && globalThis.__idbReadDelay
+                  if (late) {
+                    rr.result = fn(...a)
+                    setTimeout(() => {
+                      rr.onsuccess && rr.onsuccess()
+                      done()
+                    }, late)
+                    return rr
+                  }
                   queueMicrotask(() => {
                     rr.result = fn(...a)
                     rr.onsuccess && rr.onsuccess()
@@ -335,6 +359,7 @@ function freshDevice() {
   idbBlocked = false
   globalThis.__toasts = []
   globalThis.__bundleHook = null
+  globalThis.__idbReadDelay = 0
   network = async () => {
     throw new TypeError('no network in this check')
   }
@@ -1663,7 +1688,7 @@ await group('spacefail-1: a space host that keeps failing for now never drops yo
 
 // spacecut-1 (I2): a listing cut at its page cap is a read in part, and a
 // refusal for good still counts as empty after three loads, as before.
-await group('spacecut-1: a cut listing keeps what the store held, cuts its days, and a refusal for good still empties after three (I2)', async () => {
+await group('spacecut-1: a cut listing keeps what the store held, cuts its days, and a refusal for good keeps them too (I2, wave 5c item 6)', async () => {
   const S = await hookedStore()
   const pds = makePds()
   const rk = '3lbcut000001a'
@@ -1706,16 +1731,23 @@ await group('spacecut-1: a cut listing keeps what the store held, cuts its days,
   await sleep(300)
   const after = await S.stepCounter(S.trackerByUri(uri), 1, { date: d3 })
   ok(after?.ok === true && !S.trackerByUri(uri)?.held, `a whole read lifts the cut and the mark (${JSON.stringify(after)})`)
-  // A refusal for good (the space isn't there): kept for two loads, then
-  // taken as it read.
+  // A refusal for good (the space isn't there): kept while the space is
+  // yours (wave 5c item 6; it used to empty on the third load), and from the
+  // third load on the load no longer waits on it.
   globalThis.__bundleHook = (b) => (b.space === PERSONAL_HOME ? { ...b, trackers: [], failed: [C.number], failedWhy: { [C.number]: 'definite' } } : b)
   const seen = []
-  for (let i = 0; i < 3; i++) {
+  const moved = []
+  for (let i = 0; i < 4; i++) {
+    const at = S.getTrackerState().loadedAt
+    await sleep(5)
     await S.refresh()
     await sleep(100)
     seen.push(!!S.trackerByUri(uri))
+    moved.push(S.getTrackerState().loadedAt > at)
   }
-  ok(seen.join() === 'true,true,false', `a refusal for good empties it on the third load (${seen.join()})`)
+  ok(seen.join() === 'true,true,true,true', `a refusal for good never empties a space that is still yours (${seen.join()})`)
+  ok(S.trackerByUri(uri)?.held === 'unreachable', `your private space is never closed: kept as this device last had it (${S.trackerByUri(uri)?.held})`)
+  ok(moved.join() === 'false,false,true,true', `the load is partial for two loads, then takes the refusal as its answer (${moved.join()})`)
   S.resetTrackers()
   S.spaces.resetSpaces()
 })
@@ -2062,6 +2094,362 @@ await group('retry-2: a public write that fails for now is tried again on its ow
   ok(!sp.writes.length, 'the group write still waits for its read')
   S.resetTrackers()
   S.spaces.resetSpaces()
+})
+
+// ---- wave 5c: the store's follow-ups ----------------------------------------
+
+// closedhold-1 (item 6): your own records' listing in a group refused for
+// good (the alpha's SpaceNotFound) over more loads than SPACE_FAIL_LIMIT.
+const spaceNotFound = () => Object.assign(new Error('Space not found'), { status: 400, code: 'SpaceNotFound', error: 'SpaceNotFound' })
+const refusedRead = (code) => Object.assign(new Error('Space read refused'), { code: 'SpaceRefused', refused: code, status: 200 })
+await group('closedhold-1: a group that refuses your own records for good keeps them, locked with its closed code, until it leaves your list (item 6)', async () => {
+  const S = await freshStore()
+  const pds = makePds()
+  const G = `at://did:plc:owner/space/${SPACE_TYPES.group}/3khold`
+  const listedGroups = [G]
+  const sp = spacePds(pds, listedGroups)
+  const uri = counterIn(sp, G, '3lbhold0001a')
+  sp.col(G, C.entry).set('3lbholde001a', { $type: C.entry, tracker: uri, trackerKind: 'number', date: today, value: 4, visibility: 'unlisted', createdAt: T0 })
+  let closed = false
+  const list = pds.agent.com.atproto.space.listRecords
+  pds.agent.com.atproto.space.listRecords = async (a) => (closed && a.space === G ? Promise.reject(spaceNotFound()) : list(a))
+  let reads = 0
+  const client = {
+    agent: pds.agent,
+    session: { did: DID },
+    capabilities: GROUP_CAPS,
+    readSpace: async () => {
+      reads++
+      if (closed) throw refusedRead('not-member')
+      return { records: [] }
+    },
+  }
+  localStorage.setItem(`tracker-spaces-support-${DID}`, JSON.stringify({ v: true }))
+  S.initTrackers(pds.agent, DID, 'me.test')
+  S.spaces.initSpaces(client, DID)
+  await sleep(900)
+  ok(!!S.trackerByUri(uri) && !S.trackerByUri(uri).held && S.spaces.spaceWriteState(G) === 'open', 'read whole and open first')
+  // The group closes to you mid-session: this session's read of it said
+  // open, so only the store's own read finds out.
+  closed = true
+  const readsAt = reads
+  const seen = []
+  const moved = []
+  for (let i = 0; i < 4; i++) {
+    const at = S.getTrackerState().loadedAt
+    await sleep(5)
+    await S.refresh()
+    await sleep(200)
+    seen.push(!!S.trackerByUri(uri) && (S.getTrackerState().entriesByTracker[uri] || []).length === 1)
+    moved.push(S.getTrackerState().loadedAt > at)
+  }
+  const held = S.trackerByUri(uri)?.held || null
+  const snap = JSON.parse(localStorage.getItem(`tracker-cache-v2-${DID}`) || '{}')
+  ok(seen.join() === 'true,true,true,true', `four refusals for good: the tracker and its entry stay (${seen.join()})`)
+  ok(held === 'not-member' && held === S.spaces.isSpaceClosed(G), `marked with the group's own closed code, as the spaces store says (${held}, ${S.spaces.isSpaceClosed(G)})`)
+  ok(reads - readsAt === 1, `the code was asked of the group once, not every load (${reads - readsAt})`)
+  ok((snap.trackers || []).some((t) => t.uri === uri && t.held === 'not-member'), 'the snapshot keeps it, marked')
+  ok(moved.join() === 'false,false,true,true', `partial for two loads, then the refusal is the answer (${moved.join()})`)
+  globalThis.__toasts.length = 0
+  const tap = await S.stepCounter(S.trackerByUri(uri), 1)
+  ok(tap?.ok === false && tap.refused === 'closed', `a write into it is refused (${JSON.stringify(tap)})`)
+  // Only a group that leaves your list takes your records with it.
+  listedGroups.length = 0
+  await S.spaces.refreshSpaces({ force: true })
+  await sleep(600)
+  ok(!S.spaces.allSpaceUris().includes(G) && !S.trackerByUri(uri) && !S.getTrackerState().entriesByTracker[uri], 'once the group leaves your list, its records go')
+  S.resetTrackers()
+  S.spaces.resetSpaces()
+})
+
+// uncovered-1 (item 7): a space type this sign-in doesn't cover is never read.
+await group('uncovered-1: a group this sign-in doesn’t cover is never asked for your records; they stay, held, and a sign-in that covers it reads them (item 7)', async () => {
+  const S = await freshStore()
+  const pds = makePds()
+  const G = `at://did:plc:owner/space/${SPACE_TYPES.group}/3kunc`
+  const sp = spacePds(pds, [G])
+  const rk = '3lbunc00001a'
+  const uri = counterIn(sp, G, rk)
+  const caps = { spaces: true, spacesEnv: true, spaceTypes: { personal: true, group: false, hostedGroup: false } }
+  const client = { agent: pds.agent, session: { did: DID }, capabilities: caps, readSpace: async () => ({ records: [] }) }
+  let asked = 0
+  const list = pds.agent.com.atproto.space.listRecords
+  pds.agent.com.atproto.space.listRecords = async (a) => {
+    if (a.space !== G) return list(a)
+    asked++
+    // The host refuses a type the sign-in doesn't cover.
+    if (!client.capabilities.spaceTypes.group) throw Object.assign(new Error('Missing scope'), { status: 403, error: 'ScopeMissingError' })
+    return list(a)
+  }
+  localStorage.setItem(`tracker-spaces-support-${DID}`, JSON.stringify({ v: true }))
+  localStorage.setItem(`tracker-spaces-${DID}`, JSON.stringify({ v: 2, supported: true, personal: null, listed: { personal: [], group: [G], hostedGroup: [] }, refusedBySpace: {} }))
+  localStorage.setItem(
+    `tracker-cache-v2-${DID}`,
+    JSON.stringify({ trackers: [{ uri, cid: 'c', rkey: rk, substrate: 'number', space: G, value: sp.col(G, C.number).get(rk) }], entriesByTracker: {}, folders: [], challenges: [], participations: [], known: [] }),
+  )
+  S.initTrackers(pds.agent, DID, 'me.test')
+  S.spaces.initSpaces(client, DID)
+  await sleep(900)
+  await S.refresh()
+  await sleep(300)
+  ok(asked === 0, `two loads ask the group for nothing (${asked} refused reads)`)
+  ok(S.trackerByUri(uri)?.held === 'not-granted', `your tracker there stays, held for the sign-in (${S.trackerByUri(uri)?.held})`)
+  ok(!!S.getTrackerState().loadedAt, 'and the load is whole: a sign-in that doesn’t cover it is an answer, as with spaces off, not a read that failed')
+  // A sign-in that covers groups: the space is read at once, and the mark goes.
+  client.capabilities = GROUP_CAPS
+  await S.spaces.refreshSpaces()
+  await sleep(700)
+  ok(asked > 0 && !!S.trackerByUri(uri) && !S.trackerByUri(uri).held, `a sign-in that covers it reads it, and the mark goes (${asked} reads, ${S.trackerByUri(uri)?.held})`)
+  S.resetTrackers()
+  S.spaces.resetSpaces()
+})
+
+// clear-2 (item 8): Delete what I wrote against a load and a put in flight.
+function clearWorld({ clearGate = null, putGate = null } = {}) {
+  const pds = makePds()
+  const G = `at://did:plc:owner/space/${SPACE_TYPES.group}/3kclr2`
+  const sp = spacePds(pds, [G])
+  const wipe = (space) => {
+    for (const c of [C.number, C.entry]) for (const k of [...sp.col(space, c).keys()]) sp.col(space, c).delete(k)
+  }
+  const hooks = { afterClear: null }
+  pds.agent.com.atproto.space.clearRecords = async ({ space }) => {
+    wipe(space)
+    if (clearGate) await clearGate
+    hooks.afterClear?.()
+    return { data: {} }
+  }
+  const put = pds.agent.com.atproto.space.putRecord
+  pds.agent.com.atproto.space.putRecord = async (a) => {
+    if (hooks.failPut) throw Object.assign(new Error('Unavailable'), { status: 503 })
+    if (putGate && hooks.gatePut) await putGate
+    return put(a)
+  }
+  const uri = counterIn(sp, G, '3lbclr00002a')
+  const state = { answer: null }
+  const client = { agent: pds.agent, session: { did: DID }, capabilities: GROUP_CAPS, readSpace: async () => (state.answer ? Promise.reject(refusedRead(state.answer)) : { records: [] }) }
+  localStorage.setItem(`tracker-spaces-support-${DID}`, JSON.stringify({ v: true }))
+  return { pds, sp, G, uri, client, hooks, state }
+}
+const inSpace = (S, G) => Object.keys(S.getTrackerState().entriesByTracker).filter((k) => k.startsWith(G))
+await group('clear-2: Delete what I wrote isn’t undone by a load that read the queue before it, or by a put already on its way (item 8)', async () => {
+  {
+    // A load reads the queue just before the clear lands, and lands after
+    // it; the connection drops with the clear, so no later load fixes it.
+    const S = await freshStore()
+    const w = clearWorld()
+    S.initTrackers(w.pds.agent, DID, 'me.test')
+    S.spaces.initSpaces(w.client, DID)
+    await sleep(900)
+    await S.spaces.confirmSpace(w.G)
+    w.hooks.failPut = true
+    await S.stepCounter(S.trackerByUri(w.uri), 1)
+    await S.flush()
+    await sleep(200)
+    w.state.answer = 'not-member'
+    await S.spaces.confirmSpace(w.G)
+    ok((await S.outbox.getOps(DID)).some((o) => o.space === w.G), 'a change into the group waits, held')
+    w.hooks.afterClear = () => (navigator.onLine = false)
+    globalThis.__idbReadDelay = 300
+    const loading = S.load()
+    await sleep(120)
+    const cleared = await S.spaces.deleteMyData(w.G)
+    await loading
+    await sleep(700)
+    globalThis.__idbReadDelay = 0
+    const snap = JSON.parse(localStorage.getItem(`tracker-cache-v2-${DID}`) || '{}')
+    ok(cleared === true, 'the clear went')
+    ok(!inSpace(S, w.G).length, `the load that read the queue first lays nothing back (${inSpace(S, w.G).join(', ')})`)
+    ok(!Object.keys(snap.entriesByTracker || {}).some((k) => k.startsWith(w.G)), 'nor does the snapshot')
+    navigator.onLine = true
+    S.resetTrackers()
+    S.spaces.resetSpaces()
+  }
+  for (const during of [false, true]) {
+    // A put already on its way when you delete what you wrote: it lands
+    // after the clear came back, or while the clear is still out.
+    freshDevice()
+    let releasePut
+    const putGate = new Promise((r) => (releasePut = r))
+    let releaseClear
+    const clearGate = during ? new Promise((r) => (releaseClear = r)) : null
+    const S = await freshStore()
+    const w = clearWorld({ putGate, clearGate })
+    S.initTrackers(w.pds.agent, DID, 'me.test')
+    S.spaces.initSpaces(w.client, DID)
+    await sleep(900)
+    await S.spaces.confirmSpace(w.G)
+    w.hooks.gatePut = true
+    await S.stepCounter(S.trackerByUri(w.uri), 1)
+    await sleep(300)
+    w.state.answer = 'not-member'
+    await S.spaces.confirmSpace(w.G)
+    const clearing = S.spaces.deleteMyData(w.G)
+    await sleep(100)
+    releasePut()
+    await sleep(200)
+    if (during) releaseClear()
+    const cleared = await clearing
+    await sleep(300)
+    await S.flush()
+    await sleep(500)
+    const left = [...w.sp.col(w.G, C.entry).keys()]
+    ok(cleared === true && !left.length, `${during ? 'during' : 'after'} the clear: what the put in flight wrote is deleted again (${left.length} left)`)
+    ok(!inSpace(S, w.G).length && !S.trackerByUri(w.uri), 'and the store shows nothing there')
+    ok(!(await S.outbox.getOps(DID)).length, 'and nothing is left queued')
+    S.resetTrackers()
+    S.spaces.resetSpaces()
+  }
+})
+
+// clear-3 (verifier): around Delete what I wrote, a load whose merge read
+// the group before the clear and that applies after it, and a put that
+// landed during the clear but whose answer was lost.
+await group('clear-3: a load that read the group before the clear lays nothing back; a put whose answer was lost is undone too (verifier)', async () => {
+  for (const [lead, delay] of [[5, 300], [60, 900]]) {
+    // The load's space read lands at once, its queue read late, and the
+    // clear in between; the connection drops with the clear.
+    freshDevice()
+    const S = await freshStore()
+    const w = clearWorld()
+    S.initTrackers(w.pds.agent, DID, 'me.test')
+    S.spaces.initSpaces(w.client, DID)
+    await sleep(900)
+    await S.spaces.confirmSpace(w.G)
+    await S.stepCounter(S.trackerByUri(w.uri), 1)
+    await S.flush()
+    await sleep(300)
+    w.state.answer = 'not-member'
+    await S.spaces.confirmSpace(w.G)
+    w.hooks.afterClear = () => (navigator.onLine = false)
+    globalThis.__idbReadDelay = delay
+    const loading = S.load()
+    await sleep(lead)
+    const cleared = await S.spaces.deleteMyData(w.G)
+    await loading
+    await sleep(delay + 400)
+    globalThis.__idbReadDelay = 0
+    const snap = JSON.parse(localStorage.getItem(`tracker-cache-v2-${DID}`) || '{}')
+    ok(cleared === true && !S.trackerByUri(w.uri) && !inSpace(S, w.G).length, `a load that read the group ${lead} ms before the clear lays back nothing (tracker ${!!S.trackerByUri(w.uri)}, entries ${inSpace(S, w.G).length})`)
+    ok(!(snap.trackers || []).some((t) => t.uri === w.uri), 'nor does the snapshot')
+    navigator.onLine = true
+    S.resetTrackers()
+    S.spaces.resetSpaces()
+  }
+  for (const [lost, during] of [[504, true], [504, false], [0, true]]) {
+    // The put lands on the PDS while the clear is out (or after it came
+    // back), and its answer never arrives.
+    freshDevice()
+    let releasePut
+    const putGate = new Promise((r) => (releasePut = r))
+    let releaseClear
+    const clearGate = during ? new Promise((r) => (releaseClear = r)) : null
+    const S = await freshStore()
+    const w = clearWorld({ putGate, clearGate })
+    const put = w.pds.agent.com.atproto.space.putRecord
+    w.pds.agent.com.atproto.space.putRecord = async (a) => {
+      if (!w.hooks.gatePut) return put(a)
+      await putGate
+      w.sp.col(a.space, a.collection).set(a.rkey, structuredClone(a.record))
+      throw lost ? Object.assign(new Error('Gateway timeout'), { status: lost }) : new TypeError('Failed to fetch')
+    }
+    S.initTrackers(w.pds.agent, DID, 'me.test')
+    S.spaces.initSpaces(w.client, DID)
+    await sleep(900)
+    await S.spaces.confirmSpace(w.G)
+    w.hooks.gatePut = true
+    await S.stepCounter(S.trackerByUri(w.uri), 1)
+    await sleep(300)
+    w.state.answer = 'not-member'
+    await S.spaces.confirmSpace(w.G)
+    const clearing = S.spaces.deleteMyData(w.G)
+    await sleep(100)
+    if (!during) await clearing
+    releasePut()
+    await sleep(200)
+    if (during) releaseClear()
+    const cleared = await clearing
+    w.hooks.gatePut = false
+    await sleep(300)
+    await S.flush()
+    await sleep(800)
+    const left = [...w.sp.col(w.G, C.entry).keys()]
+    ok(cleared === true && !left.length, `a put that landed ${during ? 'during' : 'after'} the clear, its answer lost (${lost || 'the network'}), is deleted again (${left.length} left)`)
+    ok(!(await S.outbox.getOps(DID)).length, 'and nothing is left queued')
+    S.resetTrackers()
+    S.spaces.resetSpaces()
+  }
+})
+
+// clock-5 (item 9): two tabs; one stops the clock, the other changes its
+// category before either drains.
+await group('clock-5: a category change in one tab doesn’t undo another tab’s stop still queued (item 9)', async () => {
+  const A = await freshStore()
+  const B = await freshStore()
+  const pds = clockPds()
+  A.initTrackers(pds.agent, DID, 'me')
+  B.initTrackers(pds.agent, DID, 'me')
+  await sleep(600)
+  await A.startClock(A.trackerByUri(X))
+  await sleep(1200)
+  await B.refresh()
+  await sleep(300)
+  const xStart = A.getTrackerState().runningTimer?.startedAt
+  ok(!!xStart && B.getTrackerState().runningTimer?.startedAt === xStart, 'both tabs show the clock up')
+  navigator.onLine = false
+  await B.stopClock()
+  await sleep(200)
+  globalThis.__toasts.length = 0
+  A.setClockCategory('focus')
+  await sleep(300)
+  navigator.onLine = true
+  await A.flush()
+  await sleep(500)
+  await B.flush()
+  await sleep(400)
+  const up = pds.col(C.timer).get('self') || null
+  const xs = [...pds.col(C.entry).values()].filter((e) => e.tracker === X && e.startedAt === xStart)
+  ok(!up, `the stop stands: the clock isn't put back up (${JSON.stringify(up)})`)
+  ok(xs.length === 1, `its session is saved once (${xs.length})`)
+  ok(!A.getTrackerState().runningTimer, 'the tab that changed the category shows it stopped')
+  ok(said().includes('This clock was stopped in another tab.'), `and says why (${said().join(' | ')})`)
+  A.resetTrackers()
+  B.resetTrackers()
+})
+
+// clock-6 (verifier, F1-4): an Undo of a discard or a stop while its delete
+// is still on its way puts the clock back; its own delete landing first is
+// no stop from another device.
+await group('clock-6: an Undo while the stop’s delete is on its way keeps the clock (verifier, F1-4)', async () => {
+  for (const how of ['cancel', 'stop']) {
+    freshDevice()
+    const S = await freshStore()
+    const pds = clockPds()
+    S.initTrackers(pds.agent, DID, 'me')
+    await sleep(500)
+    await S.startClock(S.trackerByUri(X))
+    await sleep(800)
+    const kept = { ...S.getTrackerState().runningTimer }
+    let release
+    const gate = new Promise((r) => (release = r))
+    pds.setHooks({ deleteRecord: async (c) => (c === C.timer ? gate : undefined) })
+    if (how === 'cancel') await S.cancelClock()
+    else await S.stopClock()
+    // The drain has sent the delete; it hasn't answered.
+    await sleep(400)
+    await S.restoreClock(kept)
+    await sleep(50)
+    release()
+    pds.setHooks({})
+    await sleep(400)
+    await S.flush()
+    await sleep(600)
+    const up = pds.col(C.timer).get('self') || null
+    const running = S.getTrackerState().runningTimer
+    ok(!!up && up.startedAt === kept.startedAt && running?.startedAt === kept.startedAt, `${how}, then Undo: the clock is back up and runs here (${!!up}, ${!!running})`)
+    ok(!said().includes('This clock was stopped on another device.'), `${how}, then Undo: nothing says another device stopped it`)
+    S.resetTrackers()
+  }
 })
 
 await group('copy: no em dash in anything the store said', async () => {

@@ -1154,5 +1154,109 @@ check('the sync line passes why changes are held, explicitly (I6)', () => {
   ok(/heldWords\(sync\.held, sync\.heldWhy \|\| \{\}\)/.test(src), 'SyncStatus hands heldWords the counts by reason, never its default')
 })
 
+check('a record link into a group that isn’t yours asks before reading, on every page (wave 5c item 1)', () => {
+  // The data layer answers 'confirm' and reads nothing (useSpaceRecord,
+  // useActivityItem, loadGroupChallenges); each page asks with the group
+  // page's words and Open it says to read (spaceStore#confirmSpaceLink).
+  const read = (f) => readFileSync(new URL(`../${f}`, import.meta.url), 'utf8')
+  const shared = read('src/screens/shared/SpaceLinkConfirm.jsx')
+  ok(/openGroupWords\(kind,/.test(shared) && /words\.line/.test(shared) && /words\.open/.test(shared), 'the ask is worded by openGroupWords (SPACE_COPY.openUnknown)')
+  ok(/<Screen name=\{name\}/.test(shared), 'it is drawn as the page’s own screen key')
+  const rt = read('src/screens/tracker/RemoteTracker.jsx')
+  ok(/if \(space && priv\.status === 'confirm'\) return <SpaceLinkConfirm name="tracker" uri=\{space\} back=\{back\} onOpen=\{priv\.open\} \/>/.test(rt), 'a member’s tracker asks, and Open it reads (useSpaceRecord#open)')
+  ok(rt.indexOf("priv.status === 'confirm'") < rt.indexOf('if (!showable || blockHeld || blockFailed)'), 'before the “can’t be shown” line')
+  const ac = read('src/screens/friends/Activity.jsx')
+  ok(/confirm, open, cut \} = useActivityItem\(/.test(ac), 'a check-in reads confirm, open and cut')
+  ok(/<SpaceLinkConfirm name="activity" uri=\{spaceOfUri\(routeUri\)\} back=\{back\} onOpen=\{open\} \/>/.test(ac), 'a check-in in a group asks, and Open it reads (useActivityItem#open)')
+  ok(ac.indexOf('confirm && !card') < ac.indexOf('} else if (failed) {'), 'before the “didn’t load” line')
+  const ch = read('src/screens/challenge/Challenge.jsx')
+  ok(/const asks = !signedOut && !local && !!space && spaceLinkState\(space, sp\) === 'confirm'/.test(ch), 'a challenge asks while its group isn’t open to read')
+  ok(/confirmSpaceLink\(space\)\s*\n\s*retry\(\)/.test(ch), 'Open it says to, then reads again')
+  ok(/if \(asks\) return <SpaceLinkConfirm name="challenge"/.test(ch) && ch.indexOf('if (asks)') < ch.indexOf('if (!challenge) return <Unavailable'), 'before “can’t be reached”')
+  const gp = read('src/screens/groups/GroupPage.jsx')
+  ok(/status === 'confirm'\) return <SpaceLinkConfirm uri=\{uri\}/.test(gp) && !/function ConfirmPage\(/.test(gp), 'the group page asks with the same page')
+})
+
+check('a check-in cut short in a group says it can’t be opened here, Try again kept (wave 5c item 2)', () => {
+  eq(V.activityFailWords({ cut: true }), { why: 'failed', title: 'This check-in can’t be opened here', line: 'Its owner has more in this group than [App name] can read at once.' })
+  eq(V.activityFailWords({}).title, 'This check-in didn’t load')
+  eq(V.activityFailWords({ offline: true, cut: true }).why, 'offline', 'offline says it waits for the connection first')
+  const ac = readFileSync(new URL('../src/screens/friends/Activity.jsx', import.meta.url), 'utf8')
+  ok(/activityFailWords\(\{ offline: online === false, cut \}\)/.test(ac) && /onRetry=\{words\.why === 'failed' \? retry : undefined\}/.test(ac), 'the page words it by cut and keeps Try again')
+})
+
+check('a members read in part shows no count on Private spaces either (wave 5c item 3)', () => {
+  eq(V.spacesGroupLine({ kind: 'own', mine: true, members: 3 }), 'Yours · 3 members')
+  eq(V.spacesGroupLine({ kind: 'own', mine: true, members: 3, membersPartial: true }), 'Yours', 'who was found isn’t the group')
+  eq(V.spacesGroupLine({ kind: 'hosted', added: true, handle: 'rainshadow-riders.opensocial.fyi', members: 12, membersPartial: true }), 'rainshadow-riders.opensocial.fyi', 'a group host’s too')
+})
+
+check('a group’s challenges read in part is said, and read again (wave 5c item 14)', () => {
+  const src = readFileSync(new URL('../src/hooks/useGroups.js', import.meta.url), 'utf8')
+  ok(/challengesPartial: !!read\?\.partial,/.test(src), 'every row carries challengesPartial (GroupPage and Groups read it)')
+  ok(/if \(!read \|\| read\.status === 'error' \|\| read\.partial\) loadGroupChallenges\(oauthClient, g\.uri, \{ force: !!read\?\.partial \}\)/.test(src), 'a partial read is asked for afresh (the cache keeps it as ready)')
+})
+
+const CV = await import('../src/utils/challengeView.js')
+check('a challenge reading with nothing logged is no figure, never 0 (wave 5c item 15)', () => {
+  const none = { type: 'reach', current: null, target: 400, unit: 'km' }
+  eq(CV.heroReading(none).big, null, 'the hero prints nothing')
+  eq(CV.readingText(none), '', 'nor the line')
+  eq(CV.readingText({ ...none, current: '' }), '', "'' is no reading either")
+  eq(CV.paceLine(none, 'ended', null), 'Ended', 'ended with no reading: no "final 0"')
+  eq(CV.paceLine(none, 'active', { totalDays: 30, daysElapsed: 10, daysLeft: 20 }), null, 'running with no reading: no pace from 0')
+  eq(CV.readingText({ ...none, current: 0 }), '0 of 400 km', 'a real 0 stays')
+  eq(CV.paceLine({ ...none, current: 120 }, 'ended', null), 'Ended, final 120')
+})
+
+check('joining by copy into a group closed to you says one thing (wave 5c item 21)', () => {
+  const src = readFileSync(new URL('../src/screens/challenge/JoinSheet.jsx', import.meta.url), 'utf8')
+  ok(/if \(!\(inSpace && isSpaceClosed\(spaceOf\(challenge\)\)\)\) pushToast\('This challenge can’t be joined with a copy\.', 'error'\)/.test(src), 'the store’s closed toast stands alone')
+})
+
+check('verify:ui (wave 5c): a board member with nothing logged is no figure and no part of the scale, on the challenge page too', () => {
+  const SV = V
+  // Ranked low to high (a limit with a target): a member with no reading
+  // was a 0 in the leader's scale, so every bar read empty.
+  const low = { substrate: 'number', goal: { type: 'limit', targetValue: 10 }, template: { unit: 'drinks' } }
+  eq(G.rankOrder(low), 'asc', 'this board ranks low to high')
+  const rows = SV.groupBoardRows([{ id: 'a', did: 'did:plc:a', current: 4, rank: 1 }, { id: 'b', did: 'did:plc:b', current: null, rank: 2 }], low)
+  eq(rows[0].fraction, 1, 'the leader’s bar is full')
+  eq(rows[1].value, '', 'nothing logged: no figure')
+  eq(rows[1].fraction, 0, 'and no bar')
+  const ch = readFileSync(new URL('../src/screens/challenge/Challenge.jsx', import.meta.url), 'utf8')
+  const boardRows = ch.slice(ch.indexOf('function boardRows('), ch.indexOf('function boardRows(') + 1200)
+  ok(/const vals = ranked\.map\(\(r\) => readingOf\(r\.current\)\)\.filter\(\(n\) => n != null\)/.test(boardRows) && /const cur = readingOf\(r\.current\)/.test(boardRows), 'the challenge page’s public board reads null as no figure (never "0")')
+  ok(/const cur = readingOf\(you\.current\)/.test(ch) && !/Number\(you\.current\)/.test(ch), 'and your figure beside your place')
+})
+
+check('verify:ui (wave 5c): a group is never called a space where a tracker or a challenge in one is worded', () => {
+  const spaceOfT = (t) => t?.space || null
+  const grp = 'at://did:plc:me/space/to.atpota.tracker.group/3g'
+  const inGroup = { uri: `${grp}/did:plc:me/to.atpota.tracker.number/c`, space: grp, value: { name: 'Crew km', visibility: 'unlisted' } }
+  eq(G.takePartWords(inGroup, { where: 'public' }, spaceOfT).description, 'Crew km is in a private group, so a new one set up the same way counts for you.', 'Start something together: a public challenge')
+  eq(G.takePartWords(inGroup, { where: 'group', group: 'at://did:plc:me/space/to.atpota.tracker.group/other' }, spaceOfT).description, 'Crew km is in another group, so a new one set up the same way counts for you in the group.', 'and another group')
+  for (const r of ['offline', 'refused', 'not-member', 'scope', 'signin', 'signedout', 'missing', 'partial', 'error', 'unsupported', 'app-refused', 'version']) {
+    ok(!/space\b(?! aren)/.test(V.remoteSpaceWhy(r, { group: true }).replace('private spaces aren’t available', '')), `someone’s tracker in a group, '${r}': "${V.remoteSpaceWhy(r, { group: true })}"`)
+  }
+  eq(V.remoteSpaceWhy('refused'), 'It’s kept in a private space, and only its members can open it. This account isn’t one of them.', 'a space that isn’t a group keeps its words')
+  const rt = readFileSync(new URL('../src/screens/tracker/RemoteTracker.jsx', import.meta.url), 'utf8')
+  ok(/remoteSpaceWhy\(reason, \{ group: !!groupKindOf\(space\) \}\)/.test(rt), 'RemoteTracker tells it the group')
+  const ch = readFileSync(new URL('../src/screens/challenge/Challenge.jsx', import.meta.url), 'utf8')
+  ok(/remoteSpaceWhy\('signedout', \{ group: !!groupKindOf\(spaceOfUri\(uri\)\) \}\)/.test(ch), 'a challenge signed out too')
+  ok(/subtitle=\{spaceOf\(tracker\) \? \(groupKindOf\(spaceOf\(tracker\)\) \? 'A private group' : 'A private space'\)/.test(ch), 'the challenge’s Counted with row')
+  const nc = readFileSync(new URL('../src/screens/groups/NewChallenge.jsx', import.meta.url), 'utf8')
+  ok(/space \? \(groupKindOf\(space\) \? 'A private group' : 'A private space'\) : ''/.test(nc), 'Start something together’s tracker picker')
+})
+
+check('verify:ui (wave 5c): Open it never leaves focus on nothing while the pages swap (spec §8)', () => {
+  const src = readFileSync(new URL('../src/screens/shared/SpaceLinkConfirm.jsx', import.meta.url), 'utf8')
+  // The button goes with the confirm page; the record's page comes through
+  // its own loading page, so <main> is replaced once or twice.
+  ok(/function keepFocusOnMain\(/.test(src) && /new MutationObserver\(/.test(src) && /if \(!at \|\| at === document\.body\) document\.getElementById\('main'\)\?\.focus\(/.test(src), 'focus left on nothing goes to <main>')
+  ok(/if \(e\?\.currentTarget && document\.activeElement === e\.currentTarget\) keepFocusOnMain\(\)/.test(src), 'only when Open it held focus')
+  ok(/addEventListener\('keydown', stop, true\)/.test(src) && /setTimeout\(stop, ms\)/.test(src), 'and only until a key or a press moves on, or a few seconds')
+})
+
 console.log(`\n${passed} passed, ${failed} failed`)
 process.exit(failed ? 1 : 0)

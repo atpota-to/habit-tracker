@@ -109,7 +109,10 @@ Jetstream ws ──▶ router (index.js) ──▶ ingest (ingest.js) ──▶ 
   characters and unpaired surrogates are stripped, in jsonb too. `indexed_at` is
   the column's default, set once on insert: an edit, a replay or a backfill
   re-run doesn't move old activity to the top of the feeds. The one exception
-  is a read-back (below), which sets it to when the record happened.
+  is a read-back (below), which sets it to when the record happened; so does
+  `node src/backfill.js <did>` for an account still in
+  `trackerapp_inactive_accounts` (one whose read-back gave up), and it then
+  clears that row.
 - **Verified handles** (`src/resolver.js`): a handle is stored only when the DID
   document claims it and it resolves back to that DID (DNS TXT, then
   `/.well-known/atproto-did`, then the Bluesky AppView); anything else is stored
@@ -141,8 +144,19 @@ Jetstream ws ──▶ router (index.js) ──▶ ingest (ingest.js) ──▶ 
   - restored rows and their notifications get `indexed_at` = the record's
     `createdAt` (never later than now, else the purge time), so they sort at
     their own time and a recipient doesn't see an old like or follow as new;
-  - the event that brought the account back holds the cursor until then, so a
-    restart reads it back again.
+  - the event that brought the account back holds the cursor until then, and
+    each row the read-back enqueued holds it until written, so a restart reads
+    it back again, even after a read-back that gave up with rows still waiting;
+  - a read-back that gives up on all three attempts (its PDS down for longer
+    than they take) is tried again every `READBACK_RECHECK_MS` (10 min), at
+    most `READBACK_RECHECK_ROUNDS` (6) more times, while the account is still
+    active as far as the consumer knows and its inactive row is still there;
+    each round is logged, and the last says to run `node src/backfill.js
+    <did>`. A round is skipped, and counts, while the last one's rows still
+    wait to be written (they hold the cursor). The later rounds hold none of
+    their own (a row of theirs that replaces a live write still waiting keeps
+    holding that write's event), so a restart forgets them: the row then waits
+    for the account's next activation or `backfill.js`.
 - **Cursor persistence** (`src/cursor.js`): resumes from `tracker-cursor.txt`
   (5 s rewind). The saved position stays at the oldest event whose rows aren't
   written yet, so an outage, a crash or a restart replays them.
@@ -153,7 +167,7 @@ Always do a **dry run first** to verify column mappings against live traffic
 without writing anything:
 
 ```bash
-cp .env.template .env   # fill in SUPABASE_URL / SUPABASE_KEY (service role)
+cp .env.example .env    # fill in SUPABASE_URL / SUPABASE_KEY (service role)
 npm install
 npm run dry-run         # reads the firehose, logs, writes NOTHING
 npm start               # for real (after the SQL tables exist)
@@ -185,7 +199,7 @@ about again every `MISSING_TABLE_RECHECK_MS`.
 rsync -av --exclude node_modules --exclude .env jetstream-consumer/ root@HOST:/root/tracker-jetstream-consumer/
 ssh root@HOST 'cd /root/tracker-jetstream-consumer && npm install --omit=dev'
 # create the env file: SUPABASE_URL + SUPABASE_KEY (service-role) for the atpota.to project
-ssh root@HOST 'cp /root/tracker-jetstream-consumer/.env.template /root/tracker-jetstream-consumer/.env && nano /root/tracker-jetstream-consumer/.env'
+ssh root@HOST 'cp /root/tracker-jetstream-consumer/.env.example /root/tracker-jetstream-consumer/.env && nano /root/tracker-jetstream-consumer/.env'
 # install/enable the unit (separate from anisota-jetstream.service)
 ssh root@HOST 'cp /root/tracker-jetstream-consumer/tracker-jetstream.service /etc/systemd/system/tracker-jetstream.service && systemctl daemon-reload && systemctl enable --now tracker-jetstream'
 ssh root@HOST 'journalctl -u tracker-jetstream -f'
@@ -203,7 +217,7 @@ ssh root@HOST 'systemctl restart tracker-jetstream && journalctl -u tracker-jets
 
 ```bash
 npm install
-npm test        # node --test: ordering, bad values, outages, notifications, accounts, handles
+npm test        # node --test: ordering, bad values, outages, notifications, accounts and read-backs, handles, .env.example
 DATABASE_URL=postgres://… npm run test:sql   # sql/025's purge against a real Postgres
 ```
 
@@ -215,12 +229,16 @@ applied; it runs in a transaction it rolls back.
 ## Configuration
 
 All knobs live in [`src/config.js`](src/config.js) and are overridable via env.
-See [`.env.template`](.env.template). The only required vars are `SUPABASE_URL`
-and `SUPABASE_KEY` (service-role key). `DELETE_DEDUP_WINDOW_MS` and
+[`.env.example`](.env.example) lists every variable with its default (copy it
+to `.env`; the repo's `.gitignore` keeps `.env` and every other `.env.*` out of
+git). The only required vars are `SUPABASE_URL` and `SUPABASE_KEY`
+(service-role key). `DELETE_DEDUP_WINDOW_MS` and
 `DELETE_CACHE_MAX` are gone (deletes are ordered by revision instead:
 `REV_CACHE_TTL_MS`, `REV_CACHE_MAX`).
 Account events: `REACTIVATION_CHECK_MS` (how often accounts active again are
 checked), `ACCOUNT_STATE_TTL_MS` and `ACCOUNT_STATE_MAX` (how long, and for how
-many DIDs, the last account event is kept to order the next), and
+many DIDs, the last account event is kept to order the next),
 `READBACK_RETRY_MS` and `READBACK_WRITE_WAIT_MS` (a read-back's wait between
-attempts, and for its rows to be written).
+attempts, and for its rows to be written), and `READBACK_RECHECK_MS` and
+`READBACK_RECHECK_ROUNDS` (after a read-back gives up, how long until it is
+tried again and how many more times; 0 turns that off).

@@ -13,7 +13,10 @@
 //              `memberList` are who was found, and someone may be missing,
 //              refused: code | null,
 //              challenge: { uri, value } | null, challenges: [{ uri, value }],
-//              challengesState: 'loading' | 'ready' | 'error' | 'refused' }]
+//              challengesState: 'loading' | 'ready' | 'error' | 'refused',
+//              challengesPartial: the last read of its challenges came back
+//              in part (a member's server didn't answer): one may be
+//              missing, so none isn't "Nothing running yet" }]
 //
 // An app-made group's name comes from its owner's descriptor record
 // (spaceStore#loadSpaceLabel: one read, cached once found, asked again a
@@ -84,6 +87,9 @@ function fullRow(g, ctx) {
     challenge,
     challenges: inside,
     challengesState: read ? read.status : isGroupReadInflight(g.uri) || oauthClient?.readSpace ? 'loading' : 'error',
+    // A member's server didn't answer the read (or a cap cut it): a
+    // challenge may be missing, so none in it isn't "Nothing running yet".
+    challengesPartial: !!read?.partial,
   }
 }
 
@@ -102,8 +108,10 @@ export function useGroupRows(now = new Date()) {
       if (!readable(g)) continue
       if (!spaces.labelsBySpace?.[g.uri]) loadSpaceLabel(g.uri).catch(() => {})
       if (g.kind === 'own' && spaces.membersBySpace?.[g.uri] === undefined && spaces.membersStateBySpace?.[g.uri] !== 'loading') loadMembers(g.uri).catch(() => {})
+      // Never read, a read that failed, or one that came back in part (the
+      // cache keeps a partial read as ready, so it is asked for afresh).
       const read = groupChallengesOf(g.uri)
-      if (!read || read.status === 'error') loadGroupChallenges(oauthClient, g.uri)
+      if (!read || read.status === 'error' || read.partial) loadGroupChallenges(oauthClient, g.uri, { force: !!read?.partial })
     }
     // `key` stands for the rows; the maps are read as guards.
     // eslint-disable-next-line react-hooks/exhaustive-deps

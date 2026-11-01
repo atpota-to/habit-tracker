@@ -45,6 +45,7 @@ import {
 } from './checkin.js'
 import { substrateOf, inputMethodOf, goalOf, hasActiveGoal } from '../constants/kinds.js'
 import { isSpaceUri } from './spaceUri.js'
+import { spaceRowWord } from './spacesView.js'
 import { laterWithLetGo, letGoKey, withLetGo } from './homeLetGo.js'
 import { hasConnection } from './connection.js'
 import { fromStored } from './scale.js'
@@ -721,17 +722,20 @@ export function rowReading(tracker, entries, now, ctx) {
 /**
  * The line under a tracker row (D4): its reading, "automatic" for an
  * auto-tracked one (it can't be logged by hand), and who can see it when that
- * isn't public: "off your profile", or "private space" (Trackers' words).
- * `offProfile: false` leaves "off your profile" out where another part of
- * the screen already says it (the desktop ledger's footnote).
+ * isn't public: "off your profile", or in a space where it is (Trackers'
+ * words, spacesView#spaceRowWord: "your private space", "private group", or
+ * "open to anyone" for a group host's group its admins opened; `group` is
+ * its group's row). `offProfile: false` leaves "off your profile" out where
+ * another part of the screen already says it (the desktop ledger's
+ * footnote).
  */
-export function trackerSubtitle(tracker, entries, now, ctx, { offProfile = true } = {}) {
+export function trackerSubtitle(tracker, entries, now, ctx, { offProfile = true, group = null } = {}) {
   const auto = hasConnection(tracker)
   let reading = rowReading(tracker, entries, now, ctx)
   if (auto) reading = String(reading || '').replace(/ · auto$/, '')
   const bits = [reading]
   if (auto) bits.push('automatic')
-  if (isSpaceUri(tracker?.uri) || tracker?.space) bits.push('private space')
+  if (isSpaceUri(tracker?.uri) || tracker?.space) bits.push(spaceRowWord(tracker, group))
   else if (offProfile && tracker?.value?.visibility !== 'public') bits.push('off your profile')
   return bits.filter(Boolean).join(' · ')
 }
@@ -853,12 +857,24 @@ export function weekFigure(tracker, entries, summary, win, now) {
   return out
 }
 
-/** "Resting pulse is in a private space.", "Resting pulse and Crew km are in private spaces." (the not-encrypted sentence follows it). */
-export function spaceSentence(names) {
-  const n = (names || []).filter(Boolean)
-  if (!n.length) return ''
-  if (n.length === 1) return `${n[0]} is in a private space.`
-  return `${n.length <= 3 ? listWords(n) : `${n.length} of these`} are in private spaces.`
+/**
+ * "Resting pulse is in your private space.", "Resting pulse and Sleep are
+ * in your private space." (an account has one; the not-encrypted sentence
+ * follows it). Each item is a name, or `{ name, group, open }` for a
+ * tracker in a group, which is never called a space: "Crew km is in a
+ * private group.", and for both kinds "Resting pulse and Crew km are in
+ * your private space or a private group." One in a group host's group its
+ * admins opened to anyone (`open`) isn't private, so it isn't named here
+ * (its row says "open to anyone").
+ */
+export function spaceSentence(items) {
+  const list = (items || []).map((x) => (typeof x === 'string' ? { name: x, group: false } : x)).filter((x) => x?.name && !x.open)
+  if (!list.length) return ''
+  const n = list.map((x) => x.name)
+  const groups = list.filter((x) => x.group).length
+  const [one, many] = groups === 0 ? ['your private space', 'your private space'] : groups === list.length ? ['a private group', 'private groups'] : ['', 'your private space or a private group']
+  if (n.length === 1) return `${n[0]} is in ${one}.`
+  return `${n.length <= 3 ? listWords(n) : `${n.length} of these`} are in ${many}.`
 }
 
 /** "Mood is off your profile. The rest is public." from the rows' actual visibility. */

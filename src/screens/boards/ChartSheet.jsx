@@ -16,6 +16,8 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { Button, Checkbox, Field, FieldLabel, Icons, PrivacyNote, ResponsiveSheet, Segmented, Select } from '../../ui'
 import { createWidget, updateWidget, useTrackers } from '../../state/trackerStore.js'
+import { groupRowFor, useSpaces } from '../../state/spaceStore.js'
+import { spaceRowWord } from '../../utils/spacesView.js'
 import { openBskyCompose } from '../../state/uiStore.js'
 import { useAuth } from '../../hooks/useAuth.js'
 import { chartSharePayload } from '../../utils/shareBoard.js'
@@ -50,6 +52,7 @@ import s from './Boards.module.css'
  */
 export default function ChartSheet({ open, onClose, dashboard, widget = null, phone = false, onSaved, onRemove }) {
   const store = useTrackers()
+  const sp = useSpaces()
   const now = useMinute()
   const list = useMemo(() => chartPickList(store.trackers), [store.trackers])
   const editing = !!widget
@@ -130,9 +133,10 @@ export default function ChartSheet({ open, onClose, dashboard, widget = null, ph
     }
   }
 
+  // A tracker in a space says where it is (a group is never a "space": spacesView#spaceRowWord).
   const options = list.map((t) => ({
     value: t.uri,
-    label: `${t.value?.name || 'Untitled'}${t.space ? ' (private space)' : ''}`,
+    label: `${t.value?.name || 'Untitled'}${t.space ? ` (${spaceRowWord(t, groupRowFor(t.space, sp))})` : ''}`,
   }))
 
   let body

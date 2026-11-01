@@ -38,7 +38,8 @@
 //     the line under them (boardLine: the combined total without a target,
 //     decision D-9, then what the figures are);
 //   - why someone else's tracker in a space can't be shown (remoteSpaceWhy,
-//     spaceReadReason: a refusal by its code).
+//     spaceReadReason: a refusal by its code), and why a check-in didn't
+//     load (activityFailWords: offline, cut short in a group, no answer).
 //
 // The not-encrypted sentence is never worded here: every surface renders
 // `constants/spaces.js#SPACE_COPY.notEncrypted` verbatim (decision D-8), and
@@ -48,7 +49,7 @@
 
 import { APP_NAME } from '../constants/app.js'
 import { CLOSED_SPACE_CODES, GROUP_HOST_DEFAULT, SPACE_COPY } from '../constants/spaces.js'
-import { boardNote, fmtFor, joinSentence, ordinal, rankOrder, togetherWords } from './groups.js'
+import { boardNote, fmtFor, joinSentence, ordinal, rankOrder, readingOf, togetherWords } from './groups.js'
 import { groupKindOf, parseSpaceUri, spaceOfUri } from './spaceUri.js'
 import { clampText } from './trackerDraft.js'
 
@@ -357,17 +358,20 @@ function shownHandle(row = {}) {
  * A group's line on Private spaces: closed to you, else groupRowWords
  * ("Yours · 3 members", a group host's by its handle); a group host's it
  * hasn't answered for, that its host didn't (`hostDown`), else nothing yet.
+ * No member count from a read of who is in it that came back in part
+ * (`row.membersPartial`, shownMemberCount): it isn't the group's.
  */
 export function spacesGroupLine(row = {}, { hostDown = false } = {}) {
   const closed = groupClosedLine(rowClosedCode(row))
   if (closed) return closed
   if (row.kind === 'hosted' && row.hostRefused) return HOST_REFUSED
   if (unknownHosted(row)) return hostDown ? HOST_DOWN : ''
+  const members = shownMemberCount(row.members, { partial: !!row.membersPartial })
   if (row.kind === 'hosted' && row.added && !row.stuck) {
-    const count = Number(row.members) > 0 ? plural(Number(row.members), 'member') : ''
+    const count = Number(members) > 0 ? plural(Number(members), 'member') : ''
     return [shownHandle(row), count].filter(Boolean).join(' · ')
   }
-  return groupRowWords({ mine: !!row.mine, members: row.members, kind: row.kind || 'own', handle: row.handle || null, added: row.kind !== 'hosted' || !!row.added, stuck: !!row.stuck })
+  return groupRowWords({ mine: !!row.mine, members, kind: row.kind || 'own', handle: row.handle || null, added: row.kind !== 'hosted' || !!row.added, stuck: !!row.stuck })
 }
 
 /**
@@ -515,14 +519,34 @@ export function groupsNoteLead(groups = [], { standings = false } = {}) {
 
 /**
  * A tracker's "Who can see it" reading (utils/trackerPage.js#visibilityOf's
- * `{ kind, word }`), told the group it is in: a group host's group whose
- * admins opened it to anyone (`group.open`) isn't private, so it reads
- * "Open to anyone" with the public icon; everything else as visibilityOf
- * says. The privacy note under it keeps the group's lead (hostedOpen).
+ * `{ kind, word }`), told the group it is in (`group`: spaceStore's row, or
+ * `{ kind }` when the row isn't known): a group host's group whose admins
+ * opened it to anyone (`group.open`) isn't private, so it reads "Open to
+ * anyone" with the public icon; any other group is "A private group" (a
+ * group is never called a space); your own private space, and a tracker
+ * outside a space, as visibilityOf says. The privacy note under it keeps
+ * the group's lead (hostedOpen).
  */
 export function trackerVisibility(vis, group = null) {
-  if (vis?.kind === 'space' && group?.kind === 'hosted' && group.open) return { kind: 'public', word: 'Open to anyone' }
-  return vis
+  if (vis?.kind !== 'space' || !group) return vis
+  if (group.kind === 'hosted' && group.open) return { kind: 'public', word: 'Open to anyone' }
+  return { kind: 'space', word: 'A private group' }
+}
+
+/**
+ * Where a tracker in a space is, as a list row's few words beside its
+ * reading (Trackers, Home's today, the log sheet's picker): "your private
+ * space", "private group", or "open to anyone" for a group host's group
+ * its admins opened (trackerVisibility). '' for a tracker outside a space.
+ * `group` is spaceStore's row for its space (groupRowFor) or null; a group
+ * whose row isn't known reads as private.
+ */
+export function spaceRowWord(tracker, group = null) {
+  const space = tracker?.space || spaceOfUri(tracker?.uri)
+  if (!space) return ''
+  const kind = groupKindOf(space)
+  if (!kind) return 'your private space'
+  return trackerVisibility({ kind: 'space', word: '' }, group || { kind }).kind === 'public' ? 'open to anyone' : 'private group'
 }
 
 /**
@@ -792,12 +816,15 @@ export function groupBoardRows(ranked, v, { hrefFor = null } = {}) {
   const rows = ranked || []
   const order = rankOrder(v)
   const days = v?.goal?.type === 'streak'
-  const vals = rows.map((r) => Number(r.current)).filter((n) => Number.isFinite(n))
+  // A member with nothing logged yet (`current` null) is no figure and no
+  // part of the leader's scale (a 0 there would empty every bar of a board
+  // ranked low to high): groups.js#readingOf.
+  const vals = rows.map((r) => readingOf(r.current)).filter((n) => n != null)
   const top = vals.length ? (order === 'asc' ? Math.min(...vals) : Math.max(...vals)) : 0
   const fmt = fmtFor(v, days ? 'streak' : 'reach')
   return rows.map((r) => {
-    const cur = Number(r.current)
-    const known = r.current != null && Number.isFinite(cur)
+    const cur = readingOf(r.current)
+    const known = cur != null
     const fraction = !known ? 0 : order === 'asc' ? (cur > 0 ? top / cur : 1) : top > 0 ? cur / top : 0
     return {
       id: r.id || r.did,
@@ -1026,19 +1053,21 @@ export function heldSpacesLine({ personal = 0, groups = 0 } = {}) {
  * 'missing' (read, not there), 'partial' (a member's server didn't answer),
  * 'error'; or a refusal's own code (constants/spaces.js#REFUSAL_CODES):
  * 'not-member', 'closed-to-members', 'deleted', 'deactivated', 'scope',
- * 'app-refused', 'version', 'unknown-host'.
+ * 'app-refused', 'version', 'unknown-host'. `group` true: it is in a group
+ * (either kind; spaceUri.js#groupKindOf), which is never called a space.
  */
-export function remoteSpaceWhy(reason) {
+export function remoteSpaceWhy(reason, { group = false } = {}) {
+  const place = group ? 'a private group' : 'a private space'
   switch (reason) {
     case 'unsupported':
-      return 'It’s kept in a private space, and private spaces aren’t available on this account.'
+      return `It’s kept in ${place}, and private spaces aren’t available on this account.`
     case 'personal':
       return 'It’s kept in someone’s own private space, which only they can open.'
     case 'offline':
-      return 'It’s kept in a private space. Opening it needs a connection.'
+      return `It’s kept in ${place}. Opening it needs a connection.`
     case 'refused':
     case 'not-member':
-      return 'It’s kept in a private space, and only its members can open it. This account isn’t one of them.'
+      return `It’s kept in ${place}, and only its members can open it. This account isn’t one of them.`
     case 'closed-to-members':
       return `It’s kept in a group, and ${APP_NAME} isn’t open to its members right now.`
     case 'deleted':
@@ -1046,24 +1075,40 @@ export function remoteSpaceWhy(reason) {
     case 'deactivated':
       return 'It’s kept in a group that is switched off right now.'
     case 'scope':
-      return 'It’s kept in a private space. Sign out and back in to open it.'
+      return `It’s kept in ${place}. Sign out and back in to open it.`
     case 'app-refused':
-      return `It’s kept in a private space that doesn’t let ${APP_NAME} open it.`
+      return `It’s kept in ${place} that doesn’t let ${APP_NAME} open it.`
     case 'version':
-      return `It’s kept in a private space on a server ${APP_NAME} can’t read yet.`
+      return `It’s kept in ${place} on a server ${APP_NAME} can’t read yet.`
     case 'unknown-host':
       return `It’s kept in a group on a server ${APP_NAME} doesn’t know.`
     case 'signin':
-      return 'It’s kept in a private space. Sign in again to open it.'
+      return `It’s kept in ${place}. Sign in again to open it.`
     case 'signedout':
-      return 'It’s kept in a private space, which only its members can open once signed in.'
+      return `It’s kept in ${place}, which only its members can open once signed in.`
     case 'missing':
-      return 'It isn’t in the private space any more. Its owner may have deleted it.'
+      return group ? 'It isn’t in the group any more. Its owner may have deleted it.' : 'It isn’t in the private space any more. Its owner may have deleted it.'
     case 'partial':
-      return 'It’s kept in a private space, and its owner’s server didn’t answer. Try again later.'
+      return `It’s kept in ${place}, and its owner’s server didn’t answer. Try again later.`
     default:
-      return 'It’s kept in a private space, and it couldn’t be read just now. Try again later.'
+      return `It’s kept in ${place}, and it couldn’t be read just now. Try again later.`
   }
+}
+
+/**
+ * A check-in (an entry's page, screens/friends/Activity) whose read came
+ * back without it but not as an answer that it is gone (useActivityItem's
+ * `failed`): `{ why, title, line }` for MissingRecord. Offline it waits for
+ * the connection. In a group, a listing of the owner's records there that
+ * stopped short of it for good (`cut`: they hold more there than one read
+ * brings back, spaceService#readCutShort) says so, since reading again
+ * brings the same; its Try again stays. Anything else is no answer, with
+ * Try again.
+ */
+export function activityFailWords({ offline = false, cut = false } = {}) {
+  if (offline) return { why: 'offline', title: 'This check-in needs a connection', line: 'It opens once you’re back online.' }
+  if (cut) return { why: 'failed', title: 'This check-in can’t be opened here', line: `Its owner has more in this group than ${APP_NAME} can read at once.` }
+  return { why: 'failed', title: 'This check-in didn’t load', line: 'Its owner’s server didn’t answer. Try again in a moment.' }
 }
 
 // The backend's answers that mean this app's session with you lapsed (a

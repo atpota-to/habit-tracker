@@ -1153,6 +1153,9 @@ const exp = (mod, name) => (typeof mod?.[name] === 'function' ? mod[name] : () =
         space: {
           ...agent.com.atproto.space,
           clearRecords: async (p) => {
+            // While the clear is out, `clearing` says since when (item 8).
+            W.clearingOut = W.clearingOut || []
+            W.clearingOut.push(typeof store.getSpaceState().clearing?.[p.space])
             if (failClear) throw xrpcError(503, 'Unavailable')
             cleared.push(p)
             return { data: {} }
@@ -1191,6 +1194,7 @@ const exp = (mod, name) => (typeof mod?.[name] === 'function' ? mod[name] : () =
   const OTHER = `at://did:plc:owner/space/${SPACE_TYPES.group}/3kother`
   W.clearFail = [await store.deleteMyData(OTHER), store.getSpaceState().cleared?.[OTHER] === undefined]
   failClear = false
+  W.clearingAfter = [store.getSpaceState().clearing?.[THEIRS], store.getSpaceState().clearing?.[OTHER]]
 
   // Who is in a group, read in part: kept as partial (the loadMembers note).
   const memberRec = (rkey) => ({ uri: `${THEIRS}/did:plc:owner/${MEMBER_COLLECTION}/${rkey}`, did: 'did:plc:owner', collection: MEMBER_COLLECTION, rkey, value: {} })
@@ -1267,6 +1271,10 @@ group('the space store: uncovered types, Delete what I wrote, members read in pa
     eq(W.clearOk, true)
     eq(W.cleared, ['number', 1, [[THEIRS, ME]]])
     eq(W.clearFail, [false, true])
+  })
+  check('Delete what I wrote: clearing[space] while the clear is out, gone once it came back or failed (item 8)', () => {
+    eq(W.clearingOut, ['number', 'number'])
+    eq(W.clearingAfter, [undefined, undefined])
   })
   check('who is in a group, read in part: ready, partial kept, who was found (loadMembers)', () => {
     eq(W.membersPartial, ['ready', true, ['did:plc:owner', 'did:plc:joined']])
@@ -1533,6 +1541,9 @@ async function bundleHooks() {
 }
 
 const H = { skipped: !esbuild }
+const ENTRY_NSID = TRACKER_COLLECTIONS.entry
+const NUMBER_NSID = TRACKER_COLLECTIONS.number
+const MEMBER_DID = 'did:plc:mem'
 if (esbuild) {
   const HB = await bundleHooks()
   const ENTRY = TRACKER_COLLECTIONS.entry
@@ -1548,6 +1559,7 @@ if (esbuild) {
   ]
   const events = (globalThis.__hookEvents = [])
   const reads = []
+  const readAsks = []
   let answerFor = (sp) => ({ space: sp, records: recordsIn(sp), writers: [MEMBER], partial: false })
   const hookClient = {
     agent: { com: { atproto: { space: { listSpaces: async (p) => ({ data: { spaces: (p.spaceType === SPACE_TYPES.group ? [LISTED] : p.spaceType === SPACE_TYPES.personal ? [PERSONAL] : []).map((uri) => ({ uri })) } }) } } } },
@@ -1555,6 +1567,7 @@ if (esbuild) {
     capabilities: { spaces: true, spaceTypes: { personal: true, group: true, hostedGroup: false }, spacesEnv: true },
     readSpace: async (space, collections, opts) => {
       reads.push(space)
+      readAsks.push({ collections, record: opts?.record || null })
       events.push('read')
       await settle(15)
       events.push('read-done')
@@ -1596,10 +1609,13 @@ if (esbuild) {
   await settle(60)
   H.entryRetry = reads.length
   events.length = 0
+  readAsks.length = 0
   ;(box.value.open || (() => {}))()
-  await settle(100)
+  await settle(140)
   H.entryOpened = [box.value.confirm, box.value.failed, box.value.item?.name || null, reads.length]
   H.entryOrder = [...events]
+  // F4-5: the entry, then its tracker, each asked for as the one record.
+  H.entryAsks = readAsks.map((a) => [a.collections.join(','), a.record ? `${a.record.did}/${a.record.collection}/${a.record.rkey}` : null])
   // A listing cut short before the entry, for good: `cut`; a timeout isn't.
   answerFor = (sp) => ({ space: sp, records: [], writers: [MEMBER], partial: true, truncated: true, failures: [{ did: MEMBER, code: 'truncated', collections: [ENTRY] }] })
   box = HB.__mount(() => HB.useActivityItem(MEMBER, '3kcut', { uri: entryIn(LISTED, '3kcut') }))
@@ -1627,8 +1643,14 @@ group('a record’s link into a group: asked first, then read (F2-5); one entry�
   check('an entry in a group that isn’t yours: confirm (with failed, never gone), nothing read until open()', () => {
     eq(H.entryAsk, [true, true, false, false, 0])
     eq(H.entryRetry, 0)
-    eq(H.entryOpened, [false, false, 'Laps', 1])
+    eq(H.entryOpened, [false, false, 'Laps', 2])
   })
+  check('an entry and its tracker are each read as one record, never the member’s whole listing (F4-5)', () =>
+    eq(H.entryAsks, [
+      [ENTRY_NSID, `${MEMBER_DID}/${ENTRY_NSID}/3kentry`],
+      [NUMBER_NSID, `${MEMBER_DID}/${NUMBER_NSID}/3ktrack`],
+    ]),
+  )
   check('its owner’s profile is asked beside the records, not after them', () => ok(H.entryOrder.indexOf('profiles') >= 0 && H.entryOrder.indexOf('profiles') < H.entryOrder.indexOf('read-done'), H.entryOrder.join(' ')))
   check('a listing cut short before the entry for good says cut; a timeout is only a failed read', () => {
     eq(H.entryCut, [true, true, false])

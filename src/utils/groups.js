@@ -1021,7 +1021,13 @@ export function takePartWords(tracker, draft, spaceOf) {
   if (!tracker) return { label, description: '' }
   const inSpace = !!(spaceOf && spaceOf(tracker))
   const group = draft?.where === 'group'
-  if (inSpace) return { label, description: `${name} is in a private space, so a new one set up the same way counts for you${group ? ' in the group' : ''}.` }
+  if (inSpace) {
+    // A group is never called a space: one in a group (either kind) is in
+    // "a private group", or, beside a group challenge, "another group".
+    const inGroup = !!groupKindOf(spaceOf(tracker))
+    const where = inGroup ? (group ? 'another group' : 'a private group') : 'a private space'
+    return { label, description: `${name} is in ${where}, so a new one set up the same way counts for you${group ? ' in the group' : ''}.` }
+  }
   if (!group && tracker.value?.visibility !== 'public') return { label, description: `${name} is off your profile, so a new public one set up the same way counts for you.` }
   if (group) return { label, description: `${name} isn’t in the group, so a new one set up the same way counts for you there.` }
   return { label, description: '' }

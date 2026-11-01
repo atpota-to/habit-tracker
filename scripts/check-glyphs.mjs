@@ -100,6 +100,9 @@ const EXPECT = {
   Darts: 'trophy',
   Posts: 'plug',
   'Links shared': 'count',
+  // uncounted: no emoji and no word in its name a glyph knows, so the plug
+  // (a number tracker that logs itself from teal.fm)
+  'Artists heard': 'plug',
   Sky: 'notes',
   // the spaces
   'Resting pulse': 'amount',

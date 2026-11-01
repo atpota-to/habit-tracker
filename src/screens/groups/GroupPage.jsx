@@ -42,7 +42,7 @@
 // and a line beside them says why (architecture rule 8). A read that failed
 // says so with Try again, never as none, and "needs a connection" only while
 // offline. Leaving a group isn't offered (spec §10.23).
-import { useEffect, useId, useMemo, useRef, useState } from 'react'
+import { useId, useMemo, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import {
   Avatar,
@@ -100,7 +100,6 @@ import {
   hostedStateWords,
   inviteeWords,
   memberRoleWords,
-  openGroupWords,
   spaceGate,
   trackersInSpace,
 } from '../../utils/spacesView.js'
@@ -109,6 +108,7 @@ import ChallengeLine from './ChallengeLine.jsx'
 import HeardFrom from './HeardFrom.jsx'
 import PeoplePicker from './PeoplePicker.jsx'
 import ReadFailed from '../friends/ReadFailed.jsx'
+import SpaceLinkConfirm, { StatePage } from '../shared/SpaceLinkConfirm.jsx'
 import { copyLink } from '../friends/share.js'
 import s from './Groups.module.css'
 import g from './GroupPage.module.css'
@@ -684,78 +684,6 @@ function NameSheet({ open, onClose, uri, initial = '' }) {
 }
 
 /**
- * A page that is one state: the header and what goes in the body. One page
- * turning into another (loading into refused) says the new one politely:
- * `announce`, in a status whose words arrive just after it mounts, so a
- * screen reader hears them once (as ReadFailed does).
- */
-function StatePage({ title, kicker, back, announce = '', children }) {
-  const titleId = useId()
-  const [said, setSaid] = useState('')
-  useEffect(() => {
-    const t = setTimeout(() => setSaid(announce), 60)
-    return () => clearTimeout(t)
-  }, [announce])
-  return (
-    <Screen name="groups" labelledBy={titleId}>
-      <ScreenHeader back={back} kicker={kicker} title={title} titleId={titleId} />
-      <ScreenBody className={s.body}>
-        <p className="sr" role="status">
-          {said}
-        </p>
-        <div className={g.state}>{children}</div>
-      </ScreenBody>
-    </Screen>
-  )
-}
-
-/** A group link that isn't one of yours: its address, what opening it tells whom, then Open it or Back. */
-function ConfirmPage({ uri, back, onOpen }) {
-  const kind = groupKindOf(uri)
-  const authority = parseSpaceUri(uri)?.authority || null
-  const [profile] = useProfiles(authority ? [authority] : [])
-  const { online } = useSync()
-  const offline = online === false
-  const netId = useId()
-  const [busy, setBusy] = useState(false)
-  const words = openGroupWords(kind, { handle: profile?.handle || null, did: authority })
-  const open = async () => {
-    if (busy) return
-    if (offline) {
-      pushToast('Opening it needs a connection.', 'info')
-      return
-    }
-    setBusy(true)
-    try {
-      await onOpen()
-    } finally {
-      setBusy(false)
-    }
-  }
-  return (
-    <StatePage title={words.title} back={back} announce={words.title}>
-      <Card pad="list">
-        <List label="The group">
-          <ListRow title={words.address.title} subtitle={words.address.subtitle || undefined} leading={<RowIcon tone="neutral" icon={<Icons.lock size={18} />} />} />
-        </List>
-      </Card>
-      <p className={g.lede}>{words.line}</p>
-      <div className={g.actions}>
-        <Button variant="secondary" href={back.href} linkAs={back.linkAs} onClick={back.onClick}>
-          Back
-        </Button>
-        <Button onClick={open} busy={busy} busyLabel="Opening" aria-disabled={offline || undefined} aria-describedby={offline ? netId : undefined}>
-          {words.open}
-        </Button>
-      </div>
-      <p id={netId} className={g.netLine} role="status">
-        {offline ? 'Opening it needs a connection.' : ''}
-      </p>
-    </StatePage>
-  )
-}
-
-/**
  * A group that can't be shown: why, in its code's words, and, in a group
  * closed to you where the store holds what you wrote, Delete what I wrote.
  */
@@ -881,7 +809,7 @@ export default function GroupPage({ uri }) {
       </StatePage>
     )
   }
-  if (status === 'confirm') return <ConfirmPage uri={uri} back={back} onOpen={confirm} />
+  if (status === 'confirm') return <SpaceLinkConfirm uri={uri} back={back} onOpen={confirm} />
   if (status === 'error') {
     return (
       <StatePage title="This group didn’t open" back={back}>

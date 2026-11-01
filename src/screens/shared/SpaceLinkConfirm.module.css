@@ -1,0 +1,55 @@
+/* A one-state page (SpaceLinkConfirm.jsx#StatePage): the group page's
+   loading, refused and didn't-open states, and the ask before a group that
+   isn't yours is read. The body as Groups and challenges' (14px under the
+   title on a phone), the state's column in line with the title's words. */
+div.body {
+  padding-top: 14px;
+  padding-bottom: 0;
+}
+
+@media (min-width: 1000px) {
+  div.body {
+    padding-top: var(--s-6);
+    padding-bottom: var(--s-12);
+  }
+}
+
+.state {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-4);
+  min-width: 0;
+  max-width: 560px;
+  /* In line with the title's words, as a page's section heads are. */
+  padding: 0 calc(var(--gutter-title) - var(--gutter));
+}
+
+@media (min-width: 1000px) {
+  .state {
+    padding: 0;
+  }
+}
+
+.lede {
+  margin: 0;
+  font-size: var(--fs-body);
+  line-height: var(--lh-body);
+  font-weight: var(--fw-semibold);
+  color: var(--ink-2);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-2) var(--s-3);
+  min-width: 0;
+}
+
+.netLine {
+  margin: 0;
+  font-size: var(--fs-caption);
+  line-height: var(--lh-caption);
+  font-weight: var(--fw-semibold);
+  color: var(--dim);
+}

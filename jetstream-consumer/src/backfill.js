@@ -19,7 +19,10 @@
 //   DRY_RUN=true node src/backfill.js you.tld  # fetch + map + log, write NOTHING
 //
 // Writes are idempotent upserts (conflict on `uri`/`key`), and a re-run leaves
-// `indexed_at` (the feeds' order) as it was, so it is safe to re-run. Run
+// `indexed_at` (the feeds' order) as it was, so it is safe to re-run. An
+// account the consumer purged and couldn't read back (it is still in
+// trackerapp_inactive_accounts) is restored as the read-back does it
+// (repo.js#backfillRepo): its rows at their own time, then that row cleared. Run
 // alongside the live consumer, a record deleted while its repo is being read
 // can come back; run it again (or let the next delete commit settle it).
 
@@ -28,7 +31,7 @@ import { config, assertConfig } from './config.js';
 import { logger } from './logger.js';
 import { ALL_TABLES } from './collections.js';
 import { flush, getStats, stopWriter } from './db.js';
-import { toDid, syncRepo } from './repo.js';
+import { toDid, backfillRepo } from './repo.js';
 
 /** Best-effort: distinct DIDs already present in any trackerapp_* record table. */
 async function discoverDids() {
@@ -80,13 +83,13 @@ async function main() {
   let totalListed = 0;
   for (const did of dids) {
     try {
-      const { pds, listed, failed } = await syncRepo(did, {
+      const { pds, listed, failed, restored, cleared } = await backfillRepo(did, {
         onCollection: async (collection, n, end) => {
           await flush({ force: true }); // drain the writer buffer as we go
           if (end && n) logger.info('  collection', { collection, records: n });
         },
       });
-      logger.info('repo', { did, pds, listed, failed });
+      logger.info('repo', { did, pds, listed, failed, ...(restored ? { restored, cleared } : {}) });
       totalListed += listed;
     } catch (err) {
       logger.error('cannot read repo: skipping', { did, err: String(err) });

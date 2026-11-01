@@ -6,7 +6,8 @@
 // figures are the tile's own words and its chart's text, read once.
 import { Link } from 'react-router-dom'
 import { DayBoxes, HBar, Icons, MiniBars, MiniLine, Ring, Tile, TileQuote, TileSession, TrendLine } from '../../ui'
-import { stepCounter } from '../../state/trackerStore.js'
+import { stepCounter, useConnectionNote } from '../../state/trackerStore.js'
+import { connectionNoteWords, notedTile } from '../tracker/settings/connectionNote.js'
 import { trackerPath } from '../../app/nav.js'
 import { tileModel } from '../../utils/boardTiles.js'
 import { toStored } from '../../utils/scale.js'
@@ -46,7 +47,9 @@ function Chart({ model, phone, wide }) {
 
 export default function BoardTile({ tracker, entries, now, weekOffset = 0, ctx, liveSeconds = 0, phone, selected = false, onSelect }) {
   const name = tracker.value?.name || 'Untitled'
-  const model = tileModel(tracker, entries, { now, weekOffset, ctx, liveSeconds })
+  // A connection that isn't counting: its words, no figure or chart (connectionNote.js#notedTile).
+  const noted = connectionNoteWords(useConnectionNote(tracker.uri), tracker.value?.connection)
+  const model = notedTile(tileModel(tracker, entries, { now, weekOffset, ctx, liveSeconds }), noted)
   // A phone gives a weekly amount and a rating the whole width (D5 "Run", "Mood").
   const wide = phone && (model.kind === 'bars' || model.kind === 'line')
   const row = phone && model.kind === 'bars'

@@ -17,12 +17,46 @@
  * (com.atproto.server.getServiceAuth, com.atproto.space.getDelegationToken,
  * getSpaceCredential), the migration and notify methods, and every other NSID.
  *
- * `checkProxyCall` is pure and exported for backend/scripts/check-spaces.mjs;
- * this file's other requires are lazy so the check loads it without a session
- * store or an OAuth client.
+ * The OAuth session is restored through lib/restore.js (three tries): 401
+ * OAUTH_SESSION_MISSING when there is none, 503 VALIDATION_TRANSIENT_ERROR
+ * when it couldn't be read just now (never a sign-out).
+ *
+ * A space call to the user's PDS has 20 s (lib/spaces.js#rawXrpc), and
+ * com.atproto.space.clearRecords 55 s (`spaceCallTimeoutMs`): this function
+ * has 60 s (vercel.json), and every call is given up on by ANSWER_BY_MS after
+ * the request came in, so an answer goes out before the platform stops it.
+ *
+ * `checkProxyCall` and `spaceCallTimeoutMs` are pure and exported for
+ * backend/scripts/check-spaces.mjs; this file's other requires are lazy so the
+ * check loads it without a session store or an OAuth client.
  */
 
-const { checkSpaceCall, isSpaceNsid } = require('../../lib/spaces');
+const { checkSpaceCall, isSpaceNsid, rawXrpc, RAW_XRPC_TIMEOUT_MS } = require('../../lib/spaces');
+const { restoreWithRetry, restorerFor, transientBody, TRANSIENT_MESSAGE } = require('../../lib/restore');
+
+// How long a space call may wait on the user's PDS: rawXrpc's 20 s, except
+// com.atproto.space.clearRecords (Delete what I wrote: every record of yours
+// in a space in one call, which can run long on a big repo and which the
+// browser waits up to 120 s for, oauth-client-backend.js
+// CLEAR_RECORDS_TIMEOUT_MS).
+const SPACE_CALL_TIMEOUT_MS = Object.freeze({ 'com.atproto.space.clearRecords': 55_000 });
+// Every call is given up on this long after the request came in, under the
+// function's 60 s (vercel.json), so the answer still goes out.
+const ANSWER_BY_MS = 58_000;
+const MIN_CALL_MS = 1_000;
+
+/** Pure: the timeout for a space call to the user's PDS, with `leftMs` to go before ANSWER_BY_MS. */
+function spaceCallTimeoutMs(nsid, leftMs = Infinity) {
+  const own = Object.prototype.hasOwnProperty.call(SPACE_CALL_TIMEOUT_MS, nsid) ? SPACE_CALL_TIMEOUT_MS[nsid] : RAW_XRPC_TIMEOUT_MS;
+  return Math.max(MIN_CALL_MS, Math.min(own, leftMs));
+}
+
+// What the check script replaces: the space call, the waits, the clock.
+const deps = {
+  rawXrpc,
+  sleep: (ms) => new Promise((r) => setTimeout(r, ms)),
+  now: () => Date.now(),
+};
 
 // The non-space methods the app calls, and how. Each is a generated method of
 // @atproto/api's Agent, called by name.
@@ -74,6 +108,7 @@ function proxyTargetOf(header) {
 }
 
 async function handler(req, res) {
+  const answerBy = deps.now() + ANSWER_BY_MS;
   // Handle CORS preflight
   if (req.method === 'OPTIONS') {
     res.setHeader('Access-Control-Allow-Origin', '*');
@@ -89,8 +124,6 @@ async function handler(req, res) {
   const oauthClient = require('../../lib/oauth-client');
   const { frontendSessionStore } = require('../../lib/oauth-storage');
   const config = require('../../lib/config');
-  const { rawXrpc } = require('../../lib/spaces');
-  const { restoreSessionWithRetry, MAX_RESTORE_ATTEMPTS } = require('../../lib/restore');
 
   try {
     // Get session token from Authorization header
@@ -152,17 +185,23 @@ async function handler(req, res) {
     }
 
     // Restore the OAuth session with retry (lib/restore.js): a refresh-token
-    // rotation race or a session store blip is not a dead grant.
-    let oauthSession = await restoreSessionWithRetry(oauthClient, userDid, { label: 'Proxy' });
-
-    if (!oauthSession) {
-      console.warn(`⚠️ [Proxy] OAuth session missing for ${userDid} after ${MAX_RESTORE_ATTEMPTS} attempts`);
+    // rotation race or a session store blip is not a dead grant, and a
+    // restore that couldn't be read is not a missing one.
+    const restore = restorerFor(oauthClient, userDid);
+    const restored = await restoreWithRetry(restore, { label: 'Proxy', sleep: deps.sleep });
+    if (restored.transient) {
+      console.warn(`⚠️ [Proxy] OAuth session for ${userDid} couldn't be restored just now`);
+      return res.status(503).json(transientBody());
+    }
+    if (!restored.session) {
+      console.warn(`⚠️ [Proxy] OAuth session missing for ${userDid} after every attempt`);
       return res.status(401).json({
         success: false,
         error: 'OAuth session missing. Automatic re-authentication required.',
         code: 'OAUTH_SESSION_MISSING'
       });
     }
+    let oauthSession = restored.session;
 
     // Build query parameters from the request.
     // URL query params arrive as strings — coerce known types for the ATProto SDK.
@@ -209,10 +248,11 @@ async function handler(req, res) {
       // which applies the DPoP-bound access token and resolves the user's PDS.
       // Space methods are never AppView-proxied.
       if (verdict.kind === 'space') {
-        return rawXrpc(session, xrpcMethod, {
+        return deps.rawXrpc(session, xrpcMethod, {
           method: req.method,
           params: queryParams,
           body: requestBody,
+          timeoutMs: spaceCallTimeoutMs(xrpcMethod, answerBy - deps.now()),
         });
       }
 
@@ -241,17 +281,15 @@ async function handler(req, res) {
 
           if (isInvalidToken && xrpcAttempt < MAX_XRPC_ATTEMPTS - 1) {
             console.warn(`⚠️ [Proxy] "Invalid token" for ${xrpcMethod} — likely token rotation race, re-restoring session...`);
-            await new Promise(r => setTimeout(r, 1200));
-            try {
-              const freshSession = await oauthClient.restoreSession(userDid, { fresh: true });
-              if (freshSession) {
-                oauthSession = freshSession;
-                console.log(`🔄 [Proxy] Got fresh session for retry`);
-                continue;
-              }
-            } catch (retryRestoreError) {
-              console.warn(`⚠️ [Proxy] Re-restore failed: ${retryRestoreError.message}`);
+            await deps.sleep(1200);
+            const again = await restoreWithRetry(restore, { fresh: true, label: 'Proxy', sleep: deps.sleep });
+            if (again.session) {
+              oauthSession = again.session;
+              console.log(`🔄 [Proxy] Got fresh session for retry`);
+              continue;
             }
+            // Couldn't be read just now: try again later, not a dead grant.
+            if (again.transient) throw Object.assign(new Error(TRANSIENT_MESSAGE), { transient: true });
           }
 
           // "Invalid token" after retry means the refresh token in Supabase is
@@ -273,6 +311,7 @@ async function handler(req, res) {
 
     // Send an XRPC failure to the frontend in the established response shape.
     function sendXrpcError(xrpcError) {
+      if (xrpcError.transient) return res.status(503).json(transientBody());
       if (xrpcError.reauth) {
         return res.status(401).json({
           success: false,
@@ -300,7 +339,7 @@ async function handler(req, res) {
       // AppView the PDS forwards to.
       const status = xrpcError.status || xrpcError.statusCode;
       const isUpstreamFailure = !status || status >= 500;
-      if (isReadRequest && usingCustomAppView && !xrpcError.reauth && isUpstreamFailure) {
+      if (isReadRequest && usingCustomAppView && !xrpcError.reauth && !xrpcError.transient && isUpstreamFailure) {
         console.warn(`⚠️ [Proxy] AppView failed for ${xrpcMethod} (${status || 'network error'}); falling back to Bluesky AppView`);
         try {
           const data = await callWithTokenRetry(proxyTargetOf(BLUESKY_APPVIEW_PROXY));
@@ -328,3 +367,7 @@ module.exports = handler;
 module.exports.checkProxyCall = checkProxyCall;
 module.exports.proxyTargetOf = proxyTargetOf;
 module.exports.AGENT_METHODS = AGENT_METHODS;
+module.exports.spaceCallTimeoutMs = spaceCallTimeoutMs;
+module.exports.SPACE_CALL_TIMEOUT_MS = SPACE_CALL_TIMEOUT_MS;
+module.exports.ANSWER_BY_MS = ANSWER_BY_MS;
+module.exports.deps = deps;

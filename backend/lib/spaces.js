@@ -24,6 +24,8 @@
  *         -> listRepos           the authority's PDS, audience = the authority
  *         -> listRecords         each writer's own PDS, audience = that writer,
  *                                `collection=` each asked-for one in turn
+ *            (or getRecord        that writer's PDS, for one record, with an
+ *                                Atproto-Space-Want-Mac header)
  *
  *  3. The pure parts the check script asserts: did:key encoding, the signature
  *     base, the audience per method, the refusal codes, the scope grants a
@@ -390,6 +392,23 @@ async function credentialHeaders(entry, audience) {
   };
 }
 
+// The MAC a credentialed getRecord, getRepo, listRepoOps or getLatestCommit
+// must ask for (@atproto/space src/mac.ts; the alpha PDS answers 400
+// BadSpaceMac without it): an RFC 8941 dictionary naming the MAC type, its
+// version (1 for both types on this alpha) and a fresh P-256 did:key the host
+// derives the MAC's secret from. The MAC that comes back
+// (Atproto-Space-Mac) is not checked here: the backend only shows records,
+// as listRecords gives them with no MAC at all.
+const WANT_MAC_HEADER = 'atproto-space-want-mac';
+const RECORD_MAC_TYPE = 'atproto-space-record';
+const MAC_VERSION = 1;
+
+/** The Atproto-Space-Want-Mac value for `type` and a P-256 did:key, as @atproto/space#formatWantMacHeader writes it. */
+function wantMacHeader(type, keyShare) {
+  if (!/^did:key:z[1-9A-HJ-NP-Za-km-z]+$/.test(keyShare)) throw new Error('key_share must be a did:key');
+  return `type="${type}", ver=${MAC_VERSION}, key_share="${keyShare}"`;
+}
+
 /** A JWT's `exp` (seconds), or null. Read only to know when to re-mint; never trusted for access. */
 function jwtExp(jwt) {
   try {
@@ -714,18 +733,34 @@ function checkSpaceCall(nsid, { httpMethod, args, userDid } = {}) {
 
 const MAX_DIDS = 500;
 
-/** Pure: the read request, checked. `{ ok: true, … }` or `{ ok: false, error }`. */
+/**
+ * Pure: the read request, checked. `{ ok: true, space, type, authority,
+ * collections, dids, record }` (record null unless one record is asked for)
+ * or `{ ok: false, error }`.
+ */
 function validateReadRequest(body) {
   const b = body && typeof body === 'object' && !Array.isArray(body) ? body : null;
   if (!b) return { ok: false, error: 'A JSON body is required' };
   const parsed = parseAppSpace(typeof b.space === 'string' ? b.space.trim() : b.space);
   if (!parsed) return { ok: false, error: 'space must be a space of one of the app\'s types' };
-  const raw = Array.isArray(b.collections) ? b.collections : typeof b.collection === 'string' ? [b.collection] : null;
-  if (!raw || raw.length === 0) return { ok: false, error: 'At least one collection is required' };
   const allowed = readableCollections(parsed.type);
+  let record = null;
+  if (b.record !== undefined && b.record !== null) {
+    const r = b.record && typeof b.record === 'object' && !Array.isArray(b.record) ? b.record : null;
+    if (!r || !isDid(r.did) || !isRecordKey(r.rkey) || typeof r.collection !== 'string') {
+      return { ok: false, error: 'record must be { did, collection, rkey }' };
+    }
+    if (!allowed.includes(r.collection)) return { ok: false, error: 'A collection is not one this space type declares' };
+    record = { did: r.did, collection: r.collection, rkey: r.rkey };
+  }
+  const raw = Array.isArray(b.collections) ? b.collections : typeof b.collection === 'string' ? [b.collection] : record ? [record.collection] : null;
+  if (!raw || raw.length === 0) return { ok: false, error: 'At least one collection is required' };
   const collections = [...new Set(raw)];
   if (collections.some((c) => typeof c !== 'string' || !allowed.includes(c))) {
     return { ok: false, error: 'A collection is not one this space type declares' };
+  }
+  if (record && (collections.length !== 1 || collections[0] !== record.collection)) {
+    return { ok: false, error: 'With a record, collections names only its collection' };
   }
   let dids = null;
   if (b.dids !== undefined && b.dids !== null) {
@@ -733,8 +768,9 @@ function validateReadRequest(body) {
       return { ok: false, error: `dids must be at most ${MAX_DIDS} DIDs` };
     }
     dids = [...new Set(b.dids)];
+    if (record && !dids.includes(record.did)) return { ok: false, error: 'The record\'s did must be one of dids' };
   }
-  return { ok: true, space: parsed.spaceUri, type: parsed.type, authority: parsed.authority, collections, dids };
+  return { ok: true, space: parsed.spaceUri, type: parsed.type, authority: parsed.authority, collections, dids, record };
 }
 
 // ─── outbound requests ──────────────────────────────────────────────────────
@@ -1009,46 +1045,6 @@ function createRateLimiter({ max, windowMs, now = Date.now, maxKeys = 10_000 }) 
   };
 }
 
-// ─── restoring the session, as /oauth/proxy does ────────────────────────────
-
-const RESTORE_ATTEMPTS = 3;
-const RESTORE_WAIT_MS = 800; // after try n, wait 800·n ms (proxy.js, session.js)
-// A wait that would leave less than this before the deadline isn't started.
-const RESTORE_MIN_LEFT_MS = 2_000;
-
-/**
- * Restore the user's OAuth session the way api/oauth/proxy.js does: up to
- * three tries, 800 ms and then 1600 ms apart, since concurrent requests can
- * leave one of them with no session for a moment (a refresh another one is
- * making, a session read that failed). `restore(opts)` is the restore call
- * (`opts` is `{ fresh: true }` when `fresh`). Resolves:
- *   { session }          restored
- *   { missing: true }    every try found no session: sign in again (401
- *                        OAUTH_SESSION_MISSING, as the proxy answers)
- *   { transient: true }  a try threw, or the deadline left no time for the
- *                        next one: nothing says the session is over, so the
- *                        answer is a 503 to try again, never a sign-out
- */
-async function restoreWithRetry(
-  restore,
-  { fresh = false, attempts = RESTORE_ATTEMPTS, deadline = null, now = Date.now, sleep = (ms) => new Promise((r) => setTimeout(r, ms)) } = {}
-) {
-  let threw = false;
-  for (let i = 0; i < attempts; i++) {
-    try {
-      const session = await restore(fresh ? { fresh: true } : undefined);
-      if (session) return { session };
-    } catch {
-      threw = true;
-    }
-    if (i === attempts - 1) break;
-    const wait = RESTORE_WAIT_MS * (i + 1);
-    if (deadline != null && deadline - now() < wait + RESTORE_MIN_LEFT_MS) return { transient: true };
-    await sleep(wait);
-  }
-  return threw ? { transient: true } : { missing: true };
-}
-
 // ─── credentials and the assembled read ─────────────────────────────────────
 
 // A credential lives 600 s by default (3600 s at most). Reuse it until a
@@ -1239,11 +1235,11 @@ function createSpaceClient(deps = {}) {
     }
   }
 
-  /** A credentialed GET, signed for `audience`: one try, and the cached credential is left as it is. */
-  async function credentialedGet(rctx, url, audience) {
+  /** A credentialed GET, signed for `audience` (`extra`: more headers): one try, and the cached credential is left as it is. */
+  async function credentialedGet(rctx, url, audience, extra = null) {
     const entry = await rctx.current;
     const headers = await credentialHeaders(entry, audience);
-    return safeFetch(url, { headers: { ...headers, accept: 'application/json' } }, rctx.out);
+    return safeFetch(url, { headers: { ...extra, ...headers, accept: 'application/json' } }, rctx.out);
   }
 
   /**
@@ -1319,31 +1315,64 @@ function createSpaceClient(deps = {}) {
   // ─── one writer ───────────────────────────────────────────────────────────
   //
   // A writer reads one task per collection (listRecords with `collection=`),
-  // or a single unfiltered task, a page of each in turn. A page's records are
-  // held, then taken in order while they fit the writer's share of records and
-  // bytes; what doesn't fit waits for a later round. Every call comes out of the
-  // writer's share of the call budget.
+  // or a single unfiltered task: a page of each open one, then their records
+  // taken a record from each collection in turn while they fit the writer's
+  // share of records and bytes, so a heavy writer's entries never use up the
+  // share before their tracker or participant record is in. What doesn't fit
+  // waits for a later round. Every call comes out of the writer's share of
+  // the call budget.
 
   const newTask = (collection) => ({ collection, cursor: null, limit: LIST_RECORDS_LIMIT, pages: 0, held: [], at: 0, heldBytes: 0, ended: false, capped: false, lost: false });
   /** Every record of the task's collection is in the answer. */
   const complete = (t) => t.ended && !t.lost && t.at >= t.held.length;
 
-  /** Take a task's held records, in order, while they fit `share` (a writer's, or the read's pool). */
-  function take(rctx, w, t, share) {
-    while (t.at < t.held.length) {
-      const { record, size } = t.held[t.at];
-      if (share.recs < 1 || share.bytes < size) return false;
-      share.recs -= 1;
-      share.bytes -= size;
-      t.at += 1;
-      t.heldBytes -= size;
-      rctx.held -= size;
-      rctx.progress += 1;
-      w.records.push(record);
+  /**
+   * Take a writer's held records into `share` (the writer's, or the read's
+   * pool), a record from each of its collections in turn, each collection's
+   * in order; one that doesn't fit stops that collection, not the others.
+   * True when nothing is left held.
+   */
+  function takeTurns(rctx, w, share) {
+    let turn = w.tasks.filter((t) => t.at < t.held.length);
+    while (turn.length) {
+      const next = [];
+      for (const t of turn) {
+        const { record, size } = t.held[t.at];
+        if (share.recs < 1 || share.bytes < size) continue;
+        share.recs -= 1;
+        share.bytes -= size;
+        t.at += 1;
+        t.heldBytes -= size;
+        rctx.held -= size;
+        rctx.progress += 1;
+        w.records.push(record);
+        if (t.at < t.held.length) next.push(t);
+        else {
+          t.held = [];
+          t.at = 0;
+        }
+      }
+      turn = next;
     }
-    t.held = [];
-    t.at = 0;
-    return true;
+    return w.tasks.every((t) => t.at >= t.held.length);
+  }
+
+  /**
+   * Too much held across the read: let this writer's held records go, the
+   * largest collection first, until it is under MAX_HELD_BYTES. The cursor is
+   * past them, so each of those collections ends here for this writer.
+   */
+  function letGo(rctx, w) {
+    for (const t of [...w.tasks].sort((a, b) => b.heldBytes - a.heldBytes)) {
+      if (rctx.held <= MAX_HELD_BYTES) return;
+      if (t.at >= t.held.length) continue;
+      rctx.held -= t.heldBytes;
+      t.held = [];
+      t.at = 0;
+      t.heldBytes = 0;
+      t.capped = true;
+      t.lost = true;
+    }
   }
 
   function fail(w, code) {
@@ -1351,7 +1380,10 @@ function createSpaceClient(deps = {}) {
     w.cut = false;
   }
 
-  /** One page of one of a writer's collections. True to go on with the writer; false once it stopped (cut short or failed). */
+  /**
+   * One page of one of a writer's collections, held (drainWriter takes it).
+   * True to go on with the writer; false once it stopped (cut short or failed).
+   */
   async function readPage(rctx, w, t) {
     if (t.pages >= MAX_RECORD_PAGES) {
       t.capped = true;
@@ -1430,29 +1462,18 @@ function createSpaceClient(deps = {}) {
       t.heldBytes += size;
       rctx.held += size;
     }
-    if (take(rctx, w, t, w)) return true;
-    w.cut = true;
-    if (rctx.held > MAX_HELD_BYTES) {
-      // Too much waiting across the read: let these go. The cursor is past
-      // them, so this collection ends here for this writer.
-      rctx.held -= t.heldBytes;
-      t.held = [];
-      t.at = 0;
-      t.heldBytes = 0;
-      t.capped = true;
-      t.lost = true;
-    }
-    return false;
+    return true;
   }
 
-  /** Read a writer as far as its share goes: what is held first, then a page of each open collection in turn. */
+  /**
+   * Read a writer as far as its share goes: what is held first, then a page
+   * of each open collection, their records taken in turn, and again.
+   */
   async function drainWriter(rctx, w) {
     w.cut = false;
-    for (const t of w.tasks) {
-      if (!take(rctx, w, t, w)) {
-        w.cut = true;
-        return;
-      }
+    if (!takeTurns(rctx, w, w)) {
+      w.cut = true;
+      return;
     }
     if (!w.pds) {
       if (rctx.expired()) {
@@ -1478,8 +1499,100 @@ function createSpaceClient(deps = {}) {
     for (;;) {
       const open = w.tasks.filter((t) => !t.ended && !t.capped);
       if (!open.length) return;
-      for (const t of open) if (!(await readPage(rctx, w, t))) return;
+      let going = true;
+      for (const t of open) {
+        if (!(await readPage(rctx, w, t))) {
+          going = false;
+          break;
+        }
+      }
+      if (!takeTurns(rctx, w, w)) {
+        if (!w.failure) w.cut = true;
+        if (rctx.held > MAX_HELD_BYTES) letGo(rctx, w);
+        return;
+      }
+      if (!going) return;
     }
+  }
+
+  // ─── one record ───────────────────────────────────────────────────────────
+
+  /**
+   * One record of one writer: com.atproto.space.getRecord on their PDS, with
+   * the credential (audience = that writer, as listRecords) and the
+   * Atproto-Space-Want-Mac header the alpha requires of it, a new key_share
+   * each time. Resolves { record } (null when the host says the record or the
+   * repo isn't there, a definite no) or { failure } with a READ_FAILURE_CODES
+   * code, mapped as a listRecords page's would be.
+   */
+  async function readOneRecord(rctx, { did, collection, rkey }) {
+    if (rctx.expired()) return { failure: 'timeout' };
+    let pds = cachedPds(did);
+    if (!pds) {
+      try {
+        pds = await resolvePds(did, rctx.out);
+      } catch (err) {
+        if (!(err instanceof OutboundError)) throw err;
+        return { failure: err.code === 'timeout' ? 'timeout' : err.code === 'budget' ? 'budget' : 'unresolved' };
+      }
+    }
+    const url = new URL(`${pds}/xrpc/com.atproto.space.getRecord`);
+    url.searchParams.set('space', rctx.space);
+    url.searchParams.set('repo', did);
+    url.searchParams.set('collection', collection);
+    url.searchParams.set('rkey', rkey);
+    const keyShare = (await newCredentialKey(subtle)).did;
+    let res;
+    try {
+      res = await credentialedGet(rctx, url.href, did, { [WANT_MAC_HEADER]: wantMacHeader(RECORD_MAC_TYPE, keyShare) });
+    } catch (err) {
+      if (!(err instanceof OutboundError)) throw err;
+      const code = { timeout: 'timeout', 'too-large': 'too-large', budget: 'budget' }[err.code] || 'unreachable';
+      return { failure: code };
+    }
+    rctx.progress += 1;
+    if (!res.ok) {
+      const error = res.json?.error;
+      if (error === 'RecordNotFound' || error === 'RepoNotFound') return { record: null };
+      return { failure: res.status === 401 || res.status === 403 ? 'refused' : res.status >= 500 ? 'unreachable' : 'error' };
+    }
+    const value = res.json?.value;
+    if (!value || typeof value !== 'object' || Array.isArray(value)) return { failure: 'bad-response' };
+    const record = {
+      uri: `${rctx.space}/${did}/${collection}/${rkey}`,
+      did,
+      collection,
+      rkey,
+      cid: typeof res.json.cid === 'string' ? res.json.cid : null,
+      value,
+    };
+    if (Buffer.byteLength(JSON.stringify(record)) > MAX_RECORD_BYTES) return { failure: 'too-large' };
+    return { record };
+  }
+
+  /**
+   * The answer for one record, in the read's usual shape. Read only from a
+   * writer the authority lists (after the roster, for a hosted group) or the
+   * app group's owner; anyone else holds nothing in the space. A writer list
+   * cut short before them can't say, so they are named 'truncated'.
+   */
+  async function readRecordAnswer(rctx, { space, record, listed, writers, allowed, unknown }) {
+    const { did, collection } = record;
+    const records = [];
+    const failures = [];
+    if (allowed) {
+      // Something unexpected is that writer's 'error', as in a list read (runRound).
+      const got = await readOneRecord(rctx, record).catch((err) => {
+        if (err instanceof SpaceRefusal) throw err;
+        return { failure: 'error' };
+      });
+      if (got.failure) failures.push({ did, code: got.failure, collections: [collection] });
+      else if (got.record) records.push(got.record);
+    } else if (unknown) {
+      failures.push({ did, code: 'truncated', collections: [collection] });
+    }
+    const truncated = failures.some((f) => f.code === 'truncated' || f.code === 'budget');
+    return { space, records, writers, partial: failures.length > 0, truncated, failures, writersTruncated: listed.truncated };
   }
 
   // ─── the writers together ─────────────────────────────────────────────────
@@ -1535,7 +1648,9 @@ function createSpaceClient(deps = {}) {
    * MAX_RECORDS and MAX_RECORD_BYTES are split into equal shares, so how fast
    * a host answers never decides whose records come back, and the same space
    * reads the same way each time. Writers the budget has no room for at all
-   * (a page of each collection) are the last in DID order, and named. Then up
+   * (their DID document unless cached, and a page of each collection), taken
+   * in DID order, are named 'budget': the last ones, though a later writer
+   * whose PDS is cached can still fit after an earlier one didn't. Then up
    * to MAX_TOPUP_ROUNDS rounds hand what the others left to the writers cut
    * short, equally; at the end, records already fetched go in, in DID order,
    * while they fit. Whoever is still short is named 'truncated'.
@@ -1592,7 +1707,7 @@ function createSpaceClient(deps = {}) {
         if (rctx.progress === before) break;
       }
       // What is already here and still fits goes in, writer by writer.
-      for (const w of writers) for (const t of w.tasks) take(rctx, w, t, rctx.pool);
+      for (const w of writers) takeTurns(rctx, w, rctx.pool);
     }
 
     const byDid = new Map(writers.map((w) => [w.did, w]));
@@ -1624,12 +1739,14 @@ function createSpaceClient(deps = {}) {
    *                READ_DEADLINE_MS from now). Writers not finished by then
    *                are named 'timeout' and the rest comes back.
    *   signal       stops it sooner, the same way
+   *   record       { did, collection, rkey }: that one record only, through
+   *                getRecord (readRecordAnswer), after the same checks
    * Resolves { space, records, writers, partial, truncated, failures,
    * writersTruncated }, or { space, refused } when the space can't be read.
    * `writersTruncated`: the authority listed more writers than are read.
    */
   async function readSpace(session, userDid, space, opts = {}) {
-    const { collections, dids = null, allowWriter = null, alsoRead = [] } = opts;
+    const { collections, dids = null, allowWriter = null, alsoRead = [], record = null } = opts;
     const deadline = Number.isFinite(opts.deadline) ? opts.deadline : now() + READ_DEADLINE_MS;
     const clock = deadlineClock(deadline, { now, external: opts.signal || null });
     const rctx = {
@@ -1651,6 +1768,13 @@ function createSpaceClient(deps = {}) {
       if (allowWriter) writers = writers.filter(allowWriter);
       const writerSet = new Set(writers);
       const extra = new Set((alsoRead || []).filter((d) => !allowWriter || allowWriter(d)));
+      if (record) {
+        // `dids` narrows here too (validateReadRequest already asks that it names the record's did).
+        const asked = !dids || dids.includes(record.did);
+        const allowed = asked && (writerSet.has(record.did) || extra.has(record.did));
+        const unknown = asked && !allowed && listed.truncated && (!allowWriter || allowWriter(record.did));
+        return await readRecordAnswer(rctx, { space, record, listed, writers, allowed, unknown });
+      }
       const read = [...new Set(dids ? dids.filter((d) => writerSet.has(d) || extra.has(d)) : writers)].sort();
       rctx.wanted = new Set(collections);
 
@@ -1704,6 +1828,9 @@ module.exports = {
   publicKeyFromDidKey,
   newCredentialKey,
   credentialHeaders,
+  wantMacHeader,
+  WANT_MAC_HEADER,
+  RECORD_MAC_TYPE,
   signatureBase,
   jwtExp,
   audienceFor,
@@ -1732,7 +1859,6 @@ module.exports = {
   createRateLimiter,
   pooled,
   spacesRefusedKey,
-  restoreWithRetry,
   // time
   timeoutReason,
   anySignal,

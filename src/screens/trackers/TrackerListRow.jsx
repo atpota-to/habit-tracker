@@ -14,6 +14,9 @@ import { rowReading } from '../../utils/boardTiles.js'
 import { TrackerGlyph } from '../shared/TrackerGlyph.jsx'
 import { colorIdOf } from '../../utils/trackerGlyph.js'
 import { closedLockOf, heldRowOf } from '../../utils/spacesView.js'
+import { groupRowFor, useSpaces } from '../../state/spaceStore.js'
+import { spaceOf, useConnectionNote } from '../../state/trackerStore.js'
+import { connectionNoteWords } from '../tracker/settings/connectionNote.js'
 
 // The word on a "sheet" action (D4): Rate a rating, Note a list, else Log.
 function sheetWord(tracker) {
@@ -31,7 +34,13 @@ export function stopWithToast() {
 export default function TrackerListRow({ tracker, entries, now, ctx, running, liveSeconds = 0, as }) {
   const tap = useOneTap(tracker)
   const name = tracker.value?.name || 'Untitled'
-  const reading = rowReading(tracker, entries, { now, ctx, running, liveSeconds })
+  // In a space, the reading says where it is by its group's row (spacesView#spaceRowWord).
+  const sp = useSpaces()
+  const space = spaceOf(tracker)
+  const group = space ? groupRowFor(space, sp) : null
+  // A connection that isn't counting says so in the figure's place (connectionNote.js).
+  const noted = connectionNoteWords(useConnectionNote(tracker.uri), tracker.value?.connection)
+  const reading = rowReading(tracker, entries, { now, ctx, running, liveSeconds, group, noted })
   // One in a space this session can't write (the store's `held`): its group
   // closed to you, said in place of the reading and with no one-tap action
   // (its page says why); or shown as this device last had it, which the

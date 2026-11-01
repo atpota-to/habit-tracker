@@ -11,6 +11,7 @@
 // "league"), durations read "1h 06m", sentence case, no em dashes.
 
 import { formatNum } from './format.js'
+import { readingOf } from './groups.js'
 import { formatDurationPadded } from './duration.js'
 
 const MS_DAY = 86400000
@@ -79,11 +80,11 @@ export function challengeWindow(v, now = new Date()) {
  * "42,750 of 0 ml", a reading divided by nothing.
  */
 export function heroReading(status, fmt = formatNum) {
-  const cur = Number(status?.current)
-  const tgt = Number(status?.target)
-  if (Number.isFinite(cur) && Number.isFinite(tgt) && tgt > 0)
-    return { big: `${fmt(cur)} of ${fmt(tgt)}`, unit: status.unit || '', paired: true }
-  if (Number.isFinite(cur)) return { big: fmt(cur), unit: status.unit || '', paired: false }
+  // Nothing logged yet is `current: null` (goals.js), never 0: no reading.
+  const cur = readingOf(status?.current)
+  const tgt = readingOf(status?.target)
+  if (cur != null && tgt != null && tgt > 0) return { big: `${fmt(cur)} of ${fmt(tgt)}`, unit: status.unit || '', paired: true }
+  if (cur != null) return { big: fmt(cur), unit: status.unit || '', paired: false }
   return { big: null, unit: '', paired: false }
 }
 
@@ -102,13 +103,14 @@ export function readingText(status, fmt = formatNum) {
  */
 export function paceLine(status, lifecycle, win, fmt = formatNum) {
   if (!status || status.indeterminate) return null
-  const cur = Number(status.current)
-  if (lifecycle === 'ended') return Number.isFinite(cur) ? `Ended, final ${fmt(cur)}` : 'Ended'
+  // No reading (nothing logged: `current: null`) is no figure, never 0.
+  const cur = readingOf(status.current)
+  if (lifecycle === 'ended') return cur != null ? `Ended, final ${fmt(cur)}` : 'Ended'
   if (lifecycle === 'upcoming') return null
   if (status.met) return 'Goal met'
-  const tgt = Number(status.target)
+  const tgt = readingOf(status.target)
   const cumulative = (status.type === 'reach' && status.direction !== 'decrease') || status.type === 'project'
-  if (!cumulative || !Number.isFinite(cur) || !Number.isFinite(tgt) || tgt <= 0) return null
+  if (!cumulative || cur == null || tgt == null || tgt <= 0) return null
   if (!win?.totalDays) return null
   const projection = (cur / Math.max(1, win.daysElapsed)) * win.totalDays
   const perDay = Math.max(0, tgt - cur) / Math.max(1, win.daysLeft)

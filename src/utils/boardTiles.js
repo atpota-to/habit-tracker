@@ -29,6 +29,7 @@ import { resolveMilestones, stepsInOrder } from './project.js'
 import { lastSession } from './dataset.js'
 import { matchRecord, recordLine } from './game.js'
 import { visibilityOf, rowWords, goalScopeOf, latestPerDay, scopeWords, listWords } from './trackerPage.js'
+import { spaceRowWord } from './spacesView.js'
 
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`
 const withUnit = (s, unit) => `${s}${unit ? ` ${unit}` : ''}`
@@ -402,18 +403,26 @@ export function tileModel(tracker, entries = [], { now = new Date(), weekOffset 
 /**
  * The line under a tracker's name in a list row (D4): a figure with its unit
  * and its scope, then who can see it when that is not public ("Not rated
- * yet · off your profile").
+ * yet · off your profile"; in a space, where it is: "· private group").
  *
- * @param {{ now?: Date, ctx?: object, running?: object|null, liveSeconds?: number }} [opts]
+ * @param {{ now?: Date, ctx?: object, running?: object|null, liveSeconds?: number, group?: object|null, noted?: { row: string }|null }} [opts]
+ *   `group`: spaceStore's row for a space tracker's group (groupRowFor), so
+ *   a group host's group opened to anyone reads "open to anyone"; `noted`:
+ *   a connected tracker's note words (tracker/settings/connectionNote.js
+ *   #connectionNoteWords) while it isn't counting, said in the figure's place
  */
-export function rowReading(tracker, entries = [], { now = new Date(), ctx, running = null, liveSeconds = 0 } = {}) {
+export function rowReading(tracker, entries = [], { now = new Date(), ctx, running = null, liveSeconds = 0, group = null, noted = null } = {}) {
   const v = tracker?.value || {}
-  const base = rowFigure(tracker, entries, { now, ctx, running, liveSeconds })
+  // A connection that isn't counting (`noted`): its words, never a figure
+  // that would read a 0 as fact (rule 9).
+  const base = noted?.row || rowFigure(tracker, entries, { now, ctx, running, liveSeconds })
   const bits = [base]
   if (hasConnection(tracker)) bits.push('automatic')
   const vis = visibilityOf(tracker)
   if (vis.kind === 'off-profile') bits.push('off your profile')
-  else if (vis.kind === 'space') bits.push('private space')
+  // In a space, by where it is (spacesView#spaceRowWord: your private space,
+  // a private group, or a group opened to anyone; `group` is its row).
+  else if (vis.kind === 'space') bits.push(spaceRowWord(tracker, group))
   if (v.archivedAt) return `Archived ${shortDate(String(v.archivedAt).slice(0, 10)) || ''}`.trim()
   return bits.filter(Boolean).join(' · ')
 }

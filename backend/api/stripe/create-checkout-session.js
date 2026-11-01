@@ -18,6 +18,15 @@
  * for an account Stripe already knows reuses that customer, so Manage reaches
  * every subscription it has. A row that can't be read refuses checkout too.
  *
+ * The webhook can land after the person is back in the app, so the row alone
+ * can't tell: each checkout records its Checkout Session on the row
+ * (stripe_checkout_session, sql/025), and the next one settles it first
+ * (lib/stripe#settlePriorCheckout): paid for a subscription that still pays
+ * is refused, still open is expired so only the new one can be paid, and
+ * one Stripe can't be asked about refuses checkout until it can. Two
+ * checkouts at once record only one session (a compare-and-set); the other's
+ * is expired before anyone sees it.
+ *
  * Every answer to a form POST is a 303: to Stripe, or back to the app's
  * Settings with what went wrong (lib/stripe#supportResponder); a Bearer caller
  * gets JSON instead.
@@ -29,6 +38,8 @@ const {
   getStripe,
   getSupporter,
   priceIdForPlan,
+  recordCheckoutSession,
+  settlePriorCheckout,
   subscriptionStillPaying,
   supportResponder,
   PLAN_ENV,
@@ -111,6 +122,18 @@ module.exports = async (req, res) => {
       console.warn(`⚠️ ${validation.userDid}'s row tracks ${row.stripe_subscription}, which Stripe says has ended; checkout goes on.`);
     }
 
+    // The checkout opened last for this account, whose webhook may not have
+    // landed yet: paid and still paying is a supporter; still open, it is
+    // closed so it can't be paid beside this one.
+    const prior = (row && row.stripe_checkout_session) || null;
+    const settled = await settlePriorCheckout(stripe, prior);
+    if (settled === 'paying') {
+      return answer.already('This account already has an active supporter subscription.');
+    }
+    if (settled === 'unknown') {
+      return fail(503, 'unavailable', 'Could not check this account\'s last checkout. Try again.');
+    }
+
     // Metadata rides on both the session and the subscription so the webhook can
     // recover the DID from whichever object it receives.
     const metadata = {
@@ -142,6 +165,25 @@ module.exports = async (req, res) => {
       }
     }
     if (!session) session = await stripe.checkout.sessions.create(params);
+
+    // Recorded before anyone has its address, or never handed out: a session
+    // this account's next checkout can't find could be its second subscription.
+    let recorded;
+    try {
+      recorded = await recordCheckoutSession(validation.userDid, { exists: !!row, prior }, session.id);
+    } catch (error) {
+      console.error(`❌ Couldn't record checkout ${session.id} for ${validation.userDid} (is sql/025 applied?):`, error.message);
+      recorded = 'failed';
+    }
+    if (recorded !== 'recorded') {
+      try {
+        await stripe.checkout.sessions.expire(session.id);
+      } catch (error) {
+        console.warn(`⚠️ Could not expire unrecorded checkout ${session.id}: ${error.message}`);
+      }
+      if (recorded === 'lost') console.warn(`⚠️ Another checkout for ${validation.userDid} was recorded first; ${session.id} expired.`);
+      return fail(503, 'unavailable', 'Could not start checkout. Try again.');
+    }
 
     res.redirect(303, session.url);
   } catch (error) {

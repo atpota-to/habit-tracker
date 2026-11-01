@@ -40,8 +40,15 @@
 --      deactivated, remembers the ones that can come back, and re-reads that
 --      repo from its PDS when the account is active again. A deleted account
 --      also loses its check-in reminders (024's push tables).
+--   7. trackerapp_supporters.stripe_checkout_session: the Checkout Session
+--      the backend opened last for the account, so a second checkout made
+--      before the first one's webhook lands can find it in Stripe and be
+--      refused (backend/api/stripe/create-checkout-session.js). Service role
+--      only, like the other Stripe ids (section 1).
 --
--- DEPLOY ORDER: apply this BEFORE shipping the frontend that reads
+-- DEPLOY ORDER: apply this BEFORE deploying the backend's supporter checkout
+-- (it records each Checkout Session in section 7's column and refuses to
+-- open one it couldn't record), BEFORE shipping the frontend that reads
 -- trackerapp_feed_entries and orders standings by `score`, and before
 -- redeploying the consumer (it calls trackerapp_purge_accounts with three
 -- arguments and reads and clears trackerapp_inactive_accounts by did and
@@ -411,3 +418,11 @@ BEGIN
   END IF;
 END
 $$;
+
+
+-- ── 7. trackerapp_supporters.stripe_checkout_session ─────────────────────────
+-- Written by checkout on the account's row (making an inactive row when there
+-- is none yet), read back by the next checkout. Not granted to anon or
+-- authenticated: section 1 grants them `did` and `status` only.
+ALTER TABLE trackerapp.trackerapp_supporters
+  ADD COLUMN IF NOT EXISTS stripe_checkout_session TEXT;

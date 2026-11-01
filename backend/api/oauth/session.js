@@ -22,6 +22,12 @@
  *                   spacesWildcard are null, not false, since a failed read is
  *                   not "no space grant", and spacesRefused isn't looked up
  *
+ * The OAuth session is restored through lib/restore.js (three tries). None
+ * after every try answers 200 with `oauthSessionMissing: true` (the frontend
+ * asks to sign in again); one that couldn't be read just now answers 503
+ * VALIDATION_TRANSIENT_ERROR, as a session store that couldn't be asked does
+ * (the frontend keeps the saved session and asks again).
+ *
  * `buildCapabilities` is pure and exported for backend/scripts/check-spaces.mjs;
  * the other requires are lazy.
  */
@@ -72,7 +78,7 @@ function buildCapabilities({ spacesEnabled, grantedScope, userDid, groupHosts = 
 async function handler(req, res) {
   const oauthClient = require('../../lib/oauth-client');
   const { frontendSessionStore, stateStore } = require('../../lib/oauth-storage');
-  const { restoreSessionWithRetry } = require('../../lib/restore');
+  const { restoreWithRetry, restorerFor, transientBody } = require('../../lib/restore');
   const { Agent } = require('@atproto/api');
 
   // Handle CORS preflight
@@ -139,7 +145,15 @@ async function handler(req, res) {
     // Try to restore the OAuth session with retry (lib/restore.js).
     // Concurrent requests cause refresh token rotation races — a retry after
     // a delay lets us read the winning request's fresh tokens from Supabase.
-    let oauthSession = await restoreSessionWithRetry(oauthClient, userDid, { label: 'Session' });
+    // None after every try: oauthSessionMissing below. One that couldn't be
+    // read just now says nothing either way: a 503 to ask again, as when the
+    // session store couldn't be asked.
+    const restored = await restoreWithRetry(restorerFor(oauthClient, userDid), { label: 'Session' });
+    if (restored.transient) {
+      console.warn(`⚠️ [Session] OAuth session for ${userDid} couldn't be restored just now`);
+      return res.status(503).json(transientBody({ authenticated: false }));
+    }
+    let oauthSession = restored.session || null;
 
     // Get full profile info if we have an OAuth session.
     // The profile fetch can fail with "Invalid token" if a concurrent request

@@ -21,6 +21,26 @@
   white-space: nowrap;
 }
 
+/* Held changes are a sentence that lasts (syncStore#heldWords): never cut
+   short. They wrap, top-aligned beside the dot, and the pill takes a shape
+   that holds a second line. Wherever it sits it is no wider than its row
+   (Screen.jsx#BackWithSync in a back row). */
+.status[data-held] {
+  align-items: flex-start;
+  max-width: 100%;
+}
+
+.status[data-held] .words {
+  overflow: visible;
+  text-overflow: clip;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.status[data-held] .dot {
+  margin-top: calc((var(--lh-caption) - 8px) / 2);
+}
+
 .dot {
   flex: none;
   width: 8px;
@@ -42,6 +62,13 @@
   padding: 0 10px;
   border-radius: var(--r-full);
   background: var(--fill);
+}
+
+/* Held words on a phone: a rounded box rather than a pill, padded for the
+   lines it wraps to. */
+.phone[data-held] {
+  padding-block: 7px;
+  border-radius: var(--r-chip);
 }
 
 /* On the check-in page (the dark surface in light, the raised one in dark). */

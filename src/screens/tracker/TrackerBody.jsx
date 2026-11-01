@@ -31,7 +31,7 @@ import { bestByName, bestPerField, lastSession } from '../../utils/dataset.js'
 import { finishByWords } from '../../utils/projectSteps.js'
 import { hasConnection } from '../../utils/connection.js'
 import { sourceOf } from '../../utils/connectionForm.js'
-import { connectionNoteWords } from './settings/connectionNote.js'
+import { connectionNoteWords, notedHero } from './settings/connectionNote.js'
 import History from './History.jsx'
 import TimeParts, { TimeTop } from './time/TimeParts.jsx'
 import GameParts, { GameTop } from './game/GameParts.jsx'
@@ -44,7 +44,9 @@ const VIS_ICON = { public: Icons.globe, 'off-profile': Icons.eyeOff, space: Icon
 
 /** The inspector's figure (DD3): "This week", "14.1 of 20 km", the bar, the note. */
 export function TrackerFigure({ tracker, entries, now, ctx, liveSeconds }) {
-  const h = heroModel(tracker, entries, { now, ctx, liveSeconds })
+  // A connection that isn't counting: no figure, its words (connectionNote.js#notedHero).
+  const noted = connectionNoteWords(useConnectionNote(tracker.uri), tracker.value?.connection)
+  const h = notedHero(heroModel(tracker, entries, { now, ctx, liveSeconds }), noted)
   return (
     <div className={s.fig} data-label={colorIdOf(tracker)}>
       {h.label && <span className={s.figLabel}>{h.label}</span>}
@@ -115,8 +117,9 @@ function AboutRows({ tracker, editable }) {
   const sp = useSpaces()
   const space = spaceOf(tracker)
   const group = groupKindOf(space) ? groupRowFor(space, sp) || { kind: groupKindOf(space) } : null
-  // Its last catch-up couldn't count (useConnectionNote): said on the Counts row; settings say why.
-  const noted = connectionNoteWords(useConnectionNote(tracker.uri), tracker.value?.connection)
+  // A connection that isn't counting is said once, by the head above these
+  // rows (the page's hero, the inspector's figure: notedHero), never again
+  // on the Counts row (spec §7, one fact, one place); its settings say why.
   const asked = askedIn(tracker, config?.value?.checkins || [])
   const goal = goalRowWords(tracker)
   // A group host's group its admins opened to anyone isn't private: the row says who can (the note keeps its lead).
@@ -145,7 +148,6 @@ function AboutRows({ tracker, editable }) {
           <ListRow
             size="md"
             title="Counts"
-            subtitle={noted?.row || undefined}
             value={sourceOf(tracker.value.connection.collection).name}
             {...link(trackerSettingsPath(tracker.uri, 'connection'))}
           />
@@ -175,7 +177,10 @@ function AboutRows({ tracker, editable }) {
 
 function NumberWeek({ tracker, entries, now, headingLevel }) {
   const rows = weekStats(tracker, entries, now)
-  if (!rows.length) return null
+  // A connection that isn't counting has no week to state ("0 artists",
+  // "0 of 7" would read as fact, rule 9): the head and the Counts row say why.
+  const noted = useConnectionNote(tracker.uri)
+  if (!rows.length || noted) return null
   return (
     <Section title="This week" headingLevel={headingLevel}>
       <List label="This week in figures">

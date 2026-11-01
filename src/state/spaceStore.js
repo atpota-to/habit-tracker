@@ -134,6 +134,10 @@ let state = {
   // session (deleteMyData's clear came back): the tracker store drops what
   // it still holds or has queued for that space (interface item 3).
   cleared: {},
+  // uri -> when (ms) a clear of your own records there went out, while it is
+  // out (deleteMyData): the tracker store sends nothing into that space
+  // meanwhile, and deletes again what a put it had in flight wrote.
+  clearing: {},
   // uri -> true for each group link you said to open this session (useGroup's
   // confirm, or a record's link in a group: confirmSpaceLink).
   opened: {},
@@ -621,6 +625,7 @@ export function resetSpaces({ forgetCache = false } = {}) {
     lookup: false,
     visits: {},
     cleared: {},
+    clearing: {},
     opened: {},
     busy: false,
     error: null,
@@ -1198,12 +1203,14 @@ export async function deleteGroup(space) {
 /**
  * Delete everything of yours in a group that's no longer open to you (your
  * own repo there: com.atproto.space.clearRecords). NET. The caller says how
- * much goes first, from the tracker store's own records there. Once the
- * clear comes back, `cleared[space]` says when (interface item 3: the
- * tracker store drops what it holds and has queued for that space, so no
- * queued write puts a deleted record back) and the space is read again
- * (`dataEpoch`). Your PDS still lists the group afterwards (it lists a
- * space you've written to for good).
+ * much goes first, from the tracker store's own records there. While the
+ * clear is out, `clearing[space]` says since when (the tracker store holds
+ * its writes into the space, and undoes a put that may land after the
+ * clear). Once the clear comes back, `cleared[space]` says when (interface
+ * item 3: the tracker store drops what it holds and has queued for that
+ * space, so no queued write puts a deleted record back) and the space is
+ * read again (`dataEpoch`), in the same set. Your PDS still lists the group
+ * afterwards (it lists a space you've written to for good).
  */
 export async function deleteMyData(space) {
   if (!agent || !did || !space || !groupKindOf(space)) return false
@@ -1212,13 +1219,22 @@ export async function deleteMyData(space) {
     return false
   }
   const g = gen
+  // While the clear is out (`clearing`), nothing new goes into the space.
+  const notClearing = () => {
+    const { [space]: _gone, ...rest } = state.clearing
+    return rest
+  }
+  set({ clearing: { ...state.clearing, [space]: Date.now() } })
   try {
     await spaces.clearMySpaceRecords(agent, space, did)
     if (g !== gen) return false
-    set({ cleared: { ...state.cleared, [space]: Date.now() }, dataEpoch: state.dataEpoch + 1 })
+    set({ cleared: { ...state.cleared, [space]: Date.now() }, clearing: notClearing(), dataEpoch: state.dataEpoch + 1 })
     return true
   } catch {
-    if (g === gen) pushToast('Couldn’t delete it. Try again.', 'error')
+    if (g === gen) {
+      set({ clearing: notClearing() })
+      pushToast('Couldn’t delete it. Try again.', 'error')
+    }
     return false
   }
 }

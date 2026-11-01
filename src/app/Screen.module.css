@@ -26,6 +26,26 @@
   padding-bottom: var(--s-10);
 }
 
+/* A back row's lead (BackWithSync): the back link, then the sync words at
+   the row's right. It takes the row's free width (the page's own back
+   actions keep theirs), and the words wrap onto a line of their own under
+   the link when they don't fit beside it, never wider than the row. */
+.backLead {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: var(--s-2);
+  row-gap: var(--s-1);
+}
+
+.backSync {
+  min-width: 0;
+  max-width: 100%;
+  margin-left: auto;
+}
+
 .phoneOnly {
   display: inline-flex;
   min-width: 0;

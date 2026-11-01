@@ -21,7 +21,10 @@
 // can't be read (spaces off here, someone's own private space, offline, not
 // a member, a lapsed sign-in, gone) the page says which, in one line; a
 // read that didn't answer is an error with Try again, and offline it reads
-// again once back online (useRemoteRecord, useSpaceRecord). A member's
+// again once back online (useRemoteRecord, useSpaceRecord). A link into a
+// group that isn't one of yours asks first, reading nothing until Open it
+// (screens/shared/SpaceLinkConfirm: reading it tells whoever runs the group
+// who you are), as the group's own page does. A member's
 // tracker in one of your groups is reached from the group's standings, so
 // its way back is the group (by name), not the member's
 // public profile, which never lists it. On a phone the sync words (spec
@@ -46,7 +49,7 @@
 import { useEffect, useId, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { Button, Empty, Icons, List, ListRow, Menu, PageBody, PrivacyNote, SolidHero, SolidPanel } from '../../ui'
-import { Screen, ScreenHeader } from '../../app/Screen.jsx'
+import { BackWithSync, Screen, ScreenHeader, carriesSync } from '../../app/Screen.jsx'
 import SyncStatus from '../../app/SyncStatus.jsx'
 import { FRIENDS_PATH, groupPagePath, profilePath, trackerPath, useBack, usePublicBack } from '../../app/nav.js'
 import { copyTracker, getDefaultVisibility, unblockUser, useTrackers } from '../../state/trackerStore.js'
@@ -64,7 +67,7 @@ import { TRACKER_COLLECTIONS } from '../../services/trackerService.js'
 import { SPACE_COPY, spaceAcceptsCollection } from '../../constants/spaces.js'
 import { splitAtUri } from '../../utils/permalinks.js'
 import { groupKindOf, parseSpaceUri, spaceOfUri } from '../../utils/spaceUri.js'
-import { groupPrivacyLead, remoteSpaceWhy } from '../../utils/spacesView.js'
+import { groupPrivacyLead, remoteSpaceWhy, trackerVisibility } from '../../utils/spacesView.js'
 import { foreignCopy, goalRowWords } from '../../utils/trackerPage.js'
 import { INPUT_WORDS } from '../../utils/goalText.js'
 import { personWords } from '../../utils/moderation.js'
@@ -73,6 +76,7 @@ import { reportItem } from '../moderation/items.jsx'
 import { useModeration } from '../profile/Moderation.jsx'
 import { TrackerGlyph } from '../shared/TrackerGlyph.jsx'
 import MissingRecord, { madeState } from '../shared/MissingRecord.jsx'
+import SpaceLinkConfirm from '../shared/SpaceLinkConfirm.jsx'
 import TrackerSkeleton from './TrackerSkeleton.jsx'
 import { TRACK_TOO_WAITS } from '../friends/trackToo.js'
 import { useOwnRecords } from '../../hooks/useOwnRecords.js'
@@ -169,6 +173,10 @@ export default function RemoteTracker({ uri }) {
     )
   }
 
+  // A member's tracker in a group that isn't one of yours, from a link:
+  // nothing of the group is read until you say to (SpaceLinkConfirm).
+  if (space && priv.status === 'confirm') return <SpaceLinkConfirm name="tracker" uri={space} back={back} onOpen={priv.open} />
+
   if (!showable || blockHeld || blockFailed) {
     const loading = status === 'loading' || status === 'idle' || blockHeld
     // Why, in one line (spec §10.5): offline it waits and reads again once
@@ -181,7 +189,7 @@ export default function RemoteTracker({ uri }) {
     const titles = { offline: 'This tracker needs a connection', failed: 'This tracker didn’t load', gone: space ? 'This tracker can’t be shown' : 'This tracker is gone' }
     let line = 'It may have been deleted, or the link is wrong.'
     if (blockFailed) line = why === 'offline' ? 'It opens once you’re back online.' : undefined // else MissingRecord's own line
-    else if (space) line = remoteSpaceWhy(reason)
+    else if (space) line = remoteSpaceWhy(reason, { group: !!groupKindOf(space) })
     else if (why === 'offline') line = 'It opens once you’re back online.'
     else if (why === 'failed') line = 'Its owner’s server didn’t answer. Try again in a moment.'
     else if (status === 'ready') line = 'It isn’t a kind of tracker this app can show.'
@@ -256,11 +264,11 @@ export default function RemoteTracker({ uri }) {
       <div className={s.page}>
         <SolidHero
           color={colorIdOf(tracker)}
-          back={back}
+          back={!signedOut && phone && carriesSync(back) ? <BackWithSync back={back} surface="solid" /> : back}
           backActions={
             !signedOut && (phone || more) ? (
               <>
-                {phone && <SyncStatus layout="phone" surface="solid" />}
+                {phone && !carriesSync(back) && <SyncStatus layout="phone" surface="solid" />}
                 {more}
               </>
             ) : undefined
@@ -281,7 +289,7 @@ export default function RemoteTracker({ uri }) {
                   size="md"
                   title="Who can see it"
                   subtitle={groupName || undefined}
-                  value="A private space"
+                  value={trackerVisibility({ kind: 'space', word: 'A private space' }, group || (groupKindOf(space) ? { kind: groupKindOf(space) } : null)).word}
                   href={group ? groupPagePath(space) : undefined}
                   linkAs={group ? Link : undefined}
                 />

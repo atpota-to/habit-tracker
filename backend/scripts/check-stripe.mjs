@@ -11,7 +11,9 @@
  *     form, and only the configured plans' prices;
  *   - one account, one paying subscription: checkout refuses an account whose
  *     row tracks an active one (or whose row can't be read) and reuses the
- *     customer Stripe already has for it;
+ *     customer Stripe already has for it; each checkout records its session
+ *     on the row, so one paid before its webhook lands refuses the next, and
+ *     one left open is closed before another opens;
  *   - a plan's retired price (STRIPE_PRICE_PREVIOUS) still counts as the plan;
  *   - every answer checkout and the portal give a form POST is a 303 back
  *     into the app with a reason code, never a JSON page; a Bearer caller
@@ -85,7 +87,7 @@ function query(name) {
     if (db.fail && db.fail(op, name)) return { data: null, error: { message: 'fetch failed' } };
     const t = rows(name);
     const pk = PK[name];
-    const match = (row) => filters.every(([c, v]) => row[c] === v);
+    const match = (row) => filters.every(([c, v, is]) => (is ? (row[c] ?? null) === v : row[c] === v));
     if (op === 'select') return { data: [...t.values()].filter(match).map(clone), error: null };
     if (op === 'upsert') {
       const key = payload[pk];
@@ -118,6 +120,10 @@ function query(name) {
     },
     eq(col, val) {
       filters.push([col, val]);
+      return api;
+    },
+    is(col, val) {
+      filters.push([col, val, true]);
       return api;
     },
     upsert(row, o = {}) {
@@ -165,7 +171,17 @@ require.cache[supabasePath] = {
 
 // The real SDK (so constructEvent checks real signatures), its API calls faked.
 const RealStripe = require('stripe');
-const stripeApi = { subs: new Map(), checkouts: [], portals: [], retrieveFails: false, createFails: null, portalFails: false };
+const stripeApi = {
+  subs: new Map(),
+  sessions: new Map(),
+  checkouts: [],
+  portals: [],
+  retrieveFails: false,
+  createFails: null,
+  portalFails: false,
+  sessionReadFails: false,
+  expireFails: null,
+};
 const stripeApiError = (message, extra) => Object.assign(new Error(message), extra);
 function FakeStripe(key) {
   const s = RealStripe(key);
@@ -188,7 +204,25 @@ function FakeStripe(key) {
         const refused = stripeApi.createFails && stripeApi.createFails(params);
         if (refused) throw refused;
         stripeApi.checkouts.push(clone(params));
-        return { id: `cs_test_${stripeApi.checkouts.length}`, url: `https://checkout.stripe.test/c/pay/${stripeApi.checkouts.length}` };
+        const n = stripeApi.checkouts.length;
+        const session = { id: `cs_test_${n}`, object: 'checkout.session', status: 'open', url: `https://checkout.stripe.test/c/pay/${n}`, customer: params.customer || null, subscription: null };
+        stripeApi.sessions.set(session.id, session);
+        return clone(session);
+      },
+      async retrieve(id) {
+        if (stripeApi.sessionReadFails) throw stripeApiError('An error occurred with our connection to Stripe.', { type: 'StripeConnectionError' });
+        const session = stripeApi.sessions.get(id);
+        if (!session) throw stripeApiError(`No such checkout.session: '${id}'`, { type: 'StripeInvalidRequestError', code: 'resource_missing', statusCode: 404 });
+        return clone(session);
+      },
+      async expire(id) {
+        const refused = stripeApi.expireFails && stripeApi.expireFails(id);
+        if (refused) throw refused;
+        const session = stripeApi.sessions.get(id);
+        if (!session) throw stripeApiError(`No such checkout.session: '${id}'`, { type: 'StripeInvalidRequestError', code: 'resource_missing', statusCode: 404 });
+        if (session.status !== 'open') throw stripeApiError('Only Checkout Sessions with a status in ["open"] can be expired.', { type: 'StripeInvalidRequestError', statusCode: 400 });
+        session.status = 'expired';
+        return clone(session);
       },
       async list() {
         return { data: [] };
@@ -765,6 +799,125 @@ group('9. the app: useSupportInfo and useSupportReturn (B3-n1, B3-n2)');
     const said = ['already', 'error&reason=unavailable&from=checkout&plan=monthly', 'error&reason=signed_out&from=checkout', 'error&reason=failed&from=manage', 'error&reason=signed_out&from=manage', 'error&reason=not_found&from=manage'].map((q) => note(`support=${q}`).message);
     ok(said.every((m) => typeof m === 'string' && !/[—–!]/.test(m)), `the words: no dashes, no exclamation marks (${said.join(' | ')})`);
   }
+}
+
+/* ==========================================================================
+   10. A checkout paid before its webhook lands (B14)
+   ========================================================================== */
+group('10. a second checkout before the first one\'s webhook (B14)');
+{
+  const signIn = (token, did) => rows('trackerapp_frontend_sessions').set(token, { token, user_did: did, expires_at: new Date(Date.now() + 86400e3).toISOString() });
+  const lastId = () => `cs_test_${stripeApi.checkouts.length}`;
+  const toStripe = (r) => r.status === 303 && /^https:\/\/checkout\.stripe\.test\//.test(r.location || '');
+  // Stripe's side only: the session is paid and its subscription made, no event sent.
+  const pay = (sessionId, sub) => {
+    stripeApi.subs.set(sub.id, sub);
+    Object.assign(stripeApi.sessions.get(sessionId), { status: 'complete', subscription: sub.id, customer: sub.customer });
+  };
+
+  const W = 'did:plc:benchwindowaaaaaaaaaaaaa';
+  signIn('tok-window', W);
+  let r = await form(checkout, { plan: 'monthly', session_token: 'tok-window' });
+  const firstId = lastId();
+  ok(toStripe(r) && r.location === stripeApi.sessions.get(firstId)?.url, `a first checkout goes to Stripe (got ${r.status} ${r.location})`);
+  ok(supporter(W)?.stripe_checkout_session === firstId, `its session is recorded on the account's row before the redirect (got ${supporter(W)?.stripe_checkout_session})`);
+  ok(supporter(W)?.status === 'inactive' && !supporter(W)?.stripe_subscription, 'a row that is not a badge and tracks no subscription');
+
+  // Paid; the webhook hasn't landed, so the app still offers checkout.
+  const paid = subscription({ did: W });
+  pay(firstId, paid);
+  const before = stripeApi.checkouts.length;
+  r = await form(checkout, { plan: 'yearly', session_token: 'tok-window' });
+  ok(sameJson(backInApp(r), { support: 'already', from: 'checkout' }), `a second checkout before the first one's webhook goes back to the app (got ${r.status} ${r.location})`);
+  r = await form(checkout, { plan: 'yearly' }, { authorization: 'Bearer tok-window' });
+  ok(r.status === 409 && r.body?.code === 'already_supporter', `... a 409 for a Bearer caller (got ${r.status} ${r.body?.code})`);
+  ok(stripeApi.checkouts.length === before, 'no second Stripe session was made');
+
+  stripeApi.sessionReadFails = true;
+  r = await form(checkout, { plan: 'yearly', session_token: 'tok-window' });
+  stripeApi.sessionReadFails = false;
+  ok(backInApp(r)?.reason === 'unavailable' && stripeApi.checkouts.length === before, `a last checkout Stripe can't be asked about refuses another (got ${r.status} ${r.location})`);
+  stripeApi.retrieveFails = true;
+  r = await form(checkout, { plan: 'yearly', session_token: 'tok-window' });
+  stripeApi.retrieveFails = false;
+  ok(backInApp(r)?.reason === 'unavailable' && stripeApi.checkouts.length === before, `... and so does one whose subscription Stripe can't be asked about (got ${r.status} ${r.location})`);
+
+  // The webhook lands and keeps the record; the subscription ends; support again.
+  await deliver(event('customer.subscription.created', paid));
+  ok(supporter(W)?.status === 'active' && supporter(W)?.stripe_subscription === paid.id && supporter(W)?.stripe_checkout_session === firstId, 'the webhook turns the row on and leaves the record');
+  await deliver(event('customer.subscription.deleted', { ...paid, status: 'canceled' }));
+  r = await form(checkout, { plan: 'yearly', session_token: 'tok-window' });
+  const secondId = lastId();
+  ok(toStripe(r) && stripeApi.checkouts.length === before + 1 && supporter(W)?.stripe_checkout_session === secondId, `paid for a subscription that has ended: checkout opens again, recorded (got ${r.status} ${supporter(W)?.stripe_checkout_session})`);
+  ok(stripeApi.checkouts.at(-1)?.customer === paid.customer, 'and reuses the customer');
+
+  // Left open in another tab: closed before the next one opens.
+  r = await form(checkout, { plan: 'monthly', session_token: 'tok-window' });
+  const thirdId = lastId();
+  ok(toStripe(r) && stripeApi.sessions.get(secondId)?.status === 'expired' && supporter(W)?.stripe_checkout_session === thirdId, `a checkout left open is expired before the next one opens (got ${stripeApi.sessions.get(secondId)?.status})`);
+
+  // Paid in that tab just as the next checkout closes it: found paid, refused.
+  const late = subscription({ did: W, price: 'price_yearly' });
+  stripeApi.expireFails = (id) => {
+    if (id === thirdId && stripeApi.sessions.get(id).status === 'open') pay(id, late);
+    return null;
+  };
+  const count = stripeApi.checkouts.length;
+  r = await form(checkout, { plan: 'monthly', session_token: 'tok-window' });
+  stripeApi.expireFails = null;
+  ok(backInApp(r)?.support === 'already' && stripeApi.checkouts.length === count, `one paid while the next checkout closes it refuses that checkout (got ${r.status} ${r.location})`);
+
+  const O = 'did:plc:benchopentabaaaaaaaaaaaa';
+  signIn('tok-open', O);
+  r = await form(checkout, { plan: 'monthly', session_token: 'tok-open' });
+  const openId = lastId();
+  stripeApi.expireFails = () => stripeApiError('An error occurred with our connection to Stripe.', { type: 'StripeConnectionError' });
+  const openCount = stripeApi.checkouts.length;
+  r = await form(checkout, { plan: 'monthly', session_token: 'tok-open' });
+  stripeApi.expireFails = null;
+  ok(backInApp(r)?.reason === 'unavailable' && stripeApi.checkouts.length === openCount && stripeApi.sessions.get(openId)?.status === 'open', `an open checkout that can't be closed refuses another (got ${r.status} ${r.location})`);
+
+  stripeApi.sessions.get(openId).status = 'expired';
+  r = await form(checkout, { plan: 'monthly', session_token: 'tok-open' });
+  ok(toStripe(r) && supporter(O)?.stripe_checkout_session === lastId(), `one that expired on its own is no bar (got ${r.status})`);
+  rows('trackerapp_supporters').get(O).stripe_checkout_session = 'cs_test_made_under_test_keys';
+  r = await form(checkout, { plan: 'monthly', session_token: 'tok-open' });
+  ok(toStripe(r) && supporter(O)?.stripe_checkout_session === lastId(), `nor one Stripe doesn't have (got ${r.status} ${r.location})`);
+
+  // Two at once: only one is recorded, and the other's session is expired, never handed out.
+  stripeApi.createFails = () => {
+    rows('trackerapp_supporters').get(O).stripe_checkout_session = 'cs_test_the_other_tab';
+    return null;
+  };
+  r = await form(checkout, { plan: 'monthly', session_token: 'tok-open' });
+  stripeApi.createFails = null;
+  ok(backInApp(r)?.reason === 'unavailable' && stripeApi.sessions.get(lastId())?.status === 'expired' && supporter(O)?.stripe_checkout_session === 'cs_test_the_other_tab', `two checkouts at once: the one not recorded is expired and not handed out (got ${r.status} ${r.location})`);
+  const Q = 'did:plc:benchfirsttwiceaaaaaaaaa';
+  signIn('tok-first-twice', Q);
+  stripeApi.createFails = () => {
+    rows('trackerapp_supporters').set(Q, { did: Q, status: 'inactive', source: 'stripe', stripe_checkout_session: 'cs_test_the_other_first' });
+    return null;
+  };
+  r = await form(checkout, { plan: 'monthly', session_token: 'tok-first-twice' });
+  stripeApi.createFails = null;
+  ok(backInApp(r)?.reason === 'unavailable' && stripeApi.sessions.get(lastId())?.status === 'expired' && supporter(Q)?.stripe_checkout_session === 'cs_test_the_other_first', `... the same for an account's very first two (got ${r.status} ${r.location})`);
+
+  db.fail = (op, name) => name === 'trackerapp_supporters' && op !== 'select';
+  r = await form(checkout, { plan: 'monthly', session_token: 'tok-open' });
+  db.fail = null;
+  ok(backInApp(r)?.reason === 'unavailable' && stripeApi.sessions.get(lastId())?.status === 'expired', `a session that couldn't be recorded is expired, not handed out (got ${r.status} ${r.location})`);
+
+  // An unpaid first subscription still leaves its ids, on the row its checkout made.
+  const I = 'did:plc:benchunpaidfirstaaaaaaaa';
+  signIn('tok-unpaid', I);
+  await form(checkout, { plan: 'monthly', session_token: 'tok-unpaid' });
+  const unpaid = subscription({ did: I, status: 'incomplete' });
+  await deliver(event('customer.subscription.created', unpaid));
+  ok(supporter(I)?.status === 'inactive' && supporter(I)?.stripe_subscription === unpaid.id && supporter(I)?.stripe_customer === unpaid.customer, `an unpaid first subscription's ids land on its checkout's row (got ${supporter(I)?.stripe_subscription})`);
+  const K = 'did:plc:benchcompedthreeaaaaaaa';
+  rows('trackerapp_supporters').set(K, { did: K, status: 'active', source: 'manual', tier: 'monthly' });
+  await deliver(event('customer.subscription.created', subscription({ did: K, status: 'incomplete' })));
+  ok(supporter(K)?.status === 'active' && !supporter(K)?.stripe_subscription, 'but never on a comped supporter\'s row');
 }
 
 console.log('');

@@ -10,12 +10,15 @@
  * next moment, staleness, pauses and fresher records, input checks,
  * subscriptions and the notification's words. Pure: no network, no Supabase.
  * If the web-push package is installed (npm install here) it also checks that
- * a generated VAPID pair signs and encrypts a push.
+ * a generated VAPID pair signs and encrypts a push. Then it drives the send
+ * run (lib/push.js#runDue) over an in-memory store and fake PDSes answering
+ * as the reference PDS does, for accounts that are active, deactivated,
+ * taken down, suspended, gone or moved.
  *
  *   node scripts/check-push.mjs     (or: npm run check)  → exits 0 when all pass
  */
 
-import { createRequire } from 'node:module';
+import { createRequire, Module } from 'node:module';
 import { createECDH, randomBytes } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
@@ -368,6 +371,222 @@ await group('VAPID keys sign and encrypt a push', async () => {
   ok(/^vapid t=.+, k=/.test(details.headers.Authorization || ''), 'signed with VAPID');
   ok(details.headers['Content-Encoding'] === 'aes128gcm' && details.body?.length > 0, 'an encrypted body');
   ok(String(details.headers.TTL) === '1800' && details.headers.Urgency === 'high', 'TTL and urgency');
+});
+
+/* ==========================================================================
+   7. The send run asks whether the account is active (B15)
+   ========================================================================== */
+
+await group('the send run: an account its PDS does not serve now is not reminded, and keeps its schedule', async () => {
+  const CHECKINS = { checkins: [{ id: 'evening', name: 'Evening', schedule: { kind: 'times', count: 2 } }] };
+  const json = (status, body) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
+
+  // PDSes answering as the reference PDS does (SP/research/dl/pds, the
+  // 2026-10-29 alpha): com.atproto.repo.getRecord serves only an active
+  // account (getDidForActor leaves deactivated and taken-down ones out), so
+  // for any other it hands the read to its AppView or answers a plain
+  // InvalidRequest; com.atproto.sync.getRepoStatus answers every account it
+  // holds, and RepoNotFound for one it doesn't.
+  const hosts = new Map();
+  const host = (origin, opts = {}) => {
+    const h = { accounts: new Map(), ...opts };
+    hosts.set(origin, h);
+    return h;
+  };
+  const NAMED = { deactivated: 'RepoDeactivated', takendown: 'RepoTakendown', suspended: 'RepoSuspended' };
+  const fakeFetch = async (url) => {
+    const u = new URL(String(url));
+    const h = hosts.get(u.origin);
+    if (!h || h.down) throw new TypeError('fetch failed');
+    if (u.pathname === '/xrpc/com.atproto.sync.getRepoStatus') {
+      if (h.noRepoStatus) return json(501, { error: 'MethodNotImplemented', message: 'Method Not Implemented' });
+      const did = u.searchParams.get('did');
+      const a = h.accounts.get(did);
+      if (!a) return json(400, { error: 'RepoNotFound', message: `Could not find repo for DID: ${did}` });
+      return a.status === 'active' ? json(200, { did, active: true, rev: '3m2c3bd5wxk2a' }) : json(200, { did, active: false, status: a.status });
+    }
+    if (u.pathname === '/xrpc/com.atproto.repo.getRecord') {
+      const did = u.searchParams.get('repo');
+      const uri = `at://${did}/${u.searchParams.get('collection')}/${u.searchParams.get('rkey')}`;
+      const a = h.accounts.get(did);
+      if (!a || a.status !== 'active') {
+        if (h.appView) return h.appView(uri);
+        if (h.namesInactive && a) return json(400, { error: NAMED[a.status], message: `Repo has been ${a.status}: ${did}` });
+        return json(400, { error: 'InvalidRequest', message: 'Could not locate record' });
+      }
+      const value = a.records[`${u.searchParams.get('collection')}/${u.searchParams.get('rkey')}`];
+      return value ? json(200, { uri, cid: 'bafyreib2rxk3rybk3aobmv5cjuql3bm2twh4jo5uxgf5j3e3ahjndxg2le', value }) : json(400, { error: 'RecordNotFound', message: `Could not locate record: ${uri}` });
+    }
+    return json(404, { error: 'XRPCNotSupported', message: 'XRPCNotSupported' });
+  };
+  const account = (h, did, status = 'active') => h.accounts.set(did, { status, records: { 'to.atpota.tracker.checkins/self': CHECKINS } });
+
+  const didDocs = new Map();
+  class FakeIdResolver {
+    constructor() {
+      this.did = {
+        async resolveAtprotoData(did) {
+          const pds = didDocs.get(did);
+          if (!pds) throw new Error(`could not resolve ${did}`);
+          return { did, pds, handle: 'bench.test', signingKey: 'did:key:zbench' };
+        },
+      };
+    }
+  }
+
+  // The tables, in memory: the rows the run reads, claims and moves on.
+  const rows = new Map();
+  const pushes = [];
+  let seq = 0;
+  const store = {
+    async dueSchedules(now, limit) {
+      return [...rows.values()].filter((r) => r.next_due_at && Date.parse(r.next_due_at) <= now).slice(0, limit).map((r) => JSON.parse(JSON.stringify(r)));
+    },
+    async claimSchedule(row, next, patch = {}) {
+      const r = rows.get(row.id);
+      if (!r || (r.claim || 0) !== (row.claim || 0)) return false;
+      Object.assign(r, patch, next ? { next_due_at: new Date(next.at).toISOString(), next_due_date: next.date, next_due_n: next.n } : { next_due_at: null, next_due_date: null, next_due_n: null }, { claim: (row.claim || 0) + 1 });
+      return true;
+    },
+    async deleteScheduleById(id) {
+      rows.delete(id);
+    },
+    async deleteSubscriptionById(id) {
+      for (const [k, r] of rows) if (r.subscription.id === id) rows.delete(k);
+    },
+    async markSent() {},
+    async markFailure() {},
+  };
+  const webpush = {
+    async sendNotification(sub, payload) {
+      pushes.push({ endpoint: sub.endpoint, payload: JSON.parse(payload) });
+    },
+  };
+  const due = (did, { created = '2026-10-01T00:00:00.000Z' } = {}) => {
+    seq++;
+    const row = {
+      id: `sch_${seq}`, did, checkin_id: 'evening', name: 'Evening', kind: 'times', count: 2, days: [], times: ['07:00', '20:30'],
+      window_from: null, window_to: null, timezone: 'Europe/London', paused: false, paused_until: null,
+      next_due_at: '2026-10-18T19:30:00.000Z', next_due_date: '2026-10-18', next_due_n: 2, created_at: created, claim: 0,
+      subscription: { id: `sub_${seq}`, did, endpoint: `https://fcm.googleapis.com/fcm/send/bench-${seq}`, p256dh: 'p', auth: 'a', failures: 0 },
+    };
+    rows.set(row.id, row);
+    return row;
+  };
+  const pushedTo = (row) => pushes.some((p) => p.endpoint === row.subscription.endpoint);
+
+  // lib/push.js, loaded fresh over these fakes.
+  const pushPath = require.resolve('../lib/push.js');
+  const realLoad = Module._load;
+  const realFetch = globalThis.fetch;
+  const savedEnv = { ...process.env };
+  Object.assign(process.env, { VAPID_PUBLIC_KEY: 'BPublicBench', VAPID_PRIVATE_KEY: 'privateBench', VAPID_SUBJECT: 'mailto:bench@example.com', CRON_SECRET: 'bench-secret' });
+  Module._load = function (request, parent, ...rest) {
+    if (parent && parent.filename === pushPath) {
+      if (request === './push-store') return store;
+      if (request === './supabase') return { isSupabaseAvailable: () => true };
+      if (request === 'web-push') return webpush;
+      if (request === '@atproto/identity') return { IdResolver: FakeIdResolver };
+    }
+    return realLoad.call(this, request, parent, ...rest);
+  };
+  delete require.cache[pushPath];
+  let push;
+  try {
+    push = require(pushPath);
+    ok(push.pushConfig().configured, `the bench's push config is complete (missing ${push.pushConfig().missing.join(', ')})`);
+  } finally {
+    Module._load = realLoad;
+  }
+  globalThis.fetch = fakeFetch;
+  try {
+    const A = host('https://pds-a.bench.test');
+    const D = 'did:plc:benchdeactivatedaaaaaaa';
+    const T = 'did:plc:benchtakendownaaaaaaaaa';
+    const G = 'did:plc:benchgoneaaaaaaaaaaaaaaa';
+    const L = 'did:plc:benchliveaaaaaaaaaaaaaaa';
+    const M = 'did:plc:benchmoveraaaaaaaaaaaaaa';
+    account(A, L);
+    account(A, D, 'deactivated');
+    account(A, T, 'takendown');
+    account(A, M);
+    for (const did of [D, T, G, L, M]) didDocs.set(did, 'https://pds-a.bench.test');
+    // Another host that names the state on a repo read and has no getRepoStatus.
+    const N = host('https://pds-names.bench.test', { namesInactive: true, noRepoStatus: true });
+    const S = 'did:plc:benchsuspendedaaaaaaaaa';
+    account(N, S, 'suspended');
+    didDocs.set(S, 'https://pds-names.bench.test');
+    // A PDS that hands an unserved account's read to an AppView answering RecordNotFound.
+    const V = host('https://pds-appview.bench.test', { appView: (uri) => json(400, { error: 'RecordNotFound', message: `Could not locate record: ${uri}` }) });
+    const VD = 'did:plc:benchappviewdeactaaaaaa';
+    account(V, VD, 'deactivated');
+    didDocs.set(VD, 'https://pds-appview.bench.test');
+    // Best effort stays: a host that can't say, or doesn't answer at all.
+    const Q = host('https://pds-quiet.bench.test', { noRepoStatus: true });
+    const QL = 'did:plc:benchquietaaaaaaaaaaaaa';
+    account(Q, QL);
+    didDocs.set(QL, 'https://pds-quiet.bench.test');
+    host('https://pds-down.bench.test', { down: true });
+    const DN = 'did:plc:benchdownaaaaaaaaaaaaaaa';
+    didDocs.set(DN, 'https://pds-down.bench.test');
+
+    const live = due(L);
+    const deact = due(D);
+    const taken = due(T);
+    const gone = due(G);
+    const susp = due(S);
+    const viaAppView = due(VD);
+    const quiet = due(QL);
+    const down = due(DN);
+    const mover = due(M);
+    // A second mover, cached at the PDS that hands an unserved account's read
+    // to an AppView, whose new PDS can't say how it is.
+    const M2 = 'did:plc:benchmovertwoaaaaaaaaaa';
+    account(V, M2);
+    didDocs.set(M2, 'https://pds-appview.bench.test');
+    const mover2 = due(M2);
+
+    let stats = await push.runDue({ now: Date.parse('2026-10-18T19:31:00Z') });
+    ok(pushedTo(live) && pushedTo(mover) && pushedTo(mover2), `an active account is reminded (sent ${stats.sent})`);
+    ok(!pushedTo(deact), 'a deactivated account is not (the PDS: getRecord InvalidRequest "Could not locate record", getRepoStatus active:false deactivated)');
+    ok(!pushedTo(taken), 'nor a taken-down one (getRepoStatus active:false takendown)');
+    ok(!pushedTo(susp), 'nor one its host names suspended on the read (RepoSuspended), with no getRepoStatus to ask');
+    ok(!pushedTo(gone), 'nor one its PDS no longer has (getRepoStatus RepoNotFound)');
+    ok(!pushedTo(viaAppView), 'nor a deactivated one whose PDS hands the read to an AppView that says RecordNotFound');
+    ok(stats.skipped.inactive === 5, `each is skipped as inactive (got ${JSON.stringify(stats.skipped)})`);
+    ok(pushedTo(quiet) && pushedTo(down), "a PDS that can't say, or doesn't answer, still never stops a reminder");
+    for (const [name, row] of Object.entries({ deact, taken, susp, gone, viaAppView })) {
+      const kept = rows.get(row.id);
+      ok(kept && kept.next_due_at === '2026-10-19T06:00:00.000Z' && kept.next_due_n === 1, `${name}: the schedule stays and moves on to its next moment (got ${kept ? kept.next_due_at : 'deleted'})`);
+    }
+
+    // The account comes back: its next moment is sent, from the schedule kept.
+    A.accounts.get(D).status = 'active';
+    // The mover moves: the PDS cached for it now holds it deactivated.
+    const B = host('https://pds-b.bench.test');
+    account(B, M);
+    A.accounts.get(M).status = 'deactivated';
+    didDocs.set(M, 'https://pds-b.bench.test');
+    // The second mover's new PDS has no getRepoStatus; the one it left
+    // holds it deactivated and its AppView says RecordNotFound.
+    const C = host('https://pds-c.bench.test', { noRepoStatus: true });
+    account(C, M2);
+    V.accounts.get(M2).status = 'deactivated';
+    didDocs.set(M2, 'https://pds-c.bench.test');
+    pushes.length = 0;
+    stats = await push.runDue({ now: Date.parse('2026-10-19T06:01:00Z') });
+    ok(pushedTo(deact), `reactivated, it is reminded again (got ${JSON.stringify(stats.skipped)})`);
+    ok(!pushedTo(taken) && !pushedTo(susp), 'the others still are not');
+    ok(pushedTo(mover), 'an account that moved is asked about where it is now, not where it was cached');
+    ok(rows.has(mover2.id) && pushedTo(mover2), `one that moved to a PDS that can't say how it is: its record is read there, not at the PDS it left, so its schedule is neither deleted nor skipped (got ${JSON.stringify(stats.skipped)})`);
+  } finally {
+    globalThis.fetch = realFetch;
+    for (const k of ['VAPID_PUBLIC_KEY', 'VAPID_PRIVATE_KEY', 'VAPID_SUBJECT', 'CRON_SECRET']) {
+      if (k in savedEnv) process.env[k] = savedEnv[k];
+      else delete process.env[k];
+    }
+    delete require.cache[pushPath];
+  }
 });
 
 console.log('');

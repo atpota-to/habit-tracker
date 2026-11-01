@@ -214,7 +214,12 @@ function RailChallenge({ picked, now, pendingAt, spaceNote = true, online = true
         // (spec 2.4), unless the screen already said it once. A group host's
         // group leads with its own words: its admins decide who reads it.
         <PrivacyNote kind="space" notEncrypted={SPACE_COPY.notEncrypted} className={s.challengeNote}>
-          {groupKindOf(space) === 'hosted' ? hostedStandingsLead(groupRow) : 'These standings are in a private space.'}
+          {/* As the challenge's page says it (a group is never called a space). */}
+          {groupKindOf(space) === 'hosted'
+            ? hostedStandingsLead(groupRow)
+            : groupKindOf(space)
+              ? 'Only the group’s members can see these standings.'
+              : 'These standings are in a private space.'}
         </PrivacyNote>
       )}
     </Card>

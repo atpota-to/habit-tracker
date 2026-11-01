@@ -144,6 +144,8 @@ function Said({ words }) {
 function Picker({ trackers, entriesByTracker, now, onPick, ready = true, empty = '', online = true, attempt = 0 }) {
   // Not one whose group is closed to you: nothing logged there would go anywhere.
   const list = loggableTrackers(trackers).filter((t) => !closedLockOf(t))
+  // A space tracker's row says where it is by its group's row (spacesView#spaceRowWord).
+  const sp = useSpaces()
   if (empty === 'failed') {
     const words = emptyWords(empty, trackers, { online })
     return (
@@ -172,7 +174,7 @@ function Picker({ trackers, entriesByTracker, now, onPick, ready = true, empty =
         <ListRow
           key={t.uri}
           title={t.value?.name || 'Untitled'}
-          subtitle={rowReading(t, entriesByTracker[t.uri] || [], { now })}
+          subtitle={rowReading(t, entriesByTracker[t.uri] || [], { now, group: spaceOf(t) ? groupRowFor(spaceOf(t), sp) : null })}
           leading={<RowIcon color={colorIdOf(t)} icon={<TrackerGlyph tracker={t} size={22} />} />}
           onClick={() => onPick(t.uri)}
         />

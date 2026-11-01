@@ -28,7 +28,8 @@
  */
 
 const config = require('../../lib/config');
-const { createRateLimiter, restoreWithRetry } = require('../../lib/spaces');
+const { createRateLimiter } = require('../../lib/spaces');
+const { restoreWithRetry, restorerFor, transientBody } = require('../../lib/restore');
 const groupHost = require('../../lib/groupHost');
 
 const CALLS_PER_MINUTE = 60;
@@ -37,11 +38,7 @@ const limiter = createRateLimiter({ max: CALLS_PER_MINUTE, windowMs: 60_000 });
 // What the check script replaces: the waits between restore tries.
 const deps = { sleep: (ms) => new Promise((r) => setTimeout(r, ms)) };
 
-const TRANSIENT = Object.freeze({
-  success: false,
-  code: 'VALIDATION_TRANSIENT_ERROR',
-  error: 'Your session could not be checked just now. Try again.',
-});
+const TRANSIENT = Object.freeze(transientBody());
 
 async function handler(req, res) {
   if (req.method === 'OPTIONS') {
@@ -85,9 +82,9 @@ async function handler(req, res) {
     if (!request.ok) return res.status(400).json({ success: false, code: 'bad-request', error: request.error });
 
     // A concurrent refresh can leave one restore with nothing for a moment:
-    // tried three times, 800 ms and 1600 ms apart (lib/spaces.js#restoreWithRetry).
-    const restore = (opts) => oauthClient.restoreSession(userDid, opts);
-    const restored = await restoreWithRetry(restore, { sleep: deps.sleep });
+    // tried three times, 800 ms and 1600 ms apart (lib/restore.js).
+    const restore = restorerFor(oauthClient, userDid);
+    const restored = await restoreWithRetry(restore, { sleep: deps.sleep, label: 'Groups' });
     if (restored.transient) return res.status(503).json(TRANSIENT);
     if (!restored.session) {
       return res.status(401).json({
@@ -103,7 +100,7 @@ async function handler(req, res) {
     } catch (err) {
       // A token rotated under us: read the winner's and try once more.
       if (!(err instanceof groupHost.GroupHostError) || err.code !== 'session') throw err;
-      const again = await restoreWithRetry(restore, { fresh: true, sleep: deps.sleep });
+      const again = await restoreWithRetry(restore, { fresh: true, sleep: deps.sleep, label: 'Groups' });
       if (again.transient) return res.status(503).json(TRANSIENT);
       if (!again.session) throw err;
       data = await groupHost.dispatch(again.session, userDid, request.method, request.params);

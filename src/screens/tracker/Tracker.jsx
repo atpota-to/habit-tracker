@@ -32,11 +32,12 @@
 import { useEffect, useId, useRef } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { Button, PageBody, SolidHero, SolidPanel } from '../../ui'
-import { Screen, ScreenHeader } from '../../app/Screen.jsx'
+import { BackWithSync, Screen, ScreenHeader, carriesSync } from '../../app/Screen.jsx'
 import SyncStatus from '../../app/SyncStatus.jsx'
 import { HOME_PATH, NEW_TRACKER_PATH, TRACKERS_PATH, isPushed, keepVisit, profilePath, trackerPath, trackerSettingsPath, useBack, usePublicBack } from '../../app/nav.js'
 import { openLogSheet } from '../../app/overlays.js'
-import { useTrackers } from '../../state/trackerStore.js'
+import { useConnectionNote, useTrackers } from '../../state/trackerStore.js'
+import { connectionNoteWords, notedHero } from './settings/connectionNote.js'
 import { useSync } from '../../state/syncStore.js'
 import { useLoadErrorCard } from '../../state/loadErrorStore.js'
 import { useAuth } from '../../hooks/useAuth.js'
@@ -254,15 +255,20 @@ function useReconcileArrival() {
  */
 function Hero({ tracker, entries, now, ctx, running, back, phone, titleId }) {
   const liveSeconds = useLiveSeconds(running, tracker.uri)
-  const h = heroModel(tracker, entries, { now, ctx, liveSeconds })
+  // A connected tracker whose last catch-up couldn't count (useConnectionNote:
+  // 'uncounted', 'undated') has no figure for today or the week, only what
+  // was counted before: none is printed as a fact (rule 9), and the head
+  // says new ones aren't being counted (the Counts row and settings say why).
+  const noted = connectionNoteWords(useConnectionNote(tracker.uri), tracker.value?.connection)
+  const h = notedHero(heroModel(tracker, entries, { now, ctx, liveSeconds }), noted)
   const name = tracker.value?.name || 'Untitled'
   return (
     <SolidHero
       color={colorIdOf(tracker)}
-      back={back}
+      back={phone && carriesSync(back) ? <BackWithSync back={back} surface="solid" /> : back}
       backActions={
         <>
-          {phone && <SyncStatus layout="phone" surface="solid" />}
+          {phone && !carriesSync(back) && <SyncStatus layout="phone" surface="solid" />}
           <Button variant="text" size="sm" href={trackerSettingsPath(tracker.uri)} linkAs={Link} aria-label={`Edit ${name}`}>
             Edit
           </Button>

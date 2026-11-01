@@ -4,7 +4,7 @@
 // directory and handle hosts are a stubbed fetch, DNS a stubbed lookup.
 import { test, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync } from 'node:fs';
+import { mkdtempSync, readFileSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -29,6 +29,7 @@ const resolver = await import('../src/resolver.js');
 const accounts = await import('../src/accounts.js');
 const accountState = await import('../src/accountState.js');
 const { restoredAt } = await import('../src/ingest.js');
+const repo = await import('../src/repo.js');
 
 const NS = 'to.atpota.tracker';
 const def = (c) => BY_NSID.get(`${NS}.${c}`);
@@ -488,6 +489,40 @@ test('B4-2: a read-back restores old rows at their own time; a like seen before 
   assert.equal(Date.parse(restoredAt(undefined, '2026-10-20T00:00:00.123456+00:00', now)), Date.parse('2026-10-20T00:00:00.123Z'));
 });
 
+test('B4-2: backfill.js, run as the log says after a read-back gave up, restores at their own time and clears the inactive row', async () => {
+  const did = 'did:plc:fallback';
+  const s = 'at://did:plc:bob/to.atpota.tracker.entry/e1';
+  const old = { ...like(s), createdAt: '2026-10-02T09:00:00.000Z' };
+  await ingestCommit(def('like'), did, commit('like', 'create', 'L1', old, '3g1'));
+  await flushAll();
+  const lastSeen = Date.parse(sb.rows('trackerapp_notifications')[0].indexed_at); // bob opened Notifications
+  await purged(did, 'deactivated', at(1));
+  net.repo(did, { [`${NS}.like`]: [['L1', old]] }, { revFails: 3 }); // every attempt fails
+  accounts.onAccount({ did, active: true, time: at(2) });
+  await accounts.checkReactivated();
+  await accounts._readBacksDone();
+  assert.equal(inactiveRows().length, 1, 'the read-back gave up');
+  // backfill.js runs in its own process: no revisions seen.
+  _resetRevs();
+  const res = await repo.backfillRepo(did, { onCollection: () => db.flush({ force: true }) });
+  await flushAll();
+  assert.equal(res.restored, true);
+  const n = sb.rows('trackerapp_notifications').find((x) => x.actor_did === did);
+  assert.ok(n, 'the like notification is back');
+  assert.equal(Date.parse(n.indexed_at), Date.parse(old.createdAt), 'at the like’s own time');
+  assert.ok(Date.parse(n.indexed_at) <= lastSeen, 'so bob doesn’t see it as new');
+  assert.equal(Date.parse(sb.rows('trackerapp_like_records')[0].indexed_at), Date.parse(old.createdAt));
+  assert.equal(res.cleared, true);
+  assert.equal(inactiveRows().length, 0, 'restored, so no longer remembered');
+  // A repo the consumer never purged is read as before: indexed_at is the DEFAULT.
+  const other = 'did:plc:plain';
+  net.repo(other, { [`${NS}.like`]: [['L1', old]] });
+  const plain = await repo.backfillRepo(other, { onCollection: () => db.flush({ force: true }) });
+  await flushAll();
+  assert.equal(plain.restored, false);
+  assert.notEqual(Date.parse(sb.rows('trackerapp_like_records').find((r) => r.did === other).indexed_at), Date.parse(old.createdAt));
+});
+
 test('B4-3: a read-back without the repo revision keeps the inactive row and tries again', async () => {
   const did = 'did:plc:norev';
   const s = 'at://did:plc:bob/to.atpota.tracker.entry/e1';
@@ -536,10 +571,16 @@ test('B4-3: a read-back whose rows aren’t written keeps the inactive row, and 
   assert.equal(cursor.safeCursor(), 500, 'a restart now replays the event that brought the account back');
   await accounts._readBacksDone();
   assert.equal(inactiveRows().length, 1, 'rows not written, so still remembered');
-  assert.equal(cursor.safeCursor(), 600, 'let go once the read-back gave up');
+  // The read-back gave up, but its like and notification still wait: they
+  // hold the event, so a restart now replays it and finds the inactive row.
+  assert.ok(db.pendingCount() > 0, 'its rows still wait to be written');
+  assert.equal(cursor.safeCursor(), 500, 'the waiting rows still hold the event that brought the account back');
   failing = false;
   sb.from = from;
+  await db.whenIdle();
   await flushAll();
+  assert.equal(sb.rows('trackerapp_like_records').length, 1, 'written once the outage ends');
+  assert.equal(cursor.safeCursor(), 600, 'let go once they are written');
   await db.stopWriter({ deadlineMs: 50 });
 });
 
@@ -585,4 +626,240 @@ test('B4-n1: a create waiting on its handle when the account deactivates gets th
   await flushAll();
   assert.equal(sb.rows('trackerapp_tracker_records').length, 0);
   assert.deepEqual(inactiveRows().map((r) => r.did), [did], 'remembered once the create gave way');
+});
+
+// ---- B16: a read-back that gave up is tried again later -------------------------------
+const { config } = await import('../src/config.js');
+/** A clock for checkReactivated: each call is past every round due so far. */
+let recheckClock = 0;
+const later = () => (recheckClock = Math.max(recheckClock, Date.now()) + config.readBackRecheckMs + 1000);
+
+test('B16: a read-back that gives up before it writes a row is tried again later, and clears the inactive row', async () => {
+  const did = 'did:plc:slowpds';
+  const s = 'at://did:plc:bob/to.atpota.tracker.entry/e1';
+  await ingestCommit(def('like'), did, commit('like', 'create', 'L1', like(s), '3s1'));
+  await flushAll();
+  await purged(did, 'deactivated', at(1));
+  const repo = net.repo(did, { [`${NS}.like`]: [['L1', like(s)]] }, { revFails: 3 }); // its PDS is down for the first round
+  cursor.recordCursor(500);
+  accounts.onAccount({ did, active: true, time: at(2) }, 500);
+  cursor.recordCursor(600);
+  await accounts.checkReactivated();
+  await accounts._readBacksDone();
+  assert.equal(repo.revCalls, 3, 'the first round gave up');
+  assert.equal(sb.rows('trackerapp_like_records').length, 0);
+  assert.equal(inactiveRows().length, 1);
+  assert.equal(cursor.safeCursor(), 600, 'nothing holds the cursor while it waits');
+  assert.deepEqual([...accounts._retrying()], [[did, 1]], 'waiting for its next round');
+  await accounts.checkReactivated(); // not due yet
+  await accounts._readBacksDone();
+  assert.equal(repo.revCalls, 3, 'not tried again before it is due');
+  await accounts.checkReactivated(later());
+  await accounts._readBacksDone();
+  assert.equal(repo.revCalls, 4, 'tried again once due');
+  assert.equal(sb.rows('trackerapp_like_records').length, 1, 'read back');
+  assert.equal(inactiveRows().length, 0, 'and no longer remembered');
+  assert.equal(accounts._retrying().size, 0);
+});
+
+test('B16: the later rounds stop after READBACK_RECHECK_ROUNDS, on an account event, and once the inactive row is gone', async () => {
+  const s = 'at://did:plc:bob/to.atpota.tracker.entry/e1';
+  const down = async (did, rev) => {
+    await ingestCommit(def('like'), did, commit('like', 'create', 'L1', like(s), rev));
+    await flushAll();
+    await purged(did, 'deactivated', at(1));
+    const repo = net.repo(did, { [`${NS}.like`]: [['L1', like(s)]] }, { revFails: 1e6 }); // never answers
+    accounts.onAccount({ did, active: true, time: at(2) });
+    return repo;
+  };
+  // Bounded: the first round and READBACK_RECHECK_ROUNDS more, then it stops.
+  const gone = await down('did:plc:gonepds', '3x1');
+  await accounts.checkReactivated();
+  await accounts._readBacksDone();
+  for (let i = 0; i < config.readBackRecheckRounds + 2; i++) {
+    await accounts.checkReactivated(later());
+    await accounts._readBacksDone();
+  }
+  assert.equal(gone.revCalls, 3 * (1 + config.readBackRecheckRounds), 'three attempts a round, then no more');
+  assert.equal(accounts._retrying().size, 0, 'nothing left waiting');
+  assert.equal(inactiveRows().length, 1, 'the inactive row stays for backfill.js');
+  // An account event lets the waiting round go: deactivated again, it is purged and not read.
+  const away = await down('did:plc:awayagain', '3x2');
+  await accounts.checkReactivated();
+  await accounts._readBacksDone();
+  assert.equal(accounts._retrying().get('did:plc:awayagain'), 1);
+  accounts.onAccount({ did: 'did:plc:awayagain', active: false, status: 'deactivated', time: at(3) });
+  assert.equal(accounts._retrying().has('did:plc:awayagain'), false, 'let go by the event');
+  await flushAll();
+  await accounts.checkReactivated(later());
+  await accounts._readBacksDone();
+  assert.equal(away.revCalls, 3, 'not tried again once inactive');
+  // backfill.js cleared the row meanwhile: nothing to read back.
+  const fixed = await down('did:plc:backfilled', '3x3');
+  await accounts.checkReactivated();
+  await accounts._readBacksDone();
+  sb.db.set('trackerapp_inactive_accounts', inactiveRows().filter((r) => r.did !== 'did:plc:backfilled'));
+  await accounts.checkReactivated(later());
+  await accounts._readBacksDone();
+  assert.equal(fixed.revCalls, 3, 'not read again once its row is gone');
+  assert.equal(accounts._retrying().size, 0);
+});
+
+test('B16: a later round waits while the last round’s rows still wait, so they keep holding the cursor', async () => {
+  const did = 'did:plc:stillwaiting';
+  const s = 'at://did:plc:bob/to.atpota.tracker.entry/e1';
+  await ingestCommit(def('like'), did, commit('like', 'create', 'L1', like(s), '3q1'));
+  await flushAll();
+  await purged(did, 'deactivated', at(1));
+  const repo = net.repo(did, { [`${NS}.like`]: [['L1', like(s)]] });
+  // The like table's writes fail as in an outage.
+  const from = sb.from;
+  let failing = true;
+  sb.from = (table) => {
+    const q = from(table);
+    if (table !== 'trackerapp_like_records' || !failing) return q;
+    return { ...q, upsert: () => Promise.resolve({ data: null, status: 0, error: { code: '', message: 'TypeError: fetch failed' } }) };
+  };
+  cursor.recordCursor(500);
+  accounts.onAccount({ did, active: true, time: at(2) }, 500);
+  cursor.recordCursor(600);
+  await accounts.checkReactivated();
+  await accounts._readBacksDone();
+  assert.equal(repo.revCalls, 3);
+  assert.equal(cursor.safeCursor(), 500, 'its rows wait, holding the event');
+  await accounts.checkReactivated(later()); // due, but its rows still wait
+  await accounts._readBacksDone();
+  assert.equal(repo.revCalls, 3, 'not read again over the rows still waiting');
+  assert.equal(cursor.safeCursor(), 500, 'so they still hold the event');
+  assert.equal(accounts._retrying().get(did), 2, 'that round counted');
+  failing = false;
+  sb.from = from;
+  await db.whenIdle();
+  await flushAll();
+  assert.equal(sb.rows('trackerapp_like_records').length, 1);
+  assert.equal(inactiveRows().length, 1, 'written, but the row was not cleared');
+  await accounts.checkReactivated(later()); // the next round reads it back and clears the row
+  await accounts._readBacksDone();
+  assert.equal(repo.revCalls, 4);
+  assert.equal(inactiveRows().length, 0);
+  assert.equal(cursor.safeCursor(), 600);
+  await db.stopWriter({ deadlineMs: 50 });
+});
+
+/** The like table's writes fail as in an outage until restore(); `hang()` makes the next one wait until released. */
+function likeOutage() {
+  const from = sb.from;
+  let gate = null;
+  const o = { on: true };
+  sb.from = (table) => {
+    const q = from(table);
+    if (table !== 'trackerapp_like_records' || !o.on) return q;
+    return {
+      ...q,
+      upsert: async () => {
+        if (gate) {
+          const g = gate;
+          gate = null;
+          await g;
+        }
+        return { data: null, status: 0, error: { code: '', message: 'TypeError: fetch failed' } };
+      },
+    };
+  };
+  o.hang = () => {
+    let release;
+    gate = new Promise((r) => (release = r));
+    return release;
+  };
+  o.restore = () => {
+    o.on = false;
+    sb.from = from;
+  };
+  return o;
+}
+
+/** An account purged, back at time_us 500, whose first read-back round gave up before it wrote a row; its like L1 is updated live at 700. */
+async function liveWriteWhileWaiting(did) {
+  const s = 'at://did:plc:bob/to.atpota.tracker.entry/e1';
+  await ingestCommit(def('like'), did, commit('like', 'create', 'L1', like(s), '3w1'));
+  await flushAll();
+  await purged(did, 'deactivated', at(1));
+  const r = net.repo(did, { [`${NS}.like`]: [['L1', like(s)]] }, { revFails: 3 });
+  cursor.recordCursor(500);
+  accounts.onAccount({ did, active: true, time: at(2) }, 500);
+  cursor.recordCursor(600);
+  await accounts.checkReactivated();
+  await accounts._readBacksDone();
+  assert.equal(accounts._retrying().get(did), 1);
+  const outage = likeOutage();
+  await ingestCommit(def('like'), did, commit('like', 'update', 'L1', { ...like(s), createdAt: '2026-10-31T11:00:00.000Z' }, '3w2'), { t: 700 });
+  cursor.recordCursor(700);
+  cursor.recordCursor(800);
+  await flushAll();
+  assert.equal(cursor.safeCursor(), 700, 'the live write waits, holding its event');
+  return { r, outage };
+}
+
+test('B16 verifier: a later round’s row that replaces a live write still waiting keeps holding its event', async () => {
+  const did = 'did:plc:livewrite';
+  const { outage } = await liveWriteWhileWaiting(did);
+  await accounts.checkReactivated(later()); // round 1 reads L1 over the waiting live write
+  await until(() => cursor.safeCursor() !== 700, 300);
+  assert.equal(cursor.safeCursor(), 700, 'while the round runs, a restart still replays the live write');
+  await accounts._readBacksDone();
+  assert.equal(cursor.safeCursor(), 700, 'and after it gave up');
+  outage.restore();
+  await db.whenIdle();
+  await flushAll();
+  assert.equal(sb.rows('trackerapp_like_records').length, 1);
+  assert.equal(cursor.safeCursor(), 800, 'let go once written');
+  await db.stopWriter({ deadlineMs: 50 });
+});
+
+test('B16 verifier: a later round’s row enqueued while the live write’s flush is out, and that flush fails, keeps holding its event', async () => {
+  const did = 'did:plc:midflush';
+  const { r, outage } = await liveWriteWhileWaiting(did);
+  let openListing;
+  let reached = false;
+  const listing = new Promise((res) => (openListing = res));
+  r.gates.set(`${NS}.like`, { then: (ok, no) => ((reached = true), listing.then(ok, no)) });
+  const running = accounts.checkReactivated(later()); // round 1 stops at the like listing
+  await until(() => reached, 5000);
+  assert.ok(reached, 'round 1 is at the like listing');
+  await db.whenIdle();
+  const release = outage.hang();
+  const out = db.flush({ force: true }); // the writer's timer: the live write is out
+  await sleep(5);
+  openListing(); // and round 1 reads L1 meanwhile
+  await until(() => db.pendingCount() > 0);
+  assert.ok(db.pendingCount() > 0, 'the round’s row waits beside the flush');
+  release();
+  await out;
+  assert.equal(cursor.safeCursor(), 700, 'the failed flush put the live write back behind the round’s row, which holds its event');
+  await running;
+  await accounts._readBacksDone();
+  outage.restore();
+  await db.whenIdle();
+  await flushAll();
+  assert.equal(cursor.safeCursor(), 800, 'let go once written');
+  await db.stopWriter({ deadlineMs: 50 });
+});
+
+// ---- the README's env template --------------------------------------------------------
+
+test('README: the env template the README and the unit file point to exists and lists every variable the consumer reads', () => {
+  const dir = new URL('..', import.meta.url);
+  const read = (f) => readFileSync(new URL(f, dir), 'utf8');
+  const named = new Set(['README.md', 'tracker-jetstream.service'].flatMap((f) => [...read(f).matchAll(/\.env\.[a-z]+/g)].map((m) => m[0])));
+  // The repo's .gitignore ignores .env.* except .env.example, so that is the one name a template can have.
+  assert.deepEqual([...named], ['.env.example']);
+  assert.ok(existsSync(new URL('.env.example', dir)), '.env.example exists');
+  const template = read('.env.example');
+  const vars = new Set();
+  for (const f of ['src/config.js', 'src/logger.js']) {
+    for (const m of read(f).matchAll(/(?:int|bool)\('([A-Z_]+)'|process\.env\.([A-Z_]+)/g)) vars.add(m[1] || m[2]);
+  }
+  assert.ok(vars.has('SUPABASE_KEY') && vars.has('READBACK_RECHECK_ROUNDS') && vars.has('LOG_LEVEL'), 'the variables are found');
+  for (const v of vars) assert.match(template, new RegExp(`^(# )?${v}=`, 'm'), `${v} is in .env.example`);
+  assert.doesNotMatch(template, /^SUPABASE_KEY=eyJ/m, 'no real key');
 });

@@ -32,7 +32,7 @@ import { logShareFigure } from '../utils/shareLog.js'
 import { triggerFor } from '../utils/shareTriggers.js'
 import { clampText as clampToLexicon } from '../utils/trackerDraft.js'
 import { getPendingRef, clearPendingRef } from '../services/referralService.js'
-import { spaceOfUri, parseSpaceUri, buildSpaceRecordUri, isSpaceUri } from '../utils/spaceUri.js'
+import { spaceOfUri, parseSpaceUri, buildSpaceRecordUri, isSpaceUri, groupKindOf } from '../utils/spaceUri.js'
 import { challengeProgressFor } from '../utils/challenge.js'
 import * as spaceSvc from '../services/spaceService.js'
 import { getSpaceState, allSpaceUris, subscribeSpaces, noteSpaceWrite, isSpaceClosed, spaceHeldCode, spaceWriteState, confirmSpace, spaceTypeCovered, holdSpacesUntil } from './spaceStore.js'
@@ -486,6 +486,9 @@ export function resetTrackers({ forgetSnapshot = false } = {}) {
   _appliedSpaceKey = null
   _clearedSeen.clear()
   _clearedAt.clear()
+  _clearingSeen.clear()
+  _putsDuringClear.clear()
+  _closedAsked.clear()
   _connSyncedAt.clear()
   _timerWaits.clear()
   _timerWantsLoad = false
@@ -629,9 +632,13 @@ function endLoad(token) {
 function localWritesFor(token, queuedOps) {
   const mark = activeLoads.get(token) ?? writeClock
   const out = new Map()
-  for (const op of queuedOps || []) out.set(op.key, { op, queued: true })
+  // An op into a space cleared after it was queued is going (forgetSpaceRecords
+  // discards it): an outbox read taken before the discard landed still holds
+  // it, and it must not lay a deleted record back (item 8).
+  for (const op of queuedOps || []) if (!clearedOver(op)) out.set(op.key, { op, queued: true })
   const queuedIds = queuedOps?.complete ? new Map(queuedOps.map((op) => [op.key, op.id])) : null
   for (const [key, j] of journal) {
+    if (clearedOver(j.op)) continue
     // Stored, and gone from a whole read of the outbox: another tab's drain
     // wrote it (this tab's waits while one runs), or dropped it. It is
     // flushed now, as journalFlushed would mark it, so it no longer wins over
@@ -963,6 +970,9 @@ export async function load({ ahead = null } = {}) {
     const queuedOps = await outbox.getOps(did).catch(() => [])
     // Checked after the last await, so nothing local can slip in before set().
     if (gen !== sessionGen || seq < appliedLoadSeq) return
+    // A clear that landed after this load began: what the merge holds of
+    // that space predates it, even when the merge ran before the clear did.
+    dropClearedSince(merged, startedAt)
     appliedLoadSeq = seq
     _appliedSpaceKey = mergedSpaceKey
     _lastLoadPartial = partial
@@ -1142,9 +1152,12 @@ async function commitClockFromFields(running, endedAt) {
 let _lastSpaceKey = null
 // The space set as a load's merge reads it, and as subscribeSpaces compares
 // it: whether spaces work, `dataEpoch` (your own records in a space were
-// deleted here), and every space URI.
+// deleted here), and every space URI, marked when this sign-in doesn't
+// cover its type (that space isn't read: typeCovered), so a sign-in that
+// comes to cover it loads it.
+const typeCovered = (uri) => spaceTypeCovered(parseSpaceUri(uri)?.type)
 function spaceKey(st = getSpaceState()) {
-  return `${st.supported}:${st.dataEpoch || 0}:${allSpaceUris().join('|')}`
+  return `${st.supported}:${st.dataEpoch || 0}:${allSpaceUris().map((u) => (typeCovered(u) ? u : `!${u}`)).join('|')}`
 }
 // F1-5: a change in the space set that subscribeSpaces left to a load
 // already on its way to its merge (`_pendingSpaceKey`), and the set the
@@ -1164,23 +1177,41 @@ function loadPendingSpaces() {
 // from one whose space, or whose collection, just didn't read (stopClock).
 let _spaceTrackerReads = new Map()
 // Per space, how many loads in a row had a collection's read refused for
-// good ('definite' in the bundle's `failedWhy`: the space isn't there, a
-// refusal code). After SPACE_FAIL_LIMIT of them the load takes the space as
-// it read: it no longer marks the load partial, and no longer holds the
-// store's old records for those collections, so a space that went away for
-// good cannot hold stale records forever. A failure for now (a 5xx, a
-// timeout, the network: 'transient') never counts toward it and never
-// drops anything: those collections are held, the load stays partial, and
-// the records kept carry held 'unreachable', however long it lasts
-// (design.md goal 6, rule 9). A load with no failure in the space resets
-// its count. A failed read never counts as an absence for the running clock
-// (`_spaceTrackerReads` only names collections that read).
+// good ('definite' in the bundle's `failedWhy`: a refusal that closes the
+// group to you, or the space not found, which the alpha also tells a reader
+// it refuses). After SPACE_FAIL_LIMIT of them the refusal is taken as the
+// answer it is: it no longer marks the load partial. The store's records
+// for those collections stay all the same, for as long as the space is
+// yours (in allSpaceUris; one that leaves the set takes its records with
+// it): a group closed to you still shows what you wrote there, locked, so
+// Delete what I wrote can count it (design.md goal 6, rule 9). They carry
+// the group's closed code (heldCodeFor: the spaces store's word, asked for
+// once when it has none, askClosedCode), else 'unreachable'. A failure for
+// now (a 5xx, a timeout, the network: 'transient') never counts toward it:
+// those collections are held, the load stays partial, and the records kept
+// carry held 'unreachable', however long it lasts. A load with no failure
+// in the space resets its count. A failed read never counts as an absence
+// for the running clock (`_spaceTrackerReads` only names collections that
+// read).
 const SPACE_FAIL_LIMIT = 3
 let _spaceFailStreak = new Map()
+// A group whose own-records read was refused for good, where the spaces
+// store has no closed code for it yet (the alpha's SpaceNotFound doesn't
+// say which): its read through the backend, which does (confirmSpace,
+// noting 'not-member', 'deleted', …), asked once per run of such loads.
+// Never for your private space: only a group is ever closed.
+const _closedAsked = new Set()
+function askClosedCode(space) {
+  if (!groupKindOf(space) || isSpaceClosed(space) || _closedAsked.has(space)) return
+  _closedAsked.add(space)
+  confirmSpace(space).catch(() => {})
+}
 // Per space, the collections the last applied load didn't read whole (a
-// failure for now, a listing cut at its page cap, a refusal not yet taken
-// as final): the records the store kept for them carry held 'unreachable'
-// (markHeld), and so do the trackers whose entries those were.
+// failure for now, a listing cut at its page cap, a refusal for good, a
+// type this sign-in doesn't cover): the records the store kept for them
+// carry held 'unreachable' (markHeld) when nothing says more (a closed
+// group's code, the sign-in's), and so do the trackers whose entries those
+// were.
 let _spaceUnread = new Map() // space uri -> Set of NSIDs
 
 // space-1: how many loads (a resync's included, from before its flush) have
@@ -1206,7 +1237,7 @@ function holdSpaceMerge() {
 function startSpaceBundles() {
   const st = getSpaceState()
   if (st.status !== 'ready' || !st.supported) return new Map()
-  return new Map(allSpaceUris().map((uri) => [uri, spaceSvc.loadSpaceBundle(agent, did, uri)]))
+  return new Map(allSpaceUris().filter(typeCovered).map((uri) => [uri, spaceSvc.loadSpaceBundle(agent, did, uri)]))
 }
 
 // ---- Delete what I wrote (interface item 3) ----
@@ -1218,6 +1249,49 @@ function startSpaceBundles() {
 // began before the clear and merges after it takes that space as empty.
 const _clearedSeen = new Map() // uri -> the `cleared` time already handled
 const _clearedAt = new Map() // uri -> when it was cleared (this session)
+// item 8: an op into a space whose clear came after it was queued: it goes
+// with the clear (discarded), never out and never laid over a load.
+function clearedOver(op) {
+  return !!op?.space && (_clearedAt.get(op.space) || 0) >= (Number(op.ts) || 0)
+}
+// The spaces with a clear out now (spaceStore `clearing`: uri -> when it
+// began), as this store last saw them, and the puts into each that the PDS
+// answered while it was out: one may have landed after the clear's own
+// delete, and is deleted once the clear comes back (forgetSpaceRecords).
+const _clearingSeen = new Map()
+const _putsDuringClear = new Map() // uri -> [{ collection, rkey }]
+// A put into a space just written (the drain, `sentAt` when it went out):
+// if a clear of that space is out, or came back after this put went out,
+// the put may have landed after the clear, putting back a record it
+// deleted. So what it wrote is deleted (a delete op: the drain sends those
+// into a group closed to you).
+function afterSpacePut(op, sentAt) {
+  if (!op?.space) return
+  if (getSpaceState().clearing?.[op.space]) {
+    const list = _putsDuringClear.get(op.space) || []
+    list.push({ collection: op.collection, rkey: op.rkey })
+    _putsDuringClear.set(op.space, list)
+    return
+  }
+  if ((_clearedAt.get(op.space) || 0) >= sentAt) undoSpacePut(op.space, op.collection, op.rkey)
+}
+// A load's merged slices less every space cleared here after `since` (when
+// the load began): its read of that space, or the records the store held
+// there when it merged, predate the clear (forgetSpaceRecords).
+function dropClearedSince(slices, since) {
+  const gone = new Set([..._clearedAt].filter(([, at]) => at > since).map(([sp]) => sp))
+  if (!gone.size) return
+  const keep = (r) => !gone.has(spaceOf(r))
+  for (const k of ['trackers', 'folders', 'challenges', 'participations']) if (Array.isArray(slices[k])) slices[k] = slices[k].filter(keep)
+  if (slices.entriesByTracker) slices.entriesByTracker = Object.fromEntries(Object.entries(slices.entriesByTracker).filter(([uri]) => !gone.has(spaceOfUri(uri))))
+}
+// Queued after the clear (its `ts` past the clear's time), so neither the
+// discard nor clearedOver takes it for one of the ops the clear voided.
+function undoSpacePut(space, collection, rkey) {
+  if (!did) return
+  const ts = Math.max(Date.now(), (_clearedAt.get(space) || 0) + 1)
+  enqueue({ key: outbox.opKey(did, collection, rkey, space), did, type: 'delete', collection, rkey, space, ts }).catch(() => {})
+}
 /**
  * Forget everything of yours in a space this device holds: the ops queued
  * into it up to `before` (ms; every one by default) and your records there
@@ -1258,11 +1332,16 @@ export async function forgetSpaceRecords(space, before = Date.now()) {
     _orphans = _orphans.filter((o) => o.space !== space)
     writeOrphans()
   }
+  // The puts the PDS answered while the clear was out may have landed after
+  // it (afterSpacePut): what they wrote goes too, once the discard is done.
+  const late = _putsDuringClear.get(space) || []
+  _putsDuringClear.delete(space)
   let n = 0
   try {
     n = await outbox.discardSpace(did, space, { before })
   } catch {}
   if (gen !== sessionGen) return n
+  for (const p of late) undoSpacePut(space, p.collection, p.rkey)
   setSync(heldSync())
   await bumpPending()
   return n
@@ -1281,6 +1360,20 @@ subscribeSpaces(() => {
     _clearedSeen.set(space, at)
     forgetSpaceRecords(space, Number(at) || Date.now()).catch(() => {})
   }
+  // A clear that began or ended (item 8): while one is out, the drain sends
+  // nothing into that space; once it is over, what it left is drained (a
+  // clear that failed sends its ops after all; one that went discarded them,
+  // and its late puts were handled above).
+  const clearing = st.clearing || {}
+  let clearEnded = false
+  for (const space of [..._clearingSeen.keys()]) {
+    if (clearing[space]) continue
+    _clearingSeen.delete(space)
+    _putsDuringClear.delete(space)
+    clearEnded = true
+  }
+  for (const [space, at] of Object.entries(clearing)) _clearingSeen.set(space, at)
+  if (clearEnded) scheduleFlush()
   const caps = JSON.stringify(st.capabilities?.spaceTypes || null)
   if (_lastSpaceCaps !== null && caps !== _lastSpaceCaps && _heldSpaceOps.size) {
     // A new sign-in: everything held for what the sign-in covered is tried
@@ -1317,16 +1410,27 @@ subscribeSpaces(() => {
 // `read` collects, per space, the tracker collections this load read (for
 // stopClock). A collection that wasn't read whole keeps the records the
 // store already holds for it in that space (with any the read did bring
-// laid over them), and marks the result `partial` (the first-run gate must
-// not see an account whose space trackers didn't read as empty). How a
-// collection failed says how long: a failure for now ('transient', or no
-// word on it) for as long as it lasts; a refusal ('definite') until the
-// space has had SPACE_FAIL_LIMIT such loads in a row (`_spaceFailStreak`).
-// A listing cut at its page cap (`truncated`) counts as not read, and cuts
-// its space's entries (trimmedDay). `startedAt`: when the load began, so a
-// space cleared since (forgetSpaceRecords) reads as empty.
+// laid over them), whatever the reason, for as long as the space is in the
+// set, and marks the result `partial` (the first-run gate must not see an
+// account whose space trackers didn't read as empty). How a collection
+// failed says how long the load stays partial: a failure for now
+// ('transient', or no word on it) for as long as it lasts; a refusal
+// ('definite') until the space has had SPACE_FAIL_LIMIT such loads in a row
+// (`_spaceFailStreak`). A listing cut at its page cap (`truncated`) counts
+// as not read, and cuts its space's entries (trimmedDay). A space whose type
+// this sign-in doesn't cover isn't read at all (uncoveredBundle). `startedAt`:
+// when the load began, so a space cleared since (forgetSpaceRecords) reads as
+// empty.
 const SPACE_TRACKER_COLLECTIONS = svc.TRACKER_SUBSTRATES.map((s) => svc.TRACKER_COLLECTIONS[s])
 const SPACE_COLLECTIONS_READ = [...SPACE_TRACKER_COLLECTIONS, svc.TRACKER_COLLECTIONS.entry, svc.TRACKER_COLLECTIONS.folder, svc.TRACKER_COLLECTIONS.challenge, svc.TRACKER_COLLECTIONS.challengeParticipant]
+// item 7: a space whose type this sign-in doesn't cover (spaceStore
+// #spaceTypeCovered) would refuse each of its reads (a 403 apiece, up to ten
+// per space per load), so none is made. Nothing of it is read: what the
+// store holds there stays, held ('not-granted': heldCodeFor), as under a
+// definite no for spaces as a whole, and like that no it doesn't make the
+// load partial (it is an answer, not a read that failed). A sign-in that
+// comes to cover it changes the space key (spaceKey), so it is read then.
+const uncoveredBundle = (space) => ({ space, trackers: [], entriesByTracker: {}, folders: [], challenges: [], participations: [], failed: [...SPACE_COLLECTIONS_READ], failedWhy: {}, truncated: [], uncovered: true })
 // A tracker's entries, the store's with the read's laid over them by rkey.
 function mergeEntriesByRkey(kept = [], read = []) {
   const byRkey = new Map()
@@ -1356,7 +1460,7 @@ async function mergeSpaceData(base, read = null, early = new Map(), startedAt = 
 
   let bundles = []
   try {
-    bundles = await Promise.all(uris.map((uri) => early.get(uri) || spaceSvc.loadSpaceBundle(agent, did, uri)))
+    bundles = await Promise.all(uris.map((uri) => (!typeCovered(uri) ? uncoveredBundle(uri) : early.get(uri) || spaceSvc.loadSpaceBundle(agent, did, uri))))
   } catch {
     // loadSpaceBundle never throws; if it did, nothing was read: every
     // space keeps what the store holds, for as long as it lasts.
@@ -1388,10 +1492,16 @@ async function mergeSpaceData(base, read = null, early = new Map(), startedAt = 
     else if (!failed.size) streak = 0
     if (streak) _spaceFailStreak.set(b.space, streak)
     else _spaceFailStreak.delete(b.space)
-    // Refused for SPACE_FAIL_LIMIT loads in a row: take those as they read.
-    const accepted = streak >= SPACE_FAIL_LIMIT
-    // Not read whole: kept as the store holds them.
-    const holding = new Set([...cut, ...[...failed].filter((c) => why[c] !== 'definite' || !accepted)])
+    // Refused for SPACE_FAIL_LIMIT loads in a row: an answer, so the load no
+    // longer waits on those collections (it isn't partial for them).
+    const settled = streak >= SPACE_FAIL_LIMIT
+    // Which code closed the group, if the spaces store doesn't know yet.
+    if (definite.length) askClosedCode(b.space)
+    else _closedAsked.delete(b.space)
+    // Not read whole: kept as the store holds them, a refusal for good too
+    // (item 6: never taken as empty while the space is yours).
+    const holding = new Set([...cut, ...failed])
+    const unsure = !b.uncovered && [...holding].some((c) => cut.has(c) || why[c] !== 'definite' || !settled)
     // What the store holds in this space for a collection not read whole,
     // less what the read brought (a cut listing's records are fresh).
     const held = (list, collectionOf, readList) => {
@@ -1400,7 +1510,7 @@ async function mergeSpaceData(base, read = null, early = new Map(), startedAt = 
     }
     read?.set(b.space, new Set(SPACE_TRACKER_COLLECTIONS.filter((c) => !failed.has(c) && !cut.has(c))))
     if (holding.size) {
-      partial = true
+      if (unsure) partial = true
       unread.set(b.space, holding)
     }
     trackers.push(...b.trackers, ...held(state.trackers, (t) => C[t.substrate], b.trackers))
@@ -1457,7 +1567,8 @@ function withHeldSpaceRecords(base) {
 //     for the sign-in or the host);
 //   - 'unreachable', for a record this store kept because the last load
 //     couldn't read its collection in that space whole (a failure for now,
-//     a listing cut at its cap: `_spaceUnread`); a tracker also takes it
+//     a listing cut at its cap, a refusal for good with no closed code
+//     known, as in your private space: `_spaceUnread`); a tracker also takes it
 //     when its entries weren't read. It shows as this device last had it,
 //     and what you change still goes (utils/spacesView.js#heldKind 'stale').
 // A space nothing has read yet this session carries no other mark.
@@ -2100,6 +2211,8 @@ async function _drainOutbox() {
   let spaceStopped = false
   // Ops into a space nothing has read yet this session, skipped this pass.
   let waiting = 0
+  // Ops a clear of their space voided, or that wait while one is out.
+  let clearSkipped = 0
   const hold = (op, why, code) => {
     _heldSpaceOps.set(op.key, { id: op.id, why, space: op.space, code })
     setSync(heldSync())
@@ -2114,6 +2227,13 @@ async function _drainOutbox() {
     const fresh = await outbox.getOp(op.key)
     if (gen !== sessionGen) return
     if (!fresh || fresh.id !== op.id) continue
+    // item 8: your records in its space were cleared after it was queued
+    // (forgetSpaceRecords is discarding it), or a clear of that space is out
+    // now: it isn't sent (the clear's end drains again).
+    if (op.space && (clearedOver(op) || getSpaceState().clearing?.[op.space])) {
+      clearSkipped++
+      continue
+    }
     // A space type this session's sign-in doesn't cover: held unsent.
     if (op.space && !spaceTypeCovered(parseSpaceUri(op.space)?.type)) {
       hold(op, 'caps', capsHoldCode())
@@ -2150,6 +2270,8 @@ async function _drainOutbox() {
       reload = leaked = true
       continue
     }
+    // When a space put went out (afterSpacePut), whether it answered or not.
+    let sentAt = 0
     try {
       // An op carrying a `space` is a write into a permissioned repo (atproto
       // Spaces): same CRUD, a different namespace, and one extra `space` arg.
@@ -2166,7 +2288,9 @@ async function _drainOutbox() {
         // Nothing to write: the singleton holds another device's clock.
       } else if (op.type === 'put') {
         if (op.space) {
+          sentAt = Date.now()
           await agent.com.atproto.space.putRecord({ space: op.space, repo: did, collection: op.collection, rkey: op.rkey, record: op.record })
+          if (gen === sessionGen) afterSpacePut(op, sentAt)
         } else {
           await agent.com.atproto.repo.putRecord({ repo: did, collection: op.collection, rkey: op.rkey, record })
         }
@@ -2191,6 +2315,11 @@ async function _drainOutbox() {
         hold(op, 'caps', errorHoldCode(e))
         continue
       }
+      // A space put whose answer didn't come back (a timeout, a 5xx after
+      // the host wrote it, the network gone mid-call) may have landed all the
+      // same: around a clear of its space it is undone as an answered one is
+      // (deleting a record that never landed is harmless).
+      if (sentAt && retryable(e)) afterSpacePut(op, sentAt)
       if (retryable(e)) {
         // Leave this and the rest of its lane queued; we'll retry on
         // reconnect. A server's failure for now (a 5xx, 429, 408) stops only
@@ -2259,7 +2388,7 @@ async function _drainOutbox() {
   // The flush its enqueue scheduled may have fired mid-drain and only joined
   // this one (flush() hands back the in-flight promise), so nothing else
   // would pick it up: drain again.
-  if (pendingCount(left) - waiting > 0) scheduleFlush()
+  if (pendingCount(left) - waiting - clearSkipped > 0) scheduleFlush()
 }
 
 async function bumpPending() {
@@ -3160,6 +3289,17 @@ async function foreignQueuedClock(...known) {
   if ([state.runningTimer, ...known].some((k) => k && sameClock(k, clock))) return null
   return { clock, op: queued }
 }
+// A delete of `clock` another tab queued (it isn't this tab's own op, and it
+// knew the clock: it stopped or cancelled it), still waiting for a drain.
+async function foreignQueuedStop(clock) {
+  let queued = null
+  try {
+    queued = await outbox.getOp(timerOpKey())
+  } catch {}
+  if (queued?.type !== 'delete' || queued.space || !Array.isArray(queued.clocks)) return false
+  if (journal.get(queued.key)?.op.id === queued.id) return false
+  return queued.clocks.some((r) => refIs(r, clock))
+}
 async function enqueueTimerDelete(...also) {
   if (!did) return
   const foreign = await foreignQueuedClock(...also)
@@ -3273,6 +3413,20 @@ async function putRunningTimer(running, replaces = null) {
   }
   if (running.category) record.category = running.category
   if (running.note) record.note = running.note
+  // item 9: another tab stopped this very clock and its delete is still
+  // queued (the clock still shows running here). A put now would replace
+  // that delete under the one key, and put the stopped clock back up (its
+  // session is already queued there): the stop stands, and it shows
+  // stopped here too.
+  if (await foreignQueuedStop(running)) {
+    if (sameClock(state.runningTimer, running)) {
+      bumpTimerEpoch()
+      set({ runningTimer: null })
+      persist()
+      pushToast('This clock was stopped in another tab.', 'info', 4000)
+    }
+    return
+  }
   // Another tab's clock still queued (see foreignQueuedClock).
   const foreign = await foreignQueuedClock(running, replaces)
   if (foreign) {
@@ -3293,8 +3447,13 @@ async function putRunningTimer(running, replaces = null) {
   const clocks = await timerClocks(replaces)
   // F1-4: this very clock is up on the PDS as this device last saw it (a
   // category or note change to a running clock): if it isn't by the time
-  // the put is written, another device stopped it (timerPlan).
-  const seenUp = refIs(_timerSeen, running)
+  // the put is written, another device stopped it (timerPlan). Not when
+  // this tab's own stop or discard of it hasn't been written yet (an Undo,
+  // its delete queued or on its way): this device is putting it back, and
+  // its own delete landing first is no stop from elsewhere.
+  const ownStop = journal.get(timerOpKey())
+  const undoing = ownStop?.done === Infinity && ownStop.op.type === 'delete' && Array.isArray(ownStop.op.clocks) && ownStop.op.clocks.some((r) => refIs(r, running))
+  const seenUp = refIs(_timerSeen, running) && !undoing
   await enqueue({ key: timerOpKey(), did, type: 'put', collection, rkey: 'self', record, space: null, ts: Date.now(), clocks, ...(seenUp ? { seenUp: true } : {}) })
 }
 

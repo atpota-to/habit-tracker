@@ -130,8 +130,8 @@ export default function ConnectionSection({ tracker, online = true, onConnected,
   // from now on), so the rest of the settings match the record.
   const disconnect = async () => {
     setConfirm(false)
-    await ed.disconnect()
-    onDisconnected?.()
+    // Refused (its group closed to you): the store said why, and the page keeps the connection.
+    if (await ed.disconnect()) onDisconnected?.()
     setFocusTo('action')
   }
   const begin = () => {

@@ -28,13 +28,15 @@ const PUBLIC_URI = /^at:\/\/([^/]+)\/([^/]+)\/([^/]+)$/
  *   public repo: it and its tracker are read across the group through the
  *   backend (spaceService#readAcrossMembers, that one member's repo only).
  *   A refusal that the group is gone for you reads as gone; any other
- *   refusal, as no answer (`refused` carries its code). The backend has no
- *   read of one record yet (the alpha's com.atproto.space.getRecord needs
- *   a MAC exchange it doesn't make), so this lists that member's entries in
- *   the group to find it. When that listing stopped short of their records
- *   for good (they hold more there than one read brings back,
- *   spaceService#readCutShort), `cut` is set beside `failed`: reading again
- *   gets the same, so a page says so rather than only Try again.
+ *   refusal, as no answer (`refused` carries its code). Each is asked for
+ *   as one record (the backend's `record`: com.atproto.space.getRecord on
+ *   that member's host), the entry and then the tracker it names, never
+ *   their whole listing; a backend that doesn't know `record` lists that
+ *   member's records of that one collection, and the record is found in
+ *   it. When a read stopped short of their records for good (the backend's
+ *   'truncated', spaceService#readCutShort), `cut` is set beside `failed`:
+ *   reading again gets the same, so a page says so rather than only Try
+ *   again.
  * - A group that isn't one of yours, opened from a link, is read only once
  *   the person says to (spaceStore#spaceLinkState): reading it tells
  *   whoever runs the group who they are. Until then `confirm` is set (with
@@ -54,20 +56,32 @@ const PUBLIC_URI = /^at:\/\/([^/]+)\/([^/]+)\/([^/]+)$/
  * focus) and which is read again on its own once the device is back
  * online.
  */
+// One record of one member in a space (the backend's `record` read), and the
+// read's answer: `found` is that record, or null.
+async function readOneInSpace(oauthClient, space, did, collection, rkey) {
+  const out = await readAcrossMembers(oauthClient, space, [collection], { dids: [did], record: { did, collection, rkey } })
+  const found = (out?.records || []).find((r) => r?.did === did && (r.collection || collection) === collection && r.rkey === rkey && r.value) || null
+  return { out, found }
+}
+const TRACKER_NSIDS = new Set(TRACKER_SUBSTRATES.map((k) => TRACKER_COLLECTIONS[k]))
 // A member's entry in a space and the tracker it names, from their repo there.
 async function readSpaceEntry(oauthClient, uri) {
   const p = parseSpaceUri(uri)
-  const out = await readAcrossMembers(oauthClient, p.spaceUri, [TRACKER_COLLECTIONS.entry, ...TRACKER_SUBSTRATES.map((k) => TRACKER_COLLECTIONS[k])], { dids: [p.did] })
-  const records = (out?.records || []).filter((r) => r?.did === p.did && r.value)
-  const entry = records.find((r) => r.collection === TRACKER_COLLECTIONS.entry && r.rkey === p.rkey) || null
+  const { out, found: entry } = await readOneInSpace(oauthClient, p.spaceUri, p.did, TRACKER_COLLECTIONS.entry, p.rkey)
   if (!entry) {
     // A writer's server that didn't answer isn't an absence; nor is a
-    // listing cut short before it (`cut`: the same again next time).
+    // read cut short before it (`cut`: the same again next time).
     if (out?.partial || out?.truncated) throw Object.assign(new Error('A member’s server didn’t answer'), { status: 502, cut: readCutShort(out, p.did, TRACKER_COLLECTIONS.entry) })
     throw Object.assign(new Error('RecordNotFound'), { status: 400, error: 'RecordNotFound' })
   }
-  const tracker = records.find((r) => r.uri === entry.value?.tracker) || null
-  return { entry: { uri: entry.uri, cid: entry.cid || null, value: entry.value }, tracker: tracker ? { uri: tracker.uri, cid: tracker.cid || null, value: tracker.value } : null }
+  // Its tracker: one of that member's own, in the same space (an entry
+  // names its tracker's space-form uri). One that didn't read is no name.
+  const t = parseSpaceUri(entry.value?.tracker)
+  let tracker = null
+  if (t && t.spaceUri === p.spaceUri && t.did === p.did && t.rkey && TRACKER_NSIDS.has(t.collection)) {
+    tracker = (await readOneInSpace(oauthClient, p.spaceUri, t.did, t.collection, t.rkey).catch(() => null))?.found || null
+  }
+  return { entry: { uri: entry.uri, cid: entry.cid || null, value: entry.value }, tracker: tracker ? { uri: tracker.uri || entry.value.tracker, cid: tracker.cid || null, value: tracker.value } : null }
 }
 
 export function useActivityItem(did, rkey, { given = null, uri: givenUri = null, totalOf = null } = {}) {

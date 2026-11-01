@@ -13,8 +13,13 @@
  * At send time the backend reads two PUBLIC records from the user's PDS, best
  * effort (a failed read never stops a reminder): the check-ins record, so a
  * check-in deleted, paused or changed on another device isn't reminded about,
- * and the occurrence record, so one already finished isn't either. The pure
- * maths is lib/push-schedule.js; the tables are lib/push-store.js.
+ * and the occurrence record, so one already finished isn't either. It also
+ * asks that PDS whether the account is active (com.atproto.sync.getRepoStatus):
+ * a deactivated, taken-down or suspended account (or one the PDS no longer
+ * has) gets no reminder, and its schedules stay, moving on moment by moment,
+ * for when it comes back (a deleted account's go with the consumer's purge,
+ * sql/025). Couldn't ask never stops a reminder. The pure maths is
+ * lib/push-schedule.js; the tables are lib/push-store.js.
  */
 
 const { IdResolver } = require('@atproto/identity');
@@ -112,18 +117,27 @@ function readSubscription(input) {
 const idResolver = new IdResolver({ timeout: READ_TIMEOUT_MS, plcUrl: process.env.PLC_URL || undefined });
 const pdsCache = new TtlCache({ ttlMs: 10 * 60 * 1000, max: 5000 });
 
-async function pdsFor(did) {
-  const hit = pdsCache.get(did);
+async function pdsFor(did, { fresh = false } = {}) {
+  const hit = fresh ? undefined : pdsCache.get(did);
   if (hit) return hit;
-  const data = await idResolver.did.resolveAtprotoData(did);
+  const data = await idResolver.did.resolveAtprotoData(did, fresh);
   const pds = data?.pds ? String(data.pds).replace(/\/+$/, '') : null;
   if (pds) pdsCache.set(did, pds);
+  else pdsCache.delete(did);
   return pds;
 }
 
+// The error names a host may give a repo read for an account it holds but
+// doesn't serve (com.atproto.sync.* declare them; the reference PDS answers
+// com.atproto.repo.getRecord for such an account with a plain InvalidRequest
+// "Could not locate record", or hands the read to its AppView).
+const INACTIVE_ERRORS = { RepoDeactivated: 'deactivated', RepoTakendown: 'takendown', RepoSuspended: 'suspended' };
+
 /**
- * One public record: { found: true, value } | { found: false } | null when it
- * couldn't be read (the caller then carries on as if it hadn't asked).
+ * One public record: { found: true, value } | { found: false } |
+ * { inactive: status } (the host named the account deactivated, taken down
+ * or suspended) | null when it couldn't be read (the caller then carries on
+ * as if it hadn't asked).
  */
 async function readPublicRecord(did, collection, rkey) {
   try {
@@ -136,8 +150,59 @@ async function readPublicRecord(did, collection, rkey) {
     const res = await fetch(u, { headers: { accept: 'application/json' }, signal: AbortSignal.timeout(READ_TIMEOUT_MS) });
     const body = await res.json().catch(() => null);
     if (res.ok) return body && typeof body === 'object' ? { found: true, value: body.value || {} } : null;
+    if (Object.prototype.hasOwnProperty.call(INACTIVE_ERRORS, body?.error)) return { inactive: INACTIVE_ERRORS[body.error] };
     if (res.status === 400 && (body?.error === 'RecordNotFound' || /not found/i.test(String(body?.message || '')))) return { found: false };
     return null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Whether `pds` hosts `did` as an active account, by com.atproto.sync.getRepoStatus
+ * (public): { active: true } | { active: false, status } | null when it
+ * couldn't be asked (a host without the method, a timeout, an error). The
+ * lexicon's statuses are takendown, suspended, deleted, deactivated,
+ * desynchronized and throttled; the reference PDS answers takendown (a
+ * suspension is a takedown with an end there) or deactivated, and
+ * RepoNotFound for an account it doesn't have (deleted, or never there).
+ */
+async function repoStatusAt(pds, did) {
+  try {
+    const u = new URL(`${pds}/xrpc/com.atproto.sync.getRepoStatus`);
+    u.searchParams.set('did', did);
+    const res = await fetch(u, { headers: { accept: 'application/json' }, signal: AbortSignal.timeout(READ_TIMEOUT_MS) });
+    const body = await res.json().catch(() => null);
+    if (res.ok && body && typeof body.active === 'boolean') {
+      if (body.active) return { active: true };
+      return { active: false, status: typeof body.status === 'string' && body.status ? body.status.slice(0, 32) : 'inactive' };
+    }
+    if (res.status === 400 && body?.error === 'RepoNotFound') return { active: false, status: 'deleted' };
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The account's status on its PDS: repoStatusAt's answer, or, when the PDS
+ * it was cached at says not active and the DID document now names another
+ * (an account that moves leaves its old PDS holding it deactivated), what
+ * that one says with `moved: true`, and `active: null` when it can't say:
+ * the old PDS's answer no longer counts either way, and the record is read
+ * where the account is now. Only a definite "not active" (active: false)
+ * stops a reminder; couldn't ask (null) never does.
+ */
+async function accountStatus(did, { cached = !!pdsCache.get(did) } = {}) {
+  try {
+    const pds = await pdsFor(did);
+    if (!pds) return null;
+    const status = await repoStatusAt(pds, did);
+    if (!status || status.active || !cached) return status;
+    const now = await pdsFor(did, { fresh: true }).catch(() => null);
+    if (!now || now === pds) return status;
+    const there = await repoStatusAt(now, did);
+    return { ...(there || { active: null }), moved: true };
   } catch {
     return null;
   }
@@ -147,14 +212,33 @@ async function readPublicRecord(did, collection, rkey) {
    The send run
    ========================================================================== */
 
+// The account and its check-ins record as its PDS has them now, read once
+// per run per account (both asked at once): { inactive: status } when the PDS
+// says the account isn't active, else { record } (readPublicRecord's answer).
+async function readAccount(did) {
+  const cached = !!pdsCache.get(did);
+  await pdsFor(did).catch(() => null); // one DID lookup, which both reads share
+  const [status, first] = await Promise.all([accountStatus(did, { cached }), readPublicRecord(did, CHECKINS_COLLECTION, 'self')]);
+  if (status && status.active === false) return { inactive: status.status };
+  // Moved: the first read went to the PDS it left (which may have handed it
+  // to an AppView that says RecordNotFound), so it is read again where the
+  // account is now.
+  const record = status && status.moved ? await readPublicRecord(did, CHECKINS_COLLECTION, 'self') : first;
+  if (record && record.inactive) return { inactive: record.inactive };
+  return { record };
+}
+
 // The check-in as the public record has it now, for this moment only:
+//   { inactive: status }                  the account isn't active on its PDS
 //   { gone: true }                        the record lists it no more
 //   { checkin, pausedUntil }              found
 //   null                                  couldn't read it
 async function freshCheckin(row, cache) {
-  if (!cache.has(row.did)) cache.set(row.did, readPublicRecord(row.did, CHECKINS_COLLECTION, 'self'));
-  const rec = await cache.get(row.did);
-  if (!rec) return null;
+  if (!cache.has(row.did)) cache.set(row.did, readAccount(row.did));
+  const account = await cache.get(row.did);
+  if (account.inactive) return { inactive: account.inactive };
+  const rec = account.record;
+  if (!rec || rec.inactive) return null;
   const list = rec.found && Array.isArray(rec.value?.checkins) ? rec.value.checkins : [];
   const checkin = list.find((c) => c && c.id === row.checkin_id);
   if (!checkin) return { gone: true };
@@ -184,7 +268,8 @@ async function send(config, sub, payload) {
  * changed (the schedule no longer has this moment), paused, done (the
  * occurrence is finished), missing (the check-ins record doesn't list it:
  * deleted on some device, or not written yet), deleted (missing for over a
- * day: the row goes), orphan.
+ * day: the row goes), inactive (the account's PDS says it is deactivated,
+ * taken down, suspended or gone: the row stays and moves on), orphan.
  */
 async function runDue({ now = Date.now(), limit = RUN_LIMIT } = {}) {
   const config = pushConfig();
@@ -220,9 +305,11 @@ async function runDue({ now = Date.now(), limit = RUN_LIMIT } = {}) {
 
     // Move the row on to its next moment first: whoever claims it sends it.
     const next = nextMoment(schedule, Math.max(Number.isFinite(moment.at) ? moment.at : now, now - STALE_MS));
-    if (fresh?.gone) {
+    if (fresh?.gone || fresh?.inactive) {
+      // An account its PDS doesn't serve now gets no reminder, but it can come
+      // back (reactivated, the takedown lifted), so its schedule stays.
       if (!(await store.claimSchedule(row, next))) return skip('claimed');
-      return skip('missing');
+      return skip(fresh.gone ? 'missing' : 'inactive');
     }
     const freshName = fresh?.checkin && typeof fresh.checkin.name === 'string' ? fresh.checkin.name.trim().slice(0, 64) : '';
     const patch = freshName && freshName !== schedule.name ? { name: freshName } : {};

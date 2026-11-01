@@ -675,6 +675,9 @@ export class BackendOAuthClient {
           space,
           collections: Array.isArray(collections) ? collections : [collections],
           ...(opts.dids ? { dids: opts.dids } : {}),
+          // One record ({ did, collection, rkey }): the backend asks that
+          // writer's host for it alone (getRecord), not their whole listing.
+          ...(opts.record ? { record: opts.record } : {}),
         }),
       },
       SPACE_READ_TIMEOUT_MS,

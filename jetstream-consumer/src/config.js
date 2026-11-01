@@ -95,6 +95,11 @@ export const config = {
   // be written before it counts as failed.
   readBackRetryMs: int('READBACK_RETRY_MS', 30000),
   readBackWriteWaitMs: int('READBACK_WRITE_WAIT_MS', 5 * 60 * 1000),
+  // A read-back that gave up on every attempt is tried again this long
+  // after, at most this many more times (0: never), while the account is
+  // still active as far as this process knows and its inactive row is there.
+  readBackRecheckMs: int('READBACK_RECHECK_MS', 10 * 60 * 1000),
+  readBackRecheckRounds: int('READBACK_RECHECK_ROUNDS', 6),
 
   // Reconnect backoff for the websocket.
   reconnectBaseMs: int('RECONNECT_BASE_MS', 1000),

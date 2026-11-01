@@ -519,7 +519,7 @@ await group('the log sheet’s privacy sentence names where the tracker is (F2-4
   // The page's "Who can see it" row, told the same row (spacesView#trackerVisibility).
   const V = await import('../src/utils/spacesView.js')
   eq(V.trackerVisibility(tp.visibilityOf(hosted), { kind: 'hosted', open: true }).word, 'Open to anyone', 'the row says who can')
-  eq(V.trackerVisibility(tp.visibilityOf(hosted), { kind: 'hosted', open: false }).word, 'A private space', 'a private one keeps its word')
+  eq(V.trackerVisibility(tp.visibilityOf(hosted), { kind: 'hosted', open: false }).word, 'A private group', 'a private one is a private group, never a space (wave 5c item 17)')
   eq(V.trackerVisibility(tp.visibilityOf(T('Run')), { kind: 'hosted', open: true }).word, 'Public', 'a public tracker is as it was')
   // The sheets read the group's row from spaceStore (LogSheet, the match sheets).
   const { readFileSync } = await import('node:fs')
@@ -573,6 +573,76 @@ await group('an uncounted distinct connection names the values, not the records 
   ok(/but it counts every /.test(plays.settings), 'and a count of the records says it counts something else')
   eq(connectionNoteWords('uncounted', { collection: 'app.bsky.feed.post', metric: 'distinct', field: 'langs' }).settings, 'There are too many posts to tell which values are new, so nothing new is counted. Counting how many posts there are would work, but it counts every post, not just new values.', 'the words')
   ok(!/—/.test(plays.settings), 'no em dash')
+})
+
+await group('wave 5c: a group is never a space on a row; a closed clock only reads; refusals never say done; stale words fit a cut read; an uncounted connection prints no 0', async () => {
+  const { readFileSync } = await import('node:fs')
+  const src = (rel) => readFileSync(new URL(`../${rel}`, import.meta.url), 'utf8')
+  const V = await import('../src/utils/spacesView.js')
+  // Item 17: a row says where a space tracker is (spacesView#spaceRowWord).
+  const at = (form) => ({ ...T('Water'), uri: `at://${form}/did:plc:x/to.atpota.tracker.number/w` })
+  const own = at('did:plc:x/space/to.atpota.tracker.personal/self')
+  const crew = at('did:plc:owner/space/to.atpota.tracker.group/3kgroup')
+  const hosted = at('did:plc:host/space/to.atpota.tracker.hostedGroup/self')
+  eq(V.spaceRowWord(own), 'your private space', 'your own space')
+  eq(V.spaceRowWord(crew), 'private group', 'a group this app made')
+  eq(V.spaceRowWord(hosted, { kind: 'hosted', open: false }), 'private group', 'a group host’s private group')
+  eq(V.spaceRowWord(hosted, { kind: 'hosted', open: true }), 'open to anyone', 'one its admins opened to anyone')
+  eq(V.spaceRowWord(hosted), 'private group', 'its row not known: private')
+  eq(V.spaceRowWord(T('Water')), '', 'not in a space: nothing')
+  ok(/ · private group$/.test(bt.rowReading(crew, E('Water'), { now, ctx })), `Trackers’ row in a group (${bt.rowReading(crew, E('Water'), { now, ctx })})`)
+  ok(/ · open to anyone$/.test(bt.rowReading(hosted, E('Water'), { now, ctx, group: { kind: 'hosted', open: true } })), 'Trackers’ row in a group opened to anyone')
+  ok(/ · your private space$/.test(bt.rowReading(own, E('Water'), { now, ctx })), 'Trackers’ row in your own space')
+  ok(!/space/.test(bt.rowReading(crew, E('Water'), { now, ctx })), 'a group’s row never says space')
+  eq(V.trackerVisibility(tp.visibilityOf(crew), { kind: 'own' }).word, 'A private group', '"Who can see it" for a group')
+  eq(V.trackerVisibility(tp.visibilityOf(own), null).word, 'A private space', '"Who can see it" for your own space keeps the spec’s word')
+  ok(/value=\{trackerVisibility\(\{ kind: 'space', word: 'A private space' \}, group \|\| /.test(src('src/screens/tracker/RemoteTracker.jsx')), 'someone’s tracker in a group says where it is too')
+  for (const rel of ['src/screens/trackers/TrackerListRow.jsx', 'src/screens/home/HomeToday.jsx']) ok(/groupRowFor\(space, sp\)/.test(src(rel)), `${rel}: the row is told its group`)
+  ok(/group: spaceOf\(t\) \? groupRowFor\(spaceOf\(t\), sp\) : null/.test(src('src/screens/log/LogSheet.jsx')), 'the log sheet’s picker too')
+
+  // Item 16: on another page a clock in a group closed to you shows its category as words.
+  const clock = src('src/app/RunningClock.jsx')
+  ok(/const locked = !!closedLockOf\(tracker\)/.test(clock) && /const cats = locked \? \[\] : clock\.categories/.test(clock), 'the strip drops the category select for a closed group’s clock')
+
+  // Item 18: a refused connection save or disconnect never says Connected or Disconnected.
+  const ce = src('src/hooks/useConnectionEditor.js')
+  ok(ce.indexOf("(await connectTracker(") > 0 && ce.indexOf("(await connectTracker(") < ce.indexOf("'Connected. "), 'save checks the store’s answer before “Connected”')
+  ok(/if \(Object\.keys\(patch\)\.length && \(await updateTracker\(cur, patch\)\)\?\.ok === false\) return false/.test(ce), 'and the unit’s write before that')
+  ok(/if \(\(await disconnectTracker\(tracker\)\)\?\.ok === false\) return false/.test(ce) && ce.indexOf('?.ok === false) return false\n    setEditing(false)\n    pushToast(\'Disconnected.') > 0, 'disconnect checks it before “Disconnected”')
+  ok(/if \(await ed\.disconnect\(\)\) onDisconnected\?\.\(\)/.test(src('src/screens/tracker/settings/ConnectionSection.jsx')), 'the page keeps the connection when it was refused')
+
+  // Item 19: a stale load's words fit a cut listing (it answered) and a server that didn't.
+  const ln = src('src/screens/shared/LoadNotice.jsx')
+  ok(/export const STALE_LINE = `These may be out of date: \$\{APP_NAME\} couldn’t read them all\.`/.test(ln) && /stale = STALE_LINE/.test(ln) && !/The server didn’t answer\.'/.test(ln), 'Trackers says it couldn’t read them all, not that the server didn’t answer')
+
+  // Item 20: an uncounted (or undated) connection prints no 0 as a fact.
+  const { connectionNoteWords, notedHero, notedTile } = await import('../src/screens/tracker/settings/connectionNote.js')
+  const noted = connectionNoteWords('uncounted', { collection: 'fm.teal.alpha.feed.play', metric: 'distinct', field: 'artistName' })
+  const hero = notedHero({ label: 'Today', value: '0', unit: 'artists', progress: null, note: '0 artists this week.' }, noted)
+  eq(hero.value, null, 'the head prints no figure')
+  eq(hero.note, 'New ones aren’t being counted.', 'it says new ones aren’t being counted')
+  ok(!/\b0\b/.test(JSON.stringify(hero)), 'no 0 anywhere in the head')
+  eq(notedHero({ label: 'Today', value: '3' }, null).value, '3', 'counting: the head as it is')
+  const tile = notedTile({ kind: 'bars', value: '0', unit: 'artists', chart: { values: [0, 0] }, note: '0 this week', meta: 'x' }, noted)
+  ok(!tile.value && !tile.chart && tile.note === 'New ones aren’t being counted', 'the board tile: no figure, no chart, the words')
+  const auto = T('Water')
+  ok(bt.rowReading(auto, E('Water'), { now, ctx, noted }).startsWith('New ones aren’t being counted'), 'Trackers’ row: the words in the figure’s place')
+  ok(/notedHero\(heroModel\(/.test(src('src/screens/tracker/Tracker.jsx')), 'the tracker page’s head uses it')
+  const body = src('src/screens/tracker/TrackerBody.jsx')
+  ok(/notedHero\(heroModel\(/.test(body) && /if \(!rows\.length \|\| noted\) return null/.test(body), 'the inspector’s figure too, and no “This week” figures')
+  ok(/rowReading\(tracker, entries, \{ now, ctx, running, liveSeconds, group, noted \}\)/.test(src('src/screens/trackers/TrackerListRow.jsx')), 'the list row passes the note')
+  ok(/notedTile\(tileModel\(/.test(src('src/screens/trackers/BoardTile.jsx')), 'the board tile passes it')
+})
+
+await group('verify:ui (wave 5c): a connection that isn’t counting is said once on its page, by the head', async () => {
+  const { readFileSync } = await import('node:fs')
+  const body = readFileSync(new URL('../src/screens/tracker/TrackerBody.jsx', import.meta.url), 'utf8')
+  // Every AboutRows sits under a head that says it (the page's hero, the
+  // inspector's figure: notedHero), so the Counts row saying it too was the
+  // same fact twice on one screen (spec §7, one fact, one place).
+  const about = body.slice(body.indexOf('function AboutRows('), body.indexOf('function NumberWeek('))
+  ok(about.length > 0 && !/subtitle=\{noted/.test(about), 'the Counts row doesn’t repeat “New ones aren’t being counted”')
+  ok(/compact && <LiveFigure /.test(body) && /notedHero\(heroModel\(/.test(body), 'the inspector’s figure still says it (the page’s hero is checked above)')
 })
 
 console.log(`\n${checks - failures} of ${checks} checks passed`)

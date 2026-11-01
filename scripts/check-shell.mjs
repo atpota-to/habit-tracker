@@ -742,6 +742,37 @@ await group('syncShown · a page draws only what lasts at once', () => {
   ok(!syncShown(), 'nothing waiting')
 })
 
+await group('the sync words never push a page wider than the screen (item 13)', async () => {
+  // A held line ("2 changes can’t be saved: their groups aren’t open to
+  // you.") is a sentence: it wraps rather than run on (a phone's back row
+  // laid the page out 587px wide on a 390px screen, the sidebar cut it to
+  // "…their g"). In a back row the words ride with the back link
+  // (Screen.jsx#BackWithSync), which shrinks with the row and lets them take
+  // a line of their own under it, never in the row's end, which doesn't.
+  const { readFileSync } = await import('node:fs')
+  const read = (rel) => readFileSync(path.join(ROOT, rel), 'utf8')
+  const rule = (css, sel) => {
+    const at = css.indexOf(`${sel} {`)
+    return at >= 0 ? css.slice(at, css.indexOf('}', at)) : ''
+  }
+  const syncCss = read('src/app/SyncStatus.module.css')
+  ok(/white-space:\s*normal/.test(rule(syncCss, '.status[data-held] .words')), 'held words wrap (white-space: normal)')
+  ok(/max-width:\s*100%/.test(rule(syncCss, '.status[data-held]')), 'a held pill is never wider than its row')
+  ok(/border-radius:\s*var\(--r-chip\)/.test(rule(syncCss, '.phone[data-held]')), 'on a phone a held pill takes a shape that holds a second line')
+  const screenCss = read('src/app/Screen.module.css')
+  const lead = rule(screenCss, '.backLead')
+  ok(/flex-wrap:\s*wrap/.test(lead) && /min-width:\s*0/.test(lead) && /flex:\s*1 1 auto/.test(lead), 'the back row’s lead shrinks with the row and wraps the words under the link')
+  ok(/max-width:\s*100%/.test(rule(screenCss, '.backSync')), 'the words’ slot is never wider than the lead')
+  const screen = read('src/app/Screen.jsx')
+  const head = screen.slice(screen.indexOf('export function ScreenHeader('), screen.indexOf('export function ScreenBody('))
+  ok(/back=\{lead \? <BackWithSync back=\{back\} \/> : back\}/.test(head), 'ScreenHeader hands a back object to BackWithSync, the words with it')
+  ok(/withSync && !lead \?/.test(head), 'and puts them in the row’s end only when the back can’t carry them')
+  for (const rel of ['src/screens/tracker/Tracker.jsx', 'src/screens/tracker/RemoteTracker.jsx', 'src/screens/challenge/Challenge.jsx']) {
+    const src = read(rel)
+    ok(/<BackWithSync back=\{\w+\} surface="solid" \/>/.test(src) && /phone && !carriesSync\(\w+\) && <SyncStatus/.test(src), `${rel}: a hero’s back row carries the words with the back link`)
+  }
+})
+
 await group('syncStore · waited', async () => {
   syncStore.setSync({ pending: 0, syncing: false })
   ok(syncStore.getSync().waited === false, 'nothing to sync: not waited')

@@ -5,15 +5,16 @@
  * The frontend sends the blob as base64 in JSON, and we forward it to the PDS.
  * Session failures answer in proxy.js's shape and codes, which the frontend's
  * oauth-client-backend.js#_failure reads: 503 VALIDATION_TRANSIENT_ERROR when
- * the session store couldn't be asked, 401 FRONTEND_SESSION_INVALID for an
- * unknown token, 401 OAUTH_SESSION_MISSING when the PDS grant is dead (the
- * session restored as proxy.js does, retrying a miss: lib/restore.js). Any
- * other PDS refusal keeps its own status and XRPC error code.
+ * the session store couldn't be asked or the OAuth session couldn't be
+ * restored just now, 401 FRONTEND_SESSION_INVALID for an unknown token, 401
+ * OAUTH_SESSION_MISSING when the PDS grant is dead (the session restored as
+ * proxy.js does, retrying a miss: lib/restore.js). Any other PDS refusal keeps
+ * its own status and XRPC error code.
  */
 
 const oauthClient = require('../../lib/oauth-client');
 const { frontendSessionStore } = require('../../lib/oauth-storage');
-const { restoreSessionWithRetry, MAX_RESTORE_ATTEMPTS } = require('../../lib/restore');
+const { restoreWithRetry, restorerFor, transientBody } = require('../../lib/restore');
 const { Agent } = require('@atproto/api');
 
 // How long to wait before re-restoring after an "Invalid token", as proxy.js
@@ -114,16 +115,22 @@ module.exports = async (req, res) => {
 
     // Restore the OAuth session for this user. One miss is a store blip or a
     // refresh race as often as a dead grant, so retry it before asking the
-    // person to sign in again.
-    let oauthSession = await restoreSessionWithRetry(oauthClient, userDid, { label: 'UploadBlob' });
-    if (!oauthSession) {
-      console.warn(`⚠️ [UploadBlob] OAuth session missing for ${userDid} after ${MAX_RESTORE_ATTEMPTS} attempts`);
+    // person to sign in again; one that couldn't be read is a 503.
+    const restore = restorerFor(oauthClient, userDid);
+    const restored = await restoreWithRetry(restore, { label: 'UploadBlob' });
+    if (restored.transient) {
+      console.warn(`⚠️ [UploadBlob] OAuth session for ${userDid} couldn't be restored just now`);
+      return res.status(503).json(transientBody());
+    }
+    if (!restored.session) {
+      console.warn(`⚠️ [UploadBlob] OAuth session missing for ${userDid} after every attempt`);
       return res.status(401).json({
         success: false,
         error: 'OAuth session not found or expired. Please re-authenticate.',
         code: 'OAUTH_SESSION_MISSING'
       });
     }
+    let oauthSession = restored.session;
 
     // Convert base64 blob to Uint8Array
     const blobBuffer = Buffer.from(blob, 'base64');
@@ -151,12 +158,14 @@ module.exports = async (req, res) => {
             tokenRetried = true;
             console.warn('⚠️ [UploadBlob] "Invalid token": likely a token rotation race, re-restoring the session');
             await new Promise(r => setTimeout(r, TOKEN_RETRY_DELAY_MS));
-            const freshSession = await oauthClient.restoreSession(userDid, { fresh: true });
-            if (freshSession) {
-              oauthSession = freshSession;
+            const again = await restoreWithRetry(restore, { fresh: true, label: 'UploadBlob' });
+            if (again.session) {
+              oauthSession = again.session;
               attempt--; // the token retry doesn't spend a transient retry
               continue;
             }
+            // Couldn't be read just now: try again later, not a dead grant.
+            if (again.transient) return res.status(503).json(transientBody());
           }
           // Rejected again on a fresh session: the grant behind it is dead.
           console.warn(`⚠️ [UploadBlob] OAuth session dead for ${userDid}: needs re-authentication`);

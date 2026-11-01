@@ -26,6 +26,8 @@
 //     missingTableRecheckMs, so applying the migration needs no restart.
 // Each entry holds its event's time_us against the saved cursor (cursor.js)
 // until it is written or dropped, so a restart replays whatever was waiting.
+// An entry that holds no event (a later read-back round, accounts.js) taking
+// the place of a waiting one that does keeps holding that one's event.
 // A caller that must know its rows are written (a read-back, accounts.js)
 // passes a tally (newTally) with each write and waits on whenWritten.
 //
@@ -159,10 +161,25 @@ export function newTally() {
   return { waiting: 0, lost: 0 };
 }
 
+/**
+ * `entry` takes the place of `had`, still waiting. If `entry` holds no event
+ * (a later read-back round) and `had` does (a live write), `entry` holds
+ * `had`'s until it is written: else a restart would not replay that event.
+ */
+function inherit(entry, had) {
+  if (entry.t == null && had.t != null && !had.done && !entry.done) {
+    entry.t = had.t;
+    holdCursor(had.t);
+  }
+}
+
 function put(table, key, entry) {
   const b = bufferFor(table);
   const had = b.get(key);
-  if (had) finish([had]); // replaced by a newer write of the same row
+  if (had) {
+    inherit(entry, had);
+    finish([had]); // replaced by a newer write of the same row
+  }
   b.set(key, entry);
 }
 
@@ -414,7 +431,10 @@ function mergeBack(snap) {
       if (purged) {
         purge.remember = true; // it never reached the database: remember the account
         finish([e], { lost: true });
-      } else if (fresh.has(k) || pruned) finish([e]);
+      } else if (fresh.has(k)) {
+        inherit(fresh.get(k), e);
+        finish([e]);
+      } else if (pruned) finish([e]);
       else b.set(k, e);
     }
     for (const [k, e] of fresh) b.set(k, e);
@@ -603,7 +623,7 @@ export async function deleteIn(table, column, values) {
 
 /** Delete the rows equal to every column of `match` (accounts.js clears a re-read account's row only as it read it). */
 export async function deleteMatch(table, match) {
-  if (config.dryRun) return { error: null };
+  if (config.dryRun) return { error: null, dryRun: true };
   let q = client().from(table).delete();
   for (const [column, value] of Object.entries(match)) q = q.eq(column, value);
   return q;

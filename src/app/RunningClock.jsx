@@ -9,8 +9,10 @@
 //
 // The dot and the band are the tracker's colour; the name opens the
 // tracker; the category is a native select that changes the running
-// session's category (setClockCategory, synced with the clock); Stop saves
-// the session and says what it logged ("Logged 42m of Reading").
+// session's category (setClockCategory, synced with the clock), or its
+// words alone for a tracker in a group closed to you (spacesView
+// #closedLockOf: nothing there can be changed); Stop saves the session and
+// says what it logged ("Logged 42m of Reading").
 //
 // Where it sits: on a phone, just above the tab bar, under the thumb; on a
 // page that brings its own bottom bar (data-tabbar="off"), at the top
@@ -38,6 +40,7 @@ import { stopClockWithToast } from '../hooks/useTrackerClock.js'
 import { formatDuration } from '../utils/duration.js'
 import { categoryChoices, clockModel } from '../utils/timeTracking.js'
 import { colorIdOf } from '../utils/trackerGlyph.js'
+import { closedLockOf } from '../utils/spacesView.js'
 import { Button, Icons, Select, formatElapsed } from '../ui'
 import { trackerPath } from './nav.js'
 import { useFocusClear } from './useFocusClear.js'
@@ -103,7 +106,11 @@ export default function RunningClock({ place = 'top', className }) {
 
   const tracker = trackers.find((t) => t.uri === running.trackerUri)
   const color = colorIdOf(tracker)
-  const cats = clock.categories
+  // A clock whose tracker's group is closed to you only reads, as its page
+  // does (spacesView#closedLockOf): the category as words, not a choice
+  // (a change there couldn't be saved); Stop still works, kept on this device.
+  const locked = !!closedLockOf(tracker)
+  const cats = locked ? [] : clock.categories
   const local = isLocalClock(running)
 
   const stop = async () => {
@@ -152,7 +159,13 @@ export default function RunningClock({ place = 'top', className }) {
               />
             </>
           ) : running.category ? (
-            <span className={s.plain}>{` · ${running.category}`}</span>
+            <>
+              <span className={s.sep} aria-hidden="true">
+                ·
+              </span>
+              {/* A no-break space: a flex item's leading space is dropped. */}
+              <span className={s.plain}>{`\u00a0${running.category}`}</span>
+            </>
           ) : null}
         </span>
         {local && <span className={s.local}>Only on this device</span>}

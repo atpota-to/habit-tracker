@@ -54,7 +54,9 @@
 // band's on-solid colour; on desktop the bar's brand is the way to the
 // landing), and a challenge that can't be shown offers the landing, not
 // Groups and challenges. One in a group's space is never read signed out
-// (hooks/useChallengeRecord says `members`). The tab says its name ("100 km
+// (hooks/useChallengeRecord says `members`); signed in, one in a group that
+// isn't one of yours, from a link, asks first and reads nothing until Open
+// it (screens/shared/SpaceLinkConfirm). The tab says its name ("100 km
 // in November · [App name]").
 //
 // Phone: D13, the foot in place of the tab bar (signed out, the public bar's
@@ -92,7 +94,7 @@ import {
   Standings,
   TextArea,
 } from '../../ui'
-import { Screen, ScreenHeader } from '../../app/Screen.jsx'
+import { BackWithSync, Screen, ScreenHeader, carriesSync } from '../../app/Screen.jsx'
 import SyncStatus from '../../app/SyncStatus.jsx'
 import { GROUPS_PATH, HOME_PATH, isPushed, keepVisit, profilePath, trackerPath, useBack, usePublicBack } from '../../app/nav.js'
 import { openLogSheet } from '../../app/overlays.js'
@@ -112,7 +114,7 @@ import {
 import { openBskyCompose } from '../../state/uiStore.js'
 import { dismissToast, pushToast } from '../../state/toastStore.js'
 import { useSync } from '../../state/syncStore.js'
-import { groupRowFor, useSpaces } from '../../state/spaceStore.js'
+import { confirmSpaceLink, groupRowFor, spaceLinkState, useSpaces } from '../../state/spaceStore.js'
 import { TRACKER_COLLECTIONS } from '../../services/trackerService.js'
 import { SPACE_COPY } from '../../constants/spaces.js'
 import { useAuth } from '../../hooks/useAuth.js'
@@ -138,7 +140,7 @@ import { levelingFromXp } from '../../utils/leveling.js'
 import { daysFmt } from '../../utils/homeModel.js'
 import { isTouchDevice } from '../../utils/device.js'
 import { heardFromRows, hostedStandingsLead, remoteSpaceWhy } from '../../utils/spacesView.js'
-import { groupKindOf } from '../../utils/spaceUri.js'
+import { groupKindOf, isSpaceUri, spaceOfUri } from '../../utils/spaceUri.js'
 import { editFields, editModel, leaveModel, othersJoined } from '../../utils/challengeEdit.js'
 import {
   actionWords,
@@ -156,10 +158,12 @@ import {
   phaseOf,
   rankOrder,
   rankedBoard,
+  readingOf,
   ruleSentence,
   standingFor,
 } from '../../utils/groups.js'
 import { TrackerGlyph } from '../shared/TrackerGlyph.jsx'
+import SpaceLinkConfirm from '../shared/SpaceLinkConfirm.jsx'
 import { colorIdOf } from '../../utils/trackerGlyph.js'
 import JoinSheet from './JoinSheet.jsx'
 import InviteSheet from './InviteSheet.jsx'
@@ -178,12 +182,14 @@ const countsDays = (v, board) => board.measure === 'days' || v?.goal?.type === '
 
 function boardRows(ranked, v, { days = false } = {}) {
   const order = rankOrder(v)
-  const vals = ranked.map((r) => Number(r.current)).filter((n) => Number.isFinite(n))
+  // A member with nothing logged yet (`current` null) has no figure and no
+  // bar, never "0", and takes no part in the leader's scale (groups.js#readingOf).
+  const vals = ranked.map((r) => readingOf(r.current)).filter((n) => n != null)
   const top = vals.length ? (order === 'asc' ? Math.min(...vals) : Math.max(...vals)) : 0
   const fmt = fmtFor(v, days || v?.goal?.type === 'streak' ? 'streak' : 'reach')
   return ranked.map((r) => {
-    const cur = Number(r.current)
-    const known = Number.isFinite(cur)
+    const cur = readingOf(r.current)
+    const known = cur != null
     const fraction = !known ? 0 : order === 'asc' ? (cur > 0 ? top / cur : 1) : top > 0 ? cur / top : 0
     return {
       id: r.id,
@@ -380,7 +386,7 @@ function CountedWith({ tracker }) {
       <ListRow
         as="div"
         title={tracker.value?.name || 'Your tracker'}
-        subtitle={spaceOf(tracker) ? 'A private space' : tracker.value?.visibility === 'public' ? 'Public' : 'Off your profile'}
+        subtitle={spaceOf(tracker) ? (groupKindOf(spaceOf(tracker)) ? 'A private group' : 'A private space') : tracker.value?.visibility === 'public' ? 'Public' : 'Off your profile'}
         leading={<RowIcon color={colorIdOf(tracker)} icon={<TrackerGlyph tracker={tracker} size={20} />} />}
         href={trackerPath(tracker.uri)}
         linkAs={Link}
@@ -725,11 +731,12 @@ function Page({ challenge }) {
   let aside
   if (you && ranked.length > 1) {
     value = ordinal(you.rank)
-    const cur = Number(you.current)
+    // Your figure beside your place: none with nothing logged yet, never "0".
+    const cur = readingOf(you.current)
     const gap = gapWords(ranked, v, fmt, unit)
     aside = (
       <>
-        <strong>{Number.isFinite(cur) ? `${fmt(cur)}${unit ? ` ${unit}` : ''}` : ''}</strong>
+        <strong>{cur != null ? `${fmt(cur)}${unit ? ` ${unit}` : ''}` : ''}</strong>
         {gap && <span>{gap}</span>}
       </>
     )
@@ -829,8 +836,8 @@ function Page({ challenge }) {
   // Signed out there is nothing to share (the composer posts) or choose from More.
   const backActions = signedOut ? undefined : (
     <>
-      {/* The sync status on a phone (spec 10.5); desktop has it in the sidebar. */}
-      {phone && <SyncStatus layout="phone" surface="solid" />}
+      {/* The sync status on a phone (spec 10.5), when the back can't carry it (BackWithSync); desktop has it in the sidebar. */}
+      {phone && !carriesSync(appBack) && <SyncStatus layout="phone" surface="solid" />}
       {!space && (
         <IconButton
           variant="bare"
@@ -878,7 +885,7 @@ function Page({ challenge }) {
       <div className={s.page}>
         <SolidHero
           color={color}
-          back={signedOut ? publicBack : appBack}
+          back={signedOut ? publicBack : phone && carriesSync(appBack) ? <BackWithSync back={appBack} surface="solid" /> : appBack}
           backActions={backActions}
           eyebrow={eyebrowFor({ space: !!space, open: !!groupRow?.open, visibility: v.visibility, count: peopleIn })}
           eyebrowIcon={space && !groupRow?.open ? <Icons.lock size={14} /> : <Icons.globe size={14} />}
@@ -1036,7 +1043,7 @@ function Unavailable({ uri, back, missing, members = false, retry, home = null }
           ? 'This challenge needs a connection'
           : 'This challenge isn’t on this device yet'
   const line = members
-    ? remoteSpaceWhy('signedout')
+    ? remoteSpaceWhy('signedout', { group: !!groupKindOf(spaceOfUri(uri)) })
     : gone
       ? signedOut
         ? 'It may have been deleted, or the link is wrong.'
@@ -1094,8 +1101,18 @@ export default function Challenge({ uri: given, uriStatus, retryUri }) {
   const back = signedOut ? publicBack : appBack
   const uri = given || (did && rkey ? `at://${did}/${TRACKER_COLLECTIONS.challenge}/${rkey}` : null)
   const hint = location.state?.hint?.value || null
-  const { challenge, loading, missing, unreachable, members, retry } = useChallengeRecord(uri, { initial: hint })
+  const { challenge, local, loading, missing, unreachable, members, retry } = useChallengeRecord(uri, { initial: hint })
   const { status } = useTrackers()
+  // A challenge in a group that isn't one of yours, from a link: nothing of
+  // the group is read until you say to (spaceStore#spaceLinkState), then it
+  // is read again (SpaceLinkConfirm). Signed out it is `members` below.
+  const sp = useSpaces()
+  const space = uri && isSpaceUri(uri) ? spaceOfUri(uri) : null
+  const asks = !signedOut && !local && !!space && spaceLinkState(space, sp) === 'confirm'
+  const openGroup = () => {
+    confirmSpaceLink(space)
+    retry()
+  }
   // Signed out the tab is the page's h1: the challenge's name once it shows.
   useDocumentTitle(signedOut ? `${challenge?.value?.name || 'Challenge'} · ${APP_NAME}` : null)
   // A visitor's way on is the landing, unless the back slot already is that
@@ -1129,6 +1146,7 @@ export default function Challenge({ uri: given, uriStatus, retryUri }) {
     )
   }
   if (members) return <Unavailable uri={uri} back={back} members home={home()} />
+  if (asks) return <SpaceLinkConfirm name="challenge" uri={space} back={back} onOpen={openGroup} />
   // Signed out the store never loads: the read alone says when it is done.
   if (!uri || (loading && !challenge) || (!challenge && !missing && !unreachable && !signedOut && status !== 'ready')) return <State back={back} loading />
   if (!challenge) return <Unavailable uri={uri} back={back} missing={missing} retry={retry} home={home()} />

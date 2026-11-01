@@ -390,6 +390,18 @@ group('U8: a distinct count that couldn’t tell what’s new says so, and what 
   ok(!EM_DASH.test(`${w?.row} ${w?.settings}`) && !/\b(PDS|repo|scope|credential)\b/i.test(`${w?.row} ${w?.settings}`), 'plain words')
 })
 
+group('U8b: a capped read dated by another field says nothing new is counted, and what would work (wave 5c item 4)', () => {
+  // trackerStore#useConnectionNote's 'undated': the day comes from another
+  // field (utils/connection.js#datedByKey false), so no day of a cut read is
+  // whole and nothing new is counted.
+  const plays = { collection: 'fm.teal.alpha.feed.play', metric: 'count', dateField: 'submittedTime' }
+  const w = connectionNoteWords('undated', plays)
+  ok(w && w.row === 'New ones aren’t being counted', `the page's Counts row says it (${w?.row})`)
+  ok(w && w.settings === 'There are too many plays to read them all, and each one’s day comes from another field, so nothing new is counted. Leaving “The date it counts on” blank would work.', `settings say why and what would work (${w?.settings})`)
+  ok(/too many records to read them all/.test(connectionNoteWords('undated', { collection: 'com.example.thing', dateField: 'when' })?.settings || ''), 'an unknown source names records')
+  ok(!EM_DASH.test(`${w?.row} ${w?.settings}`) && !/\b(PDS|repo|scope|credential)\b/i.test(`${w?.row} ${w?.settings}`), 'plain words')
+})
+
 group('conn-1: a read the page cap cut short is never taken for whole', () => {
   const at = Date.UTC(2026, 5, 19, 10, 0)
   ok(tidTime(tidAt(at)) === at && tidTime(tidAt(at, 513)) === at, 'a TID key reads back its time, whatever its clock id')

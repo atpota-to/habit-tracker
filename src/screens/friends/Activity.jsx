@@ -29,7 +29,11 @@
 // Try again. Your own entry carries who can see it and Delete in its More
 // menu. A cold read that came back without it says which answer it was:
 // gone (no such record or account), or no answer, with Try again (offline,
-// that it needs a connection).
+// that it needs a connection; in a group, a listing of the owner's records
+// cut short for good says it can't be opened here, spacesView.js
+// #activityFailWords). A check-in in a group that isn't one of yours, from a
+// link, asks first and reads nothing until Open it
+// (screens/shared/SpaceLinkConfirm), as the group's own page does.
 //
 // Signed out (a public page under app/PublicLayout's bar; P6.19, D-22) it
 // reads only: the card and its replies with no like button, no reply field,
@@ -59,6 +63,8 @@ import { unblockAccount, useBlockedBy } from '../../hooks/useChallengeBlocks.js'
 import { useOwnRecords } from '../../hooks/useOwnRecords.js'
 import { TRACKER_COLLECTIONS, buildAtUri } from '../../services/trackerService.js'
 import { splitAtUri } from '../../utils/permalinks.js'
+import { spaceOfUri } from '../../utils/spaceUri.js'
+import { activityFailWords } from '../../utils/spacesView.js'
 import { myFeedItems } from '../../utils/feedItem.js'
 import { cardGate, clusterItems, decorateAppItem, decorateOwnItem, occurrenceIndex, withCounts } from '../../utils/friendsFeed.js'
 import { effectiveProfile } from '../../utils/profile.js'
@@ -66,6 +72,7 @@ import { useModeration, personWords } from '../profile/Moderation.jsx'
 import FriendCard, { personName } from './FriendCard.jsx'
 import UnresolvedLink, { unresolved } from './UnresolvedLink.jsx'
 import MissingRecord from '../shared/MissingRecord.jsx'
+import SpaceLinkConfirm from '../shared/SpaceLinkConfirm.jsx'
 import { APP_NAME } from '../auth/Brand.jsx'
 import s from './Friends.module.css'
 
@@ -88,7 +95,7 @@ export default function Activity({ uri: routeUri = null, uriStatus, retryUri }) 
   const rkey = parts?.rkey || params.rkey || null
   const given = location.state?.hint?.item || null
   const givenItems = Array.isArray(location.state?.hint?.items) ? location.state.hint.items : null
-  const { item, loading, failed, busy, retry } = useActivityItem(did, rkey, { given, uri: routeUri || null })
+  const { item, loading, failed, busy, retry, confirm, open, cut } = useActivityItem(did, rkey, { given, uri: routeUri || null })
   const viewer = session?.did || null
   const owner = item?.actorDid || did
   const mine = !!viewer && owner === viewer
@@ -218,6 +225,10 @@ export default function Activity({ uri: routeUri = null, uriStatus, retryUri }) 
         You and this account can’t see each other’s check-ins, likes or replies here.
       </Empty>
     )
+  } else if (confirm && !card) {
+    // A check-in in a group that isn't one of yours, from a link: nothing of
+    // the group is read until you say to (useActivityItem's `confirm`).
+    return <SpaceLinkConfirm name="activity" uri={spaceOfUri(routeUri)} back={back} onOpen={open} />
   } else if (blockFailed) {
     content =
       online === false ? (
@@ -255,17 +266,16 @@ export default function Activity({ uri: routeUri = null, uriStatus, retryUri }) 
     )
   } else if (failed) {
     // The owner's server didn't answer (useActivityItem): offline it waits
-    // for the connection (and reads again once back), else Try again.
-    content =
-      online === false ? (
-        <MissingRecord why="offline" title="This check-in needs a connection">
-          It opens once you’re back online.
-        </MissingRecord>
-      ) : (
-        <MissingRecord why="failed" title="This check-in didn’t load" onRetry={retry} busy={busy}>
-          Its owner’s server didn’t answer. Try again in a moment.
-        </MissingRecord>
-      )
+    // for the connection (and reads again once back), else Try again. In a
+    // group, a listing of the owner's records that stopped short of it for
+    // good (`cut`: they hold more there than one read brings back) says so,
+    // Try again kept (activityFailWords).
+    const words = activityFailWords({ offline: online === false, cut })
+    content = (
+      <MissingRecord why={words.why} title={words.title} onRetry={words.why === 'failed' ? retry : undefined} busy={busy}>
+        {words.line}
+      </MissingRecord>
+    )
   } else {
     // An answer without it (no such record, no such account), after the loading page: announced.
     content = (

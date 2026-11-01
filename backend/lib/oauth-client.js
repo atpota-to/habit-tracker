@@ -3,7 +3,7 @@
  * Handles the confidential-client OAuth flow for the tracker BFF backend.
  */
 
-const { NodeOAuthClient } = require('@atproto/oauth-client-node');
+const { NodeOAuthClient, isExpectedSessionError } = require('@atproto/oauth-client-node');
 const { JoseKey } = require('@atproto/jwk-jose');
 const { AtprotoDohHandleResolver } = require('@atproto-labs/handle-resolver');
 const config = require('./config');
@@ -40,6 +40,29 @@ function sanitizeJwks(jwks) {
     return pub;
   });
   return { keys };
+}
+
+// An HTTP status that says "not now" rather than "no".
+const isTransientStatus = (status) => Number.isInteger(status) && (status >= 500 || status === 408 || status === 429);
+
+/**
+ * Pure: is a failed restore one that says nothing about the grant, so worth
+ * trying again rather than asking the person to sign in? A timeout, or the
+ * network or the authorization server failing with a 5xx, 408 or 429 while
+ * the session was refreshed (FetchRequestError, FetchResponseError and
+ * OAuthResponseError carry the status), looked for down the error's causes.
+ * The library's own session errors (isExpectedSessionError: no stored
+ * session, a refresh the server refused, a revoked or invalid token) and any
+ * other definite answer are not: those still read as no session.
+ */
+function isTransientRestoreError(err) {
+  if (!err || isExpectedSessionError(err)) return false;
+  for (let e = err, depth = 0; e && typeof e === 'object' && depth < 5; e = e.cause, depth++) {
+    if (e.name === 'AbortError' || e.name === 'TimeoutError') return true;
+    if (isTransientStatus(e.statusCode)) return true; // @atproto-labs/fetch's FetchError
+    if (e.response && isTransientStatus(e.status)) return true; // OAuthResponseError
+  }
+  return false;
 }
 
 class OAuthClientWrapper {
@@ -278,9 +301,13 @@ class OAuthClientWrapper {
   }
 
   /**
-   * Restore user session by DID
+   * Restore user session by DID: the session, or null when there is none.
+   * `strict` (lib/restore.js#restorerFor): a failure isTransientRestoreError
+   * calls temporary is thrown instead of answered null, so the caller can say
+   * "try again" rather than "sign in again". A client that failed to
+   * initialize throws either way.
    */
-  async restoreSession(userDID, { fresh = false } = {}) {
+  async restoreSession(userDID, { fresh = false, strict = false } = {}) {
     if (!fresh) {
       const cached = oauthSessionCache.get(userDID);
       if (cached) return cached;
@@ -303,6 +330,7 @@ class OAuthClientWrapper {
     } catch (error) {
       oauthSessionCache.delete(userDID);
       console.error(`❌ Failed to restore session for ${userDID}:`, error);
+      if (strict && isTransientRestoreError(error)) throw error;
       return null;
     }
   }
@@ -391,3 +419,4 @@ class OAuthClientWrapper {
 const oauthClient = new OAuthClientWrapper();
 
 module.exports = oauthClient;
+module.exports.isTransientRestoreError = isTransientRestoreError;

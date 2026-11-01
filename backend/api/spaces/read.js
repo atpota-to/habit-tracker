@@ -8,6 +8,19 @@
  * group, for its published members). `dids` narrows the writers read; it never
  * widens them.
  *
+ * Or one record:
+ *   { space, record: { did, collection, rkey }, collections?: [collection], dids? }
+ * `collection` must be one the type declares, `rkey` a record key, and `did`
+ * one of `dids` when `dids` is given (`collections`, if sent, names only the
+ * record's collection). After the same credential, writer-set and roster
+ * checks, that writer's PDS is asked with com.atproto.space.getRecord (the
+ * credential and the Atproto-Space-Want-Mac header the alpha requires of a
+ * credentialed getRecord), and the answer has the usual shape: records holds
+ * that record, or nothing when it isn't there (not in the writer set, or the
+ * host says RecordNotFound or RepoNotFound), with a failure for that writer
+ * when it couldn't be read. For a record read, partial and truncated speak of
+ * that record only.
+ *
  * We mint a space credential for this user (lib/spaces.js), ask the space's
  * authority which repos hold data in it, and read each writer's repo from its
  * own PDS: one listRecords per asked-for collection (`collection=`) for up to
@@ -55,8 +68,9 @@
  *   502 { success: false, code }  host-unreachable, host-unresolved, host-error,
  *       bad-response, roster-unavailable, pds-error: a host failed; try again
  *   503 { success: false, code: 'VALIDATION_TRANSIENT_ERROR' }   the session couldn't
- *       be checked or restored just now, or a token rotated under the read with
- *       too little time left to read again: try again (never a sign-out)
+ *       be checked or restored just now (lib/restore.js), or a token rotated
+ *       under the read with too little time left to read again: try again
+ *       (never a sign-out)
  * A code, never a remote host's message.
  */
 
@@ -67,9 +81,9 @@ const {
   createRateLimiter,
   OutboundError,
   READ_DEADLINE_MS,
-  restoreWithRetry,
   deadlineClock,
 } = require('../../lib/spaces');
+const { restoreWithRetry, restorerFor, transientBody } = require('../../lib/restore');
 
 const READS_PER_MINUTE = 120;
 const limiter = createRateLimiter({ max: READS_PER_MINUTE, windowMs: 60_000 });
@@ -85,11 +99,7 @@ const deps = {
   minSecondRunMs: MIN_SECOND_RUN_MS,
 };
 
-const TRANSIENT = Object.freeze({
-  success: false,
-  code: 'VALIDATION_TRANSIENT_ERROR',
-  error: 'Your session could not be checked just now. Try again.',
-});
+const TRANSIENT = Object.freeze(transientBody());
 
 /** A restore that found no session (401, sign in again), or one that failed for now (503, try again). */
 function sessionAnswer(res, restored) {
@@ -177,16 +187,16 @@ async function handler(req, res) {
     if (!request.ok) return res.status(400).json({ success: false, code: 'bad-request', error: request.error });
 
     // A concurrent refresh can leave one restore with nothing for a moment:
-    // tried three times, 800 ms and 1600 ms apart (lib/spaces.js#restoreWithRetry).
-    const restore = (opts) => oauthClient.restoreSession(userDid, opts);
-    const restored = await restoreWithRetry(restore, { deadline, sleep: deps.sleep });
+    // tried three times, 800 ms and 1600 ms apart (lib/restore.js).
+    const restore = restorerFor(oauthClient, userDid);
+    const restored = await restoreWithRetry(restore, { deadline, sleep: deps.sleep, label: 'Spaces' });
     if (!restored.session) return sessionAnswer(res, restored);
 
     // The read's deadline covers the roster call as well as the read.
     const clock = deadlineClock(deadline);
     try {
       const run = async (s) => {
-        const options = { collections: request.collections, dids: request.dids, deadline, signal: clock.signal };
+        const options = { collections: request.collections, dids: request.dids, record: request.record, deadline, signal: clock.signal };
         if (request.type === config.SPACE_TYPES.hostedGroup) {
           // The host decides who is in the group; ask before any token goes out.
           if (config.groupHosts.length === 0) return { space: request.space, refused: 'unknown-host' };
@@ -209,7 +219,7 @@ async function handler(req, res) {
         // and try once more, when there is time for a second run.
         if (!isTokenProblem(err)) throw err;
         if (clock.left() < deps.minSecondRunMs) return res.status(503).json(TRANSIENT);
-        const again = await restoreWithRetry(restore, { fresh: true, deadline, sleep: deps.sleep });
+        const again = await restoreWithRetry(restore, { fresh: true, deadline, sleep: deps.sleep, label: 'Spaces' });
         if (!again.session) return sessionAnswer(res, again);
         if (clock.left() < deps.minSecondRunMs) return res.status(503).json(TRANSIENT);
         data = await run(again.session);

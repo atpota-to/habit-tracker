@@ -70,7 +70,7 @@ import { useAuth } from '../../hooks/useAuth.js'
 import { useIsMobile } from '../../hooks/useIsMobile.js'
 import { useMinute } from '../../hooks/useMinute.js'
 import { challengeInvitePayload } from '../../utils/shareText.js'
-import { sameRepo } from '../../utils/spaceUri.js'
+import { groupKindOf, sameRepo } from '../../utils/spaceUri.js'
 import { pickedGroupLead } from '../../utils/spacesView.js'
 import { kindById, kindOf, precisionOptions } from '../../utils/trackerForm.js'
 import { inputMethodOf, substrateOf } from '../../constants/kinds.js'
@@ -125,11 +125,13 @@ const STEPS = [
 const TITLES = { what: 'What will it count?', rules: 'How does it work?', who: 'Who’s it for?' }
 const NEXT = { what: 'Next: the rules', rules: 'Next: who it’s for' }
 
-// What a tracker is, in the words New tracker uses (spec 2.6: never a substrate): "An amount · km", "… · A private space".
+// What a tracker is, in the words New tracker uses (spec 2.6: never a substrate): "An amount · km", "… · A private space"
+// (your own), "… · A private group" (a group is never called a space).
 function sourceWords(t) {
   const kind = kindById(kindOf({ substrate: substrateOf(t), inputMethod: inputMethodOf(t) }))
   const unit = String(t.value?.unit || '').trim()
-  return [kind?.title, unit, spaceOf(t) ? 'A private space' : ''].filter(Boolean).join(' · ') || undefined
+  const space = spaceOf(t)
+  return [kind?.title, unit, space ? (groupKindOf(space) ? 'A private group' : 'A private space') : ''].filter(Boolean).join(' · ') || undefined
 }
 
 /** DD4's "How precise": 5 · 5.2 · 5.25, a radio Segmented (fixed for everyone once it is made). */

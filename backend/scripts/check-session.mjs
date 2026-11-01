@@ -18,10 +18,15 @@
  *     later is still locked;
  *   - api/oauth/upload-blob.js answers a session store blip with a 503,
  *     retries an "Invalid token" once on a fresh session, retries a restore
- *     that came back empty as proxy.js does (lib/restore.js), and otherwise
- *     keeps the PDS's own status and error code;
+ *     that came back empty as proxy.js does (lib/restore.js), answers a
+ *     restore that couldn't be read with a 503 (never a sign-in), and
+ *     otherwise keeps the PDS's own status and error code;
  *   - api/oauth/session.js reports a granted scope it couldn't read as
- *     unknown (capabilities.scopeUnknown), never as "no space grant";
+ *     unknown (capabilities.scopeUnknown), never as "no space grant", and a
+ *     restore that couldn't be read as a 503, not oauthSessionMissing;
+ *   - lib/oauth-client.js#restoreSession in strict mode throws a failure
+ *     that says nothing about the grant (the network, a timeout, a 5xx while
+ *     refreshing) and answers null for the library's session errors;
  *   - api/oauth/callback.js: of two overlapping requests for one callback,
  *     only the one holding the claim (stateStore.claim) redeems the code, and
  *     the other replays its answer; a space declaration the authorization
@@ -497,6 +502,10 @@ group('7. upload-blob: session and upload errors');
   let pdsAnswers = [];
   // Restores that come back empty before one works (a store blip, a refresh race).
   let restoreMisses = 0;
+  // Restores that throw (strict mode: couldn't be read), and the strict flag each was asked with.
+  let restoreThrows = 0;
+  let throwFresh = false;
+  const stricts = [];
   const xrpcJson = (status, body) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
   const blobRef = { $type: 'blob', ref: { $link: 'bafkreibme22gw2h7y2h7tg2fhqotaqjucnbc24deqo72b6mkl2egezxhvy' }, mimeType: 'image/jpeg', size: 3 };
   const oauthClientPath = require.resolve('../lib/oauth-client.js');
@@ -505,8 +514,13 @@ group('7. upload-blob: session and upload errors');
     filename: oauthClientPath,
     loaded: true,
     exports: {
-      async restoreSession(did, { fresh = false } = {}) {
+      async restoreSession(did, { fresh = false, strict = false } = {}) {
         restores.push(fresh ? 'fresh' : 'cached');
+        stricts.push(strict);
+        if (restoreThrows > 0 && (!throwFresh || fresh)) {
+          restoreThrows--;
+          throw new Error('the authorization server did not answer');
+        }
         if (restoreMisses > 0) {
           restoreMisses--;
           return null;
@@ -624,6 +638,24 @@ group('7. upload-blob: session and upload errors');
   ok(r.status === 401 && r.body.code === 'OAUTH_SESSION_MISSING', `still missing after three restores asks to sign in again (got ${r.status} ${r.body?.code})`);
   ok(restores.length === 3, `after three attempts, as proxy.js (restores: ${restores.length})`);
   restoreMisses = 0;
+
+  // B13: a restore that couldn't be read (strict mode throws) is a 503 to try again, never a sign-in.
+  restores.length = 0;
+  stricts.length = 0;
+  restoreThrows = 3;
+  r = await upload();
+  ok(r.status === 503 && r.body.code === 'VALIDATION_TRANSIENT_ERROR', `a restore that keeps failing to read is a 503, not OAUTH_SESSION_MISSING (got ${r.status} ${r.body?.code})`);
+  ok(restores.length === 3 && stricts.length === 3 && stricts.every(Boolean), `tried three times, each in strict mode (restores: ${restores.length}, strict: ${stricts.join(',')})`);
+  restoreThrows = 3;
+  throwFresh = true;
+  restores.length = 0;
+  pdsAnswers = [invalidToken];
+  r = await upload();
+  ok(r.status === 503 && r.body.code === 'VALIDATION_TRANSIENT_ERROR', `an Invalid token whose fresh restore can't be read is a 503, not a dead grant (got ${r.status} ${r.body?.code})`);
+  ok(restores.join(',') === 'cached,fresh,fresh,fresh', `the fresh restore tried three times (restores: ${restores.join(',')})`);
+  restoreThrows = 0;
+  throwFresh = false;
+  pdsAnswers = [];
 }
 
 // The handlers below read lib/config.js, which reads these when it first loads.
@@ -677,7 +709,9 @@ group('8. session: an unread scope is unknown, not "no grant"');
   const profileJson = () => new Response(JSON.stringify({ did: DID, handle: 'me.test' }), { status: 200, headers: { 'content-type': 'application/json' } });
   putModule('../lib/oauth-client.js', {
     async restoreSession() {
-      if (restoreAnswers.length && restoreAnswers.shift() === null) return null;
+      const next = restoreAnswers.length ? restoreAnswers.shift() : undefined;
+      if (next instanceof Error) throw next;
+      if (next === null) return null;
       return { did: DID, fetchHandler: async () => profileJson(), getTokenInfo: (...a) => tokenInfo(...a) };
     },
     evictSession() {},
@@ -717,6 +751,16 @@ group('8. session: an unread scope is unknown, not "no grant"');
   r = await ask();
   const m = r.body?.capabilities || {};
   ok(r.body?.oauthSessionMissing === true && m.scopeUnknown === true && m.spaces === null, `no OAuth session: missing, and its scope unknown (got ${JSON.stringify(m)})`);
+
+  // B13: a restore that couldn't be read says nothing about the session: a 503, as a store blip is.
+  const unread = () => new Error('the authorization server did not answer');
+  restoreAnswers = [unread(), unread(), unread()];
+  r = await ask();
+  ok(r.status === 503 && r.body?.code === 'VALIDATION_TRANSIENT_ERROR' && r.body?.oauthSessionMissing === undefined, `a restore that couldn't be read is a 503, not oauthSessionMissing (got ${r.status} ${r.body?.code} ${r.body?.oauthSessionMissing})`);
+  restoreAnswers = [unread(), null, { did: DID }];
+  r = await ask();
+  ok(r.status === 200 && r.body?.oauthSessionMissing === false, `one failed read, then the session: restored (got ${r.status} ${r.body?.oauthSessionMissing})`);
+  restoreAnswers = [];
 
   B.stateStore.get = realStateGet;
 }
@@ -828,6 +872,64 @@ group('10. callback: a failed declaration lookup is never remembered as "refused
   const refused = D({ errorCode: 'invalid_scope', errorDescription: 'Unsupported scope "space:to.atpota.tracker.personal"' });
   ok(refused.kind === 'retry-without-spaces' && refused.remembered === true && retryState(refused).fallback === true, `a server that refuses the grants themselves is remembered (got ${refused.remembered} ${retryState(refused).fallback})`);
   ok(D({ errorCode: 'invalid_scope' }).remembered === true, 'an invalid_scope with no description is a refusal');
+}
+
+/* ==========================================================================
+   11. lib/oauth-client.js: a restore that couldn't be read, in strict mode (B13)
+   ========================================================================== */
+group('11. oauth-client: strict restores throw what says nothing about the grant');
+{
+  const { FetchRequestError, OAuthResponseError: OAuthError, TokenRefreshError: RefreshError, TokenRevokedError } = require('@atproto/oauth-client-node');
+  const clientPath = require.resolve('../lib/oauth-client.js');
+  const savedClient = require.cache[clientPath];
+  delete require.cache[clientPath];
+  quiet();
+  const oc = require('../lib/oauth-client.js');
+  await oc.initPromise;
+  loud();
+  const T = typeof oc.isTransientRestoreError === 'function' ? oc.isTransientRestoreError : () => 'missing';
+  const DIDX = 'did:plc:checksessionstrictaaaaa';
+  const refused = new RefreshError(DIDX, 'The session was deleted by another process');
+  const down = new FetchRequestError(new Request('https://pds.example/oauth/token'), undefined, undefined, { cause: Object.assign(new Error('connect'), { code: 'ECONNREFUSED' }) });
+  const busy = new OAuthError(new Response(null, { status: 503 }), { error: 'server_error' });
+  const badClient = new OAuthError(new Response(null, { status: 400 }), { error: 'invalid_client' });
+  ok(T(refused) === false, 'no stored session (TokenRefreshError) is not transient');
+  ok(T(new TokenRevokedError(DIDX)) === false, 'a revoked token is not transient');
+  ok(T(down) === true, `the network failing during a refresh is transient (got ${T(down)})`);
+  ok(T(busy) === true, `an authorization server answering 503 is transient (got ${T(busy)})`);
+  ok(T(badClient) === false, 'a 400 from the authorization server is a definite answer, not transient');
+  ok(T(Object.assign(new Error('timed out'), { name: 'TimeoutError' })) === true, 'a timeout is transient');
+  ok(T(new Error('wrapped', { cause: busy })) === true, 'found down the causes');
+  ok(T(new RefreshError(DIDX, 'The session was revoked', { cause: busy })) === false, 'a session error stays one whatever its cause');
+
+  const answers = [];
+  const savedImpl = oc.client;
+  oc.client = { async restore() { const a = answers.shift(); if (a instanceof Error) throw a; return a; } };
+  const tryRestore = async (opts) => {
+    quiet();
+    try {
+      return { session: await oc.restoreSession(DIDX, opts) };
+    } catch (e) {
+      return { threw: e };
+    } finally {
+      loud();
+    }
+  };
+  answers.push(down);
+  let x = await tryRestore({ fresh: true, strict: true });
+  ok(x.threw === down, `strict: a network failure is thrown (got ${x.threw ? 'thrown' : JSON.stringify(x.session)})`);
+  answers.push(down);
+  x = await tryRestore({ fresh: true });
+  ok(!x.threw && x.session === null, 'not strict: still null, as before');
+  answers.push(refused);
+  x = await tryRestore({ fresh: true, strict: true });
+  ok(!x.threw && x.session === null, 'strict: no stored session is null (missing), not thrown');
+  answers.push(badClient);
+  x = await tryRestore({ fresh: true, strict: true });
+  ok(!x.threw && x.session === null, 'strict: a definite refusal is null');
+  oc.client = savedImpl;
+  if (savedClient) require.cache[clientPath] = savedClient;
+  else delete require.cache[clientPath];
 }
 
 console.log('');

@@ -58,8 +58,12 @@ const isOnline = () => typeof navigator === 'undefined' || navigator.onLine !== 
  *                           asked (it reads the config just written) and
  *                           resolve without waiting for it (`backfilling`
  *                           runs on), so focus can move to the summary;
- *                           onSaved(connection, fields) hears what was written
- *   disconnect()            stop auto-tracking; logged data stays
+ *                           onSaved(connection, fields) hears what was written.
+ *                           Resolves false, with no "Connected" or "Saved",
+ *                           when nothing was written (a blocker, or the store
+ *                           refused it: a group closed to you, which it toasts)
+ *   disconnect()            stop auto-tracking; logged data stays. Resolves
+ *                           false when the store refused it (no "Disconnected")
  *   backfill()              bring in past history now
  *   saving, backfilling     in flight
  *
@@ -176,9 +180,11 @@ export function useConnectionEditor(tracker, { onSaved, entries = null, entryCou
         if ((v.inputMethod || 'value') !== fields.inputMethod) patch.inputMethod = fields.inputMethod
         if ((v.unit || '') !== fields.unit) patch.unit = fields.unit || undefined
         if ((Number(v.scale) || 0) !== fields.scale) patch.scale = fields.scale
-        if (Object.keys(patch).length) await updateTracker(cur, patch)
+        // Refused (a group closed to you, CLOSED_REFUSAL): the store said
+        // why, nothing was written, and the form stays as it was.
+        if (Object.keys(patch).length && (await updateTracker(cur, patch))?.ok === false) return false
       }
-      await connectTracker(trackerByUri(tracker.uri) || cur, c)
+      if ((await connectTracker(trackerByUri(tracker.uri) || cur, c))?.ok === false) return false
       setEditing(false)
       setImportPast(false)
       onSaved?.(c, fields)
@@ -198,10 +204,13 @@ export function useConnectionEditor(tracker, { onSaved, entries = null, entryCou
     return true
   }, [draft, importPast, tracker, backfill, connected, connection, onSaved, shapes, unit, saveScale])
 
+  // Resolves true once disconnected; false when the store refused it (it
+  // said why), so nothing says it was.
   const disconnect = useCallback(async () => {
-    await disconnectTracker(tracker)
+    if ((await disconnectTracker(tracker))?.ok === false) return false
     setEditing(false)
     pushToast('Disconnected. What it counted stays.')
+    return true
   }, [tracker])
 
   return {
