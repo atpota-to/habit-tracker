@@ -28,6 +28,7 @@
 // byte-identical output.
 
 import { createHash } from 'node:crypto'
+import { APP_NAME } from '../../src/constants/app.js'
 
 export const NS = 'to.atpota.tracker'
 export const C = {
@@ -1439,37 +1440,101 @@ export { tidAt, fakeCid, dateKey, dayOf, at, plusMin, rng }
 
 // --------------------------------------------------------- atproto Spaces
 
-// A second, OPT-IN fixture: the permissioned side of the app (docs/SPACES.md),
-// served only when `shoot.mjs --spaces` is passed. Kept apart from
-// buildFixture so the default harness output stays byte-identical — spaces are
-// off on nearly every PDS today, and the common case is the one the plain run
-// has to show.
+// A second, OPT-IN fixture: the permissioned side of the app (docs/SPACES.md,
+// the October 29 2026 alpha), served only when `shoot.mjs --spaces` is
+// passed. Kept apart from buildFixture so the default harness output stays
+// byte-identical: spaces are off on nearly every PDS today, and the common
+// case is the one the plain run has to show. scripts/preview/spaces.mjs
+// serves it (the PDS's space methods, /spaces/read, /groups/host).
 //
-// Two spaces, both anchored on the preview account:
-//   personal  at://<did>/space/to.atpota.tracker.personal/self   (one track in it)
-//   group     at://<did>/space/to.atpota.tracker.group/<tid>     (three members,
-//             named by a `folder` DESCRIPTOR record, as spaceService writes it)
+// The groups, by the state a screen shows (`groups` in the result lists
+// them; README.md "--spaces" too):
+//   Morning run crew     made by you (at://<you>/space/to.atpota.tracker.group/<tid>):
+//                        Rowan and Imani joined, Sol added and hasn't joined;
+//                        the league Crew 400 km
+//   Rainshadow riders    an Open Social group, the app added, members only:
+//                        Wren's challenge Ridge 200 km, you, Wren and Dara in it
+//   Tidepool swimmers    Open Social, not added, you may add it (an admin)
+//   Lantern hikers       Open Social, not added, you may not
+//   Quarry climbers      Open Social, adding it didn't finish (stuck)
+//   Commons gardeners    Open Social, added, open to anyone
+//   with `--spaces invitee`:
+//   Sunday swim          Imani's, lists you as a member, you haven't joined
+//   with `--spaces refused`:
+//   Hill repeats         Imani's, she took you off; your tracker is still there
+//   Harbour rowers       Open Social, you left it on its site; yours is still there
 //
 // A record inside a space lives in the writer's own repo for that space, so
-// the shape is space → repo did → collection → rows, exactly what
-// `com.atproto.space.listRecords({space, repo, collection})` answers.
+// the shape is space → repo did → collection → rows, what
+// `com.atproto.space.listRecords({ space, repo })` answers.
 export const SPACE_NS = {
   personal: `${NS}.personal`,
   group: `${NS}.group`,
+  hostedGroup: `${NS}.hostedGroup`,
 }
+// The records a group's owner publishes its member list as (the PDS writes
+// them: `publishMembers`), one per member in the owner's repo, keyed by DID.
+export const MEMBER_NSID = 'com.atproto.memberspace.member'
+// What createSpace is given (src/constants/spaces.js#POLICY).
+export const SPACE_POLICY = {
+  personal: { $type: 'com.atproto.personalspace.policy' },
+  group: { $type: 'com.atproto.memberspace.policy', publishMembers: true },
+}
+// --spaces <words> (comma-separated): the fixture's other states, and the
+// gates (spaces.mjs: what the sign-in or the PDS says; at most one).
+export const SPACES_VARIANTS = ['invitee', 'refused', 'lookup-off']
+export const SPACES_GATES = ['not-granted', 'signin-refused', 'wildcard', 'pds-off', 'scope']
 
-// Two other members of the group. Not real DIDs — nothing resolves them, and
+// Two other members of the group. Not real DIDs: nothing resolves them, and
 // the harness answers getProfiles for them itself.
 export const SPACE_MEMBERS = [
   { did: 'did:plc:preview7member7rowan', handle: 'rowan.tracker.test', displayName: 'Rowan' },
   { did: 'did:plc:preview7member7imani', handle: 'imani.tracker.test', displayName: 'Imani' },
 ]
+// Everyone the space fixture names: the two above, Sol (added to Morning run
+// crew, hasn't joined) and the two people in the Open Social groups.
+export const SPACE_PEOPLE = [
+  ...SPACE_MEMBERS,
+  { did: 'did:plc:preview7member7sol', handle: 'sol.tracker.test', displayName: 'Sol' },
+  { did: 'did:plc:preview7member7wren', handle: 'wren.tracker.test', displayName: 'Wren' },
+  { did: 'did:plc:preview7member7dara', handle: 'dara.tracker.test', displayName: 'Dara' },
+]
+const person = (name) => SPACE_PEOPLE.find((p) => p.displayName === name)
 
-export function buildSpaceFixture(did = PREVIEW_DID, now = new Date()) {
+// The group host the backend is configured with (GROUP_HOSTS' default).
+export const GROUP_HOST = { origin: 'https://opensocial.fyi', name: 'opensocial.fyi', did: 'did:web:opensocial.fyi' }
+// What each role may do on the host (viewer.actions is the union of a
+// member's roles' actions; by default only an admin may add a space).
+export const HOST_ROLE_ACTIONS = {
+  admin: ['member.invite', 'member.remove', 'space.create', 'space.configure', 'space.delete'],
+  member: [],
+}
+export const hostedUriOf = (groupDid) => `at://${groupDid}/space/${SPACE_NS.hostedGroup}/self`
+
+/** The --spaces words as a list, fixture words then a gate ('on' and '' are the plain fixture). */
+export function spacesWords(variant) {
+  const words = String(variant || '')
+    .split(',')
+    .map((s) => s.trim())
+    .filter((w) => w && w !== 'on' && w !== 'true')
+  const known = [...SPACES_VARIANTS, ...SPACES_GATES]
+  for (const w of words) if (!known.includes(w)) throw new Error(`Unknown --spaces word "${w}". Have: ${known.join(', ')}`)
+  const gates = SPACES_GATES.filter((w) => words.includes(w))
+  if (gates.length > 1) throw new Error(`--spaces takes one gate at most, not ${gates.join(' and ')}`)
+  return known.filter((w) => words.includes(w))
+}
+
+export function buildSpaceFixture(did = PREVIEW_DID, now = new Date(), { variant = '' } = {}) {
+  const words = spacesWords(variant)
+  const has = (w) => words.includes(w)
   const iso = (d) => new Date(d).toISOString()
   const groupSkey = tidAt(at(now, 30, 9).getTime())
   const personalUri = `at://${did}/space/${SPACE_NS.personal}/self`
   const groupUri = `at://${did}/space/${SPACE_NS.group}/${groupSkey}`
+  const [rowan, imani] = SPACE_MEMBERS
+  const sol = person('Sol')
+  const wren = person('Wren')
+  const dara = person('Dara')
 
   // space → repo → collection → [{ rkey, cid, value }]
   const repos = {}
@@ -1480,9 +1545,89 @@ export function buildSpaceFixture(did = PREVIEW_DID, now = new Date()) {
     rows.push({ rkey, cid: fakeCid(`${space}/${repo}/${collection}/${rkey}`), collection, value })
     return `${space}/${repo}/${collection}/${rkey}`
   }
+  // The spaces made on a PDS (the personal one and the app-made groups):
+  // who made each, and its policy. A group host's spaces are `host`'s.
+  const spaces = []
+  const members = {}
+  const groups = []
+  const made = (uri, authority, type, skey, policy, list = null) => {
+    spaces.push({ uri, type, skey, authority, policy })
+    if (list) members[uri] = list.map((d) => ({ did: d, read: true, write: true }))
+    // publishMembers: the owner's repo holds a member record per member.
+    if (list && policy.publishMembers) for (const d of list) put(uri, authority, MEMBER_NSID, d.replace('%3A', ':'), { $type: MEMBER_NSID, read: true, write: true })
+  }
+  const numberTrack = (space, repo, when, fields) =>
+    put(space, repo, C.number, tidAt(when.getTime()), {
+      $type: C.number,
+      inputMethod: 'value',
+      unit: 'km',
+      scale: 1,
+      color: 'moss',
+      visibility: 'unlisted',
+      createdAt: iso(when),
+      updatedAt: iso(at(now, 2, 9)),
+      ...fields,
+    })
+  const logDays = (space, repo, trackUri, days) => {
+    for (const [off, value] of days) {
+      const when = at(now, off, 7.5)
+      const date = dateKey(dayOf(now, off))
+      put(space, repo, C.entry, deterministicEntryRkey(trackUri, date), {
+        $type: C.entry,
+        tracker: trackUri,
+        trackerKind: 'number',
+        date,
+        value,
+        createdAt: iso(when),
+        updatedAt: iso(when),
+      })
+    }
+  }
+  const descriptor = (space, repo, when, name, description) =>
+    put(space, repo, C.folder, tidAt(when.getTime()), {
+      $type: C.folder,
+      name,
+      ...(description ? { description } : {}),
+      members: [],
+      visibility: 'unlisted',
+      createdAt: iso(when),
+      updatedAt: iso(when),
+    })
+  const KM_GOAL = (target) => ({ type: 'reach', basis: 'value', aggregation: 'sum', direction: 'increase', targetValue: target })
+  // A challenge in a group, and each person's tracker, participant record
+  // and days for it (descending figures, so a board has a real order).
+  const league = (space, author, { name, description, start, end, target, when, crew, track }) => {
+    const challengeUri = put(space, author, C.challenge, tidAt(when.getTime()), {
+      $type: C.challenge,
+      name,
+      description,
+      substrate: 'number',
+      startDate: iso(at(now, start, 7)),
+      endDate: iso(at(now, end, 7)),
+      visibility: 'unlisted',
+      goal: KM_GOAL(target),
+      template: { inputMethod: 'value', unit: 'km', scale: 1, color: 'moss' },
+      createdAt: iso(when),
+      updatedAt: iso(when),
+    })
+    for (const m of crew) {
+      const trackUri = numberTrack(space, m.repo, new Date(when.getTime() + 60_000 * (1 + m.off)), { name: track, goal: KM_GOAL(target) })
+      put(space, m.repo, C.challengeParticipant, tidAt(when.getTime() + 3_600_000 + 60_000 * m.off), {
+        $type: C.challengeParticipant,
+        challenge: challengeUri,
+        tracker: trackUri,
+        trackerKind: 'number',
+        joinedVia: 'clone',
+        createdAt: iso(new Date(when.getTime() + 3_600_000)),
+      })
+      logDays(space, m.repo, trackUri, m.days)
+    }
+    return challengeUri
+  }
 
   // ---- the private space: one number track, logged for the last few days.
   //      Not "Weight": the public account already has a Weight tracker.
+  made(personalUri, did, SPACE_NS.personal, 'self', SPACE_POLICY.personal)
   const pulseRkey = tidAt(at(now, 26, 8).getTime())
   const pulseUri = put(personalUri, did, C.number, pulseRkey, {
     $type: C.number,
@@ -1516,8 +1661,11 @@ export function buildSpaceFixture(did = PREVIEW_DID, now = new Date()) {
     })
   }
 
-  // ---- the group space: its descriptor (the folder that names it) and a
-  //      shared track the crew logs into
+  // ---- Morning run crew, made by you: a memberspace whose members are
+  //      published. Rowan and Imani joined (each wrote into it); Sol was
+  //      added and hasn't joined (no repo there yet), so only the owner sees
+  //      him, as "added, hasn't joined".
+  made(groupUri, did, SPACE_NS.group, groupSkey, SPACE_POLICY.group, [rowan.did, imani.did, sol.did])
   put(groupUri, did, C.folder, tidAt(at(now, 30, 9.1).getTime()), {
     $type: C.folder,
     name: 'Morning run crew',
@@ -1565,8 +1713,8 @@ export function buildSpaceFixture(did = PREVIEW_DID, now = new Date()) {
   // you · Rowan · Imani — descending km so the board has a real order.
   const CREW = [
     { repo: did, name: null, off: 0, days: [[9, 121], [6, 96], [4, 88], [2, 74]] },
-    { repo: SPACE_MEMBERS[0].did, name: SPACE_MEMBERS[0].displayName, off: 0.1, days: [[8, 140], [5, 132], [3, 118], [1, 96]] },
-    { repo: SPACE_MEMBERS[1].did, name: SPACE_MEMBERS[1].displayName, off: 0.2, days: [[7, 64], [4, 52], [2, 47]] },
+    { repo: rowan.did, name: rowan.displayName, off: 0.1, days: [[8, 140], [5, 132], [3, 118], [1, 96]] },
+    { repo: imani.did, name: imani.displayName, off: 0.2, days: [[7, 64], [4, 52], [2, 47]] },
   ]
   for (const m of CREW) {
     const trackUri = crewTrack(m.repo, m.off)
@@ -1579,38 +1727,217 @@ export function buildSpaceFixture(did = PREVIEW_DID, now = new Date()) {
       ...(m.name ? { displayName: m.name } : {}),
       createdAt: iso(at(now, 28, 10)),
     })
-    for (const [off, value] of m.days) {
-      const when = at(now, off, 7.5)
-      const date = dateKey(dayOf(now, off))
-      put(groupUri, m.repo, C.entry, deterministicEntryRkey(trackUri, date), {
-        $type: C.entry,
-        tracker: trackUri,
-        trackerKind: 'number',
-        date,
-        value,
-        createdAt: iso(when),
-        updatedAt: iso(when),
-      })
-    }
+    logDays(groupUri, m.repo, trackUri, m.days)
+  }
+  groups.push({ key: 'crew', name: 'Morning run crew', kind: 'own', uri: groupUri, authority: did, state: 'yours', note: 'Rowan and Imani joined; Sol added, not joined; Crew 400 km' })
+
+  // ---- Open Social groups on the group host. Each is an account whose PDS
+  //      is the host; the host is the authority of its spaces and answers
+  //      fyi.opensocial.getActorGroups, getGroup and createSpace
+  //      (spaces.mjs#makeGroupHost). `made`: the app's space exists on the
+  //      host (createSpace says SpaceAlreadyExists); `spaces`: the group's
+  //      index (getGroup.spaces), which is what "added" reads.
+  const hosted = []
+  const hostGroup = (key, g) => {
+    const uri = hostedUriOf(g.did)
+    hosted.push({ key, uri, made: false, spaces: [], ...g })
+    groups.push({ key, name: g.displayName, kind: 'hosted', uri, did: g.did, handle: g.handle, state: g.state, note: g.note })
+    return uri
+  }
+  const appSpace = (groupDid, readableBy) => ({ uri: hostedUriOf(groupDid), type: SPACE_NS.hostedGroup, name: APP_NAME, readableBy })
+
+  // Added and members-only, with Wren's challenge and three people in it
+  // (you among them: your PDS lists the space, since you wrote into it).
+  const rainshadow = 'did:plc:preview7group7rainshadow'
+  const rainUri = hostGroup('rainshadow', {
+    did: rainshadow,
+    handle: 'rainshadow-riders.opensocial.fyi',
+    displayName: 'Rainshadow riders',
+    description: 'Gravel rides east of the ridge, most weekends.',
+    members: [
+      { did, roles: ['member'] },
+      { did: wren.did, roles: ['admin'] },
+      { did: dara.did, roles: ['member'] },
+    ],
+    made: true,
+    spaces: [appSpace(rainshadow, ['member'])],
+    state: 'added-private',
+    note: "Wren's Ridge 200 km: Wren, you, Dara",
+  })
+  league(rainUri, wren.did, {
+    name: 'Ridge 200 km',
+    description: 'Two hundred kilometres before the clocks change.',
+    start: 20,
+    end: -6,
+    target: 2000,
+    when: at(now, 21, 18),
+    track: 'Cycling',
+    crew: [
+      { repo: wren.did, off: 0, days: [[9, 412], [6, 388], [3, 355], [1, 290]] },
+      { repo: did, off: 1, days: [[7, 305], [4, 260], [2, 218]] },
+      { repo: dara.did, off: 2, days: [[8, 210], [5, 186], [2, 164]] },
+    ],
+  })
+
+  // Not added; you're an admin, so you may add it. Its index lists another
+  // app's space, which is never taken for this app's.
+  const tidepool = 'did:plc:preview7group7tidepool'
+  hostGroup('tidepool', {
+    did: tidepool,
+    handle: 'tidepool.opensocial.fyi',
+    displayName: 'Tidepool swimmers',
+    description: 'Cold water, early mornings.',
+    url: 'https://tidepool.example',
+    members: [
+      { did, roles: ['admin'] },
+      { did: wren.did, roles: ['member'] },
+    ],
+    spaces: [{ uri: `at://${tidepool}/space/dev.rainshare.board/rainshare`, type: 'dev.rainshare.board', name: 'Rainshare', readableBy: ['member'] }],
+    state: 'not-added-can-add',
+    note: 'Add it: createSpace answers, the page turns to added',
+  })
+
+  // Not added; you're a member without space.create.
+  hostGroup('lantern', {
+    did: 'did:plc:preview7group7lantern',
+    handle: 'lantern-hikers.opensocial.fyi',
+    displayName: 'Lantern hikers',
+    description: 'Night walks on the last Friday of the month.',
+    members: [
+      { did, roles: ['member'] },
+      { did: dara.did, roles: ['admin'] },
+      { did: wren.did, roles: ['member'] },
+    ],
+    state: 'not-added-cannot-add',
+    note: 'An admin of the group can add it',
+  })
+
+  // The space exists on the host but the group's index doesn't list it (a
+  // create that stopped half way): createSpace answers SpaceAlreadyExists
+  // and the backend gives up with `stuck`. This device remembers trying
+  // (the spaces cache's `stuck`, spaces.mjs#spacesDeviceStorage).
+  const quarry = 'did:plc:preview7group7quarry'
+  const quarryUri = hostGroup('quarry', {
+    did: quarry,
+    handle: 'quarry.opensocial.fyi',
+    displayName: 'Quarry climbers',
+    description: 'Bouldering at the old quarry.',
+    members: [
+      { did, roles: ['admin'] },
+      { did: dara.did, roles: ['member'] },
+    ],
+    made: true,
+    state: 'stuck',
+    note: "Adding it didn't finish (and adding again stays stuck)",
+  })
+
+  // Added, and its admins opened it to anyone.
+  const commons = 'did:plc:preview7group7commons'
+  hostGroup('commons', {
+    did: commons,
+    handle: 'commons-garden.opensocial.fyi',
+    displayName: 'Commons gardeners',
+    description: 'The plots behind the library.',
+    members: [
+      { did, roles: ['member'] },
+      { did: wren.did, roles: ['admin'] },
+      { did: dara.did, roles: ['member'] },
+    ],
+    made: true,
+    spaces: [appSpace(commons, ['member', 'public'])],
+    state: 'open',
+    note: 'Open to anyone: not offered for private data',
+  })
+
+  // ---- --spaces invitee: Imani's group lists you as a member (her published
+  //      member records) and you haven't joined: no repo of yours there, so
+  //      your PDS doesn't list it. Its link opens it; Join writes your
+  //      membership record.
+  if (has('invitee')) {
+    const skey = tidAt(at(now, 12, 19).getTime())
+    const uri = `at://${imani.did}/space/${SPACE_NS.group}/${skey}`
+    made(uri, imani.did, SPACE_NS.group, skey, SPACE_POLICY.group, [did, rowan.did])
+    descriptor(uri, imani.did, at(now, 12, 19.1), 'Sunday swim', 'The lido, then breakfast.')
+    league(uri, imani.did, {
+      name: 'Swim 20 km',
+      description: 'Lengths add up.',
+      start: 10,
+      end: -18,
+      target: 200,
+      when: at(now, 11, 20),
+      track: 'Swimming',
+      crew: [
+        { repo: imani.did, off: 0, days: [[8, 24], [4, 22], [1, 20]] },
+        { repo: rowan.did, off: 1, days: [[7, 18], [3, 16]] },
+      ],
+    })
+    groups.push({ key: 'sunday', name: 'Sunday swim', kind: 'own', uri, authority: imani.did, state: 'invitee', note: "Imani's; you were added and haven't joined; Join" })
+  }
+
+  // ---- --spaces refused: two groups closed to you that still hold records
+  //      of yours (your PDS lists a space you wrote into, for good), so the
+  //      page offers to delete what you wrote.
+  if (has('refused')) {
+    // Imani's, and she took you off: the read is refused (not-member).
+    const skey = tidAt(at(now, 40, 18).getTime())
+    const uri = `at://${imani.did}/space/${SPACE_NS.group}/${skey}`
+    made(uri, imani.did, SPACE_NS.group, skey, SPACE_POLICY.group, [rowan.did])
+    descriptor(uri, imani.did, at(now, 40, 18.1), 'Hill repeats', 'Tuesdays, the long hill.')
+    const reps = put(uri, did, C.number, tidAt(at(now, 38, 19).getTime()), {
+      $type: C.number,
+      name: 'Hill repeats',
+      inputMethod: 'counter',
+      unit: 'reps',
+      scale: 0,
+      color: 'brick',
+      visibility: 'unlisted',
+      createdAt: iso(at(now, 38, 19)),
+      updatedAt: iso(at(now, 24, 19)),
+    })
+    logDays(uri, did, reps, [[38, 6], [31, 8], [24, 9]])
+    groups.push({ key: 'hill', name: 'Hill repeats', kind: 'own', uri, authority: imani.did, state: 'removed', note: 'Imani took you off; your tracker and 3 days are still there' })
+
+    // An Open Social group you left on its site: the host no longer lists
+    // you, so the backend refuses its read (not-member).
+    const harbour = 'did:plc:preview7group7harbour'
+    const harbourUri = hostGroup('harbour', {
+      did: harbour,
+      handle: 'harbour-rowers.opensocial.fyi',
+      displayName: 'Harbour rowers',
+      description: 'Sculls out of the north basin.',
+      members: [
+        { did: wren.did, roles: ['admin'] },
+        { did: dara.did, roles: ['member'] },
+      ],
+      made: true,
+      spaces: [appSpace(harbour, ['member'])],
+      state: 'left',
+      note: 'You left it on its site; your tracker and 3 days are still there',
+    })
+    const rowing = numberTrack(harbourUri, did, at(now, 33, 18), { name: 'Rowing', color: 'slate' })
+    logDays(harbourUri, did, rowing, [[33, 62], [26, 71], [19, 80]])
   }
 
   return {
     did,
+    variant: words,
     personalUri,
     groupUri,
-    // What com.atproto.space.listSpaces answers.
-    spaces: [
-      { uri: personalUri, type: SPACE_NS.personal, skey: 'self' },
-      { uri: groupUri, type: SPACE_NS.group, skey: groupSkey },
-    ],
-    // What com.atproto.simplespace.listMembers answers, per space.
-    members: {
-      [personalUri]: [{ did, read: true, write: true }],
-      [groupUri]: [
-        { did, read: true, write: true },
-        ...SPACE_MEMBERS.map((m) => ({ did: m.did, read: true, write: true })),
-      ],
-    },
+    // The spaces made on a PDS (the personal one and the app-made groups),
+    // with their authority and policy.
+    spaces,
+    // Each app-made group's member list, as its owner reads it
+    // (com.atproto.memberspace.listMembers); the owner is never on it.
+    members,
     repos,
+    // The group host and its groups (spaces.mjs#makeGroupHost).
+    host: { ...GROUP_HOST, groups: hosted },
+    // Every group above, by the state it shows: { key, name, kind, uri,
+    // authority?, did?, handle?, state, note }.
+    groups,
+    // This device: the group host lookup is on unless `lookup-off`, and it
+    // remembers that adding the app to Quarry climbers didn't finish.
+    device: { lookup: !has('lookup-off'), stuck: [quarryUri] },
+    people: SPACE_PEOPLE,
   }
 }

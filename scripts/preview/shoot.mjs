@@ -14,8 +14,11 @@
 //      (<origin>/__bff), so there is no CORS to satisfy;
 //   2. answers that path from ./fixture.mjs: /oauth/session signs the fixture
 //      account in, /oauth/proxy is an in-memory PDS (reads, and writes that
-//      land and read back), /spaces/read and com.atproto.space.* serve the
-//      permissioned side under --spaces; every other host gets a harmless
+//      land and read back), every call checked against the real BFF's
+//      allow-list; under --spaces, spaces.mjs serves the permissioned side
+//      (the October 29 alpha's com.atproto.space.* and memberspace.*,
+//      /spaces/read, /groups/host and an Open Social group host); every
+//      other host gets a harmless
 //      empty answer, unless --social lights the AppView up (appview.mjs, a
 //      fake PostgREST on <origin>/__appview over socialFixture.mjs, and
 //      socialNet.mjs for the people's profiles, DIDs and PDS repos) or
@@ -71,10 +74,13 @@ import {
   NS,
   PREVIEW_DID,
   PREVIEW_HANDLE,
-  SPACE_MEMBERS,
+  SPACE_PEOPLE,
   buildFixture,
   buildSpaceFixture,
 } from './fixture.mjs'
+// --spaces: the permissioned side (the alpha PDS's space methods,
+// /spaces/read, /groups/host and the group host), and --groups.
+import { GROUPS_MODES, makeSpacesWorld, parseGroups, parseSpacesArg, sessionCapabilities, spacesDeviceStorage } from './spaces.mjs'
 // Framework-free and importable from Node (check-tokens.mjs does the same):
 // the harness seeds exactly the key the app reads.
 import { THEME_KEY } from '../../src/app/theme.js'
@@ -185,7 +191,11 @@ Targets (paths; the file is named from the path, e.g. /trackers/board -> tracker
   challenge:<Name>  challenge-link:<Name> (its record permalink, as a share link opens it)
   activity-link:<Tracker> (its latest entry's record permalink)
   person:<Name>[/<tab>] (person:Alex or person:me: the account's own, by handle)
-  folder:<Name>  space:<Tracker> (with --spaces)  board:<Title> (a dashboard, --variant dashboards)
+  folder:<Name>  board:<Title> (a dashboard, --variant dashboards)
+  With --spaces: space:<Tracker|Challenge> (a record in a space: Resting pulse, Crew 400 km,
+  Ridge 200 km)  group:<Name> (a group's page, /friends/groups?group=<space uri>:
+  Morning run crew, Rainshadow riders, Tidepool swimmers, Lantern hikers, Quarry climbers,
+  Commons gardeners; with invitee Sunday swim; with refused Hill repeats, Harbour rowers)
   With --social or --logged-out: activity:<Person>[/<Tracker>]  activity-link:<Person>[/<Tracker>]
   detail:<Person>/<Tracker>  history: log: settings:<Person>/<Tracker>
   challenge:<their challenge>  challenge-link:<their challenge>
@@ -249,7 +259,17 @@ Flags
                        repos answer; the AppView stays dark unless --social. Signing in from a
                        step comes straight back signed in (the fake /oauth/login)
   --booting            hold /oauth/session open and shoot the boot screen in the shell
-  --spaces             serve atproto Spaces (the space: grant, two spaces, /spaces/read)
+  --spaces [words]     serve atproto Spaces as the October 29 alpha (the typed space: grants, your
+                       private space, Morning run crew and five Open Social groups, /spaces/read,
+                       /groups/host). Optional comma-separated words: invitee (Imani's Sunday swim
+                       lists you and you haven't joined), refused (two groups closed to you that hold
+                       records of yours), lookup-off (this device doesn't look your groups up);
+                       and at most one gate: not-granted, signin-refused, wildcard (the space:*
+                       grant), pds-off (the PDS doesn't serve spaces), scope (the PDS says the
+                       grant doesn't cover it)
+  --groups <mode>      the group host misbehaving (with --spaces): error (it answers 503) | hold (no
+                       /groups/host answer before the shot) | truncated (more of your groups than
+                       the backend reads: getActorGroups says truncated)
   --social             light the AppView up: a fake PostgREST with the social fixture (friends'
                        check-ins, likes, replies, follows, notifications, levels, standings,
                        discovery, supporters, referrals) and their profiles, DIDs and PDS repos
@@ -368,7 +388,8 @@ function parseArgs(argv) {
     tz: null,
     expect: null,
     expectPath: null,
-    spaces: false,
+    spaces: false, // or the --spaces words: 'on', 'invitee', 'refused,lookup-off', …
+    groups: null,
     social: false,
     appview: null,
     pds: null,
@@ -450,7 +471,13 @@ function parseArgs(argv) {
         i++
         o.safeArea = { top: Number(m[1]), bottom: Number(m[2]) }
       } else o.safeArea = { top: 59, bottom: 34 }
-    } else if (a === '--spaces') o.spaces = true
+    } else if (a === '--spaces') {
+      // `--spaces` alone is the plain fixture; a word list after it is its
+      // variant (read ahead, as --clock is).
+      const { value, take } = parseSpacesArg(argv[i + 1])
+      if (take) i++
+      o.spaces = value
+    } else if (a === '--groups') o.groups = parseGroups(val())
     else if (a === '--social') o.social = true
     else if (a === '--appview') {
       o.appview = val()
@@ -498,6 +525,8 @@ function parseArgs(argv) {
   // --first-load is the signed-in account's first load: nothing to load
   // signed out, and --booting never gets that far.
   if (o.firstLoad && (o.loggedOut || o.booting)) throw new Error(`--first-load does not go with ${o.loggedOut ? '--logged-out' : '--booting'}`)
+  // --groups is the group host, which only --spaces serves.
+  if (o.groups && !o.spaces) throw new Error(`--groups needs --spaces: only then is there a group host (${GROUPS_MODES.join(' | ')})`)
   // --pds is the people's PDS: it answers only with their repos served.
   if (o.pds && !o.social && !o.loggedOut && !o.all) throw new Error("--pds needs --social or --logged-out: only then does the people's PDS answer")
   // --first-load implies --cold (no snapshot to paint) unless --no-cold;
@@ -654,80 +683,6 @@ function makeRepo(fixture) {
   }
 }
 
-// An in-memory permissioned side: space -> repo did -> collection -> rows,
-// plus the space list and each space's members. Exactly the three things
-// com.atproto.space.* / com.atproto.simplespace.* are asked for. Null unless
-// --spaces was passed, in which case nothing below ever runs.
-function makeSpaceRepo(sf) {
-  if (!sf) return null
-  const K = (s, d, c) => `${s}\u0000${d}\u0000${c}`
-  const data = new Map()
-  for (const [space, byRepo] of Object.entries(sf.repos)) {
-    for (const [repoDid, byCol] of Object.entries(byRepo)) {
-      for (const [collection, rows] of Object.entries(byCol)) {
-        const m = new Map()
-        for (const r of rows) m.set(r.rkey, { ...r })
-        data.set(K(space, repoDid, collection), m)
-      }
-    }
-  }
-  const spaces = new Map(sf.spaces.map((x) => [x.uri, { ...x }]))
-  const members = new Map(Object.entries(sf.members).map(([u, l]) => [u, l.map((m) => ({ ...m }))]))
-  const col = (s, d, c) => {
-    const k = K(s, d, c)
-    if (!data.has(k)) data.set(k, new Map())
-    return data.get(k)
-  }
-  let seq = 0
-  return {
-    spaceList: () => [...spaces.values()],
-    addSpace(uri, type, skey) {
-      spaces.set(uri, { uri, type, skey })
-      if (!members.has(uri)) members.set(uri, [])
-    },
-    delSpace(uri) {
-      spaces.delete(uri)
-      members.delete(uri)
-    },
-    members: (u) => members.get(u) || [],
-    putMember(u, did, read, write) {
-      const l = members.get(u) || []
-      const i = l.findIndex((m) => m.did === did)
-      if (i >= 0) l[i] = { did, read, write }
-      else l.push({ did, read, write })
-      members.set(u, l)
-    },
-    removeMember(u, did) {
-      members.set(u, (members.get(u) || []).filter((m) => m.did !== did))
-    },
-    list: (s, d, c) => [...col(s, d, c).values()],
-    get: (s, d, c, rkey) => col(s, d, c).get(rkey) || null,
-    put(s, d, c, rkey, value) {
-      const row = { rkey, cid: `bafyreipreviewspace${(++seq).toString(36)}`, collection: c, value }
-      col(s, d, c).set(rkey, row)
-      return row
-    },
-    del: (s, d, c, rkey) => col(s, d, c).delete(rkey),
-    // Every member repo's records in one space — what the backend's credential
-    // dance returns from POST /spaces/read (there is no firehose for this).
-    across(s, collections) {
-      const want = collections && collections.length ? new Set(collections) : null
-      const out = []
-      const dids = new Set()
-      for (const [k, m] of data) {
-        const [sp, repoDid, c] = k.split('\u0000')
-        if (sp !== s) continue
-        dids.add(repoDid)
-        if (want && !want.has(c)) continue
-        for (const r of m.values()) {
-          out.push({ uri: `${sp}/${repoDid}/${c}/${r.rkey}`, cid: r.cid, rkey: r.rkey, did: repoDid, space: sp, collection: c, value: r.value })
-        }
-      }
-      return { records: out, members: [...dids] }
-    },
-  }
-}
-
 const json = (body, status = 200) => ({
   status,
   contentType: 'application/json',
@@ -740,72 +695,9 @@ const ok = (data) => json({ success: true, data })
 // perfectly normal RecordNotFound on an absent singleton.
 const fail = (error, code) => json({ success: false, error, code }, 200)
 
-function handleXrpc(repo, fixture, method, params, body, spaces) {
-  // --- atproto Spaces (only when --spaces): the permissioned repo the app
-  // reaches through the same BFF proxy. Without the flag these fall through to
-  // the default empty success, which is what a PDS with no Spaces support
-  // effectively is — and probeSupport never even gets here, because
-  // /oauth/session reports no `space:` grant.
-  if (spaces && (method.startsWith('com.atproto.space.') || method.startsWith('com.atproto.simplespace.'))) {
-    switch (method) {
-      case 'com.atproto.space.listSpaces':
-        return ok({ spaces: spaces.spaceList() })
-      case 'com.atproto.space.listRecords': {
-        const rows = spaces.list(params.space, params.repo, params.collection)
-        return ok({
-          records: rows.map((r) => ({
-            uri: `${params.space}/${params.repo}/${params.collection}/${r.rkey}`,
-            cid: r.cid,
-            rkey: r.rkey,
-            collection: r.collection || params.collection,
-            value: r.value,
-          })),
-        })
-      }
-      case 'com.atproto.space.getRecord': {
-        const row = spaces.get(params.space, params.repo, params.collection, params.rkey)
-        if (!row) return fail(`Could not locate record: ${params.collection}/${params.rkey}`, 'RecordNotFound')
-        return ok({ uri: `${params.space}/${params.repo}/${params.collection}/${row.rkey}`, cid: row.cid, value: row.value })
-      }
-      case 'com.atproto.space.putRecord':
-      case 'com.atproto.space.createRecord': {
-        const rkey = body.rkey || `preview${Math.random().toString(36).slice(2, 12)}`
-        const row = spaces.put(body.space, body.repo || fixture.did, body.collection, rkey, body.record)
-        return ok({ uri: `${body.space}/${body.repo || fixture.did}/${body.collection}/${rkey}`, cid: row.cid })
-      }
-      case 'com.atproto.space.deleteRecord':
-        spaces.del(body.space, body.repo || fixture.did, body.collection, body.rkey)
-        return ok({})
-      case 'com.atproto.simplespace.createSpace': {
-        const skey = body.skey || `preview${Math.random().toString(36).slice(2, 10)}`
-        const uri = `at://${fixture.did}/space/${body.type}/${skey}`
-        spaces.addSpace(uri, body.type, skey)
-        return ok({ uri })
-      }
-      case 'com.atproto.simplespace.getSpace':
-        return ok({
-          uri: params.space,
-          readPolicy: { $type: 'com.atproto.simplespace.defs#memberListPolicy' },
-          writePolicy: { $type: 'com.atproto.simplespace.defs#memberListPolicy' },
-          appAccess: { $type: 'com.atproto.simplespace.defs#open' },
-        })
-      case 'com.atproto.simplespace.updateSpace':
-        return ok({})
-      case 'com.atproto.simplespace.deleteSpace':
-        spaces.delSpace(body.space)
-        return ok({})
-      case 'com.atproto.simplespace.putMember':
-        spaces.putMember(body.space, body.did, body.read !== false, body.write !== false)
-        return ok({})
-      case 'com.atproto.simplespace.removeMember':
-        spaces.removeMember(body.space, body.did)
-        return ok({})
-      case 'com.atproto.simplespace.listMembers':
-        return ok({ members: spaces.members(params.space) })
-      default:
-        return ok({})
-    }
-  }
+function handleXrpc(repo, fixture, method, params, body) {
+  // The space methods never get here: spaces.mjs answers them (and, with
+  // spaces off, the 501 the real proxy gives).
   switch (method) {
     case 'com.atproto.repo.listRecords': {
       const rows = repo.list(params.collection)
@@ -859,7 +751,10 @@ function handleXrpc(repo, fixture, method, params, body, spaces) {
   }
 }
 
-function handleBff(repo, fixture, pathname, searchParams, method, postData, spaces, loggedOut = false, extra = null) {
+// The fake BFF. `world` is spaces.mjs's permissioned side (spaces on or
+// off: off, it answers what the real backend does with ENABLE_SPACES unset).
+// /groups/host resolves later (a promise): the caller awaits every answer.
+function handleBff(repo, fixture, pathname, searchParams, method, postData, world, loggedOut = false, extra = null) {
   const route = pathname.slice(BFF_PATH.length) || '/'
   // Stripe (--stripe, and the checkout hand-off), blob uploads: flags.mjs.
   const own = extra && bffExtra(route, { http: method.http, xrpc: method.header, postData, stripe: extra.stripe, failWrites: extra.failWrites, report: extra.report, state: extra.state })
@@ -870,25 +765,21 @@ function handleBff(repo, fixture, pathname, searchParams, method, postData, spac
     // says to a browser with no session (the app never asks before a token).
     if (loggedOut && method.bearer !== SESSION_TOKEN) return json({ success: false, error: 'Missing or invalid authorization header', authenticated: false }, 401)
     return json({
+      success: true,
       authenticated: true,
+      oauthSessionMissing: false,
+      // What this session can do with spaces, as backend/api/oauth/session.js
+      // works it out from the granted scope (spaces.mjs#sessionCapabilities):
+      // spaceService.probeSupport reads it before it tries listSpaces.
+      capabilities: sessionCapabilities(fixture.did, { spaces: world.spaces }),
       user: { did: fixture.did, handle: fixture.handle, displayName: fixture.displayName, avatar: null },
-      // Gate 1 of two (docs/SPACES.md "Turning it on"): the backend has to have
-      // asked for the `space:` OAuth grants. spaceService.probeSupport reads
-      // exactly this before it will even try listSpaces.
-      capabilities: { spaces: !!spaces },
     })
   }
-  // The one read that can't go through the XRPC proxy: another member's
-  // permissioned repo needs a space credential the confidential backend holds.
-  if (route === '/spaces/read') {
-    if (!spaces) return ok({ records: [], members: [], partial: false, failures: [] })
-    let b = {}
-    try {
-      b = JSON.parse(postData || '{}')
-    } catch {}
-    const out = spaces.across(b.space, b.collections || [])
-    return ok({ records: out.records, members: out.members, partial: false, failures: [] })
-  }
+  // The reads that can't go through the XRPC proxy: another member's repo in
+  // a space needs a space credential the backend holds, and a group host
+  // takes service auth the backend mints.
+  if (route === '/spaces/read') return world.read(postData)
+  if (route === '/groups/host') return world.groupHost(postData)
   if (route === '/oauth/logout') return json({ success: true })
   if (route === '/oauth/upload-blob') {
     return ok({ blob: { $type: 'blob', ref: { $link: 'bafkreipreviewblob' }, mimeType: 'image/jpeg', size: 1 } })
@@ -902,11 +793,40 @@ function handleBff(repo, fixture, pathname, searchParams, method, postData, spac
         body = JSON.parse(postData)
       } catch {}
     }
-    return handleXrpc(repo, fixture, xrpc, params, body, spaces)
+    // The real proxy's allow-list first, then the space methods
+    // (spaces.mjs); everything else is the account's own PDS below.
+    return world.proxy(xrpc, { http: method.http, params, body }) || handleXrpc(repo, fixture, xrpc, params, body)
   }
   if (route.startsWith('/stripe/')) return json({ success: true, data: { configured: false } })
   if (route.startsWith('/moderation/')) return json({ success: true, report: { id: 'preview-report' } })
   return ok({})
+}
+
+// --verbose's line for a space call: what was asked, and what came back.
+function spaceCallWords(route, xrpc, params, postData) {
+  let b = {}
+  try {
+    b = JSON.parse(postData || '{}')
+  } catch {}
+  if (route === '/spaces/read') return `/spaces/read ${b.space} [${(b.collections || []).map((c) => c.split('.').pop()).join(' ')}]${b.dids ? ` dids=${b.dids.length}` : ''}`
+  if (route === '/groups/host') return `/groups/host ${b.method} ${b.params?.group || ''}`.trim()
+  const q = Object.fromEntries(params.entries())
+  return `${xrpc} ${[q.spaceType, q.did, q.space || b.space, q.collection || b.collection].filter(Boolean).join(' ')}`
+}
+function spaceAnswerWords(res) {
+  let b = {}
+  try {
+    b = JSON.parse(res.body || '{}')
+  } catch {}
+  const d = b.data || {}
+  if (b.success === false) return b.code || b.error || ''
+  if (d.refused) return `refused ${d.refused}`
+  if (Array.isArray(d.records)) return `${d.records.length} records${d.writers ? `, writers ${d.writers.length}` : ''}`
+  if (Array.isArray(d.spaces) && !d.group) return `${d.spaces.length} spaces`
+  if (Array.isArray(d.groups)) return `${d.groups.length} groups${d.truncated ? ', truncated' : ''}`
+  if (d.group) return `${d.group.handle}${d.group.viewer ? ` member=${d.group.viewer.member}` : ''}${Array.isArray(d.spaces) ? ` spaces=${d.spaces.length}` : ''}`
+  if (Array.isArray(d.members)) return `${d.members.length} members`
+  return d.uri || ''
 }
 
 // A believable empty answer for whatever third-party host the app reaches for.
@@ -927,7 +847,16 @@ function stubExternal(url, resourceType, spaceMembers) {
   if (url.hostname.endsWith('supabase.co')) return { status: 200, contentType: 'application/json', body: '[]' }
   if (url.pathname.includes('/xrpc/')) {
     const m = url.pathname.split('/xrpc/')[1] || ''
-    if (m.includes('searchActorsTypeahead')) return json({ actors: [] })
+    if (m.includes('searchActorsTypeahead')) {
+      // Under --spaces the group people can be found (Add people, a group
+      // challenge's invite): the fixture's own, by handle or a word of their
+      // name, and nobody else. Without it, nobody.
+      const term = String(url.searchParams.get('q') || url.searchParams.get('term') || '').trim().toLowerCase()
+      const limit = Math.max(1, Math.min(100, Number(url.searchParams.get('limit')) || 10))
+      const hit = (p) => String(p.handle || '').toLowerCase().startsWith(term) || String(p.displayName || '').toLowerCase().split(/\s+/).some((w) => w.startsWith(term))
+      const actors = spaceMembers && term ? spaceMembers.filter(hit).slice(0, limit).map((p) => ({ did: p.did, handle: p.handle, displayName: p.displayName })) : []
+      return json({ actors })
+    }
     if (m.includes('getProfiles')) {
       // Under --spaces the member list has to read as people, not as truncated
       // DIDs: answer for the fixture's own group members and nobody else.
@@ -977,19 +906,30 @@ function latestEntry(fixture, tracker) {
   return e
 }
 
+// The account's own trackers in every space of the fixture, and every
+// challenge in a group (whoever wrote it), as { uri, value, kind }.
+const TRACKER_NSIDS = new Set(['number', 'time', 'list', 'dataset', 'game', 'project'].map((k) => `${NS}.${k}`))
 function spaceTrackers(spaceFixture) {
   const out = []
   for (const [space, byRepo] of Object.entries(spaceFixture?.repos || {})) {
-    const mine = byRepo[spaceFixture.did] || {}
-    for (const [collection, rows] of Object.entries(mine)) {
-      if (collection === `${NS}.entry` || collection === `${NS}.folder` || collection.endsWith('challengeParticipant')) continue
-      for (const r of rows) {
-        if (r.value?.name) out.push({ uri: `${space}/${spaceFixture.did}/${collection}/${r.rkey}`, value: r.value })
-      }
+    for (const [collection, rows] of Object.entries(byRepo[spaceFixture.did] || {})) {
+      if (!TRACKER_NSIDS.has(collection)) continue
+      for (const r of rows) if (r.value?.name) out.push({ uri: `${space}/${spaceFixture.did}/${collection}/${r.rkey}`, value: r.value, kind: 'tracker' })
     }
   }
   return out
 }
+function spaceChallenges(spaceFixture) {
+  const out = []
+  for (const [space, byRepo] of Object.entries(spaceFixture?.repos || {})) {
+    for (const [repoDid, byCol] of Object.entries(byRepo)) {
+      for (const r of byCol[`${NS}.challenge`] || []) out.push({ uri: `${space}/${repoDid}/${NS}.challenge/${r.rkey}`, value: r.value, kind: 'challenge' })
+    }
+  }
+  return out
+}
+// A group's page: the Groups screen with ?group=<space uri> (app/nav.js#groupPagePath).
+const groupPagePath = (uri) => `/friends/groups?group=${encodeURIComponent(uri)}`
 
 // rkey -> { kind, name, collection } for every named record, so a file name
 // says "run", not "3m2k7a…". Entries read as "<tracker>-<date>". The
@@ -1008,7 +948,9 @@ function recordNames(fixture, spaceFixture) {
       names.set(e.rkey || splitUri(e.uri)?.rkey, { kind: 'entry', name: `${t.value.name} ${e.value.date}`, collection: collectionOf(e.uri) })
     }
   }
-  for (const t of spaceTrackers(spaceFixture)) names.set(t.uri.split('/').pop(), { kind: 'tracker', name: t.value.name, collection: collectionOf(t.uri) })
+  for (const t of [...spaceTrackers(spaceFixture), ...spaceChallenges(spaceFixture)]) names.set(t.uri.split('/').pop(), { kind: t.kind, name: t.value.name, collection: collectionOf(t.uri) })
+  // A group's page names the group (?group=<its space uri>).
+  for (const g of spaceFixture?.groups || []) names.set(g.uri, { kind: 'group', name: g.name, collection: null })
   return names
 }
 
@@ -1029,7 +971,7 @@ const who = (actor) => {
   const is = (p) => p.did === actor || lower(p.handle) === h
   return (
     FRIENDS.find(is)?.key ||
-    lower(SPACE_MEMBERS.find(is)?.displayName) ||
+    lower(SPACE_PEOPLE.find(is)?.displayName) ||
     // The two accounts Alex blocked: profile-blocked-one, as the target names them.
     BLOCKED.find(is)?.handle.split('.')[0] ||
     actor
@@ -1073,6 +1015,9 @@ function nameForPath(path, names) {
       return names.get(x)?.name || (x.startsWith('did:') || knownHandle(x) ? who(x) : x.replace(`${NS}.`, ''))
     })
   }
+  // A group's page (/friends/groups?group=<space uri>) is group-<its name>.
+  const group = q && new URLSearchParams(q).get('group')
+  if (group && segs.join('/') === 'friends/groups') return slug(`group-${names.get(group)?.name || group}`)
   if (q) words.push(q)
   return slug(words.filter(Boolean).join('-')) || 'home'
 }
@@ -1168,8 +1113,16 @@ function resolvePath(raw, fixture, spaceFixture, social = null) {
       return `/trackers/board?board=${b.rkey}`
     }
     case 'space': {
-      if (!spaceFixture) throw new Error('space:<Tracker> needs --spaces')
-      return recordPath(byName(spaceTrackers(spaceFixture), label, 'space tracker').uri, tail || undefined)
+      // Your tracker in a space, else a challenge in a group (anyone's).
+      if (!spaceFixture) throw new Error('space:<Tracker|Challenge> needs --spaces')
+      const records = [...spaceTrackers(spaceFixture), ...spaceChallenges(spaceFixture)]
+      return recordPath(byName(records, label, 'record in a space').uri, tail || undefined)
+    }
+    case 'group': {
+      if (!spaceFixture) throw new Error('group:<Name> needs --spaces')
+      const g = spaceFixture.groups.find((x) => lower(x.name) === lower(arg) || x.key === lower(arg))
+      if (!g) throw new Error(`No group named "${arg}" in the space fixture${spaceFixture.variant.length ? ` (--spaces ${spaceFixture.variant.join(',')})` : ''}. Have: ${spaceFixture.groups.map((x) => x.name).join(', ')} (invitee adds Sunday swim; refused adds Hill repeats and Harbour rowers)`)
+      return groupPagePath(g.uri)
     }
     case 'sheet':
       throw new Error(`sheet: targets are gone; every flow is a path now (try ${arg || '/trackers/new'})`)
@@ -1194,7 +1147,7 @@ function phaseFor(sc) {
 const phaseOk = (app, phase) => (Array.isArray(phase) ? phase.includes(app) : app === phase)
 const phaseWords = (phase) => (Array.isArray(phase) ? phase.join('" or "') : phase)
 
-const scenarioKey = (sc) => JSON.stringify([!!sc.loggedOut, !!sc.booting, sc.variant || 'artboard', !!sc.spaces])
+const scenarioKey = (sc) => JSON.stringify([!!sc.loggedOut, !!sc.booting, sc.variant || 'artboard', sc.spaces || false])
 
 // A target's file name under a scenario, so shots of the same path in
 // different states never overwrite each other. `explicit`: the target named
@@ -1212,8 +1165,14 @@ function baseScenarioName(name, path, sc, explicit = false) {
   let n = name
   if (sc.variant && sc.variant !== 'artboard' && !n.includes(slug(sc.variant))) n += `-${slug(sc.variant)}`
   // Not a bare '-spaces': '/settings' under --spaces would then be
-  // settings-spaces, the name '/settings/spaces' has without it.
-  if (sc.spaces && !n.startsWith('space-')) n += '-with-spaces'
+  // settings-spaces, the name '/settings/spaces' has without it. The
+  // --spaces words follow (settings-spaces-with-spaces-refused-lookup-off;
+  // a space record's own name already starts space-: space-…-invitee).
+  if (sc.spaces) {
+    const words = sc.spaces === 'on' || sc.spaces === true ? '' : slug(sc.spaces)
+    if (!n.startsWith('space-')) n += '-with-spaces'
+    if (words) n += `-${words}`
+  }
   return n
 }
 
@@ -1231,6 +1190,7 @@ function allJobs(fixture, spaceFixture, social) {
   const entryRkey = runEntry.rkey || splitUri(runEntry.uri).rkey
   const mira = FRIENDS.find((f) => f.key === 'mira')
   const pulse = byName(spaceTrackers(spaceFixture), 'Resting pulse', 'space tracker')
+  const rainshadow = spaceFixture.groups.find((g) => g.key === 'rainshadow')
   const miraRun = socialPath('detail', 'Mira/Run', social)
   const miraLead = socialPath('activity', 'Mira', social)
   const IN = { variant: 'artboard' }
@@ -1277,8 +1237,13 @@ function allJobs(fixture, spaceFixture, social) {
     job(recordPath(body.uri), 'trackers', { expectPath: '/trackers?group=folder' }),
     job(recordPath(run.uri, 'bogus'), 'not-found'),
     job(`/profile/${me}/app.bsky.feed.post/3preview`, 'not-found', { name: 'not-found-unknown-nsid' }),
-    job(recordPath(pulse.uri), 'tracker', { scenario: { ...IN, spaces: true } }),
-    job(recordPath(pulse.uri, 'edit'), 'tracker-settings', { scenario: { ...IN, spaces: true } }),
+    job(recordPath(pulse.uri), 'tracker', { scenario: { ...IN, spaces: 'on' } }),
+    job(recordPath(pulse.uri, 'edit'), 'tracker-settings', { scenario: { ...IN, spaces: 'on' } }),
+    // the groups with the space fakes on: both kinds listed, an Open Social
+    // group's page, the Private spaces setting
+    job('/friends/groups', 'groups', { scenario: { ...IN, spaces: 'on' } }),
+    job(groupPagePath(rainshadow.uri), 'groups', { scenario: { ...IN, spaces: 'on' } }),
+    job('/settings/spaces', 'spaces', { scenario: { ...IN, spaces: 'on' } }),
     // legacy addresses
     job('/feed', 'friends', { expectPath: '/friends' }),
     job('/challenges', 'groups', { expectPath: '/friends/groups' }),
@@ -1310,7 +1275,7 @@ function allJobs(fixture, spaceFixture, social) {
     out(miraLead, 'activity'),
     out(recordPath(`at://${mira.did}/${NS}.entry/${miraLead.split('/').pop()}`), 'activity'),
     out(recordPath(body.uri), 'sign-in'),
-    out(recordPath(pulse.uri), 'sign-in', { scenario: { ...OUT, spaces: true } }),
+    out(recordPath(pulse.uri), 'sign-in', { scenario: { ...OUT, spaces: 'on' } }),
     out(`/profile/${me}/app.bsky.feed.post/3preview`, 'sign-in', { name: 'sign-in-unknown-nsid' }),
     out('/profile', 'sign-in'),
     out('/profile/edit', 'sign-in'),
@@ -1359,7 +1324,9 @@ async function main() {
   // The artboard fixture names the targets (rkeys come from `now`, so every
   // theme and variant built at the same moment shares them).
   const baseFixture = buildFixture(PREVIEW_DID, now)
-  const baseSpaces = buildSpaceFixture(PREVIEW_DID, now)
+  // The space fixture with the --spaces words, so a shortcut finds a group
+  // or a record only that variant has (group:Sunday swim with invitee).
+  const baseSpaces = buildSpaceFixture(PREVIEW_DID, now, { variant: opts.spaces || '' })
   const names = recordNames(baseFixture, baseSpaces)
   // Shortcuts look names up in the fixture the targets are shot against
   // (--variant), and with --social or --logged-out (whose visitor reads the
@@ -1374,7 +1341,7 @@ async function main() {
   // --pds <mode>:<who>: whose repo fails, as a DID (and their key, for the
   // file name); said now if the fixtures name nobody so.
   const pds = opts.pds && { ...opts.pds, ...pdsWho(opts.pds.who, baseSocial) }
-  const runFlags = { social: opts.social, appview: opts.appview, pds, unread: opts.social && opts.unread, referral: !!referrer, referrals: opts.referrals, stripe: opts.stripe, bskyProfile: opts.bskyProfile, offline: opts.offline, cold: opts.cold, firstLoad: opts.firstLoad, failWrites: opts.failWrites, report: opts.report, share: opts.share }
+  const runFlags = { social: opts.social, appview: opts.appview, pds, unread: opts.social && opts.unread, referral: !!referrer, referrals: opts.referrals, stripe: opts.stripe, bskyProfile: opts.bskyProfile, offline: opts.offline, cold: opts.cold, firstLoad: opts.firstLoad, failWrites: opts.failWrites, report: opts.report, share: opts.share, groups: opts.groups }
   // --goto: a path or a shortcut (checkin:evening), looked up as a target is.
   for (const step of opts.steps) if (step.kind === 'goto') step.path = resolvePath(step.arg, targetFixture, opts.spaces ? baseSpaces : null, baseSocial)
   // --preload: the lazy screens' module URLs, read off the route table.
@@ -1468,13 +1435,23 @@ async function main() {
     // fixture with no trackers (--all's first-run row) is left as it is; the
     // name was checked against the targets' fixture before the run.
     if (opts.share && fixture.snapshot.trackers.length) applyShare(fixture, opts.share)
-    // The permissioned side, only when asked for. Off, the app sees a backend
-    // with no `space:` grant, which is every deployment today.
-    const spaceFixture = scenario.spaces ? buildSpaceFixture(PREVIEW_DID, now) : null
-    // The signed-in account is in its own group, so it has to resolve too.
-    const spaceProfiles = scenario.spaces ? [{ did: fixture.did, handle: fixture.handle, displayName: fixture.displayName }, ...SPACE_MEMBERS] : null
+    // The permissioned side, only when asked for (--spaces and its words).
+    // Off, the app sees a backend with spaces off, which is every deployment
+    // today. Either way spaces.mjs checks every proxy call against the real
+    // BFF's allow-list; a call it would refuse, or one the alpha doesn't
+    // have, is a problem of the run.
+    const spaceFixture = scenario.spaces ? buildSpaceFixture(PREVIEW_DID, now, { variant: scenario.spaces }) : null
+    const world = makeSpacesWorld(spaceFixture, {
+      self: { did: fixture.did, handle: fixture.handle, displayName: fixture.displayName },
+      groups: opts.groups,
+      onProblem: (m) => once(m),
+    })
+    // getProfiles answers for the people in the groups (and the account,
+    // which is in them too), so a member list reads as people, not DIDs.
+    const spaceProfiles = spaceFixture ? world.profiles : null
+    // This device: the group host lookup and the spaces cache.
+    const spaceDevice = spacesDeviceStorage(spaceFixture, { cold: opts.cold })
     const repo = makeRepo(fixture)
-    const spaces = makeSpaceRepo(spaceFixture)
     // --bsky-profile: the account's own Bluesky profile record (first run's Use Bluesky).
     if (opts.bskyProfile) repo.put('app.bsky.actor.profile', 'self', bskyProfileRecord(fixture))
     // --social: the people, their repos and the AppView over them, built from
@@ -1503,7 +1480,7 @@ async function main() {
         : null
     // What holds a read on purpose until the shot (--appview hold, --pds
     // hold): a region still busy then is the state being shot.
-    const holding = opts.appview === 'hold' || pds?.mode === 'hold'
+    const holding = opts.appview === 'hold' || pds?.mode === 'hold' || opts.groups === 'hold'
     const bffState = { blobs: 0 }
     // The sign-in round trip of the target under way: what the fake
     // /oauth/login was asked (null until a step signs in), and the problems
@@ -1537,7 +1514,7 @@ async function main() {
     // it. Signed out, only the device keys a stranger's browser could hold
     // land: the theme choice and the shortcuts setting.
     await context.addInitScript(
-      ({ did, token, snapshot, storage, themeKey, theme, signedIn, seen, seenNotifications, unread, shortcutsKey, shortcutsOff, always }) => {
+      ({ did, token, snapshot, storage, spaceSet, spaceRemove, themeKey, theme, signedIn, seen, seenNotifications, unread, shortcutsKey, shortcutsOff, always }) => {
         try {
           const q = new URLSearchParams(location.search)
           // Device keys any browser could hold (--referral's pending invite).
@@ -1554,6 +1531,9 @@ async function main() {
             const notif = seenNotifications != null && (unread || location.pathname.startsWith('/notifications')) ? seenNotifications : seen
             localStorage.setItem('tracker-notif-seen-' + did, String(notif))
             for (const [k, v] of Object.entries(storage)) localStorage.setItem(k, v)
+            // --spaces: the group host lookup, the spaces cache (or, --cold, none).
+            for (const [k, v] of Object.entries(spaceSet || {})) localStorage.setItem(k, v)
+            for (const k of spaceRemove || []) localStorage.removeItem(k)
           } else if (!(q.has('session') && q.has('signin'))) {
             // Signed out, every target starts as a stranger's browser: a
             // session an earlier target's sign-in round trip left (its token,
@@ -1577,6 +1557,8 @@ async function main() {
         token: SESSION_TOKEN,
         snapshot: opts.cold ? null : JSON.stringify(social ? social.snapshot : fixture.snapshot),
         storage: fixture.storage,
+        spaceSet: spaceDevice.set,
+        spaceRemove: spaceDevice.remove,
         themeKey: THEME_KEY,
         theme,
         signedIn: !scenario.loggedOut,
@@ -1592,7 +1574,8 @@ async function main() {
 
     // The fake BFF, with a count of requests in flight so a shot waits for
     // the store's load to finish. --booting holds /oauth/session open until
-    // the shot is taken, and --report hold a report's POST.
+    // the shot is taken, --report hold a report's POST and --groups hold
+    // every /groups/host call.
     const activity = { inflight: 0, last: 0 }
     let hold = null
     // --first-load fail: the collections whose first read has failed, per target.
@@ -1605,7 +1588,12 @@ async function main() {
       // or are held until the shot (all of them).
       const firstLoad = firstLoadAction(url.pathname.slice(BFF_PATH.length), { xrpc, params: url.searchParams, did: fixture.did, mode: opts.firstLoad, seen: firstLoadSeen })
       const held =
-        (scenario.booting && url.pathname === `${BFF_PATH}/oauth/session`) || (opts.report === 'hold' && url.pathname === `${BFF_PATH}/moderation/report`) || firstLoad === 'hold' ? hold : null
+        (scenario.booting && url.pathname === `${BFF_PATH}/oauth/session`) ||
+        (opts.report === 'hold' && url.pathname === `${BFF_PATH}/moderation/report`) ||
+        (opts.groups === 'hold' && url.pathname === `${BFF_PATH}/groups/host`) ||
+        firstLoad === 'hold'
+          ? hold
+          : null
       if (!held) activity.inflight++
       activity.last = Date.now()
       try {
@@ -1627,17 +1615,21 @@ async function main() {
         // PDS and the AppView directly, never through the BFF.
         const refused = !login && scenario.loggedOut && bearer !== SESSION_TOKEN ? signedOutRefusal(bffRoute, { http: req.method(), xrpc }) : null
         if (refused) once(`signed out, the page called the BFF's ${refused.what}, which needs a session (answered 401, as the real backend does)`)
-        const res = login
+        const res = await (login
           ? login.response
           : refused
             ? refused.response
             : firstLoad === 'fail'
               ? firstLoadFailure()
-              : handleBff(repo, fixture, url.pathname, url.searchParams, { http: req.method(), header: xrpc, bearer }, req.postData(), spaces, scenario.loggedOut, { stripe: opts.stripe, failWrites: opts.failWrites, report: opts.report, state: bffState })
+              : handleBff(repo, fixture, url.pathname, url.searchParams, { http: req.method(), header: xrpc, bearer }, req.postData(), world, scenario.loggedOut, { stripe: opts.stripe, failWrites: opts.failWrites, report: opts.report, state: bffState }))
         // Every write the app makes lands in the fake PDS (and is echoed with --verbose).
         const wrote = opts.verbose && describeWrite(url.pathname.slice(BFF_PATH.length), { http: req.method(), xrpc, postData: req.postData() })
-        const refusedBy = refused ? 'signed out' : url.pathname.endsWith('/moderation/report') ? '--report' : '--fail-writes'
+        const refusedBy = refused ? 'signed out' : url.pathname.endsWith('/moderation/report') ? '--report' : opts.failWrites ? '--fail-writes' : 'the fake BFF'
         if (wrote) console.log(`    ${label} ${currentPath} ${res.status >= 400 ? `was refused (${res.status}, ${refusedBy})` : 'wrote'} ${wrote}`)
+        // --verbose: every space read and group host call, and what it got.
+        if (opts.verbose && !wrote && (bffRoute === '/spaces/read' || bffRoute === '/groups/host' || /^com\.atproto\.(space|memberspace|simplespace)\./.test(xrpc || ''))) {
+          console.log(`    ${label} ${currentPath} [spaces] ${spaceCallWords(bffRoute, xrpc, url.searchParams, req.postData())} -> ${res.status} ${spaceAnswerWords(res)}`)
+        }
         await route.fulfill(res)
       } catch {
         // The page moved on (or the context closed) while a request was held.

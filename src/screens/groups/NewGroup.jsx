@@ -3,13 +3,15 @@
 // /friends/groups/new-group, a flow in FocusLayout. One page: the group's
 // name (required), the people in it (the people picker, Bluesky's
 // typeahead; Enter there adds the top match, it never makes the group) and
-// the not-encrypted sentence, then Create. There is no "what it's for":
+// the one privacy note (SPACE_COPY.ownGroupLead, then the not-encrypted
+// sentence), then Create. Adding someone doesn't tell them: the group's page
+// offers Copy invite link for the people who haven't joined. There is no "what it's for":
 // nothing shows a group's description yet, so the page doesn't ask for one.
 //
 // Making a group is NET, not queued: it is a space on the server that hosts
 // your account, made now. Offline, Create is off and the foot says why from
 // the start. It is several writes (spaceStore#createGroupSteps: the space,
-// each person, then its name), and the result says where it stopped:
+// its name, then each person), and the result says where it stopped:
 //
 //   - all done: it lands on the new group's page;
 //   - made but not finished (a person or the name didn't go through): the
@@ -18,7 +20,8 @@
 //     Open it as it is goes to the group with the people still to add
 //     waiting in its Add people sheet and the name ready to give it;
 //   - the space step failed: the spaces are listed again to tell. Found, it
-//     is made but not finished (as above); a fresh listing without it means
+//     is made but not finished (as above: nothing after the space was
+//     written, so it carries on from the name); a fresh listing without it means
 //     nothing was made and the draft stays to try again; a listing that
 //     failed means it can't tell, so it says so and offers Check again
 //     before another try could make a second group.
@@ -144,7 +147,8 @@ export default function NewGroup() {
     const found = afterFailedCreate(before.current, getSpaceState().groups, { listed })
     if (found.state === 'made') {
       setOutcome(null)
-      madeButNot({ uri: found.uri, failed: 'members', pending: groupMembersToAdd(myDid, clean.members), named: false })
+      // Nothing after the space was written: the name comes next, then the people.
+      madeButNot({ uri: found.uri, failed: clean.name ? 'name' : 'members', pending: groupMembersToAdd(myDid, clean.members), named: false })
     } else setOutcome(found.state)
     return found.state
   }
@@ -364,7 +368,7 @@ export default function NewGroup() {
               hint="You’re in it. You can add people later too."
             />
             <PrivacyNote kind="space" notEncrypted={SPACE_COPY.notEncrypted} className={s.note}>
-              Members can open the group and everything in it.
+              {SPACE_COPY.ownGroupLead}
             </PrivacyNote>
           </div>
           <div className={c.foot}>

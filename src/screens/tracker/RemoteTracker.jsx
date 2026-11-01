@@ -12,9 +12,12 @@
 // space (plan P6.10) is never on a public endpoint: another group member's
 // tracker is read through the backend's space credential
 // (hooks/useSpaceRecord, POST /spaces/read, that member's repo only), and
-// shown with the same body plus who can see it and the not-encrypted
-// sentence. Its copy stays in the same space (copyTracker's `space`), so
-// nothing about it reaches the public network (the leak rule). Where it
+// shown with the same body plus who can see it and the one privacy note (the
+// lead for its group's kind, then the not-encrypted sentence). Its copy
+// stays in the same space (copyTracker's `space`), so nothing about it
+// reaches the public network (the leak rule), and is offered only in a
+// group you can put data in (spaceStore#writableGroups) whose own type takes
+// that kind of tracker (spaceAcceptsCollection). Where it
 // can't be read (spaces off here, someone's own private space, offline, not
 // a member, a lapsed sign-in, gone) the page says which, in one line; a
 // read that didn't answer is an error with Try again, and offline it reads
@@ -47,7 +50,7 @@ import { Screen, ScreenHeader } from '../../app/Screen.jsx'
 import SyncStatus from '../../app/SyncStatus.jsx'
 import { FRIENDS_PATH, groupPagePath, profilePath, trackerPath, useBack, usePublicBack } from '../../app/nav.js'
 import { copyTracker, getDefaultVisibility, unblockUser, useTrackers } from '../../state/trackerStore.js'
-import { loadSpaceLabel, useSpaces } from '../../state/spaceStore.js'
+import { loadSpaceLabel, useSpaces, useWritableGroups } from '../../state/spaceStore.js'
 import { pushToast } from '../../state/toastStore.js'
 import { useRemoteRecord } from '../../hooks/useRemoteRecord.js'
 import { useSpaceRecord } from '../../hooks/useSpaceRecord.js'
@@ -58,10 +61,10 @@ import { useSignedOut } from '../../hooks/useSignedOut.js'
 import { useDocumentTitle } from '../../hooks/useDocumentTitle.js'
 import { useProfiles } from '../../hooks/useProfiles.js'
 import { TRACKER_COLLECTIONS } from '../../services/trackerService.js'
-import { SPACE_COPY, SPACE_TYPES, spaceAcceptsCollection } from '../../constants/spaces.js'
+import { SPACE_COPY, spaceAcceptsCollection } from '../../constants/spaces.js'
 import { splitAtUri } from '../../utils/permalinks.js'
-import { spaceOfUri } from '../../utils/spaceUri.js'
-import { remoteSpaceWhy } from '../../utils/spacesView.js'
+import { groupKindOf, parseSpaceUri, spaceOfUri } from '../../utils/spaceUri.js'
+import { groupPrivacyLead, remoteSpaceWhy } from '../../utils/spacesView.js'
 import { foreignCopy, goalRowWords } from '../../utils/trackerPage.js'
 import { INPUT_WORDS } from '../../utils/goalText.js'
 import { personWords } from '../../utils/moderation.js'
@@ -86,9 +89,12 @@ export default function RemoteTracker({ uri }) {
   const p = splitAtUri(uri)
   const space = p?.space ? spaceOfUri(uri) : null
   const sp = useSpaces()
-  // In one of your groups, the way back is the group (by its name).
+  // In one of your groups (either kind), the way back is the group, by its name.
   const group = space ? (sp.groups || []).find((g) => g.uri === space) || null : null
-  const groupName = group ? sp.labelsBySpace?.[space] || '' : ''
+  const groupName = group ? sp.labelsBySpace?.[space] || group.name || group.handle || '' : ''
+  // Where a copy could go: a group you can put data in (spaceStore#writableGroups).
+  const writable = useWritableGroups()
+  const canWrite = !!space && writable.some((w) => w.uri === space)
   const appBack = useBack(
     group ? groupPagePath(space) : p?.did ? profilePath(p.did) : FRIENDS_PATH,
     group ? groupName || 'Group' : p?.did ? 'Profile' : 'Friends',
@@ -203,8 +209,9 @@ export default function RemoteTracker({ uri }) {
   const what = substrate === 'number' ? INPUT_WORDS[v.inputMethod] || 'an amount' : KIND_WORDS[substrate] || ''
   const goal = goalRowWords(tracker)
   // In a space, a copy goes into the same group (never out of it), so only
-  // where you can write there: a group you're in whose type takes trackers.
-  const canCopy = !space || (!!group && spaceAcceptsCollection(SPACE_TYPES.group, p.collection))
+  // where you can write there: a group you can put data in whose own type
+  // (a group this app made, or a group host's) takes this kind of tracker.
+  const canCopy = !space || (canWrite && spaceAcceptsCollection(parseSpaceUri(space)?.type, p.collection))
   // Your copy of it, if you have one; without one, why Track this too holds.
   const copy = (trackers || []).find((t) => t.value?.source?.uri === uri) || null
   const waits = copy ? null : TRACK_TOO_WAITS[own] || null
@@ -282,8 +289,9 @@ export default function RemoteTracker({ uri }) {
               <ListRow size="md" title="Whose it is" value="See their profile" href={profilePath(p.did)} linkAs={Link} />
             </List>
             {space && (
+              // The lead for the group's kind (its row, when it is one of yours, says whether its admins opened it).
               <PrivacyNote kind="space" notEncrypted={SPACE_COPY.notEncrypted} className={s.note}>
-                Only the group’s members can ask for it.
+                {groupKindOf(space) ? groupPrivacyLead(group || { kind: groupKindOf(space) }) : 'Only the group’s members can ask for it.'}
               </PrivacyNote>
             )}
             {copy && (

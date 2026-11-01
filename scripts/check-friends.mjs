@@ -656,6 +656,41 @@ check('ordinals, members, your rank', () => {
   eq(G.rankOf([{}, {}]), null)
 })
 
+// Both kinds of group on Friends (decision D-24): the ones this app made
+// that you're in, and a group host's once it has added this app.
+check('groups strip: both kinds, never one closed to you or not added yet', () => {
+  const groups = [
+    { uri: 'own-mine', kind: 'own', mine: true },
+    { uri: 'own-in', kind: 'own', mine: false, joined: true },
+    { uri: 'own-gone', kind: 'own', mine: false, joined: true },
+    { uri: 'h-added', kind: 'hosted', added: true },
+    { uri: 'h-held', kind: 'hosted', added: false, joined: true },
+    { uri: 'h-not', kind: 'hosted', added: false },
+    { uri: 'h-off', kind: 'hosted', added: true, deactivated: true },
+    { uri: 'h-left', kind: 'hosted', added: true, vouched: false },
+    { uri: 'h-closed', kind: 'hosted', added: true },
+  ]
+  const refused = { 'own-gone': 'not-member', 'h-closed': 'closed-to-members', 'own-mine': 'scope' }
+  eq(G.stripGroups(groups, refused).map((g) => g.uri), ['own-mine', 'own-in', 'h-added', 'h-held'], 'a refusal that isn’t "closed" keeps it')
+  eq(G.stripGroups(null), [])
+})
+
+check('groups strip: a card and a row read the group’s kind', () => {
+  eq(G.groupTileWords({ kind: 'own', members: 3 }), { kicker: 'Private group', line: '3 members', subtitle: 'Private group', members: '3 members', open: false })
+  eq(G.groupTileWords({ kind: 'own', members: null }).line, '', 'an unknown count is never a false 0')
+  const hosted = { kind: 'hosted', handle: 'rainshadow-riders.opensocial.fyi', members: 12 }
+  eq(G.groupTileWords(hosted), {
+    kicker: 'Private group',
+    line: 'rainshadow-riders.opensocial.fyi · 12 members',
+    subtitle: 'rainshadow-riders.opensocial.fyi',
+    members: '12 members',
+    open: false,
+  })
+  const open = G.groupTileWords({ ...hosted, open: true })
+  eq([open.kicker, open.open], ['Group', true], 'opened to anyone: no "private"')
+  eq(G.groupTileWords({ kind: 'hosted', members: 0 }).subtitle, 'Private group', 'no handle: its kind')
+})
+
 
 // ---------------------------------------------------------------- others' check-ins
 

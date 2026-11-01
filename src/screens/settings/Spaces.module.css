@@ -72,3 +72,17 @@
 .off {
   min-width: 0;
 }
+
+/* Look up my groups on the group host: the setting, then how its read went. */
+.lookup {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
+  min-width: 0;
+  margin: var(--s-3) 6px 0;
+}
+
+/* The read's own lines already sit 6px in, with the setting. */
+.lookup .line {
+  margin: 0;
+}

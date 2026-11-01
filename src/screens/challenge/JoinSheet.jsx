@@ -8,7 +8,8 @@
 //     can join a check-in so you are asked for it. The default is your
 //     tracker when one qualifies, else the copy; the other is one tap away;
 //   - the one privacy sentence (public, or the group's with the
-//     not-encrypted sentence);
+//     not-encrypted sentence: its members see it, or anyone, in a group
+//     host's group opened to anyone);
 //   - Cancel and Join. A copy wears the colour the challenge shows (`color`).
 //
 // Focus moves to the chosen card's radio on open (spec 5). Joining takes
@@ -22,6 +23,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Button, Checkbox, ChoiceCard, ChoiceGroup, PrivacyNote, ResponsiveSheet } from '../../ui'
 import { joinChallenge, joinChallengeByClone, spaceOf, toggleCheckinTracker, updateTracker, useCheckinConfig, useTrackers } from '../../state/trackerStore.js'
 import { pushToast } from '../../state/toastStore.js'
+import { useSpaces } from '../../state/spaceStore.js'
 import { SPACE_COPY } from '../../constants/spaces.js'
 import { checkinWords, joinModel, joinSentence, ruleLine } from '../../utils/groups.js'
 import { TrackerGlyph } from '../shared/TrackerGlyph.jsx'
@@ -33,6 +35,9 @@ export default function JoinSheet({ open, onClose, onJoined, challenge, displayN
   const config = useCheckinConfig()
   const v = challenge?.value || {}
   const inSpace = !!spaceOf(challenge)
+  // A group host's group its admins opened to anyone: the sentence says anyone reads it.
+  const sp = useSpaces()
+  const openGroup = inSpace && !!(sp.groups || []).find((g) => g.uri === spaceOf(challenge))?.open
   const model = joinModel(challenge, trackers, { spaceOf, checkins: config?.value?.checkins || [] })
   const [choice, setChoice] = useState(model.defaultValue)
   const [ask, setAsk] = useState(true)
@@ -117,7 +122,7 @@ export default function JoinSheet({ open, onClose, onJoined, challenge, displayN
         </ChoiceGroup>
         {inSpace ? (
           <PrivacyNote kind="space" size="md" tone="ink" notEncrypted={SPACE_COPY.notEncrypted}>
-            {joinSentence(challenge)}
+            {joinSentence(challenge, { open: openGroup })}
           </PrivacyNote>
         ) : (
           <PrivacyNote kind="public" size="md" tone="ink">

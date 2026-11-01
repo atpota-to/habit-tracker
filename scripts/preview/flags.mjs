@@ -235,6 +235,7 @@ const unauthorized = (body) => json(body, 401)
  *   /oauth/proxy, /oauth/upload-blob          backend/api/oauth/*.js
  *   /moderation/report                        backend/api/moderation/report.js
  *   /spaces/read                              backend/api/spaces/read.js
+ *   /groups/host                              backend/api/groups/host.js
  *   /api/stripe/*                             backend/api/stripe/*.js
  *   /push/* (not GET /push/config)            backend/api/push/*.js
  * `{ response, what }`: the 401 and a few words naming the call.
@@ -244,7 +245,11 @@ export function signedOutRefusal(route, { http = 'GET', xrpc = '' } = {}) {
   if (route === '/oauth/proxy' || route === '/oauth/upload-blob') {
     return { response: unauthorized({ success: false, error: 'Missing or invalid authorization header' }), what: `${route}${xrpc ? ` (${xrpc})` : ''}` }
   }
-  if (route === '/moderation/report' || route === '/spaces/read' || route === '/api/stripe/status' || (route.startsWith('/push/') && !(route === '/push/config' && verb === 'GET'))) {
+  // The two space reads say only this to a request with no token.
+  if (route === '/spaces/read' || route === '/groups/host') {
+    return { response: unauthorized({ success: false, error: 'Missing authorization' }), what: `${verb} ${route}` }
+  }
+  if (route === '/moderation/report' || route === '/api/stripe/status' || (route.startsWith('/push/') && !(route === '/push/config' && verb === 'GET'))) {
     return { response: unauthorized({ success: false, authenticated: false, error: 'Missing authorization' }), what: `${verb} ${route}` }
   }
   if (route.startsWith('/api/stripe/')) return { response: unauthorized({ error: 'Missing session token' }), what: `${verb} ${route}` }
@@ -392,6 +397,7 @@ export function flagSuffix(sc = {}) {
     sc.referral && 'referral',
     sc.referrals && `referrals-${sc.referrals}`,
     sc.stripe && `stripe-${sc.stripe}`,
+    sc.groups && `groups-${sc.groups}`,
     sc.bskyProfile && 'bsky-profile',
     sc.offline && 'offline',
     load,
@@ -417,7 +423,9 @@ export function parseFailWrites(spec) {
   return { kind: m[1], collection: m[2] || null }
 }
 
-const WRITE_XRPC = /^com\.atproto\.(repo|space)\.(createRecord|putRecord|deleteRecord|applyWrites)$/
+// A record write, and (with --spaces) a change to a space or to a group's
+// members: New group's steps, Add people, Delete what I wrote.
+const WRITE_XRPC = /^com\.atproto\.((repo|space)\.(createRecord|putRecord|deleteRecord|applyWrites)|space\.(createSpace|updateSpace|deleteSpace|clearRecords)|memberspace\.(putMember|removeMember))$/
 
 /**
  * The fake BFF's answer to a write --fail-writes fails, or null to let it
@@ -527,10 +535,14 @@ const keyFields = (record) =>
 
 /**
  * One line for a write the app made through the fake BFF, or null for a read:
- * a PDS write (create/put/delete, a space write, applyWrites), an upload, a
- * report, a Stripe hand-off, a reminder. A record's privacy fields
- * (KEY_FIELDS) come first and whole, then the record clipped at 600
- * characters.
+ * a PDS write (create/put/delete, applyWrites, a write in a space: a group's
+ * Join is its membership record), a change to a space (createSpace,
+ * updateSpace, deleteSpace, clearRecords) or to a group's members
+ * (memberspace putMember, removeMember), adding the app to an Open Social
+ * group (/groups/host createSpace), an upload, a report, a Stripe hand-off, a
+ * reminder; and any com.atproto.simplespace.* call (gone in the October 29
+ * alpha, so the run fails on it). A record's privacy fields (KEY_FIELDS) come
+ * first and whole, then the record clipped at 600 characters.
  */
 export function describeWrite(route, { http, xrpc, postData }) {
   let body = {}
@@ -538,19 +550,34 @@ export function describeWrite(route, { http, xrpc, postData }) {
     body = JSON.parse(postData || '{}')
   } catch {}
   if (route === '/oauth/proxy' && xrpc) {
-    if (/^com\.atproto\.(repo|space)\.(createRecord|putRecord|deleteRecord|applyWrites)$/.test(xrpc) || /^com\.atproto\.simplespace\./.test(xrpc)) {
+    if (/^com\.atproto\.(repo|space)\.(createRecord|putRecord|deleteRecord|applyWrites)$/.test(xrpc)) {
       const where = [body.space, body.collection && `${body.collection}/${body.rkey || '(new)'}`].filter(Boolean).join(' ')
       const keys = keyFields(body.record)
-      return `${xrpc} ${where}${keys.length ? ` [${keys.join(' ')}]` : ''}${body.record ? ` ${clip(JSON.stringify(body.record))}` : ''}`
+      const join = body.space && body.collection === MEMBERSHIP && xrpc !== 'com.atproto.space.deleteRecord' ? ' (joins the group)' : ''
+      return `${xrpc} ${where}${join}${keys.length ? ` [${keys.join(' ')}]` : ''}${body.record ? ` ${clip(JSON.stringify(body.record))}` : ''}`
     }
+    if (xrpc === 'com.atproto.space.createSpace') {
+      const policy = body.policy?.$type ? ` policy=${body.policy.$type}${body.policy.publishMembers ? ' publishMembers' : ''}` : ''
+      return `${xrpc} ${body.spaceType || '?'}/${body.skey || '(new)'}${policy}`
+    }
+    if (xrpc === 'com.atproto.space.updateSpace') return `${xrpc} ${body.space || '?'} policy=${body.policy?.$type || '?'}`
+    if (xrpc === 'com.atproto.space.deleteSpace') return `${xrpc} ${body.space || '?'}`
+    if (xrpc === 'com.atproto.space.clearRecords') return `${xrpc} ${body.space || '?'} repo=${body.repo || '?'}`
+    if (xrpc === 'com.atproto.memberspace.putMember') return `${xrpc} ${body.space || '?'} did=${body.did || '?'}${body.read === false ? '' : ' read'}${body.write === false ? '' : ' write'}`
+    if (xrpc === 'com.atproto.memberspace.removeMember') return `${xrpc} ${body.space || '?'} did=${body.did || '?'}`
+    if (/^com\.atproto\.simplespace\./.test(xrpc)) return `${xrpc} (not in the October 29 alpha) ${clip(JSON.stringify(body), 200)}`
     return null
   }
+  if (route === '/groups/host') return body.method === 'createSpace' ? `groupHost createSpace group=${body.params?.group || '?'} (adds the app to the group)` : null
   if (route === '/oauth/upload-blob') return `uploadBlob ${body.encoding || ''} (${Math.floor((String(body.blob || '').length * 3) / 4)} bytes)`
   if (route.startsWith('/moderation/')) return clip(`report ${JSON.stringify(body)}`)
   if (route.startsWith('/api/stripe/create-')) return `stripe ${route.slice('/api/stripe/'.length)} -> ${stripeUrl(route, postData)} (not followed)`
   if (route.startsWith('/push/') && http !== 'GET') return clip(`push ${http} ${route} ${postData || ''}`)
   return null
 }
+// An invitee's Join: the record they write into an app-made group
+// (src/state/spaceStore.js#joinGroup).
+const MEMBERSHIP = 'to.atpota.tracker.membership'
 
 /**
  * The `choose:<label>=<option>` step: pick `option` (its text, else its

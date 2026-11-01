@@ -790,25 +790,6 @@ function groupMembersAfter(me, picked, pending) {
 }
 
 /**
- * @deprecated New challenge's own new group: createGroupSteps in one go,
- * resolving the group's URI (made, even part way) or null. The path New
- * group takes, so a half-made group is listed and can be finished from its
- * page; it toasts what didn't finish. Remove once NewChallenge calls
- * createGroupSteps itself.
- */
-export async function createGroup(draft = {}) {
-  const r = await createGroupSteps(draft)
-  if (r.stale || r.unsupported) return null
-  if (!r.uri) {
-    pushToast('Couldn’t make the group.', 'error')
-    return null
-  }
-  if (r.failed === 'name') pushToast('The group was made, but its name didn’t save. Name it from its page.', 'error')
-  else if (r.failed === 'members') pushToast('The group was made, but not everyone was added. Add them from its page.', 'error')
-  return r.uri
-}
-
-/**
  * Name a group of yours that has no name (its descriptor record was never
  * written: a create that stopped part way). True once it's written; a
  * failure toasts, as the other membership writers do.

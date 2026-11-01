@@ -4,14 +4,21 @@
 //     its rule in words ("Most km in October · 13 days left") and your
 //     standing: your rank on a board ("3rd of 6": a private group's board
 //     works today), else your own figure ("47.6 km", "17 of 18 days").
-//   - Private groups (only where spaces work): each group space, its members
-//     and what it is doing together, as a combined total without a target
-//     (decision D-9: "268 km together"), then the not-encrypted sentence,
-//     verbatim (decision D-8: `SPACE_COPY.notEncrypted`, the one constant).
-//     Each group opens its page (GroupPage.jsx, `?group=<space uri>` on this
-//     address): its challenges and their standings, its members (add,
-//     remove), delete. New group (the section's action) makes one without a
-//     challenge (NewGroup.jsx).
+//   - Private groups (only where spaces work), both kinds (decision D-24):
+//     the groups this app made, with their members and what they are doing
+//     together, as a combined total without a target (decision D-9: "268 km
+//     together"), and the Open Social groups you're in, each by its handle
+//     ("rainshadow-riders.opensocial.fyi · 12 members"), "Not added yet" or
+//     "Didn’t finish adding" before this app is in it. With the group host
+//     lookup off on this device, one row turns it on ("Your groups on
+//     opensocial.fyi", Look them up, SPACE_COPY.hostedLookUp beside it); on,
+//     the hosted part waits while the host is read, says when the read
+//     failed (Try again) and when the host listed more than were read.
+//     Then the one privacy note, its lead and the not-encrypted sentence
+//     verbatim (decision D-8: `SPACE_COPY.notEncrypted`). Each group opens
+//     its page (GroupPage.jsx, `?group=<space uri>` on this address). New
+//     group (the section's action) makes one without a challenge
+//     (NewGroup.jsx).
 //   - Starting soon: public challenges you could join, from the AppView;
 //     hidden while it has none (never sample data), and until the store has
 //     loaded your own (it would offer ones you are in).
@@ -25,12 +32,14 @@
 // Phone: D12, the foot bar in place of the tab bar. Desktop (not drawn):
 // the lists in cards, the primary and then Starting soon in the rail (DD5's
 // rail language), so Starting soon landing never moves the primary.
-import { useId } from 'react'
+import { useId, useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
-import { Button, Card, Empty, Icons, List, ListRow, MainColumn, PageColumns, PrivacyNote, Rail, RowIcon, Section, Skeleton, SkeletonRow } from '../../ui'
+import { Button, Card, Empty, Icons, List, ListRow, Loading, MainColumn, PageColumns, PrivacyNote, Rail, RowIcon, Section, Skeleton, SkeletonRow } from '../../ui'
 import { Screen, ScreenBody, ScreenHeader } from '../../app/Screen.jsx'
 import { FRIENDS_PATH, GROUPS_PATH, NEW_CHALLENGE_PATH, NEW_GROUP_PATH, challengePath, groupPagePath, useBack } from '../../app/nav.js'
 import { entriesFor, spaceOf, useTrackers } from '../../state/trackerStore.js'
+import { lookUpHostedGroups, refreshHosted, useSpaces } from '../../state/spaceStore.js'
+import { pushToast } from '../../state/toastStore.js'
 import { useSync } from '../../state/syncStore.js'
 import { SPACE_COPY } from '../../constants/spaces.js'
 import { useAuth } from '../../hooks/useAuth.js'
@@ -45,18 +54,20 @@ import {
   challengeColor,
   colorTrackerFor,
   dayOf,
-  groupLine,
   joinedCount,
   longDay,
   phaseOf,
+  sortGroupRows,
   standingFor,
   togetherWords,
   whenWords,
 } from '../../utils/groups.js'
+import { groupListLine, groupsNoteLead, hostedLookUpTitle, hostedLookUpWords, hostedReadWords } from '../../utils/spacesView.js'
 import ChallengeIcon from './ChallengeIcon.jsx'
 import ChallengeLine from './ChallengeLine.jsx'
 import GroupPage from './GroupPage.jsx'
 import OwnUnknown from './OwnUnknown.jsx'
+import ReadFailed from '../friends/ReadFailed.jsx'
 import s from './Groups.module.css'
 
 function ChallengeRow({ item, now, myDid }) {
@@ -148,39 +159,101 @@ function YourChallenges({ items, now, myDid, online, own, desk }) {
   )
 }
 
-function GroupRow({ group, myDid, now }) {
+function GroupRow({ group, myDid, now, hostDown }) {
   const board = useGroupBoard(group.challenge, myDid)
   const v = group.challenge?.value
   const together = v ? togetherWords(board.rows, v) : ''
   const running = v ? (phaseOf(v, now) === 'ended' ? '' : v.name) : ''
-  const line = groupLine({ members: group.members, together, running }) || (v ? '' : group.challengesState === 'loading' ? '' : 'Nothing running yet')
+  const idle = !v && group.challengesState !== 'loading'
+  const line = groupListLine(group, { members: group.members, together, running, idle, hostDown })
+  const hosted = group.kind === 'hosted'
   return (
     <ListRow
-      title={group.name || 'A private group'}
+      title={group.name || (hosted ? group.handle || 'A group' : 'A private group')}
       subtitle={line ? <span className={s.rowLine}>{line}</span> : undefined}
-      leading={<RowIcon tone="neutral" icon={<Icons.lock size={18} />} />}
+      leading={<RowIcon tone="neutral" icon={hosted && group.open ? <Icons.globe size={18} /> : <Icons.lock size={18} />} />}
       href={groupPagePath(group.uri)}
       linkAs={Link}
     />
   )
 }
 
-function PrivateGroups({ groups, myDid, now, desk }) {
+/**
+ * The group host's part of Private groups: with the lookup off on this
+ * device, one row to turn it on (what it tells which host beside it); on,
+ * it waits while the host is read, says when the read failed (Try again)
+ * and when the host listed more groups than were read.
+ */
+function HostedPart({ hosted, lookup, host, hasRows, online }) {
+  const words = hostedReadWords(host)
+  const [busy, setBusy] = useState(false)
+  if (hosted.status === 'off') return null
+  if (!lookup) {
+    const look = async () => {
+      if (busy) return
+      if (online === false) {
+        pushToast(words.offline, 'info')
+        return
+      }
+      setBusy(true)
+      try {
+        await lookUpHostedGroups()
+      } finally {
+        setBusy(false)
+      }
+    }
+    return (
+      <>
+        <ListRow as="div" title={hostedLookUpTitle(host)} subtitle={hostedLookUpWords(host)} leading={<RowIcon tone="neutral" icon={<Icons.search size={18} />} />} />
+        <div className={s.blockAction}>
+          <Button variant="secondary" size="sm" onClick={look} busy={busy} busyLabel="Looking" aria-disabled={online === false || undefined}>
+            Look them up
+          </Button>
+        </div>
+      </>
+    )
+  }
+  if (hosted.status === 'loading' && !hasRows) {
+    return (
+      <Loading label={words.loading}>
+        <SkeletonRow />
+      </Loading>
+    )
+  }
+  if (hosted.status === 'error') {
+    return (
+      <ReadFailed onRetry={() => refreshHosted({ force: true })} offline={words.offline} className={s.line}>
+        {words.failed}
+      </ReadFailed>
+    )
+  }
+  if (hosted.status === 'ready' && hosted.truncated) return <p className={s.line}>{words.truncated}</p>
+  return null
+}
+
+function PrivateGroups({ groups, hosted, lookup, host, myDid, now, online, desk }) {
   // A group without a challenge (P6.10): its own short flow.
   const action = { label: 'New group', href: NEW_GROUP_PATH, linkAs: Link }
+  // While the group host is read (or its read failed) the list isn't all of
+  // them yet: "No private groups yet" waits for an answer.
+  const hostWaits = lookup && (hosted.status === 'loading' || hosted.status === 'error' || hosted.status === 'idle')
+  // A group host's row it has answered for: one only your own listing knows
+  // (`known` false) isn't the lookup's answer, so the lookup still shows it waits.
+  const hasHosted = groups.some((g) => g.kind === 'hosted' && g.known !== false)
   const body = (
     <>
       {groups.length ? (
         <List label="Private groups">
           {groups.map((g) => (
-            <GroupRow key={g.uri} group={g} myDid={myDid} now={now} />
+            <GroupRow key={g.uri} group={g} myDid={myDid} now={now} hostDown={hosted.status === 'error'} />
           ))}
         </List>
-      ) : (
+      ) : hostWaits ? null : (
         <p className={s.line}>No private groups yet. Start something together and keep it to a group.</p>
       )}
+      <HostedPart hosted={hosted} lookup={lookup} host={host} hasRows={hasHosted} online={online} />
       <PrivacyNote kind="space" notEncrypted={SPACE_COPY.notEncrypted} className={s.spaceNote}>
-        Only members can open a group.
+        {groupsNoteLead(groups)}
       </PrivacyNote>
     </>
   )
@@ -248,6 +321,7 @@ function GroupsList() {
   const myDid = session?.did || null
   const { online } = useSync()
   useTrackers()
+  const sp = useSpaces()
   const { items } = useChallengeList(now)
   const groupState = useGroupRows(now)
   // Until your own list is known, `exclude` would leave yours in: nothing is read.
@@ -255,6 +329,9 @@ function GroupsList() {
   const discovery = useChallengeDiscovery({ exclude: items.map((i) => i.uri), viewerDid: myDid, enabled: own === 'known' })
   const desk = !phone
   const showGroups = groupState.supported || groupState.groups.length > 0
+  const groups = useMemo(() => sortGroupRows(groupState.groups), [groupState.groups])
+  // The host the lookup asks: the one this app's server names, else one a group came from.
+  const host = sp.capabilities?.groupHosts?.[0] || groups.find((g) => g.kind === 'hosted' && g.host)?.host || undefined
   // A group's own challenges show under its group, not twice.
   const listed = items.filter((it) => !(it.challenge && spaceOf(it.challenge) && groupState.groups.some((g) => g.challenge?.uri === it.uri)))
 
@@ -271,7 +348,9 @@ function GroupsList() {
         <PageColumns>
           <MainColumn className={s.main}>
             <YourChallenges items={listed} now={now} myDid={myDid} online={online} own={own} desk={desk} />
-            {showGroups && <PrivateGroups groups={groupState.groups} myDid={myDid} now={now} desk={desk} />}
+            {showGroups && (
+              <PrivateGroups groups={groups} hosted={groupState.hosted} lookup={groupState.lookup} host={host} myDid={myDid} now={now} online={online} desk={desk} />
+            )}
             {phone && discovery.items.length > 0 && <StartingSoon items={discovery.items} now={now} />}
           </MainColumn>
           {desk && (

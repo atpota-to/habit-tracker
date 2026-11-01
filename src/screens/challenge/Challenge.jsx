@@ -110,6 +110,7 @@ import {
 import { openBskyCompose } from '../../state/uiStore.js'
 import { dismissToast, pushToast } from '../../state/toastStore.js'
 import { useSync } from '../../state/syncStore.js'
+import { useSpaces } from '../../state/spaceStore.js'
 import { TRACKER_COLLECTIONS } from '../../services/trackerService.js'
 import { SPACE_COPY } from '../../constants/spaces.js'
 import { useAuth } from '../../hooks/useAuth.js'
@@ -134,7 +135,8 @@ import { challengeInvitePayload } from '../../utils/shareText.js'
 import { levelingFromXp } from '../../utils/leveling.js'
 import { daysFmt } from '../../utils/homeModel.js'
 import { isTouchDevice } from '../../utils/device.js'
-import { remoteSpaceWhy } from '../../utils/spacesView.js'
+import { hostedStandingsLead, remoteSpaceWhy } from '../../utils/spacesView.js'
+import { groupKindOf } from '../../utils/spaceUri.js'
 import { editFields, editModel, leaveModel, othersJoined } from '../../utils/challengeEdit.js'
 import {
   actionWords,
@@ -145,6 +147,7 @@ import {
   eyebrowFor,
   fmtFor,
   gapWords,
+  inviteMode,
   joinable,
   notInvited,
   ordinal,
@@ -235,7 +238,7 @@ function Foot({ main, tracker, join, canInvite, onInvite, onJoin, retry = null, 
   )
 }
 
-function StandingsBlock({ challenge, board, retry = board.retry, peopleFailed = false, joined, tracker, trackerGone, counted, now, color, notes = false, live = false, desk }) {
+function StandingsBlock({ challenge, board, retry = board.retry, peopleFailed = false, joined, tracker, trackerGone, counted, now, color, notes = false, live = false, group = null, desk }) {
   const v = challenge.value || {}
   const space = spaceOf(challenge)
   const days = board.measure === 'days'
@@ -334,9 +337,14 @@ function StandingsBlock({ challenge, board, retry = board.retry, peopleFailed = 
       </>
     )
   }
+  // A group host's group: its admins decide who reads it (and may open it to anyone).
   const note = space ? (
     <PrivacyNote kind="space" notEncrypted={SPACE_COPY.notEncrypted} className={s.privacy}>
-      {notes ? 'Only the group’s members can see these standings and notes.' : 'Only the group’s members can see these standings.'}
+      {groupKindOf(space) === 'hosted'
+        ? hostedStandingsLead(group)
+        : notes
+          ? 'Only the group’s members can see these standings and notes.'
+          : 'Only the group’s members can see these standings.'}
     </PrivacyNote>
   ) : null
   return desk ? (
@@ -544,12 +552,16 @@ function Page({ challenge }) {
   const { online } = useSync()
   const store = useTrackers()
   const { participations, trackers } = store
-  const { running } = useTrackerClock()
+  // Only which tracker the clock is on (Start or Stop): no figure here counts its seconds.
+  const { running } = useTrackerClock({ tick: false })
   const signedOut = useSignedOut()
   const appBack = useBack(GROUPS_PATH, 'Groups and challenges')
   const publicBack = usePublicBack(null)
   const v = challenge.value || {}
   const space = spaceOf(challenge)
+  // The group it is in, as your list has it (a group host's says who can read it).
+  const sp = useSpaces()
+  const groupRow = space ? (sp.groups || []).find((g) => g.uri === space) || null : null
   const participation = (participations || []).find((p) => p.value?.challenge === challenge.uri) || null
   const joined = !!participation
   // No place of yours in the store proves you aren't in it only once the
@@ -582,7 +594,10 @@ function Page({ challenge }) {
   const unit = inDays ? '' : unitWords(v)
   // Days in words ("1 day", "5 days"); any other figure with the template's unit.
   const fmt = inDays ? daysFmt : fmtFor(v, 'reach')
-  const canInvite = !signedOut && (space ? owner && online : phase !== 'ended' && (joined || owner))
+  // A group this app made: its owner adds people, anyone else passes its
+  // link on; a group host's group: nobody here (its admins run it).
+  const invite = inviteMode(space, myDid)
+  const canInvite = !signedOut && (space ? !!invite : phase !== 'ended' && (joined || owner))
   const counted = !notInvited(challenge, myDid)
   const open = joinable(v, now)
 
@@ -848,8 +863,8 @@ function Page({ challenge }) {
           color={color}
           back={signedOut ? publicBack : appBack}
           backActions={backActions}
-          eyebrow={eyebrowFor({ space: !!space, visibility: v.visibility, count: peopleIn })}
-          eyebrowIcon={space ? <Icons.lock size={14} /> : <Icons.globe size={14} />}
+          eyebrow={eyebrowFor({ space: !!space, open: !!groupRow?.open, visibility: v.visibility, count: peopleIn })}
+          eyebrowIcon={space && !groupRow?.open ? <Icons.lock size={14} /> : <Icons.globe size={14} />}
           title={v.name || 'Challenge'}
           titleId={titleId}
           description={ruleSentence(v, now)}
@@ -864,7 +879,7 @@ function Page({ challenge }) {
           {phone ? (
             <>
               {reasonNote}
-              <StandingsBlock challenge={challenge} board={board} retry={retryReads} peopleFailed={people.failed} joined={joined} tracker={tracker} trackerGone={trackerGone} counted={counted} now={now} color={color} notes={canNote} live={av.live && board.answered} />
+              <StandingsBlock challenge={challenge} board={board} retry={retryReads} peopleFailed={people.failed} joined={joined} tracker={tracker} trackerGone={trackerGone} counted={counted} now={now} color={color} notes={canNote} live={av.live && board.answered} group={groupRow} />
               <Invited challenge={challenge} myDid={myDid} />
               <Notes challenge={challenge} canPost={canNote} readOnlyLine={noteLine} />
               {foot}
@@ -872,7 +887,7 @@ function Page({ challenge }) {
           ) : (
             <PageColumns>
               <MainColumn>
-                <StandingsBlock challenge={challenge} board={board} retry={retryReads} peopleFailed={people.failed} joined={joined} tracker={tracker} trackerGone={trackerGone} counted={counted} now={now} color={color} notes={canNote} live={av.live && board.answered} desk />
+                <StandingsBlock challenge={challenge} board={board} retry={retryReads} peopleFailed={people.failed} joined={joined} tracker={tracker} trackerGone={trackerGone} counted={counted} now={now} color={color} notes={canNote} live={av.live && board.answered} group={groupRow} desk />
                 <Notes challenge={challenge} canPost={canNote} readOnlyLine={noteLine} desk />
               </MainColumn>
               {(tracker || (!space && Array.isArray(v.allowlist) && v.allowlist.length > 0)) && (
@@ -892,7 +907,7 @@ function Page({ challenge }) {
       {!signedOut && (
         <>
           <JoinSheet open={joinOpen} onClose={() => setJoinOpen(false)} onJoined={() => setAfterJoin(true)} challenge={challenge} displayName={session?.displayName || undefined} color={color} />
-          <InviteSheet open={inviteOpen} onClose={() => setInviteOpen(false)} challenge={challenge} session={session} mine={owner} />
+          <InviteSheet open={inviteOpen} onClose={() => setInviteOpen(false)} challenge={challenge} session={session} mine={owner} mode={invite} />
           {owner && <EditSheet open={editOpen} onClose={() => setEditOpen(false)} challenge={challenge} others={others} copy={leaving.copy ? tracker : null} />}
           <ResponsiveSheet
             open={!!confirm}

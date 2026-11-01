@@ -7,15 +7,21 @@
 //      something new (an amount, a count, yes or no, time, entries).
 //   2. The rules: how it is won (the most, a target, every day), the name and
 //      the dates.
-//   3. Who it is for: a public challenge, or a private group (a space, only
-//      where spaces work: an existing group of yours or a new one), the
-//      people to invite (Bluesky's typeahead: a public challenge's
-//      allowlist, a group's members) and whether you take part.
-//   Done: invite them on Bluesky (the composer, P6.14) or open it.
+//   3. Who it is for: a public challenge, or a private group (only where
+//      spaces work): one you can put data in (spaceStore#writableGroups:
+//      one this app made that you made or joined, or an Open Social group
+//      that added this app and keeps it private) or a new one; the people
+//      to invite (Bluesky's typeahead: a public challenge's allowlist, a
+//      group's members, only in a group you made or a new one: anyone
+//      else's group is run by whoever made it, or by its admins) and
+//      whether you take part. The one privacy note leads with the picked
+//      group's kind (utils/spacesView.js#pickedGroupLead).
+//   Done: invite them on Bluesky (the composer, P6.14) or open it; in a
+//   group you made, Copy invite link (adding someone doesn't tell them).
 //
 // The draft lives here only; leaving with something chosen asks first.
 // Writes go through the store (createChallenge, joinChallenge,
-// joinChallengeByClone) and spaceStore (createGroup, addMember). Opened from
+// joinChallengeByClone) and spaceStore (createGroupSteps, addMember). Opened from
 // a group's page (`location.state.group`), it starts in that group; from a
 // profile's "Invite to a challenge" (`location.state.invite`, people as
 // `{ did, handle, displayName }`), with them already invited.
@@ -52,10 +58,10 @@ import {
   StepList,
 } from '../../ui'
 import { FocusScreen } from '../../app/FocusLayout.jsx'
-import { GROUPS_PATH, challengePath, isPushed } from '../../app/nav.js'
+import { GROUPS_PATH, challengePath, groupPagePath, isPushed } from '../../app/nav.js'
 import { stepTransition } from '../../app/viewTransitions.js'
 import { createChallenge, joinChallenge, joinChallengeByClone, spaceOf, updateTracker, useTrackers } from '../../state/trackerStore.js'
-import { addMember, createGroup, loadSpaceLabel, useSpaces } from '../../state/spaceStore.js'
+import { addMember, createGroupSteps, loadSpaceLabel, useSpaces, useWritableGroups } from '../../state/spaceStore.js'
 import { openBskyCompose } from '../../state/uiStore.js'
 import { pushToast } from '../../state/toastStore.js'
 import { useSync } from '../../state/syncStore.js'
@@ -65,6 +71,7 @@ import { useIsMobile } from '../../hooks/useIsMobile.js'
 import { useMinute } from '../../hooks/useMinute.js'
 import { challengeInvitePayload } from '../../utils/shareText.js'
 import { sameRepo } from '../../utils/spaceUri.js'
+import { pickedGroupLead } from '../../utils/spacesView.js'
 import { kindById, kindOf, precisionOptions } from '../../utils/trackerForm.js'
 import { inputMethodOf, substrateOf } from '../../constants/kinds.js'
 import {
@@ -77,6 +84,7 @@ import {
   draftRule,
   emptyDraft,
   groupChoices,
+  inviteMode,
   metricOf,
   setupLeaves,
   sourceTrackers,
@@ -88,6 +96,7 @@ import { TrackerGlyph } from '../shared/TrackerGlyph.jsx'
 import { colorIdOf } from '../../utils/trackerGlyph.js'
 import ChallengeIcon from './ChallengeIcon.jsx'
 import PeoplePicker from './PeoplePicker.jsx'
+import { copyLink } from '../friends/share.js'
 import s from './NewChallenge.module.css'
 
 const DID_RE = /^did:[a-z]+:[A-Za-z0-9._:%-]+$/
@@ -251,18 +260,23 @@ function RulesStep({ draft, patch, metric, problem, refs }) {
   )
 }
 
-function WhoStep({ draft, patch, spaces, tracker, myGroups, problem, groupRef }) {
+function WhoStep({ draft, patch, spaces, tracker, myGroups, myDid, problem, groupRef }) {
   const group = draft.where === 'group'
   const take = takePartWords(tracker, draft, spaceOf)
   const leaves = setupLeaves(tracker, draft, spaceOf)
   const setupName = tracker?.value?.name || 'your tracker'
   const groupError = problem?.field === 'group' ? problem.message : undefined
+  // The group picked (null: a new one, which this app makes), and whether
+  // you can add people to it: only to a group you made (or a new one).
+  const picked = group && draft.group ? myGroups.find((g) => g.uri === draft.group) || null : null
+  const canAdd = !group || !draft.group || inviteMode(draft.group, myDid) === 'add'
   return (
     <>
       {spaces.supported ? (
         <ChoiceGroup legend="Where it runs" value={draft.where} onChange={(w) => patch({ where: w })}>
           <ChoiceCard value="public" title="A public challenge" description="Anyone with the link can join. Names and totals show on the board." />
-          <ChoiceCard value="group" title="A private group" description="Only the people you add can open it.">
+          {/* Once chosen, the privacy note under it says who can read the group picked, for its kind. */}
+          <ChoiceCard value="group" title="A private group" description={group ? undefined : 'Only the group’s members can open it.'}>
             {group && (
               <div className={s.inner}>
                 {myGroups.length > 0 && (
@@ -299,20 +313,24 @@ function WhoStep({ draft, patch, spaces, tracker, myGroups, problem, groupRef })
       )}
       {group ? (
         <PrivacyNote kind="space" notEncrypted={SPACE_COPY.notEncrypted}>
-          {leaves ? `Only members can open a group, and they see how ${setupName} is set up.` : 'Only members can open a group.'}
+          {pickedGroupLead(picked, { leaves, setupName })}
         </PrivacyNote>
       ) : (
         <PrivacyNote kind="public">
           {leaves ? `The challenge, its board and who joined are public, and so is how ${setupName} is set up.` : 'The challenge, its board and who joined are public.'}
         </PrivacyNote>
       )}
-      <PeoplePicker
-        value={draft.invitees}
-        onChange={(v) => patch({ invitees: v })}
-        label={group ? 'Add people' : 'Invite people'}
-        verb={group ? 'Add' : 'Invite'}
-        hint={group ? 'They become members of the group.' : 'Only the people you invite, and you, count on the board. Leave it empty to let anyone join.'}
-      />
+      {canAdd ? (
+        <PeoplePicker
+          value={draft.invitees}
+          onChange={(v) => patch({ invitees: v })}
+          label={group ? 'Add people' : 'Invite people'}
+          verb={group ? 'Add' : 'Invite'}
+          hint={group ? 'They become members of the group.' : 'Only the people you invite, and you, count on the board. Leave it empty to let anyone join.'}
+        />
+      ) : (
+        <p className={s.hint}>{picked?.kind === 'hosted' ? 'The group’s admins decide who’s in it.' : 'Only the person who made the group can add people.'}</p>
+      )}
       <Checkbox label={take.label} description={draft.takePart && take.description ? take.description : undefined} checked={draft.takePart} onChange={(e) => patch({ takePart: e.target.checked })} />
     </>
   )
@@ -387,19 +405,30 @@ export default function NewChallenge() {
 
   const metric = metricOf(draft, trackers)
   const tracker = draft.source === 'tracker' ? trackers.find((t) => t.uri === draft.trackerUri) || null : null
+  // The groups a challenge can be put in (spaceStore#writableGroups): both kinds.
+  const writable = useWritableGroups()
   const myGroups = useMemo(
-    () => (spaces.groups || []).filter((g) => g.mine).map((g) => ({ uri: g.uri, skey: g.skey, name: spaces.labelsBySpace?.[g.uri] || '' })),
-    [spaces.groups, spaces.labelsBySpace],
+    () => writable.map((g) => ({ uri: g.uri, skey: g.skey, kind: g.kind, open: !!g.open, name: spaces.labelsBySpace?.[g.uri] || g.name || '' })),
+    [writable, spaces.labelsBySpace],
   )
   // The groups' names: read here too, since this flow opens without the
-  // Groups screen (which reads them for its rows) having been visited.
-  const unnamed = (spaces.groups || [])
-    .filter((g) => g.mine && spaces.labelsBySpace?.[g.uri] === undefined)
+  // Groups screen (which reads them for its rows) having been visited. A
+  // group host's names come with the host's answer.
+  const unnamed = writable
+    .filter((g) => g.kind === 'own' && spaces.labelsBySpace?.[g.uri] === undefined)
     .map((g) => g.uri)
     .join(' ')
   useEffect(() => {
     for (const uri of unnamed ? unnamed.split(' ') : []) loadSpaceLabel(uri).catch(() => {})
   }, [unnamed])
+  // A group it opened with that can't take a challenge (closed to you, or a
+  // group host's opened to anyone) reads as unpicked, once the groups are
+  // known: the host's word on its groups included.
+  const pickable = !draft.group || myGroups.some((g) => g.uri === draft.group)
+  const groupsKnown = spaces.status === 'ready' && spaces.hosted?.status !== 'loading'
+  useEffect(() => {
+    if (!pickable && groupsKnown) patch({ group: null })
+  }, [pickable, groupsKnown, patch])
   const index = STEPS.findIndex((x) => x.id === step)
 
   const hasDraft = !!draft.source && !made
@@ -430,11 +459,26 @@ export default function NewChallenge() {
           pushToast('Making a private group needs a connection.', 'error')
           return
         }
+        if (draft.group && !pickable) {
+          pushToast('You can’t start a challenge in that group.', 'error')
+          return
+        }
         if (draft.group) {
           space = draft.group
-          for (const p of people) await addMember(space, p.did)
+          // Only a group you made takes people from here (its owner adds them).
+          if (inviteMode(space, session?.did || null) === 'add') for (const p of people) await addMember(space, p.did)
         } else {
-          space = await createGroup({ name: String(draft.groupName || '').trim(), members: people.map((p) => p.did) })
+          // A new group, step by step (space, name, people): a group made part
+          // way is still yours, listed, and finished from its page.
+          const r = await createGroupSteps({ name: String(draft.groupName || '').trim(), members: people.map((p) => p.did) })
+          if (r.stale || r.unsupported) return
+          if (!r.uri) {
+            pushToast('Couldn’t make the group.', 'error')
+            return
+          }
+          if (r.failed === 'name') pushToast('The group was made, but its name didn’t save. Name it from its page.', 'error')
+          else if (r.failed === 'members') pushToast('The group was made, but not everyone was added. Add them from its page.', 'error')
+          space = r.uri
         }
         if (!space) return
       }
@@ -511,7 +555,10 @@ export default function NewChallenge() {
   if (made) {
     const v = made.value || {}
     const people = draft.invitees || []
-    const group = !!spaceOf(made)
+    const space = spaceOf(made)
+    const group = !!space
+    // A group you made: the link the people you added open to join (adding someone doesn't tell them).
+    const yours = group && inviteMode(space, session?.did || null) === 'add'
     const open = () => navigate(challengePath(made.uri), { replace: true })
     return (
       <FocusScreen name="new-challenge" labelledBy={titleId} title="Start something together" exit={{ label: 'Close', ariaLabel: 'Close', onClick: open }} bodyClassName={s.body}>
@@ -539,15 +586,21 @@ export default function NewChallenge() {
                   {online ? null : 'Sharing to Bluesky needs a connection.'}
                 </p>
               )}
+              {yours && people.length > 0 && <p className={s.footNote}>{SPACE_COPY.inviteSend}</p>}
               <div className={s.footRow}>
                 {!group && (
                   <Button variant={phone ? 'secondary' : 'outline'} onClick={open}>
                     Open it
                   </Button>
                 )}
+                {yours && (
+                  <Button variant={phone ? 'secondary' : 'outline'} onClick={() => copyLink(`${window.location.origin}${groupPagePath(space)}`, 'Invite link')}>
+                    Copy invite link
+                  </Button>
+                )}
                 {group ? (
                   <Button full onClick={open}>
-                    Open the challenge
+                    Open it
                   </Button>
                 ) : (
                   <Button
@@ -593,7 +646,7 @@ export default function NewChallenge() {
             </h1>
             {step === 'what' && <WhatStep draft={draft} patch={patch} trackers={trackers} />}
             {step === 'rules' && <RulesStep draft={draft} patch={patch} metric={metric} problem={shown} refs={refs} />}
-            {step === 'who' && <WhoStep draft={draft} patch={patch} spaces={spaces} tracker={tracker} myGroups={myGroups} problem={shown} groupRef={refs.group} />}
+            {step === 'who' && <WhoStep draft={draft} patch={patch} spaces={spaces} tracker={tracker} myGroups={myGroups} myDid={session?.did || null} problem={shown} groupRef={refs.group} />}
           </div>
           <div className={s.foot}>
             {tried && blocker && (

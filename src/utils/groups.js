@@ -16,6 +16,9 @@
 //   - joining (decision D-3): your compatible tracker by default, else a copy,
 //     each with why, and the one public sentence;
 //   - a group's combined total without a target (decision D-9);
+//   - the two kinds of group (D-24): their order in a list, who a page lists
+//     (joined, and added but not joined), what you hold in one, and what
+//     Invite does in each;
 //   - starting one: the kinds from scratch, how it is won, the dates, and the
 //     `createChallenge` fields.
 //
@@ -29,7 +32,7 @@ import { formatDurationPadded } from './duration.js'
 import { dayKey, parseDayKey } from './dates.js'
 import { fromStored, toStored } from './scale.js'
 import { CHALLENGE_SUBSTRATES, compatibleTrackers, templateFromTracker } from './challenge.js'
-import { spaceOfUri } from './spaceUri.js'
+import { groupKindOf, parseSpaceUri, spaceOfUri } from './spaceUri.js'
 
 /* ==========================================================================
    Small words
@@ -485,9 +488,12 @@ export function boardValue(v, status) {
   return fmtFor(v, status?.type)(cur)
 }
 
-/** D13's eyebrow: "Public challenge · 6 people", "Private group · 3 people". */
-export function eyebrowFor({ space = false, visibility, count = null } = {}) {
-  const what = space ? 'Private group' : visibility === 'unlisted' ? 'Challenge by link' : 'Public challenge'
+/**
+ * D13's eyebrow: "Public challenge · 6 people", "Private group · 3 people";
+ * a group host's group its admins opened to anyone (`open`) is a "Group".
+ */
+export function eyebrowFor({ space = false, open = false, visibility, count = null } = {}) {
+  const what = space ? (open ? 'Group' : 'Private group') : visibility === 'unlisted' ? 'Challenge by link' : 'Public challenge'
   return count ? `${what} · ${peopleWords(count)}` : what
 }
 
@@ -582,6 +588,81 @@ export function groupLine({ members = null, together = '', running = '' } = {}) 
 }
 
 /* ==========================================================================
+   The two kinds of group (decision D-24): one this app made, and one on a
+   group host (Open Social) that has added this app
+   ========================================================================== */
+
+// The refusals that mean a group is gone for you (constants/spaces.js
+// #GONE_REFUSALS), plus a group host's member whose read was refused.
+const CLOSED = new Set(['not-member', 'closed-to-members', 'deleted', 'deactivated'])
+
+/** Is a group closed to you, by its refusal's code (so what you wrote in it can only be deleted)? */
+export const isClosedCode = (code) => CLOSED.has(code)
+
+// Yours first, then the ones you joined, then a group host's that has added
+// this app, then one that hasn't (or didn't finish), and one closed to you last.
+function rowRank(g) {
+  if (!g) return 9
+  if (isClosedCode(g.refused) || (g.kind === 'hosted' && (g.deactivated || g.vouched === false))) return 5
+  if (g.kind === 'own') return g.mine ? 0 : 1
+  return g.added ? 2 : 3
+}
+
+/** Group rows in the order the lists show them (stable within each kind of row). */
+export function sortGroupRows(groups = []) {
+  return (groups || []).map((g, i) => [g, i]).sort((a, b) => rowRank(a[0]) - rowRank(b[0]) || a[1] - b[1]).map(([g]) => g)
+}
+
+/**
+ * Who a group page lists, in two lists: the people in it (its owner first,
+ * then each who joined, in order) and, for its owner only, the people added
+ * who haven't joined yet. `list` is spaceStore's `membersBySpace[uri]`
+ * (`{ did, joined, owner? }`); a group host's roster is everyone in it.
+ */
+export function splitMembers(list = [], authority = null) {
+  const seen = new Set()
+  const joined = []
+  const pending = []
+  for (const m of list || []) {
+    if (!m?.did || seen.has(m.did)) continue
+    seen.add(m.did)
+    if (m.joined === false && m.did !== authority && !m.owner) pending.push(m)
+    else joined.push(m)
+  }
+  const head = joined.findIndex((m) => m.did === authority || m.owner)
+  if (head > 0) joined.unshift(...joined.splice(head, 1))
+  return { joined, pending }
+}
+
+/**
+ * What you hold in a group, from the store's own records there (for Delete
+ * what I wrote): `{ trackers, entries, other }`, `other` being challenges,
+ * places in them and folders. `store` holds the store's lists.
+ */
+export function myRecordsIn(space, store = {}, spaceOf = () => null) {
+  if (!space) return { trackers: 0, entries: 0, other: 0 }
+  const here = (r) => !!r && spaceOf(r) === space
+  const trackers = (store.trackers || []).filter(here)
+  const entries = trackers.reduce((n, t) => n + (store.entriesByTracker?.[t.uri] || []).length, 0)
+  const other = [store.challenges, store.participations, store.folders].reduce((n, list) => n + (list || []).filter(here).length, 0)
+  return { trackers: trackers.length, entries, other }
+}
+
+/**
+ * What Invite does on a challenge's page: 'public' (a public challenge: a
+ * post that mentions them), 'add' (a group this app made, and you made it:
+ * add them), 'link' (a group this app made that someone else did: only its
+ * owner adds people, so you can pass its link on), or null (a group on a
+ * group host: its admins decide who is in it, on its own site).
+ */
+export function inviteMode(space, myDid = null) {
+  if (!space) return 'public'
+  const kind = groupKindOf(space)
+  if (kind === 'own') return !!myDid && parseSpaceUri(space)?.authority === myDid ? 'add' : 'link'
+  return null
+}
+
+/* ==========================================================================
    Joining (decision D-3)
    ========================================================================== */
 
@@ -650,12 +731,16 @@ function boardScope(v) {
  * The one privacy sentence of the join sheet: "Joining is public: your name
  * and November km show on the board. Leave any time; what you log stays
  * yours." In a group: the members see it (the screen adds the not-encrypted
- * sentence).
+ * sentence); in a group host's group whose admins opened it to anyone
+ * (`open`), anyone does.
  */
-export function joinSentence(challenge) {
+export function joinSentence(challenge, { open = false } = {}) {
   const v = challenge?.value || {}
   const scope = boardScope(v)
-  if (spaceOfUri(challenge?.uri)) return `Joining shows your name and ${scope} to the group’s members. Leave any time; what you log stays yours.`
+  if (spaceOfUri(challenge?.uri)) {
+    if (open) return `Anyone can read this group, so your name and ${scope} show to anyone who opens it. Leave any time; what you log stays yours.`
+    return `Joining shows your name and ${scope} to the group’s members. Leave any time; what you log stays yours.`
+  }
   return `Joining is public: your name and ${scope} show on the board. Leave any time; what you log stays yours.`
 }
 

@@ -10,6 +10,12 @@
 // the tracker you count it with), and its icon the counted tracker's glyph
 // when it is a streak (ChallengeIcon).
 //
+// Groups of both kinds (decision D-24) show beside the challenges: the ones
+// this app made that you're in, and an Open Social group's once it has added
+// this app, by its handle (utils/friendsGroups.js#stripGroups,
+// #groupTileWords); one closed to you, or not added yet, waits on Groups and
+// challenges.
+//
 // With none to show, each says "Start a challenge" only once the store has
 // loaded your own (`own`, hooks/useOwnRecords): until then a row's shape,
 // and after a failed load that it couldn't load them, with Try again
@@ -19,12 +25,14 @@ import { Link } from 'react-router-dom'
 import { Button, Card, Icons, List, ListRow, PrivacyNote, RowIcon, Skeleton } from '../../ui'
 import { GROUPS_PATH, NEW_CHALLENGE_PATH, challengePath, groupPagePath } from '../../app/nav.js'
 import { entriesFor, spaceOf, trackerByUri, useTrackers } from '../../state/trackerStore.js'
+import { useSpaces } from '../../state/spaceStore.js'
 import { SPACE_COPY } from '../../constants/spaces.js'
 import { useAuth } from '../../hooks/useAuth.js'
 import { useMinute } from '../../hooks/useMinute.js'
 import { useChallengeBoard } from '../../hooks/useChallengeBoard.js'
 import { challengeColor, colorTrackerFor, standingFor } from '../../utils/groups.js'
-import { featuredKicker, featuredLine, membersText } from '../../utils/friendsGroups.js'
+import { featuredKicker, featuredLine, groupTileWords, stripGroups } from '../../utils/friendsGroups.js'
+import { groupsNoteLead } from '../../utils/spacesView.js'
 import ChallengeIcon from '../groups/ChallengeIcon.jsx'
 import OwnUnknown from '../groups/OwnUnknown.jsx'
 import s from './Friends.module.css'
@@ -81,35 +89,53 @@ function ChallengeTile({ entry }) {
   )
 }
 
+/**
+ * The groups to show, both kinds (utils/friendsGroups.js#stripGroups: never
+ * one closed to you, or a group host's that hasn't added this app), each
+ * with what the store says of it that the Friends hook doesn't carry
+ * (whether its admins opened it, whether its host still lists you).
+ */
+function useStripGroups(groups) {
+  const sp = useSpaces()
+  const rows = new Map((sp.groups || []).map((g) => [g.uri, g]))
+  const full = (groups || []).map((g) => {
+    const r = rows.get(g.uri)
+    return r ? { ...g, open: !!r.open, deactivated: !!r.deactivated, vouched: r.vouched ?? null } : g
+  })
+  return stripGroups(full, sp.refusedBySpace)
+}
+
 function GroupTile({ group }) {
-  const members = membersText(group.members)
+  const words = groupTileWords(group)
+  const Icon = words.open ? Icons.globe : Icons.lock
   return (
     <li className={s.gcItem}>
       <Link to={groupPagePath(group.uri)} className={s.gcCard} data-tone="neutral">
         <span className={cx(s.gcKicker, s.gcKickerLock)}>
-          <Icons.lock size={12} strokeWidth={2.6} />
-          Private group
+          <Icon size={12} strokeWidth={2.6} />
+          {words.kicker}
         </span>
         <span className={s.gcName}>{group.name}</span>
-        {members && <span className={s.gcMembers}>{members}</span>}
+        {words.line && <span className={s.gcMembers}>{words.line}</span>}
       </Link>
     </li>
   )
 }
 
-/** The one space sentence, when a private group or its standings are shown (spec §7, D-8). */
+/** The one space sentence, when a private group or its standings are shown (spec §7, D-8): its lead for the kinds of group shown. */
 function SpaceNote({ entries, groups, className }) {
   if (!groups.length && !entries.some((e) => e.space)) return null
   return (
     <PrivacyNote kind="space" notEncrypted={SPACE_COPY.notEncrypted} className={className}>
-      Private groups and their standings are in a private space.
+      {groupsNoteLead(groups, { standings: true })}
     </PrivacyNote>
   )
 }
 
 /** D11: the swipeable row of cards, with See all. */
-export function GroupsCarousel({ entries, groups, own = 'known' }) {
+export function GroupsCarousel({ entries, groups: all, own = 'known' }) {
   const titleId = useId()
+  const groups = useStripGroups(all)
   const empty = !entries.length && !groups.length
   return (
     <section aria-labelledby={titleId} className={s.gc}>
@@ -172,7 +198,8 @@ function ChallengeRow({ entry }) {
 }
 
 /** DD5: the rail's card, a row per challenge and group. */
-export function GroupsCard({ entries, groups, own = 'known' }) {
+export function GroupsCard({ entries, groups: all, own = 'known' }) {
+  const groups = useStripGroups(all)
   const empty = !entries.length && !groups.length
   return (
     <Card title="Groups and challenges" pad="list" action={{ label: 'See all', href: GROUPS_PATH, linkAs: Link }}>
@@ -190,19 +217,23 @@ export function GroupsCard({ entries, groups, own = 'known' }) {
           {entries.map((e) => (
             <ChallengeRow key={e.uri} entry={e} />
           ))}
-          {groups.map((g) => (
-            <ListRow
-              key={g.uri}
-              title={g.name}
-              subtitle="Private group"
-              leading={<RowIcon size={32} tone="neutral" icon={<Icons.lock size={16} />} />}
-              value={membersText(g.members) || undefined}
-              href={groupPagePath(g.uri)}
-              linkAs={Link}
-              chevron={false}
-              className={s.railRow}
-            />
-          ))}
+          {groups.map((g) => {
+            const words = groupTileWords(g)
+            const Icon = words.open ? Icons.globe : Icons.lock
+            return (
+              <ListRow
+                key={g.uri}
+                title={g.name}
+                subtitle={words.subtitle}
+                leading={<RowIcon size={32} tone="neutral" icon={<Icon size={16} />} />}
+                value={words.members || undefined}
+                href={groupPagePath(g.uri)}
+                linkAs={Link}
+                chevron={false}
+                className={s.railRow}
+              />
+            )
+          })}
         </List>
       )}
       <SpaceNote entries={entries} groups={groups} className={s.spaceNoteRail} />

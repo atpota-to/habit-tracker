@@ -2,10 +2,13 @@
 // tracker (a checkbox per check-in, plus "Not in a check-in"), who can see
 // it, in the three words (spec §7) with what each one means, who can like
 // and reply, and the folders it is filed in.
-import { useId, useRef } from 'react'
+import { useEffect, useId, useRef } from 'react'
 import { Checkbox, CheckboxList, ChoiceCard, ChoiceGroup, Field, PrivacyNote, Select } from '../../../ui'
 import { SPACE_COPY } from '../../../constants/spaces.js'
+import { loadSpaceLabel, useSpaces } from '../../../state/spaceStore.js'
 import { effectiveEngagement, engagementOptions } from '../../../utils/engagement.js'
+import { groupKindOf } from '../../../utils/spaceUri.js'
+import { groupPrivacyLead, spaceChoiceLead } from '../../../utils/spacesView.js'
 import { VISIBILITY, checkinTitle, checkinWhen } from '../../../utils/trackerForm.js'
 import s from './Form.module.css'
 
@@ -70,14 +73,34 @@ export const SPACE_ONLY_YOU = "Only you. It can't be moved out later."
 /**
  * Who can see it. `value` is 'public', 'unlisted' or 'space'; `fallback` is
  * the account default (D-6), which carries the "Default" badge. A space is
- * offered only where Spaces work (`spaces`: [{ value: uri, label }]), always
- * with the not-encrypted sentence, and is chosen per tracker: with groups,
- * which space is a Select; with your own space alone, the card says only you
- * (there is no group to pick).
+ * offered only where Spaces work (`spaces`: useCreateTracker's
+ * [{ value: uri, label, kind, open }]: "Just you" (kind 'personal'), then
+ * every group you can put data in, of either kind) and is chosen per
+ * tracker: with groups, which one is a Select; with your own space alone,
+ * the card says only you (there is no group to pick). The not-encrypted
+ * sentence is always on screen while a space is offered: in the card's
+ * words until it is chosen, then in the one privacy note under the choice,
+ * after the lead for the kind of space picked (a group this app made, or a
+ * group host's: utils/spacesView.js#spaceChoiceLead).
  */
 export function VisibilityChoice({ value, onChange, fallback = 'unlisted', spaces = null, spaceUri = '', onSpace, legend = 'Who can see it', hideLegend = false }) {
   const only = !!spaces && spaces.length === 1
-  const spaceDesc = `${only ? SPACE_ONLY_YOU : VISIBILITY.space.description} ${SPACE_COPY.notEncrypted}`
+  const chosen = value === 'space' && !!spaces
+  const base = only ? SPACE_ONLY_YOU : VISIBILITY.space.description
+  const spaceDesc = chosen ? base : `${base} ${SPACE_COPY.notEncrypted}`
+  // The space picked ('' is your own), as the create hook reads it.
+  const picked = chosen ? spaces.find((o) => o.value === spaceUri) || spaces[0] : null
+  const lead = spaceChoiceLead(picked)
+  // A group this app made has its name in the group itself: read the ones
+  // not known yet, so the choice names them (opened before Groups ever was).
+  const sp = useSpaces()
+  const unnamed = (spaces || [])
+    .filter((o) => o.kind === 'own' && o.value && !sp.labelsBySpace?.[o.value])
+    .map((o) => o.value)
+    .join(' ')
+  useEffect(() => {
+    for (const uri of unnamed ? unnamed.split(' ') : []) loadSpaceLabel(uri).catch(() => {})
+  }, [unnamed])
   return (
     <ChoiceGroup legend={legend} hideLegend={hideLegend} value={value} onChange={onChange}>
       {['public', 'unlisted'].map((v) => (
@@ -85,15 +108,29 @@ export function VisibilityChoice({ value, onChange, fallback = 'unlisted', space
       ))}
       {spaces && (
         <ChoiceCard value="space" title={VISIBILITY.space.title} description={spaceDesc}>
-          {value === 'space' && spaces.length > 1 ? <Select label="In which space" lead="In" look="outline" value={spaceUri} options={spaces} onChange={onSpace} /> : null}
+          {chosen ? (
+            <div className={s.tight}>
+              {spaces.length > 1 && <Select label="In which space" lead="In" look="outline" value={spaceUri} options={spaces.map(({ value: v, label }) => ({ value: v, label }))} onChange={onSpace} />}
+              <PrivacyNote kind="space" notEncrypted={SPACE_COPY.notEncrypted}>
+                {lead || undefined}
+              </PrivacyNote>
+            </div>
+          ) : null}
         </ChoiceCard>
       )}
     </ChoiceGroup>
   )
 }
 
-/** A space tracker's visibility in settings: fixed where it was made, and the one sentence. */
-export function SpaceVisibility({ label }) {
+/**
+ * A space tracker's visibility in settings: fixed where it was made, and the
+ * one sentence. `space` (its space's URI, when the caller passes it) leads the
+ * note with the group's kind (one this app made, or a group host's).
+ */
+export function SpaceVisibility({ label, space = null }) {
+  const sp = useSpaces()
+  const kind = groupKindOf(space)
+  const row = kind ? (sp.groups || []).find((g) => g.uri === space) || { kind } : null
   return (
     <div className={s.tight}>
       <div className={s.readRow}>
@@ -101,7 +138,8 @@ export function SpaceVisibility({ label }) {
         <span className={s.readValue}>{label ? `A private space: ${label}` : 'A private space'}</span>
       </div>
       <PrivacyNote kind="space" notEncrypted={SPACE_COPY.notEncrypted}>
-        Only members can ask for it, and it can't be moved out.
+        {/* Your own space, or one the caller didn't name: who can ask is the not-encrypted sentence's first words. */}
+        {row ? `${groupPrivacyLead(row)} It can't be moved out.` : "It can't be moved out."}
       </PrivacyNote>
     </div>
   )

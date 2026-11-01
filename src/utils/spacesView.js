@@ -18,6 +18,17 @@
 //     not added yet (hostedStateWords), the lookup's line
 //     (hostedLookUpWords), an invitee's line (inviteeWords), and deleting
 //     what you wrote in a group that's closed to you (deleteMyDataWords);
+//   - the screens' words for both kinds of group (design §7): a row's line
+//     on Groups and challenges and on Private spaces (groupListLine,
+//     spacesGroupLine, rowClosedCode, groupClosedLine), the group host
+//     lookup's row, setting and read (hostedLookUpTitle, hostedReadWords,
+//     hostLabel), a group page's head (groupKicker, groupWaitTitle), the
+//     page for a link that isn't yours (openGroupWords) and for one refused
+//     by its code (groupRefusedPage), a member's place (memberRoleWords,
+//     ADDED_NOT_JOINED), the one privacy note's lead where a group or a
+//     space is picked or listed (pickedGroupLead, spaceChoiceLead,
+//     groupsNoteLead, hostedStandingsLead), the wide sign-in's line
+//     (wildcardWords) and the toasts after a group's writes (groupDoneWords);
 //   - a new group's draft: what stops Create and what the foot says
 //     (newGroupProblem, newGroupWhy), what it writes (cleanGroupDraft), and
 //     after a failed create, whether it was made (afterFailedCreate) and
@@ -248,14 +259,253 @@ export function hostedStateWords(row = null) {
   if (!row || row.kind !== 'hosted') return null
   if (row.stuck) return { line: `Adding ${APP_NAME} didn’t finish, or the group removed it. Its admins can sort it out on the group’s site.` }
   if (row.added) return null
-  if (row.canAdd) return { action: `Add ${APP_NAME} to this group`, line: 'Its members can then start challenges in it and log to them.' }
+  if (row.canAdd) return { action: `Add ${APP_NAME} to this group`, line: `With ${APP_NAME} in it, its members can start challenges here and log to them.` }
   return { line: `An admin of the group can add ${APP_NAME}.` }
+}
+
+/** A group host as the copy names it: its host name ("opensocial.fyi"), from a name or an address. */
+export function hostLabel(host = GROUP_HOST_DEFAULT) {
+  return String(host || '').trim().replace(/^https?:\/\//, '').replace(/[/?#].*$/, '') || GROUP_HOST_DEFAULT
 }
 
 /** The line beside Look them up: what the lookup tells which host (a host name or its address). */
 export function hostedLookUpWords(host = GROUP_HOST_DEFAULT) {
-  const name = String(host || '').trim().replace(/^https?:\/\//, '').replace(/[/?#].*$/, '') || GROUP_HOST_DEFAULT
+  const name = hostLabel(host)
   return name === GROUP_HOST_DEFAULT ? SPACE_COPY.hostedLookUp : `This asks ${name} which groups you’re in.`
+}
+
+/** The lookup's row and its setting: "Your groups on opensocial.fyi", "Look up my groups on opensocial.fyi". */
+export function hostedLookUpTitle(host = GROUP_HOST_DEFAULT, { setting = false } = {}) {
+  return setting ? `Look up my groups on ${hostLabel(host)}` : `Your groups on ${hostLabel(host)}`
+}
+
+/**
+ * What the group host's part of a list says while it isn't a list yet, or
+ * isn't all of it: `loading` (a Loading label), `failed` (with Try again),
+ * `offline` (in place of failed: Try again could only fail), `truncated` (it
+ * listed more groups than were read).
+ */
+export function hostedReadWords(host = GROUP_HOST_DEFAULT) {
+  const h = hostLabel(host)
+  return {
+    loading: `Looking up your groups on ${h}`,
+    failed: `Couldn’t look up your groups on ${h}.`,
+    offline: `Looking up your groups on ${h} needs a connection.`,
+    truncated: `You’re in more groups on ${h} than this shows.`,
+  }
+}
+
+/** A group that's closed to you, in a row's few words ('' for one that isn't). */
+export function groupClosedLine(code) {
+  if (code === 'not-member' || code === 'closed-to-members') return 'Not open to you'
+  if (code === 'deleted') return 'Deleted'
+  if (code === 'deactivated') return 'Switched off'
+  return ''
+}
+
+/**
+ * Why a group row is closed to you, as a refusal's code: its last read's
+ * (useGroupRows' `refused`, when it closes it), else what its group host
+ * said (switched off, or no longer listing you); null when it isn't.
+ */
+export function rowClosedCode(row = {}) {
+  if (row.refused && groupClosedLine(row.refused)) return row.refused
+  if (row.kind === 'hosted') {
+    if (row.deactivated) return 'deactivated'
+    if (row.vouched === false) return 'not-member'
+  }
+  return null
+}
+
+// A group host's group it hasn't answered for yet (`known` false: its row
+// comes from your own listing alone): nothing about it is known, so it says
+// only that its host didn't answer (`hostDown`), or nothing while it's read.
+const unknownHosted = (row) => row.kind === 'hosted' && row.known === false
+const HOST_DOWN = 'Its host didn’t answer'
+
+/**
+ * A group's line on Private spaces: closed to you, else groupRowWords
+ * ("Yours · 3 members", a group host's by its handle); a group host's it
+ * hasn't answered for, that its host didn't (`hostDown`), else nothing yet.
+ */
+export function spacesGroupLine(row = {}, { hostDown = false } = {}) {
+  const closed = groupClosedLine(rowClosedCode(row))
+  if (closed) return closed
+  if (unknownHosted(row)) return hostDown ? HOST_DOWN : ''
+  return groupRowWords({ mine: !!row.mine, members: row.members, kind: row.kind || 'own', handle: row.handle || null, added: row.kind !== 'hosted' || !!row.added, stuck: !!row.stuck })
+}
+
+/**
+ * A group's line on Groups and challenges. A group this app made: who is in
+ * it and what it is doing ("3 members · 361 km together"), else "Nothing
+ * running yet" (`idle`: no challenge, and none being read). One on a group
+ * host reads its handle first ("rainshadow-riders.opensocial.fyi · 12
+ * members"), or that this app isn't in it yet; one its host hasn't answered
+ * for yet says nothing, or that the host didn't answer (`hostDown`), never
+ * "Not added yet". A group that's closed to you says so (`row.refused`; a
+ * hosted one switched off too).
+ */
+export function groupListLine(row = {}, { members = null, together = '', running = '', idle = false, hostDown = false } = {}) {
+  const closed = groupClosedLine(rowClosedCode(row))
+  if (closed) return closed
+  if (unknownHosted(row)) return hostDown ? HOST_DOWN : ''
+  const count = Number(members) > 0 ? plural(Number(members), 'member') : ''
+  const doing = together || running
+  if (row.kind === 'hosted') {
+    if (row.stuck || !row.added) return groupRowWords({ kind: 'hosted', added: !!row.added, stuck: !!row.stuck })
+    return [row.handle, count, doing].filter(Boolean).join(' · ')
+  }
+  return [count, doing].filter(Boolean).join(' · ') || (idle ? 'Nothing running yet' : '')
+}
+
+/**
+ * The kicker over a group's page: "Private group · 3 members"; a group on a
+ * group host by its handle, "rainshadow-riders.opensocial.fyi · 12 members".
+ */
+export function groupKicker(row = {}, members = null) {
+  const count = Number(members) > 0 ? plural(Number(members), 'member') : ''
+  const what = row.kind === 'hosted' ? row.handle || 'Group' : 'Private group'
+  return [what, count].filter(Boolean).join(' · ')
+}
+
+/** A group page's title before its name is known: a group this app made is a private group; one on a group host may not be. */
+export function groupWaitTitle(kind) {
+  return kind === 'hosted' ? 'A group' : 'A private group'
+}
+
+/**
+ * The page for a group link that isn't one of yours, before anything is
+ * read from it: its title, the address as a row (who made an app-made group,
+ * a group host's group by its handle, else its DID) and the line on what
+ * opening it tells (SPACE_COPY.openUnknown).
+ */
+export function openGroupWords(kind, { handle = null, did = null } = {}) {
+  const h = String(handle || '').trim()
+  const address =
+    kind === 'own'
+      ? { title: 'A private group', subtitle: h ? `Made by @${h}` : did ? `Made by ${did}` : '' }
+      : { title: 'A group', subtitle: h || did || '' }
+  return { title: 'Open this group?', address, line: SPACE_COPY.openUnknown, open: 'Open it' }
+}
+
+/**
+ * A group page that can't show the group, by the refusal's code (useGroup's
+ * `refused`): `{ title, line }`. The codes the Private spaces gate words
+ * ('unsupported', 'scope') take its words: `gate` is spaceGate's result for
+ * this account ('unsupported'), else its words for that reason.
+ */
+export function groupRefusedPage(code, gate = null) {
+  switch (code) {
+    case 'not-member':
+      return { title: 'This group isn’t open to you', line: 'It may have been deleted, or you’re not in it.' }
+    case 'closed-to-members':
+      return { title: `${APP_NAME} isn’t open to this group’s members right now`, line: 'Its admins can change that on the group’s site.' }
+    case 'deleted':
+      return { title: 'This group was deleted', line: '' }
+    case 'deactivated':
+      return { title: 'This group is switched off', line: '' }
+    case 'unknown-host':
+      return { title: 'This group can’t be opened here', line: `It’s on a server ${APP_NAME} doesn’t know.` }
+    case 'app-refused':
+      return { title: 'This group can’t be opened here', line: `It doesn’t let ${APP_NAME} open it.` }
+    case 'version':
+      return { title: 'This group can’t be opened here', line: `It’s on a server ${APP_NAME} can’t read yet.` }
+    case 'scope': {
+      const g = spaceGate({ status: 'unsupported', reason: 'scope' })
+      return { title: 'Sign in again to open it', line: `${g.line} ${g.after}` }
+    }
+    case 'unsupported': {
+      const g = gate && gate.state === 'off' ? gate : spaceGate({ status: 'unsupported', reason: 'pds' })
+      return { title: 'Groups aren’t available here', line: g.after ? `${g.line} ${g.after}` : g.line }
+    }
+    default:
+      return { title: 'This group can’t be opened here', line: '' }
+  }
+}
+
+/** A member's place in a group, as their row's value: "Owner" (whoever made a group this app made), "Admin" (a group host's admin), else ''. */
+export function memberRoleWords(m = {}, { authority = null } = {}) {
+  if (m.owner || (authority && m.did === authority)) return 'Owner'
+  return (m.roles || []).includes('admin') ? 'Admin' : ''
+}
+
+/** Added people, before they join a group of yours: the heading over them. */
+export const ADDED_NOT_JOINED = 'Added, hasn’t joined yet'
+
+/**
+ * The one privacy note's lead where a challenge is put in a group (Start
+ * something together's Who step): the group's lead (a new group is one this
+ * app makes), then, when a private tracker's setup goes with it, that its
+ * members see it.
+ */
+export function pickedGroupLead(row = null, { leaves = false, setupName = '' } = {}) {
+  const lead = groupPrivacyLead(row || { kind: 'own' })
+  return leaves ? `${lead} Its members see how ${String(setupName || '').trim() || 'your tracker'} is set up.` : lead
+}
+
+/**
+ * The one privacy note's lead where a space is picked for a tracker (New
+ * tracker's Which space: `option` is useCreateTracker's `{ kind, open }`):
+ * your own space has none (the card already says only you), a group its
+ * kind's lead.
+ */
+export function spaceChoiceLead(option = null) {
+  if (!option || option.kind === 'personal' || !option.kind) return ''
+  return groupPrivacyLead({ kind: option.kind, open: !!option.open })
+}
+
+/**
+ * Groups and challenges' one privacy note (and Friends' groups): only a
+ * group's members can open it, unless a group host's admins open theirs to
+ * anyone. `standings`: Friends' wording, which shows their standings too.
+ */
+export function groupsNoteLead(groups = [], { standings = false } = {}) {
+  if ((groups || []).some((g) => g?.kind === 'hosted')) return 'Only members can open a group, unless its admins open it to anyone.'
+  return standings ? 'Private groups and their standings are in a private space.' : 'Only members can open a group.'
+}
+
+/** A challenge's standings in a group of a group host: its kind's lead (an app-made group's surfaces keep their own words). */
+export function hostedStandingsLead(row = null) {
+  return groupPrivacyLead({ kind: 'hosted', open: !!row?.open })
+}
+
+/** The line on Private spaces when this sign-in's grant is the wide development form. */
+export function wildcardWords() {
+  return `This sign-in lets ${APP_NAME} open every private space you can, and change or delete the ones you own, whichever app made them.`
+}
+
+/**
+ * Why adding this app to a group host's group didn't go through, by the
+ * host's refusal (spaceStore#addAppToGroup's `refused`, `stuck`, `offline`):
+ * 'forbidden' (you may not after all), 'deactivated', 'unknown-host',
+ * 'stuck' (the host made it, the group doesn't list it), 'offline', or any
+ * other failure.
+ */
+export function addAppRefusedWords(code) {
+  switch (code) {
+    case 'forbidden':
+      return `An admin of the group can add ${APP_NAME}.`
+    case 'deactivated':
+      return 'This group is switched off.'
+    case 'unknown-host':
+      return groupRefusedWords('unknown-host')
+    case 'stuck':
+      return hostedStateWords({ kind: 'hosted', stuck: true }).line
+    case 'offline':
+      return 'Adding it needs a connection.'
+    default:
+      return 'Couldn’t add it to the group. Try again.'
+  }
+}
+
+/** Toasts for a group's writes: adding this app, joining, adding people, deleting what you wrote. */
+export function groupDoneWords(kind, { name = '', count = 0, who = '' } = {}) {
+  const n = String(name || '').trim() || 'the group'
+  if (kind === 'app') return `${APP_NAME} is in ${n} now.`
+  if (kind === 'joined') return `You’re in ${n} now.`
+  if (kind === 'added') return count === 1 && who ? `Added ${who} to ${n}.` : `Added ${plural(count, 'person', 'people')} to ${n}.`
+  if (kind === 'cleared') return `What you wrote in ${n} is deleted.`
+  return ''
 }
 
 /** An invitee's line on a group's page, over Join. */
@@ -308,7 +558,7 @@ export function newGroupProblem(d = {}, { online = true, supported = true } = {}
   return null
 }
 
-/** What createGroup is called with: a trimmed, clamped name and description, and each member's DID once. */
+/** What createGroupSteps is called with: a trimmed, clamped name and description, and each member's DID once. */
 export function cleanGroupDraft(d = {}, myDid = null) {
   const name = clampText(String(d.name || '').trim(), GROUP_NAME_MAX, GROUP_NAME_MAX * 2).trim()
   const description = clampText(String(d.description || '').trim(), GROUP_ABOUT_MAX, GROUP_ABOUT_MAX * 2).trim()

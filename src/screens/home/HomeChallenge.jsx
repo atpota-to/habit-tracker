@@ -23,7 +23,10 @@ import { useJoinedChallenge } from '../../hooks/useJoinedChallenge.js'
 import { useChallengeBoard } from '../../hooks/useChallengeBoard.js'
 import { challengeSelfProgress, spaceOf, trackerByUri } from '../../state/trackerStore.js'
 import { useSync } from '../../state/syncStore.js'
+import { useSpaces } from '../../state/spaceStore.js'
 import { challengeLifecycle } from '../../utils/challenge.js'
+import { groupKindOf } from '../../utils/spaceUri.js'
+import { hostedStandingsLead } from '../../utils/spacesView.js'
 import { challengeWindow, valueFormatter, whenText } from '../../utils/challengeView.js'
 import { challengeColor, fmtFor, rankOrder } from '../../utils/groups.js'
 import { daysFmt, rankLine, whenAsked } from '../../utils/homeModel.js'
@@ -77,6 +80,9 @@ function RailChallenge({ picked, now, pendingAt, spaceNote = true, online = true
   const streak = v.goal?.type === 'streak'
   const unit = streak ? '' : status?.unit || v.template?.unit || ''
   const space = spaceOf(challenge)
+  // The group it is in, as your list has it (a group host's says whether its admins opened it).
+  const sp = useSpaces()
+  const groupRow = space ? (sp.groups || []).find((g) => g.uri === space) || null : null
   const { session } = useAuth()
   const appView = useFriendsAppView()
   const board = useChallengeBoard(challenge, { myDid: session?.did || null, joined: true, tracker, now })
@@ -198,9 +204,10 @@ function RailChallenge({ picked, now, pendingAt, spaceNote = true, online = true
       {note && <p className={s.challengeNote}>{note}</p>}
       {space && spaceNote && (
         // Members' names and figures from a space: say who can ask for them
-        // (spec 2.4), unless the screen already said it once.
+        // (spec 2.4), unless the screen already said it once. A group host's
+        // group leads with its own words: its admins decide who reads it.
         <PrivacyNote kind="space" notEncrypted={SPACE_COPY.notEncrypted} className={s.challengeNote}>
-          These standings are in a private space.
+          {groupKindOf(space) === 'hosted' ? hostedStandingsLead(groupRow) : 'These standings are in a private space.'}
         </PrivacyNote>
       )}
     </Card>

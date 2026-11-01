@@ -314,6 +314,7 @@ check('eyebrow and board note (D13)', () => {
   eq(G.eyebrowFor({ visibility: 'public', count: 6 }), 'Public challenge · 6 people')
   eq(G.eyebrowFor({ visibility: 'public' }), 'Public challenge')
   eq(G.eyebrowFor({ space: true, count: 3 }), 'Private group · 3 people')
+  eq(G.eyebrowFor({ space: true, open: true, count: 3 }), 'Group · 3 people', 'a group host’s group opened to anyone isn’t private')
   eq(G.boardNote(autumn.value), 'Totals in km, from each person’s tracker for this challenge.')
   eq(G.boardNote(reading.value), 'Streaks in days, from each person’s tracker for this challenge.')
 })
@@ -678,6 +679,230 @@ check('leaving: only a copy made for it may go too, with the honest count', () =
   const two = [...mineToo, { value: { challenge: 'at://b/c/z', tracker: copy.uri } }]
   eq(E.leaveModel({ challenge: november, participation: clone, tracker: copy, participations: two }).note, 'It also counts for 2 other challenges.')
   eq(E.leaveModel({ challenge: november, participation: clone, tracker: copy, participations: [{ value: { ...clone.value, tracker: copy.uri } }] }).note, '', 'only this one: no note')
+})
+
+/* ---- the two kinds of group (decision D-24, design §7) ---- */
+
+const V = await import('../src/utils/spacesView.js')
+const { SPACE_COPY, SPACE_TYPES } = await import('../src/constants/spaces.js')
+const { buildSpaceUri, hostedSpaceUri } = await import('../src/utils/spaceUri.js')
+const { APP_NAME } = await import('../src/constants/app.js')
+
+const ME = 'did:plc:me'
+const ownUri = (authority = ME, skey = '3kp2abcdefghi') => buildSpaceUri(authority, SPACE_TYPES.group, skey)
+const GROUP_DID = 'did:plc:rainshadow'
+const hostedUri = hostedSpaceUri(GROUP_DID)
+const HANDLE = 'rainshadow-riders.opensocial.fyi'
+// Group words never name the machinery (design §7): a group is never a
+// "space", and nothing says credential, scope, PDS or repo. "A private
+// space" and "Private spaces" are the feature's own names, and stay.
+function plainWords(text, msg = '') {
+  const t = String(text || '')
+  ok(!/—/.test(t), `${msg}: no em dash in "${t}"`)
+  ok(!/\b(credential|scope|PDS|repo)\b/i.test(t), `${msg}: no machinery in "${t}"`)
+  const bare = t.replace(/private spaces?/gi, '').replace(/A space limits/g, '')
+  ok(!/\bspaces?\b/i.test(bare), `${msg}: a group is never a space, in "${t}"`)
+}
+
+check('group kinds: the host names itself, the lookup says what it tells', () => {
+  eq(V.hostLabel('https://opensocial.fyi/'), 'opensocial.fyi')
+  eq(V.hostLabel(''), 'opensocial.fyi', 'the default host')
+  eq(V.hostedLookUpTitle(), 'Your groups on opensocial.fyi')
+  eq(V.hostedLookUpTitle('groups.example', { setting: true }), 'Look up my groups on groups.example')
+  eq(V.hostedLookUpWords(), SPACE_COPY.hostedLookUp, 'the owner’s line, verbatim')
+  eq(V.hostedLookUpWords('https://groups.example'), 'This asks groups.example which groups you’re in.')
+  const w = V.hostedReadWords()
+  eq(w, {
+    loading: 'Looking up your groups on opensocial.fyi',
+    failed: 'Couldn’t look up your groups on opensocial.fyi.',
+    offline: 'Looking up your groups on opensocial.fyi needs a connection.',
+    truncated: 'You’re in more groups on opensocial.fyi than this shows.',
+  })
+  for (const [k, t] of Object.entries(w)) plainWords(t, `hostedReadWords.${k}`)
+})
+
+check('group kinds: a row on Groups and challenges reads its kind', () => {
+  const own = { uri: ownUri(), kind: 'own', mine: true }
+  eq(V.groupListLine(own, { members: 3, together: '361 km together' }), '3 members · 361 km together')
+  eq(V.groupListLine(own, { members: 3, running: 'Autumn kilometres' }), '3 members · Autumn kilometres')
+  eq(V.groupListLine(own, { idle: true }), 'Nothing running yet', 'nothing running, nothing being read')
+  eq(V.groupListLine(own, {}), '', 'still being read: no false "Nothing running yet"')
+  const hosted = { uri: hostedUri, kind: 'hosted', handle: HANDLE, added: true, private: true }
+  eq(V.groupListLine(hosted, { members: 12 }), `${HANDLE} · 12 members`, 'a group host’s reads its handle')
+  eq(V.groupListLine(hosted, { members: 12, together: '103 km together' }), `${HANDLE} · 12 members · 103 km together`)
+  eq(V.groupListLine({ ...hosted, added: false }, { members: 12 }), 'Not added yet')
+  eq(V.groupListLine({ ...hosted, added: false, stuck: true }), 'Didn’t finish adding')
+  eq(V.groupListLine({ ...own, refused: 'not-member' }, { members: 3, idle: true }), 'Not open to you', 'closed to you, said')
+  eq(V.groupListLine({ ...own, refused: 'deleted' }), 'Deleted')
+  eq(V.groupListLine({ ...hosted, deactivated: true }), 'Switched off')
+  eq(V.groupListLine({ ...hosted, vouched: false }), 'Not open to you', 'the host no longer lists you')
+  eq(V.groupListLine({ ...own, refused: 'scope' }, { members: 3 }), '3 members', 'a refusal that isn’t "closed" is the gate’s to word')
+  eq(V.rowClosedCode({ ...hosted, vouched: null }), null, 'a host that didn’t say is no answer')
+  // Your own listing names it, the host hasn't answered for it: never "Not added yet".
+  const unknown = { uri: hostedUri, kind: 'hosted', known: false, added: false, joined: true }
+  eq(V.groupListLine(unknown, { members: 3, idle: true }), '', 'still being read: nothing yet')
+  eq(V.groupListLine(unknown, { hostDown: true }), 'Its host didn’t answer')
+  eq(V.spacesGroupLine(unknown), '')
+  eq(V.spacesGroupLine(unknown, { hostDown: true }), 'Its host didn’t answer')
+})
+
+check('group kinds: a row on Private spaces', () => {
+  eq(V.spacesGroupLine({ kind: 'own', mine: true, members: 3 }), 'Yours · 3 members')
+  eq(V.spacesGroupLine({ kind: 'own', mine: false, members: 2 }), 'You’re a member · 2 members')
+  eq(V.spacesGroupLine({ kind: 'hosted', handle: HANDLE, added: true, members: 12 }), `${HANDLE} · 12 members`)
+  eq(V.spacesGroupLine({ kind: 'hosted', handle: HANDLE, added: false }), 'Not added yet')
+  eq(V.spacesGroupLine({ kind: 'hosted', handle: HANDLE, added: false, stuck: true }), 'Didn’t finish adding')
+  eq(V.spacesGroupLine({ kind: 'own', mine: false, refused: 'not-member' }), 'Not open to you')
+  eq(V.spacesGroupLine({ kind: 'hosted', added: true, deactivated: true }), 'Switched off')
+})
+
+check('group kinds: the page’s head, before and after its name', () => {
+  eq(V.groupKicker({ kind: 'own' }, 3), 'Private group · 3 members')
+  eq(V.groupKicker({ kind: 'own' }, null), 'Private group', 'an unknown count is never a false 0')
+  eq(V.groupKicker({ kind: 'hosted', handle: HANDLE }, 12), `${HANDLE} · 12 members`)
+  eq(V.groupKicker({ kind: 'hosted' }, 0), 'Group')
+  eq(V.groupWaitTitle('own'), 'A private group')
+  eq(V.groupWaitTitle('hosted'), 'A group', 'a group host’s may be open to anyone')
+})
+
+check('group kinds: a link that isn’t yours asks first', () => {
+  const own = V.openGroupWords('own', { handle: 'mira.bsky.social', did: 'did:plc:mira' })
+  eq(own, { title: 'Open this group?', address: { title: 'A private group', subtitle: 'Made by @mira.bsky.social' }, line: SPACE_COPY.openUnknown, open: 'Open it' })
+  eq(V.openGroupWords('own', { did: 'did:plc:mira' }).address.subtitle, 'Made by did:plc:mira', 'no profile: its DID')
+  eq(V.openGroupWords('hosted', { handle: HANDLE, did: GROUP_DID }).address, { title: 'A group', subtitle: HANDLE })
+  eq(V.openGroupWords('hosted', { did: GROUP_DID }).address.subtitle, GROUP_DID, 'no handle: its DID')
+  plainWords(own.line, 'openUnknown')
+})
+
+check('group kinds: why a group can’t be shown, by its code', () => {
+  eq(V.groupRefusedPage('not-member'), { title: 'This group isn’t open to you', line: 'It may have been deleted, or you’re not in it.' })
+  eq(V.groupRefusedPage('closed-to-members'), { title: `${APP_NAME} isn’t open to this group’s members right now`, line: 'Its admins can change that on the group’s site.' })
+  eq(V.groupRefusedPage('deleted'), { title: 'This group was deleted', line: '' })
+  eq(V.groupRefusedPage('deactivated'), { title: 'This group is switched off', line: '' })
+  eq(V.groupRefusedPage('unknown-host').line, `It’s on a server ${APP_NAME} doesn’t know.`, 'the title already says this group')
+  eq(V.groupRefusedPage('app-refused').line, `It doesn’t let ${APP_NAME} open it.`)
+  eq(V.groupRefusedPage('version').line, `It’s on a server ${APP_NAME} can’t read yet.`)
+  eq(V.groupRefusedPage('scope').title, 'Sign in again to open it')
+  ok(/Sign out and back in/.test(V.groupRefusedPage('scope').line), 'scope: sign in again')
+  // Spaces off on this account: the Private spaces gate's own words.
+  const gate = V.spaceGate({ status: 'unsupported', reason: 'env-off' })
+  eq(V.groupRefusedPage('unsupported', gate), { title: 'Groups aren’t available here', line: `${gate.line} ${gate.after}` })
+  eq(V.groupRefusedPage('unsupported').title, 'Groups aren’t available here', 'no gate given: still worded')
+  for (const code of ['not-member', 'closed-to-members', 'deleted', 'deactivated', 'unknown-host', 'app-refused', 'version', 'scope', 'unsupported', 'anything']) {
+    const p = V.groupRefusedPage(code, gate)
+    ok(p.title, `${code}: a title`)
+    plainWords(p.title, code)
+    plainWords(p.line, code)
+  }
+})
+
+check('group kinds: members, their place, the people not joined yet', () => {
+  eq(V.memberRoleWords({ did: ME }, { authority: ME }), 'Owner')
+  eq(V.memberRoleWords({ did: 'did:plc:a', owner: true }), 'Owner')
+  eq(V.memberRoleWords({ did: 'did:plc:a', roles: ['member', 'admin'] }), 'Admin', 'a group host’s admin')
+  eq(V.memberRoleWords({ did: 'did:plc:a', roles: ['member'] }), '')
+  eq(V.ADDED_NOT_JOINED, 'Added, hasn’t joined yet')
+  const list = [
+    { did: 'did:plc:b', joined: true },
+    { did: ME, joined: true, owner: true },
+    { did: 'did:plc:c', joined: false },
+    { did: 'did:plc:b', joined: true },
+    { did: 'did:plc:d', joined: false },
+  ]
+  const split = G.splitMembers(list, ME)
+  eq(split.joined.map((m) => m.did), [ME, 'did:plc:b'], 'the owner first, each once')
+  eq(split.pending.map((m) => m.did), ['did:plc:c', 'did:plc:d'], 'added, not joined, in order')
+  eq(G.splitMembers([{ did: 'did:plc:x', handle: 'x', roles: ['admin'], joined: true }], null).joined.length, 1, 'a group host’s roster is everyone in it')
+  eq(G.splitMembers(null), { joined: [], pending: [] })
+})
+
+check('group kinds: the lists’ order and what Invite does in each', () => {
+  const rows = [
+    { uri: 'h-not', kind: 'hosted', added: false },
+    { uri: 'o-in', kind: 'own', mine: false },
+    { uri: 'h-gone', kind: 'hosted', added: true, vouched: false },
+    { uri: 'h-added', kind: 'hosted', added: true },
+    { uri: 'o-mine', kind: 'own', mine: true },
+    { uri: 'o-gone', kind: 'own', mine: false, refused: 'deleted' },
+    { uri: 'o-mine-2', kind: 'own', mine: true },
+  ]
+  eq(G.sortGroupRows(rows).map((g) => g.uri), ['o-mine', 'o-mine-2', 'o-in', 'h-added', 'h-not', 'h-gone', 'o-gone'])
+  eq(G.inviteMode(null, ME), 'public')
+  eq(G.inviteMode(ownUri(ME), ME), 'add', 'a group you made: add them')
+  eq(G.inviteMode(ownUri('did:plc:mira'), ME), 'link', 'someone else’s group: its link')
+  eq(G.inviteMode(hostedUri, ME), null, 'a group host’s: its admins run it')
+  eq(G.inviteMode(ownUri(ME), null), 'link', 'no account known: never add')
+  for (const code of ['not-member', 'closed-to-members', 'deleted', 'deactivated']) ok(G.isClosedCode(code), `${code} closes it`)
+  for (const code of ['scope', 'unsupported', 'version', 'app-refused', 'unknown-host', null]) ok(!G.isClosedCode(code), `${code} doesn’t close it`)
+})
+
+check('group kinds: what you hold in a group, for Delete what I wrote', () => {
+  const space = ownUri('did:plc:mira')
+  const spaceOf = (r) => r?.space || null
+  const store = {
+    trackers: [
+      { uri: 't1', space },
+      { uri: 't2', space },
+      { uri: 't3', space: null },
+    ],
+    entriesByTracker: { t1: [{}, {}], t2: [{}], t3: [{}, {}, {}] },
+    challenges: [{ uri: 'c1', space }],
+    participations: [{ uri: 'p1', space }, { uri: 'p2', space: null }],
+    folders: [{ uri: 'f1', space: 'elsewhere' }],
+  }
+  eq(G.myRecordsIn(space, store, spaceOf), { trackers: 2, entries: 3, other: 2 })
+  eq(G.myRecordsIn(null, store, spaceOf), { trackers: 0, entries: 0, other: 0 })
+  eq(V.deleteMyDataWords(G.myRecordsIn(space, store, spaceOf)).description, 'Your 2 trackers, 3 entries and 2 other records in it go for good. What others have already read can’t be recalled.')
+})
+
+check('group kinds: one privacy note, its lead for the kind of group', () => {
+  eq(V.pickedGroupLead(null), SPACE_COPY.ownGroupLead, 'a new group is one this app makes')
+  eq(V.pickedGroupLead({ kind: 'hosted' }), SPACE_COPY.hostedLead)
+  eq(V.pickedGroupLead({ kind: 'own' }, { leaves: true, setupName: 'Run' }), `${SPACE_COPY.ownGroupLead} Its members see how Run is set up.`)
+  eq(V.spaceChoiceLead({ kind: 'personal' }), '', 'your own space: the card already says only you')
+  eq(V.spaceChoiceLead(null), '')
+  eq(V.spaceChoiceLead({ kind: 'own' }), SPACE_COPY.ownGroupLead)
+  eq(V.spaceChoiceLead({ kind: 'hosted', open: false }), SPACE_COPY.hostedLead)
+  eq(V.groupsNoteLead([{ kind: 'own' }]), 'Only members can open a group.')
+  eq(V.groupsNoteLead([]), 'Only members can open a group.')
+  eq(V.groupsNoteLead([{ kind: 'own' }, { kind: 'hosted' }]), 'Only members can open a group, unless its admins open it to anyone.')
+  eq(V.groupsNoteLead([{ kind: 'own' }], { standings: true }), 'Private groups and their standings are in a private space.')
+  eq(V.hostedStandingsLead(null), SPACE_COPY.hostedLead)
+  eq(V.hostedStandingsLead({ open: true }), SPACE_COPY.hostedOpen, 'opened to anyone: said in place of the lead')
+  for (const t of [SPACE_COPY.ownGroupLead, SPACE_COPY.hostedLead, SPACE_COPY.hostedOpen, SPACE_COPY.inviteSend, V.groupsNoteLead([{ kind: 'hosted' }])]) plainWords(t, 'a lead')
+})
+
+check('group kinds: joining a challenge in a group says who sees it', () => {
+  const c = { uri: `${ownUri('did:plc:mira')}/did:plc:mira/to.atpota.tracker.challenge/c1`, value: november.value }
+  eq(G.joinSentence(c), 'Joining shows your name and November km to the group’s members. Leave any time; what you log stays yours.')
+  const h = { uri: `${hostedUri}/did:plc:mira/to.atpota.tracker.challenge/c1`, value: november.value }
+  eq(G.joinSentence(h, { open: true }), 'Anyone can read this group, so your name and November km show to anyone who opens it. Leave any time; what you log stays yours.')
+  eq(G.joinSentence(november, { open: true }), G.joinSentence(november), 'a public challenge is public either way')
+})
+
+check('group kinds: the toasts after a group’s writes', () => {
+  eq(V.groupDoneWords('app', { name: 'Rainshadow Riders' }), `${APP_NAME} is in Rainshadow Riders now.`)
+  eq(V.groupDoneWords('joined', { name: 'Crew' }), 'You’re in Crew now.')
+  eq(V.groupDoneWords('added', { name: 'Crew', count: 1, who: 'Mira' }), 'Added Mira to Crew.')
+  eq(V.groupDoneWords('added', { name: 'Crew', count: 3 }), 'Added 3 people to Crew.')
+  eq(V.groupDoneWords('cleared', { name: '' }), 'What you wrote in the group is deleted.')
+  eq(V.inviteeWords('Crew'), 'You were added to Crew.')
+  ok(/manage|change or delete/.test(V.wildcardWords()), 'the wide sign-in says what it lets the app do')
+  plainWords(V.wildcardWords().replace(/private space/g, 'private space'), 'wildcard')
+  // The add's words (the data layer's), for the page's not-added and stuck states.
+  eq(V.hostedStateWords({ kind: 'hosted', added: false, canAdd: false }), { line: `An admin of the group can add ${APP_NAME}.` })
+  eq(V.hostedStateWords({ kind: 'hosted', added: false, canAdd: true }).action, `Add ${APP_NAME} to this group`)
+  eq(V.hostedStateWords({ kind: 'hosted', stuck: true }).line, `Adding ${APP_NAME} didn’t finish, or the group removed it. Its admins can sort it out on the group’s site.`)
+})
+
+check('group kinds: every way adding this app to a group can be refused', () => {
+  eq(V.addAppRefusedWords('forbidden'), `An admin of the group can add ${APP_NAME}.`, 'the host says you may not')
+  eq(V.addAppRefusedWords('deactivated'), 'This group is switched off.')
+  eq(V.addAppRefusedWords('unknown-host'), `This group is on a server ${APP_NAME} doesn’t know.`)
+  eq(V.addAppRefusedWords('stuck'), V.hostedStateWords({ kind: 'hosted', stuck: true }).line)
+  eq(V.addAppRefusedWords('offline'), 'Adding it needs a connection.')
+  eq(V.addAppRefusedWords(null), 'Couldn’t add it to the group. Try again.')
+  for (const c of ['forbidden', 'deactivated', 'unknown-host', 'stuck', 'offline', null]) plainWords(V.addAppRefusedWords(c), `addAppRefusedWords(${c})`)
 })
 
 console.log(`\n${passed} passed, ${failed} failed`)

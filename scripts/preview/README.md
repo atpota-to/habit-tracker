@@ -27,7 +27,8 @@ PNG.
 | File | What it is |
 |---|---|
 | `shoot.mjs` | Starts the dev server, fakes the BFF and the PDS, seeds storage, pins the clock, drives Chromium, checks the DOM contract, writes PNGs. |
-| `fixture.mjs` | `buildFixture(did, now, { theme, variant })` → `{ records, snapshot, storage, device }`: a whole fake repo dated **relative to `now`**, plus the device-local check-in settings to seed. `buildSpaceFixture(did, now)` is the permissioned side for `--spaces`. Deterministic: same `did`, `now` and `variant` give identical output. |
+| `fixture.mjs` | `buildFixture(did, now, { theme, variant })` → `{ records, snapshot, storage, device }`: a whole fake repo dated **relative to `now`**, plus the device-local check-in settings to seed. `buildSpaceFixture(did, now, { variant })` is the permissioned side for `--spaces` (its words in `variant`): your private space, the groups and the group host. Deterministic: same `did`, `now` and `variant` give identical output. |
+| `spaces.mjs` | `--spaces`: the October 29 alpha's space methods on the account's PDS, `/spaces/read`, `/groups/host` and a fake Open Social group host, over `buildSpaceFixture`; it calls the backend's own pure functions (the proxy's allow-list, the read request's check, the session's capabilities, the whole group host client) rather than copying them. `makeSpacesWorld`, `sessionCapabilities`, `spacesDeviceStorage`, `parseSpacesArg`, `parseGroups`. |
 | `socialFixture.mjs` | `--social` and `--logged-out`: `buildSocialFixture(base, now, { stripe, bskyBio })` → the people around Alex (`directory`), each one's public repo (`repos`, Alex's is the base fixture's plus `own`), what `--social` adds to Alex's live repo (`own`) and cold paint (`snapshot`), the like the levels view leaves out (`levelsExempt`), the supporters, the Notifications read mark. Nothing is dated after `now`. `buildDirectory(base)` is the people alone (`--referral`); `socialPath` and `socialNames` serve the targets. |
 | `appview.mjs` | `--social`: `buildAppView(social, { log, warn, mode })` indexes every repo with the consumer's own registry and row mapper (`jetstream-consumer/src/collections.js`, `mapper.js`), works out the four views the way the SQL does, and answers PostgREST (`handle({ method, url, headers })`, which never throws), as strict about columns as PostgREST (`sqlColumns()` reads them from `sql/*.sql`). `mode` is `--appview`'s. |
 | `socialNet.mjs` | `--social` and `--logged-out` (identity alone for `--referral`): the public Bluesky AppView (profiles, at most 25 a call; Bluesky follows), the PLC directory and the people's PDS, answered from the same fixture; under `--pds` that PDS fails or holds its reads. |
@@ -72,7 +73,12 @@ real Gabarito and Rethink Sans with no font cache to fetch.
      A `redirect_uri` on another origin, one with no nonce (the app would
      refuse the token), or one carrying `ref` or the trip's other params, is
      a failure (see "`--logged-out`")
-   - `/oauth/proxy` → a tiny in-memory PDS reading the `X-XRPC-Method` header:
+   - `/oauth/proxy` → first the real BFF's allow-list
+     (`backend/api/oauth/proxy.js#checkProxyCall`, through `spaces.mjs`): a
+     call it refuses is answered as it would be and fails the run; the space
+     methods are `spaces.mjs`'s (with `--spaces`; without, the 501
+     `MethodNotImplemented` the real proxy gives when spaces are off). The
+     rest goes to a tiny in-memory PDS reading the `X-XRPC-Method` header:
      `com.atproto.repo.listRecords` (paged), `getRecord`, `describeRepo`,
      `putRecord`, `createRecord`, `deleteRecord`, `uploadBlob`,
      `app.bsky.actor.getProfile`. **Writes are accepted, stored and echoed**,
@@ -80,7 +86,8 @@ real Gabarito and Rethink Sans with no font cache to fetch.
      fixture reuses the app's `deterministicEntryRkey`, so re-logging a day
      upserts the fixture's own entry. A new collection needs no harness
      change: add its rows to `fixture.records`.
-   - `/spaces/read`, `/oauth/upload-blob` (a blob ref with a CID of its own
+   - `/spaces/read` and `/groups/host` (`spaces.mjs`; with spaces off, the
+     real backend's 404 `not_configured`), `/oauth/upload-blob` (a blob ref with a CID of its own
      per upload), `/oauth/logout`, `/moderation/report` (accepted, with a
      report id, unless `--report` says otherwise), the Stripe hand-offs (`/api/stripe/create-checkout-session`
      and `create-portal-session` answer 204, so the form POST leaves the page
@@ -183,7 +190,7 @@ A run exits 1, listing every problem with its size, theme and path, when:
   - with no steps, the page moved: it must stay at its address, less the
     `ref`, `session`, `did`, `signin` and `error` the app takes off at boot;
   - the page called a BFF route that needs a session (`/oauth/proxy`,
-    `/oauth/upload-blob`, `/moderation/report`, `/spaces/read`,
+    `/oauth/upload-blob`, `/moderation/report`, `/spaces/read`, `/groups/host`,
     `/api/stripe/*`, `/push/*` but `GET /push/config`): it is answered 401,
     as the real backend answers, and listed;
   - anything but a GET, HEAD or OPTIONS went to the fake AppView or to another
@@ -278,7 +285,13 @@ accessibility tree).
                      two bands iOS would cover
 --logged-out         nobody signed in: the landing, the public pages, the sign-in (below)
 --booting            the boot screen (below)
---spaces             serve atproto Spaces (below)
+--spaces [words]     serve atproto Spaces as the October 29 alpha (below); optional
+                     comma-separated words, read ahead as --clock is: invitee | refused |
+                     lookup-off, and at most one gate: not-granted | signin-refused |
+                     wildcard | pds-off | scope
+--groups <mode>      the group host misbehaving, with --spaces (below): error (it answers
+                     503 to everything) | hold (no /groups/host answer before the shot) |
+                     truncated (more of your groups than the backend reads)
 --social             light the AppView up with the social fixture (below)
 --appview <mode>     the AppView misbehaving, implies --social (below): hold | error | empty
 --pds <mode>[:who]   the people's PDS misbehaving, with --social or --logged-out (below):
@@ -355,7 +368,9 @@ is named from it: `/` → `home`, `/trackers/board` → `trackers-board`,
 the account's own profile → `profile-alex` (You is `/profile`, `profile`),
 `/activity/<did>/<rkey>` → `activity-run-2026-10-17`, a record permalink of a
 challenge or an entry → `permalink-challenge-…`, `permalink-mira-activity-…`,
-a record in a space → `space-tracker-resting-pulse`. A permalink naming a
+a record in a space → `space-tracker-resting-pulse` (someone else's challenge
+in a group: `space-permalink-wren-challenge-ridge-200-km`), a group's page
+(`/friends/groups?group=<space uri>`) → `group-rainshadow-riders`. A permalink naming a
 collection the record under that rkey isn't in (Run's rkey under the
 challenge nsid) is named by its nsid and rkey (`challenge-3mqbrvmol22k2`),
 so it never takes the record's file.
@@ -386,7 +401,12 @@ person:Mira  person:Mira/people   /profile/<Mira's did>[/people]
 person:Alex  person:me[/<tab>]    the account's own, /profile/alexrivera.bsky.social (by handle,
                              as its share link names it)
 folder:Body                  the folder permalink (redirects to /trackers?group=folder)
-space:"Resting pulse"        the record in the personal space (with --spaces)
+space:<Tracker|Challenge>    with --spaces: your tracker in any space (space:"Resting pulse",
+                             space:Cycling), else a challenge in a group, anyone's
+                             (space:"Crew 400 km", space:"Ridge 200 km")
+group:<Name>                 with --spaces: a group's page, /friends/groups?group=<its space uri>
+                             (group:"Rainshadow riders"; the key works too, group:rainshadow).
+                             A group only a --spaces word has needs that word
 board:"Weekly review"        /trackers/board?board=<rkey> (with --variant dashboards)
 ```
 
@@ -428,9 +448,10 @@ any other path, which draws the sign-in (`sign-in-friends`); a name an
 (`home-evening-2`), and `--spaces` adds `-with-spaces` (`settings-with-spaces`;
 `/settings/spaces` is `settings-spaces` without the flag and
 `settings-spaces-with-spaces` with it; a space record's own name already
-starts `space-`). The run-wide flags add theirs, in this
+starts `space-`), then its words (`friends-groups-with-spaces-refused-lookup-off`,
+`space-tracker-rowing-refused`). The run-wide flags add theirs, in this
 order: `-social`, `-appview-<mode>`, `-pds-<mode>[-<who>]`, `-unread`, `-referral`, `-referrals-<n>`,
-`-stripe-<mode>`, `-bsky-profile`, `-offline`, `-cold` (alone) or
+`-stripe-<mode>`, `-groups-<mode>`, `-bsky-profile`, `-offline`, `-cold` (alone) or
 `-first-load-<mode>[-warm]` (`-warm` with `--no-cold`), `-fail-writes-<kind>[-<collection>]`,
 `-report-<mode>`, `-share-<tracker>[-<trigger>]` (`friends-social-phone-light.png`, `settings-stripe-supporter-phone-light.png`,
 `friends-social-fail-writes-4xx-app-bsky-feed-post-phone-light.png`, `home-first-load-fail-phone-light.png`).
@@ -560,36 +581,148 @@ node scripts/preview/shoot.mjs / --booting --size both --theme both
 ## `--spaces` (atproto Spaces)
 
 Spaces are opt-in because no PDS the app meets today serves them, so the run
-*without* the flag is the common case. With `--spaces` the harness answers
-both gates from `docs/SPACES.md`:
+*without* the flag is the common case: the session says spaces are off on the
+server, every space method through the proxy answers 501
+`MethodNotImplemented` and `/spaces/read` and `/groups/host` answer 404
+`not_configured`, as the real backend does with `ENABLE_SPACES` unset. With
+`--spaces`, `spaces.mjs` serves the October 29 2026 alpha and an Open Social
+group host, as the backend and the data layer call them:
 
-- **The backend grant.** `/oauth/session` returns `capabilities: {spaces:true}`,
-  which is the first thing `spaceService.probeSupport` reads.
-- **The PDS.** `com.atproto.space.*` and `com.atproto.simplespace.*` are served
-  from an in-memory permissioned repo (space → member did → collection):
-  `listSpaces`, `listRecords`, `getRecord`, `putRecord`, `deleteRecord`,
-  `createSpace`, `getSpace`, `updateSpace`, `deleteSpace`, `listMembers`,
-  `putMember`, `removeMember`. Writes land and read back, as on the public side.
-- **The credentialed read.** `POST /spaces/read` assembles every member repo in
-  a space, which is how a group's descriptor record (its name) is resolved.
-- **Profiles.** `app.bsky.actor.getProfiles` answers for the fixture account and
-  the two group members, so the member list reads as people, not DIDs.
+- **The session.** `/oauth/session` reports the capabilities
+  `backend/api/oauth/session.js#buildCapabilities` works out from the scope a
+  sign-in is granted: the typed `space:` grants (personal, group, and
+  hostedGroup, since a group host is configured), each with its declaration's
+  collections filled in as an authorization server issues them. So `spaces`,
+  every `spaceTypes` entry, `spacesEnv` and `groups` are true,
+  `spacesWildcard` and `spacesRefused` false, `groupHosts` `['opensocial.fyi']`.
+- **The proxy.** Every call goes through the real proxy's allow-list
+  (`checkProxyCall`) first. A call it refuses (a space type that isn't the
+  app's, a collection the type doesn't declare, someone else's repo, a member
+  call on a hosted group, `getDelegationToken` or `getSpaceCredential`) is
+  answered with its 4xx and **fails the run**.
+- **The PDS** (your own, by OAuth): `com.atproto.space.{createSpace,
+  getSpace, updateSpace, deleteSpace, listSpaces, putRecord, createRecord,
+  deleteRecord, getRecord, listRecords, clearRecords}` and
+  `com.atproto.memberspace.{putMember, removeMember, listMembers}`.
+  `createSpace` takes a `spaceType` and a `policy` (`SpaceAlreadyExists`
+  for one that exists, the personal one included); `listSpaces` lists the
+  spaces you made or hold a repo in (one you wrote into stays listed, even
+  after `clearRecords`), filtered by `spaceType` and `did`. **An unfiltered
+  `listSpaces` is refused** (by the proxy first, 400, since it names no space
+  type; the PDS would say 403 `ScopeMissingError`, as typed grants do), and
+  so is the personal type without `did` = you (403 `ScopeMissingError`);
+  either fails the run.
+  `listRecords` answers `{ collection, rkey, cid, value }` with no `uri`, as
+  the alpha does, and reads only your own repo. Writing into your own space
+  needs it made first; someone else's is written locally. `getSpace`,
+  `updateSpace`, `deleteSpace` and the member calls are the owner's alone
+  (`NotSpaceOwner`); `putMember` on a group with `publishMembers` writes a
+  `com.atproto.memberspace.member` record (rkey = the member's DID) into the
+  owner's repo there, `removeMember` deletes it, and a direct write of one is
+  refused. **Every `com.atproto.simplespace.*` call answers 501
+  `MethodNotImplemented` and fails the run.** Writes land and read back.
+- **`/spaces/read`** (the backend's credentialed read), in the as-built shape:
+  `{ space, records: [{ uri, did, collection, rkey, cid, value }], writers,
+  partial, truncated, failures }`, or a 200 `{ space, refused }`. The request
+  is checked by `backend/lib/spaces.js#validateReadRequest` (a refusal there
+  is a 400 and fails the run). Who may read: an app-made group's owner and
+  the people on its member list, else `not-member`; a deleted one `deleted`;
+  a hosted group per its host (not on the host `unknown-host`, switched off
+  `deactivated`, you aren't a member `not-member`, the space not in its index
+  or not readable by you `not-member`; with `--groups error`, 502
+  `host-unreachable`, since a roster that can't be read is never everyone).
+  The writers are the repos in the space its policy lets write (the owner and
+  the members with write; a hosted group's roster); `dids` narrows them, and
+  an app-made group's owner is read when named even if it never wrote.
+- **`/groups/host`** runs the backend's own client
+  (`backend/lib/groupHost.js#createGroupHostClient`) against a fake
+  `opensocial.fyi`: `getActorGroups` (the groups you're a member of, by DID),
+  `getGroup` (the viewer's roles and actions; the roster, roles and space
+  index only to members) and `createSpace` (for a holder of `space.create`:
+  `forbidden` otherwise, `SpaceAlreadyExists` for a space the host already
+  has, which the client turns into `stuck` when the index doesn't list it).
+  The request is checked by `validateGroupHostRequest` (a 400 fails the run).
+  `--groups error` makes the host answer 503 to every method (the backend
+  says `host-unreachable`); `--groups hold` holds every `/groups/host` call
+  until the shot; `--groups truncated` has `getActorGroups` say
+  `truncated: true`, as when you're in more groups than the backend's page
+  cap reads (Groups and Private spaces say so).
+- **Profiles.** `app.bsky.actor.getProfiles` answers for the account and
+  everyone in the groups, so a member list reads as people, not DIDs, and
+  `app.bsky.actor.searchActorsTypeahead` finds them by handle or a word of
+  their name, so Add people can be shot (`--click "Add people" --type Wren
+  --press Enter --click "Add them"`). Without `--spaces` (and `--social`)
+  it finds nobody.
+- **This device.** Before the app runs, the group host lookup is on for the
+  account (`tracker-hosted-lookup-<did>`; off with `lookup-off`), and the
+  spaces cache (`tracker-spaces-<did>`) holds what a returning device holds:
+  the spaces its PDS lists, and that adding the app to Quarry climbers
+  didn't finish. With `--cold`, no cache.
 
-`fixture.mjs#buildSpaceFixture` supplies two spaces, both anchored on the
-preview account:
+With `--verbose`, every space call and what it got is printed
+(`[spaces] /groups/host getGroup did:plc:… -> 200 rainshadow-riders.opensocial.fyi member=true spaces=1`),
+and every space write as `wrote …` (a Join reads `(joins the group)`).
 
-| Space | Contents |
-|---|---|
-| `…/space/to.atpota.tracker.personal/self` | **Resting pulse** (number · value, bpm, plum) with four days of entries. Not "Weight": the public account has one. |
-| `…/space/to.atpota.tracker.group/<tid>` | A `folder` DESCRIPTOR named **Morning run crew** (that is how a group gets a name); a **Crew km** track in each member's own repo; and the league **Crew 400 km** with one participant record per member. Members: you + Rowan + Imani. |
+### The groups
 
-The group's league is the one cross-user board that works without the
-consumer, because its field is assembled from the three member repos through
-`POST /spaces/read` rather than from an index. The two tracks fold into the
-ordinary load (`trackerStore.mergeSpaceData`).
+`fixture.mjs#buildSpaceFixture` (the people: `SPACE_PEOPLE`, Rowan, Imani,
+Sol, Wren, Dara; none of them real). `group:<Name>` opens a group's page,
+`/friends/groups?group=<space uri>` (its file is `group-<name>`):
+
+| Group | Kind, space URI | State | Shortcut |
+|---|---|---|---|
+| **Morning run crew** | made in the app by you, `at://<you>/space/to.atpota.tracker.group/<tid>` | yours: Rowan and Imani joined, Sol added and hasn't joined (the owner's own list shows him); the league **Crew 400 km** (you, Rowan, Imani; a **Crew km** track each) | `group:"Morning run crew"`, `space:"Crew 400 km"` |
+| **Rainshadow riders** | Open Social, `rainshadow-riders.opensocial.fyi`, `at://did:plc:preview7group7rainshadow/space/to.atpota.tracker.hostedGroup/self` | added, members only; Wren's (an admin) **Ridge 200 km** with Wren, you and Dara (a **Cycling** track each), so your PDS lists it | `group:"Rainshadow riders"`, `space:"Ridge 200 km"`, `space:Cycling` |
+| **Tidepool swimmers** | Open Social, `tidepool.opensocial.fyi` (`…preview7group7tidepool`), its site `https://tidepool.example` | not added; you're an admin, so you may add it: `--click "Add [App name] to this group"` and the page turns to added. Its index lists another app's space, never taken for this one | `group:"Tidepool swimmers"` |
+| **Lantern hikers** | Open Social, `lantern-hikers.opensocial.fyi` (`…preview7group7lantern`) | not added; you're a member without `space.create` (createSpace says `forbidden`) | `group:"Lantern hikers"` |
+| **Quarry climbers** | Open Social, `quarry.opensocial.fyi` (`…preview7group7quarry`) | stuck: the host has the space, its index doesn't list it; this device remembers trying (adding again is `stuck` too) | `group:"Quarry climbers"` |
+| **Commons gardeners** | Open Social, `commons-garden.opensocial.fyi` (`…preview7group7commons`) | added, open to anyone (`readableBy` has `public`): not offered for private data | `group:"Commons gardeners"` |
+| **Sunday swim** (`invitee`) | made in the app by Imani, `at://did:plc:preview7member7imani/space/to.atpota.tracker.group/<tid>` | lists you as a member (her published member records), you haven't joined, so your PDS doesn't list it: the page asks first (Open it), then reads as an invitee; Join writes your `to.atpota.tracker.membership` record and lists it; the challenge **Swim 20 km** (Imani, Rowan) | `group:"Sunday swim"` |
+| **Hill repeats** (`refused`) | made in the app by Imani | she took you off: its read is refused `not-member`; your **Hill repeats** tracker and three days are still in your repo there (Delete what I wrote clears them) | `group:"Hill repeats"`, `space:"Hill repeats"` |
+| **Harbour rowers** (`refused`) | Open Social, `harbour-rowers.opensocial.fyi` (`…preview7group7harbour`) | you left it on its site: the host doesn't list you or show you its roster, its read is refused `not-member`; your **Rowing** tracker and three days are still there | `group:"Harbour rowers"`, `space:Rowing` |
+
+The personal space, `at://<you>/space/to.atpota.tracker.personal/self`, holds
+**Resting pulse** (number · value, bpm, plum) with four days of entries (not
+"Weight": the public account has one): `space:"Resting pulse"`. The tracks
+you hold in spaces fold into the ordinary load (`trackerStore.mergeSpaceData`),
+and a group's board is assembled from its members' repos through
+`/spaces/read`, which is why it works without the consumer.
+
+The words (`--spaces <words>`, comma-separated, in any order; a bare
+`--spaces` is the fixture above):
+
+- `invitee`: adds Sunday swim.
+- `refused`: adds Hill repeats and Harbour rowers.
+- `lookup-off`: this device doesn't look your groups up on the host: only
+  the group you hold data in (Rainshadow riders) is asked about, and Groups
+  offers Look them up (`--click "Look them up"` turns it on and lists the rest).
+
+And at most one gate, what the sign-in or the PDS says (the Private spaces
+setting's reasons; with a gate that shuts spaces, no spaces cache is seeded):
+
+- `not-granted`: spaces are on on the server, this session's grant has no
+  `space:` grant (sign out and back in): reason `not-granted`.
+- `signin-refused`: the account's sign-in server refused the space grants
+  (the session came from the scope fallback, `spacesRefused`): reason `refused`.
+- `wildcard`: the development grant, `space:*?authority=*` with the
+  collections named (`spacesWildcard`): spaces work, and the setting says
+  the sign-in lets the app manage every private space you own.
+- `pds-off`: the PDS doesn't serve spaces (every space method 501
+  `MethodNotImplemented`): reason `pds`.
+- `scope`: the PDS says the grant doesn't cover the call (403
+  `ScopeMissingError`): reason `scope`.
 
 ```
-node scripts/preview/shoot.mjs --spaces --size both "space:Resting pulse" /settings
+node scripts/preview/shoot.mjs --spaces --size both "space:Resting pulse" /settings /friends/groups /settings/spaces
+node scripts/preview/shoot.mjs --spaces "group:Rainshadow riders" "group:Commons gardeners" "group:Quarry climbers"
+node scripts/preview/shoot.mjs --spaces "group:Tidepool swimmers" --click "Add [App name] to this group" --tag added
+node scripts/preview/shoot.mjs --spaces invitee "group:Sunday swim" --click "Open it" --click Join --tag joined
+node scripts/preview/shoot.mjs --spaces refused "group:Hill repeats" "group:Harbour rowers"
+node scripts/preview/shoot.mjs --spaces lookup-off /friends/groups /settings/spaces
+node scripts/preview/shoot.mjs --spaces --groups error /friends/groups
+node scripts/preview/shoot.mjs --spaces --groups truncated /friends/groups /settings/spaces
+node scripts/preview/shoot.mjs --spaces wildcard /settings/spaces
+node scripts/preview/shoot.mjs --spaces pds-off /settings/spaces /friends/groups
 ```
 
 ## `--social` (the AppView lit up)
@@ -990,7 +1123,10 @@ reaches:
 - `--appview empty`: every read answers `[]` (counts 0), a freshly deployed
   AppView with nothing indexed ("Nothing here yet").
 - `--fail-writes 5xx`: every PDS write through the fake BFF (`createRecord`,
-  `putRecord`, `deleteRecord`, `applyWrites`, the space writes) answers 503
+  `putRecord`, `deleteRecord`, `applyWrites`, the space writes, and with
+  `--spaces` `createSpace`, `updateSpace`, `deleteSpace`, `clearRecords`,
+  `putMember` and `removeMember`: New group's steps, Add people, Delete what
+  I wrote, Join; a `:<collection>` names only record writes) answers 503
   `{ success: false, … }`, which the outbox treats as transient: the change
   stays queued and the sync words say "1 change to sync".
 - `--fail-writes 4xx`: 400 instead, which is permanent: the outbox drops the

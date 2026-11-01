@@ -2,9 +2,11 @@
 // not drawn: built from D16's rows and the settings pages' sections).
 //
 //   - Whether this account can use spaces. When it can't, which gate failed
-//     in plain words (spaceStore's `reason`: 'backend', this app's server
-//     hasn't turned them on, so only signing out and back in once it does
-//     will help, and there is no Check again; 'pds', the account's server
+//     in plain words (utils/spacesView.js#spaceGate over spaceStore's
+//     `reason`: 'env-off', this app's server hasn't turned them on;
+//     'not-granted' or 'scope', sign out and back in; 'refused', your
+//     account's sign-in server doesn't allow them; none of those has Check
+//     again, since no check can change them; 'pds', the account's server
 //     doesn't offer them; null, the check had no answer), and Check again
 //     (refreshSpaces with force), which says only what changed (a screen
 //     reader hears the rest from the one live region at the root, which
@@ -14,23 +16,33 @@
 //     when it doesn't exist yet, and the trackers kept in it, each opening
 //     its page (the first few; the rest are in Trackers). New tracker opens
 //     with this space already chosen (`?in=personal`);
-//   - Groups: each group space you're in, yours or someone else's, with its
-//     members, opening its page; New group;
-//   - the alpha sentence where spaces work, and the not-encrypted sentence
-//     verbatim, once (decision D-8: `SPACE_COPY.notEncrypted`, the one place).
+//   - Groups: both kinds (decision D-24), each opening its page: the groups
+//     this app made that you're in, yours first, with their members, and the
+//     Open Social groups you're in, by their handle, "Not added yet" or
+//     "Didn’t finish adding" before this app is in one; a group closed to
+//     you says so. Look up my groups on opensocial.fyi turns the group host
+//     lookup on or off on this device (what it tells which host beside it),
+//     and says while it reads, when the read failed (Try again) and when the
+//     host listed more than were read; New group;
+//   - the alpha sentence where spaces work, and, when this sign-in's grant
+//     is the wide development form, that it lets this app open and manage
+//     every private space you own; then the not-encrypted sentence verbatim,
+//     once (decision D-8: `SPACE_COPY.notEncrypted`, the one place).
 //
 // Making the space and re-checking are NET: offline the buttons are off and
 // say why. spaceStore toasts its own failures. Opened from You or from
 // Settings, its way back names which (hooks/useYouBack).
-import { useId } from 'react'
+import { useId, useMemo } from 'react'
 import { Link } from 'react-router-dom'
-import { Button, Empty, Icons, List, ListRow, Loading, PrivacyNote, RowIcon, Section, SkeletonRow } from '../../ui'
+import { Button, Checkbox, Empty, Icons, List, ListRow, Loading, PrivacyNote, RowIcon, Section, SkeletonRow } from '../../ui'
 import { Screen, ScreenBody, ScreenHeader } from '../../app/Screen.jsx'
 import { NEW_GROUP_PATH, NEW_TRACKER_PATH, TRACKERS_PATH, groupPagePath, trackerPath } from '../../app/nav.js'
 import { SPACE_COPY } from '../../constants/spaces.js'
 import { useSpaceSettings } from '../../hooks/useSpaceSettings.js'
 import { useYouBack } from '../../hooks/useYouBack.js'
-import { groupRowWords } from '../../utils/spacesView.js'
+import { sortGroupRows } from '../../utils/groups.js'
+import { groupsNoteLead, hostedLookUpTitle, hostedReadWords, spacesGroupLine, wildcardWords } from '../../utils/spacesView.js'
+import ReadFailed from '../friends/ReadFailed.jsx'
 import { TrackerGlyph } from '../shared/TrackerGlyph.jsx'
 import { colorIdOf } from '../../utils/trackerGlyph.js'
 import s from './Spaces.module.css'
@@ -117,25 +129,65 @@ function JustYou({ m }) {
   )
 }
 
-function Groups({ m }) {
+/**
+ * Look up my groups on the group host (on or off, this device), and how the
+ * lookup went: waiting while it reads, a read that failed with Try again,
+ * more groups than were read.
+ */
+function Lookup({ m }) {
+  if (m.hosted.status === 'off') return null
+  // The host the lookup asks: the one this app's server names, else one a group came from.
+  const host = m.sp?.capabilities?.groupHosts?.[0] || m.groups.find((g) => g.kind === 'hosted' && g.host)?.host || undefined
+  const words = hostedReadWords(host)
+  let state = null
+  if (m.lookup && m.hosted.status === 'loading') {
+    state = (
+      <Loading label={words.loading}>
+        <SkeletonRow />
+      </Loading>
+    )
+  } else if (m.lookup && m.hosted.status === 'error') {
+    state = (
+      <ReadFailed onRetry={m.retryHosted} offline={words.offline} className={s.line}>
+        {words.failed}
+      </ReadFailed>
+    )
+  } else if (m.lookup && m.hosted.status === 'ready' && m.hosted.truncated) {
+    state = <p className={s.line}>{words.truncated}</p>
+  }
   return (
-    <Section title="Groups" meta={m.groups.length ? `${m.groups.length} ${m.groups.length === 1 ? 'group' : 'groups'}` : undefined} className={s.panel}>
-      {m.groups.length ? (
+    <div className={s.lookup}>
+      <Checkbox label={hostedLookUpTitle(host, { setting: true })} description={m.lookUpWords} checked={m.lookup} onChange={(e) => m.setLookup(e.target.checked)} />
+      {state}
+    </div>
+  )
+}
+
+function Groups({ m }) {
+  // While the group host is read (or didn't answer), no groups isn't "No groups yet".
+  const hostWaits = m.lookup && (m.hosted.status === 'loading' || m.hosted.status === 'error')
+  // In the order Groups and challenges lists them: one closed to you last.
+  const groups = useMemo(() => sortGroupRows(m.groups), [m.groups])
+  return (
+    // No count beside the title: the rows are the reading (You's row counts only the groups you can use).
+    <Section title="Groups" className={s.panel}>
+      {groups.length ? (
         <List label="Your groups">
-          {m.groups.map((g) => (
+          {groups.map((g) => (
             <ListRow
               key={g.uri}
-              title={g.name || 'A private group'}
-              subtitle={groupRowWords({ mine: g.mine, members: g.members })}
-              leading={<RowIcon tone="neutral" icon={<Icons.lock size={18} />} />}
+              title={g.name || (g.kind === 'hosted' ? g.handle || 'A group' : 'A private group')}
+              subtitle={spacesGroupLine(g, { hostDown: m.hosted.status === 'error' }) || undefined}
+              leading={<RowIcon tone="neutral" icon={g.kind === 'hosted' && g.open ? <Icons.globe size={18} /> : <Icons.lock size={18} />} />}
               href={groupPagePath(g.uri)}
               linkAs={Link}
             />
           ))}
         </List>
-      ) : (
+      ) : hostWaits ? null : (
         <p className={s.line}>No groups yet.</p>
       )}
+      <Lookup m={m} />
       <div className={s.actions}>
         <Button variant="secondary" size="sm" href={NEW_GROUP_PATH} linkAs={Link} icon={<Icons.plus size={18} />}>
           New group
@@ -152,10 +204,12 @@ function Ready({ m }) {
       <Groups m={m} />
       <Section title="On this account" className={s.panel}>
         <p className={s.line}>Private spaces work here. {SPACE_COPY.alpha}</p>
+        {m.wildcard && <p className={s.line}>{wildcardWords()}</p>}
         <CheckAgain m={m} />
       </Section>
+      {/* The not-encrypted sentence already says a space limits who can ask; the lead adds only what a group's kind changes. */}
       <PrivacyNote kind="space" notEncrypted={SPACE_COPY.notEncrypted} className={s.note}>
-        Only a space’s members can ask for what’s in it.
+        {m.groups.length ? groupsNoteLead(m.groups) : undefined}
       </PrivacyNote>
     </div>
   )
@@ -163,9 +217,10 @@ function Ready({ m }) {
 
 function Off({ m }) {
   const g = m.gate
-  // 'backend': nothing a check can change until you sign out and back in
-  // (the grant comes with the session), so there is no Check again.
-  const action = g.reason === 'backend' ? undefined : <CheckAgain m={m} saysOffline={g.reason == null} />
+  // This app's server, your sign-in or your account's sign-in server: no
+  // check can change those (the grant comes with the session), so there is
+  // no Check again (spaceGate's `canRecheck`).
+  const action = g.canRecheck === false ? undefined : <CheckAgain m={m} saysOffline={g.reason == null} />
   return (
     <div className={s.sections}>
       <Empty title={g.title} icon={<Icons.lock size={22} />} action={action} className={s.off}>

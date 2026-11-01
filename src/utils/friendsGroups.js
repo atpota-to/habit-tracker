@@ -186,6 +186,42 @@ export function membersText(n) {
   return `${k} ${k === 1 ? 'member' : 'members'}`
 }
 
+// The refusals that close a group to you (constants/spaces.js#GONE_REFUSALS,
+// and a group host's member whose read was refused).
+const CLOSED = new Set(['not-member', 'closed-to-members', 'deleted', 'deactivated'])
+
+/**
+ * The groups Friends shows (D11's cards, DD5's rows), of both kinds: the
+ * ones this app made that you're in, and a group host's that has added this
+ * app (one that hasn't holds nothing yet: Groups and challenges lists it).
+ * Never one closed to you (`refusedBySpace`: spaceStore's last refusal per
+ * group), or a group host's switched off or no longer listing you.
+ */
+export function stripGroups(groups = [], refusedBySpace = {}) {
+  return (groups || []).filter((g) => {
+    if (!g?.uri || CLOSED.has(refusedBySpace?.[g.uri])) return false
+    if (g.kind !== 'hosted') return true
+    return (g.added || g.joined) && !g.deactivated && g.vouched !== false
+  })
+}
+
+/**
+ * A group's card and row words: `{ kicker, line, subtitle, members, open }`.
+ * A group this app made is a "Private group" with its members; a group
+ * host's reads its handle (its name is the title), and one whose admins
+ * opened it to anyone is a "Group" (`open`: its icon is the globe, not the
+ * lock). D11's card prints the kicker over the name and `line` under it;
+ * DD5's row its `subtitle` under the name and `members` on the right.
+ */
+export function groupTileWords(group = {}) {
+  const members = membersText(group.members)
+  if (group.kind !== 'hosted') return { kicker: 'Private group', line: members, subtitle: 'Private group', members, open: false }
+  const open = !!group.open
+  const kicker = open ? 'Group' : 'Private group'
+  const handle = String(group.handle || '').trim()
+  return { kicker, line: [handle, members].filter(Boolean).join(' · '), subtitle: handle || kicker, members, open }
+}
+
 /** Your rank in a ranked field (`rows` from `rankParticipants`, yours flagged `you`): `{ at, of }` or null. */
 export function rankOf(rows = []) {
   const i = (rows || []).findIndex((r) => r && r.you)
