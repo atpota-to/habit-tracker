@@ -309,6 +309,29 @@ class SupabaseStateStore {
   }
 
   /**
+   * Insert `key` only if no row has it: true when this call wrote it, false
+   * when one was already there. One INSERT ... ON CONFLICT DO NOTHING, so of
+   * any number of concurrent claims exactly one gets true. A row past its TTL
+   * still counts until it is swept; the keys claimed here (callback.js's
+   * `pending:<state>`) are one-shot nonces, so none is ever claimed twice on
+   * purpose. Throws when the store couldn't be asked: a caller must not read
+   * that as "someone else has it".
+   */
+  async claim(key, state, ttlMs = 60 * 60 * 1000) {
+    const supabase = getSupabaseClient();
+    if (!supabase) throw new Error('Supabase client not available');
+    const { data, error } = await supabase
+      .from('trackerapp_oauth_state')
+      .upsert(
+        { key, state_data: state, expires_at: new Date(Date.now() + ttlMs).toISOString() },
+        { onConflict: 'key', ignoreDuplicates: true }
+      )
+      .select('key');
+    if (error) throw new Error(`Could not claim ${key}: ${error.message || error.code}`);
+    return Array.isArray(data) && data.length > 0;
+  }
+
+  /**
    * Best-effort removal of every row whose TTL has passed.
    *
    * Nothing else prunes this table: there is no cron, and a flow that is

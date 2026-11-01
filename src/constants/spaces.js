@@ -104,6 +104,15 @@ export const POLICY = {
 export const REFUSAL_CODES = ['not-member', 'deleted', 'deactivated', 'unsupported', 'scope', 'app-refused', 'version', 'unknown-host']
 export const GONE_REFUSALS = new Set(['not-member', 'deleted', 'deactivated'])
 
+// The refusals that close a group to you: a write there reaches nobody (the
+// alpha takes it on your PDS and the group's authority drops it), so the
+// store writes nothing and a screen offers no log or change. 'scope' and
+// 'unsupported' are about this sign-in or your host, not the group: a write
+// then waits in the outbox, not lost. 'closed-to-members' is the client's own
+// code (a host that lists you but refused the read), not one the backend
+// sends. One list for spaceStore#isSpaceClosed and spacesView#heldKind.
+export const CLOSED_SPACE_CODES = new Set(['not-member', 'closed-to-members', 'deleted', 'deactivated', 'unknown-host', 'app-refused', 'version'])
+
 // The group host the copy names when the backend doesn't say (its
 // GROUP_HOSTS default).
 export const GROUP_HOST_DEFAULT = 'opensocial.fyi'

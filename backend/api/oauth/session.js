@@ -16,6 +16,11 @@
  *   spacesWildcard  the grant is the wide space:* form (the Private spaces
  *                   setting says what that lets the app do)
  *   groupHosts      the configured group hosts' names, for the words that name them
+ *   scopeUnknown    present (true) only when the granted scope couldn't be read
+ *                   (no OAuth session restored, or its token set unreadable):
+ *                   then spaces, each spaceTypes entry, groups and
+ *                   spacesWildcard are null, not false, since a failed read is
+ *                   not "no space grant", and spacesRefused isn't looked up
  *
  * `buildCapabilities` is pure and exported for backend/scripts/check-spaces.mjs;
  * the other requires are lazy.
@@ -24,8 +29,32 @@
 const config = require('../../lib/config');
 const { spaceCoverage, spacesRefusedKey } = require('../../lib/spaces');
 
-/** Pure: the session's capabilities from the deployment and the granted scope. */
-function buildCapabilities({ spacesEnabled, grantedScope, userDid, groupHosts = [], spacesRefused = false }) {
+/**
+ * Pure: the session's capabilities from the deployment and the granted scope.
+ * `scopeKnown: false` (the scope couldn't be read) answers unknown for
+ * everything the scope decides; with ENABLE_SPACES off the scope decides
+ * nothing, so that answer stays a known no.
+ */
+function buildCapabilities({ spacesEnabled, grantedScope, userDid, groupHosts = [], spacesRefused = false, scopeKnown = true }) {
+  const hostNames = groupHosts.map((origin) => {
+    try {
+      return new URL(origin).hostname;
+    } catch {
+      return null;
+    }
+  }).filter(Boolean);
+  if (spacesEnabled && !scopeKnown) {
+    return {
+      spaces: null,
+      spaceTypes: { personal: null, group: null, hostedGroup: null },
+      spacesEnv: true,
+      spacesRefused: false,
+      groups: null,
+      spacesWildcard: null,
+      groupHosts: hostNames,
+      scopeUnknown: true,
+    };
+  }
   const coverage = spacesEnabled
     ? spaceCoverage(grantedScope, userDid)
     : { any: false, wildcard: false, personal: false, group: false, hostedGroup: false };
@@ -36,19 +65,14 @@ function buildCapabilities({ spacesEnabled, grantedScope, userDid, groupHosts = 
     spacesRefused: !!spacesEnabled && !coverage.any && !!spacesRefused,
     groups: coverage.hostedGroup && groupHosts.length > 0,
     spacesWildcard: coverage.wildcard,
-    groupHosts: groupHosts.map((origin) => {
-      try {
-        return new URL(origin).hostname;
-      } catch {
-        return null;
-      }
-    }).filter(Boolean),
+    groupHosts: hostNames,
   };
 }
 
 async function handler(req, res) {
   const oauthClient = require('../../lib/oauth-client');
   const { frontendSessionStore, stateStore } = require('../../lib/oauth-storage');
+  const { restoreSessionWithRetry } = require('../../lib/restore');
   const { Agent } = require('@atproto/api');
 
   // Handle CORS preflight
@@ -112,30 +136,10 @@ async function handler(req, res) {
     const userDid = validation.userDid;
     console.log(`🔍 [Session] Checking session for user: ${userDid}`);
 
-    // Try to restore the OAuth session with retry.
+    // Try to restore the OAuth session with retry (lib/restore.js).
     // Concurrent requests cause refresh token rotation races — a retry after
     // a delay lets us read the winning request's fresh tokens from Supabase.
-    const MAX_RESTORE_ATTEMPTS = 3;
-    let oauthSession = null;
-    for (let attempt = 0; attempt < MAX_RESTORE_ATTEMPTS; attempt++) {
-      try {
-        oauthSession = await oauthClient.restoreSession(userDid);
-        if (oauthSession) break;
-        if (attempt < MAX_RESTORE_ATTEMPTS - 1) {
-          const delay = 800 * (attempt + 1);
-          console.log(`🔄 [Session] restoreSession returned null (attempt ${attempt + 1}) — retrying in ${delay}ms...`);
-          await new Promise(r => setTimeout(r, delay));
-        }
-      } catch (restoreError) {
-        if (attempt < MAX_RESTORE_ATTEMPTS - 1) {
-          const delay = 800 * (attempt + 1);
-          console.warn(`⚠️ [Session] OAuth restore error (attempt ${attempt + 1}): ${restoreError.message} — retrying in ${delay}ms...`);
-          await new Promise(r => setTimeout(r, delay));
-        } else {
-          console.warn(`⚠️ [Session] OAuth restore error (final attempt): ${restoreError.message}`);
-        }
-      }
-    }
+    let oauthSession = await restoreSessionWithRetry(oauthClient, userDid, { label: 'Session' });
 
     // Get full profile info if we have an OAuth session.
     // The profile fetch can fail with "Invalid token" if a concurrent request
@@ -181,17 +185,21 @@ async function handler(req, res) {
 
     // What this session can do, from the scope it was actually GRANTED (the
     // stored token set, read without a refresh), so the frontend doesn't offer
-    // a surface every call would refuse on scope alone.
+    // a surface every call would refuse on scope alone. That read goes to the
+    // session store again, so it can fail on its own: then the scope is
+    // unknown (capabilities.scopeUnknown), never "no space grant".
     let grantedScope = null;
+    let scopeKnown = false;
     if (oauthSession) {
       try {
         grantedScope = (await oauthSession.getTokenInfo(false))?.scope ?? null;
+        scopeKnown = true;
       } catch (scopeError) {
         console.warn(`⚠️ [Session] Could not read the granted scope for ${userDid}: ${scopeError.message}`);
       }
     }
     let spacesRefused = false;
-    if (config.spacesEnabled && !spaceCoverage(grantedScope, userDid).any) {
+    if (config.spacesEnabled && scopeKnown && !spaceCoverage(grantedScope, userDid).any) {
       try {
         spacesRefused = !!(await stateStore.get(spacesRefusedKey(userDid)));
       } catch {}
@@ -202,6 +210,7 @@ async function handler(req, res) {
       userDid,
       groupHosts: config.groupHosts,
       spacesRefused,
+      scopeKnown,
     });
 
     res.json({

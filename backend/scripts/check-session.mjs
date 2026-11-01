@@ -17,8 +17,16 @@
  *     the lock's critical section is whole, and a lock key the library may add
  *     later is still locked;
  *   - api/oauth/upload-blob.js answers a session store blip with a 503,
- *     retries an "Invalid token" once on a fresh session, and otherwise keeps
- *     the PDS's own status and error code.
+ *     retries an "Invalid token" once on a fresh session, retries a restore
+ *     that came back empty as proxy.js does (lib/restore.js), and otherwise
+ *     keeps the PDS's own status and error code;
+ *   - api/oauth/session.js reports a granted scope it couldn't read as
+ *     unknown (capabilities.scopeUnknown), never as "no space grant";
+ *   - api/oauth/callback.js: of two overlapping requests for one callback,
+ *     only the one holding the claim (stateStore.claim) redeems the code, and
+ *     the other replays its answer; a space declaration the authorization
+ *     server couldn't look up signs in again without spaces but is never
+ *     remembered as a server that refuses them.
  * No network, no Supabase.
  *
  *   node scripts/check-session.mjs     (or: npm run check)  → exits 0 when all pass
@@ -27,6 +35,9 @@
 import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
+// The callback bench (section 9) waits for a replay; keep its wait short.
+// Read by lib/oauth-storage.js when it loads, so set before any instance does.
+process.env.OAUTH_CALLBACK_REPLAY_WAIT_MS = '1500';
 const { SessionGetter, OAuthResponseError, JoseKey, TokenRefreshError } = require('@atproto/oauth-client-node');
 
 let failures = 0;
@@ -93,6 +104,7 @@ const fakeSupabase = {
         },
       };
     }
+    if (table === 'trackerapp_oauth_state') return stateTable();
     if (table !== 'trackerapp_oauth_sessions') throw new Error(`unexpected table ${table}`);
     return {
       select() {
@@ -135,6 +147,65 @@ const fakeSupabase = {
     throw new Error(`unexpected rpc ${name}`);
   },
 };
+
+// trackerapp_oauth_state: the state, replay and claim rows (SupabaseStateStore).
+// An upsert with ignoreDuplicates inserts only when the key is absent, in one
+// step, as Postgres's ON CONFLICT DO NOTHING does.
+db.state = new Map();
+db.stateFails = null;
+function stateTable() {
+  let op = 'select';
+  let row = null;
+  let opts = {};
+  let key = null;
+  let returning = false;
+  const run = async () => {
+    await sleep(db.latencyMs);
+    if (db.stateFails && db.stateFails(op, opts)) return { data: null, error: { message: 'fetch failed' } };
+    if (op === 'select') {
+      const hit = db.state.get(key);
+      return hit ? { data: clone(hit), error: null } : { data: null, error: { code: 'PGRST116' } };
+    }
+    if (op === 'upsert') {
+      if (db.state.has(row.key) && opts.ignoreDuplicates) return { data: returning ? [] : null, error: null };
+      db.state.set(row.key, clone(row));
+      return { data: returning ? [{ key: row.key }] : null, error: null };
+    }
+    if (op === 'delete') {
+      if (key != null) db.state.delete(key);
+      return { data: null, error: null };
+    }
+    throw new Error(`unexpected op ${op}`);
+  };
+  const api = {
+    select() {
+      if (op !== 'select') returning = true;
+      return api;
+    },
+    eq(_col, value) {
+      key = value;
+      return api;
+    },
+    lt() {
+      return api;
+    },
+    upsert(r, o = {}) {
+      op = 'upsert';
+      row = r;
+      opts = o;
+      return api;
+    },
+    delete() {
+      op = 'delete';
+      return api;
+    },
+    single: run,
+    then(resolve, reject) {
+      return run().then(resolve, reject);
+    },
+  };
+  return api;
+}
 
 const supabasePath = require.resolve('../lib/supabase.js');
 require.cache[supabasePath] = {
@@ -424,6 +495,8 @@ group('7. upload-blob: session and upload errors');
   const restores = [];
   const evicted = [];
   let pdsAnswers = [];
+  // Restores that come back empty before one works (a store blip, a refresh race).
+  let restoreMisses = 0;
   const xrpcJson = (status, body) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
   const blobRef = { $type: 'blob', ref: { $link: 'bafkreibme22gw2h7y2h7tg2fhqotaqjucnbc24deqo72b6mkl2egezxhvy' }, mimeType: 'image/jpeg', size: 3 };
   const oauthClientPath = require.resolve('../lib/oauth-client.js');
@@ -434,6 +507,10 @@ group('7. upload-blob: session and upload errors');
     exports: {
       async restoreSession(did, { fresh = false } = {}) {
         restores.push(fresh ? 'fresh' : 'cached');
+        if (restoreMisses > 0) {
+          restoreMisses--;
+          return null;
+        }
         return {
           did,
           async fetchHandler() {
@@ -534,6 +611,223 @@ group('7. upload-blob: session and upload errors');
   ];
   r = await upload();
   ok(r.status === 200 && !!r.body?.data?.blob, `a network failure is retried, not answered with status 1 (got ${r.status} ${r.body?.code})`);
+
+  // B3-3: one restore that comes back empty is retried, as proxy.js does.
+  restores.length = 0;
+  restoreMisses = 1;
+  r = await upload();
+  ok(r.status === 200 && !!r.body?.data?.blob, `a restore that misses once is retried, not a sign-in prompt (got ${r.status} ${r.body?.code})`);
+  ok(restores.join(',') === 'cached,cached', `the restore ran again (restores: ${restores.join(',')})`);
+  restores.length = 0;
+  restoreMisses = 3;
+  r = await upload();
+  ok(r.status === 401 && r.body.code === 'OAUTH_SESSION_MISSING', `still missing after three restores asks to sign in again (got ${r.status} ${r.body?.code})`);
+  ok(restores.length === 3, `after three attempts, as proxy.js (restores: ${restores.length})`);
+  restoreMisses = 0;
+}
+
+// The handlers below read lib/config.js, which reads these when it first loads.
+process.env.ENABLE_SPACES = 'true';
+process.env.FRONTEND_URL = 'https://app.example';
+process.env.OAUTH_REDIRECT_URI = 'https://api.example/oauth/callback';
+delete process.env.GROUP_HOSTS;
+delete process.env.SPACE_SCOPES;
+const putModule = (rel, exports) => {
+  const file = require.resolve(rel);
+  require.cache[file] = { id: file, filename: file, loaded: true, exports };
+};
+function fakeRes() {
+  let answer = { status: 'no answer' };
+  const res = {
+    statusCode: 200,
+    setHeader() {},
+    status(code) {
+      this.statusCode = code;
+      return this;
+    },
+    json(body) {
+      answer = { status: this.statusCode, body: JSON.parse(JSON.stringify(body)) };
+    },
+    redirect(code, url) {
+      answer = typeof code === 'number' ? { status: code, location: url } : { status: 302, location: code };
+    },
+    end() {
+      answer = { status: this.statusCode, body: null };
+    },
+  };
+  return { res, answer: () => answer };
+}
+
+/* ==========================================================================
+   8. /oauth/session: a scope it couldn't read is unknown (B1-4)
+   ========================================================================== */
+group('8. session: an unread scope is unknown, not "no grant"');
+{
+  B.frontendSessionStore.validateWithDetails = async () => ({ userDid: DID, error: null });
+  const stateReads = [];
+  const realStateGet = B.stateStore.get.bind(B.stateStore);
+  B.stateStore.get = async (key) => {
+    stateReads.push(key);
+    return realStateGet(key);
+  };
+  let tokenInfo = async () => {
+    throw new Error('The session was deleted by another process');
+  };
+  let restoreAnswers = [];
+  const profileJson = () => new Response(JSON.stringify({ did: DID, handle: 'me.test' }), { status: 200, headers: { 'content-type': 'application/json' } });
+  putModule('../lib/oauth-client.js', {
+    async restoreSession() {
+      if (restoreAnswers.length && restoreAnswers.shift() === null) return null;
+      return { did: DID, fetchHandler: async () => profileJson(), getTokenInfo: (...a) => tokenInfo(...a) };
+    },
+    evictSession() {},
+  });
+  const sessionPath = require.resolve('../api/oauth/session.js');
+  delete require.cache[sessionPath];
+  quiet();
+  const sessionApi = require('../api/oauth/session.js');
+  loud();
+  async function ask() {
+    const { res, answer } = fakeRes();
+    quiet();
+    try {
+      await sessionApi({ method: 'GET', headers: { authorization: 'Bearer tok-1' } }, res);
+    } finally {
+      loud();
+    }
+    return answer();
+  }
+
+  stateReads.length = 0;
+  let r = await ask();
+  const c = r.body?.capabilities || {};
+  ok(r.status === 200 && r.body.oauthSessionMissing === false, `the session itself is fine (got ${r.status} ${r.body?.oauthSessionMissing})`);
+  ok(c.scopeUnknown === true && c.spaces === null && c.spaceTypes?.personal === null && c.groups === null, `a scope that couldn't be read is unknown, not false (got ${JSON.stringify(c)})`);
+  ok(c.spacesEnv === true && c.spacesRefused === false, 'what the deployment says is still known');
+  ok(!stateReads.some((k) => k.startsWith('spaces-refused:')), 'and "refused" is not looked up for a scope nobody read');
+
+  tokenInfo = async () => ({ scope: 'atproto transition:generic' });
+  stateReads.length = 0;
+  r = await ask();
+  const k = r.body?.capabilities || {};
+  ok(k.spaces === false && !('scopeUnknown' in k) && k.spaceTypes?.personal === false, `a scope read without a space grant is a known no (got ${JSON.stringify(k)})`);
+  ok(stateReads.some((x) => x.startsWith('spaces-refused:')), 'and only then is "refused" looked up');
+
+  restoreAnswers = [null, null, null];
+  r = await ask();
+  const m = r.body?.capabilities || {};
+  ok(r.body?.oauthSessionMissing === true && m.scopeUnknown === true && m.spaces === null, `no OAuth session: missing, and its scope unknown (got ${JSON.stringify(m)})`);
+
+  B.stateStore.get = realStateGet;
+}
+
+/* ==========================================================================
+   9. /oauth/callback: two requests for one callback redeem the code once (B3-4)
+   ========================================================================== */
+group('9. callback: one redemption per state');
+{
+  // The claim itself: of concurrent claims, exactly one wins.
+  quiet();
+  const claims = await Promise.all([1, 2, 3].map(() => B.stateStore.claim('pending:race', { at: 1 }, 60e3)));
+  loud();
+  ok(claims.filter(Boolean).length === 1, `one of three concurrent claims wins (got ${claims.join(',')})`);
+
+  // handleCallback as the library runs it: read the state, delete it, then
+  // redeem the code at the authorization server (slowly).
+  const exchanges = [];
+  let exchangeMs = 300;
+  let minted = 0;
+  B.frontendSessionStore.create = async () => `fs-token-${++minted}`;
+  putModule('../lib/oauth-client.js', {
+    async handleCallback(params) {
+      const key = params.get('state');
+      const stored = await B.stateStore.get(key);
+      if (!stored) throw Object.assign(new Error('Authentication failed: Unknown authorization session "x"'), { state: null });
+      await B.stateStore.del(key);
+      exchanges.push(key);
+      await sleep(exchangeMs);
+      return { userDID: DID, state: JSON.stringify({ redirect_uri: 'https://app.example/x?signin=n1', spaces: 'off', handle: 'me.test' }) };
+    },
+  });
+  putModule('../lib/oauth-storage.js', B);
+  const callbackPath = require.resolve('../api/oauth/callback.js');
+  delete require.cache[callbackPath];
+  quiet();
+  const callback = require('../api/oauth/callback.js');
+  loud();
+  async function call(state, ua = 'ua-phone') {
+    const { res, answer } = fakeRes();
+    await callback({ method: 'GET', url: `/oauth/callback?state=${state}&code=c&iss=x`, headers: { 'user-agent': ua } }, res);
+    return answer();
+  }
+  const sessionOf = (r) => (r.location ? new URL(r.location).searchParams.get('session') : null);
+
+  db.state.set('st-1', { key: 'st-1', state_data: { iss: 'x' }, expires_at: new Date(Date.now() + 60e3).toISOString() });
+  quiet();
+  const [one, two] = await Promise.all([call('st-1'), call('st-1')]);
+  loud();
+  ok(exchanges.filter((k) => k === 'st-1').length === 1, `two overlapping callbacks redeem the code once (redeemed ${exchanges.filter((k) => k === 'st-1').length} times)`);
+  ok(sessionOf(one) && sessionOf(one) === sessionOf(two) && minted === 1, `both land signed in on the one session (got ${sessionOf(one)}, ${sessionOf(two)}; ${minted} minted)`);
+  ok(new URL(two.location).searchParams.get('signin') === 'n1', 'the replay keeps the return address');
+
+  // The request holding the claim died before redeeming anything: after the
+  // wait, the other redeems the code itself.
+  db.state.set('st-2', { key: 'st-2', state_data: { iss: 'x' }, expires_at: new Date(Date.now() + 60e3).toISOString() });
+  db.state.set('pending:st-2', { key: 'pending:st-2', state_data: { at: 1 }, expires_at: new Date(Date.now() + 60e3).toISOString() });
+  quiet();
+  const orphan = await call('st-2');
+  loud();
+  ok(exchanges.includes('st-2') && !!sessionOf(orphan), `an abandoned claim does not strand the sign-in (got ${orphan.status} ${orphan.location})`);
+
+  // A store that can't take the claim: the sign-in goes on, as before claims.
+  db.state.set('st-3', { key: 'st-3', state_data: { iss: 'x' }, expires_at: new Date(Date.now() + 60e3).toISOString() });
+  db.stateFails = (op, opts) => op === 'upsert' && opts.ignoreDuplicates;
+  quiet();
+  const unclaimed = await call('st-3');
+  loud();
+  db.stateFails = null;
+  ok(exchanges.includes('st-3') && !!sessionOf(unclaimed), `a claim the store refuses does not refuse the sign-in (got ${unclaimed.status} ${unclaimed.location})`);
+
+  // A made-up state still answers at once.
+  const t = Date.now();
+  quiet();
+  const junk = await call('st-junk');
+  loud();
+  ok(Date.now() - t < 1000 && new URL(junk.location).searchParams.get('error') === 'expired', `a state we never issued answers at once (${Date.now() - t} ms, ${junk.location})`);
+}
+
+/* ==========================================================================
+   10. A space declaration that couldn't be looked up is not a refusal (critic-2)
+   ========================================================================== */
+group('10. callback: a failed declaration lookup is never remembered as "refused"');
+{
+  const callback = require('../api/oauth/callback.js');
+  const login = require('../api/oauth/login.js');
+  const allowed = (u) => {
+    try {
+      return new URL(u).origin === 'https://app.example';
+    } catch {
+      return false;
+    }
+  };
+  const base = { frontendUrl: 'https://app.example', loginUrl: 'https://api.example/oauth/login', isAllowedFrontend: allowed };
+  const st = { handle: 'alice.test', redirect_uri: 'https://app.example/x?signin=n2', spaces: 'on' };
+  const D = (o) => callback.callbackFailureRedirect({ ...base, appState: st, ...o });
+  // What the retry's own state says, read as login.js reads its query.
+  const retryState = (decision) => {
+    const q = Object.fromEntries(new URL(decision.location).searchParams);
+    return login.loginPlan(q, { spacesEnabled: true, frontendUrl: 'https://app.example', isAllowedFrontend: allowed }).state;
+  };
+
+  const lookup = D({ errorCode: 'invalid_scope', errorDescription: 'Unable to retrieve space declarations' });
+  ok(lookup.kind === 'retry-without-spaces' && lookup.remembered === false, `a declaration lookup that failed at consent: sign in without spaces, not remembered (got ${lookup.kind} ${lookup.remembered})`);
+  ok(new URL(lookup.location).searchParams.get('spaces') === 'off' && retryState(lookup).fallback === undefined, `... its retry is no fallback, so no "refused" flag (got ${new URL(lookup.location).search})`);
+  const atToken = D({ errorCode: 'invalid_request', errorDescription: 'Could not resolve Lexicon for NSID to.atpota.tracker.group' });
+  ok(atToken.kind === 'retry-without-spaces' && retryState(atToken).fallback === undefined, 'a declaration lookup that failed at token issuance: the same');
+
+  const refused = D({ errorCode: 'invalid_scope', errorDescription: 'Unsupported scope "space:to.atpota.tracker.personal"' });
+  ok(refused.kind === 'retry-without-spaces' && refused.remembered === true && retryState(refused).fallback === true, `a server that refuses the grants themselves is remembered (got ${refused.remembered} ${retryState(refused).fallback})`);
+  ok(D({ errorCode: 'invalid_scope' }).remembered === true, 'an invalid_scope with no description is a refusal');
 }
 
 console.log('');

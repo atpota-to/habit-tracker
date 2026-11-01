@@ -16,8 +16,15 @@
  * One exception: when the authorization server refused the space grants
  * (invalid_scope at consent, or a space declaration it couldn't resolve when
  * issuing the token) and the sign-in had asked for them, it starts once more
- * without them (`/oauth/login?…&spaces=off&fallback=scope`). A sign-in that
- * didn't ask for spaces is never retried, so this can't loop.
+ * without them (`/oauth/login?…&spaces=off`). A sign-in that didn't ask for
+ * spaces is never retried, so this can't loop. Only a server that refused the
+ * grants themselves is remembered as one that doesn't allow spaces
+ * (`&fallback=scope`, which /oauth/session reports as spacesRefused). A space
+ * declaration it couldn't look up is not that: the server takes space grants
+ * and failed to resolve ours (a DNS blip, the publishing PDS down, a lexicon
+ * not visible yet; the alpha caches a failed lookup for about 5 minutes), so
+ * that retry leaves nothing behind and the session reads as not granted,
+ * which says to sign in again.
  *
  * The browser can ask for this URL more than once (a reload, a back/forward, a
  * navigation the phone re-issues while a cold start is still working). The code
@@ -29,6 +36,15 @@
  * written once the state is known to be ours), so a made-up state costs a few
  * reads and answers at once.
  *
+ * That note is also a claim (stateStore.claim, insert-if-absent): of two
+ * requests for one state that overlap, only the one that wrote it redeems the
+ * code. The library reads its state row and deletes it in two steps, so both
+ * could otherwise reach the token exchange, and the authorization server
+ * answers a code redeemed twice by revoking the tokens the first redemption
+ * got. The other request waits for the claimant's answer and replays it. If
+ * none comes and the state row is still there, the claimant died before it
+ * redeemed anything, and this request redeems the code itself.
+ *
  * `callbackFailureRedirect` is pure and exported for
  * backend/scripts/check-spaces.mjs; the other requires are lazy.
  */
@@ -38,8 +54,10 @@ const { spacesRefusedKey } = require('../../lib/spaces');
 
 // How long the in-flight note lives: as long as a replay note does.
 const PENDING_TTL_MS = 5 * 60 * 1000;
-// How long a session from a refused-spaces sign-in is remembered as one: until
-// the next sign-in, which rewrites or clears it.
+// How long a session from a refused-spaces sign-in (the server refused the
+// space grants themselves) is remembered as one: until the next sign-in, which
+// asks for spaces again and rewrites or clears it. A declaration lookup that
+// failed is never remembered (callbackFailureRedirect).
 const SPACES_REFUSED_TTL_MS = 400 * 24 * 60 * 60 * 1000;
 
 const ERROR_CODE_RE = /^[a-z0-9_]{1,64}$/;
@@ -65,9 +83,13 @@ const cleanDescription = (v) =>
 
 /**
  * Pure: where a failed callback sends the browser.
- *   { kind: 'retry-without-spaces', location }  the space grants were refused:
- *                                                sign in again without them
- *   { kind: 'error', location }                 back to the page, with the error
+ *   { kind: 'retry-without-spaces', location, remembered }
+ *       the space grants were refused: sign in again without them.
+ *       `remembered` (the retry carries fallback=scope) only when the server
+ *       refused the grants themselves; false for a space declaration it
+ *       couldn't look up, a passing condition, never recorded as a fact about
+ *       the person's server
+ *   { kind: 'error', location }  back to the page, with the error
  */
 function callbackFailureRedirect({ errorCode, errorDescription, appState, frontendUrl, loginUrl, isAllowedFrontend }) {
   const back =
@@ -76,21 +98,40 @@ function callbackFailureRedirect({ errorCode, errorDescription, appState, fronte
       : frontendUrl;
   const code = cleanCode(errorCode) || 'server_error';
   const description = cleanDescription(errorDescription);
-  const spacesRefused =
-    code === 'invalid_scope' || (code === 'invalid_request' && SPACE_DECLARATION_RE.test(description || ''));
+  const lookupFailed =
+    (code === 'invalid_scope' || code === 'invalid_request') && SPACE_DECLARATION_RE.test(description || '');
+  const spacesRefused = code === 'invalid_scope' || lookupFailed;
   if (spacesRefused && appState?.spaces === 'on' && typeof appState.handle === 'string' && appState.handle) {
     const url = new URL(loginUrl);
     url.searchParams.set('handle', appState.handle);
     url.searchParams.set('redirect_uri', back);
     url.searchParams.set('spaces', 'off');
-    url.searchParams.set('fallback', 'scope');
-    return { kind: 'retry-without-spaces', location: url.toString() };
+    if (!lookupFailed) url.searchParams.set('fallback', 'scope');
+    return { kind: 'retry-without-spaces', location: url.toString(), remembered: !lookupFailed };
   }
   const url = new URL(back);
   url.searchParams.set('error', code);
   if (description) url.searchParams.set('error_description', description);
   else url.searchParams.delete('error_description');
   return { kind: 'error', location: url.toString() };
+}
+
+/**
+ * Claim this state's callback (the `pending:` note, written only if absent):
+ * true when this request may redeem the code, false when another request
+ * already holds it. A store that couldn't be asked (or has no claim) is no
+ * reason to refuse a sign-in: the note is written the plain way, as before
+ * claims, and this request goes on.
+ */
+async function claimCallback(stateStore, stateKey) {
+  const note = { at: Date.now() };
+  try {
+    return await stateStore.claim(`pending:${stateKey}`, note, PENDING_TTL_MS);
+  } catch (e) {
+    console.warn(`⚠️ [Callback] Could not claim the callback, going on without the claim: ${e.message}`);
+    await stateStore.set(`pending:${stateKey}`, note, PENDING_TTL_MS);
+    return true;
+  }
 }
 
 async function handler(req, res) {
@@ -114,19 +155,56 @@ async function handler(req, res) {
   const userAgent = req.headers['user-agent'];
   const hasError = params.has('error');
 
+  // A completed callback's answer, handed back to a repeat of it.
+  const replay = (done) => {
+    const replayUrl = new URL(isAllowedFrontend(done.redirect) ? done.redirect : defaultFrontendUrl);
+    replayUrl.searchParams.set('session', done.token);
+    replayUrl.searchParams.set('did', done.did);
+    console.log(`♻️ [Callback] Redirecting a duplicate callback to: ${replayUrl.origin}${replayUrl.pathname}`);
+    return res.redirect(replayUrl.toString());
+  };
+
   // Note that this state's callback is in flight, once the state is known to
   // be ours: only then is a later "Unknown authorization session" a duplicate
-  // worth waiting for. A state we never issued writes nothing.
+  // worth waiting for. A state we never issued writes nothing. The note is a
+  // claim: only the request that wrote it redeems the code.
   let inFlight = false;
+  let claimLost = false;
   if (stateKey && !hasError) {
     try {
       if (await stateStore.get(stateKey)) {
-        await stateStore.set(`pending:${stateKey}`, { at: Date.now() }, PENDING_TTL_MS);
         inFlight = true;
+        claimLost = !(await claimCallback(stateStore, stateKey));
       }
     } catch (e) {
       console.warn(`⚠️ [Callback] Could not note the callback in flight: ${e.message}`);
     }
+  }
+
+  if (claimLost) {
+    // Another request for this same callback holds the claim and is redeeming
+    // the code: wait for its answer rather than redeem the code twice.
+    console.log('ℹ️ [Callback] A request for this callback is already in flight; waiting for its answer');
+    const done = await callbackReplayStore.recall(stateKey, { userAgent });
+    if (done) return replay(done);
+    // No answer came. With the library's state row still there, the claimant
+    // never got as far as redeeming the code (it died first): redeem it here.
+    let unredeemed = false;
+    try {
+      unredeemed = !!(await stateStore.get(stateKey));
+    } catch {}
+    if (!unredeemed) {
+      const decision = callbackFailureRedirect({
+        errorCode: 'expired',
+        errorDescription: null,
+        appState: null,
+        frontendUrl: defaultFrontendUrl,
+        loginUrl,
+        isAllowedFrontend,
+      });
+      return res.redirect(decision.location);
+    }
+    console.warn('⚠️ [Callback] The request holding this callback never redeemed it; redeeming it here');
   }
 
   try {
@@ -196,13 +274,7 @@ async function handler(req, res) {
         } catch {}
       }
       const done = await callbackReplayStore.recall(stateKey, marked ? { userAgent } : { userAgent, waitMs: 0 });
-      if (done) {
-        const replayUrl = new URL(isAllowedFrontend(done.redirect) ? done.redirect : defaultFrontendUrl);
-        replayUrl.searchParams.set('session', done.token);
-        replayUrl.searchParams.set('did', done.did);
-        console.log(`♻️ [Callback] Redirecting a duplicate callback to: ${replayUrl.origin}${replayUrl.pathname}`);
-        return res.redirect(replayUrl.toString());
-      }
+      if (done) return replay(done);
     }
 
     // Nothing to replay. The code: the authorization server's own (from the
@@ -224,7 +296,11 @@ async function handler(req, res) {
       isAllowedFrontend,
     });
     if (decision.kind === 'retry-without-spaces') {
-      console.warn('⚠️ [Callback] The authorization server refused the space scope; signing in again without spaces');
+      console.warn(
+        decision.remembered
+          ? '⚠️ [Callback] The authorization server refused the space scope; signing in again without spaces'
+          : '⚠️ [Callback] The authorization server could not look up a space declaration; signing in again without spaces, nothing remembered'
+      );
     }
     res.redirect(decision.location);
   }

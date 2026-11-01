@@ -9,6 +9,13 @@
  * helper). It asserts:
  *   - checkout takes the account from the signed-in session, never from the
  *     form, and only the configured plans' prices;
+ *   - one account, one paying subscription: checkout refuses an account whose
+ *     row tracks an active one (or whose row can't be read) and reuses the
+ *     customer Stripe already has for it;
+ *   - a plan's retired price (STRIPE_PRICE_PREVIOUS) still counts as the plan;
+ *   - every answer checkout and the portal give a form POST is a 303 back
+ *     into the app with a reason code, never a JSON page; a Bearer caller
+ *     gets JSON;
  *   - the webhook refuses everything while its signing secret is unset, and
  *     an unsigned or badly signed body is never read as an event;
  *   - the row follows Stripe's current view of the subscription it tracks: an
@@ -152,7 +159,7 @@ require.cache[supabasePath] = {
 
 // The real SDK (so constructEvent checks real signatures), its API calls faked.
 const RealStripe = require('stripe');
-const stripeApi = { subs: new Map(), checkouts: [], portals: [], retrieveFails: false };
+const stripeApi = { subs: new Map(), checkouts: [], portals: [], retrieveFails: false, createFails: null, portalFails: false };
 const stripeApiError = (message, extra) => Object.assign(new Error(message), extra);
 function FakeStripe(key) {
   const s = RealStripe(key);
@@ -172,6 +179,8 @@ function FakeStripe(key) {
   s.checkout = {
     sessions: {
       async create(params) {
+        const refused = stripeApi.createFails && stripeApi.createFails(params);
+        if (refused) throw refused;
         stripeApi.checkouts.push(clone(params));
         return { id: `cs_test_${stripeApi.checkouts.length}`, url: `https://checkout.stripe.test/c/pay/${stripeApi.checkouts.length}` };
       },
@@ -183,6 +192,7 @@ function FakeStripe(key) {
   s.billingPortal = {
     sessions: {
       async create(params) {
+        if (stripeApi.portalFails) throw stripeApiError('No configuration provided and your test mode default configuration has not been created.', { type: 'StripeInvalidRequestError' });
         stripeApi.portals.push(clone(params));
         return { url: 'https://billing.stripe.test/p/session/test' };
       },
@@ -265,6 +275,16 @@ function deliver(event, { sign = true, signature } = {}) {
   return respond(webhook, req);
 }
 
+// A form POST sent back into the app: the Settings page, with what went wrong.
+const APP = 'http://localhost:5173';
+function backInApp(r) {
+  if (r.status !== 303 || typeof r.location !== 'string') return null;
+  const u = new URL(r.location);
+  if (u.origin + u.pathname !== `${APP}/settings`) return null;
+  return Object.fromEntries(u.searchParams);
+}
+const sameJson = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+
 const ME = 'did:plc:benchsupporteraaaaaaaaaa';
 const VICTIM = 'did:plc:benchvictimaaaaaaaaaaaaa';
 const supporter = (did) => rows('trackerapp_supporters').get(did);
@@ -295,11 +315,13 @@ group('1. checkout (stripe-1)');
 {
   stripeApi.checkouts.length = 0;
   let r = await form(checkout, { plan: 'monthly', user_did: VICTIM, user_handle: 'victim.test', price_id: 'price_someone_elses' });
-  ok(r.status === 401, `a checkout with no session is refused (got ${r.status})`);
+  ok(sameJson(backInApp(r), { support: 'error', reason: 'signed_out', from: 'checkout', plan: 'monthly' }), `a checkout with no session is refused, back in the app (got ${r.status} ${r.location})`);
   ok(stripeApi.checkouts.length === 0, 'no Stripe session was made for it');
 
   r = await form(checkout, { plan: 'monthly', session_token: 'tok-unknown' });
-  ok(r.status === 401, `an unknown session token is refused (got ${r.status})`);
+  ok(backInApp(r)?.reason === 'signed_out', `an unknown session token is refused (got ${r.status} ${r.location})`);
+  r = await form(checkout, { plan: 'monthly' }, { authorization: 'Bearer tok-unknown' });
+  ok(r.status === 401 && r.body?.code === 'signed_out', `a Bearer caller gets the status and JSON (got ${r.status} ${r.body?.code})`);
 
   r = await form(checkout, { plan: 'monthly', session_token: 'tok-me', user_did: VICTIM, user_handle: 'Me.Bench.Test', price_id: 'price_someone_elses' });
   const made = stripeApi.checkouts.at(-1);
@@ -315,15 +337,19 @@ group('1. checkout (stripe-1)');
 
   const before = stripeApi.checkouts.length;
   r = await form(checkout, { price_id: 'price_monthly', session_token: 'tok-me' });
-  ok(r.status === 400, `a bare price_id is not a plan (got ${r.status})`);
+  ok(sameJson(backInApp(r), { support: 'error', reason: 'failed', from: 'checkout' }), `a bare price_id is not a plan (got ${r.status} ${r.location})`);
   r = await form(checkout, { plan: 'constructor', session_token: 'tok-me' });
-  ok(r.status === 400, `a plan name that is not ours is refused (got ${r.status})`);
-  ok(stripeApi.checkouts.length === before, 'neither made a Stripe session');
+  ok(backInApp(r)?.reason === 'failed' && !('plan' in backInApp(r)), `a plan name that is not ours is refused, and not sent back (got ${r.status} ${r.location})`);
+  r = await form(checkout, { plan: 'constructor' }, { authorization: 'Bearer tok-me' });
+  ok(r.status === 400, `... a 400 for a Bearer caller (got ${r.status})`);
+  ok(stripeApi.checkouts.length === before, 'none made a Stripe session');
 
   db.fail = (op, name) => name === 'trackerapp_frontend_sessions';
   r = await form(checkout, { plan: 'monthly', session_token: 'tok-blip' });
+  const bearerBlip = await form(checkout, { plan: 'monthly' }, { authorization: 'Bearer tok-blip-2' });
   db.fail = null;
-  ok(r.status === 503, `a session store blip is a 503, not a dead session (got ${r.status})`);
+  ok(backInApp(r)?.reason === 'unavailable', `a session store blip is "unavailable", not a dead session (got ${r.status} ${r.location})`);
+  ok(bearerBlip.status === 503, `... a 503 for a Bearer caller (got ${bearerBlip.status})`);
 }
 
 /* ==========================================================================
@@ -468,13 +494,146 @@ group('4. failed writes answer 500 (stripe-4)');
 group('5. billing portal');
 {
   let r = await form(portal, {});
-  ok(r.status === 401, `no session is refused (got ${r.status})`);
+  ok(sameJson(backInApp(r), { support: 'error', reason: 'signed_out', from: 'manage' }), `no session is refused, back in the app (got ${r.status} ${r.location})`);
   db.fail = (op, name) => name === 'trackerapp_frontend_sessions';
   r = await form(portal, { session_token: 'tok-blip-portal' });
   db.fail = null;
-  ok(r.status === 503, `a session store blip is a 503, not a dead session (got ${r.status})`);
+  ok(backInApp(r)?.reason === 'unavailable', `a session store blip is "unavailable", not a dead session (got ${r.status} ${r.location})`);
   r = await form(portal, { session_token: 'tok-me' });
   ok(r.status === 303 && stripeApi.portals.at(-1)?.customer === supporter(ME).stripe_customer, `the portal opens the session account's own customer (got ${r.status})`);
+}
+
+/* ==========================================================================
+   6. One account, one paying subscription (B3-1)
+   ========================================================================== */
+group('6. a second checkout (B3-1)');
+{
+  const T = 'did:plc:benchtwiceaaaaaaaaaaaaaa';
+  rows('trackerapp_frontend_sessions').set('tok-twice', { token: 'tok-twice', user_did: T, expires_at: new Date(Date.now() + 86400e3).toISOString() });
+
+  let r = await form(checkout, { plan: 'monthly', session_token: 'tok-twice' });
+  ok(r.status === 303 && /^https:\/\/checkout\.stripe\.test\//.test(r.location || ''), `a first checkout goes to Stripe (got ${r.status})`);
+  ok(!('customer' in stripeApi.checkouts.at(-1)), 'with no customer: Stripe makes one');
+
+  const first = subscription({ did: T });
+  await deliver(event('customer.subscription.created', first));
+  ok(supporter(T)?.status === 'active' && supporter(T)?.stripe_customer === first.customer, 'it pays and the row tracks it');
+
+  const before = stripeApi.checkouts.length;
+  r = await form(checkout, { plan: 'yearly', session_token: 'tok-twice' });
+  ok(sameJson(backInApp(r), { support: 'already', from: 'checkout' }), `a second checkout while one pays goes back to the app (got ${r.status} ${r.location})`);
+  r = await form(checkout, { plan: 'yearly' }, { authorization: 'Bearer tok-twice' });
+  ok(r.status === 409 && r.body?.code === 'already_supporter', `... a 409 for a Bearer caller (got ${r.status} ${r.body?.code})`);
+  ok(stripeApi.checkouts.length === before, 'no second Stripe session was made');
+
+  db.fail = (op, name) => name === 'trackerapp_supporters' && op === 'select';
+  r = await form(checkout, { plan: 'monthly', session_token: 'tok-twice' });
+  db.fail = null;
+  ok(backInApp(r)?.reason === 'unavailable' && stripeApi.checkouts.length === before, `a row that can't be read is not "no subscription" (got ${r.status} ${r.location})`);
+
+  // It ends; supporting again reuses the customer, so Manage reaches both.
+  await deliver(event('customer.subscription.deleted', { ...first, status: 'canceled' }));
+  ok(supporter(T)?.status === 'inactive', 'the subscription ended');
+  r = await form(checkout, { plan: 'yearly', session_token: 'tok-twice' });
+  ok(r.status === 303 && stripeApi.checkouts.at(-1)?.customer === first.customer, `supporting again reuses the account's customer (got ${r.status} ${stripeApi.checkouts.at(-1)?.customer})`);
+
+  // A customer deleted in Stripe: checkout goes on without it.
+  rows('trackerapp_supporters').get(T).stripe_customer = 'cus_gone';
+  stripeApi.createFails = (params) =>
+    params.customer === 'cus_gone' ? stripeApiError("No such customer: 'cus_gone'", { type: 'StripeInvalidRequestError', code: 'resource_missing', param: 'customer', statusCode: 400 }) : null;
+  r = await form(checkout, { plan: 'monthly', session_token: 'tok-twice' });
+  stripeApi.createFails = null;
+  ok(r.status === 303 && /^https:\/\/checkout\.stripe\.test\//.test(r.location || '') && !('customer' in stripeApi.checkouts.at(-1)), `a customer Stripe no longer has: a new one (got ${r.status} ${r.location})`);
+
+  // A row nobody's subscription tracks (comped, Patreon) never blocks Stripe.
+  const C = 'did:plc:benchcompedtwoaaaaaaaaa';
+  rows('trackerapp_supporters').set(C, { did: C, status: 'active', source: 'manual', tier: 'monthly' });
+  rows('trackerapp_frontend_sessions').set('tok-comped', { token: 'tok-comped', user_did: C, expires_at: new Date(Date.now() + 86400e3).toISOString() });
+  r = await form(checkout, { plan: 'monthly', session_token: 'tok-comped' });
+  ok(r.status === 303 && /^https:\/\/checkout\.stripe\.test\//.test(r.location || ''), `a comped supporter can still subscribe (got ${r.status})`);
+}
+
+/* ==========================================================================
+   7. A plan's retired price still counts (B3-2)
+   ========================================================================== */
+group('7. retired prices (B3-2)');
+{
+  const lib = require('../lib/stripe.js');
+  quiet();
+  const parsed = lib.previousPrices(' monthly:price_old_m , yearly:price_old_y, constructor:price_x, price_bare, monthly: ,');
+  loud();
+  ok(sameJson([...parsed], [['price_old_m', 'monthly'], ['price_old_y', 'yearly']]), `STRIPE_PRICE_PREVIOUS keeps only plan:price pairs for our plans (got ${JSON.stringify([...parsed])})`);
+
+  // The owner moves monthly to a new price; a Checkout opened on the old one is paid after.
+  process.env.STRIPE_PRICE_MONTHLY = 'price_monthly_v2';
+  const P = 'did:plc:benchlatepayeraaaaaaaaa';
+  let r = await deliver(event('customer.subscription.created', subscription({ did: P, price: 'price_monthly' })));
+  ok(r.status === 200 && !supporter(P), 'unlisted, the old price turns nothing on (as before)');
+
+  process.env.STRIPE_PRICE_PREVIOUS = 'monthly:price_monthly';
+  const late = subscription({ did: P, price: 'price_monthly' });
+  r = await deliver(event('customer.subscription.created', late));
+  ok(r.status === 200 && supporter(P)?.status === 'active' && supporter(P)?.tier === 'monthly' && supporter(P)?.stripe_subscription === late.id, `listed in STRIPE_PRICE_PREVIOUS, it counts as monthly (got ${supporter(P)?.status} ${supporter(P)?.tier})`);
+
+  const N = 'did:plc:benchnewpriceaaaaaaaaaa';
+  rows('trackerapp_frontend_sessions').set('tok-new', { token: 'tok-new', user_did: N, expires_at: new Date(Date.now() + 86400e3).toISOString() });
+  r = await form(checkout, { plan: 'monthly', session_token: 'tok-new' });
+  ok(r.status === 303 && stripeApi.checkouts.at(-1)?.line_items?.[0]?.price === 'price_monthly_v2', `checkout only ever offers the current price (got ${stripeApi.checkouts.at(-1)?.line_items?.[0]?.price})`);
+
+  const F = 'did:plc:benchforeignthreeaaaaaa';
+  r = await deliver(event('customer.subscription.created', subscription({ did: F, price: 'price_someone_elses' })));
+  ok(r.status === 200 && !supporter(F), 'a price nobody listed still writes no row');
+  delete process.env.STRIPE_PRICE_PREVIOUS;
+  process.env.STRIPE_PRICE_MONTHLY = 'price_monthly';
+}
+
+/* ==========================================================================
+   8. A form POST always lands back in the app (B3-n2)
+   ========================================================================== */
+group('8. every form answer is a 303 (B3-n2)');
+{
+  // A Stripe API error: back to the app, and Stripe's words stay out of the address.
+  stripeApi.createFails = () => stripeApiError('No such price: price_monthly; a similar object exists in live mode', { type: 'StripeInvalidRequestError' });
+  let r = await form(checkout, { plan: 'monthly', session_token: 'tok-new' });
+  stripeApi.createFails = null;
+  ok(sameJson(backInApp(r), { support: 'error', reason: 'failed', from: 'checkout', plan: 'monthly' }) && !/price_monthly;/.test(r.location), `a Stripe error goes back to the app with a code (got ${r.status} ${r.location})`);
+
+  // The portal: no customer, a row that can't be read, Stripe failing.
+  const R = 'did:plc:benchnocustomeraaaaaaaa';
+  rows('trackerapp_supporters').set(R, { did: R, status: 'active', source: 'manual' });
+  rows('trackerapp_frontend_sessions').set('tok-nocus', { token: 'tok-nocus', user_did: R, expires_at: new Date(Date.now() + 86400e3).toISOString() });
+  r = await form(portal, { session_token: 'tok-nocus' });
+  ok(sameJson(backInApp(r), { support: 'error', reason: 'not_found', from: 'manage' }), `no customer on file goes back to the app (got ${r.status} ${r.location})`);
+  r = await form(portal, {}, { authorization: 'Bearer tok-nocus' });
+  ok(r.status === 404 && r.body?.code === 'not_found', `... a 404 for a Bearer caller (got ${r.status})`);
+  db.fail = (op, name) => name === 'trackerapp_supporters' && op === 'select';
+  r = await form(portal, { session_token: 'tok-me' });
+  db.fail = null;
+  ok(backInApp(r)?.reason === 'unavailable', `a row that can't be read is "unavailable" (got ${r.status} ${r.location})`);
+  stripeApi.portalFails = true;
+  r = await form(portal, { session_token: 'tok-me' });
+  stripeApi.portalFails = false;
+  ok(backInApp(r)?.reason === 'failed', `a portal Stripe refuses goes back to the app (got ${r.status} ${r.location})`);
+
+  // Stripe not set up on this backend: a fresh copy of the handlers with no key.
+  const libPath = require.resolve('../lib/stripe.js');
+  const key = process.env.STRIPE_SECRET_KEY;
+  delete require.cache[libPath];
+  delete process.env.STRIPE_SECRET_KEY;
+  quiet();
+  const bareCheckout = loadHandler('../api/stripe/create-checkout-session.js');
+  const barePortal = loadHandler('../api/stripe/create-portal-session.js');
+  loud();
+  r = await form(bareCheckout, { plan: 'yearly', session_token: 'tok-me' });
+  ok(sameJson(backInApp(r), { support: 'error', reason: 'unavailable', from: 'checkout', plan: 'yearly' }), `checkout with Stripe unset goes back to the app (got ${r.status} ${r.location})`);
+  r = await form(barePortal, { session_token: 'tok-me' });
+  ok(backInApp(r)?.reason === 'unavailable', `the portal too (got ${r.status} ${r.location})`);
+  r = await form(barePortal, {}, { authorization: 'Bearer tok-me' });
+  ok(r.status === 503, `... a 503 for a Bearer caller (got ${r.status})`);
+  process.env.STRIPE_SECRET_KEY = key;
+
+  const lib = require('../lib/stripe.js');
+  ok(lib.supportReturnUrl('https://app.example/', { reason: '<script>', from: 'x', plan: 'constructor' }) === 'https://app.example/settings?support=error&reason=failed', 'the return address takes only known codes, plans and steps');
 }
 
 console.log('');

@@ -5,6 +5,8 @@
  * request while STRIPE_WEBHOOK_SECRET is unset: an unsigned body is never read
  * as an event), then updates the supporter's row in trackerapp_supporters:
  *   - subscription paying on one of our plans → status 'active', tier from the price
+ *     (a plan's price now, or one it used before: STRIPE_PRICE_PREVIOUS, so a
+ *     Checkout opened before the price changed still counts once it pays)
  *   - paying on another price → the row that already tracks it stays active
  *     (lib/stripe#keepTrackedSubscription); no other row is touched
  *   - lapsed/cancelled/deleted → status 'inactive', but only on the row that
@@ -120,9 +122,11 @@ async function applySubscription(stripe, payload) {
     return;
   }
 
-  // Only our own plans start a supporter row tracking a subscription; any
-  // other price in the account never turns a badge on. A row that already
-  // tracks one stays with it (its price may have left PLAN_ENV since).
+  // Only our own plans (lib/stripe#planForPriceId, retired prices listed in
+  // STRIPE_PRICE_PREVIOUS included) start a supporter row tracking a
+  // subscription; any other price in the account never turns a badge on. A
+  // row that already tracks one stays with it (its price may have left
+  // PLAN_ENV since).
   const tier = planForSubscription(subscription);
   const customer = idOf(subscription.customer);
 

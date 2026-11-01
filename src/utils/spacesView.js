@@ -47,7 +47,7 @@
 // is a group, never a "space".
 
 import { APP_NAME } from '../constants/app.js'
-import { GROUP_HOST_DEFAULT, SPACE_COPY } from '../constants/spaces.js'
+import { CLOSED_SPACE_CODES, GROUP_HOST_DEFAULT, SPACE_COPY } from '../constants/spaces.js'
 import { boardNote, fmtFor, ordinal, rankOrder, togetherWords } from './groups.js'
 import { groupKindOf, parseSpaceUri, spaceOfUri } from './spaceUri.js'
 import { clampText } from './trackerDraft.js'
@@ -842,12 +842,13 @@ export function heardFromRows(ranked, v, { days = false, hrefFor = null } = {}) 
    `held`)
    ========================================================================== */
 
-// The refusals that close a group to you: a write there would reach nobody,
-// so the store writes nothing (spaceStore#isSpaceClosed). Any other held
-// code (this sign-in or your host doesn't cover spaces now: 'env-off',
-// 'not-granted', 'refused', 'pds', 'scope'; a group's server this app can't
-// read: 'unsupported') keeps what you change in the outbox until it can go.
-const CLOSED_HELD = new Set(['not-member', 'closed-to-members', 'deleted', 'deactivated', 'unknown-host', 'app-refused', 'version'])
+// The refusals that close a group to you (constants/spaces.js#CLOSED_SPACE_CODES):
+// a write there would reach nobody, so the store writes nothing
+// (spaceStore#isSpaceClosed). Any other held code (this sign-in or your host
+// doesn't cover spaces now: 'env-off', 'not-granted', 'refused', 'pds',
+// 'scope'; a group's server this app can't read: 'unsupported') keeps what
+// you change in the outbox until it can go.
+const CLOSED_HELD = CLOSED_SPACE_CODES
 
 /**
  * What a record's `held` code means for what a screen offers: 'closed' (its

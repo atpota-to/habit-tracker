@@ -15,6 +15,12 @@
  *                                   every event with a 503)
  *   STRIPE_PRICE_MONTHLY            price_… for the monthly supporter plan
  *   STRIPE_PRICE_YEARLY            price_… for the yearly supporter plan
+ *   STRIPE_PRICE_PREVIOUS           optional: prices a plan used before, as
+ *                                   comma-separated `plan:price_…` pairs
+ *                                   (`monthly:price_old`). Never offered at
+ *                                   checkout; a subscription on one still
+ *                                   counts as that plan (a Checkout opened
+ *                                   before the price changed and paid after).
  * (Any additional plans can be added to PLAN_ENV below.)
  */
 
@@ -52,13 +58,40 @@ function priceIdForPlan(plan) {
   return process.env[envVar] || null;
 }
 
-/** Reverse map a Stripe price id back to the plan name (for webhook → tier). */
+/**
+ * STRIPE_PRICE_PREVIOUS read as price id → plan (pure over `raw`). Each entry
+ * is `plan:price_…` naming one of PLAN_ENV's plans; anything else is left out
+ * (and logged), since a price the owner didn't say was a plan's must never
+ * turn a badge on.
+ */
+function previousPrices(raw = process.env.STRIPE_PRICE_PREVIOUS) {
+  const map = new Map();
+  for (const entry of String(raw || '').split(',')) {
+    const text = entry.trim();
+    if (!text) continue;
+    const at = text.indexOf(':');
+    const plan = at > 0 ? text.slice(0, at).trim() : '';
+    const priceId = at > 0 ? text.slice(at + 1).trim() : '';
+    if (!Object.prototype.hasOwnProperty.call(PLAN_ENV, plan) || !priceId) {
+      console.warn(`⚠️ STRIPE_PRICE_PREVIOUS: "${text}" is not plan:price_id for one of ${Object.keys(PLAN_ENV).join(', ')}; ignored.`);
+      continue;
+    }
+    map.set(priceId, plan);
+  }
+  return map;
+}
+
+/**
+ * Reverse map a Stripe price id back to the plan name (for webhook → tier):
+ * the plan's current price first, then one it used before
+ * (STRIPE_PRICE_PREVIOUS).
+ */
 function planForPriceId(priceId) {
   if (!priceId) return null;
   for (const [plan, envVar] of Object.entries(PLAN_ENV)) {
     if (process.env[envVar] && process.env[envVar] === priceId) return plan;
   }
-  return null;
+  return previousPrices().get(priceId) || null;
 }
 
 /**
@@ -152,12 +185,13 @@ async function endSupporterSubscription(did, subscriptionId, recordIfMissing = n
 }
 
 /**
- * A subscription still paying, on a price that is not one of our plans (now):
- * keep on only the row that already tracks it, with the same compare-and-set
- * as endSupporterSubscription. A row tracks a subscription only once it paid
- * on one of our plans, so this is a plan whose price id has since left
- * PLAN_ENV (a new price for the plan) or was changed in the billing portal:
- * that supporter keeps the badge. A price that was never ours turns no row on.
+ * A subscription still paying, on a price that is not one of our plans (not a
+ * plan's price now, nor one STRIPE_PRICE_PREVIOUS lists): keep on only the
+ * row that already tracks it, with the same compare-and-set as
+ * endSupporterSubscription. A row tracks a subscription only once it paid on
+ * one of our plans, so this is a plan whose price id has since left PLAN_ENV
+ * unlisted, or was changed in the billing portal: that supporter keeps the
+ * badge. A price that was never ours turns no row on.
  *
  * Returns 'active' (the tracking row is on) or 'kept' (no row tracks it).
  * Throws (err.code === SUPPORTER_WRITE_FAILED) when it couldn't write.
@@ -215,6 +249,48 @@ async function getSupporter(did) {
 }
 
 /**
+ * Where a supporter form POST (checkout, the billing portal) sends the browser
+ * when it can't go on to Stripe (pure): back to the app's Settings, with
+ * `support=error`, a fixed `reason` code (unavailable, signed_out, not_found,
+ * failed), `from` (checkout or manage) and, for checkout, the `plan`, so the
+ * app can say what happened and offer to try again
+ * (hooks/useSupportReturn). `support: 'already'` is checkout refused for an
+ * account that already pays.
+ */
+const SUPPORT_REASONS = ['unavailable', 'signed_out', 'not_found', 'failed'];
+function supportReturnUrl(frontendUrl, { support = 'error', reason, from, plan } = {}) {
+  const url = new URL(`${String(frontendUrl || '').replace(/\/+$/, '')}/settings`);
+  url.searchParams.set('support', support === 'already' ? 'already' : 'error');
+  if (support !== 'already') url.searchParams.set('reason', SUPPORT_REASONS.includes(reason) ? reason : 'failed');
+  if (from === 'checkout' || from === 'manage') url.searchParams.set('from', from);
+  if (typeof plan === 'string' && Object.prototype.hasOwnProperty.call(PLAN_ENV, plan)) url.searchParams.set('plan', plan);
+  return url.toString();
+}
+
+/**
+ * How a supporter endpoint answers what isn't a redirect to Stripe. The app
+ * reaches these endpoints by a top-level form POST, which can't read a JSON
+ * answer: the browser would show it as a page. So a form caller (no Bearer
+ * header) is sent back into the app with 303 and a reason code
+ * (supportReturnUrl); a Bearer caller (a script) gets the status and JSON.
+ */
+function supportResponder(req, res, { frontendUrl, from }) {
+  const authHeader = req.headers && req.headers.authorization;
+  const bearer = typeof authHeader === 'string' && authHeader.startsWith('Bearer ');
+  return {
+    bearer,
+    fail(status, reason, error, { plan } = {}) {
+      if (bearer) return res.status(status).json({ success: false, error, code: reason });
+      return res.redirect(303, supportReturnUrl(frontendUrl, { reason, from, plan }));
+    },
+    already(error) {
+      if (bearer) return res.status(409).json({ success: false, error, code: 'already_supporter' });
+      return res.redirect(303, supportReturnUrl(frontendUrl, { support: 'already', from }));
+    },
+  };
+}
+
+/**
  * Resolve the user DID for a Stripe subscription/customer. Prefers subscription
  * metadata (set at checkout), then customer metadata, then recent checkout
  * sessions — mirroring the fallbacks in Stripe's own samples.
@@ -250,6 +326,9 @@ module.exports = {
   priceIdForPlan,
   planForPriceId,
   planForSubscription,
+  previousPrices,
+  supportReturnUrl,
+  supportResponder,
   upsertSupporter,
   endSupporterSubscription,
   keepTrackedSubscription,

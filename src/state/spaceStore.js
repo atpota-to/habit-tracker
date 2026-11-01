@@ -34,7 +34,7 @@
 
 import { useSyncExternalStore } from 'react'
 import * as spaces from '../services/spaceService.js'
-import { REFUSAL_CODES, SPACE_TYPES } from '../constants/spaces.js'
+import { CLOSED_SPACE_CODES, REFUSAL_CODES, SPACE_TYPES } from '../constants/spaces.js'
 import { normalizeCapabilities } from '../../oauth-client-backend.js'
 import { TRACKER_COLLECTIONS } from '../services/trackerService.js'
 import { groupKindOf, hostedSpaceUri, parseSpaceUri } from '../utils/spaceUri.js'
@@ -338,11 +338,8 @@ export function groupRowFor(uri, s = state) {
   return null
 }
 
-// The refusals that close a group to you: a write there reaches nobody (the
-// alpha takes it on your PDS and the group's authority drops it). 'scope' and
-// 'unsupported' are about this sign-in or your host, not the group: a write
-// then is held in the outbox (trackerStore's space lane), not lost.
-const CLOSED_CODES = new Set(['not-member', 'closed-to-members', 'deleted', 'deactivated', 'unknown-host', 'app-refused', 'version'])
+// The refusals that close a group to you (constants/spaces.js#CLOSED_SPACE_CODES).
+const CLOSED_CODES = CLOSED_SPACE_CODES
 
 // Why a group is closed to you, as useGroup words it (hooks/useGroups.js):
 // the last read's refusal, else the group host's refusal of it; a hosted

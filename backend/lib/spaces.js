@@ -22,7 +22,8 @@
  *         -> getSpaceCredential  the authority's #atproto_pds, no Authorization,
  *                                { space, credentialKid, delegationToken }
  *         -> listRepos           the authority's PDS, audience = the authority
- *         -> listRecords         each writer's own PDS, audience = that writer
+ *         -> listRecords         each writer's own PDS, audience = that writer,
+ *                                `collection=` each asked-for one in turn
  *
  *  3. The pure parts the check script asserts: did:key encoding, the signature
  *     base, the audience per method, the refusal codes, the scope grants a
@@ -31,9 +32,10 @@
  * Nothing here is a security boundary for the data itself: every host
  * re-verifies the credential and the signature. What this file guards is the
  * backend: which hosts it calls (https, no local or private addresses, no
- * redirects, a timeout, a byte cap, a call budget per request), and what of a
- * host's answer goes back (records of the space type's collections, and codes,
- * never a remote message).
+ * redirects, a timeout, a byte cap, and per read a call budget and a deadline,
+ * the budget shared fairly between the writers), and what of a host's answer
+ * goes back (records of the space type's collections, and codes, never a
+ * remote message).
  *
  * ALPHA. Spaces are unreviewed, unstable, and not for sensitive data. A space
  * is access control, not encryption. See docs/SPACES.md.
@@ -94,16 +96,98 @@ function readableCollections(type) {
   return type === SPACE_TYPES.group ? [...base, MEMBERSPACE_MEMBER] : [...base];
 }
 
+// ─── time ───────────────────────────────────────────────────────────────────
+
+/** An abort reason that reads as a timeout (a TimeoutError), for a deadline. */
+function timeoutReason(message = 'timed out') {
+  if (typeof DOMException === 'function') return new DOMException(message, 'TimeoutError');
+  return Object.assign(new Error(message), { name: 'TimeoutError' });
+}
+
+const isAbortError = (err) => err?.name === 'TimeoutError' || err?.name === 'AbortError';
+
+/** One signal that aborts when any of `signals` does (missing ones skipped). */
+function anySignal(signals) {
+  const list = signals.filter(Boolean);
+  if (list.length <= 1) return list[0] || null;
+  if (typeof AbortSignal.any === 'function') return AbortSignal.any(list);
+  const ctrl = new AbortController();
+  for (const s of list) {
+    if (s.aborted) {
+      ctrl.abort(s.reason);
+      break;
+    }
+    s.addEventListener('abort', () => ctrl.abort(s.reason), { once: true });
+  }
+  return ctrl.signal;
+}
+
+/**
+ * `promise`, or a rejection with the signal's reason as soon as it aborts.
+ * The work itself may go on; nothing here waits for it any longer.
+ */
+function untilAborted(promise, signal) {
+  if (!signal) return promise;
+  if (signal.aborted) return Promise.reject(signal.reason ?? timeoutReason());
+  return new Promise((resolve, reject) => {
+    const onAbort = () => reject(signal.reason ?? timeoutReason());
+    signal.addEventListener('abort', onAbort, { once: true });
+    promise.then(
+      (v) => {
+        signal.removeEventListener('abort', onAbort);
+        resolve(v);
+      },
+      (e) => {
+        signal.removeEventListener('abort', onAbort);
+        reject(e);
+      }
+    );
+  });
+}
+
+/**
+ * A deadline as a signal: aborts at `deadline` (ms on `now`'s clock) or when
+ * `external` does. `expired()`, `left()` (ms), and `dispose()` to clear the timer.
+ */
+function deadlineClock(deadline, { now = Date.now, external = null } = {}) {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(timeoutReason('out of time')), Math.max(0, deadline - now()));
+  timer.unref?.();
+  const onExternal = () => ctrl.abort(external.reason ?? timeoutReason('out of time'));
+  if (external) {
+    if (external.aborted) onExternal();
+    else external.addEventListener('abort', onExternal, { once: true });
+  }
+  return {
+    signal: ctrl.signal,
+    expired: () => ctrl.signal.aborted || now() >= deadline,
+    left: () => (ctrl.signal.aborted ? 0 : Math.max(0, deadline - now())),
+    dispose: () => {
+      clearTimeout(timer);
+      if (external) external.removeEventListener('abort', onExternal);
+    },
+  };
+}
+
 // ─── raw XRPC as the user ───────────────────────────────────────────────────
+
+// How long a call to the user's own PDS may take, unless the caller says
+// less: under a function's 30 s (vercel.json), so a PDS that never answers
+// gets a 504 back instead of the function being killed. A token refresh the
+// session makes first counts toward it.
+const RAW_XRPC_TIMEOUT_MS = 20_000;
 
 /**
  * Call an XRPC method through the user's OAuth session without the SDK.
  * Mirrors the Agent's `{ data }` result shape so proxy.js can treat it the same.
  * This goes to the user's own PDS only (the session's fetch handler picks it).
+ * `signal` and `timeoutMs` bound it; running out of time throws an
+ * OutboundError 'timeout' carrying status 504 and error 'UpstreamTimeout'.
  */
-async function rawXrpc(session, nsid, { method = 'GET', params = {}, body = null } = {}) {
+async function rawXrpc(session, nsid, { method = 'GET', params = {}, body = null, signal = null, timeoutMs = RAW_XRPC_TIMEOUT_MS } = {}) {
   let path = `/xrpc/${nsid}`;
-  const init = { method, headers: {} };
+  const bound = anySignal([signal, AbortSignal.timeout(timeoutMs)]);
+  const init = { method, headers: {}, signal: bound };
 
   if (method === 'POST') {
     init.headers['content-type'] = 'application/json';
@@ -119,8 +203,15 @@ async function rawXrpc(session, nsid, { method = 'GET', params = {}, body = null
     if (s) path += `?${s}`;
   }
 
-  const res = await session.fetchHandler(path, init);
-  return { data: await readXrpcResponse(res, nsid) };
+  try {
+    const res = await untilAborted(session.fetchHandler(path, init), bound);
+    return { data: await untilAborted(readXrpcResponse(res, nsid), bound) };
+  } catch (err) {
+    if (isAbortError(err) || (bound.aborted && err === bound.reason)) {
+      throw Object.assign(new OutboundError('timeout', `${nsid}: no answer in time`), { status: 504, error: 'UpstreamTimeout' });
+    }
+    throw err;
+  }
 }
 
 /** Parse an XRPC response, throwing a proxy-shaped error on failure. */
@@ -738,14 +829,18 @@ async function defaultLookup(hostname) {
   return out.map((r) => r.address);
 }
 
-/** The host's addresses (cached a few minutes), refusing any name that reaches a private one. */
-async function assertPublicHost(hostname, lookup) {
+/**
+ * The host's addresses (cached a few minutes), refusing any name that reaches
+ * a private one. A lookup is waited on only until `signal` aborts.
+ */
+async function assertPublicHost(hostname, lookup, signal = null) {
   const hit = lookupCache.get(hostname);
   let addresses = hit && Date.now() - hit.at < LOOKUP_TTL_MS ? hit.addresses : null;
   if (!addresses) {
     try {
-      addresses = await lookup(hostname);
+      addresses = await untilAborted(Promise.resolve().then(() => lookup(hostname)), signal);
     } catch {
+      if (signal?.aborted) throw new OutboundError('timeout', `no answer resolving ${hostname} in time`);
       throw new OutboundError('unreachable', `could not resolve ${hostname}`);
     }
     if (lookupCache.size > 2000) lookupCache.clear();
@@ -791,33 +886,33 @@ async function readCapped(res, max) {
  * doesn't complete. The request resolves the name again itself; a name whose
  * answer changes in between (DNS rebinding) still has to pass TLS for that
  * name on port 443 to reach anything.
+ *
+ * `ctx.signal` (a whole read's deadline) bounds the lookup, the request and
+ * its body together with the per-request timeout; once it has aborted, no
+ * request starts and none spends the budget.
  */
 async function safeFetch(rawUrl, init, ctx) {
   const url = outboundUrl(rawUrl, { allowInsecure: !!ctx.allowInsecure });
   if (!url) throw new OutboundError('blocked-host', `the backend won't call ${String(rawUrl).slice(0, 200)}`);
+  if (ctx.signal?.aborted) throw new OutboundError('timeout', 'out of time');
   if (ctx.budget) {
     if (ctx.budget.left <= 0) throw new OutboundError('budget');
     ctx.budget.left -= 1;
   }
-  if (!ctx.allowInsecure && ctx.lookup) await assertPublicHost(url.hostname, ctx.lookup);
+  const signal = anySignal([ctx.signal, AbortSignal.timeout(ctx.timeoutMs || OUTBOUND_TIMEOUT_MS)]);
+  if (!ctx.allowInsecure && ctx.lookup) await assertPublicHost(url.hostname, ctx.lookup, signal);
   let res;
   try {
-    res = await ctx.fetch(url.href, {
-      ...init,
-      redirect: 'error',
-      signal: AbortSignal.timeout(ctx.timeoutMs || OUTBOUND_TIMEOUT_MS),
-    });
+    res = await untilAborted(ctx.fetch(url.href, { ...init, redirect: 'error', signal }), signal);
   } catch (err) {
-    const timedOut = err?.name === 'TimeoutError' || err?.name === 'AbortError';
-    throw new OutboundError(timedOut ? 'timeout' : 'unreachable', err?.message);
+    throw new OutboundError(isAbortError(err) || signal.aborted ? 'timeout' : 'unreachable', err?.message);
   }
   let text;
   try {
-    text = await readCapped(res, ctx.maxBytes || OUTBOUND_MAX_BYTES);
+    text = await untilAborted(readCapped(res, ctx.maxBytes || OUTBOUND_MAX_BYTES), signal);
   } catch (err) {
     if (err instanceof OutboundError) throw err;
-    const timedOut = err?.name === 'TimeoutError' || err?.name === 'AbortError';
-    throw new OutboundError(timedOut ? 'timeout' : 'unreachable', err?.message);
+    throw new OutboundError(isAbortError(err) || signal.aborted ? 'timeout' : 'unreachable', err?.message);
   }
   let json = null;
   if (text) {
@@ -914,6 +1009,46 @@ function createRateLimiter({ max, windowMs, now = Date.now, maxKeys = 10_000 }) 
   };
 }
 
+// ─── restoring the session, as /oauth/proxy does ────────────────────────────
+
+const RESTORE_ATTEMPTS = 3;
+const RESTORE_WAIT_MS = 800; // after try n, wait 800·n ms (proxy.js, session.js)
+// A wait that would leave less than this before the deadline isn't started.
+const RESTORE_MIN_LEFT_MS = 2_000;
+
+/**
+ * Restore the user's OAuth session the way api/oauth/proxy.js does: up to
+ * three tries, 800 ms and then 1600 ms apart, since concurrent requests can
+ * leave one of them with no session for a moment (a refresh another one is
+ * making, a session read that failed). `restore(opts)` is the restore call
+ * (`opts` is `{ fresh: true }` when `fresh`). Resolves:
+ *   { session }          restored
+ *   { missing: true }    every try found no session: sign in again (401
+ *                        OAUTH_SESSION_MISSING, as the proxy answers)
+ *   { transient: true }  a try threw, or the deadline left no time for the
+ *                        next one: nothing says the session is over, so the
+ *                        answer is a 503 to try again, never a sign-out
+ */
+async function restoreWithRetry(
+  restore,
+  { fresh = false, attempts = RESTORE_ATTEMPTS, deadline = null, now = Date.now, sleep = (ms) => new Promise((r) => setTimeout(r, ms)) } = {}
+) {
+  let threw = false;
+  for (let i = 0; i < attempts; i++) {
+    try {
+      const session = await restore(fresh ? { fresh: true } : undefined);
+      if (session) return { session };
+    } catch {
+      threw = true;
+    }
+    if (i === attempts - 1) break;
+    const wait = RESTORE_WAIT_MS * (i + 1);
+    if (deadline != null && deadline - now() < wait + RESTORE_MIN_LEFT_MS) return { transient: true };
+    await sleep(wait);
+  }
+  return threw ? { transient: true } : { missing: true };
+}
+
 // ─── credentials and the assembled read ─────────────────────────────────────
 
 // A credential lives 600 s by default (3600 s at most). Reuse it until a
@@ -926,13 +1061,51 @@ const PDS_CACHE_TTL_MS = 10 * 60 * 1000;
 const LIST_REPOS_LIMIT = 1000;
 const MAX_WRITER_PAGES = 5;
 const MAX_WRITERS = 1000;
+// listRecords' largest page (the lexicon allows 1 to 1000). A page over the
+// per-request byte cap is asked for again at half the size, down to one record.
 const LIST_RECORDS_LIMIT = 1000;
-const MAX_RECORD_PAGES_PER_WRITER = 10;
+const MIN_LIST_RECORDS_LIMIT = 1;
+// Pages per writer and collection (per writer, when the read lists unfiltered).
+const MAX_RECORD_PAGES = 10;
+// A read of this many collections or fewer lists each one by itself
+// (listRecords' `collection` takes one NSID), so a writer's entries never
+// stand between the read and their challenges, notes or members.
+const MAX_FILTERED_COLLECTIONS = 3;
 const MAX_RECORDS = 20_000;
 // The assembled answer stays well under a Vercel function's 4.5 MB response
 // limit: past this many bytes of records the read stops and says truncated.
 const MAX_RECORD_BYTES = 3_500_000;
 const READ_CONCURRENCY = 8;
+// One read, from the request's start: under a function's 30 s (vercel.json),
+// with room for the session checks before it and the answer after.
+const READ_DEADLINE_MS = 20_000;
+// Rounds after the first, in which writers cut short by their share go on
+// with what the others left. None begins with less than TOPUP_MIN_LEFT_MS to go.
+const MAX_TOPUP_ROUNDS = 3;
+const TOPUP_MIN_LEFT_MS = 1_000;
+// Records a page brought past a writer's share are kept, to go on from in a
+// later round, up to this many bytes across the read.
+const MAX_HELD_BYTES = 16 * 1024 * 1024;
+// A share with fewer bytes than this left asks for no more pages.
+const MIN_SHARE_BYTES = 128;
+
+/**
+ * Why a writer's records are missing or incomplete, as /spaces/read's
+ * `failures: [{ did, code, collections }]` say it. `collections` names the
+ * asked-for collections not read to the end for that writer (all of them
+ * when the read listed the writer's repo unfiltered).
+ */
+const READ_FAILURE_CODES = Object.freeze([
+  'unresolved', // their DID didn't lead to a usable PDS
+  'timeout', // their PDS didn't answer in time, or the read's deadline came first (begun or not)
+  'unreachable', // a network failure, or a 5xx
+  'refused', // their PDS answered 401 or 403 to the credential
+  'error', // another 4xx, or something unexpected
+  'bad-response', // an answer that isn't a list of records
+  'too-large', // one record over the per-request byte cap
+  'truncated', // read in part: their share of the calls, records or bytes, or the page cap, ran out
+  'budget', // not read at all: the read's call budget had no room for them
+]);
 
 /**
  * The credential cache, the DID cache and the read, over injectable hosts:
@@ -952,11 +1125,17 @@ function createSpaceClient(deps = {}) {
   const credentials = new Map(); // `${userDid} ${space}` -> { entry } | { pending }
   const pdsCache = new Map(); // did -> { origin, at }
 
-  const outbound = () => ({ fetch: fetchImpl, lookup, allowInsecure, budget: { left: budgetSize } });
+  const outbound = (signal = null) => ({ fetch: fetchImpl, lookup, allowInsecure, budget: { left: budgetSize }, signal });
+
+  /** A DID's PDS from the cache (no call), or null. */
+  function cachedPds(did) {
+    const hit = pdsCache.get(did);
+    return hit && now() - hit.at < PDS_CACHE_TTL_MS ? hit.origin : null;
+  }
 
   async function resolvePds(did, out) {
-    const hit = pdsCache.get(did);
-    if (hit && now() - hit.at < PDS_CACHE_TTL_MS) return hit.origin;
+    const hit = cachedPds(did);
+    if (hit) return hit;
     const url = didDocumentUrl(did, { plcUrl, allowInsecure });
     if (!url) throw new OutboundError('unresolved', `won't resolve ${did}`);
     const res = await safeFetch(url, { headers: { accept: 'application/did+json, application/json' } }, out);
@@ -968,11 +1147,17 @@ function createSpaceClient(deps = {}) {
     return origin;
   }
 
-  async function delegationToken(session, space) {
+  async function delegationToken(session, space, out) {
     let data;
     try {
-      ({ data } = await rawXrpc(session, 'com.atproto.space.getDelegationToken', { method: 'GET', params: { space } }));
+      ({ data } = await rawXrpc(session, 'com.atproto.space.getDelegationToken', {
+        method: 'GET',
+        params: { space },
+        signal: out?.signal || null,
+        timeoutMs: OUTBOUND_TIMEOUT_MS,
+      }));
     } catch (err) {
+      if (err instanceof OutboundError) throw err; // no answer in time
       const refusal = delegationRefusal(err);
       if (refusal) throw new SpaceRefusal(refusal);
       throw err; // the user's own PDS failed: the caller decides (a dead session, a 5xx)
@@ -989,7 +1174,7 @@ function createSpaceClient(deps = {}) {
     // spends it before it checks anything else: every exchange gets a new one,
     // and a new key with it.
     for (let attempt = 0; attempt < 2; attempt++) {
-      const token = await delegationToken(session, space);
+      const token = await delegationToken(session, space, out);
       const key = await newCredentialKey(subtle);
       const res = await safeFetch(
         url,
@@ -1054,34 +1239,34 @@ function createSpaceClient(deps = {}) {
     }
   }
 
+  /** A credentialed GET, signed for `audience`: one try, and the cached credential is left as it is. */
+  async function credentialedGet(rctx, url, audience) {
+    const entry = await rctx.current;
+    const headers = await credentialHeaders(entry, audience);
+    return safeFetch(url, { headers: { ...headers, accept: 'application/json' } }, rctx.out);
+  }
+
   /**
-   * A credentialed GET. On a 401: mint once more for the whole read (a new
-   * token, a new key) and retry once; a sibling that already re-minted is
-   * followed rather than repeated. A 401 or 403 that stays evicts the credential.
+   * A credentialed GET to the space's authority, the one host whose answer
+   * says whether the credential itself is good. On a 401: mint once more for
+   * this read (a new token, a new key) and try again, at most once a read. A
+   * 401 or 403 that stays evicts the credential. A writer's own PDS never gets
+   * this: its 401 is that host refusing, not a stale credential (the authority
+   * took the same credential moments before).
    */
-  async function credentialed(rctx, url, audience) {
-    for (let attempt = 0; attempt < 2; attempt++) {
-      const gen = rctx.gen;
-      const entry = await rctx.current;
-      const headers = await credentialHeaders(entry, audience);
-      const res = await safeFetch(url, { headers: { ...headers, accept: 'application/json' } }, rctx.out);
-      if (res.status !== 401 || attempt === 1) {
-        if (res.status === 401 || res.status === 403) evictCredentials(rctx.userDid, rctx.space);
-        return res;
-      }
-      if (rctx.gen === gen) {
-        if (rctx.reminted) {
-          evictCredentials(rctx.userDid, rctx.space);
-          return res;
-        }
+  async function authorityGet(rctx, url, audience) {
+    for (;;) {
+      const res = await credentialedGet(rctx, url, audience);
+      if (res.status === 401 && !rctx.reminted) {
         rctx.reminted = true;
-        rctx.gen += 1;
         evictCredentials(rctx.userDid, rctx.space);
         rctx.current = getCredential(rctx.session, rctx.userDid, rctx.space, rctx.out, { force: true });
+        await rctx.current; // a refusal on the re-mint ends the read
+        continue;
       }
-      await rctx.current; // a refusal on the re-mint ends the read
+      if (res.status === 401 || res.status === 403) evictCredentials(rctx.userDid, rctx.space);
+      return res;
     }
-    throw new Error('unreachable');
   }
 
   /** The writer set: DIDs the authority has accepted writes from, deduplicated. */
@@ -1101,7 +1286,7 @@ function createSpaceClient(deps = {}) {
       url.searchParams.set('space', rctx.space);
       url.searchParams.set('limit', String(LIST_REPOS_LIMIT));
       if (cursor) url.searchParams.set('cursor', cursor);
-      const res = await credentialed(rctx, url.href, authority);
+      const res = await authorityGet(rctx, url.href, authority);
       if (!res.ok) {
         const refusal = credentialRefusal(xrpcErrorOf(res));
         if (refusal && refusal !== 'retry') throw new SpaceRefusal(refusal);
@@ -1131,75 +1316,333 @@ function createSpaceClient(deps = {}) {
     return { dids, truncated };
   }
 
-  /** One writer's records in the space, of the wanted collections. */
-  async function writerRecords(rctx, did, wanted) {
-    let pds;
+  // ─── one writer ───────────────────────────────────────────────────────────
+  //
+  // A writer reads one task per collection (listRecords with `collection=`),
+  // or a single unfiltered task, a page of each in turn. A page's records are
+  // held, then taken in order while they fit the writer's share of records and
+  // bytes; what doesn't fit waits for a later round. Every call comes out of the
+  // writer's share of the call budget.
+
+  const newTask = (collection) => ({ collection, cursor: null, limit: LIST_RECORDS_LIMIT, pages: 0, held: [], at: 0, heldBytes: 0, ended: false, capped: false, lost: false });
+  /** Every record of the task's collection is in the answer. */
+  const complete = (t) => t.ended && !t.lost && t.at >= t.held.length;
+
+  /** Take a task's held records, in order, while they fit `share` (a writer's, or the read's pool). */
+  function take(rctx, w, t, share) {
+    while (t.at < t.held.length) {
+      const { record, size } = t.held[t.at];
+      if (share.recs < 1 || share.bytes < size) return false;
+      share.recs -= 1;
+      share.bytes -= size;
+      t.at += 1;
+      t.heldBytes -= size;
+      rctx.held -= size;
+      rctx.progress += 1;
+      w.records.push(record);
+    }
+    t.held = [];
+    t.at = 0;
+    return true;
+  }
+
+  function fail(w, code) {
+    if (!w.failure) w.failure = code;
+    w.cut = false;
+  }
+
+  /** One page of one of a writer's collections. True to go on with the writer; false once it stopped (cut short or failed). */
+  async function readPage(rctx, w, t) {
+    if (t.pages >= MAX_RECORD_PAGES) {
+      t.capped = true;
+      return true;
+    }
+    if (rctx.expired()) {
+      fail(w, 'timeout');
+      return false;
+    }
+    if (w.calls < 1 || w.recs < 1 || w.bytes < MIN_SHARE_BYTES) {
+      w.cut = true;
+      return false;
+    }
+    w.calls -= 1;
+    const url = new URL(`${w.pds}/xrpc/com.atproto.space.listRecords`);
+    url.searchParams.set('space', rctx.space);
+    url.searchParams.set('repo', w.did);
+    if (t.collection) url.searchParams.set('collection', t.collection);
+    url.searchParams.set('limit', String(t.limit));
+    if (t.cursor) url.searchParams.set('cursor', t.cursor);
+    let res;
     try {
-      pds = await resolvePds(did, rctx.out);
+      res = await credentialedGet(rctx, url.href, w.did);
     } catch (err) {
-      if (err instanceof OutboundError && err.code === 'budget') return { records: [], truncated: true };
-      return { records: [], failure: 'unresolved' };
+      if (!(err instanceof OutboundError)) throw err;
+      if (err.code === 'too-large') {
+        // A page of long records over the byte cap: the same page, half the size.
+        if (t.limit > MIN_LIST_RECORDS_LIMIT) {
+          t.limit = Math.max(MIN_LIST_RECORDS_LIMIT, Math.floor(t.limit / 2));
+          return true;
+        }
+        fail(w, 'too-large');
+        return false;
+      }
+      if (err.code === 'budget') {
+        w.cut = true;
+        return false;
+      }
+      fail(w, err.code === 'timeout' ? 'timeout' : 'unreachable');
+      return false;
     }
+    t.pages += 1;
+    rctx.progress += 1;
+    if (!res.ok) {
+      // No repo in the space: a member who never wrote, or a host that says so for a non-member.
+      if (res.json?.error === 'RepoNotFound') {
+        for (const x of w.tasks) x.ended = true;
+        return false;
+      }
+      fail(w, res.status === 401 || res.status === 403 ? 'refused' : res.status >= 500 ? 'unreachable' : 'error');
+      return false;
+    }
+    const list = Array.isArray(res.json?.records) ? res.json.records : null;
+    if (!list) {
+      fail(w, 'bad-response');
+      return false;
+    }
+    // The cursor is the page's last record, sent with a full page: a short page is the last one.
+    const next = typeof res.json.cursor === 'string' && res.json.cursor ? res.json.cursor : null;
+    if (!next || list.length < t.limit || next === t.cursor) t.ended = true;
+    else t.cursor = next;
+    for (const r of list) {
+      if (!r || !isRecordKey(r.rkey)) continue;
+      // A host that ignores `collection` still gives this task only its own.
+      if (t.collection ? r.collection !== t.collection : !rctx.wanted.has(r.collection)) continue;
+      const record = {
+        uri: `${rctx.space}/${w.did}/${r.collection}/${r.rkey}`,
+        did: w.did,
+        collection: r.collection,
+        rkey: r.rkey,
+        cid: typeof r.cid === 'string' ? r.cid : null,
+        value: r.value && typeof r.value === 'object' && !Array.isArray(r.value) ? r.value : null,
+      };
+      const size = Buffer.byteLength(JSON.stringify(record));
+      t.held.push({ record, size });
+      t.heldBytes += size;
+      rctx.held += size;
+    }
+    if (take(rctx, w, t, w)) return true;
+    w.cut = true;
+    if (rctx.held > MAX_HELD_BYTES) {
+      // Too much waiting across the read: let these go. The cursor is past
+      // them, so this collection ends here for this writer.
+      rctx.held -= t.heldBytes;
+      t.held = [];
+      t.at = 0;
+      t.heldBytes = 0;
+      t.capped = true;
+      t.lost = true;
+    }
+    return false;
+  }
+
+  /** Read a writer as far as its share goes: what is held first, then a page of each open collection in turn. */
+  async function drainWriter(rctx, w) {
+    w.cut = false;
+    for (const t of w.tasks) {
+      if (!take(rctx, w, t, w)) {
+        w.cut = true;
+        return;
+      }
+    }
+    if (!w.pds) {
+      if (rctx.expired()) {
+        fail(w, 'timeout');
+        return;
+      }
+      w.pds = cachedPds(w.did);
+      if (!w.pds) {
+        if (w.calls < 1) {
+          w.cut = true;
+          return;
+        }
+        w.calls -= 1;
+        try {
+          w.pds = await resolvePds(w.did, rctx.out);
+        } catch (err) {
+          if (err instanceof OutboundError && err.code === 'budget') w.cut = true;
+          else fail(w, err instanceof OutboundError && err.code === 'timeout' ? 'timeout' : 'unresolved');
+          return;
+        }
+      }
+    }
+    for (;;) {
+      const open = w.tasks.filter((t) => !t.ended && !t.capped);
+      if (!open.length) return;
+      for (const t of open) if (!(await readPage(rctx, w, t))) return;
+    }
+  }
+
+  // ─── the writers together ─────────────────────────────────────────────────
+
+  /**
+   * Equal shares of what the pool holds, for one round (the first reserves
+   * each writer's minimum calls, a page of every collection, before the rest
+   * is split). False when the shares are too small to take anything.
+   */
+  function share(rctx, writers, first) {
+    const n = writers.length;
+    const min = (w) => (first ? w.minCalls : 0);
+    const minSum = writers.reduce((s, w) => s + min(w), 0);
+    const extra = Math.max(0, Math.floor((rctx.pool.calls - minSum) / n));
+    const recs = Math.floor(rctx.pool.recs / n);
+    const bytes = Math.floor(rctx.pool.bytes / n);
+    for (const w of writers) {
+      w.calls = min(w) + extra;
+      w.recs = recs;
+      w.bytes = bytes;
+      rctx.pool.calls -= w.calls;
+      rctx.pool.recs -= recs;
+      rctx.pool.bytes -= bytes;
+    }
+    return recs >= 1 && bytes >= MIN_SHARE_BYTES;
+  }
+
+  /** What a round's writers didn't use goes back to the pool. */
+  function settle(rctx, writers) {
+    for (const w of writers) {
+      rctx.pool.calls += w.calls;
+      rctx.pool.recs += w.recs;
+      rctx.pool.bytes += w.bytes;
+      w.calls = 0;
+      w.recs = 0;
+      w.bytes = 0;
+    }
+  }
+
+  async function runRound(rctx, writers) {
+    const results = await pooled(writers, READ_CONCURRENCY, (w) => drainWriter(rctx, w));
+    for (let i = 0; i < results.length; i++) {
+      const r = results[i];
+      if (!r?.error) continue;
+      if (r.error instanceof SpaceRefusal) throw r.error;
+      fail(writers[i], 'error');
+    }
+    settle(rctx, writers);
+  }
+
+  /**
+   * Read the writers in `read` (in DID order) fairly. The call budget left,
+   * MAX_RECORDS and MAX_RECORD_BYTES are split into equal shares, so how fast
+   * a host answers never decides whose records come back, and the same space
+   * reads the same way each time. Writers the budget has no room for at all
+   * (a page of each collection) are the last in DID order, and named. Then up
+   * to MAX_TOPUP_ROUNDS rounds hand what the others left to the writers cut
+   * short, equally; at the end, records already fetched go in, in DID order,
+   * while they fit. Whoever is still short is named 'truncated'.
+   *
+   * A read of up to MAX_FILTERED_COLLECTIONS collections lists each one by
+   * itself, as long as the budget has a page of each for every writer (one
+   * collection always does); otherwise each writer's repo is listed once and
+   * filtered here.
+   */
+  async function readWriters(rctx, read) {
+    const wanted = [...rctx.wanted].sort();
+    const budget = rctx.out.budget.left;
+    const resolveCost = (did) => (cachedPds(did) ? 0 : 1);
+    const filteredCost = read.reduce((s, d) => s + resolveCost(d) + wanted.length, 0);
+    const filtered = wanted.length === 1 || (wanted.length <= MAX_FILTERED_COLLECTIONS && filteredCost <= budget);
+
+    const writers = [];
+    const skipped = new Set();
+    let planned = 0;
+    for (const did of read) {
+      const minCalls = resolveCost(did) + (filtered ? wanted.length : 1);
+      if (planned + minCalls > budget) {
+        skipped.add(did);
+        continue;
+      }
+      planned += minCalls;
+      writers.push({
+        did,
+        minCalls,
+        pds: null,
+        tasks: filtered ? wanted.map(newTask) : [newTask(null)],
+        records: [],
+        calls: 0,
+        recs: 0,
+        bytes: 0,
+        cut: false,
+        failure: null,
+      });
+    }
+
+    rctx.pool = { calls: budget, recs: MAX_RECORDS, bytes: MAX_RECORD_BYTES };
+    if (writers.length) {
+      share(rctx, writers, true);
+      await runRound(rctx, writers);
+      for (let round = 0; round < MAX_TOPUP_ROUNDS; round++) {
+        const cut = writers.filter((w) => w.cut && !w.failure);
+        if (!cut.length || rctx.left() < TOPUP_MIN_LEFT_MS) break;
+        const before = rctx.progress;
+        if (!share(rctx, cut, false)) {
+          settle(rctx, cut);
+          break;
+        }
+        await runRound(rctx, cut);
+        if (rctx.progress === before) break;
+      }
+      // What is already here and still fits goes in, writer by writer.
+      for (const w of writers) for (const t of w.tasks) take(rctx, w, t, rctx.pool);
+    }
+
+    const byDid = new Map(writers.map((w) => [w.did, w]));
     const records = [];
-    let cursor = null;
-    for (let page = 0; ; page++) {
-      if (page >= MAX_RECORD_PAGES_PER_WRITER) return { records, truncated: true };
-      const url = new URL(`${pds}/xrpc/com.atproto.space.listRecords`);
-      url.searchParams.set('space', rctx.space);
-      url.searchParams.set('repo', did);
-      url.searchParams.set('limit', String(LIST_RECORDS_LIMIT));
-      if (cursor) url.searchParams.set('cursor', cursor);
-      let res;
-      try {
-        res = await credentialed(rctx, url.href, did);
-      } catch (err) {
-        if (err instanceof SpaceRefusal) throw err;
-        if (err instanceof OutboundError && err.code === 'budget') return { records, truncated: true };
-        return { records, failure: err instanceof OutboundError && err.code === 'timeout' ? 'timeout' : 'unreachable' };
+    const failures = [];
+    for (const did of read) {
+      if (skipped.has(did)) {
+        failures.push({ did, code: 'budget', collections: wanted });
+        continue;
       }
-      if (!res.ok) {
-        // No repo in the space: a member who never wrote, or a host that says so for a non-member.
-        if (res.json?.error === 'RepoNotFound') return { records };
-        if (res.status === 401 || res.status === 403) return { records, failure: 'refused' };
-        return { records, failure: res.status >= 500 ? 'unreachable' : 'error' };
-      }
-      const list = Array.isArray(res.json?.records) ? res.json.records : null;
-      if (!list) return { records, failure: 'bad-response' };
-      for (const r of list) {
-        if (!r || !wanted.has(r.collection) || !isRecordKey(r.rkey)) continue;
-        if (rctx.recordCount >= MAX_RECORDS) return { records, truncated: true };
-        const record = {
-          uri: `${rctx.space}/${did}/${r.collection}/${r.rkey}`,
-          did,
-          collection: r.collection,
-          rkey: r.rkey,
-          cid: typeof r.cid === 'string' ? r.cid : null,
-          value: r.value && typeof r.value === 'object' && !Array.isArray(r.value) ? r.value : null,
-        };
-        const size = Buffer.byteLength(JSON.stringify(record));
-        if (rctx.recordBytes + size > MAX_RECORD_BYTES) return { records, truncated: true };
-        rctx.recordCount += 1;
-        rctx.recordBytes += size;
-        records.push(record);
-      }
-      const next = typeof res.json.cursor === 'string' && res.json.cursor ? res.json.cursor : null;
-      if (!next || list.length < LIST_RECORDS_LIMIT || next === cursor) return { records };
-      cursor = next;
+      const w = byDid.get(did);
+      records.push(...w.records);
+      const open = w.tasks.filter((t) => !complete(t));
+      const collections = filtered ? open.map((t) => t.collection) : wanted;
+      if (w.failure) failures.push({ did, code: w.failure, collections });
+      else if (open.length) failures.push({ did, code: 'truncated', collections });
     }
+    return { records, failures };
   }
 
   /**
    * Assemble a space: the writer set, then each writer's records of
-   * `collections`, read once per writer and filtered here.
+   * `collections` (see readWriters).
    *   dids         narrows the writers read (never widens the set)
    *   allowWriter  a further filter (a hosted group's current roster)
    *   alsoRead     DIDs read even when not in the writer set (an app-made
    *                group's owner, whose repo holds the published members)
-   * Resolves { space, records, writers, partial, truncated, failures }, or
-   * { space, refused } when the space can't be read.
+   *   deadline     when the read stops (ms on the client's clock; default
+   *                READ_DEADLINE_MS from now). Writers not finished by then
+   *                are named 'timeout' and the rest comes back.
+   *   signal       stops it sooner, the same way
+   * Resolves { space, records, writers, partial, truncated, failures,
+   * writersTruncated }, or { space, refused } when the space can't be read.
+   * `writersTruncated`: the authority listed more writers than are read.
    */
-  async function readSpace(session, userDid, space, { collections, dids = null, allowWriter = null, alsoRead = [] } = {}) {
-    const rctx = { session, userDid, space, out: outbound(), gen: 0, reminted: false, recordCount: 0, recordBytes: 0 };
+  async function readSpace(session, userDid, space, opts = {}) {
+    const { collections, dids = null, allowWriter = null, alsoRead = [] } = opts;
+    const deadline = Number.isFinite(opts.deadline) ? opts.deadline : now() + READ_DEADLINE_MS;
+    const clock = deadlineClock(deadline, { now, external: opts.signal || null });
+    const rctx = {
+      session,
+      userDid,
+      space,
+      out: outbound(clock.signal),
+      reminted: false,
+      expired: clock.expired,
+      left: clock.left,
+      held: 0,
+      progress: 0,
+    };
     try {
       rctx.current = getCredential(session, userDid, space, rctx.out);
       await rctx.current;
@@ -1208,35 +1651,32 @@ function createSpaceClient(deps = {}) {
       if (allowWriter) writers = writers.filter(allowWriter);
       const writerSet = new Set(writers);
       const extra = new Set((alsoRead || []).filter((d) => !allowWriter || allowWriter(d)));
-      const read = dids ? dids.filter((d) => writerSet.has(d) || extra.has(d)) : writers;
-      const wanted = new Set(collections);
+      const read = [...new Set(dids ? dids.filter((d) => writerSet.has(d) || extra.has(d)) : writers)].sort();
+      rctx.wanted = new Set(collections);
 
-      const results = await pooled(read, READ_CONCURRENCY, (did) => writerRecords(rctx, did, wanted));
-      const records = [];
-      const failures = [];
-      let truncated = listed.truncated;
-      for (let i = 0; i < results.length; i++) {
-        const r = results[i];
-        if (r?.error) {
-          if (r.error instanceof SpaceRefusal) throw r.error;
-          failures.push({ did: read[i], code: 'error' });
-          continue;
-        }
-        records.push(...r.records);
-        if (r.truncated) truncated = true;
-        if (r.failure) failures.push({ did: read[i], code: r.failure });
-      }
-      return { space, records, writers, partial: failures.length > 0 || truncated, truncated, failures };
+      const { records, failures } = await readWriters(rctx, read);
+      const truncated = listed.truncated || failures.some((f) => f.code === 'truncated' || f.code === 'budget');
+      return {
+        space,
+        records,
+        writers,
+        partial: failures.length > 0 || truncated,
+        truncated,
+        failures,
+        writersTruncated: listed.truncated,
+      };
     } catch (err) {
       if (err instanceof SpaceRefusal) {
         if (err.refused !== 'scope' && err.refused !== 'unsupported') evictCredentials(userDid, space);
         return { space, refused: err.refused };
       }
       throw err;
+    } finally {
+      clock.dispose();
     }
   }
 
-  return { readSpace, getCredential, evictCredentials, resolvePds, credentialed, listWriters };
+  return { readSpace, getCredential, evictCredentials, resolvePds, authorityGet, credentialedGet, listWriters };
 }
 
 const defaultClient = createSpaceClient();
@@ -1292,6 +1732,22 @@ module.exports = {
   createRateLimiter,
   pooled,
   spacesRefusedKey,
+  restoreWithRetry,
+  // time
+  timeoutReason,
+  anySignal,
+  untilAborted,
+  deadlineClock,
+  OUTBOUND_TIMEOUT_MS,
+  RAW_XRPC_TIMEOUT_MS,
+  READ_DEADLINE_MS,
+  // the read's caps and its failure codes
+  OUTBOUND_BUDGET,
+  OUTBOUND_MAX_BYTES,
+  LIST_RECORDS_LIMIT,
+  MAX_RECORDS,
+  MAX_RECORD_BYTES,
+  READ_FAILURE_CODES,
   // the client
   createSpaceClient,
   readSpace: defaultClient.readSpace,

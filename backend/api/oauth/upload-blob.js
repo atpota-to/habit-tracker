@@ -6,12 +6,14 @@
  * Session failures answer in proxy.js's shape and codes, which the frontend's
  * oauth-client-backend.js#_failure reads: 503 VALIDATION_TRANSIENT_ERROR when
  * the session store couldn't be asked, 401 FRONTEND_SESSION_INVALID for an
- * unknown token, 401 OAUTH_SESSION_MISSING when the PDS grant is dead. Any
+ * unknown token, 401 OAUTH_SESSION_MISSING when the PDS grant is dead (the
+ * session restored as proxy.js does, retrying a miss: lib/restore.js). Any
  * other PDS refusal keeps its own status and XRPC error code.
  */
 
 const oauthClient = require('../../lib/oauth-client');
 const { frontendSessionStore } = require('../../lib/oauth-storage');
+const { restoreSessionWithRetry, MAX_RESTORE_ATTEMPTS } = require('../../lib/restore');
 const { Agent } = require('@atproto/api');
 
 // How long to wait before re-restoring after an "Invalid token", as proxy.js
@@ -110,9 +112,12 @@ module.exports = async (req, res) => {
       });
     }
 
-    // Restore the OAuth session for this user
-    let oauthSession = await oauthClient.restoreSession(userDid);
+    // Restore the OAuth session for this user. One miss is a store blip or a
+    // refresh race as often as a dead grant, so retry it before asking the
+    // person to sign in again.
+    let oauthSession = await restoreSessionWithRetry(oauthClient, userDid, { label: 'UploadBlob' });
     if (!oauthSession) {
+      console.warn(`⚠️ [UploadBlob] OAuth session missing for ${userDid} after ${MAX_RESTORE_ATTEMPTS} attempts`);
       return res.status(401).json({
         success: false,
         error: 'OAuth session not found or expired. Please re-authenticate.',

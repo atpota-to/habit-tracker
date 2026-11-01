@@ -10,11 +10,28 @@
  * and no price id is taken from the client, so only our own plans can be
  * bought here. The DID (and the handle, a display hint) are stamped into Stripe
  * metadata so the webhook can attribute the subscription back to the account.
+ *
+ * One account, one paying subscription: an account whose row tracks an
+ * active Stripe subscription is refused a second one (the app may not know it
+ * pays: its status read can fail, or the webhook land late), and a checkout
+ * for an account Stripe already knows reuses that customer, so Manage reaches
+ * every subscription it has. A row that can't be read refuses checkout too.
+ *
+ * Every answer to a form POST is a 303: to Stripe, or back to the app's
+ * Settings with what went wrong (lib/stripe#supportResponder); a Bearer caller
+ * gets JSON instead.
  */
 
 const config = require('../../lib/config');
 const { frontendSessionStore } = require('../../lib/oauth-storage');
-const { getStripe, priceIdForPlan, PLAN_ENV } = require('../../lib/stripe');
+const {
+  getStripe,
+  getSupporter,
+  priceIdForPlan,
+  supportResponder,
+  PLAN_ENV,
+  SUPPORTER_READ_FAILED,
+} = require('../../lib/stripe');
 
 // A handle is only shown, never used to find the account (the row is keyed by
 // the session's DID), so it is kept when it reads as one and dropped otherwise.
@@ -23,6 +40,10 @@ function cleanHandle(value) {
   const handle = typeof value === 'string' ? value.trim().toLowerCase() : '';
   return handle.length <= 253 && HANDLE_RE.test(handle) ? handle : '';
 }
+
+// A Stripe error naming a customer it no longer has (deleted in the dashboard).
+const isMissingCustomer = (error) =>
+  !!error && error.code === 'resource_missing' && error.param === 'customer';
 
 module.exports = async (req, res) => {
   if (req.method === 'OPTIONS') {
@@ -33,36 +54,53 @@ module.exports = async (req, res) => {
     return res.status(405).json({ error: 'Method not allowed' });
   }
 
+  const body = req.body || {};
+  const plan = typeof body.plan === 'string' && Object.prototype.hasOwnProperty.call(PLAN_ENV, body.plan)
+    ? body.plan
+    : null;
+  const answer = supportResponder(req, res, { frontendUrl: config.frontendUrl, from: 'checkout' });
+  const fail = (status, reason, error) => answer.fail(status, reason, error, { plan });
+
   const stripe = getStripe();
   if (!stripe) {
-    return res.status(503).json({ error: 'Stripe is not configured on this backend.' });
+    return fail(503, 'unavailable', 'Stripe is not configured on this backend.');
   }
 
   try {
-    const body = req.body || {};
-
     const authHeader = req.headers.authorization;
     const token = authHeader && authHeader.startsWith('Bearer ')
       ? authHeader.substring(7)
       : body.session_token;
     if (typeof token !== 'string' || !token) {
-      return res.status(401).json({ error: 'Missing session token' });
+      return fail(401, 'signed_out', 'Missing session token');
     }
     const validation = await frontendSessionStore.validateWithDetails(token);
     if (!validation.userDid) {
       // Couldn't ask is not "signed out".
       if (validation.error) {
-        return res.status(503).json({ error: 'Session validation temporarily unavailable, please retry' });
+        return fail(503, 'unavailable', 'Session validation temporarily unavailable, please retry');
       }
-      return res.status(401).json({ error: 'Invalid or expired session' });
+      return fail(401, 'signed_out', 'Invalid or expired session');
     }
 
-    const plan = typeof body.plan === 'string' && Object.prototype.hasOwnProperty.call(PLAN_ENV, body.plan)
-      ? body.plan
-      : null;
     const priceId = plan ? priceIdForPlan(plan) : null;
     if (!priceId) {
-      return res.status(400).json({ error: 'Unknown or missing plan.' });
+      return fail(400, 'failed', 'Unknown or missing plan.');
+    }
+
+    // What this account already has. Couldn't read it is not "nothing": a
+    // checkout now could be this account's second subscription.
+    let row;
+    try {
+      row = await getSupporter(validation.userDid);
+    } catch (error) {
+      if (error && error.code === SUPPORTER_READ_FAILED) {
+        return fail(503, 'unavailable', 'Supporter status unavailable. Try again.');
+      }
+      throw error;
+    }
+    if (row && row.status === 'active' && row.stripe_subscription) {
+      return answer.already('This account already has an active supporter subscription.');
     }
 
     // Metadata rides on both the session and the subscription so the webhook can
@@ -75,7 +113,7 @@ module.exports = async (req, res) => {
     };
 
     const domain = config.frontendUrl;
-    const session = await stripe.checkout.sessions.create({
+    const params = {
       mode: 'subscription',
       billing_address_collection: 'auto',
       line_items: [{ price: priceId, quantity: 1 }],
@@ -84,11 +122,22 @@ module.exports = async (req, res) => {
       cancel_url: `${domain}/settings?support=cancelled`,
       metadata,
       subscription_data: { metadata },
-    });
+    };
+    let session;
+    if (row && row.stripe_customer) {
+      try {
+        session = await stripe.checkout.sessions.create({ ...params, customer: row.stripe_customer });
+      } catch (error) {
+        // A customer deleted in Stripe: start fresh, as for a new account.
+        if (!isMissingCustomer(error)) throw error;
+        console.warn(`⚠️ Stripe no longer has customer ${row.stripe_customer}; checking out as a new customer.`);
+      }
+    }
+    if (!session) session = await stripe.checkout.sessions.create(params);
 
     res.redirect(303, session.url);
   } catch (error) {
     console.error('❌ Error creating checkout session:', error);
-    res.status(500).json({ success: false, error: error.message });
+    fail(500, 'failed', error.message);
   }
 };

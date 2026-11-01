@@ -90,6 +90,7 @@ async function handler(req, res) {
   const { frontendSessionStore } = require('../../lib/oauth-storage');
   const config = require('../../lib/config');
   const { rawXrpc } = require('../../lib/spaces');
+  const { restoreSessionWithRetry, MAX_RESTORE_ATTEMPTS } = require('../../lib/restore');
 
   try {
     // Get session token from Authorization header
@@ -150,31 +151,9 @@ async function handler(req, res) {
       return res.status(verdict.status).json({ success: false, error: verdict.error, code: verdict.code });
     }
 
-    // Restore the OAuth session with retry.
-    // Multiple concurrent requests can cause refresh token rotation races:
-    // all load the same stale token, one wins the refresh, the rest fail.
-    // A retry after a delay lets us read the winner's fresh tokens from Supabase.
-    const MAX_RESTORE_ATTEMPTS = 3;
-    let oauthSession = null;
-    for (let attempt = 0; attempt < MAX_RESTORE_ATTEMPTS; attempt++) {
-      try {
-        oauthSession = await oauthClient.restoreSession(userDid);
-        if (oauthSession) break;
-        if (attempt < MAX_RESTORE_ATTEMPTS - 1) {
-          const delay = 800 * (attempt + 1);
-          console.log(`🔄 [Proxy] restoreSession returned null (attempt ${attempt + 1}) — retrying in ${delay}ms...`);
-          await new Promise(r => setTimeout(r, delay));
-        }
-      } catch (restoreError) {
-        if (attempt < MAX_RESTORE_ATTEMPTS - 1) {
-          const delay = 800 * (attempt + 1);
-          console.warn(`⚠️ [Proxy] OAuth restore error (attempt ${attempt + 1}): ${restoreError.message} — retrying in ${delay}ms...`);
-          await new Promise(r => setTimeout(r, delay));
-        } else {
-          console.warn(`⚠️ [Proxy] OAuth restore error (final attempt): ${restoreError.message}`);
-        }
-      }
-    }
+    // Restore the OAuth session with retry (lib/restore.js): a refresh-token
+    // rotation race or a session store blip is not a dead grant.
+    let oauthSession = await restoreSessionWithRetry(oauthClient, userDid, { label: 'Proxy' });
 
     if (!oauthSession) {
       console.warn(`⚠️ [Proxy] OAuth session missing for ${userDid} after ${MAX_RESTORE_ATTEMPTS} attempts`);
