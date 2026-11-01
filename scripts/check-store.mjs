@@ -43,7 +43,8 @@
  *   - a write into a group not read yet waits without a read loop, whatever
  *     the read answers (a refusal this build doesn't know, a server that
  *     keeps failing); a held closed-group change isn't told to sign in again;
- *     a listing that came back whole stays ready (wait-1, wait-2, held-1,
+ *     one held for a refused read goes once a read comes back; a listing
+ *     that came back whole stays ready (wait-1, wait-2, held-1, held-2,
  *     listing-1)
  *   - a cut snapshot covers a space tracker it kept no entries of, and a
  *     sweep a later launch inherits waits for a whole read of its space
@@ -1389,6 +1390,32 @@ await group('held-1: a change held because its group is closed to you isn’t to
   ok(sync.held === 1 && sync.heldClosed === 1, `held for a closed group (${sync.held}, ${sync.heldClosed})`)
   ok(words === '1 change can’t be saved: its group isn’t open to you.', `said as such (${words})`)
   ok(S.sync.heldWords(3, 0) === '3 private changes are waiting. Sign in again to save them.' && S.sync.heldWords(3, 1) === '2 private changes are waiting. Sign in again to save them. 1 change can’t be saved: its group isn’t open to you.', 'held for the sign-in: as before; both kinds: both said')
+  S.resetTrackers()
+  S.spaces.resetSpaces()
+})
+await group('held-2: a change held because a group’s read was refused for the host goes once a later read comes back', async () => {
+  const S = await freshStore()
+  const pds = makePds()
+  const G = `at://did:plc:rowan/space/${SPACE_TYPES.group}/3kflaky`
+  const sp = spacePds(pds, [G])
+  const uri = counterIn(sp, G, '3lbflk00001a')
+  let answer = 'unsupported'
+  const client = { agent: pds.agent, session: { did: DID }, capabilities: GROUP_CAPS, readSpace: async () => (answer ? Promise.reject(Object.assign(new Error('Space read refused'), { code: 'SpaceRefused', refused: answer, status: 200 })) : { records: [] }) }
+  localStorage.setItem(`tracker-spaces-support-${DID}`, JSON.stringify({ v: true }))
+  S.initTrackers(pds.agent, DID, 'me.test')
+  S.spaces.initSpaces(client, DID)
+  await sleep(800)
+  await S.stepCounter(S.trackerByUri(uri), 1)
+  await S.flush()
+  await sleep(500)
+  await S.flush()
+  ok(!sp.writes.length && S.sync.getSync().held === 1, `held while its read is refused (${S.sync.getSync().held} held)`)
+  answer = null
+  await S.spaces.confirmSpace(G)
+  await sleep(400)
+  await S.flush()
+  await sleep(400)
+  ok(sp.writes.some((w) => w[0] === 'put' && w[1] === G) && S.sync.getSync().held === 0, `a read that comes back lets it go (${JSON.stringify(sp.writes)})`)
   S.resetTrackers()
   S.spaces.resetSpaces()
 })

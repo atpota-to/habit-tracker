@@ -1118,9 +1118,10 @@ subscribeSpaces(() => {
     releaseHeld((h) => h.why !== 'closed')
   }
   _lastSpaceCaps = caps
-  // A group that read open again lets its held writes go, and writes that
-  // waited for a space's first read go once it has an answer.
-  releaseHeld((h) => h.why === 'closed' && !isSpaceClosed(h.space))
+  // A group that read open again lets its held writes go (those held for a
+  // closed group, or for a read refused for the sign-in or the host), and
+  // writes that waited for a space's first read go once it has an answer.
+  releaseHeld(heldNoLonger)
   if (_waitingSpaces.size && [..._waitingSpaces].some((sp) => spaceWriteState(sp) !== 'unread')) {
     _waitingSpaces.clear()
     scheduleFlush()
@@ -1734,7 +1735,7 @@ function resetRetry() {
 // (unsent, still counted as to sync) while spaceStore#confirmSpace reads it:
 // a cold device never writes into a group it hasn't confirmed. A deletion
 // into a closed group still goes (it tidies your own copy there).
-const _heldSpaceOps = new Map() // op key -> { id, why: 'caps' | 'closed', space }
+const _heldSpaceOps = new Map() // op key -> { id, why: 'caps' | 'closed' | 'read', space }
 // The spaces with ops waiting on their first read this session.
 const _waitingSpaces = new Set()
 // A sign-in that doesn't cover the write, or a host (or this app's server)
@@ -1746,6 +1747,10 @@ function holdsSpaceOp(e) {
   return HELD_SPACE_CODES.has(e.code) || e.status === 501 || (e.status === 403 && /missing required scope/i.test(String(e.message || '')))
 }
 const isHeld = (op) => _heldSpaceOps.get(op.key)?.id === op.id
+// A hold whose reason a later read took away: 'closed' once the group isn't
+// closed to you, 'read' (this session's read of the space was refused for
+// the sign-in or the host) once a read of it says otherwise.
+const heldNoLonger = (h) => (h.why === 'closed' && !isSpaceClosed(h.space)) || (h.why === 'read' && spaceWriteState(h.space) !== 'held')
 // The ops waiting to sync, less the held ones (they're said apart).
 const pendingCount = (n) => Math.max(0, (Number(n) || 0) - _heldSpaceOps.size)
 // The held counts as syncStore takes them: `held` all of them (heldWords),
@@ -1782,7 +1787,7 @@ async function _drainOutbox() {
   // A held op that was replaced (a newer edit under its key) or went is
   // held no longer: the newer one is tried once.
   const live = new Map(ops.map((o) => [o.key, o.id]))
-  for (const [key, h] of _heldSpaceOps) if (live.get(key) !== h.id || (h.why === 'closed' && !isSpaceClosed(h.space))) _heldSpaceOps.delete(key)
+  for (const [key, h] of _heldSpaceOps) if (live.get(key) !== h.id || heldNoLonger(h)) _heldSpaceOps.delete(key)
   _waitingSpaces.clear()
   setSync({ pending: pendingCount(ops.length), ...heldSync(), syncing: ops.length > _heldSpaceOps.size, online: true })
   let reload = false
@@ -1832,7 +1837,7 @@ async function _drainOutbox() {
         continue
       }
       if (ws === 'held') {
-        hold(op)
+        hold(op, 'read')
         continue
       }
       if (ws === 'unread') {
