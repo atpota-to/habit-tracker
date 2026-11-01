@@ -27,6 +27,17 @@
 const Stripe = require('stripe');
 const { getSupabaseClient } = require('./supabase');
 
+// How long one Stripe request may go without a byte before it is given up
+// on, and how many times one that fails to connect, times out or gets a 5xx
+// or 409 is tried again (stripe-node waits 0.5 s to 1 s first, or what a
+// Retry-After asks, up to 60 s). stripe-node's own defaults, 80 s and 2, are
+// longer than a whole function (vercel.json gives these 30 s); with these one
+// call takes about 17 s at most, unless Stripe asks for a longer wait.
+// Checkout can make several in a row, so the form endpoints also answer by
+// SUPPORT_ANSWER_BY_MS whatever is still going on (answerInTime).
+const STRIPE_TIMEOUT_MS = 8_000;
+const STRIPE_NETWORK_RETRIES = 1;
+
 let stripeClient = null;
 
 /** Lazily construct the Stripe client. Returns null if unconfigured. */
@@ -37,7 +48,7 @@ function getStripe() {
     console.warn('⚠️ STRIPE_SECRET_KEY not set — Stripe support endpoints disabled.');
     return null;
   }
-  stripeClient = Stripe(key);
+  stripeClient = Stripe(key, { timeout: STRIPE_TIMEOUT_MS, maxNetworkRetries: STRIPE_NETWORK_RETRIES });
   return stripeClient;
 }
 
@@ -394,17 +405,80 @@ function supportReturnUrl(frontendUrl, { support = 'error', reason, from, plan }
 function supportResponder(req, res, { frontendUrl, from }) {
   const authHeader = req.headers && req.headers.authorization;
   const bearer = typeof authHeader === 'string' && authHeader.startsWith('Bearer ');
+  // One answer per request: whichever comes first (the work's, or
+  // answerInTime's when the work is late) is sent, and any after it is dropped.
+  let answered = false;
+  const once = (send) => {
+    if (answered) return undefined;
+    answered = true;
+    return send();
+  };
   return {
     bearer,
+    get answered() {
+      return answered;
+    },
+    /** On to Stripe (a hosted checkout or the billing portal). */
+    go(url) {
+      return once(() => res.redirect(303, url));
+    },
     fail(status, reason, error, { plan } = {}) {
-      if (bearer) return res.status(status).json({ success: false, error, code: reason });
-      return res.redirect(303, supportReturnUrl(frontendUrl, { reason, from, plan }));
+      return once(() => {
+        if (bearer) return res.status(status).json({ success: false, error, code: reason });
+        return res.redirect(303, supportReturnUrl(frontendUrl, { reason, from, plan }));
+      });
     },
     already(error) {
-      if (bearer) return res.status(409).json({ success: false, error, code: 'already_supporter' });
-      return res.redirect(303, supportReturnUrl(frontendUrl, { support: 'already', from }));
+      return once(() => {
+        if (bearer) return res.status(409).json({ success: false, error, code: 'already_supporter' });
+        return res.redirect(303, supportReturnUrl(frontendUrl, { support: 'already', from }));
+      });
     },
   };
+}
+
+// A supporter form endpoint answers within this long of the request coming
+// in, under the function's 30 s (vercel.json): a Stripe or Supabase call
+// still going then is left to finish on its own.
+const SUPPORT_ANSWER_BY_MS = 25_000;
+// What the check script shortens (backend/scripts/check-stripe.mjs).
+const supportTiming = { answerByMs: SUPPORT_ANSWER_BY_MS };
+
+/**
+ * Run an endpoint's `work` (which answers through `answer`, a
+ * supportResponder), and answer 503 `unavailable` for it if it hasn't by
+ * supportTiming.answerByMs: a 303 back to Settings for a form POST, so the
+ * browser is never left on an error page the platform drew. Nothing late can
+ * hand anything out: an answer the work gives after that is dropped, and a
+ * checkout it goes on to open is never sent to the browser (recorded or not,
+ * the account's next checkout expires it, settlePriorCheckout).
+ */
+async function answerInTime(answer, work, { plan } = {}) {
+  let timer;
+  const late = new Promise((resolve) => {
+    timer = setTimeout(resolve, supportTiming.answerByMs, 'late');
+    timer.unref?.();
+  });
+  try {
+    // `work` answers its own failures; one that throws anyway answers 500.
+    const done = Promise.resolve()
+      .then(work)
+      .then(
+        () => 'done',
+        (error) => {
+          console.error('❌ [Support] Error:', error);
+          answer.fail(500, 'failed', error && error.message, { plan });
+          return 'done';
+        }
+      );
+    const first = await Promise.race([done, late]);
+    if (first === 'late' && !answer.answered) {
+      console.warn(`⚠️ [Support] no answer from Stripe or Supabase within ${supportTiming.answerByMs} ms; answering unavailable`);
+      answer.fail(503, 'unavailable', 'Stripe did not answer in time. Try again.', { plan });
+    }
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 /**
@@ -446,6 +520,11 @@ module.exports = {
   previousPrices,
   supportReturnUrl,
   supportResponder,
+  answerInTime,
+  supportTiming,
+  STRIPE_TIMEOUT_MS,
+  STRIPE_NETWORK_RETRIES,
+  SUPPORT_ANSWER_BY_MS,
   subscriptionStillPaying,
   settlePriorCheckout,
   recordCheckoutSession,

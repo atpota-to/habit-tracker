@@ -25,7 +25,8 @@
  *     Atproto-Space-Want-Mac header, after the writer-set checks (B11)
  *   - the proxy: clearRecords' 55 s inside the proxy's 60 s (vercel.json),
  *     and the one restore helper (lib/restore.js) telling a missing session
- *     from one that couldn't be read, in the proxy too (B12, B13)
+ *     from one that couldn't be read, in the proxy too (B12, B13); its
+ *     answer-by time bounding both restores and every space call (B3)
  *   - lib/config.js's SPACE_COLLECTIONS copy against lexicons/*.json
  *   - the outbound host rules (URLs, addresses, DID documents, GROUP_HOSTS)
  *   - the proxy's allow-list and its refusals (review finding proxy-1)
@@ -1748,7 +1749,8 @@ await group('the proxy: clearRecords\' time, and the restore (B12, B13)', async 
   put('lib/oauth-client.js', {
     async restoreSession(did, opts) {
       restoreOpts.push(opts);
-      const x = script.shift();
+      let x = script.shift();
+      if (typeof x === 'function') x = x(); // a restore that takes time on the clock below
       if (x instanceof Error) throw x;
       return x ?? null;
     },
@@ -1798,6 +1800,58 @@ await group('the proxy: clearRecords\' time, and the restore (B12, B13)', async 
   script = [session, null, null, null];
   r = await call('com.atproto.space.putRecord', write);
   eq([r.status, r.body?.code], [401, 'OAUTH_SESSION_MISSING'], 'an Invalid token whose fresh restore finds nothing: the grant is dead, sign in again');
+
+  // B3: the answer-by time bounds the restores and every space call, on a
+  // clock the restores move (`took` ms each).
+  const clock = { t: 0 };
+  if (proxy.deps) proxy.deps.now = () => clock.t;
+  const took = (ms, value) => () => ((clock.t += ms), value);
+  const fresh = () => {
+    clock.t = 0;
+    calls.length = 0;
+    restoreOpts.length = 0;
+  };
+  rawImpl = async () => ({ data: {} });
+  fresh();
+  script = [took(20_000, session)];
+  r = await call('com.atproto.space.clearRecords', clear);
+  eq([r.status, calls[0]?.timeoutMs], [200, 38_000], 'after a 20 s restore, clearRecords gets the 38 s left before the answer-by time');
+  fresh();
+  script = [took(57_500, session)];
+  r = await call('com.atproto.space.putRecord', write);
+  eq([r.status, r.body?.code, calls.length], [503, 'VALIDATION_TRANSIENT_ERROR', 0], 'a restore that leaves under a second: no space call is made, 503 to try again (B3)');
+  fresh();
+  script = [took(56_500, null), session];
+  r = await call('com.atproto.space.putRecord', write);
+  eq([r.status, r.body?.code, restoreOpts.length, calls.length], [503, 'VALIDATION_TRANSIENT_ERROR', 1, 0], 'an empty restore with no time for the wait and another try: 503 at once, not a call made at the edge (B3: the restore has the deadline)');
+  rawImpl = async () => {
+    throw Object.assign(new Error('Invalid token'), { status: 401, error: 'InvalidToken' });
+  };
+  fresh();
+  script = [session, took(56_000, null), session];
+  r = await call('com.atproto.space.putRecord', write);
+  eq([r.status, r.body?.code, restoreOpts.length], [503, 'VALIDATION_TRANSIENT_ERROR', 2], 'an Invalid token whose fresh restore runs late: 503 to try again, never a dead grant and a sign-out (B3: the fresh restore has the deadline too)');
+  // verify:be6: the 1.2 s wait before the fresh restore takes time too. An
+  // Invalid token with 1.5 s left (after a 56.5 s restore) must not start a
+  // fresh restore 0.3 s before the answer-by time, whose one try (3 s here)
+  // would end past the function's 60 s.
+  const keepSleep = proxy.deps?.sleep;
+  if (proxy.deps) proxy.deps.sleep = async (ms) => {
+    clock.t += ms;
+  };
+  fresh();
+  script = [took(56_500, session), took(3_000, session)];
+  r = await call('com.atproto.space.putRecord', write);
+  eq([r.status, r.body?.code, restoreOpts.length, calls.length, clock.t <= (proxy.ANSWER_BY_MS || 58_000)], [503, 'VALIDATION_TRANSIENT_ERROR', 1, 1, true], `an Invalid token too near the answer-by time: no wait and fresh restore started, 503 by ${proxy.ANSWER_BY_MS} ms (answered at ${clock.t} ms)`);
+  fresh();
+  script = [took(50_000, session), took(1_000, session)];
+  r = await call('com.atproto.space.putRecord', write);
+  eq([r.status, r.body?.code, restoreOpts.length, calls.length], [401, 'OAUTH_SESSION_MISSING', 2, 2], 'with the time for it, the wait and the fresh restore still run, and a second Invalid token is a dead grant (a guard)');
+  if (proxy.deps) proxy.deps.sleep = keepSleep;
+  rawImpl = async () => ({ data: {} });
+  ok(typeof proxy.MIN_CALL_MS === 'number' && proxy.MIN_CALL_MS >= 1_000 && proxy.ANSWER_BY_MS < 60_000, `a space call needs ${proxy.MIN_CALL_MS} ms left before ${proxy.ANSWER_BY_MS} ms`);
+  const src = readFileSync(join(BACKEND, 'api', 'oauth', 'proxy.js'), 'utf8');
+  ok(!/every call is given up/i.test(src) && /every space call is given up/i.test(src), 'proxy.js says what the answer-by time bounds: every space call, not every call');
 
   if (proxy.deps && keepDeps) Object.assign(proxy.deps, keepDeps);
   for (const [rel, m] of Object.entries(saved)) {

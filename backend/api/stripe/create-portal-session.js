@@ -6,12 +6,14 @@
  * 303-redirects to the hosted billing portal. The frontend submits this as a
  * form POST so the browser follows the redirect; every other answer to a form
  * POST is a 303 back to the app's Settings with what went wrong
- * (lib/stripe#supportResponder), and a Bearer caller gets JSON instead.
+ * (lib/stripe#supportResponder), and a Bearer caller gets JSON instead. It
+ * goes out within 25 s (lib/stripe#answerInTime) even when Stripe or Supabase
+ * hangs: then it is `unavailable`.
  */
 
 const config = require('../../lib/config');
 const { frontendSessionStore } = require('../../lib/oauth-storage');
-const { getStripe, getSupporter, supportResponder, SUPPORTER_READ_FAILED } = require('../../lib/stripe');
+const { answerInTime, getStripe, getSupporter, supportResponder, SUPPORTER_READ_FAILED } = require('../../lib/stripe');
 
 module.exports = async (req, res) => {
   if (req.method === 'OPTIONS') {
@@ -22,13 +24,19 @@ module.exports = async (req, res) => {
     return res.status(405).json({ error: 'Method not allowed' });
   }
 
-  const { fail } = supportResponder(req, res, { frontendUrl: config.frontendUrl, from: 'manage' });
+  const answer = supportResponder(req, res, { frontendUrl: config.frontendUrl, from: 'manage' });
+  const { fail } = answer;
 
   const stripe = getStripe();
   if (!stripe) {
     return fail(503, 'unavailable', 'Stripe is not configured on this backend.');
   }
 
+  await answerInTime(answer, () => portal(req, stripe, answer));
+};
+
+async function portal(req, stripe, answer) {
+  const { fail } = answer;
   try {
     // Accept the token from the Authorization header or a form field (form POSTs
     // can't set headers, so the frontend passes it in the body).
@@ -68,9 +76,9 @@ module.exports = async (req, res) => {
       return_url: `${config.frontendUrl}/settings`,
     });
 
-    res.redirect(303, portalSession.url);
+    answer.go(portalSession.url);
   } catch (error) {
     console.error('❌ Error creating portal session:', error);
     fail(500, 'failed', error.message);
   }
-};
+}

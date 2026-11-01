@@ -19,12 +19,21 @@
  *
  * The OAuth session is restored through lib/restore.js (three tries): 401
  * OAUTH_SESSION_MISSING when there is none, 503 VALIDATION_TRANSIENT_ERROR
- * when it couldn't be read just now (never a sign-out).
+ * when it couldn't be read just now (never a sign-out). Both restores (the
+ * first, and the fresh one after an "Invalid token") have ANSWER_BY_MS as
+ * their deadline: a wait between tries that wouldn't leave time to answer
+ * isn't started, and that answers the 503. So is the fresh one itself: the
+ * 1.2 s wait before it starts only with RESTORE_MIN_LEFT_MS still to go after
+ * it, else the "Invalid token" answers the 503.
  *
  * A space call to the user's PDS has 20 s (lib/spaces.js#rawXrpc), and
  * com.atproto.space.clearRecords 55 s (`spaceCallTimeoutMs`): this function
- * has 60 s (vercel.json), and every call is given up on by ANSWER_BY_MS after
- * the request came in, so an answer goes out before the platform stops it.
+ * has 60 s (vercel.json), and every space call is given up on by ANSWER_BY_MS
+ * after the request came in, so an answer goes out before the platform stops
+ * it. A space call left less than MIN_CALL_MS (a slow restore ran long) isn't
+ * made: that answers 503 VALIDATION_TRANSIENT_ERROR, to try again. A restore
+ * try itself, and an Agent call (the repo methods, getProfile), has no
+ * timeout of its own here.
  *
  * `checkProxyCall` and `spaceCallTimeoutMs` are pure and exported for
  * backend/scripts/check-spaces.mjs; this file's other requires are lazy so the
@@ -32,7 +41,7 @@
  */
 
 const { checkSpaceCall, isSpaceNsid, rawXrpc, RAW_XRPC_TIMEOUT_MS } = require('../../lib/spaces');
-const { restoreWithRetry, restorerFor, transientBody, TRANSIENT_MESSAGE } = require('../../lib/restore');
+const { restoreWithRetry, restorerFor, transientBody, TRANSIENT_MESSAGE, RESTORE_MIN_LEFT_MS } = require('../../lib/restore');
 
 // How long a space call may wait on the user's PDS: rawXrpc's 20 s, except
 // com.atproto.space.clearRecords (Delete what I wrote: every record of yours
@@ -40,10 +49,15 @@ const { restoreWithRetry, restorerFor, transientBody, TRANSIENT_MESSAGE } = requ
 // browser waits up to 120 s for, oauth-client-backend.js
 // CLEAR_RECORDS_TIMEOUT_MS).
 const SPACE_CALL_TIMEOUT_MS = Object.freeze({ 'com.atproto.space.clearRecords': 55_000 });
-// Every call is given up on this long after the request came in, under the
-// function's 60 s (vercel.json), so the answer still goes out.
+// Every space call is given up on this long after the request came in, under
+// the function's 60 s (vercel.json), so the answer still goes out; the
+// restores take it as their deadline.
 const ANSWER_BY_MS = 58_000;
+// A space call is made only with at least this long to go before ANSWER_BY_MS.
 const MIN_CALL_MS = 1_000;
+// The wait before the fresh restore after an "Invalid token" (a rotation race:
+// the winner's tokens land in the store meanwhile).
+const TOKEN_RETRY_WAIT_MS = 1_200;
 
 /** Pure: the timeout for a space call to the user's PDS, with `leftMs` to go before ANSWER_BY_MS. */
 function spaceCallTimeoutMs(nsid, leftMs = Infinity) {
@@ -188,7 +202,7 @@ async function handler(req, res) {
     // rotation race or a session store blip is not a dead grant, and a
     // restore that couldn't be read is not a missing one.
     const restore = restorerFor(oauthClient, userDid);
-    const restored = await restoreWithRetry(restore, { label: 'Proxy', sleep: deps.sleep });
+    const restored = await restoreWithRetry(restore, { label: 'Proxy', sleep: deps.sleep, deadline: answerBy, now: deps.now });
     if (restored.transient) {
       console.warn(`⚠️ [Proxy] OAuth session for ${userDid} couldn't be restored just now`);
       return res.status(503).json(transientBody());
@@ -248,11 +262,14 @@ async function handler(req, res) {
       // which applies the DPoP-bound access token and resolves the user's PDS.
       // Space methods are never AppView-proxied.
       if (verdict.kind === 'space') {
+        const leftMs = answerBy - deps.now();
+        // Too little time left to make the call and answer: try again later.
+        if (leftMs < MIN_CALL_MS) throw Object.assign(new Error(TRANSIENT_MESSAGE), { transient: true });
         return deps.rawXrpc(session, xrpcMethod, {
           method: req.method,
           params: queryParams,
           body: requestBody,
-          timeoutMs: spaceCallTimeoutMs(xrpcMethod, answerBy - deps.now()),
+          timeoutMs: spaceCallTimeoutMs(xrpcMethod, leftMs),
         });
       }
 
@@ -280,9 +297,14 @@ async function handler(req, res) {
             xrpcError.error === 'InvalidToken';
 
           if (isInvalidToken && xrpcAttempt < MAX_XRPC_ATTEMPTS - 1) {
+            // The wait and a fresh restore try must fit before ANSWER_BY_MS,
+            // as restoreWithRetry asks of its own waits: too late, try again.
+            if (answerBy - deps.now() < TOKEN_RETRY_WAIT_MS + RESTORE_MIN_LEFT_MS) {
+              throw Object.assign(new Error(TRANSIENT_MESSAGE), { transient: true });
+            }
             console.warn(`⚠️ [Proxy] "Invalid token" for ${xrpcMethod} — likely token rotation race, re-restoring session...`);
-            await deps.sleep(1200);
-            const again = await restoreWithRetry(restore, { fresh: true, label: 'Proxy', sleep: deps.sleep });
+            await deps.sleep(TOKEN_RETRY_WAIT_MS);
+            const again = await restoreWithRetry(restore, { fresh: true, label: 'Proxy', sleep: deps.sleep, deadline: answerBy, now: deps.now });
             if (again.session) {
               oauthSession = again.session;
               console.log(`🔄 [Proxy] Got fresh session for retry`);
@@ -370,4 +392,6 @@ module.exports.AGENT_METHODS = AGENT_METHODS;
 module.exports.spaceCallTimeoutMs = spaceCallTimeoutMs;
 module.exports.SPACE_CALL_TIMEOUT_MS = SPACE_CALL_TIMEOUT_MS;
 module.exports.ANSWER_BY_MS = ANSWER_BY_MS;
+module.exports.MIN_CALL_MS = MIN_CALL_MS;
+module.exports.TOKEN_RETRY_WAIT_MS = TOKEN_RETRY_WAIT_MS;
 module.exports.deps = deps;

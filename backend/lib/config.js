@@ -112,9 +112,10 @@ function buildOAuthScope({ spacesEnabled, mode, groupHosts, spaces = 'on' } = {}
   return [BASE_OAUTH_SCOPE, ...buildSpaceScopes({ mode, groupHosts })].join(' ');
 }
 
-// ─── outbound host rules (spaces and group hosts) ────────────────────────────
+// ─── outbound host rules (spaces, group hosts, reminders) ────────────────────
 // Every host the backend calls on a user's behalf for spaces (an authority's
-// PDS, a writer's PDS, a DID document's host, a group host) has to pass these:
+// PDS, a writer's PDS, a DID document's host, a group host) and for reminders
+// (lib/push.js: the DID document's host, the PDS it names) has to pass these:
 // https, the default port, a DNS name (no IP literal) that isn't local. The
 // check against what the name resolves to lives in lib/spaces.js#safeFetch.
 // SPACES_ALLOW_INSECURE_HOSTS=true lifts them for local development only, and
@@ -228,9 +229,14 @@ class Config {
     this.spaceScopesMode = SPACE_SCOPES_MODE;
     this.groupHosts = GROUP_HOSTS;
     this.spacesAllowInsecureHosts = SPACES_ALLOW_INSECURE_HOSTS;
-    // The PLC directory that resolves a did:plc for spaces (the same variable
-    // lib/push.js reads).
+    // The PLC directory that resolves a did:plc, for spaces and for reminders
+    // (lib/push.js).
     this.plcUrl = (process.env.PLC_URL || 'https://plc.directory').replace(/\/+$/, '');
+    if (!outboundUrl(this.plcUrl, { allowInsecure: this.spacesAllowInsecureHosts })) {
+      // Every did:plc read (spaces, reminders) goes through the outbound host
+      // rules, so a PLC_URL they refuse turns all of them off without a word.
+      console.warn('⚠️ PLC_URL fails the outbound host rules (https, default port, a public name), so no did:plc can be resolved');
+    }
     this.appName = APP_NAME;
 
     // OAuth configuration (default a missing scheme to https://)

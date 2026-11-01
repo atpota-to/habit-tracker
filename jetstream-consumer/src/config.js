@@ -15,6 +15,8 @@ function bool(name, def) {
   return ['1', 'true', 'yes', 'on'].includes(v.toLowerCase());
 }
 
+const IS_PRODUCTION = (process.env.NODE_ENV || 'development') === 'production';
+
 const DEFAULT_HOSTS = ['jetstream2.us-west.bsky.network', 'jetstream1.us-west.bsky.network'];
 function parseHosts() {
   if (process.env.JETSTREAM_HOSTS) {
@@ -100,6 +102,30 @@ export const config = {
   // still active as far as this process knows and its inactive row is there.
   readBackRecheckMs: int('READBACK_RECHECK_MS', 10 * 60 * 1000),
   readBackRecheckRounds: int('READBACK_RECHECK_ROUNDS', 6),
+  // At most this many read-backs run at once (each lists every collection of
+  // a repo); the rest wait their turn, holding their event. The sweep below
+  // asks at most this many hosts at once too.
+  readBackConcurrency: Math.max(1, int('READBACK_CONCURRENCY', 4)),
+  // One read-back attempt lists the repo for at most this long (then the
+  // collections not read count as failed and the attempt is tried again), so
+  // a PDS that pages forever, or very slowly, can't hold one of those slots
+  // for good. backfill.js has no such limit.
+  readBackAttemptMs: Math.max(1000, int('READBACK_ATTEMPT_MS', 10 * 60 * 1000)),
+  // The sweep (accounts.js): a minute after start and this often after (0:
+  // never), the remembered deactivated accounts are asked about at their own
+  // PDS (com.atproto.sync.getRepoStatus), at most inactiveSweepMax a sweep,
+  // and the ones active there are read back, so a restart (which forgets the
+  // later rounds) or an activation the firehose never delivered doesn't leave
+  // an account purged.
+  inactiveSweepMs: int('INACTIVE_SWEEP_MS', 6 * 60 * 60 * 1000),
+  inactiveSweepMax: Math.max(1, int('INACTIVE_SWEEP_MAX', 500)),
+  // The host rules for read-backs, backfill.js, the sweep and handle checks
+  // (outbound.js): https, the default port, a public DNS name. True lifts them
+  // for a local PDS (http, a port, localhost, private addresses): development
+  // only, so it is ignored in production (outbound.js says so), as the
+  // backend ignores SPACES_ALLOW_INSECURE_HOSTS.
+  allowInsecureRepoHosts: bool('ALLOW_INSECURE_REPO_HOSTS', false) && !IS_PRODUCTION,
+  insecureRepoHostsIgnored: bool('ALLOW_INSECURE_REPO_HOSTS', false) && IS_PRODUCTION,
 
   // Reconnect backoff for the websocket.
   reconnectBaseMs: int('RECONNECT_BASE_MS', 1000),

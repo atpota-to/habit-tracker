@@ -24,7 +24,9 @@
 // trackerapp_inactive_accounts) is restored as the read-back does it
 // (repo.js#backfillRepo): its rows at their own time, then that row cleared. Run
 // alongside the live consumer, a record deleted while its repo is being read
-// can come back; run it again (or let the next delete commit settle it).
+// can come back; run it again (or let the next delete commit settle it). A
+// repo whose DID document names a host the host rules refuse (outbound.js:
+// not https on a public DNS name) is skipped with that error.
 
 import { createClient } from '@supabase/supabase-js';
 import { config, assertConfig } from './config.js';

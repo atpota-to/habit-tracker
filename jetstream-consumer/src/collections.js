@@ -51,10 +51,10 @@ const sourceCols = (record) => ({
 
 export const COLLECTIONS = [
   // ---------------------------------------------------------------------------
-  // Trackers (5 substrates) -> tracker_records  [one table, filter by `collection`]
+  // Trackers (6 substrates) -> tracker_records  [one table, filter by `collection`]
   // The substrate×input×goal recut: number (absorbs habit/target/average), time
   // (start/stop clock sessions), list (absorbs logbook), dataset (new,
-  // structured multi-field), project. ALL
+  // structured multi-field), game (scorecard matches), project. ALL
   // visibilities are indexed; `visibility` is a discoverability flag the app
   // applies at the surface (feed/profile), not an ingest filter. A small common
   // scalar set (name/description/color/icon/visibility/archived_at) is promoted;
@@ -208,7 +208,7 @@ export const COLLECTIONS = [
   // A datapoint on a date for a NUMBER tracker (deterministic day rkey, one per
   // day), or one timestamped TIME session / LIST page / DATASET row (TID rkey,
   // many per day). `tracker_kind` now carries the SUBSTRATE (number|time|list|
-  // dataset). Time sessions carry the duration in whole seconds as value (plus
+  // dataset|game). Time sessions carry the duration in whole seconds as value (plus
   // startedAt/endedAt, promoted below); list pages set value=1 (uniform count/
   // streak math); dataset rows OMIT value (null here) and carry their data in
   // `fields` (#fieldValue[]). `choice` holds a choice-list label OR a time

@@ -1,7 +1,8 @@
 // The consumer's tests: `npm test` (node --test). Each finding the review
 // confirmed in the consumer has a test here that fails on the code it found
 // and passes now. No network: Supabase is test/fakeSupabase.js, the PLC
-// directory and handle hosts are a stubbed fetch, DNS a stubbed lookup.
+// directory, PDSes and handle hosts are a stubbed fetch, DNS (TXT records,
+// and the addresses the host rules check) stubbed lookups.
 import { test, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtempSync, readFileSync, existsSync } from 'node:fs';
@@ -30,28 +31,46 @@ const accounts = await import('../src/accounts.js');
 const accountState = await import('../src/accountState.js');
 const { restoredAt } = await import('../src/ingest.js');
 const repo = await import('../src/repo.js');
+const outbound = await import('../src/outbound.js');
 
 const NS = 'to.atpota.tracker';
 const def = (c) => BY_NSID.get(`${NS}.${c}`);
 const TABLES = ['trackerapp_tracker_records', 'trackerapp_entry_records', 'trackerapp_like_records', 'trackerapp_follow_records', 'trackerapp_block_records', 'trackerapp_challenge_records', 'trackerapp_comment_records', 'trackerapp_notifications', 'trackerapp_inactive_accounts'];
 
 // The network: PLC documents by DID, well-known answers by handle, delays by
-// DID, and repos on https://pds.test (net.repo()).
-const net = { docs: new Map(), wellKnown: new Map(), delay: new Map(), repos: new Map() };
+// DID, repos on https://pds.test (net.repo()), the addresses each host name
+// resolves to (a public one unless named here), and every request made.
+const net = { docs: new Map(), wellKnown: new Map(), delay: new Map(), repos: new Map(), addresses: new Map(), requests: [] };
 const PDS_DOC = { service: [{ id: '#atproto_pds', type: 'AtprotoPersonalDataServer', serviceEndpoint: 'https://pds.test' }] };
-/** A repo on the fake PDS: `records` by collection; `revFails` getLatestCommit calls fail first; `gates` hold a collection's listing. */
-net.repo = (did, records, { rev = '3zz', revFails = 0 } = {}) => {
+/**
+ * A repo on the fake PDS: `records` by collection; `revFails` getLatestCommit
+ * calls fail first; `gates` hold a collection's listing; `active`/`status`
+ * are what getRepoStatus answers (`statusFails` such calls fail first).
+ */
+net.repo = (did, records, { rev = '3zz', revFails = 0, active = true, status, statusFails = 0 } = {}) => {
   net.docs.set(did, PDS_DOC);
-  const r = { rev, revFails, records, gates: new Map(), revCalls: 0 };
+  const r = { rev, revFails, records, gates: new Map(), revCalls: 0, active, status, statusFails, statusCalls: 0 };
   net.repos.set(did, r);
   return r;
 };
-globalThis.fetch = async (url) => {
+outbound._setAddressLookup(async (host) => net.addresses.get(host) ?? ['93.184.215.14']);
+globalThis.fetch = async (url, init = {}) => {
   const u = new URL(String(url));
+  net.requests.push({ host: u.host, path: u.pathname, redirect: init.redirect });
   const body = (b, status = 200) => new Response(typeof b === 'string' ? b : JSON.stringify(b), { status });
   if (u.host === 'pds.test') {
     const r = net.repos.get(u.searchParams.get('did') || u.searchParams.get('repo'));
     if (!r) return body({ error: 'RepoNotFound' }, 400);
+    if (u.pathname === '/xrpc/com.atproto.sync.getRepoStatus') {
+      r.statusCalls++;
+      if (r.gates.has('getRepoStatus')) await r.gates.get('getRepoStatus');
+      if (r.statusFails > 0) {
+        r.statusFails--;
+        return body({ error: 'InternalServerError' }, 500);
+      }
+      const did = u.searchParams.get('did');
+      return body(r.active ? { did, active: true, rev: r.rev } : { did, active: false, ...(r.status ? { status: r.status } : {}) });
+    }
     if (u.pathname === '/xrpc/com.atproto.sync.getLatestCommit') {
       r.revCalls++;
       if (r.revFails > 0) {
@@ -97,6 +116,9 @@ beforeEach(async () => {
   net.wellKnown.clear();
   net.delay.clear();
   net.repos.clear();
+  net.addresses.clear();
+  net.requests.length = 0;
+  outbound._setAddressLookup(async (host) => net.addresses.get(host) ?? ['93.184.215.14']);
 });
 
 const commit = (collection, operation, rkey, record, rev) => ({ collection: `${NS}.${collection}`, operation, rkey, record, cid: 'bafy', rev });
@@ -845,6 +867,255 @@ test('B16 verifier: a later round’s row enqueued while the live write’s flus
   await db.stopWriter({ deadlineMs: 50 });
 });
 
+// ---- C1: the host rules for read-backs --------------------------------------------
+
+test('C1: a read-back asks nothing of a DID document’s host or PDS that isn’t https on a public name, and follows no redirect', async () => {
+  const s = 'at://did:plc:bob/to.atpota.tracker.entry/e1';
+  // Each account's DID document names a PDS the consumer mustn't call: the
+  // cloud metadata address, loopback with a port, a local name, and a public
+  // looking name that resolves to a private address.
+  const pdses = {
+    'did:plc:metadata': 'http://169.254.169.254',
+    'did:plc:loopback': 'https://127.0.0.1:2583',
+    'did:plc:localname': 'https://pds.internal',
+    'did:plc:rebound': 'https://pds.sneaky.example',
+  };
+  net.addresses.set('pds.sneaky.example', ['10.0.0.7']);
+  // And a did:web account whose own host resolves to a private address.
+  net.addresses.set('intranet.corp.example', ['192.168.0.4']);
+  const dids = [...Object.keys(pdses), 'did:web:intranet.corp.example'];
+  for (const did of dids) {
+    await ingestCommit(def('like'), did, commit('like', 'create', 'L1', like(s), '3c1'));
+    await flushAll();
+    await purged(did, 'deactivated', at(1));
+  }
+  for (const [did, endpoint] of Object.entries(pdses)) net.docs.set(did, { service: [{ id: '#atproto_pds', type: 'AtprotoPersonalDataServer', serviceEndpoint: endpoint }] });
+  // One account on a public PDS, read back as before.
+  const fine = 'did:plc:fine';
+  await ingestCommit(def('like'), fine, commit('like', 'create', 'L1', like(s), '3c1'));
+  await flushAll();
+  await purged(fine, 'deactivated', at(1));
+  net.repo(fine, { [`${NS}.like`]: [['L1', like(s)]] });
+  for (const did of [...dids, fine]) accounts.onAccount({ did, active: true, time: at(2) });
+  for (let i = 0; i < 3; i++) {
+    await accounts.checkReactivated(); // six accounts, four at a time
+    await accounts._readBacksDone();
+  }
+  const called = new Set(net.requests.map((r) => r.host));
+  for (const h of ['169.254.169.254', '127.0.0.1:2583', 'pds.internal', 'pds.sneaky.example', 'intranet.corp.example']) assert.equal(called.has(h), false, `${h} is not called`);
+  assert.deepEqual(inactiveRows().map((r) => r.did).sort(), [...dids].sort(), 'not read back, so still remembered');
+  assert.equal(sb.rows('trackerapp_like_records').filter((r) => r.did === fine).length, 1, 'the account on a public PDS is read back');
+  assert.ok(net.requests.length && net.requests.every((r) => r.redirect === 'manual'), 'no request follows a redirect');
+  // backfill.js resolves through the same rules.
+  await assert.rejects(repo.backfillRepo('did:plc:metadata'), /host rules/);
+  assert.equal(new Set(net.requests.map((r) => r.host)).has('169.254.169.254'), false);
+});
+
+test('C1: the host rules are the backend’s: https, the default port, a public DNS name; ALLOW_INSECURE_REPO_HOSTS lifts them', async () => {
+  const ok = (u) => !!outbound.outboundUrl(u, { allowInsecure: false });
+  for (const u of [
+    'http://pds.example.com',
+    'https://pds.example.com:8443',
+    'https://127.0.0.1',
+    'https://127.1',
+    'https://0x7f.1',
+    'https://2130706433',
+    'https://[::1]',
+    'https://[::ffff:169.254.169.254]',
+    'https://169.254.169.254',
+    'https://localhost',
+    'https://localhost.',
+    'https://pds.internal',
+    'https://router.home.arpa',
+    'https://intranet',
+    'https://user:pw@pds.example.com',
+    'ftp://pds.example.com',
+    'not a url',
+  ]) {
+    assert.equal(ok(u), false, u);
+  }
+  assert.equal(ok('https://pds.example.com'), true);
+  assert.equal(ok('https://morel.us-east.host.bsky.network/'), true);
+  for (const ip of ['10.1.2.3', '127.0.0.1', '0.0.0.0', '169.254.169.254', '100.64.0.1', '172.16.0.1', '192.168.1.1', '224.0.0.1', '::', '::1', 'fe80::1', 'fd00::1', '::ffff:10.0.0.1', '::ffff:0:a00:1', '64:ff9b::a9fe:a9fe', '2002:a9fe:a9fe::1', '2001:db8::1', 'nonsense']) {
+    assert.equal(outbound.isPrivateAddress(ip), true, ip);
+  }
+  for (const ip of ['93.184.215.14', '1.1.1.1', '2606:4700::1111', '64:ff9b::808:808']) assert.equal(outbound.isPrivateAddress(ip), false, ip);
+  // A name that resolves to a private address among public ones is refused.
+  net.addresses.set('mixed.example', ['93.184.215.14', '10.0.0.1']);
+  await assert.rejects(outbound.getGuarded('https://mixed.example/x', { timeoutMs: 200 }), (e) => e.code === 'blocked-host');
+  // A redirect is an answer, not followed.
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = async (url, init) => (init.redirect === 'manual' ? new Response('', { status: 302, headers: { location: 'http://169.254.169.254/' } }) : realFetch(url, init));
+  try {
+    const res = await outbound.getGuarded('https://pds.example.com/xrpc/x', { timeoutMs: 200 });
+    assert.deepEqual([res.status, res.ok], [302, false]);
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+  // The development switch lets a local PDS through.
+  assert.equal(!!outbound.outboundUrl('http://localhost:2583', { allowInsecure: true }), true);
+  config.allowInsecureRepoHosts = true;
+  try {
+    net.docs.set('did:plc:devpds', { service: [{ id: '#atproto_pds', serviceEndpoint: 'http://localhost:2583/' }] });
+    assert.equal(await repo.resolvePds('did:plc:devpds'), 'http://localhost:2583');
+  } finally {
+    config.allowInsecureRepoHosts = false;
+  }
+  await assert.rejects(repo.resolvePds('did:plc:devpds'), /host rules/);
+});
+
+// ---- C2: the sweep of the remembered accounts ----------------------------------------
+
+/** `did` liked something, then was purged with `status`. */
+async function likedThenPurged(did, status = 'deactivated', rec = like('at://did:plc:bob/to.atpota.tracker.entry/e1')) {
+  await ingestCommit(def('like'), did, commit('like', 'create', 'L1', rec, '3r1'));
+  await flushAll();
+  await purged(did, status, at(1));
+}
+/** A restart: nothing in memory survives, the inactive rows do. */
+function restart() {
+  accounts._resetAccountsQueue();
+  accountState._resetAccounts();
+  _resetRevs();
+}
+
+test('C2: after a restart, the sweep asks each remembered deactivated account’s PDS and reads back the ones active there', async () => {
+  const old = { ...like('at://did:plc:bob/to.atpota.tracker.entry/e1'), createdAt: '2026-10-02T09:00:00.000Z' };
+  for (const did of ['did:plc:back', 'did:plc:still', 'did:plc:down', 'did:plc:seen']) await likedThenPurged(did, 'deactivated', old);
+  await likedThenPurged('did:plc:banned', 'takendown', old);
+  assert.equal(inactiveRows().length, 5);
+  restart();
+  const rec = { [`${NS}.like`]: [['L1', old]] };
+  const back = net.repo('did:plc:back', rec); // active again at its PDS
+  const still = net.repo('did:plc:still', rec, { active: false, status: 'deactivated' });
+  const down = net.repo('did:plc:down', rec, { statusFails: 1e6 }); // its PDS doesn't answer
+  const banned = net.repo('did:plc:banned', rec); // taken down, but its PDS says active
+  const seen = net.repo('did:plc:seen', rec);
+  accountState.noteAccount({ did: 'did:plc:seen', active: false, status: 'deactivated', time: at(5) }); // replayed since the restart
+  cursor.recordCursor(900);
+  const counts = await accounts.sweepInactive();
+  assert.deepEqual(counts, { asked: 3, active: 1, inactive: 1, unknown: 1, skipped: 1 });
+  assert.equal(banned.statusCalls, 0, 'a takedown isn’t asked about: its PDS answering active wouldn’t lift it');
+  assert.equal(seen.statusCalls, 0, 'nor one an event since says is inactive');
+  assert.equal(cursor.safeCursor(), 900, 'a read-back the sweep found holds no event: a restart sweeps again');
+  await accounts.checkReactivated();
+  await accounts._readBacksDone();
+  assert.equal(back.revCalls, 1, 'read back');
+  assert.equal(still.revCalls + down.revCalls + banned.revCalls + seen.revCalls, 0, 'nothing else is read');
+  assert.deepEqual(inactiveRows().map((r) => r.did).sort(), ['did:plc:banned', 'did:plc:down', 'did:plc:seen', 'did:plc:still']);
+  const n = sb.rows('trackerapp_notifications').find((x) => x.actor_did === 'did:plc:back');
+  assert.ok(n, 'its like notification is back');
+  assert.equal(Date.parse(n.indexed_at), Date.parse(old.createdAt), 'at the like’s own time, as any read-back restores');
+  // Its PDS is back too: the next sweep reads it back.
+  down.statusFails = 0;
+  await accounts.sweepInactive();
+  await accounts.checkReactivated();
+  await accounts._readBacksDone();
+  assert.equal(inactiveRows().some((r) => r.did === 'did:plc:down'), false);
+});
+
+test('C2: a sweep is bounded by INACTIVE_SWEEP_MAX, goes on from where the last stopped and wraps; one runs at a time; an event meanwhile wins', async () => {
+  const dids = ['did:plc:sw1', 'did:plc:sw2', 'did:plc:sw3', 'did:plc:sw4', 'did:plc:sw5'];
+  for (const did of dids) await likedThenPurged(did);
+  restart();
+  const repos = dids.map((did) => net.repo(did, {}, { active: false, status: 'deactivated' }));
+  const calls = () => repos.map((r) => r.statusCalls);
+  await accounts.sweepInactive({ max: 2 });
+  assert.deepEqual(calls(), [1, 1, 0, 0, 0], 'the first two');
+  await accounts.sweepInactive({ max: 2 });
+  assert.deepEqual(calls(), [1, 1, 1, 1, 0], 'then the next two');
+  await accounts.sweepInactive({ max: 2 });
+  assert.deepEqual(calls(), [1, 1, 1, 1, 1], 'then the rest');
+  await accounts.sweepInactive({ max: 2 });
+  assert.deepEqual(calls(), [2, 2, 1, 1, 1], 'then from the start again');
+  await accounts.sweepInactive({ max: 3 });
+  assert.deepEqual(calls(), [2, 2, 2, 2, 2]);
+  await accounts.sweepInactive({ max: 3 }); // the last one ended on the last row
+  assert.deepEqual(calls(), [3, 3, 3, 2, 2], 'a sweep that would start past the end starts from the start');
+  // Two at once share one sweep.
+  const a = accounts.sweepInactive({ max: 2 });
+  assert.equal(accounts.sweepInactive({ max: 2 }), a);
+  await a;
+  assert.deepEqual(calls(), [3, 3, 3, 3, 3]);
+  // The account deactivates again while its PDS is asked (and answers active): the event wins.
+  repos[0].active = true;
+  let open;
+  repos[0].gates.set('getRepoStatus', new Promise((r) => (open = r)));
+  const sweep = accounts.sweepInactive({ max: 5 });
+  await until(() => repos[0].statusCalls === 4);
+  accounts.onAccount({ did: dids[0], active: false, status: 'deactivated', time: at(6) });
+  await flushAll();
+  open();
+  const counts = await sweep;
+  assert.equal(counts.active, 0, 'not queued for a read-back');
+  await accounts.checkReactivated();
+  await accounts._readBacksDone();
+  assert.equal(repos[0].revCalls, 0, 'not read back');
+});
+
+test('C2: the sweep runs a minute after start (sooner here) and every INACTIVE_SWEEP_MS after; 0 turns it off', async () => {
+  await likedThenPurged('did:plc:timed');
+  restart();
+  const r = net.repo('did:plc:timed', {}, { active: false, status: 'deactivated' });
+  const every = config.inactiveSweepMs;
+  try {
+    config.inactiveSweepMs = 0;
+    accounts.startAccounts({ sweepFirstMs: 5 });
+    await sleep(40);
+    accounts.stopAccounts();
+    assert.equal(r.statusCalls, 0, 'off');
+    config.inactiveSweepMs = 30;
+    accounts.startAccounts({ sweepFirstMs: 5 });
+    await until(() => r.statusCalls >= 2, 1000);
+    accounts.stopAccounts();
+    assert.ok(r.statusCalls >= 2, 'at start, then again');
+  } finally {
+    accounts.stopAccounts();
+    config.inactiveSweepMs = every;
+  }
+});
+
+// ---- C3: read-backs at once ----------------------------------------------------------
+
+test('C3: at most READBACK_CONCURRENCY read-backs run at once; the rest wait their turn holding their event, and aren’t asked about again', async () => {
+  const s = 'at://did:plc:bob/to.atpota.tracker.entry/e1';
+  const dids = Array.from({ length: 10 }, (_, i) => `did:plc:many${i}`);
+  for (const did of dids) await ingestCommit(def('like'), did, commit('like', 'create', 'L1', like(s), '3m1'));
+  await flushAll();
+  for (const did of dids) accounts.onAccount({ did, active: false, status: 'deactivated', time: at(1) });
+  await flushAll();
+  assert.equal(inactiveRows().length, 10);
+  let reached = 0;
+  let open;
+  const listing = new Promise((r) => (open = r));
+  for (const did of dids) net.repo(did, { [`${NS}.like`]: [['L1', like(s)]] }).gates.set(`${NS}.number`, { then: (ok, no) => ((reached += 1), listing.then(ok, no)) });
+  dids.forEach((did, i) => {
+    cursor.recordCursor(500 + i);
+    accounts.onAccount({ did, active: true, time: at(2) }, 500 + i);
+  });
+  cursor.recordCursor(900);
+  const limit = config.readBackConcurrency;
+  assert.equal(limit, 4);
+  await accounts.checkReactivated();
+  await until(() => reached >= limit);
+  await sleep(30);
+  assert.equal(reached, limit, 'only that many read-backs started');
+  const selects = () => sb.calls.filter((c) => c.table === 'trackerapp_inactive_accounts' && c.op === 'select').length;
+  const asked = selects();
+  await accounts.checkReactivated(); // no slot is free
+  assert.equal(selects(), asked, 'the ones found waiting aren’t asked about again');
+  open();
+  await accounts._readBacksDone();
+  assert.equal(cursor.safeCursor(), 500 + limit, 'the ones still waiting hold their events');
+  for (let i = 0; i < 5 && inactiveRows().length; i++) {
+    await accounts.checkReactivated();
+    await accounts._readBacksDone();
+  }
+  assert.equal(inactiveRows().length, 0, 'every one read back, in turn');
+  assert.equal(sb.rows('trackerapp_like_records').length, 10);
+  assert.equal(cursor.safeCursor(), 900);
+});
+
 // ---- the README's env template --------------------------------------------------------
 
 test('README: the env template the README and the unit file point to exists and lists every variable the consumer reads', () => {
@@ -862,4 +1133,165 @@ test('README: the env template the README and the unit file point to exists and 
   assert.ok(vars.has('SUPABASE_KEY') && vars.has('READBACK_RECHECK_ROUNDS') && vars.has('LOG_LEVEL'), 'the variables are found');
   for (const v of vars) assert.match(template, new RegExp(`^(# )?${v}=`, 'm'), `${v} is in .env.example`);
   assert.doesNotMatch(template, /^SUPABASE_KEY=eyJ/m, 'no real key');
+});
+
+// ---- C4: the README's registry table ---------------------------------------------------
+
+test('C4: the README’s registry table lists exactly the collections src/collections.js indexes, each with its table', async () => {
+  const { COLLECTIONS } = await import('../src/collections.js');
+  const readme = readFileSync(new URL('../README.md', import.meta.url), 'utf8');
+  const rows = [...readme.matchAll(/^\| `(to\.atpota\.tracker\.[A-Za-z.]+)` \| `(trackerapp_[a-z_]+)` \|/gm)].map((m) => [m[1], m[2]]);
+  assert.deepEqual(rows, COLLECTIONS.map((c) => [c.nsid, c.table]));
+  assert.match(readme, new RegExp(`The ${COLLECTIONS.length} entries:`));
+  const example = readme.match(/nsid: '([^']+)'/)?.[1];
+  assert.ok(COLLECTIONS.some((c) => c.nsid === example), `the example entry (${example}) is one the registry has`);
+});
+
+// ---- the verifier's cases (wave 6) ---------------------------------------------------
+
+test('C2 verifier: a deactivated account taken down later, with nothing left to purge, reads as taken down, so the sweep never reads it back', async () => {
+  const did = 'did:plc:deactthenbanned';
+  await likedThenPurged(did, 'deactivated');
+  const [before] = inactiveRows();
+  // Taken down (at the relay, say) while deactivated: the purge finds no rows of it.
+  accounts.onAccount({ did, active: false, status: 'takendown', time: at(3) });
+  await flushAll();
+  const [after] = inactiveRows();
+  assert.equal(after.status, 'takendown', 'the remembered row says its latest status');
+  assert.equal(after.purged_at, before.purged_at, 'purged_at stays: a read-back clears the row as it read it');
+  restart();
+  const r = net.repo(did, { [`${NS}.like`]: [['L1', like('at://did:plc:bob/to.atpota.tracker.entry/e1')]] }); // its own PDS says active
+  const counts = await accounts.sweepInactive();
+  await accounts.checkReactivated();
+  await accounts._readBacksDone();
+  assert.equal(counts.asked, 0);
+  assert.equal(r.statusCalls + r.revCalls, 0, 'not asked about, not read back');
+  assert.equal(sb.rows('trackerapp_like_records').filter((x) => x.did === did).length, 0, 'its like stays purged');
+  // A failure setting the status keeps the purge waiting; it is tried again.
+  const other = 'did:plc:deactthensuspended';
+  await likedThenPurged(other, 'deactivated');
+  const realFrom = sb.from;
+  let failOnce = true;
+  sb.from = (table) => {
+    const q = realFrom(table);
+    if (table !== 'trackerapp_inactive_accounts' || !failOnce) return q;
+    return { ...q, update: () => ((failOnce = false), { in: () => ({ neq: () => Promise.resolve({ data: null, error: { message: 'TypeError: fetch failed', code: '' }, status: 0 }) }) }) };
+  };
+  try {
+    accounts.onAccount({ did: other, active: false, status: 'suspended', time: at(3) });
+    await flushAll();
+    assert.equal(inactiveRows().find((x) => x.did === other).status, 'deactivated');
+    assert.equal(db.hasPendingPurge(other), true, 'still waiting');
+    await flushAll();
+    assert.equal(inactiveRows().find((x) => x.did === other).status, 'suspended');
+    assert.equal(db.hasPendingPurge(other), false);
+  } finally {
+    sb.from = realFrom;
+  }
+});
+
+test('C3 verifier: a PDS that pages forever holds a read-back slot for READBACK_ATTEMPT_MS at most, and a cursor it gave before ends the listing', { timeout: 20000 }, async () => {
+  const s = 'at://did:plc:bob/to.atpota.tracker.entry/e1';
+  const endless = Array.from({ length: config.readBackConcurrency }, (_, i) => `did:plc:endless${i}`);
+  const fine = 'did:plc:waitsbehind';
+  for (const did of [...endless, fine]) await ingestCommit(def('like'), did, commit('like', 'create', 'L1', like(s), '3e1'));
+  await flushAll();
+  for (const did of [...endless, fine]) accounts.onAccount({ did, active: false, status: 'deactivated', time: at(1) });
+  await flushAll();
+  for (const did of endless) net.repo(did, {});
+  net.repo(fine, { [`${NS}.like`]: [['L1', like(s)]] });
+  net.repo('did:plc:loops', { [`${NS}.like`]: [['L1', like(s)]] });
+  const realFetch = globalThis.fetch;
+  const pages = new Map();
+  globalThis.fetch = async (url, init) => {
+    const u = new URL(String(url));
+    const did = u.searchParams.get('repo');
+    if (u.pathname === '/xrpc/com.atproto.repo.listRecords' && (endless.includes(did) || did === 'did:plc:loops')) {
+      pages.set(did, (pages.get(did) || 0) + 1);
+      await sleep(1);
+      // A fresh cursor every page, forever; or the same one again.
+      const cursor = did === 'did:plc:loops' ? 'again' : `c${pages.get(did)}`;
+      return new Response(JSON.stringify({ records: [], cursor }), { status: 200 });
+    }
+    return realFetch(url, init);
+  };
+  const attemptMs = config.readBackAttemptMs;
+  config.readBackAttemptMs = 100;
+  try {
+    for (const did of [...endless, fine]) accounts.onAccount({ did, active: true, time: at(2) });
+    const end = Date.now() + 3000;
+    while (Date.now() < end && inactiveRows().some((r) => r.did === fine)) {
+      await accounts.checkReactivated();
+      await sleep(20);
+    }
+    assert.equal(inactiveRows().some((r) => r.did === fine), false, 'the account waiting behind them is read back');
+    await accounts._readBacksDone();
+    assert.deepEqual([...accounts._retrying().keys()].sort(), [...endless].sort(), 'the endless ones gave up for now: tried again later');
+    assert.equal(endless.every((d) => inactiveRows().some((r) => r.did === d)), true, 'and are still remembered');
+    // A cursor the PDS gave before ends that collection's listing, as a page not read.
+    const res = await repo.syncRepo('did:plc:loops', { deadline: Date.now() + 1000 });
+    assert.ok(res.failed.length > 0 && pages.get('did:plc:loops') === 2 * res.failed.length, `two pages a collection, then failed (${pages.get('did:plc:loops')} pages, ${res.failed.length} failed)`);
+  } finally {
+    globalThis.fetch = realFetch;
+    config.readBackAttemptMs = attemptMs;
+  }
+});
+
+test('C1 verifier: ALLOW_INSECURE_REPO_HOSTS is ignored in production, as the backend ignores its own switch', async () => {
+  const { spawnSync } = await import('node:child_process');
+  const src = new URL('../src/', import.meta.url).href;
+  const code = `const { config } = await import(${JSON.stringify(src + 'config.js')}); await import(${JSON.stringify(src + 'outbound.js')}); console.log('ON=' + config.allowInsecureRepoHosts);`;
+  const run = (nodeEnv) =>
+    spawnSync(process.execPath, ['--input-type=module', '-e', code], {
+      cwd: mkdtempSync(join(tmpdir(), 'consumer-env-')), // no .env here
+      env: { ...process.env, NODE_ENV: nodeEnv, ALLOW_INSECURE_REPO_HOSTS: 'true', LOG_LEVEL: 'warn', LOG_JSON: 'false' },
+      encoding: 'utf8',
+    });
+  assert.match(run('development').stdout, /ON=true/, 'development: lifted');
+  const prod = run('production');
+  assert.match(prod.stdout, /ON=false/, 'the host rules stay on in production');
+  assert.match(prod.stderr, /ALLOW_INSECURE_REPO_HOSTS is ignored in production/, 'and the log says so');
+});
+
+test('C1 verifier: the handle checks go through the host rules: a claimed handle at a private address, and a did:web with a port, are never called', async () => {
+  // The DID document claims a handle whose name resolves to a private address.
+  net.docs.set('did:plc:claimsintra', { alsoKnownAs: ['at://intra.corp.dev'] });
+  net.addresses.set('intra.corp.dev', ['10.0.0.1']);
+  assert.equal(await resolver.resolveHandle('did:plc:claimsintra', 'trackerapp_like_records'), 'unknown');
+  // A did:web document on a port, and one on a name that resolves to loopback.
+  net.addresses.set('loop.corp.dev', ['127.0.0.1']);
+  assert.equal(await resolver.resolveHandle('did:web:web.corp.dev%3A8080', 'trackerapp_like_records'), 'unknown');
+  assert.equal(await resolver.resolveHandle('did:web:loop.corp.dev', 'trackerapp_like_records'), 'unknown');
+  const hosts = new Set(net.requests.map((r) => r.host));
+  for (const h of ['intra.corp.dev', 'web.corp.dev:8080', 'loop.corp.dev']) assert.equal(hosts.has(h), false, `${h} is not called`);
+  // A public did:web host is still asked, and a public handle still verifies (consumer-4).
+  await resolver.resolveHandle('did:web:public.corp.dev', 'trackerapp_like_records');
+  assert.equal(new Set(net.requests.map((r) => r.host)).has('public.corp.dev'), true);
+  net.docs.set('did:plc:verified', { alsoKnownAs: ['at://ok.corp.dev'] });
+  net.wellKnown.set('ok.corp.dev', 'did:plc:verified');
+  assert.equal(await resolver.resolveHandle('did:plc:verified', 'trackerapp_like_records'), 'ok.corp.dev');
+});
+
+test('C4 verifier: each registry row of the README names every column its collection promotes', async () => {
+  const { COLLECTIONS } = await import('../src/collections.js');
+  const readme = readFileSync(new URL('../README.md', import.meta.url), 'utf8');
+  const shared = readme.match(/The six trackers also promote[\s\S]*?\n\n/)?.[0] || '';
+  assert.ok(shared, 'the trackers’ shared paragraph');
+  for (const c of COLLECTIONS) {
+    const row = readme.split('\n').find((l) => l.startsWith(`| \`${c.nsid}\` | \`${c.table}\` |`)) || '';
+    const derived = c.derive ? Object.keys(c.derive({ record: {}, did: 'did:plc:x', collection: c.nsid, rkey: 'r' })) : [];
+    const cols = new Set([...Object.values(c.fields || {}), ...derived]);
+    cols.delete('record'); // every row keeps it (the shared paragraph says so)
+    const text = row + (c.table === 'trackerapp_tracker_records' ? shared : '');
+    const missing = [...cols].filter((col) => !text.includes('`' + col));
+    assert.deepEqual(missing, [], `${c.nsid}: the README names ${[...cols].join(', ')}`);
+  }
+});
+
+test('C1 verifier: a refused host is quoted in the error the read-back logs, so a DID document can’t start a log line of its own', async () => {
+  const forged = '\n[ERROR] Account active again but its repo could not be read back';
+  net.docs.set('did:plc:forger', { service: [{ id: '#atproto_pds', serviceEndpoint: `https://pds.example.com${forged}` }] });
+  await assert.rejects(repo.resolvePds('did:plc:forger'), (e) => /host rules/.test(e.message) && !e.message.includes('\n'));
+  await assert.rejects(repo.resolvePds(`did:web:evil.example.com${encodeURIComponent(forged)}`), (e) => /host rules/.test(e.message) && !e.message.includes('\n'));
+  await assert.rejects(outbound.getGuarded(`https://[bad${forged}`, { timeoutMs: 200 }), (e) => e.code === 'blocked-host' && !e.message.includes('\n'));
 });

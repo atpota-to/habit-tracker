@@ -81,6 +81,7 @@ export function _resetWriter() {
 
 const NOTIFICATIONS = 'trackerapp_notifications';
 const PURGE_RPC = 'trackerapp_purge_accounts';
+const INACTIVE = 'trackerapp_inactive_accounts';
 
 // table -> Map(key -> entry). entry = { op:'upsert'|'delete', conflictKey, row, uri, t, seq }
 const buffers = new Map();
@@ -485,10 +486,42 @@ async function writePurges(list) {
       stats.errors++;
       logger.error('Purge refused', { count: part.length, err: error.message, code: error.code });
     } else {
+      // Before finish: a passing failure tries the whole part again.
+      await keepInactiveStatus(part);
       stats.purged += part.length;
       logger.info('Purged inactive accounts', { asked: part.length, hadRows: data });
     }
     finish(part.map((x) => x.p));
+  }
+}
+
+/**
+ * The remembered row says the account's latest purge status. sql/025's purge
+ * sets it only when it deleted rows (or was told to remember the account), so
+ * a deactivated account taken down or suspended later, with nothing left to
+ * delete, would keep reading 'deactivated'; the sweep (accounts.js), which
+ * asks only about deactivated accounts at their own PDS, would then read it
+ * back once that PDS says active, undoing a takedown made elsewhere. So every
+ * purge also sets the status on a row already there. purged_at stays as it
+ * is: a read-back clears the row only as it read it.
+ */
+async function keepInactiveStatus(part) {
+  if (isMissing(INACTIVE)) return;
+  const byStatus = new Map();
+  for (const { did, p } of part) {
+    if (!p.status || p.status === 'deleted') continue; // a deleted account's row is gone
+    if (!byStatus.has(p.status)) byStatus.set(p.status, []);
+    byStatus.get(p.status).push(did);
+  }
+  for (const [status, dids] of byStatus) {
+    for (const some of chunk(dids, DELETE_CHUNK)) {
+      const { error } = await client().from(INACTIVE).update({ status }).in('did', some).neq('status', status);
+      if (!error) continue;
+      if (isMissingTable(error)) return markMissing(INACTIVE);
+      if (!isDataError(error)) throw new Passing(`inactive status: ${error.message || error.code || 'failed'}`);
+      stats.errors++;
+      logger.error('Inactive status refused', { count: some.length, status, err: error.message, code: error.code });
+    }
   }
 }
 
@@ -608,6 +641,24 @@ export async function selectIn(table, column, values, columns = column) {
   if (!values.length) return { data: [], error: null };
   if (isMissing(table)) return { data: [], error: null };
   const res = await client().from(table).select(columns).in(column, values);
+  if (res.error && isMissingTable(res.error)) {
+    markMissing(table);
+    return { data: [], error: null };
+  }
+  return res;
+}
+
+/**
+ * One page of a table in `column` order (accounts.js sweeps the remembered
+ * accounts): the rows equal to every column of `match`, after `after` (null:
+ * from the start), at most `limit`.
+ */
+export async function selectPage(table, columns, { column, match = {}, after = null, limit }) {
+  if (isMissing(table)) return { data: [], error: null };
+  let q = client().from(table).select(columns);
+  for (const [c, v] of Object.entries(match)) q = q.eq(c, v);
+  if (after != null) q = q.gt(column, after);
+  const res = await q.order(column, { ascending: true }).limit(limit);
   if (res.error && isMissingTable(res.error)) {
     markMissing(table);
     return { data: [], error: null };

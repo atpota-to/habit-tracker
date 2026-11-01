@@ -13,7 +13,10 @@
  * a generated VAPID pair signs and encrypts a push. Then it drives the send
  * run (lib/push.js#runDue) over an in-memory store and fake PDSes answering
  * as the reference PDS does, for accounts that are active, deactivated,
- * taken down, suspended, gone or moved.
+ * taken down, suspended, gone or moved; that its reads keep to the outbound
+ * host rules (no request to a PDS on http, a port, an address or a private
+ * host, B1); and that it keeps to its clock, so a reminder it claims is
+ * always sent before the function's 30 s (B4).
  *
  *   node scripts/check-push.mjs     (or: npm run check)  → exits 0 when all pass
  */
@@ -21,6 +24,7 @@
 import { createRequire, Module } from 'node:module';
 import { createECDH, randomBytes } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 
@@ -374,7 +378,8 @@ await group('VAPID keys sign and encrypt a push', async () => {
 });
 
 /* ==========================================================================
-   7. The send run asks whether the account is active (B15)
+   7. The send run asks whether the account is active (B15), reads only
+      where the outbound host rules allow (B1), and keeps to its clock (B4)
    ========================================================================== */
 
 await group('the send run: an account its PDS does not serve now is not reminded, and keeps its schedule', async () => {
@@ -394,10 +399,41 @@ await group('the send run: an account its PDS does not serve now is not reminded
     return h;
   };
   const NAMED = { deactivated: 'RepoDeactivated', takendown: 'RepoTakendown', suspended: 'RepoSuspended' };
-  const fakeFetch = async (url) => {
+  // DID documents, served as the PLC directory and a did:web host serve them
+  // (complete, so @atproto/identity's resolver reads them too).
+  const PLC = 'https://plc.directory';
+  const didDocs = new Map(); // did -> the #atproto_pds endpoint its document names
+  const didDocument = (did, pds) => ({
+    '@context': ['https://www.w3.org/ns/did/v1', 'https://w3id.org/security/multikey/v1'],
+    id: did,
+    alsoKnownAs: ['at://bench.test'],
+    verificationMethod: [{ id: `${did}#atproto`, type: 'Multikey', controller: did, publicKeyMultibase: 'zQ3shXjHeiBuRCKmM36cuYnm7YEMzhGnCmCyW92sRJ9pribSF' }],
+    service: [{ id: '#atproto_pds', type: 'AtprotoPersonalDataServer', serviceEndpoint: pds }],
+  });
+  // Every request the run makes ({ url, redirect }), the fake clock the B4
+  // runs read, and what a host's request costs on it (`tick`).
+  const seen = [];
+  const clock = { t: 0, now: () => clock.t };
+  const hang = (signal) =>
+    new Promise((_, reject) => {
+      if (signal?.aborted) return reject(signal.reason);
+      signal?.addEventListener('abort', () => reject(signal.reason), { once: true });
+    });
+  const fakeFetch = async (url, init = {}) => {
     const u = new URL(String(url));
+    seen.push({ url: u.href, redirect: init.redirect });
+    if (u.origin === PLC) {
+      const did = decodeURIComponent(u.pathname.slice(1));
+      return didDocs.has(did) ? json(200, didDocument(did, didDocs.get(did))) : json(404, { message: 'DID not registered' });
+    }
+    if (u.pathname === '/.well-known/did.json') {
+      const did = `did:web:${encodeURIComponent(u.host)}`;
+      if (didDocs.has(did)) return json(200, didDocument(did, didDocs.get(did)));
+    }
     const h = hosts.get(u.origin);
     if (!h || h.down) throw new TypeError('fetch failed');
+    if (h.tick) clock.t += h.tick;
+    if (h.hang) return hang(init.signal);
     if (u.pathname === '/xrpc/com.atproto.sync.getRepoStatus') {
       if (h.noRepoStatus) return json(501, { error: 'MethodNotImplemented', message: 'Method Not Implemented' });
       const did = u.searchParams.get('did');
@@ -421,25 +457,15 @@ await group('the send run: an account its PDS does not serve now is not reminded
   };
   const account = (h, did, status = 'active') => h.accounts.set(did, { status, records: { 'to.atpota.tracker.checkins/self': CHECKINS } });
 
-  const didDocs = new Map();
-  class FakeIdResolver {
-    constructor() {
-      this.did = {
-        async resolveAtprotoData(did) {
-          const pds = didDocs.get(did);
-          if (!pds) throw new Error(`could not resolve ${did}`);
-          return { did, pds, handle: 'bench.test', signingKey: 'did:key:zbench' };
-        },
-      };
-    }
-  }
-
   // The tables, in memory: the rows the run reads, claims and moves on.
   const rows = new Map();
   const pushes = [];
+  const failuresMarked = [];
   let seq = 0;
   const store = {
+    onDue: null,
     async dueSchedules(now, limit) {
+      if (store.onDue) store.onDue();
       return [...rows.values()].filter((r) => r.next_due_at && Date.parse(r.next_due_at) <= now).slice(0, limit).map((r) => JSON.parse(JSON.stringify(r)));
     },
     async claimSchedule(row, next, patch = {}) {
@@ -455,10 +481,14 @@ await group('the send run: an account its PDS does not serve now is not reminded
       for (const [k, r] of rows) if (r.subscription.id === id) rows.delete(k);
     },
     async markSent() {},
-    async markFailure() {},
+    async markFailure(id, n) {
+      failuresMarked.push({ id, n });
+    },
   };
   const webpush = {
+    hangOn: new Set(), // endpoints whose push service never answers
     async sendNotification(sub, payload) {
+      if (webpush.hangOn.has(sub.endpoint)) return new Promise(() => {});
       pushes.push({ endpoint: sub.endpoint, payload: JSON.parse(payload) });
     },
   };
@@ -481,28 +511,42 @@ await group('the send run: an account its PDS does not serve now is not reminded
   const realFetch = globalThis.fetch;
   const savedEnv = { ...process.env };
   Object.assign(process.env, { VAPID_PUBLIC_KEY: 'BPublicBench', VAPID_PRIVATE_KEY: 'privateBench', VAPID_SUBJECT: 'mailto:bench@example.com', CRON_SECRET: 'bench-secret' });
+  // The production rules and the default PLC directory, whatever this shell has.
+  for (const k of ['PLC_URL', 'SPACES_ALLOW_INSECURE_HOSTS']) delete process.env[k];
+  // The names the bench's hosts resolve to: public, but for one private host.
+  const ADDRESSES = { 'pds-internal.bench.test': ['10.1.2.3'] };
+  const lookups = [];
+  const fakeLookup = async (hostname) => {
+    lookups.push(hostname);
+    return ADDRESSES[hostname] || ['93.184.215.14'];
+  };
   Module._load = function (request, parent, ...rest) {
     if (parent && parent.filename === pushPath) {
       if (request === './push-store') return store;
       if (request === './supabase') return { isSupabaseAvailable: () => true };
       if (request === 'web-push') return webpush;
-      if (request === '@atproto/identity') return { IdResolver: FakeIdResolver };
+      // The real outbound rules and guarded fetch, over the bench's DNS.
+      if (request === './spaces') return { ...realLoad.call(this, request, parent, ...rest), defaultLookup: fakeLookup };
     }
     return realLoad.call(this, request, parent, ...rest);
   };
   delete require.cache[pushPath];
   let push;
+  const { log, warn } = console;
   try {
+    console.log = console.warn = () => {}; // lib/config.js says what it read
     push = require(pushPath);
+    Object.assign(console, { log, warn });
     ok(push.pushConfig().configured, `the bench's push config is complete (missing ${push.pushConfig().missing.join(', ')})`);
   } finally {
+    Object.assign(console, { log, warn });
     Module._load = realLoad;
   }
   globalThis.fetch = fakeFetch;
   try {
     const A = host('https://pds-a.bench.test');
-    const D = 'did:plc:benchdeactivatedaaaaaaa';
-    const T = 'did:plc:benchtakendownaaaaaaaaa';
+    const D = 'did:plc:benchdeactivatedaaaaaaaa';
+    const T = 'did:plc:benchtakendownaaaaaaaaaa';
     const G = 'did:plc:benchgoneaaaaaaaaaaaaaaa';
     const L = 'did:plc:benchliveaaaaaaaaaaaaaaa';
     const M = 'did:plc:benchmoveraaaaaaaaaaaaaa';
@@ -513,17 +557,17 @@ await group('the send run: an account its PDS does not serve now is not reminded
     for (const did of [D, T, G, L, M]) didDocs.set(did, 'https://pds-a.bench.test');
     // Another host that names the state on a repo read and has no getRepoStatus.
     const N = host('https://pds-names.bench.test', { namesInactive: true, noRepoStatus: true });
-    const S = 'did:plc:benchsuspendedaaaaaaaaa';
+    const S = 'did:plc:benchsuspendedaaaaaaaaaa';
     account(N, S, 'suspended');
     didDocs.set(S, 'https://pds-names.bench.test');
     // A PDS that hands an unserved account's read to an AppView answering RecordNotFound.
     const V = host('https://pds-appview.bench.test', { appView: (uri) => json(400, { error: 'RecordNotFound', message: `Could not locate record: ${uri}` }) });
-    const VD = 'did:plc:benchappviewdeactaaaaaa';
+    const VD = 'did:plc:benchappviewdeactaaaaaaa';
     account(V, VD, 'deactivated');
     didDocs.set(VD, 'https://pds-appview.bench.test');
     // Best effort stays: a host that can't say, or doesn't answer at all.
     const Q = host('https://pds-quiet.bench.test', { noRepoStatus: true });
-    const QL = 'did:plc:benchquietaaaaaaaaaaaaa';
+    const QL = 'did:plc:benchquietaaaaaaaaaaaaaa';
     account(Q, QL);
     didDocs.set(QL, 'https://pds-quiet.bench.test');
     host('https://pds-down.bench.test', { down: true });
@@ -541,7 +585,7 @@ await group('the send run: an account its PDS does not serve now is not reminded
     const mover = due(M);
     // A second mover, cached at the PDS that hands an unserved account's read
     // to an AppView, whose new PDS can't say how it is.
-    const M2 = 'did:plc:benchmovertwoaaaaaaaaaa';
+    const M2 = 'did:plc:benchmovertwoaaaaaaaaaaa';
     account(V, M2);
     didDocs.set(M2, 'https://pds-appview.bench.test');
     const mover2 = due(M2);
@@ -579,9 +623,144 @@ await group('the send run: an account its PDS does not serve now is not reminded
     ok(!pushedTo(taken) && !pushedTo(susp), 'the others still are not');
     ok(pushedTo(mover), 'an account that moved is asked about where it is now, not where it was cached');
     ok(rows.has(mover2.id) && pushedTo(mover2), `one that moved to a PDS that can't say how it is: its record is read there, not at the PDS it left, so its schedule is neither deleted nor skipped (got ${JSON.stringify(stats.skipped)})`);
+
+    // B1: every read keeps to the outbound host rules (lib/config.js#outboundUrl,
+    // lib/spaces.js#safeFetch), whatever a DID document names.
+    console.log("the send run's reads: only to a PDS the outbound host rules allow (B1)");
+    console.warn = () => {}; // the run's own warnings (a refused PDS, a failed send), restored below
+    rows.clear();
+    pushes.length = 0;
+    seen.length = 0;
+    lookups.length = 0;
+    const named = {
+      'http, a port and an address': ['did:plc:benchloopbackaaaaaaaaaaa', 'http://127.0.0.1:2583'],
+      'a name that resolves to a private address': ['did:plc:benchprivatehostaaaaaaaa', 'https://pds-internal.bench.test'],
+      'the link-local metadata address': ['did:plc:benchmetadataaaaaaaaaaaa', 'https://169.254.169.254'],
+      'a port': ['did:plc:benchportaaaaaaaaaaaaaaa', 'https://pds-a.bench.test:8443'],
+      'a did:web on localhost with a port': ['did:web:localhost%3A8080', 'https://pds-a.bench.test'],
+      'a did:web on an address': ['did:web:10.0.0.9', 'https://pds-a.bench.test'],
+    };
+    const ruled = {};
+    for (const [what, [did, pds]] of Object.entries(named)) {
+      didDocs.set(did, pds);
+      ruled[what] = due(did);
+    }
+    account(host('https://pds-internal.bench.test'), named['a name that resolves to a private address'][0]);
+    // A did:web on a public name is read as before: this one is deactivated.
+    const WEB = 'did:web:alice.bench.test';
+    didDocs.set(WEB, 'https://pds-a.bench.test');
+    account(A, WEB, 'deactivated');
+    const web = due(WEB);
+    stats = await push.runDue({ now: Date.parse('2026-10-18T19:31:00Z') });
+    const hostsAsked = new Set(seen.map((r) => new URL(r.url).host));
+    const plcRuled = Object.values(named).map(([did]) => did).filter((did) => did.startsWith('did:plc:'));
+    ok(plcRuled.every((did) => seen.some((r) => decodeURIComponent(r.url) === `${PLC}/${did}`)), 'each did:plc document is read (so what follows is the PDS rule, not the DID)');
+    ok(!hostsAsked.has('127.0.0.1:2583'), `a DID document naming http://127.0.0.1:2583 gets no request there (asked: ${[...hostsAsked].join(', ')})`);
+    ok(lookups.includes('pds-internal.bench.test') && !hostsAsked.has('pds-internal.bench.test'), 'a PDS whose name resolves to a private address is looked up and refused: no request goes to it');
+    ok(!hostsAsked.has('169.254.169.254'), 'nor to the link-local metadata address');
+    ok(!hostsAsked.has('pds-a.bench.test:8443'), 'nor to a PDS on a port');
+    ok(![...hostsAsked].some((h) => h.startsWith('localhost') || h === '10.0.0.9'), 'a did:web on localhost or an address: not even its document is fetched');
+    ok(seen.length > 0 && seen.every((r) => r.redirect === 'error'), `every request the run makes follows no redirect (${seen.filter((r) => r.redirect !== 'error').map((r) => r.url).join(', ') || 'all do'})`);
+    ok(Object.values(ruled).every(pushedTo), `couldn't ask still never stops a reminder: each of those is sent (sent ${stats.sent})`);
+    ok(!pushedTo(web) && stats.skipped.inactive === 1 && hostsAsked.has('alice.bench.test'), `a did:web on a public name: its document and its PDS are read, and its deactivated account is not reminded (got ${JSON.stringify(stats.skipped)})`);
+
+    // B4: the run's clock. A reminder it claims is sent before the function's
+    // 30 s; one it can't send in time is left due for the next run.
+    console.log("the send run's clock: what it claims, it sends before the function ends (B4)");
+    const vercel = JSON.parse(readFileSync(join(HERE, '..', 'vercel.json'), 'utf8'));
+    const globRe = (g) => new RegExp(`^${g.split('**/').map((part) => part.split('*').map((x) => x.replace(/[.+?^${}()|[\]\\]/g, '\\$&')).join('[^/]*')).join('(?:.*/)?')}$`);
+    const fnKey = Object.keys(vercel.functions || {}).find((k) => k === 'api/push/send.js' || globRe(k).test('api/push/send.js'));
+    const maxMs = (vercel.functions?.[fnKey]?.maxDuration || 0) * 1000;
+    const RT = push.RUN_TIMING || {};
+    const claimBy = RT.runEndMs - RT.sendMs - 2 * RT.storeMs;
+    ok(maxMs === 30_000 && RT.runEndMs <= maxMs - 2_000, `the run's work ends by ${RT.runEndMs} ms, at least 2 s inside api/push/send.js's ${maxMs} ms (vercel.json)`);
+    ok(claimBy === 15_000 && RT.sendMs === 8_000 && RT.storeMs === 2_000, `a reminder is claimed only before ${claimBy} ms: the claim, an 8 s send and markSent then end by ${RT.runEndMs} ms`);
+    // verify:be6: vercel.json ships no crons block (docs/SETUP.md §8), so the
+    // backend's own docs never say it runs the send.
+    const saysVercelRuns = (rel) => /vercel\.json`? runs it|Vercel's cron sends this[^\n]*\n?[^\n]*vercel\.json\)/i.test(readFileSync(join(HERE, '..', rel), 'utf8'));
+    ok(!vercel.crons && !saysVercelRuns('README.md') && !saysVercelRuns('env.example'), 'vercel.json has no crons block, and README.md and env.example never say it runs /api/push/send');
+
+    const runAt = (opts = {}) => push.runDue({ now: Date.parse('2026-10-18T19:31:00Z'), clock: clock.now, ...opts });
+    const stillDue = (row) => {
+      const r = rows.get(row.id);
+      return !!r && r.claim === 0 && r.next_due_at === '2026-10-18T19:30:00.000Z';
+    };
+    // Reads that run past the cut-off (6 s each on the bench's clock: the
+    // status and the record, then the occurrence, 18 s).
+    rows.clear();
+    pushes.length = 0;
+    clock.t = 0;
+    const SLOW = host('https://pds-slow.bench.test', { tick: 6_000 });
+    const SL = 'did:plc:benchslowreadsaaaaaaaaaa';
+    account(SLOW, SL);
+    didDocs.set(SL, 'https://pds-slow.bench.test');
+    const slow = due(SL);
+    stats = await runAt();
+    ok(!pushedTo(slow) && stillDue(slow) && stats.skipped.budget === 1, `a reminder whose reads end after the cut-off is not claimed: it stays due, as it was (got ${JSON.stringify(stats.skipped)}, claim ${rows.get(slow.id)?.claim}, sent ${stats.sent})`);
+    SLOW.tick = 0;
+    clock.t = 0;
+    stats = await runAt();
+    ok(pushedTo(slow) && !stillDue(slow), `the next run sends it (sent ${stats.sent})`);
+
+    // One found not due needs only its claim, so it still moves on after the
+    // cut-off (16 s of reads; the check-in is paused on the record).
+    rows.clear();
+    pushes.length = 0;
+    clock.t = 0;
+    SLOW.tick = 8_000;
+    const SP = 'did:plc:benchslowpausedaaaaaaaaa';
+    SLOW.accounts.set(SP, { status: 'active', records: { 'to.atpota.tracker.checkins/self': { checkins: [{ ...CHECKINS.checkins[0], paused: true }] } } });
+    didDocs.set(SP, 'https://pds-slow.bench.test');
+    const slowPaused = due(SP);
+    stats = await runAt();
+    ok(!pushedTo(slowPaused) && !stillDue(slowPaused) && stats.skipped.paused === 1, `a reminder found paused after the cut-off is still moved on (got ${JSON.stringify(stats.skipped)})`);
+    SLOW.tick = 0;
+
+    // No row starts after the cut-off.
+    rows.clear();
+    pushes.length = 0;
+    seen.length = 0;
+    clock.t = 0;
+    const late = [due(L), due(QL)];
+    store.onDue = () => {
+      clock.t += 15_500;
+    };
+    stats = await runAt();
+    store.onDue = null;
+    ok(late.every(stillDue) && pushes.length === 0 && seen.length === 0 && stats.skipped.budget === 2, `rows not begun by the cut-off are left due, unread, and counted (got ${JSON.stringify(stats.skipped)}, ${seen.length} requests)`);
+
+    // On the real clock, with a short timing: a PDS that never answers is
+    // given up on at the read deadline, and nothing claimed goes unsent.
+    const within = (p, ms) => Promise.race([p, new Promise((r) => setTimeout(() => r('no answer'), ms))]);
+    rows.clear();
+    pushes.length = 0;
+    const HANG = host('https://pds-hang.bench.test', { hang: true });
+    const HG = 'did:plc:benchhangingpdsaaaaaaaaa';
+    account(HANG, HG);
+    didDocs.set(HG, 'https://pds-hang.bench.test');
+    const hung = due(HG);
+    const short = { runEndMs: 1_500, storeMs: 100, sendMs: 300 }; // reads cut at 1 s
+    let began = Date.now();
+    let answer = await within(push.runDue({ now: Date.parse('2026-10-18T19:31:00Z'), timing: short }), 3_000);
+    let took = Date.now() - began;
+    ok(answer !== 'no answer' && took < short.runEndMs, `a PDS that never answers: the run answers in ${took} ms, inside its ${short.runEndMs} ms`);
+    ok(pushedTo(hung) || stillDue(hung), 'and the reminder is either sent or left due, never claimed and dropped');
+
+    // A push service that never answers is given up on at sendMs.
+    rows.clear();
+    pushes.length = 0;
+    failuresMarked.length = 0;
+    const stuck = due(L);
+    webpush.hangOn.add(stuck.subscription.endpoint);
+    began = Date.now();
+    answer = await within(push.runDue({ now: Date.parse('2026-10-18T19:31:00Z'), timing: { runEndMs: 5_000, storeMs: 100, sendMs: 300 } }), 3_000);
+    took = Date.now() - began;
+    webpush.hangOn.clear();
+    ok(answer !== 'no answer' && took < 2_000 && answer.failed === 1 && failuresMarked.some((f) => f.id === stuck.subscription.id), `a push service that never answers: given up on after the send's 300 ms and counted a failure (took ${took} ms, ${JSON.stringify(answer === 'no answer' ? answer : { failed: answer.failed })})`);
   } finally {
+    console.warn = warn;
     globalThis.fetch = realFetch;
-    for (const k of ['VAPID_PUBLIC_KEY', 'VAPID_PRIVATE_KEY', 'VAPID_SUBJECT', 'CRON_SECRET']) {
+    for (const k of ['VAPID_PUBLIC_KEY', 'VAPID_PRIVATE_KEY', 'VAPID_SUBJECT', 'CRON_SECRET', 'PLC_URL', 'SPACES_ALLOW_INSECURE_HOSTS']) {
       if (k in savedEnv) process.env[k] = savedEnv[k];
       else delete process.env[k];
     }

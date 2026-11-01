@@ -17,7 +17,8 @@
  *   - a plan's retired price (STRIPE_PRICE_PREVIOUS) still counts as the plan;
  *   - every answer checkout and the portal give a form POST is a 303 back
  *     into the app with a reason code, never a JSON page; a Bearer caller
- *     gets JSON;
+ *     gets JSON; and it goes out in time when Stripe stops answering, with
+ *     no checkout handed out late (B2);
  *   - the webhook refuses everything while its signing secret is unset, and
  *     an unsigned or badly signed body is never read as an event;
  *   - the row follows Stripe's current view of the subscription it tracks: an
@@ -48,7 +49,8 @@ function ok(cond, what) {
   checks++;
   if (!cond) {
     failures++;
-    console.error(`  ✗ ${what}`);
+    // Said even while the handlers' own logs are quiet.
+    real.error(`  ✗ ${what}`);
   }
 }
 function group(name) {
@@ -183,8 +185,10 @@ const stripeApi = {
   expireFails: null,
 };
 const stripeApiError = (message, extra) => Object.assign(new Error(message), extra);
-function FakeStripe(key) {
-  const s = RealStripe(key);
+// Calls held until the bench lets them go (B2): a Stripe that stops answering.
+const held = { sessionRead: null, create: null, portal: null };
+function FakeStripe(key, options) {
+  const s = RealStripe(key, options);
   s.subscriptions = {
     async retrieve(id) {
       if (stripeApi.retrieveFails) throw stripeApiError('An error occurred with our connection to Stripe.', { type: 'StripeConnectionError' });
@@ -201,6 +205,7 @@ function FakeStripe(key) {
   s.checkout = {
     sessions: {
       async create(params) {
+        if (held.create) await held.create;
         const refused = stripeApi.createFails && stripeApi.createFails(params);
         if (refused) throw refused;
         stripeApi.checkouts.push(clone(params));
@@ -210,6 +215,7 @@ function FakeStripe(key) {
         return clone(session);
       },
       async retrieve(id) {
+        if (held.sessionRead) await held.sessionRead;
         if (stripeApi.sessionReadFails) throw stripeApiError('An error occurred with our connection to Stripe.', { type: 'StripeConnectionError' });
         const session = stripeApi.sessions.get(id);
         if (!session) throw stripeApiError(`No such checkout.session: '${id}'`, { type: 'StripeInvalidRequestError', code: 'resource_missing', statusCode: 404 });
@@ -232,6 +238,7 @@ function FakeStripe(key) {
   s.billingPortal = {
     sessions: {
       async create(params) {
+        if (held.portal) await held.portal;
         if (stripeApi.portalFails) throw stripeApiError('No configuration provided and your test mode default configuration has not been created.', { type: 'StripeInvalidRequestError' });
         stripeApi.portals.push(clone(params));
         return { url: 'https://billing.stripe.test/p/session/test' };
@@ -265,6 +272,8 @@ const checkout = loadHandler('../api/stripe/create-checkout-session.js');
 const portal = loadHandler('../api/stripe/create-portal-session.js');
 const webhook = loadHandler('../api/stripe/webhooks.js');
 loud();
+// The copy of lib/stripe.js these handlers hold (section 8 loads another).
+const handlersStripe = require('../lib/stripe.js');
 
 async function respond(handler, req) {
   // Answered once the handler settles, so its logs stay quiet to the end.
@@ -918,6 +927,113 @@ group('10. a second checkout before the first one\'s webhook (B14)');
   rows('trackerapp_supporters').set(K, { did: K, status: 'active', source: 'manual', tier: 'monthly' });
   await deliver(event('customer.subscription.created', subscription({ did: K, status: 'incomplete' })));
   ok(supporter(K)?.status === 'active' && !supporter(K)?.stripe_subscription, 'but never on a comped supporter\'s row');
+}
+
+/* ==========================================================================
+   11. Stripe calls are bounded, and a form POST is answered in time (B2)
+   ========================================================================== */
+group('11. a Stripe that stops answering: bounded calls, and the 303 still goes out (B2)');
+{
+  const stripeLib = handlersStripe;
+  const client = stripeLib.getStripe();
+  ok(client.getApiField('timeout') === 8_000 && client.getMaxNetworkRetries() === 1, `the Stripe client gives up on a silent request after 8 s and tries it once more, not stripe-node's 80 s and 2 (got ${client.getApiField('timeout')} ms, ${client.getMaxNetworkRetries()})`);
+  const answerBy = stripeLib.SUPPORT_ANSWER_BY_MS;
+  const vercel = JSON.parse(readFileSync(join(dirname(fileURLToPath(import.meta.url)), '..', 'vercel.json'), 'utf8'));
+  const globRe = (g) => new RegExp(`^${g.split('**/').map((part) => part.split('*').map((x) => x.replace(/[.+?^${}()|[\]\\]/g, '\\$&')).join('[^/]*')).join('(?:.*/)?')}$`);
+  const maxFor = (f) => (vercel.functions?.[Object.keys(vercel.functions || {}).find((k) => k === f || globRe(k).test(f))]?.maxDuration || 0) * 1000;
+  const oneCall = 2 * 8_000 + 1_000; // a try, the wait, one more try
+  ok(answerBy >= oneCall && ['api/stripe/create-checkout-session.js', 'api/stripe/create-portal-session.js'].every((f) => answerBy + 3_000 <= maxFor(f)), `the form endpoints answer by ${answerBy} ms: after one whole Stripe call (${oneCall} ms), 3 s or more inside their ${maxFor('api/stripe/create-checkout-session.js')} ms (vercel.json)`);
+
+  // Every answer the handler gives, while its work may still be going on.
+  async function answersWithin(handler, req, ms) {
+    const answers = [];
+    const res = {
+      statusCode: 200,
+      headers: {},
+      setHeader(k, v) {
+        this.headers[k] = v;
+      },
+      status(code) {
+        this.statusCode = code;
+        return this;
+      },
+      json(body) {
+        answers.push({ status: this.statusCode, body });
+      },
+      redirect(code, url) {
+        answers.push({ status: code, location: url });
+      },
+      end() {
+        answers.push({ status: this.statusCode, body: null });
+      },
+    };
+    const began = Date.now();
+    const run = Promise.resolve()
+      .then(() => handler(req, res))
+      .catch((error) => answers.push({ status: 'threw', error }));
+    await Promise.race([run, new Promise((r) => setTimeout(r, ms))]);
+    return { answers, run, took: Date.now() - began };
+  }
+  const hold = (name) => {
+    let release;
+    held[name] = new Promise((r) => (release = r));
+    return () => {
+      held[name] = null;
+      release();
+    };
+  };
+  const settle = (run) => Promise.race([run, new Promise((r) => setTimeout(r, 2_000))]);
+  const H = 'did:plc:benchstripehangsaaaaaaaa';
+  rows('trackerapp_frontend_sessions').set('tok-hang', { token: 'tok-hang', user_did: H, expires_at: new Date(Date.now() + 86400e3).toISOString() });
+  let r = await form(checkout, { plan: 'monthly', session_token: 'tok-hang' });
+  const priorId = `cs_test_${stripeApi.checkouts.length}`;
+  ok(r.status === 303 && supporter(H)?.stripe_checkout_session === priorId, 'a first checkout, left open (the next one asks Stripe about it)');
+  const keep = stripeLib.supportTiming ? stripeLib.supportTiming.answerByMs : null;
+  if (stripeLib.supportTiming) stripeLib.supportTiming.answerByMs = 200;
+
+  quiet();
+  try {
+    // Stripe stops answering the read of that last checkout.
+    let release = hold('sessionRead');
+    let count = stripeApi.checkouts.length;
+    let got = await answersWithin(checkout, { method: 'POST', headers: {}, body: { plan: 'monthly', session_token: 'tok-hang' } }, 2_000);
+    const first = got.answers.map((a) => backInApp(a));
+    release();
+    await settle(got.run);
+    ok(got.answers.length >= 1 && sameJson(first[0], { support: 'error', reason: 'unavailable', from: 'checkout', plan: 'monthly' }) && got.took < 1_500, `Stripe stops answering: the form POST still gets its 303 back to Settings, in time (${got.took} ms, got ${JSON.stringify(got.answers[0] || 'no answer')})`);
+    ok(got.answers.length === 1 && stripeApi.checkouts.length === count, `when Stripe answers after all, the late work answers nothing more and opens no checkout (${got.answers.length} answers, ${stripeApi.checkouts.length - count} opened)`);
+
+    // Stripe stops answering the create itself: the session it makes later is closed at once.
+    release = hold('create');
+    count = stripeApi.checkouts.length;
+    got = await answersWithin(checkout, { method: 'POST', headers: {}, body: { plan: 'yearly', session_token: 'tok-hang' } }, 2_000);
+    const second = got.answers[0] ? backInApp(got.answers[0]) : null;
+    release();
+    await settle(got.run);
+    const lateId = `cs_test_${stripeApi.checkouts.length}`;
+    ok(second?.reason === 'unavailable' && second?.plan === 'yearly', `a create that hangs: 303 unavailable, in time (got ${JSON.stringify(got.answers[0] || 'no answer')})`);
+    ok(got.answers.length === 1 && stripeApi.checkouts.length === count + 1 && stripeApi.sessions.get(lateId)?.status === 'expired' && supporter(H)?.stripe_checkout_session === priorId, `the checkout Stripe makes late is expired at once and never handed out or recorded (got ${stripeApi.sessions.get(lateId)?.status}, ${got.answers.length} answers)`);
+
+    // A Bearer caller: the same, as JSON.
+    release = hold('sessionRead');
+    got = await answersWithin(checkout, { method: 'POST', headers: { authorization: 'Bearer tok-hang' }, body: { plan: 'monthly' } }, 2_000);
+    release();
+    await settle(got.run);
+    ok(got.answers[0]?.status === 503 && got.answers[0]?.body?.code === 'unavailable' && got.answers.length === 1, `... a Bearer caller gets a 503 unavailable (got ${JSON.stringify(got.answers[0] || 'no answer')})`);
+
+    // The billing portal.
+    rows('trackerapp_supporters').get(H).stripe_customer = 'cus_hang';
+    release = hold('portal');
+    got = await answersWithin(portal, { method: 'POST', headers: {}, body: { session_token: 'tok-hang' } }, 2_000);
+    const manage = got.answers[0] ? backInApp(got.answers[0]) : null;
+    release();
+    await settle(got.run);
+    ok(sameJson(manage, { support: 'error', reason: 'unavailable', from: 'manage' }) && got.answers.length === 1, `Manage, when the portal call hangs: 303 back to Settings, once (got ${JSON.stringify(got.answers)})`);
+  } finally {
+    loud();
+    if (stripeLib.supportTiming) stripeLib.supportTiming.answerByMs = keep;
+    for (const k of Object.keys(held)) held[k] = null;
+  }
 }
 
 console.log('');

@@ -40,7 +40,11 @@ const deps = { sleep: (ms) => new Promise((r) => setTimeout(r, ms)) };
 
 const TRANSIENT = Object.freeze(transientBody());
 
+// The function runs 30 s (vercel.json); a restore's waits never start past this.
+const ANSWER_WITHIN_MS = 25_000;
+
 async function handler(req, res) {
+  const answerBy = Date.now() + ANSWER_WITHIN_MS;
   if (req.method === 'OPTIONS') {
     res.setHeader('Access-Control-Allow-Origin', '*');
     res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
@@ -84,7 +88,7 @@ async function handler(req, res) {
     // A concurrent refresh can leave one restore with nothing for a moment:
     // tried three times, 800 ms and 1600 ms apart (lib/restore.js).
     const restore = restorerFor(oauthClient, userDid);
-    const restored = await restoreWithRetry(restore, { sleep: deps.sleep, label: 'Groups' });
+    const restored = await restoreWithRetry(restore, { deadline: answerBy, sleep: deps.sleep, label: 'Groups' });
     if (restored.transient) return res.status(503).json(TRANSIENT);
     if (!restored.session) {
       return res.status(401).json({
@@ -100,7 +104,7 @@ async function handler(req, res) {
     } catch (err) {
       // A token rotated under us: read the winner's and try once more.
       if (!(err instanceof groupHost.GroupHostError) || err.code !== 'session') throw err;
-      const again = await restoreWithRetry(restore, { fresh: true, sleep: deps.sleep, label: 'Groups' });
+      const again = await restoreWithRetry(restore, { fresh: true, deadline: answerBy, sleep: deps.sleep, label: 'Groups' });
       if (again.transient) return res.status(503).json(TRANSIENT);
       if (!again.session) throw err;
       data = await groupHost.dispatch(again.session, userDid, request.method, request.params);

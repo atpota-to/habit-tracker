@@ -45,37 +45,52 @@ promoted columns:
 
 ```js
 {
-  nsid: 'to.atpota.tracker.habit',
+  nsid: 'to.atpota.tracker.number',
   table: 'trackerapp_tracker_records', // must already exist in the trackerapp schema
   conflictKey: 'uri',                // 'uri', or 'did' for one-row-per-user
   fields: { ...same('name', 'color'), archivedAt: 'archived_at' }, // recordField -> dbColumn
   // filter: (r) => !!r,   // optional (record)=>bool to skip records; we ingest ALL
   //                       // visibilities and gate display via RLS on `visibility`.
-  derive: ({ record }) => ({ kind: 'habit', record }), // extra/computed columns
+  derive: ({ record }) => ({ kind: 'number', goal: record?.goal ?? null, record }), // extra/computed columns
 }
 ```
 
 All tables live in the dedicated **`trackerapp` schema** (the client sets
 `db: { schema: 'trackerapp' }` in `src/db.js`, so the `table` names below resolve
-to `trackerapp.<name>`). Current entries:
+to `trackerapp.<name>`). The 16 entries:
 
 | NSID | Table (schema `trackerapp`) | Notes |
 |---|---|---|
-| `to.atpota.tracker.habit` | `trackerapp_tracker_records` | `kind='habit'`. |
-| `to.atpota.tracker.target` | `trackerapp_tracker_records` | `kind='target'`. |
-| `to.atpota.tracker.average` | `trackerapp_tracker_records` | `kind='average'`. `target` → `target_value`. |
-| `to.atpota.tracker.project` | `trackerapp_tracker_records` | `kind='project'`. `milestones` promoted to jsonb. |
-| `to.atpota.tracker.entry` | `trackerapp_entry_records` | `tracker` is a durable at-uri string → `tracker_uri`. |
-| `to.atpota.tracker.folder` | `trackerapp_folder_records` | Phase-2 social. `members` (at-uri array) promoted to jsonb. |
-| `to.atpota.tracker.challenge` | `trackerapp_challenge_records` | Phase-2 social. `metric.unit` → `unit`; `allowlist` promoted. `notify()` → challenge-invite rows. |
-| `to.atpota.tracker.challengeParticipant` | `trackerapp_challenge_participant_records` | Phase-2 social. `challenge`/`tracker` at-uri strings. `notify()` → challenge-join row for the owner. |
-| `to.atpota.tracker.comment` | `trackerapp_comment_records` | Phase-2 social. `notify()` → reply row for `subjectDid` (skips unlisted). |
+| `to.atpota.tracker.number` | `trackerapp_tracker_records` | `kind='number'` (the old habit, target and average). `inputMethod` → `input_method`; `goal` and `rating` promoted. |
+| `to.atpota.tracker.time` | `trackerapp_tracker_records` | `kind='time'`. `input_method` (`clock` when absent), `goal`, `categories` promoted. |
+| `to.atpota.tracker.list` | `trackerapp_tracker_records` | `kind='list'` (the old logbook). `input_method`, `vocabulary`, `goal` promoted. |
+| `to.atpota.tracker.dataset` | `trackerapp_tracker_records` | `kind='dataset'`. `input_method` (`form` when absent), `fields`, `rollups`, `goal` promoted. |
+| `to.atpota.tracker.game` | `trackerapp_tracker_records` | `kind='game'`. `input_method` (`scorecard` when absent), `format`, `roundFields` → `round_fields`, `scoring`, `rollups`, `goal` promoted. |
+| `to.atpota.tracker.project` | `trackerapp_tracker_records` | `kind='project'`. `milestones` promoted; `startDate` → `start_date`, `targetDate` → `target_date`. No goal. |
+| `to.atpota.tracker.entry` | `trackerapp_entry_records` | `tracker` (an at-uri string) → `tracker_uri`, `trackerKind` → `tracker_kind`, `date` → `entry_date`; `value`, `note`, `title`, `choice`, `visibility`, `fields`, `rounds`, `opponent`, `result`, `startedAt` → `started_at`, `endedAt` → `ended_at`; `auto` and `backfill` as booleans. |
+| `to.atpota.tracker.folder` | `trackerapp_folder_records` | `name`, `description`, `color`, `icon`, `visibility`, `archivedAt` → `archived_at`; `members` (an at-uri array) promoted. |
+| `to.atpota.tracker.challenge` | `trackerapp_challenge_records` | `name`, `description`, `substrate`, `visibility`, `startDate` → `start_date`, `endDate` → `end_date`; `template.unit` → `unit`; `goal`, `template`, `allowlist` promoted. `notify()` → a `challenge_invite` row per DID on the allowlist. |
+| `to.atpota.tracker.challengeParticipant` | `trackerapp_challenge_participant_records` | `challenge` and `tracker` (at-uri strings) → `challenge_uri`, `tracker_uri`; `trackerKind` → `tracker_kind`. `notify()` → a `challenge_join` row for the challenge's owner. |
+| `to.atpota.tracker.comment` | `trackerapp_comment_records` | `subject`, `text`, `visibility`, `subjectDid` → `subject_did`, `subjectCollection` → `subject_collection`. `notify()` → a `comment` row for `subjectDid` (none for an unlisted comment). |
+| `to.atpota.tracker.follow` | `trackerapp_follow_records` | `subject` (the followed DID) → `subject_did`. `notify()` → a `follow` row. |
+| `to.atpota.tracker.block` | `trackerapp_block_records` | `subject` (the blocked DID) → `subject_did`. No `notify()`: a block never notifies. |
+| `to.atpota.tracker.like` | `trackerapp_like_records` | `subject` (an at-uri), `subjectDid` → `subject_did`, `subjectCollection` → `subject_collection`. `notify()` → a `like` row for the subject's author. |
+| `to.atpota.tracker.progress` | `trackerapp_progress_records` | One row per account (`conflictKey: 'did'`). `equippedBadge` → `equipped_badge`, `claimedLevel` → `claimed_level`, `updatedAt` → `updated_at`. |
+| `to.atpota.tracker.referral` | `trackerapp_referral_records` | One row per account (`conflictKey: 'did'`). `referrer` → `referrer_did`, `via`. `notify()` → a `referral` row for the referrer. |
+
+The six trackers also promote `name`, `description`, `color`, `icon`,
+`visibility`, `archivedAt` → `archived_at`, `engagement` and a copy's
+`source.uri`/`source.did` → `source_uri`/`source_did`, and every row keeps the
+whole record in `record`. The app's other collections are not indexed: the
+check-ins (`checkins`, `checkin`), the running clock (`timer`), `profile`,
+`preferences` and the boards (`dashboard`, `dashboard.widget`) are personal
+records, and nothing in a space reaches the firehose.
 
 All rows are ingested regardless of visibility; RLS gates public reads via the
 `visibility` column. Some entries also define an optional **`notify(ctx)`** that
-returns rows for the derived `notifications` table (challenge invites/joins,
-comment replies); the router upserts them keyed by a synthetic `key`, skipping
-self-notifications.
+returns rows for the derived `notifications` table (challenge invites and
+joins, replies, follows, likes, referrals); the router upserts them keyed by a
+synthetic `key`, skipping self-notifications.
 
 > ⚠️ Column casing matters. Postgres folds unquoted identifiers to lowercase, so
 > an `archived_at` column will **not** match an `archivedAt` record field. Map it
@@ -93,7 +108,7 @@ migration before deploying a registry change that writes its columns.
 Jetstream ws ──▶ router (index.js) ──▶ ingest (ingest.js) ──▶ batch writer (db.js) ──▶ Supabase
                       │                     │
                       │                     └─▶ handle resolver (resolver.js)  [verified, cached]
-                      ├─▶ account events (accounts.js) ──▶ purge / read back (repo.js)
+                      ├─▶ account events (accounts.js) ──▶ purge / read back (repo.js)  [host rules: outbound.js]
                       └─▶ cursor (cursor.js)             [throttled to disk, behind unwritten rows]
 ```
 
@@ -118,6 +133,9 @@ Jetstream ws ──▶ router (index.js) ──▶ ingest (ingest.js) ──▶ 
   `/.well-known/atproto-did`, then the Bluesky AppView); anything else is stored
   as `unknown`. Resolved before a row is saved, cached + in-flight-deduped, and
   refreshed (and verified) on identity events, notifications' `actor_handle` too.
+  The did:web document and the handle's `/.well-known/atproto-did` are fetched
+  under the host rules below, so a handle or did:web host that isn't https on
+  a public DNS name is never called (the handle is then `unknown`).
 - **Batched writes that don't lose rows** (`src/db.js`): buffered per table,
   de-duped by conflict key. A row Postgres refuses is split out of its batch
   and dropped alone; a passing failure (an outage, a timeout, a missing column)
@@ -155,8 +173,45 @@ Jetstream ws ──▶ router (index.js) ──▶ ingest (ingest.js) ──▶ 
     <did>`. A round is skipped, and counts, while the last one's rows still
     wait to be written (they hold the cursor). The later rounds hold none of
     their own (a row of theirs that replaces a live write still waiting keeps
-    holding that write's event), so a restart forgets them: the row then waits
-    for the account's next activation or `backfill.js`.
+    holding that write's event), so a restart forgets them: the sweep below
+    then finds a deactivated account active at its PDS, and any other waits
+    for its next activation or `backfill.js`;
+  - at most `READBACK_CONCURRENCY` (4) read-backs run at once (each lists
+    every collection of a repo, and accounts that failed together come due
+    together); the rest wait their turn, still holding their event, and one
+    already found on the purged list isn't asked about again while it waits.
+    So that a PDS that pages forever (or very slowly) can't hold a slot for
+    good, one attempt lists the repo for at most `READBACK_ATTEMPT_MS`
+    (10 min) and a listing ends at a cursor its PDS gave before; either
+    counts as a failed attempt, tried again as above;
+  - the sweep: a minute after start and every `INACTIVE_SWEEP_MS` (6 h)
+    after, at most `INACTIVE_SWEEP_MAX` (500) of the remembered *deactivated*
+    accounts are asked about at their own PDS
+    (`com.atproto.sync.getRepoStatus`, `READBACK_CONCURRENCY` at a time; the
+    next sweep goes on from the last one asked, and wraps), and the ones it
+    says are active are read back as above, holding no event (a restart
+    sweeps again). That covers a restart, which forgets the later rounds, and
+    an activation the firehose never delivered. An account the consumer knows
+    about already (an event since, a read-back waiting, running or to be
+    tried again) isn't asked. Taken-down and suspended accounts aren't asked
+    at all: a takedown or a suspension can be another service's, and the
+    account's PDS answering active wouldn't lift it, so they wait for their
+    own event or `backfill.js`. Every purge keeps the remembered row's status
+    the account's latest (`sql/025`'s purge rewrites it only when it deleted
+    rows), so a deactivated account taken down later isn't swept. Each sweep logs one `Inactive accounts swept`
+    line with its counts (`asked`, `active`, `inactive`, `unknown`,
+    `skipped`, `more`);
+  - the host rules (`src/outbound.js`, the backend's): a read-back,
+    `backfill.js`, the sweep and the handle checks call a DID's did:web host,
+    its PDS and a claimed handle's host only
+    over https on the default port, at a DNS name that isn't local (no IP
+    literal, no `localhost` or `.internal`-style name) and resolves only to
+    public addresses (no loopback, private, link-local or CGNAT address);
+    they follow no redirect and refuse a body over 5 MB. A host that fails
+    them is never called: its account isn't read, and the read-back's
+    warning says the host rules refused it. `ALLOW_INSECURE_REPO_HOSTS=true`
+    lifts them for a local PDS in development; it is ignored when `NODE_ENV`
+    is `production` (the unit file sets it), and the log says so.
 - **Cursor persistence** (`src/cursor.js`): resumes from `tracker-cursor.txt`
   (5 s rewind). The saved position stays at the oldest event whose rows aren't
   written yet, so an outage, a crash or a restart replays them.
@@ -217,12 +272,13 @@ ssh root@HOST 'systemctl restart tracker-jetstream && journalctl -u tracker-jets
 
 ```bash
 npm install
-npm test        # node --test: ordering, bad values, outages, notifications, accounts and read-backs, handles, .env.example
+npm test        # node --test: ordering, bad values, outages, notifications, accounts, read-backs and the sweep, host rules, handles, this README's registry table, .env.example
 DATABASE_URL=postgres://… npm run test:sql   # sql/025's purge against a real Postgres
 ```
 
 No network: Supabase is `test/fakeSupabase.js` (its purge does what `sql/025`'s
-does) and the PLC directory, a PDS, handle hosts and DNS are stubbed.
+does) and the PLC directory, a PDS, handle hosts and DNS (TXT records, and the
+addresses the host rules check) are stubbed.
 `test/purge-accounts.sql` needs a scratch database with `sql/001` to `025`
 applied; it runs in a transaction it rolls back.
 
@@ -241,4 +297,10 @@ many DIDs, the last account event is kept to order the next),
 `READBACK_RETRY_MS` and `READBACK_WRITE_WAIT_MS` (a read-back's wait between
 attempts, and for its rows to be written), and `READBACK_RECHECK_MS` and
 `READBACK_RECHECK_ROUNDS` (after a read-back gives up, how long until it is
-tried again and how many more times; 0 turns that off).
+tried again and how many more times; 0 turns that off), `READBACK_CONCURRENCY`
+(read-backs at once, and the sweep's asks at once), `READBACK_ATTEMPT_MS` (how
+long one read-back attempt may list a repo), `INACTIVE_SWEEP_MS` and
+`INACTIVE_SWEEP_MAX` (how often the remembered deactivated accounts are asked
+about at their PDS, and at most how many a sweep; 0 turns the sweep off) and
+`ALLOW_INSECURE_REPO_HOSTS` (development only: lifts the host rules; ignored
+when `NODE_ENV=production`).

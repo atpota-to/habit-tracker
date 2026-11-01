@@ -13,12 +13,14 @@
 // resolveHandle). Anyone can write any alsoKnownAs into their own DID
 // document, so an unverified claim would let an account appear as
 // "@famous.example followed you". Anything that doesn't verify is stored as
-// 'unknown', the placeholder every reader already treats as no handle.
+// 'unknown', the placeholder every reader already treats as no handle. Every
+// request goes through outbound.js's host rules.
 
 import { promises as dns } from 'node:dns';
 import { config } from './config.js';
 import { logger } from './logger.js';
 import { backfillHandle, backfillActorHandle } from './db.js';
+import { getGuarded } from './outbound.js';
 
 const cache = new Map(); // did -> { handle, expires }
 const seen = new Map(); // did -> Set(table) — tables this DID has rows in
@@ -119,36 +121,22 @@ async function fetchJson(url) {
 
 /**
  * GET `url` and return its body as text (at most `max` bytes), or null.
- * Redirects are not followed: a handle's host answers for itself.
+ * Through the host rules (outbound.js), as a read-back's requests are: the
+ * did:web host and the handle are anyone's to write, so nothing is asked of
+ * one that isn't https on the default port at a public DNS name resolving to
+ * public addresses. Redirects are not followed: a handle's host answers for
+ * itself.
  */
 async function fetchBounded(url, max, headers = {}) {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), config.handleHttpTimeoutMs);
   try {
-    const res = await fetch(url, {
-      signal: controller.signal,
-      redirect: 'manual',
+    const res = await getGuarded(url, {
+      timeoutMs: config.handleHttpTimeoutMs,
       headers: { 'User-Agent': 'TrackerJetstream/1.0', ...headers },
+      maxBytes: max,
     });
-    if (!res.ok || !res.body) return null;
-    const reader = res.body.getReader();
-    const chunks = [];
-    let size = 0;
-    for (;;) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      size += value.length;
-      if (size > max) {
-        controller.abort();
-        return null;
-      }
-      chunks.push(value);
-    }
-    return Buffer.concat(chunks).toString('utf8');
+    return res.ok ? res.text : null;
   } catch {
-    return null;
-  } finally {
-    clearTimeout(timer);
+    return null; // refused by the host rules, unreachable, too slow or too big
   }
 }
 

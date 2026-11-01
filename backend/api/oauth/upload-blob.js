@@ -43,7 +43,11 @@ function isInvalidToken(error) {
   );
 }
 
+// The function runs 30 s (vercel.json); a restore's waits never start past this.
+const ANSWER_WITHIN_MS = 25_000;
+
 module.exports = async (req, res) => {
+  const answerBy = Date.now() + ANSWER_WITHIN_MS;
   // Handle CORS preflight
   if (req.method === 'OPTIONS') {
     res.setHeader('Access-Control-Allow-Origin', '*');
@@ -117,7 +121,7 @@ module.exports = async (req, res) => {
     // refresh race as often as a dead grant, so retry it before asking the
     // person to sign in again; one that couldn't be read is a 503.
     const restore = restorerFor(oauthClient, userDid);
-    const restored = await restoreWithRetry(restore, { label: 'UploadBlob' });
+    const restored = await restoreWithRetry(restore, { deadline: answerBy, label: 'UploadBlob' });
     if (restored.transient) {
       console.warn(`⚠️ [UploadBlob] OAuth session for ${userDid} couldn't be restored just now`);
       return res.status(503).json(transientBody());
@@ -158,7 +162,7 @@ module.exports = async (req, res) => {
             tokenRetried = true;
             console.warn('⚠️ [UploadBlob] "Invalid token": likely a token rotation race, re-restoring the session');
             await new Promise(r => setTimeout(r, TOKEN_RETRY_DELAY_MS));
-            const again = await restoreWithRetry(restore, { fresh: true, label: 'UploadBlob' });
+            const again = await restoreWithRetry(restore, { fresh: true, deadline: answerBy, label: 'UploadBlob' });
             if (again.session) {
               oauthSession = again.session;
               attempt--; // the token retry doesn't spend a transient retry

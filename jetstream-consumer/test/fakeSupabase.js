@@ -1,7 +1,8 @@
 // A supabase-js lookalike over in-memory tables, for the consumer's tests:
-// the calls db.js makes (upsert, delete().in() and .eq(), select().in(),
-// update().eq().neq(), rpc), PostgREST's answers ({ data, error, status }),
-// and the database's rules the consumer has to live with: `indexed_at` and
+// the calls db.js makes (upsert, delete().in() and .eq(), select().in(), a
+// page with select().eq().gt().order().limit(), update().eq().neq(), rpc),
+// PostgREST's answers ({ data, error, status }), and the database's rules
+// the consumer has to live with: `indexed_at` and
 // `id` are set on insert only unless a row names `indexed_at`; a batch upsert
 // names the union of its rows' columns and writes NULL where a row leaves one
 // out (supabase-js and PostgREST do), and `indexed_at` is NOT NULL (23502); a
@@ -107,30 +108,74 @@ export function fakeSupabase({ tables = [], missing = [] } = {}) {
         return q;
       },
       select(cols) {
+        const names = cols.split(',');
+        const pick = (list) => list.map((r) => Object.fromEntries(names.map((c) => [c, r[c]])));
+        // A page: .eq() filters, .gt() after a key, .order() and .limit(), awaited.
+        const filters = [];
+        let order = null;
+        let limit = Infinity;
+        const page = {
+          eq(col, v) {
+            filters.push((r) => r[col] === v);
+            return page;
+          },
+          gt(col, v) {
+            filters.push((r) => r[col] > v);
+            return page;
+          },
+          order(col, { ascending = true } = {}) {
+            order = { col, ascending };
+            return page;
+          },
+          limit(n) {
+            limit = n;
+            return page;
+          },
+          then(resolve, reject) {
+            calls.push({ table, op: 'select', col: 'page', n: limit });
+            const o = outage() || absent(table);
+            if (o) return o.then(resolve, reject);
+            let list = rows(table).filter((r) => filters.every((f) => f(r)));
+            if (order) list = [...list].sort((a, b) => (a[order.col] < b[order.col] ? -1 : a[order.col] > b[order.col] ? 1 : 0) * (order.ascending ? 1 : -1));
+            return answer(pick(list.slice(0, limit))).then(resolve, reject);
+          },
+        };
         return {
+          ...page,
           in(col, vals) {
             calls.push({ table, op: 'select', col, n: vals.length });
             const o = outage() || absent(table);
             if (o) return o;
-            const names = cols.split(',');
-            return answer(rows(table).filter((r) => vals.includes(r[col])).map((r) => Object.fromEntries(names.map((c) => [c, r[c]]))));
+            return answer(pick(rows(table).filter((r) => vals.includes(r[col]))));
           },
         };
       },
       update(patch) {
-        return {
+        // .eq() / .in() / .neq() filters, awaited. PostgREST's neq is SQL's
+        // <>, so a NULL never matches it.
+        const filters = [];
+        const q = {
           eq(col, v) {
-            return {
-              neq(col2, v2) {
-                calls.push({ table, op: 'update' });
-                const o = outage() || absent(table);
-                if (o) return o;
-                for (const r of rows(table)) if (r[col] === v && r[col2] !== v2) Object.assign(r, patch);
-                return answer();
-              },
-            };
+            filters.push((r) => r[col] === v);
+            return q;
+          },
+          in(col, vals) {
+            filters.push((r) => vals.includes(r[col]));
+            return q;
+          },
+          neq(col, v) {
+            filters.push((r) => r[col] != null && r[col] !== v);
+            return q;
+          },
+          then(resolve, reject) {
+            calls.push({ table, op: 'update', patch });
+            const o = outage() || absent(table);
+            if (o) return o.then(resolve, reject);
+            for (const r of rows(table)) if (filters.every((f) => f(r))) Object.assign(r, patch);
+            return answer().then(resolve, reject);
           },
         };
+        return q;
       },
     };
   }

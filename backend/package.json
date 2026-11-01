@@ -21,7 +21,6 @@
   "dependencies": {
     "@atproto-labs/handle-resolver": "^0.3.3",
     "@atproto/api": "^0.18.0",
-    "@atproto/identity": "^0.4.0",
     "@atproto/jwk-jose": "^0.1.0",
     "@atproto/oauth-client-node": "^0.3.16",
     "@supabase/supabase-js": "^2.39.0",
@@ -31,6 +30,7 @@
     "web-push": "^3.6.7"
   },
   "devDependencies": {
+    "@atproto/crypto": "^0.4.5",
     "@vercel/node": "^3.0.0",
     "vercel": "^33.0.0"
   },

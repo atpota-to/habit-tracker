@@ -29,12 +29,15 @@
  *
  * Every answer to a form POST is a 303: to Stripe, or back to the app's
  * Settings with what went wrong (lib/stripe#supportResponder); a Bearer caller
- * gets JSON instead.
+ * gets JSON instead. It goes out within 25 s (lib/stripe#answerInTime) even
+ * when Stripe or Supabase hangs: then it is `unavailable`, and a checkout the
+ * late work opens is expired at once, never handed out.
  */
 
 const config = require('../../lib/config');
 const { frontendSessionStore } = require('../../lib/oauth-storage');
 const {
+  answerInTime,
   getStripe,
   getSupporter,
   priceIdForPlan,
@@ -79,6 +82,10 @@ module.exports = async (req, res) => {
     return fail(503, 'unavailable', 'Stripe is not configured on this backend.');
   }
 
+  await answerInTime(answer, () => checkout(req, stripe, body, plan, answer, fail), { plan });
+};
+
+async function checkout(req, stripe, body, plan, answer, fail) {
   try {
     const authHeader = req.headers.authorization;
     const token = authHeader && authHeader.startsWith('Bearer ')
@@ -154,6 +161,8 @@ module.exports = async (req, res) => {
       metadata,
       subscription_data: { metadata },
     };
+    // Answered already (answerInTime gave up on this request): open nothing.
+    if (answer.answered) return;
     let session;
     if (row && row.stripe_customer) {
       try {
@@ -165,6 +174,11 @@ module.exports = async (req, res) => {
       }
     }
     if (!session) session = await stripe.checkout.sessions.create(params);
+    if (answer.answered) {
+      // Too late to hand out: closed now, so it can never be paid.
+      await stripe.checkout.sessions.expire(session.id).catch((error) => console.warn(`⚠️ Could not expire late checkout ${session.id}: ${error.message}`));
+      return;
+    }
 
     // Recorded before anyone has its address, or never handed out: a session
     // this account's next checkout can't find could be its second subscription.
@@ -185,9 +199,9 @@ module.exports = async (req, res) => {
       return fail(503, 'unavailable', 'Could not start checkout. Try again.');
     }
 
-    res.redirect(303, session.url);
+    answer.go(session.url);
   } catch (error) {
     console.error('❌ Error creating checkout session:', error);
     fail(500, 'failed', error.message);
   }
-};
+}

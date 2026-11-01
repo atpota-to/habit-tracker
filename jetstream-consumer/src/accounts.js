@@ -37,6 +37,32 @@
 // hold the event that brought the account back, and a fresh read would only
 // wait behind them.
 //
+// At once. At most readBackConcurrency read-backs run at a time (each lists
+// every collection of a repo, and accounts that failed together, after a big
+// host's outage, come due together). The rest wait their turn on the list of
+// accounts to check, still holding their event; one already found on the
+// purged list isn't asked about again while it waits. A PDS picks its own
+// listing cursors, so one attempt lists for at most readBackAttemptMs and a
+// cursor seen before ends a listing (repo.js): a PDS that pages forever holds
+// a slot for an attempt's time, not for good.
+//
+// The sweep. A restart forgets the later rounds, and an activation the
+// firehose never delivered (a gap past the cursor's rewind) is never seen, so
+// a minute after start and every inactiveSweepMs after, the remembered
+// deactivated accounts are asked about at their own PDS
+// (com.atproto.sync.getRepoStatus: { did, active, status?, rev? }); one that
+// answers active is read back as if its activation had just arrived, with no
+// event to hold (a restart sweeps again). Only deactivated ones: an account
+// deactivates and comes back at its own PDS, while a takedown or a suspension
+// can be another service's (the PDS this was checked against never sets
+// 'suspended'), and its PDS answering active wouldn't lift it; every purge
+// keeps the remembered row's status the account's latest (db.js), so one
+// deactivated and then taken down isn't swept. Bounded: at
+// most inactiveSweepMax accounts a sweep (the next goes on from the last one
+// asked, and wraps), readBackConcurrency asks at once; an account this
+// process knows about already (an event since, a read-back waiting, running
+// or to be tried again) isn't asked. Each sweep logs one line of counts.
+//
 // Every subscriber gets every account's events (wantedCollections doesn't
 // filter them), so the active ones are checked in batches against the
 // purged list, not one by one.
@@ -44,9 +70,9 @@
 import { config } from './config.js';
 import { logger } from './logger.js';
 import { holdCursor, releaseCursor } from './cursor.js';
-import { enqueuePurge, hasPendingPurge, selectIn, deleteMatch, flush, newTally, whenWritten, purgeMark, purgedSince } from './db.js';
+import { enqueuePurge, hasPendingPurge, selectIn, selectPage, deleteMatch, flush, newTally, whenWritten, purgeMark, purgedSince } from './db.js';
 import { PURGE_STATUSES, noteAccount, inactiveStatus } from './accountState.js';
-import { syncRepo } from './repo.js';
+import { syncRepo, repoStatus } from './repo.js';
 
 export { PURGE_STATUSES };
 
@@ -55,10 +81,14 @@ const CHECK_CHUNK = 50;
 const MAX_WAITING = 20000;
 const ATTEMPTS = 3;
 const MAX_RETRYING = 1000;
+const SWEEP_FIRST_MS = 60 * 1000;
+const SWEEP_STATUS = 'deactivated';
 
-// DIDs active again, to check: did -> { t, mark, round } (the event's
-// time_us, held against the cursor, or null for a later round; the purge mark
-// when it came back; 0, or which later round this is).
+// DIDs active again, to check: did -> { t, mark, round, via, purgedAt } (the
+// event's time_us, held against the cursor, or null for a later round or the
+// sweep; the purge mark when it came back; 0, or which later round this is;
+// 'sweep' when the sweep found it; its inactive row's purged_at once a check
+// found it and it waits for a free slot).
 const comeBack = new Map();
 const syncing = new Map(); // did -> its read-back in progress
 // DIDs whose read-back gave up, to try again: did -> { mark, round, due,
@@ -66,6 +96,10 @@ const syncing = new Map(); // did -> its read-back in progress
 // oldest first.
 const retrying = new Map();
 let timer = null;
+let sweepFirst = null;
+let sweepTimer = null;
+let sweepAfter = null; // the last DID the last sweep asked about: the next goes on from there
+let sweeping = null;
 
 function letGo(did) {
   retrying.delete(did);
@@ -73,6 +107,14 @@ function letGo(did) {
   if (!w) return;
   comeBack.delete(did);
   releaseCursor(w.t);
+}
+
+/** Past MAX_WAITING accounts to check, the oldest is let go (said, when it was found to need a read-back). */
+function boundWaiting() {
+  if (comeBack.size <= MAX_WAITING) return;
+  const [did, w] = comeBack.entries().next().value;
+  letGo(did);
+  if (w.purgedAt != null) logger.error('Too many read-backs waiting: the oldest let go; run `node src/backfill.js <did>`', { did, max: MAX_WAITING });
 }
 
 /** Route one account event. `t` is its time_us (held until the purge is written). */
@@ -96,21 +138,31 @@ export function onAccount(account, t = null) {
     holdCursor(t);
     comeBack.set(did, { t, mark: purgeMark() });
     // Bounded: while the check can't run, the oldest are let go.
-    if (comeBack.size > MAX_WAITING) letGo(comeBack.keys().next().value);
+    boundWaiting();
   }
 }
 
 /**
  * Check the accounts active again against the purged list, and read back the
- * ones found. `now`: when it is, for the read-backs due to be tried again.
+ * ones found, at most readBackConcurrency at once. `now`: when it is, for the
+ * read-backs due to be tried again.
  */
 export async function checkReactivated(now = Date.now()) {
   retryDue(now);
   if (!comeBack.size) return;
   // A purge not yet written would land after a read-back: wait for it.
   const ready = [...comeBack.keys()].filter((d) => !hasPendingPurge(d) && !syncing.has(d));
-  for (let i = 0; i < ready.length; i += CHECK_CHUNK) {
-    const part = ready.slice(i, i + CHECK_CHUNK);
+  let waiting = 0;
+  // Found at an earlier check, waiting for a free slot: their turn first.
+  for (const d of ready) {
+    const w = comeBack.get(d);
+    if (w.purgedAt == null) continue;
+    if (syncing.size >= config.readBackConcurrency) waiting++;
+    else start(d, w, w.purgedAt);
+  }
+  const ask = ready.filter((d) => comeBack.has(d) && comeBack.get(d).purgedAt == null);
+  for (let i = 0; i < ask.length; i += CHECK_CHUNK) {
+    const part = ask.slice(i, i + CHECK_CHUNK);
     const { data, error } = await selectIn(INACTIVE, 'did', part, 'did,purged_at');
     if (error) {
       logger.debug('Reactivation check failed; will ask again', { err: error.message });
@@ -121,23 +173,36 @@ export async function checkReactivated(now = Date.now()) {
       const w = comeBack.get(d);
       // Inactive again while we asked, or another check started its read-back.
       if (!w || syncing.has(d)) continue;
-      comeBack.delete(d);
       if (!purgedAt.has(d)) {
+        comeBack.delete(d);
         if (w.round) logger.info('Read-back no longer needed: the inactive row is gone', { did: d, round: w.round });
         releaseCursor(w.t);
         continue;
       }
-      const running = readBack(d, w, purgedAt.get(d))
-        .then((res) => {
-          if (res.outcome === 'failed') later(d, w, res.tallies);
-        })
-        .finally(() => {
-          syncing.delete(d);
-          releaseCursor(w.t);
-        });
-      syncing.set(d, running);
+      if (syncing.size >= config.readBackConcurrency) {
+        // At the limit: it waits its turn, still holding its event.
+        w.purgedAt = purgedAt.get(d);
+        waiting++;
+        continue;
+      }
+      start(d, w, purgedAt.get(d));
     }
   }
+  if (waiting) logger.debug('Read-backs at the limit: the rest wait their turn', { running: syncing.size, waiting, limit: config.readBackConcurrency });
+}
+
+/** Start the account's read-back (the check found its inactive row). */
+function start(did, w, purgedAt) {
+  comeBack.delete(did);
+  const running = readBack(did, w, purgedAt)
+    .then((res) => {
+      if (res.outcome === 'failed') later(did, w, res.tallies);
+    })
+    .finally(() => {
+      syncing.delete(did);
+      releaseCursor(w.t);
+    });
+  syncing.set(did, running);
 }
 
 /** Is the account inactive again, or purged since it came back? */
@@ -179,9 +244,9 @@ function retryDue(now) {
 }
 
 /** Read the account's repo back. Returns { outcome: 'done' | 'stopped' | 'failed', tallies }. */
-async function readBack(did, { mark, t, round = 0 }, purgedAt) {
+async function readBack(did, { mark, t, round = 0, via = null }, purgedAt) {
   const tallies = [];
-  const which = round ? { round } : {};
+  const which = { ...(round ? { round } : {}), ...(via ? { via } : {}) };
   for (let attempt = 1; attempt <= ATTEMPTS; attempt++) {
     if (purgedAgain(did, mark)) {
       logger.info('Account inactive again: read-back stopped', { did });
@@ -196,6 +261,7 @@ async function readBack(did, { mark, t, round = 0 }, purgedAt) {
         restore: { purgedAt },
         tally,
         t,
+        deadline: Date.now() + config.readBackAttemptMs,
         onCollection: (_c, _n, end) => (end ? flush() : undefined),
       });
       if (failed.length && !purgedAgain(did, mark)) throw new Error(`collections not read: ${failed.join(', ')}`);
@@ -218,6 +284,77 @@ async function readBack(did, { mark, t, round = 0 }, purgedAt) {
   return { outcome: 'failed', tallies };
 }
 
+// ---- the sweep ---------------------------------------------------------------
+
+/** Does this process know about the account already (an event since, a read-back waiting, running or to be tried again)? */
+const knownHere = (did) => comeBack.has(did) || syncing.has(did) || retrying.has(did) || !!inactiveStatus(did) || hasPendingPurge(did);
+
+/** Run `fn` over `items`, at most `limit` at once. */
+async function pooled(items, limit, fn) {
+  let next = 0;
+  const worker = async () => {
+    while (next < items.length) await fn(items[next++]);
+  };
+  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker));
+}
+
+/**
+ * Ask the remembered deactivated accounts' PDSes whether they are active, at
+ * most `max` of them, and put the ones that are on the accounts to check (the
+ * next check reads them back). One sweep at a time. Resolves the counts it
+ * logs: { asked, active, inactive, unknown, skipped }, or { error }.
+ */
+export function sweepInactive({ max = config.inactiveSweepMax } = {}) {
+  if (!sweeping) sweeping = runSweep(max).finally(() => (sweeping = null));
+  return sweeping;
+}
+
+async function runSweep(max) {
+  const page = (after) => selectPage(INACTIVE, 'did', { column: 'did', match: { status: SWEEP_STATUS }, after, limit: max });
+  let from = sweepAfter;
+  let { data, error } = await page(from);
+  // The last sweep ended on the last row: start again from the first.
+  if (!error && !data?.length && from != null) ({ data, error } = await page((from = null)));
+  if (error) {
+    const err = error.message || error.code || 'failed';
+    logger.warn('Inactive accounts sweep: the remembered accounts did not load; trying at the next sweep', { err });
+    return { error: err };
+  }
+  const rows = data || [];
+  const dids = rows.map((r) => r.did).filter((d) => typeof d === 'string' && d.startsWith('did:'));
+  // The next sweep goes on past the last row read, or from the start once a page comes back short.
+  sweepAfter = rows.length >= max ? rows[rows.length - 1].did : null;
+  const counts = { asked: 0, active: 0, inactive: 0, unknown: 0, skipped: 0 };
+  await pooled(dids, config.readBackConcurrency, async (did) => {
+    if (knownHere(did)) {
+      counts.skipped++;
+      return;
+    }
+    const mark = purgeMark();
+    counts.asked++;
+    const st = await repoStatus(did);
+    if (st.active === true) {
+      // An account event, or a purge, while we asked: that takes it from here.
+      if (knownHere(did) || purgedSince(did, mark)) {
+        counts.skipped++;
+        return;
+      }
+      counts.active++;
+      comeBack.set(did, { t: null, mark, round: 0, via: 'sweep' });
+      boundWaiting();
+      logger.info('Account active at its PDS: reading it back', { did, via: 'sweep' });
+    } else if (st.active === false) {
+      counts.inactive++;
+      logger.debug('Account still not active at its PDS', { did, status: st.status });
+    } else {
+      counts.unknown++;
+      logger.debug('Account status not known at its PDS', { did, why: st.unknown });
+    }
+  });
+  logger.info('Inactive accounts swept', { ...counts, from: from ?? 'start', more: sweepAfter != null });
+  return counts;
+}
+
 /** For tests: wait for every read-back in progress. */
 export async function _readBacksDone() {
   while (syncing.size) await Promise.all([...syncing.values()]);
@@ -227,6 +364,7 @@ export async function _readBacksDone() {
 export function _resetAccountsQueue() {
   for (const d of [...comeBack.keys()]) letGo(d);
   retrying.clear();
+  sweepAfter = null;
 }
 
 /** For tests: the read-backs waiting to be tried again, did -> round. */
@@ -234,15 +372,30 @@ export function _retrying() {
   return new Map([...retrying].map(([did, r]) => [did, r.round]));
 }
 
-export function startAccounts() {
+/** Check the accounts active again every reactivationCheckMs; sweep `sweepFirstMs` after start, then every inactiveSweepMs. */
+export function startAccounts({ sweepFirstMs = SWEEP_FIRST_MS } = {}) {
   if (timer) return;
   timer = setInterval(() => {
     checkReactivated().catch((err) => logger.warn('Reactivation check threw', { err: String(err) }));
   }, config.reactivationCheckMs);
   if (timer.unref) timer.unref();
+  if (config.inactiveSweepMs > 0) {
+    const sweep = () => sweepInactive().catch((err) => logger.warn('Inactive accounts sweep threw', { err: String(err) }));
+    sweepFirst = setTimeout(() => {
+      sweepFirst = null;
+      sweep();
+      sweepTimer = setInterval(sweep, config.inactiveSweepMs);
+      if (sweepTimer.unref) sweepTimer.unref();
+    }, Math.min(sweepFirstMs, config.inactiveSweepMs));
+    if (sweepFirst.unref) sweepFirst.unref();
+  }
 }
 
 export function stopAccounts() {
   if (timer) clearInterval(timer);
+  if (sweepFirst) clearTimeout(sweepFirst);
+  if (sweepTimer) clearInterval(sweepTimer);
   timer = null;
+  sweepFirst = null;
+  sweepTimer = null;
 }
