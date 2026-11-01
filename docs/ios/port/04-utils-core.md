@@ -792,6 +792,25 @@ which logs a warning once per caller name (Swift: an injected logger or
 `os.Logger`-free `print` guarded by a lock-protected `Set<String>`; never a
 crash).
 
+#### 2.0.6 The spaces vocabulary these models read
+
+Every space test here goes through 01's `SpaceURI` (the web's
+`utils/spaceUri.js`), never a hand parse of the URI, and reads a record's
+place as `record.space || spaceOfUri(record.uri)`:
+
+| Where | What it reads | Why |
+|---|---|---|
+| `checkin.queueFor` (2.1.15), `checkinSetup` `canAsk`, `savedTrackerUris`, `notAskedWhy`, `toggleIn` (2.4.5) | `isSpaceUri` | a check-in is a public record, so it never names a space tracker (the leak rule) |
+| `projectSteps.canLinkFrom`, `linkCandidates` (2.18.2) | `spaceOfUri` | a project names only trackers in its own repo (public, or its own space) |
+| `leveling` `inSpace`, `publicOnly` (2.14.4) | `isSpaceUri`, `record.space` | records in a space earn nothing (the AppView can never see them) |
+| `journal.spacePhotosWords` (2.20) | `groupKindOf` | a group is "a private group", your own space "your private space" |
+
+None of these modules reads `CLOSED_SPACE_CODES`, `REFUSAL_CODES` or
+`SPACE_COPY`: those are 01's (§3.15, verbatim against
+`src/constants/spaces.js` on 2026-11-01), read by 02's store and 06's
+`spacesView`. The leak-rule consumers above are unchanged by the October 29
+alpha: they test the URI form, which the alpha kept.
+
 ---
 
 ### 2.1 `checkin.js`
@@ -4669,7 +4688,7 @@ public enum FlowAction: Sendable, Hashable {
     case summary(rkey: String?, date: String)
     case none(next: Date?, logged: Bool)
 }
-public struct PrivacySentence: Sendable, Hashable { public var kind: String; public var text: String }   // "public" | "off-profile"
+public struct PrivacySentence: Sendable, Hashable { public var kind: String; public var text: String; public var open: Bool = false }   // "public" | "off-profile" (here); 05's privacyFor adds "space" and `open` (a group opened to anyone)
 public struct StreakWordsResult: Sendable, Hashable { public var value: String; public var rule: String }
 public struct RowChanges: Sendable { public var keep: [EntryRef]; public var edit: [(entry: EntryRef, fields: [FieldValue])]; public var add: [[FieldValue]]; public var remove: [EntryRef] }
 public struct FlowContext: Sendable {
@@ -6156,7 +6175,7 @@ local days), `projectSteps.js` (`paceLine`'s "Past" by local day),
 and `journal.js` (`spacePhotosWords`); plus `hooks/useLeveling.js`
 (`levelShown`, `sharedLevelRead`). Read whole at the working tree. Changed
 here: facts 14 and 16; 1.2, 1.8, 1.9, 1.13 and 1.18 inventories; 2.0.1's
-`runOut` line; 2.2.4; 2.6.5 (the early return, `hasStart`, the start at the
+`runOut` line; the new 2.0.6 (the spaces vocabulary these models read); 2.2.4; 2.6.5 (the early return, `hasStart`, the start at the
 target's scale); 2.7 `goalReached`; 2.10.3; 2.14.1, 2.14.4 (rewritten) and
 2.14.5 (`cachedDeriveLeveling`, `levelShown`, `sharedLevelRead`); 2.18.2
 `paceLine`; 2.20; 3.1, 3.4, 3.7 (`LevelingInput` takes records;

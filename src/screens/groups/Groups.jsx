@@ -16,7 +16,12 @@
 //     failed (Try again) and when the host listed more than were read.
 //     "No private groups yet" only once your own groups' listing came back
 //     whole this session (spaceStore's `ownListing`): until then it waits, and
-//     a listing that didn't come back says so with Try again.
+//     a listing that didn't come back says so with Try again, under the rows
+//     there are (a group host's) too, since one of yours may be missing; and
+//     Your challenges says a challenge in one of your groups may be missing,
+//     never "No challenges yet", while it is out. Read again (Try again,
+//     back online), the failed listing stands until the read answers, Try
+//     again busy (spacesView#listingShown).
 //     Then the one privacy note, its lead and the not-encrypted sentence
 //     verbatim (decision D-8: `SPACE_COPY.notEncrypted`). Each group opens
 //     its page (GroupPage.jsx, `?group=<space uri>` on this address). New
@@ -35,7 +40,7 @@
 // Phone: D12, the foot bar in place of the tab bar. Desktop (not drawn):
 // the lists in cards, the primary and then Starting soon in the rail (DD5's
 // rail language), so Starting soon landing never moves the primary.
-import { useId, useMemo, useState } from 'react'
+import { useId, useMemo, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { Button, Card, Empty, Icons, List, ListRow, Loading, MainColumn, PageColumns, PrivacyNote, Rail, RowIcon, Section, Skeleton, SkeletonRow } from '../../ui'
 import { Screen, ScreenBody, ScreenHeader } from '../../app/Screen.jsx'
@@ -67,7 +72,18 @@ import {
   unreadChallengeWords,
   whenWords,
 } from '../../utils/groups.js'
-import { groupListLine, groupsListState, groupsNoteLead, hostedLookUpTitle, hostedLookUpWords, hostedReadWords, shownMemberCount } from '../../utils/spacesView.js'
+import {
+  challengesGroupsShort,
+  groupListLine,
+  groupsListShort,
+  groupsListState,
+  groupsNoteLead,
+  hostedLookUpTitle,
+  hostedLookUpWords,
+  hostedReadWords,
+  listingShown,
+  shownMemberCount,
+} from '../../utils/spacesView.js'
 import ChallengeIcon from './ChallengeIcon.jsx'
 import ChallengeLine from './ChallengeLine.jsx'
 import GroupPage from './GroupPage.jsx'
@@ -129,9 +145,15 @@ function UnreadRow({ item, online }) {
   )
 }
 
-function YourChallenges({ items, now, myDid, online, own, desk }) {
+// `groupsOut`: the listing of your own groups is out (challengesGroupsShort's
+// line, '' when it isn't), so a challenge in one may be missing: said under
+// the list, and in place of "No challenges yet" (architecture rule 9).
+function YourChallenges({ items, now, myDid, online, own, desk, groupsOut = '' }) {
+  const short = groupsOut ? <ReadFailed className={`${s.line} ${s.challengesShort}`}>{groupsOut}</ReadFailed> : null
   const body = !items.length && own !== 'known' ? (
     <OwnUnknown own={own} className={s.unknown} />
+  ) : !items.length && short ? (
+    short
   ) : items.length ? (
     <List label="Your challenges">
       {items.map((it) =>
@@ -151,13 +173,16 @@ function YourChallenges({ items, now, myDid, online, own, desk }) {
       Start one with friends, or open one someone shares with you.
     </Empty>
   )
+  const after = items.length ? short : null
   return desk ? (
     <Card title="Your challenges" pad="list">
       {body}
+      {after}
     </Card>
   ) : (
     <Section title="Your challenges" className={s.section}>
       {body}
+      {after}
     </Section>
   )
 }
@@ -280,6 +305,8 @@ function PrivateGroups({ groups, hosted, lookup, host, myDid, now, online, desk,
   // (`known` false) isn't the lookup's answer, so the lookup still shows it waits.
   const hasHosted = groups.some((g) => g.kind === 'hosted' && g.known !== false)
   const shows = groupsListState({ count: groups.length, listing, hostWaits })
+  // Rows, but your own groups' listing didn't come back: one of yours may be missing.
+  const short = shows === 'list' ? groupsListShort({ count: groups.length, listing }) : null
   const body = (
     <>
       {shows === 'list' ? (
@@ -298,6 +325,11 @@ function PrivateGroups({ groups, hosted, lookup, host, myDid, now, online, desk,
         </Loading>
       ) : shows === 'host' ? null : (
         <p className={s.line}>No private groups yet. Start something together and keep it to a group.</p>
+      )}
+      {short && (
+        <ReadFailed onRetry={retry} busy={retrying} offline={short.offline} className={s.line}>
+          {short.online}
+        </ReadFailed>
       )}
       <HostedPart hosted={hosted} lookup={lookup} host={host} hasRows={hasHosted} online={online} />
       <PrivacyNote kind="space" notEncrypted={SPACE_COPY.notEncrypted} className={s.spaceNote}>
@@ -370,6 +402,12 @@ function GroupsList() {
   const { online } = useSync()
   useTrackers()
   const sp = useSpaces()
+  // Your own groups' listing as the page draws it: read again after it
+  // failed, the failure stands until the read answers (listingShown).
+  const settled = useRef(null)
+  if (sp.ownListing === 'ready' || sp.ownListing === 'error') settled.current = sp.ownListing
+  else if (sp.ownListing === 'idle') settled.current = null
+  const listing = listingShown(sp.ownListing, settled.current)
   const { items } = useChallengeList(now)
   const groupState = useGroupRows(now)
   // Until your own list is known, `exclude` would leave yours in: nothing is read.
@@ -395,9 +433,9 @@ function GroupsList() {
       <ScreenBody className={s.body}>
         <PageColumns>
           <MainColumn className={s.main}>
-            <YourChallenges items={listed} now={now} myDid={myDid} online={online} own={own} desk={desk} />
+            <YourChallenges items={listed} now={now} myDid={myDid} online={online} own={own} desk={desk} groupsOut={showGroups ? challengesGroupsShort(listing) : ''} />
             {showGroups && (
-              <PrivateGroups groups={groups} hosted={groupState.hosted} lookup={groupState.lookup} host={host} myDid={myDid} now={now} online={online} desk={desk} listing={sp.ownListing} />
+              <PrivateGroups groups={groups} hosted={groupState.hosted} lookup={groupState.lookup} host={host} myDid={myDid} now={now} online={online} desk={desk} listing={listing} />
             )}
             {phone && discovery.items.length > 0 && <StartingSoon items={discovery.items} now={now} />}
           </MainColumn>

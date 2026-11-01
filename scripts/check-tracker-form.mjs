@@ -7,6 +7,7 @@
  */
 process.env.TZ = 'Europe/London'
 
+import { readFileSync } from 'node:fs'
 import * as F from '../src/utils/trackerForm.js'
 import { EMPTY_DRAFT, buildFields } from '../src/utils/trackerDraft.js'
 import { PRESETS } from '../src/constants/onboardingPresets.js'
@@ -495,6 +496,13 @@ group('settings: a stored change read again keeps the column rows (P6.18)', () =
   const run = { substrate: 'number', uri: 'at://x/to.atpota.tracker.number/r', value: { name: 'Run', inputMethod: 'value', scale: 1, unit: 'km' } }
   const rd = F.draftFromTracker(run)
   ok(F.keepRowIds(rd, rd) === rd && F.keepRowIds(null, rd) === rd, 'nothing to keep: the draft as read')
+})
+
+group('wave 6d K1: New tracker says where a space tracker goes, a group never called a space', () => {
+  const hook = readFileSync(new URL('../src/hooks/useCreateTracker.js', import.meta.url), 'utf8')
+  ok(!/a tracker in a space/.test(hook), 'no "a tracker in a space" left in the hook')
+  ok(/\? spaceCheckinsWords\(\)/.test(hook), 'the check-ins line in words true of each place, as the who step’s like and reply and folders lines (checkinSetup#spaceCheckinsWords)')
+  ok(/const place = inSpace \? spacePlace\(spaceKind\) : ''/.test(hook) && /\n\s+place,\n/.test(hook), 'and the hook gives the place in words to the who step')
 })
 
 console.log(`\n${checks - failures} of ${checks} checks passed`)

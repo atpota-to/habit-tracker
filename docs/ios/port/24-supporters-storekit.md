@@ -13,6 +13,19 @@ only declarations read from Apple's DocC JSON (§2) but could not be compiled
 here (StoreKit is Apple-only). Anything not confirmed is marked
 **[unverified]**.
 
+**Pass 2 (2026-11-01).** Re-derived against this branch's web supporters:
+`sql/025_review_fixes.sql` (badge-only grants on `trackerapp_supporters` and
+its `stripe_checkout_session` column), one paying subscription per account
+(checkout settles the last Checkout Session first and refuses a second
+subscription), `STRIPE_PRICE_PREVIOUS`, the webhook reading Stripe's current
+subscription, and the support sheet's not-loaded state. The migration is now
+`sql/026_supporters_apple.sql` (025 is taken); its SQL was re-run in this
+pass over `sql/001` to `025` (§5.3, 28 checks). §5.8 follows this branch's
+`lib/stripe.js` and the checkout endpoint; §6.4 and §8.3 gain the web's
+checking and didn't-load states. The Node and Swift code was not re-run in
+this pass (no Swift toolchain here): §6.8's new and changed cases are
+written, not compiled.
+
 **Owner decision (2026-10-20).** On iOS people support the app by
 subscribing in the app through Apple's system (StoreKit). This replaces I-6's
 default in 00 §8 (hide every purchase path).
@@ -56,12 +69,17 @@ elsewhere · 12 owner questions · verification log.
 - **Server.** `trackerapp_supporters` becomes a public **view** (`did`,
   `status`) over a private `trackerapp_supporter_entitlements` table that
   holds Stripe, App Store and Patreon rows; a DID is a supporter while any of
-  its rows is active (the union rule). New: `sql/025_supporters_apple.sql`,
+  its rows is active (the union rule), and the view lists only those DIDs,
+  as `sql/025` already limits the table. The last Checkout Session of each
+  account moves to a private `trackerapp_stripe_checkouts`. New:
+  `sql/026_supporters_apple.sql` (after `sql/025_review_fixes.sql`),
   `backend/lib/{supporters,appstore,appstore-db,apple-roots}.js`,
   `backend/api/appstore/{account-token,verify,notifications}.js` (App Store
   Server Notifications V2 with Apple's `@apple/app-store-server-library`
-  3.1.0), `backend/scripts/check-appstore.mjs`. The Stripe webhook moves onto
-  entitlements so cancelling one provider never clears the other.
+  3.1.0), `backend/scripts/check-appstore.mjs`. The Stripe webhook and
+  checkout move onto entitlements, so cancelling one provider never clears
+  the other, and checkout refuses an account that already pays through
+  Stripe or the App Store.
 - **Who a purchase belongs to.** The backend issues each DID one random
   app account token, only behind the BFF session; the app passes it to
   `purchase(..., options: [.appAccountToken(_:)])`; Apple returns it in every
@@ -95,42 +113,53 @@ elsewhere · 12 owner questions · verification log.
 
 ## 1. The web feature this ports, and what changes
 
-### 1.1 The web today (read in full)
+### 1.1 The web today (read in full, this branch, 2026-11-01)
 
 | Piece | What it does |
 |---|---|
-| `backend/lib/stripe.js` | Stripe client; plan name ⇄ price id (`STRIPE_PRICE_MONTHLY`/`_YEARLY`); `upsertSupporter(did, fields)` and `getSupporter(did)` on `trackerapp_supporters` (a read failure throws `SUPPORTER_READ_FAILED`, never "not a supporter"); `resolveUserDid` from Stripe metadata |
-| `backend/api/stripe/create-checkout-session.js` | form POST `{ plan, user_did, user_handle }`, **not authenticated**, 303 to Stripe Checkout; success and cancel return to the web's `/settings?support=…` |
-| `backend/api/stripe/webhooks.js` | `customer.subscription.created/updated` → `status: active` for `active`, `trialing`, `past_due`, else `inactive`; `deleted` → `inactive` |
+| `backend/lib/stripe.js` | Stripe client (8 s per request, one retry: `STRIPE_TIMEOUT_MS`, `STRIPE_NETWORK_RETRIES`); plan name ⇄ price id (`STRIPE_PRICE_MONTHLY`/`_YEARLY`, and `STRIPE_PRICE_PREVIOUS`'s `plan:price_…` pairs, which still count as that plan but are never offered: `previousPrices`, `planForPriceId`, `planForSubscription`); `PAYING_STATUSES` (`active`, `trialing`, `past_due`); `subscriptionStillPaying`, `settlePriorCheckout`; on `trackerapp_supporters`: `upsertSupporter`, the compare-and-sets `endSupporterSubscription`, `keepTrackedSubscription` and `recordCheckoutSession`, and `getSupporter` (a read failure throws `SUPPORTER_READ_FAILED`, never "not a supporter"); `supportResponder`, `supportReturnUrl` and `answerInTime` (every form answer within 25 s, a 303 back to Settings with a reason code); `resolveUserDid` from Stripe metadata |
+| `backend/api/stripe/create-checkout-session.js` | form POST `{ plan, session_token, user_handle }` (or Bearer): the account is the session's, never a body DID. One account, one paying subscription: a row that is active and tracks a subscription Stripe says still pays is refused (`support=already`; one Stripe can't be asked about is trusted); then the row's last Checkout Session is settled (paid and paying: refused; open: expired; Stripe unreachable: `unavailable`); the row's customer is reused; the new session is recorded on the row (a compare-and-set) before its address is handed out, else expired and `unavailable`. 303 to Stripe Checkout; success and cancel return to the web's `/settings?support=…` |
+| `backend/api/stripe/webhooks.js` | each `customer.subscription.*` event is read against the subscription Stripe has now (`currentSubscription`): paying on one of the plans (current or previous price) → the row active with that tier; paying on another price → only a row already tracking that subscription stays active; not paying → the row inactive only while it tracks that subscription (a first subscription that hasn't paid leaves its ids). A failed write answers 500, so Stripe sends it again |
 | `backend/api/stripe/status.js` | GET, Bearer → `{ success, authenticated, stripeConfigured, supporter: { active, tier, source } \| null }`; 503 when the row couldn't be read |
-| `backend/api/stripe/create-portal-session.js` | Bearer or form token → Stripe billing portal |
-| `sql/016_supporters.sql` | `trackerapp_supporters` (did PK, handle, status, tier, source, stripe_customer, stripe_subscription), RLS on, **public SELECT on every column** |
-| `src/services/supporterService.js` | `startCheckout`, `openBillingPortal`, `fetchSupportInfo` (`ok:false` = unknown), `readSupporterSet` (strict) |
-| `src/hooks/useSupportInfo.js`, `useSupportReturn.js`, `useSupporters.js` | one shared reading, 3 s re-read, 3/8/15 s re-check after checkout; the return toast; the batched badge cache (5 min TTL) |
-| `src/screens/settings/SettingsRows.jsx` | the `Support the app` row (it opens the sheet as a dialog) and sheet: `You’re a supporter. Thank you.` / the pitch; `Monthly`, `Yearly`, `On Patreon`; `Manage your support` or `Manage on Patreon`; `Checkout shows the price before you pay, and you can stop any time.`; `You’re offline. Supporting needs a connection.`; the foot `Done` for a supporter, else `Not now` |
+| `backend/api/stripe/create-portal-session.js` | Bearer or form token → the row's `stripe_customer` → Stripe billing portal (`not_found` without one), with the same 303 answers |
+| `sql/016_supporters.sql`, `sql/025_review_fixes.sql` | `trackerapp_supporters` (did PK, handle, status, tier, source, stripe_customer, stripe_subscription, and since 025 `stripe_checkout_session`), RLS on; since 025 `anon` and `authenticated` may name only `did` and `status`, of active rows (the policy `Active supporters are public`) |
+| `src/services/supporterService.js` | `startCheckout` and `openBillingPortal` (form POSTs carrying the session token), `fetchSupportInfo` (`ok:false` = unknown), `readSupporterSet` (`did` where `status` is active; strict) |
+| `src/hooks/useSupportInfo.js`, `useSupportReturn.js`, `useSupporters.js` | one shared reading, 3 s re-read, `known` once the backend answered for this account; `checkoutGate` and `beginCheckout` (checkout opens only once an answered read says this account isn't paying, else a toast with Try again); 3/8/15 s re-check after checkout; the return toasts by reason code; the batched badge cache (5 min TTL) |
+| `src/screens/settings/SettingsRows.jsx`, `src/utils/youSettings.js` | the `Support the app` row (it opens the sheet as a dialog) and sheet: `You’re a supporter. Thank you.` / the pitch; what it offers by `supportOfferState`: `Checking your supporter status` while the read it asked for is out, `Your supporter status didn’t load.` with `Try again` when none came back, else `Monthly`, `Yearly`; `On Patreon`; `Manage your support` or `Manage on Patreon`; `Checkout shows the price before you pay, and you can stop any time.`; `You’re offline. Supporting needs a connection.`; the foot `Done` for a supporter, else `Not now` |
 | `src/screens/you/SupporterBadge.jsx` | the heart chip, `.sm` 28 pt and `.xs` 22 pt, never coloured |
 
-No migration after 016 touches the supporters table.
+`sql/025` is the only migration after 016 that touches the supporters
+table (section 1, the grants and policy; section 7, the checkout column).
 
 ### 1.2 What reading it turned up (fixed by §5)
 
-1. **`stripe_customer` and `stripe_subscription` are readable by anyone.**
-   016's policy (`USING (true)` for `anon`, `authenticated`) lets every row
-   through, and the schema's table grants cover every column, so
-   `GET /rest/v1/trackerapp_supporters?select=*` returns Stripe customer
-   ids (reproduced against 016 in this pass). 03 §2.6 already warns
-   readers never to ask for `*`. §5.3 replaces the table with a view that
-   has only `did` and `status`.
-2. **One status per DID cannot hold two providers.** `deactivateSubscription`
-   writes `status: inactive` whatever else the DID pays through. With Apple
-   added, cancelling a Stripe plan would take the badge from someone still
-   paying Apple. §4.3's union rule and §5.8's Stripe change fix it.
-3. **`docs/SUPPORTERS.md` and CLAUDE.md's Status still describe a supporter
-   badge "+ feed prominence, in-app credit, and advanced features (coming
-   soon)".** The Concept D sheet promises only the badge, and nothing gives supporters
-   feed prominence or credit. iOS promises only the badge (§3.2), the rule
+1. **`stripe_customer` and `stripe_subscription` were readable by
+   anyone.** 016's policy (`USING (true)` for `anon`, `authenticated`) let
+   every row through with every column. `sql/025` section 1 has fixed that
+   on the web since: column grants for `did` and `status` only, and a
+   policy that shows only active rows. §5.3 keeps that rule when the table
+   becomes a view: `did` and `status`, of the DIDs that support the app
+   now.
+2. **One status per DID cannot hold two providers.** The row's `status` is
+   the one Stripe subscription it tracks (`endSupporterSubscription` turns
+   it off when that subscription stops paying), whatever else the DID pays
+   through. With Apple added, cancelling a Stripe plan would take the badge
+   from someone still paying Apple. §4.3's union rule and §5.8's Stripe
+   change fix it.
+3. **What supporters get.** At 80b1978 `docs/SUPPORTERS.md` and CLAUDE.md
+   still promised a badge "+ feed prominence, in-app credit, and advanced
+   features (coming soon)". Both now promise only the badge, as the
+   Concept D sheet does, and iOS promises only the badge (§3.2), the rule
    D-23 / I-4 sets for referral rewards (show only rewards that exist).
-   The doc is updated in S0.7 (§11.3).
+   S0.7 adds only the App Store section to the doc (§11.3).
+4. **A second checkout lives on the row that becomes the view.** This
+   branch's one-subscription-per-account rule keeps the account's last
+   Checkout Session in `trackerapp_supporters.stripe_checkout_session` and
+   compare-and-sets it there. §5.3 moves it to the private
+   `trackerapp_stripe_checkouts` (one row per DID, carried over), and §5.8
+   reads the refusal from the entitlements: any active Stripe row Stripe
+   says still pays, or an active App Store row, refuses a second
+   subscription.
 
 ### 1.3 What iOS does instead
 
@@ -446,8 +475,12 @@ accident. The web keeps `Manage your support` (Stripe portal).
       └─ tx.finish()
  App Store ── POST /api/appstore/notifications (signedPayload) ──► verify, dedupe by notificationUUID
                                                                    owner = token's DID ?? row's DID ──► (same table)
- Stripe ── POST /api/stripe/webhooks ──► apply_entitlement(provider 'stripe') ──────────────► (same table)
- web + app ── GET trackerapp_supporters?select=did&status=eq.active&did=in.(…) (anon) ──► VIEW: did, status
+ Stripe ── POST /api/stripe/webhooks ──► the subscription as Stripe has it now
+                                         apply_entitlement(provider 'stripe') ─────────────────► (same table)
+ web ── POST /api/stripe/create-checkout-session (form, session token) ──► refuse a second paying subscription
+                                         (any active apple row, or a stripe row Stripe says pays),
+                                         settle and record the last Checkout Session ──────────► trackerapp_stripe_checkouts
+ web + app ── GET trackerapp_supporters?select=did&status=eq.active&did=in.(…) (anon) ──► VIEW: did, status (active DIDs only)
  web + app ── GET /api/stripe/status (Bearer) ──► union for the session DID: { active, tier, source, sources }
 ```
 
@@ -513,7 +546,20 @@ The one-day slack covers a renewal notification that lands after the old
 period ends; an `EXPIRED`, `REFUND` or `DID_FAIL_TO_RENEW` notification
 turns the row off at once regardless. The status endpoint's `source` and
 `tier` are the most recently updated active row's; `sources` lists every
-active provider (`apple`, `patreon`, `stripe`).
+active provider (`apple`, `patreon`, `stripe`). The public view lists only
+the DIDs this rule makes supporters (`status` is always `active` there), so
+a lapsed supporter's history stays with the service role, as `sql/025`
+section 1 already has it for the table.
+
+**One account, one paying subscription.** The web's rule (this branch:
+checkout refuses an account whose row tracks a subscription Stripe says
+still pays) extends to both providers: Stripe checkout refuses a DID with
+an active `apple` row, or an active `stripe` row whose subscription Stripe
+says still pays (or can't be asked about), and the iOS sheet never offers
+an Apple plan to a DID the backend calls a supporter through any provider,
+nor before the backend has answered for this DID (C-90, §6.4). A `patreon`
+row or a hand-added `legacy:` row refuses nothing, as on the web today
+(their row tracks no subscription).
 
 ### 4.4 Apple's events → entitlement state → badge
 
@@ -533,7 +579,8 @@ active provider (`apple`, `patreon`, `stripe`).
 Precedence (first match): a `revocationDate`, then `REFUND`/`REVOKE`, then
 `data.status`, then the type, then renewal info, then expiry. **Ordering:**
 every write carries `signed_at` (the notification's `signedDate`, or the
-transaction's on verify; Stripe's `event.created`), and an event older than
+transaction's on verify; for Stripe, when the webhook read the
+subscription from Stripe, §5.8), and an event older than
 the stored one is not applied, so retries and Apple's unordered delivery
 can't undo a refund, and a stale JWS posted by a device can't revive one.
 **Idempotency:** notifications are logged by `notificationUUID`; one already
@@ -553,13 +600,14 @@ five times, at 1, 12, 24, 48 and 72 hours after the previous attempt, about
 
 | File | New or changed | What |
 |---|---|---|
-| `sql/025_supporters_apple.sql` | new | §5.3 (number: the next free one when it lands; 024 is the last today) |
+| `sql/026_supporters_apple.sql` | new | §5.3 (number: 026, since `sql/025_review_fixes.sql` is taken and goes in first; the next free one if another lands before it) |
 | `backend/lib/supporters.js` | new | provider-neutral entitlements: the union rule, the ordered merge, live store, `readSupport` (§5.4) |
 | `backend/lib/appstore.js` | new | config, `entitlementFromApple`, `claimFor`, `ownerFor`, `makeVerify`, the live verifiers and API client (§5.5) |
 | `backend/lib/apple-roots.js` | new | Apple Root CA - G3, embedded (§5.5) |
 | `backend/lib/appstore-db.js` | new | the two private App Store tables (§5.6) |
 | `backend/api/appstore/account-token.js`, `verify.js`, `notifications.js` | new | §5.7 |
-| `backend/lib/stripe.js`, `api/stripe/webhooks.js`, `status.js`, `create-portal-session.js` | changed | onto entitlements; `status` gains `sources` and `appStoreConfigured` (§5.8) |
+| `backend/lib/stripe.js`, `api/stripe/webhooks.js`, `create-checkout-session.js`, `status.js`, `create-portal-session.js` | changed | onto entitlements and `trackerapp_stripe_checkouts`; checkout's one-subscription refusal reads every provider; `status` gains `sources` and `appStoreConfigured` (§5.8) |
+| `backend/scripts/check-stripe.mjs` | changed | its in-memory Supabase models the entitlements, the checkouts table and `trackerapp_apply_entitlement` in place of the `trackerapp_supporters` row, with the same cases plus §5.8's new ones (`npm run check` runs it) |
 | `backend/scripts/check-appstore.mjs` | new | §5.10; `package.json` `"check:appstore": "node scripts/check-appstore.mjs"` |
 | `backend/package.json` | changed | `"@apple/app-store-server-library": "^3.1.0"` (3.1.0, 2026-05-06, the latest; it covers API 1.21 and the notification fields used here) |
 | `backend/env.example` | changed | §5.2 |
@@ -576,8 +624,9 @@ Stripe there is no raw-body signature).
 
 ```
 # ── App Store supporters (optional; the iOS app's Support sheet) ────────────
-# Run sql/025_supporters_apple.sql first. Leave unset to keep the App Store
-# endpoints off (503 not_configured); the iOS sheet then can't be bought from.
+# Needs sql/026_supporters_apple.sql, applied the day this backend deploys
+# (24 §5.11). Leave unset to keep the App Store endpoints off (503
+# not_configured); the iOS sheet then can't be bought from.
 APPSTORE_BUNDLE_ID=to.atpota.tracker
 # The app's Apple ID: App Store Connect → the app → App Information → Apple ID.
 APPSTORE_APP_APPLE_ID=
@@ -594,42 +643,61 @@ APPSTORE_KEY_ID=
 APPSTORE_PRIVATE_KEY=
 ```
 
-### 5.3 `sql/025_supporters_apple.sql`
+### 5.3 `sql/026_supporters_apple.sql`
 
-Verified on PostgreSQL 16 with `anon`, `authenticated` and `service_role`
-(BYPASSRLS) roles and the schema's default grants: applied over 016 with two
-seed rows, then applied again (idempotent); the backfill carried both rows;
-`anon` read the view (`did`, `status` only) but got `insufficient_privilege`
-on the entitlements, accounts and `_016` tables and on the function;
-`service_role` applied an event, an older event returned no row, a newer
-refund kept `did` and `tier`; the slack and grace vectors of §5.10 matched
-inside one transaction. Supabase's linter will flag the view as a "security
-definer view": that is intended (it exposes two safe columns of a private
-table).
+Re-run on 2026-11-01 (pass 2) in PGlite 0.3.14 (PostgreSQL 17.5) with
+`anon`, `authenticated` and `service_role` (BYPASSRLS) roles and the grants
+Supabase gives an exposed schema (`USAGE`, and default privileges of `ALL`
+on new tables and functions for all three): `sql/001` to `016`, four 016-era
+rows (a paying Stripe row, a lapsed one, one added by hand with no
+subscription, a Patreon row), `sql/017` to `025`, then two 025-era checkout
+records (a row checkout made, and a session on the paying row), then this
+migration twice. 28 checks passed (a throwaway Node script, not in the
+repo): before it, 025's rule held (`anon` saw the three
+active rows, `select=*` refused); after it, `anon` and `authenticated` read
+the view's `did` and `status` of the three active DIDs only, with the
+readers' `status=eq.active&did=in.(…)` query unchanged, and got `permission
+denied` on the entitlements, the checkouts, both App Store tables,
+`trackerapp_supporters_016` and the function; the backfill made four
+entitlements (`sub_P` with its customer, `sub_L` inactive,
+`legacy:did:plc:comped`, the Patreon row) and none for the row checkout
+made; both checkout sessions moved to `trackerapp_stripe_checkouts`;
+`service_role` ended `sub_P` with a newer read (tier and customer kept), an
+older read returned no row, and the ended DID left the view; the one-day
+slack, a grace period, a Sandbox row (`counts` false), an unclaimed row and
+a DID with two providers (listed once) matched §4.3. The first pass (16,
+over 016 alone) is in the verification log. Supabase's linter will flag the
+view as a "security definer view": that is intended (it exposes two safe
+columns of a private table).
 
 ```sql
 -- ============================================================================
--- 025_supporters_apple.sql — Supporters through the App Store (trackerapp schema)
+-- 026_supporters_apple.sql: Supporters through the App Store (trackerapp schema)
 --
 -- docs/ios/port/24-supporters-storekit.md §5. The iOS app sells the supporter
 -- subscription through Apple; the web keeps Stripe. A DID can support through
 -- either, or both, so support becomes a set of ENTITLEMENTS and the public
 -- badge is their union:
 --
---   1. trackerapp_supporter_entitlements (PRIVATE) — one row per
+--   1. trackerapp_supporter_entitlements (PRIVATE): one row per
 --      (provider, external_id): a Stripe subscription (sub_…), an App Store
 --      subscription (its originalTransactionId) or a hand-entered Patreon
 --      row. did is NULL for an App Store purchase nobody has claimed yet.
---   2. trackerapp_supporters (PUBLIC VIEW, replaces the 016 table of that
---      name) — did, status ('active' | 'inactive'). The web and the app read
---      it as before (select=did&status=eq.active&did=in.(…)); it shows
---      nothing else: no provider, tier, customer or transaction id. The 016
---      table also exposed stripe_customer to anon; this closes that.
---   3. trackerapp_appstore_accounts (PRIVATE) — the app account token the
+--   2. trackerapp_supporters (PUBLIC VIEW, replaces the table 016 made and
+--      025 narrowed): did and status of the DIDs that support the app now,
+--      and only those: 025's rule (anon and authenticated name `did` and
+--      `status`, of active rows) holds for the view. The web and the app
+--      read it as before (select=did&status=eq.active&did=in.(…)); it shows
+--      no provider, tier, customer or transaction id, and no lapsed DID.
+--   3. trackerapp_stripe_checkouts (PRIVATE): the Checkout Session the
+--      backend opened last for each account (025's stripe_checkout_session,
+--      moved off the table that becomes the view), so the next checkout can
+--      settle it first (backend/lib/stripe.js#settlePriorCheckout).
+--   4. trackerapp_appstore_accounts (PRIVATE): the app account token the
 --      backend issued to each DID (Apple returns it in every transaction).
---   4. trackerapp_appstore_notifications (PRIVATE) — App Store Server
+--   5. trackerapp_appstore_notifications (PRIVATE): App Store Server
 --      Notifications already handled, by notificationUUID (idempotency).
---   5. trackerapp_apply_entitlement(...) — the one write path: an upsert
+--   6. trackerapp_apply_entitlement(...): the one write path: an upsert
 --      that applies an event only when it is at least as new as the stored
 --      one (signed_at), so retried and out-of-order events can't move a row
 --      backwards. Service role only.
@@ -637,21 +705,21 @@ table).
 -- PARITY: the view's active rule is backend/lib/supporters.js#isActiveNow
 -- (scripts/check-appstore.mjs holds the vectors). Change both together.
 --
--- DEPLOY ORDER: the backend that writes entitlements FIRST, then this
+-- DEPLOY ORDER: 025 first (its supporter grants and the checkout column are
+-- what this moves). Then the backend that writes entitlements, then this
 -- migration the same day. Until it lands, the new backend's writes fail with
--- 500 (Stripe and Apple retry them) and its status reads answer 503
--- (unknown). Not the other way round: the old Stripe webhook only logs a
--- failed upsert into the view and still answers 200, so Stripe never
--- retries those events.
+-- 500 (Stripe and Apple retry them), its checkout refuses with 503
+-- (`unavailable`) and its status reads answer 503 (unknown).
 --
--- Idempotent: safe to re-run. Run after 016.
+-- Idempotent: safe to re-run. Run after 016 and 025.
 -- ============================================================================
 
 CREATE SCHEMA IF NOT EXISTS trackerapp;
 
 -- ── 1. trackerapp_supporter_entitlements (PRIVATE) ─────────────────────────
 -- provider          'stripe' | 'apple' | 'patreon'
--- external_id       sub_… (Stripe), originalTransactionId (App Store), any id (Patreon)
+-- external_id       sub_… (Stripe), originalTransactionId (App Store), any id
+--                   (Patreon; 'legacy:<did>' for a 016 row that tracked none)
 -- did               the supporter; NULL = an App Store purchase not yet claimed
 -- state             active | grace | billing_retry | expired | refunded | revoked | inactive
 -- tier              'monthly' | 'yearly' (the web's plan names)
@@ -662,8 +730,11 @@ CREATE SCHEMA IF NOT EXISTS trackerapp;
 -- expires_at        end of the paid period (App Store); NULL for Stripe
 -- grace_expires_at  end of the billing grace period while state = 'grace'
 -- will_renew        auto-renew on (App Store renewal info)
--- customer_ref      the Stripe customer id (cus_…), for the billing portal
--- signed_at         when the provider signed the event last applied (ordering)
+-- customer_ref      the Stripe customer id (cus_…), for the billing portal and
+--                   for checkout to reuse
+-- signed_at         when the provider signed the event last applied (App Store),
+--                   or when the backend read the subscription from Stripe
+--                   (ordering)
 CREATE TABLE IF NOT EXISTS trackerapp.trackerapp_supporter_entitlements (
   provider          TEXT NOT NULL CHECK (provider IN ('stripe', 'apple', 'patreon')),
   external_id       TEXT NOT NULL,
@@ -685,7 +756,16 @@ CREATE TABLE IF NOT EXISTS trackerapp.trackerapp_supporter_entitlements (
 CREATE INDEX IF NOT EXISTS idx_trackerapp_supporter_entitlements_did
   ON trackerapp.trackerapp_supporter_entitlements(did) WHERE did IS NOT NULL;
 
--- ── 2. Move the 016 table aside and carry its rows over ────────────────────
+-- ── 2. trackerapp_stripe_checkouts (PRIVATE) ───────────────────────────────
+-- did               the account (one row per DID)
+-- checkout_session  the last Checkout Session id (cs_…) checkout opened for it
+CREATE TABLE IF NOT EXISTS trackerapp.trackerapp_stripe_checkouts (
+  did               TEXT PRIMARY KEY,
+  checkout_session  TEXT,
+  updated_at        TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+-- ── 3. Move the 016 table aside and carry its rows over ────────────────────
 DO $$
 BEGIN
   IF EXISTS (
@@ -699,6 +779,9 @@ END $$;
 DO $$
 BEGIN
   IF to_regclass('trackerapp.trackerapp_supporters_016') IS NOT NULL THEN
+    -- A row tracking a subscription, or one on without one (added by hand).
+    -- An inactive row that tracks none is only what a checkout left (025):
+    -- its session moves below, and it carries no entitlement.
     INSERT INTO trackerapp.trackerapp_supporter_entitlements
       (provider, external_id, did, state, tier, customer_ref, signed_at, created_at, updated_at)
     SELECT
@@ -708,38 +791,55 @@ BEGIN
       CASE WHEN s.status = 'active' THEN 'active' ELSE 'inactive' END,
       s.tier, s.stripe_customer, s.updated_at, s.created_at, s.updated_at
     FROM trackerapp.trackerapp_supporters_016 s
+    WHERE s.stripe_subscription IS NOT NULL OR s.status = 'active'
     ON CONFLICT (provider, external_id) DO NOTHING;
 
-    -- The old table stays one release for rollback, readable by nobody.
+    -- 025's checkout record, when 025 added the column.
+    IF EXISTS (
+      SELECT 1 FROM information_schema.columns
+      WHERE table_schema = 'trackerapp' AND table_name = 'trackerapp_supporters_016'
+        AND column_name = 'stripe_checkout_session'
+    ) THEN
+      EXECUTE 'INSERT INTO trackerapp.trackerapp_stripe_checkouts (did, checkout_session, updated_at)
+               SELECT s.did, s.stripe_checkout_session, s.updated_at
+               FROM trackerapp.trackerapp_supporters_016 s
+               WHERE s.stripe_checkout_session IS NOT NULL
+               ON CONFLICT (did) DO NOTHING';
+    END IF;
+
+    -- The old table stays one release for rollback, readable by nobody: 016's
+    -- policy and 025's both go, and REVOKE ALL takes 025's column grants too.
     EXECUTE 'DROP POLICY IF EXISTS "Public read access" ON trackerapp.trackerapp_supporters_016';
+    EXECUTE 'DROP POLICY IF EXISTS "Active supporters are public" ON trackerapp.trackerapp_supporters_016';
     EXECUTE 'REVOKE ALL ON trackerapp.trackerapp_supporters_016 FROM anon, authenticated';
   END IF;
 END $$;
 
--- ── 3. The public badge: a view over the entitlements ──────────────────────
+-- ── 4. The public badge: a view over the entitlements ──────────────────────
+-- Only the DIDs that support the app now (025: the lapsed history stays with
+-- the service role), each once, with status 'active'.
 CREATE OR REPLACE VIEW trackerapp.trackerapp_supporters AS
-SELECT
-  e.did,
-  CASE WHEN bool_or(
-    e.counts AND (
-      (e.state = 'active' AND (e.expires_at IS NULL OR e.expires_at + INTERVAL '1 day' > NOW()))
-      OR (e.state = 'grace' AND COALESCE(e.grace_expires_at, e.expires_at + INTERVAL '1 day') > NOW())
-    )
-  ) THEN 'active' ELSE 'inactive' END AS status
+SELECT e.did, 'active'::TEXT AS status
 FROM trackerapp.trackerapp_supporter_entitlements e
 WHERE e.did IS NOT NULL
+  AND e.counts
+  AND (
+    (e.state = 'active' AND (e.expires_at IS NULL OR e.expires_at + INTERVAL '1 day' > NOW()))
+    OR (e.state = 'grace' AND COALESCE(e.grace_expires_at, e.expires_at + INTERVAL '1 day') > NOW())
+  )
 GROUP BY e.did;
 
+REVOKE ALL ON trackerapp.trackerapp_supporters FROM anon, authenticated;
 GRANT SELECT ON trackerapp.trackerapp_supporters TO anon, authenticated;
 
--- ── 4. trackerapp_appstore_accounts (PRIVATE) ──────────────────────────────
+-- ── 5. trackerapp_appstore_accounts (PRIVATE) ──────────────────────────────
 CREATE TABLE IF NOT EXISTS trackerapp.trackerapp_appstore_accounts (
   did               TEXT PRIMARY KEY,
   app_account_token UUID NOT NULL UNIQUE,
   created_at        TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
--- ── 5. trackerapp_appstore_notifications (PRIVATE) ─────────────────────────
+-- ── 6. trackerapp_appstore_notifications (PRIVATE) ─────────────────────────
 CREATE TABLE IF NOT EXISTS trackerapp.trackerapp_appstore_notifications (
   notification_uuid       UUID PRIMARY KEY,
   notification_type       TEXT NOT NULL,
@@ -751,7 +851,7 @@ CREATE TABLE IF NOT EXISTS trackerapp.trackerapp_appstore_notifications (
   processed_at            TIMESTAMPTZ
 );
 
--- ── 6. The write path ──────────────────────────────────────────────────────
+-- ── 7. The write path ──────────────────────────────────────────────────────
 -- Returns the stored row, or no row when the event is older than the stored
 -- one. did, tier, product_id and customer_ref fill in or change, never clear.
 -- JS twin: backend/lib/supporters.js#mergeEntitlement.
@@ -786,22 +886,34 @@ AS $$
   RETURNING e.*;
 $$;
 
--- ── 7. Lock the private objects down ───────────────────────────────────────
--- RLS on with NO permissive policy and client privileges revoked (as 021 and
--- 024): PostgREST never serves these rows. The service-role key the backend
--- uses keeps its access. A function in an exposed schema is callable through
--- PostgREST by anyone with EXECUTE, so the write path is revoked from the
--- client roles too.
+-- ── 8. Lock the private objects down ───────────────────────────────────────
+-- RLS on with NO permissive policy and client privileges revoked (as 021,
+-- 024 and 025): PostgREST never serves these rows. The service-role key the
+-- backend uses keeps its access. A function in an exposed schema is callable
+-- through PostgREST by anyone with EXECUTE, so the write path is revoked from
+-- the client roles too.
 ALTER TABLE trackerapp.trackerapp_supporter_entitlements ENABLE ROW LEVEL SECURITY;
+ALTER TABLE trackerapp.trackerapp_stripe_checkouts ENABLE ROW LEVEL SECURITY;
 ALTER TABLE trackerapp.trackerapp_appstore_accounts ENABLE ROW LEVEL SECURITY;
 ALTER TABLE trackerapp.trackerapp_appstore_notifications ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON trackerapp.trackerapp_supporter_entitlements FROM anon, authenticated;
+REVOKE ALL ON trackerapp.trackerapp_stripe_checkouts FROM anon, authenticated;
 REVOKE ALL ON trackerapp.trackerapp_appstore_accounts FROM anon, authenticated;
 REVOKE ALL ON trackerapp.trackerapp_appstore_notifications FROM anon, authenticated;
 REVOKE ALL ON FUNCTION trackerapp.trackerapp_apply_entitlement(TEXT, TEXT, TEXT, TEXT, TEXT, TEXT, TEXT, BOOLEAN, TIMESTAMPTZ, TIMESTAMPTZ, BOOLEAN, TEXT, TIMESTAMPTZ) FROM PUBLIC, anon, authenticated;
-GRANT EXECUTE ON FUNCTION trackerapp.trackerapp_apply_entitlement(TEXT, TEXT, TEXT, TEXT, TEXT, TEXT, TEXT, BOOLEAN, TIMESTAMPTZ, TIMESTAMPTZ, BOOLEAN, TEXT, TIMESTAMPTZ) TO service_role;
+DO $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'service_role') THEN
+    GRANT EXECUTE ON FUNCTION trackerapp.trackerapp_apply_entitlement(TEXT, TEXT, TEXT, TEXT, TEXT, TEXT, TEXT, BOOLEAN, TIMESTAMPTZ, TIMESTAMPTZ, BOOLEAN, TEXT, TIMESTAMPTZ) TO service_role;
+    GRANT SELECT, INSERT, UPDATE, DELETE ON
+      trackerapp.trackerapp_supporter_entitlements, trackerapp.trackerapp_stripe_checkouts,
+      trackerapp.trackerapp_appstore_accounts, trackerapp.trackerapp_appstore_notifications
+      TO service_role;
+  END IF;
+END
+$$;
 
--- PostgREST: pick up the view and the function.
+-- PostgREST: pick up the view, the new tables and the function.
 NOTIFY pgrst, 'reload schema';
 ```
 
@@ -809,7 +921,7 @@ NOTIFY pgrst, 'reload schema';
 
 ```js
 /**
- * Supporter entitlements, provider-neutral (sql/025_supporters_apple.sql).
+ * Supporter entitlements, provider-neutral (sql/026_supporters_apple.sql).
  *
  * One PRIVATE row per (provider, external_id) in
  * trackerapp_supporter_entitlements: a Stripe subscription (sub_…), an App
@@ -1209,7 +1321,7 @@ App Store JWS chains (the library also checks the leaf's OID
 
 ```js
 /**
- * The two PRIVATE App Store tables (sql/025): the app account token issued
+ * The two PRIVATE App Store tables (sql/026): the app account token issued
  * to each DID, and the log of notifications already handled (idempotency).
  * Service role only; RLS on with no policy, client roles revoked.
  */
@@ -1524,39 +1636,131 @@ CORS is the `vercel.json` `/api/(.*)` header block (already `*` with
 
 ### 5.8 Stripe onto entitlements, and the status shape
 
-`backend/lib/stripe.js` (sketch; names kept so the endpoints change little):
+Written against this branch's `backend/lib/stripe.js` and its four
+endpoints (2026-11-01). What stays exactly as it is there: the client and
+its timeouts, `PLAN_ENV` and `STRIPE_PRICE_PREVIOUS` (`previousPrices`,
+`planForPriceId`, `planForSubscription`: a previous price still counts as
+its plan and is never offered), `PAYING_STATUSES`,
+`subscriptionStillPaying`, `settlePriorCheckout`, `resolveUserDid`, the
+form answers (`supportResponder`, `supportReturnUrl`, `answerInTime`'s
+25 s) and every reason code. What moves is where a row lives: the per-DID
+`trackerapp_supporters` row becomes one entitlement row per Stripe
+subscription, and the last Checkout Session moves to
+`trackerapp_stripe_checkouts`. `backend/lib/stripe.js` (sketch; names kept
+so the endpoints change little):
 
 ```js
-const { liveStore, readSupport, SUPPORTER_READ_FAILED } = require('./supporters');
+const { liveStore, readSupport, isActiveNow, SUPPORTER_READ_FAILED, SUPPORTER_WRITE_FAILED } = require('./supporters');
 
-// Replaces upsertSupporter: one Stripe subscription = one entitlement row.
-async function syncStripeEntitlement({ did, subscription, active, tier, eventCreated }) {
-  return liveStore().apply({
-    provider: 'stripe',
-    externalId: subscription.id,
-    did,
-    state: active ? 'active' : 'inactive',
-    tier: tier || null,
-    customerRef: subscription.customer || null,
-    signedAt: eventCreated ? eventCreated * 1000 : null, // Stripe event.created (seconds): orders retries
-  });
+const CHECKOUTS_TABLE = 'trackerapp_stripe_checkouts';
+const idOf = (value) => (typeof value === 'string' ? value : value && value.id) || null;
+
+// The webhook reads each subscription as Stripe has it now
+// (webhooks.js#currentSubscription), never the event's snapshot, so two
+// writes are ordered by those reads: `readAt` (ms, taken just after the
+// read) is the row's signed_at, and trackerapp_apply_entitlement drops a
+// write from an older read. (event.created would be wrong here: the data
+// is not the event's.)
+
+// Paying on one of our plans (STRIPE_PRICE_PREVIOUS included). Replaces upsertSupporter.
+async function activateStripeEntitlement({ did, subscription, tier, readAt }, store = liveStore()) {
+  return store.apply({ provider: 'stripe', externalId: subscription.id, did, state: 'active', tier,
+    customerRef: idOf(subscription.customer), signedAt: readAt }); // throws SUPPORTER_WRITE_FAILED
 }
 
-// Same contract as before (throws SUPPORTER_READ_FAILED), now the union.
+// Not paying. Replaces endSupporterSubscription: only this subscription's
+// row turns off, so an older subscription ending never turns off the newer
+// one (another row). On one of our plans a row is recorded even when none
+// exists yet (a first subscription that hasn't paid leaves its ids); on any
+// other price only an existing row is touched. 'ended' | 'recorded' | 'kept'.
+async function endStripeEntitlement({ did, subscription, tier, readAt }, store = liveStore()) {
+  const existing = await store.byExternalId('stripe', subscription.id); // throws SUPPORTER_READ_FAILED
+  if (!existing && !tier) return 'kept';
+  const row = await store.apply({ provider: 'stripe', externalId: subscription.id, did, state: 'inactive',
+    tier: tier || null, customerRef: idOf(subscription.customer), signedAt: readAt });
+  return !row ? 'kept' : existing ? 'ended' : 'recorded';
+}
+
+// Paying on a price that is not one of our plans. Replaces
+// keepTrackedSubscription: only a row that already tracks this
+// subscription stays on (its tier is kept); no row is made. 'active' | 'kept'.
+async function keepStripeEntitlement({ did, subscription, readAt }, store = liveStore()) {
+  const existing = await store.byExternalId('stripe', subscription.id);
+  if (!existing) return 'kept';
+  const row = await store.apply({ provider: 'stripe', externalId: subscription.id, did: existing.did || did,
+    state: 'active', tier: null, customerRef: idOf(subscription.customer), signedAt: readAt });
+  return row ? 'active' : 'kept';
+}
+
+// The account's Stripe customer: the newest Stripe row that has one
+// (checkout reuses it, Manage opens it). Survives a lapse, so a lapsed
+// supporter still reaches the portal.
+function stripeCustomerOf(rows) {
+  const withCustomer = (rows || []).filter((r) => r.provider === 'stripe' && r.customer_ref);
+  withCustomer.sort((a, b) => Date.parse(b.updated_at || 0) - Date.parse(a.updated_at || 0));
+  return withCustomer.length ? withCustomer[0].customer_ref : null;
+}
+
+// What refuses a second paying subscription, from the account's rows.
+// 'apple': an active App Store row (Apple's signed data says it pays);
+// 'stripe': the active Stripe rows, each to ask Stripe about; else nothing.
+// A Patreon row or a hand-added `legacy:` row refuses nothing, as on the web
+// (it tracks no subscription).
+function payingRows(rows, nowMs) {
+  const active = (rows || []).filter((r) => isActiveNow(r, nowMs));
+  return {
+    apple: active.some((r) => r.provider === 'apple'),
+    stripe: active.filter((r) => r.provider === 'stripe' && !String(r.external_id).startsWith('legacy:')).map((r) => r.external_id),
+  };
+}
+
+// The last Checkout Session: { exists, prior } as recordCheckoutSession
+// takes it. Throws SUPPORTER_READ_FAILED: couldn't read is not "none".
+async function lastCheckout(did) { /* select checkout_session from CHECKOUTS_TABLE where did; maybeSingle */ }
+
+// The same compare-and-set as this branch's recordCheckoutSession, on
+// CHECKOUTS_TABLE: insert (ignoreDuplicates) when `!exists`, else update
+// where did and checkout_session = prior (or is null). 'recorded' | 'lost';
+// throws SUPPORTER_WRITE_FAILED.
+async function recordCheckoutSession(did, { exists, prior }, sessionId) { /* … */ }
+
+// For status.js: the union (throws SUPPORTER_READ_FAILED).
 async function getSupporter(did) {
-  const { rows, supporter } = await readSupport(did); // throws SUPPORTER_READ_FAILED
-  if (!supporter) return null;
-  const stripe = rows.find((r) => r.provider === 'stripe' && r.customer_ref);
-  return { ...supporter, status: supporter.active ? 'active' : 'inactive', stripe_customer: stripe ? stripe.customer_ref : null };
+  const { supporter } = await readSupport(did);
+  return supporter; // null, or { active, tier, source, sources }
 }
 ```
 
-`webhooks.js`: `syncSubscription(stripe, event.data.object, event.created)`
-and `deactivateSubscription(…, event.created)` call `syncStripeEntitlement`
-(`active` from `ACTIVE_STATUSES` as today; `false` on `deleted`).
-`liveStore().apply` throws `SUPPORTER_WRITE_FAILED`; the webhook already
-answers 500 on a throw, so Stripe retries. `handle` is no longer stored
-(display convenience only; nothing read it).
+`webhooks.js` keeps its signature check, `currentSubscription`,
+`resolveUserDid` and `planForSubscription`; `applySubscription` notes
+`readAt = Date.now()` after the read, then: paying with a tier →
+`activateStripeEntitlement`; paying without one →
+`keepStripeEntitlement`; not paying → `endStripeEntitlement`. A throw
+(`SUPPORTER_WRITE_FAILED`, or `SUPPORTER_READ_FAILED` from
+`byExternalId`) answers 500 as today, so Stripe sends the event again.
+`handle` is no longer stored (display convenience only; nothing read it).
+
+`create-checkout-session.js` keeps every step and answer of this branch's
+file and reads them from the new places:
+
+1. The session and the plan, as now.
+2. `readSupport(did)` and `lastCheckout(did)`; either failing is `503
+   unavailable` (couldn't read is not "nothing").
+3. `payingRows(rows, now)`: `apple` → `answer.already(…)`; each `stripe`
+   id → `subscriptionStillPaying(stripe, id) !== false` → `already` (one
+   Stripe can't be asked about is trusted, as now; one Stripe says ended
+   doesn't block).
+4. `settlePriorCheckout(stripe, prior)` as now (`paying` → `already`,
+   `unknown` → `unavailable`).
+5. The customer is `stripeCustomerOf(rows)` (a deleted one starts fresh, as
+   now).
+6. The new session is recorded with `recordCheckoutSession(did, { exists,
+   prior }, session.id)` before its address goes out, else expired and
+   `unavailable`, as now.
+
+The web's `useSupportReturn` already words `support=already` (`You’re
+already a supporter, so nothing was charged.`), so an App Store supporter
+refused on the web needs no new copy.
 
 `status.js` answers (additions in **bold**; `supporter: null` with 200 still
 means "not a supporter", 503 still means unknown):
@@ -1566,9 +1770,19 @@ means "not a supporter", 503 still means unknown):
       supporter: { active, tier: 'monthly'|'yearly'|null, source: 'stripe'|'apple'|'patreon', sources: [...] } | null }
 ```
 
-`create-portal-session.js` keeps reading `row.stripe_customer` (now from the
-Stripe entitlement, which survives a deactivation, so a lapsed Stripe
-supporter can still reach the portal).
+`create-portal-session.js` reads `readSupport(did)` and opens
+`stripeCustomerOf(rows)` (`not_found` without one, `unavailable` when the
+read failed, as now).
+
+`backend/scripts/check-stripe.mjs` drives the same handlers over its
+in-memory Supabase: it gains the entitlements table (with
+`trackerapp_apply_entitlement`'s rule, `supporters.js#mergeEntitlement`)
+and `trackerapp_stripe_checkouts` in place of the `trackerapp_supporters`
+row, keeps every existing case, and adds: an active `apple` row refuses
+Stripe checkout (`support=already`); a Patreon row doesn't; two Stripe
+subscriptions are two rows, so the older one ending leaves the newer one on
+and the badge stays; a write from an older read is not applied; a lapsed
+Stripe row still opens the portal.
 
 ### 5.9 The web side of an App Store supporter
 
@@ -1576,13 +1790,19 @@ supporter can still reach the portal).
 branch: when `sources` has `apple` and not `stripe`, no `Manage your
 support` button (the Stripe portal has nothing to show) and the note
 `You support the app through the App Store. You can change it in your Apple
-Account settings.`; Patreon as today. Write the patch against `origin/main`
-(efc5032 or later), not the 2026-10-20 file: `SettingsRows.jsx` changed
-around it since (rows open their sheets through `opens(id)`, the Agent
-access row, `NotLoadedNote`, `useLoadRetry`, `handleInHead`, and the foot
-now `Done` or `Not now`), though the supporter branch itself and
-`useSupportInfo.js` are unchanged. The web never offers Stripe checkout to
-anyone the status calls a supporter (unchanged). The root
+Account settings.`; Patreon as today. Write the patch against this branch's
+files (2026-11-01), not the 2026-10-20 or `origin/main` ones:
+`SettingsRows.jsx` changed around it twice (on `origin/main`: rows open
+their sheets through `opens(id)`, the Agent access row, `NotLoadedNote`,
+`useLoadRetry`, `handleInHead`, the foot `Done` or `Not now`; on this
+branch: the not-supporter branch's `supportOfferState`, `Checking your
+supporter status`, `Your supporter status didn’t load.` with Try again),
+and `useSupportInfo.js` gained `known`, `checkoutGate` and `beginCheckout`;
+the supporter branch (`support.isSupporter ?`, its `manageOnPatreon` and
+`Manage your support`) is unchanged, and the new line goes there. Nothing
+else on the web changes: `isSupporter` is the union, so neither the sheet
+nor `beginCheckout` offers Stripe checkout to an App Store supporter, and
+checkout refuses one (§5.8) if a stale page tries. The root
 `scripts/check-referrals.mjs`'s backend support-status cases gain one for
 `sources`.
 
@@ -1878,14 +2098,24 @@ process.exit(failures ? 1 : 0);
 
 ### 5.11 Deploy order and operations
 
+0. `sql/025_review_fixes.sql` is applied first (`docs/SETUP.md`): 026
+   moves what 025 added (the badge-only grants, the checkout column) and
+   assumes its policy names.
 1. Deploy the backend with the new env (§5.2). Until step 2, its Stripe and
    App Store writes fail with 500 (Stripe retries for up to three days,
-   Apple as §4.4) and `/api/stripe/status` answers 503 (the clients keep
-   what they knew).
-2. The same day, apply `sql/025` to the shared project (the `trackerapp`
+   Apple as §4.4), its checkout answers 503 `unavailable` (it can't read or
+   record the last Checkout Session), and `/api/stripe/status` answers 503
+   (the clients keep what they knew, and the web sheet says the status
+   didn't load).
+2. The same day, apply `sql/026` to the shared project (the `trackerapp`
    schema is already exposed). It reloads PostgREST's schema cache itself.
-   Not the other way round: the old webhook only logs a failed upsert into
-   the view and answers 200, so Stripe would never retry those events.
+   This branch's webhook already answers 500 on a failed write
+   (`webhooks.js` throws when `upsertSupporter` returns false, and
+   `endSupporterSubscription` throws), so Stripe retries in either order.
+   Backend first still: the other order leaves the old backend reading a
+   view with no Stripe columns, so Manage tells a paying supporter `This
+   account has no Stripe billing to manage.` (the portal finds no
+   `stripe_customer`) and checkout can't record its session.
 3. App Store Connect: set both notification URLs (§9.1 step 7), then call
    **Request a Test Notification** (`AppStoreServerAPIClient.requestTestNotification()`,
    needs the In-App Purchase key) and check `Get Test Notification Status`;
@@ -2072,6 +2302,30 @@ public enum SupportServerReading: Sendable, Equatable {
         if case .answered(let s) = self { return s }
         return nil
     }
+
+    /// The web's `known`: the backend has answered for this account.
+    public var isAnswered: Bool {
+        if case .answered = self { return true }
+        return false
+    }
+}
+
+/// The sheet's own read of the backend's status, as the web's support sheet
+/// keeps it (`SettingsRows.jsx`'s `supportRead`, read by
+/// `youSettings.js#supportOfferState`): `reading` while the read it asked for
+/// is out; `asked` once Try again was pressed (the line and its button stay
+/// while it reads again); `pending` while the sheet has just opened online and
+/// its read hasn't gone out yet (checking, never "didn't load" before
+/// anything was asked). Held by the sheet view per opening, not by the model.
+public struct SupportStatusRead: Sendable, Equatable {
+    public var reading: Bool
+    public var asked: Bool
+    public var pending: Bool
+    public init(reading: Bool = false, asked: Bool = false, pending: Bool = false) {
+        self.reading = reading
+        self.asked = asked
+        self.pending = pending
+    }
 }
 
 /// Everything the Support row and sheet read, gathered by `SupportModel`.
@@ -2089,11 +2343,14 @@ public struct SupportInputs: Sendable, Equatable {
     public var token: SupportTokenReading
     /// `/api/appstore/verify` answered `other_account` for this subscription.
     public var linkedElsewhere: Bool
+    /// The sheet's own status read (the web's `supportRead`).
+    public var statusRead: SupportStatusRead
 
     public init(
         backendConfigured: Bool = true, signedIn: Bool = true, online: Bool = true, canMakePayments: Bool = true,
         server: SupportServerReading = .answered(nil), store: AppStoreReading = .unknown, offers: SupportOffersReading = .loading,
-        activity: SupportActivity = .idle, token: SupportTokenReading = .unknown, linkedElsewhere: Bool = false
+        activity: SupportActivity = .idle, token: SupportTokenReading = .unknown, linkedElsewhere: Bool = false,
+        statusRead: SupportStatusRead = SupportStatusRead()
     ) {
         self.backendConfigured = backendConfigured
         self.signedIn = signedIn
@@ -2105,11 +2362,13 @@ public struct SupportInputs: Sendable, Equatable {
         self.activity = activity
         self.token = token
         self.linkedElsewhere = linkedElsewhere
+        self.statusRead = statusRead
     }
 }
 
 public enum SupportSheetState: String, Sendable, Equatable {
     case hidden, loading, offer, purchasing, pending, unavailable, cannotPay, tokenFailed
+    case checking, statusFailed      // the backend's answer for this DID isn't in yet (the web's supportOfferState)
     case active, ending, grace, billingRetry, linkedElsewhere
     case web, patreon, otherAppleAccount
 }
@@ -2117,6 +2376,8 @@ public enum SupportSheetState: String, Sendable, Equatable {
 public enum SupportAction: Sendable, Equatable {
     case subscribe(SupportOffer, primary: Bool)
     case loadingPrices
+    case checkingStatus   // one skeleton line, `Checking your supporter status`, in the plans' place
+    case retryStatus      // `Try again` (busy `Loading` while `retrying`)
     case manage
 }
 
@@ -2133,6 +2394,8 @@ public struct SupportSheetContent: Sendable, Equatable {
     /// The row under the plans: Terms of use · Privacy policy · Restore purchases.
     public var showsLinks: Bool
     public var restoring: Bool
+    /// `retryStatus`'s read is out (its button busy `Loading`).
+    public var retrying: Bool
 }
 
 public enum SupportSheetModel {
@@ -2176,7 +2439,8 @@ public enum SupportSheetModel {
 
     public static func resolve(_ i: SupportInputs, day: (Date) -> String) -> SupportSheetContent {
         var sheet = SupportSheetContent(state: .hidden, description: SupportWords.pitch, reading: nil, actions: [],
-                                 busyPlan: nil, actionsDisabled: false, notes: [], showsLinks: false, restoring: false)
+                                 busyPlan: nil, actionsDisabled: false, notes: [], showsLinks: false, restoring: false,
+                                 retrying: false)
         guard i.backendConfigured, i.signedIn else { return sheet }
         let elsewhere: [String] = i.server.supporter?.active == true ? i.server.supporter?.sources ?? [] : []
         var former: String?
@@ -2270,7 +2534,35 @@ public enum SupportSheetModel {
             sheet.state = .tokenFailed
             sheet.reading = SupportWords.tokenFailed
             return sheet
-        case .failed, .loading:
+        default:
+            break
+        }
+
+        // 5. The backend's answer for this DID first (C-90), as the web's
+        // support sheet holds Monthly and Yearly back (`supportOfferState`):
+        // someone who supports on the web is never offered a second payment
+        // before their status arrives, and a status that didn't come back says
+        // so, with Try again.
+        if !i.server.isAnswered {
+            let r = i.statusRead
+            if (r.reading || r.pending) && !r.asked && i.online {
+                sheet.state = .checking
+                sheet.actions = [.checkingStatus]
+                return sheet
+            }
+            sheet.state = .statusFailed
+            sheet.reading = SupportWords.statusFailed
+            if i.online {
+                sheet.actions = [.retryStatus]
+                sheet.retrying = r.reading
+            } else {
+                sheet.notes = [SupportWords.offline]   // the web hides Try again offline and says why
+            }
+            return sheet
+        }
+
+        switch i.offers {
+        case .unavailable, .failed, .loading:   // .unavailable and an online .failed returned above
             sheet.state = .loading
             sheet.actions = [.loadingPrices]
             sheet.actionsDisabled = true
@@ -2284,14 +2576,12 @@ public enum SupportSheetModel {
             sheet.showsLinks = true
         }
 
-        // 5. The offer's own conditions: a token to buy with, and the backend's
-        // answer first, so someone who supports on the web is never offered a
-        // second payment before their status arrives.
-        if i.token == .failed || i.server == .failed {
+        // 6. The offer's own condition: a token to buy with.
+        if i.token == .failed {
             sheet.state = .tokenFailed
             sheet.reading = SupportWords.tokenFailed
             sheet.actionsDisabled = true
-        } else if i.token == .unknown || i.server == .unknown {
+        } else if i.token == .unknown {
             sheet.actionsDisabled = true
         }
         switch i.activity {
@@ -2341,6 +2631,14 @@ public enum SupportWords {
     }
     public static let purchasing = "Waiting for the App Store"
     public static let loadingPrices = "Loading prices"
+
+    // The backend's status for this DID isn't in yet (the web's support sheet,
+    // verbatim: SettingsRows.jsx's Loading label, youSettings.js#SUPPORT_UNKNOWN_WORDS
+    // (13's YouSettings.supportUnknownWords), its Try again and busy label).
+    public static let checkingStatus = "Checking your supporter status"
+    public static let statusFailed = YouSettings.supportUnknownWords   // "Your supporter status didn’t load."
+    public static let tryAgain = "Try again"
+    public static let retryBusy = "Loading"
 
     // Notes.
     public static let renewalTerms = "It renews automatically until you cancel. To stop the next payment, cancel at least a day before it renews."
@@ -2490,8 +2788,10 @@ it) and gains:
     public private(set) var linkedElsewhere = false
     public private(set) var canMakePayments = true
 
-    public func inputs(online: Bool, signedIn: Bool, backendConfigured: Bool) -> SupportInputs
+    public func inputs(online: Bool, signedIn: Bool, backendConfigured: Bool,
+                       statusRead: SupportStatusRead = SupportStatusRead()) -> SupportInputs
     public var isSupporter: Bool                       // SupportSheetModel.isSupporter(inputs)
+    public func retry() async                          // 13's forced re-read of the status (the sheet's Try again)
 
     // Set by the app's AppStoreSupport (§7):
     public func storeChanged(_ reading: AppStoreReading)
@@ -2511,10 +2811,18 @@ Rules:
 
 - `server`: `.answered(info)` from a read the backend answered (`ok: true`);
   a failed read keeps this DID's earlier answer (13's rule); with none, it
-  is `.failed` while **online** and `.unknown` while **offline**. So
-  `.failed` means "the backend is down", which disables buying (§8.3), and
-  someone who supports on the web is never offered a plan before their
-  status arrives.
+  is `.failed` while **online** and `.unknown` while **offline**. Either
+  way, before an answer no plan is shown (C-90): the sheet says `Checking
+  your supporter status` while its own read is out, else `Your supporter
+  status didn’t load.` with `Try again` (§8.3 `checking`, `statusFailed`;
+  the web's `supportOfferState`, 05 `YouSettings.supportOfferState`).
+- `statusRead`: held by the sheet view per opening (the web's
+  `supportRead`), never by the model. Opening the sheet online while
+  `server` isn't answered sets `pending` and calls `retry()` once (13
+  §12.7); `reading` is true while that read or a Try again is out; `asked`
+  once Try again was pressed. When Try again brings the status back, focus
+  goes to the first plan button; the didn't-load line is announced once
+  per read that came back without it, not on every redraw (13 §12.7).
 - `token`: `POST /api/appstore/account-token` when the sheet opens, before
   a purchase, and whenever `storeChanged` delivers a subscription that
   carries a token while `token` is `.unknown` (so You's head can tell this
@@ -2532,7 +2840,7 @@ Rules:
   `AppStoreSupport.refresh()` (the StoreKit reading is per Apple Account,
   not per DID, so it is read again but not cleared).
 
-### 6.8 Tests (`SupportSheetModelTests`, 16 cases, all passing on Linux)
+### 6.8 Tests (`SupportSheetModelTests`, 16 cases; 15 passed on Linux on 2026-10-20, `waitsForTheBackendsAnswer` rewritten on 2026-11-01 and not compiled since)
 
 ```swift
 import Foundation
@@ -2566,11 +2874,24 @@ private func sub(_ r: AppStoreSubscription.Renewal = .subscribed, renew: Bool = 
         #expect(SupportWords.priceAccessibility(yearly) == "Support yearly, £24.99 a year")
     }
 
-    @Test func waitsForTheBackendsAnswer() {
-        let u = SupportSheetModel.resolve(SupportInputs(server: .unknown, store: .none, offers: .loaded([monthly]), token: .ready(mine)), day: day)
-        #expect(u.state == .offer && u.actionsDisabled)
+    @Test func waitsForTheBackendsAnswer() {   // changed 2026-11-01 (the web's supportOfferState); not compiled
+        // Just opened, its read not back: checking, no plan shown.
+        let c = SupportSheetModel.resolve(SupportInputs(server: .unknown, store: .none, offers: .loaded([monthly]), token: .ready(mine),
+                                                        statusRead: SupportStatusRead(pending: true)), day: day)
+        #expect(c.state == .checking && c.actions == [.checkingStatus] && !c.showsLinks && c.notes.isEmpty)
+        // No answer came back: the line and Try again.
         let f = SupportSheetModel.resolve(SupportInputs(server: .failed, store: .none, offers: .loaded([monthly]), token: .ready(mine)), day: day)
-        #expect(f.state == .tokenFailed && f.actionsDisabled)
+        #expect(f.state == .statusFailed && f.reading == SupportWords.statusFailed && f.actions == [.retryStatus] && !f.retrying)
+        #expect(SupportWords.statusFailed == "Your supporter status didn’t load.")
+        // Try again pressed: the line stays, its button busy, while it reads again.
+        let again = SupportSheetModel.resolve(SupportInputs(server: .failed, store: .none, offers: .loaded([monthly]), token: .ready(mine),
+                                                            statusRead: SupportStatusRead(reading: true, asked: true)), day: day)
+        #expect(again.state == .statusFailed && again.retrying)
+        // Offline with no answer: the line, no Try again, the offline note.
+        let off = SupportSheetModel.resolve(SupportInputs(online: false, server: .unknown, store: .none, offers: .loaded([monthly]), token: .ready(mine)), day: day)
+        #expect(off.state == .statusFailed && off.actions.isEmpty && off.notes == [SupportWords.offline])
+        // Nothing to sell here: no wait for the status.
+        #expect(SupportSheetModel.resolve(SupportInputs(server: .unknown, store: .none, offers: .unavailable), day: day).state == .unavailable)
         // Your own active subscription shows whatever the backend says.
         #expect(SupportSheetModel.resolve(SupportInputs(server: .failed, store: sub(), token: .ready(mine)), day: day).state == .active)
     }
@@ -2701,7 +3022,8 @@ private func sub(_ r: AppStoreSubscription.Renewal = .subscribed, renew: Bool = 
                    SupportWords.unavailable, SupportWords.tokenFailed, SupportWords.thankYouToast, SupportWords.nothingToRestore,
                    SupportWords.restoreFailed, SupportWords.networkFailed, SupportWords.notInStorefront, SupportWords.planUnavailable,
                    SupportWords.unverified, SupportWords.purchaseFailed, SupportWords.manageFailed, SupportWords.endedNoDate,
-                   SupportWords.renews(.yearly, on: "Monday 26 October"), SupportWords.grace(until: "Monday 26 October")]
+                   SupportWords.renews(.yearly, on: "Monday 26 October"), SupportWords.grace(until: "Monday 26 October"),
+                   SupportWords.checkingStatus, SupportWords.statusFailed]
         for s in all {
             #expect(!s.contains("!") && !s.contains("—") && !s.contains("–"), "\(s)")
             #expect(!s.lowercased().contains("encrypt") && !s.lowercased().contains("private"), "\(s)")
@@ -3025,7 +3347,11 @@ words, not `Close`, which the sheet's × already says). Body, in order:
    accessibility text sizes they stack (`ViewThatFits`). `Manage your
    support` is one secondary sm button. While prices load, two
    `SkeletonBlock`s (10) the size of the plan buttons, one accessibility
-   element `Loading prices`.
+   element `Loading prices`. While this DID's status is checked
+   (`checking`), 13 §12.7's `LoadingRegion` `Checking your supporter
+   status` (one skeleton line) in the plans' place; when it didn't load
+   (`statusFailed`), the reading is the sheet's alert line (alert icon) and
+   the action `Try again` (secondary sm, busy `Loading`), the web's.
 3. The **notes** (13/500 `dim`): the renewal sentence under the plans, and
    the offline line.
 4. The **link row** under the notes when `showsLinks`: `Terms of use` ·
@@ -3049,10 +3375,12 @@ present from Settings.
 | `hidden` | no backend, or signed out | | | | (row hidden) |
 | `loading` | prices loading, or failed while offline | pitch | (a former reading if any) | two skeletons, disabled | renewal sentence (+ offline line) |
 | `offer` | prices loaded; backend answered; token ready | pitch | none, or `Your support ended on {date}.` / `Your support has ended.` / `Your support was refunded, so the badge is off.` | `{price} a month` (primary), `{price} a year` | renewal sentence |
-| (waiting) | as `offer`, token or status not back yet | pitch | as `offer` | plans disabled | renewal sentence |
+| `checking` | prices loading or loaded; this DID's status not answered yet, and the sheet's own read is out (or about to go, online) | pitch | none | `Checking your supporter status` (one skeleton line) | none |
+| `statusFailed` | as `checking`, but no answer came back (or offline with none) | pitch | `Your supporter status didn’t load.` (alert line) | online: `Try again` (busy `Loading` while it reads); offline: none | offline: the offline line |
+| (waiting) | as `offer`, token not back yet | pitch | as `offer` | plans disabled | renewal sentence |
 | `purchasing` | Apple's sheet is up | pitch | as `offer` | the tapped plan busy `Waiting for the App Store`; all disabled | renewal sentence |
 | `pending` | Ask to Buy | pitch | `Waiting for approval. It goes through on its own once it’s approved.` | none | (link row) |
-| `tokenFailed` | prices failed online, or token or status failed | pitch | `Supporting isn’t available right now. Try again later.` | plans disabled (when prices loaded) | renewal sentence (when prices loaded) |
+| `tokenFailed` | prices failed online, or the token failed | pitch | `Supporting isn’t available right now. Try again later.` | plans disabled (when prices loaded) | renewal sentence (when prices loaded) |
 | `unavailable` | the App Store sells neither plan here | pitch | `Supporting through the App Store isn’t available here yet.` | none | none (no link row) |
 | `cannotPay` | `AppStore.canMakePayments` false | pitch | `Purchases are turned off on this device.` | none | none |
 | `active` | subscribed, renews | `You’re a supporter. Thank you.` | `Monthly through the App Store. It renews on {date}.` | `Manage your support` | `You also support the app on the web. You can change that there.` when Stripe is active too |
@@ -3118,7 +3446,11 @@ new supporter's badge reaches other people within that TTL.
 - A plan button's label is `Support monthly, £2.99 a month`
   (`SupportWords.priceAccessibility`); busy, its value is `Waiting for the
   App Store`; disabled buttons say so (system).
-- Skeletons are one element, `Loading prices`, `.updatesFrequently`.
+- Skeletons are one element, `Loading prices` (or `Checking your supporter
+  status`), `.updatesFrequently`.
+- `statusFailed`'s line is posted once per read that came back without the
+  status (13 §12.7), and `Try again` is the first focus; when it brings the
+  status back, focus moves to the first plan button.
 - `Terms of use` and `Privacy policy` carry the link trait; `Restore
   purchases` is a button; all 44 pt.
 - When a state changes while the sheet is open (purchase done, Ask to Buy
@@ -3304,7 +3636,9 @@ vectors (15), order-proof merge (3), claim and owner rules (8), verification
 order and the root fingerprint (9), notification idempotency and ordering
 (10), unclaimed purchases (3), session binding and stale JWS (7), Stripe
 with Apple (2), account token (3). The SQL vectors of §5.3 are the same
-boundaries; change both together.
+boundaries; change both together. `cd backend && npm run check` runs
+`check-stripe.mjs` too, ported to the entitlements as §5.8 lists (written
+in S0.7).
 
 ### 10.3 StoreKit Testing in Xcode (`TrackerTests/Store/AppStoreSupportTests.swift`)
 
@@ -3357,12 +3691,16 @@ uses a `MockTransport` (so "the backend" is scripted).
 ### 11.1 Port plan (docs/ios/README.md)
 
 - **S0.7** (Phase 0, after S0.5): **Backend: App Store supporters** (24 §5):
-  `sql/025_supporters_apple.sql`, `lib/{supporters,appstore,appstore-db,apple-roots}.js`,
-  `api/appstore/{account-token,verify,notifications}.js`, Stripe moved onto
-  entitlements and `status` with `sources` (§5.8), the web's App Store line
-  (§5.9), `docs/SUPPORTERS.md`; `node scripts/check-appstore.mjs` passes.
-  Independent of the Swift work; the owner deploys the backend and then
-  applies 025 the same day (§5.11's order), before N6.5's sandbox run.
+  `sql/026_supporters_apple.sql`, `lib/{supporters,appstore,appstore-db,apple-roots}.js`,
+  `api/appstore/{account-token,verify,notifications}.js`, Stripe's webhook,
+  checkout, status and portal moved onto entitlements and
+  `trackerapp_stripe_checkouts`, and `status` with `sources` (§5.8), the
+  web's App Store line (§5.9), `docs/SUPPORTERS.md`; `node
+  scripts/check-appstore.mjs` and `npm run check` (with the updated
+  `check-stripe.mjs`) pass. Independent of the Swift work; with
+  `sql/025_review_fixes.sql` already applied, the owner deploys the backend
+  and then applies 026 the same day (§5.11's order), before N6.5's sandbox
+  run.
 - **K3.8** (Phase 3, after K3.2 and K3.5): **Supporters in TrackerKit** (24
   §6): `SupportPlans`, `AppStoreSubscription` and the readings,
   `SupportSheetModel`, `SupportWords`, `SupporterService`'s two calls and
@@ -3428,7 +3766,7 @@ uses a `MockTransport` (so "the backend" is scripted).
    `SupportWords.swift` | `SupportPlan`, `SupportPlans`,
    `AppStoreSubscription`, `AppStoreReading`, `SupportOffer`,
    `SupportOffersReading`, `SupportActivity`, `SupportTokenReading`,
-   `SupportServerReading`, `SupportInputs`, `SupportSheetState`,
+   `SupportServerReading`, `SupportStatusRead` (2026-11-01), `SupportInputs`, `SupportSheetState`,
    `SupportAction`, `SupportSheetContent`, `SupportSheetModel`,
    `SupportWords` | 24. **`Net/AppConfig.swift`:** contents add `termsURL`,
    `privacyPolicyURL`; `patreonURL` removed. **`Services/SupporterService.swift`**
@@ -3484,8 +3822,9 @@ uses a `MockTransport` (so "the backend" is scripted).
   §1.22's endpoint table gains the three `/api/appstore/*` rows; §2.4.10's
   `status` shape gains `sources`, `appStoreConfigured`; new §2.4.x for
   `/api/appstore/*`; §2.6's `trackerapp_supporters` row becomes "view
-  (025) | `did`, `status`" (the `stripe_customer` warning goes with the
-  column); §2.11 is replaced by a pointer here; §3.8's `SupporterService`
+  (026) | `did`, `status`, active DIDs only" (025 already limits the table
+  to those two columns of active rows; the `stripe_customer` warning goes
+  with the column); §2.11 is replaced by a pointer here; §3.8's `SupporterService`
   and §3.2's `AppConfig` as §6.6; §4 step 12 drops `SupportLinks`.
 - **13-screens-social-you.md**: §11.2 `support` row's "Shown" → §8.1; §12.7's
   iOS paragraph and buttons → §8; §12.8 "On iOS" → none; §19.2 question 1 →
@@ -3494,13 +3833,22 @@ uses a `MockTransport` (so "the backend" is scripted).
   `TRACKER_PRIVACY_POLICY_URL`.
 - **docs/SUPPORTERS.md**: an "App Store (iOS)" section (the flow of §4, env
   of §5.2, App Store Connect of §9.1), written against the file as it is on
-  `origin/main` (00 §4.7): its Notes already say the sheet promises one
-  thing, the badge, so the old "what supporters get" correction is no longer
-  needed; its Stripe step 3 already names the sheet's `Manage your support`
-  (and `Manage on Patreon` for a Patreon supporter), so the new section adds
-  only that an App Store-only supporter gets no `Manage your support` and
-  the Apple Account note of §5.9.
+  this branch (00 §4.7): its intro already says the sheet promises one
+  thing, the badge, so the old "what supporters get" correction is no
+  longer needed; its Stripe step 3 already names the sheet's `Manage your
+  support` (and `Manage on Patreon` for a Patreon supporter), so the new
+  section adds that an App Store-only supporter gets no `Manage your
+  support` and the Apple Account note of §5.9. Its "One account, one paying
+  subscription" section gains the App Store row (checkout refuses an active
+  App Store entitlement, §4.3) and moves "the checkout record" from
+  `trackerapp_supporters.stripe_checkout_session` to
+  `trackerapp_stripe_checkouts`; the webhook's three rules read "the row
+  for that subscription" for "the row"; "Setup → 1. Database" runs `016`,
+  `025`, then `026` (§5.11); the Notes' badge read names the view (`did`,
+  `status`, active DIDs only).
 - **backend/README.md**, **backend/env.example**: §5.2.
+- **docs/SETUP.md**: the SQL order gains `026_supporters_apple.sql` after
+  `025_review_fixes.sql`, applied the day the S0.7 backend deploys (§5.11).
 - **docs/design/data-map.md** §3.11 (rewritten on `origin/main`, still
   `services/supporterService.js`): `fetchSupportInfo(oauthClient)` →
   `{ ok, supporter: { active, tier, source, sources } | null,
@@ -3787,3 +4135,62 @@ Verification pass (same day): `backend/api/stripe/*`, `backend/lib/stripe.js`,
 `Done` for a supporter and `Not now` otherwise (never "Close", the ×'s
 name), and opens its rows through `opens(id)`; `docs/SUPPORTERS.md` (the Notes, Stripe
 step 3) and data-map §3.11 read as §11.3 quotes them. No correction.
+
+### Pass 2 against this branch, 2026-11-01 (Linux cloud session, no Xcode)
+
+Checked against this branch's web supporters (HEAD `5395742`, with the
+wave 6 code round's working tree): `backend/lib/stripe.js` (`PAYING_STATUSES`
+:67, `subscriptionStillPaying` :76, `settlePriorCheckout` :104,
+`previousPrices` :150, `planForSubscription` :185, `upsertSupporter` :208,
+`endSupporterSubscription` :245, `recordCheckoutSession` :296,
+`keepTrackedSubscription` :327, `getSupporter` :357, `supportReturnUrl`
+:389, `SUPPORT_ANSWER_BY_MS` :443), `api/stripe/create-checkout-session.js`
+(the refusal :125, the settle :136, the customer :167, the record :187),
+`api/stripe/webhooks.js` (`currentSubscription` :105, `applySubscription`
+:119, the 500 on a failed write :149), `api/stripe/status.js` :52,
+`api/stripe/create-portal-session.js` :70, `backend/env.example` :47
+(`STRIPE_PRICE_PREVIOUS`), `sql/025_review_fixes.sql` (section 1 :64-73,
+section 7 :423-428), `src/hooks/useSupportInfo.js` (`ALREADY_SUPPORTER` :46,
+`checkoutGate` :108, `beginCheckout` :121), `src/utils/youSettings.js`
+(`supportOfferState` :443, `SUPPORT_UNKNOWN_WORDS` :449),
+`src/screens/settings/SettingsRows.jsx` (:307, the `Checking your
+supporter status` label :536, the plans only in `offer` :554),
+`src/services/supporterService.js#readSupporterSet` :98 and
+`docs/SUPPORTERS.md`.
+
+- Renumbered: the migration is `sql/026_supporters_apple.sql`, since
+  `sql/025_review_fixes.sql` exists (§0, §5.1–§5.3, §5.11, §11.1, §11.3).
+- §5.3 re-derived against the table as 025 leaves it: 025's policy is
+  dropped beside 016's (`REVOKE ALL` takes its column grants), the view
+  lists only active DIDs (025's rule), an inactive row with no subscription
+  (what checkout leaves) carries no entitlement, and 025's
+  `stripe_checkout_session` moves to the new private
+  `trackerapp_stripe_checkouts`. The service-role grants follow 025's
+  `DO` block. Re-run in PGlite (28 checks, §5.3).
+- §5.8 rewritten on this branch's Stripe code: the webhook's three rules
+  (`activateStripeEntitlement`, `keepStripeEntitlement`,
+  `endStripeEntitlement`) on one row per subscription, ordered by when
+  the subscription was read from Stripe rather than `event.created` (the
+  webhook no longer applies the event's snapshot); checkout's steps kept,
+  reading the entitlements and the checkouts table, and refusing an active
+  App Store row too (§4.3); the portal's customer from the newest Stripe
+  row; `check-stripe.mjs` added to the files.
+- §5.11: 025 first; the reason for backend-before-026 corrected (this
+  branch's webhook already answers 500 on a failed write, so the old
+  "answers 200" reason no longer holds; the other order breaks Manage and
+  checkout instead).
+- §6.4, §6.5, §6.7, §6.8, §8.2, §8.3, §8.6: the web's not-loaded state.
+  Before the backend has answered for this DID the sheet shows `Checking
+  your supporter status` while its own read is out, else `Your supporter
+  status didn’t load.` with `Try again` (busy `Loading`); offline, the line
+  and the offline note. `tokenFailed` now covers only prices and the
+  token. New: `SupportStatusRead`, `SupportServerReading.isAnswered`,
+  states `checking` and `statusFailed`, actions `checkingStatus` and
+  `retryStatus`, `SupportSheetContent.retrying`, four `SupportWords`, and
+  `SupportModel.retry()` and `inputs(…, statusRead:)`. The rewritten
+  `waitsForTheBackendsAnswer` was not compiled.
+- §1.1 and §1.2 describe this branch's web (item 1 is fixed on the web by
+  025; item 4 is new). §5.9's patch is rebased on this branch's
+  `SettingsRows.jsx` and `useSupportInfo.js`.
+- Not re-run: `check-appstore.mjs` (no App Store code changed),
+  `check-stripe.mjs` (its port is specified, not written), the Swift.

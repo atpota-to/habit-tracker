@@ -129,6 +129,7 @@ ios/Tracker/Screens/
     HistorySection.swift          History / Recent / See all; HistoryList; FullHistoryView (§7.5)
     EntryImagesView.swift         photo thumbnails with alt text standing in
     RemoteTrackerView.swift       someone else's tracker, and every tracker signed out (§9)
+    OwnSpaceRecordView.swift      one of yours at a space link this session doesn't read, + OwnSpaceStateViewModel (§7.1)
     Time/       TimeTopView.swift (RunningHere, elsewhere line), TimeConflicts.swift,
                 ReconcileCard.swift, TimePartsView.swift, TimeFootView.swift
     Journal/    JournalView.swift, JournalEntryRow.swift, PhotoViewerSheet.swift,
@@ -150,7 +151,8 @@ ios/Tracker/Screens/
     OnePageView.swift   CreateStepList.swift (iPad left column)
     TrackerPreview.swift          "How it will look" (check-in card, list row, board tile)
   Shared/                         (beside 11's TrackerGlyphView and NotFoundView)
-    MissingRecordView.swift       one of yours that isn't here: failed, offline, gone, refused (§7.10)
+    MissingRecordView.swift       one of yours that isn't here: failed, offline, gone, refused, unread (§7.10)
+    HeldLines.swift               HeldRowNote (a held tracker's few words in a row) and ClosedLockLine (§2.5, §7.4)
     LoadNoticeView.swift          the line for a load that failed over what is shown (§7.10)
     TryAgainButton.swift          Try again, busy until the load answers (§7.10)
     MadeToasts.swift              the "made" toast id per new tracker URI, this launch only (§7.10)
@@ -362,10 +364,17 @@ target: .open(tracker), action:)`. Note the two name fallbacks: the row
 accessibility labels (`toggle`, `step`, `start`, `stop`, `open`) fall back
 to `this tracker`.
 
-**The reading** (`boardTiles.rowReading`, TrackerKit `RowReading`): a
-figure with its unit and scope, then ` · automatic` when connected, then
-` · off your profile` or ` · private space`; an archived tracker reads only
-`Archived {short date}`. The figure by kind:
+**The reading** (`boardTiles.rowReading(tracker, entries, now:, ctx:,
+running:, liveSeconds:, group:, noted:)`, TrackerKit `RowReading`): a figure
+with its unit and scope, then ` · automatic` when connected, then ` · off
+your profile`, or in a space where it is (`SpacesView.spaceRowWord(tracker,
+group)`, `group` the spaces store's row for its space): ` · your private
+space`, ` · private group`, or ` · open to anyone` for a hosted group its
+admins opened (a group is never called a space); an archived tracker reads
+only `Archived {short date}`. A connected tracker whose last forward sync
+couldn't count (`store.connectionNote(for: uri)` `uncounted` or `undated`, §10.9)
+reads `New ones aren’t being counted` in the figure's place (`noted.row`,
+never a 0 read as fact). The figure by kind:
 
 | Tracker | Reading |
 |---|---|
@@ -382,9 +391,26 @@ figure with its unit and scope, then ` · automatic` when connected, then
 | number · counts another app's records | `{n} {post|posts} today` (unit singular for one) |
 | number · amount, otherwise | `{71.4 kg} today` / `yesterday` / `{x} on {Thursday}`, else `Nothing logged yet` |
 
+**Held rows** (one of yours in a space this session can't write, the store's
+`held`; `SpacesView.heldRowOf(tracker)` and `closedLockOf(tracker)`, drawn by
+00 §4.3's `HeldRowNote`):
+
+- its group closed to you (a closed code: `not-member`,
+  `closed-to-members`, `deleted`, `deactivated`, `unknown-host`,
+  `app-refused`, `version`; only ever a group): the held words **in place
+  of** the reading, `Its group isn’t open to you` (`not-member`,
+  `closed-to-members`), `Its group was deleted`, `Its group is switched
+  off`, else `Its group can’t be opened here`, and **no one-tap action**
+  (its page says why);
+- held until it can sync (any other code: the sign-in or the host doesn't
+  cover it now, or the read failed for now, `unreachable`): the reading,
+  then ` · may be out of date` (`May be out of date` with its first letter
+  lowered), with its action as usual.
+
 **The action** (`useOneTap` → TrackerKit `OneTap.oneTapFor(tracker,
 entries, running)`, bound by `OneTapModel`): none for an archived or a
-connected (auto-tracked) number tracker. Otherwise:
+connected (auto-tracked) number tracker, nor for one whose group is closed
+to you. Otherwise:
 
 | `action` | Button | Accessibility label | Does |
 |---|---|---|---|
@@ -453,8 +479,8 @@ incomplete (`loadNotice`):
   offline `Your other trackers load once you’re back online.` (offline icon,
   no button);
 - this device's copy did not refresh (`status == .ready`, `settledAt != nil`,
-  `loadedAt == nil`, online): `These may be out of date. The server didn’t
-  answer.` with Try again;
+  `loadedAt == nil`, online): `These may be out of date: [App name]
+  couldn’t read them all.` with Try again;
 - else nothing (the line takes no room and stays mounted, so new words are
   announced).
 
@@ -629,7 +655,12 @@ Mapping rules (exactly as `BoardTile.jsx`):
   DD3's Run shows the figure and the bars only).
 - `action`: a counter's plus (`TileAction(label: "Add {step} to {name}",
   icon: .plus)` → `store.stepCounter(t, toStored(step, scale) || 1)`); only
-  this week, not archived, not connected.
+  this week, not archived, not connected, and never on a tracker whose group
+  is closed to you (`closedLockOf`: its page says why).
+- A connected tracker that isn't counting (`store.connectionNote(for: uri)`):
+  `notedTile(model, noted)` takes its figure, unit, caption, chart, compact
+  form and action away and makes `summary` and `note` `New ones aren’t being
+  counted` (a week of zeros would read as fact).
 - `linkLabel`: `"{name}. Show in the panel"` (iPad); on a phone none, so
   the link is named by the title alone (`Run`). The figures are the tile's
   own words and its chart's text, read once, never repeated in the link's
@@ -765,10 +796,13 @@ labelled by its heading. Charts carry their text alternatives (§6).
   `updateDashboard(d, title:)`, `deleteDashboard(d)` (its widgets go too:
   every widget the board lists or that names it),
   `createWidget(dashboardUri, fields)` (appends the new widget's URI to the
-  board's `widgets`; returns nil and toasts, tone `error`, `Trackers in a
-  private space can’t be added to a dashboard yet.` (curly apostrophe) for
-  a space tracker), `updateWidget(w, fields)` (the **same** refusal and nil
-  when `fields.tracker` names a space tracker; returns nothing on success),
+  board's `widgets`; returns nil and toasts, tone `error`, `Trackers in
+  {place} can’t be added to a dashboard yet.` (curly apostrophe) for a space
+  tracker, `{place}` by where it is: `a private space` (your own),
+  `a private group`, or `a private space or a private group` for a mix; 02
+  owns the leak words), `updateWidget(w, fields)` (the **same** refusal and
+  nil when `fields.tracker` names a space tracker; returns nothing on
+  success),
   `deleteWidget(w)` (also drops it from the board's `widgets`),
   `reorderWidgets(d, uris)` (= `updateDashboard(d, widgets: uris)`).
 
@@ -915,14 +949,17 @@ not):
    chart it stays focusable but inert with the note `Save the chart first,
    then share it.` A chart whose tracker is off your profile instead shows
    `{name} is off your profile, so this chart isn’t shared to Bluesky.`
-4. `Tracker`: `SelectMenu(look: .sunken)` of the trackers (`{name} (private
-   space)` for a space one). Picking another tracker resets the draft to
+4. `Tracker`: `SelectMenu(look: .sunken)` of the trackers, a space one
+   marked by where it is: `{name} (your private space)`, `{name} (private
+   group)`, `{name} (open to anyone)` (`spaceRowWord`). Picking another tracker resets the draft to
    what fits it (`defaultDraft`), keeping a typed name.
 5. A refusal (`chartRefusal`) replaces the rest: `{name} is archived.
    Unarchive it to chart it.`; `{name} is a project. Its steps show on its
    page, not in a chart.`; `{name} can't be charted yet.`; for a space
-   tracker `{name} is in a private space. Charts of private trackers can’t
-   go on a board yet.` shown as a `PrivacyNote(kind: .space(notEncrypted:))`
+   tracker `{name} is in your private space. Charts of private trackers
+   can’t go on a board yet.`, or in a group `{name} is in a private group.
+   Charts of private trackers can’t go on a board yet.`, shown as a
+   `PrivacyNote(kind: .space(notEncrypted:))`
    (ink tone) followed by the not-encrypted sentence; other refusals as an
    alert-icon line.
 6. Otherwise:
@@ -1039,9 +1076,47 @@ resolves anything):
 | not in the store, yours, `missingState == .wait` | Waiting |
 | … `== .offline` | `MissingRecordView(why: .offline, title: "This tracker isn’t on this device yet")` / `It needs a connection to load. It will open once you are back online.` with `All trackers` |
 | … `== .failed` (the load came back failed or partial, so the absence proves nothing) | `MissingRecordView(why: .failed, title: "This tracker didn’t load")` (its own line, Try again, then `All trackers`) |
+| … `== .gone` and its link names a space this session doesn't read (`OwnSpaceStateViewModel`, the port of `OwnSpaceRecord.jsx#useOwnSpaceState` over `SpacesView.ownSpaceRecordState(uri, spaces, online:, covered: SpaceStore.typeCovered(type), listed: SpaceStore.allSpaceUris contains the space)`) | **Can't be opened here** (`OwnSpaceRecordView`, below): never gone, since a whole load that never read its space proves nothing (rule 9) |
 | … `== .gone` (a whole load came back without it) | `MissingRecordView(why: .gone, title: "This tracker is gone")` / `It may have been deleted, here or on another device.` with `All trackers`; announced when it replaces the loading page |
 | `suffix == .history` | **History page**: sub-page titled `History` (VoiceOver hears `History, {name}`, one label over the drawn word), back to the tracker (its name), a `LoadNoticeView` (§7.10, the stale words `This history may be out of date.`), then `FullHistoryView` (§7.5) |
 | else | `TrackerPageView` |
+
+**`OwnSpaceRecordView`** (00 §4.3's `Tracker/OwnSpaceRecordView.swift`;
+the page and its settings, §10.2, use it): one of yours whose link names a
+space this session doesn't read. `ownSpaceRecordState` answers, first that
+applies:
+
+- the spaces check still out → wait (the skeleton);
+- private spaces don't work on this account (the check answered no): a
+  sign-in that doesn't cover them yet (`not-granted`, `scope`) → `This
+  tracker can’t be opened here` / `It’s kept in your private space. Sign out
+  and back in to open it.` (`It’s kept in a private group. Sign out and back
+  in to open it.` in a group); any other no (`env-off`, `refused`, `pds`) →
+  `This tracker can’t be opened here` / `It’s kept in your private space,
+  and private spaces aren’t available on this account.` (`… in a private
+  group, …`);
+- the check had no answer → `Couldn’t check whether private spaces work
+  here` (`Couldn’t check whether groups work here` in a group) / the gate's
+  line, with `Check again`;
+- this sign-in doesn't cover the space's type → `This tracker can’t be
+  opened here` / `… Sign out and back in to open it.`;
+- the space isn't one the store reads your records from
+  (`allSpaceUris`), while the listing of your spaces didn't come back whole
+  (`ownListing` for a group, the probe's error for your own space): while
+  that listing is out → wait; offline → `This tracker needs a connection` /
+  `It’s kept in your private space. Opening it needs a connection.`; else →
+  `This tracker didn’t load` / `It’s kept in your private space, and it
+  couldn’t be read just now. Try again later.` (`… in a private group, …`)
+  with Try again;
+- otherwise nil: it was read, so gone is gone.
+
+Drawn as `MissingRecordView` (live): the didn't-load case `why: .failed`
+with Try again, the offline case `.offline`; every other case `.unread`, its
+action `Check again` (secondary sm, busy `Checking`, disabled offline) where
+the check had no answer, else the way on, `All trackers`. Check again and Try again both run `SpaceStore.refresh(force: true)`
+(busy until it answers). Once it can be read again, the page waits for the
+store's next load to settle (at most 15 s, `SETTLE_MS`) rather than saying
+gone in between.
 
 Every state card sits on a sub-page titled `Tracker` with the back to
 `Trackers`. While one of yours is missing after a failed first load
@@ -1113,7 +1188,14 @@ max width 560, 16 above and 24 below); then two columns: the body (`flex
 (`TrackerHistorySection`). The body is drawn with `history: false,
 conflicts: false`.
 
-### 7.3 The body (`TrackerBodyView(tracker, compact:, headingLevel:, editable: true, history: true, conflicts: true)`)
+### 7.3 The body (`TrackerBodyView(tracker, compact:, headingLevel:, editable: true, history: true, conflicts: true, locked: false)`)
+
+`locked` (the page's and the inspector's `closedLockOf(tracker) != nil`: its
+group is closed to you, and the foot says why, §7.4): the project's steps,
+the history and the journal read only (no `Edit`, no `Delete`, no `Edit
+steps`), today's sessions have no menu, and the running clock and the
+match in play keep no Discard or Change (§8.1, §8.4). The full history page
+draws `FullHistoryView(editable: !locked)` the same way.
 
 In order (sections 24 pt apart; 20 pt in the compact inspector, where
 section titles become 14/20 at 700 `dim` and lose their 44 pt head):
@@ -1171,13 +1253,35 @@ chevron and a target when `editable`:
 | `Goal` | `goalRowWords`: `20 km a week`, `No goal`, … (§10.4) | not for a project | settings `goal` |
 | `Finish by` | `28 Nov · 6 weeks left` / `Not set` | project, when set or editable | settings `input` |
 | `Counts` | the source's plain name (`Bluesky posts`, …; `sourceOf(collection).name`) | connected | settings `connection` |
-| `Who can see it` | an icon (globe / eye-slash / lock, 16) + `Public` / `Off your profile` / `A private space` | always | settings `sharing` |
+| `Who can see it` | an icon (globe / eye-slash / lock, 16) + `SpacesView.trackerVisibility(visibilityOf(t), group:)`: `Public` / `Off your profile` / `A private space` (your own) / `A private group` (a group, either kind) / `Open to anyone` (globe: a hosted group its admins opened) | always | settings `sharing` |
 
 In a space, a `PrivacyNote(kind: .space(notEncrypted: SPACE_COPY.notEncrypted))`
-under the rows: `Only the space's members can ask for {name}.` followed by
-the not-encrypted sentence (D-8 wording, one constant).
+under the rows, led for your own space by `Only you can ask for {name}.`
+(`this tracker` with no name), and for a group by its kind's lead
+(`SpacesView.groupPrivacyLead(row)`: `ownGroupLead`, `hostedLead`, or
+`hostedOpen` once opened), then the not-encrypted sentence (D-8, one
+constant).
 
 ### 7.4 The foot (`TrackerFootView`; `mainAction`, `presetWrite`)
+
+**Locked** (`lock = SpacesView.closedLockOf(tracker)` non-nil: one of yours
+in a group closed to you; the page, its foot on both layouts, the board's
+inspector and the log sheet share it): the foot is `LockedFoot`, whatever
+kind the tracker is. First the line `lock.line`
+(`SpacesView.closedTrackerWords(code)`: `The group it’s in isn’t open to you
+any more, so you can’t log to it or edit it.` (`not-member`), `[App name]
+isn’t open to its group’s members right now, so you can’t log to it or edit
+it.`, `The group it was in was deleted, so you can’t log to it or edit it.`,
+`The group it’s in is switched off, so you can’t log to it or edit it.`,
+else `The group it’s in can’t be opened here, so you can’t log to it or edit
+it.`; 14/20 at 600 `dim`), then the quick pick and the main action
+`mainAction` gives, each in reach but writing nothing: described by that
+line, `.accessibilityHint` carrying it, and a press toasts the line (info).
+**Stop**, on a clock that was running when its group closed, is the one
+that still works (`stopClockWithToast()`; the store keeps the session on
+this device rather than lose it), and the line then ends ` Stop still
+works, and keeps the session on this device.` (`CLOSED_STOP_WORDS`).
+Deleting the tracker still works (More, §10.10). Otherwise:
 
 A row (8 apart): the quick pick at its natural width, then the main action
 `full`. A timer's foot is `TimeFootView` (§8.1) and a game's `GameFootView`
@@ -1299,6 +1403,14 @@ print yet (never a false 0 for an open tracker).
 | number · counter or counted source, no goal | `Today` | `{n}` · `{unit}` (`1 post`) | | `{12 posts} this week.` |
 | number · amount, no goal | `Latest` | `{71.4}` · `{kg}` | | `Logged today.` / `Logged {yesterday|Thursday|12 Oct}.`, or with two readings this month `+{0.6 kg} this month.` / `−{0.6 kg} this month.` / `No change this month.`; none: `Nothing logged yet.` / `Nothing synced yet.` |
 
+A connected tracker whose last forward sync couldn't count
+(`store.connectionNote(for: uri)` `uncounted` or `undated`, §10.9) has no figure
+for today or the week, which would print a 0 or a short total as a fact
+(rule 9): `notedHero` empties the label, value, unit and bar and makes the
+note `New ones aren’t being counted.` (the compact inspector figure too;
+the `Counts` row says nothing more: one fact, one place). The tile does
+the same (`notedTile`, §4.4).
+
 VoiceOver: the figure block reads as one element, `"{label}, {value}
 {unit}. {note}"` (e.g. "This week, 14.1 of 20 km. 5.9 km to go this
 week."); the bar is hidden.
@@ -1326,8 +1438,16 @@ The image's accessibility label is its alt text (empty alt → hidden).
   are disabled; the match in play keeps its scorecard read only.
 - **Connected (auto-tracked) number**: no foot action (the reason line),
   no history menu, `Counts` row, no `Asked in` row.
-- **In a space**: `Who can see it` = `A private space` with the
-  not-encrypted note; no `Asked in` row.
+- **In a space**: `Who can see it` as §7.3.2 (`A private space`, `A
+  private group` or `Open to anyone`) with the note; no `Asked in` row.
+- **Its group closed to you** (`SpacesView.closedLockOf(tracker)` non-nil):
+  the page only reads, as §7.4's locked foot says: the foot's controls in
+  reach but writing nothing, Stop on a running clock the one write that
+  goes; the steps, the history and today's sessions read only (no Edit, no
+  Delete, no Discard), the match in play read only; nothing else hides.
+- **Held until it can sync** (a `stale` held code): the page shows as this
+  device last had it; `LoadNoticeView`'s stale words appear only after a
+  refresh that failed, as for any tracker.
 
 ### 7.9 Accessibility
 
@@ -1358,14 +1478,16 @@ exception's message.
   focus, focus moves to the screen's title (the `h1`), never to nothing.
 - **`MissingRecordView(why:, title:, message: nil, action: nil, onRetry:
   nil, busy: false, live: nil)`**, `why` ∈ `.failed`, `.offline`, `.gone`,
-  `.refused`: an `EmptyState` with the title and message. `.failed` and
-  `.refused` are errors (icon `.alert`, ink); `.offline` takes the offline
-  icon and offers no Try again (it waits for the connection); `.gone` has
-  no icon. `.failed` puts `TryAgainButton(size: .sm, onRetry:, busy:)`
+  `.refused`, `.unread`: an `EmptyState` with the title and message.
+  `.failed` and `.refused` are errors (icon `.alert`, ink); `.offline` takes
+  the offline icon and offers no Try again (it waits for the connection);
+  `.gone` has no icon; `.unread` (a record in a space this session doesn't
+  read at all: `OwnSpaceRecordView`, file 13's activity page) has no icon and
+  no Try again of its own (its `action` may be Check again). `.failed` puts `TryAgainButton(size: .sm, onRetry:, busy:)`
   before the `action` (a way on, such as `All trackers`), and its message
   defaults to `The server didn’t answer. Check the connection and try
-  again.` (`FAILED_LINE`). `.failed`, `.offline` and `.refused` replace
-  what was on screen, so they are announced; `.gone` is announced when
+  again.` (`FAILED_LINE`). `.failed`, `.offline`, `.refused` and `.unread`
+  replace what was on screen, so they are announced; `.gone` is announced when
   `live` says so (it replaced a loading state).
 - **The made toast.** New tracker (§11.7), Duplicate (§10.10) and Track
   this too (§9.3) keep the id `ToastCenter.push` returned for their "made"
@@ -1384,8 +1506,8 @@ exception's message.
   nil; `status == .error` → online `Your other trackers didn’t load.`
   (retry) / offline `Your other trackers load once you’re back online.`
   (offline, no retry); `status == .ready`, `settledAt != nil`, `loadedAt ==
-  nil` and online → `stale` (default `These may be out of date. The server
-  didn’t answer.`; the page, its history and its settings pass their own
+  nil` and online → `stale` (default `These may be out of date: [App name]
+  couldn’t read them all.`; the page, its history and its settings pass their own
   words) with retry; else nil.
 
 ---
@@ -1422,7 +1544,9 @@ exception's message.
    and a line (14/20 at 700): `{category}` or `No category`, plus ` · since
    {19:58}` in the inspector and ` · only on this device` for a clock that
    cannot sync (a space tracker's local clock, `isLocalClock`). The page
-   (not the inspector) has `Discard` (text sm, close icon, label `Discard
+   (not the inspector, and not when its group is closed to you: Stop in
+   the foot still ends it, but nothing here throws it away, and its Undo
+   couldn't put it back) has `Discard` (text sm, close icon, label `Discard
    the running {name} session`, busy `Discarding`): `store.cancelClock()`,
    toast `Discarded the {42m} session` (info, 6 s) with `Undo` →
    `store.restoreClock(kept)`; focus moves to the foot's Start.
@@ -1442,7 +1566,9 @@ exception's message.
 - `Today` (not in the inspector), meta the day's total `{1h 06m}`: a
   `List` labelled `Today's sessions` of rows (`todaySessions`): title
   `{17:30} to {18:07}`, subtitle `{Fiction} · {note}`, value `{37m}`, and
-  (not archived) a `MoreMenu(label: "Change the {17:30} session")` with
+  (not archived, and not when its group is closed to you: then today's
+  sessions only read, as History's do) a `MoreMenu(label: "Change the
+  {17:30} session")` with
   `Edit` (log sheet on that session) and `Delete` (toast `Entry deleted`,
   Undo). Empty: `No sessions yet today.`
 
@@ -1498,7 +1624,9 @@ On a list tracker's page the History section is the **Journal**:
   {20:47}`, or `“{choice}” from …`, or `the entry from …`.
 - `Edit`: only when the tracker takes hand logs (not archived); opens the
   log sheet's journal composer on that entry (`openLogSheet(trackerUri:,
-  date:, rkey:, edit: true)`). `Delete`: allowed even when archived.
+  date:, rkey:, edit: true)`). `Delete`: allowed even when archived. Neither
+  when its group is closed to you (the body's `locked`: the journal, like
+  the history, reads only).
 - Delete without photos: `deleteEntry` → toast `Entry deleted` with
   `Undo`. Delete with photos → **`DeletePhotosSheet`**: title `Delete
   “{title}”?` / `Delete this entry?`, text `Its photo goes with it. This
@@ -1541,7 +1669,8 @@ text, upload) is the log sheet's (file 11 §8.3); `useJournalPhotos` and
 photos per entry (kept plus new); new photos need a connection (`Images
 need a connection. Remove them or reconnect.`); more than the room left
 toasts `Up to 4 images {an entry|a row}.`; a tracker in a space takes no
-photos: `Photos can’t go in a private space yet.`
+photos (`Journal.spacePhotosWords(space)`): `Photos can’t go in your private
+space yet.`, in a group `Photos can’t go in a private group yet.`
 
 ### 8.3 Project: the steps (`project/ProjectSteps.jsx`, `LinkStepSheet.jsx`; `useProjectSteps`, `utils/projectSteps.js`, `utils/project.js`)
 
@@ -1563,7 +1692,9 @@ repeats no count.
     (derived);
   - a broken link (tracker gone or goalless) shows `Relink` (text sm,
     label `Relink {title}`) → `LinkStepSheet`.
-  - Disabled (greyed) only when not editable or archived.
+  - Disabled (greyed) only when not editable or archived; `locked` (its
+    group closed to you) makes the steps not editable: they read only, with
+    no `Edit steps` and no add.
   - Step lines: `Linked to {Run} · {14.1 of 20 km}`; `Done · linked to
     {Meditate} · {13-day streak}`; `Linked, but that tracker is gone`;
     `Linked, still loading`; `Linked, but that tracker has no goal`;
@@ -1622,7 +1753,9 @@ repeats no count.
 **`GameTopView`** (the match in play, `liveMatchRkey`):
 
 - Page: `SectionBlock(title: "Match in play", meta: "{vs Sam|Against
-  someone|Solo} · since {19:40}")` with actions (not archived): `Change`
+  someone|Solo} · since {19:40}")` with actions (not archived, and not when
+  its group is closed to you: `readOnly`, which also makes the scorecard read
+  only and leaves out the who sheet): `Change`
   (versus only; label `Change who you are playing`) → `WhoSheet(title:
   "Change who you're playing", submit: "Save", busy: "Saving")` →
   `store.setGameOpponent`; and `Discard` (close icon, label `Discard this
@@ -1631,7 +1764,8 @@ repeats no count.
   `ScorecardView`.
 - Inspector: the section with one line `{vs Sam} · {112 to 98} · since
   {19:40}`.
-- Keep the screen awake while the match is on screen (page, not archived):
+- Keep the screen awake while the match is on screen (page, not archived,
+  not read only):
   `UIApplication.shared.isIdleTimerDisabled = true` on appear, restored on
   disappear and when the app backgrounds.
 
@@ -1720,9 +1854,14 @@ name")` (focused on open except on touch, where VoiceOver lands on the
 title), Return submits; `Played before` with up to four recent opponents as
 a `PickGroup`; the privacy line (`privacyFor(t, "match")`): `{name} is
 public, so this match will be too.` / `{name} is off your profile, so this
-match is too. It can still be looked up.` / `{name} is in a private space,
-so only its members can ask for this match.` (+ the not-encrypted
-sentence); foot `Cancel` and `Start` (label colour, busy `Starting`).
+match is too. It can still be looked up.`; in a space
+(`TrackerPageLog.privacyFor(t, what, group:)`, `group` the spaces store's
+row): your own `{name} is in your private space, so only you can ask for
+this match.`, an app-made group `{name} is in a private group, so only its
+members can ask for this match.`, a hosted group `{name} is in a group, so
+only the people its admins let in can ask for this match.`, a hosted group
+opened to anyone `{name}’s group is open to anyone, so anyone can read this
+match.` (each + the not-encrypted sentence); foot `Cancel` and `Start` (label colour, busy `Starting`).
 
 **`EndSheet`**: title `How did it end?`, description `{112 to 98} against
 {Sam}`; a radio `ChoiceGroup` (legend `The result`, hidden): `Won`, `Lost`,
@@ -1796,17 +1935,47 @@ signed out, for every tracker (§9.4). Read only, with **Track this too**
   with `busy` set, so the Try again that asked keeps VoiceOver focus. A
   record read for another address is never shown. Idle without all of did,
   nsid and rkey, and while `space` is set.
-- In a space (`useSpaceRecord`): `SpaceService.readAcrossMembers(space:,
-  collections: [nsid], dids: [did])` (03-services; the backend's space
-  credential, NET, `POST /spaces/read`), then the one record whose `did`,
-  `rkey` and collection match. Status `idle | loading | ready |
-  unavailable` (the page treats `unavailable` as `missing`); reasons
-  `unsupported`, `personal`, `offline`, `refused`, `signin`, `missing`
-  (answered without it), `partial` (a member's server didn't answer),
-  `error` (anything else, via `spaceReadReason`). It never reads where it
-  can't work (spaces off, someone else's personal space, offline), and a
-  record already read stays shown through a later `partial` or `error`.
-- The way back: in one of your groups, the group (by its name, else
+- In a space (`useSpaceRecord` → `SpaceRecordModel { status, reason,
+  record, busy, retry(), open() }`): another member's repo in a space needs a
+  space credential, which only the backend holds, so it reads through
+  `/spaces/read` for that one member and that one collection
+  (`SpaceService.readAcrossMembers(space:, collections: [nsid], dids:
+  [did])`, 03 §2.4.7 and §3.8, NET), then the one record whose `did`, `rkey`
+  and collection match. Status `idle | loading | ready | unavailable |
+  confirm`. Before any read it decides whether to try at all, in this
+  order:
+  - the URI isn't a record in a space → `unavailable`, `missing`;
+  - signed out → `unavailable`, `signedout` (no session holds a credential,
+    and the spaces store never starts);
+  - the spaces store not known yet → `loading` (it waits);
+  - spaces don't work on this account, or the client can't read spaces →
+    `unavailable`, `unsupported`; but where the spaces check got no answer
+    (`reason == nil`) that isn't "off": `error` online (and `retry()` asks
+    the store to check again, `SpaceStore.refresh(force: true)`), `offline`
+    offline;
+  - another app's kind of space (not one of this app's three types) →
+    `app-refused`;
+  - someone else's personal space → `personal`;
+  - a group that isn't one of yours this session
+    (`SpaceStore.linkState(space) == .confirm`) → `confirm`: nothing read;
+    `open()` says to (`SpaceStore.confirmLink(space)`), then reads;
+    `retry()` reads nothing while it asks;
+  - offline → `offline`.
+
+  A read answers `ready` (the record), `unavailable` `partial` (the read
+  came back partial or truncated without it), `missing` (a whole answer
+  without it) or a failure worded by `SpacesView.spaceReadReason(error)`: a
+  refusal's own code (`not-member`, `deleted`, `deactivated`, `scope`,
+  `app-refused`, `version`, `unknown-host`, `closed-to-members`), `signin`
+  (this app's session with you lapsed: sign in again, never "you aren't a
+  member"), `refused` (a 401 or 403 with no code), else `error`. What it
+  read it keeps: going offline only stops a read from starting, back online
+  it reads again without blanking, and a failed or partial re-read leaves
+  the record shown (`busy` set meanwhile, so the Try again that asked keeps
+  focus). Only an answer without it, or a refusal, takes it away.
+- The way back: in a group the spaces store has a row for
+  (`SpaceStore.groupRow(for: space)`), the group page (labelled by its name:
+  `labelsBySpace`, the row's name or a hosted group's handle, else
   `Group`); else the owner's profile (`Profile`); else Friends (`Friends`).
   Signed out, §9.4's.
 - Blocks: the blocked-by read (13 §1.3's `BlockedBy`, the port of
@@ -1844,18 +2013,40 @@ signed out, for every tracker (§9.4). Read only, with **Track this too**
     deleted, or the link is wrong.` (the read `missing`), or `It isn’t a
     kind of tracker this app can show.` (the read answered, but the
     collection is no tracker substrate or the record has no value).
-- **Can't be shown, in a space** (as specified before this refresh; the
-  spaces pass re-specifies it): title `This tracker can't be shown`,
-  message (`remoteSpaceWhy`):
-  `It’s kept in a private space, and private spaces aren’t available on this
-  account.` / `It’s kept in someone’s own private space, which only they can
-  open.` / `It’s kept in a private space. Opening it needs a connection.` /
-  `It’s kept in a private space, and only its members can open it. This
-  account isn’t one of them.` / `It’s kept in a private space. Sign in again
-  to open it.` / `It isn’t in the private space any more. Its owner may have
-  deleted it.` / `It’s kept in a private space, and its owner’s server didn’t
-  answer. Try again later.` / `It’s kept in a private space, and it couldn’t
-  be read just now. Try again later.`
+- **Asks first, in a group** (`status == .confirm`): the whole page is 13
+  §1.4's `SpaceLinkConfirmView(name: "tracker", uri: space, back:, onOpen:
+  open)`: `Open this group?`, the group's address, `Opening it tells
+  whoever runs the group who you are.`, `Back` and `Open it`.
+- **In a space, not shown** (after the loading page, a `MissingRecordView`
+  as above): `why` is `.offline` for the reason `offline`, `.failed` (with
+  Try again → `retry()`) for `error` and `partial`, else `.gone`; titles
+  `This tracker needs a connection`, `This tracker didn’t load`, and for
+  `.gone` `This tracker can’t be shown`. The message is
+  `SpacesView.remoteSpaceWhy(reason, group:)`, where `group` is whether the
+  space is a group (either kind; a group is never called a space): the
+  place reads `a private group` in a group, else `a private space`:
+
+  | Reason | Message (in a group) |
+  |---|---|
+  | `unsupported` | `It’s kept in a private group, and private spaces aren’t available on this account.` |
+  | `personal` | `It’s kept in someone’s own private space, which only they can open.` |
+  | `offline` | `It’s kept in a private group. Opening it needs a connection.` |
+  | `refused`, `not-member` | `It’s kept in a private group, and only its members can open it. This account isn’t one of them.` |
+  | `closed-to-members` | `It’s kept in a group, and [App name] isn’t open to its members right now.` |
+  | `deleted` | `It was kept in a group that was deleted.` |
+  | `deactivated` | `It’s kept in a group that is switched off right now.` |
+  | `scope` | `It’s kept in a private group. Sign out and back in to open it.` |
+  | `app-refused` | `It’s kept in a private group that doesn’t let [App name] open it.` |
+  | `version` | `It’s kept in a private group on a server [App name] can’t read yet.` |
+  | `unknown-host` | `It’s kept in a group on a server [App name] doesn’t know.` |
+  | `signin` | `It’s kept in a private group. Sign in again to open it.` |
+  | `signedout` | `It’s kept in a private group, which only its members can open once signed in.` |
+  | `missing` | `It isn’t in the group any more. Its owner may have deleted it.` (outside a group: `It isn’t in the private space any more. …`) |
+  | `partial` (the read came back partial or truncated without it) | `It’s kept in a private group, and not all of it could be read. Try again later.` |
+  | `error` and anything else | `It’s kept in a private group, and it couldn’t be read just now. Try again later.` |
+
+  The spaces check that got no answer is `error` (didn't load, with Try
+  again that checks again), never `unsupported`.
 
 ### 9.3 The page
 
@@ -1869,17 +2060,23 @@ signed out, for every tracker (§9.4). Read only, with **Track this too**
 - Panel: a list `About this tracker`: `What it tracks` (`Yes or no`, `A
   count`, `An amount`, `A rating`, `A timer`, `Notes`, `Rows of fields`,
   `Games and matches`, `Steps`); `Goal` (`goalRowWords`); in a space `Who
-  can see it` `A private space` with the group's name as subtitle (opens the
-  group when you are in it); `Whose it is` `See their profile` → their
-  profile.
-- In a space: `PrivacyNote(kind: .space)` `Only the group’s members can ask
-  for it.` + the not-encrypted sentence.
+  can see it`, its value `SpacesView.trackerVisibility(.space, group:)`: `A
+  private group` in a group (either kind), `Open to anyone` in a hosted
+  group its admins opened to anyone (the group's row says so), `A private
+  space` otherwise; the group's name as subtitle; it opens the group page
+  when the spaces store has a row for it; `Whose it is` `See their profile`
+  → their profile.
+- In a space: `PrivacyNote(kind: .space(notEncrypted:))` led, in a group, by
+  `SpacesView.groupPrivacyLead(row ?? { kind })` (`ownGroupLead`, or for a
+  hosted group `hostedLead`, `hostedOpen` once opened), else (someone's own
+  space) `Only the group’s members can ask for it.`
 - **You track it already** (one of your trackers names this one as its
   `value.source.uri`): no line, and a secondary `Tracking it` (check icon,
   label `Tracking it. Open your copy of {name}`) that opens your copy;
   never a second copy.
-- Otherwise, when a copy is allowed (public; or in a group you are in whose
-  type takes trackers) and you are signed in: the line `Track this too
+- Otherwise, when a copy is allowed (public; or in a group you can write to,
+  `SpaceStore.writableGroups`, whose space type declares the tracker's
+  collection, `spaceAcceptsCollection(type, nsid)`) and you are signed in: the line `Track this too
   makes your own copy: the same setup, none of their entries.` (`… your own
   copy in this group: …` in a space) and the primary `Track this too`.
   Until the store's lists of your own records are known
@@ -1929,8 +2126,9 @@ same page. The store is never asked; nothing here writes.
     no `Tracking it` and no line about copying;
   - the rows as signed in (`What it tracks`, `Goal`, `Whose it is`);
   - no block applies (no viewer: the blocked-by read is known at once);
-  - a tracker in a space can't be read without a session, so it says it
-    can't be shown (the spaces pass re-specifies that branch).
+  - a tracker in a space can't be read without a session: §9.2's `.gone`
+    card, `This tracker can’t be shown` / `It’s kept in a private group,
+    which only its members can open once signed in.` (`signedout`).
 - **Back** (file 11 §2.15's `PublicBack`): the parent is `{ path:
   profilePath(owner), label: "Profile" }` (the link's actor while the handle
   resolves), so pushed, it pops, and opened cold the stack is built as
@@ -2002,6 +2200,9 @@ secondary sm button → Trackers):
   trackers`.
 - Yours, `missingState == .failed`: `MissingRecordView(why: .failed, title:
   "These settings didn’t load")` (its own line and Try again).
+- Yours, `missingState == .gone` and its link names a space this session
+  doesn't read: §7.1's `OwnSpaceRecordView`, with `Your trackers` as the way
+  on (never "not here").
 - Not here: `EmptyState(icon: .alert, title: "These settings aren’t
   here")`, message `This tracker isn’t in your account any more. It may have
   been deleted, here or on another device.` (yours) or `Only your own
@@ -2010,6 +2211,16 @@ secondary sm button → Trackers):
 While it shows a failed first load for one of yours (`status == .error`)
 the view holds `.loadErrorCard(active: true)`. Signed out, these routes
 show the sign-in (§1.2).
+
+**Its group closed to you** (`SpacesView.closedLockOf(tracker)` non-nil):
+the page shows as usual, but nothing in it writes. Save stays in reach
+(`aria-disabled`, not `.disabled`), described by the lock line shown above
+it in the foot in place of a blocker line, and a press toasts the line
+(info) and writes nothing. From another app's Connect, Bring in past
+history and Disconnect do the same, the line under them (§10.9). More's
+Duplicate and Archive do the same, the line above them; Export only reads,
+and Delete still works: it tidies your own copy, which the store lets
+through into a closed group (§10.10).
 
 ### 10.3 Layout
 
@@ -2321,12 +2532,16 @@ why); its own `…/edit/checkins` still answers.
 
 ### 10.8 Sharing (`SharingSection.jsx`, `WhoFields#VisibilityChoice/EngagementChoice/SpaceVisibility`)
 
-In a space: a read row `Who can see it` · `A private space: {group name |
-just you}` (`A private space` when unknown), `PrivacyNote(kind: .space)`
-`Only members can ask for it, and it can't be moved out.` + the
-not-encrypted sentence, and the note `A tracker in a space never posts to
-Bluesky, and it can't be liked or replied to, so nothing here leaves the
-space.` Nothing else.
+In a space (`SpaceVisibility(label:, space:)`): a read row `Who can see it`
+· `{word}: {label}` (`{word}` alone when there is no label), `{word}` =
+`SpacesView.trackerVisibility(.space, row)`: `A private space` (your own),
+`A private group` (a group, either kind), `Open to anyone` (a hosted group
+its admins opened); `{label}` the group's name or `Just you`. Then
+`PrivacyNote(kind: .space(notEncrypted:))` led, in a group, by
+`groupPrivacyLead(row)` followed by ` It can't be moved out.`, and for your
+own space by `It can't be moved out.` alone; then the note `A tracker in a
+space never posts to Bluesky, and it can't be liked or replied to, so
+nothing here leaves the space.` Nothing else.
 
 Otherwise:
 
@@ -2388,9 +2603,21 @@ the usual one); `Since` · `{12 Oct}` / `It was connected`; `The days before`
 · `Brought in {12 Oct}` / `Not brought in`. Then the note `It logs itself,
 so there’s nothing to log by hand. It catches up each time you open the
 app.` (+ ` Bringing in past history needs a connection, and you're
-offline.`) and the actions `Change it`, `Bring in past history` (busy
-`Bringing in past history`, disabled offline; `backfillWithFeedback`) and
-`Disconnect` → a confirm sheet: title `Disconnect {name}?`, description
+offline.`); when its last forward sync couldn't count (the store's
+`connectionNote(for: uri)`, this launch only, cleared by a sync that counted,
+a disconnect or a delete; `connectionNoteWords(note, connection).settings`):
+`uncounted` (a distinct count whose read the 40-page cap cut) → `There are
+too many {posts} to tell which values are new, so nothing new is counted.
+Counting how many {posts} there are would work, but it counts every
+{post}, not just new values.`; `undated` (the day comes from another field
+and the read was cut) → `There are too many {posts} to read them all, and
+each one’s day comes from another field, so nothing new is counted. Leaving
+“The date it counts on” blank would work.` (`{posts}`/`{post}` the source's
+plural and singular, `sourceOf(collection)`); then, in a group closed to
+you, the lock line (§10.2); and the actions `Change it`, `Bring in past
+history` (busy `Bringing in past history`, disabled offline;
+`backfillWithFeedback`) and `Disconnect` (each held in a closed group: in
+reach, hint the line, a press toasts it) → a confirm sheet: title `Disconnect {name}?`, description
 `What it has counted stays. From now on you log it by hand.`, foot `Keep it
 connected` and `Disconnect` → `disconnectTracker`, toast `Disconnected.
 What it counted stays.`
@@ -2520,11 +2747,20 @@ form keeps its draft only while on screen).
 
 ### 10.10 More (`MoreSection.jsx`)
 
+- **Its group closed to you** (`lock`): the lock line first, above the
+  buttons; Duplicate and Archive stay in reach but write nothing (hint the
+  line, a press toasts it, info); Export and Delete work as usual.
 - `Duplicate` (secondary sm, busy `Copying`) →
   `store.copyTracker(substrate, {…value, name: copyName(name)}, source: nil,
   space: spaceOf(t))` (`{name} copy`, the name held to 95 graphemes); toast
   `Made {Run copy}.`, its id kept for the copy's page (§7.10 the made
-  toast); then replace this page with the copy's page.
+  toast); then replace this page with the copy's page. A copy is made where
+  its tracker is (the leak rule), so `SpacesView.copyLockOf(tracker, row)`
+  holds it: in a group closed to you (the lock above), or in a hosted group
+  its admins opened to anyone, which is never a place for new data (`Its
+  group is open to anyone, so a copy can’t be made there.`, `OPEN_GROUP_COPY`,
+  under Duplicate and Archive; Archive only edits what is there, so it stays
+  live there); held, a press toasts that line and copies nothing.
 - `Archive` / `Unarchive` → `store.toggleArchive(t)`; toast `{name} is
   archived. Its history stays.` / `{name} is back in your trackers.`;
   archived adds `Archived: kept with its history, out of your lists and
@@ -2544,7 +2780,8 @@ form keeps its draft only while on screen).
 
 ### 10.11 Save, removal and leaving (`TrackerSettings.jsx`)
 
-- Save (`TrackerSettingsModel.save`, port of `useTrackerSettings`): a
+- Save (`TrackerSettingsModel.save`, port of `useTrackerSettings`): its
+  group closed to you toasts the lock line (§10.2) and writes nothing; a
   blocker toasts `{blocker}.` and writes nothing. A save that would remove
   stored columns or totals first asks: sheet `Remove {Sets and the Volume
   total}?`, description `What was logged in them stays in your entries, but
@@ -2555,6 +2792,14 @@ form keeps its draft only while on screen).
   disabled) and merged milestones; then each check-in membership flip, each
   folder flip (`toggleFolderMember`) and a new folder (`createFolder(name:,
   members: [uri])`); reload the draft from the store; toast `Saved`.
+  `updateTracker` refused (`ok == false`: its group closed to you, …): the
+  store's toast says why, nothing else is written, the edit stays in the
+  form and `save()` answers false. The check-in, folder and new-folder
+  writes are separate: one refused (a check-in that can't ask for it, a
+  folder that can't take it) isn't a whole save, so the toast is then
+  `Saved, but some changes didn’t go through.` (error), and the form, read
+  again from the store, shows what didn't go through as it was; nothing is
+  left unsaved either way, so a Save on the way out still leaves.
 - **The stored tracker changing under the page** (a write the server
   refused and the store reverted, another device's edit, a resync): while
   nothing is unsaved and no save runs, the draft follows. A new object with
@@ -2718,9 +2963,21 @@ starts at the first step still to do (`reachableStep`).
      means Off your profile), and, where Spaces work, `A private space` /
      `Only you, or a group you pick. It can't be moved out later. {not
      encrypted}` (with only your own space: `Only you. It can't be moved out
-     later. {not encrypted}`); with groups, choosing it opens
-     `SelectMenu(label: "Which space", lead: "In")` with `Just you` and each
-     group by name (`A group`).
+     later. {not encrypted}`); the not-encrypted sentence stays on screen
+     while a space is offered: in the card's words until it is chosen, then
+     in the one privacy note under the choice. The places offered are
+     `Just you`, then every group you can put data in
+     (`SpaceStore.writableGroups`, both kinds: an app-made group you made or
+     joined, a hosted group that added this app and keeps it private; never
+     a closed group, nor a hosted group opened to anyone), each by its name
+     (`labelsBySpace`, the row's name, else `A group`; an app-made group's
+     name is read here when not known yet). With groups, choosing it opens
+     `SelectMenu(label: "In which space", lead: "In")`; under it the
+     `PrivacyNote(.space(notEncrypted:))` led by
+     `SpacesView.spaceChoiceLead(picked)` (your own space: no lead, the card
+     already says only you; a group its kind's lead, `ownGroupLead` or
+     `hostedLead`). A choice that is no longer offered (a group that closed)
+     reads as your own space.
   3. `EngagementChoice` (default marked; in a space `A tracker in a space
      can't be liked or replied to.`).
   4. `FolderChoice` (§10.4 step 6).
@@ -2756,11 +3013,17 @@ The iPad rail (and the settings rail): heading `How it will look`.
      scores go here`, `Your steps go here`. In settings the card opens on
      tonight's figure (`cardValue`).
   2. **The list row** (`TrackerRow`): subtitle in settings the real
-     `rowReading`; in New tracker from another app the preview's
+     `rowReading`, read as Trackers reads it (`previewReadings(t, entries,
+     now:, ctx:, group:, noted:)`, `settings/previewReadings.js`: the
+     group's row, so a hosted group opened to anyone reads `open to
+     anyone`; `noted` = `previewNoted(note, stored, draft)`, the stored
+     connection's note while the draft still reads and counts what the
+     stored one does, none once it disconnects or counts something else); in New tracker from another app the preview's
      (`{2 posts} today · automatic`); else the goal line or `No goal yet` (a
      project: `{n} steps`, `{d} of {n} steps done`, `No steps yet`); the
      action `Done` (a toggle), `+{step}`, `Log`, `Rate`, `Start`, `Open`.
-  3. **The board tile**: in settings the real `tileModel`; from another app
+  3. **The board tile**: in settings the real `tileModel` through
+     `notedTile(…, noted)` (the same `previewReadings`); from another app
      `autoPreviewTile` (value today, note `Today. {12 posts} in the last 7
      days` or `Today, its first day`, bars); else placeholders: yes/no `0`
      `days in a row` (empty day boxes); count `0` `{glasses} today` (a ring
@@ -2775,7 +3038,8 @@ The iPad rail (and the settings rail): heading `How it will look`.
 ### 11.7 Create (`useCreateTracker.create`, `useTrackerDraft.submit`)
 
 1. A blocker toasts it and stops.
-2. In a space: the chosen group, else your personal space; with none yet,
+2. In a space: the chosen group (still among the writable groups), else
+   your personal space; with none yet,
    offline toasts (error) `You're offline. A private space is made the first
    time you use one, so try again when you're back.`, online
    `SpaceStore.ensurePersonalSpace()` (NET; its own failure toast).
@@ -3025,7 +3289,7 @@ read from the source:
 | `GONE_TITLE`, `GONE_LINE`, `UNRESOLVED` (`tracker/Tracker.jsx`, module-private) | the §7.1 state words by `why`: titles `This tracker didn’t load`, `This tracker isn’t on this device yet`, `This tracker is gone`, `This tracker wasn’t saved`; lines (offline, gone, refused) and the unresolved handle's three cards, quoted in §7.1 |
 | `FAILED_LINE` (`shared/MissingRecord.jsx`) | `The server didn’t answer. Check the connection and try again.` (a `.failed` card's message when it passes none) |
 | `madeState(toastId)` / `useRefusedCard(uri, active)` (`shared/MissingRecord.jsx`) | the made toast's id riding to the new page (valid for this page load), and the refused card's claim plus that toast's dismissal; natively `MadeToasts` (app side, this launch) and `.claimRefused(uri, active:)` (§7.10) |
-| `loadNotice({ status, loadedAt, settledAt, total, online, stale })` (`shared/LoadNotice.jsx`) | pure, in TrackerKit beside `missingState`: 05 §2.5.8 defines it as `TrackerPage.loadNotice(status:loadedAt:settledAt:total:online:stale:) -> LoadNotice?` with its vectors; the rule and words in §7.10; `stale` defaults to `These may be out of date. The server didn’t answer.` (`TrackerPage.staleDefault`) |
+| `loadNotice({ status, loadedAt, settledAt, total, online, stale })` (`shared/LoadNotice.jsx`) | pure, in TrackerKit beside `missingState`: 05 §2.5.8 defines it as `TrackerPage.loadNotice(status:loadedAt:settledAt:total:online:stale:) -> LoadNotice?` with its vectors; the rule and words in §7.10; `stale` defaults to `These may be out of date: [App name] couldn’t read them all.` (`STALE_LINE`, `TrackerPage.staleDefault`) |
 | `focusRowAt(rows, index)` (`tracker/focusRow.js`) | after `Show older …` (History, Journal), focus the first new row's first button, else the row, on the next frame |
 | `TRACK_TOO_WAITS` (`friends/trackToo.js`, shared with 13 §2.12) | by `OwnRecordsState`: `wait` `Your trackers are still loading.`; `failed` `Couldn’t load your trackers, so whether you track this already isn’t known.`; `offline` `Your trackers load when you’re back online, and then you can track this too.` (each also has a lower-case phrase for a button's name: `your trackers are still loading`, `your trackers couldn’t be loaded`, `your trackers load when you’re back online`) |
 | `useTrackerName(uri)` (`tracker/useTrackerName.js`) | the store tracker's name, else `Tracker` (the settings page's back label) |
@@ -3036,6 +3300,10 @@ read from the source:
 | `ARMED_MS` (`trackers/ViewSwitch.jsx`) | 5000 ms focus hand-off across the web's List/Board remount; **not ported** (one native screen, §1.3) |
 | `PREVIEW_DELAY` (`hooks/useConnectionForm.js`), `SHORT_LIST` (`settings/ConnectionFields.jsx`) | 450 ms preview debounce; 6 source choices before `Show all {n}` and the search field |
 | `segmentsFit` first paint (`hooks/useTimeCategoryFit.js`) | before the row is measured (or with no measurer) the answer is `labels.count <= 3`; measured with the display font at 700, 16 pt phone / 15 pt iPad |
+| `connectionNoteWords(note, connection)`, `notedHero(hero, noted)`, `notedTile(model, noted)` (`settings/connectionNote.js`) | a connection that isn't counting: `{ row: "New ones aren’t being counted", settings: … }` for `uncounted`/`undated` (§10.9's words), else nil; the head with no figure and the note `{row}.` (§7.6); the tile with no figure, chart or action and `summary`/`note` the row's words (§4.4) |
+| `previewReadings(t, entries, now:, ctx:, group:, noted:)`, `previewNoted(note, stored, draft)` (`settings/previewReadings.js`) | the settings preview's tile and row line, read as the board and the list read them (§11.6) |
+| `useOwnSpaceState(uri, active)` and `OwnSpaceRecord` (`tracker/OwnSpaceRecord.jsx`) | `OwnSpaceStateViewModel` and `OwnSpaceRecordView` (§7.1), over `SpacesView.ownSpaceRecordState`; `SETTLE_MS` 15 000 |
+| `LockedFoot` (`tracker/TrackerFoot.jsx`) | §7.4's locked foot over `closedLockOf` and `CLOSED_STOP_WORDS` |
 | `cardStart` (`hooks/useTrackerSettingsPreview.js`, module-private) | the settings preview card's opening figure: a count, today's value at the tracker's precision (`0` when none); an amount, `CheckinFlow.amountStart(t, entries, today)` at its precision; nil for every other kind |
 
 ---
@@ -3386,3 +3654,33 @@ missed. Corrected here:
   `Button` ignores presses); only `.failed` and `.offline` toast, so
   `Your trackers are still loading.` comes only from 13's
   `TrackThisToo.copy`.
+
+### 2026-11-01: spaces and groups (pass 2, D-24, D-25)
+
+Re-specified against this branch's web code (read while waves 6b and 6c
+were landing): `screens/tracker/{Tracker,TrackerBody,TrackerFoot,History,
+RemoteTracker,OwnSpaceRecord,TrackerSettings}.jsx`, `tracker/time/TimeParts.jsx`,
+`tracker/game/GameParts.jsx`, `tracker/settings/{SharingSection,WhoFields,
+MoreSection,ConnectionSection,connectionNote,previewReadings}.js(x)`,
+`trackers/{TrackerListRow,BoardTile}.jsx`, `shared/{MissingRecord,LoadNotice}.jsx`,
+`hooks/{useSpaceRecord,useTrackerSettings,useCreateTracker}.js`,
+`utils/{spacesView,boardTiles,dashboard,trackerPageLog,journal}.js`, and the
+store's leak words (`trackerStore.js#LEAK_REFUSED`).
+
+Replaced: §9.1 to §9.4's space branch (`useSpaceRecord`'s order of reasons,
+the confirm, `remoteSpaceWhy` for a group, `trackerVisibility`, the leads);
+§2.5's reading words (`spaceRowWord`, the connection note) and held rows;
+§4.4's closed and noted tile; §7.1's `OwnSpaceRecordView`; §7.3's `locked`;
+§7.4's locked foot (Stop still works); §7.6's noted head; §8's read-only
+steps, history, journal, today's sessions, Discard and the match; §10.2's
+lock and `OwnSpaceRecordView`; §10.8's `SpaceVisibility`; §10.9's
+uncounted and undated words; §10.10's lock and `copyLockOf`; §10.11's
+refused save and `Saved, but some changes didn’t go through.`; §11.5's In
+which space over `writableGroups`; §11.6's `previewReadings`; the chart,
+widget, photo and match privacy words; the stale line `These may be out of
+date: [App name] couldn’t read them all.`
+
+Facts not exercised: no Swift compiled, no harness or check run. The
+`partial` line (`… not all of it could be read. …`, wave 6c G4) and More's
+Duplicate in an open group (G1) landed while this was written; the report
+says so.

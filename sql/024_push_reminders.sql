@@ -26,8 +26,12 @@
 -- Rows go away when the device turns the reminder off (the schedule; the
 -- subscription with its last schedule), when the account signs out (the
 -- backend's /oauth/logout deletes every subscription of the DID), when a push
--- service answers 404/410 (the subscription), and when the public check-ins
--- record no longer lists the check-in (the schedule, at send time).
+-- service answers 404/410 (the subscription), when the public check-ins
+-- record no longer lists the check-in (the schedule, at send time), and when
+-- the account is deleted: the consumer's purge (sql/025,
+-- trackerapp_purge_accounts) deletes every subscription and schedule of a DID
+-- Jetstream says was deleted. A takedown, suspension or deactivation keeps
+-- them (the send run skips such an account until it is active again).
 --
 -- Idempotent: safe to re-run. Run after 001 (it reuses nothing from later
 -- migrations; the order only matters for the trackerapp schema itself).

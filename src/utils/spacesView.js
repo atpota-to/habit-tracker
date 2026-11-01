@@ -331,6 +331,41 @@ export function groupsListState({ count = 0, listing = 'idle', hostWaits = false
   return hostWaits ? 'host' : 'none'
 }
 
+/**
+ * The line under a list of your groups (groupsListState 'list') when the
+ * listing of your own groups didn't come back this session (`ownListing`
+ * 'error'): the rows are a group host's, or what this device listed last,
+ * so one of yours may be missing (architecture rule 9). `{ online, offline }`
+ * for ReadFailed (Try again beside the online words), or null when the list
+ * is whole, or isn't drawn (groupsListState's 'failed' says so itself).
+ */
+export function groupsListShort({ count = 0, listing = 'idle' } = {}) {
+  if (!(count > 0) || listing !== 'error') return null
+  return { online: 'Couldn’t load all your groups, so some may be missing.', offline: 'Your groups need a connection.' }
+}
+
+/**
+ * Your challenges' line while that listing is out (`ownListing` 'error'): a
+ * challenge in a group the store doesn't know of isn't read, so one may be
+ * missing from the list, and an empty list isn't none. '' otherwise.
+ */
+export function challengesGroupsShort(listing) {
+  return listing === 'error' ? 'A challenge in one of your groups may be missing.' : ''
+}
+
+/**
+ * spaceStore's `ownListing` as Groups and challenges draws it: while a
+ * listing that failed is read again (Try again, or back online: 'loading'
+ * after 'error'), the failed one stands until it answers, so its line stays
+ * with Try again busy beside it, rather than a loading row, or "No
+ * challenges yet" in Your challenges, for the length of the read
+ * (architecture rule 9). `settled`: the last listing this screen saw settle
+ * ('ready' or 'error'), or null.
+ */
+export function listingShown(listing, settled = null) {
+  return listing === 'loading' && settled === 'error' ? 'error' : listing
+}
+
 /** A group that's closed to you, in a row's few words ('' for one that isn't). */
 export function groupClosedLine(code) {
   if (code === 'not-member' || code === 'closed-to-members') return 'Not open to you'
@@ -1053,6 +1088,29 @@ export function closedLockOf(tracker) {
   return { code: tracker.held, line: closedTrackerWords(tracker.held) }
 }
 
+/** More's line beside Duplicate on a tracker in a group a group host's admins opened to anyone (copyLockOf). */
+export const OPEN_GROUP_COPY = 'Its group is open to anyone, so a copy can’t be made there.'
+
+/**
+ * Why More's Duplicate makes no copy of a tracker of yours: `{ code, line }`,
+ * or null when it can. A copy stays where its tracker is (the leak rule,
+ * trackerStore#copyTracker), so none is made in a group closed to you
+ * (closedLockOf, which wins), nor in a group host's group whose admins
+ * opened it to anyone (`group`: spaceStore's row for its space,
+ * groupRowFor, `open`; code 'open'), which is never offered as a place for
+ * new data: spaceStore#writableGroups keeps private ones only, and so New
+ * tracker's Which space never lists it. A group whose row isn't known yet
+ * holds nothing here.
+ */
+export function copyLockOf(tracker, group = null) {
+  const closed = closedLockOf(tracker)
+  if (closed) return closed
+  const space = spaceOfRecord(tracker)
+  if (groupKindOf(space) !== 'hosted' || group?.kind !== 'hosted' || !group.open) return null
+  if (group.uri && group.uri !== space) return null
+  return { code: 'open', line: OPEN_GROUP_COPY }
+}
+
 /** A held tracker's few words in a list row (heldRowWords); '' when it isn't held, or carries a closed code outside a group. */
 export function heldRowOf(tracker) {
   const code = tracker?.held || null
@@ -1086,7 +1144,8 @@ export function heldSpacesLine({ personal = 0, groups = 0 } = {}) {
  * 'personal' (it is in someone's own space, which only they can open),
  * 'offline', 'refused' (this account isn't let in), 'signin' (this app's
  * session with you lapsed), 'signedout' (a visitor: nobody is signed in),
- * 'missing' (read, not there), 'partial' (a member's server didn't answer),
+ * 'missing' (read, not there), 'partial' (the owner's server didn't answer,
+ * or the read was cut short),
  * 'error'; or a refusal's own code (constants/spaces.js#REFUSAL_CODES):
  * 'not-member', 'closed-to-members', 'deleted', 'deactivated', 'scope',
  * 'app-refused', 'version', 'unknown-host'. `group` true: it is in a group
@@ -1126,7 +1185,9 @@ export function remoteSpaceWhy(reason, { group = false, own = false } = {}) {
     case 'missing':
       return group ? 'It isn’t in the group any more. Its owner may have deleted it.' : 'It isn’t in the private space any more. Its owner may have deleted it.'
     case 'partial':
-      return `It’s kept in ${place}, and its owner’s server didn’t answer. Try again later.`
+      // useSpaceRecord's partial read: its owner's server didn't answer, or
+      // the read was cut short (truncated). True of both.
+      return `It’s kept in ${place}, and not all of it could be read. Try again later.`
     default:
       return `It’s kept in ${place}, and it couldn’t be read just now. Try again later.`
   }

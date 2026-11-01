@@ -49,7 +49,9 @@ pages, the iOS 27 and Xcode 27 release notes, and the HIG. Sources are in §18.
    - Cross-device continuation (`SyncableEntity` [27]). AT-URIs are already
      stable, so this needs no extra work.
    - Confirmation context (`OwnershipProvidingEntity` [27]). Public PDS
-     trackers map to `.public` and group-space trackers to `.shared`.
+     trackers map to `.public`, trackers in a group to `.shared` (`.public`
+     once a group host's admins open the group to anyone), and your private
+     space to `[]`.
 4. **Project shape:**
    - Intents, entities, snippets and `ActivityAttributes` go in an iOS-only
      package target `TrackerIntents`. It depends on the Linux-safe
@@ -467,8 +469,12 @@ public struct TrackerSnapshot: Sendable, Hashable, Identifiable {
     public var vocabulary: [String]    // list choice mode
     public var summary: String?        // description
     public var labelID: String?        // brick | slate | mustard | moss | plum | kraft
-    public var inSpace: Bool           // written to a permissioned repo (personal or group space)
-    public var inGroupSpace: Bool
+    public var inSpace: Bool           // in a space: your private space or a group (its URI is space-form, SpaceURI)
+    public var inGroupSpace: Bool      // in a group, either kind (SpaceURI.groupKindOf != nil)
+    public var groupOpen: Bool         // a group host's admins opened its group to anyone (SpacesView.trackerVisibility
+                                       // reads "Open to anyone"); false when its group row isn't known (reads as private)
+    public var closedLine: String?     // its group is closed to you: SpacesView.closedLockOf(t)?.line (the web's
+                                       // closedTrackerWords); nil when it can be written (2026-11-01)
     public var isConnected: Bool       // auto-tracked: manual logs refused
     public var isArchived: Bool
     public var isMood: Bool            // the account's mood tracker (preset id), see RateMoodIntent
@@ -506,6 +512,17 @@ These structs are `public`, but Swift's synthesized memberwise initializers are
 `RunningClockSnapshot` and the rest, so each struct needs an explicit
 `public init(...)` in TrackerKit, or the adapter fails to compile with
 "initializer is inaccessible due to 'internal' protection level".
+
+The space fields come from the store's records and the spaces store
+(2026-11-01): `inSpace` and `inGroupSpace` from the tracker's URI
+(`SpaceURI`, 01; `groupKindOf` for a group of either kind), `closedLine`
+from `SpacesView.closedLockOf(tracker)?.line` (06; it reads the record's
+`held` code and only ever locks a group), and `groupOpen` from the spaces
+store's row for its group (02 `groupRowFor`, its `isOpen`, the JS `open`;
+an unknown row reads as private, as the web's words do). In the widget
+file (`WidgetSnapshot.build`, 00 §3.17) `closedLine` is filled the same
+way, from each record, and `groupOpen` is false, since the widget process
+has no group rows and shows no ownership.
 
 ```swift
 // TrackerIntents/TrackerBackend.swift
@@ -758,11 +775,13 @@ public struct TrackerEntity: IndexedEntity, SyncableEntity, OwnershipProvidingEn
     public let symbolName: String
     public let inSpace: Bool
     public let inGroupSpace: Bool
+    public let groupOpen: Bool
 
     public init(snapshot s: TrackerSnapshot) {
         id = s.id
         inSpace = s.inSpace
         inGroupSpace = s.inGroupSpace
+        groupOpen = s.groupOpen
         symbolName = Self.symbol(for: s)
         name = s.name
         substrate = SubstrateKind(rawValue: s.substrate) ?? .number
@@ -780,10 +799,11 @@ public struct TrackerEntity: IndexedEntity, SyncableEntity, OwnershipProvidingEn
 
     /// The honest mapping (CLAUDE.md Privacy):
     /// - repo records are world-readable even when visibility is 'unlisted' → .public;
-    /// - a group space is shared with members → .shared;
-    /// - a personal space is private to the account → [] (Siri's default "private").
+    /// - a group of either kind is shared with whoever its owner or its host's admins let in → .shared,
+    ///   unless the host's admins opened it to anyone (the web's "Open to anyone") → .public;
+    /// - your private space is private to the account → [] (Siri's default "private").
     public var ownership: EntityOwnership {
-        if inGroupSpace { return .shared }
+        if inGroupSpace { return groupOpen ? .public : .shared }
         if !inSpace { return .public }
         return []
     }
@@ -890,7 +910,7 @@ public struct NumberTrackerEntity: AppEntity, SyncableEntity {
     public let isMood: Bool
 
     static func accepts(_ s: TrackerSnapshot) -> Bool {
-        s.substrate == "number" && !s.isConnected && !s.isArchived
+        s.substrate == "number" && !s.isConnected && !s.isArchived && s.closedLine == nil
     }
     public init(snapshot s: TrackerSnapshot) {
         id = s.id; inputMethod = s.inputMethod ?? "value"; ratingRange = s.ratingRange; isMood = s.isMood
@@ -924,9 +944,25 @@ public struct NumberTrackerQuery: EntityStringQuery {
 
 The other three use the same shape:
 
-- `HabitEntity.accepts`: `substrate == "number" && inputMethod == "toggle" && !isConnected`.
-- `TimeTrackerEntity`: `substrate == "time"`; it carries `categories: [String]`.
-- `ListTrackerEntity`: `substrate == "list"`; it carries `vocabulary: [String]`.
+- `HabitEntity.accepts`: `substrate == "number" && inputMethod == "toggle" && !isConnected && closedLine == nil`.
+- `TimeTrackerEntity`: `substrate == "time" && closedLine == nil`; it carries `categories: [String]`.
+- `ListTrackerEntity`: `substrate == "list" && closedLine == nil`; it carries `vocabulary: [String]`.
+
+**Trackers in a group closed to you** (2026-11-01, the web's rule): every
+typed entity above is a way to write, so each `accepts` leaves out a
+tracker whose `closedLine` is set, as the web's log picker does
+(`LogSheet.jsx`: `loggableTrackers(trackers).filter((t) => !closedLockOf(t))`,
+05 `TrackerPageLog.loggableTrackers` then 06 `SpacesView.closedLockOf`), and
+so do the Today widget's buttons and the controls, which build on
+`HabitEntity` and `TimeTrackerEntity`. Your private space is never closed
+(only a group is, `closedLockOf`), so its trackers stay in, and so does a
+tracker held only until it can sync (`heldKind` `stale`, "May be out of
+date"): what it logs waits in the outbox, as on the web. A tracker in a
+group opened to anyone stays in too: a member still writes there (the
+alpha's `publicRead` doesn't stop a member's write), and its privacy words
+say who can read it. `TrackerEntity` (open, streak, search, Spotlight)
+keeps closed trackers: their page opens and says why, as the web's
+Trackers list keeps them with `heldRowOf`'s words and no action.
 
 ```swift
 public struct CheckInEntity: AppEntity, SyncableEntity {
@@ -1051,6 +1087,12 @@ enum IntentFailure {
     static var signedOut: AppIntentError {                             // AppWords.name: "[App name]" until D-14
         AppIntentError(description: "Sign in to \(AppWords.name) first.")
     }
+    /// The web's one line for a tracker whose group is closed to you (snapshot.closedLine,
+    /// SpacesView.closedTrackerWords), e.g. "The group it’s in isn’t open to you any more, so you
+    /// can’t log to it or edit it." (2026-11-01)
+    static func groupClosed(_ line: String) -> AppIntentError {
+        AppIntentError(description: "\(line)")
+    }
 }
 ```
 
@@ -1065,6 +1107,21 @@ nothing to act on) and every write throws `IntentFailure.signedOut` before
 it reaches the store. `StartCheckInIntent`, which opens the app, lands on
 the app's signed-out screens instead.
 
+**Groups closed to you** (2026-11-01). The store refuses a put into a group
+closed to you before anything changes, with a toast and nothing written
+(the web's `trackerStore#refuseClosedGroup`, `CLOSED_REFUSAL`, 02), so an
+intent would otherwise confirm a log that never happened. The typed queries
+never offer such a tracker (§6.3), but an id can still arrive from an App
+Shortcut generated earlier, a widget's or control's saved configuration, or
+another device closing the group since. So the service also checks the
+snapshot first: `logNumber`, `setDone`, `clearDay`, `startClock` and
+`addListEntry` on a tracker whose `closedLine` is set throw
+`IntentFailure.groupClosed(closedLine)` before the store. `stopClock` is
+not refused: Stop still works on a clock already running there, and the
+session stays on this device (the web's `CLOSED_STOP_WORDS`, `Stop still
+works, and keeps the session on this device.`; 02's `commitClockAt` passes
+`evenIfClosed`, so the drain holds the session while the group is closed).
+
 ### 7.1 Log a value (number: counter, value or rating)
 
 ```swift
@@ -1074,7 +1131,7 @@ import TrackerKit
 public struct LogValueIntent: AppIntent {
     public static let title: LocalizedStringResource = "Log a Value"
     public static let description = IntentDescription(
-        "Records today's value for a number tracker. Re-logging the same day replaces it. Entries are public records on your PDS unless the tracker lives in a space.",
+        "Records today's value for a number tracker. Re-logging the same day replaces it. Entries are public records on your PDS unless the tracker is in your private space or a private group.",
         categoryName: "Logging"
     )
     public static var allowedExecutionTargets: IntentExecutionTargets { .main }   // [27]
@@ -1323,7 +1380,7 @@ public struct ToggleTimerIntent: SetValueIntent, LiveActivityIntent {
 public struct AddNoteIntent: AppIntent {
     public static let title: LocalizedStringResource = "Add a Note"
     public static let description = IntentDescription(
-        "Adds an entry to a list tracker. Nothing is overwritten; a day can hold many entries. Entries are public records on your PDS unless the tracker lives in a space.")
+        "Adds an entry to a list tracker. Nothing is overwritten; a day can hold many entries. Entries are public records on your PDS unless the tracker is in your private space or a private group.")
     public static var allowedExecutionTargets: IntentExecutionTargets { .main }
 
     @Parameter(title: "Tracker", requestValueDialog: "Which list?")
@@ -2308,16 +2365,21 @@ Then verify by hand:
 ## 16. Open questions for the owner
 
 1. **Space trackers in Siri and Spotlight.** The Spotlight index and Siri
-   context are on-device, but a tracker in a space is the one place the app
-   promises the firehose can't see. Two options:
+   context are on-device, but a tracker in a space (your private space, or
+   a group of either kind: one this app made, or the app's space in an
+   Open Social group) is the one place the app promises the firehose can't
+   see. Two options:
    - **(a)** index and expose them like any tracker (voice logging works);
    - **(b)** keep them out (implement the instance requirement
      `var hideInSpotlight: Bool { inSpace }` [18.4] on `TrackerEntity`; it is
      a get-only *instance* property, not a static you assign; and exclude
      them from `suggestedEntities()`) so they never appear in Siri suggestions.
 
-   Recommend (a), with `ownership` correctly `[]` or `.shared`. Copy must never
-   call this encrypted (CLAUDE.md, `SPACE_COPY.notEncrypted`).
+   Recommend (a), with `ownership` correctly `[]`, `.shared`, or `.public`
+   for a group its host's admins opened to anyone. Either way a tracker in
+   a group closed to you is never offered to a writing intent (§6.3, §7).
+   Copy must never call this encrypted (CLAUDE.md, `SPACE_COPY.notEncrypted`),
+   nor call a group a space.
 2. **List trackers as `.notes` schema entities.** Adopting `.notes.appendText`
    and `.notes.note` [27] would let Siri AI handle "add 'planted tomatoes' to
    my garden log" with no App Shortcut. The schema expects a notes app: name,
@@ -2615,3 +2677,36 @@ Verification pass (same day): `scale.js`, `checkin.js`, `goals.js` and
 `hasAccount` check (02 §3.4) and `IntentFailure.signedOut` through
 `AppWords.name` (01 §4.17) stand, as does §16 item 4 against 00 §8 I-2. No
 correction.
+
+### Pass 2 against this branch, 2026-11-01
+
+Checked against this branch (HEAD `5395742`): `src/screens/log/LogSheet.jsx`
+(the picker's `loggableTrackers(trackers).filter((t) => !closedLockOf(t))`,
+:85 and :146), `src/utils/trackerPageLog.js#loggableTrackers` (:76),
+`src/utils/spacesView.js` (`heldKind` :1025, `closedTrackerWords` :1039,
+`CLOSED_STOP_WORDS` :1056, `heldRowWords` :1063, `closedHere` :1079,
+`closedLockOf` :1086, `trackerVisibility` :583), `src/constants/spaces.js`
+(`CLOSED_SPACE_CODES` :114), `src/state/trackerStore.js`
+(`CLOSED_REFUSAL` :2564, `refuseClosedGroup` :2572, `enqueuePut`'s backstop
+and `evenIfClosed` :2585-2590; `commitClockAt`'s `evenIfClosed` :1113),
+`src/screens/home/HomeToday.jsx` (:80-90) and
+`src/screens/trackers/TrackerListRow.jsx` (:48-50), and wave 6b's finding
+that a member writes to a group opened to anyone (the alpha's
+memberspace `publicRead` leaves writes to members; Open Social's
+`writableBy`).
+
+- §3.5 `TrackerSnapshot` gains `groupOpen` and `closedLine`; `inSpace` and
+  `inGroupSpace` cover three space types (your private space; a group this
+  app made; the app's space in an Open Social group).
+- §6.3: every typed (writing) entity's `accepts` leaves out a tracker in a
+  group closed to you, as the web's log picker does; held-stale trackers,
+  your private space and groups opened to anyone stay in; `TrackerEntity`
+  keeps closed trackers (their page says why).
+- §7: the service refuses a write on a closed tracker with
+  `IntentFailure.groupClosed`, the web's `closedTrackerWords` line, before
+  the store's refusal; `stopClock` still works (`CLOSED_STOP_WORDS`).
+- §0 item 3, §6.2 `ownership`: a group opened to anyone is `.public`.
+- §7.1 and §7.5's descriptions no longer call a group a space (`…unless the
+  tracker is in your private space or a private group.`), new iOS copy for
+  the owner's sign-off.
+- §16 item 1 names the three space types; its recommendation stands.

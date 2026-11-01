@@ -685,14 +685,21 @@ export class BackendOAuthClient {
    * backend does the credential exchange and returns the assembled view
    * (backend/api/spaces/read.js, docs/SPACES.md).
    *
-   *   readSpace(space, collections, { dids })   `dids` narrows whose repos are
-   *                                             read; it never widens them
+   *   readSpace(space, collections, { dids, record })
+   *     `dids` narrows whose repos are read; it never widens them. `record`
+   *     ({ did, collection, rkey }) asks that writer's host for one record.
    *
-   * Resolves `{ space, records: [{ uri, did, collection, rkey, value }],
-   * writers, partial, truncated, failures: [{ did, code }] }`. `partial`
-   * means at least one writer's host failed and `truncated` that a cap was
-   * hit: show it, don't hide it. A refusal (the space isn't open to you, it
-   * was deleted, your sign-in doesn't cover it…) THROWS, an Error with
+   * Resolves `{ space, records: [{ uri, did, collection, rkey, cid, value }],
+   * writers, partial, truncated, writersTruncated, failures: [{ did, code,
+   * collections }] }`. `partial` means some writer couldn't be read whole or
+   * a cap was hit, `truncated` that a cap was hit, and `writersTruncated`
+   * that the authority listed more writers than are read (those can't be
+   * named): show it, don't hide it. Each failure names a writer whose
+   * records are missing or cut short, `collections` the asked-for ones not
+   * read to the end, and `code` one of the backend's READ_FAILURE_CODES
+   * (backend/lib/spaces.js; a newer backend may send others). A refusal
+   * (the space isn't open to you, it was deleted, your sign-in doesn't cover
+   * it…) THROWS, an Error with
    * `code: 'SpaceRefused'` and `refused: <code>` (constants/spaces.js
    * #REFUSAL_CODES), so no caller can read a refusal as an empty space.
    */

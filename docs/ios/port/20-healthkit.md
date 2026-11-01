@@ -44,6 +44,8 @@ Tags used throughout:
    without express permission. I recommend this default: Health-derived values stay **on the
    device** as an overlay, and they are published to the PDS only after explicit per-tracker consent.
    Sensitive types get a space or stay on the device. See §8. This needs an owner decision.
+   (Decided 2026-10-20, I-12: 25 owns every consent rule, and sensitive types never leave the
+   device, not even into a space, 25 §2.3.)
 
 ---
 
@@ -1110,8 +1112,11 @@ nonisolated func reconcile(derived: [DerivedEntry],
 }
 ```
 
-The ops go through the Swift port of the offline-first outbox, keyed `did::collection::rkey`, so repeated
-"today" updates coalesce. Modes, matching the web `connection`:
+The ops go through the Swift port of the offline-first outbox, keyed `did::collection::rkey`
+(`did::space::collection::rkey` for a tracker in a space, 02 §2.3), so repeated "today" updates
+coalesce. A tracker in a group closed to you gets no ops at all: the store refuses every put into
+that group (02, the web's `CLOSED_REFUSAL`), so 25's gate holds the copy first (`groupClosed`,
+2026-11-01). Modes, matching the web `connection`:
 
 - **Forward** (automatic): from `linkedAt`, over the last 7 days, deletes allowed.
 - **History import** (opt-in, off by default): from `max(intended start, earliestAuthorizedSampleDate)`,
@@ -1173,6 +1178,9 @@ Consequences and a recommended design. This is **for the owner to decide**. Add 
 3. **Sensitive types are never public.** Menstrual flow, menopausal state, bleeding types, medications,
    sexual activity, mental-health assessments and state of mind are offered only **into a personal space**
    (with `notEncrypted` beside it), or kept on this device. If Spaces aren't enabled, they're on-device only.
+   (Superseded by 25 §2.3, I-12: sensitive types stay on the device, with no space option in v1. Everyday
+   figures copied into a tracker in your private space or a group follow 25 §2.2, whose words say who can
+   ask for them in each kind of group.)
 4. **Never write derived values to Health**, which invariant 1 already guarantees. Write only what the person
    entered, and mark it `HKMetadataKeyWasUserEntered`.
 5. **No iCloud.** Health-derived caches, anchors and the overlay go in Application Support with
@@ -1485,3 +1493,14 @@ Verification pass (same day): `git diff 80b1978 origin/main` is empty for
 and `services/connectionService.js`, and the store's connection actions
 (`connectTracker`, `syncConnectedTracker` and the rest) are untouched in
 that range; §8 cites the constant only by name. No correction.
+
+### Pass 2 against this branch, 2026-11-01
+
+Checked against this branch (HEAD `5395742`) and 25 as pass 2 left it. Only
+what the spaces alpha and the groups changed: §7.3 names the space form of
+the outbox key and says a tracker in a group closed to you gets no ops (the
+store refuses every put there, `trackerStore.js#CLOSED_REFUSAL` :2564; 25's
+gate holds the copy as `groupClosed`). §0 item 6 and §8 item 3 point at 25
+§2.3, which decided that sensitive types never leave the device; §8 stays as
+background (00 C-94). The engine (queries, writes, sync ids, anchors,
+reconcile, background delivery) is unchanged.

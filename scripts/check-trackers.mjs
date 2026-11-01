@@ -670,5 +670,36 @@ await group('wave 6 (U4): a tracker’s settings preview reads as its row and ti
   ok(/const group = space \? groupRowFor\(space, sp\) : null/.test(hook) && /previewNoted\(note, tracker\.value\?\.connection, t\.value\?\.connection\)/.test(hook) && /previewReadings\(t, list, \{ now, ctx, group, noted \}\)/.test(hook), 'the hook passes the group row and the note')
 })
 
+await group('wave 6c G1: More’s Duplicate makes no copy in a group opened to anyone, and says why beside it', async () => {
+  const { readFileSync } = await import('node:fs')
+  const more = readFileSync(new URL('../src/screens/tracker/settings/MoreSection.jsx', import.meta.url), 'utf8')
+  ok(/const copyLock = copyLockOf\(tracker, groupKindOf\(space\) \? groupRowFor\(space, sp\) : null\)/.test(more), 'reads the lock from the group’s row (spacesView#copyLockOf)')
+  ok(/onClick=\{onDuplicate\}[^\n]*\{\.\.\.copyProps\}>\s*\n\s*Duplicate/.test(more) && !/onClick=\{(locked\()?duplicate\)?\}/.test(more), 'Duplicate goes through it, never straight to the copy')
+  ok(/const onDuplicate = copyLock \? \(\) => pushToast\(copyLock\.line, 'info'\) : /.test(more), 'a press says why (it stays in reach, aria-disabled)')
+  ok(/const copyProps = copyLock \? \{ 'aria-disabled': true, 'aria-describedby': lock \? lockId : copyId \} : \{\}/.test(more), 'and it is described by the line beside it')
+  ok(/\{copyLock && !lock && \(\s*<p id=\{copyId\} className=\{s\.note\}>\s*\{copyLock\.line\}/.test(more), 'the open group’s line sits under it (a closed group’s is the one above)')
+  ok(/onClick=\{locked\(archive\)\}/.test(more), 'Archive only edits what is there: the closed lock alone holds it')
+})
+
+await group('wave 6d K1: a tracker’s settings say where a space tracker is, a group never called a space', async () => {
+  const { readFileSync } = await import('node:fs')
+  const src = (rel) => readFileSync(new URL(`../${rel}`, import.meta.url), 'utf8')
+  // A user-facing string or JSX text that says "in a space" (comments aside).
+  const saysSpace = (code) => [/"[^"\n]*\bin a space\b[^"\n]*"/, /'[^'\n]*\bin a space\b[^'\n]*'/, /`[^`\n]*\bin a space\b[^`\n]*`/, />[^<{}\n]*\bin a space\b[^<\n]*</].some((re) => re.test(code))
+  const sharing = src('src/screens/tracker/settings/SharingSection.jsx')
+  const who = src('src/screens/tracker/settings/WhoFields.jsx')
+  const settings = src('src/screens/tracker/TrackerSettings.jsx')
+  for (const [name, code] of [['SharingSection', sharing], ['WhoFields', who], ['TrackerSettings', settings]]) ok(!saysSpace(code), `${name} never says "in a space" to the reader`)
+  ok(/It never posts to Bluesky, and it can’t be liked or replied to, so nothing here leaves \{groupKindOf\(spaceOf\(tracker\)\) \? 'the group' : 'your private space'\}\./.test(sharing), 'Sharing’s hard stop: your private space, or the group')
+  ok(/export const engagementSpaceReason = \(place = ''\) => `A tracker in \$\{place \|\| SPACE_OR_GROUP\} can’t be liked or replied to\.`/.test(who) && /export const ENGAGEMENT_SPACE_REASON = engagementSpaceReason\(\)/.test(who), 'New tracker’s who step: words true of each place, as it passes none')
+  ok(/Folders are public records, so a tracker in \{place \|\| SPACE_OR_GROUP\} isn’t filed in one\./.test(who) && /inSpace = false, place = '',/.test(who), 'Folders: by the place given, else true of each')
+  ok(/inSpace: !!tracker\.space, place: spacePlace\(tracker\.space\) \}\}/.test(settings), 'settings give Folders the place')
+  ok(/if \(tracker\.space\) return spaceCheckinsWords\(tracker\.space\)/.test(settings) && !/SPACE_CHECKINS/.test(settings), 'Check-ins: by where it is (checkinSetup#spaceCheckinsWords)')
+  ok(/\$\{groupPrivacyLead\(row\)\} It can’t be moved out\.` : 'It can’t be moved out\.'/.test(who) && !/It can't be moved out\./.test(who), 'the note beside the not-encrypted sentence takes its curly apostrophe')
+  const { SPACE_OR_GROUP, spacePlace } = await import('../src/utils/groups.js')
+  eq(`A tracker in ${SPACE_OR_GROUP} can’t be liked or replied to.`, 'A tracker in a private space or a private group can’t be liked or replied to.', 'the who step’s words')
+  eq(spacePlace('at://did:plc:me/space/to.atpota.tracker.hostedGroup/self'), 'a group', 'Folders and Check-ins in an Open Social group')
+})
+
 console.log(`\n${checks - failures} of ${checks} checks passed`)
 process.exit(failures ? 1 : 0)

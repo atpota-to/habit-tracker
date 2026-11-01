@@ -66,7 +66,7 @@ import {
 import { Screen, ScreenBody, ScreenHeader } from '../../app/Screen.jsx'
 import { GROUPS_PATH, NEW_CHALLENGE_PATH, challengePath, groupPagePath, keepVisit, profilePath, trackerPath, useBack } from '../../app/nav.js'
 import { entriesFor, spaceOf, useTrackers } from '../../state/trackerStore.js'
-import { addAppToGroup, addMember, deleteGroup, deleteMyData, nameGroup, refreshHostedGroup, refreshSpaces, removeMember, useSpaces, useWritableGroups } from '../../state/spaceStore.js'
+import { addAppToGroup, addMember, deleteGroup, deleteMyData, nameGroup, refreshHostedGroup, refreshSpaces, removeMember, spaceTypeCovered, useSpaces, useWritableGroups } from '../../state/spaceStore.js'
 import { pushToast } from '../../state/toastStore.js'
 import { useSync } from '../../state/syncStore.js'
 import { SPACE_COPY } from '../../constants/spaces.js'
@@ -758,7 +758,12 @@ function RefusedPage({ uri, code, group, back }) {
   // Cleared this session (spaceStore's `cleared`): the tracker store drops
   // those records as it hears of it; until then the page never offers to
   // delete again what is already gone (nothing new goes into a closed group).
-  const holds = isClosedCode(code) && !sp.cleared?.[uri] && mine.trackers + mine.entries + mine.other > 0
+  // Every closed code offers it (isClosedCode: CLOSED_SPACE_CODES), since the
+  // delete is your own PDS's, under your own sign-in, and needs nothing from
+  // the group's authority or host; so only where this sign-in covers the
+  // group's type (a group host's group needs its grant, which a server with
+  // no group hosts, the usual 'unknown-host', doesn't give).
+  const holds = isClosedCode(code) && !sp.cleared?.[uri] && spaceTypeCovered(parseSpaceUri(uri)?.type) && mine.trackers + mine.entries + mine.other > 0
   const clearing = deleteMyDataWords(mine)
   const site = group?.kind === 'hosted' && code === 'closed-to-members' && group.url
   const clear = async () => {

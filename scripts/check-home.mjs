@@ -756,5 +756,11 @@ check('due soon: the sidebar’s chip and Home’s hero say the same inside the 
   eq(H.dueSoon({ schedule: { kind: 'random', count: 2 } }, { state: 'upcoming', date: '2026-10-18', at: new Date('2026-10-18T20:30') }, new Date('2026-10-18T20:20')), false, 'a random moment never reads as due')
 })
 
+check('wave 6d K1: the rail’s standings in a space that isn’t a group say where they are', () => {
+  const card = readFileSync(new URL('../src/screens/home/HomeChallenge.jsx', import.meta.url), 'utf8')
+  assert.ok(/: parseSpaceUri\(space\)\?\.type === SPACE_TYPES\.personal\s*\? 'These standings are in your private space\.'\s*: 'These standings are in a private space\.'/.test(card), 'your own space says so; only a type this build doesn’t know is "a private space"')
+  assert.ok(/groupKindOf\(space\)\s*\? 'Only the group’s members can see these standings\.'/.test(card), 'a group keeps its words')
+})
+
 console.log(`check-home: ${passed} passed, ${failed} failed`)
 if (failed) process.exit(1)

@@ -8,6 +8,7 @@ import { SPACE_COPY } from '../../../constants/spaces.js'
 import { groupRowFor, loadSpaceLabel, useSpaces } from '../../../state/spaceStore.js'
 import { effectiveEngagement, engagementOptions } from '../../../utils/engagement.js'
 import { groupKindOf } from '../../../utils/spaceUri.js'
+import { SPACE_OR_GROUP } from '../../../utils/groups.js'
 import { groupPrivacyLead, spaceChoiceLead, trackerVisibility } from '../../../utils/spacesView.js'
 import { VISIBILITY, checkinTitle, checkinWhen } from '../../../utils/trackerForm.js'
 import s from './Form.module.css'
@@ -141,14 +142,21 @@ export function SpaceVisibility({ label, space = null }) {
       </div>
       <PrivacyNote kind="space" notEncrypted={SPACE_COPY.notEncrypted}>
         {/* Your own space, or one the caller didn't name: who can ask is the not-encrypted sentence's first words. */}
-        {row ? `${groupPrivacyLead(row)} It can't be moved out.` : "It can't be moved out."}
+        {row ? `${groupPrivacyLead(row)} It can’t be moved out.` : 'It can’t be moved out.'}
       </PrivacyNote>
     </div>
   )
 }
 
-/** Why a tracker in a space has no likes or replies (New tracker's who step, P6.10). */
-export const ENGAGEMENT_SPACE_REASON = "A tracker in a space can't be liked or replied to."
+/**
+ * Why a tracker in a space has no likes or replies, by where it is
+ * (utils/groups.js#spacePlace: a group is never called a space), or in
+ * words true of each place when the caller doesn't say which.
+ */
+export const engagementSpaceReason = (place = '') => `A tracker in ${place || SPACE_OR_GROUP} can’t be liked or replied to.`
+
+/** New tracker's who step (P6.10), which doesn't pass the place it picked. */
+export const ENGAGEMENT_SPACE_REASON = engagementSpaceReason()
 
 /**
  * Who can like and reply: the five modes, the account default marked
@@ -193,17 +201,19 @@ export function EngagementChoice({ value = '', onChange, defaultEngagement = 'ev
 /**
  * The folders it is filed in (D-13: a grouping on Trackers), a checkbox
  * each, and a new folder made with it inside. `folders` are only the ones in
- * the same repo; a tracker in a space has none, and says why.
+ * the same repo; a tracker in a space has none, and says why, by where it
+ * is (`place`: utils/groups.js#spacePlace's words, a group never called a
+ * space), or in words true of each place when the caller doesn't say.
  *
  * @param {{ folders: object[], value: string[], onChange: (uris: string[]) => void,
- *   newFolder: string, onNewFolder: (name: string) => void, inSpace?: boolean }} props
+ *   newFolder: string, onNewFolder: (name: string) => void, inSpace?: boolean, place?: string }} props
  */
-export function FolderChoice({ folders = [], value = [], onChange, newFolder = '', onNewFolder, inSpace = false, legend = 'Folders' }) {
+export function FolderChoice({ folders = [], value = [], onChange, newFolder = '', onNewFolder, inSpace = false, place = '', legend = 'Folders' }) {
   if (inSpace) {
     return (
       <div className={s.group}>
         <span className={s.legendLike}>{legend}</span>
-        <p className={s.note}>Folders are public records, so a tracker in a space isn't filed in one.</p>
+        <p className={s.note}>Folders are public records, so a tracker in {place || SPACE_OR_GROUP} isn’t filed in one.</p>
       </div>
     )
   }

@@ -31,6 +31,8 @@ import { isConnectable } from '../../constants/kinds.js'
 import { hasConnection } from '../../utils/connection.js'
 import { formatDurationPadded } from '../../utils/duration.js'
 import { categoryRows, goalPeriods } from '../../utils/trackerSettings.js'
+import { spaceCheckinsWords } from '../../utils/checkinSetup.js'
+import { spacePlace } from '../../utils/groups.js'
 import { missingState } from '../../utils/trackerPage.js'
 import OwnSpaceRecord, { useOwnSpaceState } from './OwnSpaceRecord.jsx'
 import { closedLockOf } from '../../utils/spacesView.js'
@@ -46,11 +48,9 @@ import { useTrackerName } from './useTrackerName.js'
 import s from './settings/Settings.module.css'
 import f from './settings/Form.module.css'
 
-const SPACE_CHECKINS = "Check-ins are public records, so a tracker in a space can't be in one. Log it yourself from Trackers."
-
-/** Why no check-in can ask about it ('' when one can). */
+/** Why no check-in can ask about it ('' when one can); in a space, by where it is (a group is never called a space). */
 function checkinsBlocked(tracker) {
-  if (tracker.space) return SPACE_CHECKINS
+  if (tracker.space) return spaceCheckinsWords(tracker.space)
   if (hasConnection(tracker)) return 'It logs itself from another app, so a check-in has nothing to ask.'
   if (tracker.value?.archivedAt) return "It's archived, so no check-in asks about it. Unarchive it to be asked again."
   return ''
@@ -202,7 +202,7 @@ function Settings({ tracker, entries, section }) {
               form={form}
               withEmoji
               bare={!!section}
-              folders={{ folders: st.folders, value: st.folderIds, onChange: st.setFolderIds, newFolder: st.newFolder, onNewFolder: st.setNewFolder, inSpace: !!tracker.space }}
+              folders={{ folders: st.folders, value: st.folderIds, onChange: st.setFolderIds, newFolder: st.newFolder, onNewFolder: st.setNewFolder, inSpace: !!tracker.space, place: spacePlace(tracker.space) }}
             />
           )}
           {show('input') && <InputSection form={form} linkedName={linkedName} bare={!!section} />}

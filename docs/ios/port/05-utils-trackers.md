@@ -28,6 +28,9 @@ Scope of this file, every one read in full:
   (notificationTitle), `check-preview-social.mjs` (rankLine,
   remoteReadFailure),
   `check-sharing.mjs` (widgetTile figure), `check-spaces.mjs` (goalRowWords).
+- Two pure modules the web keeps in a screen folder, ported here into
+  TrackerKit: `src/screens/tracker/settings/connectionNote.js` and
+  `previewReadings.js` (2.21.3).
 
 Target: `ios/Packages/TrackerKit` (SwiftPM, Swift 6 language mode, strict
 concurrency, builds and tests on Linux with Foundation / FoundationNetworking /
@@ -3108,9 +3111,11 @@ number && (input || 'value') === 'value' && !today.length && !(g reach with targ
      → `Last ${w.text} ${when}`
 → zeroOf(trackerReading(tracker, list, now, ctx))        // 04 readings
 zeroOf(text) = String(text ?? '').replace(/^0\.0+ of /, '0 of ')
-trackerSubtitle(tracker, entries, now, ctx, { offProfile = true }):
+trackerSubtitle(tracker, entries, now, ctx, { offProfile = true, group = null }):
   auto = hasConnection; reading = rowReading(...); auto → reading.replace(/ · auto$/, '')
-  bits = [reading]; auto → 'automatic'; space URI or tracker.space → 'private space'; else offProfile && visibility !== 'public' → 'off your profile'
+  bits = [reading]; auto → 'automatic'
+  space URI or tracker.space → spaceRowWord(tracker, group)     // 06 §2.27: 'your private space' | 'private group' | 'open to anyone'
+  else offProfile && visibility !== 'public' → 'off your profile'
   bits.filter(Boolean).join(' · ')
 ```
 
@@ -3118,8 +3123,11 @@ Vectors (fixture D1): Meditate `'13-day streak'`, Stretch `'5-day streak'`,
 Reading `'1h 06m today'`, Mood `'Not rated yet · off your profile'`, Water
 `'5 of 8 today'`, Weight `'71.4 kg today'`; Monday 09:00 Weight
 `'Last 71.4 kg yesterday'`; Wednesday `'Last 71.4 kg on Sun 18'`; Stretch on
-Monday `'Not done yet'`; `offProfile: false` → `'Not rated yet'`; Weight in a
-space → `'71.4 kg today · private space'`; auto → ends `' · automatic'`.
+Monday `'Not done yet'`; `offProfile: false` → `'Not rated yet'`; Weight in
+your private space → `'71.4 kg today · your private space'`; in a group this
+app made → `'71.4 kg today · private group'`; in a group host's group with
+its row `{ kind: 'hosted', open: true }` → `'71.4 kg today · open to anyone'`,
+`open: false` (or no row) → `'… · private group'`; auto → ends `' · automatic'`.
 
 #### 2.10.7 `newWeekReadings({ trackers, entriesByTracker, config, now })`
 
@@ -3161,8 +3169,17 @@ unit && /^\d+ days? at /.test(out) && out.endsWith(` ${unit}`) → out.slice(0, 
 → out
 ```
 
-- `spaceSentence(names)`: none → `''`; one → `${n} is in a private space.`;
-  `${n.length <= 3 ? listWords(n) : `${n.length} of these`} are in private spaces.`
+- `spaceSentence(items)`: each item is a name (a tracker in your own private
+  space) or `{ name, group, open }` (`group` true for a tracker in a group of
+  either kind); `list = items mapped (string → { name, group: false })`,
+  keeping those with a `name` and not `open` (a group host's group its
+  admins opened to anyone isn't private, so it isn't named; its row says
+  `open to anyone`). None → `''`. `groups` = how many are in a group:
+  none → one `your private space`, many `your private space` (an account has
+  one private space, never "private spaces"); all → `a private group` /
+  `private groups`; some → many `your private space or a private group`.
+  One → `${name} is in ${one}.`; else `${n.length <= 3 ? listWords(n) : `${n.length} of these`} are in ${many}.`
+  The screen puts `SPACE_COPY.notEncrypted` after it.
 - `visibilitySentence(rows)`: `off` = names with `offProfile`; no rows →
   `''`; none off → `'All of these are public.'`; all off → one row ?
   `${off[0]} is off your profile.` : `'All of these are off your profile.'`;
@@ -3191,6 +3208,20 @@ caption = `${spacesLeftOut ? 'Your trackers outside spaces' : 'Every tracker'}, 
 
 `title: undefined` (absent) for the lone ungrouped group. DD1 vectors in
 section 5.8.
+
+- `NOT_COUNTED = 'Not counted'`.
+- `notedLedger(ledger, noted = {})`: the ledger Home draws with each
+  connected tracker that isn't counting new ones drawn without a figure.
+  `noted` maps a tracker URI to its connection note's words
+  (`connectionNoteWords`, 2.21.3; Home's `useLedgerNotes`). No groups, or
+  `noted` null → the same `ledger`. A group with no row whose
+  `noted[r.id]?.row` is truthy → the same group object; otherwise each such
+  row becomes `{ ...r, summary: NOT_COUNTED, cells: r.cells.map(() => ({ kind:
+  'future', sr: NOT_COUNTED })) }` (no day reads as nothing done, or as a
+  figure; architecture rule 9), the other rows kept as they are. No change
+  → the same ledger object (`changed` false), else `{ ...ledger, groups }`.
+  The week column is too narrow for the note's own words; the tracker's page
+  and its Trackers row say why.
 
 #### 2.10.9 Friends and the challenge rail
 
@@ -3460,11 +3491,12 @@ number: scale, unit, input, g; byDate = valuesByDate(week) (the WEEK's entries)
 never a stored closure in a `Sendable` struct (or store `@Sendable` closures;
 prefer the enum). `'…'` is U+2026. Vectors (fixture) in section 5.9.
 
-#### 2.13.2 `rowReading(tracker, entries = [], { now, ctx, running, liveSeconds })` (boardTiles)
+#### 2.13.2 `rowReading(tracker, entries = [], { now, ctx, running, liveSeconds, group = null, noted = null })` (boardTiles)
 
 ```
-base = rowFigure(...); bits = [base]; hasConnection → 'automatic'
-vis = visibilityOf(tracker); off-profile → 'off your profile'; space → 'private space'
+base = noted?.row || rowFigure(...)       // a connection that isn't counting: its words, never a figure that would read a 0 as fact
+bits = [base]; hasConnection → 'automatic'
+vis = visibilityOf(tracker); off-profile → 'off your profile'; space → spaceRowWord(tracker, group)   // 06 §2.27
 archivedAt → `Archived ${shortDate(String(archivedAt).slice(0, 10)) || ''}`.trim()
 → bits.filter(Boolean).join(' · ')
 rowFigure:
@@ -3492,7 +3524,14 @@ rowFigure:
 ```
 
 Note the archived check comes AFTER the bits are built and replaces the
-whole line. Vectors in section 5.9.
+whole line (a noted archived tracker reads `Archived Oct 1`). `group` is
+spaceStore's row for a space tracker's group (02 `groupRowFor`), so a group
+host's group opened to anyone reads `open to anyone`; `noted` is
+`connectionNoteWords`' answer (2.21.3) while the tracker's connection isn't
+counting. The reach row reads `Number(status.current) || 0`, so an empty
+latest or mean reach (the engine's `current: null`, 04 fact 16) still prints
+`0.0 of 70 kg` here, as `trackerReading` does (open question 23). Vectors in
+section 5.9.
 
 ### 2.14 `charts.js`
 
@@ -3667,9 +3706,10 @@ taken → `You have a board called “${n}” already.` : ''
   archived → `${name} is archived. Unarchive it to chart it.`; project →
   `${name} is a project. Its steps show on its page, not in a chart.`; not
   chartable (game) → `${name} can't be charted yet.` (ASCII `'`);
-  `!sameRepo(dashboard || {}, tracker)` →
-  `${name} is in a private space. Charts of private trackers can’t go on a board yet.`
-  (U+2019); else `''`.
+  `!sameRepo(dashboard || {}, tracker)` → `where = groupKindOf(tracker.space
+  || spaceOfUri(tracker.uri)) ? 'a private group' : 'your private space'`;
+  `${name} is in ${where}. Charts of private trackers can’t go on a board yet.`
+  (U+2019; a group of either kind is never called a space); else `''`.
 
 #### 2.15.3 Chart sheet options (verbatim)
 
@@ -3827,31 +3867,53 @@ tracker → missing.
 
 ### 2.16 `kept.js`
 
+- `sumPeriodOf(g)`: the window a SUM reach counts over, read as the goal
+  engine scopes it (04 `entriesInScope`: only with `scope: 'current'`):
+
+```
+!g || g.type !== 'reach' || g.aggregation !== 'sum' → null
+g.period → g.scope === 'current' ? g.period : null       // 'day' | 'week' | 'month' | 'year' | 'rolling' (any string the record holds)
+→ CADENCE_PERIOD[g.cadence?.frequency] || null            // { daily: 'day', weekly: 'week', monthly: 'month', yearly: 'year' }: a goal with no period (another client, older records)
+```
+
+  `null` is all time. 04's `checkinFlow.weeklySumGoal` / `dailyTarget` read it
+  too.
+- `sumDays(g)` (private): `p = sumPeriodOf(g)`; `rolling` →
+  `max(1, floor(Number(g.rollingWindowDays)) || 7)`; else `PER_DAY[p] || null`
+  (04 `goalForm.PER_DAY = { day: 1, week: 7, month: 30.4, year: 365 }`).
 - `paceFor(tracker)`:
 
 ```
 g = goalOf; !g || g.type == null → null
-tScale = number ? scaleOf : 0; per = { daily: 1, weekly: 7, monthly: 30, yearly: 365 }[freq || 'daily'] || 1
-reach && targetValue != null → target = fromStored(Number(targetValue) || 0, tScale); sum ? target / per : target
+tScale = number ? scaleOf : 0
+reach && targetValue != null → target = fromStored(Number(targetValue) || 0, tScale)
+     aggregation !== 'sum' → target
+     days = sumDays(g); → days ? target / days : null        // an all-time total has no per-day pace
 limit && targetValue != null → fromStored(...)
 range && max != null → fromStored(max)
 streak → habitTarget(tracker) (04)
 → null
 ```
 
-Run (weekly sum 200 at scale 1) → `20 / 7`. Note `per` comes from the
-CADENCE, not `period` (a `period: 'week'` goal without a cadence reads per
-day).
+Run (sum 200 at scale 1, `period week`, `scope current`) → `20 / 7`; a sum
+with `cadence weekly` and no period reads the same. A `period: 'week'` goal
+WITHOUT `scope: 'current'` is all time: `paceFor` → null. A month → `/ 30.4`,
+a year → `/ 365`, a rolling 14 days → `/ 14` (no `rollingWindowDays` → 7).
+(Was: `per` from the cadence only, monthly 30.)
 
 - `keptOnDate(tracker, entries, date, now, ctx)`: no active goal → null;
   `key = date string or dayKey(date)`; `pace = paceFor`; `day = entries on key`.
   project → `{ done, total } = projectSteps(tracker, ctx, 'kept.keptOnDate')`;
   `total > 0 && done === total` (warns without ctx). time → `secs = Σ day`;
   limit → `secs <= (pace ?? Infinity)`; else `pace ? secs >= pace : secs > 0`.
-  list/dataset/game → `n = day.length` with the same rules. number →
-  `v` = last entry's real or null; limit → `(v ?? 0) <= (pace ?? Infinity)`;
-  `v == null` → false; range → `v >= min && v <= max` (missing ends ±Infinity);
-  toggle → `v > 0`; else `pace ? v >= pace : v > 0`.
+  A reach to come down to (`down = reach && direction === 'decrease'`, "down
+  to 70 kg") is kept at or under its pace: time → `day.length > 0 && (pace ==
+  null || secs <= pace)` (after the limit check, before the default).
+  list/dataset/game → `n = day.length` with the same rules (no `down`
+  branch). number → `v` = last entry's real or null; limit → `(v ?? 0) <=
+  (pace ?? Infinity)`; `v == null` → false; range → `v >= min && v <= max`
+  (missing ends ±Infinity); toggle → `v > 0`; `down` → `pace == null || v <=
+  pace`; else `pace ? v >= pace : v > 0`.
 - `keptOn(trackers, entriesByTracker, date, now)`: over not-archived trackers
   with an active goal: `total++`, kept when `keptOnDate(..., ctx = { trackers, entriesByTracker })`.
 
@@ -3893,8 +3955,9 @@ isTime; scale = time ? 0 : scaleOf; unit = time ? '' : unit; input = time ? 'clo
 values = within reals (non-null); fmt(n) = time ? fmtDur(n) : withUnit(fmtShort(n, scale), unit); sum
 rating → values ? `Average ${fmtShort(Math.round((sum / len) * 10) / 10, 1)}` : ''
 reach && targetValue != null && input !== 'toggle':
-   target = fromStored(...); weekly && sum → time ? `${fmtDur(sum)} of ${fmtDur(target)}` : withUnit(`${fmtFigure(sum, scale)} of ${fmtShort(target, scale)}`, unit)
-   daily → n = keptDays(); `${n ? plural(n, 'day', 'days') : 'No days'} at ${fmt(target)}`
+   target = fromStored(...); sums = aggregation === 'sum'
+   sums && sumPeriodOf(g) === 'week' → time ? `${fmtDur(sum)} of ${fmtDur(target)}` : withUnit(`${fmtFigure(sum, scale)} of ${fmtShort(target, scale)}`, unit)
+   (sums ? sumPeriodOf(g) === 'day' : freq === 'daily') → n = keptDays(); `${n ? plural(n, 'day', 'days') : 'No days'} at ${fmt(target)}`
 g → `${keptDays()} of ${plural(keys.length, 'day', 'days')}`
 toggle → values ? `${done} of ${plural(keys.length, 'day', 'days')}` : ''
 !values → ''
@@ -4120,6 +4183,47 @@ export const FILTER_OPS = [
   a present but empty-string `dateField` value does NOT fall back (and `!raw`
   then returns null).
 - `localDateOf(iso)`: same without the fallbacks.
+- `tidTime(rkey, now = Date.now())`: the time (ms) a TID record key was made,
+  or null. `s = String(rkey ?? '')`; not
+  `/^[234567abcdefghij][234567abcdefghijklmnopqrstuvwxyz]{12}$/` → null;
+  decode base32-sortable (`'234567abcdefghijklmnopqrstuvwxyz'`, 5 bits a
+  character, 65 bits: Swift `UInt128`, or a `UInt64` after the first
+  character, which the regex caps at 4 bits); `ms = Number(n >> 10n) / 1000`
+  (microseconds, then a 10-bit clock id); `ms >= Date.UTC(2023, 0, 1) && ms
+  <= now + 86400000` → `Math.floor(ms)`, else null (a key that decodes to
+  before 2023 or more than a day ahead isn't taken for one). Not the same as
+  06's `groups.tidTime` (which has no floor and no `now`).
+- `startOfLocalDay(date)`: `/^(\d{4})-(\d{2})-(\d{2})$/` on `String(date ||
+  '')`, else null; `new Date(y, m - 1, d).getTime()` (local midnight, 04
+  `JSCalendar.make`).
+- `datedByKey(connection)`: `dateField = connection?.dateField ||
+  'createdAt'`; `dateField === 'createdAt' || dateField ===
+  usualDateField(connection?.collection)`. True when a record's day is the day
+  it was written, so it falls at or before its key's time; a "Day from"
+  another field (an event's own start) can fall on any day, after its key's
+  time too. `datedByKey(null)` and `({})` are true.
+- `partialReadFloor(oldest, connection)` (exact): the last day a read the
+  40-page cap cut may have seen only part of, so a sync leaves it and every
+  day before it as they are (02 §2.11):
+
+```
+!oldest → null                                     // nothing read: no cut
+oldest.at == null || !datedByKey(connection) → '9999-12-31'   // no day is whole
+byKey = localDateOf(new Date(oldest.at).toISOString())
+byDate = recordLocalDate(oldest.value, connection?.dateField || 'createdAt')
+→ byDate && byDate > byKey ? byDate : byKey
+```
+
+  `listRecords` pages newest key first, so when the last record read has a
+  TID key every record made after it was read: the cut is that record's day,
+  by its key's time or its own date, whichever is later. That holds only
+  while a record's day falls at or before its key's time (`datedByKey`); with
+  a "Day from" another field a record not read can fall on any day, so no day
+  counts as whole, and when the last key isn't a TID (`oldest.at` null) the
+  order says nothing about time. `oldest` is `{ at, value }` from
+  `connectionService.listForeignRecords` (03): `at` is `tidTime` of the last
+  key read. `'9999-12-31'` is a day key no real day is after, so `date >
+  floor` is false for every day.
 - `testFilter(rec, f)` (private): `v = getByPath(rec, f.path)`;
   `op = f.op || 'eq'`; exists → `v != null && v !== ''`; absent →
   `v == null || v === '' || (Array.isArray(v) && v.length === 0)`;
@@ -4211,6 +4315,60 @@ filters.length → out.filters
   `past = entries.filter(e => (e.value?.date || '') < start).length`;
   `{ ...res, days: sum.days, total: fromStored(sum.total, scale), past }`.
   `summarizePreview({}, {}, 0, NOW).days === 0`.
+
+#### 2.21.3 `screens/tracker/settings/connectionNote.js` and `previewReadings.js`
+
+The store notes what a connected tracker's last forward sync couldn't do
+(`state.connectionNotes[uri]`, 02 §2.11; this launch only): `'uncounted'` (a
+distinct count over more records than one read takes, so it can't tell which
+values are new, and counted nothing) or `'undated'` (its day comes from
+another field over more records than one read takes: a record not read could
+fall on any day, so no day can be counted as whole). These say so.
+
+- `connectionNoteWords(note, connection = null)` → `{ row, settings }` or
+  null (no note, or one it doesn't know). `{ one, many } =
+  connectionForm.sourceOf(connection?.collection)` (2.22: a known source's
+  words, else `record`/`records`). Verbatim:
+
+```
+undated:   row      'New ones aren’t being counted'
+           settings `There are too many ${many} to read them all, and each one’s day comes from another field, so nothing new is counted. Leaving “The date it counts on” blank would work.`
+uncounted: row      'New ones aren’t being counted'
+           settings `There are too many ${many} to tell which values are new, so nothing new is counted. Counting how many ${many} there are would work, but it counts every ${one}, not just new values.`
+```
+
+  The row's words stand in the figure's place: the tracker page's head
+  (`notedHero`, and the inspector's figure), its Trackers row
+  (`boardTiles.rowReading`'s `noted`), its board tile (`notedTile`) and Home's
+  ledger (`homeModel.notedLedger`, which shortens them to `Not counted`); the
+  settings' From another app section prints `settings` (why, and what would
+  work). Never a figure: a 0 or a short total would read as fact
+  (architecture rule 9).
+- `notedHero(hero, noted)`: `!noted` → `hero`; else `{ label: '', value: null,
+  unit: '', progress: null, note: `${noted.row}.` }` (a full stop added).
+- `notedTile(model, noted)`: `!noted` → `model`; else `{ ...model, value: '',
+  unit: '', caption: '', chart: null, compact: null, action: null, summary:
+  noted.row, note: noted.row, deskNote: undefined }` (no figure, no chart, no
+  one-tap action; `deskNote` removed).
+- `previewReadings(t, entries = [], { now, ctx, group = null, noted = null })`
+  → `{ tile: notedTile(tileModel(t, entries, { now, ctx }), noted), subtitle:
+  rowReading(t, entries, { now, ctx, group, noted }) }`: a tracker's settings
+  preview (its board tile and its Trackers row's line) read exactly as the
+  list and the board read them, so a tracker in a group host's group its
+  admins opened reads `open to anyone` and a connection that isn't counting
+  shows its words.
+- `previewNoted(note, stored, draft)`: `countsBy(c) = c ? [collection,
+  metric, field, dateField].map(x => x || '').join('|') : null`; `key =
+  countsBy(draft)`; `!key || key !== countsBy(stored)` → null; else
+  `connectionNoteWords(note, draft)`. The stored connection's note stands only
+  while the draft (the connection as Save would leave it) still reads and
+  counts what the stored one does; a draft that disconnects or counts
+  something else has no note.
+
+Swift: `ConnectionNoteWords` in `Util/Connections/Connection.swift` (beside
+`Connections`; 02's `ConnectionNote` enum is the input), `notedHero` and
+`notedTile` as functions over 05's `HeroModel` and `TileModel`, and
+`PreviewReadings` in `Util/Forms/PreviewReadings.swift` (3.1).
 
 ### 2.22 `connectionForm.js`
 
@@ -4386,9 +4544,14 @@ datetime or a day key).
 ### 2.23 `exportData.js`
 
 - `slug(s)` = `String(s || 'tracker').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60) || 'tracker'`.
-- `csvCell(v)`: `s = v == null ? '' : String(v)`; `/[",\n]/` → quoted with
+- `csvCell(v)` (exported): `s = v == null ? '' : String(v)`; text a
+  spreadsheet would run as a formula gets a leading `'` so it stays text:
+  `typeof v !== 'number' && /^[=+\-@\t\r]/.test(s) &&
+  !/^[-+]?\d+(\.\d+)?$/.test(s)` → `s = `'${s}`` (a note, an opponent's name or
+  a choice copied from someone else's tracker; a number, or text that is only
+  a number such as `'-0.4'`, stays as it is); then `/[",\r\n]/` → quoted with
   `"` doubled; else `s`. `String(number)` uses `jsNumberString`;
-  `String(true)` = `'true'`. Only `\n` (not `\r`) triggers quoting.
+  `String(true)` = `'true'`. `\r` now triggers quoting too.
 - `localTime(iso) = iso ? new Date(iso).toTimeString().slice(0, 8) : ''`
   (local `HH:mm:ss`).
 - `gameScale(v)`: no scoring key or `aggregation === 'count'` → 0; else the
@@ -4410,7 +4573,10 @@ Game: cricket (`entryMode === 'cricket'`) → `cs = cricketState(e)` (04),
 `gameSessionTotal(e, scoring, { side: 'mine'|'opp', scale })` (04); `real(n)`
 = null or not finite → `''`, else `Number(n.toFixed(max(0, scale)))` (prints
 with `jsNumberString`). Lines joined with `\n`, no trailing newline. The
-header row also goes through `csvCell`. Vectors in section 5.11.
+header row also goes through `csvCell`. `exportTrackerCsv` writes
+`\uFEFF` (a UTF-8 byte order mark) before the CSV, so Excel reads it as
+UTF-8 rather than the system code page (accents and emoji intact); the
+`trackerCsv` string itself has none. Vectors in section 5.11.
 
 - `exportDocument(state = {}, now)` (exact key order):
   `exportedAt: now.toISOString(), trackers || [], entriesByTracker || {}, folders, challenges, participations, follows, likes, blocks, dashboards, widgets` (each `|| []`),
@@ -4458,17 +4624,70 @@ header row also goes through `csvCell`. Vectors in section 5.11.
 Constants (verbatim): `MAX_ENTRY_IMAGES = 4`, `MAX_EDGE = 2048`,
 `MAX_BYTES = 950_000`, `JPEG_QUALITIES = [0.85, 0.7, 0.55, 0.4]`.
 
-- `prepareImage(file)` (APP TARGET, ImageIO): a file `<= 950_000` bytes whose
-  type is not `image/heic`/`image/heif` passes through untouched (keeps a GIF
-  or PNG); else decode honouring EXIF orientation, scale the long edge to
-  `<= 2048` (`scale = min(1, 2048 / max(w, h))`, `w, h = max(1, round(...))`),
-  re-encode JPEG at 0.85, 0.7, 0.55, 0.4 until `<= 950_000` bytes; else throw
-  `'That image is too large even after resizing.'`. iOS: `CGImageSource`
-  thumbnail with `kCGImageSourceCreateThumbnailWithTransform` +
-  `kCGImageSourceThumbnailMaxPixelSize: 2048`, `CGImageDestination` JPEG with
-  `kCGImageDestinationLossyCompressionQuality`. Strip GPS metadata from
-  photos (the web canvas re-encode drops EXIF; a pass-through file keeps
-  it; open question 9).
+Blobs are public (`getBlob` URLs anyone can open), so nothing goes up with
+its metadata. The byte checks are pure (TrackerKit `ImageBytes`, tested on
+Linux):
+
+- `PNG_METADATA = { 'eXIf', 'tEXt', 'iTXt', 'zTXt', 'tIME', 'caBX' }` (EXIF,
+  which can carry a location; the text chunks, where XMP sits; the time it was
+  saved; C2PA content credentials, which can name who made it).
+  **`pngHasMetadata(bytes)`**: not the 8-byte PNG signature (`89 50 4E 47 0D
+  0A 1A 0A`) → true; walk chunks from byte 8 (`len` = big-endian u32, `type`
+  the next 4 ASCII bytes; next chunk at `at + 12 + len`): a metadata type →
+  true; `IEND` → false; the bytes run out before `IEND` → true (a file it
+  can't vouch for is redrawn).
+- **`gifWithoutMetadata(bytes)`** → the same bytes (nothing to cut), a new
+  byte array (cut), or null (doesn't read as a whole GIF: redrawn instead).
+  Only the frames, each frame's graphic control block (delay, disposal,
+  transparent colour) and the loop count go up; a comment block, a plain-text
+  block and every other application block can hold anything (XMP with the
+  photo's location, the author and the software; a colour profile naming the
+  device; free text). Exact walk:
+
+```
+b.length < 13 || !/^GIF8[79]a$/.test(ascii(0, 6)) → null
+colourTable(p) = p & 0x80 ? 3 * (1 << ((p & 7) + 1)) : 0
+head = 13 + colourTable(b[10]); head > length → null; out = [b[0..<head]]; cut = false; control = null
+pastSubBlocks(at) = index past the zero-length sub-block that ends the run starting at `at`, or -1
+loop at = head:
+  0x3B (trailer): control pending or bytes after it → cut = true; !cut → return b (the same bytes); push the trailer; → concat(out)
+  0x2C (image): data = at + 10 + colourTable(b[at + 9]) + 1; end = pastSubBlocks(data) (data past the end → -1); end < 0 → null
+               push control if any; control = null; push b[at..<end]; at = end
+  not 0x21 (extension) or at + 2 > length → null
+  label = b[at + 1]; end = pastSubBlocks(at + 2); end < 0 → null
+  0xF9 (graphic control): a second one before an image → cut = true
+       b[at+2] >= 4 && at + 7 <= length → control = (end === at + 8 && b[at+2] === 4) ? b[at..<end]
+                                                    : [0x21, 0xF9, 4, b[at+3..<at+7], 0];  control.length !== end - at → cut = true
+       else control = null; cut = true
+  0xFF (application) with b[at+2] === 11, ascii(at+3, at+14) in { 'NETSCAPE2.0', 'ANIMEXTS1.0' }, b[at+14] === 3, b[at+15] === 1:
+       end === at + 19 → push b[at..<end]; else push [b[at..<at+18], 0]; cut = true      // the loop count and nothing after it
+  else (comment 0xFE, plain text 0x01, any other application): plain text → control = null (its control block goes with it); cut = true
+  at = end
+the bytes run out with no trailer → null
+```
+
+- **`keepsOriginal(type, bytes)`**: `image/gif` → `bytes == null ||
+  gifWithoutMetadata(bytes) !== null`; `image/png` → `!pngHasMetadata(bytes)`;
+  anything else (JPEG, HEIC, WebP, which can carry EXIF: a GPS location, the
+  device, the time) → false.
+- `prepareImage(file)` (APP TARGET, ImageIO): a file `<= 950_000` bytes that
+  is a PNG or a GIF is read: a GIF → `clean = gifWithoutMetadata(bytes)`; the
+  same bytes → the file as it is; a cleaned array → a new `image/gif` blob
+  (every frame kept); null → redrawn; a PNG → as it is when
+  `keepsOriginal`, else redrawn. Everything else (and anything bigger) is
+  redrawn: decode honouring EXIF orientation, scale the long edge to
+  `<= 2048` (`scale = min(1, 2048 / max(w, h))`, `w, h = max(1, round(...))`);
+  a PNG, WebP or GIF is first encoded as PNG (so transparency survives when it
+  still fits; a redrawn GIF is its first frame) and kept when `<= 950_000`
+  bytes; then JPEG at 0.85, 0.7, 0.55, 0.4 until `<= 950_000` bytes; else
+  throw `'That image is too large even after resizing.'`. A redraw keeps the
+  pixels only. iOS: `CGImageSource` thumbnail with
+  `kCGImageSourceCreateThumbnailWithTransform` +
+  `kCGImageSourceThumbnailMaxPixelSize: 2048`, `CGImageDestination` PNG or JPEG
+  with `kCGImageDestinationLossyCompressionQuality`, and no properties
+  dictionary copied across (so no EXIF, GPS, TIFF or XMP); a kept PNG or GIF
+  goes through `ImageBytes` first. (Was: any small non-HEIC file passed
+  through untouched, metadata and all; open question 9 is settled by this.)
 - `uploadEntryImages(oauthClient, drafts)`: no `uploadBlob` → throw
   `'Not signed in.'`; for each draft: prepare, upload bytes with
   `encoding: prepared.type || 'image/jpeg'`; no blob in the response → throw
@@ -4479,9 +4698,10 @@ Constants (verbatim): `MAX_ENTRY_IMAGES = 4`, `MAX_EDGE = 2048`,
   `ref.$link` → it; else `ref.toString?.() || null`. Swift: 01's
   `BlobRef.cid`.
 - `resolveImageUrl(did, img)`: `cid` and `did` required; PDS via
-  `resolvePdsEndpoint(did)` cached per DID (a failed lookup caches `null`,
-  so the app never retries that DID in a session; keep or improve, open
-  question 10); URL
+  `resolvePdsEndpoint(did)` cached per DID (`{ p, failedAt }`: a lookup
+  that failed, or answered no endpoint, is kept for `PDS_RETRY_MS = 30_000`
+  and then asked again, so that person's photos load once the network is
+  back; open question 10 is settled by this); URL
   `${pds}/xrpc/com.atproto.sync.getBlob?did=${encodeURIComponent(did)}&cid=${encodeURIComponent(cid)}`.
   (`encodeURIComponent` escapes `:` as `%3A`; use an allowed set of
   `A-Z a-z 0-9 - _ . ! ~ * ' ( )`.)
@@ -4851,12 +5071,15 @@ xpRows(sources = []): rows with count > 0 → [one, many] = SOURCE_NOUNS[key] ||
      xp: r.xp, xpText: `${Number(r.xp || 0).toLocaleString()} XP` }
    sorted by xp descending, then title localeCompare
 xpRowsTotal(rows) = Σ Number(xp) || 0
-xpDifferenceWords(counted, xp):          // Achievements' note when the server's total and this device's count differ
-  here = max(0, Number(counted) || 0); total = max(0, Number(xp) || 0); here === total → ''
-  start = `This device counts ${here.toLocaleString()} XP. Your total, ${total.toLocaleString()} XP, comes from the server`
-  here > total → `${start}, which hasn’t counted your latest yet.`          // the server behind (most often right after logging)
-  else        → `${start}, which also sees what other people’s records add.` // the server ahead (invites)
+xpDifferenceWords(counted, xp):          // Achievements' note when the server's total is over this device's count
+  here = max(0, Number(counted) || 0); total = max(0, Number(xp) || 0); here >= total → ''
+  → `This device counts ${here.toLocaleString()} XP. Your total, ${total.toLocaleString()} XP, comes from the server, which also sees what other people’s records add.`
 ```
+
+A total shown from the server is never under this device's count (04
+§2.14.5 `levelShown`: a server that hasn't caught up shows this device's
+figure, with no note), so a count over the total says nothing; the old
+"…, which hasn’t counted your latest yet." branch is gone.
 
 `×` is U+00D7. Vector: `{ key: 'entry', title: 'Logging', detail: '282 logs × 12 XP', xp: 3384, xpText: '3,384 XP' }`.
 
@@ -4896,6 +5119,21 @@ xpDifferenceWords(counted, xp):          // Achievements' note when the server's
   question 13).
 - `engagementTargets(trackers = [], inSpace = () => false)` = trackers that
   are not in a space.
+- **`supportOfferState({ known = false, isSupporter = false, showStripe =
+  false } = {}, { reading = false, asked = false, pending = false } = {})`**:
+  what the support sheet shows in place of Monthly and Yearly
+  (`useSupportInfo`'s `{ known, isSupporter, showStripe }`): `isSupporter ||
+  !showStripe || known` → `'offer'` (offered: the status came back for this
+  account, or there is no checkout here to hold back; a supporter's sheet has
+  nothing to sell); else `(reading || pending) && !asked ? 'checking' :
+  'failed'`. `reading`: the read the sheet asked for when it opened is out;
+  `pending`: the sheet has just opened and that read hasn't gone out yet
+  (checking too, never "didn't load" before anything was asked); `asked`:
+  Try again was pressed, so the failed line and its button stay while it
+  reads again. 13's support sheet reads `'Checking your supporter status'`
+  aloud while checking (its own string).
+- `SUPPORT_UNKNOWN_WORDS = 'Your supporter status didn’t load.'` (the line
+  with Try again when the state is `'failed'`).
 
 #### 2.31.5 `youNotifications.js`
 
@@ -5407,10 +5645,10 @@ outputs.
 | `Util/Trackers/BoardTiles.swift` | `boardTiles.js` | `BoardTiles` (`boardWeek`, `tileModel`, `rowReading`), `TileModel`, `TileKind`, `TileChart`, `TileAction`, `TileCompact` |
 | `Util/Trackers/TrackerPage.swift` | `trackerPage.js` | `TrackerPage` (every export), `VisibilityKind`, `VisibilityWords`, `AskedIn`, `ListWords`, `GoalScope`, `HeroModel`, `HeroProgress`, `MonthModel`, `StatRow`, `HistoryItem` (with `at`), `PageFoot`, `FootAction`, `FootActionKind`, `MissingState`, `RemoteReadFailure`, `LoadNotice` (`loadNotice`, `staleDefault`, from `screens/shared/LoadNotice.jsx`) |
 | `Util/Trackers/OwnRecords.swift` | `ownRecords.js` | `OwnRecords.state(_:online:)` (`ownRecordsState`) → `OwnRecordsState` |
-| `Util/Trackers/TrackerPageLog.swift` | `trackerPageLog.js` | `TrackerPageLog`, `LogKind`, `DayChoice`, `AmountPlan`, `AmountMode`, `AmountPick`, `NumberWrite` (04 has a `Readings.NumberWrite`; this one is `TrackerPageLog.Write`, see 3.3), `PresetWrite`, `SheetHeading`, `PrivacySentence` (04 `CheckinFlow` has one: reuse it, same `{ kind, text }`) |
+| `Util/Trackers/TrackerPageLog.swift` | `trackerPageLog.js` | `TrackerPageLog`, `LogKind`, `DayChoice`, `AmountPlan`, `AmountMode`, `AmountPick`, `NumberWrite` (04 has a `Readings.NumberWrite`; this one is `TrackerPageLog.Write`, see 3.3), `PresetWrite`, `SheetHeading`, `PrivacySentence` (04 `CheckinFlow` has one: reuse it, `{ kind, text, open }`; `open` is false there) |
 | `Util/Trackers/TrackerGlyph.swift` | `trackerGlyph.js` | `TrackerGlyph` (`name(for:kind:)` = `glyphNameFor`, `emojiParts`, `glyphForEmoji`, `glyphForName`, `draftAsTracker`, `challengeAsTracker`, `colorId(of:)` = `colorIdOf`), `GlyphName` |
 | `Util/Trackers/OneTap.swift` | `oneTap.js` | `OneTap.action(for:entries:running:now:)` (11's name) → `OneTapAction?`, `OneTapKind` |
-| `Util/Trackers/Kept.swift` | `kept.js` | `Kept` (`paceFor`, `keptOnDate`, `keptOn`, `weekSummary`, `ledgerDays`, `ledgerRows`), `KeptCount`, `LedgerDay`, `LedgerRow`, `LedgerCell`, `LedgerMark` |
+| `Util/Trackers/Kept.swift` | `kept.js` | `Kept` (`sumPeriodOf(_ goal: Goal?) -> String?` (04's `CheckinFlow` reads it too), `paceFor`, `keptOnDate`, `keptOn`, `weekSummary`, `ledgerDays`, `ledgerRows`), `KeptCount`, `LedgerDay`, `LedgerRow`, `LedgerCell`, `LedgerMark` |
 | `Util/Trackers/EntryActions.swift` | `entryActions.js` | `EntryActions`, `EditTarget`, `EditTargetKind`, `DeleteAction`, `EntryDeleteActions` (protocol), `DeleteToast` |
 | `Util/Trackers/EntryGuardrails.swift` | `guardrails.js` | `EntryGuardrails` (`check`, `has`), `GuardrailResult`. NOT named `Guardrails`: the app target imports FoundationModels, whose `SystemLanguageModel.Guardrails` 22 uses unqualified |
 | `Util/Trackers/QuickLog.swift` | `quicklog.js` | `QuickLog` (every export), `QuickLogMode`, `QuickLogState` (`items`, `removed`), `TapOption`, `TapOptions`; the items are 01's `QuickLogItem` |
@@ -5420,13 +5658,14 @@ outputs.
 | `Util/Forms/TrackerForm.swift` | `trackerForm.js` | `TrackerForm` (every export), `KindID`, `KindDef`, `NoteStyle`, `NumberInputDef`, `PrecisionOption`, `FormStep`, `RemovedParts`, `PreviewModel` (`card`, `row`, `tile`), `AutoPreviewTile`, `VisibilityChoice`, `Locks`, `CheckinMembership` |
 | `Util/Forms/TrackerSettings.swift` | `trackerSettings.js` | `TrackerSettings` (every export), `GoalMeasure`, `GoalPeriodSummary`, `GoalPeriodBar`, `CategoryRows`, `CategoryRow`, `ConfigLine` |
 | `Util/Forms/Spec.swift` | `spec.js` | `Spec` (`serialize`, `items`, `parse`, `verdict`; 22 calls `Spec.parse`), `SpecItem`, `SpecParse` (`ok`, `errors`, `value`), `SpecValue`, `SpecVerdict` |
-| `Util/Home/HomeModel.swift` | `homeModel.js` | `HomeModel` (every export), `HomeCheckins`, `DescribedCheckin`, `CheckinHeroState`, `CatchUpCard`, `LastNight`, `SoFarRow`, `TodaySplit`, `NewWeekRow`, `WeekLedger`, `LedgerGroup`, `LedgerRowModel`, `LedgerCellModel`, `FriendToday`, `ChallengePick` |
+| `Util/Home/HomeModel.swift` | `homeModel.js` | `HomeModel` (every export: `trackerSubtitle(…, offProfile:group:)` with 06's `GroupRowView`, `spaceSentence(_ items: [SpaceSentenceItem])`, `notedLedger(_:noted:)`, `notCounted`), `SpaceSentenceItem` (`name`, `group`, `isOpen`; a bare name is `group: false`), `HomeCheckins`, `DescribedCheckin`, `CheckinHeroState`, `CatchUpCard`, `LastNight`, `SoFarRow`, `TodaySplit`, `NewWeekRow`, `WeekLedger`, `LedgerGroup`, `LedgerRowModel`, `LedgerCellModel`, `FriendToday`, `ChallengePick` |
 | `Util/Home/HomeLetGo.swift` | `homeLetGo.js` | `HomeLetGo` (`letGoKey`, `withLetGo`, `laterWithLetGo`, `letGoContext`) |
 | `Util/Boards/Charts.swift` | `charts.js` | `Charts` (every export), `ChartType`, `ChartPeriod`, `ChartAggregation`, `ChartStat`, `CellRole`, `ProjectedSeries`, `StatFigure`, `WidgetModel`, `WidgetBody` (enum with payloads), `ChartFormat` |
 | `Util/Boards/Dashboard.swift` | `dashboard.js` | `Dashboard` (every export), `BoardOption`, `ChartDraft`, `GoalRate`, `HeatmapColumns`, `WidgetTile` |
-| `Util/Connections/Connection.swift` | `connection.js` | `Connections` (every export), `KnownSource`, `FilterOp` (01 may already own it as `ConnectionFilterOp`: reuse), `SamplePath`, `SyntheticEntry`, `PreviewSummary` |
+| `Util/Connections/Connection.swift` | `connection.js`, `screens/tracker/settings/connectionNote.js` | `Connections` (every export, with `tidTime(_:now:) -> Double?`, `startOfLocalDay(_:cal:) -> Double?`, `datedByKey(_:) -> Bool`, `partialReadFloor(_ oldest: ForeignOldest?, _ c: ConnectionConfig?) -> String?` (00 §3.7's `ForeignOldest`, `at` a `Date`)), `ConnectionNoteWords` (`row`, `settings`; `make(_ note: ConnectionNote?, connection:)`, `notedHero(_:_:)`, `notedTile(_:_:)`), `KnownSource`, `FilterOp` (01 may already own it as `ConnectionFilterOp`: reuse), `SamplePath`, `SyntheticEntry`, `PreviewSummary` |
+| `Util/Forms/PreviewReadings.swift` | `screens/tracker/settings/previewReadings.js` | `PreviewReadings` (`make(_:entries:now:ctx:group:noted:) -> (tile: TileModel, subtitle: String)`, `noted(_ note: ConnectionNote?, stored: ConnectionConfig?, draft: ConnectionConfig?) -> ConnectionNoteWords?`) |
 | `Util/Connections/ConnectionForm.swift` | `connectionForm.js` | `ConnectionForm` (every export), `SourceChoice`, `MetricOption`, `FieldChoice`, `ConnectionDraft`, `ConditionRow`, `PreviewFacts`, `PreviewWords`, `ConnectOffer`, `SummaryRow` |
-| `Util/Export/ExportData.swift` | `exportData.js` (not `downloadFile`) | `ExportData` (`trackerCsv`, `trackerJson`, `exportDocument`, `filename(for:)`), `ExportFile` (`name`, `mime`, `data`) |
+| `Util/Export/ExportData.swift` | `exportData.js` (not `downloadFile`) | `ExportData` (`csvCell`, `trackerCsv`, `trackerJson`, `exportDocument`, `filename(for:)`), `ExportFile` (`name`, `mime`, `data`) |
 | `Util/Emoji/EmojiSearch.swift` | `emojiSearch.js` | `EmojiSearch` (`search(_:limit:minScore:)`, `suggest(_:limit:)`; 12 calls `EmojiSearch.suggest(name, 7)`), `EmojiSearchResult` |
 | `Util/Emoji/EmojiCatalog.swift` | `constants/emojis.js` | `EmojiCatalog` (`categories`, `all`, `suggested`, `isEmojiGlyph`), `EmojiCategory`, `EmojiEntry`; data in `Resources/emojis.json` |
 | `Util/FirstRun/FirstRun.swift` | `firstRun.js` | `FirstRun` (every export), `CheckinPlan`, `PlannedCheckin`, `SeedItem`, `CheckinWrite`, `FirstCheckin`, `StartTimes` |
@@ -5435,12 +5674,13 @@ outputs.
 | `Util/FirstRun/Onboarding.swift` | `onboarding.js` | `Onboarding` (`needsOnboarding`, `looksFirstRun`, `buildGroups`, `groupPresetIds`, `defaultFolderIds`, `folderDefsFor`, `seedItemsFor`; 11 calls `Onboarding.needsOnboarding/looksFirstRun`), `SuggestionGroup`, `FolderDef` |
 | `Model/OnboardingPresets.swift` | `constants/onboardingPresets.js` | `OnboardingPreset`, `Persona`, `OnboardingPresets` (`personas`, `essentials`, `all`, `preset(_:)`, `persona(_:)`); data in `Resources/onboarding-presets.json` |
 | `Util/Landing/Landing.swift` | `landingModel.js`, `landingSample.js` | `LandingSample` (`weekDid`, `time`, `moment(_:)`, `buildWeek(_:)`), `LandingModel` (`tiles`, `challenge`, `model(now:)`), `LandingWeek`, `LandingScreen` |
-| `Util/You/YouSettings.swift` | `youSettings.js` | `YouSettings` (all 55 exports; 13's name), `PauseChoice`, `PauseEnd`, `LevelCard`, `BadgeLook`, `BadgeGallery`, `XPRow`, `YouName`, `BlockedAccountWords` (`BackParent` is NOT in `youSettings.js`: it ports `hooks/useYouBack.js#backParent`, outside this scope, owned by 13; check-you tests both) |
+| `Util/You/YouSettings.swift` | `youSettings.js` | `YouSettings` (all 57 exports; 13's name; with `supportOfferState(known:isSupporter:showStripe:reading:asked:pending:) -> SupportOffer` and `supportUnknownWords`), `SupportOffer` (`offer`, `checking`, `failed`), `PauseChoice`, `PauseEnd`, `LevelCard`, `BadgeLook`, `BadgeGallery`, `XPRow`, `YouName`, `BlockedAccountWords` (`BackParent` is NOT in `youSettings.js`: it ports `hooks/useYouBack.js#backParent`, outside this scope, owned by 13; check-you tests both) |
 | `Util/You/YouNotifications.swift` | `youNotifications.js` | `YouNotifications` (`title`, `quote`, `meta`, `actorInitials`) |
 | `Util/Agent/AgentInstructions.swift` | `agentInstructions.js` | `AgentInstructions` (`loggableTrackers`, `spaceTrackersLeftOut`, `build(_:)`, `skillFile(_:)`; 13 calls `AgentInstructions.build`), `AgentContext` |
 | `Services/ImageService.swift` | `images.js` network half | `ImageService` (`uploadEntryImages`, `uploadBlobImage`, `resolveImageUrl(did:image:)`; 12's name; 13 writes `Images.uploadBlobImage`, the same function), `EntryImageDraft`, `PreparedImage` (protocol the app's `ImagePrep` output satisfies), `maxEntryImages = 4` |
+| `Util/Media/ImageBytes.swift` | `images.js` pure byte checks (`pngHasMetadata`, `gifWithoutMetadata`, `keepsOriginal`) | `ImageBytes`, `GifClean` (TrackerKit, so the byte rules are tested on Linux; new 2026-11-01) |
 | `Util/Platform/HapticIntent.swift` | `haptics.js` names only | `HapticIntent`, `HapticsGate` |
-| `ios/Tracker/Platform/ImagePrep.swift` | `images.js#prepareImage` | `ImagePrep.prepare(_:) async throws -> PreparedJPEG` (ImageIO; 23 sketches it) |
+| `ios/Tracker/Platform/ImagePrep.swift` | `images.js#prepareImage` | `ImagePrep.prepare(_:) async throws -> any PreparedImage` (ImageIO; 23 sketches it): a clean small PNG or a cleaned GIF as it is (`ImageBytes`), else redrawn without metadata |
 | `ios/Tracker/Platform/Haptics.swift` | `haptics.js` | `Haptics.fire(_ intent: HapticIntent)`, the `SensoryFeedback` mapping (02's path) |
 | `ios/Tracker/Platform/DeviceTraits.swift` | `device.js`, `geom.js` | `DeviceTraits.reduceMotion`, `.isPhone` (no wake-lock gate) |
 | (dropped) | `mobileAutofocus.js`, `exportData.downloadFile` | a view convention; `fileExporter`/`ShareLink` |
@@ -5711,7 +5951,7 @@ public enum TrackerPageLog {
     public static func presetWrite(_ t: TrackerRef, _ p: Preset) -> (value: Int, op: AmountMode, note: String?)
     public static func logLabel(_ kind: LogKind, _ args: LogLabelArgs) -> String
     public static func sheetHeading(_ t: TrackerRef, _ entries: [EntryRef], now: Date = Date(), edit: Bool = false, ctx: TrackerContext? = nil) -> (title: String, description: String)
-    public static func privacy(for t: TrackerRef, what: String = "entry and its note") -> PrivacySentence
+    public static func privacy(for t: TrackerRef, what: String = "entry and its note", group: GroupRowView? = nil) -> PrivacySentence   // `open` true only for a hosted group opened to anyone; GroupRowView is 06 §3.8's
     public static func longDay(_ date: String, locale: Locale = .current) -> String
 }
 ```
@@ -5763,7 +6003,7 @@ public struct TileModel: Sendable, Hashable {
 public enum BoardTiles {
     public static func boardWeek(_ now: Date, weekOffset: Int = 0, calendar: JSCalendar = .current) -> WeekWindow   // 04 Dates
     public static func tileModel(_ t: TrackerRef, _ entries: [EntryRef], now: Date = Date(), weekOffset: Int = 0, ctx: TrackerContext? = nil, liveSeconds: Int? = nil) -> TileModel
-    public static func rowReading(_ t: TrackerRef, _ entries: [EntryRef], now: Date = Date(), ctx: TrackerContext? = nil, running: TimerValue? = nil, liveSeconds: Int? = nil) -> String
+    public static func rowReading(_ t: TrackerRef, _ entries: [EntryRef], now: Date = Date(), ctx: TrackerContext? = nil, running: TimerValue? = nil, liveSeconds: Int? = nil, group: GroupRowView? = nil, noted: ConnectionNoteWords? = nil) -> String
 }
 ```
 
@@ -5886,8 +6126,9 @@ which must keep their source key order (open question 8).
 // Util/Export/ExportData.swift
 public struct ExportFile: Sendable { public var name: String; public var mime: String; public var data: Data }
 public enum ExportData {
+    public static func csvCell(_ v: JSONValue?) -> String        // a leading ' before text a spreadsheet would run (= + - @ tab return), unless it is only a number; quoted on " , \r \n
     public static func trackerCsv(_ t: TrackerRef, _ entries: [EntryRef], ctx: ExportContext? = nil) -> String
-    public static func trackerCsvFile(_ t: TrackerRef, _ entries: [EntryRef], ctx: ExportContext? = nil) -> ExportFile   // "<slug>.csv", text/csv;charset=utf-8
+    public static func trackerCsvFile(_ t: TrackerRef, _ entries: [EntryRef], ctx: ExportContext? = nil) -> ExportFile   // "<slug>.csv", text/csv;charset=utf-8, U+FEFF first
     public static func trackerJsonFile(_ t: TrackerRef, _ entries: [EntryRef], now: Date = Date()) -> ExportFile          // "<slug>.json"
     public static func exportDocument(_ state: StoreSnapshot, now: Date = Date()) -> JSONObject                          // key order of section 2.23
     public static func exportAllFile(_ state: StoreSnapshot, now: Date = Date()) -> ExportFile                           // "tracker-data.json"
@@ -5912,12 +6153,19 @@ public actor ImageService {
     public init(repo: RepoClient, resolver: DidResolver)
     public func uploadEntryImages(_ drafts: [EntryImageDraft]) async throws -> [JSONValue]   // [{ image: blobRef, alt? }]
     public func uploadBlobImage(_ image: any PreparedImage) async throws -> BlobRef
-    public func resolveImageUrl(did: String, image: EntryImage) async -> URL?               // cached per DID, nil cached too (open question 10)
+    public func resolveImageUrl(did: String, image: EntryImage) async -> URL?               // cached per DID; a failed lookup is kept 30 s, then asked again
 }
+// Util/Media/ImageBytes.swift (TrackerKit: pure byte checks, tested on Linux)
+public enum ImageBytes {
+    public static func pngHasMetadata(_ bytes: [UInt8]) -> Bool         // true for eXIf tEXt iTXt zTXt tIME caBX, or anything that isn't a whole PNG
+    public static func gifWithoutMetadata(_ bytes: [UInt8]) -> GifClean  // section 2.25
+    public static func keepsOriginal(type: String, bytes: [UInt8]?) -> Bool
+}
+public enum GifClean: Sendable, Equatable { case unchanged, cleaned([UInt8]), unreadable }   // the JS: the same bytes / a new array / null
 // ios/Tracker/Platform/ImagePrep.swift
 enum ImagePrep {
     static let maxBytes = 950_000, maxEdge = 2048
-    static func prepare(_ item: PhotosPickerItem) async throws -> PreparedJPEG   // section 2.25: thumbnail to 2048, JPEG, quality steps, strip GPS
+    static func prepare(_ item: PhotosPickerItem) async throws -> PreparedImage   // section 2.25: keep a clean small PNG or GIF, else redraw (PNG first for PNG, WebP, GIF; then JPEG quality steps)
 }
 ```
 
@@ -6765,7 +7013,10 @@ Log sheet:
 | `amountPlan(Water, today)` | `initial 6`, `step 1` |
 | `logKindOf` Mood, Garden log, Strength, Reading | `rating`, `note`, `form`, `session` |
 | `privacyFor(Run).text` | `Run is public, so this entry and its note will be too.` |
-| `privacyFor(Mood).text` | matches `/off your profile.*looked up/` |
+| `privacyFor(Mood).text` | matches `/off your profile.*looked up/` (`Mood is off your profile, so this entry is too. It can still be looked up.`) |
+| `privacyFor` in your private space / a group this app made / a group host's group (`{ kind: 'hosted', open: false }` or no row) | `Pulse is in your private space, so only you can ask for this entry.` / `Crew is in a private group, so only its members can ask for this entry.` / `Seeds is in a group, so only the people its admins let in can ask for this entry.` (`kind 'space'`) |
+| `privacyFor(Seeds, 'entry and its note', { group: { open: true } })`; `(…, 'match', …)` | `{ kind: 'space', open: true, text: 'Seeds’s group is open to anyone, so anyone can read this entry and its note.' }`; `…, so anyone can read this match.` |
+| `privacyFor(Crew, …, { group: { open: true } })` (a group this app made) | `Crew is in a private group, so only its members can ask for this entry.` (only a hosted group opens) |
 | `sheetHeading(Run).description` | `This week: 14.1 of 20 km` |
 | `sheetHeading` titles Garden log, Mood, Run | `Add a note to Garden log`, `Rate Mood`, `Log Run` |
 | `refusalFor(Kitchen reno)` | matches `/project/` |
@@ -7033,9 +7284,14 @@ Words:
 | Mood only (off) | `Mood is off your profile.` |
 | Mood, Sleep (both off) | `All of these are off your profile.` |
 | `[]` | `''` |
-| `spaceSentence(['Resting pulse'])` | `Resting pulse is in a private space.` |
-| two names | `Resting pulse and Crew km are in private spaces.` |
-| four | `4 of these are in private spaces.` |
+| `spaceSentence(['Resting pulse'])` | `Resting pulse is in your private space.` |
+| `(['Resting pulse', 'Sleep'])` | `Resting pulse and Sleep are in your private space.` (an account has one private space) |
+| four names | `4 of these are in your private space.` |
+| `([{ name: 'Crew km', group: true }])`; two in groups; four in groups | `Crew km is in a private group.`; `Crew km and Cycling are in private groups.`; `4 of these are in private groups.` |
+| `([{ name: 'Resting pulse', group: false }, { name: 'Crew km', group: true }])` | `Resting pulse and Crew km are in your private space or a private group.` |
+| `([{ name: 'Cycling', group: true, open: true }])`; with Crew km (private) beside it; `([])` | `''`; `Crew km is in a private group.`; `''` |
+| `notedLedger(L, { [Run's id]: { row: 'New ones aren’t being counted' } })` | Run's row: `summary 'Not counted'`, all 7 cells `{ kind: 'future', sr: 'Not counted' }`; the other rows and groups the same objects |
+| `notedLedger(L, {})`, `(L, null)`, `(L, { id: {} })` | `L` itself |
 | `line(km, [{ 52 }, { you, 47.6 }, { 58.3 }], 'km')` | `4.4 km to 2nd.` |
 | `line(km, [{ 52 }, { you, 60 }], 'km')` | `8.0 km ahead of 2nd.` |
 | `line(km, [{ you, 5 }], 'km')`, `line(km, [{ 5 }], 'km')` | `''` (alone; not on the board) |
@@ -7180,6 +7436,17 @@ Rows (`rowReading(T, E, { now, ctx })`):
 | Weight | `71.4 kg today` |
 | Reading, running 42 min (`liveSeconds 2520`) | `Running · 42m` |
 | Run archived | starts `Archived` |
+| a tracker in your private space / a group this app made / a group host's group (no row, or `{ kind: 'hosted', open: false }`) | ends ` · your private space` / ` · private group` / ` · private group` |
+| a group host's group with `group: { kind: 'hosted', open: true }` | ends ` · open to anyone` |
+| a connected tracker with `noted: { row: 'New ones aren’t being counted' }` | `New ones aren’t being counted · automatic` (archived: `Archived Oct 1`, the note doesn't show) |
+
+`previewReadings(t, E, { now, ctx, group: { kind: 'hosted', open: true } })`
+→ the subtitle ends ` · open to anyone`, the tile is `tileModel`'s; with
+`noted` the tile has `value ''`, `chart nil`, `note` and `summary` the row's
+words, and the subtitle starts with them (`check-trackers` "the settings
+preview reads as the list"). `previewNoted('uncounted', stored, { ...stored,
+connectedAt })` → the note's words; a draft with another metric, no draft,
+or no note → nil.
 
 Groups: `checkinGroups(...)` titles
 `Evening check-in | Morning check-in | Not in a check-in`; evening
@@ -7283,8 +7550,11 @@ Tiles (`tileModel(T, E, { now, ctx })`):
   the ends and an unknown chart unchanged; `placeChart(['a', 'b', 'c', 'n'], 'n', 1)`
   → `a,n,b,c`; `placeChart(['a', 'n'], 'n', 9)` → `a,n`.
 - `chartPickList` → `Garden log, Mood, Resting pulse, Run` (by name);
-  `chartRefusal(run, publicBoard)` `''`; a space tracker on a public board
-  → mentions `private space` and `yet`, not `same space`; the same space →
+  `chartRefusal(run, publicBoard)` `''`; a tracker in your private space on
+  a public board → `Pulse is in your private space. Charts of private
+  trackers can’t go on a board yet.`; one in a group (either kind) →
+  `Crew is in a private group. Charts of private trackers can’t go on a board
+  yet.` (never `same space`); the same space →
   `''`; a project → mentions `project`; archived → `archived`; `null` → not empty.
 - `defaultDraft`: Run (weekly sum) → `bar`, `showGoal`; Mood (rating) →
   `line`, `rangeDays 30`; Water (count) → `heatmap`; Weight (measure) →
@@ -7347,6 +7617,13 @@ figure); the board post lists only public charts and names `Mood` in
 `omitted`.
 
 ### 5.11 `exportData.js` (generated, London; `check-you.mjs`; `check-timeprojgame.mjs`)
+
+`csvCell` (node, 2026-11-01), input → output: `'=SUM(A1)'` → `'=SUM(A1)` (a
+leading `'`); `'+1'` → `+1`; `'-0.4'` → `-0.4`; `'-x'` → `'-x`; `'@me'` →
+`'@me`; a leading tab → `'` then the tab; `'\rx'` (a leading CR) → quoted,
+`'` inside; `'a,b'` → `"a,b"`; `'say "hi"'` → `"say ""hi"""`;
+`'line\r\nbreak'` → quoted; `-3` → `-3`; `0` → `0`; `null`, `undefined` →
+`''`; `true` → `true`; `'+12'` → `+12`; `'1e5'` → `1e5`; `'-1.'` → `'-1.`.
 
 Generated CSVs (`trackerCsv(tracker, entries)`, London):
 
@@ -7746,10 +8023,15 @@ XP rows: `xpRowsTotal(xpRows(sources)) === 4160`; `rows[0]` →
 follow detail `'3 people followed × 6 XP'`; sorted by XP descending;
 `xpRows([{ key: 'like', label: 'Likes given', count: 1, xp: 2 }])[0].detail`
 → `'1 like given × 2 XP'`; `xpRows([])` → `[]`.
-`xpDifferenceWords(4160, 4160)` → `''`; `(4172, 4160)` starts
-`'This device counts 4,172 XP. Your total, 4,160 XP,'` and ends
-`, which hasn’t counted your latest yet.`; `(4160, 4260)` ends
-`, which also sees what other people’s records add.`.
+`xpDifferenceWords(4160, 4160)` → `''`; `(4172, 4160)` → `''` (the count
+over the total says nothing); `(4160, 4260)` →
+`'This device counts 4,160 XP. Your total, 4,260 XP, comes from the server, which also sees what other people’s records add.'`.
+
+Support sheet: `supportOfferState({ known: true, showStripe: true })` →
+`'offer'`; `({ isSupporter: true })`, `({ showStripe: false })` → `'offer'`;
+`({ showStripe: true }, { reading: true })`, `(…, { pending: true })` →
+`'checking'`; `(…, { reading: true, asked: true })`, `({ showStripe: true })`
+→ `'failed'`; `SUPPORT_UNKNOWN_WORDS` → `'Your supporter status didn’t load.'`.
 
 Use it for all: `engagementAppliedWords('everyone', 10)` →
 `'Anyone can like and reply on all 10 trackers now.'`; `('following', 1)` →
@@ -7996,6 +8278,51 @@ check-social-models: `looksLikeNsid('app.bsky.feed.post')`,
 → `days 3, total 5, past 1, records 9, capped false`; with `{}` → `past 2`;
 `summarizePreview(null, ...)` `null`; `({}, ...)` → `days 0`.
 
+check-connection "conn-1" and the notes (`at = Date.UTC(2026, 5, 19, 10, 0)`;
+`tidAt(ms, clock)` writes a TID: `((ms * 1000) << 10) | clock`, base32-sortable,
+13 characters):
+
+- `tidTime(tidAt(at))` and `tidTime(tidAt(at, 513))` → `at`; `tidTime('self')`,
+  `('3lbtrk000001')` (12 characters), `('zzzzzzzzzzzzz')`, `(null)` → nil; a
+  TID for 1 Jan 2020, or three days ahead → nil.
+- `startOfLocalDay('2026-10-18')` → `new Date(2026, 9, 18).getTime()`;
+  `('no')`, `(null)` → nil.
+- `partialReadFloor` with `conn = { app.bsky.feed.post, count }`: `({ at,
+  value: { createdAt: ISO(at) } })` → `'2026-06-19'`; `({ at, value: {
+  createdAt: '2026-06-25T09:00:00.000Z' } })` → `'2026-06-25'` (the later of
+  the key's day and its own date); teal.fm plays dated `playedTime` with an
+  old `'2020-03-01T09:00:00.000Z'` and `at = Date.UTC(2026, 9, 1)` →
+  `'2026-10-01'` (an imported old date doesn't pull the cut back); `{ at:
+  null, … }` → `'9999-12-31'`; `(null, conn)` → nil; a `dateField: 'startsAt'`
+  (an event's start) → `'9999-12-31'`; posts with `dateField: 'playedTime'`
+  (not the source's usual field) → `'9999-12-31'`.
+- `datedByKey`: posts, plays with `playedTime`, an unknown source with
+  `createdAt`, `null`, `{}` → true; `startsAt`, posts with `indexedAt` →
+  false.
+- A fake repo of 30 records a day for 152 days from 1 June: a read with
+  `stopBefore: Date.UTC(2026, 9, 18)` stops within 5 pages, not capped; with
+  `stopBefore: Date.UTC(2026, 5, 1)` → 40 pages, `capped`, 4000 records, and
+  `partialReadFloor(oldest, posts)` → `'2026-06-19'` (03's
+  `listForeignRecords`).
+- `connectionNoteWords('uncounted', { app.bsky.feed.post, distinct, langs })`
+  → row `New ones aren’t being counted`, settings `There are too many posts
+  to tell which values are new, so nothing new is counted. Counting how many
+  posts there are would work, but it counts every post, not just new
+  values.`; teal.fm plays → `… too many plays … every play …`; an unknown
+  source → `… too many records …`; no connection → `records`.
+- `connectionNoteWords('undated', { fm.teal.alpha.feed.play, count,
+  submittedTime })` → settings `There are too many plays to read them all,
+  and each one’s day comes from another field, so nothing new is counted.
+  Leaving “The date it counts on” blank would work.`; an unknown source →
+  `… too many records to read them all …`.
+- `connectionNoteWords(null, …)`, `('other', …)` → nil.
+- `notedHero({ label: 'Today', value: '3', … }, words)` → `{ label: '',
+  value: nil, unit: '', progress: nil, note: 'New ones aren’t being
+  counted.' }`; `notedTile(model, words)` → `value ''`, `unit ''`, `caption
+  ''`, `chart nil`, `compact nil`, `action nil`, `summary` and `note` the
+  row's words, `deskNote` absent, the rest (`name`) kept; either with `nil`
+  noted → its input unchanged.
+
 ### 5.16 `agentInstructions.js` (generated, byte-exact)
 
 Fixture: `T(coll, rkey, value) = { uri: 'at://did:plc:abc/to.atpota.tracker.<coll>/<rkey>', substrate: coll, value }`:
@@ -8134,6 +8461,23 @@ trailing space); `(null, 5)` → `{ ok: true }`;
 `kept.js` (F-models "project and kept"):
 
 - `paceFor(run)` = 20 / 7 (a weekly 20 km sum).
+- `sumPeriodOf` / `paceFor` of a number reach `targetValue 70`, scale 0:
+  `{sum, period week, scope current}` → `week` / 10; `{sum, period week}` (no
+  scope) → nil / nil; `{sum}` → nil / nil; `{sum, cadence weekly}` → `week` /
+  10; `{sum, cadence daily}` → `day` / 70; `{sum, month, current}` → `month` /
+  2.3026315789473686; `{sum, year, current}` → `year` / 0.1917808219178082;
+  `{sum, rolling, current, rollingWindowDays 14}` → `rolling` / 5; `{sum,
+  rolling, current}` → `rolling` / 10; `{latest}` → nil / 70; `{mean, week,
+  current}` → nil / 70. `sumPeriodOf(nil)`, of a limit → nil.
+- `keptOnDate` of Weight (latest reach `700` decrease, scale 1) on 18 Oct:
+  `[69.9]` → true, `[70.0]` → true, `[71.8]` → false, `[]` → false; a time
+  sum `3600` decrease daily: `[1800 s]` → true, `[4000 s]` → false, `[]` →
+  false.
+- `weekSummary` over the week to Sun 18 Oct of entries 5 (13 Oct) and 80
+  (14 Oct), target 70 km: `{sum, week, current}` and `{sum, cadence weekly}`
+  → `85 of 70 km`; `{sum, day, current}` and `{latest, cadence daily}` → `1
+  day at 70 km`; `{sum, period week}` (all time) and `{sum, month, current}`
+  → `2 of 7 days`.
 - A goal-carrying project whose linked step's goal is met (Water at 9 of 8
   today): `keptOnDate(proj, [], day(0), NOW, { trackers: [metWater], entriesByTracker })`
   → `true`; without ctx → `false` and ONE warning starting
@@ -8287,14 +8631,14 @@ what this spec recommends; none blocks starting the port.
    unordered dictionary. Recommend 03's `ConnectionService` decodes sample
    records with an order-keeping decoder (or keeps `[(String, JSONValue)]`
    pairs for this path only).
-9. **Photo metadata.** The web's canvas re-encode drops EXIF (location
-   included); ImageIO keeps it unless told otherwise. Recommend
-   `ImagePrep` always strips GPS (`kCGImagePropertyGPSDictionary`) and
-   orientation-normalizes; confirm stripping all EXIF is wanted.
-10. **`resolveImageUrl` caches a failed PDS lookup as `null` for the whole
-    session**, so a transient DID-resolution failure hides that account's
-    images until relaunch. Recommend the Swift `ImageService` caches
-    failures for 5 minutes only.
+9. **Photo metadata**: settled by the web (2026-11-01). Nothing goes up
+   with its metadata: a small clean PNG or a GIF cut by
+   `gifWithoutMetadata` keeps its format, everything else is redrawn with
+   the pixels only (2.25). `ImagePrep` copies no properties dictionary
+   across, so EXIF, GPS, TIFF and XMP are all dropped.
+10. **`resolveImageUrl` and a failed PDS lookup**: settled by the web
+    (2026-11-01). A failed lookup is kept 30 s, then asked again (2.25);
+    the Swift `ImageService` keeps the same 30 s.
 11. **Emoji the OS cannot draw.** `emojis.js` is generated from Unicode
     data newer than some iOS versions' fonts. Keep every entry (search
     ranking depends on the list) and let the picker hide glyphs
@@ -8356,6 +8700,31 @@ what this spec recommends; none blocks starting the port.
     on) but Concept D's You screen has no row for it (10-design-system
     open question 7 recommends adding one on iOS). Swift honours the
     synced value either way.
+23. **An empty reach still reads `0.0 of …` on rows.** The goal engine now
+    derives `current: null` for a latest reach with nothing logged and no
+    start, or a mean with nothing in its window (04 fact 16), and the
+    challenge surfaces and Home's challenge card show no figure for it, but
+    `boardTiles.rowReading`'s reach row (`Number(status.current) || 0`) and
+    04's `readings.trackerReading` (`status.current ?? 0`) still print `0.0
+    of 70 kg` on Trackers rows and Home's today rows. The port follows the
+    web; the owner should say whether those rows read `Nothing logged yet`
+    instead (the same question as 04's open question 8).
+24. **A group called a space in a few leftover words.** The branch's copy
+    rule is that user-facing words never call a group a space, but three
+    strings in this file's scope still do for a tracker in a group:
+    `trackerForm.stepValue('who', …)` (`A private space` under New tracker's
+    done Who step, whatever space was chosen), `homeModel.weekLedger`'s
+    caption (`Your trackers outside spaces, Monday to Sunday…`), and
+    `trackerPage.visibilityOf`'s `A private space` (the screens override it
+    with 06's `trackerVisibility` for a group, so only a caller that skips it
+    shows the old word). The port keeps the web's strings; owner to confirm.
+25. **Wave 6b and 6c.** None of wave 6b's items changes a module in this
+    file's scope. Its E9 (a group host's group opened to anyone: may a member
+    write there?) landed in `1781e0f` on the screen's side: a member may, as
+    the alpha's memberspace rules say, so `privacyFor`'s `open` sentence
+    ("…, so anyone can read this entry and its note.") stands. Wave 6c's G1
+    (More's Duplicate on such a tracker) lives in 06's `copyLockOf`; the
+    settings screen (12) draws it.
 
 ---
 
@@ -8573,3 +8942,36 @@ predicate this pass leans on (`!!t.space || isSpaceUri(t.uri)`, in
 `agentInstructions` and `trackerPage.inSpace`) is 01's `SpaceURI` and
 follows it; the 5.16 space vector is described without the space URI's
 type segment for that reason.
+
+### 2026-11-01: pass 2, against this branch (working tree over `cd47124`)
+
+`git diff efc5032` over this spec's scope changes nine modules, all read
+whole at the working tree: `connection.js` (`tidTime`, `startOfLocalDay`,
+`datedByKey`, `partialReadFloor`), `kept.js` (`sumPeriodOf`; `paceFor` by the
+goal's window, none for an all-time sum; a decrease reach kept at or under
+its pace; `weekSummary` by `sumPeriodOf`), `homeModel.js` (`trackerSubtitle`'s
+`group`, `spaceSentence` items, `NOT_COUNTED`, `notedLedger`), `boardTiles.js`
+(`rowReading`'s `group` and `noted`), `trackerPageLog.js` (`privacyFor` by
+where a space tracker is), `dashboard.js` (`chartRefusal`'s words),
+`exportData.js` (`csvCell` exported, the formula guard, `\r` quoting, the BOM),
+`images.js` (`pngHasMetadata`, `gifWithoutMetadata`, `keepsOriginal`,
+`prepareImage`, the 30 s PDS retry) and `youSettings.js`
+(`supportOfferState`, `SUPPORT_UNKNOWN_WORDS`, `xpDifferenceWords`); plus the
+two screen-folder modules `connectionNote.js` and `previewReadings.js`, new to
+this scope. Changed here: the scope list; 1.6, 1.10, 1.13, 1.15, 1.16, 1.21,
+1.23, 1.25, 1.32 and the new 1.37; 2.6 `privacyFor`; 2.10.6, 2.10.8
+(`spaceSentence`, `notedLedger`); 2.13.2; 2.15.2 `chartRefusal`; 2.16 (rewritten
+`paceFor`, new `sumPeriodOf`, `keptOnDate`, `weekSummary`); 2.21.2 and the new
+2.21.3; 2.23; 2.25 (rewritten); 2.31.3 and 2.31.4; 3.1 and 3.3 (`PrivacySentence.open`,
+`GroupRowView` from 06, `ImageBytes`, `PreviewReadings`, `ConnectionNoteWords`);
+5.5, 5.8, 5.9, 5.10, 5.11, 5.14, 5.15, 5.17; open questions 9 and 10 settled,
+23 to 25 new.
+
+Every new row in section 5 was run in node 22 under `TZ=Europe/London`
+against the working-tree modules (scratchpad scripts) or copied from the
+check scripts that assert it (`check-connection`, `check-home`,
+`check-trackers`, `check-you`). `check-connection` (194), `check-home` (47),
+`check-trackers` (345), `check-you` (39), `check-journalboard` (309),
+`check-tracker-models` (911) and `check-social-models` (429) pass on the
+working tree. No Swift was compiled.
+

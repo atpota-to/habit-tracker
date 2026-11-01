@@ -515,7 +515,7 @@ check('taking part as you make it: bound only where it can count as it is (D-3)'
   ok(!G.bindsAsIs(personal, { where: 'public' }, spaceOfT), 'a private space')
   eq(G.takePartWords(pub, { where: 'public' }, spaceOfT), { label: 'Take part, counting Run', description: '' })
   eq(G.takePartWords(off, { where: 'public' }, spaceOfT), { label: 'Take part with a tracker set up for it', description: 'Mood is off your profile, so a new public one set up the same way counts for you.' })
-  eq(G.takePartWords(personal, { where: 'public' }, spaceOfT).description, 'Resting pulse is in a private space, so a new one set up the same way counts for you.')
+  eq(G.takePartWords(personal, { where: 'public' }, spaceOfT).description, 'Resting pulse is in your private space, so a new one set up the same way counts for you.', 'your own space, as every other screen says it (wave 6d K1)')
   eq(G.takePartWords(null, { where: 'public' }, spaceOfT), { label: 'Take part with a tracker set up for it', description: '' })
   ok(G.setupLeaves(personal, { where: 'public' }, spaceOfT), 'a private tracker’s setup into a public challenge')
   ok(G.setupLeaves(inGroup, { where: 'group', group: 'at://me/space/to.atpota.tracker.group/other' }, spaceOfT), 'into another group')
@@ -692,7 +692,7 @@ check('leaving: only a copy made for it may go too, with the honest count', () =
 /* ---- the two kinds of group (decision D-24, design §7) ---- */
 
 const V = await import('../src/utils/spacesView.js')
-const { SPACE_COPY, SPACE_TYPES } = await import('../src/constants/spaces.js')
+const { SPACE_COPY, SPACE_TYPES, CLOSED_SPACE_CODES: CLOSED_SPACE_CODES_K2 } = await import('../src/constants/spaces.js')
 const { buildSpaceUri, hostedSpaceUri } = await import('../src/utils/spaceUri.js')
 const { APP_NAME } = await import('../src/constants/app.js')
 
@@ -876,13 +876,27 @@ check('group kinds: the lists’ order and what Invite does in each', () => {
     { uri: 'o-mine-2', kind: 'own', mine: true },
   ]
   eq(G.sortGroupRows(rows).map((g) => g.uri), ['o-mine', 'o-mine-2', 'o-in', 'h-added', 'h-not', 'h-gone', 'o-gone'])
+  // wave 6d K2: every closed code sorts a row with the closed ones, as its page reads it.
+  const more = [
+    { uri: 'o-version', kind: 'own', mine: false, refused: 'version' },
+    { uri: 'h-app', kind: 'hosted', added: true, refused: 'app-refused' },
+    { uri: 'h-unknown', kind: 'hosted', added: true, hostRefused: 'unknown-host' },
+    { uri: 'o-scope', kind: 'own', mine: false, refused: 'scope' },
+    { uri: 'h-ok', kind: 'hosted', added: true },
+  ]
+  eq(G.sortGroupRows(more).map((g) => g.uri), ['o-scope', 'h-ok', 'o-version', 'h-app', 'h-unknown'], 'version, app-refused and a host’s unknown-host sort last; scope is no closed code')
   eq(G.inviteMode(null, ME), 'public')
   eq(G.inviteMode(ownUri(ME), ME), 'add', 'a group you made: add them')
   eq(G.inviteMode(ownUri('did:plc:mira'), ME), 'link', 'someone else’s group: its link')
   eq(G.inviteMode(hostedUri, ME), null, 'a group host’s: its admins run it')
   eq(G.inviteMode(ownUri(ME), null), 'link', 'no account known: never add')
-  for (const code of ['not-member', 'closed-to-members', 'deleted', 'deactivated']) ok(G.isClosedCode(code), `${code} closes it`)
-  for (const code of ['scope', 'unsupported', 'version', 'app-refused', 'unknown-host', null]) ok(!G.isClosedCode(code), `${code} doesn’t close it`)
+  for (const code of ['not-member', 'closed-to-members', 'deleted', 'deactivated', 'unknown-host', 'app-refused', 'version']) ok(G.isClosedCode(code), `${code} closes it`)
+  for (const code of ['scope', 'unsupported', 'unreachable', 'not-granted', null, '']) ok(!G.isClosedCode(code), `${code} doesn’t close it`)
+})
+
+check('wave 6d K2: the groups’ closed codes are CLOSED_SPACE_CODES, code for code', () => {
+  eq([...G.CLOSED_CODES].sort(), [...CLOSED_SPACE_CODES_K2].sort(), 'utils/groups.js#CLOSED_CODES copies constants/spaces.js#CLOSED_SPACE_CODES')
+  for (const code of CLOSED_SPACE_CODES_K2) ok(G.isClosedCode(code), `${code}: the page offers Delete what I wrote and the row sorts last`)
 })
 
 check('group kinds: what you hold in a group, for Delete what I wrote', () => {
@@ -1154,6 +1168,9 @@ check('Add again keeps focus only while its button is there (wave 4 still open)'
 check('Delete what I wrote isn’t offered again once it went through (I3)', () => {
   const gp = readFileSync(new URL('../src/screens/groups/GroupPage.jsx', import.meta.url), 'utf8')
   ok(/const holds = isClosedCode\(code\) && !sp\.cleared\?\.\[uri\] && /.test(gp), 'spaceStore’s cleared stops the offer while the store drops the records')
+  // wave 6d K2: the delete is your own PDS's under your own sign-in, so it is
+  // offered for every closed code, where this sign-in covers the group's type.
+  ok(/const holds = isClosedCode\(code\) && !sp\.cleared\?\.\[uri\] && spaceTypeCovered\(parseSpaceUri\(uri\)\?\.type\) && /.test(gp), 'only where the sign-in can delete in that kind of group')
 })
 
 check('a standing with nothing logged reads nothing, never 0 (F4-n1)', () => {
@@ -1478,6 +1495,94 @@ check('verify:fe-ui6b (E4’s screen half): a challenge you joined whose group w
   eq(G.unreadChallengeWords('unreachable', { online: false }).subtitle, 'It needs a connection to load. Open it to remove it.')
   const src = readFileSync(new URL('../src/screens/groups/Groups.jsx', import.meta.url), 'utf8')
   ok(/unreadChallengeWords\(item\.state, \{ online \}\)/.test(src), 'Groups’ UnreadRow takes its words from it')
+})
+
+check('wave 6c G1: Duplicate makes no copy in a group opened to anyone, nor in one closed to you', () => {
+  // A copy stays where its tracker is (trackerStore#copyTracker), and an open
+  // group is never a place for new data (spaceStore#writableGroups keeps
+  // private ones only, as New tracker's Which space does).
+  const hostedUri = 'at://did:plc:commons/space/to.atpota.tracker.hostedGroup/self'
+  const inHosted = (held = null) => ({ uri: `${hostedUri}/did:me/to.atpota.tracker.number/3seed`, held, value: { name: 'Seed swaps' } })
+  const row = (patch) => ({ uri: hostedUri, kind: 'hosted', private: false, open: false, ...patch })
+  eq(typeof V.copyLockOf, 'function', 'spacesView words the lock')
+  eq(V.copyLockOf(inHosted(), row({ open: true })), { code: 'open', line: 'Its group is open to anyone, so a copy can’t be made there.' }, 'opened to anyone')
+  eq(V.copyLockOf(inHosted(), row({ private: true })), null, 'a group that keeps it private takes the copy')
+  eq(V.copyLockOf(inHosted(), null), null, 'a row not known yet holds nothing here')
+  eq(V.copyLockOf(inHosted(), row({ open: true, uri: 'at://did:plc:other/space/to.atpota.tracker.hostedGroup/self' })), null, 'another group’s row says nothing of this one')
+  eq(V.copyLockOf(inGroup(null), { kind: 'own', open: true }), null, 'a group this app made is never open to anyone')
+  eq(V.copyLockOf(inPersonal(null), row({ open: true })), null, 'your own space')
+  eq(V.copyLockOf({ uri: 'at://did:me/to.atpota.tracker.number/3run', value: { name: 'Run' } }, null), null, 'outside a space')
+  eq(V.copyLockOf(inGroup('deleted')), V.closedLockOf(inGroup('deleted')), 'a closed group’s lock wins')
+  eq(V.copyLockOf(inHosted('not-member'), row({ open: true })).code, 'not-member', 'even in an open group')
+  plainWords(V.OPEN_GROUP_COPY, 'OPEN_GROUP_COPY')
+})
+
+check('wave 6c G2: a challenge in a group closed to you offers no Join and no Invite', () => {
+  const ch = readFileSync(new URL('../src/screens/challenge/Challenge.jsx', import.meta.url), 'utf8')
+  ok(/const join = !signedOut && !placeUnknown && !closed && open && counted && /.test(ch), 'Join waits on the group being open to you')
+  ok(/const canInvite = !signedOut && !closed && \(space \? !!invite : /.test(ch), 'and so does Invite')
+  ok(/location\.state\?\.join && !joined && !closed && joinable\(v, now\) && counted/.test(ch), 'Starting soon’s join request opens no sheet there either')
+  ok(/const noteLine = !canNote && !signedOut && !placeUnknown && !closed && open && counted \? 'Join it to add a note\.'/.test(ch), 'nor says to join it to add a note')
+})
+
+check('wave 6c G3: your groups’ listing out says so under the rows there are, and Your challenges may be short', () => {
+  eq(V.groupsListShort({ count: 3, listing: 'error' }), { online: 'Couldn’t load all your groups, so some may be missing.', offline: 'Your groups need a connection.' }, 'a group host’s rows, your listing out')
+  for (const listing of ['ready', 'loading', 'idle']) eq(V.groupsListShort({ count: 3, listing }), null, `${listing}: nothing to add`)
+  eq(V.groupsListShort({ count: 0, listing: 'error' }), null, 'no rows: groupsListState’s own "Couldn’t load your groups."')
+  eq(V.challengesGroupsShort('error'), 'A challenge in one of your groups may be missing.')
+  for (const listing of ['ready', 'loading', 'idle', undefined]) eq(V.challengesGroupsShort(listing), '', `${listing}: nothing to add`)
+  for (const w of [V.groupsListShort({ count: 1, listing: 'error' }).online, V.challengesGroupsShort('error')]) plainWords(w, 'listing out')
+  const src = readFileSync(new URL('../src/screens/groups/Groups.jsx', import.meta.url), 'utf8')
+  ok(/const short = shows === 'list' \? groupsListShort\(\{ count: groups\.length, listing \}\) : null/.test(src), 'Private groups asks under its rows')
+  ok(/<ReadFailed onRetry=\{retry\} busy=\{retrying\} offline=\{short\.offline\} className=\{s\.line\}>\s*\{short\.online\}/.test(src), 'with Try again, the same read again')
+  ok(/groupsOut=\{showGroups \? challengesGroupsShort\(listing\) : ''\}/.test(src), 'Your challenges is told')
+  ok(/\) : !items\.length && short \? \(\s*short\s*\) : items\.length \?/.test(src), 'and says it in place of "No challenges yet"')
+})
+
+check('verify:g (G3): read again after it failed, your groups’ listing stands as failed until it answers, so neither line gives way to a loading row or "No challenges yet"', () => {
+  eq(typeof V.listingShown, 'function', 'spacesView holds the failed listing')
+  eq(V.listingShown('loading', 'error'), 'error', 'Try again (or back online) after a failed listing: the failure stands while it reads')
+  eq(V.listingShown('loading', 'ready'), 'loading', 'never back to loading after a whole listing anyway')
+  eq(V.listingShown('loading', null), 'loading', 'the first listing: it waits')
+  eq(V.listingShown('ready', 'error'), 'ready', 'the read answered whole: the rows are all of them')
+  eq(V.listingShown('error', 'error'), 'error')
+  eq(V.listingShown('idle', 'error'), 'idle')
+  // What that keeps on screen while the read runs (refreshSpaces sets 'loading' from 'error').
+  const during = V.listingShown('loading', 'error')
+  eq(V.challengesGroupsShort(during), 'A challenge in one of your groups may be missing.', 'Your challenges keeps its line, never "No challenges yet"')
+  eq(V.groupsListState({ count: 0, listing: during }), 'failed', 'Private groups keeps "Couldn’t load your groups." with Try again busy')
+  ok(!!V.groupsListShort({ count: 2, listing: during }), 'and the line under the rows stays')
+  const src = readFileSync(new URL('../src/screens/groups/Groups.jsx', import.meta.url), 'utf8')
+  ok(/if \(sp\.ownListing === 'ready' \|\| sp\.ownListing === 'error'\) settled\.current = sp\.ownListing/.test(src) && /const listing = listingShown\(sp\.ownListing, settled\.current\)/.test(src), 'GroupsList draws the listing through it')
+  ok(/challengesGroupsShort\(listing\)/.test(src) && /listing=\{listing\} \/>/.test(src) && !/listing=\{sp\.ownListing\}/.test(src) && !/challengesGroupsShort\(sp\.ownListing\)/.test(src), 'both parts read it, never the store’s own field')
+})
+
+check('wave 6c G4: someone’s tracker read in part says not all of it could be read, true of a cut read too', () => {
+  eq(V.remoteSpaceWhy('partial', { group: true }), 'It’s kept in a private group, and not all of it could be read. Try again later.')
+  eq(V.remoteSpaceWhy('partial'), 'It’s kept in a private space, and not all of it could be read. Try again later.')
+  ok(!/didn’t answer/.test(V.remoteSpaceWhy('partial', { group: true })), 'never that a server didn’t answer (useSpaceRecord: partial || truncated)')
+  plainWords(V.remoteSpaceWhy('partial', { group: true }), "remoteSpaceWhy('partial')")
+})
+
+check('wave 6d K1: where something in a space is, in a sentence’s words, never a group called a space', () => {
+  eq(typeof G.spacePlace, 'function', 'groups.js words the place')
+  const personal = buildSpaceUri(ME, SPACE_TYPES.personal, 'self')
+  eq(G.spacePlace(personal), 'your private space', 'your own')
+  eq(G.spacePlace(ownUri()), 'a private group', 'a group this app made')
+  eq(G.spacePlace(hostedUri), 'a group', 'an Open Social group: its admins decide who reads it (spec §7)')
+  eq(G.spacePlace(`${ownUri()}/${ME}/to.atpota.tracker.number/3k`), 'a private group', 'a record’s URI reads its space')
+  eq(G.spacePlace(buildSpaceUri(ME, 'com.example.otherspace', 'x')), 'your private space', 'any other space is read as your own (spacesView#spaceRowWord)')
+  eq(G.spacePlace('personal'), 'your private space', 'New tracker’s pick, by kind')
+  eq(G.spacePlace('own'), 'a private group')
+  eq(G.spacePlace('hosted'), 'a group')
+  for (const none of [null, undefined, '', 'at://did:plc:me/to.atpota.tracker.number/3k', 'constructor']) eq(G.spacePlace(none), '', `outside a space: ${none}`)
+  eq(G.SPACE_OR_GROUP, 'a private space or a private group', 'before the place is known')
+  for (const w of [G.spacePlace(ownUri()), G.spacePlace(hostedUri), G.SPACE_OR_GROUP]) plainWords(w, 'spacePlace')
+  // Start something together: an Open Social group is "a group".
+  const spaceOfT = (t) => t?.space || null
+  const hosted = { uri: `${hostedUri}/${ME}/to.atpota.tracker.number/h`, space: hostedUri, value: { name: 'Hill climbs', visibility: 'unlisted' } }
+  eq(G.takePartWords(hosted, { where: 'public' }, spaceOfT).description, 'Hill climbs is in a group, so a new one set up the same way counts for you.')
+  eq(G.takePartWords(hosted, { where: 'group', group: ownUri() }, spaceOfT).description, 'Hill climbs is in another group, so a new one set up the same way counts for you in the group.')
 })
 
 console.log(`\n${passed} passed, ${failed} failed`)

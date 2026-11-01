@@ -2,7 +2,8 @@
 // (WhoFields#EngagementChoice: the five modes with your default marked, so
 // Save stamps a real mode), and posting to Bluesky as you log. A tracker in a space gets the hard stop
 // printed instead of the controls: it never posts, and its likes and replies
-// stay off (data-map §2.15, §2.19, the leak rule). Off your profile, the
+// stay off (data-map §2.15, §2.19, the leak rule), said by where it is (your
+// private space, or its group: a group is never called a space). Off your profile, the
 // opt-in says its posts are public on Bluesky anyway. Preview a post builds
 // the post from the settings on screen (the Message and Include the figure
 // as they are now, saved or not), and the composer's privacy sentence reads
@@ -13,6 +14,7 @@ import { hasConnection } from '../../../utils/connection.js'
 import { clampEvery, shareUnitWords, triggersFor } from '../../../utils/shareTriggers.js'
 import { autoShareWords } from '../../../utils/shareCompose.js'
 import { substrateOf } from '../../../constants/kinds.js'
+import { groupKindOf } from '../../../utils/spaceUri.js'
 import { effectiveEngagement } from '../../../utils/engagement.js'
 import { EngagementChoice, SpaceVisibility, VisibilityChoice } from './WhoFields.jsx'
 import { SECTION_TITLES, SectionWrap } from './Sections.jsx'
@@ -31,7 +33,7 @@ export default function SharingSection({ tracker, draft, patch, share, setShare,
         <div className={s.stack}>
           {/* Its space leads the note with the group's kind (one this app made, or a group host's). */}
           <SpaceVisibility label={spaceLabel} space={spaceOf(tracker)} />
-          <p className={s.note}>A tracker in a space never posts to Bluesky, and it can't be liked or replied to, so nothing here leaves the space.</p>
+          <p className={s.note}>It never posts to Bluesky, and it can’t be liked or replied to, so nothing here leaves {groupKindOf(spaceOf(tracker)) ? 'the group' : 'your private space'}.</p>
         </div>
       </SectionWrap>
     )

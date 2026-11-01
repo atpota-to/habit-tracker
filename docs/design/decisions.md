@@ -7,7 +7,8 @@ and update `spec.md` and `plan.md` if they change. Lexicon changes must stay
 additive (new optional fields or new collections), because existing records
 and other apps keep reading the old shape.
 
-Status key: `open` · `decided` · `deferred`.
+Status key: `open` · `decided` · `deferred` · `default` (what the code does
+now, chosen by Claude while building; the owner hasn't decided it).
 
 | ID | Question | Affects | Status |
 |---|---|---|---|
@@ -34,12 +35,19 @@ Status key: `open` · `decided` · `deferred`.
 | D-21 | What "No" on a yes/no card writes | P3.6 | decided (rec) |
 | D-22 | What a signed-out visitor sees on a shared link | P6.14, P6.19, P7.3 | decided |
 | D-23 | What referral rewards promise | P6.15 | decided |
-| D-24 | The app's own groups, Open Social groups, or both | P6.10, spaces | decided |
-| D-25 | What keeps the iOS port current | docs/ios | decided |
+| D-24 | The app's own groups, Open Social groups, or both | P6.10, P6.20 | decided |
+| D-25 | What keeps the iOS port current | docs/ios, P7.7 | decided |
+| D-26 | What a group closed to you does to your records and writes | P6.20 | default |
+| D-27 | Opening a link into a group that isn't yours | P6.20 | default |
+| D-28 | Your records in a space this device can't read now | P6.20, P7.6 | default |
+| D-29 | Logging to a tracker in a group opened to anyone | P6.20 | default |
+| D-30 | Asking a group host which groups you're in | P6.20 | default |
 
 The owner accepted the recommendations on 2026-10-19, with the changes noted
 under D-7, D-11 and D-15, and decided D-8, D-22 and D-23 on 2026-10-20 (each
-to its recommendation), and D-24 and D-25 on 2026-10-31.
+to its recommendation), and D-24 and D-25 on 2026-10-31. D-26 to D-30 came
+out of building P6.20 and P7.6 (2026-11-01): each is the default the code
+ships with, and none is the owner's decision yet.
 
 ---
 
@@ -98,7 +106,7 @@ you checked in. How are these recorded?
 **Why it matters.** Logging a 0 would corrupt averages, sums and leaderboards.
 A skip stored as an entry would earn XP unless excluded in both
 `utils/leveling.js` and the `trackerapp_levels` view (last re-cut in
-`sql/023`), and would need excluding from feeds. Working the streak out from
+`sql/025`), and would need excluding from feeds. Working the streak out from
 entries alone breaks when a check-in's trackers change.
 
 **Options considered.** (a) An entry with `skipped: true` and no value.
@@ -374,6 +382,23 @@ serves spaces; Open Social groups bring the groups people already belong to.
 to the October 29 spaces alpha, and the Open Social groups you are in can hold
 a challenge, its people and standings in a space of the group's.
 
+**Note (2026-11-01, built, P6.20).** An app-made group is a `…group`
+memberspace (its skey a TID) under the account of whoever made it: they add
+and remove people, the member list is published as
+`com.atproto.memberspace.member` records, and someone added joins by writing
+`to.atpota.tracker.membership` (rkey `self`), because a PDS lists a space only
+once you have written into it. The alpha has no Leave. An Open Social group's
+space is `…hostedGroup` (skey `self`) under the group's own DID: a member who
+holds `space.create` adds the app (Add [App name] to this group), the group's
+admins decide who reads it, up to anyone, and the host keeps a copy
+(`SPACE_COPY.hostedLead`). The backend asks a group host only through
+`/groups/host`, and only the hosts in `GROUP_HOSTS` (opensocial.fyi when it is
+unset, none when it is `off`). The app never adds people to an Open Social
+group or deletes one, and never joins or leaves one: the group's own site does
+those. A challenge, its people and its standings work in both kinds; a
+group's board is put together from its members' repos through
+`/spaces/read`. The defaults this raised are D-26 to D-30.
+
 ## D-25 · What keeps the iOS port current
 
 The iOS app is specs only (`docs/ios/`), written from the web app as of
@@ -385,3 +410,128 @@ leave the specs alone; or update the spec branch in place.
 **Decision.** Refresh the specs on the working branch (owner, 2026-10-31):
 `docs/ios/` now lives on main's line, and a change to the web app that a spec
 describes updates that spec in the same change.
+
+---
+
+The five below came out of building P6.20 and P7.6 (2026-11-01). Each is
+what the code does now, chosen by Claude while building; none is the owner's
+decision yet, and the owner can change any of them.
+
+## D-26 · What a group closed to you does to your records and writes
+
+**Question.** A group can close to you: you were taken out, it was deleted or
+switched off, it stopped letting this app in, or it sits on a host this app
+doesn't know. What happens to what you wrote there, and to anything new?
+
+**Why it matters.** Your PDS still takes a write into the group's space, but
+nobody else will ever read it, so a change that looks saved goes nowhere. What
+you wrote there is still yours, and deleting it is the only tidying left.
+
+**Options.** (a) Let writes through as before. (b) Refuse new writes, keep the
+records, let deletions go. (c) Refuse deletions too. (d) Drop the records from
+this device.
+
+**Default (2026-11-01, pending the owner).** (b). The codes that close a group
+are `CLOSED_SPACE_CODES` (`src/constants/spaces.js`), learnt from a read this
+session, the refusal this device cached or the group host's word
+(`spaceStore#isSpaceClosed`). A new write into the group is refused before
+anything changes, with a toast ("This group was deleted. That change wasn’t
+saved."); one already queued stays in the outbox, held, until a read says the
+group is open again; a deletion still goes. The tracker's page says why in one
+line and keeps its controls in reach but switched off. Two things still work:
+Stop on a clock that was already running (the session stays on this device),
+and More's Delete. The group's page offers Delete what I wrote
+(`spaceStore#deleteMyData`, the alpha's `clearRecords`), which also discards
+what is queued for the group. History, the journal and the board's inspector
+hide an entry's Edit and Delete there, though the store would let that
+deletion through. Open: whether deletions should still go (c), and whether
+History should offer an entry's Delete in a closed group. Delete what I wrote
+across tabs is in `plan.md`.
+
+## D-27 · Opening a link into a group that isn't yours
+
+**Question.** A shared link can lead to a group's page, or to a tracker, a
+check-in or a challenge kept in a group. Should the app read it straight away?
+
+**Why it matters.** Reading a group means the backend asks the group's
+authority for a credential in your name, and a group host hears from your
+account, so opening a link tells whoever runs the group who you are.
+
+**Default (2026-11-01, pending the owner).** Ask first. For a group that is
+none of yours (not one you made, one your PDS lists, one the group host lists
+you in, or one you opened this session), the page shows "Open this group?"
+with the group's address and `SPACE_COPY.openUnknown` ("Opening it tells
+whoever runs the group who you are.") and reads nothing until Open it
+(`spaceStore#spaceLinkState` 'confirm', `screens/shared/SpaceLinkConfirm.jsx`).
+Open it holds for the rest of the session (`confirmSpaceLink`). On an account
+where private spaces don't work, the link says it can't be opened here and
+never asks. The other option is to read at once, as a public page does.
+
+## D-28 · Your records in a space this device can't read now
+
+**Question.** When a space's read fails, or is refused, what becomes of the
+trackers and entries this device already holds from it?
+
+**Why it matters.** A failed read is not an absence (architecture rule 9): an
+empty answer taken at its word would wipe someone's private trackers off the
+screen and out of the snapshot, and a closed group's records are what Delete
+what I wrote has to count.
+
+**Default (2026-11-01, pending the owner).** Keep them, marked `held`, and
+never say they are gone (`trackerStore#mergeSpaceData`, `heldCodeFor`):
+- the spaces check says no for the account (spaces off, the sign-in doesn't
+  cover them, the host doesn't serve them): kept, marked with that reason;
+- a space type this sign-in doesn't cover: not read at all, marked
+  `not-granted`;
+- a read that fails for now (a 5xx, a timeout, the network): kept, marked
+  `unreachable` ("May be out of date"), and the load stays partial for as long
+  as it lasts;
+- a read of your own records refused for good while the space is still in
+  your list (a closed group's code, or the alpha's `SpaceNotFound`): kept,
+  marked with the group's closed code (`unreachable` in your private space).
+  The load stays partial for the first two such loads in a row and takes the
+  refusal as its answer from the third (`SPACE_FAIL_LIMIT`), but the records
+  stay.
+
+Only a space that leaves your list of spaces takes its records with it. Open:
+whether records refused for good should go after some number of loads instead
+of staying for as long as the space is listed.
+
+## D-29 · Logging to a tracker in a group opened to anyone
+
+**Question.** An Open Social group's admins can open its space to anyone. What
+does that do to a tracker of yours already in it?
+
+**Why it matters.** "A private group" stops being true: anyone can read what
+you log there. The alpha still lets a member write into such a space.
+
+**Options.** (a) Keep taking your logs, and say plainly that they are public.
+(b) Refuse new writes into it, as for a closed group, and hold Log with the
+`hostedOpen` line.
+
+**Default (2026-11-01, pending the owner).** (a). A group opened to anyone is
+never offered as a place for a new tracker or challenge
+(`spaceStore#writableGroups` offers a group host's group only while it keeps
+it private). A tracker already there reads "Open to anyone" under Who can see
+it, its rows say "open to anyone", and the log sheet says "{name}’s group is
+open to anyone, so anyone can read this entry and its note." with
+`SPACE_COPY.notEncrypted` (`utils/trackerPageLog.js#privacyFor`).
+
+## D-30 · Asking a group host which groups you're in
+
+**Question.** Should the app ask a group host (opensocial.fyi) which of its
+groups you belong to?
+
+**Why it matters.** Each question is made with service auth your PDS mints,
+so the host learns your account. With the lookup off, the Open Social groups
+you belong to but have never used here don't show.
+
+**Options.** On by default; off by default; ask the first time Groups opens.
+
+**Default (2026-11-01, pending the owner).** Off on each device until you
+turn it on: Look them up on Groups and challenges, or "Look up my groups on
+opensocial.fyi" on Private spaces, each beside `SPACE_COPY.hostedLookUp`
+("This asks opensocial.fyi which groups you’re in."; `spaceStore#setHostedLookup`,
+kept per account on this device). While it is off the app asks a host only
+about a group your PDS already lists (you wrote into its space) or one whose
+link you chose to open (D-27).

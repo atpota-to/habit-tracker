@@ -2039,9 +2039,13 @@ struct SwiftUIWebAuthenticator: WebAuthenticator {
   never stored, never logged. `AuthSession` holds no "pending sign-in" that an opened URL
   could complete.
 - A custom callback scheme used only by `ASWebAuthenticationSession` does not need
-  `CFBundleURLTypes` **[?]**. Register it anyway only if deep links (`to.atpota.tracker://…`
-  from outside) are wanted (00 §7 C-15 registers none); then the app's `onOpenURL` router
-  must recognise the `oauth/callback` path and discard it before any other parsing (above).
+  `CFBundleURLTypes` **[?]**. Don't register it: 00 §7 C-15 registers no `CFBundleURLTypes`,
+  because the session intercepts its own scheme and a registered one would let any page or
+  other app open `to.atpota.tracker://…` URLs in this app (and another app can claim the same
+  scheme). Links into the app from outside are universal links, once I-7 adds them. Whatever
+  reaches the router anyway (through `onOpenURL`, a widget, control or notification URL, or a
+  universal link later), it discards an `oauth/callback` path before any other parsing
+  (above; C-15, C-41).
 - Concurrency: `WebAuthenticationSession` is a `@MainActor` struct. Call it from a MainActor
   `Task`; don't pass it into `@concurrent` code.
 
@@ -2342,7 +2346,9 @@ for new adoption" rather than deprecated (use the Swift `MetricManager`, iOS 27)
    `nonisolated` factories.
 6. Whether a GitHub-hosted `xcode-27` runner with 27.1 GA exists today.
 7. Whether the custom callback scheme for `ASWebAuthenticationSession` needs `CFBundleURLTypes`
-   (believed not), and which associated-domain service an `https` callback needs.
+   (believed not), whether a widget's or control's `to.atpota.tracker://…` URL still reaches
+   `onOpenURL` with the scheme unregistered (C-15), and which associated-domain service an
+   `https` callback needs.
 8. The `Contents.json` colour-set schema in §6.13 is from memory. Copy one Xcode writes.
 9. All SwiftUI snippets are signature-checked against DocC, but not compiled. The first
    Mac build is the real check. Snippets that use `.capsule` / `.ratio(_:)` / chart
@@ -2524,3 +2530,18 @@ authentication session returns completes a sign-in. Corrected: §6.9 wrote
 `login(_ handle:, returnTo:)`, now `login(_:returnTo:)` as 03 names it,
 and its note on registering the scheme said `tracker://…`, now
 `to.atpota.tracker://…` (C-15 registers none).
+
+### Pass 2 against this branch, 2026-11-01
+
+Checked against this branch (HEAD `5395742`) and 00 §7 C-15 and C-41 as pass
+2 left them. Nothing in this branch's web changes touches the toolchain.
+Corrected: §6.9 said to register the callback scheme "only if deep links
+(`to.atpota.tracker://…` from outside) are wanted", which read as an option
+C-15 doesn't give (it registers no `CFBundleURLTypes`). §6.9 now says not to
+register it and why, that links from outside are universal links once I-7
+adds them, and that the router still discards an `oauth/callback` path from
+whatever reaches it. §8 item 7 adds the check that a widget's or control's
+URL on the unregistered scheme still reaches `onOpenURL` (unverified). The
+spaces pass's other item here, "the Liquid Glass note on space surfaces"
+(§6.6), was a grep hit on SwiftUI's `Namespace` (`glassEffectID(_:in:)`),
+not on atproto spaces, so nothing in this file changes for them.

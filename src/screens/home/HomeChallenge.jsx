@@ -15,7 +15,7 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Button, Card, Icons, Loading, PrivacyNote, RowIcon, SkeletonRow, Standings } from '../../ui'
-import { SPACE_COPY } from '../../constants/spaces.js'
+import { SPACE_COPY, SPACE_TYPES } from '../../constants/spaces.js'
 import { supabase } from '../../services/supabase.js'
 import { useAuth } from '../../hooks/useAuth.js'
 import { useFriendsAppView } from '../../hooks/useFriendsAppView.js'
@@ -25,7 +25,7 @@ import { challengeSelfProgress, spaceOf, trackerByUri } from '../../state/tracke
 import { useSync } from '../../state/syncStore.js'
 import { groupRowFor, useSpaces } from '../../state/spaceStore.js'
 import { challengeLifecycle } from '../../utils/challenge.js'
-import { groupKindOf } from '../../utils/spaceUri.js'
+import { groupKindOf, parseSpaceUri } from '../../utils/spaceUri.js'
 import { hostedStandingsLead } from '../../utils/spacesView.js'
 import { challengeWindow, valueFormatter, whenText } from '../../utils/challengeView.js'
 import { challengeColor, fmtFor, rankOrder, rankedBoard, readingOf } from '../../utils/groups.js'
@@ -214,12 +214,17 @@ function RailChallenge({ picked, now, pendingAt, spaceNote = true, online = true
         // (spec 2.4), unless the screen already said it once. A group host's
         // group leads with its own words: its admins decide who reads it.
         <PrivacyNote kind="space" notEncrypted={SPACE_COPY.notEncrypted} className={s.challengeNote}>
-          {/* As the challenge's page says it (a group is never called a space). */}
+          {/* As the challenge's page says it (a group is never called a space).
+              Not a group: your own space's type declares no challenges, so only
+              a sign-in that opens every space reads one there, or in a space
+              of a type this build doesn't know; it says which. */}
           {groupKindOf(space) === 'hosted'
             ? hostedStandingsLead(groupRow)
             : groupKindOf(space)
               ? 'Only the group’s members can see these standings.'
-              : 'These standings are in a private space.'}
+              : parseSpaceUri(space)?.type === SPACE_TYPES.personal
+                ? 'These standings are in your private space.'
+                : 'These standings are in a private space.'}
         </PrivacyNote>
       )}
     </Card>

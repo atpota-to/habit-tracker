@@ -28,9 +28,9 @@ says so.
    (`backend/vercel.json` has no `crons` block, since a frequent one fails
    every deploy on Hobby; `docs/SETUP.md` §8). Each schedule row carries its next moment
    (`next_due_at`), so a run reads only the rows that are due (up to 200, six
-   at a time), decides each moment, claims the row (a version check, so
-   overlapping runs never send twice) and moves it on to its next moment, and
-   sends with `web-push` and the VAPID keys. To decide, it first asks the
+   at a time). For each it decides the moment, claims the row (a version check,
+   so overlapping runs never send twice), which moves it on to its next moment,
+   and sends with `web-push` and the VAPID keys. To decide, it first asks the
    user's PDS, best effort, whether the account is active
    (`com.atproto.sync.getRepoStatus`) and, at the same time, for the public
    check-ins record (deleted, paused, renamed or re-scheduled elsewhere wins
@@ -91,10 +91,9 @@ says so.
    subscription of the account (logout ends every session of the account
    already). A push service that answers 404 or 410 deletes its subscription.
    A deleted account's subscriptions and schedules go when the consumer purges
-   the account (`sql/025`'s `trackerapp_purge_accounts`, which deletes them
-   once `sql/024` is applied); until the consumer is deployed they stay, and
-   the run skips them as `inactive` whenever the PDS answers that it no longer
-   has the account.
+   the account (`sql/025`'s `trackerapp_purge_accounts`). Until the consumer is
+   deployed they stay, and the run skips them as `inactive` whenever the PDS
+   answers that it no longer has the account.
 
 ## The row's states
 

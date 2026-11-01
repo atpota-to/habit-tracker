@@ -85,6 +85,14 @@ div.body {
   }
 }
 
+/* Your challenges' line while your groups' listing is out: last in its card
+   on desktop, so it keeps the card's foot as the privacy note does. */
+@media (min-width: 1000px) {
+  .challengesShort {
+    margin-bottom: var(--s-3);
+  }
+}
+
 /* ---- Starting soon ---- */
 
 .soonTitle {

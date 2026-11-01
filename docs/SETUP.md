@@ -20,7 +20,7 @@ consumer runs.
 
 - [x] The code for all three runtimes is in this repo; deploy from `main`.
 - [x] SQL `001`, `002` and `010` to `014_social_graph_engagement.sql` are
-  applied to the shared atpota.to project (ref `zdzjtziydmwkxbzlkwxv`) (§1).
+  applied to the shared atpota.to project (ref `zdzjtziydmwkxbzlkwxv`; §1).
 - [ ] Apply the rest of the SQL in file-name order, through
   `025_review_fixes.sql` (§1).
 - [ ] Expose the `trackerapp` schema (Dashboard → Project Settings → API →
@@ -47,10 +47,12 @@ consumer runs.
 
 ## 1. Supabase
 
-Every migration is idempotent (safe to re-run) and creates its objects in the
-`trackerapp` schema (`CREATE SCHEMA IF NOT EXISTS trackerapp`), with the
-`trackerapp_` prefix kept on every name. Run them in file-name order: where two
-share a number (`014_*`, `017_*`) the alphabetical order works.
+Every migration creates its objects in the `trackerapp` schema (`CREATE
+SCHEMA IF NOT EXISTS trackerapp`), with the `trackerapp_` prefix kept on every
+name. Run them in file-name order (where two share a number, `014_*` and
+`017_*`, the alphabetical order works). Each is written to be re-run, but a
+re-run of an older one can put back what a later one replaced (see `025`
+below).
 
 | Migration | What it adds | Who can read it | On atpota.to |
 |---|---|---|---|
@@ -83,8 +85,8 @@ project before assuming either way.
 One migration for every SQL change the code review asked for. In order, it:
 
 1. narrows `trackerapp_supporters` for `anon` and `authenticated` to the
-   `did` and `status` columns of active rows (the badge); the handle and the
-   Stripe ids stay with the service role;
+   `did` and `status` columns of active rows (the badge); every other column
+   (the handle, the tier, the Stripe ids) stays with the service role;
 2. re-cuts `trackerapp_levels` (the same columns and weights, still mirroring
    `src/utils/leveling.js#XP`): entries count once per (tracker, day, `auto`)
    for every substrate, follows and likes once per subject, a milestone's
@@ -135,9 +137,10 @@ version:
 
 | Re-running | Undoes |
 |---|---|
-| `016` | the narrowed supporters read (its "Public read access" policy comes back, so lapsed rows show again) |
+| `016` | the narrowed supporters read: its "Public read access" policy comes back, so the lapsed rows' `did` and `status` show again |
 | `018`, `019`, `022`, `023` | the `trackerapp_levels` counting rules (`018` also `trackerapp_referrals`) |
 | `010`, `012`, `020`, `022` | the leaderboard: it is dropped and rebuilt without `score`, and the frontend's standings read fails |
+| `017_leveling.sql` | nothing: after `018` it stops with an error at its levels view (it lacks the later `referrals` column), and the view stays as it was |
 
 `trackerapp_feed_entries` is `SELECT e.*` over the entry table as it was when
 `025` ran: a later migration that adds a column to
@@ -235,11 +238,12 @@ be resolved` when the backend starts, and then no reminder read and no space
 read finds a `did:plc` account's PDS. `SPACES_ALLOW_INSECURE_HOSTS=true` lifts
 the rules outside production, for a local PLC.
 
-Tuning, rarely needed: `FRONTEND_SESSION_CACHE_TTL_MS` and
-`OAUTH_SESSION_CACHE_TTL_MS` (per-instance caches, 60 s each; a sign-out on
-another instance is honoured within that), `OAUTH_CALLBACK_REPLAY_TTL_MS` (5
-min) and `OAUTH_CALLBACK_REPLAY_WAIT_MS` (8 s) for a callback the browser asks
-for twice, and `USER_AGENT`.
+Tuning, rarely needed: `FRONTEND_SESSION_CACHE_TTL_MS` (60 s: how long an
+instance trusts a session token it checked, so a sign-out on another instance
+is honoured within that), `OAUTH_SESSION_CACHE_TTL_MS` (60 s, the restored
+OAuth sessions an instance keeps), `OAUTH_CALLBACK_REPLAY_TTL_MS` (5 min) and
+`OAUTH_CALLBACK_REPLAY_WAIT_MS` (8 s) for a callback the browser asks for
+twice, and `USER_AGENT`.
 
 **Function time limits** (`backend/vercel.json`): `api/oauth/proxy.js` runs up
 to 60 s and every other function up to 30 s (the `api/**/*.js` entry). The
@@ -290,11 +294,12 @@ npm run dev      # the frontend on http://localhost:3000
 OAuth needs the client metadata served over HTTPS at an address the PDS can
 fetch, so `client_id` can't be `localhost`. Two ways:
 
-- **Easiest:** deploy the backend once and point the local frontend at it
+- **Easiest:** deploy a backend and point the local frontend at it
   (`VITE_BACKEND_URL=https://<backend-domain>`, `VITE_USE_BACKEND_OAUTH=true`).
-  The backend returns a sign-in only to `FRONTEND_URL`'s origin, so for the
-  local frontend set `FRONTEND_URL=http://localhost:3000` on that deployment
-  (it takes one origin).
+  A backend returns a sign-in only to its one `FRONTEND_URL` origin, so use a
+  backend deployment of its own for this, with
+  `FRONTEND_URL=http://localhost:3000`: pointing the production one at
+  localhost breaks the deployed app's sign-in.
 - Or run the backend locally (`cd backend && npm run dev`, which is `vercel
   dev`) behind an HTTPS tunnel (`cloudflared`, `ngrok`) and set `BASE_URL`,
   `OAUTH_CLIENT_ID` and `OAUTH_REDIRECT_URI` to the tunnel's address.
@@ -542,8 +547,9 @@ account reads its DID document (from `PLC_URL`, or the `did:web` host), then
 asks its PDS whether the account is active (`com.atproto.sync.getRepoStatus`)
 and reads the public check-ins record, then the occurrence record. Every one
 of those requests keeps to the outbound host rules (§11), with 4 s and 1 MB
-each. A DID document that names a PDS the rules refuse gets no request, and
-its reminders still go out (couldn't ask never stops one). A deactivated,
+each. A PDS the rules refuse is never asked, and that account's reminders
+still go out, since a read that couldn't be made never stops one (so a
+check-in paused or deleted there isn't seen). A deactivated,
 taken-down or suspended account gets no reminder; its schedule stays and moves
 on, for when the account comes back.
 
@@ -770,10 +776,11 @@ through their OAuth session instead.
 restore the person's OAuth session with three tries, 800 ms and then 1600 ms
 apart. Still none after every try is `401 OAUTH_SESSION_MISSING`
 (`/oauth/session` answers 200 with `oauthSessionMissing: true`), and the app
-asks to sign in again. A try that couldn't tell (the session store failing, a
-timeout, the network, or the authorization server answering 5xx, 408 or 429
-during a refresh) is `503 VALIDATION_TRANSIENT_ERROR`: try again, never a
-sign-out. A wait that would leave under 2 s before the endpoint's own deadline
+asks to sign in again. (A session store read that fails for a moment looks
+like a miss, which is why there are three tries.) A try that couldn't tell (a
+timeout, the network, the authorization server answering 5xx, 408 or 429
+during a refresh, or an OAuth client that didn't initialize) is `503
+VALIDATION_TRANSIENT_ERROR`: try again, never a sign-out. A wait that would leave under 2 s before the endpoint's own deadline
 isn't started, and that answers the 503 too. The deadlines: the proxy 58 s,
 `/oauth/upload-blob` and `/groups/host` 25 s, `/spaces/read` 20 s;
 `/oauth/session` has none of its own.
@@ -808,7 +815,7 @@ reads a minute per backend instance. Signing out drops that instance's
 credentials for the account; another instance's end on their own.
 `docs/SPACES.md` has the request and answer shapes and the failure codes.
 
-**`/groups/host`** (30 s function, answers within 25 s). Only
+**`/groups/host`** (30 s function; its session restores have 25 s). Only
 `getActorGroups`, `getGroup` and `createSpace`, only to the hosts in
 `GROUP_HOSTS`, under the host rules, 60 calls a minute per person per
 instance. A host whose `/.well-known/did.json` can't be read fails alone; the

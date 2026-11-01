@@ -28,8 +28,10 @@ proposals in 12 §12.2 (Health), 13 §7.9 (Apple Health) and 13 §18
    sheet grants it, type by type, and only Settings can take it back.
    (b) For each tracker, **where its figures from Apple Health go**: *Only on
    this iPhone* (the default), or *Copied into the tracker*, which makes
-   them entries in the person's account: public data, or entries in a private
-   space with the not-encrypted sentence.
+   them entries in the person's account: public data, or entries in the
+   tracker's private space or group with the not-encrypted sentence (a
+   group of an Open Social host whose admins opened it to anyone says that
+   anyone can read them).
    (c) Whether **what the person logs** in that tracker is also saved into
    Apple Health.
 2. **Sensitive types never leave the device.** Reproductive health
@@ -142,12 +144,20 @@ Rules that keep them separate:
 |---|---|---|---|
 | **Only on this iPhone** (default) | any read link | `Only on this iPhone` / `The app shows them here and never sends them anywhere.` badge `Default` | Nothing. The overlay, on this device |
 | **Copied into the tracker, public repo** | the tracker is in the person's public repo (Public or Off your profile) | `Copied into the tracker` / `Each day’s {steps} becomes an entry in the tracker. Entries are public data, kept off your profile and the feed.` | `auto: true` entries, **`visibility: "unlisted"`** whatever the tracker's own visibility (I-44) |
-| **Copied into the tracker, in a space** | the tracker is in a private space | `Copied into the tracker` / `Each day’s {steps} becomes an entry in the tracker, in its private space. {SpaceCopy.notEncrypted}` | `auto: true` entries in the space (C-28 leak rule unchanged) |
+| **Copied into the tracker, in a space** | the tracker is in your private space, or in a group (`HealthRepo` `.personalSpace`, `.groupSpace` for a group this app made, `.hostedGroup` for the app's space in an Open Social group, `.openGroup` once that group's admins opened it to anyone) | `Copied into the tracker` / `Each day’s {steps} becomes an entry in the tracker, {in its place}. {SpaceCopy.notEncrypted}`, where `{in its place}` is `in its private space`, `in its private group`, `in its group`, or `in its group, which anyone can read` (`HealthWords.inPlace(repo)`) | `auto: true` entries in the space (C-28 leak rule unchanged); none while its group is closed to you (§9.4 `groupClosed`) |
 
 A tracker's repo is fixed at create, so one tracker only ever offers two of
 the three: *Only on this iPhone* and the *Copied into the tracker* that
 matches its repo. New tracker offers whichever matches the step-4 choice
-(§3.2). For event presets (workouts, mindful sessions) the description says
+(§3.2). Its `HealthRepo` is read from the tracker each time (2026-11-01): no
+space → `.publicRepo`; your private space (`SpaceURI.groupKindOf` nil) →
+`.personalSpace`; a group this app made (`.own`) → `.groupSpace`; the app's
+space in an Open Social group (`.hosted`) → `.hostedGroup`, or `.openGroup`
+when the spaces store's row for it says `isOpen` (an unknown row reads as
+private, as the web's words do, `spacesView#trackerVisibility`). A group's
+admins can open it to anyone after this device agreed to copy: the receipt's
+repo then differs, so copying holds (`repoChanged`, P22) until the person
+confirms again with the open words. For event presets (workouts, mindful sessions) the description says
 `Each {workout} becomes an entry…` instead of `Each day’s {…}`.
 
 Why copied entries are always written Off your profile: the feed and
@@ -400,7 +410,7 @@ compatible tracker card, from its `HealthLinkState`:
 
 | Tracker's state | The card |
 |---|---|
-| Reads, everyday, active here, figures device-only | Description adds ` Its figures from Apple Health stay on this iPhone, so they count only once you copy them in.` A `Checkbox` inside the card, **off**: label `Copy my {steps} into {Steps}`, description public challenge `Each day’s {steps} from {1 November} becomes public data, like an unlisted link.`; group challenge `Each day’s {steps} from {1 November} goes into the group’s space.` While it is the chosen card and unticked, Join is disabled and the foot's reason (announced) reads `Tick “Copy my {steps}” to count {Steps}, or pick a new tracker.` |
+| Reads, everyday, active here, figures device-only | Description adds ` Its figures from Apple Health stay on this iPhone, so they count only once you copy them in.` A `Checkbox` inside the card, **off**: label `Copy my {steps} into {Steps}`, description public challenge `Each day’s {steps} from {1 November} becomes public data, like an unlisted link.`; group challenge `Each day’s {steps} from {1 November} goes into the group.` (a group opened to anyone: `Each day’s {steps} from {1 November} goes into the group, which anyone can read.`) While it is the chosen card and unticked, Join is disabled and the foot's reason (announced) reads `Tick “Copy my {steps}” to count {Steps}, or pick a new tracker.` |
 | Reads, everyday, already copying (`copyingHere`) | Unchanged (13's words) |
 | Linked on another device, or no Apple Health here | Disabled: `It fills in from Apple Health on another device. Join from there, or pick a new tracker.` |
 | Apple Health would ask again here (`needsAccess`) | Disabled: `Apple Health needs to ask this iPhone again. Do that in {Steps}’s settings, or pick a new tracker.` |
@@ -586,8 +596,8 @@ record's `publishFrom` (copying was turned off and on again since, §9.4).
 | Part | Public repo | In a space |
 |---|---|---|
 | Title | `Copy your {water} into {Water}?` | same |
-| Message | `From today, each day’s {water} from Apple Health becomes an entry in {Water}. Entries are public data: any app can read them, though they stay off your profile and the feed.` | `From today, each day’s {water} from Apple Health becomes an entry in {Water}, in your private space.` / `…, in the {Runners} group’s space.` |
-| Privacy note | (the message is the sentence) | `PrivacyNote(kind: .space(notEncrypted: SpaceCopy.notEncrypted))`: `Only you can ask for it.` / `Only the group’s members can ask for it.`, then the not-encrypted sentence |
+| Message | `From today, each day’s {water} from Apple Health becomes an entry in {Water}. Entries are public data: any app can read them, though they stay off your profile and the feed.` | `From today, each day’s {water} from Apple Health becomes an entry in {Water}, in your private space.` / `…, in the {Runners} group.` (either kind of group; never "the group’s space") |
+| Privacy note | (the message is the sentence) | `PrivacyNote(kind: .space(notEncrypted: SpaceCopy.notEncrypted))`: `Only you can ask for it.` / a group this app made `Only the group’s members can ask for it.` / an Open Social group `Only the people its admins let in can ask for it.` / one its admins opened to anyone `Its group is open to anyone, so anyone can read it.`, then the not-encrypted sentence (who can ask follows the web's `trackerPageLog.js#privacyFor`) |
 | Take-over message | `{Water}’s figures are copied into your account from another device. From now on this iPhone copies them too.` + the public sentence | the same with the space sentence |
 | Body (only when this device shows earlier days) | checkbox, **off**: `Also copy the {214} days already here` / `From {12 Mar}. Left off, copying starts today.` (ticked: the consent's `copyPast: true`, `pastFrom` = that first day) | same |
 | Foot | `Keep on this iPhone` (secondary) / `Copy them` (primary) | same |
@@ -617,7 +627,7 @@ Title `Apple Health asks next`. Lines, in order, each only when it applies:
 | Read | `It asks whether this app may read your {water}. The app reads it only to fill in {Water}.` First run, several: `It asks whether this app may read your {steps, sleep and weight}. The app reads them only to fill in those trackers.` |
 | Save | read too: `It also asks whether the app may save what you log in {Water}.`; save only: `It asks whether this app may save what you log in {Water}.` |
 | History **[27]** (read) | `It may then ask how much history to share. The tracker fills in only as far back as you allow.` |
-| Where (the screen's privacy sentence; read) | device: `What the app reads stays on this iPhone.`; copied, public: `Each day’s {water} is copied into {Water} as public data.`; copied, space: `Each day’s {water} is copied into {Water}, in its private space.` followed by `SpaceCopy.notEncrypted` |
+| Where (the screen's privacy sentence; read) | device: `What the app reads stays on this iPhone.`; copied, public: `Each day’s {water} is copied into {Water} as public data.`; copied, space: `Each day’s {water} is copied into {Water}, {in its place}.` (§2.2's `HealthWords.inPlace(repo)`: `in its private space`, `in its private group`, `in its group`, `in its group, which anyone can read`) followed by `SpaceCopy.notEncrypted` |
 | Later | `You can change what the app does in the tracker’s settings, and what Apple Health allows in Settings › Privacy & Security › Health.` (first run: `in each tracker’s settings`) |
 
 Foot: `Continue` (primary, full; accessibility hint `Opens Apple Health’s
@@ -690,7 +700,7 @@ only copying) skips the outcome and toasts `Saved.` or the stop toast.
 |---|---|---|---|
 | Not linked, can link | `Apple Health` · `Not used` | | `Use Apple Health` → the sheet |
 | Not linked, unit cannot map (water in glasses, coffee in cups: caffeine is mg) | `Apple Health` · `Not used` | `Apple Health counts {water} in mL or fl oz, not {glasses}. A new tracker from Apple Health can use it.` | `New tracker from Apple Health` → New tracker, `kind: .health` |
-| Active here | `Fills in from Apple Health` · `{Water}` / `Off`; `Saves to Apple Health` · `On` / `Off` / `Not allowed`; reading: `Its figures` · `Only on this iPhone` / `Copied in since {12 Oct}`; limited: `History` · `From {21 Sep}` | sensitive locks as §4.2; `Not allowed`: `Apple Health doesn’t allow saving {water}. To allow it, go to Settings › Privacy & Security › Health.`; limited: `Earlier days stay blank. To share more, go to Settings › Privacy & Security › Health.`; nothing yet: the §4.7 note; copied, public: `PrivacyNote(kind: .offProfile)` `Copied figures are public data, like an unlisted link.`; copied, space: `PrivacyNote(kind: .space(notEncrypted:))` `Only members can ask for them.` + `notEncrypted` | `Change it` → the sheet with the current choice; `Stop using Apple Health` → §4.3 |
+| Active here | `Fills in from Apple Health` · `{Water}` / `Off`; `Saves to Apple Health` · `On` / `Off` / `Not allowed`; reading: `Its figures` · `Only on this iPhone` / `Copied in since {12 Oct}`; limited: `History` · `From {21 Sep}` | sensitive locks as §4.2; `Not allowed`: `Apple Health doesn’t allow saving {water}. To allow it, go to Settings › Privacy & Security › Health.`; limited: `Earlier days stay blank. To share more, go to Settings › Privacy & Security › Health.`; nothing yet: the §4.7 note; copied, public: `PrivacyNote(kind: .offProfile)` `Copied figures are public data, like an unlisted link.`; copied, space: `PrivacyNote(kind: .space(notEncrypted:))` your private space `Only you can ask for them.`, a group this app made `Only members can ask for them.`, an Open Social group `Only the people its admins let in can ask for them.`, opened to anyone `Anyone can read them.`, each + `notEncrypted`; its group closed to you: the tracker page's lock line (`SpacesView.closedLockOf(t).line`, 12 §7.4: `…so you can’t log to it or edit it.`) in place of the notes, and copying holds (§9.4 `groupClosed`) | `Change it` → the sheet with the current choice; `Stop using Apple Health` → §4.3 |
 | Active here, copying held (the record copies, this device has no receipt or an older one) | as active, `Its figures` · `Copied in from another device` | `On this iPhone they show here only.` | `Copy from this iPhone too` → §4.4 (take-over words); `Change it`; `Stop using Apple Health` |
 | Needs access here (reinstall, a new type, Apple Health would ask) | `Apple Health` · `Needs to ask again` | `Apple Health needs to ask this iPhone again before {Water} can fill in here.` | `Use Apple Health again` → explainer → sheet → outcome |
 | Linked elsewhere | §3.7 | §3.7 | `Use Apple Health on this iPhone` |
@@ -739,14 +749,16 @@ section a surface panel (13 §16.3's pattern). Owner of `HealthReview`
 alone `Saves what you log`), the figures part `Only on this iPhone` /
 `Copied into the tracker` / `Copied in from another device`, and a status
 when one applies: `Needs to ask again`, `Saving not allowed`, `Paused while
-archived`.
+archived`, and for `groupClosed` the tracker's row words from the web
+(`SpacesView.heldRowOf(t)`: `Its group isn’t open to you`, `Its group was
+deleted`, `Its group is switched off`, `Its group can’t be opened here`).
 
 The disclosure's facts (Apple: "You must clearly disclose to the user how
 you and your app will use their HealthKit data"; kept behind a disclosure so
 the screen itself stays to what changes what you do):
 
 1. `It reads only the types you link to a tracker, and only to fill that tracker in.`
-2. `What it reads stays on this iPhone unless you copy a tracker’s figures in. Copied figures are public data, or stay in the tracker’s private space.` + `SpaceCopy.notEncrypted` (where spaces are supported; without spaces the sentence ends at `public data.`)
+2. `What it reads stays on this iPhone unless you copy a tracker’s figures in. Copied figures are public data, or stay in the tracker’s private space or group.` + `SpaceCopy.notEncrypted` (where spaces are supported; without spaces the sentence ends at `public data.`)
 3. `Reproductive health, state of mind, heart and blood pressure readings and alcohol never leave this iPhone.`
 4. `It saves to Apple Health only what you log, never a figure it worked out.`
 5. `It never uses Apple Health data for ads or marketing, never sells it, and shares it only as you choose here.`
@@ -903,8 +915,9 @@ the file: `UserDefaults` is backed up.
 
 - Keyed by tracker AT-URI, so two accounts on one device never mix.
   Sign-out removes the keys whose **record DID** is the signed-out DID,
-  read with `SpaceURI` (01): a tracker in a group space has the space
-  owner as the URI's authority and the member's DID in its `{did}` segment
+  read with `SpaceURI` (01): a tracker in a group has the space's
+  authority as the URI's authority (the person who made the group, or an
+  Open Social group's own DID) and the member's DID in its `{did}` segment
   (`at://{owner}/space/{type}/{skey}/{did}/{collection}/{rkey}`), so
   matching the authority would drop another account's links and keep this
   one's.
@@ -988,7 +1001,12 @@ public protocol HealthAccess: Sendable {
 
 // Util/Health/HealthConsent.swift (owner 25)
 public enum HealthWhere: String, Sendable, Hashable, Codable { case device, tracker }
-public enum HealthRepo: String, Sendable, Hashable, Codable { case publicRepo, personalSpace, groupSpace }
+public enum HealthRepo: String, Sendable, Hashable, Codable {
+    case publicRepo, personalSpace
+    case groupSpace       // a group this app made (SpaceURI.groupKindOf == .own)
+    case hostedGroup      // the app's space in an Open Social group, private (2026-11-01)
+    case openGroup        // the same, once its admins opened it to anyone (the group row's isOpen) (2026-11-01)
+}
 public enum ConsentOrigin: String, Sendable, Hashable, Codable { case newTracker, settings, takeOver, challengeJoin, firstRun }
 public struct HealthChoice: Sendable, Hashable, Codable {
     public var preset: String; public var read: Bool; public var save: Bool
@@ -1052,6 +1070,7 @@ public enum HealthRequestStatus: String, Sendable, Hashable { case shouldRequest
 public enum HealthSaveStatus: String, Sendable, Hashable { case notApplicable, notDetermined, denied, allowed }
 public struct HealthTrackerFacts: Sendable, Hashable {
     public var uri: String; public var exists: Bool; public var archived: Bool; public var repo: HealthRepo
+    public var closed: Bool              // its group is closed to you: SpacesView.closedLockOf(t) != nil (2026-11-01)
     public var hasManualEntries: Bool; public var copiedCount: Int
     public init(…)
 }
@@ -1062,7 +1081,8 @@ public struct HealthDeviceFacts: Sendable, Hashable {
 }
 public enum HoldReason: String, Sendable, Hashable, CaseIterable {
     case notLinked, noRead, noSave, unavailable, notSyncedHere, archived, sensitive, copyingOff,
-         deviceOnly, noConsentHere, staleConsent, repoChanged, beforeFrom, derived, needsAccess, notAllowed }
+         deviceOnly, noConsentHere, staleConsent, repoChanged, beforeFrom, derived, needsAccess, notAllowed,
+         groupClosed }   // groupClosed added 2026-11-01
 public enum PublishMode: String, Sendable, Hashable { case forward, copyPast }
 public enum ReadDecision: Sendable, Hashable { case read(toOutbox: Bool), skip(HoldReason) }
 public enum SaveDecision: Sendable, Hashable { case save, hold(HoldReason) }
@@ -1133,7 +1153,8 @@ public enum HealthJoinConsent {
         public var descriptionSuffix: String?; public var checkbox: CheckboxWords?
         public var disabledReason: String?; public var blocker: String? }
     public static func card(state: HealthLinkState, preset: HealthPreset, trackerName: String, challengeStart: String?,
-                            today: String, isGroup: Bool, device: DeviceWord, words: DateWords) -> Card
+                            today: String, isGroup: Bool, groupOpen: Bool = false,   // groupOpen: 2026-11-01
+                            device: DeviceWord, words: DateWords) -> Card
     public static func consent(challengeStart: String?, today: String, repo: HealthRepo, now: Date) -> CopyConsent
 }
 
@@ -1152,6 +1173,7 @@ public enum HealthWords {
     public static let consentVersion = 1
     // one function per table row of §2–§8, e.g.
     public static func copyCard(_ p: HealthPreset, repo: HealthRepo) -> String
+    public static func inPlace(_ repo: HealthRepo) -> String      // "in its private space" / "in its private group" / "in its group" / "in its group, which anyone can read"; "" for publicRepo
     public static func copyConfirm(_ p: HealthPreset, tracker: String, repo: HealthRepo, groupName: String?, takeOver: Bool) -> (title: String, message: String)
     public static func explainer(_ ps: [HealthPreset], trackers: [String], read: Bool, save: Bool, where: HealthWhere, repo: HealthRepo, firstRun: Bool, _ c: Context) -> [String]
     public static func nothingYet(_ p: HealthPreset) -> String
@@ -1168,7 +1190,10 @@ public enum HealthWords {
 vectors test):
 
 `publish`: no link → `notLinked`; direction `write` → `noRead`; tracker
-missing → `notLinked`; archived → `archived`; tier sensitive or source
+missing → `notLinked`; archived → `archived`; its group closed to you
+(`facts.closed`) → `groupClosed` (the store refuses every put there, the
+web's `CLOSED_REFUSAL`, so the reconciler enqueues nothing rather than a
+refusal and a toast a day); tier sensitive or source
 `device` → `sensitive`; `!flags.copying` → `copyingOff`; `link.publish !=
 true` → `deviceOnly`; `entry?.syncHere != true` → `notSyncedHere`; no
 `receipt.copy` → `noConsentHere`; `copy.wordsVersion <
@@ -1279,6 +1304,8 @@ publish: true, publishFrom: "2026-10-20"}`, source `record`, tracker
 | P11 | `flags.copying = false` | `.hold(.copyingOff)` |
 | P12 | tracker archived | `.hold(.archived)` |
 | P13 | `copy.repo = personalSpace` | `.hold(.repoChanged)` |
+| P21 (2026-11-01) | tracker `repo = groupSpace`, `closed = true` (held `deleted`) | `.hold(.groupClosed)` (before `sensitive`) |
+| P22 (2026-11-01) | `copy.repo = hostedGroup`, tracker `repo = openGroup` (its admins opened it since) | `.hold(.repoChanged)`: copying stops until this device confirms again with the open words |
 | P14 | direction `write` | `.hold(.noRead)` |
 | P15 | link `nil` | `.hold(.notLinked)` |
 | P16 | direction `both`, day `2026-10-21` | `.publish(backfill: false)` |
@@ -1342,6 +1369,7 @@ here, status `allowed`, `isAuto: false`)
 |---|---|---|
 | W1 | `copyCard(steps, .publicRepo)` | `Each day’s steps becomes an entry in the tracker. Entries are public data, kept off your profile and the feed.` |
 | W2 | `copyCard(workouts, .personalSpace)` | `Each workout becomes an entry in the tracker, in its private space.` (the view appends `SpaceCopy.notEncrypted`) |
+| W2b (2026-11-01) | `copyCard(steps, .groupSpace)` / `.hostedGroup` / `.openGroup` | `Each day’s steps becomes an entry in the tracker, in its private group.` / `…, in its group.` / `…, in its group, which anyone can read.` |
 | W3 | `copyConfirm(water, "Water", .publicRepo, nil, takeOver: false)` | title `Copy your water into Water?`, message `From today, each day’s water from Apple Health becomes an entry in Water. Entries are public data: any app can read them, though they stay off your profile and the feed.` |
 | W4 | `explainer([steps, sleep, weight], firstRun: true, read, device)` | `["It asks whether this app may read your steps, sleep and weight. The app reads them only to fill in those trackers.", "It may then ask how much history to share. The tracker fills in only as far back as you allow.", "What the app reads stays on this iPhone.", "You can change what the app does in each tracker’s settings, and what Apple Health allows in Settings › Privacy & Security › Health."]` |
 | W5 | `nothingYet(water)` | `Nothing from Apple Health yet. If you expected some, check that this app may read water in Settings › Privacy & Security › Health.` |
@@ -1352,7 +1380,7 @@ here, status `allowed`, `isAuto: false`)
 | W10 | `settingsValue(linkedCount: 1)` / `3` / `0` / `nil` | `1 tracker` / `3 trackers` / `Not used` / `nil` |
 | W11 | `HealthJoinConsent.card(device-only steps, "Steps", start "2026-11-01", group: false)` | suffix ` Its figures from Apple Health stay on this iPhone, so they count only once you copy them in.`; checkbox `Copy my steps into Steps` / `Each day’s steps from November 1 becomes public data, like an unlisted link.` (`.dayMonthLong`, `en_US` `MMMM d`); blocker `Tick “Copy my steps” to count Steps, or pick a new tracker.` |
 | W12 | `HealthJoinConsent.consent(challengeStart: "2026-10-01", today: "2026-10-20", …)` / `challengeStart: "2026-11-01"` / `nil` | `from: "2026-10-20"`, `copyPast: true`, `pastFrom: "2026-10-01"`, `origin: challengeJoin` / `from: "2026-11-01"`, `copyPast: false`, `pastFrom: nil` / `from: "2026-10-20"`, `copyPast: false` |
-| W13 | every string `HealthWords` produces for every preset and state | contains no `!`, no em dash, no `HealthKit`, no `encrypt` (the not-encrypted sentence is appended by views, never produced here), and `private` only in `private space` |
+| W13 | every string `HealthWords` produces for every preset and state | contains no `!`, no em dash, no `HealthKit`, no `encrypt` (the not-encrypted sentence is appended by views, never produced here), and `private` only in `private space` or `private group`; never `group’s space` |
 
 **Device state**
 
@@ -2172,3 +2200,38 @@ filters on `visibility = 'public'` and drops `backfill`; `TEMPLATE_KEYS`
 carries no `health`; `leveling.js` changed only in comments and the
 optional `now`. Corrected one contradiction in the entry above (§2.4's
 caveat said both replaced and "already gone").
+
+### Pass 2 against this branch, 2026-11-01
+
+Checked against this branch (HEAD `5395742`): the three space types and
+`groupKindOf` (`src/utils/spaceUri.js`, `src/constants/spaces.js`,
+`SPACE_COPY.notEncrypted` unchanged at :127-128), the closed groups
+(`spacesView.js#closedLockOf` :1086, `heldRowWords` :1063, `heldRowOf`
+:1115, `trackerVisibility` :583; `trackerStore.js#CLOSED_REFUSAL` :2564 and
+the put backstop :2587-2593), who can ask in each place
+(`trackerPageLog.js#privacyFor`, :295-306), and the rule that a user-facing
+word never calls a group a space (CLAUDE.md Privacy; design §7). Only what
+the alpha and the groups changed:
+
+- Where copied figures go now has four space places (`HealthRepo` gains
+  `hostedGroup` and `openGroup`; `groupSpace` is a group this app made),
+  each with its own words (`HealthWords.inPlace`, §2.2, §4.5, W2b) and its
+  own who-can-ask note (§4.4, §5.2), following the web's `privacyFor`.
+  New copy for the owner's sign-off: `in its private group`, `in its
+  group`, `in its group, which anyone can read`, `Only the people its
+  admins let in can ask for it.`/`…them.`, `Its group is open to anyone, so
+  anyone can read it.`, `Anyone can read them.`, and the join box's `goes
+  into the group.`/`…, which anyone can read.`.
+- Never "the group’s space": §3.5's join box and §4.4's message said it;
+  both now say "the group". W13 checks it.
+- A group closed to you holds copying (`HoldReason.groupClosed`,
+  `HealthTrackerFacts.closed`, gate order after `archived`, P21), since the
+  store refuses every put there; the settings section shows the tracker
+  page's lock line, and the review line the web's row words.
+- A group its host's admins open to anyone after this device agreed holds
+  copying until it confirms again (`repoChanged`, P22).
+- §9.2: a group URI's authority is the group's maker or, for an Open
+  Social group, the group's own DID; removal still goes by the record DID
+  (D5 unchanged).
+- Sensitive types, the not-encrypted sentence and every other rule are
+  unchanged. None of the new vectors were run (no Swift toolchain here).

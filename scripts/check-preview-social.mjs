@@ -2581,5 +2581,92 @@ await check('the account’s own host answers its repo head, and the head moves 
   ok(/didDoc: accountDidDoc\(fixture, SOCIAL_PDS\)/.test(shoot) && /ownHeadAnswer\(u, \{ pds: SOCIAL_PDS/.test(shoot), 'the fake BFF’s describeRepo and the external route use them')
 })
 
+// Wave 6c G5: a full-page shot (--full, the wide size) without Playwright's
+// fullPage, whose capture resizes the page for a moment and fires a
+// (max-width: 999px) change even at 1440 wide, so a screen that follows the
+// breakpoint remounted mid-shot ("A member" for Rowan and Imani on a wide
+// group page). shoot.mjs#fullShot makes the viewport as tall as the page at
+// its own width, settles, shoots the viewport and puts it back: in a bare
+// page, no breakpoint change, the whole height in the PNG, the viewport
+// restored, and a page that grows as it lengthens shot whole.
+{
+  const shoot = readFileSync(fileURLToPath(new URL('./preview/shoot.mjs', import.meta.url)), 'utf8')
+  await check('wave 6c G5: no shot uses Playwright’s fullPage; both go through fullShot', () => {
+    ok(!/page\.screenshot\(\{[^}]*fullPage/.test(shoot), 'page.screenshot is never asked for fullPage')
+    eq((shoot.match(/await fullShot\(page, file, \{/g) || []).length, 2, 'the shot and the failed shot')
+    ok(/settle: async \(\) => \{\s*await waitQuiet\(activity\)/.test(shoot), 'the shot settles again at its new height')
+    // verify:g: fullShot measures the page with page.evaluate, which a page
+    // mid navigation can't answer; Playwright's fullPage didn't need the
+    // page's script, so the failed shot falls back to the viewport as it is.
+    ok(/await fullShot\(page, file, \{ full: opts\.full \|\| !!size\.fullPage, viewport: size\.viewport \}\)\.catch\(\(\) => page\.screenshot\(\{ path: file \}\)\.catch\(\(\) => \{\}\)\)/.test(shoot), 'a failed shot the page can’t be measured for is still a viewport shot')
+  })
+  const m = /async function fullShot\([\s\S]*?\n\}\n(?=\/\/ FULL_SHOT_END)/.exec(shoot)
+  const chromium = m ? await loadChromium() : null
+  let browser = null
+  try {
+    browser = chromium && (await chromium.launch())
+  } catch (e) {
+    console.log(`skip  wave 6c G5 in a browser (no browser: ${String(e?.message || e).split('\n')[0]})`)
+  }
+  if (!m) {
+    await check('wave 6c G5: shoot.mjs#fullShot shoots a tall page at the viewport’s width', () => {
+      throw new Error('shoot.mjs has no fullShot (between its function and // FULL_SHOT_END)')
+    })
+  } else if (!chromium) console.log('skip  wave 6c G5 in a browser (playwright not found)')
+  if (browser && m) {
+    const fullShot = new Function(`return (${m[0]})`)()
+    const { mkdtempSync, rmSync } = await import('node:fs')
+    const { tmpdir } = await import('node:os')
+    const { join } = await import('node:path')
+    const dir = mkdtempSync(join(tmpdir(), 'full-shot-'))
+    // A PNG's own size, from its IHDR.
+    const pngSize = (file) => {
+      const b = readFileSync(file)
+      return { width: b.readUInt32BE(16), height: b.readUInt32BE(20) }
+    }
+    const viewport = { width: 1440, height: 960 }
+    const page = async (body) => {
+      const p = await browser.newPage({ viewport, deviceScaleFactor: 1 })
+      await p.setContent(`<!doctype html><style>html,body{margin:0}</style><body>${body}<script>
+window.__media = 0; window.__resizes = 0
+matchMedia('(max-width: 999px)').addEventListener('change', () => window.__media++)
+addEventListener('resize', () => window.__resizes++)
+</script></body>`)
+      return p
+    }
+    try {
+      await check('wave 6c G5: fullShot shoots a tall page whole with no breakpoint change, then puts the viewport back', async () => {
+        const p = await page('<div style="height:3000px;background:linear-gradient(#fff,#000)"></div>')
+        let settled = 0
+        const file = join(dir, 'tall.png')
+        await fullShot(p, file, { full: true, viewport, settle: async () => settled++ })
+        eq(await p.evaluate(() => window.__media), 0, 'no (max-width: 999px) change')
+        eq(pngSize(file), { width: 1440, height: 3000 }, 'the whole height, at the viewport’s width')
+        eq(p.viewportSize(), viewport, 'the viewport is back')
+        ok(settled >= 1, 'it settled at the new height')
+        await p.close()
+      })
+      await check('wave 6c G5: a page that grows as the viewport lengthens is measured again; a short page or full off is the viewport', async () => {
+        // min-height in vh plus a footer: each taller viewport makes it taller still, once more is enough to hold the footer.
+        const p = await page('<div style="min-height:150vh"></div><footer style="height:200px"></footer>')
+        const file = join(dir, 'grows.png')
+        await fullShot(p, file, { full: true, viewport })
+        ok(pngSize(file).height > 960 * 1.5 + 200, `measured again after the first pass (${pngSize(file).height}px)`)
+        eq(p.viewportSize(), viewport, 'the viewport is back')
+        await p.close()
+        const q = await page('<div style="height:400px"></div>')
+        await fullShot(q, join(dir, 'short.png'), { full: true, viewport })
+        eq(pngSize(join(dir, 'short.png')), { width: 1440, height: 960 }, 'a short page: the viewport')
+        await fullShot(q, join(dir, 'plain.png'), { full: false, viewport })
+        eq(await q.evaluate(() => window.__resizes), 0, 'and nothing resized')
+        await q.close()
+      })
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+      await browser.close()
+    }
+  }
+}
+
 console.log(`\ncheck-preview-social: ${passed} passed${gaps ? `, ${gaps} known gap(s) against the artboards (README "Known gaps")` : ''}${failed ? `, ${failed} failed` : ''}`)
 process.exit(failed ? 1 : 0)

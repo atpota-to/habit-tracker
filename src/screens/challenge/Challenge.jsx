@@ -633,7 +633,9 @@ function Page({ challenge }) {
   // A group this app made: its owner adds people, anyone else passes its
   // link on; a group host's group: nobody here (its admins run it).
   const invite = inviteMode(space, myDid)
-  const canInvite = !signedOut && (space ? !!invite : phase !== 'ended' && (joined || owner))
+  // A group closed to you takes no one new: no Invite, and no Join below
+  // (the standings and the notes say why).
+  const canInvite = !signedOut && !closed && (space ? !!invite : phase !== 'ended' && (joined || owner))
   const counted = !notInvited(challenge, myDid)
   const open = joinable(v, now)
 
@@ -645,7 +647,7 @@ function Page({ challenge }) {
     act = mainAction(tracker, store.entriesByTracker[tracker.uri] || [], running, { ctx, now })
   }
   const main = act.main
-  const join = !signedOut && !placeUnknown && open && counted && (!joined ? 'join' : trackerGone ? 'again' : null)
+  const join = !signedOut && !placeUnknown && !closed && open && counted && (!joined ? 'join' : trackerGone ? 'again' : null)
   const name = tracker?.value?.name || 'Your tracker'
   // Your challenges didn't load: the foot offers the store's Try again instead
   // of Join (signed out the store never loads, so nothing here waits on it).
@@ -731,7 +733,7 @@ function Page({ challenge }) {
   // (once your challenges are known: you may be in it already).
   useEffect(() => {
     if (placeUnknown || signedOut) return
-    if (location.state?.join && !joined && joinable(v, now) && counted) {
+    if (location.state?.join && !joined && !closed && joinable(v, now) && counted) {
       setJoinOpen(true)
       navigate(`${location.pathname}${location.search}`, { replace: true, state: keepVisit(location, { ...location.state, join: false }) })
     }
@@ -890,7 +892,7 @@ function Page({ challenge }) {
   // The people in it (and whoever made it) leave notes; anyone else reads
   // them (a visitor with no line: the public bar is the way in).
   const canNote = !signedOut && (joined || owner)
-  const noteLine = !canNote && !signedOut && !placeUnknown && open && counted ? 'Join it to add a note.' : ''
+  const noteLine = !canNote && !signedOut && !placeUnknown && !closed && open && counted ? 'Join it to add a note.' : ''
 
   return (
     // Signed out on a phone the page doesn't fill the screen: the public bar's foot follows it.

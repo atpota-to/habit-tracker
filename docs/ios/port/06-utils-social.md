@@ -114,19 +114,18 @@ unmarked rows ran with the default `en-US` locale. Swift tests pin
    unescaped and writes `%20`).
 4. **Date-only ISO strings parse as UTC midnight; date-times without an offset
    parse as local.** `new Date('2026-10-18')` is `2026-10-18T00:00:00Z`;
-   `new Date('2026-10-18T12:00:00')` is local noon. `challenge.challengeLifecycle`,
-   `challengeView.fmtDate`, `friendsGroups` sort keys and `Date.parse` calls go
-   through `JSDate.parse` (01-model), which must implement exactly this. In New
-   York, `fmtDate('2026-10-01')` prints `Sep 30`.
-5. **There are two challenge lifecycles and both are used.**
-   `Challenge.lifecycle` (`challenge.js`) compares **instants** (`now < start`,
-   `now > end`, the stored datetimes as written). `Groups.phaseOf` compares
-   **local day keys** against the **date part** of the stored datetime
-   (`dayOf`), so a challenge runs all of its last day. `friendsGroups`
-   (`challengeEntries`, which hands its lifecycle to `challengeView.whenText`)
-   uses the first (`shareText` uses neither: it only calls `rankDescriptor`);
-   every `groups.js` and `challengeEdit.js` function uses the second. Do not
-   unify them.
+   `new Date('2026-10-18T12:00:00')` is local noon. `challengeView.fmtDate`,
+   `friendsGroups` sort keys and `Date.parse` calls go through `JSDate.parse`
+   (01-model), which must implement exactly this. In New York,
+   `fmtDate('2026-10-01')` prints `Sep 30`.
+5. **Both challenge lifecycles now read local days.** `Challenge.lifecycle`
+   (`challenge.js#challengeLifecycle`) and `Groups.phaseOf` both compare the
+   local day key of `now` against the **date part** of the stored datetime
+   (`/^(\d{4}-\d{2}-\d{2})/`), so a challenge runs all of its first and last
+   day (comparing the stored instants, as `origin/main` did, ended it at noon
+   UTC on its last day). They are the same rule in two places; keep both
+   functions (each module's callers use its own). `challengeProgressFor`
+   reads an ended challenge at the close of its last local day.
 6. **A challenge's window is the date part as written.** `dayOf(iso)` is
    `/^(\d{4}-\d{2}-\d{2})/` on the string, never a time-zone conversion;
    `dayIso(key)` writes `"<key>T12:00:00.000Z"` (noon UTC) and rejects keys that
@@ -187,9 +186,13 @@ unmarked rows ran with the default `en-US` locale. Swift tests pin
     payload whose `subject` or `trackerUri` is a space URI is refused first).
     These are the privacy gates of the social port; port them first and test
     them hardest.
-15. **Ranks, never names.** Board words (`gapWords`, `standingFor`,
-    `groupPlace`) name ranks ("4.4 km to 2nd"); `groupBoardRows` names only
-    "You" and members' display names, never a figure beside a name in copy.
+15. **Ranks, never names; and no rank from a partial read.** Board words
+    (`gapWords`, `standingFor`, `groupPlace`) name ranks ("4.4 km to 2nd");
+    `groupBoardRows` names only "You" and members' display names, never a
+    figure beside a name in copy. A group board some members' servers didn't
+    answer for ranks nobody: `rankedBoard` gives no rows to rank,
+    `groupPlace` and `boardLine`'s total say nothing, and `heardFromRows`
+    lists who was heard from with no rank or bar (architecture rule 9).
 16. **`now`, `locale`, `timeZone` are parameters.** Every function that reads
     the clock or formats a date or number takes them; JS defaults
     (`now = new Date()`, `undefined` locale) become Swift defaults so call sites
@@ -202,6 +205,17 @@ unmarked rows ran with the default `en-US` locale. Swift tests pin
     URLs must point at the web origin, not a custom scheme, because other people
     open them. When unset, the JS falls back to `''` (relative links); Swift
     does the same so tests can assert `"/s?…"`.
+18. **A group is never called a space.** Every word a person reads names a
+    group (either kind) "a private group", or "open to anyone" once a group
+    host's admins open it; "your private space" is your own personal space;
+    "a private space" is someone else's or a space of unknown kind
+    (`spaceRowWord`, `trackerVisibility`, `remoteSpaceWhy`, `spaceEngageWords`,
+    `payloadPlace`, `takePartWords`). Read the kind with 01's
+    `SpaceURI.groupKindOf`, never by matching the type string.
+19. **No reading is not a 0** (04 fact 16). A member, a hero or a figure
+    whose `current` is `null` shows no figure and takes no part in a board's
+    scale (`readingOf`, `groupBoardRows`, `heroReading`, `paceLine`,
+    `challengeFigure`).
 
 ---
 
@@ -256,7 +270,9 @@ One line per export: `name(signature)`: purpose. "→" is the return.
 - `entryNames(items)` → `[{ short, long }]`.
 - `offProfileWords(off, total)` → string | undefined.
 - `cardWords(card, now)` → `{ meta, chips, notes, shown }`.
+- `spaceEngageWords(uri)` → why an entry in a space can't be liked or replied to, by where it is.
 - `cardGate(card, { viewerDid, follows, edge, own })` → `{ allowed, reason, needsEdge }`.
+- `followsNobody({ scope, followingCount, followsKnown, live })` → bool: may the Following feed say you follow nobody.
 - `mergeOwnItems(appItems, ownItems)` → items.
 - `dailyTarget(tracker)` → real | null.
 - `decorateOwnItem(item, tracker, defaultEngagement)` → item.
@@ -304,6 +320,8 @@ One line per export: `name(signature)`: purpose. "→" is the return.
 - `challengeFigure(entry, status, rank)` → `{ big, small, compact? }` | null.
 - `figureText(fig)` → string.
 - `membersText(n)` → string.
+- `stripGroups(groups, refusedBySpace)` → the groups Friends shows (both kinds).
+- `groupTileWords(group)` → `{ kicker, line, subtitle, members, open }`.
 - `rankOf(rows)` → `{ at, of }` | null.
 
 ### 1.7 `friendsBluesky.js`
@@ -324,15 +342,22 @@ Rule: `fmtFor(v, kind)` → formatter, `hasTarget(v)`, `whatWords(v)`,
 `ruleLine(v)`, `ruleSentence(v, now)`, `rowLine(v, now)` → `{ rule, when, words }`.
 Colour: `challengeColor(challenge, tracker)`, `colorTrackerFor(challenge, tracker, trackers, spaceOf)`,
 `challengeGlyph(v, trackerGlyph)`.
-Ranks: `rankOrder(v)`, `rankRows(rows, v)`, `gapWords(ranked, v, fmt, unit)`.
+Ranks: `rankOrder(v)`, `readingOf(x)` (a figure or null, never 0 for none),
+`rankRows(rows, v)`, `rankedBoard(board)` (the rows that may be ranked out
+loud: none on a partial board), `gapWords(ranked, v, fmt, unit)`.
 Standing: `daysLogged(entries, v, now, { misses })`, `standingFor({ v, status, board, entries, now })`,
 `boardMeasure(v)`, `boardSelfValue(v, { status, entries, now })`,
-`boardValue(v, status)`, `eyebrowFor({ space, visibility, count })`, `boardNote(v, { days })`,
+`boardValue(v, status)`, `eyebrowFor({ space, open, visibility, count })`, `boardNote(v, { days })`,
 `togetherWords(rows, v)`.
 Groups: `tidTime(key)`, `groupChoices(groups)`, `groupLine({ members, together, running })`.
+The two kinds (D-24): `isClosedCode(code)`, `sortGroupRows(groups)`,
+`splitMembers(list, authority)` → `{ joined, pending }`, `profilesByDid(rows)`
+→ `Map`, `myRecordsIn(space, store, spaceOf)` → `{ trackers, entries, other }`,
+`inviteMode(space, myDid)` → `'public'|'add'|'link'|null`,
+`createNeedsNet(draft, myDid)` → `'group'|'people'|null`, `createNetWords(need)`.
 Joining: `joinable(v, now)`, `notInvited(challenge, viewerDid)`,
 `actionWords(main, name)`, `qualifyWords(challenge, tracker)`,
-`copyWords({ alsoAsks })`, `joinSentence(challenge)`,
+`copyWords({ alsoAsks })`, `joinSentence(challenge, { open, hosted })`,
 `joinModel(challenge, trackers, { spaceOf, checkins })`, `checkinWords(checkin)`.
 Starting: `SCRATCH_KINDS`, `sourceTrackers(trackers)`, `metricOf(draft, trackers)`,
 `winOptions(m)`, `targetKind(m)`, `goalForWin(win, m, target)`,
@@ -351,30 +376,60 @@ Starting: `SCRATCH_KINDS`, `sourceTrackers(trackers)`, `metricOf(draft, trackers
 
 ### 1.10 `spacesCreate.js`
 
-- `groupMembersToAdd(owner, members)` → DIDs (owner first, deduped).
-- `runGroupSteps(plan, resume, ops)` (async) → `{ uri, failed, pending, named, error }`.
+- `groupMembersToAdd(owner, members)` → DIDs (each person you picked once, never you).
+- `runGroupSteps(plan, resume, ops)` (async) → `{ uri, failed, pending, named, error }`: the space, then its name, then each person.
 
 ### 1.11 `spacesView.js`
 
-`spaceGate(sp, { online })`, `recheckWords(before, sp, { online, answered })`,
-`spacesRowValue(sp)`, `trackersInSpace(trackers, space, spaceOf)`,
-`personalWords({ exists, count })`, `groupRowWords({ mine, members })`,
-`GROUP_NAME_MAX = 100`, `GROUP_ABOUT_MAX = 300`, `groupDraftHasContent(d)`,
-`newGroupProblem(d, { online, supported })`, `cleanGroupDraft(d, myDid)`,
-`newGroupWhy(d, { online, supported, tried, outcome })`,
-`afterFailedCreate(beforeUris, groupsAfter, { listed })`,
-`halfMadeGroup(beforeUris, groupsAfter)`,
-`halfMadeWords({ failed, pending, owner, picked })`,
-`deleteGroupWords({ trackers })`, `groupBoardRows(ranked, v, { hrefFor })`,
-`groupPlace(ranked)`, `boardLine(ranked, v)`, `remoteSpaceWhy(reason)`,
+The gate: `spaceGate(sp, { online })`, `recheckWords(before, sp, { online,
+answered })`, `spacesRowValue(sp)`.
+Your space and groups: `trackersInSpace(trackers, space, spaceOf)`,
+`personalWords({ exists, count })`, `groupRowWords({ mine, members, kind,
+handle, added, stuck })`, `groupPrivacyLead(row)`, `groupRefusedWords(code)`,
+`closedGroupWords(code)`, `hostedStateWords(row)`, `hostLabel(host)`,
+`hostedLookUpWords(host)`, `hostedLookUpTitle(host, { setting })`,
+`hostedReadWords(host)`, `groupsListState({ count, listing, hostWaits })`,
+`groupsListShort({ count, listing })`, `challengesGroupsShort(listing)`,
+`groupClosedLine(code)`, `rowClosedCode(row)`, `spacesGroupLine(row, {
+hostDown })`, `groupListLine(row, { members, together, running, idle,
+hostDown })`, `groupKicker(row, members)`, `groupWaitTitle(kind)`,
+`openGroupWords(kind, { handle, did })`, `groupRefusedPage(code, gate, {
+hostedOff })`, `memberRoleWords(m, { authority })`, `ADDED_NOT_JOINED`,
+`pickedGroupLead(row, { leaves, setupName })`, `spaceChoiceLead(option)`,
+`groupsNoteLead(groups, { standings })`, `trackerVisibility(vis, group)`,
+`spaceRowWord(tracker, group)`, `joinPrivacy(challenge, group)`,
+`hostedStandingsLead(row)`, `wildcardWords()`, `addAppRefusedWords(code)`,
+`groupDoneWords(kind, { name, count, who })`, `inviteeWords(name)`,
+`deleteMyDataWords({ trackers, entries, other })`.
+A new group: `GROUP_NAME_MAX = 100`, `GROUP_ABOUT_MAX = 300`,
+`groupDraftHasContent(d)`, `newGroupProblem(d, { online, supported })`,
+`cleanGroupDraft(d, myDid)`, `newGroupWhy(d, { online, supported, tried,
+outcome })`, `afterFailedCreate(beforeUris, groupsAfter, { listed })`,
+`halfMadeGroup(beforeUris, groupsAfter)`, `halfMadeWords({ failed, pending,
+owner, picked })`, `deleteGroupWords({ trackers })`.
+A group challenge's standings: `fieldPlaces(field, { space, challengeUri, skip
+})`, `groupBoardRows(ranked, v, { hrefFor })`, `groupPlace(ranked, { partial
+})`, `boardLine(ranked, v, { partial })`, `partialBoardWords()`,
+`partialMembersWords()`, `partialChallengesWords()`,
+`partialGroupPageWords({ list, boards })`, `shownMemberCount(count, {
+partial })`, `heardFromRows(ranked, v, { days, hrefFor })`.
+A record you hold that this session can't write (the store's `held`):
+`heldKind(code)`, `closedTrackerWords(code)`, `CLOSED_STOP_WORDS`,
+`heldRowWords(code)`, `closedLockOf(tracker)`, `OPEN_GROUP_COPY`,
+`copyLockOf(tracker, group)`, `heldRowOf(tracker)`,
+`heldSpacesLine({ personal, groups })`.
+Records in a space this session can't show: `remoteSpaceWhy(reason, { group,
+own })`, `unreadSpaceWords(what, { gate, covered, group, own })`,
+`ownSpaceRecordState(uri, sp, { online, covered, listed, what })`,
+`activityFailWords({ offline, cut, refused, gate, group })`,
 `spaceReadReason(e)`.
 
 ### 1.12 `challenge.js`
 
 - `rankDescriptor(value)` → "Most km", "Longest streak", ….
-- `challengeLifecycle(value, now)` → 'upcoming' | 'active' | 'ended' (instants).
+- `challengeLifecycle(value, now)` → 'upcoming' | 'active' | 'ended' (local days on the date part, fact 5).
 - `LIFECYCLE_LABEL = { upcoming: 'Upcoming', active: 'Active', ended: 'Ended' }`.
-- `challengeProgressFor(challengeValue, tracker, entries, { substrateOf, deriveGoalStatus })` → status | null.
+- `challengeProgressFor(challengeValue, tracker, entries, { substrateOf, deriveGoalStatus, now })` → status | null.
 - `rankParticipants(rows)` → rows by `status.progress` desc, nulls last.
 - `TEMPLATE_KEYS` (9), `CHALLENGE_SUBSTRATES` (5).
 - `templateFromTracker(tracker)`, `templateFromDraft(draft, buildFields)`,
@@ -1047,7 +1102,7 @@ shown = chips.length > 0 || notes.length > 0
 
 ```
 no viewerDid, or lead missing, no uri, live, or milestone → { allowed: false, reason: '', needsEdge: false }
-isSpaceUri(lead.uri) → { false, 'Likes and replies aren’t available in a private space yet.', false }
+isSpaceUri(lead.uri) → { false, spaceEngageWords(lead.uri), false }
 ownerDid = card.actorDid; mode = lead.engagement || 'everyone'
 mine = !!viewerDid && ownerDid === viewerDid
 needsEdge = !mine && needsOwnerEdge(mode)       // raw mode: an unknown string needs no edge
@@ -1067,6 +1122,33 @@ why it waits (`failed`, `offline`) or says nothing yet (`wait`), instead of
 and a mutuals gate whose owner→viewer edge is `false` is settled whatever
 your follows say (the plain reason). `following` never waits: your follow
 plays no part in it.
+
+**`spaceEngageWords(uri)`**: `groupKindOf(spaceOfUri(uri))` (a group of
+either kind) → `'Likes and replies aren’t available in a private group yet.'`;
+else (your own or someone's private space) → `'Likes and replies aren’t
+available in a private space yet.'` A group is never called a space.
+`cardGate` gives it for a space lead, and the thread's gate (13's
+`useThread`) words a space entry with it too.
+
+**`followsNobody({ scope, followingCount, followsKnown = false, live = false })`**:
+`scope === 'following' && followingCount === 0 && (!!followsKnown || !!live)`.
+Following may say "You don’t follow anyone yet" only when the count is an
+answer: the store has read your own follows (`followsKnown`, 05's
+`ownRecordsState` `'known'`), or the AppView, seen answering this session
+(`live`), listed them. A first load that failed, with the AppView dark (which
+answers an empty list), proves nothing (architecture rule 9).
+`followingCount` is `feedService.loadFollowingFeed`'s, `null` when unknown
+(03 §1.13, §2.8.7; a `null` is never `0`).
+
+The feeds that fill these cards are 03's (`FeedService`, §2.8.7): every AppView read
+is one attempt (no retry) with a 15 s deadline over the whole answer
+(`APPVIEW_TIMEOUT_MS`), and a timeout is an error answer, so the screen says
+it didn't load (never "nobody yet"). Following reads up to `FOLLOW_CHUNK =
+100` followed accounts in one read; past that it reads each part of 100 for
+keys only (`uri`, `indexed_at`), merges them, then reads the page's own rows
+whole, `URI_CHUNK = 50` URIs a read, and says from its own reads whether an
+older page may follow (`hasMore`). Nothing in this file pages or retries; it
+takes the rows it is given.
 
 **`mergeOwnItems(appItems = [], ownItems = [])`**: `own` = Map(uri → own item)
 for own items with a uri. For each app item (skip null): own match → push
@@ -1294,7 +1376,8 @@ noon of startDate.slice(0, 10)`; invalid → kind; else
 ```
 rank && rank.at > 0 && rank.of > 0 → { big: ordinal(rank.at), small: `of ${rank.of}` }
 !status || status.indeterminate → null
-cur = Number(status.current); !isFinite → null          // null current is Number(null) = 0: reads "0"
+status.current == null || status.current === '' → null  // nothing logged yet is no reading (04 fact 16), never "0"
+cur = Number(status.current); !isFinite → null
 substrate = entry.challenge.value.substrate
 asTime = substrate === 'time' && !status.unit && (status.type in {reach, limit})
 fmt = asTime ? formatDurationPadded : formatNum
@@ -1309,6 +1392,30 @@ PERIOD_WORD = { daily: 'day', weekly: 'week', monthly: 'month', yearly: 'year' }
 `figureText(fig)` = `[big, small].filter(Boolean).join(' ')`;
 `membersText(n)`: finite `> 0` → `${n} member(s)` (`1` singular; `2.5` →
 `"2.5 members"`); `rankOf(rows)`: index of `you` → `{ at: i + 1, of: rows.length }`.
+
+**`stripGroups(groups = [], refusedBySpace = {})`**: the groups Friends shows
+(D11's cards, DD5's rows), of both kinds. `CLOSED = { 'not-member',
+'closed-to-members', 'deleted', 'deactivated' }` (01's `GONE_REFUSALS` plus
+`closed-to-members`; its own copy, as `groups.js` keeps one). Keep `g` when
+`g?.uri` and `!CLOSED.has(refusedBySpace?.[g.uri])` (spaceStore's last refusal
+per group), and either `g.kind !== 'hosted'` (a group this app made that you
+made or joined), or a group host's that has added this app or you joined:
+`(g.added || g.joined) && !g.deactivated && g.vouched !== false &&
+!g.hostRefused` (one the host switched off, no longer lists you, or none of
+this app's hosts knows can't be opened here; Groups and challenges lists it
+and says so). One a group host lists that hasn't added this app holds nothing
+yet and is left out.
+
+**`groupTileWords(group = {})`** → `{ kicker, line, subtitle, members, open }`:
+`members = membersText(group.members)`; a group this app made (`kind !==
+'hosted'`) → `{ kicker: 'Private group', line: members, subtitle: 'Private
+group', members, open: false }`; a group host's: `open = !!group.open`;
+`kicker = open ? 'Group' : 'Private group'` (its icon the globe, not the
+lock); `handle` = the trimmed handle unless it equals the trimmed name (a
+group with no display name is named by its handle: never twice on one card);
+`line = [handle, members].filter(Boolean).join(' · ')`, `subtitle = handle ||
+kicker`. D11's card prints the kicker over the name and `line` under it;
+DD5's row its `subtitle` under the name and `members` on the right.
 
 ### 2.7 `friendsBluesky.js`
 
@@ -1431,6 +1538,21 @@ PERIOD_WORD = { daily: 'day', weekly: 'week', monthly: 'month', yearly: 'year' }
 **Ranks.**
 - `rankOrder(v)`: no goal type or project → `desc`; limit → `hasTarget ? asc : desc`;
   reach decrease → `asc`; range → `progress`; else `desc`.
+- `num(x)` (private) = `Number.isFinite(Number(x)) && x !== null && x !==
+  undefined && x !== '' ? Number(x) : null`; exported as **`readingOf`**: a
+  standing's figure as a number, or nil when there is none (nothing logged
+  yet: the engine's `current: null`, 04 fact 16; `''`; not a number). Never
+  0 for a missing reading (`Number(null)` is 0), so a reach goal with nothing
+  logged reads nothing, not "0 kg". `challengeView`, `spacesView` and Home
+  read figures through it.
+- **`rankedBoard(board)`** = `board && !board.partial ? board.ranked || [] :
+  []`: the rows of a board (`useChallengeBoard`'s or `useGroupBoard`'s `{
+  ranked, partial }`) that can be ranked out loud: all of them on a whole
+  board, none on one some members' servers didn't answer for. A rank, a lead
+  ("4.4 km to 2nd") or a total over a partial board would be over the members
+  heard from only, so a screen states your own figure instead (architecture
+  rule 9: a partial read is never read as everyone; `spacesView.heardFromRows`
+  draws those members with no rank).
 - `rankRows(rows, v)`: key = `progress` (order progress) or `current`, via `num`;
   sort: both null → index; null last; equal → index; asc `ka - kb`, else `kb - ka`.
   Rank: `i === 0 || k !== prev || k == null` → `rank = i + 1` (ties share, `1, 2, 2, 4`; each null its own).
@@ -1477,15 +1599,28 @@ passes as is.
   `daysLogged(..., { misses: true }).done` : null; `total` → status not
   indeterminate ? `num(current)` : null; else null.
 - `boardValue(v, status)` = `num(current)` null → `''`; else `fmtFor(v, status.type)(cur)`.
-- `eyebrowFor({ space = false, visibility, count = null })`: `space ? 'Private group' :
-  visibility === 'unlisted' ? 'Challenge by link' : 'Public challenge'`, then
-  `count` truthy → ` · ${peopleWords(count)}`.
-- `boardNote(v, { days = false })`: `what` = project `Steps done`; streak →
-  `days ? 'Days logged' : 'Streaks in days'`; time `Totals in hours and minutes`;
-  countsEntries `Entries`; unit `Totals in ${unit}`; else `Totals`; then
-  `${what}, from each person’s tracker for this challenge.`
-- `togetherWords(rows, v)`: `''` for no `v`, streak, range, `aggregation === 'mean'`,
-  project; `vals = rows.map(r => num(r.status?.current ?? r.current))` non-null;
+- `eyebrowFor({ space = false, open = false, visibility, count = null })`:
+  `space ? (open ? 'Group' : 'Private group') : visibility === 'unlisted' ?
+  'Challenge by link' : 'Public challenge'`, then `count` truthy →
+  ` · ${peopleWords(count)}`. `open`: a group host's group its admins opened
+  to anyone (the screen draws the globe, not the lock).
+- `figureOf(v)` (private): what each person's figure on a board is, as the
+  goal scores it: reach → `challenge.goalAggregation(v.goal, v.substrate)`
+  (2.23: list, game or a count always `sum`; none `latest`); else
+  `v.goal?.aggregation || null`.
+- `boardNote(v, { days = false })`: `agg = figureOf(v)`; `figures = agg ===
+  'mean' ? 'Averages' : agg === 'latest' ? 'Latest figures' : 'Totals'`;
+  `what` = project `Steps done`; streak → `days ? 'Days logged' : 'Streaks in
+  days'`; time `${figures} in hours and minutes`; countsEntries `Entries`;
+  unit `${figures} in ${unit}`; else `figures`; then
+  `${what}, from each person’s tracker for this challenge.` A figure that
+  isn't a sum says what it is ("Averages in km, from each person’s tracker
+  for this challenge.", "Latest figures in kg, …", "Averages in hours and
+  minutes, …"), never a total.
+- `togetherWords(rows, v)`: `agg = figureOf(v)`; `''` for no `v`, streak,
+  range, `agg === 'mean'`, `agg === 'latest'` (two people's latest weights
+  added up are no figure of anything), project; `vals = rows.map(r =>
+  num(r.status?.current ?? r.current))` non-null;
   none → `''`; `sum`; `u = time ? '' : unitOf || (countsEntries ? 'entries' : '')`
   (dataset also `entries` here); `figure = number ? formatNum(jsRound(sum)) : fmtFor(v, 'reach')(sum)`;
   `${figure}${u ? ' ' + u : ''} together`.
@@ -1506,6 +1641,55 @@ passes as is.
 - `groupLine({ members = null, together = '', running = '' })` =
   `[members ? memberWords(members) : '', together || running].filter(Boolean).join(' · ')`.
 
+**The two kinds of group (D-24): one this app made, one on a group host.**
+- `CLOSED` (private) = `{ 'not-member', 'closed-to-members', 'deleted',
+  'deactivated' }`; **`isClosedCode(code)`** = `CLOSED.has(code)`: a group
+  closed to you by its refusal's code (what you wrote in it can only be
+  deleted). (Narrower than 01's `CLOSED_SPACE_CODES`, which also closes
+  `unknown-host`, `app-refused`, `version` for writes.)
+- `rowRank(g)` (private): no `g` → 9; `isClosedCode(g.refused)` or (hosted
+  and (`g.deactivated` or `g.vouched === false`)) → 5; own → `g.mine ? 0 :
+  1`; hosted → `g.added ? 2 : 3`. **`sortGroupRows(groups)`**: stable sort by
+  `rowRank` (index tiebreak): yours, then the ones you joined, then a group
+  host's that added this app, then one that hasn't (or didn't finish), and
+  one closed to you last.
+- **`splitMembers(list = [], authority = null)`** → `{ joined, pending }`:
+  walk `list` (spaceStore's `membersBySpace[uri]`, `{ did, joined, owner? }`),
+  skipping a missing `did` and repeats; `m.joined === false && m.did !==
+  authority && !m.owner` → `pending` (added, hasn't joined; only its owner
+  sees these), else `joined`. Then the owner (`did === authority` or `owner`)
+  moves to the front of `joined`. A `joined` of `null` (not known: the
+  writer set couldn't be read, or was cut short before them,
+  `spaceService.loadGroupMembers`, 03) goes to `joined`, never under "Added,
+  hasn’t joined yet"; the read is then partial, so the page says someone may
+  be missing. A group host's roster is everyone in it.
+- **`profilesByDid(rows = [])`** → `Map(did → row)`, first row per DID wins:
+  people's profiles (`hooks/useProfiles`) for any list a page draws (a
+  group's members, someone's followers), always looked up by DID, never by
+  place, since while a changed list is read afresh the rows still hold the
+  last list's people in its order.
+- **`myRecordsIn(space, store = {}, spaceOf = () => null)`** → `{ trackers,
+  entries, other }`: no space → zeros; `here(r) = !!r && spaceOf(r) ===
+  space`; `trackers` = the store's trackers here; `entries` = the sum of
+  their `entriesByTracker` lengths; `other` = challenges, participations and
+  folders here (for Delete what I wrote, `spacesView.deleteMyDataWords`).
+- **`inviteMode(space, myDid = null)`**: no space → `'public'` (a post that
+  mentions them); `groupKindOf(space) === 'own'` → `'add'` when `myDid` is
+  the space URI's authority (you made it: add them), else `'link'` (only its
+  owner adds people; you can pass its link on); otherwise (a group host's
+  group: its admins decide on its own site) → `null`.
+- **`createNeedsNet(draft = {}, myDid = null)`**: what Start something
+  together's Create needs a connection for: `draft?.where !== 'group'` → null
+  (a public challenge needs none); `!draft.group` → `'group'` (a new group is
+  made now, on the server that hosts your account, not queued);
+  `inviteMode(draft.group, myDid) === 'add' && invitees.length > 0` →
+  `'people'` (the people picked are added now); else null (an existing group
+  and nobody to add: the challenge, and your joining it, queue).
+- **`createNetWords(need)`**: `'group'` → `'You’re offline. Making a group
+  needs a connection.'`; `'people'` → `'You’re offline. Adding people to the
+  group needs a connection.'`; else `''`. Shown beside Create before it is
+  pressed.
+
 **Joining.**
 - `joinable(v, now)` = `!!v.substrate && phaseOf(v, now) !== 'ended' && substrate !== 'game'`.
 - `notInvited(challenge, viewerDid)`: a space challenge → false; `allow` =
@@ -1523,9 +1707,14 @@ passes as is.
 - `boardScope(v)` (private): streak → `your days`; time → `${Month} time` when
   whole month else `your time`; unit → `${Month} ${unit}` / `your ${unit}`;
   else `your progress`.
-- `joinSentence(challenge)`: space →
-  `Joining shows your name and ${scope} to the group’s members. Leave any time; what you log stays yours.`;
-  else `Joining is public: your name and ${scope} show on the board. Leave any time; what you log stays yours.`
+- `joinSentence(challenge, { open = false, hosted = false })`: in a space
+  (`spaceOfUri(challenge.uri)`): `open` →
+  `Anyone can read this group, so your name and ${scope} show to anyone who opens it. Leave any time; what you log stays yours.`;
+  `hosted` → `Joining shows your name and ${scope} to everyone who can read the group. Leave any time; what you log stays yours.`;
+  else `Joining shows your name and ${scope} to the group’s members. Leave any time; what you log stays yours.`;
+  not in a space → `Joining is public: your name and ${scope} show on the board. Leave any time; what you log stays yours.`
+  (`spacesView.joinPrivacy` picks the options and leads a hosted group's with
+  `SPACE_COPY.hostedLead`.)
 - `joinModel(challenge, trackers, { spaceOf, checkins = [] })`:
   `compatible = compatibleTrackers(challenge, trackers, spaceOf)`; options
   `{ value: uri, tracker, title: `Your ${name} tracker`, description: qualifyWords }`;
@@ -1592,7 +1781,9 @@ passes as is.
 - `takePartWords(tracker, draft, spaceOf)`: name = `jsTrim(tracker.value.name) || 'your tracker'`;
   binds → `{ label: `Take part, counting ${name}`, description: '' }`; label
   `'Take part with a tracker set up for it'`; no tracker → no description; in a space →
-  `${name} is in a private space, so a new one set up the same way counts for you${group ? ' in the group' : ''}.`;
+  `where = groupKindOf(spaceOf(tracker)) ? (group ? 'another group' : 'a private group') : 'a private space'`
+  (a group of either kind is never called a space);
+  `${name} is in ${where}, so a new one set up the same way counts for you${group ? ' in the group' : ''}.`;
   not group and not public → `${name} is off your profile, so a new public one set up the same way counts for you.`;
   group → `${name} isn’t in the group, so a new one set up the same way counts for you there.`; else ''.
 - `setupLeaves(tracker, draft, spaceOf)`: `at = tracker && spaceOf(tracker)`; none → false;
@@ -1893,7 +2084,12 @@ edit there. `TAIL = 'Your records stay in your own account, not in the app.'`
 its 2026-10-31 refresh, were `'tracker'` and `'Track your habits and goals
 on the AT Protocol.'` (P7.2, 5dc68b2).
 
-**`logPostText({ trackerName, kind, valueText, streak, note, custom, includeStreak = true, event = 'log', period = '', total = false })`**:
+`STREAK_UNITS = { 'day', 'week', 'month', 'year' }` (`metrics.PERIOD_LABEL`'s
+words, 04): a streak counts periods of its goal's cadence, so a weekly streak
+reads `7-week streak`, never `7-day`. Each function below reads `per =
+STREAK_UNITS.has(streakUnit) ? streakUnit : 'day'`.
+
+**`logPostText({ trackerName, kind, valueText, streak, streakUnit = 'day', note, custom, includeStreak = true, event = 'log', period = '', total = false })`**:
 
 ```
 lines = []; custom trimmed non-empty → lines.push(trimmed custom)
@@ -1901,21 +2097,21 @@ name = trackerName || 'my tracker'; figure = includeStreak !== false
 val = figure && valueText ? valueText : ''; when = val && period ? ` ${period}` : ''
 event goal   → `Hit my goal on ${name}${when}${val ? `: ${val}` : ''}.`
 event record → `New best on ${name}${val ? `: ${val}` : ''}.`              // period never shown
-event streak → figure && streak ? `${streak}-day streak on ${name}.` : `Kept my streak going on ${name}.`
-kind time    → head = val ? `${val} of ${name} today` : `Logged time on ${name} today`; figure && streak >= 2 → += ` · ${streak}-day streak`
+event streak → figure && streak ? `${streak}-${per} streak on ${name}.` : `Kept my streak going on ${name}.`
+kind time    → head = val ? `${val} of ${name} today` : `Logged time on ${name} today`; figure && streak >= 2 → += ` · ${streak}-${per} streak`
 kind list    → `New entry in ${name}${note ? `: “${collapseWS(note) trimmed, utf16Prefix 140}”` : ''}`
 kind project → `Milestone done on ${name}${val ? ` (${val})` : ''}.`
 else         → head = !val ? `Logged ${name}` : when ? `${name}${when}: ${val}` : total ? `${name} so far: ${val}` : `Logged ${name}: ${val}`
-               figure && streak >= 2 → += ` · ${streak}-day streak`
+               figure && streak >= 2 → += ` · ${streak}-${per} streak`
 lines.join('\n')
 ```
 
 Note: the list snippet is `.slice(0, 140)` (UTF-16) without an ellipsis.
 
-**`logCardEmbed({ link, trackerName, event = 'log', valueText, streak, image, period = '', nameOnly = false })`**:
+**`logCardEmbed({ link, trackerName, event = 'log', valueText, streak, streakUnit = 'day', image, period = '', nameOnly = false })`**:
 `name = trackerName || 'My tracker'`; title `${name} · ${APP_NAME}`, goal →
 `Goal reached: ${name}`, record → `Personal record: ${name}`, streak →
-`nameOnly || !streak ? `Streak: ${name}` : `${streak}-day streak: ${name}``;
+`nameOnly || !streak ? `Streak: ${name}` : `${streak}-${per} streak: ${name}``;
 `val = nameOnly ? '' : valueText`; description `val ? `${val}${period ? ` ${period}` : ''} · ${TAGLINE}` : `${TAGLINE} ${TAIL}``.
 
 **`accountabilityPost({ name, substrate, event = 'log', figure = {}, note, share = null, handle, ref, to = '/' })`**:
@@ -1923,12 +2119,13 @@ Note: the list snippet is `.slice(0, 140)` (UTF-16) without an ellipsis.
 ```
 nameOnly = share?.includeStreak === false
 title = jsTrim(String(name || '')) || 'My tracker'
-{ valueText = '', period = '', total = false, streak = 0 } = figure || {}
+{ valueText = '', period = '', total = false, streak = 0, streakUnit = 'day' } = figure || {}
+per = STREAK_UNITS.has(streakUnit) ? streakUnit : 'day'
 og = [kind: event, title, handle: handle || nil, subtitle: 'Public accountability on the AT Protocol']
-if !nameOnly: event streak && streak → value String(streak), unit 'days'; else valueText → value period ? `${valueText} ${period}` : valueText
+if !nameOnly: event streak && streak → value String(streak), unit streak === 1 ? per : `${per}s`; else valueText → value period ? `${valueText} ${period}` : valueText
 link = shareUrl(og + [ref: ref || nil, to])         // ref last after stripping (2.0.5)
-message = logPostText({ trackerName: name, kind: substrate, valueText, period, total, streak, note, event, custom: share?.message, includeStreak: !nameOnly })
-embed = logCardEmbed({ link, trackerName: name, event, valueText, period, streak, nameOnly })
+message = logPostText({ trackerName: name, kind: substrate, valueText, period, total, streak, streakUnit: per, note, event, custom: share?.message, includeStreak: !nameOnly })
+embed = logCardEmbed({ link, trackerName: name, event, valueText, period, streak, streakUnit: per, nameOnly })
 { message, embed, link, ogImageUrl: ogImageUrl(og) }
 ```
 
@@ -2034,8 +2231,14 @@ message `widgetPostText({ title: heading, valueText, sublabel })`; embed
   status `finding` → `{ `Looking up ${who}`, ... }`; else
   `{ `Couldn’t find ${who}, so they aren’t mentioned`, `Remove ${who}` }`.
 - `overWords(b, mentions)`: not over → nil; `Too long by ${over}. A Bluesky post holds ${max} ${mentions ? 'characters, mentions included' : 'characters'}.`
+- `payloadPlace(p)`: `uris = [p.subject, p.trackerUri]` that are space URIs;
+  none → nil; any in a group of either kind (`groupKindOf(spaceOfUri(u))`) →
+  `'a private group'` (never a space); else `'a private space'`.
+- `spaceRefusedToast(p)`: `place = payloadPlace(p)` → `That’s in ${place}, so
+  it isn’t posted to Bluesky.` or nil (the composer's toast when it is opened
+  on something private: it closes and nothing is posted).
 - `composeBlocker({ payload, message, mentions, online = true, signedIn = true })`
-  in order: space → `{ space, 'This is in a private space, so it can’t go on Bluesky.' }`;
+  in order: space → `{ space, `This is in ${payloadPlace(payload)}, so it can’t go on Bluesky.` }`;
   signed out → `{ signed-out, 'Sign in to post to Bluesky.' }`; offline →
   `{ offline, 'You’re offline. Posting needs a connection.' }`; blank message
   and no postable mention → `{ empty, 'Write something to post.' }`; over →
@@ -2102,13 +2305,17 @@ message `widgetPostText({ title: heading, valueText, sublabel })`; embed
 - `goalPeriodWords(goal)`: needs `scope === 'current'`; day `today`, week
   `this week`, month `this month`, rolling `in the last ${Number(rollingWindowDays) || 7} days`; else `''`.
 - `withUnit(n, unit) = formatNum(n) + (unit ? ' ' + unit : '')`.
+- `streakUnitOf(t)` (private) = `PERIOD_LABEL[habitPeriod(t)] || 'day'`
+  (04 `metrics`: daily → `day`, weekly → `week`, monthly → `month`, yearly →
+  `year`).
 - **`logShareFigure(tracker, entries, { valueScaled = null, now })`**
-  → `{ valueText: '', period: '', total: false, streak: 0 }` by default:
+  → `{ valueText: '', period: '', total: false, streak: 0 }` by default, plus
+  `streakUnit` with a streak goal:
 
 ```
 number:
   valueScaled != null → valueText = withUnit(fromStored(valueScaled, scale), unit); return
-  goal streak → streak = habitStreak(entries, habitPeriod(t), habitTarget(t), now); return
+  goal streak → streak = habitStreak(entries, habitPeriod(t), habitTarget(t), now); streakUnit = streakUnitOf(t); return
   s = deriveGoalStatus(t, entries, { now }); indeterminate or current null/non-finite → return
   u = s.unit || unit
   goal reach: agg = aggregation || 'latest'
@@ -2118,7 +2325,7 @@ number:
      else → valueText = withUnit(s.current, u)
   other → valueText = withUnit(s.current, u)
 time:
-  goal streak → streak = habitStreak(dailyItemCounts(entries), habitPeriod(t), habitTarget(t), now)
+  goal streak → streak = habitStreak(dailyItemCounts(entries), habitPeriod(t), habitTarget(t), now); streakUnit = streakUnitOf(t)
   valueScaled != null → valueText = formatDuration(valueScaled); return     // UNPADDED "1h 6m"
   secs = dailyDurationTotals(entries).find(date === local today)?.value || 0
   secs > 0 → valueText = formatDuration(secs)
@@ -2164,6 +2371,13 @@ else streak / reach / number by goal. `triggerFor(t)`: the stored
   pending referral) and routes `to` with `Permalinks.parseRecordRoute`.
 
 ### 2.22 `permalinks.js`
+
+The `/space/…` form survives the October 29 alpha unchanged (`permalinks.js`
+is untouched on this branch): `/space/<authority>/<type>/<skey>/<did>/<nsid>/<rkey>[/…]`,
+the type passed through as an opaque string, so all three types
+(`to.atpota.tracker.personal`, `.group`, `.hostedGroup`, 01 §3.15) route
+alike. The vectors in 5.18 still use the bench's made-up type
+`to.atpota.tracker.space.group`; any type string reads the same.
 
 - `PROFILE_TABS = Set(['trackers', 'check-ins', 'badges', 'followers', 'following', 'activity', 'people', 'checkins'])`
   (case-sensitive).
@@ -2225,9 +2439,13 @@ else { kind: 'record', actor, nsid, rkey, space: null, suffix }       // any suf
   `Longest streak`; reach → decrease `trim(`Lowest ${unit}`)` else
   `trim(`Most ${unit || 'progress'}`)`; range → `Best adherence`; limit →
   `trim(`Least ${unit || 'usage'}`)`; else `Ranked by goal`.
-- **`challengeLifecycle(value, now)`**: `start = startDate ? new Date(startDate) : null`
-  (date-only = UTC midnight); `now < start` → upcoming; `now > end` → ended;
-  else active. An invalid date compares false both ways (active).
+- **`challengeLifecycle(value, now)`**: `today = dayKey(now instanceof Date ?
+  now : new Date(now))`; `dayPart(iso) = /^(\d{4}-\d{2}-\d{2})/.exec(String(iso
+  || ''))?.[1] || ''` (a challenge writes its dates as noon UTC on the chosen
+  day, `groups.dayIso`, so the date part is that day everywhere);
+  `start && today < start` → upcoming; `end && today > end` → ended; else
+  active (string compares of day keys, the same rule as `groups.phaseOf`). A
+  date with no `YYYY-MM-DD` prefix reads as none.
 - `LIFECYCLE_LABEL = { upcoming: 'Upcoming', active: 'Active', ended: 'Ended' }`.
 - **`challengeProgressFor(cv, tracker, entries, { substrateOf, deriveGoalStatus })`**:
   nil without cv or tracker; `start = startDate ? String(startDate).slice(0, 10) : '0000-00-00'`,
@@ -2235,8 +2453,13 @@ else { kind: 'record', actor, nsid, rkey, space: null, suffix }       // any suf
   with `done` = manual (`done && !trackerUri`) steps; else `within` = entries
   with `start <= date <= end`; when `cv.goal?.type` → the tracker with its goal
   replaced (`{ ...tracker, value: { ...tracker.value, goal } }`);
-  `deriveGoalStatus(shim, within)` (no `now`: the engine defaults it; Swift
-  passes the caller's `now`).
+  `clock = now` (a Date, or `new Date(now)`); `close = parseDayKey(end)` set
+  to 23:59:59.999 local; `at = close is valid && close < clock ? close :
+  clock`; `deriveGoalStatus(shim, within, { now: at })`. An ended challenge is
+  read as it stood at the close of its last day: read from today, a streak
+  would walk back from a day after the window and a limit or a period goal
+  would read an empty current period. `now` defaults to `new Date()`; an end
+  of `'9999-12-31'` (none) never closes.
 - **`rankParticipants(rows)`**: stable sort by `status.progress` desc; both null
   → 0, null last.
 - `TEMPLATE_KEYS = ['inputMethod', 'unit', 'scale', 'rating', 'vocabulary', 'categories', 'fields', 'rollups', 'milestones']`.
@@ -2402,14 +2625,21 @@ daysElapsed = min(totalDays, max(1, floor((now - start) / DAY) + 1))
 daysLeft    = max(0, jsRound((end - now) / DAY))
 ```
 
-- `heroReading(status, fmt = formatNum)`: `cur`, `tgt` finite and `tgt > 0` →
+- `heroReading(status, fmt = formatNum)`: `cur = readingOf(status?.current)`,
+  `tgt = readingOf(status?.target)` (`groups.readingOf`, 2.8: a number, or
+  nil for `null`, `undefined`, `''` or non-finite; never 0 for nothing
+  logged, 04 fact 16); `cur != nil && tgt != nil && tgt > 0` →
   `{ big: `${fmt(cur)} of ${fmt(tgt)}`, unit: status.unit || '', paired: true }`;
-  cur finite → `{ big: fmt(cur), unit, paired: false }`; else `{ big: nil, unit: '', paired: false }`.
+  `cur != nil` → `{ big: fmt(cur), unit, paired: false }`; else `{ big: nil,
+  unit: '', paired: false }`. (`Number(null)` was 0, so a reach with nothing
+  logged read `0 of 70`.)
 - `readingText(status, fmt)`: nil big → `''`; else `big` + (unit ? ' ' + unit : '').
 - **`paceLine(status, lifecycle, win, fmt = formatNum)`**: no status /
-  indeterminate → nil; ended → cur finite ? `Ended, final ${fmt(cur)}` : `Ended`;
-  upcoming → nil; met → `Goal met`; cumulative = (reach and not decrease) or
-  project; not cumulative or cur/tgt non-finite or `tgt <= 0` → nil; no
+  indeterminate → nil; `cur = readingOf(status.current)`; ended → `cur != nil
+  ? `Ended, final ${fmt(cur)}` : 'Ended'` (nothing logged: `Ended`, never
+  `Ended, final 0`); upcoming → nil; met → `Goal met`; `tgt =
+  readingOf(status.target)`; cumulative = (reach and not decrease) or
+  project; not cumulative or `cur == nil` or `tgt == nil` or `tgt <= 0` → nil; no
   `win.totalDays` → nil; `projection = cur / max(1, daysElapsed) * totalDays`;
   `perDay = max(0, tgt - cur) / max(1, daysLeft)`; verb = `projection >= tgt ?
   'stay ahead' : 'hit it'`; `On pace for ${fmt(round2(projection))} · ${fmt(round2(perDay))}/day to ${verb}`.
@@ -2423,110 +2653,494 @@ daysLeft    = max(0, jsRound((end - now) / DAY))
 
 ### 2.26 `spacesCreate.js`
 
-- `groupMembersToAdd(owner, members)`: `[owner, ...members]`, skip falsy and
-  repeats; owner first.
-- **`runGroupSteps(plan, resume, ops)`** (async):
+- `groupMembersToAdd(owner, members = [])`: each of `members` once, in order,
+  skipping falsy DIDs and the owner (`seen` starts with `owner`): you are
+  never added, since the authority of a space reads and writes it by being
+  its authority.
+- **`runGroupSteps(plan, resume, ops)`** (async): the space, then its name
+  (so a group that stopped part way reads as itself, not "A private group",
+  while you finish it), then each person you picked:
 
 ```
 uri = resume?.uri || null
-pending = resume ? [...resume.pending] : groupMembersToAdd(plan.owner, plan.members)
+pending = groupMembersToAdd(plan.owner, resume ? resume.pending || [] : plan.members)   // a resume drops the owner too
 named = !!resume?.named
 out(failed, error) = { uri, failed, pending: copy, named, error }
 if !uri: try uri = (await ops.createSpace()) || null catch e → out('space', e); !uri → out('space', null)
-while pending non-empty: try await ops.putMember(uri, pending[0]) catch e → out('members', e); pending.removeFirst()
 if !named && jsTrim(plan.name): try await ops.writeName(uri); named = true catch e → out('name', e)
+while pending non-empty: try await ops.putMember(uri, pending[0]) catch e → out('members', e); pending.removeFirst()
 out(null, null)
 ```
 
   Swift: `ops` is a protocol `GroupStepOps: Sendable` with three `async throws`
   methods (or a struct of `@Sendable` closures); `error: (any Error)?`.
+  (Was: people first, you included, then the name.)
 
 ### 2.27 `spacesView.js`
 
-- `spaceGate(sp = {}, { online = true })`: `supported` → `ready`; status idle
-  or checking → `checking`; reason `backend` →
-  `{ off, backend, 'Not switched on for this app yet', 'This app’s server hasn’t turned private spaces on, so everything you track stays on the public network for now.', after: 'Once it does, sign out and back in to use them.' }`;
-  reason `pds` → `{ off, pds, 'Your account’s server doesn’t offer them yet', 'A private space is kept by the server that hosts your account, and most don’t offer one yet. Everything still works on the public network, and this turns on by itself once yours does.' }`;
-  else `{ off, null, 'Couldn’t check just now', online ? 'The check didn’t get an answer. Check again in a moment.' : 'You’re offline. Checking needs a connection.', after?: 'If it keeps happening, sign out and back in.' }`
-  with `after` only when online and refused (`errorStatus` 401/403 or `/scope/i` in `error`).
-- `recheckWords(before, sp, { online, answered })`: gate checking → `{ '', false }`;
-  not answered → `${g.off && reason == null ? 'Still no answer.' : 'Couldn’t check just now.'} Try again in a moment.`;
-  same state and reason → `Checked. Nothing has changed.`; else quiet
-  `Checked. Private spaces work here now.` (ready) / `Checked. ${title}.`.
-- `spacesRowValue(sp)`: not supported → idle/checking/no reason → `''`, else
-  `Not available`; supported → groups ? `${n} group(s)` : `Just you`.
-- `trackersInSpace(trackers, space, spaceOf)`: no space → `[]`; trackers with a
-  uri and `spaceOf(t) === space` (archived included).
-- `personalWords({ exists, count })`: `Not made yet` / `${n} tracker(s)` / `Nothing in it yet`.
-- `groupRowWords({ mine, members })`: `Yours` / `You’re a member`, + ` · ${n} member(s)` when `Number(members) > 0`.
+Every string here is verbatim (U+2019 in contractions, U+201C/D around a
+quoted name). `APP_NAME` is `AppWords.name` (`[App name]` until D-14);
+`SPACE_COPY` and `GROUP_HOST_DEFAULT` (`opensocial.fyi`) are 01's (§3.15).
+`plural(n, one, many = one + 's')`. A group of either kind is a group, never
+a "space", in every word a person reads; the not-encrypted sentence is never
+worded here (each surface prints `SPACE_COPY.notEncrypted` after the lead).
+
+**The gate.**
+
+- `spaceGate(sp = {}, { online = true })` (exact): `sp` is spaceStore's state
+  (`supported`, `status`, `reason`, `error`, `errorStatus`):
+
+```
+sp.supported → { state: 'ready' }
+status idle | checking → { state: 'checking' }
+reason 'env-off' or 'backend' (the old name) → { state: 'off', reason: 'env-off', title: 'Not switched on for this app yet',
+    line: 'This app’s server hasn’t turned private spaces on, so everything you track stays on the public network for now.',
+    after: 'Once it does, sign out and back in to use them.', canRecheck: false }
+'not-granted' → { off, 'not-granted', 'Sign in again to use them',
+    'This app’s server turned private spaces on after you signed in, so your sign-in doesn’t cover them yet.',
+    after: 'Sign out and back in to use them.', canRecheck: false }
+'scope'       → { off, 'scope', 'Sign in again to use them',
+    'The server that hosts your account says your sign-in doesn’t cover private spaces.',
+    after: 'Sign out and back in to use them.', canRecheck: false }
+'refused'     → { off, 'refused', 'Not allowed by your account yet',
+    'Your account’s sign-in server doesn’t allow this yet, so everything you track stays on the public network for now.',
+    after: 'Once it does, sign out and back in to use them.', canRecheck: false }
+'pds'         → { off, 'pds', 'Your account’s server doesn’t offer them yet',
+    'A private space is kept by the server that hosts your account, and most don’t offer one yet. Everything still works on the public network, and this turns on by itself once yours does.',
+    canRecheck: true }                                       // no `after`
+else (no answer) → refused = errorStatus 401 | 403 || /scope/i.test(String(error || ''))
+    { off, reason: null, title: 'Couldn’t check just now',
+      line: online ? 'The check didn’t get an answer. Check again in a moment.' : 'You’re offline. Checking needs a connection.',
+      after: 'If it keeps happening, sign out and back in.' only when online && refused, canRecheck: true }
+```
+
+  The refused gate's `after` is the same line as env-off's (a new sign-in
+  asks for spaces again and clears it once they're granted). `canRecheck`:
+  only the host's answer and no answer can change by checking again.
+- `recheckWords(before = {}, sp = {}, { online, answered = true })` →
+  `{ text, quiet }`: `g = spaceGate(sp, { online })`; checking → `{ '',
+  false }`; not answered → `${g.off && g.reason == null ? 'Still no answer.' :
+  'Couldn’t check just now.'} Try again in a moment.`; the same state and
+  reason as `before` → `Checked. Nothing has changed.`; else quiet (for a
+  screen reader only: the page itself changed) `Checked. Private spaces work
+  here now.` (ready) / `Checked. ${g.title}.`.
+- `spacesRowValue(sp)`: not supported → `''` while idle, checking or with no
+  reason (no answer isn't a no), else `Not available`; supported → `n` =
+  groups that are yours to use (`kind !== 'hosted' || added || joined`) →
+  `plural(n, 'group')` or `Just you`.
+
+**Your personal space and your groups.**
+
+- `trackersInSpace(trackers, space, spaceOf)`: no space → `[]`; trackers with
+  a uri whose `spaceOf(t) === space` (archived ones too).
+- `personalWords({ exists, count })`: `Not made yet` / `plural(count,
+  'tracker')` / `Nothing in it yet`.
+- `groupRowWords({ mine = false, members = null, kind = 'own', handle = null,
+  added = true, stuck = false })`: `count = Number(members) > 0 ? ` ·
+  ${plural(n, 'member')}` : ''`; hosted → `stuck` → `Didn’t finish adding`;
+  `!added` → `Not added yet`; else `${handle}${count}` or `A group${count}`;
+  own → `${mine ? 'Yours' : 'You’re a member'}${count}`.
+- `groupPrivacyLead(row = null)`: none → `''`; hosted → `row.open ?
+  SPACE_COPY.hostedOpen : SPACE_COPY.hostedLead`; else
+  `SPACE_COPY.ownGroupLead` (the lead of the one privacy note, then
+  `notEncrypted`).
+- `groupRefusedWords(code)`: `not-member` → `This group isn’t open to you.`;
+  `closed-to-members` → `${APP_NAME} isn’t open to this group’s members right
+  now.`; `deleted` → `This group was deleted.`; `deactivated` → `This group is
+  switched off.`; `unknown-host` → `This group is on a server ${APP_NAME}
+  doesn’t know.`; else `''` (a code the gate words instead).
+- `closedGroupWords(code)`: not in `CLOSED_SPACE_CODES` → `''`; `app-refused`
+  → `This group doesn’t let ${APP_NAME} open it.`; `version` → `This group is
+  on a server ${APP_NAME} can’t read yet.`; else `groupRefusedWords(code) ||
+  'This group can’t be opened here.'`. The one line where a read of a group
+  closed to you would be (a challenge's standings, its notes): a definite no,
+  so nothing beside it says to try again.
+- `hostedStateWords(row = null)`: not hosted → null; `stuck` → `{ line:
+  `Adding ${APP_NAME} didn’t finish, or the group removed it. Its admins can
+  sort it out on the group’s site.` }`; `added` → null; `canAdd` → `{ action:
+  `Add ${APP_NAME} to this group`, line: `With ${APP_NAME} in it, its members
+  can start challenges here and log to them.` }`; else `{ line: `An admin of
+  the group can add ${APP_NAME}.` }`.
+- `hostLabel(host = GROUP_HOST_DEFAULT)`: trimmed, `^https?://` and anything
+  from the first `/ ? #` removed, else `GROUP_HOST_DEFAULT`.
+- `hostedLookUpWords(host)`: the default host → `SPACE_COPY.hostedLookUp`;
+  else `This asks ${name} which groups you’re in.`
+- `hostedLookUpTitle(host, { setting = false })`: `Look up my groups on
+  ${h}` (the setting) / `Your groups on ${h}` (the row).
+- `hostedReadWords(host)` → `{ loading: `Looking up your groups on ${h}`,
+  failed: `Couldn’t look up your groups on ${h}.`, offline: `Looking up your
+  groups on ${h} needs a connection.`, truncated: `You’re in more groups on
+  ${h} than this shows.` }`.
+- **`groupsListState({ count = 0, listing = 'idle', hostWaits = false })`**:
+  what a list of your groups (Groups and challenges' Private groups, Private
+  spaces' Groups) shows in place of rows, from spaceStore's `ownListing`:
+  `count > 0` → `'list'`; `listing === 'error'` → `'failed'` (Couldn't load
+  your groups, with Try again); `listing !== 'ready'` → `'waiting'` (a
+  loading row); `hostWaits` → `'host'` (yours are known, the group host's part
+  is still being read and says so itself); else `'none'` (said only once the
+  listing came back whole: none known is not none, rule 9).
+- **`groupsListShort({ count = 0, listing = 'idle' })`**: the line under a
+  list of your groups that has rows (`groupsListState` `'list'`) while the
+  listing of your own groups didn't come back this session (`ownListing`
+  `'error'`): the rows are a group host's, or what this device listed last,
+  so one of yours may be missing (rule 9). `!(count > 0) || listing !==
+  'error'` → nil; else `{ online: 'Couldn’t load all your groups, so some may
+  be missing.', offline: 'Your groups need a connection.' }` (ReadFailed's two
+  lines; Try again beside the online one).
+- **`challengesGroupsShort(listing)`**: `listing === 'error'` → `'A challenge
+  in one of your groups may be missing.'` (Your challenges' line while that
+  listing is out: a challenge in a group the store doesn't know of isn't
+  read, and an empty list isn't none); else `''`.
+- `groupClosedLine(code)`: `not-member` | `closed-to-members` → `Not open to
+  you`; `deleted` → `Deleted`; `deactivated` → `Switched off`; else `''`.
+- `rowClosedCode(row = {})`: `row.refused` when `groupClosedLine` words it;
+  hosted: `deactivated` → `'deactivated'`, `vouched === false` →
+  `'not-member'`; else null.
+- Private: `unknownHosted(row) = hosted && row.known === false` (a group
+  host's group it hasn't answered for: its row comes from your own listing
+  alone); `HOST_DOWN = 'Its host didn’t answer'`; `HOST_REFUSED = 'Can’t be
+  opened here'` (one none of this app's hosts knows); `shownHandle(row)` =
+  the trimmed handle unless it equals the trimmed name.
+- `spacesGroupLine(row = {}, { hostDown = false })` (Private spaces): closed
+  → its `groupClosedLine`; hosted and `hostRefused` → `HOST_REFUSED`;
+  `unknownHosted` → `hostDown ? HOST_DOWN : ''`; `members =
+  shownMemberCount(row.members, { partial: !!row.membersPartial })`; hosted,
+  added, not stuck → `[shownHandle(row), count].filter(Boolean).join(' · ')`
+  (`count = Number(members) > 0 ? plural(n, 'member') : ''`); else
+  `groupRowWords({ mine, members, kind: row.kind || 'own', handle, added: kind
+  !== 'hosted' || !!added, stuck })`.
+- `groupListLine(row = {}, { members = null, together = '', running = '',
+  idle = false, hostDown = false })` (Groups and challenges): closed, host
+  refused, unknown hosted as above; `count` from `members`; `doing = together
+  || running`; hosted: stuck or not added → `groupRowWords({ kind: 'hosted',
+  added, stuck })`, else `[shownHandle(row), count, doing]` joined; own →
+  `[count, doing]` joined, or `Nothing running yet` when `idle` (no
+  challenge, and none being read), else `''`.
+- `groupKicker(row = {}, members = null)`: `[hosted ? shownHandle(row) :
+  'Private group', count].filter(Boolean).join(' · ')` (a group host's group
+  its host hasn't named yet has no kicker: its title already says `A group`
+  or is its handle).
+- `groupWaitTitle(kind)`: hosted → `A group`; else `A private group`.
+- `openGroupWords(kind, { handle = null, did = null })`: `address = kind ===
+  'own' ? { title: 'A private group', subtitle: h ? `Made by @${h}` : did ?
+  `Made by ${did}` : '' } : { title: 'A group', subtitle: h || did || '' }`;
+  `{ title: 'Open this group?', address, line: SPACE_COPY.openUnknown, open:
+  'Open it' }`. The page for a group link that isn't one of yours, before
+  anything is read (also 13's `SpaceLinkConfirmView` on a record link).
+- `groupRefusedPage(code, gate = null, { hostedOff = false })` → `{ title,
+  line, recheck? }`:
+
+```
+not-member        → 'This group isn’t open to you' / 'It may have been deleted, or you’re not in it.'
+closed-to-members → `${APP_NAME} isn’t open to this group’s members right now` / 'Its admins can change that on the group’s site.'
+deleted           → 'This group was deleted' / ''
+deactivated       → 'This group is switched off' / ''
+unknown-host      → 'This group can’t be opened here' / `It’s on a server ${APP_NAME} doesn’t know.`
+app-refused       → 'This group can’t be opened here' / `It doesn’t let ${APP_NAME} open it.`
+version           → 'This group can’t be opened here' / `It’s on a server ${APP_NAME} can’t read yet.`
+scope             → g = spaceGate({ status: 'unsupported', reason: 'scope' }); 'Sign in again to open it' / `${g.line} ${g.after}`
+unsupported       → gate ready: hostedOff ? 'This group can’t be opened here' / 'Groups on other servers aren’t available on this account.'
+                                          : 'This group can’t be opened here' / `It’s on a server ${APP_NAME} can’t read yet.`
+                    gate off with no reason: { 'Couldn’t check whether groups work here', gate.line, recheck: true }
+                    else g = gate off ? gate : spaceGate({ status: 'unsupported', reason: 'pds' })
+                         'Groups aren’t available here' / (g.after ? `${g.line} ${g.after}` : g.line)
+default           → 'This group can’t be opened here' / ''
+```
+
+- `memberRoleWords(m = {}, { authority = null })`: `owner` or `did ===
+  authority` → `Owner`; `roles` includes `admin` → `Admin`; else `''`.
+- `ADDED_NOT_JOINED = 'Added, hasn’t joined yet'` (the heading over added
+  people, the owner's view only).
+- `pickedGroupLead(row = null, { leaves = false, setupName = '' })`: `lead =
+  groupPrivacyLead(row || { kind: 'own' })` (a new group is one this app
+  makes); `leaves` → `${lead} Its members see how ${trim(setupName) || 'your
+  tracker'} is set up.`
+- `spaceChoiceLead(option = null)`: none, `personal` or no kind → `''`; else
+  `groupPrivacyLead({ kind, open: !!open })` (New tracker's Which space).
+- `groupsNoteLead(groups = [], { standings = false })`: any hosted → `Only
+  members can open a group, unless its admins open it to anyone.`; else
+  `standings ? 'Only members can open a group and see its standings.' : 'Only
+  members can open a group.'` (Groups and challenges; Friends' groups with
+  `standings`).
+- **`trackerVisibility(vis, group = null)`**: a tracker's "Who can see it"
+  reading (05 `trackerPage.visibilityOf`'s `{ kind, word }`): not a space or
+  no `group` → `vis`; `group.kind === 'hosted' && group.open` → `{ kind:
+  'public', word: 'Open to anyone' }` (the public icon); else `{ kind:
+  'space', word: 'A private group' }`. Your own private space keeps `A
+  private space` (pass `group` null). The note under it keeps the group's
+  lead (`hostedOpen`).
+- **`spaceRowWord(tracker, group = null)`**: a list row's few words beside a
+  space tracker's reading (Trackers, Home's today, the log sheet's picker,
+  the chart picker): `space = tracker.space || spaceOfUri(tracker.uri)`; none
+  → `''`; `kind = groupKindOf(space)`; none → `your private space`; else
+  `trackerVisibility({ kind: 'space', word: '' }, group || { kind }).kind ===
+  'public' ? 'open to anyone' : 'private group'` (a group whose row isn't
+  known reads as private).
+- **`joinPrivacy(challenge, group = null)`** → `{ kind: 'public' | 'space',
+  text }` (the join sheet's one note; the screen adds `notEncrypted` to a
+  space's): not in a space → `{ public, joinSentence(challenge) }`; a group
+  host's group: `group?.open` → `{ space, joinSentence(challenge, { open:
+  true }) }`, else `{ space, `${SPACE_COPY.hostedLead} ${joinSentence(challenge,
+  { hosted: true })}` }` (joining by copy makes a tracker there, which the host
+  keeps a copy of); a group this app made → `{ space, joinSentence(challenge)
+  }`.
+- `hostedStandingsLead(row = null)` = `groupPrivacyLead({ kind: 'hosted',
+  open: !!row?.open })`.
+- `wildcardWords()` = `This sign-in lets ${APP_NAME} open every private space
+  you can, and change or delete the ones you own, whichever app made them.`
+- `addAppRefusedWords(code)`: `forbidden` → `An admin of the group can add
+  ${APP_NAME}.`; `deactivated` → `This group is switched off.`;
+  `unknown-host`, `not-member` → `groupRefusedWords(code)`; `stuck` →
+  `hostedStateWords({ kind: 'hosted', stuck: true }).line`; `offline` →
+  `Adding it needs a connection.`; `error`, null, undefined, `''` →
+  `Couldn’t add it to the group. Try again.`; any other code (a definite no)
+  → `Couldn’t add it to the group.`
+- `groupDoneWords(kind, { name = '', count = 0, who = '' })`: `n = trim(name)
+  || 'the group'`; `app` → `${APP_NAME} is in ${n} now.`; `joined` → `You’re
+  in ${n} now.`; `added` → `count === 1 && who ? `Added ${who} to ${n}.` :
+  `Added ${plural(count, 'person', 'people')} to ${n}.``; `cleared` → `What
+  you wrote in ${n} is deleted.`; else `''`.
+- `inviteeWords(name)`: `You were added to ${n}.` / `You were added to this
+  group.`
+- `deleteMyDataWords({ trackers = 0, entries = 0, other = 0 })`: all 0 → `{
+  description: 'Nothing you wrote in it is left.', button: 'Delete what I
+  wrote' }`; else `parts = [plural(t, 'tracker'), plural(e, 'entry',
+  'entries'), plural(o, 'other record')]` (each when non-zero), joined `a, b
+  and c`; `{ description: `Your ${list} in it go for good. What others have
+  already read can’t be recalled.`, button: 'Delete what I wrote' }`.
+
+**A new group.**
+
 - `GROUP_NAME_MAX = 100`, `GROUP_ABOUT_MAX = 300`.
 - `groupDraftHasContent(d)`: trimmed name or description, or any member.
-- `newGroupProblem(d, { online, supported })`: unsupported →
-  `{ null, 'Groups need private spaces, which aren’t available on this account.' }`;
-  blank name → `{ 'name', 'Give the group a name.' }`; offline →
-  `{ null, 'You’re offline. Making a group needs a connection.' }`; else nil.
-- `cleanGroupDraft(d, myDid)`: `name = jsTrim(clampText(jsTrim(name), 100, 200))`;
-  `description` likewise `(300, 600)`, omitted when empty; members = DIDs
-  (string or `{ did }`) starting `did:`, excluding `myDid`, deduped, in order.
+- `newGroupProblem(d, { online, supported })`: unsupported → `{ null,
+  'Groups need private spaces, which aren’t available on this account.' }`;
+  blank name → `{ 'name', 'Give the group a name.' }`; offline → `{ null,
+  'You’re offline. Making a group needs a connection.' }`; else nil.
+- `cleanGroupDraft(d, myDid)`: `name = jsTrim(clampText(jsTrim(name), 100,
+  200))`; `description` likewise `(300, 600)`, omitted when empty; members =
+  DIDs (string or `{ did }`) starting `did:`, excluding `myDid`, deduped, in
+  order.
 - `newGroupWhy(d, { online, supported, tried, outcome })`: unsupported → its
-  problem message; offline → `You’re offline. Making a group needs a connection.`;
-  outcome `none` → `Nothing was made. Try again.`; tried and a problem whose
-  field is not `name` → its message; else `''`.
-- `afterFailedCreate(before, after, { listed = true })`: not listed → `unsure`;
-  fresh = groups with uri, `mine`, not in before; 1 → `{ made, uri }`; more →
-  `unsure`; none → `none`. `halfMadeGroup` = the made uri or nil.
-- `halfMadeWords({ failed, pending, owner, picked })`: `left` = pending minus
-  owner; failed name → picked > 0 ?
-  `Everyone you picked is in it, but its name didn’t save, so it shows as “A private group” for now.` :
-  `It’s made, but its name didn’t save, so it shows as “A private group” for now.`;
-  `left === 0` → `Setting it up stopped part way, so it has no name yet.`;
-  `who` = `left >= picked` ? (picked 1 → `the person you picked isn’t`, else
-  `the ${picked} people you picked aren’t`) : `${left} of the ${picked} people you picked ${left === 1 ? 'isn’t' : 'aren’t'}`;
-  `Adding people stopped part way, so ${who} in it yet, and it has no name yet.`
-- `deleteGroupWords({ trackers })`: none →
-  `{ 'Everyone loses access to the group, its challenges and what they keep in it. What their apps have already synced can’t be recalled.', 'Delete' }`;
-  else names (`jsTrim || 'Untitled'`), `named` = more than 3 → first three +
-  ` and ${n - 3} more`; 2...3 → `a, b and c`; one → it; entries Σ
-  `Number(entries) || 0`; `withEntries = entries ? `, with ${n === 1 ? 'its' : 'their'} ${plural(entries, 'entry', 'entries')}` : ''`;
-  one → `Your tracker in it, ${named}, goes too${withEntries}.`; several →
-  `Your ${n} trackers in it (${named}) go too${withEntries}.`; then
-  ` Everyone else loses access to the group, its challenges and what they keep in it. What their apps have already synced can’t be recalled.`;
-  button `Delete it and ${plural(n, 'tracker')}`.
-- `groupBoardRows(ranked, v, { hrefFor })`: `order = rankOrder(v)`; `days =
-  streak`; `vals = rows.map(r => Number(r.current)).filter(isFinite)`:
-  **`Number(null)` is 0, so a row whose `current` is `null` is in `vals` as
-  0** (only an absent/`undefined` current, `NaN`, is left out). The JS caller
-  (`hooks/useGroups.js`) always writes `current: r.status?.current ?? null`,
-  so in Swift a `nil` `current` counts as **0** in `vals` (an `asc` board
-  with an unread member then has `top = 0`), while `known` below still treats
-  it as unknown. `top = vals ? (asc ? min : max) : 0`;
-  `fmt = fmtFor(v, days ? 'streak' : 'reach')`; per row: `known = current != null && finite`;
-  `fraction = !known ? 0 : asc ? (cur > 0 ? top / cur : 1) : top > 0 ? cur / top : 0`,
-  clamped 0...1; `{ id: r.id || r.did, rank, name: you ? 'You' : name || 'A member', value: known ? fmt(cur) : '', fraction, you, href: you || !did || !hrefFor ? nil : hrefFor(did, r) }`.
-  (With `asc` and a leader at 0, or any member with a `null` current, everyone
-  else's bar is 0 and a 0 row's is 1: keep. Re-run: `[a 1, b 4 you, c null]`
-  on `{number s1, limit 5}` → fractions `[0, 0, 0]`; with c's `current`
-  absent (`undefined`) → `[1, 0.25, 0]`. Swift reproduces the first.)
-- `groupPlace(ranked)`: you on it, at least 2 rows, your current non-null →
-  `{ strong: ordinal(rank), rest: `of ${n}` }`.
-- `boardLine(ranked, v)`: `together = togetherWords(ranked, v)`;
-  `what = boardNote(v, { days: streak })`; `together ? `${together}. ${what}` : what`.
-- `remoteSpaceWhy(reason)` (verbatim):
+  problem's message; offline → `You’re offline. Making a group needs a
+  connection.`; outcome `none` → `Nothing was made. Try again.`; tried and a
+  problem whose field is not `name` → its message; else `''`.
+- `afterFailedCreate(before, after, { listed = true })`: not listed →
+  `unsure`; `fresh` = groups with a uri, `mine`, not in `before`; one → `{
+  made, uri }`; more → `unsure`; none → `none`. `halfMadeGroup` = the made uri
+  or nil.
+- `halfMadeWords({ failed, pending = [], owner = null, picked = 0 })`: the
+  name is written before the people are added, so a stop at the name means
+  nobody you picked is in it yet either. `left` = pending minus owner;
+  `nobody = picked === 1 ? 'the person you picked isn’t' : `the ${picked}
+  people you picked aren’t``; failed `name` → picked > 0 ? `It’s made, but its
+  name didn’t save, so it shows as “A private group” for now, and ${nobody} in
+  it yet.` : `It’s made, but its name didn’t save, so it shows as “A private
+  group” for now.`; `left === 0` → `Setting it up stopped part way.`; `who =
+  left >= picked ? nobody : `${left} of the ${picked} people you picked ${left
+  === 1 ? 'isn’t' : 'aren’t'}``; `Adding people stopped part way, so ${who} in
+  it yet.`
+- `deleteGroupWords({ trackers })`: none → `{ 'Everyone loses access to the
+  group, its challenges and what they keep in it. What their apps have
+  already synced can’t be recalled.', 'Delete' }`; else names (`jsTrim ||
+  'Untitled'`), `named` = more than 3 → first three + ` and ${n - 3} more`;
+  2...3 → `a, b and c`; one → it; entries Σ `Number(entries) || 0`;
+  `withEntries = entries ? `, with ${n === 1 ? 'its' : 'their'}
+  ${plural(entries, 'entry', 'entries')}` : ''`; one → `Your tracker in it,
+  ${named}, goes too${withEntries}.`; several → `Your ${n} trackers in it
+  (${named}) go too${withEntries}.`; then ` Everyone else loses access to the
+  group, its challenges and what they keep in it. What their apps have
+  already synced can’t be recalled.`; button `Delete it and ${plural(n,
+  'tracker')}`.
+
+**A group challenge's standings.**
+
+- `fieldPlaces(field, { space = null, challengeUri = null, skip = null })` →
+  `[{ did, trackerUri, tracker, entries }]`: no field, space or challenge URI
+  → `[]`; per member the latest (by `value.createdAt` string) participant
+  record for this challenge (`value.challenge === challengeUri`, skipping
+  `skip`, yours, which the store's copy stands for); its `value.tracker`
+  counts only when it parses as a space record URI in this `space` whose
+  author DID is the participant (a member can't count another's tracker, or
+  log onto it; the public board's SQL has `e.did = p.did`), and then its
+  entries are `field.entriesByTracker[trackerUri] || []`; otherwise
+  `trackerUri: null, tracker: null, entries: []`.
+- **`groupBoardRows(ranked, v, { hrefFor })`**: `order = rankOrder(v)`;
+  `days = streak`; `vals = rows.map(r => readingOf(r.current))` non-null (a
+  member with nothing logged yet is no figure and no part of the leader's
+  scale); `top = vals ? (asc ? min : max) : 0`; `fmt = fmtFor(v, days ?
+  'streak' : 'reach')`; per row: `cur = readingOf(r.current)`, `known = cur
+  != null`; `fraction = !known ? 0 : asc ? (cur > 0 ? top / cur : 1) : top >
+  0 ? cur / top : 0`, clamped 0...1; `{ id: r.id || r.did, rank, name: you ?
+  'You' : name || 'A member', value: known ? fmt(cur) : '', fraction, you,
+  href: you || !did || !hrefFor ? nil : hrefFor(did, r) }`. (On `origin/main`
+  a `null` current was `Number(null) = 0` in `vals`, which emptied every bar
+  of an `asc` board; it no longer is: `[a 1, b 4 you, c null]` on `{number s1,
+  limit 5}` → fractions `[1, 0.25, 0]`.)
+- `groupPlace(ranked, { partial = false })`: `partial`, you off the board,
+  fewer than 2 rows, or your current `null` → nil; else `{ strong:
+  ordinal(you.rank), rest: `of ${rows.length}` }` (a place among the members
+  heard from isn't your place).
+- `boardLine(ranked, v, { partial = false })`: `together = partial ? '' :
+  togetherWords(ranked, v)`; `what = boardNote(v, { days: streak })`;
+  `together ? `${together}. ${what}` : what` (a partial board gives no
+  total).
+- **The partial lines** (a read across a group's members that came back in
+  part). `PARTIAL_OPENING = 'Not every member could be read'`, true of every
+  way one does (a member's server didn't answer, the read ran out of room
+  for someone, or the group lists more writers than one read takes), so it
+  never says a server failed when none did:
 
 ```
-unsupported: 'It’s kept in a private space, and private spaces aren’t available on this account.'
-personal:    'It’s kept in someone’s own private space, which only they can open.'
-offline:     'It’s kept in a private space. Opening it needs a connection.'
-refused:     'It’s kept in a private space, and only its members can open it. This account isn’t one of them.'
-signin:      'It’s kept in a private space. Sign in again to open it.'
-missing:     'It isn’t in the private space any more. Its owner may have deleted it.'
-partial:     'It’s kept in a private space, and its owner’s server didn’t answer. Try again later.'
-default:     'It’s kept in a private space, and it couldn’t be read just now. Try again later.'
+partialBoardWords()      = `${PARTIAL_OPENING}, so someone may be missing. Places show once they can be.`
+partialMembersWords()    = `${PARTIAL_OPENING}, so someone may be missing.`
+partialChallengesWords() = `${PARTIAL_OPENING}, so a challenge may be missing.`
+partialGroupPageWords({ list = false, boards = false }) = list && boards
+    ? `${PARTIAL_OPENING}, so a challenge or someone’s figures may be missing. Places show once they can be.` : null
 ```
 
-- `spaceReadReason(e)`: nil → `error`; code `FRONTEND_SESSION_INVALID` /
-  `OAUTH_SESSION_MISSING` or message `Not authenticated` → `signin`; status 403
-  or 401, or `/not a member|forbidden/i` in the message → `refused`; else `error`.
+  `partialBoardWords` is the one line under a board read in part (a group's
+  page and a challenge's), with Try again; `partialMembersWords` under a
+  members list read in part (`membersPartialBySpace`); `partialChallengesWords`
+  under a challenges list read in part (never "Nothing running yet" then);
+  `partialGroupPageWords` replaces both of the last two on a group page whose
+  challenges list and one or more boards are both partial (its Try again
+  reads all of them again). These four are wave 6b item E6's wording (open
+  question 13; owner sign-off).
+- `shownMemberCount(count, { partial = false })` = `partial ? null : count`
+  (a count of who was found isn't the group's).
+- **`heardFromRows(ranked, v, { days = false, hrefFor = null })`** → `[{ id,
+  did, name, value, you, href }]`: a board some members' servers didn't
+  answer for, as plain rows with no rank and no bar (either would claim a
+  place over everyone). `fmt = fmtFor(v, days || streak ? 'streak' :
+  'reach')`; per row `cur = Number(r.current)`, `known = r.current != null &&
+  finite` (a `''` current reads as 0 here, unlike `readingOf`); `{ id: r.id ||
+  r.did || String(i), did: r.did || null, name: you ? 'You' : r.name || 'A
+  member', value: known ? fmt(cur) : '', you, href }`; yours first, then the
+  others: named before unnamed, each by `name.localeCompare` then `id`, so
+  their order isn't read as a ranking.
+
+**A record you hold in a space this session can't write** (the store's
+`held`, 02).
+
+- `heldKind(code)`: none → nil; in `CLOSED_SPACE_CODES` → `'closed'` (its
+  group is closed to you: nothing can be logged or changed); any other code
+  (`env-off`, `not-granted`, `refused`, `pds`, `scope`, `unsupported`,
+  `unreachable`) → `'stale'` (it shows as this device last had it, and what
+  you change waits to sync).
+- **`closedTrackerWords(code)`**: `tail = 'so you can’t log to it or edit it.'`;
+  `not-member` → `The group it’s in isn’t open to you any more, ${tail}`;
+  `closed-to-members` → `${APP_NAME} isn’t open to its group’s members right
+  now, ${tail}`; `deleted` → `The group it was in was deleted, ${tail}`;
+  `deactivated` → `The group it’s in is switched off, ${tail}`; else `The
+  group it’s in can’t be opened here, ${tail}`. The one line on a tracker's
+  page, its foot and the log sheet; Delete still works, as does Stop on a
+  clock already running.
+- **`CLOSED_STOP_WORDS = 'Stop still works, and keeps the session on this
+  device.'`** (beside a live Stop on a clock that was running when its group
+  closed).
+- `heldRowWords(code)`: stale → `May be out of date`; not closed → `''`;
+  `not-member` | `closed-to-members` → `Its group isn’t open to you`;
+  `deleted` → `Its group was deleted`; `deactivated` → `Its group is switched
+  off`; else `Its group can’t be opened here`.
+- `closedHere(tracker)` (private): `heldKind(tracker.held) === 'closed' &&
+  !!groupKindOf(tracker.space || spaceOfUri(tracker.uri))`: only a group is
+  ever closed (spaceStore reads groups alone), so a closed code on anything
+  else is read as nothing and a screen never locks what the store would
+  still write.
+- **`closedLockOf(tracker)`**: `closedHere` → `{ code: tracker.held, line:
+  closedTrackerWords(tracker.held) }`; else nil (not held, or held only until
+  it can sync).
+- **`OPEN_GROUP_COPY = 'Its group is open to anyone, so a copy can’t be made
+  there.'`** (More's line beside Duplicate).
+- **`copyLockOf(tracker, group = null)`** → `{ code, line }` or nil: why
+  More's Duplicate makes no copy of a tracker of yours. A copy stays where
+  its tracker is (the leak rule, 02's `copyTracker`), so: `closedLockOf(tracker)`
+  wins when it answers; else, the tracker in a group host's group
+  (`groupKindOf(space) === 'hosted'`) whose row says it is open (`group.kind
+  === 'hosted' && group.open`, and `group.uri`, when given, equal to the
+  tracker's space) → `{ code: 'open', line: OPEN_GROUP_COPY }`: a group opened
+  to anyone is never offered as a place for new data (02's `writableGroups`
+  keeps private ones only, and New tracker's Which space never lists it).
+  A group whose row isn't known yet holds nothing here (nil).
+- `heldRowOf(tracker)`: a closed code outside a group → `''`; else
+  `heldRowWords(tracker.held)`.
+- `heldSpacesLine({ personal = 0, groups = 0 })`: `p`, `g` = non-negative
+  truncated counts; none → `''`; `where = p && g ? 'in your private space and
+  in groups' : p ? 'in your private space' : 'in groups'`; one → `Your tracker
+  ${where} shows as this device last had it.`; else `Your ${n} trackers
+  ${where} show as this device last had them.` (Private spaces' line under a
+  definite no.)
+
+**A record in a space this session can't show.**
+
+- **`remoteSpaceWhy(reason, { group = false, own = false })`**: `place = group
+  ? 'a private group' : own ? 'your private space' : 'a private space'`:
+
+```
+unsupported:        `It’s kept in ${place}, and private spaces aren’t available on this account.`
+personal:           'It’s kept in someone’s own private space, which only they can open.'
+offline:            `It’s kept in ${place}. Opening it needs a connection.`
+refused, not-member: `It’s kept in ${place}, and only its members can open it. This account isn’t one of them.`
+closed-to-members:  `It’s kept in a group, and ${APP_NAME} isn’t open to its members right now.`
+deleted:            'It was kept in a group that was deleted.'
+deactivated:        'It’s kept in a group that is switched off right now.'
+scope:              `It’s kept in ${place}. Sign out and back in to open it.`
+app-refused:        `It’s kept in ${place} that doesn’t let ${APP_NAME} open it.`
+version:            `It’s kept in ${place} on a server ${APP_NAME} can’t read yet.`
+unknown-host:       `It’s kept in a group on a server ${APP_NAME} doesn’t know.`
+signin:             `It’s kept in ${place}. Sign in again to open it.`
+signedout:          `It’s kept in ${place}, which only its members can open once signed in.`
+missing:            group ? 'It isn’t in the group any more. Its owner may have deleted it.' : 'It isn’t in the private space any more. Its owner may have deleted it.'
+partial:            `It’s kept in ${place}, and not all of it could be read. Try again later.`   // the owner's server didn't answer, or the read was cut short: true of both
+default (error):    `It’s kept in ${place}, and it couldn’t be read just now. Try again later.`
+```
+
+- **`unreadSpaceWords(what = 'record', { gate = null, covered = true, group =
+  false, own = false })`** → `{ title, line, recheck? }` or nil: a record in
+  a space this session doesn't read at all. `gate` off: no reason (no answer)
+  → `{ title: group ? 'Couldn’t check whether groups work here' : 'Couldn’t
+  check whether private spaces work here', line: gate.line, recheck: true }`;
+  a sign-in that doesn't cover them yet (`not-granted`, `scope`) → `{ title:
+  `This ${what} can’t be opened here`, line: remoteSpaceWhy('scope', {
+  group, own }) }`; any other reason → `{ same title, remoteSpaceWhy
+  ('unsupported', { group, own }) }`. `covered === false` (the sign-in doesn't
+  cover the space's type) → `{ same title, remoteSpaceWhy('scope', …) }`.
+  Else nil. Never says gone, or asks to open a group you can't read.
+- **`ownSpaceRecordState(uri, sp = {}, { online = true, covered = true, listed
+  = true, what = 'tracker' })`**: one of your own trackers at its link, not in
+  the store after a whole load, when the link names a space: no space →
+  nil; `spaceGate(sp, { online })` checking → `'wait'`; `unread =
+  unreadSpaceWords(what, { gate, covered, group: !!groupKindOf(space), own:
+  true })`; `unread || listed !== false` → `unread` (nil: it was read, gone is
+  gone); `ownListing` `loading`, `idle` or absent → `'wait'`; `whole = group ?
+  ownListing === 'ready' : !sp.error`; whole → nil; offline → `{ why:
+  'offline', title: `This ${what} needs a connection`, line:
+  remoteSpaceWhy('offline', { group, own: true }) }`; else `{ why: 'failed',
+  title: `This ${what} didn’t load`, line: remoteSpaceWhy('error', { group,
+  own: true }), retry: true }` (Try again lists them again). 12's
+  `OwnSpaceRecordView` draws it.
+- **`activityFailWords({ offline = false, cut = false, refused = null, gate =
+  null, group = false })`** → `{ why, title, line }` for a check-in whose read
+  came back without it but not as an answer that it is gone:
+
+```
+offline → { 'offline', 'This check-in needs a connection', 'It opens once you’re back online.' }
+refused === 'unsupported' || gate off:
+    w = unreadSpaceWords('check-in', { gate: gate off ? gate : null, group })
+    w?.recheck → { 'failed', w.title, w.line }                   // the spaces check had no answer: Try again checks again
+    → { 'unread', w?.title || 'This check-in can’t be opened here', w?.line || remoteSpaceWhy('unsupported', { group }) }   // no Try again
+refused (another code the read named) → { 'failed', 'This check-in can’t be opened here', remoteSpaceWhy(refused, { group }) }
+cut → { 'failed', 'This check-in can’t be opened here', `Its owner has more in this group than ${APP_NAME} can read at once.` }   // reading again brings the same; Try again stays
+else → { 'failed', 'This check-in didn’t load', 'Its owner’s server didn’t answer. Try again in a moment.' }
+```
+
+- `spaceReadReason(e)`: nil → `error`; `code === 'SpaceRefused'` (the
+  backend answered `{ refused }`) → `e.refused || 'refused'`; code
+  `FRONTEND_SESSION_INVALID` / `OAUTH_SESSION_MISSING` or message `Not
+  authenticated` → `signin` (a lapsed session, not "you aren't a member");
+  status 403 or 401, or `/not a member|forbidden/i` in the message →
+  `refused`; else `error`.
 
 ---
 ## 3. Swift mapping
@@ -2539,22 +3153,22 @@ Tests under `ios/Packages/TrackerKit/Tests/TrackerKitTests/Social/`.
 | Path | Ports | Main types |
 |---|---|---|
 | `Util/Core/JSText.swift` | 2.0.1 (shared with 02, 03, 04) | `JSText` (`isWhitespace`, `trim`, `trimEnd`, `collapseWS`, `utf16Count`, `utf16Prefix`, `utf16LastIndex`, `scalars`, `scalarPrefix`, `removeAllWhitespace`) |
-| `Util/Core/JSLocaleNumber.swift` | 2.0.2 | `JSLocaleNumber.fixed(_:digits:locale:)`, `.plain(_:locale:)` (= `formatNum`) |
+| `Util/Core/JSLocaleNumber.swift` | 2.0.2 | `JSLocaleNumber.fixed(_:digits:locale:)` (the plain `toLocaleString()` is 04's `JSFormat.formatNum`, 00 §5) |
 | `Util/Core/FormURLEncoding.swift` | 2.0.5 | `FormURLEncoding.encode(_:)`, `.query(_ pairs: [(String, String?)])`, `URIComponent.encode(_:)` (encodeURIComponent), `URIComponent.decode(_:) -> String?` |
 | `Util/Social/Feed/FeedItem.swift` | `feed.js`, `feedItem.js` | `FeedItem`, `FeedItemKind`, `FeedDay`, `FeedItem.buildFeed`, `FeedItem.forEntry`, `FeedItem.fromRecords`, `FeedItem.mine`, `FeedItem.running`, `FeedItem.entries(from:)`, `FeedItem.tracker(fromRow:)`, `FeedWords` |
 | `Util/Social/Feed/FriendsFeed.swift` | `friendsFeed.js` | `FriendsFeed`, `FeedOccurrence`, `FeedCard`, `CardLikes`, `CardFigures`, `ThreadReading`, `EntryName`, `CardWords`, `CardChip`, `CardNote`, `CardGate`, `ItemCounts` |
 | `Util/Social/Feed/FriendsOccurrences.swift` | `friendsOccurrences.js` | `FriendsOccurrences` |
 | `Util/Social/Friends/FriendsProfile.swift` | `friendsProfile.js` | `FriendsProfile`, `ProfileTab`, `CountWords`, `TrackerTile`, `TileQuote`, `DiscoverKind`, `DiscoveryRowLite` (protocol view of 03's `DiscoveryRow`) |
-| `Util/Social/Friends/FriendsGroups.swift` | `friendsGroups.js` | `FriendsGroups`, `ChallengeEntry`, `ChallengeFigure`, `Rank` |
+| `Util/Social/Friends/FriendsGroups.swift` | `friendsGroups.js` | `FriendsGroups`, `ChallengeEntry`, `ChallengeFigure`, `Rank`, `GroupTileWords` |
 | `Util/Social/Friends/FriendsBluesky.swift` | `friendsBluesky.js` | `FriendsBluesky`, `BlueskySuggestion` |
 | `Util/Social/Challenges/Challenge.swift` | `challenge.js` | `Challenge` (namespace), `ChallengeLifecycle`, `ChallengeMetric`, `ParticipantRow` |
 | `Util/Social/Challenges/ChallengeEdit.swift` | `challengeEdit.js` | `ChallengeEdit`, `EditLock`, `TargetField`, `EditModel`, `EditFieldState`, `ChallengeEditDraft`, `ChallengeEditFields`, `FieldChange`, `EditProblem`, `LeaveModel` |
 | `Util/Social/Challenges/ChallengeReadings.swift` | `challengeView.js` | `ChallengeReadings` (13-screens calls it `ChallengeView`; renamed, section 6), `ChallengeWindow`, `HeroReading` |
-| `Util/Social/Groups/Groups.swift` | `groups.js` (words, window, rule, colour, ranks, standing) | `Groups`, `WindowDays`, `Phase`, `RankOrder`, `RankedRow`, `Standing`, `BoardMeasure`, `GroupChoice`, `RowLine` |
+| `Util/Social/Groups/Groups.swift` | `groups.js` (words, window, rule, colour, ranks, standing, the two kinds of group) | `Groups`, `WindowDays`, `Phase`, `RankOrder`, `RankedRow`, `Standing`, `BoardMeasure`, `GroupChoice`, `RowLine`, `Groups.InviteMode`, `Groups.CreateNeed` |
 | `Util/Social/Groups/GroupsJoin.swift` | `groups.js` (joining) | `JoinModel`, `JoinOption`, `JoinCheckin`, `ActionMain` |
 | `Util/Social/Groups/GroupsDraft.swift` | `groups.js` (starting one) | `ScratchKind`, `ChallengeDraft`, `DraftMetric`, `WinOption`, `DraftProblem`, `DraftStep`, `TakePart`, `ChallengeFields` |
 | `Util/Social/Groups/GroupsNotes.swift` | `groupsNotes.js` | `GroupsNotes`, `ChallengeNote`, `NoteInput` |
-| `Util/Social/Spaces/SpacesView.swift` | `spacesView.js` | `SpacesView`, `SpaceGateInput`, `SpaceGate`, `RecheckWords`, `GroupDraft`, `CleanGroupDraft`, `NewGroupProblem`, `FailedCreate`, `DeleteGroupWords`, `GroupBoardRow`, `RemoteSpaceReason` |
+| `Util/Social/Spaces/SpacesView.swift` | `spacesView.js` | `SpacesView`, `SpaceGateInput`, `GroupRowView`, `SpaceGate`, `SpaceGateState`, `RecheckWords`, `TitledLine`, `HostedState`, `HostedReadWords`, `OpenGroupWords`, `GroupsListState`, `JoinPrivacy`, `ConfirmWords` (was `DeleteGroupWords`), `GroupDraft`, `CleanGroupDraft`, `NewGroupProblem`, `FailedCreate`, `FieldPlace`, `GroupBoardRow`, `HeardFromRow`, `HeldKind`, `ClosedLock`, `OwnSpaceRecordState`, `ActivityFail`, `ActivityFailWhy`, `RemoteSpaceReason` |
 | `Util/Social/Spaces/SpacesCreate.swift` | `spacesCreate.js` | `GroupPlan`, `GroupStepOps`, `GroupStepsResult`, `GroupStepFailure`, `SpacesCreate.runGroupSteps` |
 | `Util/Social/Engagement.swift` | `engagement.js` | `extension Engagement` (the 01-model enum; `followsUnknown`, `followWaits` keyed by 05's `OwnRecordsState`), `Relationship` (03-services), `LikeCount` |
 | `Util/Social/Moderation.swift` | `moderation.js` | `Moderation`, `ReportType`, `ReportTarget`, `ReportSubject`, `ReportFailure`, `PersonRef` |
@@ -2612,9 +3226,8 @@ public enum JSLocaleNumber {
     /// toLocaleString(locale, { minimumFractionDigits: d, maximumFractionDigits: d }) (2.0.2):
     /// shortest decimal, half away from zero in decimal, zero padded, grouped, keeps "-" on a negative that rounds to 0.
     public static func fixed(_ n: Double, digits: Int, locale: Locale) -> String
-    /// toLocaleString() with no options: JSFormat.formatNum (04). Also referrals.countWords
-    /// (the device locale, as the web now formats it; the en-GB-pinned `enGB(_:)` is gone).
-    public static func plain(_ n: Double, locale: Locale) -> String
+    // toLocaleString() with no options is 04's JSFormat.formatNum (00 §5 maps the old `plain` to it):
+    // referrals.countWords calls JSFormat.formatNum in the device locale.
 }
 
 // Util/Core/FormURLEncoding.swift
@@ -2779,7 +3392,8 @@ public enum FriendsFeed {
     public static let ratingWords = ["Awful", "Low", "Okay", "Good", "Great"]
     public static let weekday = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]
     public static let month = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
-    public static let spaceReason = "Likes and replies aren’t available in a private space yet."
+    public static let spaceReason = "Likes and replies aren’t available in a private space yet."          // a personal space; a group reads groupSpaceReason (spaceEngageWords)
+    public static let groupSpaceReason = "Likes and replies aren’t available in a private group yet."
     public static let limitedReason = "Responses are limited here."
 
     public static func itemTime(_ item: FeedItem?) -> Double?
@@ -2809,6 +3423,9 @@ public enum FriendsFeed {
     /// viewerDid nil (signed out): never allowed, reason "". own: 05's OwnRecordsState for the store's follows.
     public static func cardGate(_ card: FeedCard?, viewerDid: String?, follows: (String?) -> Bool = { _ in false },
                                 edge: Bool? = nil, own: OwnRecordsState = .known) -> CardGate
+    /// "…in a private group yet." for a group of either kind, else "…in a private space yet." (2.3).
+    public static func spaceEngageWords(_ uri: String?) -> String
+    public static func followsNobody(scope: String?, followingCount: Int?, followsKnown: Bool = false, live: Bool = false) -> Bool
     public static func mergeOwnItems(_ appItems: [FeedItem], _ ownItems: [FeedItem]) -> [FeedItem]
     public static func dailyTarget(_ tracker: TrackerValue?) -> Double?     // the value: decorateAppItem has no TrackerRef to pass
     /// decorateOwnItem; `tracker` may be a synthetic value (decorateAppItem).
@@ -2900,8 +3517,12 @@ public enum FriendsGroups {
     public static func challengeFigure(_ entry: ChallengeEntry?, status: GoalStatus?, rank: Rank? = nil, locale: Locale = .current) -> ChallengeFigure?
     public static func figureText(_ fig: ChallengeFigure?) -> String
     public static func membersText(_ n: Double?) -> String
+    /// The groups Friends shows: `refusedBySpace` is SpaceStore.refusedBySpace's raw codes.
+    public static func stripGroups(_ groups: [GroupRowView], refusedBySpace: [String: String] = [:]) -> [GroupRowView]
+    public static func groupTileWords(_ g: GroupRowView) -> GroupTileWords
     public static func rankOf(_ rows: [RankedRow]) -> Rank?
 }
+public struct GroupTileWords: Sendable, Hashable { public var kicker: String; public var line: String; public var subtitle: String; public var members: String; public var isOpen: Bool }   // JS `open`
 
 // Util/Social/Friends/FriendsBluesky.swift
 public struct BlueskySuggestion: Sendable, Hashable { public var did, handle, displayName, avatar, line: String }
@@ -2930,7 +3551,7 @@ public enum Challenge {
     public static let templateKeys = ChallengeTemplate.templateKeys
     public static let substrates: [Substrate] = [.number, .time, .list, .dataset, .project]     // CHALLENGE_SUBSTRATES
     public static func rankDescriptor(_ v: ChallengeValue?) -> String
-    public static func lifecycle(_ v: ChallengeValue?, now: Date) -> ChallengeLifecycle           // instants (fact 5)
+    public static func lifecycle(_ v: ChallengeValue?, now: Date, cal: JSCalendar = .current) -> ChallengeLifecycle   // local days on the date part (fact 5)
     /// challengeProgressFor: the goal engine is injected (04's GoalEngine).
     public static func progress(_ v: ChallengeValue?, tracker: TrackerRef?, entries: [EntryRef], now: Date,
                                 engine: GoalEngine) -> GoalStatus?
@@ -3061,9 +3682,26 @@ public enum Groups {
     public static func boardSelfValue(_ v: ChallengeValue?, status: GoalStatus? = nil, entries: [EntryRef]? = nil, now: Date,
                                       cal: JSCalendar = .current) -> Double?
     public static func boardValue(_ v: ChallengeValue?, status: GoalStatus?, locale: Locale = .current) -> String
-    public static func eyebrowFor(space: Bool = false, visibility: String?, count: Int? = nil) -> String
-    public static func boardNote(_ v: ChallengeValue?, days: Bool = false) -> String
-    public static func togetherWords(_ rows: [RankedRow], _ v: ChallengeValue?, locale: Locale = .current) -> String
+    public static func eyebrowFor(space: Bool = false, isOpen: Bool = false, visibility: String?, count: Int? = nil) -> String   // JS `open`
+    public static func boardNote(_ v: ChallengeValue?, days: Bool = false) -> String          // "Averages in …", "Latest figures in …", "Totals in …"
+    public static func togetherWords(_ rows: [RankedRow], _ v: ChallengeValue?, locale: Locale = .current) -> String   // '' for mean and latest
+    public static func readingOf(_ x: JSONValue?) -> Double?             // num: nil for null, '', non-finite; never 0 for none
+    public static func readingOf(_ x: Double?) -> Double?                // the typed rows: nil stays nil, non-finite → nil
+    /// The rows a board may rank out loud: all of a whole board, none of a partial one.
+    public static func rankedBoard(_ board: (ranked: [RankedRow], partial: Bool)?) -> [RankedRow]
+    // the two kinds of group (2.8)
+    public static func isClosedCode(_ code: String?) -> Bool              // not-member, closed-to-members, deleted, deactivated
+    public static func sortGroupRows(_ groups: [GroupRowView]) -> [GroupRowView]
+    public static func splitMembers(_ list: [SpaceStore.Member], authority: String?) -> (joined: [SpaceStore.Member], pending: [SpaceStore.Member])
+    public static func profilesByDid<P: Sendable>(_ rows: [P], did: (P) -> String?) -> [String: P]   // first per DID wins
+    public static func myRecordsIn(_ space: String?, trackers: [TrackerRef], entriesByTracker: [String: [EntryRef]],
+                                   challenges: [ChallengeRef], participations: [ParticipantRef], folders: [FolderRef],
+                                   spaceOf: (RepoRecord) -> String?) -> (trackers: Int, entries: Int, other: Int)
+    public enum InviteMode: String, Sendable { case `public`, add, link }
+    public static func inviteMode(_ space: String?, myDid: String?) -> InviteMode?     // nil: a group host's group
+    public enum CreateNeed: String, Sendable { case group, people }
+    public static func createNeedsNet(_ d: ChallengeDraft?, myDid: String?) -> CreateNeed?
+    public static func createNetWords(_ need: CreateNeed?) -> String
     // groups
     public static func tidTime(_ key: String?) -> Double?
     public static func groupChoices(_ groups: [(uri: String, name: String?, skey: String?)], words: DateWords) -> [GroupChoice]
@@ -3095,7 +3733,7 @@ public extension Groups {
     static func actionWords(_ main: ActionMain?, name: String?) -> String
     static func qualifyWords(_ c: ChallengeRef?, tracker: TrackerRef?, words: DateWords, cal: JSCalendar) -> String
     static func copyWords(alsoAsks: String = "") -> String
-    static func joinSentence(_ c: ChallengeRef?, words: DateWords, cal: JSCalendar) -> String
+    static func joinSentence(_ c: ChallengeRef?, isOpen: Bool = false, hosted: Bool = false, words: DateWords, cal: JSCalendar) -> String   // JS `{ open, hosted }`
     static func joinModel(_ c: ChallengeRef, trackers: [TrackerRef], spaceOf: ((String?, String?) -> String?)? = nil,
                           checkins: [CheckinDef] = [], words: DateWords, cal: JSCalendar) -> JoinModel
     static func checkinWords(_ checkin: JoinCheckin?) -> String
@@ -3176,45 +3814,118 @@ output holds.
 ```swift
 // Util/Social/Spaces/SpacesCreate.swift
 public struct GroupPlan: Sendable, Hashable { public var owner: String?; public var members: [String]; public var name: String }
-public enum GroupStepFailure: String, Sendable, Codable { case space, members, name }
+public enum GroupStepFailure: String, Sendable, Codable { case space, name, members }
 public struct GroupStepsResult: Sendable {
     public var uri: String?; public var failed: GroupStepFailure?; public var pending: [String]; public var named: Bool
     public var error: (any Error)?          // not Hashable; tests read failed/pending/named/uri
 }
 public protocol GroupStepOps: Sendable {
     func createSpace() async throws -> String?
-    func putMember(_ uri: String, _ did: String) async throws
     func writeName(_ uri: String) async throws
+    func putMember(_ uri: String, _ did: String) async throws
 }
 public enum SpacesCreate {
-    public static func groupMembersToAdd(owner: String?, members: [String?]) -> [String]
-    public static func runGroupSteps(_ plan: GroupPlan, resume: GroupStepsResult?, ops: some GroupStepOps) async -> GroupStepsResult
+    public static func groupMembersToAdd(owner: String?, members: [String?]) -> [String]     // never the owner
+    public static func runGroupSteps(_ plan: GroupPlan, resume: GroupStepsResult?, ops: some GroupStepOps) async -> GroupStepsResult   // space, name, people
 }
 
 // Util/Social/Spaces/SpacesView.swift
-public struct SpaceGateInput: Sendable, Hashable {       // SpaceStore's state, as spaceGate reads it
-    public var status: String?; public var supported: Bool; public var reason: String?
-    public var error: String?; public var errorStatus: Int?; public var groupCount: Int
-    public init(_ store: SpaceStoreSnapshot)              // 02-store (no such type there yet: 02 has `@MainActor @Observable final class SpaceStore`; see the verification log)
+/// SpaceStore's state as spaceGate and ownSpaceRecordState read it (02 §3.8 `SpaceStore`; built by the app's view model,
+/// so the words stay pure and testable on Linux).
+public struct SpaceGateInput: Sendable, Hashable {
+    public var status: String?; public var supported: Bool; public var reason: String?   // SpaceStore.Reason raw values; "backend" reads as "env-off"
+    public var error: String?; public var errorStatus: Int?
+    public var groups: [GroupRowView] = []                                                // spacesRowValue counts the usable ones
+    public var ownListing: String? = nil                                                  // "idle" | "loading" | "ready" | "error"
+}
+/// A group row as the words read it: 02's SpaceStore.GroupRow, its HostedPart and the reads a list adds, flattened
+/// (the web's spaceStore#groupRowFor and useGroupRows' rows). JS `open`/`private` are `isOpen`/`isPrivate` (00 §5).
+public struct GroupRowView: Sendable, Hashable {
+    public var uri: String?; public var kind: GroupKind?                 // 01 .own / .hosted
+    public var name: String?; public var handle: String?; public var members: Int?
+    public var mine = false, joined = false, isOpen = false
+    public var added = false, stuck = false, canAdd = false, deactivated = false, hostRefused = false
+    public var vouched: Bool? = nil, known: Bool? = nil                 // nil = not said
+    public var membersPartial = false
+    public var refused: String? = nil                                   // a refusal's raw code (01 REFUSAL_CODES, closed-to-members)
 }
 public enum SpaceGateState: String, Sendable { case checking, ready, off }
-public struct SpaceGate: Sendable, Hashable { public var state: SpaceGateState; public var reason: String?; public var title: String?; public var line: String?; public var after: String? }
+public struct SpaceGate: Sendable, Hashable {
+    public var state: SpaceGateState; public var reason: String?; public var title: String?; public var line: String?
+    public var after: String?; public var canRecheck: Bool = false
+}
 public struct RecheckWords: Sendable, Hashable { public var text: String; public var quiet: Bool }
-public struct GroupDraft: Sendable, Hashable { public var name: String; public var description: String; public var members: [String] }  // members: DIDs or "did" strings
+public struct TitledLine: Sendable, Hashable { public var title: String; public var line: String; public var recheck: Bool = false }
+public struct HostedState: Sendable, Hashable { public var action: String?; public var line: String }
+public struct HostedReadWords: Sendable, Hashable { public var loading, failed, offline, truncated: String }
+public struct OpenGroupWords: Sendable, Hashable { public var title: String; public var addressTitle: String; public var addressSubtitle: String; public var line: String; public var open: String }
+public enum GroupsListState: String, Sendable { case list, failed, waiting, host, none }
+public struct JoinPrivacy: Sendable, Hashable { public var kind: String; public var text: String }        // "public" | "space"
+public struct ConfirmWords: Sendable, Hashable { public var description: String; public var button: String }
+public struct GroupDraft: Sendable, Hashable { public var name: String; public var description: String; public var members: [String] }  // DIDs
 public struct CleanGroupDraft: Sendable, Hashable { public var name: String; public var description: String?; public var members: [String] }
 public struct NewGroupProblem: Sendable, Hashable { public var field: String?; public var message: String }
 public enum FailedCreate: Sendable, Hashable { case made(String), none, unsure }
-public struct DeleteGroupWords: Sendable, Hashable { public var description: String; public var button: String }
+public struct FieldPlace: Sendable, Hashable { public var did: String; public var trackerUri: String?; public var tracker: TrackerRef?; public var entries: [EntryRef] }
 public struct GroupBoardRow: Sendable, Hashable { public var id: String; public var rank: Int; public var name: String; public var value: String; public var fraction: Double; public var you: Bool; public var href: String? }
-public enum RemoteSpaceReason: String, Sendable { case unsupported, personal, offline, refused, signin, missing, partial, error }
+public struct HeardFromRow: Sendable, Hashable { public var id: String; public var did: String?; public var name: String; public var value: String; public var you: Bool; public var href: String? }
+public enum HeldKind: String, Sendable { case closed, stale }
+public struct ClosedLock: Sendable, Hashable { public var code: String; public var line: String }
+public enum OwnSpaceRecordState: Sendable, Hashable {
+    case wait
+    case unread(TitledLine)                                             // unreadSpaceWords: can't be opened here (or Check again)
+    case offline(TitledLine), failed(TitledLine)                         // the listing didn't come back whole: needs a connection / Try again
+}
+public enum ActivityFailWhy: String, Sendable { case offline, unread, failed }
+public struct ActivityFail: Sendable, Hashable { public var why: ActivityFailWhy; public var title: String; public var line: String }
 public enum SpacesView {
     public static let groupNameMax = 100, groupAboutMax = 300
+    public static let addedNotJoined = "Added, hasn\u{2019}t joined yet"                      // ADDED_NOT_JOINED
+    public static let closedStopWords = "Stop still works, and keeps the session on this device."   // CLOSED_STOP_WORDS
+    // the gate
     public static func spaceGate(_ sp: SpaceGateInput, online: Bool = true) -> SpaceGate
     public static func recheckWords(before: SpaceGate?, _ sp: SpaceGateInput, online: Bool = true, answered: Bool = true) -> RecheckWords
     public static func spacesRowValue(_ sp: SpaceGateInput) -> String
+    // your space and groups
     public static func trackersInSpace(_ trackers: [TrackerRef], space: String?, spaceOf: (TrackerRef) -> String?) -> [TrackerRef]
     public static func personalWords(exists: Bool, count: Int) -> String
-    public static func groupRowWords(mine: Bool, members: Int?) -> String
+    public static func groupRowWords(mine: Bool = false, members: Int? = nil, kind: GroupKind = .own, handle: String? = nil,
+                                     added: Bool = true, stuck: Bool = false) -> String
+    public static func groupPrivacyLead(_ row: GroupRowView?) -> String
+    public static func groupRefusedWords(_ code: String?) -> String
+    public static func closedGroupWords(_ code: String?) -> String
+    public static func hostedStateWords(_ row: GroupRowView?) -> HostedState?
+    public static func hostLabel(_ host: String? = nil) -> String                              // nil → SpaceCopy.groupHostDefault
+    public static func hostedLookUpWords(_ host: String? = nil) -> String
+    public static func hostedLookUpTitle(_ host: String? = nil, setting: Bool = false) -> String
+    public static func hostedReadWords(_ host: String? = nil) -> HostedReadWords
+    public static func groupsListState(count: Int = 0, listing: String = "idle", hostWaits: Bool = false) -> GroupsListState
+    public static func groupsListShort(count: Int = 0, listing: String = "idle") -> (online: String, offline: String)?
+    public static func challengesGroupsShort(_ listing: String?) -> String
+    public static func groupClosedLine(_ code: String?) -> String
+    public static func rowClosedCode(_ row: GroupRowView) -> String?
+    public static func spacesGroupLine(_ row: GroupRowView, hostDown: Bool = false) -> String
+    public static func groupListLine(_ row: GroupRowView, members: Int? = nil, together: String = "", running: String = "",
+                                     idle: Bool = false, hostDown: Bool = false) -> String
+    public static func groupKicker(_ row: GroupRowView, members: Int? = nil) -> String
+    public static func groupWaitTitle(_ kind: GroupKind?) -> String
+    public static func openGroupWords(_ kind: GroupKind?, handle: String? = nil, did: String? = nil) -> OpenGroupWords
+    public static func groupRefusedPage(_ code: String?, gate: SpaceGate? = nil, hostedOff: Bool = false) -> TitledLine
+    public static func memberRoleWords(_ m: SpaceStore.Member, authority: String? = nil) -> String
+    public static func pickedGroupLead(_ row: GroupRowView?, leaves: Bool = false, setupName: String = "") -> String
+    public static func spaceChoiceLead(kind: String?, isOpen: Bool = false) -> String            // "personal" | "own" | "hosted"
+    public static func groupsNoteLead(_ groups: [GroupRowView], standings: Bool = false) -> String
+    public static func trackerVisibility(_ vis: VisibilityWords, group: GroupRowView?) -> VisibilityWords   // 05 TrackerPage
+    public static func spaceRowWord(_ t: TrackerRef, group: GroupRowView? = nil) -> String
+    public static func joinPrivacy(_ c: ChallengeRef?, group: GroupRowView? = nil, words: DateWords, cal: JSCalendar) -> JoinPrivacy
+    public static func hostedStandingsLead(_ row: GroupRowView?) -> String
+    public static func wildcardWords() -> String
+    public static func addAppRefusedWords(_ code: String?) -> String
+    public enum GroupDone: String, Sendable { case app, joined, added, cleared }
+    public static func groupDoneWords(_ kind: GroupDone?, name: String = "", count: Int = 0, who: String = "") -> String
+    public static func inviteeWords(_ name: String?) -> String
+    public static func deleteMyDataWords(trackers: Int = 0, entries: Int = 0, other: Int = 0) -> ConfirmWords
+    // a new group
     public static func groupDraftHasContent(_ d: GroupDraft) -> Bool
     public static func newGroupProblem(_ d: GroupDraft, online: Bool = true, supported: Bool = true) -> NewGroupProblem?
     public static func cleanGroupDraft(_ d: GroupDraft, myDid: String?) -> CleanGroupDraft
@@ -3222,15 +3933,52 @@ public enum SpacesView {
     public static func afterFailedCreate(before: [String], after: [(uri: String, mine: Bool)], listed: Bool = true) -> FailedCreate
     public static func halfMadeGroup(before: [String], after: [(uri: String, mine: Bool)]) -> String?
     public static func halfMadeWords(failed: GroupStepFailure?, pending: [String], owner: String?, picked: Int) -> String
-    public static func deleteGroupWords(trackers: [(name: String?, entries: Int)]) -> DeleteGroupWords
+    public static func deleteGroupWords(trackers: [(name: String?, entries: Int)]) -> ConfirmWords
+    // a group challenge's standings
+    public static func fieldPlaces(_ field: SpaceChallengeField?, space: String?, challengeUri: String?, skip: String? = nil) -> [FieldPlace]   // 03 SpaceChallengeField
     public static func groupBoardRows(_ ranked: [RankedRow], _ v: ChallengeValue?, hrefFor: ((String, RankedRow) -> String?)? = nil,
                                       locale: Locale = .current) -> [GroupBoardRow]
-    public static func groupPlace(_ ranked: [RankedRow]) -> Groups.Standing?          // kind unused ("")
-    public static func boardLine(_ ranked: [RankedRow], _ v: ChallengeValue?, locale: Locale = .current) -> String
-    public static func remoteSpaceWhy(_ reason: RemoteSpaceReason?) -> String
-    public static func spaceReadReason(status: Int?, code: String?, message: String?) -> RemoteSpaceReason   // nil error → .error
+    public static func groupPlace(_ ranked: [RankedRow], partial: Bool = false) -> Groups.Standing?   // kind unused ("")
+    public static func boardLine(_ ranked: [RankedRow], _ v: ChallengeValue?, partial: Bool = false, locale: Locale = .current) -> String
+    public static func partialBoardWords() -> String
+    public static func partialMembersWords() -> String
+    public static func partialChallengesWords() -> String
+    public static func partialGroupPageWords(list: Bool = false, boards: Bool = false) -> String?
+    public static func shownMemberCount(_ count: Int?, partial: Bool = false) -> Int?
+    public static func heardFromRows(_ ranked: [RankedRow], _ v: ChallengeValue?, days: Bool = false,
+                                     hrefFor: ((String, RankedRow) -> String?)? = nil, locale: Locale = .current) -> [HeardFromRow]
+    // a record you hold that this session can't write (the store's `held`)
+    public static func heldKind(_ code: String?) -> HeldKind?
+    public static func closedTrackerWords(_ code: String?) -> String
+    public static func heldRowWords(_ code: String?) -> String
+    public static func closedLockOf(_ t: TrackerRef?) -> ClosedLock?     // reads t.held and its space (02 RepoRecord.held)
+    public static let openGroupCopy = "Its group is open to anyone, so a copy can\u{2019}t be made there."   // OPEN_GROUP_COPY
+    public static func copyLockOf(_ t: TrackerRef?, group: GroupRowView? = nil) -> ClosedLock?          // code "open" for a group opened to anyone
+    public static func heldRowOf(_ t: TrackerRef?) -> String
+    public static func heldSpacesLine(personal: Int = 0, groups: Int = 0) -> String
+    // a record in a space this session can't show
+    public static func remoteSpaceWhy(_ reason: String?, group: Bool = false, own: Bool = false) -> String   // RemoteSpaceReason raw values or a refusal code
+    public static func unreadSpaceWords(_ what: String = "record", gate: SpaceGate? = nil, covered: Bool = true,
+                                        group: Bool = false, own: Bool = false) -> TitledLine?
+    public static func ownSpaceRecordState(_ uri: String?, _ sp: SpaceGateInput, online: Bool = true, covered: Bool = true,
+                                           listed: Bool = true, what: String = "tracker") -> OwnSpaceRecordState?
+    public static func activityFailWords(offline: Bool = false, cut: Bool = false, refused: String? = nil, gate: SpaceGate? = nil,
+                                         group: Bool = false) -> ActivityFail
+    public static func spaceReadReason(status: Int?, code: String?, refused: String?, message: String?) -> String   // nil error → "error"
 }
+/// The reasons useSpaceRecord gives besides a refusal's own code.
+public enum RemoteSpaceReason: String, Sendable { case unsupported, personal, offline, refused, signin, signedout, missing, partial, error }
 ```
+
+`remoteSpaceWhy` takes a `String` because its reason is either one of
+`RemoteSpaceReason` or a refusal code (01's `SpaceRefusal`); both enums'
+raw values are what it switches on. `spaceReadReason` reads the error's
+`status`, `code`, `refused` (03's `XRPCError` with code `SpaceRefused` and the
+backend's `refused`) and `message`. `GroupRowView` is iOS-only shape: the web
+passes whatever object a hook built, and every function here reads only the
+fields listed; the app's view models fill it from `SpaceStore.GroupRow`
+(`kind`, `mine`, `joined`, `name`, `hosted?.isOpen`, `hosted?.added`, …) plus
+the list's own reads (members, partial).
 
 ### 3.9 Engagement, moderation, notifications, profile, referrals
 
@@ -3350,7 +4098,7 @@ public enum Referrals {
     public static func stepWords(_ s: ReferralStep?) -> String
     public static func peopleWords(_ n: Int) -> String
     public static func nextStep(_ count: Double?, steps: [ReferralStep]) -> NextStep?
-    /// figure: JSLocaleNumber.plain(c, locale:) in the device locale (2.14).
+    /// figure: JSFormat.formatNum(c, locale:) in the device locale (2.14).
     public static func countWords(count: Double? = 0, state: AppViewState = .dark, online: Bool = true, loading: Bool = false, failed: Bool = false,
                                   locale: Locale) -> ReferralCount
     public static func invitesModel(count: Double? = 0, state: AppViewState = .dark, online: Bool = true, loading: Bool = false, failed: Bool = false,
@@ -3419,16 +4167,18 @@ public struct SharePayload: Sendable, Hashable {
     public var omitted: [String]?; public var omittedAll: Bool?
 }
 public enum ShareEvent: String, Sendable { case log, goal, record, streak }
-public struct ShareFigure: Sendable, Hashable { public var valueText = ""; public var period = ""; public var total = false; public var streak = 0 }
+public struct ShareFigure: Sendable, Hashable { public var valueText = ""; public var period = ""; public var total = false; public var streak = 0
+    public var streakUnit: String? = nil }        // "day" | "week" | "month" | "year" with a streak goal; anything else reads "day"
 public struct SummaryAnswer: Sendable, Hashable { public var tracker: TrackerRef?; public var text: String; public var entries: [EntryRef] = [] }
 public enum ShareText {
     public static var appName: String { AppWords.name }         // APP_NAME, "[App name]" until D-14 (01 §4.17)
     public static var tagline: String { AppWords.tagline }      // APP_TAGLINE, "Check in once or twice a day. Track anything."
     public static let groupsPath = "/friends/groups", boardPath = "/trackers/board"
     public static let summaryAnswerMax = 60
-    public static func logPostText(trackerName: String?, kind: String?, valueText: String?, streak: Int?, note: String?, custom: String?,
+    public static let streakUnits: Set<String> = ["day", "week", "month", "year"]   // STREAK_UNITS
+    public static func logPostText(trackerName: String?, kind: String?, valueText: String?, streak: Int?, streakUnit: String = "day", note: String?, custom: String?,
                                    includeStreak: Bool = true, event: ShareEvent = .log, period: String = "", total: Bool = false) -> String
-    public static func logCardEmbed(link: String, trackerName: String?, event: ShareEvent = .log, valueText: String?, streak: Int?,
+    public static func logCardEmbed(link: String, trackerName: String?, event: ShareEvent = .log, valueText: String?, streak: Int?, streakUnit: String = "day",
                                     image: BlobRef? = nil, period: String = "", nameOnly: Bool = false) -> ExternalEmbed?
     public static func accountabilityPost(name: String?, substrate: String?, event: ShareEvent = .log, figure: ShareFigure = .init(),
                                           note: String? = nil, share: ShareConfig? = nil, handle: String? = nil, ref: String? = nil,
@@ -3467,6 +4217,8 @@ public enum ShareCompose {
     public static func bskyPostUrl(_ uri: String?, handle: String?) -> String?
     public static func isComposable(_ p: SharePayload?) -> Bool
     public static func namesSpace(_ p: SharePayload?) -> Bool
+    public static func payloadPlace(_ p: SharePayload?) -> String?        // "a private group" | "a private space" | nil
+    public static func spaceRefusedToast(_ p: SharePayload?) -> String?
     public static func postableMentions(_ m: [ComposeMention]) -> [ComposeMention]
     public static func draftBudget(_ message: String?, mentions: [ComposeMention], max: Int = 300) -> DraftBudget
     public static func budgetWords(_ b: DraftBudget?, mentions: [ComposeMention]) -> String?
@@ -3701,7 +4453,7 @@ trackers order: run, water, stretch, mood, read, garden, lifts, shed, secret
 - `utf16Prefix("a😀b", 2)` → `"a"` (the cut splits the pair; the high surrogate is dropped).
 - `JSLocaleNumber.fixed(1.005, digits: 2, en_US)` → `"1.01"`; `2.345` → `"2.35"`; `0.125` → `"0.13"`;
   `-0.004` → `"-0.00"`; `1234567 / 100` (12345.67) → `"12,345.67"`.
-- `JSLocaleNumber.plain(2000.5)` → `"2,000.5"`; `1234.56789` → `"1,234.568"`.
+- (Moved to 04's `JSFormatTests`, 00 §5: `formatNum(2000.5)` → `"2,000.5"`; `1234.56789` → `"1,234.568"`.)
 - `FormURLEncoding.encode("a b+c/d?e=f&g~h*i-j_k.l!m'n(o)p")` → `"a+b%2Bc%2Fd%3Fe%3Df%26g%7Eh*i-j_k.l%21m%27n%28o%29p"`.
 - `FormURLEncoding.encode("🏃 é ’")` → `"%F0%9F%8F%83+%C3%A9+%E2%80%99"`.
 - `FormURLEncoding.query([("kind","log"),("title","Run · km & “x”"),("value","0"),("subtitle",""),("handle",nil),("unit",nil)])`
@@ -3969,6 +4721,12 @@ cards = clusterItems(miraEvening + jonasMorning + miraMorning)
   Jonas's `run` and `stretch`, `startedAt 07:29`, `finishedAt 07:40` (local): Jonas Run 07:30 and Stretch 07:40 → 1 card,
   meta `Morning check-in · 07:40`.
 
+- `spaceEngageWords` for an entry in a group this app made, in a group host's group → `Likes and replies aren’t available in a
+  private group yet.`; in a personal space → `… in a private space yet.`; `cardGate` of a lead in a group (viewer set) →
+  `{ false, 'Likes and replies aren’t available in a private group yet.', false }`.
+- `followsNobody({ following, 0, followsKnown })`, `({ following, 0, live })` → true; `({ following, 0 })`,
+  `({ following, nil, followsKnown })`, `({ all, 0, followsKnown })` → false.
+
 ### 5.9 Friends occurrences (`FriendsOccurrencesTests`; check-friends)
 
 - `dayAfter("2026-10-18")` → `2026-10-19`; `"2026-10-31"` → `2026-11-01`; `"2026-12-31"` → `2027-01-01`;
@@ -4054,6 +4812,15 @@ cards = clusterItems(miraEvening + jonasMorning + miraMorning)
   space + en_GB → `Group challenge · starts Sunday 1 November`; unlisted, no date → `Challenge`; nil → `""`.
   The featured public card (check-preview-social) reads `Public challenge · starts Sunday 1 November`, `100 km in November`,
   `214 people in, including Jonas`; a running challenge from discovery is not featured.
+
+- `challengeFigure(entry, { reach, current: nil, target 70, kg })` → nil (nothing logged is no reading, `check-friends`
+  F4-n1); `current: ''` → nil; `current: 0` → `{ 0, of 70 kg }`.
+- `stripGroups([a own, b own, h hosted, h2 hosted added, h3 hosted joined vouched false, h4 hosted added hostRefused, (no uri), c own],
+  { b: deleted, c: unknown-host })` → `[a, h2, c]` (only the four closing codes leave a row out).
+- `groupTileWords({ own, members 3 })` → `{ Private group, 3 members, Private group, 3 members, open false }`;
+  `({ hosted, name Rainshadow riders, handle riders.opensocial.fyi, 12 })` → kicker `Private group`, line
+  `riders.opensocial.fyi · 12 members`, subtitle the handle; named by its handle, `open`, 1 member → kicker `Group`, line
+  `1 member`, subtitle `Group`, `open true`; `({ hosted, open })` → line `''`, subtitle `Group`.
 
 ### 5.12 Friends on Bluesky (`FriendsBlueskyTests`; check-friends)
 
@@ -4195,6 +4962,38 @@ cards = clusterItems(miraEvening + jonasMorning + miraMorning)
   `Mira Okafor`; `(handle mira.bsky.social)` → `@mira.bsky.social`; nil → `Someone`; space → `A member`. `notesPrivacy(public)` →
   `Notes are public, like the challenge.`; `(unlisted)` → `Notes show to anyone who opens the challenge.`; space → `""`.
 
+- Two kinds of group and the board rules (node, 2026-11-01, **en-GB**):
+  `readingOf(nil)`, `(undefined)`, `('')`, `(NaN)`, `('x')`, `(Infinity)` → nil; `('3')` → 3; `(0)` → 0.
+  `rankedBoard(nil)` → `[]`; `({ ranked: [a, b] })` → `[a, b]`; `({ ranked: [a, b], partial: true })` → `[]`; `({})` → `[]`.
+  `eyebrowFor(space, open, 3)` → `Group · 3 people`; `(open)` without space → `Public challenge`.
+  `boardNote`: number sum km → `Totals in km, …`; mean km → `Averages in km, from each person’s tracker for this challenge.`;
+  reach with no aggregation, kg → `Latest figures in kg, …`; latest kg → the same; time mean → `Averages in hours and minutes, …`;
+  time sum → `Totals in hours and minutes, …`; list reach → `Entries, …`; number mean, no unit → `Averages, …`; a limit with
+  `aggregation: 'mean'` and unit cups → `Averages in cups, …`.
+  `togetherWords([70, 80], …)`: sum km → `150 km together`; latest kg, no aggregation, mean → `''`; list → `150 entries together`;
+  limit cups → `150 cups together`.
+  `sortGroupRows([h1 hosted, c own closed 'deleted' mine, j own, h2 hosted added, m own mine, h3 hosted added vouched false])` →
+  `[m, j, h2, h1, c, h3]`. `isClosedCode` true for `not-member`, `closed-to-members`, `deleted`, `deactivated`; false for
+  `unknown-host`, `version`.
+  `splitMembers([b true, own true owner, c false, d null, b again, (no did), own2 false], 'own2')` → joined `[own, b, d, own2]`,
+  pending `[c]` (a null `joined` is with the people in it; the authority is never pending).
+  `profilesByDid([{a,1}, {a,2}, {no did}, nil, {b}])` → `a → {a,1}`, `b → {b}`.
+  `myRecordsIn(G, { trackers [t1 in G, t2], entries t1 ×2, t2 ×1, challenges [in G], participations [in G, none], folders [in G] })`
+  → `{ 1, 2, 3 }`; no space → zeros.
+  `inviteMode(nil)` → `public`; own group as its authority → `add`; as another DID or none → `link`; a hosted group → nil;
+  a personal space → nil. `createNeedsNet`: public → nil; group, no group picked → `group`; your own group with an invitee → `people`;
+  your own group, nobody → nil; someone else's group with an invitee → nil. `createNetWords('group')` →
+  `You’re offline. Making a group needs a connection.`; `('people')` → `You’re offline. Adding people to the group needs a connection.`;
+  nil → `''`.
+  `takePartWords` description for Run (public visibility): in your private space, public challenge →
+  `Run is in a private space, so a new one set up the same way counts for you.`; in a group, public challenge →
+  `Run is in a private group, so …`; in another group beside a group challenge →
+  `Run is in another group, so a new one set up the same way counts for you in the group.`; in your private space beside a group
+  challenge → `Run is in a private space, so … counts for you in the group.`
+  `joinSentence(ownGroupChallenge)` → `Joining shows your name and November km to the group’s members. …`; `(…, { hosted: true })` →
+  `Joining shows your name and November km to everyone who can read the group. Leave any time; what you log stays yours.`;
+  `(…, { open: true })` → `Anyone can read this group, so your name and November km show to anyone who opens it. Leave any time; what you log stays yours.`
+
 ### 5.14 Challenge edit (`ChallengeEditTests`; check-groups)
 
 - `othersJoined(6, true)` → 5; `(1, true)` → 0; `(0, false)` → 0; `(nil, true)` → nil.
@@ -4241,8 +5040,17 @@ cards = clusterItems(miraEvening + jonasMorning + miraMorning)
   `fmtDate("2026-10-01T12:00:00.000Z")` → `1 Oct`; with year → `1 Oct 2026`; `windowText({…T12:00Z, …})` → `1 Oct – 31 Oct`.
   en-US: `fmtDate("2026-10-01")` → `Oct 1`; with year `"2026-10-01T12:00:00.000Z"` → `Oct 1, 2026`; `fmtDate("")` → `""`;
   `fmtDate("nope")` → `Invalid Date`. New York zone: `fmtDate("2026-10-01")` → `Sep 30`.
-- `lifecycle` (NOW_SOCIAL): `{start 10-19}` upcoming; `{end 10-18}` ended (UTC midnight); `{end 2026-10-18T23:59:59}` active;
-  `{start 10-18}` active; `{}` active. New York: `{end 10-18}` at Oct 18 10:00 → ended, at Oct 17 19:00 → active.
+- `lifecycle` (NOW_SOCIAL, local days on the date part): `{start 10-19}` upcoming; `{end 10-18}` active (it runs all of its last
+  day); `{end 10-17}` ended; `{end 2026-10-18T23:59:59}` active; `{start 10-18}` active; `{}` active; `{start 'nope'}` active.
+  Around a November challenge (`2026-11-01T12:00Z` to `2026-11-30T12:00Z`): 31 Oct 23:59 upcoming, 1 Nov 00:01 active,
+  30 Nov 23:59 active, 1 Dec 00:01 ended (the same as `Groups.phaseOf`). New York: `{end 10-18}` at Oct 18 10:00 and at Oct 17 19:00
+  → active, at Oct 19 00:01 → ended.
+- `progress` of a daily streak challenge that ended on 30 Oct, entries 28-30 Oct, read on 15 Nov → `current 3, '3 day streak'`
+  (read at the close of 30 Oct); the same with no end → `current 0` (read on 15 Nov).
+- `heroReading({ current nil, target 70, kg })` → `{ nil, '', false }`; `current: ''` → the same; `current: 0` → `{ '0 of 70', kg,
+  true }`; `{ 5, target nil, kg }` → `{ '5', kg, false }`. `paceLine({ reach, current nil, target 70 }, ended)` → `Ended`;
+  `({ 12.5 }, ended)` → `Ended, final 12.5`; `(current nil, active, w)` → nil; `(current 0, active, {30, 10, 20})` →
+  `On pace for 0 · 3.5/day to hit it`.
 - `Challenge.templateKeys` equals the 9 keys; `substrates` → `[number, time, list, dataset, project]`.
 - `templateFromTracker(run)` → `{value, km, 1}`; `(lifts)` → `{form, fields, rollups}`; nil → `{}`; raw null kept:
   `{unit: null, scale: absent, inputMethod: value, name: x}` → `{inputMethod: value, unit: null}`.
@@ -4272,58 +5080,167 @@ cards = clusterItems(miraEvening + jonasMorning + miraMorning)
   `[same, text, other]`; field `reps` → `[same, lbs, fine, other]`; rollup `volume` (`reps * weight`) → `[same]`; rating field 1..5 vs 1..10 →
   `[r5]`; a template that does not define the field → all five; a project with an empty template → shed fits.
 
-### 5.16 Spaces (`SpacesViewTests`, `SpacesCreateTests`; check-spaces **en-GB**)
+### 5.16 Spaces (`SpacesViewTests`, `SpacesCreateTests`; check-spaces **en-GB**, and node over the working tree, 2026-11-01)
 
-- `spaceGate({idle})`, `({checking})` → checking; `({ready, supported})`, `({checking, supported})` → ready; backend → off, reason backend,
-  line matches `this app’s server` (case-insensitive), `after` matches `sign out and back in`; pds → reason pds, line contains
-  `server that hosts your account`, no `after`; no reason online → line `The check didn’t get an answer. Check again in a moment.`,
-  no `after`; offline → line contains `offline`; errorStatus 401, 403, or error `InsufficientScope: missing space scope` → `after`
-  contains `sign out and back in`; 503 → no `after`. `spaceGate({})` → off, `Couldn’t check just now`.
-- `recheckWords(offPds, {pds}, answered)` → `{Checked. Nothing has changed., false}` (never the title); ready → ready: same words;
-  pds → ready → `{Checked. Private spaces work here now., true}`; ready → pds → `{Checked. Your account’s server doesn’t offer them yet., true}`;
-  not answered with supported kept → `{Couldn’t check just now. Try again in a moment., false}`; unknown → unknown not answered →
-  `Still no answer. Try again in a moment.`; checking → `""`.
-- `spacesRowValue`: checking `""`; pds/backend `Not available`; no reason `""`; ready no groups `Just you`; 1 group `1 group`;
-  3 → `3 groups`; `{}` → `""`; `{supported}` → `Just you`.
-- `trackersInSpace([a sp, b nil, c sp archived, d other], sp)` → `[a, c]`; nil space → `[]`. `personalWords` → `Not made yet`,
-  `Nothing in it yet`, `1 tracker`, `4 trackers`. `groupRowWords(mine, 3)` → `Yours · 3 members`; `(not mine, 1)` →
-  `You’re a member · 1 member`; `(mine, nil)` → `Yours`.
-- `groupDraftHasContent`: `{}` false; name `"  "` false; name Crew, description x, a member → true.
-- `newGroupProblem({name ""})` → `{name, Give the group a name.}`; offline → field nil, message contains offline; unsupported →
-  message contains `private spaces`; ok → nil.
+`AppWords.name` is `[App name]` in every row below.
+
+- `spaceGate`: `{idle}`, `{checking}` → checking; `{supported}` → ready; reason `backend` (the old name) → reason `env-off`, title
+  `Not switched on for this app yet`, `after` `Once it does, sign out and back in to use them.`, `canRecheck false`; `not-granted` and
+  `scope` → title `Sign in again to use them`, `after` `Sign out and back in to use them.`; `refused` → title `Not allowed by your
+  account yet`, `after` `Once it does, sign out and back in to use them.`; `pds` → no `after`, `canRecheck true`; `{error}` → title
+  `Couldn’t check just now`, line `The check didn’t get an answer. Check again in a moment.`, no `after`; with `errorStatus 401` or
+  error `InsufficientScope: missing space scope` → `after` `If it keeps happening, sign out and back in.`; `503` → no `after`;
+  offline (401) → line `You’re offline. Checking needs a connection.` and no `after`.
+- `recheckWords(pds gate, pds)` → `{ Checked. Nothing has changed., false }`; pds → ready → `{ Checked. Private spaces work here now.,
+  true }`; ready → pds → `{ Checked. Your account’s server doesn’t offer them yet., true }`; not answered with no reason →
+  `Still no answer. Try again in a moment.`; not answered, supported → `Couldn’t check just now. Try again in a moment.`
+- `spacesRowValue`: checking `''`; pds `Not available`; `{error}` `''`; supported `Just you`; one own group `1 group`; own + hosted not
+  added + hosted added → `2 groups`.
+- `groupRowWords`: `(mine, 3)` → `Yours · 3 members`; `(1)` → `You’re a member · 1 member`; `(mine)` → `Yours`; hosted with handle,
+  12 → `riders.opensocial.fyi · 12 members`; hosted no handle, 2 → `A group · 2 members`; not added → `Not added yet`; stuck →
+  `Didn’t finish adding`.
+- `groupPrivacyLead`: nil `''`; own → `SPACE_COPY.ownGroupLead`; hosted → `hostedLead`; hosted open → `Anyone can read this group’s
+  [App name] data.`
+- `groupRefusedWords` for `not-member`, `closed-to-members`, `deleted`, `deactivated`, `unknown-host` → `This group isn’t open to you.`,
+  `[App name] isn’t open to this group’s members right now.`, `This group was deleted.`, `This group is switched off.`, `This group is
+  on a server [App name] doesn’t know.`; `scope`, `app-refused` → `''`. `closedGroupWords`: `app-refused` → `This group doesn’t let
+  [App name] open it.`; `version` → `This group is on a server [App name] can’t read yet.`; `scope`, `unsupported`, nil → `''`.
+- `hostedStateWords`: own → nil; stuck → line `Adding [App name] didn’t finish, or the group removed it. Its admins can sort it out on
+  the group’s site.`; added → nil; `canAdd` → `{ Add [App name] to this group, With [App name] in it, its members can start challenges
+  here and log to them. }`; else `An admin of the group can add [App name].`
+- `hostLabel()` → `opensocial.fyi`; `('https://groups.example.org/x?y')` → `groups.example.org`; `('')` → `opensocial.fyi`;
+  `hostedLookUpWords()` → `This asks opensocial.fyi which groups you’re in.`; another host names it; `hostedLookUpTitle()` →
+  `Your groups on opensocial.fyi`; `(…, setting)` → `Look up my groups on opensocial.fyi`; `hostedReadWords()` →
+  `Looking up your groups on opensocial.fyi` / `Couldn’t look up your groups on opensocial.fyi.` / `Looking up your groups on
+  opensocial.fyi needs a connection.` / `You’re in more groups on opensocial.fyi than this shows.`
+- `groupsListState`: `{count 2}` → list; `{listing error}` → failed; `{loading}`, `{}` → waiting; `{ready, hostWaits}` → host;
+  `{ready}` → none; `{count 1, error}` → list (and `groupsListShort({1, error})` → `{ online: 'Couldn’t load all your groups, so some
+  may be missing.', offline: 'Your groups need a connection.' }`; `({0, error})`, `({2, ready})` → nil; `challengesGroupsShort('error')`
+  → `A challenge in one of your groups may be missing.`, else `''`).
+- `groupClosedLine` → `Not open to you` (not-member, closed-to-members), `Deleted`, `Switched off`, `''` (unknown-host).
+  `rowClosedCode`: `{refused deleted}` → deleted; `{refused unknown-host}` → nil; hosted deactivated → deactivated; hosted
+  `vouched false` → not-member; own `vouched false` → nil.
+- With `H = { hosted, added, known, handle riders.opensocial.fyi, name Rainshadow riders, members 12 }`: `spacesGroupLine` → own mine 3
+  `Yours · 3 members`; own 3 with `membersPartial` → `You’re a member` (no count); `H` → `riders.opensocial.fyi · 12 members`; named by
+  its handle → `12 members`; `known false` → `''`, with `hostDown` → `Its host didn’t answer`; `hostRefused` → `Can’t be opened here`;
+  not added → `Not added yet`; own `refused deleted` → `Deleted`; `H` deactivated → `Switched off`.
+  `groupListLine`: own, 3 members, `361 km together` → `3 members · 361 km together`; own idle → `Nothing running yet`; own, nothing →
+  `''`; `H`, 12, `2 running` → `riders.opensocial.fyi · 12 members · 2 running`; not added → `Not added yet`; stuck → `Didn’t finish
+  adding`; unknown with `hostDown` → `Its host didn’t answer`; own `refused not-member` → `Not open to you`.
+- `groupKicker(own, 3)` → `Private group · 3 members`; `(own)` → `Private group`; `(H, 12)` → `riders.opensocial.fyi · 12 members`;
+  a hosted group named by its handle, 0 → `''`. `groupWaitTitle(hosted)` → `A group`; else `A private group`.
+- `openGroupWords(own, { handle alex.test })` → title `Open this group?`, address `{ A private group, Made by @alex.test }`, line
+  `Opening it tells whoever runs the group who you are.`, open `Open it`; `(own, { did })` → `Made by did:plc:a`; `(hosted, { handle })`
+  → `{ A group, riders.opensocial.fyi }`; `(hosted, {})` → subtitle `''`.
+- `groupRefusedPage` (the table in 2.27, verbatim): `scope` → `{ Sign in again to open it, The server that hosts your account says your
+  sign-in doesn’t cover private spaces. Sign out and back in to use them. }`; an unknown code → `{ This group can’t be opened here, '' }`.
+  `unsupported` with the gate ready → line `It’s on a server [App name] can’t read yet.`, with `hostedOff` → `Groups on other servers
+  aren’t available on this account.`; with no answer → `{ Couldn’t check whether groups work here, The check didn’t get an answer. Check
+  again in a moment., recheck true }`; env-off → `{ Groups aren’t available here, This app’s server hasn’t turned private spaces on, so
+  everything you track stays on the public network for now. Once it does, sign out and back in to use them. }`; pds, or no gate →
+  `{ Groups aren’t available here, A private space is kept by the server that hosts your account, … once yours does. }`.
+- `memberRoleWords`: owner → `Owner`; the authority → `Owner`; roles admin → `Admin`; member → `''`. `ADDED_NOT_JOINED` →
+  `Added, hasn’t joined yet`.
+- Leads: `pickedGroupLead(nil)` → `ownGroupLead`; `({hosted}, { leaves, setupName ' Run ' })` → `hostedLead` + ` Its members see how Run
+  is set up.`; `(nil, { leaves })` → `… how your tracker is set up.`; `spaceChoiceLead({personal})`, `(nil)` → `''`; `({hosted, open})` →
+  `hostedOpen`; `groupsNoteLead([own])` → `Only members can open a group.`; `(…, standings)` → `Only members can open a group and see
+  its standings.`; any hosted → `Only members can open a group, unless its admins open it to anyone.`; `hostedStandingsLead({open})` →
+  `hostedOpen`, `(nil)` → `hostedLead`.
+- `trackerVisibility({ space, A private space }, nil)` → unchanged; `({own})` → `{ space, A private group }`; `({hosted, open})` →
+  `{ public, Open to anyone }`; `({hosted})` → `A private group`; a public reading stays as it is.
+- `joinPrivacy` (November km): public → `{ public, Joining is public: your name and November km show on the board. Leave any time; what
+  you log stays yours. }`; own group → `{ space, Joining shows your name and November km to the group’s members. … }`; hosted →
+  `hostedLead` + ` Joining shows your name and November km to everyone who can read the group. Leave any time; what you log stays
+  yours.`; hosted `{ open }` → `{ space, Anyone can read this group, so your name and November km show to anyone who opens it. … }`.
+- `wildcardWords()` → `This sign-in lets [App name] open every private space you can, and change or delete the ones you own, whichever
+  app made them.`
+- `addAppRefusedWords`: `forbidden` → `An admin of the group can add [App name].`; `deactivated` → `This group is switched off.`;
+  `unknown-host`, `not-member` → `groupRefusedWords`; `stuck` → the stuck line; `offline` → `Adding it needs a connection.`; `error`, nil,
+  `''` → `Couldn’t add it to the group. Try again.`; `version` → `Couldn’t add it to the group.`
+- `groupDoneWords`: app Crew → `[App name] is in Crew now.`; joined, no name → `You’re in the group now.`; added 1 Rowan →
+  `Added Rowan to Crew.`; added 3 → `Added 3 people to Crew.`; added 1, no who → `Added 1 person to the group.`; cleared →
+  `What you wrote in Crew is deleted.`; unknown → `''`. `inviteeWords('Crew')` → `You were added to Crew.`; blank → `You were added to
+  this group.`
+- `deleteMyDataWords({})` → `{ Nothing you wrote in it is left., Delete what I wrote }`; `({ trackers 1 })` → `Your 1 tracker in it go
+  for good. What others have already read can’t be recalled.` (sic: open question 15); `({ 2, 1, 3 })` → `Your 2 trackers, 1 entry and
+  3 other records in it go for good. …`; `({ entries 5, other 1 })` → `Your 5 entries and 1 other record in it go for good. …`
+- `groupDraftHasContent`: `{}` false; name `"  "` false; name, description or a member → true. `newGroupProblem({name ""})` →
+  `{ name, Give the group a name. }`; offline → field nil, `You’re offline. Making a group needs a connection.`; unsupported →
+  `Groups need private spaces, which aren’t available on this account.`; ok → nil.
 - `cleanGroupDraft({name: "  " + 150 × "x" + "  ", description "  ", members [{did:a}, did:b, {did:a}, {did:me}, {did 'nope'}, nil]}, myDid: did:me)` →
-  name 100 chars, no description key, members `[did:a, did:b]`; description `" For runs "` → `For runs`. Computed: 60 × `👨‍👩‍👧`
-  (18 bytes each) → 11 of them (198 bytes ≤ 200); 150 × `é` → 100.
-- `newGroupWhy`: name `""` tried → `""`; untried → `""`; offline → `You’re offline. Making a group needs a connection.` (with or
-  without a name, tried or not); outcome none → `Nothing was made. Try again.`; Crew tried → `""`; unsupported → contains `private spaces`.
-- `afterFailedCreate([g1], [g1 mine, g2 mine])` → made g2; `[g1 mine]` → none; not listed → unsure; `[g1 mine, g3 not mine]` → none;
-  `([], [a mine, b mine])` → unsure; `halfMadeGroup` → g2 / nil.
-- `halfMadeWords`: name failed, picked 2 → `Everyone you picked is in it, but its name didn’t save, so it shows as “A private group” for now.`;
-  picked 0 → no `not everyone`; members `[b]` picked 2 → `Adding people stopped part way, so 1 of the 2 people you picked isn’t in it yet, and it has no name yet.`;
-  `[a]` picked 1 → `… so the person you picked isn’t in it yet, …`; `[a, b, c]` picked 3 → `… so the 3 people you picked aren’t in it yet, …`;
-  `[me]` owner me picked 0 → `Setting it up stopped part way, so it has no name yet.`; computed `[me, a]` picked 3 →
-  `… so 1 of the 3 people you picked isn’t in it yet, …`; `[a, b]` picked 2 → `… so the 2 people you picked aren’t …`.
-- `runGroupSteps` (plan `{owner me, members [a, b, me, a], name Crew}`; fakes that log and fail on cue):
-  `groupMembersToAdd(me, [a, b, me, a, nil])` → `[me, a, b]`; success → `(nil, at://me/space/g/1, named, [])`; fail space →
-  `(space, nil, [me, a, b])`; fail b → `(members, uri, [b], not named)`; fail name → `(name, [], not named)`; resuming the members
-  failure logs `[b, name]` and ends `(nil, named)`; resuming the name failure logs `[name]`; failing b again from the members
-  result → `(members, same uri, [b])`.
-- Board (space fixture Crew 400 km, `hrefFor = /profile/<did>`): rows `[(1, Rowan, 48.6), (2, You, 37.9), (3, Imani, 16.3)]`;
-  yours has no href; Rowan's → `/profile/did:plc:preview7member7rowan`; with `trackerUri` hrefs a member row starts `/space/` and ends
-  `/did:plc:preview7member7rowan/to.atpota.tracker.number/t1`; fractions: leader 1, Imani in (0.3, 0.35); `groupPlace` → `{2nd, of 3}`;
-  alone → nil; `boardLine` → `103 km together. Totals in km, from each person’s tracker for this challenge.`; a streak goal → no `together`.
-  Computed asc (`{number s1, limit 5}`, `[a 1, b 4 you, c nil did:c, d 0 Dee]`) → values `[1.0, 4.0, "", 0.0]`, fractions `[0, 0, 0, 1]`,
-  names `[A member, You, A member, Dee]`, hrefs `[nil, nil, /p/did:c, /p/did:d]`; streak `[3, 1]` → values `[3, 1]`, fractions `[1, 0.333…]`.
-- `remoteSpaceWhy` for the seven reasons → seven different lines; an unknown reason → the default line (longer than 10).
-  `spaceReadReason(401, FRONTEND_SESSION_INVALID)`, `(401, OAUTH_SESSION_MISSING)`, `(message Not authenticated)` → signin, and
-  `remoteSpaceWhy(signin)` contains `Sign in again`; `(403, Forbidden)` → refused; `(401, InvalidToken)` → refused;
-  `(500, "Could not access the member’s host")` → error; `(502)` → error; nil → error.
-- `deleteGroupWords([])` → button `Delete`, description contains `Everyone loses access`; `[{Crew km, 12}]` → first sentence
-  `Your tracker in it, Crew km, goes too, with its 12 entries`, button `Delete it and 1 tracker`; `[A 1, B 0, C 2, D 0]` → starts
-  `Your 4 trackers in it (A, B, C and 1 more) go too, with their 3 entries.`, button `Delete it and 4 trackers`; `[A 0]` → no `with its`;
-  every description contains `can’t be recalled`. Computed `[A 1, "" 0]` → `Your 2 trackers in it (A and Untitled) go too, with their 1 entry. …`;
-  `[A]` → `Your tracker in it, A, goes too. …`.
-- Copy rules over every string returned: no U+2014, no `PDS`, no `encrypt`; `private` only inside `private space(s)` or `private group(s)`.
+  name 100 chars, no description key, members `[did:a, did:b]`; description `" For runs "` → `For runs`; 60 × `👨‍👩‍👧` (18 bytes each)
+  → 11 of them (198 bytes ≤ 200); 150 × `é` → 100.
+- `newGroupWhy`: name `""` tried or not → `''`; offline → `You’re offline. Making a group needs a connection.`; outcome none →
+  `Nothing was made. Try again.`; unsupported → its problem's message.
+- `afterFailedCreate([g1], [g1 mine, g2 mine])` → made g2; `[g1 mine]` → none; not listed → unsure; `([], [a mine, b mine])` → unsure;
+  `halfMadeGroup` → g2 / nil.
+- `halfMadeWords`: name failed, picked 2 → `It’s made, but its name didn’t save, so it shows as “A private group” for now, and the 2
+  people you picked aren’t in it yet.`; picked 1 → `…, and the person you picked isn’t in it yet.`; picked 0 → `It’s made, but its name
+  didn’t save, so it shows as “A private group” for now.`; members `[b]` picked 2 → `Adding people stopped part way, so 1 of the 2
+  people you picked isn’t in it yet.`; `[a]` picked 1 → `… so the person you picked isn’t in it yet.`; `[a, b, c]` picked 3 → `… so the
+  3 people you picked aren’t in it yet.`; `[me]`, owner me, picked 0 → `Setting it up stopped part way.`
+- `groupMembersToAdd(me, [a, b, me, a, nil])` → `[a, b]` (never you). `runGroupSteps` (plan `{owner me, members [a, b, me, a], name
+  Crew}`; fakes that log and fail on cue): success → `(nil, at://me/space/g/1, named, [])`, log `[space, name, a, b]`; fail space →
+  `(space, nil, [a, b], not named)`, log `[space]`; fail name → `(name, uri, [a, b], not named)`, log `[space, name]`, and resuming it logs
+  `[name, a, b]` and ends `(nil, named, [])`; fail b → `(members, uri, [b], named)`, log `[space, name, a, b]`, and resuming it logs `[b]`;
+  resuming `{ uri, pending [me, b], named }` logs `[b]` (the owner is dropped).
+- Board (space fixture Crew 400 km, `hrefFor = /profile/<did>`, check-spaces): rows `[(1, Rowan, 48.6), (2, You, 37.9), (3, Imani,
+  16.3)]`; yours has no href; Rowan's → `/profile/did:plc:preview7member7rowan`; fractions: leader 1, Imani in (0.3, 0.35);
+  `groupPlace` → `{2nd, of 3}`; alone → nil; `boardLine` → `103 km together. Totals in km, from each person’s tracker for this
+  challenge.`; a streak goal → no `together`. `groupBoardRows([a 1, b 4 you, c nil], {number s1, limit 5})` → fractions
+  `[1, 0.25, 0]` (a nil current is no part of the scale); `[a 1 did:a, b 4 you, c nil did:c, d 0 Dee]` → values `[1.0, 4.0, '', 0.0]`,
+  fractions `[0, 0, 0, 1]` (the leader is the 0), names `[A member, You, A member, Dee]`, hrefs `[/p/did:a, nil, /p/did:c, /p/did:d]`.
+  `groupPlace([5, you 3])` → `{2nd, of 2}`; with `partial` → nil; your current nil → nil. `boardLine(…, partial)` → no total;
+  latest kg → `Latest figures in kg, …`; mean km → `Averages in km, …`; time mean → `Averages in hours and minutes, …`.
+- Partial lines: `Not every member could be read, so someone may be missing. Places show once they can be.`; `Not every member could be
+  read, so someone may be missing.`; `Not every member could be read, so a challenge may be missing.`;
+  `partialGroupPageWords({ list, boards })` → `Not every member could be read, so a challenge or someone’s figures may be missing.
+  Places show once they can be.`; `({ list })` → nil. `shownMemberCount(5)` → 5; `(5, partial)` → nil.
+- `heardFromRows([z Zed 10, y (no name) 5, a Amy nil, me you 7, e Amy '' (no did)], km s1, { hrefFor })` → `[You 7.0, Amy '' (did:a,
+  href), Amy 0.0 (no href), Zed 10.0, A member 5.0]`: yours first, then named by name and id, then unnamed.
+- `heldKind`: the seven `CLOSED_SPACE_CODES` → closed; `scope`, `unsupported`, `pds`, `unreachable` → stale; nil → nil.
+  `closedTrackerWords`: not-member → `The group it’s in isn’t open to you any more, so you can’t log to it or edit it.`;
+  closed-to-members → `[App name] isn’t open to its group’s members right now, so you can’t log to it or edit it.`; deleted → `The group
+  it was in was deleted, so you can’t log to it or edit it.`; deactivated → `The group it’s in is switched off, so you can’t log to it or
+  edit it.`; unknown-host, version → `The group it’s in can’t be opened here, so you can’t log to it or edit it.` `heldRowWords`:
+  not-member `Its group isn’t open to you`, deleted `Its group was deleted`, deactivated `Its group is switched off`, version `Its group
+  can’t be opened here`, pds and unreachable `May be out of date`, nil `''`.
+- `closedLockOf(group tracker held deleted)` → `{ deleted, The group it was in was deleted, … }`; the same code on a personal-space
+  tracker → nil; a stale code → nil. `heldRowOf`: the group tracker → `Its group was deleted`; the personal one → `''`; stale → `May be out
+  of date`. `copyLockOf(hosted tracker, { hosted, open, uri its space })` → `{ open, Its group is open to anyone, so a copy can’t be made
+  there. }`; a row for another space, a closed row, or no row → nil; a closed lock wins.
+- `heldSpacesLine({})` → `''`; `({ personal 1 })` → `Your tracker in your private space shows as this device last had it.`;
+  `({ groups 3 })` → `Your 3 trackers in groups show as this device last had them.`; `({1, 1})` → `Your 2 trackers in your private space
+  and in groups show as this device last had them.`; `({ 2.7, -1 })` → `Your 2 trackers in your private space show as …`
+- `remoteSpaceWhy`, the 17 reasons of 2.27 in its order, plain / `{ group }` / `{ own }`: each line in the table with `place` `a private
+  space` / `a private group` / `your private space`; the place-free lines (personal, closed-to-members, deleted, deactivated,
+  unknown-host) the same in all three; missing → `It isn’t in the private space any more. …` / `It isn’t in the group any more. …`;
+  partial → `It’s kept in a private space, and not all of it could be read. Try again later.` (wave 6c item G4).
+- `unreadSpaceWords('tracker', { gate: no answer })` → `{ Couldn’t check whether private spaces work here, The check didn’t get an
+  answer. Check again in a moment., recheck }`; with `group` → `Couldn’t check whether groups work here`; `('challenge', { not-granted,
+  group })` → `{ This challenge can’t be opened here, It’s kept in a private group. Sign out and back in to open it. }`; `('tracker',
+  { env-off, own })` → `{ This tracker can’t be opened here, It’s kept in your private space, and private spaces aren’t available on
+  this account. }`; ready with `covered: false` → `… It’s kept in a private space. Sign out and back in to open it.`; ready, or
+  checking → nil.
+- `ownSpaceRecordState`: a public URI → nil; checking → `wait`; group, supported → nil (read: gone is gone); `listed: false` with no
+  listing yet or `loading` → `wait`; `ready` → nil; `error` → `{ failed, This tracker didn’t load, It’s kept in a private group, and it
+  couldn’t be read just now. Try again later., retry }`; offline → `{ offline, This tracker needs a connection, It’s kept in a private
+  group. Opening it needs a connection. }`; your personal space with no `error` → nil, with `error` → `{ failed, …, It’s kept in your
+  private space, and it couldn’t be read just now. Try again later., retry }`; pds → `{ This tracker can’t be opened here, It’s kept in
+  your private space, and private spaces aren’t available on this account. }`; `covered: false` → `… It’s kept in your private space.
+  Sign out and back in to open it.`
+- `activityFailWords`: offline → `{ offline, This check-in needs a connection, It opens once you’re back online. }`; `refused unsupported`
+  with env-off, group → `{ unread, This check-in can’t be opened here, It’s kept in a private group, and private spaces aren’t available on
+  this account. }`; with no answer → `{ failed, Couldn’t check whether groups work here, The check didn’t get an answer. Check again in a
+  moment. }`; `refused unsupported`, no gate → the unread line; `refused not-member` → `{ failed, This check-in can’t be opened here,
+  It’s kept in a private group, and only its members can open it. This account isn’t one of them. }`; `cut` → `{ failed, …, Its owner has
+  more in this group than [App name] can read at once. }`; `{}` → `{ failed, This check-in didn’t load, Its owner’s server didn’t answer.
+  Try again in a moment. }`; a scope gate → `{ unread, This check-in can’t be opened here, It’s kept in a private group. Sign out and back
+  in to open it. }`.
+- `spaceReadReason`: nil → error; `{ SpaceRefused, refused deleted }` → deleted; `{ SpaceRefused }` → refused; `FRONTEND_SESSION_INVALID`,
+  message `Not authenticated` → signin; 403, `{ 401, InvalidToken }` → refused; 500 → error.
+- Copy rules over every string returned: no U+2014, no `PDS`, no `encrypt`; `private` only inside `private space(s)` or `private
+  group(s)`; no group called a space.
 
 ### 5.17 Sharing (`ShareTextTests`, `ShareComposeTests`, `ShareBoardTests`, `ShareLogTests`, `ShareTriggersTests`; check-sharing **en-GB** with NOW_FRIENDS, check-social-models)
 
@@ -4451,6 +5368,15 @@ on 2026-10-31; a test reads both from `AppWords`, so naming the app (D-14) chang
   `clampEvery` of `[0, -5, 1.9, "12", 400, NaN, nil, "x", 365]` → `[1, 1, 1, 12, 365, 1, 1, 1, 365]`.
   `shareUnitWords(list)` → `(entry, entries)`; dataset → `(log, logs)`; time → `(session, sessions)`; `everyText(1, project)` → `1 milestone`;
   `(3, number)` → `3 logs`. Every label matches `^[A-Z][a-z ]+$`.
+
+- Streak units: `logPostText({ Floss, event streak, streak 7, streakUnit week })` → `7-week streak on Floss.`;
+  `({ Run, 5 km, streak 4, week })` → `Logged Run: 5 km · 4-week streak`; an unknown unit (`fortnight`) → `· 4-day streak`;
+  `logCardEmbed({ Floss, streak, 3, month })` title → `3-month streak: Floss`; `accountabilityPost({ Floss, streak, figure
+  { streak 1, week } })` → OG `unit=week` (`weeks` above 1), message `1-week streak on Floss.`; `logShareFigure` of a weekly
+  toggle streak with entries on 12 and 18 Oct (one week) at `D(2026,9,18,20)` → `{ streak 1, streakUnit week }`.
+- `payloadPlace({ subject in a group })` → `a private group`; `({ trackerUri in a personal space })` → `a private space`; a public
+  subject → nil. `spaceRefusedToast(group subject)` → `That’s in a private group, so it isn’t posted to Bluesky.`; `({})` → nil.
+  `composeBlocker({ trackerUri in a group })` → `{ space, 'This is in a private group, so it can’t go on Bluesky.' }`.
 
 ### 5.18 Permalinks (`PermalinksTests`; check-tracker-models, check-shell, check-friends, computed)
 
@@ -4601,6 +5527,40 @@ on 2026-10-31; a test reads both from `AppWords`, so naming the app (D-14) chang
     D-14. Whether a post may go out saying "[App name]" before D-14 is open on
     the web too (00 §8 I-2; `docs/design/plan.md`, "Next session"). The port
     follows the web: the same constant, so both apps change together.
+13. **The partial-read opening (wave 6b item E6, owner sign-off).** Every
+    line about a read across a group's members that came back in part now
+    opens `Not every member could be read` (true of a timeout, a budget cut
+    and a listing cut alike); the four lines in 2.27 are that wording, landed
+    in `1781e0f`. Flagged by the web for the owner's sign-off; the port copies
+    it verbatim.
+14. **Wave 6c, still in flight when this was read.** Three of its items touch
+    `spacesView.js`, described here as the working tree had them on
+    2026-11-01 09:05: G1 (`copyLockOf`, `OPEN_GROUP_COPY`: Duplicate makes no
+    copy of a tracker in a group opened to anyone), G3 (`groupsListShort`,
+    `challengesGroupsShort`: a list whose own listing failed says one may be
+    missing) and G4 (`remoteSpaceWhy('partial')` now `…, and not all of it
+    could be read. Try again later.`). If the verifier changes any of them,
+    2.27, 3.8 and 5.16 change with it.
+15. **`deleteMyDataWords` says "Your 1 tracker in it go for good."** The
+    verb doesn't agree with a single thing (`go` for every count). The port
+    copies it; the owner may want `goes` when the total is one (the web's
+    fix, not iOS's alone).
+16. **Words to sign off.** The group copy in 2.27 that came with the groups
+    work (the gate's `refused` and `not-granted` lines, `hostedStateWords`,
+    `groupRefusedPage`, `addAppRefusedWords`, `closedTrackerWords`,
+    `CLOSED_STOP_WORDS`, `heldRowWords`, `heldSpacesLine`,
+    `unreadSpaceWords`, `ownSpaceRecordState`'s lines, `activityFailWords`,
+    `groupsListShort`, `OPEN_GROUP_COPY`), `createNetWords`, `joinSentence`'s
+    hosted and open sentences, `spaceEngageWords`' group line,
+    `spaceRefusedToast`, `payloadPlace`'s composer line and the streak units
+    in posts are the web's, logged in `docs/design/plan.md` for the owner's
+    sign-off; the port ships them verbatim and changes with the web.
+17. **`GroupRowView` is an iOS-only shape.** The web passes whatever object a
+    hook built (spaceStore's `groupRowFor`, `useGroupRows`' rows) and each
+    function reads only the fields it needs; Swift flattens them into one
+    struct (3.8) filled by the view models from 02's `SpaceStore.GroupRow`.
+    02 and 13 should build it the same way; if 02 prefers to hand out this
+    shape itself, the struct moves there and keeps its name.
 
 ---
 
@@ -4839,3 +5799,35 @@ added to 2.27, 3.8 or 5.16; and everything 06-14 of the drift report lists
 (2.8's space-backed group rows, 2.9, the `/space/…` permalink form beyond
 the shared decode rule, 3.7's group parts, 3.8, 5.0 and 5.13's space
 fixtures).
+
+### 2026-11-01: pass 2, against this branch (working tree over `5395742`)
+
+`git diff efc5032` over this spec's scope changes ten modules, all read
+whole at the working tree (and `spacesView.js` read again at 09:05, after
+wave 6b's `1781e0f` and with wave 6c's edits in place): `spacesView.js`
+(rewritten: the alpha's gate reasons, both kinds of group, the partial
+lines, held records, records this session can't show; 2.27 is new from the
+source), `groups.js` (`readingOf`, `rankedBoard`, `figureOf`, `boardNote`
+and `togetherWords` by the figure, `eyebrowFor`'s `open`, the two kinds of
+group, `joinSentence`'s options, `takePartWords`), `spacesCreate.js` (the
+name before the people, never the owner), `friendsFeed.js`
+(`spaceEngageWords`, `followsNobody`), `friendsGroups.js` (`challengeFigure`'s
+null, `stripGroups`, `groupTileWords`), `challenge.js` (`challengeLifecycle`
+by local days, `challengeProgressFor` at the close), `challengeView.js`
+(`readingOf` in `heroReading` and `paceLine`), `shareText.js` and
+`shareLog.js` (streak units), `shareCompose.js` (`payloadPlace`,
+`spaceRefusedToast`). Changed here: facts 4, 5, 15, 18, 19; the inventory
+(1.3, 1.6, 1.8, 1.10, 1.11, 1.12); 2.3 (`spaceEngageWords`, `followsNobody`,
+the feeds' read rules from 03), 2.6, 2.8, 2.16, 2.17, 2.19, 2.22's note, 2.23,
+2.25, 2.26 and 2.27 (rewritten); 3.1, 3.2 (`JSLocaleNumber.plain` dropped
+for 04's `JSFormat.formatNum`, as 00 §5 maps it), 3.4, 3.5, 3.6, 3.7, 3.8
+(rewritten, with `GroupRowView`), 3.10; 5.1, 5.8, 5.11, 5.13, 5.15, 5.16
+(rewritten), 5.17; open questions 13 to 17.
+
+Every new row in section 5 was run in node 22 under `TZ=Europe/London`
+(`LC_ALL=en_GB.UTF-8` for the en-GB groups; New York for the lifecycle row)
+against the working-tree modules, or copied from the check scripts that
+assert it. `check-spaces` (160), `check-groups` (98), `check-friends` (60),
+`check-social-models` (429) and `check-sharing` (30) pass on the working
+tree with wave 6c's edits in it. No Swift was compiled.
+

@@ -588,12 +588,49 @@ TrackerKit `SyncWords.text(online:, pending:, syncing:, unreachable:)`:
 | backend unreachable at launch (`auth.offline`) | `Can’t reach the server` / `Can’t reach the server · 3 changes to sync` |
 | a flush in flight | `Syncing` / `Syncing 3 changes` |
 | queued, online | `3 changes to sync` |
+| private changes held: online (`connectionOf == .online`), nothing syncing and nothing queued | `SyncStatus.heldLine` (02 §3.8, the port of `syncStore#heldWords(held, heldWhy)`, passed the counts by reason explicitly, so the words never fall back to a default) |
 | synced | nothing is drawn |
 
 Precedence is the table's order: offline beats unreachable beats syncing
 beats queued (`online:true, unreachable:true, syncing:true, pending:3` →
 `Can’t reach the server · 3 changes to sync`); `1 change` / `n changes`
-(verified with node).
+(verified with node). The held words take the place of the online words
+only when nothing else is going on: offline or the server out of reach says
+that first, and a flush or a queue says its own words until it settles.
+
+**The held words** (writes into a space that the outbox keeps but this
+session can't save; they are not `pending`, which syncs by itself): one
+sentence per reason, in this order, `{n}` the count and the first form for
+one (02 §1.17 owns the counting):
+
+- a new sign-in can release them (`not-granted`, `scope`, `caps`, and any
+  count no reason accounts for): `1 private change is waiting. Sign in
+  again to save it.` / `{n} private changes are waiting. Sign in again to
+  save them.`
+- `env-off`: `1 private change is waiting: this app’s server hasn’t turned
+  private spaces on.` / `{n} private changes are waiting: this app’s server
+  hasn’t turned private spaces on.`
+- `refused`: `… is waiting: your account’s sign-in server doesn’t allow
+  private spaces yet.` / `… are waiting: …`
+- `pds`: `… is waiting: your account’s server doesn’t offer private spaces
+  yet.` / `… are waiting: …`
+- `unsupported`: `1 private change is waiting: the server it’s kept on
+  can’t take it yet.` / `{n} private changes are waiting: the server
+  they’re kept on can’t take them yet.`
+- `unreachable`: `1 private change is waiting: its server isn’t
+  answering.` / `{n} private changes are waiting: their server isn’t
+  answering.`
+- a reason this build doesn't know: `1 private change is waiting to be
+  saved.` / `{n} private changes are waiting to be saved.`
+- `closed` (their group is closed to you): `1 change can’t be saved: its
+  group isn’t open to you.` / `{n} changes can’t be saved: their groups
+  aren’t open to you.`
+
+They are joined by a space, so a mix reads as two or three sentences. Held
+changes last (until a new sign-in, a group opening again, a server
+answering), so on a phone they are drawn at once, not after `waited`; the
+pill is marked held so its words may wrap onto more lines (file 10 §9.6's
+held pill), never cut short.
 
 **When the words draw** (`SyncWords.shown(online:, unreachable:, waited:)`,
 port of `syncWords.js#syncShown`): where the pill takes a line of the page
@@ -654,7 +691,11 @@ covers hide the tab accessory anyway.
   `Menu`/`Picker` of the categories (`categoryChoices(cats, current)`),
   accessibility label `Category of the running {name} session`, changing it
   calls `setClockCategory(c ?? nil)`; with no categories but a stored
-  category, ` · {category}` as text; the elapsed time `42:00` / `1:06:12`
+  category, ` · {category}` as text. A clock whose tracker's group is closed
+  to you (`SpacesView.closedLockOf(tracker)` non-nil) only reads, as its
+  page does: no picker, the stored category as words (a change there
+  couldn't be saved); Stop still works, and the session stays on this
+  device; the elapsed time `42:00` / `1:06:12`
   (`formatElapsed`, Gabarito 800) rendered with
   `Text(timerInterval: startedAt...distantFuture, countsDown: false)` so it
   ticks without a 1 s timer; a `Stop` button in the label's solid with a stop
@@ -751,7 +792,10 @@ trackerUri?, firstRun?, subject?, visibility?, omitted?, omittedAll? }`.
 
 Refused before it draws (and closes at once): nothing composable
 (`isComposable`), or the payload names a space (`namesSpace`); the second
-toasts `That’s in a private space, so it isn’t posted to Bluesky.`
+toasts `ShareCompose.spaceRefusedToast(payload)`: `That’s in a private
+group, so it isn’t posted to Bluesky.` when what it names is in a group
+(either kind; a group is never called a space), else `That’s in a private
+space, so it isn’t posted to Bluesky.`
 
 Layout (a `.large` sheet; iPad form sheet):
 
@@ -795,8 +839,8 @@ Layout (a `.large` sheet; iPad form sheet):
   public, and the people you mention are told.` · `Bluesky posts are public:
   anyone can see this one.`
 - Why Post waits (a line with the alert icon by Post, except "over", which
-  is the field's error): `This is in a private space, so it can’t go on
-  Bluesky.` · `Sign in to post to Bluesky.` · `You’re offline. Posting needs
+  is the field's error): `This is in {a private group | a private space},
+  so it can’t go on Bluesky.` (`payloadPlace`, as the toast above) · `Sign in to post to Bluesky.` · `You’re offline. Posting needs
   a connection.` · `Write something to post.` Announce once when it starts to
   wait (`blockerAnnouncement`; `Too long for a Bluesky post.` while over;
   nothing for empty).
@@ -918,9 +962,17 @@ started from `TrackerApp`) that:
 
 - **Boot** (`useBoot`): when authenticated with a DID,
   `store.initTrackers(agent:, did:, handle:)`,
-  `NotificationStore.initNotifications(did)`, `SpaceStore.initSpaces(client,
-  did)` (all idempotent per DID). Refresh notifications when the app becomes
-  active, at most once a minute.
+  `NotificationStore.initNotifications(did)`, `SpaceStore.initialize(did:)`
+  (02 §3.8; the web's `initSpaces(client, did)`) (all idempotent per DID).
+  Nothing waits on the spaces check: the app is complete on the public
+  network, and the space surfaces appear only once it comes back supported.
+  During an early sign-in (a device signed in before, painted from its
+  snapshot while the session is asked, 03) this runs before the session
+  answers: the spaces store paints its cache at once, and its probe,
+  listings and reads wait for the same answer the tracker store's loads wait
+  for (`SpaceStore.hold(until:)`, which `TrackerStore`'s hold passes on).
+  Refresh notifications when the app becomes active, at most once a
+  minute.
 - **Foreground resync** (`useForegroundResync`): on `scenePhase == .active`
   → `store.refresh()` (min interval as the store defines). Also
   `BGAppRefreshTask` to flush the outbox and reschedule reminders (§7.4).
@@ -1320,8 +1372,11 @@ start early).
   never moves a row from under the finger or VoiceOver focus
   (`steadySplit(today, pins)`; pins keyed by URI, reset on day change).
 - Row (`TrackerRow`): label-colour glyph (`RowIcon` + `TrackerGlyph`), name,
-  subtitle `trackerSubtitle(…)` (the reading · `automatic` · `private space`
-  or `off your profile`; on iPad the off-profile word is dropped when the
+  subtitle `trackerSubtitle(…)` (the reading · `automatic` · `your private
+  space` / `private group` / `open to anyone` (`spaceRowWord`, by the
+  group's row) or `off your profile`; a tracker whose group is closed to you
+  shows the held words in place of the reading (`Its group isn’t open to
+  you`, …, file 12 §2.5) and no one-tap action; on iPad the off-profile word is dropped when the
   ledger footnote already says it), tapping the row opens the tracker page.
   Readings (`rowReading`): a yes/no reads its streak (`13-day streak`) or
   `Done today` / `Not done today` / `Not done yet`; a clock with time today
@@ -1346,9 +1401,16 @@ start early).
 
   Pressing pins the row (steady split) before acting.
 - Trackers in a space among them: a `PrivacyNote(kind: .space)` after the
-  list: `{Name} is in a private space.` / `{A and B} are in private spaces.`
-  / `{n} of these are in private spaces.` followed by the not-encrypted
-  sentence (`SpaceCopy.notEncrypted`, one constant; D-8 decided, 00 §8 I-1).
+  list, `HomeModel.spaceSentence(items)` over each `{ name, group, open }`
+  (a group is never called a space; a hosted group its admins opened to
+  anyone isn't private, so it is left out of the sentence, and its row says
+  `open to anyone`): all in your own space → `{Name} is in your private
+  space.` / `{A and B} are in your private space.`; all in groups → `{Name}
+  is in a private group.` / `{A and B} are in private groups.`; a mix →
+  `{A and B} are in your private space or a private group.`; more than
+  three names → `{n} of these are in …` with the same ending; followed by
+  the not-encrypted sentence (`SpaceCopy.notEncrypted`, one constant; D-8
+  decided, 00 §8 I-1). Nothing when every one left out was open.
 
 #### `SoFarToday` (D1, when a hero exists)
 
@@ -1452,6 +1514,13 @@ scrolls sideways` on the scroller when it overflows).
   button to the tracker page.
 - This week column (`weekFigure`): `4 days at 8`, `5-day streak`, `Average
   3.3`, `14.1 of 20 km`, `2 of 3`, `2 notes`, `−0.4 kg`, `4h 31m`.
+- A connected tracker that isn't counting (the store's
+  `connectionNote(for: uri)` `uncounted` or `undated`, file 12 §10.9):
+  `HomeModel.notedLedger(ledger, noted)` makes its row's every day an
+  unmarked `future` cell whose hidden words are `Not counted`, and its This
+  week column `Not counted` (`HomeModel.notCounted`, the web's
+  `NOT_COUNTED`), never a week of zeros read as
+  fact.
 - Footnote (`PrivacyNote` eye-slash or globe): `{visibilitySentence}
   {Dashed days are still to come tonight.}` e.g. `Mood is off your profile.
   The rest is public. Dashed days are still to come tonight.`; `All of these
@@ -1471,17 +1540,22 @@ challenge's page reads them (13's challenge record read: a public one off
 its owner's PDS, once a session each, and kept on the device so it still
 counts offline; one that couldn't be read is tried on the next visit), then
 `pickChallenge` (active, ending soonest). Optional `trackers:` (a set of
-tracker URIs) keeps only the participations of those trackers. (The web
-also reads a challenge in a group space across the group's members; that
-branch waits for the spaces refresh.)
+tracker URIs) keeps only the participations of those trackers. A challenge
+in a group is read across the group's members (13 §7.2's group read) and
+scored from their repos.
 
 - Head (a button to the challenge): `RowIcon` in the challenge's colour with
   its glyph; `h2` name (`Challenge` fallback); meta `{Group challenge |
-  Public challenge | Challenge} · {13 days left}` (`whenText`).
+  Public challenge | Challenge} · {13 days left}` (`ChallengeView.whenText`,
+  which is nil past the window or with no window: then the kind alone, never
+  a dangling ` · `).
 - Standings (`Standings compact`, label `Standings`): the top three, your row
   swapped in as third when you're lower; names `You` / the member's name /
   `A member`; values via the board's formatter; bars by fraction of the best
-  (inverted for lower-is-better). Shown when there is more than one row
+  (inverted for lower-is-better). A member with nothing logged yet
+  (`current` nil, `Groups.readingOf`) has no figure and no bar, and is no
+  part of the best (never `0 kg`). A group board read in part ranks nobody
+  (`Groups.rankedBoard` empty), so the card gives your own figure instead. Shown when there is more than one row
   (space boards: any row). A board of days (a streak, or a board that
   measures days) reads its figures as days (`daysFmt`, the hidden word
   ` day` / ` days` after each), never the template's unit.
@@ -1491,8 +1565,9 @@ branch waits for the spaces refresh.)
   standings load when you’re online.`; **failed** (online, not loading, the
   read didn't come back) the alert icon, `The standings didn’t load just
   now.` and a `Try again` text button.
-- Otherwise, when you have a figure: `You {47.6 km}` on the label tint
-  (`{n} days` on a streak).
+- Otherwise, when you have a figure (your `status.current` is a number,
+  `readingOf`; nil, nothing logged yet, draws no line rather than `You 0
+  km`): `You {47.6 km}` on the label tint (`{n} days` on a streak).
 - Note line: the gap in ranks, `HomeModel.rankLine(ranked, v, fmt, unit)`
   = `groups.gapWords` + `.` (05, 06), read off the board's own ranked rows
   as the challenge's page reads them (ties share a rank; a lower-is-better
@@ -1508,9 +1583,13 @@ branch waits for the spaces refresh.)
   model so the board reads afresh (a board already showing stays as it
   is). After Try again focus waits on the card's head, and returns to Try
   again if that read fails too.
-- A space challenge: `PrivacyNote(kind: .space)` `These standings are in a
-  private space.` + the not-encrypted sentence, unless today's list already
-  showed it.
+- A challenge in a space: `PrivacyNote(kind: .space(notEncrypted:))`, unless
+  today's list already showed one, led as the challenge's page leads it (a
+  group is never called a space): an app-made group `Only the group’s
+  members can see these standings.`; a hosted group
+  `SpacesView.hostedStandingsLead(row)` (`hostedLead`, or `hostedOpen` once
+  its admins opened it); your own space `These standings are in a private
+  space.`
 
 ### 3.9 Home accessibility and native idioms
 
@@ -2143,8 +2222,10 @@ the stored one.
    `Your check-ins haven’t loaded yet. Try again in a moment.`; `You have 32
    check-ins, the most there can be. Delete one to make another.`; `This
    check-in was deleted, on this device or another, so there’s nothing to
-   save it to.` The store's own toast for a space tracker: `Trackers in a
-   private space can’t be in a check-in.`
+   save it to.` The store's own toast for a space tracker: `Trackers in
+   {place} can’t be in a check-in.`, `{place}` by where they are: `a private
+   space` (your own), `a private group`, or `a private space or a private
+   group` (02 owns the leak words).
 
 Leave guard: while dirty, intercept back (custom back button + swipe-back
 disabled via `.navigationBarBackButtonHidden` + own button, or
@@ -2333,8 +2414,9 @@ Body, top to bottom:
      (toggle → checkbox; text → field with `required` note; choice/rating →
      segmented picks ≤6, else a menu with `Not set`; numbers → decimal field
      with unit), missing required → `Fill in {Reps and Weight} to log this
-     row.`, photos (new rows only; §8.3) or, in a space, `Photos can’t go in
-     a private space yet.`
+     row.`, photos (new rows only; §8.3) or, in a space,
+     `Journal.spacePhotosWords(space)`: `Photos can’t go in your private
+     space yet.`, in a group `Photos can’t go in a private group yet.`
    - session (time): `Start` and `End` time pickers (minute steps), the
      duration line `{1h 06m}` (`0m`) + ` · past midnight, so it counts on the
      day it started`, category picks (tap again to clear). Seed: the session
@@ -2346,9 +2428,22 @@ Body, top to bottom:
    3000; described by the privacy line.
 4. The one privacy line (`privacyFor`): `{Run} is public, so this {entry and
    its note | entry | entry and its photos | match} will be too.` / `{Name} is
-   off your profile, so this {entry} is too. It can still be looked up.` /
-   `{Name} is in a private space, so only its members can ask for this
-   {entry}.` + not-encrypted sentence.
+   off your profile, so this {entry} is too. It can still be looked up.`; in
+   a space (`privacyFor(t, what, group:)`, `group` the spaces store's row;
+   `{entry}` the first word of what it writes): your own `{Name} is in your
+   private space, so only you can ask for this {entry}.`; an app-made group
+   `{Name} is in a private group, so only its members can ask for this
+   {entry}.`; a hosted group `{Name} is in a group, so only the people its
+   admins let in can ask for this {entry}.`; a hosted group opened to
+   anyone `{Name}’s group is open to anyone, so anyone can read this {entry
+   and its note}.`; each in a space + the not-encrypted sentence.
+   **Closed**: on a tracker whose group is closed to you
+   (`SpacesView.closedLockOf(t)`), the sheet's refusal is the lock line
+   (file 12 §7.4) and it writes nothing; the picker (`+ Log`) leaves such
+   trackers out (`loggableTrackers` minus the closed ones). A picker whose
+   only live trackers are closed falls into the `itself` words (`Your
+   trackers log themselves, …`), which is not why: still so on the web
+   (§15 row 18); port it as the web does until the owner says.
 5. Error line (alert icon): the thrown message or `That did not save. Try
    again.`
 
@@ -2401,7 +2496,8 @@ function (`AmountPlan`, with `presetWrite` following it), as the web does in
   few words for anyone who can’t see it.` / `{n} of 4. Room for {k} more.` /
   `{n} of 4. That is the most an entry holds.` / `{n} of 4. Remove one to
   save.` / offline `New photos need a connection. You can save without
-  them.` / space `Photos can’t go in a private space yet.` Over-picking toasts
+  them.` / space `Photos can’t go in your private space yet.` (`Photos can’t
+  go in a private group yet.` in a group). Over-picking toasts
   `Up to 4 images {an entry|a row}.`; an upload attempted offline throws
   `Images need a connection. Remove them or reconnect.`
 - Images are resized on device (long edge ≤ 2048, ≤ 950 KB JPEG) by
@@ -2870,6 +2966,7 @@ from this list.
 | 15 | Ledger row targets below 44 pt | kept at 37 px on the web (owner, spec.md §10 item 12) | iOS keeps 44 pt rows (00 §8 I-30) |
 | 16 | First run: sync pill placement; the DataLevels space card and "New trackers start here."; profile field words | fixed: pill in the top row, no disclosure in first run, the same words as Edit profile | §9, §10.2 (00 §8 I-35, I-36) |
 | 17 | Sign in: the deep link lost through "What is [App name]?" | fixed: the landing keeps `from` | §10.1, §11.1 |
+| 18 | Log picker with only trackers in groups closed to you says they log themselves (`pickerEmpty` reaches `itself`) | found in the spaces pass (2026-11-01); still so on the web | §8.1; port as the web until the owner words it |
 
 ---
 
@@ -3091,7 +3188,8 @@ Left for the spaces pass (unchanged on purpose): §2.11's
 `SpaceStore.initSpaces` at boot; §3.8's group-challenge branch of
 `JoinedChallenge` (reading a group's challenge across its members) and the
 space board's reads; the space privacy notes in §3.5 and §3.8 (only the
-constant's name and I-1 reference were updated); `groupPagePath`.
+constant's name and I-1 reference were updated); `groupPagePath`. (Done in
+the spaces pass, 2026-11-01: see the next entry.)
 
 Not changed ([C]): the web's page and step motion (P7.4) and the iOS
 standalone viewport fix (native navigation already pushes, pops and
@@ -3116,3 +3214,17 @@ Verification pass (same day): every changed hunk re-read against
   `Toast.module.css` say; the summary is a light page and keeps the foot.
 - §10: the trend tile's `metaShort` (its meta without ` this month`, drawn
   on iPad) is named as `landingModel.js` names it.
+
+### 2026-11-01: spaces and groups (pass 2, D-24, D-25)
+
+From this branch's web code: `app/effects/useBoot.js` (the spaces store at
+boot, its hold during an early sign-in), `app/SyncStatus.jsx` and 02's
+`heldWords` (the held words, drawn at once, the pill marked held),
+`app/RunningClock.jsx` (a closed group's category as words, Stop kept),
+`app/Composer.jsx` and `utils/shareCompose.js` (`spaceRefusedToast`,
+`payloadPlace`), `screens/home/{HomeToday,HomeChallenge}.jsx` and
+`utils/homeModel.js` (`spaceSentence`, the closed row, `notedLedger`, the
+rail's null readings and its group lead), `screens/log/LogSheet.jsx` (the
+closed refusal and picker), `utils/trackerPageLog.js#privacyFor`,
+`utils/journal.js#spacePhotosWords`, the store's check-in leak words. New
+§15 row 18. Nothing compiled or run.

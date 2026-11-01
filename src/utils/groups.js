@@ -645,18 +645,31 @@ export function groupLine({ members = null, together = '', running = '' } = {}) 
    group host (Open Social) that has added this app
    ========================================================================== */
 
-// The refusals that mean a group is gone for you (constants/spaces.js
-// #GONE_REFUSALS), plus a group host's member whose read was refused.
-const CLOSED = new Set(['not-member', 'closed-to-members', 'deleted', 'deactivated'])
+// The refusals that close a group to you: constants/spaces.js
+// #CLOSED_SPACE_CODES, code for code, as the store, the spaces store and the
+// locks read it. A copy, because that module reaches services/ and the pure
+// modules that read this one (utils/challengeView) reach only utils and
+// constants (data-map §7); scripts/check-groups.mjs asserts the two agree.
+export const CLOSED_CODES = new Set(['not-member', 'closed-to-members', 'deleted', 'deactivated', 'unknown-host', 'app-refused', 'version'])
 
-/** Is a group closed to you, by its refusal's code (so what you wrote in it can only be deleted)? */
-export const isClosedCode = (code) => CLOSED.has(code)
+/**
+ * Is a group closed to you, by its refusal's code (so what you wrote in it
+ * can only be deleted)? Delete what I wrote works for every one of them: it
+ * is com.atproto.space.clearRecords on your own PDS, under your own sign-in,
+ * and asks nothing of the group's authority or its host, which is what
+ * 'unknown-host' (no host this app knows), 'app-refused' (the authority
+ * won't mint this app a credential) and 'version' (the two ends disagree on
+ * the credential) are about.
+ */
+export const isClosedCode = (code) => CLOSED_CODES.has(code)
 
 // Yours first, then the ones you joined, then a group host's that has added
-// this app, then one that hasn't (or didn't finish), and one closed to you last.
+// this app, then one that hasn't (or didn't finish), and one closed to you last:
+// by its last read's refusal, or what its group host said (switched off, no
+// longer listing you, or none of this app's hosts knows it), as its page reads it.
 function rowRank(g) {
   if (!g) return 9
-  if (isClosedCode(g.refused) || (g.kind === 'hosted' && (g.deactivated || g.vouched === false))) return 5
+  if (isClosedCode(g.refused) || (g.kind === 'hosted' && (g.deactivated || g.vouched === false || isClosedCode(g.hostRefused)))) return 5
   if (g.kind === 'own') return g.mine ? 0 : 1
   return g.added ? 2 : 3
 }
@@ -664,6 +677,32 @@ function rowRank(g) {
 /** Group rows in the order the lists show them (stable within each kind of row). */
 export function sortGroupRows(groups = []) {
   return (groups || []).map((g, i) => [g, i]).sort((a, b) => rowRank(a[0]) - rowRank(b[0]) || a[1] - b[1]).map(([g]) => g)
+}
+
+// Where something kept in a space is, by the space's kind (spec §7).
+const PLACES = { personal: 'your private space', own: 'a private group', hosted: 'a group' }
+
+/**
+ * The same place before it is known (New tracker's who step, which may not
+ * say yet which one is picked): true of your own space and of every group
+ * New tracker offers (spaceStore#writableGroups keeps those private).
+ */
+export const SPACE_OR_GROUP = 'a private space or a private group'
+
+/**
+ * Where something of yours kept in a space is, in a sentence's words (spec
+ * §7: a group is a group, never a space): a group this app made "a private
+ * group", an Open Social group, whose admins decide who reads it (and can
+ * open it to anyone), "a group", and any other space "your private space"
+ * (as spacesView#spaceRowWord reads it: your trackers live in your own space
+ * or a group). `where` is the space's URI (or a record's in it), or its kind
+ * ('personal', 'own', 'hosted': New tracker's pick, before your own space is
+ * made); '' outside a space.
+ */
+export function spacePlace(where) {
+  if (typeof where === 'string' && Object.prototype.hasOwnProperty.call(PLACES, where)) return PLACES[where]
+  if (!parseSpaceUri(where)) return ''
+  return PLACES[groupKindOf(where) || 'personal']
 }
 
 /**
@@ -1055,10 +1094,11 @@ export function takePartWords(tracker, draft, spaceOf) {
   const inSpace = !!(spaceOf && spaceOf(tracker))
   const group = draft?.where === 'group'
   if (inSpace) {
-    // A group is never called a space: one in a group (either kind) is in
-    // "a private group", or, beside a group challenge, "another group".
-    const inGroup = !!groupKindOf(spaceOf(tracker))
-    const where = inGroup ? (group ? 'another group' : 'a private group') : 'a private space'
+    // A group is never called a space: one in a group is where spacePlace
+    // says ("a private group", an Open Social group "a group"), or, beside a
+    // group challenge, "another group"; your own is "your private space".
+    const at = spaceOf(tracker)
+    const where = groupKindOf(at) && group ? 'another group' : spacePlace(at) || 'your private space'
     return { label, description: `${name} is in ${where}, so a new one set up the same way counts for you${group ? ' in the group' : ''}.` }
   }
   if (!group && tracker.value?.visibility !== 'public') return { label, description: `${name} is off your profile, so a new public one set up the same way counts for you.` }

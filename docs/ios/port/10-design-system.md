@@ -1890,6 +1890,11 @@ The top of a page and its one `h1`. D1, D4, D11, D12, D15, D16, DD3, DD5.
   (a Menu, Edit, Share), then the title 28/32 (34/40 on iPad) 6 below at 22.
   `BackTarget` carries what BackLink takes (`label`, `plain`, `link`, the
   action), so a public page can put "What is [App name]?" in the back slot.
+  The back slot may hold more than the link (the phone's sync words,
+  `BackWithSyncRow` below), and its words may wrap onto a second line: the
+  row's own buttons then keep to its **first** line, centred on the back
+  link (`alignment: .top` on the row's `HStack`, the buttons' frame 44 pt
+  min height), so on one line nothing moves.
   On iOS, prefer the native back button on pushed pages (§6.2); then omit
   `back` and keep only the title block.
 - Accessibility: the title is `.h1`; the header is the screen's first element.
@@ -1917,7 +1922,9 @@ week 14.1 of 20 km"), D13 ("Autumn kilometres · 3rd").
   `onSolid` 8 below (decorative). Note 15/21 at 600, 10 below ("5.9 km to go
   this week.").
 - `back` is the same `BackTarget` as PageHeader's; a `link` back is drawn in
-  `l.onSolid` with its words on the band's own edge.
+  `l.onSolid` with its words on the band's own edge. As in PageHeader, the
+  back row's buttons keep to its first line when the back slot's words wrap
+  (the phone's sync words on the solid, `BackWithSyncRow(surface: .solid)`).
 - SolidPanel: the page body in a `page` panel with a 32pt top radius rising
   24pt over the band, padding 22/16/0. On iPad the band is a rounded card
   (radius 30, padding 22/32/28), the title 30/36, and the panel does not
@@ -1947,6 +1954,40 @@ week 14.1 of 20 km"), D13 ("Autumn kilometres · 3rd").
   `plain` when the words already say Back; a `link` is named by its words
   alone. Prefer the native back button where the page has a navigation bar
   and the way is really back.
+
+#### BackWithSyncRow (`app/Screen.jsx#BackWithSync`)
+The back link and, beside it, the phone's sync words (spec §10.5: at the
+right of a sub-page's back row, a tracker's or a challenge's band too).
+App target (it reads `SyncStatus`), drawn with these primitives.
+- Swift: `BackWithSyncRow(back: BackTarget, surface: .page | .solid)`; used
+  as the back slot of `PageHeader` and `SolidHero` on a phone when the back
+  is a real back (not a `link` back: the web's `carriesSync`); otherwise the
+  words go in the row's buttons as before. iPad: never (the sidebar carries
+  the words).
+- Geometry: it takes the row's free width (`frame(maxWidth: .infinity,
+  alignment: .leading)`, `layoutPriority(1)`), a wrapping flow (gap 8
+  across, 4 down): the `BackLink`, then the sync pill pushed to the row's
+  right. While the pill fits whole beside the link it sits there; else it
+  drops to a line of its own under the link, still right-aligned and never
+  wider than the row (`ViewThatFits` over the one-line and two-line forms,
+  or a small `Layout`). So a long reading, or a held line, never pushes the
+  row or the page wider than the screen (WCAG 1.4.10). The page's own back
+  buttons stay at the row's end, on its first line.
+
+#### The sync pill (`app/SyncStatus.jsx`; words in 11 §2.6)
+- Geometry: caption 13/18 bold, `dim` (`ink3` offline), gap 6, an 8 pt
+  `icon-dim` dot or the 16 pt offline glyph. Phone: a `fill` capsule, min
+  height `chip-h`, padding 0 10, max width its row; the words on one line,
+  truncated with an ellipsis.
+- **Held** (private changes the session can't save, 11 §2.6's held words:
+  a sentence or two that lasts): never cut short. The words wrap (no line
+  limit, breaking anywhere a long word must), top-aligned beside the dot
+  (the dot moved down to sit on the first line: `(18 − 8) / 2` pt), and on a
+  phone the capsule becomes a rounded box (radius `r-chip`, 7 pt top and
+  bottom padding) that holds the lines; wherever it sits it is no wider
+  than its row. Mark the view held from the state (`SyncStatus.held > 0` and
+  the held words drawn), not by measuring.
+- Accessibility: not a live region (11 §2.6 says what is announced).
 
 #### Empty → `EmptyState` (`Empty.jsx`)
 An empty, error or offline state (spec §10.5, not drawn).
@@ -1994,9 +2035,42 @@ DD1 (eye-slash).
   2pt from the top) and the sentence; `sm` 13/18 at 600, gap 6; `md` 14/20 at
   500, gap 8; `dim` or `ink2`.
 - Rule: a `.space` note always ends with the not-encrypted sentence
-  (`SPACE_COPY.notEncrypted`, the one constant; the type requires it).
+  (`SPACE_COPY.notEncrypted`, the one constant; the type requires it): `A
+  space limits who can ask for the data. It isn’t encrypted: the server that
+  hosts your account, and any app you sign in to, can still read it.` Its
+  lead (the `Text`) is the screen's: for a group, the lead for its kind
+  (`SPACE_COPY.ownGroupLead`, `hostedLead`, or `hostedOpen` once a hosted
+  group's admins opened it), which may be empty, leaving the sentence alone
+  (Private spaces with no groups). The icon stays the lock even for a
+  hosted group open to anyone (its row's icon is the globe; the note is
+  still about a space).
 - Accessibility: plain text, icon hidden. Keep it visible next to the control
   it is about (do not move it into a hint).
+
+#### Screen-level pieces over these primitives (13 §1.4 owns their behaviour)
+Two app-target views every group and record screen shares; their look is
+set here so it stays one look.
+- **`StatePage` and `SpaceLinkConfirmView`** (`screens/shared/SpaceLinkConfirm.jsx`
+  and `.module.css`): a page that is one state (a group's loading, refused
+  and didn't-open pages; the ask before a group that isn't yours is read).
+  The screen's header, then the body: on a phone 14 pt under the title and
+  no bottom padding (as Groups and challenges'), on iPad 24 pt top and 48 pt
+  bottom. In it a column (gap 16, max width 560) inset to the title's words
+  on a phone (`gutter-title − gutter`, 6 pt inside the gutter; none on iPad).
+  The ask holds: a `Card(pad: .list)` with a one-row `List` (a neutral lock
+  `RowIcon`, the group's address as title and subtitle); the lede, body
+  15/21 at 600 `ink2`; the actions in a wrapping row (gap 12 across, 8
+  down): `Back` (secondary) then `Open it` (primary); then the status line,
+  caption 13/18 at 600 `dim`, empty unless offline.
+- **`ReadFailedLine`** (`screens/friends/ReadFailed.jsx` and `.module.css`): a
+  read that didn't come back, said where its content would be: a wrapping
+  row (gap 8 across), the words caption 13/18 at 600 in `ink` with the
+  16 pt alert icon on the first line (offline: the offline glyph and the
+  offline words), then `Try again` (`text` sm, 44 pt target). **Try again is
+  `ink`, like the words, whatever style the caller gives the line** (a
+  group page's lines are `dim`; the button never is): set its foreground
+  explicitly rather than inheriting. Never red (spec §10.5). `align:
+  .center` centres both.
 
 ### 9.7 Overlays and feedback
 
@@ -2323,8 +2397,9 @@ A board tile on the label's tint, drawn to fit what it tracks. D5, DD3, D15.
   Button is): the words dim to `dim` and the surface keeps its look; it stays
   reachable and a press still runs `run`, so the screen can say why it holds
   (do not use `.disabled`, which would swallow the press). `busy`: the words
-  hide and keep their size, a spinner (`ProgressView().tint(l.ink)`, still
-  under Reduce Motion) shows over them, presses are ignored and VoiceOver
+  hide and keep their size, a spinner (`ProgressView().tint(l.ink)`; under
+  Reduce Motion it still shows but doesn't turn, as the web's arc stops
+  turning: a static arc, not `ProgressView`'s animation) shows over them, presses are ignored and VoiceOver
   keeps the name (Discover's and a profile's "Track this too" while your own
   records load).
 - States: static; linked/selectable (pressed/hover: tint 92% + mark, §3.4);
@@ -3628,3 +3703,14 @@ item 3 said iOS follows the web's 37pt ledger links for parity, against 00
 now records the web's ruling and keeps 44pt on iOS; §8.2's "known
 exception carried over" and §9.9's Ledger geometry say the same (12pt
 between rows whose names are links), and item 6 above is reworded.
+
+### 2026-11-01: spaces and groups (pass 2, D-24, D-25)
+
+From `ui/PageHeader.module.css`, `ui/SolidHero.module.css` (a back row's
+buttons keep to its first line), `app/Screen.jsx#BackWithSync` and its CSS
+(`BackWithSyncRow`), `app/SyncStatus.jsx` and `.module.css` (the held pill
+that wraps), `screens/shared/SpaceLinkConfirm.jsx` and `.module.css`
+(`StatePage` and the ask), `screens/friends/ReadFailed.jsx` and `.module.css`
+(Try again in ink), `constants/spaces.js` (the constant and the leads in
+`PrivacyNote`). I-30 stays open (44 pt ledger rows on iOS against the web's
+37 pt); nothing here changed it. Nothing compiled or run.

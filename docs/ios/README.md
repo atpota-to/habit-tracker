@@ -20,23 +20,35 @@ five things only the native app has:
 - **Supporting the app** with an App Store subscription through StoreKit
   (24-supporters-storekit.md). The web keeps Stripe and Patreon.
 
-**Status (2026-10-31): specs only. No Swift code has been written yet.** The
+**Status (2026-11-01): specs only. No Swift code has been written yet.** The
 specs were written from the web app's source in full (at 80b1978,
 2026-10-19), then each one was checked against that source (and against
 Apple's documentation for the research files) and corrected in place: about
 5,600 claims checked and about 250 corrections. 24 and 25, written the same
 day for the owner's two decisions (I-6, I-12), each had a second, adversarial
-pass: 254 more claims checked, 79 corrections. On 2026-10-31 they were
-refreshed against the web at `origin/main` (efc5032), with parity with the
-web as the goal; the spaces and groups sections wait for the web's rework of
-that layer. Every spec ends with its own verification log.
+pass: 254 more claims checked, 79 corrections. Since then the specs have been
+refreshed against the web twice, with parity with the web as the goal:
+
+1. **Pass 1 (2026-10-31)**, against `origin/main` (efc5032): P6.18's states,
+   P6.19's signed-out public pages and sign-in nonce, P7.1 to P7.5, and the
+   web owner's decisions D-8, D-22 and D-23. The spaces layer was left for
+   pass 2.
+2. **Pass 2 (2026-11-01)**, against this branch: spaces and groups on the
+   October 29 2026 spaces alpha, with Open Social groups beside the app's
+   own (D-24; D-25 has every web change that an iOS spec describes update
+   that spec), and the branch's other web changes (00 C-96). See
+   [What pass 2 changed](#what-pass-2-changed).
+
+Every spec ends with its own verification log.
 
 ## Next session: start here
 
-1. Read `port/00-conventions.md` §0 to §3 and §5 to §7 (about 1,650 lines).
+1. Read `port/00-conventions.md` §0 to §3 and §5 to §7 (about 1,700 lines).
    It is **binding**: where any other spec disagrees, it wins. It fixes the
    repository layout, the targets and identifiers, the core types, the
-   renames (§5), the concurrency rules (§6) and 95 cross-spec rulings (§7).
+   renames (§5), the concurrency rules (§6) and 96 cross-spec rulings (§7;
+   C-96 makes the spaces alpha and the groups as built binding wherever an
+   older line survives).
    Keep §4 (every file's path and owner, plus the backend, SQL and web files
    in §4.7) and §8 (owner decisions) open as lookups.
 2. Read this file's [Mac setup](#mac-setup) and do Phase 0.
@@ -50,7 +62,32 @@ that layer. Every spec ends with its own verification log.
    gives each one a default the build proceeds on. I-6 and I-12 are decided
    (24 and 25 specify them). I-1, I-3 and I-4 carry the web's decisions D-8,
    D-22 and D-23, and the defaults the web has since built differently follow
-   the web (each dated 2026-10-31).
+   the web (each dated 2026-10-31). Two that pass 2 left open are listed
+   under [Decisions for the owner](#decisions-for-the-owner): I-10 (a nonce
+   on the native redirect) and I-30 (44pt ledger rows against the web's
+   37pt).
+
+### Reading order
+
+The specs depend on each other in this order; read the ones an item names,
+in this order, and keep 00 open beside them:
+
+1. `00-conventions.md` (binding): §0 to §3, §5 to §7; §4 and §8 as lookups.
+2. The core, bottom up: `01-model.md` (records, URIs including the space
+   form, the three space types), `02-store.md` (the store, the outbox and
+   its space lane), `03-services.md` (the BFF client, every service,
+   `/spaces/read` and `/groups/host`).
+3. The pure utils, in dependency order across the three (04 §4, 05 §4.1,
+   06 §4): `04-utils-core.md`, `05-utils-trackers.md`,
+   `06-utils-social.md` (groups, `SpacesView`, the closed and held words).
+4. `10-design-system.md`, then the screens: `11-screens-home-checkin.md`,
+   `12-screens-trackers.md`, `13-screens-social-you.md`.
+5. The native-only features, each when its item comes up:
+   `20-healthkit.md` then `25-health-opt-in.md` (25 owns what the person
+   sees and every consent rule), `21-appintents-siri.md`,
+   `22-foundation-models.md`, `24-supporters-storekit.md`.
+6. `23-swiftui-xcode27.md` whenever a toolchain, project or SwiftUI API
+   question comes up (Phase 0 first).
 
 ## The specs
 
@@ -58,8 +95,8 @@ that layer. Every spec ends with its own verification log.
 |---|---|
 | `port/00-conventions.md` | **Binding.** Layout, targets, entitlements, core types, file ownership, renames, concurrency rules, cross-spec rulings, owner decisions |
 | `port/01-model.md` | Every lexicon as raw-JSON records with typed lens views; rkeys, TIDs, SHA-256/base32, scale, local days, spaces URIs, JS number and date semantics; the app's name and tagline |
-| `port/02-store.md` | `trackerStore.js` and the other stores: state, every action, the outbox, snapshots, load and flush, the running clock, spaces, connections, auto-share |
-| `port/03-services.md` | The BFF client and sign-in state machine, every service, PostgREST queries, public Bluesky calls, the native-redirect backend change, local reminders |
+| `port/02-store.md` | `trackerStore.js` and the other stores: state, every action, the outbox and its space lane, snapshots, load and flush, the running clock, spaces and groups (held and closed), connections, auto-share |
+| `port/03-services.md` | The BFF client and sign-in state machine, every service, the space calls (`/oauth/proxy`, `/spaces/read`, `/groups/host`), PostgREST queries, public Bluesky calls, the native-redirect backend change, local reminders |
 | `port/04-utils-core.md` | Check-ins (schedules, seeded random moments, flow, merge), goals, metrics, analytics, rollups, leveling, time, datasets, projects, games, journal |
 | `port/05-utils-trackers.md` | Tracker drafts and forms, settings, the spec parser, presets, glyphs, Home model, boards and tiles, charts, connections, export, first run, You |
 | `port/06-utils-social.md` | Feed, friends, groups, spaces, challenges, engagement, moderation, notifications, profile, referrals, rich text facets, share text, OG links, permalinks |
@@ -71,7 +108,7 @@ that layer. Every spec ends with its own verification log.
 | `port/21-appintents-siri.md` | App Intents on iOS 27, entities, the intent set, App Shortcuts and Siri phrases, Spotlight, widgets, controls, the Live Activity |
 | `port/22-foundation-models.md` | Foundation Models on iOS 27, the features, schemas and tools, errors, fallbacks when the model is unavailable |
 | `port/23-swiftui-xcode27.md` | Xcode 27.1 / Swift 6.4 facts, the XcodeGen `project.yml` (validated with XcodeGen 2.46.0), Swift 6 pitfalls, the SwiftUI APIs the port uses |
-| `port/24-supporters-storekit.md` | I-6 decided: supporting the app through StoreKit 2 subscriptions; App Review 3.1.x; the backend, `sql/025` and App Store Server Notifications V2; the TrackerKit halves and the Support sheet's exact copy; App Store Connect and the sandbox run-through |
+| `port/24-supporters-storekit.md` | I-6 decided: supporting the app through StoreKit 2 subscriptions; App Review 3.1.x; the backend, `sql/026` and App Store Server Notifications V2; the TrackerKit halves and the Support sheet's exact copy; App Store Connect and the sandbox run-through |
 | `port/25-health-opt-in.md` | I-12 decided: the Apple Health opt-in flow; where figures go, sensitive types, every entry point and its exact copy, the consent gate (`HealthGate`) and device file, App Review, privacy label and manifest |
 
 Each screen spec quotes every user-visible string verbatim and lists the
@@ -80,13 +117,45 @@ store actions and utils a screen calls.
 **Test vectors** (computed by running the JS) are in 01 §6, 02 §5, 03 §5,
 04 §5, 05 §5 (fixtures in §5.0), 06 §5 (environment in §5.0) and 10 §3.7;
 24 §6.8 and §10 and 25 §9.6 have their own (24 §6's Swift and its 16 tests
-were compiled and run on Linux while the spec was written; nothing is in
-`ios/` yet).
+were compiled and run on Linux while the spec was written; pass 2 rewrote
+one of them without a compiler; nothing is in `ios/` yet).
 Test suites and their folders are listed in 00 §4.6. JSON fixtures come only
 from `ios/Tools/export-trackerkit-data.mjs`, written into
 `Tests/TrackerKitTests/Fixtures/` (C-57). Every suite pins `Europe/London`
 and `en_US` unless a vector names another (00 §4.6). `LexiconFixtureTests`
 reads `<repo>/lexicons/` in place (C-51, which overrides 01 §6.14's copy).
+
+## What pass 2 changed
+
+Against this branch on 2026-11-01. Each spec's verification log has its own
+entry, with the web files and lines it was checked against; the binding
+summary is 00 C-96.
+
+- **Spaces and groups** (D-24, D-25): three space types (your private
+  space, a group this app made, and the app's space in an Open Social group,
+  `hostedGroup`), policy objects instead of `com.atproto.simplespace.*`,
+  space credentials held only by the backend, `/spaces/read` and
+  `/groups/host` (00, 01, 03); the store's space lane, held records and
+  closed groups, the Join record and the record-link confirm (02); the
+  groups, spaces and closed-lock words from `SPACE_COPY` and
+  `utils/spacesView.js` (06); Groups, a group's page for both kinds, Private
+  spaces, New tracker's Which space and a member's tracker (12, 13). No
+  word the app shows calls a group a space.
+- **The branch's other web changes**: the store hardening (the drain, the
+  snapshot bound, the head-gated resync, the clock's read-compare, posts
+  kept for later), connections, leveling's counting rules, feeds, images and
+  copy (02 to 06, 10 to 13).
+- **The native-only specs**: App Intents and the Foundation Models log
+  catalog leave out a tracker in a group closed to you, as the web's log
+  picker does (21, 22); Apple Health copies nothing into a group closed to
+  you and words each kind of group (20, 25); the toolchain spec no longer
+  offers registering the callback scheme (23 §6.9, C-15); StoreKit's
+  migration is now `sql/026_supporters_apple.sql`, after
+  `sql/025_review_fixes.sql`, and follows the web's one paying subscription
+  per account and its not-loaded support sheet (24).
+- **Still open**: I-10 and I-30 ([below](#decisions-for-the-owner)). No
+  Swift was compiled in either pass; vectors changed in pass 2 are written,
+  not run.
 
 ## Architecture in one page
 
@@ -129,6 +198,11 @@ ios/
   signing its visitor in. The session token is kept in the Keychain under the
   App Group access group, so intents and widgets can call the API. The app
   never holds OAuth tokens.
+- **Spaces and groups go through the same BFF** (00 C-96): your own records
+  in a space through `/oauth/proxy` (`com.atproto.space.*`,
+  `com.atproto.memberspace.*`), another member's through `/spaces/read`,
+  an Open Social group host only through `/groups/host`. The app never holds
+  a space credential, as it never holds an OAuth token (03 §2.4).
 - **Two server changes, nothing else.** The lexicons, the AppView tables
   and every endpoint are reused as they are, except the native redirect and
   App Store supporters (below; every file is in 00 §4.7). Apple Health needs
@@ -148,23 +222,28 @@ app. 03 §2.5 specifies `NATIVE_REDIRECT_URIS`, an exact-match allowlist with
 an opaque-origin guard, and the callback change. 03 §5.15 has the Node tests
 to add (`backend/scripts/check-native-auth.mjs`). Those two sections write
 the scheme as `tracker://`; read it as `to.atpota.tracker://` throughout
-(C-15). On `origin/main` both of the callback's error redirects are
-`withError(defaultFrontendUrl, …)` (`backend/api/oauth/callback.js`, in
-place of the old `` `${defaultFrontendUrl}?error=…` `` lines), and 03 §2.5's
-callback edit and §5.15's web vectors are written on `withError` as it is
-there (00 §4.7). The web's plan already asks for a backend redeploy for
-`withError`; ship S0.5 with it. Deploy with
-`NATIVE_REDIRECT_URIS=to.atpota.tracker://oauth/callback` before sign-in is
-tested from the app (A4.4).
+(C-15). On this branch sign-in was rewritten for spaces: `login.js` plans
+through the pure `loginPlan`, and `callback.js` reads the app state on an
+error too and sends every failure to the trip's own return address through
+the exported `callbackFailureRedirect` (or retries once without spaces). So
+S0.5 is `config.js`'s native allowlist plus one line in each handler (the
+`isAllowedFrontend` they pass becomes `config.isAllowedRedirect`), and
+§5.15's vectors run on `callbackFailureRedirect` (03 §2.5, 00 §4.7). Deploy
+with `NATIVE_REDIRECT_URIS=to.atpota.tracker://oauth/callback` before
+sign-in is tested from the app (A4.4).
 
-**App Store supporters (S0.7).** 24 §5: `sql/025` turns
-`trackerapp_supporters` into a public view (`did`, `status`) over private
-entitlements, so Stripe and the App Store can both light the badge (it also
-stops anon reading Stripe customer ids); three `/api/appstore/*` endpoints
-verify purchases and take App Store Server Notifications V2; the Stripe
-webhook moves onto the same table. Deploy the backend first, then apply
-`025` the same day (24 §5.11). It is independent of the Swift work and
-needed before N6.5's sandbox run.
+**App Store supporters (S0.7).** 24 §5: `sql/026_supporters_apple.sql`
+(026, since `sql/025_review_fixes.sql` is taken and goes in first) turns
+`trackerapp_supporters` into a public view over private entitlements, so
+Stripe and the App Store can both light the badge; the view keeps 025's
+rule (`did` and `status`, of the DIDs that support the app now), and the
+last Checkout Session of each account moves to a private
+`trackerapp_stripe_checkouts`. Three `/api/appstore/*` endpoints verify
+purchases and take App Store Server Notifications V2; the Stripe webhook,
+checkout, status and portal move onto the same table, and checkout refuses
+an account that already pays through Stripe or the App Store. With 025
+applied, deploy the backend first, then apply 026 the same day (24 §5.11).
+It is independent of the Swift work and needed before N6.5's sandbox run.
 
 ## Mac setup
 
@@ -335,7 +414,8 @@ needs no Swift and can land in any session, in any order.
 - [ ] **S0.5** Backend: `NATIVE_REDIRECT_URIS` and its tests (03 §2.5,
   §5.15), reading every `tracker://` there as `to.atpota.tracker://` (C-15;
   `env.example`: `NATIVE_REDIRECT_URIS=to.atpota.tracker://oauth/callback`),
-  on top of `callback.js#withError` as it is on `origin/main` (00 §4.7).
+  on this branch's `login.js#loginPlan` and `callback.js#callbackFailureRedirect`
+  (one line in each handler, 00 §4.7).
   Check with `cd backend && npm install && node scripts/check-native-auth.mjs`.
   The owner deploys it (a Vercel environment variable); it is needed only
   before A4.4.
@@ -346,20 +426,22 @@ needs no Swift and can land in any session, in any order.
     `TrackerIntents` shows up in Shortcuts. If it doesn't, apply C-40's
     framework-target fallback now, before anything depends on the layout.
 - [ ] **S0.7** Backend: App Store supporters (24 §5; files in 00 §4.7):
-  `sql/025_supporters_apple.sql`,
+  `sql/026_supporters_apple.sql` (after `sql/025_review_fixes.sql`),
   `backend/lib/{supporters,appstore,appstore-db,apple-roots}.js`,
-  `backend/api/appstore/{account-token,verify,notifications}.js`, Stripe
-  moved onto entitlements and `/api/stripe/status` with `sources` and
-  `appStoreConfigured` (§5.8), the web's App Store supporter line and its
-  `scripts/check-referrals.mjs` case (§5.9, applied to `SettingsRows.jsx` as
-  it is on `origin/main`, 00 §4.7), `package.json` and
-  `env.example` (§5.1–§5.2), and `docs/SUPPORTERS.md`, `backend/README.md`
-  and `docs/design/data-map.md` §3.11 (§11.3). Check with
-  `cd backend && npm install && node scripts/check-appstore.mjs` (84
-  checks) and the web's `node scripts/check-referrals.mjs`. Independent of
-  the Swift work. The owner deploys the backend first, then applies 025 the
-  same day (§5.11: the other order loses Stripe events), before N6.5's
-  sandbox run.
+  `backend/api/appstore/{account-token,verify,notifications}.js`, Stripe's
+  webhook, checkout, status and portal moved onto entitlements and
+  `trackerapp_stripe_checkouts`, `/api/stripe/status` with `sources` and
+  `appStoreConfigured`, and `check-stripe.mjs` ported (§5.8), the web's App
+  Store supporter line and its `scripts/check-referrals.mjs` case (§5.9,
+  applied to `SettingsRows.jsx` as it is on this branch), `package.json` and
+  `env.example` (§5.1–§5.2), and `docs/SUPPORTERS.md`, `docs/SETUP.md`,
+  `backend/README.md` and `docs/design/data-map.md` §3.11 (§11.3). Check
+  with `cd backend && npm install && node scripts/check-appstore.mjs` (84
+  checks) and `npm run check`, and the web's `node
+  scripts/check-referrals.mjs`. Independent of the Swift work. With 025
+  applied, the owner deploys the backend first, then applies 026 the same
+  day (§5.11: the other order leaves Manage and checkout broken until the
+  backend lands), before N6.5's sandbox run.
 
 ### Phase 1 · TrackerKit foundation
 
@@ -411,7 +493,7 @@ across the three specs, not spec by spec (04 §4 "Depends on (other specs)",
 - [ ] **K2.10** The Health opt-in core (25 §2, §9.4, §9.6; 20 §4, §9, §11):
   `HealthPolicy`, `HealthConsent`, `HealthGate`, `HealthAccess`,
   `HealthLinkFlow`, `HealthJoinConsent`, `HealthReview`, `HealthWords`, with
-  25 §9.6's vectors (P1–P20, S1–S8, R1–R5, T1–T9, F1–F12, W1–W13, D1–D6,
+  25 §9.6's vectors (P1–P22, S1–S8, R1–R5, T1–T9, F1–F12, W1–W13 and W2b, D1–D6,
   Q1–Q2) in `HealthConsentTests`. Also 20's pure files, so the gate is
   tested on Linux: `HealthMetric` ids with `isWritable` and the new
   `HealthMapping` (20 §9's table as data), `HealthSyncID`, `Intervals`,
@@ -431,7 +513,9 @@ across the three specs, not spec by spec (04 §4 "Depends on (other specs)",
   failed first load (02).
 - [ ] **K3.5** Trackers, projects, folders, challenges, social, dashboards,
   singletons, check-ins (02 §4 steps 8–10).
-- [ ] **K3.6** Spaces, connections, auto-share, notifications (02 §4 steps
+- [ ] **K3.6** Spaces and groups on the October 29 alpha (`SpaceStore`,
+  `mergeSpaceData`, the space lane, held and closed groups, the record-link
+  confirm; 00 C-96), connections, auto-share, notifications (02 §4 steps
   11–13).
 - [ ] **K3.7** The widget snapshot, the intent inbox and the Health overlay
   (00 §3.17), with 25's consent half (25 §9.2, §9.5): `HealthDeviceStore`
@@ -490,8 +574,8 @@ across the three specs, not spec by spec (04 §4 "Depends on (other specs)",
 - [ ] **A5.10** New tracker: the four steps and the one page (12 §11).
 - [ ] **A5.11** Friends, the activity page, people search, Discover (13 §2).
 - [ ] **A5.12** Profiles, report and block, notifications (13 §3–5).
-- [ ] **A5.13** Groups, challenges, Start something together, leaderboard
-  (13 §6–9).
+- [ ] **A5.13** Groups of both kinds (the app's own and Open Social groups,
+  D-24), challenges, Start something together, leaderboard (13 §6–9).
 - [ ] **A5.14** You, achievements, edit profile (13 §10, §13, §15).
 - [ ] **A5.15** Settings and its sheets, Agent access (I-39), invites and
   referrals, private spaces, blocked accounts (13 §11–12, §14, §16–17). Until
@@ -581,7 +665,8 @@ across the three specs, not spec by spec (04 §4 "Depends on (other specs)",
 default the build uses until you answer; I-6 and I-12 were decided on
 2026-10-20. On 2026-10-31, I-1, I-3 and I-4 took the web's decisions (D-8,
 D-22, D-23), and I-2, I-34, I-35, I-36 and I-39 took what the web built.
-These change the most:
+On 2026-11-01 (pass 2) the spaces and groups followed the web's D-24 and
+D-25 (00 C-96); no owner question was added. These change the most:
 
 - **I-12 (decided 2026-10-20) Apple Health: a clear opt-in flow (25).**
   Figures from Apple Health stay on the device unless you copy a tracker's
@@ -610,6 +695,24 @@ These change the most:
   follow them.
 - **I-25 The tab bar.** Default: the native iOS 27 glass tab bar and
   toolbars, with Concept D's flat look for the content.
+
+Two questions pass 2 could not settle from the code, both still open:
+
+- **I-10 A nonce on the native redirect.** The web now takes a sign-in only
+  with the one-time `?signin=` nonce its own sign-in stored. On iOS only
+  the URL the app's own authentication session hands back completes a
+  sign-in, once (C-15), which covers everything but a page inside the
+  sheet redirecting to the callback itself. A nonce on the native redirect
+  closes that too, but needs a backend change beyond S0.5
+  (`isAllowedNativeRedirect` would admit exactly `?signin=<32 hex>`).
+  **Default: v1 ships without it; 03 recommends adding it.**
+- **I-30 Ledger rows at 44pt or the web's 37pt.** The web's owner kept its
+  ledger row names at 37px (a desktop list read with a pointer). 00's
+  default keeps 44pt rows on iOS, where the ledger is touched (11 follows
+  it), but 10 §12 item 3 says iOS follows the web's 37pt "for parity", and
+  10 §9.9 writes the 44pt pitch as 32pt cells plus 12pt between rows, a
+  geometry the owner hasn't seen. **Default: 44pt (00 binds until you
+  answer); the answer changes 10 or 11, not both.**
 
 ## Known risks (check these first in Xcode)
 
@@ -641,6 +744,10 @@ Things the research could not confirm without Xcode. Each spec's
   copying everywhere.
 - **App Review 3.1.2(a) for a badge-only subscription** (24 §3.4). Plan B,
   a non-renewing year, is ready but unsubmitted (I-47).
+- **The spaces protocol is an alpha.** The app's spaces and groups follow
+  the October 29 2026 alpha and opensocial.fyi as the web built them (00
+  C-96). A change there lands in the web first and the specs follow (D-25);
+  until then nothing in the iOS app calls a space API the web doesn't.
 - **StoreKit code unseen by a compiler.** 24 §7's app-target Swift (no
   StoreKit on Linux): `for await` over `Transaction.updates` in a main-actor
   `Task`, and presenting `manageSubscriptionsSheet` over an open sheet, are
@@ -695,4 +802,22 @@ Things the research could not confirm without Xcode. Each spec's
     the old `?error=` lines and asked for §5.15's vectors to be re-derived;
     03 now has both on `withError`, so it says that. 00 and 01 log their
     own corrections.
+  - No Swift code in `ios/` yet.
+- 2026-11-01 (Linux cloud session, no Xcode), pass 2 against this branch:
+  - The web moved spaces and groups to the October 29 2026 alpha with Open
+    Social groups beside its own (D-24), and D-25 now has a web change
+    update the iOS spec that describes it. Every spec section that encoded
+    the old spaces layer (`simplespace`, the DPoP-bound credential, two
+    space types) was rewritten from this branch's code; 00 C-96 makes the
+    built shape binding wherever an older line survives.
+  - The branch's other web changes (store hardening, connections,
+    leveling, feeds, images, copy) went into 02 to 13.
+  - 20 to 25: closed groups in the intents, the log catalog and Apple
+    Health copying; group words in 25; 23 §6.9's scheme note; 24's
+    migration renumbered to 026 and re-derived against
+    `sql/025_review_fixes.sql` (re-run in PGlite, 28 checks), with the
+    web's checkout record per account and its not-loaded sheet.
+  - This file: the status, [What pass 2 changed](#what-pass-2-changed), the
+    reading order, S0.5 on this branch's sign-in, S0.7 with 026, K3.6 and
+    A5.13, I-10 and I-30 as open owner questions.
   - No Swift code in `ios/` yet.

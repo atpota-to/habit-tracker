@@ -408,8 +408,9 @@ check('trackerChoices', () => {
   eq(rows.find((r) => r.name === 'Run').included, true)
   eq(rows.find((r) => r.name === 'Run').color, 'brick')
   eq(rows.find((r) => r.name === 'Weight').color, 'grey')
-  eq(rows[rows.length - 1].why, 'In a space, so it can’t be added: anyone can look up a check-in')
-  assert.ok(!/private/i.test(rows[rows.length - 1].why), 'never "private" without the not-encrypted sentence')
+  // By where it is (spec §10.26, as spacesView#spaceRowWord words a row: "your
+  // private space", "private group"), never a group called a space (wave 6d K1).
+  eq(rows[rows.length - 1].why, 'In your private space, so it can’t be added: anyone can look up a check-in')
   const withOld = S.trackerChoices([archived], [archived.uri])
   eq(withOld.map((r) => [r.name, r.archived, r.included, r.why]), [['Old', true, true, 'Archived, so it isn’t asked']], 'archived but included: shown')
 })
@@ -474,6 +475,30 @@ check('the privacy line: one sentence, the records can be looked up, times on th
   eq((l.match(/[.?]/g) || []).length, 1, 'one sentence')
   assert.ok(/look up/.test(l) && /said no to/.test(l) && /on this device/.test(l), l)
   assert.ok(!/[—!]|private|encrypt|remind|public|off your profile/i.test(l), 'no visibility word it does not earn: ' + l)
+})
+
+check('wave 6d K1: a tracker in a space is said by where it is, a group never called a space', () => {
+  const at = (space, name) => ({ uri: `${space}/did:plc:a/to.atpota.tracker.number/${name}`, space, value: { name } })
+  const own = 'at://did:plc:a/space/to.atpota.tracker.group/3kgroup'
+  const hosted = 'at://did:plc:club/space/to.atpota.tracker.hostedGroup/self'
+  const personal = 'at://did:plc:a/space/to.atpota.tracker.personal/self'
+  eq(S.notAskedWhy(at(personal, 'Pulse')), 'In your private space, so it can’t be added: anyone can look up a check-in')
+  eq(S.notAskedWhy(at(own, 'Crew km')), 'In a private group, so it can’t be added: anyone can look up a check-in')
+  eq(S.notAskedWhy(at(hosted, 'Hill climbs')), 'In a group, so it can’t be added: anyone can look up a check-in', 'an Open Social group, whose admins decide who reads it (spec §7)')
+  eq(S.notAskedWhy({ uri: `${own}/did:plc:a/to.atpota.tracker.number/u`, value: { name: 'By URI' } }), 'In a private group, so it can’t be added: anyone can look up a check-in', 'the URI alone says where')
+  eq(S.trackerChoices([at(own, 'Crew km')], [])[0].why, S.notAskedWhy(at(own, 'Crew km')), 'the form’s row')
+  eq(typeof S.spaceCheckinsWords, 'function', 'settings and New tracker share the line')
+  eq(S.spaceCheckinsWords(personal), 'Check-ins are public records, so a tracker in your private space can’t be in one. Log it yourself from Trackers.')
+  eq(S.spaceCheckinsWords(own), 'Check-ins are public records, so a tracker in a private group can’t be in one. Log it yourself from Trackers.')
+  eq(S.spaceCheckinsWords(hosted), 'Check-ins are public records, so a tracker in a group can’t be in one. Log it yourself from Trackers.')
+  eq(S.spaceCheckinsWords('personal'), S.spaceCheckinsWords(personal), 'New tracker’s pick by kind: Just you')
+  eq(S.spaceCheckinsWords('own'), S.spaceCheckinsWords(own))
+  eq(S.spaceCheckinsWords('hosted'), S.spaceCheckinsWords(hosted))
+  eq(S.spaceCheckinsWords(), 'Check-ins are public records, so a tracker in a private space or a private group can’t be in one. Log it yourself from Trackers.', 'no place given: true of each')
+  for (const w of [S.notAskedWhy(at(own, 'x')), S.notAskedWhy(at(hosted, 'x')), S.spaceCheckinsWords(own), S.spaceCheckinsWords(hosted)]) {
+    assert.ok(!/\bspaces?\b/i.test(w.replace(/private spaces?/gi, '')), `a group is never a space: ${w}`)
+    assert.ok(!/[—!]/.test(w), w)
+  }
 })
 
 console.log(`${passed} passed, ${failed} failed`)

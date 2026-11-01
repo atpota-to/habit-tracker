@@ -15,11 +15,11 @@ payments are wired.
 
 The sheet promises one thing: a supporter badge beside your name ("Nothing
 you track depends on it."). Monthly and Yearly wait until your supporter
-status is known: opening the sheet reads it again ("Checking your supporter
-status"), and when no answer comes it says "Your supporter status didn’t
-load." with Try again, so checkout never opens on a guess. A Stripe supporter
-gets **Manage your support** (the Stripe billing portal), a Patreon one
-**Manage on Patreon**.
+status is known: when it isn't, opening the sheet reads it again ("Checking
+your supporter status"), and when no answer comes it says "Your supporter
+status didn’t load." with Try again, so checkout never opens on a guess. A
+Stripe supporter gets **Manage your support** (the Stripe billing portal), a
+Patreon one **Manage on Patreon**.
 
 ## How it fits together
 

@@ -15,7 +15,8 @@
 
 import { DEFAULT_RANDOM_WINDOW, MAX_COUNT, SCHEDULE_KINDS, parseClock } from './checkin.js'
 import { hasConnection } from './connection.js'
-import { isSpaceUri } from './spaceUri.js'
+import { SPACE_OR_GROUP, spacePlace } from './groups.js'
+import { isSpaceUri, spaceOfUri } from './spaceUri.js'
 import { colorIdOf } from './trackerGlyph.js'
 import { sourceName } from './trackerPage.js'
 
@@ -545,14 +546,27 @@ export function windowCrossesMidnight(w) {
 /**
  * Why a check-in won't ask a tracker it lists or could list, in words for
  * the row ('' when it would ask it): in a space (a public record must never
- * hold a space URI, the leak rule), auto-tracked, or archived.
+ * hold a space URI, the leak rule), by where it is ("In your private space",
+ * "In a private group", "In a group": utils/groups.js#spacePlace, a group
+ * never called a space), auto-tracked, or archived.
  */
 export function notAskedWhy(t) {
   if (!t) return ''
-  if (inSpace(t)) return 'In a space, so it can’t be added: anyone can look up a check-in'
+  if (inSpace(t)) return `In ${spacePlace(t.space || spaceOfUri(t.uri)) || SPACE_OR_GROUP}, so it can’t be added: anyone can look up a check-in`
   if (hasConnection(t)) return `Logs itself from ${sourceName(t.value?.connection?.collection)}, so a check-in doesn’t ask it`
   if (t.value?.archivedAt) return 'Archived, so it isn’t asked'
   return ''
+}
+
+/**
+ * Why no check-in can ask about a tracker in a space, in its settings and in
+ * New tracker's who step: check-ins are public records (the leak rule), said
+ * by where it is (utils/groups.js#spacePlace: `where` is its space's URI, or
+ * New tracker's pick by kind, 'personal', 'own' or 'hosted'), or in words
+ * true of each place when none is given.
+ */
+export function spaceCheckinsWords(where) {
+  return `Check-ins are public records, so a tracker in ${spacePlace(where) || SPACE_OR_GROUP} can’t be in one. Log it yourself from Trackers.`
 }
 
 /**

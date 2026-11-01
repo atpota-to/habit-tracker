@@ -1,7 +1,10 @@
 // More (a tracker's settings): Duplicate, Archive or Unarchive, Export, and
 // Delete, which says how many entries go with it and asks first. A delete
 // leaves the page first and then deletes, so the page never shows the gap
-// it leaves; a failure says so.
+// it leaves; a failure says so. A copy is made where its tracker is, so
+// Duplicate stays in reach but makes none in a group closed to you, or in
+// one a group host's admins opened to anyone (never a place for new data),
+// with the line why beside it (spacesView#copyLockOf).
 import { useId, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { Button, ResponsiveSheet } from '../../../ui'
@@ -14,7 +17,9 @@ import { plural } from '../../../utils/trackerSettings.js'
 import { copyName } from '../../../utils/trackerForm.js'
 import { SECTION_TITLES, SectionWrap } from './Sections.jsx'
 import { madeState } from '../../shared/MissingRecord.jsx'
-import { closedLockOf } from '../../../utils/spacesView.js'
+import { groupRowFor, useSpaces } from '../../../state/spaceStore.js'
+import { closedLockOf, copyLockOf } from '../../../utils/spacesView.js'
+import { groupKindOf } from '../../../utils/spaceUri.js'
 import s from './Form.module.css'
 
 /**
@@ -37,6 +42,15 @@ export default function MoreSection({ tracker, entries = [], onLeave, headingLev
   const lockId = useId()
   const locked = (fn) => (lock ? () => pushToast(lock.line, 'info') : fn)
   const lockProps = lock ? { 'aria-disabled': true, 'aria-describedby': lockId } : {}
+  // Duplicate's own lock: the closed group's (the line above), or a group
+  // opened to anyone, whose line sits under Duplicate and Archive (Archive
+  // only edits what is there, so it stays live).
+  const sp = useSpaces()
+  const space = spaceOf(tracker)
+  const copyLock = copyLockOf(tracker, groupKindOf(space) ? groupRowFor(space, sp) : null)
+  const copyId = useId()
+  const copyProps = copyLock ? { 'aria-disabled': true, 'aria-describedby': lock ? lockId : copyId } : {}
+  const onDuplicate = copyLock ? () => pushToast(copyLock.line, 'info') : () => duplicate()
   const v = tracker.value || {}
   const name = v.name || 'this tracker'
   const archived = !!v.archivedAt
@@ -57,7 +71,7 @@ export default function MoreSection({ tracker, entries = [], onLeave, headingLev
   const duplicate = async () => {
     setBusy(true)
     try {
-      const copy = await copyTracker(substrateOf(tracker), { ...v, name: copyName(v.name) }, undefined, { space: spaceOf(tracker) })
+      const copy = await copyTracker(substrateOf(tracker), { ...v, name: copyName(v.name) }, undefined, { space })
       if (copy) {
         const toast = pushToast(`Made ${copy.value?.name || 'a copy'}.`)
         // Unsaved edits here still ask before the page goes (the copy is of the saved tracker).
@@ -94,13 +108,18 @@ export default function MoreSection({ tracker, entries = [], onLeave, headingLev
           </p>
         )}
         <div className={s.actions}>
-          <Button variant="secondary" size="sm" onClick={locked(duplicate)} busy={busy && !confirm} busyLabel="Copying" {...lockProps}>
+          <Button variant="secondary" size="sm" onClick={onDuplicate} busy={busy && !confirm} busyLabel="Copying" {...copyProps}>
             Duplicate
           </Button>
           <Button variant="secondary" size="sm" onClick={locked(archive)} {...lockProps}>
             {archived ? 'Unarchive' : 'Archive'}
           </Button>
         </div>
+        {copyLock && !lock && (
+          <p id={copyId} className={s.note}>
+            {copyLock.line}
+          </p>
+        )}
         {archived && <p className={s.note}>Archived: kept with its history, out of your lists and check-ins, and nothing can be logged until it is back.</p>}
         <div className={s.tight}>
           <div className={s.actions}>

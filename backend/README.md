@@ -124,7 +124,7 @@ The whole list, and what `025` must come before: `../docs/SETUP.md` §1.
 the proxy's entry comes before the `api/**/*.js` catch-all. The code is timed
 inside those numbers: the proxy gives up on a space call 58 s after the
 request came in, `/spaces/read` has 20 s, `/oauth/upload-blob` and
-`/groups/host` start no restore wait past 25 s, the reminder run claims
+`/groups/host` give their session restores a 25 s deadline, the reminder run claims
 nothing it can't send by 27 s, and Stripe's Checkout and Manage answer within
 25 s. The details: `../docs/SETUP.md` §11.
 

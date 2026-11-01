@@ -357,7 +357,9 @@ the web paths they serve:
 
 **`ReadFailedLine`** (port of `ReadFailed.jsx`): one line where the content
 would be, ink with the 16 pt alert icon (never red, spec 10.5), the words,
-then a `text` sm `Try again` (busy `Loading again`) while online. Offline
+then a `text` sm `Try again` (busy `Loading again`) while online, in ink like
+the words whatever style the caller gives the line (a group page's `dim`
+lines; file 10 §9.6). Offline
 Try again could only fail, so it isn't offered, and `offline` (when given)
 replaces the words, with the offline icon. A polite status whose words
 arrive about 60 ms after it appears, so VoiceOver hears it once. A Try
@@ -1188,8 +1190,8 @@ in a narrow column):
       with Try again: `Couldn’t check whether groups work here` / the gate's
       line;
     - another refusal the read named → `.failed`, `This check-in can’t be
-      opened here` / `SpacesView.remoteSpaceWhy(code, group:)` (§12's
-      words: `It’s kept in a private group, and only its members can open
+      opened here` / `SpacesView.remoteSpaceWhy(code, group:)` (the
+      words file 12 gives a member's tracker: `It’s kept in a private group, and only its members can open
       it. This account isn’t one of them.`, …), never that the server didn't
       answer;
     - `cut` → `.failed`, `This check-in can’t be opened here` / `Its owner
@@ -2098,6 +2100,18 @@ the tab bar is hidden on this page (`.toolbarVisibility(.hidden, for:
    - `.none`: the line `No private groups yet. Start something together and
      keep it to a group.` (secondary 600 `dim`).
 
+   With rows but your own groups' listing out (`ownListing == .error`: the
+   rows are a group host's, or what this device listed last),
+   `SpacesView.groupsListShort(count:, listing:)` adds a `ReadFailedLine`
+   under the list: `Couldn’t load all your groups, so some may be missing.`,
+   offline `Your groups need a connection.`, with the same Try again. And
+   while that listing is out, Your challenges (item 3) says
+   `SpacesView.challengesGroupsShort(listing)`, `A challenge in one of your
+   groups may be missing.` (a `ReadFailedLine` with no Try again of its own:
+   under the list when it has rows, in place of `No challenges yet` when it
+   has none), since a challenge in a group the store doesn't know of isn't
+   read.
+
    Then **the group host's part** (`HostedPart`; `host` = the first of
    `capabilities.groupHosts`, else a hosted row's `host`, else
    `opensocial.fyi`, worded by `SpacesView.hostLabel`, which drops the
@@ -2255,7 +2269,8 @@ refused, group, confirm(), join(), joining, membersLoaded, retry() }`):
 
 `group` is the listed row, else (a visit that read it) the store's row for
 it (`SpaceStore.groupRow(for:)`) built out as §6.2's rows are. Opened
-online with a group: a hosted group is read afresh from its host
+with a group (and again on `retry()`): a hosted group is read afresh from
+its host
 (`refreshHostedGroup(uri)`: whether this app is added, who can read it, who
 is in it), added or not; an app-made group's members are read again
 (`loadMembers`); and a readable group's challenges (`GroupChallenges.load
@@ -2980,8 +2995,9 @@ value `Level {n}` when their XP is known (`UserLevelCache`), → profile.
 Shown when there is a main action, a join, you can invite, or your place
 needs asking again (below); never signed out (§7.15).
 
-- `canInvite`: in a group → `Groups.inviteMode(space, myDid)` is non-nil
-  (an app-made group: `add` for its owner, `link` for anyone else in it; a
+- `canInvite`: never in a group closed to you (`SpaceStore.closedCode(space)`
+  non-nil); in a group → `Groups.inviteMode(space, myDid)` is non-nil (an
+  app-made group: `add` for its owner, `link` for anyone else in it; a
   hosted group: nil, its admins run it on its own site); public → not ended
   and (joined or owner).
 - **Your place unknown** (`placeUnknown`, §7.4): neither Join nor Join
@@ -3001,8 +3017,8 @@ needs asking again (below); never signed out (§7.15).
   (`OverlayCenter.openLogSheet(trackerUri:)`), `start` → start the clock
   with its toast, `stop` → stop with its toast, `milestone` →
   `toggleMilestone`, `unarchive` → `toggleArchive(tracker)`.
-- **Join** (`label`, full): joinable (has a substrate, not ended, not a
-  game), counted and your place known → not joined: `Join`; joined but the tracker is gone:
+- **Join** (`label`, full): not in a group closed to you, joinable (has a
+  substrate, not ended, not a game), counted and your place known → not joined: `Join`; joined but the tracker is gone:
   `Join again` → the join sheet (dismissing a "You left" toast first).
   Once you join, the sheet goes with Join: VoiceOver focus moves to the
   foot's new main action ("Log Run") once it is there, unless something
@@ -3649,18 +3665,30 @@ link builds `[.achievements]`.
   participations, follows, likes, dashboards, referrals, now:)` (recomputed
   when the data changes and when the local day does: streak badges are
   read at `now`, the minute clock) (TrackerKit port
-  of `utils/leveling.js`; XP weights mirror `sql/017`/`018`/`022`: entry 12,
+  of `utils/leveling.js`, the cached form `cachedDeriveLeveling`; XP
+  weights mirror the levels view, `sql/017` re-cut through `025`: entry 12,
   autoEntry 3, activeDay 4, milestone 30, tracker 20, folder 8,
   challengeCreated 50, challengeJoined 30, follow 6, like 2, referral 100;
-  many-per-day substrates score per active day; backfill excluded; streaks
-  and dashboards feed badges only). The curve `50·L·(L−1)`; titles
+  the counting rules are `deriveStats`', which match `sql/025` exactly (file
+  04 §2.14.4: entries count once per tracker, day and `auto` for every
+  substrate; `auto`, `backfill` and a step's `done` count only when exactly
+  true; a date counts only when it is a real `YYYY-MM-DD`; follows and likes
+  count distinct subjects, an object subject counting nothing;
+  `challengesJoined` counts every public participant record; records in a
+  space earn nothing; backfill excluded); streaks and dashboards feed badges
+  only). The curve `50·L·(L−1)`; titles
   `Sprout` 1, `Habitual` 3, `Committed` 6, `Dedicated` 10, `Relentless` 15,
   `Unstoppable` 20, `Legendary` 30.
 - `referrals`: `referralService.loadReferralCount(did)` (AV, 0 dark),
   injected into the local derivation.
-- Authoritative XP: `levelingService.loadLevel(did)` (AV), re-read when the
-  local XP changes; when it answers, `levelingFromXp(remoteXp)` wins for
-  `xp`, `level`, `progress`, `title` (`source: appview`), else local.
+- The AppView's XP: `levelingService.loadLevel(did)` (AV), re-read when the
+  local XP changes, one read shared by every mounted instance on the same
+  change (`sharedLevelRead`). What shows is `levelShown(local, remoteXp)`,
+  the higher of the two: a total below this device's count (writes not
+  indexed yet, which a read made at the moment of a write always is) never
+  lowers it (`source: local`); an equal or higher one (referrals, records a
+  load here missed) wins, as `levelingFromXp(remoteXp)` for `xp`, `level`,
+  `progress`, `title` (`source: appview`); with no answer, local.
 - `equippedBadge` and `claimedLevel` from the store's `progress` record.
 
 ### 10.3 Layout
@@ -3718,11 +3746,11 @@ main column and a rail.
   **`{1,704} XP`**; biggest first, ties by title. Under it: when the source
   is the AppView (`source == appview`, i.e. `loadLevel` answered with an
   `xp`), `YouSettings.xpDifferenceWords(xpRowsTotal(rows), leveling.xp)`
-  (the reason fits which is higher; the web since P6.18, §19.1 item 12):
-  the device counts more → `This device counts {x} XP. Your total, {y} XP,
-  comes from the server, which hasn’t counted your latest yet.`; the server
-  more → `This device counts {x} XP. Your total, {y} XP, comes from the
-  server, which also sees what other people’s records add.`; equal → `""`;
+  (said only when the server's total is the higher: a total shown from the
+  server is never under this device's count, §10.2's max rule, so a device
+  that counts more has no note): the server more → `This
+  device counts {x} XP. Your total, {y} XP, comes from the server, which
+  also sees what other people’s records add.`; otherwise `""`;
   when that is empty, `Streaks and boards earn badges, not XP.` No rows:
   `Nothing yet. Logging, showing up each day and joining challenges all earn
   XP.`
@@ -3784,7 +3812,7 @@ first load (`store.status != .ready`), account rows print **no value**
 | `visibility` | Sharing | `New trackers start as` | | `Public` / `Off your profile` | choice sheet | always |
 | `engagement` | Sharing | `Who can like and reply` | `For new trackers` | `Everyone`, `Followers`, `People you follow`, `Mutuals`, `No one` | choice sheet | always |
 | `streak` | Sharing | `Show my streak on my profile` | `Check-in records stay public.` | `On` / `Off` | choice sheet | check-ins unknown or 1+ |
-| `spaces` | Sharing | `Private spaces` | | `SpacesView.spacesRowValue`: nothing (checking or no answer), `Not available`, `Just you`, `{2} groups` | `.spaces` (§16) | Settings always; You only where spaces work |
+| `spaces` | Sharing | `Private spaces` | | `SpacesView.spacesRowValue`: nothing (checking or no answer), `Not available`, `Just you`, `{2} groups` (a group counts once it is yours to use: an app-made one you made or joined, a hosted one that added this app or where you hold data; never one the host only lists) | `.spaces` (§16) | Settings always; You only where spaces work |
 | `autoShare` | Sharing | `Post to Bluesky as you log` | | `On` / `Paused` | choice sheet | Settings only |
 | `theme` | Appearance and keys | `Theme` | | `System`, `Light`, `Dark` | choice sheet | always |
 | `keys` | Appearance and keys | `Keyboard shortcuts` | | `On` / `Off` | choice sheet | iOS: only when a hardware keyboard is attached (`GCKeyboard.coalesced`) or on iPad |
@@ -3971,8 +3999,10 @@ later (one read in flight at a time; a read within 1.5 s of the last,
 active, tier, source } | nil, stripeConfigured }`; a failed read (`ok:
 false`) keeps what this account knew (a supporter is never offered checkout
 again on a flaky connection); signing out clears it; another account's
-reading never shows. `isSupporter` (`supporter.active`), `showStripe`
-(`stripeEnabled && stripeConfigured != false`), `patreonUrl`.
+reading never shows. `known` is true once the backend has answered for this
+account (until then `supporter: nil` means unknown, never "not a
+supporter"); `retry()` asks again. `isSupporter` (`supporter.active`),
+`showStripe` (`stripeEnabled && stripeConfigured != false`), `patreonUrl`.
 `recheckSupportAfterCheckout()` forces reads at 3, 8 and 15 s, stopping once
 `active`.
 
@@ -3985,11 +4015,27 @@ name; the web since P6.18, and file 24 §8.2 on iOS):
   Stripe → `Manage your support` (disabled offline) →
   `openBillingPortal(oauthClient)`.
 - not a supporter: description `Support pays for running the app, and a
-  supporter badge shows beside your name. Nothing you track depends on it.`;
-  Stripe → `Monthly` (primary sm; busy `Opening checkout`) and `Yearly`
-  (secondary sm) → `startCheckout(oauthClient, plan)`; Patreon → `On
-  Patreon`; with Stripe the note `Checkout shows the price before you pay,
-  and you can stop any time.`
+  supporter badge shows beside your name. Nothing you track depends on it.`
+  What it offers is `YouSettings.supportOfferState(support, reading:,
+  asked:, pending:)`: `offer` once the status is known (or for a supporter,
+  or with Stripe off); else `checking` while a read is out (or the sheet has
+  just opened online and nothing was asked yet, `pending`) and no Try again
+  was pressed; else `failed`. Opening the sheet with the status unknown
+  (online) reads it again (`retry()`), once per opening.
+  - `checking`: `LoadingRegion` `Checking your supporter status` (one
+    skeleton line), in Monthly and Yearly's place.
+  - `failed`: the line (alert icon, the sheet's alert style)
+    `YouSettings.supportUnknownWords` (the web's `SUPPORT_UNKNOWN_WORDS`),
+    `Your supporter status didn’t load.`, and online `Try again` (secondary sm, busy `Loading`, the
+    sheet's first focus); the line is posted once per read that came back
+    without the status, from a status that is already there (filled just
+    after), not read again on every redraw. When Try again brings the status
+    back, focus goes to `Monthly`.
+  - `offer`: Stripe → `Monthly` (primary sm; busy `Opening checkout`) and
+    `Yearly` (secondary sm) → `startCheckout(oauthClient, plan)`, with the
+    note `Checkout shows the price before you pay, and you can stop any
+    time.`
+  - Patreon (any state) → `On Patreon`.
 - offline with something to press: `You’re offline. Supporting needs a
   connection.`
 - Errors toast the thrown message, else `Couldn’t start checkout. Try
@@ -4468,8 +4514,8 @@ swap between Off and Ready under it).
   3. **On this account**: `Private spaces work here. {SPACE_COPY.alpha}`
      (`Spaces are alpha software on the AT Protocol side. Treat anything you
      put in one as testable, not durable.`); the held line when there is
-     one; with the wide development grant (`wildcard`), `SpacesView
-     .wildcardWords()`: `This sign-in lets [App name] open every private
+     one; with the wide development grant (`wildcard`),
+     `SpacesView.wildcardWords()`: `This sign-in lets [App name] open every private
      space you can, and change or delete the ones you own, whichever app
      made them.`; then `Check again` with its result line.
   4. `PrivacyNote(.space(notEncrypted:))`: with groups, the lead
@@ -4617,8 +4663,8 @@ made (I-34). Each item says which.
 17. **`SPACE_COPY.notEncrypted`** has an em dash and "PDS" (D-8).
     **Decided** (I-1): `A space limits who can ask for the data. It isn’t
     encrypted: the server that hosts your account, and any app you sign in
-    to, can still read it.` (§16's quote of the old constant is left for the
-    spaces pass.)
+    to, can still read it.` That is now the constant on the web
+    (`constants/spaces.js`), quoted in §16.3.
 18. **The profile's Badges tab uses the legacy catalog** (emoji and Title
     Case names, "On Fire", "Reach a 7-day streak") while You and
     Achievements use `badgeLook` ("On fire", "Keep a tracker’s streak for 7
@@ -4658,8 +4704,10 @@ made (I-34). Each item says which.
     (`GroupsStrip.jsx` reads `fig.compact`, which `useFigure` never sets):
     still so on the web; harmless; port the visible behaviour (`rest`).
 26. **Group page's add toast names the first picked person** even when a
-    different one was the one added (`GroupPage.jsx` `AddSheet`): name the
-    one added. Not re-checked: the group page is the spaces pass's.
+    different one was the one added (`GroupPage.jsx` `AddSheet`, and the
+    challenge's invite sheet: both pass `personName(people[0])` to
+    `groupDoneWords('added')`): still so on the web (re-checked in the
+    spaces pass); the port names the one added (§6.6, §7.10).
 
 ### 19.2 Open questions for the owner
 
@@ -4709,19 +4757,19 @@ groups and friends checks in `check-tracker-models`).
 |---|---|---|
 | `FriendsFeed` (`itemTime`, `whenWords`, `checkinWords`, `amountText`, `itemReading`, `itemNote`, `rowWords`, `occurrenceIndex`, `clusterItems` (with `leads`), `cardLikes`, `answerableItem`, `hasCounts`, `withCounts`, `cardFigures`, `listWords`, `entryNames`, `offProfileWords`, `cardWords`, `cardGate`, `mergeOwnItems`, `dailyTarget`, `decorateOwnItem`, `decorateAppItem`, `SESSION_GAP_MIN`) | `utils/friendsFeed.js` | Friends, activity, profile check-ins, Home friends |
 | `FriendsOccurrences` (`localDay`, `dayAfter`, `occurrenceCursor`, `isOccurrenceOf`, `checkinIds`, `authorsToRead`, `pageFor`) + `AuthorOccurrences` cache | `utils/friendsOccurrences.js`, `hooks/useFriendsOccurrences.js` | feed, profile |
-| `FriendsGroups` (`ordinal`, `challengeEntries`, `ENDED_KEEP_DAYS`, `featuredChallenge`, `featuredFromDiscovery`, `featuredLine`, `firstName`, `featuredKicker`, `challengeFigure`, `figureText`, `membersText`, `rankOf`) | `utils/friendsGroups.js` | Friends strip, rail |
+| `FriendsGroups` (`groupName` (from `useFriendsGroups`), `stripGroups`, `groupTileWords`, `ordinal`, `challengeEntries`, `ENDED_KEEP_DAYS`, `featuredChallenge`, `featuredFromDiscovery`, `featuredLine`, `firstName`, `featuredKicker`, `challengeFigure`, `figureText`, `membersText`, `rankOf`) | `utils/friendsGroups.js` | Friends strip, rail |
 | `FriendsBluesky` (`midSentence`, `tracksLine`, `blueskySuggestions`, `SUGGEST_MAX`) | `utils/friendsBluesky.js` | Bluesky card |
 | `FriendsProfile` (`PROFILE_TABS`, `PEOPLE_TABS`, `profileTab`, `isPeopleTab`, `countWords`, `levelChip`, `streakWords`, `bestStreak`, `latestEntry`, `trackerTile`, `kindWords`, `goalPhrase`, `discoverLine`, `DISCOVER_KINDS`, `matchesKind`, `tileLabel`, `tileNames`) | `utils/friendsProfile.js` | profile, Discover |
 | `FeedItem` (`myFeedItems`, `feedItemFromRecords`, `entriesFromItems`, `runningItem`, `trackerFromRow`) | `utils/feedItem.js` | feed, activity, profile week |
 | `Engagement` (`ENGAGEMENT_MODES`, `ENGAGEMENT_OPTIONS`, `engagementLabel`, `effectiveEngagement`, `engagementToSave`, `engagementOptions`, `canEngage` (no viewer: never), `needsOwnerEdge`, `needsViewerEdge`, `FOLLOWS_UNKNOWN` (`followsUnknown`), `FOLLOW_WAITS` (`followWaits`), `engagementBlockedReason`, `likeCountWithLocal` (`known:`, `unliked:`)) | `utils/engagement.js` | cards, thread, settings, `FollowButton` |
 | `ThreadGate` (the reason rules and constants of `useThread`: running, in a space, blocked, limited) | `hooks/useThread.js` | `ThreadModel` |
-| `Groups` (`ordinal`, `peopleWords`, `memberWords`, `joinedCount`, `dayOf`, `dayIso`, `phaseOf`, `windowDays`, `whenWords`, `longDay`, `dayMonth`, `monthOf`, `wholeMonth`, `fmtFor`, `hasTarget`, `whatWords`, `ruleLine`, `ruleSentence`, `rowLine` (→ `RowLine { rule, when, words }`; was `rowSubtitle`), `challengeColor`, `colorTrackerFor`, `challengeGlyph`, `rankOrder`, `rankRows`, `gapWords`, `daysLogged`, `standingFor`, `boardMeasure`, `boardSelfValue`, `boardValue`, `eyebrowFor`, `boardNote`, `togetherWords`, `tidTime`, `groupChoices`, `groupLine`, `joinable`, `notInvited`, `actionWords`, `qualifyWords`, `copyWords`, `joinSentence`, `joinModel`, `checkinWords`, `SCRATCH_KINDS`, `sourceTrackers`, `metricOf`, `winOptions`, `targetKind`, `goalForWin`, `scratchTemplate`, `defaultDates`, `emptyDraft`, `draftProblem`, `bindsAsIs`, `takePartWords`, `setupLeaves`, `challengeFields`, `draftRule`, `NAME_MAX`) | `utils/groups.js` | Groups, challenge, join, New challenge, Home rail, intents, widget |
+| `Groups` (`ordinal`, `peopleWords`, `memberWords`, `joinedCount`, `dayOf`, `dayIso`, `phaseOf`, `windowDays`, `whenWords`, `longDay`, `dayMonth`, `monthOf`, `wholeMonth`, `fmtFor`, `hasTarget`, `whatWords`, `ruleLine`, `ruleSentence`, `rowLine` (→ `RowLine { rule, when, words }`; was `rowSubtitle`), `challengeColor`, `colorTrackerFor`, `challengeGlyph`, `rankOrder`, `rankRows`, `gapWords`, `daysLogged`, `standingFor`, `boardMeasure`, `boardSelfValue`, `boardValue`, `eyebrowFor` (with `open`), `boardNote`, `togetherWords`, `tidTime`, `groupChoices`, `unreadChallengeWords`, `groupLine`, `isClosedCode`, `sortGroupRows`, `splitMembers`, `profilesByDid`, `myRecordsIn`, `inviteMode`, `createNeedsNet`, `createNetWords`, `rankedBoard`, `joinable`, `notInvited`, `actionWords`, `qualifyWords`, `copyWords`, `joinSentence`, `joinModel`, `checkinWords`, `SCRATCH_KINDS`, `sourceTrackers`, `metricOf`, `winOptions`, `targetKind`, `goalForWin`, `scratchTemplate`, `defaultDates`, `emptyDraft`, `draftProblem`, `bindsAsIs`, `takePartWords`, `setupLeaves`, `challengeFields`, `draftRule`, `NAME_MAX`) | `utils/groups.js` | Groups, challenge, join, New challenge, Home rail, intents, widget |
 | `Challenge` (`rankDescriptor`, `challengeLifecycle`, `LIFECYCLE_LABEL`, `challengeProgressFor`, `rankParticipants`, `TEMPLATE_KEYS`, `CHALLENGE_SUBSTRATES`, `templateFromTracker`, `templateFromDraft`, `buildTemplate`, `metricFor`, `goalAggregation`, `compatibleTrackers`) | `utils/challenge.js` | store, boards, join |
 | `ChallengeEdit` (`LOCK` / `EditLock` with `laterUnknown`, `othersJoined`, `targetField`, `targetToStored`, `editModel`, `editFields`, `leaveModel(…, participations:, nameOf:)` → `LeaveModel { copy, entries, label, also, note }`) | `utils/challengeEdit.js` | edit and leave sheets |
 | `ChallengeView` (`fmtDate`, `windowText`, `challengeWindow`, `heroReading`, `readingText`, `paceLine`, `valueFormatter`, `challengeCount`, `whenText`) | `utils/challengeView.js` | entries, Home |
 | `GroupsNotes` (`NOTE_MAX`, `mergeNotes`, `noteAuthor`, `notesPrivacy`) | `utils/groupsNotes.js` | notes |
-| `SpacesView` (`spaceGate`, `recheckWords`, `spacesRowValue`, `trackersInSpace`, `personalWords`, `groupRowWords`, `GROUP_NAME_MAX`, `GROUP_ABOUT_MAX`, `groupDraftHasContent`, `newGroupProblem`, `cleanGroupDraft`, `newGroupWhy`, `afterFailedCreate`, `halfMadeGroup`, `halfMadeWords`, `deleteGroupWords`, `groupBoardRows`, `groupPlace`, `boardLine`, `remoteSpaceWhy`, `spaceReadReason`) | `utils/spacesView.js` | spaces, groups, New group |
-| `SpacesCreate` (`groupMembersToAdd`, `runGroupSteps`) | `utils/spacesCreate.js` | `spaceStore.createGroupSteps` |
+| `SpacesView` (`spaceGate`, `recheckWords`, `spacesRowValue`, `trackersInSpace`, `personalWords`, `groupRowWords`, `groupPrivacyLead`, `groupRefusedWords`, `closedGroupWords`, `hostedStateWords`, `hostLabel`, `hostedLookUpWords`, `hostedLookUpTitle`, `hostedReadWords`, `groupsListState`, `groupClosedLine`, `rowClosedCode`, `spacesGroupLine`, `groupListLine`, `groupKicker`, `groupWaitTitle`, `openGroupWords`, `groupRefusedPage`, `memberRoleWords`, `ADDED_NOT_JOINED`, `pickedGroupLead`, `spaceChoiceLead`, `groupsNoteLead`, `trackerVisibility`, `spaceRowWord`, `joinPrivacy`, `hostedStandingsLead`, `wildcardWords`, `addAppRefusedWords`, `groupDoneWords`, `inviteeWords`, `deleteMyDataWords`, `GROUP_NAME_MAX`, `GROUP_ABOUT_MAX`, `groupDraftHasContent`, `newGroupProblem`, `cleanGroupDraft`, `newGroupWhy`, `afterFailedCreate`, `halfMadeGroup`, `halfMadeWords`, `deleteGroupWords`, `fieldPlaces`, `groupBoardRows`, `groupPlace`, `boardLine`, `partialBoardWords`, `partialMembersWords`, `partialChallengesWords`, `partialGroupPageWords`, `shownMemberCount`, `heardFromRows`, `heldKind`, `closedTrackerWords`, `CLOSED_STOP_WORDS`, `heldRowWords`, `closedLockOf`, `heldRowOf`, `heldSpacesLine`, `remoteSpaceWhy`, `unreadSpaceWords`, `ownSpaceRecordState`, `activityFailWords`, `spaceReadReason`; file 06 owns the Swift) | `utils/spacesView.js` | spaces, groups, New group, a group's page, a challenge, the activity page, file 12's tracker pages |
+| `SpacesCreate` (`groupMembersToAdd`, `runGroupSteps`) | `utils/spacesCreate.js` | `SpaceStore.createGroupSteps` |
 | `Notifications` (`TYPE_WORD`, `notificationTime`, `textFor`, `targetFor`, `clockFor`, `groupByDay`) and `YouNotifications` (`notificationTitle`, `notificationQuote`, `notificationMeta`, `actorInitials`) | `utils/notifications.js`, `utils/youNotifications.js` | notifications, intents |
 | `NotificationStore` (items, `lastSeen` per device, `refresh`, `markAllRead`, `unreadCount`) | `state/notificationStore.js` | You badge, settings row, notifications |
 | `Moderation` (`REPORT_TYPES`, `whoWords`, `personWords`, `blockWords`, `ownerWords`, `snippet`, `canReportTarget`, `reportSubject`, `reportTitle`, `reportDetail`, `reportFailure`, `FAILURE_WORDS`, `reportDraftKey`) and `ReportService` (`REPORT_REASONS`, `REPORT_DETAILS_MAX`, `submit`) | `utils/moderation.js`, `services/reportService.js` | report sheet, menus, block |
@@ -5075,3 +5123,63 @@ to 13-19 was missed. Corrected here:
   (`likeCount:likedByMe:uri:likes:known:unliked:`), not the JS one.
 - §1.1 `Unliked.swift` is the face of `SocialCaches.unliked` (§1.3, §20),
   so the set has one home and goes at sign-out.
+
+### 2026-11-01: spaces and groups (pass 2, D-24, D-25)
+
+Re-specified against this branch's web code (the working tree on
+`claude/gracious-clarke-i18xpk`, read while waves 6b and 6c were landing):
+`screens/groups/{Groups,GroupPage,HeardFrom,NewGroup,NewChallenge}.jsx`,
+`screens/shared/SpaceLinkConfirm.jsx`, `screens/settings/Spaces.jsx`,
+`screens/challenge/{Challenge,InviteSheet,Notes}.jsx`,
+`screens/friends/{GroupsStrip,Activity,Friends,ReadFailed}.jsx`,
+`settings/SettingsRows.jsx` (the support sheet), `hooks/useGroups.js`,
+`useActivityItem.js`, `useChallengeList.js`, `useChallengeRecord.js`,
+`useSpaceSettings.js`, `useFriendsGroups.js`, `useLeveling.js`,
+`utils/spacesView.js`, `groups.js`, `friendsGroups.js`, `youSettings.js`,
+`constants/spaces.js`, and `state/spaceStore.js` for the store's toasts. The
+Swift store names are 02 §3.8's `SpaceStore` (`linkState`, `confirmLink`,
+`writableGroups`, `closedCode`, `setHostedLookup`, `refreshHosted(Group)`,
+`addAppToGroup`, `joinGroup`, `deleteMyData`, `openGroup`, `visit`), the
+words are `SpacesView`'s (06), and the new views are 00 §4.3's
+`Groups/HeardFromView.swift` and `Shared/SpaceLinkConfirmView.swift`.
+
+Replaced (each section rewritten, not appended):
+
+- §6.2 to §6.7: both kinds of group. The rows (`groupListLine`, the closed,
+  host-down and not-added lines, member counts only from whole reads), the
+  list states (`groupsListState`), the group host lookup, the one privacy
+  note (`groupsNoteLead`); the group page by `useGroup`'s status (confirm,
+  invitee and Join, refused by code with Delete what I wrote, didn't open),
+  the hosted block (waiting, unreached with a busy Try again, stuck with Add
+  [App name] again that keeps focus, not added), partial boards
+  (`HeardFromView`, one page line `partialGroupPageWords`), members read in
+  part, added-not-joined, Copy invite link with `inviteSend`, the owner's
+  sheets and their offline lines; New group's order (space, name, members)
+  and its lede and half-made words.
+- §7: SpacesOff and the link confirm before any read, `readState`'s `unread`,
+  the eyebrow's `Group`, Counted with's `A private group`, partial standings
+  (`HeardFromView`), a closed group's `closedGroupWords` with no Try again in
+  Standings and Notes, the hosted standings lead, invite modes (`add`,
+  `link`, none), Join and Invite never in a closed group, the signed-out
+  space row.
+- §8: `writableGroups`, `pickedGroupLead`, people only for a group you made
+  or a new one, `createNeedsNet`/`createNetWords` and the offline line above
+  Create, `createGroupSteps` and its half-made toasts, Copy invite link on
+  the done page, the done lede offline.
+- §16: the five gate reasons, the lookup setting and its states, the
+  groups list states, `wildcardWords`, the held line, the lead before the
+  constant.
+- §2.4 (both kinds in the strip, `stripGroups`, `groupTileWords`, the
+  standings lead), §2.5 (the 15 s deadline, Following's own `hasMore`, the
+  follows-known rule), §2.8 (the activity page's confirm, gate, refusal and
+  cut words), §10.2 to §10.3 (the max rule; the removed "hasn’t counted
+  your latest" branch), §12.7 (the supporter status states).
+- Pass 1's skipped 13-7 and 13-8 words are in (§6.6, §7.6, §7.10). `Only the
+  group’s owner can see who’s in it.` is gone from the web (members are
+  published, so anyone in the group reads them) and from this file.
+
+Facts not exercised: no Swift was compiled and no harness or check script
+was run; every string was copied from the source as it stood when read.
+Several lines were still moving in the code round (wave 6b E1, E4 to E6;
+wave 6c G1 to G4): where the code had landed, the spec follows it; the
+report lists each.

@@ -2035,7 +2035,16 @@ async function main() {
             }
           }
           if (opts.safeArea) await tintSafeArea(page, opts.safeArea)
-          await page.screenshot({ path: file, fullPage: opts.full || !!size.fullPage })
+          // The whole page (--full, the wide size) at the viewport's own
+          // width, the page settled again at its new height (fullShot).
+          await fullShot(page, file, {
+            full: opts.full || !!size.fullPage,
+            viewport: size.viewport,
+            settle: async () => {
+              await waitQuiet(activity)
+              await page.waitForFunction(() => !document.querySelector('main [aria-busy="true"]'), null, { timeout: busyMs }).catch(() => {})
+            },
+          })
           written.push(file)
           // --aria (it marks inert subtrees for the read) and --focus-walk
           // (it moves focus and scrolls): after the shot, so the PNG is the
@@ -2068,8 +2077,10 @@ async function main() {
           console.log(`  ${label} ${job.path}  ->  ${file}  (${f.app} · ${f.screen})${a11yWords.length ? `\n      ${a11yWords.join(' · ')}` : ''}`)
         } catch (e) {
           problems.push(tag(String(e.message || e).split('\n')[0]))
-          // Shoot whatever is there, so the failure can be looked at.
-          await page.screenshot({ path: file, fullPage: opts.full || !!size.fullPage }).catch(() => {})
+          // Shoot whatever is there, so the failure can be looked at: when
+          // the page can't be measured (fullShot's page.evaluate, say mid
+          // navigation), the viewport as it is.
+          await fullShot(page, file, { full: opts.full || !!size.fullPage, viewport: size.viewport }).catch(() => page.screenshot({ path: file }).catch(() => {}))
           console.log(`  ${label} ${job.path}  ->  ${file}  (FAILED)`)
         } finally {
           hold?.resolve()
@@ -2111,6 +2122,43 @@ function a11ySummary(a11y, opts, outDir) {
   if (!parts.length) return null
   return `a11y: ${parts.join('; ')}.${opts.axe || opts.focusWalk ? ` One report: node scripts/preview/a11y-report.mjs ${outDir}` : ''}`
 }
+
+// FULL_SHOT: the whole page in one shot (--full, and the wide size) without
+// Playwright's fullPage, whose capture resizes the page for a moment: that
+// fires 'resize' and a (max-width: 999px) change even at 1440 wide, so a
+// screen that follows the breakpoint (hooks/useIsMobile) remounts during the
+// shot and its reads start over (a group's page drew "A member" for Rowan
+// and Imani, or its boards as skeletons). Instead the viewport is made as
+// tall as the page at its own width, so no width query moves; the page
+// settles (`settle`: the fake BFF quiet, nothing busy) and is measured
+// again, since a taller viewport can bring more in (one more pass at most);
+// the viewport is shot, and goes back to its size. A page no taller than
+// the viewport, or `full` off, is a plain viewport shot. The height stops
+// at what one capture can hold (16384 device pixels).
+async function fullShot(page, file, { full = false, viewport = null, settle = null } = {}) {
+  if (!full || !viewport) return page.screenshot({ path: file })
+  const measure = () =>
+    page.evaluate(() => ({
+      height: Math.ceil(Math.max(document.documentElement.scrollHeight, document.body ? document.body.scrollHeight : 0)),
+      dpr: window.devicePixelRatio || 1,
+    }))
+  let { height, dpr } = await measure()
+  const most = Math.max(viewport.height, Math.floor(16384 / dpr))
+  if (height <= viewport.height) return page.screenshot({ path: file })
+  try {
+    for (let pass = 0; pass < 2; pass++) {
+      await page.setViewportSize({ width: viewport.width, height: Math.min(height, most) })
+      if (settle) await settle()
+      const next = (await measure()).height
+      if (next <= height || height >= most) break
+      height = next
+    }
+    return await page.screenshot({ path: file })
+  } finally {
+    await page.setViewportSize(viewport).catch(() => {})
+  }
+}
+// FULL_SHOT_END
 
 function deferred() {
   let resolve

@@ -777,7 +777,7 @@ Extending doc 21 §3.1:
 
 ```
 TrackerKit/Intelligence/                 Foundation only; unit-tested on Linux
-  LogCatalog.swift        CatalogTracker (alias, uri, name, shape), LogCatalog.build(from:) (agentInstructions' `loggable` rules, space trackers kept)
+  LogCatalog.swift        CatalogTracker (alias, uri, name, shape), LogCatalog.build(from:) (agentInstructions' `loggable` rules, space trackers kept, a group closed to you left out)
   ProposedLog.swift       ProposedLog, DayRef, RowValue
   LogValidation.swift     scale (toStored), checkGuardrail, ranges, vocab, clamps → [ValidatedLog]
   QuickParse.swift        deterministic fallback for "Log in words"
@@ -893,6 +893,11 @@ the on-device unavailable states. That the same items remain in 27 is
    show". The owner picks the words (open question 4).
 6. **Own data only** (§5.2). Never friends' content. Space trackers are fine:
    everything stays on the device, and writes follow the store's space rules.
+   One exception, the web's (2026-11-01): a tracker in a group closed to you
+   (`SpacesView.closedLockOf(t)` non-nil, 06) is never offered as somewhere
+   to write, since the store refuses a put into that group and nothing
+   would land; a feature that only reads (a reflection, a chart reading)
+   may still name it, as the web's lists still show it.
 7. **Hidden when unavailable**, with a deterministic path in its place (§12).
 
 ### 11.1 Log in words
@@ -916,7 +921,14 @@ log:
 
 - `number`, `time`, `list` or `dataset` substrate;
 - not archived;
-- not connected, since connected trackers log themselves.
+- not connected, since connected trackers log themselves;
+- not in a group closed to you (`SpacesView.closedLockOf(t)` is nil), as
+  the web's log picker leaves such trackers out
+  (`screens/log/LogSheet.jsx`: `loggableTrackers(trackers).filter((t) =>
+  !closedLockOf(t))`). A tracker held only until it can sync (`heldKind`
+  `stale`, "May be out of date") stays: its entry waits in the outbox, as
+  on the web. So does one in a group a host's admins opened to anyone: a
+  member still writes there.
 
 These are the `loggable` rules of `utils/agentInstructions.js`, without the
 space exclusion its `loggableTrackers` adds on `origin/main`: an outside
@@ -924,7 +936,8 @@ agent writes public records straight to the public repo, where a record
 naming a space tracker would publish the space (the leak rule), so Agent
 access leaves space trackers out. Here every write goes through
 `TrackerStore`, which writes a space tracker's entry into its space, so a
-space tracker stays in the catalog (rule 6 above).
+space tracker stays in the catalog (rule 6 above), unless its group is
+closed to you (the last rule).
 
 Each tracker gets a short alias (`t1…tN`) and a one-line description. The
 line always comes from the record's configuration, never from its
@@ -1634,7 +1647,10 @@ All use `’` (doc 12 §12.3 item 2), no exclamation marks and no em dashes.
 
 1. **Linux (`swift test`, TrackerKit).** Cover every pure piece:
    - `LogCatalog.build` honours the loggable rules (an archived, a connected
-     and a project tracker are left out; a space tracker is kept);
+     and a project tracker are left out; a space tracker is kept; one in a
+     group closed to you, `held: "deleted"` on a group-space URI, is left
+     out; the same code on a private-space tracker, and a `stale` one such
+     as `held: "unreachable"`, are kept);
    - `LogValidation` handles scale, guardrails, unit conversion, the
      note-substring check and days;
    - `QuickParse` vectors;
@@ -1961,3 +1977,25 @@ not connected) and `loggableTrackers` adds `!inSpace`, as §11.1 says; the
 diffs of `kinds.js` and `trackerDraft.js` are comments only, and
 `utils/spec.js` is unchanged. Corrected one slip in the entry above ("the
 §10.1's").
+
+### Pass 2 against this branch, 2026-11-01
+
+Checked against this branch (HEAD `5395742`): `src/screens/log/LogSheet.jsx`
+(:85 `pickerEmpty`, :146 the picker's list), `src/utils/trackerPageLog.js`
+(`loggableTrackers` :76), `src/utils/agentInstructions.js` (`loggable` :39,
+`loggableTrackers` :42, unchanged), `src/utils/spacesView.js`
+(`heldKind` :1025, `closedHere` :1079, `closedLockOf` :1086),
+`src/constants/spaces.js` (`CLOSED_SPACE_CODES` :114) and
+`src/state/trackerStore.js` (`CLOSED_REFUSAL` :2564, the backstop in
+`enqueuePut` :2587-2593). The web's log picker now leaves out a tracker
+whose group is closed to you; the store refuses any put there.
+
+- §11.0 rule 6 and §11.1's catalog: a tracker in a group closed to you is
+  left out of every catalog that proposes a write (`LogCatalog`); a
+  held-stale tracker and one in a group opened to anyone stay; read-only
+  features may still name a closed one. §10.1's file list and §16's test
+  say the same (the test's vectors are written, not run).
+- Nothing else in this file reads the spaces layer: §11.2 opens New
+  tracker prefilled, and the person picks where it goes there (its Which
+  space offers only the groups `writableGroups` lists, 12), and §11.3 to
+  §11.8 only read.

@@ -6,6 +6,8 @@ import { pushToast } from '../state/toastStore.js'
 import { useCheckinDevice } from '../state/checkinDevice.js'
 import { useTrackerDraft } from './useTrackerDraft.js'
 import { createBlocker, folderChoices, kindOf } from '../utils/trackerForm.js'
+import { spaceCheckinsWords } from '../utils/checkinSetup.js'
+import { spacePlace } from '../utils/groups.js'
 import { clampText, withDefaultGoal } from '../utils/trackerDraft.js'
 
 /**
@@ -18,8 +20,10 @@ import { clampText, withDefaultGoal } from '../utils/trackerDraft.js'
  *   blocker     what stops Create, in words ('' when nothing)
  *   checkins, device, checkinIds, setCheckinIds
  *   checkinsBlocked  why no check-in can ask about it ('' when one can): a
- *               tracker in a space (check-ins are public records), or one
- *               that logs itself from another app (a check-in skips those)
+ *               tracker in a space (check-ins are public records), in words
+ *               true of each place, as the who step's other two lines say
+ *               it (they aren't told which is picked), or one that logs
+ *               itself from another app (a check-in skips those)
  *   visibility  'public' | 'unlisted' | 'space': the choice, else the account
  *               default (D-6); setVisibility(v)
  *   defaultVisibility, defaultEngagement, spaces ([{ value, label, kind,
@@ -27,7 +31,9 @@ import { clampText, withDefaultGoal } from '../utils/trackerDraft.js'
  *               'personal'), then every group you can put data in
  *               (spaceStore#writableGroups: kind 'own' or 'hosted', for the
  *               privacy note's lead), spaceUri, setSpaceUri, spaceKind (the
- *               picked one's kind), online
+ *               picked one's kind), place (where it goes, in a sentence's
+ *               words: utils/groups.js#spacePlace, '' outside a space, for
+ *               the who step's lines once they all take it), online
  *   folders     the folders it can be filed in (none for a space tracker);
  *               folderIds, setFolderIds; newFolder, setNewFolder
  *   seedGoal()  give a yes or no its habit goal once, as the goal step opens
@@ -70,10 +76,13 @@ export function useCreateTracker(initial) {
   const spaceKind = (spaces || []).find((o) => o.value === pickedSpace)?.kind || 'personal'
   const visibility = choice === 'space' && !spaces ? defaultVisibility : choice || defaultVisibility
   const inSpace = visibility === 'space'
+  // Where it goes, in a sentence's words: your own space ("Just you", made on
+  // create if it isn't yet) or the group picked, never a group called a space.
+  const place = inSpace ? spacePlace(spaceKind) : ''
   const defaultEngagement = preferences?.value?.defaultEngagement || 'everyone'
   const auto = kindOf(draft) === 'auto'
   const checkinsBlocked = inSpace
-    ? "Check-ins are public records, so a tracker in a space can't be in one. Log it yourself from Trackers."
+    ? spaceCheckinsWords()
     : auto
       ? 'It logs itself from another app, so a check-in has nothing to ask.'
       : ''
@@ -168,6 +177,7 @@ export function useCreateTracker(initial) {
     spaceUri: pickedSpace,
     setSpaceUri,
     spaceKind,
+    place,
     inSpace,
     online,
     creating: busy || submitting,
