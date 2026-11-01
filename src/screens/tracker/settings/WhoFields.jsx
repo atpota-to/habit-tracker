@@ -155,9 +155,6 @@ export function SpaceVisibility({ label, space = null }) {
  */
 export const engagementSpaceReason = (place = '') => `A tracker in ${place || SPACE_OR_GROUP} can’t be liked or replied to.`
 
-/** In words true of each place, for a caller that doesn't know which (New tracker's who step passes the place it picked). */
-export const ENGAGEMENT_SPACE_REASON = engagementSpaceReason()
-
 /**
  * Who can like and reply: the five modes, the account default marked
  * ("Followers · your default"), so what is chosen is always a real mode a

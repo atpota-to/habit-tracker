@@ -197,11 +197,12 @@ timeline engine) was deleted at the swap (plan P2.11). Nothing in `app/`,
 7. **Copy follows spec §7.** Plain, sentence case, no em dashes in UI copy, the
    three visibility words exactly, one privacy sentence per screen. Keep copy
    that changes what you do; cut copy that explains the design. A group is
-   worded by where it is (`utils/spacesView.js#spaceRowWord`,
-   `#trackerVisibility`, `#remoteSpaceWhy` take the group's kind), never as a
-   space; the space and group leads and `notEncrypted` come from
-   `constants/spaces.js#SPACE_COPY`, and `notEncrypted` is rendered as it
-   is, never reworded.
+   worded by where it is (`utils/groups.js#spacePlace` and `#placesWords`
+   for a sentence; `utils/spacesView.js#spaceRowWord`, `#trackerVisibility`,
+   `#remoteSpaceWhy` and `utils/homeModel.js#spaceSentence` take the group's
+   kind), never as a space; the space and group leads and `notEncrypted`
+   come from `constants/spaces.js#SPACE_COPY`, and `notEncrypted` is
+   rendered as it is, never reworded.
 8. **Offline stays offline.** Use the store's optimistic actions. Anything that
    needs the network (image upload, AppView reads, Bluesky posts, making or
    changing a group) says so in the UI when offline instead of failing
@@ -224,7 +225,11 @@ timeline engine) was deleted at the swap (plan P2.11). Nothing in `app/`,
    by the app-wide toast (`app/effects/LoadErrorPrompt.jsx`,
    `state/loadErrorStore.js`). The lists of your own social records (the
    challenges you made and joined, follows, blocks) read
-   `utils/ownRecords.js#ownRecordsState`; a missing record says why with
+   `utils/ownRecords.js#ownRecordsState`, and the ones that hold records
+   kept in spaces (your challenges and participations) also wait while a
+   load folds in a set of spaces the last whole load didn't merge
+   (`useOwnRecords({ spaces: true })`, the store's `spacesBehind`); a
+   missing record says why with
    `screens/shared/MissingRecord.jsx`, which also says when the server
    refused a new tracker for good (the store's `refused`). States as built:
    spec §10.5.

@@ -433,7 +433,9 @@ sentence every surface offering a space must show.
   session came back (`hooks/useOwnRecords.js`, `utils/ownRecords.js`,
   `utils/trackerPage.js#missingState`); until then a screen waits, or says it
   didn't load with Try again (`hooks/useLoadRetry.js`, `state/loadErrorStore.js`,
-  `screens/shared/LoadNotice.jsx`).
+  `screens/shared/LoadNotice.jsx`). Your challenges, which may be kept in
+  spaces, also wait while a load folds in a set of spaces the last whole load
+  didn't merge (`useOwnRecords({ spaces: true })`, the store's `spacesBehind`).
 - **Installable PWA:** `vite-plugin-pwa` (the manifest's name and description from
   `src/constants/app.js`, its theme and background the check-in ink `#17161D`, icons
   in `public/`; a Workbox SW with `navigateFallback` for offline launch, importing
@@ -1092,8 +1094,11 @@ its admins opened to anyone is never offered for a new tracker or challenge:
 `trackerStore#createTracker` refuses one in a group host's group
 `writableGroups` doesn't offer, Duplicate makes no copy there
 (`spacesView#copyLockOf`) and the join sheet offers no new tracker
-(`joinCopyLockOf`); a tracker of yours already in one reads "Open to anyone"
-and still takes your logs, since a member may write there: default D-29); Start
+(`joinCopyLockOf`), each giving the same reason (open to anyone, without the
+app, groups not working here or not covered by the sign-in, or not known yet:
+`utils/groups.js#newTrackerGroupWords` over `spaceStore#groupOfferWhy`); a
+tracker of yours already in one reads "Open to anyone" and still takes your
+logs, since a member may write there: default D-29); Start
 something together asks Who it is for (a public challenge or a private group);
 `/settings/spaces` (`screens/settings/Spaces.jsx`: whether spaces work here and why
 not, Just you, Groups of both kinds, the group host lookup); Groups lists both

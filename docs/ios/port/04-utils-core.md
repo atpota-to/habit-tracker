@@ -3083,7 +3083,9 @@ streak per `(trackerUri, recordRevision, entriesRevision, day)`, and the
 subject counts per `followsRevision` / `likesRevision`. The answer must equal
 `deriveLeveling` for the same input (a test runs both over the same states,
 5.13). An array edited in place would keep its old tally in the JS; Swift's
-copy-on-write arrays can't be edited behind the cache's back.
+copy-on-write arrays can't be edited behind the cache's back. The cache,
+`LevelingCache`, is a `@MainActor` final class (00 §6.1): `LevelingModel`
+owns it and is its only caller.
 
 `levelShown(local, remoteXp)` (exported by `hooks/useLeveling.js`, pure): the
 xp, level, progress and title to show, from this device's count (`local`, a
@@ -4217,9 +4219,9 @@ public struct Leveling: Sendable {
     public func derive(_ s: LevelingInput, now: Date) -> LevelingSummary
     static func realDay(_ v: JSONValue?) -> Bool                 // a string YYYY-MM-DD that is a real day, years 1...9999
 }
-/// cachedDeriveLeveling: the same answer as Leveling.derive, reusing parts per revision (2.14.5). A final class
-/// owned by LevelingModel (MainActor); not Sendable state shared across actors.
-public final class LevelingCache {
+/// cachedDeriveLeveling: the same answer as Leveling.derive, reusing parts per revision (2.14.5). Owned and used
+/// only by LevelingModel; @MainActor (00 §6.1), so it is Sendable as 00 §6.2 asks of every public type.
+@MainActor public final class LevelingCache {
     public init(leveling: Leveling)
     public func derive(_ s: LevelingInput, revisions: LevelingRevisions, now: Date) -> LevelingSummary
 }
@@ -6208,3 +6210,8 @@ and 1.16 (`projectSteps.js#canLinkFrom` over `spaceOfUri`) are unchanged on
 this branch; the constants they and `heldKind` read (`CLOSED_SPACE_CODES`,
 `REFUSAL_CODES`, `SPACE_COPY`, `groupKindOf`) are 01's (§3.15, verbatim
 there, checked against `src/constants/spaces.js` the same day).
+
+**2026-11-01: final sweep (working tree over `a1a2ca3`).** `LevelingCache`
+is declared `@MainActor` (00 §6.1 rules it; §6.2 asks every public type to
+be `Sendable`), and 2.14.5 says who owns it. Nothing else in this file's
+scope changed in the sweep.

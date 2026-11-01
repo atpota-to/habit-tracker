@@ -138,13 +138,13 @@ import { useOwnRecords } from '../../hooks/useOwnRecords.js'
 import { useLoadErrorCard } from '../../state/loadErrorStore.js'
 import { forgetGroupChallenge } from '../../hooks/useGroups.js'
 import { startClockWithToast, stopClockWithToast, useTrackerClock } from '../../hooks/useTrackerClock.js'
-import { mainAction } from '../../utils/trackerPage.js'
+import { mainAction, visibilityOf } from '../../utils/trackerPage.js'
 import { splitAtUri } from '../../utils/permalinks.js'
 import { challengeInvitePayload } from '../../utils/shareText.js'
 import { levelingFromXp } from '../../utils/leveling.js'
 import { daysFmt } from '../../utils/homeModel.js'
 import { isTouchDevice } from '../../utils/device.js'
-import { CLOSED_STOP_WORDS, closedGroupWords, closedLockOf, closedTrackerWords, heardFromRows, hostedStandingsLead, remoteSpaceWhy, spaceGate, unreadSpaceWords } from '../../utils/spacesView.js'
+import { CLOSED_STOP_WORDS, closedGroupWords, closedLockOf, closedTrackerWords, heardFromRows, hostedStandingsLead, remoteSpaceWhy, spaceGate, trackerVisibility, unreadSpaceWords } from '../../utils/spacesView.js'
 import { groupKindOf, isSpaceUri, spaceOfUri } from '../../utils/spaceUri.js'
 import { editFields, editModel, leaveModel, othersJoined } from '../../utils/challengeEdit.js'
 import {
@@ -403,12 +403,18 @@ function StandingsBlock({ challenge, board, retry = board.retry, peopleFailed = 
 
 // One row under the card's heading: no list of one, named again "Counted with".
 function CountedWith({ tracker }) {
+  // Who can see it, as its own page's Who can see it row reads it
+  // (spacesView#trackerVisibility): a group host's group its admins opened
+  // to anyone is "Open to anyone", never "A private group".
+  const sp = useSpaces()
+  const space = spaceOf(tracker)
+  const group = groupKindOf(space) ? groupRowFor(space, sp) || { kind: groupKindOf(space) } : null
   return (
     <Card title="Counted with" pad="list">
       <ListRow
         as="div"
         title={tracker.value?.name || 'Your tracker'}
-        subtitle={spaceOf(tracker) ? (groupKindOf(spaceOf(tracker)) ? 'A private group' : 'A private space') : tracker.value?.visibility === 'public' ? 'Public' : 'Off your profile'}
+        subtitle={trackerVisibility(visibilityOf(tracker), group).word}
         leading={<RowIcon color={colorIdOf(tracker)} icon={<TrackerGlyph tracker={tracker} size={20} />} />}
         href={trackerPath(tracker.uri)}
         linkAs={Link}
@@ -612,8 +618,9 @@ function Page({ challenge }) {
   const participation = (participations || []).find((p) => p.value?.challenge === challenge.uri) || null
   const joined = !!participation
   // No place of yours in the store proves you aren't in it only once the
-  // store has loaded your challenges (a failed first load holds none).
-  const own = useOwnRecords()
+  // store has loaded your challenges (a failed first load holds none), in
+  // every space it names too (a place in a group is kept there).
+  const own = useOwnRecords({ spaces: true })
   const placeUnknown = !joined && own !== 'known'
   const tracker = participation ? (trackers || []).find((t) => t.uri === participation.value?.tracker) || null : null
   // Joined, the store loaded, and the tracker it names isn't there: deleted.
@@ -1090,7 +1097,7 @@ function Unavailable({ uri, back, missing, members = false, retry, home = null }
           ? 'This challenge needs a connection'
           : 'This challenge isn’t on this device yet'
   const line = members
-    ? remoteSpaceWhy('signedout', { group: !!groupKindOf(spaceOfUri(uri)) })
+    ? remoteSpaceWhy('signedout', { group: groupKindOf(spaceOfUri(uri)) })
     : gone
       ? signedOut
         ? 'It may have been deleted, or the link is wrong.'
@@ -1201,7 +1208,7 @@ export default function Challenge({ uri: given, uriStatus, retryUri }) {
   // be read, so the page says it can't be opened here rather than asking to
   // open it (as hooks/useSpaceRecord does for a tracker).
   const gate = space && !signedOut && !local && !challenge ? spaceGate(sp, { online }) : null
-  const off = gate?.state === 'off' ? unreadSpaceWords('challenge', { gate, group: !!groupKindOf(space) }) : null
+  const off = gate?.state === 'off' ? unreadSpaceWords('challenge', { gate, group: groupKindOf(space) }) : null
   const asks = !off && !signedOut && !local && !!space && spaceLinkState(space, sp) === 'confirm'
   const openGroup = () => {
     confirmSpaceLink(space)

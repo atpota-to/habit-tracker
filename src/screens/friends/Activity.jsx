@@ -281,7 +281,7 @@ export default function Activity({ uri: routeUri = null, uriStatus, retryUri }) 
     const inSpace = isSpaceUri(routeUri)
     const known = sp.status === 'ready' || sp.status === 'unsupported'
     const gate = inSpace && !signedOut && (refused === 'unsupported' || (!refused && known && !sp.supported)) ? spaceGate(sp, { online: online !== false }) : null
-    const words = activityFailWords({ offline: online === false, cut, refused, gate, group: inSpace && !!groupKindOf(spaceOfUri(routeUri)) })
+    const words = activityFailWords({ offline: online === false, cut, refused, gate, group: inSpace ? groupKindOf(spaceOfUri(routeUri)) : null })
     content = (
       <MissingRecord why={words.why} title={words.title} onRetry={words.why === 'failed' ? retry : undefined} busy={busy}>
         {words.line}

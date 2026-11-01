@@ -2183,8 +2183,9 @@ export function buildSpaceFixture(did = PREVIEW_DID, now = new Date(), { variant
     // is offered for one: it has no entries).
     if (has('empty')) numberTrack(trackUri, did, at(now, 48, 18), { name: 'Relay splits', color: 'mustard' })
     // --spaces own-challenge: a challenge you made there before he deleted
-    // it, running to after now, that you never joined: its page offers Join
-    // (a copy, or Track laps), which the store refuses (the group is closed).
+    // it, running to after now, that you never joined: its page says once
+    // that the group was deleted and offers no Join and no Invite (the store
+    // would refuse a place, a copy or Track laps there: the group is closed).
     if (has('own-challenge')) {
       const made = at(now, 51, 19)
       put(trackUri, did, C.challenge, tidAt(made.getTime()), {

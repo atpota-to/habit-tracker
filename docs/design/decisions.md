@@ -520,13 +520,14 @@ Social host decides who writes by `writableBy`, not `readableBy`.
 never offered as a place for a new tracker or challenge
 (`spaceStore#writableGroups` offers a group host's group only while it keeps
 it private), and More's Duplicate makes no copy there: it stays in reach
-with "Its group is open to anyone, so a copy can’t be made there."
+with "Its group is open to anyone, so a copy can’t go in it."
 (`utils/spacesView.js#copyLockOf`), since a copy stays in the repo it came
 from; Join doesn't offer a new tracker for a challenge there; and the store
 refuses a new tracker in a group host's group it doesn't offer, with a toast
 ("This group is open to anyone, so a new tracker can’t go in it.",
-`trackerStore#createTracker`). A tracker already there reads "Open to anyone" under Who can see it,
-its rows say "open to anyone", and the log sheet says "{name}’s group is
+`trackerStore#createTracker`). A tracker already there reads "Open to
+anyone" under Who can see it and in a challenge's Counted with, its rows say
+"open to anyone", and the log sheet says "{name}’s group is
 open to anyone, so anyone can read this entry and its note." with
 `SPACE_COPY.notEncrypted` (`utils/trackerPageLog.js#privacyFor`). Open:
 whether (b) is wanted after all.

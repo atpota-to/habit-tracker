@@ -334,8 +334,8 @@ The two check-in NSIDs differ by one letter: always go through the constants.
   participations: [], follows: [], likes: [], blocks: [], dashboards: [], widgets: [],
   preferences: null, progress: null, referral: null, profile: null,
   runningTimer: null, timerConflicts: [], pendingReferrer: null,
-  checkins: null, checkinRecords: [], loadedAt: null, settledAt: null, error: null,
-  retrying: false, refused: [], connectionNotes: {} }
+  checkins: null, checkinRecords: [], loadedAt: null, settledAt: null,
+  spacesBehind: null, error: null, retrying: false, refused: [], connectionNotes: {} }
 ```
 
 | Key | Type | Notes |
@@ -352,6 +352,7 @@ The two check-in NSIDs differ by one letter: always go through the constants.
 | `checkinRecords` | `Row[]` | occurrence records, sorted `byOccurrence` |
 | `loadedAt` | `ms \| null` | last load this session whose EVERY read came back (never from the snapshot) |
 | `settledAt` | `ms \| null` | last load this session that came back at all (complete, partial or failed) |
+| `spacesBehind` | `null \| 'wait' \| 'failed'` | after a whole load (`loadedAt` set), the spaces store named a set of spaces (your groups' first listing, a group joined or left) that no load applied since has merged: `'wait'` until a load whose merge covers it lands with every challenge and participation listing in it read (then `null`; mergeSpaceData's `listsUnsure`), `'failed'` once every load settled without merging it (Try again loads). Status stays `'ready'` with the old `loadedAt` meanwhile, so `utils/ownRecords.js#ownRecordsState`'s `{ spaces }` answer reads it (final sweep S6, rule 9). Reset on `initTrackers` and sign-out; never in the snapshot |
 | `error` | `string \| null` | message of a failed first load |
 | `retrying` | `bool` | true while any load that started from `'error'` is in flight (Try again, the reconnect and foreground resyncs); false otherwise |
 | `refused` | `string[]` | at:// URIs of trackers whose put the server refused for good this session (§2.4); a new array whenever it changes; cleared on reset |
@@ -471,7 +472,7 @@ still `idle`.
 | `settleClock({handoff, dropSingleton})` | | `dropSingleton` → `enqueueTimerDelete(dropSingleton)`; `handoff` → `commitClockAt(handoff.running, handoff.endedAt)` (both fire-and-forget) |
 | `commitClockAt(running, endedAt, { fromFields = false })` | async | under 1000 ms → return; tracker = current(running.trackerUri); none → `fromFields && !_deletedTrackers.has(uri)` → `commitClockFromFields`, else return; a session from the same `startedAt` already on the tracker → return; else `addTimeEntry(tracker, {startedAt, endedAt, category, note}, { evenIfClosed: true, evenIfArchived: true })` (an archived tracker takes it too: the time was spent, and no clock is left to unarchive and stop) |
 | `commitClockFromFields(running, endedAt)` | async | a session for a clock whose tracker this store can't see, from the singleton's own fields: `{ $type: entry, tracker, trackerKind: 'time', date: todayLocalDate(start), value: round((end - start)/1000), startedAt, endedAt, visibility: 'unlisted', createdAt: now, choice?, note? }` at a fresh TID, `enqueuePut(…, null, { evenIfClosed: true })`. Visibility isn't known here, so it is off your profile, the narrower |
-| `mergeSpaceData(base, read, early, startedAt)` | async `→ { trackers, entriesByTracker, folders, challenges, participations, partial, entriesRead, entriesCut, unread, spaceKey }` | §2.10 |
+| `mergeSpaceData(base, read, early, startedAt)` | async `→ { trackers, entriesByTracker, folders, challenges, participations, partial, listsUnsure, entriesRead, entriesCut, unread, spaceKey }` | §2.10 |
 | `withHeldSpaceRecords(base)` | | base + every space record already in state (trackers re-sorted byNewest; entries for space-URI trackers copied over) |
 | `markHeld(list, slice)` / `withHeldMarks(slices)` / `refreshHeldMarks()` / `heldCodeFor(space)` | | §2.10 "Held marks" |
 | `holdSpaceMerge()` | `→ { release() }` | `_spaceMergeAhead++`; `release` (idempotent) decrements, floor 0 |
@@ -499,7 +500,7 @@ still `idle`.
 | `refuseClosedGroup(space)` | private `→ bool` | `code = space ? isSpaceClosed(space) : null`; none → false; toast `closedWords(code)` (`'error'`) unless one went in the last 2 s (a burst says it once); `_closedToastAt = now`; true |
 | `spaceOfTarget(target)` | private | a string → `spaceOfUri`, else `spaceOf(record)`; `\|\| null` |
 | `closedRefusal(target)` | private `→ CLOSED_REFUSAL \| null` | `refuseClosedGroup(spaceOfTarget(target)) ? CLOSED_REFUSAL : null` |
-| `refuseUnofferedGroup(space)` | private `→ bool` | a new tracker (`createTracker`, so `copyTracker` and `joinChallengeByClone` too) into a group on a group host (`groupKindOf(space) === 'hosted'`) that `spaceStore#writableGroups` doesn't offer (it offers one only once the host's row says the app is added and the group kept private, not switched off, not closed to you and covered by this sign-in, `spaceStore.js:506-514`): toast `newTrackerGroupWords(groupRowFor(space))` (`'error'`), true; any other space, or a hosted group it offers, false. What you already keep there stays writable (a member may write, E9) |
+| `refuseUnofferedGroup(space)` | private `→ bool` | a new tracker (`createTracker`, so `copyTracker` and `joinChallengeByClone` too) into a group on a group host (`groupKindOf(space) === 'hosted'`) that `spaceStore#writableGroups` doesn't offer (it offers one only once the host's row says the app is added and the group kept private, not switched off, not closed to you and covered by this sign-in, `spaceStore.js:506-514`): toast `newTrackerGroupWords(groupRowFor(space), groupOfferWhy(space))` (`'error'`; `spaceStore#groupOfferWhy` gives `{ gate: spaceGate(state), covered: spaceTypeCovered(type) }`, so a group left out only because private spaces don't work here or the sign-in doesn't cover `hostedGroup` says that, final sweep S3), true; any other space, or a hosted group it offers, false. What you already keep there stays writable (a member may write, E9) |
 | `askClosedCode(space)` / `noteClosedCode(space, code)` | private | §2.10 |
 | `forgetSpaceRecords(space, before = now)` | exported async `→ n` | §2.10 "Delete what I wrote" |
 
@@ -817,7 +818,7 @@ and `setShowStreak` rows refuse through `savePreferences`.
 |---|---|
 | `isFollowing(did)` / `isLiked(uri)` / `isBlocked(did)` | membership by `value.subject` |
 | `blockedDids()` | `blocks.map(b => b.value?.subject).filter(Boolean)` |
-| `ownBlockRead()` (`hooks/useOwnRecords.js`, beside `ownRecordsNow()`) | `{ blockedDids: blockedDids(), localOutgoing: ownRecordsNow() === 'known' }`, where `ownRecordsNow()` = `ownRecordsState(getTrackerState(), getSync().online)` (05 §2.5.8): what every AppView read that leaves blocked accounts out takes (03 §2.8.7, blocks fail closed). Until the store's list is the whole of your blocks, the AppView's rows of who you blocked count too |
+| `ownBlockRead()` (`hooks/useOwnRecords.js`, beside `ownRecordsNow()`) | `{ blockedDids: blockedDids(), localOutgoing: ownRecordsNow() === 'known' }`, where `ownRecordsNow({ spaces = false } = {})` = `ownRecordsState(getTrackerState(), getSync().online, { spaces })` (05 §2.5.8; blocks are never in a space, so this asks without `spaces`): what every AppView read that leaves blocked accounts out takes (03 §2.8.7, blocks fail closed). Until the store's list is the whole of your blocks, the AppView's rows of who you blocked count too |
 | `getDefaultEngagement()` | `preferences.value.defaultEngagement \|\| 'everyone'` |
 | `getDefaultVisibility()` | `preferences.value.defaultVisibility === 'public' ? 'public' : 'unlisted'` |
 | `getShowStreak()` | `preferences.value.showStreak === true` |
@@ -982,6 +983,7 @@ group the host lists you in (`h.listed`) where you hold nothing yet.
 | `spaceWriteState` | `(uri) → 'open'\|'closed'\|'held'\|'unread'` | closed → `'closed'`; not a group, or your own group → `'open'`; `spaceReads` `'open'` → open; `'scope'`/`'unsupported'` → `'held'`; else `'unread'` |
 | `confirmSpace` | `(uri) → Promise<'open' \| code \| null>` | §2.23 |
 | `writableGroups` / `useWritableGroups` | `(s = state) → row[]` | the places you can put data: unsupported → []; never a closed group; own rows that are `mine \|\| joined` (and the group type covered); hosted rows `added && private && !deactivated && vouched !== false` (and the hosted type covered) |
+| `groupOfferWhy` | `(uri, s = state) → { gate, covered }` | what, beyond its own row, keeps a group out of `writableGroups`: `gate` = `spacesView#spaceGate(s)`, `covered` = `spaceTypeCovered(parseSpaceUri(uri)?.type)` (`spaceStore.js:524-526`). The tracker store's `refuseUnofferedGroup` toast, the join sheet's `joinCopyLockOf` and More's `duplicateLockOf` all pass it to `groups.js#newTrackerGroupWords` / `newTrackerGroupCode`, so the three say the same (final sweep S3) |
 | `holdSpacesUntil` | `(answered)` | the boot hold (§1.3 `holdLoadsUntil` passes it on) |
 | `initSpaces` | `async (client, did)` | needs `client.agent` and did; sets oauthClient/agent/did; same DID → return; `loadedFor = did`; cache → `listed`, `hostedByDid`, `stuck`, `set({ supported, capabilities, personal, labelsBySpace (strings only), refusedBySpace (group URIs and REFUSAL_CODES only), lookup, status: supported ? 'ready' : 'unsupported' })`, rows; no cache → `set({ status: 'checking', capabilities, lookup })`; `await refreshSpaces()` |
 | `resetSpaces` | `({ forgetCache = false })` | forget the cache when asked; `gen++`; clear every private field and in-flight map; `spaces.resetSupportCache(was)`; state back to the idle defaults (all of the table above) |
@@ -1441,7 +1443,7 @@ try:
   publicWhole = !partial
   spaceReads = Map()
   spaceHold.release()                            // from here the merge reads the space state as it is now
-  { partial: spacePartial, entriesRead, entriesCut, unread, spaceKey, ...merged } =
+  { partial: spacePartial, listsUnsure, entriesRead, entriesCut, unread, spaceKey, ...merged } =
      await mergeSpaceData({ trackers, entriesByTracker, folders, challenges, participations }, spaceReads, earlyBundles, startedAt)
   if spacePartial: partial = true
   queuedOps = await outbox.getOps(did) (errors → [])
@@ -1463,8 +1465,9 @@ try:
   timerConflicts = conflictsOf(slices.entriesByTracker)
   known ∪= confirmed
   _spaceTrackerReads = spaceReads
+  spacesBehind = state.spacesBehind && spaceKey == _lastSpaceKey && !listsUnsure ? null : state.spacesBehind   // it merged the set the spaces store names now, its challenge and participation listings read (S6)
   set({ status: 'ready', ...slices, runningTimer: clock.running, timerConflicts,
-        loadedAt: partial ? state.loadedAt : Date.now(), settledAt: Date.now(), error: null })
+        loadedAt: partial ? state.loadedAt : Date.now(), settledAt: Date.now(), spacesBehind, error: null })
   _snapHorizon = null
   read = ['public', ...entriesRead]                        // public entries always read whole here (a failure fails the load)
   entriesReadFor(read); sweepOrphans(read)
@@ -1485,6 +1488,7 @@ finally:
   if retry && gen == sessionGen:
     retries = max(0, retries - 1); if retries == 0 && retrying: set({ retrying: false })
   if gen == sessionGen: loadPendingSpaces()
+  if gen == sessionGen && state.spacesBehind == 'wait' && !activeLoads.size: set({ spacesBehind: 'failed' })   // no load left to merge it
 ```
 
 **The head gate** (`repoHead`, `lookUpRepoPds`). The repo's head
@@ -2010,7 +2014,7 @@ if unknown:      return { ...withHeldSpaceRecords(base), entriesRead: [], unread
 if !st.supported: return { ...withHeldSpaceRecords(base), entriesRead: [], unread: Map(), spaceKey: key } // a definite no: kept, marked held
 uris = allSpaceUris(); none → { ...base, entriesRead: [], unread: Map(), spaceKey: key }
 bundles = await all(uris.map(u => !typeCovered(u) ? uncoveredBundle(u) : early.get(u) || loadSpaceBundle(agent, did, u)))
-   (a throw, which loadSpaceBundle never does: everything kept, partial, every collection unread)
+   (a throw, which loadSpaceBundle never does: everything kept, partial, listsUnsure, every collection unread)
 for b in bundles:
   if _clearedAt[b.space] > startedAt: continue                  // cleared here after this load began
   failed = Set(b.failed); why = b.failedWhy; cut = Set(b.truncated)
@@ -2020,7 +2024,10 @@ for b in bundles:
   named = the first CLOSED_SPACE_CODE among b.failedCode[c] for c in definite
   named → noteClosedCode(b.space, named); else definite → askClosedCode(b.space); else _closedAsked.delete(b.space)
   holding = cut ∪ failed                                         // not read whole: keep what the store holds
-  unsure = !b.uncovered && some c in holding: cut.has(c) || why[c] != 'definite' || !settled
+  unsureOf(c) = !b.uncovered && holding.has(c) && (cut.has(c) || why[c] != 'definite' || !settled)
+  unsure = some c in holding: unsureOf(c)
+  listUnsure(c) = !b.uncovered && holding.has(c) && (cut.has(c) || why[c] != 'definite')   // a refusal for good is an answer here
+  if listUnsure(challenge) || listUnsure(challengeParticipant): listsUnsure = true   // a list of yours there isn't whole (spacesBehind, S6)
   held(list, collectionOf, readList) = list.filter(r => spaceOf(r) == b.space && holding.has(collectionOf(r)) && r.uri ∉ readList uris)
   read?.set(b.space, SPACE_TRACKER_COLLECTIONS − failed − cut)
   if holding.size: if unsure: partial = true; unread.set(b.space, holding)
@@ -2033,7 +2040,7 @@ for b in bundles:
   if !failed.has(entry): entriesRead.push(b.space)
   copy every b.entriesByTracker list (overwrites)
 trackers.sort(byNewest)
-return { trackers, entriesByTracker, folders, challenges, participations, partial, entriesRead, entriesCut, unread, spaceKey: key }
+return { trackers, entriesByTracker, folders, challenges, participations, partial, listsUnsure, entriesRead, entriesCut, unread, spaceKey: key }
 ```
 
 The rules this encodes:
@@ -2163,9 +2170,24 @@ if st.status == 'checking': return
 key = spaceKey(st); if key == _lastSpaceKey: return
 first = _lastSpaceKey === null; _lastSpaceKey = key
 if first && !allSpaceUris().length: return     // the running load covers it
+if state.loadedAt && key != _appliedSpaceKey && online: set({ spacesBehind: 'wait' })   // the lists stand for the old set (S6)
 if _spaceMergeAhead > 0: _pendingSpaceKey = key; return     // a load on its way folds it in (§2.5)
 load()
 ```
+
+`spacesBehind` (final sweep S6, architecture rule 9): after a whole load, a
+new space set (your groups' first listing, a group joined) is merged by the
+load it starts, which runs with `status 'ready'` and the old `loadedAt`. Until
+it lands, the store's challenges and participations stand for the old set, so
+`OwnRecords.state(_:online:spaces: true)` (05 §2.5.8) waits rather than read
+a challenge of yours in that group as none. Offline no load runs and the
+snapshot stands, so nothing is marked. A load that merged the current key
+clears it, unless a challenge or participation listing in some space came
+back cut short or failed for now (mergeSpaceData's `listsUnsure`: such a
+group holds none of yours yet; a refusal for good, a group closed to you, is
+an answer and doesn't hold it); one that settles with no load left in flight and the key still
+unmerged turns it `'failed'` (Try again loads, and a load that merges it
+clears it).
 
 - **Leak-rule refusals** (toasts, `'error'`, words by place, §1.1
   `LEAK_REFUSED`): `reachableMembers` (folder), widget create/update, linked
@@ -2776,7 +2798,7 @@ set({ referral: { uri, cid: null, rkey: 'self', value: record } }); persist(); p
 | outbox write failed | `Couldn’t queue an offline change.` | error |
 | outbox not durable, once a session | `This browser won’t let the app keep changes offline. Keep it open until they’ve synced.` (iOS words: §3.5) | info, 8000 |
 | a write into a group closed to you (`closedWords(code)`, at most once per 2 s) | `This group isn’t open to you. That change wasn’t saved.` (`not-member`); `[App name] isn’t open to this group’s members right now. That change wasn’t saved.` (`closed-to-members`); `This group was deleted. That change wasn’t saved.` (`deleted`); `This group is switched off. That change wasn’t saved.` (`deactivated`); `This group is on a server [App name] doesn’t know. That change wasn’t saved.` (`unknown-host`); `This group isn’t open to you right now. That change wasn’t saved.` (`app-refused`, `version`: `groupRefusedWords` has none) | error |
-| a new tracker in a group host's group not offered for new data (`refuseUnofferedGroup`: `utils/groups.js#newTrackerGroupWords(row)`) | `This group is open to anyone, so a new tracker can’t go in it.` (`row.open`); `This group hasn’t added [App name] yet, so a new tracker can’t go in it.` (`row.known && !row.added`); `This group hasn’t loaded, so a new tracker can’t go in it.` (otherwise) | error |
+| a new tracker in a group host's group not offered for new data (`refuseUnofferedGroup`: `utils/groups.js#newTrackerGroupWords(row, groupOfferWhy(space))`, by `newTrackerGroupCode`, first match) | `This group is open to anyone, so a new tracker can’t go in it.` (`row.open`); `This group hasn’t added [App name] yet, so a new tracker can’t go in it.` (`row.known && !row.added`); where private spaces don't work here (`gate` off): `Your sign-in doesn’t cover groups yet, so a new tracker can’t go in this one. Sign out and back in to use them.` (`not-granted`, `scope`), `Couldn’t check whether groups work here, so a new tracker can’t go in this one.` (the check had no answer), `Groups aren’t available here yet, so a new tracker can’t go in this one.` (any other reason); `Your sign-in doesn’t cover groups on other servers, so a new tracker can’t go in this one.` (this sign-in doesn't cover `hostedGroup`); `This group hasn’t loaded, so a new tracker can’t go in it.` (otherwise) | error |
 | a day the store hasn't read | `That day hasn’t loaded yet. Try again in a moment.` | info |
 | clock: another device stopped it (`timerFlushed`) | `This clock was stopped on another device.` | info, 4000 |
 | clock: another tab stopped it (web only) | `This clock was stopped in another tab.` | info, 4000 |
@@ -3371,6 +3393,8 @@ public final class TrackerStore {
   public private(set) var checkinRecords: [RepoRecord] = []
   public private(set) var loadedAt: Date?
   public private(set) var settledAt: Date?
+  public enum SpacesBehind: String, Sendable { case wait, failed }
+  public private(set) var spacesBehind: SpacesBehind? = nil      // §1.2, §2.10's subscribeSpaces handler (final sweep S6); never in the snapshot
   public private(set) var error: String?
   public private(set) var retrying = false                     // a load from .error is running (§2.5)
   public private(set) var refused: [String] = []               // tracker URIs whose put was refused for good (§2.4)
@@ -3562,6 +3586,7 @@ public final class TrackerStore {
   public func isBlocked(_ did: String) -> Bool
   public var blockedDids: [String] { get }
   public var ownRecordsState: OwnRecordsState { get }             // ownRecordsNow(): OwnRecords.state(self, online: sync.online) (05 §2.5.8)
+  public var ownSpaceRecordsState: OwnRecordsState { get }        // ownRecordsNow({ spaces: true }): your challenges and participations, waiting on spacesBehind
   public var ownBlockRead: (blockedDids: [String], localOutgoing: Bool) { get }   // ownBlockRead(): localOutgoing = ownRecordsState == .known
   public var hasAccount: Bool { get }                              // !noAccount(): a DID is bound (§1.3)
   public var defaultEngagement: String { get }
@@ -3762,8 +3787,9 @@ filtered to `SingletonSlice` raw values. `cutScopes` keeps only space URIs;
 `trimmedBefore` makes `_trimmed` (§1.3). Each row's `held` (01 §1.4) is
 decoded as is, then `markHeld` keeps only a closed code until the spaces
 store has painted its cache. `timerConflicts` is recomputed, never stored;
-`status`, `loadedAt`, `settledAt`, `pendingReferrer`, `retrying`, `refused`
-and `connectionNotes` are never stored (a refusal is this session's only).
+`status`, `loadedAt`, `settledAt`, `spacesBehind`, `pendingReferrer`,
+`retrying`, `refused` and `connectionNotes` are never stored (a refusal is
+this session's only).
 
 Write policy (§2.5 "The snapshot"): `persist()` arms a 400 ms timer; the write
 (`writeSnapshot`) encodes on the main actor and stores on a background `actor
@@ -4014,6 +4040,10 @@ public protocol SpaceStoreServices: Sendable {
   public func writeState(_ uri: String) -> WriteState                               // spaceWriteState
   public func confirm(_ uri: String) async -> String?                               // confirmSpace: "open", a code, nil = no answer
   public var writableGroups: [GroupRow] { get }
+  /// groupOfferWhy: what beyond its own row keeps a group out of writableGroups, for 06's
+  /// Groups.newTrackerGroupWords: the gate (SpacesView.spaceGate over gateInput) and whether
+  /// this sign-in covers its space type. The store's refusal, the join sheet and Duplicate ask it.
+  public func groupOfferWhy(_ uri: String) -> (gate: SpaceGate, covered: Bool)
   @discardableResult public func refreshHosted(force: Bool = false) async -> HostedState
   @discardableResult public func refreshHostedGroup(_ uri: String) async -> HostedGroupPart?   // mergeHostedView's part, roster left out
   public func setHostedLookup(_ on: Bool) async                                     // lookUpHostedGroups = setHostedLookup(true)
@@ -4041,7 +4071,7 @@ public struct HostedPart: Sendable, Hashable {                                  
   public var isPrivate: Bool; public var isOpen: Bool                               // JS `private`, `open` (00 §5)
   public var access: HostedAccess?; public var memberCount: Int?; public var deactivated: Bool; public var vouched: Bool?
   public var known: Bool                                                            // the host has answered for it (detail == .ready)
-  public var hostRefused: String?                                                   // the host's refusal for it (unknown-host)
+  public var hostRefused: String?                                                   // the host's refusal code (h.refused, spaceStore.js:298, as unknown-host); nil when none, as 06's GroupRowView
 }
 // The cache (`hostedByDid`, kv) keeps 03's HostedGroupPart per group DID, with its `listed` and `detail`;
 // hostedRow builds HostedPart from that part, `stuck` and this session's word. 06's GroupRowView (the flattened
@@ -4726,7 +4756,7 @@ three space types.
     snapshot (`.ready`) nothing is published early; a reset before the read
     lands → nothing published.
 
-### 5.18b Store hardening and spaces (`scripts/check-store.mjs`, 261 checks)
+### 5.18b Store hardening and spaces (`scripts/check-store.mjs`, 278 checks)
 
 `check-store.mjs` runs the real store and outbox against a fake PDS, fake
 IndexedDB and fake spaces store (`TZ=Europe/London`); its groups are this
@@ -4779,6 +4809,8 @@ tests over `FakeStoreServices` and `MemoryOutboxLog`.
 | spacewords-1 | the store's refusals call a group a group and a space a space (`leakWords` by place, §1.1): a like, a reply, a chart, a folder and a check-in on a tracker in a group this app made say `a private group` (`Trackers in a private group can’t be added to a dashboard yet.`), in an Open Social group `a group`, in your own space `your private space` |
 | spacewords-2 | a link refusal is worded by the project's own place: a project in a group says `A project can only link to a private tracker kept in the same group.` whatever it tried to link, one in your own space `… in the same space.` |
 | newgroup-1 | `writableGroups` offers a group host's private group only; a new tracker, a Duplicate and a challenge's clone into one opened to anyone, one that hasn't added the app or one whose row isn't known resolve `nil` with `newTrackerGroupWords`' toast (`This group is open to anyone, so a new tracker can’t go in it.`, …) and nothing new shows there |
+| spaces-behind-1 | after a whole load, a group the space set gains is merged by a slow load: meanwhile `status` is `ready` with the old `loadedAt` and `spacesBehind` `'wait'`; `ownRecordsState(…, { spaces: true })` is `wait` (never "No challenges yet"), `known` without `spaces`, `offline` offline; once the load lands, `known` with the group's challenge in the store; a merge load that fails with no load left → `'failed'`, and Try again (`refresh`) brings `known`; signed out, nothing behind (final sweep S6) |
+| spaces-behind-2 | after a whole load, a group the space set gains whose listings fail for now (502): the merge load lands without its challenge, `listsUnsure` keeps `spacesBehind`, and with no load left it is `'failed'`, so `ownRecordsState(…, { spaces: true })` is `failed` (never "No challenges yet", never Join again on a challenge you joined there), `known` without `spaces`; a `refresh` that reads the group brings `known` with its challenge; a new group refused for good (`SpaceNotFound`) leaves it `known` (final sweep verify, S6) |
 | copy | no store string contains an em dash |
 
 ### 5.19 Singletons
@@ -5225,8 +5257,10 @@ Changed:
 
 ### 2026-11-01: final cross-check against 00, 01 and 03, and the last code round
 
-Against `ce418d1` and the last code round's working tree (wave 6e), which
-changed `trackerStore.js` in two places this file quotes. Changed:
+Against `ce418d1` and the last code round's working tree (wave 6e, since
+committed as `a1a2ca3`; the `trackerStore.js` line numbers below are
+`a1a2ca3`'s), which changed `trackerStore.js` in two places this file
+quotes. Changed:
 
 1. §1.1 `privatePlace` and the leak words: places now come from
    `utils/groups.js#placesWords` with the store's DID ("your private space",
@@ -5257,3 +5291,23 @@ changed `trackerStore.js` in two places this file quotes. Changed:
 6. §3.9's early sign-in names `StoreSignOut` (00 C-47).
 7. §5.18b: `check-store.mjs` now runs 261 checks, 261 passed (run here);
    wave 6b's E1 and E2 are described as landed (1781e0f).
+
+### 2026-11-01: final sweep (working tree over `a1a2ca3`)
+
+Against the final code sweep's working tree over `a1a2ca3` (S1 to S8, uncommitted when read on 2026-11-01; its line numbers are cited as that tree has them). Changed:
+
+1. §1.2, §2.5's load, §2.10's `subscribeSpaces` handler and §3.4: the new
+   `spacesBehind` (`'wait'` while a load merges a space set the last whole
+   load didn't, `'failed'` once none is left to; never in the snapshot) and
+   `ownSpaceRecordsState` (S6).
+2. §1.5, §1.17's export table, §2.21 and §3.8: `spaceStore#groupOfferWhy`
+   and `refuseUnofferedGroup`'s toast over it, with the four new lines (S3).
+3. §3.8: `HostedPart.hostRefused` already was `String?`, as 06's
+   `GroupRowView`; its comment now says what it carries.
+4. §5.18b: `check-store.mjs` runs 278 checks, 278 passed (run here,
+   `TZ=UTC`), with the new `spaces-behind-1` and `spaces-behind-2`.
+5. §1.2, §2.5's load, §2.10's merge and §5.18b (the final sweep's
+   verifier): `spacesBehind` clears only once the merge read every
+   challenge and participation listing in the set, or had one refused for
+   good (mergeSpaceData's `listsUnsure`); a group whose listing failed for
+   now, or was cut short, keeps it waiting, then `'failed'`.

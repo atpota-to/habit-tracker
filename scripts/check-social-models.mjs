@@ -835,6 +835,20 @@ group('ownRecords · an empty list is none only once the store has read it', () 
   ok(ownRecordsState({ status: 'ready', loadedAt: null, settledAt: null }, false) === 'known', 'a snapshot offline with no load yet stands (offline first)')
   ok(ownRecordsState({ status: 'ready', loadedAt: null, settledAt: 5 }, true) === 'failed' && ownRecordsState({ status: 'ready', loadedAt: null, settledAt: 5 }, false) === 'offline', 'a partial load proves nothing')
   ok(ownRecordsState({ status: 'ready', loadedAt: 3, settledAt: 5 }, false) === 'known', 'a later partial load keeps a complete one')
+  // Final sweep S6: a space set the last whole load didn't merge (trackerStore's spacesBehind).
+  const behind = (b) => ({ status: 'ready', loadedAt: 3, settledAt: 5, spacesBehind: b })
+  ok(ownRecordsState(behind('wait'), true, { spaces: true }) === 'wait', 'the lists that hold space records wait for the load merging a new set')
+  ok(ownRecordsState(behind('failed'), true, { spaces: true }) === 'failed', 'and say they didn’t load once no load is left to merge it')
+  ok(ownRecordsState(behind('wait'), false, { spaces: true }) === 'offline', 'offline meanwhile')
+  ok(ownRecordsState(behind('wait'), true) === 'known' && ownRecordsState(behind('failed'), true) === 'known', 'follows and blocks, never in a space, stay known')
+  ok(ownRecordsState(behind(null), true, { spaces: true }) === 'known', 'nothing behind: known')
+  ok(ownRecordsState({ status: 'ready', loadedAt: null, settledAt: null, spacesBehind: 'wait' }, true, { spaces: true }) === 'wait', 'no whole load yet: as before')
+  {
+    const read = (f) => fs.readFileSync(new URL(`../${f}`, import.meta.url), 'utf8')
+    ok(/const own = useOwnRecords\(\{ spaces: true \}\)/.test(read('src/screens/groups/Groups.jsx')), 'Your challenges asks with spaces')
+    ok(/const own = useOwnRecords\(\{ spaces: true \}\)/.test(read('src/screens/challenge/Challenge.jsx')), 'a challenge’s Join asks with spaces')
+    ok(/const ownState = useOwnRecords\(\{ spaces: true \}\)/.test(read('src/hooks/useFriendsGroups.js')), 'the Friends groups strip asks with spaces')
+  }
 })
 
 /* ==========================================================================

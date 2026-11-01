@@ -84,7 +84,8 @@ export function useFriendsGroups(now = new Date()) {
     }
   })
 
-  const ownState = useOwnRecords()
+  // Your challenges in your groups too (useOwnRecords' `spaces`).
+  const ownState = useOwnRecords({ spaces: true })
   const featured = useFeaturedChallenge(entries, now, { active: ownState === 'known' })
   return { entries, groups, featured: ownState === 'known' ? featured : null, own: ownState }
 }

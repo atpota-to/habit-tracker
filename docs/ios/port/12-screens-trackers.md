@@ -1091,10 +1091,11 @@ applies:
   sign-in that doesn't cover them yet (`not-granted`, `scope`) → `This
   tracker can’t be opened here` / `It’s kept in your private space. Sign out
   and back in to open it.` (`It’s kept in a private group. Sign out and back
-  in to open it.` in a group); any other no (`env-off`, `refused`, `pds`) →
+  in to open it.` in a group this app made, `It’s kept in a group. …` in an
+  Open Social group); any other no (`env-off`, `refused`, `pds`) →
   `This tracker can’t be opened here` / `It’s kept in your private space,
   and private spaces aren’t available on this account.` (`… in a private
-  group, …`);
+  group, …`, or `… in a group, …` in an Open Social group);
 - the check had no answer → `Couldn’t check whether private spaces work
   here` (`Couldn’t check whether groups work here` in a group) / the gate's
   line, with `Check again`;
@@ -1106,8 +1107,8 @@ applies:
   that listing is out → wait; offline → `This tracker needs a connection` /
   `It’s kept in your private space. Opening it needs a connection.`; else →
   `This tracker didn’t load` / `It’s kept in your private space, and it
-  couldn’t be read just now. Try again later.` (`… in a private group, …`)
-  with Try again;
+  couldn’t be read just now. Try again later.` (`… in a private group, …`,
+  `… in a group, …` in an Open Social group) with Try again;
 - otherwise nil: it was read, so gone is gone.
 
 Drawn as `MissingRecordView` (live): the didn't-load case `why: .failed`
@@ -2023,11 +2024,16 @@ signed out, for every tracker (§9.4). Read only, with **Track this too**
   Try again → `retry()`) for `error` and `partial`, else `.gone`; titles
   `This tracker needs a connection`, `This tracker didn’t load`, and for
   `.gone` `This tracker can’t be shown`. The message is
-  `SpacesView.remoteSpaceWhy(reason, group:)`, where `group` is whether the
-  space is a group (either kind; a group is never called a space): the
-  place reads `a private group` in a group, else `a private space`:
+  `SpacesView.remoteSpaceWhy(reason, group:)`, where `group` is the
+  space's group kind (`GroupKind?`, `RemoteTracker.jsx:192`; a group is
+  never called a space): the place reads `a private group` in a group this
+  app made, `a group` in an Open Social group (its admins decide who reads
+  it; final sweep S2), else `a private space`. The table shows a group this
+  app made; in an Open Social group each `a private group` reads `a group`
+  (`It’s kept in a group, and only its members can open it. This account
+  isn’t one of them.`):
 
-  | Reason | Message (in a group) |
+  | Reason | Message (in a group this app made) |
   |---|---|
   | `unsupported` | `It’s kept in a private group, and private spaces aren’t available on this account.` |
   | `personal` | `It’s kept in someone’s own private space, which only they can open.` |
@@ -2129,7 +2135,8 @@ same page. The store is never asked; nothing here writes.
   - no block applies (no viewer: the blocked-by read is known at once);
   - a tracker in a space can't be read without a session: §9.2's `.gone`
     card, `This tracker can’t be shown` / `It’s kept in a private group,
-    which only its members can open once signed in.` (`signedout`).
+    which only its members can open once signed in.` (`signedout`; `It’s
+    kept in a group, …` in an Open Social group, by the group's kind).
 - **Back** (file 11 §2.15's `PublicBack`): the parent is `{ path:
   profilePath(owner), label: "Profile" }` (the link's actor while the handle
   resolves), so pushed, it pops, and opened cold the stack is built as
@@ -2295,13 +2302,15 @@ In order:
      amount|A rating|Time spent|A line|A page|Pick a word|A form|A game|
      Counted from another app}` with, when connected, the lock line
      `Disconnect it under From another app to log it by hand.`, or, when
-     logged, `Fixed once you log: {n} entr{y|ies} already use it. Duplicate
-     the tracker to start fresh.`, without its last sentence where Duplicate
-     makes no copy (`TrackerSettings.lockNote(count, canCopy:)`, 05; the
-     page passes `canCopy` = no `duplicateLockOf(tracker, spaces)`, More's
-     test over 06's `copyLockOf`: a group closed to you, or an Open Social
-     group opened to anyone; wave 6e L3, uncommitted when read on
-     2026-11-01) (lock icon 14, 13/18 at 600 `ink3`).
+     logged, `Fixed once you log: 1 entry already uses it. Duplicate the
+     tracker to start fresh.` / `Fixed once you log: {n} entries already use
+     it. Duplicate the tracker to start fresh.`, without its last sentence
+     where Duplicate makes no copy (`TrackerSettings.lockNote(count,
+     canCopy:)`, 05; the page passes `canCopy` = no `duplicateLockOf(tracker,
+     spaces)`, More's test over 06's `copyLockOf`: a group closed to you, or
+     an Open Social group `writableGroups` doesn't offer; wave 6e L3,
+     `a1a2ca3`; the one-entry verb, final sweep S4) (lock icon 14, 13/18 at
+     600 `ink3`).
 2. **Unit and precision** (`UnitPrecision`; amount, count, from another
    app): `ConceptField(label: "Unit", maxLength: 16, placeholder: "km"
    (amount) / "glasses" (count) / the source's plural (another app))`
@@ -2776,12 +2785,29 @@ form keeps its draft only while on screen).
   space: spaceOf(t))` (`{name} copy`, the name held to 95 graphemes); toast
   `Made {Run copy}.`, its id kept for the copy's page (§7.10 the made
   toast); then replace this page with the copy's page. A copy is made where
-  its tracker is (the leak rule), so `SpacesView.copyLockOf(tracker, row)`
-  holds it: in a group closed to you (the lock above), or in a hosted group
-  its admins opened to anyone, which is never a place for new data (`Its
-  group is open to anyone, so a copy can’t be made there.`, `OPEN_GROUP_COPY`,
-  under Duplicate and Archive; Archive only edits what is there, so it stays
-  live there); held, a press toasts that line and copies nothing.
+  its tracker is (the leak rule), so `duplicateLockOf(tracker, spaces)`
+  (`MoreSection.jsx#duplicateLockOf`, a view-model helper here) holds it:
+  `SpacesView.copyLockOf(tracker, group: row, writable:, gate:, covered:)`
+  with `row` the group's `SpaceStore.groupRow(for:)`, `writable` true unless
+  the tracker is in an Open Social group `SpaceStore.writableGroups` doesn't
+  list, and, for an Open Social group, `SpaceStore.groupOfferWhy(space)`'s
+  `gate` and `covered`, as the store's `createTracker` asks before it makes
+  the copy. It holds in a group closed to you (the lock above), or in an
+  Open Social group that takes no new tracker, with the copy form of the
+  store's refusal under Duplicate and Archive (Archive only edits what is
+  there, so it stays live there): its admins opened it to anyone (`Its group
+  is open to anyone, so a copy can’t go in it.`, `OPEN_GROUP_COPY`), it
+  hasn't added the app (`Its group hasn’t added [App name] yet, so a copy
+  can’t go in it.`), its row hasn't come in (`Its group hasn’t loaded, so a
+  copy can’t go in it.`), private spaces don't work here (`Groups aren’t
+  available here yet, so a copy can’t go in its group.`; a sign-in from
+  before they were on, `Your sign-in doesn’t cover groups yet, so a copy
+  can’t go in its group. Sign out and back in to use them.`; no answer from
+  the check, `Couldn’t check whether groups work here, so a copy can’t go in
+  its group.`), or this sign-in doesn't cover groups on a group host (`Your
+  sign-in doesn’t cover groups on other servers, so a copy can’t go in its
+  group.`; 06 §2.8 `newTrackerGroupWords`, final sweep S3 and S7). Held, a
+  press toasts that line (info) and copies nothing.
 - `Archive` / `Unarchive` → `store.toggleArchive(t)`; toast `{name} is
   archived. Its history stays.` / `{name} is back in your trackers.`;
   archived adds `Archived: kept with its history, out of your lists and
@@ -2895,7 +2921,7 @@ starts at the first step still to do (`reachableStep`).
   space` (your own) / `A private group` (a group of either kind:
   `TrackerForm.stepValue('who', draft, visibility:, space: spaceKind)`,
   `spaceKind` `personal`, `own` or `hosted`, `NewTracker.jsx:180`, wave 6e,
-  uncommitted when read on 2026-11-01); to do: `Optional`, `Check-in and
+  `a1a2ca3`); to do: `Optional`, `Check-in and
   sharing`), done steps are buttons
   that go back to them; then the one-page link (on the one page the step
   list is not drawn, only `Go step by step`). The **form** (360 to 520
@@ -3078,11 +3104,13 @@ The iPad rail (and the settings rail): heading `How it will look`.
    `visibility` only when chosen (else the account default is stamped, D-6).
    The store refuses a new tracker (and so a copy, and a challenge's clone)
    into an Open Social group that `SpaceStore.writableGroups` doesn't offer
-   (opened to anyone, not added, or a row not known yet), with the toast
-   `Groups.newTrackerGroupWords(row)` and nil, writing nothing
-   (`trackerStore.js#refuseUnofferedGroup`, wave 6e L1, uncommitted when
-   read); New tracker never offers such a group, so the toast is a
-   backstop. A tracker you already keep there stays writable.
+   (opened to anyone, not added, a row not known yet, private spaces not
+   working here, or a sign-in that doesn't cover `hostedGroup`), with the
+   toast `Groups.newTrackerGroupWords(row, gate:, covered:)` over
+   `SpaceStore.groupOfferWhy(space)` and nil, writing nothing
+   (`trackerStore.js#refuseUnofferedGroup`, wave 6e L1 in `a1a2ca3`, its
+   reasons widened by the final sweep's S3; 02 §2.21 lists the lines); New
+   tracker never offers such a group, so the toast is a backstop. A tracker you already keep there stays writable.
    A connection then runs `backfillWithFeedback` (toast `Bringing in past
    history…`) or `refreshConnection`.
 5. Not in a space: folder memberships and a new folder; check-ins that ask
@@ -3320,7 +3348,7 @@ read from the source:
 | Folder name (`trackers/FolderTools.jsx`, module-private `MAX_NAME`) | 64 (trimmed, then cut to 64); a folder made from a tracker's settings or New tracker is clamped to 100 graphemes / 200 bytes instead |
 | `SECTION_IDS`, `SECTION_TITLES` (`settings/Sections.jsx`) | `details input goal checkins sharing connection more` → `Details`, `How you log it` (`Steps` for a project), `Goal`, `Check-ins`, `Sharing`, `From another app`, `More`; the Goal section's meta is `Optional` |
 | `SPACE_ONLY_YOU` (`settings/WhoFields.jsx`) | `Only you. It can’t be moved out later.` (the space card's words when your own space is the only one) |
-| `engagementSpaceReason(place)` (`settings/WhoFields.jsx`) | `` `A tracker in ${place \|\| SPACE_OR_GROUP} can’t be liked or replied to.` `` (`place`: `Groups.spacePlace` words); `ENGAGEMENT_SPACE_REASON` is it with no place: `A tracker in a private space or a private group can’t be liked or replied to.` |
+| `engagementSpaceReason(place)` (`settings/WhoFields.jsx`) | `` `A tracker in ${place \|\| SPACE_OR_GROUP} can’t be liked or replied to.` `` (`place`: `Groups.spacePlace` words); with no place, `A tracker in a private space or a private group can’t be liked or replied to.` New tracker's who step and the one-page form pass the place picked (`Steps.jsx:163`, `OnePage.jsx:50`) |
 | `NEW_AUTO_TRACKER_PATH` (`settings/ConnectionSection.jsx`) | `/trackers/new?kind=auto` → `FlowRoute.newTracker(step: .kind, kind: .auto)` |
 | `isMine(uri, did)` (`tracker/Tracker.jsx`) | `splitAtUri(uri)?.did == did` (both non-nil): your repo, so a missing tracker is "gone", not someone else's |
 | `GONE_TITLE`, `GONE_LINE`, `UNRESOLVED` (`tracker/Tracker.jsx`, module-private) | the §7.1 state words by `why`: titles `This tracker didn’t load`, `This tracker isn’t on this device yet`, `This tracker is gone`, `This tracker wasn’t saved`; lines (offline, gone, refused) and the unresolved handle's three cards, quoted in §7.1 |
@@ -3721,3 +3749,14 @@ Facts not exercised: no Swift compiled, no harness or check run. The
 `partial` line (`… not all of it could be read. …`, wave 6c G4) and More's
 Duplicate in an open group (G1) landed while this was written; the report
 says so.
+
+### 2026-11-01: final sweep (working tree over `a1a2ca3`)
+
+Against the final code sweep's working tree over `a1a2ca3` (S1 to S8, uncommitted when read on 2026-11-01; its line numbers are cited as that tree has them). Changed: the lock note's one-entry verb (`uses`, S4);
+More's Duplicate through `duplicateLockOf` with `writable`, `gate` and
+`covered`, and its six lines in one frame with the store's toast (S3, S7);
+`createTracker`'s refusal names the new reasons; `engagementSpaceReason`
+is the one form, its `ENGAGEMENT_SPACE_REASON` constant gone from the web
+(S8); `remoteSpaceWhy` and `ownSpaceRecordState` word an Open Social group
+`a group` (S2); the wave 6e notes name `a1a2ca3`. `check-trackers` (394) and
+`check-tracker-models` (927) pass on that tree. No Swift was compiled.

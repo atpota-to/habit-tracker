@@ -451,7 +451,7 @@ tracker `{ substrate, uri, rkey, space?, value }`; `e` = an entry
 | `trackerSubtitle` | `(tracker, entries, now, ctx, { offProfile = true, group = null }) → string` | the line under a Home row (a space tracker's word from `spacesView#spaceRowWord`) |
 | `newWeekReadings` | `({ trackers, entriesByTracker, config, now }) → row[]` | Monday's "A new week" |
 | `weekFigure` | `(tracker, entries, summary, win, now) → string` | the ledger's "This week" |
-| `spaceSentence` | `(items) → string` | a name, or `{ name, group, open }` per item: "Crew km is in a private group." |
+| `spaceSentence` | `(items) → string` | a name, or `{ name, kind, open }` per item (`kind` `groupKindOf`'s `'own'`, `'hosted'` or null): "Crew km is in a private group.", "Rides is in a group." |
 | `visibilitySentence` | `(rows) → string` | |
 | `weekLedger` | `({ trackers, entriesByTracker, config, order, pending, pendingWord, now, hrefFor }) → ledger` | the desktop week |
 | `NOT_COUNTED` | `'Not counted'` | a noted row's week column, and each of its days read aloud |
@@ -845,7 +845,7 @@ its "hasn’t counted your latest" branch (2.31.3).
 
 | Export | Signature | Purpose |
 |---|---|---|
-| `ownRecordsState` | `(store = {}, online = true) → 'known'\|'wait'\|'offline'\|'failed'` | how far the store's lists of your own social records (challenges made and joined, follows, blocks) can be read as the whole of them (section 2.5.8) |
+| `ownRecordsState` | `(store = {}, online = true, { spaces = false } = {}) → 'known'\|'wait'\|'offline'\|'failed'` | how far the store's lists of your own social records (challenges made and joined, follows, blocks) can be read as the whole of them; `spaces` true for the lists that hold records kept in spaces (section 2.5.8) |
 
 ### 1.37 `screens/tracker/settings/connectionNote.js`, `previewReadings.js`
 
@@ -1901,10 +1901,11 @@ different tracker reads fresh).
   `${plural(milestones.length, 'step', 'steps')}`; then `n` entries:
   `since ? `${plural(n, 'entry', 'entries')} since ${since}` : plural(...)`, or
   `'nothing logged yet'`; then `visibilityWords`. Joined `' · '`.
-- `lockNote(count, { canCopy = true } = {})`: `fixed = `Fixed once you log: ${plural(count, 'entry', 'entries')} already use it.``;
-  `canCopy ? `${fixed} Duplicate the tracker to start fresh.` : fixed`. The caller passes `canCopy: false` where
-  06's `copyLockOf(tracker, group)` holds (a group closed to you, or an Open Social group its admins opened to
-  anyone), where More's own line says why Duplicate makes no copy.
+- `lockNote(count, { canCopy = true } = {})`: `fixed = `Fixed once you log: ${plural(count, 'entry', 'entries')} already ${count === 1 ? 'uses' : 'use'} it.``
+  (the verb agrees with one entry since the final sweep's S4); `canCopy ? `${fixed} Duplicate the tracker to start
+  fresh.` : fixed`. The caller passes `canCopy: false` where 12's `duplicateLockOf` (06's `copyLockOf(tracker,
+  group, { writable, gate, covered })`) holds: a group closed to you, or an Open Social group `writableGroups`
+  doesn't offer; More's own line says why Duplicate makes no copy there.
 - `goalScaleOf(v, goal)`: field + key → that field's `scale || 0`; count or
   rollup → 0; else `v?.scale || 0`.
 - `goalMeasure(tracker, entries = [], goal = null)`:
@@ -2370,12 +2371,24 @@ code) and a decoding error → `.failed`; an HTTP status read as above;
 03's identity errors for an unknown account, method or PDS → `.missing`.
 
 ```
-ownRecordsState(store = {}, online = true):        // utils/ownRecords.js
+ownRecordsState(store = {}, online = true, { spaces = false } = {}):   // utils/ownRecords.js
   why = missingState(store, online)
-  why === 'gone' → 'known'
+  why === 'gone':
+    !spaces || !store.spacesBehind → 'known'
+    online === false → 'offline'
+    → store.spacesBehind === 'failed' ? 'failed' : 'wait'
   why === 'offline' && store.status === 'ready' && !store.settledAt → 'known'
   → why                                            // 'wait' | 'offline' | 'failed'
 ```
+
+`spaces` (final sweep S6) is for the lists that hold records kept in spaces,
+your challenges and participations: after a whole load the spaces store may
+name a set of spaces that load didn't merge (your groups' first listing, a
+group joined), and until the load folding it in lands (02's `spacesBehind`)
+a challenge of yours in one isn't read yet. Groups and challenges' Your
+challenges and its discovery, a challenge's page (Join, `placeUnknown`, the
+tracker gone) and the Friends strip ask with `spaces` (`useOwnRecords({
+spaces: true })`); follows and blocks are never in a space, so they don't.
 
 For the store's lists of your own social records (challenges made and
 joined, follows, blocks): `'known'` when a load this session came back
@@ -2390,8 +2403,9 @@ for your likes too (06 §2.10: `likeCountWithLocal`'s `known` is
 `ownRecordsState === 'known'`, as the web's `hooks/useThread.js` passes
 it), and 06's `cardGate` takes it as `own`. Swift: `TrackerPage`
 gets `MissingState` and `RemoteReadFailure` (String-raw enums, section
-3.4) and `OwnRecords.state(_:online:)` → `OwnRecordsState`; 02's
-`TrackerStore` exposes `status`, `loadedAt` and `settledAt` as they are.
+3.4) and `OwnRecords.state(_:online:spaces:)` (`spaces` defaulting to
+false) → `OwnRecordsState`; 02's `TrackerStore` exposes `status`,
+`loadedAt`, `settledAt` and `spacesBehind` as they are.
 
 ### 2.6 `trackerPageLog.js`
 
@@ -3185,16 +3199,21 @@ unit && /^\d+ days? at /.test(out) && out.endsWith(` ${unit}`) → out.slice(0, 
 ```
 
 - `spaceSentence(items)`: each item is a name (a tracker in your own private
-  space) or `{ name, group, open }` (`group` true for a tracker in a group of
-  either kind); `list = items mapped (string → { name, group: false })`,
-  keeping those with a `name` and not `open` (a group host's group its
-  admins opened to anyone isn't private, so it isn't named; its row says
-  `open to anyone`). None → `''`. `groups` = how many are in a group:
-  none → one `your private space`, many `your private space` (an account has
-  one private space, never "private spaces"); all → `a private group` /
-  `private groups`; some → many `your private space or a private group`.
-  One → `${name} is in ${one}.`; else `${n.length <= 3 ? listWords(n) : `${n.length} of these`} are in ${many}.`
-  The screen puts `SPACE_COPY.notEncrypted` after it.
+  space) or `{ name, kind, open }` (`kind` the group's kind, `groupKindOf`'s
+  `'own'` or `'hosted'`, null outside a group; since the final sweep's S2,
+  replacing a `group` flag); `list = items mapped (string → { name, kind:
+  null })`, keeping those with a `name` and not `open` (a group host's group
+  its admins opened to anyone isn't private, so it isn't named; its row says
+  `open to anyone`). None → `''`. `own`, `hosted` = how many are in a group
+  of each kind; `group = spacePlace(hosted ? 'hosted' : 'own')` (`a group`
+  once an Open Social group is among them, else `a private group`). No
+  group → one and many `spacePlace('personal')`, `your private space` (an
+  account has one private space, never "private spaces"); all in groups →
+  one `group`, many `groups` when any is an Open Social group, else
+  `private groups`; some → many `your private space or ${group}`. One →
+  `${name} is in ${one}.`; else `${n.length <= 3 ? listWords(n) : `${n.length} of these`} are in ${many}.`
+  A group is never called a space (06's `Groups.spacePlace`). The screen
+  puts `SPACE_COPY.notEncrypted` after it (`homeModel.js:873-888`).
 - `visibilitySentence(rows)`: `off` = names with `offProfile`; no rows →
   `''`; none off → `'All of these are public.'`; all off → one row ?
   `${off[0]} is off your profile.` : `'All of these are off your profile.'`;
@@ -4244,7 +4263,7 @@ byDate = recordLocalDate(oldest.value, connection?.dateField || 'createdAt')
   `connectionService.listForeignRecords` (03): `at` is `tidTime` of the last
   key read. `'9999-12-31'` is a day key no real day is after, so `date >
   floor` is false for every day. These are the store's inputs, not a
-  screen's (02 §2.11, `trackerStore.js:1734-1735`): the forward sync passes
+  screen's (02 §2.11, `trackerStore.js:1754-1755`): the forward sync passes
   `stopBefore = startOfLocalDay(connectedDate) - FORWARD_READ_MARGIN_MS`
   (none for a history read, a distinct count, or a source whose day isn't
   its key's, `!datedByKey(conn)`) to 03's
@@ -5151,8 +5170,9 @@ figure, with no note), so a count over the total says nothing; the old
   each: one → `your private space or a group`, several → `your private
   space or groups` (an Open Social group may be open to anyone, so not
   "private"). The sheet joins the two non-empty readings with a space;
-  `AgentSheet.jsx:76` passes the count today (2026-11-01, wave 6e
-  uncommitted).
+  `AgentSheet.jsx:76` passes the list
+  (`agentSpaceWords(spaceTrackersLeftOut(trackers))`, wave 6e L8 in
+  `a1a2ca3`), so the sheet names the places; no screen passes a count.
 - `updateCheckWords(found)`: true →
   `'A new version is ready. It opens the next time you come back to the app.'`;
   false → `'You have the latest version.'`; else
@@ -5686,7 +5706,7 @@ outputs.
 | `Util/Trackers/BoardGroups.swift` | `boardGroups.js`, `trackers.js` | `BoardGroups` (`checkinGroups`, `folderGroups`, `folderPickList`, `folderMembersToSave`, `moveMember(_:uri:dir:)`, `filterGroups`, `countTrackers`), `TrackerList` (`isSpaceDescriptor`, `trackerFolders`, `groupTracks`, `archivedTracks`, `matchesQuery`, `folderWords`), `BoardGroup`, `BoardGroupKind`, `BoardGroupState`, `TrackGroup`, `FolderWord` |
 | `Util/Trackers/BoardTiles.swift` | `boardTiles.js` | `BoardTiles` (`boardWeek`, `tileModel`, `rowReading`), `TileModel`, `TileKind`, `TileChart`, `TileAction`, `TileCompact` |
 | `Util/Trackers/TrackerPage.swift` | `trackerPage.js` | `TrackerPage` (every export), `VisibilityKind`, `VisibilityWords`, `AskedIn`, `ListWords`, `GoalScope`, `HeroModel`, `HeroProgress`, `MonthModel`, `StatRow`, `HistoryItem` (with `at`), `PageFoot`, `FootAction`, `FootActionKind`, `MissingState`, `RemoteReadFailure`, `LoadNotice` (`loadNotice`, `staleDefault`, from `screens/shared/LoadNotice.jsx`) |
-| `Util/Trackers/OwnRecords.swift` | `ownRecords.js` | `OwnRecords.state(_:online:)` (`ownRecordsState`) → `OwnRecordsState` |
+| `Util/Trackers/OwnRecords.swift` | `ownRecords.js` | `OwnRecords.state(_:online:spaces:)` (`ownRecordsState`; `spaces` false by default) → `OwnRecordsState` |
 | `Util/Trackers/TrackerPageLog.swift` | `trackerPageLog.js` | `TrackerPageLog`, `LogKind`, `DayChoice`, `AmountPlan`, `AmountMode`, `AmountPick`, `NumberWrite` (04 has a `Readings.NumberWrite`; this one is `TrackerPageLog.Write`, see 3.3), `PresetWrite`, `SheetHeading`, `PrivacySentence` (04 `CheckinFlow` has one: reuse it, `{ kind, text, open }`; `open` is false there) |
 | `Util/Trackers/TrackerGlyph.swift` | `trackerGlyph.js` | `TrackerGlyph` (`name(for:kind:)` = `glyphNameFor`, `emojiParts`, `glyphForEmoji`, `glyphForName`, `draftAsTracker`, `challengeAsTracker`, `colorId(of:)` = `colorIdOf`), `GlyphName` |
 | `Util/Trackers/OneTap.swift` | `oneTap.js` | `OneTap.action(for:entries:running:now:)` (11's name) → `OneTapAction?`, `OneTapKind` |
@@ -5700,7 +5720,7 @@ outputs.
 | `Util/Forms/TrackerForm.swift` | `trackerForm.js` | `TrackerForm` (every export), `KindID`, `KindDef`, `NoteStyle`, `NumberInputDef`, `PrecisionOption`, `FormStep`, `RemovedParts`, `PreviewModel` (`card`, `row`, `tile`), `AutoPreviewTile`, `VisibilityChoice`, `Locks`, `CheckinMembership` |
 | `Util/Forms/TrackerSettings.swift` | `trackerSettings.js` | `TrackerSettings` (every export), `GoalMeasure`, `GoalPeriodSummary`, `GoalPeriodBar`, `CategoryRows`, `CategoryRow`, `ConfigLine` |
 | `Util/Forms/Spec.swift` | `spec.js` | `Spec` (`serialize`, `items`, `parse`, `verdict`; 22 calls `Spec.parse`), `SpecItem`, `SpecParse` (`ok`, `errors`, `value`), `SpecValue`, `SpecVerdict` |
-| `Util/Home/HomeModel.swift` | `homeModel.js` | `HomeModel` (every export: `trackerSubtitle(…, offProfile:group:)` with 06's `GroupRowView`, `spaceSentence(_ items: [SpaceSentenceItem])`, `notedLedger(_:noted:)`, `notCounted`), `SpaceSentenceItem` (`name`, `group`, `isOpen`; a bare name is `group: false`), `HomeCheckins`, `DescribedCheckin`, `CheckinHeroState`, `CatchUpCard`, `LastNight`, `SoFarRow`, `TodaySplit`, `NewWeekRow`, `WeekLedger`, `LedgerGroup`, `LedgerRowModel`, `LedgerCellModel`, `FriendToday`, `ChallengePick` |
+| `Util/Home/HomeModel.swift` | `homeModel.js` | `HomeModel` (every export: `trackerSubtitle(…, offProfile:group:)` with 06's `GroupRowView`, `spaceSentence(_ items: [SpaceSentenceItem])`, `notedLedger(_:noted:)`, `notCounted`), `SpaceSentenceItem` (`name`, `kind: GroupKind?`, `isOpen`; a bare name is `kind: nil`, your private space), `HomeCheckins`, `DescribedCheckin`, `CheckinHeroState`, `CatchUpCard`, `LastNight`, `SoFarRow`, `TodaySplit`, `NewWeekRow`, `WeekLedger`, `LedgerGroup`, `LedgerRowModel`, `LedgerCellModel`, `FriendToday`, `ChallengePick` |
 | `Util/Home/HomeLetGo.swift` | `homeLetGo.js` | `HomeLetGo` (`letGoKey`, `withLetGo`, `laterWithLetGo`, `letGoContext`) |
 | `Util/Boards/Charts.swift` | `charts.js` | `Charts` (every export), `ChartType`, `ChartPeriod`, `ChartAggregation`, `ChartStat`, `CellRole`, `ProjectedSeries`, `StatFigure`, `WidgetModel`, `WidgetBody` (enum with payloads), `ChartFormat` |
 | `Util/Boards/Dashboard.swift` | `dashboard.js` | `Dashboard` (every export), `BoardOption`, `ChartDraft`, `GoalRate`, `HeatmapColumns`, `WidgetTile` |
@@ -7119,7 +7139,11 @@ online → `failed`, offline → `offline`; `{ loading }` and `{ idle }` →
 → `known` (a snapshot offline with no load yet stands); `{ ready, loadedAt
 null, settledAt 5 }` online → `failed`, offline → `offline`; `{ ready,
 loadedAt 3, settledAt 5 }` offline → `known` (a later partial load keeps a
-complete one).
+complete one). With `spacesBehind` (node, final sweep S6; `check-store`
+`spaces-behind-1`): `{ ready, loadedAt 1, settledAt 2, spacesBehind 'wait' }`
+online → `known` without `spaces`, `wait` with `{ spaces: true }`, offline
+with it → `offline`; `spacesBehind 'failed'` with it → `failed`, offline →
+`offline`; no `spacesBehind` with it → `known`.
 
 12-screens' spaces bench (`check-spaces.mjs`): a cloned challenge goal
 `reach sum 4000` scale 1 km, no cadence → `goalRowWords` `'400 km in all'`;
@@ -7143,8 +7167,10 @@ complete one).
   `'nothing logged yet · private group'`.
 - `lockNote(71)` →
   `'Fixed once you log: 71 entries already use it. Duplicate the tracker to start fresh.'`;
-  `lockNote(1)` contains `'1 entry already'`; `lockNote(1, { canCopy: false })` →
-  `'Fixed once you log: 1 entry already use it.'`.
+  `lockNote(1)` → `'Fixed once you log: 1 entry already uses it. Duplicate the tracker to start fresh.'`;
+  `lockNote(1, { canCopy: false })` → `'Fixed once you log: 1 entry already uses it.'`; `lockNote(2)` →
+  `'Fixed once you log: 2 entries already use it. Duplicate the tracker to start fresh.'`; `lockNote(71, { canCopy:
+  false })` → `'Fixed once you log: 71 entries already use it.'` (node, final sweep S4; check-tracker-models).
 - `categoryRows(reading, entries, NOW)` → `uncategorised 1`,
   `uncategorisedSeconds 3960`, `weekTotal 7560`; rows carry no `tint`.
 - `configLine(kitchen, [], 'project', null, ctx).status` →
@@ -7332,9 +7358,11 @@ Words:
 | `spaceSentence(['Resting pulse'])` | `Resting pulse is in your private space.` |
 | `(['Resting pulse', 'Sleep'])` | `Resting pulse and Sleep are in your private space.` (an account has one private space) |
 | four names | `4 of these are in your private space.` |
-| `([{ name: 'Crew km', group: true }])`; two in groups; four in groups | `Crew km is in a private group.`; `Crew km and Cycling are in private groups.`; `4 of these are in private groups.` |
-| `([{ name: 'Resting pulse', group: false }, { name: 'Crew km', group: true }])` | `Resting pulse and Crew km are in your private space or a private group.` |
-| `([{ name: 'Cycling', group: true, open: true }])`; with Crew km (private) beside it; `([])` | `''`; `Crew km is in a private group.`; `''` |
+| `([{ name: 'Crew km', kind: 'own' }])`; two in groups this app made; four | `Crew km is in a private group.`; `Crew km and Cycling are in private groups.`; `4 of these are in private groups.` |
+| `([{ name: 'Rides', kind: 'hosted' }])`; with Climbs (hosted); with Crew km (own); four hosted | `Rides is in a group.`; `Rides and Climbs are in groups.`; `Rides and Crew km are in groups.`; `4 of these are in groups.` |
+| `(['Resting pulse', { name: 'Crew km', kind: 'own' }])` | `Resting pulse and Crew km are in your private space or a private group.` |
+| `(['Resting pulse', { name: 'Rides', kind: 'hosted' }])`; the fixture's `(['Resting pulse', Crew km own, Cycling hosted])` | `Resting pulse and Rides are in your private space or a group.`; `Resting pulse, Crew km and Cycling are in your private space or a group.` |
+| `([{ name: 'Cycling', kind: 'hosted', open: true }])`; with Crew km (own, private) beside it; `([])` | `''`; `Crew km is in a private group.`; `''` |
 | `notedLedger(L, { [Run's id]: { row: 'New ones aren’t being counted' } })` | Run's row: `summary 'Not counted'`, all 7 cells `{ kind: 'future', sr: 'Not counted' }`; the other rows and groups the same objects |
 | `notedLedger(L, {})`, `(L, null)`, `(L, { id: {} })` | `L` itself |
 | `line(km, [{ 52 }, { you, 47.6 }, { 58.3 }], 'km')` | `4.4 km to 2nd.` |
@@ -8762,8 +8790,8 @@ what this spec recommends; none blocks starting the port.
     rule is that user-facing words never call a group a space, but three
     strings in this file's scope still do for a tracker in a group:
     `trackerForm.stepValue('who', …)`, `homeModel.weekLedger`'s caption and
-    `trackerPage.visibilityOf`'s `A private space`. Wave 6e (uncommitted on
-    2026-11-01 when read) words the first two by place (`A private group`
+    `trackerPage.visibilityOf`'s `A private space`. Wave 6e (`a1a2ca3`)
+    words the first two by place (`A private group`
     under the done Who step for a group; `Your trackers outside groups` /
     `… your private space` / `… your private space and groups`), as 2.3.7
     and 2.10.8 now say; `visibilityOf` still says `A private space` (the
@@ -9026,3 +9054,17 @@ check scripts that assert it (`check-connection`, `check-home`,
 `check-tracker-models` (911) and `check-social-models` (429) pass on the
 working tree. No Swift was compiled.
 
+
+### 2026-11-01: final sweep (working tree over `a1a2ca3`)
+
+Against the final code sweep's working tree over `a1a2ca3` (S1 to S8, uncommitted when read on 2026-11-01; its line numbers are cited as that tree has them). Changed: `homeModel.spaceSentence`'s items are `{ name,
+kind, open }`, an Open Social group reads `a group` and groups of both
+kinds `groups` (S2; 2.10, the inventory, the Swift row and the vectors);
+`lockNote` says `1 entry already uses it` (S4; 2.4 and its vectors);
+`ownRecordsState` takes `{ spaces }` and reads 02's `spacesBehind` (S6;
+2.5.8, the inventory, the Swift row and the vectors); `AgentSheet.jsx:76`
+passes the list since wave 6e, so the sheet names the places; the
+`trackerStore.js` line for the forward read's `stopBefore` is now
+`:1754-1755`; the wave 6e notes name `a1a2ca3`. Vectors run in node 22
+(`TZ=UTC`); `check-home` (48), `check-tracker-models` (927) and
+`check-social-models` (445) pass on that tree. No Swift was compiled.

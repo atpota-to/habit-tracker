@@ -1408,14 +1408,20 @@ start early).
 
   Pressing pins the row (steady split) before acting.
 - Trackers in a space among them: a `PrivacyNote(kind: .space)` after the
-  list, `HomeModel.spaceSentence(items)` over each `{ name, group, open }`
-  (a group is never called a space; a hosted group its admins opened to
-  anyone isn't private, so it is left out of the sentence, and its row says
-  `open to anyone`): all in your own space → `{Name} is in your private
-  space.` / `{A and B} are in your private space.`; all in groups → `{Name}
-  is in a private group.` / `{A and B} are in private groups.`; a mix →
-  `{A and B} are in your private space or a private group.`; more than
-  three names → `{n} of these are in …` with the same ending; followed by
+  list, `HomeModel.spaceSentence(items)` over each `{ name, kind, open }`
+  (`kind` the group's `GroupKind`, nil in your own space; `isOpen` from the
+  hosted row, `HomeToday.jsx:188`; final sweep S2). A group is never called
+  a space, and a hosted group its admins opened to anyone isn't private, so
+  it is left out of the sentence, and its row says `open to anyone`. All in
+  your own space → `{Name} is in your private space.` / `{A and B} are in
+  your private space.`; all in groups this app made → `{Name} is in a
+  private group.` / `{A and B} are in private groups.`; all in groups with
+  an Open Social group among them → `{Name} is in a group.` / `{A and B} are
+  in groups.`; a mix with your own space → `{A and B} are in your private
+  space or a private group.`, or `… or a group.` once an Open Social group
+  is among them (the fixture: `Resting pulse, Crew km and Cycling are in
+  your private space or a group.`); more than three names → `{n} of these
+  are in …` with the same ending; followed by
   the not-encrypted sentence (`SpaceCopy.notEncrypted`, one constant; D-8
   decided, 00 §8 I-1). Nothing when every one left out was open.
 
@@ -1557,7 +1563,7 @@ scored from their repos.
   challenge` in a group of either kind; `Private challenge` in a space that
   isn't a group, which only a sign-in that opens every space reads, so a
   space is never called a group; `HomeChallenge.jsx`, wave 6e L13,
-  uncommitted when read on 2026-11-01; `ChallengeView.whenText`,
+  `a1a2ca3`; `ChallengeView.whenText`,
   which is nil past the window or with no window: then the kind alone, never
   a dangling ` · `).
 - Standings (`Standings compact`, label `Standings`): the top three, your row
@@ -2243,7 +2249,7 @@ the stored one.
    own), `a private group` (a group this app made), `a group` (an Open
    Social group), or both joined by ` or `, and `a private space` for
    someone else's (02 owns the leak words; `trackerStore.js#privatePlace`,
-   wave 6e L11, uncommitted when read on 2026-11-01).
+   wave 6e L11, `a1a2ca3`).
 
 Leave guard: while dirty, intercept back (custom back button + swipe-back
 disabled via `.navigationBarBackButtonHidden` + own button, or
@@ -3273,3 +3279,11 @@ rail's null readings and its group lead), `screens/log/LogSheet.jsx` (the
 closed refusal and picker), `utils/trackerPageLog.js#privacyFor`,
 `utils/journal.js#spacePhotosWords`, the store's check-in leak words. New
 §15 row 18. Nothing compiled or run.
+
+### 2026-11-01: final sweep (working tree over `a1a2ca3`)
+
+Against the final code sweep's working tree over `a1a2ca3` (S1 to S8, uncommitted when read on 2026-11-01; its line numbers are cited as that tree has them). Home's privacy note reads `spaceSentence` over `{ name,
+kind, open }` (`HomeToday.jsx:188`): an Open Social group is `a group`,
+groups of both kinds `groups`, and the mix with your own space `… your
+private space or a group` (S2). The wave 6e notes name `a1a2ca3`. Nothing
+compiled or run beyond the node vectors 05 cites.

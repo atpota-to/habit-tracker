@@ -85,7 +85,7 @@ export function settingsSummary(tracker, entries = []) {
  * where More's own line says why.
  */
 export function lockNote(count, { canCopy = true } = {}) {
-  const fixed = `Fixed once you log: ${plural(count, 'entry', 'entries')} already use it.`
+  const fixed = `Fixed once you log: ${plural(count, 'entry', 'entries')} already ${count === 1 ? 'uses' : 'use'} it.`
   return canCopy ? `${fixed} Duplicate the tracker to start fresh.` : fixed
 }
 

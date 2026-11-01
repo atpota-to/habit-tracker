@@ -189,7 +189,7 @@ export default function RemoteTracker({ uri }) {
     const titles = { offline: 'This tracker needs a connection', failed: 'This tracker didn’t load', gone: space ? 'This tracker can’t be shown' : 'This tracker is gone' }
     let line = 'It may have been deleted, or the link is wrong.'
     if (blockFailed) line = why === 'offline' ? 'It opens once you’re back online.' : undefined // else MissingRecord's own line
-    else if (space) line = remoteSpaceWhy(reason, { group: !!groupKindOf(space) })
+    else if (space) line = remoteSpaceWhy(reason, { group: groupKindOf(space) })
     else if (why === 'offline') line = 'It opens once you’re back online.'
     else if (why === 'failed') line = 'Its owner’s server didn’t answer. Try again in a moment.'
     else if (status === 'ready') line = 'It isn’t a kind of tracker this app can show.'

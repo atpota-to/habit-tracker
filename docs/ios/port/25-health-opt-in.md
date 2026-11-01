@@ -2203,7 +2203,9 @@ caveat said both replaced and "already gone").
 
 ### Pass 2 against this branch, 2026-11-01
 
-Checked against this branch (HEAD `5395742`): the three space types and
+Checked against this branch (HEAD `5395742`, with wave 6c's working tree,
+since committed as `ce418d1`; the line numbers below are `ce418d1`'s, and
+wave 6e, `a1a2ca3`, moved the `spacesView.js` and `trackerStore.js` ones): the three space types and
 `groupKindOf` (`src/utils/spaceUri.js`, `src/constants/spaces.js`,
 `SPACE_COPY.notEncrypted` unchanged at :127-128), the closed groups
 (`spacesView.js#closedLockOf` :1086, `heldRowWords` :1063, `heldRowOf`

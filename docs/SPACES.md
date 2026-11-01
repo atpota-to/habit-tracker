@@ -70,7 +70,10 @@ the one sentence for it (decision D-8):
 
 In the UI your own space is "A private space" (or "your private space"), a
 group is "A private group", and a group whose admins opened it reads "Open to
-anyone". A group is never called a space on screen. A group page, and anywhere
+anyone". In a sentence that says where something is kept, a group this app
+made is "a private group" and an Open Social group "a group", since its admins
+decide who reads it (`utils/groups.js#spacePlace` and `#placesWords`). A group
+is never called a space on screen. A group page, and anywhere
 a group is picked as a place for data, leads its one privacy note with the
 lead for its kind (`SPACE_COPY.ownGroupLead` or `SPACE_COPY.hostedLead`, or
 `SPACE_COPY.hostedOpen` once it is open to anyone), then `notEncrypted`.
@@ -530,7 +533,16 @@ up while it is read again). Your challenges waits while the first listing is
 out, or while it isn't known whether spaces work here
 (`spacesView#challengesGroupsWait`), and after a failed listing says "A
 challenge in one of your groups may be missing." (`challengesGroupsShort`),
-never "No challenges yet".
+never "No challenges yet". It waits too while the tracker store is behind the
+spaces store: after a whole load, a new set of spaces (your groups' first
+listing, a group joined) sets the store's `spacesBehind` to `'wait'` until a
+load that merged that set lands with every group's challenge and participant
+listings read or refused for good (one whose read failed for now holds none
+of yours yet), and to `'failed'` once no load is left to merge it (Try again
+loads). Only the lists that hold records kept in spaces ask
+(`useOwnRecords({ spaces: true })`, `utils/ownRecords.js#ownRecordsState`):
+Your challenges and discovery on Groups and challenges, a challenge's page and
+the Friends strip.
 
 `writableGroups()` (`state/spaceStore.js`) is the list New tracker's place
 picker (`settings/WhoFields.jsx#VisibilityChoice`), Start something together
@@ -540,18 +552,32 @@ switched off and hasn't dropped you; never a group closed to you or of a type th
 cover. A group whose admins opened it to anyone is never offered for a new
 tracker or challenge. The store holds to that too: `trackerStore#createTracker`
 (and so `copyTracker` and `joinChallengeByClone`) refuses a new tracker in a
-group host's group `writableGroups` doesn't offer (opened to anyone, without
-the app, or one whose row isn't known yet), writing nothing, with a toast
-(`utils/groups.js#newTrackerGroupWords`: "This group is open to anyone, so a
-new tracker can’t go in it.", or that it hasn't added the app, or hasn't
-loaded). The screens ask first, so the toast is a backstop: More's Duplicate
-makes no copy there (a copy stays where its tracker is; `spacesView#copyLockOf`
-holds the button with "Its group is open to anyone, so a copy can’t be made
-there."), and a challenge's join sheet leaves out A new tracker for this, with
-the reason under the choices (`spacesView#joinCopyLockOf`: "Its group is open
-to anyone, so a new tracker can’t be made there.", or that it isn't known yet
-whether it is), and offers only Close when none of your trackers can count
-either. A tracker of yours already
+group host's group `writableGroups` doesn't offer, writing nothing, with a
+toast. The toast names the first reason that holds
+(`utils/groups.js#newTrackerGroupCode`, worded by `#newTrackerGroupWords` over
+the group's row and `spaceStore#groupOfferWhy`, which gives the spaces gate and
+whether the sign-in covers the group's type):
+
+| Code | Why | The toast |
+|---|---|---|
+| `open` | its admins opened it to anyone | "This group is open to anyone, so a new tracker can’t go in it." |
+| `not-added` | it hasn't added the app | "This group hasn’t added [App name] yet, so a new tracker can’t go in it." |
+| `spaces-off` | private spaces don't work here (`spaceGate` off) | "Your sign-in doesn’t cover groups yet, so a new tracker can’t go in this one. Sign out and back in to use them." for a sign-in that doesn't cover them yet (`not-granted`, `scope`); "Couldn’t check whether groups work here, so a new tracker can’t go in this one." when the check had no answer; else "Groups aren’t available here yet, so a new tracker can’t go in this one." |
+| `not-covered` | the sign-in doesn't cover `hostedGroup` | "Your sign-in doesn’t cover groups on other servers, so a new tracker can’t go in this one." |
+| `unknown` | the host's word on it hasn't come in | "This group hasn’t loaded, so a new tracker can’t go in it." |
+
+The screens ask first, so the toast is a backstop. A challenge's join sheet
+leaves out A new tracker for this and prints the same line under the choices
+(`spacesView#joinCopyLockOf`), adding "None of your trackers in the group can
+count for it." and offering only Close when none of yours can count either.
+More's Duplicate makes no copy there, since a copy stays where its tracker is
+(`settings/MoreSection.jsx#duplicateLockOf` over `spacesView#copyLockOf`, which
+asks `writableGroups` and `groupOfferWhy` as the store does): the button stays
+in reach and says the same reason in a copy's words, "Its group is open to
+anyone, so a copy can’t go in it." (`OPEN_GROUP_COPY`), "Its group hasn’t added
+[App name] yet, so a copy can’t go in it.", "Groups aren’t available here yet,
+so a copy can’t go in its group." and so on. How you log it's lock note then
+leaves out "Duplicate the tracker to start fresh." A tracker of yours already
 in such a group reads "Open to anyone", and Log, edits and deletes still go:
 the host lets a member write whoever may read, and the log sheet says anyone
 can read the entry (decision D-29, the default the code ships with, pending

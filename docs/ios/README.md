@@ -847,4 +847,12 @@ Things the research could not confirm without Xcode. Each spec's
     I-50 (the copy waiting for sign-off). This file: I-50, the
     authored-but-off state of spaces, and the scheme notes, which no longer
     apply (03 writes `to.atpota.tracker://` throughout).
+  - Final sweep (same day), after the last web fixes (S1 to S8 over
+    `a1a2ca3`): the new-tracker refusal family and its reasons where groups
+    don't work here (06, 02, 12, 13), an Open Social group worded `a group`
+    in the remote-record lines and Home's privacy note (05, 06, 11 to 13),
+    the store's `spacesBehind` wait for your challenges (02, 05, 13), the
+    lock note's `1 entry already uses it` (05, 12), Counted with's `Open to
+    anyone` (13), and the cross-file names in 00 §5. The pass-2 logs that
+    cite line numbers now name the commit they were read at.
   - No Swift code in `ios/` yet.

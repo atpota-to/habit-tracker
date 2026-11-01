@@ -1349,7 +1349,7 @@ to `ios/Packages/TrackerKit/Sources/TrackerKit/` in §4.1, to the package
 | `Util/Checkin/NextCheckin.swift` | `NextCheckin.summary` | 11 | |
 | `Util/Checkin/CheckinFlowEngine.swift` | `CheckinFlowEngine`, `CheckinFlowEffects`, `UndoPlan` (§3.14) | 11 | |
 | `Util/Checkin/CheckinSetupState.swift` | useCheckinSetup status logic | 11 | 11 `CheckinSetupDraft` |
-| `Util/Trackers/BoardGroups.swift`, `BoardTiles.swift`, `TrackerPage.swift`, `TrackerPageLog.swift`, `TrackerGlyph.swift`, `OneTap.swift`, `Kept.swift`, `EntryActions.swift`, `EntryGuardrails.swift`, `QuickLog.swift`, `FolderMembers.swift`, `PresetShape.swift`, `OwnRecords.swift` | trackers' pure models (`TrackerPage.swift` also holds the enums `MissingState` and `RemoteReadFailure` and the struct `LoadNotice`; `OwnRecords.swift` ports `ownRecords.js`: `OwnRecords.state(_:online:)` → `OwnRecordsState`, 05 §2.5.8) | 05 | 12 `Trackers/*` |
+| `Util/Trackers/BoardGroups.swift`, `BoardTiles.swift`, `TrackerPage.swift`, `TrackerPageLog.swift`, `TrackerGlyph.swift`, `OneTap.swift`, `Kept.swift`, `EntryActions.swift`, `EntryGuardrails.swift`, `QuickLog.swift`, `FolderMembers.swift`, `PresetShape.swift`, `OwnRecords.swift` | trackers' pure models (`TrackerPage.swift` also holds the enums `MissingState` and `RemoteReadFailure` and the struct `LoadNotice`; `OwnRecords.swift` ports `ownRecords.js`: `OwnRecords.state(_:online:spaces:)` → `OwnRecordsState`, 05 §2.5.8) | 05 | 12 `Trackers/*` |
 | `Util/Trackers/TrackersViewState.swift`, `FolderSheetDraft.swift`, `PhotoViewerState.swift` | value-type screen state | 12 | 12 `Screens/Trackers/TrackersViewState.swift` (@Observable) |
 | `Util/Forms/TrackerDraft.swift`, `TrackerForm.swift`, `TrackerSettings.swift`, `Spec.swift` | forms | 05 | 12 `Forms/*` |
 | `Util/Forms/PreviewReadings.swift` | `PreviewReadings` (`make`, `noted`: the web's `screens/tracker/settings/previewReadings.js`, `previewReadings` and `previewNoted`, the settings preview's tile, subtitle and connection note; added 2026-11-01) | 05 | |
@@ -1820,6 +1820,12 @@ Apply mechanically; a name not listed keeps its spec's spelling.
 | 01, 02, 06 | `AppAccess`, `policyLabel`, `SpaceType` with two cases | removed; `SpaceType` has `hostedGroup` (§4.1 `Model/Spaces.swift`) |
 | 05 | `SupportOffer` (`offer`, `checking`, `failed`: `YouSettings.supportOfferState`'s answer) | `SupportOfferState` (24 owns `SupportOffer`, a plan's App Store offer, 24 §6.2; one module can't hold both) |
 | 02 | `listForeignRecords(…) -> (records:capped:oldest:)`, `SpaceStore.Member`, `SpaceStore.Reason`, `HostedPart` as the service answer | `-> ForeignRecordsPage` (§3.7); 03's `GroupMember`, `SpaceProbeReason`, `HostedGroupPart` (02 §3.8 now aliases them; its `HostedPart` is only a row's own fields) |
+| 02, 06, 11, 12, 13 | the JS group words `groups.js#placesWords(wheres, { me })`, `newTrackerGroupCode(row, { gate, covered })`, `newTrackerGroupWords(row, { gate, covered, copy })` (cited by §3.16's `LeakPlace`, 02 §1.1, §1.5, §2.21) | `Groups.placesWords(_:me:)`, `Groups.newTrackerGroupCode(_:gate:covered:) -> String`, `Groups.newTrackerGroupWords(_:gate:covered:copy:) -> String` over 06's `GroupRowView` and `SpaceGate` (06 §2.8, §3.7; the code and `copy` added by the final sweep, 2026-11-01) |
+| 02, 06, 12, 13 | `spacesView.js#copyLockOf(tracker, group, { writable, gate, covered })`, `joinCopyLockOf(challenge, { group, writable, closed, gate, covered })`, `challengesGroupsWait({ status, listing })`, `OPEN_GROUP_COPY` | `SpacesView.copyLockOf(_:group:writable:gate:covered:)`, `SpacesView.joinCopyLockOf(_:group:writable:closed:gate:covered:)`, `SpacesView.challengesGroupsWait(status:listing:)`, `SpacesView.openGroupCopy` (06 §2.27, §3.8) |
+| 02, 12, 13 | `spaceStore.js#groupOfferWhy(uri, s)` → `{ gate, covered }` | `SpaceStore.groupOfferWhy(_:) -> (gate: SpaceGate, covered: Bool)` (02 §3.8) |
+| 05, 12 | `MoreSection.jsx#duplicateLockOf(tracker, sp)` | app `Screens/TrackerSettings/MoreSection.swift`'s `duplicateLockOf(_ t: TrackerRef, spaces: SpaceStore) -> ClosedLock?`, read by `MoreSection` and by `TrackerSettingsViewModel` for the lock note's `canCopy` (12 §10.5, §10.10) |
+| 05, 06, 12, 13 | `ownRecords.js#ownRecordsState(store, online, { spaces })`, `useOwnRecords({ spaces })` | `OwnRecords.state(_:online:spaces:)` (`spaces` false by default), `TrackerStore.ownRecordsState` / `.ownSpaceRecordsState` (02 §3.4; `spaces` and the store's `spacesBehind` added by the final sweep) |
+| 06, 12, 13 | `remoteSpaceWhy`'s, `unreadSpaceWords`', `activityFailWords`' `group` (a Bool before the final sweep), `homeModel.js#spaceSentence`'s items `{ name, group, open }` | the group's kind: `group: GroupKind?` (06 §3.8); `SpaceSentenceItem(name:kind:isOpen:)` with `kind: GroupKind?` (05) |
 | 06 | `JSText.string` | `jsString` |
 | 06 | `AppViewState { dark, unknown, live }` | `+ offline` |
 | 06 | `PersonRef { handle, name }` | `+ did, avatar` |
@@ -2627,7 +2633,13 @@ I-30 records the one web ruling iOS keeps apart from, and why.
   (`syncStore#heldWords`, 02 §1.17), the closed-group toasts (`closedWords`)
   and the leak toasts worded by place (`leakWords`, 02 §1.1, §2.21), and the
   group, partial-read and lock words of `utils/spacesView.js` and
-  `utils/groups.js` (06) that the screens draw (11 to 13). The web lists the
+  `utils/groups.js` (06) that the screens draw (11 to 13), among them the
+  one family that says why a new tracker can't go in an Open Social group
+  (`newTrackerGroupWords`, 06 §2.8: the store's toast and the join sheet's
+  line, `This group is open to anyone, so a new tracker can’t go in it.`,
+  and Duplicate's copy form, `Its group is open to anyone, so a copy can’t
+  go in it.`, with its four reasons where groups don't work here or the
+  sign-in doesn't cover them; final sweep S3 and S7). The web lists the
   lines its builders flagged under "Copy waiting for sign-off" in
   `docs/design/plan.md`; none is agreed yet. One line is the port's own: the
   outbox's not-durable toast, "[App name] can’t keep changes on this device
@@ -2869,3 +2881,18 @@ cross-file asks applied where they name 00:
   iOS-only toast); I-10 and I-30 stay open.
 - The table cells that held a dash read "not set", "none" or nothing; no
   line of this file has an em dash.
+
+**Final sweep (2026-11-01).** Against the final code sweep's working tree over `a1a2ca3` (S1 to S8, uncommitted when read on 2026-11-01; its line numbers are cited as that tree has them):
+
+- §5 gains the JS-to-Swift rows for `placesWords`, `newTrackerGroupCode`,
+  `newTrackerGroupWords`, `copyLockOf`, `joinCopyLockOf`,
+  `challengesGroupsWait`, `OPEN_GROUP_COPY`, `groupOfferWhy`,
+  `duplicateLockOf`, `ownRecordsState`'s `spaces` and the group-kind
+  parameters; §4.1's `OwnRecords.state` row takes `spaces:`.
+- §8 I-50 names the new-tracker refusal family (S3, S7) among the copy
+  waiting for sign-off.
+- The cross-file items the last checkers left are applied in their own
+  files: 06 declares the new group words, 04's `LevelingCache` is
+  `@MainActor`, 13's `eyebrowFor` takes `isOpen`, 12 drops
+  `ENGAGEMENT_SPACE_REASON`; 05 already used `SupportOfferState` and 02's
+  `hostRefused` already was `String?`.

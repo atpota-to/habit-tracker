@@ -19,7 +19,7 @@ import { plural } from '../../../utils/trackerSettings.js'
 import { copyName } from '../../../utils/trackerForm.js'
 import { SECTION_TITLES, SectionWrap } from './Sections.jsx'
 import { madeState } from '../../shared/MissingRecord.jsx'
-import { groupRowFor, useSpaces, writableGroups } from '../../../state/spaceStore.js'
+import { groupOfferWhy, groupRowFor, useSpaces, writableGroups } from '../../../state/spaceStore.js'
 import { closedLockOf, copyLockOf } from '../../../utils/spacesView.js'
 import { groupKindOf } from '../../../utils/spaceUri.js'
 import s from './Form.module.css'
@@ -28,13 +28,14 @@ import s from './Form.module.css'
  * Why Duplicate makes no copy of `tracker` (spacesView#copyLockOf), from the
  * spaces store as `sp` has it: its group's row, and whether a group host's
  * group is one writableGroups offers, as trackerStore#createTracker asks
- * before it makes the copy. How you log it's lock note reads it too, so it
- * points to Duplicate only where Duplicate makes one. null when it can.
+ * before it makes the copy, and what else keeps it out (groupOfferWhy).
+ * How you log it's lock note reads it too, so it points to Duplicate only
+ * where Duplicate makes one. null when it can.
  */
 export function duplicateLockOf(tracker, sp) {
   const space = spaceOf(tracker)
   const kind = groupKindOf(space)
-  return copyLockOf(tracker, kind ? groupRowFor(space, sp) : null, { writable: kind !== 'hosted' || writableGroups(sp).some((g) => g.uri === space) })
+  return copyLockOf(tracker, kind ? groupRowFor(space, sp) : null, { writable: kind !== 'hosted' || writableGroups(sp).some((g) => g.uri === space), ...(kind === 'hosted' ? groupOfferWhy(space, sp) : {}) })
 }
 
 /**

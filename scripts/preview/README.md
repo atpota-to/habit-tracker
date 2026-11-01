@@ -923,7 +923,8 @@ The words (`--spaces <words>`, comma-separated, in any order; a bare
   new there (a tracker or a challenge, which the app never offers) is a
   failure of the run: More's Duplicate on Seed swaps stays in reach but makes
   no copy, saying why beside it ("Its group is open to anyone, so a copy
-  can’t be made there.", `spacesView#copyLockOf`).
+  can’t go in it.", `spacesView#copyLockOf`), and its How you log it lock
+  note leaves out "Duplicate the tracker to start fresh."
 - `own-challenge` (with `refused`): Track club also holds **Lap ladder**, a
   challenge you made there before Rowan deleted the group, running until
   three weeks after `now`, which you never joined. The store reads it from
@@ -1360,7 +1361,9 @@ page and its settings say so; a board in `?board=` falls back to the default
 board), `fail --no-cold` says it didn't load, with Try again, and
 `hold --no-cold` draws the loading shapes. Not being in a challenge or not
 following someone (`utils/ownRecords.js#ownRecordsState`, through
-`hooks/useOwnRecords`): with `--social`, a challenge you haven't joined
+`hooks/useOwnRecords`; your challenges also wait while a load folds in a set
+of spaces the last whole load didn't merge, a window no flag holds open, so
+`check-store` covers it): with `--social`, a challenge you haven't joined
 (`challenge:"100 km in November"`) says your challenges couldn't be loaded,
 with Try again in Join's place; Groups (`/friends/groups`) leaves Starting
 soon out; and on someone you don't follow (`person:Rowan`) Follow and Track

@@ -208,7 +208,9 @@ source and this list together.
   to anyone, so anyone can read this entry and its note."
 - Home, over today's rows: "{name} is in your private space." / "{names} are
   in your private space." / "{name} is in a private group." / "{names} are in
-  private groups." / "{names} are in your private space or a private group."
+  private groups." / "{names} are in your private space or a private group.";
+  with an Open Social group among them: "{name} is in a group." / "{names}
+  are in groups." / "{names} are in your private space or a group."
 - Home's challenge card and a challenge in a group this app made: "Only the
   group’s members can see these standings."; Home's card in your own space:
   "These standings are in your private space." (or "These standings are in
@@ -235,7 +237,8 @@ source and this list together.
   lead: "It can’t be moved out."; the choice itself: "Only you, or a group
   you pick. It can’t be moved out later." / "Only you. It can’t be moved
   out later." (curly apostrophes now, as beside `notEncrypted`); New
-  tracker's summary for the step: "A private group".
+  tracker's summary for the step: "A private group". A challenge's Counted
+  with reads the same word as the tracker's page.
 - What a tracker in a space can't do, by where it is ("your private space",
   "a private group", "a group"; in New tracker "a private space or a private
   group"): "It never posts to Bluesky, and it can’t be liked or replied to,
@@ -320,11 +323,12 @@ source and this list together.
   opened here" / "This challenge can’t be opened here" / "This check-in
   can’t be opened here"; "It’s kept in your private space, and private
   spaces aren’t available on this account." / "It’s kept in your private
-  space. Sign out and back in to open it." (and the same with "a private
-  group"); "Couldn’t check whether private spaces work here"; "This tracker
-  didn’t load" / "It’s kept in your private space, and it couldn’t be read
-  just now. Try again later."; "This tracker needs a connection" / "It’s kept
-  in your private space. Opening it needs a connection."
+  space. Sign out and back in to open it."; "Couldn’t check whether private
+  spaces work here"; "This tracker didn’t load" / "It’s kept in your private
+  space, and it couldn’t be read just now. Try again later."; "This tracker
+  needs a connection" / "It’s kept in your private space. Opening it needs a
+  connection." (in a group, "your private space" reads "a private group", or
+  "a group" for an Open Social group)
 - Someone's tracker in a group, by why it can't be read: "It’s kept in a
   private group, and only its members can open it. This account isn’t one
   of them." / "It’s kept in a group, and [App name] isn’t open to its
@@ -336,7 +340,9 @@ source and this list together.
   again to open it." / "It’s kept in a private group, which only its members
   can open once signed in." / "It’s kept in a private group, and not all of
   it could be read. Try again later." / "It isn’t in the group any more.
-  Its owner may have deleted it."
+  Its owner may have deleted it." In an Open Social group each "a private
+  group" above reads "a group" ("It’s kept in a group, and only its members
+  can open it. This account isn’t one of them.").
 - A member's check-in one read can't reach: "Its owner has more in this
   group than [App name] can read at once."
 - A challenge you joined in a group waiting on Open: "It’s in a group you
@@ -381,8 +387,20 @@ source and this list together.
   switched off, so you can’t log to it or edit it." / "The group it’s in
   can’t be opened here, so you can’t log to it or edit it."; beside a live
   Stop: "Stop still works, and keeps the session on this device."
-- More, on a tracker in a group opened to anyone: "Its group is open to
-  anyone, so a copy can’t be made there."
+- More's Duplicate, where the store wouldn't make a new tracker in its
+  group (the same reasons as the store's toast below, worded for a copy):
+  "Its group is open to anyone, so a copy can’t go in it." / "Its group
+  hasn’t added [App name] yet, so a copy can’t go in it." / "Its group
+  hasn’t loaded, so a copy can’t go in it." / "Your sign-in doesn’t cover
+  groups yet, so a copy can’t go in its group. Sign out and back in to use
+  them." / "Couldn’t check whether groups work here, so a copy can’t go in
+  its group." / "Groups aren’t available here yet, so a copy can’t go in its
+  group." / "Your sign-in doesn’t cover groups on other servers, so a copy
+  can’t go in its group."
+- How you log it's lock note, where Duplicate makes no copy: "Fixed once you
+  log: {n} entries already use it." (elsewhere it goes on "Duplicate the
+  tracker to start fresh."); for one entry, "Fixed once you log: 1 entry
+  already uses it."
 - Its row: "Its group isn’t open to you", "Its group was deleted", "Its group
   is switched off", "Its group can’t be opened here"; a record that may be
   stale: "May be out of date", or "{reading} · may be out of date".
@@ -451,15 +469,23 @@ source and this list together.
   space and groups").
 - A new tracker the store won't make in a group host's group: "This group
   is open to anyone, so a new tracker can’t go in it." / "This group hasn’t
-  added [App name] yet, so a new tracker can’t go in it." / "This group
+  added [App name] yet, so a new tracker can’t go in it." / "Your sign-in
+  doesn’t cover groups yet, so a new tracker can’t go in this one. Sign out
+  and back in to use them." / "Couldn’t check whether groups work here, so a
+  new tracker can’t go in this one." / "Groups aren’t available here yet, so
+  a new tracker can’t go in this one." / "Your sign-in doesn’t cover groups
+  on other servers, so a new tracker can’t go in this one." / "This group
   hasn’t loaded, so a new tracker can’t go in it." (the join sheet says the
   same under its choices, and adds "None of your trackers in the group can
   count for it." when nothing can join).
 - Home's challenge card in a space that isn't a group: "Private challenge".
-- Agent access: "Your tracker in your private space or a group isn’t in
-  them, because what an agent logs is public." / "Your {n} trackers in your
-  private space or groups aren’t in them, because what an agent logs is
-  public."
+- Agent access, by where the trackers it leaves out are: "Your tracker in
+  your private space isn’t in them, because what an agent logs is public."
+  (or "…in a private group…", "…in a group…") / "Your {n} trackers in your
+  private space aren’t in them, because what an agent logs is public." (or
+  "…in a private group…", "…in a group…", "…in groups…", "…in your private
+  space and a private group…", "…in your private space and a group…", "…in
+  your private space and groups…").
 - Achievements, when the server's total is higher: "This device counts {n}
   XP. Your total, {m} XP, comes from the server, which also sees what other
   people’s records add."
@@ -489,12 +515,24 @@ source and this list together.
   "Sign in again to manage your support." / "This account has no Stripe
   billing to manage."
 
-**Worth a second look**: Home's line over today's rows
-(`utils/homeModel.js#spaceSentence`) and the reasons someone's tracker
-can't be read (`utils/spacesView.js#remoteSpaceWhy`) still say "a private
-group" for an Open Social group, where the other sentences now say "a
-group"; and Agent access says "your private space or a group" because its
-sheet passes a count, not the trackers.
+**Worth a second look**:
+- Home names a tracker in a private Open Social group "· private group" in its
+  row (`utils/spacesView.js#spaceRowWord`, by whether the group is private)
+  and "a group" in the line over the rows (`utils/homeModel.js#spaceSentence`,
+  by its kind), so the same screen says both. Each follows spec §7; pick one.
+- "This group hasn’t loaded, so a new tracker can’t go in it." (and
+  Duplicate's "Its group hasn’t loaded, …") is also said where the host did
+  answer but didn't say the group is private (no `readableBy`, or a group
+  opened from a link whose host didn't confirm you're in it):
+  `groups.js#newTrackerGroupCode` reads both as `unknown`.
+- "Your sign-in doesn’t cover groups on other servers, …" offers no "Sign out
+  and back in": a new sign-in helps only once the server asks for the
+  `hostedGroup` grant.
+- The place select under "A private space" in New tracker is named "In which
+  space" (`screens/tracker/settings/WhoFields.jsx#VisibilityChoice`; its
+  visible lead is "In"), and it lists groups, so its accessible name calls a
+  group a space (spec §7). The docs and the iOS spec quote it; rename it with
+  them.
 
 ## How to use this plan
 
@@ -772,7 +810,7 @@ session should know.
 
 | Date | PR | Items | Notes |
 |---|---|---|---|
-| 2026-11-01 | claude/gracious-clarke-i18xpk | P6.20, P7.6, P7.7, D-24 to D-30 | **Spaces on the October 29 alpha** (D-24): `com.atproto.space.*` and `com.atproto.memberspace.*` replace `simplespace`, in three space types: `…personal` (skey `self`, a personalspace only you read), `…group` (skey TID, a memberspace this app made, whose owner adds and removes people, published as `com.atproto.memberspace.member` records) and `…hostedGroup` (skey `self`, the app's space in an Open Social group, whose authority is the group's own DID on a group host); `…membership` (rkey `self`) is how someone added to an app-made group joins it, since a PDS lists a space (`listSpaces`) only once you wrote into it. Your own records in a space go through the proxy with the NSIDs passed raw (`backend/lib/spaces.js#rawXrpc`); another member's need a space credential, minted from a delegation token and held by the backend, so `POST /spaces/read` reads them: a space across its writers, or one record by a credentialed `getRecord` (`Atproto-Space-Want-Mac` with a fresh P-256 key share), 20 s a read, at most 200 calls split in equal shares between the writers in DID order, each writer cut short named with a code (`READ_FAILURE_CODES`). The `space:` grants are one per space type (`hostedGroup` only while `GROUP_HOSTS` names a host) or one wide grant under `SPACE_SCOPES=wildcard`; an authorization server that refuses them gets the person signed in once more without spaces. **Open Social groups**: `POST /groups/host` (`lib/groupHost.js`) asks only the hosts in `GROUP_HOSTS` (opensocial.fyi unless set) for `fyi.opensocial.getActorGroups`, `getGroup` and `createSpace`, with service auth your PDS mints, and only under D-30's rule. Groups and Private spaces list both kinds; a member holding `space.create` adds the app to a group; the app never adds people to or deletes an Open Social group, whose admins run it. **Screens and the harness**: a group's page in every state it can reach (loading, the ask, an invitee's Join, refused by code with Delete what I wrote, stuck with Add again, an unreached host, a partial board through `HeardFrom.jsx`), Private spaces, New group, Start something together's Who step, the join and invite sheets, Who can see it (only groups that keep it private are offered), a member's tracker, one of yours at a link this session can't read (`tracker/OwnSpaceRecord.jsx`) and the ask on record links (`shared/SpaceLinkConfirm.jsx`, D-27). `scripts/preview/spaces.mjs` fakes the alpha PDS, `/spaces/read`, `/groups/host` and opensocial.fyi behind the backend's own checks, and fails a run on a leak, a write into a closed group or an owner-only call on someone else's group; `--spaces` takes words for each state, `--groups error|hold|truncated|slow` makes the group host misbehave. **The review and its fix rounds** (P7.6): a review in eleven areas kept 80 of its 83 findings, a second review read the branch's own diff, and each fix round had a verifier. The store and outbox: one drain across tabs under the Web Lock `tracker-outbox-<did>`, each op read again just before it is written, public and space lanes with their own retry (5 s doubling to 5 min), an in-memory outbox when IndexedDB won't open, the snapshot written 400 ms after changes and held to 2.5M characters (`trimmedBefore`, with day writes refused before it), a resync that skips the public reads while `getLatestCommit` says the head hasn't moved, the clock singleton never written blind (`timerPlan`), auto-posts kept for later (`tracker-share-pending-<did>`), held space ops by reason with `syncStore#heldWords`, closed groups (D-26), cut scopes and `unreachable` marks (D-28). Connections: a read the 40-page cap cut never rewrites or deletes a day it didn't reach (`partialReadFloor`), `uncounted` and `undated` write nothing and say so, deleting a connected tracker mid-sync no longer brings it back. Leveling's local count follows `sql/025`'s rules exactly, and `useLeveling` shows the higher of the AppView's total and this device's. The feeds read `trackerapp_feed_entries`, page on `(indexed_at, uri)`, give every AppView read one 15 s attempt, and read Following in parts of 100. The backend: one session-restore helper (a session that couldn't be read just now answers 503, never a sign-out); deadlines in the proxy, `/spaces/read`, `/groups/host`, the upload, Stripe and the push run; one paying subscription per account, Stripe calls cut at 8 s and an answer within 25 s; reminders skip an account its PDS reports inactive. The consumer purges deleted, taken-down, suspended and deactivated accounts, reads back one that returns (and every 6 h asks the PDS of each deactivated account it remembers whether it is back), and removes a notification with its record. `sql/025` holds the SQL. **Security guards**: the proxy forwards only a table of methods (it walked the Agent by the header's segments, so a caller could have the backend send the DPoP token to any URL); checkout takes the account from the session and the webhook refuses an unsigned body; every outbound call from the backend and the consumer keeps to host rules (https on the default port, a public name whose addresses are all public, no redirects, a timeout and a size cap), and the hosted MCP server's PDS address does too; the consumer stores a handle only once it verifies; photos lose their metadata (EXIF, location) before upload; the CSV export neutralises formulas; anon reads only `did` and `status` of active supporters. **The last rounds**: a member may log to a tracker in a group its admins opened to anyone, but nothing new is made there (D-29: Duplicate held by `spacesView#copyLockOf`, Join offering no new tracker, and the store refusing one, `trackerStore#createTracker`); a challenge in a group closed to you offers no Join or Invite and says so once; Groups and Private spaces say when your own groups' listing didn't come back, and Your challenges waits for it; every line that called a group a space now says where a tracker is (`utils/groups.js#spacePlace`, `#placesWords`); `utils/groups.js#CLOSED_CODES` matches `CLOSED_SPACE_CODES`, so every closed code offers Delete what I wrote. **iOS** (P7.7, D-25): pass 1 (9fecf6f) brought the specs up to the web app outside spaces (the sign-in nonce, public pages, failed reads never read as none, fail-closed blocks), pass 2 the spaces and groups sections. **Checks** (on the last round's tree, before its verifiers): every `check-*.mjs` passes (check-shell 694, check-tracker-models 924, check-social-models 436, check-checkin 501, check-welcome 455, check-trackers 375, check-store 261, check-spaces 160, check-groups 107, check-preview-social 90 with 1 known gap), check-tokens 520, lexicons 27, the backend's `npm run check` (check-spaces 637, check-session 118, check-stripe 129, check-push 38,641), the consumer's 46 tests; the round before's verifier's `--all` made 316 shots. **Open**: "Next session: start here" and "Copy waiting for sign-off". |
+| 2026-11-01 | claude/gracious-clarke-i18xpk | P6.20, P7.6, P7.7, D-24 to D-30 | **Spaces on the October 29 alpha** (D-24): `com.atproto.space.*` and `com.atproto.memberspace.*` replace `simplespace`, in three space types: `…personal` (skey `self`, a personalspace only you read), `…group` (skey TID, a memberspace this app made, whose owner adds and removes people, published as `com.atproto.memberspace.member` records) and `…hostedGroup` (skey `self`, the app's space in an Open Social group, whose authority is the group's own DID on a group host); `…membership` (rkey `self`) is how someone added to an app-made group joins it, since a PDS lists a space (`listSpaces`) only once you wrote into it. Your own records in a space go through the proxy with the NSIDs passed raw (`backend/lib/spaces.js#rawXrpc`); another member's need a space credential, minted from a delegation token and held by the backend, so `POST /spaces/read` reads them: a space across its writers, or one record by a credentialed `getRecord` (`Atproto-Space-Want-Mac` with a fresh P-256 key share), 20 s a read, at most 200 calls split in equal shares between the writers in DID order, each writer cut short named with a code (`READ_FAILURE_CODES`). The `space:` grants are one per space type (`hostedGroup` only while `GROUP_HOSTS` names a host) or one wide grant under `SPACE_SCOPES=wildcard`; an authorization server that refuses them gets the person signed in once more without spaces. **Open Social groups**: `POST /groups/host` (`lib/groupHost.js`) asks only the hosts in `GROUP_HOSTS` (opensocial.fyi unless set) for `fyi.opensocial.getActorGroups`, `getGroup` and `createSpace`, with service auth your PDS mints, and only under D-30's rule. Groups and Private spaces list both kinds; a member holding `space.create` adds the app to a group; the app never adds people to or deletes an Open Social group, whose admins run it. **Screens and the harness**: a group's page in every state it can reach (loading, the ask, an invitee's Join, refused by code with Delete what I wrote, stuck with Add again, an unreached host, a partial board through `HeardFrom.jsx`), Private spaces, New group, Start something together's Who step, the join and invite sheets, Who can see it (only groups that keep it private are offered), a member's tracker, one of yours at a link this session can't read (`tracker/OwnSpaceRecord.jsx`) and the ask on record links (`shared/SpaceLinkConfirm.jsx`, D-27). `scripts/preview/spaces.mjs` fakes the alpha PDS, `/spaces/read`, `/groups/host` and opensocial.fyi behind the backend's own checks, and fails a run on a leak, a write into a closed group or an owner-only call on someone else's group; `--spaces` takes words for each state, `--groups error|hold|truncated|slow` makes the group host misbehave. **The review and its fix rounds** (P7.6): a review in eleven areas kept 80 of its 83 findings, a second review read the branch's own diff, and each fix round had a verifier. The store and outbox: one drain across tabs under the Web Lock `tracker-outbox-<did>`, each op read again just before it is written, public and space lanes with their own retry (5 s doubling to 5 min), an in-memory outbox when IndexedDB won't open, the snapshot written 400 ms after changes and held to 2.5M characters (`trimmedBefore`, with day writes refused before it), a resync that skips the public reads while `getLatestCommit` says the head hasn't moved, the clock singleton never written blind (`timerPlan`), auto-posts kept for later (`tracker-share-pending-<did>`), held space ops by reason with `syncStore#heldWords`, closed groups (D-26), cut scopes and `unreachable` marks (D-28). Connections: a read the 40-page cap cut never rewrites or deletes a day it didn't reach (`partialReadFloor`), `uncounted` and `undated` write nothing and say so, deleting a connected tracker mid-sync no longer brings it back. Leveling's local count follows `sql/025`'s rules exactly, and `useLeveling` shows the higher of the AppView's total and this device's. The feeds read `trackerapp_feed_entries`, page on `(indexed_at, uri)`, give every AppView read one 15 s attempt, and read Following in parts of 100. The backend: one session-restore helper (a session that couldn't be read just now answers 503, never a sign-out); deadlines in the proxy, `/spaces/read`, `/groups/host`, the upload, Stripe and the push run; one paying subscription per account, Stripe calls cut at 8 s and an answer within 25 s; reminders skip an account its PDS reports inactive. The consumer purges deleted, taken-down, suspended and deactivated accounts, reads back one that returns (and every 6 h asks the PDS of each deactivated account it remembers whether it is back), and removes a notification with its record. `sql/025` holds the SQL. **Security guards**: the proxy forwards only a table of methods (it walked the Agent by the header's segments, so a caller could have the backend send the DPoP token to any URL); checkout takes the account from the session and the webhook refuses an unsigned body; every outbound call from the backend and the consumer keeps to host rules (https on the default port, a public name whose addresses are all public, no redirects, a timeout and a size cap), and the hosted MCP server's PDS address does too; the consumer stores a handle only once it verifies; photos lose their metadata (EXIF, location) before upload; the CSV export neutralises formulas; anon reads only `did` and `status` of active supporters. **The last rounds**: a member may log to a tracker in a group its admins opened to anyone, but nothing new is made there (D-29: Duplicate held by `spacesView#copyLockOf`, Join offering no new tracker, and the store refusing one, `trackerStore#createTracker`); a challenge in a group closed to you offers no Join or Invite and says so once; Groups and Private spaces say when your own groups' listing didn't come back, and Your challenges waits for it; every line that called a group a space now says where a tracker is (`utils/groups.js#spacePlace`, `#placesWords`); `utils/groups.js#CLOSED_CODES` matches `CLOSED_SPACE_CODES`, so every closed code offers Delete what I wrote. A final sweep gave the store's refusal of a new tracker in a group host's group its real reason (`utils/groups.js#newTrackerGroupCode` over `spaceStore#groupOfferWhy`), shared by the join sheet and Duplicate in one family of lines, made Your challenges wait while a load folds in a new set of spaces, and say they didn't load when a group in it couldn't be read just now (`trackerStore`'s `spacesBehind`, `useOwnRecords({ spaces: true })`), named an Open Social group "a group" on Home and in `remoteSpaceWhy`, and gave a challenge's Counted with the tracker's own Who can see it word. **iOS** (P7.7, D-25): pass 1 (9fecf6f) brought the specs up to the web app outside spaces (the sign-in nonce, public pages, failed reads never read as none, fail-closed blocks), pass 2 the spaces and groups sections. **Checks** (on the final sweep's tree, by its verifier, `TZ=UTC`): every `check-*.mjs` passes (check-shell 694, check-tracker-models 927, check-social-models 445, check-checkin 501, check-welcome 455, check-trackers 394, check-store 278, check-spaces 160, check-groups 111, check-preview-social 90 with 1 known gap), check-tokens 520, lexicons 27, the backend's `npm run check` (check-spaces 637, check-session 118, check-stripe 129, check-push 38,641), the consumer's 46 tests, the production build; `--all` made 316 shots, each on its screen key, and axe found no WCAG A or AA violation in 20 phone shots in both themes (a group's page of each kind, two challenges, a tracker and its settings, Friends, Home, Settings and Private spaces). **Open**: "Next session: start here" and "Copy waiting for sign-off". |
 | 2026-10-30 | #162, claude/gifted-heisenberg-2qxdd5 | P7.5 | The landing recut as a board (owner's pick of five directions drawn on a design canvas): the headline is a tile on the check-in ink with the way in, then Run, Water, Stretch, Mood, Reading, Kitchen reno, Weight and Garden log as the real tiles (`LANDING_TILES`) and the Autumn kilometres standings two by two; a phone shows six tiles and the challenge. The check-in hero, the Mood card, the week ledger and the three sections of words are gone, and `landingModel` is now `{ moment, sample, tiles, challenge }`. How your data works stays under the board (the honest visibility words and `notEncrypted`). Shot at phone, 1024, 1280 and 1440 in both themes; axe and a focus walk clean. Checks: check-welcome 455, check-shell 647, check-tokens 520; the build passes. Open: nothing on the page now shows a check-in itself, only the headline names it. |
 | 2026-10-29 | #161, claude/optimistic-planck-61fo1n | boot screen | The loading screen after a sign-in (owner: slow, and a generic skeleton that didn't fit the app) is now each page's own shape at both sizes (`app/BootPlaces.jsx`): Home's real date, greeting and head buttons over the ink hero and today's rows, on desktop the wide hero, the week's ledger card and the rail; Trackers and its board; Friends; You; someone's profile; a tracker's or a challenge's page; any other page in the 680px column. Signed in with no snapshot, the store publishes the preferences record as soon as its one read lands (`trackerStore.load`), and the gate draws the shell around the loading screen once `onboardedAt` says first run won't open (`gate.js#bootChrome`); before that, and for an account that looks new, it stays bare as before. Signed out, the landing, the sign-in and Create an account load on a plain page (the address's shape would be the signed-in app's). Checks: check-shell 655 (+10, `bootChrome`), check-tokens 520, check-tracker-models 892, check-social-models 355, check-checkin 501, check-welcome 525, check-home 46; `--all` both sizes lands every route; `--axe` on the boot shapes (32 shots, both themes) finds nothing. Open: the first load itself is unchanged (about 17 reads through the BFF, all entries paged, painted only when every read lands); an account that looks new still boots on Home's shape before first run replaces it. |
 | 2026-10-21 | #160, claude/motion-ios-viewport | P7.4 | **The floating tab bar** (owner's screenshots, an installed app on iOS 26): with `viewport-fit=cover` and the translucent status bar, iOS sizes the viewport short by the status bar's height while the page is shorter than the screen, so `position: fixed; bottom: 0` sat 62px up until a scroll. `ui/base.css` keeps `html` at least the screen's height in `display-mode: standalone` (`min(100lvh, calc(100% + env(safe-area-inset-top)))`, the fix frappe-ui shipped for the same bug); not reproducible headless, so it waits on a device check. **Motion** (spec §3.5): route changes are view transitions through React Router's `viewTransition`, asked for by `app/viewTransitions.js#withPageTransitions` (it wraps `router.navigate` and hears popstate first) with the kind from the pure `app/pageTransition.js#transitionFor` (`check-shell` +38): on a phone an iOS push and pop, a flow rising and falling, a crossfade between places, New tracker's steps sliding; desktop shifts and crossfades; the same screen never moves. The tab bar, sidebar (its paint moved to the sticky inner column), clock strip and toasts hold still. A screen whose code isn't in would be captured as its loading frame (and the transition then skipped when the tab bar disappears), so such a navigation changes at once, every screen loads once idle after boot (`screens.jsx#preloadScreens`), and a loaded screen's `lazy()` draws in the same render. First run and Start something together step through `stepTransition` (`[data-step]`, a fade-through). Sheets rise solid on `--ease-settle` (420ms in, 280ms out), and one opened as another goes takes its scrim over (`data-handoff`). Harness: `--motion <ms,...>` and `--motion-rate` shoot frames mid-transition (README). Checks: check-shell 647, check-welcome 525, check-controls 268 (the responsive sheet is measured once risen), check-tokens 520, lexicons 25; before/after shots of eight screens in both sizes and themes are pixel-identical but the desktop sidebar (anti-aliasing, at most 3/255). Open: the iOS fix and Safari's view transitions need a device check; drag-to-dismiss on sheets isn't built. |

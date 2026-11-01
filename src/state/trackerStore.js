@@ -35,7 +35,7 @@ import { getPendingRef, clearPendingRef } from '../services/referralService.js'
 import { spaceOfUri, parseSpaceUri, buildSpaceRecordUri, isSpaceUri, groupKindOf } from '../utils/spaceUri.js'
 import { challengeProgressFor } from '../utils/challenge.js'
 import * as spaceSvc from '../services/spaceService.js'
-import { getSpaceState, allSpaceUris, subscribeSpaces, noteSpaceWrite, noteSpaceRead, isSpaceClosed, spaceHeldCode, spaceWriteState, confirmSpace, spaceTypeCovered, holdSpacesUntil, groupRowFor, writableGroups } from './spaceStore.js'
+import { getSpaceState, allSpaceUris, subscribeSpaces, noteSpaceWrite, noteSpaceRead, isSpaceClosed, spaceHeldCode, spaceWriteState, confirmSpace, spaceTypeCovered, holdSpacesUntil, groupRowFor, groupOfferWhy, writableGroups } from './spaceStore.js'
 import { groupRefusedWords } from '../utils/spacesView.js'
 import { newTrackerGroupWords, placesWords } from '../utils/groups.js'
 import { CLOSED_SPACE_CODES, spaceAcceptsCollection } from '../constants/spaces.js'
@@ -70,8 +70,16 @@ let sessionGen = 0
 // `connectionNotes` is, per connected tracker's URI, what its last forward
 // sync couldn't do ('uncounted': a distinct count over more records than one
 // read takes, so nothing was counted), cleared by a sync that counted; never
-// in the snapshot (useConnectionNote).
-const INITIAL_STATE = { status: 'idle', trackers: [], entriesByTracker: {}, folders: [], challenges: [], participations: [], follows: [], likes: [], blocks: [], dashboards: [], widgets: [], preferences: null, progress: null, referral: null, profile: null, runningTimer: null, timerConflicts: [], pendingReferrer: null, checkins: null, checkinRecords: [], loadedAt: null, settledAt: null, error: null, retrying: false, refused: [], connectionNotes: {} }
+// in the snapshot (useConnectionNote). `spacesBehind` is 'wait' once the
+// spaces store names a set of spaces (your groups' first listing, a group
+// joined or left) that no load applied since has merged, after a whole load
+// came back (`loadedAt`): until a load folds it in with every challenge and
+// participation listing read, the store's challenges and participations
+// stand for the old set, so
+// utils/ownRecords.js's `{ spaces }` answer waits. 'failed' once every load
+// settled without merging it (Try again loads), else null. Never in the
+// snapshot.
+const INITIAL_STATE = { status: 'idle', trackers: [], entriesByTracker: {}, folders: [], challenges: [], participations: [], follows: [], likes: [], blocks: [], dashboards: [], widgets: [], preferences: null, progress: null, referral: null, profile: null, runningTimer: null, timerConflicts: [], pendingReferrer: null, checkins: null, checkinRecords: [], loadedAt: null, settledAt: null, spacesBehind: null, error: null, retrying: false, refused: [], connectionNotes: {} }
 let state = { ...INITIAL_STATE }
 // The 'self' singletons whose value the PDS confirmed (a record, or null for
 // absent): by a load this session, or by the one the snapshot was saved after.
@@ -394,6 +402,7 @@ export function initTrackers(agentArg, didArg, handleArg) {
       checkinRecords: cached.checkinRecords || [],
       loadedAt: null,
       settledAt: null,
+      spacesBehind: null,
       error: null,
     })
   } else {
@@ -970,7 +979,7 @@ export async function load({ ahead = null } = {}) {
     const spaceReads = new Map()
     // From here the merge reads the space state as it is now.
     spaceHold.release()
-    const { partial: spacePartial, entriesRead: spaceEntriesRead, entriesCut: spaceEntriesCut, unread: spaceUnread, spaceKey: mergedSpaceKey, ...merged } = await mergeSpaceData({ trackers, entriesByTracker, folders, challenges, participations }, spaceReads, earlyBundles, startedAt)
+    const { partial: spacePartial, listsUnsure: spaceListsUnsure, entriesRead: spaceEntriesRead, entriesCut: spaceEntriesCut, unread: spaceUnread, spaceKey: mergedSpaceKey, ...merged } = await mergeSpaceData({ trackers, entriesByTracker, folders, challenges, participations }, spaceReads, earlyBundles, startedAt)
     if (spacePartial) partial = true
     const queuedOps = await outbox.getOps(did).catch(() => [])
     // Checked after the last await, so nothing local can slip in before set().
@@ -1003,7 +1012,13 @@ export async function load({ ahead = null } = {}) {
     const timerConflicts = conflictsOf(slices.entriesByTracker)
     for (const k of confirmed) known.add(k)
     _spaceTrackerReads = spaceReads
-    set({ status: 'ready', ...slices, runningTimer: clock.running, timerConflicts, loadedAt: partial ? state.loadedAt : Date.now(), settledAt: Date.now(), error: null })
+    // The space set it merged is the one the spaces store names now, and
+    // every challenge and participation listing in it came back (or was
+    // refused for good): the lists stand for it again (final sweep S6, rule
+    // 9). A group whose listing failed for now holds none of yours yet, so
+    // they still wait.
+    const spacesBehind = state.spacesBehind && mergedSpaceKey === _lastSpaceKey && !spaceListsUnsure ? null : state.spacesBehind
+    set({ status: 'ready', ...slices, runningTimer: clock.running, timerConflicts, loadedAt: partial ? state.loadedAt : Date.now(), settledAt: Date.now(), spacesBehind, error: null })
     _snapHorizon = null
     // The public entries always read whole here (a failed read fails the
     // load), and so did each space's whose read came back.
@@ -1045,6 +1060,9 @@ export async function load({ ahead = null } = {}) {
       if (!retries && state.retrying) set({ retrying: false })
     }
     if (gen === sessionGen) loadPendingSpaces()
+    // No load is left on its way to merge the set the spaces store names:
+    // the lists that hold space records didn't come back for it (S6).
+    if (gen === sessionGen && state.spacesBehind === 'wait' && !activeLoads.size) set({ spacesBehind: 'failed' })
   }
 }
 
@@ -1423,6 +1441,12 @@ subscribeSpaces(() => {
   // Nothing to fold in on the first settle if there are no spaces: the load
   // already running covers it.
   if (first && !allSpaceUris().length) return
+  // After a whole load, the lists of your challenges and participations
+  // stand for the space set it merged, not this one, until a load merges it
+  // (`spacesBehind`, ownRecords.js#ownRecordsState's `spaces`): status stays
+  // 'ready' with that load's `loadedAt` meanwhile (final sweep S6, rule 9).
+  // Offline no load runs, and the snapshot stands (offline first).
+  if (state.loadedAt && key !== _appliedSpaceKey && isOnline()) set({ spacesBehind: 'wait' })
   // A load still on its way to its merge folds the new set in; if it is
   // thrown away as stale, loadPendingSpaces loads again.
   if (_spaceMergeAhead > 0) {
@@ -1489,7 +1513,7 @@ async function mergeSpaceData(base, read = null, early = new Map(), startedAt = 
   } catch {
     // loadSpaceBundle never throws; if it did, nothing was read: every
     // space keeps what the store holds, for as long as it lasts.
-    return { ...withHeldSpaceRecords(base), partial: true, entriesRead: [], unread: new Map(uris.map((uri) => [uri, new Set(SPACE_COLLECTIONS_READ)])), spaceKey: mergedKey }
+    return { ...withHeldSpaceRecords(base), partial: true, listsUnsure: true, entriesRead: [], unread: new Map(uris.map((uri) => [uri, new Set(SPACE_COLLECTIONS_READ)])), spaceKey: mergedKey }
   }
 
   const trackers = [...base.trackers]
@@ -1499,6 +1523,9 @@ async function mergeSpaceData(base, read = null, early = new Map(), startedAt = 
   const entriesByTracker = { ...base.entriesByTracker }
   const C = svc.TRACKER_COLLECTIONS
   let partial = false
+  // A challenge or participation listing in some space cut short or failed
+  // for now (load's `spacesBehind`: the lists of yours aren't whole).
+  let listsUnsure = false
   // The spaces whose entries this load read whole (the trimmed snapshot's
   // cut), and those it listed only in part.
   const entriesRead = []
@@ -1529,7 +1556,13 @@ async function mergeSpaceData(base, read = null, early = new Map(), startedAt = 
     // Not read whole: kept as the store holds them, a refusal for good too
     // (item 6: never taken as empty while the space is yours).
     const holding = new Set([...cut, ...failed])
-    const unsure = !b.uncovered && [...holding].some((c) => cut.has(c) || why[c] !== 'definite' || !settled)
+    const unsureOf = (c) => !b.uncovered && holding.has(c) && (cut.has(c) || why[c] !== 'definite' || !settled)
+    const unsure = [...holding].some(unsureOf)
+    // Your challenges and places there: a listing cut short or failed for
+    // now (a refusal for good, a group closed to you, is an answer here: its
+    // page says so).
+    const listUnsure = (c) => !b.uncovered && holding.has(c) && (cut.has(c) || why[c] !== 'definite')
+    if (listUnsure(C.challenge) || listUnsure(C.challengeParticipant)) listsUnsure = true
     // What the store holds in this space for a collection not read whole,
     // less what the read brought (a cut listing's records are fresh).
     const held = (list, collectionOf, readList) => {
@@ -1560,7 +1593,7 @@ async function mergeSpaceData(base, read = null, early = new Map(), startedAt = 
   }
   // Same ordering rule as loadAllTrackers, applied to the union.
   trackers.sort(byNewest)
-  return { trackers, entriesByTracker, folders, challenges, participations, partial, entriesRead, entriesCut, unread, spaceKey: mergedKey }
+  return { trackers, entriesByTracker, folders, challenges, participations, partial, listsUnsure, entriesRead, entriesCut, unread, spaceKey: mergedKey }
 }
 
 // A public-repo load plus the space records already in the store (see
@@ -2587,14 +2620,16 @@ const spaceOfTarget = (target) => (typeof target === 'string' ? spaceOfUri(targe
 const closedRefusal = (target) => (refuseClosedGroup(spaceOfTarget(target)) ? CLOSED_REFUSAL : null)
 // A new tracker (New tracker's, a copy, a challenge's clone) goes in a group
 // on a group host only when spaceStore#writableGroups offers it: one whose
-// admins opened it to anyone, one that hasn't added this app, or one whose
-// row isn't known yet (it may turn out open) is refused before anything
-// changes, with a toast (utils/groups.js#newTrackerGroupWords), and true.
+// admins opened it to anyone, one that hasn't added this app, one this
+// sign-in doesn't cover, any where private spaces don't work here, or one
+// whose row isn't known yet (it may turn out open) is refused before
+// anything changes, with a toast (utils/groups.js#newTrackerGroupWords over
+// spaceStore#groupOfferWhy), and true.
 // What you already keep there stays writable: a member may write (E9).
 function refuseUnofferedGroup(space) {
   if (!space || groupKindOf(space) !== 'hosted') return false
   if (writableGroups().some((g) => g.uri === space)) return false
-  pushToast(newTrackerGroupWords(groupRowFor(space)), 'error')
+  pushToast(newTrackerGroupWords(groupRowFor(space), groupOfferWhy(space)), 'error')
   return true
 }
 // `evenIfClosed`: a session a stopped clock commits is kept in the outbox

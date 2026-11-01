@@ -49,7 +49,7 @@
 
 import { APP_NAME } from '../constants/app.js'
 import { CLOSED_SPACE_CODES, GROUP_HOST_DEFAULT, SPACE_COPY } from '../constants/spaces.js'
-import { boardNote, fmtFor, joinSentence, newTrackerGroupWords, ordinal, rankOrder, readingOf, togetherWords } from './groups.js'
+import { boardNote, fmtFor, joinSentence, newTrackerGroupCode, newTrackerGroupWords, ordinal, rankOrder, readingOf, togetherWords } from './groups.js'
 import { groupKindOf, parseSpaceUri, spaceOfUri } from './spaceUri.js'
 import { clampText } from './trackerDraft.js'
 
@@ -1115,8 +1115,8 @@ export function closedLockOf(tracker) {
   return { code: tracker.held, line: closedTrackerWords(tracker.held) }
 }
 
-/** More's line beside Duplicate on a tracker in a group a group host's admins opened to anyone (copyLockOf). */
-export const OPEN_GROUP_COPY = 'Its group is open to anyone, so a copy can’t be made there.'
+/** More's line beside Duplicate on a tracker in a group a group host's admins opened to anyone (copyLockOf): groups.js#newTrackerGroupWords' copy form. */
+export const OPEN_GROUP_COPY = newTrackerGroupWords({ open: true }, { copy: true })
 
 /**
  * Why More's Duplicate makes no copy of a tracker of yours: `{ code, line }`,
@@ -1127,13 +1127,14 @@ export const OPEN_GROUP_COPY = 'Its group is open to anyone, so a copy can’t b
  * groupRowFor, `open`; code 'open'), which is never offered as a place for
  * new data: spaceStore#writableGroups keeps private ones only, and so New
  * tracker's Which space never lists it. Nor in any other group host's group
- * the caller says writableGroups doesn't offer (`writable` false: one that
- * hasn't added this app, 'not-added', or whose row doesn't say yet that it
- * is private, 'unknown'), which trackerStore#createTracker refuses, in its
- * toast's words (groups.js#newTrackerGroupWords), as joinCopyLockOf does.
- * Without `writable` a group whose row isn't known yet holds nothing here.
+ * the caller says writableGroups doesn't offer (`writable` false), which
+ * trackerStore#createTracker refuses: the code and the line are
+ * groups.js#newTrackerGroupCode's and the copy form of its toast's words
+ * (newTrackerGroupWords, over `gate` and `covered`:
+ * spaceStore#groupOfferWhy), as joinCopyLockOf does. Without `writable` a
+ * group whose row isn't known yet holds nothing here.
  */
-export function copyLockOf(tracker, group = null, { writable = true } = {}) {
+export function copyLockOf(tracker, group = null, { writable = true, gate = null, covered = true } = {}) {
   const closed = closedLockOf(tracker)
   if (closed) return closed
   const space = spaceOfRecord(tracker)
@@ -1141,7 +1142,7 @@ export function copyLockOf(tracker, group = null, { writable = true } = {}) {
   const row = group?.kind === 'hosted' && (!group.uri || group.uri === space) ? group : null
   if (row?.open) return { code: 'open', line: OPEN_GROUP_COPY }
   if (writable !== false) return null
-  return { code: row?.known && !row.added ? 'not-added' : 'unknown', line: newTrackerGroupWords(row) }
+  return { code: newTrackerGroupCode(row, { gate, covered }), line: newTrackerGroupWords(row, { gate, covered, copy: true }) }
 }
 
 /**
@@ -1152,20 +1153,21 @@ export function copyLockOf(tracker, group = null, { writable = true } = {}) {
  * group host's group that isn't one you can put new data in (`writable`
  * false: not in spaceStore#writableGroups), which trackerStore#createTracker
  * refuses, in its toast's words (groups.js#newTrackerGroupWords over
- * `group`, groupRowFor): one its admins opened to anyone ('open'), one that
- * hasn't added this app ('not-added'), one whose row doesn't say yet that
- * it is private ('unknown': it may turn out open). A public challenge, a
- * group this app made and your own space are never held here (short of
- * closed): the store takes a copy there.
+ * `group`, groupRowFor, and `gate` and `covered`, spaceStore#groupOfferWhy):
+ * one its admins opened to anyone ('open'), one that hasn't added this app
+ * ('not-added'), where private spaces don't work here ('spaces-off'), where
+ * this sign-in doesn't cover its type ('not-covered'), one whose row doesn't
+ * say yet that it is private ('unknown': it may turn out open). A public
+ * challenge, a group this app made and your own space are never held here
+ * (short of closed): the store takes a copy there.
  */
-export function joinCopyLockOf(challenge, { group = null, writable = false, closed = null } = {}) {
+export function joinCopyLockOf(challenge, { group = null, writable = false, closed = null, gate = null, covered = true } = {}) {
   const space = spaceOfUri(challenge?.uri)
   if (!space) return null
   if (closed && CLOSED_SPACE_CODES.has(closed) && groupKindOf(space)) return { code: closed, line: closedGroupWords(closed) }
   if (groupKindOf(space) !== 'hosted' || writable) return null
   const row = group && (!group.uri || group.uri === space) ? group : null
-  const code = row?.open ? 'open' : row?.known && !row.added ? 'not-added' : 'unknown'
-  return { code, line: newTrackerGroupWords(row) }
+  return { code: newTrackerGroupCode(row, { gate, covered }), line: newTrackerGroupWords(row, { gate, covered }) }
 }
 
 /** The join sheet's line when none of your trackers can count for a challenge there and no new one can be made (joinCopyLockOf held). */
@@ -1208,12 +1210,15 @@ export function heldSpacesLine({ personal = 0, groups = 0 } = {}) {
  * or the read was cut short),
  * 'error'; or a refusal's own code (constants/spaces.js#REFUSAL_CODES):
  * 'not-member', 'closed-to-members', 'deleted', 'deactivated', 'scope',
- * 'app-refused', 'version', 'unknown-host'. `group` true: it is in a group
- * (either kind; spaceUri.js#groupKindOf), which is never called a space;
+ * 'app-refused', 'version', 'unknown-host'. `group`: the group's kind when
+ * it is in one (spaceUri.js#groupKindOf's 'own' or 'hosted'), which is never
+ * called a space (groups.js#spacePlace): one this app made "a private
+ * group", an Open Social group "a group" (its admins decide who reads it),
+ * and a group of a kind not given (true) "a group", true of both;
  * `own` true: one of your own, in your private space.
  */
-export function remoteSpaceWhy(reason, { group = false, own = false } = {}) {
-  const place = group ? 'a private group' : own ? 'your private space' : 'a private space'
+export function remoteSpaceWhy(reason, { group = null, own = false } = {}) {
+  const place = group === 'own' ? 'a private group' : group ? 'a group' : own ? 'your private space' : 'a private space'
   switch (reason) {
     case 'unsupported':
       return `It’s kept in ${place}, and private spaces aren’t available on this account.`
@@ -1262,11 +1267,12 @@ export function remoteSpaceWhy(reason, { group = false, own = false } = {}) {
  * nothing); a sign-in that doesn't cover them yet ('not-granted', 'scope')
  * says to sign out and back in. `{ title, line, recheck? }`, or null when nothing stops the read
  * (`gate` ready or still checking, and the type covered). `what` names the
- * record ('tracker', 'challenge'); `group` whether it is in a group (either
- * kind; never called a space). Where the check had no answer it isn't a no:
+ * record ('tracker', 'challenge'); `group` the group's kind when it is in
+ * one (groupKindOf's 'own' or 'hosted'; never called a space, and worded
+ * by kind as remoteSpaceWhy does). Where the check had no answer it isn't a no:
  * it says so, with Check again (`recheck`), as a group's page does.
  */
-export function unreadSpaceWords(what = 'record', { gate = null, covered = true, group = false, own = false } = {}) {
+export function unreadSpaceWords(what = 'record', { gate = null, covered = true, group = null, own = false } = {}) {
   if (gate && gate.state === 'off') {
     if (gate.reason == null) return { title: group ? 'Couldn’t check whether groups work here' : 'Couldn’t check whether private spaces work here', line: gate.line, recheck: true }
     // A sign-in that doesn't cover them yet ('not-granted', 'scope'): a new
@@ -1299,7 +1305,7 @@ export function ownSpaceRecordState(uri, sp = {}, { online = true, covered = tru
   if (!space) return null
   const gate = spaceGate(sp, { online })
   if (gate.state === 'checking') return 'wait'
-  const group = !!groupKindOf(space)
+  const group = groupKindOf(space)
   const unread = unreadSpaceWords(what, { gate, covered, group, own: true })
   if (unread || listed !== false) return unread
   // Not listed yet this session ('idle': a cached answer before its refresh).
@@ -1324,10 +1330,11 @@ export function ownSpaceRecordState(uri, sp = {}, { online = true, covered = tru
  * itself had no answer (`gate` off with no reason) it says so, with Try
  * again (the hook checks again). Another refusal the read named
  * (`refused`, a code remoteSpaceWhy words) says why, with Try again; never
- * that the owner's server didn't answer. `group`: it is in a group (either
- * kind), never called a space. Anything else is no answer, with Try again.
+ * that the owner's server didn't answer. `group`: the group's kind when it
+ * is in one (groupKindOf's), never called a space and worded by kind as
+ * remoteSpaceWhy does. Anything else is no answer, with Try again.
  */
-export function activityFailWords({ offline = false, cut = false, refused = null, gate = null, group = false } = {}) {
+export function activityFailWords({ offline = false, cut = false, refused = null, gate = null, group = null } = {}) {
   if (offline) return { why: 'offline', title: 'This check-in needs a connection', line: 'It opens once you’re back online.' }
   if (refused === 'unsupported' || (gate && gate.state === 'off')) {
     const w = unreadSpaceWords('check-in', { gate: gate?.state === 'off' ? gate : null, group })

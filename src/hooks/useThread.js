@@ -168,7 +168,7 @@ export function useThread(uri, item) {
     : live
       ? RUNNING
       : inSpace
-        ? spaceEngageWords(uri)
+        ? spaceEngageWords(uri, viewerDid)
         : blockedOwner
           ? BLOCKED
           : !known

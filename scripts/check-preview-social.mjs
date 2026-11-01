@@ -1910,6 +1910,15 @@ await check('--spaces on this device: the lookup and the spaces cache seeded (a 
   const readme = readFileSync(fileURLToPath(new URL('./preview/README.md', import.meta.url)), 'utf8')
   for (const w of [...PF.SPACES_VARIANTS, ...PF.SPACES_GATES, '--groups error', '--groups hold', 'group:<Name>', 'space:<Tracker|Challenge>']) ok(readme.includes(w), `README: ${w}`)
   for (const g of PF.buildSpaceFixture(PREVIEW_DID, now, { variant: 'invitee,refused' }).groups) ok(readme.includes(g.name), `README: ${g.name}`)
+  // Final sweep S9: --help names every word too, and its lines fit the help's width.
+  const help = spawnSync(process.execPath, [fileURLToPath(new URL('./preview/shoot.mjs', import.meta.url)), '--help'], { encoding: 'utf8' }).stdout || ''
+  const block = help.slice(help.indexOf('--spaces [words]'), help.indexOf('--groups <mode>'))
+  ok(block.length > 0, '--help has its --spaces paragraph')
+  for (const w of [...PF.SPACES_VARIANTS, ...PF.SPACES_GATES]) ok(new RegExp(`(^|[^\\w-])${w.replace(/-/g, '\\-')}([^\\w-]|$)`).test(block), `--help: ${w}`)
+  for (const line of block.split('\n')) ok(line.length <= 104, `--help line within its width (${line.length}): ${line.trim().slice(0, 40)}…`)
+  // The fixture's own-challenge note says what its page does in a closed group (Challenge.jsx: no Join, no Invite).
+  const fixture = readFileSync(fileURLToPath(new URL('./preview/fixture.mjs', import.meta.url)), 'utf8')
+  ok(!/its page offers Join/.test(fixture) && /--spaces own-challenge: a challenge you made there[\s\S]{0,200}offers no Join and no Invite/.test(fixture), 'own-challenge: its note says the page offers no Join')
 })
 
 await check('unopenable: Ferry crew (its server refuses every read, version) and Pier anglers (on no host this app knows, unknown-host) still hold a tracker of yours: each row sorts with the closed ones, says it can’t be opened here, and its page offers Delete what I wrote (wave 6e L16)', async () => {

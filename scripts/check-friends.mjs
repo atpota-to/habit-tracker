@@ -453,7 +453,8 @@ check('the gate on an entry in a space names where it is: a group is a group, ne
   ok(/const reason = thread\.reason\n/.test(thread) && /\{\(reason \|\| readOnlyNote\)/.test(thread), 'the thread line takes the same words')
   ok(!/spaceEngageWords/.test(thread.replace(/\/\/.*$/gm, '')), 'and maps nothing itself')
   const hook = readFileSync(new URL('../src/hooks/useThread.js', import.meta.url), 'utf8')
-  ok(/inSpace\s*\?\s*spaceEngageWords\(uri\)/.test(hook), 'useThread words a space by its place')
+  // Final sweep S1: with the viewer, so your own entry's thread says 'your private space' as its card does.
+  ok(/inSpace\s*\?\s*spaceEngageWords\(uri, viewerDid\)/.test(hook), 'useThread words a space by its place, for the viewer as the card does')
 })
 
 check('Following says you follow nobody only when that is known (wave 6 U12, F1)', () => {

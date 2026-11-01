@@ -29,7 +29,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Button, Checkbox, ChoiceCard, ChoiceGroup, PrivacyNote, ResponsiveSheet } from '../../ui'
 import { joinChallenge, joinChallengeByClone, spaceOf, toggleCheckinTracker, updateTracker, useCheckinConfig, useTrackers } from '../../state/trackerStore.js'
 import { pushToast } from '../../state/toastStore.js'
-import { groupRowFor, isSpaceClosed, useSpaces, writableGroups } from '../../state/spaceStore.js'
+import { groupOfferWhy, groupRowFor, isSpaceClosed, useSpaces, writableGroups } from '../../state/spaceStore.js'
 import { SPACE_COPY } from '../../constants/spaces.js'
 import { checkinWords, joinModel, ruleLine } from '../../utils/groups.js'
 import { JOIN_NONE_IN_GROUP, joinCopyLockOf, joinPrivacy } from '../../utils/spacesView.js'
@@ -51,7 +51,7 @@ export default function JoinSheet({ open, onClose, onJoined, challenge, displayN
   const privacy = joinPrivacy(challenge, groupRow)
   const model = joinModel(challenge, trackers, { spaceOf, checkins: config?.value?.checkins || [] })
   // Where the store would refuse a new tracker in its group, none is offered (the store's toast is a backstop).
-  const copyLock = inSpace ? joinCopyLockOf(challenge, { group: groupRow, writable: writableGroups(sp).some((g) => g.uri === space), closed: isSpaceClosed(space) }) : null
+  const copyLock = inSpace ? joinCopyLockOf(challenge, { group: groupRow, writable: writableGroups(sp).some((g) => g.uri === space), closed: isSpaceClosed(space), ...groupOfferWhy(space, sp) }) : null
   const start = copyLock && model.defaultValue === 'copy' ? null : model.defaultValue
   const [choice, setChoice] = useState(start)
   // A copy chosen before its group stopped taking one is no choice; then, or
@@ -84,7 +84,7 @@ export default function JoinSheet({ open, onClose, onJoined, challenge, displayN
           // Its group closed to you, or one that takes no new tracker (the
           // spaces store as it is now, as the store's refusal read it): the
           // store already said why (one message, never a second on top of it).
-          const held = inSpace && joinCopyLockOf(challenge, { group: groupRowFor(space), writable: writableGroups().some((g) => g.uri === space), closed: isSpaceClosed(space) })
+          const held = inSpace && joinCopyLockOf(challenge, { group: groupRowFor(space), writable: writableGroups().some((g) => g.uri === space), closed: isSpaceClosed(space), ...groupOfferWhy(space) })
           if (!held) pushToast('This challenge can’t be joined with a copy.', 'error')
           return
         }

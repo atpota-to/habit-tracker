@@ -267,7 +267,18 @@ the web paths they serve:
   of a tracker you already track. A record the store does hold is yours
   whatever the load did, so only an absence waits. A screen that draws its
   own card for this holds `.loadErrorCard(active:)` (file 02 §3.8) while it
-  shows, so file 11's app-wide failed-load toast stands aside.
+  shows, so file 11's app-wide failed-load toast stands aside. The lists
+  that hold records kept in spaces (your challenges and participations) ask
+  with `spaces: true` (`OwnRecords.state(store, online:, spaces: true)`,
+  02's `ownSpaceRecordsState`; final sweep S6): after a whole load, while a
+  load merges a set of spaces the last one didn't (your groups' first
+  listing, a group joined), they read `.wait` (`.offline` offline), and
+  `.failed` once no load is left to merge it, so Your challenges never says
+  `No challenges yet` and a challenge's page never offers Join for that
+  load's length. Groups and challenges (Your challenges and the discovery
+  it gates), a challenge's page (`placeUnknown`, Join, `trackerGone`) and the
+  Friends strip (`useFriendsGroups`) ask this way; follows, blocks and Track
+  this too don't.
 - **Blocks both ways, failing closed.** `BlockSet.both(viewer:)` = the
   store's own blocks (fresh from a tap or an Unblock) ∪ the AppView's block
   edges (`feedService.loadBlockEdges(viewer, onError:)` → `BlockEdges {
@@ -636,8 +647,9 @@ holds; the first card is a region of its own); padding top 32, bottom 48.
   takes its name from the store (`labelsBySpace`, else the host's name,
   else its handle, else `A group`) and `open` from the row. The others wait
   on Groups and challenges.
-- `own`: `OwnRecords.state(store, online:)` (§1.3): an empty `entries`
-  means none only once it is `.known`.
+- `own`: `OwnRecords.state(store, online:, spaces: true)` (§1.3; your
+  challenges in your groups too, `useFriendsGroups.js:88`, final sweep S6):
+  an empty `entries` means none only once it is `.known`.
 - `featured`: nil until `own == .known` (discovery reads nothing until
   then: its `exclude` would leave yours in, and it would offer Join on one
   you are in); then the next upcoming challenge of yours you haven't joined, else
@@ -1012,11 +1024,12 @@ Built on the DesignSystem `FeedCard` (file 10 §9.10). Inputs: the card,
   itself always lets the owner in), and signed out nobody may (reason `""`:
   the thread says nothing about why). Reasons, first that applies: a running
   clock → `Still running. It files when you stop the clock.`; in a space →
-  `FriendsFeed.spaceEngageWords(uri)` with no viewer (`useThread.js:171`;
-  the inline thread shows `thread.reason` as it is, `FeedThread.jsx`):
-  `Likes and replies aren’t available in a private group yet.` in a group
-  this app made, `… in a group yet.` in an Open Social group, else `… in a
-  private space yet.`; you blocked
+  `FriendsFeed.spaceEngageWords(uri, viewerDid:)` with the viewer, as the
+  card's gate does (`useThread.js:171`, final sweep S1; the inline thread
+  shows `thread.reason` as it is, `FeedThread.jsx`): `Likes and replies
+  aren’t available in a private group yet.` in a group this app made, `… in
+  a group yet.` in an Open Social group, `… in your private space yet.` on
+  your own private-space entry, else `… in a private space yet.`; you blocked
   the owner (and it isn't yours) → `You blocked this account, so you can’t
   like or reply.`; item not known yet → `""`; your follows not `.known`
   (the item known, the gate closed, not yours, signed in,
@@ -1193,7 +1206,9 @@ in a narrow column):
     why == .failed ? retry : nil, busy:)` with its line. `gate` is
     `spaceGate` (signed in, a space URI, and `refused == unsupported` or,
     with nothing refused, the spaces check answered no); `group` the URI's
-    group kind:
+    group kind (`GroupKind?`, `Activity.jsx:284`; final sweep S2), which
+    words the place: `a private group` for one this app made, `a group` for
+    an Open Social group (the lines below show a group this app made):
     - offline → `.offline`, `This check-in needs a connection` / `It opens
       once you’re back online.`;
     - spaces don't work here (`refused == unsupported`, or the gate is off):
@@ -1207,8 +1222,9 @@ in a narrow column):
     - another refusal the read named → `.failed`, `This check-in can’t be
       opened here` / `SpacesView.remoteSpaceWhy(code, group:)` (the
       words file 12 gives a member's tracker: `It’s kept in a private group, and only its members can open
-      it. This account isn’t one of them.`, …), never that the server didn't
-      answer;
+      it. This account isn’t one of them.`, in an Open Social group `It’s
+      kept in a group, and only its members can open it. This account isn’t
+      one of them.`, …), never that the server didn't answer;
     - `cut` → `.failed`, `This check-in can’t be opened here` / `Its owner
       has more in this group than [App name] can read at once.`;
     - otherwise → `.failed`, `This check-in didn’t load` / `Its owner’s
@@ -2101,7 +2117,9 @@ the tab bar is hidden on this page (`.toolbarVisibility(.hidden, for:
    is listed), and nothing short to say: `OwnUnknownView` as well, in its
    waiting form (`offline` when the device is offline), never `No
    challenges yet` (`Groups.jsx#YourChallenges`'s `groupsWait`, wave 6e,
-   uncommitted when read on 2026-11-01). Empty: `EmptyState` (heading
+   `a1a2ca3`). The own-records state here is read with `spaces: true`
+   (§1.3), so the load that merges your groups once they are listed is
+   waited for too (`Groups.jsx:424`, final sweep S6). Empty: `EmptyState` (heading
    level 3) `No challenges yet` / `Start one with friends, or open one
    someone shares with you.` Left out here: a challenge in a space that is
    **some group row's named challenge** (`group.challenge?.uri == it.uri`,
@@ -2722,12 +2740,16 @@ the record is read; `join: true` opens the join sheet once, if you can join
 A challenge in a group, signed in, from a link (not in the store): where
 private spaces don't work on this account the page never asks to open the
 group (nothing of it could be read): `SpacesOff`, worded by
-`SpacesView.unreadSpaceWords("challenge", gate:, group:)`, a page titled
+`SpacesView.unreadSpaceWords("challenge", gate:, group:)` (`group` the
+group's kind, `Challenge.jsx:1211`), a page titled
 `Challenge` holding an `EmptyState` (live): a sign-in that doesn't cover them
 (`not-granted`, `scope`) → `This challenge can’t be opened here` / `It’s
 kept in a private group. Sign out and back in to open it.`; another failed
 gate → `This challenge can’t be opened here` / `It’s kept in a private
-group, and private spaces aren’t available on this account.`; the check had
+group, and private spaces aren’t available on this account.` (in an Open
+Social group each reads `a group`: `It’s kept in a group. Sign out and back
+in to open it.`, `It’s kept in a group, and private spaces aren’t
+available on this account.`; final sweep S2); the check had
 no answer → `Couldn’t check whether groups work here` / the gate's line,
 with `Check again` (secondary, busy `Checking`, disabled offline) →
 `SpaceStore.refresh(force: true)`; the others' action is `Groups and
@@ -2869,8 +2891,9 @@ The page fills the screen; the tab bar is hidden when there is a foot.
    Band content (title 34/38 phone, the big figure 64/60):
    - eyebrow with a 14 pt icon (lock in a group, globe for a public one
      and for a hosted group its admins opened to anyone):
-     `Groups.eyebrowFor(space:, open:, visibility:, count:)` (`open` the
-     group row's, `SpaceStore.groupRow(for: space)?.hosted?.open`): `Public
+     `Groups.eyebrowFor(space:, isOpen:, visibility:, count:)` (`isOpen` the
+     group row's, `SpaceStore.groupRow(for: space)?.hosted?.isOpen`, the
+     JS `open`; 00 §5): `Public
      challenge`, `Challenge by link` (unlisted), `Private group`, `Group`
      (open to anyone), with ` · {6 people}` when known (`max(board rows when
      2+, people count)`; none from a board read in part);
@@ -2908,7 +2931,8 @@ The page fills the screen; the tab bar is hidden when there is a foot.
       itself from another app"); not joined, joinable, invite only →
       `This challenge is invite only. Its board counts only the people it
       invites.` **Your place unknown** (not joined in the store and your
-      own records not `.known`, so not being in it isn't known: `placeUnknown`):
+      own records not `.known`, read with `spaces: true`, §1.3, so not being
+      in it isn't known: `placeUnknown`):
       no reason line; when the store's load failed or waits on the
       connection and the challenge hasn't ended, a `ReadFailedLine` (no Try
       again of its own: the foot has it) in its place: online `Couldn’t
@@ -2938,9 +2962,14 @@ in while its people read) holds:
 
 - **Counted with** (`Card`): one row under the card's heading (no list of
   one), titled your tracker's name (else
-  `Your tracker`), subtitle `A private group` (a tracker in a group, either
-  kind), `A private space` (your own), `Public` / `Off your profile`,
-  leading the tracker's `RowIcon` and glyph, → the tracker page.
+  `Your tracker`), subtitle the tracker page's Who can see it word,
+  `SpacesView.trackerVisibility(TrackerPage.visibilityOf(tracker), group:
+  row).word` with `row` the group's `SpaceStore.groupRow(for:)` (else a row
+  of its kind alone): `A private group` (a group this app made, or an Open
+  Social group kept private), `Open to anyone` (an Open Social group its
+  admins opened to anyone), `A private space` (your own), `Public` / `Off
+  your profile` (`Challenge.jsx#CountedWith`, final sweep S5), leading the
+  tracker's `RowIcon` and glyph, → the tracker page.
 - **Invited** (as a card; a handle too long for the rail breaks before a
   dot, `@samlee.bsky` / `.social`, and still reads whole).
 
@@ -3064,7 +3093,7 @@ needs asking again (below); never signed out (§7.15).
   tracker in a group closed to you (above) only Stop on a clock already
   running is offered (the store's one write there, as file 12's
   `LockedFoot`); no other main action (`Challenge.jsx#Page`'s
-  `trackerLock`, wave 6e L4, uncommitted when read on 2026-11-01).
+  `trackerLock`, wave 6e L4, `a1a2ca3`).
 - **Join** (`label`, full): not in a group closed to you, joinable (has a
   substrate, not ended, not a game), counted and your place known → not joined: `Join`; joined but the tracker is gone:
   `Join again` → the join sheet (dismissing a "You left" toast first).
@@ -3142,17 +3171,27 @@ challenge. No close button (Cancel is the way out; swipe down dismisses).
   - The default each time it opens: the first compatible tracker, else the
     copy (D-3). Focus starts on the first card (the first compatible
     tracker, else the copy), which is the default.
-  - **No copy where the store would refuse one** (wave 6e L1, uncommitted
-    when read on 2026-11-01): `SpacesView.joinCopyLockOf(challenge, group:
-    groupRowFor(space), writable: writableGroups contains space, closed:
-    SpaceStore.closedCode(space))` holds (a group closed to you; an Open
-    Social group its admins opened to anyone, one that hasn't added [App
-    name], or one whose row doesn't say yet that it is private): the copy
-    card isn't offered, and its `line` stands under the choices
-    (`newTrackerGroupWords`: `This group is open to anyone, so a new
-    tracker can’t go in it.`, `This group hasn’t added [App name] yet, so a
-    new tracker can’t go in it.`, `This group hasn’t loaded, so a new
-    tracker can’t go in it.`; closed, `closedGroupWords`). A copy picked
+  - **No copy where the store would refuse one** (wave 6e L1 in
+    `a1a2ca3`; the reasons widened by the final sweep's S3):
+    `SpacesView.joinCopyLockOf(challenge, group: groupRowFor(space),
+    writable: writableGroups contains space, closed:
+    SpaceStore.closedCode(space), gate:, covered:)`, with `gate` and
+    `covered` from `SpaceStore.groupOfferWhy(space)` (`JoinSheet.jsx:54`
+    and `:87`), holds (a group closed to you; an Open Social group its
+    admins opened to anyone, one that hasn't added [App name], one where
+    private spaces don't work here or this sign-in doesn't cover groups on
+    a group host, or one whose row doesn't say yet that it is private): the
+    copy card isn't offered, and its `line` stands under the choices, the
+    tracker store's own toast word for word (`newTrackerGroupWords`: `This
+    group is open to anyone, so a new tracker can’t go in it.`, `This group
+    hasn’t added [App name] yet, so a new tracker can’t go in it.`,
+    `Groups aren’t available here yet, so a new tracker can’t go in this
+    one.`, `Your sign-in doesn’t cover groups yet, so a new tracker can’t go
+    in this one. Sign out and back in to use them.`, `Couldn’t check whether
+    groups work here, so a new tracker can’t go in this one.`, `Your sign-in
+    doesn’t cover groups on other servers, so a new tracker can’t go in this
+    one.`, `This group hasn’t loaded, so a new tracker can’t go in it.`;
+    closed, `closedGroupWords`). A copy picked
     before the lock came is no pick. With no compatible tracker either,
     nothing can be joined: no choices, no privacy sentence, the line then
     `{line} None of your trackers in the group can count for it.`
@@ -3374,9 +3413,11 @@ wrong.`; unreachable online → as above (`Try again`); offline → `This
 challenge needs a connection` / `It opens once you’re back online.` (One
 in a group's space is never read signed out and says only that it can't
 be shown: title `This challenge can’t be shown`, message
-`SpacesView.remoteSpaceWhy(.signedout, group: true)`, `It’s kept in a private
-group, which only its members can open once signed in.`, and the same way
-on.)
+`SpacesView.remoteSpaceWhy("signedout", group: kind)` with the group's
+kind (`Challenge.jsx:1100`; final sweep S2): `It’s kept in a private group,
+which only its members can open once signed in.` for a group this app made,
+`It’s kept in a group, which only its members can open once signed in.` for
+an Open Social group, and the same way on.)
 
 ### 7.14 Accessibility and idioms
 
@@ -3940,14 +3981,15 @@ system `List`/`Form`, whose look is iOS grouped-insets, not D16).
     `YouSettings.agentTrackersWords(AgentInstructions.loggableTrackers(trackers).count)`
     (`They name the one tracker you log by hand.` / `They name the {n}
     trackers you log by hand.`; empty at 0) and
-    `agentSpaceWords(AgentInstructions.spaceTrackersLeftOut(trackers).count)`
-    (the count form, which words the place true of each: `Your tracker in
-    your private space or a group isn’t in them, because what an agent logs
-    is public.` / `Your {n} trackers in your private space or groups aren’t
-    in them, because what an agent logs is public.`; empty at 0; file 05
-    §2.31 for the list form, which names the places; wave 6e L8,
-    uncommitted when read on 2026-11-01, `AgentSheet.jsx:76` still passing
-    the count); nothing when both are empty.
+    `agentSpaceWords(AgentInstructions.spaceTrackersLeftOut(trackers))`
+    (the list, so the line names the places, file 05 §2.31; `AgentSheet.jsx:76`,
+    wave 6e L8 in `a1a2ca3`): `Your tracker in your private space isn’t in
+    them, because what an agent logs is public.`, `… in a private group …`
+    or `… in a group …` for one; `Your {n} trackers in your private space
+    aren’t in them, because what an agent logs is public.`, `… in groups
+    …`, `… in your private space and a private group …`, `… in your private
+    space and groups …` for several; empty at 0); nothing when both are
+    empty.
     While the store isn't ready (inside the shell: its first load failed)
     `NotLoadedNote(what: "the instructions")` (§1.4), its Try again's
     focus target `Download SKILL.md`.
@@ -4589,8 +4631,8 @@ swap between Off and Ready under it).
      but your own listing out, `SpacesView.groupsListShort(count:, listing:)`
      adds a `ReadFailedLine` under the list, `Couldn’t load all your groups,
      so some may be missing.` / offline `Your groups need a connection.`,
-     with the same Try again (`settings/Spaces.jsx`, wave 6e L2, uncommitted
-     when read on 2026-11-01).
+     with the same Try again (`settings/Spaces.jsx`, wave 6e L2,
+     `a1a2ca3`).
      Then the lookup (unless `hosted.status == .off`): a `Checkbox`
      `SpacesView.hostedLookUpTitle(host, setting: true)` (`Look up my groups
      on opensocial.fyi`), its description `lookUpWords` (`This asks
@@ -4872,7 +4914,7 @@ groups and friends checks in `check-tracker-models`).
 | `Profile.effective` (`DISPLAY_NAME_MAX`, `BIO_MAX`, `effectiveProfile`) | `utils/profile.js` | You, profile, edit, sidebar |
 | `ShareText` (`challengeInvitePayload`, `referralInvitePayload`, `cleanMentions`, `challengeSharePath`, `recordSharePath`, `profileSharePath`, `inSpace`, `APP_NAME`) and `OG` (`ogImageUrl`, `shareUrl`) | `utils/shareText.js`, `utils/og.js` | share, invites, composer |
 | `TrackerPage.foreignCopy`, `remoteReadFailure` (a cold activity read, a handle or DID that didn't resolve) and `mainAction` (the latter specified by the tracker page file) | `utils/trackerPage.js` | Track this too, the activity page, challenge foot |
-| `OwnRecords.state(_:online:)` → `OwnRecordsState` (file 05) | `utils/ownRecords.js`, `hooks/useOwnRecords.js` (`ownBlockRead`) | every "none" reading of your own challenges, follows and blocks; Track this too; the block pair of §1.3 |
+| `OwnRecords.state(_:online:spaces:)` → `OwnRecordsState` (file 05; `spaces: true` where your challenges are read) | `utils/ownRecords.js`, `hooks/useOwnRecords.js` (`ownBlockRead`) | every "none" reading of your own challenges, follows and blocks; Track this too; the block pair of §1.3 |
 | `TrackThisToo.waits` (`TRACK_TOO_WAITS`, §2.12) | `screens/friends/trackToo.js` | Track this too, its tiles' names |
 | `AgentInstructions` (`loggableTrackers`, `spaceTrackersLeftOut`, `build(_:)`, `skillFile(_:)`; file 05) | `utils/agentInstructions.js` | Agent access |
 | `EntryActions` (`editTargetFor`, `deleteActionFor`, `photoCount`, `deletedWords`, `delete`, `liveEntryFor`, `readingOf`) | `utils/entryActions.js` | card menus |
@@ -5274,3 +5316,17 @@ was run; every string was copied from the source as it stood when read.
 Several lines were still moving in the code round (wave 6b E1, E4 to E6;
 wave 6c G1 to G4): where the code had landed, the spec follows it; the
 report lists each.
+
+### 2026-11-01: final sweep (working tree over `a1a2ca3`)
+
+Against the final code sweep's working tree over `a1a2ca3` (S1 to S8, uncommitted when read on 2026-11-01; its line numbers are cited as that tree has them). Changed: the thread's gate passes the viewer (S1); the
+Activity, Challenge and signed-out lines word an Open Social group `a group`
+(S2); the join sheet's lock takes `groupOfferWhy`'s `gate` and `covered`,
+with the four new lines (S3, S7); Counted with reads the tracker page's Who
+can see it word through `trackerVisibility`, so a group opened to anyone is
+`Open to anyone` (S5); §1.3 adds `spaces: true` for your challenges, read by
+Your challenges, a challenge's page and the Friends strip (S6); `eyebrowFor`
+takes `isOpen` (00 §5); the Agent sheet's line uses the list form, which
+the web passes since `a1a2ca3`; the wave 6e notes name `a1a2ca3`.
+`check-groups` (111), `check-friends` (60) and `check-store` (271) pass on
+that tree. No Swift was compiled.

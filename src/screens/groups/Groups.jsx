@@ -418,8 +418,10 @@ function GroupsList() {
   const listing = listingShown(sp.ownListing, settled.current)
   const { items } = useChallengeList(now)
   const groupState = useGroupRows(now)
-  // Until your own list is known, `exclude` would leave yours in: nothing is read.
-  const own = useOwnRecords()
+  // Until your own list is known, `exclude` would leave yours in: nothing is
+  // read. Your challenges in your groups too: a load folding in a set of
+  // groups the last one didn't merge is waited for (final sweep S6).
+  const own = useOwnRecords({ spaces: true })
   const discovery = useChallengeDiscovery({ exclude: items.map((i) => i.uri), viewerDid: myDid, enabled: own === 'known' })
   const desk = !phone
   const showGroups = groupState.supported || groupState.groups.length > 0

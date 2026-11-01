@@ -137,16 +137,23 @@ check('space sentence', () => {
   eq(H.spaceSentence(['Resting pulse', 'Sleep']), 'Resting pulse and Sleep are in your private space.', 'an account has one private space, never "private spaces"')
   eq(H.spaceSentence(['a', 'b', 'c', 'd']), '4 of these are in your private space.')
   // A group is never called a space (wave 5c item 17).
-  eq(H.spaceSentence([{ name: 'Crew km', group: true }]), 'Crew km is in a private group.')
-  eq(H.spaceSentence([{ name: 'Crew km', group: true }, { name: 'Cycling', group: true }]), 'Crew km and Cycling are in private groups.')
-  eq(H.spaceSentence([{ name: 'Resting pulse', group: false }, { name: 'Crew km', group: true }]), 'Resting pulse and Crew km are in your private space or a private group.')
+  eq(H.spaceSentence([{ name: 'Crew km', kind: 'own' }]), 'Crew km is in a private group.')
+  eq(H.spaceSentence([{ name: 'Crew km', kind: 'own' }, { name: 'Cycling', kind: 'own' }]), 'Crew km and Cycling are in private groups.')
+  eq(H.spaceSentence([{ name: 'Resting pulse', kind: null }, { name: 'Crew km', kind: 'own' }]), 'Resting pulse and Crew km are in your private space or a private group.')
+  // Final sweep S2: an Open Social group is "a group" (groups.js#spacePlace), never "a private group": its admins decide who reads it.
+  eq(H.spaceSentence([{ name: 'Rides', kind: 'hosted' }]), 'Rides is in a group.', 'an Open Social group')
+  eq(H.spaceSentence([{ name: 'Rides', kind: 'hosted' }, { name: 'Climbs', kind: 'hosted' }]), 'Rides and Climbs are in groups.')
+  eq(H.spaceSentence([{ name: 'Rides', kind: 'hosted' }, { name: 'Crew km', kind: 'own' }]), 'Rides and Crew km are in groups.', 'groups of both kinds: a private group is a group too')
+  eq(H.spaceSentence([{ name: 'Resting pulse', kind: null }, { name: 'Rides', kind: 'hosted' }]), 'Resting pulse and Rides are in your private space or a group.')
+  eq(H.spaceSentence([{ name: 'Resting pulse' }, { name: 'Rides', kind: 'hosted' }, { name: 'Crew km', kind: 'own' }]), 'Resting pulse, Rides and Crew km are in your private space or a group.')
   eq(H.spaceSentence([]), '')
   // verify:ui (wave 5c): a group host's group its admins opened to anyone isn't private, so it isn't named as private.
-  eq(H.spaceSentence([{ name: 'Cycling', group: true, open: true }]), '', 'an open group: no private sentence')
-  eq(H.spaceSentence([{ name: 'Cycling', group: true, open: true }, { name: 'Crew km', group: true }]), 'Crew km is in a private group.', 'only the private one is named')
+  eq(H.spaceSentence([{ name: 'Cycling', kind: 'hosted', open: true }]), '', 'an open group: no private sentence')
+  eq(H.spaceSentence([{ name: 'Cycling', kind: 'hosted', open: true }, { name: 'Crew km', kind: 'own' }]), 'Crew km is in a private group.', 'only the private one is named')
   {
     const today = readFileSync(new URL('../src/screens/home/HomeToday.jsx', import.meta.url), 'utf8')
     assert.ok(/open: kind === 'hosted' && !!groupRowFor\(space, sp\)\?\.open/.test(today) && /\.filter\(\(x\) => !x\.open\)/.test(today), 'Home leaves a tracker in an open group out of its private sentence')
+    assert.ok(/return \{ name: t\.value\?\.name \|\| 'Untitled', kind, open:/.test(today), 'Home passes each tracker’s group kind, so an Open Social group reads "a group" (final sweep S2)')
   }
 })
 

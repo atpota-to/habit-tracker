@@ -4382,6 +4382,9 @@ service contract in this file.
 
 ### 2026-11-01: final cross-check against 00, 01 and 02
 
+Line numbers in this entry are `a1a2ca3`'s (the last code round's working
+tree when it was written, since committed).
+
 - §3.4 `BFFClient` lists `restoreEarly()` (the early sign-in's internal
   restore, which `AuthSession.start` already named).
 - §3.8 `LiveStoreServices` says how it answers 02's head gate

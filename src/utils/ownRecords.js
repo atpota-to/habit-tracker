@@ -18,11 +18,24 @@
 //
 // Only an absence needs this: a participation or a follow the store holds is
 // yours whatever the load did.
+//
+// `spaces` true asks for the lists that hold records kept in spaces (your
+// challenges and participations): after a whole load the spaces store may
+// name a set of spaces that load didn't merge (your groups' first listing, a
+// group joined), and until the load folding it in lands (the store's
+// `spacesBehind`) a challenge of yours in one isn't read yet, so it waits,
+// says 'failed' once every load settled without merging it (Try again
+// loads), or 'offline'. Follows and blocks are never in a space, so they
+// don't ask.
 import { missingState } from './trackerPage.js'
 
-export function ownRecordsState(store = {}, online = true) {
+export function ownRecordsState(store = {}, online = true, { spaces = false } = {}) {
   const why = missingState(store, online)
-  if (why === 'gone') return 'known'
+  if (why === 'gone') {
+    if (!spaces || !store.spacesBehind) return 'known'
+    if (online === false) return 'offline'
+    return store.spacesBehind === 'failed' ? 'failed' : 'wait'
+  }
   if (why === 'offline' && store.status === 'ready' && !store.settledAt) return 'known'
   return why
 }

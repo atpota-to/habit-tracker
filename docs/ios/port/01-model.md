@@ -3342,4 +3342,5 @@ Changed:
 - Re-checked against the code: the 27 lexicons (24 records, 3 spaces), the
   three declarations' `key`, `name` and `collections`, `constants/spaces.js`
   in full (codes, policies, `SPACE_COPY`), and §1.4's held codes against
-  `trackerStore.js#heldCodeFor` (:1605) and `markHeld` (:1622) in the last code round's working tree.
+  `trackerStore.js#heldCodeFor` (:1605) and `markHeld` (:1622) in the last code round's working tree, since
+  committed as `a1a2ca3` (the line numbers are its; the final sweep moves them to :1625 and :1642).

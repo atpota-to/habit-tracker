@@ -692,7 +692,9 @@ await group('wave 6d K1: a tracker’s settings say where a space tracker is, a 
   const settings = src('src/screens/tracker/TrackerSettings.jsx')
   for (const [name, code] of [['SharingSection', sharing], ['WhoFields', who], ['TrackerSettings', settings]]) ok(!saysSpace(code), `${name} never says "in a space" to the reader`)
   ok(/It never posts to Bluesky, and it can’t be liked or replied to, so nothing here leaves \{groupKindOf\(spaceOf\(tracker\)\) \? 'the group' : 'your private space'\}\./.test(sharing), 'Sharing’s hard stop: your private space, or the group')
-  ok(/export const engagementSpaceReason = \(place = ''\) => `A tracker in \$\{place \|\| SPACE_OR_GROUP\} can’t be liked or replied to\.`/.test(who) && /export const ENGAGEMENT_SPACE_REASON = engagementSpaceReason\(\)/.test(who), 'New tracker’s who step: words true of each place, as it passes none')
+  ok(/export const engagementSpaceReason = \(place = ''\) => `A tracker in \$\{place \|\| SPACE_OR_GROUP\} can’t be liked or replied to\.`/.test(who), 'New tracker’s who step: words true of each place, as it passes none')
+  // Final sweep S8: the unused constant is gone; every caller passes its place to engagementSpaceReason.
+  ok(!/ENGAGEMENT_SPACE_REASON/.test(who), 'WhoFields no longer exports ENGAGEMENT_SPACE_REASON')
   ok(/Folders are public records, so a tracker in \{place \|\| SPACE_OR_GROUP\} isn’t filed in one\./.test(who) && /inSpace = false, place = '',/.test(who), 'Folders: by the place given, else true of each')
   ok(/inSpace: !!tracker\.space, place: spacePlace\(tracker\.space\) \}\}/.test(settings), 'settings give Folders the place')
   ok(/if \(tracker\.space\) return spaceCheckinsWords\(tracker\.space\)/.test(settings) && !/SPACE_CHECKINS/.test(settings), 'Check-ins: by where it is (checkinSetup#spaceCheckinsWords)')
@@ -781,16 +783,18 @@ await group('verify:screens (wave 6e L1, L3): Duplicate is held wherever the sto
   const deq = (a, b, what) => eq(JSON.stringify(a), JSON.stringify(b), what)
   const row = (patch) => ({ uri: hostedSpace, kind: 'hosted', known: true, added: true, private: true, open: false, ...patch })
   // trackerStore#createTracker (so copyTracker) refuses a group host's group writableGroups doesn't offer: More holds Duplicate there too.
-  deq(V.copyLockOf(inHosted, null, { writable: false }), { code: 'unknown', line: G.newTrackerGroupWords(null) }, 'its row not known yet: held, in the store’s toast’s words')
+  // Final sweep S7: in the copy form of the store's toast's words (groups.js#newTrackerGroupWords, copy: true).
+  deq(V.copyLockOf(inHosted, null, { writable: false }), { code: 'unknown', line: G.newTrackerGroupWords(null, { copy: true }) }, 'its row not known yet: held, in the copy form of the store’s toast’s words')
+  eq(V.copyLockOf(inHosted, null, { writable: false }).line, 'Its group hasn’t loaded, so a copy can’t go in it.')
   eq(V.copyLockOf(inHosted, row({ private: false }), { writable: false })?.code, 'unknown', 'answered, but not that it is private')
-  deq(V.copyLockOf(inHosted, row({ added: false }), { writable: false }), { code: 'not-added', line: G.newTrackerGroupWords(row({ added: false })) }, 'without this app')
+  deq(V.copyLockOf(inHosted, row({ added: false }), { writable: false }), { code: 'not-added', line: G.newTrackerGroupWords(row({ added: false }), { copy: true }) }, 'without this app')
   eq(V.copyLockOf(inHosted, row({ open: true, private: false }), { writable: false })?.line, V.OPEN_GROUP_COPY, 'opened to anyone keeps its own line')
   eq(V.copyLockOf(inHosted, row({}), { writable: true }), null, 'a group you can put data in takes the copy')
   eq(V.copyLockOf(inHosted, null), null, 'without the caller’s word, as before: a row not known yet holds nothing')
   eq(V.copyLockOf({ uri: 'at://did:plc:me/space/to.atpota.tracker.group/3g/did:plc:me/to.atpota.tracker.number/3r', value: {} }, null, { writable: false }), null, 'a group this app made: the store takes the copy')
   deq(V.copyLockOf({ ...inHosted, held: 'deleted' }, row({}), { writable: true }), V.closedLockOf({ ...inHosted, held: 'deleted' }), 'a closed group’s lock still wins')
   const more = src('src/screens/tracker/settings/MoreSection.jsx')
-  ok(/export function duplicateLockOf\(tracker, sp\)/.test(more) && /\{ writable: kind !== 'hosted' \|\| writableGroups\(sp\)\.some\(\(g\) => g\.uri === space\) \}/.test(more), 'More asks writableGroups, as the store does')
+  ok(/export function duplicateLockOf\(tracker, sp\)/.test(more) && /\{ writable: kind !== 'hosted' \|\| writableGroups\(sp\)\.some\(\(g\) => g\.uri === space\), \.\.\.\(kind === 'hosted' \? groupOfferWhy\(space, sp\) : \{\}\) \}/.test(more), 'More asks writableGroups and groupOfferWhy, as the store does')
   // L3's caller: the lock note drops "Duplicate the tracker to start fresh." where Duplicate is held.
   const settings = src('src/screens/tracker/TrackerSettings.jsx')
   ok(/canCopy: !duplicateLockOf\(tracker, spaces\)/.test(settings), 'a tracker’s settings tell the form whether Duplicate makes a copy')

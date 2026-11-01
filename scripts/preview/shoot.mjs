@@ -293,9 +293,9 @@ Flags
                        own-challenge (with refused: Lap ladder, yours, in Track club), unlisted
                        (your groups' listing answers 502, no spaces cache), unopenable (Ferry crew,
                        refused version, and Pier anglers, on no host the app knows, each holding a
-                       tracker of yours); and at most one gate: not-granted, signin-refused, wildcard (the space:*
-                       grant), pds-off (the PDS doesn't serve spaces), scope (the PDS says the
-                       grant doesn't cover it)
+                       tracker of yours); and at most one gate: not-granted, signin-refused,
+                       wildcard (the space:* grant), pds-off (the PDS doesn't serve spaces), scope
+                       (the PDS says the grant doesn't cover it)
   --groups <mode>      the group host misbehaving (with --spaces): error (it answers 503, so a hosted
                        group's read fails too) | hold (no /groups/host answer, nor a hosted group's
                        read, before the shot) | truncated (more of your groups than the backend

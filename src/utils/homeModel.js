@@ -52,7 +52,7 @@ import { fromStored } from './scale.js'
 import { formatDurationPadded } from './duration.js'
 import { formatReading } from './format.js'
 import { weekWindow, dayName } from './dates.js'
-import { gapWords } from './groups.js'
+import { gapWords, spacePlace } from './groups.js'
 import { ledgerRows, weekSummary } from './kept.js'
 import { trackerReading } from './readings.js'
 import { colorIdOf, glyphNameFor } from './trackerGlyph.js'
@@ -860,19 +860,29 @@ export function weekFigure(tracker, entries, summary, win, now) {
 /**
  * "Resting pulse is in your private space.", "Resting pulse and Sleep are
  * in your private space." (an account has one; the not-encrypted sentence
- * follows it). Each item is a name, or `{ name, group, open }` for a
- * tracker in a group, which is never called a space: "Crew km is in a
- * private group.", and for both kinds "Resting pulse and Crew km are in
- * your private space or a private group." One in a group host's group its
- * admins opened to anyone (`open`) isn't private, so it isn't named here
- * (its row says "open to anyone").
+ * follows it). Each item is a name, or `{ name, kind, open }` for a
+ * tracker in a group (`kind` spaceUri.js#groupKindOf's: 'own' or
+ * 'hosted'), which is never called a space (groups.js#spacePlace): one
+ * this app made "Crew km is in a private group.", an Open Social group
+ * "Rainshadow riders is in a group."; groups of both kinds "groups"; and
+ * with your own space "Resting pulse and Crew km are in your private space
+ * or a private group." ("… or a group" once an Open Social group is among
+ * them). One in a group host's group its admins opened to anyone (`open`)
+ * isn't private, so it isn't named here (its row says "open to anyone").
  */
 export function spaceSentence(items) {
-  const list = (items || []).map((x) => (typeof x === 'string' ? { name: x, group: false } : x)).filter((x) => x?.name && !x.open)
+  const list = (items || []).map((x) => (typeof x === 'string' ? { name: x, kind: null } : x)).filter((x) => x?.name && !x.open)
   if (!list.length) return ''
   const n = list.map((x) => x.name)
-  const groups = list.filter((x) => x.group).length
-  const [one, many] = groups === 0 ? ['your private space', 'your private space'] : groups === list.length ? ['a private group', 'private groups'] : ['', 'your private space or a private group']
+  const own = list.filter((x) => x.kind === 'own').length
+  const hosted = list.filter((x) => x.kind === 'hosted').length
+  const group = spacePlace(hosted ? 'hosted' : 'own')
+  const [one, many] =
+    own + hosted === 0
+      ? [spacePlace('personal'), spacePlace('personal')]
+      : own + hosted === list.length
+        ? [group, hosted ? 'groups' : 'private groups']
+        : ['', `${spacePlace('personal')} or ${group}`]
   if (n.length === 1) return `${n[0]} is in ${one}.`
   return `${n.length <= 3 ? listWords(n) : `${n.length} of these`} are in ${many}.`
 }

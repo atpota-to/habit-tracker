@@ -4139,7 +4139,9 @@ step 3) and data-map §3.11 read as §11.3 quotes them. No correction.
 ### Pass 2 against this branch, 2026-11-01 (Linux cloud session, no Xcode)
 
 Checked against this branch's web supporters (HEAD `5395742`, with the
-wave 6 code round's working tree): `backend/lib/stripe.js` (`PAYING_STATUSES`
+wave 6 code round's working tree, since committed as `ce418d1`; the line
+numbers below are `ce418d1`'s, and wave 6e, `a1a2ca3`, moved
+`youSettings.js`' two by two lines): `backend/lib/stripe.js` (`PAYING_STATUSES`
 :67, `subscriptionStillPaying` :76, `settlePriorCheckout` :104,
 `previousPrices` :150, `planForSubscription` :185, `upsertSupporter` :208,
 `endSupporterSubscription` :245, `recordCheckoutSession` :296,

@@ -737,17 +737,49 @@ export function placesWords(wheres = [], { me = null } = {}) {
 
 /**
  * Why a new tracker (New tracker's, a copy, a challenge's clone) can't go
- * in a group on a group host, as the tracker store's refusal says it
- * (trackerStore#createTracker, which makes one only in a group
- * spaceStore#writableGroups offers). `row` is spaceStore's row for it
- * (groupRowFor), or null when it isn't known: its admins opened it to
- * anyone; it hasn't added this app; or the host's word on it hasn't come
- * in, so it isn't known to be private.
+ * in a group on a group host, as a code: trackerStore#createTracker makes
+ * one only in a group spaceStore#writableGroups offers. `row` is
+ * spaceStore's row for it (groupRowFor), or null when it isn't known:
+ * 'open' (its admins opened it to anyone), 'not-added' (it hasn't added
+ * this app), 'spaces-off' (private spaces don't work on this account here:
+ * `gate`, spacesView#spaceGate's answer, is off), 'not-covered' (this
+ * sign-in doesn't cover its space type: `covered` false), else 'unknown'
+ * (the host's word on it hasn't come in, so it isn't known to be private).
+ * spaceStore#groupOfferWhy gives `gate` and `covered`.
  */
-export function newTrackerGroupWords(row = null) {
-  if (row?.open) return 'This group is open to anyone, so a new tracker can’t go in it.'
-  if (row?.known && !row.added) return `This group hasn’t added ${APP_NAME} yet, so a new tracker can’t go in it.`
-  return 'This group hasn’t loaded, so a new tracker can’t go in it.'
+export function newTrackerGroupCode(row = null, { gate = null, covered = true } = {}) {
+  if (row?.open) return 'open'
+  if (row?.known && !row.added) return 'not-added'
+  if (gate?.state === 'off') return 'spaces-off'
+  if (covered === false) return 'not-covered'
+  return 'unknown'
+}
+
+/**
+ * The same, in the words the tracker store's refusal toasts and the join
+ * sheet shows beside its choices ("This group is open to anyone, so a new
+ * tracker can’t go in it."); `copy` true gives More's line beside
+ * Duplicate, which makes its copy in the tracker's own group ("Its group is
+ * open to anyone, so a copy can’t go in it."). Where spaces don't work
+ * here, the reason is the spaces gate's, in a group's words: a sign-in that
+ * doesn't cover them yet says to sign in again, as the gate does.
+ */
+export function newTrackerGroupWords(row = null, { gate = null, covered = true, copy = false } = {}) {
+  const [group, what, there] = copy ? ['Its group', 'a copy', 'its group'] : ['This group', 'a new tracker', 'this one']
+  switch (newTrackerGroupCode(row, { gate, covered })) {
+    case 'open':
+      return `${group} is open to anyone, so ${what} can’t go in it.`
+    case 'not-added':
+      return `${group} hasn’t added ${APP_NAME} yet, so ${what} can’t go in it.`
+    case 'spaces-off':
+      if (gate.reason === 'not-granted' || gate.reason === 'scope') return `Your sign-in doesn’t cover groups yet, so ${what} can’t go in ${there}. Sign out and back in to use them.`
+      if (gate.reason == null) return `Couldn’t check whether groups work here, so ${what} can’t go in ${there}.`
+      return `Groups aren’t available here yet, so ${what} can’t go in ${there}.`
+    case 'not-covered':
+      return `Your sign-in doesn’t cover groups on other servers, so ${what} can’t go in ${there}.`
+    default:
+      return `${group} hasn’t loaded, so ${what} can’t go in it.`
+  }
 }
 
 /**

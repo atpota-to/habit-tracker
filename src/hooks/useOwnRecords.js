@@ -12,15 +12,18 @@ import { blockedDids, getTrackerState, useTrackers } from '../state/trackerStore
 import { getSync, useSync } from '../state/syncStore.js'
 import { ownRecordsState } from '../utils/ownRecords.js'
 
-export function useOwnRecords() {
+// `{ spaces: true }` for a list that holds records kept in spaces (your
+// challenges and participations): it also waits while a load folds in a set
+// of spaces the last whole load didn't merge (ownRecordsState's `spaces`).
+export function useOwnRecords({ spaces = false } = {}) {
   const store = useTrackers()
   const { online } = useSync()
-  return ownRecordsState(store, online)
+  return ownRecordsState(store, online, { spaces })
 }
 
 /** The same answer outside React. */
-export function ownRecordsNow() {
-  return ownRecordsState(getTrackerState(), getSync().online)
+export function ownRecordsNow({ spaces = false } = {}) {
+  return ownRecordsState(getTrackerState(), getSync().online, { spaces })
 }
 
 export function ownBlockRead() {

@@ -809,6 +809,10 @@ group('tracker settings', () => {
   ok(settings.settingsSummary(unlisted, []).endsWith('nothing logged yet · off your profile'), 'an unlisted tracker is off your profile')
   ok(settings.lockNote(71) === 'Fixed once you log: 71 entries already use it. Duplicate the tracker to start fresh.', 'lockNote')
   ok(settings.lockNote(1).includes('1 entry already'), 'lockNote counts one entry')
+  // Final sweep S4: one entry uses it, several use it.
+  ok(settings.lockNote(1) === 'Fixed once you log: 1 entry already uses it. Duplicate the tracker to start fresh.', `lockNote agrees with one entry: ${settings.lockNote(1)}`)
+  ok(settings.lockNote(1, { canCopy: false }) === 'Fixed once you log: 1 entry already uses it.', 'and without Duplicate')
+  ok(settings.lockNote(2, { canCopy: false }) === 'Fixed once you log: 2 entries already use it.', 'two entries use it')
   {
     // wave 6e L10: a tracker in a space reads by where it is, a group never
     // a space, the same words as spacesView#spaceRowWord.

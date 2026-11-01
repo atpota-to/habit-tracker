@@ -2001,6 +2001,111 @@ await group('space-ahead-1: a group the space set gains while a load ahead is th
   S.spaces.resetSpaces()
 })
 
+// spaces-behind-1 (final sweep S6, rule 9): after a whole load, a group the
+// space set gains is merged by a load of its own; meanwhile status stays
+// 'ready' with the old loadedAt, so the lists that hold space records (your
+// challenges and participations) wait rather than read as whole.
+await group('spaces-behind-1: a group the space set gains after a whole load makes your challenges wait until the load merging it lands (S6)', async () => {
+  const { ownRecordsState } = await import('../src/utils/ownRecords.js')
+  const S = await freshStore()
+  const pds = makePds()
+  pds.col(C.number).set('3lbtrk000001a', { $type: C.number, name: 'Run', inputMethod: 'value', createdAt: T0, updatedAt: T0 })
+  const GROUP = `at://did:plc:owner/space/${SPACE_TYPES.group}/3lbgroup0001b`
+  const chUri = buildSpaceRecordUri(GROUP, DID, C.challenge, '3lbgchal0001a')
+  const { sp, client } = personalHost(pds)
+  sp.col(GROUP, C.challenge).set('3lbgchal0001a', { $type: C.challenge, name: 'Crew km', substrate: 'number', createdAt: T0 })
+  let slowNext = 0
+  let failNext = 0
+  pds.setHooks({
+    listRecords: async (c) => {
+      if (c !== C.entry) return
+      if (failNext > 0) {
+        failNext--
+        throw new TypeError('network')
+      }
+      if (slowNext > 0) {
+        slowNext--
+        await sleep(1500)
+      }
+    },
+  })
+  S.initTrackers(pds.agent, DID, 'me.test')
+  S.spaces.initSpaces(client, DID)
+  await sleep(1500)
+  const state = (spaces) => ownRecordsState(S.getTrackerState(), true, { spaces })
+  ok(!!S.getTrackerState().loadedAt && state(true) === 'known' && !S.getTrackerState().spacesBehind, `a whole load: known (${state(true)})`)
+  // The group's first listing names it: the load that merges it is slow.
+  slowNext = 1
+  S.spaces.noteSpaceWrite(GROUP)
+  await sleep(100)
+  const mid = S.getTrackerState()
+  ok(mid.status === 'ready' && !!mid.loadedAt && mid.spacesBehind === 'wait', `the merge load is out: status ready, the old loadedAt, behind (${mid.status}, ${mid.spacesBehind})`)
+  ok(state(true) === 'wait', `your challenges wait meanwhile, never "No challenges yet" (${state(true)})`)
+  ok(state(false) === 'known', 'your follows and blocks, never in a space, stay known')
+  ok(ownRecordsState(mid, false, { spaces: true }) === 'offline', 'offline meanwhile: offline')
+  await sleep(2200)
+  ok(state(true) === 'known' && S.getTrackerState().spacesBehind === null, `once it lands: known (${state(true)})`)
+  ok((S.getTrackerState().challenges || []).some((c) => c.uri === chUri), 'with the group’s challenge in the store')
+  // A load that merges a new set and fails: no load is left on its way, so it says it didn't load.
+  const GROUP2 = `at://did:plc:owner/space/${SPACE_TYPES.group}/3lbgroup0002b`
+  failNext = 1
+  S.spaces.noteSpaceWrite(GROUP2)
+  await sleep(600)
+  ok(S.getTrackerState().spacesBehind === 'failed' && state(true) === 'failed', `a merge load that failed: failed, with Try again (${S.getTrackerState().spacesBehind})`)
+  await S.refresh()
+  await sleep(600)
+  ok(state(true) === 'known' && S.getTrackerState().spacesBehind === null, `Try again merges it: known (${state(true)})`)
+  S.resetTrackers()
+  ok(S.getTrackerState().spacesBehind === null, 'signed out: nothing behind')
+  S.spaces.resetSpaces()
+})
+
+// spaces-behind-2 (final sweep verify, S6): the load that merges a group the
+// space set gains, but can't read that group's listings just now, holds none
+// of your challenges or places in it, so the lists still don't stand for the
+// new set: they say they didn't load (Try again) rather than "No challenges
+// yet", and a challenge you joined there never offers Join again.
+await group('spaces-behind-2: a group the space set gains whose read fails for now keeps your challenges waiting, then failed, until a read of it comes back (S6)', async () => {
+  const { ownRecordsState } = await import('../src/utils/ownRecords.js')
+  const S = await freshStore()
+  const pds = makePds()
+  pds.col(C.number).set('3lbtrk000001a', { $type: C.number, name: 'Run', inputMethod: 'value', createdAt: T0, updatedAt: T0 })
+  const GROUP = `at://did:plc:owner/space/${SPACE_TYPES.group}/3lbgroup0003b`
+  const chUri = buildSpaceRecordUri(GROUP, DID, C.challenge, '3lbgchal0003a')
+  const { sp, client } = personalHost(pds)
+  sp.col(GROUP, C.challenge).set('3lbgchal0003a', { $type: C.challenge, name: 'Crew km', substrate: 'number', createdAt: T0 })
+  let down = false
+  const list = pds.agent.com.atproto.space.listRecords
+  pds.agent.com.atproto.space.listRecords = async (a) => (down && JSON.stringify(a).includes('3lbgroup0003b') ? Promise.reject(Object.assign(new Error('Upstream unavailable'), { status: 502, code: 'UpstreamFailure' })) : list(a))
+  S.initTrackers(pds.agent, DID, 'me.test')
+  S.spaces.initSpaces(client, DID)
+  await sleep(1500)
+  const state = (spaces) => ownRecordsState(S.getTrackerState(), true, { spaces })
+  ok(!!S.getTrackerState().loadedAt && state(true) === 'known', `a whole load: known (${state(true)})`)
+  down = true
+  S.spaces.noteSpaceWrite(GROUP)
+  await sleep(1500)
+  const st = S.getTrackerState()
+  ok(st.status === 'ready' && !(st.challenges || []).some((c) => c.uri === chUri), 'the merge load landed without the group’s challenge')
+  ok(state(true) === 'failed' && st.spacesBehind === 'failed', `so your challenges say they didn’t load, never that you have none (${state(true)}, ${st.spacesBehind})`)
+  ok(state(false) === 'known', 'your follows and blocks stay known')
+  down = false
+  await S.refresh()
+  await sleep(600)
+  ok(state(true) === 'known' && S.getTrackerState().spacesBehind === null, `a read of the group that comes back: known (${state(true)})`)
+  ok((S.getTrackerState().challenges || []).some((c) => c.uri === chUri), 'with its challenge in the store')
+  // A group refused for good (closed to you, or not there) is an answer for
+  // these lists: its own page says why, and they don't wait on it.
+  const GROUP4 = `at://did:plc:owner/space/${SPACE_TYPES.group}/3lbgroup0004b`
+  const list2 = pds.agent.com.atproto.space.listRecords
+  pds.agent.com.atproto.space.listRecords = async (a) => (JSON.stringify(a).includes('3lbgroup0004b') ? Promise.reject(Object.assign(new Error('Space not found'), { status: 400, code: 'SpaceNotFound' })) : list2(a))
+  S.spaces.noteSpaceWrite(GROUP4)
+  await sleep(1500)
+  ok(state(true) === 'known' && S.getTrackerState().spacesBehind === null, `a group refused for good doesn’t hold them waiting (${state(true)}, ${S.getTrackerState().spacesBehind})`)
+  S.resetTrackers()
+  S.spaces.resetSpaces()
+})
+
 // load-2 (F1-6): an unchanged head skips the connected sources too.
 await group('load-2: a resync with the head unmoved pages no connected source; one after a write does (F1-6)', async () => {
   const S = await freshStore()

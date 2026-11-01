@@ -150,8 +150,9 @@ surfaces. It is **not encryption**; the records stay world-readable.
   (`utils/friendsFeed.js#spaceEngageWords`, over `utils/groups.js#spacePlace`):
   "Likes and replies aren’t available in a private group yet." for a group
   made in the app, "…in a group yet." for an Open Social group, "…in your
-  private space yet." on a card for your own space, and "…in a private space
-  yet." for someone else's (and in a thread, which doesn't say whose).
+  private space yet." for your own space, and "…in a private space yet." for
+  someone else's. The card (`cardGate`) and the thread (`useThread`) both
+  pass the viewer, so they say the same.
 - Enforcement (pure `utils/engagement.js#canEngage`): the owner can always
   respond to their own tracker; `everyone` allows, `nobody` denies; `followers`
   uses the viewer-to-owner edge (known from the local follow store);

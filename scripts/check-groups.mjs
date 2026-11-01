@@ -1215,18 +1215,18 @@ check('a record link into a group that isn’t yours asks before reading, on eve
 
 check('where private spaces don’t work, a group’s challenge can’t be opened here and never asks to open the group (wave 6 U6)', () => {
   const pds = V.spaceGate({ status: 'unsupported', reason: 'pds' })
-  eq(V.unreadSpaceWords('challenge', { gate: pds, group: true }), { title: 'This challenge can’t be opened here', line: 'It’s kept in a private group, and private spaces aren’t available on this account.' })
-  const none = V.unreadSpaceWords('challenge', { gate: V.spaceGate({ status: 'unsupported', reason: null }), group: true })
+  eq(V.unreadSpaceWords('challenge', { gate: pds, group: 'own' }), { title: 'This challenge can’t be opened here', line: 'It’s kept in a private group, and private spaces aren’t available on this account.' })
+  const none = V.unreadSpaceWords('challenge', { gate: V.spaceGate({ status: 'unsupported', reason: null }), group: 'own' })
   eq([none.title, none.recheck], ['Couldn’t check whether groups work here', true], 'the check had no answer: not a no, Check again')
-  eq(V.unreadSpaceWords('challenge', { gate: V.spaceGate({ supported: true }), group: true }), null, 'spaces work: nothing stops the read')
-  eq(V.unreadSpaceWords('challenge', { gate: V.spaceGate({ status: 'checking' }), group: true }), null, 'still checking: nothing said yet')
-  for (const w of [V.unreadSpaceWords('challenge', { gate: pds, group: true }), none]) {
+  eq(V.unreadSpaceWords('challenge', { gate: V.spaceGate({ supported: true }), group: 'own' }), null, 'spaces work: nothing stops the read')
+  eq(V.unreadSpaceWords('challenge', { gate: V.spaceGate({ status: 'checking' }), group: 'own' }), null, 'still checking: nothing said yet')
+  for (const w of [V.unreadSpaceWords('challenge', { gate: pds, group: 'own' }), none]) {
     plainWords(w.title, 'unread title')
     plainWords(w.line, 'unread line')
     ok(!/a private space\b/.test(w.line.replace('private spaces aren’t available', '')), `a group is never called a space: ${w.line}`)
   }
   const ch = readFileSync(new URL('../src/screens/challenge/Challenge.jsx', import.meta.url), 'utf8')
-  ok(/const off = gate\?\.state === 'off' \? unreadSpaceWords\('challenge', \{ gate, group: !!groupKindOf\(space\) \}\) : null/.test(ch), 'the challenge page reads the gate')
+  ok(/const off = gate\?\.state === 'off' \? unreadSpaceWords\('challenge', \{ gate, group: groupKindOf\(space\) \}\) : null/.test(ch), 'the challenge page reads the gate')
   ok(/if \(off\) return <SpacesOff/.test(ch) && ch.indexOf('if (off) return') < ch.indexOf('if (asks) return'), 'and says so before it would ask')
 })
 
@@ -1290,7 +1290,7 @@ check('verify:ui6: a sign-in that doesn’t cover spaces yet says to sign in aga
     const sp = { status: 'unsupported', supported: false, reason }
     eq(V.ownSpaceRecordState(crew, sp), { title: 'This tracker can’t be opened here', line: 'It’s kept in a private group. Sign out and back in to open it.' }, `${reason}: a group of yours`)
     eq(V.ownSpaceRecordState(personal, sp).line, 'It’s kept in your private space. Sign out and back in to open it.', `${reason}: your own space`)
-    eq(V.unreadSpaceWords('challenge', { gate: V.spaceGate(sp), group: true }).line, 'It’s kept in a private group. Sign out and back in to open it.', `${reason}: a group's challenge`)
+    eq(V.unreadSpaceWords('challenge', { gate: V.spaceGate(sp), group: 'own' }).line, 'It’s kept in a private group. Sign out and back in to open it.', `${reason}: a group's challenge`)
   }
   // The gates a new sign-in can't help keep their words.
   for (const reason of ['env-off', 'refused', 'pds']) eq(V.ownSpaceRecordState(crew, { status: 'unsupported', reason }).line, 'It’s kept in a private group, and private spaces aren’t available on this account.', reason)
@@ -1323,17 +1323,17 @@ check('verify:ui6: one of your trackers in a space your spaces listing didn’t 
 })
 
 check('verify:ui6: a check-in in a group where spaces don’t work can’t be opened here, never “its server didn’t answer” (D7, screen half)', () => {
-  eq(V.activityFailWords({ refused: 'unsupported', group: true }), { why: 'unread', title: 'This check-in can’t be opened here', line: 'It’s kept in a private group, and private spaces aren’t available on this account.' }, 'spaces off: plain words, no Try again')
+  eq(V.activityFailWords({ refused: 'unsupported', group: 'own' }), { why: 'unread', title: 'This check-in can’t be opened here', line: 'It’s kept in a private group, and private spaces aren’t available on this account.' }, 'spaces off: plain words, no Try again')
   const pds = V.spaceGate({ status: 'unsupported', reason: 'pds' })
-  eq(V.activityFailWords({ refused: 'unsupported', gate: pds, group: true }).why, 'unread')
+  eq(V.activityFailWords({ refused: 'unsupported', gate: pds, group: 'own' }).why, 'unread')
   const scope = V.spaceGate({ status: 'unsupported', reason: 'scope' })
-  eq(V.activityFailWords({ refused: 'unsupported', gate: scope, group: true }).line, 'It’s kept in a private group. Sign out and back in to open it.', 'a sign-in that doesn’t cover them: sign in again')
-  const none = V.activityFailWords({ gate: V.spaceGate({ status: 'unsupported', reason: null }), group: true })
+  eq(V.activityFailWords({ refused: 'unsupported', gate: scope, group: 'own' }).line, 'It’s kept in a private group. Sign out and back in to open it.', 'a sign-in that doesn’t cover them: sign in again')
+  const none = V.activityFailWords({ gate: V.spaceGate({ status: 'unsupported', reason: null }), group: 'own' })
   eq([none.why, none.title], ['failed', 'Couldn’t check whether groups work here'], 'the spaces check had no answer: says so, Try again checks again')
-  eq(V.activityFailWords({ refused: 'closed-to-members', group: true }), { why: 'failed', title: 'This check-in can’t be opened here', line: 'It’s kept in a group, and [App name] isn’t open to its members right now.' }, 'a refusal the read named says why')
+  eq(V.activityFailWords({ refused: 'closed-to-members', group: 'own' }), { why: 'failed', title: 'This check-in can’t be opened here', line: 'It’s kept in a group, and [App name] isn’t open to its members right now.' }, 'a refusal the read named says why')
   eq(V.activityFailWords({ refused: 'unsupported', offline: true }).why, 'offline', 'offline first')
   eq(V.activityFailWords({}).line, 'Its owner’s server didn’t answer. Try again in a moment.', 'no answer: as before')
-  for (const w of [V.activityFailWords({ refused: 'unsupported', group: true }), none, V.activityFailWords({ refused: 'app-refused', group: true })]) {
+  for (const w of [V.activityFailWords({ refused: 'unsupported', group: 'own' }), none, V.activityFailWords({ refused: 'app-refused', group: 'own' })]) {
     plainWords(w.title, 'activity title')
     plainWords(w.line, 'activity line')
     ok(!/server didn’t answer/.test(w.line), `never the server for a refusal: ${w.line}`)
@@ -1370,7 +1370,7 @@ check('a challenge reading with nothing logged is no figure, never 0 (wave 5c it
 check('joining by copy into a group closed to you says one thing (wave 5c item 21)', () => {
   const src = readFileSync(new URL('../src/screens/challenge/JoinSheet.jsx', import.meta.url), 'utf8')
   // wave 6e L1: the held test is joinCopyLockOf, which takes the closed code first (and a group host's group that takes no new tracker).
-  ok(/closed: isSpaceClosed\(space\) \}\)\s*if \(!held\) pushToast\('This challenge can’t be joined with a copy\.', 'error'\)/.test(src), 'the store’s closed toast stands alone')
+  ok(/closed: isSpaceClosed\(space\), \.\.\.groupOfferWhy\(space\) \}\)\s*if \(!held\) pushToast\('This challenge can’t be joined with a copy\.', 'error'\)/.test(src), 'the store’s closed toast stands alone')
   ok(V.joinCopyLockOf({ uri: 'at://did:plc:mira/space/to.atpota.tracker.group/3abc/did:plc:mira/to.atpota.tracker.challenge/3c' }, { closed: 'not-member' })?.code === 'not-member', 'a closed group holds the copy, whatever its kind')
 })
 
@@ -1390,6 +1390,7 @@ check('verify:ui (wave 5c): a board member with nothing logged is no figure and 
   ok(/const cur = readingOf\(you\.current\)/.test(ch) && !/Number\(you\.current\)/.test(ch), 'and your figure beside your place')
 })
 
+const TP = await import('../src/utils/trackerPage.js')
 check('verify:ui (wave 5c): a group is never called a space where a tracker or a challenge in one is worded', () => {
   const spaceOfT = (t) => t?.space || null
   const grp = 'at://did:plc:me/space/to.atpota.tracker.group/3g'
@@ -1400,11 +1401,38 @@ check('verify:ui (wave 5c): a group is never called a space where a tracker or a
     ok(!/space\b(?! aren)/.test(V.remoteSpaceWhy(r, { group: true }).replace('private spaces aren’t available', '')), `someone’s tracker in a group, '${r}': "${V.remoteSpaceWhy(r, { group: true })}"`)
   }
   eq(V.remoteSpaceWhy('refused'), 'It’s kept in a private space, and only its members can open it. This account isn’t one of them.', 'a space that isn’t a group keeps its words')
+  // Final sweep S2: by the group's kind (groups.js#spacePlace): an Open Social group is "a group", one this app made "a private group".
+  eq(V.remoteSpaceWhy('refused', { group: 'hosted' }), 'It’s kept in a group, and only its members can open it. This account isn’t one of them.', 'an Open Social group is a group')
+  eq(V.remoteSpaceWhy('refused', { group: 'own' }), 'It’s kept in a private group, and only its members can open it. This account isn’t one of them.', 'a group this app made is a private group')
+  eq(V.remoteSpaceWhy('offline', { group: 'hosted', own: true }), 'It’s kept in a group. Opening it needs a connection.', 'one of yours in an Open Social group')
+  eq(V.remoteSpaceWhy('offline', { own: true }), 'It’s kept in your private space. Opening it needs a connection.', 'one of yours in your own space')
+  ok(!/private group/.test(V.remoteSpaceWhy('scope', { group: true })), 'a group of a kind not given is "a group", true of both')
+  eq(V.unreadSpaceWords('tracker', { covered: false, group: 'hosted', own: true }).line, 'It’s kept in a group. Sign out and back in to open it.', 'unreadSpaceWords passes the kind on')
+  eq(V.activityFailWords({ refused: 'not-member', group: 'hosted' }).line, 'It’s kept in a group, and only its members can open it. This account isn’t one of them.', 'and activityFailWords')
+  {
+    const sp = { status: 'ready', supported: true, ownListing: 'error', error: null }
+    const hostedTracker = 'at://did:plc:crew/space/to.atpota.tracker.hostedGroup/self/did:plc:me/to.atpota.tracker.number/c'
+    eq(V.ownSpaceRecordState(hostedTracker, sp, { listed: false, online: false }).line, 'It’s kept in a group. Opening it needs a connection.', 'ownSpaceRecordState words your tracker in an Open Social group by its kind')
+  }
   const rt = readFileSync(new URL('../src/screens/tracker/RemoteTracker.jsx', import.meta.url), 'utf8')
-  ok(/remoteSpaceWhy\(reason, \{ group: !!groupKindOf\(space\) \}\)/.test(rt), 'RemoteTracker tells it the group')
+  ok(/remoteSpaceWhy\(reason, \{ group: groupKindOf\(space\) \}\)/.test(rt), 'RemoteTracker tells it the group’s kind')
   const ch = readFileSync(new URL('../src/screens/challenge/Challenge.jsx', import.meta.url), 'utf8')
-  ok(/remoteSpaceWhy\('signedout', \{ group: !!groupKindOf\(spaceOfUri\(uri\)\) \}\)/.test(ch), 'a challenge signed out too')
-  ok(/subtitle=\{spaceOf\(tracker\) \? \(groupKindOf\(spaceOf\(tracker\)\) \? 'A private group' : 'A private space'\)/.test(ch), 'the challenge’s Counted with row')
+  ok(/remoteSpaceWhy\('signedout', \{ group: groupKindOf\(spaceOfUri\(uri\)\) \}\)/.test(ch), 'a challenge signed out too')
+  ok(/unreadSpaceWords\('challenge', \{ gate, group: groupKindOf\(space\) \}\)/.test(ch), 'and a challenge this session can’t read')
+  const act = readFileSync(new URL('../src/screens/friends/Activity.jsx', import.meta.url), 'utf8')
+  ok(/group: inSpace \? groupKindOf\(spaceOfUri\(routeUri\)\) : null \}\)/.test(act), 'and a check-in’s page')
+  // Final sweep S5: the Counted with row reads as the tracker's own Who can see it row, so a group opened to anyone is "Open to anyone".
+  const counted = ch.slice(ch.indexOf('function CountedWith('), ch.indexOf('function CountedWith(') + 900)
+  ok(/const group = groupKindOf\(space\) \? groupRowFor\(space, sp\) \|\| \{ kind: groupKindOf\(space\) \} : null/.test(counted) && /subtitle=\{trackerVisibility\(visibilityOf\(tracker\), group\)\.word\}/.test(counted), 'the challenge’s Counted with row reads trackerVisibility over the group’s row')
+  {
+    const hosted = 'at://did:plc:commons/space/to.atpota.tracker.hostedGroup/self'
+    const t = { uri: `${hosted}/did:plc:me/to.atpota.tracker.number/3r`, space: hosted, value: { name: 'Seed swaps' } }
+    eq(V.trackerVisibility(TP.visibilityOf(t), { kind: 'hosted', open: true }).word, 'Open to anyone', 'Counted with: a group opened to anyone')
+    eq(V.trackerVisibility(TP.visibilityOf(t), { kind: 'hosted' }).word, 'A private group', 'Counted with: a group kept to its members')
+    const own = { uri: 'at://did:plc:me/space/to.atpota.tracker.personal/self/did:plc:me/to.atpota.tracker.number/3r', space: 'at://did:plc:me/space/to.atpota.tracker.personal/self', value: {} }
+    eq(V.trackerVisibility(TP.visibilityOf(own), null).word, 'A private space', 'Counted with: your own space, as before')
+    eq(V.trackerVisibility(TP.visibilityOf({ uri: 'at://did:plc:me/to.atpota.tracker.number/3r', value: { visibility: 'public' } }), null).word, 'Public', 'and a public tracker')
+  }
   const nc = readFileSync(new URL('../src/screens/groups/NewChallenge.jsx', import.meta.url), 'utf8')
   ok(/space \? \(groupKindOf\(space\) \? 'A private group' : 'A private space'\) : ''/.test(nc), 'Start something together’s tracker picker')
 })
@@ -1508,7 +1536,8 @@ check('wave 6c G1: Duplicate makes no copy in a group opened to anyone, nor in o
   const inHosted = (held = null) => ({ uri: `${hostedUri}/did:me/to.atpota.tracker.number/3seed`, held, value: { name: 'Seed swaps' } })
   const row = (patch) => ({ uri: hostedUri, kind: 'hosted', private: false, open: false, ...patch })
   eq(typeof V.copyLockOf, 'function', 'spacesView words the lock')
-  eq(V.copyLockOf(inHosted(), row({ open: true })), { code: 'open', line: 'Its group is open to anyone, so a copy can’t be made there.' }, 'opened to anyone')
+  // Final sweep S7: one family with the store's toast and the join sheet's line, true of a copy.
+  eq(V.copyLockOf(inHosted(), row({ open: true })), { code: 'open', line: 'Its group is open to anyone, so a copy can’t go in it.' }, 'opened to anyone')
   eq(V.copyLockOf(inHosted(), row({ private: true })), null, 'a group that keeps it private takes the copy')
   eq(V.copyLockOf(inHosted(), null), null, 'a row not known yet holds nothing here (unless the caller says writableGroups doesn’t offer it: check-trackers, verify:screens)')
   eq(V.copyLockOf(inHosted(), row({ open: true, uri: 'at://did:plc:other/space/to.atpota.tracker.hostedGroup/self' })), null, 'another group’s row says nothing of this one')
@@ -1562,10 +1591,10 @@ check('verify:g (G3): read again after it failed, your groups’ listing stands 
 })
 
 check('wave 6c G4: someone’s tracker read in part says not all of it could be read, true of a cut read too', () => {
-  eq(V.remoteSpaceWhy('partial', { group: true }), 'It’s kept in a private group, and not all of it could be read. Try again later.')
+  eq(V.remoteSpaceWhy('partial', { group: 'own' }), 'It’s kept in a private group, and not all of it could be read. Try again later.')
   eq(V.remoteSpaceWhy('partial'), 'It’s kept in a private space, and not all of it could be read. Try again later.')
-  ok(!/didn’t answer/.test(V.remoteSpaceWhy('partial', { group: true })), 'never that a server didn’t answer (useSpaceRecord: partial || truncated)')
-  plainWords(V.remoteSpaceWhy('partial', { group: true }), "remoteSpaceWhy('partial')")
+  ok(!/didn’t answer/.test(V.remoteSpaceWhy('partial', { group: 'own' })), 'never that a server didn’t answer (useSpaceRecord: partial || truncated)')
+  plainWords(V.remoteSpaceWhy('partial', { group: 'own' }), "remoteSpaceWhy('partial')")
 })
 
 check('wave 6d K1: where something in a space is, in a sentence’s words, never a group called a space', () => {
@@ -1672,13 +1701,69 @@ check('wave 6e L1: the join sheet offers no new tracker where the store would re
   eq(V.joinCopyLockOf({ uri: 'at://did:plc:ana/to.atpota.tracker.challenge/3ch', value: {} }, { writable: false, closed: 'deleted' }), null, 'a public challenge')
   for (const w of [V.JOIN_NONE_IN_GROUP, V.joinCopyLockOf(inHosted, { group: row({ open: true }) }).line]) plainWords(w, 'join lock')
   const sheet = readFileSync(new URL('../src/screens/challenge/JoinSheet.jsx', import.meta.url), 'utf8')
-  ok(/const copyLock = inSpace \? joinCopyLockOf\(challenge, \{ group: groupRow, writable: writableGroups\(sp\)\.some\(\(g\) => g\.uri === space\), closed: isSpaceClosed\(space\) \}\) : null/.test(sheet), 'the sheet reads the lock from the group’s row and writableGroups, as the store refuses')
+  ok(/const copyLock = inSpace \? joinCopyLockOf\(challenge, \{ group: groupRow, writable: writableGroups\(sp\)\.some\(\(g\) => g\.uri === space\), closed: isSpaceClosed\(space\), \.\.\.groupOfferWhy\(space, sp\) \}\) : null/.test(sheet), 'the sheet reads the lock from the group’s row, writableGroups and groupOfferWhy, as the store refuses')
   ok(/\{!copyLock && \(\s*<ChoiceCard ref=\{model\.options\.length \? undefined : firstRef\} value="copy"/.test(sheet), '"A new tracker for this" only where it may be made')
   ok(/\{copyLock && <p className=\{s\.note\}>\{canJoin \? copyLock\.line : `\$\{copyLock\.line\} \$\{JOIN_NONE_IN_GROUP\}`\}<\/p>\}/.test(sheet), 'and the line says why, beside the choices')
   ok(/const start = copyLock && model\.defaultValue === 'copy' \? null : model\.defaultValue/.test(sheet) && /const picked = \(choice === 'copy' && copyLock \? null : choice\) \?\? start/.test(sheet), 'a copy is never the choice there')
   ok(/const canJoin = model\.options\.length > 0 \|\| !copyLock/.test(sheet) && /canJoin \? \(/.test(sheet) && /Close\s*<\/Button>/.test(sheet), 'nothing to count with and no copy: only Close')
   ok(/if \(busy \|\| !picked\) return/.test(sheet), 'Join with nothing picked does nothing')
-  ok(/const held = inSpace && joinCopyLockOf\(challenge, \{ group: groupRowFor\(space\), writable: writableGroups\(\)\.some\(\(g\) => g\.uri === space\), closed: isSpaceClosed\(space\) \}\)\s*if \(!held\) pushToast/.test(sheet), 'a refusal the store toasted for its group gets no second toast')
+  ok(/const held = inSpace && joinCopyLockOf\(challenge, \{ group: groupRowFor\(space\), writable: writableGroups\(\)\.some\(\(g\) => g\.uri === space\), closed: isSpaceClosed\(space\), \.\.\.groupOfferWhy\(space\) \}\)\s*if \(!held\) pushToast/.test(sheet), 'a refusal the store toasted for its group gets no second toast')
+})
+
+check('final sweep S3: a group left out only because spaces don’t work here, or the sign-in doesn’t cover it, says so, never that it hasn’t loaded', () => {
+  const hostedSpace = 'at://did:plc:commons/space/to.atpota.tracker.hostedGroup/self'
+  const inHosted = { uri: `${hostedSpace}/did:plc:ana/to.atpota.tracker.challenge/3ch`, value: { name: 'Seed swap sprint' } }
+  const tracker = { uri: `${hostedSpace}/did:me/to.atpota.tracker.number/3seed`, value: { name: 'Seed swaps' } }
+  // Known, added and private: writableGroups would offer it, but for the gate or the grant.
+  const ok_ = { uri: hostedSpace, kind: 'hosted', known: true, added: true, private: true, open: false }
+  const off = (reason) => V.spaceGate({ status: 'unsupported', supported: false, reason })
+  eq(G.newTrackerGroupCode(ok_, { covered: false }), 'not-covered')
+  eq(G.newTrackerGroupWords(ok_, { covered: false }), 'Your sign-in doesn’t cover groups on other servers, so a new tracker can’t go in this one.', 'the sign-in doesn’t cover the hostedGroup type')
+  eq(G.newTrackerGroupWords(ok_, { gate: off('pds') }), 'Groups aren’t available here yet, so a new tracker can’t go in this one.', 'spaces don’t work on this account')
+  eq(G.newTrackerGroupWords(ok_, { gate: off('env-off') }), 'Groups aren’t available here yet, so a new tracker can’t go in this one.', 'nor on this app’s server')
+  eq(G.newTrackerGroupWords(ok_, { gate: off('not-granted') }), 'Your sign-in doesn’t cover groups yet, so a new tracker can’t go in this one. Sign out and back in to use them.', 'a sign-in from before they were on: sign in again, as the gate says')
+  eq(G.newTrackerGroupWords(ok_, { gate: off('scope') }), 'Your sign-in doesn’t cover groups yet, so a new tracker can’t go in this one. Sign out and back in to use them.')
+  eq(G.newTrackerGroupWords(null, { gate: off(null) }), 'Couldn’t check whether groups work here, so a new tracker can’t go in this one.', 'the check had no answer: not a no')
+  eq(G.newTrackerGroupWords(null, { gate: V.spaceGate({ status: 'checking' }) }), 'This group hasn’t loaded, so a new tracker can’t go in it.', 'still checking: it hasn’t loaded')
+  eq(G.newTrackerGroupWords(null, { gate: V.spaceGate({ supported: true }), covered: true }), 'This group hasn’t loaded, so a new tracker can’t go in it.', 'spaces work and the type is covered: its row hasn’t come in')
+  eq(G.newTrackerGroupWords({ ...ok_, open: true, private: false }, { covered: false }), 'This group is open to anyone, so a new tracker can’t go in it.', 'open to anyone is the reason first: covering it would change nothing')
+  eq(G.newTrackerGroupWords({ ...ok_, added: false }, { gate: off('pds') }), 'This group hasn’t added [App name] yet, so a new tracker can’t go in it.', 'and not added')
+  // The join sheet and Duplicate take the same reasons.
+  eq(V.joinCopyLockOf(inHosted, { group: ok_, writable: false, covered: false }), { code: 'not-covered', line: 'Your sign-in doesn’t cover groups on other servers, so a new tracker can’t go in this one.' }, 'the join sheet')
+  eq(V.joinCopyLockOf(inHosted, { group: ok_, writable: false, gate: off('pds') }).code, 'spaces-off')
+  eq(V.copyLockOf(tracker, ok_, { writable: false, covered: false }), { code: 'not-covered', line: 'Your sign-in doesn’t cover groups on other servers, so a copy can’t go in its group.' }, 'Duplicate')
+  eq(V.copyLockOf(tracker, ok_, { writable: false, gate: off('refused') }), { code: 'spaces-off', line: 'Groups aren’t available here yet, so a copy can’t go in its group.' })
+  for (const w of [G.newTrackerGroupWords(ok_, { covered: false }), G.newTrackerGroupWords(ok_, { gate: off('pds') }), G.newTrackerGroupWords(ok_, { gate: off('scope') }), G.newTrackerGroupWords(null, { gate: off(null) }), V.copyLockOf(tracker, ok_, { writable: false, covered: false }).line]) {
+    plainWords(w, 'a group not offered')
+    ok(!/\bspaces?\b/.test(w), `a group is never called a space: ${w}`)
+  }
+  // One place gives the gate and the grant, and all three callers ask it.
+  const store = readFileSync(new URL('../src/state/spaceStore.js', import.meta.url), 'utf8')
+  ok(/export function groupOfferWhy\(uri, s = state\) \{\s*return \{ gate: spaceGate\(s\), covered: spaceTypeCovered\(parseSpaceUri\(uri\)\?\.type\) \}/.test(store), 'spaceStore#groupOfferWhy')
+  const ts = readFileSync(new URL('../src/state/trackerStore.js', import.meta.url), 'utf8')
+  ok(/pushToast\(newTrackerGroupWords\(groupRowFor\(space\), groupOfferWhy\(space\)\), 'error'\)/.test(ts), 'the store’s toast')
+  const more = readFileSync(new URL('../src/screens/tracker/settings/MoreSection.jsx', import.meta.url), 'utf8')
+  ok(/\.\.\.\(kind === 'hosted' \? groupOfferWhy\(space, sp\) : \{\}\)/.test(more), 'More’s Duplicate')
+})
+
+check('final sweep S7: the copy, the join and the toast say a group opened to anyone in one family, each true of its action', () => {
+  const hostedSpace = 'at://did:plc:commons/space/to.atpota.tracker.hostedGroup/self'
+  const open = { uri: hostedSpace, kind: 'hosted', known: true, added: true, private: false, open: true }
+  const tracker = { uri: `${hostedSpace}/did:me/to.atpota.tracker.number/3seed`, value: { name: 'Seed swaps' } }
+  const challenge = { uri: `${hostedSpace}/did:plc:ana/to.atpota.tracker.challenge/3ch`, value: {} }
+  const toast = G.newTrackerGroupWords(open)
+  const join = V.joinCopyLockOf(challenge, { group: open, writable: false }).line
+  const copy = V.copyLockOf(tracker, open).line
+  eq(toast, 'This group is open to anyone, so a new tracker can’t go in it.', 'the store’s toast (New tracker, a copy, a challenge’s clone)')
+  eq(join, toast, 'the join sheet’s "A new tracker for this": the toast, word for word')
+  eq(copy, 'Its group is open to anyone, so a copy can’t go in it.', 'More’s Duplicate: the tracker’s group, and a copy')
+  eq(V.OPEN_GROUP_COPY, copy)
+  const frame = (w) => w.replace(/^(This|Its) group/, 'G').replace(/a new tracker|a copy/, 'X')
+  eq(frame(copy), frame(toast), 'one sentence, differing only in whose group and what is made')
+  // Every other reason Duplicate gives is the copy form of the toast's.
+  for (const g of [null, { ...open, open: false, private: true, added: false }, { ...open, open: false }]) {
+    eq(frame(V.copyLockOf(tracker, g, { writable: false }).line), frame(G.newTrackerGroupWords(g)), `the same reason: ${G.newTrackerGroupWords(g)}`)
+  }
 })
 
 check('wave 6e L6: on a first launch Your challenges waits for your groups’ first listing, never "No challenges yet" before it', () => {

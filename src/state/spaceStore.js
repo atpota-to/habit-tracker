@@ -39,7 +39,7 @@ import { normalizeCapabilities } from '../../oauth-client-backend.js'
 import { TRACKER_COLLECTIONS } from '../services/trackerService.js'
 import { groupKindOf, hostedSpaceUri, parseSpaceUri } from '../utils/spaceUri.js'
 import { runGroupSteps } from '../utils/spacesCreate.js'
-import { addAppRefusedWords } from '../utils/spacesView.js'
+import { addAppRefusedWords, spaceGate } from '../utils/spacesView.js'
 import { generateTid } from '../utils/tid.js'
 import { pushToast } from './toastStore.js'
 import { getSync } from './syncStore.js'
@@ -511,6 +511,18 @@ export function writableGroups(s = state) {
     if (g.kind === 'hosted') return g.added && g.private && !g.deactivated && g.vouched !== false && spaceTypeCovered(SPACE_TYPES.hostedGroup)
     return false
   })
+}
+
+/**
+ * What, beyond its own row, keeps the group at `uri` out of writableGroups,
+ * for groups.js#newTrackerGroupWords and #newTrackerGroupCode: `gate`
+ * (spacesView#spaceGate's answer for this account, off where private spaces
+ * don't work here) and `covered` (whether this sign-in covers its space
+ * type, spaceTypeCovered). The tracker store's refusal, the join sheet and
+ * More's Duplicate all ask it, so the three say the same.
+ */
+export function groupOfferWhy(uri, s = state) {
+  return { gate: spaceGate(s), covered: spaceTypeCovered(parseSpaceUri(uri)?.type) }
 }
 
 /** writableGroups as a hook. */

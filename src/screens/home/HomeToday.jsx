@@ -185,7 +185,7 @@ export function TodayTrackers({ today, now, headingLevel = 2, offProfile = true,
     .map((t) => {
       const space = spaceOf(t)
       const kind = groupKindOf(space)
-      return { name: t.value?.name || 'Untitled', group: !!kind, open: kind === 'hosted' && !!groupRowFor(space, sp)?.open }
+      return { name: t.value?.name || 'Untitled', kind, open: kind === 'hosted' && !!groupRowFor(space, sp)?.open }
     })
     .filter((x) => !x.open)
   const row = (t, where) => <TodayRow key={t.uri} tracker={t} now={now} where={where} onPress={pin} offProfile={offProfile} />

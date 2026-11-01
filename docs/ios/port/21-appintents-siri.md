@@ -2680,7 +2680,9 @@ correction.
 
 ### Pass 2 against this branch, 2026-11-01
 
-Checked against this branch (HEAD `5395742`): `src/screens/log/LogSheet.jsx`
+Checked against this branch (HEAD `5395742`, with wave 6c's working tree,
+since committed as `ce418d1`; the line numbers below are `ce418d1`'s, and
+wave 6e, `a1a2ca3`, moved the `spacesView.js` and `trackerStore.js` ones): `src/screens/log/LogSheet.jsx`
 (the picker's `loggableTrackers(trackers).filter((t) => !closedLockOf(t))`,
 :85 and :146), `src/utils/trackerPageLog.js#loggableTrackers` (:76),
 `src/utils/spacesView.js` (`heldKind` :1025, `closedTrackerWords` :1039,
