@@ -19,7 +19,7 @@ import { resolveMilestones, linkedNote, projectProgress, stepsInOrder } from './
 import { goalRowWords } from './trackerPage.js'
 import { runOut } from './goalText.js'
 import { projectPace } from './pace.js'
-import { isoToDate, shortDate } from './dates.js'
+import { dayKey, isoToDate, shortDate } from './dates.js'
 import { clampText } from './trackerDraft.js'
 
 /** Steps a project holds at most. */
@@ -133,7 +133,8 @@ export function finishByWords(project, now = new Date()) {
 /**
  * The pace against the finish-by date, in words ('' without a start and a
  * finish, or once every step is done): "On pace for 28 Nov." or "Behind
- * the pace for 28 Nov." (the share done against the share of time gone).
+ * the pace for 28 Nov." (the share done against the share of time gone),
+ * and "Past 28 Nov, with steps to go." from the day after the finish-by day.
  */
 export function paceLine(project, ctx = {}, now = new Date()) {
   const v = project?.value || {}
@@ -142,8 +143,10 @@ export function paceLine(project, ctx = {}, now = new Date()) {
   if (!p.total || p.indeterminate || p.percent >= 1) return ''
   const pace = projectPace({ startDate: v.startDate, targetDate: v.targetDate, actualPct: p.percent, today: now })
   if (!pace.hasPace) return ''
-  const when = shortDate(isoToDate(v.targetDate))
-  if (new Date(v.targetDate) < now) return `Past ${when}, with steps to go.`
+  const due = isoToDate(v.targetDate)
+  const when = shortDate(due)
+  // Counted in local days, as runOut is: the due day is not past until it ends.
+  if (due && due < dayKey(now)) return `Past ${when}, with steps to go.`
   return pace.onPace ? `On pace for ${when}.` : `Behind the pace for ${when}.`
 }
 

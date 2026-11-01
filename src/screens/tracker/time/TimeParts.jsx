@@ -15,7 +15,7 @@ import { Button, HBar, Icons, List, ListRow, Menu, Section } from '../../../ui'
 import { cancelClock, deleteTimeEntry, entriesFor, isLocalClock, restoreClock, restoreEntry, useTimerConflicts, useTrackers } from '../../../state/trackerStore.js'
 import { pushToast } from '../../../state/toastStore.js'
 import { trackerPath } from '../../../app/nav.js'
-import { useTrackerClock } from '../../../hooks/useTrackerClock.js'
+import { useLiveSeconds, useTrackerClock } from '../../../hooks/useTrackerClock.js'
 import { deleteEntry } from '../../../utils/entryActions.js'
 import { formatDurationPadded } from '../../../utils/duration.js'
 import { clockModel, liveConflicts, todaySessions, weekByCategory } from '../../../utils/timeTracking.js'
@@ -145,11 +145,14 @@ export function TimeTop({ tracker, headingLevel = 2, compact = false, conflicts:
 
 /** After the rows: this week by category, and today's sessions. */
 export default function TimeParts({ tracker, entries, now, headingLevel = 2, compact = false }) {
-  const { running, liveSeconds } = useTrackerClock()
+  const { running } = useTrackerClock({ tick: false })
+  // Ticks only while the clock runs on this tracker, the one time the split
+  // counts a running share (liveSeconds changes each second); a clock on
+  // another tracker leaves these parts still.
+  const liveSeconds = useLiveSeconds(running, tracker.uri)
   const listRef = useRef(null)
   const split = weekByCategory(entries, now, { running, trackerUri: tracker.uri, nowMs: Date.now() })
   const today = todaySessions(entries, now)
-  // The ticking value keeps the split's running share fresh (liveSeconds changes each second).
   void liveSeconds
 
   const remove = async (row, index) => {

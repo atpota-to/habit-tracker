@@ -29,7 +29,14 @@
 //                   (utils/onboarding.js: only after a complete online load)
 //                   or a replay is open
 //      ready        the routes: <Outlet/>, inside Shell or FocusLayout
-import { lazy, useEffect } from 'react'
+//
+// AppRoot itself reads no store (only the session, through useBoot, which
+// changes when you sign in or out or the backend drops or comes back), so a
+// write (a log, a tap) doesn't redraw it and every effect under it. The gate's reader (GateRoot) is the one part
+// that follows the tracker store, and it hands Gate only the phase and the
+// boot chrome, so Gate redraws when those change, not on each write.
+// Reminders (which read the store too) sit in their own leaf.
+import { lazy, memo, useEffect } from 'react'
 import { Outlet, ScrollRestoration, useLocation } from 'react-router-dom'
 import { hadSession, useAuth } from '../hooks/useAuth.js'
 import { useAppUpdater } from '../hooks/useAppUpdater.js'
@@ -62,7 +69,10 @@ import { flowOf } from './nav.js'
 // The signed-out landing at / (P6.1): drawn by the gate, not a route.
 const Landing = lazy(() => import('../screens/landing/Landing.jsx'))
 
-function Gate({ phase, auth, store, sync }) {
+// `chrome` is gate.js#bootChrome's answer, worked out by GateRoot while
+// booting (null otherwise); `authReady` and `offline` are the session's and
+// the device's state, as flowBootShape reads them.
+const Gate = memo(function Gate({ phase, chrome, authReady, offline }) {
   const { pathname } = useLocation()
   if (phase === 'booting') {
     // The shell's chrome while a returning user's session resolves, and
@@ -75,8 +85,7 @@ function Gate({ phase, auth, store, sync }) {
     // only for someone who may be signed in: with no session known on this
     // device the sign-in may well be next, so the page stays plain until
     // the session says.
-    const offline = auth.isReady && sync.online === false
-    const flow = flowBootShape({ auth, isFlow: !!flowOf(pathname), offline, hadSession: hadSession() })
+    const flow = flowBootShape({ auth: { isReady: authReady }, isFlow: !!flowOf(pathname), offline, hadSession: hadSession() })
     if (flow === 'neutral') return <BootScreen shape="neutral" />
     if (flow === 'flow') {
       return (
@@ -85,7 +94,7 @@ function Gate({ phase, auth, store, sync }) {
         </FocusLayout>
       )
     }
-    if (bootChrome({ auth, store, offline, hadSession: hadSession() }) === 'shell') return <Shell booting />
+    if (chrome === 'shell') return <Shell booting />
     return <BootScreen offline={offline} />
   }
   if (phase === 'signed-out') {
@@ -108,21 +117,24 @@ function Gate({ phase, auth, store, sync }) {
     )
   }
   return <Outlet />
-}
+})
 
-export default function AppRoot() {
+// The gate's reader: the phase from the session, the tracker store, the
+// connection, first run and the overlays, written on <html data-app>, and
+// what follows from it (the background preload, the updater's hold). It
+// follows the whole tracker store (gate.js reads its status, its load marks,
+// whether it holds trackers or folders, and the preferences' onboardedAt),
+// and draws nothing of its own beyond Gate.
+function GateRoot() {
   const auth = useAuth()
   const store = useTrackers()
   const sync = useSync()
   const { open: onboardingOpen } = useOnboarding()
   const overlays = useOverlays()
   const phase = gatePhase({ auth, store, sync, onboardingOpen })
+  const offline = !!auth.isReady && sync.online === false
+  const chrome = phase === 'booting' ? bootChrome({ auth, store, offline, hadSession: hadSession() }) : null
 
-  useBoot()
-  useForegroundResync()
-  // Check-in reminders (P6.3): kept in step on every page, and a pressed one routed in the app.
-  useAppReminders()
-  useEffect(() => installKeyboard(), [])
   // Once the first screen is up the others load in the background, so a page
   // transition draws the next screen, not its loading frame.
   const booted = phase !== 'booting'
@@ -134,6 +146,21 @@ export default function AppRoot() {
   useIsoLayoutEffect(() => {
     document.documentElement.setAttribute('data-app', phase)
   }, [phase])
+
+  return <Gate phase={phase} chrome={chrome} authReady={!!auth.isReady} offline={offline} />
+}
+
+// Check-in reminders (P6.3): kept in step on every page, and a pressed one
+// routed in the app. useAppReminders reads the store, so it is a leaf of its own.
+function AppReminders() {
+  useAppReminders()
+  return null
+}
+
+export default function AppRoot() {
+  useBoot()
+  useForegroundResync()
+  useEffect(() => installKeyboard(), [])
 
   return (
     <>
@@ -149,7 +176,8 @@ export default function AppRoot() {
       <Celebration />
       <SignInPrompt />
       <LoadErrorPrompt />
-      <Gate phase={phase} auth={auth} store={store} sync={sync} />
+      <AppReminders />
+      <GateRoot />
     </>
   )
 }

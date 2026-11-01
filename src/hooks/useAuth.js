@@ -15,8 +15,8 @@
 // groups, …); when a new answer from the backend changes it, the spaces store
 // checks again.
 import { useEffect, useState } from 'react'
-import { BackendOAuthClient } from '../../oauth-client-backend.js'
-import { resetTrackers, settleLocalClock } from '../state/trackerStore.js'
+import { BackendOAuthClient, normalizeCapabilities, readCallbackQuery } from '../../oauth-client-backend.js'
+import { holdLoadsUntil, resetTrackers, settleLocalClock } from '../state/trackerStore.js'
 import { resetSpaces, refreshSpaces } from '../state/spaceStore.js'
 import { settleDeviceSignOut } from '../state/checkinDevice.js'
 import { pushToast } from '../state/toastStore.js'
@@ -100,13 +100,59 @@ function watchClient(client) {
   }
 }
 
+// ---- the snapshot before the session's answer ----
+// A device signed in before (a saved session and the profile it last
+// confirmed) is taken as signed in at once, on that profile and its
+// capabilities, as an offline launch is: the app and its snapshot paint
+// while /oauth/session answers, rather than after. Nothing is read or
+// written meanwhile (trackerStore#holdLoadsUntil): the answer lets the
+// loads go, or, when the session is over, signs out and resets what was
+// painted. Never for a sign-in coming back (?session=, ?error=), offline
+// (initialize answers at once then), or without a confirmed profile.
+function signInEarly(client, trip) {
+  if (trip || client.offline || client.session || !client.sessionToken || !client.userDid) return null
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) return null
+  const cached = typeof client._readProfile === 'function' ? client._readProfile(client.userDid) : null
+  const session = cached?.session
+  if (!session || session.did !== client.userDid || typeof client._buildAgent !== 'function') return null
+  let answer
+  const answered = new Promise((resolve) => (answer = resolve))
+  holdLoadsUntil(answered)
+  const capabilities = normalizeCapabilities(cached.capabilities)
+  client.capabilities = capabilities
+  if (!client.agent) client.agent = client._buildAgent()
+  setState({ isReady: true, isAuthenticated: true, session, authError: null, offline: false, needsSignIn: false, signInReason: null, capabilities })
+  return { answer, capabilities }
+}
+// The session's answer, after an early sign-in: go on, or undo it.
+function settleEarly(early, authenticated, client) {
+  early.answer(!!authenticated)
+  if (!authenticated) {
+    resetTrackers()
+    resetSpaces()
+    return
+  }
+  // The spaces store probed on the profile's capabilities; ask again when
+  // the backend's word on this session's grant differs.
+  if (JSON.stringify(client.capabilities) !== JSON.stringify(early.capabilities)) refreshSpaces().catch(() => {})
+}
+
 async function ensureInit() {
   if (_initPromise) return _initPromise
   _initPromise = (async () => {
     const client = getClient()
     watchClient(client)
+    let early = null
     try {
-      const { authenticated, session } = await client.initialize()
+      // Read before initialize(), which cleans a sign-in's return from the URL.
+      let trip = false
+      try {
+        trip = typeof window !== 'undefined' && readCallbackQuery(window.location.search).found
+      } catch {}
+      const pending = client.initialize()
+      // initialize() has restored the saved session by its first await.
+      early = signInEarly(client, trip)
+      const { authenticated, session } = await pending
       rememberSession(authenticated)
       setState({
         isReady: true,
@@ -118,9 +164,11 @@ async function ensureInit() {
         signInReason: authenticated ? client.signInReason : null,
         capabilities: authenticated ? client.capabilities : null,
       })
+      if (early) settleEarly(early, authenticated, client)
     } catch (e) {
       rememberSession(false)
       setState({ isReady: true, isAuthenticated: false, session: null, authError: e.message, offline: false, needsSignIn: false, signInReason: null, capabilities: null })
+      if (early) settleEarly(early, false, client)
     }
   })()
   return _initPromise

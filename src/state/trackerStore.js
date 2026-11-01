@@ -9,7 +9,7 @@
 import { useEffect, useSyncExternalStore } from 'react'
 import * as svc from '../services/trackerService.js'
 import * as connSvc from '../services/connectionService.js'
-import { hasConnection, deriveEntries, localDateOf } from '../utils/connection.js'
+import { hasConnection, deriveEntries, localDateOf, partialReadFloor, startOfLocalDay, usualDateField } from '../utils/connection.js'
 import { generateRkey, deterministicEntryRkey, deterministicRkey } from '../utils/tid.js'
 import { checkGuardrail } from '../utils/guardrails.js'
 import { todayValueScaled, habitStreak, habitPeriod, habitTarget, targetCurrentScaled, meanScaled, goalReached, allTimeMaxScaled, streakMilestone } from '../utils/metrics.js'
@@ -29,6 +29,8 @@ import { openBskyCompose } from './uiStore.js'
 import { sendComposedPost } from '../services/postService.js'
 import { accountabilityPost } from '../utils/shareText.js'
 import { logShareFigure } from '../utils/shareLog.js'
+import { triggerFor } from '../utils/shareTriggers.js'
+import { clampText as clampToLexicon } from '../utils/trackerDraft.js'
 import { getPendingRef, clearPendingRef } from '../services/referralService.js'
 import { spaceOfUri, parseSpaceUri, buildSpaceRecordUri, isSpaceUri } from '../utils/spaceUri.js'
 import { challengeProgressFor } from '../utils/challenge.js'
@@ -36,7 +38,7 @@ import * as spaceSvc from '../services/spaceService.js'
 import { getSpaceState, allSpaceUris, subscribeSpaces, noteSpaceWrite, isGroupClosed, spaceTypeCovered } from './spaceStore.js'
 import { spaceAcceptsCollection } from '../constants/spaces.js'
 import { ogImageUrl, shareUrl } from '../utils/og.js'
-import { resolveHandleToDid } from '../utils/didResolver.js'
+import { resolveHandleToDid, extractPdsEndpoint } from '../utils/didResolver.js'
 import { setSync, getSync } from './syncStore.js'
 import { haptic } from '../utils/haptics.js'
 import { initCheckinDevice, forgetCheckinDevice, forgetCheckinDeviceAccount, setLater } from './checkinDevice.js'
@@ -93,6 +95,13 @@ const bumpTimerEpoch = () => {
 }
 const listeners = new Set()
 
+// The double stops in `entriesByTracker`, as the array the store already
+// holds when they are the same (useTimerConflicts then doesn't re-render).
+function conflictsOf(entriesByTracker) {
+  const next = findSessionConflicts(entriesByTracker)
+  return JSON.stringify(next) === JSON.stringify(state.timerConflicts) ? state.timerConflicts : next
+}
+
 function set(patch) {
   state = { ...state, ...patch }
   listeners.forEach((l) => l())
@@ -124,33 +133,91 @@ function readCache(d) {
     return null
   }
 }
+// The snapshot is for an instant cold paint, never the record of what's
+// queued (the outbox is, and initTrackers lays it over the snapshot). So it
+// is written a moment after the changes stop rather than on every one, and
+// at once when the page is hidden or closed. It is held to a size the
+// browser keeps: an account too big for it keeps its newer days only
+// (`trimmedBefore`, never read as a whole load: `loadedAt` comes only from
+// a load), and when even that won't fit there is no snapshot, rather than
+// an old one painted as if current.
+const PERSIST_DELAY_MS = 400
+const SNAPSHOT_BUDGET = 2500000 // characters, well inside every browser's quota
+const SNAPSHOT_HORIZONS = [730, 365, 180, 90, 30] // days kept, as the snapshot is cut
+let _persistTimer = null
+let _snapHorizon = null // the days the last snapshot kept (null: all)
 function persist() {
-  if (!did) return // signed out: nothing to snapshot, and no key to write it under
-  try {
-    localStorage.setItem(
-      cacheKey(did),
-      JSON.stringify({
-        trackers: state.trackers,
-        entriesByTracker: state.entriesByTracker,
-        folders: state.folders,
-        challenges: state.challenges,
-        participations: state.participations,
-        follows: state.follows,
-        likes: state.likes,
-        blocks: state.blocks,
-        dashboards: state.dashboards,
-        widgets: state.widgets,
-        preferences: state.preferences,
-        progress: state.progress,
-        referral: state.referral,
-        profile: state.profile,
-        runningTimer: state.runningTimer,
-        checkins: state.checkins,
-        checkinRecords: state.checkinRecords,
-        known: [...known],
-      }),
-    )
-  } catch {}
+  if (!did || _persistTimer) return
+  _persistTimer = setTimeout(() => {
+    _persistTimer = null
+    writeSnapshot()
+  }, PERSIST_DELAY_MS)
+}
+function flushPersist() {
+  if (!_persistTimer) return
+  clearTimeout(_persistTimer)
+  _persistTimer = null
+  writeSnapshot()
+}
+// Written at once: what only the snapshot holds (a clock on a space tracker
+// never reaches the outbox), so an app closed before the delay keeps it.
+function persistNow() {
+  persist()
+  flushPersist()
+}
+const daysAgo = (n) => svc.todayLocalDate(new Date(Date.now() - n * 86400000))
+const recentOnly = (list, cut) => (list || []).filter((r) => !r?.value?.date || r.value.date >= cut)
+function writeSnapshot() {
+  if (!did) return
+  const key = cacheKey(did)
+  const base = {
+    trackers: state.trackers,
+    folders: state.folders,
+    challenges: state.challenges,
+    participations: state.participations,
+    follows: state.follows,
+    likes: state.likes,
+    blocks: state.blocks,
+    dashboards: state.dashboards,
+    widgets: state.widgets,
+    preferences: state.preferences,
+    progress: state.progress,
+    referral: state.referral,
+    profile: state.profile,
+    runningTimer: state.runningTimer,
+    checkins: state.checkins,
+    known: [...known],
+  }
+  let horizon = _snapHorizon
+  for (;;) {
+    const cut = horizon == null ? null : daysAgo(horizon)
+    let entriesByTracker = state.entriesByTracker
+    if (cut) {
+      entriesByTracker = {}
+      for (const [uri, list] of Object.entries(state.entriesByTracker)) {
+        const kept = recentOnly(list, cut)
+        if (kept.length) entriesByTracker[uri] = kept
+      }
+    }
+    const json = JSON.stringify({ ...base, entriesByTracker, checkinRecords: cut ? recentOnly(state.checkinRecords, cut) : state.checkinRecords, ...(cut ? { trimmedBefore: cut } : {}) })
+    if (json.length <= SNAPSHOT_BUDGET) {
+      try {
+        localStorage.setItem(key, json)
+        _snapHorizon = horizon
+        return
+      } catch {
+        // Over the browser's quota: keep fewer days.
+      }
+    }
+    const i = horizon == null ? 0 : SNAPSHOT_HORIZONS.indexOf(horizon) + 1
+    if (i >= SNAPSHOT_HORIZONS.length) {
+      try {
+        localStorage.removeItem(key)
+      } catch {}
+      return
+    }
+    horizon = SNAPSHOT_HORIZONS[i]
+  }
 }
 
 // ---- lifecycle ----
@@ -186,7 +253,7 @@ export function initTrackers(agentArg, didArg, handleArg) {
       referral: cached.referral || null,
       profile: cached.profile || null,
       runningTimer: cached.runningTimer || null,
-      timerConflicts: findSessionConflicts(cached.entriesByTracker || {}),
+      timerConflicts: conflictsOf(cached.entriesByTracker || {}),
       checkins: cached.checkins || null,
       checkinRecords: cached.checkinRecords || [],
       loadedAt: null,
@@ -199,7 +266,30 @@ export function initTrackers(agentArg, didArg, handleArg) {
 
   attachConnectivityListeners()
   outbox.countOps(did).then((n) => setSync({ pending: pendingCount(n), online: isOnline() })).catch(() => {})
-  resync()
+  if (cached && cached.trackers) layQueueOverSnapshot()
+  resync().catch(() => {})
+}
+
+// The snapshot is only as new as its last write (a moment behind, cut to
+// fit, or older than a second tab's), while the outbox holds every change
+// still to sync. Laid over the painted snapshot at once, so an offline
+// launch shows them and a tap builds on them, not on an older value. A load
+// that lands first lays them over its own read instead.
+function layQueueOverSnapshot() {
+  const gen = sessionGen
+  const seq = appliedLoadSeq
+  outbox
+    .getOps(did)
+    .then((ops) => {
+      if (gen !== sessionGen || seq !== appliedLoadSeq || !ops.length) return
+      const local = new Map(ops.map((op) => [op.key, { op, queued: true }]))
+      const pick = (keys) => Object.fromEntries(keys.map((k) => [k, state[k]]))
+      const slices = overlayLocalWrites(pick(['trackers', 'entriesByTracker', ...Object.values(LIST_SLICE), ...Object.values(SINGLETON_SLICE)]), local)
+      const timer = local.get(outbox.opKey(did, svc.TRACKER_COLLECTIONS.timer, 'self'))?.op
+      if (timer && !isLocalClock(state.runningTimer)) slices.runningTimer = timer.type === 'put' ? clockFrom(timer.record) : null
+      set({ ...slices, timerConflicts: conflictsOf(slices.entriesByTracker) })
+    })
+    .catch(() => {})
 }
 
 /**
@@ -212,6 +302,13 @@ export function initTrackers(agentArg, didArg, handleArg) {
  * user's unsynced work, so they drain the next time this account signs in.
  */
 export function resetTrackers({ forgetSnapshot = false } = {}) {
+  // A snapshot still waiting is this account's latest: written now, unless
+  // it is about to be forgotten.
+  if (forgetSnapshot) {
+    if (_persistTimer) clearTimeout(_persistTimer)
+    _persistTimer = null
+  } else flushPersist()
+  _snapHorizon = null
   if (forgetSnapshot && did) {
     try {
       localStorage.removeItem(cacheKey(did))
@@ -227,6 +324,9 @@ export function resetTrackers({ forgetSnapshot = false } = {}) {
   if (_flushTimer) clearTimeout(_flushTimer)
   _flushTimer = null
   _flushP = null
+  if (_retryTimer) clearTimeout(_retryTimer)
+  _retryTimer = null
+  _retryDelay = 0
   _counterState.clear()
   _syncing.clear()
   journal.clear()
@@ -235,7 +335,12 @@ export function resetTrackers({ forgetSnapshot = false } = {}) {
   _lastResyncAt = 0
   known = new Set()
   _occSeen.clear()
+  _timerSeen = null
   _confirming.clear()
+  _saidNotDurable = false
+  _repoPds = undefined
+  _cleanRev = null
+  _sendingShares = null
   _spaceTrackerReads = new Map()
   _spaceFailStreak = new Map()
   _spaceMergeAhead = 0
@@ -259,8 +364,15 @@ function attachConnectivityListeners() {
   if (_listenersAttached || typeof window === 'undefined') return
   _listenersAttached = true
   window.addEventListener('online', () => {
-    if (agent && did) resync()
+    if (agent && did) resync().catch(() => {})
   })
+  // A snapshot still waiting to be written goes now: the page may not come back.
+  window.addEventListener('pagehide', flushPersist)
+  if (typeof document !== 'undefined' && document.addEventListener) {
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'hidden') flushPersist()
+    })
+  }
 }
 
 // Push pending writes, then pull fresh truth (order matters so a refresh can't
@@ -272,7 +384,11 @@ async function resync() {
   // first), so a change in the space set meanwhile needs no load of its own.
   const ahead = holdSpaceMerge()
   try {
-    await flush()
+    // A drain that throws (its queue couldn't be read) never keeps the load
+    // from running: the PDS is read either way.
+    try {
+      await flush()
+    } catch {}
     await load({ ahead })
   } finally {
     ahead.release()
@@ -329,6 +445,12 @@ let _loadToken = 0
 function journalWrite(op) {
   journal.set(op.key, { op, done: Infinity })
 }
+// The op is in the outbox now. From here, an outbox read that no longer
+// holds it means a drain wrote it or dropped it, another tab's included.
+function journalStored(op) {
+  const j = journal.get(op.key)
+  if (j && j.op.id === op.id) j.stored = true
+}
 // The drain wrote `op`, or (`dropped`) refused it for good.
 function journalFlushed(op, dropped = false) {
   const j = journal.get(op.key)
@@ -360,7 +482,13 @@ function localWritesFor(token, queuedOps) {
   const mark = activeLoads.get(token) ?? writeClock
   const out = new Map()
   for (const op of queuedOps || []) out.set(op.key, { op, queued: true })
+  const queuedIds = queuedOps?.complete ? new Map(queuedOps.map((op) => [op.key, op.id])) : null
   for (const [key, j] of journal) {
+    // Stored, and gone from a whole read of the outbox: another tab's drain
+    // wrote it (this tab's waits while one runs), or dropped it. It is
+    // flushed now, as journalFlushed would mark it, so it no longer wins over
+    // every later read of the record.
+    if (queuedIds && j.done === Infinity && j.stored && queuedIds.get(key) !== j.op.id) j.done = ++writeClock
     if (j.done <= mark) continue
     const cur = out.get(key)
     if (!cur || (j.op.ts || 0) >= (cur.op.ts || 0)) out.set(key, { op: j.op, queued: !!cur || j.done === Infinity })
@@ -410,7 +538,7 @@ function overlayLocalWrites(slices, local) {
     const uri = space ? buildSpaceRecordUri(space, did, op.collection, op.rkey) : svc.buildAtUri(did, op.collection, op.rkey)
     const isIt = (r) => !!r && r.rkey === op.rkey && (spaceOf(r) || null) === space
     const yields = (r) => !queued && !!r && String(r.value?.updatedAt || '') > String(op.record?.updatedAt || '')
-    const rec = (prev) => ({ uri, cid: prev?.cid ?? null, rkey: op.rkey, ...(space ? { space } : {}), value: op.record })
+    const rec = (prev) => ({ uri, cid: prev?.cid ?? null, rkey: op.rkey, ...(space ? { space } : {}), ...(space && prev?.held ? { held: prev.held } : {}), value: op.record })
     const substrate = SUBSTRATE_OF[op.collection]
     if (substrate) {
       const i = slices.trackers.findIndex(isIt)
@@ -465,8 +593,83 @@ let appliedLoadSeq = 0
 // Loads in flight that started from 'error' (`state.retrying` while any is).
 let retries = 0
 
+// ---- reading the public repo only when it moved ----
+// The repo's head (com.atproto.sync.getLatestCommit, public, asked of the
+// account's own host: its address comes from describeRepo's DID document)
+// changes with every commit to it, by this app or any other. It is read
+// before the reads start, so a commit that lands while they run moves it
+// past what is kept. A load whose read came back whole keeps that rev
+// (`_cleanRev`) until anything is written or a write is refused from here;
+// the next load that finds the head still there reads nothing from the
+// public repo. Without an answer (no address, a failure, a timeout) every
+// load reads as before. Spaces are read every time (no head for them).
+const REPO_HEAD_TIMEOUT_MS = 3000
+let _repoPds = undefined // the account's host origin; null when it couldn't be found, undefined before asking
+let _repoPdsAsking = false
+let _cleanRev = null
+let _writeGen = 0
+function lookUpRepoPds() {
+  if (_repoPdsAsking || !agent || !did) return
+  _repoPdsAsking = true
+  const gen = sessionGen
+  Promise.resolve()
+    .then(() => agent.com.atproto.repo.describeRepo({ repo: did }))
+    .then(
+      (res) => {
+        const pds = extractPdsEndpoint(res?.data?.didDoc)
+        if (gen === sessionGen) _repoPds = typeof pds === 'string' && /^https?:\/\//.test(pds) ? pds.replace(/\/+$/, '') : null
+      },
+      () => {},
+    )
+    .finally(() => {
+      _repoPdsAsking = false
+    })
+}
+async function repoHead(pds) {
+  if (typeof fetch !== 'function') return null
+  const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null
+  const timer = ctrl ? setTimeout(() => ctrl.abort(), REPO_HEAD_TIMEOUT_MS) : null
+  try {
+    const res = await fetch(`${pds}/xrpc/com.atproto.sync.getLatestCommit?did=${encodeURIComponent(did)}`, ctrl ? { signal: ctrl.signal } : {})
+    if (!res.ok) return null
+    const data = await res.json()
+    return typeof data?.rev === 'string' && data.rev ? data.rev : null
+  } catch {
+    return null
+  } finally {
+    if (timer) clearTimeout(timer)
+  }
+}
+// Anything written (or refused) from here: the next load reads the repo.
+function repoMoved() {
+  _writeGen++
+  _cleanRev = null
+}
+
+// ---- waiting on the session's word (boot) ----
+// A device that was signed in paints its snapshot before the backend has
+// said the session still stands (hooks/useAuth.js): the snapshot is this
+// device's own. Until it answers, nothing is read or written: loads and
+// drains wait, then go on (`answered` resolves true) or stop (false: the
+// session is over, and useAuth resets the store).
+let _authHold = null
+export function holdLoadsUntil(answered) {
+  const hold = Promise.resolve(answered).then(
+    (ok) => ok !== false,
+    () => false,
+  )
+  _authHold = hold
+  hold.then(() => {
+    if (_authHold === hold) _authHold = null
+  })
+}
+
 export async function load({ ahead = null } = {}) {
   if (!agent || !did) return
+  if (_authHold) {
+    if (!(await _authHold)) return
+    return load({ ahead })
+  }
   // Offline there's nothing to read. A painted snapshot is already 'ready';
   // without one the store stays 'loading' rather than calling an account it
   // has never read empty and 'ready' (the first-run wizard would open over an
@@ -513,14 +716,42 @@ export async function load({ ahead = null } = {}) {
         },
       )
     const publicOnly = (list) => (list || []).filter((r) => !spaceOf(r))
+    // Nothing in the public repo moved since the last whole read, and
+    // nothing was written from here since: what the store holds is that read
+    // (with the queue still laid over it), so the reads are skipped (repoHead).
+    const writesAtStart = _writeGen
+    const head = state.status === 'ready' && _repoPds ? await repoHead(_repoPds) : null
+    if (_repoPds === undefined) lookUpRepoPds()
+    if (gen !== sessionGen) return
+    const unchanged = !!head && head === _cleanRev && _writeGen === writesAtStart
+    const publicSlices = () => [
+      publicOnly(state.trackers),
+      Object.fromEntries(Object.entries(state.entriesByTracker).filter(([uri]) => !isSpaceUri(uri))),
+      publicOnly(state.folders),
+      publicOnly(state.challenges),
+      publicOnly(state.participations),
+      state.follows || [],
+      state.likes || [],
+      state.blocks || [],
+      state.dashboards || [],
+      state.widgets || [],
+      // Undefined: not read, so each keeps what the store holds.
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      state.checkinRecords || [],
+    ]
     // With nothing painted yet ('loading': no snapshot), the preferences
     // record goes up the moment its one read lands, long before the rest: an
     // `onboardedAt` there tells the gate first run won't open, so it draws
     // the app's chrome around the loading screen (app/gate.js#bootChrome),
     // and the account's theme applies then too. The load's own set below
     // takes the same read.
-    const preferencesRead = svc.loadPreferences(agent, did)
-    if (state.status === 'loading') {
+    const preferencesRead = unchanged ? null : svc.loadPreferences(agent, did)
+    if (preferencesRead && state.status === 'loading') {
       preferencesRead.then(
         (p) => {
           if (p && gen === sessionGen && state.status === 'loading') set({ preferences: p })
@@ -529,7 +760,7 @@ export async function load({ ahead = null } = {}) {
       )
     }
     let occurrencesRead = false
-    const [trackers, entriesByTracker, folders, challenges, participations, follows, likes, blocks, dashboards, widgets, preferences, progress, referral, profile, timerRec, checkins, checkinRecords] = await Promise.all([
+    const [trackers, entriesByTracker, folders, challenges, participations, follows, likes, blocks, dashboards, widgets, preferences, progress, referral, profile, timerRec, checkins, checkinRecords] = unchanged ? publicSlices() : await Promise.all([
       svc.loadAllTrackers(agent, did, {
         onError: (substrate) => {
           partial = true
@@ -566,6 +797,7 @@ export async function load({ ahead = null } = {}) {
       ),
     ])
     if (gen !== sessionGen) return
+    const publicWhole = !partial
     // atproto Spaces: anything the user keeps in a permissioned repo is invisible
     // to the reads above (different namespace, no firehose), so it's loaded
     // separately and merged. The merge is additive and total-failure-tolerant —
@@ -585,11 +817,23 @@ export async function load({ ahead = null } = {}) {
     const held = (slice, v) => (confirmed.has(slice) ? v : state[slice] || null)
     const singletons = { preferences: held('preferences', preferences), progress: held('progress', progress), referral: held('referral', referral), profile: held('profile', profile), checkins: held('checkins', checkins) }
     const slices = overlayLocalWrites({ ...merged, follows, likes, blocks, dashboards, widgets, ...singletons, checkinRecords }, local)
-    const clock = resolveClock(timerRec, local.get(outbox.opKey(did, svc.TRACKER_COLLECTIONS.timer, 'self')), timerEpochAtStart)
-    const timerConflicts = findSessionConflicts(slices.entriesByTracker)
+    const timerLocal = local.get(outbox.opKey(did, svc.TRACKER_COLLECTIONS.timer, 'self'))
+    const clock = resolveClock(timerRec, timerLocal, timerEpochAtStart)
+    // What the singleton holds, as this device now knows it (timerClocks),
+    // when nothing of this device's own is still to land over it.
+    if (timerRec !== undefined && !timerLocal && timerEpoch === timerEpochAtStart) _timerSeen = clockRef(clockFrom(timerRec?.value))
+    const timerConflicts = conflictsOf(slices.entriesByTracker)
     for (const k of confirmed) known.add(k)
     _spaceTrackerReads = spaceReads
     set({ status: 'ready', ...slices, runningTimer: clock.running, timerConflicts, loadedAt: partial ? state.loadedAt : Date.now(), settledAt: Date.now(), error: null })
+    _snapHorizon = null
+    // The rev this whole public read was taken at, kept while nothing is
+    // written from here (enqueue and a dropped write clear it). Only for a
+    // read with no public change laid over it (another tab's still queued,
+    // say): a resync that skips the reads reuses what the store holds, and
+    // a change refused later moves no head, so it would stay shown.
+    const overlaid = [...local.values()].some(({ op }) => !op.space)
+    if (!unchanged || overlaid) _cleanRev = !unchanged && head && publicWhole && !overlaid && _writeGen === writesAtStart ? head : null
     persist()
     settleClock(clock)
     // If we arrived through someone's invite link, resolve who invited us so the
@@ -602,6 +846,8 @@ export async function load({ ahead = null } = {}) {
     // was connected that we don't already have (fills gaps from time away). Writes
     // go through the offline-first outbox; failures just wait for the next resync.
     syncAllConnections(slices.trackers).catch(() => {})
+    // Accountability posts that couldn't go out before.
+    sendPendingShares().catch(() => {})
   } catch (e) {
     if (gen !== sessionGen) return
     if (state.status !== 'ready') set({ status: 'error', error: e.message, settledAt: Date.now() })
@@ -648,25 +894,29 @@ function resolveClock(timerRec, timerLocal, epochAtStart) {
   // A singleton naming a space tracker was written before space clocks went
   // device-local, and it publishes the space's URI: the clock moves to this
   // device and the public copy goes.
-  const leaked = !local && isLocalClock(remote)
+  const leaked = !local && isLocalClock(remote) ? remote : null
   const mine = isLocalClock(state.runningTimer) ? state.runningTimer : null
   if (!mine) return { running: remote, dropSingleton: leaked }
   if (!remote || sameClock(remote, mine)) return { running: mine, dropSingleton: leaked }
   if (Date.parse(remote.startedAt) >= Date.parse(mine.startedAt)) {
     return { running: remote, handoff: { running: mine, endedAt: remote.startedAt }, dropSingleton: leaked }
   }
-  return { running: mine, handoff: { running: remote, endedAt: mine.startedAt }, dropSingleton: true }
+  return { running: mine, handoff: { running: remote, endedAt: mine.startedAt }, dropSingleton: remote }
 }
 function settleClock({ handoff, dropSingleton } = {}) {
-  if (dropSingleton) enqueueDelete(svc.TRACKER_COLLECTIONS.timer, 'self').catch(() => {})
+  // `dropSingleton` is the clock the public record holds, which this device
+  // knowingly takes down.
+  if (dropSingleton) enqueueTimerDelete(dropSingleton).catch(() => {})
   if (handoff) commitClockAt(handoff.running, handoff.endedAt).catch(() => {})
 }
 // Commit a clock that another one replaced as a session ending at `endedAt`.
-// Nothing to commit for a tracker that's gone or archived, or under a second.
+// Nothing to commit for a tracker that's gone or archived, under a second, or
+// a clock already committed (a session from the same start is on the tracker).
 async function commitClockAt(running, endedAt) {
   const tracker = currentTracker(running?.trackerUri)
   if (!tracker || tracker.value?.archivedAt) return
   if (!(Date.parse(endedAt) - Date.parse(running.startedAt) >= 1000)) return
+  if ((state.entriesByTracker[tracker.uri] || []).some((e) => e.value?.startedAt === running.startedAt)) return
   await addTimeEntry(tracker, { startedAt: running.startedAt, endedAt, category: running.category, note: running.note })
 }
 
@@ -773,7 +1023,14 @@ async function mergeSpaceData(base, read = null, early = new Map()) {
   // the probe settles and reloads.
   const unknown = spaceState.status === 'idle' || spaceState.status === 'checking' || (!spaceState.supported && spaceState.reason == null)
   if (unknown) return withHeldSpaceRecords(base)
-  if (!spaceState.supported) return base
+  // A definite no (this sign-in doesn't cover spaces, the sign-in server or
+  // the account's host refused them, this app's server has them off) says
+  // nothing about the records themselves: they weren't read, not found
+  // gone. So this device keeps what it had, as the held lane keeps writes
+  // into a space it can't reach, and marks each one `held` (the reason) so
+  // no screen takes it for a fresh read. A sign-in that covers spaces reads
+  // them afresh and the mark goes.
+  if (!spaceState.supported) return withHeldSpaceRecords(base, spaceState.reason || 'unsupported')
   const uris = allSpaceUris()
   if (!uris.length) return base
 
@@ -825,9 +1082,10 @@ async function mergeSpaceData(base, read = null, early = new Map()) {
   return { trackers, entriesByTracker, folders, challenges, participations, partial }
 }
 
-// A public-repo load plus the space records already in the store.
-function withHeldSpaceRecords(base) {
-  const held = (list) => (list || []).filter((r) => spaceOf(r))
+// A public-repo load plus the space records already in the store; with
+// `reason`, each marked `held: reason` (see mergeSpaceData).
+function withHeldSpaceRecords(base, reason = null) {
+  const held = (list) => (list || []).filter((r) => spaceOf(r)).map((r) => (reason && r.held !== reason ? { ...r, held: reason } : r))
   const entriesByTracker = { ...base.entriesByTracker }
   for (const [uri, entries] of Object.entries(state.entriesByTracker)) {
     if (isSpaceUri(uri)) entriesByTracker[uri] = entries
@@ -853,6 +1111,13 @@ export const refresh = resync
 // (value.auto === true) are ever overwritten or removed — manual logs are safe.
 
 const _syncing = new Set() // tracker URIs with an in-flight sync (de-dupe)
+// A tracker that exists and wasn't deleted this session: a sync that finds it
+// gone stops before it writes, or its entry puts would land over the deletes
+// deleteTracker queued under the same keys and bring the entries back.
+const trackerStands = (uri) => !!currentTracker(uri) && !_deletedTrackers.has(uri)
+// A forward read pages back to a little before the connected day began (a
+// record's own date can trail its key's time), and no further.
+const FORWARD_READ_MARGIN_MS = 2 * 24 * 60 * 60 * 1000
 
 // history=false → forward window from connection.connectedAt (default open sync).
 // history=true  → whole collection (the opt-in "Backfill history" button); days
@@ -871,11 +1136,28 @@ export async function syncConnectedTracker(tracker, { history = false } = {}) {
     const scale = cur.value?.scale || 0
     const connectedDate = localDateOf(conn.connectedAt) || svc.todayLocalDate()
     const since = history ? null : connectedDate
-    const { records, capped } = await connSvc.listForeignRecords(agent, did, conn.collection)
+    // A distinct count needs every record, to know what was seen before;
+    // anything else going forward needs only the records since connecting,
+    // when a record's day comes from when it was written (its key's time).
+    // A day from another field ("Day from": an event's own date, say) can
+    // fall after connecting on a record written long before: read them all.
+    const distinct = conn.metric === 'distinct'
+    const dateField = conn.dateField || 'createdAt'
+    const keyDated = dateField === 'createdAt' || dateField === usualDateField(conn.collection)
+    const stopBefore = history || distinct || !keyDated ? null : startOfLocalDay(connectedDate) - FORWARD_READ_MARGIN_MS
+    const { records, capped, oldest } = await connSvc.listForeignRecords(agent, did, conn.collection, { stopBefore })
     // The tracker may have been deleted while we were reading the source — its
     // entry deletes are already queued, and writing now would resurrect orphaned
     // entries (our puts share the deterministic rkeys of the queued deletes).
-    if (!currentTracker(cur.uri)) return { ok: false }
+    if (!trackerStands(cur.uri)) return { ok: false }
+    // A read the page cap cut short saw only the newest records. A value
+    // first seen in it may well have been seen before, so a distinct count
+    // can't be worked out from it at all: nothing is written.
+    if (capped && distinct) return { ok: true, capped, changed: 0, uncounted: true }
+    // Otherwise the days on or before the last one it reached may be missing
+    // records: they are neither rewritten (a partial count) nor deleted.
+    const floor = capped ? partialReadFloor(oldest, conn) : null
+    const whole = (date) => !floor || date > floor
     const derived = deriveEntries(records, conn, scale, { since }) // [{ value:{date,value} }]
     const derivedByDate = new Map(derived.map((e) => [e.value.date, e.value.value]))
 
@@ -890,36 +1172,35 @@ export async function syncConnectedTracker(tracker, { history = false } = {}) {
     for (const [date, value] of derivedByDate) {
       // A manually-logged day shares the deterministic rkey — writing the derived
       // value would silently overwrite the user's own log, so leave it alone.
-      if (manualDates.has(date)) continue
+      if (manualDates.has(date) || !whole(date)) continue
       const prev = autoByDate.get(date)
       if (!prev || Number(prev.value?.value) !== Number(value)) {
         puts.push({ date, value, backfill: date < connectedDate })
       }
     }
-    // Deletions reconcile source removals — but ONLY for the forward window. A
-    // capped backfill is additive (a paging cap means we may not have re-seen
-    // the oldest days, so we must not prune them); forward syncs cover the
-    // recent window, which is never capped, so removing a vanished day there is
-    // safe. A backfill that read the WHOLE collection has seen every day, so it
-    // recounts the past: an auto day that no longer counts (the conditions or
-    // what it counts changed since it was brought in) goes, as it would now.
-    if (!history || !capped) {
-      for (const [date] of autoByDate) {
-        if (!history && date < connectedDate) continue // pre-connect history: leave alone
-        if (!derivedByDate.has(date)) deletes.push(date)
-      }
+    // Deletions reconcile source removals, only for days the read saw whole.
+    // Going forward that is the window since connecting (the read pages back
+    // to it, and the days before are left alone). A backfill that read the
+    // WHOLE collection has seen every day, so it recounts the past: an auto
+    // day that no longer counts (the conditions or what it counts changed
+    // since it was brought in) goes, as it would now.
+    for (const [date] of autoByDate) {
+      if (!history && date < connectedDate) continue // pre-connect history: leave alone
+      if (!whole(date)) continue
+      if (!derivedByDate.has(date)) deletes.push(date)
     }
 
     if (!puts.length && !deletes.length) return { ok: true, capped, changed: 0 }
-    if (!currentTracker(cur.uri)) return { ok: false } // deleted while diffing
 
-    // Build the new local entry list (optimistic) + enqueue durable ops.
+    // Build the new local entry list (optimistic) + the durable ops, queued in
+    // one go below.
     const collection = svc.TRACKER_COLLECTIONS.entry
+    const space = spaceOf(cur)
     const nextAuto = new Map(autoByDate)
+    const ops = []
     for (const d of deletes) {
       nextAuto.delete(d)
-      const rkey = await deterministicEntryRkey(cur.uri, d)
-      await enqueueDelete(collection, rkey, spaceOf(cur))
+      ops.push({ type: 'delete', collection, rkey: await deterministicEntryRkey(cur.uri, d), space })
     }
     for (const { date, value, backfill } of puts) {
       const rkey = await deterministicEntryRkey(cur.uri, date)
@@ -938,11 +1219,16 @@ export async function syncConnectedTracker(tracker, { history = false } = {}) {
       }
       if (backfill) record.backfill = true
       nextAuto.set(date, { rkey, value: record })
-      await enqueuePut(collection, rkey, record)
+      ops.push({ type: 'put', collection, rkey, record, space: inferSpace(collection, record) })
     }
+    // Deleted while the keys were worked out: stop before anything is written.
+    // From here to the state change nothing awaits, so a delete can't slip in.
+    if (!trackerStands(cur.uri)) return { ok: false }
+    if (refuseClosedGroup(space)) return { ok: false }
     const merged = [...manual, ...nextAuto.values()].sort(byEntryTime)
     set({ entriesByTracker: { ...state.entriesByTracker, [cur.uri]: merged } })
     persist()
+    await enqueueOps(ops)
     return { ok: true, capped, changed: puts.length + deletes.length }
   } catch {
     return { ok: false } // transient — next resync retries
@@ -951,10 +1237,14 @@ export async function syncConnectedTracker(tracker, { history = false } = {}) {
   }
 }
 
-// Forward-sync every connected tracker (called after each load).
+// Forward-sync every connected tracker (called after each load), a few at a time.
+const SYNC_CONCURRENCY = 3
 async function syncAllConnections(trackers) {
-  const connected = (trackers || []).filter(hasConnection)
-  for (const t of connected) await syncConnectedTracker(t, { history: false })
+  const queue = (trackers || []).filter(hasConnection)
+  const worker = async () => {
+    while (queue.length) await syncConnectedTracker(queue.shift(), { history: false })
+  }
+  await Promise.all(Array.from({ length: Math.min(SYNC_CONCURRENCY, queue.length) }, worker))
 }
 
 // Recompute one connected tracker after connecting/editing (forward window).
@@ -966,7 +1256,10 @@ export function refreshConnection(tracker) {
 // materialize pre-connection days (tagged backfill), and stamp backfilledAt.
 export async function backfillConnectedTracker(tracker) {
   const res = await syncConnectedTracker(tracker, { history: true })
-  if (res?.ok) await updateTracker(tracker, { connection: { ...(currentTracker(tracker.uri)?.value?.connection || tracker.value?.connection), backfilledAt: nowIso() } })
+  // Stamped only when the past was counted, and only on a tracker still
+  // here: deleted meanwhile, a put of it would bring it back.
+  const cur = currentTracker(tracker.uri)
+  if (res?.ok && !res.uncounted && cur && trackerStands(cur.uri)) await updateTracker(cur, { connection: { ...cur.value?.connection, backfilledAt: nowIso() } })
   return res
 }
 
@@ -982,6 +1275,10 @@ export async function backfillWithFeedback(tracker) {
       isOnline() ? 'Couldn’t bring in past history. Try again.' : 'Bringing in past history needs a connection. Try again when you’re back online.',
       'error',
     )
+    return res
+  }
+  if (res.uncounted) {
+    pushToast('There are too many records to tell which ones are new, so nothing was brought in.', 'info')
     return res
   }
   pushToast(
@@ -1145,14 +1442,55 @@ function scheduleFlush() {
 // clock. Returning the live promise makes `await flush()` actually wait. (Ops
 // enqueued after this flush's snapshot are covered by load()'s outbox
 // reconciliation and the next scheduled flush.)
+//
+// One drain at a time across tabs and windows (an installed app beside a
+// browser tab share the outbox): the Web Locks API, where the browser has
+// it. A tab that finds another draining doesn't wait on it (a write stuck in
+// flight there would hold this tab's load too): that drain picks up what is
+// queued, and this tab tries again shortly in case it stops.
 export function flush() {
   if (!agent || !did) return Promise.resolve()
+  if (_authHold) return _authHold.then((ok) => (ok ? flush() : undefined))
   if (_flushP) return _flushP
-  const p = _drainOutbox().finally(() => {
+  const locks = typeof navigator !== 'undefined' && navigator.locks && typeof navigator.locks.request === 'function' ? navigator.locks : null
+  const run = locks
+    ? locks.request(`tracker-outbox-${did}`, { ifAvailable: true }, (lock) => {
+        if (lock) return _drainOutbox()
+        scheduleRetry(LOCKED_RETRY_MS)
+        return undefined
+      })
+    : _drainOutbox()
+  const p = Promise.resolve(run).finally(() => {
     if (_flushP === p) _flushP = null
   })
   _flushP = p
   return p
+}
+
+// ---- trying again after a failure for now ----
+// A 5xx, 429 or 408, a network error while the device says it's online, or
+// a transient validation error leaves its lane queued. Nothing else would
+// drain it while the app stays open and online (no 'online' event comes,
+// and the foreground resync needs a visibility change), so a retry is
+// scheduled: 5 seconds, doubling to 5 minutes, and back to 5 seconds after
+// a pass that stops on nothing.
+const RETRY_MIN_MS = 5 * 1000
+const RETRY_MAX_MS = 5 * 60 * 1000
+const LOCKED_RETRY_MS = 3 * 1000
+let _retryDelay = 0
+let _retryTimer = null
+function scheduleRetry(ms = null) {
+  if (_retryTimer || !agent || !did) return
+  const delay = ms ?? (_retryDelay = Math.min(RETRY_MAX_MS, _retryDelay ? _retryDelay * 2 : RETRY_MIN_MS))
+  _retryTimer = setTimeout(() => {
+    _retryTimer = null
+    if (isOnline()) flush().catch(() => {})
+  }, delay)
+}
+// Signed in again (a lapsed session), the network back, or nothing stopped:
+// the next failure starts from the shortest wait.
+function resetRetry() {
+  _retryDelay = 0
 }
 
 // ---- the space lane (atproto Spaces) ----
@@ -1216,6 +1554,12 @@ async function _drainOutbox() {
     if (gen !== sessionGen) return
     if (op.space ? spaceStopped : publicStopped) continue
     if (op.space && isHeld(op)) continue
+    // Still the op this pass read? A newer edit (from this tab or another)
+    // may have replaced it, or another drain written it, while earlier ops
+    // were going out: the newer one is written by a later pass.
+    const fresh = await outbox.getOp(op.key)
+    if (gen !== sessionGen) return
+    if (!fresh || fresh.id !== op.id) continue
     // A space type this session's sign-in doesn't cover: held unsent.
     if (op.space && !spaceTypeCovered(parseSpaceUri(op.space)?.type)) {
       hold(op)
@@ -1229,6 +1573,7 @@ async function _drainOutbox() {
     if (op.type === 'put' && !op.space && namesSpace(op.record)) {
       await outbox.deleteOpIf(op.key, op).catch(() => {})
       journalFlushed(op, true)
+      repoMoved()
       reload = leaked = true
       continue
     }
@@ -1241,8 +1586,12 @@ async function _drainOutbox() {
       // A check-in occurrence is merged with the PDS copy first (_occSeen).
       const occurrence = isOccurrencePut(op)
       const record = occurrence ? await mergedOccurrence(op) : op.record
+      // The running clock's singleton is read first (timerPlan).
+      const timer = isTimerOp(op) ? await timerPlan(op) : null
       if (gen !== sessionGen) return
-      if (op.type === 'put') {
+      if (timer && !timer.write) {
+        // Nothing to write: the singleton holds another device's clock.
+      } else if (op.type === 'put') {
         if (op.space) {
           await agent.com.atproto.space.putRecord({ space: op.space, repo: did, collection: op.collection, rkey: op.rkey, record: op.record })
         } else {
@@ -1256,9 +1605,12 @@ async function _drainOutbox() {
       // Only if it's still this op: an edit made while the write was in flight
       // replaced it under the same key and must stay queued.
       await outbox.deleteOpIf(op.key, op)
+      // This tab's own op (another tab's can be drained here too).
+      const own = journal.get(op.key)?.op.id === op.id
       journalFlushed(op)
       if (op.type === 'put') clearRefused(op)
       if (occurrence) occurrenceFlushed(op, record)
+      if (timer) timerFlushed(op, timer, own)
       setSync({ pending: pendingCount(await outbox.countOps(did)) })
     } catch (e) {
       if (gen !== sessionGen) return
@@ -1279,10 +1631,14 @@ async function _drainOutbox() {
         }
         setSync({ online: isOnline(), syncing: false })
         settle()
+        // Offline, the 'online' event drains it; a lapsed session waits for
+        // the sign-in. Anything else is tried again.
+        if (isOnline() && e?.code !== 'FRONTEND_SESSION_INVALID' && e?.code !== 'OAUTH_SESSION_MISSING') scheduleRetry()
         return
       }
       await outbox.deleteOpIf(op.key, op) // permanent: drop
       journalFlushed(op, true)
+      repoMoved()
       if (op.type === 'put') {
         reload = true
         dropped.push(noteRefused(op))
@@ -1293,9 +1649,13 @@ async function _drainOutbox() {
   if (gen !== sessionGen) return
   setSync({ pending: pendingCount(left), held: _heldSpaceOps.size, syncing: false, online: true })
   settle()
-  // A lane that stopped on a failure for now waits for the next trigger
-  // (reconnect, the next write, a resync), as a stopped pass always has.
-  if (publicStopped || spaceStopped) return
+  // A lane that stopped on a failure for now is tried again (scheduleRetry),
+  // or sooner by the next trigger (reconnect, the next write, a resync).
+  if (publicStopped || spaceStopped) {
+    scheduleRetry()
+    return
+  }
+  resetRetry()
   // Every op this pass read was written, dropped or held, so what's left
   // beyond the held ones was queued (or replaced, deleteOpIf) while it ran.
   // The flush its enqueue scheduled may have fired mid-drain and only joined
@@ -1316,9 +1676,19 @@ async function bumpPending() {
 let _opSeq = 0
 const newOpId = () => `${Date.now().toString(36)}-${(++_opSeq).toString(36)}-${Math.random().toString(36).slice(2, 8)}`
 
+// IndexedDB wouldn't keep the outbox (outbox.isDurable): changes still go
+// out, but closing the app before they do loses them. Said once a session.
+let _saidNotDurable = false
+function sayIfNotDurable() {
+  if (_saidNotDurable || typeof outbox.isDurable !== 'function' || outbox.isDurable()) return
+  _saidNotDurable = true
+  pushToast('This browser won’t let the app keep changes offline. Keep it open until they’ve synced.', 'info', 8000)
+}
+
 async function enqueue(op) {
   if (!op.did) return // signed out (resetTrackers): no account to queue it for
   if (!op.id) op.id = newOpId()
+  repoMoved()
   // Journaled before the first await, so a load landing while the op is being
   // stored still keeps it.
   journalWrite(op)
@@ -1329,6 +1699,8 @@ async function enqueue(op) {
     pushToast('Couldn’t queue an offline change.', 'error')
     return
   }
+  journalStored(op)
+  sayIfNotDurable()
   await bumpPending()
   scheduleFlush()
 }
@@ -1430,10 +1802,17 @@ const enqueuePut = (collection, rkey, record, space = null) => {
 const enqueueDelete = (collection, rkey, space = null) =>
   enqueue({ key: outbox.opKey(did, collection, rkey, space), did, type: 'delete', collection, rkey, space, ts: Date.now() })
 // Bulk variant: one IndexedDB transaction + one pending-count refresh, for
-// cascades (deleting a tracker enqueues an op per entry record).
-async function enqueueDeletes(collection, rkeys, space = null) {
-  if (!rkeys.length || !did) return
-  const ops = rkeys.map((rkey) => ({ key: outbox.opKey(did, collection, rkey, space), id: newOpId(), did, type: 'delete', collection, rkey, space, ts: Date.now() }))
+// cascades (deleting a tracker enqueues an op per entry record) and a
+// connection's sync (an op per day it changed). `list` is { type,
+// collection, rkey, record?, space? }.
+async function enqueueOps(list) {
+  if (!list?.length || !did) return
+  const ts = Date.now()
+  const ops = list.map(({ type, collection, rkey, record, space = null }) => {
+    if (type === 'put' && space) noteSpaceWrite(space)
+    return { key: outbox.opKey(did, collection, rkey, space), id: newOpId(), did, type, collection, rkey, ...(type === 'put' ? { record } : {}), space, ts }
+  })
+  repoMoved()
   ops.forEach(journalWrite)
   try {
     await outbox.addOps(ops)
@@ -1442,8 +1821,13 @@ async function enqueueDeletes(collection, rkeys, space = null) {
     pushToast('Couldn’t queue an offline change.', 'error')
     return
   }
+  ops.forEach(journalStored)
+  sayIfNotDurable()
   await bumpPending()
   scheduleFlush()
+}
+function enqueueDeletes(collection, rkeys, space = null) {
+  return enqueueOps(rkeys.map((rkey) => ({ type: 'delete', collection, rkey, space })))
 }
 
 // ---- helpers ----
@@ -1497,10 +1881,87 @@ function logShareContent(tracker, { note, event = 'log', valueScaled, share } = 
   })
 }
 
+// ---- posts that couldn't go out yet ----
+// An auto-post goes over the network only (never the outbox), so offline,
+// or on a failure for now, it waits here on this device (one per tracker,
+// the latest) and goes out after the next load, when the network is back.
+// A goal or streak milestone is latched only once its post is sent; while
+// one waits, the milestone counts as taken, so it isn't posted twice.
+const pendingSharesKey = (d) => `tracker-share-pending-${d}`
+function readPendingShares(d = did) {
+  try {
+    const list = JSON.parse(localStorage.getItem(pendingSharesKey(d)) || '[]')
+    return Array.isArray(list) ? list.filter((p) => p && p.trackerUri && p.message) : []
+  } catch {
+    return []
+  }
+}
+function writePendingShares(list, d = did) {
+  try {
+    if (list.length) localStorage.setItem(pendingSharesKey(d), JSON.stringify(list))
+    else localStorage.removeItem(pendingSharesKey(d))
+  } catch {}
+}
+const milestoneTaken = (uri, latch) =>
+  shareStore.hasFiredMilestone(did, uri, latch) || readPendingShares().some((p) => p.trackerUri === uri && p.latch === latch)
+const shareRetryable = (e) => !isOnline() || e?.status == null || e.status >= 500 || e.status === 429 || e.status === 408
+
+// Post one accountability post now, or keep it for later. → 'sent' | 'waiting' | 'failed'
+async function sendAutoPost(trackerUri, { message, embed, ogImageUrl }, latch = null, { quiet = false } = {}) {
+  try {
+    if (!isOnline()) throw new Error('offline')
+    await sendComposedPost(agent, did, { message, embed, ogImageUrl })
+    if (latch) shareStore.markMilestone(did, trackerUri, latch)
+    writePendingShares(readPendingShares().filter((p) => p.trackerUri !== trackerUri))
+    pushToast('Shared to Bluesky', 'success', 2500)
+    return 'sent'
+  } catch (e) {
+    if (shareRetryable(e)) {
+      const list = readPendingShares().filter((p) => p.trackerUri !== trackerUri)
+      writePendingShares([...list, { trackerUri, message, embed: embed || null, ogImageUrl: ogImageUrl || null, latch, at: nowIso() }])
+      if (!quiet) pushToast(isOnline() ? 'Couldn’t post to Bluesky. It will go out later.' : 'You’re offline, so the post to Bluesky will go out when you’re back online.', 'info', 4000)
+      return 'waiting'
+    }
+    writePendingShares(readPendingShares().filter((p) => p.trackerUri !== trackerUri))
+    pushToast('Couldn’t post to Bluesky.', 'error')
+    return 'failed'
+  }
+}
+
+// After a load: send what waited, for trackers that still post (not deleted,
+// archived, connected, in a space, or with sharing or all posting turned off).
+let _sendingShares = null
+function sendPendingShares() {
+  if (_sendingShares || !agent || !did || !isOnline()) return _sendingShares || Promise.resolve()
+  const gen = sessionGen
+  const send = async () => {
+    for (const p of readPendingShares()) {
+      if (gen !== sessionGen || !isOnline()) return
+      // Sent from another tab meanwhile (the list is every tab's): not again.
+      if (!readPendingShares().some((x) => x.trackerUri === p.trackerUri && x.at === p.at)) continue
+      const cur = currentTracker(p.trackerUri)
+      const posts = !!cur && !!cur.value?.share?.enabled && state.preferences?.value?.autoShareEnabled !== false && !cur.value?.archivedAt && !hasConnection(cur) && !spaceOf(cur)
+      if (!posts || (p.latch && shareStore.hasFiredMilestone(did, p.trackerUri, p.latch))) {
+        writePendingShares(readPendingShares().filter((x) => x.trackerUri !== p.trackerUri))
+        continue
+      }
+      if ((await sendAutoPost(p.trackerUri, p, p.latch, { quiet: true })) === 'waiting') return
+    }
+  }
+  // One tab sends at a time, where the browser has Web Locks: a tab that
+  // finds another sending leaves the list to it, so no post goes out twice.
+  const locks = typeof navigator !== 'undefined' && navigator.locks && typeof navigator.locks.request === 'function' ? navigator.locks : null
+  _sendingShares = Promise.resolve(locks ? locks.request(`tracker-share-${did}`, { ifAvailable: true }, (lock) => (lock ? send() : undefined)) : send()).finally(() => {
+    _sendingShares = null
+  })
+  return _sendingShares
+}
+
 // Decide whether a fresh log should publish, based on the tracker's chosen
 // trigger. `valueScaled` is the just-logged value; `prevMaxScaled` is the best
 // value BEFORE it (for personal-record detection). Event-triggered shares latch
-// so they fire once per milestone, not on every subsequent log.
+// so they fire once per milestone, not on every subsequent log; the latch is
+// set when the post is sent (or its preview opens), never before.
 async function maybeAutoShare(tracker, { isNew, note, valueScaled, prevMaxScaled } = {}) {
   try {
     if (!isNew || !agent || !did) return
@@ -1516,9 +1977,12 @@ async function maybeAutoShare(tracker, { isNew, note, valueScaled, prevMaxScaled
     // default: it ignores the tracker's own `share` config.
     if (spaceOf(cur)) return
     const entries = state.entriesByTracker[tracker.uri] || []
-    const trigger = share.trigger || 'cadence'
+    // The trigger in effect: a goal change can take the stored one away, and
+    // Sharing then says "As you log" (utils/shareTriggers.js#triggerFor).
+    const trigger = triggerFor(cur)
     let fire = false
     let event = 'log'
+    let latch = null
     let contentOpts = { note }
     if (trigger === 'cadence') {
       const every = Math.max(1, Math.floor(share.every) || 1)
@@ -1529,10 +1993,10 @@ async function maybeAutoShare(tracker, { isNew, note, valueScaled, prevMaxScaled
       // actual status — use the same engine the UI shows (deriveGoalStatus).
       const reached =
         substrateOf(cur) === 'time' ? deriveGoalStatus(cur, entries).met === true : goalReached(cur, entries)
-      if (reached && !shareStore.hasFiredMilestone(did, tracker.uri, 'goal')) {
-        shareStore.markMilestone(did, tracker.uri, 'goal')
+      if (reached && !milestoneTaken(tracker.uri, 'goal')) {
         fire = true
         event = 'goal'
+        latch = 'goal'
       }
     } else if (trigger === 'record') {
       // A new all-time best: strictly beats the prior max, and there WAS a prior
@@ -1546,21 +2010,22 @@ async function maybeAutoShare(tracker, { isNew, note, valueScaled, prevMaxScaled
       // Time streaks count sessions per day (dailyItemCounts), matching goals.js.
       const streakSeries = substrateOf(cur) === 'time' ? dailyItemCounts(entries) : entries
       const m = streakMilestone(habitStreak(streakSeries, habitPeriod(cur), habitTarget(cur)))
-      if (m && !shareStore.hasFiredMilestone(did, tracker.uri, `streak-${m}`)) {
-        shareStore.markMilestone(did, tracker.uri, `streak-${m}`)
+      if (m && !milestoneTaken(tracker.uri, `streak-${m}`)) {
         fire = true
         event = 'streak'
+        latch = `streak-${m}`
       }
     }
     if (!fire) return
     const content = logShareContent(cur, { ...contentOpts, event })
     if (!shareStore.hasSharedBefore(did, tracker.uri)) {
       // First auto-post for this tracker: preview + confirm before publishing.
+      // The composer has it now (Not now skips that one post), so it's latched.
+      if (latch) shareStore.markMilestone(did, tracker.uri, latch)
       openBskyCompose({ kind: 'log', trackerUri: tracker.uri, firstRun: true, message: content.message, embed: content.embed, link: content.link, ogImageUrl: content.ogImageUrl })
       return
     }
-    await sendComposedPost(agent, did, { message: content.message, embed: content.embed, ogImageUrl: content.ogImageUrl })
-    pushToast('Shared to Bluesky', 'success', 2500)
+    await sendAutoPost(tracker.uri, content, latch)
   } catch {
     // The log already succeeded; a failed share must not surface as a log error.
   }
@@ -1584,14 +2049,15 @@ async function maybeAutoShareMilestone(tracker) {
     const done = ms.filter((m) => m.done).length
     const total = ms.length || 1
     const pct = Math.round((done / total) * 100)
-    const trigger = share.trigger || 'cadence'
+    const trigger = triggerFor(cur)
     let fire = false
     let event = 'log'
+    let latch = null
     if (trigger === 'goal') {
-      if (done >= total && total > 0 && !shareStore.hasFiredMilestone(did, tracker.uri, 'goal')) {
-        shareStore.markMilestone(did, tracker.uri, 'goal')
+      if (done >= total && total > 0 && !milestoneTaken(tracker.uri, 'goal')) {
         fire = true
         event = 'goal'
+        latch = 'goal'
       }
     } else {
       const every = Math.max(1, Math.floor(share.every) || 1)
@@ -1608,11 +2074,11 @@ async function maybeAutoShareMilestone(tracker) {
       ref: myHandle || did,
     })
     if (!shareStore.hasSharedBefore(did, tracker.uri)) {
+      if (latch) shareStore.markMilestone(did, tracker.uri, latch)
       openBskyCompose({ kind: 'log', trackerUri: tracker.uri, firstRun: true, message, embed, link, ogImageUrl: ogImage })
       return
     }
-    await sendComposedPost(agent, did, { message, embed, ogImageUrl: ogImage })
-    pushToast('Shared to Bluesky', 'success', 2500)
+    await sendAutoPost(tracker.uri, { message, embed, ogImageUrl: ogImage }, latch)
   } catch {
     // Share failure must not disrupt the milestone toggle.
   }
@@ -1943,7 +2409,7 @@ export async function editTimeEntry(tracker, entry, { startedAt, endedAt, catego
   const list = (state.entriesByTracker[tracker.uri] || []).map((e) => (e.rkey === entry.rkey ? { ...e, value: record } : e))
   const entriesByTracker = { ...state.entriesByTracker, [tracker.uri]: list }
   // A double stop follows the sessions: an edited start or end can end one.
-  set({ entriesByTracker, timerConflicts: findSessionConflicts(entriesByTracker) })
+  set({ entriesByTracker, timerConflicts: conflictsOf(entriesByTracker) })
   persist()
   await enqueuePut(collection, entry.rkey, record)
   return { ok: true }
@@ -1955,7 +2421,7 @@ export async function deleteTimeEntry(tracker, entry) {
   const collection = svc.TRACKER_COLLECTIONS.entry
   const entriesByTracker = { ...state.entriesByTracker, [tracker.uri]: (state.entriesByTracker[tracker.uri] || []).filter((e) => e.rkey !== entry.rkey) }
   // Deleting one of a double stop's sessions settles it (or leaves fewer to choose from).
-  set({ entriesByTracker, timerConflicts: findSessionConflicts(entriesByTracker) })
+  set({ entriesByTracker, timerConflicts: conflictsOf(entriesByTracker) })
   persist()
   await enqueueDelete(collection, entry.rkey, spaceOf(tracker))
 }
@@ -2011,10 +2477,83 @@ export async function settleLocalClock() {
   return !isLocalClock()
 }
 
-// Write (or overwrite) the running-clock singleton from a UI-shape running object.
-async function putRunningTimer(running) {
+// ---- the singleton is never written blind ----
+// Another device may have started a clock this one never saw (it was
+// offline, or hadn't loaded since). So each timer op names `clocks`: every
+// clock this device knew the singleton could hold when it queued the op
+// (what it last saw there, the clock it stopped or cancelled, what its own
+// earlier queued write put up). The drain reads the singleton first
+// (timerPlan) and never deletes or overwrites a clock not on that list:
+// the later start wins, and the earlier clock is committed as a session
+// ending where the later began, as startClock does on one device.
+const clockRef = (c) => (c?.trackerUri && c?.startedAt ? { tracker: c.trackerUri, startedAt: c.startedAt } : null)
+const refIs = (ref, c) => !!ref && !!c && ref.tracker === c.trackerUri && ref.startedAt === c.startedAt
+// The clock the PDS singleton held as this device last saw it (a load, or
+// its own write), or null for none.
+let _timerSeen = null
+const timerOpKey = () => outbox.opKey(did, svc.TRACKER_COLLECTIONS.timer, 'self')
+async function timerClocks(...also) {
+  let queued = null
+  try {
+    queued = await outbox.getOp(timerOpKey())
+  } catch {}
+  const refs = [_timerSeen, ...(Array.isArray(queued?.clocks) ? queued.clocks : []), queued?.type === 'put' ? clockRef(clockFrom(queued.record)) : null, ...also.map(clockRef)]
+  const out = []
+  for (const r of refs) if (r && !out.some((o) => o.tracker === r.tracker && o.startedAt === r.startedAt)) out.push(r)
+  return out
+}
+async function enqueueTimerDelete(...also) {
+  if (!did) return
+  const clocks = await timerClocks(...also)
+  await enqueue({ key: timerOpKey(), did, type: 'delete', collection: svc.TRACKER_COLLECTIONS.timer, rkey: 'self', space: null, ts: Date.now(), clocks })
+}
+const isTimerOp = (op) => !op.space && op.collection === svc.TRACKER_COLLECTIONS.timer && op.rkey === 'self' && Array.isArray(op.clocks)
+
+// What a timer op does once the singleton is read: `write` it or not,
+// `seen` (what the singleton holds after), a `commit` of the clock that
+// lost, and `other`, another device's clock this device should now show.
+// A read that fails for now leaves the op queued; one refused for good
+// writes as before.
+async function timerPlan(op) {
+  let cur
+  try {
+    cur = clockFrom((await svc.loadRunningTimer(agent, did))?.value)
+  } catch (e) {
+    if (retryable(e)) throw e
+    return { write: true }
+  }
+  const known = !cur || op.clocks.some((r) => refIs(r, cur))
+  if (op.type === 'delete') return known ? { write: !!cur, seen: null } : { write: false, seen: cur, other: cur }
+  const mine = clockFrom(op.record)
+  if (known || sameClock(cur, mine)) return { write: true, seen: mine }
+  if (Date.parse(cur.startedAt) > Date.parse(mine.startedAt)) return { write: false, seen: cur, other: cur, commit: { running: mine, endedAt: cur.startedAt } }
+  return { write: true, seen: mine, commit: { running: cur, endedAt: mine.startedAt } }
+}
+// After a timer op: note what the singleton holds, commit the clock that
+// lost, and show another device's clock here, unless this device has moved
+// on since (a newer timer write queued, or a clock of its own running).
+// Only this tab's own op tells it what the singleton holds: another tab's
+// clock, written by this tab's drain, was never shown here, so a start here
+// must not take it for one it knowingly replaces.
+function timerFlushed(op, plan, own = true) {
+  if ('seen' in plan && own) _timerSeen = clockRef(plan.seen)
+  if (plan.commit) commitClockAt(plan.commit.running, plan.commit.endedAt).catch(() => {})
+  if (!plan.other) return
+  const j = journal.get(op.key)
+  if (j && j.op.id !== op.id) return
+  const running = state.runningTimer
+  if (running && !(op.type === 'put' && sameClock(running, clockFrom(op.record)))) return
   bumpTimerEpoch()
-  if (isLocalClock(running)) return
+  set({ runningTimer: plan.other })
+  persist()
+}
+
+// Write (or overwrite) the running-clock singleton from a UI-shape running object.
+// `replaces` is a clock this write knowingly takes down, if any.
+async function putRunningTimer(running, replaces = null) {
+  bumpTimerEpoch()
+  if (isLocalClock(running)) return persistNow()
+  if (!did) return
   const collection = svc.TRACKER_COLLECTIONS.timer
   const record = {
     $type: collection,
@@ -2024,7 +2563,8 @@ async function putRunningTimer(running) {
   }
   if (running.category) record.category = running.category
   if (running.note) record.note = running.note
-  await enqueuePut(collection, 'self', record)
+  const clocks = await timerClocks(replaces)
+  await enqueue({ key: timerOpKey(), did, type: 'put', collection, rkey: 'self', record, space: null, ts: Date.now(), clocks })
 }
 
 // Clear the running clock locally + delete the PDS singleton. (Put→delete on the
@@ -2033,11 +2573,13 @@ async function putRunningTimer(running) {
 // A device-local clock (isLocalClock) never wrote the singleton, so it deletes
 // nothing: the public record, if any, is another device's running clock.
 async function clearRunningTimer() {
-  const local = isLocalClock(state.runningTimer)
+  const was = state.runningTimer
+  const local = isLocalClock(was)
   bumpTimerEpoch()
   set({ runningTimer: null })
-  persist()
-  if (!local) await enqueueDelete(svc.TRACKER_COLLECTIONS.timer, 'self')
+  if (local) persistNow()
+  else persist()
+  if (!local) await enqueueTimerDelete(was)
 }
 
 // Start the clock on a tracker. One global timer: if a clock is already running
@@ -2160,27 +2702,27 @@ export async function resolveTimerConflict(trackerUri, dropRkeys = [], { keep } 
   const tracker = currentTracker(trackerUri)
   if (!tracker) return { ok: false }
   if (keep && !(state.entriesByTracker[trackerUri] || []).some((e) => e.rkey === keep)) {
-    set({ timerConflicts: findSessionConflicts(state.entriesByTracker) })
+    set({ timerConflicts: conflictsOf(state.entriesByTracker) })
     return { ok: false }
   }
   for (const rkey of dropRkeys) {
     const entry = (state.entriesByTracker[trackerUri] || []).find((e) => e.rkey === rkey)
     if (entry) await deleteTimeEntry(tracker, entry)
   }
-  set({ timerConflicts: findSessionConflicts(state.entriesByTracker) })
+  set({ timerConflicts: conflictsOf(state.entriesByTracker) })
   return { ok: true }
 }
 
 // Reactive hook for the running clock (header chip, Quick Log banner, bars).
+// It selects only the clock, so a write elsewhere doesn't re-render its users.
 export function useClock() {
-  const s = useSyncExternalStore(subscribe, () => state)
-  return { running: s.runningTimer }
+  const running = useSyncExternalStore(subscribe, () => state.runningTimer)
+  return { running }
 }
 
 // Reactive hook for pending double-stop conflicts (the reconcile banner/sheet).
 export function useTimerConflicts() {
-  const s = useSyncExternalStore(subscribe, () => state)
-  return s.timerConflicts
+  return useSyncExternalStore(subscribe, () => state.timerConflicts)
 }
 
 // ---- List pages (timestamped entries; many per day; TID rkey) ----
@@ -2557,7 +3099,7 @@ export async function restoreEntry(tracker, entry) {
   const entriesByTracker = { ...state.entriesByTracker, [tracker.uri]: next }
   // A restored time session may bring a double stop back (its card, not its toast).
   const timed = entry.value?.trackerKind === 'time'
-  set(timed ? { entriesByTracker, timerConflicts: findSessionConflicts(entriesByTracker) } : { entriesByTracker })
+  set(timed ? { entriesByTracker, timerConflicts: conflictsOf(entriesByTracker) } : { entriesByTracker })
   persist()
   await enqueuePut(collection, entry.rkey, entry.value)
 }
@@ -2890,6 +3432,9 @@ export async function copyTracker(substrate, record, source, opts = {}) {
 
 export async function updateTracker(tracker, fields) {
   if (noAccount()) return
+  // A tracker deleted this session: a put would bring it back (a sync or an
+  // import still finishing, a page open on a stale copy).
+  if (_deletedTrackers.has(tracker?.uri)) return
   const collection = svc.TRACKER_COLLECTIONS[substrateOf(tracker)]
   const cur = currentTracker(tracker.uri) || tracker
   const record = { ...cur.value, ...fields, $type: collection, updatedAt: nowIso() }
@@ -3100,6 +3645,11 @@ export async function deleteChallenge(challenge) {
   await enqueueDelete(collection, challenge.rkey, spaceOf(challenge))
 }
 
+const PARTICIPANT_NAME_GRAPHEMES = 64
+const PARTICIPANT_NAME_BYTES = 100
+const COMMENT_GRAPHEMES = 1500
+const COMMENT_BYTES = 3000
+
 // Join a challenge by writing a participant record to my own repo, binding one
 // of my trackers whose public entries get scored. Deterministic rkey per
 // challenge → re-joining (e.g. switching trackers) upserts, no duplicate.
@@ -3129,7 +3679,10 @@ export async function joinChallenge({ challengeUri, trackerUri, substrate, joine
     createdAt: nowIso(),
   }
   if (joinedVia) record.joinedVia = joinedVia
-  if (displayName) record.displayName = displayName
+  // The lexicon holds a participant's name to 100 bytes (a long Bluesky name,
+  // or one in CJK or emoji, can pass that), cut on a grapheme boundary.
+  const name = clampToLexicon(String(displayName || '').trim(), PARTICIPANT_NAME_GRAPHEMES, PARTICIPANT_NAME_BYTES)
+  if (name) record.displayName = name
   const participation = {
     uri: space ? buildSpaceRecordUri(space, did, collection, rkey) : svc.buildAtUri(did, collection, rkey),
     cid: null,
@@ -3214,7 +3767,8 @@ export async function postComment({ subjectUri, subjectDid, subjectCollection, t
   const record = {
     $type: collection,
     subject: subjectUri,
-    text: String(text || '').trim(),
+    // The comment lexicon's limits: 1500 graphemes, 3000 bytes.
+    text: clampToLexicon(String(text || '').trim(), COMMENT_GRAPHEMES, COMMENT_BYTES),
     // No broadcast surface can see inside a space, so 'public' would claim a
     // reach the reply doesn't have (the rule trackers and challenges follow).
     visibility: space ? 'unlisted' : visibility,

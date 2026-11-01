@@ -10,32 +10,108 @@
 // so any op queued before the recut (e.g. collection:'…habit', trackerKind:'habit')
 // would otherwise flush a putRecord to a now-retired NSID. A new DB abandons the
 // old queue entirely — pre-cutover ops are stranded (harmless) rather than flushed.
+//
+// When IndexedDB can't be used at all (site data blocked, a private window
+// that refuses it, a backing store that won't open), ops are kept in memory
+// instead, under the same keys and rules: they still go out, but a reload
+// loses whatever hasn't synced, so `isDurable()` is false while any are kept
+// that way and the store says so. A failed open is tried again after a
+// while, and a connection the browser closes is opened afresh on next use.
 
 const DB_NAME = 'tracker-outbox-v2'
 const STORE = 'ops'
 const VERSION = 1
+// How long a failed open is believed before the next call tries again.
+const REOPEN_MS = 30 * 1000
+// An open that hasn't answered by then counts as failed (WebKit has had
+// opens that never answer, which would hold every drain and load behind it).
+const OPEN_TIMEOUT_MS = 5 * 1000
 
 let _dbp = null
-function db() {
-  if (_dbp) return _dbp
-  _dbp = new Promise((resolve, reject) => {
+let _failedAt = 0
+// Ops kept in memory while IndexedDB wouldn't take them (key → op). A key
+// here shadows whatever IndexedDB holds under it: it was written later.
+const _mem = new Map()
+
+function open() {
+  return new Promise((resolve, reject) => {
     if (typeof indexedDB === 'undefined') return reject(new Error('no indexedDB'))
-    const req = indexedDB.open(DB_NAME, VERSION)
+    let req
+    try {
+      req = indexedDB.open(DB_NAME, VERSION)
+    } catch (e) {
+      return reject(e)
+    }
+    let late = false
+    const timer = setTimeout(() => {
+      late = true
+      reject(new Error('indexedDB open timed out'))
+    }, OPEN_TIMEOUT_MS)
     req.onupgradeneeded = () => {
       const d = req.result
       if (!d.objectStoreNames.contains(STORE)) d.createObjectStore(STORE, { keyPath: 'key' })
     }
-    req.onsuccess = () => resolve(req.result)
-    req.onerror = () => reject(req.error)
+    req.onsuccess = () => {
+      clearTimeout(timer)
+      if (!late) return resolve(req.result)
+      // It answered after all: let this one go, and open afresh on next use.
+      try {
+        req.result.close()
+      } catch {}
+      _failedAt = 0
+    }
+    req.onerror = () => {
+      clearTimeout(timer)
+      reject(req.error || new Error('indexedDB open failed'))
+    }
+    req.onblocked = () => {
+      clearTimeout(timer)
+      reject(new Error('indexedDB open blocked'))
+    }
   })
-  return _dbp
+}
+
+function db() {
+  if (_dbp) return _dbp
+  if (_failedAt && Date.now() - _failedAt < REOPEN_MS) return Promise.reject(new Error('indexedDB unavailable'))
+  const p = open().then(
+    (d) => {
+      _failedAt = 0
+      // A connection the browser closes (WebKit drops them) or that a newer
+      // version asks for is let go, and the next call opens a fresh one.
+      d.onclose = () => {
+        if (_dbp === p) _dbp = null
+      }
+      d.onversionchange = () => {
+        try {
+          d.close()
+        } catch {}
+        if (_dbp === p) _dbp = null
+      }
+      return d
+    },
+    (e) => {
+      if (_dbp === p) _dbp = null
+      _failedAt = Date.now()
+      throw e
+    },
+  )
+  _dbp = p
+  return p
 }
 
 function withStore(mode, fn) {
   return db().then(
     (d) =>
       new Promise((resolve, reject) => {
-        const tx = d.transaction(STORE, mode)
+        let tx
+        try {
+          tx = d.transaction(STORE, mode)
+        } catch (e) {
+          // A connection that went bad: open a fresh one next time.
+          _dbp = null
+          return reject(e)
+        }
         const store = tx.objectStore(STORE)
         const out = fn(store)
         tx.oncomplete = () => resolve(out && out.result !== undefined ? out.result : undefined)
@@ -43,6 +119,15 @@ function withStore(mode, fn) {
         tx.onabort = () => reject(tx.error)
       }),
   )
+}
+
+// This account's ops by key: every key starts with its DID.
+const rangeFor = (did) => (typeof IDBKeyRange !== 'undefined' && did ? IDBKeyRange.bound(`${did}::`, `${did}::￿`) : undefined)
+const memOps = (did) => [..._mem.values()].filter((o) => o.did === did)
+
+/** Is every queued op kept in IndexedDB (true), or are some only in memory? */
+export function isDurable() {
+  return _mem.size === 0
 }
 
 // A record's identity for coalescing. `space` (an atproto Spaces URI) is part
@@ -55,20 +140,28 @@ export function opKey(did, collection, rkey, space = null) {
 }
 
 export async function addOp(op) {
-  await withStore('readwrite', (s) => s.put(op))
+  return addOps([op])
 }
 
 // Bulk enqueue in ONE transaction — a tracker delete cascades an op per entry
 // record, and per-op transactions would make that O(N) round-trips.
 export async function addOps(ops) {
   if (!ops?.length) return
-  await withStore('readwrite', (s) => {
-    for (const op of ops) s.put(op)
-  })
+  try {
+    await withStore('readwrite', (s) => {
+      for (const op of ops) s.put(op)
+    })
+    for (const op of ops) _mem.delete(op.key)
+  } catch {
+    for (const op of ops) _mem.set(op.key, op)
+  }
 }
 
 export async function deleteOp(key) {
-  await withStore('readwrite', (s) => s.delete(key))
+  _mem.delete(key)
+  try {
+    await withStore('readwrite', (s) => s.delete(key))
+  } catch {}
 }
 
 // Delete the op under `key` only if it is still the one the caller drained.
@@ -77,31 +170,83 @@ export async function deleteOp(key) {
 // same key, and a plain deleteOp would throw the newer edit away (it would
 // never sync, and the next load would revert it). Ops carry an `id`; ones
 // queued before ids existed are matched on `ts`. Get and delete share one
-// readwrite transaction, so no enqueue can land between them.
+// readwrite transaction, so no enqueue can land between them. An op kept in
+// memory that was written also takes down an older one IndexedDB still holds
+// under its key (from before IndexedDB stopped taking writes): it replaced it.
+const sameOp = (cur, op) => (op?.id != null || cur.id != null ? cur.id === op?.id : cur.ts === op?.ts)
 export async function deleteOpIf(key, op) {
-  await withStore('readwrite', (s) => {
-    const req = s.get(key)
-    req.onsuccess = () => {
-      const cur = req.result
-      if (!cur) return
-      const same = op?.id != null || cur.id != null ? cur.id === op?.id : cur.ts === op?.ts
-      if (same) s.delete(key)
-    }
-  })
+  const inMem = _mem.get(key)
+  const wasMem = !!inMem && sameOp(inMem, op)
+  if (wasMem) _mem.delete(key)
+  try {
+    await withStore('readwrite', (s) => {
+      const req = s.get(key)
+      req.onsuccess = () => {
+        const cur = req.result
+        if (!cur) return
+        if (sameOp(cur, op) || (wasMem && (cur.ts || 0) < (op?.ts || 0))) s.delete(key)
+      }
+    })
+  } catch {}
 }
 
 export async function getOps(did) {
-  const all = await withStore('readonly', (s) => s.getAll())
-  return (all || []).filter((o) => o.did === did).sort((a, b) => a.ts - b.ts)
+  let stored = null
+  try {
+    stored = (await withStore('readonly', (s) => s.getAll(rangeFor(did)))) || []
+  } catch {}
+  // IndexedDB answers again: what was kept in memory meanwhile moves in
+  // (it is newer than anything there under the same key).
+  if (stored && _mem.size) {
+    try {
+      const moved = []
+      await withStore('readwrite', (s) => {
+        for (const op of _mem.values()) {
+          s.put(op)
+          moved.push(op)
+        }
+      })
+      for (const op of moved) {
+        if (_mem.get(op.key) === op) _mem.delete(op.key)
+        const i = stored.findIndex((o) => o.key === op.key)
+        if (op.did === did) {
+          if (i >= 0) stored[i] = op
+          else stored.push(op)
+        }
+      }
+    } catch {}
+  }
+  const byKey = new Map((stored || []).filter((o) => o.did === did).map((o) => [o.key, o]))
+  for (const o of memOps(did)) byKey.set(o.key, o)
+  const list = [...byKey.values()].sort((a, b) => a.ts - b.ts)
+  // `complete`: IndexedDB was read, so an op missing from the list isn't
+  // queued (another tab's drain may have written it). Without it the list
+  // is only what memory holds.
+  if (stored) Object.defineProperty(list, 'complete', { value: true })
+  return list
 }
 
 // The single pending op for one record (did::collection::rkey), or undefined if
 // none is queued. Used to let optimistic local state win over a stale PDS read
-// for records that haven't flushed yet (e.g. the running-clock singleton).
+// for records that haven't flushed yet (e.g. the running-clock singleton), and
+// by the drain to see that an op is still the one it read.
 export async function getOp(key) {
-  return withStore('readonly', (s) => s.get(key))
+  if (_mem.has(key)) return _mem.get(key)
+  try {
+    return await withStore('readonly', (s) => s.get(key))
+  } catch {
+    return undefined
+  }
 }
 
+// How many ops are queued for `did`: a count over its keys, not a read of
+// every op (the drain asks after each write).
 export async function countOps(did) {
-  return (await getOps(did)).length
+  const range = rangeFor(did)
+  if (!range || memOps(did).length) return (await getOps(did)).length
+  try {
+    return (await withStore('readonly', (s) => s.count(range))) || 0
+  } catch {
+    return memOps(did).length
+  }
 }

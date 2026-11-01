@@ -25,7 +25,8 @@ import s from './Tracker.module.css'
 export default function TrackerFoot({ tracker, size = 'lg', className }) {
   const store = useTrackers()
   const now = useMinute()
-  const { running } = useTrackerClock()
+  // Only whether a clock runs, and where (mainAction's Start or Stop): no ticking.
+  const { running } = useTrackerClock({ tick: false })
   const entries = store.entriesByTracker[tracker.uri] || []
   const ctx = { trackers: store.trackers, entriesByTracker: store.entriesByTracker }
   const { main, quick, reason } = mainAction(tracker, entries, running, { ctx, now })

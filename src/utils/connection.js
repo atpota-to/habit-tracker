@@ -95,6 +95,46 @@ export function localDateOf(iso) {
   return `${y}-${m}-${day}`
 }
 
+// The time (ms) a TID record key was made, or null for a key that isn't a
+// TID (a `self`, a hash, a name). A TID is 13 base32-sortable characters:
+// microseconds since 1970, then a 10-bit clock id. A key that decodes to a
+// time before 2023 or more than a day from now isn't taken for one.
+const TID_RE = /^[234567abcdefghij][234567abcdefghijklmnopqrstuvwxyz]{12}$/
+const B32_SORTABLE = '234567abcdefghijklmnopqrstuvwxyz'
+const TID_FLOOR_MS = Date.UTC(2023, 0, 1)
+export function tidTime(rkey, now = Date.now()) {
+  const s = String(rkey ?? '')
+  if (!TID_RE.test(s)) return null
+  let n = 0n
+  for (const ch of s) n = (n << 5n) | BigInt(B32_SORTABLE.indexOf(ch))
+  const ms = Number(n >> 10n) / 1000
+  return ms >= TID_FLOOR_MS && ms <= now + 86400000 ? Math.floor(ms) : null
+}
+
+/** Local midnight (ms) at the start of a YYYY-MM-DD day, or null. */
+export function startOfLocalDay(date) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(date || ''))
+  return m ? new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])).getTime() : null
+}
+
+/**
+ * The last day a read that stopped at its page cap may have seen only part
+ * of (YYYY-MM-DD), so a sync leaves it and every day before it as they are.
+ * listRecords pages newest first by record key; when the last record read
+ * has a TID key, every record made after it was read, so the cut is that
+ * record's day, by its key's time or its own date, whichever is later.
+ * When its key isn't a TID the order says nothing about time, and no day
+ * counts as whole ('9999-12-31'). `oldest` is { at, value } from
+ * connectionService.listForeignRecords; null (nothing read) is no cut.
+ */
+export function partialReadFloor(oldest, connection) {
+  if (!oldest) return null
+  if (oldest.at == null) return '9999-12-31'
+  const byKey = localDateOf(new Date(oldest.at).toISOString())
+  const byDate = recordLocalDate(oldest.value, connection?.dateField || 'createdAt')
+  return byDate && byDate > byKey ? byDate : byKey
+}
+
 // The condition operators a #connectionFilter can use.
 export const FILTER_OPS = [
   { op: 'eq', label: 'is', needsValue: true },

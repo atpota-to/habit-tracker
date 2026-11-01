@@ -456,5 +456,38 @@ await group('states and loose ends (P6.18)', async () => {
   eq(tp.monthModel(T('Run'), [{ value: { date: '2026-09-02', value: 50 } }], now, now).meta, 'Nothing yet', 'an empty month of a tracker with history still says so')
 })
 
+await group('a running clock ticks only the parts that print it (tick-1)', async () => {
+  // useTrackerClock() re-renders its caller every second while any clock
+  // runs. A tracker page's body and foot only ask whether a clock runs, and
+  // where, so they pass { tick: false }; the figures that count the running
+  // session tick through useLiveSeconds(running, tracker.uri), which ticks
+  // only while the clock is on that tracker; TimeTop prints the elapsed time
+  // (and another tracker's), so it keeps the tick.
+  const { readFileSync } = await import('node:fs')
+  const src = (rel) => readFileSync(new URL(`../${rel}`, import.meta.url), 'utf8')
+  const calls = (code) => [...code.matchAll(/useTrackerClock\(([^)]*)\)/g)].map((m) => m[1].trim())
+  const body = (code, head) => {
+    const i = code.indexOf(head)
+    if (i < 0) return ''
+    const next = code.indexOf('\nexport ', i + head.length)
+    const fn = code.indexOf('\nfunction ', i + head.length)
+    const ends = [next, fn].filter((n) => n > 0)
+    return code.slice(i, ends.length ? Math.min(...ends) : undefined)
+  }
+  const still = (args) => args.length > 0 && args.every((a) => /^\{\s*tick:\s*false\s*\}$/.test(a))
+  for (const rel of ['src/screens/tracker/TrackerFoot.jsx', 'src/screens/tracker/time/TimeFoot.jsx']) {
+    ok(still(calls(src(rel))), `${rel}: reads the clock with { tick: false } (got ${JSON.stringify(calls(src(rel)))})`)
+  }
+  const tb = src('src/screens/tracker/TrackerBody.jsx')
+  const tbody = body(tb, 'export default function TrackerBody(')
+  ok(tbody && !/useTrackerClock\(|useLiveSeconds\(/.test(tbody), 'TrackerBody itself reads no clock: a clock elsewhere leaves the whole body still')
+  ok(still(calls(tb)) && /useLiveSeconds\(running, tracker\.uri\)/.test(tb), 'the inspector figure ticks alone, through useLiveSeconds on its own tracker')
+  const tp2 = src('src/screens/tracker/time/TimeParts.jsx')
+  const parts = body(tp2, 'export default function TimeParts(')
+  ok(still(calls(parts)) && /useLiveSeconds\(running, tracker\.uri\)/.test(parts), 'TimeParts ticks only while the clock runs on its tracker (the week split counts the running share)')
+  const top = calls(body(tp2, 'export function TimeTop('))
+  ok(top.length > 0 && top.every((a) => a === ''), 'TimeTop keeps the tick: it prints the elapsed time')
+})
+
 console.log(`\n${checks - failures} of ${checks} checks passed`)
 process.exit(failures ? 1 : 0)

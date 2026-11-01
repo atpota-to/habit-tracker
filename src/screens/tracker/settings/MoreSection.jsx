@@ -3,9 +3,9 @@
 // leaves the page first and then deletes, so the page never shows the gap
 // it leaves; a failure says so.
 import { useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useLocation, useNavigate } from 'react-router-dom'
 import { Button, ResponsiveSheet } from '../../../ui'
-import { TRACKERS_PATH, trackerPath } from '../../../app/nav.js'
+import { TRACKERS_PATH, keepVisit, trackerPath } from '../../../app/nav.js'
 import { copyTracker, deleteTracker, spaceOf, toggleArchive, useTrackers } from '../../../state/trackerStore.js'
 import { pushToast } from '../../../state/toastStore.js'
 import { substrateOf } from '../../../constants/kinds.js'
@@ -23,6 +23,7 @@ import s from './Form.module.css'
  */
 export default function MoreSection({ tracker, entries = [], onLeave, headingLevel = 2, bare = false }) {
   const navigate = useNavigate()
+  const location = useLocation()
   // A project's linked steps are done when their tracker's goal is (derived, never stored).
   const { trackers, entriesByTracker } = useTrackers()
   const [confirm, setConfirm] = useState(false)
@@ -51,7 +52,8 @@ export default function MoreSection({ tracker, entries = [], onLeave, headingLev
       if (copy) {
         const toast = pushToast(`Made ${copy.value?.name || 'a copy'}.`)
         // Unsaved edits here still ask before the page goes (the copy is of the saved tracker).
-        navigate(trackerPath(copy.uri), { replace: true, state: madeState(toast) })
+        // Settings opened cold: the copy's page is still the visit's first (keepVisit), so its Back stays in the app.
+        navigate(trackerPath(copy.uri), { replace: true, state: keepVisit(location, madeState(toast)) })
       }
     } finally {
       setBusy(false)

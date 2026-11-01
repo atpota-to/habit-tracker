@@ -13,6 +13,7 @@ import { dailyItemCounts } from './analytics.js'
 import { substrateOf, goalOf } from '../constants/kinds.js'
 import { UNLOCKABLE_SCHEMES } from '../constants/schemes.js'
 import { isSpaceUri } from './spaceUri.js'
+import { dayKey } from './dates.js'
 
 // ---- XP weights -------------------------------------------------------------
 // Tuned so leveling feels rewarding early and slows gracefully. Manual logs are
@@ -20,9 +21,13 @@ import { isSpaceUri } from './spaceUri.js'
 // history doesn't count at all (it'd let you "import" a high level).
 //
 // PARITY: these weights are mirrored server-side in the trackerapp_levels view
-// (sql/017_leveling.sql, last re-created in sql/023_game_substrate.sql). The
+// (sql/017_leveling.sql, last re-cut in sql/025_review_fixes.sql). The
 // AppView is the source of truth for the number; this table is the
-// offline/pre-deploy fallback and MUST match the SQL. Only
+// offline/pre-deploy fallback and MUST match the SQL, its counting rules
+// included (deriveStats: entries one per tracker, day and auto; follows and
+// likes one per subject; `auto`, `backfill` and a step's `done` only when
+// exactly true; a date or a subject read as the consumer stores it, so one
+// that isn't a real day or isn't text is none; every public join). Only
 // quantities the AppView can see are scored here — so habit streaks and
 // dashboards (not indexed by the consumer) feed BADGES only, never XP, keeping
 // the two sides identical.
@@ -44,7 +49,10 @@ export const XP = {
 // which you don't hold locally. So the referral count is AppView-authoritative —
 // the local derivation only sees it once useLeveling injects the AppView count
 // (state.referrals); offline/pre-deploy it reads 0 and the AppView number wins
-// on reconnect. The SQL parity mirror lives in sql/018_referrals.sql.
+// on reconnect. The SQL parity mirror lives in sql/018_referrals.sql, re-cut in
+// sql/025: trackerapp_referrals leaves out a referral naming its own writer,
+// so a self-referral scores nothing in the count injected here either, and
+// the local derivation never scores the account's own referral record.
 
 // ---- level curve ------------------------------------------------------------
 // Cumulative XP required to REACH a level: 50·L·(L-1). Level 1 sits at 0 XP and
@@ -138,105 +146,147 @@ export const BADGES_BY_ID = Object.fromEntries(BADGES.map((b) => [b.id, b]))
 const inSpace = (r) => !!r?.space || isSpaceUri(r?.uri)
 const publicOnly = (list) => (list || []).filter((r) => !inSpace(r))
 
-// Roll the store's raw records up into the counts used by XP + badges. `state`
-// is the trackerStore shape ({ trackers, entriesByTracker, folders, challenges,
-// participations, follows, likes, dashboards }), plus an optional `now` (a
-// Date: the moment streaks are read at; the real clock without one). Space
-// records are left out first (above).
-export function deriveStats(state = {}) {
-  const now = state.now instanceof Date && !Number.isNaN(state.now.getTime()) ? state.now : new Date()
-  const trackers = publicOnly(state.trackers)
-  const entriesByTracker = Object.fromEntries(Object.entries(state.entriesByTracker || {}).filter(([uri]) => !isSpaceUri(uri)))
-  const byUri = Object.fromEntries(trackers.map((t) => [t.uri, t]))
+// A real calendar day as YYYY-MM-DD, read as the consumer's mapper.js#toDate
+// reads one (any year from 1 to 9999).
+const DAY_RE = /^(\d{4})-(\d{2})-(\d{2})$/
+function realDay(v) {
+  const m = typeof v === 'string' ? DAY_RE.exec(v) : null
+  if (!m) return false
+  const [y, mo, d] = [+m[1], +m[2], +m[3]]
+  if (y < 1 || mo < 1 || mo > 12 || d < 1) return false
+  const dt = new Date(Date.UTC(2000, mo - 1, d))
+  dt.setUTCFullYear(y)
+  return dt.getUTCMonth() === mo - 1 && dt.getUTCDate() === d
+}
+
+// One tracker's entries rolled up for XP, counted as the trackerapp_levels
+// view counts them (sql/025): one per (date, auto) whatever the substrate,
+// so the many rows a day time, list, dataset and game append (and any a
+// client writes for a number tracker) score the day once, never per session
+// or per match. Imported history (`backfill`) scores nothing. `auto` and
+// `backfill` count only when exactly true, as the consumer indexes them, and
+// entries with no date are one row, as SQL's DISTINCT reads a null date. A
+// date that isn't a real YYYY-MM-DD ('2026-10-1', '2026-02-30') is no date:
+// the consumer stores NULL for it (jetstream-consumer/src/mapper.js#toDate).
+// `days` is the dates it logged, for the active days.
+function tallyEntries(list) {
+  const seen = new Set()
   const days = new Set()
   let entries = 0
   let autoEntries = 0
-  for (const [uri, list] of Object.entries(entriesByTracker)) {
-    const t = byUri[uri]
-    const sub = t ? substrateOf(t) : 'number'
-    // R14 / sql/019, 022 and 023 parity: time, list, dataset & game append
-    // many rows per day (TID rkeys), so they'd let you farm the per-entry XP:
-    // a time session must NEVER score per session, and playing many matches a
-    // day mustn't mint XP.
-    // Score them per ACTIVE-DAY — de-dupe (tracker,date) — matching the
-    // trackerapp_levels view de-dupe (SQL⇄JS XP parity). Number already caps at
-    // one entry/day (deterministic day rkey).
-    const manyPerDay = sub === 'time' || sub === 'list' || sub === 'dataset' || sub === 'game'
-    const seenManual = manyPerDay ? new Set() : null
-    const seenAuto = manyPerDay ? new Set() : null
-    for (const e of list || []) {
-      const v = e.value || {}
-      if (v.backfill) continue // imported history doesn't earn XP
-      if (v.date) days.add(v.date)
-      if (manyPerDay) {
-        const key = v.date || e.rkey
-        if (v.auto) {
-          if (!seenAuto.has(key)) { seenAuto.add(key); autoEntries++ }
-        } else if (!seenManual.has(key)) {
-          seenManual.add(key)
-          entries++
-        }
-      } else if (v.auto) {
-        autoEntries++
-      } else {
-        entries++
-      }
-    }
+  for (const e of list || []) {
+    const v = e?.value || {}
+    if (v.backfill === true) continue
+    const date = realDay(v.date) ? v.date : ''
+    if (date) days.add(date)
+    const auto = v.auto === true
+    const key = `${auto ? 'a' : 'm'}:${date}`
+    if (seen.has(key)) continue
+    seen.add(key)
+    if (auto) autoEntries++
+    else entries++
+  }
+  return { entries, autoEntries, days }
+}
+
+// The current streak of a Number or Time tracker carrying a streak goal, else
+// 0. Streaks feed BADGES only, never XP, so this has no SQL-parity
+// constraint. Time counts SESSIONS PER DAY (dailyItemCounts), matching
+// goals.js deriveStreak.
+function streakOf(t, list, now) {
+  if (goalOf(t)?.type !== 'streak') return 0
+  const sub = substrateOf(t)
+  const series = sub === 'number' ? list || [] : sub === 'time' ? dailyItemCounts(list || []) : null
+  return series ? habitStreak(series, habitPeriod(t), habitTarget(t), now) : 0
+}
+
+// A project's manual steps done. Only MANUAL milestones earn XP: linked
+// (derived) completions carry no stored `done` and grant nothing. As
+// sql/025 reads them: a step object whose `done` is exactly true and whose
+// `trackerUri` is absent or null.
+function stepsDone(t) {
+  if (substrateOf(t) !== 'project') return 0
+  const steps = t.value?.milestones
+  if (!Array.isArray(steps)) return 0
+  return steps.filter((m) => m && typeof m === 'object' && !Array.isArray(m) && m.done === true && m.trackerUri == null).length
+}
+
+// One per subject however many records name it (the view's COUNT(DISTINCT)),
+// and a record naming none counts nothing: follows by the DID followed,
+// likes by the record liked. The subject is a text column, so a number or
+// true/false counts as its text, and an object or array (a strongRef
+// another client wrote) is no subject: the consumer stores NULL for it.
+function distinctSubjects(list) {
+  const seen = new Set()
+  for (const r of list || []) {
+    const subject = r?.value?.subject
+    if (subject == null || typeof subject === 'object') continue
+    seen.add(String(subject))
+  }
+  return seen.size
+}
+
+const validNow = (now) => (now instanceof Date && !Number.isNaN(now.getTime()) ? now : new Date())
+
+// The parts below, worked out fresh (deriveStats) or reused while their input
+// is the same object (cachedDeriveLeveling).
+const FRESH = {
+  tally: tallyEntries,
+  streak: streakOf,
+  subjects: distinctSubjects,
+}
+
+function statsOf(state, parts) {
+  const now = validNow(state.now)
+  const trackers = publicOnly(state.trackers)
+  const days = new Set()
+  let entries = 0
+  let autoEntries = 0
+  for (const [uri, list] of Object.entries(state.entriesByTracker || {})) {
+    if (isSpaceUri(uri)) continue
+    const tally = parts.tally(list)
+    entries += tally.entries
+    autoEntries += tally.autoEntries
+    for (const d of tally.days) days.add(d)
   }
   let milestones = 0
   let streakSum = 0
+  let bestStreak = 0
   for (const t of trackers) {
-    // Streaks live on Number or Time trackers carrying a streak goal. (Streaks
-    // feed BADGES only, never XP — so this has no SQL-parity constraint.) Time
-    // counts SESSIONS PER DAY (dailyItemCounts), matching goals.js deriveStreak.
-    if (goalOf(t)?.type === 'streak') {
-      const sub = substrateOf(t)
-      if (sub === 'number') {
-        streakSum += habitStreak(entriesByTracker[t.uri] || [], habitPeriod(t), habitTarget(t), now)
-      } else if (sub === 'time') {
-        streakSum += habitStreak(dailyItemCounts(entriesByTracker[t.uri] || []), habitPeriod(t), habitTarget(t), now)
-      }
-    }
-    // Only MANUAL milestones earn XP — linked (derived) completions carry no
-    // stored `done` and grant nothing (parity with sql/019's trackerUri IS NULL).
-    if (substrateOf(t) === 'project') {
-      milestones += (t.value?.milestones || []).filter((m) => m.done && !m.trackerUri).length
-    }
+    const streak = parts.streak(t, state.entriesByTracker?.[t.uri], now)
+    streakSum += streak
+    if (streak > bestStreak) bestStreak = streak
+    milestones += stepsDone(t)
   }
   return {
     entries,
     autoEntries,
     activeDays: days.size,
     streakSum,
-    bestStreak: bestStreakOf(trackers, entriesByTracker, now),
+    bestStreak,
     milestones,
     trackers: trackers.length,
     folders: publicOnly(state.folders).length,
     challengesCreated: publicOnly(state.challenges).length,
-    challengesJoined: publicOnly(state.participations).filter((p) => !isSpaceUri(p.value?.challenge)).length,
+    // Every public participant record, as the view counts them, even one that
+    // names a challenge in a space (a leak this app never writes, but the
+    // consumer indexes it).
+    challengesJoined: publicOnly(state.participations).length,
     dashboards: (state.dashboards || []).length,
-    follows: (state.follows || []).length,
-    likes: (state.likes || []).length,
+    follows: parts.subjects(state.follows),
+    likes: parts.subjects(state.likes),
     // AppView-authoritative (injected by useLeveling); 0 in the local fallback.
     referrals: Math.max(0, Number(state.referrals) || 0),
   }
 }
 
-function bestStreakOf(trackers, entriesByTracker, now) {
-  let best = 0
-  for (const t of trackers) {
-    if (goalOf(t)?.type !== 'streak') continue
-    const sub = substrateOf(t)
-    const series =
-      sub === 'number'
-        ? entriesByTracker[t.uri] || []
-        : sub === 'time'
-          ? dailyItemCounts(entriesByTracker[t.uri] || [])
-          : null
-    if (!series) continue
-    best = Math.max(best, habitStreak(series, habitPeriod(t), habitTarget(t), now))
-  }
-  return best
+// Roll the store's raw records up into the counts used by XP + badges. `state`
+// is the trackerStore shape ({ trackers, entriesByTracker, folders, challenges,
+// participations, follows, likes, dashboards }), plus an optional `now` (a
+// Date: the moment streaks are read at; the real clock without one). Space
+// records are left out first (above).
+export function deriveStats(state = {}) {
+  return statsOf(state, FRESH)
 }
 
 // XP total + a per-source breakdown (for the "how you earned it" list). Scores
@@ -271,7 +321,10 @@ export function levelingFromXp(xp) {
 // The single entry point the UI uses. Returns everything about the user's
 // progression derived from the store state.
 export function deriveLeveling(state = {}) {
-  const stats = deriveStats(state)
+  return levelingOf(deriveStats(state))
+}
+
+function levelingOf(stats) {
   const { total: xp, sources } = computeXp(stats)
   const progress = levelProgress(xp)
   const earnedIds = BADGES.filter((b) => b.test(stats)).map((b) => b.id)
@@ -285,4 +338,56 @@ export function deriveLeveling(state = {}) {
     earnedIds,
     earnedBadges: earnedIds.map((id) => BADGES_BY_ID[id]),
   }
+}
+
+// ---- the same answer, reused ---------------------------------------------
+// deriveLeveling reads every entry, and the app asks for it on each write
+// (hooks/useLeveling: LevelWatcher, You, achievements). The store keeps an
+// untouched tracker's record and entries as the same objects, so the parts
+// are kept per object: a tracker's entry tally per entries array, its streak
+// per record while its entries and the day are the ones it was worked out
+// from, the follows' and likes' subjects per array. A write then works out
+// again only what it touched. And while every input is the same object (and
+// the same day), the last answer is handed back whole.
+const tallies = new WeakMap() // an entries array → tallyEntries(it)
+const streaks = new WeakMap() // a tracker → { list, day, streak }
+const subjectCounts = new WeakMap() // a follows or likes array → distinctSubjects(it)
+const keep = (map, key, make) => {
+  if (!key || typeof key !== 'object') return make(key)
+  let v = map.get(key)
+  if (v === undefined) {
+    v = make(key)
+    map.set(key, v)
+  }
+  return v
+}
+const KEPT = {
+  tally: (list) => keep(tallies, list, tallyEntries),
+  streak: (t, list, now) => {
+    if (!t || typeof t !== 'object') return streakOf(t, list, now)
+    const day = dayKey(now)
+    let part = streaks.get(t)
+    if (!part || part.list !== list || part.day !== day) {
+      part = { list, day, streak: streakOf(t, list, now) }
+      streaks.set(t, part)
+    }
+    return part.streak
+  },
+  subjects: (list) => keep(subjectCounts, list, distinctSubjects),
+}
+const INPUTS = ['trackers', 'entriesByTracker', 'folders', 'challenges', 'participations', 'follows', 'likes', 'dashboards']
+let last = null // { inputs, referrals, day, result }
+
+/**
+ * deriveLeveling(state), the same answer, reusing what didn't change. For
+ * the store's own objects, which are replaced, never changed in place: an
+ * array edited in place would keep its old tally.
+ */
+export function cachedDeriveLeveling(state = {}) {
+  const day = dayKey(validNow(state.now))
+  const referrals = Math.max(0, Number(state.referrals) || 0)
+  if (last && last.day === day && last.referrals === referrals && INPUTS.every((k, i) => last.inputs[i] === state[k])) return last.result
+  const result = levelingOf(statsOf(state, KEPT))
+  last = { inputs: INPUTS.map((k) => state[k]), referrals, day, result }
+  return result
 }

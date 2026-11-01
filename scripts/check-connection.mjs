@@ -9,7 +9,8 @@
 process.env.TZ = 'Europe/London'
 
 import * as C from '../src/utils/connectionForm.js'
-import { cleanConnection, countsRecords, deriveEntries, unitFor, usualDateField } from '../src/utils/connection.js'
+import { cleanConnection, countsRecords, deriveEntries, partialReadFloor, startOfLocalDay, tidTime, unitFor, usualDateField } from '../src/utils/connection.js'
+import { listForeignRecords } from '../src/services/connectionService.js'
 import { createBlocker, kindOf, pickKind } from '../src/utils/trackerForm.js'
 import { EMPTY_DRAFT } from '../src/utils/trackerDraft.js'
 
@@ -365,6 +366,72 @@ group('a connected count reads in its own words', () => {
   ok(unitFor({ value: { unit: 'kg' } }, 1) === 'kg' && unitFor({ value: { unit: 'artists', connection: { collection: 'fm.teal.alpha.feed.play', metric: 'distinct' } } }, 1) === 'artists', 'anything else as stored')
   ok(countsRecords(posts) && countsRecords({ value: { connection: { collection: 'a.b.c', metric: 'distinct' } } }) && !countsRecords({ value: { connection: { collection: 'a.b.c', metric: 'sum' } } }) && !countsRecords({ value: {} }), 'counts records: how many and new ones, not a total')
 })
+
+// A TID for an instant (base32-sortable, clock id 0), as atproto writes them.
+const B32 = '234567abcdefghijklmnopqrstuvwxyz'
+function tidAt(ms, clock = 0) {
+  let n = ((BigInt(ms) * 1000n) << 10n) | BigInt(clock & 0x3ff)
+  let out = ''
+  for (let i = 0; i < 13; i++) {
+    out = B32[Number(n & 31n)] + out
+    n >>= 5n
+  }
+  return out
+}
+
+group('conn-1: a read the page cap cut short is never taken for whole', () => {
+  const at = Date.UTC(2026, 5, 19, 10, 0)
+  ok(tidTime(tidAt(at)) === at && tidTime(tidAt(at, 513)) === at, 'a TID key reads back its time, whatever its clock id')
+  ok(tidTime('self') === null && tidTime('3lbtrk000001') === null && tidTime('zzzzzzzzzzzzz') === null && tidTime(null) === null, 'a key that is not a TID has no time')
+  ok(tidTime(tidAt(Date.UTC(2020, 0, 1))) === null && tidTime(tidAt(Date.now() + 3 * 86400000)) === null, 'nor one that decodes to before 2023 or days ahead')
+  ok(startOfLocalDay('2026-10-18') === new Date(2026, 9, 18).getTime() && startOfLocalDay('no') === null, 'the local start of a day')
+  const conn = { collection: 'app.bsky.feed.post', metric: 'count' }
+  ok(partialReadFloor({ at, value: { createdAt: new Date(at).toISOString() } }, conn) === '2026-06-19', 'the last record read: its day may be partial')
+  ok(partialReadFloor({ at, value: { createdAt: '2026-06-25T09:00:00.000Z' } }, conn) === '2026-06-25', 'the later of its key\'s day and its own date')
+  ok(partialReadFloor({ at: Date.UTC(2026, 9, 1), value: { playedTime: '2020-03-01T09:00:00.000Z' } }, { ...conn, dateField: 'playedTime' }) === '2026-10-01', 'an imported old date doesn\'t pull the cut back')
+  ok(partialReadFloor({ at: null, value: { createdAt: '2026-06-25T09:00:00.000Z' } }, conn) === '9999-12-31', 'keys that aren\'t TIDs say nothing of time: no day is whole')
+  ok(partialReadFloor(null, conn) === null, 'nothing read: no cut')
+})
+
+await (async () => {
+  const name = 'conn-1: a forward read stops at connectedAt, and says when the cap cut it'
+  const before = failures
+  try {
+    // 30 records a day for 152 days from 1 June, newest key first.
+    const day0 = Date.UTC(2026, 5, 1, 12)
+    const rows = []
+    for (let d = 0; d < 152; d++) for (let i = 0; i < 30; i++) rows.push(day0 + d * 86400000 + i * 60000)
+    const keys = rows.map((t, i) => [tidAt(t, i % 1024), t]).sort((a, b) => (a[0] < b[0] ? 1 : -1))
+    let pages = 0
+    const agent = {
+      com: {
+        atproto: {
+          repo: {
+            listRecords: async ({ limit, cursor }) => {
+              pages++
+              const from = cursor ? keys.findIndex(([k]) => k < cursor) : 0
+              const page = keys.slice(from, from + limit)
+              const next = from + limit < keys.length ? page[page.length - 1][0] : undefined
+              return { data: { records: page.map(([k, t]) => ({ uri: `at://did:plc:me/app.bsky.feed.post/${k}`, value: { createdAt: new Date(t).toISOString() } })), cursor: next } }
+            },
+          },
+        },
+      },
+    }
+    const recent = await listForeignRecords(agent, 'did:plc:me', 'app.bsky.feed.post', { stopBefore: Date.UTC(2026, 9, 18) })
+    ok(pages <= 5 && !recent.capped && recent.records.length < 600, `stops once a page ends before then (${pages} pages, ${recent.records.length} records)`)
+    pages = 0
+    const all = await listForeignRecords(agent, 'did:plc:me', 'app.bsky.feed.post', { stopBefore: Date.UTC(2026, 5, 1) })
+    ok(pages === 40 && all.capped && all.records.length === 4000, `4560 records since then: capped at 40 pages (${pages}, capped ${all.capped})`)
+    ok(all.oldest && partialReadFloor(all.oldest, { collection: 'app.bsky.feed.post' }) === '2026-06-19', `the oldest record read names the day it may have cut (${all.oldest && partialReadFloor(all.oldest, {})})`)
+    const none = await listForeignRecords(agent, 'did:plc:me', '')
+    ok(none.records.length === 0 && none.capped === false && none.oldest === null, 'no collection: nothing read')
+  } catch (e) {
+    failures++
+    console.error(`  ✗ ${name} threw: ${e.stack || e}`)
+  }
+  console.log(`${failures === before ? '✓' : '✗'} ${name}`)
+})()
 
 console.log(`\n${checks - failures}/${checks} checks passed`)
 process.exit(failures ? 1 : 0)

@@ -6,7 +6,7 @@
 // different `collection` needs no backend change (the proxy dispatches the XRPC
 // method dynamically and the session holds the transition:generic scope).
 
-import { deriveEntries, flattenPaths } from '../utils/connection.js'
+import { deriveEntries, flattenPaths, tidTime } from '../utils/connection.js'
 
 const PAGE = 100
 // Cap how deep we page a source collection per refresh. A busy collection (e.g.
@@ -14,19 +14,39 @@ const PAGE = 100
 // The UI surfaces `capped` so the number can be shown honestly.
 const DEFAULT_MAX_PAGES = 40 // up to ~4000 records
 
-// Paginate a collection from the user's repo → { records: rawValues[], capped }.
-export async function listForeignRecords(agent, did, collection, { maxPages = DEFAULT_MAX_PAGES } = {}) {
-  if (!collection) return { records: [], capped: false }
+const rkeyOf = (row) => String(row?.uri || '').split('/').pop()
+
+/**
+ * Page a collection from the user's repo, newest record key first →
+ * { records: rawValues[], capped, oldest }.
+ *
+ * `stopBefore` (ms): stop once a page ends on a record whose TID key was made
+ * before then, since every record after it is older still (a sync going
+ * forward from connectedAt needs nothing older). `capped` is true only when
+ * the page cap stopped the read with records left that it needed: the
+ * caller must not treat days it may have seen only part of as whole
+ * (utils/connection.js#partialReadFloor). `oldest` is the last record read,
+ * { at: its key's time or null, value }, or null when nothing was read.
+ */
+export async function listForeignRecords(agent, did, collection, { maxPages = DEFAULT_MAX_PAGES, stopBefore = null } = {}) {
+  if (!collection) return { records: [], capped: false, oldest: null }
   const out = []
   let cursor
   let pages = 0
+  let last = null
   do {
     const res = await agent.com.atproto.repo.listRecords({ repo: did, collection, limit: PAGE, cursor })
-    for (const r of res?.data?.records || []) out.push(r.value)
+    const rows = res?.data?.records || []
+    for (const r of rows) out.push(r.value)
+    if (rows.length) last = rows[rows.length - 1]
     cursor = res?.data?.cursor
     pages++
+    if (cursor && stopBefore != null && last) {
+      const at = tidTime(rkeyOf(last))
+      if (at != null && at < stopBefore) cursor = undefined
+    }
   } while (cursor && pages < maxPages)
-  return { records: out, capped: !!cursor }
+  return { records: out, capped: !!cursor, oldest: last ? { at: tidTime(rkeyOf(last)), value: last.value } : null }
 }
 
 // NSIDs of the collections present in the user's repo (for the connection picker).

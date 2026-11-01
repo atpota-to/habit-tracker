@@ -49,7 +49,7 @@ const PINNED_AT = '2026-10-18T20:20'
 const { buildFixture, ARTBOARD_NOW, PREVIEW_DID } = await import('./preview/fixture.mjs')
 if (ARTBOARD_NOW !== PINNED_AT) throw new Error(`check-you pins the clock at ${PINNED_AT}, but the fixture's moment is ${ARTBOARD_NOW}: update PINNED_AT`)
 const Y = await import('../src/utils/youSettings.js')
-const { deriveLeveling, levelingFromXp, BADGES } = await import('../src/utils/leveling.js')
+const { deriveLeveling, cachedDeriveLeveling, levelingFromXp, BADGES } = await import('../src/utils/leveling.js')
 const { exportDocument, trackerCsv, exportTrackerCsv } = await import('../src/utils/exportData.js')
 const N = await import('../src/utils/youNotifications.js')
 const B = await import('../src/hooks/useYouBack.js')
@@ -554,6 +554,97 @@ check('a tracker in a space earns no XP and no badge (docs/SPACES.md: the AppVie
   eq([lv.xp, lv.level], [leveling.xp, leveling.level], 'the same XP and level as without it')
   eq(lv.earnedIds, leveling.earnedIds, 'the same badges')
   eq(lv.stats.trackers, leveling.stats.trackers, 'its trackers are not counted')
+})
+
+// ------------------------------------------- parity with sql/025's levels view
+// The AppView's trackerapp_levels (sql/025) counts what another client may
+// have written to farm XP once: entries one per (tracker, day, auto) for
+// every substrate, follows and likes one per subject, `auto`, `backfill` and
+// a step's `done` only when exactly true. The local derivation must give the
+// same figures, or the level jumps when the AppView answers.
+check('leveling counts as sql/025 does: duplicates once, flags only when true', () => {
+  const me = 'did:plc:other'
+  const num = { uri: `at://${me}/to.atpota.tracker.number/n`, substrate: 'number', value: { name: 'Pushups' } }
+  const list = { uri: `at://${me}/to.atpota.tracker.list/l`, substrate: 'list', value: { name: 'Diary' } }
+  const proj = { uri: `at://${me}/to.atpota.tracker.project/p`, substrate: 'project', value: { name: 'Shed', milestones: [{ id: 'a', done: true }, { id: 'b', done: 'true' }, { id: 'c', done: true, trackerUri: '' }, { id: 'd', done: true, trackerUri: null }, 'step', null] } }
+  const e = (rkey, date, extra = {}) => ({ rkey, value: { date, value: 1, ...extra } })
+  const s = deriveLeveling({
+    now,
+    trackers: [num, list, proj],
+    entriesByTracker: {
+      [num.uri]: [e('t1', '2026-10-01'), e('t2', '2026-10-01'), e('t3', '2026-10-01'), e('t4', '2026-10-01', { auto: true }), e('t5', '2026-10-02', { auto: 'yes' }), e('t6', '2026-10-03', { backfill: 'yes' }), e('t7', '2026-10-04', { backfill: true })],
+      [list.uri]: [e('l1', '2026-10-01'), e('l2', '2026-10-01')],
+    },
+    follows: [{ value: { subject: 'did:a' } }, { value: { subject: 'did:a' } }, { value: { subject: 'did:b' } }, { value: {} }],
+    likes: [{ value: { subject: 'at://x/1' } }, { value: { subject: 'at://x/1' } }, { value: { subject: 'at://x/2' } }],
+  }).stats
+  eq([s.entries, s.autoEntries], [4, 1], 'three rows on one day are one manual entry; auto: "yes" is manual; backfill: "yes" still counts; backfill: true never does')
+  eq(s.activeDays, 3, 'the days with a counted entry')
+  eq(s.milestones, 2, 'a step counts when done is exactly true and it names no tracker')
+  eq([s.follows, s.likes], [2, 2], 'one per subject, and a follow naming nobody counts nothing')
+  // The app's own data already writes one of each, so its figures are unchanged.
+  eq(leveling.xp, 4160, 'the fixture still derives 4160 XP')
+})
+
+// What the view counts is what the consumer stored (jetstream-consumer's
+// mapper.js): a date that isn't a real day is NULL, a subject that isn't
+// text is NULL, and every public participant record is a row.
+check('leveling reads a record as the consumer stores it', () => {
+  const me = 'did:plc:other'
+  const num = { uri: `at://${me}/to.atpota.tracker.number/n`, substrate: 'number', value: { name: 'Pushups' } }
+  const e = (rkey, date) => ({ rkey, value: { date, value: 1 } })
+  const group = 'at://did:plc:owner/space/to.atpota.tracker.group/3grp'
+  const s = deriveLeveling({
+    now,
+    trackers: [num],
+    entriesByTracker: { [num.uri]: [e('a', '2026-10-01'), e('b', '2026-10-1'), e('c', '2026-02-30'), e('d', '10/01/2026'), e('e', 20261001)] },
+    follows: [{ value: { subject: { did: 'did:a' } } }, { value: { subject: 'did:b' } }, { value: { subject: 7 } }, { value: { subject: '7' } }],
+    likes: [{ value: { subject: { uri: 'at://x/1', cid: 'bafy' } } }, { value: { subject: { uri: 'at://x/2', cid: 'bafy' } } }, { value: { subject: 'at://x/3' } }],
+    participations: [
+      { uri: `at://${me}/to.atpota.tracker.challengeParticipant/p1`, value: { challenge: `${group}/did:plc:owner/to.atpota.tracker.challenge/c` } },
+      { uri: `at://${me}/to.atpota.tracker.challengeParticipant/p2`, value: { challenge: 'at://did:plc:owner/to.atpota.tracker.challenge/d' } },
+      { uri: `${group}/${me}/to.atpota.tracker.challengeParticipant/p3`, value: { challenge: `${group}/did:plc:owner/to.atpota.tracker.challenge/c` } },
+    ],
+  }).stats
+  eq([s.entries, s.activeDays], [2, 1], 'a date that is not a real YYYY-MM-DD is no date: one dateless row and no active day')
+  eq([s.follows, s.likes], [2, 1], 'a strongRef or other object subject counts nothing; 7 and "7" are one subject')
+  eq(s.challengesJoined, 2, 'a public join counts even when it names a challenge in a space; one in a space does not')
+})
+
+check('a self-referral earns nothing: the count injected is the AppView\'s, which leaves it out', () => {
+  // Referrals are other people's records; useLeveling injects
+  // trackerapp_referrals' count, which sql/025 counts without a referral
+  // naming its own writer. The account's own referral record never scores.
+  const own = deriveLeveling({ ...state, now, referral: { value: { referrer: PREVIEW_DID } } })
+  eq([own.xp, own.stats.referrals], [leveling.xp, leveling.stats.referrals], 'the account’s own referral record adds nothing')
+  eq(deriveLeveling({ ...state, now, referrals: 2 }).xp - deriveLeveling({ ...state, now, referrals: 0 }).xp, 200, 'each counted referral is 100 XP')
+})
+
+check('cachedDeriveLeveling gives deriveLeveling\'s answer through writes, a new day and edits', () => {
+  let s = { ...state, now, referrals: 1 }
+  const sameAnswer = (what) => eq(cachedDeriveLeveling(s), deriveLeveling(s), what)
+  sameAnswer('the fixture')
+  const first = cachedDeriveLeveling(s)
+  ok(cachedDeriveLeveling({ ...s }) === first, 'the same store: the same answer, not worked out again')
+  const t = s.trackers.find((x) => (s.entriesByTracker[x.uri] || []).length)
+  const write = (value) => {
+    s = { ...s, entriesByTracker: { ...s.entriesByTracker, [t.uri]: [...s.entriesByTracker[t.uri], value] } }
+  }
+  write({ rkey: 'w1', value: { date: '2026-10-18', value: 1 } })
+  sameAnswer('after a log')
+  write({ rkey: 'w2', value: { date: '2026-10-18', value: 1, auto: true } })
+  sameAnswer('after an auto entry')
+  s = { ...s, entriesByTracker: { ...s.entriesByTracker, [t.uri]: s.entriesByTracker[t.uri].slice(0, -2) } }
+  sameAnswer('after both are deleted')
+  eq(cachedDeriveLeveling(s).xp, leveling.xp + 100, 'back to the fixture, with its referral')
+  s = { ...s, now: new Date(2026, 9, 25, 9) }
+  sameAnswer('a week on (streaks read at the new day)')
+  s = { ...s, trackers: s.trackers.map((x) => (x === t ? { ...x, value: { ...x.value, goal: { type: 'streak', cadence: { frequency: 'daily' } } } } : x)) }
+  sameAnswer('a tracker given a streak goal')
+  s = { ...s, follows: [...(s.follows || []), { value: { subject: 'did:plc:someone' } }], likes: [...(s.likes || []), { value: { subject: 'at://x/1' } }] }
+  sameAnswer('a follow and a like')
+  s = { ...s, referrals: 3 }
+  sameAnswer('more referrals')
 })
 
 console.log(`\n${passed} passed, ${failed} failed`)

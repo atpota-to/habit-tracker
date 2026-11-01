@@ -3,14 +3,14 @@ import { useTrackers } from '../state/trackerStore.js'
 import { useAuth } from './useAuth.js'
 import { useMinute } from './useMinute.js'
 import { dayKey } from '../utils/dates.js'
-import { deriveLeveling, levelingFromXp } from '../utils/leveling.js'
+import { cachedDeriveLeveling, levelingFromXp } from '../utils/leveling.js'
 import { loadLevel } from '../services/levelingService.js'
 import { loadReferralCount, referralPerks } from '../services/referralService.js'
 import { supabase } from '../services/supabase.js'
 
 // The signed-in user's leveling state. The AppView is the SOURCE OF TRUTH for the
 // number (utils/leveling.js weights are mirrored in sql/017's trackerapp_levels
-// view): when online we read the authoritative XP from there. The local
+// view, last re-cut in sql/025): when online we read the authoritative XP from there. The local
 // derivation from the offline-first store is the instant / offline / pre-deploy
 // fallback and what the badge/breakdown UI reads (badges are earned from local
 // stats the AppView can't see, e.g. streaks). Once the AppView row loads it wins
@@ -45,10 +45,13 @@ export function useLeveling() {
 
   // Local derivation — referential deps recompute exactly when data changes,
   // and when the day does (streak badges are read at `now`, the app's clock).
+  // Cached per tracker (cachedDeriveLeveling), so a write works out again only
+  // the tracker it touched, and every caller (LevelWatcher, You, achievements)
+  // shares one answer for the same store.
   const minute = useMinute()
   const today = dayKey(minute)
   const local = useMemo(
-    () => deriveLeveling({ trackers, entriesByTracker, folders, challenges, participations, follows, likes, dashboards, referrals, now: minute }),
+    () => cachedDeriveLeveling({ trackers, entriesByTracker, folders, challenges, participations, follows, likes, dashboards, referrals, now: minute }),
     [trackers, entriesByTracker, folders, challenges, participations, follows, likes, dashboards, referrals, today], // eslint-disable-line react-hooks/exhaustive-deps
   )
 

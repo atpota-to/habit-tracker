@@ -15,7 +15,7 @@
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { Navigate, useBlocker, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { FocusScreen } from '../../app/FocusLayout.jsx'
-import { NEW_TRACKER_PATH, TRACKERS_PATH, isPushed, trackerPath } from '../../app/nav.js'
+import { NEW_TRACKER_PATH, TRACKERS_PATH, isPushed, keepVisit, trackerPath } from '../../app/nav.js'
 import { useIsMobile } from '../../hooks/useIsMobile.js'
 import { useCreateTracker } from '../../hooks/useCreateTracker.js'
 import { useTrackerSettingsReveal } from '../../hooks/useTrackerSettingsReveal.js'
@@ -107,8 +107,11 @@ export default function NewTracker() {
     // route's focus lands on <main>, named by the new step's h1.
     const active = document.activeElement
     if (active && active !== document.body && document.getElementById('main')?.contains(active)) active.blur()
-    navigate(p ? `${NEW_TRACKER_PATH}/${p}` : NEW_TRACKER_PATH, { replace: true })
-  }, [navigate])
+    // A replace gets a fresh key, so on the visit's first page it carries the
+    // mark (keepVisit): the tracker made from a later step still goes Back
+    // to Trackers, not out of the app.
+    navigate(p ? `${NEW_TRACKER_PATH}/${p}` : NEW_TRACKER_PATH, { replace: true, state: keepVisit(location) })
+  }, [navigate, location])
 
   const create = useCallback(async () => {
     const made = await c.create()
@@ -118,15 +121,15 @@ export default function NewTracker() {
     const toast = pushToast(made.deferredImport ? `${name} is ready. Bring in the past from its settings once you're back online.` : `${name} is ready.`)
     done.current = true
     // If the server refuses it, its page says it wasn't saved, and this toast goes (madeState).
-    navigate(trackerPath(t.uri), { replace: true, state: madeState(toast) })
-  }, [c, navigate])
+    navigate(trackerPath(t.uri), { replace: true, state: keepVisit(location, madeState(toast)) })
+  }, [c, navigate, location])
 
-  if (step === null) return <Navigate to={NEW_TRACKER_PATH} replace />
+  if (step === null) return <Navigate to={NEW_TRACKER_PATH} replace state={keepVisit(location)} />
   if (step !== ONE_PAGE) {
     const reach = reachableStep(step, c.draft)
     if (reach !== step) {
       const p = pathForStep(reach)
-      return <Navigate to={p ? `${NEW_TRACKER_PATH}/${p}` : NEW_TRACKER_PATH} replace />
+      return <Navigate to={p ? `${NEW_TRACKER_PATH}/${p}` : NEW_TRACKER_PATH} replace state={keepVisit(location)} />
     }
   }
 

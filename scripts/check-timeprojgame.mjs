@@ -172,6 +172,11 @@ group('projects: the steps in order with their state', () => {
   ok(P.finishByWords({ value: {} }, NOW).value === 'Not set', 'or not set')
   ok(/^Behind the pace for (28 Nov|Nov 28)\.$/.test(P.paceLine(PROJECT, ctx, NOW)), 'behind the pace (a quarter done, most of the time gone)')
   ok(P.paceLine({ value: { ...PROJECT.value, startDate: undefined } }, ctx, NOW) === '', 'no start, no pace')
+  // The finish-by day is counted in local days (as runOut is): all of 28 Nov
+  // is still before the finish, and "Past" starts on the 29th.
+  const onTheDay = [new Date(2026, 10, 28, 0, 30), new Date(2026, 10, 28, 23, 30)].map((d) => P.paceLine(PROJECT, ctx, d))
+  ok(onTheDay.every((l) => /^(Behind the pace|On pace) for (28 Nov|Nov 28)\.$/.test(l)), `not past on the finish-by day itself (${onTheDay.join(' / ')})`)
+  ok(/^Past (28 Nov|Nov 28), with steps to go\.$/.test(P.paceLine(PROJECT, ctx, new Date(2026, 10, 29, 0, 30))), 'past from the next day')
 })
 
 group('projects: the draft edits (settings, New tracker)', () => {

@@ -405,6 +405,48 @@ await group('nav · keepVisit (a replace of the visit’s first page keeps it fi
   } finally {
     router.dispose()
   }
+  // New tracker opened cold (a link, or OAuth's return): each step replaces
+  // the last, then Create replaces the step with the tracker's page. Every one
+  // of those replaces carries the mark, so the made tracker's Back goes to
+  // Trackers instead of out of the app; its toast state rides along.
+  const flow = createMemoryHistory({ initialEntries: ['/trackers/new'] })
+  const r2 = createRouter({ history: flow, routes: [{ path: '*' }] }).initialize()
+  try {
+    for (const step of ['/trackers/new/details', '/trackers/new/goal', '/trackers/new/who']) {
+      await r2.navigate(step, { replace: true, state: nav.keepVisit(r2.state.location) })
+    }
+    await r2.navigate('/profile/x/to.atpota.tracker.number/made', { replace: true, state: nav.keepVisit(r2.state.location, { madeToast: 7 }) })
+    const loc = r2.state.location
+    ok(!nav.isPushed(loc) && flow.index === 0 && loc.state?.madeToast === 7, 'a tracker made from a cold New tracker: still the first page, its toast kept')
+  } finally {
+    r2.dispose()
+  }
+  // And the screens do that: every replace in New tracker and in a tracker's
+  // More (Duplicate) that lands on a page with a Back carries keepVisit. A
+  // replace to Trackers (a place, with no Back) needs no mark.
+  const { readFileSync } = await import('node:fs')
+  for (const rel of ['src/screens/create/NewTracker.jsx', 'src/screens/tracker/settings/MoreSection.jsx']) {
+    const src = readFileSync(path.join(ROOT, rel), 'utf8')
+    const calls = [...src.matchAll(/navigate\(([^\n]*?replace: true[^\n]*)\)|<Navigate ([^\n]*?\breplace\b[^\n]*)\/>/g)].map((m) => m[1] || m[2])
+    const bare = calls.filter((c) => !/^TRACKERS_PATH\b/.test(c) && !/\bkeepVisit\(location/.test(c))
+    ok(calls.length > 0 && bare.length === 0, `${rel}: every replace keeps the visit (${bare.length ? bare.join(' | ') : `${calls.length} replaces`})`)
+  }
+})
+
+await group('AppRoot reads no store (derive-1): a write redraws the gate’s reader, not the root and its effects', async () => {
+  // AppRoot holds every app-wide effect; were it to follow the tracker store,
+  // each log or tap would redraw all of them. The gate's reader (GateRoot)
+  // follows it and hands a memoised Gate only the phase and the boot chrome;
+  // reminders, which read the store too, are a leaf of their own.
+  const { readFileSync } = await import('node:fs')
+  const src = readFileSync(path.join(ROOT, 'src/app/AppRoot.jsx'), 'utf8')
+  const from = src.indexOf('export default function AppRoot(')
+  const root = from >= 0 ? src.slice(from, src.indexOf('\n}\n', from)) : ''
+  ok(root && !/use(Trackers|AppReminders|Sync|Onboarding|Overlays|Auth)\(/.test(root), 'AppRoot calls no store hook')
+  ok(/<GateRoot \/>/.test(root) && /<AppReminders \/>/.test(root), 'the gate’s reader and the reminders are its children')
+  ok(/const Gate = memo\(function Gate\(\{ phase, chrome, authReady, offline \}\)/.test(src), 'Gate is memoised on the phase, the boot chrome, the session and the connection')
+  const gateCode = src.slice(src.indexOf('const Gate = memo('), src.indexOf('function GateRoot(')).split('\n').filter((l) => !/^\s*\/\//.test(l)).join('\n')
+  ok(gateCode && !/\bstore\b|useTrackers\(/.test(gateCode), 'Gate reads nothing of the store itself')
 })
 
 await group('gate · gatePhase', () => {

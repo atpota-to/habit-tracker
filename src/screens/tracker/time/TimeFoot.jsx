@@ -23,7 +23,8 @@ import t from './Time.module.css'
 // two-line segments.
 export default function TimeFoot({ tracker, size = 'lg', className }) {
   const { session } = useAuth()
-  const { running } = useTrackerClock()
+  // Start or Stop and the running session's category: no figure, so no ticking.
+  const { running } = useTrackerClock({ tick: false })
   const [picked, setPicked] = useState(null)
   const [busy, setBusy] = useState(false)
   const name = tracker.value?.name || 'this tracker'

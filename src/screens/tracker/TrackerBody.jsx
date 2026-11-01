@@ -20,7 +20,7 @@ import { SPACE_COPY } from '../../constants/spaces.js'
 import { useCheckinConfig, useTrackers } from '../../state/trackerStore.js'
 import { CHECKINS_PATH, checkinSetupPath, trackerSettingsPath } from '../../app/nav.js'
 import { useMinute } from '../../hooks/useMinute.js'
-import { useTrackerClock } from '../../hooks/useTrackerClock.js'
+import { useLiveSeconds, useTrackerClock } from '../../hooks/useTrackerClock.js'
 import { substrateOf } from '../../constants/kinds.js'
 import { askedIn, goalRowWords, heroModel, monthModel, rowWords, shiftMonth, visibilityOf, weekStats } from '../../utils/trackerPage.js'
 import { dayKey, shortDate } from '../../utils/dates.js'
@@ -197,6 +197,15 @@ function DatasetParts({ tracker, entries, headingLevel }) {
   )
 }
 
+// The inspector's figure with the running clock's seconds when the clock runs
+// on this tracker. It is the one part of the body that ticks, so the rest
+// renders when the clock starts or stops, not every second.
+function LiveFigure({ tracker, entries, now, ctx }) {
+  const { running } = useTrackerClock({ tick: false })
+  const liveSeconds = useLiveSeconds(running, tracker.uri)
+  return <TrackerFigure tracker={tracker} entries={entries} now={now} ctx={ctx} liveSeconds={liveSeconds} />
+}
+
 /**
  * @param {{ tracker, compact?: boolean, headingLevel?: 2|3, editable?: boolean, history?: boolean, conflicts?: boolean }} props
  *   `compact` is the inspector; `history` false leaves the history to the
@@ -207,14 +216,13 @@ function DatasetParts({ tracker, entries, headingLevel }) {
 export default function TrackerBody({ tracker, compact = false, headingLevel = 2, editable = true, history = true, conflicts = true }) {
   const store = useTrackers()
   const now = useMinute()
-  const { liveFor } = useTrackerClock()
   const entries = store.entriesByTracker[tracker.uri] || []
   const ctx = { trackers: store.trackers, entriesByTracker: store.entriesByTracker }
   const substrate = substrateOf(tracker)
   const props = { tracker, entries, now, headingLevel, compact }
   return (
     <div className={[s.mainCol, compact && s.compact].filter(Boolean).join(' ')}>
-      {compact && <TrackerFigure tracker={tracker} entries={entries} now={now} ctx={ctx} liveSeconds={liveFor(tracker.uri)} />}
+      {compact && <LiveFigure tracker={tracker} entries={entries} now={now} ctx={ctx} />}
       {/* What is happening now comes first: a double stop or the running clock, the match in play, a project's steps. */}
       {substrate === 'time' && <TimeTop tracker={tracker} headingLevel={headingLevel} compact={compact} conflicts={conflicts} />}
       {substrate === 'game' && <GameTop tracker={tracker} headingLevel={headingLevel} compact={compact} />}
