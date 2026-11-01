@@ -1149,12 +1149,9 @@ and `hooks/`. The
 theme is System, Light or Dark (`app/theme.js`, `preferences.theme`).
 
 **Deferred.** The deploy steps nothing in the code can do (`plan.md`,
-`docs/SETUP.md`): apply the SQL in file-name order through `sql/025` (only
-`001`, `002` and `010` to `014_social_graph_engagement` are recorded as applied;
-025 before the backend's checkout, the frontend that reads
-`trackerapp_feed_entries` and `score`, and the consumer; then refresh the
-leaderboard once, and re-apply 025 after re-running an older migration it
-replaces, SETUP §1), the VAPID keys + `CRON_SECRET` + a
+`docs/SETUP.md`): the SQL is applied through `sql/025` on atpota.to
+(2026-11-01; re-apply 025 after re-running an older migration it replaces,
+then refresh the leaderboard, SETUP §1), the VAPID keys + `CRON_SECRET` + a
 scheduler for reminders, for spaces the published lexicons and their `_lexicon`
 DNS record before `ENABLE_SPACES` (Open Social groups then come on with
 opensocial.fyi unless `GROUP_HOSTS` names others or `off`), and

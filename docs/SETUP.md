@@ -19,10 +19,9 @@ consumer runs.
 ## Status: what's done, what's left
 
 - [x] The code for all three runtimes is in this repo; deploy from `main`.
-- [x] SQL `001`, `002` and `010` to `014_social_graph_engagement.sql` are
-  applied to the shared atpota.to project (ref `zdzjtziydmwkxbzlkwxv`; §1).
-- [ ] Apply the rest of the SQL in file-name order, through
-  `025_review_fixes.sql` (§1).
+- [x] SQL `001` to `025_review_fixes.sql` are applied to the shared
+  atpota.to project (ref `zdzjtziydmwkxbzlkwxv`), and the leaderboard was
+  refreshed after `025` (2026-11-01; §1).
 - [ ] Expose the `trackerapp` schema (Dashboard → Project Settings → API →
   Exposed schemas). Sign-in fails until it is (§1).
 - [ ] Generate the backend's OAuth signing key (§2) and copy the Supabase
@@ -63,22 +62,29 @@ below).
 | `012_challenge_allowlist.sql` | `allowlist` and `visibility` on challenges; the leaderboard rebuilt to honour the allowlist | (alters) | applied |
 | `013_notification_tables.sql` | `trackerapp_comment_records`, `trackerapp_notifications` | public read | applied |
 | `014_social_graph_engagement.sql` | `trackerapp_follow_records`, `trackerapp_like_records`, feed indexes on entries | public read | applied |
-| `014_tracker_discovery.sql` | `source_uri` / `source_did` on trackers, the `trackerapp_tracker_discovery` view (Discover) | public read | not recorded |
-| `015_entry_auto_backfill.sql` | `auto` and `backfill` on entries (connected trackers) | (alters) | not recorded |
-| `016_supporters.sql` | `trackerapp_supporters` (§10) | service role writes; `025` narrows the public read | not recorded |
-| `017_leveling.sql` | `trackerapp_progress_records`, the `trackerapp_levels` view | public read | not recorded |
-| `017_logbook.sql` | `title` on entries | (alters) | not recorded |
-| `018_referrals.sql` | `trackerapp_referral_records`, the `trackerapp_referrals` view; levels re-cut | public read | not recorded |
-| `019_substrate_recut.sql` | the substrate columns on trackers and entries; levels re-cut; rows of the retired NSIDs cleared | (alters) | not recorded |
-| `020_challenge_goal_rework.sql` | `substrate`, `goal` and `template` on challenges; the leaderboard rebuilt | (alters) | not recorded |
-| `021_moderation.sql` | `trackerapp_block_records`; `engagement` on trackers; `trackerapp_reports` | blocks public read; reports service role only (`docs/MODERATION.md`) | not recorded |
-| `022_time_substrate.sql` | time columns; levels and the leaderboard re-cut | (alters) | not recorded |
-| `023_game_substrate.sql` | game columns; levels re-cut | (alters) | not recorded |
-| `024_push_reminders.sql` | `trackerapp_push_subscriptions`, `trackerapp_push_schedules` (§8) | service role only: RLS on, no policies, revoked from `anon` and `authenticated` (they hold device times) | not applied |
-| `025_review_fixes.sql` | the review's fixes (below) | see below | not applied |
+| `014_tracker_discovery.sql` | `source_uri` / `source_did` on trackers, the `trackerapp_tracker_discovery` view (Discover) | public read | applied |
+| `015_entry_auto_backfill.sql` | `auto` and `backfill` on entries (connected trackers) | (alters) | applied |
+| `016_supporters.sql` | `trackerapp_supporters` (§10) | service role writes; `025` narrows the public read | applied |
+| `017_leveling.sql` | `trackerapp_progress_records`, the `trackerapp_levels` view | public read | applied |
+| `017_logbook.sql` | `title` on entries | (alters) | applied 2026-11-01 |
+| `018_referrals.sql` | `trackerapp_referral_records`, the `trackerapp_referrals` view; levels re-cut | public read | applied |
+| `019_substrate_recut.sql` | the substrate columns on trackers and entries; levels re-cut; rows of the retired NSIDs cleared | (alters) | applied 2026-11-01 |
+| `020_challenge_goal_rework.sql` | `substrate`, `goal` and `template` on challenges; the leaderboard rebuilt | (alters) | applied |
+| `021_moderation.sql` | `trackerapp_block_records`; `engagement` on trackers; `trackerapp_reports` | blocks public read; reports service role only (`docs/MODERATION.md`) | applied |
+| `022_time_substrate.sql` | time columns; levels and the leaderboard re-cut | (alters) | applied 2026-11-01 |
+| `023_game_substrate.sql` | game columns; levels re-cut | (alters) | applied 2026-11-01 |
+| `024_push_reminders.sql` | `trackerapp_push_subscriptions`, `trackerapp_push_schedules` (§8) | service role only: RLS on, no policies, revoked from `anon` and `authenticated` (they hold device times) | applied 2026-11-01 |
+| `025_review_fixes.sql` | the review's fixes (below) | see below | applied 2026-11-01 |
 
-"Not recorded" means this page has no record of it being applied: check the
-project before assuming either way.
+On atpota.to the project's migration history shows `014_tracker_discovery`
+to `018` and `020`, `021` applied before this branch (`021` before `020`;
+`017_leveling`'s objects are there, though it has no entry of its own); `017_logbook`, `019`, `022`,
+`023`, `024` and `025` went in on 2026-11-01, in that order, after a rehearsal
+of that exact order on a scratch Postgres. `019`'s `TRUNCATE` emptied the
+AppView's tracker and entry tables (test rows of two accounts, all in the PDS);
+a copy is in `trackerapp.zz_backup_20261101_tracker_records` and
+`…_entry_records` (service role only): drop both once the consumer has
+re-indexed.
 
 ### `025_review_fixes.sql`
 

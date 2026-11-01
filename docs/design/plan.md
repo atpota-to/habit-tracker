@@ -15,19 +15,15 @@ left is not code the plan can schedule, in this order:
 
 1. **Deploy steps nothing in the code can do.** `docs/SETUP.md` has each step
    and "The orders that matter"; these are the ones this branch adds or moves.
-   1. **Supabase.** Apply the SQL in file-name order through
-      `sql/025_review_fixes.sql`, and expose the `trackerapp` schema. `025`
-      goes in before the backend's supporter checkout (it records each
-      Checkout Session in `stripe_checkout_session`, and without the column
-      every checkout answers `unavailable`), before the frontend that reads
-      `trackerapp_feed_entries` and orders standings by `score`, and before
-      the consumer (it calls the three-argument `trackerapp_purge_accounts`).
-      Then run `REFRESH MATERIALIZED VIEW trackerapp.trackerapp_challenge_leaderboard`
-      once. Running `010`, `012`, `016`, `018`, `019`, `020`, `022` or `023`
+   1. **Supabase.** Done on 2026-11-01: the SQL is applied through
+      `sql/025_review_fixes.sql` on atpota.to and the leaderboard refreshed
+      (`docs/SETUP.md` §1). Still to check: the `trackerapp` schema is in
+      Project Settings → Data API → Exposed schemas (sign-in fails without
+      it). Running `010`, `012`, `016`, `018`, `019`, `020`, `022` or `023`
       again after `025` puts back an older version of something `025`
-      replaced, so apply `025` again after it and refresh once more
-      (`docs/SETUP.md` §1, which records only `001`, `002` and `010` to
-      `014_social_graph_engagement.sql` as applied on the shared project).
+      replaced, so apply `025` again after it and refresh once more. Drop
+      the two `zz_backup_20261101_*` tables once the consumer has
+      re-indexed.
    2. **The backend**, redeployed: the shared session restore
       (`lib/restore.js`), one-record space reads, the outbound host rules and
       the bounded Stripe and push runs are all new. `PLC_URL` must pass the
