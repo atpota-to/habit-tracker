@@ -38,6 +38,7 @@ import { useAuth } from '../../hooks/useAuth.js'
 import { useIsMobile } from '../../hooks/useIsMobile.js'
 import { useMinute } from '../../hooks/useMinute.js'
 import { useFriendsFeed } from '../../hooks/useFriendsFeed.js'
+import { followsNobody } from '../../utils/friendsFeed.js'
 import { useFriendsGroups } from '../../hooks/useFriendsGroups.js'
 import { THRESHOLD, useFriendsPull } from '../../hooks/useFriendsPull.js'
 import { useModeration } from '../profile/Moderation.jsx'
@@ -120,8 +121,10 @@ function FeedEmpty({ scope, feed, onFind, wrap = (fn) => fn }) {
       </Empty>
     )
   }
-  // Following nobody: people to follow, right here.
-  const nobody = scope === 'following' && feed.followingCount === 0
+  // Following nobody: people to follow, right here. Only when that is known:
+  // the store read your follows, or the AppView answered (a failed first
+  // load with the AppView dark lists nobody without meaning it).
+  const nobody = followsNobody({ scope, followingCount: feed.followingCount, followsKnown: feed.followsKnown, live: feed.live })
   if (!feed.configured) {
     return (
       <>

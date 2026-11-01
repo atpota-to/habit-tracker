@@ -32,6 +32,7 @@ import { hasConnection } from '../../utils/connection.js'
 import { formatDurationPadded } from '../../utils/duration.js'
 import { categoryRows, goalPeriods } from '../../utils/trackerSettings.js'
 import { missingState } from '../../utils/trackerPage.js'
+import OwnSpaceRecord, { useOwnSpaceState } from './OwnSpaceRecord.jsx'
 import { closedLockOf } from '../../utils/spacesView.js'
 import { pushToast } from '../../state/toastStore.js'
 import MissingRecord, { useRefusedCard } from '../shared/MissingRecord.jsx'
@@ -356,7 +357,10 @@ export default function TrackerSettings({ uri, section }) {
   // whole load to come back without it; a load that failed says so, with Try
   // again; offline, one of yours that isn't on this device yet says what it needs.
   const mine = !!session?.did && splitAtUri(uri)?.did === session.did
-  const why = missingState({ status, loadedAt, settledAt }, online)
+  const seen = missingState({ status, loadedAt, settledAt }, online)
+  // In a space this session doesn't read (OwnSpaceRecord): never "not here".
+  const unread = useOwnSpaceState(uri, !tracker && mine && seen === 'gone')
+  const why = unread === 'wait' ? 'wait' : seen
   // A failed first load is said here, so the app's toast stands aside.
   useLoadErrorCard(!!uri && !tracker && mine && status === 'error')
   // Not here after the server refused its write (the store's `refused`): it
@@ -411,6 +415,8 @@ export default function TrackerSettings({ uri, section }) {
     )
   } else if (!tracker && mine && why === 'failed') {
     body = <MissingRecord why="failed" title="These settings didn’t load" />
+  } else if (!tracker && mine && unread) {
+    body = <OwnSpaceRecord words={unread} action={yours} />
   } else if (!tracker) {
     body = (
       <Empty title="These settings aren’t here" icon={<Icons.alert size={22} />} action={yours}>

@@ -5,7 +5,7 @@ import { useSync } from '../state/syncStore.js'
 import { getProfiles } from '../services/bskyService.js'
 import { TRACKER_COLLECTIONS, TRACKER_SUBSTRATES, buildAtUri } from '../services/trackerService.js'
 import { readAcrossMembers, readCutShort } from '../services/spaceService.js'
-import { confirmSpaceLink, spaceLinkState, useSpaces } from '../state/spaceStore.js'
+import { confirmSpaceLink, refreshSpaces, spaceLinkState, useSpaces } from '../state/spaceStore.js'
 import { getRecordFromPds } from '../utils/didResolver.js'
 import { isSpaceUri, parseSpaceUri, spaceOfUri } from '../utils/spaceUri.js'
 import { GONE_REFUSALS } from '../constants/spaces.js'
@@ -43,6 +43,17 @@ const PUBLIC_URI = /^at:\/\/([^/]+)\/([^/]+)\/([^/]+)$/
  *   `failed`, so a page that doesn't ask yet says it didn't load, never that
  *   it is gone), nothing is read, and `retry()` reads nothing; `open()` says
  *   to (spaceStore#confirmSpaceLink), then reads.
+ * - Signed in on an account where private spaces don't work (the space
+ *   store's check said no: spaceStore's `supported` false, with its
+ *   reason), a group's record can't be opened here at all: nothing is read
+ *   and nothing asks (no 'Open this group?' that couldn't lead anywhere).
+ *   `failed` is set with `refused: 'unsupported'` (utils/spacesView.js
+ *   #remoteSpaceWhy words it, as useSpaceRecord's 'unsupported'), never
+ *   `confirm`, and `retry()` reads nothing. Where that check got no answer
+ *   (`supported` false, no reason: offline, a server error), it is no
+ *   "can't": `failed` with no `refused` (it didn't load), nothing asked or
+ *   read, and `retry()` asks the space store to check again
+ *   (spaceStore#refreshSpaces), after which it asks or reads as above.
  *
  * `totalOf` is passed through to `myFeedItems` for your own item's running
  * total. Returns `{ uri, item, loading, failed, refused, cut, confirm, busy,
@@ -114,8 +125,13 @@ export function useActivityItem(did, rkey, { given = null, uri: givenUri = null,
   const inSpace = isSpaceUri(givenUri)
   // A group's record waits until the space store knows your groups, then
   // asks first when the group isn't one of yours (signed out it is read,
-  // and fails, as before: no session holds what the read needs).
-  const link = inSpace && session?.did ? spaceLinkState(spaceOfUri(givenUri), sp) : 'open'
+  // and fails, as before: no session holds what the read needs). Where
+  // spaces don't work for this account it is neither asked nor read: it
+  // can't be opened here (as useSpaceRecord's 'unsupported'); where the
+  // check that says so got no answer, it didn't load ('unknown').
+  const known = sp.status === 'ready' || sp.status === 'unsupported'
+  const spacesOff = inSpace && !!session?.did && known && (!sp.supported || !oauthClient?.readSpace)
+  const link = spacesOff ? (sp.reason == null && !!oauthClient?.readSpace ? 'unknown' : 'unsupported') : inSpace && session?.did ? spaceLinkState(spaceOfUri(givenUri), sp) : 'open'
   const confirm = wanted && link === 'confirm'
   const reads = wanted && link === 'open'
   const [cold, setCold] = useState({ key: '', item: null, failed: false, refused: null, cut: false })
@@ -158,14 +174,19 @@ export function useActivityItem(did, rkey, { given = null, uri: givenUri = null,
     // key names did and rkey
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [reads, key, nonce])
-  const retry = useCallback(() => setNonce((n) => n + 1), [])
+  const retry = useCallback(() => {
+    // The spaces check didn't answer: ask it again; its answer reads or asks.
+    if (link === 'unknown') refreshSpaces().catch(() => {})
+    setNonce((n) => n + 1)
+  }, [link])
   const open = useCallback(() => {
     if (inSpace) confirmSpaceLink(spaceOfUri(givenUri))
   }, [inSpace, givenUri])
 
   const answered = cold.key === key
   const fetched = answered ? cold.item : null
-  const failed = confirm || (reads && answered && !fetched && cold.failed)
+  const cantOpen = wanted && link === 'unsupported'
+  const failed = confirm || cantOpen || (wanted && link === 'unknown') || (reads && answered && !fetched && cold.failed)
   // Back online after a read that didn't answer: read it again.
   const { online } = useSync()
   useEffect(() => {
@@ -179,10 +200,10 @@ export function useActivityItem(did, rkey, { given = null, uri: givenUri = null,
     item: given || mineItem || fetched,
     loading: (wanted && link === 'wait') || (reads && !answered),
     failed,
-    refused: answered && !confirm ? cold.refused : null,
+    refused: cantOpen ? 'unsupported' : reads && answered ? cold.refused : null,
     cut: reads && answered && !fetched && !!cold.cut,
     confirm,
-    busy: failed && !confirm && inFlight,
+    busy: failed && reads && inFlight,
     retry,
     open,
   }

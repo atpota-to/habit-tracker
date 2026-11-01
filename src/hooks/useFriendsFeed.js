@@ -222,6 +222,9 @@ export function useFriendsFeed(scope = 'following', { now = new Date() } = {}) {
     configured,
     live: av.live,
     followingCount: configured ? feed.followingCount : (follows || []).length,
+    // The store has read your own follows (useOwnRecords): only then, or
+    // once the AppView has answered, is a count of 0 nobody.
+    followsKnown: ownState === 'known',
     // Not while the AppView's first read is still out: an empty page so far
     // is not "only yours".
     ownOnly: all && settled && !feed.failed && (!configured || !(feed.items || []).length),

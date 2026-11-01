@@ -307,7 +307,8 @@ accessibility tree).
 --spaces [words]     serve atproto Spaces as the October 29 alpha (below); optional
                      comma-separated words, read ahead as --clock is: invitee | refused |
                      lookup-off | partial | unheard | clock | empty | returning |
-                     unreachable | unreachable-entries | capped | unconfirmed | queued, and
+                     unreachable | unreachable-entries | capped | unconfirmed | queued |
+                     timeout | budget | cut | gone | idle | opened | own-challenge, and
                      at most one gate: not-granted | signin-refused | wildcard | pds-off |
                      scope
 --groups <mode>      the group host misbehaving, with --spaces (below): error (it answers
@@ -429,6 +430,10 @@ space:<Tracker|Challenge>    with --spaces: your tracker in any space (space:"Re
 group:<Name>                 with --spaces: a group's page, /friends/groups?group=<its space uri>
                              (group:"Rainshadow riders"; the key works too, group:rainshadow).
                              A group only a --spaces word has needs that word
+space-entry:<Person>/<Tracker>  with --spaces: that person's latest entry on their tracker of
+                             that name in a space, as its record permalink opens it (the
+                             check-in page): space-entry:Rowan/"Crew km", space-entry:Dara/Cycling,
+                             space-entry:Alex/"Crew km". With gone, Rowan's is the one he deleted
 board:"Weekly review"        /trackers/board?board=<rkey> (with --variant dashboards)
 ```
 
@@ -681,10 +686,22 @@ group host, as the backend and the data layer call them:
   `not-member`. The writers are the repos in the space its policy lets write
   (the owner and the members with write; a hosted group's roster); `dids`
   narrows them, and an app-made group's owner is read when named even if it
-  never wrote. With `partial`, Rowan's and Dara's own servers don't answer:
-  their records are left out, each is in `failures` (`unreachable`, with the
-  collections asked for), and the read says `partial: true`; with `unheard`,
-  Imani's too.
+  never wrote. A read that names `record` (`{ did, collection, rkey }`, the
+  backend's one-record read: `getRecord` on that writer's host) answers that
+  record alone in the same shape: it, none (`records: []`, `failures: []`:
+  not there, or not a writer, a definite no), or that writer in `failures`
+  (`collections: [collection]`); a writer list cut short before them can't
+  say, so they are named `truncated`. A writer whose records a read
+  couldn't bring is named with one of the backend's codes
+  (`backend/lib/spaces.js#READ_FAILURE_CODES`; `fixture.mjs#READ_FAILURE_CODES`
+  copies the list) and the collections asked for, their records left out:
+  with `partial`, Rowan's and Dara's own servers don't answer
+  (`unreachable`); with `unheard`, Imani's too; with `timeout`, Rowan's is
+  too slow (`timeout`); with `budget`, the read's call budget has no room
+  for Dara (`budget`). `partial` is true whenever a writer is named or the
+  read was cut short; `truncated` when a code says the read ran out
+  (`truncated`, `budget`) or the writer list was cut (`writersTruncated`,
+  `cut`), as the backend sets them.
 - **`/groups/host`** runs the backend's own client
   (`backend/lib/groupHost.js#createGroupHostClient`) against a fake
   `opensocial.fyi`: `getActorGroups` (the groups you're a member of, by DID),
@@ -849,6 +866,47 @@ The words (`--spaces <words>`, comma-separated, in any order; a bare
   minutes ago before it knew Imani took you off (see "The outbox" above).
   They are held while the group is closed (writing one would be a failure of
   the run), and Hill repeats' page offers Delete what I wrote over them.
+- `timeout`: Rowan's server doesn't answer a group read in time: every read
+  across Morning run crew names him `timeout` and brings nothing of his, so
+  Crew 400 km's board, on the challenge and on the group's page, is missing
+  him and says so; one record of his (`space-entry:Rowan/"Crew km"`) fails
+  the same way, so his check-in didn't load, with Try again.
+- `budget`: the read's call budget has no room for Dara: every read across
+  Rainshadow riders names her `budget` (cut short: `truncated: true`) and
+  brings nothing of hers, so Ridge 200 km's board is missing her and says
+  so; one record of hers (`space-entry:Dara/Cycling`) fails the same way.
+- `cut`: Morning run crew's writer list stops before Rowan, as when a group
+  lists more writers than the backend reads (`MAX_WRITERS`): every read
+  there says `writersTruncated` (and `truncated`, `partial`) and leaves him
+  out unnamed, since the backend can't name who it didn't list. So Crew 400
+  km's board is missing him and says so, the members read comes back in part
+  (Private spaces gives Morning run crew no count; its page says someone may
+  be missing), and one record of his is named `truncated`: his check-in
+  (`space-entry:Rowan/"Crew km"`) can't be opened here, Try again kept
+  (`useActivityItem`'s `cut`).
+- `gone`: Rowan deleted his latest Crew km day (yesterday's 9.6 km): it is
+  out of his repo, so a read of that one record finds nothing (`records:
+  []`, no failure, a definite no) and `space-entry:Rowan/"Crew km"`, which
+  still names it, says the check-in is gone. His board figure drops by it.
+- `idle`: Imani joined Crew 400 km and logged nothing (her Crew km track and
+  her join are there, no days), so her sum is a real 0. And Morning run crew
+  also holds **Steady 10**, an average (`aggregation: 'mean'`) of the km
+  logged a day, which the three of you count your Crew km for: an average
+  of nothing is no figure at all, so her row there has none and no bar
+  (`space:"Steady 10"`).
+- `opened`: Commons gardeners, which its admins opened to anyone, holds your
+  **Seed swaps** (a count of packets) and two days, written while it was
+  members only; your PDS lists the space, so the store reads it: its row
+  says open to anyone and Home's private sentence leaves it out
+  (`space:"Seed swaps"`, `/trackers`, `/`). Any write into it is a failure
+  of the run (the app keeps no private data in an open group), so shoot it
+  without logging.
+- `own-challenge` (with `refused`): Track club also holds **Lap ladder**, a
+  challenge you made there before Rowan deleted the group, running until
+  three weeks after `now`, which you never joined. The store reads it from
+  your own repo, so its page opens (`space:"Lap ladder"`) and offers Join;
+  joining, with Track laps or a new tracker, is refused by the store (the
+  group is closed) with its one toast, and nothing is written.
 
 And at most one gate, what the sign-in or the PDS says (the Private spaces
 setting's reasons; with a gate that shuts spaces, no spaces cache is seeded):
@@ -888,6 +946,13 @@ node scripts/preview/shoot.mjs --spaces capped "space:Resting pulse"
 node scripts/preview/shoot.mjs --spaces refused,unconfirmed "space:Hill repeats" "group:Hill repeats"
 node scripts/preview/shoot.mjs --spaces refused,queued "group:Hill repeats" --click "Delete what I wrote" --click Delete --tag cleared
 node scripts/preview/shoot.mjs --spaces --groups error,slow --cold "group:Rainshadow riders" --click "Try again" --motion 300 --tag retry
+node scripts/preview/shoot.mjs --spaces timeout "group:Morning run crew" "space:Crew 400 km" "space-entry:Rowan/Crew km"
+node scripts/preview/shoot.mjs --spaces budget "group:Rainshadow riders" "space:Ridge 200 km" "space-entry:Dara/Cycling"
+node scripts/preview/shoot.mjs --spaces cut "space-entry:Rowan/Crew km" "group:Morning run crew" /settings/spaces --size phone,wide
+node scripts/preview/shoot.mjs --spaces gone "space-entry:Rowan/Crew km"
+node scripts/preview/shoot.mjs --spaces idle "space:Crew 400 km" "space:Steady 10" "group:Morning run crew"
+node scripts/preview/shoot.mjs --spaces opened "space:Seed swaps" /trackers /
+node scripts/preview/shoot.mjs --spaces refused,own-challenge "space:Lap ladder" --click Join --click "A new tracker for this" --click "nth:1:Join" --tag copy
 ```
 
 ## `--social` (the AppView lit up)
@@ -950,10 +1015,12 @@ real state until the consumer deploys. `--social` lights it up:
   them on Bluesky" card, which Friends draws from them; the connection
   picker now lists Bluesky follows in Alex's repo too). The like is in the
   store's cold paint as well. **The trade-off:** a like is 2 XP. The levels
-  view leaves that one like out, so with the AppView answering (every
-  `--social` shot) You reads D16's Level 9, 340 XP to 10; the local
-  derivation counts it (4162, 338 to 10), which only shows offline before the
-  AppView has ever answered. Nothing else of Alex's changes.
+  view leaves that one like out (4,160, D16's figure, which the leaderboard
+  reads), and this device's own count has it (4,162). You and Achievements
+  show the higher of the two (`hooks/useLeveling.js#levelShown`), so every
+  `--social` shot reads Level 9, 4,162 XP, 338 XP to 10, online as offline,
+  where D16 draws 340 (see "Known gaps"). Without `--social` there is no like
+  and You reads D16's 340. Nothing else of Alex's changes.
 - **Notifications**: on `/notifications` the read mark
   (`tracker-notif-seen-<did>`) is yesterday 21:00, so last night's and
   today's five are new there; on every other path it is `now`, so the tab
@@ -994,8 +1061,9 @@ Thursday and Saturday runs, the Thursday garden note and today's reading,
 follows, the invite, the joins. The leaderboard: Jonas, Mira, Priya, Ana, then
 Alex (4,160). Discovery: everyone's public trackers, most saved first (Jonas's
 Run, 31). Alex has no referrals and is no supporter, so D16's level card reads as
-drawn (Level 9, 340 XP to 10; its other figures and rows differ, see "Known
-gaps"); `--stripe supporter` adds Alex to the supporters too.
+drawn but for the like (Level 9, 338 XP to 10, the trade-off above; its other
+figures and rows differ, see "Known gaps"); `--stripe supporter` adds Alex to
+the supporters too.
 `scripts/check-preview-social.mjs` drives the app's own feed and notification
 services over this fixture, so a regression in any of the read rules above
 (visibility, blocks both ways, the reply gates, enrolment counting) fails
@@ -1038,6 +1106,7 @@ builds it from `getFollows`), and Notifications, which names people
 |---|---|---|---|
 | D12 | 8 glasses, 30 days "Start any day · 1.2k joined" | "74 days left · 1.2k joined" | the lexicon: a challenge requires `startDate` and `endDate`, so a rolling "start any day" window has no record to say it; the fixture runs it 1 October to 31 December |
 | D12, DD5 | Read every day "17 of 18 days" | "10 of 18 days" | the base fixture: Alex reads on 10 of October's 18 days (`READING_DAYS_BEFORE` skips about a third of the days before this week; more reading days would move the 4160 XP that D16 and the checks pin) |
+| D16 | Level 9, "340 XP to 10" | Level 9, "338 XP to 10" (4,162 XP), under `--social` | the fixture: Alex's like on Mira's Run is 2 XP that the levels view leaves out (4,160), and `hooks/useLeveling.js#levelShown` shows the higher of the view's total and this device's own count (4,162), online too. Without `--social`, 340 |
 | D16 | "23 days checked in · only you see this" | "24 days checked in" | `utils/youSettings.js`: the longest current streak across your check-ins (the morning's 24, where D16 drew the evening's 23); "only you see this" left out on purpose (one privacy sentence per screen, the Show my streak row says it) |
 | D16 | "12 badges" | "7 badges" | the badges this fixture earns (`BADGES` tested against the derived stats) |
 | D16 | "Check-in times · 07:00 · 20:30" | "Check-ins · 3" | `utils/youSettings.js`: the row counts the check-ins (spec §10.9) |
@@ -1295,7 +1364,10 @@ reaches:
 
 - `--appview hold` (implies `--social`): no AppView read is answered before
   the shot (they are let go after it, and the quiet wait doesn't count them),
-  so the skeletons and `aria-busy` regions show.
+  so the skeletons and `aria-busy` regions show. The app gives a read 15 s
+  (`src/services/supabase.js#APPVIEW_TIMEOUT_MS`), then counts it failed: a
+  shot whose steps hold one longer shows the failed state, not the loading
+  one.
 - `--appview error`: every AppView read answers 500 in PostgREST's shape, so a
   screen's failed-read path shows (Notifications: "Couldn't load your
   notifications", Try again; a screen that keeps what it shows keeps it).
@@ -1603,10 +1675,11 @@ states the artboards draw; comma-separate to combine.
 | `all-archived` | every tracker archived (`archivedAt`, and `updatedAt` with it) a minute apart from 10 minutes before `now`, after their last entry at the default `--now` (the base fixture dates today's entries at set times whatever `--now` says, so at a morning `--now` some trackers are archived before entries later that day); the check-ins still name them, so none has anything to ask | P6.18: Home's "Every tracker is archived", the log sheet's empty picker, Trackers' archived section |
 | `reminders-off` | this device's check-in settings say `remind: false` for every check-in (the app reads it as it reads the key absent); the records are the default ones | P6.18: no "This device will remind you" (the setup's privacy line reads "the times stay on this device") |
 | `uncounted` | plus **Artists heard**, a number tracker connected 12 days ago to `fm.teal.alpha.feed.play`, counting the distinct `artistName`s, with nothing logged, and 4,100 teal.fm plays (ten a day over 410 days, twelve artists). A distinct count reads the whole collection, and a sync reads 40 pages of 100 (`connectionService#listForeignRecords`), so it stops with records left: the store can't tell which artists are new, writes nothing and notes `uncounted` (`useConnectionNote`). Reach it with `--variant uncounted "detail:Artists heard"` and `"settings:Artists heard/connection"`. It costs 41 reads of the fake PDS at each load | U8: the Counts row's "New ones aren't being counted", and its settings saying why |
+| `undated` | plus **Night walks**, a number tracker connected 12 days ago to `run.strides.walk` (a walking app the picker can't name), counting each record on the day in its own `startedAt` ("The date it counts on"), with nothing logged, and 4,100 walks (one a night back over 4,100 nights, an old log the app imported, each written an hour after the walk began). A day from another field can't stop the read at the connected day, so the sync reads the whole collection, stops at 40 pages of 100 with records left, and, since a record not read could fall on any day, counts nothing and notes `undated` (`utils/connection.js#datedByKey`). Reach it with `--variant undated "detail:Night walks"` and `"settings:Night walks/connection"`; Home's ledger on a desktop (`/ --size desktop`) draws it too. It costs 41 reads of the fake PDS at each load | U8b: the row's "New ones aren't being counted", and its settings' "Leaving “The date it counts on” blank would work" |
 
 `no-trackers` refuses `first-run`, `all-archived`, `evening:*`, `count`,
-`legacy-extra`, `depth`, `double-stop`, `journal`, `dashboards` and
-`uncounted` (which add or answer trackers); `all-archived` refuses `first-run`, `no-trackers` and
+`legacy-extra`, `depth`, `double-stop`, `journal`, `dashboards`,
+`uncounted` and `undated` (which add or answer trackers); `all-archived` refuses `first-run`, `no-trackers` and
 `evening:*`. Everything else combines (`no-trackers,no-checkins`,
 `all-archived,depth`, `reminders-off,evening:2`).
 

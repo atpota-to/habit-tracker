@@ -37,8 +37,8 @@
 // Settings page: the same rows under headings, plus Haptics (on a touch
 // device that can vibrate), posting to Bluesky, Replay first run and the
 // app's version.
-import { useId, useMemo, useRef, useState } from 'react'
-import { Button, List, ListRow, ResponsiveSheet, Section } from '../../ui'
+import { useEffect, useId, useMemo, useRef, useState } from 'react'
+import { AlertIcon, Button, List, ListRow, Loading, ResponsiveSheet, Section, SkeletonText } from '../../ui'
 import { CHECKINS_PATH, INVITES_PATH, SPACES_PATH } from '../../app/nav.js'
 import { useLoadRetry } from '../../hooks/useLoadRetry.js'
 import { useMinute } from '../../hooks/useMinute.js'
@@ -75,6 +75,7 @@ import {
   ENGAGEMENT_SHEET_WORDS,
   STREAK_HONESTY,
   STREAK_HONESTY_FULL,
+  SUPPORT_UNKNOWN_WORDS,
   YOUR_DATA_WORDS,
   autoShareChoices,
   blockedWord,
@@ -92,6 +93,7 @@ import {
   shortcutChoices,
   showStreakOf,
   streakChoices,
+  supportOfferState,
   themeChoices,
   themeWord,
   updateCheckWords,
@@ -288,6 +290,37 @@ export default function SettingsRows({ layout = 'list', full = false, labelledBy
   const manageOnPatreon = support.isSupporter && support.supporter?.source === 'patreon' && !!support.patreonUrl
   // Whether the sheet has anything to press (a supporter with Stripe off has only Done).
   const supportActions = support.isSupporter ? manageOnPatreon || support.showStripe : support.showStripe || !!support.patreonUrl
+  // This account's supporter status hasn't come back (useSupportInfo's
+  // `known`): Monthly and Yearly wait, since checkout would only refuse.
+  // Opening the sheet reads it again; while that read is out it says it is
+  // checking, then that it didn't load, with Try again (busy while it reads).
+  const [supportRead, setSupportRead] = useState({ reading: false, asked: false, done: 0 })
+  const readSupport = (asked) => {
+    setSupportRead((r) => ({ ...r, reading: true, asked: r.asked || asked }))
+    Promise.resolve(support.retry())
+      .catch(() => {})
+      .finally(() => setSupportRead((r) => ({ ...r, reading: false, done: r.done + 1 })))
+  }
+  const supportOffer = supportOfferState(support, supportRead)
+  const supportOpen = sheet === 'support'
+  useEffect(() => {
+    if (!supportOpen) {
+      setSupportRead({ reading: false, asked: false, done: 0 })
+      return
+    }
+    if (supportOffer !== 'offer' && online) readSupport(false)
+    // Once each time the sheet opens.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [supportOpen])
+  // Try again brought the status back: Monthly takes the focus Try again had.
+  const lastOffer = useRef(supportOffer)
+  useEffect(() => {
+    const was = lastOffer.current
+    lastOffer.current = supportOffer
+    if (!supportOpen || was !== 'failed' || supportOffer !== 'offer' || typeof document === 'undefined') return
+    const el = document.activeElement
+    if (!el || el === document.body) supportRef.current?.focus?.()
+  }, [supportOffer, supportOpen])
 
   const grouped = useMemo(
     () => GROUPS.map((g) => ({ ...g, rows: rows.filter((r) => r.group === g.id) })).filter((g) => g.rows.length),
@@ -484,24 +517,50 @@ export default function SettingsRows({ layout = 'list', full = false, labelledBy
             )
           ) : (
             <>
-              <div className={s.actions}>
-                {support.showStripe && (
-                  <>
-                    <Button ref={supportRef} size="sm" onClick={() => support.support('monthly')} busy={support.starting} busyLabel="Opening checkout" disabled={!online}>
-                      Monthly
+              {supportOffer === 'checking' && (
+                <Loading label="Checking your supporter status">
+                  <SkeletonText lines={1} />
+                </Loading>
+              )}
+              {supportOffer === 'failed' && (
+                // Keyed by the reads that came back, so a second failure says so again.
+                <p key={supportRead.done} className={s.sheetAlert} role="status">
+                  <AlertIcon />
+                  <span>{SUPPORT_UNKNOWN_WORDS}</span>
+                </p>
+              )}
+              {((supportOffer === 'failed' && online) || (support.showStripe && supportOffer === 'offer') || !!support.patreonUrl) && (
+                <div className={s.actions}>
+                  {supportOffer === 'failed' && online && (
+                    <Button ref={supportRef} variant="secondary" size="sm" busy={supportRead.reading} busyLabel="Loading" onClick={() => !supportRead.reading && readSupport(true)}>
+                      Try again
                     </Button>
-                    <Button variant="secondary" size="sm" onClick={() => support.support('yearly')} disabled={!online || support.starting}>
-                      Yearly
+                  )}
+                  {support.showStripe && supportOffer === 'offer' && (
+                    <>
+                      <Button ref={supportRef} size="sm" onClick={() => support.support('monthly')} busy={support.starting} busyLabel="Opening checkout" disabled={!online}>
+                        Monthly
+                      </Button>
+                      <Button variant="secondary" size="sm" onClick={() => support.support('yearly')} disabled={!online || support.starting}>
+                        Yearly
+                      </Button>
+                    </>
+                  )}
+                  {support.patreonUrl && (
+                    <Button
+                      ref={support.showStripe && supportOffer !== 'checking' ? undefined : supportRef}
+                      variant="secondary"
+                      size="sm"
+                      href={support.patreonUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                    >
+                      On Patreon
                     </Button>
-                  </>
-                )}
-                {support.patreonUrl && (
-                  <Button ref={support.showStripe ? undefined : supportRef} variant="secondary" size="sm" href={support.patreonUrl} target="_blank" rel="noopener noreferrer">
-                    On Patreon
-                  </Button>
-                )}
-              </div>
-              {support.showStripe && <p className={s.sheetNote}>Checkout shows the price before you pay, and you can stop any time.</p>}
+                  )}
+                </div>
+              )}
+              {support.showStripe && supportOffer === 'offer' && <p className={s.sheetNote}>Checkout shows the price before you pay, and you can stop any time.</p>}
             </>
           )}
           {!online && supportActions && <p className={s.sheetNote}>You’re offline. Supporting needs a connection.</p>}

@@ -9,6 +9,14 @@ import { ownRecordsNow } from './useOwnRecords.js'
 export const FEED_PAGE = 40
 
 /**
+ * May an older page follow this one? The feed's own word when it gives one
+ * (the Following feed's `hasMore`), else a full page (the Global feed).
+ */
+export function pageHasMore(page, more, pageSize = FEED_PAGE) {
+  return typeof more === 'boolean' ? more : (page || []).length === pageSize
+}
+
+/**
  * The Global or Following feed from the AppView, paged. Salvaged from
  * `FeedView` (data-map §7.2).
  *
@@ -19,7 +27,10 @@ export const FEED_PAGE = 40
  *   key, so a fresh follow or block counts at once.
  * - `loadMore()` reads the page before the last item's `cursor` (its indexed_at and uri) and drops
  *   any item already held (an item can straddle the cursor).
- * - A full page means there is probably an older one (`hasMore`).
+ * - A full page means there is probably an older one (`hasMore`); the
+ *   Following feed says so itself (feedService#loadFollowingFeed's
+ *   `hasMore`), since a row that leaves the feed between its two reads can
+ *   make a page one short without it being the last.
  * - An answer for a scope you have since left is dropped.
  *
  * Returns `{ items, loading, loadingMore, hasMore, followingCount, refresh,
@@ -68,7 +79,7 @@ export function useFeed(scope = 'global', { pageSize = FEED_PAGE } = {}) {
       if (scope === 'global') {
         return { page: await loadGlobalFeed({ viewerDid: did, blockedDids: bl, localOutgoing, limit: pageSize, before, onError }) }
       }
-      const { items: page, followingCount: n } = await loadFollowingFeed({
+      const { items: page, followingCount: n, hasMore: more } = await loadFollowingFeed({
         did,
         followees: fl,
         blockedDids: bl,
@@ -77,7 +88,7 @@ export function useFeed(scope = 'global', { pageSize = FEED_PAGE } = {}) {
         before,
         onError,
       })
-      return { page, followingCount: n }
+      return { page, followingCount: n, more }
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [scope, did, pageSize, followKey, blockKey],
@@ -97,13 +108,13 @@ export function useFeed(scope = 'global', { pageSize = FEED_PAGE } = {}) {
     setMoreFailed(false)
     let failedRead = false
     try {
-      const { page, followingCount: n } = await fetchPage(null, () => {
+      const { page, followingCount: n, more } = await fetchPage(null, () => {
         failedRead = true
       })
       if (id !== req.current) return
       // A failed read keeps what was shown (a refresh that didn't come back).
       setItems((prev) => (failedRead && prev.length ? prev : page))
-      setHasMore((prev) => (failedRead ? prev : page.length === pageSize))
+      setHasMore((prev) => (failedRead ? prev : pageHasMore(page, more, pageSize)))
       if (n != null) setFollowingCount(n)
       setFailed(failedRead)
     } finally {
@@ -122,7 +133,7 @@ export function useFeed(scope = 'global', { pageSize = FEED_PAGE } = {}) {
     setLoadingMore(true)
     let failedPage = false
     try {
-      const { page } = await fetchPage(cursor, () => {
+      const { page, more } = await fetchPage(cursor, () => {
         failedPage = true
       })
       if (id !== req.current) return
@@ -133,7 +144,7 @@ export function useFeed(scope = 'global', { pageSize = FEED_PAGE } = {}) {
         const seen = new Set(prev.map((i) => i.id))
         return [...prev, ...page.filter((i) => !seen.has(i.id))]
       })
-      setHasMore(page.length === pageSize)
+      setHasMore(pageHasMore(page, more, pageSize))
     } finally {
       moreBusy.current = false
       setLoadingMore(false)

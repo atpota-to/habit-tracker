@@ -42,7 +42,7 @@
 // and a line beside them says why (architecture rule 8). A read that failed
 // says so with Try again, never as none, and "needs a connection" only while
 // offline. Leaving a group isn't offered (spec §10.23).
-import { useId, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import {
   Avatar,
@@ -90,6 +90,7 @@ import {
   groupDoneWords,
   groupKicker,
   partialChallengesWords,
+  partialGroupPageWords,
   partialMembersWords,
   shownMemberCount,
   groupPlace,
@@ -126,13 +127,23 @@ const NEEDS_NET = 'Changing who’s in it needs a connection.'
  * line under them (the combined total, D-9; what the figures are; a member
  * whose server didn't answer).
  */
-function GroupChallenge({ challenge, myDid, now, trackers, participations }) {
+function GroupChallenge({ challenge, myDid, now, trackers, participations, onBoard, merged = false }) {
   const v = challenge.value || {}
   // An ended one reads its standings only when asked (See how it ended).
   const ended = phaseOf(v, now) === 'ended'
   const [asked, setAsked] = useState(false)
   const reading = !ended || asked
   const board = useGroupBoard(challenge, myDid, reading)
+  // The block hears whether these standings came back in part, with their
+  // read again, so one line can say it for the page (`merged`).
+  const retryRef = useRef(board.retry)
+  retryRef.current = board.retry
+  const boardPartial = reading && !!board.partial
+  const uri = challenge.uri
+  useEffect(() => {
+    onBoard?.(uri, boardPartial, () => retryRef.current?.())
+    return () => onBoard?.(uri, false, null)
+  }, [onBoard, uri, boardPartial])
   const name = v.name || 'Challenge'
   // The tracker you count it with, as Groups' row has it: the row's colour
   // and its glyph (a streak wears that tracker's) come from the same one.
@@ -173,7 +184,16 @@ function GroupChallenge({ challenge, myDid, now, trackers, participations }) {
     )
   } else if (partial) {
     foot = (
-      <HeardFrom rows={heardFromRows(board.ranked, v, { hrefFor: memberHref })} unit={unit} compact label={`Figures so far, ${name}`} color={color} onRetry={board.retry} busy={board.loading}>
+      <HeardFrom
+        rows={heardFromRows(board.ranked, v, { hrefFor: memberHref })}
+        unit={unit}
+        compact
+        label={`Figures so far, ${name}`}
+        color={color}
+        onRetry={board.retry}
+        busy={board.loading}
+        line={!merged}
+      >
         {rows.length > 0 && <p className={g.line}>{boardLine(board.ranked, v, { partial })}</p>}
       </HeardFrom>
     )
@@ -232,6 +252,27 @@ function Block({ title, desk, children }) {
 function ChallengesBlock({ group, now, canStart, desk, myDid, onRetry }) {
   const { trackers, participations } = useTrackers()
   const list = group.challenges || []
+  // The challenges' standings that came back in part, by URI, each with its
+  // read again. When the list came back in part too, one line says both
+  // (partialGroupPageWords) and its Try again reads all of them again.
+  const [partialBoards, setPartialBoards] = useState(() => new Set())
+  const boardRetries = useRef(new Map())
+  const onBoard = useCallback((uri, partial, retry) => {
+    if (retry) boardRetries.current.set(uri, retry)
+    else boardRetries.current.delete(uri)
+    setPartialBoards((had) => {
+      if (had.has(uri) === !!partial) return had
+      const next = new Set(had)
+      if (partial) next.add(uri)
+      else next.delete(uri)
+      return next
+    })
+  }, [])
+  const mergedWords = list.length ? partialGroupPageWords({ list: !!group.challengesPartial, boards: partialBoards.size > 0 }) : null
+  const retryAll = () => {
+    onRetry?.()
+    for (const uri of partialBoards) boardRetries.current.get(uri)?.()
+  }
   let body
   if (!list.length && group.challengesState === 'loading') {
     body = (
@@ -259,12 +300,12 @@ function ChallengesBlock({ group, now, canStart, desk, myDid, onRetry }) {
       <>
         <ul className={g.challenges} role="list" aria-label="The group’s challenges">
           {list.map((c) => (
-            <GroupChallenge key={c.uri} challenge={c} myDid={myDid} now={now} trackers={trackers} participations={participations} />
+            <GroupChallenge key={c.uri} challenge={c} myDid={myDid} now={now} trackers={trackers} participations={participations} onBoard={onBoard} merged={!!mergedWords} />
           ))}
         </ul>
         {group.challengesPartial && (
-          <ReadFailed onRetry={onRetry} offline="Its challenges need a connection." className={s.line}>
-            {partialChallengesWords()}
+          <ReadFailed onRetry={mergedWords ? retryAll : onRetry} offline="Its challenges need a connection." className={s.line}>
+            {mergedWords || partialChallengesWords()}
           </ReadFailed>
         )}
       </>

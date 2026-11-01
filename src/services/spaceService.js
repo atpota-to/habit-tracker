@@ -98,8 +98,12 @@ export function resetSupportCache(did = null) {
  *   'env-off'      this app's server hasn't turned spaces on
  *   'not-granted'  it has, but this session's grant predates that: sign out
  *                  and back in
+ * Null too when the backend couldn't read the granted scope
+ * (`scopeUnknown`): that is no reason, only nothing known (probeSupport then
+ * says so, rather than 'not-granted').
  */
 export function capabilityReason(caps = {}) {
+  if (caps.scopeUnknown === true) return null
   if (caps.spacesRefused) return 'refused'
   if (caps.spaces === true) return null
   return caps.spacesEnv === true ? 'not-granted' : 'env-off'
@@ -118,6 +122,11 @@ export function capabilityReason(caps = {}) {
  * (404, 501, MethodNotImplemented: the host doesn't serve them; asked again
  * after a day), 'scope' (the PDS said the grant doesn't cover it: sign out
  * and back in), or null (no answer: offline, a 5xx; never cached).
+ *
+ * A session whose granted scope the backend couldn't read
+ * (`capabilities.scopeUnknown`, with nothing known before it) knows no
+ * types to probe: it answers what this device last learned (the cached
+ * answer), else null, nothing known, and probes and caches nothing.
  */
 export async function probeSupport(oauthClient, { force = false, did = null } = {}) {
   const me = did || oauthClient?.session?.did || oauthClient?.userDid || null
@@ -130,6 +139,7 @@ export async function probeSupport(oauthClient, { force = false, did = null } = 
     const cached = readCachedSupport(me)
     if (cached) return { supported: cached.v === true, reason: cached.v === true ? null : cached.reason }
   }
+  if (caps.scopeUnknown === true) return { supported: false, reason: null }
 
   const types = caps.spaceTypes || {}
   const probe =
@@ -482,19 +492,41 @@ export async function listSpaceRecords(agent, space, did, collection) {
   return out
 }
 
+// The alpha's own answers that close a space to you, as this app's closed
+// codes (the backend's credentialRefusal maps them the same way):
+// SpaceDeleted, a tombstoned space; AppNotAuthorized and
+// InvalidClientAttestation, a space that admits only certain apps. Its
+// SpaceNotFound names no code: the alpha tells a refused reader that too, so
+// it may be "not a member" or "not there".
+const ALPHA_CLOSED_CODES = { SpaceDeleted: 'deleted', AppNotAuthorized: 'app-refused', InvalidClientAttestation: 'app-refused' }
+
+/**
+ * The closed code (constants/spaces.js#CLOSED_SPACE_CODES) a failed read of
+ * your own records in a space names, or null: a refusal's own code, or the
+ * alpha's answer for it (ALPHA_CLOSED_CODES). Null for SpaceNotFound, which
+ * doesn't say which, and for every failure for now.
+ */
+export function spaceReadClosedCode(err) {
+  if (!err) return null
+  const raw = err.code === 'SpaceRefused' ? err.refused : err.refused || err.code || err.error
+  const code = ALPHA_CLOSED_CODES[raw] || ALPHA_CLOSED_CODES[err.error] || raw
+  return code && CLOSED_SPACE_CODES.has(code) ? code : null
+}
+
 /**
  * How sure a failed read of your own records in a space is (loadSpaceBundle's
  * `failedWhy`): 'definite' when the space itself said no for good, a refusal
- * that closes it to you (constants/spaces.js#CLOSED_SPACE_CODES) or the
- * alpha's SpaceNotFound; 'transient' for everything else (a 5xx, a 408 or
- * 429, no network, a timeout, a sign-in that doesn't cover it, a host that
- * doesn't serve spaces right now, a refusal code this build doesn't know).
- * A 'transient' failure says nothing about what is there.
+ * that closes it to you (spaceReadClosedCode: one of
+ * constants/spaces.js#CLOSED_SPACE_CODES, or the alpha's SpaceDeleted or
+ * AppNotAuthorized) or the alpha's SpaceNotFound; 'transient' for everything
+ * else (a 5xx, a 408 or 429, no network, a timeout, a sign-in that doesn't
+ * cover it, a host that doesn't serve spaces right now, a refusal code this
+ * build doesn't know). A 'transient' failure says nothing about what is
+ * there.
  */
 export function spaceReadFailureKind(err) {
   if (!err) return 'transient'
-  const code = err.code === 'SpaceRefused' ? err.refused : err.refused || err.code
-  if (code && CLOSED_SPACE_CODES.has(code)) return 'definite'
+  if (spaceReadClosedCode(err)) return 'definite'
   if (err.code === 'SpaceNotFound' || err.error === 'SpaceNotFound') return 'definite'
   if (err.status === 404 && /space not found/i.test(String(err.message || ''))) return 'definite'
   return 'transient'
@@ -770,7 +802,11 @@ export async function loadSpaceFolders(agent, did, space) {
  * named in `failed` (NSIDs), with how sure that failure is in `failedWhy`
  * ({ [collection]: 'definite' | 'transient' }, spaceReadFailureKind), so the
  * caller can keep what it already holds for it and never read a blip as
- * "this record was deleted". A collection whose listing stopped before its
+ * "this record was deleted". A 'definite' failure that named the code
+ * closing the space to you (spaceReadClosedCode: 'deleted', 'app-refused',
+ * a refusal's own) has it in `failedCode` ({ [collection]: code }), so the
+ * caller needn't ask the backend which it was; one that didn't (the alpha's
+ * SpaceNotFound) isn't there. A collection whose listing stopped before its
  * end (listSpaceRecords' `truncated`) is named in `truncated`: its records
  * here are what was read, not all there are. A personal space holds no
  * challenges or participants (its type doesn't declare them), so those
@@ -781,6 +817,7 @@ export async function loadSpaceBundle(agent, did, space) {
   const group = !!groupKindOf(space)
   const asked = [...TRACKER_SUBSTRATES.map((s) => C[s]), C.entry, C.folder, ...(group ? [C.challenge, C.challengeParticipant] : [])]
   const why = {}
+  const codes = {}
   const cut = new Set()
   const rowsOf = async (collection) => {
     try {
@@ -789,6 +826,8 @@ export async function loadSpaceBundle(agent, did, space) {
       return rows
     } catch (e) {
       why[collection] = spaceReadFailureKind(e)
+      const code = spaceReadClosedCode(e)
+      if (code) codes[collection] = code
       return []
     }
   }
@@ -809,9 +848,14 @@ export async function loadSpaceBundle(agent, did, space) {
     participations: plainOf(participantRows, space),
     failed,
     failedWhy: Object.fromEntries(failed.map((c) => [c, why[c]])),
+    failedCode: Object.fromEntries(failed.filter((c) => codes[c]).map((c) => [c, codes[c]])),
     truncated: asked.filter((c) => cut.has(c)),
   }
 }
+
+// The most DIDs one /spaces/read may name (the backend's MAX_DIDS, in
+// backend/lib/spaces.js#validateReadRequest; it refuses a longer list).
+export const SPACE_READ_MAX_DIDS = 500
 
 /**
  * A group challenge's whole field: every writer's participant record, the
@@ -822,6 +866,17 @@ export async function loadSpaceBundle(agent, did, space) {
  * leaderboards has nothing to index: the standings have to be assembled from
  * the member repos directly, which is what the backend credential path does.
  *
+ * Two reads through the backend (FE5), so a big group's board doesn't pull
+ * every member's every entry: the participant records first (one collection,
+ * every member: one round trip), then the entries and trackers of that
+ * substrate only from the members who count with a tracker of it (the
+ * participants' DIDs, `dids`: a second round trip, and only when anyone
+ * does). In the backend that is one listing per member, then two per
+ * participant, where one read of the three collections was three per
+ * member. More than SPACE_READ_MAX_DIDS participants: the second read asks
+ * for every member, as before. Either read partial or cut short makes the
+ * field so; a refusal or a failure of either throws.
+ *
  * An entry counts only for a tracker in its own writer's repo (the record's
  * `did` is the tracker URI's author), as the public board's SQL has
  * `e.did = p.did`: a member can't log onto someone else's tracker. The
@@ -829,21 +884,30 @@ export async function loadSpaceBundle(agent, did, space) {
  */
 export async function loadSpaceChallengeField(oauthClient, space, substrate) {
   const trackerCollection = TRACKER_COLLECTIONS[substrate]
-  const collections = [
-    TRACKER_COLLECTIONS.challengeParticipant,
-    TRACKER_COLLECTIONS.entry,
-    ...(trackerCollection ? [trackerCollection] : []),
-  ]
-  const out = await readAcrossMembers(oauthClient, space, collections)
-  const records = (out?.records || []).filter((r) => r && typeof r.did === 'string' && r.value)
+  const PART = TRACKER_COLLECTIONS.challengeParticipant
+  const ENTRY = TRACKER_COLLECTIONS.entry
+  const real = (r) => r && typeof r.did === 'string' && r.value
+  const first = await readAcrossMembers(oauthClient, space, [PART])
+  const participants = (first?.records || []).filter((r) => real(r) && r.collection === PART)
+  // Who counts with a tracker of this substrate of their own in this space:
+  // only their entries and trackers can score (utils/spacesView.js#fieldPlaces).
+  const counted = new Set()
+  for (const p of participants) {
+    const at = typeof p.value?.tracker === 'string' ? parseSpaceUri(p.value.tracker) : null
+    if (trackerCollection && at && at.spaceUri === space && at.did === p.did && at.collection === trackerCollection) counted.add(p.did)
+  }
+  const dids = [...counted].sort()
+  const second = dids.length
+    ? await readAcrossMembers(oauthClient, space, [ENTRY, trackerCollection], dids.length <= SPACE_READ_MAX_DIDS ? { dids } : {})
+    : null
+  const records = (second?.records || []).filter((r) => real(r) && counted.has(r.did))
 
-  const participants = records.filter((r) => r.collection === TRACKER_COLLECTIONS.challengeParticipant)
   // A tracker only under its own author's URI (the backend builds the URI
   // from the writer's DID; a mismatch is a record that isn't what it says).
   const trackers = records.filter((r) => r.collection === trackerCollection && parseSpaceUri(r.uri)?.did === r.did)
   const entriesByTracker = {}
   for (const r of records) {
-    if (r.collection !== TRACKER_COLLECTIONS.entry) continue
+    if (r.collection !== ENTRY) continue
     const t = r.value?.tracker
     if (typeof t !== 'string') continue
     const owner = parseSpaceUri(t)
@@ -852,5 +916,12 @@ export async function loadSpaceChallengeField(oauthClient, space, substrate) {
   }
   for (const t of Object.keys(entriesByTracker)) entriesByTracker[t].sort(byEntryTime)
 
-  return { participants, trackers, entriesByTracker, partial: !!out?.partial, truncated: !!out?.truncated, writers: out?.writers || [] }
+  return {
+    participants,
+    trackers,
+    entriesByTracker,
+    partial: !!first?.partial || !!second?.partial,
+    truncated: !!first?.truncated || !!second?.truncated,
+    writers: first?.writers || [],
+  }
 }

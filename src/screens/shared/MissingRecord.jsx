@@ -15,8 +15,11 @@
 // the server turned down for good (the store's `refused`): an error, with the
 // caller's action; useRefusedCard claims it, so the dropped-write toast
 // doesn't say it again, and takes down the toast that said it was made.
-// 'failed', 'offline' and 'refused' replace what was on screen, so they are
-// announced; 'gone' is too when `live` says so (it follows a loading state).
+// 'unread' is one in a space this session doesn't read at all
+// (tracker/OwnSpaceRecord.jsx): plain words, the caller's action.
+// 'failed', 'offline', 'refused' and 'unread' replace what was on screen, so
+// they are announced; 'gone' is too when `live` says so (it follows a
+// loading state).
 // When a Try again that held focus is replaced by what the retry brought (the
 // record, or an answer without it), focus moves to the screen's heading
 // rather than falling to the page.
@@ -100,7 +103,7 @@ export function TryAgainButton({ size, variant = 'secondary', onRetry, busy: bus
 }
 
 /**
- * @param {{ why: 'failed'|'offline'|'gone'|'refused', title: string, action?: React.ReactNode,
+ * @param {{ why: 'failed'|'offline'|'gone'|'refused'|'unread', title: string, action?: React.ReactNode,
  *   onRetry?: Function, busy?: boolean, live?: boolean, className?: string, children?: React.ReactNode }} props
  *   `action` is a way on (to your trackers, New tracker); 'failed' puts Try again before it.
  */

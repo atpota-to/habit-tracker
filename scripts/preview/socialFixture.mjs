@@ -50,9 +50,11 @@
 // Alex's own repo gains three records under --social only (`own`): the like on
 // Mira's Run and Bluesky follows of Priya and Ben (DD5's "You follow them on
 // Bluesky"). A like is 2 XP; the AppView's level for Alex leaves that one like
-// out (`levelsExempt`) so D16 still reads 340 XP to 10, while the local
-// derivation (shown offline) counts it. Every other figure of Alex's is the
-// default fixture's.
+// out (`levelsExempt`: 4,160, D16's figure, which the leaderboard reads),
+// while this device's own count has it (4,162). You and Achievements show
+// the higher of the two (hooks/useLeveling.js#levelShown), so under --social
+// they read 4,162 XP, 338 to 10, online too (README "Known gaps"). Every other
+// figure of Alex's is the default fixture's.
 //
 // Nothing is dated after `now`: a record whose createdAt (or a session's
 // endedAt, an occurrence's finishedAt) is later is left out, and so is what

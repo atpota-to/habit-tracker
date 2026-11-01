@@ -79,6 +79,15 @@ export const CALLBACK_EXTRA_PARAMS = ['error_description']
  *                   lets the app manage every space you own, in any app
  *   groupHosts      the configured group hosts' names ("opensocial.fyi"),
  *                   for the words that say which host a lookup asks
+ *   scopeUnknown    true only when the backend couldn't read the granted
+ *                   scope (its own `scopeUnknown`: no OAuth session
+ *                   restored, a token set it couldn't read). Then nothing
+ *                   the scope decides is known: `spaces` and each type read
+ *                   false here, but it is no "no space grant"
+ *                   (spaceService#capabilityReason is null for it, and
+ *                   spaceStore#spaceTypeCovered lets the host say). The
+ *                   client keeps what it already knew instead
+ *                   (BackendOAuthClient#_applySession) and never caches it.
  */
 export function normalizeCapabilities(raw) {
   const c = raw && typeof raw === 'object' ? raw : {}
@@ -97,6 +106,7 @@ export function normalizeCapabilities(raw) {
     groups: c.groups === true && (t ? t.hostedGroup === true : false),
     spacesWildcard: c.spacesWildcard === true,
     groupHosts: Array.isArray(c.groupHosts) ? c.groupHosts.filter((h) => typeof h === 'string' && /^[a-z0-9.-]+$/i.test(h)).slice(0, 8) : [],
+    ...(c.scopeUnknown === true ? { scopeUnknown: true } : {}),
   }
 }
 
@@ -261,6 +271,10 @@ export class BackendOAuthClient {
     // the backend sent one: screens/auth/authWords.js#signInErrorWords reads both.
     this.authErrorDescription = null
     this.capabilities = normalizeCapabilities(null)
+    // The DID whose capabilities a /oauth/session answer confirmed in this
+    // client (not the cached copy an offline launch shows), so an answer
+    // that couldn't read the scope keeps them (_applySession).
+    this._capsConfirmedFor = null
     this.offline = false
     this.needsSignIn = false
     this.signInReason = null // 'expired' | 'reauth' | null
@@ -329,9 +343,12 @@ export class BackendOAuthClient {
       return null
     }
   }
+  // Never an answer that couldn't read the scope: the copy keeps the
+  // capabilities it last had (none, if it had none).
   _writeProfile(did) {
     try {
-      localStorage.setItem(PROFILE_PREFIX + did, JSON.stringify({ session: this.session, capabilities: this.capabilities }))
+      const caps = this.capabilities?.scopeUnknown ? this._readProfile(did)?.capabilities : this.capabilities
+      localStorage.setItem(PROFILE_PREFIX + did, JSON.stringify({ session: this.session, ...(caps && !caps.scopeUnknown ? { capabilities: caps } : {}) }))
     } catch {}
   }
   _clearProfile(did) {
@@ -360,8 +377,11 @@ export class BackendOAuthClient {
     // What the backend deployment and this session can do with spaces
     // (normalizeCapabilities): `spaces` is false unless the scope this
     // session was GRANTED holds a space: grant, so the UI can hide the Spaces
-    // surfaces rather than offer calls that must fail on scope.
-    this.capabilities = normalizeCapabilities(data.capabilities)
+    // surfaces rather than offer calls that must fail on scope. An answer
+    // that couldn't read the scope (`scopeUnknown`) says nothing new: the
+    // capabilities this client already confirmed for this account stand,
+    // else the cached profile's, else that unknown answer (never cached).
+    this.capabilities = this._capabilitiesFrom(data.capabilities, u.did)
     this.session = {
       did: u.did,
       sub: u.did,
@@ -376,6 +396,20 @@ export class BackendOAuthClient {
     this.signInReason = data.oauthSessionMissing ? 'reauth' : null
     this._writeProfile(u.did)
     if (!this.agent) this.agent = this._buildAgent()
+  }
+
+  // The capabilities a /oauth/session answer leaves this client with (see
+  // _applySession), noting a known answer as confirmed for `did`.
+  _capabilitiesFrom(raw, did) {
+    const answer = normalizeCapabilities(raw)
+    if (!answer.scopeUnknown) {
+      this._capsConfirmedFor = did || null
+      return answer
+    }
+    if (did && this._capsConfirmedFor === did && !this.capabilities?.scopeUnknown) return this.capabilities
+    const cached = this._readProfile(did)?.capabilities
+    if (cached && typeof cached === 'object' && cached.scopeUnknown !== true) return normalizeCapabilities(cached)
+    return answer
   }
 
   // GET /oauth/session with a timeout. Resolves { res, data } or throws (network
@@ -600,6 +634,7 @@ export class BackendOAuthClient {
     this.session = null
     this.agent = null
     this.capabilities = normalizeCapabilities(null)
+    this._capsConfirmedFor = null
     this.offline = false
     this.needsSignIn = false
     this.signInReason = null

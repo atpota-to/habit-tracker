@@ -324,12 +324,14 @@ export function allSpaceUris() {
 
 /**
  * Does this session's sign-in cover this space type? Unknown (no account
- * here yet, or a backend that names no types): yes, and the PDS says. The
- * tracker store's drain asks before this store has the session, at boot,
- * and must not hold a write for a grant it simply hasn't read yet.
+ * here yet, a backend that names no types, or one that couldn't read the
+ * granted scope: `scopeUnknown`): yes, and the PDS says. The tracker
+ * store's drain asks before this store has the session, at boot, and must
+ * not hold a write for a grant it simply hasn't read yet.
  */
 export function spaceTypeCovered(type) {
   if (!did || state.status === 'idle') return true
+  if (state.capabilities?.scopeUnknown === true) return true
   const t = state.capabilities?.spaceTypes
   if (!t) return true
   if (type === SPACE_TYPES.personal) return t.personal !== false

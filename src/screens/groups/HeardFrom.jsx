@@ -4,7 +4,9 @@
 // then the others by name), and under them the one line that says someone
 // may be missing, with Try again (partialBoardWords, the same words on both
 // pages). Never a place, a lead or a total over everyone (architecture rule
-// 9: a partial read is never read as everyone).
+// 9: a partial read is never read as everyone). `line` false leaves that
+// line to the page, when one line already says it for the page (a group's
+// page whose challenges list came back in part too: GroupPage.jsx).
 //
 //   <HeardFrom rows={heardFromRows(ranked, v, { hrefFor })} unit="km" onRetry={board.retry} busy={board.loading} />
 import { Link } from 'react-router-dom'
@@ -12,7 +14,7 @@ import { Avatar, List, ListRow } from '../../ui'
 import { partialBoardWords } from '../../utils/spacesView.js'
 import ReadFailed from '../friends/ReadFailed.jsx'
 
-export default function HeardFrom({ rows = [], unit = '', compact = false, label = 'Figures so far', color, onRetry, busy = false, children, lineClassName, className }) {
+export default function HeardFrom({ rows = [], unit = '', compact = false, label = 'Figures so far', color, onRetry, busy = false, children, lineClassName, className, line = true }) {
   return (
     <>
       {/* Nobody heard from yet: only the line (an empty list would say nothing). */}
@@ -43,9 +45,11 @@ export default function HeardFrom({ rows = [], unit = '', compact = false, label
         </div>
       )}
       {children}
-      <ReadFailed onRetry={onRetry} busy={busy} className={lineClassName}>
-        {partialBoardWords()}
-      </ReadFailed>
+      {line && (
+        <ReadFailed onRetry={onRetry} busy={busy} className={lineClassName}>
+          {partialBoardWords()}
+        </ReadFailed>
+      )}
     </>
   )
 }

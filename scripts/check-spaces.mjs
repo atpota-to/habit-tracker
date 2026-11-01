@@ -36,6 +36,14 @@
  *     defensively, a failed sign-in's description on the way back;
  *   - a group board as Standings rows against the preview fixture, and a
  *     member scored only from their own tracker and entries (space-board-1);
+ *     the field read in two narrow reads, participants first, then entries
+ *     and trackers only from those who count with their own (FE5, D5);
+ *   - a failed read of your own records naming the code that closes the
+ *     space (failedCode, D6); a session answer that couldn't read the
+ *     granted scope kept as unknown, never "not granted" (FE1, D4);
+ *   - a challenge link into a group not opened yet stays unread (D1), and
+ *     an account where spaces don't work never asks to open a group link
+ *     (D7);
  *   - the tracker store: one load at a cold start with spaces (space-1),
  *     the space lane (a held space op never blocks public ones, and a host
  *     without spaces holds it too), the held words, and a write into a
@@ -201,10 +209,11 @@ group('the gates, in plain words', () => {
       ok(/Sign out and back in/.test(g.after || ''), `${reason}: ${g.after}`)
     }
   })
-  check('refused: the sign-in server, and no sign-in advice (it would refuse again)', () => {
+  check('refused: the sign-in server; signing in again only once it allows them (FE2: a way back)', () => {
     const g = keep(V.spaceGate({ status: 'unsupported', reason: 'refused' }))
-    eq([g.reason, g.canRecheck, g.after], ['refused', false, undefined])
+    eq([g.reason, g.canRecheck], ['refused', false])
     ok(/sign-in server doesn’t allow this yet/.test(g.line), g.line)
+    ok(/^Once it does, sign out and back in/.test(g.after || ''), `the way back waits on the server, never “sign in again” alone: ${g.after}`)
   })
   check('pds: the account’s server, and a check may change it', () => {
     const g = keep(V.spaceGate({ status: 'unsupported', supported: false, reason: 'pds' }))
@@ -564,6 +573,10 @@ const BOARD = {}
     rec('did:plc:alice', PART, 'pa', { challenge: CH, tracker: TA, displayName: 'Alice', createdAt: '2026-10-01T00:00:00Z' }),
     rec('did:plc:mal', PART, 'pm', { challenge: CH, tracker: TA, displayName: 'Alice', createdAt: '2026-10-02T00:00:00Z' }),
     rec('did:plc:mal', PART, 'pm2', { challenge: CH, tracker: TA, displayName: 'Alice', createdAt: '2026-10-01T00:00:00Z' }),
+    // In another challenge Mallory counts with her own tracker, so her
+    // records are read (FE5 reads only those who count with a tracker of
+    // their own) and the checks below see the forged ones too.
+    rec('did:plc:mal', PART, 'pm3', { challenge: `${SP}/did:plc:owner/to.atpota.tracker.challenge/c2`, tracker: TM, createdAt: '2026-10-03T00:00:00Z' }),
   ]
   const client = { readSpace: async () => ({ space: SP, records, writers: ['did:plc:alice', 'did:plc:mal'], partial: false, truncated: false, failures: [] }) }
   BOARD.field = await svc.loadSpaceChallengeField(client, SP, 'number')
@@ -571,6 +584,112 @@ const BOARD = {}
   BOARD.TA = TA
   BOARD.skipped = V.fieldPlaces(BOARD.field, { space: SP, challengeUri: CH, skip: 'did:plc:alice' })
 }
+
+// FE5 (D5): the field in two narrow reads, the participants first, then
+// entries and trackers only from those who count with one of their own.
+const FIELD = {}
+{
+  const SP = 'at://did:plc:owner/space/to.atpota.tracker.group/3kgrp2'
+  const NUM = TRACKER_COLLECTIONS.number
+  const TIME = TRACKER_COLLECTIONS.time
+  const ENT = TRACKER_COLLECTIONS.entry
+  const PART = TRACKER_COLLECTIONS.challengeParticipant
+  const CH = `${SP}/did:plc:owner/to.atpota.tracker.challenge/c1`
+  const rec = (did, collection, rkey, value) => ({ uri: `${SP}/${did}/${collection}/${rkey}`, did, collection, rkey, value })
+  const TA = `${SP}/did:plc:alice/${NUM}/ta`
+  const TC = `${SP}/did:plc:carol/${NUM}/tc`
+  const all = [
+    rec('did:plc:alice', PART, 'pa', { challenge: CH, tracker: TA, createdAt: '2026-10-01T00:00:00Z' }),
+    // Bob counts with a time tracker (another substrate's board), Dan names Alice's.
+    rec('did:plc:bob', PART, 'pb', { challenge: CH, tracker: `${SP}/did:plc:bob/${TIME}/tb`, createdAt: '2026-10-01T00:00:00Z' }),
+    rec('did:plc:dan', PART, 'pd', { challenge: CH, tracker: TA, createdAt: '2026-10-01T00:00:00Z' }),
+    rec('did:plc:alice', NUM, 'ta', { name: 'Km', inputMethod: 'value', scale: 0 }),
+    rec('did:plc:alice', ENT, 'e1', { tracker: TA, date: '2026-10-10', value: 10, createdAt: '2026-10-10T08:00:00Z' }),
+    // Carol logs in the group but is in no challenge.
+    rec('did:plc:carol', NUM, 'tc', { name: 'Km', inputMethod: 'value', scale: 0 }),
+    rec('did:plc:carol', ENT, 'e9', { tracker: TC, date: '2026-10-10', value: 99, createdAt: '2026-10-10T08:00:00Z' }),
+  ]
+  const writers = ['did:plc:alice', 'did:plc:bob', 'did:plc:carol', 'did:plc:dan']
+  const fakeRead = (records, calls, extra = () => ({})) => ({
+    readSpace: async (space, collections, opts = {}) => {
+      calls.push([collections.join(','), opts.dids || null])
+      const want = new Set(collections)
+      const who = opts.dids ? new Set(opts.dids) : null
+      return { space, records: records.filter((r) => want.has(r.collection) && (!who || who.has(r.did))), writers, partial: false, truncated: false, failures: [], ...extra(calls.length, collections) }
+    },
+  })
+  FIELD.calls = []
+  FIELD.field = await svc.loadSpaceChallengeField(fakeRead(all, FIELD.calls), SP, 'number')
+  FIELD.places = V.fieldPlaces(FIELD.field, { space: SP, challengeUri: CH })
+  // Nobody counts with a number tracker: one read, no second.
+  FIELD.noneCalls = []
+  FIELD.none = await svc.loadSpaceChallengeField(fakeRead(all.filter((r) => r.did !== 'did:plc:alice'), FIELD.noneCalls), SP, 'number')
+  // A first read in part (a member's server didn't answer): the field is too.
+  FIELD.partCalls = []
+  FIELD.part = await svc.loadSpaceChallengeField(fakeRead(all, FIELD.partCalls, (n) => (n === 1 ? { partial: true, failures: [{ did: 'did:plc:bob', code: 'timeout' }] } : {})), SP, 'number')
+  // The second read cut short: so is the field.
+  FIELD.cutCalls = []
+  FIELD.cut = await svc.loadSpaceChallengeField(fakeRead(all, FIELD.cutCalls, (n) => (n === 2 ? { partial: true, truncated: true } : {})), SP, 'number')
+  // More participants than one read may name: the second read asks for everyone.
+  const many = Array.from({ length: svc.SPACE_READ_MAX_DIDS + 1 }, (_, i) => {
+    const d = `did:plc:m${i}`
+    return rec(d, PART, `p${i}`, { challenge: CH, tracker: `${SP}/${d}/${NUM}/t${i}`, createdAt: '2026-10-01T00:00:00Z' })
+  })
+  FIELD.manyCalls = []
+  await svc.loadSpaceChallengeField(fakeRead(many, FIELD.manyCalls), SP, 'number')
+  // A refusal of the second read is a refusal of the board.
+  FIELD.refused = await svc
+    .loadSpaceChallengeField(
+      {
+        readSpace: async (space, c) => {
+          if (c.length === 1) return { space, records: all, writers, partial: false }
+          throw Object.assign(new Error('Space read refused'), { code: 'SpaceRefused', refused: 'not-member', status: 200 })
+        },
+      },
+      SP,
+      'number',
+    )
+    .then(() => 'read', (e) => [e.code, e.refused])
+  FIELD.TA = TA
+}
+
+group('a group board in two narrow reads (FE5, D5)', () => {
+  const PART = TRACKER_COLLECTIONS.challengeParticipant
+  const ENT = TRACKER_COLLECTIONS.entry
+  const NUM = TRACKER_COLLECTIONS.number
+  check('the participants first, then entries and trackers only from those who count with their own', () =>
+    eq(FIELD.calls, [
+      [PART, null],
+      [`${ENT},${NUM}`, ['did:plc:alice']],
+    ]),
+  )
+  check('what the board needs is all there', () => {
+    eq(FIELD.field.participants.map((p) => p.did).sort(), ['did:plc:alice', 'did:plc:bob', 'did:plc:dan'])
+    eq(FIELD.field.trackers.map((t) => t.rkey), ['ta'])
+    eq((FIELD.field.entriesByTracker[FIELD.TA] || []).map((e) => e.value.value), [10])
+    eq(
+      FIELD.places.map((p) => [p.did, p.tracker ? p.tracker.rkey : null, p.entries.length]).sort(),
+      [
+        ['did:plc:alice', 'ta', 1],
+        ['did:plc:bob', null, 0],
+        ['did:plc:dan', null, 0],
+      ],
+    )
+  })
+  check('nobody counts with one: one read, no entries pulled', () => {
+    eq(FIELD.noneCalls, [[PART, null]])
+    eq([FIELD.none.trackers, FIELD.none.entriesByTracker, FIELD.none.partial], [[], {}, false])
+  })
+  check('either read in part or cut short makes the field so', () => {
+    eq([FIELD.part.partial, FIELD.part.truncated, FIELD.partCalls.length], [true, false, 2])
+    eq([FIELD.cut.partial, FIELD.cut.truncated], [true, true])
+  })
+  check('past SPACE_READ_MAX_DIDS participants the second read names no one (the backend refuses a longer list)', () => {
+    eq(FIELD.manyCalls.map((c) => c[1] === null), [true, true])
+    eq(svc.SPACE_READ_MAX_DIDS, 500)
+  })
+  check('a refusal of the second read is the board’s refusal, never an empty board', () => eq(FIELD.refused, ['SpaceRefused', 'not-member']))
+})
 
 group('a member is scored only from their own (space-board-1)', () => {
   check('an entry counts only on its own writer’s tracker', () => eq((BOARD.field.entriesByTracker[BOARD.TA] || []).map((e) => e.did), ['did:plc:alice']))
@@ -1112,6 +1231,27 @@ const exp = (mod, name) => (typeof mod?.[name] === 'function' ? mod[name] : () =
   }
   const why = await svc.loadSpaceBundle(whyAgent, ME, THEIRS)
   W.why = [why.failed, why.failedWhy, why.truncated]
+  W.whyCode = why.failedCode
+  // D6: the alpha's own answers that name the code closing a space to you.
+  const alphaFailures = {
+    [C.entry]: xrpcError(400, 'SpaceDeleted', 'Space has been deleted'),
+    [C.folder]: xrpcError(403, 'AppNotAuthorized', 'App not authorized'),
+    [C.number]: xrpcError(400, 'SpaceNotFound', 'Space not found'),
+    [C.time]: xrpcError(401, 'InvalidClientAttestation', 'Invalid client attestation'),
+  }
+  const alphaAgent = { com: { atproto: { space: { listRecords: async (p) => {
+    if (alphaFailures[p.collection]) throw alphaFailures[p.collection]
+    return { data: { records: [] } }
+  } } } } }
+  const alpha = await svc.loadSpaceBundle(alphaAgent, ME, THEIRS)
+  W.alphaWhy = [alpha.failedWhy, alpha.failedCode]
+  W.closedCodes = [
+    svc.spaceReadClosedCode(xrpcError(400, 'SpaceNotFound')),
+    svc.spaceReadClosedCode(xrpcError(503, 'Unavailable')),
+    svc.spaceReadClosedCode(refusedAs('deactivated')),
+    svc.spaceReadClosedCode(refusedAs('scope')),
+    svc.spaceReadClosedCode(null),
+  ]
 
   // A /spaces/read answer that names failures is a partial read, whatever
   // the codes; never a refusal.
@@ -1250,6 +1390,13 @@ group('your own records in a space, read whole; why a read failed (I1)', () => {
     })
     eq(W.why[2], [])
   })
+  check('failedCode: the closed code a definite failure named, and only that (D6)', () => {
+    const C = TRACKER_COLLECTIONS
+    eq(W.whyCode, { [C.time]: 'deleted' }, 'a refusal’s own code; SpaceNotFound names none')
+    eq(W.alphaWhy[0], { [C.number]: 'definite', [C.time]: 'definite', [C.entry]: 'definite', [C.folder]: 'definite' })
+    eq(W.alphaWhy[1], { [C.time]: 'app-refused', [C.entry]: 'deleted', [C.folder]: 'app-refused' }, 'the alpha’s SpaceDeleted, AppNotAuthorized and InvalidClientAttestation')
+    eq(W.closedCodes, [null, null, 'deactivated', null, null], 'never for SpaceNotFound, a failure for now, or a code that isn’t a closed one')
+  })
   check('a /spaces/read answer naming failures is partial, whatever their codes, never a refusal', () => {
     eq(W.failureCodes, [
       [true, false, 1],
@@ -1347,6 +1494,53 @@ const O = {}
   O.capsNoHosted = oauth.normalizeCapabilities({ spaces: true, spaceTypes: { personal: true, group: true, hostedGroup: false }, groups: true })
   O.capsHosts = oauth.normalizeCapabilities({ spaces: true, groupHosts: ['opensocial.fyi', 'bad host!', 7] })
   O.trip = oauth.readCallbackQuery('?group=at%3A%2F%2Fx&signin=n1&error=invalid_scope&error_description=Unable+to+retrieve+space+declarations')
+
+  // FE1 (D4): a /oauth/session answer that couldn't read the granted scope
+  // (backend/api/oauth/session.js#buildCapabilities, scopeUnknown).
+  const UNKNOWN = { spaces: null, spaceTypes: { personal: null, group: null, hostedGroup: null }, spacesEnv: true, spacesRefused: false, groups: null, spacesWildcard: null, groupHosts: ['opensocial.fyi'], scopeUnknown: true }
+  const KNOWN = { spaces: true, spaceTypes: { personal: true, group: true, hostedGroup: false }, spacesEnv: true, groups: false }
+  const capsDid = 'did:plc:capsme'
+  const profileKey = `tracker-backend-profile-${capsDid}`
+  const cachedCaps = () => JSON.parse(localStorage.getItem(profileKey) || '{}').capabilities
+  const fresh = () => Object.assign(Object.create(oauth.BackendOAuthClient.prototype), { capabilities: oauth.normalizeCapabilities(null), _capsConfirmedFor: null, agent: {}, _listeners: new Set() })
+  localStorage.removeItem(profileKey)
+  const a = fresh()
+  a._applySession({ user: { did: capsDid }, capabilities: KNOWN })
+  a._applySession({ user: { did: capsDid }, capabilities: UNKNOWN })
+  O.capsKept = [a.capabilities.spaces, a.capabilities.spaceTypes.personal, a.capabilities.scopeUnknown === true, cachedCaps()?.spaces]
+  // A relaunch (a new client) whose answer couldn't read it: the cached profile's.
+  const b = fresh()
+  b._applySession({ user: { did: capsDid }, capabilities: UNKNOWN })
+  O.capsCached = [b.capabilities.spaces, b.capabilities.scopeUnknown === true, cachedCaps()?.spaces]
+  // Another account's confirmed capabilities never stand for this one.
+  const other = fresh()
+  other._applySession({ user: { did: 'did:plc:someoneelse' }, capabilities: KNOWN })
+  localStorage.removeItem(profileKey)
+  other._applySession({ user: { did: capsDid }, capabilities: UNKNOWN })
+  // Nothing known before: the unknown answer, held as unknown, never cached.
+  O.capsUnknown = [other.capabilities.scopeUnknown === true, other.capabilities.spaces, svc.capabilityReason(other.capabilities), cachedCaps() === undefined]
+  O.normalUnknown = [oauth.normalizeCapabilities(UNKNOWN).scopeUnknown, 'scopeUnknown' in oauth.normalizeCapabilities(KNOWN), oauth.normalizeCapabilities(oauth.normalizeCapabilities(UNKNOWN)).scopeUnknown]
+  // probeSupport on it: nothing known, nothing probed, nothing cached.
+  let probed = 0
+  const probeOn = (caps) => ({ agent: { com: { atproto: { space: { listSpaces: async () => (probed++, { data: { spaces: [] } }) } } } }, session: { did: capsDid }, capabilities: caps })
+  svc.resetSupportCache(capsDid)
+  O.probeUnknown = [await svc.probeSupport(probeOn(other.capabilities), { did: capsDid }), probed, localStorage.getItem(`tracker-spaces-support-${capsDid}`)]
+  // What this device last learned still answers.
+  localStorage.setItem(`tracker-spaces-support-${capsDid}`, JSON.stringify({ v: true }))
+  svc.resetSupportCache()
+  localStorage.setItem(`tracker-spaces-support-${capsDid}`, JSON.stringify({ v: true }))
+  O.probeCached = [(await svc.probeSupport(probeOn(other.capabilities), { did: capsDid })).supported, probed]
+  svc.resetSupportCache(capsDid)
+  // A known answer after it is taken as it is.
+  other._applySession({ user: { did: capsDid }, capabilities: { spaces: false, spacesEnv: true } })
+  O.capsThen = [other.capabilities.scopeUnknown === true, svc.capabilityReason(other.capabilities), cachedCaps()?.spacesEnv]
+  // The spaces store on it: no probe, no listing, and no type taken as
+  // uncovered (the host says, as with a backend that names no types).
+  localStorage.removeItem(`tracker-spaces-${capsDid}`)
+  probed = 0
+  await store.initSpaces(probeOn(oauth.normalizeCapabilities(UNKNOWN)), capsDid)
+  O.storeUnknown = [store.getSpaceState().status, store.getSpaceState().reason, store.spaceTypeCovered(SPACE_TYPES.group), store.spaceTypeCovered(SPACE_TYPES.personal), probed]
+  store.resetSpaces()
 }
 
 group('the BFF client', () => {
@@ -1374,6 +1568,18 @@ group('the BFF client', () => {
     eq(O.capsNoHosted.groups, false, 'groups need the hosted grant too')
     eq([O.capsHosts.groupHosts, O.capsNone.groupHosts], [['opensocial.fyi'], []], 'the host names, for the lookup’s words')
   })
+  check('an answer that couldn’t read the scope keeps what this client confirmed, else the cached profile’s, and is never cached (FE1, D4)', () => {
+    eq(O.capsKept, [true, true, false, true], 'confirmed this session: kept, and the cache keeps it')
+    eq(O.capsCached, [true, false, true], 'a relaunch: the cached profile’s')
+    eq(O.capsUnknown, [true, false, null, true], 'nothing known: unknown, no reason, nothing cached')
+    eq(O.normalUnknown, [true, false, true], 'normalizeCapabilities carries the flag only when it is set')
+  })
+  check('probeSupport on an unknown scope: nothing known, never not-granted; nothing probed or cached (FE1, D4)', () => {
+    eq(O.probeUnknown, [{ supported: false, reason: null }, 0, null])
+    eq(O.probeCached, [true, 0], 'what this device last learned still answers')
+    eq(O.capsThen, [false, 'not-granted', true], 'a known answer after it is taken, and cached')
+  })
+  check('the spaces store on an unknown scope: no answer yet, and no type taken as uncovered (D4)', () => eq(O.storeUnknown, ['unsupported', null, true, true, 0]))
   check('a failed sign-in comes back to its own page, its code and description apart', () => {
     eq([O.trip.error, O.trip.description, O.trip.signin, O.trip.search], ['invalid_scope', 'Unable to retrieve space declarations', 'n1', '?group=at%3A%2F%2Fx'])
     eq(authWords.returnPathFor('/friends/groups?group=x&error=e&error_description=d'), '/friends/groups?group=x')
@@ -1510,7 +1716,8 @@ async function bundleHooks() {
   const customAbs = Object.fromEntries(Object.entries(HOOK_STUBS).map(([k, v]) => [path.join(ROOT, k), v]))
   const out = await esbuild.build({
     stdin: {
-      contents: "export * from './useSpaceRecord.js'; export * from './useActivityItem.js'; export * as spaces from '../state/spaceStore.js'; export * as sync from '../state/syncStore.js'; export { __mount, __unmount } from 'react'",
+      contents:
+        "export * from './useSpaceRecord.js'; export * from './useActivityItem.js'; export { readChallenge, readState as challengeReadState } from './useChallengeRecord.js'; export { resetSupportCache } from '../services/spaceService.js'; export * as spaces from '../state/spaceStore.js'; export * as sync from '../state/syncStore.js'; export { __mount, __unmount } from 'react'",
       loader: 'js',
       resolveDir: path.join(ROOT, 'src/hooks'),
       sourcefile: 'check-spaces-hooks.js',
@@ -1626,7 +1833,82 @@ if (esbuild) {
   await settle(100)
   H.entrySlow = [box.value.failed, box.value.cut]
   HB.__unmount()
+
+  // D1: a challenge's link into a group that isn't yours reads nothing and
+  // stays 'unread' (never 'unreachable') until the person says to open it.
+  const STRANGER3 = `at://did:plc:stranger/space/${SPACE_TYPES.group}/3kstranger3`
+  const CHALL = `${STRANGER3}/did:plc:stranger/${TRACKER_COLLECTIONS.challenge}/3kch`
+  reads.length = 0
+  const asked = await HB.readChallenge(CHALL, { oauthClient: hookClient, did: ME })
+  H.challengeAsk = [asked, HB.challengeReadState(CHALL), reads.length]
+  HB.spaces.confirmSpaceLink(STRANGER3)
+  answerFor = (sp) => ({ space: sp, records: [{ uri: CHALL, did: 'did:plc:stranger', collection: TRACKER_COLLECTIONS.challenge, rkey: '3kch', value: { $type: TRACKER_COLLECTIONS.challenge, name: 'Swim 20 km' } }], writers: ['did:plc:stranger'], partial: false })
+  const got = await HB.readChallenge(CHALL, { oauthClient: hookClient, did: ME, force: true })
+  H.challengeOpened = [got?.value?.name || null, HB.challengeReadState(CHALL), reads.filter((sp) => sp === STRANGER3).length]
   HB.spaces.resetSpaces()
+
+  // D7: an account where spaces don't work never asks to open a group link:
+  // it can't be opened here, and nothing is read.
+  const offClient = { ...hookClient, capabilities: { spaces: false, spacesEnv: false } }
+  globalThis.__hookAuth = { oauthClient: offClient, session: { did: ME, handle: 'me.test' } }
+  localStorage.removeItem(`tracker-spaces-${ME}`)
+  await HB.spaces.initSpaces(offClient, ME)
+  await settle(40)
+  reads.length = 0
+  box = HB.__mount(() => HB.useActivityItem(MEMBER, '3kentry', { uri: entryIn(STRANGER) }))
+  await settle(60)
+  H.offEntry = [box.value.confirm, box.value.failed, box.value.refused, box.value.loading, reads.length]
+  box.value.retry()
+  await settle(40)
+  H.offRetry = reads.length
+  box = HB.__mount(() => HB.useSpaceRecord(trackerIn(STRANGER)))
+  await settle(60)
+  H.offTracker = [box.value.status, box.value.reason, reads.length]
+  HB.__unmount()
+  HB.spaces.resetSpaces()
+  // Where the check that says so got no answer, it is no "can't": it didn't
+  // load, nothing asks or is read, and Try again asks the check again.
+  let probes = 0
+  const downClient = {
+    ...hookClient,
+    agent: {
+      com: {
+        atproto: {
+          space: {
+            listSpaces: async () => {
+              probes++
+              throw Object.assign(new Error('Service unavailable'), { status: 503 })
+            },
+          },
+        },
+      },
+    },
+  }
+  globalThis.__hookAuth = { oauthClient: downClient, session: { did: ME, handle: 'me.test' } }
+  localStorage.removeItem(`tracker-spaces-${ME}`)
+  localStorage.removeItem(`tracker-spaces-support-${ME}`)
+  HB.resetSupportCache()
+  await HB.spaces.initSpaces(downClient, ME)
+  await settle(40)
+  H.downState = [HB.spaces.getSpaceState().status, HB.spaces.getSpaceState().reason]
+  reads.length = 0
+  box = HB.__mount(() => HB.useActivityItem(MEMBER, '3kentry', { uri: entryIn(STRANGER) }))
+  await settle(60)
+  H.downEntry = [box.value.confirm, box.value.failed, box.value.refused, reads.length]
+  let before = probes
+  box.value.retry()
+  await settle(60)
+  H.downEntryRetry = [probes - before, reads.length]
+  box = HB.__mount(() => HB.useSpaceRecord(trackerIn(STRANGER)))
+  await settle(60)
+  H.downTracker = [box.value.status, box.value.reason, reads.length]
+  before = probes
+  box.value.retry()
+  await settle(60)
+  H.downTrackerRetry = probes - before
+  HB.__unmount()
+  HB.spaces.resetSpaces()
+  globalThis.__hookAuth = { oauthClient: hookClient, session: { did: ME, handle: 'me.test' } }
 }
 
 group('a record’s link into a group: asked first, then read (F2-5); one entry’s read (F4-5)', () => {
@@ -1655,6 +1937,22 @@ group('a record’s link into a group: asked first, then read (F2-5); one entry�
   check('a listing cut short before the entry for good says cut; a timeout is only a failed read', () => {
     eq(H.entryCut, [true, true, false])
     eq(H.entrySlow, [true, false])
+  })
+  check('a challenge in a group not opened yet reads nothing and stays unread, never unreachable (D1)', () => {
+    eq(H.challengeAsk, [null, 'unread', 0])
+    eq(H.challengeOpened, ['Swim 20 km', 'ready', 1], 'once it is opened, it reads')
+  })
+  check('spaces off for the account: a group link never asks, says it can’t be opened here, reads nothing (D7)', () => {
+    eq(H.offEntry, [false, true, 'unsupported', false, 0], 'an entry: failed, refused unsupported, no confirm')
+    eq(H.offRetry, 0, 'Try again reads nothing')
+    eq(H.offTracker, ['unavailable', 'unsupported', 0], 'a tracker, as before')
+  })
+  check('the spaces check got no answer: no ask, no “can’t”, it didn’t load; Try again asks the check again (D7)', () => {
+    eq(H.downState, ['unsupported', null])
+    eq(H.downEntry, [false, true, null, 0])
+    ok(H.downEntryRetry[0] >= 1 && H.downEntryRetry[1] === 0, `the check is asked again, the group isn’t read (${H.downEntryRetry})`)
+    eq(H.downTracker, ['unavailable', 'error', 0])
+    ok(H.downTrackerRetry >= 1, `a tracker’s Try again asks the check again too (${H.downTrackerRetry})`)
   })
 })
 

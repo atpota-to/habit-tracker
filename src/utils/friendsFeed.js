@@ -39,7 +39,7 @@ import { fieldDisplay } from './dataset.js'
 import { labelOf } from './labels.js'
 import { RESULT_WORD } from './game.js'
 import { readOccurrence } from './checkin.js'
-import { isSpaceUri } from './spaceUri.js'
+import { groupKindOf, isSpaceUri, spaceOfUri } from './spaceUri.js'
 import { canEngage, engagementBlockedReason, FOLLOWS_UNKNOWN, likeCountWithLocal, needsOwnerEdge, needsViewerEdge } from './engagement.js'
 
 /** A person's entries this close together (minutes, same day) share a card. */
@@ -517,6 +517,15 @@ export function cardWords(card, now = new Date()) {
 }
 
 /**
+ * Why an entry in a space can't be liked or replied to, by where it is: a
+ * group is never called a space ('a private group'), your own or someone's
+ * private space is 'a private space'.
+ */
+export function spaceEngageWords(uri) {
+  return groupKindOf(spaceOfUri(uri)) ? 'Likes and replies aren’t available in a private group yet.' : 'Likes and replies aren’t available in a private space yet.'
+}
+
+/**
  * May the viewer like and reply to a card? `{ allowed, reason, needsEdge }`.
  * The lead item's tracker sets the mode (null means everyone). An item in a
  * space, a running clock or a project step has nothing public to answer.
@@ -532,7 +541,7 @@ export function cardWords(card, now = new Date()) {
 export function cardGate(card, { viewerDid = null, follows = () => false, edge = null, own = 'known' } = {}) {
   const lead = card?.lead
   if (!viewerDid || !lead || !lead.uri || lead.live || lead.type === 'milestone') return { allowed: false, reason: '', needsEdge: false }
-  if (isSpaceUri(lead.uri)) return { allowed: false, reason: 'Likes and replies aren’t available in a private space yet.', needsEdge: false }
+  if (isSpaceUri(lead.uri)) return { allowed: false, reason: spaceEngageWords(lead.uri), needsEdge: false }
   const ownerDid = card.actorDid
   const mode = lead.engagement || 'everyone'
   const mine = !!viewerDid && ownerDid === viewerDid
@@ -546,6 +555,17 @@ export function cardGate(card, { viewerDid = null, follows = () => false, edge =
   const waits = !allowed && !!viewerDid && !mine && own !== 'known' && needsViewerEdge(mode) && !follows(ownerDid) && !(mode === 'mutuals' && edge === false)
   if (waits) return { allowed: false, reason: FOLLOWS_UNKNOWN[own] || '', needsEdge }
   return { allowed, reason: allowed ? '' : engagementBlockedReason(mode) || 'Responses are limited here.', needsEdge }
+}
+
+/**
+ * May the Following feed say you follow nobody? Only when the count is an
+ * answer: the store has read your own follows (`followsKnown`,
+ * hooks/useOwnRecords 'known'), or the AppView, seen answering this session
+ * (`live`), listed them. A first load that failed, with the AppView dark
+ * (which answers an empty list), proves nothing (architecture rule 9).
+ */
+export function followsNobody({ scope, followingCount, followsKnown = false, live = false } = {}) {
+  return scope === 'following' && followingCount === 0 && (!!followsKnown || !!live)
 }
 
 /* ==========================================================================

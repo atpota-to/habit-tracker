@@ -796,6 +796,15 @@ check('group kinds: why a group can’t be shown, by its code', () => {
   }
 })
 
+check('the refused gate has a way back: once the sign-in server allows it, a new sign-in (wave 6 U10, FE2)', () => {
+  const g = V.spaceGate({ status: 'unsupported', reason: 'refused' })
+  eq([g.reason, g.canRecheck], ['refused', false], 'nothing a check can change')
+  eq(g.after, 'Once it does, sign out and back in to use them.')
+  plainWords(g.after, 'refused after')
+  // Groups and New group show it after the line, as for the other gates.
+  eq(V.groupRefusedPage('unsupported', g).line, `${g.line} ${g.after}`)
+})
+
 check('group kinds: "unsupported" where private spaces work, or where the check had no answer', () => {
   const ready = V.spaceGate({ supported: true })
   // Spaces work: it's this group, never "your account's server doesn't offer them".
@@ -898,7 +907,9 @@ check('group kinds: one privacy note, its lead for the kind of group', () => {
   eq(V.groupsNoteLead([{ kind: 'own' }]), 'Only members can open a group.')
   eq(V.groupsNoteLead([]), 'Only members can open a group.')
   eq(V.groupsNoteLead([{ kind: 'own' }, { kind: 'hosted' }]), 'Only members can open a group, unless its admins open it to anyone.')
-  eq(V.groupsNoteLead([{ kind: 'own' }], { standings: true }), 'Private groups and their standings are in a private space.')
+  // A group is never called a space (wave 6 U9).
+  eq(V.groupsNoteLead([{ kind: 'own' }], { standings: true }), 'Only members can open a group and see its standings.')
+  ok(!/space/i.test(V.groupsNoteLead([{ kind: 'own' }], { standings: true })), 'the standings lead never says space')
   eq(V.hostedStandingsLead(null), SPACE_COPY.hostedLead)
   eq(V.hostedStandingsLead({ open: true }), SPACE_COPY.hostedOpen, 'opened to anyone: said in place of the lead')
   for (const t of [SPACE_COPY.ownGroupLead, SPACE_COPY.hostedLead, SPACE_COPY.hostedOpen, SPACE_COPY.inviteSend, V.groupsNoteLead([{ kind: 'hosted' }])]) plainWords(t, 'a lead')
@@ -1170,11 +1181,72 @@ check('a record link into a group that isn’t yours asks before reading, on eve
   ok(/<SpaceLinkConfirm name="activity" uri=\{spaceOfUri\(routeUri\)\} back=\{back\} onOpen=\{open\} \/>/.test(ac), 'a check-in in a group asks, and Open it reads (useActivityItem#open)')
   ok(ac.indexOf('confirm && !card') < ac.indexOf('} else if (failed) {'), 'before the “didn’t load” line')
   const ch = read('src/screens/challenge/Challenge.jsx')
-  ok(/const asks = !signedOut && !local && !!space && spaceLinkState\(space, sp\) === 'confirm'/.test(ch), 'a challenge asks while its group isn’t open to read')
+  ok(/const asks = !off && !signedOut && !local && !!space && spaceLinkState\(space, sp\) === 'confirm'/.test(ch), 'a challenge asks while its group isn’t open to read (and spaces work here: wave 6 U6)')
   ok(/confirmSpaceLink\(space\)\s*\n\s*retry\(\)/.test(ch), 'Open it says to, then reads again')
   ok(/if \(asks\) return <SpaceLinkConfirm name="challenge"/.test(ch) && ch.indexOf('if (asks)') < ch.indexOf('if (!challenge) return <Unavailable'), 'before “can’t be reached”')
   const gp = read('src/screens/groups/GroupPage.jsx')
   ok(/status === 'confirm'\) return <SpaceLinkConfirm uri=\{uri\}/.test(gp) && !/function ConfirmPage\(/.test(gp), 'the group page asks with the same page')
+})
+
+check('where private spaces don’t work, a group’s challenge can’t be opened here and never asks to open the group (wave 6 U6)', () => {
+  const pds = V.spaceGate({ status: 'unsupported', reason: 'pds' })
+  eq(V.unreadSpaceWords('challenge', { gate: pds, group: true }), { title: 'This challenge can’t be opened here', line: 'It’s kept in a private group, and private spaces aren’t available on this account.' })
+  const none = V.unreadSpaceWords('challenge', { gate: V.spaceGate({ status: 'unsupported', reason: null }), group: true })
+  eq([none.title, none.recheck], ['Couldn’t check whether groups work here', true], 'the check had no answer: not a no, Check again')
+  eq(V.unreadSpaceWords('challenge', { gate: V.spaceGate({ supported: true }), group: true }), null, 'spaces work: nothing stops the read')
+  eq(V.unreadSpaceWords('challenge', { gate: V.spaceGate({ status: 'checking' }), group: true }), null, 'still checking: nothing said yet')
+  for (const w of [V.unreadSpaceWords('challenge', { gate: pds, group: true }), none]) {
+    plainWords(w.title, 'unread title')
+    plainWords(w.line, 'unread line')
+    ok(!/a private space\b/.test(w.line.replace('private spaces aren’t available', '')), `a group is never called a space: ${w.line}`)
+  }
+  const ch = readFileSync(new URL('../src/screens/challenge/Challenge.jsx', import.meta.url), 'utf8')
+  ok(/const off = gate\?\.state === 'off' \? unreadSpaceWords\('challenge', \{ gate, group: !!groupKindOf\(space\) \}\) : null/.test(ch), 'the challenge page reads the gate')
+  ok(/if \(off\) return <SpacesOff/.test(ch) && ch.indexOf('if (off) return') < ch.indexOf('if (asks) return'), 'and says so before it would ask')
+})
+
+check('a group page says “in part” once when its list and a board both came back in part, and Try again stays ink (wave 6 U7)', () => {
+  eq(V.partialGroupPageWords({ list: true, boards: true }), 'Some members’ servers didn’t answer, so a challenge or someone’s figures may be missing. Places show once they do.')
+  eq(V.partialGroupPageWords({ list: true, boards: false }), null, 'only the list: its own line')
+  eq(V.partialGroupPageWords({ list: false, boards: true }), null, 'only a board: its own line')
+  plainWords(V.partialGroupPageWords({ list: true, boards: true }), 'merged partial line')
+  const read = (f) => readFileSync(new URL(`../${f}`, import.meta.url), 'utf8')
+  const gp = read('src/screens/groups/GroupPage.jsx')
+  ok(/partialGroupPageWords\(\{ list: !!group\.challengesPartial, boards: partialBoards\.size > 0 \}\)/.test(gp), 'the block hears which boards came back in part')
+  ok(/merged=\{!!mergedWords\}/.test(gp) && /line=\{!merged\}/.test(gp), 'a merged page draws no line under each board')
+  ok(/onRetry=\{mergedWords \? retryAll : onRetry\}/.test(gp) && /for \(const uri of partialBoards\) boardRetries\.current\.get\(uri\)\?\.\(\)/.test(gp), 'its one Try again reads the list and every partial board again')
+  ok(/\{line && \(\s*<ReadFailed/.test(read('src/screens/groups/HeardFrom.jsx')), 'HeardFrom leaves the line out when asked')
+  // Try again is ink whatever a caller's class gives the line (Groups.module.css .line is dim).
+  const rf = read('src/screens/friends/ReadFailed.jsx')
+  const css = read('src/screens/friends/ReadFailed.module.css')
+  ok(/className=\{s\.retry\}/.test(rf) && /\.line \.retry \{\s*color: var\(--ink\);/.test(css), 'ReadFailed’s Try again is ink')
+  ok(/color: var\(--dim\)/.test(read('src/screens/groups/Groups.module.css')), '(the line class that dimmed it is still dim for plain notes)')
+})
+
+check('one of your trackers in a space this session doesn’t read is never “gone” (wave 6 U1)', () => {
+  const at = (type, skey) => `at://${PREVIEW_DID}/space/${type}/${skey}/${PREVIEW_DID}/to.atpota.tracker.number/w`
+  const personal = at('to.atpota.tracker.personal', 'self')
+  const crew = at('to.atpota.tracker.group', '3kcrew')
+  const ready = { status: 'ready', supported: true }
+  eq(V.ownSpaceRecordState(personal, ready), null, 'read this session: gone is gone')
+  eq(V.ownSpaceRecordState(`at://${PREVIEW_DID}/to.atpota.tracker.number/w`, { status: 'unsupported', reason: 'pds' }), null, 'not in a space: as the store says')
+  eq(V.ownSpaceRecordState(crew, { status: 'checking' }), 'wait', 'the spaces check is out: wait')
+  eq(V.ownSpaceRecordState(crew, { status: 'idle' }), 'wait')
+  const off = V.ownSpaceRecordState(crew, { status: 'unsupported', reason: 'pds' })
+  eq(off, { title: 'This tracker can’t be opened here', line: 'It’s kept in a private group, and private spaces aren’t available on this account.' }, 'spaces don’t work here')
+  const uncovered = V.ownSpaceRecordState(crew, ready, { covered: false })
+  eq(uncovered, { title: 'This tracker can’t be opened here', line: 'It’s kept in a private group. Sign out and back in to open it.' }, 'this sign-in doesn’t cover that kind of space')
+  eq(V.ownSpaceRecordState(personal, ready, { covered: false }).line, 'It’s kept in your private space. Sign out and back in to open it.', 'your own space')
+  eq(V.ownSpaceRecordState(personal, { status: 'unsupported', reason: 'env-off' }).line, 'It’s kept in your private space, and private spaces aren’t available on this account.')
+  const none = V.ownSpaceRecordState(personal, { status: 'unsupported', reason: null })
+  eq([none.title, none.recheck], ['Couldn’t check whether private spaces work here', true], 'no answer from the check: Check again')
+  const read = (f) => readFileSync(new URL(`../${f}`, import.meta.url), 'utf8')
+  const page = read('src/screens/tracker/Tracker.jsx')
+  ok(/const unread = useOwnSpaceState\(uri, seen === 'gone'\)/.test(page) && /const why = unread === 'wait' \? 'wait' : seen/.test(page), 'the tracker page asks before saying gone')
+  ok(page.indexOf("if (unread && unread !== 'wait') return <Unread") < page.indexOf("if (why !== 'wait') return <Gone"), 'and says it can’t be opened here first')
+  const settings = read('src/screens/tracker/TrackerSettings.jsx')
+  ok(/useOwnSpaceState\(uri, !tracker && mine && seen === 'gone'\)/.test(settings) && /<OwnSpaceRecord words=\{unread\}/.test(settings), 'its settings too')
+  ok(/spaceTypeCovered\(parseSpaceUri\(uri\)\?\.type\)/.test(read('src/screens/tracker/OwnSpaceRecord.jsx')), 'covered is the store’s word on that type')
 })
 
 check('a check-in cut short in a group says it can’t be opened here, Try again kept (wave 5c item 2)', () => {

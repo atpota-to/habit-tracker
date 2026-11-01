@@ -119,6 +119,12 @@ group('journal: photos kept, removed, added, never more than four', () => {
   ok(two.title === 'Delete this entry?' && two.text.startsWith('Its 2 photos go'), `two photos: ${two.text}`)
   for (const t of [one.title, one.text, two.text, J.SPACE_PHOTOS]) plain(t, 'photo copy')
   ok(J.SPACE_PHOTOS.includes('private space'), 'a space says why there are no photos')
+  // By where it is (wave 6 U9): a group is a private group, never a space.
+  ok(J.spacePhotosWords('at://did:plc:x/space/to.atpota.tracker.personal/self') === 'Photos can’t go in your private space yet.', 'your own space')
+  ok(J.spacePhotosWords('at://did:plc:x/space/to.atpota.tracker.group/3kcrew') === 'Photos can’t go in a private group yet.', 'a group this app made')
+  ok(J.spacePhotosWords('at://did:plc:swim/space/to.atpota.tracker.hostedGroup/self') === 'Photos can’t go in a private group yet.', 'a group on a group host')
+  const sheet = readFileSync(new URL('../src/screens/log/LogSheet.jsx', import.meta.url), 'utf8')
+  ok(!/SPACE_PHOTOS/.test(sheet) && (sheet.match(/spacePhotosWords\(spaceOf\(tracker\)\)/g) || []).length === 2, 'the log sheet words both places by the tracker\'s space')
 })
 
 group('journal: what the composer needs, the words to pick', () => {
@@ -219,6 +225,12 @@ group('charts: which trackers, on which board (the sameRepo rule)', () => {
   const why = D.chartRefusal(pulse, pub)
   ok(why.includes('private space') && why.includes('yet') && !why.includes('same space'), `a space tracker is refused with what is true now: ${why}`)
   ok(D.chartRefusal(pulse, { ...pub, space: pulse.space }) === '', 'the same space would do')
+  // A group is never called a space (wave 6 U3); your own is your private space.
+  ok(why === 'Resting pulse is in your private space. Charts of private trackers can’t go on a board yet.', `your own space: ${why}`)
+  const crew = { ...T('number', 'Crew km', { inputMethod: 'value', unit: 'km' }), space: 'at://did:plc:x/space/to.atpota.tracker.group/3kcrew' }
+  ok(D.chartRefusal(crew, pub) === 'Crew km is in a private group. Charts of private trackers can’t go on a board yet.', `a group tracker: ${D.chartRefusal(crew, pub)}`)
+  const hosted = { ...T('number', 'Swim', { inputMethod: 'value' }), space: 'at://did:plc:swim/space/to.atpota.tracker.hostedGroup/self' }
+  ok(D.chartRefusal(hosted, pub).startsWith('Swim is in a private group.'), `a group host's group: ${D.chartRefusal(hosted, pub)}`)
   ok(D.chartRefusal(kitchen, pub).includes('project'), 'a project says why')
   ok(D.chartRefusal(archived, pub).includes('archived'), 'archived says why')
   ok(D.chartRefusal(null, pub) !== '', 'nothing picked')

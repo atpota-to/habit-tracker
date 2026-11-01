@@ -31,3 +31,9 @@
   flex: none;
   margin-top: calc((var(--lh-caption) - 16px) / 2);
 }
+
+/* Try again in ink, as the words are: a caller's class may dim the line
+   (a group page's notes), never the button. */
+.line .retry {
+  color: var(--ink);
+}

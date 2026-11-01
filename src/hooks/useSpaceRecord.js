@@ -23,10 +23,15 @@
 // in a space needs a space credential, which the backend holds: this reads
 // through it (spaceService#readAcrossMembers, the BFF's POST /spaces/read),
 // asking for that one member's repo and that one collection. It doesn't try
-// at all where it can't work: spaces off for this account, someone else's
-// personal space (only its owner is ever in it), offline, or signed out
-// (P6.19: no session holds a credential, and the space store never starts,
-// so it says so at once rather than waiting on it).
+// at all where it can't work: spaces off for this account ('unsupported',
+// checked before the confirm, so a group link never asks 'Open this group?'
+// where nothing could open it), someone else's personal space (only its
+// owner is ever in it), offline, or signed out (P6.19: no session holds a
+// credential, and the space store never starts, so it says so at once
+// rather than waiting on it). Where the space store's check got no answer
+// (not supported, no reason: offline at launch, a server error) that is no
+// "off": it says it couldn't be read ('error'), and `retry()` asks the
+// store to check again (spaceStore#refreshSpaces).
 //
 // What it has read it keeps, as useRemoteRecord does: going offline only
 // stops a read from starting (the page stays as it was), coming back online
@@ -39,7 +44,7 @@
 // so the Try again that asked keeps focus.
 import { useCallback, useEffect, useState } from 'react'
 import { readAcrossMembers } from '../services/spaceService.js'
-import { confirmSpaceLink, spaceLinkState, useSpaces } from '../state/spaceStore.js'
+import { confirmSpaceLink, refreshSpaces, spaceLinkState, useSpaces } from '../state/spaceStore.js'
 import { useSync } from '../state/syncStore.js'
 import { SPACE_TYPES, isAppSpaceType } from '../constants/spaces.js'
 import { parseSpaceUri } from '../utils/spaceUri.js'
@@ -64,7 +69,9 @@ export function useSpaceRecord(uri) {
   if (!p || !p.did || !p.collection || !p.rkey) skip = 'missing'
   else if (signedOut) skip = 'signedout'
   else if (!known) skip = 'wait'
-  else if (!sp.supported || !oauthClient?.readSpace) skip = 'unsupported'
+  // No answer from the spaces check isn't spaces off: 'unknown' (offline,
+  // it waits for the connection, as below).
+  else if (!sp.supported || !oauthClient?.readSpace) skip = sp.reason == null && !!oauthClient?.readSpace ? (online ? 'unknown' : 'offline') : 'unsupported'
   // Another app's kind of space: the backend reads only this app's three.
   else if (!isAppSpaceType(p.type)) skip = 'app-refused'
   else if (p.type === SPACE_TYPES.personal && p.authority !== myDid) skip = 'personal'
@@ -85,7 +92,7 @@ export function useSpaceRecord(uri) {
       return undefined
     }
     if (skip) {
-      setState({ status: skip === 'confirm' ? 'confirm' : 'unavailable', reason: skip, record: null, forUri: uri })
+      setState({ status: skip === 'confirm' ? 'confirm' : 'unavailable', reason: skip === 'unknown' ? 'error' : skip, record: null, forUri: uri })
       return undefined
     }
     let alive = true
@@ -112,7 +119,11 @@ export function useSpaceRecord(uri) {
     // `key` stands for the uri and the reason not to read.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key, oauthClient, nonce])
-  const retry = useCallback(() => setNonce((n) => n + 1), [])
+  const retry = useCallback(() => {
+    // The spaces check didn't answer: ask it again; its answer reads or asks.
+    if (skip === 'unknown') refreshSpaces().catch(() => {})
+    setNonce((n) => n + 1)
+  }, [skip])
   // Said to open it: this session, its group's records are read.
   const open = useCallback(() => {
     if (space) confirmSpaceLink(space)

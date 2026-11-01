@@ -1,6 +1,7 @@
 import { useMemo } from 'react'
-import { useTrackers } from '../state/trackerStore.js'
-import { rowReading, tileModel } from '../utils/boardTiles.js'
+import { spaceOf, useConnectionNote, useTrackers } from '../state/trackerStore.js'
+import { groupRowFor, useSpaces } from '../state/spaceStore.js'
+import { previewNoted, previewReadings } from '../screens/tracker/settings/previewReadings.js'
 import { amountStart, dayEntry, realValue } from '../utils/checkinFlow.js'
 import { dayKey } from '../utils/dates.js'
 import { kindOf, previewTracker } from '../utils/trackerForm.js'
@@ -23,21 +24,30 @@ function cardStart(kind, t, entries, now) {
  * row's line (`boardTiles.rowReading`), the figure the check-in card would
  * open on (a count or an amount; else null) and the tracker itself (its
  * glyph: utils/trackerGlyph.js), of the tracker as Save would
- * leave it, over the entries it already holds. The same figures the board,
- * the list and the check-in show, so the preview never draws a placeholder
- * that reads as one of them.
+ * leave it, over the entries it already holds. The same figures and words
+ * the board, the list and the check-in show (screens/tracker/settings
+ * /previewReadings.js: its group's row, so a group opened to anyone reads
+ * that way, and a connection that isn't counting new ones, which has no
+ * figure), so the preview never draws a placeholder that reads as one of
+ * them.
  * null until the tracker and its draft are known.
  */
 export function useTrackerSettingsPreview(tracker, draft, fields, entries) {
   const { trackers, entriesByTracker } = useTrackers()
+  const sp = useSpaces()
+  const note = useConnectionNote(tracker?.uri)
   return useMemo(() => {
     if (!tracker || !draft) return null
     const t = previewTracker(tracker, draft, fields)
     const now = new Date()
     const ctx = { trackers, entriesByTracker }
     const list = entries || []
-    return { tile: tileModel(t, list, { now, ctx }), subtitle: rowReading(t, list, { now, ctx }), cardValue: cardStart(kindOf(draft), t, list, now), tracker: t }
-  }, [tracker, draft, fields, entries, trackers, entriesByTracker])
+    const space = spaceOf(tracker)
+    const group = space ? groupRowFor(space, sp) : null
+    const noted = previewNoted(note, tracker.value?.connection, t.value?.connection)
+    const { tile, subtitle } = previewReadings(t, list, { now, ctx, group, noted })
+    return { tile, subtitle, cardValue: cardStart(kindOf(draft), t, list, now), tracker: t }
+  }, [tracker, draft, fields, entries, trackers, entriesByTracker, sp, note])
 }
 
 export default useTrackerSettingsPreview

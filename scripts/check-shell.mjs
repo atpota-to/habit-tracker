@@ -773,6 +773,26 @@ await group('the sync words never push a page wider than the screen (item 13)', 
   }
 })
 
+await group('a back row whose words wrap keeps its actions on the first line (wave 6 U5)', async () => {
+  // The held words wrap under the back link (above); Edit and More then sat
+  // centred between the two lines. They keep to the first line, a target
+  // tall, so on one line nothing moves.
+  const { readFileSync } = await import('node:fs')
+  const read = (rel) => readFileSync(path.join(ROOT, rel), 'utf8')
+  const rule = (css, sel) => {
+    const at = css.indexOf(`${sel} {`)
+    return at >= 0 ? css.slice(at, css.indexOf('}', at)) : ''
+  }
+  for (const rel of ['src/ui/PageHeader.module.css', 'src/ui/SolidHero.module.css']) {
+    const css = read(rel)
+    const own = rule(css, '.backRow > .actions')
+    ok(/align-self:\s*flex-start/.test(own) && /min-height:\s*var\(--target\)/.test(own), `${rel}: the back row's actions sit on its first line, a target tall`)
+    ok(/align-items:\s*center/.test(rule(css, '.backRow')) && /min-height:\s*var\(--target\)/.test(rule(css, '.backRow')), `${rel}: one line is as it was`)
+    const actions = rule(css, '\n.actions')
+    ok(/display:\s*flex/.test(actions) && /align-items:\s*center/.test(actions), `${rel}: the actions centre in that line`)
+  }
+})
+
 await group('syncStore · waited', async () => {
   syncStore.setSync({ pending: 0, syncing: false })
   ok(syncStore.getSync().waited === false, 'nothing to sync: not waited')

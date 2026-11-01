@@ -35,7 +35,7 @@ import { getPendingRef, clearPendingRef } from '../services/referralService.js'
 import { spaceOfUri, parseSpaceUri, buildSpaceRecordUri, isSpaceUri, groupKindOf } from '../utils/spaceUri.js'
 import { challengeProgressFor } from '../utils/challenge.js'
 import * as spaceSvc from '../services/spaceService.js'
-import { getSpaceState, allSpaceUris, subscribeSpaces, noteSpaceWrite, isSpaceClosed, spaceHeldCode, spaceWriteState, confirmSpace, spaceTypeCovered, holdSpacesUntil } from './spaceStore.js'
+import { getSpaceState, allSpaceUris, subscribeSpaces, noteSpaceWrite, noteSpaceRead, isSpaceClosed, spaceHeldCode, spaceWriteState, confirmSpace, spaceTypeCovered, holdSpacesUntil } from './spaceStore.js'
 import { groupRefusedWords } from '../utils/spacesView.js'
 import { CLOSED_SPACE_CODES, spaceAcceptsCollection } from '../constants/spaces.js'
 import { ogImageUrl, shareUrl } from '../utils/og.js'
@@ -492,7 +492,7 @@ export function resetTrackers({ forgetSnapshot = false } = {}) {
   _connSyncedAt.clear()
   _timerWaits.clear()
   _timerWantsLoad = false
-  _lastLoadPartial = false
+  _lastPublicPartial = false
   _heldSpaceOps.clear()
   _waitingSpaces.clear()
   _lastSpaceCaps = null
@@ -975,7 +975,7 @@ export async function load({ ahead = null } = {}) {
     dropClearedSince(merged, startedAt)
     appliedLoadSeq = seq
     _appliedSpaceKey = mergedSpaceKey
-    _lastLoadPartial = partial
+    _lastPublicPartial = !publicWhole
     // What this load couldn't read in each space marks the records kept
     // for it (markHeld), and a space whose entries it listed only in part
     // is cut (trimmedDay). Before the marks below are worked out.
@@ -1185,8 +1185,9 @@ let _spaceTrackerReads = new Map()
 // yours (in allSpaceUris; one that leaves the set takes its records with
 // it): a group closed to you still shows what you wrote there, locked, so
 // Delete what I wrote can count it (design.md goal 6, rule 9). They carry
-// the group's closed code (heldCodeFor: the spaces store's word, asked for
-// once when it has none, askClosedCode), else 'unreachable'. A failure for
+// the group's closed code (heldCodeFor: the spaces store's word, noted
+// from the read itself when it named one, noteClosedCode, else asked for
+// when it has none, askClosedCode), else 'unreachable'. A failure for
 // now (a 5xx, a timeout, the network: 'transient') never counts toward it:
 // those collections are held, the load stays partial, and the records kept
 // carry held 'unreachable', however long it lasts. A load with no failure
@@ -1195,16 +1196,34 @@ let _spaceTrackerReads = new Map()
 // read).
 const SPACE_FAIL_LIMIT = 3
 let _spaceFailStreak = new Map()
-// A group whose own-records read was refused for good, where the spaces
-// store has no closed code for it yet (the alpha's SpaceNotFound doesn't
-// say which): its read through the backend, which does (confirmSpace,
-// noting 'not-member', 'deleted', …), asked once per run of such loads.
-// Never for your private space: only a group is ever closed.
-const _closedAsked = new Set()
+// A group whose own-records read was refused for good, where neither the
+// read named the code (the bundle's `failedCode`: the alpha's SpaceDeleted
+// or AppNotAuthorized, noted at once, noteClosedCode) nor the spaces store
+// has one yet (the alpha's SpaceNotFound doesn't say which): its read
+// through the backend, which does (confirmSpace, noting 'not-member',
+// 'deleted', …), asked once per run of such loads while it answers. One
+// that got no answer (offline, a server error, a refusal this build
+// doesn't know: confirmSpace's null) is let go, so the next such load asks
+// again: at most one ask per load, and nothing here starts a load, so it
+// never loops. Never for your private space: only a group is ever closed.
+const _closedAsked = new Map() // space uri -> this run's ask
 function askClosedCode(space) {
   if (!groupKindOf(space) || isSpaceClosed(space) || _closedAsked.has(space)) return
-  _closedAsked.add(space)
-  confirmSpace(space).catch(() => {})
+  const ask = {}
+  _closedAsked.set(space, ask)
+  const letGo = () => {
+    if (_closedAsked.get(space) === ask) _closedAsked.delete(space)
+  }
+  confirmSpace(space).then((code) => {
+    if (code == null) letGo()
+  }, letGo)
+}
+// The closed code a group's own-records read named (D6): noted as a read
+// of the group would note it, so its records take the code and writes into
+// it are refused, with no read through the backend to learn it.
+function noteClosedCode(space, code) {
+  if (!groupKindOf(space) || !CLOSED_SPACE_CODES.has(code) || isSpaceClosed(space) === code) return
+  noteSpaceRead(space, code)
 }
 // Per space, the collections the last applied load didn't read whole (a
 // failure for now, a listing cut at its page cap, a refusal for good, a
@@ -1495,8 +1514,11 @@ async function mergeSpaceData(base, read = null, early = new Map(), startedAt = 
     // Refused for SPACE_FAIL_LIMIT loads in a row: an answer, so the load no
     // longer waits on those collections (it isn't partial for them).
     const settled = streak >= SPACE_FAIL_LIMIT
-    // Which code closed the group, if the spaces store doesn't know yet.
-    if (definite.length) askClosedCode(b.space)
+    // Which code closed the group: the read's own when it named one
+    // (failedCode), else the spaces store's, asked for when it has none.
+    const named = definite.map((c) => b.failedCode?.[c]).find((code) => CLOSED_SPACE_CODES.has(code)) || null
+    if (named) noteClosedCode(b.space, named)
+    else if (definite.length) askClosedCode(b.space)
     else _closedAsked.delete(b.space)
     // Not read whole: kept as the store holds them, a refusal for good too
     // (item 6: never taken as empty while the space is yours).
@@ -3345,14 +3367,28 @@ async function timerPlan(op) {
 // no tracker to put it on. So the op waits (a failure for now: its lane
 // stops and is tried again) while a load runs, and is planned again once
 // one that began after the wait has landed. Still not there then: none,
-// when that load read every tracker (the tracker is gone); otherwise, or
-// once TIMER_WAIT_MS has passed with no load landing, the session is
-// written from the clock's own fields (commitClockFromFields).
+// when that load read the tracker's own place whole (the tracker is gone):
+// the public read for a public tracker, however a space's read went, and
+// that space's read of its collection for one in a space
+// (trackerReadWhole); otherwise, or once TIMER_WAIT_MS has passed with no
+// load landing, the session is written from the clock's own fields
+// (commitClockFromFields).
 const TIMER_WAIT_MS = 60 * 1000
 const _timerWaits = new Map() // op id -> { seq: loadSeq at the wait, at: ms }
 let _timerWantsLoad = false
-// Whether the last applied load came back partial (a read that failed).
-let _lastLoadPartial = false
+// Whether the last applied load's public read came back partial (a read
+// that failed). A space read's failure says nothing of a public tracker:
+// one of those is judged by its own space's read (trackerReadWhole).
+let _lastPublicPartial = false
+// Did the last applied load read whole the collection this tracker would
+// be in? A public one: the public read wasn't partial. One in a space: that
+// space's read of its collection came back whole (`_spaceTrackerReads`; a
+// space the merge didn't read, or a type it didn't cover, isn't).
+function trackerReadWhole(uri) {
+  if (!isSpaceUri(uri)) return !_lastPublicPartial
+  const p = parseSpaceUri(uri)
+  return !!p?.collection && !!_spaceTrackerReads.get(p.spaceUri)?.has(p.collection)
+}
 const timerWait = () => Object.assign(new Error('The clock’s tracker hasn’t loaded here yet.'), { status: 503, code: 'TIMER_TRACKER_UNLOADED' })
 function timerCommitReady(op, plan) {
   const uri = plan.commit?.running?.trackerUri
@@ -3368,7 +3404,7 @@ function timerCommitReady(op, plan) {
   }
   _timerWaits.delete(op.id)
   const loaded = appliedLoadSeq > w.seq
-  return { ...plan, commit: { ...plan.commit, fromFields: !loaded || _lastLoadPartial } }
+  return { ...plan, commit: { ...plan.commit, fromFields: !loaded || !trackerReadWhole(uri) } }
 }
 // After a timer op: note what the singleton holds, commit the clock that
 // lost, and show another device's clock here, unless this device has moved

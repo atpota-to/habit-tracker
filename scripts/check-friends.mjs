@@ -13,12 +13,14 @@
 // 2026, 20:20, for your own check-ins, and hand-made AppView rows for other
 // people's. Pure Node: `node scripts/check-friends.mjs`.
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import { buildFixture, PREVIEW_DID, FRIENDS } from './preview/fixture.mjs'
 import * as F from '../src/utils/friendsFeed.js'
 import * as P from '../src/utils/friendsProfile.js'
 import * as G from '../src/utils/friendsGroups.js'
 import { myFeedItems } from '../src/utils/feedItem.js'
 import { TRACKER_COLLECTIONS, buildAtUri } from '../src/services/trackerService.js'
+import { SPACE_TYPES } from '../src/constants/spaces.js'
 import * as O from '../src/utils/friendsOccurrences.js'
 import * as B from '../src/utils/friendsBluesky.js'
 import { PROFILE_TABS as ROUTED_TABS, parseRecordRoute } from '../src/utils/permalinks.js'
@@ -428,6 +430,36 @@ check('the gate: everyone, your own, followers, following, nobody, a space', () 
   eq(F.cardGate(mk('nobody', me), { viewerDid: PREVIEW_DID }).allowed, true, 'your own is always open to you')
   const space = { ...mk(null), lead: { ...mk(null).lead, uri: `at://${mira.did}/space/to.atpota.tracker.group/3abc/${mira.did}/${TRACKER_COLLECTIONS.entry}/3x` } }
   eq(F.cardGate(space, { viewerDid: PREVIEW_DID }).allowed, false)
+})
+
+check('the gate on an entry in a space names where it is: a group is a group, never a space (wave 6 U2)', () => {
+  const mk = (uri) => {
+    const c = F.clusterItems([row(mira, { name: 'Run', value: 10, at: '2026-10-18T10:00:00' })])[0]
+    return { ...c, lead: { ...c.lead, uri } }
+  }
+  const entry = `${mira.did}/${TRACKER_COLLECTIONS.entry}/3x`
+  const own = F.cardGate(mk(`at://${mira.did}/space/${SPACE_TYPES.group}/3abc/${entry}`), { viewerDid: PREVIEW_DID })
+  eq([own.allowed, own.reason], [false, 'Likes and replies aren’t available in a private group yet.'], 'a group this app made')
+  const hosted = F.cardGate(mk(`at://did:plc:crew/space/${SPACE_TYPES.hostedGroup}/self/${entry}`), { viewerDid: PREVIEW_DID })
+  eq(hosted.reason, 'Likes and replies aren’t available in a private group yet.', 'a group on a group host')
+  const personal = F.cardGate(mk(`at://${mira.did}/space/${SPACE_TYPES.personal}/self/${entry}`), { viewerDid: PREVIEW_DID })
+  eq(personal.reason, 'Likes and replies aren’t available in a private space yet.', 'someone’s own space stays a space')
+  // The thread under the card says the same (FeedThread maps useThread's words).
+  const thread = readFileSync(new URL('../src/screens/friends/FeedThread.jsx', import.meta.url), 'utf8')
+  ok(/spaceEngageWords\(item\.uri\)/.test(thread) && /\{\(reason \|\| readOnlyNote\)/.test(thread), 'the thread line takes the same words')
+})
+
+check('Following says you follow nobody only when that is known (wave 6 U12, F1)', () => {
+  eq(F.followsNobody({ scope: 'following', followingCount: 0, followsKnown: true }), true, 'the store read your follows: nobody')
+  eq(F.followsNobody({ scope: 'following', followingCount: 0, followsKnown: false, live: true }), true, 'the AppView answered: nobody')
+  eq(F.followsNobody({ scope: 'following', followingCount: 0, followsKnown: false, live: false }), false, 'a failed first load, the AppView dark: not nobody')
+  eq(F.followsNobody({ scope: 'following', followingCount: null, followsKnown: true }), false, 'an unknown count is never nobody')
+  eq(F.followsNobody({ scope: 'following', followingCount: 2, followsKnown: true }), false)
+  eq(F.followsNobody({ scope: 'all', followingCount: 0, followsKnown: true }), false, 'only Following')
+  const hook = readFileSync(new URL('../src/hooks/useFriendsFeed.js', import.meta.url), 'utf8')
+  ok(/followsKnown: ownState === 'known'/.test(hook), 'useFriendsFeed says whether your follows are known')
+  const screen = readFileSync(new URL('../src/screens/friends/Friends.jsx', import.meta.url), 'utf8')
+  ok(/const nobody = followsNobody\(\{ scope, followingCount: feed\.followingCount, followsKnown: feed\.followsKnown, live: feed\.live \}\)/.test(screen), 'Friends asks it')
 })
 
 check('the gate before the store has read your follows: it says why it waits, never that you don\'t follow them', () => {

@@ -26,8 +26,10 @@
  * refused, a group's members (the owner's list and the published records),
  * the group host's five groups and each one's state, adding the app (added,
  * stuck, forbidden), a board read across members, Join, the refusals, Delete
- * what I wrote, every simplespace call refused and recorded, and the
- * --spaces words, --groups and their file names.
+ * what I wrote, every simplespace call refused and recorded, /spaces/read's
+ * one-record form and the failure codes a read names a writer with (a
+ * timeout, the call budget, a writer list cut short), and the --spaces
+ * words, --groups, the space-entry: shortcut and their file names.
  *
  * The accessibility checks (a11y.mjs, a11y-report.mjs; P7.3): --axe and
  * --focus-walk's optional words, a shot's axe report (WCAG A/AA apart from
@@ -220,7 +222,8 @@ await check("Alex: the AppView level is D16's (4160, Level 9 Committed, 340 to 1
   eq([lv.level, lv.title], [9, 'Committed'], 'level')
   eq(row.referrals, 0, 'referrals (no XP the artboard does not show)')
   eq(row.likes, 0, 'likes counted in the view')
-  // The trade-off (README): offline, before the AppView answers, You reads 4162.
+  // The trade-off (README): this device's own count has the like (4162), and
+  // You shows the higher of the two (useLeveling#levelShown), online too.
   eq(deriveLeveling(social.snapshot).xp, 4162, 'local derivation with the like')
   eq(social.own.map((o) => o.collection).sort(), ['app.bsky.graph.follow', 'app.bsky.graph.follow', 'to.atpota.tracker.like'], 'own records')
   eq((base.records['to.atpota.tracker.like'] || []).length, 0, 'base.records untouched')
@@ -2225,6 +2228,200 @@ await check('unconfirmed and queued: the reads that confirm a group someone else
   w.world.proxy('com.atproto.space.putRecord', { http: 'POST', body: { space: o.space, repo: PREVIEW_DID, collection: o.collection, rkey: o.rkey, record: o.record } })
   ok(w.problems.length === 1 && w.problems[0].includes('drops the write and nobody sees it'), w.problems.join(' | '))
   eq(spacesWorld('refused').sf.device.outbox, [], 'refused alone queues nothing')
+})
+
+// ---------------------------------------------------------- wave 6 (H1-H3)
+
+await check('the wave 6 words: read ahead and named, own-challenge needs refused, the seeds made without timeout, budget and cut; the space-entry: shortcut and its file names', () => {
+  eq(SP.parseSpacesArg('cut,timeout,idle'), { value: 'timeout,cut,idle', take: true }, 'in the fixture’s order')
+  let msg = ''
+  try {
+    PF.spacesWords('own-challenge')
+  } catch (e) {
+    msg = e.message
+  }
+  ok(msg.includes('add refused'), `--spaces own-challenge alone is refused: ${msg}`)
+  eq(PF.seedWords('timeout,budget,cut,gone,idle,opened'), ['gone', 'idle', 'opened'], 'a seed is what the device last saw: timeout, budget and cut are this launch’s reads')
+  eq(PF.READ_FAILURE_CODES, [...SP.loadBackend().READ_FAILURE_CODES], 'the fixture’s codes are the backend’s')
+  eq(listNames('--spaces', 'cut', 'space-entry:Rowan/Crew km').names, ['space-permalink-rowan-activity-crew-km-2026-10-17-cut'])
+  eq(listNames('--spaces', 'space-entry:Dara/Cycling', 'space-entry:Alex/Crew km').names, ['space-permalink-dara-activity-cycling-2026-10-16', 'space-permalink-activity-crew-km-2026-10-16'])
+  eq(listNames('--spaces', 'gone', 'space-entry:Rowan/Crew km').names, ['space-permalink-rowan-activity-crew-km-2026-10-17-gone'], 'the one he deleted keeps its address')
+  eq(listNames('--spaces', 'refused,own-challenge', 'space:Lap ladder').names, ['space-permalink-challenge-lap-ladder-refused-own-challenge'])
+  eq(listNames('--spaces', 'opened', 'space:Seed swaps').names, ['space-tracker-seed-swaps-opened'])
+  eq(listNames('--spaces', 'idle', 'space:Steady 10').names, ['space-permalink-challenge-steady-10-idle'])
+  for (const [args, says] of [
+    [['--spaces', 'space-entry:Nobody/Crew km'], 'not one of the space fixture'],
+    [['--spaces', 'space-entry:Rowan/Cycling'], 'Rowan has no entries on a tracker by that name'],
+    [['--spaces', 'space-entry:Rowan'], 'name the tracker too'],
+    [['space-entry:Rowan/Crew km'], 'needs --spaces'],
+  ]) {
+    const r = listNames(...args)
+    ok(r.status === 1 && r.stderr.includes(says), `${args.join(' ')}: ${r.stderr.trim()}`)
+  }
+  const readme = readFileSync(fileURLToPath(new URL('./preview/README.md', import.meta.url)), 'utf8')
+  const help = spawnSync(process.execPath, [fileURLToPath(new URL('./preview/shoot.mjs', import.meta.url)), '--help'], { encoding: 'utf8' }).stdout
+  for (const w of ['space-entry:<Person>/<Tracker>', 'writersTruncated', 'READ_FAILURE_CODES', 'Steady 10', 'Seed swaps', 'Lap ladder']) ok(readme.includes(w), `README: ${w}`)
+  for (const w of ['timeout', 'budget', 'cut', 'gone', 'idle', 'opened', 'own-challenge', 'space-entry:<Person>/<Tracker>', 'undated']) ok(help.includes(w), `--help: ${w}`)
+})
+
+await check('/spaces/read as the backend answers it (FE4, B11): one record, none, or its writer named; the codes timeout, budget and truncated; a writer list cut short', async () => {
+  const NS = PF.NS
+  const ENTRY = `${NS}.entry`
+  const [rowan, imani] = PF.SPACE_MEMBERS
+  const dara = PF.SPACE_PEOPLE.find((p) => p.displayName === 'Dara')
+  const sol = PF.SPACE_PEOPLE.find((p) => p.displayName === 'Sol')
+  const read = (w, body) => JSON.parse(w.world.read(JSON.stringify(body)).body).data
+  const one = (w, space, d, rkey, collection = ENTRY) => read(w, { space, collections: [collection], dids: [d], record: { did: d, collection, rkey } })
+  const latest = (w, space, d) => w.world.inspect.rows(space, d, ENTRY).at(-1)
+  const shape = (d) => [d.records.map((r) => r.uri), d.partial, d.truncated, d.writersTruncated, d.failures]
+
+  // The plain fixture: that one record, in the list read's shape; not there, or not a writer: none, and no failure (a definite no).
+  const w = spacesWorld('')
+  const crew = w.sf.groupUri
+  const his = latest(w, crew, rowan.did)
+  eq(shape(one(w, crew, rowan.did, his.rkey)), [[`${crew}/${rowan.did}/${ENTRY}/${his.rkey}`], false, false, false, []], 'his record alone (was every entry of his)')
+  eq(one(w, crew, rowan.did, his.rkey).records[0].value, his.value)
+  eq(shape(one(w, crew, rowan.did, '3zzznotthere22')), [[], false, false, false, []], 'not there: none, no failure')
+  eq(shape(one(w, crew, sol.did, his.rkey)), [[], false, false, false, []], 'Sol never wrote there: none, no failure')
+  eq(read(w, { space: crew, collections: [ENTRY] }).records.length, 11, 'a list read still brings every writer’s')
+
+  // partial and timeout: Rowan named, nothing of his, for the record too.
+  for (const [word, code] of [
+    ['partial', 'unreachable'],
+    ['timeout', 'timeout'],
+  ]) {
+    const x = spacesWorld(word)
+    const list = read(x, { space: x.sf.groupUri, collections: [ENTRY] })
+    eq([list.partial, list.truncated, list.writersTruncated, list.failures], [true, false, false, [{ did: rowan.did, code, collections: [ENTRY] }]], `${word}: the board read`)
+    ok(list.writers.includes(rowan.did) && !list.records.some((r) => r.did === rowan.did), `${word}: still a writer, none of his`)
+    eq(shape(one(x, x.sf.groupUri, rowan.did, latest(x, x.sf.groupUri, rowan.did).rkey)), [[], true, false, false, [{ did: rowan.did, code, collections: [ENTRY] }]], `${word}: his record`)
+    eq(x.problems, [])
+  }
+
+  // budget: no room for Dara, which cuts the read short.
+  const b = spacesWorld('budget')
+  const rain = b.group('rainshadow').uri
+  const ridge = read(b, { space: rain, collections: [ENTRY, `${NS}.number`] })
+  eq([ridge.partial, ridge.truncated, ridge.writersTruncated, ridge.failures], [true, true, false, [{ did: dara.did, code: 'budget', collections: [ENTRY, `${NS}.number`] }]], 'budget: the board read')
+  eq(shape(one(b, rain, dara.did, latest(b, rain, dara.did).rkey)), [[], true, true, false, [{ did: dara.did, code: 'budget', collections: [ENTRY] }]], 'budget: her record')
+  eq(read(b, { space: crew, collections: [ENTRY] }).partial, false, 'Morning run crew reads whole (Dara isn’t in it)')
+
+  // cut: the writer list stops before Rowan: left out unnamed, his record 'truncated'.
+  const c = spacesWorld('cut')
+  const cl = read(c, { space: c.sf.groupUri, collections: [ENTRY] })
+  eq([cl.partial, cl.truncated, cl.writersTruncated, cl.failures, cl.writers.includes(rowan.did), cl.records.some((r) => r.did === rowan.did)], [true, true, true, [], false, false], 'cut: the list read')
+  eq(shape(one(c, c.sf.groupUri, rowan.did, latest(c, c.sf.groupUri, rowan.did).rkey)), [[], true, true, true, [{ did: rowan.did, code: 'truncated', collections: [ENTRY] }]], 'cut: his record can’t be told')
+  const hers = latest(c, c.sf.groupUri, imani.did)
+  eq(one(c, c.sf.groupUri, imani.did, hers.rkey).records.map((r) => r.rkey), [hers.rkey], 'cut: Imani is listed, her record reads')
+  eq(read(c, { space: rain, collections: [ENTRY] }).writersTruncated, false, 'only Morning run crew’s list is cut')
+  // The app's own reader over it: the check-in page's `cut`, the board and the members read in part.
+  await withFetch(c, async () => {
+    const out = await svc.readAcrossMembers(c.client, c.sf.groupUri, [ENTRY], { dids: [rowan.did], record: { did: rowan.did, collection: ENTRY, rkey: latest(c, c.sf.groupUri, rowan.did).rkey } })
+    eq([out.partial, svc.readCutShort(out, rowan.did, ENTRY)], [true, true], 'useActivityItem reads it as cut (the same again next time)')
+    const field = await svc.loadSpaceChallengeField(c.client, c.sf.groupUri, 'number')
+    ok(field.partial || field.truncated, 'Crew 400 km’s board is partial')
+    ok(!field.participants.some((p) => p.did === rowan.did), 'and missing Rowan')
+    eq((await svc.loadGroupMembers(c.client, c.sf.groupUri, { me: PREVIEW_DID })).partial, true, 'the members read comes back in part')
+  })
+  const t = spacesWorld('timeout')
+  await withFetch(t, async () => {
+    const out = await svc.readAcrossMembers(t.client, t.sf.groupUri, [ENTRY], { dids: [rowan.did], record: { did: rowan.did, collection: ENTRY, rkey: latest(t, t.sf.groupUri, rowan.did).rkey } })
+    eq([out.partial, svc.readCutShort(out, rowan.did, ENTRY)], [true, false], 'a timeout is no answer: Try again, never cut')
+  })
+  eq(c.problems, [])
+
+  // gone: the day he deleted is out of his repo; a link still names it, and finds nothing.
+  const g = spacesWorld('gone')
+  eq(g.sf.removed.map((r) => [r.uri.split('/')[6], r.value.date, r.value.value]), [[rowan.did, '2026-10-17', 96]])
+  eq(shape(one(g, g.sf.groupUri, rowan.did, g.sf.removed[0].uri.split('/').pop())), [[], false, false, false, []], 'gone: none, no failure (the page says it is gone)')
+  eq(g.world.inspect.rows(g.sf.groupUri, rowan.did, ENTRY).length, 3, 'three days left')
+  eq(g.problems, [])
+})
+
+await check('idle, opened, own-challenge (H3): a board member with nothing logged (a real 0 for a sum, no figure for an average), your tracker in a group opened to anyone, a challenge of yours in a group closed to you', async () => {
+  const NS = PF.NS
+  const [rowan, imani] = PF.SPACE_MEMBERS
+  const G = await import('../src/utils/goals.js')
+  const i = spacesWorld('idle')
+  const crew = i.sf.groupUri
+  const challenges = i.world.inspect.rows(crew, PREVIEW_DID, `${NS}.challenge`)
+  eq(challenges.map((r) => [r.value.name, r.value.goal.aggregation]).sort(), [['Crew 400 km', 'sum'], ['Steady 10', 'mean']])
+  const steady = `${crew}/${PREVIEW_DID}/${NS}.challenge/${challenges.find((r) => r.value.name === 'Steady 10').rkey}`
+  const binds = [PREVIEW_DID, rowan.did, imani.did].map((d) => i.world.inspect.rows(crew, d, `${NS}.challengeParticipant`).find((p) => p.value.challenge === steady))
+  ok(binds.every((p) => p && p.value.joinedVia === 'bind'), 'each of you counts your Crew km for it')
+  const herTrack = i.world.inspect.rows(crew, imani.did, `${NS}.number`)[0]
+  eq(i.world.inspect.rows(crew, imani.did, `${NS}.entry`).length, 0, 'Imani logged nothing')
+  ok(binds[2].value.tracker.endsWith(`/${herTrack.rkey}`), 'with her Crew km')
+  const tracker = (goal) => ({ uri: binds[2].value.tracker, substrate: 'number', value: { ...herTrack.value, goal } })
+  eq(G.deriveGoalStatus(tracker(challenges.find((r) => r.value.name === 'Crew 400 km').value.goal), []).current, 0, 'a sum of nothing is a real 0')
+  eq(G.deriveGoalStatus(tracker(challenges.find((r) => r.value.name === 'Steady 10').value.goal), []).current, null, 'an average of nothing is no figure (the board shows none: F4-n1)')
+  eq(i.problems, [])
+
+  const o = spacesWorld('opened')
+  const commons = o.group('commons').uri
+  const swaps = o.world.inspect.rows(commons, PREVIEW_DID, `${NS}.number`)
+  eq([swaps.map((r) => r.value.name), o.world.inspect.rows(commons, PREVIEW_DID, `${NS}.entry`).length], [['Seed swaps'], 2])
+  ok(o.world.inspect.held().includes(commons), 'your PDS lists the space you wrote into')
+  eq(o.world.inspect.hostGroup(o.group('commons').did).spaces[0].readableBy, ['member', 'public'], 'opened to anyone')
+  o.world.proxy('com.atproto.space.putRecord', { http: 'POST', body: { space: commons, repo: PREVIEW_DID, collection: `${NS}.entry`, rkey: 'x', record: { $type: `${NS}.entry`, tracker: `${commons}/${PREVIEW_DID}/${NS}.number/${swaps[0].rkey}`, value: 1 } } })
+  ok(o.problems.some((m) => m.includes('opened that group to anyone')), 'a new write there is a problem of the run')
+
+  const r = spacesWorld('refused,own-challenge')
+  const track = r.group('track').uri
+  const ladder = r.world.inspect.rows(track, PREVIEW_DID, `${NS}.challenge`)
+  eq(ladder.map((x) => x.value.name), ['Lap ladder'])
+  ok(Date.parse(ladder[0].value.startDate) < now.getTime() && Date.parse(ladder[0].value.endDate) > now.getTime(), 'running at now')
+  eq(r.world.inspect.rows(track, PREVIEW_DID, `${NS}.challengeParticipant`).length, 0, 'never joined')
+  await withFetch(r, async () => {
+    const bundle = await svc.loadSpaceBundle(r.client.agent, PREVIEW_DID, track)
+    eq(bundle.challenges.map((x) => x.value.name), ['Lap ladder'], 'the store reads it from your own repo there')
+    eq((await caught(svc.readAcrossMembers(r.client, track, [`${NS}.challengeParticipant`])))?.refused, 'deleted', 'and its group is closed to you')
+  })
+  eq(r.problems, [])
+})
+
+await check('--variant undated (H3): a count dated by another field over more records than one sync reads, so the sync can’t count it', async () => {
+  const f = buildFixture(PREVIEW_DID, now, { variant: 'undated' })
+  const walks = f.records['run.strides.walk']
+  eq(walks.length, 4100)
+  ok(walks.every((r) => Date.parse(r.value.createdAt) < now.getTime() && Date.parse(r.value.startedAt) < Date.parse(r.value.createdAt)), 'every walk before now, written after it began')
+  const t = f.snapshot.trackers.find((x) => x.value.name === 'Night walks')
+  eq([t.substrate, t.value.connection.metric, t.value.connection.dateField, t.value.connection.collection], ['number', 'count', 'startedAt', 'run.strides.walk'])
+  const { datedByKey } = await import('../src/utils/connection.js')
+  eq(datedByKey(t.value.connection), false, 'its day comes from another field: the forward read can’t stop at the connected day')
+  eq((f.snapshot.entriesByTracker[t.uri] || []).length, 0, 'nothing logged')
+  const { listForeignRecords } = await import('../src/services/connectionService.js')
+  const agent = { com: { atproto: { repo: { listRecords: async ({ collection, limit, cursor }) => {
+    const rows = f.records[collection] || []
+    const n = Math.max(1, Math.min(100, Number(limit) || 50))
+    const start = cursor ? Number(cursor) || 0 : 0
+    return { data: { records: rows.slice(start, start + n), cursor: start + n < rows.length ? String(start + n) : undefined } }
+  } } } } }
+  const read = await listForeignRecords(agent, PREVIEW_DID, 'run.strides.walk')
+  eq([read.capped, read.records.length], [true, 4000], 'the page cap stops it with more left: trackerStore#syncConnectedTracker notes undated')
+  let clash = ''
+  try {
+    buildFixture(PREVIEW_DID, now, { variant: 'no-trackers,undated' })
+  } catch (e) {
+    clash = e.message
+  }
+  ok(clash.includes("doesn't go with"), clash)
+  eq(listNames('--variant', 'undated', 'detail:Night walks').status, 0)
+})
+
+await check('the level the --social You shows (F2): the higher of the view’s 4160 and this device’s 4162, online too; the README says so, and that a held AppView read fails at the app’s deadline', async () => {
+  const { levelShown } = await bundled('src/hooks/useLeveling.js')
+  const shown = levelShown(deriveLeveling(social.snapshot), av.views.trackerapp_levels.find((r) => r.did === PREVIEW_DID).xp)
+  eq([shown.xp, shown.level, shown.progress.toNext, shown.source], [4162, 9, 338, 'local'], 'You and Achievements read 4,162 XP, 338 to 10, the AppView answering')
+  eq(levelShown(deriveLeveling(base.snapshot), 4160).progress.toNext, 340, 'without --social, D16’s 340')
+  const readme = readFileSync(fileURLToPath(new URL('./preview/README.md', import.meta.url)), 'utf8')
+  ok(!/only shows offline before the\s+AppView has ever answered/.test(readme), 'README: the old trade-off is gone')
+  ok(/4,162 XP, 338 XP to 10, online as offline/.test(readme) && /\| D16 \| Level 9, "340 XP to 10" \| Level 9, "338 XP to 10"/.test(readme), 'README: the trade-off, and the Known gaps row')
+  const src = readFileSync(fileURLToPath(new URL('../src/services/supabase.js', import.meta.url)), 'utf8')
+  const ms = Number(/APPVIEW_TIMEOUT_MS = ([\d_]+)/.exec(src)?.[1].replace(/_/g, ''))
+  ok(ms > 0 && readme.includes(`gives a read ${ms / 1000} s\n  (\`src/services/supabase.js#APPVIEW_TIMEOUT_MS\`)`), `README: --appview hold ends at ${ms / 1000} s as a failed read`)
+  const sf = readFileSync(fileURLToPath(new URL('./preview/socialFixture.mjs', import.meta.url)), 'utf8')
+  ok(!/local\s*\/\/ derivation \(shown offline\)/.test(sf) && sf.includes('levelShown'), 'socialFixture.mjs says the same')
 })
 
 await check('a page that runs off the side fails the shot, on a phone too, where the overflow widens the layout viewport (innerWidth) with it', () => {

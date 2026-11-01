@@ -139,14 +139,19 @@ export const CHECKIN_DEVICE_KEYS = {
 //                 records than a sync reads (connectionService's 40 pages of
 //                 100), so it can't tell which are new and counts nothing
 //                 (the store's connection note 'uncounted')
-export const FIXTURE_VARIANTS = ['artboard', 'evening:<0-6>', 'evening:done', 'no-checkins', 'random-due', 'count', 'first-run', 'legacy-extra', 'depth', 'double-stop', 'journal', 'dashboards', 'connected', 'no-trackers', 'all-archived', 'reminders-off', 'uncounted']
+//   undated       "Night walks", counting each of 4,100 walks from a walking
+//                 app (strides.run) on the day in its own `startedAt` field:
+//                 more records than a sync reads, and a day from another
+//                 field, so a record not read could fall on any day and it
+//                 counts nothing (the store's connection note 'undated')
+export const FIXTURE_VARIANTS = ['artboard', 'evening:<0-6>', 'evening:done', 'no-checkins', 'random-due', 'count', 'first-run', 'legacy-extra', 'depth', 'double-stop', 'journal', 'dashboards', 'connected', 'no-trackers', 'all-archived', 'reminders-off', 'uncounted', 'undated']
 
 // The variants no-trackers and all-archived can't go with: ones that add or
 // answer trackers (no-trackers would strip them again), and each other.
 // evening:<k> and evening:done clash with both (tonight's answers need live
 // trackers). Everything else combines.
 const VARIANT_CLASHES = {
-  'no-trackers': ['first-run', 'all-archived', 'count', 'legacy-extra', 'depth', 'double-stop', 'journal', 'dashboards', 'uncounted', 'evening'],
+  'no-trackers': ['first-run', 'all-archived', 'count', 'legacy-extra', 'depth', 'double-stop', 'journal', 'dashboards', 'uncounted', 'undated', 'evening'],
   'all-archived': ['first-run', 'no-trackers', 'evening'],
 }
 
@@ -236,7 +241,7 @@ function parseVariant(variant) {
   for (const f of flags) {
     const m = /^evening:(done|[0-6])$/.exec(f)
     if (m) evening = m[1] === 'done' ? 'done' : Number(m[1])
-    else if (!['artboard', 'no-checkins', 'random-due', 'count', 'first-run', 'legacy-extra', 'depth', 'double-stop', 'journal', 'dashboards', 'connected', 'no-trackers', 'all-archived', 'reminders-off', 'uncounted'].includes(f)) {
+    else if (!['artboard', 'no-checkins', 'random-due', 'count', 'first-run', 'legacy-extra', 'depth', 'double-stop', 'journal', 'dashboards', 'connected', 'no-trackers', 'all-archived', 'reminders-off', 'uncounted', 'undated'].includes(f)) {
       throw new Error(`Unknown fixture variant "${f}". Have: ${FIXTURE_VARIANTS.join(', ')}`)
     }
   }
@@ -1092,6 +1097,40 @@ export function buildFixture(did = PREVIEW_DID, now = new Date(), opts = {}) {
     })
   }
 
+  // ======================================================== undated only
+  // U8b: a count whose day comes from another field ("The date it counts
+  // on": the walk's own startedAt, not the record's createdAt) over more
+  // records than one sync reads. 4,100 walks from a walking app, one a
+  // night back over 4,100 nights (an old log the app imported), each
+  // written when the watch synced, an hour after the walk began. A day
+  // from another field can't stop the read at the connected day (a record
+  // written long ago may fall after it), so the forward sync reads the
+  // whole collection, its 40 pages of 100 end with a cursor still set
+  // (capped), and no day's count is whole: trackerStore
+  // #syncConnectedTracker notes 'undated' and writes nothing. (Named as
+  // the social fixture's walker names hers, so check-glyphs knows it.)
+  if (has('undated')) {
+    const WALKS = 4100
+    const NSID = 'run.strides.walk'
+    const walks = (records[NSID] ||= [])
+    for (let i = 0; i < WALKS; i++) {
+      const started = at(now, i + 1, 21, (i * 7) % 50)
+      const written = new Date(started.getTime() + 3_600_000)
+      const rkey = tidAt(written.getTime(), 960)
+      walks.push({ uri: uriOf(NSID, rkey), cid: fakeCid(`walk/${i}`), value: { $type: NSID, distance: 2400 + ((i * 37) % 1800), startedAt: iso(started), createdAt: iso(written) } })
+    }
+    tracker('number', 12, {
+      name: 'Night walks',
+      description: 'Every walk the watch logs.',
+      inputMethod: 'value',
+      unit: 'walks',
+      scale: 0,
+      color: 'slate',
+      connection: { collection: NSID, metric: 'count', dateField: 'startedAt', connectedAt: iso(at(now, 12, 9, 30)) },
+      visibility: 'unlisted',
+    })
+  }
+
   // ======================================================== journal only
   // P6.7: Garden log entries with a title and photos (blob refs with alt
   // text; the harness serves no image bytes, so the app shows the words),
@@ -1543,13 +1582,35 @@ export const SPACE_POLICY = {
 //               shot: the cold window, before a group's confirm read lands
 //   queued      (with refused) this device's outbox still holds two entries
 //               for Hill repeats, logged before it knew she took you off
-export const SPACES_VARIANTS = ['invitee', 'refused', 'lookup-off', 'partial', 'unheard', 'clock', 'empty', 'returning', 'unreachable', 'unreachable-entries', 'capped', 'unconfirmed', 'queued']
+//   timeout     Rowan's server doesn't answer a group read in time: every
+//               read across members names him 'timeout' with nothing of his
+//   budget      the read's call budget has no room for Dara: every read
+//               across members names her 'budget' with nothing of hers
+//   cut         Morning run crew's writer list stops before Rowan (as when a
+//               group has more writers than the backend reads): every read
+//               there says writersTruncated and leaves him out unnamed, and
+//               one record of his is named 'truncated'
+//   gone        Rowan deleted his latest Crew km day: a read of that one
+//               record finds nothing (records [], no failure)
+//   idle        Imani logged nothing on Crew 400 km: her Crew km track and
+//               her join are there, no days; and Steady 10, an average of
+//               the days logged that the three of you count your Crew km
+//               for, so her figure there is none (where a sum is 0)
+//   opened      Commons gardeners (its admins opened it to anyone) holds your
+//               Seed swaps tracker and two days, written before they did
+//   own-challenge (with refused) Track club also holds Lap ladder, a
+//               challenge you made there, still running, not joined
+export const SPACES_VARIANTS = ['invitee', 'refused', 'lookup-off', 'partial', 'unheard', 'clock', 'empty', 'returning', 'unreachable', 'unreachable-entries', 'capped', 'unconfirmed', 'queued', 'timeout', 'budget', 'cut', 'gone', 'idle', 'opened', 'own-challenge']
 export const SPACES_GATES = ['not-granted', 'signin-refused', 'wildcard', 'pds-off', 'scope']
 // The words that say what this launch's reads meet, never what the device
 // last saw: a returning device's seeds (spaces.mjs#returningDeviceCache,
 // returningDeviceRecords) are made without them, and without a gate that
 // shuts spaces.
-export const SPACES_READ_WORDS = ['unreachable', 'unreachable-entries', 'capped', 'unconfirmed']
+export const SPACES_READ_WORDS = ['unreachable', 'unreachable-entries', 'capped', 'unconfirmed', 'timeout', 'budget', 'cut']
+// /spaces/read's failure codes the backend names a writer with
+// (backend/lib/spaces.js#READ_FAILURE_CODES), which a word may give a
+// member here: what reads across members say of them (spaces.mjs).
+export const READ_FAILURE_CODES = ['unresolved', 'timeout', 'unreachable', 'refused', 'error', 'bad-response', 'too-large', 'truncated', 'budget']
 // The gates that shut spaces (all but the development grant).
 export const SPACES_SHUT_GATES = SPACES_GATES.filter((w) => w !== 'wildcard')
 // The words whose device last read your spaces, so its snapshot holds what
@@ -1558,7 +1619,7 @@ export const SPACES_SHUT_GATES = SPACES_GATES.filter((w) => w !== 'wildcard')
 // keeps what the device held, changes were queued on records it held).
 export const SPACES_RETURNING = ['returning', 'clock', 'unreachable', 'unreachable-entries', 'capped', 'queued']
 // Words that only mean something beside another.
-const SPACES_NEEDS = { empty: 'refused', queued: 'refused' }
+const SPACES_NEEDS = { empty: 'refused', queued: 'refused', 'own-challenge': 'refused' }
 
 // Two other members of the group. Not real DIDs: nothing resolves them, and
 // the harness answers getProfiles for them itself.
@@ -1805,11 +1866,16 @@ export function buildSpaceFixture(did = PREVIEW_DID, now = new Date(), { variant
     { repo: rowan.did, name: rowan.displayName, off: 0.1, days: [[8, 140], [5, 132], [3, 118], [1, 96]] },
     { repo: imani.did, name: imani.displayName, off: 0.2, days: [[7, 64], [4, 52], [2, 47]] },
   ]
+  // --spaces gone: the entries a member deleted after they were written, as
+  // { uri, tracker, value } (a link to one finds nothing now).
+  const removed = []
+  const crewTracks = new Map()
   for (const m of CREW) {
     // --spaces unheard: you never took a track in it, so nobody in it is
     // heard from once the others' servers don't answer.
     if (has('unheard') && m.repo === did) continue
     const trackUri = crewTrack(m.repo, m.off)
+    crewTracks.set(m.repo, trackUri)
     put(groupUri, m.repo, C.challengeParticipant, tidAt(at(now, 28, 10 + m.off).getTime()), {
       $type: C.challengeParticipant,
       challenge: leagueUri,
@@ -1819,7 +1885,49 @@ export function buildSpaceFixture(did = PREVIEW_DID, now = new Date(), { variant
       ...(m.name ? { displayName: m.name } : {}),
       createdAt: iso(at(now, 28, 10)),
     })
-    logDays(groupUri, m.repo, trackUri, m.days)
+    // --spaces idle: Imani joined and logged nothing (her track, no days).
+    if (has('idle') && m.repo === imani.did) continue
+    // --spaces gone: Rowan deleted his latest day (the last in CREW's list).
+    const days = has('gone') && m.repo === rowan.did ? m.days.slice(0, -1) : m.days
+    logDays(groupUri, m.repo, trackUri, days)
+    for (const [off, value] of m.days.slice(days.length)) {
+      const date = dateKey(dayOf(now, off))
+      const when = iso(at(now, off, 7.5))
+      removed.push({ uri: `${groupUri}/${m.repo}/${C.entry}/${deterministicEntryRkey(trackUri, date)}`, tracker: trackUri, value: { $type: C.entry, tracker: trackUri, trackerKind: 'number', date, value, createdAt: when, updatedAt: when } })
+    }
+  }
+  // --spaces idle: a second league whose figure is an average (Steady 10:
+  // the mean of the days logged), each of you counting your Crew km. With
+  // no days Imani's average is no figure at all (deriveGoalStatus's null),
+  // where Crew 400 km's sum of nothing is a real 0.
+  if (has('idle')) {
+    const steadyRkey = tidAt(at(now, 27, 9).getTime())
+    const steadyUri = put(groupUri, did, C.challenge, steadyRkey, {
+      $type: C.challenge,
+      name: 'Steady 10',
+      description: 'Ten kilometres a run, on average.',
+      substrate: 'number',
+      startDate: iso(at(now, 26, 7)),
+      endDate: iso(at(now, -4, 7)),
+      visibility: 'unlisted',
+      goal: { type: 'reach', basis: 'value', aggregation: 'mean', direction: 'increase', targetValue: 100 },
+      template: { inputMethod: 'value', unit: 'km', scale: 1, color: 'moss' },
+      allowlist: SPACE_MEMBERS.map((m) => m.did),
+      createdAt: iso(at(now, 27, 9)),
+      updatedAt: iso(at(now, 27, 9)),
+    })
+    for (const m of CREW) {
+      if (!crewTracks.has(m.repo)) continue
+      put(groupUri, m.repo, C.challengeParticipant, tidAt(at(now, 26, 10 + m.off).getTime()), {
+        $type: C.challengeParticipant,
+        challenge: steadyUri,
+        tracker: crewTracks.get(m.repo),
+        trackerKind: 'number',
+        joinedVia: 'bind',
+        ...(m.name ? { displayName: m.name } : {}),
+        createdAt: iso(at(now, 26, 10)),
+      })
+    }
   }
   groups.push({ key: 'crew', name: 'Morning run crew', kind: 'own', uri: groupUri, authority: did, state: 'yours', note: 'Rowan and Imani joined; Sol added, not joined; Crew 400 km' })
 
@@ -1929,7 +2037,7 @@ export function buildSpaceFixture(did = PREVIEW_DID, now = new Date(), { variant
 
   // Added, and its admins opened it to anyone.
   const commons = 'did:plc:preview7group7commons'
-  hostGroup('commons', {
+  const commonsUri = hostGroup('commons', {
     did: commons,
     handle: 'commons-garden.opensocial.fyi',
     displayName: 'Commons gardeners',
@@ -1944,6 +2052,16 @@ export function buildSpaceFixture(did = PREVIEW_DID, now = new Date(), { variant
     state: 'open',
     note: 'Open to anyone: not offered for private data',
   })
+  // --spaces opened: your tracker and two days there, written while it was
+  // members only (your PDS lists the space, as for any space you wrote
+  // into); nothing new may go in now (spaces.mjs#checkSpaceWrite).
+  if (has('opened')) {
+    const swaps = numberTrack(commonsUri, did, at(now, 27, 18), { name: 'Seed swaps', inputMethod: 'counter', unit: 'packets', scale: 0, color: 'moss' })
+    logDays(commonsUri, did, swaps, [
+      [20, 3],
+      [13, 5],
+    ])
+  }
 
   // ---- --spaces invitee: Imani's group lists you as a member (her published
   //      member records) and you haven't joined: no repo of yours there, so
@@ -2041,6 +2159,25 @@ export function buildSpaceFixture(did = PREVIEW_DID, now = new Date(), { variant
     // --spaces empty: a tracker there with nothing logged (From another app
     // is offered for one: it has no entries).
     if (has('empty')) numberTrack(trackUri, did, at(now, 48, 18), { name: 'Relay splits', color: 'mustard' })
+    // --spaces own-challenge: a challenge you made there before he deleted
+    // it, running to after now, that you never joined: its page offers Join
+    // (a copy, or Track laps), which the store refuses (the group is closed).
+    if (has('own-challenge')) {
+      const made = at(now, 51, 19)
+      put(trackUri, did, C.challenge, tidAt(made.getTime()), {
+        $type: C.challenge,
+        name: 'Lap ladder',
+        description: 'A hundred laps before the first frost.',
+        substrate: 'number',
+        startDate: iso(at(now, 49, 7)),
+        endDate: iso(at(now, -21, 7)),
+        visibility: 'unlisted',
+        goal: { type: 'reach', basis: 'value', aggregation: 'sum', direction: 'increase', targetValue: 100 },
+        template: { inputMethod: 'counter', unit: 'laps', scale: 0, color: 'mustard' },
+        createdAt: iso(made),
+        updatedAt: iso(made),
+      })
+    }
 
     // An Open Social group that's switched off: the host leaves it out of
     // your groups and answers getGroup with `deactivated` alone.
@@ -2129,9 +2266,16 @@ export function buildSpaceFixture(did = PREVIEW_DID, now = new Date(), { variant
     clock = { trackerUri: timeUri, startedAt: iso(now.getTime() - 42 * 60_000), category: cats[0], note: null }
   }
 
-  // Whose own servers don't answer a group read: Rowan's and Dara's with
-  // `partial`, and Imani's too with `unheard`.
-  const down = has('partial') || has('unheard') ? [rowan.did, dara.did, ...(has('unheard') ? [imani.did] : [])] : []
+  // What a read across members says of a member whose records it couldn't
+  // bring (a READ_FAILURE_CODES code): Rowan's and Dara's own servers don't
+  // answer with `partial`, and Imani's too with `unheard`; Rowan's is too
+  // slow with `timeout`; the call budget has no room for Dara with `budget`.
+  const readFails = {}
+  if (has('partial') || has('unheard')) for (const p of [rowan, dara, ...(has('unheard') ? [imani] : [])]) readFails[p.did] = 'unreachable'
+  if (has('timeout')) readFails[rowan.did] = 'timeout'
+  if (has('budget')) readFails[dara.did] = 'budget'
+  // `cut`: whose repos a space's writer list stops before ({ [space]: [did] }).
+  const writersCut = has('cut') ? { [groupUri]: [rowan.did] } : {}
 
   return {
     did,
@@ -2159,10 +2303,18 @@ export function buildSpaceFixture(did = PREVIEW_DID, now = new Date(), { variant
     // note }); `outbox`: the ops still queued in it (`queued`).
     device: { lookup: !has('lookup-off'), stuck: [quarryUri], returning: SPACES_RETURNING.some(has), clock, outbox: queuedOps },
     people: SPACE_PEOPLE,
-    // `partial` (and `unheard`): the people whose own servers don't answer a
-    // group read (/spaces/read leaves their records out and names them in
-    // `failures`).
-    pdsDown: down,
+    // `partial`, `unheard`, `timeout`, `budget`: { [did]: code }, the
+    // members a read across members brings nothing of, each named in its
+    // `failures` with that code (spaces.mjs#makeSpacesWorld's read).
+    readFails,
+    // `cut`: { [space]: [did] }, the writers a space's listing stops before
+    // (the read says writersTruncated and leaves them out unnamed; one
+    // record of theirs is named 'truncated').
+    writersCut,
+    // `gone`: the entries a member deleted, [{ uri, tracker, value }]: a
+    // link to one finds nothing now (shoot.mjs's space-entry: shortcut can
+    // still name it).
+    removed,
     // What your PDS answers a read of your own records in your private space
     // (com.atproto.space.listRecords): `unreachable`, a 503 for every
     // collection; `unreachable-entries`, for the entry collection; `capped`,

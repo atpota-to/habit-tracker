@@ -428,22 +428,40 @@ export function xpRows(sources = []) {
     .sort((a, b) => b.xp - a.xp || a.title.localeCompare(b.title))
 }
 
+/**
+ * What the support sheet shows in place of Monthly and Yearly
+ * (hooks/useSupportInfo's `{ known, isSupporter, showStripe }`): 'offer'
+ * (they are offered: the status came back for this account, or there is no
+ * checkout here to hold back), 'checking' (no answer yet, and the read the
+ * sheet asked for when it opened is out) or 'failed' (no answer: checkout
+ * would only refuse, so the sheet says the status didn't load, with Try
+ * again; `asked` once that was pressed, so the line and its button stay
+ * while it reads again). A supporter's sheet has nothing to sell.
+ */
+export function supportOfferState({ known = false, isSupporter = false, showStripe = false } = {}, { reading = false, asked = false } = {}) {
+  if (isSupporter || !showStripe || known) return 'offer'
+  return reading && !asked ? 'checking' : 'failed'
+}
+
+/** The support sheet's line when this account's supporter status didn't come back. */
+export const SUPPORT_UNKNOWN_WORDS = 'Your supporter status didn’t load.'
+
 /** The sum of the breakdown, to tell the AppView's total from this device's. */
 export const xpRowsTotal = (rows) => (rows || []).reduce((n, r) => n + (Number(r.xp) || 0), 0)
 
 /**
- * Achievements' note when the server's total and this device's count differ,
- * with the reason that fits the direction: a server total under the count
- * hasn't caught up with the latest records yet (most often right after
- * logging); one over it also sees what other people's records add (invites).
- * '' when they agree.
+ * Achievements' note when the server's total is over this device's count:
+ * the server also sees what other people's records add (invites). '' when
+ * they agree. A total shown from the server is never under this device's
+ * count (hooks/useLeveling's max rule: a server that hasn't caught up with
+ * your latest shows this device's figure instead, with no note), so a count
+ * over the total says nothing here.
  */
 export function xpDifferenceWords(counted, xp) {
   const here = Math.max(0, Number(counted) || 0)
   const total = Math.max(0, Number(xp) || 0)
-  if (here === total) return ''
-  const start = `This device counts ${here.toLocaleString()} XP. Your total, ${total.toLocaleString()} XP, comes from the server`
-  return here > total ? `${start}, which hasn’t counted your latest yet.` : `${start}, which also sees what other people’s records add.`
+  if (here >= total) return ''
+  return `This device counts ${here.toLocaleString()} XP. Your total, ${total.toLocaleString()} XP, comes from the server, which also sees what other people’s records add.`
 }
 
 /* ==========================================================================

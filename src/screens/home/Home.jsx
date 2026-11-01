@@ -49,7 +49,9 @@ import { useCheckinDevice } from '../../state/checkinDevice.js'
 import { useSync } from '../../state/syncStore.js'
 import { unreadCount, useNotifications } from '../../state/notificationStore.js'
 import { isSpaceUri } from '../../utils/spaceUri.js'
-import { dateLine, greetingFor, listWords, partOfDay } from '../../utils/homeModel.js'
+import { dateLine, greetingFor, listWords, notedLedger, partOfDay } from '../../utils/homeModel.js'
+import { useTrackers } from '../../state/trackerStore.js'
+import { connectionNoteWords } from '../tracker/settings/connectionNote.js'
 import HomeCheckins, { startCheckin } from './HomeCheckins.jsx'
 import { LastNight, NewWeek, SoFarToday, TodayTrackers } from './HomeToday.jsx'
 import { FriendsCard, FriendsStrip } from './HomeFriends.jsx'
@@ -222,6 +224,17 @@ function WeekCard({ L }) {
 
 const inSpace = (t) => isSpaceUri(t?.uri) || !!t?.space
 
+/** Each connected tracker's note words (connectionNote.js), by its URI, for the ledger. */
+function useLedgerNotes() {
+  const { trackers, connectionNotes } = useTrackers()
+  const out = {}
+  for (const [uri, note] of Object.entries(connectionNotes || {})) {
+    const words = connectionNoteWords(note, (trackers || []).find((t) => t.uri === uri)?.value?.connection)
+    if (words) out[uri] = words
+  }
+  return out
+}
+
 export default function Home() {
   const titleId = useId()
   useDocumentTitle(titleFor('Home'))
@@ -256,7 +269,9 @@ export default function Home() {
   const direct = !hero
   const startKey = desktop && keyboardShortcuts ? 'Space' : undefined
   const layout = desktop ? 'desktop' : 'phone'
-  const L = home.ledger
+  // A connected tracker that isn't counting new ones: its row says so in
+  // place of its days and its week (homeModel#notedLedger).
+  const L = notedLedger(home.ledger, useLedgerNotes())
   const hasToday = home.today.all.length > 0
   // The not-encrypted sentence once a screen: under today's list when it
   // shows a tracker in a space, else on a group challenge's card.

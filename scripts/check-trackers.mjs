@@ -645,5 +645,30 @@ await group('verify:ui (wave 5c): a connection that isn’t counting is said onc
   ok(/compact && <LiveFigure /.test(body) && /notedHero\(heroModel\(/.test(body), 'the inspector’s figure still says it (the page’s hero is checked above)')
 })
 
+await group('wave 6 (U4): a tracker’s settings preview reads as its row and tile do: its group, and a connection that isn’t counting', async () => {
+  const { readFileSync } = await import('node:fs')
+  const src = (rel) => readFileSync(new URL(`../${rel}`, import.meta.url), 'utf8')
+  const PR = await import('../src/screens/tracker/settings/previewReadings.js')
+  const hosted = { ...T('Water'), uri: 'at://did:plc:host/space/to.atpota.tracker.hostedGroup/self/did:plc:x/to.atpota.tracker.number/w' }
+  const open = PR.previewReadings(hosted, E('Water'), { now, ctx, group: { kind: 'hosted', open: true } })
+  ok(/ · open to anyone$/.test(open.subtitle), `a group its admins opened to anyone: ${open.subtitle}`)
+  eq(open.subtitle, bt.rowReading(hosted, E('Water'), { now, ctx, group: { kind: 'hosted', open: true } }), 'the same line as its Trackers row')
+  // A connection that isn't counting new ones: no figure, no chart, the words.
+  const conn = { collection: 'fm.teal.alpha.feed.play', metric: 'distinct', field: 'artistName' }
+  const noted = PR.previewNoted('uncounted', conn, { ...conn })
+  ok(noted?.row === 'New ones aren’t being counted', 'the stored connection’s note, while the draft counts the same')
+  const auto = T('Water')
+  const r = PR.previewReadings(auto, E('Water'), { now, ctx, noted })
+  ok(r.subtitle.startsWith('New ones aren’t being counted'), `the row’s words in the figure’s place: ${r.subtitle}`)
+  ok(!r.tile.value && !r.tile.chart && r.tile.note === 'New ones aren’t being counted', 'the tile: no figure, no chart')
+  eq(PR.previewNoted('uncounted', conn, { ...conn, field: 'trackName' }), null, 'a draft counting something else: the old note says nothing of it')
+  eq(PR.previewNoted('uncounted', conn, null), null, 'a draft that disconnects: no note')
+  eq(PR.previewNoted(null, conn, { ...conn }), null, 'counting: no note')
+  const counting = PR.previewReadings(auto, E('Water'), { now, ctx })
+  eq(counting.subtitle, bt.rowReading(auto, E('Water'), { now, ctx }), 'no note, no group: the row as it is')
+  const hook = src('src/hooks/useTrackerSettingsPreview.js')
+  ok(/const group = space \? groupRowFor\(space, sp\) : null/.test(hook) && /previewNoted\(note, tracker\.value\?\.connection, t\.value\?\.connection\)/.test(hook) && /previewReadings\(t, list, \{ now, ctx, group, noted \}\)/.test(hook), 'the hook passes the group row and the note')
+})
+
 console.log(`\n${checks - failures} of ${checks} checks passed`)
 process.exit(failures ? 1 : 0)

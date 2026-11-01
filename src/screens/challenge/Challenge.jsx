@@ -114,7 +114,7 @@ import {
 import { openBskyCompose } from '../../state/uiStore.js'
 import { dismissToast, pushToast } from '../../state/toastStore.js'
 import { useSync } from '../../state/syncStore.js'
-import { confirmSpaceLink, groupRowFor, spaceLinkState, useSpaces } from '../../state/spaceStore.js'
+import { confirmSpaceLink, groupRowFor, refreshSpaces, spaceLinkState, useSpaces } from '../../state/spaceStore.js'
 import { TRACKER_COLLECTIONS } from '../../services/trackerService.js'
 import { SPACE_COPY } from '../../constants/spaces.js'
 import { useAuth } from '../../hooks/useAuth.js'
@@ -139,7 +139,7 @@ import { challengeInvitePayload } from '../../utils/shareText.js'
 import { levelingFromXp } from '../../utils/leveling.js'
 import { daysFmt } from '../../utils/homeModel.js'
 import { isTouchDevice } from '../../utils/device.js'
-import { heardFromRows, hostedStandingsLead, remoteSpaceWhy } from '../../utils/spacesView.js'
+import { heardFromRows, hostedStandingsLead, remoteSpaceWhy, spaceGate, unreadSpaceWords } from '../../utils/spacesView.js'
 import { groupKindOf, isSpaceUri, spaceOfUri } from '../../utils/spaceUri.js'
 import { editFields, editModel, leaveModel, othersJoined } from '../../utils/challengeEdit.js'
 import {
@@ -1092,6 +1092,47 @@ function Unavailable({ uri, back, missing, members = false, retry, home = null }
   )
 }
 
+/**
+ * A challenge in a group where private spaces don't work on this account
+ * (spacesView.js#unreadSpaceWords): it can't be opened here, so the page
+ * never asks to open the group. Where the spaces check had no answer, Check
+ * again asks once more (spaceStore#refreshSpaces).
+ */
+function SpacesOff({ back, words }) {
+  const { online } = useSync()
+  const [checking, setChecking] = useState(false)
+  const recheck = async () => {
+    if (checking) return
+    setChecking(true)
+    try {
+      await refreshSpaces({ force: true }).catch(() => null)
+    } finally {
+      setChecking(false)
+    }
+  }
+  return (
+    <State back={back} title="Challenge">
+      <Empty
+        title={words.title}
+        live
+        action={
+          words.recheck ? (
+            <Button variant="secondary" onClick={recheck} busy={checking} busyLabel="Checking" disabled={online === false}>
+              Check again
+            </Button>
+          ) : (
+            <Button variant="secondary" href={GROUPS_PATH} linkAs={Link}>
+              Groups and challenges
+            </Button>
+          )
+        }
+      >
+        {words.line}
+      </Empty>
+    </State>
+  )
+}
+
 export default function Challenge({ uri: given, uriStatus, retryUri }) {
   const { did, rkey } = useParams()
   const location = useLocation()
@@ -1107,8 +1148,14 @@ export default function Challenge({ uri: given, uriStatus, retryUri }) {
   // the group is read until you say to (spaceStore#spaceLinkState), then it
   // is read again (SpaceLinkConfirm). Signed out it is `members` below.
   const sp = useSpaces()
+  const { online } = useSync()
   const space = uri && isSpaceUri(uri) ? spaceOfUri(uri) : null
-  const asks = !signedOut && !local && !!space && spaceLinkState(space, sp) === 'confirm'
+  // Where private spaces don't work on this account nothing of a group can
+  // be read, so the page says it can't be opened here rather than asking to
+  // open it (as hooks/useSpaceRecord does for a tracker).
+  const gate = space && !signedOut && !local && !challenge ? spaceGate(sp, { online }) : null
+  const off = gate?.state === 'off' ? unreadSpaceWords('challenge', { gate, group: !!groupKindOf(space) }) : null
+  const asks = !off && !signedOut && !local && !!space && spaceLinkState(space, sp) === 'confirm'
   const openGroup = () => {
     confirmSpaceLink(space)
     retry()
@@ -1146,6 +1193,7 @@ export default function Challenge({ uri: given, uriStatus, retryUri }) {
     )
   }
   if (members) return <Unavailable uri={uri} back={back} members home={home()} />
+  if (off) return <SpacesOff back={back} words={off} />
   if (asks) return <SpaceLinkConfirm name="challenge" uri={space} back={back} onOpen={openGroup} />
   // Signed out the store never loads: the read alone says when it is done.
   if (!uri || (loading && !challenge) || (!challenge && !missing && !unreachable && !signedOut && status !== 'ready')) return <State back={back} loading />

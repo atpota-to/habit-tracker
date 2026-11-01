@@ -74,6 +74,12 @@
  *     that landed while the clear was out but whose answer was lost is
  *     deleted again (clear-3); an Undo of a stop or a discard while its
  *     delete is on its way keeps the clock (clock-6)
+ *   - wave 6: a group's closed code asked of the backend and not answered
+ *     is asked again on a later load, once a load (closedask-1, D2); a
+ *     listing refused with an answer that names its code (SpaceDeleted,
+ *     AppNotAuthorized, a refusal's own) marks the group with it, asking the
+ *     backend nothing (closedcode-1, D6); a public tracker missing after a
+ *     whole public read is gone, however a space read went (clock-7, D3)
  *
  *   node scripts/check-store.mjs     → exits 0, prints a line per group
  */
@@ -2450,6 +2456,143 @@ await group('clock-6: an Undo while the stop’s delete is on its way keeps the 
     ok(!said().includes('This clock was stopped on another device.'), `${how}, then Undo: nothing says another device stopped it`)
     S.resetTrackers()
   }
+})
+
+// ---- wave 6: the data round's follow-ups ------------------------------------
+
+// closedask-1 (D2): a group whose own-records listing is refused for good
+// with no code (the alpha's SpaceNotFound), where the backend's word on it
+// gets no answer: the next load asks again, once a load, until it answers.
+await group('closedask-1: a closed-code read that got no answer is asked again on a later load, once a load (D2)', async () => {
+  const S = await freshStore()
+  const pds = makePds()
+  const G = `at://did:plc:owner/space/${SPACE_TYPES.group}/3kask`
+  const sp = spacePds(pds, [G])
+  const uri = counterIn(sp, G, '3lbask00001a')
+  let closed = false
+  let answer = 'open'
+  const list = pds.agent.com.atproto.space.listRecords
+  pds.agent.com.atproto.space.listRecords = async (a) => (closed && a.space === G ? Promise.reject(spaceNotFound()) : list(a))
+  let reads = 0
+  const client = {
+    agent: pds.agent,
+    session: { did: DID },
+    capabilities: GROUP_CAPS,
+    readSpace: async () => {
+      reads++
+      if (answer === 'down') throw Object.assign(new Error('Space read failed (503)'), { status: 503 })
+      if (answer === 'not-member') throw refusedRead('not-member')
+      return { records: [] }
+    },
+  }
+  localStorage.setItem(`tracker-spaces-support-${DID}`, JSON.stringify({ v: true }))
+  S.initTrackers(pds.agent, DID, 'me.test')
+  S.spaces.initSpaces(client, DID)
+  await sleep(900)
+  ok(!!S.trackerByUri(uri) && S.spaces.spaceWriteState(G) === 'open', 'read whole and open first')
+  // It closes; the backend that would say which code is down.
+  closed = true
+  answer = 'down'
+  const at = reads
+  for (let i = 0; i < 3; i++) {
+    await S.refresh()
+    await sleep(200)
+  }
+  const asked = reads - at
+  ok(asked >= 2, `no answer is let go: a later load asks again (${asked} asks in 3 loads)`)
+  ok(asked <= 3, `at most once a load, never in a loop (${asked} asks in 3 loads)`)
+  ok(S.trackerByUri(uri)?.held === 'unreachable', `meanwhile its records show as last had (${S.trackerByUri(uri)?.held})`)
+  await sleep(1000)
+  ok(reads - at === asked, `nothing asks between loads (${reads - at - asked} more in 1 s)`)
+  // The backend answers: the group's own code, and writes stop.
+  answer = 'not-member'
+  await S.refresh()
+  await sleep(400)
+  ok(S.trackerByUri(uri)?.held === 'not-member' && S.spaces.isSpaceClosed(G) === 'not-member', `once it answers, its code marks them (${S.trackerByUri(uri)?.held}, ${S.spaces.isSpaceClosed(G)})`)
+  const tap = await S.stepCounter(S.trackerByUri(uri), 1)
+  ok(tap?.ok === false && tap.refused === 'closed', `and a write into it is refused (${JSON.stringify(tap)})`)
+  const after = reads
+  await S.refresh()
+  await sleep(300)
+  ok(reads === after, `answered: not asked again (${reads - after})`)
+  S.resetTrackers()
+  S.spaces.resetSpaces()
+})
+
+// closedcode-1 (D6): a listing refused with an answer that names the code
+// (the alpha's SpaceDeleted, AppNotAuthorized): noted from the read itself,
+// with no read through the backend to learn it.
+await group('closedcode-1: a listing that names its closed code marks the group with it, asking the backend nothing (D6)', async () => {
+  const S = await freshStore()
+  const pds = makePds()
+  const GD = `at://did:plc:owner/space/${SPACE_TYPES.group}/3kgdel`
+  const GA = `at://did:plc:owner/space/${SPACE_TYPES.group}/3kgapp`
+  const GR = `at://did:plc:owner/space/${SPACE_TYPES.group}/3kgref`
+  const sp = spacePds(pds, [GD, GA, GR])
+  const del = counterIn(sp, GD, '3lbgdel0001a')
+  const app = counterIn(sp, GA, '3lbgapp0001a')
+  const ref = counterIn(sp, GR, '3lbgref0001a')
+  let closed = false
+  const alphaNo = (status, code, message) => Object.assign(new Error(message), { status, code })
+  const list = pds.agent.com.atproto.space.listRecords
+  pds.agent.com.atproto.space.listRecords = async (a) => {
+    if (closed && a.space === GD) throw alphaNo(400, 'SpaceDeleted', 'Space has been deleted')
+    if (closed && a.space === GA) throw alphaNo(403, 'AppNotAuthorized', 'This app is not authorized for the space')
+    // A refusal that carries this app's own code.
+    if (closed && a.space === GR) throw refusedRead('not-member')
+    return list(a)
+  }
+  let reads = 0
+  const client = { agent: pds.agent, session: { did: DID }, capabilities: GROUP_CAPS, readSpace: async () => (reads++, { records: [] }) }
+  localStorage.setItem(`tracker-spaces-support-${DID}`, JSON.stringify({ v: true }))
+  S.initTrackers(pds.agent, DID, 'me.test')
+  S.spaces.initSpaces(client, DID)
+  await sleep(900)
+  ok(!S.trackerByUri(del)?.held && !S.trackerByUri(app)?.held && S.spaces.spaceWriteState(GD) === 'open', 'read whole and open first')
+  closed = true
+  const at = reads
+  await S.refresh()
+  await sleep(400)
+  ok(reads === at, `the backend isn't asked which code it was (${reads - at} reads)`)
+  ok(S.trackerByUri(del)?.held === 'deleted' && S.spaces.isSpaceClosed(GD) === 'deleted', `a deleted group's records say so (${S.trackerByUri(del)?.held}, ${S.spaces.isSpaceClosed(GD)})`)
+  ok(S.trackerByUri(app)?.held === 'app-refused' && S.spaces.isSpaceClosed(GA) === 'app-refused', `one that doesn't admit the app says that (${S.trackerByUri(app)?.held})`)
+  ok(S.trackerByUri(ref)?.held === 'not-member' && S.spaces.isSpaceClosed(GR) === 'not-member', `a refusal's own code is taken as it is (${S.trackerByUri(ref)?.held})`)
+  ok(!!S.trackerByUri(del) && !!S.trackerByUri(app), 'their records stay, locked (item 6)')
+  const tap = await S.stepCounter(S.trackerByUri(del), 1)
+  ok(tap?.ok === false && tap.refused === 'closed', `a write into it is refused (${JSON.stringify(tap)})`)
+  S.resetTrackers()
+  S.spaces.resetSpaces()
+})
+
+// clock-7 (D3): a clock committed after a load whose public read was whole
+// and whose space read wasn't: a public tracker missing then is gone, so
+// nothing is written for it; the space's failure says nothing about it.
+await group('clock-7: a public tracker missing after a whole public read is gone, however a space read went (D3)', async () => {
+  const S = await freshStore()
+  const pds = clockPds()
+  const { sp, client } = personalHost(pds, {
+    trackers: { '3lbclk700001a': { $type: C.number, name: 'Pulse', inputMethod: 'counter', visibility: 'unlisted', createdAt: T0, updatedAt: T0 } },
+  })
+  // Your private space's host fails for now, every load.
+  pds.agent.com.atproto.space.listRecords = async () => Promise.reject(Object.assign(new Error('Upstream unavailable'), { status: 502, code: 'UpstreamFailure' }))
+  S.initTrackers(pds.agent, DID, 'me')
+  S.spaces.initSpaces(client, DID)
+  await sleep(700)
+  // Another device's clock on a tracker that is gone everywhere.
+  const gStart = ago(900)
+  pds.col(C.timer).set('self', { $type: C.timer, tracker: P, startedAt: gStart, createdAt: gStart })
+  await S.startClock(S.trackerByUri(X))
+  await sleep(900)
+  await S.flush()
+  await sleep(900)
+  await S.flush()
+  await sleep(300)
+  const forP = [...pds.col(C.entry).values()].filter((e) => e.tracker === P)
+  ok(pds.col(C.timer).get('self')?.tracker === X, 'the new clock goes up')
+  ok(forP.length === 0, `nothing is written for the gone tracker from the clock's fields (${forP.length}: ${forP.map((e) => e.visibility).join(',')})`)
+  ok(!sp.writes.length, 'and nothing into the space')
+  S.resetTrackers()
+  S.spaces.resetSpaces()
 })
 
 await group('copy: no em dash in anything the store said', async () => {

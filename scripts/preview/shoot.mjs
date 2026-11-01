@@ -199,7 +199,8 @@ Targets (paths; the file is named from the path, e.g. /trackers/board -> tracker
   Ridge 200 km)  group:<Name> (a group's page, /friends/groups?group=<space uri>:
   Morning run crew, Rainshadow riders, Tidepool swimmers, Lantern hikers, Quarry climbers,
   Commons gardeners; with invitee Sunday swim; with refused Hill repeats, Track club, Harbour
-  rowers, Dune runners, Orchard walkers)
+  rowers, Dune runners, Orchard walkers)  space-entry:<Person>/<Tracker> (their latest entry
+  on that tracker in a space, as its record permalink: space-entry:Rowan/Crew km)
   With --social or --logged-out: activity:<Person>[/<Tracker>]  activity-link:<Person>[/<Tracker>]
   detail:<Person>/<Tracker>  history: log: settings:<Person>/<Tracker>
   challenge:<their challenge>  challenge-link:<their challenge>
@@ -223,7 +224,10 @@ Flags
                        evening:done, no-checkins, random-due, count, first-run, legacy-extra,
                        depth, double-stop, journal, dashboards, connected, no-trackers (onboarded,
                        nothing to track), all-archived, reminders-off (no check-in reminds on this
-                       device); comma-separate to combine. first-run expects data-app="onboarding"
+                       device), uncounted (Artists heard: a distinct count over more plays than a
+                       sync reads), undated (Night walks: a count whose day comes from another field,
+                       over more records than a sync reads); comma-separate to combine. first-run
+                       expects data-app="onboarding"
   --now <iso>          the fixture's moment AND the browser clock (default: the artboards'
                        ${ARTBOARD_NOW}; \`now\` is the real time; a bare date means local noon)
   --clock <iso|live>   the browser clock only (default: pinned to --now). \`live\` lets it run
@@ -281,7 +285,12 @@ Flags
                        unreachable-entries (your PDS answers 503 to your private space's reads, or
                        its entries'), capped (its entry listing never ends), unconfirmed (no read of
                        a group someone else runs answers before the shot), queued (with refused:
-                       two entries for Hill repeats still in the outbox);
+                       two entries for Hill repeats still in the outbox), timeout (Rowan's server
+                       too slow for a group read), budget (no room for Dara in a read's call
+                       budget), cut (Morning run crew's writer list stops before Rowan), gone
+                       (Rowan deleted his latest Crew km day), idle (Imani logged nothing on Crew
+                       400 km), opened (your Seed swaps in Commons gardeners, open to anyone),
+                       own-challenge (with refused: Lap ladder, yours, in Track club);
                        and at most one gate: not-granted, signin-refused, wildcard (the space:*
                        grant), pds-off (the PDS doesn't serve spaces), scope (the PDS says the
                        grant doesn't cover it)
@@ -842,7 +851,7 @@ function spaceCallWords(route, xrpc, params, postData) {
   try {
     b = JSON.parse(postData || '{}')
   } catch {}
-  if (route === '/spaces/read') return `/spaces/read ${b.space} [${(b.collections || []).map((c) => c.split('.').pop()).join(' ')}]${b.dids ? ` dids=${b.dids.length}` : ''}`
+  if (route === '/spaces/read') return `/spaces/read ${b.space} [${(b.collections || []).map((c) => c.split('.').pop()).join(' ')}]${b.dids ? ` dids=${b.dids.length}` : ''}${b.record ? ` record=${b.record.did}/${String(b.record.collection).split('.').pop()}/${b.record.rkey}` : ''}`
   if (route === '/groups/host') return `/groups/host ${b.method} ${b.params?.group || ''}`.trim()
   const q = Object.fromEntries(params.entries())
   return `${xrpc} ${[q.spaceType, q.did, q.space || b.space, q.collection || b.collection].filter(Boolean).join(' ')}`
@@ -855,7 +864,10 @@ function spaceAnswerWords(res) {
   const d = b.data || {}
   if (b.success === false) return b.code || b.error || ''
   if (d.refused) return `refused ${d.refused}`
-  if (Array.isArray(d.records)) return `${d.records.length} records${d.writers ? `, writers ${d.writers.length}` : ''}`
+  if (Array.isArray(d.records)) {
+    const failed = Array.isArray(d.failures) && d.failures.length ? `, failures ${d.failures.map((f) => `${String(f.did).split(':').pop()} ${f.code}`).join(' ')}` : ''
+    return `${d.records.length} records${d.writers ? `, writers ${d.writers.length}` : ''}${d.writersTruncated ? ' (writers truncated)' : ''}${failed}`
+  }
   if (Array.isArray(d.spaces) && !d.group) return `${d.spaces.length} spaces`
   if (Array.isArray(d.groups)) return `${d.groups.length} groups${d.truncated ? ', truncated' : ''}`
   if (d.group) return `${d.group.handle}${d.group.viewer ? ` member=${d.group.viewer.member}` : ''}${Array.isArray(d.spaces) ? ` spaces=${d.spaces.length}` : ''}`
@@ -965,6 +977,42 @@ function spaceChallenges(spaceFixture) {
 // A group's page: the Groups screen with ?group=<space uri> (app/nav.js#groupPagePath).
 const groupPagePath = (uri) => `/friends/groups?group=${encodeURIComponent(uri)}`
 
+// Everyone's entries in every space of the fixture, with the tracker each
+// names and its name, as { uri, value, did, tracker, trackerName }; and the
+// ones a member deleted (--spaces gone: `removed`), which a link still names.
+function spaceEntries(spaceFixture) {
+  const names = new Map()
+  const out = []
+  for (const [space, byRepo] of Object.entries(spaceFixture?.repos || {})) {
+    for (const [repoDid, byCol] of Object.entries(byRepo)) {
+      for (const [collection, rows] of Object.entries(byCol)) {
+        if (TRACKER_NSIDS.has(collection)) for (const r of rows) names.set(`${space}/${repoDid}/${collection}/${r.rkey}`, r.value?.name || '')
+      }
+    }
+  }
+  for (const [space, byRepo] of Object.entries(spaceFixture?.repos || {})) {
+    for (const [repoDid, byCol] of Object.entries(byRepo)) {
+      for (const r of byCol[`${NS}.entry`] || []) out.push({ uri: `${space}/${repoDid}/${NS}.entry/${r.rkey}`, value: r.value, did: repoDid, tracker: r.value?.tracker, trackerName: names.get(r.value?.tracker) || '' })
+    }
+  }
+  for (const r of spaceFixture?.removed || []) out.push({ uri: r.uri, value: r.value, did: r.uri.slice(5).split('/')[4], tracker: r.tracker, trackerName: names.get(r.tracker) || '', removed: true })
+  return out
+}
+// space-entry:<Person>/<Tracker>: that person's latest entry (by its day)
+// on their tracker of that name in a space, the one --spaces gone deleted
+// included. Alex by the words person:Alex takes.
+function spaceEntryFor(spaceFixture, person, trackerName) {
+  const p = namesAlex(person) ? { did: spaceFixture.did, displayName: 'Alex' } : SPACE_PEOPLE.find((x) => lower(x.displayName) === lower(person) || lower(x.handle) === lower(person))
+  if (!p) throw new Error(`space-entry:${person}/…: not one of the space fixture's people (Alex, ${SPACE_PEOPLE.map((x) => x.displayName).join(', ')})`)
+  const theirs = spaceEntries(spaceFixture).filter((e) => e.did === p.did)
+  const on = theirs.filter((e) => lower(e.trackerName) === lower(trackerName))
+  if (!on.length) {
+    const have = [...new Set(theirs.map((e) => e.trackerName).filter(Boolean))]
+    throw new Error(`space-entry:${person}/${trackerName}: ${p.displayName} has no entries on a tracker by that name in a space${spaceFixture.variant.length ? ` (--spaces ${spaceFixture.variant.join(',')})` : ''}. Have: ${have.join(', ') || 'none'}`)
+  }
+  return on.sort((a, b) => String(a.value?.date || '').localeCompare(String(b.value?.date || '')) || String(a.value?.createdAt || '').localeCompare(String(b.value?.createdAt || ''))).at(-1)
+}
+
 // rkey -> { kind, name, collection } for every named record, so a file name
 // says "run", not "3m2k7a…". Entries read as "<tracker>-<date>". The
 // collection (an at:// URI's last but one segment, a space record's too)
@@ -983,6 +1031,8 @@ function recordNames(fixture, spaceFixture) {
     }
   }
   for (const t of [...spaceTrackers(spaceFixture), ...spaceChallenges(spaceFixture)]) names.set(t.uri.split('/').pop(), { kind: t.kind, name: t.value.name, collection: collectionOf(t.uri) })
+  // Everyone's entries in a space (space-entry:), the deleted ones too.
+  for (const e of spaceEntries(spaceFixture)) if (e.trackerName && !names.has(e.uri.split('/').pop())) names.set(e.uri.split('/').pop(), { kind: 'entry', name: `${e.trackerName} ${e.value?.date || ''}`.trim(), collection: collectionOf(e.uri) })
   // A group's page names the group (?group=<its space uri>).
   for (const g of spaceFixture?.groups || []) names.set(g.uri, { kind: 'group', name: g.name, collection: null })
   return names
@@ -1151,6 +1201,12 @@ function resolvePath(raw, fixture, spaceFixture, social = null) {
       if (!spaceFixture) throw new Error('space:<Tracker|Challenge> needs --spaces')
       const records = [...spaceTrackers(spaceFixture), ...spaceChallenges(spaceFixture)]
       return recordPath(byName(records, label, 'record in a space').uri, tail || undefined)
+    }
+    // A member's check-in in a space, as its record permalink opens it.
+    case 'space-entry': {
+      if (!spaceFixture) throw new Error('space-entry:<Person>/<Tracker> needs --spaces')
+      if (!tail) throw new Error(`${raw}: name the tracker too, space-entry:<Person>/<Tracker> (space-entry:Rowan/Crew km)`)
+      return recordPath(spaceEntryFor(spaceFixture, label, tail).uri)
     }
     case 'group': {
       if (!spaceFixture) throw new Error('group:<Name> needs --spaces')

@@ -165,7 +165,7 @@ const inParts = (list, size) => {
 async function followingRows(targets, limit, before) {
   if (targets.length <= FOLLOW_CHUNK) {
     const { data, error } = await newestFirst(supabase.from(FEED_VIEW).select('*').eq('backfill', false).in('did', targets).limit(limit), before)
-    return error ? { error } : { rows: data || [] }
+    return error ? { error } : { rows: data || [], more: (data || []).length >= limit }
   }
   const answers = await Promise.all(
     inParts(targets, FOLLOW_CHUNK).map((part) =>
@@ -198,7 +198,12 @@ async function followingRows(targets, limit, before) {
     if (bad) return { error: bad.error }
     for (const a of got) rows.push(...(a.data || []))
   }
-  return { rows: rows.sort(compareNewestFirst).slice(0, limit) }
+  // Older ones may follow when a part sent all it was asked for (it may
+  // hold more), or when keys are left that this page didn't take. Never
+  // from how many rows came back: one that left the feed between the two
+  // reads makes the page short without being its last.
+  const more = answers.some((a) => (a.data || []).length >= limit) || next < keys.length
+  return { rows: rows.sort(compareNewestFirst).slice(0, limit), more }
 }
 
 // ---- feeds ----------------------------------------------------------------
@@ -244,12 +249,15 @@ export async function loadGlobalFeed({ viewerDid = null, blockedDids = [], local
 // caller can tell "you follow nobody" from "your follows haven't logged yet".
 // `followingCount` is null when it can't say: no local follows and the
 // AppView's follow list (or the block read before it) didn't come back,
-// which is a failed read, never "nobody" (architecture rule 9).
+// which is a failed read, never "nobody" (architecture rule 9). `hasMore`
+// says whether an older page may follow, from the feed's own reads
+// (followingRows), so a page made short by a row that left the feed between
+// its two reads still offers the next one; false with nothing read.
 // `onError` as for loadGlobalFeed. The feed's entries are read in parts for
 // a long follow list (followingRows).
 export async function loadFollowingFeed({ did, followees = null, blockedDids = [], localOutgoing = false, limit = 40, before = null, onError = null } = {}) {
   const local = [...new Set((followees || []).filter(Boolean))]
-  if (!supabase) return { items: [], followingCount: local.length }
+  if (!supabase) return { items: [], followingCount: local.length, hasMore: false }
   // What the count is when a read fails: the local list's, else unknown.
   const known = local.length ? local.length : null
   try {
@@ -257,26 +265,26 @@ export async function loadFollowingFeed({ did, followees = null, blockedDids = [
     const exclude = await loadBlockExclusion(did, blockedDids, { localOutgoing, onError: (e) => (blockFailed = e) })
     if (blockFailed) {
       onError?.(blockFailed)
-      return { items: [], followingCount: known }
+      return { items: [], followingCount: known, hasMore: false }
     }
     let listFailed = null
     const list = local.length ? local : await loadFollowingDids(did, { onError: (e) => (listFailed = e || new Error('read failed')) })
     if (listFailed) {
       onError?.(listFailed)
-      return { items: [], followingCount: null }
+      return { items: [], followingCount: null, hasMore: false }
     }
     const targets = list.filter((d) => !exclude.has(d)) // never surface a blocked account, even if followed
-    if (!targets.length) return { items: [], followingCount: targets.length }
-    const { rows, error } = await followingRows(targets, limit, before)
+    if (!targets.length) return { items: [], followingCount: targets.length, hasMore: false }
+    const { rows, more, error } = await followingRows(targets, limit, before)
     if (error) {
       onError?.(error)
-      return { items: [], followingCount: targets.length }
+      return { items: [], followingCount: targets.length, hasMore: false }
     }
     const items = await enrichEntries(rows, did, exclude)
-    return { items, followingCount: targets.length }
+    return { items, followingCount: targets.length, hasMore: !!more }
   } catch (e) {
     onError?.(e)
-    return { items: [], followingCount: known }
+    return { items: [], followingCount: known, hasMore: false }
   }
 }
 

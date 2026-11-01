@@ -1091,6 +1091,7 @@ if (FEED) {
       seen = fakeAppView({ trackerapp_feed_entries: rows }, { before: (name, url) => name === 'trackerapp_feed_entries' && url.searchParams.get('select') === '*' && rows.length !== left.length && rows.splice(0, rows.length, ...left) })
       const filled = await FEED.loadFollowingFeed({ did: DID, followees: follow, limit: 40 })
       ok(same(filled.items.map((i) => i.id), want.filter((u) => u !== gone).slice(0, 40)), 'a row gone between the reads: the page is still the newest 40 there are')
+      ok(page.hasMore === true && filled.hasMore === true, `a full page says an older one may follow (${show([page.hasMore, filled.hasMore])})`)
 
       // …but never from past what a part that was cut off may still hold:
       // part one's accounts logged lately, part two's long ago.
@@ -1105,13 +1106,51 @@ if (FEED) {
       const keptOrder = order.filter((u) => u !== lost)
       const n = short.items.length
       ok(n >= 39 && same(short.items.map((i) => i.id), keptOrder.slice(0, n)), `the page is the newest there are, never a row from past the cut (${n} items${short.items.some((i) => old.some((o) => o.uri === i.id)) ? ', one of them from part two' : ''})`)
+      // F4 (wave 6): a page one short because a row left between the reads
+      // is not the last: the feed says so, and Show older stays.
+      ok(short.hasMore === true, `a page one short after a vanished row still has more (${n} items, hasMore ${show(short.hasMore)})`)
       const after = n ? await FEED.loadFollowingFeed({ did: DID, followees: follow.slice(0, 130), limit: 40, before: short.items.at(-1).cursor }) : { items: [] }
       ok(after.items[0]?.id === keptOrder[n], 'and the next page starts where it stopped, skipping nothing')
+
+      // The last page says so: in parts (every part sent less than asked,
+      // every key taken) and in one read.
+      seen = fakeAppView({ trackerapp_feed_entries: kept })
+      const end = await FEED.loadFollowingFeed({ did: DID, followees: follow.slice(0, 130), limit: 400 })
+      ok(end.items.length === kept.length && end.hasMore === false, `in parts, everything on one page: no older one (${end.items.length} items, hasMore ${show(end.hasMore)})`)
+      seen = fakeAppView({ trackerapp_feed_entries: rows })
+      const tail = await FEED.loadFollowingFeed({ did: DID, followees: follow.slice(0, 3), limit: 10 })
+      ok(tail.items.length === 6 && tail.hasMore === false, `in one read, a page under the limit is the last (${tail.items.length} items, hasMore ${show(tail.hasMore)})`)
+      fakeAppView({}, { fail: { trackerapp_feed_entries: 503 } })
+      const failed = await FEED.loadFollowingFeed({ did: DID, followees: follow.slice(0, 3), limit: 10, onError: () => {} })
+      ok(failed.hasMore === false, 'a page that failed offers no older one')
     } finally {
       avAnswer = null
     }
   })
 } else skip('feedService · the Following feed', esbuild ? 'feedService.js did not load' : 'esbuild is not installed')
+
+// ---- F4 (wave 6): useFeed takes the Following feed's own hasMore -----------
+
+const USE_FEED = await loadedWith('src/hooks/useFeed.js', {
+  fakes: {
+    'src/hooks/useAuth.js': 'export const useAuth = () => ({ session: null })',
+    'src/state/trackerStore.js': 'export const useTrackers = () => ({ follows: [], blocks: [] })',
+    'src/state/syncStore.js': 'export const useSync = () => ({ online: true })',
+    'src/services/feedService.js': 'export const loadGlobalFeed = async () => []; export const loadFollowingFeed = async () => ({ items: [], followingCount: 0, hasMore: false })',
+    'src/hooks/useOwnRecords.js': "export const ownRecordsNow = () => 'known'",
+  },
+})
+if (USE_FEED) {
+  await group('useFeed · Show older follows the feed\'s word, not the page\'s length (F4)', async () => {
+    const P = USE_FEED.FEED_PAGE
+    const page = (n) => Array.from({ length: n }, (_, i) => ({ id: String(i) }))
+    ok(USE_FEED.pageHasMore(page(P - 1), true, P) === true, 'a page one short that the Following feed says has more keeps Show older')
+    ok(USE_FEED.pageHasMore(page(P), false, P) === false, 'a full page the feed says is the last has none')
+    ok(USE_FEED.pageHasMore(page(P), undefined, P) === true && USE_FEED.pageHasMore(page(P - 1), undefined, P) === false, 'with no word (the Global feed), a full page')
+    const src = fs.readFileSync(new URL('../src/hooks/useFeed.js', import.meta.url), 'utf8')
+    ok(/hasMore: more \} = await loadFollowingFeed/.test(src) && (src.match(/pageHasMore\(page, more, pageSize\)/g) || []).length === 2, 'both the first page and Show older read it')
+  })
+} else skip('useFeed · Show older', esbuild ? 'useFeed.js did not load' : 'esbuild is not installed')
 
 // ---- F4-2: the level shown --------------------------------------------------
 

@@ -8,6 +8,7 @@
 // word" list) and up to four `images` ([{ image: blobRef, alt? }]).
 
 import { dayKey, hhmm, parseDayKey } from './dates.js'
+import { groupKindOf } from './spaceUri.js'
 
 /** The lexicon's limits for what a journal entry holds (`to.atpota.tracker.entry`). */
 export const JOURNAL_LIMITS = Object.freeze({
@@ -195,10 +196,15 @@ export function choiceOptions(vocabulary = [], current = '') {
 
 /**
  * Photos go up to the public repo's blob store and are shown through a
- * public URL, so a tracker in a private space takes none yet (docs/SPACES.md,
- * the leak rule). The composer says so in place of Add photos.
+ * public URL, so a tracker in a space takes none yet (docs/SPACES.md, the
+ * leak rule). The composer says so in place of Add photos, by where the
+ * tracker is (`space`, its space URI): a group is a private group, never a
+ * space; your own is your private space (SPACE_PHOTOS).
  */
-export const SPACE_PHOTOS = 'Photos can’t go in a private space yet.'
+export function spacePhotosWords(space) {
+  return groupKindOf(space) ? 'Photos can’t go in a private group yet.' : 'Photos can’t go in your private space yet.'
+}
+export const SPACE_PHOTOS = spacePhotosWords(null)
 
 /**
  * The confirm before deleting an entry with photos: `{ title, text }`. Such a

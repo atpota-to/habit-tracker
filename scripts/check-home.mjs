@@ -303,6 +303,21 @@ check('DD1 ledger: cells (values, checks, notes, dashed tonight)', () => {
   eq(L.words.pending, 'Still to come tonight')
 })
 
+check('DD1 ledger: a connected tracker that isn\'t counting says so, never a day of nothing (wave 6 U8)', () => {
+  const L = D1.ledger
+  const run = rowOf(L, 'Run')
+  const words = { row: 'New ones aren’t being counted' }
+  const N = H.notedLedger(L, { [run.id]: words })
+  const r = rowOf(N, 'Run')
+  eq(r.summary, 'Not counted', 'the week column says it isn’t counted (in 100px: the page says why)')
+  assert.ok(r.summary.length <= 12, 'short enough for the tight column')
+  assert.ok(r.cells.length === 7 && r.cells.every((c) => c.kind === 'future' && c.sr === 'Not counted'), 'no day reads as nothing done, or as a figure')
+  eq(rowOf(N, 'Water'), rowOf(L, 'Water'), 'other rows as they were')
+  assert.ok(H.notedLedger(L, {}) === L && H.notedLedger(L, null) === L, 'no note: the same ledger')
+  const src = readFileSync(new URL('../src/screens/home/Home.jsx', import.meta.url), 'utf8')
+  assert.ok(/const L = notedLedger\(home\.ledger, useLedgerNotes\(\)\)/.test(src) && /connectionNoteWords\(note,/.test(src), 'Home draws the ledger with the notes')
+})
+
 /* ---- D1b: Monday 07:30, last night's evening finished with Garden log for Later ---- */
 
 const D1b = modelOf(stateOf('evening:done', '2026-10-18T21:14', '2026-10-19T07:30'))

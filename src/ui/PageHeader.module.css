@@ -76,6 +76,15 @@
   min-height: var(--target);
 }
 
+/* The back row's actions (Edit, More) keep to its first line, centred on
+   the back link, when the back slot's words wrap under it (the sync words
+   beside Back on a phone: app/Screen.jsx#BackWithSync). On one line the
+   row is the same height, so nothing moves. */
+.backRow > .actions {
+  align-self: flex-start;
+  min-height: var(--target);
+}
+
 .subTitles {
   display: flex;
   flex-direction: column;

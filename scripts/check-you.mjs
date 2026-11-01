@@ -17,6 +17,7 @@
  */
 import { spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
+import { readFileSync } from 'node:fs'
 
 if (process.env.CHECK_YOU_CHILD !== '1') {
   const r = spawnSync(process.execPath, [fileURLToPath(import.meta.url), ...process.argv.slice(2)], {
@@ -143,7 +144,7 @@ check('no em dashes and no exclamation marks in any copy', () => {
     Y.updateCheckWords(null),
     ...['everyone', 'followers', 'following', 'mutuals', 'nobody'].flatMap((m) => [Y.engagementAppliedWords(m, 1), Y.engagementAppliedWords(m, 10)]),
     Y.xpDifferenceWords(4000, 4160),
-    Y.xpDifferenceWords(4160, 4000),
+    Y.SUPPORT_UNKNOWN_WORDS,
     Y.AGENT_ACCESS_WORDS,
     Y.agentTrackersWords(7),
     Y.agentSpaceWords(1),
@@ -391,11 +392,30 @@ check('"Use it for all" says a sentence for every mode, never the label dropped 
   for (const m of ['everyone', 'followers', 'following', 'mutuals', 'nobody']) ok(!/\b(use|uses)\b/.test(Y.engagementAppliedWords(m, 2)), `no "now use ${m}": ${Y.engagementAppliedWords(m, 2)}`)
 })
 
-check('the XP note gives the reason that fits which total is higher', () => {
+check('the support sheet holds Monthly and Yearly back until the status is known, and says when it didn\'t load (wave 6 U11, FE3)', () => {
+  const unknown = { known: false, isSupporter: false, showStripe: true }
+  eq(Y.supportOfferState({ ...unknown, known: true }), 'offer', 'known: checkout is offered')
+  eq(Y.supportOfferState(unknown, { reading: true }), 'checking', 'the read the sheet asked for on opening is out')
+  eq(Y.supportOfferState(unknown), 'failed', 'no answer: the status didn’t load')
+  eq(Y.supportOfferState(unknown, { reading: true, asked: true }), 'failed', 'Try again pressed: the line stays while it reads')
+  eq(Y.supportOfferState({ ...unknown, isSupporter: true }), 'offer', 'a supporter has nothing to sell')
+  eq(Y.supportOfferState({ ...unknown, showStripe: false }), 'offer', 'no checkout here: nothing to hold back')
+  eq(Y.SUPPORT_UNKNOWN_WORDS, 'Your supporter status didn’t load.')
+  const src = readFileSync(new URL('../src/screens/settings/SettingsRows.jsx', import.meta.url), 'utf8')
+  ok(/supportOfferState\(support, supportRead\)/.test(src), 'the sheet asks it')
+  ok(/support\.showStripe && supportOffer === 'offer' && \(\s*<>\s*<Button ref=\{supportRef\} size="sm" onClick=\{\(\) => support\.support\('monthly'\)\}/.test(src), 'Monthly and Yearly only once it is known')
+  ok(/\{SUPPORT_UNKNOWN_WORDS\}/.test(src) && /readSupport\(true\)/.test(src) && /support\.retry\(\)/.test(src), 'the line, and Try again reading the status again')
+})
+
+check('the XP note: only a server total over this device\'s count has a reason to give (F3)', () => {
   eq(Y.xpDifferenceWords(4160, 4160), '', 'agreeing totals say nothing')
-  ok(/hasn’t counted your latest/.test(Y.xpDifferenceWords(4172, 4160)) && !/other people/.test(Y.xpDifferenceWords(4172, 4160)), 'the server behind: not counted yet')
   ok(/other people’s records/.test(Y.xpDifferenceWords(4160, 4260)), 'the server ahead: what others add (invites)')
-  ok(Y.xpDifferenceWords(4172, 4160).startsWith('This device counts 4,172 XP. Your total, 4,160 XP,'), 'both figures, in the locale')
+  ok(Y.xpDifferenceWords(4160, 4260).startsWith('This device counts 4,160 XP. Your total, 4,260 XP,'), 'both figures, in the locale')
+  // useLeveling's max rule shows this device's figure whenever it is the
+  // higher, so a count over the total is never on screen with a note: the
+  // old "hasn't counted your latest" branch is gone.
+  eq(Y.xpDifferenceWords(4172, 4160), '', 'a count over the total says nothing')
+  ok(!/hasn’t counted/.test(readFileSync(new URL('../src/utils/youSettings.js', import.meta.url), 'utf8')), 'no words for a total under the count')
 })
 
 check('agent access names how many trackers the instructions cover', () => {

@@ -953,6 +953,36 @@ export function weekLedger({ trackers = [], entriesByTracker = {}, config = null
   }
 }
 
+/** A noted row's week column and each of its days, read aloud (homeModel#notedLedger). */
+export const NOT_COUNTED = 'Not counted'
+
+/**
+ * The ledger with each connected tracker that isn't counting new ones drawn
+ * without a figure (`noted`: tracker URI to the tracker's connection note
+ * words, screens/tracker/settings/connectionNote.js#connectionNoteWords): an
+ * empty outline would read as a day with nothing, and a figure as a count
+ * (architecture rule 9), so its days carry no mark and its week column says
+ * "Not counted" (the column is too narrow for the note's own words; its
+ * page and its Trackers row say why). Rows without a note, and a ledger with
+ * none, are as they were.
+ */
+export function notedLedger(ledger, noted = {}) {
+  if (!ledger?.groups?.length || !noted) return ledger
+  let changed = false
+  const groups = ledger.groups.map((g) => {
+    if (!g.rows.some((r) => noted[r.id]?.row)) return g
+    changed = true
+    return {
+      ...g,
+      rows: g.rows.map((r) => {
+        const words = noted[r.id]?.row
+        return words ? { ...r, summary: NOT_COUNTED, cells: r.cells.map(() => ({ kind: 'future', sr: NOT_COUNTED })) } : r
+      }),
+    }
+  })
+  return changed ? { ...ledger, groups } : ledger
+}
+
 /* ==========================================================================
    Friends today (the rail, the phone strip)
    ========================================================================== */

@@ -72,7 +72,11 @@ export function cachedChallenge(uri, did = storedFor) {
   return stored[uri] ? { uri, value: stored[uri] } : undefined
 }
 
-/** 'ready' | 'gone' | 'unreachable' | 'loading' | 'unread' for a uri not in the store. */
+/**
+ * 'ready' | 'gone' | 'unreachable' | 'loading' | 'unread' for a uri not in
+ * the store. A challenge in a group the person hasn't said to open yet
+ * (loadGroupChallenges' 'confirm') is 'unread': nothing was read.
+ */
 export function readState(uri) {
   if (inflight.has(uri)) return 'loading'
   if (session.has(uri)) return session.get(uri) ? 'ready' : 'gone'
@@ -99,11 +103,14 @@ export function readChallenge(uri, { oauthClient = null, did = null, force = fal
         return session.get(uri)
       }
       // Only a whole, successful read of the group says it is gone, or a
-      // refusal that the group is gone for you.
+      // refusal that the group is gone for you. A group that waits for the
+      // person to say to open it (`confirm`) read nothing: the challenge
+      // stays 'unread', never 'unreachable', for every surface that asks.
       if ((out?.status === 'ready' && !out.partial) || out?.status === 'refused') {
         session.set(uri, null)
         unreachable.delete(uri)
-      } else unreachable.add(uri)
+      } else if (out?.status === 'confirm') unreachable.delete(uri)
+      else unreachable.add(uri)
       return null
     })
   } else {

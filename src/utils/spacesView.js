@@ -75,7 +75,8 @@ const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
  * refused them: signing in again won't help), 'pds' (the account's host
  * doesn't serve them) or null (no answer: offline, a server error, a
  * session that lapsed). `after` is the one thing to do beyond waiting: sign
- * out and back in. `canRecheck` is whether Check again could change it (only
+ * out and back in (for 'env-off' and 'refused', once the server allows it:
+ * a new sign-in asks for spaces again). `canRecheck` is whether Check again could change it (only
  * the host's answer and no answer can; the rest need a new sign-in, or the
  * app's server, or nothing).
  */
@@ -119,6 +120,8 @@ export function spaceGate(sp = {}, { online = true } = {}) {
       reason: 'refused',
       title: 'Not allowed by your account yet',
       line: 'Your account’s sign-in server doesn’t allow this yet, so everything you track stays on the public network for now.',
+      // A new sign-in asks for spaces again, and clears this once they're granted.
+      after: 'Once it does, sign out and back in to use them.',
       canRecheck: false,
     }
   }
@@ -514,7 +517,7 @@ export function spaceChoiceLead(option = null) {
  */
 export function groupsNoteLead(groups = [], { standings = false } = {}) {
   if ((groups || []).some((g) => g?.kind === 'hosted')) return 'Only members can open a group, unless its admins open it to anyone.'
-  return standings ? 'Private groups and their standings are in a private space.' : 'Only members can open a group.'
+  return standings ? 'Only members can open a group and see its standings.' : 'Only members can open a group.'
 }
 
 /**
@@ -891,6 +894,17 @@ export function partialChallengesWords() {
 }
 
 /**
+ * A group's page whose challenges list and one or more of its challenges'
+ * standings came back in part: the one line for both (its Try again reads
+ * all of them again), in place of partialChallengesWords under the list and
+ * partialBoardWords under each board. Null unless both are partial.
+ */
+export function partialGroupPageWords({ list = false, boards = false } = {}) {
+  if (!list || !boards) return null
+  return 'Some members’ servers didn’t answer, so a challenge or someone’s figures may be missing. Places show once they do.'
+}
+
+/**
  * A group's member count where a row or a page head shows one: none from a
  * read that came back in part (`partial`), since a count of who was found
  * isn't the group's (architecture rule 9).
@@ -1054,10 +1068,11 @@ export function heldSpacesLine({ personal = 0, groups = 0 } = {}) {
  * 'error'; or a refusal's own code (constants/spaces.js#REFUSAL_CODES):
  * 'not-member', 'closed-to-members', 'deleted', 'deactivated', 'scope',
  * 'app-refused', 'version', 'unknown-host'. `group` true: it is in a group
- * (either kind; spaceUri.js#groupKindOf), which is never called a space.
+ * (either kind; spaceUri.js#groupKindOf), which is never called a space;
+ * `own` true: one of your own, in your private space.
  */
-export function remoteSpaceWhy(reason, { group = false } = {}) {
-  const place = group ? 'a private group' : 'a private space'
+export function remoteSpaceWhy(reason, { group = false, own = false } = {}) {
+  const place = group ? 'a private group' : own ? 'your private space' : 'a private space'
   switch (reason) {
     case 'unsupported':
       return `It’s kept in ${place}, and private spaces aren’t available on this account.`
@@ -1093,6 +1108,44 @@ export function remoteSpaceWhy(reason, { group = false } = {}) {
     default:
       return `It’s kept in ${place}, and it couldn’t be read just now. Try again later.`
   }
+}
+
+/**
+ * A record in a space this session doesn't read at all, by why: private
+ * spaces don't work on this account (`gate`, spaceGate's result, off), or
+ * this sign-in doesn't cover the space's type (`covered` false). Its page
+ * says it can't be opened here, never that it is gone or that you should
+ * open a group you can't read (architecture rule 9: what wasn't read proves
+ * nothing). `{ title, line, recheck? }`, or null when nothing stops the read
+ * (`gate` ready or still checking, and the type covered). `what` names the
+ * record ('tracker', 'challenge'); `group` whether it is in a group (either
+ * kind; never called a space). Where the check had no answer it isn't a no:
+ * it says so, with Check again (`recheck`), as a group's page does.
+ */
+export function unreadSpaceWords(what = 'record', { gate = null, covered = true, group = false, own = false } = {}) {
+  if (gate && gate.state === 'off') {
+    if (gate.reason == null) return { title: group ? 'Couldn’t check whether groups work here' : 'Couldn’t check whether private spaces work here', line: gate.line, recheck: true }
+    return { title: `This ${what} can’t be opened here`, line: remoteSpaceWhy('unsupported', { group, own }) }
+  }
+  if (covered === false) return { title: `This ${what} can’t be opened here`, line: remoteSpaceWhy('scope', { group, own }) }
+  return null
+}
+
+/**
+ * One of your own trackers at its link, not in the store after a whole
+ * load (utils/trackerPage.js#missingState 'gone'), when its link names a
+ * space: 'wait' while this account's spaces are still being checked (the
+ * load may not have read them yet), unreadSpaceWords' answer when this
+ * session reads no space or not that space's type (`covered`:
+ * spaceStore#spaceTypeCovered of its type), else null (it was read: gone
+ * is gone). `sp` is spaceStore's state.
+ */
+export function ownSpaceRecordState(uri, sp = {}, { online = true, covered = true, what = 'tracker' } = {}) {
+  const space = spaceOfUri(uri)
+  if (!space) return null
+  const gate = spaceGate(sp, { online })
+  if (gate.state === 'checking') return 'wait'
+  return unreadSpaceWords(what, { gate, covered, group: !!groupKindOf(space), own: true })
 }
 
 /**

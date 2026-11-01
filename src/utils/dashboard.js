@@ -16,7 +16,7 @@ import { dailyItemCounts, localKey, maxValue, withinRange } from './analytics.js
 import { goalOf, inputMethodOf, substrateOf } from '../constants/kinds.js'
 import { deriveGoalStatus } from './goals.js'
 import { loggedPeriodCount, successCount } from './metrics.js'
-import { sameRepo } from './spaceUri.js'
+import { groupKindOf, sameRepo, spaceOfUri } from './spaceUri.js'
 import { formatNum } from './format.js'
 import { formatDurationPadded } from './duration.js'
 
@@ -155,8 +155,9 @@ export function archivedChartable(trackers = []) {
  * Why `tracker` can't be charted on `dashboard`, or '' when it can. The
  * sameRepo rule: a chart is a record that names its tracker, so a tracker in
  * a private space could only go on a board in that same space, and boards
- * live in the public repo today. The words say what is true now; the sheet
- * puts the not-encrypted sentence after them.
+ * live in the public repo today. The words say what is true now, and where
+ * it is: a group is a private group, never a space; your own is your
+ * private space. The sheet puts the not-encrypted sentence after them.
  */
 export function chartRefusal(tracker, dashboard) {
   if (!tracker) return 'Pick a tracker to chart.'
@@ -166,7 +167,8 @@ export function chartRefusal(tracker, dashboard) {
   if (substrate === 'project') return `${name} is a project. Its steps show on its page, not in a chart.`
   if (!CHARTABLE.includes(substrate)) return `${name} can't be charted yet.`
   if (!sameRepo(dashboard || {}, tracker)) {
-    return `${name} is in a private space. Charts of private trackers can’t go on a board yet.`
+    const where = groupKindOf(tracker.space || spaceOfUri(tracker.uri)) ? 'a private group' : 'your private space'
+    return `${name} is in ${where}. Charts of private trackers can’t go on a board yet.`
   }
   return ''
 }

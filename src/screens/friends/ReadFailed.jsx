@@ -8,6 +8,9 @@
 //
 //   <ReadFailed onRetry={thread.retry} busy={thread.retrying}>Couldn’t load the replies.</ReadFailed>
 //
+// Try again is ink like the words, whatever colour a caller's class gives
+// the line (a dim note's, on a group's page).
+//
 // It is a polite status whose words arrive just after it mounts, so a screen
 // reader hears it once (as ui/Empty's `live`). A Try again that brings the
 // content back takes this line (and its button) away: focus then goes to
@@ -40,7 +43,7 @@ export default function ReadFailed({ children, offline, onRetry, busy = false, a
         <span>{words}</span>
       </p>
       {!off && onRetry && (
-        <Button variant="text" size="sm" onClick={wrap(onRetry)} busy={busy} busyLabel="Loading again">
+        <Button variant="text" size="sm" className={s.retry} onClick={wrap(onRetry)} busy={busy} busyLabel="Loading again">
           Try again
         </Button>
       )}

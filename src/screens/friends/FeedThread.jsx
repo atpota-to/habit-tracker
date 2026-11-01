@@ -44,6 +44,7 @@ import { TRACKER_COLLECTIONS } from '../../services/trackerService.js'
 import { reportItem } from '../moderation/items.jsx'
 import { personWords } from '../../utils/moderation.js'
 import { isSpaceUri } from '../../utils/spaceUri.js'
+import { spaceEngageWords } from '../../utils/friendsFeed.js'
 import ReadFailed from './ReadFailed.jsx'
 import s from './Friends.module.css'
 
@@ -113,7 +114,11 @@ export default function FeedThread({ id, item, replyTo, onCount, onState, readOn
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [thread.comments.length])
 
-  const { allowed, ready, reason, liked, likeCount, loaded, found, failed, readOnline } = thread
+  const { allowed, ready, liked, likeCount, loaded, found, failed, readOnline } = thread
+  // An entry in a space says where it is, a group by its name for it
+  // (utils/friendsFeed.js#spaceEngageWords, as its card does): never "a
+  // private space" for a group.
+  const reason = !allowed && thread.reason && !item?.live && isSpaceUri(item?.uri) ? spaceEngageWords(item.uri) : thread.reason
   const replies = thread.comments.length
   useEffect(() => {
     onState?.({ allowed, ready, reason, liked, likeCount, replies, loaded, failed, readOnline })
@@ -166,7 +171,7 @@ export default function FeedThread({ id, item, replyTo, onCount, onState, readOn
       <div id={id} className={s.threadReadOnly}>
         {state}
         <FeedReplies readOnly replies={rows} />
-        {(thread.reason || readOnlyNote) && <p className={s.gateNote}>{thread.reason || readOnlyNote}</p>}
+        {(reason || readOnlyNote) && <p className={s.gateNote}>{reason || readOnlyNote}</p>}
       </div>
     )
   }

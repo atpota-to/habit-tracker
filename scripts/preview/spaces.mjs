@@ -34,7 +34,15 @@
 //   /spaces/read    who may read a space and whose records come back, in the
 //                   as-built shape: { space, records, writers, partial,
 //                   truncated, writersTruncated, failures: [{ did, code,
-//                   collections }] }, or a 200 { space, refused }.
+//                   collections }] }, or a 200 { space, refused }. With
+//                   `record` ({ did, collection, rkey }), that one record
+//                   only (getRecord on that writer's host): it, none (a
+//                   definite no), or that writer named with a failure. The
+//                   codes are the backend's (fixture.mjs#READ_FAILURE_CODES):
+//                   a word gives a member one (partial, unheard: unreachable;
+//                   timeout; budget), and `cut` stops a space's writer list
+//                   before one (writersTruncated; one record of theirs is
+//                   'truncated').
 //   /groups/host    getActorGroups, getGroup, createSpace, through the real
 //                   group host client against the fake host (--groups error
 //                   makes the host answer 503; hold and slow are shoot.mjs's,
@@ -191,6 +199,7 @@ export function loadBackend() {
       parseSpaceGrants: spaces.parseSpaceGrants,
       grantMatches: spaces.grantMatches,
       validateReadRequest: spaces.validateReadRequest,
+      READ_FAILURE_CODES: spaces.READ_FAILURE_CODES,
       validateGroupHostRequest: groupHost.validateGroupHostRequest,
       encodeCursor: groupHost.encodeCursor,
       createGroupHostClient: groupHost.createGroupHostClient,
@@ -584,8 +593,11 @@ export function makeSpacesWorld(sf, { self, groups = null, onProblem = () => {} 
   // signin-refused: transition:generic grants no space access).
   const grants = sf ? B.parseSpaceGrants(sessionScope(did, { spaces: sf.variant.join(',') || 'on' })) : []
   const granted = grants.length > 0
-  // --spaces partial: whose own server doesn't answer a group read.
-  const down = new Set(sf?.pdsDown || [])
+  // --spaces partial, unheard, timeout, budget: the members a read across
+  // members brings nothing of, and the code it names each with.
+  const readFails = new Map(Object.entries(sf?.readFails || {}))
+  // --spaces cut: the writers a space's listing stops before.
+  const writersCut = (space) => new Set(sf?.writersCut?.[space] || [])
   let seq = 0
   // --spaces unreachable, unreachable-entries, capped: what your PDS answers
   // a read of your own records in your private space (fixture ownReads).
@@ -939,6 +951,9 @@ export function makeSpacesWorld(sf, { self, groups = null, onProblem = () => {} 
     }
     let writers
     let alsoRead = []
+    // A hosted group's current roster filters its writers (the backend's
+    // allowWriter); an app-made group has none.
+    let onRoster = () => true
     if (req.type === SPACE_NS.hostedGroup) {
       // The group's roster from its host first (lib/groupHost.js#rosterFor),
       // before any token goes out: never "everyone" when it can't be read,
@@ -955,7 +970,8 @@ export function makeSpacesWorld(sf, { self, groups = null, onProblem = () => {} 
       const entry = g.spaces.find((s) => s.uri === req.space)
       if (!entry || !canRead(entry.readableBy, host.rolesOf(g, did))) return refused(req.space, 'not-member')
       const roster = new Set(g.members.map((m) => m.did))
-      writers = [...(repos.get(req.space) || [])].filter((d) => roster.has(d))
+      onRoster = (d) => roster.has(d)
+      writers = [...(repos.get(req.space) || [])].filter(onRoster)
     } else {
       const token = delegationRefusal(req)
       if (token) return refused(req.space, token)
@@ -971,23 +987,56 @@ export function makeSpacesWorld(sf, { self, groups = null, onProblem = () => {} 
       writers = [...(repos.get(req.space) || [])].filter(may)
       alsoRead = [s.authority]
     }
-    writers.sort()
+    // --spaces cut: the authority's writer listing stops before these (as
+    // when it lists more than the backend reads, lib/spaces.js#MAX_WRITERS):
+    // `writersTruncated`, and they are neither read nor named.
+    const cut = writersCut(req.space)
+    const writersTruncated = writers.some((d) => cut.has(d))
+    writers = writers.filter((d) => !cut.has(d)).sort()
     const writerSet = new Set(writers)
-    const extra = new Set(alsoRead)
+    const extra = new Set(alsoRead.filter((d) => !cut.has(d)))
+    const asRecord = (d, c, r) => ({ uri: `${req.space}/${d}/${c}/${r.rkey}`, did: d, collection: c, rkey: r.rkey, cid: r.cid, value: r.value })
+    // A failure only counts the read short when it says the read ran out
+    // (lib/spaces.js#readSpace: 'truncated' and 'budget').
+    const cutShort = (failures) => failures.some((f) => f.code === 'truncated' || f.code === 'budget')
+
+    // One record (`record`, lib/spaces.js#readRecordAnswer): only from a
+    // writer the listing names (or the app group's owner), through getRecord
+    // on their host. Not there is records [] with no failure, a definite no;
+    // their host failing names them; a listing cut short before them can't
+    // say, so they are named 'truncated'.
+    if (req.record) {
+      const { did: d, collection: c, rkey } = req.record
+      const records = []
+      const failures = []
+      const asked = !req.dids || req.dids.includes(d)
+      const allowed = asked && (writerSet.has(d) || extra.has(d))
+      if (allowed) {
+        const failing = readFails.get(d)
+        if (failing) failures.push({ did: d, code: failing, collections: [c] })
+        else {
+          const row = peek(req.space, d, c).get(rkey)
+          if (row) records.push(asRecord(d, c, row))
+        }
+      } else if (asked && writersTruncated && onRoster(d)) failures.push({ did: d, code: 'truncated', collections: [c] })
+      return ok({ space: req.space, records, writers, partial: failures.length > 0, truncated: cutShort(failures), writersTruncated, failures })
+    }
+
     const readDids = req.dids ? req.dids.filter((d) => writerSet.has(d) || extra.has(d)) : writers
     const records = []
     const failures = []
     for (const d of readDids) {
-      // --spaces partial: that writer's own server doesn't answer.
-      if (down.has(d)) {
-        failures.push({ did: d, code: 'unreachable', collections: [...req.collections] })
+      // --spaces partial, unheard, timeout, budget: nothing of theirs comes
+      // back, and they are named with every collection asked for.
+      const failing = readFails.get(d)
+      if (failing) {
+        failures.push({ did: d, code: failing, collections: [...req.collections] })
         continue
       }
-      for (const c of req.collections) {
-        for (const r of rowsOf(req.space, d, c)) records.push({ uri: `${req.space}/${d}/${c}/${r.rkey}`, did: d, collection: c, rkey: r.rkey, cid: r.cid, value: r.value })
-      }
+      for (const c of req.collections) for (const r of rowsOf(req.space, d, c)) records.push(asRecord(d, c, r))
     }
-    return ok({ space: req.space, records, writers, partial: failures.length > 0, truncated: false, writersTruncated: false, failures })
+    const truncated = writersTruncated || cutShort(failures)
+    return ok({ space: req.space, records, writers, partial: failures.length > 0 || truncated, truncated, writersTruncated, failures })
   }
 
   // ---- /groups/host (backend/api/groups/host.js) ----

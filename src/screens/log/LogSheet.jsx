@@ -37,7 +37,7 @@ import { NEW_TRACKER_PATH, TRACKERS_PATH, trackerPath } from '../../app/nav.js'
 import { useImageDrafts } from '../../hooks/useImageDrafts.js'
 import { useJournalPhotos } from '../../hooks/useJournalPhotos.js'
 import { splitAtUri } from '../../utils/permalinks.js'
-import { JOURNAL_LIMITS, SPACE_PHOTOS, composerBlocker, savedWords } from '../../utils/journal.js'
+import { JOURNAL_LIMITS, composerBlocker, savedWords, spacePhotosWords } from '../../utils/journal.js'
 import JournalBody from './JournalBody.jsx'
 import { useLogSheetBusy } from '../../hooks/useLogSheetBusy.js'
 import { useLoadRetry } from '../../hooks/useLoadRetry.js'
@@ -567,7 +567,7 @@ export default function LogSheet({ open, onClose, trackerUri = null, date: initi
               describedBy={privacyId}
               inputRef={noteRef}
               error={tried ? blocker : ''}
-              photosLocked={inSpace ? SPACE_PHOTOS : ''}
+              photosLocked={inSpace ? spacePhotosWords(spaceOf(tracker)) : ''}
             />
           )}
           {kind === 'form' && (
@@ -582,7 +582,7 @@ export default function LogSheet({ open, onClose, trackerUri = null, date: initi
               repeatLabel={repeatWords(defs, lastSession(entries), today)}
             />
           )}
-          {kind === 'form' && inSpace && !entry && <p className={s.line}>{SPACE_PHOTOS}</p>}
+          {kind === 'form' && inSpace && !entry && <p className={s.line}>{spacePhotosWords(spaceOf(tracker))}</p>}
           {kind === 'session' && <SessionBody tracker={tracker} session={session} setSession={touch(setSession)} />}
           {kind === 'match' && <MatchBody tracker={tracker} match={match} setMatch={touch(setMatch)} />}
           <div>

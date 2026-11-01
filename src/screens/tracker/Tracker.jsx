@@ -60,6 +60,7 @@ import TrackerSkeleton from './TrackerSkeleton.jsx'
 import LoadNotice, { loadNotice } from '../shared/LoadNotice.jsx'
 import { TrackerGlyph } from '../shared/TrackerGlyph.jsx'
 import MissingRecord, { useRefusedCard } from '../shared/MissingRecord.jsx'
+import OwnSpaceRecord, { useOwnSpaceState } from './OwnSpaceRecord.jsx'
 import { colorIdOf } from '../../utils/trackerGlyph.js'
 import { APP_NAME } from '../auth/Brand.jsx'
 import s from './Tracker.module.css'
@@ -113,6 +114,31 @@ function Gone({ name, back, why = 'gone', live }) {
           >
             {GONE_LINE[why]}
           </MissingRecord>
+        </div>
+      </PageBody>
+    </Screen>
+  )
+}
+
+/**
+ * One of yours in a space this session doesn't read (OwnSpaceRecord): it
+ * can't be opened here, never "gone".
+ */
+function Unread({ name, back, words }) {
+  const titleId = useId()
+  return (
+    <Screen name={name} labelledBy={titleId}>
+      <ScreenHeader back={back} title="Tracker" titleId={titleId} />
+      <PageBody className={s.state}>
+        <div className={s.stateInner}>
+          <OwnSpaceRecord
+            words={words}
+            action={
+              <Button variant="secondary" size="sm" href={TRACKERS_PATH} linkAs={Link}>
+                All trackers
+              </Button>
+            }
+          />
         </div>
       </PageBody>
     </Screen>
@@ -390,7 +416,12 @@ function AppTracker({ uri, suffix }) {
   // Try again; offline, it says what it needs. Not here after the server
   // refused its write is one that was never saved, which this page says in
   // place of the dropped-write toast.
-  const why = uri && !tracker && mine ? missingState({ status, loadedAt, settledAt }, online) : null
+  const seen = uri && !tracker && mine ? missingState({ status, loadedAt, settledAt }, online) : null
+  // A whole load that never read its space (spaces don't work here, or this
+  // sign-in doesn't cover that kind) proves nothing: it waits while the
+  // spaces check is out, else says it can't be opened here (rule 9).
+  const unread = useOwnSpaceState(uri, seen === 'gone')
+  const why = unread === 'wait' ? 'wait' : seen
   const refused = !!why && (refusedUris || []).includes(uri)
   useRefusedCard(uri, refused)
 
@@ -415,6 +446,7 @@ function AppTracker({ uri, suffix }) {
   if (!tracker) {
     if (!mine) return <RemoteTracker uri={uri} />
     if (refused) return <Gone name={name} back={back} why="refused" />
+    if (unread && unread !== 'wait') return <Unread name={name} back={back} words={unread} />
     if (why !== 'wait') return <Gone name={name} back={back} why={why} live={waited.current || undefined} />
     return waiting(name)
   }
