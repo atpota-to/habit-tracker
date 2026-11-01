@@ -364,6 +364,7 @@ tracker `{ substrate, uri, rkey, space?, value }`; `e` = an entry
 | `mainAction` | `(tracker, entries, running, { ctx, now }) → { main, quick, reason }` | the foot |
 | `missingState` | `({ status, loadedAt, settledAt }, online = true) → 'wait'\|'offline'\|'failed'\|'gone'` | why one of your records is not in the store (section 2.5.8) |
 | `remoteReadFailure` | `(error) → 'missing'\|'failed'` | someone else's record whose public read threw: an answer of no, or no answer |
+| `loadNotice` (`screens/shared/LoadNotice.jsx`, ported here) | `({ status, loadedAt, settledAt, total, online = true, stale }) → { text, retry, offline? } \| null` | the one line for a load that failed over what a screen still shows (section 2.5.8) |
 
 ### 1.6 `trackerPageLog.js` (the log sheet)
 
@@ -2248,7 +2249,7 @@ starts with the words it shows, WCAG 2.5.3); Reading's quick aria
 `'Add past session for Reading'`; Strength's `'Same again: Thursday’s session'`;
 a project with no steps → `none` (no main, no reason).
 
-#### 2.5.8 A record the store doesn't hold: `missingState`, `remoteReadFailure`, `ownRecords.ownRecordsState` (exact)
+#### 2.5.8 A record the store doesn't hold: `missingState`, `remoteReadFailure`, `ownRecords.ownRecordsState`, and the line `loadNotice` (exact)
 
 The rule behind them (web architecture rule 9): a failed load is never read
 as none. An absence is said only once a whole load this session came back.
@@ -2271,6 +2272,34 @@ offline; `'failed'` the load came back failed or partial, so the absence
 proves nothing (Try again); `'gone'` a whole load came back without it. The
 tracker page at its link, its settings and a board in `?board=` read it
 (12).
+
+```
+loadNotice({ status, loadedAt, settledAt, total, online = true,          // screens/shared/LoadNotice.jsx
+             stale = 'These may be out of date. The server didn’t answer.' }):
+  !total                                              → null
+  status === 'error'                                  → online ? { text: 'Your other trackers didn’t load.', retry: true }
+                                                               : { text: 'Your other trackers load once you’re back online.', retry: false, offline: true }
+  status === 'ready' && settledAt && !loadedAt && online → { text: stale, retry: true }
+  → null
+```
+
+The same store fields, for a load that failed while the screen still has
+something to show (`total` is what it shows: the list's and the board's
+trackers with the archived ones, or `1` on a tracker's page and its
+settings): the first load failed but some trackers were made since
+(`'error'`), or this device's copy did not refresh (a snapshot and only a
+failed or partial load this session). The web keeps it in the screen file;
+it is pure, so the port puts it in TrackerKit beside `missingState` (12
+§7.10 and §13.1 draw it as `LoadNoticeView`). The page, its history and its
+settings pass their own `stale` words (`These figures may be out of date.`,
+`This history may be out of date.`, `These settings may be out of date.`)
+and call it only when `status === 'ready'`; the list and the board take the
+default. Swift: `TrackerPage.loadNotice(status:loadedAt:settledAt:total:online:stale:)
+-> LoadNotice?` with `public struct LoadNotice: Sendable, Hashable { public
+var text: String; public var retry: Bool; public var offline: Bool }`
+(`offline` false where the JS leaves it out) and `stale: String =
+TrackerPage.staleDefault` (`These may be out of date. The server didn’t
+answer.`).
 
 ```
 remoteReadFailure(e):
@@ -2309,7 +2338,10 @@ yet (all it has, and it stands: offline first). An empty list is read as
 load, so it never offers Join on a challenge you are in (Join rewrites your
 place in it), Follow to someone you follow, or shows someone you blocked in
 full. A record the store does hold is yours
-whatever the load did, so only an absence asks. Swift: `TrackerPage`
+whatever the load did, so only an absence asks. The like counts read it
+for your likes too (06 §2.10: `likeCountWithLocal`'s `known` is
+`ownRecordsState === 'known'`, as the web's `hooks/useThread.js` passes
+it), and 06's `cardGate` takes it as `own`. Swift: `TrackerPage`
 gets `MissingState` and `RemoteReadFailure` (String-raw enums, section
 3.4) and `OwnRecords.state(_:online:)` → `OwnRecordsState`; 02's
 `TrackerStore` exposes `status`, `loadedAt` and `settledAt` as they are.
@@ -3171,7 +3203,9 @@ Vector: section 5.8 ("Run 8.4 km, Water" at 20:12; "Reading 1h 10m").
   `endOf = Date.parse(endDate)` or `Infinity`, `joined = String(createdAt || rkey || '')`;
   return `active[0] || null`. Two `Infinity` ends → NaN → falls through to `joined`.
 - `daysFmt(n)` = `plural(Math.round(Number(n) || 0), 'day', 'days')` (a
-  streak, a board counted in days).
+  streak, a board counted in days). Swift: `HomeModel.daysFmt(_ n: Double?)
+  -> String` (nil reads as 0), the `(Double?) -> String` shape 06's
+  `Groups.gapWords` takes as `fmt`, so `rankLine` passes it as is.
 - `rankLine(ranked, v, fmt, unit = '')`: `words = gapWords(ranked, v, fmt, unit)`
   (06 `Groups.gapWords`); `` words ? `${words}.` : '' ``. `ranked` is 06's
   `rankRows(rows, v)` output (`[{ you, current, rank }]`, real numbers, ties
@@ -4726,6 +4760,9 @@ levelCardProps(leveling):
   // xpToNext is the NUMBER: the card prints it in the locale's digits ("1,140"); a formatted
   // string read back as a number was "NaN XP to 18". The label is the card's words in the
   // order it prints them (WCAG 2.5.3), the XP in the same digits.
+  // Swift: YouSettings.levelCardProps(_:locale:) (locale has no default, 00 C-31), xpToNext: Int?;
+  // label is 10's TrackerKit levelSummary(level:title:xpToNext:nextLevel:locale:), so the card's
+  // default name and this label are one string ("Level 9, Committed. 340 XP to 10.").
 nextTitle(level): l = max(1, Number(level) || 1); t = TITLES.find(x => x.minLevel > l); t ? { title: t.name, level: t.minLevel } : null
 levelNote(leveling): xp = max(0, Number(xp) || 0); [`${xp.toLocaleString()} XP in all`, next ? `${next.title} at level ${next.level}` : ''].filter(Boolean).join(' · ')
 ```
@@ -5329,7 +5366,7 @@ outputs.
 |---|---|---|
 | `Util/Trackers/BoardGroups.swift` | `boardGroups.js`, `trackers.js` | `BoardGroups` (`checkinGroups`, `folderGroups`, `folderPickList`, `folderMembersToSave`, `moveMember(_:uri:dir:)`, `filterGroups`, `countTrackers`), `TrackerList` (`isSpaceDescriptor`, `trackerFolders`, `groupTracks`, `archivedTracks`, `matchesQuery`, `folderWords`), `BoardGroup`, `BoardGroupKind`, `BoardGroupState`, `TrackGroup`, `FolderWord` |
 | `Util/Trackers/BoardTiles.swift` | `boardTiles.js` | `BoardTiles` (`boardWeek`, `tileModel`, `rowReading`), `TileModel`, `TileKind`, `TileChart`, `TileAction`, `TileCompact` |
-| `Util/Trackers/TrackerPage.swift` | `trackerPage.js` | `TrackerPage` (every export), `VisibilityKind`, `VisibilityWords`, `AskedIn`, `ListWords`, `GoalScope`, `HeroModel`, `HeroProgress`, `MonthModel`, `StatRow`, `HistoryItem` (with `at`), `PageFoot`, `FootAction`, `FootActionKind`, `MissingState`, `RemoteReadFailure` |
+| `Util/Trackers/TrackerPage.swift` | `trackerPage.js` | `TrackerPage` (every export), `VisibilityKind`, `VisibilityWords`, `AskedIn`, `ListWords`, `GoalScope`, `HeroModel`, `HeroProgress`, `MonthModel`, `StatRow`, `HistoryItem` (with `at`), `PageFoot`, `FootAction`, `FootActionKind`, `MissingState`, `RemoteReadFailure`, `LoadNotice` (`loadNotice`, `staleDefault`, from `screens/shared/LoadNotice.jsx`) |
 | `Util/Trackers/OwnRecords.swift` | `ownRecords.js` | `OwnRecords.state(_:online:)` (`ownRecordsState`) → `OwnRecordsState` |
 | `Util/Trackers/TrackerPageLog.swift` | `trackerPageLog.js` | `TrackerPageLog`, `LogKind`, `DayChoice`, `AmountPlan`, `AmountMode`, `AmountPick`, `NumberWrite` (04 has a `Readings.NumberWrite`; this one is `TrackerPageLog.Write`, see 3.3), `PresetWrite`, `SheetHeading`, `PrivacySentence` (04 `CheckinFlow` has one: reuse it, same `{ kind, text }`) |
 | `Util/Trackers/TrackerGlyph.swift` | `trackerGlyph.js` | `TrackerGlyph` (`name(for:kind:)` = `glyphNameFor`, `emojiParts`, `glyphForEmoji`, `glyphForName`, `draftAsTracker`, `challengeAsTracker`, `colorId(of:)` = `colorIdOf`), `GlyphName` |
@@ -5698,6 +5735,23 @@ the model stays `Sendable` and `Hashable`. Same for `WidgetModel.fmt` /
 `body.format` in `Charts` (bench: `m3.body.format(3960) === '1h 06m'`).
 
 ```swift
+// Util/Boards/Dashboard.swift (a namespace: every export is a static, no Dashboard instance)
+public enum Dashboard {
+    public static func boardName(_ dashboard: DashboardRef?) -> String                  // trimmed title or "Untitled board"
+    public static func boardCharts(_ dashboard: DashboardRef?, widgets: [WidgetRef]) -> [WidgetRef]   // listed order, then the rest oldest first
+    public static func widgetTile(_ widget: WidgetRef, tracker: TrackerRef?, entries: [EntryRef],
+                                  now: Date, cal: JSCalendar, locale: Locale) -> WidgetTile
+    // … every other export of section 2.15 (inventory 1.15) as a static, with now:, cal:, locale: where the JS reads them
+}
+```
+
+`widgetTile` takes the `now`, calendar and locale the board was drawn with,
+with no defaults (00 C-31). 06's `ShareBoard` calls `widgetTile`,
+`boardCharts` and `boardName` as these statics with the same `now:`, `cal:`
+and `locale:` (`Util/Social/Share/ShareBoard.swift`; `shareBoard.js` passes `now` to every call), so a
+post says what the tile showed.
+
+```swift
 // Util/Trackers/EntryActions.swift
 public enum EditTargetKind: String, Sendable { case history, timeEntry, scorecard, logComposer, formComposer, entry, tracker }
 public struct EditTarget: Sendable, Hashable {
@@ -5872,8 +5926,10 @@ public enum HapticsGate {
 
 ### 3.4 String-raw enums introduced here
 
-Every enum below has `String` raw values equal to the JS strings and
-`CaseIterable` in the JS order:
+Every enum below is `public`, `Sendable` and `Hashable` (06 keys
+`Engagement.followsUnknown` and `followWaits` by `OwnRecordsState`, so it is
+a dictionary key outside this module), with `String` raw values equal to the
+JS strings and `CaseIterable` in the JS order:
 
 | Enum | Cases (raw values) | Source |
 |---|---|---|
@@ -5906,7 +5962,8 @@ Every enum below has `String` raw values equal to the JS strings and
 | `HomeCellKind` | `value partial done nothing note pending future` | `homeModel.weekLedger` cell `kind` |
 | `BoardGroupKind` | `checkin folder none` | `boardGroups.js` |
 | `BoardGroupState` | `active paused done folder none` | `checkinGroups`, `folderGroups` |
-| `CheckinHeroState` | `due catchup waiting partial upcoming anytime` | `homeModel.describe` || `ProfileProbe.Status` | `found absent failed` | `probeBskyProfile` |
+| `CheckinHeroState` | `due catchup waiting partial upcoming anytime` | `homeModel.describe` |
+| `ProfileProbe.Status` | `found absent failed` | `probeBskyProfile` |
 | `HapticIntent` | `select light medium heavy success warning celebrate` | `haptics.js` |
 
 A JS value missing from a Swift enum is a test failure, not a fallback:
@@ -6709,6 +6766,19 @@ A record the store doesn't hold (group "states and loose ends"):
 | `remoteReadFailure(new Error('Unsupported DID method: did:key:z6Mk'))` | `missing` |
 | `remoteReadFailure(new Error('No PDS endpoint found for did:plc:x (did:plc:x)'))` | `missing` |
 | `remoteReadFailure(new TypeError('Failed to fetch'))` / `(new SyntaxError('Unexpected token <'))` | `failed` / `failed` |
+
+`loadNotice` (generated from `origin/main`'s `screens/shared/LoadNotice.jsx`;
+no bench asserts it):
+
+| Call | Result |
+|---|---|
+| `{ status: 'error', total: 0, online: true }`; `{ status: 'ready', settledAt: 5, loadedAt: null }` (no `total`) | `null` / `null` |
+| `{ status: 'error', total: 3, online: true }` (and with `online` left out) | `{ text: 'Your other trackers didn’t load.', retry: true }` |
+| `{ status: 'error', total: 3, online: false }` | `{ text: 'Your other trackers load once you’re back online.', retry: false, offline: true }` |
+| `{ status: 'ready', settledAt: 5, loadedAt: null, total: 2, online: true }` | `{ text: 'These may be out of date. The server didn’t answer.', retry: true }` |
+| the same with `total: 1, stale: 'This history may be out of date.'` | `{ text: 'This history may be out of date.', retry: true }` |
+| `{ status: 'ready', settledAt: 5, loadedAt: null, total: 2, online: false }` | `null` |
+| `{ status: 'ready', settledAt: 5, loadedAt: 5, total: 2 }`; `{ status: 'ready', settledAt: null, loadedAt: null, total: 2 }`; `{ status: 'loading', settledAt: 5, total: 2 }` | `null` / `null` / `null` |
 
 `ownRecordsState` (`check-social-models`, group "ownRecords"):
 `{ ready, loadedAt 1, settledAt 1 }, true` → `known`; `{ error, settledAt 1 }`
@@ -7523,7 +7593,9 @@ The shape of every preset is the bracketed first word in section 2.33.4.
   at least five of the six days before the moment have an entry in the
   sample; tile 0 `'14.1 of 20 km'`; Stretch's figure equals its run of done
   boxes; the Mood tile's chart has six values before today; the same tiles
-  (kind, value, unit, meta, metaShort, caption, chart) all week.
+  (kind, value, unit, meta, metaShort, caption, chart) at every moment from
+  Monday 19 to Saturday 24 (Sunday 25 is left out of that comparison: the
+  whole of that day draws its own Sunday, the next week).
   `landingMoment(Invalid Date)` is a valid Date (now).
 - The board (P7.5), at Sunday 18 October 2026 20:20 (London, `en-GB`):
   the tiles in `LANDING_TILES` order with kinds
@@ -8418,6 +8490,43 @@ check-sharing 26, check-spaces 58, check-friends 55, check-timeprojgame
 rows, `archivedChartable` and the agent hashes were generated from the
 same copy (London, `en-GB` for the landing); every other new vector is a
 bench assertion quoted from its script.
+
+Cross-file pass (same day), from the other specs' editors, each checked
+against `origin/main`:
+
+- **Added:** `loadNotice` (web `screens/shared/LoadNotice.jsx`, pure) beside
+  `missingState` in section 2.5.8, with inventory 1.5's row, the Swift
+  `TrackerPage.loadNotice` and `LoadNotice`, and a 5.5 table generated from
+  the efc5032 file under Node 22 (12 §7.10 and §13.1 draw it). A Swift
+  sketch of `Dashboard` in 3.3: `widgetTile(_:tracker:entries:now:cal:locale:)`,
+  `boardCharts` and `boardName` as statics, the calls 06's `ShareBoard` now
+  makes. Section 3.4's enums are declared `public`, `Sendable` and
+  `Hashable` (06's `[OwnRecordsState: String]` tables).
+- **Clarified:** `HomeModel.daysFmt` is declared `(Double?) -> String`, the
+  `fmt` shape 06's `Groups.gapWords` takes (06 now says `groups.js` stays
+  free of 05 imports). `levelCardProps` in Swift takes `locale` and builds its
+  `label` with 10's `levelSummary`, so the vectors of 5.14 and 10's default
+  name are one string.
+- **Already done, no change:** `ownRecordsState(store, online)` → `known`,
+  `wait`, `offline`, `failed` under that name (03 §2.8.7 cites it), and
+  Agent access as `agentInstructions`' consumer (section 2.34, open question
+  21).
+
+Verification pass (same day): every hunk of this refresh was read against
+`origin/main` (`git show`, and an extract of efc5032 compared file by file
+with `git archive origin/main src scripts`). The benches named in "How it
+was checked" were run again there under Node 22 and `TZ=Europe/London`, with
+the same counts. The landing tile table of 5.13.6 and the `loadNotice`
+rows were generated again and match. Corrected here:
+
+- Section 3.4: the `CheckinHeroState` and `ProfileProbe.Status` rows had
+  run together on one line; they are two rows again.
+- 5.13.6: the same tiles hold from Monday 19 to Saturday 24, as
+  check-welcome compares them; Sunday 25 draws its own week (it was "all
+  week").
+- 2.5.8: `ownRecordsState` also gates your likes (06's
+  `likeCountWithLocal` takes `known` from it, as the web's `useThread`
+  does), so this file and 06 now say the same.
 
 Left for the spaces pass (the spaces layer is being re-specified): the
 sections the drift report's section 16 lists for this file. The space

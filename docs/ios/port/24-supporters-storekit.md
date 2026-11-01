@@ -3493,11 +3493,19 @@ uses a `MockTransport` (so "the backend" is scripted).
 - **README.md**: §11.1's items; Mac setup's config list gains
   `TRACKER_PRIVACY_POLICY_URL`.
 - **docs/SUPPORTERS.md**: an "App Store (iOS)" section (the flow of §4, env
-  of §5.2, App Store Connect of §9.1), and "what supporters get" corrected
-  to the badge only.
+  of §5.2, App Store Connect of §9.1), written against the file as it is on
+  `origin/main` (00 §4.7): its Notes already say the sheet promises one
+  thing, the badge, so the old "what supporters get" correction is no longer
+  needed; its Stripe step 3 already names the sheet's `Manage your support`
+  (and `Manage on Patreon` for a Patreon supporter), so the new section adds
+  only that an App Store-only supporter gets no `Manage your support` and
+  the Apple Account note of §5.9.
 - **backend/README.md**, **backend/env.example**: §5.2.
-- **docs/design/data-map.md** §3.11: `fetchSupportInfo` shape with
-  `sources`.
+- **docs/design/data-map.md** §3.11 (rewritten on `origin/main`, still
+  `services/supporterService.js`): `fetchSupportInfo(oauthClient)` →
+  `{ ok, supporter: { active, tier, source, sources } | null,
+  stripeConfigured: bool | null }`, adding `sources` to today's shape and
+  keeping `ok` and `stripeConfigured` as they are.
 
 ---
 
@@ -3764,4 +3772,18 @@ foot now reads `Done` for a supporter and `Not now` otherwise (never
 `Close`, the × button's name): §1.1, §6.5 (`SupportWords.done`, `.notNow`)
 and §8.2 follow. §5.9 now says to write S0.7's web patch against
 `origin/main`, since the file changed around it (`opens(id)`, Agent access,
-`NotLoadedNote`, `useLoadRetry`, `handleInHead`).
+`NotLoadedNote`, `useLoadRetry`, `handleInHead`). Cross-file pass (same day,
+00 §4.7): §11.3's `docs/SUPPORTERS.md` and `data-map.md` patches are
+rebased on those files as they are on `origin/main`: the Notes there already
+promise only the badge and step 3 already names `Manage your support`, so
+the App Store section adds only the App Store-only case; data-map §3.11's
+`fetchSupportInfo` shape is quoted as it is now, with `sources` added to
+`supporter`.
+
+Verification pass (same day): `backend/api/stripe/*`, `backend/lib/stripe.js`,
+`useSupportInfo.js`, `useSupportReturn.js`, `useSupporters.js`,
+`supporterService.js` and `sql/` are unchanged in `80b1978..origin/main`;
+`SettingsRows.jsx` on `origin/main` draws the support sheet's foot as
+`Done` for a supporter and `Not now` otherwise (never "Close", the ×'s
+name), and opens its rows through `opens(id)`; `docs/SUPPORTERS.md` (the Notes, Stripe
+step 3) and data-map §3.11 read as §11.3 quotes them. No correction.

@@ -690,7 +690,8 @@ public protocol RepoAgent: Sendable {
 //   GetRecordOutput, WriteOutput, ListRecordsOutput(ListedRecord), SpaceListRecordsOutput, SpaceMember.
 public struct XRPCAgent: RepoAgent { /* over BFFClient */ }
 
-public actor BFFClient { /* 03 §3.4 verbatim: initialize, completeSignIn(callbackURL:), revalidate, loginURL,
+public actor BFFClient { /* 03 §3.4 verbatim: initialize, beginSignIn, abandonSignIn and
+                            completeSignIn(callbackURL:attempt:) (all three internal; C-15), revalidate, loginURL,
                             resolveAuthURL, signOut, proxyCall, readSpace, uploadBlob, statusUpdates, agent */
     // ADDED (C-33): the raw /oauth/proxy body, so key order survives for OrderedJSON. proxyCall
     // decodes the same bytes; status and error handling are shared, not duplicated.
@@ -873,8 +874,9 @@ public enum FormURLEncoding {
 public enum JSFormat { /* formatNum(_:locale:), formatCompact(_:locale:), formatReading(_:unit:dash:locale:),
                           pluralize, relativeTime(_:now:locale:cal:), timeLabel(_:locale:cal:), dayLabel(_:now:cal:locale:) */ }
 // Util/Core/JSLocaleNumber.swift (owner 06)
-public enum JSLocaleNumber { public static func fixed(_ n: Double, digits: Int, locale: Locale) -> String
-                             public static func enGB(_ n: Double) -> String }      // `plain` removed: use JSFormat.formatNum
+public enum JSLocaleNumber { public static func fixed(_ n: Double, digits: Int, locale: Locale) -> String }
+    // `plain` removed: use JSFormat.formatNum. `enGB(_:)` removed 2026-10-31: referrals.countWords
+    // now formats in the device locale with formatNum (06 owns the file)
 // Util/Core/DateWords.swift (owner 04)
 public struct DateWords: Sendable { public init(locale: Locale, cal: JSCalendar)
                                     public func string(_ date: Date, _ template: DateTemplate) -> String }
@@ -920,8 +922,9 @@ public struct ToastAction: Sendable { public let label: String; public let perfo
 
 `hold` and `actionTTL` follow the web's `src/state/toastStore.js` on
 `origin/main` (added 2026-10-31; WCAG 2.2.1): the web holds a toast while
-focus or the pointer is inside it, and the app holds it while VoiceOver or
-keyboard focus is inside it. A toast with no timer is unaffected.
+focus or the pointer is inside it, and the app holds it while VoiceOver
+focus, keyboard focus or an iPad pointer is inside it (10 §9.7). A toast with
+no timer is unaffected.
 
 11's `push(message, type:, ttl: 3.5s, action: (label, handler)?)` and 12's
 `tone:`/seconds are this call: `toasts.push(text, .success, ttl: .milliseconds(2500))`.
@@ -954,8 +957,10 @@ public enum NewTrackerStep: String, Sendable, Hashable, Codable, CaseIterable { 
     public var formStep: FormStep? { get }                                        // nil for .all (the one-page form)
 }
 public enum Paths { /* path builders */ }
-public enum RouteParser { /* recordTarget, tabForPath -> Place, isMe, recordKind, publicPageOf (I-3), legacy redirects (nav.js) */ }
-// Util/Shell/GatePhase.swift also ports gate.js#signedOutView: landing | createAccount | public | signIn (I-3)
+public enum RouteParser { /* recordTarget, tabForPath -> Place, isMe, recordKind, publicPageOf (I-3), flowOf,
+                               the CALLBACK_PARAMS strip and the oauth/callback discard (C-15), legacy redirects (nav.js) */ }
+// Util/Shell/GatePhase.swift also ports gate.js#signedOutView (landing | createAccount | public | signIn, I-3),
+// flowBootShape and bootChrome (11 §2.1)
 
 // App/AppRoute.swift (app; nonisolated per A3)
 nonisolated enum AppRoute: Hashable, Codable, Sendable {
@@ -1308,7 +1313,7 @@ to `ios/Packages/TrackerKit/Sources/TrackerKit/` in §4.1, to the package
 | `Util/Checkin/NextCheckin.swift` | `NextCheckin.summary` | 11 | |
 | `Util/Checkin/CheckinFlowEngine.swift` | `CheckinFlowEngine`, `CheckinFlowEffects`, `UndoPlan` (§3.14) | 11 | |
 | `Util/Checkin/CheckinSetupState.swift` | useCheckinSetup status logic | 11 | 11 `CheckinSetupDraft` |
-| `Util/Trackers/BoardGroups.swift`, `BoardTiles.swift`, `TrackerPage.swift`, `TrackerPageLog.swift`, `TrackerGlyph.swift`, `OneTap.swift`, `Kept.swift`, `EntryActions.swift`, `EntryGuardrails.swift`, `QuickLog.swift`, `FolderMembers.swift`, `PresetShape.swift` | trackers' pure models | 05 | 12 `Trackers/*` |
+| `Util/Trackers/BoardGroups.swift`, `BoardTiles.swift`, `TrackerPage.swift`, `TrackerPageLog.swift`, `TrackerGlyph.swift`, `OneTap.swift`, `Kept.swift`, `EntryActions.swift`, `EntryGuardrails.swift`, `QuickLog.swift`, `FolderMembers.swift`, `PresetShape.swift`, `OwnRecords.swift` | trackers' pure models (`TrackerPage.swift` also holds the enums `MissingState` and `RemoteReadFailure` and the struct `LoadNotice`; `OwnRecords.swift` ports `ownRecords.js`: `OwnRecords.state(_:online:)` → `OwnRecordsState`, 05 §2.5.8) | 05 | 12 `Trackers/*` |
 | `Util/Trackers/TrackersViewState.swift`, `FolderSheetDraft.swift`, `PhotoViewerState.swift` | value-type screen state | 12 | 12 `Screens/Trackers/TrackersViewState.swift` (@Observable) |
 | `Util/Forms/TrackerDraft.swift`, `TrackerForm.swift`, `TrackerSettings.swift`, `Spec.swift` | forms | 05 | 12 `Forms/*` |
 | `Util/Forms/TrackerSettingsDraft.swift`, `CreateTrackerState.swift` | settings and create reducers | 12 | |
@@ -1386,7 +1391,7 @@ to `ios/Packages/TrackerKit/Sources/TrackerKit/` in §4.1, to the package
 | `Store/HealthDeviceStore.swift` | `HealthDeviceFile`, `HealthDeviceStore` (§3.16; 02's small-store pattern; reads throw for an unreadable file and hold writes until `reload()`) | 25 §9.2, §9.4 (owner 25) |
 | `Store/StoreSignOut.swift` | `StoreSignOut: SignOutCoordinator` (C-47) | 03 names the protocol only |
 | `Store/IntentInbox.swift` | `IntentInbox`, `InboxRequest`, `InboxFile` (§3.17; no `NSFileCoordinator`, no Darwin notifications: both are Apple-only and live in `TrackerIntents/Shared/`) | 21 §3.4 "shared outbox + Darwin notification" |
-| `Store/SyncStatus.swift`, `SpaceStore.swift`, `CheckinDeviceStore.swift`, `ShareLedger.swift`, `ToastCenter.swift`, `CelebrationCenter.swift`, `NotificationStore.swift`, `OnboardingState.swift`, `ComposeRequests.swift` | small stores | 10 `DesignSystem/Overlays/ToastCenter.swift`; 11 `SyncState`, `OnboardingStore` |
+| `Store/SyncStatus.swift`, `SpaceStore.swift`, `CheckinDeviceStore.swift`, `ShareLedger.swift`, `ToastCenter.swift`, `CelebrationCenter.swift`, `LoadErrorCards.swift`, `NotificationStore.swift`, `OnboardingState.swift`, `ComposeRequests.swift` | small stores (`LoadErrorCards`: the web's `loadErrorStore`, `count`, `shown`, `show() -> release`, 02 §3.8) | 10 `DesignSystem/Overlays/ToastCenter.swift`; 11 `SyncState`, `OnboardingStore` |
 | `Store/LevelingModel.swift` | `LevelingModel` (port of `useLeveling`; read by 11's `LevelWatcher`, the You and Achievements screens) | 13 §10.2 (owner 13); 11 §2.11 "TrackerKit `LevelingModel`" |
 | `Store/Social/AppViewTrust.swift`, `SocialCaches.swift` | `@MainActor @Observable` social state | 13 §1.3 (owner 13) |
 | `Store/Social/ChallengeListModel.swift`, `ChallengeBoardModel.swift`, `GroupRowsModel.swift` (+ `GroupBoardModel`), `SupportModel.swift` | `ChallengeListModel`; `ChallengeBoardModel` (shared by Groups rows, Friends cards, the Home rail, `ChallengeStandingIntent` and the widget writer); `GroupRowsModel`, `GroupBoardModel`; `SupportModel` (all `@MainActor @Observable`, owner 13; `SupportModel` keeps 13 §12.7's server rules and gains 24 §6.7's App Store inputs, token and verify calls, `SupportVerifyOutcome`) | 13 §6.2, §7.3, §12.7 (app view models there) |
@@ -1474,7 +1479,7 @@ take the 10th App Shortcut.
 | `Tracker/App/AppRootView.swift` | the gate + always-mounted hosts | 10 `App/RootView.swift`; 20/21/23 `RootView` |
 | `Tracker/App/AppRouter.swift`, `AppRoute.swift`, `RouteHints.swift` (13) | navigation | 02 `App/Router.swift`; 23 `Router`, `Route`, `SheetRoute` |
 | `Tracker/App/PhoneShell.swift`, `PadShell.swift`, `AppSidebar.swift` | shells | 10 `App/RootView.swift`, `App/AppSidebar.swift` |
-| `Tracker/App/ScreenScaffold.swift`, `FocusScreen.swift`, `SyncStatusView.swift`, `RunningClockStrip.swift`, `BootView.swift`, `ScreenErrorView.swift`, `ThemeController.swift` | shell views | 10 `App/ThemeController.swift` |
+| `Tracker/App/ScreenScaffold.swift`, `FocusScreen.swift`, `SyncStatusView.swift`, `RunningClockStrip.swift`, `BootView.swift`, `BootPlaces.swift`, `PublicShell.swift`, `PublicBar.swift`, `LoadRetry.swift`, `ScreenErrorView.swift`, `ThemeController.swift` | shell views (`BootPlaces`: each place's loading shape, 11 §2.1; `PublicShell` and `PublicBar`: a public page signed out, with `PublicBack`, 11 §2.15; `LoadRetry`: Try again on a screen's own failed-load card, the web's `useLoadRetry`, 11 §2.10) | 10 `App/ThemeController.swift` |
 | `Tracker/App/AppConfig+InfoPlist.swift`, `AppVersion+Bundle.swift` | config readers (owner 03) | |
 | `Tracker/App/MinuteClock.swift` (13), `ClockReader.swift`, `ClockActions.swift` (12), `ShareActions.swift` (13) | app-wide helpers | |
 | `Tracker/App/Overlays/OverlayCenter.swift`, `OverlayHost.swift`, `ComposerSheet.swift`, `ComposerViewModel.swift` | overlays | 11 `ComposerModel.swift` |
@@ -1514,12 +1519,12 @@ take the 10th App Shortcut.
 | `Tracker/Screens/Checkins/` | `CheckinsListView.swift`, `PauseAllSection.swift`, `CheckinSetupView.swift`, `CheckinSetupSections.swift`, `CheckinSetupViewModel.swift` (11 `CheckinSetupModel`), `RemindersSection.swift` | 11 |
 | `Tracker/Screens/Log/` | `LogSheet.swift`, `LogTrackerPicker.swift`, `LogBodies.swift`, `JournalBody.swift`, `JournalPhotos.swift` | 11 |
 | `Tracker/Screens/Onboarding/` | `FirstRunView.swift`, `IdeasStepView.swift`, `ProfileStepView.swift`, `SetupStepView.swift`, `FirstRunViewModel.swift`; `HealthStepView.swift` (the conditional first-run step, owner 25 §3.1) | 11 (Health step 25) |
-| `Tracker/Screens/Landing/` | `LandingView.swift`, `SampleMoodCard.swift`, `DataLevelsView.swift` | 11 |
+| `Tracker/Screens/Landing/` | `LandingView.swift`, `SampleTile.swift` (the P7.5 board landing, 11 §10; was `SampleMoodCard.swift`), `DataLevelsView.swift` | 11 |
 | `Tracker/Screens/Auth/` | `AuthFrame.swift`, `BrandMark.swift`, `SignInView.swift`, `CreateAccountView.swift`, `HandleField.swift` | 11 |
-| `Tracker/Screens/Shared/` | `TrackerGlyphView.swift` (was 11 `TrackerGlyph`), `NotFoundView.swift` | 11 |
+| `Tracker/Screens/Shared/` | `TrackerGlyphView.swift` (was 11 `TrackerGlyph`), `NotFoundView.swift` (11); `MissingRecordView.swift`, `LoadNoticeView.swift`, `TryAgainButton.swift`, `MadeToasts.swift` (12 §7.10) | 11, 12 |
 | `Tracker/Screens/Trackers/` | `TrackersScreen.swift`, `TrackersHeader.swift`, `TrackersListView.swift`, `TrackerListRow.swift`, `TrackersStateViews.swift`, `GroupSelect.swift`, `FolderSheet.swift`, `FolderMenu.swift`, `BoardView.swift`, `BoardTileView.swift`, `BoardInspector.swift`, `TrackersListViewModel.swift`, `BoardViewModel.swift` (12's `TrackersViewState.swift` → TrackerKit) | 12 |
 | `Tracker/Screens/Boards/` | `BoardControls.swift`, `BoardControlsViewModel.swift`, `BoardNameSheet.swift`, `DeleteBoardSheet.swift`, `DashboardView.swift`, `DashboardViewModel.swift`, `WidgetTileView.swift`, `ChartPicture.swift`, `ArrangeList.swift`, `ChartSheet.swift`, `ChartSheetViewModel.swift`, `BoardUndo.swift` | 12 |
-| `Tracker/Screens/Tracker/` | `TrackerRouteView.swift`, `TrackerPageView.swift`, `TrackerPageViewModel.swift`, `TrackerBodyView.swift`, `TrackerFigure.swift`, `MonthSection.swift`, `AboutRows.swift`, `TrackerFootView.swift`, `HistorySection.swift`, `EntryImagesView.swift`, `RemoteTrackerView.swift` | 12 |
+| `Tracker/Screens/Tracker/` | `TrackerRouteView.swift`, `TrackerPageView.swift`, `TrackerPageViewModel.swift`, `TrackerBodyView.swift`, `TrackerFigure.swift`, `MonthSection.swift`, `AboutRows.swift`, `TrackerFootView.swift`, `HistorySection.swift`, `EntryImagesView.swift`, `RemoteTrackerView.swift`, `TrackerSkeleton.swift` (12 §7.1, added 2026-10-31) | 12 |
 | `Tracker/Screens/Tracker/Time/` | `TimeTopView.swift`, `TimeConflicts.swift`, `ReconcileCard.swift`, `TimePartsView.swift`, `TimeFootView.swift`, `TimeTrackerViewModel.swift` | 12 |
 | `Tracker/Screens/Tracker/Journal/` | `JournalView.swift`, `JournalEntryRow.swift`, `PhotoViewerSheet.swift`, `DeletePhotosSheet.swift`, `JournalViewModel.swift` | 12 |
 | `Tracker/Screens/Tracker/Project/` | `ProjectStepsView.swift`, `StepEditRow.swift`, `AddStepField.swift`, `LinkStepSheet.swift`, `ProjectStepsViewModel.swift` | 12 |
@@ -1527,16 +1532,16 @@ take the 10th App Shortcut.
 | `Tracker/Screens/TrackerSettings/` | `TrackerSettingsView.swift`, `TrackerSettingsViewModel.swift`, `SettingsSections.swift`, `DetailsFields.swift`, `InputFields.swift`, `GoalFields.swift`, `GoalFormViewModel.swift`, `WhoFields.swift`, `SharingSection.swift`, `ConnectionSection.swift`, `ConnectionFields.swift`, `ConnectionEditorViewModel.swift`, `ConnectionFormViewModel.swift`, `MoreSection.swift`, `CategoryEditor.swift`, `WordsEditor.swift`, `PicksEditor.swift`, `StepsEditor.swift`, `FieldsEditor.swift`, `GameEditor.swift`, `SettingsPreviewViewModel.swift`, `HealthSection.swift` (the Apple Health section of 25 §5, owner 25; 20's `LinkHealthButton.swift` is removed) | 12 (`HealthSection` 25) |
 | `Tracker/Screens/Create/` | `NewTrackerFlow.swift`, `TrackerDraftViewModel.swift`, `KindStepView.swift`, `DetailsStepView.swift`, `GoalStepView.swift`, `WhoStepView.swift`, `OnePageView.swift`, `CreateStepList.swift`, `TrackerPreview.swift` (`DetailsStepView` uses 25's `HealthPresetPicker`, `WhoStepView` its `HealthDestinationChoice`) | 12 |
 | `Tracker/Screens/Health/` | `HealthLinkSheet.swift`, `HealthLinkViewModel.swift`, `HealthChooseStep.swift`, `HealthStopStep.swift`, `HealthCopyStep.swift`, `HealthExplainerView.swift` (owns `.healthDataAccessRequest`, imports HealthKitUI), `HealthOutcomeView.swift`, `HealthPresetPicker.swift`, `HealthDestinationChoice.swift`, `AppleHealthView.swift`, `AppleHealthViewModel.swift` | 25 |
-| `Tracker/Screens/Friends/` | `FriendsView.swift`, `FriendsFeedViewModel.swift`, `FriendsFeedSection.swift`, `FeedEmptyState.swift`, `FriendCardView.swift`, `FeedThreadView.swift`, `ThreadViewModel.swift`, `ActivityView.swift`, `ActivityViewModel.swift`, `PeopleSearchRow.swift`, `FindPeopleSection.swift`, `DiscoverSection.swift`, `DiscoverViewModel.swift`, `ChallengeDiscoveryViewModel.swift` (13 `ChallengeDiscoveryModel`), `GroupsCarousel.swift`, `GroupsRailCard.swift`, `FeaturedChallengeCard.swift`, `FriendsGroupsViewModel.swift`, `BlueskySuggestionsCard.swift`, `InviteMenu.swift`, `TrackThisToo.swift` | 13 |
+| `Tracker/Screens/Friends/` | `FriendsView.swift`, `FriendsFeedViewModel.swift`, `FriendsFeedSection.swift`, `FeedEmptyState.swift`, `FriendCardView.swift`, `FeedThreadView.swift`, `ThreadViewModel.swift`, `ActivityView.swift`, `ActivityViewModel.swift`, `PeopleSearchRow.swift`, `FindPeopleSection.swift`, `DiscoverSection.swift`, `DiscoverViewModel.swift`, `ChallengeDiscoveryViewModel.swift` (13 `ChallengeDiscoveryModel`), `GroupsCarousel.swift`, `GroupsRailCard.swift`, `FeaturedChallengeCard.swift`, `FriendsGroupsViewModel.swift`, `BlueskySuggestionsCard.swift`, `InviteMenu.swift`, `TrackThisToo.swift`, `FeedSkeleton.swift`, `ReadFailedLine.swift`, `ShowOlder.swift`, `UnresolvedLinkView.swift`, `Unliked.swift` (13 §1.1, added 2026-10-31) | 13 |
 | `Tracker/Screens/Profile/` | `ProfileView.swift`, `ProfileViewModel.swift`, `ProfileHeader.swift`, `ProfileTrackersTab.swift`, `ProfileCheckinsTab.swift`, `ProfileBadgesTab.swift`, `PeopleListView.swift`, `FollowButton.swift`, `PublicTilesGrid.swift`, `ModerationController.swift` | 13 |
-| `Tracker/Screens/Groups/` | `GroupsView.swift`, `GroupPageView.swift`, `GroupPageViewModel.swift` (13 `GroupPageModel`), `NewGroupFlow.swift`, `NewGroupViewModel.swift`, `NewChallengeFlow.swift`, `NewChallengeViewModel.swift`, `NewChallengeSteps.swift` (WhatStep, RulesStep, WhoStep, ChallengePreview), `PeoplePicker.swift`, `ChallengeIcon.swift` | 13 |
+| `Tracker/Screens/Groups/` | `GroupsView.swift`, `GroupPageView.swift`, `GroupPageViewModel.swift` (13 `GroupPageModel`), `NewGroupFlow.swift`, `NewGroupViewModel.swift`, `NewChallengeFlow.swift`, `NewChallengeViewModel.swift`, `NewChallengeSteps.swift` (WhatStep, RulesStep, WhoStep, ChallengePreview), `PeoplePicker.swift`, `ChallengeIcon.swift`, `ChallengeLine.swift`, `OwnUnknownView.swift` (13 §1.1, added 2026-10-31) | 13 |
 | `Tracker/Screens/Challenge/` | `ChallengeView.swift`, `ChallengePageViewModel.swift`, `ChallengeStandingsSection.swift`, `ChallengeFoot.swift`, `JoinChallengeSheet.swift`, `InviteChallengeSheet.swift`, `EditChallengeSheet.swift`, `ChallengeNotesSection.swift`, `ChallengeNotesViewModel.swift`, `ChallengeUnavailableView.swift`; `HealthJoinConsentView.swift` (the card part of 25 §3.5, used by `JoinChallengeSheet`, owner 25) | 13 (`HealthJoinConsentView` 25) |
 | `Tracker/Screens/Leaderboard/` | `LeaderboardView.swift`, `LeaderboardViewModel.swift` | 13 |
 | `Tracker/Screens/Notifications/` | `NotificationsView.swift` | 13 |
 | `Tracker/Screens/Moderation/` | `ReportSheet.swift`, `ReportItems.swift`, `BlockWithUndo.swift` | 13 |
 | `Tracker/Screens/Achievements/` | `AchievementsView.swift` | 13 |
-| `Tracker/Screens/You/` | `YouView.swift`, `EditProfileView.swift`, `ProfileDraftViewModel.swift`, `BadgeIcon.swift`, `SupporterBadge.swift` | 13 |
-| `Tracker/Screens/Settings/` | `SettingsView.swift`, `SettingsRowsView.swift` (was `SettingsRows.swift`), `SettingsRowsViewModel.swift`, `ChoiceSheet.swift`, `PauseCheckinsSheet.swift`, `SupportSheet.swift` (rewritten per 24 §8: plan buttons, `manageSubscriptionsSheet`, Terms · Privacy · Restore), `YourDataSheet.swift`, `SignOutSection.swift`, `BlockedAccountsView.swift`, `PrivateSpacesView.swift`, `SpaceSettingsViewModel.swift`, `InvitesView.swift`, `ReferralStatsViewModel.swift`, `ReferralSheet.swift` (+ `ReferralPromptCard`), `ReferralInviteViewModel.swift`, `AcknowledgementsView.swift` (C-79) | 13 |
+| `Tracker/Screens/You/` | `YouView.swift`, `EditProfileView.swift`, `ProfileDraftViewModel.swift`, `BadgeIcon.swift`, `SupporterBadge.swift`, `LoadFailedCard.swift`, `YouFollowsViewModel.swift` (13 `YouFollowsModel`; both 13 §1.1, added 2026-10-31) | 13 |
+| `Tracker/Screens/Settings/` | `SettingsView.swift`, `SettingsRowsView.swift` (was `SettingsRows.swift`), `SettingsRowsViewModel.swift`, `ChoiceSheet.swift`, `PauseCheckinsSheet.swift`, `SupportSheet.swift` (rewritten per 24 §8: plan buttons, `manageSubscriptionsSheet`, Terms · Privacy · Restore), `YourDataSheet.swift`, `SignOutSection.swift`, `BlockedAccountsView.swift`, `PrivateSpacesView.swift`, `SpaceSettingsViewModel.swift`, `InvitesView.swift`, `ReferralStatsViewModel.swift`, `ReferralSheet.swift` (+ `ReferralPromptCard`), `ReferralInviteViewModel.swift`, `AcknowledgementsView.swift` (C-79), `AgentAccessSheet.swift` (I-39), `NotLoadedNote.swift` (13 §1.1, added 2026-10-31) | 13 |
 
 **Platform/**
 
@@ -1640,7 +1645,7 @@ Health needs no server change (25 has no SQL: copied figures are ordinary
 | `backend/lib/stripe.js`, `backend/api/stripe/webhooks.js`, `status.js`, `create-portal-session.js` | changed | Stripe onto entitlements; `status` gains `sources` and `appStoreConfigured` | 24 §5.8 | S0.7 |
 | `backend/scripts/check-appstore.mjs`, `backend/package.json` | new, changed | 84 checks; `@apple/app-store-server-library` `^3.1.0` and `"check:appstore"` | 24 §5.10, §5.1 | S0.7 |
 | `src/hooks/useSupportInfo.js`, `src/screens/settings/SettingsRows.jsx`, `scripts/check-referrals.mjs` | changed | the web's App Store supporter line (no `Manage your support` for an App Store-only supporter) and its `sources` check case | 24 §5.9 | S0.7 |
-| `docs/SUPPORTERS.md`, `backend/README.md`, `docs/design/data-map.md` §3.11 | changed | the App Store section; "what supporters get" is the badge only; `fetchSupportInfo`'s `sources` | 24 §11.3 | S0.7 |
+| `docs/SUPPORTERS.md`, `backend/README.md`, `docs/design/data-map.md` §3.11 | changed | the App Store section (`origin/main`'s Notes already promise the badge only); `fetchSupportInfo`'s `sources` | 24 §11.3 | S0.7 |
 
 Deploy order for S0.7 (24 §5.11): the backend first, then `sql/025` the same
 day; the other order loses Stripe events (the old webhook answers 200 on a
@@ -1650,8 +1655,11 @@ failed upsert into the view).
 and 24 §5.9 were written against 80b1978, and the web has since changed files
 in this table. `callback.js` now builds both error redirects with
 `withError(defaultFrontendUrl, message)` (`URL.searchParams.set('error', …)`,
-2614341): write the native error branch on `withError` rather than on the
-old `` `${defaultFrontendUrl}?error=…` `` lines, and deploy S0.5 with the
+2614341): the native error branch is written on `withError` rather than on
+the old `` `${defaultFrontendUrl}?error=…` `` lines (03 §2.5's patch is now
+rebased on `withError(base, msg)`, and 03 §5.15's web-appState and
+unknown-state vectors read `https://app.example/?error=…` with `+`-encoded
+text, e.g. `https://app.example/?error=Denied`), and S0.5 deploys with the
 backend redeploy the web's plan already asks for. `SettingsRows.jsx` changed
 84 lines (the `opens()` dialog rows, the `agent` row, `NotLoadedNote`,
 `useLoadRetry`, `handleInHead`); `docs/SUPPORTERS.md` (the Support the app
@@ -1856,7 +1864,7 @@ Apply mechanically; a name not listed keeps its spec's spelling.
 
 | Module | Default isolation | Explicitly `@MainActor` | Actors |
 |---|---|---|---|
-| `TrackerKit` | nonisolated (+ `NonisolatedNonsendingByDefault`, `InferIsolatedConformances`) | `TrackerStore`, `Outbox`, `SyncStatus`, `ToastCenter`, `SpaceStore`, `CheckinDeviceStore`, `ShareLedger`, `CelebrationCenter`, `NotificationStore`, `OnboardingState`, `ComposeRequests`, `AuthSession`, `AppViewTrust`, `SocialCaches`, `IntentInbox` drain, `StoreSignOut`, `HealthOverlay`, `HealthDeviceStore`, `LevelingModel`, `ChallengeListModel`, `ChallengeBoardModel`, `GroupRowsModel`, `GroupBoardModel`, `SupportModel` | `BFFClient`, `IdentityResolver`, `UserLevelCache`, `SpaceSupportCache`, `ImageService`, `ProjectWriteChain`, `SnapshotWriter` |
+| `TrackerKit` | nonisolated (+ `NonisolatedNonsendingByDefault`, `InferIsolatedConformances`) | `TrackerStore`, `Outbox`, `SyncStatus`, `ToastCenter`, `SpaceStore`, `CheckinDeviceStore`, `ShareLedger`, `CelebrationCenter`, `LoadErrorCards`, `NotificationStore`, `OnboardingState`, `ComposeRequests`, `AuthSession`, `AppViewTrust`, `SocialCaches`, `IntentInbox` drain, `StoreSignOut`, `HealthOverlay`, `HealthDeviceStore`, `LevelingModel`, `ChallengeListModel`, `ChallengeBoardModel`, `GroupRowsModel`, `GroupBoardModel`, `SupportModel` | `BFFClient`, `IdentityResolver`, `UserLevelCache`, `SpaceSupportCache`, `ImageService`, `ProjectWriteChain`, `SnapshotWriter` |
 | `TrackerIntents` | nonisolated (21 §4.3; intent/entity types are inferred nonisolated anyway) | `TimerActivityController`, `SharedClockMirror.write`, helpers that touch the store | — |
 | `TrackerIntelligence` | nonisolated (22 §9.1: `@Generable` extension conformances fail in a MainActor-default module) | `IntelligenceService`, `WeeklyReflectionViewModel` | — |
 | App, widget, Xcode tests | `MainActor` (A3) | default | — |
@@ -2060,7 +2068,7 @@ Apply mechanically; a name not listed keeps its spec's spelling.
 | C-12 | Reminder scheduling: 03 one-shot triggers, earliest 60 in 7 days, `userInfo["url"]`, title from `reminderText`, `.ephemeral` granted vs 11 repeating per time × weekday, "under 64", `userInfo["path"]`, hero-words body | One-shot `UNCalendarNotificationTrigger` (from `cal.gregorian` components) for every moment, `times` and `random` alike; horizon 7 days; cap 60 pending; skip paused and finished occurrences at plan time; identifier `checkin.{id}.{date}.{n}`, thread `checkin-{id}`, `userInfo` = the web payload with `url`; title `Reminders.notificationTitle(name)`, body per I-5; category `CHECKIN` (Start, Later); permission `.authorized/.provisional/.ephemeral` → granted; `remindsHere` = switch on ∧ granted ∧ eligibility ok ∧ requests pending (11); re-plan on launch, foreground, `to.atpota.tracker.refresh`, check-in save, pause, finish, time-zone change, permission change; sign-out removes all `checkin.*` pending and delivered. **Accepted deviation:** native reminders have no fire-time veto (the server's `freshVeto`/`isPausedAt`), so a pause set on another device takes effect here at this device's next `load()`/re-plan; until then an already-planned reminder still fires | repeating triggers cannot express pauses, finished occurrences or per-day `days`; 03 §5.14 has vectors for exactly this plan; payload parity with the web push keeps one router path |
 | C-13 | Toast API: 02 vs 11 vs 12; ToastCenter app-side (10) vs TrackerKit (02, 11) | §3.12 in TrackerKit; drawn by `App/Toasts/ToastHost.swift` with `DesignSystem/Overlays/ToastView.swift` | the store pushes toasts and must not import the app |
 | C-14 | Shell: 11 `PhoneShell` + `PadShell` (NavigationSplitView, custom sidebar) vs 23 `.sidebarAdaptable`; 10 `RootView`; breakpoint 1000px vs size class | `AppRootView` → `PhoneShell` (compact width: `TabView`, four `Tab`s, clock in `tabViewBottomAccessory`) or `PadShell` (regular width: `NavigationSplitView`, `AppSidebar` filling 10's `SidebarColumn`, column width min 220 / ideal 232 / max 260); decided by `horizontalSizeClass`, never idiom or width (I-26 confirms iPad portrait) | 23 defers to 11; Concept D's sidebar carries the check-in Start, which `.sidebarAdaptable` cannot draw |
-| C-15 | Sign-in: 03 `ASWebAuthenticator` vs 23 SwiftUI `WebAuthenticationSession`; callback `tracker://` (03, 11, 13) vs A1 | 03's `ASWebAuthenticator` (`@MainActor`, `prefersEphemeralWebBrowserSession = false`) behind `WebAuthenticator`; callback `to.atpota.tracker://oauth/callback`; no `CFBundleURLTypes` registration (the session intercepts its own scheme; registering would open a hijack surface for other apps' links). **Only the app's own sign-in completes one (2026-10-31, the web's sign-in nonce):** `AuthSession.completeSignIn(callbackURL:)` takes a URL only from the completion handler of the `ASWebAuthenticationSession` this `AuthSession` started for that sign-in, at most once per started session, and only while it is still the sign-in in flight; a URL reaching the app any other way (`onOpenURL`, `onContinueUserActivity`, a universal link once I-7 adds them, a notification's `userInfo["url"]`, a widget, control or intent URL) never reaches it, and one shaped `to.atpota.tracker://oauth/callback?session=…&did=…` is dropped unread; `RouteParser` removes `session`, `did`, `signin` and `error` (the web's `CALLBACK_PARAMS`) from any address before routing it, as `returnPathFor` and `/s` do on the web | `AuthSession` is built at launch, the SwiftUI value exists only inside a view (23 §6.9); A1/A4 fix the scheme. Until P6.19's review the web took a session from any address carrying `?session=&did=`, so a shared link could sign its visitor into someone else's account (D-22's note); it now takes one only with the one-time `?signin=` nonce its own `signIn()` stored (`oauth-client-backend.js#claimPendingSignIn`). The auth session's own completion is the native equivalent: 03 §2.5's `isAllowedNativeRedirect` refuses a query on the native redirect, so a nonce there would need a backend change |
+| C-15 | Sign-in: 03 `ASWebAuthenticator` vs 23 SwiftUI `WebAuthenticationSession`; callback `tracker://` (03, 11, 13) vs A1 | 03's `ASWebAuthenticator` (`@MainActor`, `prefersEphemeralWebBrowserSession = false`) behind `WebAuthenticator`; callback `to.atpota.tracker://oauth/callback`; no `CFBundleURLTypes` registration (the session intercepts its own scheme; registering would open a hijack surface for other apps' links). **Only the app's own sign-in completes one (2026-10-31, the web's sign-in nonce):** 03 §3.4's `BFFClient.beginSignIn() -> SignInAttempt`, `abandonSignIn(_:)` and `completeSignIn(callbackURL:attempt:)` are all internal to TrackerKit, their only caller is `AuthSession.login(_:returnTo:)`, and nothing public takes a callback URL. `completeSignIn` accepts only the URL returned by the completion handler of the `ASWebAuthenticationSession` that `login` started, at most once, and only while that call is waiting (its attempt is the one in flight, held in memory only, so no stored pending sign-in exists for an opened URL to complete); a URL reaching the app any other way (`onOpenURL`, `onContinueUserActivity`, a universal link once I-7 adds them, a notification's `userInfo["url"]`, a widget, control, intent or Shortcut URL) never reaches it, and one shaped `to.atpota.tracker://oauth/callback?session=…&did=…` is dropped unread (never parsed for `session` or `did`, never stored, never logged): `RouteParser` discards the `oauth/callback` path before any other parsing (23 §6.9), and removes `session`, `did`, `signin` and `error` (the web's `CALLBACK_PARAMS`) from any other address before routing it, as `returnPathFor` and `/s` do on the web | `AuthSession` is built at launch, the SwiftUI value exists only inside a view (23 §6.9); A1/A4 fix the scheme. Until P6.19's review the web took a session from any address carrying `?session=&did=`, so a shared link could sign its visitor into someone else's account (D-22's note); it now takes one only with the one-time `?signin=` nonce its own `signIn()` stored (`oauth-client-backend.js#claimPendingSignIn`). The auth session's own completion is the native equivalent: 03 §2.5's `isAllowedNativeRedirect` refuses a query on the native redirect, so a nonce there would need a backend change (I-10 asks the owner whether to make it) |
 | C-16 | Processes: 21 §3.4 needs the store to accept writes from the widget process (controls may run there); 02's outbox has one writer (the app) | Mutating intents declare `allowedExecutionTargets = .main`. When an intent nevertheless runs outside the app process, its `@Dependency` is `InboxIntentService` (TrackerIntents/Shared, §4.2), which never touches the outbox: it appends an `InboxRequest` (§3.17: `id`, `at` ISO, `day`, and one kind per mutating `TrackerIntentService` method: logNumber, setDone(true/false), clearDay, startClock, stopClock, addListEntry) to `inbox/intents.jsonl` through `CoordinatedInboxFile` (`NSFileCoordinator`), updates `SharedClockMirror` optimistically, and posts `InboxSignal`. The app's `IntentInbox` (TrackerKit, Linux-safe over the injected `InboxFile`) drains on launch, foreground and the signal, replaying each request in order through the normal store actions **with the request's `at`/`day`** (02 adds the time parameters listed in §3.17), so a replay hours later records the moment the person acted. Widgets read only `widgets/widget-snapshot.json` (`WidgetSnapshotReader`; written by `App/Effects/WidgetSnapshotWriter.swift` after store changes, debounced, and after each challenge-board read) and the clock and Focus mirrors, never the store snapshot | one writer keeps the JSONL outbox's ordering and coalescing guarantees (02 §3.5); replaying through store actions keeps leak checks, guardrails and toasts in one place; the full snapshot is too large for widget memory; TrackerKit must build on Linux, where neither `NSFileCoordinator` nor Darwin notifications exist; a suspended app runs no handler, so the stamp must travel with the request |
 | C-17 | Keychain group: 21 `keychain-access-groups $(AppIdentifierPrefix)to.atpota.tracker.shared` vs A4 App Group | `kSecAttrAccessGroup = "group.to.atpota.tracker"` with only the application-groups entitlement | A4; one group for files, defaults and Keychain |
 | C-18 | Store root: 02 App Group container; 20 Health caches out of iCloud | store files under the App Group's `Library/Application Support/TrackerStore/`, excluded from backup; Health anchors, any Health overlay cache and the Health device file (C-88) in the app sandbox's Application Support, excluded from backup; no CloudKit or `NSUbiquitousKeyValueStore` anywhere | 20 §8.5 (App Review 5.1.3(ii)); the PDS is the source of truth, like the web's IndexedDB |
@@ -2086,7 +2094,7 @@ Apply mechanically; a name not listed keeps its spec's spelling.
 | C-38 | `UserLevelCache` (03 actor) vs 13's `SocialCaches.userLevels` | `UserLevelCache` stays the one level cache (services use it for feed enrichment); `SocialCaches` (a `@MainActor @Observable` class, 13's first option) reads levels through it and exposes version counters for views | an actor cannot be observed; the services need the cache off the main actor |
 | C-39 | `ConfirmSheet` defined by 13, absent from 10 | lives in `DesignSystem/Overlays/ConfirmSheet.swift` (13's spec), used by 11/12/13; 12's `DeletePhotosSheet` builds on it | one confirm primitive |
 | C-40 | App Intents in a package vs a framework target (21 unverified) | start with the package (`TrackerIntentsPackage` + app/widget packages including it). If Xcode 27's extractor misses package types (intents absent from Shortcuts), move `Sources/TrackerIntents/` unchanged into an Xcode framework target `TrackerIntents` in project.yml and drop the package product; nothing else moves | A1 fallback |
-| C-41 | One `TrackerApp` (11, 20, 21, 23 each sketch one) | one `App/TrackerApp.swift`: `init` builds `AppContainer.shared`, registers `TrackerBackend`, calls `TrackerShortcuts.updateAppShortcutParameters()`; `@UIApplicationDelegateAdaptor(AppDelegate.self)` (Health observers at launch); `WindowGroup { AppRootView() }` with `onOpenURL` (capture `?ref=` first, then `RouteParser`; never `completeSignIn`, C-15), `onContinueUserActivity`, `scenePhase` (foreground resync 30 s floor, notifications refresh ≤ 1/min, `persistNow` on background), `.backgroundTask(.appRefresh(BackgroundTasks.refreshID))` and `(…healthRefreshID)`, **the only registration of either identifier**: nothing calls `BGTaskScheduler.shared.register` (registering one id twice raises at launch); `BackgroundTasks.scheduleRefresh()`/`scheduleHealthRefresh()` only submit requests. **Notification delegate:** `AppContainer.live()` (run from `TrackerApp.init`) builds `ReminderCenter`, whose `init` assigns `UNUserNotificationCenter.current().delegate` to its strongly held `nonisolated ReminderDelegate` (it hops to `@MainActor` to route `userInfo["url"]`) and calls `registerCategories()`; `AppDelegate.application(_:didFinishLaunchingWithOptions:)` touches `AppContainer.shared` too, so both happen before launch finishes. From N6.5, `AppContainer.live()` also calls `appStore.start()`, so `Transaction.updates` is observed from that same moment (24 §7.1) | Apple requires the delegate before launch finishes (a cold-launch tap is lost otherwise) and the property is weak |
+| C-41 | One `TrackerApp` (11, 20, 21, 23 each sketch one) | one `App/TrackerApp.swift`: `init` builds `AppContainer.shared`, registers `TrackerBackend`, calls `TrackerShortcuts.updateAppShortcutParameters()`; `@UIApplicationDelegateAdaptor(AppDelegate.self)` (Health observers at launch); `WindowGroup { AppRootView() }` with `onOpenURL` (a URL on the `oauth/callback` path is dropped unread before any other parsing, even the `?ref=` capture; else capture `?ref=` first, then `RouteParser`; never `completeSignIn`, C-15; the same holds for `onContinueUserActivity`, widget, notification and Shortcut URLs), `onContinueUserActivity`, `scenePhase` (foreground resync 30 s floor, notifications refresh ≤ 1/min, `persistNow` on background), `.backgroundTask(.appRefresh(BackgroundTasks.refreshID))` and `(…healthRefreshID)`, **the only registration of either identifier**: nothing calls `BGTaskScheduler.shared.register` (registering one id twice raises at launch); `BackgroundTasks.scheduleRefresh()`/`scheduleHealthRefresh()` only submit requests. **Notification delegate:** `AppContainer.live()` (run from `TrackerApp.init`) builds `ReminderCenter`, whose `init` assigns `UNUserNotificationCenter.current().delegate` to its strongly held `nonisolated ReminderDelegate` (it hops to `@MainActor` to route `userInfo["url"]`) and calls `registerCategories()`; `AppDelegate.application(_:didFinishLaunchingWithOptions:)` touches `AppContainer.shared` too, so both happen before launch finishes. From N6.5, `AppContainer.live()` also calls `appStore.start()`, so `Transaction.updates` is observed from that same moment (24 §7.1) | Apple requires the delegate before launch finishes (a cold-launch tap is lost otherwise) and the property is weak |
 | C-42 | Store API names used by screens (11 `initTrackers`, 13 `getDefaultVisibility()`) | 02's names (`initialize(did:handle:)`, `defaultVisibility`) | 02 owns the API |
 | C-43 | 02 Q3 cold-start overlay | on `initialize`, lay queued outbox ops over the painted snapshot with `LocalOverlay` (an improvement over the JS, never worse) | a lost debounced snapshot write can no longer show pre-edit data offline |
 | C-44 | 02 Q6 background drain | `to.atpota.tracker.refresh` flushes the outbox (inside `beginBackgroundTask`), re-plans reminders, refreshes notifications and the badge, rewrites the widget snapshot; no timer-based retry loop beyond the JS triggers | the JS triggers plus iOS's own scheduling cover it |
@@ -2157,9 +2165,9 @@ answered in §7 and not repeated here.
 resolves; their entries now state the decision. The questions the two specs
 raised are I-42 to I-46 (25) and I-47 to I-49 (24).
 
-**Settled by the web, followed on 2026-10-31.** After these specs were
-written the web's owner decided D-8, D-22 and D-23 (2026-10-20), and the web
-built P6.18's fixes, the signed-out public pages (P6.19), Agent access and
+**Settled by the web, followed on 2026-10-31.** After 80b1978 (2026-10-19),
+the web these specs were written from, the web's owner decided D-8, D-22 and
+D-23 (2026-10-20), and the web built P6.18's fixes, the signed-out public pages (P6.19), Agent access and
 one constant for the app's name (P7.2). The owner's direction for the refresh
 is parity with the web. So I-1, I-3 and I-4 state the web's decisions, I-32
 and I-37 record rulings the web's owner made, and I-2, I-34, I-35, I-36 and
@@ -2182,9 +2190,10 @@ I-30 records the one web ruling iOS keeps apart from, and why.
   `AppWords.name` (01 §3.16, §4.17), the web's `APP_NAME`, "[App name]" until
   D-14: the screens' "[App name]" ("What is [App name]?", the brand, a public
   page's title), composed posts and link cards, which also read
-  `AppWords.tagline` (the web's `APP_TAGLINE`), so a post from either app
-  names the app the same way. The bundle display name stays
-  `CFBundleDisplayName` = `$(TRACKER_DISPLAY_NAME)` = "Tracker": it is the
+  `AppWords.tagline` (the web's `APP_TAGLINE`; a board's card alone keeps
+  `shareBoard.js`'s own older tagline, as 06 §2.18's `ShareBoard.tagline`),
+  so a post from either app names the app the same way. The bundle display
+  name stays `CFBundleDisplayName` = `$(TRACKER_DISPLAY_NAME)` = "Tracker": it is the
   home-screen label and the name Siri hears in every App Shortcut phrase
   (`\(.applicationName)`), and a bracketed placeholder can't be spoken. At
   D-14 set all three: `APP_NAME` on the web (and `backend/lib/config.js`'s
@@ -2216,10 +2225,12 @@ I-30 records the one web ruling iOS keeps apart from, and why.
   resolves the routes, so they need no route changes. Web sources:
   `docs/design/data-map.md` §5.7 and the "Signed out" rows of §6.6, §6.9,
   §6.10, §6.11; `src/app/PublicLayout.jsx`, `PublicBar.jsx`,
-  `hooks/useSignedOut.js`. Was: sign in first. Touches 02 (the no-account
-  guards), 06 (`canEngage` with no viewer is false), 10 (read-only figures,
-  the text-link Back), 11 (the gate, the bar, overlays), 12 (a tracker read
-  signed out), 13 (a profile, a challenge, an activity page).
+  `hooks/useSignedOut.js`. Was: sign in first. Touches 02 (§0 point 10 and
+  §1.3 "No account": with no DID bound every store mutation refuses silently;
+  §3.9 Boot: signed out the store is never initialized), 06 (`canEngage`
+  with no viewer is false), 10 (read-only figures, the text-link Back), 11
+  (the gate, the bar, overlays), 12 (a tracker read signed out), 13 (a
+  profile, a challenge, an activity page).
 - **I-4 (D-23) What referral rewards promise. DECIDED on the web (owner,
   2026-10-20: only what exists); the default already matched, recorded
   2026-10-31.** Referral XP, the recruiter, evangelist and ambassador badges
@@ -2265,9 +2276,21 @@ I-30 records the one web ruling iOS keeps apart from, and why.
   `code` exchanged at `POST /oauth/native/exchange`. **Default: `?session=`
   for v1; the exchange is a later backend change.** Either way C-15's rule
   holds and is not an option (2026-10-31, after the web's sign-in nonce): only
-  the URL the app's own `ASWebAuthenticationSession` hands back completes a
-  sign-in, once; a callback-shaped URL reaching the app any other way is
-  dropped unread. Touches 03, 11.
+  the URL returned by the `ASWebAuthenticationSession` that
+  `AuthSession.login` started completes a sign-in, once and only while that
+  call is waiting; a `to.atpota.tracker://oauth/callback` URL that arrives
+  through `onOpenURL`, a universal link, a widget, a notification or a
+  Shortcut is dropped unread, and `RouteParser` discards that path before any
+  other parsing (23 §6.9). **Open, added 2026-10-31: a nonce on the native
+  redirect** (03 §2.5 "Optional hardening"). `login` would send
+  `redirect_uri=to.atpota.tracker://oauth/callback?signin=<the attempt's 32
+  hex>`, `isAllowedNativeRedirect` would admit a query that is exactly
+  `?signin=<32 lowercase hex>` and nothing else (03 §5.15's `?x=1` row stays
+  false), and `completeSignIn` would require that `signin` back. It closes
+  the one case the web's nonce covers and the auth session alone does not: a
+  page inside the sheet redirecting to the callback itself. **Default: v1
+  ships without it (no backend change beyond S0.5); 03 recommends it, so ask
+  the owner.** Touches 03, 11.
 - **I-11 Custom AppView and PLC overrides in iOS Settings.** Options: expose;
   keep them KV-only. **Default: not exposed (keys honoured for debugging).**
   Touches 03, 13.
@@ -2467,9 +2490,11 @@ I-30 records the one web ruling iOS keeps apart from, and why.
   and `#xpDifferenceWords`, and `leaveModel`'s words. Was: ship the proposed
   words. Touches 11, 12, 13.
 - **I-35 Profile field vocabulary. Settled by the web (P6.18), followed
-  2026-10-31.** Edit profile and first run's profile step both say "Picture"
-  and "About you" (Edit profile: "Choose a picture", "Choose another
-  picture", "Remove picture", "Your Bluesky picture shows instead."). Was:
+  2026-10-31.** Edit profile and first run's profile step both say picture
+  (never photo) and "About you", and both offer "Choose a picture" and
+  "Choose another picture" (Edit profile also labels the field "Picture" and
+  has "Remove picture", "Keep the picture" and "Your Bluesky picture shows
+  instead."; first run's step has a plain "Remove"). Was:
   keep each screen's web words (then Photo/Bio and picture/About you).
   Touches 11, 13.
 - **I-36 First-run "How your data works" disclosure and the DataLevels space
@@ -2577,7 +2602,7 @@ P7.5). No lexicon or SQL changed. Each item was checked against the source on
   read-only public pages; I-1 quotes the new `SPACE_COPY.notEncrypted`.
 - §8 I-2, I-34, I-35, I-36 and I-39 now default to what the web built (one
   name constant, `AppWords`, while the bundle display name stays "Tracker" for
-  Siri; the shipped p618 words; "Picture" and "About you"; no first-run
+  Siri; the shipped p618 words; picture, never photo, and "About you"; no first-run
   disclosure and an always-drawn space card; Agent access in Settings). I-32
   and I-37 record the web owner's rulings; I-30 records why iOS keeps 44pt
   ledger rows; I-7's options add `/challenge/*` and `/activity/*`; I-10 points
@@ -2596,6 +2621,63 @@ P7.5). No lexicon or SQL changed. Each item was checked against the source on
 - C-32 and C-75 are unchanged: the web now does what they rule (`soloFigure`
   and `deriveStats` take the moment; `remindsHere` needs the switch and the
   permission), so they are no longer deviations.
+- Cross-file pass (same day), from the other specs' editors, each checked
+  against `origin/main` and both files: C-15 names 03 §3.4's internal
+  `beginSignIn`, `abandonSignIn` and `completeSignIn(callbackURL:attempt:)`,
+  whose only caller is `AuthSession.login(_:returnTo:)`, and says
+  `RouteParser` discards the `oauth/callback` path before any other parsing
+  (23 §6.9); C-41's `onOpenURL` drops such a URL before the `?ref=` capture;
+  I-10 restates the rule and adds the owner question of a nonce on the
+  native redirect (default: not in v1); the §3.6 `BFFClient` sketch follows.
+  I-3's "Touches 02" names 02 §0 point 10, §1.3 and §3.9. §4.1 adds
+  `Store/LoadErrorCards.swift` (the web's `loadErrorStore`) and §6.1 lists
+  it as main-actor; §4.1 adds `Util/Trackers/OwnRecords.swift` and names
+  `MissingState`, `RemoteReadFailure` and `LoadNotice` in `TrackerPage.swift`;
+  §3.10 drops `JSLocaleNumber.enGB` (06 removed it); §4.3 adds
+  `BootPlaces`, `PublicShell`, `PublicBar` and `LoadRetry` (11), 12 §7.10's
+  four `Shared/` files, and `SampleTile.swift` in place of
+  `SampleMoodCard.swift`; §4.7 says 03's `callback.js` patch and §5.15
+  vectors are now rebased on `withError`, and its docs row notes that
+  `origin/main`'s `docs/SUPPORTERS.md` already promises the badge only (24
+  §11.3). That pass found §3.12's `ToastCenter` already carrying
+  `actionTTL`, `hold` and `isShowing` from the first pass, and left it.
+- Verification pass (same day): every changed hunk of this file, README.md
+  and 01 re-read against `origin/main` (`git show`) and against the other
+  specs as they now stand. Confirmed verbatim or as the JS does it:
+  `SPACE_COPY.notEncrypted` (U+2019 once, no dash), `app.js`'s four
+  constants, `callback.js#withError` (`URL.searchParams.set`, so
+  `https://app.example/?error=Denied`), `CALLBACK_PARAMS`,
+  `claimPendingSignIn`, `returnPathFor`'s `TRIP_PARAMS` and `/s`'s strip,
+  `toastStore.js` (`ACTION_TTL` 8000, `holdToast`, `toastShowing`),
+  `gate.js#signedOutView`, `nav.js#publicPageOf` and `usePublicBack`, the
+  store's `noAccount()` guards, `overlays.js` closing the three overlays
+  signed out, `canEngage` with no viewer, decisions.md D-8, D-22 (its note)
+  and D-23, spec.md §10 items 7, 12, 20 and 24, the `Button` entry and
+  "Amounts outside a check-in", plan.md "Next session" items 2 and 3, the
+  quoted p618 words (`Leaderboard.jsx`, `LOCK.unknown`,
+  `engagementAppliedWords`, `xpDifferenceWords`, `leaveModel`),
+  `loggableTrackers` and `AGENT_ACCESS_WORDS`, `DataLevels.jsx` and the
+  first-run disclosure's removal, `readings.js#soloFigure`,
+  `leveling.js#deriveStats`, `homeModel.js#remindsHere`, `referralService.js`'s
+  retired rungs, the 84-line `SettingsRows.jsx` change and `config.js`'s
+  comment-only change. Corrected: I-35 said both screens label a field
+  "Picture" (only Edit profile does; first run says "Choose a picture" and a
+  plain "Remove"), so it now says what each shows; I-2 said every link card
+  reads `AppWords.tagline` (a board's card keeps `shareBoard.js`'s older
+  tagline, 06 §2.18), so it names the exception; §8's preamble dated the
+  web decisions after "these specs were written" (they came the day after
+  80b1978, the web the specs were written from), so it says that; §3.12's
+  note now holds a toast for an iPad pointer too, as 10 §9.7 does; §3.14's
+  `RouteParser` sketch adds `flowOf` and C-15's strip and discard, and its
+  `GatePhase` line adds `flowBootShape` and `bootChrome`, as 11 §2.1 and
+  §16 list them; §4.1 calls `LoadNotice` a struct (05 §2.5.8), not an enum;
+  §4.3 adds the app files 12 and 13 proposed in this refresh and asked 00 to
+  own: 12 §7.1's `TrackerSkeleton.swift`, and 13 §1.1's
+  `FeedSkeleton`, `ReadFailedLine`, `ShowOlder`, `UnresolvedLinkView`,
+  `Unliked` (Friends), `ChallengeLine`, `OwnUnknownView` (Groups),
+  `LoadFailedCard`, `YouFollowsViewModel` (You; 13's `YouFollowsModel`,
+  renamed by §5's `…Model` row), `AgentAccessSheet`, `NotLoadedNote`
+  (Settings). No spaces-layer text was changed by any pass.
 - Left for the spaces pass (unchanged on purpose): §3.3 `RepoRecord.space`,
   §3.7's space calls, the space files of §4.1, §5's space renames, C-28,
   C-36, C-61 and the space owner questions (I-21, I-22, I-42's space option,

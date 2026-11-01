@@ -28,7 +28,9 @@ Conventions in this file:
 
 - **Strings in `code font` or “quotes” are normative copy.** Keep the curly
   apostrophe `’` where the web has it. No em dashes, no exclamation marks
-  (spec §7). `{name}` marks an interpolation.
+  (spec §7). `{name}` marks an interpolation. Every `[App name]` below is
+  `AppWords.name` (01 §4.17; the web's `APP_NAME`, 00 §8 I-2), never the
+  bundle display name.
 - "Phone" means iPhone, and an iPad in compact width (Slide Over, narrow
   Split View). "iPad" means regular horizontal size class, the port of the
   web's ≥1000px desktop layout (sidebar, rails, inspector, three-column
@@ -100,7 +102,8 @@ ios/Tracker/
     Onboarding/  FirstRunView, IdeasStepView, ProfileStepView, SetupStepView, FirstRunModel
     Landing/     LandingView, SampleTile, DataLevelsView
     Auth/        AuthFrame, BrandMark, SignInView, CreateAccountView, HandleField
-    Shared/      TrackerGlyph, NotFoundView
+    Shared/      TrackerGlyph, NotFoundView; beside them 12 §7.10's MissingRecordView,
+                 LoadNoticeView, TryAgainButton, MadeToasts (owner 12)
 ```
 
 Primitives used below (`CheckinHero`, `CheckinCatchUp`, `CheckinCard`,
@@ -173,7 +176,8 @@ the DesignSystem port file; this file only says how the screens use them.
 parse with TrackerKit `RouteParser` (port of `nav.js#recordTarget`,
 `tabForPath`, `utils/permalinks.js#parseRecordRoute`). Every web route in §2.2
 resolves; `?ref=` is captured first (TrackerKit `ReferralService.captureRef`),
-before the session check, exactly as `main.jsx` does. A notification tap
+before the session check, exactly as `main.jsx` does, except for a URL on
+the OAuth callback's path, which is dropped before any parsing (below). A notification tap
 (reminder) carries `/check-in/{id}` in `userInfo["path"]` and goes through the
 same parser. Unknown paths open `NotFoundView` (§12). Signed out, the parsed
 address goes through `signedOutView` (§2.1) instead: the landing, Create an
@@ -184,10 +188,13 @@ A sign-in completes only from the URL that the `ASWebAuthenticationSession`
 the app itself started for that sign-in hands back, once. Nothing on this
 path (`onOpenURL`, `onContinueUserActivity`, a universal link once I-7 adds
 them, a notification, a widget, control or intent URL) ever reaches
-`AuthModel`'s completion: a URL shaped like the OAuth callback
-(`…/oauth/callback?session=…&did=…`) arriving here is dropped unread, and
-`RouteParser` removes `session`, `did`, `signin` and `error` (the web's
-`CALLBACK_PARAMS`) from any address before routing it. The app registers no
+`AuthModel`'s completion, and `TrackerApp.onOpenURL` never completes a
+sign-in: a URL shaped like the OAuth callback (`AppConfig.oauthCallbackURL`'s
+`oauth/callback` path, `…?session=…&did=…`) arriving here is dropped unread,
+never parsed for `session` or `did`, never stored or logged; `RouteParser`
+discards that path before any other parsing (00 §7 C-41, 23 §6.9) and
+removes `session`, `did`, `signin` and `error` (the web's `CALLBACK_PARAMS`)
+from any other address before routing it. The app registers no
 `CFBundleURLTypes` for the callback scheme. This closes the hole the web
 closed in P6.19: a link carrying someone's `?session=&did=` signed its
 visitor into that account.
@@ -314,7 +321,7 @@ logo animation, so the boot view follows seamlessly.
 | `/challenge/:did/:rkey` | Challenge | Friends tab (other file) |
 | `/activity/:did/:rkey` | Activity | Friends tab (other file) |
 | `/profile` | You | You tab root (other file) |
-| `/profile/edit` | EditProfile | You tab (other file) |
+| `/profile/edit` (any case, percent-decoded: `/profile/Edit` and `/profile/%45dit` too) | EditProfile | You tab (other file) |
 | `/profile/:actor`, `/profile/:actor/:tab` | Profile | Friends tab, or You when `:actor` is you (`isMe` by DID or handle) |
 | `/profile/:actor/:nsid/:rkey[/…]` and `/space/:authority/:type/:skey/:did/:nsid/:rkey[/…]` | RecordRoute | `RouteParser.recordTarget`: a tracker → `.tracker(uri, suffix: nil/history/log)`; `…/edit[/:section]` → `.trackerSettings`; a challenge → `.challenge`; an entry → `.activity`; a folder → Trackers grouped by folder; anything else → `.notFound`. `…/log` opens the tracker page **and** the log sheet over it. |
 | `/settings`, `/settings/blocked`, `/settings/spaces`, `/settings/invites`, `/notifications`, `/achievements`, `/leaderboard` | You's sub-pages | You tab (other file) |
@@ -345,7 +352,13 @@ unknown first segment nil. Leading and trailing slashes are stripped first
 `/check-ins/x` you · `/profile/@ME.test` you · `/profile/other.test` friends ·
 `/profile/me.test/to.atpota.tracker.number/abc` trackers · the same under
 `other.test` friends · `/zzz` nil · `/profile/%E0%A4%A` (an actor that
-doesn't decode, someone's profile that can't be found) friends.
+doesn't decode, someone's profile that can't be found) friends ·
+`/profile/Edit` and `/profile/%45dit` you (your editor). The router matches
+`/profile/edit` the way `Permalinks.isFlowPath` does (06): each segment is
+decoded with a decode that fails rather than throws, and an actor that
+decodes to `edit` in any case is your editor, never someone's profile. A
+malformed escape is no record (`recordTarget` nil, `.notFound` for a record
+path, Friends for `tabForPath`) and never crashes.
 `recordTarget` vectors: `…/number/abc` → tracker (suffix nil) ·
 `…/abc/history` · `…/abc/log` → tracker with that suffix · `…/abc/edit/goal`
 → settings, section `goal` · `…/abc/zzz` → not found · a folder → redirect
@@ -458,8 +471,8 @@ button and the account, which a tab sidebar can't.
 
 `AppSidebar` top to bottom (port of `ui/shell/Sidebar.jsx` as the shell fills it):
 
-1. Brand: the mark and `[App name]` (D-14 placeholder; one constant
-   `AppName.display`), decorative (`.accessibilityHidden(true)`).
+1. Brand: the mark and `[App name]` (D-14 placeholder; the one constant
+   `AppWords.name`), decorative (`.accessibilityHidden(true)`).
 2. The four places as 44 pt rows, current one on `--fill-on` with
    `.isSelected`; the You row shows the unread badge as a trailing count.
    Group them with `.accessibilityElement(children: .contain)` labelled
@@ -590,10 +603,12 @@ unreachable. The online words (`Syncing`, `3 changes to sync`) draw only
 once `SyncStatus.waited` is true (changes, or a flush, have waited
 `SyncStatus.waitDelay`, 3 s, without a break; 02 §1.17), so a write that
 lands in a moment never moves the page under the finger or VoiceOver focus.
-The iPad sidebar's words draw at once. **Signed out nothing is drawn**,
-wherever a screen places the pill (its words are about your changes, and a
-visitor has none); the connection announcements below still follow
-`SyncStatus.online`, which is live signed in or out.
+The iPad sidebar's words draw at once. **Signed out nothing is drawn or
+announced**, wherever a screen places the pill: its words and the connection
+announcements below are about your changes, and a visitor has none (the
+web's `SyncStatus` returns nothing signed out, its hidden status line
+included). `SyncStatus.online` itself stays live signed in or out, since a
+public page's own offline words read it (below).
 
 `connectionOf` → `online | offline | unreachable`. The pill: a 16 pt
 offline glyph (`wifi.slash`-like DesignSystem icon) when not online, else an
@@ -608,7 +623,10 @@ syncing.`; offline → `You’re offline. Changes are kept and sync when you’r
 back.`; unreachable → `Can’t reach the server. Changes are kept and sync when
 it answers.` (`AccessibilityNotification.Announcement`). Source: TrackerKit
 `SyncState` (`NWPathMonitor` for online; the outbox count; the flush flag) and
-`AuthModel.offline`.
+`AuthModel.offline`. The app's `NetworkMonitor` always calls
+`sync.set(online:)` first, signed in or out, then
+`store.connectivityChanged(online:)`, which refreshes only with an account
+bound (02 §3.9), so a signed-out page's offline words clear on reconnect.
 
 ### 2.7 The running clock strip (`RunningClock.jsx`)
 
@@ -823,17 +841,15 @@ there is time to reach it.
 - Position: phone, above the tab bar and the clock accessory (bottom, 16 pt
   gutters); while a sheet is open, at the top (the web moves them up so a
   sheet's foot isn't covered); iPad, bottom trailing. Stack newest last.
-  **On the check-in's cards** they sit at the top: on a phone under the
-  FocusBar, over the card's head (never over the card's foot and its Log);
-  on iPad top trailing beside the card's column, at least 280 pt wide. On a
-  phone a toast that stays (no close button: signed out, the first load
-  failed) comes first and what is under the bar (the sync line, then the
-  card or the state) moves down under it; a brief toast lays over the card's
-  head for its moment (owner, 2026-10-20, spec.md §10.5).
-- A toast that stays makes room for itself elsewhere too: while one is up
-  at the foot, the page's bottom inset grows by its height and gap
-  (`safeAreaInset(edge: .bottom)` on the screen container), so it never
-  covers the end of a list or a sticky Save (WCAG 2.4.11).
+  **During a check-in** (every state of its page, all on the dark surface,
+  §4.2; its summary is a light page and keeps the foot) they sit at the
+  top, under the way out, and a
+  toast that stays (no close button: signed out, the first load failed)
+  pushes the page down; a brief one lays over the card's head for its
+  moment (owner, 2026-10-20, spec.md §10.5). Elsewhere a toast that stays
+  makes room for itself at the foot, so it never covers the end of a list or
+  a sticky Save (WCAG 2.4.11). 10 §9.7 owns both placements and their
+  numbers (the offsets, the 280 pt band, the inset).
 - The region's accessibility label is `Messages` (the bell and the
   Notifications page already say "Notifications").
 - Look: ink text (15 pt / 600) on `--surface`, a 1 pt `--line` ring plus the
@@ -888,7 +904,7 @@ announces itself (`Empty` live). `retry()` runs the store's `refresh()` (or
 the screen's own read); the button is busy (`Loading`) while it runs and
 while `store.retrying` (Try again pressed elsewhere, or the reconnect and
 foreground resyncs), so the card keeps its button and the button keeps
-focus. `attempt` counts retries that came back failed; the card is keyed by
+focus. `attempt` counts retries that came back; the card is keyed by
 it, so it is announced again. A read that lands takes the card away and
 moves focus to the screen's heading (or the screen's first row where it
 says so); one that fails again leaves focus on Try again. Offline the card
@@ -1072,6 +1088,13 @@ is the frame they share.
   first (§2.1), then the public frame once nobody is signed in.
 - **Signing in from here** follows the rule in §11: only the app's own
   authentication session completes a sign-in.
+- **What 12 builds on this** (12 §9.4, a tracker and its `/history` read
+  signed out): the bar (Create an account and Sign in, both returning to the
+  page), the way back (a pushed page pops; a cold visit goes to the parent;
+  with no parent a phone shows `What is [App name]?` and iPad nothing), and
+  the per-page window title. 12's list, board, tracker page and settings
+  hold `.loadErrorCard(active:)` while their own failed-load card is up, so
+  `LoadErrorPrompt` stands aside (§2.10).
 
 ---
 
@@ -1312,7 +1335,7 @@ start early).
 
 | Tracker | Visible | Accessibility | Does |
 |---|---|---|---|
-| number · yes/no | a check glyph, toggle (pressed when done) | `Mark {name} done today` / `{name}, done today. Undo` | `tapToggle(t, entries)` (haptic) |
+| number · yes/no | a check glyph, toggle (pressed when done) | `{name} done today`, one fixed name, with `.isToggle` and `.isSelected` while pressed (done), so the state is said by the trait, not the name (`oneTapFor`'s `ariaLabel` and `pressed`, 05) | `tapToggle(t, entries)` (haptic) |
 | number · count | `+1` (plus glyph) or `+{step}` | `Add {step} to {name}` | `stepCounter(t, step)` (the only tap path; serialised) |
 | number · amount/rating | `Log` | `Log {name}` | `openLogSheet(uri)` |
 | time, not running here | play glyph + `Start` (wide) | `Start the clock on {name}` | `startClockWithToast(t)` (starts in the last session's category; if another clock ran, toast `Logged {1h 06m} of {Other}. {Name} is running now.`) |
@@ -1580,6 +1603,9 @@ unknown).
    `Undo Mood`, `Add a note to Mood`). Long readings wrap.
 4. **The card** filling the remaining height, the next card's colour peeking
    16 pt behind it at the bottom (`peekColor` = next asked tracker's label).
+   The screen passes `CheckinCard(position: "Question \(n) of \(total)")`
+   from the flow's progress (10 §9.11: never drawn, read as the question's
+   value; nil when there is no progress).
 5. The foot hint under the card (phone only): amount `Drag the number, or tap
    it to type`; workout with more than one row `Each lift is saved as its own
    row` (a workout: has sets or reps) / `Each row is saved on its own`.
@@ -1744,7 +1770,9 @@ new view, and back to the switch when it closes.
   `Good`, `5.9 km`, `Same as Thursday`, `Later`, `No run today`), current
   (`Now`, `.isSelected`), to come (label dot). A done row is a button `{Name},
   {reading}. Change it` → `show(uri)`.
-- **Context column** (`CheckinPanel`s, iPad): rating → `{Name}, this week`
+- **Context column** (`CheckinPanel`s, iPad; the column is named `About
+  {name}`, `"About \(name)"`, after the card's tracker, as the web's
+  `aria-label`): rating → `{Name}, this week`
   with the dark `MiniLine` and the note `Average 3.3. Yesterday: Good.`
   (`Saturday: Good.` on a catch-up); amount/count/time with any value this
   week → `{Name}, this week` with `MiniBars` (time in minutes, `{v}m`;
@@ -1859,9 +1887,11 @@ ready → phase `lost`.
   the transition.
 - The progress: `.accessibilityElement()` with label `Check-in progress`
   and value `Question 3 of 6`; `.accessibilityAdjustableAction` not used.
-  The question heading itself is described by the same words (the web's
-  `position`, `aria-describedby`): `.accessibilityHint("Question 3 of 6")`
-  on it, so moving focus to a new card says where it is.
+  The question heading itself carries the same words (the web's
+  `position`, `aria-describedby`): the screen passes `CheckinCard(position:)`
+  (§4.3) and the card reads it as the heading's accessibility value (10
+  §9.11), not a hint, which VoiceOver users can turn off, so moving focus
+  to a new card says where it is.
 - The undo strip's words are announced when they change
   (`AccessibilityNotification.Announcement("{Mood: Good}")`); its buttons are
   not re-read.
@@ -2195,9 +2225,11 @@ questions).
   check-in. `interruptionLevel = .active`. Never put tracker answers or
   notes in a notification.
 - Tap routes in-app through `AppRouter` (a form's leave guard still asks).
-- `remindsHere(checkin, device)` (Home's and the flow's "This device will
-  remind you") = switch on **and** authorization `.authorized/.provisional`
-  **and** eligibility `ok` **and** requests actually scheduled.
+- `remindsHere(checkin, device, live)` (Home's and the flow's "This device
+  will remind you") = switch on (`device`) **and** `live` (authorization
+  `.authorized/.provisional` and requests actually scheduled: the native
+  `remindersLive`, C-12, C-75) **and** eligibility `ok`; `homeCheckins`
+  takes the same flag as `remindersLive:`.
 - Sign-out removes all requests and the device settings.
 
 ---
@@ -2402,6 +2434,10 @@ Chrome:
   button.
 - Window title (Stage Manager / accessibility): `Welcome · [App name]`.
 - Each new step scrolls to top and moves VoiceOver focus to its title.
+- The steps swap inside this one view with 10 §5.5's
+  `AnyTransition.flowStep(_:)` (forward, and mirrored for Back; at once under
+  Reduce Motion), the web's `stepTransition`; the top row and the foot change
+  their words in place.
 
 ### 9.1 Step 1, ideas (D0a)
 
@@ -2548,8 +2584,9 @@ own record shapes) drawn at `landingMoment(now)`, the Sunday evening on or
 before now (20:20), so a visitor on any day sees a whole week; `tiles` are
 `LANDING_TILES` in order (`Run`, `Water`, `Stretch`, `Mood`, `Reading`,
 `Kitchen reno`, `Weight`, `Garden log`: one of each way of keeping track)
-run through the board's own `tileModel` (12), a trend tile's meta shortened
-by a trailing ` this month` on iPad; `challenge` is `LANDING_CHALLENGE`.
+run through the board's own `tileModel` (12), a trend tile also given a
+`metaShort`, its meta without the trailing ` this month`, which iPad draws;
+`challenge` is `LANDING_CHALLENGE`.
 Recompute only when the sample's week changes.
 
 ### 10.1 Layout
@@ -2634,8 +2671,10 @@ it, at most once (03 §2.5). No other URL the app receives (§1.3) can sign
 it in, and nothing in the app target can hand one to `AuthModel`: on the web
 a link carrying someone's `?session=&did=` signed its visitor into that
 account until P6.19, and the native rule is what stops the same thing
-here. `returnTo` (the page to land on, `returnPathFor` form) is kept by the
-router across the sheet; nothing round-trips through the callback.
+here. `returnTo` (the page to land on, `returnPathFor` form) is held in
+memory across the sheet (03 §3.4: `AuthSession` keeps it beside the attempt
+and the router takes it, `takeReturnTo()`, once the sign-in completes);
+nothing round-trips through the callback.
 
 ### 11.1 Sign in (`/sign-in`, or any other address while signed out)
 
@@ -2681,8 +2720,11 @@ its query (`returnPathFor(path + query)`; a group's page is
   description); submitted from the field (Return), focus stays and the
   words are announced, again on each press.
 - `Sign in` (primary; busy `Taking you to your account`) →
-  `auth.login(cleanHandle(handle), returnTo:)` (lowercased, no `@`). A
-  cancelled or failed sheet unlocks the button.
+  `auth.login(cleanHandle(handle), returnTo:)` (lowercased, no `@`), the
+  only way this screen completes a sign-in. A cancelled or failed sheet
+  unlocks the button. A callback URL that `completeSignIn` drops (not this
+  attempt's) sets no `authError`, so the screen just returns to idle: the
+  button unlocked, no words.
 - `New to the AT Protocol?` + `Create an account` (secondary) →
   `/create-account` carrying `from: returnTo`.
 - Privacy line: `What you log is saved to your own account, where anyone can
@@ -3019,6 +3061,31 @@ Changed:
     `from`, the rows' labels.
 20. §15 rewritten as a status table (fixed on the web, or kept apart); §16
     and the scope table name the new functions and hooks.
+21. Cross-file pass (same day), from the other specs' editors, each checked
+    against `origin/main` (`nav.js`, `permalinks.js`, `oneTap.js`,
+    `Checkin.jsx`) and the other file: the conventions say every
+    `[App name]` is `AppWords.name` (I-2; §2.3's brand named a constant
+    that no spec has); §1.1 lists 12 §7.10's four `Shared/` files; §1.3
+    drops a callback-path URL before the `?ref=` capture and says
+    `onOpenURL` never completes a sign-in (C-41); §2.2 matches
+    `/profile/edit` in any case and escaped, with two `tabForPath` vectors,
+    and a malformed escape never crashes; §2.6 the path monitor's order
+    (`sync` first, then the store); §2.10 the check-in and foot placements
+    point at 10 §9.7; §2.15 names what 12 §9.4 builds on and 12's
+    `.loadErrorCard(active:)`; §3.5 the one-tap yes or no keeps one name
+    (`{name} done today`) with the toggle traits; §4.3 the card's
+    `position` and §4.6 the context column's `About {name}`; §7.4
+    `remindsHere(checkin, device, live)`; §9 the steps use `flowStep`;
+    §11 `returnTo` is held by `AuthSession` until the router takes it (03
+    §3.4); §11.1 a dropped callback URL leaves the screen idle with no
+    words.
+    Already here, unchanged: the sync words' `waited`, LoadErrorPrompt's
+    rule, GoalWatcher's `retract`, ToastHost's `hold`, the boot chrome's
+    early `onboardedAt`, the gate, `publicPageOf`, the refused overlays,
+    I-35 and I-36, `dueSoon`, `FRIENDS_FAILED`, `rankLine` with `daysFmt`
+    and the landing model. Not applied: 10's request to stop saying 44 pt
+    for the ledger's row names (§3.7, §15 row 15), because 00 §8 I-30, which
+    binds, keeps 44 pt rows on iOS.
 
 Left for the spaces pass (unchanged on purpose): §2.11's
 `SpaceStore.initSpaces` at boot; §3.8's group-challenge branch of
@@ -3030,3 +3097,22 @@ Not changed ([C]): the web's page and step motion (P7.4) and the iOS
 standalone viewport fix (native navigation already pushes, pops and
 presents); the browser tab titles (`useDocumentTitle`), beyond the window
 titles already given.
+
+Verification pass (same day): every changed hunk re-read against
+`origin/main`, and the `publicPageOf`, `flowOf`, `tabForPath` and
+`returnPathFor` vectors run again with node (all match). Corrected:
+
+- §2.6: signed out the web's `SyncStatus` returns nothing, its hidden
+  status line included, so nothing is announced either; the text said the
+  connection announcements still ran. `SyncStatus.online` stays live for a
+  public page's own offline words.
+- §4.8: the question's "Question 3 of 6" was an `.accessibilityHint`,
+  against 10 §9.11 and its §10 string table, which read `position` as the
+  heading's value; it now defers to 10 (a hint can be turned off).
+- §2.10: `LoadRetry`'s `attempt` counts every retry that came back, as
+  `useLoadRetry` does, not only the failed ones.
+- §2.10: the check-in toast placement covers every state of the check-in's
+  page (all on the dark surface since §4.2), as 10 §9.7 and the web's
+  `Toast.module.css` say; the summary is a light page and keeps the foot.
+- §10: the trend tile's `metaShort` (its meta without ` this month`, drawn
+  on iPad) is named as `landingModel.js` names it.

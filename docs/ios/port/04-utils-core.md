@@ -5885,3 +5885,15 @@ ${word}`, so an empty no-goal toggle still reads `0 of 0 done today` there;
 pinned in 5.11 for parity). The leak-rule consumers in 1.1, 1.4, 1.16 and
 3.8 (no check-in asks about a space tracker; same-repo milestone links) are
 left for the spaces pass.
+
+Verified the same day against `origin/main` (efc5032): `readings.js`
+(`trackerReading`, `runningTotal`, `soloFigure`), `leveling.js`
+(`deriveStats`, `bestStreakOf`), `metrics.js#habitTarget` and
+`hooks/useLeveling.js` (it passes its minute tick as `now`). The five new
+5.11 rows were re-run in node 22 under `TZ=Europe/London` against the
+efc5032 modules and all match, as does the old `floss` pin. Of the other
+files in scope only three benches changed since 80b1978:
+`check-tracker-models.mjs` adds the two toggle pins already in 5.11;
+`check-checkin.mjs` changes a comment; `check-journalboard.mjs` changes
+`charts.js` alt text and `entryActions.js#deleteEntry`, neither in this
+file's scope (05). Nothing to correct; no spaces-layer text changed.

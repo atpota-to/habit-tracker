@@ -1965,13 +1965,17 @@ audio graphs).
 
 ### 6.9 Sign-in: `WebAuthenticationSession` (SwiftUI environment) for the BFF OAuth flow
 
-The flow is specified in `03-services.md` §2.5: `GET /oauth/login?handle=…&redirect_uri=tracker://oauth/callback`
-returns `authUrl`, the app presents it, and the BFF 302s to `tracker://oauth/callback?session=&did=`.
+The flow is specified in `03-services.md` §2.5: `GET /oauth/login?handle=…&redirect_uri=to.atpota.tracker://oauth/callback`
+(`AppConfig.oauthCallbackURL`, 00 §7 C-15) returns `authUrl`, the app presents it, and the BFF 302s to
+`to.atpota.tracker://oauth/callback?session=&did=`.
 
 The store side is fixed by `03-services.md` §3.4: `@MainActor @Observable final class
-AuthSession` with `login(handle:) async` (resolveAuthURL → `web.authenticate` →
-`client.completeSignIn`; a cancel sets `authError = "access_denied"`, which is
-`private(set)`), built with `init(client:web: any WebAuthenticator, kv:coordinator:)`. The
+AuthSession` with `login(_:returnTo:) async` (`client.beginSignIn()` → resolveAuthURL →
+`web.authenticate` → `client.completeSignIn(callbackURL:attempt:)`, with the `SignInAttempt`
+`beginSignIn` returned; `beginSignIn`, `abandonSignIn` and `completeSignIn` are internal to
+TrackerKit, so the app cannot call them; a cancel abandons the attempt and sets
+`authError = "access_denied"`, which is `private(set)`), built with
+`init(client:web: any WebAuthenticator, kv:coordinator:)`. The
 view only calls `login`; the web sheet hides behind doc 03's `WebAuthenticator` protocol
 (`@MainActor func authenticate(url: URL, callbackScheme: String) async throws -> URL`,
 cancel → `WebAuthError.cancelled`). Doc 03 implements it with `ASWebAuthenticationSession`
@@ -1990,13 +1994,16 @@ struct SignInButton: View {
 
     var body: some View {
         Button("Sign in") {
-            Task { await auth.login(handle: handle) }                // MainActor (default isolation); never throws
+            Task { await auth.login(handle) }                        // MainActor (default isolation); never throws
         }
     }
 }
 
 // Alternative WebAuthenticator over SwiftUI's environment value (WebAuthenticationSession is
 // a @MainActor, Sendable struct [V doc], so this struct satisfies WebAuthenticator: Sendable).
+// Like doc 03's ASWebAuthenticator, it returns only the URL its own session delivered (03 §3.4's
+// WebAuthenticator contract): the result of this call's authenticate, never a stored continuation
+// or a URL from any other source.
 struct SwiftUIWebAuthenticator: WebAuthenticator {
     let session: WebAuthenticationSession                            // @Environment(\.webAuthenticationSession), iOS 16.4
     @MainActor func authenticate(url: URL, callbackScheme: String) async throws -> URL {
@@ -2026,15 +2033,15 @@ struct SwiftUIWebAuthenticator: WebAuthenticator {
   note), so it now takes a session only with a one-time nonce its own `signIn()` stored
   (`oauth-client-backend.js#claimPendingSignIn`, within 15 minutes, once). The native
   rule: `completeSignIn` takes only the URL that `authenticate` returned to the `login` call
-  that started it, once, and only while that call is waiting. A `tracker://oauth/callback…`
+  that started it, once, and only while that call is waiting. A `to.atpota.tracker://oauth/callback…`
   URL that reaches the app any other way (`onOpenURL`, a universal link, a widget or
   notification URL, a Shortcut) is dropped unread: never parsed for `session` or `did`,
   never stored, never logged. `AuthSession` holds no "pending sign-in" that an opened URL
   could complete.
 - A custom callback scheme used only by `ASWebAuthenticationSession` does not need
-  `CFBundleURLTypes` **[?]**. Register it anyway only if deep links (`tracker://…` from
-  outside) are wanted; then the app's `onOpenURL` router must recognise the
-  `oauth/callback` path and discard it before any other parsing (above).
+  `CFBundleURLTypes` **[?]**. Register it anyway only if deep links (`to.atpota.tracker://…`
+  from outside) are wanted (00 §7 C-15 registers none); then the app's `onOpenURL` router
+  must recognise the `oauth/callback` path and discard it before any other parsing (above).
 - Concurrency: `WebAuthenticationSession` is a `@MainActor` struct. Call it from a MainActor
   `Task`; don't pass it into `@concurrent` code.
 
@@ -2503,4 +2510,17 @@ carrying `?session=&did=` signed its visitor in. §6.9 now requires the native
 equivalent: `completeSignIn` accepts only the URL the `authenticate` call of
 the `login` that started it returned, once; an `oauth/callback` URL arriving
 any other way is dropped unread, and an `onOpenURL` router discards that path
-first. Left for the spaces pass: the Liquid Glass note on space surfaces.
+first. Cross-file pass (same day): §6.9 names doc 03 §3.4's internal
+`beginSignIn` and `completeSignIn(callbackURL:attempt:)`, `login(_:returnTo:)`,
+the callback `to.atpota.tracker://oauth/callback` (00 C-15), and the
+`WebAuthenticator` contract the alternative `SwiftUIWebAuthenticator` must
+keep. Left for the spaces pass: the Liquid Glass note on space surfaces.
+
+Verification pass (same day): §6.9 checked against
+`oauth-client-backend.js` on `origin/main` (`claimPendingSignIn`,
+`SIGN_IN_WINDOW_MS` = 15 minutes, `signIn()`) and against 03 §2.5 and
+§3.4 and 00 §7 C-15. The sign-in rule holds: only the URL the app's own
+authentication session returns completes a sign-in. Corrected: §6.9 wrote
+`login(_ handle:, returnTo:)`, now `login(_:returnTo:)` as 03 names it,
+and its note on registering the scheme said `tracker://…`, now
+`to.atpota.tracker://…` (C-15 registers none).

@@ -1207,8 +1207,9 @@ handedness).
   Where the web grows a hit area with a pseudo-element (streak link 13pt above
   and below an 18pt line; UndoStrip buttons; Ledger row names to 37pt; FeedCard
   name over the avatar; Tile title over the whole tile; Standings row), use
-  `.contentShape` on the larger frame. The known exception carried over:
-  Ledger row-name links fill a 37pt row pitch (§12).
+  `.contentShape` on the larger frame. The web's one recorded exception,
+  Ledger row-name links at its 37pt row pitch, is not carried over: on iOS
+  they are 44pt (§12 item 3, 00 §8 I-30).
 - **Contrast**: text colours no lighter than `faint` (and `faint` only on
   page, canvas, surface, sunken); `iconDim` for icons only; control
   boundaries 3:1 (`lineField`). The tests in §3.7 enforce it.
@@ -1468,7 +1469,7 @@ close, D9 minus/plus, D13 share and more, D15.
 #### Pick, PickGroup (`Pick.jsx`)
 A quick-pick button ("5 km", "5.9 km reaches 20"). D2b, D4b, D6, D8, DD3.
 - Swift: `Pick(_ title:, sub: String? = nil, onCard: Bool = false, size: .md |
-  .lg, selected: Bool? = nil, action:)`; `PickGroup<V: Hashable>(label:,
+  .lg, selected: Bool? = nil, chosenLook: Bool = false, action:)`; `PickGroup<V: Hashable>(label:,
   options: [PickOption<V>], selection: V?, onChange: (V) -> Void, onCard:,
   size:, columns: Int?)` with `PickOption(value:, title:, sub:, disabled:)`.
   `DesignSystem/Actions/Pick.swift`, `PickGroup.swift`.
@@ -1482,7 +1483,11 @@ A quick-pick button ("5 km", "5.9 km reaches 20"). D2b, D4b, D6, D8, DD3.
 - PickGroup: a grid of `columns` (default the option count) equal columns, 8
   apart; each pick fills its cell. Tapping the chosen pick does nothing.
 - Accessibility: a lone `Pick` with `selected` is a toggle (`.isToggle`,
-  `.isSelected`). A PickGroup is a labelled container whose buttons carry
+  `.isSelected`). `chosenLook: true` draws the chosen look (on a page the 2pt
+  `l.ink` inner ring; on a card `white` with `l.onWhite`) with no `.isToggle`
+  or `.isSelected`: for a pick whose word changes with its state, so its name
+  already says it (the web's `data-done` on the tracker foot's `Mark done` /
+  `Done`, 12 §7.4). A PickGroup is a labelled container whose buttons carry
   `.isSelected` on the chosen one ("5.9 km, reaches 20, selected").
   Haptic `.selection` on change.
 
@@ -1960,6 +1965,10 @@ An empty, error or offline state (spec §10.5, not drawn).
 - Accessibility: title is a header. `live` (a state that replaces content in
   place, e.g. a search with no results): post an announcement "Title. Message."
   once, just after it appears.
+- Used by 12 §7.10's `MissingRecordView` with `icon: .alert` (failed, refused:
+  errors, ink), `.offline` (offline) or nil (gone), and `live` true unless the
+  state is gone (gone is live only when it replaced a loading state; the web's
+  `MissingRecord.jsx`).
 
 #### Skeleton, SkeletonText, SkeletonRow, Loading (`Skeleton.jsx`)
 Loading blocks (spec §10.5).
@@ -2004,7 +2013,9 @@ on with what it had left once both have gone (`holdToast`, WCAG 2.2.1);
 Toaster maps `error` to the error tone and every other type to default, and
 an action runs, then the toast is dismissed (even if the action throws).
 iOS: hold the clock while VoiceOver focus (`@AccessibilityFocusState`), Full
-Keyboard Access focus or an iPad pointer (`.onHover`) is inside the toast.
+Keyboard Access focus or an iPad pointer (`.onHover`) is inside the toast:
+`ToastHost` calls `toasts.hold(id, focused || pointerInside)` (00 §3.12),
+which stops the clock and lets it run on with what it had left.
 - Swift: `ToastView(message:, tone: .default | .error, icon: ConceptIcon?,
   action: (label: String, run: () -> Void)?, onDismiss: (() -> Void)?,
   dismissLabel: "Dismiss")`; `ToastCenter` (an `@Observable` in the app, fed by
@@ -2374,7 +2385,9 @@ week".
   String?), done(sr:), note(sr:), nothing(sr:), pending(sr:), partial(String,
   sr:), future(sr:) }`. `DesignSystem/Data/Ledger.swift`.
 - Geometry: a SwiftUI `Grid` (columns: name 132, one equal column per day,
-  summary 118) with 6pt horizontal and 5pt vertical spacing, min width 620; on
+  summary 118) with 6pt horizontal and 5pt vertical spacing (12pt vertical
+  when the row names are links, so each name's 44pt hit area fills its
+  pitch without overlapping the next, 00 §8 I-30), min width 620; on
   a phone (or a narrow iPad column) it scrolls sideways inside a horizontal
   `ScrollView` (`.scrollBounceBehavior(.basedOnSize)`), extending 6pt past the
   card padding. Day heads 12/16 at 700 `dim`, centred, no wrap; today's at 800
@@ -2382,7 +2395,8 @@ week".
   rows 13/18 at 700 `dim`, padding 12/4/2. Row heads: a 10pt `l.solid` dot with
   `solidRing`, the name 15/20 at 700 (truncating), an eye-slash 14pt `dim` when
   off the profile; with a target the name is a link whose hit area fills the
-  37pt row pitch. Cells 32 high, radius 10, centred, 13pt at 800, no wrap.
+  row's 44pt pitch (the web's fills its 37pt pitch). Cells 32 high, radius
+  10, centred, 13pt at 800, no wrap.
   Summary 13/18 at 700 `ink3`, right-aligned, padding-left 10. Footnote: a
   `PrivacyNote` of `footnoteKind` 10 below ("Mood is off your profile. The rest
   is public. Dashed days are still to come tonight.").
@@ -2916,7 +2930,7 @@ The iPad navigation column: brand · the four places · New tracker (N) · the
 next check-in as a dark "6 to go · Start" button (on pages other than Home) ·
 your account at the bottom · the sync status. DD1, DD3, DD5.
 - Swift: the sidebar column of the shell's `NavigationSplitView`:
-  `SidebarColumn(appName: "[App name]", selection: Binding<Destination>,
+  `SidebarColumn(appName: AppWords.name, selection: Binding<Destination>,
   badges: [Destination: Int], newTracker: (label: "New tracker", kbd: "N",
   run:), checkin: SidebarCheckin?(name:, text:, startLabel: "Start", run:),
   account: SidebarAccount?(name:, handle:, initials:, avatarURL:, run:),
@@ -2925,7 +2939,7 @@ your account at the bottom · the sync status. DD1, DD3, DD5.
 - Geometry (232 wide, `surface`, a 1pt `rule` on the right; padding 28/16/24,
   sections 24 apart): brand: a 34pt `checkin` rounded square (radius 11, a 1pt
   `solidRing`) holding a 12pt white dot with a 4pt `white @ 22%` halo, then the
-  app name display 18/22 at 800 ("[App name]" until D-14). Nav: 44pt rows, 4
+  app name display 18/22 at 800 (`AppWords.name`: "[App name]" until D-14, 00 §8 I-2). Nav: 44pt rows, 4
   apart, padding 0 12, radius 14, gap 12, 20pt icon, 15/20 at 700 `ink3`;
   current: `fillOn`, `ink`, 800; badge: a 22pt `ink` capsule with `onInk` 12 at
   800. Use a `List(selection:)` with `.listStyle(.sidebar)` and custom rows,
@@ -3080,7 +3094,7 @@ they are never retyped. `•` marks text a reader hears but that is not drawn.
 | TabBar / Sidebar | Home, Trackers, Friends, You | the four places, in this order |
 | TabBar / Sidebar | Main • | the nav's name |
 | TabBar / Sidebar | 99+ / , 3 new • | badge text and its words |
-| Sidebar | [App name] | the brand placeholder (D-14) |
+| Sidebar | [App name] | the brand placeholder (D-14), read from `AppWords.name` (00 §8 I-2), never the bundle display name |
 | Sidebar | New tracker | the button |
 | Sidebar | Start / 6 to go, Start Evening check-in • | the check-in button |
 | FocusBar | Leave / Cancel / Esc | the exit and its key hint (screens pass "Leave the check-in. Answers so far are saved" •) |
@@ -3121,14 +3135,14 @@ unless noted):
    a 2pt ink ring or underline on the selected segment, or accept weight plus
    colour as a spec §10 override. (The TabBar and Sidebar pills are moot on iOS:
    native TabView and sidebar selection.)
-3. **Ledger row-name links are 37pt tall** (DD1's row pitch), under 44.
-   Decided on the web (owner, 2026-10-20): kept on purpose, the hit area
-   filling the whole pitch without overlapping the next row (44 would mean
-   12pt between rows); `check-controls.mjs` lists it as a deliberate
-   exception. iOS follows for parity; the row is also one VoiceOver element,
-   so the link is reachable whatever its height. The web's reason (a
-   pointer-first desktop list) is weaker on a touch iPad: raise it with the
-   owner if iPad testing shows mis-taps.
+3. **Ledger row-name links are 37pt tall on the web** (DD1's row pitch),
+   under 44. Decided on the web (owner, 2026-10-20): kept on purpose, the
+   hit area filling the whole pitch without overlapping the next row (44
+   would mean 12pt between rows); `check-controls.mjs` lists it as a
+   deliberate exception. The reason is the web's: a desktop list read with a
+   pointer. iOS keeps 44pt rows (00 §8 I-30, recorded 2026-10-31), because
+   its ledger is touched, on iPad as on iPhone, so this is not a parity gap:
+   rows whose names are links sit 12pt apart (§9.9 Ledger).
 4. **Composed, not primitives:** D0b's compact time field in a checkbox row (on
    iOS a compact `DatePicker(.hourAndMinute)` as the Checkbox's trailing), D16's
    "12 badges" stack (RowIcons in a row), D3's "Check-in streak 24 days" stat
@@ -3142,7 +3156,7 @@ unless noted):
 10. **CheckinCard** animates in on appear only; swapping and exit are the
     screen's.
 11. **Tile** has no project-steps chart of its own: DayBoxes with `todo`.
-12. **Sidebar brand** is "[App name]" (D-14 deferred).
+12. **Sidebar brand** is `AppWords.name`, "[App name]" until D-14 (deferred; 00 §8 I-2).
 
 Open questions for the owner (iOS-specific; the coordinator should not guess):
 
@@ -3580,11 +3594,37 @@ Re-read against `origin/main` (efc5032) from the baseline 80b1978: the diffs of
    handed on when a toast goes. Sheet: focus to the title when the opener is
    gone.
 6. §10 and §12 Q6: `SPACE_COPY.notEncrypted` quoted as decided (D-8,
-   2026-10-20). §12 item 3: the 37pt ledger links recorded as the owner's
-   decision on the web, followed here.
+   2026-10-20). §12 item 3: the web's 37pt ledger links recorded as its
+   owner's decision; iOS keeps 44pt rows (00 §8 I-30).
+7. Cross-file pass (same day), from the other specs' editors, checked
+   against `origin/main` (`TrackerFoot.jsx`, `Tracker.module.css`,
+   `MissingRecord.jsx`): §9.3 `Pick` gains `chosenLook`, the chosen ring
+   with no toggle or selected trait (the web's `data-done`, for 12 §7.4's
+   `Mark done` / `Done`); §9.6 `EmptyState` says how 12 §7.10's
+   `MissingRecordView` uses its `.alert`, `.offline` or no icon and `live`;
+   §9.7 `ToastView`'s hold calls `toasts.hold(id, …)` (00 §3.12); the
+   sidebar brand reads `AppWords.name` (00 §8 I-2) in §9.12, §10 and §12
+   item 12. Already here: the decided `notEncrypted` sentence (item 6) and
+   `LevelCard`'s number `xpToNext` and its name (item 2).
 
 Left alone: `PrivacyNote(.space)` and the Ledger's `.space` footnote kind
 (spaces layer, a later pass). Not added: 25 §11.5's `PrivacyNote(kind:
 .device)` and `ConceptIcon.health`, which predate this refresh. The web's
 DOM spacing fixes (`Spoken`, real spaces in flex rows) need nothing: SwiftUI
 composes its own labels (§8).
+
+Verification pass (same day): every hunk above re-read against
+`origin/main` (`src/ui/tokens.css`, `base.css`, `Sheet.module.css`,
+`Toast.module.css`, `app/viewTransitions.js#stepTransition`,
+`app/effects/Toaster.jsx`, `state/toastStore.js`, `LevelCard.jsx`,
+`FeedCard.jsx`, `BackLink.jsx`, `PageHeader.jsx`, `SolidHero.jsx`,
+`Tile.jsx`, `TrackerRow.jsx`, `ListRow.jsx`, `Section.jsx`,
+`CheckinCard.jsx`, `screens/checkin/Checkin.jsx`, `NewTracker.jsx`,
+`youSettings.js#streakNote`, `docs/design/spec.md` §10 item 12). The motion
+values, the step timings (180ms out, 300ms in from 45ms), the toast rules
+and placements, the strings and the names all match. One correction: §12
+item 3 said iOS follows the web's 37pt ledger links for parity, against 00
+§8 I-30 (which binds and keeps 44pt rows) and 11 §3.7 and §15 row 15. It
+now records the web's ruling and keeps 44pt on iOS; §8.2's "known
+exception carried over" and §9.9's Ledger geometry say the same (12pt
+between rows whose names are links), and item 6 above is reworded.

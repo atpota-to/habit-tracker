@@ -1448,6 +1448,14 @@ else:   above = last row before i with rank < rows[i].rank; none → ''
         gap > 0 ? `${fmt(gap)}${u} to ${ordinal(above.rank)}` : `Level with ${ordinal(above.rank)}`
 ```
 
+05's `homeModel.rankLine(ranked, v, fmt, unit)` (Home's challenge rail) is
+`gapWords` plus a full stop, so 05 depends on this file's `Groups`, never the
+reverse: `groups.js` imports nothing from 05, and `Groups` keeps no 05 type in
+its signatures. `fmt` is any `(Double?) -> String`: `fmtFor(v, kind:)`'s
+result, or 05's `HomeModel.daysFmt` (`plural(round(n), 'day', 'days')`, for a
+streak board counted in days), which 05 declares with that shape so it
+passes as is.
+
 **Standing.**
 - `daysLogged(entries, v, now, { misses = false })`: `start = dayOf(startDate) || '0000-00-00'`,
   `end = dayOf(endDate) || '9999-12-31'`, `last = today < end ? today : end`;
@@ -2567,8 +2575,10 @@ Conventions (as 04): value types, `Sendable`, no global mutable state, `now`
 no defaults for them in TrackerKit. The sketches in this section still show
 JS-like defaults (`now: Date = Date()`, `cal: JSCalendar = .current`,
 `locale: Locale = .current`) where they were written before C-31; drop them
-as 00 §5's rename row says. Parameters added on 2026-10-31 are written
-without defaults. `nil` for JS `null`/`undefined`, `String` raw values equal
+as 00 §5's rename row says. The `now`, `cal` and `locale` parameters added
+on 2026-10-31 are written without defaults (other new options, such as
+`cardLikes`' `known` and `unliked`, keep the JS defaults). `nil` for JS
+`null`/`undefined`, `String` raw values equal
 to the JS strings, copy strings as `static let` with the exact characters.
 
 ### 3.2 Core text, numbers, URL encoding
@@ -3574,7 +3584,7 @@ percent-decoded) so `isFlowPath` and the route agree; the web's
 | 4 | `Permalinks` | 01 `SpaceURI`, `TrackerCollection` | router, Universal Links, share paths |
 | 5 | `FeedItem` (+ `buildFeed`, `FeedWords`) | 1, 01 lenses, 04 `formatReading`, `formatDurationPadded`, `GameModel.resultWord` | `FeedService.enrichEntries` (03) must produce this type |
 | 6 | `Challenge` (`challenge.js`) | 01 lenses, 04 `GoalEngine`, `Rollup` | Groups, FriendsGroups, store `challengeSelfProgress`, `joinChallengeByClone` |
-| 7 | `ChallengeReadings`, `Groups` (+ `GroupsJoin`, `GroupsDraft`), `ChallengeEdit`, `GroupsNotes` | 4 (none), 6, 04 `JSCalendar`, `DateWords`, `Scale`; 12 `TrackerDraft.buildFields` (closure) | Groups screen, challenge page, New challenge, Home rail, intents |
+| 7 | `ChallengeReadings`, `Groups` (+ `GroupsJoin`, `GroupsDraft`), `ChallengeEdit`, `GroupsNotes` | 4 (none), 6, 04 `JSCalendar`, `DateWords`, `Scale`; 12 `TrackerDraft.buildFields` (closure); nothing from 05 | Groups screen, challenge page, New challenge, Home rail (05 `HomeModel.rankLine` over `gapWords`), intents |
 | 8 | `FriendsOccurrences`, `FriendsFeed` | 5, 3, 04 `CheckinModel`, `DatasetSchema.fieldDisplay`, `TrackerLabels`, 05 `OwnRecordsState` | Friends feed, activity page |
 | 9 | `FriendsProfile`, `FriendsGroups`, `FriendsBluesky` | 5, 6, 7, 04 `Dates.weekWindow`, `Leveling`, `LevelWords`, `CheckinModel.streak` | profile, Discover, groups strip |
 | 10 | `SpacesCreate`, `SpacesView` | 7 (`fmtFor`, `rankOrder`, `togetherWords`, `boardNote`, `ordinal`), 12 `TrackerDraft.clampText` | `SpaceStore.createGroupSteps` (02), Settings spaces, group board |
@@ -3691,7 +3701,7 @@ trackers order: run, water, stretch, mood, read, garden, lifts, shed, secret
 - `utf16Prefix("a😀b", 2)` → `"a"` (the cut splits the pair; the high surrogate is dropped).
 - `JSLocaleNumber.fixed(1.005, digits: 2, en_US)` → `"1.01"`; `2.345` → `"2.35"`; `0.125` → `"0.13"`;
   `-0.004` → `"-0.00"`; `1234567 / 100` (12345.67) → `"12,345.67"`.
-- `JSLocaleNumber.plain(2000.5)` → `"2,000.5"`; `1234.56789` → `"1,234.568"`. `enGB(1200)` → `"1,200"`.
+- `JSLocaleNumber.plain(2000.5)` → `"2,000.5"`; `1234.56789` → `"1,234.568"`.
 - `FormURLEncoding.encode("a b+c/d?e=f&g~h*i-j_k.l!m'n(o)p")` → `"a+b%2Bc%2Fd%3Fe%3Df%26g%7Eh*i-j_k.l%21m%27n%28o%29p"`.
 - `FormURLEncoding.encode("🏃 é ’")` → `"%F0%9F%8F%83+%C3%A9+%E2%80%99"`.
 - `FormURLEncoding.query([("kind","log"),("title","Run · km & “x”"),("value","0"),("subtitle",""),("handle",nil),("unit",nil)])`
@@ -4799,6 +4809,28 @@ Changed:
 - 3.1's conventions paragraph now defers to 00 C-31 (no `now`/`cal`/`locale`
   defaults); parameters added here have none. Section 4's step 11 names 05
   (not 12) for `Dashboard`.
+- Cross-file pass (same day), from the other specs' editors, checked against
+  `origin/main` (`homeModel.js`, `groups.js`): 2.8 "Ranks" and section 4's step 7
+  say 05's `HomeModel.rankLine` wraps `gapWords` (05 depends on `Groups`,
+  `groups.js` imports nothing from 05) and that `fmt` takes 05's
+  `HomeModel.daysFmt`; 5.1 drops the leftover `enGB(1200)` vector (the
+  function is gone). Already here: `gapWords` says `Level with 1st` when
+  everyone shares 1st; `ShareText.appName`/`.tagline` read `AppWords` and
+  the share vectors use them; `canEngage` with no viewer is false.
+- Verification pass (same day): every hunk was read against `origin/main`
+  (`engagement.js`, `friendsFeed.js`, `groups.js`, `challengeEdit.js`,
+  `shareText.js`, `shareBoard.js`, `permalinks.js`, `referrals.js`,
+  `constants/app.js`, `app/nav.js#tabForPath`). check-friends 55,
+  check-groups 39, check-sharing 26 and check-social-models 355 pass on an
+  extract of efc5032; the 5.17 board vectors (the card's title and
+  description, `chartLine` at `ARTBOARD_NOW`, not shareable 120 days later),
+  the 5.13 tie rows, `rowLine({})`, `needsViewerEdge`/`needsOwnerEdge` and
+  the signed-out `canEngage` row were recomputed there and match. Corrected:
+  3.1's conventions paragraph said every parameter added on 2026-10-31 has
+  no default; it is the `now`, `cal` and `locale` ones (`cardLikes`' `known`
+  and `unliked` keep the JS defaults). The 2.22 space branch's decode line
+  is the web's shared `decodeSeg` rule only; the `/space/…` form itself is
+  unchanged.
 
 Left for the spaces pass (unchanged here, though the web changed or will
 change them): `spacesView.remoteSpaceWhy` gained `signedout` ("It’s kept in

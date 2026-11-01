@@ -1056,8 +1056,10 @@ enum IntentFailure {
 
 **Signed out.** With no account on this device the store refuses every
 write (the web's `trackerStore#noAccount` guard, which returns without
-writing), so a write would otherwise report a log that never happened. The
-service checks first: its reads return empty (`trackers()`, `checkIns()`,
+writing), so a write would otherwise report a log that never happened. That
+refusal carries no `refusal` reason and no toast (02 §3.4), so there is
+nothing to speak from it. The service checks first, through the store's
+`hasAccount` (02 §3.4: a DID is bound), before it calls any mutation: its reads return empty (`trackers()`, `checkIns()`,
 `runningClock()` and the rest, so pickers, widgets and controls show
 nothing to act on) and every write throws `IntentFailure.signedOut` before
 it reaches the store. `StartCheckInIntent`, which opens the app, lands on
@@ -2325,7 +2327,11 @@ Then verify by hand:
    carry the public-record sentence once. Spoken results don't, because it
    would repeat on every log. Is that the right "once per surface"?
 4. **App name.** Every phrase depends on `CFBundleDisplayName`. Pick a name
-   that's easy to say in "… in [name]".
+   that's easy to say in "… in [name]". Until D-14 (00 §8 I-2, 2026-10-31):
+   the phrases keep `\(.applicationName)`, the bundle display name "Tracker"
+   (`$(TRACKER_DISPLAY_NAME)`), because a bracketed placeholder can't be
+   spoken; text the app shows or posts, `IntentFailure.signedOut` included,
+   reads `AppWords.name` ("[App name]"). At D-14 both change.
 
 ---
 
@@ -2596,5 +2602,16 @@ the web store now refuses every mutation with no account
 (`trackerStore#noAccount`), so §7 gains the signed-out rule and
 `IntentFailure.signedOut` ("Sign in to [App name] first.", through
 `AppWords.name`); without it an intent would confirm a log the store
-dropped. Left for the spaces pass: the intents and entity queries that
-refuse or hide space trackers.
+dropped. Cross-file pass (same day): §7's rule now says the check goes
+through the store's new `hasAccount` (02 §3.4), because a no-account refusal
+carries no reason and no toast; §16 item 4 records I-2's split (the spoken
+`\(.applicationName)` is "Tracker", shown and posted text is
+`AppWords.name`). Left for the spaces pass: the intents and entity queries
+that refuse or hide space trackers.
+
+Verification pass (same day): `scale.js`, `checkin.js`, `goals.js` and
+`exportData.js` are unchanged in `80b1978..origin/main`; `noAccount` is
+`!did` in `trackerStore.js` and returns without a toast, so the
+`hasAccount` check (02 §3.4) and `IntentFailure.signedOut` through
+`AppWords.name` (01 §4.17) stand, as does §16 item 4 against 00 §8 I-2. No
+correction.

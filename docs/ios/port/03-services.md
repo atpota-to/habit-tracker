@@ -57,8 +57,19 @@ Pure exports (asserted by the shell checks):
 An entry is live (`isPending`) when its `nonce` is a non-empty string, `at`
 is finite, `at <= now + 60_000` and `now - at < SIGN_IN_WINDOW_MS`.
 `readCallbackQuery` reads a second `?` inside the query as the start of more
-params (`?signin=a?error=b` gives `signin 'a'`, `error 'b'`), the later value
-winning for a repeated key.
+params (`?signin=a?error=b` gives `signin 'a'`, `error 'b'`). A key repeated
+before that second `?` keeps its first value (`URLSearchParams.get`); one
+after it replaces the earlier value, the last one there winning
+(`?signin=a&signin=b` gives `'a'`; `?signin=a?signin=b&signin=c` gives `'c'`).
+
+iOS ports none of the nonce storage (`SIGN_IN_KEY`, `SIGN_IN_KEEP`,
+`SIGN_IN_WINDOW_MS`, the pending list, `_startSignIn`, `_claimSignIn`):
+`completeSignIn(callbackURL:attempt:)` takes a URL only from the completion
+handler of the `ASWebAuthenticationSession` this `AuthSession` started, at
+most once and only while that sign-in is in flight, and the `SignInAttempt`
+held in memory stands in for the nonce (§2.5, §3.4; 00 C-15, I-10). No other
+path calls it. `CALLBACK_PARAMS` survives as the four names `RouteParser`
+strips from every address (00 C-15).
 
 Instance state: `backendUrl` (`VITE_BACKEND_URL` with trailing `/` stripped),
 `sessionToken`, `userDid`, `session` (`{ did, sub, handle, displayName, avatar }`),
@@ -263,11 +274,11 @@ Tables: `ENTRY_TABLE='trackerapp_entry_records'`, `TRACKER_TABLE='trackerapp_tra
 | `loadPublicTrackers` | `(did, limit = 30, { onError }) => discoveryRow[]` | |
 | `loadFollowCounts` | `(did, { onError }) => { followers, following }` | |
 | `loadEngagement` | `(subjectUri, viewerDid, blockedDids, { localOutgoing = false, onError }) => { likeCount, likedByMe, comments }` | one thread |
+| `FEED_SUBJECT_COLLECTION` | `'to.atpota.tracker.entry'` | |
 
 Every `onError` is optional and hears a read that failed while the call
 still answers its empty value, so a screen can tell "couldn't load" from
 "nothing yet" (architecture rule 9: a failed load is never read as none).
-| `FEED_SUBJECT_COLLECTION` | `'to.atpota.tracker.entry'` | |
 
 ### 1.14 `src/services/challengeService.js`
 
@@ -899,7 +910,10 @@ must be https on `fcm.googleapis.com`, `android.googleapis.com`,
 
 **Why a change is needed.** `login.js` and `callback.js` accept a redirect only
 when `isAllowedFrontend`, i.e. same origin as FRONTEND_URL. A native callback
-`tracker://oauth/callback` has origin `"null"` and is refused (400 at login).
+`to.atpota.tracker://oauth/callback` has origin `"null"` and is refused (400 at login).
+(The callback is `AppConfig.oauthCallbackURL`, `to.atpota.tracker://oauth/callback`,
+scheme `to.atpota.tracker`: 00 A1, §2 and §7 C-15 fix it, and every URL in
+this file uses it.)
 The origin comparison must not simply be extended to custom schemes: every
 custom-scheme URL shares the origin `"null"`, so an origin allowlist entry for
 one scheme would admit all of them.
@@ -913,7 +927,7 @@ all stay as they are.
 **Change, `backend/lib/config.js`:**
 
 ```js
-// Native app redirects: exact URLs, e.g. "tracker://oauth/callback". Comma-separated.
+// Native app redirects: exact URLs, e.g. "to.atpota.tracker://oauth/callback". Comma-separated.
 get allowedNativeRedirects() {
   return String(process.env.NATIVE_REDIRECT_URIS || '').split(',').map((s) => s.trim()).filter(Boolean);
 }
@@ -938,7 +952,7 @@ isAllowedFrontend(url) {
 isAllowedRedirect(url) { return this.isAllowedFrontend(url) || this.isAllowedNativeRedirect(url); }
 ```
 
-`backend/env.example`: `NATIVE_REDIRECT_URIS=tracker://oauth/callback`.
+`backend/env.example`: `NATIVE_REDIRECT_URIS=to.atpota.tracker://oauth/callback`.
 
 **Change, `login.js`:** validate with `config.isAllowedRedirect(frontendRedirect)`
 (same 400 body otherwise). `stateData` unchanged.
@@ -956,10 +970,10 @@ failure (today it is lost when the error is re-wrapped):
 
 **Change, `callback.js`:**
 1. Success: accept `stateData.redirect_uri` when `config.isAllowedRedirect(…)`
-   (instead of `isAllowedFrontend`). `new URL('tracker://oauth/callback')`
+   (instead of `isAllowedFrontend`). `new URL('to.atpota.tracker://oauth/callback')`
    parses (host `oauth`, path `/callback`) and `searchParams.set` works for
    non-special schemes, so the existing builder yields
-   `tracker://oauth/callback?session=<token>&did=<did>`; keep the 302.
+   `to.atpota.tracker://oauth/callback?session=<token>&did=<did>`; keep the 302.
    `ASWebAuthenticationSession` intercepts a redirect to its callback scheme.
 2. The `error` param branch: drop the dead `JSON.parse(params.get('state'))`
    block (it still sits before `return res.redirect(withError(defaultFrontendUrl, …))`
@@ -990,7 +1004,7 @@ a shared link carrying someone's session signed its visitor into that
 account (decisions.md D-22, note). The native equivalent is the
 authentication session itself, and the port must hold to it:
 
-1. A sign-in completes only through `AuthSession.login(handle:)`, which
+1. A sign-in completes only through `AuthSession.login(_:returnTo:)`, which
    mints a `SignInAttempt` (`BFFClient.beginSignIn()`), presents the web
    sheet, and hands `BFFClient.completeSignIn(callbackURL:attempt:)` the URL
    that the completion handler of the `ASWebAuthenticationSession` started
@@ -1008,7 +1022,7 @@ authentication session itself, and the port must hold to it:
    `onContinueUserActivity`, a universal link once I-7 adds them, a
    notification's `userInfo["url"]`, a widget, control or intent URL) never
    reaches `completeSignIn`, even one shaped
-   `tracker://oauth/callback?session=…&did=…`, and is dropped unread. The app
+   `to.atpota.tracker://oauth/callback?session=…&did=…`, and is dropped unread. The app
    registers no `CFBundleURLTypes` for the callback scheme (the auth session
    intercepts its own scheme), so another app cannot open it into the app at
    all; the router also strips `session`, `did`, `signin` and `error` from
@@ -1019,16 +1033,16 @@ The check is the session's identity, not a nonce in the URL: the
 backend gives the app nothing to compare against. This leaves one case the
 web's nonce covers and the auth session does not: a page shown inside the
 sheet (the authorization server of the host the person typed) can itself
-redirect to `tracker://oauth/callback?session=<a token it holds>&did=…`, and
+redirect to `to.atpota.tracker://oauth/callback?session=<a token it holds>&did=…`, and
 the sheet hands that URL back as its result. The hardening below closes it.
 
 **Optional hardening (recommended, owner decision):**
 - *Nonce on the native redirect.* `login` would send
-  `redirect_uri=tracker://oauth/callback?signin=<the attempt's 32-hex nonce>`
+  `redirect_uri=to.atpota.tracker://oauth/callback?signin=<the attempt's 32-hex nonce>`
   and `completeSignIn` would require that `signin` back. The backend change:
   `isAllowedNativeRedirect` admits a query that is exactly one `signin`
   param matching `/^[0-9a-f]{32}$/` (and nothing else), and the §5.15 vector
-  `"tracker://oauth/callback?x=1"` stays false. The nonce rides in the
+  `"to.atpota.tracker://oauth/callback?x=1"` stays false. The nonce rides in the
   backend's `appState`, which the authorization server never sees, so a page
   in the sheet cannot echo it.
 - *Code exchange.* Instead of putting the token in the callback URL, the
@@ -1043,11 +1057,11 @@ the sheet hands that URL back as its result. The hardening below closes it.
 **Recommended native flow** (TrackerKit `AuthSession` + app `WebAuthenticator`):
 0. `attempt = BFFClient.beginSignIn()` (replaces any earlier attempt). A
    `login` while one is already in flight returns without starting another.
-1. `GET ${backend}/oauth/login?handle=<h>&redirect_uri=<encoded tracker://oauth/callback>`
+1. `GET ${backend}/oauth/login?handle=<h>&redirect_uri=<encoded to.atpota.tracker://oauth/callback>`
    with `Accept: application/json`. 200 → `authUrl`; 4xx/5xx → show `error`
    in-app without opening a web sheet (bad handle, backend down), and the
    attempt is abandoned.
-2. Present `ASWebAuthenticationSession(url: authUrl, callback: .customScheme("tracker"))`
+2. Present `ASWebAuthenticationSession(url: authUrl, callback: .customScheme("to.atpota.tracker"))`
    with `prefersEphemeralWebBrowserSession = false` (reuse the PDS's login
    cookies, like the web). User cancel → the attempt is abandoned and
    `authError = 'access_denied'` (the screens spec maps it to "Sign-in was
@@ -1060,8 +1074,10 @@ the sheet hands that URL back as its result. The hardening below closes it.
    `+` → space, then percent-decode (`URLComponents.queryItems` leaves `+` as
    is).
 4. The web's `redirectPath` (return to the deep link the visitor came from) is
-   kept in the app's router across the sheet; nothing round-trips, so there
-   is nothing to strip from a return address either.
+   kept in memory across the sheet (`login(_:returnTo:)` holds it beside the
+   attempt, and the app's router takes it once the sign-in completes, §3.4);
+   nothing round-trips, so there is nothing to strip from a return address
+   either.
 
 `signOut` from iOS still calls `/oauth/logout`, which signs out EVERY session
 of the DID including the web app (open question).
@@ -1860,7 +1876,7 @@ public struct AppConfig: Sendable, Equatable {
   public var supabaseAnonKey: String?  // VITE_SUPABASE_ANON_KEY
   public var webAppURL: URL?           // VITE_APP_URL: invite links, share URLs, OG image URLs
   public var patreonURL: URL?          // VITE_PATREON_URL
-  public var oauthCallbackURL: URL     // default URL(string: "tracker://oauth/callback")!; must be in the backend's NATIVE_REDIRECT_URIS
+  public var oauthCallbackURL: URL     // default URL(string: "to.atpota.tracker://oauth/callback")!; must be in the backend's NATIVE_REDIRECT_URIS
   public var supabaseSchema: String = "trackerapp"
   public init(backendURL: URL?, supabaseURL: URL?, supabaseAnonKey: String?, webAppURL: URL?, patreonURL: URL?, oauthCallbackURL: URL)
   public var appViewConfigured: Bool { supabaseURL != nil && !(supabaseAnonKey ?? "").isEmpty }
@@ -2032,7 +2048,10 @@ public final class AuthSession {     // hooks/useAuth.js
   public let client: BFFClient
   public init(client: BFFClient, web: any WebAuthenticator, kv: any KeyValueStore, coordinator: any SignOutCoordinator)
   public func start() async                                 // ensureInit + watchClient (status stream → state; offline→online triggers spaces refresh via coordinator)
-  public func login(handle: String) async                   // the only way a sign-in completes (§2.5): a login in flight → return;
+  public var signedOut: Bool { isReady && !isAuthenticated } // useSignedOut: false while the session resolves (11 §2.15)
+  public private(set) var returnTo: String?                 // the page a completed sign-in lands on; see the note below
+  public func takeReturnTo() -> String?                     // the router reads it once after a sign-in; nil afterwards
+  public func login(_ handle: String, returnTo: String? = nil) async   // the only way a sign-in completes (§2.5): a login in flight → return;
                                                             // attempt = client.beginSignIn() → resolveAuthURL → web.authenticate →
                                                             // client.completeSignIn(callbackURL: <that call's URL>, attempt:);
                                                             // cancel → client.abandonSignIn(attempt), authError = "access_denied"
@@ -2053,6 +2072,18 @@ public struct SignOutResult: Sendable, Equatable { public var ok: Bool; public v
 The 60 s discard-clock confirmation window and its toast text are the
 store/screens spec's (`useAuth.js#signOutEverywhere`); `AuthSession.logout`
 follows it exactly.
+
+`login(_:returnTo:)` is the web's `login(handle, { redirectPath })` (11 §11:
+`auth.login(cleanHandle(handle), returnTo:)`; the sign-in prompt calls it
+with no `returnTo`). `returnTo` is the page to land on, in `returnPathFor`
+form; one that fails `signIn`'s same-origin path rule (`/^\/(?!\/)/`, §2.2)
+is taken as nil. It is held in memory beside the attempt and never sent to
+the backend, so nothing round-trips through the callback (§2.5 item 4). When
+that attempt completes signed in it becomes `returnTo`, which the app's
+router takes once (`takeReturnTo()`) and lands on; a cancel, a failed
+`resolveAuthURL`, a dropped URL or a sign-out clears it. `signedOut` is what
+the public pages and the gate read (11 §2.15): never infer signed out from
+the store being idle, since signed out the store never starts (02 §3.9).
 
 App target:
 
@@ -2628,7 +2659,7 @@ exact unless marked.
 | proxy GET for `listRecords(repo: "did:plc:alex", collection: "to.atpota.tracker.entry", limit: 100, cursor: nil)` | URL `<backend>/oauth/proxy?repo=did%3Aplc%3Aalex&collection=to.atpota.tracker.entry&limit=100`, headers `Authorization: Bearer <t>`, `X-XRPC-Method: com.atproto.repo.listRecords`, no body |
 | typeahead `("mira ok", 8)` | `…/xrpc/app.bsky.actor.searchActorsTypeahead?q=mira+ok&limit=8` |
 | getProfiles `["did:plc:a", "did:web:ex.com"]` query | `actors=did%3Aplc%3Aa&actors=did%3Aweb%3Aex.com` |
-| `BFFClient.loginURL(handle: "alice.bsky.social")` (callback `tracker://oauth/callback`) | `<backend>/oauth/login?handle=alice.bsky.social&redirect_uri=tracker%3A%2F%2Foauth%2Fcallback` |
+| `BFFClient.loginURL(handle: "alice.bsky.social")` (callback `to.atpota.tracker://oauth/callback`) | `<backend>/oauth/login?handle=alice.bsky.social&redirect_uri=to.atpota.tracker%3A%2F%2Foauth%2Fcallback` |
 | uploadBlob body for bytes `[0,1,2,250,251,252,253,254,255]`, no encoding | `{"blob":"AAEC+vv8/f7/","encoding":"application/octet-stream"}` |
 
 ### 5.2 BFF state machine (`BFFClientTests`)
@@ -2636,7 +2667,7 @@ exact unless marked.
 Each row: stored state → scripted `/oauth/session` → expected result and state.
 
 1. No `backendURL` → `initialize()` = `{ authenticated: false, session: nil }`, `authError == "VITE_BACKEND_URL is not set."`, no request.
-2. `a = beginSignIn()`; `completeSignIn(tracker://oauth/callback?session=abc&did=did:plc:x, attempt: a)`, session 200
+2. `a = beginSignIn()`; `completeSignIn(to.atpota.tracker://oauth/callback?session=abc&did=did:plc:x, attempt: a)`, session 200
    `{ success, authenticated: true, oauthSessionMissing: false, capabilities: { spaces: true }, user: { did: "did:plc:x", handle: "x.test", displayName: "X", avatar: "a", followersCount: 3 } }`
    → `{ authenticated: true, offline: false }`; `tokens.token(for: "did:plc:x") == "abc"`, `activeDid == "did:plc:x"`;
    `session == { did: "did:plc:x", sub: "did:plc:x", handle: "x.test", displayName: "X", avatar: "a" }`;
@@ -2662,18 +2693,19 @@ Each row: stored state → scripted `/oauth/session` → expected result and sta
 20. `signOut()` → one `POST <backend>/oauth/logout` with the Bearer; then token, pointer and profile cache removed, session nil, capabilities `{ spaces: false }`, all flags false, one yield. A thrown logout request still clears everything.
 21. `resolveAuthURL` with `Accept: application/json` → `200 { authUrl }` → that URL; `400 { error: "Invalid redirect_uri. Must be an allowed frontend URL." }` → throws with that message (native redirect missing from `NATIVE_REDIRECT_URIS`).
 22. Only the app's own sign-in completes one (§2.5). With no stored token: `a = beginSignIn()`, `b = beginSignIn()`,
-    `completeSignIn(tracker://oauth/callback?session=abc&did=did:plc:x, attempt: a)` → `{ authenticated: false }`, no token stored,
+    `completeSignIn(to.atpota.tracker://oauth/callback?session=abc&did=did:plc:x, attempt: a)` → `{ authenticated: false }`, no token stored,
     no request (a was replaced by b). `completeSignIn(<same URL>, attempt: b)` → signed in as row 2. Then
-    `completeSignIn(tracker://oauth/callback?session=zzz&did=did:plc:evil, attempt: b)` → unchanged (`did:plc:x`, token `abc`),
+    `completeSignIn(to.atpota.tracker://oauth/callback?session=zzz&did=did:plc:evil, attempt: b)` → unchanged (`did:plc:x`, token `abc`),
     no request (b already spent).
-23. `a = beginSignIn()`; `completeSignIn(tracker://evil/callback?session=abc&did=did:plc:x, attempt: a)` and
+23. `a = beginSignIn()`; `completeSignIn(to.atpota.tracker://evil/callback?session=abc&did=did:plc:x, attempt: a)` and
     `(other://oauth/callback?…, attempt: a)` → dropped unread, no token, no request; `a` is spent (a later
     `completeSignIn(<the real callback>, attempt: a)` is dropped too).
-24. `a = beginSignIn()`; `abandonSignIn(a)`; `completeSignIn(tracker://oauth/callback?session=abc&did=did:plc:x, attempt: a)` → dropped.
+24. `a = beginSignIn()`; `abandonSignIn(a)`; `completeSignIn(to.atpota.tracker://oauth/callback?session=abc&did=did:plc:x, attempt: a)` → dropped.
     With a stored valid token, a dropped URL leaves the saved session standing and makes no request.
-25. `AuthSession.login(handle:)` with a `WebAuthenticator` double returning `tracker://oauth/callback?session=abc&did=did:plc:x`
-    → signed in; the same double throwing `.cancelled` → `authError == "access_denied"`, no token. `AuthSession` has no
-    member taking a URL (the app target cannot complete a sign-in from `onOpenURL`).
+25. `AuthSession.login("x.test", returnTo: "/profile/x.test")` with a `WebAuthenticator` double returning `to.atpota.tracker://oauth/callback?session=abc&did=did:plc:x`
+    → signed in, `signedOut == false`, `takeReturnTo() == "/profile/x.test"` and then nil; the same double throwing `.cancelled` →
+    `authError == "access_denied"`, no token, `signedOut == true`, `takeReturnTo() == nil`; `returnTo: "//evil.example"` → signed in,
+    `takeReturnTo() == nil`. `AuthSession` has no member taking a URL (the app target cannot complete a sign-in from `onOpenURL`).
 
 ### 5.3 Store contract (`RetryableTests`, shared with 02-store)
 
@@ -2864,19 +2896,19 @@ From `scripts/check-referrals.mjs`, `scripts/check-moderation.mjs`, `scripts/che
 
 ### 5.15 Backend tests to add with the native-redirect change (Node, `backend/scripts/check-native-auth.mjs`)
 
-With `FRONTEND_URL=https://app.example`, `NATIVE_REDIRECT_URIS=tracker://oauth/callback`:
-- `isAllowedNativeRedirect("tracker://oauth/callback")` true; `"tracker://oauth/callback?x=1"`, `"tracker://oauth/callback#f"`, `"tracker://evil/callback"`, `"tracker://oauth/other"`, `"other://oauth/callback"`, `"https://app.example/"` false.
-- `isAllowedFrontend("tracker://oauth/callback")` false; with `FRONTEND_URL=tracker://x` still false (opaque-origin guard); `isAllowedRedirect("https://app.example/s?x")` true.
-- login: `redirect_uri=tracker://oauth/callback` → not 400; `redirect_uri=evil://x` → 400.
-- callback success with appState `{redirect_uri:"tracker://oauth/callback"}` → `302 Location: tracker://oauth/callback?session=<64 hex>&did=<did>`.
-- callback `?error=access_denied&error_description=Denied&state=<key>` whose stored appState names the native redirect → `302 Location: tracker://oauth/callback?error=Denied`, answered without the 8 s replay wait; the same with a web appState → `https://app.example/?error=Denied` (as on main: `withError` over the bare origin adds the `/`); an unknown state → `https://app.example/?error=This+sign-in+link+has+expired+or+was+already+used.+Please+sign+in+again.` (form encoding); a native failure message `Authentication failed: x y` → `tracker://oauth/callback?error=Authentication+failed%3A+x+y`. (`withError` outputs run in node 22 for this refresh; the handler changes themselves are still a proposal.)
+With `FRONTEND_URL=https://app.example`, `NATIVE_REDIRECT_URIS=to.atpota.tracker://oauth/callback`:
+- `isAllowedNativeRedirect("to.atpota.tracker://oauth/callback")` true; `"to.atpota.tracker://oauth/callback?x=1"`, `"to.atpota.tracker://oauth/callback#f"`, `"to.atpota.tracker://evil/callback"`, `"to.atpota.tracker://oauth/other"`, `"other://oauth/callback"`, `"https://app.example/"` false.
+- `isAllowedFrontend("to.atpota.tracker://oauth/callback")` false; with `FRONTEND_URL=to.atpota.tracker://x` still false (opaque-origin guard); `isAllowedRedirect("https://app.example/s?x")` true.
+- login: `redirect_uri=to.atpota.tracker://oauth/callback` → not 400; `redirect_uri=evil://x` → 400.
+- callback success with appState `{redirect_uri:"to.atpota.tracker://oauth/callback"}` → `302 Location: to.atpota.tracker://oauth/callback?session=<64 hex>&did=<did>`.
+- callback `?error=access_denied&error_description=Denied&state=<key>` whose stored appState names the native redirect → `302 Location: to.atpota.tracker://oauth/callback?error=Denied`, answered without the 8 s replay wait; the same with a web appState → `https://app.example/?error=Denied` (as on main: `withError` over the bare origin adds the `/`); an unknown state → `https://app.example/?error=This+sign-in+link+has+expired+or+was+already+used.+Please+sign+in+again.` (form encoding); a native failure message `Authentication failed: x y` → `to.atpota.tracker://oauth/callback?error=Authentication+failed%3A+x+y`. (`withError` outputs run in node 22 for this refresh; the handler changes themselves are still a proposal.)
 - replay of the same callback (same UA) within 5 min → the same native Location.
 
 ---
 
 ## 6. Open questions (for the owner)
 
-1. **Native callback**: scheme `tracker://oauth/callback` (matches specs 11/13) or a reverse-DNS scheme / universal link; whether to add the attempt's nonce to the native redirect (§2.5 "Optional hardening": a small backend change that closes the one case the web's `?signin=` nonce covers and the auth session alone does not); and whether to add the one-time code exchange instead of `?session=` in the redirect.
+1. **Native callback**: the scheme is settled (00 A1 and §7 C-15: `to.atpota.tracker://oauth/callback`, read from `AppConfig.oauthCallbackURL`; a universal link instead would be a later change). Still open: whether to add the attempt's nonce to the native redirect (§2.5 "Optional hardening": a small backend change that closes the one case the web's `?signin=` nonce covers and the auth session alone does not); and whether to add the one-time code exchange instead of `?session=` in the redirect.
 2. **Sign-out scope**: `/oauth/logout` deletes every frontend session of the DID, so signing out on the iPhone signs the web app out too (and vice versa). Keep, or add a "this device only" logout?
 3. **30-day fixed session**: the BFF token never renews; users re-sign-in monthly on every device. Add sliding expiry or a renew endpoint?
 4. **Reminders**: confirm local notifications replace web push on iOS (no APNs in the backend; D-1 then holds without exception) and the native copy (spec 11 §7.4).
@@ -3089,8 +3121,48 @@ Changed:
    above (failed reads cached as known-none).
 6. Signed-out public pages (D-22): §2.7 says the public-host and AppView
    reads need no session and what a visitor's read leaves out.
+7. From the other specs (cross-file pass, same day). The callback URL is
+   settled on 00's `to.atpota.tracker://oauth/callback` (00 A1, §2, C-15,
+   and its rename table): every URL in §2.5, §3.2 and §5 now uses it, and
+   §6 question 1 keeps only the nonce and the code exchange (11 names only
+   `AppConfig.oauthCallbackURL`). The new forms were re-run in node 22:
+   `new URL` parses host `oauth`, path `/callback`; `withError` gives
+   `to.atpota.tracker://oauth/callback?error=Authentication+failed%3A+x+y`;
+   `isAllowedNativeRedirect` keeps the §5.15 true and false rows.
+8. `AuthSession` gains `signedOut` (the web's `useSignedOut`, read by 11
+   §2.15 and the public pages), `login(_:returnTo:)` (11 §11; the web's
+   `redirectPath`, held in memory and never sent), `returnTo` and
+   `takeReturnTo()`; §2.5 items 1 and 4 and §5.2 row 25 follow.
+9. §1.1 says iOS ports none of the web's nonce storage and that
+   `completeSignIn` takes a URL only from the auth session this
+   `AuthSession` started (00 C-15, I-10; 02 §3.9 cites §2.2 and §2.5 for
+   the rule). §2.2 step 2, §2.5 step 3, the `withError` patch and §5.15
+   already said so (items 1 and 2).
 
 Left for the spaces pass (unchanged here): the agent's `com.atproto.space.*`
 and `simplespace` rows, `readSpace`, `/spaces/read`, the `space:` scopes and
 `ENABLE_SPACES`, the proxy's space NSIDs, `spaceService`, `SpaceService`,
 §5.6, and the space-credential 401s in §2.3.
+
+Verified the same day, hunk by hunk, against `origin/main` (efc5032):
+`oauth-client-backend.js` (the nonce helpers, `initialize`, `signIn`),
+`backend/api/oauth/{callback,login}.js`, `src/services/{feedService,levelingService,notificationService,bskyService}.js`,
+`hooks/{useOwnRecords,useUserLevel,useActorSearch,useSignedOut,useAuth}.js`,
+`utils/ownRecords.js` and the cited lines of plan.md, spec.md and
+decisions.md. Re-run in node 22: `readCallbackQuery` on repeated keys, and
+`withError` and the success redirect for §2.4.2 and §5.15. Every quoted
+string matches. Corrected:
+
+- §1.1 `readCallbackQuery`: "the later value winning for a repeated key"
+  holds only after the second `?`; a key repeated before it keeps its first
+  value (`?signin=a&signin=b` gives `'a'`).
+- §1.13: the `onError` paragraph had been put inside the table, cutting off
+  the `FEED_SUBJECT_COLLECTION` row; the row is back in the table and the
+  paragraph follows it.
+
+Names used here and in 00 (C-15, §3), 02, 11, 13 and 23 agree
+(`login(_:returnTo:)`, internal `beginSignIn`/`abandonSignIn`/
+`completeSignIn(callbackURL:attempt:)`, `signedOut`, `takeReturnTo()`,
+`UserLevelCache.level(for:)` → `(level, failed)`, the `localOutgoing`
+parameters, `searchActorsTypeahead(…, onError:)`). No spaces-layer text
+changed.

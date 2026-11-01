@@ -1950,7 +1950,14 @@ Checked against `origin/main` (efc5032) from the baseline 80b1978.
 trackers (for an outside agent that writes public records, the leak rule).
 §11.1's catalog no longer cites that function as its rule: it keeps the
 `loggable` rules (substrate, not archived, not connected) and keeps space
-trackers, since every write here goes through `TrackerStore` (rule 6); the
+trackers, since every write here goes through `TrackerStore` (rule 6);
 §10.1's file list and §16's test say the same. `utils/spec.js` is
 unchanged; `utils/trackerDraft.js` and `constants/kinds.js` changed only in
 comments.
+
+Verification pass (same day): `agentInstructions.js` on `origin/main`
+defines `loggable` (substrate number, time, list or dataset; not archived;
+not connected) and `loggableTrackers` adds `!inSpace`, as §11.1 says; the
+diffs of `kinds.js` and `trackerDraft.js` are comments only, and
+`utils/spec.js` is unchanged. Corrected one slip in the entry above ("the
+§10.1's").

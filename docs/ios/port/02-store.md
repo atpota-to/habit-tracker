@@ -608,6 +608,7 @@ and `setShowStreak` rows refuse through `savePreferences`.
 |---|---|
 | `isFollowing(did)` / `isLiked(uri)` / `isBlocked(did)` | membership by `value.subject` |
 | `blockedDids()` | `blocks.map(b => b.value?.subject).filter(Boolean)` |
+| `ownBlockRead()` (`hooks/useOwnRecords.js`, beside `ownRecordsNow()`) | `{ blockedDids: blockedDids(), localOutgoing: ownRecordsNow() === 'known' }`, where `ownRecordsNow()` = `ownRecordsState(getTrackerState(), getSync().online)` (05 §2.5.8): what every AppView read that leaves blocked accounts out takes (03 §2.8.7, blocks fail closed). Until the store's list is the whole of your blocks, the AppView's rows of who you blocked count too |
 | `getDefaultEngagement()` | `preferences.value.defaultEngagement \|\| 'everyone'` |
 | `getDefaultVisibility()` | `preferences.value.defaultVisibility === 'public' ? 'public' : 'unlisted'` |
 | `getShowStreak()` | `preferences.value.showStreak === true` |
@@ -708,11 +709,11 @@ Snapshot `{ did, checkins: { [id]: { times?, window?, remind? } }, later: { '<id
 | `hasSharedBefore` / `markSharedBefore` | `(did, uri)` | `posted[uri]` |
 | `hasFiredMilestone` / `markMilestone` | `(did, uri, event)` | `milestones['uri::event']` |
 
-**`toastStore.js`**: `pushToast(message, type = 'info', ttl = 3500, action = null, { dismissible = true } = {}) → id` (ids from 1); `dismissToast(id)`; `holdToast(id, held)`; `toastShowing(id) → bool`; `useToasts()`; `export const ACTION_TTL = 8000`. `type`: `'info' | 'success' | 'error'`; `action`: `{ label, onAction }`. A toast's life is `ttl && action ? Math.max(ttl, ACTION_TTL) : ttl`: one with an action (Undo, See it) is up at least 8 s, and a falsy `ttl` (0) has no timer and stays until dismissed (a toast that stands for a state). Each timed toast has a clock `{ left, since, timer, held }` in a private `Map`: `run(id)` (no clock, a timer already set, or held → nothing) stamps `since = Date.now()` and sets `setTimeout(dismissToast(id), left)`. `holdToast(id, held)`: no clock, or `held` unchanged → nothing; held with a timer → clear it, `left = max(0, left - (now - since))`; let go → `run(id)`, so it runs on with what it had left (focus or the pointer inside the toast holds it, `app/effects/Toaster.jsx`; WCAG 2.2.1). `dismissToast` clears the clock and removes the toast. `toastShowing(id)`: the toast is still in the list.
+**`toastStore.js`**: `pushToast(message, type = 'info', ttl = 3500, action = null, { dismissible = true } = {}) → id` (ids from 1); `dismissToast(id)`; `holdToast(id, held)`; `toastShowing(id) → bool`; `useToasts()`; `export const ACTION_TTL = 8000`. `type`: `'info' | 'success' | 'error'`; `action`: `{ label, onAction }`. A toast's life is `ttl && action ? Math.max(ttl, ACTION_TTL) : ttl`: one with an action (Undo, See it) is up at least 8 s, and a falsy `ttl` (0) has no timer and stays until dismissed (a toast that stands for a state). Each timed toast has a clock `{ left, since, timer, held }` in a private `Map`: `run(id)` (no clock, a timer already set, or held → nothing) stamps `since = Date.now()` and sets `setTimeout(dismissToast(id), left)`. `holdToast(id, held)`: no clock, or `held` unchanged → nothing; held with a timer → clear it, `left = max(0, left - (now - since))`; let go → `run(id)`, so it runs on with what it had left (focus or the pointer inside the toast holds it, `app/effects/Toaster.jsx`; WCAG 2.2.1). `dismissToast` clears the clock and removes the toast. `toastShowing(id)`: the toast is still in the list. The view side (10 §9.7) draws them in one region named "Messages" (the bell and the Notifications page already say "Notifications"), holds a toast while VoiceOver or keyboard focus is inside it, and gives a timed toast with an action the 8 s floor.
 
 **`celebrationStore.js`**: state `{ pending: null | { ...payload, id }, held: false, retracted: null }`; `celebrate(payload) → id` (id = ++seq; while held → stored in `deferred`, replacing any earlier deferred); `retractCelebration(id)`: `id == null` → nothing; the deferred one → `deferred = null` (no emit); the pending one → `pending: null`; else (already said and cleared) → `retracted: id`, which tells `app/effects/Celebration.jsx` to take that toast down if it is the one it showed; `clearCelebration()`; `holdCelebrations() → release` (nested counter; first hold sets `held`; release idempotent; last release → `held: false, pending: deferred || state.pending`, deferred cleared); `getCelebration()` (the state outside React); `useCelebration()`, `useCelebrationsHeld()`. A completion taken back while its toast is up (an undo, or a write the server refused and the store reverted: `app/effects/GoalWatcher.jsx`) retracts it.
 
-**`loadErrorStore.js`** (new): a module counter `cards`. `useLoadErrorCard(active = true)`: while `active`, `cards += 1` (on effect) and `cards = max(0, cards - 1)` (on cleanup), each notifying. `useLoadErrorCardShown() → cards > 0`. A screen that draws its own "didn’t load" card for the failed first load (through `hooks/useLoadRetry.js`: Home, the check-ins, a check-in, the log sheet, You, Settings' rows, Blocked, Achievements; directly: Trackers, the board, a tracker's page and settings, a challenge, Groups' own-records state) counts itself while the card is up, and `app/effects/LoadErrorPrompt.jsx` holds its app-wide toast back meanwhile (one fact, one place); the card then announces itself.
+**`loadErrorStore.js`** (new): a module counter `cards`. `useLoadErrorCard(active = true)`: while `active`, `cards += 1` (on effect) and `cards = max(0, cards - 1)` (on cleanup), each notifying. `useLoadErrorCardShown() → cards > 0`. A screen that draws its own "didn’t load" card for the failed first load (through `hooks/useLoadRetry.js`, which counts while the card is up or its read runs again (`shown || busy`): Home, the check-in and its summary, the check-ins and a check-in's setup, the log sheet, You, Settings' rows, Blocked, Achievements, Agent access; directly: Trackers, the board, a tracker's page and settings, a challenge, Groups' own-records state) counts itself while the card is up, and `app/effects/LoadErrorPrompt.jsx` holds its app-wide toast back meanwhile (one fact, one place); the card then announces itself.
 
 **`notificationStore.js`**: state `{ items: [], lastSeen: 0, loading: false, failed: false }`; key `tracker-notif-seen-<did>` (stringified ms).
 
@@ -720,7 +721,7 @@ Snapshot `{ did, checkins: { [id]: { times?, window?, remind? } }, later: { '<id
 |---|---|
 | `tsOf(n)` | `new Date(n?.indexed_at \|\| n?.created_at \|\| 0).getTime()` |
 | `initNotifications(did)` | falsy or same → no-op; set `_did`, `lastSeen = readSeen(did)`; `refreshNotifications()` |
-| `refreshNotifications()` | no did → return; offline → `failed: true`, return (items kept); `loading: true`; `res = await loadNotificationsResult(did, 50, blockedDids())`; DID changed → drop; ok → `{ items, loading: false, failed: false }`, else `{ loading: false, failed: true }` (items kept) |
+| `refreshNotifications()` | no did → return; offline → `failed: true`, return (items kept); `loading: true`; `res = await loadNotificationsResult(did, 50, blockedDids())` (the service's own default adds `localOutgoing: ownRecordsNow() === 'known'`, so the read is `ownBlockRead()`); DID changed → drop; ok → `{ items, loading: false, failed: false }`, else `{ loading: false, failed: true }` (items kept) |
 | `markAllRead()` | no DID bound → no-op; `newest = items.reduce((m, n) => Math.max(m, tsOf(n)), lastSeen)`; write; set |
 | `unreadCount(items, lastSeen)` | count `tsOf(n) > lastSeen` |
 | `useNotifications()` | hook: the whole `{ items, lastSeen, loading, failed }` state (Swift: the observed properties) |
@@ -2467,6 +2468,9 @@ public final class TrackerStore {
   public func isLiked(_ uri: String) -> Bool
   public func isBlocked(_ did: String) -> Bool
   public var blockedDids: [String] { get }
+  public var ownRecordsState: OwnRecordsState { get }             // ownRecordsNow(): OwnRecords.state(self, online: sync.online) (05 §2.5.8)
+  public var ownBlockRead: (blockedDids: [String], localOutgoing: Bool) { get }   // ownBlockRead(): localOutgoing = ownRecordsState == .known
+  public var hasAccount: Bool { get }                              // !noAccount(): a DID is bound (§1.3)
   public var defaultEngagement: String { get }
   public var defaultVisibility: String { get }
   public var showStreak: Bool { get }
@@ -2497,8 +2501,11 @@ toast (§1.3 "No account": `OkResult(ok: false)`, `nil`, `[]`, or nothing). Swif
 guards the check-in setup writers and the quick-log writers the same way,
 silently, instead of reaching `singletonReady`'s "haven’t loaded yet" toast:
 no web page reaches them signed out, and on iOS an App Intent could. The
-no-account refusal carries no `refusal` reason; an intent checks the session
-before it calls.
+no-account refusal carries no `refusal` reason and no toast, so an intent
+checks `hasAccount` before it calls a mutation and speaks its own words (21
+§7: `IntentFailure.signedOut`). Every `FeedService` and `NotificationService`
+read that leaves blocked accounts out takes `ownBlockRead` (both fields;
+03 §2.8.7, §2.8.11).
 
 `useClaimRefused(uri, active)` is app-side: a view modifier
 `.claimRefused(uri, active:)` that calls `store.claimRefused(uri)` on appear
@@ -2721,6 +2728,9 @@ public struct ToastAction: Sendable { public let label: String; public let perfo
   public private(set) var loading = false
   public private(set) var failed = false
   public func initialize(did: String); public func refresh() async; public func markAllRead()
+  // refresh(): read = store.ownBlockRead; NotificationService.loadNotificationsResult(did:, limit: 50,
+  //   blockedDids: read.blockedDids, localOutgoing: read.localOutgoing). The Swift service has no store to
+  //   default from (03 §2.8.11), so the store passes both.
   public static func ts(of n: JSONObject) -> Double; public static func unreadCount(_ items: [JSONObject], lastSeen: Double) -> Int
 }
 
@@ -3239,28 +3249,34 @@ a named DID; `space.putRecord` records descriptor writes. Client capability
     `{ ok: true }`, conflicts `[]`; `keep: "gone"` → `{ ok: false }`, nothing deleted.
 13. **No account** (`check-shell.mjs` "trackerStore · signed out, every
     mutation refuses (P6.19)"): a store that was never initialized (or after
-    `reset()`), with trackers owned by `did:plc:mira` passed in. Each of
-    `followUser`, `unfollowUser`, `likeSubject` (`{ ok: false }`),
-    `unlikeSubject`, `blockUser`, `unblockUser`, `postComment` (`nil`, a reply
-    and a challenge note), `joinChallenge` / `joinChallengeByClone` (`nil`),
-    `leaveChallenge`, `copyTracker` / `createTracker` (`nil`), `updateTracker`,
-    `setGoal`, `toggleArchive`, `deleteTracker`, `createChallenge` (`nil`),
-    `updateChallenge`, `deleteChallenge`, `createFolder` (`nil`),
-    `updateFolder`, `deleteFolder`, `createDashboard` (`nil`),
-    `updateDashboard`, `deleteDashboard`, `createWidget` / `updateWidget`
-    (`nil`), `deleteWidget`, `seedOnboarding` (`[]`), `logNumber`,
-    `applyPreset`, `editDay`, `tapToggle`, `stepCounter`, `addListEntry`,
-    `editListEntry`, `addRow`, `editRow`, `addTimeEntry`, `editTimeEntry`,
-    `restoreClock`, `startGameSession`, `logGameSession`,
-    `setEntryVisibility`, `toggleMilestone`, `addMilestone` (`{ ok: false }`),
-    `clearDay`, `untapToggle`, `deleteListEntry`, `deleteRow`,
-    `deleteTimeEntry`, `cancelClock`, `deleteGameSession`, `restoreEntry`
-    (nothing), `startClock`, `stopClock` (`nil`), `savePreferences`,
-    `saveProfile` (`{ ok: false }`), `recordReferral` (`{ ok: false, reason:
-    .signedOut }`), `createCheckin`, `startOccurrence` (`nil`) returns exactly
-    that, leaves every observed property unchanged, and in total: no outbox op,
-    no toast, `isFollowing`/`isLiked`/`isBlocked` false, `status == .idle`,
-    `trackers == []`.
+    `reset()`), with trackers owned by `did:plc:mira` passed in. Each call
+    below returns exactly the refusal named for it (the check-shell group's
+    62 calls, `postComment` twice) and leaves every observed property
+    unchanged:
+    - `ok == false` (`OkResult`, `LikeResult`): `likeSubject`, `logNumber`,
+      `applyPreset`, `editDay`, `tapToggle`, `stepCounter`, `addListEntry`,
+      `editListEntry`, `addRow`, `editRow`, `addTimeEntry`, `editTimeEntry`,
+      `restoreClock`, `startGameSession`, `logGameSession`,
+      `setEntryVisibility`, `toggleMilestone`, `saveProfile`; and
+      `addMilestone` (the JS resolves `{ ok: false }`; Swift's returns
+      nothing, so the test checks state, outbox and toasts only);
+    - `ok == false, reason == .signedOut`: `recordReferral`;
+    - `nil`: `postComment` (a reply, and a challenge note), `joinChallenge`,
+      `joinChallengeByClone`, `copyTracker`, `createTracker`,
+      `createChallenge`, `createFolder`, `createDashboard`, `createWidget`,
+      `startClock`, `stopClock`, `createCheckin`, `startOccurrence`; and
+      `updateWidget` (the JS returns `null`; Swift's returns nothing);
+    - `[]`: `seedOnboarding`;
+    - nothing: `followUser`, `unfollowUser`, `unlikeSubject`, `blockUser`,
+      `unblockUser`, `leaveChallenge`, `updateTracker`, `setGoal`,
+      `toggleArchive`, `deleteTracker`, `updateChallenge`,
+      `deleteChallenge`, `updateFolder`, `deleteFolder`, `updateDashboard`,
+      `deleteDashboard`, `deleteWidget`, `clearDay`, `untapToggle`,
+      `deleteListEntry`, `deleteRow`, `deleteTimeEntry`, `cancelClock`,
+      `deleteGameSession`, `restoreEntry`, `savePreferences`.
+
+    In total: no outbox op, no toast, `isFollowing`/`isLiked`/`isBlocked`
+    false, `status == .idle`, `trackers == []`.
 
 ### 5.17 Clock (integration)
 
@@ -3655,9 +3671,50 @@ Changed:
    of the authentication session the app started (03 §2.2, §2.5), never from
    URL parameters (the sign-in nonce fix, 03-1).
 10. Scope table: line counts on efc5032 and the `loadErrorStore.js` row.
+11. Cross-file pass (same day), from the other specs' editors, each checked
+    against `origin/main` (`hooks/useOwnRecords.js`,
+    `state/notificationStore.js`, `ui/Toast.jsx`): §1.16 gains
+    `ownBlockRead()`, and §3.4 the selectors `ownRecordsState`,
+    `ownBlockRead` and `hasAccount`; every feed and notification read that
+    leaves blocked accounts out takes `ownBlockRead`, and §3.8's
+    `NotificationStore.refresh()` passes `localOutgoing` itself, since 03's
+    Swift `loadNotificationsResult` has no store to default from. §3.4's
+    no-account note says an intent checks `hasAccount` and speaks its own
+    words (21 §7). §1.17's toast row points at 10 §9.7 for the "Messages"
+    region and the hold. Already here, unchanged: §3.8's `ToastCenter`
+    matches 00 §3.12; I-3 requires the no-account guards (item 7);
+    `LoadErrorCards` is now in 00 §4.1 and §6.1; no `StoreRefusal` case was
+    added, so 00 §3.16 needs nothing.
 
 Left alone (the spaces layer is being re-specified separately): §1.1 space
 read state, §1.5, the `spaceStore` row of §1.17, §2.3's space keys, the
 drain's space put/delete branches, §2.10, §2.23, §3.5, §3.8 `SpaceStore`,
 §5.7, §5.13. `opUri` (§1.3) builds a space op's URI with today's
 `buildSpaceRecordUri`; that form follows the spaces rework.
+
+Verified the same day, hunk by hunk, against `origin/main` (efc5032): the
+49 `noAccount()` guards and their returns (listed from `trackerStore.js`
+with a script), the unguarded writers' paths (`singletonReady`,
+`checkinsReady`, `currentSession`, the occurrence actions), the drain,
+`sayDropped`, the refused-writes functions, `load()`'s retry and early
+preferences, `syncStore.js`, `toastStore.js`, `celebrationStore.js`,
+`loadErrorStore.js`, `hooks/useOwnRecords.js`, `hooks/useLoadRetry.js`,
+`state/notificationStore.js`, `app/gate.js#bootChrome` and the
+`check-shell.mjs` groups §5.16 #13, §5.18 #13 and §5.22 are taken from.
+Every copy string matches. Corrected:
+
+- §5.16 #13 restated by return value, as the check-shell group asserts it.
+  The run-on list could be read as `savePreferences` returning
+  `{ ok: false }` (it returns nothing); and `addMilestone` and
+  `updateWidget` return nothing in Swift (§3.4), so the vector says what
+  the JS returns and what the Swift test checks.
+- §1.17 `loadErrorStore`: `useLoadRetry` counts the card while it is up OR
+  its read runs again (`shown || busy`), and its callers also include the
+  check-in summary, a check-in's setup and Agent access.
+
+Names used here and in 00, 03, 11, 12, 13 and 21 agree (`hasAccount`,
+`ownBlockRead`, `OwnRecords.state(_:online:)`, `LoadErrorCards` and
+`.loadErrorCard(active:)`, `.claimRefused(uri, active:)`, `ToastAction`
+top-level as in 00 §3.12, `connectivityChanged(online:)` refreshing only
+with an account, `IntentFailure.signedOut`). No spaces-layer text changed;
+the space parameters in the edited signatures are as they were.

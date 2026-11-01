@@ -148,12 +148,12 @@ app. 03 §2.5 specifies `NATIVE_REDIRECT_URIS`, an exact-match allowlist with
 an opaque-origin guard, and the callback change. 03 §5.15 has the Node tests
 to add (`backend/scripts/check-native-auth.mjs`). Those two sections write
 the scheme as `tracker://`; read it as `to.atpota.tracker://` throughout
-(C-15). 03 §2.5's callback edit was written against the old
-`` `${defaultFrontendUrl}?error=…` `` lines; on `origin/main` both error
-redirects are `withError(defaultFrontendUrl, …)` (`backend/api/oauth/callback.js`),
-so build the native error redirect on `withError` and re-derive §5.15's web
-vectors from it (00 §4.7). The web's plan already asks for a backend redeploy
-for `withError`; ship S0.5 with it. Deploy with
+(C-15). On `origin/main` both of the callback's error redirects are
+`withError(defaultFrontendUrl, …)` (`backend/api/oauth/callback.js`, in
+place of the old `` `${defaultFrontendUrl}?error=…` `` lines), and 03 §2.5's
+callback edit and §5.15's web vectors are written on `withError` as it is
+there (00 §4.7). The web's plan already asks for a backend redeploy for
+`withError`; ship S0.5 with it. Deploy with
 `NATIVE_REDIRECT_URIS=to.atpota.tracker://oauth/callback` before sign-in is
 tested from the app (A4.4).
 
@@ -686,4 +686,13 @@ Things the research could not confirm without Xcode. Each spec's
     `origin/main` (`withError`, the changed `SettingsRows.jsx`).
   - The spaces and groups sections were left for a later pass: the web is
     rewriting that layer for a newer protocol alpha and Open Social groups.
+  - Verification pass (same day): this file's changes re-read against
+    `origin/main` and the specs as they now stand (the D-8, D-22 and D-23
+    entries, plan.md's "Next session" items 2 and 3, data-map §5.7,
+    `callback.js#withError`, the sign-in nonce, `nav.js#publicPageOf` and
+    `usePublicBack`, 03 §2.5 and §3.4, 00 C-15 and C-41). Corrected: "The
+    two backend changes" said 03 §2.5's callback edit was still written on
+    the old `?error=` lines and asked for §5.15's vectors to be re-derived;
+    03 now has both on `withError`, so it says that. 00 and 01 log their
+    own corrections.
   - No Swift code in `ios/` yet.

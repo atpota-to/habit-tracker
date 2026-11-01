@@ -1211,10 +1211,16 @@ composed Bluesky posts and link cards (`utils/shareText.js` re-exports
 `APP_NAME` and reads `APP_TAGLINE` as the default line), the OG card and
 share page (`api/og.js`, `api/share.js`), and the PWA manifest and
 `index.html` (`vite.config.js`). `APP_NAME` is the bracketed placeholder until
-D-14 picks a name. The backend keeps its own copy (`backend/lib/config.js`'s
-`client_name: 'tracker'`), which the port does not read. On iOS every
-user-visible name, post and link card reads `AppWords` (4.17); only the bundle
-display name differs (00 §8 I-2).
+D-14 picks a name. Two copies stay apart from it: `ui/shell/Sidebar.jsx`'s
+`appName` default (`ui/` imports nothing outside itself; the shell passes it
+`APP_NAME`), and the backend's (`backend/lib/config.js`'s
+`client_name: 'tracker'`), which the port does not read. One older tagline is
+left behind too: `utils/shareBoard.js` keeps its own
+`TAGLINE = 'Track your habits and goals on the AT Protocol.'` for a board's
+link card (06 §2.18). On iOS every user-visible name, post and link card
+reads `AppWords` (4.17), a board's card taking 06's `ShareBoard.tagline` in
+place of `AppWords.tagline`; only the bundle display name differs (00 §8
+I-2).
 
 ---
 
@@ -2308,7 +2314,12 @@ display name, `$(TRACKER_DISPLAY_NAME)` (00 §8 I-2). Every screen string
 the web writes with `APP_NAME` ("What is [App name]?", the brand, a public
 page's title) and every composed post and link card (06's share text) reads
 `AppWords`, never the bundle display name, so D-14 changes the same words on
-both apps.
+both apps (a board's card ends with 06's `ShareBoard.tagline`, as the web's
+does, 3.16). The enum and its three constants are `public`, so the other
+package targets read it too: `TrackerIntents` (which depends on `TrackerKit`,
+00 §1.2) builds 21's `IntentFailure.signedOut` ("Sign in to [App name]
+first.") from `AppWords.name`. Siri's own phrases still say the bundle
+display name through `\(.applicationName)` (00 §8 I-2, 21 §16.4).
 
 ---
 
@@ -2325,7 +2336,7 @@ both apps.
 | 7 | `SHA256`, `Base32`, `TID`, `RecordKeys` | Synchronization | store writers, MCP parity |
 | 8 | `SpaceURI` (+ leak-rule helpers), `Spaces` | 1, 3 | store routing, spaces service |
 | 9 | `LocalDay` | Foundation | store writers, goals, analytics |
-| 10 | `Kinds`, `Features`, `AppWords` | 3, 4 (`AppWords`: none) | every screen and util; share text |
+| 10 | `Kinds`, `Features`, `AppWords` | 3, 4 (`AppWords`: none) | every screen and util; share text; `TrackerIntents` (21's `IntentFailure.signedOut`) |
 | 11 | `JSCollation`, `RecordOrder` | 4 | store, services |
 | 12 | `RecordBuilders` | 4, 6, 7, 9 | services, store |
 | 13 | `TrackerService`, `ProjectWriteQueue` | 12 + `Net/RepoClient` | store `load()` |
@@ -2995,6 +3006,27 @@ Changed here:
   4.17 `Model/AppWords.swift`, 5 step 10, and the `AppWordsTests` vectors in
   6.9, so screens, posts and link cards name the app as the web does (00 §8
   I-2).
+
+- Cross-file pass (same day): 21's `IntentFailure.signedOut` reads
+  `AppWords.name`, so 4.17 says the enum is `public` and read from the
+  `TrackerIntents` package, and step 10 of 5 lists it as a reader.
+- Verification pass (same day): every changed hunk re-read against
+  `origin/main` with `git show`. Confirmed: 3.15's `notEncrypted` byte for
+  byte (a script over `SPACE_COPY`: U+2019 once in `notEncrypted` and once in
+  `unsupported`, no U+2013, U+2014 or hyphen in any value); 3.16's four
+  constants byte for byte; the readers 3.16 names (`Brand.jsx`,
+  `authWords.js`, `shareText.js`, `api/og.js`, `api/share.js`,
+  `vite.config.js`, `index.html`'s `%APP_NAME%` and `%APP_DESCRIPTION%`);
+  `backend/lib/config.js`'s `client_name: 'tracker'` with its new comment;
+  `kinds.js` comment-only and `scale.js`, `tid.js`, `spaceUri.js`,
+  `trackerService.js`, `features.js`, `lexicons/` and `sql/` unchanged.
+  Corrected: 3.16 and 4.17 said every link card reads `APP_TAGLINE`; a
+  board's card keeps `shareBoard.js`'s own older `TAGLINE` (06 §2.18's
+  `ShareBoard.tagline`), so both now say so, and 3.16 names the one other
+  web copy of the name, `ui/shell/Sidebar.jsx`'s `appName` default. 00 §4.1
+  (`Model/AppWords.swift`, owner 01), 00 §4.6 (`AppWordsTests`), 06's
+  `ShareText.appName`/`.tagline` and 21's `IntentFailure.signedOut` agree
+  with 4.17.
 
 Left for the spaces pass, unchanged on purpose: 1.1's two space
 declarations, 2.9, 3.4, the rest of 3.15 (`SPACE_TYPES`, `POLICY`,

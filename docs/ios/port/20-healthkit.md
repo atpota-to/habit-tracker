@@ -1479,3 +1479,9 @@ connection actions are unchanged, and §8 names `SPACE_COPY.notEncrypted`
 without quoting it, so the wording decided under D-8 (2026-10-20) needs no
 edit here. Nothing changed in this file. Left for the spaces pass: §8 item 3
 and the space rows that copy Health figures into a space tracker.
+
+Verification pass (same day): `git diff 80b1978 origin/main` is empty for
+`lexicons/`, `sql/`, `utils/connection.js`, `utils/tid.js`, `utils/scale.js`
+and `services/connectionService.js`, and the store's connection actions
+(`connectTracker`, `syncConnectedTracker` and the rest) are untouched in
+that range; §8 cites the constant only by name. No correction.

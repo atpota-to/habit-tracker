@@ -362,7 +362,11 @@ first-run Health preset (`steps`, `sleep`, `meditated` for Meditation,
   3. `store.createTracker(…)` with `health` in the record (everyday) or with
      none and a device-local link (sensitive); the device entry and receipt
      (§9.2). Restricted or unavailable (§4.7): the tracker is created
-     without a link.
+     without a link. `createTracker` returns `RepoRecord?` (02 §3.4): nil
+     means no account is bound, and then nothing more happens (no device
+     entry, no receipt, no toast, no page to open), since the device entry
+     and the receipt are keyed by the new tracker's URI. Signed out, New
+     tracker is never reachable (11 §2.15), so this is a backstop.
   4. Toast, dismiss, open the tracker's page:
      - `{Steps} is ready. It fills in from Apple Health on this iPhone.`
      - copying: `{Steps} is ready. Its figures from Apple Health are copied in each day.`
@@ -2156,5 +2160,15 @@ sources §1 and §3 lean on still hold: the feeds and `loadUserFeed` filter on
 the entry's `visibility = 'public'` and drop `backfill`, `TEMPLATE_KEYS`
 still carries no `health`, and `utils/leveling.js` keeps its XP weights (its
 badge stats now read `state.now`; auto entries still score, backfill none).
-Left for the spaces pass: the copy into a private space (§1's table, §4.2,
-§5's privacy note rows, §9.5, the space rows of §7 and §11).
+Cross-file pass (same day): §3.2's Create step 3 unwraps
+`createTracker`'s `RepoRecord?` (02 §3.4: nil with no account); §2.4
+needed nothing more. Left for the spaces pass: the copy into a private
+space (§1's table, §4.2, §5's privacy note rows, §9.5, the space rows of §7
+and §11).
+
+Verification pass (same day): `SPACE_COPY.notEncrypted` on `origin/main`
+is the sentence §2.4 quotes (U+2019, no dash); `feedService.js` still
+filters on `visibility = 'public'` and drops `backfill`; `TEMPLATE_KEYS`
+carries no `health`; `leveling.js` changed only in comments and the
+optional `now`. Corrected one contradiction in the entry above (§2.4's
+caveat said both replaced and "already gone").
