@@ -13,6 +13,7 @@ import { ownBlockRead, useOwnRecords } from './useOwnRecords.js'
 import { unlike, useUnliked } from './useUnliked.js'
 import { canEngage, needsOwnerEdge, needsViewerEdge, engagementBlockedReason, likeCountWithLocal, FOLLOWS_UNKNOWN } from '../utils/engagement.js'
 import { isSpaceUri } from '../utils/spaceUri.js'
+import { spaceEngageWords } from '../utils/friendsFeed.js'
 
 // Your own replies, held for the session until the AppView indexes them
 // (postComment keeps nothing in the store; data-map §2.15). Keyed by the
@@ -29,7 +30,6 @@ function keepReply(viewerDid, uri, row) {
 }
 
 const LIMITED = 'Responses are limited here.'
-const IN_SPACE = 'Likes and replies aren’t available in a private space yet.'
 const RUNNING = 'Still running. It files when you stop the clock.'
 const BLOCKED = 'You blocked this account, so you can’t like or reply.'
 
@@ -168,7 +168,7 @@ export function useThread(uri, item) {
     : live
       ? RUNNING
       : inSpace
-        ? IN_SPACE
+        ? spaceEngageWords(uri)
         : blockedOwner
           ? BLOCKED
           : !known

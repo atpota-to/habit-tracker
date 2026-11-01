@@ -308,9 +308,9 @@ accessibility tree).
                      comma-separated words, read ahead as --clock is: invitee | refused |
                      lookup-off | partial | unheard | clock | empty | returning |
                      unreachable | unreachable-entries | capped | unconfirmed | queued |
-                     timeout | budget | cut | gone | idle | opened | own-challenge, and
-                     at most one gate: not-granted | signin-refused | wildcard | pds-off |
-                     scope
+                     timeout | budget | cut | gone | idle | opened | own-challenge |
+                     unlisted, and at most one gate: not-granted | signin-refused |
+                     wildcard | pds-off | scope
 --groups <mode>      the group host misbehaving, with --spaces (below): error (it answers
                      503 to everything) | hold (no /groups/host answer before the shot) |
                      truncated (more of your groups than the backend reads) | slow (every
@@ -665,8 +665,13 @@ group host, as the backend and the data layer call them:
   the data goes: a public record (`com.atproto.repo.createRecord` or
   `putRecord`) naming a space, as a field, or in a post's link to a group's
   page or to a record in a space (the leak rule, `utils/spaceUri.js#sameRepo`); a record in one space naming one
-  in another; writing into an Open Social group its admins opened to anyone
-  (Commons gardeners); a Join (`to.atpota.tracker.membership`) into a group
+  in another; making a tracker or a challenge in an Open Social group its
+  admins opened to anyone (Commons gardeners), which is never offered as a
+  place for new data (logging to, editing or deleting what you already keep
+  there is no failure: the host lets a member write in their own name
+  whoever may read, `writableBy` not `readableBy`, as the alpha does a
+  memberspace with `publicRead`, and the tracker's page says anyone can read
+  it); a Join (`to.atpota.tracker.membership`) into a group
   you made; a write into a group closed to you (one whose owner hasn't added
   you or took you off, deleted, switched off, left, or without the app
   added), which the alpha takes locally and its authority drops.
@@ -791,7 +796,7 @@ opens a group's page, `/friends/groups?group=<space uri>` (its file is
 | **Tidepool swimmers** | Open Social, `tidepool.opensocial.fyi` (`…preview7group7tidepool`), its site `https://tidepool.example` | not added; you're an admin, so you may add it: `--click "Add [App name] to this group"` and the page turns to added. Its index lists another app's space, never taken for this one | `group:"Tidepool swimmers"` |
 | **Lantern hikers** | Open Social, `lantern-hikers.opensocial.fyi` (`…preview7group7lantern`) | not added; you're a member without `space.create` (createSpace says `forbidden`) | `group:"Lantern hikers"` |
 | **Quarry climbers** | Open Social, `quarry.opensocial.fyi` (`…preview7group7quarry`) | stuck: the host has the space, its index doesn't list it; this device remembers trying (adding again is `stuck` too) | `group:"Quarry climbers"` |
-| **Commons gardeners** | Open Social, `commons-garden.opensocial.fyi` (`…preview7group7commons`) | added, open to anyone (`readableBy` has `public`): not offered for private data | `group:"Commons gardeners"` |
+| **Commons gardeners** | Open Social, `commons-garden.opensocial.fyi` (`…preview7group7commons`) | added, open to anyone (`readableBy` has `public`): never offered as a place for new data | `group:"Commons gardeners"` |
 | **Sunday swim** (`invitee`) | made in the app by Imani, `at://did:plc:preview7member7imani/space/to.atpota.tracker.group/<tid>` | lists you as a member (her published member records), you haven't joined, so your PDS doesn't list it: the page asks first (Open it), then reads as an invitee; Join writes your `to.atpota.tracker.membership` record and lists it; the challenge **Swim 20 km** (Imani, Rowan) | `group:"Sunday swim"` |
 | **Hill repeats** (`refused`) | made in the app by Imani | she took you off: its read is refused `not-member`; your **Hill repeats** tracker and three days are still in your repo there (Delete what I wrote clears them) | `group:"Hill repeats"`, `space:"Hill repeats"` |
 | **Harbour rowers** (`refused`) | Open Social, `harbour-rowers.opensocial.fyi` (`…preview7group7harbour`) | you left it on its site: the host doesn't list you or show you its roster, its read is refused `not-member`; your **Rowing** tracker and three days are still there | `group:"Harbour rowers"`, `space:Rowing` |
@@ -899,15 +904,32 @@ The words (`--spaces <words>`, comma-separated, in any order; a bare
   **Seed swaps** (a count of packets) and two days, written while it was
   members only; your PDS lists the space, so the store reads it: its page
   and its Trackers row say open to anyone (`space:"Seed swaps"`,
-  `/trackers`). Both still offer a log, and any write into it is a failure
-  of the run (the app keeps no private data in an open group), so shoot it
-  without logging.
+  `/trackers`). Both offer a log, and a log lands (`--click "Add 1 to Seed
+  swaps"`): a member with write is still a writer however the group reads
+  (the host's `writableBy`; the alpha's `publicRead` changes who reads, not
+  who writes), and the page says anyone can read it. Only making something
+  new there (a tracker or a challenge, which the app never offers) is a
+  failure of the run.
 - `own-challenge` (with `refused`): Track club also holds **Lap ladder**, a
   challenge you made there before Rowan deleted the group, running until
   three weeks after `now`, which you never joined. The store reads it from
   your own repo, so its page opens (`space:"Lap ladder"`) and offers Join;
   joining, with Track laps or a new tracker, is refused by the store (the
   group is closed) with its one toast, and nothing is written.
+- `unlisted`: your PDS answers 502 (`UpstreamFailure`) to
+  `com.atproto.space.listSpaces` for both group types (your private space
+  still lists), and this device has no spaces cache (`spacesDeviceStorage`
+  removes it), so nothing says which groups are yours: spaceStore's
+  `ownListing` is `error` and the store reads none of them. One of your
+  trackers in a group (`space:"Crew km"`) says **This tracker didn't load**
+  with Try again (it lists them again), never that it is gone. Groups
+  (`/friends/groups`) shows the group host's groups as rows when the lookup
+  is on, and says nothing of yours missing (a known gap); with `lookup-off`
+  too there is no row, and Private groups says **Couldn't load your
+  groups.** with Try again. A read word: a returning device's seeds are made
+  without it, and a returning device (`returning,unlisted`, or a word that
+  needs `returning`) keeps its spaces cache, as under a gate: it knows your
+  groups from before, and only this launch's listing fails.
 
 And at most one gate, what the sign-in or the PDS says (the Private spaces
 setting's reasons; with a gate that shuts spaces, no spaces cache is seeded):
@@ -953,6 +975,9 @@ node scripts/preview/shoot.mjs --spaces cut "space-entry:Rowan/Crew km" "group:M
 node scripts/preview/shoot.mjs --spaces gone "space-entry:Rowan/Crew km"
 node scripts/preview/shoot.mjs --spaces idle "space:Crew 400 km" "space:Steady 10" "group:Morning run crew"
 node scripts/preview/shoot.mjs --spaces opened "space:Seed swaps" /trackers --full
+node scripts/preview/shoot.mjs --spaces opened "space:Seed swaps" --click "Add 1 to Seed swaps" --tag logged
+node scripts/preview/shoot.mjs --spaces unlisted "space:Crew km" /friends/groups
+node scripts/preview/shoot.mjs --spaces unlisted,lookup-off /friends/groups /settings/spaces
 node scripts/preview/shoot.mjs --spaces refused,own-challenge "space:Lap ladder" --click Join --click "A new tracker for this" --click "nth:1:Join" --tag copy
 ```
 

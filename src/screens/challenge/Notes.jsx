@@ -17,6 +17,10 @@
 //   - A read that didn't come back says so over the notes it has, with Try
 //     again (screens/friends/ReadFailed.jsx), never as a challenge nobody
 //     left a note on: the card stays even for someone who can't post.
+//   - In a group closed to you (`closed`, the page's spaceStore
+//     #isSpaceClosed, or the read's own refusal), a read that didn't come
+//     back says why (spacesView#closedGroupWords), a definite no: no Try
+//     again, and no note field (the store would refuse the note).
 //   - While the first read is on its way, a note's place (an avatar and a
 //     line, as the thread's replies have) holds the field where it lands.
 //
@@ -34,21 +38,27 @@ import { useSync } from '../../state/syncStore.js'
 import { useProfiles } from '../../hooks/useProfiles.js'
 import { useChallengeNotes } from '../../hooks/useChallengeNotes.js'
 import { noteAuthor, notesPrivacy } from '../../utils/groupsNotes.js'
+import { closedGroupWords } from '../../utils/spacesView.js'
+import { CLOSED_SPACE_CODES } from '../../constants/spaces.js'
 import ReadFailed from '../friends/ReadFailed.jsx'
 import s from './Challenge.module.css'
 
-export default function Notes({ challenge, canPost = false, readOnlyLine = '', desk = false }) {
+export default function Notes({ challenge, canPost = false, readOnlyLine = '', closed = null, desk = false }) {
   const { online } = useSync()
   const v = challenge?.value || {}
   const space = !!spaceOf(challenge)
-  const { notes, loading, busy, post, failed, retry, retrying } = useChallengeNotes(challenge)
+  const { notes, loading, busy, post, failed, refused, retry, retrying } = useChallengeNotes(challenge)
+  // A group closed to you: the read's own refusal, or what the page's spaces
+  // store says of the group (a refused board read, the cache), once this
+  // read didn't come back. Its words, not "couldn't load".
+  const shut = space && failed ? (CLOSED_SPACE_CODES.has(refused) ? refused : closed) || null : null
   const profiles = useProfiles([...new Set(notes.filter((n) => !n.mine && n.did).map((n) => n.did))])
   const byDid = new Map((profiles || []).map((p) => [p.did, p]))
   const [value, setValue] = useState('')
   const box = useRef(null)
   const { session } = useAuth()
   const signedOut = useSignedOut()
-  const poster = canPost && !signedOut
+  const poster = canPost && !signedOut && !shut
   // Yours reads "You", with your own initials on the avatar.
   const myInitials = initialsOf(session?.displayName || session?.handle || '')
   const mod = useModeration()
@@ -72,7 +82,9 @@ export default function Notes({ challenge, canPost = false, readOnlyLine = '', d
   }
   const privacy = notesPrivacy(v, { space })
   const waits = online === false ? 'Yours goes when you’re back online.' : ''
-  const trouble = failed ? (
+  const trouble = shut ? (
+    <p className={s.note}>{closedGroupWords(shut)}</p>
+  ) : failed ? (
     <ReadFailed onRetry={retry} busy={retrying} offline="The notes load when you’re back online." className={s.notesFailed}>
       Couldn’t load the notes.
     </ReadFailed>
@@ -99,7 +111,7 @@ export default function Notes({ challenge, canPost = false, readOnlyLine = '', d
     <div className={s.notes}>
       {trouble}
       <FeedReplies readOnly replies={rows} />
-      {readOnlyLine && !signedOut && <p className={s.note}>{readOnlyLine}</p>}
+      {readOnlyLine && !signedOut && !shut && <p className={s.note}>{readOnlyLine}</p>}
     </div>
   )
   return (

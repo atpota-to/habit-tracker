@@ -253,6 +253,21 @@ export function groupRefusedWords(code) {
 }
 
 /**
+ * The one line where a read of a group closed to you would be (a
+ * challenge's standings, its notes), by the closed code
+ * (spaceStore#isSpaceClosed, constants/spaces.js#CLOSED_SPACE_CODES):
+ * groupRefusedWords, and for the two codes it leaves out, why this app
+ * can't open it. A definite no, so nothing beside it says to try again.
+ * '' for a code that doesn't close a group.
+ */
+export function closedGroupWords(code) {
+  if (!CLOSED_SPACE_CODES.has(code)) return ''
+  if (code === 'app-refused') return `This group doesn’t let ${APP_NAME} open it.`
+  if (code === 'version') return `This group is on a server ${APP_NAME} can’t read yet.`
+  return groupRefusedWords(code) || 'This group can’t be opened here.'
+}
+
+/**
  * A group on a group host that this app isn't in yet, for its page:
  * `{ line, action? }`. Stuck (the host made it but the group doesn't list
  * it): what happened and who can fix it, no action. Not added, and you may
@@ -866,13 +881,20 @@ export function boardLine(ranked, v, { partial = false } = {}) {
   return together ? `${together}. ${what}` : what
 }
 
+// The opening every line about a read across a group's members that came
+// back in part shares. True of every way one does: a member's server didn't
+// answer (partial, timeout), the read ran out of room for someone (budget),
+// or the group lists more writers than one read takes (cut), so it never
+// says a server failed when none did.
+const PARTIAL_OPENING = 'Not every member could be read'
+
 /**
- * The one line under a group board some members' servers didn't answer for
- * (a group's page and a challenge's, the same words): someone may be
- * missing, and no place is given until they answer.
+ * The one line under a group board read in part (a group's page and a
+ * challenge's, the same words): someone may be missing, and no place is
+ * given until everyone can be read.
  */
 export function partialBoardWords() {
-  return 'Some members’ servers didn’t answer, so someone may be missing. Places show once they do.'
+  return `${PARTIAL_OPENING}, so someone may be missing. Places show once they can be.`
 }
 
 /**
@@ -882,15 +904,15 @@ export function partialBoardWords() {
  * someone may be missing. Try again sits beside it.
  */
 export function partialMembersWords() {
-  return 'Some servers didn’t answer, so someone may be missing.'
+  return `${PARTIAL_OPENING}, so someone may be missing.`
 }
 
 /**
- * A group's challenges list when its read came back in part with none in it
- * (a member's server didn't answer): never "Nothing running yet".
+ * A group's challenges list when its read came back in part (with none in
+ * it, never "Nothing running yet").
  */
 export function partialChallengesWords() {
-  return 'Some members’ servers didn’t answer, so a challenge may be missing.'
+  return `${PARTIAL_OPENING}, so a challenge may be missing.`
 }
 
 /**
@@ -901,7 +923,7 @@ export function partialChallengesWords() {
  */
 export function partialGroupPageWords({ list = false, boards = false } = {}) {
   if (!list || !boards) return null
-  return 'Some members’ servers didn’t answer, so a challenge or someone’s figures may be missing. Places show once they do.'
+  return `${PARTIAL_OPENING}, so a challenge or someone’s figures may be missing. Places show once they can be.`
 }
 
 /**

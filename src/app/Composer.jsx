@@ -55,6 +55,7 @@ import {
   notNowWords,
   offProfileName,
   overWords,
+  spaceRefusedToast,
 } from '../utils/shareCompose.js'
 import { getOverlays, setOverlayBusy } from './overlays.js'
 import s from './Composer.module.css'
@@ -96,7 +97,8 @@ export default function Composer({ open, payload, onClose }) {
   useEffect(() => {
     if (!refused || told.current) return
     told.current = true
-    if (namesSpace(payload)) pushToast('That’s in a private space, so it isn’t posted to Bluesky.')
+    const why = spaceRefusedToast(payload)
+    if (why) pushToast(why)
     onClose?.()
     // Once, on open.
     // eslint-disable-next-line react-hooks/exhaustive-deps

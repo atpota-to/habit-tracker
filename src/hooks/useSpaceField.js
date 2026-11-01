@@ -1,10 +1,13 @@
 // One read of a group's challenge field for every board that asks at once
 // (plan P6.10). A group page draws a board per challenge, and every board of
-// the same substrate needs the same thing: each member's participant
-// records, entries and trackers of that substrate in the space
-// (spaceService#loadSpaceChallengeField, the BFF's POST /spaces/read, which
-// lists every record per member). Without this, a group with a challenge a
-// month fires one identical, heavy read per row on every open.
+// the same substrate needs the same thing (spaceService
+// #loadSpaceChallengeField, two reads through the BFF's POST /spaces/read):
+// first every member's participant records, one read shared by the boards
+// of every substrate (spaceService#readParticipants, in the same 400 ms
+// window as this one), then the entries and trackers of that substrate from
+// only the members who count with a tracker of their own. Without this, a
+// group with a challenge a month fires one identical second read per row on
+// every open.
 //
 //   loadSpaceFieldShared(oauthClient, space, substrate) → the same promise
 //   for every caller asking for (space, substrate) within SHARE_MS of the

@@ -31,7 +31,7 @@ import { formatNum } from './format.js'
 import { formatDurationPadded } from './duration.js'
 import { dayKey, parseDayKey } from './dates.js'
 import { fromStored, toStored } from './scale.js'
-import { CHALLENGE_SUBSTRATES, compatibleTrackers, templateFromTracker } from './challenge.js'
+import { CHALLENGE_SUBSTRATES, compatibleTrackers, goalAggregation, templateFromTracker } from './challenge.js'
 import { groupKindOf, parseSpaceUri, spaceOfUri } from './spaceUri.js'
 
 /* ==========================================================================
@@ -517,6 +517,12 @@ export function eyebrowFor({ space = false, open = false, visibility, count = nu
   return count ? `${what} · ${peopleWords(count)}` : what
 }
 
+// What each person's figure on a board is, as the goal scores it: a reach
+// goal's aggregation as goals.js reads it (challenge.js#goalAggregation: one
+// with none is the latest reading, a list or game reach or a count always a
+// sum), else the goal's own word.
+const figureOf = (v) => (v?.goal?.type === 'reach' ? goalAggregation(v.goal, v.substrate) : v?.goal?.aggregation || null)
+
 /**
  * The note under a board: "Totals in km, from each person's tracker for this
  * challenge." `days`: the board counts the days logged (the AppView's board
@@ -527,7 +533,8 @@ export function eyebrowFor({ space = false, open = false, visibility, count = nu
 export function boardNote(v, { days = false } = {}) {
   const g = v?.goal
   const u = unitOf(v)
-  const figures = g?.aggregation === 'mean' ? 'Averages' : g?.aggregation === 'latest' ? 'Latest figures' : 'Totals'
+  const agg = figureOf(v)
+  const figures = agg === 'mean' ? 'Averages' : agg === 'latest' ? 'Latest figures' : 'Totals'
   const what =
     v?.substrate === 'project'
       ? 'Steps done'
@@ -549,9 +556,15 @@ export function boardNote(v, { days = false } = {}) {
    A group's combined total (decision D-9: no shared target)
    ========================================================================== */
 
-/** "361 km together", "12h 40m together", "48 entries together"; '' when it can't be summed. */
+/**
+ * "361 km together", "12h 40m together", "48 entries together"; '' when it
+ * can't be summed: a streak, a range, a project's steps, and a figure that
+ * isn't a total (an average, or the latest weigh-in: two people's latest
+ * weights added up are no figure of anything).
+ */
 export function togetherWords(rows, v) {
-  if (!v || v.goal?.type === 'streak' || v.goal?.type === 'range' || v.goal?.aggregation === 'mean' || v.substrate === 'project') return ''
+  const agg = figureOf(v)
+  if (!v || v.goal?.type === 'streak' || v.goal?.type === 'range' || agg === 'mean' || agg === 'latest' || v.substrate === 'project') return ''
   const vals = (rows || []).map((r) => num(r.status?.current ?? r.current)).filter((n) => n != null)
   if (!vals.length) return ''
   const sum = vals.reduce((a, b) => a + b, 0)
@@ -603,6 +616,23 @@ export function groupChoices(groups = []) {
     seen.set(l, n)
     return { value: g.uri, label: `${l} (${n})` }
   })
+}
+
+/**
+ * A row on Your challenges for one you joined whose record isn't here, by
+ * useChallengeList's `state`: `{ title, subtitle }`. 'missing': gone (open
+ * it to take it off your list); 'confirm': in a group that isn't one of
+ * yours yet, so nothing was read (its page asks Open it first,
+ * spaceStore#spaceLinkState), never that a host didn't answer; else not
+ * reachable just now (open it to try again, or offline, to remove it).
+ */
+export function unreadChallengeWords(state, { online = true } = {}) {
+  if (state === 'missing') return { title: 'A challenge that’s gone', subtitle: 'It was deleted. Open it to take it off your list.' }
+  if (state === 'confirm') return { title: 'A challenge you joined', subtitle: 'It’s in a group you haven’t opened here yet. Open it to see it.' }
+  return {
+    title: 'A challenge you joined',
+    subtitle: online ? 'Its host didn’t answer. Open it to try again or remove it.' : 'It needs a connection to load. Open it to remove it.',
+  }
 }
 
 /** D12's group row: "3 members · 361 km together". */

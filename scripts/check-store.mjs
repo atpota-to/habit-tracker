@@ -80,6 +80,10 @@
  *     AppNotAuthorized, a refusal's own) marks the group with it, asking the
  *     backend nothing (closedcode-1, D6); a public tracker missing after a
  *     whole public read is gone, however a space read went (clock-7, D3)
+ *   - wave 6b: a refusal about a record in a group calls it a private
+ *     group, never a space, and one in your private space still a space
+ *     (spacewords-1, E2); a private project's link refusal names its own
+ *     place (spacewords-2)
  *
  *   node scripts/check-store.mjs     → exits 0, prints a line per group
  */
@@ -2626,6 +2630,102 @@ await group('clock-8: a public tracker missing after its own collection read who
     else ok(forP.length === 1 && forP[0].visibility === 'unlisted' && forP[0].startedAt === gStart, `the time listing failing: the session is written from the clock's fields, unlisted (${forP.length}, ${forP[0]?.visibility})`)
     S.resetTrackers()
   }
+})
+
+// spacewords-1 (E2): a refusal about a record in a group calls it a private
+// group, never a space; one in your private space still says space.
+await group('spacewords-1: the store’s refusals call a group a group, and a space a space (E2)', async () => {
+  const S = await freshStore()
+  const pds = makePds()
+  pds.col(C.number).set('3lbtrk000001a', { $type: C.number, name: 'Run', inputMethod: 'value', visibility: 'public', createdAt: T0, updatedAt: T0 })
+  S.initTrackers(pds.agent, DID, 'me.test')
+  await sleep(500)
+  const G = `at://did:plc:rowan/space/${SPACE_TYPES.group}/3kwords`
+  const H = `at://did:plc:club/space/${SPACE_TYPES.hostedGroup}/self`
+  const groupTracker = `${G}/did:plc:rowan/${C.number}/3lbgrp00001a`
+  const hostedTracker = `${H}/did:plc:rowan/${C.number}/3lbhst00001a`
+  const myTracker = `${PERSONAL_HOME}/${DID}/${C.number}/3lbmine0001a`
+  const toast = async (fn) => {
+    globalThis.__toasts.length = 0
+    await fn()
+    return said().join(' | ')
+  }
+  const got = {
+    likeGroup: await toast(() => S.likeSubject({ subjectUri: `${G}/did:plc:rowan/${C.entry}/3lbent00001a`, subjectDid: 'did:plc:rowan', subjectCollection: C.entry })),
+    likeHosted: await toast(() => S.likeSubject({ subjectUri: `${H}/did:plc:rowan/${C.entry}/3lbent00002a`, subjectDid: 'did:plc:rowan', subjectCollection: C.entry })),
+    likeMine: await toast(() => S.likeSubject({ subjectUri: `${PERSONAL_HOME}/${DID}/${C.entry}/3lbent00003a`, subjectDid: DID, subjectCollection: C.entry })),
+    commentMine: await toast(() => S.postComment({ subjectUri: `${PERSONAL_HOME}/${DID}/${C.entry}/3lbent00003a`, subjectDid: DID, subjectCollection: C.entry, text: 'Hi' })),
+    widgetGroup: await toast(() => S.createWidget(`at://${DID}/${C.dashboard}/3lbdash0001a`, { tracker: groupTracker, type: 'stat' })),
+    widgetMine: await toast(() => S.createWidget(`at://${DID}/${C.dashboard}/3lbdash0001a`, { tracker: myTracker, type: 'stat' })),
+    folderGroup: await toast(() => S.createFolder({ name: 'Mixed', members: [`at://${DID}/${C.number}/3lbtrk000001a`, groupTracker] })),
+    folderMine: await toast(() => S.createFolder({ name: 'Mine', members: [myTracker] })),
+    checkinGroup: await toast(() => S.createCheckin({ name: 'Crew', trackers: [hostedTracker] })),
+    checkinMine: await toast(() => S.createCheckin({ name: 'Me', trackers: [myTracker] })),
+    checkinBoth: await toast(() => S.createCheckin({ name: 'Both', trackers: [myTracker, groupTracker] })),
+  }
+  // A project linking to a tracker in a group it isn't in.
+  pds.col(C.project).set('3lbprj000001a', { $type: C.project, name: 'Marathon', milestones: [], visibility: 'public', createdAt: T0, updatedAt: T0 })
+  await S.refresh()
+  await sleep(500)
+  const project = S.trackerByUri(`at://${DID}/${C.project}/3lbprj000001a`)
+  got.milestoneGroup = project ? await toast(() => S.addLinkedMilestone(project, { title: 'Crew km', trackerUri: groupTracker })) : 'no project'
+  // The drain's backstop: a public put naming a group record, queued before a writer refused it.
+  globalThis.__toasts.length = 0
+  await S.outbox.addOp({ key: S.outbox.opKey(DID, C.folder, '3lbleak0001a'), id: 'leak-1', did: DID, type: 'put', collection: C.folder, rkey: '3lbleak0001a', record: { $type: C.folder, name: 'Old', members: [groupTracker], createdAt: T0 }, ts: Date.now() })
+  await S.flush()
+  await sleep(300)
+  got.drained = said().join(' | ')
+  const words = {
+    likeGroup: 'Likes aren’t available in a private group yet.',
+    likeHosted: 'Likes aren’t available in a private group yet.',
+    likeMine: 'Likes aren’t available in a private space yet.',
+    commentMine: 'Replies aren’t available in a private space yet.',
+    widgetGroup: 'Trackers in a private group can’t be added to a dashboard yet.',
+    widgetMine: 'Trackers in a private space can’t be added to a dashboard yet.',
+    folderGroup: 'A tracker in a private group can only be in a folder in the same group.',
+    folderMine: 'A tracker in a private space can only be in a folder in the same space.',
+    checkinGroup: 'Trackers in a private group can’t be in a check-in.',
+    checkinMine: 'Trackers in a private space can’t be in a check-in.',
+    checkinBoth: 'Trackers in a private space or a private group can’t be in a check-in.',
+    milestoneGroup: 'A project can only link to a private tracker kept in the same group.',
+    drained: 'A change that would have made something in a private group public wasn’t saved.',
+  }
+  for (const [k, w] of Object.entries(words)) ok(got[k] === w, `${k}: “${w}” (said “${got[k]}”)`)
+  ok(!pds.col(C.folder).has('3lbleak0001a'), 'the leaking put never went up')
+  S.resetTrackers()
+})
+
+// spacewords-2 (verify:fe-data6b, E2): a private project's link refusal names
+// the project's own place ("the same group" for a project in a group), never
+// a group called a space because the tracker it pointed at was in a space.
+await group('spacewords-2: a project in a group refusing a link says the same group, never the same space (E2)', async () => {
+  const S = await freshStore()
+  const pds = makePds()
+  S.initTrackers(pds.agent, DID, 'me.test')
+  await sleep(500)
+  const G = `at://did:plc:rowan/space/${SPACE_TYPES.group}/3kwords2`
+  const project = (home, rkey) => ({ uri: `${home}/${DID}/${C.project}/${rkey}`, space: home, value: { $type: C.project, name: 'Plan', milestones: [], createdAt: T0, updatedAt: T0 } })
+  const inGroup = project(G, '3lbgprj0001a')
+  const inMine = project(PERSONAL_HOME, '3lbpprj0001a')
+  const myTracker = `${PERSONAL_HOME}/${DID}/${C.number}/3lbmine0002a`
+  const groupTracker = `${G}/did:plc:rowan/${C.number}/3lbgrp00002a`
+  const toast = async (fn) => {
+    globalThis.__toasts.length = 0
+    await fn()
+    return said().join(' | ')
+  }
+  const got = {
+    groupToMine: await toast(() => S.addLinkedMilestone(inGroup, { title: 'Mine', trackerUri: myTracker })),
+    groupRelink: await toast(() => S.relinkMilestone(inGroup, 'm1', myTracker)),
+    mineToGroup: await toast(() => S.addLinkedMilestone(inMine, { title: 'Crew', trackerUri: groupTracker })),
+  }
+  const words = {
+    groupToMine: 'A project can only link to a private tracker kept in the same group.',
+    groupRelink: 'A project can only link to a private tracker kept in the same group.',
+    mineToGroup: 'A project can only link to a private tracker kept in the same space.',
+  }
+  for (const [k, w] of Object.entries(words)) ok(got[k] === w, `${k}: “${w}” (said “${got[k]}”)`)
+  S.resetTrackers()
 })
 
 await group('copy: no em dash in anything the store said', async () => {

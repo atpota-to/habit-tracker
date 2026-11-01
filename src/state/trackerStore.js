@@ -2221,7 +2221,8 @@ async function _drainOutbox() {
   _waitingSpaces.clear()
   setSync({ pending: pendingCount(ops.length), ...heldSync(), syncing: ops.length > _heldSpaceOps.size, online: true })
   let reload = false
-  let leaked = false
+  // The space URIs the puts this pass dropped under the leak rule named.
+  const leaked = []
   // The puts this pass threw away: a refused tracker's uri, else null.
   const dropped = []
   // What this pass threw away (sayDropped; less what a screen has claimed
@@ -2230,7 +2231,7 @@ async function _drainOutbox() {
   const settle = () => {
     const said = dropped.filter((uri) => !uri || !_claimed.has(uri))
     sayDropped(said.length, said.filter(Boolean))
-    if (leaked) pushToast('A change that would have made private space data public wasn’t saved.', 'error')
+    if (leaked.length) pushToast(leakWords('drained', leaked), 'error')
     if (reload) load()
   }
   // Each lane stops at its first op that fails for now; the other goes on.
@@ -2294,7 +2295,8 @@ async function _drainOutbox() {
       await outbox.deleteOpIf(op.key, op).catch(() => {})
       journalFlushed(op, true)
       repoMoved()
-      reload = leaked = true
+      reload = true
+      leaked.push(...spaceUrisIn(op.record))
       continue
     }
     // When a space put went out (afterSpacePut), whether it answered or not.
@@ -2484,6 +2486,13 @@ function namesSpace(v, depth = 0) {
   if (!v || typeof v !== 'object' || depth > 16) return false
   return Object.values(v).some((x) => namesSpace(x, depth + 1))
 }
+// The strings in a record that name a space, as namesSpace finds them.
+function spaceUrisIn(v, out = [], depth = 0) {
+  if (typeof v === 'string') {
+    if (isSpaceUri(v)) out.push(v)
+  } else if (v && typeof v === 'object' && depth <= 16) for (const x of Object.values(v)) spaceUrisIn(x, out, depth + 1)
+  return out
+}
 
 /** May a record kept in `dest` (a space URI, or null for public) store `uri`? */
 export function canReference(dest, uri) {
@@ -2491,15 +2500,30 @@ export function canReference(dest, uri) {
   return !target || target === (dest || null)
 }
 
-// The one-line reasons a write is refused under the leak rule.
-const LEAK_REFUSED = {
-  folder: 'A tracker in a private space can only be in a folder in the same space.',
-  widget: 'Trackers in a private space can’t be added to a dashboard yet.',
-  milestone: 'A project can only link to a private tracker kept in the same space.',
-  challenge: 'Only a tracker kept in the same place as the challenge can join it.',
-  like: 'Likes aren’t available in a private space yet.',
-  comment: 'Replies aren’t available in a private space yet.',
+// Where the private records `uris` name are, in the screens' words: a group
+// (either kind) is a private group, never a space (spec §7); your own, or a
+// space of a type this build doesn't know, a private space.
+function privatePlace(uris) {
+  const spaces = (Array.isArray(uris) ? uris : [uris]).map((u) => (typeof u === 'string' ? spaceOfUri(u) : null)).filter(Boolean)
+  const groups = spaces.filter((sp) => groupKindOf(sp)).length
+  if (!groups) return { place: 'a private space', noun: 'space' }
+  if (groups === spaces.length) return { place: 'a private group', noun: 'group' }
+  return { place: 'a private space or a private group', noun: 'space or group' }
 }
+
+// The one-line reasons a write is refused under the leak rule, worded by
+// where the private record is (leakWords).
+const LEAK_REFUSED = {
+  folder: ({ place, noun }) => `A tracker in ${place} can only be in a folder in the same ${noun}.`,
+  widget: ({ place }) => `Trackers in ${place} can’t be added to a dashboard yet.`,
+  milestone: ({ noun }) => `A project can only link to a private tracker kept in the same ${noun}.`,
+  challenge: () => 'Only a tracker kept in the same place as the challenge can join it.',
+  like: ({ place }) => `Likes aren’t available in ${place} yet.`,
+  comment: ({ place }) => `Replies aren’t available in ${place} yet.`,
+  checkin: ({ place }) => `Trackers in ${place} can’t be in a check-in.`,
+  drained: ({ place }) => `A change that would have made something in ${place} public wasn’t saved.`,
+}
+const leakWords = (kind, uris = []) => LEAK_REFUSED[kind](privatePlace(uris))
 
 /** The space a tracker lives in, or null for the public repo. */
 export function spaceOf(tracker) {
@@ -4146,7 +4170,9 @@ function putProject(tracker, milestones) {
 }
 function refuseLink(project, trackerUri) {
   if (canReference(spaceOf(project), trackerUri)) return false
-  pushToast(LEAK_REFUSED.milestone, 'error')
+  // "The same group" is the project's own place when it is private; a public
+  // project's, the tracker's.
+  pushToast(leakWords('milestone', spaceOf(project) || trackerUri), 'error')
   return true
 }
 // Toggle a MANUAL milestone's completion. Refuses LINKED rows — their completion
@@ -4530,7 +4556,7 @@ export async function deleteTracker(tracker) {
 function reachableMembers(members, space) {
   const list = Array.isArray(members) ? members : []
   const kept = list.filter((u) => typeof u === 'string' && canReference(space, u))
-  if (kept.length < list.length) pushToast(LEAK_REFUSED.folder, 'error')
+  if (kept.length < list.length) pushToast(leakWords('folder', list.filter((u) => !kept.includes(u))), 'error')
   return kept
 }
 
@@ -4670,7 +4696,7 @@ export async function joinChallenge({ challengeUri, trackerUri, substrate, joine
   // challenge does: a space tracker bound to a public challenge would publish
   // the space, and one from another space would show it to the group.
   if ((spaceOfUri(trackerUri) || null) !== (space || null)) {
-    pushToast(LEAK_REFUSED.challenge, 'error')
+    pushToast(leakWords('challenge'), 'error')
     return null
   }
   const rkey = await deterministicRkey(`${did}|${challengeUri}`)
@@ -4765,7 +4791,7 @@ export async function postComment({ subjectUri, subjectDid, subjectCollection, t
   const collection = svc.TRACKER_COLLECTIONS.comment
   const space = spaceOfUri(subjectUri)
   if (space && !spaceAcceptsCollection(parseSpaceUri(space)?.type, collection)) {
-    pushToast(LEAK_REFUSED.comment, 'error')
+    pushToast(leakWords('comment', subjectUri), 'error')
     return null
   }
   if (refuseClosedGroup(space)) return null
@@ -4831,7 +4857,7 @@ export async function likeSubject({ subjectUri, subjectDid, subjectCollection })
   if (noAccount()) return { ok: false }
   if (!subjectUri) return { ok: false }
   if (isSpaceUri(subjectUri)) {
-    pushToast(LEAK_REFUSED.like, 'error')
+    pushToast(leakWords('like', subjectUri), 'error')
     return { ok: false, reason: 'space' }
   }
   if (isLiked(subjectUri)) return { ok: true }
@@ -4990,7 +5016,7 @@ export async function createWidget(dashboardUri, fields = {}) {
   // Charting private trackers needs dashboards that live in the space too;
   // until then this is refused rather than quietly leaked. See docs/SPACES.md.
   if (fields.tracker && !canReference(null, fields.tracker)) {
-    pushToast(LEAK_REFUSED.widget, 'error')
+    pushToast(leakWords('widget', fields.tracker), 'error')
     return null
   }
   const rkey = generateRkey()
@@ -5010,7 +5036,7 @@ export async function updateWidget(widget, fields = {}) {
   const collection = svc.TRACKER_COLLECTIONS.dashboardWidget
   // Same rule as createWidget: re-pointing a widget at a space tracker is refused.
   if (fields.tracker && !canReference(null, fields.tracker)) {
-    pushToast(LEAK_REFUSED.widget, 'error')
+    pushToast(leakWords('widget', fields.tracker), 'error')
     return null
   }
   const cur = currentWidget(widget.uri) || widget
@@ -5198,8 +5224,9 @@ function cleanCheckinTrackers(list) {
   return out
 }
 function refuseSpaceTrackers(list) {
-  if (!(Array.isArray(list) ? list : []).some((u) => typeof u === 'string' && spaceOfUri(u))) return false
-  pushToast('Trackers in a private space can’t be in a check-in.', 'error')
+  const inSpace = (Array.isArray(list) ? list : []).filter((u) => typeof u === 'string' && spaceOfUri(u))
+  if (!inSpace.length) return false
+  pushToast(leakWords('checkin', inSpace), 'error')
   return true
 }
 

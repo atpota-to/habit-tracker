@@ -151,7 +151,8 @@ function GroupChallenge({ challenge, myDid, now, trackers, participations, onBoa
   const yours = (part && (trackers || []).find((t) => t.uri === part.value?.tracker)) || null
   const color = challengeColor(challenge, colorTrackerFor(challenge, yours, trackers, spaceOf))
   const rows = groupBoardRows(board.ranked, v, { hrefFor: memberHref })
-  // Some members' servers didn't answer: no place, no total, only what came
+  // Not every member could be read (a server that didn't answer, a read that
+  // ran out of room or was cut): no place, no total, only what came
   // back (with nobody heard from, only that: never "Nobody has joined").
   const partial = !!board.partial
   const place = groupPlace(board.ranked, { partial })

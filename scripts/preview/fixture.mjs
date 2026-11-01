@@ -1601,15 +1601,20 @@ export const SPACE_POLICY = {
 //               for, so her figure there is none (where a sum is 0)
 //   opened      Commons gardeners (its admins opened it to anyone) holds your
 //               Seed swaps tracker and two days, written before they did
+//               (logging to it is fine; making something new there isn't)
 //   own-challenge (with refused) Track club also holds Lap ladder, a
 //               challenge you made there, still running, not joined
-export const SPACES_VARIANTS = ['invitee', 'refused', 'lookup-off', 'partial', 'unheard', 'clock', 'empty', 'returning', 'unreachable', 'unreachable-entries', 'capped', 'unconfirmed', 'queued', 'timeout', 'budget', 'cut', 'gone', 'idle', 'opened', 'own-challenge']
+//   unlisted    your PDS answers 502 to the listing of your groups (both
+//               group types; your private space still lists), and this
+//               device has no spaces cache: a launch that never learns which
+//               groups are yours (spaceStore ownListing 'error')
+export const SPACES_VARIANTS = ['invitee', 'refused', 'lookup-off', 'partial', 'unheard', 'clock', 'empty', 'returning', 'unreachable', 'unreachable-entries', 'capped', 'unconfirmed', 'queued', 'timeout', 'budget', 'cut', 'gone', 'idle', 'opened', 'own-challenge', 'unlisted']
 export const SPACES_GATES = ['not-granted', 'signin-refused', 'wildcard', 'pds-off', 'scope']
 // The words that say what this launch's reads meet, never what the device
 // last saw: a returning device's seeds (spaces.mjs#returningDeviceCache,
 // returningDeviceRecords) are made without them, and without a gate that
 // shuts spaces.
-export const SPACES_READ_WORDS = ['unreachable', 'unreachable-entries', 'capped', 'unconfirmed', 'timeout', 'budget', 'cut']
+export const SPACES_READ_WORDS = ['unreachable', 'unreachable-entries', 'capped', 'unconfirmed', 'timeout', 'budget', 'cut', 'unlisted']
 // /spaces/read's failure codes the backend names a writer with
 // (backend/lib/spaces.js#READ_FAILURE_CODES), which a word may give a
 // member here: what reads across members say of them (spaces.mjs).
@@ -2057,7 +2062,9 @@ export function buildSpaceFixture(did = PREVIEW_DID, now = new Date(), { variant
   })
   // --spaces opened: your tracker and two days there, written while it was
   // members only (your PDS lists the space, as for any space you wrote
-  // into); nothing new may go in now (spaces.mjs#checkSpaceWrite).
+  // into). Logging to it now is fine (the host takes a member's write, and
+  // its page says anyone can read it); making a new tracker or challenge
+  // there isn't (spaces.mjs#checkSpaceWrite).
   if (has('opened')) {
     const swaps = numberTrack(commonsUri, did, at(now, 27, 18), { name: 'Seed swaps', inputMethod: 'counter', unit: 'packets', scale: 0, color: 'moss' })
     logDays(commonsUri, did, swaps, [
@@ -2330,5 +2337,9 @@ export function buildSpaceFixture(did = PREVIEW_DID, now = new Date(), { variant
     // `unconfirmed`: no read of a group someone else runs is answered
     // before the shot (shoot.mjs holds them; spaces.mjs#readsOthersGroup).
     holdOthersReads: has('unconfirmed'),
+    // `unlisted`: the space types whose com.atproto.space.listSpaces your
+    // PDS answers with a 502 (the two group types), and no spaces cache on
+    // this device (spaces.mjs#spacesDeviceStorage).
+    listingFails: has('unlisted') ? [SPACE_NS.group, SPACE_NS.hostedGroup] : [],
   }
 }

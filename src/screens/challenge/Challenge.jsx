@@ -15,9 +15,10 @@
 //     people"), the name, the rule and the end, and your rank big ("3rd")
 //     with your total and the gap in ranks, not names ("4.4 km to 2nd");
 //   - Standings (hooks/useChallengeBoard): a private group's board,
-//     assembled from the members' repos (works today; one some members'
-//     servers didn't answer for lists the members heard from with no place,
-//     and the hero gives your own figure: ../groups/HeardFrom.jsx); a public challenge's
+//     assembled from the members' repos (works today; one read in part
+//     lists the members heard from with no place, and the hero gives your
+//     own figure: ../groups/HeardFrom.jsx; in a group closed to you, why,
+//     spacesView#closedGroupWords, with no Try again); a public challenge's
 //     cross-user board from the AppView once it is online, and until then
 //     your own figure with an honest note (one still to start says its
 //     standings start when it does; an empty board says nobody has logged
@@ -37,7 +38,8 @@
 //     neither is offered (Join would rewrite your place in it), and after a
 //     failed load the foot says so with Try again. "Hide my rank" is not
 //     offered: no record can say it yet;
-//   - Notes (Notes.jsx): the people in it leave notes for each other;
+//   - Notes (Notes.jsx): the people in it leave notes for each other (in a
+//     group closed to you, why they can't be read, and no note field);
 //   - Report (the one report sheet, screens/moderation/ReportSheet.jsx), from
 //     More, for a challenge someone else made,
 //     where the app has a backend to report to.
@@ -114,7 +116,7 @@ import {
 import { openBskyCompose } from '../../state/uiStore.js'
 import { dismissToast, pushToast } from '../../state/toastStore.js'
 import { useSync } from '../../state/syncStore.js'
-import { confirmSpaceLink, groupRowFor, refreshSpaces, spaceLinkState, useSpaces } from '../../state/spaceStore.js'
+import { confirmSpaceLink, groupRowFor, isSpaceClosed, refreshSpaces, spaceLinkState, useSpaces } from '../../state/spaceStore.js'
 import { TRACKER_COLLECTIONS } from '../../services/trackerService.js'
 import { SPACE_COPY } from '../../constants/spaces.js'
 import { useAuth } from '../../hooks/useAuth.js'
@@ -139,7 +141,7 @@ import { challengeInvitePayload } from '../../utils/shareText.js'
 import { levelingFromXp } from '../../utils/leveling.js'
 import { daysFmt } from '../../utils/homeModel.js'
 import { isTouchDevice } from '../../utils/device.js'
-import { heardFromRows, hostedStandingsLead, remoteSpaceWhy, spaceGate, unreadSpaceWords } from '../../utils/spacesView.js'
+import { closedGroupWords, heardFromRows, hostedStandingsLead, remoteSpaceWhy, spaceGate, unreadSpaceWords } from '../../utils/spacesView.js'
 import { groupKindOf, isSpaceUri, spaceOfUri } from '../../utils/spaceUri.js'
 import { editFields, editModel, leaveModel, othersJoined } from '../../utils/challengeEdit.js'
 import {
@@ -248,14 +250,15 @@ function Foot({ main, tracker, join, canInvite, onInvite, onJoin, retry = null, 
   )
 }
 
-function StandingsBlock({ challenge, board, retry = board.retry, peopleFailed = false, joined, tracker, trackerGone, counted, now, color, notes = false, live = false, group = null, desk }) {
+function StandingsBlock({ challenge, board, retry = board.retry, peopleFailed = false, joined, tracker, trackerGone, counted, now, color, notes = false, live = false, group = null, closed = null, desk }) {
   const v = challenge.value || {}
   const space = spaceOf(challenge)
   const days = board.measure === 'days'
   const unit = countsDays(v, board) ? '' : unitWords(v)
   const upcoming = phaseOf(v, now) === 'upcoming'
   const rows = boardRows(board.ranked, v, { days })
-  // Some members' servers didn't answer: only what came back, never a place
+  // Not every member could be read (a server that didn't answer, a read that
+  // ran out of room or was cut): only what came back, never a place
   // (with nobody heard from, only that: never "Nobody has joined"). A read
   // that failed outright says so instead.
   const partial = !!board.partial && (rows.length > 0 || !board.error)
@@ -297,19 +300,25 @@ function StandingsBlock({ challenge, board, retry = board.retry, peopleFailed = 
     // Before it starts there is nothing of yours to count yet.
     const mine = trackerGone || upcoming ? null : standingFor({ v, status: board.status, entries: tracker ? entriesFor(tracker.uri) : null, now })
     const from = tracker?.value?.name || 'your tracker'
-    const trouble = trackerGone
-      ? null
-      : space
-        ? board.error && !upcoming
-          ? failed('Couldn’t load the group’s standings.', 'The group’s standings need a connection.')
-          : null
-        : joined && !counted
-          ? null
-          : !upcoming && board.error === 'failed'
-            ? joined
-              ? failed(`Couldn’t load everyone’s standings. This is your own figure, from ${from}.`, `Everyone’s standings need a connection. This is your own figure, from ${from}.`)
-              : failed('Couldn’t load everyone’s standings.', 'Everyone’s standings need a connection.')
+    // A group closed to you (`closed`, spaceStore#isSpaceClosed: its read
+    // was refused, the group deleted or switched off…): a definite no, so
+    // why, and no Try again; never "couldn't load", whatever else holds.
+    const shut = space && board.error && closed ? <p className={s.note}>{closedGroupWords(closed)}</p> : null
+    const trouble = shut
+      ? shut
+      : trackerGone
+        ? null
+        : space
+          ? board.error && !upcoming
+            ? failed('Couldn’t load the group’s standings.', 'The group’s standings need a connection.')
             : null
+          : joined && !counted
+            ? null
+            : !upcoming && board.error === 'failed'
+              ? joined
+                ? failed(`Couldn’t load everyone’s standings. This is your own figure, from ${from}.`, `Everyone’s standings need a connection. This is your own figure, from ${from}.`)
+                : failed('Couldn’t load everyone’s standings.', 'Everyone’s standings need a connection.')
+              : null
     body = (
       <>
         {joined && mine && (
@@ -583,6 +592,10 @@ function Page({ challenge }) {
   // The group it is in, as your list has it (a group host's says who can read it).
   const sp = useSpaces()
   const groupRow = space ? groupRowFor(space, sp) : null
+  // A group closed to you (a read refused, the group deleted or switched
+  // off…), as the spaces store has it (`sp` re-renders on a change): the
+  // standings and the notes say why rather than that they didn't load.
+  const closed = space ? isSpaceClosed(space) : null
   const participation = (participations || []).find((p) => p.value?.challenge === challenge.uri) || null
   const joined = !!participation
   // No place of yours in the store proves you aren't in it only once the
@@ -903,16 +916,16 @@ function Page({ challenge }) {
           {phone ? (
             <>
               {reasonNote}
-              <StandingsBlock challenge={challenge} board={board} retry={retryReads} peopleFailed={people.failed} joined={joined} tracker={tracker} trackerGone={trackerGone} counted={counted} now={now} color={color} notes={canNote} live={av.live && board.answered} group={groupRow} />
+              <StandingsBlock challenge={challenge} board={board} retry={retryReads} peopleFailed={people.failed} joined={joined} tracker={tracker} trackerGone={trackerGone} counted={counted} now={now} color={color} notes={canNote} live={av.live && board.answered} group={groupRow} closed={closed} />
               <Invited challenge={challenge} myDid={myDid} />
-              <Notes challenge={challenge} canPost={canNote} readOnlyLine={noteLine} />
+              <Notes challenge={challenge} canPost={canNote} readOnlyLine={noteLine} closed={closed} />
               {foot}
             </>
           ) : (
             <PageColumns>
               <MainColumn>
-                <StandingsBlock challenge={challenge} board={board} retry={retryReads} peopleFailed={people.failed} joined={joined} tracker={tracker} trackerGone={trackerGone} counted={counted} now={now} color={color} notes={canNote} live={av.live && board.answered} group={groupRow} desk />
-                <Notes challenge={challenge} canPost={canNote} readOnlyLine={noteLine} desk />
+                <StandingsBlock challenge={challenge} board={board} retry={retryReads} peopleFailed={people.failed} joined={joined} tracker={tracker} trackerGone={trackerGone} counted={counted} now={now} color={color} notes={canNote} live={av.live && board.answered} group={groupRow} closed={closed} desk />
+                <Notes challenge={challenge} canPost={canNote} readOnlyLine={noteLine} closed={closed} desk />
               </MainColumn>
               {(tracker || (!space && Array.isArray(v.allowlist) && v.allowlist.length > 0)) && (
                 // Named for what it holds: your place in it, or, with no tracker of

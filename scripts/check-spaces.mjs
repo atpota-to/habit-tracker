@@ -94,7 +94,7 @@ const { buildSpaceFixture, PREVIEW_DID, ARTBOARD_NOW } = await import('./preview
 const { challengeProgressFor, rankParticipants } = await import('../src/utils/challenge.js')
 const { deriveGoalStatus } = await import('../src/utils/goals.js')
 const { substrateOf } = await import('../src/constants/kinds.js')
-const { rankRows } = await import('../src/utils/groups.js')
+const { rankRows, splitMembers } = await import('../src/utils/groups.js')
 
 let failed = 0
 let passed = 0
@@ -707,6 +707,11 @@ group('a group board in two narrow reads (FE5, D5)', () => {
       [`${ENT},${NUM}`, ['did:plc:alice']],
     ])
   })
+  check('useSpaceField’s header says how the board reads now: two reads, the participants shared by every substrate (E3)', () => {
+    const head = readFileSync(path.join(ROOT, 'src/hooks/useSpaceField.js'), 'utf8').split('\nimport ')[0]
+    ok(!/lists every record per member/.test(head), 'no longer “lists every record per member”')
+    ok(/readParticipants/.test(head) && /two reads/i.test(head), 'names the two reads and spaceService#readParticipants')
+  })
 })
 
 group('a member is scored only from their own (space-board-1)', () => {
@@ -1142,6 +1147,19 @@ const M = {}
   M.member = await svc.loadGroupMembers(c, SP, { me: 'did:plc:joined' })
   M.asked = asked[0]
   M.owner = await svc.loadGroupMembers(c, SP, { me: 'did:plc:owner' })
+  // E1: the writer list cut short (writersTruncated, as the backend answers
+  // when the authority lists more writers than it reads): Rowan, past the
+  // cut, wrote there, so nobody past it is "hasn’t joined yet".
+  const cutRecords = ['did:plc:joined', 'did:plc:added', 'did:plc:rowan'].map((rkey) => ({ uri: `${SP}/did:plc:owner/${MEMBER_COLLECTION}/${rkey}`, did: 'did:plc:owner', collection: MEMBER_COLLECTION, rkey, value: { read: true, write: true } }))
+  const cut = {
+    readSpace: async () => ({ records: cutRecords, writers: ['did:plc:owner', 'did:plc:joined'], partial: true, truncated: true, writersTruncated: true, failures: [] }),
+    agent: { com: { atproto: { memberspace: { listMembers: async () => ({ data: { members: ['did:plc:joined', 'did:plc:added', 'did:plc:rowan'].map((did) => ({ did, read: true, write: true })) } }) } } } },
+  }
+  M.cutOwner = await svc.loadGroupMembers(cut, SP, { me: 'did:plc:owner' })
+  M.cutMember = await svc.loadGroupMembers(cut, SP, { me: 'did:plc:joined' })
+  M.cutSplit = splitMembers(M.cutOwner.members, 'did:plc:owner')
+  // A whole writer list still says who hasn't joined.
+  M.wholeSplit = splitMembers(M.owner.members, 'did:plc:owner')
 }
 
 group('who is in a group (loadGroupMembers)', () => {
@@ -1150,6 +1168,13 @@ group('who is in a group (loadGroupMembers)', () => {
     eq(M.member.members.map((m) => m.did), ['did:plc:owner', 'did:plc:joined', 'did:web:localhost%3A2583']))
   check('the owner also sees who was added and hasn’t joined', () =>
     eq(M.owner.members.map((m) => [m.did, m.joined]), [['did:plc:owner', true], ['did:plc:joined', true], ['did:plc:added', false]]))
+  check('a writer list cut short: past the cut is joined null, never “hasn’t joined yet”, and the read is partial (E1)', () => {
+    eq(M.cutOwner.members.map((m) => [m.did, m.joined]), [['did:plc:owner', true], ['did:plc:joined', true], ['did:plc:added', null], ['did:plc:rowan', null]], 'the owner’s list')
+    eq(M.cutOwner.partial, true, 'someone may be missing, or listed as in it before they joined')
+    eq([M.cutSplit.joined.map((m) => m.did), M.cutSplit.pending.map((m) => m.did)], [['did:plc:owner', 'did:plc:joined', 'did:plc:added', 'did:plc:rowan'], []], 'the group page lists them with the people in it')
+    eq([M.wholeSplit.pending.map((m) => m.did)], [['did:plc:added']], 'a whole writer list still says who hasn’t joined')
+    eq([M.cutMember.members.map((m) => m.did), M.cutMember.partial], [['did:plc:owner', 'did:plc:joined'], true], 'a member sees only who is known to have joined, and that it is in part')
+  })
 })
 
 // ---- your own records read whole, why a read failed, links into a group ----
@@ -1734,7 +1759,7 @@ export default { useState, useRef, useMemo, useCallback, useEffect, useLayoutEff
 const HOOK_STUBS = {
   'src/hooks/useAuth.js': 'export function useAuth() { return globalThis.__hookAuth } export function hadSession() { return true } export default useAuth',
   'src/hooks/useSignedOut.js': 'export function useSignedOut() { return false } export default useSignedOut',
-  'src/state/trackerStore.js': 'export function useTrackers() { return { trackers: [], entriesByTracker: {} } } export function spaceOf() { return null }',
+  'src/state/trackerStore.js': 'export function useTrackers() { return globalThis.__hookTrackers || { trackers: [], entriesByTracker: {} } } export function spaceOf() { return null }',
   'src/services/bskyService.js': 'export async function getProfiles(dids) { (globalThis.__hookEvents ||= []).push("profiles"); return new Map() }',
   'src/utils/didResolver.js': 'export async function getRecordFromPds() { throw Object.assign(new Error("RecordNotFound"), { status: 400 }) }',
   'src/state/toastStore.js': 'export function pushToast() { return 1 } export function dismissToast() {} export function toastShowing() { return false } export const useToasts = () => []',
@@ -1744,7 +1769,7 @@ async function bundleHooks() {
   const out = await esbuild.build({
     stdin: {
       contents:
-        "export * from './useSpaceRecord.js'; export * from './useActivityItem.js'; export { readChallenge, readState as challengeReadState } from './useChallengeRecord.js'; export { resetSupportCache } from '../services/spaceService.js'; export * as spaces from '../state/spaceStore.js'; export * as sync from '../state/syncStore.js'; export { __mount, __unmount } from 'react'",
+        "export * from './useSpaceRecord.js'; export * from './useActivityItem.js'; export { readChallenge, readState as challengeReadState } from './useChallengeRecord.js'; export { useChallengeList } from './useChallengeList.js'; export { resetSupportCache } from '../services/spaceService.js'; export * as spaces from '../state/spaceStore.js'; export * as sync from '../state/syncStore.js'; export { __mount, __unmount } from 'react'",
       loader: 'js',
       resolveDir: path.join(ROOT, 'src/hooks'),
       sourcefile: 'check-spaces-hooks.js',
@@ -1872,6 +1897,23 @@ if (esbuild) {
   answerFor = (sp) => ({ space: sp, records: [{ uri: CHALL, did: 'did:plc:stranger', collection: TRACKER_COLLECTIONS.challenge, rkey: '3kch', value: { $type: TRACKER_COLLECTIONS.challenge, name: 'Swim 20 km' } }], writers: ['did:plc:stranger'], partial: false })
   const got = await HB.readChallenge(CHALL, { oauthClient: hookClient, did: ME, force: true })
   H.challengeOpened = [got?.value?.name || null, HB.challengeReadState(CHALL), reads.filter((sp) => sp === STRANGER3).length]
+
+  // E4: Your challenges (useChallengeList) never spins on a challenge whose
+  // group only waits for Open: the row says so ('confirm'), and once the
+  // link opens, whoever opened it, the list reads it.
+  const STRANGER4 = `at://did:plc:stranger/space/${SPACE_TYPES.group}/3kstranger4`
+  const CHALL4 = `${STRANGER4}/did:plc:stranger/${TRACKER_COLLECTIONS.challenge}/3kch4`
+  globalThis.__hookTrackers = { trackers: [], entriesByTracker: {}, challenges: [], participations: [{ uri: `${STRANGER4}/${ME}/${TRACKER_COLLECTIONS.challengeParticipant}/3kpart4`, value: { challenge: CHALL4 } }] }
+  answerFor = (sp) => ({ space: sp, records: [{ uri: CHALL4, did: 'did:plc:stranger', collection: TRACKER_COLLECTIONS.challenge, rkey: '3kch4', value: { $type: TRACKER_COLLECTIONS.challenge, name: 'Climb 1000 m' } }], writers: ['did:plc:stranger'], partial: false })
+  reads.length = 0
+  box = HB.__mount(() => HB.useChallengeList(new Date('2026-10-30T12:00:00Z')))
+  await settle(60)
+  H.listAsk = [box.value.items.map((it) => it.state), box.value.loading, reads.length]
+  HB.spaces.confirmSpaceLink(STRANGER4)
+  await settle(100)
+  H.listOpened = [box.value.items.map((it) => [it.state, it.challenge?.value?.name || null]), box.value.loading, reads.filter((sp) => sp === STRANGER4).length]
+  HB.__unmount()
+  globalThis.__hookTrackers = null
   HB.spaces.resetSpaces()
 
   // D7: an account where spaces don't work never asks to open a group link:
@@ -2033,6 +2075,10 @@ group('a record’s link into a group: asked first, then read (F2-5); one entry�
   check('a challenge in a group not opened yet reads nothing and stays unread, never unreachable (D1)', () => {
     eq(H.challengeAsk, [null, 'unread', 0])
     eq(H.challengeOpened, ['Swim 20 km', 'ready', 1], 'once it is opened, it reads')
+  })
+  check('Your challenges: a challenge whose group only needs Open says confirm, never loading, and reads once it opens (E4)', () => {
+    eq(H.listAsk, [['confirm'], false, 0], 'the row waits for Open; the list isn’t loading')
+    eq(H.listOpened, [[['ready', 'Climb 1000 m']], false, 1], 'opened: read once, and ready')
   })
   check('a challenge link while the spaces store is still finding out your groups: unreachable with Try again, never unread for good (verify:data6, D1)', () => {
     eq(H.slowWait, [null, 'checking', 'unreachable', 0], 'nothing read, nothing asked of the person: it couldn’t be read yet')

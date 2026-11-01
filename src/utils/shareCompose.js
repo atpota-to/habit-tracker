@@ -6,7 +6,7 @@
 // draft; app/Composer.jsx draws it; scripts/check-sharing.mjs pins these.
 
 import { POST_MAX_GRAPHEMES, postBudget } from './richtext.js'
-import { isSpaceUri } from './spaceUri.js'
+import { groupKindOf, isSpaceUri, spaceOfUri } from './spaceUri.js'
 
 const BSKY_POST = 'app.bsky.feed.post'
 
@@ -31,6 +31,23 @@ export function isComposable(payload) {
 /** Does the payload name something in a private space? Nothing is posted for one. */
 export function namesSpace(payload) {
   return [payload?.subject, payload?.trackerUri].some((u) => isSpaceUri(u))
+}
+
+/**
+ * Where the private record a payload names is, in the screens' words: 'a
+ * private group' when it is in a group of either kind (never a space, spec
+ * §7), 'a private space' otherwise, or null when it names none.
+ */
+export function payloadPlace(payload) {
+  const uris = [payload?.subject, payload?.trackerUri].filter((u) => isSpaceUri(u))
+  if (!uris.length) return null
+  return uris.some((u) => groupKindOf(spaceOfUri(u))) ? 'a private group' : 'a private space'
+}
+
+/** The composer's toast when it is opened on something private (it closes; nothing is posted), or null. */
+export function spaceRefusedToast(payload) {
+  const place = payloadPlace(payload)
+  return place ? `That’s in ${place}, so it isn’t posted to Bluesky.` : null
 }
 
 /** The people a draft can mention: those whose handle is known (a facet is drawn over "@handle"). */
@@ -92,14 +109,14 @@ export function overWords(budget, mentions = []) {
 
 /**
  * Why Post can't go now, or null: `{ kind, text }`, checked in this order:
- *   space       the payload names something in a private space
+ *   space       the payload names something in a private space or group
  *   signed-out  no account to post as
  *   offline     posting needs a connection (it never rides the outbox)
  *   empty       nothing to post
  *   over        too long (the field's error carries the words)
  */
 export function composeBlocker({ payload, message, mentions = [], online = true, signedIn = true } = {}) {
-  if (namesSpace(payload)) return { kind: 'space', text: 'This is in a private space, so it can’t go on Bluesky.' }
+  if (namesSpace(payload)) return { kind: 'space', text: `This is in ${payloadPlace(payload)}, so it can’t go on Bluesky.` }
   if (!signedIn) return { kind: 'signed-out', text: 'Sign in to post to Bluesky.' }
   if (!online) return { kind: 'offline', text: 'You’re offline. Posting needs a connection.' }
   const people = postableMentions(mentions)

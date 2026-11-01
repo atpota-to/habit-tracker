@@ -485,6 +485,21 @@ await check('shareCompose: a draft that moved, a payload worth drawing', () => {
   ok(C.namesSpace({ subject: pulse.uri }) && !C.namesSpace({ subject: run.uri }), 'namesSpace')
 })
 
+await check('shareCompose: something in a group is in a private group, never a space (E2)', () => {
+  const group = `at://did:plc:rowan/space/to.atpota.tracker.group/3kcrew/did:plc:rowan/to.atpota.tracker.number/c1`
+  const hosted = `at://did:plc:club/space/to.atpota.tracker.hostedGroup/self/${PREVIEW_DID}/to.atpota.tracker.number/c2`
+  const blocked = (payload) => C.composeBlocker({ payload, message: 'Hi' })?.text
+  const told = (payload) => (typeof C.spaceRefusedToast === 'function' ? C.spaceRefusedToast(payload) : 'no spaceRefusedToast')
+  eq(blocked({ subject: group }), 'This is in a private group, so it can’t go on Bluesky.', 'a group')
+  eq(blocked({ trackerUri: hosted }), 'This is in a private group, so it can’t go on Bluesky.', 'a group host’s group')
+  eq(blocked({ subject: pulse.uri }), 'This is in a private space, so it can’t go on Bluesky.', 'your private space')
+  eq(told({ subject: group }), 'That’s in a private group, so it isn’t posted to Bluesky.', 'the toast for a group')
+  eq(told({ trackerUri: pulse.uri }), 'That’s in a private space, so it isn’t posted to Bluesky.', 'and for your private space')
+  eq(told({ subject: run.uri }), null, 'nothing private: no toast')
+  const src = readFileSync(new URL('../src/app/Composer.jsx', import.meta.url), 'utf8')
+  ok(src.includes('spaceRefusedToast(payload)') && !/private space/.test(src.replace(/\/\/.*$/gm, '')), 'the composer’s toast comes from spaceRefusedToast, with no words of its own')
+})
+
 /* ------------------------------------------------------- the composed post */
 
 function fakeAgent() {

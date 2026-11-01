@@ -54,8 +54,14 @@
 //   - a public record naming a record in a space (the leak rule,
 //     utils/spaceUri.js#sameRepo), or a record in one space naming one in
 //     another;
-//   - writing into an Open Social group its admins opened to anyone, which
-//     is never offered as a place for private data;
+//   - making something new (a tracker or a challenge) in an Open Social
+//     group its admins opened to anyone, which is never offered as a place
+//     for new data (spaceStore#writableGroups leaves it out). Logging to,
+//     editing or deleting what you already keep there is no failure: the
+//     host lets a member write in their own name whoever may read
+//     (`writableBy` decides, not `readableBy`), as the alpha does a
+//     memberspace with publicRead (a member with write is still a writer),
+//     and the tracker's page says anyone can read it;
 //   - an owner-only call (getSpace, updateSpace, deleteSpace, the member
 //     calls) on a group someone else made;
 //   - a Join (the membership record) into a group you made, or into one that
@@ -69,7 +75,7 @@ import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
 import { APP_NAME } from '../../src/constants/app.js'
-import { GROUP_HOST, HOST_ROLE_ACTIONS, MEMBER_NSID, SPACES_GATES, SPACES_SHUT_GATES, SPACES_VARIANTS, SPACE_NS, buildSpaceFixture, seedWords, spacesWords } from './fixture.mjs'
+import { GROUP_HOST, HOST_ROLE_ACTIONS, MEMBER_NSID, NS, SPACES_GATES, SPACES_SHUT_GATES, SPACES_VARIANTS, SPACE_NS, buildSpaceFixture, seedWords, spacesWords } from './fixture.mjs'
 
 const HERE = dirname(fileURLToPath(import.meta.url))
 const ROOT = resolve(HERE, '../..')
@@ -297,9 +303,11 @@ const typeOf = (uri) => String(uri).slice(5).split('/')[2] || null
  * you (`refusedBySpace`: a launch knows it before any read), from `cache`
  * (returningDeviceCache; left out, none of that is known yet), and that
  * adding the app to Quarry climbers didn't finish. `cold`: a new device, no
- * cache. Under a gate that shuts spaces, none either (they never worked
- * here), unless the device is a returning one (`returning`): it kept what it
- * knew from before.
+ * cache. `unlisted`: none either (a device that never listed your groups),
+ * unless it is a returning one: it kept what it listed before.
+ * Under a gate that shuts spaces, none either (they never worked here),
+ * unless the device is a returning one (`returning`): it kept what it knew
+ * from before.
  */
 export function spacesDeviceStorage(sf, { cold = false, cache = null } = {}) {
   const set = {}
@@ -308,7 +316,11 @@ export function spacesDeviceStorage(sf, { cold = false, cache = null } = {}) {
   if (sf.device.lookup) set[LOOKUP_KEY(sf.did)] = 'on'
   else remove.push(LOOKUP_KEY(sf.did))
   const gate = sf.variant.find((w) => SPACES_SHUT_GATES.includes(w))
-  if (cold || (gate && !sf.device.returning)) remove.push(CACHE_KEY(sf.did))
+  // `unlisted`: a device that never listed your groups, so nothing tells it
+  // which are yours when this launch's listing fails; a returning one
+  // (`returning`, or a word that needs it) kept its cache, as under a gate,
+  // and only this launch's listing fails.
+  if (cold || (sf.listingFails?.length && !sf.device.returning) || (gate && !sf.device.returning)) remove.push(CACHE_KEY(sf.did))
   else {
     const held = heldSpaces(sf)
     set[CACHE_KEY(sf.did)] = JSON.stringify({
@@ -533,6 +545,10 @@ const parseUri = (uri) => {
   return marker === 'space' ? { authority, type, skey } : null
 }
 const MEMBERSHIP_NSID = 'to.atpota.tracker.membership'
+// The records that take a space as a place for new data: a tracker of any
+// substrate, and a challenge (what New tracker, Duplicate, joining by copy
+// and Start something together make).
+const PLACE_COLLECTIONS = new Set(['number', 'time', 'list', 'dataset', 'game', 'project', 'challenge'].map((c) => `${NS}.${c}`))
 
 // Every space a value names, each as its space,
 // at://<authority>/space/<type>/<skey>: as an at:// URI, URL-encoded in a
@@ -610,6 +626,8 @@ export function makeSpacesWorld(sf, { self, groups = null, onProblem = () => {} 
   const ownReadEndless = (space, collection) => !!own && space === own.space && Array.isArray(own.endless) && own.endless.includes(collection)
   // How many pages of an endless listing were asked for, per collection.
   const endlessPages = new Map()
+  // --spaces unlisted: the space types whose listSpaces your PDS answers 502.
+  const listingFails = new Set(sf?.listingFails || [])
 
   // space → repo → collection → Map(rkey → row); `repos` says who holds a
   // repo in a space (one stays after clearRecords, as a PDS keeps listing it).
@@ -714,9 +732,13 @@ export function makeSpacesWorld(sf, { self, groups = null, onProblem = () => {} 
     for (const other of spacesNamed(a.record)) {
       if (other !== a.space) onProblem(`${where} names ${other}: a record in one space must never name one in another (utils/spaceUri.js#sameRepo)`)
     }
-    if (ref.type === SPACE_NS.hostedGroup) {
+    // An open group is never offered as a place for new data: a new tracker
+    // or challenge there is the app's mistake. A log, an edit or a delete on
+    // what you already keep there isn't (the host takes a member's write
+    // whoever may read it, and the page says anyone can).
+    if (ref.type === SPACE_NS.hostedGroup && !a.exists && PLACE_COLLECTIONS.has(a.collection)) {
       const entry = host.byDid.get(ref.authority)?.spaces.find((x) => x.uri === a.space)
-      if (entry?.readableBy?.includes('public')) onProblem(`${where}: its admins opened that group to anyone, so it's never a place for private data`)
+      if (entry?.readableBy?.includes('public')) onProblem(`${where}: its admins opened that group to anyone, so it's never offered as a place for new data`)
     }
     if (a.collection === MEMBERSHIP_NSID && ref.authority === did) onProblem(`${where}: a Join into a group you made (its owner is always in it)`)
     const why = writeGoesNowhere(a.space, a.collection)
@@ -742,6 +764,10 @@ export function makeSpacesWorld(sf, { self, groups = null, onProblem = () => {} 
         // space:*?authority=* (the alpha's listSpaces.js).
         const refusal = scopeRefusal(nsid, { type: a.spaceType ?? '*', authority: a.did ?? '*', skey: '*', action: 'read_self' })
         if (refusal) return refusal
+        // --spaces unlisted: the listing of your groups doesn't answer (a
+        // 502, as the BFF relays one: transient, so spaceStore's ownListing
+        // is 'error' and nothing it never listed is called gone).
+        if (listingFails.has(a.spaceType)) return xerr(502, 'UpstreamFailure', `preview --spaces unlisted: the PDS didn't answer listSpaces for ${a.spaceType}`)
         const list = [...held].filter((u) => {
           const p = parseUri(u)
           const r = registry.get(u)
@@ -827,7 +853,7 @@ export function makeSpacesWorld(sf, { self, groups = null, onProblem = () => {} 
         // locally (the authority decides whether it counts).
         if (ref?.authority === did && !existing(a.space)) return xerr(400, 'SpaceNotFound', 'Space not found')
         if (nsid.endsWith('createRecord') && exists) return xerr(400, 'RecordAlreadyExists', 'Record already exists')
-        checkSpaceWrite(nsid, { ...a, rkey })
+        checkSpaceWrite(nsid, { ...a, rkey, exists })
         const row = write(a.space, did, a.collection, rkey, a.record)
         return ok({ uri: `${a.space}/${did}/${a.collection}/${rkey}`, cid: row.cid, validationStatus: 'unknown' })
       }

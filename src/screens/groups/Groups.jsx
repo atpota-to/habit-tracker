@@ -64,6 +64,7 @@ import {
   sortGroupRows,
   standingFor,
   togetherWords,
+  unreadChallengeWords,
   whenWords,
 } from '../../utils/groups.js'
 import { groupListLine, groupsListState, groupsNoteLead, hostedLookUpTitle, hostedLookUpWords, hostedReadWords, shownMemberCount } from '../../utils/spacesView.js'
@@ -112,19 +113,15 @@ function ChallengeRow({ item, now, myDid }) {
 }
 
 // A challenge you joined whose record isn't here: gone (open it to take it
-// off your list) or not reachable just now (open it to try again).
+// off your list), in a group you haven't opened here yet (its page asks
+// first), or not reachable just now (open it to try again):
+// utils/groups.js#unreadChallengeWords.
 function UnreadRow({ item, online }) {
-  const gone = item.state === 'missing'
+  const { title, subtitle } = unreadChallengeWords(item.state, { online })
   return (
     <ListRow
-      title={gone ? 'A challenge that’s gone' : 'A challenge you joined'}
-      subtitle={
-        gone
-          ? 'It was deleted. Open it to take it off your list.'
-          : online
-            ? 'Its host didn’t answer. Open it to try again or remove it.'
-            : 'It needs a connection to load. Open it to remove it.'
-      }
+      title={title}
+      subtitle={subtitle}
       leading={<RowIcon tone="neutral" icon={<Icons.trophy size={20} />} />}
       href={challengePath(item.uri)}
       linkAs={Link}

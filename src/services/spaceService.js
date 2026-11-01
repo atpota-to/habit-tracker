@@ -373,8 +373,14 @@ export async function removeMember(agent, space, did, { me } = {}) {
  * hasn't joined is shown to the owner alone.
  *
  * Resolves `{ members: [{ did, joined, owner }], partial }`. `joined` is
- * null for the owner's own list when the writer set couldn't be read (who is
- * in it is still known). Throws when nothing could be read.
+ * true (in the writer set), false (the whole writer set was read and they
+ * aren't in it: added, hasn't joined) or null: not known, because the writer
+ * set couldn't be read (the owner's own list) or was cut short before them
+ * (`writersTruncated`). The group page (utils/groups.js#splitMembers) puts
+ * only `false` under "Added, hasn’t joined yet" and lists null with the
+ * people in it; the read is then partial, so the page says someone may be
+ * missing. A member who isn't the owner sees only `true`. Throws when
+ * nothing could be read.
  */
 export async function loadGroupMembers(oauthClient, space, { me = null } = {}) {
   const p = parseSpaceUri(space)
@@ -401,8 +407,9 @@ export async function loadGroupMembers(oauthClient, space, { me = null } = {}) {
   for (const did of dids) {
     if (!did || !String(did).startsWith('did:') || seen.has(did)) continue
     seen.add(did)
-    const joined = writers ? writers.has(did) : null
-    if (!owner && !joined) continue
+    // Past a writer list cut short, nobody can say they haven't joined.
+    const joined = writers ? (writers.has(did) ? true : read?.writersTruncated ? null : false) : null
+    if (!owner && joined !== true) continue
     members.push({ did, joined, owner: false })
   }
   return { members, partial: !!read?.partial || (owner && !!readError) }

@@ -392,6 +392,7 @@ check('a group’s combined total, no target (D-9)', () => {
   eq(G.togetherWords(rows, reading.value), '', 'a streak does not add up')
 })
 
+
 /* ---- joining (D-3) ---- */
 
 check('joining: your compatible tracker by default, the copy one tap away (D14)', () => {
@@ -993,7 +994,7 @@ check('a partial board states no place, lead or total (U1)', () => {
 })
 
 check('one partial line for a group page and a challenge (U2)', () => {
-  eq(V.partialBoardWords(), 'Some members’ servers didn’t answer, so someone may be missing. Places show once they do.')
+  eq(V.partialBoardWords(), 'Not every member could be read, so someone may be missing. Places show once they can be.')
   plainWords(V.partialBoardWords(), 'partialBoardWords')
 })
 
@@ -1132,8 +1133,8 @@ check('Look them up says what it asks which host (F3-7)', () => {
 })
 
 check('a group’s members read in part says someone may be missing, with no count (wave 4 still open)', () => {
-  eq(V.partialMembersWords(), 'Some servers didn’t answer, so someone may be missing.')
-  eq(V.partialChallengesWords(), 'Some members’ servers didn’t answer, so a challenge may be missing.')
+  eq(V.partialMembersWords(), 'Not every member could be read, so someone may be missing.')
+  eq(V.partialChallengesWords(), 'Not every member could be read, so a challenge may be missing.')
   eq(V.shownMemberCount(3, { partial: true }), null, 'no count from a read in part')
   eq(V.shownMemberCount(3), 3)
   for (const w of [V.partialMembersWords(), V.partialChallengesWords()]) plainWords(w, 'partial words')
@@ -1213,7 +1214,7 @@ check('where private spaces don’t work, a group’s challenge can’t be opene
 })
 
 check('a group page says “in part” once when its list and a board both came back in part, and Try again stays ink (wave 6 U7)', () => {
-  eq(V.partialGroupPageWords({ list: true, boards: true }), 'Some members’ servers didn’t answer, so a challenge or someone’s figures may be missing. Places show once they do.')
+  eq(V.partialGroupPageWords({ list: true, boards: true }), 'Not every member could be read, so a challenge or someone’s figures may be missing. Places show once they can be.')
   eq(V.partialGroupPageWords({ list: true, boards: false }), null, 'only the list: its own line')
   eq(V.partialGroupPageWords({ list: false, boards: true }), null, 'only a board: its own line')
   plainWords(V.partialGroupPageWords({ list: true, boards: true }), 'merged partial line')
@@ -1396,6 +1397,87 @@ check('verify:ui (wave 5c): Open it never leaves focus on nothing while the page
   ok(/function keepFocusOnMain\(/.test(src) && /new MutationObserver\(/.test(src) && /if \(!at \|\| at === document\.body\) document\.getElementById\('main'\)\?\.focus\(/.test(src), 'focus left on nothing goes to <main>')
   ok(/if \(e\?\.currentTarget && document\.activeElement === e\.currentTarget\) keepFocusOnMain\(\)/.test(src), 'only when Open it held focus')
   ok(/addEventListener\('keydown', stop, true\)/.test(src) && /setTimeout\(stop, ms\)/.test(src), 'and only until a key or a press moves on, or a few seconds')
+})
+
+check('a group’s combined total leaves out a figure that isn’t a total: an average or the latest (wave 6b E7)', () => {
+  const weigh = { substrate: 'number', template: { unit: 'kg', scale: 1 }, goal: { type: 'reach', aggregation: 'latest', direction: 'decrease', targetValue: 700 } }
+  const rows = [{ status: { current: 71.5 } }, { status: { current: 71.5 } }]
+  eq(G.togetherWords(rows, weigh), '', 'two latest weights add up to nothing ("143 kg together")')
+  eq(G.togetherWords(rows, { ...weigh, goal: { ...weigh.goal, aggregation: 'mean' } }), '', 'nor do two averages')
+  eq(G.togetherWords(rows, { ...weigh, goal: { ...weigh.goal, aggregation: 'sum' } }), '143 kg together', 'a sum still does')
+  eq(V.boardLine(rows, weigh), 'Latest figures in kg, from each person’s tracker for this challenge.', 'the board’s line is what the figures are, with no total')
+})
+
+check('verify:fe-ui6b (E7): a reach goal with no aggregation is scored on the latest reading (goals.js), so it is never added up or called a total either', () => {
+  // The #goal def gives `aggregation` no default; goals.js#deriveReach (and
+  // challenge.js#goalAggregation) read an absent one as 'latest'. A
+  // challenge from another app may leave it out.
+  const bare = { substrate: 'number', template: { unit: 'kg', scale: 1 }, goal: { type: 'reach', direction: 'decrease', targetValue: 700 } }
+  const t = { uri: 'at://did:plc:x/to.atpota.tracker.number/w', value: { name: 'Weight', scale: 1, unit: 'kg', inputMethod: 'value', goal: bare.goal } }
+  const scored = deriveGoalStatus(t, [{ value: { date: '2026-10-01', value: 720 } }, { value: { date: '2026-10-02', value: 715 } }], { now: new Date('2026-10-03T12:00') })
+  eq(scored.current, 71.5, 'each row’s figure is the latest weigh-in, not a sum')
+  const rows = [{ status: { current: 71.5 } }, { status: { current: 71.5 } }]
+  eq(G.togetherWords(rows, bare), '', 'no "143 kg together"')
+  eq(G.boardNote(bare), 'Latest figures in kg, from each person’s tracker for this challenge.', 'and never "Totals in kg"')
+  eq(V.boardLine(rows, bare), 'Latest figures in kg, from each person’s tracker for this challenge.')
+  const time = { substrate: 'time', goal: { type: 'reach', targetValue: 36000 } }
+  eq(G.togetherWords([{ status: { current: 3600 } }, { status: { current: 7200 } }], time), '', 'a time reach with none is the latest day too')
+  // What does add up still does, with or without the word.
+  eq(G.togetherWords([{ status: { current: 3 } }, { status: { current: 4 } }], { substrate: 'list', goal: { type: 'reach', targetValue: 30 } }), '7 entries together', 'a list reach always sums')
+  eq(G.togetherWords(rows, { ...bare, goal: { ...bare.goal, aggregation: 'sum' } }), '143 kg together')
+})
+
+check('every line about a read in part opens the same way, true whether a server failed or the read ran out of room (wave 6b E6)', () => {
+  // budget (the read had no room for someone) and cut (the group lists more
+  // writers than one read takes) are partial reads where no server failed.
+  const lines = [V.partialBoardWords(), V.partialMembersWords(), V.partialChallengesWords(), V.partialGroupPageWords({ list: true, boards: true })]
+  for (const l of lines) {
+    ok(l.startsWith('Not every member could be read, so '), `one opening: ${l}`)
+    ok(!/server|didn’t answer/.test(l), `never that a server didn’t answer: ${l}`)
+    plainWords(l, 'partial line')
+  }
+  eq(lines.map((l) => l.slice('Not every member could be read, so '.length)), ['someone may be missing. Places show once they can be.', 'someone may be missing.', 'a challenge may be missing.', 'a challenge or someone’s figures may be missing. Places show once they can be.'], 'each keeps its own ending')
+})
+
+const { CLOSED_SPACE_CODES } = await import('../src/constants/spaces.js')
+check('a challenge in a group closed to you says why its standings and notes can’t be read, with no Try again (wave 6b E5)', () => {
+  eq(V.closedGroupWords('deleted'), 'This group was deleted.', 'Lap ladder in Track club (--spaces refused,own-challenge)')
+  eq(V.closedGroupWords('not-member'), 'This group isn’t open to you.')
+  eq(V.closedGroupWords('closed-to-members'), '[App name] isn’t open to this group’s members right now.')
+  eq(V.closedGroupWords('deactivated'), 'This group is switched off.')
+  eq(V.closedGroupWords('unknown-host'), 'This group is on a server [App name] doesn’t know.')
+  eq(V.closedGroupWords('app-refused'), 'This group doesn’t let [App name] open it.', 'the two codes groupRefusedWords leaves out')
+  eq(V.closedGroupWords('version'), 'This group is on a server [App name] can’t read yet.')
+  for (const code of ['scope', 'unsupported', 'unreachable', null, '']) eq(V.closedGroupWords(code), '', `'${code}' doesn’t close a group`)
+  for (const code of CLOSED_SPACE_CODES) {
+    const w = V.closedGroupWords(code)
+    ok(w && !/try again|didn’t load|couldn’t/i.test(w), `${code}: a definite no, never a failure to try again: ${w}`)
+    plainWords(w, `closedGroupWords('${code}')`)
+  }
+  const read = (f) => readFileSync(new URL(`../${f}`, import.meta.url), 'utf8')
+  const ch = read('src/screens/challenge/Challenge.jsx')
+  ok(/const closed = space \? isSpaceClosed\(space\) : null/.test(ch), 'the page asks the spaces store whether the group is closed to you')
+  ok((ch.match(/group=\{groupRow\} closed=\{closed\}/g) || []).length === 2 && (ch.match(/<Notes challenge=\{challenge\} canPost=\{canNote\} readOnlyLine=\{noteLine\} closed=\{closed\}/g) || []).length === 2, 'and tells the standings and the notes, on a phone and on desktop')
+  ok(/const shut = space && board\.error && closed \? <p className=\{s\.note\}>\{closedGroupWords\(closed\)\}<\/p> : null/.test(ch) && /const trouble = shut\n\s+\? shut/.test(ch), 'the standings say why, in place of "Couldn’t load the group’s standings." and its Try again')
+  const notes = read('src/screens/challenge/Notes.jsx')
+  ok(/const shut = space && failed \? \(CLOSED_SPACE_CODES\.has\(refused\) \? refused : closed\) \|\| null : null/.test(notes), 'the notes take the read’s own refusal, or the page’s word')
+  ok(/const trouble = shut \? \(\s*<p className=\{s\.note\}>\{closedGroupWords\(shut\)\}<\/p>\s*\) : failed \? \(/.test(notes), 'and say why in place of "Couldn’t load the notes." and its Try again')
+  ok(/const poster = canPost && !signedOut && !shut/.test(notes) && /readOnlyLine && !signedOut && !shut &&/.test(notes), 'with no note field and no "Join it to add a note."')
+})
+
+check('verify:fe-ui6b (E4’s screen half): a challenge you joined whose group waits for Open says so, never that its host didn’t answer', () => {
+  // useChallengeList gives 'confirm' when nothing was read because the
+  // group isn't one of yours yet (spaceStore#spaceLinkState): no host was asked.
+  const confirm = G.unreadChallengeWords('confirm', { online: true })
+  eq(confirm, { title: 'A challenge you joined', subtitle: 'It’s in a group you haven’t opened here yet. Open it to see it.' })
+  eq(G.unreadChallengeWords('confirm', { online: false }).subtitle, confirm.subtitle, 'offline too: nothing was asked')
+  ok(!/didn’t answer|connection/.test(confirm.subtitle), 'never that a host didn’t answer')
+  plainWords(confirm.subtitle, 'confirm row')
+  eq(G.unreadChallengeWords('missing'), { title: 'A challenge that’s gone', subtitle: 'It was deleted. Open it to take it off your list.' })
+  eq(G.unreadChallengeWords('unreachable', { online: true }).subtitle, 'Its host didn’t answer. Open it to try again or remove it.')
+  eq(G.unreadChallengeWords('unreachable', { online: false }).subtitle, 'It needs a connection to load. Open it to remove it.')
+  const src = readFileSync(new URL('../src/screens/groups/Groups.jsx', import.meta.url), 'utf8')
+  ok(/unreadChallengeWords\(item\.state, \{ online \}\)/.test(src), 'Groups’ UnreadRow takes its words from it')
 })
 
 console.log(`\n${passed} passed, ${failed} failed`)

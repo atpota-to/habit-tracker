@@ -1912,6 +1912,67 @@ await check('--spaces on this device: the lookup and the spaces cache seeded (a 
   for (const g of PF.buildSpaceFixture(PREVIEW_DID, now, { variant: 'invitee,refused' }).groups) ok(readme.includes(g.name), `README: ${g.name}`)
 })
 
+const SV = await import('../src/utils/spacesView.js')
+await check('unlisted: the listing of your groups answers 502 on a device with no spaces cache, so spaceStore’s ownListing is error: your tracker in a group didn’t load (Try again), and with the lookup off Groups couldn’t load your groups (wave 6b E10)', async () => {
+  const NS = PF.NS
+  const w = spacesWorld('unlisted')
+  const list = (spaceType, did = PREVIEW_DID) => w.world.proxy('com.atproto.space.listSpaces', { http: 'GET', params: { spaceType, ...(did ? { did } : {}) } })
+  eq([list(T.group).status, JSON.parse(list(T.group).body).code, list(T.hostedGroup, null).status, list(T.personal).status], [502, 'UpstreamFailure', 502, 200], 'your groups don’t list; your private space does')
+  eq(SP.spacesDeviceStorage(w.sf).remove, [`tracker-spaces-${PREVIEW_DID}`], 'no spaces cache: nothing else on this device says which groups are yours')
+  ok(!!SP.spacesDeviceStorage(spacesWorld('').sf).set[`tracker-spaces-${PREVIEW_DID}`], 'a plain run keeps a returning device’s cache')
+  // verify:fe-ui6b (E10): a read word, so a returning device (`returning`, or
+  // a word that needs it) keeps what it last saw, as it does under a gate:
+  // its records and the cache that names their groups, only this launch's
+  // listing failing. Never records painted with no cache to say whose they are.
+  for (const v of ['returning,unlisted', 'clock,unlisted']) {
+    const rs = spacesWorld(v).sf
+    const dev = SP.spacesDeviceStorage(rs, { cache: await SP.returningDeviceCache(rs, SELF) })
+    const kept = JSON.parse(dev.set[`tracker-spaces-${PREVIEW_DID}`] || 'null')
+    ok(!!kept && kept.listed.group.includes(rs.groupUri) && !dev.remove.includes(`tracker-spaces-${PREVIEW_DID}`), `${v}: the cache stays, naming Morning run crew`)
+    eq(JSON.parse(spacesWorld(v).world.proxy('com.atproto.space.listSpaces', { http: 'GET', params: { spaceType: T.group, did: PREVIEW_DID } }).body).code, 'UpstreamFailure', `${v}: this launch’s listing still fails`)
+  }
+  eq(PF.seedWords('unlisted,refused'), ['refused'], 'a read word: what this launch meets')
+  const readme = readFileSync(fileURLToPath(new URL('./preview/README.md', import.meta.url)), 'utf8')
+  ok(readme.includes('- `unlisted`: your PDS answers 502') && readme.includes('--spaces unlisted "space:Crew km"') && readme.includes('--spaces unlisted,lookup-off /friends/groups'), 'README says what the word does, and how to shoot both states')
+  // The app's own spaceStore over it, booted as the browser boots it.
+  const mem = new Map()
+  const hadStorage = 'localStorage' in globalThis
+  globalThis.localStorage = { getItem: (k) => (mem.has(k) ? mem.get(k) : null), setItem: (k, v) => mem.set(k, String(v)), removeItem: (k) => mem.delete(k), clear: () => mem.clear() }
+  const saved = globalThis.fetch
+  const boot = async (variant) => {
+    store.resetSpaces({ forgetCache: true })
+    mem.clear()
+    const b = spacesWorld(variant)
+    for (const [k, v] of Object.entries(SP.spacesDeviceStorage(b.sf).set)) mem.set(k, v)
+    globalThis.fetch = b.fetch
+    await store.initSpaces(b.client, PREVIEW_DID)
+    await store.refreshHosted()
+    return b
+  }
+  try {
+    const b = await boot('unlisted')
+    let s = store.getSpaceState()
+    eq([s.status, s.supported, s.ownListing], ['ready', true, 'error'], 'spaces work, and your groups’ listing didn’t come back')
+    ok(store.allSpaceUris().includes(b.sf.personalUri) && !store.allSpaceUris().includes(b.sf.groupUri), 'your private space is read, Morning run crew isn’t')
+    // U1: Crew km's page (space:"Crew km") says it didn't load, with Try again (it lists them again), never gone.
+    const crew = b.world.inspect.rows(b.sf.groupUri, PREVIEW_DID, `${NS}.number`).find((r) => r.value.name === 'Crew km')
+    const words = SV.ownSpaceRecordState(`${b.sf.groupUri}/${PREVIEW_DID}/${NS}.number/${crew.rkey}`, s, { listed: store.allSpaceUris().includes(b.sf.groupUri) })
+    eq([words.why, words.title, words.retry], ['failed', 'This tracker didn’t load', true])
+    eq(b.problems, [], 'a listing that doesn’t answer is no failure of the app')
+    // Groups with the lookup on: the group host's groups are rows, so the
+    // list shows (yours missing from it: see the README).
+    ok(s.groups.length > 0 && s.groups.every((g) => g.kind === 'hosted'), `the host’s groups only: ${s.groups.map((g) => g.name).join(', ')}`)
+    // With the lookup off nothing is known: Groups says it couldn't load your groups.
+    await boot('unlisted,lookup-off')
+    s = store.getSpaceState()
+    eq([s.ownListing, s.groups.length, SV.groupsListState({ count: s.groups.length, listing: s.ownListing })], ['error', 0, 'failed'], 'Couldn’t load your groups, with Try again')
+  } finally {
+    globalThis.fetch = saved
+    store.resetSpaces({ forgetCache: true })
+    if (!hadStorage) delete globalThis.localStorage
+  }
+})
+
 await check('the fakes as the alpha and the backend answer: the grants a session holds, the reads under each gate, a writer whose server is down, what a host shows of a space you can’t read, a read or a delete making nobody a writer', async () => {
   const NS = PF.NS
   // No space: grant (not-granted, signin-refused): the PDS refuses every space call on scope, the read says scope, and neither fails the run (the store may drain a held write).
@@ -2039,6 +2100,28 @@ await check('what the app must never do on the wire, each a problem of the run: 
 const { opKey } = await import('../src/state/outbox.js')
 const { deterministicEntryRkey: appEntryRkey } = await import('../src/utils/tid.js')
 const { isSpaceUri, parseSpaceUri: parseAppSpaceUri } = await import('../src/utils/spaceUri.js')
+
+await check('opened: logging to, editing or deleting what you keep in a group opened to anyone is no failure (the host takes a member’s write whoever may read it); making a tracker or a challenge there still is (wave 6b E9)', async () => {
+  const NS = PF.NS
+  const w = spacesWorld('opened')
+  const commons = w.group('commons').uri
+  const swaps = w.world.inspect.rows(commons, PREVIEW_DID, `${NS}.number`).find((r) => r.value.name === 'Seed swaps')
+  ok(!!swaps, 'Seed swaps is in Commons gardeners')
+  const tracker = `${commons}/${PREVIEW_DID}/${NS}.number/${swaps.rkey}`
+  const put = (collection, rkey, record) => w.world.proxy('com.atproto.space.putRecord', { http: 'POST', body: { space: commons, repo: PREVIEW_DID, collection, rkey, record: { $type: collection, ...record } } })
+  const problems = () => w.problems.splice(0)
+  // The tracker page's +1 and Log: today's day; an edit of the tracker; a day deleted.
+  const today = await appEntryRkey(tracker, '2026-10-18')
+  eq(put(`${NS}.entry`, today, { tracker, trackerKind: 'number', date: '2026-10-18', value: 1, createdAt: now.toISOString() }).status, 200)
+  eq(put(`${NS}.number`, swaps.rkey, { ...swaps.value, unit: 'packets', updatedAt: now.toISOString() }).status, 200)
+  w.world.proxy('com.atproto.space.deleteRecord', { http: 'POST', body: { space: commons, repo: PREVIEW_DID, collection: `${NS}.entry`, rkey: today } })
+  eq(problems(), [], 'what you already keep there: the host lets a member write in their own name (writableBy, not readableBy), and the page says anyone can read it')
+  // Something new there: never offered (spaceStore#writableGroups leaves an open group out).
+  put(`${NS}.number`, '3newplotfour2', { name: 'Plot 4' })
+  put(`${NS}.challenge`, '3newpacketsx2', { name: 'Most packets' })
+  const p = problems()
+  ok(p.length === 2 && p.every((m) => m.includes("opened that group to anyone, so it's never offered as a place for new data")), p.join(' | '))
+})
 
 await check('the wave 5 words: read ahead and named, the ones that need refused, the seeds made without what this launch meets, --groups slow', () => {
   eq(SP.parseSpacesArg('queued,refused,clock,empty'), { value: 'refused,clock,empty,queued', take: true }, 'in the fixture’s order')
@@ -2363,8 +2446,13 @@ await check('idle, opened, own-challenge (H3): a board member with nothing logge
   eq([swaps.map((r) => r.value.name), o.world.inspect.rows(commons, PREVIEW_DID, `${NS}.entry`).length], [['Seed swaps'], 2])
   ok(o.world.inspect.held().includes(commons), 'your PDS lists the space you wrote into')
   eq(o.world.inspect.hostGroup(o.group('commons').did).spaces[0].readableBy, ['member', 'public'], 'opened to anyone')
+  // A day logged on Seed swaps lands (the host takes a member's write
+  // whoever may read it); a new tracker there is a problem of the run
+  // (wave 6b E9: an open group is never offered as a place for new data).
   o.world.proxy('com.atproto.space.putRecord', { http: 'POST', body: { space: commons, repo: PREVIEW_DID, collection: `${NS}.entry`, rkey: 'x', record: { $type: `${NS}.entry`, tracker: `${commons}/${PREVIEW_DID}/${NS}.number/${swaps[0].rkey}`, value: 1 } } })
-  ok(o.problems.some((m) => m.includes('opened that group to anyone')), 'a new write there is a problem of the run')
+  eq(o.problems, [], 'a log on what you keep there is no failure')
+  o.world.proxy('com.atproto.space.putRecord', { http: 'POST', body: { space: commons, repo: PREVIEW_DID, collection: `${NS}.number`, rkey: 'y', record: { $type: `${NS}.number`, name: 'Plot 4' } } })
+  ok(o.problems.length === 1 && o.problems[0].includes('opened that group to anyone'), 'a new tracker there is a problem of the run')
 
   const r = spacesWorld('refused,own-challenge')
   const track = r.group('track').uri
